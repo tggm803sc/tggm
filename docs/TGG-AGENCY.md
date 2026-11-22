@@ -297,20 +297,22 @@ horizontally contained tables and board, and 44 px minimum tab targets.
   kinds and valid departments, legacy `app`, per-factory plans and dependencies,
   specialist assignment, all ten brief-to-delivery runs, namespace isolation,
   blocked-agent avoidance and the client department mix.
-- `test/agency-teams.test.js` — 18 tests covering team managers and members,
+- `test/agency-teams.test.js` — 19 tests covering team managers and members,
   task contracts, cross-project staffing isolation, dependency gating, explicit
   handoffs with the real artifact reference, parallel design/asset dispatch,
   handoff rejection and reopening, artifact overwrite refusal, all three review
   decisions, preserved revisions, integration gating, explicit assignment and
   acceptance, cancellation and resumption, simultaneous projects, and reload
-  persistence of teams, handoffs and review decisions.
+  persistence of teams, handoffs and review decisions, and reviewer ownership:
+  approving or cancelling a project never releases a reviewer that still owns
+  another task.
 - `test/agency-clients.test.js` — 13 tests covering intake and onboarding,
   requirements and scope, estimates and quotes, authorization refusal and
   approval, change requests, milestones and progress, invoice transitions and
   payment records, delivery handoff against a real delivered project, project
   mismatch refusal, support tickets, external-action honesty, and isolated
   client persistence.
-- Full suite: `npm test` → **727/727** passing; build exit 0
+- Full suite: `npm test` → **731/731** passing; build exit 0
   (`world-C-3fxemT.js` 574.05 kB / 185.42 kB gzip, `main-D-wJfMeW.js`
   1,159.26 kB / 397.16 kB gzip).
 - Browser (cloud Chrome, rebuilt preview): the code example produced a

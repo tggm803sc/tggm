@@ -57,6 +57,9 @@ const SCENE_FOR_MISSION = {
   'm2-01-crown-offer': 'scene-venue-the-vault',
   'm2-02-the-vault-set': 'scene-venue-the-vault',
   'm2-03-harborline-money': 'scene-venue-the-current',
+  'm2-05-depot-session': 'scene-venue-west-depot',
+  'm3-01-the-split': 'scene-venue-neon-room',
+  'm3-02-live-at-the-current': 'scene-venue-the-current',
   'm2-04-flats-invite': 'scene-district',
 };
 

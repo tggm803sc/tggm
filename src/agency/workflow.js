@@ -57,7 +57,7 @@ function history(state, entry, at = Date.now()) {
 
 export function agentState(state, agentId) {
   if (!state.agentStates[agentId]) {
-    state.agentStates[agentId] = { status: 'available', projectId: null, taskId: null,         usage: { tasksCompleted: 0, reviewPasses: 0, modelCalls: 0, promptTokens: 0, completionTokens: 0, costUsd: 0 }, qualityScore: null };
+    state.agentStates[agentId] = { status: 'available', projectId: null, taskId: null, usage: { tasksCompleted: 0, reviewPasses: 0, modelCalls: 0, promptTokens: 0, completionTokens: 0, costUsd: 0 }, qualityScore: null };
   }
   const usage = state.agentStates[agentId].usage;
   usage.promptTokens = usage.promptTokens || 0;
@@ -88,6 +88,18 @@ function releaseAgent(state, agentId, taskId = null) {
   entry.status = 'available';
   entry.projectId = null;
   entry.taskId = null;
+  return true;
+}
+
+/**
+ * Reviewing is not owning. Clearing a reviewer must never free an agent that
+ * still owns a task of its own, in this project or another one.
+ */
+function releaseReviewer(state, reviewerId) {
+  const entry = state.agentStates?.[reviewerId];
+  if (!entry || entry.taskId) return false;
+  entry.status = 'available';
+  entry.projectId = null;
   return true;
 }
 
@@ -880,7 +892,7 @@ export function cancelProject(state, projectId, { reason = 'Cancelled by the ope
     task.status = 'cancelled';
     task.lastError = reason;
     releaseAgent(state, task.agentId, task.id);
-    releaseAgent(state, task.reviewerId);
+    releaseReviewer(state, task.reviewerId);
   });
   project.status = 'cancelled';
   project.cancelledAt = at;
@@ -1127,9 +1139,7 @@ export function reviewTask(state, taskId, { reviewerId = null, approve = false, 
     agent.projectId = null;
     agent.usage.tasksCompleted += 1;
     const reviewerState = agentState(state, reviewer);
-    reviewerState.status = 'available';
-    reviewerState.taskId = null;
-    reviewerState.projectId = null;
+    releaseReviewer(state, reviewer);
     reviewerState.usage.reviewPasses += 1;
     const project = state.projects.find((entry) => entry.id === task.projectId);
     project?.evidence.push({ taskId: task.id, title: task.title, artifactId: artifact?.id || null, quality: artifact?.quality ?? null, reviewer, decision: 'approve', at });
@@ -1143,11 +1153,7 @@ export function reviewTask(state, taskId, { reviewerId = null, approve = false, 
   task.acceptedAt = null;
   const agent = agentState(state, task.agentId);
   agent.status = 'assigned';
-  agent.usage.reviewPasses = agent.usage.reviewPasses || 0;
-  const reviewerState = agentState(state, reviewer);
-  reviewerState.status = 'available';
-  reviewerState.taskId = null;
-  reviewerState.projectId = null;
+  releaseReviewer(state, reviewer);
   history(state, { type: effective === 'reject' ? 'task-rejected' : 'task-returned', projectId: task.projectId, taskId, agentId: task.agentId, reviewerId: reviewer, message: `${task.title} ${effective === 'reject' ? 'rejected' : 'returned to its owner'} by ${AGENT_BY_ID[reviewer]?.name || reviewer}: ${feedback}` }, at);
   return { ok: false, task, review, message: `Work returned to its owner: ${feedback}` };
 }
@@ -1258,7 +1264,7 @@ export function runProject(state, projectId, { maxSteps = 40, at = Date.now() } 
 
 export function blockedTasks(state, projectId = null) {
   const tasks = projectId ? state.tasks.filter((task) => task.projectId === projectId) : state.tasks;
-  const all = projectId ? state.tasks.filter((task) => task.projectId === projectId) : state.tasks;
+  const all = tasks;
   return tasks
     .filter((task) => task.status === 'blocked'
       || task.status === 'failed'

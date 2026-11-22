@@ -43,8 +43,8 @@ export function createWorldProject({ now = Date.now() } = {}) {
     build: {
       target: 'webgl',
       entry: 'world.html',
-      scenes: ['scene-airport', 'scene-studio'],
-      playableMissions: ['m1-01-deadline-gate-9', 'm1-02-the-room'],
+      scenes: [...new Set(MISSIONS.filter((mission) => mission.status === 'implemented').map((mission) => mission.playableSceneId).filter(Boolean))],
+      playableMissions: MISSIONS.filter((mission) => mission.status === 'implemented').map((mission) => mission.id),
       profiles: ['pc', 'mobile'],
       saveFormat: 'tgg-world-save',
       saveVersion: 1,
@@ -121,7 +121,7 @@ export function worldSummary(project) {
     stagesTotal: STAGES.length,
     gatesApproved: gates.filter((gate) => gate.approved).length,
     gatesTotal: gates.length,
-    playable: project.build?.playableMissions?.length || 0,
+    playable: MISSIONS.filter((mission) => mission.status === 'implemented').length,
     departments: Object.keys(project.production?.departments || {}).length,
   };
 }

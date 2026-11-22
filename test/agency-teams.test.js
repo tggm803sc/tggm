@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 
 import { AGENT_BY_ID, ROSTER } from '../src/agency/roster.js';
 import {
-  acceptHandoff,
   acceptTask,
   assignTask,
   blockedTasks,
@@ -14,7 +13,6 @@ import {
   executeTask,
   inboundHandoffs,
   integrateProject,
-  outboundHandoffs,
   projectSnapshot,
   rejectHandoff,
   reassignTask,
@@ -40,14 +38,6 @@ function tasks(state, project) {
 
 function find(state, project, kind) {
   return state.tasks.find((task) => task.projectId === project.id && task.kind === kind);
-}
-
-async function finish(state, task, { approve = true, decision = null, notes = '' } = {}) {
-  const ready = dispatch(state, { projectId: task.projectId });
-  assert.ok(ready.some((entry) => entry.id === task.id), `${task.title} was not dispatchable`);
-  const executed = executeTask(state, task.id);
-  assert.equal(executed.ok, true, executed.message);
-  return reviewTask(state, task.id, { approve, decision, notes });
 }
 
 // ------------------------------------------------------------------ teams ---
@@ -270,6 +260,31 @@ test('nothing integrates or delivers while a task is unreviewed', () => {
   assert.equal(blocked.ok, false);
   assert.match(blocked.message, /not complete/i);
   assert.equal(project.status, 'planned');
+});
+
+test('review never releases a reviewer that owns another task', () => {
+  const state = createAgency();
+  const a = createProject(state, { id: 'proj-review-a', name: 'Game', brief: BRIEF, kind: 'game' });
+  const b = createProject(state, { id: 'proj-review-b', name: 'Site', brief: BRIEF, kind: 'web' });
+  const research = find(state, a.project, 'research');
+  const reviewerId = research.reviewerId;
+  assert.ok(reviewerId, 'the project needs a named reviewer');
+
+  // The same QA agent owns project B's quality review task.
+  const owned = find(state, b.project, 'review');
+  assert.equal(assignTask(state, owned.id, { agentId: reviewerId }).ok, true);
+  assert.equal(state.agentStates[reviewerId].taskId, owned.id);
+
+  dispatch(state, { projectId: a.project.id });
+  assert.equal(executeTask(state, research.id).ok, true);
+  assert.equal(reviewTask(state, research.id, { decision: 'approve' }).ok, true);
+  assert.equal(state.agentStates[reviewerId].taskId, owned.id, 'a review must not free the reviewer\'s own task');
+  assert.equal(state.agentStates[reviewerId].projectId, b.project.id);
+
+  // Cancelling the reviewed project must not free it either.
+  cancelProject(state, a.project.id, { reason: 'Client paused production.' });
+  assert.equal(state.agentStates[reviewerId].taskId, owned.id);
+  assert.equal(state.agentStates[reviewerId].projectId, b.project.id);
 });
 
 test('the same reviewer is never the producing agent', () => {

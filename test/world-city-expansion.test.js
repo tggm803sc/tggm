@@ -30,8 +30,8 @@ import { activityAt, NPC_STATE } from '../src/world/npc-ai.js';
 
 const colliders = districtColliders();
 
-test('six businesses are enterable, and each has a matching landmark and building', () => {
-  assert.equal(VENUES.length, 6);
+test('eight businesses are enterable, and each has a matching landmark and building', () => {
+  assert.equal(VENUES.length, 8);
   for (const venue of VENUES) {
     const landmark = DISTRICT_LANDMARKS.find((entry) => entry.id === venue.id);
     assert.ok(landmark, `${venue.id} has no landmark`);
@@ -72,7 +72,7 @@ test('the diner and the record shop have real activities, shifts and hours', () 
 });
 
 test('the new hosts live at their businesses and are on shift at night', () => {
-  for (const id of ['cass-rowan', 'otis-bram']) {
+  for (const id of ['cass-rowan', 'otis-bram', 'ade-okonkwo', 'dee-marchetti']) {
     const npc = DISTRICT_NPCS.find((entry) => entry.id === id);
     assert.ok(npc, `${id} is missing from the city cast`);
     assert.ok(venueById(npc.workplace), `${id} works somewhere that does not exist`);
@@ -81,11 +81,11 @@ test('the new hosts live at their businesses and are on shift at night', () => {
     assert.ok(npc.lines.idle && npc.lines.near);
     assert.ok(!pointInCollider(npc.position, colliders), `${id} stands inside a building`);
   }
-  assert.ok(DISTRICT_NPCS.length >= 4);
+  assert.ok(DISTRICT_NPCS.length >= 6);
 });
 
 test('the new sidewalk routes have schedules, barks and safe loiter points', () => {
-  assert.ok(PED_ROUTES.length >= 8);
+  assert.ok(PED_ROUTES.length >= 10);
   for (const route of PED_ROUTES) {
     assert.ok(route.schedule.length >= 2, `${route.id} has no schedule`);
     assert.ok(route.barks.length >= 3, `${route.id} has no barks`);
@@ -97,10 +97,12 @@ test('the new sidewalk routes have schedules, barks and safe loiter points', () 
   }
   assert.ok(PED_ROUTES.some((route) => route.id === 'diner-walk'));
   assert.ok(PED_ROUTES.some((route) => route.id === 'crown-walk'));
+  assert.ok(PED_ROUTES.some((route) => route.id === 'depot-walk'));
+  assert.ok(PED_ROUTES.some((route) => route.id === 'harborline-walk'));
 });
 
 test('the avenue neon plan is placed inside the district and points at real rooms', () => {
-  assert.equal(NEON_SIGNS.length, 6);
+  assert.equal(NEON_SIGNS.length, 8);
   const ids = new Set(NEON_SIGNS.map((sign) => sign.id));
   assert.equal(ids.size, NEON_SIGNS.length);
   for (const sign of NEON_SIGNS) {
@@ -114,6 +116,8 @@ test('the avenue neon plan is placed inside the district and points at real room
   const labels = NEON_SIGNS.map((sign) => sign.title).join(' ');
   assert.match(labels, /DINER/);
   assert.match(labels, /CROWN/);
+  assert.match(labels, /HARBORLINE/);
+  assert.match(labels, /DEPOT/);
 });
 
 test('adaptive quality lowers resolution and draw distance only under load', () => {

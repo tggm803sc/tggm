@@ -23,6 +23,7 @@ Branch: `tgg-world/phase-3` · No push, deploy or release in this sprint.
 | `7741127` | Dialogue-cancel review: all six conversation continuations guard their run, and the fix is verified in the browser. 625 suite, build green. |
 | `47ab4e3` | Mission/session lifecycle audit: scene+run guards on every async continuation, completion/phone and door/dialogue locks, sequencer banking guard, save-isolation tests. 628 suite, build green. |
 | (this batch) | Garage service: paid repair/refuel, fuel burn from driving and condition wear from fines, mobile service buttons, garage tests. 633 suite, build green. |
+| (this batch) | Review fix: reviewer release is ownership-aware. Expansion: Harborline and West Depot enterable, two hosts, two sidewalk routes, three more playable missions and depot career work. 731 suite, build green. |
 
 ## Day 1 — City traffic system (complete)
 
@@ -727,4 +728,67 @@ desktop installers remain unproven.
 
 Next queue: connect an email/e-signature/payment provider to client operations
 behind the existing authorization gates (still with no automatic sending), then
-TGG World city/NPC/mission expansion and the five remaining playable missions.
+finish the remaining TGG World expansion lanes.
+
+## Expansion batch — two rooms, three missions and a review fix (complete)
+
+**Agency review.** `releaseReviewer` now clears an agent only when it owns no
+task. Approval, rejection and project cancellation all use it, so a QA agent
+that is also the owner of another task keeps its reservation across projects.
+The regression test forces that exact overlap and also cancels the reviewed
+project. Small cleanups: one client collection list instead of two duplicate
+field arrays, one `priceLines` helper for estimates and invoices, a simpler
+invoice audit line, and dead test/helpers removed.
+
+**New enterable locations.**
+
+- `harborline` (office) — pier-room briefs ($200, +4 reputation), front-desk
+  shift, 09:00–23:00, host Ade Okonkwo. The office interior has a meeting table,
+  glass wall and pier model.
+- `west-depot` (warehouse) — rehearsals ($140, +3 reputation), gear-haul shift,
+  08:00–22:00, host Dee Marchetti. The rehearsal room has a riser, amp stacks,
+  flight cases and mic stands.
+- Both are real buildings with lit storefronts, map landmarks, blade signs, and
+  doors and loiter points outside every collider.
+
+**City life.** Two new scheduled sidewalk routes (`depot-walk`,
+`harborline-walk`) with load-in and office schedules plus three barks each, and
+two named NPCs in the city cast with work/idle windows, proximity lines and
+host identities matching their venues.
+
+**Playable missions (three new, all with a real decision).**
+
+- `m2-05-depot-session` (West Depot): clear the riser → run the rehearsal →
+  credit the crew, buy the room, or walk the session out.
+- `m3-01-the-split` (The Neon Room): hear Nia out → cut the record on the
+  console → sign an even split, keep the majority, or buy her out.
+- `m3-02-live-at-the-current` (91.7 The Current): build the show → go live →
+  name Voss, duck the call, or take him apart on air.
+
+Each mission has a matching story-catalogue entry, objective event, playable
+scene mapping and completion card. The catalogue now has 11 implemented
+missions (8 beat-driven).
+
+**Career progression.** `split-even` and `depot-crew` are career leverage for
+artist/producer/promoter pay and XP, and `depot-crew` unlocks a paid producer
+rehearsal slot at West Depot through the existing once-per-day side-work path.
+
+Verification: `npm test` → **731/731**; build exit 0
+(`world-BcSjiqWj.js` 588.94 kB / 189.70 kB gzip). One unrelated recent-projects
+test flaked on a 1 ms timestamp on the first run and passed on the clean rerun;
+no assertion was changed.
+
+Browser smoke (cloud Chrome, production preview): the menu loaded the new
+bundle with no console errors, listed **11 playable missions**, showed Depot
+Session, The Split and Live at The Current with Play buttons, moved CH 2 and
+CH 3 to IN PRODUCTION, and the footer now derives “11 playable missions” from
+the catalogue instead of a stale project document. Starting Depot Session from
+the menu correctly opened the existing new-career avatar gate, so a full
+mission playthrough was not completed in this batch and no playable-mission
+browser evidence is claimed yet.
+
+Next queue: browser playtest of Harborline, West Depot and the three missions;
+remaining designed mission (`m3-03`, `m3-04`); more interiors on existing
+buildings; traffic/vehicle customization; weather and audio pass; Android
+viewport, touch, frame-rate and memory measurements; street racing stays a
+later expansion.

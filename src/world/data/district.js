@@ -46,14 +46,14 @@ export const DISTRICT_BUILDINGS = [
   },
   { id: 'neon-room', name: 'The Neon Room', x: 40, z: -61, w: 34, d: 46, height: 15, style: 'venue', storefront: true, landmarkId: 'neon-room' },
   { id: 'the-current', name: '91.7 The Current', x: -40, z: -61, w: 34, d: 46, height: 27, style: 'radio', storefront: true, landmarkId: 'the-current' },
-  { id: 'west-depot', name: 'West Depot', x: -124, z: -61, w: 36, d: 46, height: 11, style: 'warehouse', storefront: false },
+  { id: 'west-depot', name: 'West Depot', x: -124, z: -61, w: 36, d: 46, height: 11, style: 'warehouse', storefront: true, landmarkId: 'west-depot' },
   { id: 'east-lofts', name: 'East Lofts', x: 124, z: -61, w: 36, d: 46, height: 21, style: 'brick', storefront: true },
   { id: 'the-vault', name: 'The Vault', x: -40, z: 23, w: 34, d: 46, height: 23, style: 'bank', storefront: true, landmarkId: 'the-vault' },
   { id: 'vega-casting', name: 'Vega Casting', x: 40, z: 23, w: 34, d: 46, height: 18, style: 'deco', storefront: true, landmarkId: 'vega-casting' },
   { id: 'west-shops', name: 'West End Shops', x: -124, z: 23, w: 36, d: 46, height: 16, style: 'brick', storefront: true, landmarkId: 'meridian-diner' },
   { id: 'east-tower', name: 'East End Tower', x: 124, z: 23, w: 36, d: 46, height: 31, style: 'glass', storefront: true },
   { id: 'crown-heights', name: 'Crown Heights', x: -40, z: 105, w: 34, d: 46, height: 44, style: 'glass', storefront: true },
-  { id: 'harborline', name: 'Harborline', x: 40, z: 105, w: 34, d: 46, height: 29, style: 'glass', storefront: true },
+  { id: 'harborline', name: 'Harborline', x: 40, z: 105, w: 34, d: 46, height: 29, style: 'glass', storefront: true, landmarkId: 'harborline' },
   { id: 'west-annex', name: 'West Annex', x: -124, z: 105, w: 36, d: 46, height: 14, style: 'warehouse', storefront: false },
   { id: 'north-lofts', name: 'North Lofts', x: 124, z: 105, w: 36, d: 46, height: 35, style: 'deco', storefront: true, landmarkId: 'crown-records' },
   { id: 'south-lot', name: 'Park & Ride', x: 40, z: -132, w: 34, d: 20, height: 0, style: 'lot', storefront: false },
@@ -115,6 +115,26 @@ export const DISTRICT_LANDMARKS = [
     marker: '#f0c94a',
   },
   {
+    id: 'harborline',
+    name: 'Harborline',
+    kind: 'office',
+    opportunity: 'Venue group · pier rooms · sponsorship and split sheets',
+    x: 40,
+    z: 105,
+    entrance: { x: 40, z: 136 },
+    marker: '#d9a24a',
+  },
+  {
+    id: 'west-depot',
+    name: 'West Depot',
+    kind: 'warehouse',
+    opportunity: 'Rehearsal rooms · gear storage · load-in crews',
+    x: -124,
+    z: -61,
+    entrance: { x: -124, z: -30 },
+    marker: '#8fb6c9',
+  },
+  {
     id: 'crown-records',
     name: 'Crown Records',
     kind: 'shop',
@@ -137,6 +157,8 @@ export const NEON_SIGNS = [
   { id: 'sign-vega', x: 56.5, z: 0, rotation: -Math.PI / 2, title: 'VEGA', subtitle: 'CASTING · OPEN CALL', color: '#f6e0c2', width: 4.6, height: 2.2 },
   { id: 'sign-diner', x: -106.5, z: 48, rotation: Math.PI / 2, title: 'DINER', subtitle: 'OPEN LATE · COUNTER', color: '#f0c94a', width: 4.2, height: 1.9 },
   { id: 'sign-records', x: 106.5, z: 130, rotation: -Math.PI / 2, title: 'CROWN', subtitle: 'RECORDS · LISTENING ROOM', color: '#9fe8d8', width: 4.6, height: 2.0 },
+  { id: 'sign-harborline', x: 56.5, z: 138, rotation: -Math.PI / 2, title: 'HARBORLINE', subtitle: 'PIER ROOMS · VENUE GROUP', color: '#d9a24a', width: 5.0, height: 2.1 },
+  { id: 'sign-depot', x: -106.5, z: -26, rotation: Math.PI / 2, title: 'DEPOT', subtitle: 'REHEARSAL · LOAD-IN', color: '#8fb6c9', width: 4.4, height: 1.9 },
 ];
 
 /** Curbside parking bays for static cars (collidable, unlike traffic). */
@@ -314,6 +336,42 @@ export const PED_ROUTES = [
       'You look like you could carry a light stand.',
     ],
   },
+  {
+    id: 'depot-walk',
+    label: 'Depot load-in crew',
+    count: 2,
+    speed: 1.1,
+    points: [{ x: -62, z: -90 }, { x: -62, z: -34 }, { x: -20, z: -34 }, { x: -20, z: -90 }],
+    place: { x: -62, z: -34.5 },
+    schedule: [
+      { from: 8, to: 20, state: 'work', label: 'Loading rehearsal gear at West Depot', at: { x: -62, z: -34.5 } },
+      { from: 20, to: 2, state: 'walk', label: 'Hauling the last cases' },
+      { from: 2, to: 8, state: 'idle', label: 'Waiting on the freight lift', at: { x: -62, z: -34.5 } },
+    ],
+    barks: [
+      'Room one is a drum kit and a promise. Room two is a drum kit and a fight.',
+      'The crew loads out at two. Keep the ramp clear.',
+      'Dee will find you a room if you can carry a case.',
+    ],
+  },
+  {
+    id: 'harborline-walk',
+    label: 'Harborline office walkers',
+    count: 1,
+    speed: 1.2,
+    points: [{ x: 16, z: 132 }, { x: 16, z: 186 }, { x: 64, z: 186 }, { x: 64, z: 132 }],
+    place: { x: 16, z: 132 },
+    schedule: [
+      { from: 9, to: 19, state: 'work', label: 'Working the Harborline desk', at: { x: 16, z: 132 } },
+      { from: 19, to: 1, state: 'walk', label: 'Walking the pier at dusk' },
+      { from: 1, to: 9, state: 'idle', label: 'Waiting on the first water taxi', at: { x: 16, z: 132 } },
+    ],
+    barks: [
+      'Harborline owns three rooms and the water between them.',
+      'Ade will read the whole contract before he signs anything. Do the same.',
+      'The pier show pays in exposure and a bar tab.',
+    ],
+  },
 ];
 
 /** Streetlight positions, alternating sides of the avenue and cross streets. */
@@ -475,6 +533,52 @@ export const DISTRICT_TRIGGERS = {
 };
 
 export const DISTRICT_NPCS = [
+  {
+    id: 'ade-okonkwo',
+    name: 'Ade',
+    label: 'Ade Okonkwo',
+    role: 'Venue group · Harborline',
+    district: 'midtown',
+    workplace: 'harborline',
+    position: { x: 34, z: 134 },
+    heading: -0.5,
+    schedule: [
+      { from: 9, to: 23, state: 'work', label: 'Holding the Harborline desk', at: { x: 34, z: 134 } },
+      { from: 23, to: 9, state: 'idle', label: 'Off the pier', at: { x: 34, z: 134 } },
+    ],
+    barks: [
+      'The pier is a room with a water problem and a very good address.',
+      'Bring me a number I can defend upstairs.',
+      'Control is worth more than points until somebody offers enough points.',
+    ],
+    lines: {
+      idle: 'The office is closed. The water is still there.',
+      near: 'Sit down. If you are pitching the pier, pitch it like you own it.',
+    },
+  },
+  {
+    id: 'dee-marchetti',
+    name: 'Dee',
+    label: 'Dee Marchetti',
+    role: 'Rehearsal manager · West Depot',
+    district: 'midtown',
+    workplace: 'west-depot',
+    position: { x: -118, z: -34 },
+    heading: 0.4,
+    schedule: [
+      { from: 8, to: 22, state: 'work', label: 'Running the rehearsal rooms at West Depot', at: { x: -118, z: -34 } },
+      { from: 22, to: 8, state: 'idle', label: 'Locking up the depot', at: { x: -118, z: -34 } },
+    ],
+    barks: [
+      'Room two is booked until ten. Room one is booked until the lease ends.',
+      'If it does not fit in the freight lift, it does not fit in the set.',
+      'The crew loads out at two. Be on the ramp or be in the way.',
+    ],
+    lines: {
+      idle: 'Depot is locked. The gear is not going anywhere.',
+      near: 'Room one is clear for an hour. Do not waste it tuning.',
+    },
+  },
   {
     id: 'zara-kade',
     name: 'Zara',

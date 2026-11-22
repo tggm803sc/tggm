@@ -152,7 +152,8 @@ test('a gate blocks dependent stages until a human approves it', () => {
   assert.equal(approveGate(project, 'greenlight', { by: 'Test Producer', now: 53 }).ok, true);
   assert.equal(stageStatus(project, 'world-bible').status, 'ready');
   assert.equal(runStage(project, 'world-bible', { now: 54 }).ok, true);
-  assert.equal(project.production.artifacts['world-bible'].content.districts.length, 7);
+  assert.equal(project.production.artifacts['world-bible'].content.districts.length, 8);
+  assert.ok(project.production.artifacts['world-bible'].content.districts.some((district) => district.id === 'west-depot'));
 
   withdrawGate(project, 'greenlight', { now: 55 });
   assert.equal(stageStatus(project, 'storyline').status, 'blocked');
@@ -307,9 +308,9 @@ test('structural playtest proves the mission is implementable and says what it c
   assert.equal(report.mode, 'structural');
   assert.equal(report.humanPlaytest, false);
   assert.ok(report.limitation.includes('does not validate'));
-  // Every playable mission is listed, and the five Day 4 missions are playable.
-  assert.equal(report.implementedMissions.length, 8);
-  ['m1-01-deadline-gate-9', 'm1-02-the-room', 'm1-03-play-it-for-the-city', 'm1-04-first-drop', 'm2-01-crown-offer', 'm2-02-the-vault-set', 'm2-03-harborline-money', 'm2-04-flats-invite'].forEach((id) => {
+  // Every playable mission is listed, including the beat-driven expansion.
+  assert.equal(report.implementedMissions.length, 11);
+  ['m1-01-deadline-gate-9', 'm1-02-the-room', 'm1-03-play-it-for-the-city', 'm1-04-first-drop', 'm2-01-crown-offer', 'm2-02-the-vault-set', 'm2-03-harborline-money', 'm2-04-flats-invite', 'm2-05-depot-session', 'm3-01-the-split', 'm3-02-live-at-the-current'].forEach((id) => {
     assert.ok(report.implementedMissions.includes(id), `${id} is implemented`);
   });
 });

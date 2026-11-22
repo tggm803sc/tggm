@@ -36,6 +36,17 @@ const nowId = () => Math.random().toString(36).slice(2, 8);
 const round2 = (value) => Math.round((Number(value) || 0) * 100) / 100;
 const list = (value) => (Array.isArray(value) ? value : String(value || '').split('\n').map((line) => line.trim()).filter(Boolean));
 
+const CLIENT_COLLECTIONS = ['estimates', 'quotes', 'changeRequests', 'milestones', 'invoices', 'deliveries', 'tickets', 'approvals', 'authorizations', 'audit'];
+
+/** Normalise free-text or structured line items into priced rows. */
+function priceLines(lines) {
+  return list(lines)
+    .map((line) => (typeof line === 'string'
+      ? { label: line.trim(), quantity: 1, unitPrice: 0 }
+      : { label: String(line.label || 'Line item').trim(), quantity: Number(line.quantity) || 1, unitPrice: round2(line.unitPrice) }))
+    .filter((line) => line.label);
+}
+
 export function createClientRegistry({ now = Date.now() } = {}) {
   return { version: CLIENTS_VERSION, createdAt: now, updatedAt: now, clients: [], sequence: 0 };
 }
@@ -179,10 +190,7 @@ export function setRequirements(registry, clientId, { summary, scope, nonGoals, 
 export function createEstimate(registry, clientId, { currency = 'USD', lines = [], contingencyPct = 0, notes = '', at = Date.now() } = {}) {
   const client = find(registry, clientId);
   if (!client) return fail(`Unknown client ${clientId}.`);
-  const priced = list(lines).map((line) => (typeof line === 'string'
-    ? { label: line, quantity: 1, unitPrice: 0 }
-    : { label: String(line.label || 'Line item'), quantity: Number(line.quantity) || 1, unitPrice: round2(line.unitPrice) }))
-    .filter((line) => line.label);
+  const priced = priceLines(lines);
   if (!priced.length) return fail('An estimate needs at least one line item.');
   const subtotal = round2(priced.reduce((sum, line) => sum + line.quantity * line.unitPrice, 0));
   const contingency = round2(subtotal * (Math.max(0, Number(contingencyPct) || 0) / 100));
@@ -353,7 +361,7 @@ export function createInvoice(registry, clientId, { quoteId = null, lines = [], 
   if (!client) return fail(`Unknown client ${clientId}.`);
   const quote = quoteId ? client.quotes.find((entry) => entry.id === quoteId) : null;
   if (quoteId && !quote) return fail(`Unknown quote ${quoteId}.`);
-  const priced = list(lines).map((line) => ({ label: String(line.label || 'Line item'), quantity: Number(line.quantity) || 1, unitPrice: round2(line.unitPrice) })).filter((line) => line.label);
+  const priced = priceLines(lines);
   const total = priced.length ? round2(priced.reduce((sum, line) => sum + line.quantity * line.unitPrice, 0)) : round2(amount ?? quote?.amount ?? 0);
   if (total <= 0) return fail('An invoice needs a positive amount.');
   registry.sequence += 1;
@@ -411,7 +419,7 @@ export function setInvoiceStatus(registry, clientId, invoiceId, status, { author
     type: `invoice-${status}`,
     actor: authorization?.actor || String(actor || 'Producer'),
     message: status === 'paid'
-      ? `Invoice ${invoice.number} marked paid by ${invoice.authorizationId ? 'authorized record' : 'operator'}. This is a record only; no payment was captured.`
+      ? `Invoice ${invoice.number} is paid. This is a record only; no payment was captured.`
       : `Invoice ${invoice.number} is ${status}. Nothing was transmitted by this agency.`,
   }, at);
   return ok(client, `Invoice ${invoice.number} is ${status}. No payment was captured.`, { invoice, authorization });
@@ -517,7 +525,7 @@ export function validateClientRegistry(registry) {
   if (!Array.isArray(registry.clients)) errors.push('Clients must be an array.');
   (registry.clients || []).forEach((client) => {
     if (!client.id || !client.name) errors.push('A client record is missing an id or name.');
-    ['estimates', 'quotes', 'changeRequests', 'milestones', 'invoices', 'deliveries', 'tickets', 'approvals', 'authorizations', 'audit'].forEach((field) => {
+    CLIENT_COLLECTIONS.forEach((field) => {
       if (!Array.isArray(client[field])) errors.push(`${client.id} is missing ${field}.`);
     });
   });
@@ -529,7 +537,7 @@ export function normaliseClientRegistry(registry) {
   if (!Array.isArray(registry.clients)) registry.clients = [];
   if (typeof registry.sequence !== 'number') registry.sequence = registry.clients.reduce((sum, client) => sum + (client.invoices?.length || 0), 0);
   registry.clients.forEach((client) => {
-    ['estimates', 'quotes', 'changeRequests', 'milestones', 'invoices', 'deliveries', 'tickets', 'approvals', 'authorizations', 'audit'].forEach((field) => {
+    CLIENT_COLLECTIONS.forEach((field) => {
       if (!Array.isArray(client[field])) client[field] = [];
     });
     if (!client.intake) client.intake = { source: '', notes: '', receivedAt: client.createdAt || null, completedAt: null, checklist: [] };

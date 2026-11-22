@@ -55,6 +55,20 @@ export const CAREER_LEVERAGE = [
     careers: ['promoter', 'actor'],
     pay: 0.15,
   },
+  {
+    flag: 'split-even',
+    label: 'Even split',
+    careers: ['artist', 'producer'],
+    pay: 0.15,
+    xp: 2,
+  },
+  {
+    flag: 'depot-crew',
+    label: 'Depot crew credit',
+    careers: ['producer', 'promoter'],
+    pay: 0.1,
+    xp: 1,
+  },
 ];
 
 export const CAREER_TRACKS = [
@@ -198,6 +212,17 @@ export const CAREER_SIDE_WORK = [
     work: 'Run the station night',
     detail: 'Harborline bought the airtime; you bring the room.',
     pay: 200,
+    xp: 8,
+  },
+  {
+    id: 'depot-rehearsal-slot',
+    flag: 'depot-crew',
+    careers: ['producer'],
+    venueId: 'west-depot',
+    verb: 'take the depot rehearsal slot',
+    work: 'Take the depot slot',
+    detail: 'The crew that credited you keeps room one open on Tuesdays.',
+    pay: 160,
     xp: 8,
   },
 ];

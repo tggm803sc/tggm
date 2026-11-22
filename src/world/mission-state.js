@@ -41,6 +41,16 @@ export const MISSION_EVENTS = {
   'reach-flats': 'enter-vehicle',
   'meet-crew': 'arrive-pickup',
   'run-route': 'route-complete',
+  // Chapter 2/3 expansion missions (src/world/day4-missions.js owns the beats).
+  'load-gear': 'gear-loaded',
+  'hold-rehearsal': 'rehearsal-held',
+  'answer-crew': 'dialogue-complete',
+  'hear-nia': 'dialogue-complete',
+  'studio-session': 'session-cut',
+  'split-sheet': 'dialogue-complete',
+  'prep-show': 'show-prepped',
+  'go-live': 'broadcast-complete',
+  'handle-call': 'dialogue-complete',
 };
 
 /** Ordered steps for the opening mission, derived from its objectives. */

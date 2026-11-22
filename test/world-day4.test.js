@@ -34,8 +34,8 @@ const CAREER = {
   world: { story: { decisions: {}, flags: {} } },
 };
 
-test('day 4 ships five additional implemented missions', () => {
-  assert.equal(DAY4_MISSION_IDS.length, 5);
+test('the beat-driven catalogue ships eight implemented missions', () => {
+  assert.equal(DAY4_MISSION_IDS.length, 8);
   DAY4_MISSIONS.forEach((day4) => {
     const mission = missionById(day4.id);
     assert.ok(mission, `${day4.id} exists in the story catalogue`);
@@ -46,7 +46,8 @@ test('day 4 ships five additional implemented missions', () => {
   });
   // The opening chapter still has its four missions and chapter 2 keeps four.
   assert.equal(MISSIONS.filter((mission) => mission.chapterId === 'ch1-arrival').length, 4);
-  assert.equal(MISSIONS.filter((mission) => mission.chapterId === 'ch2-signal').length, 4);
+  assert.equal(MISSIONS.filter((mission) => mission.chapterId === 'ch2-signal').length, 5);
+  assert.equal(MISSIONS.filter((mission) => mission.chapterId === 'ch3-room-808' && mission.status === 'implemented').length, 2);
 });
 
 test('every day 4 objective has a mission event and a scene beat', () => {
@@ -157,7 +158,7 @@ test('phone mission list exposes the new missions for replay', () => {
 });
 
 test('the mission catalogue points at real scenes', () => {
-  const scenes = new Set(['scene-airport', 'scene-studio', 'scene-district', 'scene-venue-neon-room', 'scene-venue-the-current', 'scene-venue-vega-casting', 'scene-venue-the-vault']);
+  const scenes = new Set(['scene-airport', 'scene-studio', 'scene-district', 'scene-venue-neon-room', 'scene-venue-the-current', 'scene-venue-vega-casting', 'scene-venue-the-vault', 'scene-venue-harborline', 'scene-venue-west-depot']);
   DAY4_MISSIONS.forEach((day4) => {
     assert.ok(scenes.has(day4.sceneId), `${day4.id} scene exists`);
     assert.equal(day4Mission(day4.id).title, missionById(day4.id).title);

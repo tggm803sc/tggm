@@ -130,7 +130,7 @@ test('pedestrians never end up inside a building at any hour', () => {
 });
 
 test('named characters keep persistent identities and schedules', () => {
-  assert.ok(DISTRICT_NPCS.length >= 2);
+  assert.ok(DISTRICT_NPCS.length >= 6);
   for (const npc of DISTRICT_NPCS) {
     assert.ok(npc.id && npc.name && npc.role);
     assert.equal(npc.district, 'midtown');

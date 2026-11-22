@@ -310,6 +310,15 @@ export const LORE = {
       palette: ['#0d0f14', '#2a3142', '#c9d6ff', '#e8c76a'],
     },
     {
+      id: 'west-depot',
+      name: 'West Depot',
+      role: 'Production',
+      summary: 'A freight annex on the west side of Midtown. Rehearsal rooms, gear cages and a lift that has never once been fixed on time.',
+      landmarks: ['West Depot', 'Room One', 'The freight lift'],
+      gameplay: 'Rehearsals, load-in work, crew deals and session prep.',
+      palette: ['#101316', '#242a2e', '#8fb6c9', '#e0a35e'],
+    },
+    {
       id: 'salt-flats',
       name: 'The Salt Flats',
       role: 'Escape',

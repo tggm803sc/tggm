@@ -22,6 +22,8 @@ const PALETTES = {
   vault: { wall: '#171720', floor: '#20202b', trim: '#c9a2ff', light: '#d9b8ff', accent: '#f0c94a' },
   diner: { wall: '#241d17', floor: '#2b241d', trim: '#f0c94a', light: '#ffe3a8', accent: '#b8563f' },
   shop: { wall: '#161d1c', floor: '#202725', trim: '#9fe8d8', light: '#c8fff0', accent: '#d9a24a' },
+  office: { wall: '#1a1d22', floor: '#22262c', trim: '#d9a24a', light: '#ffe0b0', accent: '#9fc8e8' },
+  warehouse: { wall: '#1b1e20', floor: '#24282b', trim: '#8fb6c9', light: '#cfe6f2', accent: '#e0a35e' },
 };
 
 function solid(root, colliders, w, h, d, mat, position, tag) {
@@ -168,6 +170,45 @@ export function buildInterior(venue, { settings } = {}) {
     const menu = signBoard('TODAY', 'EGGS · HASH · PIE · COFFEE', { width: 6.4, height: 2.2, color: '#f0c94a', background: '#1a120a' });
     menu.position.set(0, 3.1, -HALF_D + 0.8);
     root.add(menu);
+  } else if (venue.kind === 'office') {
+    // Venue group office: meeting table, glass wall, model of the pier.
+    solid(root, colliders, 6.4, 1.05, 2.2, prop('#22262c'), [0, 0.52, -6.2], 'meeting-table');
+    panel(root, 6, 0.1, 2, prop('#3a4048'), [0, 1.08, -6.2]);
+    [-2.4, 0, 2.4].forEach((x) => {
+      solid(root, colliders, 0.9, 0.9, 0.9, prop('#2c3138'), [x, 0.45, -3.6], 'chair');
+    });
+    panel(root, 0.12, 3.4, 12, material('#9fc8e8', { transparent: true, opacity: 0.16, roughness: 0.1 }), [HALF_W - 1.2, 1.9, -1]);
+    const model = box(4.2, 0.4, 2.6, prop('#3b3f46', { metalness: 0.35 }), [-8.4, 1.35, -1.6]);
+    root.add(model);
+    [-8.4].forEach((x) => {
+      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.16, 1.2, 8), prop('#2a2e34'));
+      leg.position.set(x, 0.6, -1.6);
+      root.add(leg);
+    });
+    const board = signBoard('HARBORLINE', 'PIER ROOMS · SEASON 3', { width: 5.4, height: 2, color: '#d9a24a', background: '#12161b' });
+    board.position.set(0, 3.2, -HALF_D + 0.8);
+    root.add(board);
+  } else if (venue.kind === 'warehouse') {
+    // Rehearsal room: riser, amp stacks, flight cases and a loading ramp.
+    solid(root, colliders, 12, 0.5, 5, prop('#2a2e31'), [0, 0.25, -6.4], 'riser');
+    [-4.4, 4.4].forEach((x) => {
+      solid(root, colliders, 1.6, 2.2, 1.4, prop('#141719', { metalness: 0.4 }), [x, 1.1, -7.2], 'amp-stack');
+      panel(root, 1.5, 0.08, 1.3, prop('#3d4348'), [x, 1.35, -6.45]);
+    });
+    [-8.6, -6.4, 8.6].forEach((x) => {
+      solid(root, colliders, 1.7, 1.1, 1.7, prop('#3a3026'), [x, 0.55, -1.6], 'flight-case');
+    });
+    [[-1.8, 'mic-a'], [1.8, 'mic-b']].forEach(([x]) => {
+      const stand = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.07, 1.7, 8), prop('#3a3f46', { metalness: 0.7 }));
+      stand.position.set(x, 0.85, -5.2);
+      root.add(stand);
+      const mic = new THREE.Mesh(new THREE.SphereGeometry(0.14, 10, 8), prop('#111417'));
+      mic.position.set(x, 1.78, -5.2);
+      root.add(mic);
+    });
+    const roomSign = signBoard('REHEARSAL', 'WEST DEPOT · ROOM ONE', { width: 5.6, height: 1.9, color: '#8fb6c9', background: '#121619' });
+    roomSign.position.set(0, 3.2, -HALF_D + 0.8);
+    root.add(roomSign);
   } else if (venue.kind === 'shop') {
     // Record shop: counter, crates, listening booth and a wall of sleeves.
     solid(root, colliders, 9, 1.05, 2, prop('#202725'), [1.5, 0.52, -6.3], 'counter');
