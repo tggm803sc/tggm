@@ -130,12 +130,120 @@ export const TRAFFIC_LANES = [
   { id: '9th-loop', speed: 8, cars: 2, points: [{ x: 142, z: 68 }, { x: -142, z: 68 }, { x: -142, z: 60 }, { x: 142, z: 60 }] },
 ];
 
-/** Sidewalk loops walked by anonymous pedestrians. */
+/**
+ * Sidewalk loops walked by pedestrians. Each route carries a daily schedule
+ * (which behaviour runs at which hour and where people loiter) plus barks for
+ * proximity conversations, so the crowd has a reason to be where it is.
+ */
 export const PED_ROUTES = [
-  { id: 'neon-walk', count: 2, speed: 1.25, points: [{ x: 18, z: -86 }, { x: 18, z: -34 }, { x: 63, z: -34 }, { x: 63, z: -86 }] },
-  { id: 'current-walk', count: 2, speed: 1.15, points: [{ x: -63, z: -86 }, { x: -63, z: -34 }, { x: -18, z: -34 }, { x: -18, z: -86 }] },
-  { id: 'meridian-walk', count: 1, speed: 1.35, points: [{ x: 14.5, z: 2 }, { x: 14.5, z: 56 }, { x: 19, z: 56 }, { x: 19, z: 2 }] },
-  { id: 'vault-walk', count: 1, speed: 1.2, points: [{ x: -63, z: -6 }, { x: -63, z: 50 }, { x: -18, z: 50 }, { x: -18, z: -6 }] },
+  {
+    id: 'neon-walk',
+    label: 'Neon Room door queue',
+    count: 2,
+    speed: 1.25,
+    points: [{ x: 18, z: -86 }, { x: 18, z: -34 }, { x: 63, z: -34 }, { x: 63, z: -86 }],
+    place: { x: 34, z: -34.5 },
+    schedule: [
+      { from: 8, to: 18, state: 'walk', label: 'Afternoon sidewalk loop' },
+      { from: 18, to: 2, state: 'work', label: 'Working the door at The Neon Room', at: { x: 34, z: -34.5 } },
+      { from: 2, to: 8, state: 'idle', label: 'Waiting on the last bus', at: { x: 26, z: -86 } },
+    ],
+    barks: [
+      'Doors at ten. Zara already has the list out.',
+      'That van has been idling on the Row all night.',
+      'Heard the midnight slot is going to somebody new.',
+    ],
+  },
+  {
+    id: 'current-walk',
+    label: 'Current night shift',
+    count: 2,
+    speed: 1.15,
+    points: [{ x: -63, z: -86 }, { x: -63, z: -34 }, { x: -18, z: -34 }, { x: -18, z: -86 }],
+    place: { x: -34, z: -34.5 },
+    schedule: [
+      { from: 9, to: 19, state: 'walk', label: 'Coffee run between shifts' },
+      { from: 19, to: 4, state: 'work', label: 'Running the desk at 91.7 The Current', at: { x: -34, z: -34.5 } },
+      { from: 4, to: 9, state: 'idle', label: 'Smoking outside the station', at: { x: -26, z: -86 } },
+    ],
+    barks: [
+      'Skye is on air at two. She will play anything with a bridge.',
+      'The Current pays late, but everybody hears it.',
+      'You are the one with the van, right? Ask for Skye.',
+    ],
+  },
+  {
+    id: 'meridian-walk',
+    label: 'Meridian sidewalk',
+    count: 1,
+    speed: 1.35,
+    points: [{ x: 14.5, z: 2 }, { x: 14.5, z: 56 }, { x: 19, z: 56 }, { x: 19, z: 2 }],
+    place: { x: 16.5, z: 28 },
+    schedule: [
+      { from: 7, to: 19, state: 'walk', label: 'Walking the avenue' },
+      { from: 19, to: 1, state: 'work', label: 'Selling mixtapes outside Vega Casting', at: { x: 16.5, z: 28 } },
+      { from: 1, to: 7, state: 'idle', label: 'Waiting for the first train', at: { x: 16.5, z: 8 } },
+    ],
+    barks: [
+      'Vega is casting a driver for a commercial. They want a real license.',
+      'Two for five. It is mostly local. It is mostly true.',
+      'The Vault does not let you in unless Rome likes your shoes.',
+    ],
+  },
+  {
+    id: 'vault-walk',
+    label: 'Vault doorman loop',
+    count: 1,
+    speed: 1.2,
+    points: [{ x: -63, z: -6 }, { x: -63, z: 50 }, { x: -18, z: 50 }, { x: -18, z: -6 }],
+    place: { x: -34, z: -6.5 },
+    schedule: [
+      { from: 6, to: 20, state: 'walk', label: 'Circling the block' },
+      { from: 20, to: 4, state: 'work', label: 'Holding the door at The Vault', at: { x: -34, z: -6.5 } },
+      { from: 4, to: 6, state: 'idle', label: 'Waiting for a car', at: { x: -34, z: -6.5 } },
+    ],
+    barks: [
+      'Members only. Unless you are somebody.',
+      'Rome runs the list. I just read it.',
+      'Tipped better than the band, most nights.',
+    ],
+  },
+  {
+    id: 'studio-row-loadin',
+    label: 'Studio Row load-in',
+    count: 2,
+    speed: 1.1,
+    points: [{ x: -18, z: -87 }, { x: 18, z: -87 }, { x: 18, z: -85 }, { x: -18, z: -85 }],
+    place: { x: -4, z: -86 },
+    schedule: [
+      { from: 7, to: 20, state: 'walk', label: 'Load-in runs on Studio Row' },
+      { from: 20, to: 3, state: 'work', label: 'Working load-in at The Neon Room', at: { x: -4, z: -86 } },
+      { from: 3, to: 7, state: 'idle', label: 'Waiting for the truck', at: { x: -4, z: -86 } },
+    ],
+    barks: [
+      'Watch the cables. That desk cost more than the building.',
+      'Crate 808 came through here about an hour ago.',
+      'Load-out is at two. Do not be the act that leaves early.',
+    ],
+  },
+  {
+    id: 'eighth-stroll',
+    label: '8th Street strollers',
+    count: 1,
+    speed: 1.3,
+    points: [{ x: 16, z: -8 }, { x: 70, z: -8 }, { x: 70, z: -6 }, { x: 16, z: -6 }],
+    place: { x: 34, z: -7 },
+    schedule: [
+      { from: 8, to: 21, state: 'walk', label: 'Strolling 8th Street' },
+      { from: 21, to: 2, state: 'idle', label: 'Waiting outside Vega Casting', at: { x: 34, z: -7 } },
+      { from: 2, to: 8, state: 'idle', label: 'Sitting on the casting steps', at: { x: 34, z: -7 } },
+    ],
+    barks: [
+      'They are casting background for a video. Background pays.',
+      'Vega kept everybody waiting four hours. Standard.',
+      'You look like you could carry a light stand.',
+    ],
+  },
 ];
 
 /** Streetlight positions, alternating sides of the avenue and cross streets. */
@@ -299,11 +407,22 @@ export const DISTRICT_TRIGGERS = {
 export const DISTRICT_NPCS = [
   {
     id: 'zara-kade',
+    name: 'Zara',
+    label: 'Zara Kade',
+    role: 'Programme director · 91.7 The Current',
+    district: 'midtown',
+    workplace: 'neon-room',
     position: { x: 34, z: -30 },
     heading: -0.6,
-    label: 'Zara Kade',
-    name: 'Zara',
-    role: 'Programme director · 91.7 The Current',
+    schedule: [
+      { from: 18, to: 4, state: 'work', label: 'Holding the door at The Neon Room', at: { x: 34, z: -30 } },
+      { from: 4, to: 18, state: 'idle', label: 'Off the floor', at: { x: 34, z: -30 } },
+    ],
+    barks: [
+      'Midnight slot is the only slot worth having.',
+      'Nine hundred cash. Do not make me regret it.',
+      'Know the BPM before you open your mouth.',
+    ],
     lines: {
       idle: 'If you are here to pitch, know the BPM before you open your mouth.',
       near: 'The Neon Room has a dead slot at midnight. Convince me it should not be you.',
@@ -311,11 +430,22 @@ export const DISTRICT_NPCS = [
   },
   {
     id: 'skye-adeyemi',
+    name: 'Skye',
+    label: 'Skye Adeyemi',
+    role: 'A&R · The Current',
+    district: 'midtown',
+    workplace: 'the-current',
     position: { x: -34, z: -30 },
     heading: 0.8,
-    label: 'Skye Adeyemi',
-    name: 'Skye',
-    role: 'A&R · The Current',
+    schedule: [
+      { from: 20, to: 3, state: 'work', label: 'On air at 91.7 The Current', at: { x: -34, z: -30 } },
+      { from: 3, to: 20, state: 'idle', label: 'Off air', at: { x: -34, z: -30 } },
+    ],
+    barks: [
+      'Send it to the station. I listen on the drive in.',
+      'Radio is a habit. Be the habit.',
+      'A chorus or a story. Ideally both.',
+    ],
     lines: {
       idle: 'Radio is a habit. Be the habit.',
       near: 'Bring me something with a chorus and we will talk about money.',

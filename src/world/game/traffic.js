@@ -9,6 +9,7 @@ import * as THREE from 'three';
 import { sampleLoop } from '../data/district.js';
 import { animateAvatar, box, castAvatarConfig, makeAvatar, material } from './meshes.js';
 import { CHARACTERS } from '../data/cast.js';
+import { citizenSnapshot, createCitizen, stepCitizen } from '../npc-ai.js';
 
 function makeCar(color, { taxi = false } = {}) {
   const group = new THREE.Group();
@@ -36,6 +37,23 @@ function makeCar(color, { taxi = false } = {}) {
 }
 
 const CAR_COLORS = ['#3d4a5a', '#6b3038', '#2f4a44', '#4a4550', '#2a3440', '#5a4a33', '#39424e'];
+
+// Crowd identities are deliberately separate from the story cast: a pedestrian
+// must never be a duplicate of Tariq or Zara.
+const CIVILIAN_NAMES = [
+  'Andre Whitlock',
+  'Priya Raman',
+  'Moe Delgado',
+  'Sasha Ilori',
+  'Devon Pike',
+  'Ruth Okafor',
+  'Cal Munro',
+  'Ines Barros',
+  'Tobias Lund',
+  'Nia Fontaine',
+  'Omar Haddad',
+  'Kit Vance',
+];
 
 export function createTraffic({ scene, lanes = [], routes = [], density = 1 } = {}) {
   const cars = [];
@@ -65,22 +83,31 @@ export function createTraffic({ scene, lanes = [], routes = [], density = 1 } = 
     const length = sampleLoop(route.points, 0)?.length || 1;
     for (let i = 0; i < count; i += 1) {
       const character = avatarPool[(routeIndex * 2 + i) % avatarPool.length] || CHARACTERS[0];
+      const citizen = createCitizen({
+        id: `${route.id}-${i}`,
+        name: CIVILIAN_NAMES[(routeIndex * 3 + i) % CIVILIAN_NAMES.length],
+        role: route.label || character.role || 'Local',
+        route: route.points,
+        speed: (route.speed || 1.2) * (0.92 + i * 0.06),
+        distance: (length / count) * i + routeIndex * 3.1,
+        schedule: route.schedule || [],
+        barks: route.barks || [],
+        anchor: route.place || null,
+        seed: routeIndex * 31 + i,
+      });
       const mesh = makeAvatar(castAvatarConfig(character), { scale: 0.96 });
       root.add(mesh);
-      peds.push({
-        mesh,
-        points: route.points,
-        speed: route.speed || 1.2,
-        distance: (length / count) * i + routeIndex * 3.1,
-        phase: routeIndex * 1.7 + i,
-      });
+      peds.push({ citizen, mesh, phase: routeIndex * 1.7 + i });
     }
   });
 
   let time = 0;
 
-  function update(delta) {
+  function update(delta, context = {}) {
     time += delta;
+    const hour = context.hour ?? 21;
+    const obstacles = context.obstacles || [];
+    const others = peds.map((ped) => ped.citizen);
     cars.forEach((car) => {
       car.distance += car.speed * delta;
       const point = sampleLoop(car.points, car.distance);
@@ -89,12 +116,24 @@ export function createTraffic({ scene, lanes = [], routes = [], density = 1 } = 
       car.mesh.rotation.y = point.heading;
     });
     peds.forEach((ped) => {
-      ped.distance += ped.speed * delta;
-      const point = sampleLoop(ped.points, ped.distance);
-      if (!point) return;
-      ped.mesh.position.set(point.x, 0, point.z);
-      ped.mesh.rotation.y = point.heading;
-      animateAvatar(ped.mesh, { speed: ped.speed * 2.4, time: time + ped.phase, talking: false });
+      const result = stepCitizen(ped.citizen, {
+        delta,
+        hour,
+        player: context.player || null,
+        van: context.van || null,
+        others,
+        obstacles,
+        now: time + ped.phase,
+      });
+      const citizen = ped.citizen;
+      ped.mesh.position.set(citizen.position.x, 0, citizen.position.z);
+      ped.mesh.rotation.y = citizen.yaw;
+      animateAvatar(ped.mesh, {
+        speed: citizen.state === 'walk' ? citizen.speed * 2.4 : 0,
+        time: time + ped.phase,
+        talking: citizen.state === 'talk',
+      });
+      if (result.greeting && context.onGreeting) context.onGreeting(result.greeting, citizen);
     });
   }
 
@@ -122,6 +161,9 @@ export function createTraffic({ scene, lanes = [], routes = [], density = 1 } = 
     dispose,
     get count() {
       return { cars: cars.length, peds: peds.length };
+    },
+    snapshot() {
+      return peds.map((ped) => citizenSnapshot(ped.citizen));
     },
   };
 }

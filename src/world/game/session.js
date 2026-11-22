@@ -80,7 +80,9 @@ export function createSession({ container, hud, audio, save, callbacks = {} }) {
   let districtDialogueShown = false;
   let payDialogueShown = false;
   let traffic = null;
+  let cityHour = 23;
   let discovered = new Set();
+  const ambientTalkAt = new Map();
   let tutorialStage = 0;
   let destroyed = false;
   const clock = new THREE.Clock();
@@ -163,6 +165,7 @@ export function createSession({ container, hud, audio, save, callbacks = {} }) {
     discovered = new Set();
     tutorialStage = 0;
     mode = 'foot';
+    cityHour = ((Number(save?.world?.hour ?? 23) % 24) + 24) % 24;
     const framing = defaultFraming(sceneId);
     orbitYaw = framing.yaw;
     orbitPitch = framing.pitch;
@@ -574,7 +577,34 @@ export function createSession({ container, hud, audio, save, callbacks = {} }) {
   // ------------------------------------------------------------- triggers ---
 
   function nearestNpc(radius = 3.2) {
-    return npcs.find((npc) => distance(player, npc.data.position) <= radius) || null;
+    return npcs.find((npc) => distance(player, npc.mesh.position) <= radius) || null;
+  }
+
+  function onCitizenGreeting(greeting) {
+    if (!greeting?.line || save?.settings?.subtitles === false) return;
+    hud.showSubtitle(greeting.speaker, greeting.line, 3.6);
+    audio.blip(600, 0.04, 'sine', 0.05);
+  }
+
+  /** Free-roam chatter with named characters when no objective owns the prompt. */
+  function ambientNpcTalk() {
+    if (mode !== 'foot') {
+      setPrompt(null);
+      return;
+    }
+    const npc = nearestNpc(3.4);
+    if (!npc) {
+      setPrompt(null);
+      return;
+    }
+    setPrompt(`Press E to talk to ${npc.data.name}`);
+    if (!interactPressed) return;
+    if (elapsed - (ambientTalkAt.get(npc.data.id) ?? -Infinity) < 8) return;
+    ambientTalkAt.set(npc.data.id, elapsed);
+    const lines = npc.data.barks?.length ? npc.data.barks : [npc.data.lines?.near].filter(Boolean);
+    if (!lines.length) return;
+    hud.showSubtitle(npc.data.name, lines[Math.floor(elapsed) % lines.length], 3.8);
+    audio.blip(660, 0.06, 'sine', 0.06);
   }
 
   function setPrompt(text, progress) {
@@ -726,7 +756,10 @@ export function createSession({ container, hud, audio, save, callbacks = {} }) {
 
   function districtObjectives(delta) {
     const step = currentStep(run)?.objectiveId;
-    if (!step) return;
+    if (!step) {
+      ambientNpcTalk();
+      return;
+    }
     syncPlayerToVan();
 
     if (step === 'get-in-van') {
@@ -825,7 +858,7 @@ export function createSession({ container, hud, audio, save, callbacks = {} }) {
       }
       return;
     }
-    setPrompt(null);
+    ambientNpcTalk();
   }
 
   async function talkToZara() {
@@ -969,7 +1002,13 @@ export function createSession({ container, hud, audio, save, callbacks = {} }) {
     breathing = engineElapsed;
     const blocked = hud.dialogueOpen || hud.paused || hud.phoneOpen || sequencerOpen || completed || hud.state.completeOpen;
     npcs.forEach((npc, index) => {
-      animateAvatar(npc.mesh, { speed: 0, time: engineElapsed + index * 1.7, talking: false });
+      const near = distance(player, npc.mesh.position);
+      if (near < 7) {
+        const yaw = Math.atan2(player.x - npc.mesh.position.x, player.z - npc.mesh.position.z);
+        const diff = ((yaw - npc.mesh.rotation.y + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
+        npc.mesh.rotation.y += diff * Math.min(1, delta * 5);
+      }
+      animateAvatar(npc.mesh, { speed: 0, time: engineElapsed + index * 1.7, talking: near < 3.4 });
     });
     if (sceneInfo?.rings) {
       const pulse = reducedMotion ? 1 : 1 + Math.sin(engineElapsed * 2.4) * 0.06;
@@ -985,6 +1024,8 @@ export function createSession({ container, hud, audio, save, callbacks = {} }) {
     }
 
     elapsed += delta;
+    // One in-game hour every 24 seconds, so schedules visibly change.
+    cityHour = (cityHour + delta / 24) % 24;
     if (run?.status === 'active') missionElapsed += delta;
     hudAccumulator += delta;
     if (hudAccumulator > 0.2) {
@@ -999,7 +1040,13 @@ export function createSession({ container, hud, audio, save, callbacks = {} }) {
     if (currentMissionId === 'm1-02-the-room') studioObjectives(delta);
     else if (currentMissionId === 'm1-03-play-it-for-the-city') districtObjectives(delta);
     else airportObjectives(delta);
-    traffic?.update(delta);
+    traffic?.update(delta, {
+      hour: cityHour,
+      player,
+      van: mode === 'vehicle' ? vanState : null,
+      obstacles: sceneInfo.colliders || [],
+      onGreeting: onCitizenGreeting,
+    });
     discoverLandmarks();
     updateCamera(delta);
 
@@ -1082,6 +1129,17 @@ export function createSession({ container, hud, audio, save, callbacks = {} }) {
       mode = 'vehicle';
       audio.startEngine();
     },
+    /** QA hook: jump the city clock to an hour so schedules can be checked. */
+    debugSetHour(hour) {
+      cityHour = ((Number(hour) % 24) + 24) % 24;
+      return cityHour;
+    },
+    /** QA hook: face the player so camera evidence can frame a target. */
+    debugFace(heading) {
+      player.heading = Number(heading) || 0;
+      if (playerMesh) playerMesh.rotation.y = player.heading;
+      return player.heading;
+    },
     /** QA hook: read the live transforms the HUD does not expose. */
     get debugState() {
       return {
@@ -1092,6 +1150,9 @@ export function createSession({ container, hud, audio, save, callbacks = {} }) {
         player: { x: Number(player.x.toFixed(2)), z: Number(player.z.toFixed(2)) },
         van: { x: Number(vanState.x.toFixed(2)), z: Number(vanState.z.toFixed(2)), speed: Number(vanState.speed.toFixed(2)) },
         traffic: traffic?.count || null,
+        hour: Number(cityHour.toFixed(2)),
+        perf: engine.stats,
+        citizens: traffic?.snapshot?.().slice(0, 6) || null,
         markers: sceneInfo?.map?.markers?.length || 0,
         discovered: [...discovered],
         profile: engine.profile,

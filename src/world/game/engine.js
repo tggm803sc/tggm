@@ -209,6 +209,9 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
 
   let frameAccumulator = 0;
   const frameInterval = settings.frameRate >= 60 ? 0 : 1 / settings.frameRate;
+  const stats = { fps: 0, frameMs: 0, drawCalls: 0, triangles: 0 };
+  let sampleFrames = 0;
+  let sampleStart = 0;
 
   function loop(now) {
     if (!running) return;
@@ -223,6 +226,19 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
     }
     onFrame?.({ delta, elapsed, camera, renderer, scene, settings });
     renderer.render(scene, camera);
+    // Rolling half-second sample on wall-clock timestamps. Using the clamped
+    // simulation delta here would hide any frame slower than 50 ms.
+    if (!sampleStart) sampleStart = now;
+    sampleFrames += 1;
+    const sampleSpan = now - sampleStart;
+    if (sampleSpan >= 500) {
+      stats.fps = Math.round((sampleFrames * 1000) / sampleSpan);
+      stats.frameMs = Math.round((sampleSpan / sampleFrames) * 10) / 10;
+      stats.drawCalls = renderer.info.render.calls;
+      stats.triangles = renderer.info.render.triangles;
+      sampleFrames = 0;
+      sampleStart = now;
+    }
   }
   frame = requestAnimationFrame(loop);
 
@@ -237,6 +253,10 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
     },
     get profile() {
       return activeProfile;
+    },
+    /** Measured render performance from the last half-second window. */
+    get stats() {
+      return { ...stats };
     },
     get timeOfDay() {
       return activeTimeOfDay;
