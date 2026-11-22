@@ -5,3 +5,5 @@ dist/
 .logs/
 .DS_Store
 artifacts/
+checkpoints/
+docs/LEDGER.md
