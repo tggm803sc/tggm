@@ -384,7 +384,7 @@ export function createSession({ container, hud, audio, save, callbacks = {} }) {
 
   function enterVenue(venueId) {
     const venue = venueById(venueId);
-    if (!venue || sceneInfo?.venue || mode !== 'foot') return;
+    if (!venue || sceneInfo?.venue || mode !== 'foot' || hud.dialogueOpen) return;
     outside = {
       sceneId: currentSceneId,
       player: { ...player },
@@ -413,7 +413,7 @@ export function createSession({ container, hud, audio, save, callbacks = {} }) {
   }
 
   function leaveVenue() {
-    if (!sceneInfo?.venue || !outside) return;
+    if (!sceneInfo?.venue || !outside || hud.dialogueOpen) return;
     const venue = sceneInfo.venue;
     const back = outside;
     outside = null;
@@ -445,12 +445,12 @@ export function createSession({ container, hud, audio, save, callbacks = {} }) {
   }
 
   /**
-   * True while the run that opened a conversation is still the live one. A
-   * mission start replaces `run`, so a cancelled dialogue must not advance the
-   * mission that replaced it or pay out the room it left.
+   * True while the run and scene that opened an async action are still live. A
+   * mission start replaces the run; a door or scene swap replaces the scene.
+   * Stale continuations must not advance, pay or narrate after either.
    */
-  function runStillActive(activeRun) {
-    return run === activeRun;
+  function stillLive(activeRun, activeScene) {
+    return run === activeRun && currentSceneId === activeScene;
   }
 
   async function runVenueActivity(venue) {
@@ -504,12 +504,13 @@ export function createSession({ container, hud, audio, save, callbacks = {} }) {
     }[venue.id];
     if (!lines || !prompts) return;
     const activeRun = run;
+    const activeScene = currentSceneId;
     const choice = await hud.playDialogue({
       lines: lines.map((line) => ({ ...line, speaker: speakerName(line.speakerId) })),
       branch: { id: `${venue.id}-choice`, prompt: prompts.prompt, options: prompts.options },
       speakerFor: speakerName,
     });
-    if (!runStillActive(activeRun)) return;
+    if (!stillLive(activeRun, activeScene)) return;
     const action = { 'the-current': 'interview', 'vega-casting': 'audition', 'the-vault': 'pitch' }[venue.id];
     const result = applyVenueAction(venue.id, state, action);
     commitVenueOutcome(venue.id, result);
@@ -826,8 +827,9 @@ export function createSession({ container, hud, audio, save, callbacks = {} }) {
     }));
     const branch = scene.branches?.[0] || null;
     const activeRun = run;
+    const activeScene = currentSceneId;
     const choice = await hud.playDialogue({ lines, branch, speakerFor: speakerName });
-    if (!runStillActive(activeRun)) return;
+    if (!stillLive(activeRun, activeScene)) return;
     if (choice) dispatch({ type: 'choose', choiceId: choice });
     dispatch({ type: 'dialogue-complete' });
     hud.showTutorial('Find the cargo van at curb 3. Press E beside it to drive.', 7);
@@ -922,6 +924,7 @@ export function createSession({ container, hud, audio, save, callbacks = {} }) {
   async function runBeatDialogue(beat) {
     if (hud.dialogueOpen || !run || !beat) return;
     const activeRun = run;
+    const activeScene = currentSceneId;
     const choice = await hud.playDialogue({
       lines: (beat.lines || []).map((entry) => ({ speakerId: entry.speakerId, line: entry.line })),
       branch: beat.branch
@@ -929,7 +932,7 @@ export function createSession({ container, hud, audio, save, callbacks = {} }) {
         : null,
       speakerFor: speakerName,
     });
-    if (!runStillActive(activeRun)) return;
+    if (!stillLive(activeRun, activeScene)) return;
     if (choice) dispatch({ type: 'choose', choiceId: choice });
     completeBeat(beat);
   }
@@ -1189,7 +1192,7 @@ export function createSession({ container, hud, audio, save, callbacks = {} }) {
       return;
     }
     if (down && (code === 'p' || code === 'P' || code === 'Tab')) {
-      if (sequencerOpen || hud.dialogueOpen) return;
+      if (sequencerOpen || hud.dialogueOpen || hud.state.completeOpen) return;
       hud.togglePhone();
       event.preventDefault();
       return;
@@ -1465,8 +1468,14 @@ export function createSession({ container, hud, audio, save, callbacks = {} }) {
         if (!cargoDialogueShown) {
           cargoDialogueShown = true;
           const scene = sceneById('sc-air-03');
+          const activeRun = run;
+          const activeScene = currentSceneId;
           scene?.dialogue.forEach((line, index) => {
-            setTimeout(() => hud.showSubtitle(speakerName(line.speakerId), line.line, Math.max(2.4, line.timing)), index * 2400);
+            setTimeout(() => {
+              if (!destroyed && stillLive(activeRun, activeScene)) {
+                hud.showSubtitle(speakerName(line.speakerId), line.line, Math.max(2.4, line.timing));
+              }
+            }, index * 2400);
           });
         }
       }
@@ -1508,8 +1517,14 @@ export function createSession({ container, hud, audio, save, callbacks = {} }) {
         if (!studioDialogueShown) {
           studioDialogueShown = true;
           const scene = sceneById('sc-air-05');
+          const activeRun = run;
+          const activeScene = currentSceneId;
           scene?.dialogue.forEach((line, index) => {
-            setTimeout(() => hud.showSubtitle(speakerName(line.speakerId), line.line, Math.max(2.4, line.timing)), index * 2800);
+            setTimeout(() => {
+              if (!destroyed && stillLive(activeRun, activeScene)) {
+                hud.showSubtitle(speakerName(line.speakerId), line.line, Math.max(2.4, line.timing));
+              }
+            }, index * 2800);
           });
         }
       }
@@ -1698,12 +1713,13 @@ export function createSession({ container, hud, audio, save, callbacks = {} }) {
     const scene = sceneById('sc-district-01');
     if (!scene) return;
     const activeRun = run;
+    const activeScene = currentSceneId;
     const choice = await hud.playDialogue({
       lines: scene.dialogue.map((line) => ({ ...line })),
       branch: scene.branches?.[0] || null,
       speakerFor: speakerName,
     });
-    if (!runStillActive(activeRun)) return;
+    if (!stillLive(activeRun, activeScene)) return;
     if (choice) dispatch({ type: 'choose', choiceId: choice });
     dispatch({ type: 'dialogue-complete' });
     hud.showTutorial('Line check at the stage door, then play the set.', 7);
@@ -1713,6 +1729,7 @@ export function createSession({ container, hud, audio, save, callbacks = {} }) {
     if (payDialogueShown || !run) return;
     payDialogueShown = true;
     const activeRun = run;
+    const activeScene = currentSceneId;
     await hud.playDialogue({
       lines: [
         { speakerId: 'zara-kade', line: 'Nine hundred, cash. Nobody counted the door but me, and I counted twice.' },
@@ -1720,7 +1737,7 @@ export function createSession({ container, hud, audio, save, callbacks = {} }) {
       ],
       speakerFor: speakerName,
     });
-    if (!runStillActive(activeRun)) return;
+    if (!stillLive(activeRun, activeScene)) return;
     dispatch({ type: 'pay-collected' });
   }
 
@@ -1815,12 +1832,13 @@ export function createSession({ container, hud, audio, save, callbacks = {} }) {
     studioDialogueShown = true;
     const scene = sceneById('sc-studio-01');
     const activeRun = run;
+    const activeScene = currentSceneId;
     const choice = await hud.playDialogue({
       lines: scene.dialogue.map((line) => ({ ...line })),
       branch: scene.branches?.[0] || null,
       speakerFor: speakerName,
     });
-    if (!runStillActive(activeRun)) return;
+    if (!stillLive(activeRun, activeScene)) return;
     if (choice) dispatch({ type: 'choose', choiceId: choice });
     dispatch({ type: 'dialogue-complete' });
     hud.showTutorial('Open the console and program the eight-bar loop.', 7);
@@ -1829,6 +1847,8 @@ export function createSession({ container, hud, audio, save, callbacks = {} }) {
   function openSequencer({ live = false, venue = null, onSaved = null } = {}) {
     if (sequencerOpen || completed) return;
     sequencerOpen = true;
+    const activeRun = run;
+    const activeScene = currentSceneId;
     const previous = save.releases?.[save.releases.length - 1];
     // The console belongs to the room you are standing in, not to Studio 808.
     const room = sceneInfo?.venue || (venue ? venueById(venue) : null);
@@ -1850,8 +1870,11 @@ export function createSession({ container, hud, audio, save, callbacks = {} }) {
       reviewer: hostName,
       saveLabel: live ? 'Close the set' : room ? 'Save the set' : 'Save session',
       onSave: (payload) => {
-        callbacks.onRelease?.(live ? { ...payload, title: payload.title || 'Neon Room — Live Set' } : payload);
         sequencerOpen = false;
+        // The set belongs to the room and mission it was opened in. A restart
+        // or a door swap must not bank a release or a beat into the new one.
+        if (!stillLive(activeRun, activeScene)) return;
+        callbacks.onRelease?.(live ? { ...payload, title: payload.title || 'Neon Room — Live Set' } : payload);
         if (onSaved) {
           onSaved(payload);
         } else if (venue) {
@@ -1975,9 +1998,10 @@ export function createSession({ container, hud, audio, save, callbacks = {} }) {
 
   function start(missionId) {
     // A mission can start from the phone mid-conversation (usually the previous
-    // mission's intro). Drop that conversation before the scene swap, or it
-    // stays on screen and keeps input blocked in the new mission.
+    // mission's intro). Drop that conversation and any completion card before
+    // the scene swap, or they stay on screen and keep input blocked.
     hud.cancelDialogue?.();
+    hud.hideComplete?.();
     loadScene(SCENE_FOR_MISSION[missionId] || 'scene-airport', missionId);
     updateCamera(1 / 60, true);
     engine.renderer.domElement.focus?.();

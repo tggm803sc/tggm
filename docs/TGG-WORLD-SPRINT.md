@@ -20,7 +20,8 @@ Branch: `tgg-world/phase-3` · No push, deploy or release in this sprint.
 | `6267a12` | Day 5 payoff: Day 4 flags move pay/XP, gate three ranks and unlock side work; prompt priority extracted and unit-tested. 624 suite, build green. |
 | `8f00fde` | Payoff review: one shared payout path for both kinds of career day, dead leverage notes dropped, unlocked side work listed on the Jobs card. 625 suite, build green. |
 | `cb13c6d` | Mission starts cancel the open conversation; a stale beat continuation is ignored once the run is replaced. 625 suite, build green. |
-| (this batch) | Dialogue-cancel review: all six conversation continuations guard their run, and the fix is verified in the browser. 625 suite, build green. |
+| `7741127` | Dialogue-cancel review: all six conversation continuations guard their run, and the fix is verified in the browser. 625 suite, build green. |
+| (this batch) | Mission/session lifecycle audit: scene+run guards on every async continuation, completion/phone and door/dialogue locks, sequencer banking guard, save-isolation tests. 628 suite, build green. |
 
 ## Day 1 — City traffic system (complete)
 
@@ -398,6 +399,47 @@ real phone and mission UI; reaching the rings used `debugEnterVenue` and
 
 Dialogue cancellation is DOM-bound, so it has no unit test; the 625-test suite
 is unchanged and build exit 0 (`world` 355.49 kB / 121.43 kB gzip).
+
+### Mission/session lifecycle audit
+
+Searched every asynchronous continuation that can outlive a mission or scene:
+the six `hud.playDialogue()` continuations, the two delayed scene-subtitle
+chains on cargo arrival/delivery, the sequencer's `onSave` callback, the
+completion card's buttons, venue doors, and the per-frame world clock. All
+mission-bound work now checks `stillLive(activeRun, activeScene)`: a mission
+start replaces the run, a door replaces the scene, and neither a stale beat, a
+venue payout, a release nor a delayed subtitle is allowed through. Entering or
+leaving a venue is refused while a conversation is open, so a modal cannot
+survive a door. The completion card can no longer be undercut by the phone: P
+is ignored while it is up, and `session.start()` hides it as well as cancelling
+dialogue. The sequencer closes without banking a release or beat if its mission
+or room is gone.
+
+Failure/death: there is no player-death or mission-failure state in the game
+(the mission timer is descriptive), and mission restart goes through
+`session.start()`, so the same guards cover it. Save/load does not carry live
+callbacks.
+
+Tests: new `test/world-saves.test.js` (3) proves two careers keep separate
+money, career XP, flags and side-work state, that paying one slot does not
+rewrite the other, that deleting a slot leaves the rest, and that the
+`SLOT_LIMIT` cap keeps the first slots. Full suite **628/628**, build exit 0
+(`world` 355.73 kB / 121.49 kB gzip).
+
+Browser evidence: completing The Vault Set left the mission-complete card up;
+P did not open the phone. A programmatic restart hid the card and returned to
+`build-set` step 0. Opening the pitch dialogue at The Vault and pressing E on
+the exit ring left the scene at `scene-venue-the-vault` with the dialogue still
+open (the door is refused) instead of swapping scenes underneath it. Save
+separation at the same moment: active `Buffy` / producer with $17,340, career XP
+12 and no side-day; stashed `Encore Test` / artist with $3,230, career XP 8 and
+`sideDay['vault-encore-slot'] = 1`.
+
+Limitations: career creation still writes `slot-1` only, so two careers cannot
+both live in the menu even though the save format and `writeSave` support
+`slot-1..slot-3`; the artist profile used for browser tests is a separate
+localStorage blob (`tgg-world:saves:artist-e2e`). There is no mission-death path
+to test.
 
 ## Backlog after Day 2
 
