@@ -23,6 +23,7 @@ import {
 import { venueById } from './venues.js';
 import { applyDecision } from './day4-missions.js';
 import { applyCareerWork, applySideWork, careerWork } from './careers.js';
+import { activeVehicleId, addWear, applyRefuel, applyRepair, burnFuel } from './garage.js';
 import { levelForXp } from './avatar-config.js';
 import { createHud } from './game/hud.js';
 import { createSession } from './game/session.js';
@@ -320,6 +321,14 @@ function startGame(missionId) {
             body: `${venueById(payload.venueId)?.name || 'Midtown'} · $${payload.pay}`,
             section: 'jobs',
           });
+        } else if (action === 'repairVehicle' || action === 'refuelVehicle') {
+          const result = action === 'repairVehicle' ? applyRepair(save, payload.id) : applyRefuel(save, payload.id);
+          if (result) {
+            next = result.save;
+            hud.showToast(result.line, 3.4);
+          } else {
+            hud.showToast('That service is not available right now.', 3);
+          }
         } else if (action === 'setting') {
           next = { ...save, settings: { ...(save.settings || {}), [payload.key]: payload.value } };
           if (payload.key === 'sound') audio.setMuted(!payload.value);
@@ -335,17 +344,26 @@ function startGame(missionId) {
       },
       onViolation: ({ fine }) => {
         const cash = Math.max(0, (RUNTIME.save.profile?.cash || 0) - (Number(fine) || 0));
+        const base = {
+          ...RUNTIME.save,
+          profile: { ...RUNTIME.save.profile, cash },
+          modified: Date.now(),
+        };
         RUNTIME.save = pushAlert(
-          {
-            ...RUNTIME.save,
-            profile: { ...RUNTIME.save.profile, cash },
-            modified: Date.now(),
-          },
+          addWear(base, activeVehicleId(base), 2) || base,
           { kind: 'fine', title: 'Traffic violation', body: `Fined $${fine}. Drive it clean or pay it twice.`, section: 'alerts' },
         );
         persistSave();
         hud.setSave(RUNTIME.save);
         return RUNTIME.save;
+      },
+      onVehicle: ({ vehicleId, meters }) => {
+        const next = burnFuel(RUNTIME.save, vehicleId, meters);
+        if (!next) return null;
+        RUNTIME.save = next;
+        persistSave();
+        hud.setSave(next);
+        return next;
       },
       onRelease: (payload) => {
         const result = addRelease(RUNTIME.save, payload);

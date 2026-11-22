@@ -25,6 +25,7 @@ import {
   venueSceneId,
 } from '../venues.js';
 import { careerCard, careerWork, sideWork } from '../careers.js';
+import { activeVehicleId } from '../garage.js';
 import {
   QUICK_REPLIES,
   contactRecords,
@@ -84,6 +85,7 @@ export function createSession({ container, hud, audio, save, callbacks = {} }) {
   let player = { x: 0, z: 0, heading: 0, speed: 0 };
   let vanMesh = null;
   let vanState = createVehicleState();
+  let vanDistance = 0;
   let npcs = [];
   let mode = 'foot';
   let orbitYaw = 0;
@@ -238,6 +240,7 @@ export function createSession({ container, hud, audio, save, callbacks = {} }) {
     lastViolation = -Infinity;
     junctionInside = new Set();
     tutorialStage = 0;
+    vanDistance = 0;
     mode = 'foot';
     cityHour = ((Number(save?.world?.hour ?? 23) % 24) + 24) % 24;
     cityDay = Number(save?.world?.day ?? 1) || 1;
@@ -1342,6 +1345,8 @@ export function createSession({ container, hud, audio, save, callbacks = {} }) {
   }
 
   function updateVehicle(delta) {
+    const fromX = vanState.x;
+    const fromZ = vanState.z;
     const input = inputVector();
     const handbrake = keys.has(' ') || hud.touchState.brake || keys.has('space');
     const next = stepVehicle(
@@ -1359,12 +1364,23 @@ export function createSession({ container, hud, audio, save, callbacks = {} }) {
     const trafficBoxes = traffic?.obstacleBoxes?.() || [];
     const resolved = resolveObstacles(next, [...sceneInfo.colliders, ...trafficBoxes], VAN_RADIUS);
     const bounded = clampToBounds(resolved, sceneInfo.bounds);
+    vanDistance += Math.hypot(bounded.x - fromX, bounded.z - fromZ);
     vanState = bounded;
     vanMesh.position.set(vanState.x, 0, vanState.z);
     vanMesh.rotation.y = vanState.heading;
     const headlight = vanMesh.userData.headlight;
     if (headlight) headlight.intensity = engine.settings.shadows ? 900 : 450;
     audio.engineSpeed(vanState.speed, true);
+    // Bank the tank in 20 m steps instead of persisting every frame.
+    if (vanDistance >= 20) {
+      const meters = vanDistance;
+      vanDistance = 0;
+      const updated = callbacks.onVehicle?.({ vehicleId: activeVehicleId(save), meters });
+      if (updated) {
+        save = updated;
+        hud.setSave(save);
+      }
+    }
   }
 
   // --------------------------------------------------------------- camera ---

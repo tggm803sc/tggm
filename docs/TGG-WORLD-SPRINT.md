@@ -21,7 +21,8 @@ Branch: `tgg-world/phase-3` · No push, deploy or release in this sprint.
 | `8f00fde` | Payoff review: one shared payout path for both kinds of career day, dead leverage notes dropped, unlocked side work listed on the Jobs card. 625 suite, build green. |
 | `cb13c6d` | Mission starts cancel the open conversation; a stale beat continuation is ignored once the run is replaced. 625 suite, build green. |
 | `7741127` | Dialogue-cancel review: all six conversation continuations guard their run, and the fix is verified in the browser. 625 suite, build green. |
-| (this batch) | Mission/session lifecycle audit: scene+run guards on every async continuation, completion/phone and door/dialogue locks, sequencer banking guard, save-isolation tests. 628 suite, build green. |
+| `47ab4e3` | Mission/session lifecycle audit: scene+run guards on every async continuation, completion/phone and door/dialogue locks, sequencer banking guard, save-isolation tests. 628 suite, build green. |
+| (this batch) | Garage service: paid repair/refuel, fuel burn from driving and condition wear from fines, mobile service buttons, garage tests. 633 suite, build green. |
 
 ## Day 1 — City traffic system (complete)
 
@@ -441,16 +442,52 @@ both live in the menu even though the save format and `writeSave` support
 localStorage blob (`tgg-world:saves:artist-e2e`). There is no mission-death path
 to test.
 
+## Garage service and vehicle wear (complete)
+
+`src/world/garage.js` owns the maths, `main.js` persists it and the phone only
+renders quotes. Repair is $6 per missing condition point, refuel $4 per missing
+fuel point; both refuse when cash is short and leave the save untouched. The
+van burns 0.05% fuel per metre (banked in 20 m steps so the save is not written
+every frame) and loses 2 condition points per traffic fine. The active vehicle
+id is preserved when a service creates the garage block on an older save.
+
+Tests: `test/world-garage.test.js` (5 tests) covers quotes, clamping, refusal
+without cash, refused-service immutability, fuel burn, wear and active-vehicle
+preservation. `npm test` → **633/633**; build exit 0
+(`world-BH7HlVTi.js` 358.47 kB / 122.27 kB gzip).
+
+Browser evidence at 390 px and 1280 px: refuel took $72 for 82→100 fuel;
+repairing 40→100 condition took $360; both updated the card, showed a toast and
+were written to `tgg-world:saves:v1`. After a full reload the tank and condition
+stayed at 100. A red-light run (teleported to the Studio Row/Meridian junction,
+traffic laws on) raised violations to 1, fined $50 and dropped condition
+100→98; driving 21 m dropped fuel 100→99. With $50 cash and a damaged van the
+Repair button was disabled, clicking it changed neither cash nor condition, and
+the stored save still read condition 100 (the in-memory damage was QA setup).
+The mobile repair button re-verified at 390 px ($12 from 98 condition, persisted).
+Retrieval still answers "You are already in the van" without charging. The phone
+tab rail is wider than a phone and scrolls horizontally (613 px of tabs in a
+410 px rail); the last tab is reachable, so no tab is clipped out of existence.
+Screenshots: `artifacts/garage-mobile.png`, `artifacts/garage-desktop.png`.
+
+Limitations: condition wear was verified through a real red-light violation with
+the van teleported to the junction rather than driven there, because the cloud
+browser renders this scene at ~1–3 fps; fuel burn was driven for real. There is
+no Android device test — mobile layout is a browser viewport check only.
+
 ## Backlog after Day 2
 
 Day 5 seven careers · Day 6 open-world/graphics pass with PC and Android
 profiles · Day 7 integration and final report. Then street racing, more
 districts, avatar customisation.
 
-Known gaps: venue interiors have no traffic (by design); garage purchases and
-repairs are not implemented (retrieval only); career payoffs beyond cash, rank
-gates and side work (releases, venue ownership) are not built.
+Known gaps: venue interiors have no traffic (by design); the van has one owned
+vehicle and no paint/customisation; an empty tank or zero condition does not yet
+stop the engine or force a tow; career payoffs beyond cash, rank gates and side
+work (releases, venue ownership) are not built.
 
 Next task: Day 6 — the open-world and graphics pass, with the PC and Android
 profiles, a traffic/van-handling polish run (the playtest's boxed-in van) and
 the remaining career payoffs (release and venue ownership hooks per track).
+Then street racing, crews and car meets; more NPC schedules; and the second
+ownable vehicle with paint customisation.

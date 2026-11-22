@@ -12,6 +12,7 @@ import { MISSIONS } from './data/story.js';
 import { VENUES, isVenueOpen, readVenueState, venueById, venueHoursLabel } from './venues.js';
 import { levelForXp } from './avatar-config.js';
 import { readCareer, rankFor } from './careers.js';
+import { refuelQuote, repairQuote } from './garage.js';
 
 export const PHONE_SECTIONS = [
   { id: 'contacts', label: 'Contacts', icon: '☰' },
@@ -380,7 +381,11 @@ export function garageVehicles(save) {
   const vehicles = Array.isArray(garage.vehicles) && garage.vehicles.length
     ? garage.vehicles
     : [{ id: 'cargo-van', name: 'Meridian Cargo Van', plate: 'TGG 808', condition: 100, fuel: 82 }];
-  return vehicles;
+  return vehicles.map((vehicle) => ({
+    ...vehicle,
+    repairCost: repairQuote(vehicle),
+    refuelCost: refuelQuote(vehicle),
+  }));
 }
 
 export function profileRows(save) {

@@ -624,6 +624,20 @@ function renderGarage({ data, act, nav }) {
         h(
           'div',
           { class: 'w-phone-actions' },
+          h('button', {
+            class: 'w-btn',
+            type: 'button',
+            text: vehicle.repairCost ? `Repair · ${money(vehicle.repairCost)}` : 'Repair · none needed',
+            disabled: !vehicle.repairCost || (data.profile?.cash || 0) < vehicle.repairCost,
+            onclick: () => act('repairVehicle', { id: vehicle.id }),
+          }),
+          h('button', {
+            class: 'w-btn',
+            type: 'button',
+            text: vehicle.refuelCost ? `Refuel · ${money(vehicle.refuelCost)}` : 'Tank full',
+            disabled: !vehicle.refuelCost || (data.profile?.cash || 0) < vehicle.refuelCost,
+            onclick: () => act('refuelVehicle', { id: vehicle.id }),
+          }),
           h('button', { class: 'w-btn primary', type: 'button', text: 'Retrieve here', onclick: () => act('retrieveVehicle', { id: vehicle.id }) }),
           h('button', { class: 'w-btn', type: 'button', text: 'Navigate to van', onclick: () => nav('van') }),
         ),
@@ -631,7 +645,7 @@ function renderGarage({ data, act, nav }) {
     );
   });
   wrap.appendChild(
-    h('p', { class: 'w-phone-empty', text: 'Retrieval brings the van to the nearest curb. Repairs and purchases arrive with the garage expansion.' }),
+    h('p', { class: 'w-phone-empty', text: 'Retrieval brings the van to the nearest curb. Repair and refuel are paid from your cash; driving burns fuel and traffic fines wear the van.' }),
   );
   return wrap;
 }
