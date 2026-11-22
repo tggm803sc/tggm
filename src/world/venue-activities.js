@@ -1,0 +1,122 @@
+/**
+ * TGG World — the advertised activity sequence for every enterable venue.
+ *
+ * Pure data so the session, tests and future UI can agree on what pressing the
+ * activity ring actually does. Each script names the outcome action that the
+ * venue's protected payout table resolves.
+ */
+export const VENUE_ACTIVITY_SCRIPTS = {
+  'neon-room': {
+    kind: 'sequencer',
+    action: 'set',
+  },
+  'the-current': {
+    kind: 'dialogue',
+    action: 'interview',
+    lines: [
+      { speakerId: 'skye-adeyemi', line: 'You are live in ten. Say something true and short.' },
+      { speakerId: null, line: 'The record is out, the room is real, and I am still here.' },
+      { speakerId: 'skye-adeyemi', line: 'Good. That is a sound bite, not a slogan.' },
+    ],
+    prompt: 'How do you answer the station?',
+    options: [
+      { id: 'honest', label: 'Tell the truth' },
+      { id: 'hype', label: 'Sell the record' },
+      { id: 'quiet', label: 'Say less' },
+    ],
+  },
+  'vega-casting': {
+    kind: 'dialogue',
+    action: 'audition',
+    lines: [
+      { speakerId: 'marisol-vega', line: 'Page three. The driver who has not slept. Read it flat.' },
+      { speakerId: null, line: 'I have been up since the airport. That is not acting.' },
+      { speakerId: 'marisol-vega', line: 'Hold that. Do not smile.' },
+    ],
+    prompt: 'How do you read it?',
+    options: [
+      { id: 'flat', label: 'Play it exhausted' },
+      { id: 'charm', label: 'Play it charming' },
+      { id: 'cold', label: 'Play it cold' },
+    ],
+  },
+  'the-vault': {
+    kind: 'dialogue',
+    action: 'pitch',
+    lines: [
+      { speakerId: 'rome-castellanos', line: 'You get one number. What is it worth to you?' },
+      { speakerId: null, line: 'A cut of the door, not a fee. I bring the room.' },
+      { speakerId: 'rome-castellanos', line: 'That is a real answer. Most people bring me a compliment.' },
+    ],
+    prompt: 'What do you ask for?',
+    options: [
+      { id: 'door', label: 'A cut of the door' },
+      { id: 'flat', label: 'A flat fee' },
+      { id: 'equity', label: 'A stake in the room' },
+    ],
+  },
+  'meridian-diner': {
+    kind: 'dialogue',
+    action: 'serve',
+    lines: [
+      { speakerId: 'cass-rowan', line: 'Counter is three deep and the pass is backing up. You in?' },
+      { speakerId: null, line: 'Give me the tickets. I will keep the plates moving.' },
+      { speakerId: 'cass-rowan', line: 'Good. Do not season anything you have not tasted.' },
+    ],
+    prompt: 'How do you run the rush?',
+    options: [
+      { id: 'fast', label: 'Call every ticket' },
+      { id: 'warm', label: 'Talk to the counter' },
+      { id: 'quiet', label: 'Keep your head down' },
+    ],
+  },
+  'crown-records': {
+    kind: 'dialogue',
+    action: 'session',
+    lines: [
+      { speakerId: 'otis-bram', line: 'Listening room is yours for one side. Make it count.' },
+      { speakerId: null, line: 'Drop the needle on the B-side and let the room decide.' },
+      { speakerId: 'otis-bram', line: 'They stayed quiet for the whole side. That is a sale.' },
+    ],
+    prompt: 'How do you run the listening session?',
+    options: [
+      { id: 'story', label: 'Tell the story of the record' },
+      { id: 'needle', label: 'Drop the needle and say nothing' },
+      { id: 'crowd', label: 'Let the room pick the next side' },
+    ],
+  },
+  harborline: {
+    kind: 'dialogue',
+    action: 'brief',
+    lines: [
+      { speakerId: 'ade-okonkwo', line: 'The pier is a room with a water problem and a very good address.' },
+      { speakerId: null, line: 'Give me the room, the season and the number it has to clear.' },
+      { speakerId: 'ade-okonkwo', line: 'That is a brief I can take upstairs. Do not make me correct it.' },
+    ],
+    prompt: 'How do you pitch the pier?',
+    options: [
+      { id: 'numbers', label: 'Lead with the numbers' },
+      { id: 'story', label: 'Sell the room, not the spreadsheet' },
+      { id: 'partner', label: 'Ask for a season partnership' },
+    ],
+  },
+  'west-depot': {
+    kind: 'dialogue',
+    action: 'rehearse',
+    lines: [
+      { speakerId: 'dee-marchetti', line: 'The room is booked. The crew is here. The clock is already running.' },
+      { speakerId: null, line: 'Run it once clean, then run it like the room is full.' },
+      { speakerId: 'dee-marchetti', line: 'That is a rehearsal. Nobody had to guess what the next cue was.' },
+    ],
+    prompt: 'How do you run the room?',
+    options: [
+      { id: 'tight', label: 'Call every cue' },
+      { id: 'loose', label: 'Let the band find it' },
+      { id: 'crew', label: 'Stop and fix the room first' },
+    ],
+  },
+};
+
+export function venueActivityScript(venueId) {
+  return VENUE_ACTIVITY_SCRIPTS[venueId] || null;
+}

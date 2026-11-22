@@ -48,6 +48,7 @@ import { characterById, CHARACTERS } from '../data/cast.js';
 import { INTERIOR_POINTS, day4Beat, day4Choice, day4Completion, day4Mission, isDay4Mission } from '../day4-missions.js';
 import { roadSurface, weatherAt, weatherNotice, weatherSummary } from '../weather.js';
 import { displayLabel, engineProfileFor, normalizeDisplayProfile } from '../display.js';
+import { venueActivityScript } from '../venue-activities.js';
 
 const FREE_ROAM_MISSION = { id: 'free-roam', title: 'Free Roam', logline: 'No mission running. The street and its venues are yours.', objectives: [], rewards: {} };
 
@@ -552,130 +553,32 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       hud.showToast(`${venue.activity.prompt} is done today. Back tomorrow.`, 3);
       return;
     }
-    if (venue.id === 'neon-room') {
+    const script = venueActivityScript(venue.id);
+    if (!script) {
+      hud.showToast(`${venue.name} has no activity script yet.`, 3);
+      return;
+    }
+    if (script.kind === 'sequencer') {
       openSequencer({ live: true, venue: venue.id });
       return;
     }
-    const lines = {
-      'the-current': [
-        { speakerId: 'skye-adeyemi', line: 'You are live in ten. Say something true and short.' },
-        { speakerId: null, line: 'The record is out, the room is real, and I am still here.' },
-        { speakerId: 'skye-adeyemi', line: 'Good. That is a sound bite, not a slogan.' },
-      ],
-      'vega-casting': [
-        { speakerId: 'marisol-vega', line: 'Page three. The driver who has not slept. Read it flat.' },
-        { speakerId: null, line: 'I have been up since the airport. That is not acting.' },
-        { speakerId: 'marisol-vega', line: 'Hold that. Do not smile.' },
-      ],
-      'the-vault': [
-        { speakerId: 'rome-castellanos', line: 'You get one number. What is it worth to you?' },
-        { speakerId: null, line: 'A cut of the door, not a fee. I bring the room.' },
-        { speakerId: 'rome-castellanos', line: 'That is a real answer. Most people bring me a compliment.' },
-      ],
-      'meridian-diner': [
-        { speakerId: 'cass-rowan', line: 'Counter is three deep and the pass is backing up. You in?' },
-        { speakerId: null, line: 'Give me the tickets. I will keep the plates moving.' },
-        { speakerId: 'cass-rowan', line: 'Good. Do not season anything you have not tasted.' },
-      ],
-      'crown-records': [
-        { speakerId: 'otis-bram', line: 'Listening room is yours for one side. Make it count.' },
-        { speakerId: null, line: 'Drop the needle on the B-side and let the room decide.' },
-        { speakerId: 'otis-bram', line: 'They stayed quiet for the whole side. That is a sale.' },
-      ],
-      harborline: [
-        { speakerId: 'ade-okonkwo', line: 'The pier is a room with a water problem and a very good address.' },
-        { speakerId: null, line: 'Give me the room, the season and the number it has to clear.' },
-        { speakerId: 'ade-okonkwo', line: 'That is a brief I can take upstairs. Do not make me correct it.' },
-      ],
-      'west-depot': [
-        { speakerId: 'dee-marchetti', line: 'The room is booked. The crew is here. The clock is already running.' },
-        { speakerId: null, line: 'Run it once clean, then run it like the room is full.' },
-        { speakerId: 'dee-marchetti', line: 'That is a rehearsal. Nobody had to guess what the next cue was.' },
-      ],
-    }[venue.id];
-    const prompts = {
-      'the-current': {
-        prompt: 'How do you answer the station?',
-        options: [
-          { id: 'honest', label: 'Tell the truth' },
-          { id: 'hype', label: 'Sell the record' },
-          { id: 'quiet', label: 'Say less' },
-        ],
-      },
-      'vega-casting': {
-        prompt: 'How do you read it?',
-        options: [
-          { id: 'flat', label: 'Play it exhausted' },
-          { id: 'charm', label: 'Play it charming' },
-          { id: 'cold', label: 'Play it cold' },
-        ],
-      },
-      'the-vault': {
-        prompt: 'What do you ask for?',
-        options: [
-          { id: 'door', label: 'A cut of the door' },
-          { id: 'flat', label: 'A flat fee' },
-          { id: 'equity', label: 'A stake in the room' },
-        ],
-      },
-      'meridian-diner': {
-        prompt: 'How do you run the rush?',
-        options: [
-          { id: 'fast', label: 'Call every ticket' },
-          { id: 'warm', label: 'Talk to the counter' },
-          { id: 'quiet', label: 'Keep your head down' },
-        ],
-      },
-      'crown-records': {
-        prompt: 'How do you run the listening session?',
-        options: [
-          { id: 'story', label: 'Tell the story of the record' },
-          { id: 'needle', label: 'Drop the needle and say nothing' },
-          { id: 'crowd', label: 'Let the room pick the next side' },
-        ],
-      },
-      harborline: {
-        prompt: 'How do you pitch the pier?',
-        options: [
-          { id: 'numbers', label: 'Lead with the numbers' },
-          { id: 'story', label: 'Sell the room, not the spreadsheet' },
-          { id: 'partner', label: 'Ask for a season partnership' },
-        ],
-      },
-      'west-depot': {
-        prompt: 'How do you run the room?',
-        options: [
-          { id: 'tight', label: 'Call every cue' },
-          { id: 'loose', label: 'Let the band find it' },
-          { id: 'crew', label: 'Stop and fix the room first' },
-        ],
-      },
-    }[venue.id];
-    if (!lines || !prompts) return;
+    const { lines, prompt, options } = script;
     const activeRun = run;
     const activeScene = currentSceneId;
     const choice = await hud.playDialogue({
       lines: lines.map((line) => ({ ...line, speaker: speakerName(line.speakerId) })),
-      branch: { id: `${venue.id}-choice`, prompt: prompts.prompt, options: prompts.options },
+      branch: { id: `${venue.id}-choice`, prompt, options },
       speakerFor: speakerName,
     });
     if (!stillLive(activeRun, activeScene)) return;
-    const action = {
-      'the-current': 'interview',
-      'vega-casting': 'audition',
-      'the-vault': 'pitch',
-      'meridian-diner': 'serve',
-      'crown-records': 'session',
-      harborline: 'brief',
-      'west-depot': 'rehearse',
-    }[venue.id];
+    const action = script.action;
     const result = applyVenueAction(venue.id, state, action, { day: cityDay, hour: cityHour });
     if (!result) {
       hud.showToast(`${venue.activity.prompt} is done today. Back tomorrow.`, 3);
       return;
     }
     commitVenueOutcome(venue.id, result);
-    if (choice) hud.showToast(`Choice: ${prompts.options.find((option) => option.id === choice)?.label || choice}.`, 3);
+    if (choice) hud.showToast(`Choice: ${options.find((option) => option.id === choice)?.label || choice}.`, 3);
   }
 
   function interiorObjectives() {

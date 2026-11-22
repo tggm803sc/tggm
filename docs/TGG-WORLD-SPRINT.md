@@ -35,6 +35,7 @@ Branch: `tgg-world/phase-3` · No push, deploy or release in this sprint.
 | (this batch) | Auto-Route Director v3: launch screen names the resume mission and offers Resume / Explore Midtown / Choose Destination. Mission cards keep progression prerequisites; job, business and activity cards open their real venue interior and ring instead of borrowing a story mission. Free roam verified for door entry, van entry and restart. 754 suite, build green. |
 | (this batch) | Payout-once venue routes: activity payouts are limited to one per venue per in-game day and persist through reload; a completed career shift blocks the same room's fallback shift that day. Browser payout, repeat-interaction and reload checks pass. 754 suite, build green. |
 | (this batch) | Mandatory payout guard: no venue activity can pay without an explicit in-game day. Batch 1 audit also added the missing Harborline pier-brief and West Depot rehearsal sequences. Harborline browser interaction paid once and gated. 755 suite, build green. |
+| (this batch) | Venue activity scripts extracted to `src/world/venue-activities.js`. A table-driven regression proves all eight venues have dialogue/choice/outcome and same-day lock. West Depot browser-walked: $140 once, then locked. 757 suite, build green. |
 
 ## Day 1 — City traffic system (complete)
 
@@ -1300,4 +1301,27 @@ gzip; `main-D-wJfMeW.js` game runtime 1,159.26 kB / 397.16 kB gzip).
   reached **$30,649** from the real payouts.
 
 Full suite **755/755**; build exit 0 (`main-DNNQ_Sm7.js` 617.69 kB / 199.69 kB
+gzip; `main-D-wJfMeW.js` game runtime 1,159.26 kB / 397.16 kB gzip).
+
+## Testable venue activity scripts (complete)
+
+- Every venue's dialogue, choice prompt/options and outcome action now live in
+  `VENUE_ACTIVITY_SCRIPTS` in `src/world/venue-activities.js`. The session reads
+  that table instead of carrying inline copies.
+- `test/world-venue-activities.test.js` checks every enterable venue:
+  - a script exists and has a supported kind
+  - dialogue scripts have at least two lines, a prompt and at least two unique
+    choices
+  - the named action resolves through `applyVenueAction` and pays cash/XP
+  - the same action refuses a second payout on the same day
+  - the script keys and venue ids are identical
+- West Depot browser walkthrough at hour 12:
+  - `Press E to run the rehearsal`
+  - Dee dialogue, then `How do you run the room?` with three choices
+  - chose `Call every cue`, finished
+  - cash **$30,649 → $30,789** (+$140), `rehearsals: 1`, `lastActivityDay: 3`
+  - ring changed to `run the rehearsal done today · back tomorrow`; another E
+    press left cash and the counter unchanged.
+
+Full suite **757/757**; build exit 0 (`main-BWU3Tr23.js` 617.85 kB / 199.69 kB
 gzip; `main-D-wJfMeW.js` game runtime 1,159.26 kB / 397.16 kB gzip).
