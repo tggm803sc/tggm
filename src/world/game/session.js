@@ -80,6 +80,9 @@ export function createSession({ container, hud, audio, save, callbacks = {} }) {
   let districtDialogueShown = false;
   let payDialogueShown = false;
   let traffic = null;
+  let trafficHits = 0;
+  let touchingCar = false;
+  let lastTrafficHit = -Infinity;
   let cityHour = 23;
   let lightingAccumulator = 0;
   let discovered = new Set();
@@ -164,6 +167,9 @@ export function createSession({ container, hud, audio, save, callbacks = {} }) {
     districtDialogueShown = false;
     payDialogueShown = false;
     discovered = new Set();
+    trafficHits = 0;
+    touchingCar = false;
+    lastTrafficHit = -Infinity;
     tutorialStage = 0;
     mode = 'foot';
     cityHour = ((Number(save?.world?.hour ?? 23) % 24) + 24) % 24;
@@ -508,13 +514,33 @@ export function createSession({ container, hud, audio, save, callbacks = {} }) {
       moveZ /= length;
       player.heading = Math.atan2(moveX, moveZ);
       player.speed = maxSpeed;
+      // Moving cars are solid to the player on foot, exactly as buildings and
+      // parked cars are. A car that reaches the player shoves them aside
+      // instead of passing through them.
+      const trafficBoxes = traffic?.obstacleBoxes?.() || [];
+      const attempted = { x: player.x + moveX * maxSpeed * delta, z: player.z + moveZ * maxSpeed * delta };
+      const blockedByCar = trafficBoxes.some(
+        (box) =>
+          attempted.x >= box.minX - PLAYER_RADIUS &&
+          attempted.x <= box.maxX + PLAYER_RADIUS &&
+          attempted.z >= box.minZ - PLAYER_RADIUS &&
+          attempted.z <= box.maxZ + PLAYER_RADIUS,
+      );
       const next = resolveObstacles(
-        { x: player.x + moveX * maxSpeed * delta, z: player.z + moveZ * maxSpeed * delta, speed: maxSpeed },
-        sceneInfo.colliders,
+        { ...attempted, speed: maxSpeed },
+        trafficBoxes.length ? [...sceneInfo.colliders, ...trafficBoxes] : sceneInfo.colliders,
         PLAYER_RADIUS,
       );
       player.x = next.x;
       player.z = next.z;
+      if (blockedByCar && !touchingCar) {
+        trafficHits += 1;
+        if (elapsed - lastTrafficHit > 2.5) {
+          lastTrafficHit = elapsed;
+          hud.showToast('You walked into traffic — step back onto the kerb.', 2.6);
+        }
+      }
+      touchingCar = blockedByCar;
       const bounds = sceneInfo.bounds;
       if (bounds) {
         player.x = Math.min(Math.max(player.x, bounds.minX), bounds.maxX);
@@ -1060,6 +1086,7 @@ export function createSession({ container, hud, audio, save, callbacks = {} }) {
     traffic?.update(delta, {
       hour: cityHour,
       player,
+      playerOnFoot: mode === 'foot',
       // The parked cargo van is an obstacle too, not only while being driven.
       van: vanMesh ? { x: vanState.x, z: vanState.z, heading: vanState.heading, speed: vanState.speed } : null,
       obstacles: sceneInfo.colliders || [],
@@ -1178,8 +1205,14 @@ export function createSession({ container, hud, audio, save, callbacks = {} }) {
         objective: currentStep(run)?.objectiveId || null,
         mode,
         player: { x: Number(player.x.toFixed(2)), z: Number(player.z.toFixed(2)) },
-        van: { x: Number(vanState.x.toFixed(2)), z: Number(vanState.z.toFixed(2)), speed: Number(vanState.speed.toFixed(2)) },
+        van: {
+          x: Number(vanState.x.toFixed(2)),
+          z: Number(vanState.z.toFixed(2)),
+          heading: Number(vanState.heading.toFixed(3)),
+          speed: Number(vanState.speed.toFixed(2)),
+        },
         traffic: traffic?.count || null,
+        trafficHits,
         signals: traffic?.signalSnapshot?.() || null,
         vehicles: traffic?.vehicleSnapshot?.(8) || null,
         hour: Number(cityHour.toFixed(2)),

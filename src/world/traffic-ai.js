@@ -18,6 +18,8 @@ const ACCEL = 4.2;
 const BRAKE = 8.5;
 const CAR_HALF_LENGTH = 2.15;
 const CAR_HALF_WIDTH = 1.05;
+const PED_BODY_RADIUS = 0.5;
+const PLAYER_BODY_RADIUS = 0.55;
 
 export const SIGNAL_CYCLE = 24;
 export const SIGNAL_TIMELINE = {
@@ -181,7 +183,38 @@ function carAabb(car) {
   const cos = Math.abs(Math.cos(car.heading));
   const hx = CAR_HALF_WIDTH * cos + CAR_HALF_LENGTH * sin;
   const hz = CAR_HALF_WIDTH * sin + CAR_HALF_LENGTH * cos;
-  return { minX: car.x - hx, maxX: car.x + hx, minZ: car.z - hz, maxZ: car.z + hz, tag: `traffic-${car.id}` };
+  return {
+    minX: car.x - hx,
+    maxX: car.x + hx,
+    minZ: car.z - hz,
+    maxZ: car.z + hz,
+    speed: car.speed,
+    tag: `traffic-${car.id}`,
+  };
+}
+
+/** Every body a car must never occupy: pedestrians and the player on foot. */
+function roadBodies(context) {
+  const bodies = [];
+  if (context.player) bodies.push({ point: context.player, radius: PLAYER_BODY_RADIUS });
+  for (const body of context.peds || []) {
+    if (body) bodies.push({ point: body, radius: PED_BODY_RADIUS });
+  }
+  return bodies;
+}
+
+/** Circle-versus-oriented-box test between a car's new footprint and a body. */
+function bodyContact(x, z, heading, bodies) {
+  const sin = Math.sin(heading);
+  const cos = Math.cos(heading);
+  for (const { point, radius } of bodies) {
+    const dx = point.x - x;
+    const dz = point.z - z;
+    const along = dx * sin + dz * cos;
+    const lateral = dx * cos - dz * sin;
+    if (Math.abs(lateral) <= CAR_HALF_WIDTH + radius && Math.abs(along) <= CAR_HALF_LENGTH + radius) return true;
+  }
+  return false;
 }
 
 /**
@@ -303,6 +336,28 @@ export function createTrafficAI({
       }
     }
 
+    // The player on foot is a body in the road, not a ghost. Brake earlier
+    // than for a pedestrian so a 12 m/s car can still stop short.
+    if (context.player) {
+      const projection = projectOnLane(car.points, context.player);
+      if (projection && projection.gap <= 3.2) {
+        const forward = aheadDistance(car.distance, projection.along, car.length);
+        if (forward > 0.2 && forward < 26) {
+          const room = forward - 7.8;
+          bind(room <= 0.4 ? 0 : room * 1.9, 'player');
+        }
+      }
+      // Also catch a player standing in the car's corridor when the loop
+      // projection is ambiguous, for example mid-turn.
+      const dx = context.player.x - car.x;
+      const dz = context.player.z - car.z;
+      const ahead = dx * Math.sin(car.heading) + dz * Math.cos(car.heading);
+      const lateral = Math.abs(dx * Math.cos(car.heading) - dz * Math.sin(car.heading));
+      if (ahead > 0 && ahead < 12 && lateral < 3) {
+        bind(Math.max(0, ahead - 5.6) * 1.8, 'player');
+      }
+    }
+
     // Pedestrians in the carriageway always win.
     let pedestrian = null;
     for (const body of context.peds || []) {
@@ -346,12 +401,14 @@ export function createTrafficAI({
   function tick(dt, context) {
     time += dt;
     const plans = cars.map((car) => planFor(car, context));
+    const bodies = roadBodies(context);
     for (const plan of plans) {
       const car = plan.car;
       const braking = plan.target < car.speed - 0.05;
       if (plan.target < car.speed) car.speed = Math.max(plan.target, car.speed - BRAKE * dt);
       else car.speed = Math.min(plan.target, car.speed + ACCEL * dt);
       car.speed = clamp(car.speed, 0, car.cruise);
+      const previous = car.distance;
       car.distance = wrap(car.distance + car.speed * dt, car.length);
 
       // A red light must never be run: clamp a creeping car to the stop line.
@@ -366,7 +423,14 @@ export function createTrafficAI({
         }
       }
 
-      const point = sampleLoop(car.points, car.distance);
+      let point = sampleLoop(car.points, car.distance);
+      // Last line of defence: a body that stepped in too late is never driven
+      // through. Roll the car back this tick and hold it at the contact point.
+      if (point && bodies.length && bodyContact(point.x, point.z, point.heading, bodies)) {
+        car.distance = previous;
+        car.speed = 0;
+        point = sampleLoop(car.points, car.distance) || point;
+      }
       if (point) {
         car.x = point.x;
         car.z = point.z;

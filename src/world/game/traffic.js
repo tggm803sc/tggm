@@ -144,6 +144,8 @@ export function createTraffic({
     const obstacles = context.obstacles || [];
     ai.update(delta, {
       van: context.van || null,
+      // Only on foot: while driving, the van itself is the solid body.
+      player: context.playerOnFoot ? context.player || null : null,
       peds: walkers.map((citizen) => citizen.position),
       obstacles,
     });

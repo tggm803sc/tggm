@@ -269,6 +269,77 @@ test('traffic behaves identically at 60 fps, 20 fps and uneven deltas', () => {
   });
 });
 
+test('traffic brakes for the player on foot and stops short of them', () => {
+  const ai = createTrafficAI({
+    lanes: [STRAIGHT_LANE],
+    intersections: [TEST_INTERSECTION],
+    now: 0,
+    spawns: [{ laneIndex: 0, distance: 30, speed: 12 }],
+  });
+  const player = { x: 0, z: -10 };
+  let minGap = Infinity;
+  for (let i = 0; i < 8 * 60; i += 1) {
+    ai.update(STEP, { player });
+    const car = ai.cars[0];
+    minGap = Math.min(minGap, Math.hypot(car.x - player.x, car.z - player.z));
+  }
+  const car = ai.cars[0];
+  assert.ok(car.speed < 0.2, `car speed ${car.speed}`);
+  assert.equal(car.reason, 'player');
+  assert.ok(car.waiting, 'the car is reported as waiting for the player');
+  assert.ok(minGap > 6, `car came within ${minGap.toFixed(2)} m of the player on foot`);
+});
+
+test('a car that cannot stop in time never drives through the player', () => {
+  const ai = createTrafficAI({
+    lanes: [STRAIGHT_LANE],
+    intersections: [TEST_INTERSECTION],
+    now: 0,
+    // 5 m of room at 12 m/s: braking alone needs 8.5 m, so the hard contact
+    // guard is the only thing that can keep the player out of the bonnet.
+    spawns: [{ laneIndex: 0, distance: 30, speed: 12 }],
+  });
+  const player = { x: 0, z: -25 };
+  let minGap = Infinity;
+  let closestZ = -Infinity;
+  for (let i = 0; i < 4 * 60; i += 1) {
+    ai.update(STEP, { player });
+    const car = ai.cars[0];
+    minGap = Math.min(minGap, Math.hypot(car.x - player.x, car.z - player.z));
+    closestZ = Math.max(closestZ, car.z);
+  }
+  assert.ok(closestZ < player.z, `car centre reached z=${closestZ.toFixed(2)}, past the player at ${player.z}`);
+  assert.ok(minGap >= 2.4, `car overlapped the player (min centre gap ${minGap.toFixed(2)} m)`);
+});
+
+test('a player on the pavement does not stop the lane', () => {
+  const ai = createTrafficAI({
+    lanes: [STRAIGHT_LANE],
+    intersections: [TEST_INTERSECTION],
+    now: 0,
+    spawns: [{ laneIndex: 0, distance: 30, speed: 12 }],
+  });
+  const player = { x: 10.5, z: -10 };
+  for (let i = 0; i < 6 * 60; i += 1) ai.update(STEP, { player });
+  const car = ai.cars[0];
+  assert.ok(car.z > 20, `car only reached z=${car.z.toFixed(2)} beside a kerbside player`);
+  assert.notEqual(car.reason, 'player');
+});
+
+test('the lane resumes once the player steps out of the road', () => {
+  const ai = createTrafficAI({
+    lanes: [STRAIGHT_LANE],
+    intersections: [TEST_INTERSECTION],
+    now: 0,
+    spawns: [{ laneIndex: 0, distance: 30, speed: 12 }],
+  });
+  const player = { x: 0, z: -10 };
+  for (let i = 0; i < 5 * 60; i += 1) ai.update(STEP, { player });
+  assert.ok(ai.cars[0].speed < 0.2, 'car waits while the player blocks the lane');
+  for (let i = 0; i < 6 * 60; i += 1) ai.update(STEP, {});
+  assert.ok(ai.cars[0].z > -5, `lane stayed blocked after the player left (z=${ai.cars[0].z.toFixed(2)})`);
+});
+
 test('signal helpers use the documented cycle', () => {
   assert.equal(phaseAt(0, 'z'), 'green');
   assert.equal(phaseAt(0, 'x'), 'red');
