@@ -123,23 +123,17 @@ export function buildAutoRoute({ save, missions = [], venues = [], career = null
     }
   }
 
-  const district = implemented.filter((mission) => mission.playableSceneId === 'scene-district');
-  const explore =
-    district.find((mission) => !completed.has(mission.id) && prerequisitesMet(mission, implemented, completed)) ||
-    district.filter((mission) => completed.has(mission.id)).slice(-1)[0] ||
-    null;
-  if (explore) {
-    options.push({
-      id: 'explore:midtown',
-      category: 'explore',
-      categoryLabel: 'EXPLORE',
-      title: 'Explore Midtown',
-      subtitle: `${explore.title} · street route`,
-      missionId: explore.id,
-      available: true,
-      reason: '',
-    });
-  }
+  const explore = {
+    id: 'explore:midtown',
+    category: 'explore',
+    categoryLabel: 'EXPLORE',
+    title: 'Explore Midtown',
+    subtitle: 'No mission · street, venues and van',
+    missionId: 'free-roam',
+    available: true,
+    reason: '',
+  };
+  options.push(explore);
 
   return { resumeId: resume.id, resume, options, explore };
 }

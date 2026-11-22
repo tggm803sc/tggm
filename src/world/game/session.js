@@ -49,6 +49,8 @@ import { INTERIOR_POINTS, day4Beat, day4Choice, day4Completion, day4Mission, isD
 import { roadSurface, weatherAt, weatherNotice, weatherSummary } from '../weather.js';
 import { displayLabel, engineProfileFor, normalizeDisplayProfile } from '../display.js';
 
+const FREE_ROAM_MISSION = { id: 'free-roam', title: 'Free Roam', logline: 'No mission running. The street and its venues are yours.', objectives: [], rewards: {} };
+
 const PLAYER_RADIUS = 0.42;
 const VAN_RADIUS = 1.45;
 const HOLD_SECONDS = 1.15;
@@ -289,7 +291,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     return next;
   }
 
-  function loadScene(sceneId, missionId, { fromChoice = null } = {}) {
+  function loadScene(sceneId, missionId, { fromChoice = null, freeRoam = false } = {}) {
     clearScene();
     completed = false;
     holdProgress = 0;
@@ -324,8 +326,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     attachScene(sceneId);
     // The mission is known before the room is populated: a booked room staffs
     // the mission's host, not its usual one.
-    mission = missionById(missionId);
-    currentMissionId = missionId;
+    mission = freeRoam ? FREE_ROAM_MISSION : missionById(missionId);
+    currentMissionId = freeRoam ? null : missionId;
     if (sceneInfo.vanSpawn) spawnVan(sceneInfo.vanSpawn);
 
     spawnPlayer(save.profile.avatar);
@@ -344,10 +346,10 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       };
     }
 
-    const created = createMissionRun({ missionId, now: Date.now() });
+    const created = freeRoam ? { run: null } : createMissionRun({ missionId, now: Date.now() });
     run = created.run;
     missionElapsed = 0;
-    if (fromChoice) run = { ...run, choiceId: fromChoice, branchId: fromChoice };
+    if (fromChoice && run) run = { ...run, choiceId: fromChoice, branchId: fromChoice };
     hud.setMission(mission, run);
     hud.setSave(save);
     hud.setMissions(MISSIONS);
@@ -359,7 +361,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     );
     hud.setTimer(0, mission?.timeLimitSeconds || PAR_SECONDS);
     drawMap();
-    if (isDay4Mission(missionId)) {
+    if (freeRoam) {
+      hud.showTutorial('Free roam · walk the street, enter venues, or take the van · P for the phone', 8);
+    } else if (isDay4Mission(missionId)) {
       hud.showTutorial('Mission active · the ring marks your objective · E to interact · P for the phone', 8);
     } else if (sceneId === 'scene-studio') {
       hud.showTutorial('WASD to walk. Approach Maya, then press E to talk.', 7);
@@ -1771,6 +1775,17 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       }
     }
     if (!step) {
+      if (mode === 'vehicle') {
+        const stopped = Math.abs(vanState.speed) < 1.5;
+        setPrompt(stopped ? 'Press E to get out' : 'Stop the van to get out');
+        if (stopped && interactPressed) exitVehicle();
+        return;
+      }
+      if (vanState && distance(player, vanState) <= 4.6) {
+        setPrompt('Press E to drive the cargo van');
+        if (interactPressed) enterVehicle();
+        return;
+      }
       ambientNpcTalk();
       return;
     }
@@ -2181,6 +2196,12 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     // the scene swap, or they stay on screen and keep input blocked.
     hud.cancelDialogue?.();
     hud.hideComplete?.();
+    if (missionId === 'free-roam') {
+      loadScene('scene-district', null, { freeRoam: true });
+      updateCamera(1 / 60, true);
+      engine.renderer.domElement.focus?.();
+      return { freeRoam: true };
+    }
     loadScene(SCENE_FOR_MISSION[missionId] || 'scene-airport', missionId);
     updateCamera(1 / 60, true);
     engine.renderer.domElement.focus?.();
@@ -2188,7 +2209,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   }
 
   function restart(missionId = currentMissionId) {
-    return start(missionId);
+    return start(missionId || 'free-roam');
   }
 
   function destroy() {

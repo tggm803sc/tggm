@@ -32,6 +32,8 @@ test('director groups jobs, businesses, activities and exploration around playab
   const business = route.options.find((entry) => entry.category === 'business');
   assert.equal(business.available, true);
   assert.equal(business.missionId, 'm2-01');
+  assert.equal(route.explore.missionId, 'free-roam');
+  assert.equal(route.options.find((entry) => entry.category === 'explore').available, true);
   assert.match(route.options.find((entry) => entry.category === 'job').subtitle, /Vault Night/);
   assert.equal(route.options.find((entry) => entry.category === 'activity').title, 'run the late set');
 });

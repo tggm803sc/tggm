@@ -1072,7 +1072,7 @@ function showLaunch() {
     }
     openMission(route?.resumeId);
   });
-  if (route?.explore) explore.addEventListener('click', () => openMission(route.explore.id, explore));
+  if (route?.explore) explore.addEventListener('click', () => openMission(route.explore.missionId, explore));
   else explore.disabled = true;
   if (!route) choose.disabled = true;
 

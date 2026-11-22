@@ -1231,17 +1231,21 @@ gzip; `main-CEe1I_RN.css` 67.50 kB / 13.81 kB gzip).
   unlocked mission first, then a completed one for replay, instead of selecting
   a locked earlier mission that happens to share the room.
 - Launch choices stay one tap each: Resume opens the resume mission, Explore
-  Midtown opens an unlocked street mission, and Choose Destination expands the
-  destination grid. Every enabled card passes its mission id to the existing
-  `startGame`, so saves, rewards and mission state are unchanged. Closed venues
-  and locked missions are disabled with their reason visible.
+  Midtown starts the district in true free roam, and Choose Destination expands
+  the destination grid. Mission cards pass their id to the existing `startGame`;
+  free roam uses a null mission, no objectives and no timer run, while walking,
+  venue doors and the cargo van stay usable. Closed venues and locked missions
+  are disabled with their reason visible.
 - Verified in the cloud browser against the Host Check save: launch line named
   Signature, destination grid listed 26 cards across all five categories, The
   Vault resolved to Crown Offer rather than locked First Drop, and Explore
-  Midtown launched Flats Invite with cash still $29,800 and zero console errors.
-- Jobs, businesses and activities currently enter their venue's playable mission;
-  there is no separate free-roam or business-only session yet. The card subtitle
-  names the mission it will open so the route is not hidden.
+  Midtown started Free Roam with `missionId: null`, no objective and cash still
+  $29,800. The only console message was the browser rejecting a synthetic
+  full-screen request because it had no user gesture; the windowed fallback
+  stayed playable.
+- Jobs, businesses and activities currently enter their venue's playable mission
+  rather than a business-only economy session. The card subtitle names the
+  mission it will open so the route is not hidden.
 
-Full suite **754/754**; build exit 0 (`main-CHZQqz6T.js` 615.57 kB / 199.00 kB
+Full suite **754/754**; build exit 0 (`main-CVMc1ndG.js` 616.06 kB / 199.14 kB
 gzip; `main-D-wJfMeW.js` game runtime 1,159.26 kB / 397.16 kB gzip).
