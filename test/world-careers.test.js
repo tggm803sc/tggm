@@ -2,7 +2,17 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { CAREERS } from '../src/world/data/bible.js';
-import { applyCareerWork, careerCard, careerTrack, careerWork, readCareer, rankFor } from '../src/world/careers.js';
+import {
+  applyCareerWork,
+  applySideWork,
+  careerCard,
+  careerLeverage,
+  careerTrack,
+  careerWork,
+  readCareer,
+  rankFor,
+  sideWork,
+} from '../src/world/careers.js';
 import { isVenueOpen, venueById } from '../src/world/venues.js';
 import { createCareerSave, readSaveSlots, writeSave } from '../src/world/save.js';
 
@@ -127,10 +137,115 @@ test('rankFor reports progress toward the next rank and stops at the top', () =>
   assert.equal(rankFor(track, 0).index, 0);
   assert.equal(rankFor(track, 130).index, 1);
   assert.equal(rankFor(track, 130).percent, Math.round(((130 - 120) / 200) * 100));
-  const top = rankFor(track, 99999);
+  const top = rankFor(track, 99999, { 'vault-encore': true });
   assert.equal(top.index, 3);
   assert.equal(top.next, null);
   assert.equal(top.percent, 100);
+});
+
+function withFlags(save, flags) {
+  return { ...save, world: { ...save.world, story: { decisions: {}, flags } } };
+}
+
+test('Day 4 flags move the pay and XP of the careers they belong to', () => {
+  const hour = openHour(venueById('neon-room'));
+  const plain = baseSave('artist', { hour });
+  assert.equal(careerWork(plain, { hour }).pay, 220);
+  assert.equal(careerWork(plain, { hour }).leverage.length, 0);
+
+  const independent = withFlags(plain, { independent: true });
+  const boosted = careerWork(independent, { hour });
+  assert.equal(boosted.pay, 264, 'independent adds 20% to a self-released set');
+  assert.equal(boosted.xpBonus, 2);
+  assert.deepEqual(boosted.leverage.map((entry) => entry.flag), ['independent']);
+  const result = applyCareerWork(independent, { hour, day: 1 });
+  assert.equal(result.cash, 264);
+  assert.equal(result.careerXp, 14, 'the flat XP bonus lands on the day');
+  assert.deepEqual(result.save.world.career.history[0].flags, ['independent']);
+
+  const crown = withFlags(plain, { 'crown-deal': true });
+  assert.equal(careerWork(crown, { hour }).pay, 187, 'Crown takes its cut');
+  const both = withFlags(plain, { independent: true, 'vault-encore': true });
+  assert.equal(careerWork(both, { hour }).pay, 297, 'leverage stacks');
+  assert.equal(careerLeverage('creator', { independent: true }).length, 1);
+  assert.equal(careerLeverage('promoter', { independent: true }).length, 0, 'leverage is career-specific');
+});
+
+test('a rank gate holds the title until the decision that earns it', () => {
+  const artist = careerTrack('artist');
+  const capped = rankFor(artist, 700, {});
+  assert.equal(capped.index, 1);
+  assert.equal(capped.rank.name, 'Support act');
+  assert.equal(capped.blocked.rank.name, 'Headliner');
+  assert.deepEqual(capped.blocked.requires.flags, ['independent', 'vault-encore']);
+  assert.equal(rankFor(artist, 700, { independent: true }).index, 3);
+  assert.equal(rankFor(artist, 700, { 'vault-encore': true }).blocked, null);
+
+  assert.equal(rankFor(careerTrack('dj'), 99999, {}).index, 1, 'the DJ needs the encore');
+  assert.equal(rankFor(careerTrack('dj'), 99999, { 'vault-encore': true }).index, 3);
+  assert.equal(rankFor(careerTrack('entrepreneur'), 99999, {}).index, 2);
+  assert.equal(rankFor(careerTrack('entrepreneur'), 99999, { 'harborline-control': true }).index, 3);
+  assert.equal(rankFor(careerTrack('producer'), 99999, {}).index, 3, 'ungated tracks are unaffected');
+});
+
+test('work keeps paying but cannot promote past an unmet gate', () => {
+  const venue = venueById('neon-room');
+  const hour = openHour(venue);
+  const save = baseSave('artist', {
+    hour,
+    career: { careerId: 'artist', xp: 318, gigs: 0, lastWorkDay: null, sideDay: {}, history: [] },
+  });
+  const held = applyCareerWork(save, { hour, day: 2 });
+  assert.ok(held, 'the night still pays');
+  assert.equal(held.tierUp, false);
+  assert.equal(held.rank, 'Support act');
+  assert.ok(held.save.world.career.xp >= 320, 'XP keeps counting toward the gated rank');
+
+  const independent = withFlags(
+    { ...save, world: { ...save.world, career: held.save.world.career } },
+    { independent: true },
+  );
+  const promoted = applyCareerWork(independent, { hour, day: 3 });
+  assert.equal(promoted.tierUp, true);
+  assert.equal(promoted.rank, 'Headliner');
+});
+
+test('a decision unlocks side work at a second room, once per day', () => {
+  const hour = openHour(venueById('the-vault'));
+  const save = baseSave('artist', { hour });
+  assert.equal(sideWork(save, { venueId: 'the-vault', hour }).length, 0, 'locked without the flag');
+
+  const unlocked = withFlags(save, { 'vault-encore': true });
+  const offers = sideWork(unlocked, { venueId: 'the-vault', hour });
+  assert.equal(offers.length, 1);
+  assert.equal(offers[0].id, 'vault-encore-slot');
+  assert.equal(offers[0].available, true);
+  assert.equal(offers[0].pay, 180);
+  assert.equal(offers[0].venue.id, 'the-vault');
+  assert.equal(sideWork(unlocked, { venueId: 'neon-room', hour }).length, 0, 'only in that room');
+  assert.equal(sideWork(baseSave('producer', { hour }), { hour }).length, 0, 'only the careers it belongs to');
+
+  const result = applySideWork(unlocked, { sideId: 'vault-encore-slot', venueId: 'the-vault', hour, day: 1 });
+  assert.ok(result);
+  assert.equal(result.cash, 180);
+  assert.equal(result.save.world.career.sideDay['vault-encore-slot'], 1);
+  assert.equal(result.save.world.career.gigs, 1);
+  assert.equal(result.save.world.career.history.at(-1).sideId, 'vault-encore-slot');
+  assert.equal(
+    applySideWork(result.save, { sideId: 'vault-encore-slot', venueId: 'the-vault', hour, day: 1 }),
+    null,
+    'the same day does not pay twice',
+  );
+  assert.equal(
+    applySideWork(result.save, { sideId: 'vault-encore-slot', venueId: 'neon-room', hour, day: 2 }),
+    null,
+    'not from another room',
+  );
+  const tomorrow = applySideWork(
+    { ...result.save, world: { ...result.save.world, day: 2 } },
+    { sideId: 'vault-encore-slot', venueId: 'the-vault', hour, day: 2 },
+  );
+  assert.ok(tomorrow, 'the next day pays again');
 });
 
 test('the phone card is one surface: label, track and today’s work', () => {

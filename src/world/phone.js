@@ -385,7 +385,7 @@ export function garageVehicles(save) {
 
 export function profileRows(save) {
   const career = readCareer(save);
-  const { rank } = rankFor(career.track, career.xp);
+  const { rank } = rankFor(career.track, career.xp, save?.world?.story?.flags || {});
   const profile = save?.profile || {};
   const level = levelForXp(profile.xp || save?.progress?.xp || 0);
   return {

@@ -481,6 +481,20 @@ function renderJobs({ data, act, nav }) {
             ? `${work.xp} career XP · ${next.name} at ${next.xp} · ${next.perk}`
             : `${work.xp} career XP · top rank, nothing left to prove here`,
         }),
+        work.leverage?.length
+          ? h('span', {
+              class: 'w-phone-sub w-career-leverage',
+              text: work.leverage
+                .map((entry) => `${entry.label} ${entry.pay > 0 ? '+' : ''}${Math.round(entry.pay * 100)}%`)
+                .join(' · '),
+            })
+          : null,
+        work.blocked
+          ? h('span', {
+              class: 'w-phone-sub w-career-blocked',
+              text: `Next rank needs ${work.blocked.requires.label} · ${work.blocked.requires.hint}`,
+            })
+          : null,
         h('span', {
           class: 'w-phone-sub',
           text: `${career.track.work} at ${work.venue?.name || 'Midtown'} · ${career.track.detail}`,

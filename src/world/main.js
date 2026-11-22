@@ -22,7 +22,7 @@ import {
 } from './phone.js';
 import { venueById } from './venues.js';
 import { applyDecision } from './day4-missions.js';
-import { applyCareerWork, careerWork } from './careers.js';
+import { applyCareerWork, applySideWork, careerWork } from './careers.js';
 import { levelForXp } from './avatar-config.js';
 import { createHud } from './game/hud.js';
 import { createSession } from './game/session.js';
@@ -262,8 +262,10 @@ function startGame(missionId) {
         hud.refreshPhone();
         return RUNTIME.save;
       },
-      onCareerWork: ({ venueId, hour, day }) => {
-        const result = applyCareerWork(RUNTIME.save, { venueId, hour, day });
+      onCareerWork: ({ venueId, hour, day, sideId }) => {
+        const result = sideId
+          ? applySideWork(RUNTIME.save, { sideId, venueId, hour, day })
+          : applyCareerWork(RUNTIME.save, { venueId, hour, day });
         if (!result) return null;
         const nextXp = result.save.profile?.xp || 0;
         RUNTIME.save = {

@@ -3555,6 +3555,14 @@ select {
   border-color: rgba(255, 196, 88, 0.55);
 }
 
+.w-career-leverage {
+  color: rgba(255, 196, 88, 0.85);
+}
+
+.w-career-blocked {
+  color: #f0a35e;
+}
+
 .w-career-head {
   display: flex;
   align-items: baseline;

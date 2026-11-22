@@ -1,0 +1,86 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+import { ringPrompt } from '../src/world/game/venue-prompt.js';
+import { venueById } from '../src/world/venues.js';
+
+const VAULT = venueById('the-vault');
+const HOURS = '20:00 – 03:00';
+
+function careerOffer(overrides = {}) {
+  return {
+    available: true,
+    venue: { id: VAULT.id },
+    track: { verb: 'run a session for a paying artist' },
+    pay: 260,
+    rank: { name: 'Beat maker' },
+    ...overrides,
+  };
+}
+
+function sideOffer(overrides = {}) {
+  return { id: 'vault-encore-slot', available: true, verb: 'play the encore slot', pay: 180, ...overrides };
+}
+
+test('the activity ring always offers the room’s own activity', () => {
+  const prompt = ringPrompt({ ring: 'activity', venue: VAULT, open: true, career: careerOffer(), side: sideOffer(), hoursLabel: HOURS });
+  assert.equal(prompt.action, 'activity');
+  assert.equal(prompt.label, `Press E to ${VAULT.activity.prompt}`);
+  assert.ok(!prompt.label.includes('career'), 'career work does not hijack the activity ring');
+});
+
+test('the work station pays the career before side work and the shift', () => {
+  const prompt = ringPrompt({
+    ring: 'shift',
+    venue: VAULT,
+    open: true,
+    career: careerOffer(),
+    side: sideOffer(),
+    shiftDone: false,
+    hoursLabel: HOURS,
+  });
+  assert.equal(prompt.action, 'career');
+  assert.equal(prompt.label, 'Press E to run a session for a paying artist · $260 · Beat maker');
+  assert.equal(prompt.career.pay, 260);
+});
+
+test('side work takes the station when the career is not offered here', () => {
+  const elsewhere = careerOffer({ venue: { id: 'neon-room' } });
+  const prompt = ringPrompt({ ring: 'shift', venue: VAULT, open: true, career: elsewhere, side: sideOffer(), hoursLabel: HOURS });
+  assert.equal(prompt.action, 'side');
+  assert.equal(prompt.label, 'Press E to play the encore slot · $180');
+
+  const doneToday = careerOffer({ available: false });
+  assert.equal(
+    ringPrompt({ ring: 'shift', venue: VAULT, open: true, career: doneToday, side: sideOffer(), hoursLabel: HOURS }).action,
+    'side',
+    'a career day used up does not block side work',
+  );
+});
+
+test('the ordinary shift is the fallback, and says when it is already done', () => {
+  const unused = careerOffer({ available: false });
+  const shift = ringPrompt({ ring: 'shift', venue: VAULT, open: true, career: unused, side: null, hoursLabel: HOURS });
+  assert.equal(shift.action, 'shift');
+  assert.equal(shift.label, `Press E to ${VAULT.shift.prompt} · $${VAULT.shift.pay}`);
+
+  const done = ringPrompt({ ring: 'shift', venue: VAULT, open: true, career: null, side: null, shiftDone: true, hoursLabel: HOURS });
+  assert.equal(done.action, 'shift-done');
+  assert.equal(done.label, 'Shift done today · back tomorrow');
+});
+
+test('a closed venue offers nothing but the way out', () => {
+  for (const ring of ['activity', 'shift']) {
+    const prompt = ringPrompt({ ring, venue: VAULT, open: false, career: careerOffer(), side: sideOffer(), hoursLabel: HOURS });
+    assert.equal(prompt.action, 'closed');
+    assert.equal(prompt.label, `${VAULT.name} is closed · doors ${HOURS}`);
+  }
+  const exit = ringPrompt({ ring: 'exit', venue: VAULT, open: false, hoursLabel: HOURS });
+  assert.equal(exit.action, 'leave');
+  assert.equal(exit.label, `Press E to leave ${VAULT.name}`);
+});
+
+test('unknown rings and missing venues stay quiet', () => {
+  assert.equal(ringPrompt({ ring: 'npc', venue: VAULT, open: true }).action, 'none');
+  assert.equal(ringPrompt({ ring: 'shift', venue: null, open: true }).action, 'none');
+});

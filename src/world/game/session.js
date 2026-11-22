@@ -24,7 +24,7 @@ import {
   venueHoursLabel,
   venueSceneId,
 } from '../venues.js';
-import { careerCard, careerWork } from '../careers.js';
+import { careerCard, careerWork, sideWork } from '../careers.js';
 import {
   QUICK_REPLIES,
   contactRecords,
@@ -38,6 +38,7 @@ import {
 import { DISTRICT_BOUNDS } from '../data/district.js';
 import { animateAvatar, castAvatarConfig, makeAvatar, makeVan } from './meshes.js';
 import { mountSequencer } from './sequencer.js';
+import { ringPrompt } from './venue-prompt.js';
 import { createVehicleState, resolveObstacles, speedKmh, stepVehicle, withinRadius, clampToBounds } from '../driving.js';
 import { createMissionRun, currentStep, dispatchMissionEvent, objectiveProgress } from '../mission-state.js';
 import { missionById, sceneById, MISSIONS } from '../data/story.js';
@@ -508,41 +509,31 @@ export function createSession({ container, hud, audio, save, callbacks = {} }) {
     const venue = sceneInfo?.venue;
     if (!venue || mode !== 'foot') return;
     const open = isVenueOpen(venue, cityHour);
+    const hoursLabel = venueHoursLabel(venue);
     syncVenueHost();
     if (distance(player, venue.exit) <= venue.exit.radius) {
-      setPrompt(`Press E to leave ${venue.name}`);
+      setPrompt(ringPrompt({ ring: 'exit', venue, open, hoursLabel }).label);
       if (interactPressed) leaveVenue();
       return;
     }
     if (distance(player, venue.activity) <= venue.activity.radius) {
-      if (!open) {
-        setPrompt(`${venue.name} is closed · doors ${venueHoursLabel(venue)}`);
-        return;
-      }
-      setPrompt(`Press E to ${venue.activity.prompt}`);
-      if (interactPressed) runVenueActivity(venue);
+      const prompt = ringPrompt({ ring: 'activity', venue, open, hoursLabel });
+      setPrompt(prompt.label);
+      if (interactPressed && prompt.action === 'activity') runVenueActivity(venue);
       return;
     }
     if (venue.shift && distance(player, venue.shift) <= venue.shift.radius) {
-      if (!open) {
-        setPrompt(`${venue.name} is closed · doors ${venueHoursLabel(venue)}`);
-        return;
-      }
-      // The room's work station pays your own career first at its home venue;
-      // the ordinary shift is there on any day you have not already worked.
+      // The station pays your own career first at its home venue, then any work
+      // a decision unlocked here, then the ordinary shift.
       const career = careerWork(save, { hour: cityHour, day: cityDay });
-      if (career.available && career.venue?.id === venue.id) {
-        setPrompt(`Press E to ${career.track.verb} · $${career.pay} · ${career.rank.name}`);
-        if (interactPressed) runCareerWork(venue, career);
-        return;
-      }
-      const worked = readVenueState(save, venue.id).lastShiftDay === cityDay;
-      if (worked) {
-        setPrompt('Shift done today · back tomorrow');
-        return;
-      }
-      setPrompt(`Press E to ${venue.shift.prompt} · $${venue.shift.pay}`);
-      if (interactPressed) runVenueShift(venue);
+      const side = sideWork(save, { venueId: venue.id, hour: cityHour, day: cityDay })[0] || null;
+      const shiftDone = readVenueState(save, venue.id).lastShiftDay === cityDay;
+      const prompt = ringPrompt({ ring: 'shift', venue, open, career, side, shiftDone, hoursLabel });
+      setPrompt(prompt.label);
+      if (!interactPressed) return;
+      if (prompt.action === 'career') runCareerWork(venue, career);
+      else if (prompt.action === 'side') runSideWork(venue, side);
+      else if (prompt.action === 'shift') runVenueShift(venue);
       return;
     }
     ambientNpcTalk();
@@ -550,16 +541,29 @@ export function createSession({ container, hud, audio, save, callbacks = {} }) {
 
   /** One day of career work at the career's home venue, once per day. */
   function runCareerWork(venue, career) {
-    const result = callbacks.onCareerWork?.({ venueId: venue.id, hour: cityHour, day: cityDay });
+    bankWork(venue, career.label, career.track.work, callbacks.onCareerWork?.({ venueId: venue.id, hour: cityHour, day: cityDay }));
+  }
+
+  /** Flag-unlocked work at a second room: the same day, a different stage. */
+  function runSideWork(venue, side) {
+    bankWork(
+      venue,
+      'Side work',
+      side.work,
+      callbacks.onCareerWork?.({ venueId: venue.id, hour: cityHour, day: cityDay, sideId: side.id }),
+    );
+  }
+
+  function bankWork(venue, title, work, result) {
     if (!result?.save) {
-      hud.showToast(`${career.track.work} is not available right now.`, 3);
+      hud.showToast(`${work} is not available right now.`, 3);
       return;
     }
     save = result.save;
     hud.setSave(save);
     hud.showToast(result.line, 4.6);
     if (result.tierUp) {
-      hud.showSubtitle(career.label, `Rank up · ${result.rank}`, 4.4);
+      hud.showSubtitle(title, `Rank up · ${result.rank}`, 4.4);
       audio.success();
     } else {
       hud.showSubtitle(venue.npc?.name || venue.name, result.line, 4);
