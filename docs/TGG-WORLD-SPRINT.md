@@ -34,6 +34,7 @@ Branch: `tgg-world/phase-3` · No push, deploy or release in this sprint.
 | (this batch) | TV launch resume: routes forward from the furthest completed mission, resumes the latest mission for a completed career, and reuses the shared career summary. 750 suite, build green. |
 | (this batch) | Auto-Route Director v3: launch screen names the resume mission and offers Resume / Explore Midtown / Choose Destination. Mission cards keep progression prerequisites; job, business and activity cards open their real venue interior and ring instead of borrowing a story mission. Free roam verified for door entry, van entry and restart. 754 suite, build green. |
 | (this batch) | Payout-once venue routes: activity payouts are limited to one per venue per in-game day and persist through reload; a completed career shift blocks the same room's fallback shift that day. Browser payout, repeat-interaction and reload checks pass. 754 suite, build green. |
+| (this batch) | Mandatory payout guard: no venue activity can pay without an explicit in-game day. Batch 1 audit also added the missing Harborline pier-brief and West Depot rehearsal sequences. Harborline browser interaction paid once and gated. 755 suite, build green. |
 
 ## Day 1 — City traffic system (complete)
 
@@ -1278,4 +1279,25 @@ gzip; `main-D-wJfMeW.js` game runtime 1,159.26 kB / 397.16 kB gzip).
     `deals: 1`, and the job card showed **Done for today**.
 
 Full suite **754/754**; build exit 0 (`main--fm6Yilr.js` 616.60 kB / 199.27 kB
+gzip; `main-D-wJfMeW.js` game runtime 1,159.26 kB / 397.16 kB gzip).
+
+## Mandatory activity guard and Batch 1 venue coverage
+
+- `applyVenueAction` now refuses to resolve without a finite in-game day. Empty,
+  null, whitespace and non-numeric days cannot pay. The day is stored on the
+  venue state, so every caller is forced through the same once-per-day guard.
+- Added the two missing advertised sequences:
+  - **Harborline — pitch the pier brief**: Ade dialogue, a three-way pitch
+    choice, then the existing `brief` outcome.
+  - **West Depot — run the rehearsal**: Dee dialogue, a three-way room choice,
+    then the existing `rehearse` outcome.
+- The Batch 1 audit now has an activity sequence and outcome for all eight
+  venues: Neon Room set, Current interview, Vega audition, Vault pitch, Diner
+  lunch rush, Crown listening session, Harborline brief, Depot rehearsal.
+- Browser verification: Harborline entered at hour 12, accepted the pier-brief
+  interaction, paid **$200**, recorded `briefings: 1`, `lastActivityDay: 3`,
+  and the ring changed to **done today · back tomorrow**. The test career cash
+  reached **$30,649** from the real payouts.
+
+Full suite **755/755**; build exit 0 (`main-DNNQ_Sm7.js` 617.69 kB / 199.69 kB
 gzip; `main-D-wJfMeW.js` game runtime 1,159.26 kB / 397.16 kB gzip).

@@ -43,12 +43,12 @@ test('harborline and West Depot are enterable rooms with hosts, hours and work',
   assert.equal(isVenueOpen(venueById('west-depot'), 20), true);
   assert.equal(isVenueOpen(venueById('west-depot'), 23), false);
 
-  const brief = applyVenueAction('harborline', emptyVenueState(), 'brief');
+  const brief = applyVenueAction('harborline', emptyVenueState(), 'brief', { day: 4 });
   assert.equal(brief.state.briefings, 1);
   assert.ok(brief.cash > 0 && brief.reputation > 0 && brief.xp > 0);
-  const rehearsal = applyVenueAction('west-depot', emptyVenueState(), 'rehearse');
+  const rehearsal = applyVenueAction('west-depot', emptyVenueState(), 'rehearse', { day: 4 });
   assert.equal(rehearsal.state.rehearsals, 1);
-  assert.equal(applyVenueAction('west-depot', emptyVenueState(), 'brief'), null, 'a room only runs its own work');
+  assert.equal(applyVenueAction('west-depot', emptyVenueState(), 'brief', { day: 4 }), null, 'a room only runs its own work');
 });
 
 test('the three expansion missions are implemented, mapped and consequential', () => {

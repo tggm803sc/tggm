@@ -582,6 +582,16 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         { speakerId: null, line: 'Drop the needle on the B-side and let the room decide.' },
         { speakerId: 'otis-bram', line: 'They stayed quiet for the whole side. That is a sale.' },
       ],
+      harborline: [
+        { speakerId: 'ade-okonkwo', line: 'The pier is a room with a water problem and a very good address.' },
+        { speakerId: null, line: 'Give me the room, the season and the number it has to clear.' },
+        { speakerId: 'ade-okonkwo', line: 'That is a brief I can take upstairs. Do not make me correct it.' },
+      ],
+      'west-depot': [
+        { speakerId: 'dee-marchetti', line: 'The room is booked. The crew is here. The clock is already running.' },
+        { speakerId: null, line: 'Run it once clean, then run it like the room is full.' },
+        { speakerId: 'dee-marchetti', line: 'That is a rehearsal. Nobody had to guess what the next cue was.' },
+      ],
     }[venue.id];
     const prompts = {
       'the-current': {
@@ -624,6 +634,22 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
           { id: 'crowd', label: 'Let the room pick the next side' },
         ],
       },
+      harborline: {
+        prompt: 'How do you pitch the pier?',
+        options: [
+          { id: 'numbers', label: 'Lead with the numbers' },
+          { id: 'story', label: 'Sell the room, not the spreadsheet' },
+          { id: 'partner', label: 'Ask for a season partnership' },
+        ],
+      },
+      'west-depot': {
+        prompt: 'How do you run the room?',
+        options: [
+          { id: 'tight', label: 'Call every cue' },
+          { id: 'loose', label: 'Let the band find it' },
+          { id: 'crew', label: 'Stop and fix the room first' },
+        ],
+      },
     }[venue.id];
     if (!lines || !prompts) return;
     const activeRun = run;
@@ -640,6 +666,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       'the-vault': 'pitch',
       'meridian-diner': 'serve',
       'crown-records': 'session',
+      harborline: 'brief',
+      'west-depot': 'rehearse',
     }[venue.id];
     const result = applyVenueAction(venue.id, state, action, { day: cityDay, hour: cityHour });
     if (!result) {

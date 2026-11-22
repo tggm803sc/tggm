@@ -358,14 +358,17 @@ export function applyVenueAction(venueId, state, action, { day = null, hour = nu
   const base = { ...emptyVenueState(), ...(state || {}) };
   const table = OUTCOMES[venueId];
   const outcome = table?.[action];
+  const rawDay = typeof day === 'string' ? day.trim() : day;
+  const activityDay = rawDay == null || rawDay === '' ? null : Number(rawDay);
   if (!venue || !outcome) return null;
+  if (activityDay == null || !Number.isFinite(activityDay)) return null;
   if (hour != null && !isVenueOpen(venue, hour)) return null;
-  if (day != null && base.lastActivityDay === day) return null;
+  if (base.lastActivityDay === activityDay) return null;
   return {
     state: {
       ...base,
       [outcome.counter]: (base[outcome.counter] || 0) + 1,
-      lastActivityDay: day ?? base.lastActivityDay,
+      lastActivityDay: activityDay,
       lastOutcome: { venueId, action, at: Date.now(), line: outcome.line },
     },
     cash: outcome.cash,

@@ -68,16 +68,25 @@ test('each venue action pays once per day, counts the right thing and rejects ba
     assert.equal(nextDay.state[counter], 2, 'the next day stacks');
     assert.equal(nextDay.state.visits, 0, 'actions never touch the visit counter');
   }
-  assert.equal(applyVenueAction('neon-room', emptyVenueState(), 'pitch'), null);
-  assert.equal(applyVenueAction('unknown', emptyVenueState(), 'set'), null);
-  assert.equal(applyVenueAction('neon-room', emptyVenueState(), 'set').state.sets, 1, 'input state is not mutated');
+  assert.equal(applyVenueAction('neon-room', emptyVenueState(), 'pitch', { day: 1 }), null);
+  assert.equal(applyVenueAction('unknown', emptyVenueState(), 'set', { day: 1 }), null);
+  const untouched = emptyVenueState();
+  applyVenueAction('neon-room', untouched, 'set', { day: 1 });
+  assert.equal(untouched.sets, 0, 'input state is not mutated');
   assert.equal(applyVenueAction('neon-room', emptyVenueState(), 'set', { day: 3, hour: 12 }), null, 'closed rooms do not pay');
+});
+
+test('venue activity payouts require an in-game day', () => {
+  assert.equal(applyVenueAction('the-vault', emptyVenueState(), 'pitch'), null, 'missing day refuses payment');
+  assert.equal(applyVenueAction('the-vault', emptyVenueState(), 'pitch', { day: null }), null);
+  assert.equal(applyVenueAction('the-vault', emptyVenueState(), 'pitch', { day: '' }), null);
+  assert.ok(applyVenueAction('the-vault', emptyVenueState(), 'pitch', { day: 1 }), 'a real day pays');
 });
 
 test('visits increment without resetting activity counters', () => {
   const first = markVenueVisit(emptyVenueState());
   assert.equal(first.visits, 1);
-  const withSet = applyVenueAction('neon-room', first, 'set').state;
+  const withSet = applyVenueAction('neon-room', first, 'set', { day: 1 }).state;
   const second = markVenueVisit(withSet);
   assert.equal(second.visits, 2);
   assert.equal(second.sets, 1);

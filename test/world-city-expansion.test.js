@@ -57,12 +57,12 @@ test('the diner and the record shop have real activities, shifts and hours', () 
   assert.equal(isVenueOpen(shop, 22), false);
   assert.match(venueHoursLabel(diner), /07:00 – 22:00/);
 
-  const meal = applyVenueAction('meridian-diner', emptyVenueState(), 'serve');
+  const meal = applyVenueAction('meridian-diner', emptyVenueState(), 'serve', { day: 5 });
   assert.equal(meal.state.meals, 1);
   assert.ok(meal.cash > 0 && meal.xp > 0);
-  const sale = applyVenueAction('crown-records', emptyVenueState(), 'session');
+  const sale = applyVenueAction('crown-records', emptyVenueState(), 'session', { day: 5 });
   assert.equal(sale.state.sales, 1);
-  assert.equal(applyVenueAction('crown-records', emptyVenueState(), 'serve'), null, 'wrong action is refused');
+  assert.equal(applyVenueAction('crown-records', emptyVenueState(), 'serve', { day: 5 }), null, 'wrong action is refused');
 
   const shift = applyVenueShift('meridian-diner', undefined, { day: 5, hour: 12 });
   assert.equal(shift.state.shifts, 1);
