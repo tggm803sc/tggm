@@ -203,12 +203,122 @@ select {
   color: var(--ink);
 }
 
+.w-launch-resume {
+  display: flex;
+  align-items: baseline;
+  gap: 9px;
+  flex-wrap: wrap;
+  margin: 0 0 20px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.w-launch-resume span {
+  font-size: 9px;
+  letter-spacing: 0.2em;
+  color: var(--mint);
+}
+
+.w-launch-resume strong {
+  color: var(--ink);
+  font-size: 15px;
+}
+
+.w-launch-resume em {
+  font-style: normal;
+  font-size: 9px;
+  letter-spacing: 0.12em;
+  opacity: 0.7;
+}
+
+.w-launch-actions {
+  display: flex;
+  align-items: stretch;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
 .w-launch-enter {
-  min-width: min(470px, 100%);
+  min-width: min(380px, 100%);
   min-height: 58px;
   padding: 16px 26px;
   font-size: 14px;
   letter-spacing: 0.08em;
+}
+
+.w-launch-secondary {
+  min-height: 58px;
+  padding: 14px 18px;
+  font-size: 11px;
+  letter-spacing: 0.08em;
+}
+
+.w-launch-destinations {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  gap: 9px;
+  margin-top: 16px;
+  max-width: 1000px;
+  max-height: min(38vh, 320px);
+  overflow: auto;
+  padding-right: 4px;
+}
+
+.w-launch-dest {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  padding: 11px 13px;
+  border: 1px solid var(--line-strong);
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.035);
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+}
+
+.w-launch-dest:hover:not(:disabled) {
+  border-color: var(--amber);
+  background: rgba(240, 163, 94, 0.1);
+}
+
+.w-launch-dest:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.w-launch-dest.current {
+  border-color: var(--mint);
+}
+
+.w-launch-dest.done strong::after {
+  content: ' · DONE';
+  color: var(--mint);
+  font-size: 8px;
+  letter-spacing: 0.12em;
+}
+
+.w-launch-dest-cat {
+  font-size: 8px;
+  letter-spacing: 0.2em;
+  color: var(--amber);
+}
+
+.w-launch-dest strong {
+  font-size: 13px;
+}
+
+.w-launch-dest-sub {
+  font-size: 10.5px;
+  color: var(--muted);
+  line-height: 1.4;
+}
+
+.w-launch-dest em {
+  font-size: 9.5px;
+  font-style: normal;
+  color: #e9a9a0;
 }
 
 .w-launch-enter:disabled {
@@ -249,10 +359,20 @@ select {
     font-size: 14px;
   }
 
-  .w-launch-enter {
+  .w-launch-actions {
+    width: 100%;
+  }
+
+  .w-launch-enter,
+  .w-launch-secondary {
     min-width: 100%;
     min-height: 52px;
     font-size: 12px;
+  }
+
+  .w-launch-destinations {
+    grid-template-columns: 1fr;
+    max-height: 40vh;
   }
 
   .w-launch-foot span:last-child {

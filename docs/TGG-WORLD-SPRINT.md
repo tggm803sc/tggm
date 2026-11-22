@@ -32,6 +32,7 @@ Branch: `tgg-world/phase-3` · No push, deploy or release in this sprint.
 | (this batch) | TV/full-screen: edge-to-edge menu, Fullscreen API controls, display profiles with persisted UI scale, TV render budget, live viewport reflow. 747 suite, build green. |
 | (this batch) | TV launch route: `play.html` / `?launch=full` branded entry, one-tap full screen, direct career play, TV-mode menu link and windowed fallback. 749 suite, build green. |
 | (this batch) | TV launch resume: routes forward from the furthest completed mission, resumes the latest mission for a completed career, and reuses the shared career summary. 750 suite, build green. |
+| (this batch) | Auto-Route Director v2: launch screen names the resume mission and offers Resume / Explore Midtown / Choose Destination. Destination cards rank missions, jobs, businesses and activities by progression, prerequisites and venue hours; all routes open real playable missions. 754 suite, build green. |
 
 ## Day 1 — City traffic system (complete)
 
@@ -1217,3 +1218,30 @@ chapter-skipping completion lists.
 
 Full suite **750/750**; build exit 0 (`main-C5PIssiD.js` 611.72 kB / 197.64 kB
 gzip; `main-CEe1I_RN.css` 67.50 kB / 13.81 kB gzip).
+
+## Auto-Route Director v2 (complete)
+
+- The TV launch screen now prints **RESUMES · Signature · ch3-room-808** under
+  the career line, using the same progression-aware mission selection as the
+  entry button.
+- `src/world/auto-route.js` is a pure director over save progress, implemented
+  missions, venue hours and the player's career. It returns the resume mission
+  plus playable **MISSION / JOB / BUSINESS / ACTIVITY / EXPLORE** cards.
+- Prerequisites follow chapter and mission order. Venue cards choose an
+  unlocked mission first, then a completed one for replay, instead of selecting
+  a locked earlier mission that happens to share the room.
+- Launch choices stay one tap each: Resume opens the resume mission, Explore
+  Midtown opens an unlocked street mission, and Choose Destination expands the
+  destination grid. Every enabled card passes its mission id to the existing
+  `startGame`, so saves, rewards and mission state are unchanged. Closed venues
+  and locked missions are disabled with their reason visible.
+- Verified in the cloud browser against the Host Check save: launch line named
+  Signature, destination grid listed 26 cards across all five categories, The
+  Vault resolved to Crown Offer rather than locked First Drop, and Explore
+  Midtown launched Flats Invite with cash still $29,800 and zero console errors.
+- Jobs, businesses and activities currently enter their venue's playable mission;
+  there is no separate free-roam or business-only session yet. The card subtitle
+  names the mission it will open so the route is not hidden.
+
+Full suite **754/754**; build exit 0 (`main-CHZQqz6T.js` 615.57 kB / 199.00 kB
+gzip; `main-D-wJfMeW.js` game runtime 1,159.26 kB / 397.16 kB gzip).

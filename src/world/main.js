@@ -20,7 +20,7 @@ import {
   pushAlert,
   sendMessage,
 } from './phone.js';
-import { venueById } from './venues.js';
+import { VENUES, venueById } from './venues.js';
 import { applyDecision } from './day4-missions.js';
 import { applyCareerWork, applySideWork, careerWork } from './careers.js';
 import { activeVehicleId, addWear, applyRefuel, applyRepair, burnFuel, impactWear, paintVehicle } from './garage.js';
@@ -31,7 +31,8 @@ import { createAudio } from './game/audio.js';
 import { detectProfile, webglSupported } from './game/engine.js';
 import { effectiveDisplayProfile, normalizeDisplayProfile, uiScaleFor } from './display.js';
 import { enterFullscreen } from './fullscreen.js';
-import { isFullscreenLaunch, launchMissionId } from './launch.js';
+import { isFullscreenLaunch } from './launch.js';
+import { buildAutoRoute } from './auto-route.js';
 import { mountMenu } from './ui/menu.js';
 import { mountCreation } from './ui/creation.js';
 import { mountDashboard } from './ui/dashboard.js';
@@ -1034,11 +1035,69 @@ function showLaunch() {
   const careerLine = summary
     ? `${summary.name} · ${summary.career} · $${Math.max(0, Math.round(summary.cash)).toLocaleString('en-US')}`
     : 'No career on this screen yet. Start one and Meridian opens with you.';
+  const hour = save?.world?.hour ?? 23;
+  const career = save ? careerWork(save, { hour, day: save?.world?.day ?? 1 }) : null;
+  const route = save ? buildAutoRoute({ save, missions: MISSIONS, venues: VENUES, career, hour }) : null;
+  const resumeMission = route?.resumeId ? missionById(route.resumeId) : null;
+
   const enter = h('button', {
     class: 'w-btn primary large w-launch-enter',
     type: 'button',
     text: save ? 'ENTER FULL SCREEN' : 'START CAREER IN FULL SCREEN',
   });
+  const choose = h('button', { class: 'w-btn w-launch-secondary', type: 'button', text: 'CHOOSE DESTINATION' });
+  const explore = h('button', { class: 'w-btn w-launch-secondary', type: 'button', text: 'EXPLORE MIDTOWN' });
+  const destinations = h('div', { class: 'w-launch-destinations hidden' });
+  const openMission = async (missionId, trigger = enter) => {
+    if (!missionId || trigger.disabled) return;
+    trigger.disabled = true;
+    const label = trigger.textContent;
+    if (trigger === enter) trigger.textContent = 'OPENING…';
+    const fullscreen = await enterFullscreen(document.documentElement);
+    if (!RUNTIME.save) {
+      showCreation();
+      return;
+    }
+    startGame(missionId);
+    if (!fullscreen.ok) {
+      setTimeout(() => RUNTIME.hud?.showToast('Full screen was blocked — running windowed. Use pause → full screen anytime.', 4), 700);
+    }
+    trigger.textContent = label;
+  };
+  enter.addEventListener('click', async () => {
+    if (!RUNTIME.save) {
+      await enterFullscreen(document.documentElement);
+      showCreation();
+      return;
+    }
+    openMission(route?.resumeId);
+  });
+  if (route?.explore) explore.addEventListener('click', () => openMission(route.explore.id, explore));
+  else explore.disabled = true;
+  if (!route) choose.disabled = true;
+
+  choose.addEventListener('click', () => {
+    destinations.classList.toggle('hidden');
+    if (!destinations.childElementCount) {
+      for (const option of route?.options || []) {
+        const card = h(
+          'button',
+          {
+            class: `w-launch-dest ${option.completed ? 'done' : ''} ${option.current ? 'current' : ''}`,
+            type: 'button',
+            disabled: !option.available || !option.missionId,
+          },
+          h('span', { class: 'w-launch-dest-cat', text: option.categoryLabel }),
+          h('strong', { text: option.title }),
+          h('span', { class: 'w-launch-dest-sub', text: option.subtitle }),
+          option.reason ? h('em', { text: option.reason }) : null,
+        );
+        card.addEventListener('click', () => openMission(option.missionId, card));
+        destinations.appendChild(card);
+      }
+    }
+  });
+
   const screen = h(
     'div',
     { class: 'w-screen w-launch' },
@@ -1047,7 +1106,7 @@ function showLaunch() {
       'header',
       { class: 'w-launch-top' },
       h('div', { class: 'w-brand' }, h('span', { class: 'w-brand-mark', text: 'TGG' }), h('span', { class: 'w-brand-text' }, 'CREATIVE UNIVERSE ', h('em', { text: '·' }), ' WORLD')),
-      h('span', { class: 'w-launch-route', text: 'TV / BIG SCREEN · DIRECT PLAY' }),
+      h('span', { class: 'w-launch-route', text: 'AUTO-ROUTE DIRECTOR · TV / BIG SCREEN' }),
     ),
     h(
       'main',
@@ -1056,27 +1115,15 @@ function showLaunch() {
       h('h1', { class: 'w-launch-title' }, 'TGG ', h('span', { text: 'WORLD' })),
       h('p', { class: 'w-launch-copy', text: 'Meridian is ready. One tap enters full screen and routes straight into your career — no menu, no letterboxing.' }),
       h('div', { class: 'w-launch-career' }, h('span', { text: save ? 'CONTINUE AS' : 'CAREER' }), h('strong', { text: careerLine })),
-      enter,
+      save && resumeMission
+        ? h('p', { class: 'w-launch-resume' }, h('span', { text: 'RESUMES' }), h('strong', { text: resumeMission.title }), h('em', { text: resumeMission.chapterId }))
+        : null,
+      h('div', { class: 'w-launch-actions' }, enter, choose, explore),
       h('p', { class: 'w-launch-note', text: 'Full screen needs one tap. If the browser blocks it, the game opens windowed and stays playable.' }),
+      destinations,
     ),
     h('footer', { class: 'w-launch-foot' }, h('span', { text: 'ESC EXITS FULL SCREEN' }), h('span', { text: 'PAUSE → EXIT FULL SCREEN' })),
   );
-  let opening = false;
-  enter.addEventListener('click', async () => {
-    if (opening) return;
-    opening = true;
-    enter.disabled = true;
-    enter.textContent = 'OPENING…';
-    const fullscreen = await enterFullscreen(document.documentElement);
-    if (!RUNTIME.save) {
-      showCreation();
-      return;
-    }
-    startGame(launchMissionId(RUNTIME.save, MISSIONS));
-    if (!fullscreen.ok) {
-      setTimeout(() => RUNTIME.hud?.showToast('Full screen was blocked — running windowed. Use pause → full screen anytime.', 4), 700);
-    }
-  });
   root.appendChild(screen);
 }
 
