@@ -81,7 +81,7 @@ export function validateAssetFiles(files = []) {
     if (magic !== 'glTF') return { ok: false, error: 'The selected .glb does not have a valid glTF binary header.', entries };
     const version = bytes.length >= 8 ? new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getUint32(4, true) : 0;
     if (version !== 2) return { ok: false, error: `Unsupported GLB version ${version || 'unknown'}. Only glTF 2.0 is supported.`, entries };
-    return { ok: true, kind: 'glb', main, entries, resources: [] };
+    return { ok: true, kind: 'glb', main, entries };
   }
   let json;
   try {
@@ -105,7 +105,7 @@ export function validateAssetFiles(files = []) {
       missing,
     };
   }
-  return { ok: true, kind: 'gltf', main, entries, json, resources: externalUris(json) };
+  return { ok: true, kind: 'gltf', main, entries, json };
 }
 
 export function makeBundle({ name = 'Imported asset', kind = 'glb', main = 'scene.glb', files = [], savedAt = Date.now(), transform = null } = {}) {
@@ -150,12 +150,4 @@ export function bundleBytes(bundle) {
     ...file,
     bytes: decodeBase64(file.base64),
   }));
-}
-
-export function assetSummary(kind, files = []) {
-  return {
-    kind,
-    files: files.length,
-    resources: files.filter((file) => !SUPPORTED_ASSET_EXTENSIONS.includes(extensionOf(file.name))).map((file) => basenameOf(file.name)),
-  };
 }

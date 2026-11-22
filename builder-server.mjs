@@ -158,8 +158,9 @@ function familyFor(plan) {
 }
 
 function viteConfig(family = 'web') {
-  const inputs = family === 'immersive' ? ['preview.html', 'asset-lab.html'] : ['preview.html'];
-  const input = inputs.length === 1 ? "'preview.html'" : `{ ${inputs.map((file) => `'${file.replace('.html', '')}': '${file}'`).join(', ')} }`;
+  const input = family === 'immersive'
+    ? "{ preview: 'preview.html', 'asset-lab': 'asset-lab.html' }"
+    : "'preview.html'";
   const iconPlugin = family === 'web'
     ? `import { cp, mkdir } from 'node:fs/promises';
 const copyIcons = {
@@ -263,8 +264,7 @@ async function writeProjectFiles(meta) {
       const targetPath = join(workspace, 'vendor', target);
       await mkdir(join(targetPath, '..'), { recursive: true });
       const sourceText = await readFile(sourcePath, 'utf8');
-      const relativeThree = target.startsWith('loaders/') || target.startsWith('exporters/') || target.startsWith('utils/') ? '../three.module.js' : '../three.module.js';
-      await writeFile(targetPath, sourceText.replace(/from ['"]three['"]/g, `from '${relativeThree}'`));
+      await writeFile(targetPath, sourceText.replace(/from ['"]three['"]/g, "from '../three.module.js'"));
     }
     const sampleRoot = join(ROOT, 'test-support', 'assets');
     const sampleTarget = join(workspace, 'assets', 'samples');

@@ -497,7 +497,6 @@ export function createExperience(canvas, { quality = 'balanced', seed = 1, onSta
     .then((asset) => {
       if (!asset) return;
       placedAsset = asset;
-      window.parent?.postMessage({ type: 'builder:asset-loaded', name: asset.name, clips: asset.clips.length }, '*');
     })
     .catch((error) => console.warn('Placed asset could not be loaded:', error));
 

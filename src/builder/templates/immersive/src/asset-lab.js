@@ -14,6 +14,7 @@ import {
 
 const PROJECT_SLUG = '__PROJECT_SLUG__';
 const STORAGE_KEY = assetStorageKey(PROJECT_SLUG);
+const TEXTURE_SLOTS = [['map', 'base color'], ['normalMap', 'normal'], ['roughnessMap', 'roughness'], ['metalnessMap', 'metalness'], ['emissiveMap', 'emissive']];
 const canvas = document.getElementById('asset-canvas');
 const statusEl = document.getElementById('asset-status');
 const errorEl = document.getElementById('asset-error');
@@ -92,7 +93,6 @@ function start() {
   scene.add(helper);
 
   let selected = null;
-  let entries = [];
   let mixer = null;
   let clips = [];
   let action = null;
@@ -145,8 +145,7 @@ function start() {
 
   function textureInfo(material) {
     if (!material) return [];
-    const slots = [['map', 'base color'], ['normalMap', 'normal'], ['roughnessMap', 'roughness'], ['metalnessMap', 'metalness'], ['emissiveMap', 'emissive']];
-    return slots
+    return TEXTURE_SLOTS
       .filter(([slot]) => material[slot])
       .map(([slot, label]) => {
         const texture = material[slot];
@@ -170,7 +169,7 @@ function start() {
       const material = materialOf(object);
       if (material) {
         materials.add(material.uuid);
-        for (const slot of ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'emissiveMap']) {
+        for (const [slot] of TEXTURE_SLOTS) {
           if (material[slot]) textures.add(material[slot].uuid);
         }
       }
@@ -371,7 +370,6 @@ function start() {
       return null;
     }
     setBusy(`PARSING ${validation.kind.toUpperCase()}…`);
-    entries = fileEntries;
     const { manager, cleanup } = resourceManager(fileEntries);
     const loader = new GLTFLoader(manager);
     try {

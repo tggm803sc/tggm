@@ -1,8 +1,11 @@
 # TGG Auto Builder — Phase 3 Evidence
 
-**Date:** 2026-11-22  
-**Baseline:** Phase 2 commit `cdfe39b`  
-**Scope:** real 3D assets, generated product depth, queue/recovery isolation, Android device workflow and specialist responsibilities.  
+**Date:** 2026-11-22
+
+**Baseline:** Phase 2 commit `cdfe39b`
+
+**Scope:** real 3D assets, generated product depth, queue/recovery isolation, Android device workflow and specialist responsibilities.
+
 **Policy:** no deployment, publishing, pushing or external provider calls.
 
 ## Result at a glance
@@ -202,5 +205,5 @@ New Phase 3 checks:
 ## Local commits and recovery points
 
 - Phase 3 generated acceptance commits: `a74e53c`, `28c1bfb`, `1bceafa`, `10e19ec`, `bbc2fc3`.
-- Source/evidence root commit is created after this record; no remote push.
+- Phase 3 root/evidence commit: `7c4d2e6`; the review simplification is a local follow-up commit.
 - Existing Phase 2 project commits remain in their individual workspaces.
