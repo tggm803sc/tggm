@@ -3541,6 +3541,56 @@ select {
 }
 
 .w-nav-row,
+.w-career-card {
+  display: grid;
+  gap: 6px;
+  padding: 12px;
+  margin: 8px 0 12px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.w-career-card.available {
+  border-color: rgba(255, 196, 88, 0.55);
+}
+
+.w-career-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.w-career-head em {
+  font-style: normal;
+  font-size: 0.72rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.62);
+}
+
+.w-career-card.available .w-career-head em {
+  color: #ffc458;
+}
+
+.w-career-bar {
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.12);
+  overflow: hidden;
+}
+
+.w-career-bar > span {
+  display: block;
+  height: 100%;
+  background: #ffc458;
+}
+
+.w-career-card .w-btn {
+  justify-self: start;
+}
+
 .w-job-row,
 .w-mission-row {
   display: flex;

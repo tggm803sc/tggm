@@ -454,6 +454,48 @@ function renderJobs({ data, act, nav }) {
   });
   wrap.append(list);
   wrap.appendChild(h('h4', { text: 'Career work' }));
+  const career = data.jobs.career;
+  if (career?.track && career.work) {
+    const work = career.work;
+    const next = work.nextRank;
+    wrap.appendChild(
+      h(
+        'div',
+        { class: `w-career-card ${work.available ? 'available' : ''}` },
+        h(
+          'span',
+          { class: 'w-career-head' },
+          h('strong', { text: `${career.label} · ${work.rank?.name || 'Unranked'}` }),
+          h('em', {
+            text: work.available
+              ? `Working · ${money(work.pay)}`
+              : work.workedToday
+                ? 'Done for today'
+                : work.reason || 'Closed',
+          }),
+        ),
+        h('div', { class: 'w-career-bar' }, h('span', { style: `width:${work.percent}%` })),
+        h('span', {
+          class: 'w-phone-sub',
+          text: next
+            ? `${work.xp} career XP · ${next.name} at ${next.xp} · ${next.perk}`
+            : `${work.xp} career XP · top rank, nothing left to prove here`,
+        }),
+        h('span', {
+          class: 'w-phone-sub',
+          text: `${career.track.work} at ${work.venue?.name || 'Midtown'} · ${career.track.detail}`,
+        }),
+        work.venue
+          ? h('button', {
+              class: 'w-btn',
+              type: 'button',
+              text: 'Go',
+              onclick: () => nav(`venue:${work.venue.id}`),
+            })
+          : null,
+      ),
+    );
+  }
   const gigs = h('div', { class: 'w-phone-list jobs' });
   data.jobs.gigs.forEach((gig) => {
     gigs.appendChild(

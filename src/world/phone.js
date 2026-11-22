@@ -11,6 +11,7 @@ import { CHARACTERS, characterById } from './data/cast.js';
 import { MISSIONS } from './data/story.js';
 import { VENUES, isVenueOpen, readVenueState, venueById, venueHoursLabel } from './venues.js';
 import { levelForXp } from './avatar-config.js';
+import { readCareer, rankFor } from './careers.js';
 
 export const PHONE_SECTIONS = [
   { id: 'contacts', label: 'Contacts', icon: '☰' },
@@ -411,11 +412,15 @@ export function garageVehicles(save) {
 }
 
 export function profileRows(save) {
+  const career = readCareer(save);
+  const { rank } = rankFor(career.track, career.xp);
   const profile = save?.profile || {};
   const level = levelForXp(profile.xp || save?.progress?.xp || 0);
   return {
     name: profile.name || 'Newcomer',
     career: profile.careerLabel || profile.careerId || 'Unassigned',
+    careerRank: rank?.name || '',
+    careerXp: career.xp,
     district: profile.districtId || 'runway',
     cash: profile.cash || 0,
     reputation: profile.reputation || 0,

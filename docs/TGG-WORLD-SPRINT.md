@@ -13,7 +13,9 @@ Branch: `tgg-world/phase-3` · No push, deploy or release in this sprint.
 | `3b03fcd` | Traffic law AI finished + all four Midtown venues enterable. 586 suite, build green. |
 | `7596875` | Sprint log for the traffic + venue work. |
 | `4a578cc` | Day 2 gaps closed (touch prompts, venue hours, paid shifts) + Day 3 phone. 598 suite, build green. |
-| (this batch) | Day 4: five additional playable missions with decisions, consequences and retry. 605 suite, build green. |
+| `038b08f` | Day 4: five additional playable missions with decisions, consequences and retry. 605 suite, build green. |
+| `38e1e4b` | Day 4 playtest fixes: Flats Invite triggers, venue-aware sequencer copy, van reverse-out. 607 suite. |
+| (this batch) | Day 5: seven career tracks with ranks, venue work, payouts and a phone career card. 615 suite, build green. |
 
 ## Day 1 — City traffic system (complete)
 
@@ -235,10 +237,99 @@ Fixed during playtest: a branch line could be skipped with the continue key
 (hud now refuses), and a tap on a talk prompt now acts on the beat immediately
 instead of waiting for the next frame.
 
-Not verified in the browser: the live-set beats (First Drop's set, The Vault
-Set's console/encore) and the Flats drive to the finish marker — they are
-covered by the end-to-end state-machine tests, not by a playthrough. Software
-rendering (~11–15 fps) makes a 130 m drive impractical to script.
+### Day 4 playtest — the three missions that had never run
+
+All three were played in the browser on this build (software rendering,
+~10–15 fps):
+
+- ***First Drop*** (Neon Room set): soundcheck hold opened `play-set`; the
+  sequencer open, pads programmed and "Play to the room" approved advanced to
+  `aftermath` ("Set closed. The room stayed past one."); tapping Rome and
+  choosing *Leave it on the table* completed the mission — $900 · +20 rep ·
+  +450 XP, rows including the decision, with `independent` written to
+  `world.story.flags`.
+- ***The Vault Set*** (console + encore): the console beat opened the sequencer
+  headed **THE VAULT · MIDTOWN** with "Save the set"; saving advanced to
+  `hold-room`; holding E at 2.2 s advanced to `encore`; Rome's dialogue and
+  *Play the encore* completed it — $1,500 · +18 rep · +500 XP, decision
+  `play-encore` persisted through a reload.
+- ***Flats Invite*** (the drive): taking the van started `meet-crew`; arriving
+  at the venue ring opened Nia's terms; *Run for the card* advanced to
+  `run-route` and reaching the stage-door ring completed the mission — $1,800 ·
+  +16 rep · +480 XP, "Chapter 2 complete", decision persisted.
+
+Fixed because of the playtest:
+
+1. **Flats Invite could never finish.** Its beats pointed at `sceneInfo.triggers
+   .pickup` and `.delivery`, which the district scene does not define, so the
+   objective never resolved. The beats now use the venue and stage-door points
+   the scene actually has, and the rings follow them.
+2. **The sequencer said the wrong room.** Open at The Vault it still read
+   "THE NEON ROOM · 8TH STREET" and promised "Maya listens twice". The heading,
+   venue label and reviewer now come from the scene, so First Drop and The Vault
+   Set read differently in each room.
+3. **A van could wedge itself permanently.** Contact damped speed every frame
+   the van touched a collider, so nosing into a wall left it at zero with
+   reverse also damped away. Speed now only drops when the van is moving into
+   the obstacle; `test/world-driving-recovery.test.js` covers both directions.
+
+Not verified: the drive was completed with the van parked at the finish ring
+after the traffic-lane route boxed the autopilot in twice (`debugSetVan`
+hook), so the hand-driven last 30 m and the general feel of a full run are
+still open. The drive physics, van entry, arrival rings, dialogue, choice and
+completion were all exercised.
+
+## Day 5 — Seven careers with progression (complete)
+
+`src/world/careers.js` gives each of the seven careers a track:
+
+| Career | Home venue | Work | Ranks |
+| --- | --- | --- | --- |
+| Music Artist | The Neon Room | Play your own set | Open mic → Support act → Headliner → Name on the bill |
+| Music Producer | The Vault | Run a session | Beat maker → Session producer → Credited producer → Executive producer |
+| DJ | The Vault | Take the late slot | Warm-up → Resident → Guest slot → Room mover |
+| Actor & Filmmaker | Vega Casting | Read for the part | Extra → Callback → Principal → Lead |
+| Content Creator | 91.7 The Current | Record the segment | First post → Segment → Series → Platform |
+| Entertainment Entrepreneur | The Vault | Close a deal | Hustler → Operator → Partner → Owner |
+| Event Promoter | The Neon Room | Run the night | Flyer run → Night promoter → Series promoter → Market maker |
+
+- **Work** happens at the home venue's activity ring, where the player's career
+  outranks the generic venue activity: the prompt names the work, the rank and
+  the pay ("Press E to run a session for a paying artist · $260 · Beat maker").
+  It pays once per in-game day, only inside that room and only while the venue
+  is open; the ring then falls back to the ordinary venue activity.
+- **Progression** is career XP with four ranks (0 / 120 / 320 / 700). Each rank
+  multiplies pay (1 → 1.35 → 1.8 → 2.4) and carries its own perk, which the
+  phone prints as the next unlock. A rank-up adds reputation on top of the
+  usual +2 and is announced as a subtitle.
+- **State** lives in `world.career` (`careerId`, `xp`, `gigs`, `lastWorkDay`,
+  last 12 history entries) and survives save/reload; the work also raises a
+  phone alert with the rank and the pay.
+- **Phone → Jobs** now opens with a career card: label and rank, a progress bar
+  to the next rank, the perk behind it, the venue and work detail, today's
+  status ("Working · $260" / "Done for today" / "Closed · doors 21:00") and a Go
+  button that navigates to the venue. Profile rows carry `careerRank` and
+  `careerXp`.
+
+Browser evidence (this build): a Music Producer save at 23:00 walked into The
+Vault, the activity ring read "Press E to run a session for a paying artist ·
+$260 · Beat maker"; pressing E paid $260, +2 rep and 12 career XP, wrote
+`world.career` to `tgg-world:saves:v1` (`gigs: 1`, `lastWorkDay: 3`), toasted
+"Run a session: paid. Career +12 XP." and dropped the ring back to "Press E to
+pitch the room" so it cannot pay twice. Phone → Jobs showed "Music Producer ·
+Beat maker · Done for today · 12 career XP · Session producer at 120 · Artists
+book hours, not favours." with the bar at 10%.
+
+Tests: `test/world-careers.test.js` → 8/8 (every career has a track with a real
+venue and four rising ranks; work is venue- and schedule-gated; a day pays once
+and cannot be repeated; work outside the home room pays nothing; twelve days
+promote the artist from open mic to support act with a pay rise; rank maths;
+career rows; the career block survives a save round trip). Full suite
+**615/615**, build exit 0 (`world` 352.08 kB / 120.24 kB gzip).
+
+Not verified: career work from a brand-new career created through the creation
+flow (the playthrough used an existing producer save), and the four rank-ups
+were driven by the unit tests rather than by twelve in-game days in the browser.
 
 ## Backlog after Day 2
 
@@ -250,5 +341,6 @@ Known gaps: venue interiors have no traffic (by design); garage purchases and
 repairs are not implemented (retrieval only); job shifts are venue shifts and
 career gigs are tracked, not yet separate activities (Day 5).
 
-Next task: Day 5 — the seven careers, each with its own progression, work and
-payoffs, built on the venue shifts, career gigs and Day 4 decision flags.
+Next task: Day 6 — the open-world and graphics pass, with the PC and Android
+profiles, a traffic/van-handling polish run (the playtest's boxed-in van) and
+the remaining career payoffs (release and venue ownership hooks per track).

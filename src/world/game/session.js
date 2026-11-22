@@ -24,6 +24,7 @@ import {
   venueHoursLabel,
   venueSceneId,
 } from '../venues.js';
+import { careerRows, careerWork } from '../careers.js';
 import {
   QUICK_REPLIES,
   careerJobs,
@@ -519,6 +520,13 @@ export function createSession({ container, hud, audio, save, callbacks = {} }) {
         setPrompt(`${venue.name} is closed · doors ${venueHoursLabel(venue)}`);
         return;
       }
+      // Your own career outranks the generic venue activity at its home room.
+      const career = careerWork(save, { hour: cityHour });
+      if (career.available && career.venue?.id === venue.id) {
+        setPrompt(`Press E to ${career.track.verb} · $${career.pay} · ${career.rank.name}`);
+        if (interactPressed) runCareerWork(venue, career);
+        return;
+      }
       setPrompt(`Press E to ${venue.activity.prompt}`);
       if (interactPressed) runVenueActivity(venue);
       return;
@@ -538,6 +546,25 @@ export function createSession({ container, hud, audio, save, callbacks = {} }) {
       return;
     }
     ambientNpcTalk();
+  }
+
+  /** One day of career work at the career's home venue, once per day. */
+  function runCareerWork(venue, career) {
+    const result = callbacks.onCareerWork?.({ venueId: venue.id, hour: cityHour, day: cityDay });
+    if (!result?.save) {
+      hud.showToast(`${career.track.work} is not available right now.`, 3);
+      return;
+    }
+    save = result.save;
+    hud.setSave(save);
+    hud.showToast(result.line, 4.6);
+    if (result.tierUp) {
+      hud.showSubtitle(career.label, `Rank up · ${result.rank}`, 4.4);
+      audio.success();
+    } else {
+      hud.showSubtitle(venue.npc?.name || venue.name, result.line, 4);
+    }
+    syncPhone();
   }
 
   function runVenueShift(venue) {
@@ -610,7 +637,7 @@ export function createSession({ container, hud, audio, save, callbacks = {} }) {
       phone,
       contacts: contactRecords(),
       quickReplies: QUICK_REPLIES,
-      jobs: { shifts: venueJobs(view, cityHour), gigs: careerJobs(save) },
+      jobs: { shifts: venueJobs(view, cityHour), gigs: careerJobs(save), career: careerRows(save, { hour: cityHour }) },
       missions: { ...missionRows(save, run), active },
       map: {
         points: mapPoints({ save, player, van: mode === 'vehicle' ? null : vanState, objective: objectivePoint() }),
@@ -2015,6 +2042,11 @@ export function createSession({ container, hud, audio, save, callbacks = {} }) {
     debugEnterVehicle() {
       mode = 'vehicle';
       audio.startEngine();
+    },
+    /** QA hook: walk straight into a venue without the drive. */
+    debugEnterVenue(venueId) {
+      enterVenue(venueId);
+      return sceneInfo?.venue?.id || null;
     },
     /** QA hook: jump the city clock to an hour so schedules can be checked. */
     debugSetHour(hour) {

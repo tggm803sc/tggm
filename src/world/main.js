@@ -22,6 +22,7 @@ import {
 } from './phone.js';
 import { venueById } from './venues.js';
 import { applyDecision } from './day4-missions.js';
+import { applyCareerWork, careerWork } from './careers.js';
 import { levelForXp } from './avatar-config.js';
 import { createHud } from './game/hud.js';
 import { createSession } from './game/session.js';
@@ -260,6 +261,27 @@ function startGame(missionId) {
         hud.setSave(RUNTIME.save);
         hud.refreshPhone();
         return RUNTIME.save;
+      },
+      onCareerWork: ({ venueId, hour, day }) => {
+        const result = applyCareerWork(RUNTIME.save, { venueId, hour, day });
+        if (!result) return null;
+        const nextXp = result.save.profile?.xp || 0;
+        RUNTIME.save = {
+          ...result.save,
+          progress: { ...result.save.progress, level: levelForXp(nextXp).level, xp: nextXp },
+        };
+        RUNTIME.save = pushAlert(RUNTIME.save, {
+          kind: 'job',
+          title: `${careerWork(RUNTIME.save, { hour }).label} · ${result.rank}`,
+          body: `$${result.cash} · +${result.reputation} rep · career +${result.careerXp} XP${
+            result.tierUp ? ' · RANK UP' : ''
+          }`,
+          section: 'jobs',
+        });
+        persistSave();
+        hud.setSave(RUNTIME.save);
+        hud.refreshPhone();
+        return result;
       },
       onWorldClock: ({ hour, day }) => {
         RUNTIME.save = { ...RUNTIME.save, world: { ...(RUNTIME.save.world || {}), hour, day } };
