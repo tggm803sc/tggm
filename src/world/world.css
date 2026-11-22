@@ -3563,6 +3563,17 @@ select {
   color: #f0a35e;
 }
 
+.w-career-side {
+  display: grid;
+  gap: 5px;
+  padding-top: 8px;
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.w-career-side-head {
+  color: #ffc458;
+}
+
 .w-career-head {
   display: flex;
   align-items: baseline;

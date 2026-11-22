@@ -259,6 +259,20 @@ test('the phone card is one surface: label, track and today’s work', () => {
   assert.equal(card.rows, undefined, 'the old all-careers gig list is gone');
 });
 
+test('the phone card lists work a decision unlocked in another room', () => {
+  const hour = openHour(venueById('the-vault'));
+  const plain = baseSave('artist', { hour });
+  assert.deepEqual(careerCard(plain, { hour }).side, [], 'nothing is listed before the decision');
+
+  const unlocked = withFlags(plain, { 'vault-encore': true });
+  const card = careerCard(unlocked, { hour });
+  assert.equal(card.side.length, 1);
+  assert.equal(card.side[0].id, 'vault-encore-slot');
+  assert.equal(card.side[0].venue.name, 'The Vault');
+  assert.equal(card.side[0].available, true);
+  assert.equal(card.side[0].pay, 180);
+});
+
 test('the career block survives a save round trip', () => {
   const save = baseSave('producer');
   const hour = openHour(venueById('the-vault'));

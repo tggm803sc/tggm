@@ -495,6 +495,38 @@ function renderJobs({ data, act, nav }) {
               text: `Next rank needs ${work.blocked.requires.label} · ${work.blocked.requires.hint}`,
             })
           : null,
+        career.side?.length
+          ? h(
+              'div',
+              { class: 'w-career-side' },
+              h('span', { class: 'w-phone-sub w-career-side-head', text: 'Unlocked in another room' }),
+              career.side.map((offer) =>
+                h(
+                  'div',
+                  { class: `w-job-row ${offer.available ? 'available' : offer.workedToday ? 'done' : 'closed'}` },
+                  h(
+                    'span',
+                    {},
+                    h('strong', { text: `${offer.venue?.name || 'Midtown'} · ${offer.work}` }),
+                    h('span', { class: 'w-phone-sub', text: `${money(offer.pay)} · +${offer.xp} career XP` }),
+                  ),
+                  h(
+                    'span',
+                    { class: 'w-job-actions' },
+                    h('em', { text: offer.available ? 'Open now' : offer.reason || 'Closed' }),
+                    offer.venue
+                      ? h('button', {
+                          class: 'w-btn',
+                          type: 'button',
+                          text: 'Go',
+                          onclick: () => nav(`venue:${offer.venue.id}`),
+                        })
+                      : null,
+                  ),
+                ),
+              ),
+            )
+          : null,
         h('span', {
           class: 'w-phone-sub',
           text: `${career.track.work} at ${work.venue?.name || 'Midtown'} · ${career.track.detail}`,

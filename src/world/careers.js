@@ -14,7 +14,7 @@
  * `main.js` persists the returned save.
  */
 import { CAREERS } from './data/bible.js';
-import { isVenueOpen, readVenueState, venueById } from './venues.js';
+import { isVenueOpen, venueById } from './venues.js';
 
 const RANK = (name, xp, pay, perk, requires = null) => ({ name, xp, pay, perk, requires });
 
@@ -26,7 +26,6 @@ export const CAREER_LEVERAGE = [
   {
     flag: 'independent',
     label: 'Independent',
-    note: 'Nobody owns a cut of your work, so the room pays full rate.',
     careers: ['artist', 'dj', 'producer', 'creator'],
     pay: 0.2,
     xp: 2,
@@ -34,14 +33,12 @@ export const CAREER_LEVERAGE = [
   {
     flag: 'crown-deal',
     label: 'Crown money',
-    note: 'Crown takes its cut out of every night you work.',
     careers: ['artist', 'dj', 'producer'],
     pay: -0.15,
   },
   {
     flag: 'vault-encore',
     label: 'The Vault encore',
-    note: 'The room that saw the encore pays a premium.',
     careers: ['artist', 'dj', 'promoter'],
     pay: 0.15,
     xp: 1,
@@ -49,14 +46,12 @@ export const CAREER_LEVERAGE = [
   {
     flag: 'harborline-equity',
     label: 'Harborline equity',
-    note: 'A stake in the room makes every deal worth more.',
     careers: ['entrepreneur', 'producer'],
     pay: 0.2,
   },
   {
     flag: 'flats-card',
     label: 'Flats card run',
-    note: 'The Flats crews vouch for you at the door.',
     careers: ['promoter', 'actor'],
     pay: 0.15,
   },
@@ -296,6 +291,13 @@ export function careerWork(save, { hour, day } = {}) {
   const leverage = careerLeverage(career.careerId, flags);
   const payBonus = leverage.reduce((sum, entry) => sum + (entry.pay || 0), 0);
   const xpBonus = leverage.reduce((sum, entry) => sum + (entry.xp || 0), 0);
+  const reason = !open
+    ? venue?.schedule
+      ? `Closed · doors ${String(venue.schedule.open).padStart(2, '0')}:00`
+      : 'Closed'
+    : workedToday
+      ? 'Done for today'
+      : '';
   return {
     ...career,
     venue,
@@ -311,7 +313,7 @@ export function careerWork(save, { hour, day } = {}) {
     available: !!venue && open && !workedToday,
     open,
     workedToday,
-    reason: !open ? `Closed · doors ${venue?.schedule ? `${String(venue.schedule.open).padStart(2, '0')}:00` : ''}` : workedToday ? 'Done for today' : '',
+    reason,
   };
 }
 
@@ -345,6 +347,50 @@ export function sideWork(save, { venueId, hour, day } = {}) {
 }
 
 /**
+ * Credit one day of career work: pay, career XP, reputation, rank and history.
+ * Home-venue days and flag-unlocked side work both settle here, so the two
+ * paths cannot drift apart in what they pay or remember.
+ */
+function settleWork(save, career, { xp, pay, rankRep, history, sideDay, lastWorkDay, at }) {
+  const flags = readFlags(save);
+  const { index, rank } = rankFor(career.track, xp, flags);
+  const before = career.storedRankIndex ?? rankFor(career.track, career.xp, flags).index;
+  const tierUp = index > before;
+  const reputation = tierUp ? 4 : rankRep;
+  const careerXp = xp - career.xp;
+  return {
+    save: {
+      ...save,
+      profile: {
+        ...save.profile,
+        cash: Math.max(0, (save.profile?.cash || 0) + pay),
+        reputation: Math.max(0, (save.profile?.reputation || 0) + reputation),
+        xp: Math.max(0, (save.profile?.xp || 0) + Math.round(careerXp / 2)),
+      },
+      world: {
+        ...(save.world || {}),
+        career: {
+          careerId: career.careerId,
+          xp,
+          rankIndex: index,
+          gigs: career.gigs + 1,
+          lastWorkDay: lastWorkDay ?? career.lastWorkDay,
+          sideDay: sideDay || career.sideDay,
+          history: [...career.history, { ...history, rank: rank?.name || '', careerXp }].slice(-12),
+        },
+      },
+      modified: at,
+    },
+    cash: pay,
+    reputation,
+    xp: Math.round(careerXp / 2),
+    careerXp,
+    tierUp,
+    rank: rank?.name || '',
+  };
+}
+
+/**
  * Persist the career block and pay one day of work.
  * Returns null when the work is not allowed, so a bad call cannot pay out.
  */
@@ -354,52 +400,19 @@ export function applyCareerWork(save, { venueId, hour, day, at = Date.now() } = 
   // The work only pays where it happens: a caller standing in another room
   // cannot bank the career's pay from across the city.
   if (venueId && venueId !== state.venue.id) return null;
-  const flags = readFlags(save);
-  const gained = Math.round(12 + state.rankIndex * 6) + (state.xpBonus || 0);
-  const xp = state.xp + gained;
-  const { index, rank } = rankFor(state.track, xp, flags);
-  const before = state.storedRankIndex ?? state.rankIndex;
-  const tierUp = index > before;
-  const block = {
-    careerId: state.careerId,
-    xp,
-    rankIndex: index,
-    gigs: state.gigs + 1,
+  const gained = 12 + state.rankIndex * 6 + (state.xpBonus || 0);
+  const result = settleWork(save, state, {
+    xp: state.xp + gained,
+    pay: state.pay,
+    rankRep: 2,
     lastWorkDay: day ?? save?.world?.day ?? 1,
-    sideDay: state.sideDay,
-    history: [
-      ...(state.history || []),
-      {
-        at,
-        venueId: state.venue.id,
-        rank: rank?.name || '',
-        pay: state.pay,
-        careerXp: gained,
-        flags: state.leverage.map((entry) => entry.flag),
-      },
-    ].slice(-12),
-  };
-  const profile = {
-    ...save.profile,
-    cash: Math.max(0, (save.profile?.cash || 0) + state.pay),
-    reputation: Math.max(0, (save.profile?.reputation || 0) + (tierUp ? 4 : 2)),
-    xp: Math.max(0, (save.profile?.xp || 0) + Math.round(gained / 2)),
-  };
+    history: { at, venueId: state.venue.id, pay: state.pay, flags: state.leverage.map((entry) => entry.flag) },
+    at,
+  });
   return {
-    save: {
-      ...save,
-      profile,
-      world: { ...(save.world || {}), career: block },
-      modified: at,
-    },
-    cash: state.pay,
-    reputation: tierUp ? 4 : 2,
-    xp: Math.round(gained / 2),
-    careerXp: gained,
-    tierUp,
-    rank: rank?.name || '',
-    line: tierUp
-      ? `${state.track.work}: paid, and you move up to ${rank?.name}.`
+    ...result,
+    line: result.tierUp
+      ? `${state.track.work}: paid, and you move up to ${result.rank}.`
       : `${state.track.work}: paid. Career +${gained} XP.`,
   };
 }
@@ -411,64 +424,32 @@ export function applyCareerWork(save, { venueId, hour, day, at = Date.now() } = 
 export function applySideWork(save, { sideId, venueId, hour, day, at = Date.now() } = {}) {
   const offer = SIDE_BY_ID.get(sideId);
   if (!offer) return null;
-  const offers = sideWork(save, { venueId: offer.venueId, hour, day });
-  const state = offers.find((entry) => entry.id === sideId);
+  const state = sideWork(save, { venueId: offer.venueId, hour, day }).find((entry) => entry.id === sideId);
   if (!state?.available) return null;
   if (venueId && venueId !== state.venue.id) return null;
   const career = readCareer(save);
-  const flags = readFlags(save);
-  const xp = career.xp + offer.xp;
-  const { index, rank } = rankFor(career.track, xp, flags);
-  const before = career.storedRankIndex ?? rankFor(career.track, career.xp, flags).index;
-  const tierUp = index > before;
   const today = day ?? save?.world?.day ?? 1;
-  const block = {
-    careerId: career.careerId,
-    xp,
-    rankIndex: index,
-    gigs: career.gigs + 1,
-    lastWorkDay: career.lastWorkDay,
+  const result = settleWork(save, career, {
+    xp: career.xp + offer.xp,
+    pay: offer.pay,
+    rankRep: 1,
     sideDay: { ...career.sideDay, [offer.id]: today },
-    history: [
-      ...career.history,
-      {
-        at,
-        venueId: state.venue.id,
-        rank: rank?.name || '',
-        pay: offer.pay,
-        careerXp: offer.xp,
-        sideId: offer.id,
-        flags: [offer.flag],
-      },
-    ].slice(-12),
-  };
-  const profile = {
-    ...save.profile,
-    cash: Math.max(0, (save.profile?.cash || 0) + offer.pay),
-    reputation: Math.max(0, (save.profile?.reputation || 0) + (tierUp ? 4 : 1)),
-    xp: Math.max(0, (save.profile?.xp || 0) + Math.round(offer.xp / 2)),
-  };
+    history: { at, venueId: state.venue.id, pay: offer.pay, sideId: offer.id, flags: [offer.flag] },
+    at,
+  });
   return {
-    save: {
-      ...save,
-      profile,
-      world: { ...(save.world || {}), career: block },
-      modified: at,
-    },
-    cash: offer.pay,
-    reputation: tierUp ? 4 : 1,
-    xp: Math.round(offer.xp / 2),
-    careerXp: offer.xp,
-    tierUp,
-    rank: rank?.name || '',
-    line: tierUp
-      ? `${offer.work}: paid, and you move up to ${rank?.name}.`
+    ...result,
+    line: result.tierUp
+      ? `${offer.work}: paid, and you move up to ${result.rank}.`
       : `${offer.work}: paid. Career +${offer.xp} XP.`,
   };
 }
 
-/** The single career surface the phone renders: label, track and today's work. */
+/**
+ * The single career surface the phone renders: label, track, today's work and
+ * any work a decision unlocked in a second room.
+ */
 export function careerCard(save, { hour, day } = {}) {
   const work = careerWork(save, { hour, day });
-  return { label: work.label, track: work.track, work };
+  return { label: work.label, track: work.track, work, side: sideWork(save, { hour, day }) };
 }

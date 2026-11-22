@@ -17,7 +17,8 @@ Branch: `tgg-world/phase-3` · No push, deploy or release in this sprint.
 | `38e1e4b` | Day 4 playtest fixes: Flats Invite triggers, venue-aware sequencer copy, van reverse-out. 607 suite. |
 | `364e457` | Day 5: seven career tracks with ranks, venue work, payouts and a phone career card. 615 suite, build green. |
 | `6071597` | Day 5 review: one career surface in Jobs, career work moved to the work station. 614 suite, build green. |
-| (this batch) | Day 5 payoff: Day 4 flags move pay/XP, gate three ranks and unlock side work; prompt priority extracted and unit-tested. 624 suite, build green. |
+| `6267a12` | Day 5 payoff: Day 4 flags move pay/XP, gate three ranks and unlock side work; prompt priority extracted and unit-tested. 624 suite, build green. |
+| (this batch) | Payoff review: one shared payout path for both kinds of career day, dead leverage notes dropped, unlocked side work listed on the Jobs card. 625 suite, build green. |
 
 ## Day 1 — City traffic system (complete)
 
@@ -315,7 +316,10 @@ completion were all exercised.
   21:00") and a Go button that navigates to the venue. It replaces the old
   seven-row "Career work" list, which repeated the same information and
   competed with the card (`CAREER_GIGS`, `careerJobs` and `careerRows` are
-  gone). Profile rows carry `careerRank` and `careerXp`.
+  gone). Profile rows carry `careerRank` and `careerXp`. When a decision
+  unlocks work in a second room, the same card lists it under "Unlocked in
+  another room": venue, work, pay, career XP, today's status and a Go button
+  that navigates there, so the payoff is findable without walking every venue.
 
 ### What the Day 4 decisions are worth
 
@@ -327,7 +331,13 @@ The five missions end in flags (`independent`, `crown-deal`, `vault-encore`,
 | --- | --- | --- |
 | **Leverage** | `CAREER_LEVERAGE`: a flag moves pay by a fraction and adds flat career XP for the careers it belongs to (e.g. Independent +20% and +2 XP for artist/dj/producer/creator; Crown money −15% for artist/dj/producer; the Vault encore +15%/+1 for artist/dj/promoter; Harborline equity +20%; the Flats card +15%) | The same night pays differently because of what you did in the story; leverage stacks and is printed on the phone card |
 | **Rank gates** | `rank.requires` on Headliner (artist: Independent **or** the Vault encore), Guest slot (dj: the Vault encore) and Owner (entrepreneur: Harborline equity **or** control) | XP keeps counting, but the title and its multiplier hold until the decision that earns them. The phone card says "Next rank needs …", and the promotion (with its reputation) lands on the first day of work after the flag is earned (`world.career.rankIndex` remembers the banked title) |
-| **Side work** | `CAREER_SIDE_WORK`: the Vault encore unlocks "Play the encore slot" at The Vault for artists ($180, +8 XP); Harborline signed unlocks "Run the station night" at The Current for promoters ($200, +8 XP) | A flag buys work in a second room, offered at that room's work station ahead of the door shift, once per day (`world.career.sideDay`) |
+| **Side work** | `CAREER_SIDE_WORK`: the Vault encore unlocks "Play the encore slot" at The Vault for artists ($180, +8 XP); Harborline signed unlocks "Run the station night" at The Current for promoters ($200, +8 XP) | A flag buys work in a second room, offered at that room's work station ahead of the door shift, once per day (`world.career.sideDay`), and listed on the Jobs card with a Go button to that room |
+
+Both kinds of career day — the home-venue day and the side room — settle
+through one private `settleWork()`, so pay, career XP, reputation, rank and
+history cannot drift apart between them. The unused `note` strings on the
+leverage entries are gone; the label on the phone card was always what the
+player read.
 
 Prompt priority inside a venue is now one pure function,
 `src/world/game/venue-prompt.js` `ringPrompt()`: the activity ring always offers
@@ -350,10 +360,11 @@ schedule-gated work; one paid day per venue; no pay from the wrong room; twelve
 days promoting the artist; rank maths; leverage moving pay and XP including the
 Crown cut and stacking; rank gates capping a title, paying through the gate and
 releasing the promotion once the flag lands; flag-unlocked side work limited to
-its room, career and day; the phone card; the save round trip). New
+its room, career and day; the phone card and the side work it lists; the save
+round trip). New
 `test/world-venue-prompt.test.js` → 6/6 covers the prompt priority (activity ring
 never yields to career work; station order career → side → shift; closed venues;
-the way out). Full suite **624/624**, build exit 0 (`world` 355.28 kB / 121.41 kB
+the way out). Full suite **625/625**, build exit 0 (`world` 355.27 kB / 121.38 kB
 gzip).
 
 Not verified: career work from a brand-new career created through the creation
