@@ -53,17 +53,16 @@ function addMatch(target, phrase, weight) {
 
 export function scoreSpecialist(task, specialist) {
   const normalized = normalizeTask(task);
-  const target = specialistById(specialist.id) || specialist;
   const matches = [];
-  for (const keyword of target.taskKeywords || []) {
+  for (const keyword of specialist.taskKeywords || []) {
     if (containsPhrase(normalized, keyword)) addMatch(matches, keyword, KEYWORD_WEIGHT);
   }
-  for (const skill of target.skills || []) {
+  for (const skill of specialist.skills || []) {
     if (containsPhrase(normalized, skill)) addMatch(matches, skill, SKILL_WEIGHT);
   }
   const score = matches.reduce((total, entry) => total + entry.weight, 0);
   return {
-    specialist: target,
+    specialist,
     score,
     matches,
     reasons: matches.map((entry) => `${entry.phrase} (+${entry.weight})`),
@@ -97,6 +96,14 @@ function fallbackEntries(excludeIds) {
     .map((id) => specialistById(id))
     .filter((entry) => entry && !excludeIds.has(entry.id))
     .map((entry) => ({ specialist: entry, score: 0, matches: [], reasons: [] }));
+}
+
+function isIndependentReviewer(reviewer, lead, builders) {
+  return Boolean(
+    reviewer &&
+      reviewer.id !== lead?.id &&
+      !builders.some((builder) => builder.id === reviewer.id),
+  );
 }
 
 /**
@@ -144,6 +151,7 @@ export function assignTeam(task, { maxTeam = 5 } = {}) {
     ranked.find((entry) => entry.specialist.canReview && entry.specialist.id !== leadEntry.specialist.id);
   const reviewer = reviewerEntry ? asTeamMember(reviewerEntry, 'reviewer') : null;
   if (reviewer) selectedIds.add(reviewer.id);
+  const independent = isIndependentReviewer(reviewer, lead, builders);
 
   const team = [lead, ...builders, ...(reviewer ? [reviewer] : [])].slice(0, limit);
   const matchedSkills = [...new Set(team.flatMap((member) => member.matches.map((match) => match.phrase)))];
@@ -158,7 +166,7 @@ export function assignTeam(task, { maxTeam = 5 } = {}) {
     matchedSkills,
     terms: taskTerms(cleanTask),
     confidence: topScore > 0 ? Math.min(0.98, 0.45 + topScore / 40) : 0.25,
-    reviewIndependent: Boolean(reviewer && reviewer.id !== lead.id && !builders.some((builder) => builder.id === reviewer.id)),
+    reviewIndependent: independent,
     ready: Boolean(lead && builders.length > 0 && reviewer),
   };
   assignment.workOrder = buildWorkOrder(cleanTask, assignment);
@@ -230,11 +238,7 @@ export function buildWorkOrder(task, assignment) {
     {
       id: 'independent-reviewer',
       label: 'Reviewer is outside the build group',
-      pass: Boolean(
-        reviewer &&
-          reviewer.id !== lead.id &&
-          !builders.some((builder) => builder.id === reviewer.id),
-      ),
+      pass: isIndependentReviewer(reviewer, lead, builders),
     },
     {
       id: 'verification-owner',
@@ -254,9 +258,4 @@ export function buildWorkOrder(task, assignment) {
     checks,
     ready: checks.every((check) => check.pass),
   };
-}
-
-/** Convenience for the dashboard and CLI-style demos. */
-export function assignDemoTask(task) {
-  return assignTeam(task);
 }

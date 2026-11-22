@@ -38,6 +38,8 @@ Branch: `tgg-world/phase-3` · No push, deploy or release in this sprint.
 | (this batch) | Venue activity scripts extracted to `src/world/venue-activities.js`. A table-driven regression proves all eight venues have dialogue/choice/outcome and same-day lock. West Depot browser-walked: $140 once, then locked. 757 suite, build green. |
 | (this batch) | Fresh review found no stale inline scripts or bypassed payout paths. Neon Room sequencer browser-walked: approved live set, +$180 once, `sets: 1`, same-day ring lock held. 757 suite, build green. |
 | (this batch) | FreeBuff Specialist Skills: 27 definitions, deterministic assignment, independent review, coordinated work orders and a working dashboard. Session payout path now uses one planner for dialogue and sequencer branches. 769 suite, build green. |
+| (this batch) | Seven-career production loops: 21 venue gigs, cash/XP/reputation, three milestones and unlocks per career, persistent progress, same-day replay protection, session-level venue branch tests and phone progression board. All seven careers browser-walked. 781 suite, build green. |
+| (this batch) | Specialist simplification: removed the unused demo alias and a redundant definition lookup, and made one reviewer-independence check serve both assignment and work-order gates. 781 suite, build green. |
 
 ## Day 1 — City traffic system (complete)
 
@@ -1375,3 +1377,55 @@ gzip; `main-D-wJfMeW.js` game runtime 1,159.26 kB / 397.16 kB gzip).
 Full suite **769/769**; build exit 0 (`specialists-Dt8REB5G.js` 28.27 kB /
 9.94 kB gzip; `main-B760qYUj.js` 618.52 kB / 199.92 kB gzip; game runtime
 `main-D523wXx8.js` 1,159.72 kB / 397.33 kB gzip).
+
+## Seven-career production loops (complete)
+
+- `src/world/career-loops.js` defines all seven careers, each with an intro,
+  objective, success/failure copy, three sequential venue gigs, and three
+  milestones with cash, career XP, reputation and unlocks.
+- Gigs reuse existing venue activities: Neon Room `set`, The Current
+  `interview`, Vega Casting `audition`, The Vault `pitch`, Meridian Diner `serve`,
+  Crown Records `session`, Harborline `brief` and West Depot `rehearse`.
+- `applyCareerActivity` grants the career layer only after a successful venue
+  result. It protects career bonuses with `completedGigs` and `lastGigDay`, while
+  the venue layer keeps its own `lastActivityDay` lock. A failure records the
+  attempt and failure line without career cash, career XP or milestones.
+- `src/world/venue-activity-branch.js` extracts the session-level dialogue,
+  sequencer and payout decision. `test/world-session-venue-branch.test.js`
+  exercises the session branch directly: approved set, dialogue choice,
+  no-choice failure, stale scene, locked/missing/invalid gigs and refused payout.
+- The phone Jobs tab renders career progression, all three gigs, success and
+  failure copy, attempted/complete state, the last outcome, milestones and
+  unlocks. `test/world-career-loops.test.js` covers all 21 gigs, exact rewards,
+  sequential unlocks, milestone claims, reload and duplicate protection.
+- Browser evidence on the production build:
+  - first gig for all seven careers completed through the real venue ring and
+    dialogue/sequencer UI: artist, producer, DJ, actor, creator, entrepreneur
+    and promoter
+  - producer walked 3/3 across days 4–6: The Vault pitch, West Depot rehearsal
+    and Crown listening session; cash **$30,969 → $32,179**, career XP **245**,
+    reputation **334 → 357**, all three milestones and unlocks
+  - promoter rejection walk: cleared sequencer, set rejected, failure recorded,
+    **0** career XP, no completed gig, phone showed *Attempted today* and the
+    failure line; retry succeeded on a later day
+  - all 21 gigs completed across the seven careers; each career finished 3/3
+    with all three milestones claimed, including artist **3/3** on day 58,
+    **$43,809**, **230** career XP, **618** reputation, all three unlocks
+  - reload after artist completion preserved the 3/3 board, all completed gigs,
+    milestones and unlocks; the phone showed *Complete* for every gig
+  - same-day replay after the producer session left cash, career XP and the
+    completed-gig count unchanged
+- Full suite **781/781**; build exit 0 (`specialists-Dt8REB5G.js` 28.27 kB /
+  9.94 kB gzip; `main-3HacJvUd.js` 639.12 kB / 205.95 kB gzip; game runtime
+  `main-D523wXx8.js` 1,159.72 kB / 397.33 kB gzip).
+
+## Specialist simplification (fresh-eyes pass)
+
+- Removed the unused `assignDemoTask` alias; the dashboard and tests already use
+  `assignTeam` directly.
+- Removed a redundant `specialistById` lookup from `scoreSpecialist`; ranking
+  always passes full definitions, so scoring now reads the supplied specialist.
+- Extracted `isIndependentReviewer` so the assignment result and the work-order
+  gate share one rule instead of repeating the lead/builder comparison.
+- Specialist definitions, dashboard layout and deterministic selection behaviour
+  are unchanged. Full suite **781/781**; build green.
