@@ -18,8 +18,7 @@ const ACCEL = 4.2;
 const BRAKE = 8.5;
 const CAR_HALF_LENGTH = 2.15;
 const CAR_HALF_WIDTH = 1.05;
-const PED_BODY_RADIUS = 0.5;
-const PLAYER_BODY_RADIUS = 0.55;
+const BODY_RADIUS = 0.5;
 
 export const SIGNAL_CYCLE = 24;
 export const SIGNAL_TIMELINE = {
@@ -188,7 +187,6 @@ function carAabb(car) {
     maxX: car.x + hx,
     minZ: car.z - hz,
     maxZ: car.z + hz,
-    speed: car.speed,
     tag: `traffic-${car.id}`,
   };
 }
@@ -196,9 +194,9 @@ function carAabb(car) {
 /** Every body a car must never occupy: pedestrians and the player on foot. */
 function roadBodies(context) {
   const bodies = [];
-  if (context.player) bodies.push({ point: context.player, radius: PLAYER_BODY_RADIUS });
+  if (context.player) bodies.push({ point: context.player, radius: BODY_RADIUS });
   for (const body of context.peds || []) {
-    if (body) bodies.push({ point: body, radius: PED_BODY_RADIUS });
+    if (body) bodies.push({ point: body, radius: BODY_RADIUS });
   }
   return bodies;
 }
@@ -346,15 +344,6 @@ export function createTrafficAI({
           const room = forward - 7.8;
           bind(room <= 0.4 ? 0 : room * 1.9, 'player');
         }
-      }
-      // Also catch a player standing in the car's corridor when the loop
-      // projection is ambiguous, for example mid-turn.
-      const dx = context.player.x - car.x;
-      const dz = context.player.z - car.z;
-      const ahead = dx * Math.sin(car.heading) + dz * Math.cos(car.heading);
-      const lateral = Math.abs(dx * Math.cos(car.heading) - dz * Math.sin(car.heading));
-      if (ahead > 0 && ahead < 12 && lateral < 3) {
-        bind(Math.max(0, ahead - 5.6) * 1.8, 'player');
       }
     }
 
