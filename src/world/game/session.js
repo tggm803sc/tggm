@@ -444,6 +444,15 @@ export function createSession({ container, hud, audio, save, callbacks = {} }) {
     audio.success();
   }
 
+  /**
+   * True while the run that opened a conversation is still the live one. A
+   * mission start replaces `run`, so a cancelled dialogue must not advance the
+   * mission that replaced it or pay out the room it left.
+   */
+  function runStillActive(activeRun) {
+    return run === activeRun;
+  }
+
   async function runVenueActivity(venue) {
     const state = readVenueState(save, venue.id);
     if (venue.id === 'neon-room') {
@@ -494,11 +503,13 @@ export function createSession({ container, hud, audio, save, callbacks = {} }) {
       },
     }[venue.id];
     if (!lines || !prompts) return;
+    const activeRun = run;
     const choice = await hud.playDialogue({
       lines: lines.map((line) => ({ ...line, speaker: speakerName(line.speakerId) })),
       branch: { id: `${venue.id}-choice`, prompt: prompts.prompt, options: prompts.options },
       speakerFor: speakerName,
     });
+    if (!runStillActive(activeRun)) return;
     const action = { 'the-current': 'interview', 'vega-casting': 'audition', 'the-vault': 'pitch' }[venue.id];
     const result = applyVenueAction(venue.id, state, action);
     commitVenueOutcome(venue.id, result);
@@ -814,7 +825,9 @@ export function createSession({ container, hud, audio, save, callbacks = {} }) {
       line: line.line,
     }));
     const branch = scene.branches?.[0] || null;
+    const activeRun = run;
     const choice = await hud.playDialogue({ lines, branch, speakerFor: speakerName });
+    if (!runStillActive(activeRun)) return;
     if (choice) dispatch({ type: 'choose', choiceId: choice });
     dispatch({ type: 'dialogue-complete' });
     hud.showTutorial('Find the cargo van at curb 3. Press E beside it to drive.', 7);
@@ -916,9 +929,7 @@ export function createSession({ container, hud, audio, save, callbacks = {} }) {
         : null,
       speakerFor: speakerName,
     });
-    // A mission started elsewhere (the phone) replaces the run under us; the
-    // abandoned line must not complete a beat on the mission that replaced it.
-    if (run !== activeRun) return;
+    if (!runStillActive(activeRun)) return;
     if (choice) dispatch({ type: 'choose', choiceId: choice });
     completeBeat(beat);
   }
@@ -1686,11 +1697,13 @@ export function createSession({ container, hud, audio, save, callbacks = {} }) {
     districtDialogueShown = true;
     const scene = sceneById('sc-district-01');
     if (!scene) return;
+    const activeRun = run;
     const choice = await hud.playDialogue({
       lines: scene.dialogue.map((line) => ({ ...line })),
       branch: scene.branches?.[0] || null,
       speakerFor: speakerName,
     });
+    if (!runStillActive(activeRun)) return;
     if (choice) dispatch({ type: 'choose', choiceId: choice });
     dispatch({ type: 'dialogue-complete' });
     hud.showTutorial('Line check at the stage door, then play the set.', 7);
@@ -1699,6 +1712,7 @@ export function createSession({ container, hud, audio, save, callbacks = {} }) {
   async function collectPay() {
     if (payDialogueShown || !run) return;
     payDialogueShown = true;
+    const activeRun = run;
     await hud.playDialogue({
       lines: [
         { speakerId: 'zara-kade', line: 'Nine hundred, cash. Nobody counted the door but me, and I counted twice.' },
@@ -1706,6 +1720,7 @@ export function createSession({ container, hud, audio, save, callbacks = {} }) {
       ],
       speakerFor: speakerName,
     });
+    if (!runStillActive(activeRun)) return;
     dispatch({ type: 'pay-collected' });
   }
 
@@ -1799,11 +1814,13 @@ export function createSession({ container, hud, audio, save, callbacks = {} }) {
     if (studioDialogueShown || !run) return;
     studioDialogueShown = true;
     const scene = sceneById('sc-studio-01');
+    const activeRun = run;
     const choice = await hud.playDialogue({
       lines: scene.dialogue.map((line) => ({ ...line })),
       branch: scene.branches?.[0] || null,
       speakerFor: speakerName,
     });
+    if (!runStillActive(activeRun)) return;
     if (choice) dispatch({ type: 'choose', choiceId: choice });
     dispatch({ type: 'dialogue-complete' });
     hud.showTutorial('Open the console and program the eight-bar loop.', 7);

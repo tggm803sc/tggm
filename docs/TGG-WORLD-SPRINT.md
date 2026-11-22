@@ -18,7 +18,9 @@ Branch: `tgg-world/phase-3` · No push, deploy or release in this sprint.
 | `364e457` | Day 5: seven career tracks with ranks, venue work, payouts and a phone career card. 615 suite, build green. |
 | `6071597` | Day 5 review: one career surface in Jobs, career work moved to the work station. 614 suite, build green. |
 | `6267a12` | Day 5 payoff: Day 4 flags move pay/XP, gate three ranks and unlock side work; prompt priority extracted and unit-tested. 624 suite, build green. |
-| (this batch) | Payoff review: one shared payout path for both kinds of career day, dead leverage notes dropped, unlocked side work listed on the Jobs card. 625 suite, build green. |
+| `8f00fde` | Payoff review: one shared payout path for both kinds of career day, dead leverage notes dropped, unlocked side work listed on the Jobs card. 625 suite, build green. |
+| `cb13c6d` | Mission starts cancel the open conversation; a stale beat continuation is ignored once the run is replaced. 625 suite, build green. |
+| (this batch) | Dialogue-cancel review: all six conversation continuations guard their run, and the fix is verified in the browser. 625 suite, build green. |
 
 ## Day 1 — City traffic system (complete)
 
@@ -370,6 +372,32 @@ gzip).
 Not verified: career work from a brand-new career created through the creation
 flow (the playthrough used an existing producer save), and the four rank-ups
 were driven by the unit tests rather than by twelve in-game days in the browser.
+
+### Mission starts close the old conversation
+
+Starting a mission from the phone while another mission's dialogue was open
+left that overlay on screen and kept input blocked in the new mission. The HUD
+now exposes `cancelDialogue()`, which resolves the pending `playDialogue()` with
+null, and `session.start()` calls it before `loadScene()`. Cancelling alone was
+not enough: every conversation continuation ran against whatever `run` was live
+when it resumed, so an abandoned line could dispatch its old event — or a venue
+activity could pay its old outcome — on the mission that replaced it. All six
+continuations (airport intro, venue activity, Day 4 beat dialogue, Zara, Maya,
+collect-pay) now capture their run and return through one
+`runStillActive(activeRun)` check.
+
+Browser evidence: with the `m1-01` airport intro still on screen,
+Phone → Missions → The Vault Set closed the conversation
+(`hud.dialogueOpen` false, overlay hidden) and landed on `m2-02` at step 0
+without advancing it. Separately, the pitch dialogue was open at The Vault while
+standing on the activity ring; starting The Vault Set from the phone closed it
+and left cash at $3,230 and `venues['the-vault']` at `deals: 0`,
+`lastOutcome: null` — the abandoned pitch paid nothing. Both checks used the
+real phone and mission UI; reaching the rings used `debugEnterVenue` and
+`debugTeleport`.
+
+Dialogue cancellation is DOM-bound, so it has no unit test; the 625-test suite
+is unchanged and build exit 0 (`world` 355.49 kB / 121.43 kB gzip).
 
 ## Backlog after Day 2
 

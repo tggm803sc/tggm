@@ -480,10 +480,9 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
    * so a cancelled line is never mistaken for a choice.
    */
   function cancelDialogue() {
-    if (!state.dialogueOpen) return false;
+    if (!state.dialogueOpen) return;
     dialogueChoice = null;
     finishDialogue();
-    return true;
   }
 
   function showComplete({ title, subtitle, rewards, rows = [], primaryLabel = 'Continue', onPrimary, secondaryLabel = 'Main menu', onSecondary }) {
