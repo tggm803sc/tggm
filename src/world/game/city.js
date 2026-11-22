@@ -493,10 +493,16 @@ export function buildDistrict({ settings = { propDensity: 1 } } = {}) {
 
   root.add(skyDome());
 
-  // Ground: asphalt base with lighter block interiors.
-  root.add(asphalt(460, 460, 0, 20, '#1a1e26'));
+  // Ground: asphalt base with lighter block interiors. The materials are kept
+  // so the weather layer can darken and gloss the roads when it rains.
+  const roads = [];
+  const baseRoad = asphalt(460, 460, 0, 20, '#1a1e26');
+  roads.push(baseRoad.material);
+  root.add(baseRoad);
   DISTRICT_ROADS.forEach((road) => {
-    root.add(asphalt(road.w, road.d, road.x, road.z, '#2b303a'));
+    const plane = asphalt(road.w, road.d, road.x, road.z, '#2b303a');
+    roads.push(plane.material);
+    root.add(plane);
   });
   DISTRICT_BUILDINGS.filter((b) => b.style !== 'lot').forEach((building) => {
     root.add(sidewalk(building.w + SIDEWALK_WIDTH * 2, building.d + SIDEWALK_WIDTH * 2, building.x, building.z));
@@ -642,6 +648,7 @@ export function buildDistrict({ settings = { propDensity: 1 } } = {}) {
   return {
     root,
     colliders: districtColliders(),
+    roads,
     npcs: DISTRICT_NPCS,
     landmarks: DISTRICT_LANDMARKS,
     rings: { venue: venueRing, booth: boothRing },

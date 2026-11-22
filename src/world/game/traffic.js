@@ -142,6 +142,9 @@ export function createTraffic({
     time += delta;
     const hourNow = context.hour ?? 21;
     const obstacles = context.obstacles || [];
+    // In rain the sidewalk hurries and fewer pairs stop to chat.
+    const rain = Math.max(0, Math.min(1, Number(context.weather?.rain) || 0));
+    const pace = 1 + rain * 0.18;
     ai.update(delta, {
       van: context.van || null,
       // Only on foot: while driving, the van itself is the solid body.
@@ -157,7 +160,12 @@ export function createTraffic({
     pairTimer += delta;
     if (pairTimer >= 0.75) {
       pairTimer = 0;
-      planConversations(walkers, { now: time, player: context.player || null });
+      planConversations(walkers, {
+        now: time,
+        player: context.player || null,
+        chance: rain > 0.35 ? 0.18 : 0.45,
+        maxPairs: rain > 0.6 ? 1 : 2,
+      });
     }
     peds.forEach((ped) => {
       const result = stepCitizen(ped.citizen, {
@@ -168,12 +176,13 @@ export function createTraffic({
         others: walkers,
         obstacles,
         now: time + ped.phase,
+        speedScale: pace,
       });
       const citizen = ped.citizen;
       ped.mesh.position.set(citizen.position.x, 0, citizen.position.z);
       ped.mesh.rotation.y = citizen.yaw;
       animateAvatar(ped.mesh, {
-        speed: citizen.state === 'walk' ? citizen.speed * 2.4 : 0,
+        speed: citizen.state === 'walk' ? citizen.speed * 2.4 * pace : 0,
         time: time + ped.phase,
         talking: citizen.state === 'talk',
       });

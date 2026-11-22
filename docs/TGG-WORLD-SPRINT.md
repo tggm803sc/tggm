@@ -25,7 +25,8 @@ Branch: `tgg-world/phase-3` · No push, deploy or release in this sprint.
 | (this batch) | Garage service: paid repair/refuel, fuel burn from driving and condition wear from fines, mobile service buttons, garage tests. 633 suite, build green. |
 | (this batch) | Review fix: reviewer release is ownership-aware. Expansion: Harborline and West Depot enterable, two hosts, two sidewalk routes, three more playable missions and depot career work. 731 suite, build green. |
 | (this batch) | Venue/host correction: Meridian Sound plays at The Neon Room with Marisol booked as host; Signature books Maya into the Harborline boardroom. Room-scene and story-venue consistency test. 732 suite, build green. |
-| (this batch) | Host-booking audit: all indoor host beats now spoken by the mission giver booked into the room; Crown Offer and The Vault Set giver Rome, Harborline Money giver Skye, Live at The Current host Zara. Host-speaker/giver regression test, three browser replays. 733 suite, build green. |
+| `d44149e` | Host-booking audit: all indoor host beats now spoken by the mission giver booked into the room; Crown Offer and The Vault Set giver Rome, Harborline Money giver Skye, Live at The Current host Zara. Host-speaker/giver regression test, three browser replays. 733 suite, build green. |
+| (this batch) | Atmosphere: deterministic weather blocks with transitions, rain streaks, wet-road materials, venue room tone with rain layer, weather-aware pedestrians, Weather effects setting. Browser rain/drive/venue/toggle evidence. 742 suite, build green. |
 
 ## Day 1 — City traffic system (complete)
 
@@ -962,12 +963,95 @@ and replayed the three previously verified missions through the real UI:
   VM measurement, not a physical-device claim.
 - No JavaScript console errors.
 
+**Browser evidence (corrected chapter two hosts).** Continued the same
+`Host Check` career and replayed the three chapter two missions through the
+menu and real dialogue UI:
+
+- **Crown Offer** — scene `scene-venue-the-vault`, **ROME CASTELLANOS** held the
+  host beat. Chose **Counter the offer**; card $5,000, +10 reputation, +400 XP,
+  decision bonus +$400 / +6 reputation; career $24,600 / 270 / 5,010.
+- **The Vault Set** — the sequencer read **Play it for Rome**, and **ROME
+  CASTELLANOS** spoke at the encore beat. Chose **Play the encore**; card
+  $1,500, +18 reputation, +500 XP, decision bonus +$300 / +8 reputation;
+  career $26,400 / 296 / 5,630.
+- **Harborline Money** — scene `scene-venue-the-current`; **SKYE ADEYEMI**
+  spoke at both host beats (negotiation and the signature). Chose **Take the
+  equity**, then **Sign it**; card $2,200, +14 reputation, +420 XP; career
+  $29,800 / 314 / 6,140. Only the first branch pays by design, so the decision
+  record correctly shows `paid: false` for the second choice while the totals
+  include the $1,200 equity bonus from the first.
+- **Reload** — all three restored as Replay with $29,800 / 314 / 6,140, eight
+  completion ids and eight decisions persisted.
+
 Verification: `node --test` → **733/733**; focused day-4/venue/production/
 expansion/district tests → **44/44**; `npm run build` → exit 0
 (`world-DA4-fpv0.js` 595.15 kB / 191.44 kB gzip).
 
-Still queued from the wider sprint: two additional enterable businesses with
-named schedules and paid work; vehicle handling/traffic/customisation; lighting,
-weather and ambient-audio pass; Android-sized layout/touch optimisation and
-device measurements. Street racing remains a later expansion. No API keys,
-provider calls, payments, deployment or publishing were used in this batch.
+Still queued from the wider sprint: Android-sized layout/touch optimisation and
+device measurements; more driving activities and vehicle opportunities; street
+racing remains a later expansion. No API keys, provider calls, payments,
+deployment or publishing were used in this batch.
+
+## Atmosphere batch — weather, wet roads and room tone (complete)
+
+**Weather model.** `src/world/weather.js` divides the day into four six-hour
+blocks. A stable seed (the save's `world.weatherSeed`, with a fallback for older
+saves) chooses clear, overcast, rain or storm for each block; the first 45
+minutes of a block blend the previous condition into the new one, so rain
+arrives over time. Wetness is separate from rain and remembers the previous
+four blocks, decaying through a dry block, which is what keeps asphalt glossy
+after a shower. The module also owns the rain-particle budget and the wet-road
+surface values, all without Three.js.
+
+**Rendering.** `src/world/game/weather-fx.js` draws one recycled `LineSegments`
+buffer: 1,100 drops on desktop, 360 on the mobile profile, with streaks falling
+around the player and respawning nearby. The city now returns its asphalt
+materials, and the session darkens/smooths/reflects them as wetness rises.
+`engine.applyWeather` layers sky tint, fog distance and exposure over the
+existing clock lighting; adaptive quality includes the weather fog factor, and
+rain is hidden indoors. The old street ambience is unaffected in dry weather.
+
+**Room tone.** `src/world/ambience.js` adds eleven authored profiles (street,
+airport, studio, and eight venues) with their own filter, bed level, hum and
+rain attenuation. `audio.startAmbience` now rebuilds the bed when the room key
+changes instead of keeping the street tone inside a venue, and adds a synthesized
+rain layer driven by the weather. Rain on a diner roof is quieter than rain on
+the depot loading dock.
+
+**City life and settings.** Rain raises pedestrian pace by up to 18% and makes
+sidewalk pairs less likely to stop and chat; the traffic layer derives both from
+the weather context. The phone's Graphics section gains **Weather effects**,
+persisted as `settings.weatherFx` (default true) and applied immediately: off
+hides streaks, dries the roads and mutes the rain layer without changing the
+forecast.
+
+**Browser evidence (existing `Host Check` career, $29,800 / 314 / 6,140).**
+Started Flats Invite into `scene-district` and set the city clock to 03:00 for a
+rain block:
+
+- Weather read **Rain · 61% · roads 49% wet**, city ambience **0.61**, 220 rain
+  streaks (the cloud browser reports the mobile profile), and road roughness
+  **0.30** against the dry **0.42**.
+- Held W in the van for 1.2 s: 26 km/h, 16.7 m travelled, with 7 traffic cars
+  and 10 pedestrians active. No JavaScript console errors.
+- Entered Meridian Diner: ambience switched to **meridian-diner**, rain ambience
+  fell to **0.248**, streaks hid (`drops: 0`) and road materials were absent
+  because the room is indoors.
+- The phone Settings row **Weather effects** toggled off: effects false, rain
+  ambience 0, road roughness back to **0.42**, streaks 0; the setting persisted
+  through reload. Toggling it back on through the phone restored effects and
+  persisted `true` through a second reload.
+- This is state-level browser evidence and a software-rendered VM measurement
+  (about 14–22 fps in the rainy district), not a visual pixel review and not a
+  physical-device claim.
+
+Tests: new `test/world-weather.test.js` covers determinism, ranges, continuous
+block transitions, wetness memory/decay, wet-road values, rain budgets, venue
+ambience and summaries (8). `test/world-npc.test.js` adds the rain-pace check.
+Full suite **742/742**; affected suites **61/61**; `npm run build` exit 0
+(`world-DvjFCRLg.js` 604.16 kB / 194.99 kB gzip).
+
+Next queue: Android viewport, touch-driving and measured performance pass; more
+driving activities and vehicle opportunities; then the remaining integration
+playthrough across every business, mission and save. Street racing stays a
+later expansion.

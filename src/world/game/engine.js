@@ -115,6 +115,10 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
 
   let elapsed = 0;
   let activeProfile = profileId;
+  let activePreset = TIME_OF_DAY[activeTimeOfDay];
+  let weatherState = null;
+  const weatherSky = new THREE.Color();
+  const weatherTint = new THREE.Color();
   let running = true;
   let frame = null;
   let adaptiveScale = 1;
@@ -146,6 +150,7 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
   resize();
 
   function applyPreset(preset) {
+    activePreset = preset;
     const lift = settings.id === 'mobile' ? 1.55 : 1;
     hemi.color.set(preset.hemiSky);
     hemi.groundColor.set(preset.hemiGround);
@@ -161,6 +166,28 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
     scene.fog.far = far;
     scene.fog.near = far * 0.42;
     renderer.toneMappingExposure = preset.exposure;
+    if (weatherState) applyWeather(weatherState);
+  }
+
+  /**
+   * Layer weather over the clock lighting. Rain cools and greys the sky,
+   * shortens visibility and drops exposure; wet asphalt is handled by the city
+   * materials in the session.
+   */
+  function applyWeather(weather) {
+    weatherState = weather || null;
+    if (!weatherState || !activePreset) return weatherState;
+    const fogFactor = weatherState.fog || 1;
+    const far = settings.drawDistance * adaptiveScale * (activePreset.fogScale || 1) * fogFactor;
+    scene.fog.far = far;
+    scene.fog.near = far * 0.42;
+    weatherTint.set(weatherState.skyTint || activePreset.fog);
+    weatherSky.set(activePreset.sky).lerp(weatherTint, weatherState.skyMix || 0);
+    scene.background.copy(weatherSky);
+    weatherSky.set(activePreset.fog).lerp(weatherTint, Math.min(1, (weatherState.skyMix || 0) * 1.25));
+    scene.fog.color.copy(weatherSky);
+    renderer.toneMappingExposure = activePreset.exposure * (weatherState.exposure || 1);
+    return weatherState;
   }
 
   function applyTimeOfDay(mode) {
@@ -194,7 +221,6 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
     renderer.shadowMap.enabled = settings.shadows;
     renderer.shadowMap.needsUpdate = true;
     applyTimeOfDay(activeTimeOfDay);
-    scene.fog.far = settings.drawDistance * (TIME_OF_DAY[activeTimeOfDay]?.fogScale || 1);
     camera.far = settings.drawDistance + 80;
     camera.updateProjectionMatrix();
     moon.castShadow = settings.shadows;
@@ -242,7 +268,7 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
           adaptiveScale = quality.scale;
           slowSamples = 0;
           renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, quality.pixelRatio));
-          const far = quality.drawDistance * (TIME_OF_DAY[activeTimeOfDay]?.fogScale || 1);
+          const far = quality.drawDistance * (TIME_OF_DAY[activeTimeOfDay]?.fogScale || 1) * (weatherState?.fog || 1);
           scene.fog.far = far;
           scene.fog.near = far * 0.42;
           camera.far = quality.drawDistance + 80;
@@ -257,7 +283,7 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
           adaptiveScale = 1;
           fastSamples = 0;
           renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, settings.pixelRatio));
-          const far = settings.drawDistance * (TIME_OF_DAY[activeTimeOfDay]?.fogScale || 1);
+          const far = settings.drawDistance * (TIME_OF_DAY[activeTimeOfDay]?.fogScale || 1) * (weatherState?.fog || 1);
           scene.fog.far = far;
           scene.fog.near = far * 0.42;
           camera.far = settings.drawDistance + 80;
@@ -290,12 +316,16 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
     get timeOfDay() {
       return activeTimeOfDay;
     },
+    get weather() {
+      return weatherState;
+    },
     get adaptiveScale() {
       return adaptiveScale;
     },
     applyProfile,
     applyTimeOfDay,
     applyHour,
+    applyWeather,
     resize,
     stop() {
       running = false;

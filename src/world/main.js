@@ -373,6 +373,7 @@ function startGame(missionId) {
           if (payload.key === 'sound') audio.setMuted(!payload.value);
           if (payload.key === 'profile') session.applyProfile(payload.value);
           if (payload.key === 'timeOfDay') session.setTimeOfDay(payload.value);
+          if (payload.key === 'weatherFx') session.setWeatherFx(payload.value);
           if (payload.key === 'reducedMotion') hud.showToast('Reduced motion applies to the next launch.', 3);
         }
         RUNTIME.save = next;

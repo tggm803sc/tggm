@@ -6,6 +6,8 @@
  * and every method degrades to a no-op when audio is unavailable.
  */
 
+import { ambienceFor, ambienceRain } from '../ambience.js';
+
 const BASS_NOTES = [55, 65.41, 73.42, 61.74, 55, 82.41, 73.42, 49];
 const CHORD_NOTES = [
   [220, 261.63, 329.63],
@@ -20,6 +22,9 @@ export function createAudio({ enabled = true } = {}) {
   let master = null;
   let engine = null;
   let ambience = null;
+  let ambienceKey = null;
+  let rainLevel = 0;
+  let latestWeather = null;
   let muted = !enabled;
 
   function ensure() {
@@ -130,38 +135,95 @@ export function createAudio({ enabled = true } = {}) {
     }, 400);
   }
 
-  function startAmbience({ city = true } = {}) {
-    const context = ensure();
-    if (!context || ambience) return;
-    const length = Math.floor(context.sampleRate * 3);
+  function noiseBuffer(context, { brown = true, seconds = 3 } = {}) {
+    const length = Math.max(1, Math.floor(context.sampleRate * seconds));
     const buffer = context.createBuffer(1, length, context.sampleRate);
     const data = buffer.getChannelData(0);
     let last = 0;
     for (let i = 0; i < length; i += 1) {
-      last = last * 0.985 + (Math.random() * 2 - 1) * 0.015;
-      data[i] = last;
+      const white = Math.random() * 2 - 1;
+      if (brown) {
+        last = last * 0.985 + white * 0.015;
+        data[i] = last;
+      } else {
+        data[i] = white;
+      }
     }
+    return buffer;
+  }
+
+  /**
+   * Start the room tone for a place. The key is the venue id, so walking from
+   * the diner into the live room rebuilds the bed instead of keeping the street.
+   */
+  function startAmbience({ city = true, sceneId = null, venueId = null, weather = null } = {}) {
+    const resolvedScene = sceneId || (city ? 'scene-district' : 'scene-studio');
+    const profile = ambienceFor({ venueId, sceneId: resolvedScene });
+    latestWeather = weather;
+    if (ambience && ambienceKey === profile.key) {
+      setWeather(weather);
+      return profile.key;
+    }
+    const context = ensure();
+    if (!context) return null;
+    stopAmbience();
     const source = context.createBufferSource();
-    source.buffer = buffer;
+    source.buffer = noiseBuffer(context);
     source.loop = true;
     const filter = context.createBiquadFilter();
     filter.type = 'lowpass';
-    filter.frequency.value = city ? 380 : 220;
+    filter.frequency.value = profile.filter;
     const gain = context.createGain();
-    gain.gain.value = 0.18;
+    gain.gain.value = profile.gain;
     source.connect(filter).connect(gain).connect(master);
     source.start();
-    ambience = { source, gain };
+
+    const hum = context.createOscillator();
+    hum.type = 'sine';
+    hum.frequency.value = profile.hum;
+    const humGain = context.createGain();
+    humGain.gain.value = profile.humGain;
+    hum.connect(humGain).connect(master);
+    hum.start();
+
+    const rainSource = context.createBufferSource();
+    rainSource.buffer = noiseBuffer(context, { brown: false, seconds: 2 });
+    rainSource.loop = true;
+    const rainFilter = context.createBiquadFilter();
+    rainFilter.type = 'bandpass';
+    rainFilter.frequency.value = 1600;
+    rainFilter.Q.value = 0.7;
+    const rainGain = context.createGain();
+    rainGain.gain.value = 0.0001;
+    rainSource.connect(rainFilter).connect(rainGain).connect(master);
+    rainSource.start();
+
+    ambience = { key: profile.key, profile, source, gain, hum, humGain, rainSource, rainGain };
+    ambienceKey = profile.key;
+    setWeather(weather);
+    return profile.key;
+  }
+
+  /** Rain on the roof, scaled by the room and the current precipitation. */
+  function setWeather(weather) {
+    latestWeather = weather || latestWeather;
+    if (!ambience) return rainLevel;
+    rainLevel = ambienceRain(ambience.profile, latestWeather);
+    if (ctx) ambience.rainGain.gain.setTargetAtTime(rainLevel * 0.18, ctx.currentTime, 0.4);
+    return rainLevel;
   }
 
   function stopAmbience() {
     if (!ambience) return;
-    try {
-      ambience.source.stop();
-    } catch {
-      // already stopped
+    for (const node of [ambience.source, ambience.hum, ambience.rainSource]) {
+      try {
+        node.stop();
+      } catch {
+        // already stopped
+      }
     }
     ambience = null;
+    ambienceKey = null;
   }
 
   function step(kind, index = 0, when = 0) {
@@ -256,7 +318,14 @@ export function createAudio({ enabled = true } = {}) {
     stopEngine,
     startAmbience,
     stopAmbience,
+    setWeather,
     step,
+    get ambienceKey() {
+      return ambienceKey;
+    },
+    get rainLevel() {
+      return rainLevel;
+    },
     setMuted(value) {
       muted = !!value;
       if (master) master.gain.value = muted ? 0 : 0.5;

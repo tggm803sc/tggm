@@ -55,6 +55,7 @@ export function createCareerSave({ profile, now = Date.now() } = {}) {
         timeOfDay: 'night',
         day: 1,
         hour: 23,
+        weatherSeed: 17,
         venues: {},
         story: { decisions: {}, flags: {} },
         career: { careerId: null, xp: 0, gigs: 0, lastWorkDay: null, sideDay: {}, history: [] },
@@ -68,6 +69,7 @@ export function createCareerSave({ profile, now = Date.now() } = {}) {
       releases: [],
       settings: {
         profile: 'auto',
+        weatherFx: true,
         reducedMotion: false,
         sound: true,
         subtitles: true,

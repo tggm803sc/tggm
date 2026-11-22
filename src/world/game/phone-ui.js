@@ -711,6 +711,7 @@ function renderSettings({ data, act }) {
         h('option', { value: 'day', selected: settings.timeOfDay === 'day' }, 'Day'),
       ),
     ),
+    row('Weather effects', toggle(settings.weatherFx !== false, (value) => act('setting', { key: 'weatherFx', value }))),
     h('h4', { text: 'Controls' }),
     row('Look sensitivity', h('input', {
       class: 'w-range',

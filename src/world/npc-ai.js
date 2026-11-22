@@ -247,9 +247,12 @@ function moveToward(citizen, target, speed, delta, obstacles, others, radius = 0
  */
 export function stepCitizen(
   citizen,
-  { delta = 0, hour = 12, player = null, van = null, others = [], obstacles = [], talkRadius = 2.4, now = 0 } = {},
+  { delta = 0, hour = 12, player = null, van = null, others = [], obstacles = [], talkRadius = 2.4, now = 0, speedScale = 1 } = {},
 ) {
   const dt = Math.min(Math.max(Number(delta) || 0, 0), 0.1);
+  // People walk a little faster when it rains; the traffic layer derives this
+  // from the weather, so the crowd and the sky agree.
+  const pace = Math.min(2, Math.max(0.5, Number(speedScale) || 1));
   const activity = activityAt(citizen.schedule, hour);
   const nearby = others.filter((other) => other !== citizen);
   let greeting = null;
@@ -321,7 +324,7 @@ export function stepCitizen(
         const length = citizen.routeLength || 1;
         let deltaAlong = (((approach.along - citizen.distance) % length) + length) % length;
         if (deltaAlong > length / 2) deltaAlong -= length;
-        const step = Math.sign(deltaAlong) * Math.min(Math.abs(deltaAlong), citizen.speed * dt);
+        const step = Math.sign(deltaAlong) * Math.min(Math.abs(deltaAlong), citizen.speed * pace * dt);
         citizen.distance = (((citizen.distance + step) % length) + length) % length;
         const point = sampleRoute(citizen.route, citizen.distance);
         const resolved = settle({ x: point.x, z: point.z }, van, obstacles);
@@ -329,7 +332,7 @@ export function stepCitizen(
         citizen.position.z = resolved.z;
         citizen.yaw = point.heading + (step < 0 ? Math.PI : 0);
       } else {
-        moveToward(citizen, anchor, citizen.speed * 0.85, dt, obstacles, nearby);
+        moveToward(citizen, anchor, citizen.speed * 0.85 * pace, dt, obstacles, nearby);
       }
     } else if (!van) {
       // Small idle sway so a standing crowd is not a wax museum.
@@ -344,7 +347,7 @@ export function stepCitizen(
   if (!citizen.route?.length) return { state: citizen.state, greeting };
 
   const length = citizen.routeLength || 1;
-  citizen.distance = (citizen.distance + citizen.speed * dt) % length;
+  citizen.distance = (citizen.distance + citizen.speed * pace * dt) % length;
   const point = sampleRoute(citizen.route, citizen.distance);
   const candidate = { x: point.x, z: point.z };
   const push = separationFor(candidate, nearby);

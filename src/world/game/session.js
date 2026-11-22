@@ -7,6 +7,7 @@
  */
 import * as THREE from 'three';
 import { createEngine } from './engine.js';
+import { createWeatherFx } from './weather-fx.js';
 import { buildAirport } from './airport.js';
 import { buildStudio } from './studio.js';
 import { buildDistrict } from './city.js';
@@ -45,6 +46,7 @@ import { createMissionRun, currentStep, dispatchMissionEvent, objectiveProgress 
 import { missionById, sceneById, MISSIONS } from '../data/story.js';
 import { characterById, CHARACTERS } from '../data/cast.js';
 import { INTERIOR_POINTS, day4Beat, day4Choice, day4Completion, day4Mission, isDay4Mission } from '../day4-missions.js';
+import { roadSurface, weatherAt, weatherSummary } from '../weather.js';
 
 const PLAYER_RADIUS = 0.42;
 const VAN_RADIUS = 1.45;
@@ -81,6 +83,7 @@ export function createSession({ container, hud, audio, save, callbacks = {} }) {
     timeOfDay: save?.settings?.timeOfDay || 'night',
     onFrame: (frame) => tick(frame),
   });
+  const weatherFx = createWeatherFx({ scene: engine.scene, profile: engine.profile });
 
   let sceneInfo = null;
   let mission = null;
@@ -133,6 +136,9 @@ export function createSession({ container, hud, audio, save, callbacks = {} }) {
   let junctionInside = new Set();
   let cityHour = 23;
   let cityDay = 1;
+  let weather = weatherAt({ day: 1, hour: 23, seed: save?.world?.weatherSeed ?? 0 });
+  let weatherFxEnabled = save?.settings?.weatherFx !== false;
+  let roadMaterials = [];
   let lightingAccumulator = 0;
   let discovered = new Set();
   const ambientTalkAt = new Map();
@@ -252,6 +258,35 @@ export function createSession({ container, hud, audio, save, callbacks = {} }) {
     return { distance: cinematic ? 7.6 : 5.8, pitch: cinematic ? 0.08 : 0.16, yaw: cinematic ? 0.24 : 0 };
   }
 
+  /** Wet asphalt is darker, smoother and more reflective. */
+  function applyRoadWetness(wetness) {
+    const surface = roadSurface(wetness);
+    roadMaterials.forEach((material) => {
+      material.roughness = surface.roughness;
+      material.metalness = surface.metalness;
+      material.color.set(surface.color);
+      material.needsUpdate = true;
+    });
+  }
+
+  /**
+   * Resolve the forecast for the current city clock and push it to the sky,
+   * roads and room tone. Called at load, every half-second of clock movement
+   * and when the player changes time or graphics settings.
+   */
+  function refreshWeather({ announce = false } = {}) {
+    const next = weatherAt({ day: cityDay, hour: cityHour, seed: save?.world?.weatherSeed ?? 0 });
+    const previous = weather;
+    weather = next;
+    engine.applyWeather?.(next);
+    applyRoadWetness(weatherFxEnabled ? next.wetness : 0);
+    audio.setWeather?.(weatherFxEnabled ? next : { ...next, rain: 0 });
+    if (announce && previous?.id !== next.id) {
+      hud.showToast(`${next.label} over Midtown · ${Math.round(next.rain * 100)}% rain`, 3.2);
+    }
+    return next;
+  }
+
   function loadScene(sceneId, missionId, { fromChoice = null } = {}) {
     clearScene();
     completed = false;
@@ -275,8 +310,9 @@ export function createSession({ container, hud, audio, save, callbacks = {} }) {
     cityHour = ((Number(save?.world?.hour ?? 23) % 24) + 24) % 24;
     cityDay = Number(save?.world?.day ?? 1) || 1;
     lightingAccumulator = 0;
-    // The sky follows the saved clock from the first frame, even before the
-    // player moves or a preset is chosen.
+    // Weather follows the same saved clock. Resolve it before the sky is drawn
+    // so the first frame already agrees with the forecast.
+    refreshWeather();
     engine.applyHour?.(cityHour);
     const framing = defaultFraming(sceneId);
     orbitYaw = framing.yaw;
@@ -330,7 +366,6 @@ export function createSession({ container, hud, audio, save, callbacks = {} }) {
     } else {
       hud.showTutorial('WASD / arrows to walk · drag to look · E to interact', 7);
     }
-    audio.startAmbience({ city: sceneId !== 'scene-studio' });
     if (sceneId === 'scene-airport' && !introShown) {
       introShown = true;
       playIntroDialogue();
@@ -353,6 +388,13 @@ export function createSession({ container, hud, audio, save, callbacks = {} }) {
     }
     engine.scene.add(sceneInfo.root);
     engine.scene.fog.far = engine.settings.drawDistance;
+    roadMaterials = sceneInfo.roads || [];
+    applyRoadWetness(weatherFxEnabled ? weather.wetness : 0);
+    audio.startAmbience?.({
+      sceneId,
+      venueId: sceneInfo.venue?.id || null,
+      weather: weatherFxEnabled ? weather : { ...weather, rain: 0 },
+    });
     if (sceneInfo.traffic) {
       traffic = createTraffic({
         scene: engine.scene,
@@ -2073,6 +2115,7 @@ export function createSession({ container, hud, audio, save, callbacks = {} }) {
     if (lightingAccumulator >= 0.5) {
       lightingAccumulator = 0;
       engine.applyHour?.(cityHour);
+      refreshWeather({ announce: true });
     }
     if (run?.status === 'active') missionElapsed += delta;
     hudAccumulator += delta;
@@ -2100,6 +2143,16 @@ export function createSession({ container, hud, audio, save, callbacks = {} }) {
       van: vanMesh ? { x: vanState.x, z: vanState.z, heading: vanState.heading, speed: vanState.speed } : null,
       obstacles: sceneInfo.colliders || [],
       onGreeting: onCitizenGreeting,
+      weather,
+    });
+    const rainOutside = weatherFxEnabled && !sceneInfo?.venue && currentSceneId !== 'scene-studio';
+    weatherFx.update({
+      rain: rainOutside ? weather.rain : 0,
+      wind: weather.wind,
+      center: mode === 'vehicle' ? vanState : player,
+      delta,
+      enabled: weatherFxEnabled,
+      profile: engine.profile,
     });
     checkTrafficLaws();
     discoverLandmarks();
@@ -2141,6 +2194,7 @@ export function createSession({ container, hud, audio, save, callbacks = {} }) {
     unbind();
     audio.stopEngine();
     audio.stopAmbience();
+    weatherFx.dispose();
     clearScene();
     engine.stop();
   }
@@ -2164,7 +2218,15 @@ export function createSession({ container, hud, audio, save, callbacks = {} }) {
       cityHour = hour;
       lightingAccumulator = 0;
       const applied = engine.applyHour?.(hour) || engine.applyTimeOfDay?.(mode);
+      refreshWeather();
       hud.showToast(`City clock ${String(Math.floor(hour)).padStart(2, '0')}:${hour % 1 ? '30' : '00'} · ${applied?.label || 'Night'}.`, 2.6);
+    },
+    setWeatherFx(enabled) {
+      weatherFxEnabled = !!enabled;
+      refreshWeather();
+      weatherFx.update({ rain: 0, enabled: weatherFxEnabled, profile: engine.profile });
+      hud.showToast(weatherFxEnabled ? 'Weather effects on.' : 'Weather effects off.', 2.6);
+      return weatherFxEnabled;
     },
     setSettings(patch) {
       if (patch.profile) this.applyProfile(patch.profile);
@@ -2235,6 +2297,7 @@ export function createSession({ container, hud, audio, save, callbacks = {} }) {
       cityHour = ((Number(hour) % 24) + 24) % 24;
       lightingAccumulator = 0;
       engine.applyHour?.(cityHour);
+      refreshWeather({ announce: true });
       return cityHour;
     },
     /** QA hook: jump the traffic signal clock to inspect a phase. */
@@ -2271,8 +2334,24 @@ export function createSession({ container, hud, audio, save, callbacks = {} }) {
         signals: traffic?.signalSnapshot?.() || null,
         vehicles: traffic?.vehicleSnapshot?.(8) || null,
         hour: Number(cityHour.toFixed(2)),
+        day: cityDay,
         timeOfDay: engine.timeOfDay,
         sky: `#${engine.scene.background.getHexString()}`,
+        weather: {
+          id: weather.id,
+          label: weather.label,
+          rain: weather.rain,
+          wetness: weather.wetness,
+          fog: weather.fog,
+          wind: weather.wind,
+          summary: weatherSummary(weather),
+          effects: weatherFxEnabled,
+          drops: weatherFx.count,
+          visible: weatherFx.visible,
+          roadRoughness: roadMaterials[0]?.roughness ?? null,
+          ambience: audio.ambienceKey || null,
+          rainAmbience: audio.rainLevel ?? 0,
+        },
         perf: engine.stats,
         citizens: traffic?.snapshot?.().slice(0, 6) || null,
         markers: sceneInfo?.map?.markers?.length || 0,

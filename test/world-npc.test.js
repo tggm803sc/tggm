@@ -67,6 +67,19 @@ test('walking citizens advance along their route', () => {
   assert.ok(Math.hypot(citizen.position.x - start.x, citizen.position.z - start.z) > 0.5);
 });
 
+test('rain pace makes walkers cover more ground without changing the route', () => {
+  const route = PED_ROUTES[0];
+  const dry = citizenFor(route);
+  const wet = citizenFor(route);
+  for (let step = 0; step < 120; step += 1) {
+    stepCitizen(dry, { delta: 1 / 60, hour: 12, obstacles: colliders, speedScale: 1 });
+    stepCitizen(wet, { delta: 1 / 60, hour: 12, obstacles: colliders, speedScale: 1.18 });
+  }
+  assert.equal(dry.state, NPC_STATE.WALK);
+  assert.equal(wet.state, NPC_STATE.WALK);
+  assert.ok(wet.distance > dry.distance * 1.1, `wet ${wet.distance} vs dry ${dry.distance}`);
+});
+
 test('night-shift workers walk to their post and stay there', () => {
   const route = PED_ROUTES[0];
   const citizen = citizenFor(route);
