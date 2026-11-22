@@ -24,6 +24,7 @@ Branch: `tgg-world/phase-3` · No push, deploy or release in this sprint.
 | `47ab4e3` | Mission/session lifecycle audit: scene+run guards on every async continuation, completion/phone and door/dialogue locks, sequencer banking guard, save-isolation tests. 628 suite, build green. |
 | (this batch) | Garage service: paid repair/refuel, fuel burn from driving and condition wear from fines, mobile service buttons, garage tests. 633 suite, build green. |
 | (this batch) | Review fix: reviewer release is ownership-aware. Expansion: Harborline and West Depot enterable, two hosts, two sidewalk routes, three more playable missions and depot career work. 731 suite, build green. |
+| (this batch) | Venue/host correction: Meridian Sound plays at The Neon Room with Marisol booked as host; Signature books Maya into the Harborline boardroom. Room-scene and story-venue consistency test. 732 suite, build green. |
 
 ## Day 1 — City traffic system (complete)
 
@@ -855,15 +856,16 @@ Verification: `node --test test/program-wave49.test.js` → 5/5; `npm test` →
 
 ## Chapter 3 completed — Meridian Sound and Signature (browser-verified)
 
-**`m3-03-meridian-sound`** is now playable at Vega Casting. Marisol turns the
-casting office into a benefit for the community hall: rally the room → run the
-benefit on the console → decide the hall's future. The branch offers
+**`m3-03-meridian-sound`** plays at The Neon Room. Marisol has booked the room
+from Nia and turns it into a benefit for the community hall: rally the room →
+run the benefit on the console → decide the hall's future. The branch offers
 `hall-funded` (+$500, +18 rep), `hall-press` (+26 rep) and `hall-sold`
 (+$2,500, −20 rep), each stored as a world flag and career leverage
 (`hall-press` boosts artist/producer/promoter pay and XP).
 
-**`m3-04-signature`** closes chapter three in the Harborline boardroom. Cut the
-final master → sign the future → let the record play out. `signature-own`
+**`m3-04-signature`** closes chapter three in the Harborline boardroom, with
+Maya booked into the room as its host. Cut the final master → sign the future →
+let the record play out. `signature-own`
 (+$3,000, +20 rep), `signature-share` (+$1,500, +30 rep) and `signature-sell`
 (+$8,000, −15 rep) persist as flags; `signature-own` and `signature-share` are
 career leverage for artists, producers, DJs and promoters.
@@ -873,29 +875,46 @@ mission list, mapped to real scenes and objective events, and count toward the
 menu and schema totals. The playable catalogue is now **13 missions** (10
 beat-driven).
 
-**Browser evidence.** Played both missions from the menu with the same
-normally-created `Test Driver` career used for the earlier three.
+**Venue and host correction.** A review found the staging contradicted the
+story: Meridian Sound was played inside the Vega Casting office, a casting room
+whose host is a casting director, even though the mission is a community-hall
+benefit; and Signature gave its lines to Maya while Ade, Harborline's normal
+host, was the NPC standing at the host point. Meridian Sound now plays in The
+Neon Room, and both missions book their giver into the room as the active host
+(`roomHost`), so the room, the NPC, the host prompt, the dialogue speaker and
+the sequencer reviewer all resolve to the same person. Nia is named in the
+opening line as the person who gave Marisol the room. Marisol's venue role now
+reads "Casting director · community hall" so her casting job and her hall work
+agree. A regression test asserts every indoor beat mission's scene, story
+playable scene and implementation venue match.
 
-- Meridian Sound: `rally-hall → run-show → save-hall`, chose **Put it in the
-  papers**. Card: $0, +35 reputation, +700 XP. Career moved $7,700 → $7,700,
-  reputation 116 → 177, XP 2,310 → 3,190 (mission + 26 rep / 180 XP choice and
-  the console release). Decision `hall-press` persisted with `paid: true`.
-- Signature: `final-session → choose-future → credits` (2.6 s hold), chose
-  **Open the library**. Card: $10,000, +50 reputation, +1,200 XP. Career moved
-  $7,700 → $19,200, reputation 177 → 260, XP 3,190 → 4,730 (mission +
-  $1,500 / 30 rep / 220 XP choice and the console release). Decision
-  `signature-share` persisted with `paid: true`.
-- Reload: the menu restored all five completed chapter-two/three missions as
-  Replay, $19,200 / 260 / 4,730, five completion ids and every decision and flag.
-- Replay: replaying Signature through the menu and choosing **Take Crown's
-  deal** left the totals and five completion ids unchanged, wrote
-  `signature-sell` with `paid: false`, and showed the replay notice with no
-  reward block.
+**Browser evidence (corrected staging).** Created a fresh career through the
+real four-step gate: `Host Check`, Hometown Hero, Music Producer.
+
+- Meridian Sound: scene `scene-venue-neon-room`, **MARISOL VEGA** opened the
+dialogue with "Nia gave us the room…", the host prompt read "Marisol is holding
+the buyer's letter", and the sequencer read "THE NEON ROOM · MIDTOWN" with
+**Play it for Marisol**. Chose **Put it in the papers**. Card: $0, +35
+reputation, +700 XP; career $1,100 / 76 reputation / 1,000 XP; decision
+`hall-press` with `paid: true`.
+- Signature: scene `scene-venue-harborline`, **MAYA OSEI** stood at the head of
+  the table (Ade was not substituted), and the sequencer reviewer read **Play
+  it for Maya**. Chose **Open the library**. Card: $10,000, +50 reputation,
+  +1,200 XP; career $12,600 / 159 reputation / 2,540 XP; decision
+  `signature-share` with `paid: true`.
+- Reload: the menu restored both missions as Replay and kept $12,600 / 159 /
+  2,540, both completion ids and both `paid: true` decisions.
+- Replay: Signature choosing **Take Crown's deal** and Meridian Sound choosing
+  **Fund the hall yourself** left the totals and the two completion ids
+  unchanged, rewrote both decisions with `paid: false`, and showed the replay
+  notice with no reward block on either card.
+- Post-review smoke check against the rebuilt bundle repeated the host check:
+  Marisol in The Neon Room, Maya in the Harborline boardroom.
 - No JavaScript console errors; only the same WebGL ReadPixels warnings.
 
-Verification: `npm test` → **731/731**; `npm run build` → exit 0
-(`world-DebwxZC-.js` 594.77 kB / 191.32 kB gzip). Focused day-4 and production
-tests: 26/26.
+Verification: `npm test` → **732/732**; focused day-4/venue/production/district/
+phone/careers tests → **72/72**; `npm run build` → exit 0
+(`world-DnDrNKUL.js` 595.09 kB / 191.44 kB gzip).
 
 Still queued from the wider sprint: two additional enterable businesses with
 named schedules and paid work; vehicle handling/traffic/customisation; lighting,

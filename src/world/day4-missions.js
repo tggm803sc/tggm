@@ -585,10 +585,10 @@ export const DAY4_MISSIONS = [
   {
     id: 'm3-03-meridian-sound',
     title: 'Meridian Sound',
-    venueId: 'vega-casting',
-    sceneId: 'scene-venue-vega-casting',
+    venueId: 'neon-room',
+    sceneId: 'scene-venue-neon-room',
     giverId: 'marisol-vega',
-    logline: 'Marisol has turned the casting office into a benefit for the community hall. One night to prove the block is worth keeping.',
+    logline: 'Marisol has turned The Neon Room into a benefit for the community hall. One night to prove the block is worth keeping.',
     beats: [
       {
         objectiveId: 'rally-hall',
@@ -597,10 +597,10 @@ export const DAY4_MISSIONS = [
         point: 'host',
         speakerId: 'marisol-vega',
         prompt: 'Press E to rally the hall',
-        away: 'Marisol is by the casting desk',
+        away: 'Marisol is at the front of the room',
         lines: [
-          LINE('marisol-vega', 'The hall has been sold twice this year. Tonight it is a venue, not a petition.'),
-          LINE('marisol-vega', 'Every artist you helped is in that back room. They came because you asked, not because I did.'),
+          LINE('marisol-vega', 'The hall has been sold twice this year. Nia gave us the room, so tonight it is a venue, not a petition.'),
+          LINE('marisol-vega', 'Every artist you helped is here because you asked, not because I did.'),
         ],
       },
       {
@@ -609,7 +609,7 @@ export const DAY4_MISSIONS = [
         kind: 'console',
         point: 'desk',
         prompt: 'Press E to run the benefit',
-        away: 'The run order is on the casting desk',
+        away: 'The run order is at the front of the stage',
         tutorial: 'Three acts, one block. Save the run before the power dips again.',
       },
       {

@@ -60,7 +60,7 @@ const SCENE_FOR_MISSION = {
   'm2-05-depot-session': 'scene-venue-west-depot',
   'm3-01-the-split': 'scene-venue-neon-room',
   'm3-02-live-at-the-current': 'scene-venue-the-current',
-  'm3-03-meridian-sound': 'scene-venue-vega-casting',
+  'm3-03-meridian-sound': 'scene-venue-neon-room',
   'm3-04-signature': 'scene-venue-harborline',
   'm2-04-flats-invite': 'scene-district',
 };
@@ -195,28 +195,51 @@ export function createSession({ container, hud, audio, save, callbacks = {} }) {
     return { data, mesh, character, baseY: 0 };
   }
 
+  /** The active mission, when it is booked into this room. */
+  function bookedMission(venue = sceneInfo?.venue) {
+    if (!venue || !isDay4Mission(currentMissionId)) return null;
+    const def = day4Mission(currentMissionId);
+    return def?.venueId === venue.id ? def : null;
+  }
+
+  /**
+   * The person hosting the room right now. A booked mission supplies its own
+   * host, so the NPC at the host point and the dialogue share a name.
+   */
+  function roomHost(venue = sceneInfo?.venue) {
+    if (!venue?.npc) return null;
+    const def = bookedMission(venue);
+    if (!def?.giverId || def.giverId === venue.npc.id) return venue.npc;
+    const character = characterById(def.giverId);
+    if (!character) return venue.npc;
+    return { ...venue.npc, id: character.id, name: character.name.split(' ')[0], role: character.role };
+  }
+
   function spawnNpcs() {
-    // Venue hosts only work their opening hours; outside them the room is
-    // staffed by nobody and the activity prompts say so.
+    // Venue hosts only work their opening hours; a booked mission host is an
+    // appointment, so they are on the floor even when the doors are shut.
     const venue = sceneInfo.venue;
-    const hostOnShift = !venue || isVenueOpen(venue, cityHour);
+    const host = venue ? roomHost(venue) : null;
+    const hostOnShift = !venue || host.id !== venue.npc.id || isVenueOpen(venue, cityHour);
     npcs = (sceneInfo.npcs || [])
-      .filter((npc) => hostOnShift || npc.id !== venue.npc.id)
+      .map((npc) => (venue && npc.id === venue.npc.id ? host : npc))
+      .filter((npc) => hostOnShift || npc.id !== host?.id)
       .map(makeNpc);
   }
 
-  /** Keep the host on the floor only while the doors are open. */
+  /** Keep the active host on the floor while the doors are open or a mission is booked. */
   function syncVenueHost() {
     const venue = sceneInfo?.venue;
     if (!venue) return;
-    const open = isVenueOpen(venue, cityHour);
-    const host = npcs.find((npc) => npc.data.id === venue.npc.id);
-    if (!open && host) {
-      engine.scene.remove(host.mesh);
-      npcs = npcs.filter((npc) => npc !== host);
+    const host = roomHost(venue);
+    const open = isVenueOpen(venue, cityHour) || Boolean(bookedMission(venue));
+    const current = npcs.find((npc) => npc.data.id === host.id);
+    if (!open && current) {
+      engine.scene.remove(current.mesh);
+      npcs = npcs.filter((npc) => npc !== current);
       hud.showToast(`${venue.name} is closing. The floor empties out.`, 3);
-    } else if (open && !host && sceneInfo.npcs?.length) {
-      npcs = [...npcs, makeNpc(sceneInfo.npcs[0])];
+    } else if (open && !current) {
+      npcs = [...npcs, makeNpc(host)];
     }
   }
 
@@ -261,6 +284,10 @@ export function createSession({ container, hud, audio, save, callbacks = {} }) {
     cameraDistance = framing.distance;
 
     attachScene(sceneId);
+    // The mission is known before the room is populated: a booked room staffs
+    // the mission's host, not its usual one.
+    mission = missionById(missionId);
+    currentMissionId = missionId;
     if (sceneInfo.vanSpawn) spawnVan(sceneInfo.vanSpawn);
 
     spawnPlayer(save.profile.avatar);
@@ -279,8 +306,6 @@ export function createSession({ container, hud, audio, save, callbacks = {} }) {
       };
     }
 
-    mission = missionById(missionId);
-    currentMissionId = missionId;
     const created = createMissionRun({ missionId, now: Date.now() });
     run = created.run;
     missionElapsed = 0;
@@ -423,11 +448,11 @@ export function createSession({ container, hud, audio, save, callbacks = {} }) {
     swapScene(venueSceneId(venueId), { player: venue.spawn, mode: 'foot', orbitYaw: 0 });
     audio.door();
     hud.showTutorial(`${venue.name} — ${venue.blurb}. Walk to the ring, press E.`, 7);
+    const host = roomHost(venue);
+    const openNow = isVenueOpen(venue, cityHour);
     hud.showSubtitle(
-      isVenueOpen(venue, cityHour) ? venue.npc.name : venue.name,
-      isVenueOpen(venue, cityHour)
-        ? venue.npc.barks?.[0] || venue.blurb
-        : `Closed · doors ${venueHoursLabel(venue)}. The floor is dark.`,
+      openNow ? host.name : venue.name,
+      openNow ? host.barks?.[0] || venue.blurb : `Closed · doors ${venueHoursLabel(venue)}. The floor is dark.`,
       4.2,
     );
   }
@@ -942,14 +967,14 @@ export function createSession({ container, hud, audio, save, callbacks = {} }) {
   // ---------------------------------------------------------- day 4 beats ---
 
   /**
-   * The venue host is the person you talk to during a mission, so the mission
-   * forces them onto the floor even outside the venue's public hours.
+   * The room's active host is the person you talk to during a mission, so the
+   * mission forces them onto the floor even outside the venue's public hours.
    */
   function ensureMissionHost() {
-    const venue = sceneInfo?.venue;
-    if (!venue) return;
-    if (npcs.some((npc) => npc.data.id === venue.npc.id)) return;
-    if (sceneInfo.npcs?.length) npcs = [...npcs, makeNpc(sceneInfo.npcs[0])];
+    const host = roomHost();
+    if (!host) return;
+    if (npcs.some((npc) => npc.data.id === host.id)) return;
+    npcs = [...npcs, makeNpc(host)];
   }
 
   /** Where this beat happens: a room point or the live host position. */
@@ -957,7 +982,7 @@ export function createSession({ container, hud, audio, save, callbacks = {} }) {
     const venue = sceneInfo?.venue;
     if (!beat || !venue) return null;
     if (beat.point === 'host') {
-      const host = npcs.find((npc) => npc.data.id === venue.npc.id);
+      const host = npcs.find((npc) => npc.data.id === roomHost()?.id);
       if (!host) return null;
       return { x: host.data.position.x, z: host.data.position.z, radius: INTERIOR_POINTS.host.radius, label: host.data.name };
     }
@@ -1952,7 +1977,7 @@ export function createSession({ container, hud, audio, save, callbacks = {} }) {
     // The console belongs to the room you are standing in, not to Studio 808.
     const room = sceneInfo?.venue || (venue ? venueById(venue) : null);
     const roomName = room?.name || 'The Neon Room';
-    const hostName = room?.npc?.name || 'Maya';
+    const hostName = roomHost(room)?.name || 'Maya';
     const initial = live
       ? { pattern: previous?.pattern || null, bpm: previous?.bpm || 100, title: `${roomName} — Live Set` }
       : previous

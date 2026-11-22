@@ -83,7 +83,7 @@ export const VENUES = [
     npc: {
       id: 'marisol-vega',
       name: 'Marisol',
-      role: 'Casting director · Vega Casting',
+      role: 'Casting director · community hall',
       position: { x: 4.2, z: 1.4 },
       heading: -0.8,
       barks: [

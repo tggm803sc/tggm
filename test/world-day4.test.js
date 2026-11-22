@@ -18,6 +18,7 @@ import {
   isDay4Mission,
 } from '../src/world/day4-missions.js';
 import { missionRows } from '../src/world/phone.js';
+import { venueSceneId } from '../src/world/venues.js';
 
 const CAREER = {
   profile: {
@@ -163,5 +164,14 @@ test('the mission catalogue points at real scenes', () => {
   DAY4_MISSIONS.forEach((day4) => {
     assert.ok(scenes.has(day4.sceneId), `${day4.id} scene exists`);
     assert.equal(day4Mission(day4.id).title, missionById(day4.id).title);
+  });
+});
+
+test('every indoor beat mission plays in the room it names', () => {
+  DAY4_MISSIONS.filter((day4) => day4.venueId).forEach((day4) => {
+    const story = missionById(day4.id);
+    assert.equal(day4.sceneId, venueSceneId(day4.venueId), `${day4.id} scene is its venue`);
+    assert.equal(story.playableSceneId, day4.sceneId, `${day4.id} story scene matches`);
+    assert.equal(story.implementation?.venue, day4.venueId, `${day4.id} story venue matches`);
   });
 });
