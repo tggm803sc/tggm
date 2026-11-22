@@ -11,6 +11,16 @@ import { buildAirport } from './airport.js';
 import { buildStudio } from './studio.js';
 import { buildDistrict } from './city.js';
 import { createTraffic } from './traffic.js';
+import { buildInterior } from './interiors.js';
+import { lawViolation } from '../traffic-ai.js';
+import {
+  VENUES,
+  applyVenueAction,
+  markVenueVisit,
+  readVenueState,
+  venueById,
+  venueSceneId,
+} from '../venues.js';
 import { animateAvatar, castAvatarConfig, makeAvatar, makeVan } from './meshes.js';
 import { mountSequencer } from './sequencer.js';
 import { createVehicleState, resolveObstacles, speedKmh, stepVehicle, withinRadius, clampToBounds } from '../driving.js';
@@ -80,9 +90,14 @@ export function createSession({ container, hud, audio, save, callbacks = {} }) {
   let districtDialogueShown = false;
   let payDialogueShown = false;
   let traffic = null;
+  let currentSceneId = null;
+  let outside = null;
   let trafficHits = 0;
   let touchingCar = false;
   let lastTrafficHit = -Infinity;
+  let violations = 0;
+  let lastViolation = -Infinity;
+  let junctionInside = new Set();
   let cityHour = 23;
   let lightingAccumulator = 0;
   let discovered = new Set();
@@ -170,6 +185,9 @@ export function createSession({ container, hud, audio, save, callbacks = {} }) {
     trafficHits = 0;
     touchingCar = false;
     lastTrafficHit = -Infinity;
+    violations = 0;
+    lastViolation = -Infinity;
+    junctionInside = new Set();
     tutorialStage = 0;
     mode = 'foot';
     cityHour = ((Number(save?.world?.hour ?? 23) % 24) + 24) % 24;
@@ -182,41 +200,8 @@ export function createSession({ container, hud, audio, save, callbacks = {} }) {
     orbitPitch = framing.pitch;
     cameraDistance = framing.distance;
 
-    if (sceneId === 'scene-studio') {
-      sceneInfo = buildStudio({ settings: engine.settings });
-    } else if (sceneId === 'scene-district') {
-      sceneInfo = buildDistrict({ settings: engine.settings });
-    } else {
-      sceneInfo = buildAirport({ settings: engine.settings });
-    }
-    engine.scene.add(sceneInfo.root);
-    engine.scene.fog.far = engine.settings.drawDistance;
-    if (sceneInfo.traffic) {
-      traffic = createTraffic({
-        scene: engine.scene,
-        lanes: sceneInfo.traffic.lanes,
-        routes: sceneInfo.traffic.routes,
-        intersections: sceneInfo.traffic.intersections || [],
-        signalHeads: sceneInfo.traffic.signals || [],
-        density: sceneInfo.traffic.density ?? engine.settings.propDensity,
-        hour: cityHour,
-      });
-    }
-
-    if (sceneInfo.vanSpawn) {
-      vanMesh = makeVan();
-      vanMesh.position.set(sceneInfo.vanSpawn.x, 0, sceneInfo.vanSpawn.z);
-      vanMesh.rotation.y = sceneInfo.vanSpawn.heading;
-      vanMesh.traverse((node) => {
-        if (node.isMesh) node.castShadow = !!engine.settings.shadows;
-      });
-      engine.scene.add(vanMesh);
-      vanState = createVehicleState({
-        x: sceneInfo.vanSpawn.x,
-        z: sceneInfo.vanSpawn.z,
-        heading: sceneInfo.vanSpawn.heading,
-      });
-    }
+    attachScene(sceneId);
+    if (sceneInfo.vanSpawn) spawnVan(sceneInfo.vanSpawn);
 
     spawnPlayer(save.profile.avatar);
     spawnNpcs();
@@ -251,6 +236,214 @@ export function createSession({ container, hud, audio, save, callbacks = {} }) {
       playIntroDialogue();
     }
     placeRings();
+  }
+
+  /** Build one scene and attach it with its traffic, without touching mission state. */
+  function attachScene(sceneId) {
+    currentSceneId = sceneId;
+    if (venueById(sceneId.replace('scene-venue-', '')) && sceneId.startsWith('scene-venue-')) {
+      sceneInfo = buildInterior(venueById(sceneId.replace('scene-venue-', '')), { settings: engine.settings });
+    } else if (sceneId === 'scene-studio') {
+      sceneInfo = buildStudio({ settings: engine.settings });
+    } else if (sceneId === 'scene-district') {
+      sceneInfo = buildDistrict({ settings: engine.settings });
+    } else {
+      sceneInfo = buildAirport({ settings: engine.settings });
+    }
+    engine.scene.add(sceneInfo.root);
+    engine.scene.fog.far = engine.settings.drawDistance;
+    if (sceneInfo.traffic) {
+      traffic = createTraffic({
+        scene: engine.scene,
+        lanes: sceneInfo.traffic.lanes,
+        routes: sceneInfo.traffic.routes,
+        intersections: sceneInfo.traffic.intersections || [],
+        signalHeads: sceneInfo.traffic.signals || [],
+        density: sceneInfo.traffic.density ?? engine.settings.propDensity,
+        hour: cityHour,
+      });
+    }
+  }
+
+  function spawnVan(position) {
+    vanMesh = makeVan();
+    vanMesh.position.set(position.x, 0, position.z);
+    vanMesh.rotation.y = position.heading;
+    vanMesh.traverse((node) => {
+      if (node.isMesh) node.castShadow = !!engine.settings.shadows;
+    });
+    engine.scene.add(vanMesh);
+    vanState = createVehicleState({ x: position.x, z: position.z, heading: position.heading });
+  }
+
+  /**
+   * Swap the geometry under the same mission: used by doors. Mission run,
+   * timer and dialogue guards survive, so walking into a venue is not a restart.
+   */
+  function swapScene(sceneId, next) {
+    if (traffic) {
+      traffic.dispose();
+      traffic = null;
+    }
+    if (sceneInfo?.root) {
+      engine.scene.remove(sceneInfo.root);
+      engine.disposeScene(sceneInfo.root);
+    }
+    sceneInfo = null;
+    npcs = [];
+    vanMesh = null;
+    playerMesh = null;
+    attachScene(sceneId);
+    if (next.vanState) spawnVan(next.vanState);
+    spawnPlayer(save.profile.avatar);
+    spawnNpcs();
+    player = { ...next.player, speed: 0 };
+    playerMesh.position.set(player.x, 0, player.z);
+    playerMesh.rotation.y = player.heading;
+    mode = next.mode || 'foot';
+    holdProgress = 0;
+    orbitYaw = next.orbitYaw ?? 0;
+    cameraDistance = defaultFraming(sceneId).distance;
+    updateCamera(1 / 60, true);
+    placeRings();
+    drawMap();
+  }
+
+  function nearestVenueDoor() {
+    if (!sceneInfo?.landmarks || mode !== 'foot') return null;
+    return VENUES.find((venue) => distance(player, venue.entrance) <= 4.2) || null;
+  }
+
+  function enterVenue(venueId) {
+    const venue = venueById(venueId);
+    if (!venue || sceneInfo?.venue || mode !== 'foot') return;
+    outside = {
+      sceneId: currentSceneId,
+      player: { ...player },
+      vanState: vanMesh ? { ...vanState } : null,
+      missionElapsed,
+      cityHour,
+      orbitYaw,
+    };
+    const state = markVenueVisit(readVenueState(save, venueId));
+    const updated = callbacks.onVenue?.({ venueId, state });
+    if (updated) {
+      save = updated;
+      hud.setSave(save);
+    }
+    swapScene(venueSceneId(venueId), { player: venue.spawn, mode: 'foot', orbitYaw: 0 });
+    audio.door();
+    hud.showTutorial(`${venue.name} — ${venue.blurb}. Walk to the ring, press E.`, 7);
+    hud.showSubtitle(venue.npc.name, venue.npc.barks?.[0] || venue.blurb, 4.2);
+  }
+
+  function leaveVenue() {
+    if (!sceneInfo?.venue || !outside) return;
+    const venue = sceneInfo.venue;
+    const back = outside;
+    outside = null;
+    const exit = { x: venue.entrance.x, z: venue.entrance.z + 2.2, heading: Math.PI }; // face the street
+    swapScene(back.sceneId, { player: exit, vanState: back.vanState, mode: 'foot', orbitYaw: back.orbitYaw });
+    missionElapsed = back.missionElapsed;
+    cityHour = back.cityHour;
+    audio.door();
+    hud.showToast(`Left ${venue.name}.`, 2.4);
+  }
+
+  function commitVenueOutcome(venueId, result) {
+    if (!result) return;
+    const venue = venueById(venueId);
+    const updated = callbacks.onVenue?.({
+      venueId,
+      state: result.state,
+      cash: result.cash,
+      reputation: result.reputation,
+      xp: result.xp,
+    });
+    if (updated) {
+      save = updated;
+      hud.setSave(save);
+    }
+    hud.showToast(result.line, 4);
+    hud.showSubtitle(venue?.npc?.name || venue?.name || 'Midtown', result.line, 4.2);
+    audio.success();
+  }
+
+  async function runVenueActivity(venue) {
+    const state = readVenueState(save, venue.id);
+    if (venue.id === 'neon-room') {
+      openSequencer({ live: true, venue: venue.id });
+      return;
+    }
+    const lines = {
+      'the-current': [
+        { speakerId: 'skye-adeyemi', line: 'You are live in ten. Say something true and short.' },
+        { speakerId: null, line: 'The record is out, the room is real, and I am still here.' },
+        { speakerId: 'skye-adeyemi', line: 'Good. That is a sound bite, not a slogan.' },
+      ],
+      'vega-casting': [
+        { speakerId: 'marisol-vega', line: 'Page three. The driver who has not slept. Read it flat.' },
+        { speakerId: null, line: 'I have been up since the airport. That is not acting.' },
+        { speakerId: 'marisol-vega', line: 'Hold that. Do not smile.' },
+      ],
+      'the-vault': [
+        { speakerId: 'rome-castellanos', line: 'You get one number. What is it worth to you?' },
+        { speakerId: null, line: 'A cut of the door, not a fee. I bring the room.' },
+        { speakerId: 'rome-castellanos', line: 'That is a real answer. Most people bring me a compliment.' },
+      ],
+    }[venue.id];
+    const prompts = {
+      'the-current': {
+        prompt: 'How do you answer the station?',
+        options: [
+          { id: 'honest', label: 'Tell the truth' },
+          { id: 'hype', label: 'Sell the record' },
+          { id: 'quiet', label: 'Say less' },
+        ],
+      },
+      'vega-casting': {
+        prompt: 'How do you read it?',
+        options: [
+          { id: 'flat', label: 'Play it exhausted' },
+          { id: 'charm', label: 'Play it charming' },
+          { id: 'cold', label: 'Play it cold' },
+        ],
+      },
+      'the-vault': {
+        prompt: 'What do you ask for?',
+        options: [
+          { id: 'door', label: 'A cut of the door' },
+          { id: 'flat', label: 'A flat fee' },
+          { id: 'equity', label: 'A stake in the room' },
+        ],
+      },
+    }[venue.id];
+    if (!lines || !prompts) return;
+    const choice = await hud.playDialogue({
+      lines: lines.map((line) => ({ ...line, speaker: speakerName(line.speakerId) })),
+      branch: { id: `${venue.id}-choice`, prompt: prompts.prompt, options: prompts.options },
+      speakerFor: speakerName,
+    });
+    const action = { 'the-current': 'interview', 'vega-casting': 'audition', 'the-vault': 'pitch' }[venue.id];
+    const result = applyVenueAction(venue.id, state, action);
+    commitVenueOutcome(venue.id, result);
+    if (choice && result) hud.showToast(`Choice: ${prompts.options.find((option) => option.id === choice)?.label || choice}.`, 3);
+  }
+
+  function interiorObjectives(delta) {
+    const venue = sceneInfo?.venue;
+    if (!venue || mode !== 'foot') return;
+    if (distance(player, venue.exit) <= venue.exit.radius) {
+      setPrompt(`Press E to leave ${venue.name}`);
+      if (interactPressed) leaveVenue();
+      return;
+    }
+    if (distance(player, venue.activity) <= venue.activity.radius) {
+      setPrompt(`Press E to ${venue.activity.prompt}`);
+      if (interactPressed) runVenueActivity(venue);
+      return;
+    }
+    ambientNpcTalk();
   }
 
   function placeRings() {
@@ -792,6 +985,17 @@ export function createSession({ container, hud, audio, save, callbacks = {} }) {
 
   function districtObjectives(delta) {
     const step = currentStep(run)?.objectiveId;
+    // A venue door is usable in free roam and between objectives, but never
+    // overrides a character standing in front of the player: Zara holds the
+    // Neon Room door during mission 3.
+    if (mode === 'foot' && !nearestNpc(3.4)) {
+      const venue = nearestVenueDoor();
+      if (venue) {
+        setPrompt(`Press E to enter ${venue.name}`);
+        if (interactPressed) enterVenue(venue.id);
+        return;
+      }
+    }
     if (!step) {
       ambientNpcTalk();
       return;
@@ -925,6 +1129,46 @@ export function createSession({ container, hud, audio, save, callbacks = {} }) {
     dispatch({ type: 'pay-collected' });
   }
 
+  /**
+   * Driving laws for the player: a warning and a fine for running a red light
+   * inside a junction or speeding. Optional through the phone's Traffic fines
+   * switch.
+   */
+  function checkTrafficLaws() {
+    if (mode !== 'vehicle' || !traffic) return;
+    const intersections = traffic.ai?.system?.intersections || [];
+    const inside = new Set();
+    intersections.forEach((intersection) => {
+      if (Math.hypot(vanState.x - intersection.x, vanState.z - intersection.z) <= 14) inside.add(intersection.id);
+    });
+    // Only entering a junction on red is a violation: being queued inside when
+    // the phase changes is not the driver's fault.
+    const entered = [...inside].filter((id) => !junctionInside.has(id));
+    junctionInside = inside;
+    if (save?.settings?.trafficLaws === false) return;
+    if (elapsed - lastViolation < 10) return;
+    const hit = lawViolation(
+      { x: vanState.x, z: vanState.z, heading: vanState.heading, speed: vanState.speed },
+      { system: traffic.ai?.system, time: traffic.ai?.time || 0 },
+    );
+    if (!hit) return;
+    if (hit.type === 'red-light' && !entered.includes(hit.intersectionId)) return;
+    lastViolation = elapsed;
+    violations += 1;
+    const fine = hit.type === 'red-light' ? 50 : 25;
+    const label =
+      hit.type === 'red-light'
+        ? 'Red light'
+        : `Speeding ${Math.round(Math.abs(vanState.speed) * 3.6)} km/h`;
+    const updated = callbacks.onViolation?.({ type: hit.type, fine, label });
+    if (updated) {
+      save = updated;
+      hud.setSave(save);
+    }
+    hud.showToast(`${label} — $${fine} fine.`, 3.2);
+    audio.fail?.();
+  }
+
   function discoverLandmarks() {
     if (!sceneInfo?.landmarks) return;
     sceneInfo.landmarks.forEach((landmark) => {
@@ -985,7 +1229,7 @@ export function createSession({ container, hud, audio, save, callbacks = {} }) {
     hud.showTutorial('Open the console and program the eight-bar loop.', 7);
   }
 
-  function openSequencer({ live = false } = {}) {
+  function openSequencer({ live = false, venue = null } = {}) {
     if (sequencerOpen || completed) return;
     sequencerOpen = true;
     const previous = save.releases?.[save.releases.length - 1];
@@ -1006,7 +1250,10 @@ export function createSession({ container, hud, audio, save, callbacks = {} }) {
       onSave: (payload) => {
         callbacks.onRelease?.(live ? { ...payload, title: payload.title || 'Neon Room — Live Set' } : payload);
         sequencerOpen = false;
-        if (live) {
+        if (venue) {
+          const result = applyVenueAction(venue, readVenueState(save, venue), 'set');
+          commitVenueOutcome(venue, result);
+        } else if (live) {
           dispatch({ type: 'set-complete' });
           hud.showToast('Set closed. The room stayed past one.', 4);
         } else {
@@ -1080,7 +1327,8 @@ export function createSession({ container, hud, audio, save, callbacks = {} }) {
 
     if (mode === 'foot') updateFoot(delta);
     else updateVehicle(delta);
-    if (currentMissionId === 'm1-02-the-room') studioObjectives(delta);
+    if (sceneInfo?.venue) interiorObjectives(delta);
+    else if (currentMissionId === 'm1-02-the-room') studioObjectives(delta);
     else if (currentMissionId === 'm1-03-play-it-for-the-city') districtObjectives(delta);
     else airportObjectives(delta);
     traffic?.update(delta, {
@@ -1092,6 +1340,7 @@ export function createSession({ container, hud, audio, save, callbacks = {} }) {
       obstacles: sceneInfo.colliders || [],
       onGreeting: onCitizenGreeting,
     });
+    checkTrafficLaws();
     discoverLandmarks();
     updateCamera(delta);
 
@@ -1201,6 +1450,8 @@ export function createSession({ container, hud, audio, save, callbacks = {} }) {
     get debugState() {
       return {
         scene: sceneLabel(),
+        sceneId: currentSceneId,
+        venue: sceneInfo?.venue?.id || null,
         missionId: currentMissionId,
         objective: currentStep(run)?.objectiveId || null,
         mode,
@@ -1213,6 +1464,7 @@ export function createSession({ container, hud, audio, save, callbacks = {} }) {
         },
         traffic: traffic?.count || null,
         trafficHits,
+        violations,
         signals: traffic?.signalSnapshot?.() || null,
         vehicles: traffic?.vehicleSnapshot?.(8) || null,
         hour: Number(cityHour.toFixed(2)),

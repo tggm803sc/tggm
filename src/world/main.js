@@ -10,6 +10,7 @@ import { app, loadPrefs } from '../core/state.js';
 import { bootstrapWorldProject } from './bootstrap.js';
 import { saveWorldProject, worldSummary } from './schema.js';
 import { addRelease, applyMissionResult, createCareerSave, deleteSave, loadSave, writeSave } from './save.js';
+import { levelForXp } from './avatar-config.js';
 import { createHud } from './game/hud.js';
 import { createSession } from './game/session.js';
 import { createAudio } from './game/audio.js';
@@ -191,6 +192,41 @@ function startGame(missionId) {
         }
         return RUNTIME.save;
       },
+      onVenue: ({ venueId, state, cash = 0, reputation = 0, xp = 0 }) => {
+        const save = RUNTIME.save;
+        const profile = save.profile;
+        const nextXp = Math.max(0, (profile.xp || 0) + (Number(xp) || 0));
+        RUNTIME.save = {
+          ...save,
+          world: {
+            ...(save.world || {}),
+            venues: { ...(save.world?.venues || {}), [venueId]: state },
+          },
+          profile: {
+            ...profile,
+            cash: Math.max(0, (profile.cash || 0) + (Number(cash) || 0)),
+            reputation: Math.max(0, (profile.reputation || 0) + (Number(reputation) || 0)),
+            xp: nextXp,
+          },
+          progress: { ...save.progress, level: levelForXp(nextXp).level, xp: nextXp },
+          modified: Date.now(),
+        };
+        persistSave();
+        hud.setSave(RUNTIME.save);
+        hud.refreshPhone();
+        return RUNTIME.save;
+      },
+      onViolation: ({ fine }) => {
+        const cash = Math.max(0, (RUNTIME.save.profile?.cash || 0) - (Number(fine) || 0));
+        RUNTIME.save = {
+          ...RUNTIME.save,
+          profile: { ...RUNTIME.save.profile, cash },
+          modified: Date.now(),
+        };
+        persistSave();
+        hud.setSave(RUNTIME.save);
+        return RUNTIME.save;
+      },
       onRelease: (payload) => {
         const result = addRelease(RUNTIME.save, payload);
         if (result.ok) {
@@ -240,6 +276,11 @@ function startGame(missionId) {
     subtitles: (value) => {
       RUNTIME.save.settings = { ...(RUNTIME.save.settings || {}), subtitles: value };
       persistSave();
+    },
+    trafficLaws: (value) => {
+      RUNTIME.save.settings = { ...(RUNTIME.save.settings || {}), trafficLaws: value };
+      persistSave();
+      hud.showToast(value ? 'Traffic fines on.' : 'Traffic fines off.', 2.4);
     },
     saveSettings: () => {
       persistSave();

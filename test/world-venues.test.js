@@ -1,0 +1,94 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  VENUES,
+  applyVenueAction,
+  emptyVenueState,
+  markVenueVisit,
+  readVenueState,
+  venueById,
+  venueSceneId,
+} from '../src/world/venues.js';
+import { DISTRICT_BOUNDS } from '../src/world/data/district.js';
+import { createCareerSave, loadSave, writeSave } from '../src/world/save.js';
+
+function memoryStore() {
+  const map = new Map();
+  return {
+    getItem: (key) => (map.has(key) ? map.get(key) : null),
+    setItem: (key, value) => map.set(key, String(value)),
+    removeItem: (key) => map.delete(key),
+  };
+}
+
+test('all four Midtown venues are complete and inside the district', () => {
+  assert.equal(VENUES.length, 4);
+  const ids = new Set(VENUES.map((venue) => venue.id));
+  assert.deepEqual([...ids].sort(), ['neon-room', 'the-current', 'the-vault', 'vega-casting']);
+  VENUES.forEach((venue) => {
+    assert.ok(venue.name && venue.blurb, `${venue.id} has a name and a blurb`);
+    assert.ok(venue.entrance, `${venue.id} has a door on the street`);
+    assert.ok(venue.entrance.x >= DISTRICT_BOUNDS.minX && venue.entrance.x <= DISTRICT_BOUNDS.maxX);
+    assert.ok(venue.entrance.z >= DISTRICT_BOUNDS.minZ && venue.entrance.z <= DISTRICT_BOUNDS.maxZ);
+    assert.ok(venue.activity?.prompt && venue.activity.radius > 0, `${venue.id} has an activity to run`);
+    assert.ok(venue.npc?.id, `${venue.id} has a host`);
+    assert.ok(venue.exit && venue.spawn, `${venue.id} has an exit and a spawn`);
+    assert.equal(venueSceneId(venue.id), `scene-venue-${venue.id}`);
+  });
+  assert.equal(venueById('neon-room').name, 'The Neon Room');
+  assert.equal(venueById('nope'), null);
+});
+
+test('each venue action pays once, counts the right thing and rejects bad input', () => {
+  const cases = [
+    ['neon-room', 'set', 'sets'],
+    ['the-current', 'interview', 'interviews'],
+    ['vega-casting', 'audition', 'auditions'],
+    ['the-vault', 'pitch', 'deals'],
+  ];
+  for (const [venueId, action, counter] of cases) {
+    const result = applyVenueAction(venueId, emptyVenueState(), action);
+    assert.ok(result, `${venueId}/${action} resolves`);
+    assert.equal(result.state[counter], 1, `${venueId} counted a ${counter.replace(/s$/, '')}`);
+    assert.ok(result.cash > 0 && result.reputation > 0 && result.xp > 0);
+    assert.equal(result.state.lastOutcome.venueId, venueId);
+    assert.equal(result.state.lastOutcome.action, action);
+    assert.equal(result.line.length > 10, true);
+
+    const again = applyVenueAction(venueId, result.state, action);
+    assert.equal(again.state[counter], 2, 'a second visit stacks');
+    assert.equal(again.state.visits, 0, 'actions never touch the visit counter');
+  }
+  assert.equal(applyVenueAction('neon-room', emptyVenueState(), 'pitch'), null);
+  assert.equal(applyVenueAction('unknown', emptyVenueState(), 'set'), null);
+  assert.equal(applyVenueAction('neon-room', emptyVenueState(), 'set').state.sets, 1, 'input state is not mutated');
+});
+
+test('visits increment without resetting activity counters', () => {
+  const first = markVenueVisit(emptyVenueState());
+  assert.equal(first.visits, 1);
+  const withSet = applyVenueAction('neon-room', first, 'set').state;
+  const second = markVenueVisit(withSet);
+  assert.equal(second.visits, 2);
+  assert.equal(second.sets, 1);
+  assert.equal(markVenueVisit(undefined).visits, 1);
+});
+
+test('room state reads through saves, including empty and missing slots', () => {
+  assert.deepEqual(readVenueState(null, 'neon-room'), emptyVenueState());
+  const created = createCareerSave({ profile: { id: 'p1', name: 'Test', careerId: 'artist', careerLabel: 'Artist' } });
+  assert.deepEqual(created.save.world.venues, {});
+
+  const store = memoryStore();
+  writeSave(created.save, store);
+  const loaded = loadSave('slot-1', store);
+  assert.deepEqual(loaded.save.world.venues, {});
+
+  const played = applyVenueAction('the-vault', emptyVenueState(), 'pitch').state;
+  const updated = { ...loaded.save, world: { ...loaded.save.world, venues: { 'the-vault': played } } };
+  writeSave(updated, store);
+  const reread = loadSave('slot-1', store);
+  assert.equal(readVenueState(reread.save, 'the-vault').deals, 1);
+  assert.equal(readVenueState(reread.save, 'the-vault').lastOutcome.action, 'pitch');
+  assert.deepEqual(readVenueState(reread.save, 'neon-room'), emptyVenueState());
+});

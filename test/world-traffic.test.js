@@ -6,6 +6,7 @@ import {
   axisForHeading,
   createTrafficAI,
   createTrafficLightSystem,
+  lawViolation,
   laneBlockedAhead,
   phaseAt,
   signalStateAt,
@@ -338,6 +339,79 @@ test('the lane resumes once the player steps out of the road', () => {
   assert.ok(ai.cars[0].speed < 0.2, 'car waits while the player blocks the lane');
   for (let i = 0; i < 6 * 60; i += 1) ai.update(STEP, {});
   assert.ok(ai.cars[0].z > -5, `lane stayed blocked after the player left (z=${ai.cars[0].z.toFixed(2)})`);
+});
+
+test('a car waits outside a junction that has not cleared, even on green', () => {
+  const ai = createTrafficAI({
+    lanes: [STRAIGHT_LANE],
+    intersections: [TEST_INTERSECTION],
+    now: 0,
+    spawns: [
+      // Stopped dead in the middle of the crossing.
+      { laneIndex: 0, distance: 60, speed: 0 },
+      { laneIndex: 0, distance: 30, speed: 12 },
+    ],
+  });
+  ai.cars[0].cruise = 0;
+  for (let i = 0; i < 8 * 60; i += 1) ai.update(STEP, {});
+  const car = ai.cars[1];
+  assert.equal(car.reason, 'junction');
+  assert.ok(car.speed < 0.2, `car speed ${car.speed}`);
+  assert.ok(car.z <= -8.5, `car entered the blocked junction at z=${car.z.toFixed(2)}`);
+});
+
+test('cars never overlap when the leader emergency-stops for a pedestrian', () => {
+  const ai = createTrafficAI({
+    lanes: [STRAIGHT_LANE],
+    intersections: [TEST_INTERSECTION],
+    now: 0,
+    spawns: [
+      { laneIndex: 0, distance: 45, speed: 12 },
+      { laneIndex: 0, distance: 39, speed: 12 },
+    ],
+  });
+  const [leader, follower] = ai.cars;
+  let minGap = Infinity;
+  for (let i = 0; i < 6 * 60; i += 1) {
+    const context = i > 60 ? { peds: [{ x: leader.x, z: leader.z + 9 }] } : {};
+    ai.update(STEP, context);
+    minGap = Math.min(minGap, aheadDistance(follower.distance, leader.distance, follower.length));
+  }
+  assert.ok(minGap >= 4.5, `cars overlapped (min centre gap ${minGap.toFixed(2)} m)`);
+});
+
+test('a car blocked by a stopped vehicle changes to a clear parallel lane', () => {
+  const lanes = [
+    { ...STRAIGHT_LANE, id: 'lane-a', points: [{ x: 0, z: -60 }, { x: 0, z: 60 }, { x: 2, z: 60 }, { x: 2, z: -60 }] },
+    { ...STRAIGHT_LANE, id: 'lane-b', points: [{ x: 3.6, z: -60 }, { x: 3.6, z: 60 }, { x: 5.6, z: 60 }, { x: 5.6, z: -60 }] },
+  ];
+  const ai = createTrafficAI({
+    lanes,
+    intersections: [],
+    spawns: [
+      { laneIndex: 0, distance: 40, speed: 0 },
+      { laneIndex: 0, distance: 25, speed: 8 },
+    ],
+  });
+  ai.cars[0].cruise = 0;
+  for (let i = 0; i < 12 * 60; i += 1) ai.update(STEP, {});
+  const car = ai.cars[1];
+  assert.equal(car.laneIndex, 1, 'the blocked car moved into the parallel lane');
+  assert.equal(car.laneId, 'lane-b');
+  assert.ok(Math.abs(car.x - 3.6) < 0.6, `car sits at x=${car.x.toFixed(2)} instead of the new lane centre`);
+  assert.ok(car.speed > 3, `car did not recover speed (${car.speed.toFixed(2)} m/s)`);
+});
+
+test('player law checks flag red-light running and speeding only in the junction', () => {
+  const system = createTrafficLightSystem([TEST_INTERSECTION]);
+  const base = { system, time: 14, intersections: [TEST_INTERSECTION] };
+  const red = lawViolation({ x: 0, z: 0, heading: 0, speed: 8 }, base);
+  assert.equal(red?.type, 'red-light');
+  assert.equal(red.intersectionId, 'test-meridian');
+  assert.equal(lawViolation({ x: 0, z: 0, heading: Math.PI / 2, speed: 8 }, base), null, 'cross street is green at 14 s');
+  assert.equal(lawViolation({ x: 0, z: 40, heading: 0, speed: 8 }, base), null, 'outside the junction there is no red-light rule');
+  assert.equal(lawViolation({ x: 0, z: 40, heading: 0, speed: 22 }, base)?.type, 'speeding');
+  assert.equal(lawViolation({ x: 0, z: 0, heading: 0, speed: 0.4 }, base), null, 'a stopped car is not a violation');
 });
 
 test('signal helpers use the documented cycle', () => {

@@ -19,6 +19,10 @@ const BRAKE = 8.5;
 const CAR_HALF_LENGTH = 2.15;
 const CAR_HALF_WIDTH = 1.05;
 const BODY_RADIUS = 0.5;
+// Centre-to-centre distance a follower may never close below, even after an
+// emergency stop by the car in front.
+const MIN_CAR_GAP = 4.9;
+const LANE_CHANGE_SECONDS = 0.9;
 
 export const SIGNAL_CYCLE = 24;
 export const SIGNAL_TIMELINE = {
@@ -77,6 +81,27 @@ export function phaseAt(now, axis, offset = 0, cycle = SIGNAL_CYCLE) {
 
 export function signalStateAt(system, now, axis, intersection) {
   return phaseAt(now, axis, intersection?.offset || 0, system?.cycle || SIGNAL_CYCLE);
+}
+
+/**
+ * Player driving law check at Midtown junctions.
+ *
+ * Pure so the warning/fine rules can be tested without a renderer. Returns the
+ * first violation found: running a red light inside a junction, or speeding.
+ */
+export function lawViolation(van, { system = null, time = 0, intersections = [], speedLimit = 16.7, junctionRadius = 14 } = {}) {
+  if (!van || !Number.isFinite(van.x) || !Number.isFinite(van.z)) return null;
+  const speed = Math.abs(Number(van.speed) || 0);
+  if (speed > speedLimit) return { type: 'speeding', speed: Number(speed.toFixed(2)), limit: speedLimit };
+  if (speed < 1) return null;
+  const axis = axisForHeading(Number(van.heading) || 0);
+  const list = system?.intersections?.length ? system.intersections : intersections;
+  for (const intersection of list || []) {
+    if (Math.hypot(van.x - intersection.x, van.z - intersection.z) > junctionRadius) continue;
+    const phase = signalStateAt(system, time, axis, intersection);
+    if (phase === 'red') return { type: 'red-light', intersectionId: intersection.id, axis };
+  }
+  return null;
 }
 
 /** Six Midtown intersections, staggered so the avenue gets a green wave. */
@@ -256,6 +281,9 @@ export function createTrafficAI({
       braking: false,
       waiting: false,
       targetSpeed: cruise,
+      blockedFor: 0,
+      laneCooldown: 0,
+      blend: null,
     };
     cars.push(car);
     return car;
@@ -279,6 +307,71 @@ export function createTrafficAI({
 
   let time = Number(now) || 0;
   let accumulator = 0;
+  const laneRefs = lanes.map((lane, index) => ({ index, id: lane.id, points: lane.points, length: loopLength(lane.points) }));
+
+  /** A car stopped inside a junction blocks the box until it clears. */
+  function junctionOccupied(car, intersection) {
+    for (const other of cars) {
+      if (other === car || other.speed > 1.2) continue;
+      // 7.5 m is inside the box on every approach: a car waiting at its own
+      // stop line (9 m out) must never read as blocking the crossing traffic.
+      if (Math.hypot(other.x - intersection.x, other.z - intersection.z) <= 7.5) return true;
+    }
+    return false;
+  }
+
+  /**
+   * Find a parallel lane running the same way within one carriageway width and
+   * clear enough to move into. This is what makes an overtake a real lane
+   * change instead of a car waiting forever behind a stopped van.
+   */
+  function adjacentLane(car) {
+    for (const lane of laneRefs) {
+      if (lane.index === car.laneIndex) continue;
+      const projection = projectOnLane(lane.points, car);
+      if (projection.gap < 2.2 || projection.gap > 6) continue;
+      const point = sampleLoop(lane.points, projection.along);
+      if (!point || Math.abs(angleDelta(car.heading, point.heading)) > 0.35) continue;
+      let clear = true;
+      for (const other of cars) {
+        if (other === car || other.laneIndex !== lane.index) continue;
+        const ahead = aheadDistance(projection.along, other.distance, lane.length);
+        if (ahead < 9 || ahead > lane.length - 5) {
+          clear = false;
+          break;
+        }
+      }
+      if (clear) return { lane, projection, point };
+    }
+    return null;
+  }
+
+  function maybeChangeLane(car, dt) {
+    if (car.laneCooldown > 0) car.laneCooldown = Math.max(0, car.laneCooldown - dt);
+    const stuck = car.speed < 1 && ['spacing', 'obstacle', 'van'].includes(car.reason);
+    if (!stuck) {
+      car.blockedFor = 0;
+      return;
+    }
+    car.blockedFor = (car.blockedFor || 0) + dt;
+    if (car.blockedFor < 3 || car.laneCooldown > 0) return;
+    // Never straddle a junction: the move would confuse the signal logic.
+    if (car.approaches.some((approach) => aheadDistance(car.distance, approach.along, car.length) < 26)) return;
+    const next = adjacentLane(car);
+    if (!next) return;
+    const { lane, projection, point } = next;
+    car.blend = { dx: car.x - point.x, dz: car.z - point.z, remaining: 1 };
+    car.points = lane.points;
+    car.length = lane.length;
+    car.laneIndex = lane.index;
+    car.laneId = lane.id;
+    car.distance = wrap(projection.along, lane.length);
+    car.approaches = laneApproaches(lane.points, lane.length, system);
+    car.corners = laneCorners(lane.points);
+    car.blockedFor = 0;
+    car.laneCooldown = 9;
+    car.reason = 'lane-change';
+  }
 
   function planFor(car, context) {
     let target = car.cruise;
@@ -377,18 +470,21 @@ export function createTrafficAI({
       const gap = forward - approach.setback;
       if (gap < -1.5 || forward > 55) continue;
       const phase = signalStateAt(system, time, approach.axis, approach.intersection);
-      if (phase === 'green') continue;
+      // A green light does not license driving into a junction that has not
+      // cleared: that is how grids lock up. Wait outside the box instead.
+      if (phase === 'green' && !junctionOccupied(car, approach.intersection)) continue;
       if (phase === 'amber' && gap < (car.speed * car.speed) / 12) continue;
-      bind(gap <= 0.6 ? 0 : Math.sqrt(Math.max(0, gap) * 12), 'signal');
+      bind(gap <= 0.6 ? 0 : Math.sqrt(Math.max(0, gap) * 12), phase === 'green' ? 'junction' : 'signal');
       hold = { approach, phase };
       break;
     }
 
-    return { car, target, reason, hold };
+    return { car, target, reason, hold, leader };
   }
 
   function tick(dt, context) {
     time += dt;
+    for (const car of cars) maybeChangeLane(car, dt);
     const plans = cars.map((car) => planFor(car, context));
     const bodies = roadBodies(context);
     for (const plan of plans) {
@@ -399,11 +495,20 @@ export function createTrafficAI({
       car.speed = clamp(car.speed, 0, car.cruise);
       const previous = car.distance;
       car.distance = wrap(car.distance + car.speed * dt, car.length);
+      // Hard car-to-car guard: the spacing planner should make this rare, but
+      // a leader that brakes hard must never end up overlapped.
+      if (plan.leader) {
+        const gap = aheadDistance(car.distance, plan.leader.car.distance, car.length);
+        if (gap < MIN_CAR_GAP) {
+          car.distance = wrap(plan.leader.car.distance - MIN_CAR_GAP, car.length);
+          car.speed = Math.min(car.speed, Math.max(0, plan.leader.car.speed * 0.5));
+        }
+      }
 
       // A red light must never be run: clamp a creeping car to the stop line.
       if (plan.hold && car.speed < 1.2) {
         const approach = plan.hold.approach;
-        if (signalStateAt(system, time, approach.axis, approach.intersection) !== 'green') {
+        if (plan.reason === 'junction' || signalStateAt(system, time, approach.axis, approach.intersection) !== 'green') {
           const forward = aheadDistance(car.distance, approach.along, car.length);
           if (forward < approach.setback && forward > -0.6) {
             car.distance = wrap(approach.along - approach.setback, car.length);
@@ -423,6 +528,13 @@ export function createTrafficAI({
       if (point) {
         car.x = point.x;
         car.z = point.z;
+        // Slide across to the new lane instead of snapping sideways.
+        if (car.blend) {
+          car.x += car.blend.dx * car.blend.remaining;
+          car.z += car.blend.dz * car.blend.remaining;
+          car.blend.remaining = Math.max(0, car.blend.remaining - dt / LANE_CHANGE_SECONDS);
+          if (car.blend.remaining === 0) car.blend = null;
+        }
         const maxTurn = (1.8 + Math.min(2.2, car.speed * 0.18)) * dt;
         car.heading = turnToward(car.heading, point.heading, maxTurn);
       }

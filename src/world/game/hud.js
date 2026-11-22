@@ -401,6 +401,10 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
         settingRow('Reduced motion', toggleSwitch(settings.reducedMotion, (value) => call('reducedMotion', value))),
         settingRow('Sound', toggleSwitch(settings.sound, (value) => call('sound', value))),
         settingRow('Subtitles', toggleSwitch(settings.subtitles, (value) => call('subtitles', value))),
+        settingRow(
+          'Traffic fines',
+          toggleSwitch(settings.trafficLaws !== false, (value) => call('trafficLaws', value)),
+        ),
         h('button', { class: 'w-btn', type: 'button', text: 'Save settings', onclick: () => call('saveSettings') }),
       );
     }

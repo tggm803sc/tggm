@@ -51,7 +51,7 @@ export function createCareerSave({ profile, now = Date.now() } = {}) {
         districtsUnlocked: [profile.districtId || 'runway'],
         chapterId: 'ch1-arrival',
       },
-      world: { timeOfDay: 'night', day: 1, hour: 23 },
+      world: { timeOfDay: 'night', day: 1, hour: 23, venues: {} },
       session: null,
       releases: [],
       settings: { profile: 'auto', reducedMotion: false, sound: true, subtitles: true, cameraShake: true },
