@@ -9,7 +9,7 @@ import './world.css';
 import { app, loadPrefs } from '../core/state.js';
 import { bootstrapWorldProject } from './bootstrap.js';
 import { saveWorldProject, worldSummary } from './schema.js';
-import { addRelease, applyMissionResult, createCareerSave, deleteSave, loadSave, writeSave } from './save.js';
+import { addRelease, applyMissionResult, careerSummary, createCareerSave, deleteSave, loadSave, writeSave } from './save.js';
 import {
   clearAlerts,
   ensurePhone,
@@ -1030,9 +1030,9 @@ function showLaunch() {
   applyAccessibility();
   applyDisplaySettings();
   const save = RUNTIME.save;
-  const profile = save?.profile;
-  const careerLine = profile
-    ? `${profile.name} · ${profile.careerLabel || 'Career'} · $${Math.max(0, Math.round(profile.cash || 0)).toLocaleString('en-US')}`
+  const summary = save ? careerSummary(save) : null;
+  const careerLine = summary
+    ? `${summary.name} · ${summary.career} · $${Math.max(0, Math.round(summary.cash)).toLocaleString('en-US')}`
     : 'No career on this screen yet. Start one and Meridian opens with you.';
   const enter = h('button', {
     class: 'w-btn primary large w-launch-enter',

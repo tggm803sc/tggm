@@ -31,6 +31,7 @@ Branch: `tgg-world/phase-3` · No push, deploy or release in this sprint.
 | (this batch) | Weather transition status: blended condition now drives label, HUD summary and toast; wet Clear no longer claims dry. Review fixed muted ambience startup. 744 suite, build green. |
 | (this batch) | TV/full-screen: edge-to-edge menu, Fullscreen API controls, display profiles with persisted UI scale, TV render budget, live viewport reflow. 747 suite, build green. |
 | (this batch) | TV launch route: `play.html` / `?launch=full` branded entry, one-tap full screen, direct career play, TV-mode menu link and windowed fallback. 749 suite, build green. |
+| (this batch) | TV launch resume: routes forward from the furthest completed mission, resumes the latest mission for a completed career, and reuses the shared career summary. 750 suite, build green. |
 
 ## Day 1 — City traffic system (complete)
 
@@ -1196,10 +1197,11 @@ still enters with EXIT FULL SCREEN and exits with FULL SCREEN; DOM class is
   route label, career summary and one large entry control. `world.html?launch=full`
   (and `?play=1`) uses the same route.
 - The entry tap requests browser full screen first, then starts the career
-  directly, skipping the menu. It selects the first implemented mission not in
-  `missionsCompleted`, falling back to the opening mission for a completed
-  career. Full-screen rejection or unsupported browsers still launch windowed
-  and show a recovery toast.
+  directly, skipping the menu. It follows the furthest completed mission
+  forward: a partial career advances to the next implemented mission, while a
+  completed career resumes its latest mission instead of walking backward to
+  an unfinished opening. Full-screen rejection or unsupported browsers still
+  launch windowed and show a recovery toast.
 - The main menu has a visible **TV mode** link to `play.html`.
 - Verified at 1920: launch screen rendered, entry button 470×58 inside, click
   produced `fullscreen: true`, canvas 1920×1080, renderer `tv`, mission started,
@@ -1208,5 +1210,10 @@ still enters with EXIT FULL SCREEN and exits with FULL SCREEN; DOM class is
 - Browser full screen still requires the entry tap; a page cannot legally enter
   full screen on load without a user gesture.
 
-Full suite **749/749**; build exit 0 (`main-DqceHqS5.js` 611.63 kB / 197.60 kB
+Completed-career verification: the Host Check save (chapters 2–3 complete, chapter
+1 opening missing) launched `m3-04-signature`, its latest mission, with cash
+unchanged at $29,800. The regression test covers completed, out-of-order and
+chapter-skipping completion lists.
+
+Full suite **750/750**; build exit 0 (`main-C5PIssiD.js` 611.72 kB / 197.64 kB
 gzip; `main-CEe1I_RN.css` 67.50 kB / 13.81 kB gzip).

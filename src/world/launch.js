@@ -11,11 +11,27 @@ export function isFullscreenLaunch(pathname = '', search = '') {
   return params.get('launch') === 'full' || params.get('play') === '1';
 }
 
-/** First implemented mission still missing from the career, else the opening. */
+/**
+ * Continue forward from the furthest completed mission. This deliberately does
+ * not walk backward to an older unfinished mission: a career that skipped the
+ * opening should resume its latest chapter, not replay the opening.
+ */
 export function launchMissionId(save, missions = []) {
-  const completed = new Set(save?.progress?.missionsCompleted || []);
-  const next = missions
-    .filter((mission) => mission.status === 'implemented' && !completed.has(mission.id))
-    .sort((a, b) => (a.chapterId === b.chapterId ? a.order - b.order : String(a.chapterId).localeCompare(String(b.chapterId))))[0];
-  return next?.id || 'm1-01-deadline-gate-9';
+  const done = new Set(save?.progress?.missionsCompleted || []);
+  const implemented = missions
+    .filter((mission) => mission.status === 'implemented')
+    .sort((a, b) => {
+      const chapter = String(a.chapterId).localeCompare(String(b.chapterId), undefined, { numeric: true });
+      return chapter || a.order - b.order;
+    });
+  if (!implemented.length) return 'm1-01-deadline-gate-9';
+
+  let latest = -1;
+  implemented.forEach((mission, index) => {
+    if (done.has(mission.id)) latest = index;
+  });
+  if (latest < 0) return implemented[0].id;
+
+  const next = implemented.slice(latest + 1).find((mission) => !done.has(mission.id));
+  return next?.id || implemented[latest].id;
 }
