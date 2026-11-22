@@ -10,7 +10,7 @@
   <body>
     <header>
       <div class="brand"><span>TGG</span><strong>__PROJECT_NAME__</strong></div>
-      <div class="status"><span id="clock">STEP 01 / 16</span><span id="density">0% DENSITY</span></div>
+      <div class="status"><span id="clock">STEP 01 / 16</span><span id="density">0% DENSITY</span><span id="save-state">LOCAL</span></div>
     </header>
     <main>
       <section class="hero">
@@ -22,6 +22,9 @@
         <div class="transport">
           <button id="play" type="button">PLAY</button>
           <label>BPM <strong id="bpm-value">108</strong><input id="bpm" type="range" min="60" max="180" value="108" /></label>
+          <button id="save" type="button">SAVE</button>
+          <button id="export" type="button">EXPORT JSON</button>
+          <button id="reset" type="button" class="ghost">RESET</button>
         </div>
         <canvas id="scope" width="900" height="90" aria-label="Audio waveform"></canvas>
         <div id="grid" class="grid"></div>

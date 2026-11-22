@@ -11,6 +11,8 @@ import {
   interact as interactWorld,
 } from './world.js';
 import { activeEvent, eventModifiers } from './simulation.js';
+import { loadPlacedAsset } from './placed-asset.js';
+import { createInterior, createLandscape } from './components.js';
 
 const UP = new THREE.Vector3(0, 1, 0);
 const BUILDING_COLORS = [0x25303b, 0x1d2732, 0x2c3442, 0x333c48, 0x202b36];
@@ -154,6 +156,12 @@ export function createExperience(canvas, { quality = 'balanced', seed = 1, onSta
     }
   });
 
+  // Reusable environment components: a park and a walk-in interior block.
+  const landscape = createLandscape({ x: -24, z: 18, width: 22, depth: 18, seed });
+  scene.add(landscape.group);
+  const interior = createInterior({ x: 26, z: 18, width: 10, depth: 8, height: 3.2, accent });
+  scene.add(interior.group);
+
   const player = new THREE.Group();
   const body = new THREE.Mesh(
     new THREE.CapsuleGeometry(0.38, 0.82, 6, 12),
@@ -243,6 +251,7 @@ export function createExperience(canvas, { quality = 'balanced', seed = 1, onSta
   let stateTimer = 0;
   let last = performance.now();
   let running = true;
+  let placedAsset = null;
 
   function applyQuality(id) {
     qualityId = QUALITY_SETTINGS[id] ? id : 'balanced';
@@ -342,10 +351,12 @@ export function createExperience(canvas, { quality = 'balanced', seed = 1, onSta
       near: nearestBeacon()?.id || null,
       timeSpeed,
       sound: world.sound,
+      asset: placedAsset?.name || null,
     };
   }
 
   function update(delta) {
+    placedAsset?.mixer?.update(delta);
     world = advanceWorld(world, delta, timeSpeed);
     const mods = eventModifiers(world);
     const day = dayFactor(world.time);
@@ -482,6 +493,13 @@ export function createExperience(canvas, { quality = 'balanced', seed = 1, onSta
   resize();
   window.addEventListener('resize', resize);
   requestAnimationFrame(loop);
+  loadPlacedAsset(scene)
+    .then((asset) => {
+      if (!asset) return;
+      placedAsset = asset;
+      window.parent?.postMessage({ type: 'builder:asset-loaded', name: asset.name, clips: asset.clips.length }, '*');
+    })
+    .catch((error) => console.warn('Placed asset could not be loaded:', error));
 
   const api = {
     getState,

@@ -157,14 +157,30 @@ function familyFor(plan) {
   return plan.projectType?.family || 'web';
 }
 
-function viteConfig() {
-  return `export default {
+function viteConfig(family = 'web') {
+  const inputs = family === 'immersive' ? ['preview.html', 'asset-lab.html'] : ['preview.html'];
+  const input = inputs.length === 1 ? "'preview.html'" : `{ ${inputs.map((file) => `'${file.replace('.html', '')}': '${file}'`).join(', ')} }`;
+  const iconPlugin = family === 'web'
+    ? `import { cp, mkdir } from 'node:fs/promises';
+const copyIcons = {
+  name: 'tgg-copy-pwa-icons',
+  async closeBundle() {
+    await mkdir('dist/icons', { recursive: true });
+    await cp('icons', 'dist/icons', { recursive: true });
+    await cp('sw.js', 'dist/sw.js');
+    await cp('manifest.webmanifest', 'dist/manifest.webmanifest');
+  },
+};
+`
+    : '';
+  return `${iconPlugin}export default {
   base: './',
+  plugins: ${family === 'web' ? '[copyIcons]' : '[]'},
   build: {
     outDir: 'dist',
     emptyOutDir: true,
     target: 'es2020',
-    rollupOptions: { input: 'preview.html' },
+    rollupOptions: { input: ${input} },
   },
   server: { host: '0.0.0.0' },
 };\n`;
@@ -219,6 +235,10 @@ async function writeProjectFiles(meta) {
         continue;
       }
       const relativePath = relative(templateRoot, source).split(sep).join('/');
+      if (/\.(png|jpe?g|webp|gif|glb|gltf|bin|woff2?)$/i.test(source)) {
+        await cp(source, target);
+        continue;
+      }
       const content = await readFile(source, 'utf8');
       await writeFile(target, renderTemplate(content, relativePath, values));
     }
@@ -228,8 +248,34 @@ async function writeProjectFiles(meta) {
     if (!existsSync(THREE_MODULE)) throw new Error('Three.js is not installed in the TGG project node_modules. Cannot create a real local 3D renderer.');
     await mkdir(join(workspace, 'vendor'), { recursive: true });
     await cp(THREE_MODULE, join(workspace, 'vendor', 'three.module.js'));
+    // Vendor the actual Three.js loader/exporter addons. Their bare 'three'
+    // imports are rewritten to the local module so the generated workspace
+    // remains self-contained and works behind the builder preview route.
+    const addons = [
+      ['examples/jsm/loaders/GLTFLoader.js', 'loaders/GLTFLoader.js'],
+      ['examples/jsm/exporters/GLTFExporter.js', 'exporters/GLTFExporter.js'],
+      ['examples/jsm/utils/BufferGeometryUtils.js', 'utils/BufferGeometryUtils.js'],
+      ['examples/jsm/utils/TextureUtils.js', 'utils/TextureUtils.js'],
+    ];
+    for (const [source, target] of addons) {
+      const sourcePath = join(ROOT, 'node_modules', 'three', source);
+      if (!existsSync(sourcePath)) throw new Error(`Three.js addon missing: ${source}`);
+      const targetPath = join(workspace, 'vendor', target);
+      await mkdir(join(targetPath, '..'), { recursive: true });
+      const sourceText = await readFile(sourcePath, 'utf8');
+      const relativeThree = target.startsWith('loaders/') || target.startsWith('exporters/') || target.startsWith('utils/') ? '../three.module.js' : '../three.module.js';
+      await writeFile(targetPath, sourceText.replace(/from ['"]three['"]/g, `from '${relativeThree}'`));
+    }
+    const sampleRoot = join(ROOT, 'test-support', 'assets');
+    const sampleTarget = join(workspace, 'assets', 'samples');
+    if (existsSync(sampleRoot)) {
+      await mkdir(sampleTarget, { recursive: true });
+      for (const file of ['BoxAnimated.glb', 'Box.gltf', 'Box0.bin']) {
+        if (existsSync(join(sampleRoot, file))) await cp(join(sampleRoot, file), join(sampleTarget, file));
+      }
+    }
   }
-  const vite = viteConfig();
+  const vite = viteConfig(family);
   await writeFile(join(workspace, 'vite.config.js'), vite);
   await writeFile(join(workspace, 'README.md'), readmeFor(meta));
   await writeFile(join(workspace, '.gitignore'), 'node_modules/\ndist/\n*.log\nbuilder.json\n');
@@ -339,7 +385,9 @@ async function executeTask(meta, queue, task) {
     } else if (meta.plan.dimension === '3d' || meta.plan.dimension === '4d') {
       const world = await readFile(join(workspace, 'src', 'world.js'), 'utf8').catch(() => '');
       const scene = await readFile(join(workspace, 'src', 'scene.js'), 'utf8').catch(() => '');
-      checks.push(world.includes('advanceWorld'), scene.includes('WebGLRenderer'), scene.includes('requestAnimationFrame'));
+      const assetLab = await readFile(join(workspace, 'src', 'asset-lab.js'), 'utf8').catch(() => '');
+      const components = await readFile(join(workspace, 'src', 'components.js'), 'utf8').catch(() => '');
+      checks.push(world.includes('advanceWorld'), scene.includes('WebGLRenderer'), scene.includes('requestAnimationFrame'), assetLab.includes('GLTFLoader'), assetLab.includes('GLTFExporter'), components.includes('createLandscape'), components.includes('createInterior'));
     } else {
       const main = await readFile(join(workspace, 'src', 'main.js'), 'utf8').catch(() => '');
       checks.push(main.length > 50);
@@ -381,7 +429,7 @@ async function executeTask(meta, queue, task) {
   if (task.id === 'package') {
     const dist = join(workspace, 'dist');
     if (!existsSync(dist)) return { status: 'failed', output: 'No dist/ build output to package.' };
-    const candidates = ['preview.html', 'src', 'tests', 'scripts', 'package.json', 'vite.config.js', 'README.md', 'styles.css', 'server.mjs', 'vendor', 'dist'];
+    const candidates = ['preview.html', 'asset-lab.html', 'asset-lab.css', 'assets', 'icons', 'src', 'tests', 'scripts', 'package.json', 'vite.config.js', 'README.md', 'styles.css', 'server.mjs', 'sw.js', 'manifest.webmanifest', 'vendor', 'dist'];
     const entries = candidates.filter((entry) => existsSync(join(workspace, entry)));
     const archive = await run('tar', ['-czf', 'package.tar.gz', '--exclude=node_modules', '--exclude=.git', ...entries], workspace, 60000);
     const info = existsSync(join(workspace, 'package.tar.gz')) ? await stat(join(workspace, 'package.tar.gz')) : null;
@@ -632,7 +680,7 @@ async function previewRoute(id, rest) {
   if (!target || !existsSync(target)) return null;
   const info = await stat(target);
   if (!info.isFile()) return null;
-  const allowed = ['preview.html', 'src/', 'styles.css', 'vendor/', 'assets/', 'manifest.webmanifest'];
+  const allowed = ['preview.html', 'asset-lab.html', 'asset-lab.css', 'sw.js', 'src/', 'styles.css', 'vendor/', 'assets/', 'icons/', 'manifest.webmanifest'];
   const rel = relative(workspace, target).split(sep).join('/');
   if (!allowed.some((prefix) => rel === prefix || rel.startsWith(prefix))) return null;
   return target;

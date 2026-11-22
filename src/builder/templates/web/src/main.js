@@ -80,3 +80,9 @@ document.querySelectorAll('[data-action]').forEach((button) => {
 });
 
 render();
+
+if ('serviceWorker' in navigator && location.protocol === 'https:') {
+  navigator.serviceWorker.register('./sw.js').catch(() => {
+    // The app still works online when the browser or preview host refuses SW registration.
+  });
+}

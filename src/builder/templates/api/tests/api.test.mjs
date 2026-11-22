@@ -1,9 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { createApi } from '../server.mjs';
 
-async function withServer(run) {
-  const api = createApi();
+async function withServer(run, options = {}) {
+  const api = createApi(options);
   await new Promise((resolve) => api.server.listen(0, '127.0.0.1', resolve));
   const { port } = api.server.address();
   try {
@@ -52,4 +55,24 @@ test('invalid payloads and missing routes fail honestly', async () => {
     const missing = await fetch(`${base}/api/nope`);
     assert.equal(missing.status, 404);
   });
+});
+
+test('an optional data file survives an API restart', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'tgg-api-'));
+  const dataFile = join(dir, 'items.json');
+  try {
+    await withServer(async (base) => {
+      const response = await fetch(`${base}/api/items`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ title: 'Persist me' }) });
+      assert.equal(response.status, 201);
+    }, { dataFile });
+    await withServer(async (base) => {
+      const list = await fetch(`${base}/api/items`).then((response) => response.json());
+      assert.equal(list.items.length, 1);
+      assert.equal(list.items[0].title, 'Persist me');
+      const health = await fetch(`${base}/api/health`).then((response) => response.json());
+      assert.equal(health.persistent, true);
+    }, { dataFile });
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
 });

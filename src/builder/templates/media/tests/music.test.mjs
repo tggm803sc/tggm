@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { STEPS, activeTracks, createPattern, density, mixReport, noteFrequency, toggleStep, transportStep } from '../src/music.js';
+import { STEPS, activeTracks, createPattern, density, loadPattern, mixReport, noteFrequency, savePattern, toggleStep, transportStep } from '../src/music.js';
 
 test('pattern has four tracks and sixteen steps', () => {
   const pattern = createPattern();
@@ -34,4 +34,16 @@ test('notes are tuned from A4', () => {
   assert.equal(Math.round(noteFrequency(69)), 440);
   assert.ok(noteFrequency(72) > 440);
   assert.ok(activeTracks(createPattern(), 0).length > 0);
+});
+
+test('saved patterns survive a reload and reject malformed data', () => {
+  const values = new Map();
+  const storage = { getItem: (key) => values.get(key) ?? null, setItem: (key, value) => values.set(key, value) };
+  const pattern = createPattern();
+  assert.equal(savePattern(storage, pattern, 132), true);
+  const loaded = loadPattern(storage);
+  assert.equal(loaded.bpm, 132);
+  assert.deepEqual(loaded.pattern, pattern);
+  storage.setItem('tgg-media-__PROJECT_SLUG__', '{broken');
+  assert.equal(loadPattern(storage), null);
 });

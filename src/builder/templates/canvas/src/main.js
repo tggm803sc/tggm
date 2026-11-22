@@ -1,15 +1,18 @@
-import { WORLD, createGame, gameStatus, movePlayer, updateGame } from './game.js';
+import { WORLD, createGame, gameStatus, loadBest, movePlayer, saveBest, updateGame } from './game.js';
 
 const canvas = document.getElementById('game');
 const ctx = canvas.getContext('2d');
 const scoreEl = document.getElementById('score');
 const livesEl = document.getElementById('lives');
+const bestEl = document.getElementById('best');
 const statusEl = document.getElementById('status');
 const overlay = document.getElementById('overlay');
 const startButton = document.getElementById('start');
 const resetButton = document.getElementById('reset');
 
 let game = createGame(Number(new URLSearchParams(location.search).get('seed') || 1));
+let best = loadBest(localStorage);
+let savedResult = null;
 const input = { x: 0, y: 0 };
 const keys = new Set();
 
@@ -68,7 +71,12 @@ function draw() {
 
   scoreEl.textContent = `SCORE ${game.score}`;
   livesEl.textContent = `LIVES ${Math.max(0, game.lives)}`;
+  bestEl.textContent = `BEST ${best}`;
   const status = gameStatus(game);
+  if (status !== 'playing' && game.result !== savedResult) {
+    savedResult = game.result || status;
+    best = saveBest(localStorage, game.score);
+  }
   statusEl.textContent = status === 'playing' ? `${game.pickups.length} TARGETS LEFT` : status.toUpperCase();
   if (status !== 'playing') {
     overlay.classList.remove('hidden');
@@ -105,8 +113,11 @@ canvas.addEventListener('pointerleave', () => { input.x = 0; input.y = 0; });
 
 function start() {
   overlay.classList.add('hidden');
-  if (!game.running) game = createGame(Date.now());
+  if (!game.running) {
+    game = createGame(Date.now());
+    savedResult = null;
+  }
 }
 startButton.addEventListener('click', start);
-resetButton.addEventListener('click', () => { game = createGame(Date.now()); });
+resetButton.addEventListener('click', () => { game = createGame(Date.now()); savedResult = null; });
 requestAnimationFrame(frame);

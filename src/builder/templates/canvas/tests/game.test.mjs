@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createGame, gameStatus, movePlayer, spawnPickup, updateGame, WORLD } from '../src/game.js';
+import { createGame, gameStatus, loadBest, movePlayer, saveBest, spawnPickup, updateGame, WORLD } from '../src/game.js';
 
 test('player movement clamps to the world', () => {
   let game = createGame();
@@ -32,4 +32,13 @@ test('spawned pickups receive unique ids', () => {
   game = spawnPickup(game, 100, 100);
   game = spawnPickup(game, 120, 100);
   assert.equal(new Set(game.pickups.map((pickup) => pickup.id)).size, game.pickups.length);
+});
+
+test('best score persists without lowering an existing record', () => {
+  const values = new Map();
+  const storage = { getItem: (key) => values.get(key) ?? null, setItem: (key, value) => values.set(key, value) };
+  assert.equal(loadBest(storage), 0);
+  assert.equal(saveBest(storage, 120), 120);
+  assert.equal(saveBest(storage, 80), 120);
+  assert.equal(loadBest(storage), 120);
 });

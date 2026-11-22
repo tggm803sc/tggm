@@ -58,7 +58,7 @@ test('17-stage plan has real files, owners, specialist team and independent revi
   assert.ok(plan.assignment.reviewer);
   assert.ok(plan.assignment.reviewer.id !== plan.assignment.lead.id);
   assert.ok(!plan.assignment.builders.some((member) => member.id === plan.assignment.reviewer.id));
-  assert.equal(plan.spatialRoles.length, 9);
+  assert.equal(plan.spatialRoles.length, 13);
   assert.ok(plan.spatialRoles.every((role) => role.specialist));
   assert.equal(plan.assignment.workOrder.phases.length, 5);
 });

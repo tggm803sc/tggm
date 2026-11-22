@@ -50,5 +50,11 @@ export function brandBoard() {
     contrastOnPaper: contrast(BRAND.accent, '#f4f7f8'),
     mark: brandMark(),
     palette: BRAND.palette,
+    tokens: {
+      colors: { accent: BRAND.accent, secondary: BRAND.secondary, ink: BRAND.ink, paper: '#f4f7f8' },
+      palette: BRAND.palette,
+      type: { display: 'system-ui / 800 / -0.05em', body: 'system-ui / 400 / 1.6' },
+      voice: BRAND.voice,
+    },
   };
 }

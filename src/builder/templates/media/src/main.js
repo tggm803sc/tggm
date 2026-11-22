@@ -1,16 +1,21 @@
-import { STEPS, TRACKS, activeTracks, createPattern, density, mixReport, noteFrequency, toggleStep, transportStep } from './music.js';
+import { SAVE_KEY, STEPS, TRACKS, activeTracks, createPattern, density, loadPattern, mixReport, noteFrequency, savePattern, toggleStep, transportStep } from './music.js';
 
 const grid = document.getElementById('grid');
 const playButton = document.getElementById('play');
 const bpmInput = document.getElementById('bpm');
 const bpmValue = document.getElementById('bpm-value');
 const densityEl = document.getElementById('density');
+const saveStateEl = document.getElementById('save-state');
+const saveButton = document.getElementById('save');
+const exportButton = document.getElementById('export');
+const resetButton = document.getElementById('reset');
 const clockEl = document.getElementById('clock');
 const canvas = document.getElementById('scope');
 const ctx = canvas.getContext('2d');
 
-let pattern = createPattern(2);
-let bpm = 108;
+const saved = loadPattern(localStorage);
+let pattern = saved?.pattern || createPattern(2);
+let bpm = saved?.bpm || 108;
 let playing = false;
 let step = 0;
 let lastTick = performance.now();
@@ -40,6 +45,7 @@ function buildGrid() {
       cell.setAttribute('aria-pressed', String(Boolean(pattern[track.id][index])));
       cell.addEventListener('click', () => {
         pattern = toggleStep(pattern, track.id, index);
+        saveStateEl.textContent = 'UNSAVED';
         render();
         if (audio && pattern[track.id][index]) trigger(track, audio.ctx.currentTime);
       });
@@ -143,9 +149,36 @@ playButton.addEventListener('click', async () => {
 
 bpmInput.addEventListener('input', () => {
   bpm = Number(bpmInput.value);
+  saveStateEl.textContent = 'UNSAVED';
   render();
 });
 
+saveButton.addEventListener('click', () => {
+  const ok = savePattern(localStorage, pattern, bpm);
+  saveStateEl.textContent = ok ? 'SAVED' : 'LOCAL';
+});
+
+exportButton.addEventListener('click', () => {
+  const report = mixReport(pattern, bpm);
+  const payload = JSON.stringify({ format: 'tgg-pattern-v1', key: SAVE_KEY, bpm: report.bpm, density: report.density, pattern }, null, 2);
+  const blob = new Blob([payload], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = '__PROJECT_SLUG__-pattern.json';
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 500);
+});
+
+resetButton.addEventListener('click', () => {
+  pattern = createPattern(2);
+  bpm = 108;
+  bpmInput.value = '108';
+  saveStateEl.textContent = 'LOCAL';
+  render();
+});
+
+bpmInput.value = String(bpm);
 buildGrid();
 render();
 requestAnimationFrame(loop);

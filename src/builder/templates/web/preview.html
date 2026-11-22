@@ -9,11 +9,12 @@
     <link rel="stylesheet" href="./styles.css" />
     <link rel="manifest" href="./manifest.webmanifest" />
   </head>
-  <body>
+  <body id="top">
     <div class="glow" aria-hidden="true"></div>
     <header class="topbar">
       <a class="brand" href="#"><span class="mark">TGG</span><span><strong>__PROJECT_NAME__</strong><small>__TYPE_LABEL__ · GENERATED PROJECT</small></span></a>
       <div class="top-actions">
+        <nav class="site-nav" aria-label="Sections"><a href="#board">Board</a><a href="#features">Features</a><a href="#top">Top</a></nav>
         <span class="status">LIVE BUILD</span>
         <button type="button" data-action="focus">ADD __NOUN__</button>
       </div>
@@ -29,7 +30,7 @@
         </div>
       </section>
 
-      <section class="board">
+      <section class="board" id="board">
         <div class="board-head">
           <div><h2>Build board</h2><p>Every change persists locally. This is a working generated surface, not a mockup.</p></div>
           <div id="filters" class="filters">
@@ -49,7 +50,7 @@
         </div>
       </section>
 
-      <section class="features">
+      <section class="features" id="features">
         <article><span>01</span><h3>Responsive by default</h3><p>Phone, tablet and desktop layouts share one real state model.</p></article>
         <article><span>02</span><h3>Local persistence</h3><p>Changes survive reload through localStorage, with a safe fallback.</p></article>
         <article><span>03</span><h3>Tested build</h3><p>Generated tests cover state transitions and the production build checks the output.</p></article>

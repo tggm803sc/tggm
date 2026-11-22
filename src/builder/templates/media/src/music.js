@@ -1,6 +1,7 @@
 /**
  * __PROJECT_NAME__ — sequencer and mix rules.
  */
+export const SAVE_KEY = 'tgg-media-__PROJECT_SLUG__';
 export const STEPS = 16;
 export const TRACKS = [
   { id: 'kick', label: 'KICK', note: 48, color: '#f0a35e' },
@@ -47,6 +48,28 @@ export function transportStep(current, deltaMs, bpm) {
 
 export function noteFrequency(note) {
   return 440 * 2 ** ((Number(note) - 69) / 12);
+}
+
+export function loadPattern(storage) {
+  try {
+    const parsed = JSON.parse(storage?.getItem(SAVE_KEY) || 'null');
+    if (!parsed || !parsed.pattern || !Number.isFinite(parsed.bpm)) return null;
+    for (const track of TRACKS) {
+      if (!Array.isArray(parsed.pattern[track.id]) || parsed.pattern[track.id].length !== STEPS) return null;
+    }
+    return { pattern: parsed.pattern, bpm: Math.max(60, Math.min(180, parsed.bpm)) };
+  } catch {
+    return null;
+  }
+}
+
+export function savePattern(storage, pattern, bpm) {
+  try {
+    storage?.setItem(SAVE_KEY, JSON.stringify({ pattern, bpm }));
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 export function mixReport(pattern, bpm) {

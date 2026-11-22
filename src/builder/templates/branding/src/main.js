@@ -17,14 +17,19 @@ BRAND.palette.forEach((color) => {
 });
 const voice = document.getElementById('voice');
 BRAND.voice.forEach((word) => { const chip = document.createElement('span'); chip.textContent = word; voice.append(chip); });
+function download(content, type, name) {
+  const blob = new Blob([content], { type });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = name;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 500);
+}
+
 document.querySelectorAll('[data-download-mark]').forEach((button) => {
-  button.addEventListener('click', () => {
-    const blob = new Blob([board.mark], { type: 'image/svg+xml' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = '__PROJECT_SLUG__-mark.svg';
-    link.click();
-    URL.revokeObjectURL(url);
-  });
+  button.addEventListener('click', () => download(board.mark, 'image/svg+xml', '__PROJECT_SLUG__-mark.svg'));
+});
+document.querySelectorAll('[data-download-tokens]').forEach((button) => {
+  button.addEventListener('click', () => download(JSON.stringify(board.tokens, null, 2), 'application/json', '__PROJECT_SLUG__-tokens.json'));
 });

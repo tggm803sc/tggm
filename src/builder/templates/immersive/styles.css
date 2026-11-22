@@ -80,7 +80,8 @@ body {
 }
 
 .hud-stats span,
-.controls button {
+.controls button,
+.controls a {
   min-height: 28px;
   border: 1px solid var(--line);
   border-radius: 7px;
@@ -164,8 +165,11 @@ body {
 }
 
 .controls { display: flex; flex-wrap: wrap; gap: 5px; pointer-events: auto; }
-.controls button { cursor: pointer; }
-.controls button:hover { border-color: color-mix(in srgb, var(--accent) 50%, transparent); color: var(--ink); }
+.controls button,
+.controls a { cursor: pointer; }
+.controls a { display: inline-grid; place-items: center; border: 1px solid var(--line); border-radius: 7px; background: var(--panel); color: var(--accent); font-size: 9px; font-weight: 800; letter-spacing: 0.09em; text-decoration: none; padding: 0 8px; line-height: 26px; }
+.controls button:hover,
+.controls a:hover { border-color: color-mix(in srgb, var(--accent) 50%, transparent); color: var(--ink); }
 .hint { color: var(--muted); font-size: 9px; letter-spacing: 0.06em; text-align: right; }
 
 .start-screen {
@@ -223,8 +227,10 @@ body.webgl-unavailable .touch-controls { display: none; }
 }
 
 .touch-actions { position: fixed; right: 20px; bottom: 90px; display: flex; gap: 8px; }
-.touch-actions button { width: 48px; height: 48px; border: 1px solid var(--line); border-radius: 50%; background: var(--panel); color: var(--accent); font-size: 10px; font-weight: 900; }
+.touch-actions button,
+.touch-actions a { width: 48px; height: 48px; border: 1px solid var(--line); border-radius: 50%; background: var(--panel); color: var(--accent); font-size: 10px; font-weight: 900; display: grid; place-items: center; text-decoration: none; }
 .touch-actions button:last-child { width: 62px; height: 62px; border-color: var(--accent); background: color-mix(in srgb, var(--accent) 22%, transparent); }
+.touch-actions a:hover { border-color: var(--accent); }
 
 @media (max-width: 760px) {
   .hud-top { inset: 10px 10px auto; }

@@ -60,7 +60,8 @@ export const AUTO_MODES = Object.freeze([
  * 27-person workforce and its dashboard stay intact.
  */
 export const SPATIAL_ROLES = Object.freeze([
-  { id: 'environment', role: '3D environment creation', specialistId: 'systems-architect', duties: ['world layout', 'streets', 'buildings', 'landscape'] },
+  { id: 'assets', role: '3D asset engineering', specialistId: 'gameplay-engineer', duties: ['GLB/glTF import', 'GLTFLoader/GLTFExporter', 'hierarchy and transform editing', 'asset bundles'] },
+  { id: 'environment', role: '3D environment creation', specialistId: 'systems-architect', duties: ['world layout', 'streets', 'buildings', 'interiors', 'landscape'] },
   { id: 'objects', role: 'Character and object creation', specialistId: 'gameplay-engineer', duties: ['characters', 'vehicles', 'props', 'interaction rigs'] },
   { id: 'animation', role: 'Animation', specialistId: 'narrative-designer', duties: ['movement', 'world events', 'scene beats'] },
   { id: 'lighting', role: 'Lighting and materials', specialistId: 'frontend-engineer', duties: ['shadows', 'PBR materials', 'time-of-day lighting'] },
@@ -68,7 +69,10 @@ export const SPATIAL_ROLES = Object.freeze([
   { id: 'audio', role: 'Spatial audio', specialistId: 'frontend-engineer', duties: ['positional audio', 'environment beds', 'audio fallback'] },
   { id: 'interaction', role: 'Immersive interaction', specialistId: 'ux-designer', duties: ['camera', 'touch and keyboard input', 'interactive objects'] },
   { id: 'device', role: 'Device optimization', specialistId: 'performance-engineer', duties: ['quality profiles', 'frame budget', 'capability fallback'] },
+  { id: 'mobile', role: 'Mobile optimization', specialistId: 'performance-engineer', duties: ['device profiles', 'touch budgets', 'memory and frame-rate evidence'] },
+  { id: 'xr', role: 'VR/AR compatibility', specialistId: 'performance-engineer', duties: ['WebXR capability detection', 'controller-safe fallback', 'no hardware claims without a headset'] },
   { id: 'qa', role: '3D / 4D quality assurance', specialistId: 'qa-engineer', duties: ['scene checks', 'time-response checks', 'interaction checks'] },
+  { id: 'asset-qa', role: 'Asset validation and quality assurance', specialistId: 'qa-engineer', duties: ['missing resource checks', 'unsupported format rejection', 'round-trip export inspection'] },
 ]);
 
 export function projectTypeById(id) {

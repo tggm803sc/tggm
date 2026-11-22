@@ -76,6 +76,7 @@ export function requirementsFor({ brief = '', dimension = '3d', projectTypeId = 
       { id: 'camera', label: 'Interactive camera and movement', required: true },
       { id: 'collision', label: 'Collision and object interaction', required: true },
       { id: 'lighting', label: 'Materials, shadows and lighting', required: true },
+      { id: 'asset-pipeline', label: 'Real GLB/glTF asset import, editing and export', required: true },
     );
   }
   if (dimension === '4d') {
@@ -109,15 +110,30 @@ function fileOwnership(family) {
     'package.json': 'backend-engineer',
     'README.md': 'technical-writer',
     'REPORT.md': 'technical-writer',
+    'manifest.webmanifest': 'frontend-engineer',
+    'sw.js': 'frontend-engineer',
+    'icons/icon-192.png': 'ux-designer',
+    'icons/icon-512.png': 'ux-designer',
   };
   if (family === 'immersive') {
     return {
       ...common,
+      'asset-lab.html': 'gameplay-engineer',
+      'asset-lab.css': 'ux-designer',
       'src/world.js': 'gameplay-engineer',
       'src/scene.js': 'gameplay-engineer',
       'src/simulation.js': 'gameplay-engineer',
+      'src/components.js': 'gameplay-engineer',
+      'src/asset-lab.js': 'gameplay-engineer',
+      'src/asset-store.js': 'systems-architect',
+      'src/placed-asset.js': 'gameplay-engineer',
+      'tests/asset.test.mjs': 'test-automation-engineer',
       'tests/world.test.mjs': 'test-automation-engineer',
       'vendor/three.module.js': 'systems-architect',
+      'vendor/loaders/GLTFLoader.js': 'systems-architect',
+      'vendor/exporters/GLTFExporter.js': 'systems-architect',
+      'vendor/utils/BufferGeometryUtils.js': 'systems-architect',
+      'vendor/utils/TextureUtils.js': 'systems-architect',
     };
   }
   if (family === 'canvas') {
