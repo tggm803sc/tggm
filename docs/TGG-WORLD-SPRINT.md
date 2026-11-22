@@ -1158,3 +1158,19 @@ is not representative. No physical TV, Android device or TV browser was
 available. Fullscreen was exercised in Chromium only; Safari/iOS fallbacks are
 implemented but untested. 3840, 3440 and 1920 were emulated viewports, not real
 panels.
+
+### UI scale and pause full-screen follow-up
+
+- UI-scale changes ran before `RUNTIME.save` was replaced, so the handler read
+  the previous value. The pending scale is now passed explicitly: selecting
+  130% at 1920 updated `--w-ui-scale` to **1.3** immediately, and the TV prompt
+  and toast grew from 14 px to **18.2 px** without a reload.
+- The setting saved `uiScale: 1.3`, survived reload, and reverting to Auto
+  returned the live variable to **1.0** and saved `uiScale: 0`.
+- Pause full-screen at **1920×1080**: modal 520×509, button 466×44 inside the
+  viewport; clicked to `fullscreen: true` with **EXIT FULL SCREEN**, clicked back
+  to `false` with **FULL SCREEN**.
+- Pause full-screen at **390×844**: mobile modal 354×526, button 300×44 inside;
+  entered and exited with the same label changes.
+- Career unchanged throughout: **$29,800 / 8 missions**. Full suite
+  **747/747**; build exit 0 (`world-DRgyrXfx.js` 609.34 kB / 196.71 kB gzip).

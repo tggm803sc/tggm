@@ -135,12 +135,15 @@ function applyAccessibility() {
   document.body.classList.toggle('w-large-text', !!RUNTIME.save?.settings?.largeText);
 }
 
-function applyDisplaySettings(value) {
+function applyDisplaySettings(value, scaleOverride) {
   const settings = RUNTIME.save?.settings || {};
   const chosen = normalizeDisplayProfile(value ?? settings.displayProfile);
   const display = effectiveDisplayProfile(chosen);
   document.body.dataset.worldDisplay = display;
-  document.documentElement.style.setProperty('--w-ui-scale', String(uiScaleFor(display, settings.uiScale)));
+  // The setting handler runs before RUNTIME.save is replaced, so a pending
+  // scale must be passed explicitly or the old value wins until reload.
+  const scale = scaleOverride === undefined ? settings.uiScale : scaleOverride;
+  document.documentElement.style.setProperty('--w-ui-scale', String(uiScaleFor(display, scale)));
   return chosen;
 }
 
@@ -391,7 +394,7 @@ function startGame(missionId) {
             session.applyDisplayProfile(payload.value);
           }
           if (payload.key === 'uiScale') {
-            applyDisplaySettings();
+            applyDisplaySettings(undefined, payload.value);
             hud.showToast(`UI scale: ${Math.round(uiScaleFor(next.settings.displayProfile, payload.value) * 100)}%.`, 2.6);
           }
           if (payload.key === 'timeOfDay') session.setTimeOfDay(payload.value);
