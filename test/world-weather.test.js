@@ -5,6 +5,7 @@ import {
   rainParticleCount,
   weatherAt,
   weatherBlock,
+  weatherNotice,
   weatherSummary,
   WEATHER_BLOCK_HOURS,
   WEATHER_TYPES,
@@ -55,6 +56,44 @@ test('roads stay wet after rain and dry through a clear block', () => {
   assert.equal(afterRain.id, 'clear');
   assert.ok(afterRain.wetness > 0.1, 'roads remember the rain');
   assert.ok(later.wetness < afterRain.wetness, 'roads dry when it stops');
+});
+
+test('a rainy transition keeps the blended condition in label, summary and toast', () => {
+  let found = null;
+  for (let seed = 0; seed < 100 && !found; seed += 1) {
+    for (let day = 1; day <= 20 && !found; day += 1) {
+      const leaving = weatherBlock(day, 0, seed);
+      const arriving = weatherBlock(day, 1, seed);
+      if (leaving.rain < 0.5 || arriving.rain > 0) continue;
+      const weather = weatherAt({ day, hour: WEATHER_BLOCK_HOURS + 0.05, seed });
+      if (weather.rain > 0.15) found = weather;
+    }
+  }
+  assert.ok(found, 'a rain-to-dry transition exists');
+  assert.equal(found.id, 'rain', 'still reports rain while the blended amount is falling');
+  assert.equal(found.label, 'Rain');
+  assert.match(weatherSummary(found), /^Rain · \d+% · roads \d+% wet$/);
+  assert.equal(weatherNotice(found), `${weatherSummary(found)} · Midtown`);
+});
+
+test('condition, rain amount and summary agree at every sampled hour', () => {
+  for (let seed = 0; seed < 40; seed += 1) {
+    for (let day = 1; day <= 5; day += 1) {
+      for (let hour = 0; hour < 24; hour += 0.25) {
+        const weather = weatherAt({ day, hour, seed });
+        const summary = weatherSummary(weather);
+        assert.ok(summary.startsWith(weather.label), `${weather.label} names the summary`);
+        if (weather.rain > 0.08) {
+          assert.ok(['rain', 'storm'].includes(weather.id), `${weather.id} cannot hide ${weather.rain} rain`);
+          assert.match(summary, /· \d+% · roads/);
+        }
+        if (weather.id === 'clear') assert.ok(weather.rain <= 0.08, 'clear means no meaningful rain');
+        if (weather.wetness > 0.05 && weather.rain <= 0.08) {
+          assert.doesNotMatch(summary, /· dry$/, 'wet roads are still reported as wet');
+        }
+      }
+    }
+  }
 });
 
 test('wet asphalt gets smoother, darker and more reflective', () => {

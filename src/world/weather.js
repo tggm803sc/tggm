@@ -63,6 +63,17 @@ export const WEATHER_TYPES = {
 
 const BLOCK_ORDER = ['clear', 'overcast', 'rain', 'storm'];
 const BLOCK_CUTOFFS = [0.38, 0.68, 0.92, 1];
+const RAIN_THRESHOLD = 0.08;
+
+/** The condition a player would name from the blended sky, not the block
+ * that is blending in. A dying shower stays "Rain" until the blended amount
+ * really is negligible. */
+function conditionFor(rain, cloud) {
+  if (rain > 0.8) return WEATHER_TYPES.storm;
+  if (rain > RAIN_THRESHOLD) return WEATHER_TYPES.rain;
+  if (cloud >= 0.55) return WEATHER_TYPES.overcast;
+  return WEATHER_TYPES.clear;
+}
 
 const clamp = (value, min, max) => Math.min(Math.max(value, min), max);
 
@@ -105,16 +116,12 @@ function blendWeather(from, to, t) {
   const amount = clamp(t, 0, 1);
   const mix = (key) => from[key] + (to[key] - from[key]) * amount;
   return {
-    id: to.id,
-    label: to.label,
     rain: mix('rain'),
     cloud: mix('cloud'),
     fog: mix('fog'),
     wind: mix('wind'),
     exposure: mix('exposure'),
     skyMix: mix('skyMix'),
-    skyTint: to.skyTint,
-    storm: to.id === 'storm' && to.rain > 0.8,
   };
 }
 
@@ -144,6 +151,14 @@ export function weatherAt({ day = 1, hour = 0, seed = 0 } = {}) {
   const wobble = 0.88 + 0.12 * Math.sin((h / WEATHER_BLOCK_HOURS) * Math.PI * 2 + phase);
   state.rain = clamp(state.rain * wobble, 0, 1);
   state.cloud = clamp(state.cloud, 0, 1);
+
+  // One derived condition feeds the label, HUD summary and toast, so a
+  // transition cannot report the incoming block's sky while it still rains.
+  const condition = conditionFor(state.rain, state.cloud);
+  state.id = condition.id;
+  state.label = condition.label;
+  state.skyTint = condition.skyTint;
+  state.storm = condition.id === 'storm';
 
   let wetness = state.rain * 0.72;
   const history = [0.42, 0.24, 0.12, 0.06];
@@ -207,9 +222,15 @@ export function roadSurface(wetness = 0) {
 /** Short line for the HUD, phone and evidence logs. */
 export function weatherSummary(weather) {
   if (!weather) return 'Clear';
-  if (weather.id === 'clear') return `${weather.label} · dry`;
-  if (weather.rain > 0.1) {
-    return `${weather.label} · ${Math.round(weather.rain * 100)}% · roads ${Math.round(weather.wetness * 100)}% wet`;
+  const wet = Math.round((Number(weather.wetness) || 0) * 100);
+  if (weather.rain > RAIN_THRESHOLD) {
+    return `${weather.label} · ${Math.round(weather.rain * 100)}% · roads ${wet}% wet`;
   }
-  return `${weather.label} · roads ${Math.round(weather.wetness * 100)}% wet`;
+  if (wet < 5) return `${weather.label} · dry`;
+  return `${weather.label} · roads ${wet}% wet`;
+}
+
+/** The one toast line for a weather change; uses the same summary text. */
+export function weatherNotice(weather) {
+  return `${weatherSummary(weather)} · Midtown`;
 }

@@ -28,6 +28,7 @@ Branch: `tgg-world/phase-3` · No push, deploy or release in this sprint.
 | `d44149e` | Host-booking audit: all indoor host beats now spoken by the mission giver booked into the room; Crown Offer and The Vault Set giver Rome, Harborline Money giver Skye, Live at The Current host Zara. Host-speaker/giver regression test, three browser replays. 733 suite, build green. |
 | (this batch) | Atmosphere: deterministic weather blocks with transitions, rain streaks, wet-road materials, venue room tone with rain layer, weather-aware pedestrians, Weather effects setting. Browser rain/drive/venue/toggle evidence. 742 suite, build green. |
 | (this batch) | Mobile pass: 360/390/landscape/desktop layout, touch driving, phone, pause and avatar creator. Fixed mission Play targets, phone close/tabs and creator field/chip sizing. 742 suite, build green. |
+| (this batch) | Weather transition status: blended condition now drives label, HUD summary and toast; wet Clear no longer claims dry. Review fixed muted ambience startup. 744 suite, build green. |
 
 ## Day 1 — City traffic system (complete)
 
@@ -1095,3 +1096,28 @@ No physical device, multitouch pinch, iOS Safari or real touch hardware was
 available, so none of those are claimed. Full suite stays **742/742**; build
 exit 0 (`world-Dscj7m8O.js` 604.16 kB / 194.99 kB gzip; `world-DSPDsjvb.css`
 63.29 kB / 13.00 kB gzip).
+
+## Weather transition status (complete)
+
+A block boundary used the incoming block's `id` and `label` while `rain` was
+still blended from the outgoing block. On day 2, seed 17 at 06:00 the world had
+**49% rain** but reported **Clear** in the HUD and toast.
+
+- A single derived condition now drives `id`, `label`, `storm` and `skyTint`
+  from the blended rain/cloud amounts. Rain stays named until it falls below
+  8%; 80% or more is a Storm.
+- `weatherSummary` uses the same 8% threshold. A clear sky with wet roads says
+  **“Clear · roads 32% wet”** instead of **“Clear · dry”**.
+- The transition toast calls `weatherNotice`, which is exactly the HUD summary
+  plus “ · Midtown”, so the two cannot drift apart.
+- Two regression tests cover a real rain-to-dry boundary and sample 40 seeds ×
+  5 days at quarter-hour resolution for label/rain/summary agreement.
+
+Browser evidence at the boundary: 06:00 → **“Rain · 49% · roads 65% wet”**
+with the identical toast; 06:36 → **“Clear · roads 32% wet”** with the same
+toast. No false “Clear” while rain was falling.
+
+Fresh review also found that ambience started while audio was muted never built
+its WebAudio nodes, leaving unmute silent until the next door. The last
+ambience request is now stored and rebuilt on unmute. Full suite **744/744**;
+build exit 0 (`world-XxHcW6hj.js` 604.32 kB / 195.09 kB gzip).

@@ -25,6 +25,7 @@ export function createAudio({ enabled = true } = {}) {
   let ambienceKey = null;
   let rainLevel = 0;
   let latestWeather = null;
+  let ambienceRequest = null;
   let muted = !enabled;
 
   function ensure() {
@@ -156,12 +157,14 @@ export function createAudio({ enabled = true } = {}) {
    * Start the room tone for a place. The key is the venue id, so walking from
    * the diner into the live room rebuilds the bed instead of keeping the street.
    */
-  function startAmbience({ city = true, sceneId = null, venueId = null, weather = null } = {}) {
+  function startAmbience(request = {}) {
+    const { city = true, sceneId = null, venueId = null, weather = null } = request;
+    ambienceRequest = { ...request };
     const resolvedScene = sceneId || (city ? 'scene-district' : 'scene-studio');
     const profile = ambienceFor({ venueId, sceneId: resolvedScene });
-    latestWeather = weather;
+    if (weather) latestWeather = weather;
     if (ambience && ambienceKey === profile.key) {
-      setWeather(weather);
+      setWeather(latestWeather);
       return profile.key;
     }
     const context = ensure();
@@ -329,6 +332,9 @@ export function createAudio({ enabled = true } = {}) {
     setMuted(value) {
       muted = !!value;
       if (master) master.gain.value = muted ? 0 : 0.5;
+      // Audio created while muted never built its nodes. Restore the room bed
+      // on unmute instead of waiting for the next door transition.
+      if (!muted && !ambience && ambienceRequest) startAmbience(ambienceRequest);
     },
     get muted() {
       return muted;

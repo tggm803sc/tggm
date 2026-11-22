@@ -46,7 +46,7 @@ import { createMissionRun, currentStep, dispatchMissionEvent, objectiveProgress 
 import { missionById, sceneById, MISSIONS } from '../data/story.js';
 import { characterById, CHARACTERS } from '../data/cast.js';
 import { INTERIOR_POINTS, day4Beat, day4Choice, day4Completion, day4Mission, isDay4Mission } from '../day4-missions.js';
-import { roadSurface, weatherAt, weatherSummary } from '../weather.js';
+import { roadSurface, weatherAt, weatherNotice, weatherSummary } from '../weather.js';
 
 const PLAYER_RADIUS = 0.42;
 const VAN_RADIUS = 1.45;
@@ -282,7 +282,7 @@ export function createSession({ container, hud, audio, save, callbacks = {} }) {
     applyRoadWetness(weatherFxEnabled ? next.wetness : 0);
     audio.setWeather?.(weatherFxEnabled ? next : { ...next, rain: 0 });
     if (announce && previous?.id !== next.id) {
-      hud.showToast(`${next.label} over Midtown · ${Math.round(next.rain * 100)}% rain`, 3.2);
+      hud.showToast(weatherNotice(next), 3.2);
     }
     return next;
   }
