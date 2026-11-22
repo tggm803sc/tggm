@@ -18,6 +18,108 @@ export const NPC_STATES = Object.values(NPC_STATE);
 
 const TAU = Math.PI * 2;
 
+/** Pair conversations: how close, how long and how often. */
+export const CONVERSATION_RADIUS = 3.4;
+export const CONVERSATION_DURATION = 7;
+export const CONVERSATION_COOLDOWN = 24;
+export const CONVERSATION_MAX_PAIRS = 2;
+
+export function conversationLine(citizen, offset = 0) {
+  const pool = citizen?.barks?.length ? citizen.barks : ['Evening.'];
+  return pool[((citizen?.barksSaid || 0) + offset) % pool.length];
+}
+
+/**
+ * Where a citizen should be standing when the scene loads.
+ *
+ * Inside a work or idle window the crowd starts at its post instead of walking
+ * in from the edge of the map, so the save hour, the sky and the crowd agree.
+ * Walking windows still spread people evenly around their loop.
+ */
+export function initialRouteDistance(route = {}, hour = 12, index = 0) {
+  const points = route.points || [];
+  if (!points.length) return 0;
+  const activity = activityAt(route.schedule || [], hour);
+  const post = activity?.at || route.place;
+  if (post && (activity.state === NPC_STATE.WORK || activity.state === NPC_STATE.IDLE)) {
+    const projection = projectOnRoute(points, post);
+    return projection.along + index * 0.7;
+  }
+  const length = routeLength(points);
+  const count = Math.max(1, route.count || 1);
+  return (length / count) * index;
+}
+
+/**
+ * Pair nearby pedestrians into a short two-way conversation.
+ *
+ * Deterministic for a given clock so a reloaded city gossips the same way.
+ * Conversations are shared objects: both citizens read the same turn list and
+ * only the assigned speaker emits a subtitle line.
+ */
+export function planConversations(
+  citizens = [],
+  {
+    now = 0,
+    radius = CONVERSATION_RADIUS,
+    cooldown = CONVERSATION_COOLDOWN,
+    chance = 0.45,
+    maxPairs = CONVERSATION_MAX_PAIRS,
+    duration = CONVERSATION_DURATION,
+    player = null,
+    playerRadius = 2.6,
+  } = {},
+) {
+  const pairs = [];
+  const ordered = citizens.filter(Boolean).sort((a, b) => String(a.id).localeCompare(String(b.id)));
+  const charged = new Set();
+  for (const citizen of ordered) {
+    if (citizen.conversation && now >= citizen.conversation.until) citizen.conversation = null;
+    if (citizen.conversation) {
+      charged.add(citizen);
+      continue;
+    }
+    if (now - (citizen.chattedAt ?? -Infinity) < cooldown) charged.add(citizen);
+    if (player && citizen.position && Math.hypot(player.x - citizen.position.x, player.z - citizen.position.z) <= playerRadius) {
+      charged.add(citizen);
+    }
+  }
+
+  for (let i = 0; i < ordered.length && pairs.length < maxPairs; i += 1) {
+    const a = ordered[i];
+    if (charged.has(a) || !a.position) continue;
+    for (let j = i + 1; j < ordered.length; j += 1) {
+      const b = ordered[j];
+      if (charged.has(b) || !b.position) continue;
+      const gap = Math.hypot(a.position.x - b.position.x, a.position.z - b.position.z);
+      if (gap > radius) continue;
+      if (chance < 1 && hashSeed(`${a.id}>${b.id}@${Math.floor(now)}`) / 4294967296 > chance) continue;
+      const conversation = {
+        members: { [a.id]: b.id, [b.id]: a.id },
+        startedAt: now,
+        until: now + duration,
+        turnIndex: 0,
+        turns: [
+          { at: now + 0.25, speakerId: a.id, line: conversationLine(a, 0) },
+          { at: now + 2.4, speakerId: b.id, line: conversationLine(b, 1) },
+          { at: now + 4.4, speakerId: a.id, line: conversationLine(a, 2) },
+        ],
+      };
+      a.conversation = conversation;
+      b.conversation = conversation;
+      a.chattedAt = now;
+      b.chattedAt = now;
+      a.state = NPC_STATE.TALK;
+      b.state = NPC_STATE.TALK;
+      charged.add(a);
+      charged.add(b);
+      pairs.push({ a: a.id, b: b.id });
+      break;
+    }
+  }
+  return pairs;
+}
+
 export function wrapHour(hour) {
   const value = Number(hour);
   if (!Number.isFinite(value)) return 0;
@@ -155,6 +257,12 @@ export function stepCitizen(
   // Player proximity wins over the schedule: people look up when you get close.
   const toPlayer = player ? Math.hypot(player.x - citizen.position.x, player.z - citizen.position.z) : Infinity;
   if (player && toPlayer <= talkRadius) {
+    if (citizen.conversation) {
+      // Walking up to two people ends their chat; the partner releases on its
+      // next tick because the shared deadline has passed.
+      citizen.conversation.until = Math.min(citizen.conversation.until, now);
+      citizen.conversation = null;
+    }
     citizen.state = NPC_STATE.TALK;
     citizen.yaw = Math.atan2(player.x - citizen.position.x, player.z - citizen.position.z);
     citizen.stateTime += dt;
@@ -167,8 +275,39 @@ export function stepCitizen(
     return { state: citizen.state, greeting };
   }
 
+  // Two pedestrians talking to each other: hold position, face the partner
+  // and emit one subtitle line per scheduled turn.
+  if (citizen.conversation) {
+    const chat = citizen.conversation;
+    const partnerId = chat.members?.[citizen.id];
+    const partner = nearby.find((other) => other.id === partnerId);
+    if (!partner || now >= chat.until) {
+      citizen.conversation = null;
+    } else {
+      citizen.state = NPC_STATE.TALK;
+      citizen.stateTime += dt;
+      const dx = partner.position.x - citizen.position.x;
+      const dz = partner.position.z - citizen.position.z;
+      if (Math.hypot(dx, dz) > 0.001) citizen.yaw = Math.atan2(dx, dz);
+      citizen.position = settle(citizen.position, van, obstacles);
+      const turn = chat.turns[chat.turnIndex];
+      if (turn && turn.speakerId === citizen.id && now >= turn.at) {
+        chat.turnIndex += 1;
+        citizen.barksSaid += 1;
+        citizen.talkedAt = now;
+        greeting = { speaker: citizen.name, line: turn.line, listener: partner.name };
+      }
+      return { state: citizen.state, greeting };
+    }
+  }
+
   if (activity.state === NPC_STATE.WORK || activity.state === NPC_STATE.IDLE) {
-    const anchor = activity.at || citizen.anchor || citizen.position;
+    const base = activity.at || citizen.anchor || citizen.position;
+    // Each worker stands a little off the exact door point so a shift crowd
+    // forms a group of people rather than one overlapping body.
+    const anchor = citizen.standOffset
+      ? { x: base.x + citizen.standOffset.x, z: base.z + citizen.standOffset.z }
+      : base;
     citizen.state = activity.state;
     citizen.stateTime += dt;
     citizen.anchorPoint = anchor;
@@ -281,7 +420,13 @@ export function createCitizen({
     anchor: anchor || (route[0] ? { x: route[0].x, z: route[0].z } : { x: 0, z: 0 }),
     yaw: start.heading,
     baseYaw: start.heading,
+    standOffset: {
+      x: Math.cos((hashSeed(`${id}:stand`) % 360) * (Math.PI / 180)) * 0.55,
+      z: Math.sin((hashSeed(`${id}:stand`) % 360) * (Math.PI / 180)) * 0.55,
+    },
     talkedAt: -Infinity,
+    chattedAt: -Infinity,
+    conversation: null,
     barksSaid: 0,
   };
   return citizen;
@@ -296,5 +441,11 @@ export function citizenSnapshot(citizen) {
     state: citizen.state,
     position: { x: Number(citizen.position.x.toFixed(2)), z: Number(citizen.position.z.toFixed(2)) },
     yaw: Number(citizen.yaw.toFixed(2)),
+    conversation: citizen.conversation
+      ? {
+          partnerId: citizen.conversation.members?.[citizen.id] || null,
+          until: Number(citizen.conversation.until.toFixed(2)),
+        }
+      : null,
   };
 }

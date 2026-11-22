@@ -9,7 +9,7 @@ import * as THREE from 'three';
 import { sampleLoop } from '../data/district.js';
 import { animateAvatar, box, castAvatarConfig, makeAvatar, material } from './meshes.js';
 import { CHARACTERS } from '../data/cast.js';
-import { citizenSnapshot, createCitizen, stepCitizen } from '../npc-ai.js';
+import { citizenSnapshot, createCitizen, initialRouteDistance, planConversations, stepCitizen } from '../npc-ai.js';
 
 function makeCar(color, { taxi = false } = {}) {
   const group = new THREE.Group();
@@ -55,7 +55,7 @@ const CIVILIAN_NAMES = [
   'Kit Vance',
 ];
 
-export function createTraffic({ scene, lanes = [], routes = [], density = 1 } = {}) {
+export function createTraffic({ scene, lanes = [], routes = [], density = 1, hour = 21 } = {}) {
   const cars = [];
   const peds = [];
   const root = new THREE.Group();
@@ -80,7 +80,6 @@ export function createTraffic({ scene, lanes = [], routes = [], density = 1 } = 
   const avatarPool = CHARACTERS.filter((character) => character.id !== 'maya-osei' && character.id !== 'zara-kade');
   routes.forEach((route, routeIndex) => {
     const count = Math.max(1, Math.round((route.count || 1) * Math.max(0.5, density)));
-    const length = sampleLoop(route.points, 0)?.length || 1;
     for (let i = 0; i < count; i += 1) {
       const character = avatarPool[(routeIndex * 2 + i) % avatarPool.length] || CHARACTERS[0];
       const citizen = createCitizen({
@@ -89,7 +88,7 @@ export function createTraffic({ scene, lanes = [], routes = [], density = 1 } = 
         role: route.label || character.role || 'Local',
         route: route.points,
         speed: (route.speed || 1.2) * (0.92 + i * 0.06),
-        distance: (length / count) * i + routeIndex * 3.1,
+        distance: initialRouteDistance(route, hour, i),
         schedule: route.schedule || [],
         barks: route.barks || [],
         anchor: route.place || null,
@@ -102,12 +101,20 @@ export function createTraffic({ scene, lanes = [], routes = [], density = 1 } = 
   });
 
   let time = 0;
+  let pairTimer = 0;
 
   function update(delta, context = {}) {
     time += delta;
     const hour = context.hour ?? 21;
     const obstacles = context.obstacles || [];
     const others = peds.map((ped) => ped.citizen);
+    // Look for new sidewalk conversations a few times a second. Pairing is
+    // deterministic and shared, so both pedestrians stop and face each other.
+    pairTimer += delta;
+    if (pairTimer >= 0.75) {
+      pairTimer = 0;
+      planConversations(others, { now: time, player: context.player || null });
+    }
     cars.forEach((car) => {
       car.distance += car.speed * delta;
       const point = sampleLoop(car.points, car.distance);
@@ -160,7 +167,11 @@ export function createTraffic({ scene, lanes = [], routes = [], density = 1 } = 
     update,
     dispose,
     get count() {
-      return { cars: cars.length, peds: peds.length };
+      return {
+        cars: cars.length,
+        peds: peds.length,
+        chatting: peds.filter((ped) => ped.citizen.conversation).length,
+      };
     },
     snapshot() {
       return peds.map((ped) => citizenSnapshot(ped.citizen));

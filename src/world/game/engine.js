@@ -5,6 +5,9 @@
  * number: shadows, pixel ratio, draw distance and prop density differ.
  */
 import * as THREE from 'three';
+import { TIME_OF_DAY, lightingAtHour } from '../lighting.js';
+
+export { TIME_OF_DAY };
 
 export const PERFORMANCE_PROFILES = {
   pc: {
@@ -36,56 +39,10 @@ export const PERFORMANCE_PROFILES = {
 };
 
 /**
- * Time-of-day presets. Night is the authored default; day and dusk are real
- * lighting states, not a CSS filter, so shadows and fog move with the sun.
+ * Lighting presets live in `world/lighting.js`, where the city clock blends
+ * them. Night is the authored default; day and dusk are real lighting states,
+ * not a CSS filter, so shadows and fog move with the sun.
  */
-export const TIME_OF_DAY = {
-  night: {
-    label: 'Night',
-    sky: '#0e1622',
-    fog: '#141c27',
-    hemiSky: '#9db4d4',
-    hemiGround: '#2c241e',
-    hemiIntensity: 1.7,
-    ambient: '#5d6d84',
-    ambientIntensity: 0.6,
-    moon: '#c9d6ff',
-    moonIntensity: 1.9,
-    moonPosition: [-40, 60, 30],
-    exposure: 1.25,
-    fogScale: 1,
-  },
-  dusk: {
-    label: 'Dusk',
-    sky: '#2a2436',
-    fog: '#3a3242',
-    hemiSky: '#c79a86',
-    hemiGround: '#3a2b2a',
-    hemiIntensity: 1.55,
-    ambient: '#6b5566',
-    ambientIntensity: 0.4,
-    moon: '#ffb589',
-    moonIntensity: 2.2,
-    moonPosition: [-80, 26, 12],
-    exposure: 1.05,
-    fogScale: 1.1,
-  },
-  day: {
-    label: 'Day',
-    sky: '#8fb4d6',
-    fog: '#a8bfd4',
-    hemiSky: '#d6e6f7',
-    hemiGround: '#8a7c66',
-    hemiIntensity: 3.1,
-    ambient: '#b9cde0',
-    ambientIntensity: 0.95,
-    moon: '#fff6e2',
-    moonIntensity: 4.2,
-    moonPosition: [-60, 110, 40],
-    exposure: 1.05,
-    fogScale: 1.4,
-  },
-};
 
 export function detectProfile() {
   const coarse = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
@@ -168,10 +125,7 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
   window.addEventListener('orientationchange', resize);
   resize();
 
-  function applyTimeOfDay(mode) {
-    const id = TIME_OF_DAY[mode] ? mode : 'night';
-    const preset = TIME_OF_DAY[id];
-    activeTimeOfDay = id;
+  function applyPreset(preset) {
     const lift = settings.id === 'mobile' ? 1.55 : 1;
     hemi.color.set(preset.hemiSky);
     hemi.groundColor.set(preset.hemiGround);
@@ -187,7 +141,25 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
     scene.fog.far = far;
     scene.fog.near = far * 0.42;
     renderer.toneMappingExposure = preset.exposure;
+  }
+
+  function applyTimeOfDay(mode) {
+    const id = TIME_OF_DAY[mode] ? mode : 'night';
+    const preset = TIME_OF_DAY[id];
+    activeTimeOfDay = id;
+    applyPreset(preset);
     return { id, ...preset };
+  }
+
+  /**
+   * Drive the whole lighting rig from the in-game clock. Called by the session
+   * as `cityHour` advances, so the sky agrees with NPC schedules.
+   */
+  function applyHour(hour) {
+    const lit = lightingAtHour(hour);
+    activeTimeOfDay = lit.mode;
+    applyPreset(lit);
+    return lit;
   }
 
   function applyProfile(nextProfile) {
@@ -263,6 +235,7 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
     },
     applyProfile,
     applyTimeOfDay,
+    applyHour,
     resize,
     stop() {
       running = false;

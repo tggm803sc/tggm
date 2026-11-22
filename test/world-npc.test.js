@@ -5,6 +5,8 @@ import {
   activityAt,
   citizenSnapshot,
   createCitizen,
+  initialRouteDistance,
+  planConversations,
   routeLength,
   sampleRoute,
   separationFor,
@@ -138,6 +140,98 @@ test('named characters keep persistent identities and schedules', () => {
     assert.equal(activityAt(npc.schedule, NIGHT).state, NPC_STATE.WORK);
     assert.ok(npc.lines.idle && npc.lines.near);
   }
+});
+
+function standingCitizen(id, x, z, seed = 0) {
+  const route = PED_ROUTES[2];
+  const citizen = createCitizen({
+    id,
+    name: id,
+    route: route.points,
+    speed: route.speed,
+    schedule: route.schedule,
+    barks: route.barks,
+    anchor: route.place,
+    seed,
+  });
+  citizen.position = { x, z };
+  return citizen;
+}
+
+test('the save hour starts the crowd at work or on the street', () => {
+  const route = PED_ROUTES[0];
+  for (const index of [0, 1]) {
+    const start = initialRouteDistance(route, NIGHT, index);
+    const point = sampleRoute(route.points, start);
+    const gap = Math.hypot(point.x - route.place.x, point.z - route.place.z);
+    assert.ok(gap < 1.5, `worker ${index} starts ${gap.toFixed(2)} m from the door`);
+  }
+  const dayStart = initialRouteDistance(route, 12, 0);
+  const dayPoint = sampleRoute(route.points, dayStart);
+  assert.ok(Math.hypot(dayPoint.x - route.place.x, dayPoint.z - route.place.z) > 5, 'daytime walkers start on their loop');
+});
+
+test('nearby pedestrians pair up and take turns talking', () => {
+  const a = standingCitizen('ava', 0, 0);
+  const b = standingCitizen('ben', 1.2, 0);
+  const pairs = planConversations([a, b], { now: 0, chance: 1 });
+  assert.deepEqual(pairs, [{ a: 'ava', b: 'ben' }]);
+  assert.equal(citizenSnapshot(a).conversation.partnerId, 'ben');
+  assert.equal(citizenSnapshot(b).conversation.partnerId, 'ava');
+  assert.equal(a.state, NPC_STATE.TALK);
+
+  const heard = [];
+  let facing = null;
+  for (let step = 0; step < 80; step += 1) {
+    const now = step / 10;
+    for (const [citizen, partner] of [[a, b], [b, a]]) {
+      const result = stepCitizen(citizen, { delta: 0.1, hour: 12, others: [a, b], now });
+      if (result.greeting) heard.push(result.greeting);
+    }
+    if (step === 2) facing = { a: a.yaw, b: b.yaw };
+  }
+
+  assert.ok(heard.length >= 3, `expected a three-line exchange, heard ${heard.length}`);
+  assert.equal(heard[0].speaker, 'ava');
+  assert.equal(heard[1].speaker, 'ben');
+  assert.equal(heard[2].speaker, 'ava');
+  assert.ok(heard.every((line) => line.line && line.listener));
+  assert.notEqual(heard[0].line, heard[1].line);
+  assert.ok(Math.abs(facing.a - Math.PI / 2) < 0.2, 'the first speaker faces the second');
+  assert.ok(Math.abs(facing.b + Math.PI / 2) < 0.2, 'the second speaker faces the first');
+
+  // After the conversation window the pair returns to its schedule.
+  const later = stepCitizen(a, { delta: 0.1, hour: 12, others: [a, b], now: 9 });
+  assert.equal(later.state, NPC_STATE.WALK);
+  assert.equal(a.conversation, null);
+});
+
+test('pair conversations respect cooldown and distance', () => {
+  const a = standingCitizen('cal', 0, 0);
+  const b = standingCitizen('dee', 1, 0);
+  assert.equal(planConversations([a, b], { now: 0, chance: 1 }).length, 1);
+  assert.equal(planConversations([a, b], { now: 8, chance: 1 }).length, 0, 'cooldown blocks a repeat');
+  assert.equal(planConversations([a, b], { now: 25, chance: 1 }).length, 1, 'the pair can talk again later');
+
+  const far = standingCitizen('eve', 40, 0);
+  const other = standingCitizen('fay', 60, 0);
+  assert.equal(planConversations([far, other], { now: 60, chance: 1 }).length, 0, 'distant walkers never pair');
+});
+
+test('walking up to a chatting pair ends their conversation', () => {
+  const a = standingCitizen('gus', 0, 0);
+  const b = standingCitizen('hal', 1.1, 0);
+  planConversations([a, b], { now: 0, chance: 1 });
+
+  const player = { x: a.position.x + 0.4, z: a.position.z };
+  const greeted = stepCitizen(a, { delta: 0.1, hour: 12, player, others: [a, b], now: 0.2 });
+  assert.equal(greeted.state, NPC_STATE.TALK);
+  assert.ok(greeted.greeting, 'the player gets a greeting instead');
+  assert.equal(a.conversation, null);
+
+  const partner = stepCitizen(b, { delta: 0.1, hour: 12, others: [a, b], now: 0.3 });
+  assert.equal(partner.state, NPC_STATE.WALK);
+  assert.equal(b.conversation, null);
 });
 
 test('route sampling closes the loop and snapshots stay serialisable', () => {

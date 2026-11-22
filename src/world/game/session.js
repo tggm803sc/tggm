@@ -81,6 +81,7 @@ export function createSession({ container, hud, audio, save, callbacks = {} }) {
   let payDialogueShown = false;
   let traffic = null;
   let cityHour = 23;
+  let lightingAccumulator = 0;
   let discovered = new Set();
   const ambientTalkAt = new Map();
   let tutorialStage = 0;
@@ -166,6 +167,10 @@ export function createSession({ container, hud, audio, save, callbacks = {} }) {
     tutorialStage = 0;
     mode = 'foot';
     cityHour = ((Number(save?.world?.hour ?? 23) % 24) + 24) % 24;
+    lightingAccumulator = 0;
+    // The sky follows the saved clock from the first frame, even before the
+    // player moves or a preset is chosen.
+    engine.applyHour?.(cityHour);
     const framing = defaultFraming(sceneId);
     orbitYaw = framing.yaw;
     orbitPitch = framing.pitch;
@@ -186,6 +191,7 @@ export function createSession({ container, hud, audio, save, callbacks = {} }) {
         lanes: sceneInfo.traffic.lanes,
         routes: sceneInfo.traffic.routes,
         density: sceneInfo.traffic.density ?? engine.settings.propDensity,
+        hour: cityHour,
       });
     }
 
@@ -1026,6 +1032,13 @@ export function createSession({ container, hud, audio, save, callbacks = {} }) {
     elapsed += delta;
     // One in-game hour every 24 seconds, so schedules visibly change.
     cityHour = (cityHour + delta / 24) % 24;
+    // Re-blend the lighting as the clock moves (twice a second), so dawn and
+    // dusk arrive with the schedules instead of snapping on a preset.
+    lightingAccumulator += delta;
+    if (lightingAccumulator >= 0.5) {
+      lightingAccumulator = 0;
+      engine.applyHour?.(cityHour);
+    }
     if (run?.status === 'active') missionElapsed += delta;
     hudAccumulator += delta;
     if (hudAccumulator > 0.2) {
@@ -1088,8 +1101,13 @@ export function createSession({ container, hud, audio, save, callbacks = {} }) {
       hud.showToast(`Graphics profile: ${profileId === 'mobile' ? 'Mobile performance' : profileId === 'pc' ? 'PC cinematic' : 'Auto'}.`, 3);
     },
     setTimeOfDay(mode) {
-      const applied = engine.applyTimeOfDay?.(mode);
-      hud.showToast(`Time of day: ${applied?.label || 'Night'}.`, 2.6);
+      // The clock is the single source of truth: choosing a time jumps the
+      // city clock, so the sky and the NPC schedules cannot disagree.
+      const hour = mode === 'day' ? 12 : mode === 'dusk' ? 18.5 : 22;
+      cityHour = hour;
+      lightingAccumulator = 0;
+      const applied = engine.applyHour?.(hour) || engine.applyTimeOfDay?.(mode);
+      hud.showToast(`City clock ${String(Math.floor(hour)).padStart(2, '0')}:${hour % 1 ? '30' : '00'} · ${applied?.label || 'Night'}.`, 2.6);
     },
     setSettings(patch) {
       if (patch.profile) this.applyProfile(patch.profile);
@@ -1132,6 +1150,8 @@ export function createSession({ container, hud, audio, save, callbacks = {} }) {
     /** QA hook: jump the city clock to an hour so schedules can be checked. */
     debugSetHour(hour) {
       cityHour = ((Number(hour) % 24) + 24) % 24;
+      lightingAccumulator = 0;
+      engine.applyHour?.(cityHour);
       return cityHour;
     },
     /** QA hook: face the player so camera evidence can frame a target. */
@@ -1151,6 +1171,8 @@ export function createSession({ container, hud, audio, save, callbacks = {} }) {
         van: { x: Number(vanState.x.toFixed(2)), z: Number(vanState.z.toFixed(2)), speed: Number(vanState.speed.toFixed(2)) },
         traffic: traffic?.count || null,
         hour: Number(cityHour.toFixed(2)),
+        timeOfDay: engine.timeOfDay,
+        sky: `#${engine.scene.background.getHexString()}`,
         perf: engine.stats,
         citizens: traffic?.snapshot?.().slice(0, 6) || null,
         markers: sceneInfo?.map?.markers?.length || 0,
