@@ -42,6 +42,7 @@ import { createVehicleState, resolveObstacles, speedKmh, stepVehicle, withinRadi
 import { createMissionRun, currentStep, dispatchMissionEvent, objectiveProgress } from '../mission-state.js';
 import { missionById, sceneById, MISSIONS } from '../data/story.js';
 import { characterById, CHARACTERS } from '../data/cast.js';
+import { INTERIOR_POINTS, day4Beat, day4Choice, day4Completion, day4Mission, isDay4Mission } from '../day4-missions.js';
 
 const PLAYER_RADIUS = 0.42;
 const VAN_RADIUS = 1.45;
@@ -50,6 +51,11 @@ const PAR_SECONDS = 480;
 const SCENE_FOR_MISSION = {
   'm1-02-the-room': 'scene-studio',
   'm1-03-play-it-for-the-city': 'scene-district',
+  'm1-04-first-drop': 'scene-venue-the-vault',
+  'm2-01-crown-offer': 'scene-venue-the-vault',
+  'm2-02-the-vault-set': 'scene-venue-the-vault',
+  'm2-03-harborline-money': 'scene-venue-the-current',
+  'm2-04-flats-invite': 'scene-district',
 };
 
 function distance(a, b) {
@@ -100,6 +106,7 @@ export function createSession({ container, hud, audio, save, callbacks = {} }) {
   let breathing = 0;
   let lastPrompt = '';
   let introShown = false;
+  let beatDialogueShown = new Set();
   let cargoDialogueShown = false;
   let studioDialogueShown = false;
   let districtDialogueShown = false;
@@ -221,6 +228,7 @@ export function createSession({ container, hud, audio, save, callbacks = {} }) {
     studioDialogueShown = false;
     districtDialogueShown = false;
     payDialogueShown = false;
+    beatDialogueShown = new Set();
     discovered = new Set();
     trafficHits = 0;
     touchingCar = false;
@@ -246,6 +254,19 @@ export function createSession({ container, hud, audio, save, callbacks = {} }) {
 
     spawnPlayer(save.profile.avatar);
     spawnNpcs();
+    // A Day 4 mission starts inside its venue; the street is where stepping
+    // out returns you, and the run survives because swapScene keeps it.
+    if (isDay4Mission(missionId) && sceneInfo.venue) {
+      const venue = sceneInfo.venue;
+      outside = {
+        sceneId: 'scene-district',
+        player: { x: venue.entrance.x, z: venue.entrance.z + 2.2, heading: Math.PI },
+        vanState: null,
+        missionElapsed: 0,
+        cityHour,
+        orbitYaw: 0,
+      };
+    }
 
     mission = missionById(missionId);
     currentMissionId = missionId;
@@ -264,7 +285,9 @@ export function createSession({ container, hud, audio, save, callbacks = {} }) {
     );
     hud.setTimer(0, mission?.timeLimitSeconds || PAR_SECONDS);
     drawMap();
-    if (sceneId === 'scene-studio') {
+    if (isDay4Mission(missionId)) {
+      hud.showTutorial('Mission active · the ring marks your objective · E to interact · P for the phone', 8);
+    } else if (sceneId === 'scene-studio') {
       hud.showTutorial('WASD to walk. Approach Maya, then press E to talk.', 7);
     } else if (sceneId === 'scene-district') {
       hud.showTutorial('Walk to the van (WASD, Shift to run) · E to get in · drive to The Neon Room', 8);
@@ -543,6 +566,16 @@ export function createSession({ container, hud, audio, save, callbacks = {} }) {
 
   function objectivePoint() {
     if (!run) return null;
+    if (isDay4Mission(currentMissionId)) {
+      const beat = day4Beat(currentMissionId, currentStep(run)?.objectiveId);
+      if (!beat) return null;
+      if (sceneInfo?.venue) {
+        const point = day4Point(beat);
+        return point ? { x: point.x, z: point.z, label: point.label } : null;
+      }
+      const trigger = sceneInfo?.triggers?.[beat.point];
+      return trigger ? { x: trigger.x, z: trigger.z, label: beat.prompt } : null;
+    }
     const step = currentStep(run)?.objectiveId;
     if (!step) return null;
     const label = run.steps?.find((entry) => entry.objectiveId === step)?.label || mission?.title || 'Objective';
@@ -651,6 +684,12 @@ export function createSession({ container, hud, audio, save, callbacks = {} }) {
    * the save layer's job through `callbacks.onPhone`.
    */
   function phoneAction(action, payload = {}) {
+    if (action === 'startMission') {
+      if (!payload.missionId || !missionById(payload.missionId)) return;
+      hud.togglePhone(false);
+      start(payload.missionId);
+      return;
+    }
     if (action === 'retrieveVehicle') {
       retrieveVehicle();
       return;
@@ -681,16 +720,51 @@ export function createSession({ container, hud, audio, save, callbacks = {} }) {
       save = updated;
       hud.setSave(save);
     }
+    // A "call Maya" objective advances when the player actually calls her.
+    if (action === 'call' && run?.status === 'active' && isDay4Mission(currentMissionId)) {
+      const beat = day4Beat(currentMissionId, currentStep(run)?.objectiveId);
+      if (beat?.kind === 'call' && beat.contactId === payload.contactId) {
+        completeBeat(beat);
+        return;
+      }
+    }
     syncPhone();
   }
 
   function tapInteract() {
     interactPressed = true;
+    // A tap is a deliberate action on this beat, so act now instead of hoping
+    // the next frame still sees the press.
+    if (isDay4Mission(currentMissionId) && sceneInfo?.venue && run?.status === 'active' && !hud.dialogueOpen) {
+      const beat = day4Beat(currentMissionId, currentStep(run)?.objectiveId);
+      if (beat?.kind === 'talk') {
+        const point = day4Point(beat);
+        if (point && distance(player, point) <= point.radius) {
+          runBeatDialogue(beat);
+          return true;
+        }
+      }
+    }
     return true;
   }
 
   function placeRings() {
     if (!sceneInfo?.rings) return;
+    if (isDay4Mission(currentMissionId)) {
+      const step = currentStep(run)?.objectiveId;
+      const beat = day4Beat(currentMissionId, step);
+      const rings = sceneInfo.rings;
+      Object.values(rings).forEach((ring) => { ring.visible = false; });
+      if (rings.exit) rings.exit.visible = true;
+      if (beat && sceneInfo.venue && rings.activity) {
+        const point = day4Point(beat) || INTERIOR_POINTS.stage;
+        rings.activity.position.set(point.x, 0, point.z);
+        rings.activity.visible = true;
+      }
+      if (beat && step === 'meet-crew' && rings.pickup) rings.pickup.visible = true;
+      if (beat && step === 'run-route' && rings.delivery) rings.delivery.visible = true;
+      return;
+    }
     const step = currentStep(run)?.objectiveId;
     const rings = sceneInfo.rings;
     if (rings.pickup) rings.pickup.visible = ['drive-cargo', 'load-cargo'].includes(step);
@@ -716,12 +790,25 @@ export function createSession({ container, hud, audio, save, callbacks = {} }) {
   }
 
   function sceneLabel() {
+    if (isDay4Mission(currentMissionId)) {
+      const venue = venueById(day4Mission(currentMissionId)?.venueId);
+      return venue ? venue.name : 'Midtown';
+    }
     if (currentMissionId === 'm1-03-play-it-for-the-city') return 'Midtown';
     if (currentMissionId === 'm1-02-the-room') return 'Studio Row';
     return 'The Runway';
   }
 
   function objectiveMarker() {
+    if (isDay4Mission(currentMissionId)) {
+      const beat = day4Beat(currentMissionId, currentStep(run)?.objectiveId);
+      if (!beat) return null;
+      if (sceneInfo?.venue) {
+        const point = day4Point(beat);
+        return point ? { x: point.x, z: point.z, label: point.label } : null;
+      }
+      return sceneInfo?.triggers?.[beat.point] || null;
+    }
     const step = currentStep(run)?.objectiveId;
     if (!sceneInfo?.triggers) return null;
     const targets = {
@@ -754,6 +841,186 @@ export function createSession({ container, hud, audio, save, callbacks = {} }) {
     });
   }
 
+  // ---------------------------------------------------------- day 4 beats ---
+
+  /**
+   * The venue host is the person you talk to during a mission, so the mission
+   * forces them onto the floor even outside the venue's public hours.
+   */
+  function ensureMissionHost() {
+    const venue = sceneInfo?.venue;
+    if (!venue) return;
+    if (npcs.some((npc) => npc.data.id === venue.npc.id)) return;
+    if (sceneInfo.npcs?.length) npcs = [...npcs, makeNpc(sceneInfo.npcs[0])];
+  }
+
+  /** Where this beat happens: a room point or the live host position. */
+  function day4Point(beat) {
+    const venue = sceneInfo?.venue;
+    if (!beat || !venue) return null;
+    if (beat.point === 'host') {
+      const host = npcs.find((npc) => npc.data.id === venue.npc.id);
+      if (!host) return null;
+      return { x: host.data.position.x, z: host.data.position.z, radius: INTERIOR_POINTS.host.radius, label: host.data.name };
+    }
+    const point = INTERIOR_POINTS[beat.point] || INTERIOR_POINTS.stage;
+    return { x: point.x, z: point.z, radius: point.radius, label: point.label };
+  }
+
+  function completeBeat(beat) {
+    audio.blip(760, 0.1, 'triangle', 0.1);
+    const result = dispatch({ type: beat.event });
+    if (beat.tutorial) hud.showTutorial(beat.tutorial, 7);
+    return result;
+  }
+
+  /** Play a beat's dialogue, record the choice, then advance the objective. */
+  async function runBeatDialogue(beat) {
+    if (hud.dialogueOpen || !run || !beat) return;
+    const choice = await hud.playDialogue({
+      lines: (beat.lines || []).map((entry) => ({ speakerId: entry.speakerId, line: entry.line })),
+      branch: beat.branch
+        ? { id: `${currentMissionId}-${beat.objectiveId}`, prompt: beat.branch.prompt, options: beat.branch.options }
+        : null,
+      speakerFor: speakerName,
+    });
+    if (choice) dispatch({ type: 'choose', choiceId: choice });
+    completeBeat(beat);
+  }
+
+  function day4InteriorObjectives(delta) {
+    const venue = sceneInfo?.venue;
+    if (!venue || mode !== 'foot') return;
+    ensureMissionHost();
+    if (distance(player, venue.exit) <= venue.exit.radius) {
+      setPrompt(`Press E to step outside · ${mission?.title || 'the mission'} stays active`);
+      if (interactPressed) leaveVenue();
+      return;
+    }
+    const beat = day4Beat(currentMissionId, currentStep(run)?.objectiveId);
+    if (!beat) {
+      setPrompt(null);
+      return;
+    }
+    const point = day4Point(beat);
+    if (!point) {
+      setPrompt(beat.away || beat.prompt);
+      return;
+    }
+    const near = distance(player, point) <= point.radius;
+
+    if (beat.kind === 'hold') {
+      if (!near) {
+        holdProgress = 0;
+        setPrompt(beat.away);
+        return;
+      }
+      setPrompt(beat.prompt, holdProgress);
+      if (interactHeld) {
+        holdProgress += delta / (beat.seconds || HOLD_SECONDS);
+        if (holdProgress >= 1) {
+          holdProgress = 0;
+          completeBeat(beat);
+        }
+      } else {
+        holdProgress = Math.max(0, holdProgress - delta * 1.4);
+      }
+      return;
+    }
+    if (beat.kind === 'walk') {
+      if (near) {
+        completeBeat(beat);
+        return;
+      }
+      setPrompt(beat.prompt);
+      return;
+    }
+    if (!near) {
+      setPrompt(beat.away || beat.prompt);
+      return;
+    }
+    if (beat.kind === 'perform') {
+      setPrompt(beat.prompt);
+      if (interactPressed) openSequencer({ live: true });
+      return;
+    }
+    if (beat.kind === 'console') {
+      setPrompt(beat.prompt);
+      if (interactPressed) openSequencer({ onSaved: () => completeBeat(beat) });
+      return;
+    }
+    if (beat.kind === 'talk') {
+      setPrompt(beat.prompt);
+      if (interactPressed) runBeatDialogue(beat);
+      return;
+    }
+    setPrompt(beat.prompt);
+  }
+
+  function day4DistrictObjectives() {
+    const def = day4Mission(currentMissionId);
+    const step = currentStep(run)?.objectiveId;
+    const beat = day4Beat(currentMissionId, step);
+    // Missions staged inside a venue: the street only offers the way back in.
+    if (def?.venueId) {
+      const venue = venueById(def.venueId);
+      const door = nearestVenueDoor();
+      if (mode === 'foot' && door && venue) {
+        if (door.id === venue.id) {
+          setPrompt(`Press E to go back into ${venue.name} · ${mission?.title || 'mission'}`);
+          if (interactPressed) enterVenue(venue.id);
+        } else {
+          setPrompt(`${door.name} can wait · ${venue.name} is where the mission is`);
+        }
+        return;
+      }
+      ambientNpcTalk();
+      return;
+    }
+    if (!beat) {
+      ambientNpcTalk();
+      return;
+    }
+    if (beat.objectiveId === 'reach-flats') {
+      if (mode === 'vehicle') {
+        dispatch({ type: 'enter-vehicle' });
+        return;
+      }
+      if (vanState && distance(player, vanState) <= 4.6) {
+        setPrompt('Press E to take the van');
+        if (interactPressed) {
+          enterVehicle();
+          dispatch({ type: 'enter-vehicle' });
+          if (beat.tutorial) hud.showTutorial(beat.tutorial, 7);
+        }
+      } else {
+        setPrompt(beat.away);
+      }
+      return;
+    }
+    syncPlayerToVan();
+    const target = sceneInfo?.triggers?.[beat.point];
+    if (!target) return;
+    if (mode === 'vehicle') {
+      const arrived = withinRadius(vanState, target, target.radius);
+      setPrompt(arrived ? null : `${beat.prompt} · ${Math.round(distance(vanState, target))} m`);
+      if (!arrived) return;
+      if (beat.lines && beat.branch && !beatDialogueShown.has(beat.objectiveId)) {
+        beatDialogueShown.add(beat.objectiveId);
+        runBeatDialogue(beat);
+        return;
+      }
+      completeBeat(beat);
+      return;
+    }
+    if (vanState && distance(player, vanState) <= 4.6) {
+      setPrompt('Press E to get back in the van');
+      if (interactPressed) enterVehicle();
+    } else {
+      setPrompt('Get back in the van to finish the run');
+    }
+  }
+
   // -------------------------------------------------------------- mission ---
 
   function dispatch(event) {
@@ -768,6 +1035,20 @@ export function createSession({ container, hud, audio, save, callbacks = {} }) {
     run = result.run;
     hud.setMission(mission, run);
     placeRings();
+    if (event.type === 'choose') {
+      const option = day4Choice(currentMissionId, event.choiceId);
+      const updated = callbacks.onMissionDecision?.({
+        missionId: currentMissionId,
+        choiceId: event.choiceId,
+        effects: option?.effects || {},
+      });
+      if (updated) {
+        save = updated;
+        hud.setSave(save);
+      }
+      if (option?.effects?.note) hud.showToast(option.effects.note, 4.2);
+      syncPhone();
+    }
     (result.dialogue || []).forEach((entry) => {
       if (entry.type === 'objective') {
         hud.showToast(`Objective: ${entry.label}`, 3.4);
@@ -815,6 +1096,17 @@ export function createSession({ container, hud, audio, save, callbacks = {} }) {
         onSecondary: () => start('m1-03-play-it-for-the-city'),
       },
     };
+    const finishedDay4 = isDay4Mission(currentMissionId) ? day4Completion(currentMissionId, run.choiceId) : null;
+    if (finishedDay4) {
+      variants[currentMissionId] = {
+        subtitle: finishedDay4.subtitle,
+        rows: finishedDay4.rows,
+        primaryLabel: 'Back to the main menu',
+        onPrimary: () => callbacks.onExit?.(),
+        secondaryLabel: 'Replay mission',
+        onSecondary: () => start(currentMissionId),
+      };
+    }
     const variant = variants[currentMissionId] || {
       rows: [],
       primaryLabel: 'Continue',
@@ -1482,7 +1774,7 @@ export function createSession({ container, hud, audio, save, callbacks = {} }) {
     hud.showTutorial('Open the console and program the eight-bar loop.', 7);
   }
 
-  function openSequencer({ live = false, venue = null } = {}) {
+  function openSequencer({ live = false, venue = null, onSaved = null } = {}) {
     if (sequencerOpen || completed) return;
     sequencerOpen = true;
     const previous = save.releases?.[save.releases.length - 1];
@@ -1503,7 +1795,9 @@ export function createSession({ container, hud, audio, save, callbacks = {} }) {
       onSave: (payload) => {
         callbacks.onRelease?.(live ? { ...payload, title: payload.title || 'Neon Room — Live Set' } : payload);
         sequencerOpen = false;
-        if (venue) {
+        if (onSaved) {
+          onSaved(payload);
+        } else if (venue) {
           const result = applyVenueAction(venue, readVenueState(save, venue), 'set');
           commitVenueOutcome(venue, result);
         } else if (live) {
@@ -1587,7 +1881,10 @@ export function createSession({ container, hud, audio, save, callbacks = {} }) {
 
     if (mode === 'foot') updateFoot(delta);
     else updateVehicle(delta);
-    if (sceneInfo?.venue) interiorObjectives(delta);
+    if (sceneInfo?.venue) {
+      if (isDay4Mission(currentMissionId)) day4InteriorObjectives(delta);
+      else interiorObjectives(delta);
+    } else if (isDay4Mission(currentMissionId)) day4DistrictObjectives(delta);
     else if (currentMissionId === 'm1-02-the-room') studioObjectives(delta);
     else if (currentMissionId === 'm1-03-play-it-for-the-city') districtObjectives(delta);
     else airportObjectives(delta);
@@ -1681,8 +1978,8 @@ export function createSession({ container, hud, audio, save, callbacks = {} }) {
       return { held: interactHeld, key: keyInteractHeld, touch: !!hud.touchState.interact };
     },
     /** QA hook: force the mission forward as if the player acted. */
-    debugDispatch(type) {
-      return dispatch({ type });
+    debugDispatch(type, payload = {}) {
+      return dispatch({ type, ...payload });
     },
     debugTeleport(x, z) {
       player.x = x;
@@ -1744,6 +2041,8 @@ export function createSession({ container, hud, audio, save, callbacks = {} }) {
         citizens: traffic?.snapshot?.().slice(0, 6) || null,
         markers: sceneInfo?.map?.markers?.length || 0,
         npcs: npcs.length,
+        choiceId: run?.choiceId || null,
+        stepIndex: run?.stepIndex ?? 0,
         discovered: [...discovered],
         profile: engine.profile,
         camera: {

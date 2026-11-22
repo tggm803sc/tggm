@@ -12,7 +12,8 @@ Branch: `tgg-world/phase-3` · No push, deploy or release in this sprint.
 | `d129ca9` | Review trim of `src/world/traffic-ai.js` (16/16 traffic tests, 578 suite). |
 | `3b03fcd` | Traffic law AI finished + all four Midtown venues enterable. 586 suite, build green. |
 | `7596875` | Sprint log for the traffic + venue work. |
-| (this batch) | Day 2 gaps closed (touch prompts, venue hours, paid shifts) + Day 3 phone. 598 suite, build green. |
+| `4a578cc` | Day 2 gaps closed (touch prompts, venue hours, paid shifts) + Day 3 phone. 598 suite, build green. |
+| (this batch) | Day 4: five additional playable missions with decisions, consequences and retry. 605 suite, build green. |
 
 ## Day 1 — City traffic system (complete)
 
@@ -170,15 +171,84 @@ mobile profile with a tiny canvas) — not a phone GPU benchmark. Phone layout w
 measured in a same-origin iframe at exact viewports, not on a physical device.
 No screenshots were taken.
 
+## Day 4 — Five additional missions (complete)
+
+`src/world/day4-missions.js` holds the five missions as pure data (beats,
+dialogue, choices, consequences); `mission-state.js` maps their objectives to
+runtime events; the session runs them inside the rooms and streets that already
+existed. Nothing in traffic, venues or the phone was replaced.
+
+| Mission | Where | Objectives (beats) | Decision |
+| --- | --- | --- | --- |
+| First Drop | The Vault | soundcheck (hold), play set (sequencer), aftermath (talk) | envelope: take / leave / call Maya |
+| Crown Offer | The Vault | read contract (hold), call Maya (phone), decide (talk) | sign / counter / walk |
+| The Vault Set | The Vault | build set (console), hold the room (hold), encore (talk) | encore / walk off |
+| Harborline Money | The Current | tour the room (walk), negotiate (talk), sign or walk (talk) | equity / control / walk, then sign / don't |
+| Flats Invite | Midtown drive | take the van, meet the crew (dialogue), run the straight | clean run / run for the card |
+
+How it works:
+
+- **Beats** are `hold` (press and hold E at a ring), `walk` (reach the ring),
+  `perform` (live sequencer), `console` (sequencer save advances the mission),
+  `call` (the objective completes when the player actually calls that contact
+  from the phone) and `talk` (dialogue with a branch).
+- **Rings** move to the current beat's point (`desk`, `stage`, or the live host
+  position) and the minimap/phone map marker follows the same point.
+- **Choices** are authorized by the mission's `branches`, pay their effects once
+  through `applyDecision` into `profile.cash/reputation/xp` plus
+  `world.story.decisions` and `world.story.flags`, raise a phone alert, and
+  cannot be farmed: replaying to change the answer rewrites the decision and its
+  flag but pays nothing (`paid: false`).
+- **Leaving** a venue mid-mission keeps the run: the street offers only the way
+  back into the mission venue, and stepping back in resumes the same step.
+- **Retry** is on the completion screen ("Replay mission") and in Phone →
+  Missions, which lists every implemented mission with Play/Replay.
+- New missions appear in the phone's mission log, the HUD objective list and the
+  structural playtest report (8 implemented missions).
+
+Browser evidence (this build, software rendering, ~11–15 fps):
+
+- Phone → Missions listed 12 missions with 8 Play/Replay buttons; Play on
+  *Harborline Money* closed the phone and loaded The Current at `tour-pier`.
+- Walking to the console advanced `tour-pier`; Skye's dialogue offered three
+  options; picking *Take the control* wrote the decision, `harborline-control`,
+  +$300, +10 rep, a "Decision · Harborline Money" alert, and advanced to
+  `sign-or-walk`.
+- Advancing a branch line without choosing is refused (the continue button is
+  hidden; the player must pick).
+- Completion: $2,200 · +14 rep · +420 XP, rows including
+  "Decision · Take the control", and a Replay button that restarted at step 0.
+- *Crown Offer*: holding E at the front desk passed `read-contract`; calling
+  Maya from Contacts → Call passed `consult-maya` ("Objective: Decide");
+  tapping the prompt at Rome opened his dialogue; *Counter the offer* completed
+  the mission ($5,000 · +10 rep · +400 XP, +$400 and +6 rep from the decision).
+- After a reload both decisions, their flags and the completed list were still
+  in `tgg-world:saves:v1`.
+
+Tests: `test/world-day4.test.js` → 7/7 (chapter counts and scene wiring, every
+objective has an event and a beat, every choice is authorized/voiced/paying,
+decisions persist once, all five missions run end to end through the state
+machine, phone list exposes them). Full suite **605/605**, build exit 0
+(`world` 344.13 kB / 117.45 kB gzip).
+
+Fixed during playtest: a branch line could be skipped with the continue key
+(hud now refuses), and a tap on a talk prompt now acts on the beat immediately
+instead of waiting for the next frame.
+
+Not verified in the browser: the live-set beats (First Drop's set, The Vault
+Set's console/encore) and the Flats drive to the finish marker — they are
+covered by the end-to-end state-machine tests, not by a playthrough. Software
+rendering (~11–15 fps) makes a 130 m drive impractical to script.
+
 ## Backlog after Day 2
 
-Day 4 five new missions · Day 5 seven careers · Day 6 open-world/graphics pass
-with PC and Android profiles · Day 7 integration and final report. Then street
-racing, more districts, avatar customisation.
+Day 5 seven careers · Day 6 open-world/graphics pass with PC and Android
+profiles · Day 7 integration and final report. Then street racing, more
+districts, avatar customisation.
 
 Known gaps: venue interiors have no traffic (by design); garage purchases and
 repairs are not implemented (retrieval only); job shifts are venue shifts and
 career gigs are tracked, not yet separate activities (Day 5).
 
-Next task: Day 4 — five connected, replayable missions with dialogue choices,
-markers, rewards, consequences, persistence and retry.
+Next task: Day 5 — the seven careers, each with its own progression, work and
+payoffs, built on the venue shifts, career gigs and Day 4 decision flags.

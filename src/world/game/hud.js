@@ -455,6 +455,9 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
 
   function advanceDialogue() {
     if (!state.dialogueOpen) return;
+    // On a branch line the only way forward is a choice: advancing here would
+    // skip the decision (and the consequence) entirely.
+    if (dialogueBranch && dialogueIndex === dialogueQueue.length - 1 && !dialogueChoice) return;
     dialogueIndex += 1;
     if (dialogueIndex >= dialogueQueue.length) finishDialogue();
     else renderDialogueLine();

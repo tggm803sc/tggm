@@ -307,7 +307,11 @@ test('structural playtest proves the mission is implementable and says what it c
   assert.equal(report.mode, 'structural');
   assert.equal(report.humanPlaytest, false);
   assert.ok(report.limitation.includes('does not validate'));
-  assert.deepEqual(report.implementedMissions, ['m1-01-deadline-gate-9', 'm1-02-the-room', 'm1-03-play-it-for-the-city']);
+  // Every playable mission is listed, and the five Day 4 missions are playable.
+  assert.equal(report.implementedMissions.length, 8);
+  ['m1-01-deadline-gate-9', 'm1-02-the-room', 'm1-03-play-it-for-the-city', 'm1-04-first-drop', 'm2-01-crown-offer', 'm2-02-the-vault-set', 'm2-03-harborline-money', 'm2-04-flats-invite'].forEach((id) => {
+    assert.ok(report.implementedMissions.includes(id), `${id} is implemented`);
+  });
 });
 
 test('production dashboard derives lane statuses, counts and honest blockers', () => {

@@ -90,7 +90,7 @@ export function renderPhoneBody({ section, data, act, nav, state }) {
   } else if (section === 'map') {
     body.appendChild(renderMap({ data, nav, state }));
   } else if (section === 'missions') {
-    body.appendChild(renderMissions({ data }));
+    body.appendChild(renderMissions({ data, act }));
   } else if (section === 'jobs') {
     body.appendChild(renderJobs({ data, act, nav }));
   } else if (section === 'profile') {
@@ -379,7 +379,7 @@ function renderMap({ data, nav, state }) {
 
 // ------------------------------------------------------------- missions ---
 
-function renderMissions({ data }) {
+function renderMissions({ data, act }) {
   const wrap = h('div', {});
   const active = data.missions.active;
   wrap.append(sectionHead('Missions', `${data.missions.completed} completed`));
@@ -409,7 +409,19 @@ function renderMissions({ data }) {
         'div',
         { class: `w-mission-row ${mission.state}` },
         h('span', {}, h('strong', { text: mission.title }), h('span', { class: 'w-phone-sub', text: mission.detail })),
-        h('em', { text: mission.rewards ? money(mission.rewards.cash || 0) : '—' }),
+        h(
+          'span',
+          { class: 'w-job-actions' },
+          h('em', { text: mission.rewards ? money(mission.rewards.cash || 0) : '—' }),
+          mission.state === 'production'
+            ? null
+            : h('button', {
+                class: 'w-btn',
+                type: 'button',
+                text: mission.state === 'done' ? 'Replay' : 'Play',
+                onclick: () => act('startMission', { missionId: mission.id }),
+              }),
+        ),
       ),
     );
   });

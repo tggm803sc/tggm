@@ -21,6 +21,7 @@ import {
   sendMessage,
 } from './phone.js';
 import { venueById } from './venues.js';
+import { applyDecision } from './day4-missions.js';
 import { levelForXp } from './avatar-config.js';
 import { createHud } from './game/hud.js';
 import { createSession } from './game/session.js';
@@ -208,6 +209,21 @@ function startGame(missionId) {
             kind: 'mission',
             title: `${mission?.title || 'Mission'} complete`,
             body: `Paid $${Math.round(rewards?.cash || 0)} · +${rewards?.reputation || 0} rep · +${rewards?.xp || 0} XP`,
+            section: 'missions',
+          });
+          persistSave();
+          hud.setSave(RUNTIME.save);
+        }
+        return RUNTIME.save;
+      },
+      onMissionDecision: ({ missionId: decisionMissionId, choiceId, effects }) => {
+        const next = applyDecision(RUNTIME.save, decisionMissionId, choiceId);
+        if (next) {
+          const mission = missionById(decisionMissionId);
+          RUNTIME.save = pushAlert(next, {
+            kind: 'mission',
+            title: `Decision · ${mission?.title || decisionMissionId}`,
+            body: effects?.note || 'Your answer is in the save.',
             section: 'missions',
           });
           persistSave();

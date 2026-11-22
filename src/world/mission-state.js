@@ -25,6 +25,22 @@ export const MISSION_EVENTS = {
   'check-booth': 'soundcheck-done',
   'play-live-set': 'set-complete',
   'collect-pay': 'pay-collected',
+  // Day 4 missions (src/world/day4-missions.js owns the beats).
+  soundcheck: 'soundcheck-done',
+  'play-set': 'set-complete',
+  aftermath: 'dialogue-complete',
+  'read-contract': 'contract-read',
+  'consult-maya': 'maya-consulted',
+  decide: 'dialogue-complete',
+  'build-set': 'set-built',
+  'hold-room': 'room-held',
+  encore: 'dialogue-complete',
+  'tour-pier': 'tour-complete',
+  negotiate: 'negotiate-complete',
+  'sign-or-walk': 'dialogue-complete',
+  'reach-flats': 'enter-vehicle',
+  'meet-crew': 'arrive-pickup',
+  'run-route': 'route-complete',
 };
 
 /** Ordered steps for the opening mission, derived from its objectives. */

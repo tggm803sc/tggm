@@ -1,0 +1,165 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+import { MISSIONS, missionById } from '../src/world/data/story.js';
+import { CHARACTERS } from '../src/world/data/cast.js';
+import { MISSION_EVENTS, createMissionRun, dispatchMissionEvent, missionSteps } from '../src/world/mission-state.js';
+import {
+  DAY4_MISSION_IDS,
+  DAY4_MISSIONS,
+  applyDecision,
+  day4Beat,
+  day4Choice,
+  day4Choices,
+  day4Completion,
+  day4EventTable,
+  day4Mission,
+  decisionLog,
+  isDay4Mission,
+} from '../src/world/day4-missions.js';
+import { missionRows } from '../src/world/phone.js';
+
+const CAREER = {
+  profile: {
+    id: 'p-day4',
+    name: 'Test Driver',
+    careerId: 'producer',
+    cash: 1000,
+    reputation: 40,
+    xp: 300,
+    avatar: {},
+    districtId: 'studio-row',
+  },
+  progress: { missionsCompleted: [], missionsUnlocked: [], districtsUnlocked: [], xp: 300, level: 2 },
+  world: { story: { decisions: {}, flags: {} } },
+};
+
+test('day 4 ships five additional implemented missions', () => {
+  assert.equal(DAY4_MISSION_IDS.length, 5);
+  DAY4_MISSIONS.forEach((day4) => {
+    const mission = missionById(day4.id);
+    assert.ok(mission, `${day4.id} exists in the story catalogue`);
+    assert.equal(mission.status, 'implemented');
+    assert.equal(mission.playableSceneId, day4.sceneId, `${day4.id} declares its playable scene`);
+    assert.ok(mission.objectives.length >= 3, `${day4.id} has a real objective chain`);
+    assert.ok(isDay4Mission(day4.id));
+  });
+  // The opening chapter still has its four missions and chapter 2 keeps four.
+  assert.equal(MISSIONS.filter((mission) => mission.chapterId === 'ch1-arrival').length, 4);
+  assert.equal(MISSIONS.filter((mission) => mission.chapterId === 'ch2-signal').length, 4);
+});
+
+test('every day 4 objective has a mission event and a scene beat', () => {
+  const table = day4EventTable();
+  DAY4_MISSIONS.forEach((day4) => {
+    const mission = missionById(day4.id);
+    const steps = missionSteps(day4.id);
+    assert.equal(steps.length, mission.objectives.length);
+    mission.objectives.forEach((objective) => {
+      const beat = day4Beat(day4.id, objective.id);
+      assert.ok(beat, `${day4.id}/${objective.id} has a beat`);
+      assert.equal(beat.event, MISSION_EVENTS[objective.id], `${objective.id} maps to its event`);
+      assert.equal(table[objective.id], beat.event);
+      const step = steps.find((entry) => entry.objectiveId === objective.id);
+      assert.equal(step.event, beat.event, `${objective.id} step event matches the beat`);
+      assert.equal(typeof beat.prompt, 'string');
+      assert.ok(beat.prompt.length > 4);
+    });
+  });
+});
+
+test('day 4 dialogue choices are authorized, voiced and consequential', () => {
+  const castIds = new Set(CHARACTERS.map((character) => character.id));
+  let choices = 0;
+  DAY4_MISSIONS.forEach((day4) => {
+    const mission = missionById(day4.id);
+    day4.beats.forEach((beat) => {
+      (beat.lines || []).forEach((line) => {
+        if (line.speakerId) assert.ok(castIds.has(line.speakerId), `${line.speakerId} is cast`);
+      });
+      if (!beat.branch) return;
+      const ids = beat.branch.options.map((option) => option.id);
+      ids.forEach((id) => {
+        assert.ok(mission.branches.includes(id), `${day4.id} authorizes choice ${id}`);
+        const option = day4Choice(day4.id, id);
+        assert.ok(option.effects, `${id} has consequences`);
+        assert.equal(typeof option.effects.note, 'string');
+        choices += 1;
+      });
+      assert.ok(beat.branch.prompt.length > 8);
+    });
+    // Branch ids in the data are exactly the choices the beats offer.
+    const offered = new Set(day4Choices(day4.id).map((option) => option.id));
+    assert.deepEqual(new Set(mission.branches), offered, `${day4.id} branch table matches its beats`);
+  });
+  assert.ok(choices >= 12, `at least twelve meaningful decisions, got ${choices}`);
+});
+
+test('day 4 decisions persist once and cannot be farmed by replay', () => {
+  const first = applyDecision(CAREER, 'm2-01-crown-offer', 'sign-crown', { at: 1 });
+  assert.ok(first);
+  assert.equal(first.world.story.decisions['m2-01-crown-offer'].choiceId, 'sign-crown');
+  assert.equal(first.world.story.flags['crown-signed'], true);
+  assert.equal(first.profile.cash, 1000 + 1500);
+  assert.equal(first.profile.reputation, 40 - 10);
+  assert.equal(first.progress.xp, 300 + 60);
+
+  // A replay that changes the answer rewrites the decision and flag but pays nothing.
+  const replay = applyDecision(first, 'm2-01-crown-offer', 'walk-crown', { at: 2 });
+  assert.equal(replay.world.story.decisions['m2-01-crown-offer'].choiceId, 'walk-crown');
+  assert.equal(replay.world.story.flags['crown-walked'], true);
+  assert.equal(replay.profile.cash, first.profile.cash);
+  assert.equal(replay.profile.reputation, first.profile.reputation);
+  assert.equal(replay.world.story.decisions['m2-01-crown-offer'].paid, false);
+
+  // The original save is untouched.
+  assert.deepEqual(CAREER.world.story.decisions, {});
+  assert.equal(CAREER.profile.cash, 1000);
+
+  assert.equal(applyDecision(CAREER, 'm2-01-crown-offer', 'not-a-choice'), null);
+  assert.equal(applyDecision(null, 'm2-01-crown-offer', 'sign-crown'), null);
+  assert.equal(decisionLog(replay)[0].title, 'Crown Offer');
+});
+
+test('each day 4 mission can be played end to end through the state machine', () => {
+  DAY4_MISSIONS.forEach((day4) => {
+    const created = createMissionRun({ missionId: day4.id });
+    assert.ok(created.ok, `${day4.id} starts`);
+    let run = created.run;
+    day4.beats.forEach((beat) => {
+      const events = [];
+      if (beat.branch) events.push({ type: 'choose', choiceId: beat.branch.options[0].id });
+      events.push({ type: beat.event, at: Date.now() });
+      events.forEach((event) => {
+        const result = dispatchMissionEvent(run, event);
+        assert.ok(result.ok, `${day4.id}/${beat.objectiveId} accepted ${event.type}: ${result.reason || ''}`);
+        run = result.run;
+      });
+    });
+    assert.equal(run.status, 'complete', `${day4.id} completes`);
+    assert.ok(run.rewards.cash > 0);
+    const copy = day4Completion(day4.id, run.choiceId);
+    assert.ok(copy.subtitle.length > 20);
+    assert.ok(copy.rows.some((row) => row.startsWith('Decision ·')));
+  });
+});
+
+test('phone mission list exposes the new missions for replay', () => {
+  const rows = missionRows(CAREER, null);
+  const byId = new Map(rows.catalogue.map((row) => [row.id, row]));
+  DAY4_MISSION_IDS.forEach((id) => {
+    const row = byId.get(id);
+    assert.ok(row, `${id} is listed`);
+    assert.equal(row.state, 'available', `${id} is playable from the phone`);
+  });
+  const done = missionRows({ ...CAREER, progress: { ...CAREER.progress, missionsCompleted: ['m1-04-first-drop'] } }, null);
+  assert.equal(done.catalogue.find((row) => row.id === 'm1-04-first-drop').state, 'done');
+});
+
+test('the mission catalogue points at real scenes', () => {
+  const scenes = new Set(['scene-airport', 'scene-studio', 'scene-district', 'scene-venue-neon-room', 'scene-venue-the-current', 'scene-venue-vega-casting', 'scene-venue-the-vault']);
+  DAY4_MISSIONS.forEach((day4) => {
+    assert.ok(scenes.has(day4.sceneId), `${day4.id} scene exists`);
+    assert.equal(day4Mission(day4.id).title, missionById(day4.id).title);
+  });
+});

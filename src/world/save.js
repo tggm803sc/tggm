@@ -56,6 +56,7 @@ export function createCareerSave({ profile, now = Date.now() } = {}) {
         day: 1,
         hour: 23,
         venues: {},
+        story: { decisions: {}, flags: {} },
         phone: { threads: [], calls: [], alerts: [], seeded: false, nav: null, lastReadAt: 0 },
         garage: {
           vehicles: [{ id: 'cargo-van', name: 'Meridian Cargo Van', plate: 'TGG 808', condition: 100, fuel: 82 }],
