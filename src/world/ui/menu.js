@@ -11,7 +11,7 @@ import { defaultAvatarConfig } from '../avatar-config.js';
 
 const fmtMoney = (value) => `$${Math.max(0, Math.round(value || 0)).toLocaleString('en-US')}`;
 
-export function mountMenu(root, { save, project, onNewCareer, onContinue, onPlayMission, onProduction, onDelete }) {
+export function mountMenu(root, { save, project, onNewCareer, onContinue, onPlayMission, onProduction, onAgency, onDelete }) {
   const summary = save ? careerSummary(save) : null;
   const world = worldSummary(project);
   const completed = save?.progress?.missionsCompleted || [];
@@ -34,7 +34,10 @@ export function mountMenu(root, { save, project, onNewCareer, onContinue, onPlay
         <span class="w-brand-mark">TGG</span>
         <span class="w-brand-text">CREATIVE UNIVERSE <em>·</em> WORLD</span>
       </div>
-      <button class="w-btn ghost" type="button" data-production>Production dashboard</button>
+      <div class="w-menu-top-actions">
+        <button class="w-btn ghost" type="button" data-agency>Agency HQ</button>
+        <button class="w-btn ghost" type="button" data-production>Production dashboard</button>
+      </div>
     </header>
   `;
 
@@ -148,5 +151,6 @@ export function mountMenu(root, { save, project, onNewCareer, onContinue, onPlay
   const main = h('main', { class: 'w-menu-main' }, hero, h('div', { class: 'w-menu-side-wrap' }, chapterList, cast));
   screen.append(main, footer);
   screen.querySelector('[data-production]')?.addEventListener('click', onProduction);
+  screen.querySelector('[data-agency]')?.addEventListener('click', onAgency);
   root.appendChild(screen);
 }

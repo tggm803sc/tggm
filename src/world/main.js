@@ -32,6 +32,19 @@ import { detectProfile, webglSupported } from './game/engine.js';
 import { mountMenu } from './ui/menu.js';
 import { mountCreation } from './ui/creation.js';
 import { mountDashboard } from './ui/dashboard.js';
+import { mountAgency } from '../agency/ui/hq.js';
+import { loadAgency, resetAgency, saveAgency } from '../agency/store.js';
+import {
+  checkpoint as checkpointAgencyProject,
+  createProject as createAgencyProject,
+  deliverProject as deliverAgencyProject,
+  dispatch as dispatchAgencyTasks,
+  executeTask as executeAgencyTask,
+  integrateProject as integrateAgencyProject,
+  reassignTask as reassignAgencyTask,
+  reviewTask as reviewAgencyTask,
+  runProject as runAgencyProject,
+} from '../agency/workflow.js';
 import {
   approveGate,
   refineStageWithProvider,
@@ -54,6 +67,9 @@ const RUNTIME = {
   hud: null,
   audio: null,
   dash: null,
+  agency: null,
+  agencyView: null,
+  agencyMessage: '',
   lastMission: 'm1-01-deadline-gate-9',
 };
 
@@ -121,6 +137,7 @@ function showMenu() {
       showCreation();
     },
     onProduction: () => showDashboard('overview', null, 'menu'),
+    onAgency: () => showAgency({ tab: 'command' }),
     onDelete: () => {
       if (!window.confirm('Delete this career save? The TGG World production project stays.')) return;
       deleteSave('slot-1');
@@ -443,6 +460,156 @@ function startGame(missionId) {
     missions: MISSIONS,
     persistSave,
   };
+}
+
+function persistAgency() {
+  if (!RUNTIME.agency) return { ok: false };
+  const result = saveAgency(RUNTIME.agency);
+  if (!result.ok) console.warn('[TGG Agency] save failed', result.message);
+  return result;
+}
+
+function showAgency(view = {}) {
+  clearRoot();
+  if (!RUNTIME.agency) {
+    const loaded = loadAgency();
+    RUNTIME.agency = loaded.state;
+    if (loaded.message) RUNTIME.agencyMessage = loaded.message;
+  }
+  RUNTIME.agencyView = { ...(RUNTIME.agencyView || {}), ...view };
+  mountAgency(root, {
+    state: RUNTIME.agency,
+    view: RUNTIME.agencyView,
+    message: RUNTIME.agencyMessage,
+    onBack: () => {
+      RUNTIME.agencyView = null;
+      RUNTIME.agencyMessage = '';
+      showMenu();
+    },
+    onAction: handleAgencyAction,
+  });
+}
+
+function handleAgencyAction(type, payload = {}) {
+  const state = RUNTIME.agency;
+  if (!state) return;
+  RUNTIME.agencyMessage = '';
+  const view = RUNTIME.agencyView || { tab: 'command' };
+
+  if (type === 'navigate') {
+    RUNTIME.agencyView = { ...view, ...payload };
+    showAgency();
+    return;
+  }
+  if (type === 'reset') {
+    if (!window.confirm('Reset the TGG AI Production Agency? Projects, tasks and evidence are removed. TGG World saves and projects are not touched.')) return;
+    RUNTIME.agency = resetAgency();
+    RUNTIME.agencyView = { tab: 'command' };
+    RUNTIME.agencyMessage = 'Agency reset. The 1,107 agent configurations are still registered; project history was cleared.';
+    showAgency();
+    return;
+  }
+  if (type === 'createProject') {
+    const result = createAgencyProject(state, payload);
+    if (!result.ok) {
+      RUNTIME.agencyMessage = result.message;
+      showAgency();
+      return;
+    }
+    persistAgency();
+    RUNTIME.agencyView = { ...view, tab: 'projects', projectId: result.project.id };
+    RUNTIME.agencyMessage = `${result.project.name} planned: ${result.tasks.length} work packages across ${result.project.plan.departments.length} departments.`;
+    showAgency();
+    return;
+  }
+  if (type === 'runExample') {
+    const exampleId = `proj-example-${Date.now().toString(36)}`;
+    const created = createAgencyProject(state, {
+      id: exampleId,
+      name: 'Studio 808 Artist Onboarding Kit',
+      kind: 'document',
+      client: 'Studio 808',
+      brief:
+        'Create an artist onboarding kit for new artists joining Studio 808 in Meridian. The kit must include a first-week checklist, studio etiquette, payment terms and a contacts sheet. Keep the language plain and avoid jargon. Deliver a checklist, a contacts sheet and a short guide. Do not include legal advice.',
+    });
+    if (!created.ok) {
+      RUNTIME.agencyMessage = created.message;
+      showAgency();
+      return;
+    }
+    const result = runAgencyProject(state, exampleId);
+    persistAgency();
+    RUNTIME.agencyView = { ...view, tab: 'projects', projectId: exampleId };
+    RUNTIME.agencyMessage = result.ok ? `${result.message} ${created.tasks.length} work packages executed and reviewed.` : `Example stopped: ${result.message}`;
+    showAgency();
+    return;
+  }
+  if (type === 'runProject') {
+    const result = runAgencyProject(state, payload.projectId);
+    persistAgency();
+    RUNTIME.agencyView = { ...view, tab: 'projects', projectId: payload.projectId };
+    RUNTIME.agencyMessage = result.ok ? result.message : `Project stopped: ${result.message}`;
+    showAgency();
+    return;
+  }
+  if (type === 'dispatch') {
+    const ready = dispatchAgencyTasks(state, { projectId: payload.projectId });
+    persistAgency();
+    RUNTIME.agencyMessage = ready.length ? `${ready.length} task(s) dispatched.` : 'No task is ready: dependencies or agents are not available.';
+    showAgency();
+    return;
+  }
+  if (type === 'executeTask') {
+    const task = state.tasks.find((entry) => entry.id === payload.taskId);
+    if (!task) return;
+    if (task.status === 'assigned') {
+      const ready = dispatchAgencyTasks(state, { projectId: task.projectId });
+      if (!ready.some((entry) => entry.id === task.id)) {
+        RUNTIME.agencyMessage = `${task.title} is waiting on a dependency or an available agent.`;
+        showAgency();
+        return;
+      }
+    }
+    const result = executeAgencyTask(state, task.id);
+    persistAgency();
+    RUNTIME.agencyMessage = result.ok ? `${task.title}: artifact produced (${result.artifact.quality}% local checks) and is awaiting review.` : result.message;
+    showAgency();
+    return;
+  }
+  if (type === 'reassign') {
+    const result = reassignAgencyTask(state, payload.taskId);
+    persistAgency();
+    RUNTIME.agencyMessage = result.message;
+    showAgency();
+    return;
+  }
+  if (type === 'reviewTask') {
+    const result = reviewAgencyTask(state, payload.taskId, { approve: !!payload.approve, notes: payload.notes || '' });
+    persistAgency();
+    RUNTIME.agencyMessage = result.message;
+    showAgency();
+    return;
+  }
+  if (type === 'integrate') {
+    const result = integrateAgencyProject(state, payload.projectId);
+    persistAgency();
+    RUNTIME.agencyMessage = result.message;
+    showAgency();
+    return;
+  }
+  if (type === 'deliver') {
+    const result = deliverAgencyProject(state, payload.projectId);
+    persistAgency();
+    RUNTIME.agencyMessage = result.message;
+    showAgency();
+    return;
+  }
+  if (type === 'checkpoint') {
+    const entry = checkpointAgencyProject(state, payload.projectId, { label: 'Manual checkpoint' });
+    persistAgency();
+    RUNTIME.agencyMessage = entry ? `Checkpoint saved: ${entry.completed}/${entry.total} tasks complete.` : 'No project to checkpoint.';
+    showAgency();
+  }
 }
 
 function aiStatus() {

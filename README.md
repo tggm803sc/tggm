@@ -117,8 +117,10 @@ src/
   assets/       import/export, GLB/glTF validation, IndexedDB library, shared Universe catalog
   ai/           providers, local planner, scene-op executor, context
   integrations/ TGG bridge (manifest, postMessage, DAW cue sheet)
+  agency/       1,107-agent production agency: departments, roster, workflow, HQ
   ui/           shell, viewport chrome, panels, modes, studios, hub/studio wiring plans, settings
 docs/PHASES.md  delivery phases and module status
+docs/TGG-AGENCY.md  agency organization, workflow, HQ and verification
 ```
 
 - **Scene is the source of truth.** Projects serialize the Three.js world; characters serialize parameters and bone poses rather than baked meshes.

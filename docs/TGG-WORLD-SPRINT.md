@@ -555,3 +555,30 @@ Next task: Day 6 — the open-world and graphics pass, with the PC and Android
 profiles, the remaining career payoffs (release and venue ownership hooks per
 track), more traffic routes and a second ownable vehicle. Then street racing,
 crews and car meets; more NPC schedules.
+
+## Sprint status after the paint, phone and agency batch
+
+Counted from the source data, not from the plan: `src/world/data/story.js`
+marks **eight missions implemented and playable** (1.1–1.4 and 2.1–2.4) and four
+chapter-three missions designed; `src/world/careers.js` defines **seven career
+tracks** (artist, producer, DJ, actor, creator, entrepreneur, promoter), each
+with rank gates, work and side work. That satisfies the five additional
+playable missions and the seven careers queued for this sprint. The browser
+also shows eight Play buttons on the main menu.
+
+The remaining sprint work is the open-world/city expansion, the graphics and
+performance pass, and the final integration regression run. It is queued, not
+claimed as done.
+
+A separate expansion now lives beside TGG World: the **TGG AI Production
+Agency** (`src/agency/`, `docs/TGG-AGENCY.md`), reached from the main menu as
+Agency HQ. It has 1,107 agent configurations, fifty departments, a working
+dispatcher and review workflow, and its own storage key, so it never mixes with
+TGG World saves, projects, the studio or release artifacts.
+
+Verification for this batch: `npm test` → 658/658; build exit 0
+(`world-CxQVvKti.js` 442.46 kB / 147.77 kB gzip). The browser confirmed the
+TGG World menu (8 playable missions), paint persistence (Marigold restored),
+the two-row nine-tab phone rail and the Agency HQ example project (8/8 tasks,
+8 reviews, delivery record) at desktop and a true 390 px viewport, with no
+console errors.
