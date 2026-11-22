@@ -1048,7 +1048,7 @@ function showLaunch() {
   const choose = h('button', { class: 'w-btn w-launch-secondary', type: 'button', text: 'CHOOSE DESTINATION' });
   const explore = h('button', { class: 'w-btn w-launch-secondary', type: 'button', text: 'EXPLORE MIDTOWN' });
   const destinations = h('div', { class: 'w-launch-destinations hidden' });
-  const openMission = async (target, trigger = enter) => {
+  const openDestination = async (target, trigger = enter) => {
     const destination = typeof target === 'string' ? { missionId: target } : target;
     if ((!destination?.missionId && !destination?.venueId) || trigger.disabled) return;
     trigger.disabled = true;
@@ -1071,9 +1071,9 @@ function showLaunch() {
       showCreation();
       return;
     }
-    openMission(route?.resumeId);
+    openDestination(route?.resumeId);
   });
-  if (route?.explore) explore.addEventListener('click', () => openMission(route.explore, explore));
+  if (route?.explore) explore.addEventListener('click', () => openDestination(route.explore, explore));
   else explore.disabled = true;
   if (!route) choose.disabled = true;
 
@@ -1093,7 +1093,7 @@ function showLaunch() {
           h('span', { class: 'w-launch-dest-sub', text: option.subtitle }),
           option.reason ? h('em', { text: option.reason }) : null,
         );
-        card.addEventListener('click', () => openMission(option, card));
+        card.addEventListener('click', () => openDestination(option, card));
         destinations.appendChild(card);
       }
     }

@@ -13,12 +13,6 @@ const byProgress = (a, b) => {
   return chapter || a.order - b.order;
 };
 
-export function missionVenueId(mission) {
-  if (mission?.implementation?.venue) return mission.implementation.venue;
-  const scene = mission?.playableSceneId || mission?.implementation?.sceneId || '';
-  return scene.startsWith('scene-venue-') ? scene.slice('scene-venue-'.length) : null;
-}
-
 function prerequisitesMet(mission, implemented, completed) {
   if (completed.has(mission.id)) return true;
   const chapter = implemented.filter((entry) => entry.chapterId === mission.chapterId).sort(byProgress);
@@ -99,7 +93,7 @@ export function buildAutoRoute({ save, missions = [], venues = [], career = null
         subtitle: `${venue.name} · walk to the ring`,
         missionId: null,
         venueId: venue.id,
-        activityId: venue.activity.id,
+        focus: 'activity',
         available: open,
         reason: open ? '' : 'The venue is closed.',
       });

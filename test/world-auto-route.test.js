@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { buildAutoRoute, missionVenueId } from '../src/world/auto-route.js';
+import { buildAutoRoute } from '../src/world/auto-route.js';
 
 const MISSIONS = [
   { id: 'm1-01', chapterId: 'ch1', order: 1, title: 'Opening', status: 'implemented', missionType: 'drive', playableSceneId: 'scene-airport' },
@@ -43,7 +43,8 @@ test('director groups jobs, businesses, activities and exploration around playab
   const activity = route.options.find((entry) => entry.category === 'activity');
   assert.equal(activity.missionId, null);
   assert.equal(activity.venueId, 'the-vault');
-  assert.equal(activity.activityId, 'pitch');
+  assert.equal(activity.focus, 'activity', 'activity cards start in the activity-focus branch');
+  assert.equal(activity.activityId, undefined, 'the venue owns its single activity');
   assert.equal(route.explore.missionId, 'free-roam');
   assert.equal(route.options.find((entry) => entry.category === 'explore').available, true);
   assert.equal(route.options.filter((entry) => entry.category === 'business').length, 2, 'every venue gets a business card');
@@ -65,10 +66,4 @@ test('venue destinations survive with no implemented missions', () => {
   assert.equal(route.options.filter((entry) => entry.category === 'business').length, 2);
   assert.equal(route.options.find((entry) => entry.category === 'job').venueId, 'the-vault');
   assert.equal(route.explore.missionId, 'free-roam');
-});
-
-test('mission venue resolution supports explicit and scene-venue metadata', () => {
-  assert.equal(missionVenueId({ implementation: { venue: 'the-vault' } }), 'the-vault');
-  assert.equal(missionVenueId({ playableSceneId: 'scene-venue-harborline' }), 'harborline');
-  assert.equal(missionVenueId({ playableSceneId: 'scene-district' }), null);
 });

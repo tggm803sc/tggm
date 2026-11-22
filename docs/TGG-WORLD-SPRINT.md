@@ -32,7 +32,7 @@ Branch: `tgg-world/phase-3` · No push, deploy or release in this sprint.
 | (this batch) | TV/full-screen: edge-to-edge menu, Fullscreen API controls, display profiles with persisted UI scale, TV render budget, live viewport reflow. 747 suite, build green. |
 | (this batch) | TV launch route: `play.html` / `?launch=full` branded entry, one-tap full screen, direct career play, TV-mode menu link and windowed fallback. 749 suite, build green. |
 | (this batch) | TV launch resume: routes forward from the furthest completed mission, resumes the latest mission for a completed career, and reuses the shared career summary. 750 suite, build green. |
-| (this batch) | Auto-Route Director v3: launch screen names the resume mission and offers Resume / Explore Midtown / Choose Destination. Mission cards keep progression prerequisites; job, business and activity cards open their real venue interior and ring instead of borrowing a story mission. Free roam verified for door entry, van entry and restart. 755 suite, build green. |
+| (this batch) | Auto-Route Director v3: launch screen names the resume mission and offers Resume / Explore Midtown / Choose Destination. Mission cards keep progression prerequisites; job, business and activity cards open their real venue interior and ring instead of borrowing a story mission. Free roam verified for door entry, van entry and restart. 754 suite, build green. |
 
 ## Day 1 — City traffic system (complete)
 
@@ -1253,5 +1253,5 @@ gzip; `main-CEe1I_RN.css` 67.50 kB / 13.81 kB gzip).
 - Cash stayed **$29,800** throughout. Console output contained only WebGL
   readback performance warnings from the browser check.
 
-Full suite **755/755**; build exit 0 (`main-DT1KxRt4.js` 616.10 kB / 199.16 kB
+Full suite **754/754**; build exit 0 (`main-DTXpBi2k.js` 616.09 kB / 199.16 kB
 gzip; `main-D-wJfMeW.js` game runtime 1,159.26 kB / 397.16 kB gzip).
