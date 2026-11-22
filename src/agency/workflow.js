@@ -9,8 +9,12 @@
  *  - a task is never marked complete because it was created;
  *  - execution produces an artifact and explicit acceptance results;
  *  - review is by another agent, and rejected work returns to its owner;
- *  - only the local engine runs. No external model call is attempted, and the
- *    usage record shows zero model calls rather than pretending otherwise;
+ *  - a task completes only after its review passes, and completion delivers an
+ *    explicit handoff with the real artifact reference to every dependent task;
+ *  - a dependent task cannot start before its prerequisites finish, and cannot
+ *    overwrite an artifact another task already owns;
+ *  - only the local engine runs unless a provider is configured. No external
+ *    model call is attempted otherwise, and usage shows zero model calls;
  *  - every write path is namespaced to its project, so projects cannot collide.
  */
 
@@ -67,6 +71,55 @@ export function agentView(state, agentId) {
   return { ...agent, ...agentState(state, agentId) };
 }
 
+/** Reserve an agent for exactly one project and task. */
+function reserveAgent(state, projectId, agentId, taskId = null) {
+  const entry = agentState(state, agentId);
+  entry.status = 'assigned';
+  entry.projectId = projectId;
+  entry.taskId = taskId;
+  return entry;
+}
+
+/** Release an agent only when it is still holding the expected task. */
+function releaseAgent(state, agentId, taskId = null) {
+  const entry = state.agentStates?.[agentId];
+  if (!entry) return false;
+  if (taskId && entry.taskId && entry.taskId !== taskId) return false;
+  entry.status = 'available';
+  entry.projectId = null;
+  entry.taskId = null;
+  return true;
+}
+
+/** Agents already committed to a task or project, or blocked outright. */
+function busyAgentIds(state, projectId = null, exceptTaskId = null) {
+  return Object.entries(state.agentStates || {})
+    .filter(([, entry]) => {
+      if (['blocked', 'failed'].includes(entry.status)) return true;
+      if (entry.taskId && entry.taskId === exceptTaskId) return false;
+      if (!entry.projectId) return false;
+      if (projectId && entry.projectId !== projectId) return true;
+      return ['assigned', 'working', 'waiting', 'reviewing'].includes(entry.status);
+    })
+    .map(([id]) => id);
+}
+
+/** The task contract an agent receives, written down on the task itself. */
+function taskBrief(task, { agent = null, reviewer = null, factory = null } = {}) {
+  const department = DEPARTMENT_BY_ID[task.departmentId];
+  const manager = agent?.managerId ? AGENT_BY_ID[agent.managerId] : null;
+  return [
+    `${department?.title || task.departmentId}: ${department?.mandate || 'Own this production stage.'}`,
+    factory ? `Factory: ${factory.label}.` : '',
+    `You own "${task.title}" and start from ${task.inputs.join(', ')}.`,
+    `Write only ${task.writes.join(', ')}. Never edit another task's path or another project's namespace.`,
+    `Deliver ${task.outputFormat}.`,
+    `Acceptance: ${task.acceptance.join('; ')}.`,
+    manager ? `Escalate blockers to ${manager.name}.` : '',
+    reviewer ? `Independent review by ${AGENT_BY_ID[reviewer.id]?.name || reviewer.id}; nothing is handed on until that review passes.` : '',
+  ].filter(Boolean).join(' ');
+}
+
 
 export function createAgency({ now = Date.now() } = {}) {
   return {
@@ -75,6 +128,7 @@ export function createAgency({ now = Date.now() } = {}) {
     updatedAt: now,
     projects: [],
     tasks: [],
+    handoffs: [],
     agentStates: {},
     execution: {
       mode: 'local',
@@ -165,9 +219,15 @@ function taskSeed({ project, kind, title, departmentId, requiredSkills, writes, 
     artifacts: [],
     reviews: [],
     corrections: [],
+    handoffIds: [],
     attempts: 0,
     revisions: 0,
     quality: null,
+    instructions: '',
+    assignedBy: null,
+    assignedAt: null,
+    acceptedAt: null,
+    lastDecision: null,
     createdAt: null,
     startedAt: null,
     completedAt: null,
@@ -219,7 +279,9 @@ export function planProject(state, project, { at = Date.now() } = {}) {
           departmentId: assetDepartment,
           requiredSkills: skillsFor(assetDepartment, ['assets', 'production']),
           writes: ['assets/manifest.md'],
-          dependsOn: ['design'],
+          // Asset production is independent of the design spec once research is
+          // approved, so both stages can be dispatched together.
+          dependsOn: ['research'],
           tools: ['context-read', 'asset-manifest-write'],
           acceptance: ['lists every production asset', 'states the target format and budget', 'keeps every path inside the project namespace'],
         })]
@@ -299,28 +361,68 @@ export function planProject(state, project, { at = Date.now() } = {}) {
     }),
   ];
 
-  // Do not staff a new project with an agent that is still working, blocked or
-  // failed elsewhere; choosing an available peer keeps projects independent.
-  const unavailable = new Set(
+  // Reserve every selected agent for this project so two projects cannot staff
+  // the same specialist, and never staff work onto a blocked or failed agent.
+  const reserved = new Set(
     Object.entries(state.agentStates || {})
-      .filter(([, entry]) => ['working', 'reviewing', 'blocked', 'failed'].includes(entry.status))
+      .filter(([, entry]) => {
+        if (['blocked', 'failed'].includes(entry.status)) return true;
+        return !!entry.projectId && entry.projectId !== project.id && ['assigned', 'working', 'waiting', 'reviewing'].includes(entry.status);
+      })
       .map(([id]) => id),
   );
   const tasks = seeds.map((seed) => {
-    const agent = findAgentForSkills(seed.requiredSkills, { departmentId: seed.departmentId, exclude: [...unavailable] });
-    const reviewer = findAgentForSkills(['testing', 'review'], { departmentId: 'quality-assurance', exclude: [...unavailable, ...(agent ? [agent.id] : [])] });
-    return {
+    const agent = findAgentForSkills(seed.requiredSkills, { departmentId: seed.departmentId, exclude: [...reserved] });
+    const reviewer = findAgentForSkills(['testing', 'review'], { departmentId: 'quality-assurance', exclude: [...reserved, ...(agent ? [agent.id] : [])] });
+    const task = {
       ...seed,
       agentId: agent?.id || null,
       reviewerId: reviewer?.id || null,
       status: agent ? 'assigned' : 'blocked',
       lastError: agent ? null : `No agent matched ${seed.requiredSkills.join(', ')} in ${seed.departmentId}.`,
+      assignedBy: 'exec-coo',
       createdAt: at,
     };
+    task.instructions = taskBrief(task, { agent, reviewer, factory });
+    if (agent) {
+      reserved.add(agent.id);
+      reserveAgent(state, project.id, agent.id, task.id);
+    }
+    return task;
   });
 
   const departments = [...new Set(tasks.map((task) => task.departmentId))];
   const agents = [...new Set(tasks.flatMap((task) => [task.agentId, task.reviewerId]).filter(Boolean))];
+  const coordinator = AGENT_BY_ID[`dir-${factory?.stages?.integrate || 'project-management'}`] || AGENT_BY_ID['exec-ep'];
+  const teams = departments.map((departmentId) => {
+    const departmentTasks = tasks.filter((task) => task.departmentId === departmentId);
+    const memberIds = [...new Set(departmentTasks.map((task) => task.agentId).filter(Boolean))];
+    const leadId = memberIds.map((id) => AGENT_BY_ID[id]?.managerId).find((id) => id && AGENT_BY_ID[id]) || `dir-${departmentId}`;
+    const manager = AGENT_BY_ID[leadId] || AGENT_BY_ID[`dir-${departmentId}`] || null;
+    return {
+      id: `${project.id}-team-${departmentId}`,
+      departmentId,
+      departmentTitle: DEPARTMENT_BY_ID[departmentId]?.title || departmentId,
+      managerId: manager?.id || null,
+      managerName: manager?.name || null,
+      members: memberIds.map((id) => ({ id, name: AGENT_BY_ID[id]?.name || id, title: AGENT_BY_ID[id]?.title || id, level: AGENT_BY_ID[id]?.level || 0 })),
+      taskIds: departmentTasks.map((task) => task.id),
+      taskKinds: departmentTasks.map((task) => task.kind),
+    };
+  });
+  const stageDepth = (task, seen = []) => {
+    if (!task.dependsOn.length || seen.includes(task.kind)) return 0;
+    return 1 + Math.max(...task.dependsOn.map((kind) => {
+      const dependency = tasks.find((entry) => entry.kind === kind);
+      return dependency ? stageDepth(dependency, [...seen, task.kind]) : 0;
+    }));
+  };
+  const byDepth = {};
+  tasks.forEach((task) => {
+    const depth = stageDepth(task);
+    (byDepth[depth] ||= []).push(task.kind);
+  });
+  const parallelGroups = Object.values(byDepth).filter((group) => group.length > 1);
   project.plan = {
     at,
     factory: factory
@@ -336,6 +438,7 @@ export function planProject(state, project, { at = Date.now() } = {}) {
     pipeline: PIPELINES.map((entry) => entry.id),
     taskCount: tasks.length,
     departments,
+    parallelGroups,
     analysis: analyseBrief(project.brief),
     code,
   };
@@ -344,6 +447,10 @@ export function planProject(state, project, { at = Date.now() } = {}) {
     factoryLabel: factory?.label || 'Document pipeline',
     departments,
     agents,
+    managerId: coordinator?.id || null,
+    managerName: coordinator?.name || null,
+    teams,
+    isolation: `Every write path is inside ${project.namespace}/, and every selected agent is reserved for this project only.`,
   };
   project.status = 'planned';
   project.briefPath = `${project.namespace}/brief.md`;
@@ -397,8 +504,11 @@ export function readyTasks(state, projectId, { maxConcurrent = null } = {}) {
     if (task.status !== 'assigned') continue;
     const depsReady = task.dependsOn.every((depId) => byId[`${projectId}-${depId}`]?.status === 'completed');
     if (!depsReady) continue;
+    const rejectedHandoff = (state.handoffs || []).some((handoff) => handoff.toTaskId === task.id && handoff.status === 'rejected');
+    if (rejectedHandoff) continue;
     const agent = task.agentId ? agentView(state, task.agentId) : null;
     if (!agent || !['available', 'assigned', 'waiting'].includes(agent.status)) continue;
+    if (agent.projectId && agent.projectId !== projectId) continue;
     const providerId = effectiveProviderId(state);
     const provider = state.providers.find((entry) => entry.id === providerId);
     if (!provider?.available) continue;
@@ -414,6 +524,15 @@ export function dispatch(state, { projectId, at = Date.now(), maxConcurrent = nu
   const ready = readyTasks(state, projectId, { maxConcurrent });
   const providerId = effectiveProviderId(state);
   ready.forEach((task) => {
+    if (!task.assignedAt) {
+      task.assignedAt = at;
+      task.assignedBy = task.assignedBy || 'exec-coo';
+      history(state, { type: 'task-assigned', projectId, taskId: task.id, agentId: task.agentId, message: `${task.title} assigned to ${AGENT_BY_ID[task.agentId]?.name || task.agentId}.` }, at);
+    }
+    if (!task.acceptedAt) acceptTask(state, task.id, { at, by: task.agentId });
+    inboundHandoffs(state, task.id)
+      .filter((handoff) => handoff.status === 'delivered')
+      .forEach((handoff) => acceptHandoff(state, handoff.id, { at, by: task.agentId }));
     task.status = 'working';
     task.startedAt = at;
     task.attempts += 1;
@@ -425,6 +544,83 @@ export function dispatch(state, { projectId, at = Date.now(), maxConcurrent = nu
     history(state, { type: 'task-started', projectId, taskId: task.id, agentId: task.agentId, message: `${AGENT_BY_ID[task.agentId]?.name || task.agentId} started ${task.title}.` }, at);
   });
   return ready;
+}
+
+/** Handoffs addressed to a task, oldest first. */
+export function inboundHandoffs(state, taskId) {
+  return (state.handoffs || []).filter((handoff) => handoff.toTaskId === taskId);
+}
+
+/** Handoffs a task produced for its dependents. */
+export function outboundHandoffs(state, taskId) {
+  return (state.handoffs || []).filter((handoff) => handoff.fromTaskId === taskId);
+}
+
+/** Accept a delivered handoff, recording that the receiving agent read the artifact. */
+export function acceptHandoff(state, handoffId, { by = null, at = Date.now() } = {}) {
+  const handoff = (state.handoffs || []).find((entry) => entry.id === handoffId);
+  if (!handoff) return { ok: false, message: `Unknown handoff ${handoffId}.` };
+  if (handoff.status !== 'delivered') return { ok: false, message: `Handoff ${handoffId} is ${handoff.status}, not delivered.` };
+  handoff.status = 'accepted';
+  handoff.acceptedAt = at;
+  handoff.acceptedBy = by || handoff.toAgentId;
+  history(state, { type: 'handoff-accepted', projectId: handoff.projectId, taskId: handoff.toTaskId, handoffId, message: `${AGENT_BY_ID[handoff.acceptedBy]?.name || handoff.acceptedBy || 'The receiver'} accepted ${handoff.artifact.path} from ${AGENT_BY_ID[handoff.fromAgentId]?.name || handoff.fromAgentId}.` }, at);
+  return { ok: true, handoff };
+}
+
+/** Refuse a handoff; the receiving task is held until it is reassigned or reopened. */
+export function rejectHandoff(state, handoffId, { notes = '', at = Date.now(), by = null } = {}) {
+  const handoff = (state.handoffs || []).find((entry) => entry.id === handoffId);
+  if (!handoff) return { ok: false, message: `Unknown handoff ${handoffId}.` };
+  if (!['delivered', 'accepted'].includes(handoff.status)) return { ok: false, message: `Handoff ${handoffId} is already ${handoff.status}.` };
+  handoff.status = 'rejected';
+  handoff.rejectedAt = at;
+  handoff.rejectedBy = by || handoff.toAgentId;
+  handoff.notes = notes || 'The receiving task refused the handoff.';
+  const task = state.tasks.find((entry) => entry.id === handoff.toTaskId);
+  if (task && task.status === 'assigned') {
+    task.status = 'blocked';
+    task.lastError = `Handoff ${handoff.artifact.path} was rejected: ${handoff.notes}`;
+  }
+  history(state, { type: 'handoff-rejected', projectId: handoff.projectId, taskId: handoff.toTaskId, handoffId, message: `${handoff.notes}` }, at);
+  return { ok: true, handoff };
+}
+
+/** Deliver real artifact references to every dependent task after approval. */
+export function deliverHandoffs(state, task, project, artifact, { at = Date.now() } = {}) {
+  const dependents = state.tasks.filter((entry) => entry.projectId === project.id && entry.dependsOn.includes(task.kind) && entry.id !== task.id);
+  const review = task.reviews[task.reviews.length - 1] || null;
+  return dependents.map((next) => {
+    const id = `handoff-${task.id}-${next.id}-r${artifact.revision}`;
+    if ((state.handoffs || []).some((entry) => entry.id === id)) return null;
+    const handoff = {
+      id,
+      projectId: project.id,
+      fromTaskId: task.id,
+      fromKind: task.kind,
+      toTaskId: next.id,
+      toKind: next.kind,
+      fromAgentId: task.agentId,
+      toAgentId: next.agentId,
+      fromDepartment: task.departmentId,
+      toDepartment: next.departmentId,
+      artifact: { id: artifact.id, path: artifact.path, revision: artifact.revision, quality: artifact.quality, files: artifact.files?.length || 0 },
+      requiredInputs: [artifact.path],
+      instructions: next.instructions,
+      acceptance: next.acceptance,
+      expectedOutputs: next.writes,
+      review: review ? { id: review.id, reviewerId: review.reviewerId, approve: review.approve, notes: review.notes } : null,
+      status: 'delivered',
+      deliveredAt: at,
+      acceptedAt: null,
+      acceptedBy: null,
+    };
+    state.handoffs.push(handoff);
+    if (!next.inputs.includes(artifact.path)) next.inputs.push(artifact.path);
+    if (!next.handoffIds.includes(handoff.id)) next.handoffIds.push(handoff.id);
+    history(state, { type: 'handoff-delivered', projectId: project.id, taskId: next.id, fromTaskId: task.id, handoffId: id, message: `${task.title} → ${next.title}: ${artifact.path} rev ${artifact.revision} handed to ${AGENT_BY_ID[next.agentId]?.name || 'its owner'}.` }, at);
+    return handoff;
+  }).filter(Boolean);
 }
 
 export const TASK_SECTIONS = {
@@ -628,6 +824,101 @@ export function selectExecutor(state, task) {
   return localExecutor;
 }
 
+/**
+ * Explicit assignment. A manager hands a task to a named agent (or the best
+ * available match), which records ownership without claiming the work is done.
+ */
+export function assignTask(state, taskId, { agentId = null, at = Date.now(), by = 'exec-coo', instructions = '' } = {}) {
+  const task = state.tasks.find((entry) => entry.id === taskId);
+  if (!task) return { ok: false, message: `Unknown task ${taskId}.` };
+  if (['working', 'reviewing', 'completed'].includes(task.status)) {
+    return { ok: false, message: 'Only work that has not started can be assigned.' };
+  }
+  const candidate = agentId
+    ? AGENT_BY_ID[agentId]
+    : findAgentForSkills(task.requiredSkills, { departmentId: task.departmentId, exclude: [task.agentId, ...busyAgentIds(state, task.projectId, task.id)].filter(Boolean) });
+  if (!candidate) return { ok: false, message: `No available agent matches ${task.requiredSkills.join(', ')}.` };
+  if (busyAgentIds(state, task.projectId, task.id).includes(candidate.id)) {
+    return { ok: false, message: `${candidate.name} is already committed to another project.` };
+  }
+  if (task.agentId && task.agentId !== candidate.id) releaseAgent(state, task.agentId, task.id);
+  task.agentId = candidate.id;
+  task.status = 'assigned';
+  task.assignedBy = by;
+  task.assignedAt = at;
+  task.acceptedAt = null;
+  task.lastError = null;
+  if (instructions) task.instructions = instructions;
+  reserveAgent(state, task.projectId, candidate.id, task.id);
+  history(state, { type: 'task-assigned', projectId: task.projectId, taskId, agentId: candidate.id, message: `${task.title} assigned to ${candidate.name} by ${by}.` }, at);
+  return { ok: true, task, agent: candidate, message: `${task.title} assigned to ${candidate.name}.` };
+}
+
+/** The owner accepts the assignment and its inputs before any work starts. */
+export function acceptTask(state, taskId, { by = null, at = Date.now() } = {}) {
+  const task = state.tasks.find((entry) => entry.id === taskId);
+  if (!task) return { ok: false, message: `Unknown task ${taskId}.` };
+  if (task.status !== 'assigned') return { ok: false, message: `Only an assigned task can be accepted (it is ${task.status}).` };
+  if (!task.agentId) return { ok: false, message: 'The task has no owner to accept it.' };
+  if (by && by !== task.agentId) return { ok: false, message: 'Only the task owner can accept the assignment.' };
+  if (task.acceptedAt) return { ok: true, task, message: 'Already accepted.' };
+  const pending = inboundHandoffs(state, task.id).filter((handoff) => handoff.status === 'rejected');
+  if (pending.length) return { ok: false, message: 'A required handoff was rejected; reassign or reopen it first.' };
+  task.acceptedAt = at;
+  history(state, { type: 'task-accepted', projectId: task.projectId, taskId, agentId: task.agentId, message: `${AGENT_BY_ID[task.agentId]?.name || task.agentId} accepted ${task.title} and its ${task.inputs.length} input(s).` }, at);
+  return { ok: true, task, message: `${task.title} accepted.` };
+}
+
+/** Cancel a project, release its agents and keep every artifact already produced. */
+export function cancelProject(state, projectId, { reason = 'Cancelled by the operator.', at = Date.now(), by = 'exec-coo' } = {}) {
+  const project = state.projects.find((entry) => entry.id === projectId);
+  if (!project) return { ok: false, message: 'Unknown project.' };
+  if (project.status === 'delivered') return { ok: false, message: 'A delivered project cannot be cancelled; its delivery record is retained.' };
+  const tasks = state.tasks.filter((task) => task.projectId === projectId);
+  const cancelled = tasks.filter((task) => task.status !== 'completed');
+  cancelled.forEach((task) => {
+    task.status = 'cancelled';
+    task.lastError = reason;
+    releaseAgent(state, task.agentId, task.id);
+    releaseAgent(state, task.reviewerId);
+  });
+  project.status = 'cancelled';
+  project.cancelledAt = at;
+  project.cancelReason = reason;
+  history(state, { type: 'project-cancelled', projectId, message: `${project.name} cancelled by ${by}: ${reason} ${cancelled.length} open task(s) stopped, ${tasks.filter((task) => task.status === 'completed').length} completed artifact(s) kept.` }, at);
+  return { ok: true, project, cancelled: cancelled.length, message: `${project.name} cancelled; ${cancelled.length} open task(s) stopped.` };
+}
+
+/** Resume a cancelled project by re-staffing its unfinished work. */
+export function resumeProject(state, projectId, { at = Date.now(), by = 'exec-coo' } = {}) {
+  const project = state.projects.find((entry) => entry.id === projectId);
+  if (!project) return { ok: false, message: 'Unknown project.' };
+  if (project.status !== 'cancelled') return { ok: false, message: 'Only a cancelled project can be resumed.' };
+  const tasks = state.tasks.filter((task) => task.projectId === projectId);
+  const stopped = tasks.filter((task) => task.status === 'cancelled');
+  let recovered = 0;
+  stopped.forEach((task) => {
+    const agent = findAgentForSkills(task.requiredSkills, { departmentId: task.departmentId, exclude: busyAgentIds(state, projectId) });
+    if (!agent) {
+      task.status = 'blocked';
+      task.lastError = 'No available agent to resume this task.';
+      return;
+    }
+    task.agentId = agent.id;
+    task.status = 'assigned';
+    task.lastError = null;
+    task.assignedBy = by;
+    task.assignedAt = at;
+    task.acceptedAt = null;
+    reserveAgent(state, projectId, agent.id, task.id);
+    recovered += 1;
+  });
+  project.status = tasks.some((task) => task.status === 'completed') ? 'in-production' : 'planned';
+  project.resumedAt = at;
+  history(state, { type: 'project-resumed', projectId, message: `${project.name} resumed: ${recovered} task(s) re-staffed, ${stopped.length - recovered} still blocked.` }, at);
+  return { ok: true, project, recovered, message: `${project.name} resumed with ${recovered} re-staffed task(s).` };
+}
+
 /** Move blocked or failed work to another agent that has the required skills. */
 export function reassignTask(state, taskId, { agentId = null, at = Date.now(), by = 'exec-coo' } = {}) {
   const task = state.tasks.find((entry) => entry.id === taskId);
@@ -638,19 +929,29 @@ export function reassignTask(state, taskId, { agentId = null, at = Date.now(), b
   const previousId = task.agentId;
   const candidate = agentId
     ? AGENT_BY_ID[agentId]
-    : findAgentForSkills(task.requiredSkills, { departmentId: task.departmentId, exclude: previousId ? [previousId] : [] });
+    : findAgentForSkills(task.requiredSkills, { departmentId: task.departmentId, exclude: [previousId, ...busyAgentIds(state, task.projectId, task.id)].filter(Boolean) });
   if (!candidate) return { ok: false, message: `No available agent matches ${task.requiredSkills.join(', ')}.` };
   if (candidate.id === previousId) return { ok: false, message: 'That agent already owns the task.' };
-  if (previousId && state.agentStates[previousId]?.taskId === task.id) {
-    const previous = state.agentStates[previousId];
-    previous.status = 'available';
-    previous.taskId = null;
-    previous.projectId = null;
+  if (busyAgentIds(state, task.projectId, task.id).includes(candidate.id)) {
+    return { ok: false, message: `${candidate.name} is already committed to another project.` };
   }
+  if (previousId) releaseAgent(state, previousId, task.id);
   task.agentId = candidate.id;
   task.status = 'assigned';
   task.lastError = null;
-  history(state, { type: 'task-reassigned', projectId: task.projectId, taskId, agentId: candidate.id, message: `${task.title} reassigned to ${candidate.name} by ${by}.` }, at);
+  task.assignedBy = by;
+  task.assignedAt = at;
+  task.acceptedAt = null;
+  reserveAgent(state, task.projectId, candidate.id, task.id);
+  // Reassigning the receiver is also the recovery path for a refused handoff.
+  inboundHandoffs(state, task.id)
+    .filter((handoff) => handoff.status === 'rejected')
+    .forEach((handoff) => {
+      handoff.status = 'delivered';
+      handoff.reopenedAt = at;
+      history(state, { type: 'handoff-reopened', projectId: task.projectId, taskId: task.id, handoffId: handoff.id, message: `${task.title} reopened the handoff of ${handoff.artifact.path} for ${candidate.name}.` }, at);
+    });
+  history(state, { type: 'task-reassigned', projectId: task.projectId, taskId, agentId: candidate.id, message: `${task.title} reassigned from ${AGENT_BY_ID[previousId]?.name || previousId || 'unassigned'} to ${candidate.name} by ${by}.` }, at);
   return { ok: true, task, agent: candidate, message: `${task.title} reassigned to ${candidate.name}.` };
 }
 
@@ -660,6 +961,17 @@ export function reassignTask(state, taskId, { agentId = null, at = Date.now(), b
  * a task can only reach review with a real result behind it.
  */
 export function recordExecution(state, task, project, result, { at = Date.now(), execution = null } = {}) {
+  // One artifact path has exactly one owning task. A second task may not write
+  // over it, even when its dependency is complete and its own checks pass.
+  const owner = state.tasks.find((entry) => entry.projectId === project.id && entry.id !== task.id && entry.artifacts.some((artifact) => artifact.path === result.path));
+  if (owner) {
+    task.status = 'failed';
+    task.lastError = `${result.path} is already owned by ${owner.title}; refusing to overwrite another agent's deliverable.`;
+    agentState(state, task.agentId).status = 'blocked';
+    state.usage.failures += 1;
+    history(state, { type: 'artifact-conflict', projectId: project.id, taskId: task.id, message: task.lastError }, at);
+    return { ok: false, message: task.lastError };
+  }
   const revision = task.revisions + 1;
   const artifact = {
     id: `artifact-${task.id}-${revision}`,
@@ -763,30 +1075,52 @@ export function executeTask(state, taskId, { executor = null, at = Date.now() } 
   return recordExecution(state, task, project, result, { at });
 }
 
-export function reviewTask(state, taskId, { reviewerId = null, approve = false, notes = '', at = Date.now() } = {}) {
+export const REVIEW_DECISIONS = ['approve', 'reject', 'request-revision'];
+
+/**
+ * Independent review. The reviewer must be a different agent from the author.
+ * Approval completes the task and delivers handoffs; rejection or a revision
+ * request returns the work to its owner with the feedback preserved.
+ */
+export function reviewTask(state, taskId, { reviewerId = null, approve = false, decision = null, notes = '', at = Date.now() } = {}) {
   const task = state.tasks.find((entry) => entry.id === taskId);
   if (!task) return { ok: false, message: `Unknown task ${taskId}.` };
   if (task.status !== 'reviewing') return { ok: false, message: 'Only work awaiting review can be reviewed.' };
-  const reviewer = reviewerId || task.reviewerId;
-  if (!reviewer || reviewer === task.agentId) return { ok: false, message: 'Review needs a different agent from the author.' };
+  const requested = reviewerId || task.reviewerId;
+  if (requested && requested === task.agentId) return { ok: false, message: 'Review needs a different agent from the author.' };
+  const reviewer = requested || findAgentForSkills(['testing', 'review'], { departmentId: 'quality-assurance', exclude: [task.agentId] })?.id || null;
+  if (!reviewer) return { ok: false, message: 'Review needs a different agent from the author, and no reviewer is available.' };
+  task.reviewerId = reviewer;
   const artifact = task.artifacts[task.artifacts.length - 1];
   // A model-generated task is never complete without a real artifact, and a
   // code task never completes while its executed suite is failing.
   if (!artifact) return { ok: false, message: 'There is no executed artifact to review.' };
+  const chosen = REVIEW_DECISIONS.includes(decision) ? decision : approve ? 'approve' : 'request-revision';
   const testsPass = !artifact.tests || artifact.tests.ok === true;
-  const passed = approve && (artifact.quality ?? 0) >= 70 && testsPass;
+  const checksPass = (artifact.checks || []).every((check) => check.pass);
+  const passed = chosen === 'approve' && (artifact.quality ?? 0) >= 70 && testsPass && checksPass;
+  const effective = passed ? 'approve' : chosen === 'approve' ? 'request-revision' : chosen;
+  const feedback = notes || (passed ? 'Meets the task acceptance criteria.' : effective === 'reject' ? 'Rejected: the artifact does not meet the task contract.' : 'Returned for correction.');
+  const previous = task.artifacts.length > 1 ? task.artifacts[task.artifacts.length - 2] : null;
   const review = {
     id: `review-${task.id}-${task.reviews.length + 1}`,
     reviewerId: reviewer,
+    decision: effective,
     approve: passed,
-    notes: notes || (passed ? 'Meets the task acceptance criteria.' : 'Returned for correction.'),
+    notes: feedback,
+    feedback,
     quality: artifact?.quality ?? null,
+    artifact: { id: artifact.id, path: artifact.path, revision: artifact.revision, quality: artifact.quality, engine: artifact.engine },
+    previousArtifactId: previous?.id || null,
+    authorId: task.agentId,
     at,
   };
   task.reviews.push(review);
+  task.lastDecision = effective;
   if (passed) {
     task.status = 'completed';
     task.completedAt = at;
+    task.lastError = null;
     const agent = agentState(state, task.agentId);
     agent.status = 'available';
     agent.taskId = null;
@@ -794,19 +1128,28 @@ export function reviewTask(state, taskId, { reviewerId = null, approve = false, 
     agent.usage.tasksCompleted += 1;
     const reviewerState = agentState(state, reviewer);
     reviewerState.status = 'available';
+    reviewerState.taskId = null;
+    reviewerState.projectId = null;
     reviewerState.usage.reviewPasses += 1;
     const project = state.projects.find((entry) => entry.id === task.projectId);
-    project?.evidence.push({ taskId: task.id, title: task.title, artifactId: artifact?.id || null, quality: artifact?.quality ?? null, reviewer, at });
-    history(state, { type: 'task-completed', projectId: task.projectId, taskId, agentId: task.agentId, reviewerId: reviewer, message: `${task.title} approved by ${AGENT_BY_ID[reviewer]?.name || reviewer} (${artifact?.quality ?? 0}%).` }, at);
-  } else {
-    task.status = 'assigned';
-    task.revisions += 1;
-    task.corrections.push(review.notes);
-    const agent = agentState(state, task.agentId);
-    agent.status = 'assigned';
-    history(state, { type: 'task-returned', projectId: task.projectId, taskId, agentId: task.agentId, reviewerId: reviewer, message: `${task.title} returned: ${review.notes}` }, at);
+    project?.evidence.push({ taskId: task.id, title: task.title, artifactId: artifact?.id || null, quality: artifact?.quality ?? null, reviewer, decision: 'approve', at });
+    const handoffs = deliverHandoffs(state, task, project, artifact, { at });
+    history(state, { type: 'task-completed', projectId: task.projectId, taskId, agentId: task.agentId, reviewerId: reviewer, message: `${task.title} approved by ${AGENT_BY_ID[reviewer]?.name || reviewer} (${artifact?.quality ?? 0}%); ${handoffs.length} handoff(s) delivered.` }, at);
+    return { ok: true, task, review, handoffs, message: 'Work approved.' };
   }
-  return { ok: passed, task, review, message: passed ? 'Work approved.' : `Work returned to its owner: ${review.notes}` };
+  task.status = 'assigned';
+  task.revisions += 1;
+  task.corrections.push(feedback);
+  task.acceptedAt = null;
+  const agent = agentState(state, task.agentId);
+  agent.status = 'assigned';
+  agent.usage.reviewPasses = agent.usage.reviewPasses || 0;
+  const reviewerState = agentState(state, reviewer);
+  reviewerState.status = 'available';
+  reviewerState.taskId = null;
+  reviewerState.projectId = null;
+  history(state, { type: effective === 'reject' ? 'task-rejected' : 'task-returned', projectId: task.projectId, taskId, agentId: task.agentId, reviewerId: reviewer, message: `${task.title} ${effective === 'reject' ? 'rejected' : 'returned to its owner'} by ${AGENT_BY_ID[reviewer]?.name || reviewer}: ${feedback}` }, at);
+  return { ok: false, task, review, message: `Work returned to its owner: ${feedback}` };
 }
 
 export function integrateProject(state, projectId, { at = Date.now(), by = 'exec-ep' } = {}) {
@@ -821,6 +1164,12 @@ export function integrateProject(state, projectId, { at = Date.now(), by = 'exec
   const artifacts = latest.map((artifact) => ({ path: artifact.path, title: artifact.title, quality: artifact.quality, revision: artifact.revision, files: artifact.files?.length || 0, engine: artifact.engine }));
   const code = latest.some((artifact) => Array.isArray(artifact.files) && artifact.files.length);
   const allFiles = latest.flatMap((artifact) => artifact.files || []);
+  const byKind = Object.fromEntries(tasks.map((task) => [task.kind, task]));
+  const handoffCovered = tasks.every((task) => task.dependsOn.every((kind) => {
+    const upstream = byKind[kind];
+    if (!upstream) return true;
+    return state.handoffs.some((handoff) => handoff.fromTaskId === upstream.id && handoff.toTaskId === task.id && handoff.status === 'accepted');
+  }));
   project.integration = {
     at,
     by,
@@ -829,6 +1178,7 @@ export function integrateProject(state, projectId, { at = Date.now(), by = 'exec
     checks: [
       { label: 'every task complete', pass: true },
       { label: 'every artifact reviewed', pass: true },
+      { label: 'every dependency handoff accepted', pass: handoffCovered, detail: `${state.handoffs.filter((handoff) => handoff.projectId === projectId).length} handoff record(s)` },
       { label: 'write paths isolated to project namespace', pass: artifacts.every((artifact) => String(artifact.path).startsWith(project.namespace)) },
       { label: 'every code file stays in the project namespace', pass: allFiles.every((file) => String(file.path).startsWith(project.namespace)) },
       { label: 'code projects carry an executed test report', pass: !code || tasks.some((task) => task.testResults?.some((result) => result.total > 0)) },
@@ -908,16 +1258,25 @@ export function runProject(state, projectId, { maxSteps = 40, at = Date.now() } 
 
 export function blockedTasks(state, projectId = null) {
   const tasks = projectId ? state.tasks.filter((task) => task.projectId === projectId) : state.tasks;
+  const all = projectId ? state.tasks.filter((task) => task.projectId === projectId) : state.tasks;
   return tasks
-    .filter((task) => task.status === 'blocked' || task.status === 'failed' || (task.status === 'assigned' && !task.agentId))
-    .map((task) => ({
-      id: task.id,
-      projectId: task.projectId,
-      title: task.title,
-      status: task.status,
-      reason: task.lastError || 'Waiting for an agent or dependency.',
-      dependsOn: task.dependsOn,
-    }));
+    .filter((task) => task.status === 'blocked'
+      || task.status === 'failed'
+      || (task.status === 'assigned' && !task.agentId)
+      || (state.handoffs || []).some((handoff) => handoff.toTaskId === task.id && handoff.status === 'rejected'))
+    .map((task) => {
+      const rejected = (state.handoffs || []).find((handoff) => handoff.toTaskId === task.id && handoff.status === 'rejected');
+      return {
+        id: task.id,
+        projectId: task.projectId,
+        title: task.title,
+        status: task.status,
+        reason: rejected ? `Handoff rejected: ${rejected.notes}` : task.lastError || 'Waiting for an agent or dependency.',
+        dependsOn: task.dependsOn,
+        waitingOn: task.dependsOn.filter((kind) => all.find((entry) => entry.id === `${task.projectId}-${kind}`)?.status !== 'completed'),
+        handoffIds: task.handoffIds || [],
+      };
+    });
 }
 
 export function projectSnapshot(state, projectId) {
@@ -932,6 +1291,18 @@ export function projectSnapshot(state, projectId) {
     counts[task.status] = (counts[task.status] || 0) + 1;
   });
   const qualities = tasks.map((task) => task.quality).filter((value) => typeof value === 'number');
+  const artifacts = tasks.flatMap((task) => task.artifacts);
+  const handoffs = (state.handoffs || []).filter((handoff) => handoff.projectId === projectId);
+  const reviews = tasks.flatMap((task) => task.reviews.map((review) => ({ ...review, taskId: task.id, taskTitle: task.title })));
+  const reviewCalls = reviews.filter((review) => review.execution?.provider).length;
+  const providerArtifacts = artifacts.filter((artifact) => (artifact.modelCalls || 0) > 0);
+  const localArtifacts = artifacts.filter((artifact) => !(artifact.modelCalls > 0));
+  const modelCalls = artifacts.reduce((sum, artifact) => sum + (artifact.modelCalls || 0), 0) + reviewCalls;
+  const tokens = artifacts.reduce((sum, artifact) => sum + (artifact.execution?.usage?.totalTokens || 0), 0)
+    + reviews.reduce((sum, review) => sum + (review.execution?.usage?.totalTokens || 0), 0);
+  const costUsd = artifacts.reduce((sum, artifact) => sum + (typeof artifact.costUsd === 'number' ? artifact.costUsd : 0), 0)
+    + reviews.reduce((sum, review) => sum + (typeof review.execution?.costUsd === 'number' ? review.execution.costUsd : 0), 0);
+  const retries = tasks.flatMap((task) => task.executionEvidence || []).reduce((sum, evidence) => sum + Math.max(0, (evidence?.attempts || 1) - 1), 0);
   return {
     project,
     tasks,
@@ -944,8 +1315,30 @@ export function projectSnapshot(state, projectId) {
     blockers: blockedTasks(state, projectId),
     integration: project.integration,
     delivery: project.delivery,
-    modelCalls: tasks.flatMap((task) => task.artifacts).reduce((sum, artifact) => sum + (artifact.execution?.usage?.totalTokens != null ? 1 : 0), 0),
-    tokens: tasks.flatMap((task) => task.artifacts).reduce((sum, artifact) => sum + (artifact.execution?.usage?.totalTokens || 0), 0),
+    team: project.team || null,
+    teams: project.team?.teams || [],
+    manager: project.team?.managerId ? { ...AGENT_BY_ID[project.team.managerId], ...(state.agentStates[project.team.managerId] || {}) } : null,
+    handoffs,
+    dependencies: tasks.map((task) => ({ taskId: task.id, kind: task.kind, dependsOn: task.dependsOn, handoffIds: task.handoffIds || [] })),
+    reviews,
+    artifacts,
+    artifactRevisions: tasks.map((task) => ({ taskId: task.id, kind: task.kind, versions: task.artifacts.map((artifact) => ({ id: artifact.id, path: artifact.path, revision: artifact.revision, quality: artifact.quality, engine: artifact.engine, modelCalls: artifact.modelCalls || 0 })) })),
+    modelCalls,
+    tokens,
+    costUsd,
+    execution: {
+      configuredRoles: project.team?.agents?.length || 0,
+      localArtifacts: localArtifacts.length,
+      providerArtifacts: providerArtifacts.length,
+      providerCalls: providerArtifacts.reduce((sum, artifact) => sum + (artifact.modelCalls || 0), 0) + reviewCalls,
+      reviewCalls,
+      modelCalls,
+      tokens,
+      costUsd,
+      failures: tasks.filter((task) => task.status === 'failed').length,
+      retries,
+      attempts: tasks.reduce((sum, task) => sum + (task.attempts || 0), 0),
+    },
     testResults: tasks.flatMap((task) => task.testResults || []),
   };
 }
@@ -961,8 +1354,16 @@ export function agencySnapshot(state) {
     delivered: projects.filter((entry) => entry.project.status === 'delivered').length,
     taskCount: tasks.length,
     completed: tasks.filter((task) => task.status === 'completed').length,
+    handoffs: (state.handoffs || []).length,
+    handoffsAccepted: (state.handoffs || []).filter((handoff) => handoff.status === 'accepted').length,
     blocked: blockedTasks(state),
     activeAgents: agents.filter((id) => ['working', 'reviewing', 'assigned'].includes(state.agentStates[id].status)).length,
+    executionMix: {
+      localArtifacts: tasks.flatMap((task) => task.artifacts).filter((artifact) => !(artifact.modelCalls > 0)).length,
+      providerArtifacts: tasks.flatMap((task) => task.artifacts).filter((artifact) => (artifact.modelCalls || 0) > 0).length,
+      providerCalls: state.usage.modelCalls,
+      localRuns: state.usage.localRuns,
+    },
     usage,
     execution: state.execution,
     providers: state.providers,

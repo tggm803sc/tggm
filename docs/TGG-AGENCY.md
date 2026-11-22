@@ -64,13 +64,19 @@ read from it.
 2. **Plan.** A factory template creates eight work packages — research, design,
    build, test, review, integration, documentation and delivery — plus an asset
    package when the factory requires one. Each names a department, a required
-   skill set, write paths, acceptance criteria and dependencies.
+   skill set, write paths, task-specific instructions, acceptance criteria and
+   dependencies. The asset stage depends on research, not design, so design and
+   asset can run in parallel while build waits for both.
 3. **Staff.** The dispatcher matches required skills to the closest available
-   agent, preferring specialists over leads and directors. A separate reviewer
+   agent, preferring specialists over leads and directors. Every selected agent
+   is reserved for that project only, so a second project cannot staff the same
+   specialist. Each department team records a manager, and a separate reviewer
    is assigned, never the author.
 4. **Dispatch.** Ready tasks are released in dependency order, up to the
-   concurrency limit. Two tasks that write the same file cannot run at once,
-   and every write path is prefixed with the project namespace.
+   concurrency limit. The owner accepts the assignment, and every delivered
+   handoff addressed to the task is accepted before work starts. Two tasks that
+   write the same file cannot run at once, and every write path is prefixed with
+   the project namespace.
 5. **Execute.** In the default local mode the deterministic engine produces a
    real artifact from the brief and the task contract, with five acceptance
    checks. It records zero model calls and zero cost because it is not a
@@ -78,11 +84,12 @@ read from it.
    through the configured adapter, and only a parsed, non-empty result becomes
    an artifact. Code projects use deterministic, runnable scaffolds for the
    build stage and execute their generated test suite locally.
-6. **Review.** A different agent approves or returns the work. Provider mode
-   makes a second, independent model call as reviewer. Approval requires the
-   artifact checks to pass, and a code artifact must carry a passing executed
-   test report; returned work goes back to its owner with the reviewer's notes
-   and a revision count.
+6. **Review.** A different agent records one of three decisions: approve,
+   request-revision or reject. Provider mode makes a second, independent model
+   call as reviewer. Approval requires the artifact checks to pass, and a code
+   artifact must carry a passing executed test report. Returned work goes back
+   to its owner with the reviewer's notes, a preserved artifact version and a
+   revision count; only approval completes the task and releases its handoffs.
 7. **Integrate.** Integration refuses while any task is incomplete or any
    artifact lacks an approved review. It writes a manifest of paths, revisions
    and quality scores.
@@ -90,8 +97,66 @@ read from it.
    rollback note.
 
 The workflow also supports manual dispatch, per-task execution, checkpoints,
-reassignment of blocked or failed work, and a blocked-task monitor that names the
-real reason (missing owner, dependency or provider).
+explicit assignment and acceptance, reassignment of blocked or failed work,
+project cancellation and resumption, and a blocked-task monitor that names the
+real reason (missing owner, dependency, rejected handoff or provider).
+
+### Teams, handoffs and independent review
+
+Planning records a team structure on `project.team`: a coordinating manager
+(the integration department's director), one team per department with its own
+manager, members, task ids and task kinds, and an isolation statement. Each task
+carries `instructions`, `inputs`, `outputFormat`, `acceptance`, `writes`,
+`assignedBy`, `assignedAt`, `acceptedAt` and `handoffIds`.
+
+When an independent review approves a task, `deliverHandoffs` creates a handoff
+for every dependent task in the same project. A handoff records:
+
+- the producing and receiving task and agent, plus both departments;
+- the real artifact id, path, revision, quality and file count;
+- the required inputs, the receiving task's instructions, acceptance criteria
+  and expected outputs;
+- the review that passed it (reviewer, decision, notes);
+- its own state: `delivered`, `accepted` or `rejected`, with timestamps and the
+  accepting agent.
+
+The receiving task's `inputs` gains the artifact path and it cannot dispatch
+while it has a rejected handoff. Dispatch accepts every delivered handoff and
+records that in the audit log. Integration additionally requires an accepted
+handoff on every dependency edge, so a project cannot be delivered merely
+because tasks share an order.
+
+Artifact paths have one owning task. `recordExecution` refuses to write a path
+already owned by another task in the same project and fails that stage as an
+explicit `artifact-conflict`, so two agents cannot silently overwrite the same
+deliverable. Revisions append to `task.artifacts`; nothing overwrites an earlier
+version.
+
+Project teams are isolated by reservation, not by convention: a new plan
+excludes any agent still assigned, working, waiting, reviewing, blocked or
+failed on another project. Cancelling a project releases its open tasks and
+agents but keeps completed artifacts. Resuming re-staffs the stopped tasks from
+available agents with the same skills.
+
+### Client operations
+
+`src/agency/clients.js` is the next connected module. It owns its own state and
+storage key (`tgg-agency:clients:v1`) and never mutates an agency project.
+Client records cover intake and onboarding, requirements and scope, estimate and
+quote line items with computed contingency, client approvals, change requests,
+milestones and progress, invoice records with payment status, delivery and
+handoff recorded from a real agency delivery, and support tickets.
+
+Every financial or external step needs an explicit authorization naming an
+actor: quote approval, change approval, invoice send, invoice paid, delivery
+handoff and client contact. Without it the state change is refused and an
+`authorization-refused` audit entry is written. Authorizations record
+`externalEffect: 'none'`; `prepareExternalAction` states plainly that no email,
+message or payment integration is connected and nothing was sent. Invoice status
+transitions are validated (draft → sent → paid, void from draft or sent), and
+nothing ever charges money.
+
+### Honesty rules
 
 ### Provider execution
 
@@ -154,8 +219,9 @@ project are excluded from a new plan.
 | Graphic Design and Branding | `brand` | graphic-design | 9 | positioning, identity rules and asset kit |
 | Client Projects | `client` | project-management | 9 | discovery, proposal, acceptance and support handover |
 
-Each project stores `plan.factory`, the full department list and a `team` record
-with the selected author and reviewer agent ids. Writes stay inside the project
+Each project stores `plan.factory`, the full department list, parallel stage
+groups and a `team` record with the coordinating manager, department teams,
+selected author and reviewer agent ids. Writes stay inside the project
 namespace; the asset stage writes `assets/manifest.md`, and non-code factories
 deliver deterministic production documents rather than pretending to render
 media files.
@@ -176,7 +242,7 @@ media files.
 ## Headquarters
 
 The HQ (`src/agency/ui/hq.js`) is reachable from the TGG World main menu as
-**Agency HQ** and has thirteen sections:
+**Agency HQ** and has fifteen sections:
 
 - **Command** — portfolio statistics, execution mode, provider status and
   settings, budget and concurrency, factory catalogue, project intake, recent
@@ -187,10 +253,19 @@ The HQ (`src/agency/ui/hq.js`) is reachable from the TGG World main menu as
 - **Agent roster** — search and filter across 1,107 configurations; click any
   agent to read its instructions, inputs, outputs, criteria, limits and work
   history.
-- **Projects** — project cards with progress and quality, full task table,
-  integration manifest, delivery record.
+- **Projects** — project cards with progress, quality, manager, team count and
+  handoff status, full task table with dependencies and reviewers, integration
+  manifest and delivery record.
+- **Teams & handoffs** — the coordinating manager, every department team and its
+  members, a dependency table with inbound handoff status, the handoff ledger,
+  independent review decisions, artifact versions with provider/model/latency/
+  token/cost evidence, blocked work and resume.
+- **Clients** — intake and onboarding, requirements, estimate and quote builder,
+  change requests, milestones, invoice records and payment status, delivery
+  handoff, support tickets, authorization records and the client audit log. One
+  authorization block gates the financial and external actions.
 - **Task board** — assigned / working / reviewing / completed / blocked columns
-  with run, approve, return and reassign actions.
+  with run, approve, revision, reject and reassign actions.
 - **Pipelines** — the eight reusable production systems and their steps.
 - **Asset library** — every artifact revision with its checks and full content.
 - **Reviews** — pending decisions and the full review record.
@@ -222,8 +297,21 @@ horizontally contained tables and board, and 44 px minimum tab targets.
   kinds and valid departments, legacy `app`, per-factory plans and dependencies,
   specialist assignment, all ten brief-to-delivery runs, namespace isolation,
   blocked-agent avoidance and the client department mix.
-- Full suite: `npm test` → **696/696** passing; build exit 0
-  (`world-D2Kxn_nY.js` 521.61 kB / 171.52 kB gzip, `main-D-wJfMeW.js`
+- `test/agency-teams.test.js` — 18 tests covering team managers and members,
+  task contracts, cross-project staffing isolation, dependency gating, explicit
+  handoffs with the real artifact reference, parallel design/asset dispatch,
+  handoff rejection and reopening, artifact overwrite refusal, all three review
+  decisions, preserved revisions, integration gating, explicit assignment and
+  acceptance, cancellation and resumption, simultaneous projects, and reload
+  persistence of teams, handoffs and review decisions.
+- `test/agency-clients.test.js` — 13 tests covering intake and onboarding,
+  requirements and scope, estimates and quotes, authorization refusal and
+  approval, change requests, milestones and progress, invoice transitions and
+  payment records, delivery handoff against a real delivered project, project
+  mismatch refusal, support tickets, external-action honesty, and isolated
+  client persistence.
+- Full suite: `npm test` → **727/727** passing; build exit 0
+  (`world-C-3fxemT.js` 574.05 kB / 185.42 kB gzip, `main-D-wJfMeW.js`
   1,159.26 kB / 397.16 kB gzip).
 - Browser (cloud Chrome, rebuilt preview): the code example produced a
   delivered `web` project with 8/8 tasks, five namespaced files
@@ -248,8 +336,25 @@ horizontally contained tables and board, and 44 px minimum tab targets.
 - Provider status in that browser: TGG AI remained **not configured** after the
   test key was cleared. No live model call was attempted, and no successful
   provider call is claimed.
-- Persistence: reloading the page restored delivered code projects, their files
-  and executed test reports from `tgg-agency:hq:v1`.
+- Handoff browser pass (fresh agency state, cloud Chrome): a `game` project was
+  created through the real intake form and run to delivery — 9/9 tasks, 9
+  department teams, a named coordinating manager, 9 assigned roles, **9/9
+  handoffs accepted**, 9 local artifacts, 0 model artifacts / 0 calls, passing
+  integration checks and $0.00. The Teams & handoffs tab rendered dependency,
+  handoff, review and execution-evidence tables (36 rows), with `local` engines
+  and no provider/model claim. No console errors.
+- Client browser pass in the same session: Crown Records was created from the
+  form and linked to the delivered project. Onboarding required a checklist and
+  completed; requirements, a 2 × $1,500 estimate with 10% contingency ($3,300),
+  a draft quote, authorization refusal and then approval, one approved change
+  request, one completed milestone, `INV-0001` created → sent → paid (each gated
+  by authorization), a resolved support ticket and a delivery record were all
+  exercised through the UI. Five authorization records were written, all with
+  `externalEffect: none`; no message or charge was performed.
+- Persistence: reload restored the delivered project, all 9 accepted handoffs,
+  the department teams and review decisions from `tgg-agency:hq:v1`, and the
+  client stage, quote, invoice, authorizations and audit from
+  `tgg-agency:clients:v1`.
 
 ## Limitations
 
@@ -266,8 +371,9 @@ horizontally contained tables and board, and 44 px minimum tab targets.
   signed installer. No store packaging is performed.
 - Music, film, 3D and brand factories deliver structured production documents
   and an asset manifest. They do not render audio, video, meshes or logos.
-- There is no conversation or free-text handoff between agents. Handoffs are
-  structured task records, which is what the workflow enforces.
+- Handoffs are structured records with real artifact references and review
+  evidence. They are not free-text conversations between running agents, and
+  agents do not message each other outside the workflow.
 - Artifacts are stored inside the agency state in `localStorage`; large projects
   will hit browser storage limits. There is no server-side database.
 - Review is automated against the artifact's own checks. Human sign-off is still
@@ -298,10 +404,24 @@ horizontally contained tables and board, and 44 px minimum tab targets.
 - [x] Runnable code scaffolds with executed tests and a passing-suite gate.
 - [x] Ten project factories with stage-specific departments, asset packages,
       team records and code layouts for mobile and desktop.
+- [x] Department teams with named managers, reserved specialists and isolated
+      staffing across projects.
+- [x] Explicit task assignment, acceptance, completion, rejection,
+      revision and reassignment with a full audit trail.
+- [x] Structured handoffs carrying the real artifact reference, instructions,
+      required inputs and acceptance criteria, with dependency and overwrite
+      protection.
+- [x] Independent review with approve, request-revision and reject decisions,
+      preserved artifact versions and review history.
+- [x] Client operations: intake, scope, estimates, quotes, approvals, change
+      requests, milestones, invoice records, delivery handoff and support
+      tickets behind explicit authorization.
 - [ ] Live-provider verification with a real credential and a second reviewer
       model.
 - [ ] Cross-project dependency support and scheduled work queues.
 - [ ] Artifact diffing between revisions and a restore action.
+- [ ] Connect an email, e-signature or payment provider to client operations
+      (currently records and authorization only; nothing is sent or charged).
 - [ ] Server-side persistence for projects larger than browser storage.
 - [ ] Human review UI with comments on individual artifact sections.
 
@@ -312,7 +432,8 @@ horizontally contained tables and board, and 44 px minimum tab targets.
 | `src/agency/departments.js` | Executives, fifty departments, lead tracks, reporting map |
 | `src/agency/roster.js` | Registry generation, validation, skill search, org chart, pipelines |
 | `src/agency/factories.js` | Ten production templates: stage departments and deliverables |
-| `src/agency/workflow.js` | Intake, planning, dispatch, execution, review, integration, delivery, checkpoints |
+| `src/agency/workflow.js` | Intake, teams, assignment, handoffs, dispatch, execution, review, cancellation, integration, delivery |
+| `src/agency/clients.js` | Client intake, scope, estimates, quotes, approvals, milestones, invoices, delivery handoff, tickets, authorization |
 | `src/agency/provider.js` | Provider routes, adapters, prompts, execution, review, usage, cancellation |
 | `src/agency/scaffold.js` | Runnable code layouts, generated tests and the isolated test runner |
 | `src/agency/store.js` | Versioned persistence and corrupt-state refusal |
@@ -322,3 +443,5 @@ horizontally contained tables and board, and 44 px minimum tab targets.
 | `test/agency-provider.test.js` | Provider success, failure, review, usage and redaction tests |
 | `test/agency-scaffold.test.js` | Scaffold generation, isolation and executed-test tests |
 | `test/agency-factories.test.js` | Factory catalogue, plans, delivery and isolation tests |
+| `test/agency-teams.test.js` | Teams, handoffs, review decisions, cancellation and isolation tests |
+| `test/agency-clients.test.js` | Client operations, authorization gates and persistence tests |

@@ -11,6 +11,7 @@ import { DEPARTMENTS, EXECUTIVES } from '../departments.js';
 import { FACTORY_CATALOGUE, factoryDepartments } from '../factories.js';
 import { AGENT_BY_ID } from '../roster.js';
 import { agencySnapshot, blockedTasks, projectSnapshot } from '../workflow.js';
+import { CLIENT_STAGES, clientProgress } from '../clients.js';
 
 const TABS = [
   { id: 'command', label: 'Command' },
@@ -18,6 +19,8 @@ const TABS = [
   { id: 'departments', label: 'Departments' },
   { id: 'roster', label: 'Agent roster' },
   { id: 'projects', label: 'Projects' },
+  { id: 'flow', label: 'Teams & handoffs' },
+  { id: 'clients', label: 'Clients' },
   { id: 'board', label: 'Task board' },
   { id: 'pipeline', label: 'Pipelines' },
   { id: 'assets', label: 'Asset library' },
@@ -85,7 +88,7 @@ function projectTasks(state, projectId) {
   return projectId ? state.tasks.filter((task) => task.projectId === projectId) : state.tasks;
 }
 
-export function mountAgency(root, { state, view = {}, busy = false, aiConfig = {}, message = '', onBack, onAction }) {
+export function mountAgency(root, { state, view = {}, busy = false, aiConfig = {}, message = '', clients = null, onBack, onAction, onClientAction = () => {} }) {
   const snapshot = agencySnapshot(state);
   const stats = rosterStats();
   const mode = state.execution?.mode === 'provider' ? 'provider' : 'local';
@@ -136,6 +139,8 @@ export function mountAgency(root, { state, view = {}, busy = false, aiConfig = {
   else if (tab === 'departments') body.appendChild(renderDepartments());
   else if (tab === 'roster') body.appendChild(renderRoster());
   else if (tab === 'projects') body.appendChild(renderProjects());
+  else if (tab === 'flow') body.appendChild(renderFlow());
+  else if (tab === 'clients') body.appendChild(renderClients());
   else if (tab === 'board') body.appendChild(renderBoard());
   else if (tab === 'pipeline') body.appendChild(renderPipelines());
   else if (tab === 'assets') body.appendChild(renderAssets());
@@ -169,6 +174,8 @@ export function mountAgency(root, { state, view = {}, busy = false, aiConfig = {
         stat('Active agents', snapshot.activeAgents, 'assigned, working or reviewing'),
         stat('Local engine runs', snapshot.usage.localRuns, 'real artifacts produced'),
         stat('Model calls', snapshot.usage.modelCalls, `${money(snapshot.usage.costUsd)} spent`),
+        stat('Handoffs', snapshot.handoffs, `${snapshot.handoffsAccepted} accepted`),
+        stat('Artifacts by engine', `${snapshot.executionMix.localArtifacts} local / ${snapshot.executionMix.providerArtifacts} model`, 'tracked separately'),
       ),
     );
 
@@ -500,11 +507,17 @@ export function mountAgency(root, { state, view = {}, busy = false, aiConfig = {
           selectedProject.name,
           `${tasks.length} work packages · ${selectedProject.team?.factoryLabel || 'Document pipeline'} · namespace ${selectedProject.namespace} · status ${selectedProject.status}`,
           analysis ? h('div', { class: 'a-analysis' }, h('span', { text: `Brief: ${analysis.sentenceCount} sentences / ${analysis.wordCount} words` }), h('span', { text: `${analysis.goals.length} goals · ${analysis.constraints.length} constraints · ${analysis.deliverables.length} deliverables` })) : null,
-          h('div', { class: 'a-table-wrap' }, h('table', { class: 'a-table' }, h('thead', {}, h('tr', {}, ['Task', 'Department', 'Owner', 'Status', 'Quality', 'Actions'].map((label) => h('th', { text: label })))), h('tbody', {}, tasks.map((task) => h('tr', {}, h('td', {}, h('strong', { text: task.title }), h('span', { class: 'a-cell-sub', text: task.writes.join(', ') })), h('td', { text: task.departmentId }), h('td', { text: AGENT_BY_ID[task.agentId]?.name || 'unassigned' }), h('td', {}, chip(task.status, task.status === 'completed' ? 'mint' : task.status === 'blocked' ? 'red' : 'amber')), h('td', { text: task.quality != null ? `${task.quality}%` : '—' }), h('td', {}, taskActions(task))))))),
+          selectedProject.team ? h('div', { class: 'a-analysis' },
+            h('span', { text: `Manager: ${selectedProject.team.managerName || 'unassigned'}` }),
+            h('span', { text: `${selectedProject.team.teams?.length || 0} teams · ${selectedProject.team.agents?.length || 0} assigned roles` }),
+            h('span', { text: `${projectView.handoffs.filter((handoff) => handoff.status === 'accepted').length}/${projectView.handoffs.length} handoffs accepted` }),
+            h('span', { text: `${projectView.execution.localArtifacts} local · ${projectView.execution.providerArtifacts} model artifact(s)` }),
+          ) : null,
+          h('div', { class: 'a-table-wrap' }, h('table', { class: 'a-table' }, h('thead', {}, h('tr', {}, ['Task', 'Department', 'Owner', 'Depends on', 'Status', 'Quality', 'Actions'].map((label) => h('th', { text: label })))), h('tbody', {}, tasks.map((task) => h('tr', {}, h('td', {}, h('strong', { text: task.title }), h('span', { class: 'a-cell-sub', text: task.writes.join(', ') })), h('td', { text: task.departmentId }), h('td', {}, h('span', { text: AGENT_BY_ID[task.agentId]?.name || 'unassigned' }), h('span', { class: 'a-cell-sub', text: `review: ${AGENT_BY_ID[task.reviewerId]?.name || 'unassigned'}` })), h('td', { text: task.dependsOn.join(', ') || '—' }), h('td', {}, chip(task.status, task.status === 'completed' ? 'mint' : task.status === 'blocked' || task.status === 'failed' ? 'red' : 'amber')), h('td', { text: task.quality != null ? `${task.quality}%` : '—' }), h('td', {}, taskActions(task))))))),
           selectedProject.integration ? h('div', { class: 'a-evidence' }, h('h4', { text: 'Integration manifest' }), h('ul', { class: 'a-list' }, selectedProject.integration.artifacts.map((artifact) => h('li', { text: `${artifact.path} · revision ${artifact.revision} · ${artifact.quality}%` })))) : null,
           selectedProject.delivery ? h('div', { class: 'a-evidence mint' }, h('h4', { text: `Delivery record · v${selectedProject.delivery.version}` }), h('p', { text: `Delivered with ${selectedProject.delivery.evidence.length} review record(s). Rollback: ${selectedProject.delivery.rollback}` })) : null,
           h('div', { class: 'a-analysis' }, h('span', { text: `${projectView.tokens} recorded token(s)` }), h('span', { text: `${projectView.testResults.length} executed test suite(s)` }), h('span', { text: `${selectedProject.kind} · ${selectedProject.plan?.code ? 'runnable scaffold' : 'document pipeline'}` })),
-          h('div', { class: 'a-card-actions' }, busy ? h('button', { class: 'a-btn danger', type: 'button', text: 'Cancel active run', onclick: () => onAction('cancelRun', {}) }) : null, h('button', { class: 'a-btn', type: 'button', text: 'Dispatch ready tasks', disabled: busy, onclick: () => onAction('dispatch', { projectId: selectedProject.id }) }), h('button', { class: 'a-btn', type: 'button', text: 'Checkpoint', onclick: () => onAction('checkpoint', { projectId: selectedProject.id }) })),
+          h('div', { class: 'a-card-actions' }, busy ? h('button', { class: 'a-btn danger', type: 'button', text: 'Cancel active run', onclick: () => onAction('cancelRun', {}) }) : null, h('button', { class: 'a-btn', type: 'button', text: 'Teams & handoffs', onclick: () => go('flow', { projectId: selectedProject.id }) }), h('button', { class: 'a-btn', type: 'button', text: 'Dispatch ready tasks', disabled: busy, onclick: () => onAction('dispatch', { projectId: selectedProject.id }) }), h('button', { class: 'a-btn', type: 'button', text: 'Checkpoint', onclick: () => onAction('checkpoint', { projectId: selectedProject.id }) }), selectedProject.status === 'cancelled' ? h('button', { class: 'a-btn primary', type: 'button', text: 'Resume project', onclick: () => onAction('resumeProject', { projectId: selectedProject.id }) }) : null, selectedProject.status !== 'delivered' && selectedProject.status !== 'cancelled' ? h('button', { class: 'a-btn ghost', type: 'button', text: 'Cancel project', onclick: () => onAction('cancelProject', { projectId: selectedProject.id }) }) : null),
         ),
       );
     }
@@ -521,8 +534,9 @@ export function mountAgency(root, { state, view = {}, busy = false, aiConfig = {
       return h(
         'span',
         { class: 'a-inline' },
-        h('button', { class: 'a-btn small primary', type: 'button', text: 'Approve', onclick: () => onAction('reviewTask', { taskId: task.id, approve: true }) }),
-        h('button', { class: 'a-btn small', type: 'button', text: 'Return', onclick: () => onAction('reviewTask', { taskId: task.id, approve: false, notes: 'Returned from the task board.' }) }),
+        h('button', { class: 'a-btn small primary', type: 'button', text: 'Approve', onclick: () => onAction('reviewTask', { taskId: task.id, decision: 'approve' }) }),
+        h('button', { class: 'a-btn small', type: 'button', text: 'Revision', onclick: () => onAction('reviewTask', { taskId: task.id, decision: 'request-revision', notes: 'A revision is required before this can be handed on.' }) }),
+        h('button', { class: 'a-btn small danger', type: 'button', text: 'Reject', onclick: () => onAction('reviewTask', { taskId: task.id, decision: 'reject', notes: 'Rejected: the artifact does not meet the task contract.' }) }),
       );
     }
     return h('span', { class: 'a-muted', text: task.reviews.length ? `${task.reviews.length} review(s)` : '—' });
@@ -734,5 +748,301 @@ export function mountAgency(root, { state, view = {}, busy = false, aiConfig = {
         : empty('No events yet.'),
       state.checkpoints.length ? h('div', {}, h('h4', { text: 'Checkpoints' }), h('ul', { class: 'a-list' }, state.checkpoints.slice(-10).reverse().map((entry) => h('li', { text: `${entry.label || entry.projectId} · ${entry.completed}/${entry.total} tasks · ${new Date(entry.at).toLocaleString()}` })))) : null,
     );
+  }
+
+  // --------------------------------------------------------- teams/handoffs ---
+  function renderFlow() {
+    if (!selectedProject) return section('Teams and handoffs', '', empty('Create or select a project first.'));
+    const viewSnapshot = projectView;
+    const team = selectedProject.team;
+    const wrap = h('div', {});
+    wrap.appendChild(
+      h('div', { class: 'a-project-picker' }, state.projects.map((project) => h('button', { class: `a-btn small ${project.id === selectedProjectId ? 'primary' : ''}`, type: 'button', text: project.name, onclick: () => go('flow', { projectId: project.id }) }))),
+    );
+    wrap.appendChild(
+      section(
+        `${selectedProject.name} · production team`,
+        team ? `Manager ${team.managerName || 'unassigned'} · ${team.teams.length} department team(s) · ${team.agents.length} assigned roles · ${selectedProject.status}` : 'No team plan recorded for this project.',
+        h('div', { class: 'a-chips' },
+          chip(`${viewSnapshot.handoffs.filter((handoff) => handoff.status === 'accepted').length}/${viewSnapshot.handoffs.length} handoffs accepted`, 'mint'),
+          chip(`${viewSnapshot.execution.localArtifacts} local artifact(s)`, 'muted'),
+          chip(`${viewSnapshot.execution.providerArtifacts} model artifact(s) · ${viewSnapshot.execution.providerCalls} call(s)`, viewSnapshot.execution.providerCalls ? 'amber' : 'muted'),
+          chip(`${viewSnapshot.execution.failures} failed task(s)`, viewSnapshot.execution.failures ? 'red' : 'muted'),
+          chip(`${viewSnapshot.execution.retries} retr${viewSnapshot.execution.retries === 1 ? 'y' : 'ies'}`),
+        ),
+        team ? h('p', { class: 'a-fineprint', text: team.isolation }) : null,
+        h('div', { class: 'a-project-grid' }, (team?.teams || []).map((entry) => h(
+          'article',
+          { class: 'a-project-card' },
+          h('div', { class: 'a-project-head' }, h('h3', { text: entry.departmentTitle }), chip(`${entry.members.length} member(s)`)),
+          h('p', { class: 'a-muted', text: `Manager: ${entry.managerName || 'unassigned'}` }),
+          h('div', { class: 'a-chips' }, entry.members.map((member) => chip(member.name))),
+          h('p', { class: 'a-fineprint', text: `Owns: ${entry.taskKinds.join(', ')}` }),
+        ))),
+      ),
+    );
+
+    const dependencyRows = viewSnapshot.dependencies.map((entry) => {
+      const task = viewSnapshot.tasks.find((candidate) => candidate.id === entry.taskId);
+      const inbound = viewSnapshot.handoffs.filter((handoff) => handoff.toTaskId === entry.taskId);
+      return h('tr', {},
+        h('td', {}, h('strong', { text: task.title }), h('span', { class: 'a-cell-sub', text: entry.kind })),
+        h('td', { text: entry.dependsOn.join(', ') || 'none' }),
+        h('td', {}, chip(task.status, task.status === 'completed' ? 'mint' : task.status === 'blocked' || task.status === 'failed' || task.status === 'cancelled' ? 'red' : 'amber')),
+        h('td', {}, inbound.length ? inbound.map((handoff) => chip(`${handoff.artifact.path.split('/').pop()} ${handoff.status}`, handoff.status === 'accepted' ? 'mint' : handoff.status === 'rejected' ? 'red' : 'amber')) : h('span', { class: 'a-muted', text: 'none yet' })),
+        h('td', { text: `${task.reviews.length} review(s)` }),
+      );
+    });
+    wrap.appendChild(section('Dependencies and inbound handoffs', 'Each dependent task waits for its prerequisites, then receives the real artifact reference before it can start.', h('div', { class: 'a-table-wrap' }, h('table', { class: 'a-table' }, h('thead', {}, h('tr', {}, ['Task', 'Depends on', 'Status', 'Inbound handoffs', 'Reviews'].map((label) => h('th', { text: label })))), h('tbody', {}, dependencyRows)))));
+
+    const handoffRows = viewSnapshot.handoffs.map((handoff) => h(
+      'tr',
+      {},
+      h('td', {}, h('strong', { text: handoff.fromKind }), h('span', { class: 'a-cell-sub', text: AGENT_BY_ID[handoff.fromAgentId]?.name || handoff.fromAgentId })),
+      h('td', {}, h('strong', { text: handoff.toKind }), h('span', { class: 'a-cell-sub', text: AGENT_BY_ID[handoff.toAgentId]?.name || handoff.toAgentId || 'unassigned' })),
+      h('td', {}, h('span', { text: `${handoff.artifact.path} · rev ${handoff.artifact.revision}` }), h('span', { class: 'a-cell-sub', text: `${handoff.artifact.quality}% · ${handoff.artifact.files} file(s)` })),
+      h('td', { text: handoff.review ? (AGENT_BY_ID[handoff.review.reviewerId]?.name || handoff.review.reviewerId) : '—' }),
+      h('td', {}, chip(handoff.status, handoff.status === 'accepted' ? 'mint' : handoff.status === 'rejected' ? 'red' : 'amber')),
+      h('td', { text: AGENT_BY_ID[handoff.acceptedBy]?.name || handoff.acceptedBy || '—' }),
+    ));
+    const handoffTable = h('div', { class: 'a-table-wrap' }, h('table', { class: 'a-table' }, h('thead', {}, h('tr', {}, ['From', 'To', 'Artifact', 'Reviewer', 'Status', 'Accepted by'].map((label) => h('th', { text: label })))), h('tbody', {}, handoffRows)));
+    wrap.appendChild(section(
+      'Handoff ledger',
+      `${viewSnapshot.handoffs.length} recorded handoff(s). Every one names the producing agent, the receiving agent, the artifact revision and the independent review that passed it.`,
+      viewSnapshot.handoffs.length ? handoffTable : empty('No handoff has been delivered yet. Complete and review a task.'),
+    ));
+
+    const reviewRows = viewSnapshot.reviews.slice().reverse().map((review) => h(
+      'tr',
+      {},
+      h('td', { text: review.taskTitle }),
+      h('td', {}, h('span', { text: AGENT_BY_ID[review.reviewerId]?.name || review.reviewerId }), h('span', { class: 'a-cell-sub', text: review.execution?.provider ? `${review.execution.provider} · ${review.execution.model}` : 'local review rule' })),
+      h('td', {}, chip(review.decision || (review.approve ? 'approve' : 'request-revision'), review.approve ? 'mint' : review.decision === 'reject' ? 'red' : 'amber')),
+      h('td', { text: review.artifact ? `${review.artifact.path} · rev ${review.artifact.revision}` : '—' }),
+      h('td', { text: short(review.feedback || review.notes, 90) }),
+    ));
+    const reviewTable = h('div', { class: 'a-table-wrap' }, h('table', { class: 'a-table' }, h('thead', {}, h('tr', {}, ['Task', 'Reviewer', 'Decision', 'Artifact', 'Feedback'].map((label) => h('th', { text: label })))), h('tbody', {}, reviewRows)));
+    wrap.appendChild(section(
+      'Independent review history',
+      `${viewSnapshot.reviews.length} decision(s). Rejections and revision requests return work to its author with the feedback kept here.`,
+      viewSnapshot.reviews.length ? reviewTable : empty('No review has been recorded yet.'),
+    ));
+
+    const artifactRows = viewSnapshot.artifacts.map((artifact) => h(
+      'tr',
+      {},
+      h('td', {}, h('strong', { text: artifact.title }), h('span', { class: 'a-cell-sub', text: `rev ${artifact.revision}` })),
+      h('td', { text: artifact.path }),
+      h('td', {}, chip(artifact.engine, artifact.modelCalls > 0 ? 'amber' : 'muted')),
+      h('td', { text: artifact.execution ? `${artifact.execution.providerLabel || artifact.execution.provider || '—'} · ${artifact.execution.model || '—'}` : 'not applicable (local)' }),
+      h('td', { text: artifact.execution ? `${artifact.execution.attempts || 1} · ${artifact.execution.latencyMs ?? '—'} ms` : '1 · local' }),
+      h('td', { text: artifact.execution?.usage ? `${artifact.execution.usage.promptTokens ?? '?'} + ${artifact.execution.usage.completionTokens ?? '?'}` : '0' }),
+      h('td', { text: typeof artifact.costUsd === 'number' ? money(artifact.costUsd) : 'unknown' }),
+    ));
+    const artifactTable = h('div', { class: 'a-table-wrap' }, h('table', { class: 'a-table' }, h('thead', {}, h('tr', {}, ['Task', 'Artifact', 'Engine', 'Provider / model', 'Attempts', 'Tokens', 'Cost'].map((label) => h('th', { text: label })))), h('tbody', {}, artifactRows)));
+    wrap.appendChild(section(
+      'Artifact versions and execution evidence',
+      'One row per artifact revision. Engine, provider, model, attempts, latency, tokens and cost come from the execution record; a local artifact never claims a model call.',
+      viewSnapshot.artifacts.length ? artifactTable : empty('No artifact has been produced yet.'),
+    ));
+
+    const blocked = viewSnapshot.blockers;
+    wrap.appendChild(section(
+      'Blocked work',
+      `${blocked.length} task(s) are blocked, failed, unowned or holding a rejected handoff.`,
+      blocked.length ? h('ul', { class: 'a-list' }, blocked.map((task) => h('li', {}, h('strong', { text: task.title }), chip(task.status, 'red'), h('span', { class: 'a-muted', text: ` ${task.reason}` }), h('div', { class: 'a-muted', text: `waiting on: ${task.waitingOn.join(', ') || 'nothing'}` })))) : empty('No blocked work in this project.'),
+    ));
+
+    if (selectedProject.status === 'cancelled') {
+      wrap.appendChild(h('div', { class: 'a-card-actions' }, h('button', { class: 'a-btn primary', type: 'button', text: 'Resume this project', onclick: () => onAction('resumeProject', { projectId: selectedProject.id }) })));
+    }
+    return wrap;
+  }
+
+  // ------------------------------------------------------------- clients ---
+  function renderClients() {
+    if (!clients) return section('Client operations', 'Client records load with the agency but never write into it.', empty('Client records are not available in this session.'));
+    const registry = clients;
+    const selectedClientId = view.clientId || registry.clients[registry.clients.length - 1]?.id || null;
+    const client = registry.clients.find((entry) => entry.id === selectedClientId) || null;
+    const progress = client ? clientProgress(client) : null;
+    const totals = registry.clients.reduce((accumulator, entry) => {
+      const value = clientProgress(entry);
+      accumulator.clients += 1;
+      accumulator.outstanding += value.outstanding;
+      accumulator.paid += value.paid;
+      accumulator.tickets += value.ticketsOpen;
+      accumulator.pendingChanges += value.pendingChanges;
+      return accumulator;
+    }, { clients: 0, outstanding: 0, paid: 0, tickets: 0, pendingChanges: 0 });
+
+    const wrap = h('div', {});
+    wrap.appendChild(section(
+      'Client operations',
+      'Intake, scope, quotes, approvals, milestones, invoices and support. Financial and external actions need an explicit authorization naming an actor. No email, message or charge is ever performed by this agency.',
+      h('div', { class: 'a-stats' },
+        stat('Clients', totals.clients),
+        stat('Outstanding invoices', money(totals.outstanding), 'sent, not marked paid'),
+        stat('Recorded as paid', money(totals.paid), 'records only, no capture'),
+        stat('Open tickets', totals.tickets),
+        stat('Pending changes', totals.pendingChanges),
+      ),
+      h('div', { class: 'a-form' },
+        h('h3', { text: 'New client intake' }),
+        h('label', {}, 'Client name', h('input', { class: 'a-input', type: 'text', 'data-client-name': true, placeholder: 'e.g. Crown Records' })),
+        h('label', {}, 'Company', h('input', { class: 'a-input', type: 'text', 'data-client-company': true })),
+        h('label', {}, 'Contact email (recorded, never used to send)', h('input', { class: 'a-input', type: 'email', 'data-client-email': true })),
+        h('label', {}, 'Source', h('input', { class: 'a-input', type: 'text', 'data-client-source': true, placeholder: 'referral, inbound, event' })),
+        h('label', {}, 'Linked agency project', h('select', { class: 'a-input', 'data-client-project': true }, h('option', { value: '', text: 'No linked project yet' }), state.projects.map((project) => h('option', { value: project.id, text: `${project.name} (${project.status})` })))),
+        h('div', { class: 'a-form-actions' }, h('button', {
+          class: 'a-btn primary',
+          type: 'button',
+          text: 'Create client',
+          onclick: () => onClientAction('createClient', {
+            name: screen.querySelector('[data-client-name]').value,
+            company: screen.querySelector('[data-client-company]').value,
+            email: screen.querySelector('[data-client-email]').value,
+            source: screen.querySelector('[data-client-source]').value,
+            projectId: screen.querySelector('[data-client-project]').value || null,
+          }),
+        })),
+      ),
+      registry.clients.length ? h('div', { class: 'a-project-picker' }, registry.clients.map((entry) => h('button', { class: `a-btn small ${entry.id === selectedClientId ? 'primary' : ''}`, type: 'button', text: `${entry.name} · ${entry.stage}`, onclick: () => onClientAction('selectClient', { clientId: entry.id }) }))) : null,
+    ));
+
+    if (!client) {
+      wrap.appendChild(section('Client records', '', empty('No client yet. Create one above.')));
+      return wrap;
+    }
+
+    const authActor = h('input', { class: 'a-input', type: 'text', 'data-auth-actor': true, value: 'Producer', placeholder: 'Actor name' });
+    const authCheck = h('input', { type: 'checkbox', 'data-auth-check': true });
+    const act = (type, extra = {}) => onClientAction(type, { clientId: client.id, actor: authActor.value, authorized: authCheck.checked, ...extra });
+
+    wrap.appendChild(section(
+      `${client.name}${client.company ? ` · ${client.company}` : ''}`,
+      `${client.stage} · ${client.projectId ? `linked to ${client.projectId}` : 'no linked project'} · created ${new Date(client.createdAt).toLocaleDateString()}`,
+      h('div', { class: 'a-chips' }, CLIENT_STAGES.map((stage) => chip(stage, stage === client.stage ? 'mint' : 'muted')), chip(`${progress.milestones ? progress.percent : 0}% milestones`), chip(`${progress.outstanding ? money(progress.outstanding) : '$0.00'} outstanding`), chip(`${progress.ticketsOpen} open ticket(s)`)),
+      h('div', { class: 'a-form a-provider-form' },
+        h('h3', { text: 'Authorization for financial and external actions' }),
+        h('p', { class: 'a-fineprint', text: 'Required for quote approval, invoice sending and marking paid, change approval, delivery handoff and contacting the client. It records consent only; nothing is transmitted or charged.' }),
+        h('label', {}, 'Authorizing actor', authActor),
+        h('label', { class: 'a-inline' }, authCheck, ' I explicitly authorize the action I press next'),
+        h('p', { class: 'a-fineprint', text: `${client.authorizations.length} authorization record(s); all with external effect: none.` }),
+      ),
+    ));
+
+    wrap.appendChild(section(
+      'Intake and onboarding',
+      'The checklist is real state. Onboarding cannot complete without at least one item.',
+      h('div', { class: 'a-form' },
+        h('label', {}, 'Intake notes', h('textarea', { class: 'a-input', rows: '2', 'data-intake-notes': true }, client.intake.notes)),
+        h('label', {}, 'Onboarding checklist (one per line)', h('textarea', { class: 'a-input', rows: '3', 'data-intake-checklist': true }, client.intake.checklist.join('\n'))),
+        h('div', { class: 'a-form-actions' },
+          h('button', { class: 'a-btn', type: 'button', text: 'Save intake', onclick: () => act('saveIntake', { notes: screen.querySelector('[data-intake-notes]').value, checklist: screen.querySelector('[data-intake-checklist]').value }) }),
+          h('button', { class: 'a-btn', type: 'button', text: 'Complete onboarding', disabled: !!client.intake.completedAt, onclick: () => act('completeOnboarding') }),
+        ),
+        client.intake.completedAt ? h('p', { class: 'a-fineprint', text: `Onboarding completed ${new Date(client.intake.completedAt).toLocaleString()}.` }) : null,
+      ),
+    ));
+
+    wrap.appendChild(section(
+      'Requirements and scope',
+      'Scope, non-goals and acceptance criteria are stored on the client record.',
+      h('div', { class: 'a-form' },
+        h('label', {}, 'Summary', h('textarea', { class: 'a-input', rows: '2', 'data-req-summary': true }, client.requirements.summary)),
+        h('label', {}, 'Scope (one per line)', h('textarea', { class: 'a-input', rows: '3', 'data-req-scope': true }, client.requirements.scope.join('\n'))),
+        h('label', {}, 'Non-goals (one per line)', h('textarea', { class: 'a-input', rows: '2', 'data-req-nongoals': true }, client.requirements.nonGoals.join('\n'))),
+        h('label', {}, 'Acceptance checks (one per line)', h('textarea', { class: 'a-input', rows: '2', 'data-req-acceptance': true }, client.requirements.acceptance.join('\n'))),
+        h('div', { class: 'a-form-actions' }, h('button', { class: 'a-btn primary', type: 'button', text: 'Save requirements', onclick: () => act('saveRequirements', { summary: screen.querySelector('[data-req-summary]').value, scope: screen.querySelector('[data-req-scope]').value, nonGoals: screen.querySelector('[data-req-nongoals]').value, acceptance: screen.querySelector('[data-req-acceptance]').value }) })),
+      ),
+    ));
+
+    wrap.appendChild(section(
+      'Estimates and quotes',
+      'Estimates are priced from real line items. A quote is a record; approving it needs authorization and sends nothing.',
+      h('div', { class: 'a-form' },
+        h('label', {}, 'Line item', h('input', { class: 'a-input', type: 'text', 'data-est-label': true, placeholder: 'Design sprint' })),
+        h('label', {}, 'Quantity', h('input', { class: 'a-input', type: 'number', min: '1', 'data-est-qty': true, value: '1' })),
+        h('label', {}, 'Unit price', h('input', { class: 'a-input', type: 'number', min: '0', step: '0.01', 'data-est-price': true, placeholder: '750' })),
+        h('label', {}, 'Contingency %', h('input', { class: 'a-input', type: 'number', min: '0', max: '100', 'data-est-contingency': true, value: '0' })),
+        h('div', { class: 'a-form-actions' },
+          h('button', { class: 'a-btn', type: 'button', text: 'Add estimate', onclick: () => act('addEstimate', { label: screen.querySelector('[data-est-label]').value, quantity: screen.querySelector('[data-est-qty]').value, unitPrice: screen.querySelector('[data-est-price]').value, contingencyPct: screen.querySelector('[data-est-contingency]').value }) }),
+          h('button', { class: 'a-btn', type: 'button', text: 'Draft quote', onclick: () => act('createQuote', {}) }),
+        ),
+      ),
+      client.estimates.length ? h('ul', { class: 'a-list' }, client.estimates.map((estimate) => h('li', { text: `${estimate.id} · ${estimate.currency} ${estimate.total.toFixed(2)} (subtotal ${estimate.subtotal.toFixed(2)} + ${estimate.contingency.toFixed(2)} contingency)` }))) : empty('No estimate yet.'),
+      client.quotes.length ? h('ul', { class: 'a-list' }, client.quotes.map((quote) => h('li', {}, h('strong', { text: `${quote.id} · ${quote.currency} ${quote.amount.toFixed(2)}` }), chip(quote.status, quote.status === 'approved' ? 'mint' : 'amber'), quote.status === 'draft' ? h('button', { class: 'a-btn small primary', type: 'button', text: 'Approve quote (authorized)', onclick: () => act('approveQuote', { quoteId: quote.id }) }) : null))) : empty('No quote yet.'),
+    ));
+
+    wrap.appendChild(section(
+      'Change requests',
+      'Approving a change needs authorization because it changes scope or price. Declining needs none.',
+      h('div', { class: 'a-form' },
+        h('label', {}, 'Change title', h('input', { class: 'a-input', type: 'text', 'data-change-title': true })),
+        h('div', { class: 'a-form-actions' }, h('button', { class: 'a-btn', type: 'button', text: 'Record change request', onclick: () => act('addChangeRequest', { title: screen.querySelector('[data-change-title]').value }) })),
+      ),
+      client.changeRequests.length ? h('ul', { class: 'a-list' }, client.changeRequests.map((request) => h('li', {}, h('strong', { text: request.title }), chip(request.status, request.status === 'approved' ? 'mint' : request.status === 'declined' ? 'red' : 'amber'), request.status === 'proposed' ? h('span', { class: 'a-inline' }, h('button', { class: 'a-btn small primary', type: 'button', text: 'Approve (authorized)', onclick: () => act('decideChange', { requestId: request.id, decision: 'approved' }) }), h('button', { class: 'a-btn small', type: 'button', text: 'Decline', onclick: () => act('decideChange', { requestId: request.id, decision: 'declined' }) })) : null))) : empty('No change requests.'),
+    ));
+
+    wrap.appendChild(section(
+      'Milestones and progress',
+      `${progress.complete}/${progress.milestones} milestone(s) complete.`,
+      h('div', { class: 'a-form' },
+        h('label', {}, 'Milestone title', h('input', { class: 'a-input', type: 'text', 'data-milestone-title': true })),
+        h('div', { class: 'a-form-actions' }, h('button', { class: 'a-btn', type: 'button', text: 'Add milestone', onclick: () => act('addMilestone', { title: screen.querySelector('[data-milestone-title]').value }) })),
+      ),
+      client.milestones.length ? h('ul', { class: 'a-list' }, client.milestones.map((milestone) => h('li', {}, h('strong', { text: milestone.title }), chip(milestone.status, milestone.status === 'complete' ? 'mint' : milestone.status === 'blocked' ? 'red' : 'amber'), milestone.status !== 'complete' ? h('button', { class: 'a-btn small', type: 'button', text: 'Mark complete', onclick: () => act('updateMilestone', { milestoneId: milestone.id, status: 'complete' }) }) : null))) : empty('No milestones.'),
+    ));
+
+    wrap.appendChild(section(
+      'Invoices and payment status',
+      'Invoices are records. Sending and marking paid need authorization; no payment is ever captured and no message is transmitted.',
+      h('div', { class: 'a-form' },
+        h('label', {}, 'Amount', h('input', { class: 'a-input', type: 'number', min: '0', step: '0.01', 'data-invoice-amount': true })),
+        h('label', {}, 'Due date', h('input', { class: 'a-input', type: 'date', 'data-invoice-due': true })),
+        h('div', { class: 'a-form-actions' }, h('button', { class: 'a-btn', type: 'button', text: 'Record invoice', onclick: () => act('createInvoice', { amount: screen.querySelector('[data-invoice-amount]').value, dueDate: screen.querySelector('[data-invoice-due]').value }) })),
+      ),
+      client.invoices.length ? h('div', { class: 'a-table-wrap' }, h('table', { class: 'a-table' }, h('thead', {}, h('tr', {}, ['Number', 'Amount', 'Status', 'Due', 'Actions'].map((label) => h('th', { text: label })))), h('tbody', {}, client.invoices.map((invoice) => h('tr', {},
+        h('td', { text: invoice.number }),
+        h('td', { text: `${invoice.currency} ${invoice.amount.toFixed(2)}` }),
+        h('td', {}, chip(invoice.status, invoice.status === 'paid' ? 'mint' : invoice.status === 'void' ? 'red' : 'amber')),
+        h('td', { text: invoice.dueDate || '—' }),
+        h('td', {}, h('span', { class: 'a-inline' },
+          invoice.status === 'draft' ? h('button', { class: 'a-btn small primary', type: 'button', text: 'Send (authorized)', onclick: () => act('setInvoiceStatus', { invoiceId: invoice.id, status: 'sent' }) }) : null,
+          invoice.status === 'sent' ? h('button', { class: 'a-btn small primary', type: 'button', text: 'Mark paid (authorized)', onclick: () => act('setInvoiceStatus', { invoiceId: invoice.id, status: 'paid' }) }) : null,
+        )),
+      ))))) : empty('No invoices.'),
+    ));
+
+    const delivered = state.projects.filter((project) => project.status === 'delivered');
+    wrap.appendChild(section(
+      'Delivery and handoff',
+      'A delivery record can only quote a project the agency actually delivered. Recording it needs authorization; nothing is transmitted.',
+      delivered.length ? h('div', { class: 'a-form' },
+        h('label', {}, 'Delivered project', h('select', { class: 'a-input', 'data-delivery-project': true }, delivered.map((project) => h('option', { value: project.id, text: `${project.name} · v${project.delivery.version}` })))),
+        h('div', { class: 'a-form-actions' }, h('button', { class: 'a-btn primary', type: 'button', text: 'Record delivery (authorized)', onclick: () => act('recordDelivery', { projectId: screen.querySelector('[data-delivery-project]').value }) })),
+      ) : empty('No delivered agency project yet. Run a project to delivery first.'),
+      client.deliveries.length ? h('ul', { class: 'a-list' }, client.deliveries.map((entry) => h('li', { text: `${entry.projectId} v${entry.version} · ${entry.artifacts} artifact(s) · ${entry.evidence} review(s) · recorded ${new Date(entry.recordedAt).toLocaleString()}` }))) : empty('No delivery recorded.'),
+    ));
+
+    wrap.appendChild(section(
+      'Support tickets',
+      `${progress.ticketsOpen} open ticket(s). Tickets are internal records; the client is never contacted automatically.`,
+      h('div', { class: 'a-form' },
+        h('label', {}, 'Ticket subject', h('input', { class: 'a-input', type: 'text', 'data-ticket-subject': true })),
+        h('div', { class: 'a-form-actions' }, h('button', { class: 'a-btn', type: 'button', text: 'Open ticket', onclick: () => act('openTicket', { subject: screen.querySelector('[data-ticket-subject]').value }) })),
+      ),
+      client.tickets.length ? h('ul', { class: 'a-list' }, client.tickets.map((ticket) => h('li', {}, h('strong', { text: ticket.subject }), chip(ticket.status, ['resolved', 'closed'].includes(ticket.status) ? 'mint' : 'amber'), ['open', 'in-progress'].includes(ticket.status) ? h('button', { class: 'a-btn small', type: 'button', text: 'Resolve', onclick: () => act('updateTicket', { ticketId: ticket.id, status: 'resolved' }) }) : null))) : empty('No tickets.'),
+    ));
+
+    wrap.appendChild(section(
+      'Authorization and client audit',
+      `${client.authorizations.length} authorization record(s). Every financial and external action is listed here with its actor and an external effect of none.`,
+      client.authorizations.length ? h('ul', { class: 'a-list' }, client.authorizations.map((entry) => h('li', { text: `${entry.action} · ${entry.actor} · ${new Date(entry.at).toLocaleString()} · effect: ${entry.externalEffect}` }))) : empty('No authorization has been granted.'),
+      client.audit.length ? h('ul', { class: 'a-feed' }, client.audit.slice(-24).reverse().map((entry) => h('li', {}, h('span', { class: 'a-feed-time', text: new Date(entry.at).toLocaleTimeString() }), chip(entry.type), h('span', { text: entry.message })))) : empty('No client events yet.'),
+    ));
+
+    return wrap;
   }
 }

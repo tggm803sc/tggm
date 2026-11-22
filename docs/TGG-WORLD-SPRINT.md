@@ -642,8 +642,7 @@ id, attempts and elapsed time, and the adapter/dispatch code no longer uses
 redundant dynamic imports or a duplicate endpoint branch. A new plan will not
 staff an agent that is still blocked or working on an older project.
 
-Verification: `npm test` → **696/696**; build exit 0
-(`world-D2Kxn_nY.js` 521.61 kB / 171.52 kB gzip). Browser: all ten factories
+Verification: `npm test` → **696/696** (at that commit); build exit 0. Browser: all ten factories
 created through the real intake form and run to delivery on fresh agency state —
 10/10 delivered, 26 generated code files, executed suites (4/4 web, mobile,
 desktop and game; 3/3 backend), asset manifests for the eight asset factories,
@@ -657,3 +656,75 @@ Next queue: multi-agent team configurations and structured handoffs; client
 operations (intake, estimates, proposals and invoices behind authorization);
 then TGG World city/NPC/mission expansion and the five remaining playable
 missions.
+
+## Agency teams, handoffs and client operations (complete)
+
+The next sprint made the agency behave like a production company instead of a
+collection of factory dashboards.
+
+**Teams and reservation.** Planning now records a coordinating manager and one
+team per department with its own manager, members, task ids and task kinds. Every
+selected specialist is reserved for that project, so a second project cannot
+staff the same agent; a blocked or failed agent is never staffed onto a new
+plan. Each task carries written instructions, required inputs, acceptance
+criteria, expected outputs and an assigned reviewer.
+
+**Handoffs and dependencies.** Approving a task creates a handoff for every
+dependent task in the same project, carrying the real artifact id, path,
+revision, quality, file count, the review that passed it, the receiving task's
+criteria and the expected outputs. The receiver's inputs gain the artifact path,
+it cannot dispatch with a rejected handoff, and dispatch accepts each delivered
+handoff with an audit event. Integration now requires an accepted handoff on
+every dependency edge. The asset stage depends on research rather than design,
+so design and asset dispatch in parallel while build waits for both.
+
+**Overwrite protection.** An artifact path has one owning task. A second task
+writing the same path fails as an explicit `artifact-conflict` instead of
+silently replacing another agent's deliverable. Revisions append; earlier
+artifact versions and the review that judged them are kept.
+
+**Review.** The reviewer is always a different agent. Decisions are approve,
+request-revision and reject. A rejected or revision-requested task returns to
+its owner with feedback, a preserved previous artifact and a recorded decision;
+approval is the only path to completion, handoff delivery and integration.
+
+**Lifecycle.** Explicit assignment and acceptance are recorded, blocked work can
+be reassigned, a project can be cancelled (open tasks stop, agents are released,
+completed artifacts stay) and resumed (stopped tasks are re-staffed).
+
+**Client operations.** `src/agency/clients.js` adds client intake and onboarding,
+requirements and scope, estimates with computed contingency, quotes, approvals
+and change requests, milestones and progress, invoice records with payment
+status, delivery handoff from a real delivered project, support tickets, and
+client audit. It uses its own storage key and never mutates a project. Every
+financial or external step needs an explicit authorization naming an actor.
+Authorizations record `externalEffect: 'none'`: no email, message or charge is
+performed, and the UI and audit log say so.
+
+**Visibility.** HQ gains **Teams & handoffs** (manager, teams, dependencies,
+inbound handoff status, handoff ledger, review decisions, artifact versions and
+execution evidence, blocked work, resume) and **Clients** (all client operations
+behind one authorization block). Local artifacts, provider artifacts and model
+calls are shown separately; an unchanged local record never becomes a model
+claim.
+
+Verification: `npm test` → **727/727**; build exit 0
+(`world-C-3fxemT.js` 574.05 kB / 185.42 kB gzip). Browser (cloud Chrome, fresh
+state): a `game` project ran through the real intake form to delivery with 9/9
+tasks, 9 department teams, 9/9 accepted handoffs, 9 local artifacts, 0 model
+calls and $0.00. Crown Records was then created and linked to that delivery: a
+checklist-gated onboarding, requirements, a $3,300 estimate and draft quote,
+an authorization refusal followed by approval, an approved change, a completed
+milestone, `INV-0001` drafted → sent → paid behind authorization, a resolved
+ticket and a delivery record. Five authorizations were recorded, all with no
+external effect. Reload restored the project, teams, handoffs, review decisions
+and every client record. No console errors.
+
+No live provider credential is configured, so no successful model call is
+claimed: the provider-call count in this batch is **0**. Live provider
+verification, rendered music/film/3D assets, native mobile packages and signed
+desktop installers remain unproven.
+
+Next queue: connect an email/e-signature/payment provider to client operations
+behind the existing authorization gates (still with no automatic sending), then
+TGG World city/NPC/mission expansion and the five remaining playable missions.

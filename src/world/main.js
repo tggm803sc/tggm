@@ -35,6 +35,7 @@ import { mountDashboard } from './ui/dashboard.js';
 import { mountAgency } from '../agency/ui/hq.js';
 import { loadAgency, resetAgency, saveAgency } from '../agency/store.js';
 import {
+  cancelProject as cancelAgencyProject,
   checkpoint as checkpointAgencyProject,
   createProject as createAgencyProject,
   deliverProject as deliverAgencyProject,
@@ -42,9 +43,11 @@ import {
   executeTask as executeAgencyTask,
   integrateProject as integrateAgencyProject,
   reassignTask as reassignAgencyTask,
+  resumeProject as resumeAgencyProject,
   reviewTask as reviewAgencyTask,
   runProject as runAgencyProject,
 } from '../agency/workflow.js';
+import * as ClientOps from '../agency/clients.js';
 import {
   approveGate,
   refineStageWithProvider,
@@ -78,6 +81,7 @@ const RUNTIME = {
   dash: null,
   agency: null,
   agencyView: null,
+  clients: null,
   agencyMessage: '',
   agencyBusy: false,
   agencyRun: createRunController(),
@@ -474,6 +478,9 @@ function startGame(missionId) {
     get agency() {
       return RUNTIME.agency;
     },
+    get clients() {
+      return RUNTIME.clients;
+    },
     get agencyBusy() {
       return RUNTIME.agencyBusy;
     },
@@ -490,11 +497,23 @@ function persistAgency() {
   return result;
 }
 
+function persistClients() {
+  if (!RUNTIME.clients) return { ok: false };
+  const result = ClientOps.saveClients(RUNTIME.clients);
+  if (!result.ok) console.warn('[TGG Agency] client save failed', result.message);
+  return result;
+}
+
 function showAgency(view = {}) {
   clearRoot();
   if (!RUNTIME.agency) {
     const loaded = loadAgency();
     RUNTIME.agency = loaded.state;
+    if (loaded.message) RUNTIME.agencyMessage = loaded.message;
+  }
+  if (!RUNTIME.clients) {
+    const loaded = ClientOps.loadClients();
+    RUNTIME.clients = loaded.registry;
     if (loaded.message) RUNTIME.agencyMessage = loaded.message;
   }
   syncProviders(RUNTIME.agency, app.ai);
@@ -511,12 +530,14 @@ function showAgency(view = {}) {
       hasKey: !!app.ai.apiKey,
     },
     message: RUNTIME.agencyMessage,
+    clients: RUNTIME.clients,
     onBack: () => {
       RUNTIME.agencyView = null;
       RUNTIME.agencyMessage = '';
       showMenu();
     },
     onAction: handleAgencyAction,
+    onClientAction: handleClientAction,
   });
 }
 
@@ -582,11 +603,11 @@ async function handleAgencyAction(type, payload = {}) {
     return;
   }
   if (type === 'reset') {
-    if (!window.confirm('Reset the TGG AI Production Agency? Projects, tasks and evidence are removed. TGG World saves and projects are not touched.')) return;
+    if (!window.confirm('Reset the TGG AI Production Agency? Projects, tasks and evidence are removed. Client records, TGG World saves and studio projects are not touched.')) return;
     RUNTIME.agency = resetAgency();
     syncProviders(RUNTIME.agency, app.ai);
     RUNTIME.agencyView = { tab: 'command' };
-    RUNTIME.agencyMessage = 'Agency reset. The 1,107 agent configurations are still registered; project history was cleared.';
+    RUNTIME.agencyMessage = 'Agency reset. The 1,107 agent configurations are still registered; project history was cleared. Client records are kept.';
     showAgency();
     return;
   }
@@ -747,7 +768,22 @@ async function handleAgencyAction(type, payload = {}) {
     return;
   }
   if (type === 'reviewTask') {
-    const result = reviewAgencyTask(state, payload.taskId, { approve: !!payload.approve, notes: payload.notes || '' });
+    const result = reviewAgencyTask(state, payload.taskId, { decision: payload.decision || null, approve: !!payload.approve, notes: payload.notes || '' });
+    persistAgency();
+    RUNTIME.agencyMessage = result.message;
+    showAgency();
+    return;
+  }
+  if (type === 'cancelProject') {
+    if (!window.confirm('Cancel this project? Open tasks stop, agents are released and every completed artifact is kept.')) return;
+    const result = cancelAgencyProject(state, payload.projectId, { reason: 'Cancelled by the operator.' });
+    persistAgency();
+    RUNTIME.agencyMessage = result.message;
+    showAgency();
+    return;
+  }
+  if (type === 'resumeProject') {
+    const result = resumeAgencyProject(state, payload.projectId);
     persistAgency();
     RUNTIME.agencyMessage = result.message;
     showAgency();
@@ -773,6 +809,70 @@ async function handleAgencyAction(type, payload = {}) {
     RUNTIME.agencyMessage = entry ? `Checkpoint saved: ${entry.completed}/${entry.total} tasks complete.` : 'No project to checkpoint.';
     showAgency();
   }
+}
+
+/** Client operations run on their own records and never mutate a project. */
+function handleClientAction(type, payload = {}) {
+  const registry = RUNTIME.clients;
+  if (!registry) return;
+  const state = RUNTIME.agency;
+  const view = RUNTIME.agencyView || { tab: 'clients' };
+  const clientId = payload.clientId || view.clientId || null;
+  const actor = String(payload.actor || '').trim();
+  const authorized = payload.authorized === true;
+
+  const finish = (result) => {
+    persistClients();
+    RUNTIME.agencyMessage = result.message || '';
+    RUNTIME.agencyView = { ...view, tab: 'clients', clientId: result.client?.id || clientId };
+    showAgency();
+  };
+
+  if (type === 'selectClient') {
+    RUNTIME.agencyView = { ...view, tab: 'clients', clientId: payload.clientId };
+    RUNTIME.agencyMessage = '';
+    showAgency();
+    return;
+  }
+  if (type === 'createClient') {
+    const result = ClientOps.createClient(registry, {
+      name: payload.name,
+      company: payload.company,
+      email: payload.email,
+      source: payload.source,
+      projectId: payload.projectId || null,
+    });
+    persistClients();
+    RUNTIME.agencyView = { ...view, tab: 'clients', clientId: result.client?.id || view.clientId || null };
+    RUNTIME.agencyMessage = result.message;
+    showAgency();
+    return;
+  }
+  if (!clientId) {
+    RUNTIME.agencyMessage = 'Select a client first.';
+    showAgency();
+    return;
+  }
+  if (type === 'saveIntake') return finish(ClientOps.updateIntake(registry, clientId, { notes: payload.notes, checklist: payload.checklist }));
+  if (type === 'completeOnboarding') return finish(ClientOps.completeOnboarding(registry, clientId, { actor: actor || 'Producer' }));
+  if (type === 'saveRequirements') return finish(ClientOps.setRequirements(registry, clientId, { summary: payload.summary, scope: payload.scope, nonGoals: payload.nonGoals, acceptance: payload.acceptance }));
+  if (type === 'addEstimate') return finish(ClientOps.createEstimate(registry, clientId, { lines: [{ label: payload.label, quantity: payload.quantity, unitPrice: payload.unitPrice }], contingencyPct: payload.contingencyPct }));
+  if (type === 'createQuote') return finish(ClientOps.createQuote(registry, clientId, {}));
+  if (type === 'approveQuote') return finish(ClientOps.approveQuote(registry, clientId, payload.quoteId, { authorized, actor }));
+  if (type === 'addChangeRequest') return finish(ClientOps.createChangeRequest(registry, clientId, { title: payload.title, requestedBy: 'Client' }));
+  if (type === 'decideChange') return finish(ClientOps.decideChangeRequest(registry, clientId, payload.requestId, { decision: payload.decision, authorized, actor }));
+  if (type === 'addMilestone') return finish(ClientOps.addMilestone(registry, clientId, { title: payload.title }));
+  if (type === 'updateMilestone') return finish(ClientOps.updateMilestone(registry, clientId, payload.milestoneId, { status: payload.status }));
+  if (type === 'createInvoice') return finish(ClientOps.createInvoice(registry, clientId, { amount: payload.amount, dueDate: payload.dueDate }));
+  if (type === 'setInvoiceStatus') return finish(ClientOps.setInvoiceStatus(registry, clientId, payload.invoiceId, payload.status, { authorized, actor }));
+  if (type === 'openTicket') return finish(ClientOps.openTicket(registry, clientId, { subject: payload.subject }));
+  if (type === 'updateTicket') return finish(ClientOps.updateTicket(registry, clientId, payload.ticketId, { status: payload.status }));
+  if (type === 'recordDelivery') {
+    const project = state?.projects.find((entry) => entry.id === payload.projectId) || null;
+    return finish(ClientOps.recordDelivery(registry, clientId, { project, authorized, actor }));
+  }
+  RUNTIME.agencyMessage = `Unknown client action ${type}.`;
+  showAgency();
 }
 
 function aiStatus() {

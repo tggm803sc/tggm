@@ -19,6 +19,7 @@ export function validateAgency(state) {
   if (!Array.isArray(state.projects) || !Array.isArray(state.tasks)) errors.push('Projects and tasks must be arrays.');
   if (!state.usage?.budget) errors.push('Missing usage budget.');
   if (!Array.isArray(state.providers)) errors.push('Missing provider list.');
+  if (state.handoffs !== undefined && !Array.isArray(state.handoffs)) errors.push('Handoffs must be an array.');
   return { ok: errors.length === 0, errors };
 }
 
@@ -43,11 +44,29 @@ export function normaliseAgency(state) {
   if (!Array.isArray(state.providers) || !state.providers.some((entry) => entry.id === 'google')) {
     state.providers = template.providers;
   }
+  if (!Array.isArray(state.handoffs)) state.handoffs = [];
+  (state.projects || []).forEach((project) => {
+    if (!Array.isArray(project.evidence)) project.evidence = [];
+    if (project.team) {
+      if (!Array.isArray(project.team.teams)) project.team.teams = [];
+      if (!Array.isArray(project.team.agents)) project.team.agents = [];
+      if (project.team.managerId === undefined) project.team.managerId = null;
+    }
+  });
   (state.tasks || []).forEach((task) => {
     if (task.provider === undefined) task.provider = null;
     if (task.model === undefined) task.model = null;
     if (!Array.isArray(task.executionEvidence)) task.executionEvidence = [];
     if (!Array.isArray(task.testResults)) task.testResults = [];
+    if (!Array.isArray(task.handoffIds)) task.handoffIds = [];
+    if (!Array.isArray(task.artifacts)) task.artifacts = [];
+    if (!Array.isArray(task.reviews)) task.reviews = [];
+    if (!Array.isArray(task.corrections)) task.corrections = [];
+    if (task.instructions === undefined) task.instructions = '';
+    if (task.assignedBy === undefined) task.assignedBy = null;
+    if (task.assignedAt === undefined) task.assignedAt = task.startedAt || null;
+    if (task.acceptedAt === undefined) task.acceptedAt = task.startedAt || null;
+    if (task.lastDecision === undefined) task.lastDecision = null;
   });
   return state;
 }
