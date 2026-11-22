@@ -172,7 +172,7 @@ function streetlight({ x, z, face = 0 }, withLight = false) {
   return group;
 }
 
-function trafficSignal(x, z, rotation = 0) {
+function trafficSignal(x, z, rotation = 0, { axis = 'z', intersectionId = null } = {}) {
   const group = new THREE.Group();
   const poleMat = material('#1f242b', { metalness: 0.5 });
   const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.11, 5.2, 8), poleMat);
@@ -182,11 +182,16 @@ function trafficSignal(x, z, rotation = 0) {
   group.add(arm);
   const housing = box(0.32, 0.9, 0.3, material('#121417'), [4.2, 4.7, 0]);
   group.add(housing);
-  [['#ff5f4a', 0.3], ['#f0c94a', 0], ['#7cf6c9', -0.3]].forEach(([color, offset]) => {
-    const lens = new THREE.Mesh(new THREE.CircleGeometry(0.09, 10), new THREE.MeshBasicMaterial({ color }));
+  // Lenses keep their own materials so the live phase can light the right one.
+  const materials = {};
+  [['red', '#ff5f4a', 0.3], ['amber', '#f0c94a', 0], ['green', '#7cf6c9', -0.3]].forEach(([key, color, offset]) => {
+    const lensMaterial = new THREE.MeshBasicMaterial({ color });
+    materials[key] = lensMaterial;
+    const lens = new THREE.Mesh(new THREE.CircleGeometry(0.09, 10), lensMaterial);
     lens.position.set(4.2, 4.7 + offset, 0.16);
     group.add(lens);
   });
+  group.userData.trafficLight = { axis, intersectionId, materials };
   group.position.set(x, 0, z);
   group.rotation.y = rotation;
   return group;
@@ -523,9 +528,20 @@ export function buildDistrict({ settings = { propDensity: 1 } } = {}) {
   STREETLIGHTS.forEach((lamp, index) => {
     root.add(streetlight(lamp, index < lightBudget));
   });
-  INTERSECTIONS.slice(0, 4).forEach((intersection, index) => {
-    root.add(trafficSignal(intersection.x + 12, intersection.z - 9, 0));
-    if (index < 2) root.add(trafficSignal(intersection.x - 12, intersection.z + 9, Math.PI));
+  const signalHeads = [];
+  INTERSECTIONS.forEach((intersection) => {
+    const primary = trafficSignal(intersection.x + 12, intersection.z - 9, 0, {
+      axis: 'z',
+      intersectionId: intersection.id,
+    });
+    root.add(primary);
+    signalHeads.push(primary);
+    const cross = trafficSignal(intersection.x - 12, intersection.z + 9, Math.PI, {
+      axis: 'x',
+      intersectionId: intersection.id,
+    });
+    root.add(cross);
+    signalHeads.push(cross);
   });
   PARKED_CARS.forEach((car) => root.add(parkedCar(car)));
   if (density >= 0.5) {
@@ -589,6 +605,8 @@ export function buildDistrict({ settings = { propDensity: 1 } } = {}) {
     traffic: {
       lanes: TRAFFIC_LANES,
       routes: PED_ROUTES,
+      signals: signalHeads,
+      intersections: INTERSECTIONS,
       density: Math.max(0.4, Math.min(1, density)),
     },
     map: buildDistrictMap(),

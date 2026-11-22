@@ -1,15 +1,15 @@
 /**
- * Ambient city life: traffic on closed lane loops and pedestrians on sidewalk
- * routes.
+ * Ambient city life: signal-aware traffic and pedestrians on sidewalk routes.
  *
- * The motion uses the same `sampleLoop` maths the navigation tests exercise, so
- * a car that passes a regression test is a car that drives the road.
+ * Cars run through `traffic-ai.js`, which owns signals, spacing, cornering and
+ * avoidance. This file only builds meshes, copies the simulated transforms and
+ * lights the correct signal lens. Pedestrians still use the NPC behaviour layer.
  */
 import * as THREE from 'three';
-import { sampleLoop } from '../data/district.js';
 import { animateAvatar, box, castAvatarConfig, makeAvatar, material } from './meshes.js';
 import { CHARACTERS } from '../data/cast.js';
 import { citizenSnapshot, createCitizen, initialRouteDistance, planConversations, stepCitizen } from '../npc-ai.js';
+import { createTrafficAI } from '../traffic-ai.js';
 
 function makeCar(color, { taxi = false } = {}) {
   const group = new THREE.Group();
@@ -55,26 +55,45 @@ const CIVILIAN_NAMES = [
   'Kit Vance',
 ];
 
-export function createTraffic({ scene, lanes = [], routes = [], density = 1, hour = 21 } = {}) {
-  const cars = [];
+const SIGNAL_ON = { red: '#ff5f4a', amber: '#f0c94a', green: '#7cf6c9' };
+const SIGNAL_OFF = { red: '#3a1613', amber: '#3a3314', green: '#12352b' };
+
+function paintSignals(heads, states) {
+  const byId = new Map(states.map((state) => [state.id, state]));
+  heads.forEach((head) => {
+    const info = head.userData?.trafficLight;
+    if (!info?.materials) return;
+    const state = byId.get(info.intersectionId) || { z: 'red', x: 'red' };
+    const active = info.axis === 'x' ? state.x : state.z;
+    ['red', 'amber', 'green'].forEach((key) => {
+      info.materials[key].color.set(key === active ? SIGNAL_ON[key] : SIGNAL_OFF[key]);
+    });
+  });
+}
+
+export function createTraffic({
+  scene,
+  lanes = [],
+  routes = [],
+  density = 1,
+  hour = 21,
+  intersections = [],
+  signalHeads = [],
+} = {}) {
   const peds = [];
   const root = new THREE.Group();
   root.name = 'district-traffic';
   scene.add(root);
 
-  lanes.forEach((lane, laneIndex) => {
-    const count = Math.max(1, Math.round((lane.cars || 1) * density));
-    const length = sampleLoop(lane.points, 0)?.length || 1;
-    for (let i = 0; i < count; i += 1) {
-      const mesh = makeCar(CAR_COLORS[(laneIndex + i) % CAR_COLORS.length], { taxi: laneIndex === 1 && i === 0 });
-      root.add(mesh);
-      cars.push({
-        mesh,
-        points: lane.points,
-        speed: (lane.speed || 8) * (0.85 + ((i * 0.17) % 0.3)),
-        distance: (length / count) * i + laneIndex * 7,
-      });
-    }
+  const ai = createTrafficAI({ lanes, intersections, density });
+  const carMeshes = ai.cars.map((car) => {
+    const mesh = makeCar(CAR_COLORS[(car.laneIndex + car.index) % CAR_COLORS.length], {
+      taxi: car.laneIndex === 1 && car.index === 0,
+    });
+    mesh.position.set(car.x, 0, car.z);
+    mesh.rotation.y = car.heading;
+    root.add(mesh);
+    return { car, mesh };
   });
 
   const avatarPool = CHARACTERS.filter((character) => character.id !== 'maya-osei' && character.id !== 'zara-kade');
@@ -102,33 +121,49 @@ export function createTraffic({ scene, lanes = [], routes = [], density = 1, hou
 
   let time = 0;
   let pairTimer = 0;
+  let signalKey = '';
+  const walkers = peds.map((ped) => ped.citizen);
+
+  function syncCars() {
+    carMeshes.forEach(({ car, mesh }) => {
+      mesh.position.set(car.x, 0, car.z);
+      mesh.rotation.y = car.heading;
+    });
+  }
+
+  function syncSignals(states) {
+    const key = states.map((state) => `${state.id}:${state.z}:${state.x}`).join('|');
+    if (key === signalKey) return;
+    signalKey = key;
+    paintSignals(signalHeads, states);
+  }
 
   function update(delta, context = {}) {
     time += delta;
-    const hour = context.hour ?? 21;
+    const hourNow = context.hour ?? 21;
     const obstacles = context.obstacles || [];
-    const others = peds.map((ped) => ped.citizen);
+    ai.update(delta, {
+      van: context.van || null,
+      peds: walkers.map((citizen) => citizen.position),
+      obstacles,
+    });
+    syncCars();
+    syncSignals(ai.signalSnapshot());
+
     // Look for new sidewalk conversations a few times a second. Pairing is
     // deterministic and shared, so both pedestrians stop and face each other.
     pairTimer += delta;
     if (pairTimer >= 0.75) {
       pairTimer = 0;
-      planConversations(others, { now: time, player: context.player || null });
+      planConversations(walkers, { now: time, player: context.player || null });
     }
-    cars.forEach((car) => {
-      car.distance += car.speed * delta;
-      const point = sampleLoop(car.points, car.distance);
-      if (!point) return;
-      car.mesh.position.set(point.x, 0, point.z);
-      car.mesh.rotation.y = point.heading;
-    });
     peds.forEach((ped) => {
       const result = stepCitizen(ped.citizen, {
         delta,
-        hour,
+        hour: hourNow,
         player: context.player || null,
         van: context.van || null,
-        others,
+        others: walkers,
         obstacles,
         now: time + ped.phase,
       });
@@ -153,25 +188,37 @@ export function createTraffic({ scene, lanes = [], routes = [], density = 1, hou
         materials.forEach((mat) => mat.dispose());
       }
     });
-    cars.length = 0;
+    carMeshes.length = 0;
     peds.length = 0;
   }
 
   // Place every actor once so the first rendered frame is already populated.
   update(0);
+  syncSignals(ai.signalSnapshot());
 
   return {
     root,
-    cars,
+    cars: carMeshes,
     peds,
+    ai,
     update,
     dispose,
     get count() {
       return {
-        cars: cars.length,
+        cars: carMeshes.length,
         peds: peds.length,
         chatting: peds.filter((ped) => ped.citizen.conversation).length,
+        waiting: ai.cars.filter((car) => car.waiting).length,
       };
+    },
+    vehicleSnapshot(limit = 8) {
+      return ai.vehicleSnapshot(limit);
+    },
+    signalSnapshot() {
+      return ai.signalSnapshot();
+    },
+    obstacleBoxes() {
+      return ai.obstacleBoxes();
     },
     snapshot() {
       return peds.map((ped) => citizenSnapshot(ped.citizen));

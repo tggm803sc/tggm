@@ -190,6 +190,8 @@ export function createSession({ container, hud, audio, save, callbacks = {} }) {
         scene: engine.scene,
         lanes: sceneInfo.traffic.lanes,
         routes: sceneInfo.traffic.routes,
+        intersections: sceneInfo.traffic.intersections || [],
+        signalHeads: sceneInfo.traffic.signals || [],
         density: sceneInfo.traffic.density ?? engine.settings.propDensity,
         hour: cityHour,
       });
@@ -540,7 +542,9 @@ export function createSession({ container, hud, audio, save, callbacks = {} }) {
       },
       delta,
     );
-    const resolved = resolveObstacles(next, sceneInfo.colliders, VAN_RADIUS);
+    // Traffic is solid to the cargo van as well as to the player on foot.
+    const trafficBoxes = traffic?.obstacleBoxes?.() || [];
+    const resolved = resolveObstacles(next, [...sceneInfo.colliders, ...trafficBoxes], VAN_RADIUS);
     const bounded = clampToBounds(resolved, sceneInfo.bounds);
     vanState = bounded;
     vanMesh.position.set(vanState.x, 0, vanState.z);
@@ -1056,7 +1060,8 @@ export function createSession({ container, hud, audio, save, callbacks = {} }) {
     traffic?.update(delta, {
       hour: cityHour,
       player,
-      van: mode === 'vehicle' ? vanState : null,
+      // The parked cargo van is an obstacle too, not only while being driven.
+      van: vanMesh ? { x: vanState.x, z: vanState.z, heading: vanState.heading, speed: vanState.speed } : null,
       obstacles: sceneInfo.colliders || [],
       onGreeting: onCitizenGreeting,
     });
@@ -1154,6 +1159,11 @@ export function createSession({ container, hud, audio, save, callbacks = {} }) {
       engine.applyHour?.(cityHour);
       return cityHour;
     },
+    /** QA hook: jump the traffic signal clock to inspect a phase. */
+    debugSetTrafficTime(seconds) {
+      traffic?.ai?.setTime?.(seconds);
+      return traffic?.signalSnapshot?.() || null;
+    },
     /** QA hook: face the player so camera evidence can frame a target. */
     debugFace(heading) {
       player.heading = Number(heading) || 0;
@@ -1170,6 +1180,8 @@ export function createSession({ container, hud, audio, save, callbacks = {} }) {
         player: { x: Number(player.x.toFixed(2)), z: Number(player.z.toFixed(2)) },
         van: { x: Number(vanState.x.toFixed(2)), z: Number(vanState.z.toFixed(2)), speed: Number(vanState.speed.toFixed(2)) },
         traffic: traffic?.count || null,
+        signals: traffic?.signalSnapshot?.() || null,
+        vehicles: traffic?.vehicleSnapshot?.(8) || null,
         hour: Number(cityHour.toFixed(2)),
         timeOfDay: engine.timeOfDay,
         sky: `#${engine.scene.background.getHexString()}`,

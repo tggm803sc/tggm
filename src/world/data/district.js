@@ -115,7 +115,7 @@ export const PARKED_CARS = [
   { x: 10.4, z: 16, heading: 0, color: '#37424f' },
   { x: 10.4, z: 34, heading: 0, color: '#5a4a33' },
   { x: -10.4, z: 84, heading: Math.PI, color: '#2b3440' },
-  { x: 24, z: -23, heading: Math.PI / 2, color: '#40323c' },
+  { x: 24, z: -25, heading: Math.PI / 2, color: '#40323c' },
 ];
 
 /**
@@ -271,12 +271,12 @@ export const STREETLIGHTS = [
 
 /** Intersections that get signals and marked crossings. */
 export const INTERSECTIONS = [
-  { x: 0, z: -96, name: 'Studio Row / Meridian' },
-  { x: 0, z: -18, name: '8th / Meridian' },
-  { x: 0, z: 64, name: '9th / Meridian' },
-  { x: 0, z: 146, name: '10th / Meridian' },
-  { x: -92, z: -96, name: 'Studio Row / West End' },
-  { x: 92, z: -18, name: '8th / East End' },
+  { id: 'studio-meridian', x: 0, z: -96, name: 'Studio Row / Meridian' },
+  { id: 'eighth-meridian', x: 0, z: -18, name: '8th / Meridian' },
+  { id: 'ninth-meridian', x: 0, z: 64, name: '9th / Meridian' },
+  { id: 'tenth-meridian', x: 0, z: 146, name: '10th / Meridian' },
+  { id: 'studio-west-end', x: -92, z: -96, name: 'Studio Row / West End' },
+  { id: 'eighth-east-end', x: 92, z: -18, name: '8th / East End' },
 ];
 
 export function collidersFromBuildings(buildings = DISTRICT_BUILDINGS) {

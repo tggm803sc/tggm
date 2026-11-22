@@ -1,0 +1,429 @@
+/**
+ * Midtown traffic AI.
+ *
+ * Pure simulation: signal phases, lane following, cornering, spacing, pedestrian
+ * and obstacle detection, and cargo-van interaction. The renderer only copies
+ * each car's transform into a mesh.
+ *
+ * The simulation advances in fixed 1/60 s steps no matter how the frame rate is
+ * delivered, so a car that stops for a red light behaves the same at 20, 30 or
+ * 60 fps.
+ */
+import { loopLength, sampleLoop } from './data/district.js';
+
+const TAU = Math.PI * 2;
+const STEP = 1 / 60;
+const TURN_SPEED = 3.4;
+const ACCEL = 4.2;
+const BRAKE = 8.5;
+const CAR_HALF_LENGTH = 2.15;
+const CAR_HALF_WIDTH = 1.05;
+
+export const SIGNAL_CYCLE = 24;
+export const SIGNAL_TIMELINE = {
+  zGreen: [0, 10],
+  zAmber: [10, 12.5],
+  allRed: [12.5, 13.5],
+  xGreen: [13.5, 20.5],
+  xAmber: [20.5, 23],
+  nightRed: [23, 24],
+};
+
+const clamp = (value, min, max) => Math.min(Math.max(value, min), max);
+
+export function wrap(value, length) {
+  if (!Number.isFinite(length) || length <= 0) return 0;
+  return ((value % length) + length) % length;
+}
+
+/** Signed shortest turn from `a` to `b`. */
+export function angleDelta(a, b) {
+  return ((((b - a + Math.PI) % TAU) + TAU) % TAU) - Math.PI;
+}
+
+export function turnToward(current, target, maxStep) {
+  const delta = angleDelta(current, target);
+  return current + clamp(delta, -maxStep, maxStep);
+}
+
+export function axisForHeading(heading) {
+  return Math.abs(Math.sin(heading)) >= Math.abs(Math.cos(heading)) ? 'x' : 'z';
+}
+
+/** Signed distance from `from` to `to` travelling forward around a loop. */
+export function aheadDistance(from, to, length) {
+  const raw = to - from;
+  if (!Number.isFinite(length) || length <= 0) return raw;
+  const wrapped = ((raw % length) + length) % length;
+  return wrapped;
+}
+
+/**
+ * Signal phase for one axis at an intersection offset.
+ * Green, amber and red are mutually exclusive on the two axes.
+ */
+export function phaseAt(now, axis, offset = 0, cycle = SIGNAL_CYCLE) {
+  const t = wrap(now + offset, cycle);
+  if (axis === 'z') {
+    if (t < SIGNAL_TIMELINE.zGreen[1]) return 'green';
+    if (t < SIGNAL_TIMELINE.zAmber[1]) return 'amber';
+    return 'red';
+  }
+  if (t >= SIGNAL_TIMELINE.xGreen[0] && t < SIGNAL_TIMELINE.xGreen[1]) return 'green';
+  if (t >= SIGNAL_TIMELINE.xAmber[0] && t < SIGNAL_TIMELINE.xAmber[1]) return 'amber';
+  return 'red';
+}
+
+export function signalStateAt(system, now, axis, intersection) {
+  return phaseAt(now, axis, intersection?.offset || 0, system?.cycle || SIGNAL_CYCLE);
+}
+
+/** Six Midtown intersections, staggered so the avenue gets a green wave. */
+export function createTrafficLightSystem(intersections = [], { cycle = SIGNAL_CYCLE, offset = (index) => index * 4 } = {}) {
+  const list = intersections.map((intersection, index) => ({
+    id: intersection.id || `intersection-${index}`,
+    name: intersection.name || `Intersection ${index + 1}`,
+    x: Number(intersection.x) || 0,
+    z: Number(intersection.z) || 0,
+    offset: Number.isFinite(intersection.offset) ? intersection.offset : offset(index),
+  }));
+  return {
+    cycle,
+    intersections: list,
+    stateAt(now, axis) {
+      return list.map((intersection) => ({
+        id: intersection.id,
+        name: intersection.name,
+        z: phaseAt(now, 'z', intersection.offset, cycle),
+        x: phaseAt(now, 'x', intersection.offset, cycle),
+      }));
+    },
+  };
+}
+
+/** Closest point on a closed lane, with lateral gap. */
+export function projectOnLane(points = [], point = { x: 0, z: 0 }) {
+  if (!points.length) return { x: point.x, z: point.z, along: 0, gap: Infinity };
+  let best = { x: points[0].x, z: points[0].z, along: 0, gap: Infinity };
+  let travelled = 0;
+  for (let i = 0; i < points.length; i += 1) {
+    const a = points[i];
+    const b = points[(i + 1) % points.length];
+    const dx = b.x - a.x;
+    const dz = b.z - a.z;
+    const length = Math.hypot(dx, dz);
+    const t = length === 0 ? 0 : clamp(((point.x - a.x) * dx + (point.z - a.z) * dz) / (length * length), 0, 1);
+    const x = a.x + dx * t;
+    const z = a.z + dz * t;
+    const gap = Math.hypot(point.x - x, point.z - z);
+    if (gap < best.gap) best = { x, z, along: travelled + length * t, gap };
+    travelled += length;
+  }
+  return best;
+}
+
+function laneApproaches(points, length, system) {
+  const approaches = [];
+  for (const intersection of system.intersections) {
+    const projection = projectOnLane(points, { x: intersection.x, z: intersection.z });
+    // A lane only serves an intersection when it actually runs through it.
+    if (!projection || projection.gap > 9) continue;
+    const sample = sampleLoop(points, wrap(projection.along + 0.5, length));
+    const axis = axisForHeading(sample.heading);
+    approaches.push({
+      intersection,
+      along: projection.along,
+      axis,
+      // Stop short of the crosswalk: crossing a 24 m avenue needs more room
+      // than crossing a 16 m side street.
+      setback: axis === 'x' ? 15.5 : 9,
+    });
+  }
+  return approaches;
+}
+
+function laneCorners(points) {
+  const corners = [];
+  let along = 0;
+  for (let i = 0; i < points.length; i += 1) {
+    const a = points[i];
+    const b = points[(i + 1) % points.length];
+    const c = points[(i + 2) % points.length];
+    along += Math.hypot(b.x - a.x, b.z - a.z);
+    const before = Math.atan2(b.x - a.x, b.z - a.z);
+    const after = Math.atan2(c.x - b.x, c.z - b.z);
+    if (Math.abs(angleDelta(before, after)) > 0.35) corners.push({ along, turn: angleDelta(before, after) });
+  }
+  return corners;
+}
+
+/** First lane sample that lands inside a static collider (expanded by the car). */
+export function laneBlockedAhead(points, distance, obstacles = [], { from = 2, to = 22, step = 2, halfWidth = CAR_HALF_WIDTH + 0.15 } = {}) {
+  for (let offset = from; offset <= to; offset += step) {
+    const point = sampleLoop(points, distance + offset);
+    if (!point) continue;
+    for (const box of obstacles) {
+      if (
+        point.x >= box.minX - halfWidth &&
+        point.x <= box.maxX + halfWidth &&
+        point.z >= box.minZ - halfWidth &&
+        point.z <= box.maxZ + halfWidth
+      ) {
+        return { distance: offset, box };
+      }
+    }
+  }
+  return null;
+}
+
+function carAabb(car) {
+  const sin = Math.abs(Math.sin(car.heading));
+  const cos = Math.abs(Math.cos(car.heading));
+  const hx = CAR_HALF_WIDTH * cos + CAR_HALF_LENGTH * sin;
+  const hz = CAR_HALF_WIDTH * sin + CAR_HALF_LENGTH * cos;
+  return { minX: car.x - hx, maxX: car.x + hx, minZ: car.z - hz, maxZ: car.z + hz, tag: `traffic-${car.id}` };
+}
+
+/**
+ * Build the traffic simulation.
+ *
+ * `spawns` is a test/QA seam: [{ laneIndex, distance, speed }]. Without it cars
+ * are spread around each loop.
+ */
+export function createTrafficAI({
+  lanes = [],
+  intersections = [],
+  density = 1,
+  now = 0,
+  signalSystem = null,
+  signalCycle = SIGNAL_CYCLE,
+  spawns = null,
+} = {}) {
+  const system = signalSystem || createTrafficLightSystem(intersections, { cycle: signalCycle });
+  const cars = [];
+
+  function addCar(lane, laneIndex, index, distance, speed) {
+    const length = loopLength(lane.points);
+    const point = sampleLoop(lane.points, distance) || { x: 0, z: 0, heading: 0 };
+    const cruise = Math.max(1, (lane.speed || 8) * (0.85 + ((index * 0.17) % 0.3)));
+    const car = {
+      id: `${lane.id}-${index}`,
+      index,
+      laneIndex,
+      laneId: lane.id,
+      points: lane.points,
+      length,
+      distance: wrap(distance, length),
+      speed: Number.isFinite(speed) ? speed : cruise,
+      cruise,
+      heading: point.heading,
+      x: point.x,
+      z: point.z,
+      approaches: laneApproaches(lane.points, length, system),
+      corners: laneCorners(lane.points),
+      reason: 'cruise',
+      braking: false,
+      waiting: false,
+      targetSpeed: cruise,
+    };
+    cars.push(car);
+    return car;
+  }
+
+  if (Array.isArray(spawns) && spawns.length) {
+    for (const spawn of spawns) {
+      const lane = lanes[spawn.laneIndex];
+      if (!lane) continue;
+      addCar(lane, spawn.laneIndex, cars.length, Number(spawn.distance) || 0, spawn.speed);
+    }
+  } else {
+    lanes.forEach((lane, laneIndex) => {
+      const length = loopLength(lane.points);
+      const count = Math.max(1, Math.round((lane.cars || 1) * density));
+      for (let i = 0; i < count; i += 1) {
+        addCar(lane, laneIndex, i, (length / count) * i + laneIndex * 7);
+      }
+    });
+  }
+
+  let time = Number(now) || 0;
+  let accumulator = 0;
+
+  function planFor(car, context) {
+    let target = car.cruise;
+    let reason = 'cruise';
+    const bind = (value, why) => {
+      if (value < target - 1e-6) {
+        target = Math.max(0, value);
+        reason = why;
+      }
+    };
+
+    // Slow before a 90° corner and turn through it.
+    let corner = null;
+    for (const entry of car.corners) {
+      const distance = aheadDistance(car.distance, entry.along, car.length);
+      if (distance < 30 && (!corner || distance < corner.distance)) corner = { distance, turn: entry.turn };
+    }
+    if (corner) bind(Math.max(TURN_SPEED, (corner.distance - 2) * 1.1), 'turn');
+
+    // Keep a real centre-to-centre gap behind the car in front.
+    let leader = null;
+    for (const other of cars) {
+      if (other === car || other.laneIndex !== car.laneIndex) continue;
+      const gap = aheadDistance(car.distance, other.distance, car.length);
+      if (gap > 0.01 && gap < 26 && (!leader || gap < leader.gap)) leader = { gap, car: other };
+    }
+    if (leader) {
+      const room = leader.gap - 6.4;
+      const following = Math.min(Math.max(0, room) * 1.2, leader.car.speed + Math.max(0, room) * 0.8);
+      bind(following, 'spacing');
+      if (leader.gap < 7) bind(0, 'spacing');
+    }
+
+    // The player's cargo van: stop behind it when it is in this lane.
+    if (context.van) {
+      const projection = projectOnLane(car.points, context.van);
+      if (projection && projection.gap <= 3.4) {
+        const forward = aheadDistance(car.distance, projection.along, car.length);
+        if (forward > 0.2 && forward < 26) {
+          const gap = forward - 8.2;
+          bind(gap <= 1 ? 0 : gap * 1.2, 'van');
+        }
+      }
+      // A van cutting across the junction is caught by plain proximity, not
+      // only by projecting it onto this lane.
+      const dx = context.van.x - car.x;
+      const dz = context.van.z - car.z;
+      const range = Math.hypot(dx, dz);
+      const ahead = dx * Math.sin(car.heading) + dz * Math.cos(car.heading);
+      if (range < 12 && ahead > 0) {
+        const gap = range - 4.4;
+        bind(gap <= 1 ? 0 : gap * 1.3, 'van');
+      }
+    }
+
+    // Pedestrians in the carriageway always win.
+    let pedestrian = null;
+    for (const body of context.peds || []) {
+      if (!body) continue;
+      const projection = projectOnLane(car.points, body);
+      if (!projection || projection.gap > 2.8) continue;
+      const forward = aheadDistance(car.distance, projection.along, car.length);
+      if (forward <= 0.2 || forward > 22) continue;
+      if (!pedestrian || forward < pedestrian.forward) pedestrian = { forward, body };
+    }
+    if (pedestrian) {
+      const room = pedestrian.forward - 7.2;
+      bind(room <= 0.4 ? 0 : room * 1.6, 'pedestrian');
+    }
+
+    // Buildings, kerbs and parked cars: never drive into the box.
+    const blocked = laneBlockedAhead(car.points, car.distance, context.obstacles || []);
+    if (blocked) {
+      // Samples are 2 m apart, so the real near edge is at most the recorded
+      // distance. Stop early enough that the car never touches the box.
+      bind(blocked.distance <= 18 ? 0 : (blocked.distance - 18) * 2, 'obstacle');
+    }
+
+    // Traffic signals. Amber is only obeyed when the car can stop in time.
+    let hold = null;
+    for (const approach of car.approaches) {
+      const forward = aheadDistance(car.distance, approach.along, car.length);
+      const gap = forward - approach.setback;
+      if (gap < -1.5 || forward > 55) continue;
+      const phase = signalStateAt(system, time, approach.axis, approach.intersection);
+      if (phase === 'green') continue;
+      if (phase === 'amber' && gap < (car.speed * car.speed) / 12) continue;
+      bind(gap <= 0.6 ? 0 : Math.sqrt(Math.max(0, gap) * 12), 'signal');
+      hold = { approach, phase };
+      break;
+    }
+
+    return { car, target, reason, hold };
+  }
+
+  function tick(dt, context) {
+    time += dt;
+    const plans = cars.map((car) => planFor(car, context));
+    for (const plan of plans) {
+      const car = plan.car;
+      const braking = plan.target < car.speed - 0.05;
+      if (plan.target < car.speed) car.speed = Math.max(plan.target, car.speed - BRAKE * dt);
+      else car.speed = Math.min(plan.target, car.speed + ACCEL * dt);
+      car.speed = clamp(car.speed, 0, car.cruise);
+      car.distance = wrap(car.distance + car.speed * dt, car.length);
+
+      // A red light must never be run: clamp a creeping car to the stop line.
+      if (plan.hold && car.speed < 1.2) {
+        const approach = plan.hold.approach;
+        if (signalStateAt(system, time, approach.axis, approach.intersection) !== 'green') {
+          const forward = aheadDistance(car.distance, approach.along, car.length);
+          if (forward < approach.setback && forward > -0.6) {
+            car.distance = wrap(approach.along - approach.setback, car.length);
+            car.speed = 0;
+          }
+        }
+      }
+
+      const point = sampleLoop(car.points, car.distance);
+      if (point) {
+        car.x = point.x;
+        car.z = point.z;
+        const maxTurn = (1.8 + Math.min(2.2, car.speed * 0.18)) * dt;
+        car.heading = turnToward(car.heading, point.heading, maxTurn);
+      }
+      car.braking = braking;
+      car.reason = plan.reason;
+      car.targetSpeed = plan.target;
+      car.waiting = plan.target <= 0.2 && car.speed < 0.15;
+    }
+  }
+
+  function update(delta, context = {}) {
+    accumulator += clamp(Number(delta) || 0, 0, 0.5);
+    let guard = 0;
+    while (accumulator + 1e-9 >= STEP && guard < 120) {
+      tick(STEP, context);
+      accumulator -= STEP;
+      guard += 1;
+    }
+    if (accumulator < 1e-9) accumulator = 0;
+    return cars;
+  }
+
+  return {
+    cars,
+    system,
+    get time() {
+      return time;
+    },
+    get accumulator() {
+      return accumulator;
+    },
+    update,
+    /** QA seam: jump the signal clock without teleporting cars. */
+    setTime(value) {
+      time = Number(value) || 0;
+      accumulator = 0;
+    },
+    vehicleSnapshot(limit = cars.length) {
+      return cars.slice(0, limit).map((car) => ({
+        id: car.id,
+        lane: car.laneId,
+        x: Number(car.x.toFixed(2)),
+        z: Number(car.z.toFixed(2)),
+        speed: Number(car.speed.toFixed(2)),
+        heading: Number(car.heading.toFixed(2)),
+        reason: car.reason,
+        waiting: car.waiting,
+      }));
+    },
+    signalSnapshot() {
+      return system.stateAt(time, 'z');
+    },
+    obstacleBoxes() {
+      return cars.map(carAabb);
+    },
+  };
+}
