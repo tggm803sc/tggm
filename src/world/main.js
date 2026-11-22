@@ -193,7 +193,7 @@ function showCreation() {
   });
 }
 
-function startGame(missionId) {
+function startGame(missionId, options = {}) {
   if (!RUNTIME.save) {
     showCreation();
     return;
@@ -484,7 +484,7 @@ function startGame(missionId) {
     },
   });
 
-  session.start(missionId);
+  session.start(missionId, options);
   window.__TGG_WORLD__ = {
     session,
     hud,
@@ -1048,8 +1048,9 @@ function showLaunch() {
   const choose = h('button', { class: 'w-btn w-launch-secondary', type: 'button', text: 'CHOOSE DESTINATION' });
   const explore = h('button', { class: 'w-btn w-launch-secondary', type: 'button', text: 'EXPLORE MIDTOWN' });
   const destinations = h('div', { class: 'w-launch-destinations hidden' });
-  const openMission = async (missionId, trigger = enter) => {
-    if (!missionId || trigger.disabled) return;
+  const openMission = async (target, trigger = enter) => {
+    const destination = typeof target === 'string' ? { missionId: target } : target;
+    if ((!destination?.missionId && !destination?.venueId) || trigger.disabled) return;
     trigger.disabled = true;
     const label = trigger.textContent;
     if (trigger === enter) trigger.textContent = 'OPENING…';
@@ -1058,7 +1059,7 @@ function showLaunch() {
       showCreation();
       return;
     }
-    startGame(missionId);
+    startGame(destination.missionId || 'free-roam', { venueId: destination.venueId || null, focus: destination.focus || null });
     if (!fullscreen.ok) {
       setTimeout(() => RUNTIME.hud?.showToast('Full screen was blocked — running windowed. Use pause → full screen anytime.', 4), 700);
     }
@@ -1072,7 +1073,7 @@ function showLaunch() {
     }
     openMission(route?.resumeId);
   });
-  if (route?.explore) explore.addEventListener('click', () => openMission(route.explore.missionId, explore));
+  if (route?.explore) explore.addEventListener('click', () => openMission(route.explore, explore));
   else explore.disabled = true;
   if (!route) choose.disabled = true;
 
@@ -1085,14 +1086,14 @@ function showLaunch() {
           {
             class: `w-launch-dest ${option.completed ? 'done' : ''} ${option.current ? 'current' : ''}`,
             type: 'button',
-            disabled: !option.available || !option.missionId,
+            disabled: !option.available || (!option.missionId && !option.venueId),
           },
           h('span', { class: 'w-launch-dest-cat', text: option.categoryLabel }),
           h('strong', { text: option.title }),
           h('span', { class: 'w-launch-dest-sub', text: option.subtitle }),
           option.reason ? h('em', { text: option.reason }) : null,
         );
-        card.addEventListener('click', () => openMission(option.missionId, card));
+        card.addEventListener('click', () => openMission(option, card));
         destinations.appendChild(card);
       }
     }

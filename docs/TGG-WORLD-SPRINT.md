@@ -32,7 +32,7 @@ Branch: `tgg-world/phase-3` · No push, deploy or release in this sprint.
 | (this batch) | TV/full-screen: edge-to-edge menu, Fullscreen API controls, display profiles with persisted UI scale, TV render budget, live viewport reflow. 747 suite, build green. |
 | (this batch) | TV launch route: `play.html` / `?launch=full` branded entry, one-tap full screen, direct career play, TV-mode menu link and windowed fallback. 749 suite, build green. |
 | (this batch) | TV launch resume: routes forward from the furthest completed mission, resumes the latest mission for a completed career, and reuses the shared career summary. 750 suite, build green. |
-| (this batch) | Auto-Route Director v2: launch screen names the resume mission and offers Resume / Explore Midtown / Choose Destination. Destination cards rank missions, jobs, businesses and activities by progression, prerequisites and venue hours; all routes open real playable missions. 754 suite, build green. |
+| (this batch) | Auto-Route Director v3: launch screen names the resume mission and offers Resume / Explore Midtown / Choose Destination. Mission cards keep progression prerequisites; job, business and activity cards open their real venue interior and ring instead of borrowing a story mission. Free roam verified for door entry, van entry and restart. 755 suite, build green. |
 
 ## Day 1 — City traffic system (complete)
 
@@ -1219,33 +1219,39 @@ chapter-skipping completion lists.
 Full suite **750/750**; build exit 0 (`main-C5PIssiD.js` 611.72 kB / 197.64 kB
 gzip; `main-CEe1I_RN.css` 67.50 kB / 13.81 kB gzip).
 
-## Auto-Route Director v2 (complete)
+## Auto-Route Director v3 (complete)
 
-- The TV launch screen now prints **RESUMES · Signature · ch3-room-808** under
-  the career line, using the same progression-aware mission selection as the
-  entry button.
+- The TV launch screen prints **RESUMES · Signature · ch3-room-808** under the
+  career line, using the same progression-aware mission selection as the entry
+  button.
 - `src/world/auto-route.js` is a pure director over save progress, implemented
   missions, venue hours and the player's career. It returns the resume mission
   plus playable **MISSION / JOB / BUSINESS / ACTIVITY / EXPLORE** cards.
-- Prerequisites follow chapter and mission order. Venue cards choose an
-  unlocked mission first, then a completed one for replay, instead of selecting
-  a locked earlier mission that happens to share the room.
+- Mission cards keep chapter and mission prerequisites. Job, business and
+  activity cards carry a real `venueId` instead of a mission id, so they open
+  the room that actually owns the activity rather than a story mission in the
+  same building. Closed venues are disabled with their hours.
+- Job cards focus the venue's staff ring (career work first, then side work and
+  the daily shift). Activity cards focus the venue activity ring (set, interview,
+  audition, pitch, lunch rush, listening session or rehearsal). Business cards
+  open the venue interior without a focus ring.
 - Launch choices stay one tap each: Resume opens the resume mission, Explore
-  Midtown starts the district in true free roam, and Choose Destination expands
-  the destination grid. Mission cards pass their id to the existing `startGame`;
-  free roam uses a null mission, no objectives and no timer run, while walking,
-  venue doors and the cargo van stay usable. Closed venues and locked missions
-  are disabled with their reason visible.
-- Verified in the cloud browser against the Host Check save: launch line named
-  Signature, destination grid listed 26 cards across all five categories, The
-  Vault resolved to Crown Offer rather than locked First Drop, and Explore
-  Midtown started Free Roam with `missionId: null`, no objective and cash still
-  $29,800. The only console message was the browser rejecting a synthetic
-  full-screen request because it had no user gesture; the windowed fallback
-  stayed playable.
-- Jobs, businesses and activities currently enter their venue's playable mission
-  rather than a business-only economy session. The card subtitle names the
-  mission it will open so the route is not hidden.
+  Midtown starts true free roam, and Choose Destination expands the grid. Free
+  roam uses a null mission with no objectives, while district doors and the van
+  stay usable. Pause/restart returns to free roam.
+- Browser verification against the Host Check save:
+  - activity card **pitch the room** entered `scene-venue-the-vault` with
+    `missionId: null`; walking to the ring and pressing E opened the real Vault
+    pitch dialogue.
+  - job card **Run a session** entered The Vault; the staff ring prompted
+    `run a session for a paying artist · $429 · Beat maker`.
+  - business card **The Neon Room** entered `scene-venue-neon-room` with
+    `missionId: null`.
+  - free roam: the van prompt appeared, E changed the session to `vehicle`, the
+    door prompt opened The Vault, and `restart()` returned to `scene-district`
+    with `missionId: null`.
+- Cash stayed **$29,800** throughout. Console output contained only WebGL
+  readback performance warnings from the browser check.
 
-Full suite **754/754**; build exit 0 (`main-CVMc1ndG.js` 616.06 kB / 199.14 kB
+Full suite **755/755**; build exit 0 (`main-DT1KxRt4.js` 616.10 kB / 199.16 kB
 gzip; `main-D-wJfMeW.js` game runtime 1,159.26 kB / 397.16 kB gzip).

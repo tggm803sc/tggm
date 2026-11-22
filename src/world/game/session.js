@@ -2150,6 +2150,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       else interiorObjectives(delta);
     } else if (isDay4Mission(currentMissionId)) day4DistrictObjectives(delta);
     else if (currentMissionId === 'm1-02-the-room') studioObjectives(delta);
+    else if (!currentMissionId && currentSceneId === 'scene-district') districtObjectives(delta);
     else if (currentMissionId === 'm1-03-play-it-for-the-city') districtObjectives(delta);
     else airportObjectives(delta);
     traffic?.update(delta, {
@@ -2190,17 +2191,32 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
 
   // ------------------------------------------------------------------ api ---
 
-  function start(missionId) {
+  function start(missionId, { venueId = null, focus = null } = {}) {
     // A mission can start from the phone mid-conversation (usually the previous
     // mission's intro). Drop that conversation and any completion card before
     // the scene swap, or they stay on screen and keep input blocked.
     hud.cancelDialogue?.();
     hud.hideComplete?.();
-    if (missionId === 'free-roam') {
+    if (missionId === 'free-roam' || venueId) {
       loadScene('scene-district', null, { freeRoam: true });
+      if (venueId) {
+        enterVenue(venueId);
+        const venue = sceneInfo?.venue;
+        if (venue && focus === 'shift' && venue.shift) {
+          navTarget = { x: venue.shift.x, z: venue.shift.z, label: venue.shift.label };
+          hud.showTutorial(`${venue.shift.label} — walk to the staff ring and press E.`, 7);
+          drawMap();
+          syncPhone();
+        } else if (venue && focus === 'activity' && venue.activity) {
+          navTarget = { x: venue.activity.x, z: venue.activity.z, label: venue.activity.prompt };
+          hud.showTutorial(`${venue.name} — walk to the ring and press E to ${venue.activity.prompt}.`, 7);
+          drawMap();
+          syncPhone();
+        }
+      }
       updateCamera(1 / 60, true);
       engine.renderer.domElement.focus?.();
-      return { freeRoam: true };
+      return { freeRoam: true, venueId: sceneInfo?.venue?.id || null };
     }
     loadScene(SCENE_FOR_MISSION[missionId] || 'scene-airport', missionId);
     updateCamera(1 / 60, true);

@@ -2,9 +2,9 @@
  * Auto-Route Director.
  *
  * Builds playable destinations from the career's actual state instead of a
- * single next-mission pointer. Every option carries a real mission scene; jobs,
- * businesses and activities are grouped around the venues those missions use,
- * so a card never promises a place the game cannot enter.
+ * single next-mission pointer. Missions carry a mission id; jobs, businesses
+ * and activities carry a real venue id, so a card never promises a place the
+ * game cannot enter.
  */
 import { isVenueOpen } from './venues.js';
 
@@ -35,7 +35,6 @@ export function buildAutoRoute({ save, missions = [], venues = [], career = null
   const completedIds = save?.progress?.missionsCompleted || [];
   const completed = new Set(completedIds);
   const implemented = missions.filter((mission) => mission.status === 'implemented').sort(byProgress);
-  if (!implemented.length) return { resumeId: null, resume: null, options: [], explore: null };
 
   let latest = -1;
   implemented.forEach((mission, index) => {
@@ -43,16 +42,6 @@ export function buildAutoRoute({ save, missions = [], venues = [], career = null
   });
   const next = latest >= 0 ? implemented.slice(latest + 1).find((mission) => !completed.has(mission.id)) : null;
   const resume = next || (latest >= 0 ? implemented[latest] : implemented[0]);
-
-  const missionForVenue = (venueId) => {
-    const candidates = implemented.filter((mission) => missionVenueId(mission) === venueId);
-    return (
-      candidates.find((mission) => !completed.has(mission.id) && prerequisitesMet(mission, implemented, completed)) ||
-      candidates.find((mission) => completed.has(mission.id)) ||
-      candidates[0] ||
-      null
-    );
-  };
 
   const options = implemented.map((mission) => ({
     id: `mission:${mission.id}`,
@@ -63,62 +52,56 @@ export function buildAutoRoute({ save, missions = [], venues = [], career = null
     missionId: mission.id,
     available: prerequisitesMet(mission, implemented, completed),
     completed: completed.has(mission.id),
-    current: mission.id === resume.id,
+    current: mission.id === resume?.id,
     reason: prerequisitesMet(mission, implemented, completed) ? '' : 'Finish the previous mission first.',
   }));
 
   if (career?.venue) {
     const careerVenue = venues.find((entry) => entry.id === career.venue.id) || career.venue;
-    const mission = missionForVenue(career.venue.id);
     const open = isVenueOpen(careerVenue, hour);
     options.push({
       id: `job:${career.venue.id}`,
       category: 'job',
       categoryLabel: 'JOB',
       title: career.track?.work || 'Career shift',
-      subtitle: `${career.venue.name}${career.pay ? ` · $${career.pay}` : ''}${mission ? ` · ${mission.title}` : ''}`,
-      missionId: mission?.id || null,
-      available: !!mission && !!career.available && open && prerequisitesMet(mission, implemented, completed),
-      reason: !mission
-        ? 'That room has no playable visit yet.'
-        : !open
-          ? `Closed · doors ${String(careerVenue.schedule?.open ?? 0).padStart(2, '0')}:00`
-          : !career.available
-            ? career.reason || 'Not available now.'
-            : '',
+      subtitle: `${career.venue.name}${career.pay ? ` · $${career.pay}` : ''} · staff ring`,
+      missionId: null,
+      venueId: career.venue.id,
+      focus: 'shift',
+      available: !!career.available && open,
+      reason: !open
+        ? `Closed · doors ${String(careerVenue.schedule?.open ?? 0).padStart(2, '0')}:00`
+        : !career.available
+          ? career.reason || 'Not available now.'
+          : '',
     });
   }
 
-  const venueIds = [...new Set(implemented.map(missionVenueId).filter(Boolean))];
-  for (const venueId of venueIds) {
-    const venue = venues.find((entry) => entry.id === venueId);
-    const mission = missionForVenue(venueId);
-    if (!venue || !mission) continue;
+  for (const venue of venues) {
     const open = isVenueOpen(venue, hour);
     options.push({
-      id: `business:${venueId}`,
+      id: `business:${venue.id}`,
       category: 'business',
       categoryLabel: 'BUSINESS',
       title: venue.name,
-      subtitle: `${venue.kind} · ${mission.title}`,
-      missionId: mission.id,
-      available: open && prerequisitesMet(mission, implemented, completed),
-      reason: !open
-        ? `Closed · doors ${String(venue.schedule?.open ?? 0).padStart(2, '0')}:00`
-        : prerequisitesMet(mission, implemented, completed)
-          ? ''
-          : 'Finish the previous mission first.',
+      subtitle: `${venue.kind} · enter the venue`,
+      missionId: null,
+      venueId: venue.id,
+      available: open,
+      reason: open ? '' : `Closed · doors ${String(venue.schedule?.open ?? 0).padStart(2, '0')}:00`,
     });
     if (venue.activity) {
       options.push({
-        id: `activity:${venueId}`,
+        id: `activity:${venue.id}`,
         category: 'activity',
         categoryLabel: 'ACTIVITY',
         title: venue.activity.prompt,
-        subtitle: `${venue.name} · ${mission.title}`,
-        missionId: mission.id,
-        available: open && prerequisitesMet(mission, implemented, completed),
-        reason: !open ? 'The venue is closed.' : prerequisitesMet(mission, implemented, completed) ? '' : 'Finish the previous mission first.',
+        subtitle: `${venue.name} · walk to the ring`,
+        missionId: null,
+        venueId: venue.id,
+        activityId: venue.activity.id,
+        available: open,
+        reason: open ? '' : 'The venue is closed.',
       });
     }
   }
@@ -135,5 +118,5 @@ export function buildAutoRoute({ save, missions = [], venues = [], career = null
   };
   options.push(explore);
 
-  return { resumeId: resume.id, resume, options, explore };
+  return { resumeId: resume?.id || null, resume: resume || null, options, explore };
 }
