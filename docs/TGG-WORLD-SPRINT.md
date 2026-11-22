@@ -36,6 +36,7 @@ Branch: `tgg-world/phase-3` · No push, deploy or release in this sprint.
 | (this batch) | Payout-once venue routes: activity payouts are limited to one per venue per in-game day and persist through reload; a completed career shift blocks the same room's fallback shift that day. Browser payout, repeat-interaction and reload checks pass. 754 suite, build green. |
 | (this batch) | Mandatory payout guard: no venue activity can pay without an explicit in-game day. Batch 1 audit also added the missing Harborline pier-brief and West Depot rehearsal sequences. Harborline browser interaction paid once and gated. 755 suite, build green. |
 | (this batch) | Venue activity scripts extracted to `src/world/venue-activities.js`. A table-driven regression proves all eight venues have dialogue/choice/outcome and same-day lock. West Depot browser-walked: $140 once, then locked. 757 suite, build green. |
+| (this batch) | Fresh review found no stale inline scripts or bypassed payout paths. Neon Room sequencer browser-walked: approved live set, +$180 once, `sets: 1`, same-day ring lock held. 757 suite, build green. |
 
 ## Day 1 — City traffic system (complete)
 
@@ -1325,3 +1326,21 @@ gzip; `main-D-wJfMeW.js` game runtime 1,159.26 kB / 397.16 kB gzip).
 
 Full suite **757/757**; build exit 0 (`main-BWU3Tr23.js` 617.85 kB / 199.69 kB
 gzip; `main-D-wJfMeW.js` game runtime 1,159.26 kB / 397.16 kB gzip).
+
+## Neon Room sequencer walkthrough (complete)
+
+- Review of the extraction: the session consumes `venueActivityScript`; no stale
+  inline dialogue/action map remains. The sequencer branch still opens the real
+  console and its save callback resolves through `applyVenueAction`, so the
+  shared payout guard is intact. No code change was needed.
+- Browser walkthrough at hour 23:
+  - entered The Neon Room, ring showed `Press E to run the midnight set`
+  - opened the `Live Set` sequencer (92 BPM, prior pattern loaded)
+  - pressed Play, then `Play to the room`
+  - review reported **31% arrangement density** and `Approved — save it`
+  - closed the set with `Close the set`
+- Result: cash **$30,789 → $30,969** (+$180), `sets: 1`,
+  `lastActivityDay: 3`, releases increased to 3.
+- Ring changed to `run the midnight set done today · back tomorrow`. Pressing E
+  again left cash, `sets` and `lastActivityDay` unchanged and did not reopen the
+  sequencer.
