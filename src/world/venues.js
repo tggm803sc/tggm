@@ -13,6 +13,8 @@ export const VENUE_STATE_DEFAULTS = {
   interviews: 0,
   auditions: 0,
   deals: 0,
+  shifts: 0,
+  lastShiftDay: null,
   lastOutcome: null,
 };
 
@@ -26,6 +28,8 @@ export const VENUES = [
     exit: { x: 0, z: 8.1, radius: 2.3 },
     spawn: { x: 0, z: 6.2, heading: Math.PI },
     activity: { id: 'set', x: 0, z: -3.6, radius: 2.8, prompt: 'run the midnight set' },
+    schedule: { open: 21, close: 5 },
+    shift: { label: 'Load-in shift', pay: 70, reputation: 2, x: -6.8, z: 5, radius: 2.4, prompt: 'take the load-in shift' },
     npc: {
       id: 'nia-bellamy',
       name: 'Nia',
@@ -47,6 +51,8 @@ export const VENUES = [
     exit: { x: 0, z: 8.1, radius: 2.3 },
     spawn: { x: 0, z: 6.2, heading: Math.PI },
     activity: { id: 'interview', x: 0, z: -6.2, radius: 2.8, prompt: 'go on air' },
+    schedule: { open: 18, close: 2 },
+    shift: { label: 'Call screening', pay: 60, reputation: 2, x: -6.8, z: 5, radius: 2.4, prompt: 'cover the phones' },
     npc: {
       id: 'skye-adeyemi',
       name: 'Skye',
@@ -68,6 +74,8 @@ export const VENUES = [
     exit: { x: 0, z: 8.1, radius: 2.3 },
     spawn: { x: 0, z: 6.2, heading: Math.PI },
     activity: { id: 'audition', x: 0, z: -6.2, radius: 2.8, prompt: 'read for the part' },
+    schedule: { open: 9, close: 18 },
+    shift: { label: 'Session runner', pay: 80, reputation: 2, x: -6.8, z: 5, radius: 2.4, prompt: 'run the session' },
     npc: {
       id: 'marisol-vega',
       name: 'Marisol',
@@ -89,6 +97,8 @@ export const VENUES = [
     exit: { x: 0, z: 8.1, radius: 2.3 },
     spawn: { x: 0, z: 6.2, heading: Math.PI },
     activity: { id: 'pitch', x: 0, z: -6.2, radius: 2.8, prompt: 'pitch the room' },
+    schedule: { open: 20, close: 3 },
+    shift: { label: 'Door shift', pay: 90, reputation: 3, x: -6.8, z: 5, radius: 2.4, prompt: 'work the door' },
     npc: {
       id: 'rome-castellanos',
       name: 'Rome',
@@ -150,6 +160,48 @@ export function venueSceneId(id) {
   return `scene-venue-${id}`;
 }
 
+function padHour(hour) {
+  return `${String(((Number(hour) % 24) + 24) % 24).padStart(2, '0')}:00`;
+}
+
+/** True when the venue's doors are open at this city hour (wraps midnight). */
+export function isVenueOpen(venue, hour) {
+  const open = venue?.schedule?.open;
+  const close = venue?.schedule?.close;
+  if (open == null || close == null) return true;
+  const h = ((Number(hour ?? 0) % 24) + 24) % 24;
+  return open < close ? h >= open && h < close : h >= open || h < close;
+}
+
+export function venueHoursLabel(venue) {
+  if (venue?.schedule?.open == null) return 'Open all night';
+  return `${padHour(venue.schedule.open)} – ${padHour(venue.schedule.close)}`;
+}
+
+/**
+ * One paid shift, once per in-game day, only while the venue is open.
+ * Pure: the caller persists `state` and pays the returned money.
+ */
+export function applyVenueShift(venueId, state, { day, hour } = {}) {
+  const venue = venueById(venueId);
+  if (!venue?.shift) return null;
+  if (!isVenueOpen(venue, hour)) return null;
+  const base = { ...emptyVenueState(), ...(state || {}) };
+  if (base.lastShiftDay === day) return null;
+  return {
+    state: {
+      ...base,
+      shifts: (base.shifts || 0) + 1,
+      lastShiftDay: day,
+      lastOutcome: { venueId, action: 'shift', at: Date.now(), line: `${venue.shift.label} done. Paid at the desk.` },
+    },
+    cash: venue.shift.pay,
+    reputation: venue.shift.reputation,
+    xp: 20,
+    line: `${venue.shift.label} done. Paid at the desk.`,
+  };
+}
+
 export function emptyVenueState() {
   return { ...VENUE_STATE_DEFAULTS };
 }
@@ -184,11 +236,4 @@ export function applyVenueAction(venueId, state, action) {
     xp: outcome.xp,
     line: outcome.line,
   };
-}
-
-/** One-line summary used by the phone and the venue prompt. */
-export function venueSummary(venue, state) {
-  const count = state?.sets || state?.interviews || state?.auditions || state?.deals || 0;
-  const label = { set: 'sets', interview: 'interviews', audition: 'auditions', pitch: 'deals' }[venue?.activity?.id] || 'sessions';
-  return count ? `${venue.name} · ${count} ${label}` : `${venue.name} · first visit`;
 }

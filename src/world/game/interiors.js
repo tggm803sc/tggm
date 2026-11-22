@@ -169,6 +169,20 @@ export function buildInterior(venue, { settings } = {}) {
   activityRing.position.set(venue.activity.x, 0, venue.activity.z);
   root.add(activityRing);
 
+  // Staff ring: the repeatable paid shift, once per in-game day.
+  const shiftRing = objectiveRing(1.7);
+  shiftRing.position.set(venue.shift.x, 0, venue.shift.z);
+  root.add(shiftRing);
+  const shiftSign = signBoard('Staff only', venue.shift.label, {
+    width: 2.6,
+    height: 0.9,
+    color: palette.accent,
+    background: '#0b0e14',
+  });
+  shiftSign.position.set(venue.shift.x, 2.4, venue.shift.z - 1.4);
+  shiftSign.rotation.y = Math.PI;
+  root.add(shiftSign);
+
   const npc = {
     ...venue.npc,
     position: venue.npc.position,
@@ -183,14 +197,21 @@ export function buildInterior(venue, { settings } = {}) {
     spawn: venue.spawn,
     exit: venue.exit,
     activity: venue.activity,
+    shift: venue.shift,
     bounds: { minX: -HALF_W + 1.2, maxX: HALF_W - 1.2, minZ: -HALF_D + 1.2, maxZ: HALF_D - 1.2 },
-    rings: { exit: exitRing, activity: activityRing },
+    rings: { exit: exitRing, activity: activityRing, shift: shiftRing },
     map: {
       roads: [],
       buildings: [{ x: 0, z: 0, w: WIDTH, d: DEPTH, label: venue.name }],
-      zones: [{ x: venue.activity.x, z: venue.activity.z, r: 3, label: venue.activity.prompt }],
+      zones: [
+        { x: venue.activity.x, z: venue.activity.z, r: 3, label: venue.activity.prompt },
+        { x: venue.shift.x, z: venue.shift.z, r: 3, label: venue.shift.label },
+      ],
       district: venue.name,
-      markers: [{ x: venue.activity.x, z: venue.activity.z, label: venue.activity.prompt, kind: 'activity', color: '#f0a35e' }],
+      markers: [
+        { x: venue.activity.x, z: venue.activity.z, label: venue.activity.prompt, kind: 'activity', color: '#f0a35e' },
+        { x: venue.shift.x, z: venue.shift.z, label: venue.shift.label, kind: 'shift', color: '#7cf6c9' },
+      ],
     },
     lights,
   };

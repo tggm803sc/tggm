@@ -16,11 +16,26 @@ import { lawViolation } from '../traffic-ai.js';
 import {
   VENUES,
   applyVenueAction,
+  applyVenueShift,
+  isVenueOpen,
   markVenueVisit,
   readVenueState,
   venueById,
+  venueHoursLabel,
   venueSceneId,
 } from '../venues.js';
+import {
+  QUICK_REPLIES,
+  careerJobs,
+  contactRecords,
+  garageVehicles,
+  mapPoints,
+  missionRows,
+  profileRows,
+  readPhone,
+  venueJobs,
+} from '../phone.js';
+import { DISTRICT_BOUNDS } from '../data/district.js';
 import { animateAvatar, castAvatarConfig, makeAvatar, makeVan } from './meshes.js';
 import { mountSequencer } from './sequencer.js';
 import { createVehicleState, resolveObstacles, speedKmh, stepVehicle, withinRadius, clampToBounds } from '../driving.js';
@@ -92,6 +107,7 @@ export function createSession({ container, hud, audio, save, callbacks = {} }) {
   let traffic = null;
   let currentSceneId = null;
   let outside = null;
+  let navTarget = null;
   let trafficHits = 0;
   let touchingCar = false;
   let lastTrafficHit = -Infinity;
@@ -99,6 +115,7 @@ export function createSession({ container, hud, audio, save, callbacks = {} }) {
   let lastViolation = -Infinity;
   let junctionInside = new Set();
   let cityHour = 23;
+  let cityDay = 1;
   let lightingAccumulator = 0;
   let discovered = new Set();
   const ambientTalkAt = new Map();
@@ -152,15 +169,38 @@ export function createSession({ container, hud, audio, save, callbacks = {} }) {
     playerMesh.rotation.y = player.heading;
   }
 
+  function makeNpc(data) {
+    const character = characterById(data.id) || CHARACTERS[0];
+    const mesh = makeAvatar(castAvatarConfig(character), { scale: 0.98 });
+    mesh.position.set(data.position.x, 0, data.position.z);
+    mesh.rotation.y = data.heading || 0;
+    engine.scene.add(mesh);
+    return { data, mesh, character, baseY: 0 };
+  }
+
   function spawnNpcs() {
-    npcs = (sceneInfo.npcs || []).map((npc) => {
-      const character = characterById(npc.id) || CHARACTERS[0];
-      const mesh = makeAvatar(castAvatarConfig(character), { scale: 0.98 });
-      mesh.position.set(npc.position.x, 0, npc.position.z);
-      mesh.rotation.y = npc.heading || 0;
-      engine.scene.add(mesh);
-      return { data: npc, mesh, character, baseY: 0 };
-    });
+    // Venue hosts only work their opening hours; outside them the room is
+    // staffed by nobody and the activity prompts say so.
+    const venue = sceneInfo.venue;
+    const hostOnShift = !venue || isVenueOpen(venue, cityHour);
+    npcs = (sceneInfo.npcs || [])
+      .filter((npc) => hostOnShift || npc.id !== venue.npc.id)
+      .map(makeNpc);
+  }
+
+  /** Keep the host on the floor only while the doors are open. */
+  function syncVenueHost() {
+    const venue = sceneInfo?.venue;
+    if (!venue) return;
+    const open = isVenueOpen(venue, cityHour);
+    const host = npcs.find((npc) => npc.data.id === venue.npc.id);
+    if (!open && host) {
+      engine.scene.remove(host.mesh);
+      npcs = npcs.filter((npc) => npc !== host);
+      hud.showToast(`${venue.name} is closing. The floor empties out.`, 3);
+    } else if (open && !host && sceneInfo.npcs?.length) {
+      npcs = [...npcs, makeNpc(sceneInfo.npcs[0])];
+    }
   }
 
   function defaultFraming(sceneId) {
@@ -191,6 +231,7 @@ export function createSession({ container, hud, audio, save, callbacks = {} }) {
     tutorialStage = 0;
     mode = 'foot';
     cityHour = ((Number(save?.world?.hour ?? 23) % 24) + 24) % 24;
+    cityDay = Number(save?.world?.day ?? 1) || 1;
     lightingAccumulator = 0;
     // The sky follows the saved clock from the first frame, even before the
     // player moves or a preset is chosen.
@@ -236,6 +277,7 @@ export function createSession({ container, hud, audio, save, callbacks = {} }) {
       playIntroDialogue();
     }
     placeRings();
+    syncPhone();
   }
 
   /** Build one scene and attach it with its traffic, without touching mission state. */
@@ -307,6 +349,8 @@ export function createSession({ container, hud, audio, save, callbacks = {} }) {
     updateCamera(1 / 60, true);
     placeRings();
     drawMap();
+    navTarget = null;
+    syncPhone();
   }
 
   function nearestVenueDoor() {
@@ -331,10 +375,17 @@ export function createSession({ container, hud, audio, save, callbacks = {} }) {
       save = updated;
       hud.setSave(save);
     }
+    navTarget = null;
     swapScene(venueSceneId(venueId), { player: venue.spawn, mode: 'foot', orbitYaw: 0 });
     audio.door();
     hud.showTutorial(`${venue.name} — ${venue.blurb}. Walk to the ring, press E.`, 7);
-    hud.showSubtitle(venue.npc.name, venue.npc.barks?.[0] || venue.blurb, 4.2);
+    hud.showSubtitle(
+      isVenueOpen(venue, cityHour) ? venue.npc.name : venue.name,
+      isVenueOpen(venue, cityHour)
+        ? venue.npc.barks?.[0] || venue.blurb
+        : `Closed · doors ${venueHoursLabel(venue)}. The floor is dark.`,
+      4.2,
+    );
   }
 
   function leaveVenue() {
@@ -430,20 +481,212 @@ export function createSession({ container, hud, audio, save, callbacks = {} }) {
     if (choice && result) hud.showToast(`Choice: ${prompts.options.find((option) => option.id === choice)?.label || choice}.`, 3);
   }
 
-  function interiorObjectives(delta) {
+  function interiorObjectives() {
     const venue = sceneInfo?.venue;
     if (!venue || mode !== 'foot') return;
+    const open = isVenueOpen(venue, cityHour);
+    syncVenueHost();
     if (distance(player, venue.exit) <= venue.exit.radius) {
       setPrompt(`Press E to leave ${venue.name}`);
       if (interactPressed) leaveVenue();
       return;
     }
     if (distance(player, venue.activity) <= venue.activity.radius) {
+      if (!open) {
+        setPrompt(`${venue.name} is closed · doors ${venueHoursLabel(venue)}`);
+        return;
+      }
       setPrompt(`Press E to ${venue.activity.prompt}`);
       if (interactPressed) runVenueActivity(venue);
       return;
     }
+    if (venue.shift && distance(player, venue.shift) <= venue.shift.radius) {
+      if (!open) {
+        setPrompt(`${venue.name} is closed · doors ${venueHoursLabel(venue)}`);
+        return;
+      }
+      const worked = readVenueState(save, venue.id).lastShiftDay === cityDay;
+      if (worked) {
+        setPrompt('Shift done today · back tomorrow');
+        return;
+      }
+      setPrompt(`Press E to ${venue.shift.prompt} · $${venue.shift.pay}`);
+      if (interactPressed) runVenueShift(venue);
+      return;
+    }
     ambientNpcTalk();
+  }
+
+  function runVenueShift(venue) {
+    const result = applyVenueShift(venue.id, readVenueState(save, venue.id), { day: cityDay, hour: cityHour });
+    if (!result) {
+      hud.showToast('That shift is not available right now.', 2.8);
+      return;
+    }
+    commitVenueOutcome(venue.id, result);
+    callbacks.onPhone?.('shift', { venueId: venue.id, pay: result.cash });
+    syncPhone();
+  }
+
+  // ---------------------------------------------------------------- phone ---
+
+  /** Objective ids do not always match trigger keys; these aliases bridge them. */
+  const OBJECTIVE_TRIGGERS = {
+    'reach-neon-room': 'venue',
+    'check-booth': 'soundcheck',
+    'play-live-set': 'booth',
+    'drive-cargo': 'pickup',
+    'load-cargo': 'pickup',
+    'deliver-studio': 'delivery',
+    'unload-cargo': 'delivery',
+  };
+
+  function objectivePoint() {
+    if (!run) return null;
+    const step = currentStep(run)?.objectiveId;
+    if (!step) return null;
+    const label = run.steps?.find((entry) => entry.objectiveId === step)?.label || mission?.title || 'Objective';
+    const triggers = sceneInfo?.triggers || {};
+    const trigger = triggers[step] || triggers[OBJECTIVE_TRIGGERS[step]];
+    if (trigger) return { x: trigger.x, z: trigger.z, label };
+    if (step === 'meet-zara-kade') {
+      const zara = npcs.find((npc) => npc.data.id === 'zara-kade');
+      if (zara) return { x: zara.data.position.x, z: zara.data.position.z, label: 'Zara Kade' };
+    }
+    return null;
+  }
+
+  /** Rebuild everything the phone renders from the live save and session. */
+  function syncPhone() {
+    if (!save || destroyed) return;
+    const phone = readPhone(save);
+    const messages = phone.threads.reduce((sum, thread) => sum + (thread.unread || 0), 0);
+    const alerts = phone.alerts.filter((alert) => !alert.read).length;
+    const active = run
+      ? {
+          title: mission?.title || 'Mission',
+          detail: `${run.stepIndex + 1}/${run.steps?.length || 0} · ${run.steps?.[run.stepIndex]?.label || 'In progress'}`,
+          steps: (run.steps || []).map((step) => ({ label: step.label })),
+          stepIndex: run.stepIndex,
+        }
+      : null;
+    const view = { ...save, world: { ...save.world, hour: cityHour, day: cityDay } };
+    hud.setPhoneData({
+      hour: cityHour,
+      day: cityDay,
+      phone,
+      contacts: contactRecords(),
+      quickReplies: QUICK_REPLIES,
+      jobs: { shifts: venueJobs(view, cityHour), gigs: careerJobs(save) },
+      missions: { ...missionRows(save, run), active },
+      map: {
+        points: mapPoints({ save, player, van: mode === 'vehicle' ? null : vanState, objective: objectivePoint() }),
+        bounds: DISTRICT_BOUNDS,
+        nav: navTarget,
+      },
+      garage: garageVehicles(view),
+      profile: profileRows(save),
+      settings: save.settings || {},
+      unread: { messages, alerts, total: messages + alerts },
+    });
+  }
+
+  function retrieveVehicle() {
+    if (sceneInfo?.venue) {
+      hud.showToast('Step outside and the van will come around.', 3);
+      return;
+    }
+    if (!vanMesh) {
+      hud.showToast('The van is parked at the airport.', 3);
+      return;
+    }
+    if (mode === 'vehicle') {
+      hud.showToast('You are already in the van.', 2.4);
+      return;
+    }
+    const heading = cameraHeading();
+    const x = player.x + Math.sin(heading) * 8;
+    const z = player.z + Math.cos(heading) * 8;
+    vanState = createVehicleState({ x, z, heading });
+    vanMesh.position.set(x, 0, z);
+    vanMesh.rotation.y = heading;
+    hud.togglePhone(false);
+    hud.showToast('Van brought around.', 3);
+    drawMap();
+  }
+
+  function navigateTo(pointId) {
+    if (pointId === 'clear') {
+      navTarget = null;
+      hud.showToast('Route cleared.', 2);
+      drawMap();
+      syncPhone();
+      return true;
+    }
+    const points = mapPoints({
+      save,
+      player,
+      van: mode === 'vehicle' ? null : vanState,
+      objective: objectivePoint(),
+    });
+    const point = points.find((entry) => entry.id === pointId);
+    if (!point) {
+      hud.showToast('No route to that marker.', 2.4);
+      return false;
+    }
+    if (sceneInfo?.venue) {
+      hud.showToast('Step outside — the map routes the street only.', 3);
+      return false;
+    }
+    navTarget = { id: point.id, label: point.label, x: point.x, z: point.z };
+    hud.togglePhone(false);
+    hud.showToast(`${point.label} · ${Math.round(distance(player, point))} m`, 3);
+    drawMap();
+    syncPhone();
+    return true;
+  }
+
+  /**
+   * Phone actions that need live session state happen here; everything else is
+   * the save layer's job through `callbacks.onPhone`.
+   */
+  function phoneAction(action, payload = {}) {
+    if (action === 'retrieveVehicle') {
+      retrieveVehicle();
+      return;
+    }
+    if (action === 'openAlert') {
+      const alert = readPhone(save).alerts.find((entry) => entry.id === payload.id);
+      const updated = callbacks.onPhone?.('readAlert', payload);
+      if (updated) {
+        save = updated;
+        hud.setSave(save);
+      }
+      syncPhone();
+      if (alert?.contactId) {
+        hud.togglePhone(true, 'messages');
+        hud.state.phoneDetail = { threadId: alert.contactId };
+        hud.refreshPhone();
+      } else if (alert?.section) {
+        hud.togglePhone(true, alert.section);
+      }
+      return;
+    }
+    if (action === 'setting') {
+      if (payload.key === 'touchControls') hud.setTouchVisible(payload.value);
+      if (payload.key === 'largeText') document.body.classList.toggle('w-large-text', !!payload.value);
+    }
+    const updated = callbacks.onPhone?.(action, payload);
+    if (updated) {
+      save = updated;
+      hud.setSave(save);
+    }
+    syncPhone();
+  }
+
+  function tapInteract() {
+    interactPressed = true;
+    return true;
   }
 
   function placeRings() {
@@ -504,7 +747,9 @@ export function createSession({ container, hud, audio, save, callbacks = {} }) {
       mission: mission?.title,
       scene: sceneLabel(),
       heading: player.heading,
-      markers: sceneInfo.map.markers || [],
+      markers: navTarget
+        ? [...(sceneInfo.map.markers || []), { x: navTarget.x, z: navTarget.z, label: navTarget.label, kind: 'nav', color: '#7cf6c9' }]
+        : sceneInfo.map.markers || [],
       objective: objectiveMarker(),
     });
   }
@@ -592,6 +837,13 @@ export function createSession({ container, hud, audio, save, callbacks = {} }) {
   function key(event, down) {
     const code = event.key;
     if (down && isTyping(event.target)) return;
+    if (hud.phoneOpen) {
+      if (down && (code === 'Escape' || code === 'Esc' || code === 'p' || code === 'P')) {
+        hud.togglePhone(false);
+        event.preventDefault();
+      }
+      return;
+    }
     if (down && (code === 'Escape' || code === 'Esc')) {
       if (hud.dialogueOpen || sequencerOpen || hud.state.completeOpen) return;
       hud.setPaused(!hud.paused);
@@ -626,7 +878,7 @@ export function createSession({ container, hud, audio, save, callbacks = {} }) {
     const dx = event.clientX - lastPointer.x;
     const dy = event.clientY - lastPointer.y;
     lastPointer = { x: event.clientX, y: event.clientY };
-    orbitYaw -= dx * 0.005;
+    orbitYaw -= dx * 0.005 * (save?.settings?.lookSensitivity ?? 1);
     orbitPitch = Math.min(0.85, Math.max(-0.12, orbitPitch + dy * 0.003));
   }
   function pointerUp(event) {
@@ -654,6 +906,7 @@ export function createSession({ container, hud, audio, save, callbacks = {} }) {
   function inputVector() {
     let x = 0;
     let y = 0;
+    if (hud.phoneOpen) return { x, y };
     if (keys.has('w') || keys.has('arrowup')) y += 1;
     if (keys.has('s') || keys.has('arrowdown')) y -= 1;
     if (keys.has('a') || keys.has('arrowleft')) x -= 1;
@@ -991,7 +1244,7 @@ export function createSession({ container, hud, audio, save, callbacks = {} }) {
     if (mode === 'foot' && !nearestNpc(3.4)) {
       const venue = nearestVenueDoor();
       if (venue) {
-        setPrompt(`Press E to enter ${venue.name}`);
+        setPrompt(`Press E to enter ${venue.name} · ${venueHoursLabel(venue)}`);
         if (interactPressed) enterVenue(venue.id);
         return;
       }
@@ -1308,7 +1561,14 @@ export function createSession({ container, hud, audio, save, callbacks = {} }) {
 
     elapsed += delta;
     // One in-game hour every 24 seconds, so schedules visibly change.
+    const previousHour = cityHour;
     cityHour = (cityHour + delta / 24) % 24;
+    if (cityHour < previousHour) {
+      cityDay += 1;
+      const clocked = callbacks.onWorldClock?.({ hour: cityHour, day: cityDay });
+      if (clocked) save = clocked;
+      syncPhone();
+    }
     // Re-blend the lighting as the clock moves (twice a second), so dawn and
     // dusk arrive with the schedules instead of snapping on a preset.
     lightingAccumulator += delta;
@@ -1343,6 +1603,12 @@ export function createSession({ container, hud, audio, save, callbacks = {} }) {
     checkTrafficLaws();
     discoverLandmarks();
     updateCamera(delta);
+    if (navTarget && distance(player, navTarget) < 6) {
+      hud.showToast(`${navTarget.label} — arrived.`, 3);
+      navTarget = null;
+      drawMap();
+      syncPhone();
+    }
 
     if (tutorialStage === 0 && missionElapsed > 1.2 && currentMissionId === 'm1-01-deadline-gate-9') {
       tutorialStage = 1;
@@ -1377,6 +1643,10 @@ export function createSession({ container, hud, audio, save, callbacks = {} }) {
     start,
     restart,
     destroy,
+    phoneAction,
+    navigateTo,
+    tapInteract,
+    syncPhone,
     applyProfile(profileId) {
       engine.applyProfile?.(profileId);
       hud.showToast(`Graphics profile: ${profileId === 'mobile' ? 'Mobile performance' : profileId === 'pc' ? 'PC cinematic' : 'Auto'}.`, 3);
@@ -1473,6 +1743,7 @@ export function createSession({ container, hud, audio, save, callbacks = {} }) {
         perf: engine.stats,
         citizens: traffic?.snapshot?.().slice(0, 6) || null,
         markers: sceneInfo?.map?.markers?.length || 0,
+        npcs: npcs.length,
         discovered: [...discovered],
         profile: engine.profile,
         camera: {

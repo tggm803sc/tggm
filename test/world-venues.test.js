@@ -3,10 +3,13 @@ import assert from 'node:assert/strict';
 import {
   VENUES,
   applyVenueAction,
+  applyVenueShift,
   emptyVenueState,
+  isVenueOpen,
   markVenueVisit,
   readVenueState,
   venueById,
+  venueHoursLabel,
   venueSceneId,
 } from '../src/world/venues.js';
 import { DISTRICT_BOUNDS } from '../src/world/data/district.js';
@@ -91,4 +94,23 @@ test('room state reads through saves, including empty and missing slots', () => 
   assert.equal(readVenueState(reread.save, 'the-vault').deals, 1);
   assert.equal(readVenueState(reread.save, 'the-vault').lastOutcome.action, 'pitch');
   assert.deepEqual(readVenueState(reread.save, 'neon-room'), emptyVenueState());
+});
+
+test('venue schedules wrap midnight and gate the paid shift', () => {
+  const neon = venueById('neon-room');
+  assert.equal(isVenueOpen(neon, 22), true);
+  assert.equal(isVenueOpen(neon, 4), true);
+  assert.equal(isVenueOpen(neon, 5), false);
+  assert.equal(isVenueOpen(neon, 15), false);
+  assert.equal(isVenueOpen(venueById('vega-casting'), 9), true);
+  assert.equal(isVenueOpen(venueById('vega-casting'), 18), false);
+  assert.match(venueHoursLabel(neon), /^\d{2}:00 – \d{2}:00$/);
+
+  const open = applyVenueShift('neon-room', undefined, { day: 3, hour: 23 });
+  assert.equal(open.state.shifts, 1);
+  assert.equal(open.state.lastShiftDay, 3);
+  assert.equal(open.cash, neon.shift.pay);
+  assert.equal(applyVenueShift('neon-room', open.state, { day: 3, hour: 23 }), null, 'one shift per day');
+  assert.ok(applyVenueShift('neon-room', open.state, { day: 4, hour: 2 }), 'open after midnight');
+  assert.equal(applyVenueShift('neon-room', open.state, { day: 9, hour: 12 }), null, 'closed at noon');
 });

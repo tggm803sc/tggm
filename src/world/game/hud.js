@@ -6,6 +6,7 @@
  */
 import { h } from '../../ui/dom.js';
 import { TRACKS } from './sequencer.js';
+import { ICONS, PHONE_TABS, clockLabel, renderPhoneBody } from './phone-ui.js';
 
 const fmtMoney = (value) => `$${Math.max(0, Math.round(value)).toLocaleString('en-US')}`;
 
@@ -20,6 +21,11 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
   const state = {
     pauseOpen: false,
     phoneOpen: false,
+    phone: null,
+    phoneSection: 'messages',
+    phoneDetail: null,
+    phoneDraft: '',
+    phoneNote: null,
     dialogueOpen: false,
     completeOpen: false,
     touch: { x: 0, y: 0, interact: false, brake: false, active: false },
@@ -63,7 +69,19 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
   // Bottom-center: prompt, subtitles, toast.
   const promptLabel = h('span', { class: 'w-prompt-label', text: '' });
   const promptFill = h('span', { class: 'w-prompt-fill' });
-  const prompt = h('div', { class: 'w-prompt hidden' }, promptLabel, h('span', { class: 'w-prompt-bar' }, promptFill));
+  const promptHint = h('span', { class: 'w-prompt-hint', text: touch ? 'tap' : 'E' });
+  const prompt = h(
+    'button',
+    {
+      class: 'w-prompt hidden',
+      type: 'button',
+      'aria-label': 'Interact',
+      onclick: () => state.handlers.promptTap?.(),
+    },
+    promptLabel,
+    promptHint,
+    h('span', { class: 'w-prompt-bar' }, promptFill),
+  );
   const subtitleSpeaker = h('strong', { class: 'w-sub-speaker', text: '' });
   const subtitleLine = h('span', { class: 'w-sub-line', text: '' });
   const subtitles = h('div', { class: 'w-subtitles hidden', 'aria-live': 'polite' }, subtitleSpeaker, subtitleLine);
@@ -72,7 +90,13 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
   const center = h('div', { class: 'w-center-stack' }, tutorial, prompt, subtitles, toast);
 
   // Bottom-right controls.
-  const phoneBtn = h('button', { class: 'w-round-btn', type: 'button', title: 'Phone (P)', 'aria-label': 'Phone', text: '☎', onclick: () => togglePhone() });
+  const phoneBadge = h('span', { class: 'w-badge hidden', text: '' });
+  const phoneBtn = h(
+    'button',
+    { class: 'w-round-btn', type: 'button', title: 'Phone (P)', 'aria-label': 'Phone', onclick: () => togglePhone() },
+    h('span', { text: '☎' }),
+    phoneBadge,
+  );
   const pauseBtn = h('button', { class: 'w-round-btn', type: 'button', title: 'Pause (Escape)', 'aria-label': 'Pause', text: '⏸', onclick: () => setPaused(true) });
   const hudButtons = h('div', { class: 'w-hud-buttons' }, phoneBtn, pauseBtn);
 
@@ -117,6 +141,8 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
 
   // Phone overlay.
   const phoneHost = h('div', { class: 'w-phone-body' });
+  const phoneTime = h('span', { class: 'w-phone-time', text: '11:48' });
+  const phoneUnread = h('span', { class: 'w-phone-unread hidden', text: '' });
   const phoneOverlay = h(
     'div',
     { class: 'w-overlay w-phone', role: 'dialog', 'aria-label': 'Phone', hidden: true },
@@ -126,8 +152,10 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
       h(
         'div',
         { class: 'w-phone-head' },
-        h('span', { class: 'w-phone-time', text: '11:48' }),
+        h('span', { class: 'w-phone-notch' }),
+        phoneTime,
         h('span', { class: 'w-phone-carrier', text: 'MERIDIAN LTE' }),
+        phoneUnread,
         h('button', { class: 'w-icon-btn', type: 'button', 'aria-label': 'Close phone', text: '✕', onclick: () => togglePhone(false) }),
       ),
       phoneHost,
@@ -271,166 +299,113 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
     );
   }
 
-  function togglePhone(force, tab = 'career') {
+  function togglePhone(force, tab = state.phoneSection || 'messages') {
     const next = typeof force === 'boolean' ? force : !state.phoneOpen;
     state.phoneOpen = next;
     phoneOverlay.hidden = !next;
-    if (next) renderPhone(tab);
-    if (next) state.handlers.phoneOpen?.();
-    else state.handlers.phoneClose?.();
+    hud.classList.toggle('phone-open', next);
+    phoneOverlay.classList.toggle('open', next);
+    if (next) {
+      state.phoneDetail = null;
+      state.phoneNote = null;
+      renderPhone(tab);
+      state.handlers.phoneOpen?.();
+    } else {
+      state.handlers.phoneClose?.();
+      if (typeof document !== 'undefined' && document.activeElement?.blur) document.activeElement.blur();
+    }
+    return next;
   }
 
-  function renderPhone(tab = 'career') {
+  function phoneAct(action, payload = {}) {
+    if (action === 'openThread') {
+      state.phoneDetail = { threadId: payload.contactId };
+      state.phoneDraft = '';
+      state.phoneNote = null;
+      state.handlers.phoneRead?.(payload.contactId);
+      return renderPhone('messages');
+    }
+    if (action === 'closeThread') {
+      state.phoneDetail = null;
+      state.phoneDraft = '';
+      return renderPhone('messages');
+    }
+    if (action === 'openContact') {
+      state.phoneDetail = { contactId: payload.contactId };
+      return renderPhone('contacts');
+    }
+    if (action === 'closeContact') {
+      state.phoneDetail = null;
+      return renderPhone('contacts');
+    }
+    if (action === 'draft') {
+      state.phoneDraft = payload.text;
+      return undefined;
+    }
+    return state.handlers.phoneAction?.(action, payload);
+  }
+
+  function phoneNav(pointId) {
+    const handled = state.handlers.phoneNav?.(pointId);
+    if (handled !== false) renderPhone();
+  }
+
+  function renderPhone(tab = state.phoneSection || 'messages') {
+    state.phoneSection = tab;
     phoneHost.innerHTML = '';
-    const save = state.save;
-    const tabs = h(
+    const data = state.phone;
+    if (data) {
+      phoneTime.textContent = clockLabel(data.hour);
+      phoneUnread.textContent = data.unread.total ? String(data.unread.total) : '';
+      phoneUnread.classList.toggle('hidden', !data.unread.total);
+    }
+    const rail = h(
       'div',
-      { class: 'w-phone-tabs' },
-      ...[
-        ['career', 'Career'],
-        ['missions', 'Missions'],
-        ['contacts', 'Contacts'],
-        ['music', 'Music'],
-        ['settings', 'Settings'],
-      ].map(([id, label]) =>
-        h('button', {
-          class: `w-phone-tab ${id === tab ? 'active' : ''}`,
-          type: 'button',
-          text: label,
-          onclick: () => renderPhone(id),
-        }),
+      { class: 'w-phone-rail', role: 'tablist', 'aria-label': 'Phone sections' },
+      ...PHONE_TABS.map((entry) =>
+        h(
+          'button',
+          {
+            class: `w-phone-tab ${entry.id === tab ? 'active' : ''}`,
+            type: 'button',
+            role: 'tab',
+            'aria-selected': entry.id === tab ? 'true' : 'false',
+            onclick: () => {
+              state.phoneDetail = null;
+              state.phoneNote = null;
+              renderPhone(entry.id);
+            },
+          },
+          h('span', { class: 'w-tab-icon', text: ICONS[entry.id] }),
+          h('span', { class: 'w-tab-label', text: entry.label }),
+          (entry.id === 'messages' && data?.unread.messages) || (entry.id === 'alerts' && data?.unread.alerts)
+            ? h('span', {
+                class: 'w-tab-badge',
+                text: String(entry.id === 'messages' ? data.unread.messages : data.unread.alerts),
+              })
+            : null,
+        ),
       ),
     );
-    const body = h('div', { class: 'w-phone-content' });
-    phoneHost.append(tabs, body);
-    if (!save) {
-      body.appendChild(h('p', { class: 'w-fineprint', text: 'No career loaded.' }));
-      return;
-    }
-    if (tab === 'career') {
-      body.append(
-        h('h3', { text: save.profile.name }),
-        h('p', { class: 'w-phone-sub', text: `${save.profile.careerLabel} · ${save.profile.districtId}` }),
-        h(
-          'div',
-          { class: 'w-phone-stats' },
-          phoneStat('Cash', fmtMoney(save.profile.cash)),
-          phoneStat('Reputation', save.profile.reputation),
-          phoneStat('Level', save.progress.level),
-          phoneStat('Energy', `${save.profile.energy}%`),
-        ),
-        h('h4', { text: 'Skills' }),
-        h(
-          'ul',
-          { class: 'w-phone-list' },
-          Object.entries(save.profile.skills || {}).map(([skill, value]) =>
-            h('li', {}, h('span', { text: skill }), h('strong', { text: `${value}` })),
-          ),
-        ),
-      );
-    }
-    if (tab === 'missions') {
-      body.append(
-        h('h3', { text: 'Missions' }),
-        h(
-          'ul',
-          { class: 'w-phone-list' },
-          (state.missions || []).map((mission) =>
-            h(
-              'li',
-              { class: save.progress.missionsCompleted.includes(mission.id) ? 'done' : '' },
-              h('span', { text: `${mission.chapterId.replace('ch', 'CH ').split('-')[0]} · ${mission.title}` }),
-              h('strong', { text: save.progress.missionsCompleted.includes(mission.id) ? 'Complete' : mission.status === 'implemented' ? 'Playable' : 'In production' }),
-            ),
-          ),
-        ),
-      );
-    }
-    if (tab === 'contacts') {
-      body.append(
-        h('h3', { text: 'Contacts' }),
-        h(
-          'ul',
-          { class: 'w-phone-list contacts' },
-          (state.contacts || []).map((contact) =>
-            h('li', {}, h('span', { text: contact.name }), h('strong', { text: contact.role })),
-          ),
-        ),
-        h('p', { class: 'w-fineprint', text: 'Contacts unlock as missions introduce them.' }),
-      );
-    }
-    if (tab === 'music') {
-      const releases = save.releases || [];
-      body.append(
-        h('h3', { text: 'Sessions & releases' }),
-        releases.length
-          ? h(
-              'ul',
-              { class: 'w-phone-list' },
-              releases.map((release) =>
-                h('li', {}, h('span', { text: release.title }), h('strong', { text: `${release.bpm} BPM · master` })),
-              ),
-            )
-          : h('p', { class: 'w-fineprint', text: 'No session saved yet. Studio 808 is on Studio Row.' }),
-      );
-    }
-    if (tab === 'settings') {
-      const settings = save.settings || {};
-      body.append(
-        h('h3', { text: 'Settings' }),
-        settingRow('Graphics', h(
-          'select',
-          {
-            class: 'w-select',
-            onchange: (event) => call('profile', event.target.value),
-          },
-          h('option', { value: 'auto', selected: settings.profile === 'auto' }, 'Auto'),
-          h('option', { value: 'pc', selected: settings.profile === 'pc' }, 'PC · Cinematic'),
-          h('option', { value: 'mobile', selected: settings.profile === 'mobile' }, 'Mobile · Performance'),
-        )),
-        settingRow('Time of day', h(
-          'select',
-          {
-            class: 'w-select',
-            onchange: (event) => call('timeOfDay', event.target.value),
-          },
-          h('option', { value: 'night', selected: (settings.timeOfDay || 'night') === 'night' }, 'Night'),
-          h('option', { value: 'dusk', selected: settings.timeOfDay === 'dusk' }, 'Dusk'),
-          h('option', { value: 'day', selected: settings.timeOfDay === 'day' }, 'Day'),
-        )),
-        settingRow('Reduced motion', toggleSwitch(settings.reducedMotion, (value) => call('reducedMotion', value))),
-        settingRow('Sound', toggleSwitch(settings.sound, (value) => call('sound', value))),
-        settingRow('Subtitles', toggleSwitch(settings.subtitles, (value) => call('subtitles', value))),
-        settingRow(
-          'Traffic fines',
-          toggleSwitch(settings.trafficLaws !== false, (value) => call('trafficLaws', value)),
-        ),
-        h('button', { class: 'w-btn', type: 'button', text: 'Save settings', onclick: () => call('saveSettings') }),
-      );
-    }
+    const body = data
+      ? renderPhoneBody({
+          section: tab,
+          data,
+          act: phoneAct,
+          nav: phoneNav,
+          state: { detail: state.phoneDetail, draft: state.phoneDraft, ...(state.phoneNote || {}) },
+        })
+      : h('p', { class: 'w-fineprint', text: 'Phone starting…' });
+    phoneHost.append(rail, body);
   }
 
-  function phoneStat(label, value) {
-    return h('div', { class: 'w-phone-stat' }, h('span', { text: label }), h('strong', { text: String(value) }));
-  }
-
-  function settingRow(label, control) {
-    return h('div', { class: 'w-setting-row' }, h('span', { text: label }), control);
-  }
-
-  function toggleSwitch(checked, onChange) {
-    return h('button', {
-      class: `w-switch ${checked ? 'on' : ''}`,
-      type: 'button',
-      role: 'switch',
-      'aria-checked': checked ? 'true' : 'false',
-      onclick: (event) => {
-        const next = !event.currentTarget.classList.contains('on');
-        event.currentTarget.classList.toggle('on', next);
-        event.currentTarget.setAttribute('aria-checked', next ? 'true' : 'false');
-        onChange(next);
-      },
-    }, h('span', {}));
+  function setPhoneData(payload) {
+    state.phone = payload || null;
+    const total = payload?.unread?.total || 0;
+    phoneBadge.textContent = total > 99 ? '99+' : total ? String(total) : '';
+    phoneBadge.classList.toggle('hidden', !total);
+    phoneBtn.setAttribute('aria-label', total ? `Phone, ${total} unread` : 'Phone');
+    if (state.phoneOpen) renderPhone();
   }
 
   /** Blocking conversation with optional branch. Resolves to the chosen id. */
@@ -767,6 +742,7 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
     hideComplete,
     drawMinimap,
     togglePhone,
+    setPhoneData,
     setPaused,
     get paused() {
       return paused;
@@ -798,6 +774,12 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
     },
     refreshPhone() {
       if (state.phoneOpen) renderPhone();
+    },
+    get phoneSection() {
+      return state.phoneSection;
+    },
+    setTouchVisible(visible) {
+      touchLayer.classList.toggle('hidden', !visible);
     },
     destroy() {
       window.removeEventListener('keydown', onKey);

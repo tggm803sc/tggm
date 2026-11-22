@@ -10,6 +10,17 @@ import { app, loadPrefs } from '../core/state.js';
 import { bootstrapWorldProject } from './bootstrap.js';
 import { saveWorldProject, worldSummary } from './schema.js';
 import { addRelease, applyMissionResult, createCareerSave, deleteSave, loadSave, writeSave } from './save.js';
+import {
+  clearAlerts,
+  ensurePhone,
+  logCall,
+  markAlertRead,
+  markAlertsRead,
+  markThreadRead,
+  pushAlert,
+  sendMessage,
+} from './phone.js';
+import { venueById } from './venues.js';
 import { levelForXp } from './avatar-config.js';
 import { createHud } from './game/hud.js';
 import { createSession } from './game/session.js';
@@ -84,8 +95,13 @@ function teardownGame() {
   document.body.classList.remove('world-playing');
 }
 
+function applyAccessibility() {
+  document.body.classList.toggle('w-large-text', !!RUNTIME.save?.settings?.largeText);
+}
+
 function showMenu() {
   clearRoot();
+  applyAccessibility();
   mountMenu(root, {
     save: RUNTIME.save,
     project: RUNTIME.project,
@@ -156,9 +172,11 @@ function startGame(missionId) {
 
   const hud = createHud({
     root: gameRoot,
-    touch: detectProfile() === 'mobile',
+    touch: detectProfile() === 'mobile' || RUNTIME.save.settings?.touchControls === true,
     reducedMotion: !!RUNTIME.save.settings?.reducedMotion,
   });
+  RUNTIME.save = ensurePhone(RUNTIME.save);
+  applyAccessibility();
   const audio = createAudio({ enabled: RUNTIME.save.settings?.sound !== false });
   RUNTIME.hud = hud;
   RUNTIME.audio = audio;
@@ -186,7 +204,12 @@ function startGame(missionId) {
           },
         });
         if (applied.ok) {
-          RUNTIME.save = applied.save;
+          RUNTIME.save = pushAlert(applied.save, {
+            kind: 'mission',
+            title: `${mission?.title || 'Mission'} complete`,
+            body: `Paid $${Math.round(rewards?.cash || 0)} · +${rewards?.reputation || 0} rep · +${rewards?.xp || 0} XP`,
+            section: 'missions',
+          });
           persistSave();
           hud.setSave(RUNTIME.save);
         }
@@ -211,6 +234,60 @@ function startGame(missionId) {
           progress: { ...save.progress, level: levelForXp(nextXp).level, xp: nextXp },
           modified: Date.now(),
         };
+        RUNTIME.save = pushAlert(RUNTIME.save, {
+          kind: 'venue',
+          title: `${venueById(venueId)?.name || 'Midtown'} paid out`,
+          body: `${cash ? `$${cash} · ` : ''}${reputation ? `+${reputation} rep · ` : ''}${xp ? `+${xp} XP` : 'Noted in your file.'}`,
+          section: 'jobs',
+        });
+        persistSave();
+        hud.setSave(RUNTIME.save);
+        hud.refreshPhone();
+        return RUNTIME.save;
+      },
+      onWorldClock: ({ hour, day }) => {
+        RUNTIME.save = { ...RUNTIME.save, world: { ...(RUNTIME.save.world || {}), hour, day } };
+        persistSave();
+        hud.setSave(RUNTIME.save);
+        return RUNTIME.save;
+      },
+      onPhone: (action, payload = {}) => {
+        const save = RUNTIME.save;
+        let next = save;
+        if (action === 'save' || action === 'saveSettings') {
+          persistSave();
+          hud.showToast(action === 'save' ? 'Career saved.' : 'Settings saved.', 2.4);
+          return RUNTIME.save;
+        }
+        if (action === 'send') {
+          next = sendMessage(save, payload.contactId, payload.text).save;
+        } else if (action === 'call') {
+          const result = logCall(save, payload.contactId);
+          next = result.save;
+          if (result.line) hud.showToast(`Call · ${result.line}`, 4);
+        } else if (action === 'readThread') {
+          next = markThreadRead(save, payload.contactId);
+        } else if (action === 'readAlerts') {
+          next = markAlertsRead(save);
+        } else if (action === 'readAlert') {
+          next = markAlertRead(save, payload.id);
+        } else if (action === 'clearAlerts') {
+          next = clearAlerts(save);
+        } else if (action === 'shift') {
+          next = pushAlert(save, {
+            kind: 'job',
+            title: 'Shift paid',
+            body: `${venueById(payload.venueId)?.name || 'Midtown'} · $${payload.pay}`,
+            section: 'jobs',
+          });
+        } else if (action === 'setting') {
+          next = { ...save, settings: { ...(save.settings || {}), [payload.key]: payload.value } };
+          if (payload.key === 'sound') audio.setMuted(!payload.value);
+          if (payload.key === 'profile') session.applyProfile(payload.value);
+          if (payload.key === 'timeOfDay') session.setTimeOfDay(payload.value);
+          if (payload.key === 'reducedMotion') hud.showToast('Reduced motion applies to the next launch.', 3);
+        }
+        RUNTIME.save = next;
         persistSave();
         hud.setSave(RUNTIME.save);
         hud.refreshPhone();
@@ -218,11 +295,14 @@ function startGame(missionId) {
       },
       onViolation: ({ fine }) => {
         const cash = Math.max(0, (RUNTIME.save.profile?.cash || 0) - (Number(fine) || 0));
-        RUNTIME.save = {
-          ...RUNTIME.save,
-          profile: { ...RUNTIME.save.profile, cash },
-          modified: Date.now(),
-        };
+        RUNTIME.save = pushAlert(
+          {
+            ...RUNTIME.save,
+            profile: { ...RUNTIME.save.profile, cash },
+            modified: Date.now(),
+          },
+          { kind: 'fine', title: 'Traffic violation', body: `Fined $${fine}. Drive it clean or pay it twice.`, section: 'alerts' },
+        );
         persistSave();
         hud.setSave(RUNTIME.save);
         return RUNTIME.save;
@@ -243,48 +323,22 @@ function startGame(missionId) {
   RUNTIME.session = session;
 
   hud.bind({
+    phoneAction: (action, payload) => session.phoneAction(action, payload),
+    phoneNav: (pointId) => session.navigateTo(pointId),
+    phoneRead: (contactId) => session.phoneAction('readThread', { contactId }),
+    promptTap: () => session.tapInteract(),
     save: () => {
       const result = persistSave();
       hud.showToast(result.ok ? 'Career saved.' : 'Could not save this career.', 3);
     },
     dashboard: () => showDashboard('overview', null, 'game'),
     menu: () => showMenu(),
-    phoneOpen: () => hud.refreshPhone(),
-    phoneClose: () => {
+    phoneOpen: () => {
+      session.syncPhone();
       hud.refreshPhone();
     },
-    profile: (id) => {
-      RUNTIME.save.settings = { ...(RUNTIME.save.settings || {}), profile: id };
-      persistSave();
-      session.applyProfile(id);
-    },
-    timeOfDay: (id) => {
-      RUNTIME.save.settings = { ...(RUNTIME.save.settings || {}), timeOfDay: id };
-      persistSave();
-      session.setTimeOfDay(id);
-    },
-    reducedMotion: (value) => {
-      RUNTIME.save.settings = { ...(RUNTIME.save.settings || {}), reducedMotion: value };
-      persistSave();
-      hud.showToast('Reduced motion applies to the next launch.', 3);
-    },
-    sound: (value) => {
-      RUNTIME.save.settings = { ...(RUNTIME.save.settings || {}), sound: value };
-      audio.setMuted(!value);
-      persistSave();
-    },
-    subtitles: (value) => {
-      RUNTIME.save.settings = { ...(RUNTIME.save.settings || {}), subtitles: value };
-      persistSave();
-    },
-    trafficLaws: (value) => {
-      RUNTIME.save.settings = { ...(RUNTIME.save.settings || {}), trafficLaws: value };
-      persistSave();
-      hud.showToast(value ? 'Traffic fines on.' : 'Traffic fines off.', 2.4);
-    },
-    saveSettings: () => {
-      persistSave();
-      hud.showToast('Settings saved.', 2.4);
+    phoneClose: () => {
+      hud.refreshPhone();
     },
     choice: () => {
       // Choices are recorded on the mission run; effects surface in later missions.
