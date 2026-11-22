@@ -582,6 +582,147 @@ export const DAY4_MISSIONS = [
       rows: ['Live show aired', 'Call-in answered', 'Meridian Sound is next'],
     },
   },
+  {
+    id: 'm3-03-meridian-sound',
+    title: 'Meridian Sound',
+    venueId: 'vega-casting',
+    sceneId: 'scene-venue-vega-casting',
+    giverId: 'marisol-vega',
+    logline: 'Marisol has turned the casting office into a benefit for the community hall. One night to prove the block is worth keeping.',
+    beats: [
+      {
+        objectiveId: 'rally-hall',
+        event: 'dialogue-complete',
+        kind: 'talk',
+        point: 'host',
+        speakerId: 'marisol-vega',
+        prompt: 'Press E to rally the hall',
+        away: 'Marisol is by the casting desk',
+        lines: [
+          LINE('marisol-vega', 'The hall has been sold twice this year. Tonight it is a venue, not a petition.'),
+          LINE('marisol-vega', 'Every artist you helped is in that back room. They came because you asked, not because I did.'),
+        ],
+      },
+      {
+        objectiveId: 'run-show',
+        event: 'benefit-run',
+        kind: 'console',
+        point: 'desk',
+        prompt: 'Press E to run the benefit',
+        away: 'The run order is on the casting desk',
+        tutorial: 'Three acts, one block. Save the run before the power dips again.',
+      },
+      {
+        objectiveId: 'save-hall',
+        event: 'dialogue-complete',
+        kind: 'talk',
+        point: 'host',
+        speakerId: 'marisol-vega',
+        prompt: 'Press E to decide the hall',
+        away: 'Marisol is holding the buyer\u2019s letter',
+        lines: [
+          LINE('marisol-vega', 'The buyer is still in the room. So is the press, and so is every person who played for free tonight.'),
+          LINE('marisol-vega', 'Fund it, put it in the papers, or take Crown\u2019s offer and call it a business decision.'),
+        ],
+        branch: {
+          prompt: 'How do you save the hall?',
+          options: [
+            {
+              id: 'hall-funded',
+              label: 'Fund the hall yourself',
+              response: 'You put the night\u2019s take back into the building. Marisol pins the receipt above the door.',
+              effects: { cash: 500, reputation: 18, xp: 150, flag: 'hall-funded', note: 'Hall funded: +$500, +18 reputation' },
+            },
+            {
+              id: 'hall-press',
+              label: 'Put it in the papers',
+              response: 'You give the room to the press and let the block make the argument. The phones start before the last set ends.',
+              effects: { cash: 0, reputation: 26, xp: 180, flag: 'hall-press', note: 'Press night: +26 reputation' },
+            },
+            {
+              id: 'hall-sold',
+              label: 'Take Crown\u2019s offer',
+              response: 'You sign the hall over and take the cheque. The room goes quiet in a way that has nothing to do with the power.',
+              effects: { cash: 2500, reputation: -20, xp: 100, flag: 'hall-sold', note: 'Hall sold: +$2,500, \u221220 reputation' },
+            },
+          ],
+        },
+      },
+    ],
+    completion: {
+      subtitle: 'The benefit ends after midnight. The building is still standing, and so is the argument about who owns it.',
+      rows: ['Meridian Sound benefit run', 'Hall decision signed', 'One last record to cut'],
+    },
+  },
+  {
+    id: 'm3-04-signature',
+    title: 'Signature',
+    venueId: 'harborline',
+    sceneId: 'scene-venue-harborline',
+    giverId: 'maya-osei',
+    logline: 'Maya brings the final master to the Harborline boardroom. The city offers you a pen.',
+    beats: [
+      {
+        objectiveId: 'final-session',
+        event: 'final-mastered',
+        kind: 'console',
+        point: 'desk',
+        prompt: 'Press E to cut the final record',
+        away: 'Maya has the master cued on the boardroom console',
+        tutorial: 'Everything you learned, one take. Save it before anyone speaks.',
+      },
+      {
+        objectiveId: 'choose-future',
+        event: 'dialogue-complete',
+        kind: 'talk',
+        point: 'host',
+        speakerId: 'maya-osei',
+        prompt: 'Press E to choose the future',
+        away: 'Maya is at the head of the table',
+        lines: [
+          LINE('maya-osei', 'The master is done. Crown has a number, Harborline has a room, and the block has a memory.'),
+          LINE('maya-osei', 'Own it, share it, or sell it. Whatever you sign becomes the Meridian sound.'),
+        ],
+        branch: {
+          prompt: 'What do you sign?',
+          options: [
+            {
+              id: 'signature-own',
+              label: 'Own the masters',
+              response: 'You keep the masters and the door. The record ships with your name above the title.',
+              effects: { cash: 3000, reputation: 20, xp: 200, flag: 'signature-own', note: 'Masters owned: +$3,000, +20 reputation' },
+            },
+            {
+              id: 'signature-share',
+              label: 'Open the library',
+              response: 'You put the catalogue in the city\u2019s hands. Every artist who played on it gets a key.',
+              effects: { cash: 1500, reputation: 30, xp: 220, flag: 'signature-share', note: 'Library opened: +$1,500, +30 reputation' },
+            },
+            {
+              id: 'signature-sell',
+              label: 'Take Crown\u2019s deal',
+              response: 'You sell the catalogue and keep the credit. The number clears before the ink is dry.',
+              effects: { cash: 8000, reputation: -15, xp: 120, flag: 'signature-sell', note: 'Catalogue sold: +$8,000, \u221215 reputation' },
+            },
+          ],
+        },
+      },
+      {
+        objectiveId: 'credits',
+        event: 'credits-rolled',
+        kind: 'hold',
+        point: 'stage',
+        seconds: 2.6,
+        prompt: 'Hold E to let the city hear it',
+        away: 'The boardroom speakers are at the far end',
+        tutorial: 'The record plays out. Nobody in the room reaches for the phone.',
+      },
+    ],
+    completion: {
+      subtitle: 'The record plays to the end. Chapter three is closed, and the city knows whose signature is on it.',
+      rows: ['Final master cut', 'Future of the catalogue signed', 'Chapter 3 complete'],
+    },
+  },
 ];
 
 const BY_ID = new Map(DAY4_MISSIONS.map((mission) => [mission.id, mission]));

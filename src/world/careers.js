@@ -69,6 +69,27 @@ export const CAREER_LEVERAGE = [
     pay: 0.1,
     xp: 1,
   },
+  {
+    flag: 'hall-press',
+    label: 'Meridian Sound benefit',
+    careers: ['artist', 'producer', 'promoter'],
+    pay: 0.2,
+    xp: 2,
+  },
+  {
+    flag: 'signature-own',
+    label: 'Master owner',
+    careers: ['artist', 'producer'],
+    pay: 0.25,
+    xp: 3,
+  },
+  {
+    flag: 'signature-share',
+    label: 'Open catalogue',
+    careers: ['artist', 'dj', 'promoter'],
+    pay: 0.2,
+    xp: 2,
+  },
 ];
 
 export const CAREER_TRACKS = [

@@ -34,8 +34,8 @@ const CAREER = {
   world: { story: { decisions: {}, flags: {} } },
 };
 
-test('the beat-driven catalogue ships eight implemented missions', () => {
-  assert.equal(DAY4_MISSION_IDS.length, 8);
+test('the beat-driven catalogue ships ten implemented missions', () => {
+  assert.equal(DAY4_MISSION_IDS.length, 10);
   DAY4_MISSIONS.forEach((day4) => {
     const mission = missionById(day4.id);
     assert.ok(mission, `${day4.id} exists in the story catalogue`);
@@ -47,7 +47,7 @@ test('the beat-driven catalogue ships eight implemented missions', () => {
   // The opening chapter still has its four missions and chapter 2 keeps four.
   assert.equal(MISSIONS.filter((mission) => mission.chapterId === 'ch1-arrival').length, 4);
   assert.equal(MISSIONS.filter((mission) => mission.chapterId === 'ch2-signal').length, 5);
-  assert.equal(MISSIONS.filter((mission) => mission.chapterId === 'ch3-room-808' && mission.status === 'implemented').length, 2);
+  assert.equal(MISSIONS.filter((mission) => mission.chapterId === 'ch3-room-808' && mission.status === 'implemented').length, 4);
 });
 
 test('every day 4 objective has a mission event and a scene beat', () => {
@@ -138,7 +138,8 @@ test('each day 4 mission can be played end to end through the state machine', ()
       });
     });
     assert.equal(run.status, 'complete', `${day4.id} completes`);
-    assert.ok(run.rewards.cash > 0);
+    assert.ok(run.rewards.cash >= 0, `${day4.id} pays a non-negative cash reward`);
+    assert.ok(run.rewards.xp > 0, `${day4.id} pays XP`);
     const copy = day4Completion(day4.id, run.choiceId);
     assert.ok(copy.subtitle.length > 20);
     assert.ok(copy.rows.some((row) => row.startsWith('Decision ·')));

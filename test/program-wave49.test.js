@@ -55,7 +55,12 @@ test('W1-03 recent projects dedupe by name and stay bounded', () => {
 test('W1-03 the index survives junk and rejects nameless entries', () => {
   const store = memoryStore();
   store.writeJSON(RECENT_PROJECTS_KEY, [{ name: '' }, { name: 'Good', at: 'soon', objects: -4 }, null]);
-  assert.deepEqual(loadRecentProjects(store), [{ name: 'Good', at: loadRecentProjects(store)[0].at, mode: 'save', objects: 0 }]);
+  const list = loadRecentProjects(store);
+  assert.equal(list.length, 1);
+  assert.equal(list[0].name, 'Good');
+  assert.equal(list[0].mode, 'save');
+  assert.equal(list[0].objects, 0);
+  assert.ok(Number.isFinite(list[0].at), 'a junk timestamp becomes a real number');
   assert.equal(recordRecentProject({ name: '   ' }, store).ok, false);
   assert.equal(clearRecentProjects(store), true);
   assert.deepEqual(loadRecentProjects(store), []);

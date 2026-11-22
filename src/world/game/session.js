@@ -60,6 +60,8 @@ const SCENE_FOR_MISSION = {
   'm2-05-depot-session': 'scene-venue-west-depot',
   'm3-01-the-split': 'scene-venue-neon-room',
   'm3-02-live-at-the-current': 'scene-venue-the-current',
+  'm3-03-meridian-sound': 'scene-venue-vega-casting',
+  'm3-04-signature': 'scene-venue-harborline',
   'm2-04-flats-invite': 'scene-district',
 };
 
@@ -1159,6 +1161,9 @@ export function createSession({ container, hud, audio, save, callbacks = {} }) {
   }
 
   function finishMission(rewards) {
+    // Capture this before the callback records the clear: a replay is still a
+    // completion, but the rewards were paid the first time round.
+    const alreadyPaid = Boolean(save?.progress?.missionsCompleted?.includes(currentMissionId));
     completed = true;
     hud.setPrompt(null);
     audio.success();
@@ -1214,7 +1219,7 @@ export function createSession({ container, hud, audio, save, callbacks = {} }) {
     hud.showComplete({
       title: mission?.title || 'Mission complete',
       subtitle: variant.subtitle,
-      rewards,
+      rewards: alreadyPaid ? { ...rewards, replay: true } : rewards,
       rows: variant.rows,
       primaryLabel: variant.primaryLabel,
       onPrimary: variant.onPrimary,

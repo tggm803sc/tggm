@@ -358,14 +358,22 @@ export const MISSIONS = [
     locationId: 'old-meridian',
     giverId: 'marisol-vega',
     missionType: 'community event',
-    status: 'designed',
+    status: 'implemented',
+    playableSceneId: 'scene-venue-vega-casting',
     objectives: [
       OBJECTIVE('rally-hall', 'Rally the hall', 'dialogue', 'Every artist you helped, in one room.'),
       OBJECTIVE('run-show', 'Run the show', 'performance', 'Keep it together when the power dips.'),
       OBJECTIVE('save-hall', 'Save the hall', 'branch', 'Money, press, or a better offer.'),
     ],
+    branches: ['hall-funded', 'hall-press', 'hall-sold'],
     rewards: { cash: 0, reputation: 35, xp: 700 },
     unlocks: ['m3-04-signature'],
+    implementation: {
+      sceneId: 'scene-venue-vega-casting',
+      venue: 'vega-casting',
+      beats: ['talk:rally-hall', 'console:run-show', 'talk:save-hall'],
+      consequences: ['Hall outcome stored in world.story.flags'],
+    },
   },
   {
     id: 'm3-04-signature',
@@ -376,14 +384,22 @@ export const MISSIONS = [
     locationId: 'studio-row',
     giverId: 'maya-osei',
     missionType: 'finale',
-    status: 'designed',
+    status: 'implemented',
+    playableSceneId: 'scene-venue-harborline',
     objectives: [
       OBJECTIVE('final-session', 'Cut the final record', 'create', 'Everything you have learned, one take.'),
       OBJECTIVE('choose-future', 'Choose the future', 'branch', 'Own it, share it, or sell it.'),
       OBJECTIVE('credits', 'End of chapter three', 'review', 'The city remembers.'),
     ],
+    branches: ['signature-own', 'signature-share', 'signature-sell'],
     rewards: { cash: 10000, reputation: 50, xp: 1200 },
     unlocks: [],
+    implementation: {
+      sceneId: 'scene-venue-harborline',
+      venue: 'harborline',
+      beats: ['console:final-session', 'talk:choose-future', 'hold:credits'],
+      consequences: ['Catalogue future stored in world.story.flags'],
+    },
   },
 ];
 

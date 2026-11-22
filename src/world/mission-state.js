@@ -51,6 +51,12 @@ export const MISSION_EVENTS = {
   'prep-show': 'show-prepped',
   'go-live': 'broadcast-complete',
   'handle-call': 'dialogue-complete',
+  'rally-hall': 'dialogue-complete',
+  'run-show': 'benefit-run',
+  'save-hall': 'dialogue-complete',
+  'final-session': 'final-mastered',
+  'choose-future': 'dialogue-complete',
+  credits: 'credits-rolled',
 };
 
 /** Ordered steps for the opening mission, derived from its objectives. */

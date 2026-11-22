@@ -792,3 +792,113 @@ remaining designed mission (`m3-03`, `m3-04`); more interiors on existing
 buildings; traffic/vehicle customization; weather and audio pass; Android
 viewport, touch, frame-rate and memory measurements; street racing stays a
 later expansion.
+
+## Browser playtest — the three expansion missions (complete)
+
+**Test profile (normal gameplay path).** A fresh career was created through the
+real four-step avatar gate on the production preview: name `Test Driver`,
+background Hometown Hero (Old Meridian), career Producer. No save was seeded and
+no gate was bypassed; the profile was written to `tgg-world:saves:v1` by the
+normal creation flow.
+
+**Depot Session (`m2-05-depot-session`).** Started from the menu. Held E at the
+riser through `load-gear`, held E again for `hold-rehearsal`, then talked to Nia
+and chose **Put the crew on the record** (`depot-crew`). Objectives advanced
+`load-gear → hold-rehearsal → answer-crew`; the decision was saved with
+`paid: true`, `depot-crew` was set in flags, and the completion card showed
+$1,400 +14 reputation. Observed career movement: $1,100 → $2,800, reputation
+12 → 34, XP 0 → 480 (mission payout plus the $300/+8 choice and the release).
+
+**The Split (`m3-01-the-split`).** Heard Nia out (`hear-nia`), opened the room
+console at the desk, pressed **Save the set** to cut the record
+(`studio-session`), then negotiated the sheet and chose **Split it even**
+(`split-even`). Objectives reached `split-sheet`; flags `depot-crew` and
+`split-even` persisted, completion card showed $2,500 +25 reputation. Observed:
+$2,800 → $6,100, reputation 37 → 72, XP 600 → 1,320 (mission, $800/+10 choice
+and console release).
+
+**Live at The Current (`m3-02-live-at-the-current`).** Built the run order on
+the studio console (`prep-show`), held E at the live mic for 2.4 s
+(`go-live`), took Skye's call and chose **Name him** (`name-voss`). Objectives
+reached `handle-call`; flag `voss-named` persisted, completion card showed
+$1,200 +30 reputation. Observed: $6,100 → $7,700, reputation 75 → 113, XP
+1,440 → 2,190 (mission, $400/+8 choice and console release).
+
+**Persistence after reload.** A full page reload restored $7,700, reputation
+113, XP 2,190, all three mission ids in `missionsCompleted`, all three decisions
+(`depot-crew`, `split-even`, `name-voss`), all three consequence flags, and the
+menu showed all three missions as **Replay**.
+
+**Replay and duplicate rewards.** Replaying Depot Session through the menu
+(second real start) and completing it with **Walk the session out** left cash,
+reputation, XP and `missionsCompleted` unchanged at $7,700 / 113 / 2,190 / 3,
+changed the recorded decision to `depot-walk` with `paid: false`, and wrote the
+same values to localStorage. The playthrough exposed one UI honesty bug: the
+replay completion card still advertised the first-clear payout even though
+nothing was paid. Fixed in `finishMission`/`showComplete`: a replay now shows
+“Replay — cash, reputation and XP were paid on your first clear.” and no reward
+figures. Rebuilt and re-verified in the browser; the replayed card showed the
+replay notice, no `.w-rewards` block and unchanged totals.
+
+**Console.** No JavaScript errors during the playthrough; only Chrome's
+`GL_CLOSE_PATH_NV` ReadPixels performance warnings.
+
+**Flaky recent-projects test.** `test/program-wave49.test.js` W1-03 compared two
+`loadRecentProjects()` calls whose junk `at: 'soon'` normalized to
+`Date.now()` independently, so a 1 ms clock tick could fail it. The test now
+asserts one normalized entry with finite `at`, name, mode and object count,
+instead of comparing generated timestamps.
+
+Verification: `node --test test/program-wave49.test.js` → 5/5; `npm test` →
+**731/731**; `npm run build` → exit 0 (`world-CxG9FPG5.js` 589.12 kB /
+189.76 kB gzip).
+
+## Chapter 3 completed — Meridian Sound and Signature (browser-verified)
+
+**`m3-03-meridian-sound`** is now playable at Vega Casting. Marisol turns the
+casting office into a benefit for the community hall: rally the room → run the
+benefit on the console → decide the hall's future. The branch offers
+`hall-funded` (+$500, +18 rep), `hall-press` (+26 rep) and `hall-sold`
+(+$2,500, −20 rep), each stored as a world flag and career leverage
+(`hall-press` boosts artist/producer/promoter pay and XP).
+
+**`m3-04-signature`** closes chapter three in the Harborline boardroom. Cut the
+final master → sign the future → let the record play out. `signature-own`
+(+$3,000, +20 rep), `signature-share` (+$1,500, +30 rep) and `signature-sell`
+(+$8,000, −15 rep) persist as flags; `signature-own` and `signature-share` are
+career leverage for artists, producers, DJs and promoters.
+
+Both missions are in the story catalogue as `implemented`, in the beat-driven
+mission list, mapped to real scenes and objective events, and count toward the
+menu and schema totals. The playable catalogue is now **13 missions** (10
+beat-driven).
+
+**Browser evidence.** Played both missions from the menu with the same
+normally-created `Test Driver` career used for the earlier three.
+
+- Meridian Sound: `rally-hall → run-show → save-hall`, chose **Put it in the
+  papers**. Card: $0, +35 reputation, +700 XP. Career moved $7,700 → $7,700,
+  reputation 116 → 177, XP 2,310 → 3,190 (mission + 26 rep / 180 XP choice and
+  the console release). Decision `hall-press` persisted with `paid: true`.
+- Signature: `final-session → choose-future → credits` (2.6 s hold), chose
+  **Open the library**. Card: $10,000, +50 reputation, +1,200 XP. Career moved
+  $7,700 → $19,200, reputation 177 → 260, XP 3,190 → 4,730 (mission +
+  $1,500 / 30 rep / 220 XP choice and the console release). Decision
+  `signature-share` persisted with `paid: true`.
+- Reload: the menu restored all five completed chapter-two/three missions as
+  Replay, $19,200 / 260 / 4,730, five completion ids and every decision and flag.
+- Replay: replaying Signature through the menu and choosing **Take Crown's
+  deal** left the totals and five completion ids unchanged, wrote
+  `signature-sell` with `paid: false`, and showed the replay notice with no
+  reward block.
+- No JavaScript console errors; only the same WebGL ReadPixels warnings.
+
+Verification: `npm test` → **731/731**; `npm run build` → exit 0
+(`world-DebwxZC-.js` 594.77 kB / 191.32 kB gzip). Focused day-4 and production
+tests: 26/26.
+
+Still queued from the wider sprint: two additional enterable businesses with
+named schedules and paid work; vehicle handling/traffic/customisation; lighting,
+weather and ambient-audio pass; Android-sized layout/touch optimisation and
+device measurements. Street racing remains a later expansion. No API keys,
+provider calls, payments, deployment or publishing were used in this batch.

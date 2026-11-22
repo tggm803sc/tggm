@@ -493,14 +493,16 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
       h('h2', { text: title }),
       subtitle ? h('p', { class: 'w-complete-sub', text: subtitle }) : null,
       rewards
-        ? h(
-            'div',
-            { class: 'w-rewards' },
-            h('div', {}, h('span', { text: 'Cash' }), h('strong', { text: fmtMoney(rewards.cash) })),
-            h('div', {}, h('span', { text: 'Reputation' }), h('strong', { text: `+${rewards.reputation}` })),
-            h('div', {}, h('span', { text: 'XP' }), h('strong', { text: `+${rewards.xp}` })),
-            rewards.parBonus ? h('div', { class: 'bonus' }, h('span', { text: 'Par bonus' }), h('strong', { text: fmtMoney(rewards.parBonus) })) : null,
-          )
+        ? rewards.replay
+          ? h('p', { class: 'w-complete-sub', text: 'Replay — cash, reputation and XP were paid on your first clear.' })
+          : h(
+              'div',
+              { class: 'w-rewards' },
+              h('div', {}, h('span', { text: 'Cash' }), h('strong', { text: fmtMoney(rewards.cash) })),
+              h('div', {}, h('span', { text: 'Reputation' }), h('strong', { text: `+${rewards.reputation}` })),
+              h('div', {}, h('span', { text: 'XP' }), h('strong', { text: `+${rewards.xp}` })),
+              rewards.parBonus ? h('div', { class: 'bonus' }, h('span', { text: 'Par bonus' }), h('strong', { text: fmtMoney(rewards.parBonus) })) : null,
+            )
         : null,
       rows.length ? h('ul', { class: 'w-complete-rows' }, rows.map((row) => h('li', { text: row }))) : null,
       h(
