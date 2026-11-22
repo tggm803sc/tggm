@@ -1,0 +1,9 @@
+{
+  "name": "__PROJECT_NAME__",
+  "short_name": "__PROJECT_SHORT__",
+  "start_url": "./preview.html",
+  "display": "standalone",
+  "background_color": "#07090c",
+  "theme_color": "#07090c",
+  "description": "__BRIEF_JSON__"
+}

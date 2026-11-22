@@ -9,6 +9,9 @@ export default defineConfig({
     port: 5173,
     strictPort: true,
     allowedHosts: previewHost ? [previewHost] : undefined,
+    proxy: {
+      '/builder-api': { target: 'http://127.0.0.1:8788', changeOrigin: true },
+    },
   },
   preview: {
     host: '0.0.0.0',
@@ -27,6 +30,7 @@ export default defineConfig({
         world: 'world.html',
         play: 'play.html',
         specialists: 'specialists.html',
+        builder: 'builder.html',
       },
     },
   },

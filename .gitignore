@@ -6,4 +6,5 @@ dist/
 .DS_Store
 artifacts/
 checkpoints/
+builder-workspaces/
 docs/LEDGER.md

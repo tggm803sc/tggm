@@ -337,6 +337,7 @@ const shell = el(
       ),
     ),
     el('div', { class: 'top-actions' },
+      el('a', { class: 'ghost-link', href: './builder.html', text: 'Auto Builder' }),
       el('a', { class: 'ghost-link', href: './world.html', text: 'Open TGG World' }),
       el('a', { class: 'ghost-link', href: './index.html', text: 'Creative Universe' }),
     ),

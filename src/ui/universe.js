@@ -48,6 +48,14 @@ const STUDIO_CARDS = [
     icon: '⌘',
   },
   {
+    id: 'builder',
+    mode: 'universe',
+    title: 'Auto Builder',
+    kicker: '3D / 4D CREATION ENGINE',
+    description: 'Turn a brief into a real tested project with an isolated workspace, live preview and recovery commit.',
+    icon: '✦',
+  },
+  {
     id: 'create',
     mode: 'create',
     title: '3D Studio',
@@ -134,6 +142,7 @@ function pickupCount() {
 function studioBadge(card, stats) {
   if (card.id === 'world') return 'playable build';
   if (card.id === 'specialists') return '27 specialists';
+  if (card.id === 'builder') return '17-stage engine';
   if (card.id === 'create') return `${stats.objects} object${stats.objects === 1 ? '' : 's'}`;
   if (card.id === 'scan') return 'on-device';
   if (card.id === 'character') return `${stats.characters} cast`;
@@ -159,6 +168,11 @@ function launchStudio(card) {
   if (card.id === 'specialists') {
     const win = window.open('./specialists.html', 'tgg-specialists');
     if (!win) toast('Allow pop-ups to open Specialist Skills.', 'error');
+    return;
+  }
+  if (card.id === 'builder') {
+    const win = window.open('./builder.html', 'tgg-auto-builder');
+    if (!win) toast('Allow pop-ups to open Auto Builder.', 'error');
     return;
   }
   const plan = studioLaunchPlan(card.id);
@@ -335,6 +349,7 @@ export function mountUniverseWorkspace(container, modes = []) {
     'div',
     { class: 'universe-hero-actions' },
     btn('TGG World', () => openTggWorld(), { icon: '◉', variant: 'primary' }),
+    btn('Auto Builder', () => window.open('./builder.html', 'tgg-auto-builder'), { icon: '✦' }),
     btn('Import', requestImport, { icon: '⇪' }),
     btn('Library', () => setMode('library'), { icon: '❒' }),
     btn('AI', () => setMode('ai'), { icon: '✧' }),
