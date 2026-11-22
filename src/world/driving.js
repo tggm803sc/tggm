@@ -130,7 +130,11 @@ export function resolveObstacles(state, boxes, radius = 1.3) {
       x += (dx / dist) * push;
       z += (dz / dist) * push;
     }
-    speed *= 0.45;
+    // Only motion into the obstacle loses speed. Without this a van nosed
+    // into a wall could never reverse out: every frame damped the reverse
+    // speed back to zero while the resolve pushed it into the wall again.
+    const into = Math.sin(state.heading || 0) * (dx / dist) + Math.cos(state.heading || 0) * (dz / dist);
+    if (speed * into <= 0) speed *= 0.45;
   }
   return { ...state, x, z, speed };
 }

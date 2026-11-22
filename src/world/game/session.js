@@ -761,8 +761,8 @@ export function createSession({ container, hud, audio, save, callbacks = {} }) {
         rings.activity.position.set(point.x, 0, point.z);
         rings.activity.visible = true;
       }
-      if (beat && step === 'meet-crew' && rings.pickup) rings.pickup.visible = true;
-      if (beat && step === 'run-route' && rings.delivery) rings.delivery.visible = true;
+      if (beat && step === 'meet-crew' && rings.venue) rings.venue.visible = true;
+      if (beat && step === 'run-route' && rings.booth) rings.booth.visible = true;
       return;
     }
     const step = currentStep(run)?.objectiveId;
@@ -1778,8 +1778,12 @@ export function createSession({ container, hud, audio, save, callbacks = {} }) {
     if (sequencerOpen || completed) return;
     sequencerOpen = true;
     const previous = save.releases?.[save.releases.length - 1];
+    // The console belongs to the room you are standing in, not to Studio 808.
+    const room = sceneInfo?.venue || (venue ? venueById(venue) : null);
+    const roomName = room?.name || 'The Neon Room';
+    const hostName = room?.npc?.name || 'Maya';
     const initial = live
-      ? { pattern: previous?.pattern || null, bpm: previous?.bpm || 100, title: 'Neon Room — Live Set' }
+      ? { pattern: previous?.pattern || null, bpm: previous?.bpm || 100, title: `${roomName} — Live Set` }
       : previous
         ? { pattern: previous.pattern, bpm: previous.bpm, title: previous.title }
         : null;
@@ -1787,11 +1791,12 @@ export function createSession({ container, hud, audio, save, callbacks = {} }) {
       root: hud.overlayRoot || container,
       audio,
       initial,
-      venue: live ? 'THE NEON ROOM · 8TH STREET' : 'STUDIO 808 · CONTROL ROOM',
-      heading: live ? 'Midnight Set' : 'The Room',
-      defaultTitle: live ? 'Neon Room — Live Set' : 'Room 808 — Take 1',
-      reviewLabel: live ? 'Play to the room' : 'Play for Maya',
-      saveLabel: live ? 'Close the set' : 'Save session',
+      venue: room ? `${roomName.toUpperCase()} · MIDTOWN` : live ? 'THE NEON ROOM · 8TH STREET' : 'STUDIO 808 · CONTROL ROOM',
+      heading: live ? (room?.id === 'the-vault' ? 'First Drop' : 'Live Set') : room ? roomName : 'The Room',
+      defaultTitle: room ? `${roomName} — ${live ? 'Live Set' : 'Take 1'}` : live ? 'Neon Room — Live Set' : 'Room 808 — Take 1',
+      reviewLabel: live ? 'Play to the room' : `Play it for ${hostName}`,
+      reviewer: hostName,
+      saveLabel: live ? 'Close the set' : room ? 'Save the set' : 'Save session',
       onSave: (payload) => {
         callbacks.onRelease?.(live ? { ...payload, title: payload.title || 'Neon Room — Live Set' } : payload);
         sequencerOpen = false;
@@ -1815,13 +1820,13 @@ export function createSession({ container, hud, audio, save, callbacks = {} }) {
     sequencer.onReview((result) => {
       if (live) {
         hud.showToast(
-          result.approved ? 'The room moves. Zara stops writing on the clipboard.' : 'Half the room is still talking. Play through it.',
+          result.approved ? `The room moves. ${hostName} stops taking notes.` : 'Half the room is still talking. Play through it.',
           4,
         );
         return;
       }
-      if (result.approved) hud.showToast('Maya nods. That is as close to praise as this room gets.', 4);
-      else hud.showToast('“It’s a start. Make me care about bar five.”', 4);
+      if (result.approved) hud.showToast(`${hostName} nods. That is as close to praise as this room gets.`, 4);
+      else hud.showToast(`“It’s a start. Make me care about bar five,” ${hostName} says.`, 4);
     });
   }
 
@@ -1980,6 +1985,22 @@ export function createSession({ container, hud, audio, save, callbacks = {} }) {
     /** QA hook: force the mission forward as if the player acted. */
     debugDispatch(type, payload = {}) {
       return dispatch({ type, ...payload });
+    },
+    /** Park the cargo van somewhere: used to test drive objectives without a long run. */
+    debugSetVan(x, z, heading = vanState?.heading || 0) {
+      if (!vanState) return null;
+      vanState = { ...vanState, x, z, heading, speed: 0 };
+      if (vanMesh) {
+        vanMesh.position.set(x, 0, z);
+        vanMesh.rotation.y = heading;
+      }
+      if (mode === 'vehicle') {
+        player.x = x;
+        player.z = z;
+        player.heading = heading;
+      }
+      drawMap();
+      return { x, z, heading };
     },
     debugTeleport(x, z) {
       player.x = x;

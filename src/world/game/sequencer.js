@@ -32,7 +32,7 @@ export function patternDensity(pattern) {
 }
 
 /** Deterministic producer feedback so the review is honest and repeatable. */
-export function reviewPattern(pattern, bpm) {
+export function reviewPattern(pattern, bpm, { reviewer = 'Maya' } = {}) {
   const density = patternDensity(pattern);
   const notes = [];
   const kick = pattern.kick.filter(Boolean).length;
@@ -48,8 +48,8 @@ export function reviewPattern(pattern, bpm) {
   if (bpm > 104) notes.push('Tempo is pushing. Make sure the vocal can breathe.');
   const verdict =
     density.percent >= 35 && kick >= 2 && bass >= 2
-      ? 'Maya listens twice, then says: “Don’t touch it. Save it before you ruin it.”'
-      : 'Maya listens once and says: “It’s a start. Make me care about bar five.”';
+      ? `${reviewer} listens twice, then says: “Don’t touch it. Save it before you ruin it.”`
+      : `${reviewer} listens once and says: “It’s a start. Make me care about bar five.”`;
   return { density, notes, verdict, approved: density.percent >= 30 && kick >= 2 && bass >= 2 };
 }
 
@@ -63,6 +63,7 @@ export function mountSequencer({
   heading = 'The Room',
   defaultTitle = 'Room 808 — Take 1',
   reviewLabel = 'Play for Maya',
+  reviewer = 'Maya',
   saveLabel = 'Save session',
 }) {
   const overlay = h('div', { class: 'w-overlay w-sequencer', role: 'dialog', 'aria-label': `${heading} session` });
@@ -202,7 +203,7 @@ export function mountSequencer({
       reviewHost.innerHTML = '';
       return;
     }
-    const result = reviewPattern(pattern, bpm);
+    const result = reviewPattern(pattern, bpm, { reviewer });
     reviewHost.innerHTML = '';
     const density = h('div', { class: 'w-seq-density' }, h('strong', { text: `${result.density.percent}% arrangement density` }));
     const list = h('ul', { class: 'w-seq-notes' }, result.notes.map((note) => h('li', { text: note })));
@@ -215,7 +216,7 @@ export function mountSequencer({
     if (playing) stop();
     reviewed = true;
     updateReview();
-    const result = reviewPattern(pattern, bpm);
+    const result = reviewPattern(pattern, bpm, { reviewer });
     if (result.approved) audio.success();
     else audio.fail();
     onReview?.(result);
@@ -261,7 +262,7 @@ export function mountSequencer({
   }
 
   function save() {
-    const result = reviewPattern(pattern, bpm);
+    const result = reviewPattern(pattern, bpm, { reviewer });
     const payload = {
       title: titleInput.value.trim() || defaultTitle,
       bpm,
