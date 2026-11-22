@@ -117,7 +117,7 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
   root.appendChild(overlayHost);
 
   // Pause overlay.
-  const fullscreenButton = createFullscreenButton({ className: 'w-btn w-fullscreen-btn' });
+  const fullscreenButton = createFullscreenButton();
   const pauseOverlay = h(
     'div',
     { class: 'w-overlay w-pause', role: 'dialog', 'aria-label': 'Paused', hidden: true },

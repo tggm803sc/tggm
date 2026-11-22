@@ -42,7 +42,7 @@ export function mountMenu(root, { save, project, onNewCareer, onContinue, onPlay
     </header>
   `;
 
-  screen.querySelector('.w-menu-top-actions')?.prepend(createFullscreenButton({ className: 'w-btn w-fullscreen-btn' }));
+  screen.querySelector('.w-menu-top-actions')?.prepend(createFullscreenButton());
 
   const hero = h(
     'section',

@@ -5,7 +5,7 @@
 import { h } from '../../ui/dom.js';
 import { isFullscreen, toggleFullscreen } from '../fullscreen.js';
 
-export function createFullscreenButton({ className = 'w-btn ghost' } = {}) {
+export function createFullscreenButton({ className = 'w-btn' } = {}) {
   let busy = false;
   const button = h('button', {
     class: `${className} w-fullscreen-btn`,

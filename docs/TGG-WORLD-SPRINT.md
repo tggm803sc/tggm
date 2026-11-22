@@ -1174,3 +1174,18 @@ panels.
   entered and exited with the same label changes.
 - Career unchanged throughout: **$29,800 / 8 missions**. Full suite
   **747/747**; build exit 0 (`world-DRgyrXfx.js` 609.34 kB / 196.71 kB gzip).
+
+### Display-setting review
+
+`applyDisplaySettings` now accepts the settings object directly instead of
+reading `RUNTIME.save` and accepting a separate pending-scale override. The
+phone handler passes `next.settings` before commit, so no setting effect depends
+on assignment order and the override is gone. The boot-time call was redundant
+with `showMenu` and was removed. Fullscreen buttons now rely on the helper's
+default `w-btn` class, eliminating the duplicated `w-fullscreen-btn` class.
+
+Re-verified after refactor at 1920: 130% gives `--w-ui-scale: 1.3`, saved 1.3,
+18.2 px prompt; Auto gives 1.12, saved 0, 15.68 px prompt. Pause full-screen
+still enters with EXIT FULL SCREEN and exits with FULL SCREEN; DOM class is
+`w-btn w-fullscreen-btn`. Full suite **747/747**; build exit 0
+(`world-BlO06YVV.js` 609.24 kB / 196.68 kB gzip).
