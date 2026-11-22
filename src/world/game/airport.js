@@ -143,10 +143,13 @@ function terminalBuilding({ withPracticals = true } = {}) {
     glow.position.set(0, 14, -34);
     glow.target.position.set(0, 0, -26);
     group.add(glow, glow.target);
-    // Curbside practical so the player reads immediately under the canopy.
-    const curb = new THREE.PointLight('#ffd9a8', 120, 24, 2);
+    // Curbside practicals so the player and van read on the open apron.
+    const curb = new THREE.PointLight('#ffd9a8', 190, 34, 2);
     curb.position.set(2, 5.6, -26);
     group.add(curb);
+    const kerb = new THREE.PointLight('#ffd9a8', 150, 30, 2);
+    kerb.position.set(12, 5.2, -10);
+    group.add(kerb);
   }
   return group;
 }
@@ -439,8 +442,8 @@ export function buildAirport({ settings = { propDensity: 1 } } = {}) {
     npcs,
     crate: cargo.crate,
     rings: { pickup: pickupRing, delivery: deliveryRing, crate: crateRing },
-    spawn: { x: 9, z: -27.5, heading: Math.PI },
-    vanSpawn: { x: 1.5, z: -33.2, heading: Math.PI },
+    spawn: { x: 14, z: -4, heading: Math.PI },
+    vanSpawn: { x: 4, z: -26.5, heading: Math.PI },
     triggers: {
       pickup: { x: -54, z: 48, radius: 7.5 },
       delivery: { x: 104, z: 90, radius: 8 },

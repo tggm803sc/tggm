@@ -148,7 +148,7 @@ export function createSession({ container, hud, audio, save, callbacks = {} }) {
     if (sceneId === 'scene-district') {
       return { distance: cinematic ? 7.4 : 5.8, pitch: cinematic ? 0.1 : 0.17, yaw: cinematic ? -0.16 : 0 };
     }
-    return { distance: cinematic ? 6.8 : 5.4, pitch: cinematic ? 0.1 : 0.17, yaw: cinematic ? 0.2 : 0 };
+    return { distance: cinematic ? 7.6 : 5.8, pitch: cinematic ? 0.08 : 0.16, yaw: cinematic ? 0.24 : 0 };
   }
 
   function loadScene(sceneId, missionId, { fromChoice = null } = {}) {
