@@ -95,6 +95,7 @@ test('a day of career work pays, awards career XP, and cannot pay twice', () => 
   assert.equal(result.save.world.career.lastWorkDay, 2);
   assert.ok(result.save.world.career.xp > 0);
   assert.equal(result.save.world.career.history.length, 1);
+  assert.equal(result.save.progress.xp, Math.round(result.careerXp / 2), 'global XP and the level display use the same total');
 
   const again = applyCareerWork({ ...result.save, world: { ...result.save.world, hour } }, { hour, day: 2 });
   assert.equal(again, null, 'the same day does not pay twice');

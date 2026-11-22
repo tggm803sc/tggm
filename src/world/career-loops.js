@@ -11,8 +11,7 @@
  * - a closed room, missed choice or unapproved set records a failure without
  *   career rewards. The venue's own payout rules remain untouched.
  */
-import { readCareer, rankFor, readFlags } from './careers.js';
-import { levelForXp } from './avatar-config.js';
+import { applyCareerRewards, readCareer, rankFor, readFlags } from './careers.js';
 import { isVenueOpen, venueById } from './venues.js';
 
 const gig = (seed) => ({
@@ -417,13 +416,17 @@ function claimedMilestones(raw) {
   return new Set(Array.isArray(raw?.milestones) ? raw.milestones : []);
 }
 
+function completedCount(loop, completed) {
+  return loop.activities.filter((entry) => completed[entry.id]).length;
+}
+
 export function careerLoopView(save, { hour, day } = {}) {
   const career = readCareer(save);
   const loop = careerLoop(career.careerId);
   if (!loop) return null;
   const raw = save?.world?.career || {};
   const completed = completedMap(raw);
-  const completedCount = loop.activities.filter((entry) => completed[entry.id]).length;
+  const doneCount = completedCount(loop, completed);
   const claimed = claimedMilestones(raw);
   const flags = readFlags(save);
   const { index, rank, next, percent } = rankFor(career.track, career.xp, flags);
@@ -433,7 +436,7 @@ export function careerLoopView(save, { hour, day } = {}) {
   const activities = loop.activities.map((entry) => {
     const venue = venueById(entry.venueId);
     const isCompleted = !!completed[entry.id];
-    const unlocked = isCompleted || completedCount >= entry.unlockAt;
+    const unlocked = isCompleted || doneCount >= entry.unlockAt;
     const open = venue ? isVenueOpen(venue, currentHour) : false;
     const workedToday = lastDays[entry.id] === today;
     const available = unlocked && open && !isCompleted && !workedToday;
@@ -469,43 +472,14 @@ export function careerLoopView(save, { hour, day } = {}) {
     rankIndex: index,
     nextRank: next,
     percent,
-    completedCount,
+    completedCount: doneCount,
     total: loop.activities.length,
     activities,
-    milestones: loop.milestones.map((entry) => ({ ...entry, claimed: claimed.has(entry.id), unlocked: completedCount >= entry.at })),
+    milestones: loop.milestones.map((entry) => ({ ...entry, claimed: claimed.has(entry.id), unlocked: doneCount >= entry.at })),
     unlocks: Array.isArray(raw.unlocks) ? raw.unlocks.slice(-8) : [],
     lastOutcome: raw.lastOutcome || null,
     attempts: Number(raw.attempts) || 0,
     failures: Number(raw.failures) || 0,
-  };
-}
-
-export function careerGigFor(save, { venueId, action } = {}) {
-  const career = readCareer(save);
-  const loop = careerLoop(career.careerId);
-  if (!loop) return null;
-  return loop.activities.find((entry) => entry.venueId === venueId && entry.action === action) || null;
-}
-
-function withCareer(save, career) {
-  return {
-    ...save,
-    profile: {
-      ...save.profile,
-      cash: Math.max(0, (save.profile?.cash || 0) + career.cash),
-      reputation: Math.max(0, (save.profile?.reputation || 0) + career.reputation),
-      xp: Math.max(0, (save.profile?.xp || 0) + career.globalXp),
-    },
-    progress: {
-      ...save.progress,
-      level: levelForXp((save.profile?.xp || 0) + career.globalXp).level,
-      xp: Math.max(0, (save.profile?.xp || 0) + career.globalXp),
-    },
-    world: {
-      ...(save.world || {}),
-      career: career.state,
-    },
-    modified: career.at,
   };
 }
 
@@ -525,8 +499,7 @@ export function applyCareerActivity(save, { venueId, action, day, success = true
   const raw = save?.world?.career || {};
   const completed = completedMap(raw);
   if (completed[entry.id]) return null;
-  const completedCount = loop.activities.filter((gigEntry) => completed[gigEntry.id]).length;
-  if (completedCount < entry.unlockAt) return null;
+  if (completedCount(loop, completed) < entry.unlockAt) return null;
   const today = day ?? save?.world?.day ?? 1;
   const lastDays = dayMap(raw);
   if (lastDays[entry.id] === today) return null;
@@ -551,12 +524,12 @@ export function applyCareerActivity(save, { venueId, action, day, success = true
       milestones: [],
       gig: entry,
       line: entry.failure,
-      save: withCareer(save, { cash: 0, reputation: 0, globalXp: 0, state, at }),
+      save: applyCareerRewards(save, { career: state, at }),
     };
   }
 
   const nextCompleted = { ...completed, [entry.id]: { day: today, at } };
-  const nextCount = loop.activities.filter((gigEntry) => nextCompleted[gigEntry.id]).length;
+  const nextCount = completedCount(loop, nextCompleted);
   const claimed = claimedMilestones(raw);
   const earnedMilestones = loop.milestones.filter((item) => nextCount >= item.at && !claimed.has(item.id));
   const bonusCash = entry.bonusCash + earnedMilestones.reduce((sum, item) => sum + item.rewardCash, 0);
@@ -619,6 +592,6 @@ export function applyCareerActivity(save, { venueId, action, day, success = true
     milestones: earnedMilestones,
     gig: entry,
     line: entry.success,
-    save: withCareer(save, { cash: bonusCash, reputation, globalXp, state, at }),
+    save: applyCareerRewards(save, { cash: bonusCash, reputation, xp: globalXp, career: state, at }),
   };
 }

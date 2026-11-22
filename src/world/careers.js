@@ -14,6 +14,7 @@
  * `main.js` persists the returned save.
  */
 import { CAREERS } from './data/bible.js';
+import { levelForXp } from './avatar-config.js';
 import { isVenueOpen, venueById } from './venues.js';
 
 const RANK = (name, xp, pay, perk, requires = null) => ({ name, xp, pay, perk, requires });
@@ -393,6 +394,27 @@ export function sideWork(save, { venueId, hour, day } = {}) {
 }
 
 /**
+ * Merge career rewards into the save once. Both the daily work path and the
+ * three-gig career loops use this so cash, reputation, global XP and the level
+ * display cannot drift apart.
+ */
+export function applyCareerRewards(save, { cash = 0, reputation = 0, xp = 0, career, at = Date.now() }) {
+  const nextXp = Math.max(0, (save.profile?.xp || 0) + (Number(xp) || 0));
+  return {
+    ...save,
+    profile: {
+      ...save.profile,
+      cash: Math.max(0, (save.profile?.cash || 0) + (Number(cash) || 0)),
+      reputation: Math.max(0, (save.profile?.reputation || 0) + (Number(reputation) || 0)),
+      xp: nextXp,
+    },
+    progress: { ...save.progress, level: levelForXp(nextXp).level, xp: nextXp },
+    world: { ...(save.world || {}), career },
+    modified: at,
+  };
+}
+
+/**
  * Credit one day of career work: pay, career XP, reputation, rank and history.
  * Home-venue days and flag-unlocked side work both settle here, so the two
  * paths cannot drift apart in what they pay or remember.
@@ -404,29 +426,23 @@ function settleWork(save, career, { xp, pay, rankRep, history, sideDay, lastWork
   const tierUp = index > before;
   const reputation = tierUp ? 4 : rankRep;
   const careerXp = xp - career.xp;
+  const nextCareer = {
+    careerId: career.careerId,
+    xp,
+    rankIndex: index,
+    gigs: career.gigs + 1,
+    lastWorkDay: lastWorkDay ?? career.lastWorkDay,
+    sideDay: sideDay || career.sideDay,
+    history: [...career.history, { ...history, rank: rank?.name || '', careerXp }].slice(-12),
+  };
   return {
-    save: {
-      ...save,
-      profile: {
-        ...save.profile,
-        cash: Math.max(0, (save.profile?.cash || 0) + pay),
-        reputation: Math.max(0, (save.profile?.reputation || 0) + reputation),
-        xp: Math.max(0, (save.profile?.xp || 0) + Math.round(careerXp / 2)),
-      },
-      world: {
-        ...(save.world || {}),
-        career: {
-          careerId: career.careerId,
-          xp,
-          rankIndex: index,
-          gigs: career.gigs + 1,
-          lastWorkDay: lastWorkDay ?? career.lastWorkDay,
-          sideDay: sideDay || career.sideDay,
-          history: [...career.history, { ...history, rank: rank?.name || '', careerXp }].slice(-12),
-        },
-      },
-      modified: at,
-    },
+    save: applyCareerRewards(save, {
+      cash: pay,
+      reputation,
+      xp: Math.round(careerXp / 2),
+      career: nextCareer,
+      at,
+    }),
     cash: pay,
     reputation,
     xp: Math.round(careerXp / 2),

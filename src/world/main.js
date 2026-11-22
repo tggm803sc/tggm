@@ -316,8 +316,6 @@ function startGame(missionId, options = {}) {
         if (!next) return RUNTIME.save;
         RUNTIME.save = next;
         persistSave();
-        hud.setSave(RUNTIME.save);
-        hud.refreshPhone();
         return RUNTIME.save;
       },
       onCareerActivity: ({ venueId, action, day, success }) => {
