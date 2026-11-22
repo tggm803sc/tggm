@@ -1,0 +1,439 @@
+/**
+ * Procedural meshes for TGG World.
+ *
+ * Everything is built from primitives and canvas textures at runtime: no
+ * downloaded art, no external asset dependency, and the result is small enough
+ * for a mobile WebGL profile.
+ */
+import * as THREE from 'three';
+import { resolveAvatarPalette } from '../avatar-config.js';
+
+const cache = new Map();
+
+export function material(color, options = {}) {
+  return new THREE.MeshStandardMaterial({ color, roughness: 0.72, metalness: 0.12, ...options });
+}
+
+export function box(width, height, depth, mat, position = [0, 0, 0]) {
+  const mesh = new THREE.Mesh(new THREE.BoxGeometry(width, height, depth), mat);
+  mesh.position.set(position[0], position[1], position[2]);
+  return mesh;
+}
+
+export function signTexture(text, { background = '#0e1118', color = '#f0a35e', sub = '', width = 512, height = 160, align = 'center' } = {}) {
+  const key = `sign:${text}:${background}:${color}:${sub}:${width}:${height}:${align}`;
+  if (cache.has(key)) return cache.get(key);
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = background;
+  ctx.fillRect(0, 0, width, height);
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 4;
+  ctx.globalAlpha = 0.5;
+  ctx.strokeRect(10, 10, width - 20, height - 20);
+  ctx.globalAlpha = 1;
+  ctx.fillStyle = color;
+  ctx.textAlign = align;
+  ctx.textBaseline = 'middle';
+  const x = align === 'center' ? width / 2 : 28;
+  ctx.font = `700 ${Math.round(height * 0.34)}px "Helvetica Neue", Arial, sans-serif`;
+  ctx.fillText(text.toUpperCase(), x, height * (sub ? 0.4 : 0.52), width - 56);
+  if (sub) {
+    ctx.font = `500 ${Math.round(height * 0.15)}px "Helvetica Neue", Arial, sans-serif`;
+    ctx.globalAlpha = 0.8;
+    ctx.fillText(sub.toUpperCase(), x, height * 0.72, width - 56);
+  }
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = 4;
+  cache.set(key, texture);
+  return texture;
+}
+
+export function signBoard(text, sub, { width = 8, height = 2.4, color = '#f0a35e', background = '#0b0e14' } = {}) {
+  const texture = signTexture(text, { sub, color, background });
+  const mesh = new THREE.Mesh(
+    new THREE.PlaneGeometry(width, height),
+    new THREE.MeshBasicMaterial({ map: texture, side: THREE.DoubleSide }),
+  );
+  return mesh;
+}
+
+export function roadMarking(width, length, position, rotationY = 0) {
+  const mark = new THREE.Mesh(
+    new THREE.PlaneGeometry(width, length),
+    new THREE.MeshStandardMaterial({ color: '#d8d2bf', roughness: 0.9, emissive: '#2a2418', emissiveIntensity: 0.25 }),
+  );
+  mark.rotation.x = -Math.PI / 2;
+  mark.rotation.z = rotationY;
+  mark.position.set(position[0], 0.02, position[2]);
+  return mark;
+}
+
+/** Yellow objective ring that pulses; used for pickup and delivery marks. */
+export function objectiveRing(radius = 4) {
+  const group = new THREE.Group();
+  const ring = new THREE.Mesh(
+    new THREE.RingGeometry(radius * 0.72, radius, 40),
+    new THREE.MeshBasicMaterial({ color: '#f0a35e', transparent: true, opacity: 0.65, side: THREE.DoubleSide }),
+  );
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.y = 0.05;
+  group.add(ring);
+  const beam = new THREE.Mesh(
+    new THREE.CylinderGeometry(radius * 0.92, radius * 0.92, 6, 24, 1, true),
+    new THREE.MeshBasicMaterial({ color: '#f0a35e', transparent: true, opacity: 0.06, side: THREE.DoubleSide, depthWrite: false }),
+  );
+  beam.position.y = 3;
+  group.add(beam);
+  group.userData.pulse = { ring, beam };
+  return group;
+}
+
+export function makeVan() {
+  const group = new THREE.Group();
+  group.name = 'cargo-van';
+  const paint = material('#e6e2d6', { roughness: 0.45, metalness: 0.25 });
+  const dark = material('#191d24', { roughness: 0.6 });
+  const glass = new THREE.MeshStandardMaterial({ color: '#9fc3d6', roughness: 0.1, metalness: 0.6, transparent: true, opacity: 0.72 });
+  const body = box(2.3, 1.7, 4.9, paint, [0, 1.05, 0]);
+  group.add(body);
+  const cabin = box(2.25, 0.72, 1.5, paint, [0, 2.06, 1.5]);
+  group.add(cabin);
+  const windshield = box(2.1, 0.62, 0.08, glass, [0, 2.02, 2.26]);
+  windshield.rotation.x = -0.12;
+  group.add(windshield);
+  const sideWindowL = box(0.06, 0.5, 1.1, glass, [1.14, 2.04, 1.5]);
+  const sideWindowR = sideWindowL.clone();
+  sideWindowR.position.x = -1.14;
+  group.add(sideWindowL, sideWindowR);
+  const bumper = box(2.4, 0.32, 0.32, dark, [0, 0.52, 2.5]);
+  group.add(bumper);
+  const rearBumper = box(2.4, 0.3, 0.3, dark, [0, 0.55, -2.48]);
+  group.add(rearBumper);
+  // Wheels
+  const wheelGeometry = new THREE.CylinderGeometry(0.44, 0.44, 0.34, 18);
+  const wheelMat = material('#121317', { roughness: 0.95 });
+  [
+    [1.12, 0.44, 1.55],
+    [-1.12, 0.44, 1.55],
+    [1.12, 0.44, -1.6],
+    [-1.12, 0.44, -1.6],
+  ].forEach(([x, y, z]) => {
+    const wheel = new THREE.Mesh(wheelGeometry, wheelMat);
+    wheel.rotation.z = Math.PI / 2;
+    wheel.position.set(x, y, z);
+    group.add(wheel);
+  });
+  // Headlights and tail lights
+  const headMat = new THREE.MeshBasicMaterial({ color: '#ffe3b0' });
+  const tailMat = new THREE.MeshBasicMaterial({ color: '#d8453a' });
+  [0.78, -0.78].forEach((x) => {
+    const lamp = box(0.38, 0.24, 0.1, headMat, [x, 0.94, 2.48]);
+    group.add(lamp);
+    const tail = box(0.32, 0.2, 0.08, tailMat, [x * 1.1, 0.72, -2.48]);
+    group.add(tail);
+  });
+  const headlight = new THREE.SpotLight('#ffe7c2', 0, 55, Math.PI / 5.2, 0.5, 1.7);
+  headlight.position.set(0, 1.4, 2.4);
+  headlight.target.position.set(0, 0, 22);
+  group.add(headlight, headlight.target);
+  group.userData.headlight = headlight;
+
+  // Cargo decal
+  const decal = signBoard('MERIDIAN AIR CARGO', 'NIGHT SHIFT · IF FOUND CALL TARIQ', {
+    width: 2.6,
+    height: 0.9,
+    color: '#1c2433',
+    background: '#e6e2d6',
+  });
+  decal.position.set(0, 1.27, -2.47);
+  decal.rotation.y = Math.PI;
+  group.add(decal);
+  group.userData.body = body;
+  return group;
+}
+
+export function makeCrate({ label = '808' } = {}) {
+  const group = new THREE.Group();
+  const wood = material('#8a6a45', { roughness: 0.85 });
+  const strap = material('#2a2a2c', { roughness: 0.7, metalness: 0.35 });
+  const crate = box(1.5, 1.35, 1.5, wood, [0, 0.68, 0]);
+  group.add(crate);
+  group.add(box(1.56, 0.14, 1.56, strap, [0, 1.12, 0]));
+  group.add(box(1.56, 0.14, 1.56, strap, [0, 0.28, 0]));
+  group.add(box(0.16, 1.36, 1.56, strap, [0, 0.68, 0]));
+  const label3d = signBoard(label, 'STUDIO 808 · FRAGILE', { width: 1.1, height: 0.5, color: '#f0a35e', background: '#1a1512' });
+  label3d.position.set(0, 0.74, 0.78);
+  group.add(label3d);
+  return group;
+}
+
+export function makePlane() {
+  const group = new THREE.Group();
+  const bodyMat = material('#cfd6dc', { roughness: 0.55, metalness: 0.35 });
+  const fuselage = new THREE.Mesh(new THREE.CylinderGeometry(1.9, 1.9, 26, 20), bodyMat);
+  fuselage.rotation.z = Math.PI / 2;
+  fuselage.position.y = 3.6;
+  group.add(fuselage);
+  const nose = new THREE.Mesh(new THREE.ConeGeometry(1.9, 4.2, 20), bodyMat);
+  nose.rotation.z = -Math.PI / 2;
+  nose.position.set(15, 3.6, 0);
+  group.add(nose);
+  const wing = box(3.2, 0.34, 22, bodyMat, [0, 3.4, 0]);
+  group.add(wing);
+  const tail = box(0.3, 3.2, 6.4, bodyMat, [-11.5, 5.2, 0]);
+  group.add(tail);
+  const stabiliser = box(2.2, 0.24, 4.4, bodyMat, [-11.4, 3.9, 0]);
+  group.add(stabiliser);
+  const engineMat = material('#6d7780', { metalness: 0.6, roughness: 0.4 });
+  [-5.6, 5.6].forEach((z) => {
+    const engine = new THREE.Mesh(new THREE.CylinderGeometry(1.05, 1.05, 3.4, 16), engineMat);
+    engine.rotation.z = Math.PI / 2;
+    engine.position.set(2.2, 2.3, z);
+    group.add(engine);
+  });
+  const lightMat = new THREE.MeshBasicMaterial({ color: '#ff5f4a' });
+  const light = new THREE.Mesh(new THREE.SphereGeometry(0.18, 8, 8), lightMat);
+  light.position.set(0, 7.2, 0);
+  group.add(light);
+  return group;
+}
+
+/**
+ * Build a playable humanoid from avatar parameters. Returns a group with
+ * animatable limbs; the runtime drives the walk cycle.
+ */
+export function makeAvatar(avatarConfig, { scale = 1 } = {}) {
+  const palette = resolveAvatarPalette(avatarConfig);
+  const group = new THREE.Group();
+  const height = palette.height * scale;
+  const build = palette.build;
+  const skin = material(palette.skin.color, { roughness: 0.82 });
+  const top = material(palette.outfit.top, { roughness: 0.78 });
+  const bottom = material(palette.outfit.bottom, { roughness: 0.8 });
+  const shoes = material(palette.outfit.shoes, { roughness: 0.65 });
+  const hairMat = material(palette.hairColor.color, { roughness: 0.9 });
+  const accentMat = material(palette.outfit.accent || palette.accent, { emissive: palette.outfit.accent || palette.accent, emissiveIntensity: 0.35 });
+
+  const legLength = height * 0.46;
+  const torsoLength = height * 0.3;
+  const shoulder = 0.42 * build;
+  const hip = 0.18 * build;
+
+  const root = new THREE.Group();
+  root.name = 'avatar-root';
+  group.add(root);
+
+  // Legs pivot at the hip.
+  const legs = [];
+  [-1, 1].forEach((side) => {
+    const pivot = new THREE.Group();
+    pivot.position.set(side * hip, legLength, 0);
+    const thigh = new THREE.Mesh(new THREE.CapsuleGeometry(0.102 * build, legLength * 0.4, 4, 8), bottom);
+    thigh.position.set(0, -legLength * 0.3, 0);
+    const shin = new THREE.Mesh(new THREE.CapsuleGeometry(0.086 * build, legLength * 0.3, 4, 8), bottom);
+    shin.position.set(0, -legLength * 0.74, 0);
+    const foot = box(0.2 * build, 0.12, 0.34, shoes, [0, -legLength * 0.96, 0.06]);
+    pivot.add(thigh, shin, foot);
+    root.add(pivot);
+    legs.push(pivot);
+  });
+
+  // Tapered torso and hips: rounded volumes read as a body, not a crate.
+  const torso = new THREE.Mesh(new THREE.CylinderGeometry(shoulder * 0.98, shoulder * 0.84, torsoLength, 10, 1), top);
+  torso.scale.z = 0.58;
+  torso.position.set(0, legLength + torsoLength / 2, 0);
+  root.add(torso);
+  const hips = new THREE.Mesh(new THREE.CylinderGeometry(shoulder * 0.84, shoulder * 0.78, 0.22, 10, 1), bottom);
+  hips.scale.z = 0.6;
+  hips.position.set(0, legLength + 0.08, 0);
+  root.add(hips);
+  // Jacket detail: collar, zip line and belt give the torso a front.
+  root.add(box(shoulder * 1.05, 0.09, 0.3 * build, accentMat, [0, legLength + torsoLength - 0.03, 0.01]));
+  root.add(box(0.03, torsoLength * 0.82, 0.02, material('#20242a', { metalness: 0.45 }), [0, legLength + torsoLength * 0.5, 0.135 * build]));
+  root.add(box(shoulder * 1.74, 0.085, 0.3 * build, material('#1a1b1f', { roughness: 0.55, metalness: 0.25 }), [0, legLength + 0.15, 0]));
+  [-1, 1].forEach((side) => {
+    const cap = new THREE.Mesh(new THREE.SphereGeometry(0.105 * build, 10, 8), top);
+    cap.position.set(side * (shoulder + 0.1), legLength + torsoLength - 0.08, 0);
+    root.add(cap);
+  });
+
+  // Arms pivot at the shoulder.
+  const arms = [];
+  [-1, 1].forEach((side) => {
+    const pivot = new THREE.Group();
+    pivot.position.set(side * (shoulder + 0.1), legLength + torsoLength - 0.08, 0);
+    const upper = new THREE.Mesh(new THREE.CapsuleGeometry(0.075 * build, torsoLength * 0.36, 4, 8), top);
+    upper.position.set(0, -torsoLength * 0.26, 0);
+    const fore = new THREE.Mesh(new THREE.CapsuleGeometry(0.064 * build, torsoLength * 0.3, 4, 8), skin);
+    fore.position.set(0, -torsoLength * 0.68, 0);
+    const cuff = box(0.145 * build, 0.06, 0.15 * build, accentMat, [0, -torsoLength * 0.52, 0]);
+    const hand = new THREE.Mesh(new THREE.SphereGeometry(0.092 * build, 10, 10), skin);
+    hand.scale.set(0.9, 1.1, 0.75);
+    hand.position.set(0, -torsoLength * 0.92, 0);
+    pivot.add(upper, fore, cuff, hand);
+    root.add(pivot);
+    arms.push(pivot);
+  });
+
+  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.09 * build, 0.1 * build, 0.12, 12), skin);
+  neck.position.set(0, legLength + torsoLength + 0.08, 0);
+  root.add(neck);
+
+  const headGroup = new THREE.Group();
+  headGroup.position.set(0, legLength + torsoLength + 0.3, 0);
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.19 * build, 18, 16), skin);
+  head.scale.set(1, 1.16, 1.02);
+  headGroup.add(head);
+  // A jaw, nose and ears keep the silhouette human at street distance instead
+  // of reading as a sphere on a box.
+  const jaw = new THREE.Mesh(new THREE.SphereGeometry(0.152 * build, 12, 10), skin);
+  jaw.scale.set(1.0, 0.78, 0.94);
+  jaw.position.set(0, -0.075, 0.01);
+  headGroup.add(jaw);
+  const nose = new THREE.Mesh(new THREE.ConeGeometry(0.03 * build, 0.07, 6), skin);
+  nose.rotation.x = Math.PI / 2;
+  nose.position.set(0, -0.012, 0.178 * build);
+  headGroup.add(nose);
+  [-1, 1].forEach((side) => {
+    const ear = new THREE.Mesh(new THREE.SphereGeometry(0.042 * build, 8, 8), skin);
+    ear.scale.set(0.6, 1, 1);
+    ear.position.set(side * 0.182 * build, 0.004, -0.005);
+    headGroup.add(ear);
+  });
+  // Simple readable face: eyes, brows and a mouth line.
+  const eyeMat = new THREE.MeshBasicMaterial({ color: '#14100d' });
+  [-0.07, 0.07].forEach((x) => {
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.022, 8, 8), eyeMat);
+    eye.position.set(x * build, 0.03, 0.172 * build);
+    headGroup.add(eye);
+    const brow = box(0.072 * build, 0.014, 0.014, hairMat, [x * build, 0.076, 0.166 * build]);
+    headGroup.add(brow);
+  });
+  const mouth = box(0.068 * build, 0.014, 0.012, eyeMat, [0, -0.062, 0.158 * build]);
+  headGroup.add(mouth);
+
+  if (palette.hair.shape !== 'none') {
+    const hair = new THREE.Mesh(new THREE.SphereGeometry(0.205 * build, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.62), hairMat);
+    hair.position.y = 0.03;
+    hair.scale.set(1, 1.1, 1.04);
+    headGroup.add(hair);
+    if (palette.hair.shape === 'bun') {
+      const bun = new THREE.Mesh(new THREE.SphereGeometry(0.11 * build, 12, 10), hairMat);
+      bun.position.set(0, 0.14, -0.12);
+      headGroup.add(bun);
+    }
+    if (palette.hair.shape === 'locs' || palette.hair.shape === 'curls') {
+      const count = palette.hair.shape === 'locs' ? 9 : 12;
+      for (let i = 0; i < count; i += 1) {
+        const angle = (i / count) * Math.PI * 2;
+        const lock = new THREE.Mesh(
+          new THREE.CapsuleGeometry(0.035, palette.hair.shape === 'locs' ? 0.2 : 0.08, 4, 6),
+          hairMat,
+        );
+        lock.position.set(Math.sin(angle) * 0.17 * build, 0.02, Math.cos(angle) * 0.17 * build);
+        lock.rotation.z = Math.sin(angle) * 0.4;
+        lock.rotation.x = Math.cos(angle) * 0.4;
+        headGroup.add(lock);
+      }
+    }
+    if (palette.hair.shape === 'fade') {
+      const fade = new THREE.Mesh(new THREE.CylinderGeometry(0.2 * build, 0.21 * build, 0.08, 16), hairMat);
+      fade.position.y = 0.11;
+      headGroup.add(fade);
+    }
+    if (palette.hair.shape === 'waves') {
+      const wave = new THREE.Mesh(new THREE.TorusGeometry(0.16 * build, 0.03, 6, 18, Math.PI), hairMat);
+      wave.rotation.x = Math.PI / 2;
+      wave.position.set(0, 0.13, 0.02);
+      headGroup.add(wave);
+    }
+  }
+  root.add(headGroup);
+
+  if (palette.accessory.id === 'cap') {
+    const cap = new THREE.Mesh(new THREE.SphereGeometry(0.216 * build, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.5), accentMat);
+    cap.position.y = legLength + torsoLength + 0.34;
+    root.add(cap);
+    const brim = box(0.24, 0.03, 0.2, accentMat, [0, legLength + torsoLength + 0.33, 0.2]);
+    root.add(brim);
+  }
+  if (palette.accessory.id === 'glasses') {
+    const glassMat = new THREE.MeshStandardMaterial({ color: '#1a1a1e', roughness: 0.2, metalness: 0.7 });
+    const frame = box(0.32, 0.08, 0.03, glassMat, [0, legLength + torsoLength + 0.34, 0.19]);
+    headGroup.add(frame);
+  }
+  if (palette.accessory.id === 'phones') {
+    const band = new THREE.Mesh(new THREE.TorusGeometry(0.2 * build, 0.025, 6, 16, Math.PI), accentMat);
+    band.position.y = legLength + torsoLength + 0.42;
+    band.rotation.z = 0;
+    root.add(band);
+    [-0.2, 0.2].forEach((x) => {
+      const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.05, 12), accentMat);
+      cup.rotation.z = Math.PI / 2;
+      cup.position.set(x * build, legLength + torsoLength + 0.28, 0);
+      root.add(cup);
+    });
+  }
+  if (palette.accessory.id === 'chain') {
+    const chain = new THREE.Mesh(new THREE.TorusGeometry(0.12, 0.014, 6, 20), material('#e8c76a', { metalness: 0.9, roughness: 0.25 }));
+    chain.position.set(0, legLength + torsoLength - 0.06, 0.16);
+    chain.rotation.x = Math.PI / 2.2;
+    root.add(chain);
+  }
+
+  group.userData.rig = { legs, arms, headGroup, root, torso, height, torsoLength, legLength };
+  group.userData.palette = palette;
+  return group;
+}
+
+export function animateAvatar(avatar, { speed = 0, time = 0, talking = false } = {}) {
+  const rig = avatar?.userData?.rig;
+  if (!rig) return;
+  const stride = Math.min(speed / 4.2, 1.35);
+  const swing = Math.sin(time * (6 + speed * 1.4)) * 0.55 * stride;
+  rig.legs[0].rotation.x = swing;
+  rig.legs[1].rotation.x = -swing;
+  rig.arms[0].rotation.x = -swing * 0.8;
+  rig.arms[1].rotation.x = swing * 0.8;
+  rig.root.position.y = Math.abs(Math.sin(time * (6 + speed * 1.4))) * 0.045 * stride;
+  rig.headGroup.rotation.y = talking ? Math.sin(time * 5.5) * 0.07 : Math.sin(time * 0.4) * 0.04;
+  if (!stride) {
+    rig.arms[0].rotation.z = Math.sin(time * 1.2) * 0.02;
+    rig.arms[1].rotation.z = -Math.sin(time * 1.2) * 0.02;
+  }
+}
+
+/** Cast avatar config from the authored look fields. */
+export function castAvatarConfig(character) {
+  return {
+    name: character.name,
+    bodyType: 'athletic',
+    skin: character.look?.skin || 'umber',
+    hair: character.look?.hair || 'crop',
+    hairColor: character.look?.hairColor || 'black',
+    outfit: character.look?.outfit || 'street',
+    accessory: 'none',
+    heightScale: 1,
+    buildScale: 1,
+    accent: character.look?.accentColor || '#7cf6c9',
+  };
+}
+
+export function disposeGroup(group) {
+  group.traverse((node) => {
+    if (node.geometry) node.geometry.dispose();
+    if (node.material) {
+      const materials = Array.isArray(node.material) ? node.material : [node.material];
+      materials.forEach((mat) => {
+        Object.values(mat).forEach((value) => {
+          if (value && value.isTexture) value.dispose();
+        });
+        mat.dispose();
+      });
+    }
+  });
+}

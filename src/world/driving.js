@@ -1,0 +1,136 @@
+/**
+ * Arcade vehicle model for the cargo van.
+ *
+ * A kinematic bicycle model with speed-sensitive steering, braking, reverse
+ * and drag. Pure maths so the handling can be regression-tested without a
+ * renderer, and the runtime only copies the resulting transform into Three.js.
+ */
+
+export const VAN_SPEC = {
+  maxSpeed: 24, // m/s ≈ 86 km/h
+  reverseSpeed: 7,
+  acceleration: 9.5,
+  brakeForce: 22,
+  drag: 0.55,
+  rollingResistance: 1.4,
+  wheelbase: 3.1,
+  maxSteer: 0.62,
+  steerSpeed: 3.2,
+  steerReturn: 4.5,
+  grip: 0.92,
+};
+
+export function createVehicleState(overrides = {}) {
+  return {
+    x: 0,
+    z: 0,
+    heading: 0,
+    speed: 0,
+    steer: 0,
+    distance: 0,
+    ...overrides,
+  };
+}
+
+const clamp = (value, min, max) => Math.min(Math.max(value, min), max);
+
+/**
+ * @param {object} state current vehicle state
+ * @param {{throttle?:number, brake?:number, steer?:number, handbrake?:boolean}} input -1..1
+ * @param {number} dt seconds
+ */
+export function stepVehicle(state, input = {}, dt = 1 / 60, spec = VAN_SPEC) {
+  const delta = clamp(dt, 0, 0.1);
+  const throttle = clamp(Number(input.throttle) || 0, -1, 1);
+  const brake = clamp(Number(input.brake) || 0, 0, 1);
+  const steerInput = clamp(Number(input.steer) || 0, -1, 1);
+
+  let speed = state.speed;
+  if (throttle > 0) speed += spec.acceleration * throttle * delta;
+  if (throttle < 0) {
+    // Reverse is deliberately weak and only engages near a standstill.
+    speed += (speed > 0.5 ? spec.brakeForce * throttle * 0.6 : spec.acceleration * 0.55 * throttle) * delta;
+  }
+  if (brake > 0) {
+    const stopping = spec.brakeForce * brake * delta;
+    speed = Math.sign(speed) * Math.max(0, Math.abs(speed) - stopping);
+  }
+  if (!throttle) {
+    const resistance = (spec.rollingResistance + Math.abs(speed) * spec.drag) * delta;
+    speed = Math.sign(speed) * Math.max(0, Math.abs(speed) - resistance);
+  }
+  if (input.handbrake) speed *= 1 - Math.min(0.9, 4 * delta);
+  speed = clamp(speed, -spec.reverseSpeed, spec.maxSpeed);
+
+  // Steering authority falls away at speed so the van does not spin on the highway.
+  const authority = clamp(1 - Math.abs(speed) / spec.maxSpeed * 0.55, 0.35, 1);
+  const targetSteer = steerInput * spec.maxSteer * authority;
+  const rate = Math.abs(steerInput) > 0.01 ? spec.steerSpeed : spec.steerReturn;
+  const steer = state.steer + clamp(targetSteer - state.steer, -rate * delta, rate * delta);
+
+  const heading = state.heading + (speed / spec.wheelbase) * Math.tan(steer) * delta * spec.grip;
+  const x = state.x + Math.sin(heading) * speed * delta;
+  const z = state.z + Math.cos(heading) * speed * delta;
+  return {
+    x,
+    z,
+    heading,
+    speed,
+    steer,
+    distance: state.distance + Math.abs(speed) * delta,
+  };
+}
+
+export function speedKmh(state) {
+  return Math.round(Math.abs(state?.speed || 0) * 3.6);
+}
+
+/** Keep the van inside the playable apron without stopping it dead. */
+export function clampToBounds(state, bounds) {
+  if (!bounds) return state;
+  const { minX, maxX, minZ, maxZ } = bounds;
+  const clampedX = Math.min(Math.max(state.x, minX), maxX);
+  const clampedZ = Math.min(Math.max(state.z, minZ), maxZ);
+  if (clampedX === state.x && clampedZ === state.z) return state;
+  return { ...state, x: clampedX, z: clampedZ, speed: state.speed * 0.4 };
+}
+
+/** Simple circle test used for trigger zones and building collisions. */
+export function withinRadius(state, point, radius) {
+  if (!state || !point) return false;
+  const dx = state.x - point.x;
+  const dz = state.z - point.z;
+  return dx * dx + dz * dz <= radius * radius;
+}
+
+/** Resolve a circle against axis-aligned boxes so the van cannot drive through sheds. */
+export function resolveObstacles(state, boxes, radius = 1.3) {
+  let { x, z, speed } = state;
+  for (const box of boxes || []) {
+    const nearestX = clamp(x, box.minX, box.maxX);
+    const nearestZ = clamp(z, box.minZ, box.maxZ);
+    const dx = x - nearestX;
+    const dz = z - nearestZ;
+    const distSq = dx * dx + dz * dz;
+    if (distSq >= radius * radius) continue;
+    const dist = Math.sqrt(distSq) || 0.0001;
+    const push = radius - dist;
+    if (distSq === 0) {
+      // Inside the box: push out along the shallowest axis.
+      const toLeft = Math.abs(x - box.minX);
+      const toRight = Math.abs(box.maxX - x);
+      const toBack = Math.abs(z - box.minZ);
+      const toFront = Math.abs(box.maxZ - z);
+      const min = Math.min(toLeft, toRight, toBack, toFront);
+      if (min === toLeft) x = box.minX - radius;
+      else if (min === toRight) x = box.maxX + radius;
+      else if (min === toBack) z = box.minZ - radius;
+      else z = box.maxZ + radius;
+    } else {
+      x += (dx / dist) * push;
+      z += (dz / dist) * push;
+    }
+    speed *= 0.45;
+  }
+  return { ...state, x, z, speed };
+}

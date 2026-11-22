@@ -1,0 +1,211 @@
+/**
+ * Playable mission state machine.
+ *
+ * Pure logic: the 3D scene dispatches events, this module decides whether the
+ * objective actually advanced, what dialogue fires, and what the reward is.
+ * The QA Director uses the same table to prove the mission is implementable.
+ */
+import { missionById } from './data/story.js';
+
+export const MISSION_EVENTS = {
+  'meet-tariq': 'dialogue-complete',
+  'reach-van': 'enter-vehicle',
+  'drive-cargo': 'arrive-pickup',
+  'load-cargo': 'cargo-loaded',
+  'deliver-studio': 'arrive-delivery',
+  'unload-cargo': 'cargo-unloaded',
+  'enter-studio': 'enter-studio',
+  'meet-maya': 'dialogue-complete',
+  'build-loop': 'loop-built',
+  'play-for-maya': 'loop-played',
+  'save-session': 'session-saved',
+  'get-in-van': 'enter-vehicle',
+  'reach-neon-room': 'arrive-venue',
+  'meet-zara-kade': 'dialogue-complete',
+  'check-booth': 'soundcheck-done',
+  'play-live-set': 'set-complete',
+  'collect-pay': 'pay-collected',
+};
+
+/** Ordered steps for the opening mission, derived from its objectives. */
+export function missionSteps(missionId = 'm1-01-deadline-gate-9') {
+  const mission = missionById(missionId);
+  if (!mission) return [];
+  return mission.objectives.map((objective, index) => ({
+    index,
+    objectiveId: objective.id,
+    label: objective.label,
+    type: objective.type,
+    detail: objective.detail,
+    event: MISSION_EVENTS[objective.id] || null,
+    next: mission.objectives[index + 1]?.id || 'complete',
+  }));
+}
+
+export function createMissionRun({ missionId = 'm1-01-deadline-gate-9', now = Date.now(), startingCash = 0 } = {}) {
+  const mission = missionById(missionId);
+  if (!mission) return { ok: false, message: `Unknown mission ${missionId}.` };
+  const steps = missionSteps(missionId);
+  return {
+    ok: true,
+    run: {
+      missionId,
+      status: 'active',
+      stepIndex: 0,
+      steps,
+      completed: [],
+      cargoLoaded: false,
+      branchId: null,
+      choiceId: null,
+      elapsed: 0,
+      startedAt: now,
+      timestamp: now,
+      rewardsGranted: false,
+      startingCash,
+      lastEvent: null,
+    },
+  };
+}
+
+export function currentStep(run) {
+  return run?.steps?.[run.stepIndex] || null;
+}
+
+export function objectiveProgress(run) {
+  if (!run) return { done: 0, total: 0, percent: 0 };
+  const total = run.steps.length;
+  return { done: run.completed.length, total, percent: Math.round((run.completed.length / Math.max(total, 1)) * 100) };
+}
+
+/**
+ * Apply one runtime event. Illegal events are rejected with a reason instead of
+ * silently advancing the mission.
+ */
+export function dispatchMissionEvent(run, event) {
+  if (!run || run.status !== 'active') {
+    return { ok: false, reason: 'This mission is not active.', run };
+  }
+  if (!event || !event.type) return { ok: false, reason: 'Missing event type.', run };
+  const step = currentStep(run);
+  if (!step) return { ok: false, reason: 'Mission has no current step.', run };
+
+  if (event.type === 'tick') {
+    const elapsed = Math.max(0, Number(event.elapsed ?? run.elapsed + (event.delta || 0)));
+    return { ok: true, changed: true, run: { ...run, elapsed }, dialogue: [] };
+  }
+
+  if (event.type === 'choose') {
+    const mission = missionById(run.missionId);
+    const allowed = new Set(mission?.branches || []);
+    if (!allowed.has(event.choiceId)) {
+      return { ok: false, reason: `Unknown or unauthorized choice ${event.choiceId}.`, run };
+    }
+    return {
+      ok: true,
+      changed: true,
+      run: { ...run, choiceId: event.choiceId, branchId: event.choiceId },
+      dialogue: [{ type: 'branch', choiceId: event.choiceId }],
+    };
+  }
+
+  if (event.type !== step.event) {
+    return {
+      ok: false,
+      reason: `Expected “${step.event}” for “${step.label}”, received “${event.type}”.`,
+      run,
+    };
+  }
+
+  const nextIndex = run.stepIndex + 1;
+  const completed = [...run.completed, step.objectiveId];
+  const cargoLoaded = run.cargoLoaded || step.objectiveId === 'load-cargo';
+  const updated = {
+    ...run,
+    stepIndex: nextIndex,
+    completed,
+    cargoLoaded: cargoLoaded && step.objectiveId !== 'unload-cargo' ? true : step.objectiveId === 'unload-cargo' ? false : cargoLoaded,
+    elapsed: Math.max(run.elapsed, Number(event.elapsed) || 0),
+    lastEvent: event.type,
+  };
+  if (nextIndex >= run.steps.length) {
+    return completeRun(updated, event);
+  }
+  const next = run.steps[nextIndex];
+  return {
+    ok: true,
+    changed: true,
+    run: updated,
+    next: next.objectiveId,
+    dialogue: [{ type: 'objective', objectiveId: next.objectiveId, label: next.label, detail: next.detail }],
+  };
+}
+
+function completeRun(run, event) {
+  const mission = missionById(run.missionId);
+  const par = Number(mission?.timeLimitSeconds) || 0;
+  const withinPar = par > 0 && run.elapsed > 0 && run.elapsed <= par;
+  const rewards = {
+    cash: (mission?.rewards?.cash || 0) + (withinPar ? mission?.rewards?.parBonus || 0 : 0),
+    reputation: mission?.rewards?.reputation || 0,
+    xp: mission?.rewards?.xp || 0,
+    parBonus: withinPar ? mission?.rewards?.parBonus || 0 : 0,
+    withinPar,
+  };
+  return {
+    ok: true,
+    changed: true,
+    complete: true,
+    rewards,
+    run: {
+      ...run,
+      status: 'complete',
+      completedAt: event.at || Date.now(),
+      rewardsGranted: true,
+      rewards,
+    },
+    dialogue: [{ type: 'complete', rewards }],
+  };
+}
+
+/** Read-only mission state for the HUD objective list. */
+export function objectiveList(run) {
+  if (!run) return [];
+  return run.steps.map((step, index) => ({
+    id: step.objectiveId,
+    label: step.label,
+    detail: step.detail,
+    state: index < run.stepIndex ? 'done' : index === run.stepIndex ? 'active' : 'locked',
+  }));
+}
+
+export function checkpointPayload(run, playerState = {}) {
+  if (!run) return null;
+  return {
+    missionId: run.missionId,
+    stepIndex: run.stepIndex,
+    completed: [...run.completed],
+    elapsed: run.elapsed,
+    choiceId: run.choiceId,
+    cargoLoaded: !!run.cargoLoaded,
+    player: { ...playerState },
+  };
+}
+
+export function restoreMissionRun(payload, { now = Date.now() } = {}) {
+  if (!payload?.missionId) return { ok: false, message: 'No checkpoint to restore.' };
+  const created = createMissionRun({ missionId: payload.missionId, now });
+  if (!created.ok) return created;
+  return {
+    ok: true,
+    run: {
+      ...created.run,
+      stepIndex: Math.min(Math.max(0, payload.stepIndex | 0), created.run.steps.length - 1),
+      completed: Array.isArray(payload.completed) ? [...payload.completed] : [],
+      elapsed: Math.max(0, Number(payload.elapsed) || 0),
+      choiceId: payload.choiceId || null,
+      branchId: payload.choiceId || null,
+      cargoLoaded: !!payload.cargoLoaded,
+      resumedAt: now,
+    },
+  };
+}

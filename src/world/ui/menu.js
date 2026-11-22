@@ -1,0 +1,152 @@
+/**
+ * TGG World main menu.
+ */
+import { h } from '../../ui/dom.js';
+import { CHAPTERS, MISSIONS } from '../data/story.js';
+import { CHARACTERS } from '../data/cast.js';
+import { careerSummary } from '../save.js';
+import { worldSummary } from '../schema.js';
+import { avatarSvg } from './avatar-preview.js';
+import { defaultAvatarConfig } from '../avatar-config.js';
+
+const fmtMoney = (value) => `$${Math.max(0, Math.round(value || 0)).toLocaleString('en-US')}`;
+
+export function mountMenu(root, { save, project, onNewCareer, onContinue, onPlayMission, onProduction, onDelete }) {
+  const summary = save ? careerSummary(save) : null;
+  const world = worldSummary(project);
+  const completed = save?.progress?.missionsCompleted || [];
+  const nextMission = !completed.includes('m1-01-deadline-gate-9')
+    ? 'm1-01-deadline-gate-9'
+    : !completed.includes('m1-02-the-room')
+      ? 'm1-02-the-room'
+      : null;
+
+  const screen = h('div', { class: 'w-screen w-menu' });
+  screen.innerHTML = `
+    <div class="w-menu-sky" aria-hidden="true">
+      <div class="w-runway"></div>
+      <div class="w-terminal"></div>
+      <div class="w-menu-glow"></div>
+      <div class="w-menu-grain"></div>
+    </div>
+    <header class="w-menu-top">
+      <div class="w-brand">
+        <span class="w-brand-mark">TGG</span>
+        <span class="w-brand-text">CREATIVE UNIVERSE <em>·</em> WORLD</span>
+      </div>
+      <button class="w-btn ghost" type="button" data-production>Production dashboard</button>
+    </header>
+  `;
+
+  const hero = h(
+    'section',
+    { class: 'w-hero' },
+    h('span', { class: 'w-kicker', text: 'A TGG CREATIVE UNIVERSE PRODUCTION' }),
+    h('h1', { class: 'w-title' }, 'TGG ', h('span', { text: 'WORLD' })),
+    h('p', { class: 'w-hero-logline', text: 'One contact. One crate. One night to prove the city’s sound belongs to the world.' }),
+    h(
+      'div',
+      { class: 'w-hero-chips' },
+      h('span', { class: 'w-chip' }, 'OPEN-WORLD CAREER SIM'),
+      h('span', { class: 'w-chip' }, 'PC + ANDROID'),
+      h('span', { class: 'w-chip' }, 'CHAPTER 1 PLAYABLE'),
+    ),
+    h(
+      'div',
+      { class: 'w-hero-actions' },
+      save
+        ? h('button', {
+            class: 'w-btn primary large',
+            type: 'button',
+            onclick: () => onContinue(nextMission || 'm1-01-deadline-gate-9'),
+          }, summary ? `Continue · ${summary.name}` : 'Continue')
+        : null,
+      h('button', { class: 'w-btn large', type: 'button', onclick: onNewCareer }, save ? 'New career' : 'Start career'),
+      h('button', { class: 'w-btn large ghost', type: 'button', onclick: onProduction }, 'Enter production'),
+    ),
+    save
+      ? h(
+          'div',
+          { class: 'w-continue-card' },
+          h('div', { class: 'w-continue-avatar', html: avatarSvg(save.profile.avatar || defaultAvatarConfig()) }),
+          h(
+            'div',
+            { class: 'w-continue-info' },
+            h('strong', { text: summary.name }),
+            h('span', { class: 'w-continue-role', text: `${summary.career} · ${summary.rank} · LV ${summary.level}` }),
+            h(
+              'div',
+              { class: 'w-continue-stats' },
+              h('span', {}, h('em', { text: 'CASH' }), h('b', { text: fmtMoney(summary.cash) })),
+              h('span', {}, h('em', { text: 'REP' }), h('b', { text: summary.reputation })),
+              h('span', {}, h('em', { text: 'SESSIONS' }), h('b', { text: summary.releases })),
+            ),
+            h('span', { class: 'w-continue-next', text: nextMission ? `Next: ${MISSIONS.find((m) => m.id === nextMission)?.title}` : 'Opening chapter complete' }),
+          ),
+          h('button', { class: 'w-icon-btn', type: 'button', title: 'Delete career', 'aria-label': 'Delete career', text: '⌫', onclick: onDelete }),
+        )
+      : null,
+  );
+
+  const chapterList = h(
+    'aside',
+    { class: 'w-menu-side' },
+    h('h2', { class: 'w-side-title', text: 'THE STORY SO FAR' }),
+    CHAPTERS.map((chapter) => {
+      const missions = MISSIONS.filter((mission) => mission.chapterId === chapter.id).sort((a, b) => a.order - b.order);
+      return h(
+        'div',
+        { class: 'w-chapter' },
+        h('div', { class: 'w-chapter-head' }, h('span', { class: 'w-chapter-no', text: `CH ${chapter.number}` }), h('strong', { text: chapter.title }), h('span', { class: `w-status ${chapter.status}`, text: chapter.status === 'in-production' ? 'IN PRODUCTION' : 'DESIGNED' })),
+        h('p', { class: 'w-chapter-line', text: chapter.logline }),
+        h(
+          'ul',
+          { class: 'w-mission-list' },
+          missions.map((mission) => {
+            const done = completed.includes(mission.id);
+            const playable = mission.status === 'implemented';
+            return h(
+              'li',
+              { class: `w-mission ${done ? 'done' : ''} ${playable ? 'playable' : ''}` },
+              h('span', { class: 'w-mission-no', text: `${chapter.number}.${mission.order}` }),
+              h('span', { class: 'w-mission-name', text: mission.title }),
+              playable
+                ? h('button', {
+                    class: 'w-mission-play',
+                    type: 'button',
+                    text: done ? 'Replay' : 'Play',
+                    onclick: () => onPlayMission(mission.id),
+                  })
+                : h('span', { class: 'w-mission-lock', text: 'In production' }),
+            );
+          }),
+        ),
+      );
+    }),
+  );
+
+  const cast = h(
+    'div',
+    { class: 'w-menu-cast' },
+    h('span', { class: 'w-side-title small', text: 'OPENING CAST' }),
+    h(
+      'div',
+      { class: 'w-cast-strip' },
+      CHARACTERS.filter((character) => ['maya-osei', 'tariq-vaughn', 'marisol-vega', 'zara-kade'].includes(character.id)).map((character) =>
+        h('span', { class: 'w-cast-chip', title: character.role }, character.name),
+      ),
+    ),
+  );
+
+  const footer = h(
+    'footer',
+    { class: 'w-menu-footer' },
+    h('span', { text: `${world?.playable || 0} playable missions · ${world?.departments || 0} director departments · ${world?.stagesComplete || 0}/${world?.stagesTotal || 0} production stages generated` }),
+    h('span', { text: 'Build 1.0.0-alpha · Meridian, night' }),
+  );
+
+  const main = h('main', { class: 'w-menu-main' }, hero, h('div', { class: 'w-menu-side-wrap' }, chapterList, cast));
+  screen.append(main, footer);
+  screen.querySelector('[data-production]')?.addEventListener('click', onProduction);
+  root.appendChild(screen);
+}

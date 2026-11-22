@@ -1,0 +1,140 @@
+/**
+ * Player identity: appearance, background, career and the derived career start.
+ *
+ * The avatar is stored as parameters, never a baked mesh, so the same profile
+ * rebuilds the character across PC and mobile profiles and survives a save.
+ */
+import {
+  APPEARANCE_OPTIONS,
+  BACKGROUNDS,
+  CAREERS,
+  backgroundById,
+  careerById,
+} from './data/bible.js';
+
+const find = (list, id) => list.find((entry) => entry.id === id) || null;
+
+export function defaultAvatarConfig(overrides = {}) {
+  return {
+    name: 'Newcomer',
+    bodyType: 'athletic',
+    skin: 'umber',
+    hair: 'fade',
+    hairColor: 'black',
+    outfit: 'street',
+    accessory: 'none',
+    heightScale: 1,
+    buildScale: 1,
+    accent: '#7cf6c9',
+    ...overrides,
+  };
+}
+
+export function validateAvatarConfig(avatar) {
+  const errors = [];
+  if (!avatar || typeof avatar !== 'object') return { ok: false, errors: ['Avatar settings are missing.'] };
+  const name = String(avatar.name || '').trim();
+  if (name.length < 2) errors.push('Name needs at least two characters.');
+  if (name.length > 24) errors.push('Name must be 24 characters or fewer.');
+  if (!find(APPEARANCE_OPTIONS.bodyTypes, avatar.bodyType)) errors.push('Choose a body type.');
+  if (!find(APPEARANCE_OPTIONS.skinTones, avatar.skin)) errors.push('Choose a skin tone.');
+  if (!find(APPEARANCE_OPTIONS.hairStyles, avatar.hair)) errors.push('Choose a hair style.');
+  if (!find(APPEARANCE_OPTIONS.hairColors, avatar.hairColor)) errors.push('Choose a hair colour.');
+  if (!find(APPEARANCE_OPTIONS.outfits, avatar.outfit)) errors.push('Choose an outfit.');
+  if (!find(APPEARANCE_OPTIONS.accessories, avatar.accessory)) errors.push('Choose an accessory option.');
+  if (!(Number(avatar.heightScale) >= 0.85 && Number(avatar.heightScale) <= 1.15)) errors.push('Height scale must be 0.85–1.15.');
+  if (!(Number(avatar.buildScale) >= 0.85 && Number(avatar.buildScale) <= 1.15)) errors.push('Build scale must be 0.85–1.15.');
+  return { ok: errors.length === 0, errors };
+}
+
+/** Resolve the raw palette the 3D avatar builder needs. */
+export function resolveAvatarPalette(avatar) {
+  const body = find(APPEARANCE_OPTIONS.bodyTypes, avatar.bodyType) || APPEARANCE_OPTIONS.bodyTypes[0];
+  const skin = find(APPEARANCE_OPTIONS.skinTones, avatar.skin) || APPEARANCE_OPTIONS.skinTones[0];
+  const hair = find(APPEARANCE_OPTIONS.hairStyles, avatar.hair) || APPEARANCE_OPTIONS.hairStyles[0];
+  const hairColor = find(APPEARANCE_OPTIONS.hairColors, avatar.hairColor) || APPEARANCE_OPTIONS.hairColors[0];
+  const outfit = find(APPEARANCE_OPTIONS.outfits, avatar.outfit) || APPEARANCE_OPTIONS.outfits[0];
+  const accessory = find(APPEARANCE_OPTIONS.accessories, avatar.accessory) || APPEARANCE_OPTIONS.accessories[0];
+  return {
+    body,
+    skin,
+    hair,
+    hairColor,
+    outfit,
+    accessory,
+    height: Number(body.height) * (Number(avatar.heightScale) || 1),
+    build: Number(body.build) * (Number(avatar.buildScale) || 1),
+    accent: avatar.accent || outfit.accent,
+  };
+}
+
+/**
+ * Create the career-start profile. Background effects are applied exactly once
+ * and clamped so no combination can start with negative cash or energy.
+ */
+export function createPlayerProfile({ avatar, backgroundId, careerId, now = Date.now() } = {}) {
+  const check = validateAvatarConfig(avatar);
+  if (!check.ok) return { ok: false, errors: check.errors };
+  const career = careerById(careerId);
+  if (!career) return { ok: false, errors: ['Choose a career.'] };
+  const background = backgroundById(backgroundId);
+  if (!background) return { ok: false, errors: ['Choose a background.'] };
+
+  const effects = background.effects || {};
+  const skills = { ...career.startingSkills };
+  if (effects.skill && skills[effects.skill] != null) skills[effects.skill] += 2;
+
+  const profile = {
+    id: `profile-${now.toString(36)}`,
+    name: String(avatar.name).trim(),
+    avatar: { ...avatar, name: String(avatar.name).trim() },
+    backgroundId: background.id,
+    careerId: career.id,
+    careerLabel: career.label,
+    districtId: background.district,
+    cash: Math.max(0, career.startingCash + (effects.cash || 0)),
+    energy: Math.min(100, 70 + (effects.energy || 0)),
+    reputation: Math.max(0, career.startingReputation + (effects.reputation || 0)),
+    xp: 0,
+    skills,
+    contacts: 2 + (effects.contacts || 0),
+    vehicles: [],
+    ownedProperty: null,
+    releases: [],
+    createdAt: now,
+    day: 1,
+    hour: 23,
+  };
+  return { ok: true, profile, career, background };
+}
+
+export const LEVEL_THRESHOLDS = [0, 300, 700, 1200, 1800, 2500, 3400, 4400, 5600, 7000, 8600];
+
+export function levelForXp(xp) {
+  const value = Math.max(0, Number(xp) || 0);
+  let level = 1;
+  for (let index = 0; index < LEVEL_THRESHOLDS.length; index += 1) {
+    if (value >= LEVEL_THRESHOLDS[index]) level = index + 1;
+  }
+  const floor = LEVEL_THRESHOLDS[level - 1];
+  const ceiling = LEVEL_THRESHOLDS[level] ?? floor + 2000;
+  return {
+    level,
+    title: careerRank(level),
+    xp: value,
+    floor,
+    ceiling,
+    intoLevel: value - floor,
+    needed: ceiling - floor,
+    percent: Math.min(100, Math.round(((value - floor) / Math.max(ceiling - floor, 1)) * 100)),
+  };
+}
+
+export function careerRank(level) {
+  const ranks = ['Unknown', 'Open Mic', 'Local Feature', 'Session Player', 'Room Holder', 'Headliner', 'City Sound', 'Name in Lights', 'Meridian Signature'];
+  return ranks[Math.min(Math.max(level - 1, 0), ranks.length - 1)];
+}
+
+export const CAREER_OPTIONS = CAREERS;
+export const BACKGROUND_OPTIONS = BACKGROUNDS;
+export const APPEARANCE = APPEARANCE_OPTIONS;

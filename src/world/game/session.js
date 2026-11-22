@@ -1,0 +1,1112 @@
+/**
+ * TGG World playable session.
+ *
+ * Owns the scene, the player, the van, the mission state machine and the
+ * camera. Mission progression only advances through `dispatchMissionEvent`,
+ * so the runtime cannot skip an objective.
+ */
+import * as THREE from 'three';
+import { createEngine } from './engine.js';
+import { buildAirport } from './airport.js';
+import { buildStudio } from './studio.js';
+import { buildDistrict } from './city.js';
+import { createTraffic } from './traffic.js';
+import { animateAvatar, castAvatarConfig, makeAvatar, makeVan } from './meshes.js';
+import { mountSequencer } from './sequencer.js';
+import { createVehicleState, resolveObstacles, speedKmh, stepVehicle, withinRadius, clampToBounds } from '../driving.js';
+import { createMissionRun, currentStep, dispatchMissionEvent, objectiveProgress } from '../mission-state.js';
+import { missionById, sceneById, MISSIONS } from '../data/story.js';
+import { characterById, CHARACTERS } from '../data/cast.js';
+
+const PLAYER_RADIUS = 0.42;
+const VAN_RADIUS = 1.45;
+const HOLD_SECONDS = 1.15;
+const PAR_SECONDS = 480;
+const SCENE_FOR_MISSION = {
+  'm1-02-the-room': 'scene-studio',
+  'm1-03-play-it-for-the-city': 'scene-district',
+};
+
+function distance(a, b) {
+  return Math.hypot(a.x - b.x, a.z - b.z);
+}
+
+function speakerName(id) {
+  if (!id) return 'You';
+  return characterById(id)?.name || 'Unknown';
+}
+
+export function createSession({ container, hud, audio, save, callbacks = {} }) {
+  const engine = createEngine({
+    container,
+    profile: save?.settings?.profile === 'auto' ? 'auto' : save?.settings?.profile || 'auto',
+    timeOfDay: save?.settings?.timeOfDay || 'night',
+    onFrame: (frame) => tick(frame),
+  });
+
+  let sceneInfo = null;
+  let mission = null;
+  let run = null;
+  let currentMissionId = null;
+  let playerMesh = null;
+  let player = { x: 0, z: 0, heading: 0, speed: 0 };
+  let vanMesh = null;
+  let vanState = createVehicleState();
+  let npcs = [];
+  let mode = 'foot';
+  let orbitYaw = 0;
+  let orbitPitch = 0.22;
+  let cameraDistance = 5.4;
+  let cameraPosition = new THREE.Vector3(0, 4, 8);
+  let cameraTarget = new THREE.Vector3(0, 1.2, 0);
+  let keys = new Set();
+  let elapsed = 0;
+  let missionElapsed = 0;
+  let holdProgress = 0;
+  let interactPressed = false;
+  let interactHeld = false;
+  let keyInteractHeld = false;
+  let touchInteractLatch = false;
+  let dragging = false;
+  let lastPointer = { x: 0, y: 0 };
+  let sequencerOpen = false;
+  let completed = false;
+  let hudAccumulator = 0;
+  let breathing = 0;
+  let lastPrompt = '';
+  let introShown = false;
+  let cargoDialogueShown = false;
+  let studioDialogueShown = false;
+  let districtDialogueShown = false;
+  let payDialogueShown = false;
+  let traffic = null;
+  let discovered = new Set();
+  let tutorialStage = 0;
+  let destroyed = false;
+  const clock = new THREE.Clock();
+  const reducedMotion = !!save?.settings?.reducedMotion;
+  const handlers = [];
+
+  function listen(target, event, fn, options) {
+    target.addEventListener(event, fn, options);
+    handlers.push([target, event, fn, options]);
+  }
+
+  function unbind() {
+    handlers.forEach(([target, event, fn, options]) => target.removeEventListener(event, fn, options));
+    handlers.length = 0;
+  }
+
+  function isTyping(target) {
+    return ['INPUT', 'TEXTAREA', 'SELECT'].includes(target?.tagName) || target?.isContentEditable;
+  }
+
+  // ---------------------------------------------------------------- scene ---
+
+  function clearScene() {
+    if (traffic) {
+      traffic.dispose();
+      traffic = null;
+    }
+    if (sceneInfo?.root) {
+      engine.scene.remove(sceneInfo.root);
+      engine.disposeScene(sceneInfo.root);
+    }
+    sceneInfo = null;
+    npcs = [];
+    vanMesh = null;
+    playerMesh = null;
+  }
+
+  function spawnPlayer(config) {
+    playerMesh = makeAvatar(config, { scale: 1 });
+    playerMesh.traverse((node) => {
+      if (node.isMesh) {
+        node.castShadow = !engine.settings.shadows ? false : true;
+      }
+    });
+    engine.scene.add(playerMesh);
+    player = { x: sceneInfo.spawn.x, z: sceneInfo.spawn.z, heading: sceneInfo.spawn.heading, speed: 0 };
+    playerMesh.position.set(player.x, 0, player.z);
+    playerMesh.rotation.y = player.heading;
+  }
+
+  function spawnNpcs() {
+    npcs = (sceneInfo.npcs || []).map((npc) => {
+      const character = characterById(npc.id) || CHARACTERS[0];
+      const mesh = makeAvatar(castAvatarConfig(character), { scale: 0.98 });
+      mesh.position.set(npc.position.x, 0, npc.position.z);
+      mesh.rotation.y = npc.heading || 0;
+      engine.scene.add(mesh);
+      return { data: npc, mesh, character, baseY: 0 };
+    });
+  }
+
+  function defaultFraming(sceneId) {
+    const cinematic = engine.profile === 'pc';
+    if (sceneId === 'scene-studio') return { distance: 5, pitch: 0.22, yaw: 0 };
+    if (sceneId === 'scene-district') {
+      return { distance: cinematic ? 7.4 : 5.8, pitch: cinematic ? 0.1 : 0.17, yaw: cinematic ? -0.16 : 0 };
+    }
+    return { distance: cinematic ? 6.8 : 5.4, pitch: cinematic ? 0.1 : 0.17, yaw: cinematic ? 0.2 : 0 };
+  }
+
+  function loadScene(sceneId, missionId, { fromChoice = null } = {}) {
+    clearScene();
+    completed = false;
+    holdProgress = 0;
+    introShown = false;
+    cargoDialogueShown = false;
+    studioDialogueShown = false;
+    districtDialogueShown = false;
+    payDialogueShown = false;
+    discovered = new Set();
+    tutorialStage = 0;
+    mode = 'foot';
+    const framing = defaultFraming(sceneId);
+    orbitYaw = framing.yaw;
+    orbitPitch = framing.pitch;
+    cameraDistance = framing.distance;
+
+    if (sceneId === 'scene-studio') {
+      sceneInfo = buildStudio({ settings: engine.settings });
+    } else if (sceneId === 'scene-district') {
+      sceneInfo = buildDistrict({ settings: engine.settings });
+    } else {
+      sceneInfo = buildAirport({ settings: engine.settings });
+    }
+    engine.scene.add(sceneInfo.root);
+    engine.scene.fog.far = engine.settings.drawDistance;
+    if (sceneInfo.traffic) {
+      traffic = createTraffic({
+        scene: engine.scene,
+        lanes: sceneInfo.traffic.lanes,
+        routes: sceneInfo.traffic.routes,
+        density: sceneInfo.traffic.density ?? engine.settings.propDensity,
+      });
+    }
+
+    if (sceneInfo.vanSpawn) {
+      vanMesh = makeVan();
+      vanMesh.position.set(sceneInfo.vanSpawn.x, 0, sceneInfo.vanSpawn.z);
+      vanMesh.rotation.y = sceneInfo.vanSpawn.heading;
+      vanMesh.traverse((node) => {
+        if (node.isMesh) node.castShadow = !!engine.settings.shadows;
+      });
+      engine.scene.add(vanMesh);
+      vanState = createVehicleState({
+        x: sceneInfo.vanSpawn.x,
+        z: sceneInfo.vanSpawn.z,
+        heading: sceneInfo.vanSpawn.heading,
+      });
+    }
+
+    spawnPlayer(save.profile.avatar);
+    spawnNpcs();
+
+    mission = missionById(missionId);
+    currentMissionId = missionId;
+    const created = createMissionRun({ missionId, now: Date.now() });
+    run = created.run;
+    missionElapsed = 0;
+    if (fromChoice) run = { ...run, choiceId: fromChoice, branchId: fromChoice };
+    hud.setMission(mission, run);
+    hud.setSave(save);
+    hud.setMissions(MISSIONS);
+    hud.setContacts(
+      ['maya-osei', 'tariq-vaughn', 'marisol-vega', 'zara-kade']
+        .map((id) => characterById(id))
+        .filter(Boolean)
+        .map((character) => ({ name: character.name, role: character.role })),
+    );
+    hud.setTimer(0, mission?.timeLimitSeconds || PAR_SECONDS);
+    drawMap();
+    if (sceneId === 'scene-studio') {
+      hud.showTutorial('WASD to walk. Approach Maya, then press E to talk.', 7);
+    } else if (sceneId === 'scene-district') {
+      hud.showTutorial('Walk to the van (WASD, Shift to run) · E to get in · drive to The Neon Room', 8);
+    } else {
+      hud.showTutorial('WASD / arrows to walk · drag to look · E to interact', 7);
+    }
+    audio.startAmbience({ city: sceneId !== 'scene-studio' });
+    if (sceneId === 'scene-airport' && !introShown) {
+      introShown = true;
+      playIntroDialogue();
+    }
+    placeRings();
+  }
+
+  function placeRings() {
+    if (!sceneInfo?.rings) return;
+    const step = currentStep(run)?.objectiveId;
+    const rings = sceneInfo.rings;
+    if (rings.pickup) rings.pickup.visible = ['drive-cargo', 'load-cargo'].includes(step);
+    if (rings.delivery) rings.delivery.visible = ['deliver-studio', 'unload-cargo'].includes(step);
+    if (rings.crate) rings.crate.visible = step === 'load-cargo';
+    if (rings.venue) rings.venue.visible = ['reach-neon-room', 'meet-zara-kade'].includes(step);
+    if (rings.booth) rings.booth.visible = ['check-booth', 'play-live-set'].includes(step);
+  }
+
+  async function playIntroDialogue() {
+    const scene = sceneById('sc-air-01');
+    if (!scene) return;
+    const lines = scene.dialogue.map((line) => ({
+      speakerId: line.speakerId,
+      speaker: speakerName(line.speakerId),
+      line: line.line,
+    }));
+    const branch = scene.branches?.[0] || null;
+    const choice = await hud.playDialogue({ lines, branch, speakerFor: speakerName });
+    if (choice) dispatch({ type: 'choose', choiceId: choice });
+    dispatch({ type: 'dialogue-complete' });
+    hud.showTutorial('Find the cargo van at curb 3. Press E beside it to drive.', 7);
+  }
+
+  function sceneLabel() {
+    if (currentMissionId === 'm1-03-play-it-for-the-city') return 'Midtown';
+    if (currentMissionId === 'm1-02-the-room') return 'Studio Row';
+    return 'The Runway';
+  }
+
+  function objectiveMarker() {
+    const step = currentStep(run)?.objectiveId;
+    if (!sceneInfo?.triggers) return null;
+    const targets = {
+      'reach-neon-room': sceneInfo.triggers.venue,
+      'meet-zara-kade': sceneInfo.triggers.venue,
+      'check-booth': sceneInfo.triggers.soundcheck,
+      'play-live-set': sceneInfo.triggers.booth,
+      'collect-pay': sceneInfo.triggers.venue,
+      'drive-cargo': sceneInfo.triggers.pickup,
+      'load-cargo': sceneInfo.triggers.pickup,
+      'deliver-studio': sceneInfo.triggers.delivery,
+      'unload-cargo': sceneInfo.triggers.delivery,
+    };
+    return targets[step] || null;
+  }
+
+  function drawMap() {
+    if (!sceneInfo?.map) return;
+    hud.drawMinimap({
+      map: sceneInfo.map,
+      player,
+      van: mode === 'vehicle' ? vanState : null,
+      mission: mission?.title,
+      scene: sceneLabel(),
+      heading: player.heading,
+      markers: sceneInfo.map.markers || [],
+      objective: objectiveMarker(),
+    });
+  }
+
+  // -------------------------------------------------------------- mission ---
+
+  function dispatch(event) {
+    if (!run || completed) return { ok: false };
+    const result = dispatchMissionEvent(run, { ...event, elapsed: missionElapsed, at: Date.now() });
+    if (!result.ok) {
+      if (event.type !== 'arrive-pickup' && event.type !== 'arrive-delivery') {
+        console.info('[TGG World] mission event rejected:', result.reason);
+      }
+      return result;
+    }
+    run = result.run;
+    hud.setMission(mission, run);
+    placeRings();
+    (result.dialogue || []).forEach((entry) => {
+      if (entry.type === 'objective') {
+        hud.showToast(`Objective: ${entry.label}`, 3.4);
+        audio.blip(740, 0.09, 'triangle', 0.1);
+      }
+    });
+    if (result.complete) finishMission(result.rewards);
+    return result;
+  }
+
+  function finishMission(rewards) {
+    completed = true;
+    hud.setPrompt(null);
+    audio.success();
+    audio.stopEngine();
+    const updated = callbacks.onMissionComplete?.({
+      missionId: currentMissionId,
+      rewards,
+      run,
+      choiceId: run.choiceId,
+    });
+    if (updated) {
+      save = updated;
+      hud.setSave(save);
+    }
+    const variants = {
+      'm1-01-deadline-gate-9': {
+        subtitle: 'The crate is in the room. Maya has one hour and an empty session — and she is looking at you.',
+        rows: ['Studio 808 unlocked', 'Cargo van acquired', 'Maya storyline started'],
+        primaryLabel: 'Enter Studio 808',
+        onPrimary: () => callbacks.onContinueStory?.('m1-02-the-room'),
+      },
+      'm1-02-the-room': {
+        subtitle: 'The session is saved. Maya did not delete it. The city has not heard it yet.',
+        rows: ['Session saved as a master', 'Zara Kade is waiting in Midtown', 'Next: Play It for the City'],
+        primaryLabel: 'Drive into Midtown',
+        onPrimary: () => callbacks.onContinueStory?.('m1-03-play-it-for-the-city'),
+      },
+      'm1-03-play-it-for-the-city': {
+        subtitle: 'The room stayed past one. Zara has your number now, and so does everyone who was in it.',
+        rows: ['The Neon Room unlocked', 'Live set saved as a release', 'Midtown is open for business'],
+        primaryLabel: 'Back to the main menu',
+        onPrimary: () => callbacks.onExit?.(),
+        secondaryLabel: 'Replay the drive',
+        onSecondary: () => start('m1-03-play-it-for-the-city'),
+      },
+    };
+    const variant = variants[currentMissionId] || {
+      rows: [],
+      primaryLabel: 'Continue',
+      onPrimary: () => callbacks.onExit?.(),
+    };
+    hud.showComplete({
+      title: mission?.title || 'Mission complete',
+      subtitle: variant.subtitle,
+      rewards,
+      rows: variant.rows,
+      primaryLabel: variant.primaryLabel,
+      onPrimary: variant.onPrimary,
+      secondaryLabel: variant.secondaryLabel || 'Main menu',
+      onSecondary: variant.secondaryLabel ? variant.onSecondary : () => callbacks.onExit?.(),
+    });
+  }
+
+  // ---------------------------------------------------------------- input ---
+
+  function key(event, down) {
+    const code = event.key;
+    if (down && isTyping(event.target)) return;
+    if (down && (code === 'Escape' || code === 'Esc')) {
+      if (hud.dialogueOpen || sequencerOpen || hud.state.completeOpen) return;
+      hud.setPaused(!hud.paused);
+      event.preventDefault();
+      return;
+    }
+    if (down && (code === 'p' || code === 'P' || code === 'Tab')) {
+      if (sequencerOpen || hud.dialogueOpen) return;
+      hud.togglePhone();
+      event.preventDefault();
+      return;
+    }
+    if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' '].includes(code)) event.preventDefault();
+    if (code === 'e' || code === 'E' || code === 'f' || code === 'F') {
+      keyInteractHeld = down;
+      if (down) interactPressed = true;
+      return;
+    }
+    if (down) keys.add(code.toLowerCase());
+    else keys.delete(code.toLowerCase());
+  }
+
+  function pointerDown(event) {
+    audio.unlock();
+    if (event.button !== 0) return;
+    dragging = true;
+    lastPointer = { x: event.clientX, y: event.clientY };
+    engine.renderer.domElement.setPointerCapture?.(event.pointerId);
+  }
+  function pointerMove(event) {
+    if (!dragging) return;
+    const dx = event.clientX - lastPointer.x;
+    const dy = event.clientY - lastPointer.y;
+    lastPointer = { x: event.clientX, y: event.clientY };
+    orbitYaw -= dx * 0.005;
+    orbitPitch = Math.min(0.85, Math.max(-0.12, orbitPitch + dy * 0.003));
+  }
+  function pointerUp(event) {
+    dragging = false;
+    engine.renderer.domElement.releasePointerCapture?.(event.pointerId);
+  }
+  function wheel(event) {
+    event.preventDefault();
+    cameraDistance = Math.min(11, Math.max(2.6, cameraDistance + event.deltaY * 0.004));
+  }
+
+  listen(window, 'keydown', (event) => key(event, true));
+  listen(window, 'keyup', (event) => key(event, false));
+  listen(window, 'blur', () => {
+    keys.clear();
+    keyInteractHeld = false;
+    interactHeld = false;
+  });
+  listen(engine.renderer.domElement, 'pointerdown', pointerDown);
+  listen(engine.renderer.domElement, 'pointermove', pointerMove);
+  listen(engine.renderer.domElement, 'pointerup', pointerUp);
+  listen(engine.renderer.domElement, 'pointercancel', pointerUp);
+  listen(engine.renderer.domElement, 'wheel', wheel, { passive: false });
+
+  function inputVector() {
+    let x = 0;
+    let y = 0;
+    if (keys.has('w') || keys.has('arrowup')) y += 1;
+    if (keys.has('s') || keys.has('arrowdown')) y -= 1;
+    if (keys.has('a') || keys.has('arrowleft')) x -= 1;
+    if (keys.has('d') || keys.has('arrowright')) x += 1;
+    const touch = hud.touchState;
+    if (touch && (touch.x || touch.y)) {
+      x += touch.x;
+      // Stick up is negative; forward is positive.
+      y += -touch.y;
+    }
+    const gamepad = navigator.getGamepads?.()[0];
+    if (gamepad) {
+      const ax = gamepad.axes[0] || 0;
+      const ay = gamepad.axes[1] || 0;
+      if (Math.abs(ax) > 0.16) x += ax;
+      if (Math.abs(ay) > 0.16) y += -ay;
+    }
+    const touchInteract = !!hud.touchState.interact;
+    if (touchInteract && !touchInteractLatch) interactPressed = true;
+    touchInteractLatch = touchInteract;
+    interactHeld = keyInteractHeld || touchInteract || !!navigator.getGamepads?.()[0]?.buttons[0]?.pressed;
+    const length = Math.hypot(x, y);
+    if (length > 1) {
+      x /= length;
+      y /= length;
+    }
+    return { x, y };
+  }
+
+  // ------------------------------------------------------------- movement ---
+
+  function cameraHeading() {
+    return (mode === 'vehicle' ? vanState.heading : player.heading) + orbitYaw;
+  }
+
+  function updateFoot(delta) {
+    const input = inputVector();
+    const heading = cameraHeading();
+    const forwardX = Math.sin(heading);
+    const forwardZ = Math.cos(heading);
+    // Screen-right in a camera looking along +forward is world (-cos, +sin).
+    const rightX = -Math.cos(heading);
+    const rightZ = Math.sin(heading);
+    let moveX = forwardX * input.y + rightX * input.x;
+    let moveZ = forwardZ * input.y + rightZ * input.x;
+    const length = Math.hypot(moveX, moveZ);
+    const sprint = keys.has('shift') ? 1.65 : 1;
+    const maxSpeed = 3.5 * sprint;
+    if (length > 0.05) {
+      moveX /= length;
+      moveZ /= length;
+      player.heading = Math.atan2(moveX, moveZ);
+      player.speed = maxSpeed;
+      const next = resolveObstacles(
+        { x: player.x + moveX * maxSpeed * delta, z: player.z + moveZ * maxSpeed * delta, speed: maxSpeed },
+        sceneInfo.colliders,
+        PLAYER_RADIUS,
+      );
+      player.x = next.x;
+      player.z = next.z;
+      const bounds = sceneInfo.bounds;
+      if (bounds) {
+        player.x = Math.min(Math.max(player.x, bounds.minX), bounds.maxX);
+        player.z = Math.min(Math.max(player.z, bounds.minZ), bounds.maxZ);
+      }
+    } else {
+      player.speed = 0;
+    }
+    playerMesh.position.set(player.x, 0, player.z);
+    playerMesh.rotation.y = player.heading;
+    animateAvatar(playerMesh, { speed: player.speed, time: breathing, talking: false });
+  }
+
+  function updateVehicle(delta) {
+    const input = inputVector();
+    const handbrake = keys.has(' ') || hud.touchState.brake || keys.has('space');
+    const next = stepVehicle(
+      vanState,
+      {
+        throttle: mode === 'vehicle' ? input.y : 0,
+        // Screen-left steering is +heading in a camera looking down +z.
+        steer: -input.x,
+        brake: handbrake ? 1 : 0,
+        handbrake: false,
+      },
+      delta,
+    );
+    const resolved = resolveObstacles(next, sceneInfo.colliders, VAN_RADIUS);
+    const bounded = clampToBounds(resolved, sceneInfo.bounds);
+    vanState = bounded;
+    vanMesh.position.set(vanState.x, 0, vanState.z);
+    vanMesh.rotation.y = vanState.heading;
+    const headlight = vanMesh.userData.headlight;
+    if (headlight) headlight.intensity = engine.settings.shadows ? 900 : 450;
+    audio.engineSpeed(vanState.speed, true);
+  }
+
+  // --------------------------------------------------------------- camera ---
+
+  function updateCamera(delta, immediate = false) {
+    const heading = cameraHeading();
+    const isVehicle = mode === 'vehicle';
+    const targetPoint = new THREE.Vector3(
+      isVehicle ? vanState.x : player.x,
+      isVehicle ? 1.5 : 1.25,
+      isVehicle ? vanState.z : player.z,
+    );
+    const distance = isVehicle ? cameraDistance + 2.4 : cameraDistance;
+    const height = (isVehicle ? 3.2 : 2.1) + orbitPitch * (isVehicle ? 6 : 4.4);
+    const desired = new THREE.Vector3(
+      targetPoint.x - Math.sin(heading) * distance,
+      targetPoint.y + height,
+      targetPoint.z - Math.cos(heading) * distance,
+    );
+    const baseY = isVehicle ? 0 : 0;
+    desired.y = Math.max(0.8, Math.min(desired.y, (isVehicle ? 14 : 9) + baseY));
+    const smooth = immediate ? 1 : Math.min(1, delta * (isVehicle ? 5 : 7));
+    cameraPosition.lerp(desired, smooth);
+    cameraTarget.lerp(targetPoint, Math.min(1, delta * 9));
+    if (immediate) {
+      cameraPosition.copy(desired);
+      cameraTarget.copy(targetPoint);
+    }
+    engine.camera.position.copy(cameraPosition);
+    engine.camera.lookAt(cameraTarget);
+  }
+
+  // ------------------------------------------------------------- triggers ---
+
+  function nearestNpc(radius = 3.2) {
+    return npcs.find((npc) => distance(player, npc.data.position) <= radius) || null;
+  }
+
+  function setPrompt(text, progress) {
+    if (text !== lastPrompt) {
+      lastPrompt = text;
+      hud.setPrompt(text, progress ?? null);
+    } else {
+      hud.setPrompt(text, progress ?? null);
+    }
+  }
+
+  function airportObjectives(delta) {
+    const step = currentStep(run)?.objectiveId;
+    if (!step) return;
+    if (mode === 'foot' && step === 'reach-van' && vanState && distance(player, vanState) <= 4.4) {
+      setPrompt('Press E to drive the cargo van');
+      if (interactPressed) {
+        mode = 'vehicle';
+        orbitYaw = 0;
+        cameraDistance = 5.8;
+        audio.door();
+        audio.startEngine();
+        dispatch({ type: 'enter-vehicle' });
+        hud.showTutorial('W/S or ↑/↓ accelerate and reverse · A/D steer · Space brake · E to get out', 7);
+      }
+      return;
+    }
+    if (mode === 'vehicle' && distance(player, vanState) > 3) {
+      player.x = vanState.x;
+      player.z = vanState.z;
+      player.heading = vanState.heading;
+    }
+    if (step === 'drive-cargo') {
+      setPrompt(null);
+      if (withinRadius(vanState, sceneInfo.triggers.pickup, sceneInfo.triggers.pickup.radius)) {
+        dispatch({ type: 'arrive-pickup' });
+        audio.blip(520, 0.12, 'triangle', 0.12);
+        if (!cargoDialogueShown) {
+          cargoDialogueShown = true;
+          const scene = sceneById('sc-air-03');
+          scene?.dialogue.forEach((line, index) => {
+            setTimeout(() => hud.showSubtitle(speakerName(line.speakerId), line.line, Math.max(2.4, line.timing)), index * 2400);
+          });
+        }
+      }
+      return;
+    }
+    if (step === 'load-cargo') {
+      const nearCrate = distance(vanState, { x: -53.5, z: 53 }) < 7.2;
+      if (!nearCrate) {
+        setPrompt('Park at cargo shed bay 2, beside crate 808');
+        holdProgress = 0;
+        return;
+      }
+      if (Math.abs(vanState.speed) > 2.5) {
+        setPrompt('Stop the van to load the crate');
+        holdProgress = 0;
+        return;
+      }
+      setPrompt('Hold E to load crate 808', holdProgress);
+      if (interactHeld) {
+        holdProgress += delta / HOLD_SECONDS;
+        audio.engineSpeed(0, true);
+        if (holdProgress >= 1) {
+          holdProgress = 0;
+          audio.cargoLatch();
+          sceneInfo.crate.visible = false;
+          dispatch({ type: 'cargo-loaded' });
+          hud.showTutorial('Crate loaded. Drive east, across the river bridge, to Studio 808 loading bay.', 7);
+        }
+      } else {
+        holdProgress = Math.max(0, holdProgress - delta * 1.4);
+      }
+      return;
+    }
+    if (step === 'deliver-studio') {
+      setPrompt(null);
+      if (withinRadius(vanState, sceneInfo.triggers.delivery, sceneInfo.triggers.delivery.radius)) {
+        dispatch({ type: 'arrive-delivery' });
+        audio.blip(620, 0.12, 'triangle', 0.12);
+        if (!studioDialogueShown) {
+          studioDialogueShown = true;
+          const scene = sceneById('sc-air-05');
+          scene?.dialogue.forEach((line, index) => {
+            setTimeout(() => hud.showSubtitle(speakerName(line.speakerId), line.line, Math.max(2.4, line.timing)), index * 2800);
+          });
+        }
+      }
+      return;
+    }
+    if (step === 'unload-cargo') {
+      const nearBay = withinRadius(vanState, sceneInfo.triggers.delivery, sceneInfo.triggers.delivery.radius + 2);
+      if (!nearBay) {
+        setPrompt('Reach Studio 808 loading bay');
+        return;
+      }
+      if (Math.abs(vanState.speed) > 2.5) {
+        setPrompt('Stop the van to unload');
+        holdProgress = 0;
+        return;
+      }
+      setPrompt('Hold E to unload crate 808', holdProgress);
+      if (interactHeld) {
+        holdProgress += delta / HOLD_SECONDS;
+        if (holdProgress >= 1) {
+          holdProgress = 0;
+          audio.cargoLatch();
+          dispatch({ type: 'cargo-unloaded' });
+        }
+      } else {
+        holdProgress = Math.max(0, holdProgress - delta * 1.4);
+      }
+      return;
+    }
+    if (mode === 'vehicle' && Math.abs(vanState.speed) < 2) {
+      setPrompt('Press E to get out');
+      if (interactPressed) exitVehicle();
+      return;
+    }
+    setPrompt(null);
+  }
+
+  function enterVehicle() {
+    mode = 'vehicle';
+    orbitYaw = 0;
+    cameraDistance = engine.profile === 'pc' ? 7.2 : 6.0;
+    audio.door();
+    audio.startEngine();
+  }
+
+  function exitVehicle() {
+    mode = 'foot';
+    audio.door();
+    audio.stopEngine();
+    cameraDistance = defaultFraming(SCENE_FOR_MISSION[currentMissionId] || 'scene-airport').distance;
+    // Step out on the kerb side, then resolve against the nearest wall.
+    const exitX = vanState.x - Math.cos(vanState.heading) * 2.6;
+    const exitZ = vanState.z + Math.sin(vanState.heading) * 2.6;
+    const resolved = resolveObstacles({ x: exitX, z: exitZ, speed: 0 }, sceneInfo.colliders, PLAYER_RADIUS);
+    player = { ...player, x: resolved.x, z: resolved.z, heading: vanState.heading, speed: 0 };
+  }
+
+  function syncPlayerToVan() {
+    if (mode !== 'vehicle') return;
+    player.x = vanState.x;
+    player.z = vanState.z;
+    player.heading = vanState.heading;
+  }
+
+  function districtObjectives(delta) {
+    const step = currentStep(run)?.objectiveId;
+    if (!step) return;
+    syncPlayerToVan();
+
+    if (step === 'get-in-van') {
+      if (mode === 'vehicle') {
+        dispatch({ type: 'enter-vehicle' });
+        hud.showTutorial('W/S or ↑/↓ drive · A/D steer · Space brake · E to get out', 7);
+        return;
+      }
+      if (distance(player, vanState) <= 4.6) {
+        setPrompt('Press E to drive the cargo van');
+        if (interactPressed) {
+          enterVehicle();
+          dispatch({ type: 'enter-vehicle' });
+          hud.showTutorial('East on Studio Row, then north on East End. Watch the lights.', 7);
+        }
+      } else {
+        setPrompt('Walk to the cargo van on the Studio Row curb');
+      }
+      return;
+    }
+
+    if (step === 'reach-neon-room') {
+      if (mode === 'vehicle') {
+        const venue = sceneInfo.triggers.venue;
+        const arrived = withinRadius(vanState, venue, venue.radius);
+        setPrompt(arrived ? null : `The Neon Room · ${Math.round(distance(vanState, venue))} m`);
+        if (arrived) {
+          dispatch({ type: 'arrive-venue' });
+          audio.blip(620, 0.12, 'triangle', 0.12);
+          hud.showTutorial('Park under the marquee. Press E to get out and find Zara.', 7);
+        }
+      } else {
+        setPrompt('Get back in the van to reach The Neon Room');
+      }
+      return;
+    }
+
+    if (mode === 'vehicle') {
+      const stopped = Math.abs(vanState.speed) < 1.5;
+      setPrompt(stopped ? 'Press E to get out' : 'Stop the van to get out');
+      if (stopped && interactPressed) exitVehicle();
+      return;
+    }
+
+    if (step === 'meet-zara-kade') {
+      const zara = npcs.find((npc) => npc.data.id === 'zara-kade');
+      if (zara && distance(player, zara.data.position) <= 3.6) {
+        setPrompt('Press E to talk to Zara');
+        if (interactPressed) talkToZara();
+      } else {
+        setPrompt('Find Zara outside The Neon Room');
+      }
+      return;
+    }
+
+    if (step === 'check-booth') {
+      const point = sceneInfo.triggers.soundcheck;
+      if (distance(player, point) <= point.radius) {
+        setPrompt('Hold E to run the line check', holdProgress);
+        if (interactHeld) {
+          holdProgress += delta / HOLD_SECONDS;
+          audio.engineSpeed(0, true);
+          if (holdProgress >= 1) {
+            holdProgress = 0;
+            audio.blip(520, 0.12, 'triangle', 0.1);
+            dispatch({ type: 'soundcheck-done' });
+            hud.showTutorial('The desk holds. Work the booth and play the set.', 7);
+          }
+        } else {
+          holdProgress = Math.max(0, holdProgress - delta * 1.4);
+        }
+      } else {
+        setPrompt('The stage door is on the alley side of The Neon Room');
+      }
+      return;
+    }
+
+    if (step === 'play-live-set') {
+      const point = sceneInfo.triggers.booth;
+      if (distance(player, point) <= point.radius) {
+        setPrompt('Press E to play the set');
+        if (interactPressed) openSequencer({ live: true });
+      } else {
+        setPrompt('Go to the booth at the stage door');
+      }
+      return;
+    }
+
+    if (step === 'collect-pay') {
+      const zara = npcs.find((npc) => npc.data.id === 'zara-kade');
+      if (zara && distance(player, zara.data.position) <= 3.6) {
+        setPrompt('Press E to collect your guarantee');
+        if (interactPressed) collectPay();
+      } else {
+        setPrompt('Find Zara under the marquee');
+      }
+      return;
+    }
+    setPrompt(null);
+  }
+
+  async function talkToZara() {
+    if (districtDialogueShown || !run) return;
+    districtDialogueShown = true;
+    const scene = sceneById('sc-district-01');
+    if (!scene) return;
+    const choice = await hud.playDialogue({
+      lines: scene.dialogue.map((line) => ({ ...line })),
+      branch: scene.branches?.[0] || null,
+      speakerFor: speakerName,
+    });
+    if (choice) dispatch({ type: 'choose', choiceId: choice });
+    dispatch({ type: 'dialogue-complete' });
+    hud.showTutorial('Line check at the stage door, then play the set.', 7);
+  }
+
+  async function collectPay() {
+    if (payDialogueShown || !run) return;
+    payDialogueShown = true;
+    await hud.playDialogue({
+      lines: [
+        { speakerId: 'zara-kade', line: 'Nine hundred, cash. Nobody counted the door but me, and I counted twice.' },
+        { speakerId: 'zara-kade', line: 'Same slot next month. Bring something nobody has heard yet.' },
+      ],
+      speakerFor: speakerName,
+    });
+    dispatch({ type: 'pay-collected' });
+  }
+
+  function discoverLandmarks() {
+    if (!sceneInfo?.landmarks) return;
+    sceneInfo.landmarks.forEach((landmark) => {
+      if (discovered.has(landmark.id)) return;
+      if (distance(player, landmark.entrance) > 9) return;
+      discovered.add(landmark.id);
+      hud.showToast(`${landmark.name} — ${landmark.opportunity}`, 4.6);
+      audio.blip(680, 0.08, 'sine', 0.08);
+    });
+  }
+
+  function studioObjectives() {
+    const step = currentStep(run)?.objectiveId;
+    if (!step) return;
+    if (step === 'enter-studio') {
+      if (player.z > sceneInfo.spawn.z + 2.2) {
+        dispatch({ type: 'enter-studio' });
+        hud.showTutorial('Maya is at the console. Walk over and press E to talk.', 7);
+      }
+      return;
+    }
+    if (step === 'meet-maya') {
+      const maya = nearestNpc(3.4);
+      if (maya && distance(player, maya.data.position) < 3.4) {
+        setPrompt('Press E to talk to Maya');
+        if (interactPressed) {
+          talkToMaya();
+        }
+      } else {
+        setPrompt(null);
+      }
+      return;
+    }
+    if (step === 'build-loop' || step === 'play-for-maya' || step === 'save-session') {
+      const consolePoint = sceneInfo.console;
+      if (distance(player, consolePoint) <= consolePoint.radius) {
+        setPrompt('Press E to work the console');
+        if (interactPressed) openSequencer();
+      } else {
+        setPrompt('Go to the console to build the session');
+      }
+      return;
+    }
+    setPrompt(null);
+  }
+
+  async function talkToMaya() {
+    if (studioDialogueShown || !run) return;
+    studioDialogueShown = true;
+    const scene = sceneById('sc-studio-01');
+    const choice = await hud.playDialogue({
+      lines: scene.dialogue.map((line) => ({ ...line })),
+      branch: scene.branches?.[0] || null,
+      speakerFor: speakerName,
+    });
+    if (choice) dispatch({ type: 'choose', choiceId: choice });
+    dispatch({ type: 'dialogue-complete' });
+    hud.showTutorial('Open the console and program the eight-bar loop.', 7);
+  }
+
+  function openSequencer({ live = false } = {}) {
+    if (sequencerOpen || completed) return;
+    sequencerOpen = true;
+    const previous = save.releases?.[save.releases.length - 1];
+    const initial = live
+      ? { pattern: previous?.pattern || null, bpm: previous?.bpm || 100, title: 'Neon Room — Live Set' }
+      : previous
+        ? { pattern: previous.pattern, bpm: previous.bpm, title: previous.title }
+        : null;
+    const sequencer = mountSequencer({
+      root: hud.overlayRoot || container,
+      audio,
+      initial,
+      venue: live ? 'THE NEON ROOM · 8TH STREET' : 'STUDIO 808 · CONTROL ROOM',
+      heading: live ? 'Midnight Set' : 'The Room',
+      defaultTitle: live ? 'Neon Room — Live Set' : 'Room 808 — Take 1',
+      reviewLabel: live ? 'Play to the room' : 'Play for Maya',
+      saveLabel: live ? 'Close the set' : 'Save session',
+      onSave: (payload) => {
+        callbacks.onRelease?.(live ? { ...payload, title: payload.title || 'Neon Room — Live Set' } : payload);
+        sequencerOpen = false;
+        if (live) {
+          dispatch({ type: 'set-complete' });
+          hud.showToast('Set closed. The room stayed past one.', 4);
+        } else {
+          ['loop-built', 'loop-played', 'session-saved'].forEach((type) => dispatch({ type }));
+        }
+      },
+      onClose: () => {
+        sequencerOpen = false;
+        engine.renderer.domElement.focus?.();
+      },
+    });
+    sequencer.onReview((result) => {
+      if (live) {
+        hud.showToast(
+          result.approved ? 'The room moves. Zara stops writing on the clipboard.' : 'Half the room is still talking. Play through it.',
+          4,
+        );
+        return;
+      }
+      if (result.approved) hud.showToast('Maya nods. That is as close to praise as this room gets.', 4);
+      else hud.showToast('“It’s a start. Make me care about bar five.”', 4);
+    });
+  }
+
+  // ----------------------------------------------------------------- tick ---
+
+  function tick({ delta, elapsed: engineElapsed }) {
+    if (destroyed) return;
+    breathing = engineElapsed;
+    const blocked = hud.dialogueOpen || hud.paused || hud.phoneOpen || sequencerOpen || completed || hud.state.completeOpen;
+    npcs.forEach((npc, index) => {
+      animateAvatar(npc.mesh, { speed: 0, time: engineElapsed + index * 1.7, talking: false });
+    });
+    if (sceneInfo?.rings) {
+      const pulse = reducedMotion ? 1 : 1 + Math.sin(engineElapsed * 2.4) * 0.06;
+      Object.values(sceneInfo.rings).forEach((ring) => {
+        ring.scale.setScalar(pulse);
+        const glow = ring.userData.pulse;
+        if (glow && !reducedMotion) glow.beam.material.opacity = 0.04 + Math.abs(Math.sin(engineElapsed * 1.6)) * 0.05;
+      });
+    }
+    if (blocked) {
+      updateCamera(delta);
+      return;
+    }
+
+    elapsed += delta;
+    if (run?.status === 'active') missionElapsed += delta;
+    hudAccumulator += delta;
+    if (hudAccumulator > 0.2) {
+      hudAccumulator = 0;
+      hud.setTimer(missionElapsed, mission?.timeLimitSeconds || PAR_SECONDS);
+      if (mission && run) hud.setMission(mission, run);
+      drawMap();
+    }
+
+    if (mode === 'foot') updateFoot(delta);
+    else updateVehicle(delta);
+    if (currentMissionId === 'm1-02-the-room') studioObjectives(delta);
+    else if (currentMissionId === 'm1-03-play-it-for-the-city') districtObjectives(delta);
+    else airportObjectives(delta);
+    traffic?.update(delta);
+    discoverLandmarks();
+    updateCamera(delta);
+
+    if (tutorialStage === 0 && missionElapsed > 1.2 && currentMissionId === 'm1-01-deadline-gate-9') {
+      tutorialStage = 1;
+      hud.showTutorial('Hold Shift to sprint. Press P for your phone.', 5);
+    }
+    interactPressed = false;
+  }
+
+  // ------------------------------------------------------------------ api ---
+
+  function start(missionId) {
+    loadScene(SCENE_FOR_MISSION[missionId] || 'scene-airport', missionId);
+    updateCamera(1 / 60, true);
+    engine.renderer.domElement.focus?.();
+    return { missionId };
+  }
+
+  function restart(missionId = currentMissionId) {
+    return start(missionId);
+  }
+
+  function destroy() {
+    destroyed = true;
+    unbind();
+    audio.stopEngine();
+    audio.stopAmbience();
+    clearScene();
+    engine.stop();
+  }
+
+  return {
+    start,
+    restart,
+    destroy,
+    applyProfile(profileId) {
+      engine.applyProfile?.(profileId);
+      hud.showToast(`Graphics profile: ${profileId === 'mobile' ? 'Mobile performance' : profileId === 'pc' ? 'PC cinematic' : 'Auto'}.`, 3);
+    },
+    setTimeOfDay(mode) {
+      const applied = engine.applyTimeOfDay?.(mode);
+      hud.showToast(`Time of day: ${applied?.label || 'Night'}.`, 2.6);
+    },
+    setSettings(patch) {
+      if (patch.profile) this.applyProfile(patch.profile);
+    },
+    get missionId() {
+      return currentMissionId;
+    },
+    get objective() {
+      return currentStep(run)?.objectiveId || null;
+    },
+    get progress() {
+      return objectiveProgress(run);
+    },
+    get sceneName() {
+      if (currentMissionId === 'm1-02-the-room') return 'studio';
+      if (currentMissionId === 'm1-03-play-it-for-the-city') return 'district';
+      return 'airport';
+    },
+    get inputState() {
+      return { held: interactHeld, key: keyInteractHeld, touch: !!hud.touchState.interact };
+    },
+    /** QA hook: force the mission forward as if the player acted. */
+    debugDispatch(type) {
+      return dispatch({ type });
+    },
+    debugTeleport(x, z) {
+      player.x = x;
+      player.z = z;
+      if (mode === 'vehicle') {
+        vanState = { ...vanState, x, z, speed: 0 };
+        vanMesh.position.set(x, 0, z);
+      } else {
+        playerMesh.position.set(x, 0, z);
+      }
+    },
+    debugEnterVehicle() {
+      mode = 'vehicle';
+      audio.startEngine();
+    },
+    /** QA hook: read the live transforms the HUD does not expose. */
+    get debugState() {
+      return {
+        scene: sceneLabel(),
+        missionId: currentMissionId,
+        objective: currentStep(run)?.objectiveId || null,
+        mode,
+        player: { x: Number(player.x.toFixed(2)), z: Number(player.z.toFixed(2)) },
+        van: { x: Number(vanState.x.toFixed(2)), z: Number(vanState.z.toFixed(2)), speed: Number(vanState.speed.toFixed(2)) },
+        traffic: traffic?.count || null,
+        markers: sceneInfo?.map?.markers?.length || 0,
+        discovered: [...discovered],
+        profile: engine.profile,
+        camera: {
+          x: Number(engine.camera.position.x.toFixed(2)),
+          y: Number(engine.camera.position.y.toFixed(2)),
+          z: Number(engine.camera.position.z.toFixed(2)),
+          distance: Number(cameraPosition.distanceTo(cameraTarget).toFixed(2)),
+        },
+      };
+    },
+    speedKmh() {
+      return mode === 'vehicle' ? speedKmh(vanState) : 0;
+    },
+  };
+}
+
+export { PAR_SECONDS };
