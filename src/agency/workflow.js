@@ -15,6 +15,7 @@
  */
 
 import { DEPARTMENT_BY_ID, managerForDepartment } from './departments.js';
+import { factoryDepartments, factoryForKind } from './factories.js';
 import { AGENT_BY_ID, AGENT_STATUSES, PIPELINES, findAgentForSkills } from './roster.js';
 import {
   buildScaffold,
@@ -66,17 +67,6 @@ export function agentView(state, agentId) {
   return { ...agent, ...agentState(state, agentId) };
 }
 
-/** Which department carries each pipeline step, per project kind. */
-const KIND_DEPARTMENTS = {
-  web: { build: 'web-development' },
-  game: { build: 'game-development' },
-  app: { build: 'app-development' },
-  backend: { build: 'backend-engineering' },
-  document: { build: 'documentation' },
-  brand: { build: 'brand-development' },
-  film: { build: 'film-production' },
-  music: { build: 'music-production' },
-};
 
 export function createAgency({ now = Date.now() } = {}) {
   return {
@@ -186,8 +176,15 @@ function taskSeed({ project, kind, title, departmentId, requiredSkills, writes, 
 }
 
 export function planProject(state, project, { at = Date.now() } = {}) {
-  const kindDepartments = KIND_DEPARTMENTS[project.kind] || KIND_DEPARTMENTS.document;
-  const buildDepartment = DEPARTMENT_BY_ID[kindDepartments.build]?.id || 'documentation';
+  const factory = factoryForKind(project.kind);
+  const stageDepartment = (stage, fallback) => {
+    const id = factory?.stages?.[stage];
+    return id && DEPARTMENT_BY_ID[id] ? id : fallback;
+  };
+  const buildDepartment = stageDepartment('build', 'documentation');
+  const designDepartment = stageDepartment('design', 'product-development');
+  const assetDepartment = factory?.stages?.asset && DEPARTMENT_BY_ID[factory.stages.asset] ? factory.stages.asset : null;
+  const skillsFor = (departmentId, fallback) => (DEPARTMENT_BY_ID[departmentId]?.capabilities || fallback).slice(0, 2);
   const code = isCodeKind(project.kind);
   const buildWrites = code ? scaffoldWrites(project.id, project.kind) : [`${project.kind === 'document' ? 'docs' : 'src'}/deliverable.md`];
   const testWrites = code ? [`test/test-report.md`] : [`test/test-plan.md`];
@@ -207,21 +204,34 @@ export function planProject(state, project, { at = Date.now() } = {}) {
       project,
       kind: 'design',
       title: 'Design and scope spec',
-      departmentId: 'product-development',
-      requiredSkills: ['scoping', 'design'],
+      departmentId: designDepartment,
+      requiredSkills: skillsFor(designDepartment, ['scoping', 'design']),
       writes: ['docs/design-spec.md'],
       dependsOn: ['research'],
       tools: ['context-read', 'design-write'],
       acceptance: ['names the users', 'defines scope and non-goals', 'has measurable acceptance criteria'],
     }),
+    ...(assetDepartment
+      ? [taskSeed({
+          project,
+          kind: 'asset',
+          title: 'Production asset package',
+          departmentId: assetDepartment,
+          requiredSkills: skillsFor(assetDepartment, ['assets', 'production']),
+          writes: ['assets/manifest.md'],
+          dependsOn: ['design'],
+          tools: ['context-read', 'asset-manifest-write'],
+          acceptance: ['lists every production asset', 'states the target format and budget', 'keeps every path inside the project namespace'],
+        })]
+      : []),
     taskSeed({
       project,
       kind: 'build',
       title: 'Primary deliverable',
       departmentId: buildDepartment,
-      requiredSkills: (DEPARTMENT_BY_ID[buildDepartment]?.capabilities || ['implementation']).slice(0, 2),
+      requiredSkills: skillsFor(buildDepartment, ['implementation']),
       writes: buildWrites,
-      dependsOn: ['design'],
+      dependsOn: assetDepartment ? ['design', 'asset'] : ['design'],
       execution: code ? 'scaffold' : null,
       tools: code ? ['context-read', 'code-write', 'test-run'] : ['context-read', 'document-write'],
       outputFormat: code ? 'Runnable source files plus an executed test report.' : undefined,
@@ -258,8 +268,8 @@ export function planProject(state, project, { at = Date.now() } = {}) {
       project,
       kind: 'integrate',
       title: 'Integration manifest',
-      departmentId: 'project-management',
-      requiredSkills: ['dependency', 'status'],
+      departmentId: stageDepartment('integrate', 'project-management'),
+      requiredSkills: skillsFor(stageDepartment('integrate', 'project-management'), ['dependency', 'status']),
       writes: ['docs/integration.md'],
       dependsOn: ['review'],
       tools: ['context-read', 'artifact-read', 'document-write'],
@@ -269,8 +279,8 @@ export function planProject(state, project, { at = Date.now() } = {}) {
       project,
       kind: 'docs',
       title: 'Handover documentation',
-      departmentId: 'documentation',
-      requiredSkills: ['guides', 'tutorials'],
+      departmentId: stageDepartment('docs', 'documentation'),
+      requiredSkills: skillsFor(stageDepartment('docs', 'documentation'), ['guides', 'tutorials']),
       writes: ['README.md'],
       dependsOn: ['integrate'],
       tools: ['context-read', 'artifact-read', 'document-write'],
@@ -280,8 +290,8 @@ export function planProject(state, project, { at = Date.now() } = {}) {
       project,
       kind: 'delivery',
       title: 'Delivery record',
-      departmentId: 'release-management',
-      requiredSkills: ['notes', 'gates'],
+      departmentId: stageDepartment('delivery', 'release-management'),
+      requiredSkills: skillsFor(stageDepartment('delivery', 'release-management'), ['notes', 'gates']),
       writes: ['docs/delivery.md'],
       dependsOn: ['docs'],
       tools: ['context-read', 'artifact-read', 'document-write'],
@@ -289,9 +299,16 @@ export function planProject(state, project, { at = Date.now() } = {}) {
     }),
   ];
 
+  // Do not staff a new project with an agent that is still working, blocked or
+  // failed elsewhere; choosing an available peer keeps projects independent.
+  const unavailable = new Set(
+    Object.entries(state.agentStates || {})
+      .filter(([, entry]) => ['working', 'reviewing', 'blocked', 'failed'].includes(entry.status))
+      .map(([id]) => id),
+  );
   const tasks = seeds.map((seed) => {
-    const agent = findAgentForSkills(seed.requiredSkills, { departmentId: seed.departmentId });
-    const reviewer = findAgentForSkills(['testing', 'review'], { departmentId: 'quality-assurance', exclude: agent ? [agent.id] : [] });
+    const agent = findAgentForSkills(seed.requiredSkills, { departmentId: seed.departmentId, exclude: [...unavailable] });
+    const reviewer = findAgentForSkills(['testing', 'review'], { departmentId: 'quality-assurance', exclude: [...unavailable, ...(agent ? [agent.id] : [])] });
     return {
       ...seed,
       agentId: agent?.id || null,
@@ -302,18 +319,36 @@ export function planProject(state, project, { at = Date.now() } = {}) {
     };
   });
 
+  const departments = [...new Set(tasks.map((task) => task.departmentId))];
+  const agents = [...new Set(tasks.flatMap((task) => [task.agentId, task.reviewerId]).filter(Boolean))];
   project.plan = {
     at,
+    factory: factory
+      ? {
+          id: factory.id,
+          label: factory.label,
+          code: factory.code,
+          deliverable: factory.deliverable,
+          stages: Object.keys(factory.stages),
+          departments: factoryDepartments(factory),
+        }
+      : null,
     pipeline: PIPELINES.map((entry) => entry.id),
     taskCount: tasks.length,
-    departments: [...new Set(tasks.map((task) => task.departmentId))],
+    departments,
     analysis: analyseBrief(project.brief),
     code,
+  };
+  project.team = {
+    factoryId: factory?.id || null,
+    factoryLabel: factory?.label || 'Document pipeline',
+    departments,
+    agents,
   };
   project.status = 'planned';
   project.briefPath = `${project.namespace}/brief.md`;
   state.tasks.push(...tasks);
-  history(state, { type: 'project-planned', projectId: project.id, message: `${project.name}: ${tasks.length} work packages planned across ${project.plan.departments.length} departments.` }, at);
+  history(state, { type: 'project-planned', projectId: project.id, message: `${project.name}: ${tasks.length} work packages planned for ${project.team.factoryLabel} across ${departments.length} departments.` }, at);
   return { project, tasks };
 }
 
@@ -392,16 +427,21 @@ export function dispatch(state, { projectId, at = Date.now(), maxConcurrent = nu
   return ready;
 }
 
-const REQUIRED_SECTIONS = {
+export const TASK_SECTIONS = {
   research: ['Question', 'Findings', 'Assumptions', 'Limitations'],
   design: ['Problem', 'Users', 'Scope', 'Non-goals', 'Acceptance', 'Risks'],
   build: ['Overview', 'Deliverable', 'Usage', 'Limitations'],
+  asset: ['Concept', 'Production', 'Files', 'Checks'],
   test: ['Cases', 'Results', 'Blockers'],
   review: ['Checklist', 'Findings', 'Verdict'],
   integrate: ['Artifacts', 'Dependencies', 'Sign-off'],
   docs: ['Overview', 'How to use', 'Limitations'],
   delivery: ['Version', 'Gate evidence', 'Handover', 'Rollback'],
 };
+
+export function taskSections(kind) {
+  return TASK_SECTIONS[kind] || ['Overview', 'Details', 'Checks'];
+}
 
 function bullets(items, fallback) {
   const list = (items && items.length ? items : [fallback]).map((item) => `- ${item}`);
@@ -415,16 +455,18 @@ function bullets(items, fallback) {
  */
 export function localExecutor(task, project, state) {
   const analysis = project.plan?.analysis || analyseBrief(project.brief);
-  const sections = REQUIRED_SECTIONS[task.kind] || ['Overview', 'Details', 'Checks'];
+  const sections = taskSections(task.kind);
+  const factory = project.plan?.factory || null;
   const completed = state.tasks.filter((entry) => entry.projectId === project.id && entry.status === 'completed');
   const lines = [
     `# ${task.title} — ${project.name}`,
     '',
     `Project: \`${project.id}\` · department: \`${task.departmentId}\` · artifact revision ${task.revisions + 1}`,
     `Brief: \`${project.briefPath || `${project.namespace}/brief.md`}\``,
+    factory ? `Factory: ${factory.label} · ${factory.departments.length} departments` : '',
     `Prepared by: ${AGENT_BY_ID[task.agentId]?.name || task.agentId || 'unassigned'} (local engine)`,
     '',
-  ];
+  ].filter(Boolean);
 
   const sectionBody = {
     Question: bullets(analysis.goals, 'Define the project goal.'),
@@ -451,6 +493,10 @@ export function localExecutor(task, project, state) {
     'Sign-off': `Integration prepared for ${project.name}; release authorization is not granted by this record.`,
     'How to use': bullets([`Start with ${project.briefPath || 'the brief'}.`, 'Read docs/design-spec.md, then the deliverable.'], 'Read the brief.'),
     Version: `v0.1.0-${project.id}`,
+    Concept: `${factory?.label || project.kind} asset package: ${factory?.deliverable || analysis.question}`,
+    Production: bullets((factory?.departments || []).map((id) => DEPARTMENT_BY_ID[id]?.title || id), 'The assigned production departments.'),
+    Files: bullets([`${project.namespace}/assets/manifest.md`, ...analysis.deliverables.map((line) => `${project.namespace}/assets/${line.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40)}`)], 'The asset manifest.'),
+    Checks: bullets(task.acceptance, 'Check every asset against the brief.'),
     'Gate evidence': bullets(completed.map((entry) => `${entry.title}: ${entry.reviews.filter((review) => review.approve).length} approval(s).`), 'No gate evidence yet.'),
     Handover: `Delivered to ${project.client || 'Internal'} as ${project.name}.`,
     Rollback: 'Revert the artifact paths listed in docs/integration.md; no external state was changed.',

@@ -18,27 +18,22 @@
 
 import { API_ERROR_CODES as API, apiError, classifyApiError } from '../ai/api-errors.js';
 import {
+  agentState,
   beginRun,
+  blockedTasks,
+  deliverProject,
+  dispatch,
+  executeTask,
   executionMode,
+  integrateProject,
   recordExecution,
   reviewTask,
-  agentState,
+  taskSections,
 } from './workflow.js';
 import { AGENT_BY_ID } from './roster.js';
 
 export const CANCELLED_CODE = 'api.cancelled';
 export const DEFAULT_PROVIDER_TIMEOUT_MS = 60_000;
-
-const REQUIRED_SECTIONS = {
-  research: ['Question', 'Findings', 'Assumptions', 'Limitations'],
-  design: ['Problem', 'Users', 'Scope', 'Non-goals', 'Acceptance', 'Risks'],
-  build: ['Overview', 'Deliverable', 'Usage', 'Limitations'],
-  test: ['Cases', 'Results', 'Blockers'],
-  review: ['Checklist', 'Findings', 'Verdict'],
-  integrate: ['Artifacts', 'Dependencies', 'Sign-off'],
-  docs: ['Overview', 'How to use', 'Limitations'],
-  delivery: ['Version', 'Gate evidence', 'Handover', 'Rollback'],
-};
 
 /** Human-readable provider catalogue. No credential is ever part of this. */
 export const PROVIDER_CATALOGUE = [
@@ -273,7 +268,8 @@ function externalAdapter(route, config, fetchImpl) {
     id: route.id,
     label: route.label,
     model,
-    async call({ system, prompt, json, temperature = 0.4, timeoutMs, signal }) {
+    async call({ system, prompt, json, temperature = 0.4, timeoutMs, signal, model: requestedModel = null }) {
+      const requestModel = requestedModel || model;
       if (route.id === 'google') {
         const body = {
           contents: [{ role: 'user', parts: [{ text: prompt }] }],
@@ -285,7 +281,7 @@ function externalAdapter(route, config, fetchImpl) {
         if (system) body.systemInstruction = { parts: [{ text: system }] };
         const response = await fetchWithTimeout(
           fetchImpl,
-          `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(config.apiKey)}`,
+          `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(requestModel)}:generateContent?key=${encodeURIComponent(config.apiKey)}`,
           { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) },
           { timeoutMs, signal },
         );
@@ -295,8 +291,9 @@ function externalAdapter(route, config, fetchImpl) {
         return {
           text,
           usage: normalizeUsage(data.usageMetadata || {}),
-          model: data.modelVersion || model,
+          model: data.modelVersion || requestModel,
           requestId: data.responseId || null,
+          status: response.status,
           costUsd: null,
         };
       }
@@ -308,7 +305,7 @@ function externalAdapter(route, config, fetchImpl) {
       const headers = { 'Content-Type': 'application/json' };
       if (route.id !== 'proxy' && config.apiKey) headers.Authorization = `Bearer ${config.apiKey}`;
       const body = {
-        model,
+        model: requestModel,
         temperature,
         response_format: json ? { type: 'json_object' } : undefined,
         messages: [
@@ -316,7 +313,7 @@ function externalAdapter(route, config, fetchImpl) {
           { role: 'user', content: prompt },
         ],
       };
-      const endpoint = route.id === 'proxy' && !/\/chat\/completions$/.test(base) ? `${base}/chat/completions` : `${base}/chat/completions`;
+      const endpoint = `${base}/chat/completions`;
       const response = await fetchWithTimeout(
         fetchImpl,
         endpoint,
@@ -330,8 +327,9 @@ function externalAdapter(route, config, fetchImpl) {
       return {
         text,
         usage: normalizeUsage(data.usage || {}),
-        model: data.model || model,
+        model: data.model || requestModel,
         requestId: response.headers?.get?.('x-request-id') || data.id || null,
+        status: response.status,
         costUsd: Number.isFinite(reportedCost) ? reportedCost : null,
       };
     },
@@ -363,7 +361,7 @@ function projectContext(state, project, task, { maxChars = 12_000 } = {}) {
 
 export function buildTaskPrompt(state, task, project, { config = {} } = {}) {
   const agent = agentFor(task);
-  const sections = REQUIRED_SECTIONS[task.kind] || ['Overview', 'Details', 'Checks'];
+  const sections = taskSections(task.kind);
   const model = modelForTask(state, task, config);
   const system = [
     `You are ${agent.name}, a specialised role inside the TGG AI Production Agency.`,
@@ -410,7 +408,7 @@ export function buildTaskPrompt(state, task, project, { config = {} } = {}) {
 // --------------------------------------------------------------- execution ---
 
 function resultChecks(task, project, content, parsed, extra = {}) {
-  const sections = REQUIRED_SECTIONS[task.kind] || ['Overview', 'Details', 'Checks'];
+  const sections = taskSections(task.kind);
   const checks = [
     { label: 'structured result parsed', pass: !!parsed, detail: parsed ? 'JSON object' : 'invalid JSON' },
     { label: 'artifact has content', pass: String(content || '').length >= 120, detail: `${String(content || '').length} chars` },
@@ -510,7 +508,6 @@ export async function executeTaskWithProvider(state, taskId, runtime = {}) {
   // A code scaffold is deterministic and must execute its own tests. It does
   // not need a model call and never pretends to have made one.
   if (task.execution === 'scaffold' || task.execution === 'scaffold-tests') {
-    const { executeTask } = await import('./workflow.js');
     return executeTask(state, taskId, { at });
   }
 
@@ -537,10 +534,11 @@ export async function executeTaskWithProvider(state, taskId, runtime = {}) {
   const prompt = buildTaskPrompt(state, task, project, { config });
   let attempts = 0;
   let call;
+  const startedAt = Date.now();
   try {
     call = await callWithRetry({
       adapter,
-      request: { system: prompt.system, prompt: prompt.prompt, json: true, temperature: 0.4 },
+      request: { system: prompt.system, prompt: prompt.prompt, json: true, temperature: 0.4, model: prompt.model },
       state,
       signal,
       sleep,
@@ -572,7 +570,9 @@ export async function executeTaskWithProvider(state, taskId, runtime = {}) {
     model: call.model,
     requestId: call.requestId || null,
     attempts: call.attempts,
-    latencyMs: null,
+    latencyMs: Date.now() - startedAt,
+    request: { model: prompt.model, chars: prompt.prompt.length, systemChars: prompt.system.length, json: true },
+    response: { chars: String(call.text).length, status: call.status ?? null, requestId: call.requestId || null },
     usage: {
       promptTokens: usage.promptTokens ?? null,
       completionTokens: usage.completionTokens ?? null,
@@ -633,10 +633,12 @@ export async function reviewTaskWithProvider(state, taskId, runtime = {}) {
 
   let attempts = 0;
   let call;
+  const reviewModel = modelForTask(state, task, config);
+  const startedAt = Date.now();
   try {
     call = await callWithRetry({
       adapter,
-      request: { system: 'You are an exacting production reviewer. Return only JSON.', prompt: promptRedaction.text, json: true, temperature: 0 },
+      request: { system: 'You are an exacting production reviewer. Return only JSON.', prompt: promptRedaction.text, json: true, temperature: 0, model: reviewModel },
       state,
       signal,
       sleep,
@@ -667,6 +669,10 @@ export async function reviewTaskWithProvider(state, taskId, runtime = {}) {
     model: call.model,
     requestId: call.requestId || null,
     role: 'review',
+    attempts,
+    latencyMs: Date.now() - startedAt,
+    request: { model: reviewModel, chars: promptRedaction.text.length, json: true },
+    response: { chars: String(call.text).length, status: call.status ?? null, requestId: call.requestId || null },
     usage,
     costUsd: costUsd ?? null,
     approve,
@@ -710,7 +716,7 @@ export async function runProjectWithProvider(state, projectId, runtime = {}) {
   const steps = [];
   for (let step = 0; step < maxSteps; step += 1) {
     if (signal?.aborted) return { ok: false, cancelled: true, message: 'Cancelled by the operator.', project, steps };
-    const dispatched = (await import('./workflow.js')).dispatch(state, { projectId, at });
+    const dispatched = dispatch(state, { projectId, at });
     if (!dispatched.length) break;
     for (const task of dispatched) {
       if (signal?.aborted) return { ok: false, cancelled: true, message: 'Cancelled by the operator.', project, steps };
@@ -724,7 +730,6 @@ export async function runProjectWithProvider(state, projectId, runtime = {}) {
       steps.push({ taskId: task.id, review: true, ok: reviewed.ok, message: reviewed.message || '' });
     }
   }
-  const { blockedTasks, integrateProject, deliverProject } = await import('./workflow.js');
   const tasks = state.tasks.filter((task) => task.projectId === projectId);
   project.status = tasks.every((task) => task.status === 'completed') ? 'reviewed' : 'in-production';
   let integrated = { ok: false, message: 'Not every task is complete.' };

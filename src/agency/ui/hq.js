@@ -8,6 +8,7 @@
 import './agency.css';
 import { AGENT_LEVELS, PIPELINES, ROSTER, rosterStats, validateRoster } from '../roster.js';
 import { DEPARTMENTS, EXECUTIVES } from '../departments.js';
+import { FACTORY_CATALOGUE, factoryDepartments } from '../factories.js';
 import { AGENT_BY_ID } from '../roster.js';
 import { agencySnapshot, blockedTasks, projectSnapshot } from '../workflow.js';
 
@@ -150,6 +151,14 @@ export function mountAgency(root, { state, view = {}, busy = false, aiConfig = {
   // ------------------------------------------------------------- command ---
   function renderCommand() {
     const wrap = h('div', { class: 'a-grid' });
+    const kindSelect = h(
+      'select',
+      { class: 'a-input', 'data-kind': true },
+      [
+        ...FACTORY_CATALOGUE.map((factory) => h('option', { value: factory.kind, text: factory.label })),
+        h('option', { value: 'document', text: 'Document pipeline (legacy)' }),
+      ],
+    );
     wrap.appendChild(
       h(
         'div',
@@ -166,7 +175,7 @@ export function mountAgency(root, { state, view = {}, busy = false, aiConfig = {
     wrap.appendChild(
       section(
         'Executive command',
-        'Intake, staffing and delivery are real state changes. Running an example produces reviewed documents you can open in the asset library.',
+        'Intake, staffing and delivery are real state changes. Pick a factory, and the plan assembles that factory\'s departments before assigning registered specialists.',
         h(
           'div',
           { class: 'a-exec-row' },
@@ -179,7 +188,7 @@ export function mountAgency(root, { state, view = {}, busy = false, aiConfig = {
           { class: 'a-form' },
           h('h3', { text: 'New project intake' }),
           h('label', {}, 'Project name', h('input', { class: 'a-input', type: 'text', placeholder: 'e.g. Meridian artist onboarding kit', 'data-name': true })),
-          h('label', {}, 'Project kind', h('select', { class: 'a-input', 'data-kind': true }, ['document', 'web', 'game', 'app', 'backend', 'brand', 'film', 'music'].map((kind) => h('option', { value: kind, text: kind })))),
+          h('label', {}, 'Project factory', kindSelect),
           h('label', {}, 'Brief', h('textarea', { class: 'a-input', rows: '3', placeholder: 'What must be delivered, for whom, and within what limits?', 'data-brief': true })),
           h(
             'div',
@@ -209,6 +218,27 @@ export function mountAgency(root, { state, view = {}, busy = false, aiConfig = {
             }),
             busy ? h('button', { class: 'a-btn danger', type: 'button', text: 'Cancel active run', onclick: () => onAction('cancelRun', {}) }) : null,
             h('button', { class: 'a-btn ghost', type: 'button', text: 'Reset agency', onclick: () => onAction('reset', {}) }),
+          ),
+        ),
+      ),
+    );
+
+    wrap.appendChild(
+      section(
+        'Project factories',
+        'Ten reusable production templates. Each one selects its own department team, stage dependencies, file paths and delivery format.',
+        h(
+          'div',
+          { class: 'a-project-grid' },
+          FACTORY_CATALOGUE.map((factory) =>
+            h(
+              'article',
+              { class: 'a-project-card' },
+              h('div', { class: 'a-project-head' }, h('h3', { text: factory.label }), chip(factory.code ? 'runnable code' : 'production package', factory.code ? 'mint' : 'amber')),
+              h('p', { class: 'a-muted', text: factory.summary }),
+              h('div', { class: 'a-project-meta' }, h('span', { text: `${Object.keys(factory.stages).length} stages` }), h('span', { text: `${factoryDepartments(factory).length} departments` }), h('span', { text: factory.deliverable.split(' with ')[0] })),
+              h('div', { class: 'a-card-actions' }, h('button', { class: 'a-btn small', type: 'button', text: 'Use factory', onclick: () => { kindSelect.value = factory.kind; kindSelect.focus(); } })),
+            ),
           ),
         ),
       ),
@@ -447,7 +477,7 @@ export function mountAgency(root, { state, view = {}, busy = false, aiConfig = {
           'article',
           { class: `a-project-card ${project.id === selectedProjectId ? 'selected' : ''}` },
           h('div', { class: 'a-project-head' }, h('h3', { text: project.name }), chip(project.status, project.status === 'delivered' ? 'mint' : project.status === 'blocked' ? 'red' : 'amber')),
-          h('p', { class: 'a-muted', text: `${project.kind} · ${project.client} · ${project.id}` }),
+          h('p', { class: 'a-muted', text: `${project.plan?.factory?.label || 'Document pipeline'} · ${project.client} · ${project.id}` }),
           bar(viewSnapshot.percent),
           h('div', { class: 'a-project-meta' }, h('span', { text: `${viewSnapshot.completed}/${viewSnapshot.total} tasks` }), h('span', { text: viewSnapshot.averageQuality != null ? `${viewSnapshot.averageQuality}% avg quality` : 'no results' }), h('span', { text: `${viewSnapshot.evidence} reviews` })),
           h(
@@ -468,7 +498,7 @@ export function mountAgency(root, { state, view = {}, busy = false, aiConfig = {
       wrap.appendChild(
         section(
           selectedProject.name,
-          `${tasks.length} work packages · namespace ${selectedProject.namespace} · status ${selectedProject.status}`,
+          `${tasks.length} work packages · ${selectedProject.team?.factoryLabel || 'Document pipeline'} · namespace ${selectedProject.namespace} · status ${selectedProject.status}`,
           analysis ? h('div', { class: 'a-analysis' }, h('span', { text: `Brief: ${analysis.sentenceCount} sentences / ${analysis.wordCount} words` }), h('span', { text: `${analysis.goals.length} goals · ${analysis.constraints.length} constraints · ${analysis.deliverables.length} deliverables` })) : null,
           h('div', { class: 'a-table-wrap' }, h('table', { class: 'a-table' }, h('thead', {}, h('tr', {}, ['Task', 'Department', 'Owner', 'Status', 'Quality', 'Actions'].map((label) => h('th', { text: label })))), h('tbody', {}, tasks.map((task) => h('tr', {}, h('td', {}, h('strong', { text: task.title }), h('span', { class: 'a-cell-sub', text: task.writes.join(', ') })), h('td', { text: task.departmentId }), h('td', { text: AGENT_BY_ID[task.agentId]?.name || 'unassigned' }), h('td', {}, chip(task.status, task.status === 'completed' ? 'mint' : task.status === 'blocked' ? 'red' : 'amber')), h('td', { text: task.quality != null ? `${task.quality}%` : '—' }), h('td', {}, taskActions(task))))))),
           selectedProject.integration ? h('div', { class: 'a-evidence' }, h('h4', { text: 'Integration manifest' }), h('ul', { class: 'a-list' }, selectedProject.integration.artifacts.map((artifact) => h('li', { text: `${artifact.path} · revision ${artifact.revision} · ${artifact.quality}%` })))) : null,

@@ -152,6 +152,12 @@ test('a real provider call produces an artifact with tokens, cost and request ev
   assert.equal(artifact.execution.costUsd, 2);
   assert.equal(artifact.execution.costSource, 'configured-price');
   assert.equal(artifact.execution.requestId, 'req-1');
+  assert.equal(artifact.execution.response.status, 200);
+  assert.equal(artifact.execution.response.chars, modelPayload(documentContent()).length);
+  assert.ok(artifact.execution.request.chars > 0);
+  assert.equal(artifact.execution.request.model, 'tgg-test');
+  assert.equal(typeof artifact.execution.latencyMs, 'number');
+  assert.ok(artifact.execution.latencyMs >= 0);
   assert.equal(artifact.modelCalls, 1);
   assert.equal(state.usage.modelCalls, 1);
   assert.equal(state.usage.promptTokens, 1_000_000);
@@ -163,6 +169,23 @@ test('a real provider call produces an artifact with tokens, cost and request ev
   const request = fetchImpl.calls[0];
   assert.equal(request.options.headers.Authorization, `Bearer ${config.apiKey}`);
   assert.equal(request.body.messages[1].content.includes(config.apiKey), false);
+  assert.equal(request.body.model, 'tgg-test');
+});
+
+test('a task-specific model reaches the real provider request and evidence', async () => {
+  const { state, config, project } = configuredState({ execution: { models: { research: 'research-model-2' } } });
+  const fetchImpl = fakeFetch(() => response(200, {
+    id: 'req-model',
+    model: 'research-model-2',
+    choices: [{ message: { content: modelPayload(documentContent()) } }],
+    usage: { prompt_tokens: 12, completion_tokens: 8, total_tokens: 20 },
+  }));
+  const [task] = dispatch(state, { projectId: project.id });
+  const result = await executeTaskWithProvider(state, task.id, { config, fetchImpl });
+  assert.equal(result.ok, true, result.message);
+  assert.equal(fetchImpl.calls[0].body.model, 'research-model-2');
+  assert.equal(result.artifact.execution.request.model, 'research-model-2');
+  assert.equal(result.artifact.execution.model, 'research-model-2');
 });
 
 test('a provider task needs an independent model review before it completes', async () => {
@@ -179,6 +202,8 @@ test('a provider task needs an independent model review before it completes', as
   assert.equal(task.reviews[0].reviewerId, task.reviewerId);
   assert.ok(task.reviews[0].execution);
   assert.equal(task.reviews[0].execution.role, 'review');
+  assert.equal(task.reviews[0].execution.response.status, 200);
+  assert.equal(typeof task.reviews[0].execution.latencyMs, 'number');
   assert.equal(state.usage.modelCalls, 2, 'author and reviewer are both real model calls');
   assert.equal(project.evidence.length, 1);
 });

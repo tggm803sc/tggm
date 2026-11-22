@@ -626,3 +626,34 @@ check. The cloud browser renders the district at 1–3 fps, so city neon and
 adaptive scaling are verified through the rendered scene, debug stats and unit
 tests rather than a calibrated timed run. The two businesses have no unique
 mission chain yet; they use the shared venue activity and shift systems.
+
+## Agency factory batch (complete)
+
+`src/agency/factories.js` adds ten production templates: game, website, mobile,
+desktop, backend, music, film, 3D, brand and client. Each factory names the
+department for every stage, adds an asset package where the work needs one, and
+plans 8–9 dependent work packages assigned to registered specialists. Mobile and
+desktop now have runnable code layouts alongside web, game, app and backend.
+
+This batch also reviewed the provider path: task-specific model selection now
+reaches the actual request (it was previously only named in the prompt), every
+successful call records request and response size, HTTP status, model, request
+id, attempts and elapsed time, and the adapter/dispatch code no longer uses
+redundant dynamic imports or a duplicate endpoint branch. A new plan will not
+staff an agent that is still blocked or working on an older project.
+
+Verification: `npm test` → **696/696**; build exit 0
+(`world-D2Kxn_nY.js` 521.61 kB / 171.52 kB gzip). Browser: all ten factories
+created through the real intake form and run to delivery on fresh agency state —
+10/10 delivered, 26 generated code files, executed suites (4/4 web, mobile,
+desktop and game; 3/3 backend), asset manifests for the eight asset factories,
+88 local runs and 0 model calls. No console errors.
+
+No live provider credential is configured, so no successful model call is
+claimed. Provider failure, cancellation, timeout, retry, redaction and usage
+paths remain covered by the injected-fetch tests.
+
+Next queue: multi-agent team configurations and structured handoffs; client
+operations (intake, estimates, proposals and invoices behind authorization);
+then TGG World city/NPC/mission expansion and the five remaining playable
+missions.

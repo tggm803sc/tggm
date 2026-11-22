@@ -61,9 +61,10 @@ read from it.
 1. **Intake.** A project is created with a name, kind, client and brief. The
    brief is analysed into goals, constraints and deliverables without inventing
    content.
-2. **Plan.** Eight work packages are created: research, design, build, test,
-   review, integration, documentation and delivery. Each names a department, a
-   required skill set, write paths, acceptance criteria and dependencies.
+2. **Plan.** A factory template creates eight work packages — research, design,
+   build, test, review, integration, documentation and delivery — plus an asset
+   package when the factory requires one. Each names a department, a required
+   skill set, write paths, acceptance criteria and dependencies.
 3. **Staff.** The dispatcher matches required skills to the closest available
    agent, preferring specialists over leads and directors. A separate reviewer
    is assigned, never the author.
@@ -103,8 +104,10 @@ a server proxy, plus the local engine as a separate, non-model adapter.
   and URL it requires. Nothing is invented for an unconfigured provider.
 - Provider mode is opt-in per run (`execution.mode: 'provider'`). Local remains
   the default and never reports model calls, tokens or cost.
-- Each task can select its own model; the agency records the provider and model
-  on the task, artifact and usage ledger.
+- Each task can select its own model; that model is sent in the real provider
+  request and recorded on the task, artifact and usage ledger. Request size,
+  response size, HTTP status, request id, attempts and elapsed time are stored
+  as execution evidence.
 - Calls use structured prompts and strict output parsing, per-call timeouts,
   bounded retries with backoff, cancellation and a per-run budget in model
   calls. Failures become `failed` tasks with a real error code; the project is
@@ -119,15 +122,43 @@ a server proxy, plus the local engine as a separate, non-model adapter.
 
 ### Code scaffolds and executed tests
 
-Code projects (`web`, `game`, `app`, `backend`) no longer deliver a markdown
-description as their build. `src/agency/scaffold.js` writes a deterministic,
-namespaced scaffold (`src/`, `test/`, README) and a generated
-`test/scaffold.test.js`. The test stage runs that suite in an isolated
+Code projects (`web`, `game`, `app`, `mobile`, `desktop`, `backend`) no longer
+deliver a markdown description as their build. `src/agency/scaffold.js` writes a
+deterministic, namespaced scaffold (`src/`, `test/`, README, plus a mobile
+manifest or desktop package metadata) and a generated `test/scaffold.test.js`. The test stage runs that suite in an isolated
 JavaScript scope with browser and network globals shadowed, under
 `node --test` semantics, and records the per-test results, duration and runner
 on the task. A failing suite blocks review, and integration checks that every
 code file stays inside the project namespace and that an executed test report
 exists.
+
+### Project factories
+
+`src/agency/factories.js` defines ten reusable production templates. A factory
+is a stage-to-department map plus a deliverable contract; it does not invent
+work or claim a result. `planProject` resolves the factory for the project kind,
+creates its tasks in dependency order, and assigns registered specialists in
+each named department. Agents left working, blocked or failed on another
+project are excluded from a new plan.
+
+| Factory | Kind | Build department | Stages | Output |
+| --- | --- | --- | --- | --- |
+| Game Development | `game` | game-development | 9 (asset included) | runnable game scaffold, tests, asset manifest |
+| Website Development | `web` | web-development | 8 | runnable website scaffold, tests, guide |
+| Mobile App | `mobile` (legacy `app`) | mobile-development | 9 | PWA shell, manifest, tests, asset manifest |
+| Desktop Software | `desktop` | app-development | 8 | desktop UI shell, package metadata, tests |
+| Backend Systems | `backend` | backend-engineering | 9 | Node service, contract tests, data manifest |
+| Music Production | `music` | music-production | 9 | session, mix checks, release package |
+| Video and Film | `film` | film-production | 9 | story, shot plan, edit and delivery package |
+| 3D Modeling and Animation | `3d` | 3d-modeling | 9 | topology, animation, budget and export manifest |
+| Graphic Design and Branding | `brand` | graphic-design | 9 | positioning, identity rules and asset kit |
+| Client Projects | `client` | project-management | 9 | discovery, proposal, acceptance and support handover |
+
+Each project stores `plan.factory`, the full department list and a `team` record
+with the selected author and reviewer agent ids. Writes stay inside the project
+namespace; the asset stage writes `assets/manifest.md`, and non-code factories
+deliver deterministic production documents rather than pretending to render
+media files.
 
 ### Honesty rules
 
@@ -148,7 +179,8 @@ The HQ (`src/agency/ui/hq.js`) is reachable from the TGG World main menu as
 **Agency HQ** and has thirteen sections:
 
 - **Command** — portfolio statistics, execution mode, provider status and
-  settings, budget and concurrency, project intake, recent activity, resets.
+  settings, budget and concurrency, factory catalogue, project intake, recent
+  activity, resets.
 - **Organization** — executive chart and 50 department hierarchies with 150
   leads and their specialist counts.
 - **Departments** — searchable directory of all fifty departments.
@@ -176,17 +208,23 @@ horizontally contained tables and board, and 44 px minimum tab targets.
 ## Verification
 
 - `test/agency.test.js` — registry, workflow, orchestration and persistence.
-- `test/agency-scaffold.test.js` — 9 tests covering the four code layouts,
+- `test/agency-scaffold.test.js` — 9 tests covering the six code layouts,
   namespaced paths, generated test files, the isolated runner, failing-test
   detection, latest-artifact lookup and markdown export.
-- `test/agency-provider.test.js` — 14 tests covering route resolution, real
-  success with tokens and cost, review, secret echo, auth, rate-limit, timeout,
+- `test/agency-provider.test.js` — 15 tests covering route resolution, real
+  success with tokens, cost, request/response and timing evidence, review,
+  task-specific model selection, secret echo, auth, rate-limit, timeout,
   cancellation, budget and malformed-output failures, a full provider run,
   review rejection, scaffolding and the failing-suite gate. Provider success
   and failure paths use an injected fake `fetch`; no real provider credential
   exists in this environment.
-- Full suite: `npm test` → **688/688** passing; build exit 0
-  (`world-rKPvX-dA.js` 514.13 kB / 170.05 kB gzip after the city pass).
+- `test/agency-factories.test.js` — 7 tests covering the ten templates, unique
+  kinds and valid departments, legacy `app`, per-factory plans and dependencies,
+  specialist assignment, all ten brief-to-delivery runs, namespace isolation,
+  blocked-agent avoidance and the client department mix.
+- Full suite: `npm test` → **696/696** passing; build exit 0
+  (`world-D2Kxn_nY.js` 521.61 kB / 171.52 kB gzip, `main-D-wJfMeW.js`
+  1,159.26 kB / 397.16 kB gzip).
 - Browser (cloud Chrome, rebuilt preview): the code example produced a
   delivered `web` project with 8/8 tasks, five namespaced files
   (`src/core.js`, `src/app.js`, `src/index.html`, `src/styles.css`,
@@ -200,6 +238,16 @@ horizontally contained tables and board, and 44 px minimum tab targets.
   the project stayed `in-production`. Usage recorded 0 model calls, 1 failure and
   3 provider attempts. The test key never appeared in agency state and was
   cleared afterwards. No uncaught errors.
+- Factory browser pass (fresh agency state, cloud Chrome): the Command tab
+  rendered ten factory cards. Each was selected through the real intake form
+  and run to delivery. All **10/10 projects delivered**, with 8–9 tasks each,
+  9–10 selected agents, 8–9 departments, 26 generated code files across the five
+  code factories, executed suites (`4/4` web/mobile/desktop, `4/4` game,
+  `3/3` backend), an `assets/manifest.md` for the eight asset factories, passing
+  integration checks and 0 model calls / 88 local runs. No console errors.
+- Provider status in that browser: TGG AI remained **not configured** after the
+  test key was cleared. No live model call was attempted, and no successful
+  provider call is claimed.
 - Persistence: reloading the page restored delivered code projects, their files
   and executed test reports from `tgg-agency:hq:v1`.
 
@@ -213,6 +261,11 @@ horizontally contained tables and board, and 44 px minimum tab targets.
   counter with a unit-tested core), not arbitrary model-written software. In
   provider mode the model writes documents and reviews; the code build and test
   stages stay deterministic so their results are executable evidence.
+- The mobile scaffold is an installable web-app shell, not a native Android or
+  iOS package; the desktop scaffold is a UI shell with package metadata, not a
+  signed installer. No store packaging is performed.
+- Music, film, 3D and brand factories deliver structured production documents
+  and an asset manifest. They do not render audio, video, meshes or logos.
 - There is no conversation or free-text handoff between agents. Handoffs are
   structured task records, which is what the workflow enforces.
 - Artifacts are stored inside the agency state in `localStorage`; large projects
@@ -243,6 +296,8 @@ horizontally contained tables and board, and 44 px minimum tab targets.
       parsing, timeouts, retries, cancellation, failure recovery, secret
       redaction, token tracking and conditional cost accounting.
 - [x] Runnable code scaffolds with executed tests and a passing-suite gate.
+- [x] Ten project factories with stage-specific departments, asset packages,
+      team records and code layouts for mobile and desktop.
 - [ ] Live-provider verification with a real credential and a second reviewer
       model.
 - [ ] Cross-project dependency support and scheduled work queues.
@@ -256,6 +311,7 @@ horizontally contained tables and board, and 44 px minimum tab targets.
 | --- | --- |
 | `src/agency/departments.js` | Executives, fifty departments, lead tracks, reporting map |
 | `src/agency/roster.js` | Registry generation, validation, skill search, org chart, pipelines |
+| `src/agency/factories.js` | Ten production templates: stage departments and deliverables |
 | `src/agency/workflow.js` | Intake, planning, dispatch, execution, review, integration, delivery, checkpoints |
 | `src/agency/provider.js` | Provider routes, adapters, prompts, execution, review, usage, cancellation |
 | `src/agency/scaffold.js` | Runnable code layouts, generated tests and the isolated test runner |
@@ -265,3 +321,4 @@ horizontally contained tables and board, and 44 px minimum tab targets.
 | `test/agency.test.js` | Registry, workflow, orchestration and persistence tests |
 | `test/agency-provider.test.js` | Provider success, failure, review, usage and redaction tests |
 | `test/agency-scaffold.test.js` | Scaffold generation, isolation and executed-test tests |
+| `test/agency-factories.test.js` | Factory catalogue, plans, delivery and isolation tests |

@@ -15,7 +15,7 @@ npm install
 npm run dev          # http://localhost:5173
 npm run build        # production bundle in dist/
 npm run preview      # serve the production build at http://localhost:3000
-npm test             # 688 regression checks across the studios, agency and TGG World
+npm test             # 696 regression checks across the studios, agency and TGG World
 ```
 
 Requirements: a modern browser with WebGL 2. Camera, microphone and WebM recording support vary by browser. No backend is required.
@@ -117,7 +117,7 @@ src/
   assets/       import/export, GLB/glTF validation, IndexedDB library, shared Universe catalog
   ai/           providers, local planner, scene-op executor, context
   integrations/ TGG bridge (manifest, postMessage, DAW cue sheet)
-  agency/       1,107-agent production agency: departments, roster, workflow, provider adapters, code scaffolds, HQ
+  agency/       1,107-agent production agency: departments, factories, roster, workflow, provider adapters, code scaffolds, HQ
   ui/           shell, viewport chrome, panels, modes, studios, hub/studio wiring plans, settings
 docs/PHASES.md  delivery phases and module status
 docs/TGG-AGENCY.md  agency organization, workflow, HQ and verification

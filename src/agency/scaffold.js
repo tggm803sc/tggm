@@ -36,6 +36,20 @@ export const SCAFFOLD_LAYOUTS = {
     testFile: 'test/scaffold.test.js',
     runtime: 'Open src/index.html in a browser and play with the arrow keys.',
   },
+  mobile: {
+    label: 'Mobile app shell',
+    entry: 'src/index.html',
+    files: ['src/store.js', 'src/app.js', 'src/index.html', 'src/styles.css', 'src/manifest.webmanifest', 'test/scaffold.test.js'],
+    testFile: 'test/scaffold.test.js',
+    runtime: 'Open src/index.html on a phone, or serve the folder and install it from the manifest.',
+  },
+  desktop: {
+    label: 'Desktop UI shell',
+    entry: 'src/index.html',
+    files: ['src/store.js', 'src/app.js', 'src/index.html', 'src/styles.css', 'package.json', 'test/scaffold.test.js'],
+    testFile: 'test/scaffold.test.js',
+    runtime: 'Open src/index.html in the target desktop webview after wiring the host wrapper.',
+  },
   backend: {
     label: 'Node HTTP service',
     entry: 'src/server.js',
@@ -276,7 +290,7 @@ test('a thrown handler becomes a 500 instead of crashing', () => {
 });
 `;
   }
-  if (kind === 'app') {
+  if (['app', 'mobile', 'desktop'].includes(kind)) {
     return `import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { initialState, progress, reducer, visibleItems } from '../src/store.js';
@@ -341,7 +355,8 @@ test('toggling updates the summary', () => {
 
 function html(project, kind) {
   const title = String(project.name).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  const heading = kind === 'game' ? 'Score' : kind === 'app' ? 'Work queue' : 'Board';
+  const mobileLike = ['app', 'mobile', 'desktop'].includes(kind);
+  const heading = kind === 'game' ? 'Score' : mobileLike ? 'Work queue' : 'Board';
   return `<!doctype html>
 <html lang="en">
 <head>
@@ -367,7 +382,7 @@ function html(project, kind) {
 }
 
 function styles(project) {
-  const accent = project.kind === 'game' ? '#7cf6c9' : project.kind === 'app' ? '#f0a35e' : '#ff8fb4';
+  const accent = project.kind === 'game' ? '#7cf6c9' : ['app', 'mobile', 'desktop'].includes(project.kind) ? '#f0a35e' : '#ff8fb4';
   return `:root { color-scheme: dark; --accent: ${accent}; }
 * { box-sizing: border-box; }
 body { margin: 0; min-height: 100vh; background: #0d1117; color: #e6e2d6; font: 16px/1.5 system-ui, sans-serif; }
@@ -437,7 +452,7 @@ draw();
 requestAnimationFrame(frame);
 `;
   }
-  if (kind === 'app') {
+  if (['app', 'mobile', 'desktop'].includes(kind)) {
     return `import { initialState, progress, reducer, visibleItems } from './store.js';
 
 const form = document.getElementById('add-form');
@@ -551,6 +566,38 @@ function packageJson(project) {
   )}\n`;
 }
 
+function desktopPackage(project) {
+  return `${JSON.stringify(
+    {
+      name: project.id,
+      private: true,
+      version: '0.1.0',
+      description: `${project.name} desktop UI shell. The host webview wrapper is not bundled.`,
+      type: 'module',
+      main: 'src/index.html',
+      scripts: { test: 'node --test' },
+    },
+    null,
+    2,
+  )}\n`;
+}
+
+function mobileManifest(project) {
+  return `${JSON.stringify(
+    {
+      name: project.name,
+      short_name: String(project.name).slice(0, 12),
+      start_url: './index.html',
+      scope: './',
+      display: 'standalone',
+      background_color: '#0d1117',
+      theme_color: '#f0a35e',
+    },
+    null,
+    2,
+  )}\n`;
+}
+
 /**
  * Build the scaffold files for a code project. Every path is prefixed with the
  * project namespace so two projects can never overwrite each other.
@@ -563,7 +610,7 @@ export function buildScaffold(project) {
   const write = (path, content) => ({ path: `${ns}/${path}`, content });
   const files = [];
   if (kind === 'web') files.push(write('src/core.js', sourceCore(project)));
-  if (kind === 'app') files.push(write('src/store.js', sourceStore(project)));
+  if (['app', 'mobile', 'desktop'].includes(kind)) files.push(write('src/store.js', sourceStore(project)));
   if (kind === 'game') files.push(write('src/game.js', sourceGame(project)));
   if (kind === 'backend') {
     files.push(write('src/router.js', sourceRouter(project)));
@@ -575,6 +622,8 @@ export function buildScaffold(project) {
     files.push(write('src/index.html', html(project, kind)));
     files.push(write('src/styles.css', styles(project)));
   }
+  if (kind === 'mobile') files.push(write('src/manifest.webmanifest', mobileManifest(project)));
+  if (kind === 'desktop') files.push(write('package.json', desktopPackage(project)));
   files.push(write(layout.testFile, tests(kind, project)));
   return { kind, layout, files };
 }
