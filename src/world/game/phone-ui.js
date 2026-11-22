@@ -496,24 +496,7 @@ function renderJobs({ data, act, nav }) {
       ),
     );
   }
-  const gigs = h('div', { class: 'w-phone-list jobs' });
-  data.jobs.gigs.forEach((gig) => {
-    gigs.appendChild(
-      h(
-        'div',
-        { class: `w-job-row ${gig.state}` },
-        h('span', {}, h('strong', { text: gig.title }), h('span', { class: 'w-phone-sub', text: `${gig.detail} · ${money(gig.pay)} · needs ${gig.requirement} rep` })),
-        h(
-          'span',
-          { class: 'w-job-actions' },
-          h('em', { text: gig.yours ? 'Your career' : gig.state === 'locked' ? 'Locked' : 'Open' }),
-          gig.venueId && gig.state !== 'locked' ? h('button', { class: 'w-btn', type: 'button', text: 'Go', onclick: () => nav(`venue:${gig.venueId}`) }) : null,
-        ),
-      ),
-    );
-  });
-  wrap.append(gigs);
-  wrap.appendChild(h('p', { class: 'w-phone-empty', text: 'Shifts pay once per in-game day. Walk to the staff ring inside the venue and press E.' }));
+  wrap.appendChild(h('p', { class: 'w-phone-empty', text: 'Shifts and career work pay once per in-game day. Walk to the work station inside the venue and press E.' }));
   return wrap;
 }
 

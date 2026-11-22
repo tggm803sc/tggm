@@ -108,15 +108,7 @@ const REPLIES = {
   'rome-castellanos': ['Numbers first.', 'I will hold a table.', 'Do not be late. Do not be early.'],
 };
 
-const CAREER_GIGS = [
-  { careerId: 'artist', title: 'Support slot · Neon Room', venueId: 'neon-room', pay: 240, reputation: 8 },
-  { careerId: 'producer', title: 'Beat pack · Studio 808', venueId: null, pay: 300, reputation: 6 },
-  { careerId: 'dj', title: 'Club rotation · Neon Room', venueId: 'neon-room', pay: 260, reputation: 7 },
-  { careerId: 'actor', title: 'Commercial call · Vega Casting', venueId: 'vega-casting', pay: 320, reputation: 6 },
-  { careerId: 'creator', title: 'Station segment · The Current', venueId: 'the-current', pay: 180, reputation: 5 },
-  { careerId: 'entrepreneur', title: 'Members pitch · The Vault', venueId: 'the-vault', pay: 420, reputation: 10 },
-  { careerId: 'promoter', title: 'Door deal · Neon Room', venueId: 'neon-room', pay: 280, reputation: 8 },
-];
+
 
 /** Three tap-friendly replies per contact, so a phone can answer without a keyboard. */
 export const QUICK_REPLIES = {
@@ -332,26 +324,6 @@ export function venueJobs(save, hour) {
       workedToday,
       state: workedToday ? 'done' : open ? 'available' : 'closed',
       prompt: venue.shift.prompt,
-    };
-  });
-}
-
-export function careerJobs(save) {
-  const reputation = save?.profile?.reputation || 0;
-  return CAREER_GIGS.map((gig) => {
-    const venue = venueById(gig.venueId);
-    const requirement = gig.reputation;
-    return {
-      id: `gig:${gig.careerId}`,
-      careerId: gig.careerId,
-      title: gig.title,
-      detail: venue ? venue.name : 'Studios',
-      pay: gig.pay,
-      requirement,
-      reputation: Math.round(gig.reputation / 2),
-      state: reputation >= requirement ? 'available' : 'locked',
-      yours: save?.profile?.careerId === gig.careerId,
-      venueId: venue ? venue.id : null,
     };
   });
 }

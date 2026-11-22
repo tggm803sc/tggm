@@ -242,26 +242,8 @@ export function applyCareerWork(save, { venueId, hour, day, at = Date.now() } = 
   };
 }
 
-/** Rows for the phone: career card plus the seven tracks. */
-export function careerRows(save, { hour } = {}) {
-  const work = careerWork(save, { hour });
-  const rows = CAREER_TRACKS.map((track) => {
-    const venue = venueById(track.homeVenueId);
-    const yours = track.id === work.careerId;
-    const xp = yours ? work.xp : 0;
-    const { rank } = rankFor(track, xp);
-    return {
-      id: track.id,
-      label: careerLabel(track.id),
-      venueId: track.homeVenueId,
-      venue: venue?.name || '',
-      work: track.work,
-      detail: track.detail,
-      yours,
-      rank: rank?.name || '',
-      pay: yours ? work.pay : track.basePay,
-      state: yours ? (work.available ? 'available' : work.workedToday ? 'done' : 'closed') : 'other',
-    };
-  });
-  return { work, rows, label: work.label, track: work.track };
+/** The single career surface the phone renders: label, track and today's work. */
+export function careerCard(save, { hour, day } = {}) {
+  const work = careerWork(save, { hour, day });
+  return { label: work.label, track: work.track, work };
 }

@@ -15,7 +15,8 @@ Branch: `tgg-world/phase-3` · No push, deploy or release in this sprint.
 | `4a578cc` | Day 2 gaps closed (touch prompts, venue hours, paid shifts) + Day 3 phone. 598 suite, build green. |
 | `038b08f` | Day 4: five additional playable missions with decisions, consequences and retry. 605 suite, build green. |
 | `38e1e4b` | Day 4 playtest fixes: Flats Invite triggers, venue-aware sequencer copy, van reverse-out. 607 suite. |
-| (this batch) | Day 5: seven career tracks with ranks, venue work, payouts and a phone career card. 615 suite, build green. |
+| `364e457` | Day 5: seven career tracks with ranks, venue work, payouts and a phone career card. 615 suite, build green. |
+| (this batch) | Day 5 review: one career surface in Jobs, career work moved to the work station. 614 suite, build green. |
 
 ## Day 1 — City traffic system (complete)
 
@@ -293,11 +294,13 @@ completion were all exercised.
 | Entertainment Entrepreneur | The Vault | Close a deal | Hustler → Operator → Partner → Owner |
 | Event Promoter | The Neon Room | Run the night | Flyer run → Night promoter → Series promoter → Market maker |
 
-- **Work** happens at the home venue's activity ring, where the player's career
-  outranks the generic venue activity: the prompt names the work, the rank and
-  the pay ("Press E to run a session for a paying artist · $260 · Beat maker").
-  It pays once per in-game day, only inside that room and only while the venue
-  is open; the ring then falls back to the ordinary venue activity.
+- **Work** happens at the venue's work station (the ring that used to hold only
+  the door/load-in shift). At the career's home venue the station offers the
+  career first — "Press E to run a session for a paying artist · $260 · Beat
+  maker" — and the ordinary shift on any day the career has already paid. It
+  pays once per in-game day, only inside that room and only while the venue is
+  open. The room's activity ring is untouched: you can always pitch, audition,
+  broadcast or play the set.
 - **Progression** is career XP with four ranks (0 / 120 / 320 / 700). Each rank
   multiplies pay (1 → 1.35 → 1.8 → 2.4) and carries its own perk, which the
   phone prints as the next unlock. A rank-up adds reputation on top of the
@@ -305,20 +308,24 @@ completion were all exercised.
 - **State** lives in `world.career` (`careerId`, `xp`, `gigs`, `lastWorkDay`,
   last 12 history entries) and survives save/reload; the work also raises a
   phone alert with the rank and the pay.
-- **Phone → Jobs** now opens with a career card: label and rank, a progress bar
-  to the next rank, the perk behind it, the venue and work detail, today's
-  status ("Working · $260" / "Done for today" / "Closed · doors 21:00") and a Go
-  button that navigates to the venue. Profile rows carry `careerRank` and
-  `careerXp`.
+- **Phone → Jobs** has one career surface: a career card with the label and
+  rank, a progress bar to the next rank, the perk behind it, the venue and work
+  detail, today's status ("Working · $260" / "Done for today" / "Closed · doors
+  21:00") and a Go button that navigates to the venue. It replaces the old
+  seven-row "Career work" list, which repeated the same information and
+  competed with the card (`CAREER_GIGS`, `careerJobs` and `careerRows` are
+  gone). Profile rows carry `careerRank` and `careerXp`.
 
 Browser evidence (this build): a Music Producer save at 23:00 walked into The
-Vault, the activity ring read "Press E to run a session for a paying artist ·
-$260 · Beat maker"; pressing E paid $260, +2 rep and 12 career XP, wrote
-`world.career` to `tgg-world:saves:v1` (`gigs: 1`, `lastWorkDay: 3`), toasted
-"Run a session: paid. Career +12 XP." and dropped the ring back to "Press E to
-pitch the room" so it cannot pay twice. Phone → Jobs showed "Music Producer ·
-Beat maker · Done for today · 12 career XP · Session producer at 120 · Artists
-book hours, not favours." with the bar at 10%.
+Vault. Standing on the work station the prompt read "Press E to run a session
+for a paying artist · $260 · Beat maker"; pressing E paid $260, +2 rep and 12
+career XP, wrote `world.career` to `tgg-world:saves:v1` (`gigs: 1`,
+`lastWorkDay: 3`) and toasted "Run a session: paid. Career +12 XP.". The same
+day the station fell back to "Press E to work the door · $90", and the
+activity ring still read "Press E to pitch the room". Phone → Jobs showed four
+venue shifts + one career card ("Music Producer · Beat maker · Working · $260 ·
+12 career XP · Session producer at 120 · Artists book hours, not favours.", bar
+at 10%) and no second career list.
 
 Tests: `test/world-careers.test.js` → 8/8 (every career has a track with a real
 venue and four rising ranks; work is venue- and schedule-gated; a day pays once

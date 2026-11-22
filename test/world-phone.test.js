@@ -4,7 +4,6 @@ import {
   CONTACT_IDS,
   PHONE_SECTIONS,
   QUICK_REPLIES,
-  careerJobs,
   clearAlerts,
   contactRecords,
   ensurePhone,
@@ -150,15 +149,6 @@ test('venue shifts respect opening hours and pay once per day', () => {
   assert.equal(applyVenueShift('neon-room', worked.state, { day: 1, hour: 23 }), null, 'one shift per day');
   assert.ok(applyVenueShift('neon-room', worked.state, { day: 2, hour: 2 }), 'next day pays again');
   assert.equal(applyVenueShift('vega-casting', undefined, { day: 1, hour: 2 }), null, 'closed office pays nothing');
-});
-
-test('career gigs unlock on reputation and show the player career', () => {
-  const low = careerJobs({ ...baseSave(), profile: { ...baseSave().profile, reputation: 2 } });
-  assert.ok(low.some((gig) => gig.state === 'locked'));
-  const high = careerJobs({ ...baseSave(), profile: { ...baseSave().profile, reputation: 60 } });
-  assert.ok(high.every((gig) => gig.state === 'available'));
-  assert.equal(high.find((gig) => gig.careerId === 'artist').yours, true);
-  assert.equal(high.length, 7, 'one gig per career');
 });
 
 test('map points carry venues, the player, the van and the objective', () => {

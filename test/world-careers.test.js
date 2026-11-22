@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { CAREERS } from '../src/world/data/bible.js';
-import { applyCareerWork, careerRows, careerTrack, careerWork, readCareer, rankFor } from '../src/world/careers.js';
+import { applyCareerWork, careerCard, careerTrack, careerWork, readCareer, rankFor } from '../src/world/careers.js';
 import { isVenueOpen, venueById } from '../src/world/venues.js';
 import { createCareerSave, readSaveSlots, writeSave } from '../src/world/save.js';
 
@@ -133,15 +133,15 @@ test('rankFor reports progress toward the next rank and stops at the top', () =>
   assert.equal(top.percent, 100);
 });
 
-test('career rows carry every track and mark the player’s own', () => {
+test('the phone card is one surface: label, track and today’s work', () => {
   const save = baseSave('promoter');
   const hour = openHour(venueById('neon-room'));
-  const { rows, work, label } = careerRows({ ...save, world: { ...save.world, hour } }, { hour });
-  assert.equal(rows.length, 7);
-  assert.equal(rows.filter((row) => row.yours).length, 1);
-  assert.equal(label, 'Event Promoter');
-  assert.equal(work.venue.id, 'neon-room');
-  assert.ok(rows.find((row) => row.yours).rank);
+  const card = careerCard({ ...save, world: { ...save.world, hour } }, { hour });
+  assert.equal(card.label, 'Event Promoter');
+  assert.equal(card.track.id, 'promoter');
+  assert.equal(card.work.venue.id, 'neon-room');
+  assert.equal(card.work.rank.name, 'Flyer run');
+  assert.equal(card.rows, undefined, 'the old all-careers gig list is gone');
 });
 
 test('the career block survives a save round trip', () => {

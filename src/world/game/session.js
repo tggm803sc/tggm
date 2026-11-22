@@ -24,10 +24,9 @@ import {
   venueHoursLabel,
   venueSceneId,
 } from '../venues.js';
-import { careerRows, careerWork } from '../careers.js';
+import { careerCard, careerWork } from '../careers.js';
 import {
   QUICK_REPLIES,
-  careerJobs,
   contactRecords,
   garageVehicles,
   mapPoints,
@@ -520,13 +519,6 @@ export function createSession({ container, hud, audio, save, callbacks = {} }) {
         setPrompt(`${venue.name} is closed · doors ${venueHoursLabel(venue)}`);
         return;
       }
-      // Your own career outranks the generic venue activity at its home room.
-      const career = careerWork(save, { hour: cityHour });
-      if (career.available && career.venue?.id === venue.id) {
-        setPrompt(`Press E to ${career.track.verb} · $${career.pay} · ${career.rank.name}`);
-        if (interactPressed) runCareerWork(venue, career);
-        return;
-      }
       setPrompt(`Press E to ${venue.activity.prompt}`);
       if (interactPressed) runVenueActivity(venue);
       return;
@@ -534,6 +526,14 @@ export function createSession({ container, hud, audio, save, callbacks = {} }) {
     if (venue.shift && distance(player, venue.shift) <= venue.shift.radius) {
       if (!open) {
         setPrompt(`${venue.name} is closed · doors ${venueHoursLabel(venue)}`);
+        return;
+      }
+      // The room's work station pays your own career first at its home venue;
+      // the ordinary shift is there on any day you have not already worked.
+      const career = careerWork(save, { hour: cityHour, day: cityDay });
+      if (career.available && career.venue?.id === venue.id) {
+        setPrompt(`Press E to ${career.track.verb} · $${career.pay} · ${career.rank.name}`);
+        if (interactPressed) runCareerWork(venue, career);
         return;
       }
       const worked = readVenueState(save, venue.id).lastShiftDay === cityDay;
@@ -637,7 +637,7 @@ export function createSession({ container, hud, audio, save, callbacks = {} }) {
       phone,
       contacts: contactRecords(),
       quickReplies: QUICK_REPLIES,
-      jobs: { shifts: venueJobs(view, cityHour), gigs: careerJobs(save), career: careerRows(save, { hour: cityHour }) },
+      jobs: { shifts: venueJobs(view, cityHour), career: careerCard(save, { hour: cityHour, day: cityDay }) },
       missions: { ...missionRows(save, run), active },
       map: {
         points: mapPoints({ save, player, van: mode === 'vehicle' ? null : vanState, objective: objectivePoint() }),
