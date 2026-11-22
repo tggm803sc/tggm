@@ -23,6 +23,11 @@ export function isFullscreen() {
   return !!fullscreenElement();
 }
 
+export async function enterFullscreen(target = document.documentElement) {
+  if (isFullscreen()) return { ok: true, active: true };
+  return toggleFullscreen(target);
+}
+
 export async function toggleFullscreen(target = document.documentElement) {
   if (typeof document === 'undefined') return { ok: false, reason: 'unsupported' };
   if (fullscreenElement()) {

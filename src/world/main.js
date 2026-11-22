@@ -30,6 +30,8 @@ import { createSession } from './game/session.js';
 import { createAudio } from './game/audio.js';
 import { detectProfile, webglSupported } from './game/engine.js';
 import { effectiveDisplayProfile, normalizeDisplayProfile, uiScaleFor } from './display.js';
+import { enterFullscreen } from './fullscreen.js';
+import { isFullscreenLaunch, launchMissionId } from './launch.js';
 import { mountMenu } from './ui/menu.js';
 import { mountCreation } from './ui/creation.js';
 import { mountDashboard } from './ui/dashboard.js';
@@ -1023,6 +1025,61 @@ function showDashboard(tab = 'overview', artifact = null, origin = 'menu', messa
   });
 }
 
+function showLaunch() {
+  clearRoot();
+  applyAccessibility();
+  applyDisplaySettings();
+  const save = RUNTIME.save;
+  const profile = save?.profile;
+  const careerLine = profile
+    ? `${profile.name} · ${profile.careerLabel || 'Career'} · $${Math.max(0, Math.round(profile.cash || 0)).toLocaleString('en-US')}`
+    : 'No career on this screen yet. Start one and Meridian opens with you.';
+  const enter = h('button', {
+    class: 'w-btn primary large w-launch-enter',
+    type: 'button',
+    text: save ? 'ENTER FULL SCREEN' : 'START CAREER IN FULL SCREEN',
+  });
+  const screen = h(
+    'div',
+    { class: 'w-screen w-launch' },
+    h('div', { class: 'w-launch-sky', 'aria-hidden': 'true' }),
+    h(
+      'header',
+      { class: 'w-launch-top' },
+      h('div', { class: 'w-brand' }, h('span', { class: 'w-brand-mark', text: 'TGG' }), h('span', { class: 'w-brand-text' }, 'CREATIVE UNIVERSE ', h('em', { text: '·' }), ' WORLD')),
+      h('span', { class: 'w-launch-route', text: 'TV / BIG SCREEN · DIRECT PLAY' }),
+    ),
+    h(
+      'main',
+      { class: 'w-launch-main' },
+      h('span', { class: 'w-kicker', text: 'TGG WORLD · FULL SCREEN' }),
+      h('h1', { class: 'w-launch-title' }, 'TGG ', h('span', { text: 'WORLD' })),
+      h('p', { class: 'w-launch-copy', text: 'Meridian is ready. One tap enters full screen and routes straight into your career — no menu, no letterboxing.' }),
+      h('div', { class: 'w-launch-career' }, h('span', { text: save ? 'CONTINUE AS' : 'CAREER' }), h('strong', { text: careerLine })),
+      enter,
+      h('p', { class: 'w-launch-note', text: 'Full screen needs one tap. If the browser blocks it, the game opens windowed and stays playable.' }),
+    ),
+    h('footer', { class: 'w-launch-foot' }, h('span', { text: 'ESC EXITS FULL SCREEN' }), h('span', { text: 'PAUSE → EXIT FULL SCREEN' })),
+  );
+  let opening = false;
+  enter.addEventListener('click', async () => {
+    if (opening) return;
+    opening = true;
+    enter.disabled = true;
+    enter.textContent = 'OPENING…';
+    const fullscreen = await enterFullscreen(document.documentElement);
+    if (!RUNTIME.save) {
+      showCreation();
+      return;
+    }
+    startGame(launchMissionId(RUNTIME.save, MISSIONS));
+    if (!fullscreen.ok) {
+      setTimeout(() => RUNTIME.hud?.showToast('Full screen was blocked — running windowed. Use pause → full screen anytime.', 4), 700);
+    }
+  });
+  root.appendChild(screen);
+}
+
 function boot() {
   loadPrefs();
   const booted = bootstrapWorldProject({ storage: localStorage });
@@ -1046,8 +1103,12 @@ function boot() {
     showMenu();
     return;
   }
-  showMenu();
   document.documentElement.dataset.tggWorld = booted.restored ? 'restored' : 'created';
+  if (isFullscreenLaunch(location.pathname, location.search)) {
+    showLaunch();
+    return;
+  }
+  showMenu();
   console.info('[TGG World]', booted.message, worldSummary(RUNTIME.project));
 }
 

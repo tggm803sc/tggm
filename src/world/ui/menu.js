@@ -36,6 +36,7 @@ export function mountMenu(root, { save, project, onNewCareer, onContinue, onPlay
         <span class="w-brand-text">CREATIVE UNIVERSE <em>·</em> WORLD</span>
       </div>
       <div class="w-menu-top-actions">
+        <a class="w-btn ghost w-tv-link" href="./play.html">TV mode</a>
         <button class="w-btn ghost" type="button" data-agency>Agency HQ</button>
         <button class="w-btn ghost" type="button" data-production>Production dashboard</button>
       </div>

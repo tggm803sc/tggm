@@ -71,10 +71,193 @@ select {
   position: relative;
 }
 
-.w-fullscreen-btn {
+.w-fullscreen-btn,
+.w-tv-link {
   border-color: rgba(124, 246, 201, 0.45);
   color: #c9ffe9;
   letter-spacing: 0.06em;
+}
+
+.w-tv-link {
+  text-decoration: none;
+}
+
+/* Branded TV launch route: play.html enters full screen, then the career. */
+.w-launch {
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding: max(24px, env(safe-area-inset-top)) max(34px, env(safe-area-inset-right)) max(20px, env(safe-area-inset-bottom)) max(34px, env(safe-area-inset-left));
+  background: #040608;
+}
+
+.w-launch-sky {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse at 72% 12%, rgba(240, 163, 94, 0.18), transparent 42%),
+    radial-gradient(ellipse at 18% 88%, rgba(124, 246, 201, 0.1), transparent 45%),
+    linear-gradient(180deg, #0b1018 0%, #070a0f 54%, #040608 100%);
+}
+
+.w-launch-sky::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background-image: linear-gradient(rgba(255, 255, 255, 0.035) 1px, transparent 1px), linear-gradient(90deg, rgba(255, 255, 255, 0.035) 1px, transparent 1px);
+  background-size: 72px 72px;
+  mask-image: linear-gradient(to bottom, transparent 8%, #000 62%, transparent 96%);
+}
+
+.w-launch-sky::after {
+  content: '';
+  position: absolute;
+  left: -10%;
+  right: -10%;
+  bottom: 12%;
+  height: 2px;
+  background: linear-gradient(90deg, transparent, rgba(240, 163, 94, 0.65), transparent);
+  box-shadow: 0 0 40px rgba(240, 163, 94, 0.35);
+  transform: perspective(500px) rotateX(58deg);
+}
+
+.w-launch-top,
+.w-launch-main,
+.w-launch-foot {
+  position: relative;
+  z-index: 2;
+}
+
+.w-launch-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  flex-wrap: wrap;
+}
+
+.w-launch-route {
+  font-size: 10px;
+  letter-spacing: 0.2em;
+  color: var(--muted);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 8px 12px;
+}
+
+.w-launch-main {
+  flex: 1;
+  width: 100%;
+  max-width: 1180px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: flex-start;
+  padding: clamp(20px, 5vh, 70px) 0;
+}
+
+.w-launch-title {
+  margin: 0 0 18px;
+  font-size: clamp(74px, 12.5vw, 190px);
+  line-height: 0.82;
+  letter-spacing: -0.06em;
+  font-weight: 900;
+  color: #f4f1ea;
+  text-shadow: 0 34px 90px rgba(0, 0, 0, 0.72);
+}
+
+.w-launch-title span {
+  color: var(--amber);
+}
+
+.w-launch-copy {
+  max-width: 760px;
+  margin: 0 0 26px;
+  font-size: clamp(15px, 1.45vw, 22px);
+  line-height: 1.55;
+  color: #aab6c6;
+}
+
+.w-launch-career {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin-bottom: 26px;
+  padding-left: 14px;
+  border-left: 3px solid var(--amber);
+}
+
+.w-launch-career span {
+  font-size: 10px;
+  letter-spacing: 0.2em;
+  color: var(--muted);
+}
+
+.w-launch-career strong {
+  font-size: clamp(15px, 1.4vw, 20px);
+  font-weight: 650;
+  color: var(--ink);
+}
+
+.w-launch-enter {
+  min-width: min(470px, 100%);
+  min-height: 58px;
+  padding: 16px 26px;
+  font-size: 14px;
+  letter-spacing: 0.08em;
+}
+
+.w-launch-enter:disabled {
+  opacity: 0.7;
+  cursor: wait;
+}
+
+.w-launch-note {
+  max-width: 520px;
+  margin: 14px 0 0;
+  font-size: 11.5px;
+  line-height: 1.6;
+  color: var(--muted);
+}
+
+.w-launch-foot {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  border-top: 1px solid var(--line);
+  padding-top: 14px;
+  font-size: 9.5px;
+  letter-spacing: 0.18em;
+  color: var(--muted);
+}
+
+@media (max-width: 720px) {
+  .w-launch {
+    padding: max(18px, env(safe-area-inset-top)) max(18px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(18px, env(safe-area-inset-left));
+  }
+
+  .w-launch-title {
+    font-size: clamp(58px, 18vw, 92px);
+  }
+
+  .w-launch-copy {
+    font-size: 14px;
+  }
+
+  .w-launch-enter {
+    min-width: 100%;
+    min-height: 52px;
+    font-size: 12px;
+  }
+
+  .w-launch-foot span:last-child {
+    display: none;
+  }
 }
 
 /* TV / Big Screen: no centred column, larger type and HUD for viewing distance. */

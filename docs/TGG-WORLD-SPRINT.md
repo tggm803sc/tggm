@@ -30,6 +30,7 @@ Branch: `tgg-world/phase-3` · No push, deploy or release in this sprint.
 | (this batch) | Mobile pass: 360/390/landscape/desktop layout, touch driving, phone, pause and avatar creator. Fixed mission Play targets, phone close/tabs and creator field/chip sizing. 742 suite, build green. |
 | (this batch) | Weather transition status: blended condition now drives label, HUD summary and toast; wet Clear no longer claims dry. Review fixed muted ambience startup. 744 suite, build green. |
 | (this batch) | TV/full-screen: edge-to-edge menu, Fullscreen API controls, display profiles with persisted UI scale, TV render budget, live viewport reflow. 747 suite, build green. |
+| (this batch) | TV launch route: `play.html` / `?launch=full` branded entry, one-tap full screen, direct career play, TV-mode menu link and windowed fallback. 749 suite, build green. |
 
 ## Day 1 — City traffic system (complete)
 
@@ -1187,5 +1188,25 @@ default `w-btn` class, eliminating the duplicated `w-fullscreen-btn` class.
 Re-verified after refactor at 1920: 130% gives `--w-ui-scale: 1.3`, saved 1.3,
 18.2 px prompt; Auto gives 1.12, saved 0, 15.68 px prompt. Pause full-screen
 still enters with EXIT FULL SCREEN and exits with FULL SCREEN; DOM class is
-`w-btn w-fullscreen-btn`. Full suite **747/747**; build exit 0
-(`world-BlO06YVV.js` 609.24 kB / 196.68 kB gzip).
+`w-btn w-fullscreen-btn`. Full suite **747/747**; build exit 0 (`world-BlO06YVV.js` 609.24 kB / 196.68 kB gzip).
+
+## TGG TV launch route (complete)
+
+- `play.html` is a real branded launch destination with its own TGG title,
+  route label, career summary and one large entry control. `world.html?launch=full`
+  (and `?play=1`) uses the same route.
+- The entry tap requests browser full screen first, then starts the career
+  directly, skipping the menu. It selects the first implemented mission not in
+  `missionsCompleted`, falling back to the opening mission for a completed
+  career. Full-screen rejection or unsupported browsers still launch windowed
+  and show a recovery toast.
+- The main menu has a visible **TV mode** link to `play.html`.
+- Verified at 1920: launch screen rendered, entry button 470×58 inside, click
+  produced `fullscreen: true`, canvas 1920×1080, renderer `tv`, mission started,
+  and cash remained $29,800. At 390: 354×52 button, inside, no horizontal
+  overflow. `world.html?launch=full` rendered the launch screen with no menu.
+- Browser full screen still requires the entry tap; a page cannot legally enter
+  full screen on load without a user gesture.
+
+Full suite **749/749**; build exit 0 (`main-DqceHqS5.js` 611.63 kB / 197.60 kB
+gzip; `main-CEe1I_RN.css` 67.50 kB / 13.81 kB gzip).
