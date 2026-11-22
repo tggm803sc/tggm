@@ -27,6 +27,7 @@ Branch: `tgg-world/phase-3` · No push, deploy or release in this sprint.
 | (this batch) | Venue/host correction: Meridian Sound plays at The Neon Room with Marisol booked as host; Signature books Maya into the Harborline boardroom. Room-scene and story-venue consistency test. 732 suite, build green. |
 | `d44149e` | Host-booking audit: all indoor host beats now spoken by the mission giver booked into the room; Crown Offer and The Vault Set giver Rome, Harborline Money giver Skye, Live at The Current host Zara. Host-speaker/giver regression test, three browser replays. 733 suite, build green. |
 | (this batch) | Atmosphere: deterministic weather blocks with transitions, rain streaks, wet-road materials, venue room tone with rain layer, weather-aware pedestrians, Weather effects setting. Browser rain/drive/venue/toggle evidence. 742 suite, build green. |
+| (this batch) | Mobile pass: 360/390/landscape/desktop layout, touch driving, phone, pause and avatar creator. Fixed mission Play targets, phone close/tabs and creator field/chip sizing. 742 suite, build green. |
 
 ## Day 1 — City traffic system (complete)
 
@@ -1051,7 +1052,46 @@ ambience and summaries (8). `test/world-npc.test.js` adds the rain-pace check.
 Full suite **742/742**; affected suites **61/61**; `npm run build` exit 0
 (`world-DvjFCRLg.js` 604.16 kB / 194.99 kB gzip).
 
-Next queue: Android viewport, touch-driving and measured performance pass; more
-driving activities and vehicle opportunities; then the remaining integration
-playthrough across every business, mission and save. Street racing stays a
-later expansion.
+Next queue: more driving activities and vehicle opportunities; then the
+remaining integration playthrough across every business, mission and save.
+Street racing stays a later expansion.
+
+## Mobile and viewport pass (complete)
+
+Tested the built preview in the cloud browser at **360×740**, **390×844**,
+**844×390 landscape** and **1280×800 desktop**. These are emulated viewports,
+not physical Android or iOS hardware.
+
+**Fixed.**
+
+- Mission Play/Replay buttons were 39×22 px at 360 px. They are now **52×44**
+  on narrow screens.
+- The phone close button was 34×34. It is now **44×44** on narrow and short
+  screens; phone tabs rise to **44 px** in short landscape.
+- The avatar name field rendered **393 px** wide inside a 360 px viewport because
+  its width excluded padding. Form controls now use `border-box`/`max-width`,
+  and the field measures **313 px** at 360 px.
+- Avatar option chips were 31 px tall. They are now **44 px**, creator buttons
+  44 px, and range inputs 32 px on narrow screens.
+
+**Results.**
+
+- 360×740 menu: no horizontal overflow; Play buttons 52×44. In-game HUD fits:
+  interact prompt 332×61, phone/pause 48×48, brake/ACT 74×74, objectives and
+  stats do not overlap.
+- 360 phone: shell 316×672, tabs 57×46, close 44×44, no overflow.
+- 844×390 landscape: shell 560×372, tabs 105×44, close 44×44; HUD controls all
+  inside the viewport.
+- 1280×800 desktop: phone 420×677 and all HUD controls inside.
+- 360 avatar creator: no horizontal overflow; name field 313×50; chips 44 px;
+  the page scrolls vertically through the four steps.
+- Simulated touch pointer events on the movement stick drove the van to
+  **31 km/h** and moved it **4.5 m**; releasing the stick returned input to zero.
+- 390×844 rainy district: 23 fps / 44.4 ms, 201 draw calls, 11,816 triangles,
+  25 MB used JS heap (40 MB total, 4,192 MB limit), mobile profile. The VM is
+  software-rendered, so these numbers are not device targets.
+
+No physical device, multitouch pinch, iOS Safari or real touch hardware was
+available, so none of those are claimed. Full suite stays **742/742**; build
+exit 0 (`world-Dscj7m8O.js` 604.16 kB / 194.99 kB gzip; `world-DSPDsjvb.css`
+63.29 kB / 13.00 kB gzip).
