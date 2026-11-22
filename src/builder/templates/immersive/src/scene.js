@@ -450,26 +450,32 @@ export function createExperience(canvas, { quality = 'balanced', seed = 1, onSta
 
   function loop(now) {
     if (!running) return;
-    // Catch up simulation time in bounded fixed steps. Slow or throttled frames
-    // must not slow the clock, weather or player movement to a crawl.
-    const elapsed = Math.min(1, Math.max(0.001, (now - last) / 1000));
-    last = now;
-    let remaining = elapsed;
-    while (remaining > 0) {
-      const step = Math.min(0.05, remaining);
-      update(step);
-      remaining -= step;
+    try {
+      // Catch up simulation time in bounded fixed steps. Slow or throttled
+      // frames must not slow the clock, weather or movement to a crawl.
+      const elapsed = Math.min(1, Math.max(0.001, (now - last) / 1000));
+      last = now;
+      let remaining = elapsed;
+      while (remaining > 0) {
+        const step = Math.min(0.05, remaining);
+        update(step);
+        remaining -= step;
+      }
+      renderer.render(scene, camera);
+      renderFrames += 1;
+      fpsElapsed += elapsed;
+      if (fpsElapsed >= 1) {
+        fps = renderFrames / fpsElapsed;
+        renderFrames = 0;
+        fpsElapsed = 0;
+        window.parent?.postMessage({ type: 'builder:perf', fps, quality: qualityId, time: world.time, weather: world.weather }, '*');
+      }
+    } catch (error) {
+      // A single bad frame must not permanently stop the 4D simulation.
+      console.error('TGG scene frame error', error);
+    } finally {
+      requestAnimationFrame(loop);
     }
-    renderer.render(scene, camera);
-    renderFrames += 1;
-    fpsElapsed += elapsed;
-    if (fpsElapsed >= 1) {
-      fps = renderFrames / fpsElapsed;
-      renderFrames = 0;
-      fpsElapsed = 0;
-      window.parent?.postMessage({ type: 'builder:perf', fps, quality: qualityId, time: world.time, weather: world.weather }, '*');
-    }
-    requestAnimationFrame(loop);
   }
 
   applyQuality(quality);

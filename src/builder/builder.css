@@ -315,6 +315,15 @@ h1, h2, h3, p { margin: 0; }
   .b-pipeline .b-task-list { max-height: 320px; }
   .b-types { grid-template-columns: repeat(4, 1fr); }
 }
+@media (max-width: 950px), (pointer: coarse) {
+  .b-segments button,
+  .b-auto-grid button { min-height: 44px; }
+  .b-auto-grid button.primary { min-height: 48px; }
+  .b-btn.large,
+  #create-button,
+  #existing-button { min-height: 48px; }
+  .b-icon-btn { min-width: 40px; min-height: 40px; }
+}
 @media (max-width: 620px) {
   .b-main { width: calc(100% - 20px); padding-top: 18px; }
   .b-top { height: 52px; padding: 0 10px; gap: 8px; }
@@ -354,6 +363,14 @@ h1, h2, h3, p { margin: 0; }
   .b-history-head { flex-direction: column; }
   .b-history-grid { grid-template-columns: 1fr; }
   .b-footer { display: grid; }
+  .b-segments button,
+  .b-auto-grid button { min-height: 44px; }
+  .b-btn.large,
+  #create-button,
+  #existing-button { min-height: 48px; }
+  .b-top-links a { display: inline-flex; align-items: center; min-height: 38px; }
+  .b-icon-btn { min-width: 40px; min-height: 40px; }
+  #brief { scroll-margin-top: 68px; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }

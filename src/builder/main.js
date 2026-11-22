@@ -746,17 +746,19 @@ async function reportBrowser(payload) {
   if (!state.project) return;
   if (state.browserReportedFor === state.project.id) return;
   state.browserReportedFor = state.project.id;
-  $('preview-perf').textContent = payload.ready && payload.webgl ? `${Math.round(payload.fps || 0)} FPS` : 'BLOCKED';
+  const needsWebgl = ['3d', '4d'].includes(state.project.dimension);
+  const passed = payload.ready && (!needsWebgl || payload.webgl);
+  $('preview-perf').textContent = passed ? `${Math.round(payload.fps || 0)} FPS` : 'BLOCKED';
   try {
     const data = await api(`/projects/${encodeURIComponent(state.project.id)}/browser-check`, { method: 'POST', body: payload });
     applyPayload(data);
     renderAll();
-    if (payload.ready && payload.webgl) {
+    if (passed) {
       if (payload.fps) $('preview-perf').textContent = `${Math.round(payload.fps)} FPS`;
       toast('Browser check passed. Continuing independent review and packaging.');
       await continueAfterBrowser();
     } else {
-      toast('Browser check BLOCKED. The preview did not report a running WebGL scene.');
+      toast(`Browser check BLOCKED. ${needsWebgl ? 'The preview did not report a running WebGL scene.' : 'The preview runtime did not report ready.'}`);
     }
   } catch (error) {
     banner(error.message, true);

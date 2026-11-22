@@ -189,6 +189,13 @@ body {
 .start-card button { width: 100%; min-height: 46px; border: 1px solid var(--accent); border-radius: 9px; background: var(--accent); color: #04100c; font-weight: 900; cursor: pointer; }
 .start-card small { display: block; margin-top: 10px; color: var(--muted); font-size: 9px; text-align: center; }
 
+body.webgl-unavailable #scene,
+body.webgl-unavailable .vignette,
+body.webgl-unavailable .hud-top,
+body.webgl-unavailable .mission,
+body.webgl-unavailable .hud-bottom,
+body.webgl-unavailable .touch-controls { display: none; }
+
 .touch-controls { display: none; }
 
 .stick {

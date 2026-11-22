@@ -44,6 +44,38 @@ function fmtTime(time) {
   return `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`;
 }
 
+function showWebglFallback() {
+  document.body.classList.add('webgl-unavailable');
+  window.__TGG_FALLBACK__ = 'webgl';
+  const start = document.getElementById('start-screen');
+  start.classList.remove('hidden');
+  start.innerHTML = `
+    <div class="start-card">
+      <span class="eyebrow">RENDERER BLOCKED</span>
+      <h1>WebGL unavailable</h1>
+      <p>This browser or device cannot create a WebGL context. The project is intact, but the real-time 3D/4D view needs hardware-accelerated WebGL.</p>
+      <div class="start-features">
+        <span>ENABLE HARDWARE ACCELERATION</span>
+        <span>TRY ANOTHER BROWSER</span>
+        <span>2D FALLBACK SAFE</span>
+      </div>
+      <button id="retry-webgl" type="button">TRY AGAIN</button>
+      <small>No fake scene is shown. The builder records this as a blocked 3D check.</small>
+    </div>`;
+  document.getElementById('retry-webgl')?.addEventListener('click', () => location.reload());
+}
+
+const webglContext = (() => {
+  try {
+    return canvas.getContext('webgl2') || canvas.getContext('webgl');
+  } catch {
+    return null;
+  }
+})();
+
+if (!webglContext) {
+  showWebglFallback();
+} else {
 const experience = createExperience(canvas, {
   quality,
   seed: Number(params.get('seed') || 7),
@@ -283,3 +315,4 @@ window.addEventListener('message', (event) => {
 });
 
 window.addEventListener('beforeunload', () => experience.destroy());
+}

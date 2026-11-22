@@ -14,6 +14,7 @@ import {
   createQueue,
   finishTask,
   nextReadyTask,
+  previewRequiresWebgl,
   queueComplete,
   recordBrowserCheck,
   startTask,
@@ -106,6 +107,22 @@ test('queue gates tasks on real dependencies and browser evidence', () => {
   }
   assert.equal(queueComplete(queue), true);
   assert.equal(queue.status, 'complete');
+});
+
+test('only immersive 3D/4D projects require WebGL for the browser check', () => {
+  const webPlan = buildPlan({ brief: 'A responsive booking website', projectTypeId: 'website', dimension: '2d', deviceId: 'desktop' });
+  let webQueue = createQueue(webPlan);
+  assert.equal(previewRequiresWebgl(webQueue), false);
+  webQueue = recordBrowserCheck(webQueue, { ready: true, webgl: false, fps: 0 });
+  assert.equal(webQueue.tasks.browser.status, 'passed');
+  assert.match(webQueue.tasks.browser.output, /2D runtime/);
+
+  const scenePlan = buildPlan({ brief: BRIEF, projectTypeId: 'experience-4d', dimension: '4d', deviceId: 'desktop' });
+  let sceneQueue = createQueue(scenePlan);
+  assert.equal(previewRequiresWebgl(sceneQueue), true);
+  sceneQueue = recordBrowserCheck(sceneQueue, { ready: true, webgl: false, fps: 0 });
+  assert.equal(sceneQueue.tasks.browser.status, 'blocked');
+  assert.match(sceneQueue.tasks.browser.error, /WebGL/);
 });
 
 test('device profiles and compatibility checks report blocked VR honestly', () => {

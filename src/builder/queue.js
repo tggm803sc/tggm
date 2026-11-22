@@ -146,8 +146,15 @@ export function finishTask(queue, taskId, { status = 'passed', output = '', erro
   return { ok: true, queue: next, task };
 }
 
+export function previewRequiresWebgl(queue) {
+  const plan = queue?.plan || {};
+  return plan.projectType?.family === 'immersive' && (plan.dimension === '3d' || plan.dimension === '4d');
+}
+
 export function recordBrowserCheck(queue, { ready, webgl, fps, quality, blocked = [], now = Date.now() }) {
   const next = cloneQueue(queue);
+  const needsWebgl = previewRequiresWebgl(next);
+  const passed = Boolean(ready) && (!needsWebgl || Boolean(webgl));
   next.preview = {
     ready: Boolean(ready),
     webgl: Boolean(webgl),
@@ -158,19 +165,19 @@ export function recordBrowserCheck(queue, { ready, webgl, fps, quality, blocked 
   };
   const task = next.tasks.browser;
   if (task && task.status !== 'passed') {
-    task.status = ready && webgl ? 'passed' : 'blocked';
+    task.status = passed ? 'passed' : 'blocked';
     task.endedAt = now;
     task.output = ready
-      ? `Preview ready · WebGL active · ${Math.round(Number(fps) || 0)} fps`
+      ? `Preview ready${needsWebgl ? ` · WebGL ${webgl ? 'active' : 'blocked'}` : ' · 2D runtime'} · ${Math.round(Number(fps) || 0)} fps`
       : `Preview not ready${blocked.length ? ` · ${blocked.join(', ')}` : ''}`;
-    task.error = ready ? '' : blocked.join(', ') || 'Preview did not report ready.';
+    task.error = passed ? '' : needsWebgl && !webgl ? 'WebGL is unavailable for this 3D/4D project.' : blocked.join(', ') || 'Preview did not report ready.';
   }
   next.updatedAt = now;
   next.events.unshift({
     at: now,
-    kind: ready ? 'browser-pass' : 'browser-blocked',
+    kind: passed ? 'browser-pass' : 'browser-blocked',
     taskId: 'browser',
-    message: task?.output || (ready ? 'Preview ready.' : 'Preview blocked.'),
+    message: task?.output || (passed ? 'Preview ready.' : 'Preview blocked.'),
   });
   next.events = next.events.slice(0, 120);
   if (queueBlocked(next)) next.status = 'blocked';
