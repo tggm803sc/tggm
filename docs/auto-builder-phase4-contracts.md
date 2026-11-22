@@ -1,0 +1,74 @@
+# Auto Builder Phase 4.0 — contracts, fixtures and opt-in boundaries
+
+Baseline: `1b740b3` (Phase 3 review simplification). This phase is additive; it
+does not alter the default generated city, the 17-stage queue, the 27-specialist
+workflow, AUTO modes, recovery or the Phase 3 GLB/glTF Asset Lab.
+
+## Regression fixture
+
+`test/fixtures/phase4/project-types.json` freezes all 13 project types at the
+baseline. Each entry records the selected type/family/dimension/quality,
+requirements, owned files, all 17 task definitions, the assigned team, lead and
+independent reviewer. `test/builder-world.test.js` rebuilds each plan with the
+same brief and fixed `projectId` / `now` and fails on any drift.
+
+## World document v1
+
+The generated `src/world-document.js` is the portable contract. A world has:
+
+- `format: "tgg-world"` and `version: 1`;
+- a name, 32-bit seed, creation and update timestamps;
+- terrain `preset`, `size`, `segments` and `height`;
+- player spawn `x`, `z` and `yaw`;
+- lighting preset/shadows, time hour/speed and weather;
+- bounded `placements` with ids, kinds, positions and collision radius;
+- separate `assets` references (id, kind, name, byte length, optional hash).
+
+`normalizeWorldDocument` fills defaults and clamps ranges; `validateWorldDocument`
+is strict for imports and saved records. The browser editor only saves validated
+documents.
+
+## Storage design
+
+`src/world-store.js` uses IndexedDB database `tgg-world` (version 1) with:
+
+- `worlds` store keyed by the project slug, holding the complete versioned world;
+- `assets` store keyed by `<project-slug>:<asset-id>`, holding binary bytes.
+
+A localStorage fallback stores the same document JSON and base64 asset bytes for
+browsers where IndexedDB is unavailable. The save result records the backend used
+(`indexeddb` or `localstorage`). No world or asset leaves the browser.
+
+## Character boundary
+
+`src/builder/contracts/character-document.js` validates the existing
+`tgg-character` document (`format`, `version: 1`, params/pose/rig) without
+importing app state. `createCharacterReference` creates the small world-side
+reference that links a placement to a character asset id, clips and rig summary.
+
+## Terrain
+
+`src/terrain.js` is pure and deterministic: `heightAt`, `slopeAt`,
+`buildTerrainGrid` and `terrainStats` depend only on preset, seed, size, segments
+and height. `src/terrain-mesh.js` is the Three.js adapter that builds the mesh
+from the same grid. No randomness is used during rendering.
+
+## Opt-in integration boundaries
+
+- `world-lab.html` is a separate route, linked from the existing preview but
+  never auto-opened.
+- `preview.html` still starts the existing procedural city when no world is
+  saved. Loading a saved world requires an explicit action in World Lab.
+- The generated project is standalone; Phase 4 modules do not import root TGG
+  application state.
+- Existing generated workspaces are not rewritten by this change.
+- No deployment, publishing, external provider calls or network asset storage
+  are introduced.
+
+## Evidence and limits
+
+Verified in this slice: root contract/terrain/storage tests, generated fixture
+tests, full root suite and production build (recorded at commit time). Browser
+acceptance requires generating a new project and opening its World Lab route.
+Physical Android/PWA, VR/AR and camera mocap remain hardware-gated and are not
+claimed as verified by this document.

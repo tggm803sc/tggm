@@ -159,7 +159,7 @@ function familyFor(plan) {
 
 function viteConfig(family = 'web') {
   const input = family === 'immersive'
-    ? "{ preview: 'preview.html', 'asset-lab': 'asset-lab.html' }"
+    ? "{ preview: 'preview.html', 'asset-lab': 'asset-lab.html', 'world-lab': 'world-lab.html' }"
     : "'preview.html'";
   const iconPlugin = family === 'web'
     ? `import { cp, mkdir } from 'node:fs/promises';
@@ -387,7 +387,10 @@ async function executeTask(meta, queue, task) {
       const scene = await readFile(join(workspace, 'src', 'scene.js'), 'utf8').catch(() => '');
       const assetLab = await readFile(join(workspace, 'src', 'asset-lab.js'), 'utf8').catch(() => '');
       const components = await readFile(join(workspace, 'src', 'components.js'), 'utf8').catch(() => '');
-      checks.push(world.includes('advanceWorld'), scene.includes('WebGLRenderer'), scene.includes('requestAnimationFrame'), assetLab.includes('GLTFLoader'), assetLab.includes('GLTFExporter'), components.includes('createLandscape'), components.includes('createInterior'));
+      const worldLab = await readFile(join(workspace, 'src', 'world-lab.js'), 'utf8').catch(() => '');
+      const terrain = await readFile(join(workspace, 'src', 'terrain.js'), 'utf8').catch(() => '');
+      const worldDocument = await readFile(join(workspace, 'src', 'world-document.js'), 'utf8').catch(() => '');
+      checks.push(world.includes('advanceWorld'), scene.includes('WebGLRenderer'), scene.includes('requestAnimationFrame'), assetLab.includes('GLTFLoader'), assetLab.includes('GLTFExporter'), components.includes('createLandscape'), components.includes('createInterior'), worldLab.includes('createTerrainMesh'), terrain.includes('heightAt'), worldDocument.includes('WORLD_VERSION'));
     } else {
       const main = await readFile(join(workspace, 'src', 'main.js'), 'utf8').catch(() => '');
       checks.push(main.length > 50);
@@ -429,7 +432,7 @@ async function executeTask(meta, queue, task) {
   if (task.id === 'package') {
     const dist = join(workspace, 'dist');
     if (!existsSync(dist)) return { status: 'failed', output: 'No dist/ build output to package.' };
-    const candidates = ['preview.html', 'asset-lab.html', 'asset-lab.css', 'assets', 'icons', 'src', 'tests', 'scripts', 'package.json', 'vite.config.js', 'README.md', 'styles.css', 'server.mjs', 'sw.js', 'manifest.webmanifest', 'vendor', 'dist'];
+    const candidates = ['preview.html', 'asset-lab.html', 'asset-lab.css', 'world-lab.html', 'world-lab.css', 'assets', 'icons', 'src', 'tests', 'scripts', 'package.json', 'vite.config.js', 'README.md', 'styles.css', 'server.mjs', 'sw.js', 'manifest.webmanifest', 'vendor', 'dist'];
     const entries = candidates.filter((entry) => existsSync(join(workspace, entry)));
     const archive = await run('tar', ['-czf', 'package.tar.gz', '--exclude=node_modules', '--exclude=.git', ...entries], workspace, 60000);
     const info = existsSync(join(workspace, 'package.tar.gz')) ? await stat(join(workspace, 'package.tar.gz')) : null;
@@ -680,7 +683,7 @@ async function previewRoute(id, rest) {
   if (!target || !existsSync(target)) return null;
   const info = await stat(target);
   if (!info.isFile()) return null;
-  const allowed = ['preview.html', 'asset-lab.html', 'asset-lab.css', 'sw.js', 'src/', 'styles.css', 'vendor/', 'assets/', 'icons/', 'manifest.webmanifest'];
+  const allowed = ['preview.html', 'asset-lab.html', 'asset-lab.css', 'world-lab.html', 'world-lab.css', 'sw.js', 'src/', 'styles.css', 'vendor/', 'assets/', 'icons/', 'manifest.webmanifest'];
   const rel = relative(workspace, target).split(sep).join('/');
   if (!allowed.some((prefix) => rel === prefix || rel.startsWith(prefix))) return null;
   return target;

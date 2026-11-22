@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#07090c" />
+    <title>__PROJECT_NAME__ — World Lab</title>
+    <link rel="stylesheet" href="./world-lab.css" />
+  </head>
+  <body>
+    <header class="lab-top">
+      <div class="lab-brand">
+        <a class="lab-mark" href="./preview.html" aria-label="Back to world">TGG</a>
+        <div>
+          <span class="eyebrow">PHASE 4 / TERRAIN CORE</span>
+          <h1>World Lab</h1>
+          <p>__PROJECT_NAME__ · deterministic terrain and local world saves.</p>
+        </div>
+      </div>
+      <div class="lab-actions">
+        <a class="ghost" href="./preview.html">← WORLD</a>
+        <button id="new-world" class="ghost" type="button">NEW</button>
+        <button id="save-world" type="button">SAVE WORLD</button>
+        <button id="load-world" class="ghost" type="button">LOAD</button>
+        <button id="export-world" class="ghost" type="button">EXPORT JSON</button>
+        <button id="import-button" class="ghost" type="button">IMPORT JSON</button>
+        <input id="import-world" type="file" accept=".json,application/json" hidden />
+      </div>
+    </header>
+
+    <main class="lab-grid">
+      <aside class="lab-panel">
+        <div class="panel-head"><span>WORLD SETTINGS</span><span id="world-mode">LOCAL</span></div>
+        <div class="inspector-scroll">
+          <label class="field">WORLD NAME<input id="world-name" type="text" maxlength="80" /></label>
+          <fieldset>
+            <legend>TERRAIN</legend>
+            <label class="field">PRESET<select id="terrain-preset"></select></label>
+            <label class="field">SEED<input id="world-seed" type="number" min="0" max="4294967295" step="1" /></label>
+            <label class="field">SIZE <output id="terrain-size-value">120</output><input id="terrain-size" type="range" min="20" max="300" step="10" /></label>
+            <label class="field">SEGMENTS <output id="terrain-segments-value">64</output><input id="terrain-segments" type="range" min="16" max="128" step="8" /></label>
+            <label class="field">HEIGHT <output id="terrain-height-value">6</output><input id="terrain-height" type="range" min="0" max="40" step="1" /></label>
+          </fieldset>
+          <fieldset>
+            <legend>PLAYER START</legend>
+            <div class="field-row two">
+              <label>X<input id="player-x" type="number" step="1" /></label>
+              <label>Z<input id="player-z" type="number" step="1" /></label>
+            </div>
+          </fieldset>
+          <div class="lab-note">
+            <strong>TERRAIN CORE</strong>
+            <p>Terrain is seeded, versioned and saved locally. Placements, characters and advanced 4D tracks arrive in the next Phase 4 slices.</p>
+          </div>
+          <div class="panel-foot">
+            <span id="world-status" role="status">READY</span>
+            <span id="world-error" class="error" role="alert"></span>
+          </div>
+        </div>
+      </aside>
+
+      <section class="viewport-panel">
+        <canvas id="world-canvas" aria-label="Generated terrain preview"></canvas>
+        <div class="viewport-bar">
+          <span id="world-stats">0 vertices · 0 triangles</span>
+          <span id="world-bounds">±0 m</span>
+          <span id="world-save-state">UNSAVED</span>
+        </div>
+      </section>
+    </main>
+
+    <footer class="lab-footer">
+      <span>DETERMINISTIC HEIGHTFIELD · VERSIONED WORLD DOCUMENT</span>
+      <span>INDEXEDDB FIRST · LOCALSTORAGE FALLBACK · NO DEPLOYMENT</span>
+    </footer>
+    <script type="module" src="./src/world-lab.js"></script>
+  </body>
+</html>

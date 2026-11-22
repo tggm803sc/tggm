@@ -1,0 +1,2974 @@
+{
+  "version": 1,
+  "baseline": "1b740b3",
+  "note": "Frozen Phase 4.0 regression fixture for every TGG Auto Builder project type. Update only with an intentional plan change.",
+  "projectTypes": [
+    {
+      "id": "game-3d",
+      "label": "3D game",
+      "family": "immersive",
+      "dimensions": [
+        "3d",
+        "4d"
+      ],
+      "technology": "Three.js + Vite",
+      "brief": "A walkable 3D game with a player, level, enemies and interactive objects",
+      "dimension": "3d",
+      "qualityId": "high",
+      "requirements": [
+        {
+          "id": "responsive",
+          "required": true
+        },
+        {
+          "id": "tests",
+          "required": true
+        },
+        {
+          "id": "build",
+          "required": true
+        },
+        {
+          "id": "isolation",
+          "required": true
+        },
+        {
+          "id": "webgl",
+          "required": true
+        },
+        {
+          "id": "camera",
+          "required": true
+        },
+        {
+          "id": "collision",
+          "required": true
+        },
+        {
+          "id": "lighting",
+          "required": true
+        },
+        {
+          "id": "asset-pipeline",
+          "required": true
+        }
+      ],
+      "files": [
+        "preview.html",
+        "src/main.js",
+        "vite.config.js",
+        "package.json",
+        "README.md",
+        "REPORT.md",
+        "manifest.webmanifest",
+        "sw.js",
+        "icons/icon-192.png",
+        "icons/icon-512.png",
+        "asset-lab.html",
+        "asset-lab.css",
+        "world-lab.html",
+        "world-lab.css",
+        "src/world.js",
+        "src/scene.js",
+        "src/simulation.js",
+        "src/components.js",
+        "src/asset-lab.js",
+        "src/asset-store.js",
+        "src/placed-asset.js",
+        "src/world-lab.js",
+        "src/world-document.js",
+        "src/world-store.js",
+        "src/terrain.js",
+        "src/terrain-mesh.js",
+        "tests/asset.test.mjs",
+        "tests/world-document.test.mjs",
+        "tests/world.test.mjs",
+        "vendor/three.module.js",
+        "vendor/loaders/GLTFLoader.js",
+        "vendor/exporters/GLTFExporter.js",
+        "vendor/utils/BufferGeometryUtils.js",
+        "vendor/utils/TextureUtils.js"
+      ],
+      "tasks": [
+        {
+          "id": "brief",
+          "order": 1,
+          "phase": "intake",
+          "ownerId": "gameplay-engineer",
+          "dependencies": []
+        },
+        {
+          "id": "analyze",
+          "order": 2,
+          "phase": "analysis",
+          "ownerId": "systems-architect",
+          "dependencies": [
+            "brief"
+          ]
+        },
+        {
+          "id": "spatial-requirements",
+          "order": 3,
+          "phase": "analysis",
+          "ownerId": "gameplay-engineer",
+          "dependencies": [
+            "brief"
+          ]
+        },
+        {
+          "id": "inspect",
+          "order": 4,
+          "phase": "inspection",
+          "ownerId": "systems-architect",
+          "dependencies": [
+            "analyze",
+            "spatial-requirements"
+          ]
+        },
+        {
+          "id": "architecture",
+          "order": 5,
+          "phase": "planning",
+          "ownerId": "systems-architect",
+          "dependencies": [
+            "inspect"
+          ]
+        },
+        {
+          "id": "assign",
+          "order": 6,
+          "phase": "planning",
+          "ownerId": "gameplay-engineer",
+          "dependencies": [
+            "architecture"
+          ]
+        },
+        {
+          "id": "parallel",
+          "order": 7,
+          "phase": "planning",
+          "ownerId": "gameplay-engineer",
+          "dependencies": [
+            "assign"
+          ]
+        },
+        {
+          "id": "scaffold",
+          "order": 8,
+          "phase": "build",
+          "ownerId": "gameplay-engineer",
+          "dependencies": [
+            "parallel"
+          ]
+        },
+        {
+          "id": "spatial-build",
+          "order": 9,
+          "phase": "build",
+          "ownerId": "frontend-engineer",
+          "dependencies": [
+            "scaffold"
+          ]
+        },
+        {
+          "id": "tests",
+          "order": 10,
+          "phase": "verify",
+          "ownerId": "qa-engineer",
+          "dependencies": [
+            "spatial-build"
+          ]
+        },
+        {
+          "id": "build",
+          "order": 11,
+          "phase": "verify",
+          "ownerId": "gameplay-engineer",
+          "dependencies": [
+            "spatial-build"
+          ]
+        },
+        {
+          "id": "browser",
+          "order": 12,
+          "phase": "verify",
+          "ownerId": "qa-engineer",
+          "dependencies": [
+            "tests",
+            "build"
+          ]
+        },
+        {
+          "id": "repair",
+          "order": 13,
+          "phase": "repair",
+          "ownerId": "qa-engineer",
+          "dependencies": [
+            "tests",
+            "build",
+            "browser"
+          ]
+        },
+        {
+          "id": "review",
+          "order": 14,
+          "phase": "review",
+          "ownerId": "systems-architect",
+          "dependencies": [
+            "repair"
+          ]
+        },
+        {
+          "id": "package",
+          "order": 15,
+          "phase": "delivery",
+          "ownerId": "gameplay-engineer",
+          "dependencies": [
+            "review"
+          ]
+        },
+        {
+          "id": "report",
+          "order": 16,
+          "phase": "delivery",
+          "ownerId": "gameplay-engineer",
+          "dependencies": [
+            "package"
+          ]
+        },
+        {
+          "id": "commit",
+          "order": 17,
+          "phase": "recovery",
+          "ownerId": "gameplay-engineer",
+          "dependencies": [
+            "report"
+          ]
+        }
+      ],
+      "team": [
+        "gameplay-engineer",
+        "frontend-engineer",
+        "independent-reviewer",
+        "qa-engineer",
+        "systems-architect"
+      ],
+      "lead": "gameplay-engineer",
+      "reviewer": "systems-architect"
+    },
+    {
+      "id": "game-2d",
+      "label": "2D game",
+      "family": "canvas",
+      "dimensions": [
+        "2d"
+      ],
+      "technology": "Canvas 2D + Vite",
+      "brief": "A playable 2D arcade game with score, lives and targets",
+      "dimension": "2d",
+      "qualityId": "high",
+      "requirements": [
+        {
+          "id": "responsive",
+          "required": true
+        },
+        {
+          "id": "tests",
+          "required": true
+        },
+        {
+          "id": "build",
+          "required": true
+        },
+        {
+          "id": "isolation",
+          "required": true
+        }
+      ],
+      "files": [
+        "preview.html",
+        "src/main.js",
+        "vite.config.js",
+        "package.json",
+        "README.md",
+        "REPORT.md",
+        "manifest.webmanifest",
+        "sw.js",
+        "icons/icon-192.png",
+        "icons/icon-512.png",
+        "src/game.js",
+        "tests/game.test.mjs"
+      ],
+      "tasks": [
+        {
+          "id": "brief",
+          "order": 1,
+          "phase": "intake",
+          "ownerId": "delivery-lead",
+          "dependencies": []
+        },
+        {
+          "id": "analyze",
+          "order": 2,
+          "phase": "analysis",
+          "ownerId": "delivery-lead",
+          "dependencies": [
+            "brief"
+          ]
+        },
+        {
+          "id": "spatial-requirements",
+          "order": 3,
+          "phase": "analysis",
+          "ownerId": "independent-reviewer",
+          "dependencies": [
+            "brief"
+          ]
+        },
+        {
+          "id": "inspect",
+          "order": 4,
+          "phase": "inspection",
+          "ownerId": "delivery-lead",
+          "dependencies": [
+            "analyze",
+            "spatial-requirements"
+          ]
+        },
+        {
+          "id": "architecture",
+          "order": 5,
+          "phase": "planning",
+          "ownerId": "delivery-lead",
+          "dependencies": [
+            "inspect"
+          ]
+        },
+        {
+          "id": "assign",
+          "order": 6,
+          "phase": "planning",
+          "ownerId": "delivery-lead",
+          "dependencies": [
+            "architecture"
+          ]
+        },
+        {
+          "id": "parallel",
+          "order": 7,
+          "phase": "planning",
+          "ownerId": "delivery-lead",
+          "dependencies": [
+            "assign"
+          ]
+        },
+        {
+          "id": "scaffold",
+          "order": 8,
+          "phase": "build",
+          "ownerId": "independent-reviewer",
+          "dependencies": [
+            "parallel"
+          ]
+        },
+        {
+          "id": "spatial-build",
+          "order": 9,
+          "phase": "build",
+          "ownerId": "frontend-engineer",
+          "dependencies": [
+            "scaffold"
+          ]
+        },
+        {
+          "id": "tests",
+          "order": 10,
+          "phase": "verify",
+          "ownerId": "independent-reviewer",
+          "dependencies": [
+            "spatial-build"
+          ]
+        },
+        {
+          "id": "build",
+          "order": 11,
+          "phase": "verify",
+          "ownerId": "release-engineer",
+          "dependencies": [
+            "spatial-build"
+          ]
+        },
+        {
+          "id": "browser",
+          "order": 12,
+          "phase": "verify",
+          "ownerId": "independent-reviewer",
+          "dependencies": [
+            "tests",
+            "build"
+          ]
+        },
+        {
+          "id": "repair",
+          "order": 13,
+          "phase": "repair",
+          "ownerId": "independent-reviewer",
+          "dependencies": [
+            "tests",
+            "build",
+            "browser"
+          ]
+        },
+        {
+          "id": "review",
+          "order": 14,
+          "phase": "review",
+          "ownerId": "delivery-lead",
+          "dependencies": [
+            "repair"
+          ]
+        },
+        {
+          "id": "package",
+          "order": 15,
+          "phase": "delivery",
+          "ownerId": "release-engineer",
+          "dependencies": [
+            "review"
+          ]
+        },
+        {
+          "id": "report",
+          "order": 16,
+          "phase": "delivery",
+          "ownerId": "delivery-lead",
+          "dependencies": [
+            "package"
+          ]
+        },
+        {
+          "id": "commit",
+          "order": 17,
+          "phase": "recovery",
+          "ownerId": "release-engineer",
+          "dependencies": [
+            "report"
+          ]
+        }
+      ],
+      "team": [
+        "independent-reviewer",
+        "frontend-engineer",
+        "release-engineer",
+        "ux-designer",
+        "delivery-lead"
+      ],
+      "lead": "independent-reviewer",
+      "reviewer": "delivery-lead"
+    },
+    {
+      "id": "experience-4d",
+      "label": "4D immersive experience",
+      "family": "immersive",
+      "dimensions": [
+        "4d",
+        "3d"
+      ],
+      "technology": "Three.js + time systems",
+      "brief": "A time-responsive 4D city with weather, traffic and interactive signals",
+      "dimension": "4d",
+      "qualityId": "immersive",
+      "requirements": [
+        {
+          "id": "responsive",
+          "required": true
+        },
+        {
+          "id": "tests",
+          "required": true
+        },
+        {
+          "id": "build",
+          "required": true
+        },
+        {
+          "id": "isolation",
+          "required": true
+        },
+        {
+          "id": "webgl",
+          "required": true
+        },
+        {
+          "id": "camera",
+          "required": true
+        },
+        {
+          "id": "collision",
+          "required": true
+        },
+        {
+          "id": "lighting",
+          "required": true
+        },
+        {
+          "id": "asset-pipeline",
+          "required": true
+        },
+        {
+          "id": "clock",
+          "required": true
+        },
+        {
+          "id": "weather",
+          "required": true
+        },
+        {
+          "id": "events",
+          "required": true
+        },
+        {
+          "id": "audio",
+          "required": true
+        }
+      ],
+      "files": [
+        "preview.html",
+        "src/main.js",
+        "vite.config.js",
+        "package.json",
+        "README.md",
+        "REPORT.md",
+        "manifest.webmanifest",
+        "sw.js",
+        "icons/icon-192.png",
+        "icons/icon-512.png",
+        "asset-lab.html",
+        "asset-lab.css",
+        "world-lab.html",
+        "world-lab.css",
+        "src/world.js",
+        "src/scene.js",
+        "src/simulation.js",
+        "src/components.js",
+        "src/asset-lab.js",
+        "src/asset-store.js",
+        "src/placed-asset.js",
+        "src/world-lab.js",
+        "src/world-document.js",
+        "src/world-store.js",
+        "src/terrain.js",
+        "src/terrain-mesh.js",
+        "tests/asset.test.mjs",
+        "tests/world-document.test.mjs",
+        "tests/world.test.mjs",
+        "vendor/three.module.js",
+        "vendor/loaders/GLTFLoader.js",
+        "vendor/exporters/GLTFExporter.js",
+        "vendor/utils/BufferGeometryUtils.js",
+        "vendor/utils/TextureUtils.js"
+      ],
+      "tasks": [
+        {
+          "id": "brief",
+          "order": 1,
+          "phase": "intake",
+          "ownerId": "gameplay-engineer",
+          "dependencies": []
+        },
+        {
+          "id": "analyze",
+          "order": 2,
+          "phase": "analysis",
+          "ownerId": "systems-architect",
+          "dependencies": [
+            "brief"
+          ]
+        },
+        {
+          "id": "spatial-requirements",
+          "order": 3,
+          "phase": "analysis",
+          "ownerId": "gameplay-engineer",
+          "dependencies": [
+            "brief"
+          ]
+        },
+        {
+          "id": "inspect",
+          "order": 4,
+          "phase": "inspection",
+          "ownerId": "systems-architect",
+          "dependencies": [
+            "analyze",
+            "spatial-requirements"
+          ]
+        },
+        {
+          "id": "architecture",
+          "order": 5,
+          "phase": "planning",
+          "ownerId": "systems-architect",
+          "dependencies": [
+            "inspect"
+          ]
+        },
+        {
+          "id": "assign",
+          "order": 6,
+          "phase": "planning",
+          "ownerId": "gameplay-engineer",
+          "dependencies": [
+            "architecture"
+          ]
+        },
+        {
+          "id": "parallel",
+          "order": 7,
+          "phase": "planning",
+          "ownerId": "gameplay-engineer",
+          "dependencies": [
+            "assign"
+          ]
+        },
+        {
+          "id": "scaffold",
+          "order": 8,
+          "phase": "build",
+          "ownerId": "gameplay-engineer",
+          "dependencies": [
+            "parallel"
+          ]
+        },
+        {
+          "id": "spatial-build",
+          "order": 9,
+          "phase": "build",
+          "ownerId": "frontend-engineer",
+          "dependencies": [
+            "scaffold"
+          ]
+        },
+        {
+          "id": "tests",
+          "order": 10,
+          "phase": "verify",
+          "ownerId": "qa-engineer",
+          "dependencies": [
+            "spatial-build"
+          ]
+        },
+        {
+          "id": "build",
+          "order": 11,
+          "phase": "verify",
+          "ownerId": "gameplay-engineer",
+          "dependencies": [
+            "spatial-build"
+          ]
+        },
+        {
+          "id": "browser",
+          "order": 12,
+          "phase": "verify",
+          "ownerId": "qa-engineer",
+          "dependencies": [
+            "tests",
+            "build"
+          ]
+        },
+        {
+          "id": "repair",
+          "order": 13,
+          "phase": "repair",
+          "ownerId": "qa-engineer",
+          "dependencies": [
+            "tests",
+            "build",
+            "browser"
+          ]
+        },
+        {
+          "id": "review",
+          "order": 14,
+          "phase": "review",
+          "ownerId": "systems-architect",
+          "dependencies": [
+            "repair"
+          ]
+        },
+        {
+          "id": "package",
+          "order": 15,
+          "phase": "delivery",
+          "ownerId": "gameplay-engineer",
+          "dependencies": [
+            "review"
+          ]
+        },
+        {
+          "id": "report",
+          "order": 16,
+          "phase": "delivery",
+          "ownerId": "gameplay-engineer",
+          "dependencies": [
+            "package"
+          ]
+        },
+        {
+          "id": "commit",
+          "order": 17,
+          "phase": "recovery",
+          "ownerId": "gameplay-engineer",
+          "dependencies": [
+            "report"
+          ]
+        }
+      ],
+      "team": [
+        "gameplay-engineer",
+        "frontend-engineer",
+        "independent-reviewer",
+        "qa-engineer",
+        "systems-architect"
+      ],
+      "lead": "gameplay-engineer",
+      "reviewer": "systems-architect"
+    },
+    {
+      "id": "website",
+      "label": "Website / web app",
+      "family": "web",
+      "dimensions": [
+        "2d"
+      ],
+      "technology": "HTML + CSS + JS",
+      "brief": "A responsive product website with a working build board",
+      "dimension": "2d",
+      "qualityId": "high",
+      "requirements": [
+        {
+          "id": "responsive",
+          "required": true
+        },
+        {
+          "id": "tests",
+          "required": true
+        },
+        {
+          "id": "build",
+          "required": true
+        },
+        {
+          "id": "isolation",
+          "required": true
+        }
+      ],
+      "files": [
+        "preview.html",
+        "src/main.js",
+        "vite.config.js",
+        "package.json",
+        "README.md",
+        "REPORT.md",
+        "manifest.webmanifest",
+        "sw.js",
+        "icons/icon-192.png",
+        "icons/icon-512.png",
+        "src/model.js",
+        "tests/app.test.mjs"
+      ],
+      "tasks": [
+        {
+          "id": "brief",
+          "order": 1,
+          "phase": "intake",
+          "ownerId": "delivery-lead",
+          "dependencies": []
+        },
+        {
+          "id": "analyze",
+          "order": 2,
+          "phase": "analysis",
+          "ownerId": "delivery-lead",
+          "dependencies": [
+            "brief"
+          ]
+        },
+        {
+          "id": "spatial-requirements",
+          "order": 3,
+          "phase": "analysis",
+          "ownerId": "independent-reviewer",
+          "dependencies": [
+            "brief"
+          ]
+        },
+        {
+          "id": "inspect",
+          "order": 4,
+          "phase": "inspection",
+          "ownerId": "delivery-lead",
+          "dependencies": [
+            "analyze",
+            "spatial-requirements"
+          ]
+        },
+        {
+          "id": "architecture",
+          "order": 5,
+          "phase": "planning",
+          "ownerId": "delivery-lead",
+          "dependencies": [
+            "inspect"
+          ]
+        },
+        {
+          "id": "assign",
+          "order": 6,
+          "phase": "planning",
+          "ownerId": "delivery-lead",
+          "dependencies": [
+            "architecture"
+          ]
+        },
+        {
+          "id": "parallel",
+          "order": 7,
+          "phase": "planning",
+          "ownerId": "delivery-lead",
+          "dependencies": [
+            "assign"
+          ]
+        },
+        {
+          "id": "scaffold",
+          "order": 8,
+          "phase": "build",
+          "ownerId": "independent-reviewer",
+          "dependencies": [
+            "parallel"
+          ]
+        },
+        {
+          "id": "spatial-build",
+          "order": 9,
+          "phase": "build",
+          "ownerId": "frontend-engineer",
+          "dependencies": [
+            "scaffold"
+          ]
+        },
+        {
+          "id": "tests",
+          "order": 10,
+          "phase": "verify",
+          "ownerId": "independent-reviewer",
+          "dependencies": [
+            "spatial-build"
+          ]
+        },
+        {
+          "id": "build",
+          "order": 11,
+          "phase": "verify",
+          "ownerId": "release-engineer",
+          "dependencies": [
+            "spatial-build"
+          ]
+        },
+        {
+          "id": "browser",
+          "order": 12,
+          "phase": "verify",
+          "ownerId": "independent-reviewer",
+          "dependencies": [
+            "tests",
+            "build"
+          ]
+        },
+        {
+          "id": "repair",
+          "order": 13,
+          "phase": "repair",
+          "ownerId": "independent-reviewer",
+          "dependencies": [
+            "tests",
+            "build",
+            "browser"
+          ]
+        },
+        {
+          "id": "review",
+          "order": 14,
+          "phase": "review",
+          "ownerId": "delivery-lead",
+          "dependencies": [
+            "repair"
+          ]
+        },
+        {
+          "id": "package",
+          "order": 15,
+          "phase": "delivery",
+          "ownerId": "release-engineer",
+          "dependencies": [
+            "review"
+          ]
+        },
+        {
+          "id": "report",
+          "order": 16,
+          "phase": "delivery",
+          "ownerId": "delivery-lead",
+          "dependencies": [
+            "package"
+          ]
+        },
+        {
+          "id": "commit",
+          "order": 17,
+          "phase": "recovery",
+          "ownerId": "release-engineer",
+          "dependencies": [
+            "report"
+          ]
+        }
+      ],
+      "team": [
+        "independent-reviewer",
+        "frontend-engineer",
+        "release-engineer",
+        "ux-designer",
+        "delivery-lead"
+      ],
+      "lead": "independent-reviewer",
+      "reviewer": "delivery-lead"
+    },
+    {
+      "id": "mobile",
+      "label": "Mobile app / PWA",
+      "family": "web",
+      "dimensions": [
+        "2d"
+      ],
+      "technology": "PWA + responsive web",
+      "brief": "A touch-first Android PWA with local cards and offline support",
+      "dimension": "2d",
+      "qualityId": "high",
+      "requirements": [
+        {
+          "id": "responsive",
+          "required": true
+        },
+        {
+          "id": "tests",
+          "required": true
+        },
+        {
+          "id": "build",
+          "required": true
+        },
+        {
+          "id": "isolation",
+          "required": true
+        },
+        {
+          "id": "touch",
+          "required": true
+        }
+      ],
+      "files": [
+        "preview.html",
+        "src/main.js",
+        "vite.config.js",
+        "package.json",
+        "README.md",
+        "REPORT.md",
+        "manifest.webmanifest",
+        "sw.js",
+        "icons/icon-192.png",
+        "icons/icon-512.png",
+        "src/model.js",
+        "tests/app.test.mjs"
+      ],
+      "tasks": [
+        {
+          "id": "brief",
+          "order": 1,
+          "phase": "intake",
+          "ownerId": "independent-reviewer",
+          "dependencies": []
+        },
+        {
+          "id": "analyze",
+          "order": 2,
+          "phase": "analysis",
+          "ownerId": "independent-reviewer",
+          "dependencies": [
+            "brief"
+          ]
+        },
+        {
+          "id": "spatial-requirements",
+          "order": 3,
+          "phase": "analysis",
+          "ownerId": "independent-reviewer",
+          "dependencies": [
+            "brief"
+          ]
+        },
+        {
+          "id": "inspect",
+          "order": 4,
+          "phase": "inspection",
+          "ownerId": "independent-reviewer",
+          "dependencies": [
+            "analyze",
+            "spatial-requirements"
+          ]
+        },
+        {
+          "id": "architecture",
+          "order": 5,
+          "phase": "planning",
+          "ownerId": "independent-reviewer",
+          "dependencies": [
+            "inspect"
+          ]
+        },
+        {
+          "id": "assign",
+          "order": 6,
+          "phase": "planning",
+          "ownerId": "independent-reviewer",
+          "dependencies": [
+            "architecture"
+          ]
+        },
+        {
+          "id": "parallel",
+          "order": 7,
+          "phase": "planning",
+          "ownerId": "independent-reviewer",
+          "dependencies": [
+            "assign"
+          ]
+        },
+        {
+          "id": "scaffold",
+          "order": 8,
+          "phase": "build",
+          "ownerId": "independent-reviewer",
+          "dependencies": [
+            "parallel"
+          ]
+        },
+        {
+          "id": "spatial-build",
+          "order": 9,
+          "phase": "build",
+          "ownerId": "frontend-engineer",
+          "dependencies": [
+            "scaffold"
+          ]
+        },
+        {
+          "id": "tests",
+          "order": 10,
+          "phase": "verify",
+          "ownerId": "independent-reviewer",
+          "dependencies": [
+            "spatial-build"
+          ]
+        },
+        {
+          "id": "build",
+          "order": 11,
+          "phase": "verify",
+          "ownerId": "release-engineer",
+          "dependencies": [
+            "spatial-build"
+          ]
+        },
+        {
+          "id": "browser",
+          "order": 12,
+          "phase": "verify",
+          "ownerId": "independent-reviewer",
+          "dependencies": [
+            "tests",
+            "build"
+          ]
+        },
+        {
+          "id": "repair",
+          "order": 13,
+          "phase": "repair",
+          "ownerId": "independent-reviewer",
+          "dependencies": [
+            "tests",
+            "build",
+            "browser"
+          ]
+        },
+        {
+          "id": "review",
+          "order": 14,
+          "phase": "review",
+          "ownerId": "ux-designer",
+          "dependencies": [
+            "repair"
+          ]
+        },
+        {
+          "id": "package",
+          "order": 15,
+          "phase": "delivery",
+          "ownerId": "release-engineer",
+          "dependencies": [
+            "review"
+          ]
+        },
+        {
+          "id": "report",
+          "order": 16,
+          "phase": "delivery",
+          "ownerId": "independent-reviewer",
+          "dependencies": [
+            "package"
+          ]
+        },
+        {
+          "id": "commit",
+          "order": 17,
+          "phase": "recovery",
+          "ownerId": "release-engineer",
+          "dependencies": [
+            "report"
+          ]
+        }
+      ],
+      "team": [
+        "independent-reviewer",
+        "frontend-engineer",
+        "performance-engineer",
+        "release-engineer",
+        "ux-designer"
+      ],
+      "lead": "independent-reviewer",
+      "reviewer": "ux-designer"
+    },
+    {
+      "id": "desktop",
+      "label": "Desktop application",
+      "family": "web",
+      "dimensions": [
+        "2d",
+        "3d"
+      ],
+      "technology": "Standalone web shell + Node launcher",
+      "brief": "A desktop task workspace with keyboard and local persistence",
+      "dimension": "2d",
+      "qualityId": "high",
+      "requirements": [
+        {
+          "id": "responsive",
+          "required": true
+        },
+        {
+          "id": "tests",
+          "required": true
+        },
+        {
+          "id": "build",
+          "required": true
+        },
+        {
+          "id": "isolation",
+          "required": true
+        }
+      ],
+      "files": [
+        "preview.html",
+        "src/main.js",
+        "vite.config.js",
+        "package.json",
+        "README.md",
+        "REPORT.md",
+        "manifest.webmanifest",
+        "sw.js",
+        "icons/icon-192.png",
+        "icons/icon-512.png",
+        "src/model.js",
+        "tests/app.test.mjs"
+      ],
+      "tasks": [
+        {
+          "id": "brief",
+          "order": 1,
+          "phase": "intake",
+          "ownerId": "independent-reviewer",
+          "dependencies": []
+        },
+        {
+          "id": "analyze",
+          "order": 2,
+          "phase": "analysis",
+          "ownerId": "independent-reviewer",
+          "dependencies": [
+            "brief"
+          ]
+        },
+        {
+          "id": "spatial-requirements",
+          "order": 3,
+          "phase": "analysis",
+          "ownerId": "independent-reviewer",
+          "dependencies": [
+            "brief"
+          ]
+        },
+        {
+          "id": "inspect",
+          "order": 4,
+          "phase": "inspection",
+          "ownerId": "independent-reviewer",
+          "dependencies": [
+            "analyze",
+            "spatial-requirements"
+          ]
+        },
+        {
+          "id": "architecture",
+          "order": 5,
+          "phase": "planning",
+          "ownerId": "independent-reviewer",
+          "dependencies": [
+            "inspect"
+          ]
+        },
+        {
+          "id": "assign",
+          "order": 6,
+          "phase": "planning",
+          "ownerId": "independent-reviewer",
+          "dependencies": [
+            "architecture"
+          ]
+        },
+        {
+          "id": "parallel",
+          "order": 7,
+          "phase": "planning",
+          "ownerId": "independent-reviewer",
+          "dependencies": [
+            "assign"
+          ]
+        },
+        {
+          "id": "scaffold",
+          "order": 8,
+          "phase": "build",
+          "ownerId": "independent-reviewer",
+          "dependencies": [
+            "parallel"
+          ]
+        },
+        {
+          "id": "spatial-build",
+          "order": 9,
+          "phase": "build",
+          "ownerId": "frontend-engineer",
+          "dependencies": [
+            "scaffold"
+          ]
+        },
+        {
+          "id": "tests",
+          "order": 10,
+          "phase": "verify",
+          "ownerId": "independent-reviewer",
+          "dependencies": [
+            "spatial-build"
+          ]
+        },
+        {
+          "id": "build",
+          "order": 11,
+          "phase": "verify",
+          "ownerId": "independent-reviewer",
+          "dependencies": [
+            "spatial-build"
+          ]
+        },
+        {
+          "id": "browser",
+          "order": 12,
+          "phase": "verify",
+          "ownerId": "independent-reviewer",
+          "dependencies": [
+            "tests",
+            "build"
+          ]
+        },
+        {
+          "id": "repair",
+          "order": 13,
+          "phase": "repair",
+          "ownerId": "independent-reviewer",
+          "dependencies": [
+            "tests",
+            "build",
+            "browser"
+          ]
+        },
+        {
+          "id": "review",
+          "order": 14,
+          "phase": "review",
+          "ownerId": "ux-designer",
+          "dependencies": [
+            "repair"
+          ]
+        },
+        {
+          "id": "package",
+          "order": 15,
+          "phase": "delivery",
+          "ownerId": "independent-reviewer",
+          "dependencies": [
+            "review"
+          ]
+        },
+        {
+          "id": "report",
+          "order": 16,
+          "phase": "delivery",
+          "ownerId": "independent-reviewer",
+          "dependencies": [
+            "package"
+          ]
+        },
+        {
+          "id": "commit",
+          "order": 17,
+          "phase": "recovery",
+          "ownerId": "independent-reviewer",
+          "dependencies": [
+            "report"
+          ]
+        }
+      ],
+      "team": [
+        "independent-reviewer",
+        "frontend-engineer",
+        "accessibility-engineer",
+        "data-architect",
+        "ux-designer"
+      ],
+      "lead": "independent-reviewer",
+      "reviewer": "ux-designer"
+    },
+    {
+      "id": "backend",
+      "label": "Backend system / API",
+      "family": "api",
+      "dimensions": [
+        "2d"
+      ],
+      "technology": "Node HTTP + JSON",
+      "brief": "A JSON API with health, create, update and delete endpoints",
+      "dimension": "2d",
+      "qualityId": "high",
+      "requirements": [
+        {
+          "id": "responsive",
+          "required": true
+        },
+        {
+          "id": "tests",
+          "required": true
+        },
+        {
+          "id": "build",
+          "required": true
+        },
+        {
+          "id": "isolation",
+          "required": true
+        }
+      ],
+      "files": [
+        "preview.html",
+        "server.mjs",
+        "scripts/build.mjs",
+        "tests/api.test.mjs",
+        "vite.config.js",
+        "package.json",
+        "README.md",
+        "REPORT.md"
+      ],
+      "tasks": [
+        {
+          "id": "brief",
+          "order": 1,
+          "phase": "intake",
+          "ownerId": "api-engineer",
+          "dependencies": []
+        },
+        {
+          "id": "analyze",
+          "order": 2,
+          "phase": "analysis",
+          "ownerId": "api-engineer",
+          "dependencies": [
+            "brief"
+          ]
+        },
+        {
+          "id": "spatial-requirements",
+          "order": 3,
+          "phase": "analysis",
+          "ownerId": "api-engineer",
+          "dependencies": [
+            "brief"
+          ]
+        },
+        {
+          "id": "inspect",
+          "order": 4,
+          "phase": "inspection",
+          "ownerId": "api-engineer",
+          "dependencies": [
+            "analyze",
+            "spatial-requirements"
+          ]
+        },
+        {
+          "id": "architecture",
+          "order": 5,
+          "phase": "planning",
+          "ownerId": "api-engineer",
+          "dependencies": [
+            "inspect"
+          ]
+        },
+        {
+          "id": "assign",
+          "order": 6,
+          "phase": "planning",
+          "ownerId": "api-engineer",
+          "dependencies": [
+            "architecture"
+          ]
+        },
+        {
+          "id": "parallel",
+          "order": 7,
+          "phase": "planning",
+          "ownerId": "api-engineer",
+          "dependencies": [
+            "assign"
+          ]
+        },
+        {
+          "id": "scaffold",
+          "order": 8,
+          "phase": "build",
+          "ownerId": "api-engineer",
+          "dependencies": [
+            "parallel"
+          ]
+        },
+        {
+          "id": "spatial-build",
+          "order": 9,
+          "phase": "build",
+          "ownerId": "frontend-engineer",
+          "dependencies": [
+            "scaffold"
+          ]
+        },
+        {
+          "id": "tests",
+          "order": 10,
+          "phase": "verify",
+          "ownerId": "independent-reviewer",
+          "dependencies": [
+            "spatial-build"
+          ]
+        },
+        {
+          "id": "build",
+          "order": 11,
+          "phase": "verify",
+          "ownerId": "api-engineer",
+          "dependencies": [
+            "spatial-build"
+          ]
+        },
+        {
+          "id": "browser",
+          "order": 12,
+          "phase": "verify",
+          "ownerId": "api-engineer",
+          "dependencies": [
+            "tests",
+            "build"
+          ]
+        },
+        {
+          "id": "repair",
+          "order": 13,
+          "phase": "repair",
+          "ownerId": "api-engineer",
+          "dependencies": [
+            "tests",
+            "build",
+            "browser"
+          ]
+        },
+        {
+          "id": "review",
+          "order": 14,
+          "phase": "review",
+          "ownerId": "ux-designer",
+          "dependencies": [
+            "repair"
+          ]
+        },
+        {
+          "id": "package",
+          "order": 15,
+          "phase": "delivery",
+          "ownerId": "api-engineer",
+          "dependencies": [
+            "review"
+          ]
+        },
+        {
+          "id": "report",
+          "order": 16,
+          "phase": "delivery",
+          "ownerId": "api-engineer",
+          "dependencies": [
+            "package"
+          ]
+        },
+        {
+          "id": "commit",
+          "order": 17,
+          "phase": "recovery",
+          "ownerId": "api-engineer",
+          "dependencies": [
+            "report"
+          ]
+        }
+      ],
+      "team": [
+        "api-engineer",
+        "independent-reviewer",
+        "frontend-engineer",
+        "backend-engineer",
+        "ux-designer"
+      ],
+      "lead": "api-engineer",
+      "reviewer": "ux-designer"
+    },
+    {
+      "id": "business",
+      "label": "Business / client project",
+      "family": "web",
+      "dimensions": [
+        "2d"
+      ],
+      "technology": "Responsive web",
+      "brief": "A responsive client request portal with local persistence",
+      "dimension": "2d",
+      "qualityId": "high",
+      "requirements": [
+        {
+          "id": "responsive",
+          "required": true
+        },
+        {
+          "id": "tests",
+          "required": true
+        },
+        {
+          "id": "build",
+          "required": true
+        },
+        {
+          "id": "isolation",
+          "required": true
+        }
+      ],
+      "files": [
+        "preview.html",
+        "src/main.js",
+        "vite.config.js",
+        "package.json",
+        "README.md",
+        "REPORT.md",
+        "manifest.webmanifest",
+        "sw.js",
+        "icons/icon-192.png",
+        "icons/icon-512.png",
+        "src/model.js",
+        "tests/app.test.mjs"
+      ],
+      "tasks": [
+        {
+          "id": "brief",
+          "order": 1,
+          "phase": "intake",
+          "ownerId": "independent-reviewer",
+          "dependencies": []
+        },
+        {
+          "id": "analyze",
+          "order": 2,
+          "phase": "analysis",
+          "ownerId": "independent-reviewer",
+          "dependencies": [
+            "brief"
+          ]
+        },
+        {
+          "id": "spatial-requirements",
+          "order": 3,
+          "phase": "analysis",
+          "ownerId": "independent-reviewer",
+          "dependencies": [
+            "brief"
+          ]
+        },
+        {
+          "id": "inspect",
+          "order": 4,
+          "phase": "inspection",
+          "ownerId": "independent-reviewer",
+          "dependencies": [
+            "analyze",
+            "spatial-requirements"
+          ]
+        },
+        {
+          "id": "architecture",
+          "order": 5,
+          "phase": "planning",
+          "ownerId": "independent-reviewer",
+          "dependencies": [
+            "inspect"
+          ]
+        },
+        {
+          "id": "assign",
+          "order": 6,
+          "phase": "planning",
+          "ownerId": "independent-reviewer",
+          "dependencies": [
+            "architecture"
+          ]
+        },
+        {
+          "id": "parallel",
+          "order": 7,
+          "phase": "planning",
+          "ownerId": "independent-reviewer",
+          "dependencies": [
+            "assign"
+          ]
+        },
+        {
+          "id": "scaffold",
+          "order": 8,
+          "phase": "build",
+          "ownerId": "independent-reviewer",
+          "dependencies": [
+            "parallel"
+          ]
+        },
+        {
+          "id": "spatial-build",
+          "order": 9,
+          "phase": "build",
+          "ownerId": "frontend-engineer",
+          "dependencies": [
+            "scaffold"
+          ]
+        },
+        {
+          "id": "tests",
+          "order": 10,
+          "phase": "verify",
+          "ownerId": "independent-reviewer",
+          "dependencies": [
+            "spatial-build"
+          ]
+        },
+        {
+          "id": "build",
+          "order": 11,
+          "phase": "verify",
+          "ownerId": "independent-reviewer",
+          "dependencies": [
+            "spatial-build"
+          ]
+        },
+        {
+          "id": "browser",
+          "order": 12,
+          "phase": "verify",
+          "ownerId": "independent-reviewer",
+          "dependencies": [
+            "tests",
+            "build"
+          ]
+        },
+        {
+          "id": "repair",
+          "order": 13,
+          "phase": "repair",
+          "ownerId": "independent-reviewer",
+          "dependencies": [
+            "tests",
+            "build",
+            "browser"
+          ]
+        },
+        {
+          "id": "review",
+          "order": 14,
+          "phase": "review",
+          "ownerId": "ux-designer",
+          "dependencies": [
+            "repair"
+          ]
+        },
+        {
+          "id": "package",
+          "order": 15,
+          "phase": "delivery",
+          "ownerId": "independent-reviewer",
+          "dependencies": [
+            "review"
+          ]
+        },
+        {
+          "id": "report",
+          "order": 16,
+          "phase": "delivery",
+          "ownerId": "independent-reviewer",
+          "dependencies": [
+            "package"
+          ]
+        },
+        {
+          "id": "commit",
+          "order": 17,
+          "phase": "recovery",
+          "ownerId": "independent-reviewer",
+          "dependencies": [
+            "report"
+          ]
+        }
+      ],
+      "team": [
+        "independent-reviewer",
+        "frontend-engineer",
+        "api-engineer",
+        "data-architect",
+        "ux-designer"
+      ],
+      "lead": "independent-reviewer",
+      "reviewer": "ux-designer"
+    },
+    {
+      "id": "branding",
+      "label": "Graphics / branding",
+      "family": "branding",
+      "dimensions": [
+        "2d"
+      ],
+      "technology": "SVG + generated brand kit",
+      "brief": "A brand identity kit with logo, palette and tokens",
+      "dimension": "2d",
+      "qualityId": "high",
+      "requirements": [
+        {
+          "id": "responsive",
+          "required": true
+        },
+        {
+          "id": "tests",
+          "required": true
+        },
+        {
+          "id": "build",
+          "required": true
+        },
+        {
+          "id": "isolation",
+          "required": true
+        }
+      ],
+      "files": [
+        "preview.html",
+        "src/main.js",
+        "vite.config.js",
+        "package.json",
+        "README.md",
+        "REPORT.md",
+        "manifest.webmanifest",
+        "sw.js",
+        "icons/icon-192.png",
+        "icons/icon-512.png",
+        "src/brand.js",
+        "tests/brand.test.mjs"
+      ],
+      "tasks": [
+        {
+          "id": "brief",
+          "order": 1,
+          "phase": "intake",
+          "ownerId": "delivery-lead",
+          "dependencies": []
+        },
+        {
+          "id": "analyze",
+          "order": 2,
+          "phase": "analysis",
+          "ownerId": "delivery-lead",
+          "dependencies": [
+            "brief"
+          ]
+        },
+        {
+          "id": "spatial-requirements",
+          "order": 3,
+          "phase": "analysis",
+          "ownerId": "independent-reviewer",
+          "dependencies": [
+            "brief"
+          ]
+        },
+        {
+          "id": "inspect",
+          "order": 4,
+          "phase": "inspection",
+          "ownerId": "delivery-lead",
+          "dependencies": [
+            "analyze",
+            "spatial-requirements"
+          ]
+        },
+        {
+          "id": "architecture",
+          "order": 5,
+          "phase": "planning",
+          "ownerId": "delivery-lead",
+          "dependencies": [
+            "inspect"
+          ]
+        },
+        {
+          "id": "assign",
+          "order": 6,
+          "phase": "planning",
+          "ownerId": "delivery-lead",
+          "dependencies": [
+            "architecture"
+          ]
+        },
+        {
+          "id": "parallel",
+          "order": 7,
+          "phase": "planning",
+          "ownerId": "delivery-lead",
+          "dependencies": [
+            "assign"
+          ]
+        },
+        {
+          "id": "scaffold",
+          "order": 8,
+          "phase": "build",
+          "ownerId": "independent-reviewer",
+          "dependencies": [
+            "parallel"
+          ]
+        },
+        {
+          "id": "spatial-build",
+          "order": 9,
+          "phase": "build",
+          "ownerId": "frontend-engineer",
+          "dependencies": [
+            "scaffold"
+          ]
+        },
+        {
+          "id": "tests",
+          "order": 10,
+          "phase": "verify",
+          "ownerId": "independent-reviewer",
+          "dependencies": [
+            "spatial-build"
+          ]
+        },
+        {
+          "id": "build",
+          "order": 11,
+          "phase": "verify",
+          "ownerId": "release-engineer",
+          "dependencies": [
+            "spatial-build"
+          ]
+        },
+        {
+          "id": "browser",
+          "order": 12,
+          "phase": "verify",
+          "ownerId": "independent-reviewer",
+          "dependencies": [
+            "tests",
+            "build"
+          ]
+        },
+        {
+          "id": "repair",
+          "order": 13,
+          "phase": "repair",
+          "ownerId": "independent-reviewer",
+          "dependencies": [
+            "tests",
+            "build",
+            "browser"
+          ]
+        },
+        {
+          "id": "review",
+          "order": 14,
+          "phase": "review",
+          "ownerId": "delivery-lead",
+          "dependencies": [
+            "repair"
+          ]
+        },
+        {
+          "id": "package",
+          "order": 15,
+          "phase": "delivery",
+          "ownerId": "release-engineer",
+          "dependencies": [
+            "review"
+          ]
+        },
+        {
+          "id": "report",
+          "order": 16,
+          "phase": "delivery",
+          "ownerId": "delivery-lead",
+          "dependencies": [
+            "package"
+          ]
+        },
+        {
+          "id": "commit",
+          "order": 17,
+          "phase": "recovery",
+          "ownerId": "release-engineer",
+          "dependencies": [
+            "report"
+          ]
+        }
+      ],
+      "team": [
+        "independent-reviewer",
+        "frontend-engineer",
+        "release-engineer",
+        "ux-designer",
+        "delivery-lead"
+      ],
+      "lead": "independent-reviewer",
+      "reviewer": "delivery-lead"
+    },
+    {
+      "id": "media",
+      "label": "Music / video production",
+      "family": "media",
+      "dimensions": [
+        "2d",
+        "3d"
+      ],
+      "technology": "Web Audio + Canvas",
+      "brief": "A music pattern sequencer with tracks, playback and export",
+      "dimension": "2d",
+      "qualityId": "high",
+      "requirements": [
+        {
+          "id": "responsive",
+          "required": true
+        },
+        {
+          "id": "tests",
+          "required": true
+        },
+        {
+          "id": "build",
+          "required": true
+        },
+        {
+          "id": "isolation",
+          "required": true
+        }
+      ],
+      "files": [
+        "preview.html",
+        "src/main.js",
+        "vite.config.js",
+        "package.json",
+        "README.md",
+        "REPORT.md",
+        "manifest.webmanifest",
+        "sw.js",
+        "icons/icon-192.png",
+        "icons/icon-512.png",
+        "src/music.js",
+        "tests/music.test.mjs"
+      ],
+      "tasks": [
+        {
+          "id": "brief",
+          "order": 1,
+          "phase": "intake",
+          "ownerId": "independent-reviewer",
+          "dependencies": []
+        },
+        {
+          "id": "analyze",
+          "order": 2,
+          "phase": "analysis",
+          "ownerId": "independent-reviewer",
+          "dependencies": [
+            "brief"
+          ]
+        },
+        {
+          "id": "spatial-requirements",
+          "order": 3,
+          "phase": "analysis",
+          "ownerId": "gameplay-engineer",
+          "dependencies": [
+            "brief"
+          ]
+        },
+        {
+          "id": "inspect",
+          "order": 4,
+          "phase": "inspection",
+          "ownerId": "independent-reviewer",
+          "dependencies": [
+            "analyze",
+            "spatial-requirements"
+          ]
+        },
+        {
+          "id": "architecture",
+          "order": 5,
+          "phase": "planning",
+          "ownerId": "independent-reviewer",
+          "dependencies": [
+            "inspect"
+          ]
+        },
+        {
+          "id": "assign",
+          "order": 6,
+          "phase": "planning",
+          "ownerId": "independent-reviewer",
+          "dependencies": [
+            "architecture"
+          ]
+        },
+        {
+          "id": "parallel",
+          "order": 7,
+          "phase": "planning",
+          "ownerId": "independent-reviewer",
+          "dependencies": [
+            "assign"
+          ]
+        },
+        {
+          "id": "scaffold",
+          "order": 8,
+          "phase": "build",
+          "ownerId": "gameplay-engineer",
+          "dependencies": [
+            "parallel"
+          ]
+        },
+        {
+          "id": "spatial-build",
+          "order": 9,
+          "phase": "build",
+          "ownerId": "frontend-engineer",
+          "dependencies": [
+            "scaffold"
+          ]
+        },
+        {
+          "id": "tests",
+          "order": 10,
+          "phase": "verify",
+          "ownerId": "independent-reviewer",
+          "dependencies": [
+            "spatial-build"
+          ]
+        },
+        {
+          "id": "build",
+          "order": 11,
+          "phase": "verify",
+          "ownerId": "release-engineer",
+          "dependencies": [
+            "spatial-build"
+          ]
+        },
+        {
+          "id": "browser",
+          "order": 12,
+          "phase": "verify",
+          "ownerId": "independent-reviewer",
+          "dependencies": [
+            "tests",
+            "build"
+          ]
+        },
+        {
+          "id": "repair",
+          "order": 13,
+          "phase": "repair",
+          "ownerId": "independent-reviewer",
+          "dependencies": [
+            "tests",
+            "build",
+            "browser"
+          ]
+        },
+        {
+          "id": "review",
+          "order": 14,
+          "phase": "review",
+          "ownerId": "ux-designer",
+          "dependencies": [
+            "repair"
+          ]
+        },
+        {
+          "id": "package",
+          "order": 15,
+          "phase": "delivery",
+          "ownerId": "release-engineer",
+          "dependencies": [
+            "review"
+          ]
+        },
+        {
+          "id": "report",
+          "order": 16,
+          "phase": "delivery",
+          "ownerId": "independent-reviewer",
+          "dependencies": [
+            "package"
+          ]
+        },
+        {
+          "id": "commit",
+          "order": 17,
+          "phase": "recovery",
+          "ownerId": "release-engineer",
+          "dependencies": [
+            "report"
+          ]
+        }
+      ],
+      "team": [
+        "independent-reviewer",
+        "frontend-engineer",
+        "gameplay-engineer",
+        "release-engineer",
+        "ux-designer"
+      ],
+      "lead": "independent-reviewer",
+      "reviewer": "ux-designer"
+    },
+    {
+      "id": "assets-3d",
+      "label": "3D models / environments",
+      "family": "immersive",
+      "dimensions": [
+        "3d",
+        "4d"
+      ],
+      "technology": "Three.js scene + asset manifest",
+      "brief": "A real 3D asset environment with import, materials and placement",
+      "dimension": "3d",
+      "qualityId": "high",
+      "requirements": [
+        {
+          "id": "responsive",
+          "required": true
+        },
+        {
+          "id": "tests",
+          "required": true
+        },
+        {
+          "id": "build",
+          "required": true
+        },
+        {
+          "id": "isolation",
+          "required": true
+        },
+        {
+          "id": "webgl",
+          "required": true
+        },
+        {
+          "id": "camera",
+          "required": true
+        },
+        {
+          "id": "collision",
+          "required": true
+        },
+        {
+          "id": "lighting",
+          "required": true
+        },
+        {
+          "id": "asset-pipeline",
+          "required": true
+        }
+      ],
+      "files": [
+        "preview.html",
+        "src/main.js",
+        "vite.config.js",
+        "package.json",
+        "README.md",
+        "REPORT.md",
+        "manifest.webmanifest",
+        "sw.js",
+        "icons/icon-192.png",
+        "icons/icon-512.png",
+        "asset-lab.html",
+        "asset-lab.css",
+        "world-lab.html",
+        "world-lab.css",
+        "src/world.js",
+        "src/scene.js",
+        "src/simulation.js",
+        "src/components.js",
+        "src/asset-lab.js",
+        "src/asset-store.js",
+        "src/placed-asset.js",
+        "src/world-lab.js",
+        "src/world-document.js",
+        "src/world-store.js",
+        "src/terrain.js",
+        "src/terrain-mesh.js",
+        "tests/asset.test.mjs",
+        "tests/world-document.test.mjs",
+        "tests/world.test.mjs",
+        "vendor/three.module.js",
+        "vendor/loaders/GLTFLoader.js",
+        "vendor/exporters/GLTFExporter.js",
+        "vendor/utils/BufferGeometryUtils.js",
+        "vendor/utils/TextureUtils.js"
+      ],
+      "tasks": [
+        {
+          "id": "brief",
+          "order": 1,
+          "phase": "intake",
+          "ownerId": "gameplay-engineer",
+          "dependencies": []
+        },
+        {
+          "id": "analyze",
+          "order": 2,
+          "phase": "analysis",
+          "ownerId": "systems-architect",
+          "dependencies": [
+            "brief"
+          ]
+        },
+        {
+          "id": "spatial-requirements",
+          "order": 3,
+          "phase": "analysis",
+          "ownerId": "gameplay-engineer",
+          "dependencies": [
+            "brief"
+          ]
+        },
+        {
+          "id": "inspect",
+          "order": 4,
+          "phase": "inspection",
+          "ownerId": "systems-architect",
+          "dependencies": [
+            "analyze",
+            "spatial-requirements"
+          ]
+        },
+        {
+          "id": "architecture",
+          "order": 5,
+          "phase": "planning",
+          "ownerId": "systems-architect",
+          "dependencies": [
+            "inspect"
+          ]
+        },
+        {
+          "id": "assign",
+          "order": 6,
+          "phase": "planning",
+          "ownerId": "gameplay-engineer",
+          "dependencies": [
+            "architecture"
+          ]
+        },
+        {
+          "id": "parallel",
+          "order": 7,
+          "phase": "planning",
+          "ownerId": "gameplay-engineer",
+          "dependencies": [
+            "assign"
+          ]
+        },
+        {
+          "id": "scaffold",
+          "order": 8,
+          "phase": "build",
+          "ownerId": "gameplay-engineer",
+          "dependencies": [
+            "parallel"
+          ]
+        },
+        {
+          "id": "spatial-build",
+          "order": 9,
+          "phase": "build",
+          "ownerId": "frontend-engineer",
+          "dependencies": [
+            "scaffold"
+          ]
+        },
+        {
+          "id": "tests",
+          "order": 10,
+          "phase": "verify",
+          "ownerId": "qa-engineer",
+          "dependencies": [
+            "spatial-build"
+          ]
+        },
+        {
+          "id": "build",
+          "order": 11,
+          "phase": "verify",
+          "ownerId": "gameplay-engineer",
+          "dependencies": [
+            "spatial-build"
+          ]
+        },
+        {
+          "id": "browser",
+          "order": 12,
+          "phase": "verify",
+          "ownerId": "qa-engineer",
+          "dependencies": [
+            "tests",
+            "build"
+          ]
+        },
+        {
+          "id": "repair",
+          "order": 13,
+          "phase": "repair",
+          "ownerId": "qa-engineer",
+          "dependencies": [
+            "tests",
+            "build",
+            "browser"
+          ]
+        },
+        {
+          "id": "review",
+          "order": 14,
+          "phase": "review",
+          "ownerId": "systems-architect",
+          "dependencies": [
+            "repair"
+          ]
+        },
+        {
+          "id": "package",
+          "order": 15,
+          "phase": "delivery",
+          "ownerId": "gameplay-engineer",
+          "dependencies": [
+            "review"
+          ]
+        },
+        {
+          "id": "report",
+          "order": 16,
+          "phase": "delivery",
+          "ownerId": "gameplay-engineer",
+          "dependencies": [
+            "package"
+          ]
+        },
+        {
+          "id": "commit",
+          "order": 17,
+          "phase": "recovery",
+          "ownerId": "gameplay-engineer",
+          "dependencies": [
+            "report"
+          ]
+        }
+      ],
+      "team": [
+        "gameplay-engineer",
+        "frontend-engineer",
+        "independent-reviewer",
+        "qa-engineer",
+        "systems-architect"
+      ],
+      "lead": "gameplay-engineer",
+      "reviewer": "systems-architect"
+    },
+    {
+      "id": "virtual-world",
+      "label": "Virtual world / simulation",
+      "family": "immersive",
+      "dimensions": [
+        "3d",
+        "4d"
+      ],
+      "technology": "Three.js + simulation",
+      "brief": "A walkable virtual world with streets, buildings and vehicles",
+      "dimension": "3d",
+      "qualityId": "high",
+      "requirements": [
+        {
+          "id": "responsive",
+          "required": true
+        },
+        {
+          "id": "tests",
+          "required": true
+        },
+        {
+          "id": "build",
+          "required": true
+        },
+        {
+          "id": "isolation",
+          "required": true
+        },
+        {
+          "id": "webgl",
+          "required": true
+        },
+        {
+          "id": "camera",
+          "required": true
+        },
+        {
+          "id": "collision",
+          "required": true
+        },
+        {
+          "id": "lighting",
+          "required": true
+        },
+        {
+          "id": "asset-pipeline",
+          "required": true
+        }
+      ],
+      "files": [
+        "preview.html",
+        "src/main.js",
+        "vite.config.js",
+        "package.json",
+        "README.md",
+        "REPORT.md",
+        "manifest.webmanifest",
+        "sw.js",
+        "icons/icon-192.png",
+        "icons/icon-512.png",
+        "asset-lab.html",
+        "asset-lab.css",
+        "world-lab.html",
+        "world-lab.css",
+        "src/world.js",
+        "src/scene.js",
+        "src/simulation.js",
+        "src/components.js",
+        "src/asset-lab.js",
+        "src/asset-store.js",
+        "src/placed-asset.js",
+        "src/world-lab.js",
+        "src/world-document.js",
+        "src/world-store.js",
+        "src/terrain.js",
+        "src/terrain-mesh.js",
+        "tests/asset.test.mjs",
+        "tests/world-document.test.mjs",
+        "tests/world.test.mjs",
+        "vendor/three.module.js",
+        "vendor/loaders/GLTFLoader.js",
+        "vendor/exporters/GLTFExporter.js",
+        "vendor/utils/BufferGeometryUtils.js",
+        "vendor/utils/TextureUtils.js"
+      ],
+      "tasks": [
+        {
+          "id": "brief",
+          "order": 1,
+          "phase": "intake",
+          "ownerId": "gameplay-engineer",
+          "dependencies": []
+        },
+        {
+          "id": "analyze",
+          "order": 2,
+          "phase": "analysis",
+          "ownerId": "systems-architect",
+          "dependencies": [
+            "brief"
+          ]
+        },
+        {
+          "id": "spatial-requirements",
+          "order": 3,
+          "phase": "analysis",
+          "ownerId": "gameplay-engineer",
+          "dependencies": [
+            "brief"
+          ]
+        },
+        {
+          "id": "inspect",
+          "order": 4,
+          "phase": "inspection",
+          "ownerId": "systems-architect",
+          "dependencies": [
+            "analyze",
+            "spatial-requirements"
+          ]
+        },
+        {
+          "id": "architecture",
+          "order": 5,
+          "phase": "planning",
+          "ownerId": "systems-architect",
+          "dependencies": [
+            "inspect"
+          ]
+        },
+        {
+          "id": "assign",
+          "order": 6,
+          "phase": "planning",
+          "ownerId": "gameplay-engineer",
+          "dependencies": [
+            "architecture"
+          ]
+        },
+        {
+          "id": "parallel",
+          "order": 7,
+          "phase": "planning",
+          "ownerId": "gameplay-engineer",
+          "dependencies": [
+            "assign"
+          ]
+        },
+        {
+          "id": "scaffold",
+          "order": 8,
+          "phase": "build",
+          "ownerId": "gameplay-engineer",
+          "dependencies": [
+            "parallel"
+          ]
+        },
+        {
+          "id": "spatial-build",
+          "order": 9,
+          "phase": "build",
+          "ownerId": "frontend-engineer",
+          "dependencies": [
+            "scaffold"
+          ]
+        },
+        {
+          "id": "tests",
+          "order": 10,
+          "phase": "verify",
+          "ownerId": "qa-engineer",
+          "dependencies": [
+            "spatial-build"
+          ]
+        },
+        {
+          "id": "build",
+          "order": 11,
+          "phase": "verify",
+          "ownerId": "gameplay-engineer",
+          "dependencies": [
+            "spatial-build"
+          ]
+        },
+        {
+          "id": "browser",
+          "order": 12,
+          "phase": "verify",
+          "ownerId": "qa-engineer",
+          "dependencies": [
+            "tests",
+            "build"
+          ]
+        },
+        {
+          "id": "repair",
+          "order": 13,
+          "phase": "repair",
+          "ownerId": "qa-engineer",
+          "dependencies": [
+            "tests",
+            "build",
+            "browser"
+          ]
+        },
+        {
+          "id": "review",
+          "order": 14,
+          "phase": "review",
+          "ownerId": "systems-architect",
+          "dependencies": [
+            "repair"
+          ]
+        },
+        {
+          "id": "package",
+          "order": 15,
+          "phase": "delivery",
+          "ownerId": "gameplay-engineer",
+          "dependencies": [
+            "review"
+          ]
+        },
+        {
+          "id": "report",
+          "order": 16,
+          "phase": "delivery",
+          "ownerId": "gameplay-engineer",
+          "dependencies": [
+            "package"
+          ]
+        },
+        {
+          "id": "commit",
+          "order": 17,
+          "phase": "recovery",
+          "ownerId": "gameplay-engineer",
+          "dependencies": [
+            "report"
+          ]
+        }
+      ],
+      "team": [
+        "gameplay-engineer",
+        "frontend-engineer",
+        "independent-reviewer",
+        "qa-engineer",
+        "systems-architect"
+      ],
+      "lead": "gameplay-engineer",
+      "reviewer": "systems-architect"
+    },
+    {
+      "id": "interactive",
+      "label": "Interactive entertainment",
+      "family": "immersive",
+      "dimensions": [
+        "3d",
+        "4d"
+      ],
+      "technology": "Three.js + interaction",
+      "brief": "An interactive 3D installation with camera and touch interaction",
+      "dimension": "3d",
+      "qualityId": "high",
+      "requirements": [
+        {
+          "id": "responsive",
+          "required": true
+        },
+        {
+          "id": "tests",
+          "required": true
+        },
+        {
+          "id": "build",
+          "required": true
+        },
+        {
+          "id": "isolation",
+          "required": true
+        },
+        {
+          "id": "webgl",
+          "required": true
+        },
+        {
+          "id": "camera",
+          "required": true
+        },
+        {
+          "id": "collision",
+          "required": true
+        },
+        {
+          "id": "lighting",
+          "required": true
+        },
+        {
+          "id": "asset-pipeline",
+          "required": true
+        },
+        {
+          "id": "touch",
+          "required": true
+        }
+      ],
+      "files": [
+        "preview.html",
+        "src/main.js",
+        "vite.config.js",
+        "package.json",
+        "README.md",
+        "REPORT.md",
+        "manifest.webmanifest",
+        "sw.js",
+        "icons/icon-192.png",
+        "icons/icon-512.png",
+        "asset-lab.html",
+        "asset-lab.css",
+        "world-lab.html",
+        "world-lab.css",
+        "src/world.js",
+        "src/scene.js",
+        "src/simulation.js",
+        "src/components.js",
+        "src/asset-lab.js",
+        "src/asset-store.js",
+        "src/placed-asset.js",
+        "src/world-lab.js",
+        "src/world-document.js",
+        "src/world-store.js",
+        "src/terrain.js",
+        "src/terrain-mesh.js",
+        "tests/asset.test.mjs",
+        "tests/world-document.test.mjs",
+        "tests/world.test.mjs",
+        "vendor/three.module.js",
+        "vendor/loaders/GLTFLoader.js",
+        "vendor/exporters/GLTFExporter.js",
+        "vendor/utils/BufferGeometryUtils.js",
+        "vendor/utils/TextureUtils.js"
+      ],
+      "tasks": [
+        {
+          "id": "brief",
+          "order": 1,
+          "phase": "intake",
+          "ownerId": "gameplay-engineer",
+          "dependencies": []
+        },
+        {
+          "id": "analyze",
+          "order": 2,
+          "phase": "analysis",
+          "ownerId": "systems-architect",
+          "dependencies": [
+            "brief"
+          ]
+        },
+        {
+          "id": "spatial-requirements",
+          "order": 3,
+          "phase": "analysis",
+          "ownerId": "gameplay-engineer",
+          "dependencies": [
+            "brief"
+          ]
+        },
+        {
+          "id": "inspect",
+          "order": 4,
+          "phase": "inspection",
+          "ownerId": "systems-architect",
+          "dependencies": [
+            "analyze",
+            "spatial-requirements"
+          ]
+        },
+        {
+          "id": "architecture",
+          "order": 5,
+          "phase": "planning",
+          "ownerId": "systems-architect",
+          "dependencies": [
+            "inspect"
+          ]
+        },
+        {
+          "id": "assign",
+          "order": 6,
+          "phase": "planning",
+          "ownerId": "gameplay-engineer",
+          "dependencies": [
+            "architecture"
+          ]
+        },
+        {
+          "id": "parallel",
+          "order": 7,
+          "phase": "planning",
+          "ownerId": "gameplay-engineer",
+          "dependencies": [
+            "assign"
+          ]
+        },
+        {
+          "id": "scaffold",
+          "order": 8,
+          "phase": "build",
+          "ownerId": "gameplay-engineer",
+          "dependencies": [
+            "parallel"
+          ]
+        },
+        {
+          "id": "spatial-build",
+          "order": 9,
+          "phase": "build",
+          "ownerId": "frontend-engineer",
+          "dependencies": [
+            "scaffold"
+          ]
+        },
+        {
+          "id": "tests",
+          "order": 10,
+          "phase": "verify",
+          "ownerId": "qa-engineer",
+          "dependencies": [
+            "spatial-build"
+          ]
+        },
+        {
+          "id": "build",
+          "order": 11,
+          "phase": "verify",
+          "ownerId": "gameplay-engineer",
+          "dependencies": [
+            "spatial-build"
+          ]
+        },
+        {
+          "id": "browser",
+          "order": 12,
+          "phase": "verify",
+          "ownerId": "qa-engineer",
+          "dependencies": [
+            "tests",
+            "build"
+          ]
+        },
+        {
+          "id": "repair",
+          "order": 13,
+          "phase": "repair",
+          "ownerId": "qa-engineer",
+          "dependencies": [
+            "tests",
+            "build",
+            "browser"
+          ]
+        },
+        {
+          "id": "review",
+          "order": 14,
+          "phase": "review",
+          "ownerId": "systems-architect",
+          "dependencies": [
+            "repair"
+          ]
+        },
+        {
+          "id": "package",
+          "order": 15,
+          "phase": "delivery",
+          "ownerId": "gameplay-engineer",
+          "dependencies": [
+            "review"
+          ]
+        },
+        {
+          "id": "report",
+          "order": 16,
+          "phase": "delivery",
+          "ownerId": "gameplay-engineer",
+          "dependencies": [
+            "package"
+          ]
+        },
+        {
+          "id": "commit",
+          "order": 17,
+          "phase": "recovery",
+          "ownerId": "gameplay-engineer",
+          "dependencies": [
+            "report"
+          ]
+        }
+      ],
+      "team": [
+        "gameplay-engineer",
+        "frontend-engineer",
+        "independent-reviewer",
+        "qa-engineer",
+        "systems-architect"
+      ],
+      "lead": "gameplay-engineer",
+      "reviewer": "systems-architect"
+    }
+  ]
+}
