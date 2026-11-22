@@ -22,6 +22,36 @@ export function validateAgency(state) {
   return { ok: errors.length === 0, errors };
 }
 
+/**
+ * Bring an older saved agency up to the current shape. This never overwrites
+ * project data; it only adds the accounting and execution fields the provider
+ * layer needs.
+ */
+export function normaliseAgency(state) {
+  const template = createAgency();
+  if (!state.execution) state.execution = { ...template.execution, pricing: { ...template.execution.pricing } };
+  if (!state.execution.models) state.execution.models = {};
+  if (!state.execution.pricing) state.execution.pricing = { ...template.execution.pricing };
+  state.usage = state.usage || {};
+  ['localRuns', 'modelCalls', 'promptTokens', 'completionTokens', 'costUsd', 'costKnownCalls', 'costUnknownCalls', 'failures'].forEach((field) => {
+    if (typeof state.usage[field] !== 'number') state.usage[field] = 0;
+  });
+  if (!state.usage.budget) state.usage.budget = { ...template.usage.budget };
+  if (!state.usage.byProvider) state.usage.byProvider = { local: state.usage.localRuns || 0 };
+  if (!state.usage.byModel) state.usage.byModel = {};
+  if (!state.usage.run) state.usage.run = { ...template.usage.run };
+  if (!Array.isArray(state.providers) || !state.providers.some((entry) => entry.id === 'google')) {
+    state.providers = template.providers;
+  }
+  (state.tasks || []).forEach((task) => {
+    if (task.provider === undefined) task.provider = null;
+    if (task.model === undefined) task.model = null;
+    if (!Array.isArray(task.executionEvidence)) task.executionEvidence = [];
+    if (!Array.isArray(task.testResults)) task.testResults = [];
+  });
+  return state;
+}
+
 /** Drop agent state for ids that no longer exist, so the registry stays truthful. */
 export function reconcileAgents(state) {
   const removed = [];
@@ -43,6 +73,7 @@ export function loadAgency(storage) {
     const check = validateAgency(parsed);
     if (!check.ok) return { ok: false, state: createAgency(), message: check.errors.join(' '), corrupt: true };
     reconcileAgents(parsed);
+    normaliseAgency(parsed);
     return { ok: true, state: parsed, fresh: false };
   } catch (error) {
     return { ok: false, state: createAgency(), message: `Could not read the agency: ${error.message}`, corrupt: true };

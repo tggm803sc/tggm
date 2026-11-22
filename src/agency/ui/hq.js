@@ -84,9 +84,12 @@ function projectTasks(state, projectId) {
   return projectId ? state.tasks.filter((task) => task.projectId === projectId) : state.tasks;
 }
 
-export function mountAgency(root, { state, view = {}, message = '', onBack, onAction }) {
+export function mountAgency(root, { state, view = {}, busy = false, aiConfig = {}, message = '', onBack, onAction }) {
   const snapshot = agencySnapshot(state);
   const stats = rosterStats();
+  const mode = state.execution?.mode === 'provider' ? 'provider' : 'local';
+  const providerState = state.providers.find((entry) => entry.id === state.execution?.provider) || null;
+  const activeLabel = mode === 'provider' ? `${providerState?.label || 'provider'} · ${providerState?.model || 'model'}` : 'local engine';
   const tab = TABS.some((entry) => entry.id === view.tab) ? view.tab : 'command';
   const selectedProjectId = view.projectId || state.projects[state.projects.length - 1]?.id || null;
   const selectedProject = state.projects.find((entry) => entry.id === selectedProjectId) || null;
@@ -106,7 +109,7 @@ export function mountAgency(root, { state, view = {}, message = '', onBack, onAc
       h('span', { class: 'a-mark', text: 'TGG' }),
       h('div', {}, h('strong', { text: 'AI PRODUCTION AGENCY' }), h('span', { text: `HQ · ${stats.total.toLocaleString('en-US')} agent configurations · ${stats.departments} departments` })),
     ),
-    h('div', { class: 'a-header-stats' }, chip(`${snapshot.projectCount} projects`, 'mint'), chip(`${snapshot.delivered} delivered`, 'amber'), chip(`${snapshot.usage.modelCalls} model calls`, 'muted')),
+    h('div', { class: 'a-header-stats' }, chip(`${snapshot.projectCount} projects`, 'mint'), chip(`${snapshot.delivered} delivered`, 'amber'), chip(`${snapshot.usage.modelCalls} model calls`, 'muted'), chip(activeLabel, mode === 'provider' ? 'amber' : 'muted'), busy ? chip('run active', 'red') : null),
   );
 
   const tabBar = h(
@@ -198,6 +201,13 @@ export function mountAgency(root, { state, view = {}, message = '', onBack, onAc
               text: 'Run example project',
               onclick: () => onAction('runExample', {}),
             }),
+            h('button', {
+              class: 'a-btn',
+              type: 'button',
+              text: 'Run code example',
+              onclick: () => onAction('runExample', { kind: 'code' }),
+            }),
+            busy ? h('button', { class: 'a-btn danger', type: 'button', text: 'Cancel active run', onclick: () => onAction('cancelRun', {}) }) : null,
             h('button', { class: 'a-btn ghost', type: 'button', text: 'Reset agency', onclick: () => onAction('reset', {}) }),
           ),
         ),
@@ -206,20 +216,71 @@ export function mountAgency(root, { state, view = {}, message = '', onBack, onAc
 
     wrap.appendChild(
       section(
-        'Registered providers',
-        'Only the local deterministic engine executes work. External providers stay disabled until configured; no agent is claimed to have run.',
+        'Execution mode and providers',
+        'Local mode computes artifacts deterministically with zero model calls. Provider mode sends each task to the configured model and requires a second model call to review it. A configured key stays in this browser and is never copied into agency state.',
+        h(
+          'div',
+          { class: 'a-mode-row' },
+          h('button', { class: `a-btn small ${mode === 'local' ? 'primary' : ''}`, type: 'button', text: 'Local deterministic', disabled: busy, onclick: () => onAction('setMode', { mode: 'local' }) }),
+          h('button', { class: `a-btn small ${mode === 'provider' ? 'primary' : ''}`, type: 'button', text: 'Configured provider', disabled: busy, onclick: () => onAction('setMode', { mode: 'provider' }) }),
+          chip(mode === 'provider' ? 'provider mode' : 'local mode', mode === 'provider' ? 'amber' : 'mint'),
+          busy ? h('button', { class: 'a-btn small danger', type: 'button', text: 'Cancel run', onclick: () => onAction('cancelRun', {}) }) : null,
+        ),
         h(
           'div',
           { class: 'a-providers' },
           state.providers.map((provider) =>
-            h('div', { class: 'a-provider' }, h('strong', { text: provider.label }), chip(provider.available ? 'available' : 'not configured', provider.available ? 'mint' : 'muted'), h('p', { text: provider.note })),
+            h('div', { class: 'a-provider' }, h('strong', { text: provider.label }), chip(provider.available ? 'available' : 'not configured', provider.available ? 'mint' : 'muted'), h('p', { text: provider.note }), provider.model ? h('span', { class: 'a-fineprint', text: `model ${provider.model}` }) : null),
           ),
         ),
+        renderProviderForm(),
       ),
     );
 
     wrap.appendChild(section('Recent activity', '', snapshot.history.length ? h('ul', { class: 'a-feed' }, snapshot.history.slice(0, 12).map((entry) => h('li', {}, h('span', { class: 'a-feed-time', text: new Date(entry.at).toLocaleTimeString() }), h('span', { text: entry.message })))) : empty('No agency activity yet. Create a project or run the example.')));
     return wrap;
+  }
+
+  function renderProviderForm() {
+    const form = h(
+      'div',
+      { class: 'a-form a-provider-form' },
+      h('h3', { text: 'Provider settings' }),
+      h('p', { class: 'a-fineprint', text: aiConfig.hasKey ? 'A key is stored in this browser. Leave the key field blank to keep it.' : 'No key is stored yet. Nothing is sent anywhere until you save one and switch to provider mode.' }),
+      h('label', {}, 'Provider', h('select', { class: 'a-input', 'data-provider': true }, [
+        h('option', { value: 'google', text: 'Google AI Studio', selected: aiConfig.provider === 'google' ? true : null }),
+        h('option', { value: 'tgg', text: 'TGG AI · OpenAI-compatible', selected: aiConfig.provider === 'tgg' ? true : null }),
+      ])),
+      h('label', {}, 'Model', h('input', { class: 'a-input', type: 'text', 'data-model': true, value: aiConfig.model || '' })),
+      h('label', {}, 'OpenAI-compatible base URL (TGG AI)', h('input', { class: 'a-input', type: 'url', 'data-base': true, value: aiConfig.baseUrl || '', placeholder: 'https://api.example.com/v1' })),
+      h('label', {}, 'Server proxy URL (optional)', h('input', { class: 'a-input', type: 'url', 'data-proxy': true, value: aiConfig.proxyUrl || '', placeholder: 'https://your-proxy.example.com/v1' })),
+      h('label', {}, 'API key', h('input', { class: 'a-input', type: 'password', 'data-key': true, autocomplete: 'off', placeholder: aiConfig.hasKey ? 'Stored — leave blank to keep' : 'Paste the key' })),
+      h(
+        'div',
+        { class: 'a-form-actions' },
+        h('button', {
+          class: 'a-btn primary',
+          type: 'button',
+          text: 'Save provider settings',
+          disabled: busy,
+          onclick: () => onAction('saveProvider', {
+            provider: form.querySelector('[data-provider]').value,
+            model: form.querySelector('[data-model]').value,
+            baseUrl: form.querySelector('[data-base]').value,
+            proxyUrl: form.querySelector('[data-proxy]').value,
+            apiKey: form.querySelector('[data-key]').value,
+          }),
+        }),
+        h('button', {
+          class: 'a-btn ghost',
+          type: 'button',
+          text: 'Clear stored key',
+          disabled: busy,
+          onclick: () => onAction('saveProvider', { provider: form.querySelector('[data-provider]').value, clearKey: true }),
+        }),
+      ),
+    );
+    return form;
   }
 
   // ----------------------------------------------------------------- org ---
@@ -393,7 +454,8 @@ export function mountAgency(root, { state, view = {}, message = '', onBack, onAc
             'div',
             { class: 'a-card-actions' },
             h('button', { class: 'a-btn small', type: 'button', text: 'Select', onclick: () => go('projects', { projectId: project.id }) }),
-            h('button', { class: 'a-btn small primary', type: 'button', text: 'Run to delivery', onclick: () => onAction('runProject', { projectId: project.id }) }),
+            h('button', { class: 'a-btn small primary', type: 'button', text: 'Run to delivery', disabled: busy, onclick: () => onAction('runProject', { projectId: project.id }) }),
+            busy ? h('button', { class: 'a-btn small danger', type: 'button', text: 'Cancel', onclick: () => onAction('cancelRun', {}) }) : null,
           ),
         );
       }),
@@ -411,7 +473,8 @@ export function mountAgency(root, { state, view = {}, message = '', onBack, onAc
           h('div', { class: 'a-table-wrap' }, h('table', { class: 'a-table' }, h('thead', {}, h('tr', {}, ['Task', 'Department', 'Owner', 'Status', 'Quality', 'Actions'].map((label) => h('th', { text: label })))), h('tbody', {}, tasks.map((task) => h('tr', {}, h('td', {}, h('strong', { text: task.title }), h('span', { class: 'a-cell-sub', text: task.writes.join(', ') })), h('td', { text: task.departmentId }), h('td', { text: AGENT_BY_ID[task.agentId]?.name || 'unassigned' }), h('td', {}, chip(task.status, task.status === 'completed' ? 'mint' : task.status === 'blocked' ? 'red' : 'amber')), h('td', { text: task.quality != null ? `${task.quality}%` : '—' }), h('td', {}, taskActions(task))))))),
           selectedProject.integration ? h('div', { class: 'a-evidence' }, h('h4', { text: 'Integration manifest' }), h('ul', { class: 'a-list' }, selectedProject.integration.artifacts.map((artifact) => h('li', { text: `${artifact.path} · revision ${artifact.revision} · ${artifact.quality}%` })))) : null,
           selectedProject.delivery ? h('div', { class: 'a-evidence mint' }, h('h4', { text: `Delivery record · v${selectedProject.delivery.version}` }), h('p', { text: `Delivered with ${selectedProject.delivery.evidence.length} review record(s). Rollback: ${selectedProject.delivery.rollback}` })) : null,
-          h('div', { class: 'a-card-actions' }, h('button', { class: 'a-btn', type: 'button', text: 'Dispatch ready tasks', onclick: () => onAction('dispatch', { projectId: selectedProject.id }) }), h('button', { class: 'a-btn', type: 'button', text: 'Checkpoint', onclick: () => onAction('checkpoint', { projectId: selectedProject.id }) })),
+          h('div', { class: 'a-analysis' }, h('span', { text: `${projectView.tokens} recorded token(s)` }), h('span', { text: `${projectView.testResults.length} executed test suite(s)` }), h('span', { text: `${selectedProject.kind} · ${selectedProject.plan?.code ? 'runnable scaffold' : 'document pipeline'}` })),
+          h('div', { class: 'a-card-actions' }, busy ? h('button', { class: 'a-btn danger', type: 'button', text: 'Cancel active run', onclick: () => onAction('cancelRun', {}) }) : null, h('button', { class: 'a-btn', type: 'button', text: 'Dispatch ready tasks', disabled: busy, onclick: () => onAction('dispatch', { projectId: selectedProject.id }) }), h('button', { class: 'a-btn', type: 'button', text: 'Checkpoint', onclick: () => onAction('checkpoint', { projectId: selectedProject.id }) })),
         ),
       );
     }
@@ -497,7 +560,7 @@ export function mountAgency(root, { state, view = {}, message = '', onBack, onAc
     const preview = h('pre', { class: 'a-preview', text: 'Select an artifact to read it.' });
     return section(
       'Shared asset library',
-      `${artifacts.length} artifact revision(s) produced by the local engine, each with acceptance checks.`,
+      `${artifacts.length} artifact revision(s), each with the engine that produced it, its checks and — for code projects — the files it wrote.`,
       h(
         'div',
         { class: 'a-assets' },
@@ -509,7 +572,8 @@ export function mountAgency(root, { state, view = {}, message = '', onBack, onAc
               'button',
               { class: 'a-asset-row', type: 'button', onclick: () => { preview.textContent = artifact.content; } },
               h('strong', { text: artifact.title }),
-              h('span', { text: `${artifact.path} · rev ${artifact.revision}` }),
+              h('span', { text: `${artifact.path} · rev ${artifact.revision} · ${artifact.engine}${artifact.files?.length ? ` · ${artifact.files.length} files` : ''}` }),
+              artifact.tests ? chip(`tests ${artifact.tests.passed}/${artifact.tests.total}`, artifact.tests.ok ? 'mint' : 'red') : null,
               chip(`${artifact.quality}%`, artifact.quality >= 70 ? 'mint' : 'red'),
             ),
           ),
@@ -542,24 +606,77 @@ export function mountAgency(root, { state, view = {}, message = '', onBack, onAc
     const artifacts = state.tasks.flatMap((task) => task.artifacts.map((artifact) => ({ ...artifact, task })));
     const checks = artifacts.flatMap((artifact) => artifact.checks.map((check) => ({ ...check, artifact })));
     const passed = checks.filter((check) => check.pass).length;
-    return section(
-      'Test results',
-      `${passed}/${checks.length} local acceptance checks passed. These are the engine's own checks, not an external test run.`,
-      checks.length
-        ? h('div', { class: 'a-table-wrap' }, h('table', { class: 'a-table' }, h('thead', {}, h('tr', {}, ['Task', 'Check', 'Result', 'Detail'].map((label) => h('th', { text: label })))), h('tbody', {}, checks.slice(0, 120).map((check) => h('tr', {}, h('td', { text: check.artifact.task.title }), h('td', { text: check.label }), h('td', {}, chip(check.pass ? 'pass' : 'fail', check.pass ? 'mint' : 'red')), h('td', { text: short(check.detail, 70) }))))))
-        : empty('No checks yet.'),
+    const suites = state.tasks.flatMap((task) => (task.testResults || []).map((result) => ({ ...result, task })));
+    return h(
+      'div',
+      {},
+      section(
+        'Executed test suites',
+        `${suites.length} generated suite(s) actually executed. Code projects run their own tests in an isolated JavaScript scope before review; this is not a browser or device launch.`,
+        suites.length
+          ? h('div', { class: 'a-table-wrap' }, h('table', { class: 'a-table' }, h('thead', {}, h('tr', {}, ['Task', 'Runner', 'Result', 'Elapsed', 'Failing case'].map((label) => h('th', { text: label })))), h('tbody', {}, suites.map((suite) => h('tr', {}, h('td', { text: suite.task.title }), h('td', { text: suite.runner }), h('td', {}, chip(`${suite.passed}/${suite.total}`, suite.ok ? 'mint' : 'red')), h('td', { text: `${suite.durationMs} ms` }), h('td', { text: suite.results.find((result) => !result.pass)?.name || '—' }))))))
+          : empty('No generated suite has run yet. Create a web, app, game or backend project and run it.'),
+      ),
+      section(
+        'Artifact checks',
+        `${passed}/${checks.length} checks passed across every artifact. Model calls additionally stamp token usage and cost evidence on the artifact.`,
+        checks.length
+          ? h('div', { class: 'a-table-wrap' }, h('table', { class: 'a-table' }, h('thead', {}, h('tr', {}, ['Task', 'Check', 'Result', 'Detail'].map((label) => h('th', { text: label })))), h('tbody', {}, checks.slice(0, 160).map((check) => h('tr', {}, h('td', { text: check.artifact.task.title }), h('td', { text: check.label }), h('td', {}, chip(check.pass ? 'pass' : 'fail', check.pass ? 'mint' : 'red')), h('td', { text: short(check.detail, 70) }))))))
+          : empty('No checks yet.'),
+      ),
     );
   }
 
   // ---------------------------------------------------------------- budget ---
   function renderBudget() {
-    return section(
-      'Budget and AI usage',
-      'Usage is counted from real engine runs. Model calls stay at zero until an external provider is configured and actually called.',
-      h('div', { class: 'a-stats' }, stat('Local engine runs', snapshot.usage.localRuns), stat('Model calls', snapshot.usage.modelCalls), stat('Cost', money(snapshot.usage.costUsd)), stat('Call budget', snapshot.usage.budget.maxCallsPerRun), stat('Concurrency limit', snapshot.usage.budget.maxConcurrent)),
-      h('h4', { text: 'By provider' }),
-      h('ul', { class: 'a-list' }, Object.entries(snapshot.usage.byProvider).map(([provider, calls]) => h('li', { text: `${provider}: ${calls} run(s)` }))),
-      h('p', { class: 'a-fineprint', text: 'External execution is disabled. The local engine computes artifacts deterministically and is labelled as such on every artifact.' }),
+    const execution = state.execution || {};
+    const pricing = execution.pricing || {};
+    const form = h(
+      'div',
+      { class: 'a-form a-budget-form' },
+      h('h3', { text: 'Provider execution limits' }),
+      h('label', {}, 'Timeout per attempt (ms)', h('input', { class: 'a-input', type: 'number', min: '5000', max: '300000', 'data-timeout': true, value: execution.timeoutMs || 60000 })),
+      h('label', {}, 'Retries after a transient failure', h('input', { class: 'a-input', type: 'number', min: '0', max: '5', 'data-retries': true, value: execution.retryAttempts ?? 2 })),
+      h('label', {}, 'Model calls per run', h('input', { class: 'a-input', type: 'number', min: '1', max: '200', 'data-calls': true, value: snapshot.usage.budget.maxCallsPerRun })),
+      h('label', {}, 'Global model override (blank uses the provider model)', h('input', { class: 'a-input', type: 'text', 'data-model': true, value: execution.models?.['*'] || '' })),
+      h('label', {}, 'Input price per 1M tokens (USD)', h('input', { class: 'a-input', type: 'number', min: '0', step: '0.001', 'data-input-price': true, value: pricing.inputPerMTok ?? '' })),
+      h('label', {}, 'Output price per 1M tokens (USD)', h('input', { class: 'a-input', type: 'number', min: '0', step: '0.001', 'data-output-price': true, value: pricing.outputPerMTok ?? '' })),
+      h(
+        'div',
+        { class: 'a-form-actions' },
+        h('button', {
+          class: 'a-btn primary',
+          type: 'button',
+          text: 'Save execution settings',
+          onclick: () => onAction('saveExecution', {
+            timeoutMs: form.querySelector('[data-timeout]').value,
+            retryAttempts: form.querySelector('[data-retries]').value,
+            maxCallsPerRun: form.querySelector('[data-calls]').value,
+            model: form.querySelector('[data-model]').value,
+            inputPerMTok: form.querySelector('[data-input-price]').value,
+            outputPerMTok: form.querySelector('[data-output-price]').value,
+          }),
+        }),
+      ),
+      h('p', { class: 'a-fineprint', text: pricing.inputPerMTok == null || pricing.outputPerMTok == null ? 'Cost is shown as unknown until both token prices are set or the provider returns a cost.' : 'Cost is estimated from the returned token counts and these prices.' }),
+    );
+
+    return h(
+      'div',
+      {},
+      section(
+        'Budget and AI usage',
+        'Every number below comes from a recorded call. Token counts are what the provider returned; cost is provider-reported or estimated from configured prices.',
+        h('div', { class: 'a-stats' }, stat('Local engine runs', snapshot.usage.localRuns), stat('Model calls', snapshot.usage.modelCalls), stat('Prompt tokens', snapshot.usage.promptTokens), stat('Completion tokens', snapshot.usage.completionTokens), stat('Recorded cost', money(snapshot.usage.costUsd)), stat('Calls with unknown cost', snapshot.usage.costUnknownCalls), stat('Provider failures', snapshot.usage.failures), stat('Call budget', snapshot.usage.budget.maxCallsPerRun), stat('Concurrency limit', snapshot.usage.budget.maxConcurrent)),
+        h('h4', { text: 'This run' }),
+        h('p', { text: `${snapshot.usage.run?.modelCalls || 0} model call(s) · ${(snapshot.usage.run?.promptTokens || 0) + (snapshot.usage.run?.completionTokens || 0)} token(s) · ${money(snapshot.usage.run?.costUsd || 0)}` }),
+        h('h4', { text: 'By provider' }),
+        h('ul', { class: 'a-list' }, Object.entries(snapshot.usage.byProvider).map(([provider, calls]) => h('li', { text: `${provider}: ${calls} call(s)` }))),
+        h('h4', { text: 'By model' }),
+        h('ul', { class: 'a-list' }, Object.entries(snapshot.usage.byModel || {}).map(([model, calls]) => h('li', { text: `${model}: ${calls} call(s)` }))),
+        h('p', { class: 'a-fineprint', text: 'The local engine records zero model calls and zero cost; its artifacts say so. No key is written into this agency state or any audit event.' }),
+      ),
+      section('Execution settings', 'Limits apply per run. A cancellation aborts the in-flight request and returns the task to its owner without a stored artifact.', form),
     );
   }
 

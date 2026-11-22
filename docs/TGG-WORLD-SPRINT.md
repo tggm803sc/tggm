@@ -582,3 +582,47 @@ TGG World menu (8 playable missions), paint persistence (Marigold restored),
 the two-row nine-tab phone rail and the Agency HQ example project (8/8 tasks,
 8 reviews, delivery record) at desktop and a true 390 px viewport, with no
 console errors.
+
+## City expansion: Meridian Diner and Crown Records (complete)
+
+Two more businesses are now enterable from the district, bringing the venue
+table to six. `src/world/venues.js` adds `meridian-diner` (lunch rush, breakfast
+prep shift, Cass Rowan on the line) and `crown-records` (listening session,
+counter shift, Otis Bram on the floor). Both have their own hours, activity and
+shift rings, payout tables (`meals` +$90 / +2 rep / +60 XP; `sales` +$110 /
++3 rep / +70 XP) and three-choice dialogue. `src/world/data/district.js` places
+the buildings, landmarks, hosts, routes (`diner-walk`, `crown-walk`) and two new
+neon signs; `src/world/game/interiors.js` builds their counters, booths, crates
+and listening-room props.
+
+`src/world/game/city.js` renders the new neon, and `src/world/game/engine.js`
+adds adaptive quality: when frame time stays above budget it lowers render
+scale toward 0.6, clamps the pixel ratio at 0.75 and the draw distance at 70 m,
+with hysteresis so it does not oscillate. The HUD performance stats expose the
+live result.
+
+Tests: `test/world-city-expansion.test.js` (6) covers the new venue data,
+outcomes, hours, hosts, routes, landmarks and adaptive floor; the updated
+`test/world-venues.test.js` asserts six venues. Affected world tests: 43/43.
+Full suite: **688/688**; build exit 0 (`world-rKPvX-dA.js` 514.13 kB /
+170.05 kB gzip).
+
+Browser evidence (rebuilt preview, 1280×800):
+
+- `debugEnterVenue('meridian-diner')` entered `scene-venue-meridian-diner`
+  with one NPC; at 12:00 the ring read **Press E to cover the lunch rush**. The
+  full dialogue (Cass's three lines, then the `fast` choice) paid **+$90** and
+  recorded `meals: 1`.
+- `debugEnterVenue('crown-records')` entered the shop with one NPC; at 12:00
+  the ring read **Press E to run the listening session**. The `story` choice paid
+  **+$110** and recorded `sales: 1`.
+- After both activities and a save flush, `tgg-world:saves:v1` held cash
+  **$1,050**, diner `meals: 1` and shop `sales: 1` in the same career slot.
+- Interior performance read 21 fps at 105 draw calls / 10,288 triangles in the
+  cloud browser, which is a software-rendered VM and not a frame-rate target.
+
+Limitations: no physical Android device is available; mobile remains a viewport
+check. The cloud browser renders the district at 1–3 fps, so city neon and
+adaptive scaling are verified through the rendered scene, debug stats and unit
+tests rather than a calibrated timed run. The two businesses have no unique
+mission chain yet; they use the shared venue activity and shift systems.

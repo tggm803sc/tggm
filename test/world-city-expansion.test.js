@@ -1,0 +1,139 @@
+/**
+ * Midtown city expansion — the two new enterable businesses, their hosts and
+ * pedestrian routes, the avenue neon plan, and the adaptive quality policy.
+ * Data-first: everything the renderer draws is asserted here.
+ */
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+import {
+  DISTRICT_BOUNDS,
+  DISTRICT_BUILDINGS,
+  DISTRICT_LANDMARKS,
+  DISTRICT_NPCS,
+  NEON_SIGNS,
+  PED_ROUTES,
+  districtColliders,
+  pointInCollider,
+} from '../src/world/data/district.js';
+import {
+  VENUES,
+  applyVenueAction,
+  applyVenueShift,
+  emptyVenueState,
+  isVenueOpen,
+  venueById,
+  venueHoursLabel,
+} from '../src/world/venues.js';
+import { adaptiveQuality, PERFORMANCE_PROFILES } from '../src/world/game/engine.js';
+import { activityAt, NPC_STATE } from '../src/world/npc-ai.js';
+
+const colliders = districtColliders();
+
+test('six businesses are enterable, and each has a matching landmark and building', () => {
+  assert.equal(VENUES.length, 6);
+  for (const venue of VENUES) {
+    const landmark = DISTRICT_LANDMARKS.find((entry) => entry.id === venue.id);
+    assert.ok(landmark, `${venue.id} has no landmark`);
+    assert.equal(landmark.name, venue.name);
+    assert.ok(landmark.opportunity.length > 20, `${venue.id} has no opportunity line`);
+    assert.deepEqual(landmark.entrance, venue.entrance, `${venue.id} door and landmark disagree`);
+    const building = DISTRICT_BUILDINGS.find((entry) => entry.landmarkId === venue.id);
+    assert.ok(building, `${venue.id} has no lit building`);
+    assert.ok(building.storefront, `${venue.id} needs a storefront`);
+    assert.ok(!pointInCollider(venue.entrance, colliders), `${venue.id} door is inside a wall`);
+  }
+});
+
+test('the diner and the record shop have real activities, shifts and hours', () => {
+  const diner = venueById('meridian-diner');
+  const shop = venueById('crown-records');
+  assert.ok(diner && shop);
+  assert.equal(diner.kind, 'diner');
+  assert.equal(shop.kind, 'shop');
+  assert.equal(isVenueOpen(diner, 12), true);
+  assert.equal(isVenueOpen(diner, 23), false);
+  assert.equal(isVenueOpen(shop, 12), true);
+  assert.equal(isVenueOpen(shop, 22), false);
+  assert.match(venueHoursLabel(diner), /07:00 – 22:00/);
+
+  const meal = applyVenueAction('meridian-diner', emptyVenueState(), 'serve');
+  assert.equal(meal.state.meals, 1);
+  assert.ok(meal.cash > 0 && meal.xp > 0);
+  const sale = applyVenueAction('crown-records', emptyVenueState(), 'session');
+  assert.equal(sale.state.sales, 1);
+  assert.equal(applyVenueAction('crown-records', emptyVenueState(), 'serve'), null, 'wrong action is refused');
+
+  const shift = applyVenueShift('meridian-diner', undefined, { day: 5, hour: 12 });
+  assert.equal(shift.state.shifts, 1);
+  assert.equal(shift.cash, diner.shift.pay);
+  assert.equal(applyVenueShift('meridian-diner', shift.state, { day: 5, hour: 12 }), null);
+  assert.equal(applyVenueShift('crown-records', undefined, { day: 5, hour: 8 }), null, 'closed shop pays nothing');
+});
+
+test('the new hosts live at their businesses and are on shift at night', () => {
+  for (const id of ['cass-rowan', 'otis-bram']) {
+    const npc = DISTRICT_NPCS.find((entry) => entry.id === id);
+    assert.ok(npc, `${id} is missing from the city cast`);
+    assert.ok(venueById(npc.workplace), `${id} works somewhere that does not exist`);
+    assert.equal(activityAt(npc.schedule, 21).state, NPC_STATE.WORK, `${id} is not on shift at 21:00`);
+    assert.ok(npc.barks.length >= 3);
+    assert.ok(npc.lines.idle && npc.lines.near);
+    assert.ok(!pointInCollider(npc.position, colliders), `${id} stands inside a building`);
+  }
+  assert.ok(DISTRICT_NPCS.length >= 4);
+});
+
+test('the new sidewalk routes have schedules, barks and safe loiter points', () => {
+  assert.ok(PED_ROUTES.length >= 8);
+  for (const route of PED_ROUTES) {
+    assert.ok(route.schedule.length >= 2, `${route.id} has no schedule`);
+    assert.ok(route.barks.length >= 3, `${route.id} has no barks`);
+    assert.ok(!pointInCollider(route.place, colliders), `${route.id} loiters inside a building`);
+    route.points.forEach((point) => {
+      assert.ok(point.x >= DISTRICT_BOUNDS.minX && point.x <= DISTRICT_BOUNDS.maxX, `${route.id} point outside x bounds`);
+      assert.ok(point.z >= DISTRICT_BOUNDS.minZ && point.z <= DISTRICT_BOUNDS.maxZ, `${route.id} point outside z bounds`);
+    });
+  }
+  assert.ok(PED_ROUTES.some((route) => route.id === 'diner-walk'));
+  assert.ok(PED_ROUTES.some((route) => route.id === 'crown-walk'));
+});
+
+test('the avenue neon plan is placed inside the district and points at real rooms', () => {
+  assert.equal(NEON_SIGNS.length, 6);
+  const ids = new Set(NEON_SIGNS.map((sign) => sign.id));
+  assert.equal(ids.size, NEON_SIGNS.length);
+  for (const sign of NEON_SIGNS) {
+    assert.match(sign.color, /^#[0-9a-f]{6}$/i);
+    assert.ok(sign.width > 2 && sign.height > 1);
+    assert.ok(sign.title && sign.subtitle);
+    assert.ok(sign.x >= DISTRICT_BOUNDS.minX && sign.x <= DISTRICT_BOUNDS.maxX);
+    assert.ok(sign.z >= DISTRICT_BOUNDS.minZ && sign.z <= DISTRICT_BOUNDS.maxZ);
+    assert.ok(Number.isFinite(sign.rotation));
+  }
+  const labels = NEON_SIGNS.map((sign) => sign.title).join(' ');
+  assert.match(labels, /DINER/);
+  assert.match(labels, /CROWN/);
+});
+
+test('adaptive quality lowers resolution and draw distance only under load', () => {
+  assert.equal(PERFORMANCE_PROFILES.mobile.frameRate, 30);
+  const fast = adaptiveQuality({ fps: 60, pixelRatio: 2, drawDistance: 220 });
+  assert.equal(fast.scale, 1);
+  assert.equal(fast.pixelRatio, 2);
+  assert.equal(fast.drawDistance, 220);
+
+  const slow = adaptiveQuality({ fps: 18, pixelRatio: 2, drawDistance: 220 });
+  assert.ok(slow.scale < 1);
+  assert.ok(slow.pixelRatio < 2);
+  assert.ok(slow.drawDistance < 220);
+  assert.ok(slow.drawDistance >= 70);
+
+  const floor = adaptiveQuality({ fps: 1, pixelRatio: 1, drawDistance: 95, minScale: 0.6 });
+  assert.equal(floor.scale, 0.6);
+  assert.equal(floor.pixelRatio, 0.75, 'resolution never drops below 0.75x');
+
+  const unknown = adaptiveQuality({ fps: 0, pixelRatio: 1.5, drawDistance: 95 });
+  assert.equal(unknown.scale, 1);
+  assert.equal(unknown.pixelRatio, 1.5);
+});

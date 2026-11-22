@@ -39,6 +39,23 @@ export const PERFORMANCE_PROFILES = {
 };
 
 /**
+ * Adaptive quality for slow devices. The profile is the ceiling; this lowers
+ * render resolution and draw distance when the measured frame rate stays low.
+ * Pure so the policy can be tested without a renderer or a GPU.
+ */
+export function adaptiveQuality({ fps, pixelRatio = 1, drawDistance = 100, minScale = 0.6 } = {}) {
+  if (!Number.isFinite(fps) || fps <= 0) return { scale: 1, pixelRatio, drawDistance, reason: 'no sample' };
+  if (fps >= 45) return { scale: 1, pixelRatio, drawDistance, reason: 'target met' };
+  const scale = Math.max(minScale, Math.min(1, fps / 45));
+  return {
+    scale: Math.round(scale * 100) / 100,
+    pixelRatio: Math.max(0.75, Math.round(pixelRatio * scale * 100) / 100),
+    drawDistance: Math.max(70, Math.round(drawDistance * scale)),
+    reason: 'low frame rate',
+  };
+}
+
+/**
  * Lighting presets live in `world/lighting.js`, where the city clock blends
  * them. Night is the authored default; day and dusk are real lighting states,
  * not a CSS filter, so shadows and fog move with the sun.
@@ -100,6 +117,9 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
   let activeProfile = profileId;
   let running = true;
   let frame = null;
+  let adaptiveScale = 1;
+  let slowSamples = 0;
+  let fastSamples = 0;
   const clock = new THREE.Clock();
 
   function resize() {
@@ -167,6 +187,9 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
     const next = PERFORMANCE_PROFILES[nextId] || PERFORMANCE_PROFILES.pc;
     Object.assign(settings, next);
     activeProfile = nextId;
+    adaptiveScale = 1;
+    slowSamples = 0;
+    fastSamples = 0;
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, settings.pixelRatio));
     renderer.shadowMap.enabled = settings.shadows;
     renderer.shadowMap.needsUpdate = true;
@@ -210,6 +233,40 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
       stats.triangles = renderer.info.render.triangles;
       sampleFrames = 0;
       sampleStart = now;
+      // Two consecutive slow samples lower resolution and draw distance. A
+      // profile change resets the floor, so this never compounds silently.
+      const quality = adaptiveQuality({ fps: stats.fps, pixelRatio: settings.pixelRatio, drawDistance: settings.drawDistance });
+      if (quality.scale < adaptiveScale) {
+        slowSamples += 1;
+        if (slowSamples >= 2) {
+          adaptiveScale = quality.scale;
+          slowSamples = 0;
+          renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, quality.pixelRatio));
+          const far = quality.drawDistance * (TIME_OF_DAY[activeTimeOfDay]?.fogScale || 1);
+          scene.fog.far = far;
+          scene.fog.near = far * 0.42;
+          camera.far = quality.drawDistance + 80;
+          camera.updateProjectionMatrix();
+          renderer.setSize(container.clientWidth, Math.max(container.clientHeight, 1), false);
+        }
+      } else if (quality.scale > adaptiveScale) {
+        slowSamples = 0;
+        fastSamples += 1;
+        // Eight good half-second windows restore the profile ceiling.
+        if (fastSamples >= 8) {
+          adaptiveScale = 1;
+          fastSamples = 0;
+          renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, settings.pixelRatio));
+          const far = settings.drawDistance * (TIME_OF_DAY[activeTimeOfDay]?.fogScale || 1);
+          scene.fog.far = far;
+          scene.fog.near = far * 0.42;
+          camera.far = settings.drawDistance + 80;
+          camera.updateProjectionMatrix();
+        }
+      } else {
+        slowSamples = 0;
+        fastSamples = 0;
+      }
     }
   }
   frame = requestAnimationFrame(loop);
@@ -232,6 +289,9 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
     },
     get timeOfDay() {
       return activeTimeOfDay;
+    },
+    get adaptiveScale() {
+      return adaptiveScale;
     },
     applyProfile,
     applyTimeOfDay,

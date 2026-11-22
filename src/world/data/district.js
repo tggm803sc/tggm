@@ -50,12 +50,12 @@ export const DISTRICT_BUILDINGS = [
   { id: 'east-lofts', name: 'East Lofts', x: 124, z: -61, w: 36, d: 46, height: 21, style: 'brick', storefront: true },
   { id: 'the-vault', name: 'The Vault', x: -40, z: 23, w: 34, d: 46, height: 23, style: 'bank', storefront: true, landmarkId: 'the-vault' },
   { id: 'vega-casting', name: 'Vega Casting', x: 40, z: 23, w: 34, d: 46, height: 18, style: 'deco', storefront: true, landmarkId: 'vega-casting' },
-  { id: 'west-shops', name: 'West End Shops', x: -124, z: 23, w: 36, d: 46, height: 16, style: 'brick', storefront: true },
+  { id: 'west-shops', name: 'West End Shops', x: -124, z: 23, w: 36, d: 46, height: 16, style: 'brick', storefront: true, landmarkId: 'meridian-diner' },
   { id: 'east-tower', name: 'East End Tower', x: 124, z: 23, w: 36, d: 46, height: 31, style: 'glass', storefront: true },
   { id: 'crown-heights', name: 'Crown Heights', x: -40, z: 105, w: 34, d: 46, height: 44, style: 'glass', storefront: true },
   { id: 'harborline', name: 'Harborline', x: 40, z: 105, w: 34, d: 46, height: 29, style: 'glass', storefront: true },
   { id: 'west-annex', name: 'West Annex', x: -124, z: 105, w: 36, d: 46, height: 14, style: 'warehouse', storefront: false },
-  { id: 'north-lofts', name: 'North Lofts', x: 124, z: 105, w: 36, d: 46, height: 35, style: 'deco', storefront: true },
+  { id: 'north-lofts', name: 'North Lofts', x: 124, z: 105, w: 36, d: 46, height: 35, style: 'deco', storefront: true, landmarkId: 'crown-records' },
   { id: 'south-lot', name: 'Park & Ride', x: 40, z: -132, w: 34, d: 20, height: 0, style: 'lot', storefront: false },
 ];
 
@@ -104,6 +104,39 @@ export const DISTRICT_LANDMARKS = [
     entrance: { x: -40, z: -8 },
     marker: '#c9a2ff',
   },
+  {
+    id: 'meridian-diner',
+    name: 'Meridian Diner',
+    kind: 'diner',
+    opportunity: 'All-night diner · lunch rush · paid counter shifts',
+    x: -124,
+    z: 23,
+    entrance: { x: -124, z: 52 },
+    marker: '#f0c94a',
+  },
+  {
+    id: 'crown-records',
+    name: 'Crown Records',
+    kind: 'shop',
+    opportunity: 'Record shop · listening room · crate diggers',
+    x: 124,
+    z: 105,
+    entrance: { x: 124, z: 134 },
+    marker: '#9fe8d8',
+  },
+];
+
+/**
+ * Neon blade signs along the avenue. Pure placement data so the city layer can
+ * build them and the tests can keep them inside the district and off the road.
+ */
+export const NEON_SIGNS = [
+  { id: 'sign-studio-row', x: 56.5, z: -112, rotation: -Math.PI / 2, title: 'STUDIO ROW', subtitle: 'RECORDING · MASTERING', color: '#f0a35e', width: 6.2, height: 2.4 },
+  { id: 'sign-current', x: -56.5, z: -84, rotation: Math.PI / 2, title: '91.7', subtitle: 'THE CURRENT', color: '#7cf6c9', width: 4.6, height: 2.2 },
+  { id: 'sign-vault', x: -56.5, z: 2, rotation: Math.PI / 2, title: 'THE VAULT', subtitle: 'MEMBERS · AFTER HOURS', color: '#c9a2ff', width: 5.4, height: 2.2 },
+  { id: 'sign-vega', x: 56.5, z: 0, rotation: -Math.PI / 2, title: 'VEGA', subtitle: 'CASTING · OPEN CALL', color: '#f6e0c2', width: 4.6, height: 2.2 },
+  { id: 'sign-diner', x: -106.5, z: 48, rotation: Math.PI / 2, title: 'DINER', subtitle: 'OPEN LATE · COUNTER', color: '#f0c94a', width: 4.2, height: 1.9 },
+  { id: 'sign-records', x: 106.5, z: 130, rotation: -Math.PI / 2, title: 'CROWN', subtitle: 'RECORDS · LISTENING ROOM', color: '#9fe8d8', width: 4.6, height: 2.0 },
 ];
 
 /** Curbside parking bays for static cars (collidable, unlike traffic). */
@@ -224,6 +257,43 @@ export const PED_ROUTES = [
       'Watch the cables. That desk cost more than the building.',
       'Crate 808 came through here about an hour ago.',
       'Load-out is at two. Do not be the act that leaves early.',
+    ],
+  },
+  {
+    id: 'diner-walk',
+    label: 'Meridian Diner counter queue',
+    count: 1,
+    speed: 1.2,
+    points: [{ x: -133, z: 49 }, { x: -115, z: 49 }, { x: -115, z: 53 }, { x: -133, z: 53 }],
+    place: { x: -124, z: 51 },
+    schedule: [
+      { from: 7, to: 14, state: 'work', label: 'Running the counter at Meridian Diner', at: { x: -124, z: 51 } },
+      { from: 14, to: 19, state: 'walk', label: 'Between lunch and dinner service' },
+      { from: 19, to: 23, state: 'work', label: 'Working the late counter', at: { x: -124, z: 51 } },
+      { from: 23, to: 7, state: 'idle', label: 'Waiting on the first delivery', at: { x: -130, z: 55 } },
+    ],
+    barks: [
+      'Counter is three deep. Cass is already shouting at the toast.',
+      'The diner pays daily. The club pays in stories.',
+      'You want the corner booth? You have to earn the corner booth.',
+    ],
+  },
+  {
+    id: 'crown-walk',
+    label: 'Crown Records crate diggers',
+    count: 1,
+    speed: 1.15,
+    points: [{ x: 115, z: 131 }, { x: 133, z: 131 }, { x: 133, z: 136 }, { x: 115, z: 136 }],
+    place: { x: 124, z: 133 },
+    schedule: [
+      { from: 10, to: 21, state: 'work', label: 'Digging crates at Crown Records', at: { x: 124, z: 133 } },
+      { from: 21, to: 2, state: 'walk', label: 'Walking off a good find' },
+      { from: 2, to: 10, state: 'idle', label: 'Waiting for the shop to open', at: { x: 130, z: 137 } },
+    ],
+    barks: [
+      'Otis keeps the good pressings behind the counter. Ask nicely.',
+      'Listening room is free until somebody brings a guitar.',
+      'Crown pays in cash and in records. Take the cash.',
     ],
   },
   {
@@ -426,6 +496,54 @@ export const DISTRICT_NPCS = [
     lines: {
       idle: 'If you are here to pitch, know the BPM before you open your mouth.',
       near: 'The Neon Room has a dead slot at midnight. Convince me it should not be you.',
+    },
+  },
+  {
+    id: 'cass-rowan',
+    name: 'Cass',
+    label: 'Cass Rowan',
+    role: 'Line cook · Meridian Diner',
+    district: 'midtown',
+    workplace: 'meridian-diner',
+    position: { x: -124, z: 50 },
+    heading: 0.2,
+    schedule: [
+      { from: 6, to: 15, state: 'work', label: 'Running the lunch counter at Meridian Diner', at: { x: -124, z: 50 } },
+      { from: 15, to: 23, state: 'work', label: 'Prepping the late service', at: { x: -124, z: 50 } },
+      { from: 23, to: 6, state: 'idle', label: 'Off shift', at: { x: -124, z: 50 } },
+    ],
+    barks: [
+      'Order up. Do not stand in the pass.',
+      'You want a shift? Wash your hands and take the counter.',
+      'Everybody eats. That is the whole business.',
+    ],
+    lines: {
+      idle: 'If you are not eating, you are working. Pick one.',
+      near: 'Lunch rush starts in ten. Grab an apron.',
+    },
+  },
+  {
+    id: 'otis-bram',
+    name: 'Otis',
+    label: 'Otis Bram',
+    role: 'Owner · Crown Records',
+    district: 'midtown',
+    workplace: 'crown-records',
+    position: { x: 124, z: 135 },
+    heading: 2.4,
+    schedule: [
+      { from: 10, to: 21, state: 'work', label: 'Holding the counter at Crown Records', at: { x: 124, z: 135 } },
+      { from: 21, to: 23, state: 'work', label: 'Filing the last crate', at: { x: 124, z: 135 } },
+      { from: 23, to: 10, state: 'idle', label: 'Closed for the night', at: { x: 124, z: 135 } },
+    ],
+    barks: [
+      'Listening room is open. No phones on the counter.',
+      'The B-side is where the money hides.',
+      'Crate digging is a job if you do it long enough.',
+    ],
+    lines: {
+      idle: 'Records are not background. Sit down and listen.',
+      near: 'Session starts when the needle drops. You running it?',
     },
   },
   {

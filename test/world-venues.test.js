@@ -24,10 +24,10 @@ function memoryStore() {
   };
 }
 
-test('all four Midtown venues are complete and inside the district', () => {
-  assert.equal(VENUES.length, 4);
+test('all six Midtown venues are complete and inside the district', () => {
+  assert.equal(VENUES.length, 6);
   const ids = new Set(VENUES.map((venue) => venue.id));
-  assert.deepEqual([...ids].sort(), ['neon-room', 'the-current', 'the-vault', 'vega-casting']);
+  assert.deepEqual([...ids].sort(), ['crown-records', 'meridian-diner', 'neon-room', 'the-current', 'the-vault', 'vega-casting']);
   VENUES.forEach((venue) => {
     assert.ok(venue.name && venue.blurb, `${venue.id} has a name and a blurb`);
     assert.ok(venue.entrance, `${venue.id} has a door on the street`);
@@ -48,6 +48,8 @@ test('each venue action pays once, counts the right thing and rejects bad input'
     ['the-current', 'interview', 'interviews'],
     ['vega-casting', 'audition', 'auditions'],
     ['the-vault', 'pitch', 'deals'],
+    ['meridian-diner', 'serve', 'meals'],
+    ['crown-records', 'session', 'sales'],
   ];
   for (const [venueId, action, counter] of cases) {
     const result = applyVenueAction(venueId, emptyVenueState(), action);

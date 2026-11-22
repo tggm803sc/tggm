@@ -258,6 +258,32 @@
   font-size: 11px;
 }
 
+.a-btn.danger {
+  border-color: rgba(255, 107, 129, 0.55);
+  background: rgba(255, 107, 129, 0.14);
+  color: #ffc6cf;
+}
+
+.a-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.a-mode-row {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  align-items: center;
+  margin-bottom: 10px;
+}
+
+.a-provider-form,
+.a-budget-form {
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--a-line);
+}
+
 .a-inline {
   display: inline-flex;
   gap: 6px;

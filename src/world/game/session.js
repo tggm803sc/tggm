@@ -66,7 +66,7 @@ function distance(a, b) {
 
 function speakerName(id) {
   if (!id) return 'You';
-  return characterById(id)?.name || 'Unknown';
+  return characterById(id)?.name || VENUES.find((venue) => venue.npc?.id === id)?.npc?.name || 'Unknown';
 }
 
 export function createSession({ container, hud, audio, save, callbacks = {} }) {
@@ -182,7 +182,7 @@ export function createSession({ container, hud, audio, save, callbacks = {} }) {
   }
 
   function makeNpc(data) {
-    const character = characterById(data.id) || CHARACTERS[0];
+    const character = characterById(data.id) || CHARACTERS[(data.id?.length || 0) % CHARACTERS.length] || CHARACTERS[0];
     const mesh = makeAvatar(castAvatarConfig(character), { scale: 0.98 });
     mesh.position.set(data.position.x, 0, data.position.z);
     mesh.rotation.y = data.heading || 0;
@@ -490,6 +490,16 @@ export function createSession({ container, hud, audio, save, callbacks = {} }) {
         { speakerId: null, line: 'A cut of the door, not a fee. I bring the room.' },
         { speakerId: 'rome-castellanos', line: 'That is a real answer. Most people bring me a compliment.' },
       ],
+      'meridian-diner': [
+        { speakerId: 'cass-rowan', line: 'Counter is three deep and the pass is backing up. You in?' },
+        { speakerId: null, line: 'Give me the tickets. I will keep the plates moving.' },
+        { speakerId: 'cass-rowan', line: 'Good. Do not season anything you have not tasted.' },
+      ],
+      'crown-records': [
+        { speakerId: 'otis-bram', line: 'Listening room is yours for one side. Make it count.' },
+        { speakerId: null, line: 'Drop the needle on the B-side and let the room decide.' },
+        { speakerId: 'otis-bram', line: 'They stayed quiet for the whole side. That is a sale.' },
+      ],
     }[venue.id];
     const prompts = {
       'the-current': {
@@ -516,6 +526,22 @@ export function createSession({ container, hud, audio, save, callbacks = {} }) {
           { id: 'equity', label: 'A stake in the room' },
         ],
       },
+      'meridian-diner': {
+        prompt: 'How do you run the rush?',
+        options: [
+          { id: 'fast', label: 'Call every ticket' },
+          { id: 'warm', label: 'Talk to the counter' },
+          { id: 'quiet', label: 'Keep your head down' },
+        ],
+      },
+      'crown-records': {
+        prompt: 'How do you run the listening session?',
+        options: [
+          { id: 'story', label: 'Tell the story of the record' },
+          { id: 'needle', label: 'Drop the needle and say nothing' },
+          { id: 'crowd', label: 'Let the room pick the next side' },
+        ],
+      },
     }[venue.id];
     if (!lines || !prompts) return;
     const activeRun = run;
@@ -526,7 +552,13 @@ export function createSession({ container, hud, audio, save, callbacks = {} }) {
       speakerFor: speakerName,
     });
     if (!stillLive(activeRun, activeScene)) return;
-    const action = { 'the-current': 'interview', 'vega-casting': 'audition', 'the-vault': 'pitch' }[venue.id];
+    const action = {
+      'the-current': 'interview',
+      'vega-casting': 'audition',
+      'the-vault': 'pitch',
+      'meridian-diner': 'serve',
+      'crown-records': 'session',
+    }[venue.id];
     const result = applyVenueAction(venue.id, state, action);
     commitVenueOutcome(venue.id, result);
     if (choice && result) hud.showToast(`Choice: ${prompts.options.find((option) => option.id === choice)?.label || choice}.`, 3);

@@ -20,6 +20,8 @@ const PALETTES = {
   radio: { wall: '#131b1e', floor: '#1b2428', trim: '#7cf6c9', light: '#9ef7dd', accent: '#f0a35e' },
   casting: { wall: '#1e1a16', floor: '#26211c', trim: '#f0a35e', light: '#ffd9a8', accent: '#d94f8a' },
   vault: { wall: '#171720', floor: '#20202b', trim: '#c9a2ff', light: '#d9b8ff', accent: '#f0c94a' },
+  diner: { wall: '#241d17', floor: '#2b241d', trim: '#f0c94a', light: '#ffe3a8', accent: '#b8563f' },
+  shop: { wall: '#161d1c', floor: '#202725', trim: '#9fe8d8', light: '#c8fff0', accent: '#d9a24a' },
 };
 
 function solid(root, colliders, w, h, d, mat, position, tag) {
@@ -148,6 +150,41 @@ export function buildInterior(venue, { settings } = {}) {
       solid(root, colliders, 1.1, 0.9, 1.1, prop('#2b241d'), [x, 0.45, -1], 'chair');
     });
     panel(root, 0.16, 2.4, 8, emissive(palette.trim, 0.6), [HALF_W - 0.6, 2.6, -2]);
+  } else if (venue.kind === 'diner') {
+    // Diner: service counter, stools, booths and a pie case.
+    solid(root, colliders, 13, 1.1, 2.2, prop('#2b241d'), [0, 0.55, -6.2], 'counter');
+    panel(root, 12.6, 0.12, 2.1, prop('#4a3a2c'), [0, 1.16, -6.2]);
+    [-4.5, -1.5, 1.5, 4.5].forEach((x) => {
+      const stool = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.34, 0.9, 10), prop('#8e3f2f'));
+      stool.position.set(x, 0.45, -4.7);
+      root.add(stool);
+    });
+    [-8.2, 8.2].forEach((x) => {
+      solid(root, colliders, 4, 0.9, 2.4, prop('#5a2e28'), [x, 0.45, 0], 'booth');
+      solid(root, colliders, 4, 0.9, 0.5, prop('#6b382f'), [x, 0.95, -1.1], 'booth-back');
+    });
+    solid(root, colliders, 3.4, 1.2, 2, prop('#3a3026', { metalness: 0.35 }), [-9.5, 0.6, -6.6], 'pie-case');
+    panel(root, 3, 0.08, 1.8, material('#ffe9b0', { transparent: true, opacity: 0.35 }), [-9.5, 1.28, -6.6]);
+    const menu = signBoard('TODAY', 'EGGS · HASH · PIE · COFFEE', { width: 6.4, height: 2.2, color: '#f0c94a', background: '#1a120a' });
+    menu.position.set(0, 3.1, -HALF_D + 0.8);
+    root.add(menu);
+  } else if (venue.kind === 'shop') {
+    // Record shop: counter, crates, listening booth and a wall of sleeves.
+    solid(root, colliders, 9, 1.05, 2, prop('#202725'), [1.5, 0.52, -6.3], 'counter');
+    panel(root, 8.6, 0.1, 1.9, prop('#3a4642'), [1.5, 1.08, -6.3]);
+    [-8.4, -6.4, 8.4].forEach((x) => {
+      solid(root, colliders, 1.6, 1, 1.6, prop('#3b3127'), [x, 0.5, -2.5], 'crate');
+    });
+    for (let i = -4; i <= 4; i += 1) {
+      panel(root, 1.3, 1.3, 0.12, prop(i % 2 ? '#2c3a38' : '#3a2c30'), [i * 1.5, 2.8, -HALF_D + 0.72]);
+    }
+    solid(root, colliders, 4.2, 0.85, 1.4, prop('#26302d'), [8.4, 0.43, 2], 'listening-sofa');
+    [-8.6, 8.6].forEach((x) => {
+      solid(root, colliders, 0.9, 2.4, 0.9, prop('#151b1a'), [x, 1.2, 1.6], 'monitor');
+    });
+    const nowPlaying = signBoard('NOW PLAYING', 'SIDE B · LISTENING ROOM', { width: 6, height: 1.6, color: '#9fe8d8', background: '#0a1517' });
+    nowPlaying.position.set(0, 3.6, -HALF_D + 0.8);
+    root.add(nowPlaying);
   } else {
     // Vault lounge: sofas, host desk, bar, chandelier.
     solid(root, colliders, 8, 1.05, 2, prop('#1b1b25'), [0, 0.52, -6.3], 'host-desk');

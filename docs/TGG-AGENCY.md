@@ -70,12 +70,18 @@ read from it.
 4. **Dispatch.** Ready tasks are released in dependency order, up to the
    concurrency limit. Two tasks that write the same file cannot run at once,
    and every write path is prefixed with the project namespace.
-5. **Execute.** The local deterministic engine produces a real artifact from the
-   brief and the task contract, with five acceptance checks. It records zero
-   model calls and zero cost because it is not a language model.
-6. **Review.** A different agent approves or returns the work. Approval requires
-   the artifact checks to pass; returned work goes back to its owner with the
-   reviewer's notes and a revision count.
+5. **Execute.** In the default local mode the deterministic engine produces a
+   real artifact from the brief and the task contract, with five acceptance
+   checks. It records zero model calls and zero cost because it is not a
+   language model. In provider mode the assigned agent makes a real model call
+   through the configured adapter, and only a parsed, non-empty result becomes
+   an artifact. Code projects use deterministic, runnable scaffolds for the
+   build stage and execute their generated test suite locally.
+6. **Review.** A different agent approves or returns the work. Provider mode
+   makes a second, independent model call as reviewer. Approval requires the
+   artifact checks to pass, and a code artifact must carry a passing executed
+   test report; returned work goes back to its owner with the reviewer's notes
+   and a revision count.
 7. **Integrate.** Integration refuses while any task is incomplete or any
    artifact lacks an approved review. It writes a manifest of paths, revisions
    and quality scores.
@@ -86,15 +92,53 @@ The workflow also supports manual dispatch, per-task execution, checkpoints,
 reassignment of blocked or failed work, and a blocked-task monitor that names the
 real reason (missing owner, dependency or provider).
 
+### Provider execution
+
+`src/agency/provider.js` builds on the existing AI settings (`app.ai`, stored at
+`tggcu:ai:v1`) and the existing `src/ai/` error and retry primitives. It exposes
+a common adapter interface for Google AI Studio, TGG AI (OpenAI-compatible) and
+a server proxy, plus the local engine as a separate, non-model adapter.
+
+- Route resolution reports `configured` only when the route has the credential
+  and URL it requires. Nothing is invented for an unconfigured provider.
+- Provider mode is opt-in per run (`execution.mode: 'provider'`). Local remains
+  the default and never reports model calls, tokens or cost.
+- Each task can select its own model; the agency records the provider and model
+  on the task, artifact and usage ledger.
+- Calls use structured prompts and strict output parsing, per-call timeouts,
+  bounded retries with backoff, cancellation and a per-run budget in model
+  calls. Failures become `failed` tasks with a real error code; the project is
+  not advanced and no artifact is written.
+- Tokens are recorded from the provider's `usage` block. Estimated cost is
+  recorded only when the provider returns it or both per-1M-token prices are
+  configured; otherwise the call is counted in `costUnknownCalls`.
+- API keys are read from the settings object and never copied into agency
+  state, prompts, artifacts or logs. Error text is redacted before display.
+- A provider task with no parsed result is never marked complete. Review is a
+  second model call by a different reviewer, never the author.
+
+### Code scaffolds and executed tests
+
+Code projects (`web`, `game`, `app`, `backend`) no longer deliver a markdown
+description as their build. `src/agency/scaffold.js` writes a deterministic,
+namespaced scaffold (`src/`, `test/`, README) and a generated
+`test/scaffold.test.js`. The test stage runs that suite in an isolated
+JavaScript scope with browser and network globals shadowed, under
+`node --test` semantics, and records the per-test results, duration and runner
+on the task. A failing suite blocks review, and integration checks that every
+code file stays inside the project namespace and that an executed test report
+exists.
+
 ### Honesty rules
 
 - A task is not complete because it was created; it completes only after an
   artifact exists and a different agent approves it.
-- Only the local engine executes. External providers are listed as **not
-  configured** and disabled; dispatch and execution stop rather than invent a
-  model result. Usage shows `modelCalls: 0`.
+- An external provider executes only when it is configured and the run is in
+  provider mode. An unconfigured provider stays disabled, and a failed call
+  leaves the task failed with no artifact rather than inventing a result.
 - Local artifacts are labelled `(local engine)` and describe themselves as
-  computed documents, not AI writing.
+  computed documents, not AI writing. Local usage shows `modelCalls: 0` and
+  `costUsd: 0`.
 - Every state change appends to the audit log; every project keeps its own
   namespace, tasks, evidence and checkpoints.
 
@@ -103,8 +147,8 @@ real reason (missing owner, dependency or provider).
 The HQ (`src/agency/ui/hq.js`) is reachable from the TGG World main menu as
 **Agency HQ** and has thirteen sections:
 
-- **Command** — portfolio statistics, executive mandates, project intake,
-  provider status, recent activity, resets.
+- **Command** — portfolio statistics, execution mode, provider status and
+  settings, budget and concurrency, project intake, recent activity, resets.
 - **Organization** — executive chart and 50 department hierarchies with 150
   leads and their specialist counts.
 - **Departments** — searchable directory of all fifty departments.
@@ -118,8 +162,10 @@ The HQ (`src/agency/ui/hq.js`) is reachable from the TGG World main menu as
 - **Pipelines** — the eight reusable production systems and their steps.
 - **Asset library** — every artifact revision with its checks and full content.
 - **Reviews** — pending decisions and the full review record.
-- **Test results** — every local acceptance check with pass/fail.
-- **Budget & usage** — engine runs, model calls, cost, call budget and
+- **Test results** — every acceptance check and executed scaffold suite with
+  pass/fail.
+- **Budget & usage** — engine runs, model calls, tokens, estimated cost,
+  unknown-cost calls, per-model and per-provider usage, call budget and
   concurrency limit.
 - **Blocked** — blocked and failed tasks with reasons and dependencies.
 - **Audit log** — the event history and saved checkpoints.
@@ -129,34 +175,44 @@ horizontally contained tables and board, and 44 px minimum tab targets.
 
 ## Verification
 
-- `test/agency.test.js` — 20 tests covering the registry (counts, hierarchy,
-  uniqueness, completeness), all fifty departments, skill matching, brief
-  analysis, planning and dependencies, concurrency, file-conflict prevention,
-  execution artifacts, self-review refusal, rejection and correction, approval
-  evidence, provider gating, reassignment, executor failure, checkpoints, a full
-  brief-to-delivery run, project isolation, the blocked monitor, persistence and
-  corrupt-state refusal.
-- Full suite: `npm test` → **658/658** passing; build exit 0
-  (`world-CxQVvKti.js` 442.46 kB / 147.77 kB gzip).
-- Browser (cloud Chrome, rebuilt preview): Agency HQ opens from the menu;
-  running the example project produced 8 work packages, 8 artifacts at 100%,
-  8 reviews, an integration manifest with 8 paths and a v0.1.0 delivery record,
-  with 0 model calls. The asset library opened the delivery record content, the
-  roster search returned 25 animation matches and an agent profile showed its
-  instructions and criteria, all fifty department cards and 150 lead rows
-  rendered, the test dashboard showed 40/40 passing checks, and the budget
-  dashboard showed 8 local runs and 0 model calls. At a true 390 px viewport the
-  page had no horizontal overflow; tables and the task board scroll inside their
-  own containers.
-- Persistence: reloading the page restored the project, its 8 completed tasks
-  and 8 reviews from `tgg-agency:hq:v1`.
+- `test/agency.test.js` — registry, workflow, orchestration and persistence.
+- `test/agency-scaffold.test.js` — 9 tests covering the four code layouts,
+  namespaced paths, generated test files, the isolated runner, failing-test
+  detection, latest-artifact lookup and markdown export.
+- `test/agency-provider.test.js` — 14 tests covering route resolution, real
+  success with tokens and cost, review, secret echo, auth, rate-limit, timeout,
+  cancellation, budget and malformed-output failures, a full provider run,
+  review rejection, scaffolding and the failing-suite gate. Provider success
+  and failure paths use an injected fake `fetch`; no real provider credential
+  exists in this environment.
+- Full suite: `npm test` → **688/688** passing; build exit 0
+  (`world-rKPvX-dA.js` 514.13 kB / 170.05 kB gzip after the city pass).
+- Browser (cloud Chrome, rebuilt preview): the code example produced a
+  delivered `web` project with 8/8 tasks, five namespaced files
+  (`src/core.js`, `src/app.js`, `src/index.html`, `src/styles.css`,
+  `test/scaffold.test.js`), 4/4 executed tests in both the build artifact and
+  the test stage, an integration manifest whose five checks all passed, and
+  0 model calls / $0.00. No console errors.
+- Provider failure path in the same browser: TGG AI was saved with a deliberately
+  unreachable base URL. Provider mode started the document example; the research
+  call failed with `api.network: Failed to fetch` after 3 attempts, left
+  `research` failed with 0 artifacts, kept the other seven tasks assigned, and
+  the project stayed `in-production`. Usage recorded 0 model calls, 1 failure and
+  3 provider attempts. The test key never appeared in agency state and was
+  cleared afterwards. No uncaught errors.
+- Persistence: reloading the page restored delivered code projects, their files
+  and executed test reports from `tgg-agency:hq:v1`.
 
 ## Limitations
 
-- The local engine writes real, structured documents from the brief. It does not
-  write application code that runs, and it does not call a language model. A
-  configured external provider is not wired into execution yet; the provider
-  entry is intentionally disabled rather than simulated.
+- No real provider credential exists in this development environment. Provider
+  success and failure behavior is verified with an injected fake `fetch`, plus a
+  real browser run against an unreachable endpoint; it has not been exercised
+  against a live model.
+- Generated code scaffolds are small, deterministic applications (a board or
+  counter with a unit-tested core), not arbitrary model-written software. In
+  provider mode the model writes documents and reviews; the code build and test
+  stages stay deterministic so their results are executable evidence.
 - There is no conversation or free-text handoff between agents. Handoffs are
   structured task records, which is what the workflow enforces.
 - Artifacts are stored inside the agency state in `localStorage`; large projects
@@ -183,8 +239,12 @@ horizontally contained tables and board, and 44 px minimum tab targets.
       projects, board, pipelines, assets, reviews, tests, budget, blocked and
       audit views.
 - [x] Tests for every subsystem and a full brief-to-delivery run.
-- [ ] External provider execution with per-call cost accounting (requires a
-      configured provider and explicit authorization).
+- [x] External provider adapters, opt-in provider mode, structured prompts and
+      parsing, timeouts, retries, cancellation, failure recovery, secret
+      redaction, token tracking and conditional cost accounting.
+- [x] Runnable code scaffolds with executed tests and a passing-suite gate.
+- [ ] Live-provider verification with a real credential and a second reviewer
+      model.
 - [ ] Cross-project dependency support and scheduled work queues.
 - [ ] Artifact diffing between revisions and a restore action.
 - [ ] Server-side persistence for projects larger than browser storage.
@@ -197,7 +257,11 @@ horizontally contained tables and board, and 44 px minimum tab targets.
 | `src/agency/departments.js` | Executives, fifty departments, lead tracks, reporting map |
 | `src/agency/roster.js` | Registry generation, validation, skill search, org chart, pipelines |
 | `src/agency/workflow.js` | Intake, planning, dispatch, execution, review, integration, delivery, checkpoints |
+| `src/agency/provider.js` | Provider routes, adapters, prompts, execution, review, usage, cancellation |
+| `src/agency/scaffold.js` | Runnable code layouts, generated tests and the isolated test runner |
 | `src/agency/store.js` | Versioned persistence and corrupt-state refusal |
 | `src/agency/ui/hq.js` | Headquarters interface |
 | `src/agency/ui/agency.css` | Responsive agency styles |
 | `test/agency.test.js` | Registry, workflow, orchestration and persistence tests |
+| `test/agency-provider.test.js` | Provider success, failure, review, usage and redaction tests |
+| `test/agency-scaffold.test.js` | Scaffold generation, isolation and executed-test tests |

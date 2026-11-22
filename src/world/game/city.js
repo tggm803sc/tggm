@@ -17,6 +17,7 @@ import {
   DISTRICT_TRIGGERS,
   DISTRICT_VAN_SPAWN,
   INTERSECTIONS,
+  NEON_SIGNS,
   PARKED_CARS,
   PED_ROUTES,
   SIDEWALK_WIDTH,
@@ -321,6 +322,37 @@ function landmarkDressing(landmark) {
     }
     group.add(box(12, 0.5, 3.4, material('#2c2a26'), [0, 7.4, 1.4]));
   }
+  if (landmark.id === 'meridian-diner') {
+    const sign = signBoard('MERIDIAN DINER', 'OPEN LATE · COUNTER · PIE', { width: 11, height: 2.8, color: '#f0c94a', background: '#160f08' });
+    sign.position.set(0, 7.2, 0);
+    group.add(sign);
+    // Striped awning over the counter windows.
+    for (let i = -4; i <= 4; i += 1) {
+      group.add(box(1.15, 0.16, 2.6, new THREE.MeshBasicMaterial({ color: i % 2 ? '#f0c94a' : '#b8563f' }), [i * 1.15, 4.2, 1.5]));
+    }
+    group.add(box(11, 0.4, 0.5, material('#2b241d', { metalness: 0.3 }), [0, 4.4, 0.2]));
+    const glow = box(7.4, 2.2, 0.08, new THREE.MeshBasicMaterial({ color: '#ffd89a' }), [0, 1.8, 0.18]);
+    group.add(glow);
+    const openSign = signBoard('OPEN', 'ALL NIGHT', { width: 2.2, height: 0.9, color: '#ff8fb4', background: '#1a0d12' });
+    openSign.position.set(4.4, 3.4, 0.28);
+    group.add(openSign);
+  }
+  if (landmark.id === 'crown-records') {
+    const sign = signBoard('CROWN RECORDS', 'LISTENING ROOM · BUY · SELL', { width: 11, height: 2.8, color: '#9fe8d8', background: '#0a1517' });
+    sign.position.set(0, 8.2, 0);
+    group.add(sign);
+    const disc = new THREE.Mesh(new THREE.CylinderGeometry(1.7, 1.7, 0.12, 24), new THREE.MeshStandardMaterial({ color: '#101316', metalness: 0.6, roughness: 0.35 }));
+    disc.rotation.x = Math.PI / 2;
+    disc.position.set(0, 5.2, 0.35);
+    group.add(disc);
+    const label = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.45, 0.14, 18), new THREE.MeshBasicMaterial({ color: '#d9a24a' }));
+    label.rotation.x = Math.PI / 2;
+    label.position.set(0, 5.2, 0.42);
+    group.add(label);
+    for (let i = -3; i <= 3; i += 1) {
+      group.add(box(1.4, 1.4, 0.1, material(i % 2 ? '#2c3a38' : '#3a2c30'), [i * 1.6, 2.6, 0.22]));
+    }
+  }
   return group;
 }
 
@@ -527,6 +559,21 @@ export function buildDistrict({ settings = { propDensity: 1 } } = {}) {
   // Street furniture and lighting.
   STREETLIGHTS.forEach((lamp, index) => {
     root.add(streetlight(lamp, index < lightBudget));
+  });
+
+  // Blade signs along the avenue: readable landmarks and extra practical glow.
+  NEON_SIGNS.forEach((entry, index) => {
+    const board = signBoard(entry.title, entry.subtitle, { width: entry.width, height: entry.height, color: entry.color, background: '#080b10' });
+    board.position.set(entry.x, 6.8, entry.z);
+    board.rotation.y = entry.rotation;
+    root.add(board);
+    const bar = box(0.12, entry.height + 0.4, 0.12, new THREE.MeshBasicMaterial({ color: entry.color }), [entry.x, 6.3, entry.z]);
+    root.add(bar);
+    if (withPracticals && index < lightBudget) {
+      const glow = new THREE.PointLight(entry.color, 70, 13, 2);
+      glow.position.set(entry.x + Math.sin(entry.rotation) * -1.2, 5.6, entry.z + Math.cos(entry.rotation) * -1.2);
+      root.add(glow);
+    }
   });
   const signalHeads = [];
   INTERSECTIONS.forEach((intersection) => {

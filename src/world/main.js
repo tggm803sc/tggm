@@ -56,7 +56,16 @@ import {
 import { artifactToText } from './pipeline.js';
 import { missionById, MISSIONS } from './data/story.js';
 import { resetWorldProduction } from './bootstrap.js';
-import { completeJSON, providerReady, providerStatus } from '../ai/providers.js';
+import { completeJSON, providerReady, providerStatus, setProvider } from '../ai/providers.js';
+import {
+  createRunController,
+  executeTaskWithProvider,
+  providerReady as agencyProviderReady,
+  providerRoute,
+  runProjectWithProvider,
+  syncProviders,
+} from '../agency/provider.js';
+import { executionMode } from '../agency/workflow.js';
 import { h } from '../ui/dom.js';
 
 const root = document.getElementById('world-root');
@@ -70,6 +79,8 @@ const RUNTIME = {
   agency: null,
   agencyView: null,
   agencyMessage: '',
+  agencyBusy: false,
+  agencyRun: createRunController(),
   lastMission: 'm1-01-deadline-gate-9',
 };
 
@@ -457,8 +468,18 @@ function startGame(missionId) {
     startGame,
     showMenu,
     showDashboard,
+    showAgency,
     missions: MISSIONS,
     persistSave,
+    get agency() {
+      return RUNTIME.agency;
+    },
+    get agencyBusy() {
+      return RUNTIME.agencyBusy;
+    },
+    get ai() {
+      return { provider: app.ai.provider, model: app.ai.model, baseUrl: app.ai.baseUrl, proxyUrl: app.ai.proxyUrl, keySet: !!app.ai.apiKey };
+    },
   };
 }
 
@@ -476,10 +497,19 @@ function showAgency(view = {}) {
     RUNTIME.agency = loaded.state;
     if (loaded.message) RUNTIME.agencyMessage = loaded.message;
   }
+  syncProviders(RUNTIME.agency, app.ai);
   RUNTIME.agencyView = { ...(RUNTIME.agencyView || {}), ...view };
   mountAgency(root, {
     state: RUNTIME.agency,
     view: RUNTIME.agencyView,
+    busy: RUNTIME.agencyBusy,
+    aiConfig: {
+      provider: app.ai.provider,
+      model: app.ai.model,
+      baseUrl: app.ai.baseUrl,
+      proxyUrl: app.ai.proxyUrl,
+      hasKey: !!app.ai.apiKey,
+    },
     message: RUNTIME.agencyMessage,
     onBack: () => {
       RUNTIME.agencyView = null;
@@ -490,7 +520,57 @@ function showAgency(view = {}) {
   });
 }
 
-function handleAgencyAction(type, payload = {}) {
+function agencyRunNote(state) {
+  const run = state.usage.run || {};
+  const tokens = (run.promptTokens || 0) + (run.completionTokens || 0);
+  const cost = Number(state.usage.costUsd || 0).toFixed(4);
+  return `${run.modelCalls || 0} model call(s) this run · ${tokens} token(s) · $${cost} recorded cost`;
+}
+
+async function runAgencyProjectInMode(state, projectId) {
+  const mode = executionMode(state);
+  if (mode === 'local') {
+    return runAgencyProject(state, projectId);
+  }
+  const ready = agencyProviderReady(state);
+  if (!ready.ok) return { ok: false, message: ready.message };
+  const signal = RUNTIME.agencyRun.begin();
+  RUNTIME.agencyBusy = true;
+  try {
+    return await runProjectWithProvider(state, projectId, { config: { ...app.ai }, signal });
+  } catch (error) {
+    return { ok: false, message: `Provider run failed: ${error?.message || error}` };
+  } finally {
+    RUNTIME.agencyBusy = false;
+  }
+}
+
+async function withAgencyBusy(work) {
+  RUNTIME.agencyBusy = true;
+  showAgency();
+  try {
+    return await work();
+  } finally {
+    RUNTIME.agencyBusy = false;
+  }
+}
+
+async function executeAgencyTaskInMode(state, taskId) {
+  if (executionMode(state) === 'local') return executeAgencyTask(state, taskId);
+  const ready = agencyProviderReady(state);
+  if (!ready.ok) return { ok: false, message: ready.message };
+  const signal = RUNTIME.agencyRun.begin();
+  RUNTIME.agencyBusy = true;
+  try {
+    return await executeTaskWithProvider(state, taskId, { config: { ...app.ai }, signal });
+  } catch (error) {
+    return { ok: false, message: `Provider call failed: ${error?.message || error}` };
+  } finally {
+    RUNTIME.agencyBusy = false;
+  }
+}
+
+async function handleAgencyAction(type, payload = {}) {
   const state = RUNTIME.agency;
   if (!state) return;
   RUNTIME.agencyMessage = '';
@@ -504,8 +584,72 @@ function handleAgencyAction(type, payload = {}) {
   if (type === 'reset') {
     if (!window.confirm('Reset the TGG AI Production Agency? Projects, tasks and evidence are removed. TGG World saves and projects are not touched.')) return;
     RUNTIME.agency = resetAgency();
+    syncProviders(RUNTIME.agency, app.ai);
     RUNTIME.agencyView = { tab: 'command' };
     RUNTIME.agencyMessage = 'Agency reset. The 1,107 agent configurations are still registered; project history was cleared.';
+    showAgency();
+    return;
+  }
+  if (type === 'saveProvider') {
+    const patch = {};
+    if (payload.provider) patch.provider = payload.provider;
+    if (typeof payload.model === 'string' && payload.model.trim()) patch.model = payload.model.trim();
+    if (typeof payload.baseUrl === 'string') patch.baseUrl = payload.baseUrl.trim();
+    if (typeof payload.proxyUrl === 'string') patch.proxyUrl = payload.proxyUrl.trim();
+    if (typeof payload.apiKey === 'string' && payload.apiKey.trim()) patch.apiKey = payload.apiKey.trim();
+    if (typeof payload.clearKey === 'boolean' && payload.clearKey) patch.apiKey = '';
+    setProvider(patch);
+    syncProviders(state, app.ai);
+    persistAgency();
+    const route = providerRoute(app.ai);
+    RUNTIME.agencyMessage = route.available
+      ? `Provider settings saved for ${route.label} · ${route.model}. The key is stored only in this browser and is never written into agency state.`
+      : `Provider settings saved, but model calls are still unavailable: ${route.reason}`;
+    showAgency();
+    return;
+  }
+  if (type === 'setMode') {
+    state.execution.mode = payload.mode === 'provider' ? 'provider' : 'local';
+    syncProviders(state, app.ai);
+    persistAgency();
+    if (state.execution.mode === 'provider') {
+      const ready = agencyProviderReady(state);
+      RUNTIME.agencyMessage = ready.ok
+        ? `Provider mode active: ${ready.label} · ${ready.model}. Every task will make a real model call and be reviewed by a second model call.`
+        : `Provider mode selected but no route is configured: ${ready.message}`;
+    } else {
+      RUNTIME.agencyMessage = 'Local deterministic mode active. No model calls are made and no cost is recorded.';
+    }
+    showAgency();
+    return;
+  }
+  if (type === 'saveExecution') {
+    const execution = state.execution;
+    if (payload.timeoutMs != null) execution.timeoutMs = Math.max(5_000, Math.min(300_000, Number(payload.timeoutMs) || 60_000));
+    if (payload.retryAttempts != null) execution.retryAttempts = Math.max(0, Math.min(5, Number(payload.retryAttempts) || 0));
+    if (payload.maxCallsPerRun != null) state.usage.budget.maxCallsPerRun = Math.max(1, Math.min(200, Number(payload.maxCallsPerRun) || 24));
+    const input = Number(payload.inputPerMTok);
+    const output = Number(payload.outputPerMTok);
+    execution.pricing = {
+      inputPerMTok: Number.isFinite(input) && input >= 0 ? input : null,
+      outputPerMTok: Number.isFinite(output) && output >= 0 ? output : null,
+    };
+    if (typeof payload.model === 'string') execution.models = { ...(execution.models || {}), '*': payload.model.trim() };
+    ['research', 'design', 'build', 'test', 'review', 'integrate', 'docs', 'delivery'].forEach((kind) => {
+      if (typeof payload[`model_${kind}`] === 'string' && payload[`model_${kind}`].trim()) {
+        execution.models[kind] = payload[`model_${kind}`].trim();
+      } else if (payload[`model_${kind}`] === '') {
+        delete execution.models[kind];
+      }
+    });
+    persistAgency();
+    RUNTIME.agencyMessage = 'Execution settings saved. Per-call cost is only estimated when both token prices are set.';
+    showAgency();
+    return;
+  }
+  if (type === 'cancelRun') {
+    const cancelled = RUNTIME.agencyRun.abort();
+    RUNTIME.agencyMessage = cancelled ? 'Cancellation requested. The in-flight provider call was aborted and the task returned to its owner.' : 'No provider run is active.';
     showAgency();
     return;
   }
@@ -523,32 +667,48 @@ function handleAgencyAction(type, payload = {}) {
     return;
   }
   if (type === 'runExample') {
+    if (RUNTIME.agencyBusy) {
+      RUNTIME.agencyMessage = 'A run is already active. Wait for it or cancel it first.';
+      showAgency();
+      return;
+    }
     const exampleId = `proj-example-${Date.now().toString(36)}`;
+    const code = payload.kind === 'code';
     const created = createAgencyProject(state, {
       id: exampleId,
-      name: 'Studio 808 Artist Onboarding Kit',
-      kind: 'document',
+      name: code ? 'Midnight Arcade · runnable web build' : 'Studio 808 Artist Onboarding Kit',
+      kind: code ? 'web' : 'document',
       client: 'Studio 808',
-      brief:
-        'Create an artist onboarding kit for new artists joining Studio 808 in Meridian. The kit must include a first-week checklist, studio etiquette, payment terms and a contacts sheet. Keep the language plain and avoid jargon. Deliver a checklist, a contacts sheet and a short guide. Do not include legal advice.',
+      brief: code
+        ? 'Build a working browser arcade board for Studio 808. It must run from index.html, keep its state in a small pure module, and ship with tests that execute. Deliver the source files, a passing test report and a short handover note.'
+        : 'Create an artist onboarding kit for new artists joining Studio 808 in Meridian. The kit must include a first-week checklist, studio etiquette, payment terms and a contacts sheet. Keep the language plain and avoid jargon. Deliver a checklist, a contacts sheet and a short guide. Do not include legal advice.',
     });
     if (!created.ok) {
       RUNTIME.agencyMessage = created.message;
       showAgency();
       return;
     }
-    const result = runAgencyProject(state, exampleId);
+    const result = await withAgencyBusy(() => runAgencyProjectInMode(state, exampleId));
     persistAgency();
     RUNTIME.agencyView = { ...view, tab: 'projects', projectId: exampleId };
-    RUNTIME.agencyMessage = result.ok ? `${result.message} ${created.tasks.length} work packages executed and reviewed.` : `Example stopped: ${result.message}`;
+    RUNTIME.agencyMessage = result.ok
+      ? `${result.message} ${created.tasks.length} work packages executed and reviewed. ${agencyRunNote(state)}.`
+      : `Example stopped: ${result.message}`;
     showAgency();
     return;
   }
   if (type === 'runProject') {
-    const result = runAgencyProject(state, payload.projectId);
+    if (RUNTIME.agencyBusy) {
+      RUNTIME.agencyMessage = 'A run is already active. Wait for it or cancel it first.';
+      showAgency();
+      return;
+    }
+    const result = await withAgencyBusy(() => runAgencyProjectInMode(state, payload.projectId));
     persistAgency();
     RUNTIME.agencyView = { ...view, tab: 'projects', projectId: payload.projectId };
-    RUNTIME.agencyMessage = result.ok ? result.message : `Project stopped: ${result.message}`;
+    RUNTIME.agencyMessage = result.ok
+      ? `${result.message} ${agencyRunNote(state)}.`
+      : `Project stopped: ${result.message}`;
     showAgency();
     return;
   }
@@ -570,9 +730,12 @@ function handleAgencyAction(type, payload = {}) {
         return;
       }
     }
-    const result = executeAgencyTask(state, task.id);
+    const result = await withAgencyBusy(() => executeAgencyTaskInMode(state, task.id));
     persistAgency();
-    RUNTIME.agencyMessage = result.ok ? `${task.title}: artifact produced (${result.artifact.quality}% local checks) and is awaiting review.` : result.message;
+    const mode = executionMode(state);
+    RUNTIME.agencyMessage = result.ok
+      ? `${task.title}: artifact produced (${result.artifact.quality}% checks, ${mode === 'provider' ? result.artifact.execution?.model || 'provider' : 'local engine'}) and is awaiting review.`
+      : result.message;
     showAgency();
     return;
   }

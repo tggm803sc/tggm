@@ -13,6 +13,8 @@ export const VENUE_STATE_DEFAULTS = {
   interviews: 0,
   auditions: 0,
   deals: 0,
+  meals: 0,
+  sales: 0,
   shifts: 0,
   lastShiftDay: null,
   lastOutcome: null,
@@ -111,6 +113,52 @@ export const VENUES = [
       ],
     },
   },
+  {
+    id: 'meridian-diner',
+    name: 'Meridian Diner',
+    kind: 'diner',
+    blurb: 'All-night diner · lunch rush · counter shifts',
+    entrance: { x: -124, z: 52 },
+    exit: { x: 0, z: 8.1, radius: 2.3 },
+    spawn: { x: 0, z: 6.2, heading: Math.PI },
+    activity: { id: 'serve', x: 0, z: -4.4, radius: 2.8, prompt: 'cover the lunch rush' },
+    schedule: { open: 7, close: 22 },
+    shift: { label: 'Breakfast prep', pay: 65, reputation: 2, x: -6.8, z: 5, radius: 2.4, prompt: 'prep the breakfast shift' },
+    npc: {
+      id: 'cass-rowan',
+      name: 'Cass',
+      role: 'Line cook · Meridian Diner',
+      position: { x: 4.2, z: 1.5 },
+      heading: -0.8,
+      barks: [
+        'Counter is three deep. Grab an apron or grab the door.',
+        'Eggs are not a personality. Move faster than the toast.',
+      ],
+    },
+  },
+  {
+    id: 'crown-records',
+    name: 'Crown Records',
+    kind: 'shop',
+    blurb: 'Record shop · listening room · crate diggers',
+    entrance: { x: 124, z: 134 },
+    exit: { x: 0, z: 8.1, radius: 2.3 },
+    spawn: { x: 0, z: 6.2, heading: Math.PI },
+    activity: { id: 'session', x: 0, z: -5, radius: 2.8, prompt: 'run the listening session' },
+    schedule: { open: 10, close: 21 },
+    shift: { label: 'Counter shift', pay: 75, reputation: 2, x: -6.8, z: 5, radius: 2.4, prompt: 'work the counter' },
+    npc: {
+      id: 'otis-bram',
+      name: 'Otis',
+      role: 'Owner · Crown Records',
+      position: { x: 4.3, z: 1.4 },
+      heading: -0.75,
+      barks: [
+        'Listening room is open. Keep your phone off the counter.',
+        'Everybody wants the first press. Nobody wants to file it.',
+      ],
+    },
+  },
 ];
 
 const OUTCOMES = {
@@ -148,6 +196,24 @@ const OUTCOMES = {
       reputation: 5,
       xp: 100,
       line: 'Deal shaken on. Rome remembers a straight answer.',
+    },
+  },
+  'meridian-diner': {
+    serve: {
+      counter: 'meals',
+      cash: 90,
+      reputation: 2,
+      xp: 60,
+      line: 'Lunch rush handled. The counter cleared without a single plate on the floor.',
+    },
+  },
+  'crown-records': {
+    session: {
+      counter: 'sales',
+      cash: 110,
+      reputation: 3,
+      xp: 70,
+      line: 'Listening session sold two records and one argument about the B-side.',
     },
   },
 };
