@@ -42,7 +42,7 @@ test('all eight Midtown venues are complete and inside the district', () => {
   assert.equal(venueById('nope'), null);
 });
 
-test('each venue action pays once, counts the right thing and rejects bad input', () => {
+test('each venue action pays once per day, counts the right thing and rejects bad input', () => {
   const cases = [
     ['neon-room', 'set', 'sets'],
     ['the-current', 'interview', 'interviews'],
@@ -54,21 +54,24 @@ test('each venue action pays once, counts the right thing and rejects bad input'
     ['west-depot', 'rehearse', 'rehearsals'],
   ];
   for (const [venueId, action, counter] of cases) {
-    const result = applyVenueAction(venueId, emptyVenueState(), action);
+    const result = applyVenueAction(venueId, emptyVenueState(), action, { day: 1 });
     assert.ok(result, `${venueId}/${action} resolves`);
     assert.equal(result.state[counter], 1, `${venueId} counted a ${counter.replace(/s$/, '')}`);
+    assert.equal(result.state.lastActivityDay, 1);
     assert.ok(result.cash > 0 && result.reputation > 0 && result.xp > 0);
     assert.equal(result.state.lastOutcome.venueId, venueId);
     assert.equal(result.state.lastOutcome.action, action);
     assert.equal(result.line.length > 10, true);
 
-    const again = applyVenueAction(venueId, result.state, action);
-    assert.equal(again.state[counter], 2, 'a second visit stacks');
-    assert.equal(again.state.visits, 0, 'actions never touch the visit counter');
+    assert.equal(applyVenueAction(venueId, result.state, action, { day: 1 }), null, 'the same day cannot pay twice');
+    const nextDay = applyVenueAction(venueId, result.state, action, { day: 2 });
+    assert.equal(nextDay.state[counter], 2, 'the next day stacks');
+    assert.equal(nextDay.state.visits, 0, 'actions never touch the visit counter');
   }
   assert.equal(applyVenueAction('neon-room', emptyVenueState(), 'pitch'), null);
   assert.equal(applyVenueAction('unknown', emptyVenueState(), 'set'), null);
   assert.equal(applyVenueAction('neon-room', emptyVenueState(), 'set').state.sets, 1, 'input state is not mutated');
+  assert.equal(applyVenueAction('neon-room', emptyVenueState(), 'set', { day: 3, hour: 12 }), null, 'closed rooms do not pay');
 });
 
 test('visits increment without resetting activity counters', () => {
@@ -91,11 +94,12 @@ test('room state reads through saves, including empty and missing slots', () => 
   const loaded = loadSave('slot-1', store);
   assert.deepEqual(loaded.save.world.venues, {});
 
-  const played = applyVenueAction('the-vault', emptyVenueState(), 'pitch').state;
+  const played = applyVenueAction('the-vault', emptyVenueState(), 'pitch', { day: 2 }).state;
   const updated = { ...loaded.save, world: { ...loaded.save.world, venues: { 'the-vault': played } } };
   writeSave(updated, store);
   const reread = loadSave('slot-1', store);
   assert.equal(readVenueState(reread.save, 'the-vault').deals, 1);
+  assert.equal(readVenueState(reread.save, 'the-vault').lastActivityDay, 2);
   assert.equal(readVenueState(reread.save, 'the-vault').lastOutcome.action, 'pitch');
   assert.deepEqual(readVenueState(reread.save, 'neon-room'), emptyVenueState());
 });

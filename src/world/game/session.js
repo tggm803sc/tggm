@@ -548,6 +548,10 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
 
   async function runVenueActivity(venue) {
     const state = readVenueState(save, venue.id);
+    if (state.lastActivityDay === cityDay) {
+      hud.showToast(`${venue.activity.prompt} is done today. Back tomorrow.`, 3);
+      return;
+    }
     if (venue.id === 'neon-room') {
       openSequencer({ live: true, venue: venue.id });
       return;
@@ -637,9 +641,13 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       'meridian-diner': 'serve',
       'crown-records': 'session',
     }[venue.id];
-    const result = applyVenueAction(venue.id, state, action);
+    const result = applyVenueAction(venue.id, state, action, { day: cityDay, hour: cityHour });
+    if (!result) {
+      hud.showToast(`${venue.activity.prompt} is done today. Back tomorrow.`, 3);
+      return;
+    }
     commitVenueOutcome(venue.id, result);
-    if (choice && result) hud.showToast(`Choice: ${prompts.options.find((option) => option.id === choice)?.label || choice}.`, 3);
+    if (choice) hud.showToast(`Choice: ${prompts.options.find((option) => option.id === choice)?.label || choice}.`, 3);
   }
 
   function interiorObjectives() {
@@ -654,6 +662,10 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       return;
     }
     if (distance(player, venue.activity) <= venue.activity.radius) {
+      if (readVenueState(save, venue.id).lastActivityDay === cityDay) {
+        setPrompt(`${venue.activity.prompt} done today · back tomorrow`);
+        return;
+      }
       const prompt = ringPrompt({ ring: 'activity', venue, open, hoursLabel });
       setPrompt(prompt.label);
       if (interactPressed && prompt.action === 'activity') runVenueActivity(venue);
@@ -664,7 +676,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       // a decision unlocked here, then the ordinary shift.
       const career = careerWork(save, { hour: cityHour, day: cityDay });
       const side = sideWork(save, { venueId: venue.id, hour: cityHour, day: cityDay })[0] || null;
-      const shiftDone = readVenueState(save, venue.id).lastShiftDay === cityDay;
+      const careerWorkedHere = !!career.workedToday && career.venue?.id === venue.id;
+      const shiftDone = readVenueState(save, venue.id).lastShiftDay === cityDay || careerWorkedHere;
       const prompt = ringPrompt({ ring: 'shift', venue, open, career, side, shiftDone, hoursLabel });
       setPrompt(prompt.label);
       if (!interactPressed) return;
@@ -2061,7 +2074,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         if (onSaved) {
           onSaved(payload);
         } else if (venue) {
-          const result = applyVenueAction(venue, readVenueState(save, venue), 'set');
+          const result = applyVenueAction(venue, readVenueState(save, venue), 'set', { day: cityDay, hour: cityHour });
           commitVenueOutcome(venue, result);
         } else if (live) {
           dispatch({ type: 'set-complete' });

@@ -33,6 +33,7 @@ Branch: `tgg-world/phase-3` · No push, deploy or release in this sprint.
 | (this batch) | TV launch route: `play.html` / `?launch=full` branded entry, one-tap full screen, direct career play, TV-mode menu link and windowed fallback. 749 suite, build green. |
 | (this batch) | TV launch resume: routes forward from the furthest completed mission, resumes the latest mission for a completed career, and reuses the shared career summary. 750 suite, build green. |
 | (this batch) | Auto-Route Director v3: launch screen names the resume mission and offers Resume / Explore Midtown / Choose Destination. Mission cards keep progression prerequisites; job, business and activity cards open their real venue interior and ring instead of borrowing a story mission. Free roam verified for door entry, van entry and restart. 754 suite, build green. |
+| (this batch) | Payout-once venue routes: activity payouts are limited to one per venue per in-game day and persist through reload; a completed career shift blocks the same room's fallback shift that day. Browser payout, repeat-interaction and reload checks pass. 754 suite, build green. |
 
 ## Day 1 — City traffic system (complete)
 
@@ -1254,4 +1255,27 @@ gzip; `main-CEe1I_RN.css` 67.50 kB / 13.81 kB gzip).
   readback performance warnings from the browser check.
 
 Full suite **754/754**; build exit 0 (`main-DTXpBi2k.js` 616.09 kB / 199.16 kB
+gzip; `main-D-wJfMeW.js` game runtime 1,159.26 kB / 397.16 kB gzip).
+
+## Payout-once venue routes (complete)
+
+- `applyVenueAction` now records `lastActivityDay` and refuses a second paid
+  outcome for the same venue on the same in-game day. The pure tests cover all
+  eight venues, next-day payouts, closed rooms, and save round-tripping of the
+  day marker.
+- The activity ring shows **done today · back tomorrow** after the first payout
+  and does not reopen the activity. The Neon Room live-set save path uses the
+  same gate.
+- At a career's home venue, once the career shift has paid, the work station no
+  longer offers the ordinary fallback shift that day. It shows **Shift done
+  today · back tomorrow**. Side work remains its own unlocked route.
+- Browser verification on the Host Check career:
+  - job card → staff ring paid **$429**, cash went **$29,800 → $30,229**;
+    the same station then showed `Shift done today` instead of another payout.
+  - activity card → Vault pitch completed once, paid **$220**, cash became
+    **$30,449**; a repeat E press left cash and `deals: 1` unchanged.
+  - reload preserved `cash: 30449`, `lastWorkDay: 3`, `lastActivityDay: 3`,
+    `deals: 1`, and the job card showed **Done for today**.
+
+Full suite **754/754**; build exit 0 (`main--fm6Yilr.js` 616.60 kB / 199.27 kB
 gzip; `main-D-wJfMeW.js` game runtime 1,159.26 kB / 397.16 kB gzip).

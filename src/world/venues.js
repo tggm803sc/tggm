@@ -19,6 +19,7 @@ export const VENUE_STATE_DEFAULTS = {
   rehearsals: 0,
   shifts: 0,
   lastShiftDay: null,
+  lastActivityDay: null,
   lastOutcome: null,
 };
 
@@ -352,15 +353,19 @@ export function markVenueVisit(state) {
  * Apply one activity outcome. Pure: the caller persists the result.
  * Unknown venues/actions return `null` so a bad call cannot silently pay out.
  */
-export function applyVenueAction(venueId, state, action) {
+export function applyVenueAction(venueId, state, action, { day = null, hour = null } = {}) {
+  const venue = venueById(venueId);
   const base = { ...emptyVenueState(), ...(state || {}) };
   const table = OUTCOMES[venueId];
   const outcome = table?.[action];
-  if (!outcome) return null;
+  if (!venue || !outcome) return null;
+  if (hour != null && !isVenueOpen(venue, hour)) return null;
+  if (day != null && base.lastActivityDay === day) return null;
   return {
     state: {
       ...base,
       [outcome.counter]: (base[outcome.counter] || 0) + 1,
+      lastActivityDay: day ?? base.lastActivityDay,
       lastOutcome: { venueId, action, at: Date.now(), line: outcome.line },
     },
     cash: outcome.cash,
