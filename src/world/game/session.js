@@ -908,6 +908,7 @@ export function createSession({ container, hud, audio, save, callbacks = {} }) {
   /** Play a beat's dialogue, record the choice, then advance the objective. */
   async function runBeatDialogue(beat) {
     if (hud.dialogueOpen || !run || !beat) return;
+    const activeRun = run;
     const choice = await hud.playDialogue({
       lines: (beat.lines || []).map((entry) => ({ speakerId: entry.speakerId, line: entry.line })),
       branch: beat.branch
@@ -915,6 +916,9 @@ export function createSession({ container, hud, audio, save, callbacks = {} }) {
         : null,
       speakerFor: speakerName,
     });
+    // A mission started elsewhere (the phone) replaces the run under us; the
+    // abandoned line must not complete a beat on the mission that replaced it.
+    if (run !== activeRun) return;
     if (choice) dispatch({ type: 'choose', choiceId: choice });
     completeBeat(beat);
   }
@@ -1953,6 +1957,10 @@ export function createSession({ container, hud, audio, save, callbacks = {} }) {
   // ------------------------------------------------------------------ api ---
 
   function start(missionId) {
+    // A mission can start from the phone mid-conversation (usually the previous
+    // mission's intro). Drop that conversation before the scene swap, or it
+    // stays on screen and keeps input blocked in the new mission.
+    hud.cancelDialogue?.();
     loadScene(SCENE_FOR_MISSION[missionId] || 'scene-airport', missionId);
     updateCamera(1 / 60, true);
     engine.renderer.domElement.focus?.();

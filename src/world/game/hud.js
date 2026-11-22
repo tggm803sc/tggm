@@ -475,6 +475,17 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
     resolve?.(choice);
   }
 
+  /**
+   * Abandon an open conversation. The pending `playDialogue()` resolves null,
+   * so a cancelled line is never mistaken for a choice.
+   */
+  function cancelDialogue() {
+    if (!state.dialogueOpen) return false;
+    dialogueChoice = null;
+    finishDialogue();
+    return true;
+  }
+
   function showComplete({ title, subtitle, rewards, rows = [], primaryLabel = 'Continue', onPrimary, secondaryLabel = 'Main menu', onSecondary }) {
     state.completeOpen = true;
     completeHost.innerHTML = '';
@@ -741,6 +752,7 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
     showToast,
     showTutorial,
     playDialogue,
+    cancelDialogue,
     showComplete,
     hideComplete,
     drawMinimap,
