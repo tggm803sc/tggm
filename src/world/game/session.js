@@ -47,6 +47,7 @@ import { missionById, sceneById, MISSIONS } from '../data/story.js';
 import { characterById, CHARACTERS } from '../data/cast.js';
 import { INTERIOR_POINTS, day4Beat, day4Choice, day4Completion, day4Mission, isDay4Mission } from '../day4-missions.js';
 import { roadSurface, weatherAt, weatherNotice, weatherSummary } from '../weather.js';
+import { displayLabel, engineProfileFor, normalizeDisplayProfile } from '../display.js';
 
 const PLAYER_RADIUS = 0.42;
 const VAN_RADIUS = 1.45;
@@ -76,10 +77,11 @@ function speakerName(id) {
   return characterById(id)?.name || VENUES.find((venue) => venue.npc?.id === id)?.npc?.name || 'Unknown';
 }
 
-export function createSession({ container, hud, audio, save, callbacks = {} }) {
+export function createSession({ container, hud, audio, save, displayProfile = 'auto', callbacks = {} }) {
+  const display = normalizeDisplayProfile(displayProfile || save?.settings?.displayProfile);
   const engine = createEngine({
     container,
-    profile: save?.settings?.profile === 'auto' ? 'auto' : save?.settings?.profile || 'auto',
+    profile: engineProfileFor(display, save?.settings?.profile),
     timeOfDay: save?.settings?.timeOfDay || 'night',
     onFrame: (frame) => tick(frame),
   });
@@ -2209,7 +2211,13 @@ export function createSession({ container, hud, audio, save, callbacks = {} }) {
     syncPhone,
     applyProfile(profileId) {
       engine.applyProfile?.(profileId);
-      hud.showToast(`Graphics profile: ${profileId === 'mobile' ? 'Mobile performance' : profileId === 'pc' ? 'PC cinematic' : 'Auto'}.`, 3);
+      hud.showToast(`Graphics profile: ${profileId === 'mobile' ? 'Mobile performance' : profileId === 'pc' ? 'PC cinematic' : profileId === 'tv' ? 'TV cinematic' : profileId === 'performance' ? 'Performance' : 'Auto'}.`, 3);
+    },
+    applyDisplayProfile(profileId, { silent = false } = {}) {
+      const next = normalizeDisplayProfile(profileId);
+      const applied = engine.applyProfile?.(engineProfileFor(next, save?.settings?.profile));
+      if (!silent) hud.showToast(`Display: ${displayLabel(next)} · ${applied?.id || engine.profile}.`, 3);
+      return applied?.id || engine.profile;
     },
     setTimeOfDay(mode) {
       // The clock is the single source of truth: choosing a time jumps the

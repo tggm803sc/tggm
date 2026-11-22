@@ -29,6 +29,7 @@ Branch: `tgg-world/phase-3` · No push, deploy or release in this sprint.
 | (this batch) | Atmosphere: deterministic weather blocks with transitions, rain streaks, wet-road materials, venue room tone with rain layer, weather-aware pedestrians, Weather effects setting. Browser rain/drive/venue/toggle evidence. 742 suite, build green. |
 | (this batch) | Mobile pass: 360/390/landscape/desktop layout, touch driving, phone, pause and avatar creator. Fixed mission Play targets, phone close/tabs and creator field/chip sizing. 742 suite, build green. |
 | (this batch) | Weather transition status: blended condition now drives label, HUD summary and toast; wet Clear no longer claims dry. Review fixed muted ambience startup. 744 suite, build green. |
+| (this batch) | TV/full-screen: edge-to-edge menu, Fullscreen API controls, display profiles with persisted UI scale, TV render budget, live viewport reflow. 747 suite, build green. |
 
 ## Day 1 — City traffic system (complete)
 
@@ -1121,3 +1122,39 @@ Fresh review also found that ambience started while audio was muted never built
 its WebAudio nodes, leaving unmute silent until the next door. The last
 ambience request is now stored and rebuilt on unmute. Full suite **744/744**;
 build exit 0 (`world-XxHcW6hj.js` 604.32 kB / 195.09 kB gzip).
+
+## TV full-screen and display profiles (complete)
+
+- The menu no longer centres inside a 1560 px column on big screens. Auto treats
+  **1600 px or wider** as TV/Big Screen, so both 1920 and 3840 use the full
+  width. 1920 measured **1920 px**, 4K measured **3840 px**, and 3440 ultrawide
+  measured **3440 px**; none had horizontal overflow.
+- The 3D canvas fills the viewport at every tested size: 1920×1080, 3840×2160,
+  3440×1440 and 390×844. The renderer and camera use ResizeObserver; UI class,
+  UI scale and HUD reflow update immediately on viewport changes, with the
+  renderer profile following after 180 ms.
+- A visible **FULL SCREEN** button sits in the main menu and pause dialog. It
+  uses the Fullscreen API from a real click, handles vendor fallbacks, and
+  reports unsupported or blocked requests in place. Verified in the cloud
+  browser: entering full screen changed the control to **EXIT FULL SCREEN**, and
+  exiting returned it to **FULL SCREEN**.
+- Display profiles: Auto / TV / Desktop / Mobile / Performance. TV uses a 260 m
+  draw distance, 2048 shadows and a 1.5 pixel-ratio ceiling; Performance drops
+  to 120 m, no shadows and 30 Hz. **UI scale** offers Auto, 90%, 100%, 115% and
+  130%, persisted with the save.
+- Persistence verified by selecting TV in phone Settings (body `tv`, renderer
+  `tv`, saved `tv`), reloading to the same state, then selecting Auto at 390 px
+  and getting body/renderer `mobile` again. Career stayed **$29,800 / 8
+  missions**; no mission, reward or decision changed.
+- Resize while playing: 390 → 1920 moved renderer from `mobile` to `tv` and the
+  canvas to 1920×1080; 1920 → 390 returned both to `mobile` with every HUD
+  control inside and no overflow.
+
+Full suite **747/747**; build exit 0 (`world-BInfxlLb.js` 609.30 kB / 196.70
+kB gzip; `world-ChFeltAu.css` 64.44 kB / 13.24 kB gzip).
+
+Limitations: the cloud browser is software-rendered Chromium, so 4K frame rate
+is not representative. No physical TV, Android device or TV browser was
+available. Fullscreen was exercised in Chromium only; Safari/iOS fallbacks are
+implemented but untested. 3840, 3440 and 1920 were emulated viewports, not real
+panels.

@@ -29,6 +29,7 @@ import { createHud } from './game/hud.js';
 import { createSession } from './game/session.js';
 import { createAudio } from './game/audio.js';
 import { detectProfile, webglSupported } from './game/engine.js';
+import { effectiveDisplayProfile, normalizeDisplayProfile, uiScaleFor } from './display.js';
 import { mountMenu } from './ui/menu.js';
 import { mountCreation } from './ui/creation.js';
 import { mountDashboard } from './ui/dashboard.js';
@@ -104,6 +105,7 @@ function persistProject() {
 
 function clearRoot() {
   teardownGame();
+  root.querySelectorAll('.w-fullscreen-btn').forEach((button) => button.destroy?.());
   root.innerHTML = '';
 }
 
@@ -133,9 +135,19 @@ function applyAccessibility() {
   document.body.classList.toggle('w-large-text', !!RUNTIME.save?.settings?.largeText);
 }
 
+function applyDisplaySettings(value) {
+  const settings = RUNTIME.save?.settings || {};
+  const chosen = normalizeDisplayProfile(value ?? settings.displayProfile);
+  const display = effectiveDisplayProfile(chosen);
+  document.body.dataset.worldDisplay = display;
+  document.documentElement.style.setProperty('--w-ui-scale', String(uiScaleFor(display, settings.uiScale)));
+  return chosen;
+}
+
 function showMenu() {
   clearRoot();
   applyAccessibility();
+  applyDisplaySettings();
   mountMenu(root, {
     save: RUNTIME.save,
     project: RUNTIME.project,
@@ -217,11 +229,13 @@ function startGame(missionId) {
   RUNTIME.audio = audio;
   hud.setSave(RUNTIME.save);
 
+  const display = applyDisplaySettings();
   const session = createSession({
     container: canvasHost,
     hud,
     audio,
     save: RUNTIME.save,
+    displayProfile: display,
     callbacks: {
       onMissionComplete: ({ missionId: completedId, rewards }) => {
         const mission = missionById(completedId);
@@ -372,6 +386,14 @@ function startGame(missionId) {
           next = { ...save, settings: { ...(save.settings || {}), [payload.key]: payload.value } };
           if (payload.key === 'sound') audio.setMuted(!payload.value);
           if (payload.key === 'profile') session.applyProfile(payload.value);
+          if (payload.key === 'displayProfile') {
+            applyDisplaySettings(payload.value);
+            session.applyDisplayProfile(payload.value);
+          }
+          if (payload.key === 'uiScale') {
+            applyDisplaySettings();
+            hud.showToast(`UI scale: ${Math.round(uiScaleFor(next.settings.displayProfile, payload.value) * 100)}%.`, 2.6);
+          }
           if (payload.key === 'timeOfDay') session.setTimeOfDay(payload.value);
           if (payload.key === 'weatherFx') session.setWeatherFx(payload.value);
           if (payload.key === 'reducedMotion') hud.showToast('Reduced motion applies to the next launch.', 3);
@@ -1021,6 +1043,7 @@ function boot() {
   const saved = loadSave('slot-1');
   RUNTIME.save = saved.save || null;
   if (saved.errors?.length) console.warn('[TGG World] save errors', saved.errors);
+  applyDisplaySettings();
   if (!webglSupported()) {
     showMenu();
     return;
@@ -1045,6 +1068,18 @@ try {
     ),
   );
 }
+
+let displayResizeTimer = null;
+window.addEventListener('resize', () => {
+  // UI class and scale are cheap and must follow the viewport immediately.
+  const chosen = applyDisplaySettings();
+  // The renderer profile can wait for the resize to settle.
+  if (displayResizeTimer) clearTimeout(displayResizeTimer);
+  displayResizeTimer = setTimeout(() => {
+    displayResizeTimer = null;
+    RUNTIME.session?.applyDisplayProfile?.(chosen, { silent: true });
+  }, 180);
+});
 
 window.addEventListener('beforeunload', () => {
   try {

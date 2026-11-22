@@ -8,6 +8,7 @@ import { careerSummary } from '../save.js';
 import { worldSummary } from '../schema.js';
 import { avatarSvg } from './avatar-preview.js';
 import { defaultAvatarConfig } from '../avatar-config.js';
+import { createFullscreenButton } from './fullscreen-button.js';
 
 const fmtMoney = (value) => `$${Math.max(0, Math.round(value || 0)).toLocaleString('en-US')}`;
 
@@ -40,6 +41,8 @@ export function mountMenu(root, { save, project, onNewCareer, onContinue, onPlay
       </div>
     </header>
   `;
+
+  screen.querySelector('.w-menu-top-actions')?.prepend(createFullscreenButton({ className: 'w-btn w-fullscreen-btn' }));
 
   const hero = h(
     'section',

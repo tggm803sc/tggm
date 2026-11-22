@@ -69,6 +69,8 @@ export function createCareerSave({ profile, now = Date.now() } = {}) {
       releases: [],
       settings: {
         profile: 'auto',
+        displayProfile: 'auto',
+        uiScale: 0,
         weatherFx: true,
         reducedMotion: false,
         sound: true,

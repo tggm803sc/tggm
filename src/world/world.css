@@ -1,6 +1,7 @@
 /* TGG World — standalone game and production UI. */
 
 :root {
+  --w-ui-scale: 1;
   --bg: #06070a;
   --bg-2: #0b0e14;
   --panel: rgba(16, 20, 27, 0.9);
@@ -38,6 +39,13 @@ body.world-playing {
   min-height: 100vh;
 }
 
+html,
+body,
+#world-root {
+  width: 100%;
+  min-height: 100%;
+}
+
 #world-root,
 #world-root * {
   box-sizing: border-box;
@@ -56,9 +64,66 @@ select {
 /* ------------------------------------------------------------------ shared */
 
 .w-screen {
+  width: 100%;
   min-height: 100vh;
+  min-height: 100dvh;
   background: radial-gradient(circle at 15% -10%, #171d28 0%, var(--bg) 46%), var(--bg);
   position: relative;
+}
+
+.w-fullscreen-btn {
+  border-color: rgba(124, 246, 201, 0.45);
+  color: #c9ffe9;
+  letter-spacing: 0.06em;
+}
+
+/* TV / Big Screen: no centred column, larger type and HUD for viewing distance. */
+body[data-world-display="tv"] .w-menu-top {
+  padding: 32px 64px;
+}
+
+body[data-world-display="tv"] .w-menu-main {
+  max-width: none;
+  padding: 24px 64px 34px;
+  gap: 64px;
+  grid-template-columns: minmax(0, 1.25fr) minmax(420px, 0.75fr);
+}
+
+body[data-world-display="tv"] .w-hero {
+  max-width: 980px;
+}
+
+body[data-world-display="tv"] .w-title {
+  font-size: clamp(88px, 7.4vw, 176px);
+}
+
+body[data-world-display="tv"] .w-hero-logline {
+  font-size: calc(18px * var(--w-ui-scale));
+  max-width: 780px;
+}
+
+body[data-world-display="tv"] .w-menu-footer {
+  font-size: 11px;
+  padding: 16px 64px 22px;
+}
+
+body[data-world-display="tv"] .w-objectives {
+  width: min(430px, 34vw);
+  padding: 16px 18px;
+}
+
+body[data-world-display="tv"] .w-prompt {
+  max-width: min(720px, 62vw);
+  padding: 13px 18px;
+}
+
+body[data-world-display="tv"] .w-prompt-label,
+body[data-world-display="tv"] .w-toast {
+  font-size: calc(14px * var(--w-ui-scale));
+}
+
+body[data-world-display="tv"] .w-hud {
+  padding: max(28px, env(safe-area-inset-top)) max(28px, env(safe-area-inset-right)) max(28px, env(safe-area-inset-bottom)) max(28px, env(safe-area-inset-left));
 }
 
 .w-kicker {

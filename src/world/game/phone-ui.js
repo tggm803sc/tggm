@@ -8,6 +8,7 @@
  */
 
 import { PAINTS } from '../garage.js';
+import { DISPLAY_PROFILES } from '../display.js';
 
 const ICONS = {
   contacts: '☰',
@@ -692,7 +693,29 @@ function renderSettings({ data, act }) {
     row('Subtitles', toggle(settings.subtitles !== false, (value) => act('setting', { key: 'subtitles', value }))),
     h('h4', { text: 'Graphics' }),
     row(
-      'Profile',
+      'Display',
+      h(
+        'select',
+        { class: 'w-select', onchange: (event) => act('setting', { key: 'displayProfile', value: event.target.value }) },
+        Object.values(DISPLAY_PROFILES).map((profile) =>
+          h('option', { value: profile.id, selected: (settings.displayProfile || 'auto') === profile.id }, profile.label),
+        ),
+      ),
+    ),
+    row(
+      'UI scale',
+      h(
+        'select',
+        { class: 'w-select', onchange: (event) => act('setting', { key: 'uiScale', value: Number(event.target.value) }) },
+        h('option', { value: '0', selected: !settings.uiScale }, 'Auto'),
+        h('option', { value: '0.9', selected: settings.uiScale === 0.9 }, '90%'),
+        h('option', { value: '1', selected: settings.uiScale === 1 }, '100%'),
+        h('option', { value: '1.15', selected: settings.uiScale === 1.15 }, '115%'),
+        h('option', { value: '1.3', selected: settings.uiScale === 1.3 }, '130%'),
+      ),
+    ),
+    row(
+      'Render profile',
       h(
         'select',
         { class: 'w-select', onchange: (event) => act('setting', { key: 'profile', value: event.target.value }) },

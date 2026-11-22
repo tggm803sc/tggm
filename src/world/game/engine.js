@@ -36,6 +36,34 @@ export const PERFORMANCE_PROFILES = {
     frameRate: 30,
     toneMappingExposure: 1.15,
   },
+  tv: {
+    id: 'tv',
+    label: 'TV / Big Screen',
+    // A 4K panel at DPR 1.5 still renders a crisp large image without asking
+    // the GPU for every native pixel. Adaptive quality can lower it further.
+    pixelRatio: 1.5,
+    shadows: true,
+    shadowMapSize: 2048,
+    drawDistance: 260,
+    antialias: true,
+    propDensity: 1,
+    dynamicLights: 8,
+    frameRate: 60,
+    toneMappingExposure: 1.08,
+  },
+  performance: {
+    id: 'performance',
+    label: 'Performance',
+    pixelRatio: 1,
+    shadows: false,
+    shadowMapSize: 1024,
+    drawDistance: 120,
+    antialias: false,
+    propDensity: 0.6,
+    dynamicLights: 2,
+    frameRate: 30,
+    toneMappingExposure: 1.12,
+  },
 };
 
 /**
@@ -225,11 +253,12 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
     camera.updateProjectionMatrix();
     moon.castShadow = settings.shadows;
     resize();
+    frameInterval = settings.frameRate >= 60 ? 0 : 1 / settings.frameRate;
     return { id: nextId, settings };
   }
 
   let frameAccumulator = 0;
-  const frameInterval = settings.frameRate >= 60 ? 0 : 1 / settings.frameRate;
+  let frameInterval = settings.frameRate >= 60 ? 0 : 1 / settings.frameRate;
   const stats = { fps: 0, frameMs: 0, drawCalls: 0, triangles: 0 };
   let sampleFrames = 0;
   let sampleStart = 0;

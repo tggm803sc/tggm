@@ -7,6 +7,7 @@
 import { h } from '../../ui/dom.js';
 import { TRACKS } from './sequencer.js';
 import { ICONS, PHONE_TABS, clockLabel, renderPhoneBody } from './phone-ui.js';
+import { createFullscreenButton } from '../ui/fullscreen-button.js';
 
 const fmtMoney = (value) => `$${Math.max(0, Math.round(value)).toLocaleString('en-US')}`;
 
@@ -116,6 +117,7 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
   root.appendChild(overlayHost);
 
   // Pause overlay.
+  const fullscreenButton = createFullscreenButton({ className: 'w-btn w-fullscreen-btn' });
   const pauseOverlay = h(
     'div',
     { class: 'w-overlay w-pause', role: 'dialog', 'aria-label': 'Paused', hidden: true },
@@ -128,6 +130,7 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
         'div',
         { class: 'w-pause-actions' },
         h('button', { class: 'w-btn primary', type: 'button', text: 'Resume', onclick: () => setPaused(false) }),
+        fullscreenButton,
         h('button', { class: 'w-btn', type: 'button', text: 'Phone', onclick: () => { setPaused(false); togglePhone(true); } }),
         h('button', { class: 'w-btn', type: 'button', text: 'Save career', onclick: () => call('save') }),
         h('button', { class: 'w-btn', type: 'button', text: 'Production dashboard', onclick: () => call('dashboard') }),
@@ -798,6 +801,7 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
       touchLayer.classList.toggle('hidden', !visible);
     },
     destroy() {
+      fullscreenButton.destroy?.();
       window.removeEventListener('keydown', onKey);
       hud.remove();
       overlayHost.remove();
