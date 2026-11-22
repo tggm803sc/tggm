@@ -7,17 +7,19 @@
  */
 
 export const VAN_SPEC = {
-  maxSpeed: 24, // m/s ≈ 86 km/h
+  maxSpeed: 26, // m/s ≈ 94 km/h
   reverseSpeed: 7,
-  acceleration: 9.5,
-  brakeForce: 22,
-  drag: 0.55,
-  rollingResistance: 1.4,
+  acceleration: 10.5,
+  brakeForce: 26,
+  engineBrake: 1.6,
+  drag: 0.5,
+  rollingResistance: 1.1,
   wheelbase: 3.1,
-  maxSteer: 0.62,
-  steerSpeed: 3.2,
-  steerReturn: 4.5,
-  grip: 0.92,
+  maxSteer: 0.6,
+  steerSpeed: 3.8,
+  steerReturn: 5.4,
+  grip: 0.94,
+  handbrakeYaw: 1.22,
 };
 
 export function createVehicleState(overrides = {}) {
@@ -46,29 +48,40 @@ export function stepVehicle(state, input = {}, dt = 1 / 60, spec = VAN_SPEC) {
   const steerInput = clamp(Number(input.steer) || 0, -1, 1);
 
   let speed = state.speed;
-  if (throttle > 0) speed += spec.acceleration * throttle * delta;
+  if (throttle > 0) {
+    // Torque tapers near top speed, so the van pulls hard off the line and
+    // settles into a cruise instead of accelerating in a straight line forever.
+    const headroom = 1 - clamp(speed / spec.maxSpeed, 0, 1) * 0.8;
+    speed += spec.acceleration * throttle * headroom * delta;
+  }
   if (throttle < 0) {
     // Reverse is deliberately weak and only engages near a standstill.
     speed += (speed > 0.5 ? spec.brakeForce * throttle * 0.6 : spec.acceleration * 0.55 * throttle) * delta;
   }
   if (brake > 0) {
+    // Brakes stop the van; they never drive it backwards.
     const stopping = spec.brakeForce * brake * delta;
     speed = Math.sign(speed) * Math.max(0, Math.abs(speed) - stopping);
+    if (Math.abs(speed) < 0.02) speed = 0;
   }
-  if (!throttle) {
-    const resistance = (spec.rollingResistance + Math.abs(speed) * spec.drag) * delta;
+  if (!throttle && !brake) {
+    // Coasting sheds speed through rolling resistance, aero drag and engine braking.
+    const resistance = (spec.rollingResistance + Math.abs(speed) * spec.drag + spec.engineBrake) * delta;
     speed = Math.sign(speed) * Math.max(0, Math.abs(speed) - resistance);
   }
-  if (input.handbrake) speed *= 1 - Math.min(0.9, 4 * delta);
+  if (input.handbrake) speed *= 1 - Math.min(0.55, 2.2 * delta);
   speed = clamp(speed, -spec.reverseSpeed, spec.maxSpeed);
 
   // Steering authority falls away at speed so the van does not spin on the highway.
   const authority = clamp(1 - Math.abs(speed) / spec.maxSpeed * 0.55, 0.35, 1);
   const targetSteer = steerInput * spec.maxSteer * authority;
-  const rate = Math.abs(steerInput) > 0.01 ? spec.steerSpeed : spec.steerReturn;
+  // Low-speed steering answers quickly (parking, three-point turns); at speed
+  // the wheel still eases back to centre promptly.
+  const rate = (Math.abs(steerInput) > 0.01 ? spec.steerSpeed : spec.steerReturn) * (0.62 + 0.38 * authority);
   const steer = state.steer + clamp(targetSteer - state.steer, -rate * delta, rate * delta);
 
-  const heading = state.heading + (speed / spec.wheelbase) * Math.tan(steer) * delta * spec.grip;
+  const yawBoost = input.handbrake ? spec.handbrakeYaw : 1;
+  const heading = state.heading + (speed / spec.wheelbase) * Math.tan(steer) * delta * spec.grip * yawBoost;
   const x = state.x + Math.sin(heading) * speed * delta;
   const z = state.z + Math.cos(heading) * speed * delta;
   return {
@@ -106,6 +119,7 @@ export function withinRadius(state, point, radius) {
 /** Resolve a circle against axis-aligned boxes so the van cannot drive through sheds. */
 export function resolveObstacles(state, boxes, radius = 1.3) {
   let { x, z, speed } = state;
+  let impact = 0;
   for (const box of boxes || []) {
     const nearestX = clamp(x, box.minX, box.maxX);
     const nearestZ = clamp(z, box.minZ, box.maxZ);
@@ -134,7 +148,11 @@ export function resolveObstacles(state, boxes, radius = 1.3) {
     // into a wall could never reverse out: every frame damped the reverse
     // speed back to zero while the resolve pushed it into the wall again.
     const into = Math.sin(state.heading || 0) * (dx / dist) + Math.cos(state.heading || 0) * (dz / dist);
-    if (speed * into <= 0) speed *= 0.45;
+    if (speed * into <= 0) {
+      const before = Math.abs(speed);
+      speed *= 0.45;
+      impact = Math.max(impact, before - Math.abs(speed));
+    }
   }
-  return { ...state, x, z, speed };
+  return { ...state, x, z, speed, impact };
 }

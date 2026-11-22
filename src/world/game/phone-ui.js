@@ -7,6 +7,8 @@
  * retrieved and settings are written to the save.
  */
 
+import { PAINTS } from '../garage.js';
+
 const ICONS = {
   contacts: '☰',
   messages: '✉',
@@ -620,6 +622,20 @@ function renderGarage({ data, act, nav }) {
           { class: 'w-phone-stats' },
           phoneStat('Condition', `${vehicle.condition}%`),
           phoneStat('Fuel', `${vehicle.fuel}%`),
+        ),
+        h(
+          'div',
+          { class: 'w-paint-row', role: 'group', 'aria-label': `${vehicle.name} paint` },
+          PAINTS.map((paint) =>
+            h('button', {
+              class: `w-paint ${vehicle.paint === paint.hex ? 'active' : ''}`,
+              type: 'button',
+              title: paint.label,
+              'aria-label': `Paint ${paint.label}`,
+              style: `background:${paint.hex}`,
+              onclick: () => act('paintVehicle', { id: vehicle.id, paint: paint.id }),
+            }),
+          ),
         ),
         h(
           'div',

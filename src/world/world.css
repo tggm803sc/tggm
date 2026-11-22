@@ -1502,7 +1502,9 @@ select {
 }
 
 .w-phone-shell {
-  width: min(420px, calc(100vw - 28px));
+  width: min(420px, 100%);
+  min-width: 0;
+  max-width: 100%;
   max-height: min(760px, calc(100vh - 40px));
   display: flex;
   flex-direction: column;
@@ -1566,8 +1568,11 @@ select {
 }
 
 .w-phone-content {
+  flex: 1 1 auto;
+  min-height: 0;
   padding: 16px;
   overflow: auto;
+  overscroll-behavior: contain;
 }
 
 .w-phone-content h3 {
@@ -3196,13 +3201,12 @@ select {
 }
 
 .w-phone-rail {
-  display: flex;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 4px;
   padding: 8px 10px 10px;
   border-bottom: 1px solid var(--line);
-  overflow-x: auto;
   scrollbar-width: none;
-  scroll-snap-type: x proximity;
 }
 
 .w-phone-rail::-webkit-scrollbar {
@@ -3210,12 +3214,12 @@ select {
 }
 
 .w-phone-tab {
-  flex: 0 0 auto;
+  width: 100%;
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 3px;
-  min-width: 56px;
+  min-width: 0;
   min-height: 46px;
   padding: 6px 6px 5px;
   border-radius: 11px;
@@ -3227,7 +3231,6 @@ select {
   text-transform: uppercase;
   cursor: pointer;
   position: relative;
-  scroll-snap-align: start;
   transition: background 0.14s ease, color 0.14s ease, transform 0.14s ease;
 }
 
@@ -3296,6 +3299,32 @@ select {
   display: flex;
   flex-direction: column;
   gap: 6px;
+}
+
+.w-paint-row {
+  display: flex;
+  gap: 7px;
+  flex-wrap: wrap;
+  padding: 4px 2px 2px;
+}
+
+.w-paint {
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.22);
+  cursor: pointer;
+}
+
+.w-paint.active {
+  border-color: var(--amber);
+  box-shadow: 0 0 0 2px rgba(245, 181, 68, 0.22);
+}
+
+.w-paint:focus-visible {
+  outline: 2px solid var(--amber);
+  outline-offset: 2px;
 }
 
 .w-phone-actions {
@@ -3782,10 +3811,38 @@ select {
   font-size: 12px;
 }
 
+/* Narrow phones: tighten the two-row rail and keep labels readable. */
+@media (max-width: 480px) {
+  .w-phone-rail {
+    gap: 3px;
+    padding: 7px 8px 9px;
+  }
+
+  .w-phone-tab {
+    min-height: 46px;
+    padding: 5px 2px 4px;
+    gap: 2px;
+    font-size: 8px;
+    letter-spacing: 0.02em;
+  }
+
+  .w-phone-tab .w-tab-label {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .w-phone-app {
+    padding: 12px 12px 16px;
+  }
+}
+
 /* Landscape phones and short windows: keep the phone usable, not scroll-hungry. */
 @media (max-height: 620px) {
   .w-phone-shell {
-    width: min(560px, calc(100vw - 24px));
+    width: min(560px, 100%);
+    /* The phone is wider than it is tall here, so the rail keeps two rows. */
     max-height: calc(100vh - 18px);
     border-radius: 22px;
   }
@@ -3822,7 +3879,6 @@ select {
 
 @media (max-width: 380px) {
   .w-phone-shell {
-    width: calc(100vw - 12px);
     border-radius: 20px;
   }
 

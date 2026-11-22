@@ -153,6 +153,7 @@ export function makeVan() {
   decal.rotation.y = Math.PI;
   group.add(decal);
   group.userData.body = body;
+  group.userData.paint = paint;
   return group;
 }
 

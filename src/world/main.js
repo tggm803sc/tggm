@@ -23,7 +23,7 @@ import {
 import { venueById } from './venues.js';
 import { applyDecision } from './day4-missions.js';
 import { applyCareerWork, applySideWork, careerWork } from './careers.js';
-import { activeVehicleId, addWear, applyRefuel, applyRepair, burnFuel } from './garage.js';
+import { activeVehicleId, addWear, applyRefuel, applyRepair, burnFuel, impactWear, paintVehicle } from './garage.js';
 import { levelForXp } from './avatar-config.js';
 import { createHud } from './game/hud.js';
 import { createSession } from './game/session.js';
@@ -329,6 +329,13 @@ function startGame(missionId) {
           } else {
             hud.showToast('That service is not available right now.', 3);
           }
+        } else if (action === 'paintVehicle') {
+          const result = paintVehicle(save, payload.id, payload.paint);
+          if (result) {
+            next = result.save;
+            session.setVehiclePaint(result.paint.hex);
+            hud.showToast(`Van painted ${result.paint.label.toLowerCase()}.`, 2.6);
+          }
         } else if (action === 'setting') {
           next = { ...save, settings: { ...(save.settings || {}), [payload.key]: payload.value } };
           if (payload.key === 'sound') audio.setMuted(!payload.value);
@@ -363,6 +370,23 @@ function startGame(missionId) {
         RUNTIME.save = next;
         persistSave();
         hud.setSave(next);
+        return next;
+      },
+      onImpact: ({ vehicleId, impact }) => {
+        // A hard collision dents the body. Severity scales with the speed lost.
+        const damage = impactWear(impact);
+        const next = addWear(RUNTIME.save, vehicleId, damage);
+        if (!next) return null;
+        RUNTIME.save = next;
+        persistSave();
+        hud.setSave(next);
+        const condition = (next.world?.garage?.vehicles || []).find((entry) => entry.id === vehicleId)?.condition ?? 100;
+        hud.showToast(
+          condition < 25
+            ? `Hard impact — bodywork at ${condition}%. Get it to a garage.`
+            : `Hard impact — bodywork lost ${damage}% condition.`,
+          2.8,
+        );
         return next;
       },
       onRelease: (payload) => {

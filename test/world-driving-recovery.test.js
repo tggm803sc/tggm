@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { createVehicleState, resolveObstacles, stepVehicle } from '../src/world/driving.js';
+import { createVehicleState, resolveObstacles, stepVehicle, VAN_SPEC } from '../src/world/driving.js';
 
 /** A wall east of the van, as the district buildings are. */
 const WALL = [{ minX: 23, maxX: 57, minZ: -84, maxZ: -38, tag: 'neon-room' }];
@@ -31,4 +31,38 @@ test('motion parallel to a wall is still damped by contact', () => {
   }
   assert.ok(van.x < 23, 'stays outside the wall');
   assert.ok(van.z > -60 && van.z < -40, 'still moving along the wall');
+});
+
+test('torque tapers into a cruise and coasting uses engine braking', () => {
+  const first = createVehicleState();
+  let early = stepVehicle(first, { throttle: 1 }, 1 / 60);
+  let cruise = createVehicleState();
+  for (let i = 0; i < 600; i += 1) cruise = stepVehicle(cruise, { throttle: 1 }, 1 / 60);
+  const atTop = stepVehicle(cruise, { throttle: 1 }, 1 / 60);
+  assert.ok(early.speed > 0.15, 'the van pulls off the line');
+  assert.ok(atTop.speed - cruise.speed < early.speed - first.speed, 'acceleration tapers near top speed');
+  assert.ok(atTop.speed <= VAN_SPEC.maxSpeed + 0.001, 'never exceeds the speed limit');
+
+  let coasting = { ...cruise };
+  const beforeCoast = coasting.speed;
+  for (let i = 0; i < 30; i += 1) coasting = stepVehicle(coasting, {}, 1 / 60);
+  assert.ok(coasting.speed < beforeCoast - 1.5, `coasting sheds speed (${beforeCoast} → ${coasting.speed})`);
+});
+
+test('brakes stop without reversing and low-speed steering is nimble', () => {
+  let van = createVehicleState({ speed: 12 });
+  for (let i = 0; i < 180; i += 1) van = stepVehicle(van, { brake: 1 }, 1 / 60);
+  assert.equal(van.speed, 0, 'the brake holds the van still');
+
+  const slow = stepVehicle(createVehicleState({ speed: 2 }), { steer: 1 }, 1 / 60);
+  const fast = stepVehicle(createVehicleState({ speed: 22 }), { steer: 1 }, 1 / 60);
+  assert.ok(Math.abs(slow.steer) > Math.abs(fast.steer), 'the wheel turns further at parking speed');
+});
+
+test('collision resolution reports the speed lost as impact', () => {
+  const wall = [{ minX: -2, maxX: 2, minZ: 4, maxZ: 8 }];
+  const hit = resolveObstacles({ x: 0.5, z: 4.5, speed: 10 }, wall, 1.2);
+  assert.ok(hit.impact > 3, `impact was ${hit.impact}`);
+  const clear = resolveObstacles({ x: 20, z: 20, speed: 10 }, wall, 1.2);
+  assert.equal(clear.impact, 0, 'no impact when nothing is touched');
 });

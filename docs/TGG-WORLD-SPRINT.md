@@ -475,19 +475,83 @@ the van teleported to the junction rather than driven there, because the cloud
 browser renders this scene at ~1–3 fps; fuel burn was driven for real. There is
 no Android device test — mobile layout is a browser viewport check only.
 
+## Paint customisation (complete)
+
+`src/world/garage.js` holds a fixed five-colour catalogue (Bone `#e6e2d6`,
+Midnight `#1f2a3a`, Marigold `#d58a2a`, Teal `#2f6f6a`, Oxblood `#6e2a2e`).
+Painting is free, validates the vehicle and colour id, never touches cash,
+condition, fuel or ownership, and persists as a hex string on the vehicle.
+`session.setVehiclePaint` recolours the van's painted body material immediately;
+the saved colour is reapplied on every spawn, including after a reload.
+
+Browser evidence (rebuilt preview): all five swatches set both the save and the
+live material to the same hex in order — `#e6e2d6`, `#1f2a3a`, `#d58a2a`,
+`#2f6f6a`, `#6e2a2e` — with the active ring following the selection and the
+toast naming the colour. Cash stayed $850, condition 100, fuel 82, one owned
+vehicle, `activeVehicleId` still `cargo-van`. Driving moved the van and kept
+Oxblood on the mesh; a full reload restored Oxblood from `tgg-world:saves:v1`
+and the Garage card showed its swatch active. No console errors.
+
+Tests: `test/world-garage.test.js` now covers the catalogue, free painting and
+refusal of unknown colours or vehicles.
+
+Limitations: paint is one body colour (no liveries, decals or per-panel work);
+the visual check reads the material hex and the browser render, not a calibrated
+screen capture. No Android device is available.
+
+## Phone layout on small screens (complete)
+
+The nine-tab rail is now a fixed five-column, two-row grid inside the phone
+shell at every width, so every section is on screen without a horizontal hunt.
+The shell is sized against its padded container (`min(420px, 100%)` plus
+`min-width: 0`) instead of raw `100vw`, which previously pushed the 360 px shell
+past the right edge.
+
+Measured with CDP device emulation (the cloud browser otherwise reports a
+440 px window): at 360×740, 390×844, 844×390 and 1280×800 the rail has zero
+horizontal overflow, all nine tabs sit inside the rail, the shell fits the
+viewport, and the document has no horizontal scroll. Touch targets are at least
+57×46 px at 360 px (46 px tall in landscape, raised to 50 px by the coarse-
+pointer rule on real touch devices). Every tab was clicked at 390 px and
+rendered its section (Contacts, Messages, Map, Missions, Jobs, Profile, Garage,
+Settings, Alerts); Profile shows Buffy, $850 and 14 reputation. Console clean.
+
+Limitations: viewport emulation, not a physical Android device.
+
+## Vehicle feel, damage and fuel (complete)
+
+`src/world/driving.js` now tapers torque near top speed, adds engine braking
+while coasting, stops the van cleanly on the brake without reversing it, speeds
+up low-speed steering for parking, and keeps speed-sensitive steering authority.
+`resolveObstacles` reports the speed a collision shed; a hard hit (≥4 m/s)
+costs 2–8 condition points through `impactWear` and shows a toast, with a
+critical-condition warning below 25%. Condition now affects handling: below 30%
+the van tops out at 18 m/s with weaker acceleration; at 0% it is limited to
+6 m/s and the HUD says to repair it. An empty tank cuts the throttle entirely
+and tells the player to call the vehicle in. Fuel burns at 0.015% per metre
+(~6.7 km per full tank) instead of 0.05% (2 km), banked every 20 m.
+
+Tests: 638/638 (`test/world-driving-recovery.test.js` adds torque taper,
+engine braking, braking, low-speed steering and collision-impact coverage;
+`test/world-garage.test.js` adds impact-to-wear and the new fuel rate). Build
+exit 0 (`world-ChHbqcIk.js` 360.99 kB / 123.28 kB gzip).
+
+Limitations: impact damage and the limp/wrecked profiles are covered by unit
+tests and the runtime code path, not by a scripted high-speed crash in the
+cloud browser (it renders this scene at ~1–3 fps). The van still cannot be
+towed from the world; recovery is the phone's retrieval/refuel flow.
+
 ## Backlog after Day 2
 
 Day 5 seven careers · Day 6 open-world/graphics pass with PC and Android
 profiles · Day 7 integration and final report. Then street racing, more
 districts, avatar customisation.
 
-Known gaps: venue interiors have no traffic (by design); the van has one owned
-vehicle and no paint/customisation; an empty tank or zero condition does not yet
-stop the engine or force a tow; career payoffs beyond cash, rank gates and side
-work (releases, venue ownership) are not built.
+Known gaps: venue interiors have no traffic (by design); one owned vehicle;
+career payoffs beyond cash, rank gates and side work (releases, venue ownership)
+are not built; there is no tow truck or fuel-can item.
 
 Next task: Day 6 — the open-world and graphics pass, with the PC and Android
-profiles, a traffic/van-handling polish run (the playtest's boxed-in van) and
-the remaining career payoffs (release and venue ownership hooks per track).
-Then street racing, crews and car meets; more NPC schedules; and the second
-ownable vehicle with paint customisation.
+profiles, the remaining career payoffs (release and venue ownership hooks per
+track), more traffic routes and a second ownable vehicle. Then street racing,
+crews and car meets; more NPC schedules.

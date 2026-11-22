@@ -4,11 +4,14 @@ import assert from 'node:assert/strict';
 import { createCareerSave } from '../src/world/save.js';
 import {
   GARAGE_MAX,
+  PAINTS,
   addWear,
   applyRefuel,
   applyRepair,
   burnFuel,
   garageVehicles,
+  impactWear,
+  paintVehicle,
   refuelQuote,
   repairQuote,
 } from '../src/world/garage.js';
@@ -86,15 +89,28 @@ test('service is refused when cash is short or the vehicle is unknown', () => {
   assert.equal(garageVehicles(broke)[0].fuel, 50);
 });
 
+test('painting uses the catalogue, costs nothing and refuses unknown colours', () => {
+  const save = baseSave();
+  const teal = PAINTS.find((entry) => entry.id === 'teal');
+  const result = paintVehicle(save, 'cargo-van', 'teal');
+  assert.ok(result);
+  assert.equal(result.paint.hex, teal.hex);
+  assert.equal(result.save.profile.cash, save.profile.cash, 'paint is free');
+  assert.equal(garageVehicles(result.save)[0].paint, teal.hex);
+  assert.equal(paintVehicle(save, 'cargo-van', 'chrome-plated'), null);
+  assert.equal(paintVehicle(save, 'missing-van', 'teal'), null);
+  assert.equal(garageVehicles(save)[0].paint, undefined, 'a refused paint leaves the save alone');
+});
+
 test('driving burns fuel, wear dents condition, and both clamp at zero', () => {
   const save = baseSave({ condition: 10, fuel: 5 });
   const burned = burnFuel(save, 'cargo-van', 40);
   assert.ok(burned);
-  assert.equal(garageVehicles(burned)[0].fuel, 3, '40 m at 0.05% per metre');
+  assert.equal(garageVehicles(burned)[0].fuel, 4.4, '40 m at 0.015% per metre');
   const worn = addWear(burned, 'cargo-van', 4);
   assert.ok(worn);
   assert.equal(garageVehicles(worn)[0].condition, 6);
-  assert.equal(garageVehicles(worn)[0].fuel, 3, 'wear does not burn fuel');
+  assert.equal(garageVehicles(worn)[0].fuel, 4.4, 'wear does not burn fuel');
 
   const empty = burnFuel(baseSave({ fuel: 0.2 }), 'cargo-van', 100);
   assert.equal(garageVehicles(empty)[0].fuel, 0, 'fuel never goes negative');
@@ -102,4 +118,15 @@ test('driving burns fuel, wear dents condition, and both clamp at zero', () => {
   assert.equal(garageVehicles(broken)[0].condition, 0, 'condition never goes negative');
   assert.equal(burnFuel(save, 'cargo-van', 0), null, 'standing still does not burn fuel');
   assert.equal(addWear(save, 'cargo-van', 0), null, 'no point of wear is no change');
+});
+
+test('collision severity maps to a bounded, meaningful repair bill', () => {
+  assert.equal(impactWear(4), 2, 'the smallest hard hit still dents');
+  assert.equal(impactWear(10), 5);
+  assert.equal(impactWear(40), 8, 'a full-speed hit cannot total the van in one frame');
+  assert.equal(impactWear(0), 2, 'near-zero impacts are clamped to the minimum');
+  const save = baseSave({ condition: GARAGE_MAX, cash: 1000 });
+  const hit = addWear(save, 'cargo-van', impactWear(40));
+  assert.equal(garageVehicles(hit)[0].condition, 92);
+  assert.equal(repairQuote(garageVehicles(hit)[0]), 48, '8 points at $6');
 });

@@ -383,6 +383,7 @@ export function garageVehicles(save) {
     : [{ id: 'cargo-van', name: 'Meridian Cargo Van', plate: 'TGG 808', condition: 100, fuel: 82 }];
   return vehicles.map((vehicle) => ({
     ...vehicle,
+    paint: vehicle.paint || '#e6e2d6',
     repairCost: repairQuote(vehicle),
     refuelCost: refuelQuote(vehicle),
   }));

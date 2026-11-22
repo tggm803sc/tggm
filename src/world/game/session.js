@@ -40,7 +40,7 @@ import { DISTRICT_BOUNDS } from '../data/district.js';
 import { animateAvatar, castAvatarConfig, makeAvatar, makeVan } from './meshes.js';
 import { mountSequencer } from './sequencer.js';
 import { ringPrompt } from './venue-prompt.js';
-import { createVehicleState, resolveObstacles, speedKmh, stepVehicle, withinRadius, clampToBounds } from '../driving.js';
+import { VAN_SPEC, createVehicleState, resolveObstacles, speedKmh, stepVehicle, withinRadius, clampToBounds } from '../driving.js';
 import { createMissionRun, currentStep, dispatchMissionEvent, objectiveProgress } from '../mission-state.js';
 import { missionById, sceneById, MISSIONS } from '../data/story.js';
 import { characterById, CHARACTERS } from '../data/cast.js';
@@ -86,6 +86,8 @@ export function createSession({ container, hud, audio, save, callbacks = {} }) {
   let vanMesh = null;
   let vanState = createVehicleState();
   let vanDistance = 0;
+  let collisionCooldown = 0;
+  let driveWarningShown = false;
   let npcs = [];
   let mode = 'foot';
   let orbitYaw = 0;
@@ -343,6 +345,16 @@ export function createSession({ container, hud, audio, save, callbacks = {} }) {
     });
     engine.scene.add(vanMesh);
     vanState = createVehicleState({ x: position.x, z: position.z, heading: position.heading });
+    applyVehiclePaint();
+  }
+
+  function applyVehiclePaint() {
+    if (!vanMesh?.userData?.paint) return;
+    const vehicles = save?.world?.garage?.vehicles || [];
+    const activeId = save?.world?.garage?.activeVehicleId || vehicles[0]?.id;
+    const vehicle = vehicles.find((entry) => entry.id === activeId) || vehicles[0];
+    const paint = vehicle?.paint || '#e6e2d6';
+    vanMesh.userData.paint.color.set(paint);
   }
 
   /**
@@ -1349,20 +1361,51 @@ export function createSession({ container, hud, audio, save, callbacks = {} }) {
     const fromZ = vanState.z;
     const input = inputVector();
     const handbrake = keys.has(' ') || hud.touchState.brake || keys.has('space');
+    collisionCooldown = Math.max(0, collisionCooldown - delta);
+    const activeVehicle = garageVehicles(save).find((entry) => entry.id === activeVehicleId(save));
+    const dry = activeVehicle ? Number(activeVehicle.fuel) <= 0 : false;
+    const wrecked = activeVehicle ? Number(activeVehicle.condition) <= 0 : false;
+    // A damaged van limps; a wrecked one barely moves. An empty tank cuts the
+    // engine entirely, so fuel and condition are real gameplay state.
+    const wornSpec = wrecked
+      ? { ...VAN_SPEC, maxSpeed: 6, acceleration: 3 }
+      : activeVehicle && Number(activeVehicle.condition) < 30
+        ? { ...VAN_SPEC, maxSpeed: 18, acceleration: 8.5 }
+        : VAN_SPEC;
+    if ((dry || wrecked) && !driveWarningShown) {
+      driveWarningShown = true;
+      hud.showToast(
+        dry ? 'Out of fuel — the van will not start. Call it in from the phone.' : 'The van is wrecked. Repair it before driving.',
+        3.2,
+      );
+    } else if (!dry && !wrecked) {
+      driveWarningShown = false;
+    }
     const next = stepVehicle(
       vanState,
       {
-        throttle: mode === 'vehicle' ? input.y : 0,
+        throttle: mode === 'vehicle' && !dry && !wrecked ? input.y : 0,
         // Screen-left steering is +heading in a camera looking down +z.
         steer: -input.x,
         brake: handbrake ? 1 : 0,
         handbrake: false,
       },
       delta,
+      wornSpec,
     );
     // Traffic is solid to the cargo van as well as to the player on foot.
     const trafficBoxes = traffic?.obstacleBoxes?.() || [];
     const resolved = resolveObstacles(next, [...sceneInfo.colliders, ...trafficBoxes], VAN_RADIUS);
+    // A hard hit at speed is real damage, not just a stop. Rate-limit it so one
+    // wall scrape cannot shred the whole body in a single second.
+    if (resolved.impact >= 4 && collisionCooldown <= 0) {
+      collisionCooldown = 1.4;
+      const updated = callbacks.onImpact?.({ vehicleId: activeVehicleId(save), impact: resolved.impact });
+      if (updated) {
+        save = updated;
+        hud.setSave(save);
+      }
+    }
     const bounded = clampToBounds(resolved, sceneInfo.bounds);
     vanDistance += Math.hypot(bounded.x - fromX, bounded.z - fromZ);
     vanState = bounded;
@@ -2082,6 +2125,11 @@ export function createSession({ container, hud, audio, save, callbacks = {} }) {
     debugDispatch(type, payload = {}) {
       return dispatch({ type, ...payload });
     },
+    setVehiclePaint(paint) {
+      if (!vanMesh?.userData?.paint || !/^#[0-9a-f]{6}$/i.test(paint)) return false;
+      vanMesh.userData.paint.color.set(paint);
+      return true;
+    },
     /** Park the cargo van somewhere: used to test drive objectives without a long run. */
     debugSetVan(x, z, heading = vanState?.heading || 0) {
       if (!vanState) return null;
@@ -2150,6 +2198,7 @@ export function createSession({ container, hud, audio, save, callbacks = {} }) {
           z: Number(vanState.z.toFixed(2)),
           heading: Number(vanState.heading.toFixed(3)),
           speed: Number(vanState.speed.toFixed(2)),
+          paint: vanMesh?.userData?.paint ? `#${vanMesh.userData.paint.color.getHexString()}` : null,
         },
         traffic: traffic?.count || null,
         trafficHits,

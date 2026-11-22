@@ -6,10 +6,20 @@
  * either back. Pure save math: the phone renders quotes, `main.js` persists.
  */
 
+export const PAINTS = [
+  { id: 'bone', label: 'Bone', hex: '#e6e2d6' },
+  { id: 'midnight', label: 'Midnight', hex: '#1f2a3a' },
+  { id: 'marigold', label: 'Marigold', hex: '#d58a2a' },
+  { id: 'teal', label: 'Teal', hex: '#2f6f6a' },
+  { id: 'oxblood', label: 'Oxblood', hex: '#6e2a2e' },
+];
+
 export const GARAGE_MAX = 100;
 export const REPAIR_COST_PER_POINT = 6;
 export const FUEL_COST_PER_POINT = 4;
-export const FUEL_PER_METER = 0.05;
+// 0.015% per metre gives a ~6.7 km range on a full 100-point tank: enough for
+// several city jobs, short enough that refuelling stays part of the loop.
+export const FUEL_PER_METER = 0.015;
 
 const clamp = (value) => Math.max(0, Math.min(GARAGE_MAX, Math.round(value * 10) / 10));
 
@@ -70,6 +80,15 @@ export function applyRefuel(save, vehicleId, at = Date.now()) {
   return next ? { save: next, cost, line: `${vehicle.name} refuelled · -$${cost}` } : null;
 }
 
+/** Paint a vehicle from the fixed catalogue. Painting is free and never changes cash. */
+export function paintVehicle(save, vehicleId, paintId, at = Date.now()) {
+  const paint = PAINTS.find((entry) => entry.id === paintId);
+  const vehicle = garageVehicles(save).find((entry) => entry.id === vehicleId);
+  if (!paint || !vehicle) return null;
+  const next = withVehicle(save, vehicleId, (entry) => ({ ...entry, paint: paint.hex }), { at });
+  return next ? { save: next, paint } : null;
+}
+
 /** Burn fuel for distance driven. Returns the save only when the meter moved. */
 export function burnFuel(save, vehicleId, meters, at = Date.now()) {
   if (!(meters > 0)) return null;
@@ -78,6 +97,11 @@ export function burnFuel(save, vehicleId, meters, at = Date.now()) {
   const fuel = clamp((Number(vehicle.fuel) || 0) - meters * FUEL_PER_METER);
   if (fuel === vehicle.fuel) return null;
   return withVehicle(save, vehicleId, (entry) => ({ ...entry, fuel }), { at });
+}
+
+/** Condition lost in a hard collision. Scales with the speed the impact shed. */
+export function impactWear(impact) {
+  return Math.min(8, Math.max(2, Math.round((Number(impact) || 0) / 2)));
 }
 
 /** Wear from a traffic hit or violation. Returns the save only when condition moved. */
