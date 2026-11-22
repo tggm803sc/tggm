@@ -96,7 +96,7 @@ export const DAY4_MISSIONS = [
     title: 'Crown Offer',
     venueId: 'the-vault',
     sceneId: 'scene-venue-the-vault',
-    giverId: 'deuce-hamilton',
+    giverId: 'rome-castellanos',
     logline: 'Three albums, no masters, one option. Rome has the paper and Maya has opinions.',
     beats: [
       {
@@ -164,7 +164,7 @@ export const DAY4_MISSIONS = [
     title: 'The Vault Set',
     venueId: 'the-vault',
     sceneId: 'scene-venue-the-vault',
-    giverId: 'skye-adeyemi',
+    giverId: 'rome-castellanos',
     logline: 'Rome wants a night that trends. Skye wants a night that matters. You are the set.',
     beats: [
       {
@@ -227,8 +227,8 @@ export const DAY4_MISSIONS = [
     title: 'Harborline Money',
     venueId: 'the-current',
     sceneId: 'scene-venue-the-current',
-    giverId: 'ade-okonkwo',
-    logline: 'Ade Okonkwo offers a venue and a number. The number is the problem.',
+    giverId: 'skye-adeyemi',
+    logline: 'Ade sends Harborline’s number to The Current. Skye has the paper, and the number is the problem.',
     beats: [
       {
         objectiveId: 'tour-pier',
@@ -545,12 +545,12 @@ export const DAY4_MISSIONS = [
         event: 'dialogue-complete',
         kind: 'talk',
         point: 'host',
-        speakerId: 'skye-adeyemi',
-        prompt: 'Press E to take the call-in',
-        away: 'Skye is holding line two',
+        speakerId: 'zara-kade',
+        prompt: 'Press E to take the call-in with Zara',
+        away: 'Zara is holding line two',
         lines: [
-          LINE('skye-adeyemi', 'Voss is on line two. He says he is a listener. He is never just a listener.'),
-          LINE('skye-adeyemi', 'You can name him, duck him, or take him apart on air. The switchboard is recording either way.'),
+          LINE('zara-kade', 'Voss is on line two. He says he is a listener. He is never just a listener.'),
+          LINE('zara-kade', 'You can name him, duck him, or take him apart on air. The switchboard is recording either way.'),
         ],
         branch: {
           prompt: 'How do you handle Voss on air?',
@@ -564,7 +564,7 @@ export const DAY4_MISSIONS = [
             {
               id: 'duck-voss',
               label: 'Duck the call',
-              response: 'You drop the line and play the record. Skye raises one eyebrow, which is a review.',
+              response: 'You drop the line and play the record. Zara raises one eyebrow, which is a review.',
               effects: { cash: 0, reputation: 2, xp: 70, flag: 'voss-ducked', note: 'Ducked the call: +2 reputation' },
             },
             {

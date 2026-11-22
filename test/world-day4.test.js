@@ -175,3 +175,11 @@ test('every indoor beat mission plays in the room it names', () => {
     assert.equal(story.implementation?.venue, day4.venueId, `${day4.id} story venue matches`);
   });
 });
+
+test('every host beat is spoken by the mission giver booked into the room', () => {
+  DAY4_MISSIONS.filter((day4) => day4.venueId).forEach((day4) => {
+    day4.beats.filter((beat) => beat.kind === 'talk' && beat.point === 'host').forEach((beat) => {
+      assert.equal(beat.speakerId, day4.giverId, `${day4.id}/${beat.objectiveId} speaker must be the giver`);
+    });
+  });
+});

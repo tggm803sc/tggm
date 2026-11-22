@@ -25,6 +25,7 @@ Branch: `tgg-world/phase-3` · No push, deploy or release in this sprint.
 | (this batch) | Garage service: paid repair/refuel, fuel burn from driving and condition wear from fines, mobile service buttons, garage tests. 633 suite, build green. |
 | (this batch) | Review fix: reviewer release is ownership-aware. Expansion: Harborline and West Depot enterable, two hosts, two sidewalk routes, three more playable missions and depot career work. 731 suite, build green. |
 | (this batch) | Venue/host correction: Meridian Sound plays at The Neon Room with Marisol booked as host; Signature books Maya into the Harborline boardroom. Room-scene and story-venue consistency test. 732 suite, build green. |
+| (this batch) | Host-booking audit: all indoor host beats now spoken by the mission giver booked into the room; Crown Offer and The Vault Set giver Rome, Harborline Money giver Skye, Live at The Current host Zara. Host-speaker/giver regression test, three browser replays. 733 suite, build green. |
 
 ## Day 1 — City traffic system (complete)
 
@@ -915,6 +916,55 @@ reputation, +700 XP; career $1,100 / 76 reputation / 1,000 XP; decision
 Verification: `npm test` → **732/732**; focused day-4/venue/production/district/
 phone/careers tests → **72/72**; `npm run build` → exit 0
 (`world-DnDrNKUL.js` 595.09 kB / 191.44 kB gzip).
+
+**Host-booking audit (indoor beat missions).** Once `roomHost` began booking
+the mission giver into the venue, every indoor `talk` beat at `host` was audited
+against both the mission giver and the NPC now standing at the host point. Four
+mismatches were found and fixed:
+
+- **Crown Offer (`m2-01`)** — Vault host Rome spoke, but the giver was Deuce.
+  Giver and story giver are now Rome; the story location is The Vault, and the
+  logline keeps Deuce as the person who wrote Crown's paper.
+- **The Vault Set (`m2-02`)** — Rome spoke; the giver was Skye. Giver and story
+  giver are now Rome.
+- **Harborline Money (`m2-03`)** — Current host Skye spoke; the giver was Ade.
+  Giver and story giver are now Skye, the story location is Studio Row (The
+  Current), and the logline says Ade sends the number to The Current.
+- **Live at The Current (`m3-02`)** — the giver was Zara, but Skye held the host
+  beat. The host lines, away text, prompt and the duck-Voss reaction now all
+  name Zara.
+
+First Drop, Depot Session, The Split, Meridian Sound and Signature already
+agreed. A new regression test asserts every indoor host beat's `speakerId`
+equals its mission's `giverId`, so a later staging edit cannot silently give the
+lines to a different NPC.
+
+**Browser evidence (host-booking replay).** Continued the `Host Check` career
+and replayed the three previously verified missions through the real UI:
+
+- **Depot Session** — scene `scene-venue-west-depot`, **NIA BELLAMY** spoke at
+  the freight door. Chose **Put the crew on the record**; card $1,400, +14
+  reputation, +380 XP, decision bonus +$300 / +8 reputation; career $14,300 /
+  181 / 3,020.
+- **The Split** — scene `scene-venue-neon-room`, **NIA BELLAMY** spoke at both
+  the opening and the split sheet. Chose **Split it even**; card $2,500, +25
+  reputation, +600 XP, decision bonus +$800 / +10 reputation; career $17,600 /
+  216 / 3,740.
+- **Live at The Current** — scene `scene-venue-the-current`; the sequencer read
+  **Play it for Zara**, and **ZARA KADE** (not Skye) spoke at the host point.
+  Chose **Name him**; card $1,200, +30 reputation, +650 XP, decision bonus
+  +$400 / +8 reputation; career $19,200 / 254 / 4,490.
+- **Reload** — the menu restored all three missions as Replay, and storage kept
+  $19,200 / 254 / 4,490, five completion ids and five `paid: true` decisions.
+- The cloud tab was backgrounded during the first start; Chrome paused
+  `requestAnimationFrame` (0 fps, no prompt) until the tab was brought to the
+  front. After focus the scene ran at 14 fps / 73.8 ms in software rendering —
+  VM measurement, not a physical-device claim.
+- No JavaScript console errors.
+
+Verification: `node --test` → **733/733**; focused day-4/venue/production/
+expansion/district tests → **44/44**; `npm run build` → exit 0
+(`world-DA4-fpv0.js` 595.15 kB / 191.44 kB gzip).
 
 Still queued from the wider sprint: two additional enterable businesses with
 named schedules and paid work; vehicle handling/traffic/customisation; lighting,
