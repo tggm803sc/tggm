@@ -15,7 +15,7 @@ import { fileURLToPath } from 'node:url';
 import { randomBytes } from 'node:crypto';
 import { buildPlan, titleFromBrief } from './src/builder/planner.js';
 import { createQueue, finishTask, nextReadyTask, recordBrowserCheck, startTask, taskProgress } from './src/builder/queue.js';
-import { projectTypeById, qualityById } from './src/builder/catalog.js';
+import { qualityById } from './src/builder/catalog.js';
 
 const ROOT = fileURLToPath(new URL('.', import.meta.url));
 const WORKSPACES = join(ROOT, 'builder-workspaces');
@@ -520,8 +520,6 @@ async function stepProject(id) {
   }
   const finished = finishTask(meta.queue, task.id, { status: result.status, output: result.output, error: result.error, data: result.data || null });
   meta.queue = finished.queue;
-  if (task.id === 'tests' && result.data) meta.queue.tests = result.data;
-  if (task.id === 'build' && result.data) meta.queue.build = result.data;
   if (task.id === 'commit' && result.data) {
     meta.queue.commits = [{ hash: result.data.hash, clean: result.data.clean, at: Date.now(), message: 'Auto Builder: completed generated project' }, ...(meta.queue.commits || [])];
     if (result.data.report) meta.queue.report = { path: 'REPORT.md', body: result.data.report };

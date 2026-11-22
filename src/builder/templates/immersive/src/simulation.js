@@ -17,7 +17,7 @@ export function eventModifiers(world) {
     traffic: event.id === 'rush-hour' ? 1.8 : event.id === 'late-set' ? 0.35 : 1,
     crowd: event.id === 'night-market' ? 1.7 : night > 0.6 ? 0.7 : 1,
     glow: Math.min(1, night * 1.2 + rain * 0.2),
-    audio: event.id === 'late-set' ? 0.42 : event.id === 'night-market' ? 0.8 : 0.62,
+    audio: event.audio,
     next: EVENTS[(EVENTS.findIndex((entry) => entry.id === event.id) + 1) % EVENTS.length],
   };
 }

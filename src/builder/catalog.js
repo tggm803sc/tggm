@@ -21,20 +21,6 @@ export const PROJECT_TYPES = Object.freeze([
   { id: 'interactive', label: 'Interactive entertainment', family: 'immersive', dimensions: ['3d', '4d'], tech: 'Three.js + interaction', keywords: ['interactive', 'experience', 'installation', 'attraction'] },
 ]);
 
-export const BUILD_MODES = Object.freeze([
-  { id: 'new', label: 'New project', icon: '+', copy: 'Create an isolated project from a brief.' },
-  { id: 'existing', label: 'Existing project', icon: '◷', copy: 'Inspect and continue a saved workspace.' },
-  { id: 'repair', label: 'Repair project', icon: '!', copy: 'Diagnose failures, repair safely and rerun checks.' },
-  { id: 'expand', label: 'Expand project', icon: '⌗', copy: 'Add features while preserving existing files and checks.' },
-  { id: 'clone', label: 'Clone template', icon: '⧉', copy: 'Create a new independent project from a template.' },
-]);
-
-export const DIMENSIONS = Object.freeze([
-  { id: '2d', label: '2D', copy: 'Interfaces, canvas games, APIs and media.' },
-  { id: '3d', label: '3D', copy: 'Real-time WebGL worlds, characters and objects.' },
-  { id: '4d', label: '4D', copy: 'Time-responsive, interactive 3D simulation.' },
-]);
-
 export const DEVICE_TARGETS = Object.freeze([
   { id: 'auto', label: 'Auto-detect', copy: 'Choose from browser capabilities.' },
   { id: 'android', label: 'Android phone', copy: 'Touch controls, mobile performance mode.' },
@@ -84,8 +70,6 @@ export const SPATIAL_ROLES = Object.freeze([
   { id: 'device', role: 'Device optimization', specialistId: 'performance-engineer', duties: ['quality profiles', 'frame budget', 'capability fallback'] },
   { id: 'qa', role: '3D / 4D quality assurance', specialistId: 'qa-engineer', duties: ['scene checks', 'time-response checks', 'interaction checks'] },
 ]);
-
-export const TEMPLATE_FAMILIES = Object.freeze(['immersive', 'canvas', 'web', 'api', 'branding', 'media']);
 
 export function projectTypeById(id) {
   return PROJECT_TYPES.find((entry) => entry.id === id) || null;
@@ -144,7 +128,7 @@ export function profileReport({ deviceId = 'auto', qualityId = 'balanced', profi
     { id: 'webgl', label: 'WebGL renderer', pass: profile.webgl2 !== false, detail: profile.webgl2 === false ? 'Blocked: WebGL is unavailable.' : profile.renderer || 'WebGL available' },
     { id: 'touch', label: 'Touch controls', pass: deviceId !== 'android' && deviceId !== 'tablet' ? true : profile.touch !== false, detail: profile.touch === false && (deviceId === 'android' || deviceId === 'tablet') ? 'Blocked: touch input not detected.' : 'Keyboard, touch and pointer fallbacks enabled.' },
     { id: 'xr', label: 'VR / AR', pass: deviceId !== 'vr' && deviceId !== 'ar' ? true : profile.xr === true, detail: profile.xr ? 'WebXR capability detected.' : 'Optional WebXR not requested or not available.' },
-    { id: '4d', label: 'Time-responsive 4D systems', pass: dimension !== '4d' || true, detail: dimension === '4d' ? 'Clock, weather and interactive event simulation enabled.' : 'Not requested for this project.' },
+    { id: '4d', label: 'Time-responsive 4D systems', pass: true, detail: dimension === '4d' ? 'Clock, weather and interactive event simulation enabled.' : 'Not requested for this project.' },
   ];
   return {
     device: device.id,

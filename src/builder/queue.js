@@ -7,7 +7,6 @@
  */
 
 export const QUEUE_VERSION = 1;
-export const TERMINAL = new Set(['passed', 'blocked', 'failed']);
 
 export function createQueue(plan, { now = Date.now() } = {}) {
   const tasks = Object.fromEntries(
@@ -147,21 +146,6 @@ export function finishTask(queue, taskId, { status = 'passed', output = '', erro
   return { ok: true, queue: next, task };
 }
 
-export function retryTask(queue, taskId, { now = Date.now(), note = '' } = {}) {
-  const next = cloneQueue(queue);
-  const task = next.tasks[taskId];
-  if (!task) return { ok: false, queue, message: `Unknown task ${taskId}.` };
-  task.status = 'queued';
-  task.error = '';
-  task.output = note;
-  task.endedAt = null;
-  next.status = 'running';
-  next.updatedAt = now;
-  next.events.unshift({ at: now, kind: 'task-retry', taskId, message: note || `Retrying ${task.title}` });
-  next.events = next.events.slice(0, 120);
-  return { ok: true, queue: next, task };
-}
-
 export function recordBrowserCheck(queue, { ready, webgl, fps, quality, blocked = [], now = Date.now() }) {
   const next = cloneQueue(queue);
   next.preview = {
@@ -193,46 +177,4 @@ export function recordBrowserCheck(queue, { ready, webgl, fps, quality, blocked 
   else if (queueComplete(next)) next.status = 'complete';
   else next.status = 'running';
   return next;
-}
-
-export function addApproval(queue, entry) {
-  const next = cloneQueue(queue);
-  next.approvals.unshift({ ...entry, at: entry.at || Date.now() });
-  next.approvals = next.approvals.slice(0, 30);
-  return next;
-}
-
-export function storageSnapshot(queue) {
-  return JSON.stringify(queue);
-}
-
-export function saveQueue(queue, storage, key = 'tgg-builder-queue-v1') {
-  if (!storage?.setItem) return { ok: false, message: 'Storage unavailable.' };
-  try {
-    storage.setItem(key, storageSnapshot(queue));
-    return { ok: true };
-  } catch (error) {
-    return { ok: false, message: String(error?.message || error) };
-  }
-}
-
-export function loadQueue(storage, key = 'tgg-builder-queue-v1') {
-  if (!storage?.getItem) return null;
-  try {
-    const raw = storage.getItem(key);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw);
-    if (parsed?.version !== QUEUE_VERSION || !parsed.plan || !parsed.tasks) return null;
-    return parsed;
-  } catch {
-    return null;
-  }
-}
-
-export function clearQueue(storage, key = 'tgg-builder-queue-v1') {
-  try {
-    storage?.removeItem?.(key);
-  } catch {
-    // storage can be unavailable
-  }
 }

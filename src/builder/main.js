@@ -2,7 +2,6 @@ import './builder.css';
 import {
   AUTO_MODES,
   DEVICE_TARGETS,
-  DIMENSIONS,
   PROJECT_TYPES,
   QUALITY_PROFILES,
   defaultQualityFor,

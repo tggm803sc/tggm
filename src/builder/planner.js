@@ -38,7 +38,8 @@ export function slugFromBrief(brief = '') {
 }
 
 export function projectTypeForBrief(brief = '', requested = null) {
-  if (requested && projectTypeById(requested)) return projectTypeById(requested);
+  const requestedType = projectTypeById(requested);
+  if (requestedType) return requestedType;
   const text = String(brief).toLowerCase();
   let best = PROJECT_TYPES[0];
   let score = -1;
@@ -100,7 +101,7 @@ function ownerFor(assignment, preferred, fallback = 'delivery-lead') {
   return member?.id || team.find((entry) => entry.id === fallback)?.id || team[0]?.id || fallback;
 }
 
-function fileOwnership(dimension, family) {
+function fileOwnership(family) {
   const common = {
     'preview.html': 'frontend-engineer',
     'src/main.js': 'frontend-engineer',
@@ -161,12 +162,11 @@ export function buildPlan({
   const requirements = requirementsFor({ brief: cleanBrief, dimension: dim, projectTypeId: type.id, deviceId });
   const specialistBrief = `${cleanBrief} ${type.label} ${dim} ${requirements.map((entry) => entry.label).join(' ')} implementation tests independent review`;
   const assignment = assignTeam(specialistBrief, { maxTeam: 5 });
-  const spatialRoles = SPATIAL_ROLES.map((role) => ({
-    ...role,
-    specialist: specialistById(role.specialistId),
-    owner: specialistById(role.specialistId)?.name || role.specialistId,
-  }));
-  const files = fileOwnership(dim, type.family);
+  const spatialRoles = SPATIAL_ROLES.map((role) => {
+    const specialist = specialistById(role.specialistId);
+    return { ...role, specialist, owner: specialist?.name || role.specialistId };
+  });
+  const files = fileOwnership(type.family);
   const owners = {
     product: ownerFor(assignment, 'product-strategist', 'delivery-lead'),
     architecture: ownerFor(assignment, 'systems-architect', 'delivery-lead'),

@@ -15,11 +15,11 @@ export const QUALITY_SETTINGS = Object.freeze({
 export const WEATHER_SEQUENCE = Object.freeze(['clear', 'clouds', 'rain', 'storm', 'rain', 'clouds']);
 
 export const EVENTS = Object.freeze([
-  { id: 'first-light', at: 6, label: 'First light', copy: 'The city changes shift and the streets fill.' },
-  { id: 'rush-hour', at: 8.5, label: 'Rush hour', copy: 'Traffic density rises and the crossings tighten.' },
-  { id: 'golden-hour', at: 18, label: 'Golden hour', copy: 'Low sun, long shadows and warmer windows.' },
-  { id: 'night-market', at: 21, label: 'Night market', copy: 'Street lights, music and a denser crowd.' },
-  { id: 'late-set', at: 1, label: 'Late set', copy: 'The city thins out and the audio bed opens up.' },
+  { id: 'first-light', at: 6, label: 'First light', copy: 'The city changes shift and the streets fill.', audio: 0.4 },
+  { id: 'rush-hour', at: 8.5, label: 'Rush hour', copy: 'Traffic density rises and the crossings tighten.', audio: 0.62 },
+  { id: 'golden-hour', at: 18, label: 'Golden hour', copy: 'Low sun, long shadows and warmer windows.', audio: 0.7 },
+  { id: 'night-market', at: 21, label: 'Night market', copy: 'Street lights, music and a denser crowd.', audio: 0.8 },
+  { id: 'late-set', at: 1, label: 'Late set', copy: 'The city thins out and the audio bed opens up.', audio: 0.42 },
 ]);
 
 export function createWorld(seed = 1) {

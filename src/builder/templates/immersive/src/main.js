@@ -113,8 +113,9 @@ function updateAudioListener(state) {
   set(listener.upX, 0);
   set(listener.upY, 1);
   set(listener.upZ, 0);
+  const level = Number.isFinite(state.event.audio) ? state.event.audio : 0.62;
   audio.sources.forEach((source, index) => {
-    source.gain.gain.value = (0.03 + state.event.audio * 0.035) / (index + 1);
+    source.gain.gain.value = (0.03 + level * 0.035) / (index + 1);
   });
 }
 

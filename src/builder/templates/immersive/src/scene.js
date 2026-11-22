@@ -237,9 +237,9 @@ export function createExperience(canvas, { quality = 'balanced', seed = 1, onSta
   let firstPerson = false;
   let timeSpeed = quality === 'immersive' ? 2 : 1;
   let qualityId = quality;
-  let frames = 0;
+  let renderFrames = 0;
   let fps = 0;
-  let fpsTimer = 0;
+  let fpsElapsed = 0;
   let stateTimer = 0;
   let last = performance.now();
   let running = true;
@@ -441,14 +441,6 @@ export function createExperience(canvas, { quality = 'balanced', seed = 1, onSta
       camera.lookAt(target);
     }
 
-    frames += 1;
-    fpsTimer += delta;
-    if (fpsTimer >= 1) {
-      fps = frames / fpsTimer;
-      frames = 0;
-      fpsTimer = 0;
-      window.parent?.postMessage({ type: 'builder:perf', fps, quality: qualityId, time: world.time, weather: world.weather }, '*');
-    }
     stateTimer += delta;
     if (stateTimer >= 0.25) {
       stateTimer = 0;
@@ -458,10 +450,25 @@ export function createExperience(canvas, { quality = 'balanced', seed = 1, onSta
 
   function loop(now) {
     if (!running) return;
-    const delta = Math.min(0.05, Math.max(0.001, (now - last) / 1000));
+    // Catch up simulation time in bounded fixed steps. Slow or throttled frames
+    // must not slow the clock, weather or player movement to a crawl.
+    const elapsed = Math.min(1, Math.max(0.001, (now - last) / 1000));
     last = now;
-    update(delta);
+    let remaining = elapsed;
+    while (remaining > 0) {
+      const step = Math.min(0.05, remaining);
+      update(step);
+      remaining -= step;
+    }
     renderer.render(scene, camera);
+    renderFrames += 1;
+    fpsElapsed += elapsed;
+    if (fpsElapsed >= 1) {
+      fps = renderFrames / fpsElapsed;
+      renderFrames = 0;
+      fpsElapsed = 0;
+      window.parent?.postMessage({ type: 'builder:perf', fps, quality: qualityId, time: world.time, weather: world.weather }, '*');
+    }
     requestAnimationFrame(loop);
   }
 
