@@ -4045,6 +4045,121 @@ body[data-world-display="tv"] .w-hud {
   justify-self: start;
 }
 
+.w-career-loop {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  margin: 8px 0 12px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.025);
+}
+
+.w-loop-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.w-loop-head strong {
+  font-size: 11px;
+  line-height: 1.35;
+}
+
+.w-loop-head em {
+  flex: 0 0 auto;
+  color: #ffc458;
+  font-size: 9px;
+  font-style: normal;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.w-loop-gigs {
+  display: grid;
+  gap: 6px;
+}
+
+.w-loop-gig {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 9px;
+  border-left: 2px solid rgba(255, 255, 255, 0.14);
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.w-loop-gig.available {
+  border-left-color: var(--mint);
+}
+
+.w-loop-gig.complete {
+  border-left-color: #ffc458;
+}
+
+.w-loop-gig.locked,
+.w-loop-gig.closed,
+.w-loop-gig.done {
+  opacity: 0.62;
+}
+
+.w-loop-gig > span:first-child {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.w-loop-gig strong {
+  font-size: 10.5px;
+}
+
+.w-loop-gig .w-btn {
+  min-height: 28px;
+  padding: 3px 9px;
+  font-size: 9px;
+}
+
+.w-loop-milestones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.w-loop-milestone {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 7px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 999px;
+  color: var(--muted);
+  font-size: 8.5px;
+}
+
+.w-loop-milestone.ready {
+  border-color: rgba(255, 196, 88, 0.35);
+  color: #ffc458;
+}
+
+.w-loop-milestone.claimed {
+  border-color: rgba(124, 246, 201, 0.35);
+  color: var(--mint);
+}
+
+.w-loop-milestone strong {
+  font-size: 9px;
+}
+
+.w-loop-milestone em {
+  font-style: normal;
+  opacity: 0.65;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
 .w-job-row,
 .w-mission-row {
   display: flex;

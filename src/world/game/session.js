@@ -24,7 +24,8 @@ import {
   venueHoursLabel,
   venueSceneId,
 } from '../venues.js';
-import { careerCard, careerWork, sideWork } from '../careers.js';
+import { careerCard, careerLabel, careerTrack, careerWork, sideWork } from '../careers.js';
+import { careerLoopView } from '../career-loops.js';
 import { activeVehicleId } from '../garage.js';
 import {
   QUICK_REPLIES,
@@ -48,6 +49,7 @@ import { INTERIOR_POINTS, day4Beat, day4Choice, day4Completion, day4Mission, isD
 import { roadSurface, weatherAt, weatherNotice, weatherSummary } from '../weather.js';
 import { displayLabel, engineProfileFor, normalizeDisplayProfile } from '../display.js';
 import { payVenueActivity, planVenueActivity } from '../venue-activity-run.js';
+import { runVenueActivityBranch } from '../venue-activity-branch.js';
 
 const FREE_ROAM_MISSION = { id: 'free-roam', title: 'Free Roam', logline: 'No mission running. The street and its venues are yours.', objectives: [], rewards: {} };
 
@@ -518,7 +520,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     hud.showToast(`Left ${venue.name}.`, 2.4);
   }
 
-  function commitVenueOutcome(venueId, result) {
+  function commitVenueOutcome(venueId, result, action = null, success = true) {
     if (!result) return;
     const venue = venueById(venueId);
     const updated = callbacks.onVenue?.({
@@ -535,6 +537,17 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     hud.showToast(result.line, 4);
     hud.showSubtitle(venue?.npc?.name || venue?.name || 'Midtown', result.line, 4.2);
     audio.success();
+    if (action) {
+      const career = callbacks.onCareerActivity?.({ venueId, action, day: cityDay, success });
+      if (career?.save) {
+        save = career.save;
+        hud.setSave(save);
+        if (career.milestones?.length) {
+          hud.showToast(`Career milestone · ${career.milestones.map((item) => item.title).join(' · ')}`, 4.6);
+        }
+        syncPhone();
+      }
+    }
   }
 
   /**
@@ -549,39 +562,19 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   async function runVenueActivity(venue) {
     const state = readVenueState(save, venue.id);
     const plan = planVenueActivity(venue.id, state, cityDay);
-    if (plan.status === 'locked') {
-      hud.showToast(`${venue.activity.prompt} is done today. Back tomorrow.`, 3);
-      return;
-    }
-    if (plan.status === 'missing') {
-      hud.showToast(`${venue.name} has no activity script yet.`, 3);
-      return;
-    }
-    if (plan.status === 'invalid-day') {
-      hud.showToast('The city clock is not ready for a paid activity.', 3);
-      return;
-    }
-    const script = plan.script;
-    if (script.kind === 'sequencer') {
-      openSequencer({ live: true, venue: venue.id });
-      return;
-    }
-    const { lines, prompt, options } = script;
     const activeRun = run;
     const activeScene = currentSceneId;
-    const choice = await hud.playDialogue({
-      lines: lines.map((line) => ({ ...line, speaker: speakerName(line.speakerId) })),
-      branch: { id: `${venue.id}-choice`, prompt, options },
-      speakerFor: speakerName,
+    await runVenueActivityBranch({
+      plan,
+      venue,
+      hud,
+      playDialogue: (args) => hud.playDialogue(args),
+      speakerName,
+      openSequencer,
+      isLive: () => stillLive(activeRun, activeScene),
+      pay: () => payVenueActivity(venue.id, state, cityDay, cityHour),
+      commit: (result, action, success) => commitVenueOutcome(venue.id, result, action, success),
     });
-    if (!stillLive(activeRun, activeScene)) return;
-    const result = payVenueActivity(venue.id, state, cityDay, cityHour);
-    if (!result) {
-      hud.showToast(`${venue.activity.prompt} is done today. Back tomorrow.`, 3);
-      return;
-    }
-    commitVenueOutcome(venue.id, result);
-    if (choice) hud.showToast(`Choice: ${options.find((option) => option.id === choice)?.label || choice}.`, 3);
   }
 
   function interiorObjectives() {
@@ -725,7 +718,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       phone,
       contacts: contactRecords(),
       quickReplies: QUICK_REPLIES,
-      jobs: { shifts: venueJobs(view, cityHour), career: careerCard(save, { hour: cityHour, day: cityDay }) },
+      jobs: { shifts: venueJobs(view, cityHour), career: careerCard(save, { hour: cityHour, day: cityDay }), loop: careerLoopView(save, { hour: cityHour, day: cityDay }) },
       missions: { ...missionRows(save, run), active },
       map: {
         points: mapPoints({ save, player, van: mode === 'vehicle' ? null : vanState, objective: objectivePoint() }),
@@ -2009,7 +2002,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
           onSaved(payload);
         } else if (venue) {
           const result = payVenueActivity(venue, readVenueState(save, venue), cityDay, cityHour);
-          commitVenueOutcome(venue, result);
+          commitVenueOutcome(venue, result, 'set', payload.approved !== false);
         } else if (live) {
           dispatch({ type: 'set-complete' });
           hud.showToast('Set closed. The room stayed past one.', 4);
@@ -2291,6 +2284,49 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       engine.applyHour?.(cityHour);
       refreshWeather({ announce: true });
       return cityHour;
+    },
+    /** QA hook: set the in-game day without changing the save file format. */
+    debugSetDay(day) {
+      const next = Math.max(1, Math.floor(Number(day) || 1));
+      cityDay = next;
+      save = { ...save, world: { ...save.world, day: cityDay } };
+      save = callbacks.onDebugSave?.(save) || save;
+      hud.setSave(save);
+      syncPhone();
+      return cityDay;
+    },
+    /** QA hook: reset the career block when walking all seven career loops. */
+    debugResetCareer(careerId) {
+      const track = careerTrack(careerId);
+      if (!track) return null;
+      save = {
+        ...save,
+        profile: { ...save.profile, careerId, careerLabel: careerLabel(careerId) },
+        world: {
+          ...save.world,
+          career: {
+            ...(save.world.career || {}),
+            careerId,
+            xp: 0,
+            gigs: 0,
+            rankIndex: null,
+            lastWorkDay: null,
+            sideDay: {},
+            completedGigs: {},
+            lastGigDay: {},
+            milestones: [],
+            unlocks: [],
+            attempts: 0,
+            failures: 0,
+            lastOutcome: null,
+            history: [],
+          },
+        },
+      };
+      save = callbacks.onDebugSave?.(save) || save;
+      hud.setSave(save);
+      syncPhone();
+      return { careerId, venue: track.homeVenueId };
     },
     /** QA hook: jump the traffic signal clock to inspect a phase. */
     debugSetTrafficTime(seconds) {

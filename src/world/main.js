@@ -23,6 +23,7 @@ import {
 import { VENUES, venueById } from './venues.js';
 import { applyDecision } from './day4-missions.js';
 import { applyCareerWork, applySideWork, careerWork } from './careers.js';
+import { applyCareerActivity } from './career-loops.js';
 import { activeVehicleId, addWear, applyRefuel, applyRepair, burnFuel, impactWear, paintVehicle } from './garage.js';
 import { levelForXp } from './avatar-config.js';
 import { createHud } from './game/hud.js';
@@ -310,6 +311,32 @@ function startGame(missionId, options = {}) {
         hud.setSave(RUNTIME.save);
         hud.refreshPhone();
         return RUNTIME.save;
+      },
+      onDebugSave: (next) => {
+        if (!next) return RUNTIME.save;
+        RUNTIME.save = next;
+        persistSave();
+        hud.setSave(RUNTIME.save);
+        hud.refreshPhone();
+        return RUNTIME.save;
+      },
+      onCareerActivity: ({ venueId, action, day, success }) => {
+        const result = applyCareerActivity(RUNTIME.save, { venueId, action, day, success });
+        if (!result?.save) return null;
+        RUNTIME.save = pushAlert(result.save, {
+          kind: 'career',
+          title: result.success ? `Career gig · ${result.gig.title}` : `Career setback · ${result.gig.title}`,
+          body: result.success
+            ? `$${result.cash} · +${result.careerXp} career XP · +${result.reputation} rep${
+                result.milestones.length ? ` · ${result.milestones.length} milestone unlocked` : ''
+              }`
+            : result.line,
+          section: 'jobs',
+        });
+        persistSave();
+        hud.setSave(RUNTIME.save);
+        hud.refreshPhone();
+        return result;
       },
       onCareerWork: ({ venueId, hour, day, sideId }) => {
         const result = sideId

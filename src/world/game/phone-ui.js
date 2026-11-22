@@ -545,6 +545,65 @@ function renderJobs({ data, act, nav }) {
       ),
     );
   }
+  const loop = data.jobs.loop;
+  if (loop?.careerId) {
+    const milestonesRow = h(
+      'div',
+      { class: 'w-loop-milestones' },
+      loop.milestones.map((item) =>
+        h(
+          'span',
+          { class: `w-loop-milestone ${item.claimed ? 'claimed' : item.unlocked ? 'ready' : ''}`, title: item.unlock },
+          h('strong', { text: item.title }),
+          h('em', { text: item.claimed ? 'Claimed' : `${item.at}/${loop.total} gigs` }),
+        ),
+      ),
+    );
+    wrap.appendChild(h('h4', { text: 'Career progression' }));
+    wrap.appendChild(
+      h(
+        'div',
+        { class: 'w-career-loop' },
+        h(
+          'div',
+          { class: 'w-loop-head' },
+          h('strong', { text: loop.objective }),
+          h('em', { text: `${loop.completedCount}/${loop.total} gigs` }),
+        ),
+        h('p', { class: 'w-phone-sub', text: loop.intro }),
+        h('div', { class: 'w-career-bar' }, h('span', { style: `width:${Math.round((loop.completedCount / loop.total) * 100)}%` })),
+        h('div', { class: 'w-loop-gigs' }, loop.activities.map((gig) =>
+          h(
+            'div',
+            { class: `w-loop-gig ${gig.status}` },
+            h(
+              'span',
+              {},
+              h('strong', { text: gig.title }),
+              h('span', { class: 'w-phone-sub', text: `${gig.venue?.name || 'Midtown'} · ${gig.npc?.name || 'venue host'} · ${money(gig.bonusCash)} + ${gig.careerXp} career XP · +${gig.reputation} rep` }),
+              gig.completed ? h('span', { class: 'w-phone-sub', text: `Success · ${gig.success}` }) : null,
+              !gig.completed && !gig.unlocked ? h('span', { class: 'w-phone-sub', text: gig.reason }) : null,
+              gig.completed || gig.unlocked ? h('span', { class: 'w-phone-sub', text: `Fail: ${gig.failure}` }) : null,
+            ),
+            h(
+              'span',
+              { class: 'w-job-actions' },
+              h('em', { text: gig.status === 'available' ? 'Open now' : gig.status === 'complete' ? 'Complete' : gig.reason }),
+              gig.venue && gig.unlocked && !gig.completed
+                ? h('button', { class: 'w-btn', type: 'button', text: 'Go', onclick: () => nav(`venue:${gig.venue.id}`) })
+                : null,
+            ),
+          ),
+        )),
+        loop.lastOutcome
+          ? h('span', { class: `w-phone-sub ${loop.lastOutcome.kind === 'failure' ? 'w-career-blocked' : 'w-career-leverage'}`, text: `${loop.lastOutcome.kind === 'failure' ? 'Last attempt failed' : 'Last gig succeeded'} · ${loop.lastOutcome.line}` })
+          : null,
+        h('span', { class: 'w-phone-sub w-career-side-head', text: 'Milestones and unlocks' }),
+        milestonesRow,
+        loop.unlocks.length ? h('span', { class: 'w-phone-sub', text: `Unlocked: ${loop.unlocks.at(-1)}` }) : null,
+      ),
+    );
+  }
   wrap.appendChild(h('p', { class: 'w-phone-empty', text: 'Shifts and career work pay once per in-game day. Walk to the work station inside the venue and press E.' }));
   return wrap;
 }
