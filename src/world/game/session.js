@@ -16,7 +16,6 @@ import { buildInterior } from './interiors.js';
 import { lawViolation } from '../traffic-ai.js';
 import {
   VENUES,
-  applyVenueAction,
   applyVenueShift,
   isVenueOpen,
   markVenueVisit,
@@ -48,7 +47,7 @@ import { characterById, CHARACTERS } from '../data/cast.js';
 import { INTERIOR_POINTS, day4Beat, day4Choice, day4Completion, day4Mission, isDay4Mission } from '../day4-missions.js';
 import { roadSurface, weatherAt, weatherNotice, weatherSummary } from '../weather.js';
 import { displayLabel, engineProfileFor, normalizeDisplayProfile } from '../display.js';
-import { venueActivityScript } from '../venue-activities.js';
+import { payVenueActivity, planVenueActivity } from '../venue-activity-run.js';
 
 const FREE_ROAM_MISSION = { id: 'free-roam', title: 'Free Roam', logline: 'No mission running. The street and its venues are yours.', objectives: [], rewards: {} };
 
@@ -549,15 +548,20 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
 
   async function runVenueActivity(venue) {
     const state = readVenueState(save, venue.id);
-    if (state.lastActivityDay === cityDay) {
+    const plan = planVenueActivity(venue.id, state, cityDay);
+    if (plan.status === 'locked') {
       hud.showToast(`${venue.activity.prompt} is done today. Back tomorrow.`, 3);
       return;
     }
-    const script = venueActivityScript(venue.id);
-    if (!script) {
+    if (plan.status === 'missing') {
       hud.showToast(`${venue.name} has no activity script yet.`, 3);
       return;
     }
+    if (plan.status === 'invalid-day') {
+      hud.showToast('The city clock is not ready for a paid activity.', 3);
+      return;
+    }
+    const script = plan.script;
     if (script.kind === 'sequencer') {
       openSequencer({ live: true, venue: venue.id });
       return;
@@ -571,8 +575,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       speakerFor: speakerName,
     });
     if (!stillLive(activeRun, activeScene)) return;
-    const action = script.action;
-    const result = applyVenueAction(venue.id, state, action, { day: cityDay, hour: cityHour });
+    const result = payVenueActivity(venue.id, state, cityDay, cityHour);
     if (!result) {
       hud.showToast(`${venue.activity.prompt} is done today. Back tomorrow.`, 3);
       return;
@@ -2005,7 +2008,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         if (onSaved) {
           onSaved(payload);
         } else if (venue) {
-          const result = applyVenueAction(venue, readVenueState(save, venue), 'set', { day: cityDay, hour: cityHour });
+          const result = payVenueActivity(venue, readVenueState(save, venue), cityDay, cityHour);
           commitVenueOutcome(venue, result);
         } else if (live) {
           dispatch({ type: 'set-complete' });

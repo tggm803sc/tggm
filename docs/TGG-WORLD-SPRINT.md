@@ -37,6 +37,7 @@ Branch: `tgg-world/phase-3` · No push, deploy or release in this sprint.
 | (this batch) | Mandatory payout guard: no venue activity can pay without an explicit in-game day. Batch 1 audit also added the missing Harborline pier-brief and West Depot rehearsal sequences. Harborline browser interaction paid once and gated. 755 suite, build green. |
 | (this batch) | Venue activity scripts extracted to `src/world/venue-activities.js`. A table-driven regression proves all eight venues have dialogue/choice/outcome and same-day lock. West Depot browser-walked: $140 once, then locked. 757 suite, build green. |
 | (this batch) | Fresh review found no stale inline scripts or bypassed payout paths. Neon Room sequencer browser-walked: approved live set, +$180 once, `sets: 1`, same-day ring lock held. 757 suite, build green. |
+| (this batch) | FreeBuff Specialist Skills: 27 definitions, deterministic assignment, independent review, coordinated work orders and a working dashboard. Session payout path now uses one planner for dialogue and sequencer branches. 769 suite, build green. |
 
 ## Day 1 — City traffic system (complete)
 
@@ -1331,8 +1332,8 @@ gzip; `main-D-wJfMeW.js` game runtime 1,159.26 kB / 397.16 kB gzip).
 
 - Review of the extraction: the session consumes `venueActivityScript`; no stale
   inline dialogue/action map remains. The sequencer branch still opens the real
-  console and its save callback resolves through `applyVenueAction`, so the
-  shared payout guard is intact. No code change was needed.
+  console and its save callback now resolves through `payVenueActivity`, the
+  same planner used by dialogue activities, so the payout guard cannot drift.
 - Browser walkthrough at hour 23:
   - entered The Neon Room, ring showed `Press E to run the midnight set`
   - opened the `Live Set` sequencer (92 BPM, prior pattern loaded)
@@ -1344,3 +1345,33 @@ gzip; `main-D-wJfMeW.js` game runtime 1,159.26 kB / 397.16 kB gzip).
 - Ring changed to `run the midnight set done today · back tomorrow`. Pressing E
   again left cash, `sets` and `lastActivityDay` unchanged and did not reopen the
   sequencer.
+
+## FreeBuff Specialist Skills (executable)
+
+- `src/specialists/definitions.js` declares exactly **27 specialists across nine
+  departments**, each with skills, task language, outputs and review criteria.
+- `src/specialists/assign.js` performs deterministic task-to-specialist scoring,
+  selects a lead and builders, and adds a reviewer who is never the lead or a
+  builder. It also emits five coordinated work-order phases with owners and exit
+  checks.
+- `specialists.html` is the working dashboard. It starts with the real Neon Room
+  regression task, renders the matched skills and work order, supports example
+  briefs, and filters the full directory by specialist or skill.
+- Browser evidence:
+  - default brief assigned Rook Mercer (lead), Bea Lin, Ivo Marek, Sana Okafor
+    and Victor Ames (independent reviewer)
+  - performance brief assigned Kai Mensah, Tess Moreau, Bea Lin and Victor Ames,
+    with Bea Lin owning regression evidence
+  - directory filter `security` narrowed to Rhea Khan
+- `test/specialists.test.js` verifies the 27 definitions, deterministic ranking,
+  different leads for different briefs, the independent reviewer rule, fallback
+  behaviour and work-order gates.
+- `test/world-venue-sequencer.test.js` covers the Neon Room branch directly:
+  sequencer plan, $180 once, `sets: 1`, relock on day 3, reopen on day 4, string
+  legacy day lock, and the dialogue branch for West Depot.
+- These are declared capabilities and a coordination plan, not autonomous agents.
+  No model call, secret or paid service is involved.
+
+Full suite **769/769**; build exit 0 (`specialists-Dt8REB5G.js` 28.27 kB /
+9.94 kB gzip; `main-B760qYUj.js` 618.52 kB / 199.92 kB gzip; game runtime
+`main-D523wXx8.js` 1,159.72 kB / 397.33 kB gzip).

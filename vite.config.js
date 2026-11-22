@@ -26,6 +26,7 @@ export default defineConfig({
         main: 'index.html',
         world: 'world.html',
         play: 'play.html',
+        specialists: 'specialists.html',
       },
     },
   },

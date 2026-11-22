@@ -40,6 +40,14 @@ const STUDIO_CARDS = [
     icon: '◉',
   },
   {
+    id: 'specialists',
+    mode: 'universe',
+    title: 'Specialist Skills',
+    kicker: '27-SPECIALIST WORKFORCE',
+    description: 'Assign a task, inspect the matched skills and review the coordinated work order.',
+    icon: '⌘',
+  },
+  {
     id: 'create',
     mode: 'create',
     title: '3D Studio',
@@ -125,6 +133,7 @@ function pickupCount() {
 
 function studioBadge(card, stats) {
   if (card.id === 'world') return 'playable build';
+  if (card.id === 'specialists') return '27 specialists';
   if (card.id === 'create') return `${stats.objects} object${stats.objects === 1 ? '' : 's'}`;
   if (card.id === 'scan') return 'on-device';
   if (card.id === 'character') return `${stats.characters} cast`;
@@ -145,6 +154,11 @@ export function openTggWorld() {
 function launchStudio(card) {
   if (card.id === 'world') {
     openTggWorld();
+    return;
+  }
+  if (card.id === 'specialists') {
+    const win = window.open('./specialists.html', 'tgg-specialists');
+    if (!win) toast('Allow pop-ups to open Specialist Skills.', 'error');
     return;
   }
   const plan = studioLaunchPlan(card.id);
