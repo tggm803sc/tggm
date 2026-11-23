@@ -5,10 +5,16 @@ import { PROJECT_TYPES, SPATIAL_ROLES } from '../src/builder/catalog.js';
 import { buildPlan } from '../src/builder/planner.js';
 import {
   TERRAIN_PRESETS,
+  addPlacement,
   createWorldDocument,
+  deletePlacement,
+  duplicatePlacement,
+  movePlacement,
   normalizePlacement,
   normalizeWorldDocument,
   placementBounds,
+  rotatePlacement,
+  scalePlacement,
   validatePlacement,
   validateWorldDocument,
 } from '../src/builder/templates/immersive/src/world-document.js';
@@ -224,6 +230,75 @@ test('placement contracts reject missing assets, bad transforms, out-of-bounds p
   assert.deepEqual([clamped.x, clamped.z, clamped.y, clamped.scale, clamped.collisionRadius], [50, -50, 8, 100, 50]);
   const defaults = normalizePlacement({ id: 'bare-prop', kind: 'prop', assetId: 'car-glb' }, { world });
   assert.deepEqual([defaults.x, defaults.y, defaults.z, defaults.rotationY, defaults.scale, defaults.collisionRadius], [0, 0, 0, 0, 1, 0]);
+});
+
+test('placement operations are immutable, validated and keep stable ids', () => {
+  const world = createWorldDocument({
+    name: 'Operations world',
+    seed: 5,
+    terrain: { preset: 'rolling-hills', size: 100, segments: 32, height: 8 },
+    assets: [{ id: 'car-glb', kind: 'glb', name: 'Car' }],
+  }, { now: 10 });
+  const frozen = JSON.stringify(world);
+  const car = { kind: 'vehicle', assetId: 'car-glb', name: 'Car', x: 10, y: 2, z: -6, rotationY: 0, scale: 1, collisionRadius: 1 };
+
+  const added = addPlacement(world, car);
+  assert.equal(added.ok, true);
+  assert.equal(added.world.placements.length, 1);
+  assert.equal(world.placements.length, 0, 'add must not mutate the input world');
+  assert.equal(JSON.stringify(world), frozen);
+  const id = added.placement.id;
+  assert.ok(id);
+
+  const moved = movePlacement(added.world, id, { x: 12, z: 4 });
+  assert.equal(moved.ok, true);
+  assert.deepEqual([moved.placement.id, moved.placement.x, moved.placement.z, moved.placement.y], [id, 12, 4, 2]);
+  assert.equal(added.world.placements[0].x, 10, 'move must not mutate the source world');
+  assert.equal(movePlacement(added.world, 'missing', { x: 1 }).ok, false);
+  assert.equal(movePlacement(added.world, id, {}).ok, false, 'a move needs a coordinate');
+
+  const rotated = rotatePlacement(moved.world, id, Math.PI / 2);
+  assert.equal(rotated.ok, true);
+  assert.equal(rotated.placement.rotationY, Math.PI / 2);
+  assert.equal(rotated.placement.id, id);
+  assert.equal(rotatePlacement(moved.world, id, 20).ok, false);
+
+  const scaled = scalePlacement(rotated.world, id, 2.5);
+  assert.equal(scaled.ok, true);
+  assert.equal(scaled.placement.scale, 2.5);
+  assert.equal(scaled.placement.id, id);
+  assert.equal(scalePlacement(rotated.world, id, 0).ok, false);
+  assert.equal(scalePlacement(rotated.world, id, '2').ok, false, 'string scales are rejected, not coerced');
+
+  const duplicate = duplicatePlacement(scaled.world, id, { offset: { x: 4 } });
+  assert.equal(duplicate.ok, true);
+  assert.notEqual(duplicate.placement.id, id, 'duplicates get a genuinely new id');
+  assert.equal(duplicate.placement.x, 16);
+  assert.equal(duplicate.world.placements.length, 2);
+  assert.equal(duplicate.world.placements[0].id, id, 'existing ids stay stable');
+  const duplicateAgain = duplicatePlacement(duplicate.world, id);
+  assert.equal(duplicateAgain.ok, true);
+  assert.notEqual(duplicateAgain.placement.id, duplicate.placement.id);
+  assert.equal(duplicateAgain.world.placements.length, 3);
+  assert.equal(duplicatePlacement(duplicate.world, id, { id }).ok, false, 'duplicates cannot reuse an id');
+  assert.equal(duplicatePlacement(duplicate.world, id, { offset: { x: 100 } }).ok, false, 'out-of-bounds duplicates are rejected');
+
+  const deleted = deletePlacement(duplicateAgain.world, id);
+  assert.equal(deleted.ok, true);
+  assert.equal(deleted.world.placements.some((placement) => placement.id === id), false);
+  assert.equal(deleted.world.placements.length, 2);
+  assert.equal(duplicateAgain.world.placements.length, 3, 'delete must not mutate the source world');
+  assert.equal(deletePlacement(world, 'missing').ok, false);
+
+  assert.equal(addPlacement(world, { ...car, assetId: 'missing' }).ok, false);
+  assert.equal(addPlacement(world, { kind: 'prop', x: 0, y: 0, z: 0, rotationY: 0, scale: 1, collisionRadius: 0 }).ok, false);
+  assert.equal(addPlacement(world, { ...car, x: 400 }).ok, false, 'out-of-bounds submissions are rejected, not clamped');
+  assert.equal(addPlacement(added.world, { ...car, id }).ok, false, 'duplicate ids are rejected');
+  assert.equal(added.world.placements.length, 1);
+  assert.equal(world.placements.length, 0);
+  const auto = addPlacement(world, { ...car, id: undefined });
+  assert.equal(auto.ok, true);
+  assert.notEqual(auto.placement.id, undefined);
 });
 
 test('world saves and asset references round-trip through the local fallback', async () => {

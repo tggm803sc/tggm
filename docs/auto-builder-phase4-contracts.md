@@ -63,6 +63,24 @@ embedding binaries. `validateWorldDocument` runs the same placement checks, so a
 saved or imported world cannot contain a placement the editor would refuse to
 create.
 
+## Placement operations (Phase 4.1b, slice 2)
+
+`world-document.js` exposes the editor's placement operations: `addPlacement`,
+`movePlacement`, `rotatePlacement`, `scalePlacement`, `duplicatePlacement` and
+`deletePlacement`. Each returns `{ ok: true, world, placement }` or
+`{ ok: false, errors }`, never mutates the input document and leaves it byte-for-
+byte unchanged on failure, so a rejected edit cannot half-apply.
+
+- Existing placements keep their ids through move, rotate and scale; duplicates
+  get a genuinely new id (`<id>-copy`, then `<id>-copy-2`, …) or a caller-supplied
+  one that must still be unique.
+- Operations fill omitted fields with defaults but validate submitted values.
+  An out-of-bounds coordinate, invalid scale or string number is rejected rather
+  than clamped; clamping stays inside `normalizePlacement` for stored data only.
+- Every operation validates the resulting placement against the current world
+  before returning it, so operations cannot produce a document that
+  `validateWorldDocument` would refuse.
+
 ## Storage design
 
 `src/world-store.js` uses IndexedDB database `tgg-world` (version 1) with:

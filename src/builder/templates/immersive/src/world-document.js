@@ -88,24 +88,43 @@ export function placementBounds(world = {}) {
 }
 
 /**
- * Fill placement defaults and clamp it into the world bounds. Missing
- * coordinates default to the origin and missing scale to 1, so a normalized
- * placement is always inside its world.
+ * Fill only the fields the caller left out. Submitted values are passed
+ * through untouched so validation can reject them instead of silently moving
+ * them into range.
  */
-export function normalizePlacement(input = {}, { index = 0, world = {} } = {}) {
+function placementDraft(input, { index = 0, world = {}, id } = {}) {
   const source = plain(input) ? input : {};
-  const bounds = placementBounds(world);
   return {
-    id: text(source.id, `placement-${index + 1}`, 100),
+    id: text(id ?? source.id, '', 100) || `placement-${index + 1}`,
     kind: PLACEMENT_KINDS.includes(source.kind) ? source.kind : 'prop',
     assetId: text(source.assetId, '', 100) || null,
     name: text(source.name, source.kind || 'Prop', 120),
-    x: clamp(source.x ?? 0, -bounds.half, bounds.half),
-    y: clamp(source.y ?? 0, bounds.minY, bounds.maxY),
-    z: clamp(source.z ?? 0, -bounds.half, bounds.half),
-    rotationY: clamp(source.rotationY ?? 0, -Math.PI * 4, Math.PI * 4),
-    scale: clamp(source.scale ?? 1, 0.01, 100),
-    collisionRadius: clamp(source.collisionRadius ?? 0, 0, bounds.half),
+    x: source.x ?? 0,
+    y: source.y ?? 0,
+    z: source.z ?? 0,
+    rotationY: source.rotationY ?? 0,
+    scale: source.scale ?? 1,
+    collisionRadius: source.collisionRadius ?? 0,
+  };
+}
+
+/**
+ * Fill placement defaults and clamp it into the world bounds. Missing
+ * coordinates default to the origin and missing scale to 1, so a normalized
+ * placement is always inside its world. Normalization is for repairing stored
+ * or default data; incoming edits should be validated instead.
+ */
+export function normalizePlacement(input = {}, { index = 0, world = {} } = {}) {
+  const bounds = placementBounds(world);
+  const draft = placementDraft(input, { index, world });
+  return {
+    ...draft,
+    x: clamp(draft.x, -bounds.half, bounds.half),
+    y: clamp(draft.y, bounds.minY, bounds.maxY),
+    z: clamp(draft.z, -bounds.half, bounds.half),
+    rotationY: clamp(draft.rotationY, -Math.PI * 4, Math.PI * 4),
+    scale: clamp(draft.scale, 0.01, 100),
+    collisionRadius: clamp(draft.collisionRadius, 0, bounds.half),
   };
 }
 
@@ -114,7 +133,7 @@ export function normalizePlacement(input = {}, { index = 0, world = {} } = {}) {
  * placement references an asset by id; GLB bytes stay in the asset store and
  * are never part of this document.
  */
-export function validatePlacement(world = {}, input, { index = 0 } = {}) {
+export function validatePlacement(world = {}, input, { index = 0, replacing = null } = {}) {
   const errors = [];
   const warnings = [];
   if (!plain(input)) return { ok: false, errors: [`Placement ${index + 1} must be an object.`], warnings };
@@ -143,10 +162,119 @@ export function validatePlacement(world = {}, input, { index = 0 } = {}) {
     errors.push(`${label} references missing asset "${assetId}".`);
   }
 
-  if (id && Array.isArray(world?.placements) && world.placements.some((other) => other !== input && plain(other) && text(other.id, '', 100) === id)) {
+  if (id && Array.isArray(world?.placements) && world.placements.some((other) => other !== input && other !== replacing && plain(other) && text(other.id, '', 100) === id)) {
     errors.push(`${label} reuses an existing placement id.`);
   }
   return { ok: errors.length === 0, errors, warnings };
+}
+
+function placementsOf(world) {
+  return Array.isArray(world?.placements) ? world.placements : [];
+}
+
+function rejectPlacement(errors) {
+  return { ok: false, errors: Array.isArray(errors) ? errors : [errors] };
+}
+
+function uniquePlacementId(world, base) {
+  const taken = new Set(placementsOf(world).map((entry) => entry?.id));
+  const root = text(base, 'placement', 100) || 'placement';
+  if (!taken.has(root)) return root;
+  let suffix = 2;
+  while (taken.has(`${root}-${suffix}`)) suffix += 1;
+  return `${root}-${suffix}`;
+}
+
+function locatePlacement(world, id) {
+  const key = text(id, '', 100);
+  if (!key) return { error: 'Placement id is required.' };
+  const index = placementsOf(world).findIndex((entry) => entry?.id === key);
+  if (index < 0) return { error: `Placement "${key}" was not found.` };
+  return { index, placement: placementsOf(world)[index] };
+}
+
+function commitPlacements(world, placements, placement) {
+  return { ok: true, world: { ...world, placements }, placement };
+}
+
+function updatePlacement(world, id, patch) {
+  const found = locatePlacement(world, id);
+  if (found.error) return rejectPlacement(found.error);
+  const candidate = { ...found.placement, ...patch };
+  const check = validatePlacement(world, candidate, { index: found.index, replacing: found.placement });
+  if (!check.ok) return rejectPlacement(check.errors);
+  const placements = [...placementsOf(world)];
+  placements[found.index] = candidate;
+  return commitPlacements(world, placements, candidate);
+}
+
+/**
+ * Placement operations. Each one returns a new world document and leaves the
+ * input untouched, including on failure. Submitted values are validated, never
+ * clamped; only omitted fields receive defaults.
+ */
+export function addPlacement(world, input, { id } = {}) {
+  if (!plain(world)) return rejectPlacement('World document must be an object.');
+  const index = placementsOf(world).length;
+  const requested = text(id ?? input?.id, '', 100);
+  const candidate = placementDraft(input, {
+    index,
+    world,
+    id: requested || uniquePlacementId(world, `placement-${index + 1}`),
+  });
+  const check = validatePlacement(world, candidate, { index });
+  if (!check.ok) return rejectPlacement(check.errors);
+  return commitPlacements(world, [...placementsOf(world), candidate], candidate);
+}
+
+export function movePlacement(world, id, delta = {}) {
+  if (!plain(world)) return rejectPlacement('World document must be an object.');
+  if (!plain(delta) || !['x', 'y', 'z'].some((key) => delta[key] !== undefined)) {
+    return rejectPlacement('Move needs at least one of x, y or z.');
+  }
+  const patch = {};
+  for (const key of ['x', 'y', 'z']) {
+    if (delta[key] !== undefined) patch[key] = delta[key];
+  }
+  return updatePlacement(world, id, patch);
+}
+
+export function rotatePlacement(world, id, rotationY) {
+  if (!plain(world)) return rejectPlacement('World document must be an object.');
+  return updatePlacement(world, id, { rotationY });
+}
+
+export function scalePlacement(world, id, scale) {
+  if (!plain(world)) return rejectPlacement('World document must be an object.');
+  return updatePlacement(world, id, { scale });
+}
+
+export function duplicatePlacement(world, id, { id: nextId, offset } = {}) {
+  if (!plain(world)) return rejectPlacement('World document must be an object.');
+  const found = locatePlacement(world, id);
+  if (found.error) return rejectPlacement(found.error);
+  const requested = text(nextId, '', 100);
+  const candidate = {
+    ...found.placement,
+    id: requested || uniquePlacementId(world, `${found.placement.id}-copy`),
+  };
+  if (plain(offset)) {
+    for (const key of ['x', 'y', 'z']) {
+      if (offset[key] !== undefined) candidate[key] = found.placement[key] + offset[key];
+    }
+  }
+  const index = placementsOf(world).length;
+  const check = validatePlacement(world, candidate, { index });
+  if (!check.ok) return rejectPlacement(check.errors);
+  return commitPlacements(world, [...placementsOf(world), candidate], candidate);
+}
+
+export function deletePlacement(world, id) {
+  if (!plain(world)) return rejectPlacement('World document must be an object.');
+  const found = locatePlacement(world, id);
+  if (found.error) return rejectPlacement(found.error);
+  const placements = placementsOf(world).filter((_, position) => position !== found.index);
+  return { ok: true, world: { ...world, placements }, placement: found.placement };
 }
 
 /**

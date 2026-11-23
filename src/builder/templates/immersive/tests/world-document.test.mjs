@@ -2,10 +2,16 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   TERRAIN_PRESETS,
+  addPlacement,
   createWorldDocument,
+  deletePlacement,
+  duplicatePlacement,
+  movePlacement,
   normalizePlacement,
   normalizeWorldDocument,
   placementBounds,
+  rotatePlacement,
+  scalePlacement,
   validatePlacement,
   validateWorldDocument,
 } from '../src/world-document.js';
@@ -118,6 +124,56 @@ test('placements require compatible assets, valid transforms, in-bounds points a
   assert.equal(validatePlacement(placed, car).ok, false);
   const clamped = normalizePlacement({ ...car, x: 400, z: -400, y: 90, scale: 1000, collisionRadius: 500 }, { world });
   assert.deepEqual([clamped.x, clamped.z, clamped.y, clamped.scale, clamped.collisionRadius], [50, -50, 8, 100, 50]);
+});
+
+test('placement operations are immutable, validated and keep stable ids', () => {
+  const world = createWorldDocument({
+    name: 'Operations world',
+    seed: 5,
+    terrain: { preset: 'rolling-hills', size: 100, segments: 32, height: 8 },
+    assets: [{ id: 'car-glb', kind: 'glb', name: 'Car' }],
+  }, { now: 10 });
+  const frozen = JSON.stringify(world);
+  const car = { kind: 'vehicle', assetId: 'car-glb', name: 'Car', x: 10, y: 2, z: -6, rotationY: 0, scale: 1, collisionRadius: 1 };
+  const added = addPlacement(world, car);
+  assert.equal(added.ok, true);
+  assert.equal(JSON.stringify(world), frozen);
+  const id = added.placement.id;
+
+  const moved = movePlacement(added.world, id, { x: 12 });
+  assert.equal(moved.ok, true);
+  assert.deepEqual([moved.placement.id, moved.placement.x], [id, 12]);
+  assert.equal(added.world.placements[0].x, 10);
+  assert.equal(movePlacement(added.world, id, { x: 400 }).ok, false, 'out-of-bounds moves are rejected, not clamped');
+  assert.equal(movePlacement(added.world, id, {}).ok, false);
+
+  const rotated = rotatePlacement(moved.world, id, Math.PI / 2);
+  assert.equal(rotated.ok, true);
+  assert.equal(rotated.placement.rotationY, Math.PI / 2);
+  assert.equal(rotatePlacement(moved.world, id, 20).ok, false);
+
+  const scaled = scalePlacement(rotated.world, id, 2.5);
+  assert.equal(scaled.ok, true);
+  assert.equal(scaled.placement.scale, 2.5);
+  assert.equal(scalePlacement(rotated.world, id, 0).ok, false);
+
+  const duplicate = duplicatePlacement(scaled.world, id);
+  assert.equal(duplicate.ok, true);
+  assert.notEqual(duplicate.placement.id, id);
+  assert.equal(duplicate.world.placements.length, 2);
+  assert.equal(duplicate.world.placements[0].id, id);
+  assert.equal(duplicatePlacement(duplicate.world, id, { id }).ok, false);
+  assert.equal(duplicatePlacement(duplicate.world, id, { offset: { x: 100 } }).ok, false);
+
+  const deleted = deletePlacement(duplicate.world, id);
+  assert.equal(deleted.ok, true);
+  assert.equal(deleted.world.placements.length, 1);
+  assert.equal(deletePlacement(world, 'missing').ok, false);
+
+  assert.equal(addPlacement(world, { ...car, assetId: 'missing' }).ok, false);
+  assert.equal(addPlacement(world, { ...car, x: 400 }).ok, false);
+  assert.equal(addPlacement(added.world, { ...car, id }).ok, false);
+  assert.equal(world.placements.length, 0);
 });
 
 test('world saves round-trip through the local fallback and reject corrupt docs', async () => {
