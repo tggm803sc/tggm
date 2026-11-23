@@ -42,6 +42,23 @@
             <label class="field">HEIGHT <output id="terrain-height-value">6</output><input id="terrain-height" type="range" min="0" max="40" step="1" /></label>
           </fieldset>
           <fieldset>
+            <legend>SCULPT <output id="sculpt-count">0</output></legend>
+            <label class="field">BRUSH
+              <select id="sculpt-brush">
+                <option value="raise">Raise</option>
+                <option value="lower">Lower</option>
+                <option value="smooth">Smooth</option>
+              </select>
+            </label>
+            <label class="field">RADIUS <output id="sculpt-radius-value">8</output><input id="sculpt-radius" type="range" min="1" max="40" step="1" value="8" /></label>
+            <label class="field">STRENGTH <output id="sculpt-strength-value">0.50</output><input id="sculpt-strength" type="range" min="0.05" max="1" step="0.05" value="0.5" /></label>
+            <div class="field-row two">
+              <button id="sculpt-mode" type="button" aria-pressed="false">SCULPT OFF</button>
+              <button id="undo-sculpt" class="ghost" type="button">UNDO</button>
+            </div>
+            <button id="clear-sculpt" class="ghost" type="button">CLEAR SCULPT</button>
+          </fieldset>
+          <fieldset>
             <legend>PLAYER START</legend>
             <div class="field-row two">
               <label>X<input id="player-x" type="number" step="1" /></label>
@@ -52,6 +69,7 @@
             <legend>ASSET PALETTE</legend>
             <div id="asset-list" class="asset-list"></div>
             <button id="import-asset-button" class="ghost" type="button">IMPORT GLB</button>
+            <button id="asset-lab-import" class="ghost" type="button">FROM ASSET LAB</button>
             <input id="import-asset" type="file" accept=".glb" hidden />
           </fieldset>
 

@@ -383,16 +383,33 @@ export function createWorldStore({
     };
   }
 
-  async function saveAsset({ id, name = 'Asset', kind = 'glb', type = 'application/octet-stream', bytes } = {}) {
+  async function saveAsset({ id, name = 'Asset', kind = 'glb', type = 'application/octet-stream', bytes, hash = null } = {}) {
     const assetId = String(id || '').trim();
     if (!assetId) return { ok: false, error: 'Asset id is required.' };
     const data = bytesOf(bytes);
     if (!data.length) return { ok: false, error: 'Asset has no bytes.' };
-    const record = { id: recordKey(slug, assetId), world: slug, assetId, name, kind, type, bytes: data, byteLength: data.byteLength };
+    // A content-hash id is immutable: the same id always means the same bytes,
+    // so an existing record is reused instead of rewritten.
+    const existing = await loadAsset({ id: assetId });
+    if (existing.ok) {
+      return {
+        ok: true,
+        backend: existing.backend,
+        deduped: true,
+        ref: {
+          id: assetId,
+          kind: existing.asset.kind || kind,
+          name: existing.asset.name || name,
+          byteLength: Number(existing.asset.byteLength) || existing.asset.bytes?.byteLength || data.byteLength,
+          hash: existing.asset.hash || hash || null,
+        },
+      };
+    }
+    const record = { id: recordKey(slug, assetId), world: slug, assetId, name, kind, type, hash, bytes: data, byteLength: data.byteLength };
     if (indexedDB) {
       try {
         await withStore(ASSET_STORE, 'readwrite', (store) => store.put(record));
-        return { ok: true, backend: 'indexeddb', ref: { id: assetId, kind, name, byteLength: data.byteLength } };
+        return { ok: true, backend: 'indexeddb', ref: { id: assetId, kind, name, byteLength: data.byteLength, hash } };
       } catch {
         // fall through
       }
@@ -400,7 +417,7 @@ export function createWorldStore({
     if (localStorage) {
       try {
         localStorage.setItem(worldAssetKey(slug, assetId), JSON.stringify({ ...record, base64: encodeBase64(data), bytes: undefined }));
-        return { ok: true, backend: 'localstorage', ref: { id: assetId, kind, name, byteLength: data.byteLength } };
+        return { ok: true, backend: 'localstorage', ref: { id: assetId, kind, name, byteLength: data.byteLength, hash } };
       } catch (error) {
         return { ok: false, error: `Asset save failed: ${error?.message || error}` };
       }

@@ -196,6 +196,55 @@ click only changes UI state and never rewrites the world. Reloading a saved
 world restores its placements, transforms and asset references; a model that
 cannot be read reports `ASSET MISSING` instead of disappearing silently.
 
+## Asset identity and references (Phase 4.1a)
+
+Each imported model is identified by the SHA-256 of its bytes: `asset-store.js`
+computes the hash in plain JavaScript (the same value on HTTPS and on a plain
+HTTP LAN page, where `crypto.subtle` does not exist) and `assetEntryForBytes`
+returns `{ id: "sha256-<hex>", kind, name, byteLength, hash }`. The asset id is
+stable across imports and machines, and two imports of identical bytes share
+one palette entry.
+
+`worldStore.saveAsset` treats a content-hash id as immutable: when a record
+already exists it returns the stored reference with `deduped: true` instead of
+rewriting the binary. `addAssetReference(world, entry)` appends a reference only
+when the id is new, so re-importing an asset cannot duplicate the manifest.
+`assetUsage(document)` reports every asset the document mentions with its
+placement count, which the Asset palette shows as `N PLACED` or `UNUSED`; the
+retention rule itself is unchanged — any manifest entry or placement reference
+keeps the binary alive, including entries whose placements were deleted.
+
+Asset Lab handoff: Asset Lab's PLACE IN WORLD writes a bundle under
+`tgg-asset-world:<slug>`. World Lab's FROM ASSET LAB reads that bundle,
+extracts the main GLB (`bundleMainBytes`) and registers it through the same
+content-hash path, so the two labs share one asset identity without copying
+bytes by hand.
+
+## Terrain sculpting (Phase 4.1b)
+
+Sculpting is stored as data, not baked vertices, so the terrain stays
+deterministic and saveable:
+
+- `terrain.sculpt = { version: 1, strokes: [{ id, brush, radius, strength, dabs: [{ x, z }] }] }`;
+  the world document version remains 1 because the layer is optional and a
+  reader that ignores it still sees the analytic terrain;
+- brushes are `raise`, `lower` and `smooth`, radius 1–40 m, strength 0.05–1,
+  at most 120 strokes and 128 dabs per stroke;
+- `heightAt` replays the strokes over the analytic heightfield on the grid the
+  mesh draws (memoized by the stroke list identity) and then interpolates the
+  same triangles as `sampleTerrainSurface`, so placements, spawn and collision
+  follow the sculpted surface; heights are clamped to 0–60 m;
+- `addSculptStroke` validates a submitted stroke (brush, ranges, finite dabs
+  inside the world, unique id) and returns a new world; `undoSculptStroke`
+  removes the last stroke — one drag is one undo step — and
+  `clearSculptStrokes` restores the analytic terrain.
+
+In World Lab, SCULPT OFF/ON toggles sculpting on the viewport: a left-drag
+raycasts the terrain, previews the growing stroke without touching the
+document, and commits it on pointer up; orbit remains available on empty
+space. UNDO and Ctrl/Cmd+Z undo the last stroke, CLEAR drops them all, and the
+stroke count is shown in the panel. Sculpting does not move existing placements.
+
 ## Opt-in integration boundaries
 
 - `world-lab.html` is a separate route, linked from the existing preview but

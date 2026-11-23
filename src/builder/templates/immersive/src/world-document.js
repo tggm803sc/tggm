@@ -5,7 +5,15 @@
  * generated tests and the browser editor all validate the same document.
  */
 
-import { TERRAIN_PRESETS, sampleTerrainSurface } from './terrain.js';
+import {
+  SCULPT_MAX_DABS,
+  SCULPT_MAX_STROKES,
+  SCULPT_VERSION,
+  TERRAIN_PRESETS,
+  normalizeSculpt,
+  sampleTerrainSurface,
+  validateSculpt,
+} from './terrain.js';
 
 // Terrain presets live in the terrain module so the document contract can use
 // the sampler without terrain depending back on the document.
@@ -342,6 +350,7 @@ export function normalizeWorldDocument(input = {}, { now = Date.now() } = {}) {
       size,
       segments: integer(terrain.segments, 64, 16, 128),
       height,
+      sculpt: normalizeSculpt(terrain.sculpt, { half: bounds.half }),
     },
     player: {
       x: clamp(player.x ?? 0, -bounds.half, bounds.half),
@@ -389,6 +398,8 @@ export function validateWorldDocument(input) {
   }
 
   const worldBounds = placementBounds(input);
+  const sculptCheck = validateSculpt(terrain?.sculpt, { half: worldBounds.half });
+  errors.push(...sculptCheck.errors);
   const player = input.player;
   if (!plain(player)) errors.push('World player position is required.');
   else if (!['x', 'z', 'yaw'].every((key) => Number.isFinite(Number(player[key])))) errors.push('Player x, z and yaw must be finite numbers.');
@@ -426,6 +437,126 @@ export function validateWorldDocument(input) {
 export function createWorldDocument(overrides = {}, options = {}) {
   const document = normalizeWorldDocument({ ...overrides, format: WORLD_FORMAT, version: WORLD_VERSION }, options);
   return document;
+}
+
+/**
+ * Every asset id the document touches, with how often placements use it. The
+ * manifest is the retained reference even when a placement is deleted; this
+ * report makes both visible in the palette.
+ */
+export function assetUsage(document = {}) {
+  const usage = new Map();
+  const entry = (id) => {
+    if (!usage.has(id)) usage.set(id, { assetId: id, manifest: false, placements: 0 });
+    return usage.get(id);
+  };
+  for (const asset of Array.isArray(document?.assets) ? document.assets : []) {
+    const id = text(asset?.id, '', 100);
+    if (!id) continue;
+    entry(id).manifest = true;
+  }
+  for (const placement of Array.isArray(document?.placements) ? document.placements : []) {
+    const id = text(placement?.assetId, '', 100);
+    if (id) entry(id).placements += 1;
+  }
+  return [...usage.values()];
+}
+
+/**
+ * Add an asset reference without duplicating an id. Content-hash ids make
+ * re-importing identical bytes a no-op, while a new id still has to produce a
+ * document the store would accept.
+ */
+export function addAssetReference(world, input) {
+  if (!plain(world)) return { ok: false, errors: ['World document must be an object.'] };
+  const assets = Array.isArray(world.assets) ? world.assets : [];
+  const id = text(input?.id, '', 100);
+  if (!id) return { ok: false, errors: ['Asset id is required.'] };
+  const existing = assets.find((asset) => plain(asset) && text(asset.id, '', 100) === id);
+  if (existing) return { ok: true, world, asset: existing, added: false };
+  if (assets.length >= MAX_ASSETS) return { ok: false, errors: [`World supports at most ${MAX_ASSETS} asset references.`] };
+  const asset = assetRef(input, assets.length);
+  const next = { ...world, assets: [...assets, asset] };
+  const validation = validateWorldDocument(next);
+  if (!validation.ok) return { ok: false, errors: validation.errors };
+  return { ok: true, world: next, asset, added: true };
+}
+
+/* ----------------------------------------------------------------- sculpt */
+
+function sculptLayer(world) {
+  return normalizeSculpt(plain(world?.terrain) ? world.terrain.sculpt : undefined, { half: placementBounds(world).half });
+}
+
+/**
+ * Append one brush stroke. The stroke is one undo step, however many dabs it
+ * holds, and is validated like any other submitted edit rather than clamped.
+ */
+export function addSculptStroke(world, input, { id } = {}) {
+  if (!plain(world)) return rejectPlacement('World document must be an object.');
+  const sculpt = sculptLayer(world);
+  if (sculpt.strokes.length >= SCULPT_MAX_STROKES) {
+    return rejectPlacement(`Terrain supports at most ${SCULPT_MAX_STROKES} sculpt strokes.`);
+  }
+  const index = sculpt.strokes.length;
+  const source = plain(input) ? input : {};
+  // Only real numbers are rounded; a numeric string stays as submitted so
+  // validation rejects it instead of quietly accepting it.
+  const round = (value) => (typeof value === 'number' && Number.isFinite(value) ? Number(value.toFixed(3)) : value);
+  const draft = {
+    id: text(id ?? source.id, '', 100) || `stroke-${index + 1}`,
+    brush: source.brush,
+    radius: source.radius,
+    strength: source.strength,
+    dabs: Array.isArray(source.dabs) ? source.dabs.slice(0, SCULPT_MAX_DABS).map((dab) => ({ x: round(dab?.x), z: round(dab?.z) })) : [],
+  };
+  const next = {
+    ...world,
+    terrain: {
+      ...(plain(world.terrain) ? world.terrain : {}),
+      sculpt: { version: SCULPT_VERSION, strokes: [...sculpt.strokes, draft] },
+    },
+  };
+  const check = validateSculpt(next.terrain.sculpt, { half: placementBounds(world).half });
+  if (!check.ok) return rejectPlacement(check.errors);
+  const validation = validateWorldDocument(next);
+  if (!validation.ok) return rejectPlacement(validation.errors);
+  return { ok: true, world: next, stroke: draft };
+}
+
+/** Remove the most recent brush stroke; one call undoes one drag. */
+export function undoSculptStroke(world) {
+  if (!plain(world)) return rejectPlacement('World document must be an object.');
+  const sculpt = sculptLayer(world);
+  if (!sculpt.strokes.length) return rejectPlacement('There is no sculpt stroke to undo.');
+  return {
+    ok: true,
+    world: {
+      ...world,
+      terrain: {
+        ...(plain(world.terrain) ? world.terrain : {}),
+        sculpt: { version: SCULPT_VERSION, strokes: sculpt.strokes.slice(0, -1) },
+      },
+    },
+    stroke: sculpt.strokes[sculpt.strokes.length - 1],
+  };
+}
+
+/** Drop every sculpt stroke, returning the analytic terrain. */
+export function clearSculptStrokes(world) {
+  if (!plain(world)) return rejectPlacement('World document must be an object.');
+  const sculpt = sculptLayer(world);
+  return {
+    ok: true,
+    world: {
+      ...world,
+      terrain: {
+        ...(plain(world.terrain) ? world.terrain : {}),
+        sculpt: { version: SCULPT_VERSION, strokes: [] },
+      },
+    },
+    removed: sculpt.strokes.length,
+  };
 }
 
 export function worldDocumentSummary(document) {

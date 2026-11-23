@@ -5,7 +5,11 @@ import { PROJECT_TYPES, SPATIAL_ROLES } from '../src/builder/catalog.js';
 import { buildPlan } from '../src/builder/planner.js';
 import {
   TERRAIN_PRESETS,
+  addAssetReference,
   addPlacement,
+  addSculptStroke,
+  assetUsage,
+  clearSculptStrokes,
   createWorldDocument,
   deletePlacement,
   duplicatePlacement,
@@ -15,6 +19,7 @@ import {
   placementBounds,
   rotatePlacement,
   scalePlacement,
+  undoSculptStroke,
   validatePlacement,
   validateWorldDocument,
 } from '../src/builder/templates/immersive/src/world-document.js';
@@ -666,16 +671,46 @@ test('a placed asset survives save, reload and export with its asset reference',
   assert.equal(Object.hasOwn(exported.placements[0], 'bytes'), false, 'export keeps the reference, never the GLB bytes');
 });
 
+test('World Lab 4.1 tracks content-hash assets and sculpts through the world contract', () => {
+  const world = createWorldDocument({ name: 'Phase 4.1', seed: 8, terrain: { preset: 'rolling-hills', size: 100, segments: 24, height: 8 } }, { now: 100 });
+  const entry = { id: `sha256-${'c'.repeat(64)}`, kind: 'glb', name: 'Rock', byteLength: 3, hash: 'c'.repeat(64) };
+  const withAsset = addAssetReference(world, entry);
+  assert.equal(withAsset.ok, true);
+  assert.equal(withAsset.added, true);
+  assert.equal(addAssetReference(withAsset.world, { ...entry, name: 'Rock copy' }).added, false, 'the same content hash never adds a second reference');
+  const placed = addPlacement(withAsset.world, { kind: 'prop', assetId: entry.id, name: 'Rock', x: 4, z: -2 });
+  assert.equal(placed.ok, true);
+  assert.deepEqual(assetUsage(placed.world), [{ assetId: entry.id, manifest: true, placements: 1 }]);
+  const before = sampleTerrainSurface(placed.world, 4, -2).y;
+  const raised = addSculptStroke(placed.world, { brush: 'raise', radius: 8, strength: 0.5, dabs: [{ x: 4, z: -2 }] });
+  assert.equal(raised.ok, true);
+  assert.ok(sampleTerrainSurface(raised.world, 4, -2).y > before);
+  const undone = undoSculptStroke(raised.world);
+  assert.equal(undone.ok, true);
+  assert.equal(sampleTerrainSurface(undone.world, 4, -2).y, before);
+  assert.equal(clearSculptStrokes(raised.world).world.terrain.sculpt.strokes.length, 0);
+  assert.equal(validateWorldDocument(raised.world).ok, true, 'a sculpted world is still a valid document');
+});
+
 test('the World Lab ships placement controls wired to the validated operations', async () => {
   const html = await readFile(new URL('../src/builder/templates/immersive/world-lab.html', import.meta.url), 'utf8');
   const source = await readFile(new URL('../src/builder/templates/immersive/src/world-lab.js', import.meta.url), 'utf8');
-  for (const id of ['asset-list', 'import-asset', 'placement-list', 'placement-count', 'placement-inspector', 'placement-x', 'placement-z', 'placement-y', 'placement-rotation', 'placement-scale', 'duplicate-placement', 'delete-placement', 'storage-status']) {
+  for (const id of ['asset-list', 'import-asset', 'asset-lab-import', 'placement-list', 'placement-count', 'placement-inspector', 'placement-x', 'placement-z', 'placement-y', 'placement-rotation', 'placement-scale', 'duplicate-placement', 'delete-placement', 'storage-status', 'sculpt-brush', 'sculpt-radius', 'sculpt-strength', 'sculpt-mode', 'undo-sculpt', 'clear-sculpt', 'sculpt-count']) {
     assert.ok(html.includes(`id="${id}"`), `world-lab.html is missing #${id}`);
   }
-  for (const operation of ['addPlacement', 'movePlacement', 'rotatePlacement', 'scalePlacement', 'duplicatePlacement', 'deletePlacement']) {
+  for (const brush of ['raise', 'lower', 'smooth']) {
+    assert.ok(html.includes(`value="${brush}"`), `world-lab.html is missing the ${brush} brush`);
+  }
+  for (const operation of ['addPlacement', 'movePlacement', 'rotatePlacement', 'scalePlacement', 'duplicatePlacement', 'deletePlacement', 'addAssetReference', 'assetUsage', 'addSculptStroke', 'undoSculptStroke', 'clearSculptStrokes']) {
     const uses = source.match(new RegExp(`\\b${operation}\\b`, 'g')) || [];
     assert.ok(uses.length >= 2, `world-lab.js imports ${operation} but never calls it`);
   }
+  assert.match(source, /assetEntryForBytes/, 'asset imports derive their id from the bytes');
+  assert.match(source, /bundleMainBytes/, 'the Asset Lab handoff reads the saved bundle model');
+  assert.match(source, /readBundle\(localStorage, ASSET_LAB_KEY\)/, 'the handoff reads the project bundle key');
+  assert.match(source, /intersectObject\(terrain\.mesh/, 'sculpt dabs come from a terrain raycast');
+  assert.match(source, /addSculptStroke\(world, \{ \.\.\.settings, dabs: \[point\] \}\)/, 'a sculpt drag starts one stroke');
+  assert.match(source, /addSculptStroke\(world, \{ \.\.\.sculptDraft\.settings, dabs, id: sculptDraft\.stroke\.id \}\)/, 'a drag extends its single stroke');
   assert.match(source, /parseAsync/, 'the lab must load the real GLB through GLTFLoader');
   assert.match(source, /renderPlacements\(\{ notify: true \}\)/, 'placement edits report the asset result');
   assert.match(source, /requestPersistentStorage/, 'the lab asks for persistent storage');

@@ -2,7 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   TERRAIN_PRESETS,
+  addAssetReference,
   addPlacement,
+  addSculptStroke,
+  assetUsage,
+  clearSculptStrokes,
   createWorldDocument,
   deletePlacement,
   duplicatePlacement,
@@ -12,10 +16,12 @@ import {
   placementBounds,
   rotatePlacement,
   scalePlacement,
+  undoSculptStroke,
   validatePlacement,
   validateWorldDocument,
 } from '../src/world-document.js';
 import { alignPlacement, buildTerrainGrid, clampToTerrain, heightAt, sampleTerrainSurface, spawnPoint, terrainSettings } from '../src/terrain.js';
+import { assetEntryForBytes } from '../src/asset-store.js';
 import { createWorldStore, requestPersistentStorage } from '../src/world-store.js';
 
 // Minimal in-memory IndexedDB for the durable path: only the calls the world
@@ -443,4 +449,147 @@ test('a declined persistence request leaves the save intact', async () => {
   assert.equal(saved.ok, true);
   assert.equal(saved.backend, 'localstorage');
   assert.equal((await store.load()).document.seed, 9);
+});
+
+test('sculpt strokes raise, lower and smooth the sampled terrain deterministically', () => {
+  const base = createWorldDocument({ name: 'Sculpt world', seed: 5, terrain: { preset: 'rolling-hills', size: 100, segments: 32, height: 8 } }, { now: 10 });
+  const frozen = JSON.stringify(base);
+  assert.deepEqual(base.terrain.sculpt, { version: 1, strokes: [] });
+  const centerHeight = (world) => sampleTerrainSurface(world, 0, 0).y;
+  const vertexHeight = (world) => {
+    const grid = buildTerrainGrid(world);
+    const half = Math.floor(grid.segments / 2);
+    return grid.positions[(half * grid.row + half) * 3 + 1];
+  };
+  const roughness = (world) => {
+    const grid = buildTerrainGrid(world);
+    const half = Math.floor(grid.segments / 2);
+    let total = 0;
+    for (let dz = -2; dz <= 2; dz += 1) {
+      for (let dx = -2; dx <= 2; dx += 1) {
+        const ix = half + dx;
+        const iz = half + dz;
+        const index = iz * grid.row + ix;
+        const left = grid.positions[(iz * grid.row + ix - 1) * 3 + 1];
+        const up = grid.positions[((iz - 1) * grid.row + ix) * 3 + 1];
+        total += Math.abs(grid.positions[index * 3 + 1] - (left + up) / 2);
+      }
+    }
+    return total;
+  };
+
+  const raised = addSculptStroke(base, { brush: 'raise', radius: 14, strength: 0.8, dabs: [{ x: 0, z: 0 }] });
+  assert.equal(raised.ok, true);
+  assert.ok(centerHeight(raised.world) > centerHeight(base) + 0.5);
+  assert.ok(vertexHeight(raised.world) > vertexHeight(base));
+  assert.equal(sampleTerrainSurface(raised.world, 40, 40).y, sampleTerrainSurface(base, 40, 40).y, 'a brush only moves terrain under its radius');
+  const reloaded = normalizeWorldDocument(raised.world, { now: 10 });
+  assert.equal(sampleTerrainSurface(reloaded, 0, 0).y, centerHeight(raised.world), 'a normalized world replays the same strokes');
+  assert.equal(heightAt(reloaded, 0, 0), heightAt(raised.world, 0, 0));
+  assert.equal(buildTerrainGrid(reloaded).positions[(16 * 33 + 16) * 3 + 1], buildTerrainGrid(raised.world).positions[(16 * 33 + 16) * 3 + 1]);
+
+  const lowered = addSculptStroke(raised.world, { brush: 'lower', radius: 14, strength: 1, dabs: [{ x: 0, z: 0 }] });
+  assert.equal(lowered.ok, true);
+  assert.ok(centerHeight(lowered.world) < centerHeight(raised.world));
+
+  const spiked = addSculptStroke(base, { brush: 'raise', radius: 4, strength: 1, dabs: [{ x: 0, z: 0 }] });
+  const smoothed = addSculptStroke(spiked.world, { brush: 'smooth', radius: 10, strength: 1, dabs: [{ x: 0, z: 0 }] });
+  assert.equal(smoothed.ok, true);
+  assert.ok(roughness(smoothed.world) < roughness(spiked.world), 'smooth must flatten the peak');
+  assert.equal(JSON.stringify(base), frozen, 'sculpting never mutates the source world');
+});
+
+test('sculpt strokes are validated, undo one drag at a time and clear completely', () => {
+  const base = createWorldDocument({ name: 'Undo world', seed: 2, terrain: { preset: 'flat', size: 80, segments: 16, height: 0 } }, { now: 10 });
+  const stroke = { brush: 'raise', radius: 8, strength: 0.5, dabs: [{ x: 0, z: 0 }] };
+  assert.equal(addSculptStroke(base, { ...stroke, brush: 'melt' }).ok, false);
+  assert.equal(addSculptStroke(base, { ...stroke, radius: 0 }).ok, false);
+  assert.equal(addSculptStroke(base, { ...stroke, radius: 41 }).ok, false);
+  assert.equal(addSculptStroke(base, { ...stroke, strength: 2 }).ok, false);
+  assert.equal(addSculptStroke(base, { ...stroke, dabs: [] }).ok, false);
+  assert.equal(addSculptStroke(base, { ...stroke, dabs: [{ x: 999, z: 0 }] }).ok, false);
+  assert.equal(addSculptStroke(base, { ...stroke, dabs: [{ x: '0', z: 0 }] }).ok, false);
+  assert.equal(addSculptStroke(base, { ...stroke, dabs: [{ x: 0 }] }).ok, false);
+
+  const first = addSculptStroke(base, stroke);
+  assert.equal(first.ok, true);
+  assert.equal(first.world.terrain.sculpt.strokes.length, 1);
+  const second = addSculptStroke(first.world, { ...stroke, id: 'second', dabs: [{ x: 10, z: 0 }] });
+  assert.equal(second.ok, true);
+  assert.equal(addSculptStroke(second.world, { ...stroke, id: 'second', dabs: [{ x: 20, z: 0 }] }).ok, false, 'stroke ids stay unique');
+  assert.equal(second.world.terrain.sculpt.strokes.length, 2);
+  assert.equal(validateWorldDocument(second.world).ok, true);
+
+  const undone = undoSculptStroke(second.world);
+  assert.equal(undone.ok, true);
+  assert.equal(undone.world.terrain.sculpt.strokes.length, 1);
+  assert.deepEqual(undone.stroke.dabs, [{ x: 10, z: 0 }]);
+  assert.equal(undoSculptStroke(base).ok, false);
+
+  const cleared = clearSculptStrokes(second.world);
+  assert.equal(cleared.ok, true);
+  assert.equal(cleared.removed, 2);
+  assert.equal(cleared.world.terrain.sculpt.strokes.length, 0);
+  assert.equal(sampleTerrainSurface(cleared.world, 0, 0).y, 0);
+
+  const invalid = { ...second.world, terrain: { ...second.world.terrain, sculpt: { version: 1, strokes: [{ id: 'bad', brush: 'raise', radius: 0, strength: 0.5, dabs: [{ x: 0, z: 0 }] }] } } };
+  assert.equal(validateWorldDocument(invalid).ok, false);
+  assert.equal(validateWorldDocument({ ...second.world, terrain: { ...second.world.terrain, sculpt: { version: 9, strokes: [] } } }).ok, false);
+});
+
+test('sculpt and content-hash asset references survive a saved world', async () => {
+  const storage = memoryStorage();
+  const store = createWorldStore({ slug: 'sculpt-world', indexedDB: null, localStorage: storage, now: () => 100 });
+  const base = createWorldDocument({
+    name: 'Saved sculpt',
+    seed: 5,
+    terrain: { preset: 'rolling-hills', size: 100, segments: 24, height: 8 },
+    assets: [{ id: 'sha256-aaa', kind: 'glb', name: 'Box', hash: 'a'.repeat(64) }],
+  }, { now: 100 });
+  const sculpted = addSculptStroke(base, { brush: 'raise', radius: 10, strength: 0.7, dabs: [{ x: 2, z: -3 }, { x: 4, z: -1 }] });
+  const saved = await store.save(sculpted.world);
+  assert.equal(saved.ok, true);
+  const loaded = await store.load();
+  assert.equal(loaded.document.terrain.sculpt.strokes.length, 1);
+  assert.equal(loaded.document.terrain.sculpt.strokes[0].dabs.length, 2);
+  assert.equal(sampleTerrainSurface(loaded.document, 2, -3).y, sampleTerrainSurface(sculpted.world, 2, -3).y);
+  assert.equal(loaded.document.assets[0].hash, 'a'.repeat(64));
+});
+
+test('asset references dedupe by id and report placement counts', () => {
+  const base = createWorldDocument({ name: 'Usage world', seed: 5, terrain: { preset: 'flat', size: 40, segments: 16, height: 0 } }, { now: 10 });
+  const entry = assetEntryForBytes(new Uint8Array([1, 2, 3, 4]), { name: 'Box.glb' });
+  const added = addAssetReference(base, entry);
+  assert.equal(added.ok, true);
+  assert.equal(added.added, true);
+  assert.deepEqual([added.asset.id, added.asset.hash, added.asset.byteLength], [entry.id, entry.hash, 4]);
+  const duplicate = addAssetReference(added.world, { ...entry, name: 'Box copy' });
+  assert.equal(duplicate.ok, true);
+  assert.equal(duplicate.added, false);
+  assert.equal(duplicate.world.assets.length, 1);
+  assert.deepEqual(assetUsage(added.world), [{ assetId: entry.id, manifest: true, placements: 0 }]);
+  const placed = addPlacement(added.world, { kind: 'prop', assetId: entry.id, name: 'Box', x: 0, z: 0 });
+  assert.equal(placed.ok, true);
+  assert.equal(assetUsage(placed.world)[0].placements, 1);
+  assert.equal(validateWorldDocument(placed.world).ok, true);
+});
+
+test('a content-hash asset is stored once and survives pruning while referenced', async () => {
+  const storage = memoryStorage();
+  const store = createWorldStore({ slug: 'hash-world', indexedDB: null, localStorage: storage, now: () => 100 });
+  const bytes = new Uint8Array([7, 8, 9]);
+  const entry = assetEntryForBytes(bytes, { name: 'Box', kind: 'glb' });
+  const first = await store.saveAsset({ ...entry, bytes });
+  assert.equal(first.ok, true);
+  assert.equal(first.deduped, undefined);
+  assert.equal(first.ref.hash, entry.hash);
+  const again = await store.saveAsset({ ...entry, bytes });
+  assert.equal(again.ok, true);
+  assert.equal(again.deduped, true);
+  assert.equal(again.ref.id, entry.id);
+  const world = addAssetReference(createWorldDocument({ name: 'Hash world', seed: 1 }, { now: 100 }), entry);
+  assert.equal((await store.save(world.world)).ok, true);
+  assert.deepEqual((await store.findOrphanAssets()).orphans, []);
+  assert.equal((await store.loadAsset({ id: entry.id })).ok, true);
+  assert.equal([...storage.values.keys()].filter((key) => key.startsWith('tgg-world-asset:')).length, 1);
 });
