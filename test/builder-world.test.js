@@ -6,7 +6,10 @@ import { buildPlan } from '../src/builder/planner.js';
 import {
   TERRAIN_PRESETS,
   createWorldDocument,
+  normalizePlacement,
   normalizeWorldDocument,
+  placementBounds,
+  validatePlacement,
   validateWorldDocument,
 } from '../src/builder/templates/immersive/src/world-document.js';
 import { buildTerrainGrid, clampToTerrain, heightAt, sampleTerrainSurface, terrainSettings } from '../src/builder/templates/immersive/src/terrain.js';
@@ -178,6 +181,49 @@ test('surface sampling follows the rendered triangles, not the analytic field', 
   assert.equal(outside.x, grid.half);
   assert.equal(outside.z, -grid.half);
   assert.equal(outside.inside, false);
+});
+
+test('placement contracts reject missing assets, bad transforms, out-of-bounds points and duplicate ids', () => {
+  const world = createWorldDocument({
+    name: 'Placement world',
+    seed: 5,
+    terrain: { preset: 'rolling-hills', size: 100, segments: 32, height: 8 },
+    assets: [
+      { id: 'car-glb', kind: 'glb', name: 'Car' },
+      { id: 'nova-rig', kind: 'character', name: 'Nova' },
+      { id: 'city-bed', kind: 'audio', name: 'City bed' },
+    ],
+  }, { now: 10 });
+  assert.deepEqual(placementBounds(world), { half: 50, size: 100, minY: 0, maxY: 8 });
+  const car = { id: 'car-1', kind: 'vehicle', assetId: 'car-glb', name: 'Car', x: 10, y: 2, z: -6, rotationY: 0.4, scale: 1.5, collisionRadius: 1.2 };
+  assert.equal(validatePlacement(world, car).ok, true);
+  assert.equal(validatePlacement(world, { ...car, assetId: null }).ok, false, 'a vehicle needs an asset');
+  assert.equal(validatePlacement(world, { ...car, assetId: 'missing' }).ok, false, 'unknown asset ids are rejected');
+  assert.equal(validatePlacement(world, { ...car, assetId: 'city-bed' }).ok, false, 'audio cannot back a vehicle');
+  assert.equal(validatePlacement(world, { ...car, kind: 'character', assetId: 'nova-rig' }).ok, true);
+  assert.equal(validatePlacement(world, { ...car, kind: 'road', assetId: null }).ok, true, 'procedural roads need no asset');
+  assert.equal(validatePlacement(world, { ...car, x: 200 }).ok, false);
+  assert.equal(validatePlacement(world, { ...car, z: -51 }).ok, false);
+  assert.equal(validatePlacement(world, { ...car, y: 9 }).ok, false, 'placements stay inside the surface band');
+  assert.equal(validatePlacement(world, { ...car, y: -1 }).ok, false);
+  assert.equal(validatePlacement(world, { ...car, scale: 0 }).ok, false);
+  assert.equal(validatePlacement(world, { ...car, scale: Number.POSITIVE_INFINITY }).ok, false);
+  assert.equal(validatePlacement(world, { ...car, rotationY: 20 }).ok, false);
+  assert.equal(validatePlacement(world, { ...car, collisionRadius: -1 }).ok, false);
+  assert.equal(validatePlacement(world, { ...car, id: '' }).ok, false);
+  assert.equal(validatePlacement(world, { ...car, kind: 'moon-base' }).ok, false);
+
+  const placement = normalizePlacement(car, { world });
+  assert.equal(Object.hasOwn(placement, 'bytes'), false, 'GLB bytes never enter the world document');
+  const placed = { ...world, placements: [placement] };
+  assert.equal(validateWorldDocument(placed).ok, true);
+  assert.equal(validatePlacement(placed, car).ok, false, 'duplicate placement ids are rejected');
+  assert.equal(validateWorldDocument({ ...placed, placements: [...placed.placements, normalizePlacement(car, { index: 1, world })] }).ok, false);
+
+  const clamped = normalizePlacement({ ...car, x: 400, z: -400, y: 90, scale: 1000, collisionRadius: 500 }, { world });
+  assert.deepEqual([clamped.x, clamped.z, clamped.y, clamped.scale, clamped.collisionRadius], [50, -50, 8, 100, 50]);
+  const defaults = normalizePlacement({ id: 'bare-prop', kind: 'prop', assetId: 'car-glb' }, { world });
+  assert.deepEqual([defaults.x, defaults.y, defaults.z, defaults.rotationY, defaults.scale, defaults.collisionRadius], [0, 0, 0, 0, 1, 0]);
 });
 
 test('world saves and asset references round-trip through the local fallback', async () => {

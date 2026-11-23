@@ -36,6 +36,33 @@ The generated `src/world-document.js` is the portable contract. A world has:
 is strict for imports and saved records. The browser editor only saves validated
 documents.
 
+## Placement contract (Phase 4.1b, slice 1)
+
+`placementBounds(world)` derives the legal area from the terrain: `±size / 2` on
+x and z, and `0 … terrain.height` on y, so a placement must stay over the mesh
+and inside the surface band.
+
+`normalizePlacement(input, { index, world })` fills defaults (origin position,
+scale 1, no rotation or collision radius) and clamps a placement into those
+bounds. `validatePlacement(world, input, { index })` is strict and returns every
+problem instead of rejecting at the first one:
+
+- non-empty id that is unique within `world.placements`;
+- a known `kind` from `PLACEMENT_KINDS`;
+- finite `x`/`z` inside the terrain bounds, `y` inside the surface band, finite
+  `rotationY` within ±4π, `scale` greater than 0 and at most 100, and
+  `collisionRadius` from 0 to the terrain half-size;
+- an asset reference for every kind except `road`. The reference must exist in
+  `world.assets` and be a compatible kind: `building`/`vehicle`/`prop` accept
+  `glb`/`gltf`, `character` accepts `character`/`glb`, `asset` accepts any, and
+  `road` is procedural and needs none.
+
+Placements reference assets by id only. GLB bytes live in the asset store and are
+never written into the world JSON, so export/import round-trips metadata without
+embedding binaries. `validateWorldDocument` runs the same placement checks, so a
+saved or imported world cannot contain a placement the editor would refuse to
+create.
+
 ## Storage design
 
 `src/world-store.js` uses IndexedDB database `tgg-world` (version 1) with:

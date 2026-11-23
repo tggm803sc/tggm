@@ -3,7 +3,10 @@ import assert from 'node:assert/strict';
 import {
   TERRAIN_PRESETS,
   createWorldDocument,
+  normalizePlacement,
   normalizeWorldDocument,
+  placementBounds,
+  validatePlacement,
   validateWorldDocument,
 } from '../src/world-document.js';
 import { buildTerrainGrid, clampToTerrain, heightAt, sampleTerrainSurface, terrainSettings } from '../src/terrain.js';
@@ -82,6 +85,39 @@ test('surface sampling follows the triangles the mesh draws', () => {
   assert.equal(outside.x, grid.half);
   assert.equal(outside.z, -grid.half);
   assert.equal(outside.inside, false);
+});
+
+test('placements require compatible assets, valid transforms, in-bounds points and unique ids', () => {
+  const world = createWorldDocument({
+    name: 'Placement world',
+    seed: 5,
+    terrain: { preset: 'rolling-hills', size: 100, segments: 32, height: 8 },
+    assets: [
+      { id: 'car-glb', kind: 'glb', name: 'Car' },
+      { id: 'nova-rig', kind: 'character', name: 'Nova' },
+      { id: 'city-bed', kind: 'audio', name: 'City bed' },
+    ],
+  }, { now: 10 });
+  assert.deepEqual(placementBounds(world), { half: 50, size: 100, minY: 0, maxY: 8 });
+  const car = { id: 'car-1', kind: 'vehicle', assetId: 'car-glb', name: 'Car', x: 10, y: 2, z: -6, rotationY: 0.4, scale: 1.5, collisionRadius: 1.2 };
+  assert.equal(validatePlacement(world, car).ok, true);
+  assert.equal(validatePlacement(world, { ...car, assetId: null }).ok, false);
+  assert.equal(validatePlacement(world, { ...car, assetId: 'missing' }).ok, false);
+  assert.equal(validatePlacement(world, { ...car, assetId: 'city-bed' }).ok, false);
+  assert.equal(validatePlacement(world, { ...car, kind: 'character', assetId: 'nova-rig' }).ok, true);
+  assert.equal(validatePlacement(world, { ...car, kind: 'road', assetId: null }).ok, true);
+  assert.equal(validatePlacement(world, { ...car, x: 200 }).ok, false);
+  assert.equal(validatePlacement(world, { ...car, y: 9 }).ok, false);
+  assert.equal(validatePlacement(world, { ...car, scale: 0 }).ok, false);
+  assert.equal(validatePlacement(world, { ...car, rotationY: 20 }).ok, false);
+
+  const placement = normalizePlacement(car, { world });
+  assert.equal(Object.hasOwn(placement, 'bytes'), false);
+  const placed = { ...world, placements: [placement] };
+  assert.equal(validateWorldDocument(placed).ok, true);
+  assert.equal(validatePlacement(placed, car).ok, false);
+  const clamped = normalizePlacement({ ...car, x: 400, z: -400, y: 90, scale: 1000, collisionRadius: 500 }, { world });
+  assert.deepEqual([clamped.x, clamped.z, clamped.y, clamped.scale, clamped.collisionRadius], [50, -50, 8, 100, 50]);
 });
 
 test('world saves round-trip through the local fallback and reject corrupt docs', async () => {

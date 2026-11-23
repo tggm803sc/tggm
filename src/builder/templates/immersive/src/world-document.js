@@ -62,20 +62,91 @@ function assetRef(input, index) {
   };
 }
 
-function placement(input, index) {
+/**
+ * Asset kinds each placement kind may reference. An empty list marks a kind
+ * that is generated procedurally (roads) and needs no asset at all.
+ */
+export const PLACEMENT_ASSET_TYPES = Object.freeze({
+  asset: ASSET_KINDS,
+  building: Object.freeze(['glb', 'gltf']),
+  road: Object.freeze([]),
+  vehicle: Object.freeze(['glb', 'gltf']),
+  character: Object.freeze(['character', 'glb']),
+  prop: Object.freeze(['glb', 'gltf']),
+});
+
+/**
+ * The area placements may occupy, derived from the world terrain: a placement
+ * must stay over the mesh and vertically inside the surface band.
+ */
+export function placementBounds(world = {}) {
+  const terrain = plain(world?.terrain) ? world.terrain : {};
+  const fallbackHeight = TERRAIN_PRESETS[terrain.preset]?.height ?? 6;
+  const size = integer(terrain.size, 120, 20, 300);
+  const height = clamp(terrain.height ?? fallbackHeight, 0, 40);
+  return { half: size / 2, size, minY: 0, maxY: height };
+}
+
+/**
+ * Fill placement defaults and clamp it into the world bounds. Missing
+ * coordinates default to the origin and missing scale to 1, so a normalized
+ * placement is always inside its world.
+ */
+export function normalizePlacement(input = {}, { index = 0, world = {} } = {}) {
   const source = plain(input) ? input : {};
+  const bounds = placementBounds(world);
   return {
     id: text(source.id, `placement-${index + 1}`, 100),
     kind: PLACEMENT_KINDS.includes(source.kind) ? source.kind : 'prop',
     assetId: text(source.assetId, '', 100) || null,
     name: text(source.name, source.kind || 'Prop', 120),
-    x: clamp(source.x, -500, 500),
-    y: clamp(source.y, -100, 100),
-    z: clamp(source.z, -500, 500),
-    rotationY: clamp(source.rotationY, -Math.PI * 4, Math.PI * 4),
-    scale: clamp(source.scale, 0.01, 100),
-    collisionRadius: clamp(source.collisionRadius, 0, 100),
+    x: clamp(source.x ?? 0, -bounds.half, bounds.half),
+    y: clamp(source.y ?? 0, bounds.minY, bounds.maxY),
+    z: clamp(source.z ?? 0, -bounds.half, bounds.half),
+    rotationY: clamp(source.rotationY ?? 0, -Math.PI * 4, Math.PI * 4),
+    scale: clamp(source.scale ?? 1, 0.01, 100),
+    collisionRadius: clamp(source.collisionRadius ?? 0, 0, bounds.half),
   };
+}
+
+/**
+ * Strict placement validation for imports, World Lab edits and saves. A
+ * placement references an asset by id; GLB bytes stay in the asset store and
+ * are never part of this document.
+ */
+export function validatePlacement(world = {}, input, { index = 0 } = {}) {
+  const errors = [];
+  const warnings = [];
+  if (!plain(input)) return { ok: false, errors: [`Placement ${index + 1} must be an object.`], warnings };
+  const finite = (value) => typeof value === 'number' && Number.isFinite(value);
+  const id = text(input.id, '', 100);
+  const label = id ? `Placement "${id}"` : `Placement ${index + 1}`;
+  const bounds = placementBounds(world);
+  if (!id) errors.push(`${label} needs an id.`);
+  if (!PLACEMENT_KINDS.includes(input.kind)) errors.push(`${label} has an unknown kind.`);
+  if (!finite(input.x) || Math.abs(input.x) > bounds.half) errors.push(`${label} x must be a number within ±${bounds.half} m.`);
+  if (!finite(input.z) || Math.abs(input.z) > bounds.half) errors.push(`${label} z must be a number within ±${bounds.half} m.`);
+  if (!finite(input.y) || input.y < bounds.minY || input.y > bounds.maxY) errors.push(`${label} y must be between ${bounds.minY} and ${bounds.maxY} m.`);
+  if (!finite(input.rotationY) || Math.abs(input.rotationY) > Math.PI * 4) errors.push(`${label} rotationY must be within ±4π.`);
+  if (!finite(input.scale) || input.scale <= 0 || input.scale > 100) errors.push(`${label} scale must be greater than 0 and at most 100.`);
+  if (!finite(input.collisionRadius) || input.collisionRadius < 0 || input.collisionRadius > bounds.half) errors.push(`${label} collisionRadius must be between 0 and ${bounds.half} m.`);
+
+  const assetId = text(input.assetId, '', 100);
+  const allowed = PLACEMENT_ASSET_TYPES[input.kind] || [];
+  const assets = Array.isArray(world?.assets) ? world.assets : [];
+  const asset = assetId ? assets.find((candidate) => plain(candidate) && candidate.id === assetId) : null;
+  if (allowed.length > 0) {
+    if (!assetId) errors.push(`${label} needs an asset reference.`);
+    else if (!asset) errors.push(`${label} references missing asset "${assetId}".`);
+    else if (!allowed.includes(asset.kind)) errors.push(`${label} cannot use a ${asset.kind} asset ("${assetId}").`);
+  } else if (assetId && !asset) {
+    errors.push(`${label} references missing asset "${assetId}".`);
+  }
+
+  if (id && Array.isArray(world?.placements) && world.placements.some((other) => other !== input && plain(other) && text(other.id, '', 100) === id)) {
+    errors.push(`${label} reuses an existing placement id.`);
+  }
+  return { ok: errors.length === 0, errors, warnings };
 }
 
 /**
@@ -93,6 +164,9 @@ export function normalizeWorldDocument(input = {}, { now = Date.now() } = {}) {
   // The seed lives on the world and on its terrain block so terrain sampling
   // never has to remember to re-attach it. Both values are kept equal.
   const seed = integer(source.seed ?? terrain.seed, DEFAULT_SEED, 0, 0xffffffff);
+  const size = integer(terrain.size, 120, 20, 300);
+  const height = clamp(terrain.height ?? defaultHeight, 0, 40);
+  const bounds = { half: size / 2, size, minY: 0, maxY: height };
   return {
     format: WORLD_FORMAT,
     version: WORLD_VERSION,
@@ -103,9 +177,9 @@ export function normalizeWorldDocument(input = {}, { now = Date.now() } = {}) {
     terrain: {
       preset,
       seed,
-      size: integer(terrain.size, 120, 20, 300),
+      size,
       segments: integer(terrain.segments, 64, 16, 128),
-      height: clamp(terrain.height ?? defaultHeight, 0, 40),
+      height,
     },
     player: {
       x: clamp(player.x, -500, 500),
@@ -122,7 +196,7 @@ export function normalizeWorldDocument(input = {}, { now = Date.now() } = {}) {
     },
     weather: WEATHER_OPTIONS.includes(source.weather) ? source.weather : 'clear',
     placements: Array.isArray(source.placements)
-      ? source.placements.slice(0, MAX_PLACEMENTS).map(placement)
+      ? source.placements.slice(0, MAX_PLACEMENTS).map((entry, index) => normalizePlacement(entry, { index, world: { terrain: { ...terrain, size, height } } }))
       : [],
     assets: Array.isArray(source.assets) ? source.assets.slice(0, MAX_ASSETS).map(assetRef) : [],
   };
@@ -162,18 +236,10 @@ export function validateWorldDocument(input) {
   if (!Array.isArray(input.placements)) errors.push('World placements must be an array.');
   if (!Array.isArray(input.assets)) errors.push('World assets must be an array.');
 
-  const placementIds = new Set();
   for (const [index, entry] of (Array.isArray(input.placements) ? input.placements : []).entries()) {
-    if (!plain(entry)) {
-      errors.push(`Placement ${index + 1} must be an object.`);
-      continue;
-    }
-    if (!entry.id || placementIds.has(entry.id)) errors.push(`Placement ${index + 1} needs a unique id.`);
-    placementIds.add(entry.id);
-    if (!PLACEMENT_KINDS.includes(entry.kind)) errors.push(`Placement ${entry.id || index + 1} has an unknown kind.`);
-    for (const key of ['x', 'y', 'z', 'rotationY', 'scale']) {
-      if (!Number.isFinite(Number(entry[key]))) errors.push(`Placement ${entry.id || index + 1} has an invalid ${key}.`);
-    }
+    const check = validatePlacement(input, entry, { index });
+    errors.push(...check.errors);
+    warnings.push(...check.warnings);
   }
   const assetIds = new Set();
   for (const [index, entry] of (Array.isArray(input.assets) ? input.assets : []).entries()) {
