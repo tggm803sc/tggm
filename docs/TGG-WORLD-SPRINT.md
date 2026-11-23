@@ -40,6 +40,7 @@ Branch: `tgg-world/phase-3` · No push, deploy or release in this sprint.
 | (this batch) | FreeBuff Specialist Skills: 27 definitions, deterministic assignment, independent review, coordinated work orders and a working dashboard. Session payout path now uses one planner for dialogue and sequencer branches. 769 suite, build green. |
 | (this batch) | Seven-career production loops: 21 venue gigs, cash/XP/reputation, three milestones and unlocks per career, persistent progress, same-day replay protection, session-level venue branch tests and phone progression board. All seven careers browser-walked. 781 suite, build green. |
 | (this batch) | Specialist simplification: removed the unused demo alias and a redundant definition lookup, and made one reviewer-independence check serve both assignment and work-order gates. 781 suite, build green. |
+| (this batch) | Story Bible canon audit + Phase 2: five homecoming characters and the existing Otis Bram / Dee Marchetti NPCs added as cast records; Otis/Dee naming, Flats giver, Neon Room staging and decision flags reconciled; legacy 12-id projects still load. 812 suite, build green. |
 
 ## Day 1 — City traffic system (complete)
 

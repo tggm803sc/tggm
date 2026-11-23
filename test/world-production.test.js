@@ -55,7 +55,7 @@ import {
   writeSave,
 } from '../src/world/save.js';
 import { MISSIONS, missionById, CHAPTERS, SCENES } from '../src/world/data/story.js';
-import { CHARACTERS } from '../src/world/data/cast.js';
+import { CHARACTERS, relationshipEdges } from '../src/world/data/cast.js';
 
 function memoryStorage() {
   const map = new Map();
@@ -83,7 +83,7 @@ test('TGG World project is a separate, valid document with build and content ref
   assert.deepEqual(project.build.profiles, ['pc', 'mobile']);
   assert.equal(project.content.stageIds.length, 16);
   assert.equal(project.content.departmentIds.length, 14);
-  assert.equal(project.content.characterIds.length, 12);
+  assert.equal(project.content.characterIds.length, 19);
   assert.equal(validateWorldProject(project).ok, true);
   assert.equal(validateWorldProject({ format: 'nope' }).ok, false);
 });
@@ -96,6 +96,30 @@ test('project persists and restores without altering the studio project format',
   const loaded = loadWorldProject(storage);
   assert.equal(loaded.ok, true);
   assert.equal(loaded.project.id, 'tgg-world');
+});
+
+test('projects saved with the original twelve cast ids still validate', () => {
+  const storage = memoryStorage();
+  const project = createWorldProject({ now: 21 });
+  const originalIds = new Set([
+    'maya-osei',
+    'tariq-vaughn',
+    'nia-bellamy',
+    'harlan-voss',
+    'lena-park',
+    'rome-castellanos',
+    'skye-adeyemi',
+    'juno-reyes',
+    'ade-okonkwo',
+    'zara-kade',
+    'deuce-hamilton',
+    'marisol-vega',
+  ]);
+  project.content.characterIds = project.content.characterIds.filter((id) => originalIds.has(id));
+  assert.equal(project.content.characterIds.length, 12);
+  assert.equal(validateWorldProject(project).ok, true);
+  assert.equal(saveWorldProject(project, storage).ok, true);
+  assert.equal(loadWorldProject(storage).ok, true);
 });
 
 test('founding pass generates all sixteen deliverables and records every gate', () => {
@@ -441,10 +465,16 @@ test('bootstrap creates then restores one project without regenerating it', () =
 });
 
 test('cast, scenes and storyboard data keep the opening cast and ordering intact', () => {
-  assert.equal(CHARACTERS.length, 12);
+  assert.equal(CHARACTERS.length, 19);
   const ids = new Set(CHARACTERS.map((character) => character.id));
   assert.ok(ids.has('maya-osei'));
   assert.ok(ids.has('tariq-vaughn'));
+  ['nadine-rowe', 'imani-rowe', 'dre-whitfield', 'keon-mercer', 'rae-sloane', 'otis-bram', 'dee-marchetti'].forEach((id) =>
+    assert.ok(ids.has(id), `${id} has a cast record`)
+  );
+  const edges = relationshipEdges();
+  assert.ok(edges.every((edge) => ids.has(edge.from) && ids.has(edge.to)), 'every relationship edge resolves');
+  assert.ok(edges.some((edge) => edge.from === 'nadine-rowe' && edge.to === 'marisol-vega'));
   const openingScenes = SCENES.filter((scene) => scene.missionId === 'm1-01-deadline-gate-9');
   assert.equal(openingScenes.length, 5);
   openingScenes.forEach((scene) => {

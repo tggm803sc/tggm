@@ -1,8 +1,8 @@
 # TGG World — Story Bible 1.0
 
 **Status:** master narrative document, first locked draft.
-**Baseline:** `ef145f1` (World Lab 4.1 follow-up). Documentation only — no game code, save format, career data or World Lab files were changed.
-**Runtime canon:** `src/world/data/bible.js` (world, careers, backgrounds), `src/world/data/cast.js` (12 characters), `src/world/data/story.js` (3 chapters, 13 missions, scenes) and `src/world/career-loops.js` (seven career loops). Where this document and the running game disagree, the running game wins until the listed retrofit is approved.
+**Baseline:** `ef145f1` (World Lab 4.1), Story Bible 1.0 at `af1633e`, Phase 2 cast pass on top. Phase 2 adds cast records only — no save format, mission, career or World Lab changes.
+**Runtime canon:** `src/world/data/bible.js` (world, careers, backgrounds), `src/world/data/cast.js` (19 characters after Phase 2), `src/world/data/story.js` (3 chapters, 13 missions, scenes) and `src/world/career-loops.js` (seven career loops). Where this document and the running game disagree, the running game wins until the listed retrofit is approved.
 
 **Deliverable tracker:** 4 of 14 complete. Full status in §9.3.
 
@@ -108,7 +108,7 @@ The seven careers are not classes; they are doors into the same city. Each has i
 | Career | First door | Mentor | Rival / pressure | Home room | Ending pole |
 | --- | --- | --- | --- | --- | --- |
 | Music Artist | Open mic at The Vault | Zara Kade | Nia Bellamy, Keon Mercer | Neon Room / The Vault | The Signature |
-| Music Producer | Maya's empty session | Maya Osei | Otis Grant, Deuce Hamilton | Studio 808 | The House Sound |
+| Music Producer | Maya's empty session | Maya Osei | Otis Bram, Deuce Hamilton | Studio 808 | The House Sound |
 | DJ | Opening slot at The Vault | Skye Adeyemi | Rome Castellanos | The Vault | The Room Mover |
 | Actor & Filmmaker | Lena Park's pick-up shoot | Lena Park | Harlan Voss (financier) | Vega Casting / Harborline | The Final Cut |
 | Content Creator | Juno Reyes' collab week | Juno Reyes | The algorithm, the press | The Current | The Signal |
@@ -249,7 +249,7 @@ These twelve already exist in `src/world/data/cast.js`. The "player link" column
 
 ### 4.2 Homecoming cast (new in Story Bible 1.0)
 
-These characters are required by the local-return premise. They do not exist in `cast.js` yet; no data or code was added in this pass.
+These characters were added to `cast.js` in Phase 2. They are runtime canon now; their ids are stable and must not be renamed.
 
 | Character | Role | Want / wound | Voice | Player link | Story function |
 | --- | --- | --- | --- | --- | --- |
@@ -259,16 +259,16 @@ These characters are required by the local-return premise. They do not exist in 
 | **Keon Mercer** (28, he/him) | Artist and Crown showcase host; stayed | Be respected without leaving / believes the player abandoned the block | Sharp, performative, wounded; jokes before he cuts | The old rival who never forgot | Antagonist foil; Act 3–4 pressure, possible redemption |
 | **Rae Sloane** (30, she/her) | Captain, Salt Flats crew "The 9s" | Win the long straight and keep her crew paid / lost a brother to a bad run | Calm, sparse, amused by danger | The racing door; the only person who does not care about the industry | Racing storyline guide; Act 4 |
 
-### 4.3 Referenced cast with no record yet
+### 4.3 Referenced cast promoted in Phase 2
 
-Two names already appear in career content and need proper cast records in Phase 2:
+Two names already appeared in career and venue content. They now have full cast records under their existing NPC ids:
 
-- **Otis Grant** (44) — head of Crown's listening room; gatekeeper for the artist/producer career gigs. Loves sound, serves Voss, respects only finished work.
-- **Dee** (36) — host of West Depot, Room One. Keeps the room open for crews who show up; neutral ally to producers and promoters.
+- **Otis Bram** (`otis-bram`, 44) — owner of Crown Records, the shop and listening room that share a name with the label. Independent of Voss; hosts the sessions referenced by the artist/producer career loops. Respects only finished work.
+- **Dee Marchetti** (`dee-marchetti`, 36) — rehearsal manager at West Depot. Keeps Room One for crews who show up; neutral ally to producers and promoters.
 
 ### 4.4 Character-count check
 
-- 12 existing cast, 5 new principal characters, 2 referenced-but-unrecorded, 1 player character.
+- 19 cast records (12 original + 7 Phase 2), plus the player character.
 - Every career has a mentor and a pressure character.
 - Every act has at least one family scene and one industry scene.
 - Every principal character except Voss and Rae appears in Act 1 or Act 2.
@@ -323,7 +323,7 @@ Two names already appear in career content and need proper cast records in Phase
 Relationship state is tracked in four visible ways:
 
 - **Trust** — small dialogue and favour gates (Tariq, Nadine, Imani, Maya, Marisol, Dre).
-- **Respect** — professional standing (Voss, Ade, Rome, Zara, Otis, Keon).
+- **Respect** — professional standing (Voss, Ade, Rome, Zara, Otis Bram, Keon).
 - **Debt** — favours owed and called in (Tariq's van, Ade's terms, Rome's Friday).
 - **History flags** — the decisions in §7.1, surfaced in barks, radio segments and epilogue cards.
 
@@ -492,7 +492,7 @@ The existing data keeps its ids. The spine adds acts and chapters around them; n
 #### Chapter 3.3 — The Flats (PLAYABLE: `m2-04-flats-invite`; OUTLINED extension)
 
 - **Purpose:** racing enters the story as a choice, not a genre swap.
-- **Cast:** Juno (invite), Rae Sloane (new), Keon (rival crew connection).
+- **Cast:** Nia Bellamy (invite), Rae Sloane, Keon Mercer.
 - **Locations:** Studio Row, Salt Flats, Route 9 Diner.
 - **Beats:** take the van, meet the crew, run the straight; optional diner scene with Rae and Keon.
 - **Decision:** run clean or run for the card; accept Rae's crew offer or stay independent.
@@ -502,8 +502,8 @@ The existing data keeps its ids. The spine adds acts and chapters around them; n
 #### Chapter 3.4 — Room 808 (PLAYABLE: `m3-01-the-split`, `m3-02-live-at-the-current`, `m3-03-meridian-sound`)
 
 - **Purpose:** the three rooms that define the player: the studio, the station, the hall.
-- **Cast:** Nia, Maya, Zara, Voss (phone), Marisol.
-- **Locations:** Neon Room, The Current, Meridian Community Hall.
+- **Cast:** Nia, Zara, Voss (phone), Marisol; Maya referenced.
+- **Locations:** Neon Room (benefit for the hall), The Current. The hall itself is the stake, not a playable venue in this chapter.
 - **Beats:** hear Nia out, cut the record, sign the split; prep the show, go live, handle Voss's call-in; rally the hall, run the show, save the hall.
 - **Decision:** even / major / bought split; name Voss / duck Voss / call him out; fund / press / sell the hall.
 - **Unlocks:** Signature.
@@ -511,7 +511,7 @@ The existing data keeps its ids. The spine adds acts and chapters around them; n
 #### Chapter 3.5 — Signature (PLAYABLE: `m3-04-signature`)
 
 - **Purpose:** the act climax and the current end of playable content.
-- **Cast:** Maya, Nia, Voss, Ade, Marisol.
+- **Cast:** Maya; Nia, Voss, Ade and Marisol are referenced in the boardroom.
 - **Locations:** Harborline boardroom.
 - **Beats:** cut the final record, choose the future, credits.
 - **Decision:** own / share / sell the catalog.
@@ -537,7 +537,7 @@ The existing data keeps its ids. The spine adds acts and chapters around them; n
 | Career | Chapter title | Core scene | Unlock |
 | --- | --- | --- | --- |
 | Artist | The Set That Sticks | Neon Room headline test against Nia's bill | Headliner slot |
-| Producer | The Credit | Finish a side for a paying artist with Otis listening | Studio credit |
+| Producer | The Credit | Finish a side for a paying artist with Otis Bram listening | Studio credit |
 | DJ | Four Hours | Hold The Vault from 2 a.m. to close | Residency offer |
 | Actor | The Callback | Lena's pick-up shoot turns into a real read | Casting access |
 | Creator | The Series | Juno's collab week becomes the player's own show | Platform deal |
@@ -687,14 +687,16 @@ Existing flags in the build:
 
 | Flag | Source | Effect |
 | --- | --- | --- |
-| `independent` | First Drop | Pay/XP leverage for artist, DJ, producer, creator |
-| `crown-deal` | Crown Offer | Pay penalty for artist, DJ, producer |
-| `vault-encore` | The Vault Set | Pay/XP leverage; DJ rank gate |
-| `harborline-equity` / `harborline-control` / `harborline-signed` | Harborline Money | Entrepreneur rank gate, side work |
-| `flats-card` | Flats Invite | Pay leverage for promoter/actor |
-| `split-even` / `split-major` / `split-bought` | The Split | Pay/XP, Nia relationship |
-| `depot-crew` | Depot Session | Pay leverage; producer side work |
-| `hall-funded` / `hall-press` / `hall-sold` | Meridian Sound | Pay/XP; block state |
+| `independent` / `crown-deal` / `crown-pending` | First Drop | Independent leverage, Crown pay penalty, or Crown left waiting |
+| `crown-signed` / `crown-countered` / `crown-walked` | Crown Offer | Label stance and career leverage |
+| `vault-encore` / `vault-walkoff` | The Vault Set | DJ rank gate and pay leverage |
+| `harborline-equity` / `harborline-control` / `harborline-walked` | Harborline Money (terms) | Entrepreneur rank gate and side work |
+| `harborline-signed` / `harborline-unsigned` | Harborline Money (answer) | Pier access and reputation |
+| `flats-clean` / `flats-card` | Flats Invite | Reputation or cash/crew leverage |
+| `depot-crew` / `depot-solo` / `depot-walk` | Depot Session | Producer side work and crew terms |
+| `split-even` / `split-major` / `split-bought` | The Split | Pay/XP and Nia relationship |
+| `voss-named` / `voss-ducked` / `voss-called-out` | Live at The Current | Press and reputation |
+| `hall-funded` / `hall-press` / `hall-sold` | Meridian Sound | Block state and reputation |
 | `signature-own` / `signature-share` / `signature-sell` | Signature | Ending axis input |
 
 New flags introduced by this bible (to be implemented with the chapters):
@@ -766,8 +768,8 @@ Every act has a career-neutral spine and a career chapter. The player can finish
 | The Neon Room | Studio Row | 2–5 | First live set, headline test |
 | The Vault | The Vault | 2–5 | Rome, DJ sets, Crown's envelope |
 | Harborline boardroom | Harborline | 3–5 | Ade, terms, the final offer |
-| West Depot / Room One | West Depot | 2–5 | Crew, rehearsal, producer work |
-| Crown listening room | Crown Heights | 3–5 | Otis, A&R, the label's ear |
+| West Depot / Room One | West Depot | 2–5 | Dee Marchetti, crew, rehearsal, producer work |
+| Crown Records listening room | Midtown (shop) / Crown Heights (label) | 3–5 | Otis Bram, listening sessions, the label's ear |
 | Salt Flats / Route 9 Diner | Salt Flats | 3–5 | Rae, racing, escape |
 
 ### 8.2 Proposed additions
@@ -775,7 +777,7 @@ Every act has a career-neutral spine and a career chapter. The player can finish
 - **Cypher Plaza** — the square at the foot of The Current, where the city gathers for releases, protests and festival announcements. Adopt as a Studio Row landmark in the locations pass.
 - **Nadine's salon interior** — story set for Acts 1, 4 and 5.
 - **The Rowe back room / Dre's apartment** — the two home bases.
-- **Crown listening room** — a production set, not just a door.
+- **Crown Records listening room** — a production set, not just a door.
 - **Route 9 Diner** — neutral ground for Flats negotiations.
 
 ### 8.3 Mission map rules
@@ -796,6 +798,7 @@ Every act has a career-neutral spine and a career chapter. The player can finish
 - Seven career tracks with ranks, venue work, leverage and milestones.
 - The avatar creator, backgrounds, phone, venues, weather, traffic, racing intro and World Lab as a separate capability.
 - The current game ends after `m3-04-signature`; the city remains explorable.
+- Phase 2 adds seven cast records: Nadine Rowe, Imani Rowe, Dre Whitfield, Keon Mercer, Rae Sloane, Otis Bram and Dee Marchetti.
 
 ### 9.2 Continuity retrofit list (not applied)
 
@@ -812,7 +815,7 @@ Every act has a career-neutral spine and a career chapter. The player can finish
 | # | Deliverable | Status |
 | --- | --- | --- |
 | 1 | Complete world premise and central storyline | **COMPLETE** (this document) |
-| 2 | Full character directory and biographies | **COMPLETE** for principals; minor cast records pending |
+| 2 | Full character directory and biographies | **COMPLETE** — 19 records in `cast.js` |
 | 3 | Character relationships and rivalries | **COMPLETE** |
 | 4 | Complete five-act chapter outline | **COMPLETE** (24 chapters + career modules) |
 | 5 | Main mission screenplay and dialogue | Partial: 13 playable missions scripted; Acts 1, 4 and 5 unscripted |
@@ -839,7 +842,7 @@ Every act has a career-neutral spine and a career chapter. The player can finish
 
 ### 9.5 Next phases
 
-1. **Phase 2 — characters and careers.** Add the five homecoming characters and the two referenced cast records to `cast.js`; write the seven career storylines in full; reconcile backgrounds.
+1. **Phase 2 — characters and careers (cast records complete).** Seven new records landed in `cast.js`; next write the seven career storylines in full and reconcile backgrounds.
 2. **Phase 3 — mission screenplays.** Script Acts 1, 4 and 5 in the existing screenplay format; write the mission dependency graph.
 3. **Phase 4 — cinematics.** Shot lists, storyboards and transitions for the new chapters.
 4. **Phase 5 — systems and assets.** Map every scene to locations, vehicles, props, voice, animation and audio requirements.
@@ -847,4 +850,15 @@ Every act has a career-neutral spine and a career chapter. The player can finish
 
 ### 9.6 Preservation statement
 
-This document changes no runtime file. Existing missions, saves, career progression, the open city, the avatar creator and the World Lab (commits `3f3b021` and `ef145f1`) are untouched. The story bible is additive: the next code change should be a deliberate Phase 2 cast/data pass, not a rewrite of the current opening.
+Story Bible 1.0 changed no runtime file. Phase 2 adds seven records to `src/world/data/cast.js` only; the save format (`SAVE_VERSION` 1), missions, career progression, the open city, the avatar creator and the World Lab (commits `3f3b021` and `ef145f1`) are untouched. Existing projects and saves that reference the original twelve cast ids remain valid; the new records are additive.
+
+### 9.7 Phase 2 canon audit
+
+| Correction | Resolution |
+| --- | --- |
+| “Otis Grant” had no record; the venue NPC is `otis-bram` | Renamed to **Otis Bram** in the bible; added as a cast record under the existing id |
+| “Dee” had no surname; the venue NPC is `dee-marchetti` | Named **Dee Marchetti**; added under the existing id |
+| Flats Invite was credited to Juno | The mission giver is **Nia Bellamy**; outline corrected |
+| Meridian Sound listed the community hall as a venue | The mission plays at **The Neon Room**; the hall is the stake, not the room |
+| The decision ledger used `crown-deal` for Crown Offer | The ledger now lists all 30 flags against their real missions |
+| The cast test and project content expected 12 records | Updated to 19; legacy projects with 12 ids still validate and load |
