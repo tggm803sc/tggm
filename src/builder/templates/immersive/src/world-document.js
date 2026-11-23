@@ -276,13 +276,13 @@ export function scalePlacement(world, id, scale) {
   return updatePlacement(world, id, { scale });
 }
 
-export function duplicatePlacement(world, id, { id: nextId, offset } = {}) {
+export function duplicatePlacement(world, id, { id: nextId, offset, snap = true } = {}) {
   if (!plain(world)) return rejectPlacement('World document must be an object.');
   if (placementsOf(world).length >= MAX_PLACEMENTS) return rejectPlacement(`World supports at most ${MAX_PLACEMENTS} placements.`);
   const found = locatePlacement(world, id);
   if (found.error) return rejectPlacement(found.error);
   const requested = text(nextId, '', 100);
-  const candidate = {
+  let candidate = {
     ...found.placement,
     id: requested || uniquePlacementId(world, `${found.placement.id}-copy`),
   };
@@ -291,6 +291,11 @@ export function duplicatePlacement(world, id, { id: nextId, offset } = {}) {
       if (offset[key] !== undefined) candidate[key] = found.placement[key] + offset[key];
     }
   }
+  // A copy that lands on different terrain must follow it, exactly like add and
+  // move. An offset y is kept only through the explicit-height opt-out.
+  const grounded = groundPlacement(world, candidate, { snap });
+  if (!grounded.ok) return rejectPlacement(grounded.errors);
+  candidate = grounded.placement;
   const index = placementsOf(world).length;
   const check = validatePlacement(world, candidate, { index });
   if (!check.ok) return rejectPlacement(check.errors);

@@ -79,7 +79,9 @@ byte unchanged on failure, so a rejected edit cannot half-apply.
   `y` is replaced by `sampleTerrainSurface` at its x/z, so a new or moved
   placement cannot be saved under the terrain. Pass `{ snap: false }` to keep an
   explicitly supplied height; a height below the sampled surface is still
-  rejected. Rotate and scale leave the height alone, and duplicate copies it.
+  rejected. Rotate and scale leave the height alone; `duplicatePlacement` snaps
+  the copy onto the terrain at its offset position with the same `{ snap: false }`
+  opt-out, so a duplicate cannot land buried in or floating over a slope.
 - Operations fill omitted fields with defaults but validate submitted values.
   An out-of-bounds coordinate, invalid scale or string number is rejected rather
   than clamped; clamping stays inside `normalizePlacement` for stored data only.

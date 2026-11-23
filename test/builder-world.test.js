@@ -298,6 +298,53 @@ test('spawn and placement alignment use the rendered triangle and reject bad pos
   assert.ok(Math.abs(sampleTerrainSurface(hills, edgeX, bz).y - sampleTerrainSurface(hills, edgeX - 1e-9, bz).y) < 1e-6, 'cell edges are continuous');
 });
 
+test('duplicating a placement snaps the copy onto its new terrain', () => {
+  const world = createWorldDocument({
+    name: 'Duplicate world',
+    seed: 5,
+    terrain: { preset: 'rolling-hills', size: 100, segments: 32, height: 8 },
+    assets: [{ id: 'car-glb', kind: 'glb', name: 'Car' }],
+  }, { now: 10 });
+  const ground = (x, z) => sampleTerrainSurface(world, x, z).y;
+  const source = addPlacement(world, { kind: 'vehicle', assetId: 'car-glb', x: 10, z: -6 });
+  assert.equal(source.ok, true);
+  const origin = { x: 10, z: -6, y: source.placement.y };
+
+  let higher = null;
+  let lower = null;
+  for (let x = -45; x <= 45; x += 5) {
+    for (let z = -45; z <= 45; z += 5) {
+      if (!higher && ground(x, z) > origin.y + 0.4) higher = { x, z };
+      if (!lower && ground(x, z) < origin.y - 0.4) lower = { x, z };
+    }
+  }
+  assert.ok(higher && lower, 'the fixture terrain must vary enough for this test');
+
+  const up = duplicatePlacement(source.world, source.placement.id, { offset: { x: higher.x - origin.x, z: higher.z - origin.z } });
+  assert.equal(up.ok, true);
+  assert.equal(up.placement.y, ground(higher.x, higher.z), 'a copy follows a higher slope');
+  assert.ok(up.placement.y > source.placement.y);
+
+  const down = duplicatePlacement(source.world, source.placement.id, { offset: { x: lower.x - origin.x, z: lower.z - origin.z } });
+  assert.equal(down.ok, true);
+  assert.equal(down.placement.y, ground(lower.x, lower.z), 'a copy follows a lower slope');
+  assert.ok(down.placement.y < source.placement.y);
+
+  const inPlace = duplicatePlacement(source.world, source.placement.id);
+  assert.equal(inPlace.ok, true);
+  assert.equal(inPlace.placement.y, source.placement.y, 'a zero-offset copy keeps the source height');
+  assert.notEqual(inPlace.placement.id, source.placement.id);
+
+  const buried = duplicatePlacement(source.world, source.placement.id, { offset: { x: higher.x - origin.x, z: higher.z - origin.z }, snap: false });
+  assert.equal(buried.ok, false, 'keeping the source height on higher ground is rejected');
+  const kept = duplicatePlacement(source.world, source.placement.id, { offset: { x: higher.x - origin.x, z: higher.z - origin.z, y: ground(higher.x, higher.z) + 0.5 - origin.y }, snap: false });
+  assert.equal(kept.ok, true);
+  assert.equal(kept.placement.y, ground(higher.x, higher.z) + 0.5, 'snap: false keeps an explicit copy height');
+
+  assert.equal(duplicatePlacement(source.world, source.placement.id, { offset: { x: 200 } }).ok, false, 'copies outside the terrain are rejected');
+  assert.equal(source.world.placements.length, 1);
+});
+
 test('placement operations respect the 500-placement world cap', () => {
   const world = createWorldDocument({ name: 'Cap world', seed: 1, terrain: { preset: 'flat', size: 40, segments: 16, height: 0 } }, { now: 10 });
   const road = { kind: 'road', name: 'Road', x: 0, y: 0, z: 0, rotationY: 0, scale: 1, collisionRadius: 0 };
