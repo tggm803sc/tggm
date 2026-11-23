@@ -65,7 +65,7 @@ export function createWorldStore({
   function openDatabase() {
     if (!indexedDB) return Promise.resolve(null);
     if (dbPromise) return dbPromise;
-    dbPromise = new Promise((resolve, reject) => {
+    const attempt = new Promise((resolve, reject) => {
       let request;
       try {
         request = indexedDB.open(WORLD_DB_NAME, WORLD_DB_VERSION);
@@ -82,7 +82,13 @@ export function createWorldStore({
       request.onerror = () => reject(request.error || new Error('IndexedDB open failed.'));
       request.onblocked = () => reject(new Error('IndexedDB is blocked by another tab.'));
     });
-    return dbPromise;
+    dbPromise = attempt;
+    // A blocked or private-mode open can succeed later, so a failed attempt must
+    // not be cached: the next save or load retries instead of reusing it.
+    attempt.catch(() => {
+      if (dbPromise === attempt) dbPromise = null;
+    });
+    return attempt;
   }
 
   async function withStore(name, mode, operation) {

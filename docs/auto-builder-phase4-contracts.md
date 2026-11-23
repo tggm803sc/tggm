@@ -123,6 +123,11 @@ A localStorage fallback stores the same document JSON and base64 asset bytes for
 browsers where IndexedDB is unavailable. The save result records the backend used
 (`indexeddb` or `localstorage`). No world or asset leaves the browser.
 
+A failed IndexedDB open (private mode, blocked upgrade) is not cached: the failed
+promise is dropped so the next save or load retries, and the write still succeeds
+through the localStorage fallback in the meantime. A successful connection is
+reused for later transactions.
+
 ### Asset retention and cleanup
 
 Assets are retained by reference, not by a stored counter: an asset survives

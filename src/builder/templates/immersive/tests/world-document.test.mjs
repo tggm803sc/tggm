@@ -18,6 +18,83 @@ import {
 import { alignPlacement, buildTerrainGrid, clampToTerrain, heightAt, sampleTerrainSurface, spawnPoint, terrainSettings } from '../src/terrain.js';
 import { createWorldStore } from '../src/world-store.js';
 
+// Minimal in-memory IndexedDB for the durable path: only the calls the world
+// store makes are implemented, and `failures` forces the first N opens to fail.
+function fakeIndexedDB({ failures = 0 } = {}) {
+  const databases = new Map();
+  const stats = { opens: 0, failures };
+  function database(name, version) {
+    const stores = new Map();
+    return {
+      name,
+      version,
+      objectStoreNames: { contains: (store) => stores.has(store) },
+      createObjectStore: (store) => {
+        stores.set(store, new Map());
+        return { name: store };
+      },
+      transaction: (storeName) => {
+        if (!stores.has(storeName)) throw new Error(`Missing object store ${storeName}`);
+        const data = stores.get(storeName);
+        const work = [];
+        const transaction = { error: null, oncomplete: null, onerror: null, onabort: null };
+        const request = (operation) => {
+          const handle = { result: undefined, error: null, onsuccess: null, onerror: null };
+          work.push(() => {
+            try {
+              handle.result = operation();
+              handle.onsuccess?.({ target: handle });
+            } catch (error) {
+              handle.error = error;
+              handle.onerror?.({ target: handle });
+            }
+          });
+          return handle;
+        };
+        const objectStore = {
+          put: (value) => request(() => {
+            data.set(value.id, structuredClone(value));
+            return value.id;
+          }),
+          get: (key) => request(() => (data.has(key) ? structuredClone(data.get(key)) : undefined)),
+          getAll: () => request(() => [...data.values()].map((value) => structuredClone(value))),
+          delete: (key) => request(() => data.delete(key)),
+        };
+        transaction.objectStore = () => objectStore;
+        queueMicrotask(() => {
+          for (const step of work) step();
+          transaction.oncomplete?.();
+        });
+        return transaction;
+      },
+    };
+  }
+  return {
+    stats,
+    open(name, version) {
+      stats.opens += 1;
+      const handle = { result: null, error: null, onupgradeneeded: null, onsuccess: null, onerror: null, onblocked: null };
+      queueMicrotask(() => {
+        if (stats.opens <= stats.failures) {
+          handle.error = new Error('IndexedDB open failed.');
+          handle.onerror?.({ target: handle });
+          return;
+        }
+        let db = databases.get(name);
+        if (!db) {
+          db = database(name, version);
+          databases.set(name, db);
+          handle.result = db;
+          handle.onupgradeneeded?.({ target: handle });
+        }
+        handle.result = db;
+        handle.onsuccess?.({ target: handle });
+      });
+      return handle;
+    },
+  };
+}
+
 function memoryStorage() {
   const values = new Map();
   return {
@@ -266,6 +343,24 @@ test('placement operations are immutable, validated and keep stable ids', () => 
   assert.equal(addPlacement(world, { ...car, x: 400 }).ok, false);
   assert.equal(addPlacement(added.world, { ...car, id }).ok, false);
   assert.equal(world.placements.length, 0);
+});
+
+test('a failed IndexedDB open retries and the durable store saves and reloads', async () => {
+  const factory = fakeIndexedDB({ failures: 1 });
+  const store = createWorldStore({ slug: 'idb-world', indexedDB: factory, localStorage: null, now: () => 100 });
+  const document = createWorldDocument({ name: 'IDB world', seed: 55 }, { now: 100 });
+  assert.equal((await store.save(document)).ok, false);
+  const retried = await store.save(document);
+  assert.equal(retried.ok, true);
+  assert.equal(retried.backend, 'indexeddb');
+  assert.equal(factory.stats.opens, 2);
+  assert.equal((await store.save(document)).backend, 'indexeddb');
+  assert.equal(factory.stats.opens, 2, 'a working connection is reused');
+  const loaded = await store.load();
+  assert.equal(loaded.ok, true);
+  assert.equal(loaded.document.seed, 55);
+  await store.saveAsset({ id: 'idb-asset', name: 'Asset', kind: 'glb', bytes: new Uint8Array([4, 5, 6]) });
+  assert.deepEqual([...(await store.loadAsset({ id: 'idb-asset' })).asset.bytes], [4, 5, 6]);
 });
 
 test('asset cleanup keeps shared assets and deletes only orphans', async () => {
