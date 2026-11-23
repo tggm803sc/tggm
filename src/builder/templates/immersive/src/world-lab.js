@@ -95,7 +95,9 @@ function setupScene() {
 }
 
 function terrainInput() {
-  return { ...world.terrain, seed: world.seed };
+  // The world contract keeps terrain.seed in step with world.seed, so the
+  // terrain block is already a complete, unambiguous sampling input.
+  return world.terrain;
 }
 
 function updateCamera() {

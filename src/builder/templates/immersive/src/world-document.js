@@ -90,15 +90,19 @@ export function normalizeWorldDocument(input = {}, { now = Date.now() } = {}) {
   const time = plain(source.time) ? source.time : {};
   const preset = TERRAIN_PRESETS[terrain.preset] ? terrain.preset : 'rolling-hills';
   const defaultHeight = TERRAIN_PRESETS[preset].height;
+  // The seed lives on the world and on its terrain block so terrain sampling
+  // never has to remember to re-attach it. Both values are kept equal.
+  const seed = integer(source.seed ?? terrain.seed, DEFAULT_SEED, 0, 0xffffffff);
   return {
     format: WORLD_FORMAT,
     version: WORLD_VERSION,
     name: text(source.name, 'Untitled world', 80),
-    seed: integer(source.seed, DEFAULT_SEED, 0, 0xffffffff),
+    seed,
     createdAt: timestamp(source.createdAt, now),
     updatedAt: timestamp(source.updatedAt, now),
     terrain: {
       preset,
+      seed,
       size: integer(terrain.size, 120, 20, 300),
       segments: integer(terrain.segments, 64, 16, 128),
       height: clamp(terrain.height ?? defaultHeight, 0, 40),
@@ -141,6 +145,8 @@ export function validateWorldDocument(input) {
   if (!plain(terrain)) errors.push('World terrain is required.');
   else {
     if (!TERRAIN_PRESETS[terrain.preset]) errors.push(`Unknown terrain preset "${terrain.preset}".`);
+    if (terrain.seed != null && (!Number.isInteger(terrain.seed) || terrain.seed < 0)) errors.push('Terrain seed must be a non-negative integer.');
+    else if (terrain.seed != null && Number.isInteger(input.seed) && terrain.seed !== input.seed) errors.push('Terrain seed must match the world seed.');
     if (!Number.isFinite(Number(terrain.size)) || terrain.size < 20 || terrain.size > 300) errors.push('Terrain size must be between 20 and 300.');
     if (!Number.isInteger(terrain.segments) || terrain.segments < 16 || terrain.segments > 128) errors.push('Terrain segments must be an integer between 16 and 128.');
     if (!Number.isFinite(Number(terrain.height)) || terrain.height < 0 || terrain.height > 40) errors.push('Terrain height must be between 0 and 40.');

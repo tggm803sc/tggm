@@ -25,7 +25,8 @@ The generated `src/world-document.js` is the portable contract. A world has:
 
 - `format: "tgg-world"` and `version: 1`;
 - a name, 32-bit seed, creation and update timestamps;
-- terrain `preset`, `size`, `segments` and `height`;
+- terrain `preset`, `seed`, `size`, `segments` and `height`; `terrain.seed`
+  always mirrors the world seed so a terrain block is a complete sampling input;
 - player spawn `x`, `z` and `yaw`;
 - lighting preset/shadows, time hour/speed and weather;
 - bounded `placements` with ids, kinds, positions and collision radius;
@@ -55,10 +56,20 @@ reference that links a placement to a character asset id, clips and rig summary.
 
 ## Terrain
 
-`src/terrain.js` is pure and deterministic: `heightAt`, `slopeAt`,
-`buildTerrainGrid` and `terrainStats` depend only on preset, seed, size, segments
-and height. `src/terrain-mesh.js` is the Three.js adapter that builds the mesh
-from the same grid. No randomness is used during rendering.
+`src/terrain.js` is pure and deterministic: `heightAt`, `sampleTerrainSurface`,
+`slopeAt`, `buildTerrainGrid` and `terrainStats` depend only on preset, seed,
+size, segments and height. `src/terrain-mesh.js` is the Three.js adapter that
+builds the mesh from the same grid. No randomness is used during rendering.
+
+`heightAt` is the analytic heightfield used to generate grid vertices.
+`sampleTerrainSurface` is the authoritative surface: it picks the drawn triangle
+(`a-c-b` or `b-c-d`, split along the same diagonal as the index buffer) and
+returns its interpolated height, face normal and plane slope. Placement, spawn,
+prop and collision code must use it (directly or through `clampToTerrain` and
+`slopeAt`) instead of differencing or re-implementing heights, so nothing can
+drift off the visible mesh. Terrain settings resolve the seed from the terrain
+block first and the world seed second; there is no implicit default-seed path
+for a normalized world.
 
 ## Opt-in integration boundaries
 

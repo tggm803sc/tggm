@@ -6,7 +6,7 @@ import {
   normalizeWorldDocument,
   validateWorldDocument,
 } from '../src/world-document.js';
-import { buildTerrainGrid, heightAt, terrainSettings } from '../src/terrain.js';
+import { buildTerrainGrid, clampToTerrain, heightAt, sampleTerrainSurface, terrainSettings } from '../src/terrain.js';
 import { createWorldStore } from '../src/world-store.js';
 
 function memoryStorage() {
@@ -44,6 +44,46 @@ test('terrain heightfields are deterministic and seed-sensitive', () => {
   assert.equal(terrainSettings({ preset: 'flat', height: 20 }).preset, 'flat');
 });
 
+test('the world seed is carried by terrain settings instead of the default', () => {
+  const world = createWorldDocument({ name: 'Seeded world', seed: 99, terrain: { preset: 'rolling-hills', size: 120, segments: 32, height: 8 } }, { now: 10 });
+  assert.equal(world.terrain.seed, 99);
+  assert.equal(terrainSettings(world.terrain).seed, 99);
+  assert.equal(heightAt(world.terrain, 12, -4), heightAt({ ...world.terrain, seed: 99 }, 12, -4));
+  assert.notEqual(heightAt(world.terrain, 12, -4), heightAt({ ...world.terrain, seed: 7 }, 12, -4));
+  assert.equal(validateWorldDocument({ ...world, terrain: { ...world.terrain, seed: 7 } }).ok, false);
+  const legacyTerrain = { preset: 'valley', size: 120, segments: 32, height: 8 };
+  assert.equal(validateWorldDocument({ ...world, terrain: legacyTerrain }).ok, true);
+  assert.equal(normalizeWorldDocument({ ...world, terrain: legacyTerrain }, { now: 10 }).terrain.seed, 99);
+});
+
+test('surface sampling follows the triangles the mesh draws', () => {
+  const settings = terrainSettings({ preset: 'rolling-hills', seed: 21, size: 100, segments: 24, height: 10 });
+  const grid = buildTerrainGrid(settings);
+  for (const [ix, iz] of [[0, 0], [3, 5], [24, 24], [9, 2]]) {
+    const index = iz * grid.row + ix;
+    const sample = sampleTerrainSurface(settings, grid.positions[index * 3], grid.positions[index * 3 + 2]);
+    // Buffer heights are Float32; sampling is Float64, so agreement is bounded
+    // by the buffer's own precision rather than bit equality.
+    const bufferY = grid.positions[index * 3 + 1];
+    assert.ok(Math.abs(sample.y - bufferY) <= 1e-5, `vertex ${ix},${iz} must sit on the mesh (${sample.y} vs ${bufferY})`);
+  }
+  const differences = [];
+  for (const [u, v] of [[0.3, 0.2], [0.15, 0.15], [0.6, 0.3], [0.45, 0.45]]) {
+    const x = -grid.half + grid.cell * 4 + grid.cell * u;
+    const z = -grid.half + grid.cell * 6 + grid.cell * v;
+    const sample = sampleTerrainSurface(settings, x, z);
+    assert.equal(sample.triangle, u + v <= 1 ? 'a-c-b' : 'b-c-d');
+    assert.equal(clampToTerrain(settings, x, z).y, sample.y);
+    assert.ok(Math.abs(Math.hypot(sample.normal.x, sample.normal.y, sample.normal.z) - 1) < 1e-9);
+    differences.push(Math.abs(sample.y - heightAt(settings, x, z)));
+  }
+  assert.ok(differences.some((value) => value > 1e-3), 'the sampler must diverge from the analytic field inside a cell');
+  const outside = sampleTerrainSurface(settings, 999, -999);
+  assert.equal(outside.x, grid.half);
+  assert.equal(outside.z, -grid.half);
+  assert.equal(outside.inside, false);
+});
+
 test('world saves round-trip through the local fallback and reject corrupt docs', async () => {
   const storage = memoryStorage();
   const store = createWorldStore({ slug: 'fixture-world', indexedDB: null, localStorage: storage, now: () => 100 });
@@ -54,6 +94,7 @@ test('world saves round-trip through the local fallback and reject corrupt docs'
   const loaded = await store.load();
   assert.equal(loaded.ok, true);
   assert.equal(loaded.document.seed, 77);
+  assert.equal(loaded.document.terrain.seed, 77);
   assert.equal(loaded.document.terrain.preset, 'city-basin');
   const asset = await store.saveAsset({ id: 'vehicle-1', name: 'Vehicle', kind: 'glb', bytes: new Uint8Array([1, 2, 3]) });
   assert.equal(asset.ok, true);
