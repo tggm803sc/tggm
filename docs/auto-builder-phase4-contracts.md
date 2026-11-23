@@ -172,6 +172,22 @@ drift off the visible mesh. Terrain settings resolve the seed from the terrain
 block first and the world seed second; there is no implicit default-seed path
 for a normalized world.
 
+## Placement UI
+
+`world-lab.html` exposes an asset palette built from `world.assets`, a GLB import
+control, a placement list and a selected-placement inspector. GLB bytes are
+stored once through `worldStore.saveAsset`; the world document keeps only the
+asset reference, so saves and exports never carry model bytes.
+
+The UI is a thin layer over the validated operations. PLACE calls `addPlacement`
+at the rounded spawn (which snaps to `sampleTerrainSurface`), the inspector maps
+X/Z to `movePlacement`, HEIGHT to `movePlacement` with `snap: false`, ROTATION to
+`rotatePlacement` and SCALE to `scalePlacement`, and DUPLICATE/DELETE call
+`duplicatePlacement`/`deletePlacement`. Selecting through the list or a canvas
+click only changes UI state and never rewrites the world. Reloading a saved
+world restores its placements, transforms and asset references; a model that
+cannot be read reports `ASSET MISSING` instead of disappearing silently.
+
 ## Opt-in integration boundaries
 
 - `world-lab.html` is a separate route, linked from the existing preview but

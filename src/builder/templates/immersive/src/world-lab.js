@@ -1,8 +1,15 @@
 import * as THREE from '../vendor/three.module.js';
+import { GLTFLoader } from '../vendor/loaders/GLTFLoader.js';
 import {
   TERRAIN_PRESETS,
+  addPlacement,
   createWorldDocument,
+  deletePlacement,
+  duplicatePlacement,
+  movePlacement,
   normalizeWorldDocument,
+  rotatePlacement,
+  scalePlacement,
   validateWorldDocument,
   worldDocumentSummary,
 } from './world-document.js';
@@ -25,6 +32,10 @@ let world = createWorldDocument({
 }, { now: Date.now() });
 let terrain = null;
 let saveState = 'UNSAVED';
+let selectedPlacementId = null;
+const placementObjects = new Map();
+const loadingPlacements = new Set();
+let selectionBox = null;
 
 function fail(message) {
   statusEl.textContent = 'WORLD ERROR';
@@ -92,6 +103,9 @@ function setupScene() {
   ring.rotation.x = -Math.PI / 2;
   marker.add(ring);
   scene.add(marker);
+  selectionBox = new THREE.BoxHelper(new THREE.Object3D(), 0x7cf6c9);
+  selectionBox.visible = false;
+  scene.add(selectionBox);
   updateCamera();
 }
 
@@ -137,6 +151,7 @@ function rebuildTerrain({ frame = false } = {}) {
     updateCamera();
   }
   updateMarker();
+  renderPlacements();
 }
 
 function updateMarker() {
@@ -149,6 +164,304 @@ function updateMarker() {
   }
   marker.visible = true;
   marker.position.set(spawn.spawn.x, spawn.spawn.y + 0.06, spawn.spawn.z);
+}
+
+/* ---------------------------------------------------------------- placements */
+
+function selectedPlacement() {
+  return world.placements.find((placement) => placement.id === selectedPlacementId) || null;
+}
+
+function placementKindFor(asset) {
+  return asset?.kind === 'character' ? 'character' : 'prop';
+}
+
+function renderPalette() {
+  const list = document.getElementById('asset-list');
+  list.replaceChildren();
+  if (!world.assets.length) {
+    const empty = document.createElement('p');
+    empty.className = 'empty';
+    empty.textContent = 'NO ASSETS — IMPORT A GLB';
+    list.append(empty);
+    return;
+  }
+  for (const asset of world.assets) {
+    const row = document.createElement('div');
+    row.className = 'asset-item';
+    const copy = document.createElement('div');
+    const name = document.createElement('strong');
+    name.textContent = asset.name;
+    const meta = document.createElement('small');
+    meta.textContent = asset.kind.toUpperCase();
+    copy.append(name, meta);
+    const place = document.createElement('button');
+    place.type = 'button';
+    place.textContent = 'PLACE';
+    place.dataset.assetId = asset.id;
+    place.addEventListener('click', () => placeAsset(asset));
+    row.append(copy, place);
+    list.append(row);
+  }
+}
+
+function renderPlacementList() {
+  document.getElementById('placement-count').textContent = String(world.placements.length);
+  const list = document.getElementById('placement-list');
+  list.replaceChildren();
+  if (!world.placements.length) {
+    const empty = document.createElement('p');
+    empty.className = 'empty';
+    empty.textContent = 'NO PLACEMENTS YET';
+    list.append(empty);
+    return;
+  }
+  for (const placement of world.placements) {
+    const row = document.createElement('button');
+    row.type = 'button';
+    row.className = 'placement-item';
+    row.dataset.id = placement.id;
+    row.setAttribute('aria-current', placement.id === selectedPlacementId ? 'true' : 'false');
+    row.textContent = `${placement.name} · ${placement.kind}`;
+    row.addEventListener('click', () => selectPlacement(placement.id));
+    list.append(row);
+  }
+}
+
+function selectPlacement(id) {
+  selectedPlacementId = world.placements.some((placement) => placement.id === id) ? id : null;
+  renderPlacementList();
+  updateInspector();
+  highlightSelection();
+}
+
+function updateInspector() {
+  const inspector = document.getElementById('placement-inspector');
+  const placement = selectedPlacement();
+  inspector.hidden = !placement;
+  if (!placement) return;
+  document.getElementById('placement-x').value = String(placement.x);
+  document.getElementById('placement-z').value = String(placement.z);
+  document.getElementById('placement-y').value = String(Number(placement.y.toFixed(2)));
+  const degrees = Math.max(-180, Math.min(180, Math.round((placement.rotationY * 180) / Math.PI)));
+  document.getElementById('placement-rotation').value = String(degrees);
+  document.getElementById('placement-rotation-value').textContent = `${degrees}°`;
+  document.getElementById('placement-scale').value = String(placement.scale);
+  document.getElementById('placement-scale-value').textContent = placement.scale.toFixed(2);
+}
+
+function afterPlacementChange({ select } = {}) {
+  if (select !== undefined) selectedPlacementId = select;
+  syncControls();
+  renderPalette();
+  renderPlacementList();
+  renderPlacements({ notify: true });
+  updateInspector();
+  setSaveState('UNSAVED');
+}
+
+function placeAsset(asset) {
+  const spawn = spawnPoint(world);
+  if (!spawn.ok) {
+    fail(spawn.errors[0]);
+    return;
+  }
+  const result = addPlacement(world, {
+    kind: placementKindFor(asset),
+    assetId: asset.id,
+    name: asset.name,
+    x: Math.round(spawn.spawn.x),
+    z: Math.round(spawn.spawn.z),
+    rotationY: 0,
+    scale: 1,
+    collisionRadius: 1,
+  });
+  if (!result.ok) {
+    fail(result.errors[0]);
+    return;
+  }
+  world = result.world;
+  afterPlacementChange({ select: result.placement.id });
+  setStatus(`PLACED · ${asset.name}`);
+}
+
+function editSelected(operation) {
+  const placement = selectedPlacement();
+  if (!placement) return;
+  const result = operation(world, placement.id);
+  if (!result.ok) {
+    fail(result.errors[0]);
+    updateInspector();
+    return;
+  }
+  world = result.world;
+  afterPlacementChange();
+  setStatus('PLACEMENT UPDATED');
+}
+
+function duplicateSelected() {
+  const placement = selectedPlacement();
+  if (!placement) return;
+  const result = duplicatePlacement(world, placement.id, { offset: { x: 2, z: 2 } });
+  if (!result.ok) {
+    fail(result.errors[0]);
+    return;
+  }
+  world = result.world;
+  afterPlacementChange({ select: result.placement.id });
+  setStatus('PLACEMENT DUPLICATED');
+}
+
+function deleteSelected() {
+  const placement = selectedPlacement();
+  if (!placement) return;
+  const result = deletePlacement(world, placement.id);
+  if (!result.ok) {
+    fail(result.errors[0]);
+    return;
+  }
+  world = result.world;
+  placementObjects.get(placement.id)?.removeFromParent();
+  afterPlacementChange({ select: null });
+  setStatus('PLACEMENT DELETED');
+}
+
+function placeholderMesh() {
+  const mesh = new THREE.Mesh(
+    new THREE.BoxGeometry(1, 1, 1),
+    new THREE.MeshStandardMaterial({ color: 0x7cf6c9, roughness: 0.4, metalness: 0.25, transparent: true, opacity: 0.55 }),
+  );
+  mesh.name = 'Placeholder';
+  mesh.position.y = 0.5;
+  return mesh;
+}
+
+function disposeGroup(group) {
+  group.traverse((child) => {
+    if (!child.isMesh) return;
+    child.geometry?.dispose?.();
+    if (Array.isArray(child.material)) child.material.forEach((material) => material.dispose?.());
+    else child.material?.dispose?.();
+  });
+}
+
+async function loadPlacementModel(placement, group, notify = false) {
+  if (loadingPlacements.has(placement.id)) return;
+  loadingPlacements.add(placement.id);
+  try {
+    const loaded = await store.loadAsset({ id: placement.assetId });
+    if (!loaded.ok) throw new Error(loaded.error);
+    const bytes = loaded.asset.bytes;
+    const gltf = await new GLTFLoader().parseAsync(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength), '');
+    if (!placementObjects.has(placement.id)) return;
+    for (const child of [...group.children]) {
+      child.removeFromParent();
+      disposeGroup(child);
+    }
+    gltf.scene.traverse((child) => {
+      if (child.isMesh) child.castShadow = true;
+    });
+    group.add(gltf.scene);
+    highlightSelection();
+    if (notify) setStatus(`ASSET READY · ${placement.name}`);
+  } catch (error) {
+    setStatus(`ASSET MISSING · ${placement.name}`);
+    console.warn('Placement model could not be loaded:', error?.message || error);
+  } finally {
+    loadingPlacements.delete(placement.id);
+  }
+}
+
+function renderPlacements({ notify = false } = {}) {
+  if (!scene) return;
+  const alive = new Set(world.placements.map((placement) => placement.id));
+  for (const [id, group] of placementObjects) {
+    if (alive.has(id)) continue;
+    group.removeFromParent();
+    disposeGroup(group);
+    placementObjects.delete(id);
+  }
+  for (const placement of world.placements) {
+    let group = placementObjects.get(placement.id);
+    if (!group) {
+      group = new THREE.Group();
+      group.name = placement.name;
+      group.userData.placementId = placement.id;
+      group.add(placeholderMesh());
+      scene.add(group);
+      placementObjects.set(placement.id, group);
+      loadPlacementModel(placement, group, notify);
+    }
+    group.position.set(placement.x, placement.y, placement.z);
+    group.rotation.set(0, placement.rotationY, 0);
+    group.scale.setScalar(placement.scale);
+  }
+  highlightSelection();
+}
+
+function highlightSelection() {
+  if (!selectionBox) return;
+  const group = placementObjects.get(selectedPlacementId);
+  if (!group) {
+    selectionBox.visible = false;
+    return;
+  }
+  selectionBox.setFromObject(group);
+  selectionBox.visible = true;
+}
+
+function pickPlacement(event) {
+  if (!camera) return;
+  const rect = canvas.getBoundingClientRect();
+  if (!rect.width || !rect.height) return;
+  const pointer = new THREE.Vector2(
+    ((event.clientX - rect.left) / rect.width) * 2 - 1,
+    -((event.clientY - rect.top) / rect.height) * 2 + 1,
+  );
+  const raycaster = new THREE.Raycaster();
+  raycaster.setFromCamera(pointer, camera);
+  const hit = raycaster.intersectObjects([...placementObjects.values()], true)[0];
+  if (!hit) return;
+  let node = hit.object;
+  while (node && !node.userData.placementId) node = node.parent;
+  if (node?.userData.placementId) selectPlacement(node.userData.placementId);
+}
+
+function uniqueAssetId(base) {
+  const taken = new Set(world.assets.map((asset) => asset.id));
+  let id = base;
+  let suffix = 2;
+  while (taken.has(id)) {
+    id = `${base}-${suffix}`;
+    suffix += 1;
+  }
+  return id;
+}
+
+async function importAsset(file) {
+  if (!file) return;
+  if (!/\.glb$/i.test(file.name)) {
+    fail('Choose a .glb file for a placement asset.');
+    return;
+  }
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  if (bytes.length < 12 || new TextDecoder().decode(bytes.subarray(0, 4)) !== 'glTF') {
+    fail('The selected .glb is not a valid glTF binary.');
+    return;
+  }
+  const base = file.name.replace(/\.glb$/i, '').replace(/[^a-z0-9]+/gi, '-').toLowerCase().slice(0, 40) || 'asset';
+  const id = uniqueAssetId(base);
+  const saved = await store.saveAsset({ id, name: file.name, kind: 'glb', bytes });
+  if (!saved.ok) {
+    fail(saved.error);
+    return;
+  }
+  world = normalizeWorldDocument({
+    ...world,
+    assets: [...world.assets, { id, kind: 'glb', name: file.name, byteLength: bytes.byteLength }],
+  }, { now: Date.now() });
+  afterPlacementChange();
+  setStatus(`ASSET IMPORTED · ${file.name}`);
 }
 
 function syncControls() {
@@ -175,6 +488,10 @@ function applyWorld(next, { saved = false, frame = false } = {}) {
   world = value;
   syncControls();
   rebuildTerrain({ frame });
+  selectedPlacementId = null;
+  renderPalette();
+  renderPlacementList();
+  updateInspector();
   setSaveState(saved ? 'SAVED' : 'UNSAVED');
   setStatus(saved ? 'LOADED' : 'READY');
   return true;
@@ -294,24 +611,58 @@ function initControls() {
   for (const id of ['player-x', 'player-z']) {
     document.getElementById(id).addEventListener('input', () => applyControls({ rebuild: false }));
   }
+
+  document.getElementById('import-asset-button').addEventListener('click', () => document.getElementById('import-asset').click());
+  document.getElementById('import-asset').addEventListener('change', async (event) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    await importAsset(file);
+  });
+  for (const id of ['placement-x', 'placement-z']) {
+    document.getElementById(id).addEventListener('change', () => {
+      const x = Number(document.getElementById('placement-x').value);
+      const z = Number(document.getElementById('placement-z').value);
+      editSelected((current, placementId) => movePlacement(current, placementId, { x, z }));
+    });
+  }
+  document.getElementById('placement-y').addEventListener('change', () => {
+    const y = Number(document.getElementById('placement-y').value);
+    editSelected((current, placementId) => movePlacement(current, placementId, { y }, { snap: false }));
+  });
+  document.getElementById('placement-rotation').addEventListener('input', () => {
+    const degrees = Number(document.getElementById('placement-rotation').value);
+    document.getElementById('placement-rotation-value').textContent = `${degrees}°`;
+    editSelected((current, placementId) => rotatePlacement(current, placementId, (degrees * Math.PI) / 180));
+  });
+  document.getElementById('placement-scale').addEventListener('input', () => {
+    const scale = Number(document.getElementById('placement-scale').value);
+    document.getElementById('placement-scale-value').textContent = scale.toFixed(2);
+    editSelected((current, placementId) => scalePlacement(current, placementId, scale));
+  });
+  document.getElementById('duplicate-placement').addEventListener('click', duplicateSelected);
+  document.getElementById('delete-placement').addEventListener('click', deleteSelected);
 }
 
 function pointerDown(event) {
   orbit.dragging = true;
+  orbit.moved = 0;
   orbit.x = event.clientX;
   orbit.y = event.clientY;
   canvas.setPointerCapture(event.pointerId);
 }
 function pointerMove(event) {
   if (!orbit.dragging) return;
+  orbit.moved += Math.abs(event.clientX - orbit.x) + Math.abs(event.clientY - orbit.y);
   orbit.theta -= (event.clientX - orbit.x) * 0.006;
   orbit.phi = Math.max(-1.2, Math.min(1.25, orbit.phi + (event.clientY - orbit.y) * 0.005));
   orbit.x = event.clientX;
   orbit.y = event.clientY;
   updateCamera();
 }
-function pointerUp() {
+function pointerUp(event) {
+  const clicked = orbit.dragging && orbit.moved < 4;
   orbit.dragging = false;
+  if (clicked) pickPlacement(event);
 }
 
 function loop(now) {
@@ -362,6 +713,18 @@ async function start() {
         spawn: spawn.ok
           ? { x: spawn.spawn.x, y: Number(spawn.spawn.y.toFixed(4)), z: spawn.spawn.z, yaw: spawn.spawn.yaw, slopeDegrees: Number(spawn.spawn.slopeDegrees.toFixed(2)) }
           : { errors: spawn.errors },
+        selected: selectedPlacementId,
+        assets: world.assets.map((asset) => ({ id: asset.id, name: asset.name, kind: asset.kind })),
+        placements: world.placements.map((placement) => ({
+          id: placement.id,
+          name: placement.name,
+          assetId: placement.assetId,
+          x: placement.x,
+          y: placement.y,
+          z: placement.z,
+          rotationY: placement.rotationY,
+          scale: placement.scale,
+        })),
         ...(terrain ? { stats: { vertices: terrain.grid.vertices, triangles: terrain.grid.triangles, size: terrain.grid.size, segments: terrain.grid.segments } } : {}),
       };
     },

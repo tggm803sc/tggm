@@ -638,6 +638,48 @@ test('asset cleanup runs after a successful save and refuses when records are un
   assert.equal((await store.loadAsset({ id: 'fresh-glb' })).ok, true, 'unreadable records stop deletion');
 });
 
+test('a placed asset survives save, reload and export with its asset reference', async () => {
+  const storage = memoryStorage();
+  const store = createWorldStore({ slug: 'placed-world', indexedDB: null, localStorage: storage, now: () => 100 });
+  const world = createWorldDocument({
+    name: 'Placed world',
+    seed: 5,
+    terrain: { preset: 'flat', size: 60, segments: 16, height: 0 },
+    assets: [{ id: 'box-glb', kind: 'glb', name: 'Box' }],
+  }, { now: 100 });
+  const placed = addPlacement(world, { kind: 'prop', assetId: 'box-glb', name: 'Box', x: 4, z: -2, rotationY: Math.PI / 4, scale: 1.5 });
+  assert.equal(placed.ok, true);
+  assert.equal((await store.saveAsset({ id: 'box-glb', name: 'Box', kind: 'glb', bytes: new Uint8Array([1, 2, 3]) })).ok, true);
+  const saved = await store.save(placed.world);
+  assert.equal(saved.ok, true);
+  assert.deepEqual(saved.removedAssets, [], 'the placement asset is referenced, not orphaned');
+  const loaded = await store.load();
+  assert.equal(loaded.ok, true);
+  assert.equal(loaded.document.placements.length, 1);
+  const [placement] = loaded.document.placements;
+  assert.deepEqual([placement.assetId, placement.x, placement.z, placement.scale], ['box-glb', 4, -2, 1.5]);
+  assert.equal(placement.rotationY, Math.PI / 4);
+  assert.equal(placement.y, placed.placement.y);
+  assert.equal((await store.loadAsset({ id: 'box-glb' })).ok, true);
+  const exported = JSON.parse(store.exportJson(loaded.document));
+  assert.equal(exported.placements[0].assetId, 'box-glb');
+  assert.equal(Object.hasOwn(exported.placements[0], 'bytes'), false, 'export keeps the reference, never the GLB bytes');
+});
+
+test('the World Lab ships placement controls wired to the validated operations', async () => {
+  const html = await readFile(new URL('../src/builder/templates/immersive/world-lab.html', import.meta.url), 'utf8');
+  const source = await readFile(new URL('../src/builder/templates/immersive/src/world-lab.js', import.meta.url), 'utf8');
+  for (const id of ['asset-list', 'import-asset', 'placement-list', 'placement-count', 'placement-inspector', 'placement-x', 'placement-z', 'placement-y', 'placement-rotation', 'placement-scale', 'duplicate-placement', 'delete-placement']) {
+    assert.ok(html.includes(`id="${id}"`), `world-lab.html is missing #${id}`);
+  }
+  for (const operation of ['addPlacement', 'movePlacement', 'rotatePlacement', 'scalePlacement', 'duplicatePlacement', 'deletePlacement']) {
+    const uses = source.match(new RegExp(`\\b${operation}\\b`, 'g')) || [];
+    assert.ok(uses.length >= 2, `world-lab.js imports ${operation} but never calls it`);
+  }
+  assert.match(source, /parseAsync/, 'the lab must load the real GLB through GLTFLoader');
+  assert.match(source, /renderPlacements\(\{ notify: true \}\)/, 'placement edits report the asset result');
+});
+
 test('world saves and asset references round-trip through the local fallback', async () => {
   const storage = memoryStorage();
   const store = createWorldStore({ slug: 'fixture-world', indexedDB: null, localStorage: storage, now: () => 100 });

@@ -363,6 +363,26 @@ test('a failed IndexedDB open retries and the durable store saves and reloads', 
   assert.deepEqual([...(await store.loadAsset({ id: 'idb-asset' })).asset.bytes], [4, 5, 6]);
 });
 
+test('a placed asset saves and reloads with its placement intact', async () => {
+  const storage = memoryStorage();
+  const store = createWorldStore({ slug: 'placed-world', indexedDB: null, localStorage: storage, now: () => 100 });
+  const world = createWorldDocument({
+    name: 'Placed world',
+    seed: 5,
+    terrain: { preset: 'flat', size: 60, segments: 16, height: 0 },
+    assets: [{ id: 'box-glb', kind: 'glb', name: 'Box' }],
+  }, { now: 100 });
+  const placed = addPlacement(world, { kind: 'prop', assetId: 'box-glb', name: 'Box', x: 4, z: -2, rotationY: Math.PI / 4, scale: 1.5 });
+  assert.equal(placed.ok, true);
+  await store.saveAsset({ id: 'box-glb', name: 'Box', kind: 'glb', bytes: new Uint8Array([1, 2, 3]) });
+  assert.equal((await store.save(placed.world)).ok, true);
+  const loaded = await store.load();
+  assert.equal(loaded.document.placements.length, 1);
+  assert.deepEqual([loaded.document.placements[0].assetId, loaded.document.placements[0].scale], ['box-glb', 1.5]);
+  assert.equal((await store.loadAsset({ id: 'box-glb' })).ok, true);
+  assert.equal(Object.hasOwn(JSON.parse(store.exportJson(loaded.document)).placements[0], 'bytes'), false);
+});
+
 test('asset cleanup keeps shared assets and deletes only orphans', async () => {
   const storage = memoryStorage();
   const first = createWorldStore({ slug: 'world-a', indexedDB: null, localStorage: storage, now: () => 100 });

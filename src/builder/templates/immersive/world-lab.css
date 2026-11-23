@@ -97,6 +97,33 @@ input[type="range"] { padding: 0; accent-color: var(--accent); }
 output { float: right; color: var(--accent); }
 fieldset { margin: 0; border: 1px solid var(--line); border-radius: 10px; padding: 10px; display: grid; gap: 10px; }
 legend { color: var(--accent); font-size: 9px; letter-spacing: 0.1em; padding: 0 4px; }
+#placement-count { float: none; margin-left: 6px; }
+.asset-list, .placement-list { display: grid; gap: 6px; }
+.asset-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel-2);
+}
+.asset-item > div { display: grid; gap: 2px; min-width: 0; }
+.asset-item strong { font-size: 11px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.asset-item small { color: var(--muted); font-size: 8px; letter-spacing: 0.1em; }
+.placement-item {
+  width: 100%;
+  text-align: left;
+  border-radius: 8px;
+  background: var(--panel-2);
+  color: var(--text);
+  font-size: 10px;
+  letter-spacing: 0.02em;
+  font-weight: 600;
+}
+.placement-item[aria-current="true"] { border-color: var(--accent); color: var(--accent); }
+.empty { margin: 0; color: var(--muted); font-size: 9px; letter-spacing: 0.1em; }
 .lab-note { border-left: 2px solid var(--accent); padding: 2px 0 2px 10px; color: var(--muted); font-size: 10px; line-height: 1.45; }
 .lab-note strong { color: var(--text); font-size: 9px; letter-spacing: 0.1em; }
 .lab-note p { margin: 5px 0 0; }
