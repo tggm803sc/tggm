@@ -20,6 +20,8 @@ import {
 } from '../src/builder/contracts/character-document.js';
 
 const fixture = JSON.parse(await readFile(new URL('./fixtures/phase4/project-types.json', import.meta.url), 'utf8'));
+const additions = JSON.parse(await readFile(new URL('./fixtures/phase4/phase4-additions.json', import.meta.url), 'utf8'));
+const addedPaths = new Set(Object.values(additions.families).flatMap((family) => family.files.map((file) => file.path)));
 
 function memoryStorage() {
   const values = new Map();
@@ -31,8 +33,8 @@ function memoryStorage() {
   };
 }
 
-function normalizePlan(entry) {
-  const plan = buildPlan({
+function buildFixturePlan(entry) {
+  return buildPlan({
     brief: entry.brief,
     projectId: `phase4-fixture-${entry.id}`,
     projectTypeId: entry.id,
@@ -40,6 +42,21 @@ function normalizePlan(entry) {
     deviceId: 'auto',
     now: 0,
   });
+}
+
+function applyAdditions(entry) {
+  const rules = additions.families[entry.family]?.files || [];
+  const files = [...entry.files];
+  for (const rule of rules) {
+    const after = files.indexOf(rule.after);
+    if (after < 0) throw new Error(`Addition ${rule.path} is anchored to missing file ${rule.after}.`);
+    files.splice(after + 1, 0, rule.path);
+  }
+  return files;
+}
+
+function normalizePlan(entry) {
+  const plan = buildFixturePlan(entry);
   return {
     id: plan.projectType.id,
     label: plan.projectType.label,
@@ -58,17 +75,35 @@ function normalizePlan(entry) {
   };
 }
 
-test('Phase 4.0 freezes every one of the 13 project-type plans', () => {
+test('Phase 4.0 preserves the unmodified 1b740b3 plan baseline separately from its additions', () => {
   assert.equal(fixture.version, 1);
   assert.equal(fixture.baseline, '1b740b3');
+  assert.equal(additions.version, 1);
+  assert.equal(additions.baseline, fixture.baseline);
   assert.equal(fixture.projectTypes.length, 13);
   assert.deepEqual(PROJECT_TYPES.map((type) => type.id), fixture.projectTypes.map((entry) => entry.id));
+  assert.deepEqual(Object.keys(additions.families), ['immersive']);
+  assert.equal(additions.families.immersive.files.length, 8);
+  assert.deepEqual(additions.families.immersive.files.map((file) => file.path), [...addedPaths]);
   for (const entry of fixture.projectTypes) {
-    assert.deepEqual(normalizePlan(entry), entry, `${entry.id} drifted from the frozen baseline`);
+    const current = normalizePlan(entry);
+    const baselineProjection = { ...current, files: current.files.filter((path) => !addedPaths.has(path)) };
+    assert.deepEqual(baselineProjection, entry, `${entry.id} drifted from the frozen 1b740b3 baseline`);
     assert.equal(entry.tasks.length, 17);
     assert.deepEqual(entry.tasks.map((task) => task.order), Array.from({ length: 17 }, (_, index) => index + 1));
+    for (const path of addedPaths) assert.ok(!entry.files.includes(path), `${entry.id} baseline leaked Phase 4 addition ${path}`);
   }
   assert.equal(SPATIAL_ROLES.length, 13);
+});
+
+test('Phase 4.0 additions reconstruct the current plan without changing the baseline', () => {
+  for (const entry of fixture.projectTypes) {
+    const plan = buildFixturePlan(entry);
+    const expected = applyAdditions(entry);
+    assert.deepEqual(Object.keys(plan.files), expected, `${entry.id} plan files differ from baseline plus Phase 4 additions`);
+    const rules = additions.families[entry.family]?.files || [];
+    for (const rule of rules) assert.equal(plan.files[rule.path], rule.owner, `${rule.path} owner drifted`);
+  }
 });
 
 test('world documents are versioned, validated and normalized without mutating input', () => {

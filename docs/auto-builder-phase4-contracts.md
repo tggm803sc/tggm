@@ -6,11 +6,18 @@ workflow, AUTO modes, recovery or the Phase 3 GLB/glTF Asset Lab.
 
 ## Regression fixture
 
-`test/fixtures/phase4/project-types.json` freezes all 13 project types at the
-baseline. Each entry records the selected type/family/dimension/quality,
-requirements, owned files, all 17 task definitions, the assigned team, lead and
-independent reviewer. `test/builder-world.test.js` rebuilds each plan with the
-same brief and fixed `projectId` / `now` and fails on any drift.
+`test/fixtures/phase4/project-types.json` is the unmodified `1b740b3` baseline
+for all 13 project types. Each entry records the selected type/family/dimension/
+quality, requirements, owned files, all 17 task definitions, the assigned team,
+lead and independent reviewer. It deliberately contains no Phase 4 files.
+
+`test/fixtures/phase4/phase4-additions.json` keeps the intentional Phase 4.0
+additions separate. It lists the eight added immersive files, their owners and
+the baseline file each one follows.
+
+`test/builder-world.test.js` verifies both directions: removing the declared
+additions from the current plan reproduces the baseline exactly, and applying
+the additions to the baseline reproduces the current plan and file owners.
 
 ## World document v1
 
