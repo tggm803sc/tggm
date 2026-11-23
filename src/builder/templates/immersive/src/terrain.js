@@ -24,12 +24,13 @@ export const TERRAIN_PRESETS = Object.freeze({
  * seed and stroke list always produce the same surface.
  */
 export const SCULPT_VERSION = 1;
-export const SCULPT_BRUSHES = Object.freeze(['raise', 'lower', 'smooth']);
-export const SCULPT_MIN_RADIUS = 1;
-export const SCULPT_MAX_RADIUS = 40;
 export const SCULPT_MAX_STROKES = 120;
 export const SCULPT_MAX_DABS = 128;
+/** The sculptable height band, which is also the placement y ceiling. */
 export const SCULPT_HEIGHT_LIMIT = 60;
+const SCULPT_BRUSHES = Object.freeze(['raise', 'lower', 'smooth']);
+const SCULPT_MIN_RADIUS = 1;
+const SCULPT_MAX_RADIUS = 40;
 const SCULPT_DAB_METRES = 2;
 
 const TAU = Math.PI * 2;
@@ -185,17 +186,11 @@ function buildSculptedHeights(settings, strokes) {
 function sculptedHeights(input, settings) {
   const sculpt = sculptOf(input);
   if (!sculpt || !sculpt.strokes.length) return null;
-  let entries = sculptCache.get(sculpt);
-  if (!entries) {
-    entries = new Map();
-    sculptCache.set(sculpt, entries);
-  }
   const key = `${settings.preset}|${settings.seed}|${settings.size}|${settings.segments}|${settings.height}`;
-  const cached = entries.get(key);
-  if (cached) return cached;
+  const cached = sculptCache.get(sculpt);
+  if (cached?.key === key) return cached.heights;
   const heights = buildSculptedHeights(settings, sculpt.strokes);
-  if (entries.size >= 4) entries.clear();
-  entries.set(key, heights);
+  sculptCache.set(sculpt, { key, heights });
   return heights;
 }
 
@@ -522,7 +517,7 @@ export function normalizeSculpt(input = {}, { half = 150 } = {}) {
   return { version: SCULPT_VERSION, strokes };
 }
 
-export function normalizeSculptStroke(input = {}, { index = 0, half = 150, id } = {}) {
+function normalizeSculptStroke(input = {}, { index = 0, half = 150, id } = {}) {
   const source = input && typeof input === 'object' && !Array.isArray(input) ? input : {};
   const round = (value) => Number(clamp(value, -half, half).toFixed(3));
   return {
@@ -537,7 +532,7 @@ export function normalizeSculptStroke(input = {}, { index = 0, half = 150, id } 
 }
 
 /** Strict validation for one sculpt stroke; submitted values are not clamped. */
-export function validateSculptStroke(input, { index = 0, half = 150, taken = new Set() } = {}) {
+function validateSculptStroke(input, { index = 0, half = 150, taken = new Set() } = {}) {
   const errors = [];
   if (!input || typeof input !== 'object' || Array.isArray(input)) {
     return { ok: false, errors: [`Sculpt stroke ${index + 1} must be an object.`] };

@@ -286,7 +286,7 @@ test('placement contracts reject missing assets, bad transforms, out-of-bounds p
       { id: 'city-bed', kind: 'audio', name: 'City bed' },
     ],
   }, { now: 10 });
-  assert.deepEqual(placementBounds(world), { half: 50, size: 100, minY: 0, maxY: 8 });
+  assert.deepEqual(placementBounds(world), { half: 50, size: 100, minY: 0, maxY: 60 });
   const car = { id: 'car-1', kind: 'vehicle', assetId: 'car-glb', name: 'Car', x: 10, y: 2, z: -6, rotationY: 0.4, scale: 1.5, collisionRadius: 1.2 };
   assert.equal(validatePlacement(world, car).ok, true);
   assert.equal(validatePlacement(world, { ...car, assetId: null }).ok, false, 'a vehicle needs an asset');
@@ -296,7 +296,7 @@ test('placement contracts reject missing assets, bad transforms, out-of-bounds p
   assert.equal(validatePlacement(world, { ...car, kind: 'road', assetId: null }).ok, true, 'procedural roads need no asset');
   assert.equal(validatePlacement(world, { ...car, x: 200 }).ok, false);
   assert.equal(validatePlacement(world, { ...car, z: -51 }).ok, false);
-  assert.equal(validatePlacement(world, { ...car, y: 9 }).ok, false, 'placements stay inside the surface band');
+  assert.equal(validatePlacement(world, { ...car, y: 61 }).ok, false, 'placements stay inside the sculptable height band');
   assert.equal(validatePlacement(world, { ...car, y: -1 }).ok, false);
   assert.equal(validatePlacement(world, { ...car, scale: 0 }).ok, false);
   assert.equal(validatePlacement(world, { ...car, scale: Number.POSITIVE_INFINITY }).ok, false);
@@ -313,7 +313,7 @@ test('placement contracts reject missing assets, bad transforms, out-of-bounds p
   assert.equal(validateWorldDocument({ ...placed, placements: [...placed.placements, normalizePlacement(car, { index: 1, world })] }).ok, false);
 
   const clamped = normalizePlacement({ ...car, x: 400, z: -400, y: 90, scale: 1000, collisionRadius: 500 }, { world });
-  assert.deepEqual([clamped.x, clamped.z, clamped.y, clamped.scale, clamped.collisionRadius], [50, -50, 8, 100, 50]);
+  assert.deepEqual([clamped.x, clamped.z, clamped.y, clamped.scale, clamped.collisionRadius], [50, -50, 60, 100, 50]);
   const defaults = normalizePlacement({ id: 'bare-prop', kind: 'prop', assetId: 'car-glb' }, { world });
   assert.deepEqual([defaults.x, defaults.y, defaults.z, defaults.rotationY, defaults.scale, defaults.collisionRadius], [0, 0, 0, 0, 1, 0]);
 });

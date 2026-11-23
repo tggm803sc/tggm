@@ -19,7 +19,7 @@ import {
   worldDocumentSummary,
 } from './world-document.js';
 import { createTerrainMesh, disposeTerrainMesh } from './terrain-mesh.js';
-import { spawnPoint } from './terrain.js';
+import { sampleTerrainSurface, spawnPoint } from './terrain.js';
 import { assetEntryForBytes, assetStorageKey, bundleMainBytes, readBundle } from './asset-store.js';
 import { createWorldStore, requestPersistentStorage } from './world-store.js';
 
@@ -277,6 +277,8 @@ function updateInspector() {
 
 function afterPlacementChange({ select } = {}) {
   if (select !== undefined) selectedPlacementId = select;
+  // Palette counts depend on placements, so both lists refresh together.
+  renderPalette();
   renderPlacementList();
   renderPlacements({ notify: true });
   updateInspector();
@@ -429,16 +431,22 @@ function highlightSelection() {
   selectionBox.visible = true;
 }
 
-function pickPlacement(event) {
-  if (!camera) return;
+function pointerRay(event) {
+  if (!camera) return null;
   const rect = canvas.getBoundingClientRect();
-  if (!rect.width || !rect.height) return;
+  if (!rect.width || !rect.height) return null;
   const pointer = new THREE.Vector2(
     ((event.clientX - rect.left) / rect.width) * 2 - 1,
     -((event.clientY - rect.top) / rect.height) * 2 + 1,
   );
   const raycaster = new THREE.Raycaster();
   raycaster.setFromCamera(pointer, camera);
+  return raycaster;
+}
+
+function pickPlacement(event) {
+  const raycaster = pointerRay(event);
+  if (!raycaster) return;
   const hit = raycaster.intersectObjects([...placementObjects.values()], true)[0];
   if (!hit) return;
   let node = hit.object;
@@ -457,6 +465,10 @@ async function registerAsset({ bytes, name, kind = 'glb' } = {}) {
     fail('The asset has no bytes.');
     return null;
   }
+  if (bytes.length < 12 || new TextDecoder().decode(bytes.subarray(0, 4)) !== 'glTF') {
+    fail('The selected model is not a GLB (glTF binary).');
+    return null;
+  }
   const entry = assetEntryForBytes(bytes, { name, kind });
   const saved = await store.saveAsset({ id: entry.id, name: entry.name, kind: entry.kind, bytes, hash: entry.hash });
   if (!saved.ok) {
@@ -469,7 +481,6 @@ async function registerAsset({ bytes, name, kind = 'glb' } = {}) {
     return null;
   }
   world = normalizeWorldDocument(added.world, { now: Date.now() });
-  renderPalette();
   afterPlacementChange();
   setStatus(added.added ? `ASSET IMPORTED · ${entry.name}` : `ASSET ALREADY IN PALETTE · ${entry.name}`);
   return entry;
@@ -482,10 +493,6 @@ async function importAsset(file) {
     return;
   }
   const bytes = new Uint8Array(await file.arrayBuffer());
-  if (bytes.length < 12 || new TextDecoder().decode(bytes.subarray(0, 4)) !== 'glTF') {
-    fail('The selected .glb is not a valid glTF binary.');
-    return;
-  }
   await registerAsset({ bytes, name: file.name, kind: 'glb' });
 }
 
@@ -499,10 +506,6 @@ async function importAssetLabBundle() {
   const main = bundleMainBytes(bundle);
   if (!main) {
     fail('The saved Asset Lab bundle has no readable model file.');
-    return;
-  }
-  if (main.bytes.length < 12 || new TextDecoder().decode(main.bytes.subarray(0, 4)) !== 'glTF') {
-    fail('The saved Asset Lab bundle is not a GLB binary.');
     return;
   }
   await registerAsset({ bytes: main.bytes, name: main.name || bundle.name || 'Asset Lab model', kind: 'glb' });
@@ -519,15 +522,9 @@ function brushSettings() {
 }
 
 function terrainHit(event) {
-  if (!camera || !terrain) return null;
-  const rect = canvas.getBoundingClientRect();
-  if (!rect.width || !rect.height) return null;
-  const pointer = new THREE.Vector2(
-    ((event.clientX - rect.left) / rect.width) * 2 - 1,
-    -((event.clientY - rect.top) / rect.height) * 2 + 1,
-  );
-  const raycaster = new THREE.Raycaster();
-  raycaster.setFromCamera(pointer, camera);
+  if (!terrain) return null;
+  const raycaster = pointerRay(event);
+  if (!raycaster) return null;
   const hit = raycaster.intersectObject(terrain.mesh, false)[0];
   return hit ? { x: hit.point.x, z: hit.point.z } : null;
 }
@@ -948,6 +945,10 @@ async function start() {
     save: saveWorld,
     load: loadWorld,
     delete: deleteWorld,
+    sampleTerrain: (x, z) => {
+      const surface = sampleTerrainSurface(world, x, z);
+      return { x: surface.x, y: Number(surface.y.toFixed(4)), z: surface.z, slopeDegrees: Number(surface.slope.degrees.toFixed(3)) };
+    },
     sculpt: (stroke) => {
       const result = addSculptStroke(world, stroke);
       if (!result.ok) {

@@ -6,6 +6,7 @@
  */
 
 import {
+  SCULPT_HEIGHT_LIMIT,
   SCULPT_MAX_DABS,
   SCULPT_MAX_STROKES,
   SCULPT_VERSION,
@@ -84,15 +85,14 @@ export const PLACEMENT_ASSET_TYPES = Object.freeze({
 });
 
 /**
- * The area placements may occupy, derived from the world terrain: a placement
- * must stay over the mesh and vertically inside the surface band.
+ * The area placements may occupy: over the mesh and inside the sculptable
+ * height band. Sculpting moves the surface anywhere in that band, so the
+ * ceiling cannot follow the terrain amplitude setting.
  */
 export function placementBounds(world = {}) {
   const terrain = plain(world?.terrain) ? world.terrain : {};
-  const fallbackHeight = TERRAIN_PRESETS[terrain.preset]?.height ?? 6;
   const size = integer(terrain.size, 120, 20, 300);
-  const height = clamp(terrain.height ?? fallbackHeight, 0, 40);
-  return { half: size / 2, size, minY: 0, maxY: height };
+  return { half: size / 2, size, minY: 0, maxY: SCULPT_HEIGHT_LIMIT };
 }
 
 /**
@@ -336,7 +336,7 @@ export function normalizeWorldDocument(input = {}, { now = Date.now() } = {}) {
   const seed = integer(source.seed ?? terrain.seed, DEFAULT_SEED, 0, 0xffffffff);
   const size = integer(terrain.size, 120, 20, 300);
   const height = clamp(terrain.height ?? defaultHeight, 0, 40);
-  const bounds = { half: size / 2, size, minY: 0, maxY: height };
+  const half = size / 2;
   return {
     format: WORLD_FORMAT,
     version: WORLD_VERSION,
@@ -350,11 +350,11 @@ export function normalizeWorldDocument(input = {}, { now = Date.now() } = {}) {
       size,
       segments: integer(terrain.segments, 64, 16, 128),
       height,
-      sculpt: normalizeSculpt(terrain.sculpt, { half: bounds.half }),
+      sculpt: normalizeSculpt(terrain.sculpt, { half }),
     },
     player: {
-      x: clamp(player.x ?? 0, -bounds.half, bounds.half),
-      z: clamp(player.z ?? 0, -bounds.half, bounds.half),
+      x: clamp(player.x ?? 0, -half, half),
+      z: clamp(player.z ?? 0, -half, half),
       yaw: clamp(player.yaw ?? 0, -Math.PI * 4, Math.PI * 4),
     },
     lighting: {
@@ -488,6 +488,16 @@ function sculptLayer(world) {
   return normalizeSculpt(plain(world?.terrain) ? world.terrain.sculpt : undefined, { half: placementBounds(world).half });
 }
 
+function withSculptStrokes(world, strokes) {
+  return {
+    ...world,
+    terrain: {
+      ...(plain(world.terrain) ? world.terrain : {}),
+      sculpt: { version: SCULPT_VERSION, strokes },
+    },
+  };
+}
+
 /**
  * Append one brush stroke. The stroke is one undo step, however many dabs it
  * holds, and is validated like any other submitted edit rather than clamped.
@@ -510,13 +520,7 @@ export function addSculptStroke(world, input, { id } = {}) {
     strength: source.strength,
     dabs: Array.isArray(source.dabs) ? source.dabs.slice(0, SCULPT_MAX_DABS).map((dab) => ({ x: round(dab?.x), z: round(dab?.z) })) : [],
   };
-  const next = {
-    ...world,
-    terrain: {
-      ...(plain(world.terrain) ? world.terrain : {}),
-      sculpt: { version: SCULPT_VERSION, strokes: [...sculpt.strokes, draft] },
-    },
-  };
+  const next = withSculptStrokes(world, [...sculpt.strokes, draft]);
   const check = validateSculpt(next.terrain.sculpt, { half: placementBounds(world).half });
   if (!check.ok) return rejectPlacement(check.errors);
   const validation = validateWorldDocument(next);
@@ -531,13 +535,7 @@ export function undoSculptStroke(world) {
   if (!sculpt.strokes.length) return rejectPlacement('There is no sculpt stroke to undo.');
   return {
     ok: true,
-    world: {
-      ...world,
-      terrain: {
-        ...(plain(world.terrain) ? world.terrain : {}),
-        sculpt: { version: SCULPT_VERSION, strokes: sculpt.strokes.slice(0, -1) },
-      },
-    },
+    world: withSculptStrokes(world, sculpt.strokes.slice(0, -1)),
     stroke: sculpt.strokes[sculpt.strokes.length - 1],
   };
 }
@@ -548,13 +546,7 @@ export function clearSculptStrokes(world) {
   const sculpt = sculptLayer(world);
   return {
     ok: true,
-    world: {
-      ...world,
-      terrain: {
-        ...(plain(world.terrain) ? world.terrain : {}),
-        sculpt: { version: SCULPT_VERSION, strokes: [] },
-      },
-    },
+    world: withSculptStrokes(world, []),
     removed: sculpt.strokes.length,
   };
 }

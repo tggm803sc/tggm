@@ -191,7 +191,7 @@ test('placements require compatible assets, valid transforms, in-bounds points a
       { id: 'city-bed', kind: 'audio', name: 'City bed' },
     ],
   }, { now: 10 });
-  assert.deepEqual(placementBounds(world), { half: 50, size: 100, minY: 0, maxY: 8 });
+  assert.deepEqual(placementBounds(world), { half: 50, size: 100, minY: 0, maxY: 60 });
   const car = { id: 'car-1', kind: 'vehicle', assetId: 'car-glb', name: 'Car', x: 10, y: 2, z: -6, rotationY: 0.4, scale: 1.5, collisionRadius: 1.2 };
   assert.equal(validatePlacement(world, car).ok, true);
   assert.equal(validatePlacement(world, { ...car, assetId: null }).ok, false);
@@ -200,7 +200,7 @@ test('placements require compatible assets, valid transforms, in-bounds points a
   assert.equal(validatePlacement(world, { ...car, kind: 'character', assetId: 'nova-rig' }).ok, true);
   assert.equal(validatePlacement(world, { ...car, kind: 'road', assetId: null }).ok, true);
   assert.equal(validatePlacement(world, { ...car, x: 200 }).ok, false);
-  assert.equal(validatePlacement(world, { ...car, y: 9 }).ok, false);
+  assert.equal(validatePlacement(world, { ...car, y: 61 }).ok, false);
   assert.equal(validatePlacement(world, { ...car, scale: 0 }).ok, false);
   assert.equal(validatePlacement(world, { ...car, rotationY: 20 }).ok, false);
 
@@ -210,7 +210,7 @@ test('placements require compatible assets, valid transforms, in-bounds points a
   assert.equal(validateWorldDocument(placed).ok, true);
   assert.equal(validatePlacement(placed, car).ok, false);
   const clamped = normalizePlacement({ ...car, x: 400, z: -400, y: 90, scale: 1000, collisionRadius: 500 }, { world });
-  assert.deepEqual([clamped.x, clamped.z, clamped.y, clamped.scale, clamped.collisionRadius], [50, -50, 8, 100, 50]);
+  assert.deepEqual([clamped.x, clamped.z, clamped.y, clamped.scale, clamped.collisionRadius], [50, -50, 60, 100, 50]);
 });
 
 test('spawn and placement alignment sit on the rendered triangle', () => {
@@ -486,7 +486,7 @@ test('sculpt strokes raise, lower and smooth the sampled terrain deterministical
   const reloaded = normalizeWorldDocument(raised.world, { now: 10 });
   assert.equal(sampleTerrainSurface(reloaded, 0, 0).y, centerHeight(raised.world), 'a normalized world replays the same strokes');
   assert.equal(heightAt(reloaded, 0, 0), heightAt(raised.world, 0, 0));
-  assert.equal(buildTerrainGrid(reloaded).positions[(16 * 33 + 16) * 3 + 1], buildTerrainGrid(raised.world).positions[(16 * 33 + 16) * 3 + 1]);
+  assert.equal(vertexHeight(reloaded), vertexHeight(raised.world));
 
   const lowered = addSculptStroke(raised.world, { brush: 'lower', radius: 14, strength: 1, dabs: [{ x: 0, z: 0 }] });
   assert.equal(lowered.ok, true);
@@ -581,11 +581,9 @@ test('a content-hash asset is stored once and survives pruning while referenced'
   const entry = assetEntryForBytes(bytes, { name: 'Box', kind: 'glb' });
   const first = await store.saveAsset({ ...entry, bytes });
   assert.equal(first.ok, true);
-  assert.equal(first.deduped, undefined);
   assert.equal(first.ref.hash, entry.hash);
   const again = await store.saveAsset({ ...entry, bytes });
   assert.equal(again.ok, true);
-  assert.equal(again.deduped, true);
   assert.equal(again.ref.id, entry.id);
   const world = addAssetReference(createWorldDocument({ name: 'Hash world', seed: 1 }, { now: 100 }), entry);
   assert.equal((await store.save(world.world)).ok, true);

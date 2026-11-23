@@ -39,8 +39,10 @@ documents.
 ## Placement contract (Phase 4.1b, slice 1)
 
 `placementBounds(world)` derives the legal area from the terrain: `±size / 2` on
-x and z, and `0 … terrain.height` on y, so a placement must stay over the mesh
-and inside the surface band.
+x and z, and `0 … 60` on y (the sculptable height band), so a placement must
+stay over the mesh and inside the band the surface can occupy. The ceiling is
+not `terrain.height`: sculpting can raise the surface above the amplitude
+setting.
 
 `normalizePlacement(input, { index, world })` fills defaults (origin position,
 scale 1, no rotation or collision radius) and clamps a placement into those
@@ -205,10 +207,9 @@ returns `{ id: "sha256-<hex>", kind, name, byteLength, hash }`. The asset id is
 stable across imports and machines, and two imports of identical bytes share
 one palette entry.
 
-`worldStore.saveAsset` treats a content-hash id as immutable: when a record
-already exists it returns the stored reference with `deduped: true` instead of
-rewriting the binary. `addAssetReference(world, entry)` appends a reference only
-when the id is new, so re-importing an asset cannot duplicate the manifest.
+`addAssetReference(world, entry)` appends a reference only when the id is new,
+so re-importing an asset cannot duplicate the manifest, and the store already
+holds those exact bytes under the same content key.
 `assetUsage(document)` reports every asset the document mentions with its
 placement count, which the Asset palette shows as `N PLACED` or `UNUSED`; the
 retention rule itself is unchanged — any manifest entry or placement reference
@@ -233,7 +234,8 @@ deterministic and saveable:
 - `heightAt` replays the strokes over the analytic heightfield on the grid the
   mesh draws (memoized by the stroke list identity) and then interpolates the
   same triangles as `sampleTerrainSurface`, so placements, spawn and collision
-  follow the sculpted surface; heights are clamped to 0–60 m;
+  follow the sculpted surface; heights are clamped to the 0–60 m sculptable
+  band, which is also the placement y ceiling;
 - `addSculptStroke` validates a submitted stroke (brush, ranges, finite dabs
   inside the world, unique id) and returns a new world; `undoSculptStroke`
   removes the last stroke — one drag is one undo step — and

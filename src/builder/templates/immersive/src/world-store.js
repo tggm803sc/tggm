@@ -388,23 +388,6 @@ export function createWorldStore({
     if (!assetId) return { ok: false, error: 'Asset id is required.' };
     const data = bytesOf(bytes);
     if (!data.length) return { ok: false, error: 'Asset has no bytes.' };
-    // A content-hash id is immutable: the same id always means the same bytes,
-    // so an existing record is reused instead of rewritten.
-    const existing = await loadAsset({ id: assetId });
-    if (existing.ok) {
-      return {
-        ok: true,
-        backend: existing.backend,
-        deduped: true,
-        ref: {
-          id: assetId,
-          kind: existing.asset.kind || kind,
-          name: existing.asset.name || name,
-          byteLength: Number(existing.asset.byteLength) || existing.asset.bytes?.byteLength || data.byteLength,
-          hash: existing.asset.hash || hash || null,
-        },
-      };
-    }
     const record = { id: recordKey(slug, assetId), world: slug, assetId, name, kind, type, hash, bytes: data, byteLength: data.byteLength };
     if (indexedDB) {
       try {
