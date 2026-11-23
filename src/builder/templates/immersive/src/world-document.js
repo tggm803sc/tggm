@@ -5,16 +5,15 @@
  * generated tests and the browser editor all validate the same document.
  */
 
+import { TERRAIN_PRESETS, sampleTerrainSurface } from './terrain.js';
+
+// Terrain presets live in the terrain module so the document contract can use
+// the sampler without terrain depending back on the document.
+export { TERRAIN_PRESETS };
+
 export const WORLD_FORMAT = 'tgg-world';
 export const WORLD_VERSION = 1;
 export const WORLD_STORAGE_PREFIX = 'tgg-world:';
-
-export const TERRAIN_PRESETS = Object.freeze({
-  'rolling-hills': { label: 'Rolling hills', color: '#31573e', height: 6 },
-  valley: { label: 'Valley basin', color: '#3b5137', height: 8 },
-  'city-basin': { label: 'City basin', color: '#343c42', height: 5 },
-  flat: { label: 'Flat pad', color: '#232b2e', height: 0 },
-});
 
 export const WEATHER_OPTIONS = Object.freeze(['clear', 'clouds', 'rain', 'storm']);
 export const LIGHTING_PRESETS = Object.freeze(['dawn', 'noon', 'dusk', 'night']);
@@ -197,10 +196,34 @@ function commitPlacements(world, placements, placement) {
   return { ok: true, world: { ...world, placements }, placement };
 }
 
-function updatePlacement(world, id, patch) {
+/**
+ * Put a placement on the rendered surface. `snap` is the default and replaces
+ * y with the sampled triangle height; `snap: false` keeps the supplied height
+ * but still refuses one that would sit under the terrain.
+ */
+function groundPlacement(world, placement, { snap = true } = {}) {
+  if (!Number.isFinite(placement.x) || !Number.isFinite(placement.z)) return { ok: true, placement };
+  const surface = sampleTerrainSurface(world, placement.x, placement.z);
+  if (!surface.inside) return { ok: true, placement };
+  if (snap) return { ok: true, placement: { ...placement, y: surface.y } };
+  if (Number.isFinite(placement.y) && placement.y < surface.y - 1e-6) {
+    return {
+      ok: false,
+      errors: [`Placement would sit ${(surface.y - placement.y).toFixed(3)} m under the terrain surface at y=${surface.y.toFixed(3)}.`],
+    };
+  }
+  return { ok: true, placement };
+}
+
+function updatePlacement(world, id, patch, { snap = null } = {}) {
   const found = locatePlacement(world, id);
   if (found.error) return rejectPlacement(found.error);
-  const candidate = { ...found.placement, ...patch };
+  let candidate = { ...found.placement, ...patch };
+  if (snap !== null) {
+    const grounded = groundPlacement(world, candidate, { snap });
+    if (!grounded.ok) return rejectPlacement(grounded.errors);
+    candidate = grounded.placement;
+  }
   const check = validatePlacement(world, candidate, { index: found.index, replacing: found.placement });
   if (!check.ok) return rejectPlacement(check.errors);
   const placements = [...placementsOf(world)];
@@ -213,22 +236,25 @@ function updatePlacement(world, id, patch) {
  * input untouched, including on failure. Submitted values are validated, never
  * clamped; only omitted fields receive defaults.
  */
-export function addPlacement(world, input, { id } = {}) {
+export function addPlacement(world, input, { id, snap = true } = {}) {
   if (!plain(world)) return rejectPlacement('World document must be an object.');
   if (placementsOf(world).length >= MAX_PLACEMENTS) return rejectPlacement(`World supports at most ${MAX_PLACEMENTS} placements.`);
   const index = placementsOf(world).length;
   const requested = text(id ?? input?.id, '', 100);
-  const candidate = placementDraft(input, {
+  const draft = placementDraft(input, {
     index,
     world,
     id: requested || uniquePlacementId(world, `placement-${index + 1}`),
   });
+  const grounded = groundPlacement(world, draft, { snap });
+  if (!grounded.ok) return rejectPlacement(grounded.errors);
+  const candidate = grounded.placement;
   const check = validatePlacement(world, candidate, { index });
   if (!check.ok) return rejectPlacement(check.errors);
   return commitPlacements(world, [...placementsOf(world), candidate], candidate);
 }
 
-export function movePlacement(world, id, delta = {}) {
+export function movePlacement(world, id, delta = {}, { snap = true } = {}) {
   if (!plain(world)) return rejectPlacement('World document must be an object.');
   if (!plain(delta) || !['x', 'y', 'z'].some((key) => delta[key] !== undefined)) {
     return rejectPlacement('Move needs at least one of x, y or z.');
@@ -237,7 +263,7 @@ export function movePlacement(world, id, delta = {}) {
   for (const key of ['x', 'y', 'z']) {
     if (delta[key] !== undefined) patch[key] = delta[key];
   }
-  return updatePlacement(world, id, patch);
+  return updatePlacement(world, id, patch, { snap });
 }
 
 export function rotatePlacement(world, id, rotationY) {

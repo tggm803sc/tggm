@@ -326,13 +326,22 @@ test('placement operations are immutable, validated and keep stable ids', () => 
   assert.equal(added.world.placements.length, 1);
   assert.equal(world.placements.length, 0, 'add must not mutate the input world');
   assert.equal(JSON.stringify(world), frozen);
+  assert.equal(added.placement.y, sampleTerrainSurface(world, 10, -6).y, 'add snaps y to the rendered surface');
+  assert.equal(car.y, 2, 'add must not mutate its input');
   const id = added.placement.id;
   assert.ok(id);
 
   const moved = movePlacement(added.world, id, { x: 12, z: 4 });
   assert.equal(moved.ok, true);
-  assert.deepEqual([moved.placement.id, moved.placement.x, moved.placement.z, moved.placement.y], [id, 12, 4, 2]);
+  assert.deepEqual([moved.placement.id, moved.placement.x, moved.placement.z], [id, 12, 4]);
+  assert.equal(moved.placement.y, sampleTerrainSurface(moved.world, 12, 4).y, 'move re-snaps y to the rendered surface');
   assert.equal(added.world.placements[0].x, 10, 'move must not mutate the source world');
+  const raisedY = sampleTerrainSurface(world, 10, -6).y + 0.5;
+  const raised = addPlacement(world, { ...car, y: raisedY }, { snap: false });
+  assert.equal(raised.ok, true, 'an explicit height can be kept');
+  assert.equal(raised.placement.y, raisedY);
+  assert.equal(addPlacement(world, { ...car, y: sampleTerrainSurface(world, 10, -6).y - 1 }, { snap: false }).ok, false, 'an explicit height under the terrain is rejected');
+  assert.equal(movePlacement(added.world, id, { y: sampleTerrainSurface(world, 10, -6).y - 1 }, { snap: false }).ok, false, 'a move under the terrain is rejected');
   assert.equal(movePlacement(added.world, 'missing', { x: 1 }).ok, false);
   assert.equal(movePlacement(added.world, id, {}).ok, false, 'a move needs a coordinate');
 

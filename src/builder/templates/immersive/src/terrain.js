@@ -11,7 +11,12 @@
  *   anything resting on the world (placements, spawn, props, collision) uses
  *   the visible surface instead of a nearby approximation.
  */
-import { TERRAIN_PRESETS } from './world-document.js';
+export const TERRAIN_PRESETS = Object.freeze({
+  'rolling-hills': { label: 'Rolling hills', color: '#31573e', height: 6 },
+  valley: { label: 'Valley basin', color: '#3b5137', height: 8 },
+  'city-basin': { label: 'City basin', color: '#343c42', height: 5 },
+  flat: { label: 'Flat pad', color: '#232b2e', height: 0 },
+});
 
 const TAU = Math.PI * 2;
 const DEFAULT_SEED = 7;

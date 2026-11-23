@@ -67,13 +67,19 @@ create.
 
 `world-document.js` exposes the editor's placement operations: `addPlacement`,
 `movePlacement`, `rotatePlacement`, `scalePlacement`, `duplicatePlacement` and
-`deletePlacement`. Each returns `{ ok: true, world, placement }` or
+`deletePlacement`. Terrain presets and the surface sampler live in `terrain.js`,
+which the document imports, so the dependency stays one-way. Each returns `{ ok: true, world, placement }` or
 `{ ok: false, errors }`, never mutates the input document and leaves it byte-for-
 byte unchanged on failure, so a rejected edit cannot half-apply.
 
 - Existing placements keep their ids through move, rotate and scale; duplicates
   get a genuinely new id (`<id>-copy`, then `<id>-copy-2`, …) or a caller-supplied
   one that must still be unique.
+- `addPlacement` and `movePlacement` place a placement on the rendered surface:
+  `y` is replaced by `sampleTerrainSurface` at its x/z, so a new or moved
+  placement cannot be saved under the terrain. Pass `{ snap: false }` to keep an
+  explicitly supplied height; a height below the sampled surface is still
+  rejected. Rotate and scale leave the height alone, and duplicate copies it.
 - Operations fill omitted fields with defaults but validate submitted values.
   An out-of-bounds coordinate, invalid scale or string number is rejected rather
   than clamped; clamping stays inside `normalizePlacement` for stored data only.

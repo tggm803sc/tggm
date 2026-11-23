@@ -188,12 +188,15 @@ test('placement operations are immutable, validated and keep stable ids', () => 
   const added = addPlacement(world, car);
   assert.equal(added.ok, true);
   assert.equal(JSON.stringify(world), frozen);
+  assert.equal(added.placement.y, sampleTerrainSurface(world, 10, -6).y);
   const id = added.placement.id;
 
   const moved = movePlacement(added.world, id, { x: 12 });
   assert.equal(moved.ok, true);
   assert.deepEqual([moved.placement.id, moved.placement.x], [id, 12]);
-  assert.equal(added.world.placements[0].x, 10);
+  assert.equal(moved.placement.y, sampleTerrainSurface(moved.world, 12, -6).y);
+  assert.equal(added.world.placements[0].x, 10, 'move must not mutate the source world');
+  assert.equal(addPlacement(world, { ...car, y: sampleTerrainSurface(world, 10, -6).y - 1 }, { snap: false }).ok, false, 'an explicit height under the terrain is rejected');
   assert.equal(movePlacement(added.world, id, { x: 400 }).ok, false, 'out-of-bounds moves are rejected, not clamped');
   assert.equal(movePlacement(added.world, id, {}).ok, false);
 
