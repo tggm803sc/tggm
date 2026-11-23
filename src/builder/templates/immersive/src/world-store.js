@@ -60,11 +60,11 @@ export function worldAssetReferences(document) {
  * save that already succeeded.
  */
 export async function requestPersistentStorage({ storage = globalThis.navigator?.storage } = {}) {
-  if (!storage || typeof storage.persist !== 'function') return { status: 'unavailable' };
+  if (typeof storage?.persist !== 'function') return 'unavailable';
   try {
-    return { status: (await storage.persist()) === true ? 'granted' : 'best-effort' };
+    return (await storage.persist()) === true ? 'granted' : 'best-effort';
   } catch {
-    return { status: 'unavailable' };
+    return 'unavailable';
   }
 }
 

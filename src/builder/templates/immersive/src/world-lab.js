@@ -58,15 +58,13 @@ const STORAGE_LABELS = {
   'best-effort': 'Best-effort storage',
   unavailable: 'Storage status unavailable',
 };
-let storageStatus = null;
-let persistenceRequested = false;
+const storageState = { status: null, requested: false };
 
 async function requestPersistenceAfterSave() {
-  if (persistenceRequested) return;
-  persistenceRequested = true;
-  const { status } = await requestPersistentStorage();
-  storageStatus = status;
-  storageStatusEl.textContent = STORAGE_LABELS[status] || '';
+  if (storageState.requested) return;
+  storageState.requested = true;
+  storageState.status = await requestPersistentStorage();
+  storageStatusEl.textContent = STORAGE_LABELS[storageState.status];
 }
 
 const gl = (() => {
@@ -719,7 +717,7 @@ async function start() {
       return {
         ...worldDocumentSummary(world),
         saveState,
-        storage: { status: storageStatus, requested: persistenceRequested },
+        storage: { ...storageState },
         spawn: spawn.ok
           ? { x: spawn.spawn.x, y: Number(spawn.spawn.y.toFixed(4)), z: spawn.spawn.z, yaw: spawn.spawn.yaw, slopeDegrees: Number(spawn.spawn.slopeDegrees.toFixed(2)) }
           : { errors: spawn.errors },

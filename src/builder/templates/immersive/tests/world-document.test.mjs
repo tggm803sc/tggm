@@ -428,18 +428,17 @@ test('world saves round-trip through the local fallback and reject corrupt docs'
 });
 
 test('persistent storage reports granted, best-effort and unavailable outcomes', async () => {
-  assert.deepEqual(await requestPersistentStorage({ storage: { persist: async () => true } }), { status: 'granted' });
-  assert.deepEqual(await requestPersistentStorage({ storage: { persist: async () => false } }), { status: 'best-effort' });
-  assert.deepEqual(await requestPersistentStorage({ storage: { persist: async () => { throw new Error('blocked'); } } }), { status: 'unavailable' });
-  assert.deepEqual(await requestPersistentStorage({ storage: {} }), { status: 'unavailable' });
-  assert.deepEqual(await requestPersistentStorage({ storage: null }), { status: 'unavailable' });
+  assert.equal(await requestPersistentStorage({ storage: { persist: async () => true } }), 'granted');
+  assert.equal(await requestPersistentStorage({ storage: { persist: async () => false } }), 'best-effort');
+  assert.equal(await requestPersistentStorage({ storage: { persist: async () => { throw new Error('blocked'); } } }), 'unavailable');
+  assert.equal(await requestPersistentStorage({ storage: {} }), 'unavailable');
+  assert.equal(await requestPersistentStorage({ storage: null }), 'unavailable');
 });
 
 test('a declined persistence request leaves the save intact', async () => {
   const storage = memoryStorage();
   const store = createWorldStore({ slug: 'declined-world', indexedDB: null, localStorage: storage, now: () => 100 });
-  const permission = await requestPersistentStorage({ storage: { persist: async () => false } });
-  assert.equal(permission.status, 'best-effort');
+  assert.equal(await requestPersistentStorage({ storage: { persist: async () => false } }), 'best-effort');
   const saved = await store.save(createWorldDocument({ name: 'Declined world', seed: 9 }, { now: 100 }));
   assert.equal(saved.ok, true);
   assert.equal(saved.backend, 'localstorage');
