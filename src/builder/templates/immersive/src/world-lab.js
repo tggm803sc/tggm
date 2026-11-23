@@ -34,7 +34,6 @@ let terrain = null;
 let saveState = 'UNSAVED';
 let selectedPlacementId = null;
 const placementObjects = new Map();
-const loadingPlacements = new Set();
 let selectionBox = null;
 
 function fail(message) {
@@ -172,10 +171,6 @@ function selectedPlacement() {
   return world.placements.find((placement) => placement.id === selectedPlacementId) || null;
 }
 
-function placementKindFor(asset) {
-  return asset?.kind === 'character' ? 'character' : 'prop';
-}
-
 function renderPalette() {
   const list = document.getElementById('asset-list');
   list.replaceChildren();
@@ -198,7 +193,6 @@ function renderPalette() {
     const place = document.createElement('button');
     place.type = 'button';
     place.textContent = 'PLACE';
-    place.dataset.assetId = asset.id;
     place.addEventListener('click', () => placeAsset(asset));
     row.append(copy, place);
     list.append(row);
@@ -252,8 +246,6 @@ function updateInspector() {
 
 function afterPlacementChange({ select } = {}) {
   if (select !== undefined) selectedPlacementId = select;
-  syncControls();
-  renderPalette();
   renderPlacementList();
   renderPlacements({ notify: true });
   updateInspector();
@@ -267,7 +259,7 @@ function placeAsset(asset) {
     return;
   }
   const result = addPlacement(world, {
-    kind: placementKindFor(asset),
+    kind: asset.kind === 'character' ? 'character' : 'prop',
     assetId: asset.id,
     name: asset.name,
     x: Math.round(spawn.spawn.x),
@@ -321,7 +313,6 @@ function deleteSelected() {
     return;
   }
   world = result.world;
-  placementObjects.get(placement.id)?.removeFromParent();
   afterPlacementChange({ select: null });
   setStatus('PLACEMENT DELETED');
 }
@@ -346,14 +337,13 @@ function disposeGroup(group) {
 }
 
 async function loadPlacementModel(placement, group, notify = false) {
-  if (loadingPlacements.has(placement.id)) return;
-  loadingPlacements.add(placement.id);
   try {
     const loaded = await store.loadAsset({ id: placement.assetId });
     if (!loaded.ok) throw new Error(loaded.error);
     const bytes = loaded.asset.bytes;
     const gltf = await new GLTFLoader().parseAsync(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength), '');
-    if (!placementObjects.has(placement.id)) return;
+    // A reload can replace the group while its model is still parsing.
+    if (placementObjects.get(placement.id) !== group) return;
     for (const child of [...group.children]) {
       child.removeFromParent();
       disposeGroup(child);
@@ -367,8 +357,6 @@ async function loadPlacementModel(placement, group, notify = false) {
   } catch (error) {
     setStatus(`ASSET MISSING · ${placement.name}`);
     console.warn('Placement model could not be loaded:', error?.message || error);
-  } finally {
-    loadingPlacements.delete(placement.id);
   }
 }
 
@@ -460,6 +448,7 @@ async function importAsset(file) {
     ...world,
     assets: [...world.assets, { id, kind: 'glb', name: file.name, byteLength: bytes.byteLength }],
   }, { now: Date.now() });
+  renderPalette();
   afterPlacementChange();
   setStatus(`ASSET IMPORTED · ${file.name}`);
 }
@@ -489,6 +478,7 @@ function applyWorld(next, { saved = false, frame = false } = {}) {
   syncControls();
   rebuildTerrain({ frame });
   selectedPlacementId = null;
+  highlightSelection();
   renderPalette();
   renderPlacementList();
   updateInspector();
