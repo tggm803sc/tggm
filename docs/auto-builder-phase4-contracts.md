@@ -123,6 +123,26 @@ A localStorage fallback stores the same document JSON and base64 asset bytes for
 browsers where IndexedDB is unavailable. The save result records the backend used
 (`indexeddb` or `localstorage`). No world or asset leaves the browser.
 
+### Asset retention and cleanup
+
+Assets are retained by reference, not by a stored counter: an asset survives
+while any stored world lists it in its `assets` manifest or points at it from a
+placement, across every world in the origin. `worldAssetReferences(document)`
+returns that set for one document.
+
+`findOrphanAssets()` scans all stored worlds and returns the unreferenced assets
+as cleanup candidates without deleting anything. `pruneAssets()` re-runs the same
+scan and then deletes the candidate binaries. It refuses to delete when any world
+or asset record cannot be read, so a corrupt record or a failed IndexedDB read
+cannot turn into data loss.
+
+`save()` and `remove()` call the same cleanup after their own persistence step
+succeeds, so a deleted placement or world releases only assets nothing else
+references. Both accept `{ prune: false }` to skip cleanup, and report
+`removedAssets` (or a `warning` when cleanup was skipped). Placements themselves
+are document data: deleting one never deletes its asset binary while the world
+manifest still lists it.
+
 ## Character boundary
 
 `src/builder/contracts/character-document.js` validates the existing

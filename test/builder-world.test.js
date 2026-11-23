@@ -38,6 +38,10 @@ function memoryStorage() {
     getItem: (key) => values.get(key) ?? null,
     setItem: (key, value) => values.set(key, value),
     removeItem: (key) => values.delete(key),
+    key: (index) => [...values.keys()][index] ?? null,
+    get length() {
+      return values.size;
+    },
     values,
   };
 }
@@ -434,6 +438,72 @@ test('placement operations are immutable, validated and keep stable ids', () => 
   const auto = addPlacement(world, { ...car, id: undefined });
   assert.equal(auto.ok, true);
   assert.notEqual(auto.placement.id, undefined);
+});
+
+test('asset cleanup keeps assets referenced by any world and removes only orphans', async () => {
+  const storage = memoryStorage();
+  const first = createWorldStore({ slug: 'world-a', indexedDB: null, localStorage: storage, now: () => 100 });
+  const second = createWorldStore({ slug: 'world-b', indexedDB: null, localStorage: storage, now: () => 100 });
+  const base = createWorldDocument({
+    name: 'World A',
+    seed: 1,
+    terrain: { preset: 'flat', size: 60, segments: 16, height: 0 },
+    assets: [{ id: 'shared-glb', kind: 'glb', name: 'Shared' }, { id: 'only-a', kind: 'glb', name: 'A' }],
+  }, { now: 100 });
+  const placed = addPlacement(base, { kind: 'prop', assetId: 'shared-glb', x: 0, z: 0 });
+  assert.equal(placed.ok, true);
+  assert.equal((await first.save(placed.world)).ok, true);
+  assert.equal((await second.save(createWorldDocument({
+    name: 'World B',
+    seed: 2,
+    assets: [{ id: 'shared-glb', kind: 'glb', name: 'Shared' }, { id: 'only-b', kind: 'glb', name: 'B' }],
+  }, { now: 100 }))).ok, true);
+  for (const [store, id] of [[first, 'shared-glb'], [second, 'shared-glb'], [first, 'only-a'], [second, 'only-b'], [first, 'orphan-glb']]) {
+    assert.equal((await store.saveAsset({ id, name: id, kind: 'glb', bytes: new Uint8Array([1, 2, 3]) })).ok, true);
+  }
+
+  const scan = await first.findOrphanAssets();
+  assert.equal(scan.ok, true);
+  assert.deepEqual(scan.orphans.map((asset) => asset.assetId), ['orphan-glb'], 'only unreferenced assets become candidates');
+  assert.deepEqual(scan.referenced, ['only-a', 'only-b', 'shared-glb']);
+  assert.equal((await first.loadAsset({ id: 'orphan-glb' })).ok, true, 'scanning marks candidates without deleting them');
+
+  const withoutPlacement = deletePlacement(placed.world, placed.placement.id);
+  assert.equal((await first.save(withoutPlacement.world, { prune: false })).ok, true);
+  assert.equal((await first.loadAsset({ id: 'shared-glb' })).ok, true, 'deleting a placement keeps manifest-referenced assets');
+
+  const pruned = await first.pruneAssets();
+  assert.equal(pruned.ok, true);
+  assert.deepEqual(pruned.removed, ['orphan-glb']);
+  assert.equal((await first.loadAsset({ id: 'orphan-glb' })).ok, false);
+  assert.equal((await first.loadAsset({ id: 'shared-glb' })).ok, true);
+
+  const removedWorld = await first.remove();
+  assert.equal(removedWorld.ok, true);
+  assert.deepEqual(removedWorld.removedAssets, ['only-a'], 'deleting a world releases only its exclusive assets');
+  assert.equal((await first.loadAsset({ id: 'shared-glb' })).ok, true, 'a shared asset survives one world deletion');
+  assert.equal((await second.loadAsset({ id: 'shared-glb' })).ok, true);
+  assert.equal((await second.loadAsset({ id: 'only-b' })).ok, true);
+});
+
+test('asset cleanup runs after a successful save and refuses when records are unreadable', async () => {
+  const storage = memoryStorage();
+  const store = createWorldStore({ slug: 'auto-world', indexedDB: null, localStorage: storage, now: () => 100 });
+  await store.saveAsset({ id: 'stale-glb', name: 'Stale', kind: 'glb', bytes: new Uint8Array([1]) });
+  const saved = await store.save(createWorldDocument({ name: 'Auto world', seed: 4 }, { now: 100 }));
+  assert.equal(saved.ok, true);
+  assert.deepEqual(saved.removedAssets, ['stale-glb'], 'a successful save cleans orphaned assets');
+
+  await store.saveAsset({ id: 'fresh-glb', name: 'Fresh', kind: 'glb', bytes: new Uint8Array([2]) });
+  const kept = await store.save(createWorldDocument({ name: 'Auto world', seed: 4 }, { now: 100 }), { prune: false });
+  assert.equal(kept.removedAssets, undefined);
+  assert.equal((await store.loadAsset({ id: 'fresh-glb' })).ok, true);
+
+  storage.setItem('tgg-world:broken-world', '{not json');
+  const blocked = await store.pruneAssets();
+  assert.equal(blocked.ok, false);
+  assert.match(blocked.error, /could not be read/);
+  assert.equal((await store.loadAsset({ id: 'fresh-glb' })).ok, true, 'unreadable records stop deletion');
 });
 
 test('world saves and asset references round-trip through the local fallback', async () => {

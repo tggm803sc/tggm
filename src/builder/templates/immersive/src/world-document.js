@@ -14,6 +14,7 @@ export { TERRAIN_PRESETS };
 export const WORLD_FORMAT = 'tgg-world';
 export const WORLD_VERSION = 1;
 export const WORLD_STORAGE_PREFIX = 'tgg-world:';
+export const WORLD_ASSET_PREFIX = 'tgg-world-asset:';
 
 export const WEATHER_OPTIONS = Object.freeze(['clear', 'clouds', 'rain', 'storm']);
 export const LIGHTING_PRESETS = Object.freeze(['dawn', 'noon', 'dusk', 'night']);
@@ -47,7 +48,7 @@ export function worldStorageKey(slug = '__PROJECT_SLUG__') {
 }
 
 export function worldAssetKey(slug = '__PROJECT_SLUG__', assetId = '') {
-  return `tgg-world-asset:${slug}:${assetId}`;
+  return `${WORLD_ASSET_PREFIX}${slug}:${assetId}`;
 }
 
 function assetRef(input, index) {

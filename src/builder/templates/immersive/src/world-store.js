@@ -4,9 +4,16 @@
  * IndexedDB is the primary store because a complete world can include a
  * terrain document and binary assets. localStorage is a small fallback for
  * browsers or test environments where IndexedDB is unavailable.
+ *
+ * Assets are retained by reference: a binary is kept while any stored world
+ * lists it in its asset manifest or points at it from a placement. Unreferenced
+ * assets become cleanup candidates and are deleted only after a successful save
+ * or world deletion, and only when every stored record could be read.
  */
 import { decodeBase64, encodeBase64 } from './asset-store.js';
 import {
+  WORLD_ASSET_PREFIX,
+  WORLD_STORAGE_PREFIX,
   normalizeWorldDocument,
   validateWorldDocument,
   worldAssetKey,
@@ -27,6 +34,24 @@ function bytesOf(value) {
 
 function recordKey(slug, assetId) {
   return `${slug}:${assetId}`;
+}
+
+/**
+ * Every asset id a world depends on: its declared asset manifest plus every
+ * placement reference. Cleanup treats this as the source of truth instead of a
+ * stored counter that interrupted writes could leave wrong.
+ */
+export function worldAssetReferences(document) {
+  const ids = new Set();
+  for (const asset of Array.isArray(document?.assets) ? document.assets : []) {
+    const id = String(asset?.id ?? '').trim();
+    if (id) ids.add(id);
+  }
+  for (const placement of Array.isArray(document?.placements) ? document.placements : []) {
+    const id = String(placement?.assetId ?? '').trim();
+    if (id) ids.add(id);
+  }
+  return ids;
 }
 
 export function createWorldStore({
@@ -79,7 +104,176 @@ export function createWorldStore({
     });
   }
 
-  async function save(document) {
+  function storageKeys(prefix) {
+    const keys = [];
+    if (!localStorage || typeof localStorage.key !== 'function' || typeof localStorage.length !== 'number') return keys;
+    for (let index = 0; index < localStorage.length; index += 1) {
+      const key = localStorage.key(index);
+      if (typeof key === 'string' && key.startsWith(prefix)) keys.push(key);
+    }
+    return keys;
+  }
+
+  async function readStoredWorlds() {
+    const documents = [];
+    const unreadable = [];
+    let complete = true;
+    if (indexedDB) {
+      try {
+        const records = await withStore(WORLD_STORE, 'readonly', (store) => new Promise((resolve, reject) => {
+          const request = store.getAll();
+          request.onsuccess = () => resolve(request.result || []);
+          request.onerror = () => reject(request.error);
+        }));
+        for (const record of records) {
+          if (record?.document) documents.push(record.document);
+        }
+      } catch {
+        complete = false;
+      }
+    }
+    if (localStorage) {
+      try {
+        for (const key of storageKeys(WORLD_STORAGE_PREFIX)) {
+          try {
+            documents.push(JSON.parse(localStorage.getItem(key)));
+          } catch {
+            unreadable.push(key);
+          }
+        }
+      } catch {
+        complete = false;
+      }
+    }
+    return { documents, unreadable, complete };
+  }
+
+  async function readStoredAssets() {
+    const records = [];
+    let complete = true;
+    if (indexedDB) {
+      try {
+        const stored = await withStore(ASSET_STORE, 'readonly', (store) => new Promise((resolve, reject) => {
+          const request = store.getAll();
+          request.onsuccess = () => resolve(request.result || []);
+          request.onerror = () => reject(request.error);
+        }));
+        for (const record of stored) {
+          records.push({
+            assetId: String(record?.assetId || '').trim(),
+            name: record?.name || 'Asset',
+            kind: record?.kind || 'glb',
+            byteLength: Number(record?.byteLength) || 0,
+            databaseId: record?.id ?? null,
+            storageKey: null,
+          });
+        }
+      } catch {
+        complete = false;
+      }
+    }
+    if (localStorage) {
+      try {
+        for (const key of storageKeys(WORLD_ASSET_PREFIX)) {
+          try {
+            const record = JSON.parse(localStorage.getItem(key));
+            records.push({
+              assetId: String(record?.assetId || '').trim(),
+              name: record?.name || 'Asset',
+              kind: record?.kind || 'glb',
+              byteLength: Number(record?.byteLength) || 0,
+              databaseId: null,
+              storageKey: key,
+            });
+          } catch {
+            complete = false;
+          }
+        }
+      } catch {
+        complete = false;
+      }
+    }
+    return { records, complete };
+  }
+
+  /**
+   * Scan every stored world for asset references. A stored reference count
+   * would go stale after an interrupted write, import or deletion, so the
+   * documents themselves are the source of truth.
+   */
+  async function scanAssetUsage() {
+    const worlds = await readStoredWorlds();
+    const assets = await readStoredAssets();
+    const referenced = new Set();
+    for (const document of worlds.documents) {
+      for (const assetId of worldAssetReferences(document)) referenced.add(assetId);
+    }
+    return {
+      referenced: [...referenced].sort(),
+      orphans: assets.records.filter((record) => record.assetId && !referenced.has(record.assetId)),
+      complete: worlds.complete && assets.complete && worlds.unreadable.length === 0,
+      unreadable: worlds.unreadable,
+    };
+  }
+
+  /** Mark unreferenced assets as cleanup candidates without deleting them. */
+  async function findOrphanAssets() {
+    const scan = await scanAssetUsage();
+    return {
+      ok: true,
+      complete: scan.complete,
+      unreadable: scan.unreadable,
+      referenced: scan.referenced,
+      orphans: scan.orphans.map((record) => ({
+        assetId: record.assetId,
+        name: record.name,
+        kind: record.kind,
+        byteLength: record.byteLength,
+      })),
+    };
+  }
+
+  /**
+   * Delete binary data for unreferenced assets. Only runs when every world and
+   * asset record could be read, and callers run it after a successful save or
+   * world deletion rather than before one.
+   */
+  async function pruneAssets() {
+    const scan = await scanAssetUsage();
+    if (!scan.complete) {
+      return {
+        ok: false,
+        error: 'Asset cleanup was skipped because every stored world and asset record could not be read.',
+        removed: [],
+        retained: scan.referenced,
+      };
+    }
+    if (!scan.orphans.length) return { ok: true, removed: [], retained: scan.referenced };
+    const databaseIds = scan.orphans
+      .filter((record) => record.storageKey === null && record.databaseId)
+      .map((record) => record.databaseId);
+    if (databaseIds.length) {
+      try {
+        await withStore(ASSET_STORE, 'readwrite', (store) => {
+          for (const id of databaseIds) store.delete(id);
+        });
+      } catch (error) {
+        return { ok: false, error: `Asset cleanup failed: ${error?.message || error}`, removed: [], retained: scan.referenced };
+      }
+    }
+    const removed = new Set();
+    try {
+      for (const record of scan.orphans) {
+        if (record.storageKey) localStorage?.removeItem(record.storageKey);
+        removed.add(record.assetId);
+      }
+    } catch (error) {
+      return { ok: false, error: `Asset cleanup failed: ${error?.message || error}`, removed: [...removed], retained: scan.referenced };
+    }
+    return { ok: true, removed: [...removed], retained: scan.referenced };
+  }
+
+  async function save(document, { prune = true } = {}) {
     const validation = validateWorldDocument(document);
     if (!validation.ok) return { ok: false, error: validation.errors[0] || 'World document is invalid.', errors: validation.errors };
     const normalized = normalizeWorldDocument({
@@ -87,24 +281,32 @@ export function createWorldStore({
       updatedAt: now(),
     }, { now: now() });
     const record = { id: slug, document: normalized, updatedAt: normalized.updatedAt };
+    let backend = null;
     if (indexedDB) {
       try {
         await withStore(WORLD_STORE, 'readwrite', (store) => store.put(record));
-        return { ok: true, backend: 'indexeddb', document: normalized };
+        backend = 'indexeddb';
       } catch {
         // Fall through to localStorage. A private-mode failure must not lose
         // the user's explicitly requested save if the smaller store works.
       }
     }
-    if (localStorage) {
+    if (!backend && localStorage) {
       try {
         localStorage.setItem(worldStorageKey(slug), JSON.stringify(normalized));
-        return { ok: true, backend: 'localstorage', document: normalized };
+        backend = 'localstorage';
       } catch (error) {
         return { ok: false, error: `World save failed: ${error?.message || error}` };
       }
     }
-    return { ok: false, error: 'No local storage backend is available.' };
+    if (!backend) return { ok: false, error: 'No local storage backend is available.' };
+    const cleanup = prune ? await pruneAssets() : null;
+    return {
+      ok: true,
+      backend,
+      document: normalized,
+      ...(cleanup ? (cleanup.ok ? { removedAssets: cleanup.removed } : { warning: cleanup.error }) : {}),
+    };
   }
 
   async function load() {
@@ -139,7 +341,7 @@ export function createWorldStore({
     return { ok: true, document: null, backend: null };
   }
 
-  async function remove() {
+  async function remove({ prune = true } = {}) {
     if (indexedDB) {
       try {
         await withStore(WORLD_STORE, 'readwrite', (store) => store.delete(slug));
@@ -152,7 +354,13 @@ export function createWorldStore({
     } catch {
       // ignore cleanup failure
     }
-    return { ok: true };
+    // Assets are removed only after the world deletion succeeded and only if no
+    // remaining world still references them.
+    const cleanup = prune ? await pruneAssets() : null;
+    return {
+      ok: true,
+      ...(cleanup ? (cleanup.ok ? { removedAssets: cleanup.removed } : { warning: cleanup.error }) : {}),
+    };
   }
 
   async function saveAsset({ id, name = 'Asset', kind = 'glb', type = 'application/octet-stream', bytes } = {}) {
@@ -220,5 +428,5 @@ export function createWorldStore({
     }
   }
 
-  return { slug, save, load, remove, saveAsset, loadAsset, exportJson, importJson };
+  return { slug, save, load, remove, saveAsset, loadAsset, findOrphanAssets, pruneAssets, exportJson, importJson };
 }

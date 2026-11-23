@@ -24,6 +24,10 @@ function memoryStorage() {
     getItem: (key) => values.get(key) ?? null,
     setItem: (key, value) => values.set(key, value),
     removeItem: (key) => values.delete(key),
+    key: (index) => [...values.keys()][index] ?? null,
+    get length() {
+      return values.size;
+    },
     values,
   };
 }
@@ -262,6 +266,30 @@ test('placement operations are immutable, validated and keep stable ids', () => 
   assert.equal(addPlacement(world, { ...car, x: 400 }).ok, false);
   assert.equal(addPlacement(added.world, { ...car, id }).ok, false);
   assert.equal(world.placements.length, 0);
+});
+
+test('asset cleanup keeps shared assets and deletes only orphans', async () => {
+  const storage = memoryStorage();
+  const first = createWorldStore({ slug: 'world-a', indexedDB: null, localStorage: storage, now: () => 100 });
+  const second = createWorldStore({ slug: 'world-b', indexedDB: null, localStorage: storage, now: () => 100 });
+  await first.save(createWorldDocument({ name: 'World A', seed: 1, assets: [{ id: 'shared-glb', kind: 'glb', name: 'Shared' }, { id: 'only-a', kind: 'glb', name: 'A' }] }, { now: 100 }));
+  await second.save(createWorldDocument({ name: 'World B', seed: 2, assets: [{ id: 'shared-glb', kind: 'glb', name: 'Shared' }, { id: 'only-b', kind: 'glb', name: 'B' }] }, { now: 100 }));
+  for (const [store, id] of [[first, 'shared-glb'], [first, 'only-a'], [second, 'only-b'], [first, 'orphan-glb']]) {
+    await store.saveAsset({ id, name: id, kind: 'glb', bytes: new Uint8Array([1, 2, 3]) });
+  }
+  const scan = await first.findOrphanAssets();
+  assert.deepEqual(scan.orphans.map((asset) => asset.assetId), ['orphan-glb']);
+  assert.equal((await first.loadAsset({ id: 'orphan-glb' })).ok, true);
+  const pruned = await first.pruneAssets();
+  assert.deepEqual(pruned.removed, ['orphan-glb']);
+  assert.equal((await first.loadAsset({ id: 'orphan-glb' })).ok, false);
+  assert.equal((await first.loadAsset({ id: 'shared-glb' })).ok, true);
+  const removed = await first.remove();
+  assert.deepEqual(removed.removedAssets, ['only-a']);
+  assert.equal((await first.loadAsset({ id: 'shared-glb' })).ok, true);
+  assert.equal((await second.loadAsset({ id: 'only-b' })).ok, true);
+  storage.setItem('tgg-world:broken-world', '{not json');
+  assert.equal((await second.pruneAssets()).ok, false);
 });
 
 test('world saves round-trip through the local fallback and reject corrupt docs', async () => {
