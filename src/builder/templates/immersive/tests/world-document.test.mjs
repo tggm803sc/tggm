@@ -15,7 +15,7 @@ import {
   validatePlacement,
   validateWorldDocument,
 } from '../src/world-document.js';
-import { buildTerrainGrid, clampToTerrain, heightAt, sampleTerrainSurface, terrainSettings } from '../src/terrain.js';
+import { alignPlacement, buildTerrainGrid, clampToTerrain, heightAt, sampleTerrainSurface, spawnPoint, terrainSettings } from '../src/terrain.js';
 import { createWorldStore } from '../src/world-store.js';
 
 function memoryStorage() {
@@ -124,6 +124,56 @@ test('placements require compatible assets, valid transforms, in-bounds points a
   assert.equal(validatePlacement(placed, car).ok, false);
   const clamped = normalizePlacement({ ...car, x: 400, z: -400, y: 90, scale: 1000, collisionRadius: 500 }, { world });
   assert.deepEqual([clamped.x, clamped.z, clamped.y, clamped.scale, clamped.collisionRadius], [50, -50, 8, 100, 50]);
+});
+
+test('spawn and placement alignment sit on the rendered triangle', () => {
+  const flat = createWorldDocument({ name: 'Flat world', seed: 3, terrain: { preset: 'flat', size: 80, segments: 16, height: 0 } }, { now: 10 });
+  const flatSpawn = spawnPoint(flat);
+  assert.equal(flatSpawn.ok, true);
+  assert.equal(flatSpawn.spawn.y, 0);
+  assert.ok(Math.abs(flatSpawn.spawn.orientation.quaternion.w - 1) < 1e-12);
+
+  const hills = createWorldDocument({
+    name: 'Hills world',
+    seed: 5,
+    terrain: { preset: 'rolling-hills', size: 100, segments: 32, height: 8 },
+    player: { x: 12, z: -4, yaw: 0.8 },
+    assets: [{ id: 'car-glb', kind: 'glb', name: 'Car' }],
+  }, { now: 10 });
+  const surface = sampleTerrainSurface(hills, 12, -4);
+  const spawn = spawnPoint(hills);
+  assert.equal(spawn.ok, true);
+  assert.equal(spawn.spawn.y, surface.y);
+  assert.ok(Math.abs(spawn.spawn.normal.y - 1) > 1e-6);
+  assert.equal(spawnPoint(hills, { x: 0, z: 0, lift: 0.5 }).spawn.y, sampleTerrainSurface(hills, 0, 0).y + 0.5);
+  assert.equal(spawnPoint(hills, { x: 51 }).ok, false);
+  assert.equal(spawnPoint(hills, { z: '4' }).ok, false);
+  assert.equal(validateWorldDocument({ ...hills, player: { x: 200, z: 0, yaw: 0 } }).ok, false);
+
+  const placement = normalizePlacement({ id: 'prop-1', kind: 'prop', assetId: 'car-glb', x: 12, z: -4 }, { world: hills });
+  const aligned = alignPlacement(hills, placement);
+  assert.equal(aligned.ok, true);
+  assert.equal(aligned.placement.y, spawn.spawn.y);
+  assert.equal(validatePlacement(hills, aligned.placement).ok, true);
+  assert.equal(alignPlacement(hills, { ...placement, x: 400 }).ok, false);
+
+  const grid = buildTerrainGrid(hills);
+  const bx = -grid.half + grid.cell * 4 + grid.cell * 0.5;
+  const bz = -grid.half + grid.cell * 6 + grid.cell * 0.5;
+  const boundary = sampleTerrainSurface(hills, bx, bz);
+  assert.ok(Math.abs(sampleTerrainSurface(hills, bx + 1e-4, bz + 1e-4).y - boundary.y) < 1e-3);
+  const edgeX = -grid.half + grid.cell * 8;
+  assert.ok(Math.abs(sampleTerrainSurface(hills, edgeX, bz).y - sampleTerrainSurface(hills, edgeX - 1e-9, bz).y) < 1e-6);
+});
+
+test('placement operations respect the 500-placement world cap', () => {
+  const world = createWorldDocument({ name: 'Cap world', seed: 1, terrain: { preset: 'flat', size: 40, segments: 16, height: 0 } }, { now: 10 });
+  const road = { kind: 'road', name: 'Road', x: 0, y: 0, z: 0, rotationY: 0, scale: 1, collisionRadius: 0 };
+  const full = { ...world, placements: Array.from({ length: 500 }, (_, index) => normalizePlacement({ ...road, id: `road-${index}` }, { world })) };
+  assert.equal(addPlacement(full, road).ok, false);
+  assert.equal(duplicatePlacement(full, 'road-0').ok, false);
+  const nearly = { ...world, placements: full.placements.slice(0, 499) };
+  assert.equal(addPlacement(nearly, road).ok, true);
 });
 
 test('placement operations are immutable, validated and keep stable ids', () => {

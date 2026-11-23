@@ -80,6 +80,29 @@ byte unchanged on failure, so a rejected edit cannot half-apply.
 - Every operation validates the resulting placement against the current world
   before returning it, so operations cannot produce a document that
   `validateWorldDocument` would refuse.
+- `addPlacement` and `duplicatePlacement` refuse to exceed the 500-placement
+  document limit, so the editor cannot build a world the store would reject.
+
+## Terrain-aware spawning (Phase 4.1b, slice 3)
+
+Everything that rests on the world reads the same sampled triangle:
+
+- `spawnPoint(world, overrides)` returns the player spawn `{ x, y, z, yaw }` with
+  `y` from `sampleTerrainSurface`, the surface `normal` and `slopeDegrees`, and an
+  `orientation` whose quaternion maps local up onto that normal while turning by
+  `yaw`. An out-of-bounds, non-finite or non-numeric spawn is an error, never a
+  clamp, and `validateWorldDocument` rejects a stored player spawn outside the
+  terrain.
+- `alignPlacement(world, placement, { lift })` returns a copy of the placement
+  with `y` from the same sampler, ready for `validatePlacement` and a placement
+  operation. A placement and the spawn at the same x/z therefore share one
+  height.
+- `surfaceOrientation(normal, yaw)` is pure maths and reusable for characters,
+  vehicles or props that should sit flush on a slope.
+
+Player spawns are normalized into the terrain bounds as stored data, while
+submitted spawns and placements are validated and rejected, keeping clamping and
+validation separate.
 
 ## Storage design
 

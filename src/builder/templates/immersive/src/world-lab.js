@@ -6,7 +6,8 @@ import {
   validateWorldDocument,
   worldDocumentSummary,
 } from './world-document.js';
-import { createTerrainMesh, disposeTerrainMesh, terrainPoint } from './terrain-mesh.js';
+import { createTerrainMesh, disposeTerrainMesh } from './terrain-mesh.js';
+import { spawnPoint } from './terrain.js';
 import { createWorldStore } from './world-store.js';
 
 const PROJECT_SLUG = '__PROJECT_SLUG__';
@@ -140,8 +141,14 @@ function rebuildTerrain({ frame = false } = {}) {
 
 function updateMarker() {
   if (!marker) return;
-  const point = terrainPoint(terrainInput(), world.player.x, world.player.z);
-  marker.position.set(point.x, point.y + 0.06, point.z);
+  const spawn = spawnPoint(world);
+  if (!spawn.ok) {
+    marker.visible = false;
+    fail(spawn.errors[0]);
+    return;
+  }
+  marker.visible = true;
+  marker.position.set(spawn.spawn.x, spawn.spawn.y + 0.06, spawn.spawn.z);
 }
 
 function syncControls() {
@@ -347,11 +354,17 @@ async function start() {
 
   window.__TGG_WORLD_LAB__ = {
     getDocument: () => world,
-    getState: () => ({
-      ...worldDocumentSummary(world),
-      saveState,
-      ...(terrain ? { stats: { vertices: terrain.grid.vertices, triangles: terrain.grid.triangles, size: terrain.grid.size, segments: terrain.grid.segments } } : {}),
-    }),
+    getState: () => {
+      const spawn = spawnPoint(world);
+      return {
+        ...worldDocumentSummary(world),
+        saveState,
+        spawn: spawn.ok
+          ? { x: spawn.spawn.x, y: Number(spawn.spawn.y.toFixed(4)), z: spawn.spawn.z, yaw: spawn.spawn.yaw, slopeDegrees: Number(spawn.spawn.slopeDegrees.toFixed(2)) }
+          : { errors: spawn.errors },
+        ...(terrain ? { stats: { vertices: terrain.grid.vertices, triangles: terrain.grid.triangles, size: terrain.grid.size, segments: terrain.grid.segments } } : {}),
+      };
+    },
     save: saveWorld,
     load: loadWorld,
     delete: deleteWorld,

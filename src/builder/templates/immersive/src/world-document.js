@@ -215,6 +215,7 @@ function updatePlacement(world, id, patch) {
  */
 export function addPlacement(world, input, { id } = {}) {
   if (!plain(world)) return rejectPlacement('World document must be an object.');
+  if (placementsOf(world).length >= MAX_PLACEMENTS) return rejectPlacement(`World supports at most ${MAX_PLACEMENTS} placements.`);
   const index = placementsOf(world).length;
   const requested = text(id ?? input?.id, '', 100);
   const candidate = placementDraft(input, {
@@ -251,6 +252,7 @@ export function scalePlacement(world, id, scale) {
 
 export function duplicatePlacement(world, id, { id: nextId, offset } = {}) {
   if (!plain(world)) return rejectPlacement('World document must be an object.');
+  if (placementsOf(world).length >= MAX_PLACEMENTS) return rejectPlacement(`World supports at most ${MAX_PLACEMENTS} placements.`);
   const found = locatePlacement(world, id);
   if (found.error) return rejectPlacement(found.error);
   const requested = text(nextId, '', 100);
@@ -310,9 +312,9 @@ export function normalizeWorldDocument(input = {}, { now = Date.now() } = {}) {
       height,
     },
     player: {
-      x: clamp(player.x, -500, 500),
-      z: clamp(player.z, -500, 500),
-      yaw: clamp(player.yaw, -Math.PI * 4, Math.PI * 4),
+      x: clamp(player.x ?? 0, -bounds.half, bounds.half),
+      z: clamp(player.z ?? 0, -bounds.half, bounds.half),
+      yaw: clamp(player.yaw ?? 0, -Math.PI * 4, Math.PI * 4),
     },
     lighting: {
       preset: LIGHTING_PRESETS.includes(lighting.preset) ? lighting.preset : 'dusk',
@@ -354,9 +356,13 @@ export function validateWorldDocument(input) {
     if (!Number.isFinite(Number(terrain.height)) || terrain.height < 0 || terrain.height > 40) errors.push('Terrain height must be between 0 and 40.');
   }
 
+  const worldBounds = placementBounds(input);
   const player = input.player;
   if (!plain(player)) errors.push('World player position is required.');
   else if (!['x', 'z', 'yaw'].every((key) => Number.isFinite(Number(player[key])))) errors.push('Player x, z and yaw must be finite numbers.');
+  else if (Math.abs(player.x) > worldBounds.half || Math.abs(player.z) > worldBounds.half) {
+    errors.push(`Player spawn must stay within ±${worldBounds.half} m of the world centre.`);
+  }
 
   if (!plain(input.lighting) || !LIGHTING_PRESETS.includes(input.lighting.preset)) errors.push('Lighting preset is invalid.');
   if (!plain(input.time) || !Number.isFinite(Number(input.time.hour)) || !Number.isFinite(Number(input.time.speed))) errors.push('World time must have finite hour and speed values.');

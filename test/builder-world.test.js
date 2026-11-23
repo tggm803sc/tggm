@@ -18,7 +18,7 @@ import {
   validatePlacement,
   validateWorldDocument,
 } from '../src/builder/templates/immersive/src/world-document.js';
-import { buildTerrainGrid, clampToTerrain, heightAt, sampleTerrainSurface, terrainSettings } from '../src/builder/templates/immersive/src/terrain.js';
+import { alignPlacement, buildTerrainGrid, clampToTerrain, heightAt, sampleTerrainSurface, spawnPoint, terrainSettings } from '../src/builder/templates/immersive/src/terrain.js';
 import { createWorldStore } from '../src/builder/templates/immersive/src/world-store.js';
 import {
   CHARACTER_FORMAT,
@@ -230,6 +230,85 @@ test('placement contracts reject missing assets, bad transforms, out-of-bounds p
   assert.deepEqual([clamped.x, clamped.z, clamped.y, clamped.scale, clamped.collisionRadius], [50, -50, 8, 100, 50]);
   const defaults = normalizePlacement({ id: 'bare-prop', kind: 'prop', assetId: 'car-glb' }, { world });
   assert.deepEqual([defaults.x, defaults.y, defaults.z, defaults.rotationY, defaults.scale, defaults.collisionRadius], [0, 0, 0, 0, 1, 0]);
+});
+
+test('spawn and placement alignment use the rendered triangle and reject bad positions', () => {
+  const flat = createWorldDocument({ name: 'Flat world', seed: 3, terrain: { preset: 'flat', size: 80, segments: 16, height: 0 } }, { now: 10 });
+  const flatSpawn = spawnPoint(flat);
+  assert.equal(flatSpawn.ok, true);
+  assert.equal(flatSpawn.spawn.y, 0);
+  assert.ok(Math.abs(flatSpawn.spawn.normal.x) < 1e-12 && Math.abs(flatSpawn.spawn.normal.y - 1) < 1e-12 && Math.abs(flatSpawn.spawn.normal.z) < 1e-12);
+  assert.ok(Math.abs(flatSpawn.spawn.orientation.quaternion.w - 1) < 1e-12, 'flat ground keeps the world upright');
+
+  const hills = createWorldDocument({
+    name: 'Hills world',
+    seed: 5,
+    terrain: { preset: 'rolling-hills', size: 100, segments: 32, height: 8 },
+    player: { x: 12, z: -4, yaw: 0.8 },
+    assets: [{ id: 'car-glb', kind: 'glb', name: 'Car' }],
+  }, { now: 10 });
+  const surface = sampleTerrainSurface(hills, 12, -4);
+  const spawn = spawnPoint(hills);
+  assert.equal(spawn.ok, true);
+  assert.deepEqual([spawn.spawn.x, spawn.spawn.z, spawn.spawn.yaw], [12, -4, 0.8]);
+  assert.equal(spawn.spawn.y, surface.y, 'spawn height is the sampled triangle');
+  assert.ok(Math.abs(spawn.spawn.normal.y - 1) > 1e-6, 'a slope tilts the spawn normal');
+
+  const q = spawn.spawn.orientation.quaternion;
+  const rotate = (vector) => {
+    const ix = q.w * vector.x + q.y * vector.z - q.z * vector.y;
+    const iy = q.w * vector.y + q.z * vector.x - q.x * vector.z;
+    const iz = q.w * vector.z + q.x * vector.y - q.y * vector.x;
+    const iw = -q.x * vector.x - q.y * vector.y - q.z * vector.z;
+    return {
+      x: ix * q.w + iw * -q.x + iy * -q.z - iz * -q.y,
+      y: iy * q.w + iw * -q.y + iz * -q.x - ix * -q.z,
+      z: iz * q.w + iw * -q.z + ix * -q.y - iy * -q.x,
+    };
+  };
+  const up = rotate({ x: 0, y: 1, z: 0 });
+  assert.ok(Math.abs(up.x - spawn.spawn.normal.x) < 1e-9 && Math.abs(up.y - spawn.spawn.normal.y) < 1e-9 && Math.abs(up.z - spawn.spawn.normal.z) < 1e-9, 'orientation maps local up onto the surface normal');
+  assert.ok(Math.abs(Math.hypot(q.x, q.y, q.z, q.w) - 1) < 1e-9);
+
+  assert.equal(spawnPoint(hills, { x: 0, z: 0, lift: 0.5 }).spawn.y, sampleTerrainSurface(hills, 0, 0).y + 0.5);
+  assert.equal(spawnPoint(hills, { x: 51 }).ok, false, 'outside spawns are rejected, not clamped');
+  assert.equal(spawnPoint(hills, { x: Number.NaN }).ok, false);
+  assert.equal(spawnPoint(hills, { z: '4' }).ok, false, 'non-numeric spawns are rejected');
+  const edge = spawnPoint(hills, { x: 50, z: -50 });
+  assert.equal(edge.ok, true);
+  assert.equal(edge.spawn.y, sampleTerrainSurface(hills, 50, -50).y, 'terrain corners are valid spawns');
+  assert.equal(validateWorldDocument({ ...hills, player: { x: 200, z: 0, yaw: 0 } }).ok, false, 'stored spawns outside the terrain are rejected');
+
+  const placement = normalizePlacement({ id: 'prop-1', kind: 'prop', assetId: 'car-glb', x: 12, z: -4 }, { world: hills });
+  const aligned = alignPlacement(hills, placement);
+  assert.equal(aligned.ok, true);
+  assert.equal(aligned.placement.y, spawn.spawn.y, 'a placement and the spawn share the same surface');
+  assert.equal(validatePlacement(hills, aligned.placement).ok, true);
+  assert.equal(alignPlacement(hills, { ...placement, x: 400 }).ok, false);
+
+  const grid = buildTerrainGrid(hills);
+  const bx = -grid.half + grid.cell * 4 + grid.cell * 0.5;
+  const bz = -grid.half + grid.cell * 6 + grid.cell * 0.5;
+  const boundary = sampleTerrainSurface(hills, bx, bz);
+  assert.equal(boundary.triangle, 'a-c-b');
+  assert.ok(Math.abs(sampleTerrainSurface(hills, bx - 1e-4, bz - 1e-4).y - boundary.y) < 1e-3, 'the diagonal has no height gap');
+  assert.ok(Math.abs(sampleTerrainSurface(hills, bx + 1e-4, bz + 1e-4).y - boundary.y) < 1e-3);
+  assert.equal(spawnPoint(hills, { x: bx, z: bz }).spawn.y, boundary.y);
+  const edgeX = -grid.half + grid.cell * 8;
+  assert.ok(Math.abs(sampleTerrainSurface(hills, edgeX, bz).y - sampleTerrainSurface(hills, edgeX - 1e-9, bz).y) < 1e-6, 'cell edges are continuous');
+});
+
+test('placement operations respect the 500-placement world cap', () => {
+  const world = createWorldDocument({ name: 'Cap world', seed: 1, terrain: { preset: 'flat', size: 40, segments: 16, height: 0 } }, { now: 10 });
+  const road = { kind: 'road', name: 'Road', x: 0, y: 0, z: 0, rotationY: 0, scale: 1, collisionRadius: 0 };
+  const full = { ...world, placements: Array.from({ length: 500 }, (_, index) => normalizePlacement({ ...road, id: `road-${index}` }, { world })) };
+  assert.equal(validateWorldDocument(full).ok, true);
+  assert.equal(addPlacement(full, road).ok, false, 'a 501st placement is rejected');
+  assert.equal(duplicatePlacement(full, 'road-0').ok, false, 'duplication cannot exceed the cap');
+  assert.equal(full.placements.length, 500);
+  const nearly = { ...world, placements: full.placements.slice(0, 499) };
+  assert.equal(addPlacement(nearly, road).ok, true, 'the 500th placement is allowed');
+  assert.equal(duplicatePlacement(nearly, 'road-0').ok, true);
 });
 
 test('placement operations are immutable, validated and keep stable ids', () => {

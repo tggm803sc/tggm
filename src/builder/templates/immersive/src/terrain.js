@@ -152,6 +152,142 @@ export function slopeAt(input = {}, x = 0, z = 0) {
   return sampleTerrainSurface(input, x, z).slope;
 }
 
+const cross3 = (a, b) => ({
+  x: a.y * b.z - a.z * b.y,
+  y: a.z * b.x - a.x * b.z,
+  z: a.x * b.y - a.y * b.x,
+});
+
+const unit3 = (vector) => {
+  const length = Math.hypot(vector.x, vector.y, vector.z) || 1;
+  return { x: vector.x / length, y: vector.y / length, z: vector.z / length };
+};
+
+/**
+ * Orientation for something standing on the sampled surface: local up follows
+ * the triangle normal and `yaw` turns around it. Pure maths, so a spawn quaternion
+ * can be produced without Three.js or a render context.
+ */
+export function surfaceOrientation(normal = { x: 0, y: 1, z: 0 }, yaw = 0) {
+  const up = unit3({
+    x: numeric(normal?.x, 0),
+    y: numeric(normal?.y, 1),
+    z: numeric(normal?.z, 0),
+  });
+  const angle = numeric(yaw, 0);
+  const heading = { x: Math.sin(angle), y: 0, z: Math.cos(angle) };
+  const along = heading.x * up.x + heading.y * up.y + heading.z * up.z;
+  let forward = {
+    x: heading.x - up.x * along,
+    y: heading.y - up.y * along,
+    z: heading.z - up.z * along,
+  };
+  if (Math.hypot(forward.x, forward.y, forward.z) < 1e-6) {
+    forward = Math.abs(up.z) < 0.9 ? { x: 0, y: 0, z: 1 } : { x: 1, y: 0, z: 0 };
+  }
+  forward = unit3(forward);
+  const right = unit3(cross3(up, forward));
+  forward = cross3(right, up);
+  const m00 = right.x;
+  const m01 = up.x;
+  const m02 = forward.x;
+  const m10 = right.y;
+  const m11 = up.y;
+  const m12 = forward.y;
+  const m20 = right.z;
+  const m21 = up.z;
+  const m22 = forward.z;
+  const trace = m00 + m11 + m22;
+  let scale;
+  let x;
+  let y;
+  let z;
+  let w;
+  if (trace > 0) {
+    scale = Math.sqrt(trace + 1) * 2;
+    w = 0.25 * scale;
+    x = (m21 - m12) / scale;
+    y = (m02 - m20) / scale;
+    z = (m10 - m01) / scale;
+  } else if (m00 > m11 && m00 > m22) {
+    scale = Math.sqrt(1 + m00 - m11 - m22) * 2;
+    w = (m21 - m12) / scale;
+    x = 0.25 * scale;
+    y = (m01 + m10) / scale;
+    z = (m02 + m20) / scale;
+  } else if (m11 > m22) {
+    scale = Math.sqrt(1 + m11 - m00 - m22) * 2;
+    w = (m02 - m20) / scale;
+    x = (m01 + m10) / scale;
+    y = 0.25 * scale;
+    z = (m12 + m21) / scale;
+  } else {
+    scale = Math.sqrt(1 + m22 - m00 - m11) * 2;
+    w = (m10 - m01) / scale;
+    x = (m02 + m20) / scale;
+    y = (m12 + m21) / scale;
+    z = 0.25 * scale;
+  }
+  return { quaternion: { x, y, z, w }, yaw: angle };
+}
+
+/**
+ * The player spawn on the rendered surface. Coordinates come from the world's
+ * player block unless overridden. An outside or non-finite position is an
+ * error, never a silent clamp.
+ */
+export function spawnPoint(world = {}, overrides = {}) {
+  const source = world && typeof world === 'object' ? world : {};
+  const player = source.player && typeof source.player === 'object' ? source.player : {};
+  const x = overrides.x ?? player.x ?? 0;
+  const z = overrides.z ?? player.z ?? 0;
+  const yaw = overrides.yaw ?? player.yaw ?? 0;
+  const lift = overrides.lift ?? 0;
+  if (!Number.isFinite(x) || !Number.isFinite(z)) return { ok: false, errors: ['Spawn x and z must be finite numbers.'] };
+  if (!Number.isFinite(yaw)) return { ok: false, errors: ['Spawn yaw must be a finite number.'] };
+  if (!Number.isFinite(lift)) return { ok: false, errors: ['Spawn lift must be a finite number.'] };
+  const surface = sampleTerrainSurface(source, x, z);
+  if (!surface.inside) {
+    return { ok: false, errors: [`Spawn must stay within ±${terrainSettings(source).size / 2} m of the world centre.`] };
+  }
+  return {
+    ok: true,
+    surface,
+    spawn: {
+      x,
+      y: surface.y + lift,
+      z,
+      yaw,
+      normal: surface.normal,
+      slopeDegrees: surface.slope.degrees,
+      orientation: surfaceOrientation(surface.normal, yaw),
+    },
+  };
+}
+
+/**
+ * Lift a placement onto the same rendered surface the spawn uses. The returned
+ * placement is a copy with only `y` replaced; run it through
+ * validatePlacement before committing it to a world.
+ */
+export function alignPlacement(world, placement, { lift = 0 } = {}) {
+  if (!placement || typeof placement !== 'object' || Array.isArray(placement)) {
+    return { ok: false, errors: ['Placement must be an object.'] };
+  }
+  const label = placement.id ? `Placement "${placement.id}"` : 'Placement';
+  if (!Number.isFinite(placement.x) || !Number.isFinite(placement.z)) {
+    return { ok: false, errors: [`${label} x and z must be finite numbers.`] };
+  }
+  if (!Number.isFinite(lift)) return { ok: false, errors: [`${label} lift must be a finite number.`] };
+  const surface = sampleTerrainSurface(world, placement.x, placement.z);
+  if (!surface.inside) return { ok: false, errors: [`${label} must stay inside the terrain bounds.`] };
+  return {
+    ok: true,
+    surface,
+    placement: { ...placement, y: surface.y + lift },
+  };
+}
+
 export function terrainStats(input = {}) {
   const settings = terrainSettings(input);
   const cells = settings.segments * settings.segments;
