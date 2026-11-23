@@ -123,6 +123,14 @@ A localStorage fallback stores the same document JSON and base64 asset bytes for
 browsers where IndexedDB is unavailable. The save result records the backend used
 (`indexeddb` or `localstorage`). No world or asset leaves the browser.
 
+After the first successful save, the lab calls `navigator.storage.persist()` once
+through `requestPersistentStorage()` and shows the outcome in the panel footer as
+`Persistent storage granted`, `Best-effort storage` or `Storage status
+unavailable`. The request is advisory: it is not awaited, a decline or a missing
+Storage API leaves the saved world untouched, and `getState().storage` records
+`{ status, requested }`. Persistence lowers eviction risk; it is not a backup and
+does not guarantee that a browser keeps site data forever.
+
 A failed IndexedDB open (private mode, blocked upgrade) is not cached: the failed
 promise is dropped so the next save or load retries, and the write still succeeds
 through the localStorage fallback in the meantime. A successful connection is

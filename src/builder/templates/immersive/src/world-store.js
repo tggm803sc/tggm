@@ -54,6 +54,20 @@ export function worldAssetReferences(document) {
   return ids;
 }
 
+/**
+ * Ask the browser to protect this origin's storage from eviction. The result is
+ * reported, never required: a declined or unsupported request must not fail a
+ * save that already succeeded.
+ */
+export async function requestPersistentStorage({ storage = globalThis.navigator?.storage } = {}) {
+  if (!storage || typeof storage.persist !== 'function') return { status: 'unavailable' };
+  try {
+    return { status: (await storage.persist()) === true ? 'granted' : 'best-effort' };
+  } catch {
+    return { status: 'unavailable' };
+  }
+}
+
 export function createWorldStore({
   slug = '__PROJECT_SLUG__',
   indexedDB = globalThis.indexedDB,

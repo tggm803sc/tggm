@@ -15,7 +15,7 @@ import {
 } from './world-document.js';
 import { createTerrainMesh, disposeTerrainMesh } from './terrain-mesh.js';
 import { spawnPoint } from './terrain.js';
-import { createWorldStore } from './world-store.js';
+import { createWorldStore, requestPersistentStorage } from './world-store.js';
 
 const PROJECT_SLUG = '__PROJECT_SLUG__';
 const store = createWorldStore({ slug: PROJECT_SLUG });
@@ -23,6 +23,7 @@ const canvas = document.getElementById('world-canvas');
 const statusEl = document.getElementById('world-status');
 const errorEl = document.getElementById('world-error');
 const saveStateEl = document.getElementById('world-save-state');
+const storageStatusEl = document.getElementById('storage-status');
 const statsEl = document.getElementById('world-stats');
 const boundsEl = document.getElementById('world-bounds');
 
@@ -50,6 +51,22 @@ function setStatus(message) {
 function setSaveState(value) {
   saveState = value;
   saveStateEl.textContent = value;
+}
+
+const STORAGE_LABELS = {
+  granted: 'Persistent storage granted',
+  'best-effort': 'Best-effort storage',
+  unavailable: 'Storage status unavailable',
+};
+let storageStatus = null;
+let persistenceRequested = false;
+
+async function requestPersistenceAfterSave() {
+  if (persistenceRequested) return;
+  persistenceRequested = true;
+  const { status } = await requestPersistentStorage();
+  storageStatus = status;
+  storageStatusEl.textContent = STORAGE_LABELS[status] || '';
 }
 
 const gl = (() => {
@@ -538,6 +555,8 @@ async function saveWorld() {
   syncControls();
   setSaveState('SAVED');
   setStatus(`SAVED · ${result.backend}`);
+  // Advisory only: a declined permission must not delay or fail the save.
+  requestPersistenceAfterSave();
 }
 
 async function loadWorld() {
@@ -700,6 +719,7 @@ async function start() {
       return {
         ...worldDocumentSummary(world),
         saveState,
+        storage: { status: storageStatus, requested: persistenceRequested },
         spawn: spawn.ok
           ? { x: spawn.spawn.x, y: Number(spawn.spawn.y.toFixed(4)), z: spawn.spawn.z, yaw: spawn.spawn.yaw, slopeDegrees: Number(spawn.spawn.slopeDegrees.toFixed(2)) }
           : { errors: spawn.errors },

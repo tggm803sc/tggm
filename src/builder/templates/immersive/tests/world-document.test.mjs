@@ -16,7 +16,7 @@ import {
   validateWorldDocument,
 } from '../src/world-document.js';
 import { alignPlacement, buildTerrainGrid, clampToTerrain, heightAt, sampleTerrainSurface, spawnPoint, terrainSettings } from '../src/terrain.js';
-import { createWorldStore } from '../src/world-store.js';
+import { createWorldStore, requestPersistentStorage } from '../src/world-store.js';
 
 // Minimal in-memory IndexedDB for the durable path: only the calls the world
 // store makes are implemented, and `failures` forces the first N opens to fail.
@@ -425,4 +425,23 @@ test('world saves round-trip through the local fallback and reject corrupt docs'
   assert.deepEqual([...assetLoaded.asset.bytes], [1, 2, 3]);
   const corrupt = store.importJson('{broken');
   assert.equal(corrupt.ok, false);
+});
+
+test('persistent storage reports granted, best-effort and unavailable outcomes', async () => {
+  assert.deepEqual(await requestPersistentStorage({ storage: { persist: async () => true } }), { status: 'granted' });
+  assert.deepEqual(await requestPersistentStorage({ storage: { persist: async () => false } }), { status: 'best-effort' });
+  assert.deepEqual(await requestPersistentStorage({ storage: { persist: async () => { throw new Error('blocked'); } } }), { status: 'unavailable' });
+  assert.deepEqual(await requestPersistentStorage({ storage: {} }), { status: 'unavailable' });
+  assert.deepEqual(await requestPersistentStorage({ storage: null }), { status: 'unavailable' });
+});
+
+test('a declined persistence request leaves the save intact', async () => {
+  const storage = memoryStorage();
+  const store = createWorldStore({ slug: 'declined-world', indexedDB: null, localStorage: storage, now: () => 100 });
+  const permission = await requestPersistentStorage({ storage: { persist: async () => false } });
+  assert.equal(permission.status, 'best-effort');
+  const saved = await store.save(createWorldDocument({ name: 'Declined world', seed: 9 }, { now: 100 }));
+  assert.equal(saved.ok, true);
+  assert.equal(saved.backend, 'localstorage');
+  assert.equal((await store.load()).document.seed, 9);
 });

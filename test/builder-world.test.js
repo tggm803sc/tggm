@@ -669,7 +669,7 @@ test('a placed asset survives save, reload and export with its asset reference',
 test('the World Lab ships placement controls wired to the validated operations', async () => {
   const html = await readFile(new URL('../src/builder/templates/immersive/world-lab.html', import.meta.url), 'utf8');
   const source = await readFile(new URL('../src/builder/templates/immersive/src/world-lab.js', import.meta.url), 'utf8');
-  for (const id of ['asset-list', 'import-asset', 'placement-list', 'placement-count', 'placement-inspector', 'placement-x', 'placement-z', 'placement-y', 'placement-rotation', 'placement-scale', 'duplicate-placement', 'delete-placement']) {
+  for (const id of ['asset-list', 'import-asset', 'placement-list', 'placement-count', 'placement-inspector', 'placement-x', 'placement-z', 'placement-y', 'placement-rotation', 'placement-scale', 'duplicate-placement', 'delete-placement', 'storage-status']) {
     assert.ok(html.includes(`id="${id}"`), `world-lab.html is missing #${id}`);
   }
   for (const operation of ['addPlacement', 'movePlacement', 'rotatePlacement', 'scalePlacement', 'duplicatePlacement', 'deletePlacement']) {
@@ -678,6 +678,11 @@ test('the World Lab ships placement controls wired to the validated operations',
   }
   assert.match(source, /parseAsync/, 'the lab must load the real GLB through GLTFLoader');
   assert.match(source, /renderPlacements\(\{ notify: true \}\)/, 'placement edits report the asset result');
+  assert.match(source, /requestPersistentStorage/, 'the lab asks for persistent storage');
+  assert.match(source, /requestPersistenceAfterSave\(\)/, 'the storage request is wired into the save path');
+  for (const label of ['Persistent storage granted', 'Best-effort storage', 'Storage status unavailable']) {
+    assert.ok(source.includes(label), `world-lab.js is missing the storage label "${label}"`);
+  }
 });
 
 test('world saves and asset references round-trip through the local fallback', async () => {

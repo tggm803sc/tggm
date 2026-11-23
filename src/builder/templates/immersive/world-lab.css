@@ -77,7 +77,9 @@ button.ghost { color: var(--muted); background: transparent; }
   border-bottom: 1px solid var(--line);
 }
 .panel-head span:last-child { color: var(--accent); }
-.panel-foot { border-top: 1px solid var(--line); border-bottom: 0; align-items: flex-start; }
+.panel-foot { border-top: 1px solid var(--line); border-bottom: 0; align-items: flex-start; flex-wrap: wrap; }
+.storage-status { flex-basis: 100%; font-size: 8px; letter-spacing: 0.08em; }
+.storage-status:empty { display: none; }
 .inspector-scroll { padding: 13px; display: grid; gap: 13px; }
 .field { display: grid; gap: 5px; color: var(--muted); font-size: 9px; letter-spacing: 0.08em; }
 .field-row { display: grid; gap: 7px; }
