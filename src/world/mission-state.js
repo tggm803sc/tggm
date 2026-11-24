@@ -57,6 +57,13 @@ export const MISSION_EVENTS = {
   'final-session': 'final-mastered',
   'choose-future': 'dialogue-complete',
   credits: 'credits-rolled',
+  // Act 4 entry (src/world/act4-missions.js owns the beats).
+  'a4-meet-zara': 'zara-met',
+  'a4-hear-line': 'line-heard',
+  'a4-give-sentence': 'sentence-given',
+  'a4-take-booth': 'vault-arrived',
+  'a4-hear-deuce': 'deuce-heard',
+  'a4-answer-deuce': 'deuce-answered',
 };
 
 /** Ordered steps for the opening mission, derived from its objectives. */

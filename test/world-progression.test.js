@@ -78,6 +78,13 @@ test('a new career can only start the opening mission', () => {
 test('the chain opens exactly one mission at a time, all the way to the finale', () => {
   let save = freshSave();
   MISSIONS.forEach((mission, index) => {
+    // Act 4 also needs the Act 3 position, not only the previous mission.
+    if (mission.chapterId === 'ch-a4-01') {
+      save = {
+        ...save,
+        world: { ...save.world, story: { ...save.world.story, flags: { ...(save.world.story.flags || {}), 'signature-own': true } } },
+      };
+    }
     const access = missionAvailable(save, mission);
     assert.equal(access.available, true, `${mission.id} is open when its turn comes`);
     const next = MISSIONS[index + 1];

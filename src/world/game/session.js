@@ -72,6 +72,8 @@ const SCENE_FOR_MISSION = {
   'm3-03-meridian-sound': 'scene-venue-neon-room',
   'm3-04-signature': 'scene-venue-harborline',
   'm2-04-flats-invite': 'scene-district',
+  'm4-01-the-price-of-a-name': 'scene-venue-the-current',
+  'm4-02-the-second-page': 'scene-venue-the-vault',
 };
 
 function distance(a, b) {

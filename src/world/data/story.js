@@ -4,6 +4,7 @@
  * The opening airport sequence comes first. The Maya / Studio 808 storyline
  * begins only after the cargo is delivered.
  */
+import { ACT4_CHAPTERS, ACT4_STORY_MISSIONS } from '../act4-missions.js';
 
 export const CHAPTERS = [
   {
@@ -39,6 +40,7 @@ export const CHAPTERS = [
     missionIds: ['m3-01-the-split', 'm3-02-live-at-the-current', 'm3-03-meridian-sound', 'm3-04-signature'],
     status: 'in-production',
   },
+  ...ACT4_CHAPTERS,
 ];
 
 const OBJECTIVE = (id, label, type, detail = '') => ({ id, label, type, detail });
@@ -401,6 +403,7 @@ export const MISSIONS = [
       consequences: ['Catalogue future stored in world.story.flags'],
     },
   },
+  ...ACT4_STORY_MISSIONS,
 ];
 
 /**

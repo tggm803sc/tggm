@@ -67,7 +67,22 @@ export function missionAvailable(save, mission, missions = MISSIONS) {
   if (completed.has(mission.id)) return { available: true, reason: '', prerequisites: [], blockedBy: null, replay: true };
   const prerequisites = missionPrerequisites(mission, missions);
   const blockedBy = prerequisites.find((id) => !completed.has(id)) || null;
-  if (!blockedBy) return { available: true, reason: '', prerequisites, blockedBy: null };
+  const requiredFlags = mission.requires?.flags || [];
+  if (!blockedBy) {
+    // A chapter can additionally require a story position (Act 4 needs the
+    // signature from Act 3). Any one of the listed flags satisfies it.
+    const flags = save?.world?.story?.flags || {};
+    if (requiredFlags.length && !requiredFlags.some((flag) => !!flags[flag])) {
+      return {
+        available: false,
+        reason: mission.requires.hint || 'This chapter is not open yet.',
+        prerequisites,
+        blockedBy: null,
+        requiresFlags: requiredFlags,
+      };
+    }
+    return { available: true, reason: '', prerequisites, blockedBy: null };
+  }
   const blocker = missions.find((entry) => entry.id === blockedBy);
   return {
     available: false,

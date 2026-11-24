@@ -9,6 +9,7 @@
  * Pure data + pure rules: the session reads beats and dispatches mission
  * events; this module never touches the DOM or the renderer.
  */
+import { ACT4_PLAYABLE_MISSIONS } from './act4-missions.js';
 
 const LINE = (speakerId, line) => ({ speakerId, line });
 
@@ -723,6 +724,8 @@ export const DAY4_MISSIONS = [
       rows: ['Final master cut', 'Future of the catalogue signed', 'Chapter 3 complete'],
     },
   },
+  // Act 4 entry scenes share this beat engine and decision store.
+  ...ACT4_PLAYABLE_MISSIONS,
 ];
 
 const BY_ID = new Map(DAY4_MISSIONS.map((mission) => [mission.id, mission]));

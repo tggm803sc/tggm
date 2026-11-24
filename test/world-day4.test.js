@@ -35,8 +35,8 @@ const CAREER = {
   world: { story: { decisions: {}, flags: {} } },
 };
 
-test('the beat-driven catalogue ships ten implemented missions', () => {
-  assert.equal(DAY4_MISSION_IDS.length, 10);
+test('the beat-driven catalogue ships twelve implemented missions', () => {
+  assert.equal(DAY4_MISSION_IDS.length, 12);
   DAY4_MISSIONS.forEach((day4) => {
     const mission = missionById(day4.id);
     assert.ok(mission, `${day4.id} exists in the story catalogue`);
@@ -49,6 +49,8 @@ test('the beat-driven catalogue ships ten implemented missions', () => {
   assert.equal(MISSIONS.filter((mission) => mission.chapterId === 'ch1-arrival').length, 4);
   assert.equal(MISSIONS.filter((mission) => mission.chapterId === 'ch2-signal').length, 5);
   assert.equal(MISSIONS.filter((mission) => mission.chapterId === 'ch3-room-808' && mission.status === 'implemented').length, 4);
+  // Act 4's first runtime slice: two playable scenes in chapter 4.1.
+  assert.equal(MISSIONS.filter((mission) => mission.chapterId === 'ch-a4-01').length, 2);
 });
 
 test('every day 4 objective has a mission event and a scene beat', () => {
