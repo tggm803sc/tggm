@@ -17,11 +17,12 @@
 const LINE = (speakerId, line, when = null) => ({ speakerId, line, ...(when ? { when } : {}) });
 const OBJECTIVE = (id, label, type, detail = '') => ({ id, label, type, detail });
 
-const EFFECT = (flags, { cash = 0, reputation = 0, xp = 0, careerXp = 0, note = '' } = {}) => ({
+const EFFECT = (flags, { cash = 0, reputation = 0, xp = 0, careerXp = 0, decisionKey = '', note = '' } = {}) => ({
   cash,
   reputation,
   xp,
   ...(careerXp ? { careerXp } : {}),
+  ...(decisionKey ? { decisionKey } : {}),
   ...(flags ? { flags: Array.isArray(flags) ? flags : [flags] } : {}),
   note,
 });
@@ -111,6 +112,9 @@ export const ACT4_CAREER_CHAPTERS = [
   },
 ];
 
+/** Every career mission id: the finale's any-of gate and the tests share this list. */
+export const ACT4_CAREER_MISSION_IDS = ACT4_CAREER_CHAPTERS.map((entry) => entry.missionId);
+
 const CAREER = Object.fromEntries(ACT4_CAREER_CHAPTERS.map((entry) => [entry.careerId, entry]));
 
 const careerGate = (careerId) => ({
@@ -160,7 +164,7 @@ export const ACT4_FESTIVAL_STORY_MISSIONS = [
     ],
     branches: ['screen-lena', 'screen-juno', 'screen-split', 'clause-zara', 'clause-voss', 'clause-neither', 'open-both', 'hold-crown-barrier'],
     rewards: { cash: 350, reputation: 6, xp: 320, flags: ['festival-open'] },
-    unlocks: ['ch-a4-03'],
+    unlocks: [],
     prerequisites: ['m4-02-the-second-page'],
     requires: {
       flags: ['signature-own', 'signature-share', 'signature-sell'],
@@ -339,15 +343,7 @@ export const ACT4_FESTIVAL_STORY_MISSIONS = [
     prerequisites: ['m4-04-meridian-festival'],
     requires: {
       flags: ['festival-open'],
-      anyMissions: [
-        'm4-21-artist-headline',
-        'm4-22-producer-room',
-        'm4-23-dj-booth',
-        'm4-24-actor-lead',
-        'm4-25-creator-edit',
-        'm4-26-owner-block',
-        'm4-27-promoter-gate',
-      ],
+      anyMissions: ACT4_CAREER_MISSION_IDS,
       hint: 'Finish one Act 4 career chapter at the festival first.',
     },
     implementation: {
@@ -392,19 +388,19 @@ export const ACT4_FESTIVAL_PLAYABLE_MISSIONS = [
               id: 'screen-lena',
               label: 'Give Lena the nine o’clock slot',
               response: 'Lena writes it down before you finish the sentence. “Good. Now I need a fence and a projector.”',
-              effects: EFFECT('festival-screen-lena', { reputation: 3, xp: 90, note: 'Lena has the screen: +3 reputation' }),
+              effects: EFFECT('festival-screen-lena', { reputation: 3, xp: 90, decisionKey: 'screen', note: 'Lena has the screen: +3 reputation' }),
             },
             {
               id: 'screen-juno',
               label: 'Give Juno the stream exclusive',
               response: 'Juno: “Exclusive is a big word for a phone on a stick, but I’ll take it.”',
-              effects: EFFECT('festival-screen-juno', { reputation: 2, xp: 80, note: 'Juno has the stream: +2 reputation' }),
+              effects: EFFECT('festival-screen-juno', { reputation: 2, xp: 80, decisionKey: 'screen', note: 'Juno has the stream: +2 reputation' }),
             },
             {
               id: 'screen-split',
               label: 'Split it — film on the screen, stream on the fence',
               response: 'Lena: “Two versions of the same night. One of them will be true.”',
-              effects: EFFECT('festival-screen-split', { reputation: 4, xp: 110, note: 'Split the screen: +4 reputation' }),
+              effects: EFFECT('festival-screen-split', { reputation: 4, xp: 110, decisionKey: 'screen', note: 'Split the screen: +4 reputation' }),
             },
           ],
         },
@@ -441,19 +437,19 @@ export const ACT4_FESTIVAL_PLAYABLE_MISSIONS = [
               id: 'clause-zara',
               label: 'Zara: “Read page four out loud.”',
               response: 'Voss waits, unbothered, while Zara reads it. The room gets smaller.',
-              effects: EFFECT('festival-clause-zara', { reputation: 3, xp: 90, note: 'Backed Zara: +3 reputation' }),
+              effects: EFFECT('festival-clause-zara', { reputation: 3, xp: 90, decisionKey: 'clause', note: 'Backed Zara: +3 reputation' }),
             },
             {
               id: 'clause-voss',
               label: 'Voss: “Leave the clause.”',
               response: 'Zara folds the contract and leaves it on the table. “Then it’s your broadcast now.”',
-              effects: EFFECT('festival-clause-voss', { cash: 120, xp: 70, note: 'Left the clause: +$120' }),
+              effects: EFFECT('festival-clause-voss', { cash: 120, xp: 70, decisionKey: 'clause', note: 'Left the clause: +$120' }),
             },
             {
               id: 'clause-neither',
               label: 'Neither: “The lineup isn’t decided in this cabin.”',
               response: 'Voss: “No. It’s decided in mine. This is where we pretend otherwise.”',
-              effects: EFFECT('festival-clause-neither', { reputation: 1, xp: 60, note: 'Refused the cabin: +1 reputation' }),
+              effects: EFFECT('festival-clause-neither', { reputation: 1, xp: 60, decisionKey: 'clause', note: 'Refused the cabin: +1 reputation' }),
             },
           ],
         },
@@ -480,13 +476,13 @@ export const ACT4_FESTIVAL_PLAYABLE_MISSIONS = [
               id: 'open-both',
               label: 'Open both turnstiles and take the cash',
               response: 'Rae opens both gates. The queue comes in singing. Dee pays the crew out of the tin.',
-              effects: EFFECT('festival-gates-open', { reputation: 4, xp: 120, note: 'Both gates open: +4 reputation' }),
+              effects: EFFECT('festival-gates-open', { reputation: 4, xp: 120, decisionKey: 'gate', note: 'Both gates open: +4 reputation' }),
             },
             {
               id: 'hold-crown-barrier',
               label: 'Keep the Crown barrier and take Voss’s money',
               response: 'The crew is paid before the first act. The north side fills with branded lanyards.',
-              effects: EFFECT('festival-gates-crown', { cash: 200, reputation: 1, xp: 80, note: 'Took the gate money: +$200' }),
+              effects: EFFECT('festival-gates-crown', { cash: 200, reputation: 1, xp: 80, decisionKey: 'gate', note: 'Took the gate money: +$200' }),
             },
           ],
         },
@@ -1144,6 +1140,3 @@ export const ACT4_FESTIVAL_PLAYABLE_MISSIONS = [
     },
   },
 ];
-
-/** Every career mission id, for the finale's any-of gate and the tests. */
-export const ACT4_CAREER_MISSION_IDS = ACT4_CAREER_CHAPTERS.map((entry) => entry.missionId);

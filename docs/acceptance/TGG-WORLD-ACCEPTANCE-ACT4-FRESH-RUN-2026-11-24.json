@@ -1,0 +1,177 @@
+{
+  "gate": "Act 4 — fresh Gate 9 to festival finale, plus review of 7ef1f22",
+  "date": "2026-11-24",
+  "branch": "tgg-world/phase-3",
+  "base_commit": "7ef1f22",
+  "summary": "Started a genuinely new career through the player-facing creation flow, chose Music Artist, completed Gate 9 and every prerequisite mission, ran Act 4.1, opened the festival, played the artist room and completed the shared finale on the same save. The run exposed a festival flag-persistence bug, now fixed with per-page decision keys and a legacy-replay guard. 841 tests and the production build pass.",
+  "review_of_7ef1f22": {
+    "kept": [
+      "The festival venue and nine missions remain as built.",
+      "The seven career rooms remain alternative career-gated chapters.",
+      "Career XP still uses awardCareerXp and the existing ranks."
+    ],
+    "tightened": [
+      "Removed the fake chapter id from m4-04's mission-unlock list; it was never a mission.",
+      "Removed an unused test import.",
+      "Replaced the hard-coded finale career-id list with the single ACT4_CAREER_MISSION_IDS source."
+    ],
+    "bugs_found_and_fixed": [
+      {
+        "bug": "The festival's three questions shared one mission-level decision record. Answering page four deleted the screen flag, and answering the gate deleted the clause flag, so a normal festival run persisted only festival-gates-open.",
+        "fix": "Each page effect now carries a decisionKey (screen/clause/gate). applyDecision stores each page answer separately, clears only that page's previous flags, and publishes the union on the mission-level record for existing readers and the phone.",
+        "regression_test": "All three page flags survive; replaying the screen switches only the screen flag; the other two remain."
+      },
+      {
+        "bug": "A save completed before per-page keys existed would pay each page's small effects on its first post-fix replay.",
+        "fix": "applyDecision treats a completed mission as already paid even when the composite page record is absent, while still writing the new flag. The legacy replay is therefore flag-safe and reward-safe.",
+        "regression_test": "A legacy completed festival save writing festival-clause-voss gets the flag with paid:false and unchanged cash."
+      }
+    ]
+  },
+  "fresh_run": {
+    "save_name": "Batch Four",
+    "career_selected_through_creation_ui": "Music Artist",
+    "background_selected_through_creation_ui": "Old Meridian / Hometown Hero",
+    "gate9_decision": "Go now",
+    "missions_completed": [
+      "m1-01-deadline-gate-9",
+      "m1-02-the-room",
+      "m1-03-play-it-for-the-city",
+      "m1-04-first-drop",
+      "m2-01-crown-offer",
+      "m2-02-the-vault-set",
+      "m2-03-harborline-money",
+      "m2-04-flats-invite",
+      "m2-05-depot-session",
+      "m3-01-the-split",
+      "m3-02-live-at-the-current",
+      "m3-03-meridian-sound",
+      "m3-04-signature",
+      "m4-01-the-price-of-a-name",
+      "m4-02-the-better-version",
+      "m4-03-the-letter",
+      "m4-02-the-second-page",
+      "m4-04-meridian-festival",
+      "m4-21-artist-headline",
+      "m4-28-last-twenty"
+    ],
+    "mission_count": 20,
+    "state_after_finale_before_replay": {
+      "cash": 40200,
+      "reputation": 450,
+      "xp": 11430,
+      "careerXp": 120,
+      "careerRank": "Support act",
+      "flags": [
+        "gate9-called",
+        "independent",
+        "crown-countered",
+        "vault-encore",
+        "harborline-signed",
+        "flats-clean",
+        "depot-crew",
+        "split-even",
+        "voss-named",
+        "hall-funded",
+        "signature-own",
+        "festival-gates-open",
+        "festival-open",
+        "festival-independent-bill",
+        "festival-split",
+        "festival-stake"
+      ]
+    },
+    "progression_proved": [
+      "A fresh profile starts with only m1-01 available.",
+      "Gate 9 records gate9-called only after the player chooses Go now.",
+      "The crate is loaded, delivered to Studio 808 and unloaded before the Maya session starts.",
+      "m1-02 unlocks only after m1-01; m1-03, m1-04 and each chapter follow their prerequisite chain.",
+      "Act 4.1 opens only after m3-04-signature with signature-own.",
+      "The festival opens only after m4-02-the-second-page and writes festival-open through its first-clear rewards.",
+      "The artist room is available because the save's career is artist; the other six career rows stay locked.",
+      "The finale opens after the artist room and writes festival-split and festival-stake."
+    ],
+    "festival_choices": ["screen-split", "clause-neither", "open-both"],
+    "career_choice": "coheadline-nia",
+    "finale_choice": "split-last-twenty",
+    "finale_observed": [
+      "Two names on the bill, and the station has to say both.",
+      "Crown takes ten, the independents take ten, and nobody gets the song they came for."
+    ]
+  },
+  "persistence": {
+    "reload": {
+      "missions": 20,
+      "cash": 40200,
+      "reputation": 459,
+      "xp": 11720,
+      "careerXp": 120,
+      "festival_flags": {
+        "festival-open": true,
+        "festival-screen-split": true,
+        "festival-clause-neither": true,
+        "festival-gates-open": true,
+        "festival-independent-bill": true,
+        "festival-split": true,
+        "festival-stake": true
+      },
+      "finale_row": "4.3.9 The Last Twenty Replay"
+    },
+    "new_tab": {
+      "missions": 20,
+      "cash": 40200,
+      "careerXp": 120,
+      "finale_row": "4.3.9 The Last Twenty Replay"
+    },
+    "note": "Reputation and XP rose from 450/11430 to 459/11720 because the first post-fix festival replay backfilled the screen and clause pages on a save created before per-page decision keys. The second replay paid nothing."
+  },
+  "replay_safety": {
+    "m4-01": {
+      "before": { "cash": 40200, "reputation": 450, "xp": 11430, "careerXp": 120, "missions": 20 },
+      "after": { "cash": 40200, "reputation": 450, "xp": 11430, "careerXp": 120, "missions": 20 },
+      "decisionPaid": false
+    },
+    "festival_second_replay": {
+      "before": { "cash": 40200, "reputation": 459, "xp": 11720, "missions": 20 },
+      "after": { "cash": 40200, "reputation": 459, "xp": 11720, "missions": 20 },
+      "pageRecordsPaid": {
+        "m4-04-meridian-festival": false,
+        "m4-04-meridian-festival#screen": false,
+        "m4-04-meridian-festival#clause": false,
+        "m4-04-meridian-festival#gate": false
+      }
+    }
+  },
+  "checks": {
+    "unit": { "command": "npm test", "result": "841 passed, 0 failed" },
+    "build": { "command": "npm run build", "result": "exit 0" }
+  },
+  "status": {
+    "implemented": [
+      "Fresh Gate 9 -> Act 4.1 -> festival -> artist room -> finale path on one v1 save",
+      "Per-page festival decision persistence and reward safety",
+      "Legacy completed-save replay guard"
+    ],
+    "browser_tested": [
+      "Player-facing creation: appearance, background, all seven careers shown, Music Artist chosen",
+      "Gate 9 call and cargo delivery",
+      "Every mission from m1-01 through m4-28 on the fresh save",
+      "Festival flags and finale on the fresh save",
+      "Reload and new-tab persistence",
+      "Replay safety for m4-01 and a second festival replay"
+    ],
+    "blocked": [],
+    "not_tested": [
+      "Ordinary walking/collision navigation for the whole run: QA teleport positioned the player for most host interactions and QA debugSetVan positioned the van for cargo and Flats driving. HUD interaction, dialogue, choices and the sequencer were normal controls.",
+      "All seven careers from seven separate fresh creations. One career (artist) was run fresh; the other six remain covered by identity-gate tests and the earlier QA-switch acceptance.",
+      "A full camera/visual review of every room.",
+      "Act 4.2, 4.4 and 4.5 remain outside this batch."
+    ]
+  },
+  "artifacts": [
+    "artifacts/acceptance-act4-career-selection.png",
+    "artifacts/acceptance-act4-fresh-finale.png",
+    "artifacts/acceptance-act4-fresh-menu.png",
+    "artifacts/acceptance-act4-fresh-festival.png"
+  ]
+}

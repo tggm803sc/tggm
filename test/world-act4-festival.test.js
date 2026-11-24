@@ -21,7 +21,6 @@ import {
 } from '../src/world/act4-festival.js';
 import { ACT4_STORY_MISSIONS } from '../src/world/act4-missions.js';
 import { CHAPTERS, MISSIONS, missionById } from '../src/world/data/story.js';
-import { DAY4_MISSIONS } from '../src/world/day4-missions.js';
 import { applyDecision, day4Mission } from '../src/world/day4-missions.js';
 import { applyMissionResult } from '../src/world/save.js';
 import { createMissionRun, dispatchMissionEvent } from '../src/world/mission-state.js';
@@ -224,6 +223,42 @@ test('the finale opens after any one career chapter and writes one spine flag pl
   assert.equal(split.world.story.flags['festival-crown'], undefined, 'replaying the finale cannot hold two nights');
   assert.equal(split.world.story.flags['festival-split'], true);
   assert.equal(split.world.story.flags['festival-stake'], true);
+});
+
+test('each festival page keeps its own flag when the next page is answered', () => {
+  let save = opened();
+  save = applyDecision(save, FESTIVAL, 'screen-split');
+  save = applyDecision(save, FESTIVAL, 'clause-neither');
+  save = applyDecision(save, FESTIVAL, 'open-both');
+
+  assert.equal(save.world.story.flags['festival-screen-split'], true);
+  assert.equal(save.world.story.flags['festival-clause-neither'], true);
+  assert.equal(save.world.story.flags['festival-gates-open'], true);
+  assert.deepEqual(
+    [...save.world.story.decisions[FESTIVAL].flags].sort(),
+    ['festival-clause-neither', 'festival-gates-open', 'festival-screen-split'],
+  );
+
+  const replayed = applyDecision(save, FESTIVAL, 'screen-lena');
+  assert.equal(replayed.world.story.flags['festival-screen-split'], undefined);
+  assert.equal(replayed.world.story.flags['festival-screen-lena'], true);
+  assert.equal(replayed.world.story.flags['festival-clause-neither'], true, 'the other pages keep their flags');
+  assert.equal(replayed.world.story.flags['festival-gates-open'], true, 'the gate answer keeps its flag');
+  assert.deepEqual(
+    [...replayed.world.story.decisions[FESTIVAL].flags].sort(),
+    ['festival-clause-neither', 'festival-gates-open', 'festival-screen-lena'],
+    'the mission summary is the union of the pages still standing',
+  );
+  assert.equal(replayed.world.story.decisions[`${FESTIVAL}#screen`].paid, false, 'the answered page does not pay twice');
+});
+
+test('a legacy completed festival replay cannot pay the per-page effects again', () => {
+  const legacy = opened('artist', { completed: ['m4-02-the-second-page', FESTIVAL] });
+  const before = legacy.profile.cash;
+  const replayed = applyDecision(legacy, FESTIVAL, 'clause-voss');
+  assert.equal(replayed.world.story.flags['festival-clause-voss'], true);
+  assert.equal(replayed.world.story.decisions[`${FESTIVAL}#clause`].paid, false);
+  assert.equal(replayed.profile.cash, before, 'the legacy clear already paid');
 });
 
 test('the festival dialogue reads the 4.1 decision store without rewriting it', () => {

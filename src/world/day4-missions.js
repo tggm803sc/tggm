@@ -792,9 +792,17 @@ export function applyDecision(save, missionId, choiceId, { at = Date.now() } = {
   const story = storyOf(save);
   const effects = option.effects || {};
   const profile = { ...(save.profile || {}) };
-  // Consequences land once per mission: replaying to change your answer
-  // rewrites the decision and its flags, but cannot farm the payout.
-  const first = !story.decisions[missionId];
+  // A mission can ask more than one question (the festival asks three). Each
+  // question owns its own decision record and flags; the mission-level record
+  // remains the last answer so existing readers and the phone keep working.
+  const decisionKey = effects.decisionKey ? `${missionId}#${effects.decisionKey}` : missionId;
+  const previous = story.decisions[decisionKey];
+  const missionDone = (save?.progress?.missionsCompleted || []).includes(missionId);
+  // Consequences land once per question: replaying to change your answer
+  // rewrites the decision and its flags, but cannot farm the payout. A legacy
+  // save that finished the mission before per-page keys existed also counts as
+  // already paid, so its first replay cannot pay the pages again.
+  const first = !previous && !missionDone;
   const paid = first ? effects : { cash: 0, reputation: 0, xp: 0 };
   profile.cash = Math.max(0, (profile.cash || 0) + (paid.cash || 0));
   profile.reputation = Math.max(0, (profile.reputation || 0) + (paid.reputation || 0));
@@ -802,10 +810,10 @@ export function applyDecision(save, missionId, choiceId, { at = Date.now() } = {
   // A decision owns the flags it writes. Replaying with another answer removes
   // the previous answer's flags first, so a save cannot hold both positions.
   const nextFlags = [...new Set([...(effects.flags || []), ...(effects.flag ? [effects.flag] : [])])];
-  const previousFlags = story.decisions[missionId]?.flags || [];
+  const previousFlags = previous?.flags || [];
   previousFlags.forEach((flag) => { delete story.flags[flag]; });
   nextFlags.forEach((flag) => { story.flags[flag] = true; });
-  story.decisions[missionId] = {
+  const record = {
     choiceId,
     label: option.label,
     note: effects.note || '',
@@ -813,6 +821,13 @@ export function applyDecision(save, missionId, choiceId, { at = Date.now() } = {
     paid: first,
     flags: nextFlags,
   };
+  story.decisions[decisionKey] = record;
+  if (decisionKey !== missionId) {
+    const owned = Object.entries(story.decisions)
+      .filter(([key]) => key.startsWith(`${missionId}#`))
+      .flatMap(([, entry]) => entry.flags || []);
+    story.decisions[missionId] = { ...record, flags: [...new Set(owned)] };
+  }
   const progress = { ...(save.progress || {}), xp: profile.xp };
   const next = {
     ...save,
@@ -829,7 +844,7 @@ export function applyDecision(save, missionId, choiceId, { at = Date.now() } = {
 /** Decisions the player has made, newest last, for the phone and reports. */
 export function decisionLog(save) {
   const decisions = save?.world?.story?.decisions || {};
-  return Object.entries(decisions).map(([missionId, decision]) => ({
+  return Object.entries(decisions).filter(([missionId]) => !missionId.includes('#')).map(([missionId, decision]) => ({
     missionId,
     title: day4Mission(missionId)?.title || missionId,
     ...decision,
