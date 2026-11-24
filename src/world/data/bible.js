@@ -171,7 +171,8 @@ export const BACKGROUNDS = [
     id: 'trust-fund',
     label: 'Trust Fund Escapee',
     district: 'crown-heights',
-    blurb: 'You have a name you did not earn and a monthly allowance you are trying to refuse.',
+    blurb:
+      'The family name is on a Crown Heights building. You left to get out from under it, and came back with an allowance you are still trying to refuse.',
     bonus: '+$1,500 starting cash, Crown Heights doors open',
     effects: { reputation: -3, cash: 1500, energy: 0 },
   },
@@ -179,7 +180,8 @@ export const BACKGROUNDS = [
     id: 'graft',
     label: 'Third Shift',
     district: 'harborline',
-    blurb: 'You have worked every job in this city that pays by the hour.',
+    blurb:
+      'You worked every hourly job in this city, left when the shifts stopped adding up, and came back knowing what a night actually costs.',
     bonus: '+15 energy, cheaper vehicle upkeep',
     effects: { reputation: 2, cash: 250, energy: 15 },
   },
@@ -187,16 +189,18 @@ export const BACKGROUNDS = [
     id: 'prodigy',
     label: 'Conservatory Dropout',
     district: 'studio-row',
-    blurb: 'You can hear the problem in a mix before anyone else can hear the song.',
+    blurb:
+      'You left for the conservatory, came back with ears, debt and no patience for a room that cannot hear the problem.',
     bonus: '+2 starting production skill, free first studio hour',
     effects: { reputation: 3, cash: -100, energy: 0, skill: 'production' },
   },
   {
     id: 'outsider',
-    label: 'Out-of-Towner',
+    label: 'The Long Way Back',
     district: 'runway',
-    blurb: 'You landed tonight. Nobody here owes you anything, which is its own kind of freedom.',
-    bonus: '+1 contact in every district, no local reputation',
+    blurb:
+      'You grew up here, left for somewhere that never fit, and came back the long way. The city remembers the kid; the industry does not.',
+    bonus: '+1 contact in every district, no current reputation',
     effects: { reputation: -5, cash: 400, energy: 20, contacts: 3 },
   },
 ];

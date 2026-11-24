@@ -1,7 +1,7 @@
 # TGG World — Story Bible 1.0
 
-**Status:** master narrative document, first locked draft.
-**Baseline:** `ef145f1` (World Lab 4.1), Story Bible 1.0 at `af1633e`, Phase 2 cast pass on top. Phase 2 adds cast records and one narrative document — no save format, mission, career or World Lab changes.
+**Status:** master narrative document, first locked draft; Phase 2 (cast, careers, backgrounds) complete.
+**Baseline:** `ef145f1` (World Lab 4.1), Story Bible 1.0 at `af1633e`, Phase 2 on top. Phase 2 adds cast records, the career storyline document and background display copy — no save format, mission, career or World Lab changes.
 **Runtime canon:** `src/world/data/bible.js` (world, careers, backgrounds), `src/world/data/cast.js` (19 characters after Phase 2), `src/world/data/story.js` (3 chapters, 13 missions, scenes) and `src/world/career-loops.js` (seven career loops). Where this document and the running game disagree, the running game wins until the listed retrofit is approved.
 
 **Deliverable tracker:** 5 of 14 complete. Full status in §9.3.
@@ -205,15 +205,37 @@ These flags colour dialogue in Acts 1–3 and determine which relationship fate 
 
 ### 3.3 Backgrounds
 
-The existing five backgrounds are preserved. Canon default for the main story is **Hometown Hero**; the other local backgrounds are alternate versions of the same homecoming.
+The five backgrounds are preserved as playable options. Every one is now a **return**: the player grew up in Meridian, has been away five years, and comes back to a city that changed without them. The `outsider` id is kept for save compatibility; its label is now **The Long Way Back**.
 
-| Background | Canon treatment |
-| --- | --- |
-| Hometown Hero | Story-canon default. Grew up here, left, came back. |
-| Trust Fund Escapee | Still from Crown Heights; the family name is local, the money is a leash. |
-| Third Shift | Still from Harborline; worked every hourly job in the city before leaving. |
-| Conservatory Dropout | Still from Studio Row; left for school, came back with ears and debt. |
-| Out-of-Towner | **Alternate start, non-canon for the spine.** Preserved as a playable option; dialogue must not treat it as the default homecoming. Propose renaming it *The Long Way Back* in the Phase 2 pass so every background is a return. |
+| Background (id) | Home district | The return | Starting effects (unchanged) | Natural first doors |
+| --- | --- | --- | --- | --- |
+| Hometown Hero (`hometown-hero`) | Old Meridian | Grew up two streets from the hall, left at nineteen, came back with a suitcase and a promise. Canon default. | +8 reputation, +10 energy, free couch | Artist, promoter, entrepreneur |
+| Trust Fund Escapee (`trust-fund`) | Crown Heights | The family name is on a building. Left to get out from under it; came back with an allowance still trying to be refused. | +$1,500, −3 reputation, Crown Heights doors | Entrepreneur, producer, actor |
+| Third Shift (`graft`) | Harborline | Worked every hourly job in the city, left when the shifts stopped adding up, came back knowing what a night costs. | +15 energy, +$250, +2 reputation, cheaper upkeep | Promoter, DJ, producer |
+| Conservatory Dropout (`prodigy`) | Studio Row | Left for the conservatory, came back with ears, debt and no patience for a room that cannot hear the problem. | +2 production, +3 reputation, −$100, free first studio hour | Producer, actor, artist |
+| The Long Way Back (`outsider`) | The Runway (arrival, not origin) | Grew up here, left for somewhere that never fit, and came back the long way. The city remembers the kid; the industry does not. | +$400, +20 energy, −5 reputation, +3 contacts | Creator, DJ, actor |
+
+#### 3.3.1 Career entry points
+
+Affinity is dialogue and leverage, never a gate. This table names which background sharpens each career's first door; every background can open every door.
+
+| Career | Background that sharpens it | Why | What the background cannot buy |
+| --- | --- | --- | --- |
+| Music Artist | Hometown Hero | The block fills the first twenty minutes and Nadine is the first audience. | A slot; Zara still books on the record. |
+| Music Producer | Conservatory Dropout | Training Maya can hear before she trusts it; the debt makes session money urgent. | The console; `m1-02` still unlocks it. |
+| DJ | Third Shift | Knows every load-in, every close and every room's real hours. | The booth; Rome still counts the door. |
+| Actor & Filmmaker | Trust Fund Escapee | Can afford an unpaid read and already knows the Crown Heights rooms. | The part; Marisol still reads the pages. |
+| Content Creator | The Long Way Back | An outsider's eye with a local's memory is the channel's whole voice. | An audience; Juno's collab week is still borrowed reach. |
+| Entrepreneur | Third Shift | Knows what a shift costs, which is why Cass's counter test lands. | Capital; Ade's term sheet is still the door. |
+| Event Promoter | Hometown Hero | The first fifty tickets are people who remember the player's mother. | The room; Rome's Friday is still a favour. |
+
+#### 3.3.2 What a background never changes
+
+- No background grants a mission, venue, career track or decision flag.
+- No background moves the Gate 9 prerequisite, the Act 2 order or the `m3-04-signature` act break.
+- No background changes the protagonist's canon: age 24, five years away, Nadine and Imani Rowe, Old Meridian, Tariq at the airport.
+- Affinity changes one Act 1 line and one Act 5 epilogue line, not the plot.
+- Ids, districts and `effects` are unchanged, so existing profiles load and apply the same starting numbers.
 
 ### 3.4 Starting conditions
 
@@ -222,7 +244,7 @@ The current career table already gives each career cash, skills, reputation and 
 - **Home:** Nadine's back room (free, family pressure), Dre's couch (free, friendship pressure), or a room above The Vault paid weekly (costly, independence).
 - **Ride:** Nadine's old sedan (slow, sentimental), Tariq's spare cargo van (practical, owes him), or transit and lifts (cheap, unreliable).
 - **Cash:** career starting cash, minus the first week's rent if the player chose independence.
-- **Reputation:** local only. Nobody outside Old Meridian knows the name.
+- **Reputation:** the block knows the player; the industry does not. Local only, whatever the family name is worth.
 
 These choices feed Act 1 dialogue and the Act 5 epilogue, not the difficulty curve.
 
@@ -802,11 +824,11 @@ Every act has a career-neutral spine and a career chapter. The player can finish
 - The current game ends after `m3-04-signature`; the city remains explorable.
 - Phase 2 adds seven cast records: Nadine Rowe, Imani Rowe, Dre Whitfield, Keon Mercer, Rae Sloane, Otis Bram and Dee Marchetti.
 
-### 9.2 Continuity retrofit list (not applied)
+### 9.2 Continuity retrofit list (applied items marked)
 
 1. **Gate 9 opening line.** Change "You're the one Maya sent" to acknowledge the return and Tariq's role as Nadine's favour. Keep "Maya sent" as Tariq's assumption if it plays better.
 2. **Maya's first line.** Add one reference to Nadine or the block so the homecoming is present in the first studio scene.
-3. **"Out-of-Towner" background.** Rename or reframe as *The Long Way Back*; all backgrounds become returns.
+3. **"Out-of-Towner" background.** **APPLIED** in the Phase 2 close-out. Id `outsider` kept; label is now *The Long Way Back*; all five blurbs read as returns. Effects and save shape unchanged.
 4. **Signature credits.** Relabel the existing end-of-chapter-three credits as an act break once Act 4 exists. Do not remove the current ending.
 5. **Chapter numbering.** Existing `ch1`–`ch3` ids stay; add an act mapping field when the data model is extended.
 6. **Cypher Plaza / Harbour Row.** Use Harborline in dialogue; add Cypher Plaza only when the location exists.
@@ -844,7 +866,7 @@ Every act has a career-neutral spine and a career chapter. The player can finish
 
 ### 9.5 Next phases
 
-1. **Phase 2 — characters and careers (cast and storylines complete).** Seven new records landed in `cast.js`; the seven career storylines are written in `docs/TGG-WORLD-CAREER-STORYLINES.md`. Next: reconcile the five backgrounds.
+1. **Phase 2 — characters, careers and backgrounds (COMPLETE).** Seven new records landed in `cast.js`; the seven career storylines are written in `docs/TGG-WORLD-CAREER-STORYLINES.md`; the five backgrounds are reconciled as returns in §3.3. Close-out evidence in §9.9.
 2. **Phase 3 — mission screenplays.** Script Acts 1, 4 and 5 in the existing screenplay format; write the mission dependency graph.
 3. **Phase 4 — cinematics.** Shot lists, storyboards and transitions for the new chapters.
 4. **Phase 5 — systems and assets.** Map every scene to locations, vehicles, props, voice, animation and audio requirements.
@@ -852,7 +874,7 @@ Every act has a career-neutral spine and a career chapter. The player can finish
 
 ### 9.6 Preservation statement
 
-Story Bible 1.0 changed no runtime file. Phase 2 adds seven records to `src/world/data/cast.js` and the narrative document `docs/TGG-WORLD-CAREER-STORYLINES.md`; the save format (`SAVE_VERSION` 1), missions, career progression, the open city, the avatar creator and the World Lab (commits `3f3b021` and `ef145f1`) are untouched. Existing projects and saves that reference the original twelve cast ids remain valid; the new records are additive.
+Story Bible 1.0 changed no runtime file. Phase 2 adds seven records to `src/world/data/cast.js`, the narrative document `docs/TGG-WORLD-CAREER-STORYLINES.md`, and display copy for the five backgrounds in `src/world/data/bible.js` (labels, blurbs and bonus text only; ids, districts and `effects` unchanged). The save format (`SAVE_VERSION` 1), missions, career progression, the open city and the World Lab (commits `3f3b021` and `ef145f1`) are untouched. Existing projects and saves that reference the original twelve cast ids or the `outsider` background remain valid.
 
 ### 9.7 Phase 2 canon audit
 
@@ -877,3 +899,24 @@ The seven storylines are written in `docs/TGG-WORLD-CAREER-STORYLINES.md` from t
 | **Cass Rowan** runs the Meridian Diner but has no `cast.js` record | Open gap, not fixed here. Add a full record under the existing id `cass-rowan` in the next cast pass; until then use only the role and the diner. |
 
 The pass added no mission, scene, flag, NPC placement, phone contact or save field. Career chapter ids in that document are PROPOSED narrative seeds only.
+
+### 9.9 Phase 2 close-out
+
+Phase 2 is complete. It delivered narrative data and display copy, not playable chapters.
+
+| Delivered | Evidence |
+| --- | --- |
+| Story bible canon-audited against runtime missions, flags and venue identities | §9.7 |
+| Seven homecoming cast records, 19 unique ids, all relationship edges resolving | `src/world/data/cast.js`; full suite green |
+| Seven career storylines built on the 21 existing gigs | `docs/TGG-WORLD-CAREER-STORYLINES.md` |
+| Five backgrounds reconciled as returns; `outsider` relabelled *The Long Way Back* | `src/world/data/bible.js`; §3.3 |
+| Legacy 12-cast-id projects and `outsider` profiles still valid | `test/world-production.test.js`; id and effects unchanged |
+
+| Not delivered | Status |
+| --- | --- |
+| Cass Rowan cast record | Open; separate explicit cast pass |
+| New dialogue, scenes, chapters, decisions or flags | Proposed only |
+| NPC placements, phone contacts and mission speakers for the new cast | Not started |
+| Any save-schema, mission, career or World Lab change | Deliberately untouched |
+
+Phase 3 starts with the Acts 1, 4 and 5 screenplays and the mission dependency graph.

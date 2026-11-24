@@ -42,6 +42,18 @@ Branch: `tgg-world/phase-3` · No push, deploy or release in this sprint.
 | (this batch) | Specialist simplification: removed the unused demo alias and a redundant definition lookup, and made one reviewer-independence check serve both assignment and work-order gates. 781 suite, build green. |
 | (this batch) | Story Bible canon audit + Phase 2: five homecoming characters and the existing Otis Bram / Dee Marchetti NPCs added as cast records; Otis/Dee naming, Flats giver, Neon Room staging and decision flags reconciled; legacy 12-id projects still load. 812 suite, build green. |
 | (this batch) | Phase 2 career storylines: seven full career narratives built on the 21 existing gigs, the new homecoming cast and the Act 3/4/5 modules; runtime venue-NPC canon recorded (Nia at The Neon Room, Skye at The Current, Marisol at Vega Casting); Cass Rowan's missing cast record flagged. Docs only, no runtime change, 812 suite green. |
+| (this batch) | Phase 2 close-out: five backgrounds reconciled as returns — `outsider` relabelled *The Long Way Back*, all five blurbs reframed, career entry points mapped across the seven paths; ids, districts and effects unchanged. Background copy + docs only, 812 suite green. |
+
+## Phase 2 — narrative foundation (complete)
+
+Delivered across `af1633e`, `b473db4`, `c403f53` and this pass:
+
+- Story Bible 1.0 canon-audited against the runtime missions, flags, venue NPCs and cast.
+- 19 cast records: the original twelve plus Nadine Rowe, Imani Rowe, Dre Whitfield, Keon Mercer, Rae Sloane, Otis Bram and Dee Marchetti.
+- Seven career storylines with doors, nine-room paths, Act 3/4 chapters, finales and epilogue poles.
+- Five backgrounds reconciled as returns, with career entry points in bible §3.3.1 and `outsider` relabelled *The Long Way Back*.
+
+Not delivered, and not to be reported as playable: missions, scenes, dialogue, decisions, flags, NPC placements, phone contacts or save changes. Cass Rowan's cast record stays open for a separate explicit pass. Phase 3 starts with the Acts 1, 4 and 5 screenplays and the mission dependency graph.
 
 ## Day 1 — City traffic system (complete)
 
