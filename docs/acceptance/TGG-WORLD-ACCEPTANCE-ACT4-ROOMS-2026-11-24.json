@@ -1,75 +1,104 @@
 {
-  "milestone": "Act 4.2 — Rooms of Your Own",
+  "milestone": "Act 4.2 — Rooms of Your Own: full browser acceptance",
   "date": "2026-11-24",
   "branch": "tgg-world/phase-3",
-  "baseCommit": "745fb54",
-  "summary": "Act 4.2 is real playable runtime content: five chained scenes at Harborline, The Vault, Studio 808, the Meridian Community Hall and the block. The chapter now sits between 4.1 and the festival; the festival requires the last 4.2 scene as well as the Act 3 signature.",
-  "implemented": [
-    "Chapter ch-a4-02 (4.2) with five story missions and five beat-driven runtime missions",
-    "m4-05-the-four-folders at Harborline with Ade and four folder choices",
-    "m4-06-the-thursday at The Vault with Rome and three room answers",
-    "m4-07-the-room-rate at Studio 808 with Maya and three room offers",
-    "m4-08-three-minutes at the Meridian Community Hall with Marisol, Nadine and three hearing answers",
-    "m4-09-the-block at the block set with Keon, Nia and three answers",
-    "Three new enterable venues: studio-808, meridian-hall and meridian-block, each with a host, interior geometry, colliders, exit, activity ring, shift ring, daily outcome and activity dialogue script",
-    "Street landmarks and storefront buildings for Studio 808, the community hall and the block",
-    "Fifteen new objective events in the mission state machine",
-    "Five scene mappings in the playable session",
-    "One consequence flag per answer, written through the existing decision store",
-    "Conditional 4.2 dialogue that reads earlier decisions and flags (harborline-signed, harborline-control, hall-press, hall-sold, m4-02-the-second-page)",
-    "Festival prerequisite changed from m4-02-the-second-page to m4-09-the-block"
-  ],
-  "preserved": [
-    "Gate 9 call and cargo-before-Maya progression",
-    "Signature gate for Act 4",
-    "Separate per-page festival decision records and their flags",
-    "Legacy-save festival replay guard",
-    "One-time mission rewards and replay safety",
-    "Seven career chapters and their career XP awards (4.2 pays no career XP)"
-  ],
-  "browserTested": {
-    "environment": "Cloud browser, production build served by vite preview on port 3000, existing slot-1 save 'Batch Four' (20 missions, festival and finale already complete)",
-    "observations": [
-      "Main menu renders Chapter 4.2 'Rooms of Your Own' with five scenes: 4.2.1 The Four Folders shows Play; 4.2.2–4.2.5 show Locked",
-      "Footer reports 31 playable missions",
-      "Starting 4.2.1 enters scene-venue-harborline with mission HUD objectives 'Open the four folders', 'Hear Ade do the arithmetic' and 'Choose a folder'",
-      "Ade spawns as the booked host once the room clock is in opening hours; the interact prompt reads 'Press E to open the four folders'",
-      "The dialogue overlay shows Ade's new line: 'You signed with yourself, so you can afford one of these. Not two.'",
-      "Clicking Continue through the first dialogue advances the live objective from a42-four-folders to a42-ade-math",
-      "Diagnostic scene entry (QA debugEnterVenue, not navigation acceptance) built studio-808 with Maya, meridian-hall with Nadine and meridian-block with Keon and Nia; each reported live colliders, two map markers and a foot-mode spawn",
-      "Continuing from the menu after the diagnostic session loads the game normally and shows no save mutation from the unfinished 4.2 run"
-    ],
-    "notClaimed": [
-      "Ordinary walking, collision and venue-entry acceptance in the three new rooms",
-      "Completing 4.2.1 beats 2 and 3 through the browser UI (the run was positioned with QA teleport and stopped after beat 1)",
-      "The remaining four 4.2 scenes in the browser"
+  "commitUnderTest": "b5a1708",
+  "summary": "All five Act 4.2 missions were played from the main menu with player controls only: no teleport, no direct save mutation during missions. Every beat, choice, consequence flag, first-clear payout and the festival unlock behaved as designed. Progress survived a reload and a second tab. The existing career was restored unchanged afterwards.",
+  "review": {
+    "result": "No cuts made",
+    "notes": [
+      "The five story and five beat mission records only carry fields the 4.1 missions already use (missionType, timeLimitSeconds, playableSceneId, giverId, locationId, implementation).",
+      "The two extra NPCs are scene characters written into the dialogue (Nadine in the hearing, Nia on the block) and are referenced by the venue data.",
+      "The three new shift, activity and outcome records follow the existing venue contract; without them the new rooms would be the only enterable venues with dead rings and no daily work.",
+      "No dead code, duplicate mission ids, unused imports or unreferenced flags were found in the diff."
     ]
   },
-  "independentlyVerified": [
-    "npm test: 849 tests, 849 passed, 0 failed",
-    "npm run build: exit 0, production bundle built in 8.46s",
-    "New suite test/world-act4-rooms.test.js: 8 tests, 0 failed",
-    "Chapter order is 4.1 → 4.2 → 4.3 and chapter missionIds equal the story catalogue",
-    "Every 4.2 objective maps to a mission event and a beat, and every beat's offered choices equal the mission's branch table",
-    "Each 4.2 scene completes through the mission state machine and reports its decision on the completion card",
-    "A fresh save refuses every 4.2 scene without mutating the save; the chain opens one scene at a time and then opens the festival",
-    "Act 4.1 alone no longer opens the festival; 4.2 plus the signature does",
-    "Each 4.2 answer writes its own flag once, removes the replaced flag on replay, and pays no cash, reputation, XP or career XP twice",
-    "A completed 4.2 mission replays without paying mission rewards twice, including across a JSON reload",
-    "The three new venues have matching landmarks, storefront buildings, walkable street doors, activity scripts and once-per-day payouts"
+  "method": {
+    "saveFixture": "A compatibility fixture was derived from the real slot-1 career 'Batch Four' (20 missions, festival and finale complete) by removing festival, career-room and finale completions, their flags and their decisions. It kept every Act 1–3 completion, all four 4.1 completions new-tab and the signature-own flag. It is a faithful 'finished 4.1, festival not started' save, not a synthetic reward state.",
+    "controls": "Missions were started from the 4.2 Play/Replay buttons in the main menu. Movement used W and short A/D turn taps from the keyboard, interaction used E, dialogue used Enter and branch answers were clicked. No debugTeleport, debugFace, debugSetHour or scene-entry hook was used at any point in this run.",
+    "restoration": "The original 'Batch Four' slot was restored from a byte-identical backup after the run and verified: name Batch Four, $40,200, reputation 459, 20 completions, festival showing Replay."
+  },
+  "results": [
+    {
+      "scene": "4.2.1 The Four Folders",
+      "mission": "m4-05-the-four-folders",
+      "choice": "folder-studio",
+      "label": "The studio room",
+      "firstClear": "CASH $450 · REPUTATION +4 · XP +240",
+      "flags": ["room-studio"],
+      "careerXp": 120,
+      "notes": "First clear recorded folder-share; the replay switched the decision to folder-studio, removed room-share, wrote room-studio, and the completion card read 'Replay — cash, reputation and XP were paid on your first clear.' Cash, reputation and XP were unchanged by the replay."
+    },
+    {
+      "scene": "4.2.2 The Thursday",
+      "mission": "m4-06-the-thursday",
+      "choice": "thursday-buy-in",
+      "label": "“I want a piece of the room.”",
+      "firstClear": "CASH $500 · REPUTATION +4 · XP +250",
+      "flags": ["thursday-buyin"],
+      "careerXp": 120
+    },
+    {
+      "scene": "4.2.3 The Room Rate",
+      "mission": "m4-07-the-room-rate",
+      "choice": "room-partner",
+      "label": "“Partner with me on the record.”",
+      "firstClear": "CASH $520 · REPUTATION +5 · XP +250",
+      "flags": ["room-partner"],
+      "careerXp": 120
+    },
+    {
+      "scene": "4.2.4 Three Minutes",
+      "mission": "m4-08-three-minutes",
+      "choice": "hearing-hall",
+      "label": "Speak for the hall",
+      "firstClear": "CASH $300 · REPUTATION +6 · XP +260",
+      "flags": ["hearing-hall"],
+      "careerXp": 120
+    },
+    {
+      "scene": "4.2.5 The Block",
+      "mission": "m4-09-the-block",
+      "choice": "block-nia",
+      "label": "Nia: “I’ll keep my name off the sign.”",
+      "firstClear": "CASH $400 · REPUTATION +5 · XP +270",
+      "flags": ["block-nia"],
+      "careerXp": 120
+    }
   ],
-  "blocked": [],
-  "notTested": [
-    "Full ordinary-control navigation and collision acceptance for the airport, cargo route, Studio 808, Act 4.1 venues and the festival (carried over from the previous batch)",
-    "The six careers other than artist through the real creation flow (carried over)",
-    "Act 4.4 and 4.5, which remain unimplemented",
-    "A fresh Gate 9 → 4.1 → 4.2 → festival end-to-end browser run; this batch verifies the new chapter boundaries and runtime scenes by tests plus the 4.2.1 browser start"
+  "browserVerified": [
+    "The 4.1-complete fixture showed 4.2.1 Playable and 4.2.2–4.2.5 Locked, with the festival Locked before 4.2",
+    "Every scene started inside its real venue at the designed spawn and listed its three objectives",
+    "Every beat opened the host dialogue only inside the interact radius, and advancing it moved the objective in order",
+    "The first scene rendered the pier line gated on harborline-signed from the earlier save",
+    "Each branch displayed exactly its authored options and recorded the clicked answer",
+    "Each completion card named the decision and paid exactly the mission's cash, reputation and XP",
+    "All five flags were present at the end: room-studio, thursday-buyin, room-partner, hearing-hall, block-nia",
+    "No other 4.2 answer flag was left behind; the replay of 4.2.1 removed room-share when it wrote room-studio",
+    "Career XP stayed at 120 across all five scenes",
+    "The running totals match the authored table: $40,200 → $42,370 cash, 459 → 498 reputation, 11,720 → 13,450 XP, 17 → 22 completed missions",
+    "After 4.2.5 the menu showed 4.3.1 The Meridian Festival as Play and the other career rooms Locked",
+    "After a full reload the same 22 completions, five flags, five decisions and totals were present",
+    "A second tab at the same origin loaded the same save: 22 completions, $42,370 and block-nia"
   ],
-  "limitations": [
-    "QA teleport and debugEnterVenue were used for browser positioning and scene diagnostics. They are not player-navigation or venue-entry acceptance.",
-    "The 4.2 browser run advanced only the first of three beats before the diagnostic session was stopped; the state machine completion of all five scenes is covered by tests, not by a browser playthrough.",
-    "The browser diagnostic session returned to the main menu after a console-issued mission restart; continuing from the menu worked normally and is not recorded as a product defect."
+  "compatibility": {
+    "existing40Saves": "A save that had finished 4.1 could start 4.2.1 immediately and reached the festival only after 4.2.5. A save that had already completed the festival still shows its festival and finale missions as Replay and offers 4.2 from the beginning.",
+    "migrationNeeded": "None: no save field or version changed. Only the festival prerequisite moved to m4-09-the-block."
+  },
+  "notVerified": [
+    "Ordinary street navigation to the three new venues (entering them from the road by walking); the scenes were started from their mission buttons, which is the designed mission entry",
+    "The other six careers through real career creation",
+    "Act 4.4 and 4.5, which remain unimplemented"
   ],
+  "controlObservation": {
+    "severity": "pre-existing, outside this commit",
+    "detail": "Holding A or D rotates the player roughly 90 degrees per frame because cameraHeading() is rebuilt from player.heading, which updateFoot() has just set from the strafe direction. W is stable; A/D work as very fast tank turns, not strafes. Navigation was completed with W plus short A/D taps, which is why no teleport or facing hook was needed. This behaviour predates b5a1708 and was not changed in this batch."
+  },
+  "checks": {
+    "npm test": "849 passed, 0 failed (exit 0), run on b5a1708",
+    "npm run build": "exit 0, production bundle built in 8.46s, run on b5a1708",
+    "browser": "Cloud browser against the production preview build; all five missions completed"
+  },
   "files": [
     "src/world/act4-rooms.js",
     "src/world/act4-missions.js",
