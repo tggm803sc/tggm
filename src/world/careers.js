@@ -394,6 +394,35 @@ export function sideWork(save, { venueId, hour, day } = {}) {
 }
 
 /**
+ * Award career XP from a story decision. This is deliberately the same career
+ * block, ranks and flags as venue work; it does not create a second ladder or
+ * a second reward path. Returns an unchanged save when no career is assigned.
+ */
+export function awardCareerXp(save, amount, { at = Date.now() } = {}) {
+  const career = readCareer(save);
+  if (!career.careerId || !career.track) return save;
+  const gained = Math.max(0, Number(amount) || 0);
+  if (!gained) return save;
+  const xp = career.xp + gained;
+  const flags = readFlags(save);
+  const rank = rankFor(career.track, xp, flags);
+  const history = [
+    ...(Array.isArray(save?.world?.career?.history) ? save.world.career.history : []),
+    { kind: 'story', xp: gained, rank: rank.rank?.name || '', at },
+  ].slice(-12);
+  return applyCareerRewards(save, {
+    career: {
+      ...(save?.world?.career || {}),
+      careerId: career.careerId,
+      xp,
+      rankIndex: rank.index,
+      history,
+    },
+    at,
+  });
+}
+
+/**
  * Merge career rewards into the save once. Both the daily work path and the
  * three-gig career loops use this so cash, reputation, global XP and the level
  * display cannot drift apart.

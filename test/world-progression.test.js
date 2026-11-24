@@ -75,23 +75,33 @@ test('a new career can only start the opening mission', () => {
   assert.equal(startMission(save, 'm9-99-not-a-mission').ok, false);
 });
 
-test('the chain opens exactly one mission at a time, all the way to the finale', () => {
+test('the mainline opens one mission at a time through the producer career room and finale', () => {
   let save = freshSave();
-  MISSIONS.forEach((mission, index) => {
+  // The seven career rooms are alternatives. Follow the save's producer branch;
+  // the other six are asserted closed below.
+  const mainline = MISSIONS.filter((mission) => !mission.requires?.careerId || mission.requires.careerId === 'producer');
+  mainline.forEach((mission, index) => {
     // Act 4 also needs the Act 3 position, not only the previous mission.
-    if (mission.chapterId === 'ch-a4-01') {
+    if (mission.chapterId === 'ch-a4-01' || mission.chapterId === 'ch-a4-03') {
       save = {
         ...save,
         world: { ...save.world, story: { ...save.world.story, flags: { ...(save.world.story.flags || {}), 'signature-own': true } } },
       };
     }
     const access = missionAvailable(save, mission);
-    assert.equal(access.available, true, `${mission.id} is open when its turn comes`);
-    const next = MISSIONS[index + 1];
+    assert.equal(access.available, true, `${mission.id} is open when its turn comes: ${access.reason}`);
+    const next = mainline[index + 1];
     if (next) assert.equal(missionAvailable(save, next).available, false, `${next.id} stays closed`);
     save = complete(save, mission.id);
   });
-  assert.equal(MISSIONS.every((mission) => missionAvailable(save, mission).available), true);
+  assert.equal(mainline.every((mission) => missionAvailable(save, mission).available), true);
+
+  const otherCareers = MISSIONS.filter((mission) => mission.requires?.careerId && mission.requires.careerId !== 'producer');
+  otherCareers.forEach((mission) => {
+    const access = missionAvailable(save, mission);
+    assert.equal(access.available, false, `${mission.id} belongs to another career`);
+    assert.match(access.reason, /belongs to the .* career/);
+  });
 
   // Replaying a finished mission is allowed and does not advance anything else.
   const replay = startMission(save, 'm1-01-deadline-gate-9');

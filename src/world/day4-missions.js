@@ -10,6 +10,8 @@
  * events; this module never touches the DOM or the renderer.
  */
 import { ACT4_PLAYABLE_MISSIONS } from './act4-missions.js';
+import { awardCareerXp } from './careers.js';
+import { ACT4_FESTIVAL_PLAYABLE_MISSIONS } from './act4-festival.js';
 
 const LINE = (speakerId, line) => ({ speakerId, line });
 
@@ -726,6 +728,8 @@ export const DAY4_MISSIONS = [
   },
   // Act 4 entry scenes share this beat engine and decision store.
   ...ACT4_PLAYABLE_MISSIONS,
+  // 4.3 and the seven career rooms use the same beats and decision store.
+  ...ACT4_FESTIVAL_PLAYABLE_MISSIONS,
 ];
 
 const BY_ID = new Map(DAY4_MISSIONS.map((mission) => [mission.id, mission]));
@@ -795,22 +799,31 @@ export function applyDecision(save, missionId, choiceId, { at = Date.now() } = {
   profile.cash = Math.max(0, (profile.cash || 0) + (paid.cash || 0));
   profile.reputation = Math.max(0, (profile.reputation || 0) + (paid.reputation || 0));
   profile.xp = Math.max(0, (profile.xp || 0) + (paid.xp || 0));
-  if (effects.flag) story.flags[effects.flag] = true;
+  // A decision owns the flags it writes. Replaying with another answer removes
+  // the previous answer's flags first, so a save cannot hold both positions.
+  const nextFlags = [...new Set([...(effects.flags || []), ...(effects.flag ? [effects.flag] : [])])];
+  const previousFlags = story.decisions[missionId]?.flags || [];
+  previousFlags.forEach((flag) => { delete story.flags[flag]; });
+  nextFlags.forEach((flag) => { story.flags[flag] = true; });
   story.decisions[missionId] = {
     choiceId,
     label: option.label,
     note: effects.note || '',
     at,
     paid: first,
+    flags: nextFlags,
   };
   const progress = { ...(save.progress || {}), xp: profile.xp };
-  return {
+  const next = {
     ...save,
     profile,
     progress,
     world: { ...(save.world || {}), story },
     modified: at,
   };
+  // Career XP is paid on the first clear only and lands in the existing career
+  // block through the existing rank rules.
+  return first && paid.careerXp ? awardCareerXp(next, paid.careerXp, { at }) : next;
 }
 
 /** Decisions the player has made, newest last, for the phone and reports. */

@@ -1,6 +1,6 @@
 # TGG World — Act 4 Screenplay: *The Rise*
 
-**Status:** screenplay + production map. **Chapter 4.1 fully implemented:** 4.1.1–4.1.4 are playable as `m4-01-the-price-of-a-name`, `m4-02-the-better-version`, `m4-03-the-letter` and `m4-02-the-second-page`. Voss’s office and Nadine’s salon are real venues. Chapters 4.2–4.5 and the seven `cc-a4-*` career chapters are not runtime. See `docs/audit/TGG-WORLD-ACT4-AUDIT-2026-11-24.md`.
+**Status:** screenplay + production map. **Chapters 4.1 and 4.3 are runtime.** 4.1.1–4.1.4 are playable as `m4-01-the-price-of-a-name`, `m4-02-the-better-version`, `m4-03-the-letter` and `m4-02-the-second-page`. 4.3 is a real Old Meridian festival venue with nine missions: the site opening, all seven `cc-a4-*` career rooms and the shared last-twenty finale. Chapters 4.2, 4.4 and 4.5 remain screenplay. See `docs/audit/TGG-WORLD-ACT4-AUDIT-2026-11-24.md`.
 **Contract:** written against `docs/TGG-WORLD-MISSION-GRAPH.md` §5.3 (entry) and §5.4 (exit), with decisions **D1–D5 accepted** and recorded there.
 **Shape:** 5 chapters, 28 scenes, 24m 04s authored.
 **Cast:** 19 of 19 records on screen, including Harlan Voss and Rae Sloane — the two the bible held off screen in Act 1 (§4.4) and releases here.
@@ -615,6 +615,8 @@ Ten spine flags plus one career-detail flag per career. All PROPOSED; none write
 
 ---
 ## 3. Chapter 4.3 — The Meridian Festival
+
+**Runtime:** `meridian-festival` is an enterable Old Meridian yard at `(-48, 158)`, with stage, screen, gate, bar, merch, FOH and eleven NPCs. `m4-04-meridian-festival` opens it; `m4-21`–`m4-27` are the seven career rooms; `m4-28-last-twenty` is the shared finale. Career missions are alternatives, gated by `world.career.careerId`.
 
 The festival is the container for every career's Act 4 room. **D4:** the artist and the promoter decide the headline inside it (4.3.3, 4.3.4); the other five careers make their own Act 4 decision in one short scene each (4.3.5–4.3.9). The spine decision belongs to 4.3.10 and belongs to nobody's career.
 

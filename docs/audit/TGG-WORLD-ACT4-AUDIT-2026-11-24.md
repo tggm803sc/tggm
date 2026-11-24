@@ -13,7 +13,7 @@
 | Playable scenes | `day4-missions.js` beat engine + `mission-state.js`; interiors exist for eight venues only | A scene is playable only in an existing interior (venue) or the bespoke airport / studio / district scenes |
 | Decisions | `applyDecision` writes `world.story.decisions[missionId]`, pays once, records `paid: false` on replay | Act 4 choices persist with no save-format change |
 | Flags | `world.story.flags`; `SAVE_VERSION` 1 | Act 4.3/4.5 flag families fit, but are not part of this slice |
-| Career ladders | `careers.js` + `career-loops.js`: 7 tracks × 3 venue gigs, ranks, milestones, leverage flags, once-per-day work | **Already implemented and tested** (`world-careers`, `world-career-loops`, `world-venue-activities`). The gap is the Act 4 career chapters (`cc-a4-*`) and the festival flags they write |
+| Career ladders | `careers.js` + `career-loops.js`: 7 tracks × 3 venue gigs, ranks, milestones, leverage flags, once-per-day work | **Already implemented and tested** (`world-careers`, `world-career-loops`, `world-venue-activities`). Act 4 career rooms now gate on the current career and award career XP through `awardCareerXp`, the same rank block as venue work |
 | Scene registration | `SCENES` holds 5 screenplay scenes used for intro/continuity; most missions use beat data rather than `SCENES` rows | Act 4 scenes should be added to `SCENES` only when their sets exist; the playable layer owns dialogue meanwhile |
 
 ## 2. Scene-by-scene audit of Act 4.1
@@ -32,7 +32,7 @@ Act 4.1 writes no flags by design (the flag families start in 4.3), so holding 4
 | Chapter | Runtime readiness | Blocker |
 | --- | --- | --- |
 | 4.2 Rooms of Your Own | Partial: Harborline, The Vault, Studio 808 exist; community hall and the block do not | 4.2.4/4.2.5 need Old Meridian sets |
-| 4.3 The Meridian Festival | No festival site, gate or stage; career variants need festival flags | Needs a festival set and the `cc-a4-*` career chapters |
+| 4.3 The Meridian Festival | **Built:** `meridian-festival` yard, stage, gate, bar, merch, eleven NPCs and nine missions | **Implemented** — site, seven career rooms and shared finale |
 | 4.4 The Long Straight | Salt Flats drive exists in district data; diner exists | Needs a race/stunt mission design and Dre flags |
 | 4.5 The Offer | Voss office missing; Harborline, Studio 808, Vault exist; Pier 12 missing | Needs Voss office and Pier 12, plus catalogue flags |
 

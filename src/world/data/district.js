@@ -57,6 +57,7 @@ export const DISTRICT_BUILDINGS = [
   { id: 'nadine-salon', name: 'Nadine’s Salon', x: -72, z: 105, w: 24, d: 46, height: 12, style: 'brick', storefront: true, landmarkId: 'nadine-salon' },
   { id: 'west-annex', name: 'West Annex', x: -124, z: 105, w: 36, d: 46, height: 14, style: 'warehouse', storefront: false },
   { id: 'north-lofts', name: 'North Lofts', x: 124, z: 105, w: 36, d: 46, height: 35, style: 'deco', storefront: true, landmarkId: 'crown-records' },
+  { id: 'meridian-festival', name: 'Meridian Festival', x: -48, z: 180, w: 60, d: 36, height: 11, style: 'venue', storefront: true, landmarkId: 'meridian-festival' },
   { id: 'south-lot', name: 'Park & Ride', x: 40, z: -132, w: 34, d: 20, height: 0, style: 'lot', storefront: false },
 ];
 
@@ -154,6 +155,16 @@ export const DISTRICT_LANDMARKS = [
     z: 105,
     entrance: { x: -40, z: 136 },
     marker: '#8fb6ff',
+  },
+  {
+    id: 'meridian-festival',
+    name: 'Meridian Festival',
+    kind: 'venue',
+    opportunity: 'Old Meridian yard · two stages · gates at nine',
+    x: -48,
+    z: 180,
+    entrance: { x: -48, z: 158 },
+    marker: '#ff8f5e',
   },
   {
     id: 'nadine-salon',

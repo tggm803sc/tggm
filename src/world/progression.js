@@ -51,6 +51,9 @@ export function orderedMissions(missions = MISSIONS) {
  */
 export function missionPrerequisites(mission, missions = MISSIONS) {
   if (!mission) return [];
+  // Career chapters are alternatives inside one chapter, so they name the
+  // shared entry mission instead of inheriting the previous career's row.
+  if (Array.isArray(mission.prerequisites)) return [...mission.prerequisites];
   const ordered = orderedMissions(missions);
   const index = ordered.findIndex((entry) => entry.id === mission.id);
   if (index <= 0) return [];
@@ -68,7 +71,40 @@ export function missionAvailable(save, mission, missions = MISSIONS) {
   const prerequisites = missionPrerequisites(mission, missions);
   const blockedBy = prerequisites.find((id) => !completed.has(id)) || null;
   const requiredFlags = mission.requires?.flags || [];
+  const requiredMissions = mission.requires?.missions || [];
+  const anyMissions = mission.requires?.anyMissions || [];
   if (!blockedBy) {
+    const missingMission = requiredMissions.find((id) => !completed.has(id));
+    if (missingMission) {
+      const blocker = missions.find((entry) => entry.id === missingMission);
+      return {
+        available: false,
+        reason: blocker ? `Finish ${blocker.title} first.` : 'Finish the previous mission first.',
+        prerequisites,
+        blockedBy: missingMission,
+      };
+    }
+    if (anyMissions.length && !anyMissions.some((id) => completed.has(id))) {
+      return {
+        available: false,
+        reason: mission.requires.hint || 'Finish one of the open career chapters first.',
+        prerequisites,
+        blockedBy: null,
+        requiresAny: anyMissions,
+      };
+    }
+    if (mission.requires?.careerId) {
+      const careerId = save?.world?.career?.careerId || save?.profile?.careerId || null;
+      if (careerId !== mission.requires.careerId) {
+        return {
+          available: false,
+          reason: mission.requires.hint || 'This chapter belongs to another career.',
+          prerequisites,
+          blockedBy: null,
+          requiresCareer: mission.requires.careerId,
+        };
+      }
+    }
     // A chapter can additionally require a story position (Act 4 needs the
     // signature from Act 3). Any one of the listed flags satisfies it.
     const flags = save?.world?.story?.flags || {};

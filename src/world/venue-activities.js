@@ -130,6 +130,21 @@ export const VENUE_ACTIVITY_SCRIPTS = {
       { id: 'leave', label: 'Stand by the door' },
     ],
   },
+  'meridian-festival': {
+    kind: 'dialogue',
+    action: 'perform',
+    lines: [
+      { speakerId: 'nia-bellamy', line: 'One working stage and twenty minutes. The field came for something.' },
+      { speakerId: null, line: 'Then we play the truth and let them hear the difference.' },
+      { speakerId: 'nia-bellamy', line: 'Good. Do not tell them it is the last song. Tell them it is the only one left.' },
+    ],
+    prompt: 'How do you close the festival set?',
+    options: [
+      { id: 'truth', label: 'Tell the field the stage is half-broken' },
+      { id: 'quiet', label: 'Play the quiet song' },
+      { id: 'crowd', label: 'Give them the one they came for' },
+    ],
+  },
   'nadine-salon': {
     kind: 'dialogue',
     action: 'appointment',

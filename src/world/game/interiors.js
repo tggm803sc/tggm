@@ -25,6 +25,7 @@ const PALETTES = {
   office: { wall: '#1a1d22', floor: '#22262c', trim: '#d9a24a', light: '#ffe0b0', accent: '#9fc8e8' },
   executive: { wall: '#161b23', floor: '#1e242c', trim: '#8fb6ff', light: '#dfe9ff', accent: '#c9a96a' },
   salon: { wall: '#241c1a', floor: '#2c2320', trim: '#e8c76a', light: '#ffe6b8', accent: '#d98f7a' },
+  festival: { wall: '#151b1e', floor: '#242326', trim: '#ff8f5e', light: '#ffe0c2', accent: '#7cf6c9' },
   warehouse: { wall: '#1b1e20', floor: '#24282b', trim: '#8fb6c9', light: '#cfe6f2', accent: '#e0a35e' },
 };
 
@@ -227,6 +228,37 @@ export function buildInterior(venue, { settings } = {}) {
     root.add(salonSign);
     const radio = box(0.7, 0.4, 0.35, prop('#2a211c'), [0, 1.3, -HALF_D + 0.9]);
     root.add(radio);
+  } else if (venue.kind === 'festival') {
+    // The Old Meridian yard: stage, screen, gate, bar, merch and the field.
+    solid(root, colliders, 13, 0.8, 4.8, prop('#2a2523'), [0, 0.4, -5.4], 'stage');
+    panel(root, 12.4, 0.12, 4.4, prop('#4c3b32'), [0, 0.84, -5.4]);
+    const screen = signBoard('MERIDIAN', 'FESTIVAL · TWO NIGHTS · ONE FIELD', { width: 7.2, height: 2.4, color: '#ff8f5e', background: '#0b0e10' });
+    screen.position.set(0, 4.1, -HALF_D + 0.8);
+    root.add(screen);
+    [-1, 1].forEach((side) => {
+      solid(root, colliders, 1.2, 4.4, 1.2, prop('#1c1f22', { metalness: 0.4 }), [side * 10.6, 2.2, -4.4], 'speaker-stack');
+      solid(root, colliders, 1.4, 0.9, 3.2, prop('#2d2725'), [side * 9.8, 0.45, 1.4], side < 0 ? 'bar' : 'merch');
+      panel(root, 1.3, 0.1, 3, prop(side < 0 ? '#6b4433' : '#3e4a44'), [side * 9.8, 0.94, 1.4]);
+      // Gate barriers leave the centre lane to the exit open.
+      solid(root, colliders, 4.2, 1.1, 0.35, prop('#343a3e'), [side * 5.6, 0.55, 5.1], 'gate-barrier');
+      solid(root, colliders, 4.6, 0.9, 0.3, prop('#3f342c'), [side * 4.6, 0.45, -1.4], 'crowd-barrier');
+    });
+    const truss = box(16, 0.28, 0.28, prop('#5c5f63', { metalness: 0.5 }), [0, 6.4, -4.6]);
+    root.add(truss);
+    [-5.4, 0, 5.4].forEach((x) => {
+      const lamp = panel(root, 1.2, 0.18, 0.5, material('#ffe0c2'), [x, 6.2, -4.6]);
+      lamp.rotation.x = 0.4;
+    });
+    const barSign = signBoard('THE FIELD', 'BAR · CASH ONLY', { width: 3.8, height: 1.3, color: '#e8c76a', background: '#191411' });
+    barSign.position.set(-9.8, 3.1, -HALF_D + 0.8);
+    root.add(barSign);
+    const merchSign = signBoard('MERCH', 'TOUR · BLOCK · CASH', { width: 3.6, height: 1.3, color: '#7cf6c9', background: '#101817' });
+    merchSign.position.set(9.8, 3.1, -HALF_D + 0.8);
+    root.add(merchSign);
+    const foh = solid(root, colliders, 4.2, 0.7, 2.1, prop('#22282c'), [7.2, 0.35, 2.9], 'foh-desk');
+    panel(root, 4, 0.1, 1.9, prop('#3d4b52'), [7.2, 0.74, 2.9]);
+    const caseStack = box(1.2, 0.8, 0.9, prop('#2d3033'), [-3.8, 0.4, 6.7]);
+    root.add(caseStack);
   } else if (venue.kind === 'warehouse') {
     // Rehearsal room: riser, amp stacks, flight cases and a loading ramp.
     solid(root, colliders, 12, 0.5, 5, prop('#2a2e31'), [0, 0.25, -6.4], 'riser');

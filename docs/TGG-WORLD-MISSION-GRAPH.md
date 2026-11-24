@@ -282,7 +282,7 @@ The ladder has **no mission prerequisite**. A player can finish all three gigs b
 | `cc-a3-creator` | creator | `the-current` | `m3-04`, `ch-a3-06`, 2 gigs | `keon-*` (proposed) |
 | `cc-a3-entrepreneur` | entrepreneur | `harborline` | `m3-04`, `ch-a3-06`, 2 gigs | `harborline-signed` (existing) |
 | `cc-a3-promoter` | promoter | `neon-room` | `m3-04`, `ch-a3-06`, 2 gigs | `hall-*`, `depot-*` (existing) |
-| `cc-a4-*` (all seven) | — | — | its `cc-a3-*`, `ch-a4-01`, 3 milestones | career-specific Act 3 choice |
+| `cc-a4-*` (all seven) | — | — | its `cc-a3-*`, `ch-a4-01`, 3 milestones | **implemented:** one career room per playthrough, gated by the save's career; awards career XP through the existing ladder |
 
 Two rules are being asserted at once and they do not fully agree:
 

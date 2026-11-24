@@ -35,8 +35,8 @@ const CAREER = {
   world: { story: { decisions: {}, flags: {} } },
 };
 
-test('the beat-driven catalogue ships fourteen implemented missions', () => {
-  assert.equal(DAY4_MISSION_IDS.length, 14);
+test('the beat-driven catalogue ships twenty-three implemented missions', () => {
+  assert.equal(DAY4_MISSION_IDS.length, 23);
   DAY4_MISSIONS.forEach((day4) => {
     const mission = missionById(day4.id);
     assert.ok(mission, `${day4.id} exists in the story catalogue`);
@@ -49,8 +49,10 @@ test('the beat-driven catalogue ships fourteen implemented missions', () => {
   assert.equal(MISSIONS.filter((mission) => mission.chapterId === 'ch1-arrival').length, 4);
   assert.equal(MISSIONS.filter((mission) => mission.chapterId === 'ch2-signal').length, 5);
   assert.equal(MISSIONS.filter((mission) => mission.chapterId === 'ch3-room-808' && mission.status === 'implemented').length, 4);
-  // Act 4.1 is complete: four playable scenes.
+  // Act 4.1 is complete: four playable scenes. 4.3 adds the site, seven career
+  // rooms and the shared finale.
   assert.equal(MISSIONS.filter((mission) => mission.chapterId === 'ch-a4-01').length, 4);
+  assert.equal(MISSIONS.filter((mission) => mission.chapterId === 'ch-a4-03').length, 9);
 });
 
 test('every day 4 objective has a mission event and a scene beat', () => {
@@ -168,7 +170,7 @@ test('phone mission list gates the new missions behind their prerequisites', () 
 });
 
 test('the mission catalogue points at real scenes', () => {
-  const scenes = new Set(['scene-airport', 'scene-studio', 'scene-district', 'scene-venue-neon-room', 'scene-venue-the-current', 'scene-venue-vega-casting', 'scene-venue-the-vault', 'scene-venue-harborline', 'scene-venue-west-depot', 'scene-venue-voss-office', 'scene-venue-nadine-salon']);
+  const scenes = new Set(['scene-airport', 'scene-studio', 'scene-district', 'scene-venue-neon-room', 'scene-venue-the-current', 'scene-venue-vega-casting', 'scene-venue-the-vault', 'scene-venue-harborline', 'scene-venue-west-depot', 'scene-venue-voss-office', 'scene-venue-nadine-salon', 'scene-venue-meridian-festival', 'scene-venue-crown-records']);
   DAY4_MISSIONS.forEach((day4) => {
     assert.ok(scenes.has(day4.sceneId), `${day4.id} scene exists`);
     assert.equal(day4Mission(day4.id).title, missionById(day4.id).title);

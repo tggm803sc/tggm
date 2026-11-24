@@ -76,10 +76,24 @@ const SCENE_FOR_MISSION = {
   'm4-02-the-better-version': 'scene-venue-voss-office',
   'm4-03-the-letter': 'scene-venue-nadine-salon',
   'm4-02-the-second-page': 'scene-venue-the-vault',
+  'm4-04-meridian-festival': 'scene-venue-meridian-festival',
+  'm4-21-artist-headline': 'scene-venue-meridian-festival',
+  'm4-22-producer-room': 'scene-venue-crown-records',
+  'm4-23-dj-booth': 'scene-venue-the-vault',
+  'm4-24-actor-lead': 'scene-venue-vega-casting',
+  'm4-25-creator-edit': 'scene-venue-the-current',
+  'm4-26-owner-block': 'scene-venue-harborline',
+  'm4-27-promoter-gate': 'scene-venue-meridian-festival',
+  'm4-28-last-twenty': 'scene-venue-meridian-festival',
 };
 
 function distance(a, b) {
   return Math.hypot(a.x - b.x, a.z - b.z);
+}
+
+/** The authored playable scene wins; the old map remains the fallback. */
+function sceneForMission(missionId) {
+  return missionById(missionId)?.playableSceneId || SCENE_FOR_MISSION[missionId] || 'scene-airport';
 }
 
 function speakerName(id) {
@@ -990,6 +1004,11 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       if (!host) return null;
       return { x: host.data.position.x, z: host.data.position.z, radius: INTERIOR_POINTS.host.radius, label: host.data.name };
     }
+    if (typeof beat.point === 'string' && beat.point.startsWith('npc:')) {
+      const npc = npcs.find((entry) => entry.data.id === beat.point.slice(4));
+      if (!npc) return null;
+      return { x: npc.data.position.x, z: npc.data.position.z, radius: INTERIOR_POINTS.host.radius, label: npc.data.name };
+    }
     const point = INTERIOR_POINTS[beat.point] || INTERIOR_POINTS.stage;
     return { x: point.x, z: point.z, radius: point.radius, label: point.label };
   }
@@ -1001,13 +1020,28 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     return result;
   }
 
+  /** A line can depend on a saved flag or an earlier decision. */
+  function lineVisible(line) {
+    const when = line?.when;
+    if (!when) return true;
+    const flags = save?.world?.story?.flags || {};
+    const decisions = save?.world?.story?.decisions || {};
+    if (when.flag && !flags[when.flag]) return false;
+    if (when.flags?.length && !when.flags.some((flag) => !!flags[flag])) return false;
+    if (when.decision) {
+      const [missionId, choiceId] = when.decision;
+      if (decisions[missionId]?.choiceId !== choiceId) return false;
+    }
+    return true;
+  }
+
   /** Play a beat's dialogue, record the choice, then advance the objective. */
   async function runBeatDialogue(beat) {
     if (hud.dialogueOpen || !run || !beat) return;
     const activeRun = run;
     const activeScene = currentSceneId;
     const choice = await hud.playDialogue({
-      lines: (beat.lines || []).map((entry) => ({ speakerId: entry.speakerId, line: entry.line })),
+      lines: (beat.lines || []).filter(lineVisible).map((entry) => ({ speakerId: entry.speakerId, line: entry.line })),
       branch: beat.branch
         ? { id: `${currentMissionId}-${beat.objectiveId}`, prompt: beat.branch.prompt, options: beat.branch.options }
         : null,
@@ -1702,7 +1736,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     mode = 'foot';
     audio.door();
     audio.stopEngine();
-    cameraDistance = defaultFraming(SCENE_FOR_MISSION[currentMissionId] || 'scene-airport').distance;
+    cameraDistance = defaultFraming(sceneForMission(currentMissionId)).distance;
     // Step out on the kerb side, then resolve against the nearest wall.
     const exitX = vanState.x - Math.cos(vanState.heading) * 2.6;
     const exitZ = vanState.z + Math.sin(vanState.heading) * 2.6;
@@ -2242,7 +2276,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       engine.renderer.domElement.focus?.();
       return { freeRoam: true, venueId: sceneInfo?.venue?.id || null };
     }
-    loadScene(SCENE_FOR_MISSION[missionId] || 'scene-airport', missionId);
+    loadScene(sceneForMission(missionId), missionId);
     updateCamera(1 / 60, true);
     engine.renderer.domElement.focus?.();
     return { missionId };

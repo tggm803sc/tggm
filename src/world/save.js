@@ -157,9 +157,14 @@ export function applyMissionResult(save, { missionId, rewards } = {}) {
   const xp = already ? profile.xp || 0 : Math.max(0, (profile.xp || 0) + (rewards?.xp || 0));
   const missionsCompleted = already ? save.progress.missionsCompleted : [...save.progress.missionsCompleted, missionId];
   const level = levelForXp(xp).level;
+  const story = save.world?.story || {};
+  const flags = { ...(story.flags || {}) };
+  // Completion flags are first-clear consequences, like the pay.
+  if (!already) (rewards?.flags || []).forEach((flag) => { flags[flag] = true; });
   const next = {
     ...save,
     profile: { ...profile, cash, reputation, xp },
+    world: { ...(save.world || {}), story: { ...story, flags } },
     progress: {
       ...save.progress,
       level,
