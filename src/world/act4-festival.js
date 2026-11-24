@@ -165,10 +165,10 @@ export const ACT4_FESTIVAL_STORY_MISSIONS = [
     branches: ['screen-lena', 'screen-juno', 'screen-split', 'clause-zara', 'clause-voss', 'clause-neither', 'open-both', 'hold-crown-barrier'],
     rewards: { cash: 350, reputation: 6, xp: 320, flags: ['festival-open'] },
     unlocks: [],
-    prerequisites: ['m4-02-the-second-page'],
+    prerequisites: ['m4-09-the-block'],
     requires: {
       flags: ['signature-own', 'signature-share', 'signature-sell'],
-      hint: 'Finish Act 4.1 and carry your Act 3 signature first.',
+      hint: 'Finish Act 4.2 and carry your Act 3 signature first.',
     },
     implementation: {
       sceneId: 'scene-venue-meridian-festival',

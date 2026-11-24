@@ -15,6 +15,7 @@
  */
 
 import { ACT4_FESTIVAL_CHAPTERS, ACT4_FESTIVAL_STORY_MISSIONS } from './act4-festival.js';
+import { ACT4_ROOMS_CHAPTER, ACT4_ROOMS_STORY_MISSIONS } from './act4-rooms.js';
 
 const LINE = (speakerId, line) => ({ speakerId, line });
 const OBJECTIVE = (id, label, type, detail = '') => ({ id, label, type, detail });
@@ -36,6 +37,7 @@ export const ACT4_CHAPTERS = [
     ],
     status: 'in-production',
   },
+  ACT4_ROOMS_CHAPTER,
   ...ACT4_FESTIVAL_CHAPTERS,
 ];
 
@@ -169,6 +171,7 @@ export const ACT4_STORY_MISSIONS = [
       consequences: ['Deuce decision stored in world.story.decisions'],
     },
   },
+  ...ACT4_ROOMS_STORY_MISSIONS,
   ...ACT4_FESTIVAL_STORY_MISSIONS,
 ];
 

@@ -31,7 +31,9 @@ const ACT4_IDS = [
   'm4-03-the-letter',
   'm4-02-the-second-page',
 ];
-const PRIOR_MISSIONS = MISSIONS.filter((mission) => mission.chapterId !== 'ch-a4-01').map((mission) => mission.id);
+const PRIOR_MISSIONS = MISSIONS.filter((mission) => ['ch1-arrival', 'ch2-signal', 'ch3-room-808'].includes(mission.chapterId)).map(
+  (mission) => mission.id,
+);
 
 function saveWith({ completed = [], flags = {}, cash = 1000, reputation = 40, xp = 300 } = {}) {
   return {
@@ -42,7 +44,11 @@ function saveWith({ completed = [], flags = {}, cash = 1000, reputation = 40, xp
 }
 
 test('Act 4 chapter 4.1 is registered after Act 3 with four playable missions', () => {
-  assert.equal(ACT4_CHAPTERS.length, 2);
+  assert.equal(ACT4_CHAPTERS.length, 3);
+  assert.deepEqual(
+    ACT4_CHAPTERS.map((chapter) => chapter.id),
+    ['ch-a4-01', 'ch-a4-02', 'ch-a4-03'],
+  );
   const chapter = CHAPTERS.find((entry) => entry.id === 'ch-a4-01');
   assert.ok(chapter, 'chapter 4.1 exists');
   assert.equal(chapter.number, '4.1');

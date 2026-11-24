@@ -12,6 +12,7 @@
 import { ACT4_PLAYABLE_MISSIONS } from './act4-missions.js';
 import { awardCareerXp } from './careers.js';
 import { ACT4_FESTIVAL_PLAYABLE_MISSIONS } from './act4-festival.js';
+import { ACT4_ROOMS_PLAYABLE_MISSIONS } from './act4-rooms.js';
 
 const LINE = (speakerId, line) => ({ speakerId, line });
 
@@ -728,6 +729,8 @@ export const DAY4_MISSIONS = [
   },
   // Act 4 entry scenes share this beat engine and decision store.
   ...ACT4_PLAYABLE_MISSIONS,
+  // 4.2 turns the signature into rooms; the same beats and decision store.
+  ...ACT4_ROOMS_PLAYABLE_MISSIONS,
   // 4.3 and the seven career rooms use the same beats and decision store.
   ...ACT4_FESTIVAL_PLAYABLE_MISSIONS,
 ];

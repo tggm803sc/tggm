@@ -27,6 +27,9 @@ const PALETTES = {
   salon: { wall: '#241c1a', floor: '#2c2320', trim: '#e8c76a', light: '#ffe6b8', accent: '#d98f7a' },
   festival: { wall: '#151b1e', floor: '#242326', trim: '#ff8f5e', light: '#ffe0c2', accent: '#7cf6c9' },
   warehouse: { wall: '#1b1e20', floor: '#24282b', trim: '#8fb6c9', light: '#cfe6f2', accent: '#e0a35e' },
+  studio: { wall: '#171a1f', floor: '#20242a', trim: '#f0a35e', light: '#ffd9b0', accent: '#7cf6c9' },
+  hall: { wall: '#1f1c18', floor: '#292420', trim: '#e8c76a', light: '#ffe9c0', accent: '#8fb6c9' },
+  block: { wall: '#14171b', floor: '#212428', trim: '#c9a2ff', light: '#cfd8ff', accent: '#ff8f5e' },
 };
 
 function solid(root, colliders, w, h, d, mat, position, tag) {
@@ -297,6 +300,73 @@ export function buildInterior(venue, { settings } = {}) {
     const nowPlaying = signBoard('NOW PLAYING', 'SIDE B · LISTENING ROOM', { width: 6, height: 1.6, color: '#9fe8d8', background: '#0a1517' });
     nowPlaying.position.set(0, 3.6, -HALF_D + 0.8);
     root.add(nowPlaying);
+  } else if (venue.kind === 'studio') {
+    // Control room: console, live-room glass, meters and the empty frame.
+    solid(root, colliders, 9, 1.1, 2.2, prop('#1b1d21'), [0, 0.55, -6.1], 'console');
+    panel(root, 8.6, 0.1, 2.1, prop('#343a40', { metalness: 0.35 }), [0, 1.13, -6.1]);
+    [-2.6, 0, 2.6].forEach((x) => {
+      panel(root, 1.9, 1.15, 0.12, material('#0e1418'), [x, 2.5, -HALF_D + 0.72]);
+      panel(root, 1.5, 0.9, 0.02, emissive(palette.trim, 0.35), [x, 2.5, -HALF_D + 0.79]);
+    });
+    panel(root, 9, 3.4, 0.14, material('#9fc8e8', { transparent: true, opacity: 0.14, roughness: 0.08 }), [0, 2.2, -HALF_D + 1.05]);
+    const frame = box(1.9, 1.9, 0.12, prop('#3a3026'), [11.2, 2.6, 0.4]);
+    frame.rotation.y = Math.PI / 2;
+    root.add(frame);
+    [-2.2, 2.2].forEach((x) => {
+      const stool = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.36, 0.9, 10), prop('#292b30'));
+      stool.position.set(x, 0.45, -4.2);
+      root.add(stool);
+    });
+    solid(root, colliders, 4.4, 0.85, 1.4, prop('#26292e'), [7.4, 0.43, 3.2], 'sofa');
+    const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.09, 0.16, 12), prop('#d8d2c4'));
+    cup.position.set(1.8, 1.26, -6.1);
+    root.add(cup);
+    const studioSign = signBoard('STUDIO 808', 'CONTROL ROOM · SESSION RATE', { width: 5.6, height: 1.8, color: '#f0a35e', background: '#12161b' });
+    studioSign.position.set(0, 3.5, -HALF_D + 0.9);
+    root.add(studioSign);
+  } else if (venue.kind === 'hall') {
+    // Community hall: folding chairs, the council table, a dead projector.
+    solid(root, colliders, 9, 1.05, 1.8, prop('#2b241d'), [0, 0.52, -7.6], 'council-table');
+    panel(root, 8.6, 0.1, 1.7, prop('#463a2e'), [0, 1.08, -7.6]);
+    solid(root, colliders, 1.8, 1.2, 1.2, prop('#3a3026'), [0, 0.6, -5.6], 'podium');
+    panel(root, 1.6, 0.08, 1.1, prop('#5a4a36'), [0, 1.24, -5.6]);
+    const screen = panel(root, 8, 3.8, 0.12, material('#d8d2c4', { roughness: 0.9 }), [0, 2.9, -HALF_D + 0.72]);
+    screen.rotation.y = 0;
+    [-8, -5.4, -2.8, 2.8, 5.4, 8].forEach((x) => {
+      [-1.2, -3.2, -5.2].forEach((z) => {
+        solid(root, colliders, 0.9, 0.9, 0.9, prop('#3b2f2a'), [x, 0.45, z], 'folding-chair');
+      });
+    });
+    solid(root, colliders, 3.4, 1.05, 1.4, prop('#332c26'), [-8.4, 0.52, 2.6], 'sign-in-table');
+    panel(root, 3.2, 0.1, 1.3, prop('#4c4038'), [-8.4, 1.08, 2.6]);
+    const hallSign = signBoard('MERIDIAN HALL', 'REZONING · 7 PM', { width: 6.4, height: 1.8, color: '#e8c76a', background: '#171310' });
+    hallSign.position.set(0, 4, -HALF_D + 0.9);
+    root.add(hallSign);
+  } else if (venue.kind === 'block') {
+    // The block after the hearing: hoarding, closed diner, kerb, one car.
+    solid(root, colliders, 14, 2.7, 0.4, prop('#2a2724'), [0, 1.35, -8.3], 'hoarding');
+    [-4.6, 0, 4.6].forEach((x) => {
+      panel(root, 2.4, 1.7, 0.06, material('#c9b89a'), [x, 1.6, -8.06]);
+    });
+    solid(root, colliders, 5.2, 3.9, 0.5, prop('#1f2426'), [-9.8, 1.95, -8.05], 'closed-diner');
+    const closed = signBoard('DINER', 'CLOSED · BACK AT SEVEN', { width: 3.2, height: 1.1, color: '#f0c94a', background: '#191411' });
+    closed.position.set(-9.8, 4.3, -7.8);
+    root.add(closed);
+    solid(root, colliders, 4.2, 1.1, 1.9, prop('#2f3d4e'), [7, 0.7, -1.6], 'parked-car');
+    solid(root, colliders, 2.2, 0.7, 1.7, prop('#26303b'), [6.6, 1.5, -1.6], 'car-cabin');
+    panel(root, 12, 0.12, 1.1, prop('#3a3d40'), [-3, 0.06, 1.4]);
+    const lampPost = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.12, 4.2, 8), prop('#3a3f46', { metalness: 0.6 }));
+    lampPost.position.set(-10.8, 2.1, 2.2);
+    root.add(lampPost);
+    const lampHead = new THREE.Mesh(new THREE.SphereGeometry(0.26, 12, 10), emissive(palette.light, 0.8));
+    lampHead.position.set(-10.8, 4.2, 2.2);
+    root.add(lampHead);
+    const poster = signBoard('MERIDIAN SOUND', 'THE POSTER FROM ACT 1', { width: 2.6, height: 3.4, color: '#ff8f5e', background: '#15110f' });
+    poster.position.set(5.2, 1.9, -8.02);
+    root.add(poster);
+    const blockSign = signBoard('THE BLOCK', 'OLD MERIDIAN · AFTER THE HEARING', { width: 6.4, height: 1.8, color: '#c9a2ff', background: '#111318' });
+    blockSign.position.set(0, 4.4, -HALF_D + 0.9);
+    root.add(blockSign);
   } else {
     // Vault lounge: sofas, host desk, bar, chandelier.
     solid(root, colliders, 8, 1.05, 2, prop('#1b1b25'), [0, 0.52, -6.3], 'host-desk');

@@ -30,8 +30,8 @@ import { activityAt, NPC_STATE } from '../src/world/npc-ai.js';
 
 const colliders = districtColliders();
 
-test('eleven businesses are enterable, and each has a matching landmark and building', () => {
-  assert.equal(VENUES.length, 11);
+test('fourteen businesses are enterable, and each has a matching landmark and building', () => {
+  assert.equal(VENUES.length, 14);
   for (const venue of VENUES) {
     const landmark = DISTRICT_LANDMARKS.find((entry) => entry.id === venue.id);
     assert.ok(landmark, `${venue.id} has no landmark`);

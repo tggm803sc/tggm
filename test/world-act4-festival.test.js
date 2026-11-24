@@ -46,7 +46,7 @@ function saveWith({ completed = [], flags = {}, careerId = 'artist', decisions =
 const opened = (careerId = 'artist', extra = {}) =>
   saveWith({
     careerId,
-    completed: ['m4-02-the-second-page', FESTIVAL],
+    completed: ['m4-02-the-second-page', 'm4-09-the-block', FESTIVAL],
     flags: { 'signature-own': true, 'festival-open': true },
     ...extra,
   });
@@ -116,7 +116,7 @@ test('the festival and career gates refuse a start without touching the save', (
   const before = JSON.parse(JSON.stringify(fresh));
   const festivalRefused = startMission(fresh, FESTIVAL, MISSIONS);
   assert.equal(festivalRefused.ok, false);
-  assert.match(festivalRefused.reason, /Second Page/);
+  assert.match(festivalRefused.reason, /The Block/);
   assert.deepEqual(fresh, before);
 
   const artist = opened('artist');
@@ -127,14 +127,25 @@ test('the festival and career gates refuse a start without touching the save', (
   assert.deepEqual(artist, beforeCareer);
 });
 
-test('the festival opens only after Act 4.1, the signature and its completion flag', () => {
+test('the festival opens only after Act 4.2, the signature and its completion flag', () => {
   const fresh = saveWith();
   const closed = missionAvailable(fresh, missionById(FESTIVAL));
   assert.equal(closed.available, false);
-  assert.match(closed.reason, /Second Page/);
+  assert.match(closed.reason, /The Block/);
+
+  // Act 4.1 alone is not enough: 4.2 is the chapter that opens the site.
+  const act41 = saveWith({ completed: ['m4-02-the-second-page'], flags: { 'signature-own': true } });
+  assert.equal(missionAvailable(act41, missionById(FESTIVAL)).available, false);
+  assert.match(missionAvailable(act41, missionById(FESTIVAL)).reason, /The Block/);
+
+  // 4.2 without a signature is still short of the Act 4 position.
+  const unsigned = saveWith({ completed: ['m4-09-the-block'] });
+  const locked = missionAvailable(unsigned, missionById(FESTIVAL));
+  assert.equal(locked.available, false);
+  assert.deepEqual(locked.requiresFlags, ['signature-own', 'signature-share', 'signature-sell']);
 
   const signed = saveWith({
-    completed: ['m4-02-the-second-page'],
+    completed: ['m4-09-the-block'],
     flags: { 'signature-own': true },
   });
   assert.equal(missionAvailable(signed, missionById(FESTIVAL)).available, true);

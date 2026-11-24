@@ -145,6 +145,51 @@ export const VENUE_ACTIVITY_SCRIPTS = {
       { id: 'crowd', label: 'Give them the one they came for' },
     ],
   },
+  'studio-808': {
+    kind: 'dialogue',
+    action: 'session',
+    lines: [
+      { speakerId: 'maya-osei', line: 'The console is warm and the room is booked by the hour. Start with the kick.' },
+      { speakerId: null, line: 'One take. If it is not honest, we cut it again.' },
+      { speakerId: 'maya-osei', line: 'Good. The room stays a room, and the take stays yours.' },
+    ],
+    prompt: 'How do you cut the session?',
+    options: [
+      { id: 'kick', label: 'Start with the kick' },
+      { id: 'voice', label: 'Start with the voice' },
+      { id: 'room', label: 'Record the room first' },
+    ],
+  },
+  'meridian-hall': {
+    kind: 'dialogue',
+    action: 'speak',
+    lines: [
+      { speakerId: 'marisol-vega', line: 'Three minutes, and the projector will die halfway through.' },
+      { speakerId: 'nadine-rowe', line: 'Say the hall. It has a name. They keep taking the name off it.' },
+      { speakerId: 'marisol-vega', line: 'That was the shortest speech of the night, and the only one the clerk wrote down.' },
+    ],
+    prompt: 'How do you use the three minutes?',
+    options: [
+      { id: 'name', label: 'Say the hall’s name' },
+      { id: 'numbers', label: 'Read the numbers' },
+      { id: 'time', label: 'Give the time back' },
+    ],
+  },
+  'meridian-block': {
+    kind: 'dialogue',
+    action: 'walk',
+    lines: [
+      { speakerId: 'keon-mercer', line: 'You can walk it. It is two streets and a closed diner.' },
+      { speakerId: 'nia-bellamy', line: 'Walk it after the streetlights, when the radio from the window is the only light.' },
+      { speakerId: 'keon-mercer', line: 'That is the block. Nobody has to tell you what it costs.' },
+    ],
+    prompt: 'What do you look for on the walk?',
+    options: [
+      { id: 'hall', label: 'The dark hall' },
+      { id: 'poster', label: 'The Act 1 poster' },
+      { id: 'kerb', label: 'The kerb where they stood' },
+    ],
+  },
   'nadine-salon': {
     kind: 'dialogue',
     action: 'appointment',

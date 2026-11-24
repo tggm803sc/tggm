@@ -1,0 +1,92 @@
+{
+  "milestone": "Act 4.2 — Rooms of Your Own",
+  "date": "2026-11-24",
+  "branch": "tgg-world/phase-3",
+  "baseCommit": "745fb54",
+  "summary": "Act 4.2 is real playable runtime content: five chained scenes at Harborline, The Vault, Studio 808, the Meridian Community Hall and the block. The chapter now sits between 4.1 and the festival; the festival requires the last 4.2 scene as well as the Act 3 signature.",
+  "implemented": [
+    "Chapter ch-a4-02 (4.2) with five story missions and five beat-driven runtime missions",
+    "m4-05-the-four-folders at Harborline with Ade and four folder choices",
+    "m4-06-the-thursday at The Vault with Rome and three room answers",
+    "m4-07-the-room-rate at Studio 808 with Maya and three room offers",
+    "m4-08-three-minutes at the Meridian Community Hall with Marisol, Nadine and three hearing answers",
+    "m4-09-the-block at the block set with Keon, Nia and three answers",
+    "Three new enterable venues: studio-808, meridian-hall and meridian-block, each with a host, interior geometry, colliders, exit, activity ring, shift ring, daily outcome and activity dialogue script",
+    "Street landmarks and storefront buildings for Studio 808, the community hall and the block",
+    "Fifteen new objective events in the mission state machine",
+    "Five scene mappings in the playable session",
+    "One consequence flag per answer, written through the existing decision store",
+    "Conditional 4.2 dialogue that reads earlier decisions and flags (harborline-signed, harborline-control, hall-press, hall-sold, m4-02-the-second-page)",
+    "Festival prerequisite changed from m4-02-the-second-page to m4-09-the-block"
+  ],
+  "preserved": [
+    "Gate 9 call and cargo-before-Maya progression",
+    "Signature gate for Act 4",
+    "Separate per-page festival decision records and their flags",
+    "Legacy-save festival replay guard",
+    "One-time mission rewards and replay safety",
+    "Seven career chapters and their career XP awards (4.2 pays no career XP)"
+  ],
+  "browserTested": {
+    "environment": "Cloud browser, production build served by vite preview on port 3000, existing slot-1 save 'Batch Four' (20 missions, festival and finale already complete)",
+    "observations": [
+      "Main menu renders Chapter 4.2 'Rooms of Your Own' with five scenes: 4.2.1 The Four Folders shows Play; 4.2.2–4.2.5 show Locked",
+      "Footer reports 31 playable missions",
+      "Starting 4.2.1 enters scene-venue-harborline with mission HUD objectives 'Open the four folders', 'Hear Ade do the arithmetic' and 'Choose a folder'",
+      "Ade spawns as the booked host once the room clock is in opening hours; the interact prompt reads 'Press E to open the four folders'",
+      "The dialogue overlay shows Ade's new line: 'You signed with yourself, so you can afford one of these. Not two.'",
+      "Clicking Continue through the first dialogue advances the live objective from a42-four-folders to a42-ade-math",
+      "Diagnostic scene entry (QA debugEnterVenue, not navigation acceptance) built studio-808 with Maya, meridian-hall with Nadine and meridian-block with Keon and Nia; each reported live colliders, two map markers and a foot-mode spawn",
+      "Continuing from the menu after the diagnostic session loads the game normally and shows no save mutation from the unfinished 4.2 run"
+    ],
+    "notClaimed": [
+      "Ordinary walking, collision and venue-entry acceptance in the three new rooms",
+      "Completing 4.2.1 beats 2 and 3 through the browser UI (the run was positioned with QA teleport and stopped after beat 1)",
+      "The remaining four 4.2 scenes in the browser"
+    ]
+  },
+  "independentlyVerified": [
+    "npm test: 849 tests, 849 passed, 0 failed",
+    "npm run build: exit 0, production bundle built in 8.46s",
+    "New suite test/world-act4-rooms.test.js: 8 tests, 0 failed",
+    "Chapter order is 4.1 → 4.2 → 4.3 and chapter missionIds equal the story catalogue",
+    "Every 4.2 objective maps to a mission event and a beat, and every beat's offered choices equal the mission's branch table",
+    "Each 4.2 scene completes through the mission state machine and reports its decision on the completion card",
+    "A fresh save refuses every 4.2 scene without mutating the save; the chain opens one scene at a time and then opens the festival",
+    "Act 4.1 alone no longer opens the festival; 4.2 plus the signature does",
+    "Each 4.2 answer writes its own flag once, removes the replaced flag on replay, and pays no cash, reputation, XP or career XP twice",
+    "A completed 4.2 mission replays without paying mission rewards twice, including across a JSON reload",
+    "The three new venues have matching landmarks, storefront buildings, walkable street doors, activity scripts and once-per-day payouts"
+  ],
+  "blocked": [],
+  "notTested": [
+    "Full ordinary-control navigation and collision acceptance for the airport, cargo route, Studio 808, Act 4.1 venues and the festival (carried over from the previous batch)",
+    "The six careers other than artist through the real creation flow (carried over)",
+    "Act 4.4 and 4.5, which remain unimplemented",
+    "A fresh Gate 9 → 4.1 → 4.2 → festival end-to-end browser run; this batch verifies the new chapter boundaries and runtime scenes by tests plus the 4.2.1 browser start"
+  ],
+  "limitations": [
+    "QA teleport and debugEnterVenue were used for browser positioning and scene diagnostics. They are not player-navigation or venue-entry acceptance.",
+    "The 4.2 browser run advanced only the first of three beats before the diagnostic session was stopped; the state machine completion of all five scenes is covered by tests, not by a browser playthrough.",
+    "The browser diagnostic session returned to the main menu after a console-issued mission restart; continuing from the menu worked normally and is not recorded as a product defect."
+  ],
+  "files": [
+    "src/world/act4-rooms.js",
+    "src/world/act4-missions.js",
+    "src/world/act4-festival.js",
+    "src/world/day4-missions.js",
+    "src/world/mission-state.js",
+    "src/world/venues.js",
+    "src/world/venue-activities.js",
+    "src/world/data/district.js",
+    "src/world/game/interiors.js",
+    "src/world/game/session.js",
+    "test/world-act4-rooms.test.js",
+    "test/world-act4-festival.test.js",
+    "test/world-act4.test.js",
+    "test/world-venues.test.js",
+    "test/world-city-expansion.test.js",
+    "test/world-day4.test.js",
+    "test/world-production.test.js"
+  ]
+}

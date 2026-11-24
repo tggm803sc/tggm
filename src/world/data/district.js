@@ -41,8 +41,8 @@ export const DISTRICT_BUILDINGS = [
     d: 24,
     height: 13,
     style: 'brick',
-    storefront: false,
-    landmarkId: null,
+    storefront: true,
+    landmarkId: 'studio-808',
   },
   { id: 'neon-room', name: 'The Neon Room', x: 40, z: -61, w: 34, d: 46, height: 15, style: 'venue', storefront: true, landmarkId: 'neon-room' },
   { id: 'the-current', name: '91.7 The Current', x: -40, z: -61, w: 34, d: 46, height: 27, style: 'radio', storefront: true, landmarkId: 'the-current' },
@@ -59,6 +59,8 @@ export const DISTRICT_BUILDINGS = [
   { id: 'north-lofts', name: 'North Lofts', x: 124, z: 105, w: 36, d: 46, height: 35, style: 'deco', storefront: true, landmarkId: 'crown-records' },
   { id: 'meridian-festival', name: 'Meridian Festival', x: -48, z: 180, w: 60, d: 36, height: 11, style: 'venue', storefront: true, landmarkId: 'meridian-festival' },
   { id: 'south-lot', name: 'Park & Ride', x: 40, z: -132, w: 34, d: 20, height: 0, style: 'lot', storefront: false },
+  { id: 'meridian-hall', name: 'Meridian Community Hall', x: -96, z: 105, w: 20, d: 46, height: 10, style: 'brick', storefront: true, landmarkId: 'meridian-hall' },
+  { id: 'meridian-block', name: 'The Block', x: -112, z: 180, w: 40, d: 36, height: 9, style: 'brick', storefront: true, landmarkId: 'meridian-block' },
 ];
 
 /**
@@ -175,6 +177,36 @@ export const DISTRICT_LANDMARKS = [
     z: 105,
     entrance: { x: -72, z: 136 },
     marker: '#e8c76a',
+  },
+  {
+    id: 'studio-808',
+    name: 'Studio 808',
+    kind: 'venue',
+    opportunity: 'Studio Row · control room · the room is not for sale',
+    x: -124,
+    z: -132,
+    entrance: { x: -124, z: -115 },
+    marker: '#f0a35e',
+  },
+  {
+    id: 'meridian-hall',
+    name: 'Meridian Community Hall',
+    kind: 'venue',
+    opportunity: 'Old Meridian · rezoning hearing · three minutes at the mic',
+    x: -96,
+    z: 105,
+    entrance: { x: -96, z: 133 },
+    marker: '#e8c76a',
+  },
+  {
+    id: 'meridian-block',
+    name: 'The Block',
+    kind: 'venue',
+    opportunity: 'Old Meridian · hoarding, kerb and the poster from Act 1',
+    x: -112,
+    z: 180,
+    entrance: { x: -112, z: 158 },
+    marker: '#c9a2ff',
   },
 ];
 
