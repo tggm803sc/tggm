@@ -6,6 +6,7 @@
  * also contributes a collider, so what the player sees is what stops the van.
  */
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { box, material, objectiveRing, signBoard } from './meshes.js';
 import {
   DISTRICT_BUILDINGS,
@@ -143,14 +144,38 @@ function roadDecal(width, length, x, z, { color = '#d8d2bf', opacity = 0.75 } = 
 }
 
 function crosswalk(x, z, orientation = 'z') {
-  const group = new THREE.Group();
+  const stripes = [];
   for (let i = -3; i <= 3; i += 1) {
-    const stripe = orientation === 'z'
-      ? roadDecal(0.55, 3.6, x + i * 1.35, z, { color: '#e6e2d6', opacity: 0.82 })
-      : roadDecal(3.6, 0.55, x, z + i * 1.35, { color: '#e6e2d6', opacity: 0.82 });
-    group.add(stripe);
+    stripes.push(
+      orientation === 'z'
+        ? roadDecal(0.55, 3.6, x + i * 1.35, z, { color: '#e6e2d6', opacity: 0.82 })
+        : roadDecal(3.6, 0.55, x, z + i * 1.35, { color: '#e6e2d6', opacity: 0.82 }),
+    );
   }
-  return group;
+  return stripes;
+}
+
+/**
+ * Batch coplanar road paint by colour/opacity. The lines keep their exact
+ * transforms and material values; only the number of draw calls changes.
+ * These are the most numerous objects in Midtown, so this is the cheap win
+ * before touching buildings, NPCs or lights.
+ */
+export function mergeRoadPaint(meshes = []) {
+  const batches = new Map();
+  meshes.forEach((mesh) => {
+    const color = mesh.material?.color?.getHexString?.() || 'ffffff';
+    const key = `${color}:${mesh.material?.opacity ?? 1}`;
+    if (!batches.has(key)) batches.set(key, { material: mesh.material, geometries: [] });
+    mesh.updateMatrix();
+    batches.get(key).geometries.push(mesh.geometry.clone().applyMatrix4(mesh.matrix));
+    mesh.geometry.dispose();
+  });
+  return [...batches.values()].map(({ material: source, geometries }) => {
+    const merged = mergeGeometries(geometries, false);
+    geometries.forEach((geometry) => geometry.dispose());
+    return new THREE.Mesh(merged, source);
+  });
 }
 
 function streetlight({ x, z, face = 0 }, withLight = false) {
@@ -517,24 +542,27 @@ export function buildDistrict({ settings = { propDensity: 1 } } = {}) {
   root.add(sidewalk(4.5, 358, -84.25, 27));
   root.add(sidewalk(4.5, 358, 84.25, 27));
 
-  // Lane paint: dashed centre lines and solid lane edges.
+  // Lane paint: dashed centre lines, solid lane edges and crosswalks. They are
+  // collected and merged into one mesh per paint material below.
+  const lanePaint = [];
   for (let z = -132; z < 196; z += 14) {
-    root.add(roadDecal(0.34, 6, 0, z, { color: '#d8c98a', opacity: 0.62 }));
-    root.add(roadDecal(0.16, 6, 6.2, z + 3, { color: '#cfd6dd', opacity: 0.28 }));
-    root.add(roadDecal(0.16, 6, -6.2, z + 3, { color: '#cfd6dd', opacity: 0.28 }));
+    lanePaint.push(roadDecal(0.34, 6, 0, z, { color: '#d8c98a', opacity: 0.62 }));
+    lanePaint.push(roadDecal(0.16, 6, 6.2, z + 3, { color: '#cfd6dd', opacity: 0.28 }));
+    lanePaint.push(roadDecal(0.16, 6, -6.2, z + 3, { color: '#cfd6dd', opacity: 0.28 }));
   }
   [ -96, -18, 64, 146 ].forEach((z) => {
     for (let x = -132; x < 140; x += 14) {
       if (Math.abs(x) < 16 || Math.abs(x + 92) < 12 || Math.abs(x - 92) < 12) continue;
-      root.add(roadDecal(6, 0.3, x, z, { color: '#d8c98a', opacity: 0.55 }));
+      lanePaint.push(roadDecal(6, 0.3, x, z, { color: '#d8c98a', opacity: 0.55 }));
     }
   });
 
   INTERSECTIONS.forEach((intersection) => {
-    root.add(crosswalk(intersection.x + 14, intersection.z, 'z'));
-    root.add(crosswalk(intersection.x - 14, intersection.z, 'z'));
-    root.add(crosswalk(intersection.x, intersection.z + 11, 'x'));
+    lanePaint.push(...crosswalk(intersection.x + 14, intersection.z, 'z'));
+    lanePaint.push(...crosswalk(intersection.x - 14, intersection.z, 'z'));
+    lanePaint.push(...crosswalk(intersection.x, intersection.z + 11, 'x'));
   });
+  mergeRoadPaint(lanePaint).forEach((batch) => root.add(batch));
 
   // Buildings, colliders and landmark dressing.
   DISTRICT_BUILDINGS.forEach((building) => {

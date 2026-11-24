@@ -15,6 +15,7 @@ import assert from 'node:assert/strict';
 import {
   ACT4_CAREER_CHAPTERS,
   ACT4_CAREER_MISSION_IDS,
+  ACT4_CAREER_XP_GATE,
   ACT4_FESTIVAL_CHAPTERS,
   ACT4_FESTIVAL_PLAYABLE_MISSIONS,
   ACT4_FESTIVAL_STORY_MISSIONS,
@@ -46,6 +47,7 @@ function saveWith({ completed = [], flags = {}, careerId = 'artist', decisions =
 const opened = (careerId = 'artist', extra = {}) =>
   saveWith({
     careerId,
+    careerXp: ACT4_CAREER_XP_GATE,
     completed: ['m4-02-the-second-page', 'm4-09-the-block', FESTIVAL],
     flags: { 'signature-own': true, 'festival-open': true },
     ...extra,
@@ -165,6 +167,24 @@ test('the festival opens only after Act 4.2, the signature and its completion fl
   assert.deepEqual(replay.save.progress.missionsCompleted, finished.save.progress.missionsCompleted);
 });
 
+test('every career room needs its first earned rank, not just the career at creation', () => {
+  ACT4_CAREER_CHAPTERS.forEach((career) => {
+    const underworked = opened(career.careerId, { careerXp: ACT4_CAREER_XP_GATE - 1 });
+    const locked = missionAvailable(underworked, missionById(career.missionId));
+    assert.equal(locked.available, false, `${career.careerId} is not open at the gate minus one`);
+    assert.equal(locked.requiresCareerXp, ACT4_CAREER_XP_GATE);
+    assert.equal(locked.careerXp, ACT4_CAREER_XP_GATE - 1);
+    assert.match(locked.reason, /career XP/);
+
+    const earned = opened(career.careerId, { careerXp: ACT4_CAREER_XP_GATE });
+    assert.equal(
+      missionAvailable(earned, missionById(career.missionId)).available,
+      true,
+      `${career.careerId} opens at the gate`,
+    );
+  });
+});
+
 test('each career room accepts its own career and rejects the other six', () => {
   const save = opened('producer');
   ACT4_CAREER_CHAPTERS.forEach((career) => {
@@ -186,7 +206,7 @@ test('a career decision writes its flag and career XP once, and switches flags o
   assert.equal(first.world.story.flags['festival-independent-bill'], true);
   assert.equal(first.world.story.decisions['m4-21-artist-headline'].paid, true);
   assert.deepEqual(first.world.story.decisions['m4-21-artist-headline'].flags, ['festival-independent-bill']);
-  assert.equal(first.world.career.xp, 120);
+  assert.equal(first.world.career.xp, before.world.career.xp + 120);
   assert.equal(first.profile.cash, before.profile.cash, 'this answer pays reputation, not cash');
   assert.equal(first.profile.reputation, before.profile.reputation + 6);
 

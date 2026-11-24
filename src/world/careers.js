@@ -19,6 +19,9 @@ import { isVenueOpen, venueById } from './venues.js';
 
 const RANK = (name, xp, pay, perk, requires = null) => ({ name, xp, pay, perk, requires });
 
+/** The first earned rank opens the career's Act 4 festival room. */
+export const CAREER_FESTIVAL_XP = 120;
+
 /**
  * What a story flag is still worth at work. `pay` is a fraction of the rank's
  * pay added (or taken away); `xp` is flat career XP per day of work.

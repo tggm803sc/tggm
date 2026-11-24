@@ -14,6 +14,8 @@
  * opening plus any one career chapter, so one playthrough sees one career room.
  */
 
+import { CAREER_FESTIVAL_XP } from './careers.js';
+
 const LINE = (speakerId, line, when = null) => ({ speakerId, line, ...(when ? { when } : {}) });
 const OBJECTIVE = (id, label, type, detail = '') => ({ id, label, type, detail });
 
@@ -117,9 +119,14 @@ export const ACT4_CAREER_MISSION_IDS = ACT4_CAREER_CHAPTERS.map((entry) => entry
 
 const CAREER = Object.fromEntries(ACT4_CAREER_CHAPTERS.map((entry) => [entry.careerId, entry]));
 
+/** The first earned rank on every ladder. Career work, not story choice, opens the room. */
+export const ACT4_CAREER_XP_GATE = CAREER_FESTIVAL_XP;
+
 const careerGate = (careerId) => ({
   careerId,
+  careerXp: ACT4_CAREER_XP_GATE,
   flags: ['festival-open'],
+  careerHint: `Earn ${ACT4_CAREER_XP_GATE} ${CAREER[careerId].label} career XP to open this room.`,
   hint: `This chapter belongs to the ${CAREER[careerId].label} career.`,
 });
 

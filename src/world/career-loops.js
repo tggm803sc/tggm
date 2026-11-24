@@ -11,7 +11,7 @@
  * - a closed room, missed choice or unapproved set records a failure without
  *   career rewards. The venue's own payout rules remain untouched.
  */
-import { applyCareerRewards, readCareer, rankFor, readFlags } from './careers.js';
+import { CAREER_FESTIVAL_XP, applyCareerRewards, readCareer, rankFor, readFlags } from './careers.js';
 import { isVenueOpen, venueById } from './venues.js';
 
 const gig = (seed) => ({
@@ -474,6 +474,9 @@ export function careerLoopView(save, { hour, day } = {}) {
     percent,
     completedCount: doneCount,
     total: loop.activities.length,
+    festivalUnlockXp: CAREER_FESTIVAL_XP,
+    festivalReady: career.xp >= CAREER_FESTIVAL_XP,
+    festivalMissingXp: Math.max(0, CAREER_FESTIVAL_XP - career.xp),
     activities,
     milestones: loop.milestones.map((entry) => ({ ...entry, claimed: claimed.has(entry.id), unlocked: doneCount >= entry.at })),
     unlocks: Array.isArray(raw.unlocks) ? raw.unlocks.slice(-8) : [],

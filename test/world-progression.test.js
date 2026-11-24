@@ -27,6 +27,7 @@ import {
   startMission,
 } from '../src/world/progression.js';
 import { GATE9_ACCEPT, GATE9_DEFER, decideGate9, gate9DecisionPending } from '../src/world/gate9-call.js';
+import { applyCareerActivity, careerLoop } from '../src/world/career-loops.js';
 
 function memoryStorage() {
   const map = new Map();
@@ -59,6 +60,22 @@ function complete(save, missionId) {
   return applied.save;
 }
 
+/** Earn the career's first rank through its three real gigs, using the same rules as play. */
+function earnFirstRank(save, careerId) {
+  let next = save;
+  careerLoop(careerId).activities.forEach((entry, index) => {
+    const result = applyCareerActivity(next, {
+      venueId: entry.venueId,
+      action: entry.action,
+      day: index + 1,
+      success: true,
+    });
+    assert.ok(result, `${careerId} gig ${index + 1} earns through the real career loop`);
+    next = result.save;
+  });
+  return next;
+}
+
 test('a new career can only start the opening mission', () => {
   const save = freshSave();
   const open = MISSIONS.filter((mission) => missionAvailable(save, mission).available).map((mission) => mission.id);
@@ -76,7 +93,7 @@ test('a new career can only start the opening mission', () => {
 });
 
 test('the mainline opens one mission at a time through the producer career room and finale', () => {
-  let save = freshSave();
+  let save = earnFirstRank(freshSave(), 'producer');
   // The seven career rooms are alternatives. Follow the save's producer branch;
   // the other six are asserted closed below.
   // 4.4 is optional and sits outside the spine: it opens from the festival and

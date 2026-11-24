@@ -104,6 +104,22 @@ export function missionAvailable(save, mission, missions = MISSIONS) {
           requiresCareer: mission.requires.careerId,
         };
       }
+      // A career room is earned by working the career, not merely by picking it
+      // at creation. This is the same career XP block the venue gigs award; no
+      // second ladder or hidden currency is involved.
+      const requiredCareerXp = Math.max(0, Number(mission.requires.careerXp) || 0);
+      const earnedCareerXp = Math.max(0, Number(save?.world?.career?.xp) || 0);
+      if (earnedCareerXp < requiredCareerXp) {
+        return {
+          available: false,
+          reason: mission.requires.careerHint || `Earn ${requiredCareerXp} career XP first.`,
+          prerequisites,
+          blockedBy: null,
+          requiresCareer: mission.requires.careerId,
+          requiresCareerXp: requiredCareerXp,
+          careerXp: earnedCareerXp,
+        };
+      }
     }
     // A chapter can additionally require a story position (Act 4 needs the
     // signature from Act 3). Any one of the listed flags satisfies it.

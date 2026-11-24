@@ -110,6 +110,11 @@ test('each career unlocks and completes three gigs with cash, XP, reputation and
       assert.equal(after.milestones.filter((item) => item.claimed).length, index + 1);
     }
 
+    const finished = careerLoopView(save, { hour: 23, day: 3 });
+    assert.equal(finished.festivalUnlockXp, 120);
+    assert.equal(finished.festivalReady, true, `${career.id} earns its festival room through its own gigs`);
+    assert.equal(finished.festivalMissingXp, 0);
+
     const expectedCash = startCash
       + loop.activities.reduce((sum, entry) => sum + entry.bonusCash, 0)
       + loop.milestones.reduce((sum, entry) => sum + entry.rewardCash, 0);
@@ -121,6 +126,28 @@ test('each career unlocks and completes three gigs with cash, XP, reputation and
     assert.equal(save.world.career.milestones.length, 3);
     assert.equal(save.world.career.unlocks.length, 3);
     assert.equal(save.world.career.lastOutcome.kind, 'success');
+  }
+});
+
+test('every career’s completed ladder survives a save round trip intact', () => {
+  for (const career of CAREERS) {
+    let save = baseSave(career.id);
+    const loop = careerLoop(career.id);
+    loop.activities.forEach((entry, index) => {
+      const result = applyCareerActivity(save, { venueId: entry.venueId, action: entry.action, day: index + 1, success: true });
+      assert.ok(result, `${career.id} records gig ${index + 1}`);
+      save = result.save;
+      save = { ...save, world: { ...save.world, day: index + 1 } };
+    });
+
+    const store = memoryStore();
+    assert.ok(writeSave(save, store).ok);
+    const loaded = readSaveSlots(store).saves[0];
+    assert.deepEqual(loaded.world.career, save.world.career, `${career.id} career block reloads identically`);
+    assert.equal(loaded.profile.cash, save.profile.cash, `${career.id} cash reloads`);
+    assert.equal(loaded.profile.reputation, save.profile.reputation, `${career.id} reputation reloads`);
+    assert.equal(loaded.profile.xp, save.profile.xp, `${career.id} global XP reloads`);
+    assert.equal(loaded.progress.level, save.progress.level, `${career.id} level reloads`);
   }
 });
 
@@ -209,5 +236,7 @@ test('career loop view exposes people, places, outcomes and progress', () => {
   assert.equal(view.activities[1].unlocked, false);
   assert.equal(view.activities[1].status, 'locked');
   assert.equal(view.milestones[0].unlocked, false);
+  assert.equal(view.festivalReady, false);
+  assert.equal(view.festivalMissingXp, 120);
   assert.equal(view.lastOutcome, null);
 });

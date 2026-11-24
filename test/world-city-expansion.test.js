@@ -5,6 +5,7 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import * as THREE from 'three';
 
 import {
   DISTRICT_BOUNDS,
@@ -26,6 +27,7 @@ import {
   venueHoursLabel,
 } from '../src/world/venues.js';
 import { adaptiveQuality, PERFORMANCE_PROFILES } from '../src/world/game/engine.js';
+import { mergeRoadPaint } from '../src/world/game/city.js';
 import { activityAt, NPC_STATE } from '../src/world/npc-ai.js';
 
 const colliders = districtColliders();
@@ -118,6 +120,30 @@ test('the avenue neon plan is placed inside the district and points at real room
   assert.match(labels, /CROWN/);
   assert.match(labels, /HARBORLINE/);
   assert.match(labels, /DEPOT/);
+});
+
+test('road paint merges by material without moving a single marking', () => {
+  const yellow = new THREE.MeshBasicMaterial({ color: '#d8c98a', transparent: true, opacity: 0.6 });
+  const white = new THREE.MeshBasicMaterial({ color: '#cfd6dd', transparent: true, opacity: 0.3 });
+  const marks = [];
+  for (let i = 0; i < 12; i += 1) {
+    const mark = new THREE.Mesh(new THREE.PlaneGeometry(0.4, 6), i % 3 ? yellow : white);
+    mark.rotation.x = -Math.PI / 2;
+    mark.position.set(i * 2, 0.035, -i * 4);
+    marks.push(mark);
+  }
+
+  const batches = mergeRoadPaint(marks);
+  assert.equal(batches.length, 2, 'one draw per paint material');
+  const totals = batches.reduce((sum, batch) => sum + batch.geometry.attributes.position.count, 0);
+  assert.equal(totals, 12 * 4, 'every plane survives the merge');
+  batches.forEach((batch) => {
+    batch.geometry.computeBoundingBox();
+    assert.ok(batch.geometry.boundingBox.min.x < batch.geometry.boundingBox.max.x);
+    assert.ok(batch.geometry.boundingBox.min.z < batch.geometry.boundingBox.max.z);
+  });
+  assert.ok(batches.some((batch) => batch.material === white));
+  assert.ok(batches.some((batch) => batch.material === yellow));
 });
 
 test('adaptive quality lowers resolution and draw distance only under load', () => {

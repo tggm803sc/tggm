@@ -600,6 +600,12 @@ function renderJobs({ data, act, nav }) {
           : null,
         h('span', { class: 'w-phone-sub w-career-side-head', text: 'Milestones and unlocks' }),
         milestonesRow,
+        h('span', {
+          class: `w-phone-sub ${loop.festivalReady ? 'w-career-leverage' : 'w-career-blocked'}`,
+          text: loop.festivalReady
+            ? `Festival room earned · ${loop.festivalUnlockXp} career XP`
+            : `Festival room locked · ${loop.festivalMissingXp} more career XP`,
+        }),
         loop.unlocks.length ? h('span', { class: 'w-phone-sub', text: `Unlocked: ${loop.unlocks.at(-1)}` }) : null,
       ),
     );
