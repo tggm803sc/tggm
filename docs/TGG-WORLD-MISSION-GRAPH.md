@@ -2,9 +2,9 @@
 
 **Status:** design document + machine-readable graph. **No runtime file changed.**
 **Scope:** the 13 existing missions, the three runtime chapters, Act 1's five chapters, the seven career ladders and their Act 3/4 chapters, and the proposed Act 3.6 → Act 5 chain.
-**Machine-readable twin:** [`docs/TGG-WORLD-MISSION-GRAPH.json`](TGG-WORLD-MISSION-GRAPH.json) — 13 mission nodes, 18 chapter nodes (3 runtime, 5 Act 1, 10 proposed), 7 ladders, 14 career chapters, 5 asset nodes, 65 edges, 14 conflicts.
+**Machine-readable twin:** [`docs/TGG-WORLD-MISSION-GRAPH.json`](TGG-WORLD-MISSION-GRAPH.json) — 13 mission nodes, 18 chapter nodes (3 runtime, 5 Act 1, 10 proposed), 7 ladders, 14 career chapters, 5 asset nodes, 72 edges, 14 conflicts.
 **Purpose:** make prerequisite conflicts visible *before* Act 4 is written, so Act 4 does not inherit an order nobody chose.
-**Act 4 readiness:** **not ready.** Four decisions in §7 must be taken first; three of them are structural, not editorial.
+**Decisions:** D1–D5 are **accepted** and recorded in §7. Act 4 is written against this contract in [`docs/TGG-WORLD-ACT4-SCREENPLAY.md`](TGG-WORLD-ACT4-SCREENPLAY.md). D6 stays open for Act 5.
 
 ---
 
@@ -342,9 +342,9 @@ m3-04 Signature ──▶ ch-a3-06 After the Pen ──▶ ch-a4-01 The Price of
 | `ch-a3-06` | After the Pen | `m3-04` | none named | Act 4, `cc-a3-*` |
 | `ch-a4-01` | The Price of a Name | `ch-a3-06` | none named in the bible | 4.2, career chapter |
 | `ch-a4-02` | Rooms of Your Own | 4.1 | none named (career document puts property flags in its own chapter) | 4.3, 4.4 |
-| `ch-a4-03` | The Meridian Festival | 4.2 | `festival-stake` (bible) **or** `festival-*` (career doc) | 4.5 |
+| `ch-a4-03` | The Meridian Festival | 4.2 | `festival-crown` / `-independent` / `-split` + `festival-stake` (D5) | 4.5 |
 | `ch-a4-04` | The Long Straight | 4.2 + `flats-clean`/`flats-card` | `dre-cover` / `dre-exposed` | optional; feeds 5.1 |
-| `ch-a4-05` | The Offer | 4.3 | `catalog-stance` | Act 5 |
+| `ch-a4-05` | The Offer | 4.3 | `catalog-crown` / `-collective` / `-ade` / `-masters` (D5) | Act 5 |
 
 ### 5.2 Act 5
 
@@ -400,7 +400,7 @@ Act 4 must hand Act 5: `festival-stake` or its replacement, `catalog-stance`, `d
 
 **Effect.** Every implemented mission is playable from a new save. Act 4 and Act 5 would be playable on day one, and the whole dependency graph would be decorative. `districtsUnlocked` has the same problem: written at `save.js:169`, read nowhere.
 
-**Resolution.** Decision D1 (§7). Minimum viable: one `missionAvailable(save, mission)` helper derived from `missionsCompleted` + chapter/order, used by menu, phone and Auto-Route. No save-format change.
+**Resolution — settled as D1-B (§7).** One `missionAvailable(save, mission)` helper derived from `missionsCompleted` + chapter/order, used by the story menu, the phone, Auto-Route **and the mission-start path** (not just hidden in the UI). No save-format change. Not implemented in this pass.
 
 ### CG-02 — two prerequisite implementations (high)
 
@@ -435,7 +435,7 @@ Act 4 must hand Act 5: `festival-stake` or its replacement, `catalog-stance`, `d
 - If `districtsUnlocked` is ever enforced, `m1-03`'s own destination district is granted only by completing `m1-03`: an unreachable prerequisite.
 - Act 4's property and festival chapters describe "the block", "the waterfront" and "the Flats"; only Harborline and the Salt Flats are real district ids.
 
-**Resolution.** Pick one: promote Midtown to a ninth district (touches lore data, `districtsUnlocked` and the test), or re-address the Neon Room to an existing district and delete `midtown`. Decide before Act 4 writes any location requirement (D2).
+**Resolution — settled as D2-B (§7).** The Neon Room is `studio-row`, which bible §8.1 already states. `midtown` is deleted as a district grant; `m1-03` keeps `studio-row` and stops granting its own destination; `test/world-district.test.js` is corrected in the implementation pass. Not applied in this pass.
 
 ### CG-06 — the Neon Room has no district (medium)
 
@@ -454,7 +454,7 @@ Act 4 must hand Act 5: `festival-stake` or its replacement, `catalog-stance`, `d
 - the "say not tonight" option needs a deferral the ledger does not have;
 - R1 (the dialogue retrofit that makes `sc-air-01` the *second* airport pass) is still unapplied, so `m1-01` reads as a first meeting that Act 1.1.1 duplicates.
 
-**Resolution.** Decision D3. The cleanest path that keeps `SAVE_VERSION` 1: keep the seed, add a `gate9-called` flag written at `sc-a1-25` and have the Act 1 build's launch path check it; the mission stays technically unlocked but unreachable from the story UI until the call. The alternative is to empty the seed and grant `m1-01` at `sc-a1-25`, which changes new-save behaviour and needs a migration note for existing saves.
+**Resolution — settled as D3-A (§7).** Keep the seed. `sc-a1-25` writes `gate9-called`; the deferral option also writes `gate9-deferred`; `m1-01` reads `gate9-called`, so the mission is unreachable from the story path until Tariq's call has happened, and the defer decision persists. No save-format change. The graph records both flags on `ch-a1-05`; neither is implemented.
 
 ### CG-08 — career Act 4 chapters duplicate 4.3 (high)
 
@@ -462,7 +462,7 @@ Act 4 must hand Act 5: `festival-stake` or its replacement, `catalog-stance`, `d
 
 **Effect.** Writing Act 4 as five linear chapters plus seven career chapters gives the artist and the promoter two versions of the same night, in two different places, with two different flag sets (`festival-stake` vs `festival-*`).
 
-**Resolution.** Decision D4. Recommended: 4.3 is a container; the artist's and promoter's Act 4 chapters are its two authored variants; the other five run beside it after 4.2 and before 4.5.
+**Resolution — settled as D4-B (§7).** 4.3 is the container. The artist's and promoter's Act 4 chapters are its two authored headline variants (4.3.3, 4.3.4); the other five careers make their own Act 4 decision in 4.3.5. `cc-a4-artist` and `cc-a4-promoter` carry `containerId: ch-a4-03`; all seven `cc-a4-*` nodes require `ch-a4-01`.
 
 ### CG-09 — the Act 3 career chapter cannot sit between gig 2 and gig 3 (medium)
 
@@ -514,18 +514,31 @@ Act 4 must hand Act 5: `festival-stake` or its replacement, `catalog-stance`, `d
 
 ---
 
-## 7. Decisions required before Act 4
+## 7. Decisions (settled)
 
-| # | Decision | Options | Recommended | Blocks |
+D1–D5 are **accepted**. They are architecture and narrative decisions, not applied changes: no runtime file was edited, and each one below names the implementation work it still needs.
+
+| # | Status | Choice | What it settles | Implementation state |
 | --- | --- | --- | --- | --- |
-| **D1** | What enforces a prerequisite | (A) nothing, chapters stay menu-open; (B) one derived `missionAvailable` helper; (C) a gate flag per chapter | **B** | everything in Act 4 |
-| **D2** | Is Midtown a district | (a) ninth district; (b) re-address Neon Room and delete `midtown` | **b** — the eight-district model is already in lore, saves and tests | Act 4 location gates, map |
-| **D3** | How Act 1 hands off to Gate 9 | (a) `gate9-called` flag; (b) empty the seed, grant at `sc-a1-25`; (c) keep both, accept the overlap | **a** — no save-format change, no migration | Act 1 build, R1 |
-| **D4** | Career Act 4 chapters vs 4.3 | (a) five spine chapters + seven variants; (b) 4.3 as container with two authored variants + five adjacent rooms | **b** | Act 4 screenplay, ending axes |
-| D5 | Flag vocabulary for the festival | spine `festival-stake` + career detail, or career flags only | spine + detail (CG-11) | Act 4 dialogue |
-| D6 | Finale flag names | reuse `signature-*` or new `final-*` | new `final-*` (CG-12) | Act 5 screenplay |
+| **D1** | accepted | **B** — one derived `missionAvailable` helper | Prerequisite authority is derived from `missionsCompleted` + chapter/order, and is enforced in the **mission-start path**, not only in the UI | Not implemented. Needs the helper, the three call sites (`ui/menu.js`, `phone.js`, `game/session.js`) and the new-save rejection test |
+| **D2** | accepted | **B** — Midtown removed as a district | The Neon Room is `studio-row` (bible §8.1); the eight-district registry stands; `m1-03` stops granting its own destination | Not implemented. Needs the `main.js` grant and `test/world-district.test.js` corrected |
+| **D3** | accepted | **A** — `gate9-called` handoff flag | Act 1.5.3 writes `gate9-called`; the deferral option also writes `gate9-deferred`; `m1-01` reads `gate9-called`, so Gate 9 is unreachable from the story path until Tariq's call has happened | Not implemented. Needs the flag writes in Act 1.5.3 and the read at the mission entry |
+| **D4** | accepted | **B** — 4.3 is the festival container | Artist and promoter Act 4 chapters are variants **inside** 4.3; the other five run beside it after 4.2 and before 4.5. All seven `cc-a4-*` require `ch-a4-01`; artist and promoter carry `containerId: ch-a4-03` | Written as screenplay 4.3.3–4.3.5; no data change |
+| **D5** | accepted | **spine + career detail** | `festival-crown` / `-independent` / `-split` is the night; `festival-stake` is the leverage marker; career-detail flags describe the player's own slot. `catalog-stance` is replaced by four `catalog-*` flags | Written into Act 4; bible §7.1 ledger updated. No runtime flag added |
+| **D6** | open | **new `final-*` namespace** | Finale flags; `signature-*` stays the Act 3 record | Act 5 only |
 
-D1–D4 must be settled to write Act 4. D5–D6 can be settled while Act 4 is drafted but must be settled before Act 5.
+### 7.1 What acceptance changes in this graph
+
+- `m1-01` gains `reads: ["gate9-called"]`; `ch-a1-05` gains writes for `gate9-called` and `gate9-deferred` (D3).
+- `ch-a4-03` writes the four `festival-*` spine flags; `ch-a4-05` writes the four `catalog-*` flags (D5).
+- Seven `cc-a4-* → ch-a4-01` edges are added; `cc-a4-artist` and `cc-a4-promoter` carry `containerId: ch-a4-03` (D4).
+- The edge count rises from 65 to 72. The conflict count is unchanged: D1–D5 settle four conflict *resolutions*, not the conflicts themselves, because none of the fixes is applied in this pass.
+
+### 7.2 What is still open
+
+- The three structural fixes in CG-03 (`m1-04 → m2-01`, dropping the premature `ch3-room-808`, `m3-04 → ch-a3-06`) are **not** covered by D1–D5 and still need a data pass once missions are unfrozen.
+- CG-09 (gig three vs the Act 3 career chapter), CG-12 (finale flags, D6), CG-14 (Act 5.2 location variants) remain open.
+- D1's test — *a brand-new save cannot start a mission whose prerequisites are unmet* — is a condition of the implementation batch, not of this document.
 
 ---
 
@@ -533,7 +546,7 @@ D1–D4 must be settled to write Act 4. D5–D6 can be settled while Act 4 is dr
 
 | Check | Result |
 | --- | --- |
-| JSON parses (65 edges, 14 conflicts) | pass |
+| JSON parses (72 edges, 14 conflicts) | pass |
 | 13 mission nodes, ids identical to `MISSIONS` | pass |
 | every mission's `records-unlock` edges equal its `unlocks` array exactly | pass |
 | every mission's `requires` edge equals the chain derived from chapter + order | pass |
@@ -542,8 +555,9 @@ D1–D4 must be settled to write Act 4. D5–D6 can be settled while Act 4 is dr
 | Act 1 scene ids cover 25 sequential ids across five chapters | pass |
 | 14 conflicts, 5 high-severity items gating Act 4 | pass |
 | bible §9.7 giver row corrected for CG-13 | pass |
-| `npm test` | not run — no runtime file changed |
-| `npm run build` | not run — no runtime file changed |
+| `npm test` | **812 pass, 0 fail**, exit 0 — no runtime file changed |
+| `npm run build` | not run; no runtime file changed, so the build cannot be affected |
+| Act 4 screenplay parity: 24 scenes, sequential `sc-a4-*` ids, 19/19 cast, 1268s, 30 expected flags, table matches the scenes | pass — throwaway script, not committed |
 
 The graph is documentation and data; it is not imported by the game and cannot affect the 812-test suite.
 
@@ -555,7 +569,7 @@ The graph is documentation and data; it is not imported by the game and cannot a
 - It does not apply the three structural fixes it recommends (`m1-04 → m2-01`, dropping `ch3-room-808` from `m2-04`, typing the unlock strings). Missions are frozen; those are chapter-build changes.
 - It does not implement any Act 1, Act 3.6, Act 4 or Act 5 flag.
 - It corrects the one false bible row it surfaced (CG-13, §9.7 giver). Every other finding is registered as a conflict rather than silently fixed.
-- It does not write Act 4. It states what Act 4 may assume and what it must hand Act 5.
+- It does not write Act 4. That is [`docs/TGG-WORLD-ACT4-SCREENPLAY.md`](TGG-WORLD-ACT4-SCREENPLAY.md), written against §5.3 and §5.4; this document defines the contract it was written to.
 
 What it does is make the order explicit: one enforced ladder, one advisory chain, one write-only record — and the 14 places where those three disagree, ranked by whether they stop Act 4 from being written correctly.
 

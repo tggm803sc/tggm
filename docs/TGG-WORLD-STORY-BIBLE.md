@@ -734,8 +734,8 @@ New flags introduced by this bible (to be implemented with the chapters):
 | `nia-trust` / `nia-distance` | Act 1 rooftop | Split record path |
 | `keon-respect` / `keon-rivalry` | Act 1/3 | Act 4 challenge, redemption |
 | `dre-cover` / `dre-exposed` | Act 4 | Dre's fate |
-| `festival-stake` | Act 4 | Act 5 leverage |
-| `catalog-stance` | Act 4/5 | Ending axis |
+| `festival-crown` / `festival-independent` / `festival-split` + `festival-stake` | Act 4 festival | Who owned the night; `festival-stake` marks that the player still holds something (D5 normalisation of the single flag) |
+| `catalog-crown` / `catalog-collective` / `catalog-ade` / `catalog-masters` | Act 4 Offer | Ending axis; replaces the single `catalog-stance` (D5) |
 | `legacy-next-kid` | Act 5 | Mentor ending |
 
 ### 7.2 Axes
@@ -842,7 +842,7 @@ Every act has a career-neutral spine and a career chapter. The player can finish
 | 2 | Full character directory and biographies | **COMPLETE** — 19 records in `cast.js` |
 | 3 | Character relationships and rivalries | **COMPLETE** |
 | 4 | Complete five-act chapter outline | **COMPLETE** (24 chapters + career modules) |
-| 5 | Main mission screenplay and dialogue | Partial: 13 playable missions scripted; **Act 1 screenplay complete** (`docs/TGG-WORLD-ACT1-SCREENPLAY.md`); Acts 4 and 5 unscripted |
+| 5 | Main mission screenplay and dialogue | Partial: 13 playable missions scripted; **Act 1 screenplay complete** (`docs/TGG-WORLD-ACT1-SCREENPLAY.md`, 25 scenes); **Act 4 screenplay complete** (`docs/TGG-WORLD-ACT4-SCREENPLAY.md`, 24 scenes); Act 5 unscripted |
 | 6 | All seven career storylines | **COMPLETE** — `docs/TGG-WORLD-CAREER-STORYLINES.md` |
 | 7 | Street racing storyline and progression | Outlined; needs a dedicated pass |
 | 8 | Side missions and random encounters | Not started |
@@ -867,7 +867,7 @@ Every act has a career-neutral spine and a career chapter. The player can finish
 ### 9.5 Next phases
 
 1. **Phase 2 — characters, careers and backgrounds (COMPLETE).** Seven new records landed in `cast.js`; the seven career storylines are written in `docs/TGG-WORLD-CAREER-STORYLINES.md`; the five backgrounds are reconciled as returns in §3.3. Close-out evidence in §9.9.
-2. **Phase 3 — mission screenplays (in progress).** Act 1 is written in the existing `SCENES` shape (`docs/TGG-WORLD-ACT1-SCREENPLAY.md`, 25 scenes, 17 cast, 17 ledger flags). The mission dependency and unlock graph is written (`docs/TGG-WORLD-MISSION-GRAPH.md`, §9.11). Next: settle decisions D1–D4, then write Acts 4 and 5.
+2. **Phase 3 — mission screenplays (in progress).** Act 1 is written in the existing `SCENES` shape (`docs/TGG-WORLD-ACT1-SCREENPLAY.md`, 25 scenes, 17 cast, 17 ledger flags). The mission dependency and unlock graph is written (`docs/TGG-WORLD-MISSION-GRAPH.md`, §9.11); decisions D1–D5 are settled (§9.12) and Act 4 is written (`docs/TGG-WORLD-ACT4-SCREENPLAY.md`, 24 scenes). Next: Act 5, then the progression implementation batch.
 3. **Phase 4 — cinematics.** Shot lists, storyboards and transitions for the new chapters.
 4. **Phase 5 — systems and assets.** Map every scene to locations, vehicles, props, voice, animation and audio requirements.
 5. **Phase 6 — chapter builds.** Implement in playable order: Act 1, Act 4, Act 5, then the career modules, testing each chapter before moving on.
@@ -952,4 +952,30 @@ The pass separates three things that had been treated as one: what the data **re
 | The finale has no flag namespace of its own; `signature-*` is `m3-04`'s act-break record. | bible §7.1; `day4-missions.js` | Decision **D6** |
 | Bible §9.7 said Nia gives Flats Invite. Runtime gives it to Juno Reyes. | `story.js` `m2-04` `giverId` | corrected in §9.7 |
 
-D1–D4 must be settled before the Act 4 screenplay; D5–D6 before Act 5. No mission, scene, save field, career or flag was edited; `SAVE_VERSION` stays 1 and `docs/TGG-WORLD-MISSION-GRAPH.json` is imported by nothing.
+No mission, scene, save field, career or flag was edited; `SAVE_VERSION` stays 1 and `docs/TGG-WORLD-MISSION-GRAPH.json` is imported by nothing. D1–D4 were settled at the start of §9.12; D6 remains open for Act 5.
+
+### 9.12 Phase 3 — decisions and the Act 4 screenplay
+
+Five architecture decisions were accepted from the mission graph's recommendations. They are recorded, not implemented: no mission, save, career or flag was changed.
+
+| # | Choice | What it settles | Still needs |
+| --- | --- | --- | --- |
+| D1 | **B** — one derived `missionAvailable` helper | Prerequisites derive from `missionsCompleted` + chapter/order and are enforced in the **mission-start path**, not only hidden in the UI | the helper, three call sites and the new-save rejection test |
+| D2 | **B** — Midtown removed as a district | The Neon Room is `studio-row` (already canon, §8.1); the eight-district registry stands; `m1-03` stops granting its own destination | `main.js` grant and `test/world-district.test.js` |
+| D3 | **A** — `gate9-called` handoff flag | Act 1.5.3 writes `gate9-called` (and `gate9-deferred` on the deferral); `m1-01` reads it | the flag writes and the mission-entry read |
+| D4 | **B** — 4.3 is the festival container | Artist and promoter Act 4 chapters are variants inside the festival; the other five decide there too | the Act 4 chapter build |
+| D5 | **spine + career detail** | `festival-crown` / `-independent` / `-split` + `festival-stake`; four `catalog-*` flags replace `catalog-stance` | the ledger change below is the record |
+
+`docs/TGG-WORLD-ACT4-SCREENPLAY.md` writes Act 4 against those decisions and against the graph's entry and exit contracts.
+
+| Point | Resolution |
+| --- | --- |
+| Shape | 5 chapters, 24 scenes, 21m 08s authored; chapters 4.1–4.5 in the existing `SCENES` field shape |
+| Entry | `m3-04-signature` complete, one `signature-*` flag set, `ch-a3-06` run, a `careerId`, and no dependency on any of Act 1's 17 unimplemented flags |
+| Cast | 19 of 19 on screen, including Harlan Voss (4 scenes) and Rae Sloane (4), both held off screen in Act 1 per §4.4 |
+| Career rooms | 4.3.3 artist headline, 4.3.4 promoter gate, 4.3.5 the other five careers; one row per playthrough |
+| Flags | 10 spine flags (`festival-*`, `catalog-*`, `dre-*`) plus one career-detail family per career; no new trust flags |
+| Exit | `festival-*`, `festival-stake`, `catalog-*`, `dre-cover`/`dre-exposed`; Act 5.3 inherits `catalog-*` |
+| Guards | No re-deciding the signature, no Act 5 ending, no new save field, no career switch, no Cass Rowan cast record |
+
+Act 4 is a screenplay, not a build: it adds no `SCENES` row, mission, NPC placement, phone contact, audio asset or flag. The progression implementation batch (D1's helper, D2's district fix, D3's handoff, the Act 4 flags) is the next engineering milestone; Act 5 is the next narrative one.

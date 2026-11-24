@@ -2,7 +2,15 @@
   "format": "tgg-world-mission-graph",
   "version": 1,
   "status": "design-only",
-  "act4Ready": false,
+  "act4Ready": true,
+  "decisions": [
+    { "id": "D1", "status": "accepted", "choice": "B", "title": "One derived missionAvailable helper", "detail": "Derived from missionsCompleted + chapter/order, used by the story menu, the phone catalogue, Auto-Route and the mission-start path. No save field." },
+    { "id": "D2", "status": "accepted", "choice": "B", "title": "Remove Midtown as a district", "detail": "The Neon Room is Studio Row (bible 8.1). Delete the midtown district grant; m1-03 keeps studio-row and stops granting its own destination." },
+    { "id": "D3", "status": "accepted", "choice": "A", "title": "gate9-called handoff flag", "detail": "Act 1.5.3 writes gate9-called; the deferral option also writes gate9-deferred. m1-01 reads gate9-called." },
+    { "id": "D4", "status": "accepted", "choice": "B", "title": "4.3 is the festival container", "detail": "Artist and promoter Act 4 chapters are variants inside 4.3; the other five run beside it after 4.2 and before 4.5." },
+    { "id": "D5", "status": "accepted", "choice": "spine + career detail", "title": "Normalise the festival flag namespace", "detail": "festival-crown / festival-independent / festival-split are the spine choice; festival-stake is the leverage marker; career-detail flags describe the player's own slot." },
+    { "id": "D6", "status": "open", "title": "Finale flag namespace", "detail": "Act 5 only. signature-* stays m3-04's act-break record." }
+  ],
   "source": "docs/TGG-WORLD-MISSION-GRAPH.md",
   "runtimeSources": [
     "src/world/data/story.js",
@@ -29,14 +37,14 @@
     { "id": "ch-a1-02", "kind": "chapter", "act": 1, "number": "1.2", "label": "The Block", "status": "scripted", "sceneIds": ["sc-a1-06", "sc-a1-07", "sc-a1-08", "sc-a1-09"], "writes": ["keon-respect", "keon-rivalry"], "unlocks": [], "durationSeconds": 190 },
     { "id": "ch-a1-03", "kind": "chapter", "act": 1, "number": "1.3", "label": "A Room and a Ride", "status": "scripted", "sceneIds": ["sc-a1-10", "sc-a1-11", "sc-a1-12", "sc-a1-13"], "writes": ["home-nadine", "home-dre", "home-vault", "ride-sedan", "ride-van", "ride-transit"], "unlocks": [], "durationSeconds": 170 },
     { "id": "ch-a1-04", "kind": "chapter", "act": 1, "number": "1.4", "label": "Seven Doors", "status": "scripted", "sceneIds": ["sc-a1-14", "sc-a1-15", "sc-a1-16", "sc-a1-17", "sc-a1-18", "sc-a1-19", "sc-a1-20", "sc-a1-21", "sc-a1-22"], "writes": [], "unlocks": [], "durationSeconds": 432 },
-    { "id": "ch-a1-05", "kind": "chapter", "act": 1, "number": "1.5", "label": "First Night", "status": "scripted", "sceneIds": ["sc-a1-23", "sc-a1-24", "sc-a1-25"], "writes": ["nia-trust", "nia-distance", "keon-respect", "keon-rivalry"], "unlocks": [], "durationSeconds": 160 },
+    { "id": "ch-a1-05", "kind": "chapter", "act": 1, "number": "1.5", "label": "First Night", "status": "scripted", "sceneIds": ["sc-a1-23", "sc-a1-24", "sc-a1-25"], "writes": ["nia-trust", "nia-distance", "keon-respect", "keon-rivalry", "gate9-called", "gate9-deferred"], "unlocks": [], "durationSeconds": 160 },
 
     { "id": "ch1-arrival", "kind": "chapter", "act": 2, "number": "2.1-2.4", "label": "Arrival", "status": "playable", "missionIds": ["m1-01-deadline-gate-9", "m1-02-the-room", "m1-03-play-it-for-the-city", "m1-04-first-drop"] },
     { "id": "ch2-signal", "kind": "chapter", "act": 3, "number": "3.1-3.3", "label": "Signal", "status": "playable", "missionIds": ["m2-01-crown-offer", "m2-02-the-vault-set", "m2-03-harborline-money", "m2-04-flats-invite", "m2-05-depot-session"] },
     { "id": "ch3-room-808", "kind": "chapter", "act": 3, "number": "3.4-3.5", "label": "Room 808", "status": "playable", "missionIds": ["m3-01-the-split", "m3-02-live-at-the-current", "m3-03-meridian-sound", "m3-04-signature"] },
     { "id": "ch-a3-06", "kind": "chapter", "act": 3, "number": "3.6", "label": "After the Pen", "status": "outlined", "writes": [], "unlocks": ["ch-a4-01"], "note": "Bridge chapter; the seven career Act 3 chapters run alongside it." },
 
-    { "id": "m1-01-deadline-gate-9", "kind": "mission", "act": 2, "chapterId": "ch1-arrival", "order": 1, "label": "Deadline at Gate 9", "status": "playable", "giverId": "tariq-vaughn", "locationId": "runway", "sceneId": "scene-airport", "unlocks": ["m1-02-the-room", "district-studio-row", "vehicle-cargo-van"], "branches": ["call-maya", "call-tariq", "call-nobody"], "timeLimitSeconds": 480 },
+    { "id": "m1-01-deadline-gate-9", "kind": "mission", "act": 2, "chapterId": "ch1-arrival", "order": 1, "label": "Deadline at Gate 9", "status": "playable", "giverId": "tariq-vaughn", "locationId": "runway", "sceneId": "scene-airport", "unlocks": ["m1-02-the-room", "district-studio-row", "vehicle-cargo-van"], "branches": ["call-maya", "call-tariq", "call-nobody"], "reads": ["gate9-called"], "timeLimitSeconds": 480 },
     { "id": "m1-02-the-room", "kind": "mission", "act": 2, "chapterId": "ch1-arrival", "order": 2, "label": "The Room", "status": "playable", "giverId": "maya-osei", "locationId": "studio-row", "sceneId": "scene-studio", "unlocks": ["m1-03-play-it-for-the-city", "studio-session-tool"], "branches": ["start-drums", "start-melody", "start-sample"] },
     { "id": "m1-03-play-it-for-the-city", "kind": "mission", "act": 2, "chapterId": "ch1-arrival", "order": 3, "label": "Play It for the City", "status": "playable", "giverId": "zara-kade", "locationId": "studio-row", "sceneId": "scene-district", "unlocks": ["m1-04-first-drop", "landmark-neon-room", "landmark-the-current"], "branches": ["pitch-record", "pitch-room", "pitch-honest"], "timeLimitSeconds": 540 },
     { "id": "m1-04-first-drop", "kind": "mission", "act": 2, "chapterId": "ch1-arrival", "order": 4, "label": "First Drop", "status": "playable", "giverId": "rome-castellanos", "locationId": "the-vault", "sceneId": "scene-venue-the-vault", "unlocks": ["ch2-signal"], "branches": ["take-crown-deal", "stay-independent", "ask-maya"] },
@@ -54,9 +62,9 @@
 
     { "id": "ch-a4-01", "kind": "chapter", "act": 4, "number": "4.1", "label": "The Price of a Name", "status": "outlined", "writes": [], "unlocks": ["ch-a4-02", "cc-a4"] },
     { "id": "ch-a4-02", "kind": "chapter", "act": 4, "number": "4.2", "label": "Rooms of Your Own", "status": "outlined", "writes": [], "unlocks": ["ch-a4-03"] },
-    { "id": "ch-a4-03", "kind": "chapter", "act": 4, "number": "4.3", "label": "The Meridian Festival", "status": "outlined", "writes": ["festival-stake"], "unlocks": ["ch-a4-05"] },
+    { "id": "ch-a4-03", "kind": "chapter", "act": 4, "number": "4.3", "label": "The Meridian Festival", "status": "outlined", "writes": ["festival-crown", "festival-independent", "festival-split", "festival-stake"], "unlocks": ["ch-a4-05"] },
     { "id": "ch-a4-04", "kind": "chapter", "act": 4, "number": "4.4", "label": "The Long Straight", "status": "outlined", "optional": true, "writes": ["dre-cover", "dre-exposed"], "unlocks": [] },
-    { "id": "ch-a4-05", "kind": "chapter", "act": 4, "number": "4.5", "label": "The Offer", "status": "outlined", "writes": ["catalog-stance"], "unlocks": ["ch-a5-01"] },
+    { "id": "ch-a4-05", "kind": "chapter", "act": 4, "number": "4.5", "label": "The Offer", "status": "outlined", "writes": ["catalog-crown", "catalog-collective", "catalog-ade", "catalog-masters"], "unlocks": ["ch-a5-01"] },
 
     { "id": "ch-a5-01", "kind": "chapter", "act": 5, "number": "5.1", "label": "What the City Owes", "status": "outlined", "unlocks": ["ch-a5-02"] },
     { "id": "ch-a5-02", "kind": "chapter", "act": 5, "number": "5.2", "label": "The Last Session", "status": "outlined", "unlocks": ["ch-a5-03"] },
@@ -85,13 +93,13 @@
     { "id": "cc-a3-entrepreneur", "kind": "career-chapter", "act": 3, "careerId": "entrepreneur", "label": "The First Venue", "venueId": "harborline", "status": "proposed", "writes": ["owner-vault-share", "owner-salon-building", "owner-hall-community"] },
     { "id": "cc-a3-promoter", "kind": "career-chapter", "act": 3, "careerId": "promoter", "label": "The Night With a Name", "venueId": "neon-room", "status": "proposed", "writes": ["promoter-local-bill", "promoter-refund", "promoter-oversell"] },
 
-    { "id": "cc-a4-artist", "kind": "career-chapter", "act": 4, "careerId": "artist", "label": "The Headline", "venueId": "harborline", "status": "proposed", "writes": ["festival-crown-headline", "festival-independent-bill", "festival-keon-headline"] },
+    { "id": "cc-a4-artist", "kind": "career-chapter", "act": 4, "careerId": "artist", "label": "The Headline", "venueId": "harborline", "containerId": "ch-a4-03", "status": "proposed", "writes": ["festival-crown-headline", "festival-independent-bill", "festival-keon-headline"] },
     { "id": "cc-a4-producer", "kind": "career-chapter", "act": 4, "careerId": "producer", "label": "The Executive Room", "venueId": "crown-records", "status": "proposed", "writes": ["producer-exec-crown", "producer-collective", "producer-hired-gun"] },
     { "id": "cc-a4-dj", "kind": "career-chapter", "act": 4, "careerId": "dj", "label": "The Guest Slot", "venueId": "the-vault", "status": "proposed", "writes": ["dj-crown-tour", "dj-residency", "dj-flats-drive"] },
     { "id": "cc-a4-actor", "kind": "career-chapter", "act": 4, "careerId": "actor", "label": "The Lead", "venueId": "vega-casting", "status": "proposed", "writes": ["actor-lead-voss", "actor-lead-keon", "actor-lead-refuse"] },
     { "id": "cc-a4-creator", "kind": "career-chapter", "act": 4, "careerId": "creator", "label": "The Platform", "venueId": "the-current", "status": "proposed", "writes": ["creator-post-dre", "creator-hold-dre", "creator-crown-show"] },
     { "id": "cc-a4-entrepreneur", "kind": "career-chapter", "act": 4, "careerId": "entrepreneur", "label": "The Block", "venueId": "harborline", "status": "proposed", "writes": ["owner-ade-partnership", "owner-sell-block", "owner-hall-community"] },
-    { "id": "cc-a4-promoter", "kind": "career-chapter", "act": 4, "careerId": "promoter", "label": "The Festival", "venueId": "harborline", "status": "proposed", "writes": ["festival-voss-headline", "festival-local-closer", "festival-independent-bill"] }
+    { "id": "cc-a4-promoter", "kind": "career-chapter", "act": 4, "careerId": "promoter", "label": "The Festival", "venueId": "harborline", "containerId": "ch-a4-03", "status": "proposed", "writes": ["festival-voss-headline", "festival-local-closer", "festival-independent-bill"] }
   ],
   "edges": [
     { "from": "ch-a1-02", "to": "ch-a1-01", "kind": "requires", "source": "screenplay" },
@@ -160,6 +168,13 @@
     { "from": "cc-a4-creator", "to": "cc-a3-creator", "kind": "requires", "source": "career-doc" },
     { "from": "cc-a4-entrepreneur", "to": "cc-a3-entrepreneur", "kind": "requires", "source": "career-doc" },
     { "from": "cc-a4-promoter", "to": "cc-a3-promoter", "kind": "requires", "source": "career-doc" },
+    { "from": "cc-a4-artist", "to": "ch-a4-01", "kind": "requires", "source": "decision D4" },
+    { "from": "cc-a4-producer", "to": "ch-a4-01", "kind": "requires", "source": "decision D4" },
+    { "from": "cc-a4-dj", "to": "ch-a4-01", "kind": "requires", "source": "decision D4" },
+    { "from": "cc-a4-actor", "to": "ch-a4-01", "kind": "requires", "source": "decision D4" },
+    { "from": "cc-a4-creator", "to": "ch-a4-01", "kind": "requires", "source": "decision D4" },
+    { "from": "cc-a4-entrepreneur", "to": "ch-a4-01", "kind": "requires", "source": "decision D4" },
+    { "from": "cc-a4-promoter", "to": "ch-a4-01", "kind": "requires", "source": "decision D4" },
 
     { "from": "ch-a5-01", "to": "ch-a4-05", "kind": "requires", "source": "bible" },
     { "from": "ch-a5-02", "to": "ch-a5-01", "kind": "requires", "source": "bible" },
