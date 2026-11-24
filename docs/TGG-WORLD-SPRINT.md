@@ -43,6 +43,7 @@ Branch: `tgg-world/phase-3` · No push, deploy or release in this sprint.
 | (this batch) | Story Bible canon audit + Phase 2: five homecoming characters and the existing Otis Bram / Dee Marchetti NPCs added as cast records; Otis/Dee naming, Flats giver, Neon Room staging and decision flags reconciled; legacy 12-id projects still load. 812 suite, build green. |
 | (this batch) | Phase 2 career storylines: seven full career narratives built on the 21 existing gigs, the new homecoming cast and the Act 3/4/5 modules; runtime venue-NPC canon recorded (Nia at The Neon Room, Skye at The Current, Marisol at Vega Casting); Cass Rowan's missing cast record flagged. Docs only, no runtime change, 812 suite green. |
 | (this batch) | Phase 2 close-out: five backgrounds reconciled as returns — `outsider` relabelled *The Long Way Back*, all five blurbs reframed, career entry points mapped across the seven paths; ids, districts and effects unchanged. Background copy + docs only, 812 suite green. |
+| (this batch) | Phase 3 Act 1 screenplay: 25 scenes across chapters 1.1–1.5 in the existing `SCENES` shape, 17 of 19 cast on screen, backgrounds spent as dialogue only, 17 ledger flags assigned, Gate 9 overlap reduced to one dialogue retrofit (R1). Docs only, 812 suite green. |
 
 ## Phase 2 — narrative foundation (complete)
 

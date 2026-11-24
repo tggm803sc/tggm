@@ -826,7 +826,7 @@ Every act has a career-neutral spine and a career chapter. The player can finish
 
 ### 9.2 Continuity retrofit list (applied items marked)
 
-1. **Gate 9 opening line.** Change "You're the one Maya sent" to acknowledge the return and Tariq's role as Nadine's favour. Keep "Maya sent" as Tariq's assumption if it plays better.
+1. **Gate 9 opening line.** Change "You're the one Maya sent" to acknowledge the return and Tariq's role as Nadine's favour. Exact replacement text as R1 in `docs/TGG-WORLD-ACT1-SCREENPLAY.md` §0.4; dialogue only.
 2. **Maya's first line.** Add one reference to Nadine or the block so the homecoming is present in the first studio scene.
 3. **"Out-of-Towner" background.** **APPLIED** in the Phase 2 close-out. Id `outsider` kept; label is now *The Long Way Back*; all five blurbs read as returns. Effects and save shape unchanged.
 4. **Signature credits.** Relabel the existing end-of-chapter-three credits as an act break once Act 4 exists. Do not remove the current ending.
@@ -842,7 +842,7 @@ Every act has a career-neutral spine and a career chapter. The player can finish
 | 2 | Full character directory and biographies | **COMPLETE** — 19 records in `cast.js` |
 | 3 | Character relationships and rivalries | **COMPLETE** |
 | 4 | Complete five-act chapter outline | **COMPLETE** (24 chapters + career modules) |
-| 5 | Main mission screenplay and dialogue | Partial: 13 playable missions scripted; Acts 1, 4 and 5 unscripted |
+| 5 | Main mission screenplay and dialogue | Partial: 13 playable missions scripted; **Act 1 screenplay complete** (`docs/TGG-WORLD-ACT1-SCREENPLAY.md`); Acts 4 and 5 unscripted |
 | 6 | All seven career storylines | **COMPLETE** — `docs/TGG-WORLD-CAREER-STORYLINES.md` |
 | 7 | Street racing storyline and progression | Outlined; needs a dedicated pass |
 | 8 | Side missions and random encounters | Not started |
@@ -867,7 +867,7 @@ Every act has a career-neutral spine and a career chapter. The player can finish
 ### 9.5 Next phases
 
 1. **Phase 2 — characters, careers and backgrounds (COMPLETE).** Seven new records landed in `cast.js`; the seven career storylines are written in `docs/TGG-WORLD-CAREER-STORYLINES.md`; the five backgrounds are reconciled as returns in §3.3. Close-out evidence in §9.9.
-2. **Phase 3 — mission screenplays.** Script Acts 1, 4 and 5 in the existing screenplay format; write the mission dependency graph.
+2. **Phase 3 — mission screenplays (in progress).** Act 1 is written in the existing `SCENES` shape (`docs/TGG-WORLD-ACT1-SCREENPLAY.md`, 25 scenes, 17 cast, 17 ledger flags). Next: Acts 4 and 5, and the mission dependency graph.
 3. **Phase 4 — cinematics.** Shot lists, storyboards and transitions for the new chapters.
 4. **Phase 5 — systems and assets.** Map every scene to locations, vehicles, props, voice, animation and audio requirements.
 5. **Phase 6 — chapter builds.** Implement in playable order: Act 1, Act 4, Act 5, then the career modules, testing each chapter before moving on.
@@ -920,3 +920,18 @@ Phase 2 is complete. It delivered narrative data and display copy, not playable 
 | Any save-schema, mission, career or World Lab change | Deliberately untouched |
 
 Phase 3 starts with the Acts 1, 4 and 5 screenplays and the mission dependency graph.
+
+### 9.10 Phase 3 — Act 1 screenplay
+
+`docs/TGG-WORLD-ACT1-SCREENPLAY.md` writes Act 1 as 25 scenes across chapters 1.1–1.5, in the same field shape as `SCENES` (`slug`, `cast`, `action`, timed `dialogue`, `branches`, `sound`, `duration`). It lands exactly on the first frame of `m1-01-deadline-gate-9`.
+
+| Point | Resolution |
+| --- | --- |
+| Cast | 17 of 19 on screen; Voss and Rae held back per §4.4 and named only |
+| Backgrounds | Five Tariq lines, five Nadine lines, one door accent each — dialogue only |
+| Career | Creation choice is read, not overwritten; one switch before Act 3 reuses existing state |
+| Flags | 17 from the §7.1 ledger across six families; no others invented |
+| Guards | No Studio 808 session, no cargo job, no venue or mission unlock, no Voss/Rae scene |
+| Playable overlap | One dialogue-only retrofit, R1, restates `sc-air-01` as the return to Terminal B |
+
+No scene is in `SCENES`, no flag is implemented and R1 is not applied. Act 1 remains a screenplay until the chapter build.
