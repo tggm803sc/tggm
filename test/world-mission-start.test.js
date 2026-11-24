@@ -1,12 +1,13 @@
 /**
- * Mission enforcement at the point of no return.
+ * Mission enforcement and the Gate 9 handoff at the point of no return.
  *
- * `world-progression.test.js` proves the rule itself. This file proves the rule
- * is actually wired into the places the player touches: `session.start()` must
- * refuse a locked mission before the scene swaps, the opening mission must
- * record the Gate 9 call, and the story menu must render a locked row without
- * throwing. The session is built with an injected engine because Node has no
- * WebGL context; every other object on the path is the real one.
+ * `world-progression.test.js` proves the rules. This file proves they are wired
+ * into the places the player touches: `session.start()` must refuse a locked
+ * mission before the scene swaps, the opening mission must play Tariq's call
+ * and wait for an answer, the deferral must not start the mission, the mission
+ * entry must read the decision, and the story menu must render a locked row.
+ * The session is built with an injected engine because Node has no WebGL
+ * context; every other object on the path is the real one.
  */
 import { after, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -18,7 +19,13 @@ import { createCareerSave } from '../src/world/save.js';
 import { createPlayerProfile, defaultAvatarConfig } from '../src/world/avatar-config.js';
 import { createSession } from '../src/world/game/session.js';
 import { mountMenu } from '../src/world/ui/menu.js';
-import { GATE9_CALLED, GATE9_MISSION_ID, gate9State } from '../src/world/progression.js';
+import {
+  GATE9_CALLED,
+  GATE9_DEFERRED,
+  GATE9_MISSION_ID,
+  gate9State,
+} from '../src/world/progression.js';
+import { GATE9_ACCEPT, GATE9_CALL, GATE9_DEFER } from '../src/world/gate9-call.js';
 
 const dom = installDom();
 after(() => dom.restore());
@@ -35,6 +42,11 @@ function freshSave() {
   const created = createCareerSave({ profile, now: 20 });
   assert.equal(created.ok, true);
   return created.save;
+}
+
+/** Let the async call scene run to its answer. */
+function settle() {
+  return new Promise((resolve) => setTimeout(resolve, 25));
 }
 
 /** A renderer-free engine: everything the scene builders and camera touch. */
@@ -57,10 +69,13 @@ function stubEngine() {
   };
 }
 
-function harness(save) {
+function harness(save, { answers = [] } = {}) {
   const toasts = [];
   const saves = [];
   const starts = [];
+  const decisions = [];
+  const exits = [];
+  const dialogues = [];
   const hud = {
     state: {},
     phoneOpen: false,
@@ -87,7 +102,10 @@ function harness(save) {
     setPrompt() {},
     showComplete() {},
     togglePhone() {},
-    playDialogue: async () => null,
+    playDialogue: async (args) => {
+      dialogues.push(args);
+      return answers.length ? answers.shift() : null;
+    },
   };
   const audio = {
     setWeather() {},
@@ -112,9 +130,14 @@ function harness(save) {
         starts.push({ missionId, save: next });
         return next;
       },
+      onGate9Decision: (next, meta) => {
+        decisions.push({ save: next, meta });
+        return next;
+      },
+      onExit: () => exits.push('menu'),
     },
   });
-  return { session, toasts, saves, starts };
+  return { session, toasts, saves, starts, decisions, exits, dialogues };
 }
 
 test('session.start() refuses a locked mission on a fresh save and leaves the save untouched', () => {
@@ -133,21 +156,69 @@ test('session.start() refuses a locked mission on a fresh save and leaves the sa
   assert.equal(toasts.at(-1), result.reason, 'the player sees the reason');
 });
 
-test('the opening mission start writes gate9-called through the same path', () => {
+test('the opening mission plays Tariq’s call and starts nothing until the player answers', async () => {
   const save = freshSave();
-  assert.equal(gate9State(save), 'unset');
-  const { session, saves, starts } = harness(save);
+  const before = structuredClone(save);
+  const { session, starts, decisions, saves, exits, dialogues } = harness(save, { answers: [GATE9_DEFER] });
 
   const result = session.start(GATE9_MISSION_ID);
 
-  assert.deepEqual(result, { missionId: GATE9_MISSION_ID }, 'the opening mission starts');
-  assert.equal(session.missionId, GATE9_MISSION_ID);
-  assert.equal(starts.length, 1, 'the handoff went through the start callback');
-  assert.equal(starts[0].missionId, GATE9_MISSION_ID);
-  assert.equal(starts[0].save.world.story.flags[GATE9_CALLED], true, 'the callback received the called flag');
-  assert.equal(gate9State(starts[0].save), 'called');
-  assert.equal(gate9State(saves.at(-1)), 'called', 'the HUD received the same save');
-  assert.equal(save.world.story.flags[GATE9_CALLED], undefined, 'the input save is untouched');
+  assert.deepEqual(result, { pending: 'gate9-call' }, 'the call is pending, not a mission start');
+  assert.equal(dialogues.length, 1, 'exactly one conversation opened');
+  const branch = dialogues[0].branch;
+  assert.equal(branch.prompt, GATE9_CALL.prompt);
+  assert.deepEqual(branch.options.map((option) => option.id), [GATE9_ACCEPT, GATE9_DEFER], 'accept and defer are the choices');
+  assert.equal(starts.length, 0, 'no mission-start callback ran before the answer');
+  assert.equal(session.missionId, null, 'no mission became active');
+
+  await settle();
+
+  assert.equal(decisions.length, 1, 'the answer reached the save layer');
+  assert.equal(gate9State(decisions[0].save), 'deferred');
+  assert.equal(decisions[0].save.world.story.flags[GATE9_DEFERRED], true, 'gate9-deferred persisted');
+  assert.equal(gate9State(saves.at(-1)), 'deferred', 'the HUD received the same save');
+  assert.equal(session.missionId, null, 'deferring does not load the mission');
+  assert.deepEqual(exits, ['menu'], 'deferring returns to the menu with the job still on the board');
+  assert.deepEqual(save, before, 'the input save is untouched');
+});
+
+test('accepting the call continues into the opening mission and never asks twice', async () => {
+  const save = freshSave();
+  const { session, starts, decisions, saves, dialogues } = harness(save, { answers: [GATE9_ACCEPT] });
+
+  assert.deepEqual(session.start(GATE9_MISSION_ID), { pending: 'gate9-call' });
+  await settle();
+
+  assert.equal(decisions.length, 1);
+  assert.equal(gate9State(decisions[0].save), 'called');
+  assert.equal(session.missionId, GATE9_MISSION_ID, 'the mission loaded after the answer');
+  assert.equal(starts.length, 1, 'the mission-start callback ran once');
+  assert.equal(gate9State(starts[0].save), 'called', 'the start received the called flag');
+  assert.equal(gate9State(saves.at(-1)), 'called');
+
+  // Replaying the mission does not reopen the call or overwrite the decision.
+  session.start(GATE9_MISSION_ID);
+  await settle();
+  const callShows = dialogues.filter((conversation) => conversation.branch?.id === 'gate9-call');
+  assert.equal(callShows.length, 1, 'the call is not shown again');
+  assert.equal(decisions.length, 1, 'no second decision was recorded');
+});
+
+test('m1-01 entry reads a deferral and acknowledges it in the intro', async () => {
+  const deferredRun = harness(freshSave(), { answers: [GATE9_DEFER] });
+  deferredRun.session.start(GATE9_MISSION_ID);
+  await settle();
+
+  const deferredSave = deferredRun.decisions[0].save;
+  const resumed = harness(deferredSave);
+  const result = resumed.session.start(GATE9_MISSION_ID);
+  assert.deepEqual(result, { missionId: GATE9_MISSION_ID }, 'the deferred job can still be played');
+  await settle();
+
+  assert.equal(resumed.dialogues.length, 1, 'the mission intro played');
+  assert.match(resumed.dialogues[0].lines[0].line, /not tonight/i, 'Tariq opens on the deferral');
+  assert.equal(resumed.starts[0].save.world.story.flags[GATE9_DEFERRED], true, 'the entry keeps the decision');
+  assert.equal(resumed.starts[0].save.world.story.flags[GATE9_CALLED], true);
 });
 
 test('the story menu renders a locked row for an unavailable mission without throwing', () => {

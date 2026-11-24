@@ -44,7 +44,8 @@ import { ringPrompt } from './venue-prompt.js';
 import { VAN_SPEC, createVehicleState, resolveObstacles, speedKmh, stepVehicle, withinRadius, clampToBounds } from '../driving.js';
 import { createMissionRun, currentStep, dispatchMissionEvent, objectiveProgress } from '../mission-state.js';
 import { missionById, sceneById, MISSIONS } from '../data/story.js';
-import { startMission } from '../progression.js';
+import { GATE9_MISSION_ID, gate9State, startMission } from '../progression.js';
+import { GATE9_CALL, decideGate9 } from '../gate9-call.js';
 import { characterById, CHARACTERS } from '../data/cast.js';
 import { INTERIOR_POINTS, day4Beat, day4Choice, day4Completion, day4Mission, isDay4Mission } from '../day4-missions.js';
 import { roadSurface, weatherAt, weatherNotice, weatherSummary } from '../weather.js';
@@ -296,7 +297,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     return next;
   }
 
-  function loadScene(sceneId, missionId, { fromChoice = null, freeRoam = false } = {}) {
+  function loadScene(sceneId, missionId, { fromChoice = null, freeRoam = false, intro = true } = {}) {
     clearScene();
     completed = false;
     holdProgress = 0;
@@ -377,7 +378,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     } else {
       hud.showTutorial('WASD / arrows to walk · drag to look · E to interact', 7);
     }
-    if (sceneId === 'scene-airport' && !introShown) {
+    if (intro && sceneId === 'scene-airport' && !introShown) {
       introShown = true;
       playIntroDialogue();
     }
@@ -893,6 +894,14 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       speaker: speakerName(line.speakerId),
       line: line.line,
     }));
+    // m1-01 reads the handoff: a player who said "not tonight" is met with it.
+    if (gate9State(save) === 'deferred') {
+      lines.unshift({
+        speakerId: 'tariq-vaughn',
+        speaker: speakerName('tariq-vaughn'),
+        line: 'Not tonight, you said. Then you showed up anyway. Crate 808 is still here. So am I.',
+      });
+    }
     const branch = scene.branches?.[0] || null;
     const activeRun = run;
     const activeScene = currentSceneId;
@@ -2132,6 +2141,50 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     interactPressed = false;
   }
 
+  // ------------------------------------------------------------ gate 9 call ---
+
+  /** True while Tariq's call is still unanswered for this career. */
+  function needsGate9Call(missionId) {
+    if (missionId !== GATE9_MISSION_ID) return false;
+    if (gate9State(save) !== 'unset') return false;
+    // A legacy save may already have cleared the mission without the flag.
+    return !(save?.progress?.missionsCompleted || []).includes(GATE9_MISSION_ID);
+  }
+
+  /**
+   * Act 1.5.3 at the terminal. The player answers Tariq before the mission
+   * loads: accept records the handoff and continues into m1-01; defer records
+   * the deferral and returns to the menu with the job still on the board.
+   */
+  async function openGate9Call(missionId) {
+    // Stand at the terminal while the phone rings: the mission intro is held
+    // back so the call owns the first conversation of the night.
+    if (!currentSceneId) loadScene('scene-airport', null, { freeRoam: true, intro: false });
+    const activeScene = currentSceneId;
+    const choice = await hud.playDialogue({
+      lines: GATE9_CALL.lines.map((line) => ({ ...line })),
+      branch: { id: 'gate9-call', prompt: GATE9_CALL.prompt, options: GATE9_CALL.options },
+      speakerFor: speakerName,
+    });
+    if (destroyed || currentSceneId !== activeScene) return;
+    const decided = decideGate9(save, choice);
+    if (!decided.ok) {
+      // Dismissed, or answered in another tab: never overwrite a decision.
+      if (gate9State(save) === 'unset') callbacks.onExit?.();
+      return;
+    }
+    save = callbacks.onGate9Decision?.(decided.save, { choice, deferred: decided.deferred }) || decided.save;
+    hud.setSave?.(save);
+    syncPhone();
+    if (decided.deferred) {
+      hud.showToast?.('Not tonight. Tariq will call at six — Gate 9 is still on the board.', 5);
+      callbacks.onExit?.();
+      return;
+    }
+    hud.showToast?.('You took the call. Crate 808 is waiting at Gate 9.', 4);
+    start(missionId);
+  }
+
   // ------------------------------------------------------------------ api ---
 
   function start(missionId, { venueId = null, focus = null } = {}) {
@@ -2145,18 +2198,21 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     // scene swaps (D1) and records the Gate 9 call on the opening mission (D3).
     // A refused start never touches the save.
     if (missionId && missionId !== 'free-roam' && !venueId) {
-      const started = startMission(save, missionId, MISSIONS, { at: Date.now() });
+      // Availability only. The Gate 9 handoff is the player's answer to
+      // Tariq's call (Act 1.5.3), never a side effect of pressing Play.
+      const started = startMission(save, missionId, MISSIONS);
       if (!started.ok) {
         hud.showToast?.(started.reason || 'That mission is locked.', 3);
         syncPhone();
         return { blocked: true, reason: started.reason };
       }
-      const before = save;
-      save = started.save;
-      // The save layer persists what the rule wrote; it does not decide it.
+      if (needsGate9Call(missionId)) {
+        openGate9Call(missionId);
+        return { pending: 'gate9-call' };
+      }
       const persisted = callbacks.onMissionStart?.({ missionId, save });
-      if (persisted) save = persisted;
-      if (save !== before) {
+      if (persisted) {
+        save = persisted;
         hud.setSave?.(save);
         syncPhone();
       }

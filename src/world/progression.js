@@ -6,8 +6,8 @@
  * mission-start path. Availability is derived from the save's completed list and
  * the chapter/order chain, never from the write-only `missionsUnlocked` array.
  *
- * The Gate 9 handoff (D3) lives here too: answering Tariq's call records
- * `gate9-called`, deferring records `gate9-deferred`, and both persist in the
+ * The Gate 9 handoff (D3) lives beside it in `gate9-call.js`: answering Tariq's
+ * call records `gate9-called` or `gate9-deferred`, and both persist in the
  * existing flag store. No save-format field was added.
  */
 import { CHAPTERS, MISSIONS } from './data/story.js';
@@ -95,8 +95,7 @@ export function gate9State(save) {
  * deferral, so Act 1 dialogue can distinguish "answered now" from "answered
  * after sleeping on it" without a new save field.
  */
-export function recordGate9Call(save, { deferred = false, at = Date.now() } = {}) {
-  if (!save) return save;
+export function recordGate9Call(save, { deferred = false, at = Date.now() } = {}) {  if (!save) return save;
   const story = save.world?.story || {};
   const flags = { ...(story.flags || {}), [GATE9_CALLED]: true };
   if (deferred) flags[GATE9_DEFERRED] = true;
@@ -108,23 +107,22 @@ export function recordGate9Call(save, { deferred = false, at = Date.now() } = {}
 }
 
 /**
- * The single entry point every mission start goes through.
- * Returns the updated save (the handoff flag may have been written) and never
- * mutates the input.
+ * The single entry point every mission start goes through for **availability**.
+ * It never writes the Gate 9 handoff: that is the Act 1.5.3 call's decision
+ * (`gate9-call.js`), so pressing Play cannot accept the job for the player.
+ * Returns the mission and the unchanged save, and never mutates its input.
  */
-export function startMission(save, missionId, missions = MISSIONS, { deferred = false, at } = {}) {
+export function startMission(save, missionId, missions = MISSIONS) {
   const mission = missions.find((entry) => entry.id === missionId) || null;
   const check = missionAvailable(save, mission, missions);
   if (!check.available) {
     return { ok: false, reason: check.reason, mission, save, blockedBy: check.blockedBy };
   }
-  const next = missionId === GATE9_MISSION_ID ? recordGate9Call(save, { deferred, at }) : save;
   return {
     ok: true,
     reason: '',
     mission,
-    save: next,
-    handoff: missionId === GATE9_MISSION_ID ? gate9State(next) : null,
+    save,
     replay: !!check.replay,
   };
 }

@@ -934,7 +934,7 @@ Phase 3 starts with the Acts 1, 4 and 5 screenplays and the mission dependency g
 | Guards | No Studio 808 session, no cargo job, no venue or mission unlock, no Voss/Rae scene |
 | Playable overlap | One dialogue-only retrofit, R1, restates `sc-air-01` as the return to Terminal B |
 
-No scene is in `SCENES`, no flag is implemented and R1 is not applied. Act 1 remains a screenplay until the chapter build.
+No Act 1 scene is in `SCENES` and R1 is not applied. Act 1 remains a screenplay except for one runtime beat: the Act 1.5.3 Gate 9 call (`sc-a1-25`), which now plays before `m1-01` and records the player's answer (D3, §9.12).
 
 ### 9.11 Phase 3 — mission dependency and unlock graph
 
@@ -956,13 +956,13 @@ No mission, scene, save field, career or flag was edited; `SAVE_VERSION` stays 1
 
 ### 9.12 Phase 3 — decisions and the Act 4 screenplay
 
-Five architecture decisions were accepted from the mission graph's recommendations. They are recorded, not implemented: no mission, save, career or flag was changed.
+Five architecture decisions were accepted from the mission graph's recommendations. D1 and D3 are now implemented in the runtime (progression gates, Act 1.5.3 call); D2, D4 and D5 remain records and screenplay.
 
 | # | Choice | What it settles | Still needs |
 | --- | --- | --- | --- |
-| D1 | **B** — one derived `missionAvailable` helper | Prerequisites derive from `missionsCompleted` + chapter/order and are enforced in the **mission-start path**, not only hidden in the UI | the helper, three call sites and the new-save rejection test |
+| D1 | **B** — one derived `missionAvailable` helper | Prerequisites derive from `missionsCompleted` + chapter/order and are enforced in the **mission-start path**, not only hidden in the UI | implemented: `missionAvailable` in `src/world/progression.js`, used by the menu, phone and session start path; rejection covered by `test/world-mission-start.test.js` |
 | D2 | **B** — Midtown removed as a district | The Neon Room is `studio-row` (already canon, §8.1); the eight-district registry stands; `m1-03` stops granting its own destination | `main.js` grant and `test/world-district.test.js` |
-| D3 | **A** — `gate9-called` handoff flag | Act 1.5.3 writes `gate9-called` (and `gate9-deferred` on the deferral); `m1-01` reads it | the flag writes and the mission-entry read |
+| D3 | **A** — `gate9-called` handoff flag | Act 1.5.3 writes `gate9-called` (and `gate9-deferred` on the deferral); `m1-01` reads it | implemented 2026-11-24: `src/world/gate9-call.js` plays the call before `m1-01`; accept writes `gate9-called`, defer writes `gate9-called` + `gate9-deferred`; the mission intro reads the deferral; both branches browser-verified |
 | D4 | **B** — 4.3 is the festival container | Artist and promoter Act 4 chapters are variants inside the festival; the other five decide there too | the Act 4 chapter build |
 | D5 | **spine + career detail** | `festival-crown` / `-independent` / `-split` + `festival-stake`; four `catalog-*` flags replace `catalog-stance` | the ledger change below is the record |
 

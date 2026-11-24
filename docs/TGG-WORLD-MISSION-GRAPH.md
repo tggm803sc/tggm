@@ -454,7 +454,7 @@ Act 4 must hand Act 5: `festival-stake` or its replacement, `catalog-stance`, `d
 - the "say not tonight" option needs a deferral the ledger does not have;
 - R1 (the dialogue retrofit that makes `sc-air-01` the *second* airport pass) is still unapplied, so `m1-01` reads as a first meeting that Act 1.1.1 duplicates.
 
-**Resolution — settled as D3-A (§7).** Keep the seed. `sc-a1-25` writes `gate9-called`; the deferral option also writes `gate9-deferred`; `m1-01` reads `gate9-called`, so the mission is unreachable from the story path until Tariq's call has happened, and the defer decision persists. No save-format change. The graph records both flags on `ch-a1-05`; neither is implemented.
+**Resolution — settled as D3-A (§7).** Keep the seed. `sc-a1-25` writes `gate9-called`; the deferral option also writes `gate9-deferred`; `m1-01` reads `gate9-called`, so the mission is unreachable from the story path until Tariq's call has happened, and the defer decision persists. No save-format change. The graph records both flags on `ch-a1-05`. Both are implemented: `src/world/gate9-call.js` holds the call and the final-decision rule, `session.openGate9Call()` plays it before `m1-01` loads, and browser acceptance on 2026-11-24 observed both flags in persisted v1 saves.
 
 ### CG-08 — career Act 4 chapters duplicate 4.3 (high)
 
@@ -516,13 +516,13 @@ Act 4 must hand Act 5: `festival-stake` or its replacement, `catalog-stance`, `d
 
 ## 7. Decisions (settled)
 
-D1–D5 are **accepted**. They are architecture and narrative decisions, not applied changes: no runtime file was edited, and each one below names the implementation work it still needs.
+D1–D5 are **accepted**. They are architecture and narrative decisions. D1 and D3 are implemented in the runtime; D2–D5 remain data, docs or screenplay, and each row names its implementation state.
 
 | # | Status | Choice | What it settles | Implementation state |
 | --- | --- | --- | --- | --- |
-| **D1** | accepted | **B** — one derived `missionAvailable` helper | Prerequisite authority is derived from `missionsCompleted` + chapter/order, and is enforced in the **mission-start path**, not only in the UI | Not implemented. Needs the helper, the three call sites (`ui/menu.js`, `phone.js`, `game/session.js`) and the new-save rejection test |
+| **D1** | accepted | **B** — one derived `missionAvailable` helper | Prerequisite authority is derived from `missionsCompleted` + chapter/order, and is enforced in the **mission-start path**, not only in the UI | Implemented. `missionAvailable` in `progression.js`, enforced in `ui/menu.js`, `phone.js` and `game/session.js`; `test/world-mission-start.test.js` rejects a locked start on a fresh save |
 | **D2** | accepted | **B** — Midtown removed as a district | The Neon Room is `studio-row` (bible §8.1); the eight-district registry stands; `m1-03` stops granting its own destination | Not implemented. Needs the `main.js` grant and `test/world-district.test.js` corrected |
-| **D3** | accepted | **A** — `gate9-called` handoff flag | Act 1.5.3 writes `gate9-called`; the deferral option also writes `gate9-deferred`; `m1-01` reads `gate9-called`, so Gate 9 is unreachable from the story path until Tariq's call has happened | Not implemented. Needs the flag writes in Act 1.5.3 and the read at the mission entry |
+| **D3** | accepted | **A** — `gate9-called` handoff flag | Act 1.5.3 writes `gate9-called`; the deferral option also writes `gate9-deferred`; `m1-01` reads `gate9-called`, so Gate 9 is unreachable from the story path until Tariq's call has happened | Implemented 2026-11-24. `gate9-call.js` + `session.openGate9Call()` + deferred intro line; covered by `test/world-progression.test.js` and `test/world-mission-start.test.js`; browser evidence in `docs/acceptance/TGG-WORLD-ACCEPTANCE-GATE9-DEFERRAL-2026-11-24.json` |
 | **D4** | accepted | **B** — 4.3 is the festival container | Artist and promoter Act 4 chapters are variants **inside** 4.3; the other five run beside it after 4.2 and before 4.5. All seven `cc-a4-*` require `ch-a4-01`; artist and promoter carry `containerId: ch-a4-03` | Written as screenplay 4.3.3–4.3.9 (one scene per career); no data change |
 | **D5** | accepted | **spine + career detail** | `festival-crown` / `-independent` / `-split` is the night; `festival-stake` is the leverage marker; career-detail flags describe the player's own slot. `catalog-stance` is replaced by four `catalog-*` flags | Written into Act 4; bible §7.1 ledger updated. No runtime flag added |
 | **D6** | open | **new `final-*` namespace** | Finale flags; `signature-*` stays the Act 3 record | Act 5 only |

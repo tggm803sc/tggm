@@ -278,12 +278,29 @@ function startGame(missionId, options = {}) {
         return RUNTIME.save;
       },
       onMissionStart: ({ save: startedSave }) => {
-        // The session's start path already wrote any handoff flags through the
-        // shared rule; this only persists the save it hands back.
+        // The session's start path writes nothing; this only persists the save
+        // it hands back.
         if (!startedSave) return RUNTIME.save;
         RUNTIME.save = startedSave;
         persistSave();
         hud.setSave(RUNTIME.save);
+        return RUNTIME.save;
+      },
+      onGate9Decision: (next, { deferred } = {}) => {
+        // Act 1.5.3: the player answered Tariq. Persist the handoff before the
+        // mission loads (or before the deferral returns to the menu).
+        if (!next) return RUNTIME.save;
+        RUNTIME.save = pushAlert(next, {
+          kind: 'mission',
+          title: deferred ? 'Gate 9 deferred' : 'Gate 9 accepted',
+          body: deferred
+            ? 'You told Tariq not tonight. Crate 808 is still on the board when you are ready.'
+            : 'You took the call. Crate 808 is waiting at Gate 9.',
+          section: 'missions',
+        });
+        persistSave();
+        hud.setSave(RUNTIME.save);
+        hud.refreshPhone();
         return RUNTIME.save;
       },
       onMissionDecision: ({ missionId: decisionMissionId, choiceId, effects }) => {

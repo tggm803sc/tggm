@@ -24,9 +24,9 @@ import {
   gate9State,
   missionAvailable,
   missionPrerequisites,
-  recordGate9Call,
   startMission,
 } from '../src/world/progression.js';
+import { GATE9_ACCEPT, GATE9_DEFER, decideGate9, gate9DecisionPending } from '../src/world/gate9-call.js';
 
 function memoryStorage() {
   const map = new Map();
@@ -112,33 +112,50 @@ test('prerequisites derive from chapter and order, not from the unlock record', 
   });
 });
 
-test('the Gate 9 handoff records the call, survives a reload and can be deferred', () => {
+test('the Gate 9 call records accept or defer, persists it and refuses a second answer', () => {
   const storage = memoryStorage();
   const fresh = freshSave();
   assert.equal(gate9State(fresh), 'unset');
+  assert.equal(gate9DecisionPending(fresh), true);
 
-  const started = startMission(fresh, GATE9_MISSION_ID, MISSIONS, { at: 30 });
-  assert.equal(started.ok, true);
-  assert.equal(started.handoff, 'called');
-  assert.equal(started.save.world.story.flags[GATE9_CALLED], true);
-  assert.equal(gate9State(started.save), 'called');
+  // Accepting writes gate9-called and nothing else.
+  const accepted = decideGate9(fresh, GATE9_ACCEPT, { at: 30 });
+  assert.equal(accepted.ok, true);
+  assert.equal(accepted.state, 'called');
+  assert.equal(accepted.save.world.story.flags[GATE9_CALLED], true);
+  assert.equal(accepted.save.world.story.flags[GATE9_DEFERRED], undefined);
+  assert.equal(gate9State(accepted.save), 'called');
   assert.equal(fresh.world.story.flags[GATE9_CALLED], undefined, 'the input save is untouched');
 
-  assert.equal(writeSave(started.save, storage).ok, true);
+  assert.equal(writeSave(accepted.save, storage).ok, true);
   const reloaded = loadSave('slot-1', storage);
   assert.equal(reloaded.ok, true);
-  assert.equal(gate9State(reloaded.save), 'called', 'the handoff persists');
+  assert.equal(gate9State(reloaded.save), 'called', 'the call persists');
 
   // Deferring is its own state, and it does not lock the mission.
-  const deferred = recordGate9Call(freshSave(), { deferred: true, at: 40 });
-  assert.equal(gate9State(deferred), 'deferred');
-  assert.equal(deferred.world.story.flags[GATE9_DEFERRED], true);
-  assert.equal(missionAvailable(deferred, missionById(GATE9_MISSION_ID)).available, true);
+  const deferred = decideGate9(freshSave(), GATE9_DEFER, { at: 40 });
+  assert.equal(deferred.ok, true);
+  assert.equal(deferred.state, 'deferred');
+  assert.equal(deferred.save.world.story.flags[GATE9_DEFERRED], true);
+  assert.equal(gate9State(deferred.save), 'deferred');
+  assert.equal(missionAvailable(deferred.save, missionById(GATE9_MISSION_ID)).available, true);
 
-  // Answering twice does not duplicate or contradict the record.
-  const twice = recordGate9Call(deferred, { at: 50 });
-  assert.equal(twice.world.story.flags[GATE9_DEFERRED], true);
-  assert.equal(gate9State(twice), 'deferred');
+  // The decision is final: a second answer cannot flip or duplicate it.
+  const again = decideGate9(deferred.save, GATE9_ACCEPT, { at: 50 });
+  assert.equal(again.ok, false);
+  assert.equal(again.state, 'deferred');
+  assert.equal(gate9State(deferred.save), 'deferred');
+
+  // An unknown answer changes nothing.
+  const unknown = decideGate9(freshSave(), 'walk-away');
+  assert.equal(unknown.ok, false);
+  assert.equal(unknown.state, 'unset');
+
+  // Starting the mission checks availability only; it never writes the handoff.
+  const started = startMission(fresh, GATE9_MISSION_ID, MISSIONS);
+  assert.equal(started.ok, true);
+  assert.equal(started.save, fresh);
+  assert.equal(gate9State(fresh), 'unset', 'pressing Play does not answer the call');
 });
 
 test('menu, phone and Auto-Route agree on every locked mission', () => {

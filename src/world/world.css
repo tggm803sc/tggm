@@ -438,6 +438,10 @@ body[data-world-display="tv"] .w-hud {
   margin-bottom: 10px;
 }
 
+.w-btn[hidden] {
+  display: none;
+}
+
 .w-btn {
   display: inline-flex;
   align-items: center;
