@@ -34,7 +34,7 @@ import { effectiveDisplayProfile, normalizeDisplayProfile, uiScaleFor } from './
 import { enterFullscreen } from './fullscreen.js';
 import { isFullscreenLaunch } from './launch.js';
 import { buildAutoRoute } from './auto-route.js';
-import { GATE9_MISSION_ID, missionAvailable, recordGate9Call } from './progression.js';
+import { missionAvailable } from './progression.js';
 import { mountMenu } from './ui/menu.js';
 import { mountCreation } from './ui/creation.js';
 import { mountDashboard } from './ui/dashboard.js';
@@ -277,9 +277,11 @@ function startGame(missionId, options = {}) {
         }
         return RUNTIME.save;
       },
-      onMissionStart: ({ missionId: startedId }) => {
-        if (startedId !== GATE9_MISSION_ID) return RUNTIME.save;
-        RUNTIME.save = recordGate9Call(RUNTIME.save);
+      onMissionStart: ({ save: startedSave }) => {
+        // The session's start path already wrote any handoff flags through the
+        // shared rule; this only persists the save it hands back.
+        if (!startedSave) return RUNTIME.save;
+        RUNTIME.save = startedSave;
         persistSave();
         hud.setSave(RUNTIME.save);
         return RUNTIME.save;

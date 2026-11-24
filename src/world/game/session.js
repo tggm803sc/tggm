@@ -44,7 +44,7 @@ import { ringPrompt } from './venue-prompt.js';
 import { VAN_SPEC, createVehicleState, resolveObstacles, speedKmh, stepVehicle, withinRadius, clampToBounds } from '../driving.js';
 import { createMissionRun, currentStep, dispatchMissionEvent, objectiveProgress } from '../mission-state.js';
 import { missionById, sceneById, MISSIONS } from '../data/story.js';
-import { missionAvailable } from '../progression.js';
+import { startMission } from '../progression.js';
 import { characterById, CHARACTERS } from '../data/cast.js';
 import { INTERIOR_POINTS, day4Beat, day4Choice, day4Completion, day4Mission, isDay4Mission } from '../day4-missions.js';
 import { roadSurface, weatherAt, weatherNotice, weatherSummary } from '../weather.js';
@@ -82,9 +82,11 @@ function speakerName(id) {
   return characterById(id)?.name || VENUES.find((venue) => venue.npc?.id === id)?.npc?.name || 'Unknown';
 }
 
-export function createSession({ container, hud, audio, save, displayProfile = 'auto', callbacks = {} }) {
+export function createSession({ container, hud, audio, save, displayProfile = 'auto', callbacks = {}, engine: providedEngine = null }) {
   const display = normalizeDisplayProfile(displayProfile || save?.settings?.displayProfile);
-  const engine = createEngine({
+  // The browser always builds the real renderer. A headless test may inject an
+  // engine so the mission-start path runs without a WebGL context.
+  const engine = providedEngine || createEngine({
     container,
     profile: engineProfileFor(display, save?.settings?.profile),
     timeOfDay: save?.settings?.timeOfDay || 'night',
@@ -2138,20 +2140,23 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     // the scene swap, or they stay on screen and keep input blocked.
     hud.cancelDialogue?.();
     hud.hideComplete?.();
-    // One prerequisite rule for every entry point, including the phone. A
-    // locked mission never swaps the scene, so it cannot be started by a route
-    // that forgot to check (D1).
+    // One prerequisite rule for every entry point, including the phone, and one
+    // handoff implementation: `startMission` refuses a locked mission before the
+    // scene swaps (D1) and records the Gate 9 call on the opening mission (D3).
+    // A refused start never touches the save.
     if (missionId && missionId !== 'free-roam' && !venueId) {
-      const requested = missionById(missionId);
-      const access = missionAvailable(save, requested, MISSIONS);
-      if (!access.available) {
-        hud.showToast?.(access.reason || 'That mission is locked.', 3);
+      const started = startMission(save, missionId, MISSIONS, { at: Date.now() });
+      if (!started.ok) {
+        hud.showToast?.(started.reason || 'That mission is locked.', 3);
         syncPhone();
-        return { blocked: true, reason: access.reason };
+        return { blocked: true, reason: started.reason };
       }
-      const updated = callbacks.onMissionStart?.({ missionId });
-      if (updated) {
-        save = updated;
+      const before = save;
+      save = started.save;
+      // The save layer persists what the rule wrote; it does not decide it.
+      const persisted = callbacks.onMissionStart?.({ missionId, save });
+      if (persisted) save = persisted;
+      if (save !== before) {
         hud.setSave?.(save);
         syncPhone();
       }

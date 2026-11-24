@@ -31,20 +31,29 @@ export function mountMenu(root, { save, project, onNewCareer, onContinue, onPlay
       <div class="w-menu-glow"></div>
       <div class="w-menu-grain"></div>
     </div>
-    <header class="w-menu-top">
-      <div class="w-brand">
-        <span class="w-brand-mark">TGG</span>
-        <span class="w-brand-text">CREATIVE UNIVERSE <em>·</em> WORLD</span>
-      </div>
-      <div class="w-menu-top-actions">
-        <a class="w-btn ghost w-tv-link" href="./play.html">TV mode</a>
-        <button class="w-btn ghost" type="button" data-agency>Agency HQ</button>
-        <button class="w-btn ghost" type="button" data-production>Production dashboard</button>
-      </div>
-    </header>
   `;
 
-  screen.querySelector('.w-menu-top-actions')?.prepend(createFullscreenButton());
+  // The chrome is built as elements rather than parsed from a template, so the
+  // menu renders under a headless DOM as well as in the browser.
+  const header = h(
+    'header',
+    { class: 'w-menu-top' },
+    h(
+      'div',
+      { class: 'w-brand' },
+      h('span', { class: 'w-brand-mark', text: 'TGG' }),
+      h('span', { class: 'w-brand-text' }, 'CREATIVE UNIVERSE ', h('em', { text: '·' }), ' WORLD'),
+    ),
+    h(
+      'div',
+      { class: 'w-menu-top-actions' },
+      createFullscreenButton(),
+      h('a', { class: 'w-btn ghost w-tv-link', href: './play.html', text: 'TV mode' }),
+      h('button', { class: 'w-btn ghost', type: 'button', text: 'Agency HQ', onclick: onAgency }),
+      h('button', { class: 'w-btn ghost', type: 'button', text: 'Production dashboard', onclick: onProduction }),
+    ),
+  );
+  screen.appendChild(header);
 
   const hero = h(
     'section',
@@ -157,7 +166,5 @@ export function mountMenu(root, { save, project, onNewCareer, onContinue, onPlay
 
   const main = h('main', { class: 'w-menu-main' }, hero, h('div', { class: 'w-menu-side-wrap' }, chapterList, cast));
   screen.append(main, footer);
-  screen.querySelector('[data-production]')?.addEventListener('click', onProduction);
-  screen.querySelector('[data-agency]')?.addEventListener('click', onAgency);
   root.appendChild(screen);
 }
