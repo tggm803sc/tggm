@@ -7,28 +7,12 @@
  * game cannot enter.
  */
 import { isVenueOpen } from './venues.js';
-
-const byProgress = (a, b) => {
-  const chapter = String(a.chapterId).localeCompare(String(b.chapterId), undefined, { numeric: true });
-  return chapter || a.order - b.order;
-};
-
-function prerequisitesMet(mission, implemented, completed) {
-  if (completed.has(mission.id)) return true;
-  const chapter = implemented.filter((entry) => entry.chapterId === mission.chapterId).sort(byProgress);
-  const index = chapter.findIndex((entry) => entry.id === mission.id);
-  if (index > 0) return completed.has(chapter[index - 1].id);
-  const chapters = [...new Set(implemented.map((entry) => entry.chapterId))];
-  const chapterIndex = chapters.indexOf(mission.chapterId);
-  if (chapterIndex <= 0) return true;
-  const previousChapter = implemented.filter((entry) => entry.chapterId === chapters[chapterIndex - 1]);
-  return completed.has(previousChapter[previousChapter.length - 1]?.id);
-}
+import { missionAvailable, orderedMissions } from './progression.js';
 
 export function buildAutoRoute({ save, missions = [], venues = [], career = null, hour = 23 } = {}) {
   const completedIds = save?.progress?.missionsCompleted || [];
   const completed = new Set(completedIds);
-  const implemented = missions.filter((mission) => mission.status === 'implemented').sort(byProgress);
+  const implemented = orderedMissions(missions.filter((mission) => mission.status === 'implemented'));
 
   let latest = -1;
   implemented.forEach((mission, index) => {
@@ -37,18 +21,21 @@ export function buildAutoRoute({ save, missions = [], venues = [], career = null
   const next = latest >= 0 ? implemented.slice(latest + 1).find((mission) => !completed.has(mission.id)) : null;
   const resume = next || (latest >= 0 ? implemented[latest] : implemented[0]);
 
-  const options = implemented.map((mission) => ({
-    id: `mission:${mission.id}`,
-    category: 'mission',
-    categoryLabel: 'MISSION',
-    title: mission.title,
-    subtitle: `${mission.chapterId} · ${mission.missionType || 'mission'}`,
-    missionId: mission.id,
-    available: prerequisitesMet(mission, implemented, completed),
-    completed: completed.has(mission.id),
-    current: mission.id === resume?.id,
-    reason: prerequisitesMet(mission, implemented, completed) ? '' : 'Finish the previous mission first.',
-  }));
+  const options = implemented.map((mission) => {
+    const access = missionAvailable(save, mission, implemented);
+    return {
+      id: `mission:${mission.id}`,
+      category: 'mission',
+      categoryLabel: 'MISSION',
+      title: mission.title,
+      subtitle: `${mission.chapterId} · ${mission.missionType || 'mission'}`,
+      missionId: mission.id,
+      available: access.available,
+      completed: completed.has(mission.id),
+      current: mission.id === resume?.id,
+      reason: access.reason,
+    };
+  });
 
   if (career?.venue) {
     const careerVenue = venues.find((entry) => entry.id === career.venue.id) || career.venue;

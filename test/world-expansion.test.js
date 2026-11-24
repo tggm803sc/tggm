@@ -93,10 +93,13 @@ test('the three expansion missions are implemented, mapped and consequential', (
   }
 });
 
-test('the new missions are listed as available and the depot opens career work', () => {
+test('the new missions are gated by their prerequisites and the depot opens career work', () => {
   const rows = missionRows({ progress: { missionsCompleted: [] } }).catalogue;
   NEW_MISSIONS.forEach((id) => {
-    assert.equal(rows.find((row) => row.id === id)?.state, 'available', `${id} is not on the phone`);
+    const row = rows.find((entry) => entry.id === id);
+    assert.ok(row, `${id} is not on the phone`);
+    assert.equal(row.state, 'locked', `${id} is startable on a new save`);
+    assert.ok(row.reason.length > 8, `${id} says what unlocks it`);
   });
 
   const producer = {

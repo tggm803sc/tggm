@@ -416,7 +416,7 @@ function renderMissions({ data, act }) {
           'span',
           { class: 'w-job-actions' },
           h('em', { text: mission.rewards ? money(mission.rewards.cash || 0) : '—' }),
-          mission.state === 'production'
+          mission.state === 'production' || mission.state === 'locked'
             ? null
             : h('button', {
                 class: 'w-btn',

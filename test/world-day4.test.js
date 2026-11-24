@@ -147,14 +147,20 @@ test('each day 4 mission can be played end to end through the state machine', ()
   });
 });
 
-test('phone mission list exposes the new missions for replay', () => {
-  const rows = missionRows(CAREER, null);
-  const byId = new Map(rows.catalogue.map((row) => [row.id, row]));
+test('phone mission list gates the new missions behind their prerequisites', () => {
+  const fresh = missionRows({ ...CAREER, progress: { ...CAREER.progress, missionsCompleted: [] } }, null);
+  const byId = new Map(fresh.catalogue.map((row) => [row.id, row]));
   DAY4_MISSION_IDS.forEach((id) => {
     const row = byId.get(id);
     assert.ok(row, `${id} is listed`);
-    assert.equal(row.state, 'available', `${id} is playable from the phone`);
+    assert.equal(row.state, 'locked', `${id} is not startable on a new save`);
+    assert.match(row.reason, /^Finish .+ first\.$/, `${id} says what unlocks it`);
   });
+  const ready = missionRows(
+    { ...CAREER, progress: { ...CAREER.progress, missionsCompleted: ['m1-01-deadline-gate-9', 'm1-02-the-room', 'm1-03-play-it-for-the-city'] } },
+    null,
+  );
+  assert.equal(ready.catalogue.find((row) => row.id === 'm1-04-first-drop').state, 'available');
   const done = missionRows({ ...CAREER, progress: { ...CAREER.progress, missionsCompleted: ['m1-04-first-drop'] } }, null);
   assert.equal(done.catalogue.find((row) => row.id === 'm1-04-first-drop').state, 'done');
 });

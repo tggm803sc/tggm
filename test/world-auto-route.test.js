@@ -20,7 +20,7 @@ test('director resumes progression and exposes mission prerequisites', () => {
   assert.equal(route.resumeId, 'm1-02');
   const mission = route.options.find((option) => option.id === 'mission:m2-01');
   assert.equal(mission.available, false);
-  assert.equal(mission.reason, 'Finish the previous mission first.');
+  assert.equal(mission.reason, 'Finish Second first.');
 });
 
 test('director groups jobs, businesses, activities and exploration around playable venues', () => {

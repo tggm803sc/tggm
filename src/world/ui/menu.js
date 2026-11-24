@@ -5,6 +5,7 @@ import { h } from '../../ui/dom.js';
 import { CHAPTERS, MISSIONS } from '../data/story.js';
 import { CHARACTERS } from '../data/cast.js';
 import { careerSummary } from '../save.js';
+import { missionAvailable } from '../progression.js';
 import { worldSummary } from '../schema.js';
 import { avatarSvg } from './avatar-preview.js';
 import { defaultAvatarConfig } from '../avatar-config.js';
@@ -112,19 +113,21 @@ export function mountMenu(root, { save, project, onNewCareer, onContinue, onPlay
           missions.map((mission) => {
             const done = completed.includes(mission.id);
             const playable = mission.status === 'implemented';
+            const access = save ? missionAvailable(save, mission) : { available: true, reason: '' };
+            const locked = playable && !access.available;
             return h(
               'li',
-              { class: `w-mission ${done ? 'done' : ''} ${playable ? 'playable' : ''}` },
+              { class: `w-mission ${done ? 'done' : ''} ${playable ? 'playable' : ''} ${locked ? 'locked' : ''}` },
               h('span', { class: 'w-mission-no', text: `${chapter.number}.${mission.order}` }),
               h('span', { class: 'w-mission-name', text: mission.title }),
-              playable
+              playable && !locked
                 ? h('button', {
                     class: 'w-mission-play',
                     type: 'button',
                     text: done ? 'Replay' : 'Play',
                     onclick: () => onPlayMission(mission.id),
                   })
-                : h('span', { class: 'w-mission-lock', text: 'In production' }),
+                : h('span', { class: 'w-mission-lock', text: locked ? 'Locked' : 'In production', title: locked ? access.reason : '' }),
             );
           }),
         ),

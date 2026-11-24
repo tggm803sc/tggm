@@ -34,6 +34,7 @@ import { effectiveDisplayProfile, normalizeDisplayProfile, uiScaleFor } from './
 import { enterFullscreen } from './fullscreen.js';
 import { isFullscreenLaunch } from './launch.js';
 import { buildAutoRoute } from './auto-route.js';
+import { GATE9_MISSION_ID, missionAvailable, recordGate9Call } from './progression.js';
 import { mountMenu } from './ui/menu.js';
 import { mountCreation } from './ui/creation.js';
 import { mountDashboard } from './ui/dashboard.js';
@@ -199,6 +200,17 @@ function startGame(missionId, options = {}) {
     showCreation();
     return;
   }
+  // Defence in depth: the menu and phone already hide locked missions, but a
+  // direct startGame call must not bypass the same rule.
+  const requestedMission = MISSIONS.find((entry) => entry.id === missionId) || null;
+  if (requestedMission) {
+    const access = missionAvailable(RUNTIME.save, requestedMission, MISSIONS);
+    if (!access.available) {
+      showMenu();
+      window.alert?.(access.reason || 'That mission is locked.');
+      return;
+    }
+  }
   if (!webglSupported()) {
     clearRoot();
     root.appendChild(
@@ -247,12 +259,10 @@ function startGame(missionId, options = {}) {
           rewards: {
             ...rewards,
             unlocks: mission?.unlocks || [],
-            districts:
-              completedId === 'm1-01-deadline-gate-9'
-                ? ['studio-row']
-                : completedId === 'm1-03-play-it-for-the-city'
-                  ? ['midtown']
-                  : [],
+            // D2: story districts are the eight LORE ids. Studio Row is the only
+            // district m1-01 opens; m1-03's destination is already Studio Row,
+            // so it must not grant its own way in.
+            districts: completedId === 'm1-01-deadline-gate-9' ? ['studio-row'] : [],
           },
         });
         if (applied.ok) {
@@ -265,6 +275,13 @@ function startGame(missionId, options = {}) {
           persistSave();
           hud.setSave(RUNTIME.save);
         }
+        return RUNTIME.save;
+      },
+      onMissionStart: ({ missionId: startedId }) => {
+        if (startedId !== GATE9_MISSION_ID) return RUNTIME.save;
+        RUNTIME.save = recordGate9Call(RUNTIME.save);
+        persistSave();
+        hud.setSave(RUNTIME.save);
         return RUNTIME.save;
       },
       onMissionDecision: ({ missionId: decisionMissionId, choiceId, effects }) => {

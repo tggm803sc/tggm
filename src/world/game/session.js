@@ -44,6 +44,7 @@ import { ringPrompt } from './venue-prompt.js';
 import { VAN_SPEC, createVehicleState, resolveObstacles, speedKmh, stepVehicle, withinRadius, clampToBounds } from '../driving.js';
 import { createMissionRun, currentStep, dispatchMissionEvent, objectiveProgress } from '../mission-state.js';
 import { missionById, sceneById, MISSIONS } from '../data/story.js';
+import { missionAvailable } from '../progression.js';
 import { characterById, CHARACTERS } from '../data/cast.js';
 import { INTERIOR_POINTS, day4Beat, day4Choice, day4Completion, day4Mission, isDay4Mission } from '../day4-missions.js';
 import { roadSurface, weatherAt, weatherNotice, weatherSummary } from '../weather.js';
@@ -2137,6 +2138,24 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     // the scene swap, or they stay on screen and keep input blocked.
     hud.cancelDialogue?.();
     hud.hideComplete?.();
+    // One prerequisite rule for every entry point, including the phone. A
+    // locked mission never swaps the scene, so it cannot be started by a route
+    // that forgot to check (D1).
+    if (missionId && missionId !== 'free-roam' && !venueId) {
+      const requested = missionById(missionId);
+      const access = missionAvailable(save, requested, MISSIONS);
+      if (!access.available) {
+        hud.showToast?.(access.reason || 'That mission is locked.', 3);
+        syncPhone();
+        return { blocked: true, reason: access.reason };
+      }
+      const updated = callbacks.onMissionStart?.({ missionId });
+      if (updated) {
+        save = updated;
+        hud.setSave?.(save);
+        syncPhone();
+      }
+    }
     if (missionId === 'free-roam' || venueId) {
       loadScene('scene-district', null, { freeRoam: true });
       if (venueId) {

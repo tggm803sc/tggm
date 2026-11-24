@@ -25,6 +25,7 @@ import {
   missionById,
   panelsForScene,
 } from './data/story.js';
+import { missionPrerequisites } from './progression.js';
 import { buildShotList, buildAnimatic, buildCameraPath, boardToScene } from './storyboard.js';
 import { runContinuityChecks, runQualityReview } from './continuity.js';
 import { runStructuralPlaytest } from './playtest.js';
@@ -36,16 +37,6 @@ function chapterMissions(chapterId) {
   return MISSIONS.filter((mission) => mission.chapterId === chapterId).sort((a, b) => a.order - b.order);
 }
 
-function missionPrerequisites(mission) {
-  const chapter = CHAPTERS.find((entry) => entry.id === mission.chapterId);
-  const siblings = chapterMissions(mission.chapterId);
-  if (mission.order > 1) return [siblings[mission.order - 2].id];
-  const index = CHAPTERS.findIndex((entry) => entry.id === chapter.id);
-  if (index === 0) return [];
-  const previous = CHAPTERS[index - 1];
-  const previousMissions = chapterMissions(previous.id);
-  return previousMissions.length ? [previousMissions[previousMissions.length - 1].id] : [];
-}
 
 function formatTimecode(seconds) {
   const total = Math.max(0, seconds);

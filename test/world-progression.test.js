@@ -1,0 +1,176 @@
+/**
+ * Mission access and the Gate 9 handoff.
+ *
+ * These tests exist because progression used to be recorded and never read:
+ * `progress.missionsUnlocked` was written by every completion and consulted by
+ * nothing, so a new save could start the finale from the menu. Every assertion
+ * below goes through the same helper the menu, the phone, Auto-Route and the
+ * session use.
+ */
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+
+import { MISSIONS, missionById } from '../src/world/data/story.js';
+import { LORE } from '../src/world/data/bible.js';
+import { GENERATORS } from '../src/world/generators.js';
+import { buildAutoRoute } from '../src/world/auto-route.js';
+import { missionRows } from '../src/world/phone.js';
+import { applyMissionResult, createCareerSave, loadSave, writeSave } from '../src/world/save.js';
+import { createPlayerProfile, defaultAvatarConfig } from '../src/world/avatar-config.js';
+import {
+  GATE9_CALLED,
+  GATE9_DEFERRED,
+  GATE9_MISSION_ID,
+  gate9State,
+  missionAvailable,
+  missionPrerequisites,
+  recordGate9Call,
+  startMission,
+} from '../src/world/progression.js';
+
+function memoryStorage() {
+  const map = new Map();
+  return {
+    getItem: (key) => (map.has(key) ? map.get(key) : null),
+    setItem: (key, value) => map.set(key, String(value)),
+    removeItem: (key) => map.delete(key),
+  };
+}
+
+function freshSave(now = 20) {
+  const profile = createPlayerProfile({
+    avatar: defaultAvatarConfig({ name: 'Gate Runner' }),
+    backgroundId: 'graft',
+    careerId: 'producer',
+    now: 10,
+  }).profile;
+  const created = createCareerSave({ profile, now });
+  assert.equal(created.ok, true);
+  return created.save;
+}
+
+function complete(save, missionId) {
+  const mission = missionById(missionId);
+  const applied = applyMissionResult(save, {
+    missionId,
+    rewards: { ...mission.rewards, unlocks: mission.unlocks, districts: [] },
+  });
+  assert.equal(applied.ok, true);
+  return applied.save;
+}
+
+test('a new career can only start the opening mission', () => {
+  const save = freshSave();
+  const open = MISSIONS.filter((mission) => missionAvailable(save, mission).available).map((mission) => mission.id);
+  assert.deepEqual(open, [GATE9_MISSION_ID]);
+
+  for (const missionId of ['m1-02-the-room', 'm2-01-crown-offer', 'm2-05-depot-session', 'm3-04-signature']) {
+    const before = JSON.parse(JSON.stringify(save));
+    const refused = startMission(save, missionId);
+    assert.equal(refused.ok, false, `${missionId} cannot start on a new save`);
+    assert.ok(refused.reason.length > 8, `${missionId} explains what is missing`);
+    assert.deepEqual(save, before, `${missionId} refusal does not mutate the save`);
+  }
+
+  assert.equal(startMission(save, 'm9-99-not-a-mission').ok, false);
+});
+
+test('the chain opens exactly one mission at a time, all the way to the finale', () => {
+  let save = freshSave();
+  MISSIONS.forEach((mission, index) => {
+    const access = missionAvailable(save, mission);
+    assert.equal(access.available, true, `${mission.id} is open when its turn comes`);
+    const next = MISSIONS[index + 1];
+    if (next) assert.equal(missionAvailable(save, next).available, false, `${next.id} stays closed`);
+    save = complete(save, mission.id);
+  });
+  assert.equal(MISSIONS.every((mission) => missionAvailable(save, mission).available), true);
+
+  // Replaying a finished mission is allowed and does not advance anything else.
+  const replay = startMission(save, 'm1-01-deadline-gate-9');
+  assert.equal(replay.ok, true);
+  assert.equal(replay.replay, true);
+});
+
+test('prerequisites derive from chapter and order, not from the unlock record', () => {
+  assert.deepEqual(missionPrerequisites(missionById('m1-02-the-room')), ['m1-01-deadline-gate-9']);
+  assert.deepEqual(missionPrerequisites(missionById('m2-01-crown-offer')), ['m1-04-first-drop']);
+  assert.deepEqual(missionPrerequisites(missionById(GATE9_MISSION_ID)), []);
+
+  // m1-04 records the chapter id, not m2-01. The helper must still open m2-01.
+  let save = freshSave();
+  ['m1-01-deadline-gate-9', 'm1-02-the-room', 'm1-03-play-it-for-the-city', 'm1-04-first-drop'].forEach((id) => {
+    save = complete(save, id);
+  });
+  assert.equal(save.progress.missionsUnlocked.includes('m2-01-crown-offer'), false, 'the record still has the old hole');
+  assert.equal(missionAvailable(save, missionById('m2-01-crown-offer')).available, true, 'the rule does not');
+
+  // The stage generator and the runtime share one prerequisite function.
+  const generated = GENERATORS['mission-structure']().missions;
+  generated.forEach((entry) => {
+    assert.deepEqual(entry.prerequisites, missionPrerequisites(missionById(entry.id)), `${entry.id} prerequisites agree`);
+  });
+});
+
+test('the Gate 9 handoff records the call, survives a reload and can be deferred', () => {
+  const storage = memoryStorage();
+  const fresh = freshSave();
+  assert.equal(gate9State(fresh), 'unset');
+
+  const started = startMission(fresh, GATE9_MISSION_ID, MISSIONS, { at: 30 });
+  assert.equal(started.ok, true);
+  assert.equal(started.handoff, 'called');
+  assert.equal(started.save.world.story.flags[GATE9_CALLED], true);
+  assert.equal(gate9State(started.save), 'called');
+  assert.equal(fresh.world.story.flags[GATE9_CALLED], undefined, 'the input save is untouched');
+
+  assert.equal(writeSave(started.save, storage).ok, true);
+  const reloaded = loadSave('slot-1', storage);
+  assert.equal(reloaded.ok, true);
+  assert.equal(gate9State(reloaded.save), 'called', 'the handoff persists');
+
+  // Deferring is its own state, and it does not lock the mission.
+  const deferred = recordGate9Call(freshSave(), { deferred: true, at: 40 });
+  assert.equal(gate9State(deferred), 'deferred');
+  assert.equal(deferred.world.story.flags[GATE9_DEFERRED], true);
+  assert.equal(missionAvailable(deferred, missionById(GATE9_MISSION_ID)).available, true);
+
+  // Answering twice does not duplicate or contradict the record.
+  const twice = recordGate9Call(deferred, { at: 50 });
+  assert.equal(twice.world.story.flags[GATE9_DEFERRED], true);
+  assert.equal(gate9State(twice), 'deferred');
+});
+
+test('menu, phone and Auto-Route agree on every locked mission', () => {
+  let save = freshSave();
+  save = complete(save, 'm1-01-deadline-gate-9');
+  save = complete(save, 'm1-02-the-room');
+
+  const route = buildAutoRoute({ save, missions: MISSIONS, venues: [], career: null, hour: 22 });
+  const cards = new Map(route.options.filter((option) => option.category === 'mission').map((option) => [option.missionId, option]));
+  const catalogue = new Map(missionRows(save).catalogue.map((row) => [row.id, row]));
+
+  MISSIONS.forEach((mission) => {
+    const access = missionAvailable(save, mission);
+    assert.equal(cards.get(mission.id).available, access.available, `Auto-Route agrees on ${mission.id}`);
+    if (!access.available) assert.equal(cards.get(mission.id).reason, access.reason);
+    const row = catalogue.get(mission.id);
+    const expected = mission.id === 'm1-03-play-it-for-the-city' ? 'available' : access.available ? (row.state === 'done' ? 'done' : 'available') : 'locked';
+    assert.equal(row.state, expected, `phone agrees on ${mission.id}`);
+    if (!access.available) assert.equal(row.reason, access.reason);
+  });
+});
+
+test('a lane cannot be opened by a district the save does not have', () => {
+  const save = freshSave();
+  const applied = applyMissionResult(save, {
+    missionId: 'm1-01-deadline-gate-9',
+    rewards: { cash: 1200, reputation: 8, xp: 250, unlocks: missionById('m1-01-deadline-gate-9').unlocks, districts: ['studio-row'] },
+  });
+  assert.equal(applied.ok, true);
+  assert.ok(applied.save.progress.districtsUnlocked.includes('studio-row'));
+
+  const storyDistricts = new Set(LORE.districts.map((district) => district.id));
+  applied.save.progress.districtsUnlocked.forEach((id) => assert.ok(storyDistricts.has(id), `${id} is a story district`));
+  assert.equal(storyDistricts.has('midtown'), false, 'the downtown map id is not a story district');
+});

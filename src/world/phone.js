@@ -12,6 +12,7 @@ import { MISSIONS } from './data/story.js';
 import { VENUES, isVenueOpen, readVenueState, venueById, venueHoursLabel } from './venues.js';
 import { levelForXp } from './avatar-config.js';
 import { readCareer, rankFor } from './careers.js';
+import { missionAvailable } from './progression.js';
 import { refuelQuote, repairQuote } from './garage.js';
 
 export const PHONE_SECTIONS = [
@@ -342,11 +343,20 @@ export function missionRows(save, run = null) {
     : null;
   const catalogue = MISSIONS.map((mission) => {
     const done = completed.includes(mission.id);
+    const access = missionAvailable(save, mission, MISSIONS);
     return {
       id: mission.id,
       title: mission.title,
-      state: done ? 'done' : mission.status === 'implemented' ? 'available' : 'production',
-      detail: done ? 'Complete · replayable' : mission.status === 'implemented' ? 'Playable from the menu' : 'In production',
+      state: done ? 'done' : mission.status === 'implemented' ? (access.available ? 'available' : 'locked') : 'production',
+      detail:
+        done
+          ? 'Complete · replayable'
+          : mission.status !== 'implemented'
+            ? 'In production'
+            : access.available
+              ? 'Playable from the menu'
+              : access.reason || 'Locked',
+      reason: access.reason,
       rewards: mission.rewards || null,
     };
   });

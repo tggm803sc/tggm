@@ -32,6 +32,7 @@ import { createMissionRun, dispatchMissionEvent, missionSteps, objectiveList } f
 import { SCENES, missionById } from '../src/world/data/story.js';
 import { runContinuityChecks } from '../src/world/continuity.js';
 import { applyMissionResult, createCareerSave, loadSave, writeSave } from '../src/world/save.js';
+import { LORE } from '../src/world/data/bible.js';
 import { createPlayerProfile, defaultAvatarConfig } from '../src/world/avatar-config.js';
 
 const colliders = districtColliders();
@@ -161,7 +162,7 @@ test('mission 3 drives the district, plays the room and pays out once', () => {
   assert.ok(SCENES.some((scene) => scene.missionId === mission.id));
 });
 
-test('mission 3 rewards persist in the career save and unlock Midtown once', () => {
+test('mission 3 rewards persist in the career save and grant a real district once', () => {
   const storage = memoryStorage();
   const profile = createPlayerProfile({
     avatar: defaultAvatarConfig({ name: 'District Runner' }),
@@ -174,11 +175,16 @@ test('mission 3 rewards persist in the career save and unlock Midtown once', () 
 
   const applied = applyMissionResult(created.save, {
     missionId: mission.id,
-    rewards: { cash: 1200, reputation: 14, xp: 340, unlocks: mission.unlocks, districts: ['midtown'] },
+    rewards: { cash: 1200, reputation: 14, xp: 340, unlocks: mission.unlocks, districts: ['studio-row'] },
   });
   assert.equal(applied.ok, true);
   assert.ok(applied.save.progress.missionsCompleted.includes(mission.id));
-  assert.ok(applied.save.progress.districtsUnlocked.includes('midtown'));
+  assert.ok(applied.save.progress.districtsUnlocked.includes('studio-row'));
+  // D2: Midtown is the downtown map's own id, not a story district. Only the
+  // eight LORE districts may appear in a save's unlock list.
+  const storyDistricts = new Set(LORE.districts.map((district) => district.id));
+  assert.equal(storyDistricts.has('midtown'), false, 'Midtown is not a story district');
+  applied.save.progress.districtsUnlocked.forEach((id) => assert.ok(storyDistricts.has(id), `${id} is a story district`));
   assert.ok(applied.save.progress.missionsUnlocked.includes('m1-04-first-drop'));
   assert.equal(applied.save.profile.cash, profile.cash + 1200);
 
