@@ -21,8 +21,8 @@
 | Screenplay scene | Set | Runtime set? | Decision |
 | --- | --- | --- | --- |
 | 4.1.1 The Current — green room | `studio-row` | Yes: `the-current` interior | **Implement** as `m4-01-the-price-of-a-name` |
-| 4.1.2 Voss's office — Crown Heights | `crown-heights` | No interior; Crown Heights is a building shell | **Hold** — do not fake it |
-| 4.1.3 Nadine's salon — Old Meridian | `old-meridian` | No interior or venue | **Hold** — do not fake it |
+| 4.1.2 Voss's office — Crown Heights | `crown-heights` | **Built:** `voss-office` executive interior, `(-40, 136)` door | **Implemented** as `m4-02-the-better-version` |
+| 4.1.3 Nadine's salon — Old Meridian | `old-meridian` | **Built:** `nadine-salon` salon interior, `(-72, 136)` door | **Implemented** as `m4-03-the-letter` |
 | 4.1.4 The Vault — bar | `the-vault` | Yes: `the-vault` interior | **Implement** as `m4-02-the-second-page` |
 
 Act 4.1 writes no flags by design (the flag families start in 4.3), so holding 4.1.2/4.1.3 does not block a later chapter's flag contract. Their choices move cash/reputation only.
@@ -38,9 +38,11 @@ Act 4.1 writes no flags by design (the flag families start in 4.3), so holding 4
 
 ## 4. First slice implemented
 
-**Act 4 chapter 4.1, scenes 4.1.1 and 4.1.4**, as two playable missions:
+**Act 4 chapter 4.1 is complete: all four scenes are playable missions, in screenplay order.**
 
 - `m4-01-the-price-of-a-name` — The Current; Zara, Imani and the station's release line.
+- `m4-02-the-better-version` — Voss's Crown Heights office; Voss, Deuce, distribution and the low chair.
+- `m4-03-the-letter` — Nadine's salon; the Harborline building offer, Imani's tuition and the family answer.
 - `m4-02-the-second-page` — The Vault; Deuce, Rome and the split between the festival slot and the paper.
 
 Both use the existing beat engine, host substitution (the mission giver stands at the venue host point), dialogue branches, `applyDecision` persistence and normal mission rewards. The chapter is appended after Act 3 and additionally requires one of `signature-own` / `signature-share` / `signature-sell`, enforced in `missionAvailable` so menu, phone, Auto-Route and the session start path agree.
@@ -49,7 +51,6 @@ Both use the existing beat engine, host substitution (the mission giver stands a
 
 ## 5. Next slices
 
-1. Build Voss's office and Nadine's salon interiors; implement 4.1.2 and 4.1.3; register all four 4.1 scenes in `SCENES`.
-2. Build Old Meridian sets and 4.2; connect the block/hall decisions to existing `hall-*` and `harborline-*` flags.
+1. Build Old Meridian sets and 4.2; connect the block/hall decisions to existing `hall-*` and `harborline-*` flags.
 3. Build the festival container (4.3) and the seven `cc-a4-*` career chapters, writing the `festival-*` and career-detail flags the graph already defines.
 4. Optional 4.4 and 4.5, then Act 5.

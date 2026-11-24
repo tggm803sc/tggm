@@ -1,6 +1,6 @@
 # TGG World — Act 4 Screenplay: *The Rise*
 
-**Status:** screenplay + production map. **Partially implemented:** 4.1.1 and 4.1.4 are playable as `m4-01-the-price-of-a-name` and `m4-02-the-second-page` (The Current and The Vault). 4.1.2 and 4.1.3 await their interiors; the remaining chapters are not runtime. See `docs/audit/TGG-WORLD-ACT4-AUDIT-2026-11-24.md`.
+**Status:** screenplay + production map. **Chapter 4.1 fully implemented:** 4.1.1–4.1.4 are playable as `m4-01-the-price-of-a-name`, `m4-02-the-better-version`, `m4-03-the-letter` and `m4-02-the-second-page`. Voss’s office and Nadine’s salon are real venues. Chapters 4.2–4.5 and the seven `cc-a4-*` career chapters are not runtime. See `docs/audit/TGG-WORLD-ACT4-AUDIT-2026-11-24.md`.
 **Contract:** written against `docs/TGG-WORLD-MISSION-GRAPH.md` §5.3 (entry) and §5.4 (exit), with decisions **D1–D5 accepted** and recorded there.
 **Shape:** 5 chapters, 28 scenes, 24m 04s authored.
 **Cast:** 19 of 19 records on screen, including Harlan Voss and Rae Sloane — the two the bible held off screen in Act 1 (§4.4) and releases here.

@@ -1,0 +1,211 @@
+{
+  "gate": "Act 4 chapter 4.1 complete — Voss office and Nadine salon",
+  "date": "2026-11-24",
+  "branch": "tgg-world/phase-3",
+  "base_commit": "dfca13b",
+  "scope": "Build two functional interiors and make 4.1.2/4.1.3 playable, preserving 4.1.1/4.1.4. Act 4.1 now has four missions in screenplay order with persisted decisions and idempotent rewards.",
+  "audit": "docs/audit/TGG-WORLD-ACT4-AUDIT-2026-11-24.md",
+  "status": {
+    "implemented": [
+      "Voss’s office: Crown Heights executive interior, street door at (-40, 136), desk/low-chair/cover colliders, Voss host and Deuce extra",
+      "Nadine’s salon: Old Meridian salon interior, street door at (-72, 136), counter/chairs/bench colliders, Nadine host and Imani extra",
+      "m4-02-the-better-version (4.1.2): three beats, three choices, Crown offer",
+      "m4-03-the-letter (4.1.3): three beats, three choices, Harborline letter and tuition",
+      "Act 4.1 chain: m4-01 → better-version → letter → second-page; signature flag still required",
+      "Both rooms registered as venues with landmarks, storefront buildings, activity scripts, shifts, map points and QA collider access"
+    ],
+    "tested": [
+      "829 automated tests pass",
+      "Production build exits 0",
+      "All four 4.1 missions complete through the mission state machine",
+      "Each decision persists through reload and a fresh browser tab",
+      "Replaying a 4.1 mission pays no cash, reputation or XP and keeps one completion"
+    ],
+    "blocked": [],
+    "not_implemented": [
+      "Part 2 of the request: the seven cc-a4-* career chapters and the Old Meridian festival site/flags are not in this slice. No duplicate career system or placeholder chapter was added.",
+      "Act 4.2–4.5 remain screenplay."
+    ],
+    "not_tested": [
+      "A complete new-career playthrough from Gate 9 to Act 4; browser evidence starts from a seeded earned-Act-4 save",
+      "Visual acceptance of every camera angle and prop in the two new rooms; both interiors were viewed, but not every angle",
+      "Ordinary-control walking to the host in every new room: 4.1.1 was walked; office/salon/vault were reached with the existing QA teleport after the automated camera-relative walk proved slow. The rooms have colliders and the HUD prompts/interactions themselves are real."
+    ]
+  },
+  "runtime_changes": {
+    "new": [
+      "src/world/act4-missions.js — 4.1 chapter with four missions and twelve beats"
+    ],
+    "changed": [
+      "src/world/data/district.js — Crown Heights office landmark, Nadine’s Salon building and landmark",
+      "src/world/venues.js — voss-office and nadine-salon venues, extra NPCs, activity payouts, appointments counter",
+      "src/world/game/interiors.js — executive and salon room geometry, furniture colliders, extra NPC support",
+      "src/world/venue-activities.js — office and salon activity scripts",
+      "src/world/mission-state.js — six new objective events",
+      "src/world/game/session.js — scene mapping for both new missions and a read-only collider QA hook",
+      "test/world-act4.test.js, test/world-day4.test.js, test/world-production.test.js, test/world-venues.test.js, test/world-city-expansion.test.js — four-scene and ten-venue contracts"
+    ],
+    "unchanged": "SAVE_VERSION 1; no new save fields; Gate 9 and signature gates; airport/cargo and cargo-van route; career ladders"
+  },
+  "checks": {
+    "unit": {
+      "command": "npm test",
+      "result": "829 passed, 0 failed",
+      "coverage": [
+        "4.1 registers four missions in order",
+        "new venues have hosts, extras, doors, landmarks and activity points",
+        "signature and previous-scene gates",
+        "menu/phone/Auto-Route lock agreement",
+        "all four missions play end to end",
+        "decision persistence and replay protection"
+      ]
+    },
+    "build": {
+      "command": "npm run build",
+      "result": "exit 0",
+      "detail": "vite build completed"
+    },
+    "browser": {
+      "url": "https://pv-e1c48f12cf7c-3549db31-63c2-459a-a207-d739b6c09d24.style.dev/world.html",
+      "method": "Playwright against the production preview; save read from localStorage['tgg-world:saves:v1']",
+      "fixture": "Seeded save: 13 prior missions complete, signature-own, $5,000, reputation 100"
+    }
+  },
+  "browser_evidence": [
+    {
+      "id": "CH41-01",
+      "scenario": "Chapter 4.1 menu order",
+      "observed": [
+        "4.1.1 The Price of a Name — Play",
+        "4.1.2 The Better Version — Locked",
+        "4.1.3 The Letter — Locked",
+        "4.1.4 The Second Page — Locked"
+      ],
+      "artifact": "artifacts/acceptance-act4-chapter41-menu.png"
+    },
+    {
+      "id": "CH41-02",
+      "scenario": "4.1.1 played at The Current",
+      "observed": {
+        "decision": "read-finish",
+        "paid": true,
+        "cash": 5400,
+        "reputation": 107,
+        "xp": 590,
+        "next_row_unlocked": "4.1.2 The Better Version — Play"
+      },
+      "artifact": "artifacts/acceptance-act4-chapter41-m4-01.png"
+    },
+    {
+      "id": "CH41-03",
+      "scenario": "4.1.2 played in Voss’s office",
+      "observed": {
+        "venue": "voss-office",
+        "decision": "put-in-writing",
+        "paid": true,
+        "cash": 5900,
+        "reputation": 112,
+        "xp": 885,
+        "next_row_unlocked": "4.1.3 The Letter — Play"
+      },
+      "artifact": "artifacts/acceptance-act4-chapter41-m4-02.png"
+    },
+    {
+      "id": "CH41-04",
+      "scenario": "4.1.3 played at Nadine’s salon",
+      "observed": {
+        "venue": "nadine-salon",
+        "decision": "cover-tuition",
+        "paid": true,
+        "cash": 5900,
+        "reputation": 119,
+        "xp": 1205,
+        "next_row_unlocked": "4.1.4 The Second Page — Play"
+      },
+      "artifact": "artifacts/acceptance-act4-chapter41-m4-03.png"
+    },
+    {
+      "id": "CH41-05",
+      "scenario": "4.1.4 played at The Vault",
+      "observed": {
+        "venue": "the-vault",
+        "decision": "show-second-page",
+        "paid": true,
+        "cash": 6500,
+        "reputation": 126,
+        "xp": 1545,
+        "completed_missions": 17,
+        "completion_rows": ["Deuce answered", "The festival is set up"]
+      },
+      "artifact": "artifacts/acceptance-act4-chapter41-m4-04.png"
+    },
+    {
+      "id": "CH41-06",
+      "scenario": "Reload and fresh tab",
+      "observed": {
+        "decisions": [
+          "read-finish",
+          "put-in-writing",
+          "cover-tuition",
+          "show-second-page"
+        ],
+        "decisions_paid": [true, true, true, true],
+        "completed_missions": 17,
+        "cash": 6500,
+        "reputation": 126,
+        "xp": 1545,
+        "rows": [
+          "4.1.1 Replay",
+          "4.1.2 Replay",
+          "4.1.3 Replay",
+          "4.1.4 Replay"
+        ],
+        "fresh_tab": "same 17 completions and all four decisions"
+      }
+    },
+    {
+      "id": "CH41-07",
+      "scenario": "Replay idempotence — The Better Version",
+      "observed": {
+        "before": { "cash": 6500, "reputation": 126, "xp": 1545, "completed": 17 },
+        "after": { "cash": 6500, "reputation": 126, "xp": 1545, "completed": 17, "completionCount": 1 },
+        "decision_after": { "choiceId": "put-in-writing", "paid": false },
+        "completion_copy": "Replay — cash, reputation and XP were paid on your first clear."
+      },
+      "artifact": "artifacts/acceptance-act4-chapter41-replay.png"
+    },
+    {
+      "id": "CH41-08",
+      "scenario": "Voss office interior",
+      "observed": "Eleventh-floor room rendered with desk, low chair, Crown cover boards and Voss host; HUD objective and cash/rep visible",
+      "artifact": "artifacts/acceptance-act4-chapter41-voss-office.png"
+    },
+    {
+      "id": "CH41-09",
+      "scenario": "Nadine salon interior",
+      "observed": "Salon set rendered with counter, till, letter, chairs, mirrors, waiting bench, Nadine and Imani hosts, and the salon marquee",
+      "artifact": "artifacts/acceptance-act4-chapter41-nadine-salon.png"
+    }
+  ],
+  "requirements_trace": {
+    "four_act41_scenes_playable": "CH41-02 through CH41-05",
+    "voss_office_and_salon": "CH41-03, CH41-04, CH41-08",
+    "preserve_existing_41_1_and_41_4": "CH41-02, CH41-05 (same ids and decisions)",
+    "navigation_collision_prompts_dialogue_choices_completion": "Real interiors, colliders, host prompts and HUD dialogue; walking verified in 4.1.1, QA teleport used for the other three scripted runs",
+    "persist_decisions": "CH41-06",
+    "prevent_duplicate_rewards": "CH41-07",
+    "locked_content": "CH41-01 plus unit tests for signature and previous-scene gates",
+    "save_format_and_gate9": "SAVE_VERSION 1 and Gate 9 flags untouched; seeded save retains gate9-called and signature-own",
+    "career_chapters_and_festival": "NOT IMPLEMENTED in this slice — see status.not_implemented"
+  },
+  "artifacts": [
+    "artifacts/acceptance-act4-chapter41-menu.png",
+    "artifacts/acceptance-act4-chapter41-m4-01.png",
+    "artifacts/acceptance-act4-chapter41-m4-02.png",
+    "artifacts/acceptance-act4-chapter41-m4-03.png",
+    "artifacts/acceptance-act4-chapter41-m4-04.png",
+    "artifacts/acceptance-act4-chapter41-voss-office.png",
+    "artifacts/acceptance-act4-chapter41-nadine-salon.png",
+    "artifacts/acceptance-act4-chapter41-replay.png"
+  ]
+}

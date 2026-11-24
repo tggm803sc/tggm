@@ -115,6 +115,36 @@ export const VENUE_ACTIVITY_SCRIPTS = {
       { id: 'crew', label: 'Stop and fix the room first' },
     ],
   },
+  'voss-office': {
+    kind: 'dialogue',
+    action: 'offer',
+    lines: [
+      { speakerId: 'harlan-voss', line: 'You signed well. I want that on the record before we say anything else.' },
+      { speakerId: null, line: 'I didn’t sign with you.' },
+      { speakerId: 'harlan-voss', line: 'No. You signed with yourself, which is more expensive. I’m offering to make it cheaper.' },
+    ],
+    prompt: 'How do you take the meeting?',
+    options: [
+      { id: 'listen', label: 'Hear the whole offer' },
+      { id: 'number', label: 'Ask for the number first' },
+      { id: 'leave', label: 'Stand by the door' },
+    ],
+  },
+  'nadine-salon': {
+    kind: 'dialogue',
+    action: 'appointment',
+    lines: [
+      { speakerId: 'nadine-rowe', line: 'They offered me the building. Not the lease. The building.' },
+      { speakerId: null, line: 'That’s good.' },
+      { speakerId: 'nadine-rowe', line: 'It’s good for eleven months. Then the rent is theirs to set and the salon is theirs to like or not like.' },
+    ],
+    prompt: 'What do you do with the empty chair?',
+    options: [
+      { id: 'sit', label: 'Sit down and listen' },
+      { id: 'letter', label: 'Read the letter first' },
+      { id: 'sweep', label: 'Start closing up' },
+    ],
+  },
 };
 
 export function venueActivityScript(venueId) {

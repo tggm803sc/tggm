@@ -73,6 +73,8 @@ const SCENE_FOR_MISSION = {
   'm3-04-signature': 'scene-venue-harborline',
   'm2-04-flats-invite': 'scene-district',
   'm4-01-the-price-of-a-name': 'scene-venue-the-current',
+  'm4-02-the-better-version': 'scene-venue-voss-office',
+  'm4-03-the-letter': 'scene-venue-nadine-salon',
   'm4-02-the-second-page': 'scene-venue-the-vault',
 };
 
@@ -2420,6 +2422,10 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       player.heading = Number(heading) || 0;
       if (playerMesh) playerMesh.rotation.y = player.heading;
       return player.heading;
+    },
+    /** QA hook: read the interior colliders that can stop the player. */
+    get debugColliders() {
+      return (sceneInfo?.colliders || []).map((box) => ({ ...box }));
     },
     /** QA hook: read the live transforms the HUD does not expose. */
     get debugState() {

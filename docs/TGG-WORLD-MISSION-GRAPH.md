@@ -340,7 +340,7 @@ m3-04 Signature ──▶ ch-a3-06 After the Pen ──▶ ch-a4-01 The Price of
 | Node | Label | Hard requires | Writes | Exits to |
 | --- | --- | --- | --- | --- |
 | `ch-a3-06` | After the Pen | `m3-04` | none named | Act 4, `cc-a3-*` |
-| `ch-a4-01` | The Price of a Name | `ch-a3-06` | none named in the bible | 4.2, career chapter — **in production:** 4.1.1/4.1.4 playable, 4.1.2/4.1.3 await interiors |
+| `ch-a4-01` | The Price of a Name | `ch-a3-06` | none named in the bible | 4.2, career chapter — **chapter 4.1 complete:** all four scenes playable |
 | `ch-a4-02` | Rooms of Your Own | 4.1 | none named (career document puts property flags in its own chapter) | 4.3, 4.4 |
 | `ch-a4-03` | The Meridian Festival | 4.2 | `festival-crown` / `-independent` / `-split` + `festival-stake` (D5) | 4.5 |
 | `ch-a4-04` | The Long Straight | 4.2 + `flats-clean`/`flats-card` | `dre-cover` / `dre-exposed` | optional; feeds 5.1 |

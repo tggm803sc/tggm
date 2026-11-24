@@ -23,6 +23,8 @@ const PALETTES = {
   diner: { wall: '#241d17', floor: '#2b241d', trim: '#f0c94a', light: '#ffe3a8', accent: '#b8563f' },
   shop: { wall: '#161d1c', floor: '#202725', trim: '#9fe8d8', light: '#c8fff0', accent: '#d9a24a' },
   office: { wall: '#1a1d22', floor: '#22262c', trim: '#d9a24a', light: '#ffe0b0', accent: '#9fc8e8' },
+  executive: { wall: '#161b23', floor: '#1e242c', trim: '#8fb6ff', light: '#dfe9ff', accent: '#c9a96a' },
+  salon: { wall: '#241c1a', floor: '#2c2320', trim: '#e8c76a', light: '#ffe6b8', accent: '#d98f7a' },
   warehouse: { wall: '#1b1e20', floor: '#24282b', trim: '#8fb6c9', light: '#cfe6f2', accent: '#e0a35e' },
 };
 
@@ -188,6 +190,43 @@ export function buildInterior(venue, { settings } = {}) {
     const board = signBoard('HARBORLINE', 'PIER ROOMS · SEASON 3', { width: 5.4, height: 2, color: '#d9a24a', background: '#12161b' });
     board.position.set(0, 3.2, -HALF_D + 0.8);
     root.add(board);
+  } else if (venue.kind === 'executive') {
+    // Eleventh floor: a glass river wall, one low chair, the desk, the covers.
+    panel(root, WIDTH - 2, 3.8, 0.16, material('#9fc8e8', { transparent: true, opacity: 0.16, roughness: 0.08 }), [0, 2.3, -HALF_D + 1]);
+    solid(root, colliders, 8.4, 1.1, 2.6, prop('#20262e'), [0, 0.55, -5.1], 'desk');
+    panel(root, 8, 0.1, 2.4, prop('#39424e', { metalness: 0.35 }), [0, 1.13, -5.1]);
+    solid(root, colliders, 2.4, 0.9, 2, prop('#1b2027'), [0, 0.45, -1.5], 'low-chair');
+    solid(root, colliders, 2.4, 1.4, 0.3, prop('#232a33'), [0, 1.15, -0.35], 'chair-back');
+    [-1, 0, 1].forEach((n) => {
+      const cover = signBoard('CROWN', `CATALOG ${String(40 + n).padStart(3, '0')}`, { width: 1.8, height: 1.5, color: '#c9a96a', background: '#10141a' });
+      cover.position.set(-9.2, 3.1 - n * 0.15, -5.4 + n * 2.1);
+      cover.rotation.y = Math.PI / 2;
+      root.add(cover);
+    });
+    const river = signBoard('CROWN HEIGHTS', 'ELEVENTH FLOOR · THE RIVER', { width: 7, height: 1.7, color: '#8fb6ff', background: '#0b1017' });
+    river.position.set(0, 3.6, -HALF_D + 1.15);
+    root.add(river);
+    panel(root, 0.16, 3.4, 9, material('#8fb6ff', { transparent: true, opacity: 0.1 }), [-HALF_W + 1.2, 1.9, 1]);
+  } else if (venue.kind === 'salon') {
+    // Closing time: mirrors, three chairs, the counter and the letter.
+    solid(root, colliders, 7.4, 1.05, 1.8, prop('#3a2c26'), [-6.2, 0.52, -1.4], 'counter');
+    panel(root, 7, 0.1, 1.7, prop('#5a4438'), [-6.2, 1.08, -1.4]);
+    const till = box(0.9, 0.55, 0.7, prop('#2b2622', { metalness: 0.4 }), [-8.4, 1.4, -1.4]);
+    root.add(till);
+    const letter = panel(root, 0.8, 0.02, 0.55, material('#f2ead7'), [-4.2, 1.15, -0.7], 0.3);
+    letter.rotation.x = -0.1;
+    [2.4, 5.6].forEach((x, index) => {
+      solid(root, colliders, 1.5, 0.8, 1.5, prop(index ? '#3b2f2a' : '#332824'), [x, 0.4, -2.2], 'salon-chair');
+      const mirror = panel(root, 1.7, 2.3, 0.12, material('#b9d6d2', { metalness: 0.5, roughness: 0.15 }), [x, 2.2, -HALF_D + 0.8]);
+      mirror.rotation.y = 0;
+    });
+    solid(root, colliders, 4.6, 0.85, 1.5, prop('#43322c'), [-8.4, 0.43, 3.6], 'waiting-bench');
+    solid(root, colliders, 4.6, 0.9, 0.4, prop('#513c33'), [-8.4, 0.95, 4.35], 'bench-back');
+    const salonSign = signBoard('NADINE’S', 'CUT · COLOR · THE BLOCK', { width: 6.4, height: 1.8, color: '#e8c76a', background: '#1b120d' });
+    salonSign.position.set(0, 3.7, -HALF_D + 0.85);
+    root.add(salonSign);
+    const radio = box(0.7, 0.4, 0.35, prop('#2a211c'), [0, 1.3, -HALF_D + 0.9]);
+    root.add(radio);
   } else if (venue.kind === 'warehouse') {
     // Rehearsal room: riser, amp stacks, flight cases and a loading ramp.
     solid(root, colliders, 12, 0.5, 5, prop('#2a2e31'), [0, 0.25, -6.4], 'riser');
@@ -266,11 +305,16 @@ export function buildInterior(venue, { settings } = {}) {
     position: venue.npc.position,
     barks: venue.npc.barks,
   };
+  const extraNpcs = (venue.extraNpcs || []).map((extra) => ({
+    ...extra,
+    position: extra.position,
+    barks: extra.barks || [],
+  }));
 
   return {
     root,
     colliders,
-    npcs: [npc],
+    npcs: [npc, ...extraNpcs],
     venue,
     spawn: venue.spawn,
     exit: venue.exit,

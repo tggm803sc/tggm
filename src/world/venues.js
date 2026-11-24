@@ -18,6 +18,7 @@ export const VENUE_STATE_DEFAULTS = {
   briefings: 0,
   rehearsals: 0,
   shifts: 0,
+  appointments: 0,
   lastShiftDay: null,
   lastActivityDay: null,
   lastOutcome: null,
@@ -208,6 +209,78 @@ export const VENUES = [
       ],
     },
   },
+  {
+    id: 'voss-office',
+    name: 'Voss’s Office',
+    kind: 'executive',
+    blurb: 'Crown Heights · eleventh floor · distribution, rotation, the top slot',
+    entrance: { x: -40, z: 136 },
+    exit: { x: 0, z: 8.1, radius: 2.3 },
+    spawn: { x: 0, z: 6.2, heading: Math.PI },
+    activity: { id: 'offer', x: 0, z: 2.8, radius: 2.6, prompt: 'hear the Crown offer' },
+    schedule: { open: 9, close: 20 },
+    shift: { label: 'Eleventh-floor desk', pay: 110, reputation: 3, x: -8.2, z: 4.6, radius: 2.4, prompt: 'cover the eleventh-floor desk' },
+    npc: {
+      id: 'harlan-voss',
+      name: 'Voss',
+      role: 'President · Crown Records',
+      position: { x: 4.6, z: -2.2 },
+      heading: -1.2,
+      barks: [
+        'You signed well. I want that on the record before we say anything else.',
+        'Take the week. The festival needs a headline. So does your career.',
+      ],
+    },
+    extraNpcs: [
+      {
+        id: 'deuce-hamilton',
+        name: 'Deuce',
+        role: 'A&R · Crown Records',
+        position: { x: 7.4, z: 4.2 },
+        heading: -2.2,
+        barks: [
+          'It’s not a buyout. It’s a window.',
+          'Deuce is honest in rooms where honesty is free. This is not one of them.',
+        ],
+      },
+    ],
+  },
+  {
+    id: 'nadine-salon',
+    name: 'Nadine’s Salon',
+    kind: 'salon',
+    blurb: 'Old Meridian · one chair down · the letter on the counter',
+    entrance: { x: -72, z: 136 },
+    exit: { x: 0, z: 8.1, radius: 2.3 },
+    spawn: { x: 0, z: 6.2, heading: Math.PI },
+    activity: { id: 'appointment', x: 0, z: -1.2, radius: 2.6, prompt: 'take the empty chair' },
+    schedule: { open: 9, close: 19 },
+    shift: { label: 'Open the salon', pay: 85, reputation: 2, x: -8.2, z: 4.6, radius: 2.4, prompt: 'open the salon' },
+    npc: {
+      id: 'nadine-rowe',
+      name: 'Nadine',
+      role: 'Owner · Nadine’s Salon',
+      position: { x: 4.4, z: 1.4 },
+      heading: -0.8,
+      barks: [
+        'They offered me the building. Not the lease. The building.',
+        'I want to cut hair in a room that’s mine until I’m done cutting hair.',
+      ],
+    },
+    extraNpcs: [
+      {
+        id: 'imani-rowe',
+        name: 'Imani',
+        role: 'Radio intern · sister',
+        position: { x: 7.2, z: 3.4 },
+        heading: -2.1,
+        barks: [
+          'There’s a tuition page open on my laptop and I’ve been closing it every time you walk in.',
+          'I can defer a year.',
+        ],
+      },
+    ],
+  },
 ];
 
 const OUTCOMES = {
@@ -281,6 +354,24 @@ const OUTCOMES = {
       reputation: 3,
       xp: 80,
       line: 'Rehearsal run clean. The crew left the room standing.',
+    },
+  },
+  'voss-office': {
+    offer: {
+      counter: 'briefings',
+      cash: 180,
+      reputation: 4,
+      xp: 90,
+      line: 'The offer is on the table. Voss wrote the number down and did not correct it.',
+    },
+  },
+  'nadine-salon': {
+    appointment: {
+      counter: 'appointments',
+      cash: 110,
+      reputation: 3,
+      xp: 70,
+      line: 'The chair is empty. Nadine let you take it, which is the whole conversation.',
     },
   },
 };
