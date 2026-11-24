@@ -2,7 +2,7 @@
 
 **Status:** screenplay + production map. **No runtime file changed.** No scene is in `SCENES`; no flag is implemented.
 **Contract:** written against `docs/TGG-WORLD-MISSION-GRAPH.md` §5.3 (entry) and §5.4 (exit), with decisions **D1–D5 accepted** and recorded there.
-**Shape:** 5 chapters, 24 scenes, 21m 08s authored.
+**Shape:** 5 chapters, 28 scenes, 24m 04s authored.
 **Cast:** 19 of 19 records on screen, including Harlan Voss and Rae Sloane — the two the bible held off screen in Act 1 (§4.4) and releases here.
 **One line:** the signature from Act 3 buys the player a city; Act 4 sends the bill.
 
@@ -22,10 +22,10 @@ It is **not** an implementation. It adds no mission, no scene row, no NPC placem
 | --- | --- | --- | --- |
 | 4.1 | The Price of a Name | 4 | 3:36 |
 | 4.2 | Rooms of Your Own | 5 | 4:20 |
-| 4.3 | The Meridian Festival | 6 | 5:26 |
+| 4.3 | The Meridian Festival | 10 | 8:22 |
 | 4.4 | The Long Straight (optional) | 4 | 3:16 |
 | 4.5 | The Offer | 5 | 4:30 |
-| | **Total** | **24** | **21:08** |
+| | **Total** | **28** | **24:04** |
 
 Act 4 is longer than Act 1 (19:20) on purpose: it is the act where four threads — the label, the block, the crew and the family — all come due in the same week, and it is the last act before the finale spends them.
 
@@ -49,9 +49,9 @@ Act 4 must hand Act 5 a position it can spend. Every one of these is written by 
 
 | Hand-off | Written in | Read by |
 | --- | --- | --- |
-| `festival-crown` / `festival-independent` / `festival-split` | 4.3.6 | Act 5.1 leverage, ending axes |
-| `festival-stake` (marker: the player ended the festival holding something) | 4.3.6, with any of the three | Act 5.1, Act 5.3 |
-| Career detail flag (one per career) | 4.3.3, 4.3.4, 4.3.5 | career epilogue, Act 5.2 |
+| `festival-crown` / `festival-independent` / `festival-split` | 4.3.10 | Act 5.1 leverage, ending axes |
+| `festival-stake` (marker: the player ended the festival holding something) | 4.3.10, with any of the three | Act 5.1, Act 5.3 |
+| Career detail flag (one per career) | 4.3.3–4.3.9 (one scene per career) | career epilogue, Act 5.2 |
 | `dre-cover` / `dre-exposed` | 4.4.4 (optional chapter) | Dre's Act 5 fate |
 | `catalog-crown` / `catalog-collective` / `catalog-ade` / `catalog-masters` | 4.5.5 | Act 5.3 final signature |
 | Existing flags read, never rewritten | — | `signature-*`, `crown-*`, `harborline-*`, `flats-*`, `split-*`, `voss-*`, `hall-*`, `depot-*`, `independent` |
@@ -65,31 +65,31 @@ If 4.4 is skipped, `dre-cover` / `dre-exposed` are both absent and Act 5 reads "
 | **D1** — one derived `missionAvailable` helper | 4.1 opens on the assumption that Act 4 was *earned*. No scene explains access; the UI does. |
 | **D2** — Midtown removed as a district | Every location below uses one of the eight district ids. The Neon Room is `studio-row`; Crown Records the shop is `crown-heights`. |
 | **D3** — `gate9-called` | Referenced once, in 4.1.3, as the night the player came back for the crate. No scene depends on it. |
-| **D4** — 4.3 is the festival container | Artist and promoter headline choices are 4.3.3 and 4.3.4, inside the festival. The other five careers' Act 4 rooms are 4.3.5. |
-| **D5** — spine + detail festival flags | 4.3.6 writes the spine choice; 4.3.3–4.3.5 write the career detail. No scene writes both for the same question. |
+| **D4** — 4.3 is the festival container | Artist and promoter headline choices are 4.3.3 and 4.3.4, inside the festival. The other five careers each get one short scene of their own (4.3.5–4.3.9) in the same week. |
+| **D5** — spine + detail festival flags | 4.3.10 writes the spine choice; 4.3.3–4.3.9 write the career detail. No scene writes both for the same question. |
 
-**Consequence of D4 the chapter build must know:** the career document's Act 4 rooms (Crown's executive floor, another city's guest slot, the film set, the platform office, the block) become **locations referenced in dialogue**, not separate sets. Their *decisions* survive intact in 4.3.5; their *rooms* do not get built. This is a deliberate reduction and is listed in §7.1.
+**Consequence of D4 the chapter build must know:** each non-headline career now gets its own short scene (4.3.5–4.3.9) inside an interior the act already builds — Studio 808's live room, the Vault booth, the casting room above the Meridian hall, the Current's control room, Harborline's boardroom. The decisions stay in the festival's week; no extra stage or venue is constructed for them. The artist and promoter keep the two headline variants (4.3.3, 4.3.4), and the spine decision stays in 4.3.10.
 
 ### 0.6 Cast coverage
 
 | Character | Scenes | Function in Act 4 |
 | --- | --- | --- |
-| Maya Osei | 4.2.3, 4.5.3, 4.5.5 | Her terms; the collective model; the conscience |
+| Maya Osei | 4.2.3, 4.3.5, 4.5.3, 4.5.5 | Her terms; the collective model; the conscience |
 | Tariq Vaughn | 4.4.4 | The loyalty test: he asks for nothing and the player still has to answer |
-| Nia Bellamy | 4.2.5, 4.3.3, 4.3.6, 4.5.3 | The only asset Crown cannot own alone |
+| Nia Bellamy | 4.2.5, 4.3.3, 4.3.10, 4.5.3 | The only asset Crown cannot own alone |
 | Harlan Voss | 4.1.2, 4.3.2, 4.5.1, 4.5.5 | The offer, at three prices |
 | Lena Park | 4.3.1 | The festival screen; the short nobody scheduled |
-| Rome Castellanos | 4.2.2, 4.1.4, 4.5.4 | The room, the ledger, the corner booth |
-| Skye Adeyemi | 4.3.5 | The changeover; the only honest read of the night |
+| Rome Castellanos | 4.2.2, 4.1.4, 4.3.6, 4.5.4 | The room, the ledger, the corner booth |
+| Skye Adeyemi | 4.3.6 | The changeover; the only honest read of the night |
 | Juno Reyes | 4.3.1 | The stream; the audience as a stake |
-| Ade Okonkwo | 4.2.1, 4.5.2 | Capital, arithmetic, the block as a project |
-| Zara Kade | 4.1.1, 4.3.2 | The version the city tells; the station's price |
+| Ade Okonkwo | 4.2.1, 4.3.9, 4.5.2 | Capital, arithmetic, the block as a project |
+| Zara Kade | 4.1.1, 4.3.2, 4.3.8 | The version the city tells; the station's price |
 | Deuce Hamilton | 4.1.2, 4.1.4, 4.5.1, 4.5.4 | The friendly door chooses a side |
-| Marisol Vega | 4.2.4, 4.5.2 | The hearing; the keys |
-| Nadine Rowe | 4.1.3, 4.2.4 | The lease; the bill |
-| Imani Rowe | 4.1.1, 4.1.3, 4.3.6 | The story she can leak or protect |
+| Marisol Vega | 4.2.4, 4.3.7, 4.5.2 | The hearing; the keys |
+| Nadine Rowe | 4.1.3, 4.2.4, 4.3.9 | The lease; the bill |
+| Imani Rowe | 4.1.1, 4.1.3, 4.3.8, 4.3.10 | The story she can leak or protect |
 | Dre Whitfield | 4.4.2, 4.4.4 | The cost of the rise, on the long straight |
-| Keon Mercer | 4.2.5, 4.3.3, 4.4.1, 4.4.3 | Resentment with a poster and a crew |
+| Keon Mercer | 4.2.5, 4.3.3, 4.3.7, 4.4.1, 4.4.3 | Resentment with a poster and a crew |
 | Rae Sloane | 4.3.4, 4.4.1, 4.4.2, 4.4.3 | The Flats; the run; the condition |
 | Otis Bram | 4.3.5 | The ear; the only person who listens to the work |
 | Dee Marchetti | 4.3.4 | The load-in; the crew's bill |
@@ -102,11 +102,11 @@ Ten spine flags plus one career-detail flag per career. All PROPOSED; none write
 
 | Family | Flags | Written in | Question it answers |
 | --- | --- | --- | --- |
-| Festival spine | `festival-crown`, `festival-independent`, `festival-split` | 4.3.6 | Who owned the night |
-| Festival marker | `festival-stake` | 4.3.6 (with any of the three) | Does the player still hold something after it |
+| Festival spine | `festival-crown`, `festival-independent`, `festival-split` | 4.3.10 | Who owned the night |
+| Festival marker | `festival-stake` | 4.3.10 (with any of the three) | Does the player still hold something after it |
 | Career detail | artist `festival-crown-headline` / `-independent-bill` / `-keon-headline` | 4.3.3 | What the player did with their own slot |
 | Career detail | promoter `festival-voss-headline` / `festival-independent-bill` / `festival-local-closer` | 4.3.4 | Who ran the gate |
-| Career detail | producer `producer-exec-crown` / `-collective` / `-hired-gun`; dj `dj-residency` / `-crown-tour` / `-flats-drive`; actor `actor-lead-voss` / `-refuse` / `-keon`; creator `creator-post-dre` / `-hold-dre` / `-crown-show`; entrepreneur `owner-ade-partnership` / `-community-plan` / `-sell-block` | 4.3.5 | What the player's own room cost |
+| Career detail | producer `producer-exec-crown` / `-collective` / `-hired-gun`; dj `dj-residency` / `-crown-tour` / `-flats-drive`; actor `actor-lead-voss` / `actor-lead-refuse` / `actor-lead-keon`; creator `creator-post-dre` / `-hold-dre` / `-crown-show`; entrepreneur `owner-ade-partnership` / `-community-plan` / `-sell-block` | 4.3.5–4.3.9 | What the player's own room cost |
 | Dre | `dre-cover`, `dre-exposed` | 4.4.4 | Whether Dre is protected or spent |
 | Catalog | `catalog-crown`, `catalog-collective`, `catalog-ade`, `catalog-masters` | 4.5.5 | Which position Act 5 inherits |
 
@@ -616,7 +616,7 @@ Ten spine flags plus one career-detail flag per career. All PROPOSED; none write
 ---
 ## 3. Chapter 4.3 — The Meridian Festival
 
-The festival is the container for every career's Act 4 room. **D4:** the artist and the promoter decide the headline inside it (4.3.3, 4.3.4); the other five careers make their own Act 4 decision in 4.3.5. The spine decision belongs to 4.3.6 and belongs to nobody's career.
+The festival is the container for every career's Act 4 room. **D4:** the artist and the promoter decide the headline inside it (4.3.3, 4.3.4); the other five careers make their own Act 4 decision in one short scene each (4.3.5–4.3.9). The spine decision belongs to 4.3.10 and belongs to nobody's career.
 
 ### 4.3.1 — EXT. HARBORLINE — FESTIVAL SITE — DAY
 
@@ -828,77 +828,283 @@ The festival is the container for every career's Act 4 room. **D4:** the artist 
 
 ---
 
-### 4.3.5 — EXT. HARBORLINE — SITE — NIGHT — *Five career variants*
+### 4.3.5 — INT. STUDIO 808 — LIVE ROOM — DAY — *Producer*
 
-`sc-a4-14` · chapter 4.3 · `harborline` · night · 58s
-**Cast:** Otis Bram, Skye Adeyemi
-**Synopsis:** Away from the headline there is a listening tent, a changeover and five different ways to find out what the player's own room costs. Otis runs the tent; Skye runs the twelve minutes nobody watches.
+`sc-a4-14` · chapter 4.3 · `studio-row` · day · 46s
+**Cast:** Maya Osei, Otis Bram
+**Synopsis:** The room the player has been finishing all year is finally quiet enough to hear the offer in it. Maya brings Voss's desk; Otis brings the arithmetic nobody at Crown wants done out loud. The producer decides what the room is for.
 
 **Action**
 
-- Behind the second stage: a tent with four chairs, two speakers and a turntable Otis brought from the shop.
-- The changeover is running eleven minutes late and Skye is already playing through it, unbothered.
-- A clipboard on the chair lists the night's acts in three colours, none of them matching the poster.
-- The river is louder here, away from the PA.
+- The live room at eleven in the morning: the desk lamp on, the monitors off, a mug ring on the console nobody has wiped.
+- Maya's folder is already open on the console. Three tabs, one of them signed.
+- Otis is in the doorway with a receipt spike, working through the week's invoices while he talks.
+- Through the glass, the station's mics are live and nobody is using them.
 
 **Dialogue**
 
-**OTIS**
-    Sit. I'm playing the sides nobody scheduled.
-
-**PLAYER**
-    Is this the festival or your shop?
+**MAYA**
+    The desk is real. Eleventh floor, your name on the door, a say in what gets finished.
 
 **OTIS**
-    Same thing, smaller room. What did the week cost you?
+    A say. Not a key.
 
 **PLAYER**
-    Depends who's asking.
+    What's the catch?
+
+**MAYA**
+    Crown finishes what Crown owns. You'd own this room.
 
 **OTIS**
-    The room's asking. It always asks.
-
-**SKYE** *(passing, headphones round their neck)*
-    Changeover's yours in ten. Don't fill it. Let them hear the river for a second.
+    He'd own the room. You'd own the hours.
 
 **PLAYER**
-    That's terrible advice for a festival.
+    And the collective?
 
-**SKYE**
-    It's excellent advice. You'll see in about nine minutes.
+**MAYA**
+    Costs you the desk. Keeps the room.
 
-**SKYE** *(stopping)*
-    Whatever you decide out there, decide it before you walk on. The room can hear a maybe.
+**OTIS**
+    Keeps the room and the debt. I've done the math twice this week.
 
-**Choice — the player's own room (pick the row for the created career)**
+**MAYA**
+    Voss wants an answer before the festival closes. Hired hand is still an answer.
 
-| Career | Option | Flag | Response |
-| --- | --- | --- | --- |
-| Producer | Take the executive chair | `producer-exec-crown` | A desk upstairs and a say in what gets finished. Maya hears about it before the set ends. |
-| Producer | Build the collective | `producer-collective` | Otis's tent becomes the room. Crown freezes the station relationship by Monday. |
-| Producer | Produce Crown's record as a hired hand | `producer-hired-gun` | The biggest credit of the year and no position anywhere. |
-| DJ | Take the residency | `dj-residency` | One room, every Friday, the player's name on the flyer. Imani gets a night to run. |
-| DJ | Take the Crown tour | `dj-crown-tour` | Twelve cities, a masters clause, Skye stops taking the calls. |
-| DJ | Take the Flats drive | `dj-flats-drive` | Rae's lot, cash in hand, the press forgets the player for a season. |
-| Actor | Take the lead, Voss's conditions | `actor-lead-voss` | The role, the poster, and a hall scene rewritten by a man who has never been in the hall. |
-| Actor | Take the lead, refuse the hall scene | `actor-lead-refuse` | Voss pulls the money. Lena shoots it smaller and truer. |
-| Actor | Give the lead to Keon | `actor-lead-keon` | Keon carries the film. The player carries the crew. |
-| Creator | Post the Dre footage | `creator-post-dre` | The clip is everywhere by morning. Dre stops answering. |
-| Creator | Hold it and run Imani's story | `creator-hold-dre` | Smaller reach, one friendship intact, one story that is actually true. |
-| Creator | Sign the Crown show | `creator-crown-show` | Voss owns the edit. Zara stops calling. |
-| Entrepreneur | Take Ade's partnership | `owner-ade-partnership` | Capital, a plan, and the block on a slide. Nadine stops asking about the salon. |
-| Entrepreneur | Counter with a community plan | `owner-community-plan` | Years of work, no partner, and a hall that stays a hall. |
-| Entrepreneur | Sell the block and keep the room | `owner-sell-block` | Cash, a clean exit, and a first name on a building nobody in the family will enter. |
+**OTIS**
+    So is no.
 
-**Sound:** ambience `festival-second-stage-night`; music `vinyl-side-diegetic`; sfx `turntable-crackle`, `changeover-clatter`, `river-under-pa`.
+**Choice — the producer's room (only for a producer playthrough)**
 
-**Note:** the row shown is the player's own career. The other four rows are visible in the ledger but not offered in this playthrough, so one career cannot spend another's room.
+| Option | Flag | Response |
+| --- | --- | --- |
+| Take the executive chair | `producer-exec-crown` | A desk upstairs and a say in what gets finished. Maya hears about it before the festival set ends. |
+| Build the collective | `producer-collective` | Otis's invoices become the room's books. Crown freezes the station relationship by Monday. |
+| Produce Crown's record as a hired hand | `producer-hired-gun` | The biggest credit of the year and no position anywhere. |
+
+**Sound:** ambience `studio-live-room-day`; music `monitor-mix-diegetic`; sfx `desk-phone-buzz`, `receipt-spike`, `reel-stop`.
+
+**Note:** one row per playthrough. The other four career scenes are not played in this save.
 
 ---
 
-### 4.3.6 — EXT. HARBORLINE — WATERFRONT — LATE
+### 4.3.6 — INT. THE VAULT — DJ BOOTH — NIGHT — *DJ*
 
-`sc-a4-15` · chapter 4.3 · `harborline` · late night · 60s
+`sc-a4-15` · chapter 4.3 · `the-vault` · night · 48s
+**Cast:** Rome Castellanos, Skye Adeyemi
+**Synopsis:** Rome has the residency paperwork under the turntable and Skye has read the tour contract more carefully than the player has. Between them, the DJ chooses between one room, twelve cities, or a lot with no poster at all.
+
+**Action**
+
+- The booth at 01:20: the club below is half-full, the lights on the last cue, Rome's towel over the monitor.
+- Two contracts on the turntable cover: the residency, one page; the tour, eleven.
+- Skye is in the corner with the tour's back page folded to the masters clause.
+- The last record is still spinning with the needle up.
+
+**Dialogue**
+
+**ROME**
+    Fridays. One room, your name on the flyer, and I keep the lights on.
+
+**SKYE**
+    Twelve cities is the other flyer. Masters clause on the back.
+
+**PLAYER**
+    You've read it?
+
+**SKYE**
+    I read everything Voss sends you. Someone has to.
+
+**ROME**
+    The residency doesn't travel. That's the point of it.
+
+**SKYE**
+    Rae called the lot. Cash, no poster, no press. Three months of nobody knowing your name.
+
+**PLAYER**
+    Maybe nobody knowing is the offer.
+
+**ROME**
+    Nobody knowing doesn't pay the room.
+
+**SKYE**
+    It pays you. The room's a separate negotiation.
+
+**Choice — the DJ's room (only for a DJ playthrough)**
+
+| Option | Flag | Response |
+| --- | --- | --- |
+| Take the residency | `dj-residency` | One room, every Friday, the player's name on the flyer. Imani gets a night to run. |
+| Take the Crown tour | `dj-crown-tour` | Twelve cities, a masters clause, and Skye stops taking the calls. |
+| Take the Flats drive | `dj-flats-drive` | Rae's lot, cash in hand, the press forgets the player for a season. |
+
+**Sound:** ambience `vault-booth-night`; music `last-cue-diegetic`; sfx `needle-lift`, `paper-fold`, `club-bleed-under-door`.
+
+**Note:** one row per playthrough.
+
+---
+
+### 4.3.7 — INT. OLD MERIDIAN — VEGA CASTING, UPSTAIRS ROOM — DAY — *Actor*
+
+`sc-a4-16` · chapter 4.3 · `old-meridian` · day · 46s
+**Cast:** Marisol Vega, Keon Mercer
+**Synopsis:** A rented room above the hall, two chairs and a call sheet. Marisol has Voss's money on one side of the table and Keon's read on the other, and the actor decides which film gets made.
+
+**Action**
+
+- The room above the community hall: a folding table, a coffee urn, the call sheet pinned to the wall with one corner curling.
+- Voss's envelope sits under the call sheet. The hall scene is highlighted in yellow.
+- Keon is off-book already, script face-down on his knee.
+- Marisol's phone keeps lighting up with the line producer's name.
+
+**Dialogue**
+
+**MARISOL**
+    Voss's money comes with the hall scene put back. Keon's read is at four.
+
+**KEON**
+    I've had the scene six weeks. I know it better than the man who wrote it.
+
+**MARISOL**
+    You'd carry the film. He'd carry the crew.
+
+**KEON**
+    Say it plainly.
+
+**MARISOL**
+    Refuse the hall scene and the money leaves. We shoot smaller, truer, and nobody's poster says Voss.
+
+**PLAYER**
+    And if I give it to him?
+
+**KEON**
+    Then I owe you a film and you owe me nothing. I'd rather owe you.
+
+**MARISOL**
+    Four o'clock. Whatever you decide, decide it before he reads.
+
+**Choice — the actor's room (only for an actor playthrough)**
+
+| Option | Flag | Response |
+| --- | --- | --- |
+| Take the lead, Voss's conditions | `actor-lead-voss` | The role, the poster, and a hall scene rewritten by a man who has never been in the hall. |
+| Take the lead, refuse the hall scene | `actor-lead-refuse` | Voss pulls the money. Lena shoots it smaller and truer. |
+| Give the lead to Keon | `actor-lead-keon` | Keon carries the film. The player carries the crew. |
+
+**Sound:** ambience `casting-room-day`; music none; sfx `coffee-urn`, `phone-buzz-table`, `script-pages`.
+
+**Note:** one row per playthrough.
+
+---
+
+### 4.3.8 — INT. 91.7 THE CURRENT — CONTROL ROOM — DAY — *Creator*
+
+`sc-a4-17` · chapter 4.3 · `studio-row` · day · 46s
+**Cast:** Zara Kade, Imani Rowe
+**Synopsis:** The station has the Dre clip cued and a Crown show offer open in another window. Imani has the smaller, truer story. The creator decides what the city is allowed to see and who it costs.
+
+**Action**
+
+- The control room at 15:00: two screens, one of them the Dre clip paused on a frame that ends a career.
+- The Crown show offer is open in the other window, cursor already on the signature field.
+- Imani's story is on paper, three pages, no headline.
+- Zara is standing because sitting would make it a negotiation.
+
+**Dialogue**
+
+**ZARA**
+    The clip is the biggest thing this station has held all year. It runs at six.
+
+**IMANI**
+    It also ends him. You know what's on it.
+
+**ZARA**
+    I know what it's worth.
+
+**IMANI**
+    My story's smaller. It's also true, and it doesn't cost a friendship.
+
+**ZARA**
+    Crown will run the show either way. Sign it and you keep the edit.
+
+**PLAYER**
+    Keep the edit of what?
+
+**ZARA**
+    Of whatever they let you keep.
+
+**IMANI**
+    Post the clip and I'll still be here. Just not for the next one.
+
+**Choice — the creator's room (only for a creator playthrough)**
+
+| Option | Flag | Response |
+| --- | --- | --- |
+| Post the Dre footage | `creator-post-dre` | The clip is everywhere by morning. Dre stops answering. |
+| Hold it and run Imani's story | `creator-hold-dre` | Smaller reach, one friendship intact, one story that is actually true. |
+| Sign the Crown show | `creator-crown-show` | Voss owns the edit. Zara stops calling. |
+
+**Sound:** ambience `current-control-day`; music none; sfx `server-fan`, `mouse-click`, `printer-feed`.
+
+**Note:** one row per playthrough.
+
+---
+
+### 4.3.9 — INT. HARBORLINE — BOARDROOM — DAY — *Entrepreneur*
+
+`sc-a4-18` · chapter 4.3 · `harborline` · day · 48s
+**Cast:** Nadine Rowe, Ade Okonkwo
+**Synopsis:** Ade has the block on a slide and the family's name on the community wing. Nadine has the lease, the bill and the version where nobody sells anything. The entrepreneur decides what the block is worth and who owns it afterwards.
+
+**Action**
+
+- The Harborline boardroom at 10:00: one slide, four numbers, the block rendered in white with a community wing labelled in the family's name.
+- Nadine's lease is on the table beside it, older paper, a coffee ring on the corner.
+- Ade's pen is already uncapped.
+- Outside the window, the block is exactly as it looks from here: small, and worth more than the room.
+
+**Dialogue**
+
+**ADE**
+    The block as a project. Capital, timeline, your family's name on the community wing.
+
+**NADINE**
+    And the hall becomes a line item.
+
+**ADE**
+    The hall becomes a hall. With a roof that doesn't leak.
+
+**PLAYER**
+    What do you want in return?
+
+**ADE**
+    The partnership. You run the work, I run the money.
+
+**NADINE**
+    Or we do it in years instead of months and nobody owns the name.
+
+**ADE**
+    Crown has an offer for the land too. I'd rather it was you.
+
+**NADINE**
+    Sell it and keep the room. That's the version where we eat.
+
+**Choice — the entrepreneur's room (only for an entrepreneur playthrough)**
+
+| Option | Flag | Response |
+| --- | --- | --- |
+| Take Ade's partnership | `owner-ade-partnership` | Capital, a plan, and the block on a slide. Nadine stops asking about the salon. |
+| Counter with a community plan | `owner-community-plan` | Years of work, no partner, and a hall that stays a hall. |
+| Sell the block and keep the room | `owner-sell-block` | Cash, a clean exit, and a first name on a building nobody in the family will enter. |
+
+**Sound:** ambience `harborline-boardroom-day`; music none; sfx `pen-cap`, `slide-click`, `street-through-glass`.
+
+**Note:** one row per playthrough.
+
+---
+
+### 4.3.10 — EXT. HARBORLINE — WATERFRONT — LATE
+
+`sc-a4-19` · chapter 4.3 · `harborline` · late night · 60s
 **Cast:** Nia Bellamy, Imani Rowe
 **Synopsis:** Rain, a delayed changeover and twenty minutes left. The player decides who the night belonged to, and finds out whether they still hold anything afterwards.
 
@@ -961,7 +1167,7 @@ Optional chapter. Skipping it leaves `dre-cover` and `dre-exposed` unset and clo
 
 ### 4.4.1 — INT. MERIDIAN DINER — NIGHT
 
-`sc-a4-16` · chapter 4.4 · `salt-flats` · night · 46s
+`sc-a4-20` · chapter 4.4 · `salt-flats` · night · 46s
 **Cast:** Rae Sloane, Keon Mercer
 **Synopsis:** The diner is neutral ground and the coffee is terrible. Rae needs a driver; Keon needs a name; both of them have heard the player is free on Sunday.
 
@@ -1012,7 +1218,7 @@ Optional chapter. Skipping it leaves `dre-cover` and `dre-exposed` unset and clo
 
 ### 4.4.2 — EXT. SALT FLATS — THE PIT — NIGHT
 
-`sc-a4-17` · chapter 4.4 · `salt-flats` · night · 44s
+`sc-a4-21` · chapter 4.4 · `salt-flats` · night · 44s
 **Cast:** Dre Whitfield, Rae Sloane
 **Synopsis:** Dre has brought the keyboard case and a helmet, and he is asking for the one thing the player can actually refuse.
 
@@ -1063,7 +1269,7 @@ Optional chapter. Skipping it leaves `dre-cover` and `dre-exposed` unset and clo
 
 ### 4.4.3 — EXT. SALT FLATS — THE STRAIGHT — NIGHT
 
-`sc-a4-18` · chapter 4.4 · `salt-flats` · night · 56s
+`sc-a4-22` · chapter 4.4 · `salt-flats` · night · 56s
 **Cast:** Rae Sloane, Keon Mercer
 **Synopsis:** One run, one rival, one condition. The straight is a mile of salt with no room for a second decision.
 
@@ -1111,7 +1317,7 @@ Optional chapter. Skipping it leaves `dre-cover` and `dre-exposed` unset and clo
 
 ### 4.4.4 — EXT. ROUTE 9 — DAWN
 
-`sc-a4-19` · chapter 4.4 · `salt-flats` · dawn · 50s
+`sc-a4-23` · chapter 4.4 · `salt-flats` · dawn · 50s
 **Cast:** Dre Whitfield, Tariq Vaughn
 **Synopsis:** Dawn at the diner, a car with a bent door and a decision about who gets told what. Tariq has driven out with the tow truck and no questions, which is its own question.
 
@@ -1160,7 +1366,7 @@ Optional chapter. Skipping it leaves `dre-cover` and `dre-exposed` unset and clo
 
 ### 4.5.1 — INT. CROWN HEIGHTS — VOSS'S OFFICE — DAY
 
-`sc-a4-20` · chapter 4.5 · `crown-heights` · day · 54s
+`sc-a4-24` · chapter 4.5 · `crown-heights` · day · 54s
 **Cast:** Harlan Voss, Deuce Hamilton
 **Synopsis:** Voss puts the catalog, the station and the festival in one envelope. Deuce is in the room because Voss wants the player to see who wrote the friendly part.
 
@@ -1214,7 +1420,7 @@ Optional chapter. Skipping it leaves `dre-cover` and `dre-exposed` unset and clo
 
 ### 4.5.2 — INT. HARBORLINE — BOARDROOM — DAY
 
-`sc-a4-21` · chapter 4.5 · `harborline` · day · 52s
+`sc-a4-25` · chapter 4.5 · `harborline` · day · 52s
 **Cast:** Ade Okonkwo, Marisol Vega
 **Synopsis:** Ade offers to buy the block and make the player a partner. Marisol has brought the hall keys to the meeting, which is not a negotiating tactic.
 
@@ -1271,7 +1477,7 @@ Optional chapter. Skipping it leaves `dre-cover` and `dre-exposed` unset and clo
 
 ### 4.5.3 — INT. STUDIO 808 — CONTROL ROOM — NIGHT
 
-`sc-a4-22` · chapter 4.5 · `studio-row` · night · 56s
+`sc-a4-26` · chapter 4.5 · `studio-row` · night · 56s
 **Cast:** Maya Osei, Nia Bellamy
 **Synopsis:** Maya states her terms and Nia brings the one asset Crown cannot own alone: the split record. The room is the last thing in the city that is nobody's leverage.
 
@@ -1325,7 +1531,7 @@ Optional chapter. Skipping it leaves `dre-cover` and `dre-exposed` unset and clo
 
 ### 4.5.4 — INT. THE VAULT — CORNER BOOTH — NIGHT
 
-`sc-a4-23` · chapter 4.5 · `the-vault` · night · 48s
+`sc-a4-27` · chapter 4.5 · `the-vault` · night · 48s
 **Cast:** Deuce Hamilton, Rome Castellanos
 **Synopsis:** Deuce chooses a side out loud. Rome writes the ledger entry while he does it, because somebody in this room should.
 
@@ -1379,7 +1585,7 @@ Optional chapter. Skipping it leaves `dre-cover` and `dre-exposed` unset and clo
 
 ### 4.5.5 — EXT. HARBORLINE — PIER 12 — NIGHT
 
-`sc-a4-24` · chapter 4.5 · `harborline` · night · 60s
+`sc-a4-28` · chapter 4.5 · `harborline` · night · 60s
 **Cast:** Harlan Voss, Maya Osei
 **Synopsis:** Seven o'clock on the pier. Voss has the envelope, Maya has the room rate, and the player has one sentence to say about what happens next.
 
@@ -1450,19 +1656,23 @@ Optional chapter. Skipping it leaves `dre-cover` and `dre-exposed` unset and clo
 | 11 | 4.3.2 `sc-a4-11` | 4.3 | `harborline` | `harlan-voss`, `zara-kade` | read | 52s |
 | 12 | 4.3.3 `sc-a4-12` | 4.3 | `harborline` | `nia-bellamy`, `keon-mercer` | choose | 54s |
 | 13 | 4.3.4 `sc-a4-13` | 4.3 | `harborline` | `rae-sloane`, `dee-marchetti` | choose | 52s |
-| 14 | 4.3.5 `sc-a4-14` | 4.3 | `harborline` | `otis-bram`, `skye-adeyemi` | choose | 58s |
-| 15 | 4.3.6 `sc-a4-15` | 4.3 | `harborline` | `nia-bellamy`, `imani-rowe` | perform | 60s |
-| 16 | 4.4.1 `sc-a4-16` | 4.4 | `salt-flats` | `rae-sloane`, `keon-mercer` | negotiate | 46s |
-| 17 | 4.4.2 `sc-a4-17` | 4.4 | `salt-flats` | `dre-whitfield`, `rae-sloane` | choose | 44s |
-| 18 | 4.4.3 `sc-a4-18` | 4.4 | `salt-flats` | `rae-sloane`, `keon-mercer` | drive | 56s |
-| 19 | 4.4.4 `sc-a4-19` | 4.4 | `salt-flats` | `dre-whitfield`, `tariq-vaughn` | choose | 50s |
-| 20 | 4.5.1 `sc-a4-20` | 4.5 | `crown-heights` | `harlan-voss`, `deuce-hamilton` | negotiate | 54s |
-| 21 | 4.5.2 `sc-a4-21` | 4.5 | `harborline` | `ade-okonkwo`, `marisol-vega` | negotiate | 52s |
-| 22 | 4.5.3 `sc-a4-22` | 4.5 | `studio-row` | `maya-osei`, `nia-bellamy` | choose | 56s |
-| 23 | 4.5.4 `sc-a4-23` | 4.5 | `the-vault` | `deuce-hamilton`, `rome-castellanos` | talk | 48s |
-| 24 | 4.5.5 `sc-a4-24` | 4.5 | `harborline` | `harlan-voss`, `maya-osei` | choose | 60s |
+| 14 | 4.3.5 `sc-a4-14` | 4.3 | `studio-row` | `maya-osei`, `otis-bram` | choose | 46s |
+| 15 | 4.3.6 `sc-a4-15` | 4.3 | `the-vault` | `rome-castellanos`, `skye-adeyemi` | choose | 48s |
+| 16 | 4.3.7 `sc-a4-16` | 4.3 | `old-meridian` | `marisol-vega`, `keon-mercer` | choose | 46s |
+| 17 | 4.3.8 `sc-a4-17` | 4.3 | `studio-row` | `zara-kade`, `imani-rowe` | choose | 46s |
+| 18 | 4.3.9 `sc-a4-18` | 4.3 | `harborline` | `nadine-rowe`, `ade-okonkwo` | choose | 48s |
+| 19 | 4.3.10 `sc-a4-19` | 4.3 | `harborline` | `nia-bellamy`, `imani-rowe` | perform | 60s |
+| 20 | 4.4.1 `sc-a4-20` | 4.4 | `salt-flats` | `rae-sloane`, `keon-mercer` | negotiate | 46s |
+| 21 | 4.4.2 `sc-a4-21` | 4.4 | `salt-flats` | `dre-whitfield`, `rae-sloane` | choose | 44s |
+| 22 | 4.4.3 `sc-a4-22` | 4.4 | `salt-flats` | `rae-sloane`, `keon-mercer` | drive | 56s |
+| 23 | 4.4.4 `sc-a4-23` | 4.4 | `salt-flats` | `dre-whitfield`, `tariq-vaughn` | choose | 50s |
+| 24 | 4.5.1 `sc-a4-24` | 4.5 | `crown-heights` | `harlan-voss`, `deuce-hamilton` | negotiate | 54s |
+| 25 | 4.5.2 `sc-a4-25` | 4.5 | `harborline` | `ade-okonkwo`, `marisol-vega` | negotiate | 52s |
+| 26 | 4.5.3 `sc-a4-26` | 4.5 | `studio-row` | `maya-osei`, `nia-bellamy` | choose | 56s |
+| 27 | 4.5.4 `sc-a4-27` | 4.5 | `the-vault` | `deuce-hamilton`, `rome-castellanos` | talk | 48s |
+| 28 | 4.5.5 `sc-a4-28` | 4.5 | `harborline` | `harlan-voss`, `maya-osei` | choose | 60s |
 
-Total authored: **21m 08s** across 24 scenes. Every location id is one of the eight districts (D2); no scene has more than two cast ids; the player is always `speakerId: null`.
+Total authored: **24m 04s** across 28 scenes. Every location id is one of the eight districts (D2); no scene has more than two cast ids; the player is always `speakerId: null`.
 
 ### 6.2 New locations and sets
 
@@ -1474,17 +1684,20 @@ Total authored: **21m 08s** across 24 scenes. Every location id is one of the ei
 | The Vault bar / corner booth / rent office | `the-vault` | Existing interior |
 | Harborline boardroom and Pier 12 | `harborline` | Existing lobby plus new boardroom and pier |
 | Community hall hearing dressing | `old-meridian` | Existing hall, hearing set |
-| Festival site: two stages, gate, listening tent, fence screen | `harborline` | New build, largest new set in the act |
+| Festival site: two stages, gate, fence screen | `harborline` | New build, largest new set in the act |
 | Meridian Diner, Route 9 | `salt-flats` | Existing venue exterior; no cast record for Cass Rowan |
 | Flats Pit and the straight | `salt-flats` | Existing racing geometry |
 | Studio 808 control room, session dressing | `studio-row` | Existing interior |
+| Studio 808 live room, day dressing | `studio-row` | Existing interior |
+| The Vault DJ booth | `the-vault` | Existing interior |
+| Vega Casting, upstairs room above the hall | `old-meridian` | Existing hall interior, day dressing |
 
 No new district. Midtown is not used anywhere (D2); Crown Records' shop is not a set in Act 4, and the label is always `crown-heights`.
 
 ### 6.3 Voice and audio
 
 - **Speaking cast:** all 19 records. Newly voiced in this act: Harlan Voss (4 scenes) and Rae Sloane (5 scenes), both silent in Act 1.
-- **Ambience:** nine new beds (green room, Crown office, site office, festival site, festival gate, second stage, waterfront rain, diner night, salt dawn); the rest reuse existing venue and street beds.
+- **Ambience:** new beds for the green room, Crown office, site office, festival site, festival gate, Studio 808 live room, Vault booth, casting room, Current control room, Harborline boardroom and waterfront rain; the diner and salt dawn reuse existing beds.
 - **Music:** one press bed, one capital bed, one festival bed, one rain bed, one finale bed. Everything on a stage stays diegetic; no score over the festival crowd.
 - **Radio edit:** 4.1.2 uses the Act 3 record, shortened. It is a mix variant, not a new cue.
 
@@ -1500,9 +1713,9 @@ No new district. Midtown is not used anywhere (D2); Crown Records' shop is not a
 1. **The signature is read, never re-opened.** Every reference to `m3-04` is a quotation or a consequence. No scene offers the choice again.
 2. **Act 5 is not pre-empted.** 4.5.5 sets a position; the ending, the epilogue and the city state remain Act 5's.
 3. **No new save fields.** Ten spine flags plus one career-detail flag per career, all in `world.story.flags`; `SAVE_VERSION` stays 1.
-4. **No career switch.** `careerId` is read in 4.3.3–4.3.5. The single permitted change happened before Act 3.
-5. **One career row per playthrough.** 4.3.5 offers only the player's own career; the other four rows exist in the ledger for QA, not for play.
-6. **No festival flag is written twice.** 4.3.3 and 4.3.4 write career detail; 4.3.6 writes the spine family and the marker. No scene writes both.
+4. **No career switch.** `careerId` is read in 4.3.3–4.3.9. The single permitted change happened before Act 3.
+5. **One career scene per playthrough.** 4.3.3–4.3.9 each stage one career; a save plays only its own and the other six stay unplayed rather than being offered.
+6. **No festival flag is written twice.** 4.3.3–4.3.9 write career detail; 4.3.10 writes the spine family and the marker. No scene writes both.
 7. **4.4 is optional and isolated.** Its only outputs are `dre-cover` / `dre-exposed`; skipping it leaves both unset.
 8. **Cass Rowan is not cast.** 4.4.1 is set in the diner with no cast record, because `cass-rowan` has none (bible §9.8). Do not add a placeholder id.
 
@@ -1514,7 +1727,7 @@ No new district. Midtown is not used anywhere (D2); Crown Records' shop is not a
 
 | Item | Earlier document | Act 4 | Why |
 | --- | --- | --- | --- |
-| Career Act 4 rooms | Career storylines stage five careers in their own rooms (executive floor, guest slot, film set, platform office, the block) | Their **decisions** are 4.3.5 at the festival site; their rooms are referenced in dialogue, not built | D4 makes 4.3 the container; building five extra sets for one decision each is not worth the act's budget |
+| Career Act 4 rooms | Career storylines stage five careers in their own rooms (executive floor, guest slot, film set, platform office, the block) | Each room is one short scene (4.3.5–4.3.9) inside an interior the act already builds, not a new set | D4 makes 4.3 the container; the decision needs a room, the room does not need a build |
 | `festival-stake` | Bible §7.1: one Act 4 flag | Replaced by `festival-crown` / `-independent` / `-split` plus `festival-stake` as a marker | A boolean cannot hold three positions (D5) |
 | `catalog-stance` | Bible §7.1: one Act 4/5 flag | Replaced by `catalog-crown` / `-collective` / `-ade` / `-masters` | Four positions (D5) |
 | Voss and Rae | Bible §4.4: off screen in Act 1, named only | On screen from 4.1.2 and 4.3.1 | Act 4 is their act |

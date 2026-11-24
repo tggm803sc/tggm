@@ -462,7 +462,7 @@ Act 4 must hand Act 5: `festival-stake` or its replacement, `catalog-stance`, `d
 
 **Effect.** Writing Act 4 as five linear chapters plus seven career chapters gives the artist and the promoter two versions of the same night, in two different places, with two different flag sets (`festival-stake` vs `festival-*`).
 
-**Resolution — settled as D4-B (§7).** 4.3 is the container. The artist's and promoter's Act 4 chapters are its two authored headline variants (4.3.3, 4.3.4); the other five careers make their own Act 4 decision in 4.3.5. `cc-a4-artist` and `cc-a4-promoter` carry `containerId: ch-a4-03`; all seven `cc-a4-*` nodes require `ch-a4-01`.
+**Resolution — settled as D4-B (§7).** 4.3 is the container. The artist's and promoter's Act 4 chapters are its two authored headline variants (4.3.3, 4.3.4); the other five careers make their own Act 4 decision in one short scene each (4.3.5–4.3.9). `cc-a4-artist` and `cc-a4-promoter` carry `containerId: ch-a4-03`; all seven `cc-a4-*` nodes require `ch-a4-01`.
 
 ### CG-09 — the Act 3 career chapter cannot sit between gig 2 and gig 3 (medium)
 
@@ -523,7 +523,7 @@ D1–D5 are **accepted**. They are architecture and narrative decisions, not app
 | **D1** | accepted | **B** — one derived `missionAvailable` helper | Prerequisite authority is derived from `missionsCompleted` + chapter/order, and is enforced in the **mission-start path**, not only in the UI | Not implemented. Needs the helper, the three call sites (`ui/menu.js`, `phone.js`, `game/session.js`) and the new-save rejection test |
 | **D2** | accepted | **B** — Midtown removed as a district | The Neon Room is `studio-row` (bible §8.1); the eight-district registry stands; `m1-03` stops granting its own destination | Not implemented. Needs the `main.js` grant and `test/world-district.test.js` corrected |
 | **D3** | accepted | **A** — `gate9-called` handoff flag | Act 1.5.3 writes `gate9-called`; the deferral option also writes `gate9-deferred`; `m1-01` reads `gate9-called`, so Gate 9 is unreachable from the story path until Tariq's call has happened | Not implemented. Needs the flag writes in Act 1.5.3 and the read at the mission entry |
-| **D4** | accepted | **B** — 4.3 is the festival container | Artist and promoter Act 4 chapters are variants **inside** 4.3; the other five run beside it after 4.2 and before 4.5. All seven `cc-a4-*` require `ch-a4-01`; artist and promoter carry `containerId: ch-a4-03` | Written as screenplay 4.3.3–4.3.5; no data change |
+| **D4** | accepted | **B** — 4.3 is the festival container | Artist and promoter Act 4 chapters are variants **inside** 4.3; the other five run beside it after 4.2 and before 4.5. All seven `cc-a4-*` require `ch-a4-01`; artist and promoter carry `containerId: ch-a4-03` | Written as screenplay 4.3.3–4.3.9 (one scene per career); no data change |
 | **D5** | accepted | **spine + career detail** | `festival-crown` / `-independent` / `-split` is the night; `festival-stake` is the leverage marker; career-detail flags describe the player's own slot. `catalog-stance` is replaced by four `catalog-*` flags | Written into Act 4; bible §7.1 ledger updated. No runtime flag added |
 | **D6** | open | **new `final-*` namespace** | Finale flags; `signature-*` stays the Act 3 record | Act 5 only |
 
@@ -557,7 +557,7 @@ D1–D5 are **accepted**. They are architecture and narrative decisions, not app
 | bible §9.7 giver row corrected for CG-13 | pass |
 | `npm test` | **812 pass, 0 fail**, exit 0 — no runtime file changed |
 | `npm run build` | not run; no runtime file changed, so the build cannot be affected |
-| Act 4 screenplay parity: 24 scenes, sequential `sc-a4-*` ids, 19/19 cast, 1268s, 30 expected flags, table matches the scenes | pass — throwaway script, not committed |
+| Act 4 screenplay parity: 28 scenes, sequential `sc-a4-*` ids, 19/19 cast, 1444s, 30 expected flags, table matches the scenes | pass — throwaway script, not committed |
 
 The graph is documentation and data; it is not imported by the game and cannot affect the 812-test suite.
 

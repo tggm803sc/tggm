@@ -7,7 +7,7 @@
     { "id": "D1", "status": "accepted", "choice": "B", "title": "One derived missionAvailable helper", "detail": "Derived from missionsCompleted + chapter/order, used by the story menu, the phone catalogue, Auto-Route and the mission-start path. No save field." },
     { "id": "D2", "status": "accepted", "choice": "B", "title": "Remove Midtown as a district", "detail": "The Neon Room is Studio Row (bible 8.1). Delete the midtown district grant; m1-03 keeps studio-row and stops granting its own destination." },
     { "id": "D3", "status": "accepted", "choice": "A", "title": "gate9-called handoff flag", "detail": "Act 1.5.3 writes gate9-called; the deferral option also writes gate9-deferred. m1-01 reads gate9-called." },
-    { "id": "D4", "status": "accepted", "choice": "B", "title": "4.3 is the festival container", "detail": "Artist and promoter Act 4 chapters are variants inside 4.3; the other five run beside it after 4.2 and before 4.5." },
+    { "id": "D4", "status": "accepted", "choice": "B", "title": "4.3 is the festival container", "detail": "Artist and promoter Act 4 chapters are variants inside 4.3; the other five each get one short scene (4.3.5-4.3.9) beside it after 4.2 and before 4.5." },
     { "id": "D5", "status": "accepted", "choice": "spine + career detail", "title": "Normalise the festival flag namespace", "detail": "festival-crown / festival-independent / festival-split are the spine choice; festival-stake is the leverage marker; career-detail flags describe the player's own slot." },
     { "id": "D6", "status": "open", "title": "Finale flag namespace", "detail": "Act 5 only. signature-* stays m3-04's act-break record." }
   ],
