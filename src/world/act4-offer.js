@@ -19,7 +19,7 @@
  * - Act 5 is not pre-empted: the record names the Act 4 position, not a
  *   ending for the whole game.
  */
-import { careerLabel, rankFor, readCareer } from './careers.js';
+import { rankFor, readCareer } from './careers.js';
 
 const LINE = (speakerId, line, when = null) => ({ speakerId, line, ...(when ? { when } : {}) });
 const OBJECTIVE = (id, label, type, detail = '') => ({ id, label, type, detail });
@@ -763,7 +763,6 @@ export const ENDING_POSITIONS = {
     title: 'Crown’s Crown',
     subtitle:
       'You took the machine. The catalog, the station and the festival answer to Crown, and the city will remember the hit before it remembers the person.',
-    line: 'Money and reach. The catalog is gone, and so is the room that was only yours.',
   },
   'catalog-collective': {
     id: 'collective',
@@ -771,7 +770,6 @@ export const ENDING_POSITIONS = {
     title: 'The People’s Catalog',
     subtitle:
       'You said no to the envelope and yes to the people who made the work. Crown froze the station; the block kept the keys.',
-    line: 'Ownership and craft, shared. Act 5 opens with a war, not a signing.',
   },
   'catalog-ade': {
     id: 'ade',
@@ -779,7 +777,6 @@ export const ENDING_POSITIONS = {
     title: 'The House That Sound Built',
     subtitle:
       'Ade has the ground and you have the name. The block becomes a project with a hall in it, and a second page you will have to read every year.',
-    line: 'Capital and property. The block is a partner; the room is a line in the model.',
   },
   'catalog-masters': {
     id: 'masters',
@@ -787,7 +784,6 @@ export const ENDING_POSITIONS = {
     title: 'The Signature',
     subtitle:
       'You kept the masters and the door. There is no distribution, no station and no gate, and the work is still yours in the morning.',
-    line: 'Independence. The work survives; the machine has to come to you.',
   },
 };
 
@@ -877,7 +873,6 @@ export function endingRecord(save) {
         flag: null,
         title: 'The Offer, Unanswered',
         subtitle: 'The pier happened, but no position was recorded. Act 4 has no sentence to hand Act 5.',
-        line: 'No catalog flag is set.',
       };
 
   const career = readCareer(save);
@@ -900,7 +895,6 @@ export function endingRecord(save) {
     id: position.id,
     title: position.title,
     subtitle: position.subtitle,
-    line: position.line,
     completed: true,
     position: { id: position.id, flag: position.flag, title: position.title },
     career: {
@@ -910,20 +904,5 @@ export function endingRecord(save) {
       epilogue: CAREER_EPILOGUES[career.careerId] || 'You end the act without a career assigned; the story still closes.',
     },
     rows,
-    // Everything below is read from the save, never written by this module.
-    reads: {
-      flags: Object.keys(flags).filter((flag) => /^(catalog|festival|dre|run|straight|offer|signature|hall|split|block|hearing|room)/.test(flag)).sort(),
-      flagsUsed: positionKey ? [positionKey] : [],
-    },
   };
-}
-
-/** Convenience for the menu: the ending title, or null when Act 4 is open. */
-export function endingTitle(save) {
-  return endingRecord(save)?.title || null;
-}
-
-/** Career label used by the record copy, kept beside the epilogues. */
-export function endingCareerLabel(careerId) {
-  return careerId ? careerLabel(careerId) : 'Unassigned';
 }

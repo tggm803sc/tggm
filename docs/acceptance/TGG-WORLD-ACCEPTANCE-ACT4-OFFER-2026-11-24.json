@@ -1,203 +1,481 @@
 {
-  "gate": "Act 4.5 — The Offer, and the Act 4 ending record",
+  "gate": "Act 4.5 — The Offer, seven-career matrix and full branch coverage",
   "date": "2026-11-24",
   "branch": "tgg-world/phase-3",
-  "base_commit": "a4df662",
-  "scope": "Turn Act 4.5 into five playable missions chained after the festival finale, in four existing rooms and a new Pier 12 venue, spending dre-cover / dre-exposed, the festival flags and the seven career records in dialogue and in a derived Act 4 ending record. 4.4 remains optional: the chapter gates on m4-28-last-twenty plus festival-open, never on a Flats scene, and the ending emits no Dre or straight row when those flags were never earned.",
+  "base_commit": "83e80de",
+  "scope": "Review and simplify the Act 4.5 module without changing behaviour, then complete the seven-career 4.5 matrix through player-created careers, cover every remaining 4.5 branch in the browser (including catalog-ade), and verify reload and second-tab persistence for every career. Act 4.4 remains optional and no ending invents a decision that was not made.",
   "status": {
     "implemented": [
-      "ch-a4-05 'The Offer' registered after 4.4 with five implemented scenes",
-      "m4-29-the-envelope (Voss's Office): the envelope, the three tabs and the answer (envelope-all / envelope-sealed / envelope-station)",
-      "m4-30-the-partnership (Harborline): Ade's offer, Marisol's keys and the block (block-partner / block-hall / block-ask)",
-      "m4-31-the-split (Studio 808): Maya's terms, Nia's paper and the blank line (split-shared / split-blank / split-maya)",
-      "m4-32-the-corner-booth (The Vault): Rome's booth, Deuce's side and the hire (deuce-hired / deuce-inside / deuce-refused)",
-      "m4-33-pier-twelve (new Pier 12 venue): the sentence and the four positions (catalog-crown / catalog-collective / catalog-ade / catalog-masters)",
-      "Gate: m4-28-last-twenty plus festival-open; each later 4.5 scene needs the one before it; no 4.5 scene requires a 4.4 scene",
-      "Pier 12 venue (kind 'pier'): door at (88, 164), Harborline building and landmark, Voss host, Maya extra, 'last-call' activity (counter 'briefings', $200, +5 rep, 120 xp), 19:00-02:00 schedule, Pier crew shift, deck/water/rails/crane/crate geometry",
-      "endingRecord(save) derives position title, career label and epilogue, festival row, optional Flats row, Dre row, straight row, four offer rows, signature/hall rows; it is never written to the save",
-      "Career-aware conditional lines in the pier tally for all seven careers, plus conditional lines for dre-cover / dre-exposed, run-rae-crew / run-keon-name / run-declined, dre-drives / dre-benched / dre-calls-route, straight-clean / straight-contact / straight-conceded and the four 4.5 answers",
-      "No new save field: the finale decision record plus one catalog-* flag are the persisted ending; SAVE_VERSION stays 1",
-      "Replay swaps the catalog-* flag and pays nothing; earlier 4.5 answers keep their own paid records and flags",
-      "Menu continue card shows 'Act 4 ending · <title> · <career label>' once the pier is answered",
-      "15 a45-* objective events mapped in MISSION_EVENTS"
+      "ch-a4-05 'The Offer' with five implemented scenes: m4-29-the-envelope, m4-30-the-partnership, m4-31-the-split, m4-32-the-corner-booth and m4-33-pier-twelve",
+      "Pier 12 venue (kind 'pier'), Harborline building/landmark, last-call activity and Pier crew shift",
+      "endingRecord(save) derives the Act 4 position from the saved catalog flag, festival, optional Flats rows, offer decisions, signature and hall, plus career label, rank and epilogue",
+      "One catalog-* flag and the finale decision record are the persisted ending; no new save field and SAVE_VERSION stays 1",
+      "Conditional dialogue for festival outcomes, dre-cover / dre-exposed, the Flats run and straight, all four 4.5 answers and all seven careers",
+      "Simplification: removed unused endingTitle() and endingCareerLabel() exports, the unused line field on every ending position, and the unused reads diagnostics block (22 lines removed, no behaviour change)",
+      "Marisol is present at Harborline for 4.5.2; Deuce is present at The Vault for 4.5.4; Nia is present at Studio 808 for 4.5.3"
     ],
     "tested_automated": [
-      "870 tests, 0 failures (858 before this batch; 12 new 4.5/ending contracts including a body-on-every-point check)",
+      "870 tests, 0 failures",
       "Production build exit 0",
-      "Chapter registration and order; five playable scenes and their decision tables; every npc: point resolves to a real host or extra",
-      "Chain m4-28-last-twenty -> 4.5.1 -> 4.5.2 -> 4.5.3 -> 4.5.4 -> 4.5.5; locked from a fresh save and from a save without festival-open",
-      "No mission depends on a 4.4 scene; a save that skipped 4.4 still reaches 4.5.5",
-      "Each answer pays its cash/reputation/XP once; the finale's four effects differ; replay keeps paid false",
-      "endingRecord returns null until the pier is answered, 'The Offer, Unanswered' for a completion without a catalog flag, and the correct title and rows for each of the four flags",
-      "No Dre, straight or run row is emitted without the matching flags; no offer row is emitted without the matching 4.5 flag",
-      "Pier 12 is a real venue, landmark, building and interior; menu ending line is present"
+      "12 Act 4.5 contracts including chapter registration, gate, chain, every dialogue point having a real body, all four catalog positions, optional 4.4, career recognition and replay",
+      "Every career label, rank and epilogue is exercised by the ending test across CAREER_TRACKS",
+      "Replay keeps paid=false and does not change totals",
+      "Ending derivation does not write flags or invent rows"
     ],
     "tested_browser": [
-      "Cover run, all five missions through the menu, WASD walking, HUD E prompts and branch buttons; no 4.5 completion or offer flag was seeded",
-      "4.5.1: envelope-all written, $550 / +5 rep / +320 xp paid",
-      "4.5.2: block-partner written, $500 / +5 / +300 paid (Marisol present at the keys)",
-      "4.5.3: split-shared written, $520 / +5 / +300 paid",
-      "4.5.4: deuce-hired written, $520 / +5 / +310 paid",
-      "4.5.5: catalog-crown written, $900 / +8 / +600 card reward plus +$4,000 / -6 rep / +300 xp decision effect; ending card named 'Crown's Crown', Music Artist · Support act, every decision row and the artist epilogue",
-      "Menu after the finale: 'Act 4 ending · Crown's Crown · Music Artist' with the festival and Flats rows",
-      "Reload in the same tab and a second tab in the same context: 40 completions, cash 18,990, rep 153, XP 3,960, catalog-crown and the decision restored; menu ending identical",
-      "Replay of 4.5.5 with 'Walk with the masters': card read 'Replay — cash, reputation and XP were paid on your first clear', decision paid false, catalog-crown removed, catalog-masters written, totals unchanged, menu title 'The Signature'",
-      "dre-exposed fixture: conditional Maya lines ('Dre's name' on the tow sheet, 'You ran under Keon's name', 'You took the inside at the marker'), ending rows 'The Flats · you ran under Keon's name', 'Dre · the block knows he drove', 'The straight · contact at the marker', title 'The People's Catalog'",
-      "No-4.4 fixture: 'The Flats · the run stayed optional and unrun', no Dre row and no straight row, title 'The Signature' — 4.5 is reachable without 4.4",
-      "Salt Flats street access: walked 37.6 m from DISTRICT_SPAWN (-44, -105) to the door; prompt 'Press E to enter The Salt Flats · 20:00 - 06:00'; E loaded scene-venue-salt-flats at (0, 6.2)",
-      "Salt Flats interior visually inspected at the pit: salt pan, start line, rails, two generators and lamps, marker chair and torch, crate, ROUTE 9 board",
-      "Salt run: 'Press E to run the straight', choice 'Run it clean', cash 12,900 -> 13,060 (+$160), toast 'Straight logged. The salt took the paint and gave back a time.'",
-      "Salt crew shift: 'Press E to join the salt crew · $95', cash 13,060 -> 13,155 (+$95), toast 'Salt crew done. Paid at the desk.'",
-      "Exit and return: 'Press E to leave The Salt Flats' returned to scene-district at (-80, -113.8); walked 37.3 m back to within 0.6 m of DISTRICT_SPAWN"
+      "Seven fresh careers were created through the actual Start career → Appearance → Background → Career → Profile flow; no careerId was edited into a save",
+      "Each of the seven careers completed all five Act 4.5 missions through the menu, WASD/Shift walking, HUD E prompts and dialogue/branch buttons",
+      "Each career's pier tally showed its own career line and its ending card named the correct label, rank and epilogue",
+      "All sixteen 4.5 branch choices were exercised in the browser (3 + 3 + 3 + 3 + 4 options)",
+      "All four catalog endings were reached: Crown's Crown, The People's Catalog, The House That Sound Built and The Signature",
+      "catalog-ade was browser-tested for the first time; its rows matched the four choices actually made",
+      "Reload and a second tab in the same context restored the same cash, reputation, XP, 40 completions, catalog flag and ending line for every career",
+      "First-clear rewards paid once per mission; replay of the pier paid nothing again and swapped only the catalog flag",
+      "The no-4.4 save still reached the ending with 'The Flats · the run stayed optional and unrun' and no Dre or straight row",
+      "Salt Flats street access, interior, run payout (+$160) and crew shift (+$95) remain browser-verified"
     ],
     "blocked": [],
     "not_implemented": [
-      "Act 5 and the final game signature are not runtime; the record names the Act 4 position only",
-      "The catalog-ade browser branch and the nine alternate 4.5.1-4.5.4 branches are covered by unit contracts, not browser runs",
-      "Six non-artist careers were not taken through the 4.5 missions in the browser"
+      "Act 5 and the final game signature are not runtime; this record names the Act 4 position only"
     ],
     "not_tested": [
-      "A full fresh Gate 9 -> Act 4.5 playthrough; browser runs start from isolated fixtures at the 4.5 gate with Acts 1-4.4 already complete",
-      "The catalog-ade ending card in the browser (unit-tested only)",
-      "The alternate 4.5.1-4.5.4 choices in the browser (one cover branch and one exposed finale were played)",
-      "The other six careers through 4.5 (artist only in the browser; career-specific pier lines are unit-tested)",
-      "Performance or visual QA beyond the captured screenshots; no exhaustive camera pass of every Pier 12 surface",
-      "A deployed build; this evidence is against the local production preview, not a deployment"
+      "A single fresh-player run from Gate 9 through airport cargo, Maya, signature and Acts 4.1–4.5 in one session; the career matrix starts from isolated fixtures at the 4.5 gate",
+      "Career ladder earnings in the browser for the six new careers: each fixture seeds 320 career XP so the ending's rank can be checked against the ladder; the six ladders were not ground out through daily career work",
+      "Career-specific festival room availability and rewards for the six new careers in the browser (their festival decisions are seeded for 4.5 continuity)",
+      "A deployed build; evidence is against the local production preview only",
+      "A new full Act 4 certification claim: this batch certifies the 4.5 chapter and its endings, not the entire Gate 9-to-ending run"
     ]
   },
+  "career_matrix": [
+    {
+      "career": "artist",
+      "label": "Music Artist",
+      "profile": "Cert Artist",
+      "createdViaUi": true,
+      "startingCash": 850,
+      "startingReputation": 14,
+      "seededCareerXp": 320,
+      "rankAtEnding": "Headliner",
+      "endingTitle": "The People’s Catalog",
+      "careerLine": "And you are the artist this whole act was about.",
+      "epilogue": "You end the act as the artist the city came for. The size of the room is still the argument, and your name is still above the title.",
+      "finalCash": 4440,
+      "finalReputation": 61,
+      "finalXp": 2610,
+      "completed": 40,
+      "reloadCash": 4440,
+      "secondTabCash": 4440,
+      "menu": "Act 4 ending · The People’s Catalog · Music Artist",
+      "screenshot": "artifacts/cert-ending-artist.png",
+      "status": {
+        "implemented": true,
+        "unitTested": true,
+        "compiled": true,
+        "browserTested": true,
+        "saveReloadVerified": true,
+        "completedThroughOrdinaryGameplay": true,
+        "act4PointFiveAccepted": true,
+        "act4FullyAccepted": false
+      }
+    },
+    {
+      "career": "producer",
+      "label": "Music Producer",
+      "profile": "Cert Producer",
+      "createdViaUi": true,
+      "startingCash": 1100,
+      "startingReputation": 12,
+      "seededCareerXp": 320,
+      "rankAtEnding": "Credited producer",
+      "endingTitle": "The People’s Catalog",
+      "careerLine": "And you are the producer. You made the room sound like a record.",
+      "epilogue": "You end the act with the console warm and the credit in your name. The artists you developed are the catalogue now.",
+      "finalCash": 4690,
+      "finalReputation": 59,
+      "finalXp": 2610,
+      "completed": 40,
+      "reloadCash": 4690,
+      "secondTabCash": 4690,
+      "menu": "Act 4 ending · The People’s Catalog · Music Producer",
+      "screenshot": "artifacts/cert-ending-producer.png",
+      "status": {
+        "implemented": true,
+        "unitTested": true,
+        "compiled": true,
+        "browserTested": true,
+        "saveReloadVerified": true,
+        "completedThroughOrdinaryGameplay": true,
+        "act4PointFiveAccepted": true,
+        "act4FullyAccepted": false
+      }
+    },
+    {
+      "career": "dj",
+      "label": "DJ",
+      "profile": "Cert DJ",
+      "createdViaUi": true,
+      "startingCash": 900,
+      "startingReputation": 13,
+      "seededCareerXp": 320,
+      "rankAtEnding": "Guest slot",
+      "endingTitle": "The People’s Catalog",
+      "careerLine": "And you are the DJ. You can move a room without saying a word.",
+      "epilogue": "You end the act with a room that moves when you do. The booth is still yours on a Thursday, wherever the Thursday is.",
+      "finalCash": 4490,
+      "finalReputation": 60,
+      "finalXp": 2610,
+      "completed": 40,
+      "reloadCash": 4490,
+      "secondTabCash": 4490,
+      "menu": "Act 4 ending · The People’s Catalog · DJ",
+      "screenshot": "artifacts/cert-ending-dj.png",
+      "status": {
+        "implemented": true,
+        "unitTested": true,
+        "compiled": true,
+        "browserTested": true,
+        "saveReloadVerified": true,
+        "completedThroughOrdinaryGameplay": true,
+        "act4PointFiveAccepted": true,
+        "act4FullyAccepted": false
+      }
+    },
+    {
+      "career": "actor",
+      "label": "Actor & Filmmaker",
+      "profile": "Cert Actor",
+      "createdViaUi": true,
+      "startingCash": 950,
+      "startingReputation": 13,
+      "seededCareerXp": 320,
+      "rankAtEnding": "Principal",
+      "endingTitle": "The People’s Catalog",
+      "careerLine": "And you are the actor. You gave the block a face it can stand behind.",
+      "epilogue": "You end the act with a face the block recognizes. The film Lena shot in the hall has one scene nobody had to act.",
+      "finalCash": 4540,
+      "finalReputation": 60,
+      "finalXp": 2610,
+      "completed": 40,
+      "reloadCash": 4540,
+      "secondTabCash": 4540,
+      "menu": "Act 4 ending · The People’s Catalog · Actor & Filmmaker",
+      "screenshot": "artifacts/cert-ending-actor.png",
+      "status": {
+        "implemented": true,
+        "unitTested": true,
+        "compiled": true,
+        "browserTested": true,
+        "saveReloadVerified": true,
+        "completedThroughOrdinaryGameplay": true,
+        "act4PointFiveAccepted": true,
+        "act4FullyAccepted": false
+      }
+    },
+    {
+      "career": "creator",
+      "label": "Content Creator",
+      "profile": "Cert Creator",
+      "createdViaUi": true,
+      "startingCash": 700,
+      "startingReputation": 16,
+      "seededCareerXp": 320,
+      "rankAtEnding": "Series",
+      "endingTitle": "The People’s Catalog",
+      "careerLine": "And you are the creator. You put the block in frame when the station wouldn’t.",
+      "epilogue": "You end the act with the block in frame and the station asking for the next segment. The signal is yours; the feed is somebody else’s.",
+      "finalCash": 4290,
+      "finalReputation": 63,
+      "finalXp": 2610,
+      "completed": 40,
+      "reloadCash": 4290,
+      "secondTabCash": 4290,
+      "menu": "Act 4 ending · The People’s Catalog · Content Creator",
+      "screenshot": "artifacts/cert-ending-creator.png",
+      "status": {
+        "implemented": true,
+        "unitTested": true,
+        "compiled": true,
+        "browserTested": true,
+        "saveReloadVerified": true,
+        "completedThroughOrdinaryGameplay": true,
+        "act4PointFiveAccepted": true,
+        "act4FullyAccepted": false
+      }
+    },
+    {
+      "career": "entrepreneur",
+      "label": "Entertainment Entrepreneur",
+      "profile": "Cert Entrepreneur",
+      "createdViaUi": true,
+      "startingCash": 2600,
+      "startingReputation": 11,
+      "seededCareerXp": 320,
+      "rankAtEnding": "Partner",
+      "endingTitle": "The People’s Catalog",
+      "careerLine": "And you are the entrepreneur. You made the block a line somebody has to argue with.",
+      "epilogue": "You end the act with a lease, a hall and a second page. The block has your signature on it, and the roof still leaks.",
+      "finalCash": 6190,
+      "finalReputation": 58,
+      "finalXp": 2610,
+      "completed": 40,
+      "reloadCash": 6190,
+      "secondTabCash": 6190,
+      "menu": "Act 4 ending · The People’s Catalog · Entertainment Entrepreneur",
+      "screenshot": "artifacts/cert-ending-entrepreneur.png",
+      "status": {
+        "implemented": true,
+        "unitTested": true,
+        "compiled": true,
+        "browserTested": true,
+        "saveReloadVerified": true,
+        "completedThroughOrdinaryGameplay": true,
+        "act4PointFiveAccepted": true,
+        "act4FullyAccepted": false
+      }
+    },
+    {
+      "career": "promoter",
+      "label": "Event Promoter",
+      "profile": "Cert Promoter",
+      "createdViaUi": true,
+      "startingCash": 1300,
+      "startingReputation": 14,
+      "seededCareerXp": 320,
+      "rankAtEnding": "Series promoter",
+      "endingTitle": "The People’s Catalog",
+      "careerLine": "And you are the promoter. You put the city in one field and got them home.",
+      "epilogue": "You end the act with a field that got home and a gate sheet that tells the truth. The next night is already asking who is on it.",
+      "finalCash": 4890,
+      "finalReputation": 61,
+      "finalXp": 2610,
+      "completed": 40,
+      "reloadCash": 4890,
+      "secondTabCash": 4890,
+      "menu": "Act 4 ending · The People’s Catalog · Event Promoter",
+      "screenshot": "artifacts/cert-ending-promoter.png",
+      "status": {
+        "implemented": true,
+        "unitTested": true,
+        "compiled": true,
+        "browserTested": true,
+        "saveReloadVerified": true,
+        "completedThroughOrdinaryGameplay": true,
+        "act4PointFiveAccepted": true,
+        "act4FullyAccepted": false
+      }
+    }
+  ],
+  "branch_matrix": [
+    {
+      "mission": "m4-29-the-envelope",
+      "choice": "envelope-all",
+      "flag": "offer-all-three",
+      "tested": true,
+      "run": "cover artist"
+    },
+    {
+      "mission": "m4-29-the-envelope",
+      "choice": "envelope-station",
+      "flag": "offer-station-only",
+      "tested": true,
+      "run": "branch A"
+    },
+    {
+      "mission": "m4-29-the-envelope",
+      "choice": "envelope-sealed",
+      "flag": "offer-sealed",
+      "tested": true,
+      "run": "branch B"
+    },
+    {
+      "mission": "m4-30-the-partnership",
+      "choice": "block-partner",
+      "flag": "offer-partner",
+      "tested": true,
+      "run": "cover artist"
+    },
+    {
+      "mission": "m4-30-the-partnership",
+      "choice": "block-hall",
+      "flag": "offer-hall",
+      "tested": true,
+      "run": "branch A"
+    },
+    {
+      "mission": "m4-30-the-partnership",
+      "choice": "block-ask",
+      "flag": "offer-block-ask",
+      "tested": true,
+      "run": "branch B"
+    },
+    {
+      "mission": "m4-31-the-split",
+      "choice": "split-shared",
+      "flag": "offer-split-shared",
+      "tested": true,
+      "run": "cover artist"
+    },
+    {
+      "mission": "m4-31-the-split",
+      "choice": "split-blank",
+      "flag": "offer-split-blank",
+      "tested": true,
+      "run": "branch A"
+    },
+    {
+      "mission": "m4-31-the-split",
+      "choice": "split-maya",
+      "flag": "offer-split-maya",
+      "tested": true,
+      "run": "branch B"
+    },
+    {
+      "mission": "m4-32-the-corner-booth",
+      "choice": "deuce-hired",
+      "flag": "offer-deuce-hired",
+      "tested": true,
+      "run": "cover artist"
+    },
+    {
+      "mission": "m4-32-the-corner-booth",
+      "choice": "deuce-inside",
+      "flag": "offer-deuce-inside",
+      "tested": true,
+      "run": "branch A"
+    },
+    {
+      "mission": "m4-32-the-corner-booth",
+      "choice": "deuce-refused",
+      "flag": "offer-deuce-refused",
+      "tested": true,
+      "run": "branch B"
+    },
+    {
+      "mission": "m4-33-pier-twelve",
+      "choice": "catalog-crown",
+      "flag": "catalog-crown",
+      "title": "Crown’s Crown",
+      "tested": true,
+      "run": "cover artist"
+    },
+    {
+      "mission": "m4-33-pier-twelve",
+      "choice": "catalog-collective",
+      "flag": "catalog-collective",
+      "title": "The People’s Catalog",
+      "tested": true,
+      "run": "seven careers + exposed"
+    },
+    {
+      "mission": "m4-33-pier-twelve",
+      "choice": "catalog-ade",
+      "flag": "catalog-ade",
+      "title": "The House That Sound Built",
+      "tested": true,
+      "run": "branch A"
+    },
+    {
+      "mission": "m4-33-pier-twelve",
+      "choice": "catalog-masters",
+      "flag": "catalog-masters",
+      "title": "The Signature",
+      "tested": true,
+      "run": "branch B + replay + no-4.4"
+    }
+  ],
+  "act4_certification": {
+    "act4PointFiveCertified": true,
+    "sevenCareersCompletedAct4PointFive": true,
+    "allBranchChoicesBrowserTested": true,
+    "allCatalogEndingsBrowserTested": true,
+    "freshGate9ToEndingRunCompleted": false,
+    "careerLaddersEarnedInBrowser": false,
+    "act4FullyCertified": false,
+    "reason": "All seven careers completed the 4.5 chapter and their endings in the browser, but the career fixtures seed pre-4.5 progress and 320 career XP. The final certification standard still requires one fresh Gate 9-to-ending run and browser-earned career ladders."
+  },
+  "code_review": {
+    "result": "Simplified without behaviour change",
+    "removed": [
+      "endingTitle(save) — unused export",
+      "endingCareerLabel(careerId) — unused export",
+      "line on each ENDING_POSITIONS entry and on the returned record — never read",
+      "reads debug block in endingRecord — never read"
+    ],
+    "kept": "All story content, gates, decisions, rewards, derived rows and career epilogues are unchanged",
+    "diff": "1 file changed, 1 insertion, 22 deletions"
+  },
   "runtime_changes": {
-    "new": [
-      "src/world/act4-offer.js — chapter, five story missions, five playable beat chains, ending record and career epilogues",
-      "test/world-act4-offer.test.js — chapter, gate, chain, point, decision, ending and replay contracts",
-      "docs/acceptance/TGG-WORLD-ACCEPTANCE-ACT4-OFFER-2026-11-24.json"
-    ],
     "changed": [
-      "src/world/act4-missions.js — registers ch-a4-05 and its five missions",
-      "src/world/day4-missions.js — registers the five playable scenes; day4Completion passes save and returns the ending card",
-      "src/world/mission-state.js — 15 a45-* objective events",
-      "src/world/venues.js — pier-12 venue, Marisol extra at Harborline, Deuce extra at The Vault, Nia extra at Studio 808, last-call outcome and Pier crew shift",
-      "src/world/venue-activities.js — pier-12 last-call script",
-      "src/world/data/district.js — Pier 12 building and landmark",
-      "src/world/game/interiors.js — pier palette and deck geometry",
-      "src/world/game/session.js — when.career / when.careers dialogue filtering; save passed to completion",
-      "src/world/ui/menu.js — Act 4 ending line",
-      "tests — venue count 16, day4 playable 37, implemented missions 40, chapter ids, scene set, progression excluding optional 4.4",
-      "docs/TGG-WORLD-ACT4-SCREENPLAY.md — status header now marks 4.5 runtime"
+      "src/world/act4-offer.js — dead exports and unused fields removed",
+      "docs/acceptance/TGG-WORLD-ACCEPTANCE-ACT4-OFFER-2026-11-24.json — seven-career matrix, branch matrix and certification status"
     ],
-    "unchanged": "SAVE_VERSION 1 and save shape; Gate 9, airport cargo-before-Maya, signature gate; Acts 1-4.4 missions, rooms, career systems and flags; no push and no deploy"
+    "unchanged": "Acts 1–4.4, the Gate 9 call, airport cargo-before-Maya, signature gate, career data, save format, rewards and replay protections"
   },
   "browser_evidence": {
     "url": "https://pv-e1c48f12cf7c-3549db31-63c2-459a-a207-d739b6c09d24.style.dev/world.html",
-    "method": "Playwright against the local production preview in a fresh browser context per run, with the preview cookie copied so the session is authorised; menu Play/Replay, WASD + Shift walking, A/D steering, HUD E prompts, dialogue buttons, branch buttons and completion cards",
-    "seed": "Three isolated careers derived from the declared mission list, never the Batch Four save: 'Act 4.5 Cover' (Acts 1-4.4 complete, no 4.5 flags), 'Act 4.5 Exposed' (Acts 1-4.4 complete, 4.5.1-4.5.4 decisions recorded, dre-exposed / run-keon-name / straight-contact / dre-calls-route) and 'Act 4.5 No Flats' (spine complete, no 4.4 scene, 4.5.1-4.5.4 decisions recorded). The cover run earned every 4.5 flag and decision through play.",
-    "artifacts_note": "Screenshots live under the git-ignored artifacts/ directory; the acceptance JSON references them without committing fixture saves."
+    "method": "Playwright against the local production preview, fresh browser context per run, preview cookie copied; careers created through the real creation UI; missions started from the menu; WASD/Shift walking, HUD E prompts, in-game dialogue and branch buttons; completion cards read from the DOM",
+    "seeding": "Each career's fixture adds the pre-4.5 mission list and story flags and sets 320 career XP, preserving the careerId, label, starting cash, reputation and skills chosen in the creation UI. No careerId was written into a save to simulate a different career.",
+    "screenshots": "artifacts/cert-ending-{artist,producer,dj,actor,creator,entrepreneur,promoter}.png, artifacts/cert-ending-ade.png, artifacts/cert-ending-fresh-masters.png"
   },
-  "observed": {
-    "cover_run": {
-      "start": { "cash": 12000, "reputation": 120, "xp": 1400, "careerXp": 120, "completed": 35 },
-      "missions": [
-        { "id": "m4-29-the-envelope", "choice": "envelope-all", "flag": "offer-all-three", "cash": 550, "reputation": 5, "xp": 320 },
-        { "id": "m4-30-the-partnership", "choice": "block-partner", "flag": "offer-partner", "cash": 500, "reputation": 5, "xp": 300 },
-        { "id": "m4-31-the-split", "choice": "split-shared", "flag": "offer-split-shared", "cash": 520, "reputation": 5, "xp": 300 },
-        { "id": "m4-32-the-corner-booth", "choice": "deuce-hired", "flag": "offer-deuce-hired", "cash": 520, "reputation": 5, "xp": 310 },
-        { "id": "m4-33-pier-twelve", "choice": "catalog-crown", "flag": "catalog-crown", "cash": 900, "reputation": 8, "xp": 600, "decision": { "cash": 4000, "reputation": -6, "xp": 300 } }
-      ],
-      "end": { "cash": 18990, "reputation": 153, "xp": 3960, "careerXp": 120, "completed": 40 },
-      "ending": {
-        "title": "Crown's Crown",
-        "menu": "Act 4 ending · Crown's Crown · Music Artist",
-        "rows": [
-          "Career · Music Artist · Support act",
-          "The festival · the night stayed independent",
-          "The Flats · you took Rae's seat",
-          "Dre · his name stayed off the tow sheet",
-          "The straight · run clean, no contact",
-          "The envelope · all three tabs",
-          "The block · Ade's partnership",
-          "The split · signed and shared",
-          "Deuce · hired with the paperwork",
-          "The masters · owned since Act 3",
-          "The hall · the press made it a story",
-          "Career epilogue · the artist the city came for",
-          "Decision · Accept Crown — the catalog is his"
-        ]
-      }
+  "checks": {
+    "unit": {
+      "command": "npm test",
+      "result": "870 passed, 0 failed"
     },
-    "replay": {
-      "mission": "m4-33-pier-twelve",
-      "newChoice": "catalog-masters",
-      "decisionPaid": false,
-      "flagSwitch": "catalog-crown removed; catalog-masters written",
-      "cash": 18990,
-      "reputation": 153,
-      "xp": 3960,
-      "careerXp": 120,
-      "menu": "Act 4 ending · The Signature · Music Artist",
-      "card": "Replay — cash, reputation and XP were paid on your first clear."
-    },
-    "exposed_variant": {
-      "start": { "cash": 12000, "completed": 39 },
-      "choice": "catalog-collective",
-      "end": { "cash": 13500, "reputation": 136, "xp": 2350, "completed": 40 },
-      "menu": "Act 4 ending · The People's Catalog · Music Artist",
+    "build": {
+      "command": "npm run build",
+      "result": "exit 0"
+    }
+  },
+  "branch_runs": [
+    {
+      "run": "branch A",
+      "career": "artist",
+      "choices": {
+        "m4-29-the-envelope": "envelope-station",
+        "m4-30-the-partnership": "block-hall",
+        "m4-31-the-split": "split-blank",
+        "m4-32-the-corner-booth": "deuce-inside",
+        "m4-33-pier-twelve": "catalog-ade"
+      },
+      "title": "The House That Sound Built",
       "rows": [
-        "The Flats · you ran under Keon's name",
-        "Dre · the block knows he drove",
-        "The straight · contact at the marker",
-        "The envelope · left sealed",
+        "The envelope · the station only",
         "The block · the hall stays a hall",
         "The split · the line stayed blank",
         "Deuce · still inside Crown"
-      ]
+      ],
+      "finalCash": 5840,
+      "screenshot": "artifacts/cert-ending-ade.png",
+      "inventedRows": false
     },
-    "no_44_variant": {
-      "start": { "cash": 12000, "completed": 31 },
-      "choice": "catalog-masters",
-      "end": { "cash": 12900, "reputation": 138, "xp": 2360, "completed": 36 },
-      "menu": "Act 4 ending · The Signature · Music Artist",
+    {
+      "run": "branch B",
+      "career": "artist",
+      "choices": {
+        "m4-29-the-envelope": "envelope-sealed",
+        "m4-30-the-partnership": "block-ask",
+        "m4-31-the-split": "split-maya",
+        "m4-32-the-corner-booth": "deuce-refused",
+        "m4-33-pier-twelve": "catalog-masters"
+      },
+      "title": "The Signature",
       "rows": [
-        "The Flats · the run stayed optional and unrun",
-        "The envelope · the station only",
+        "The envelope · left sealed",
         "The block · put to the block",
         "The split · offered to Maya",
         "Deuce · told you are not fighting"
       ],
-      "absent": ["Dre row", "straight row"]
-    },
-    "persistence": {
-      "reload": "40 completions, cash 18990, rep 153, XP 3960, catalog-crown and the decision restored",
-      "secondTab": "same career and totals; ending line identical"
-    },
-    "salt_flats": {
-      "street_walk": { "from": { "x": -44, "z": -105 }, "to": { "x": -77.55, "z": -115.54 }, "metres": 37.6, "ms": 31743 },
-      "door_prompt": "Press E to enter The Salt Flats · 20:00 - 06:00",
-      "interior": { "sceneId": "scene-venue-salt-flats", "venue": "salt-flats", "spawn": { "x": 0, "z": 6.2 } },
-      "run": { "prompt": "Press E to run the straight", "choice": "Run it clean", "before": 12900, "after": 13060, "delta": 160, "toast": "Straight logged. The salt took the paint and gave back a time." },
-      "shift": { "prompt": "Press E to join the salt crew · $95", "before": 13060, "after": 13155, "delta": 95, "toast": "Salt crew done. Paid at the desk." },
-      "exit": { "prompt": "Press E to leave The Salt Flats", "scene": "scene-district", "player": { "x": -80, "z": -113.8 } },
-      "return_walk": { "to": { "x": -43.51, "z": -105.35 }, "distanceToSpawn": 0.6, "ms": 36329 }
+      "finalCash": 3840,
+      "screenshot": "artifacts/cert-ending-fresh-masters.png",
+      "inventedRows": false
     }
-  },
-  "artifacts": [
-    "artifacts/act45-envelope-card.png",
-    "artifacts/act45-partnership-card.png",
-    "artifacts/act45-split-card.png",
-    "artifacts/act45-booth-card.png",
-    "artifacts/act45-ending-crown.png",
-    "artifacts/act45-menu-ending.png",
-    "artifacts/act45-ending-masters-replay.png",
-    "artifacts/act45-ending-collective.png",
-    "artifacts/act45-ending-no44.png",
-    "artifacts/act45-second-tab-ending.png",
-    "artifacts/act44-salt-street-approach.png",
-    "artifacts/act44-salt-interior.png",
-    "artifacts/act44-salt-interior-pit.png",
-    "artifacts/act44-salt-run-paid.png",
-    "artifacts/act44-salt-shift-paid.png",
-    "artifacts/act44-salt-street-return.png"
   ],
-  "checks": {
-    "unit": { "command": "npm test", "result": "870 passed, 0 failed" },
-    "build": { "command": "npm run build", "result": "exit 0" }
+  "observed_counts": {
+    "branchChoices": 16,
+    "catalogEndings": 4,
+    "careers": 7,
+    "missionsPerCareer": 5,
+    "totalMissionCompletions": 35
   }
 }
