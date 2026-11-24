@@ -62,6 +62,7 @@ export const DISTRICT_BUILDINGS = [
   { id: 'meridian-hall', name: 'Meridian Community Hall', x: -96, z: 105, w: 20, d: 46, height: 10, style: 'brick', storefront: true, landmarkId: 'meridian-hall' },
   { id: 'meridian-block', name: 'The Block', x: -112, z: 180, w: 40, d: 36, height: 9, style: 'brick', storefront: true, landmarkId: 'meridian-block' },
   { id: 'salt-flats', name: 'Route 9 Gate', x: -80, z: -134, w: 40, d: 24, height: 7, style: 'warehouse', storefront: true, landmarkId: 'salt-flats' },
+  { id: 'pier-12', name: 'Pier 12', x: 88, z: 180, w: 40, d: 24, height: 6, style: 'warehouse', storefront: true, landmarkId: 'pier-12' },
 ];
 
 /**
@@ -218,6 +219,16 @@ export const DISTRICT_LANDMARKS = [
     z: -134,
     entrance: { x: -80, z: -116 },
     marker: '#d8d3c4',
+  },
+  {
+    id: 'pier-12',
+    name: 'Pier 12',
+    kind: 'venue',
+    opportunity: 'Harborline · the end of the pier · seven o’clock and one lamp',
+    x: 88,
+    z: 180,
+    entrance: { x: 88, z: 164 },
+    marker: '#8fb6ff',
   },
 ];
 

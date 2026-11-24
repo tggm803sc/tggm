@@ -147,6 +147,16 @@ export const VENUES = [
         'A deal is a number and a promise. Bring both.',
       ],
     },
+    extraNpcs: [
+      {
+        id: 'deuce-hamilton',
+        name: 'Deuce',
+        role: 'A&R · corner booth',
+        position: { x: 7.4, z: 4.2 },
+        heading: -2.2,
+        barks: ['A job, not a favour.', 'I’ve read the second page. That’s the whole qualification.'],
+      },
+    ],
   },
   {
     id: 'meridian-diner',
@@ -219,6 +229,16 @@ export const VENUES = [
         'Bring me a number I can defend upstairs, not a number I have to sell.',
       ],
     },
+    extraNpcs: [
+      {
+        id: 'marisol-vega',
+        name: 'Marisol',
+        role: 'Community hall · the keys',
+        position: { x: 7.2, z: 3.4 },
+        heading: -2.1,
+        barks: ['It has a hall now. It’s just cold.', 'I’m telling you what the keys weigh.'],
+      },
+    ],
   },
   {
     id: 'west-depot',
@@ -449,6 +469,16 @@ export const VENUES = [
         'Bring the work here. The room stays a room.',
       ],
     },
+    extraNpcs: [
+      {
+        id: 'nia-bellamy',
+        name: 'Nia',
+        role: 'Artist · the split paperwork',
+        position: { x: 7.2, z: 3.4 },
+        heading: -2.1,
+        barks: ['Half of it is mine. Neither of us can sell it without the other.', 'The blank line is for you.'],
+      },
+    ],
   },
   {
     id: 'meridian-hall',
@@ -510,6 +540,39 @@ export const VENUES = [
         position: { x: -6.8, z: 3.0 },
         heading: 2.4,
         barks: ['The block doesn’t need a saviour.', 'It needs both. That’s the annoying part.'],
+      },
+    ],
+  },
+  {
+    id: 'pier-12',
+    name: 'Pier 12',
+    kind: 'pier',
+    blurb: 'Harborline · the end of the pier · seven o’clock, rain, one lamp',
+    entrance: { x: 88, z: 164 },
+    exit: { x: 0, z: 8.1, radius: 2.3 },
+    spawn: { x: 0, z: 6.2, heading: Math.PI },
+    activity: { id: 'last-call', x: 0, z: -6.2, radius: 2.8, prompt: 'take the last call at the rail' },
+    schedule: { open: 18, close: 2 },
+    shift: { label: 'Pier crew', pay: 100, reputation: 3, x: -8.2, z: 4.6, radius: 2.4, prompt: 'stack the festival barriers' },
+    npc: {
+      id: 'harlan-voss',
+      name: 'Voss',
+      role: 'President · Crown Records',
+      position: { x: 4.4, z: 1.4 },
+      heading: -0.75,
+      barks: [
+        'You’ve had a week. I’ve had the same week. Say the sentence.',
+        'The envelope is still sealed, which is either discipline or cowardice.',
+      ],
+    },
+    extraNpcs: [
+      {
+        id: 'maya-osei',
+        name: 'Maya',
+        role: 'Producer · witness',
+        position: { x: -4.6, z: 2.2 },
+        heading: 1.1,
+        barks: ['Don’t answer the question he asked.', 'I look well when I’m not signing.'],
       },
     ],
   },
@@ -690,6 +753,15 @@ const OUTCOMES = {
       reputation: 4,
       xp: 110,
       line: 'Straight logged. The salt took the paint and gave back a time.',
+    },
+  },
+  'pier-12': {
+    'last-call': {
+      counter: 'briefings',
+      cash: 200,
+      reputation: 5,
+      xp: 120,
+      line: 'The last call taken at the rail. The envelope is a decision now.',
     },
   },
 };

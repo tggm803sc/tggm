@@ -13,6 +13,7 @@ import { ACT4_PLAYABLE_MISSIONS } from './act4-missions.js';
 import { awardCareerXp } from './careers.js';
 import { ACT4_FESTIVAL_PLAYABLE_MISSIONS } from './act4-festival.js';
 import { ACT4_LONG_STRAIGHT_PLAYABLE_MISSIONS } from './act4-long-straight.js';
+import { ACT4_OFFER_PLAYABLE_MISSIONS, endingRecord } from './act4-offer.js';
 import { ACT4_ROOMS_PLAYABLE_MISSIONS } from './act4-rooms.js';
 
 const LINE = (speakerId, line) => ({ speakerId, line });
@@ -736,6 +737,8 @@ export const DAY4_MISSIONS = [
   ...ACT4_FESTIVAL_PLAYABLE_MISSIONS,
   // 4.4 the long straight: the diner and the Salt Flats on the same engine.
   ...ACT4_LONG_STRAIGHT_PLAYABLE_MISSIONS,
+  // 4.5 the offer: the envelope, the block, the split, the booth and the pier.
+  ...ACT4_OFFER_PLAYABLE_MISSIONS,
 ];
 
 const BY_ID = new Map(DAY4_MISSIONS.map((mission) => [mission.id, mission]));
@@ -857,13 +860,22 @@ export function decisionLog(save) {
   }));
 }
 
-/** Complete-screen copy for a finished Day 4 mission. */
-export function day4Completion(missionId, choiceId = null) {
+/**
+ * Complete-screen copy for a finished Day 4 mission. The Act 4 finale supplies
+ * the save when it can, so its card is the derived ending record — career,
+ * festival, optional Flats choices and the position actually taken.
+ */
+export function day4Completion(missionId, choiceId = null, save = null) {
   const mission = day4Mission(missionId);
   if (!mission) return null;
   const option = choiceId ? day4Choice(missionId, choiceId) : null;
+  const ending = mission.ending ? endingRecord(save) : null;
+  const rows = ending
+    ? [...ending.rows, `Career epilogue · ${ending.career.epilogue}`]
+    : [...(mission.completion?.rows || [])];
   return {
-    subtitle: mission.completion?.subtitle || mission.logline,
-    rows: [...(mission.completion?.rows || []), ...(option ? [`Decision · ${option.label}`] : [])],
+    subtitle: ending ? ending.subtitle : mission.completion?.subtitle || mission.logline,
+    rows: [...rows, ...(option ? [`Decision · ${option.label}`] : [])],
+    ending,
   };
 }

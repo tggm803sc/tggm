@@ -127,6 +127,22 @@ export const MISSION_EVENTS = {
   'a44-dawn-tow': 'dawn-tow-met',
   'a44-dawn-cost': 'dawn-cost-heard',
   'a44-dawn-story': 'dawn-story-told',
+  // Act 4.5 the offer and the Act 4 ending (src/world/act4-offer.js).
+  'a45-envelope-chair': 'envelope-chair-taken',
+  'a45-envelope-read': 'envelope-read',
+  'a45-envelope-answer': 'envelope-answered',
+  'a45-partner-offer': 'partnership-offered',
+  'a45-partner-keys': 'keys-weighed',
+  'a45-partner-answer': 'partnership-answered',
+  'a45-maya-terms': 'maya-terms-stated',
+  'a45-nia-paper': 'split-paper-read',
+  'a45-split-answer': 'split-answered',
+  'a45-booth-arrive': 'booth-arrived',
+  'a45-deuce-ask': 'deuce-ask-heard',
+  'a45-booth-answer': 'booth-answered',
+  'a45-pier-arrive': 'pier-arrived',
+  'a45-pier-tally': 'pier-tally-heard',
+  'a45-pier-sentence': 'pier-sentence-said',
 };
 
 /** Ordered steps for the opening mission, derived from its objectives. */

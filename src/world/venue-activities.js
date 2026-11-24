@@ -205,6 +205,21 @@ export const VENUE_ACTIVITY_SCRIPTS = {
       { id: 'lift', label: 'Lift at the marker' },
     ],
   },
+  'pier-12': {
+    kind: 'dialogue',
+    action: 'last-call',
+    lines: [
+      { speakerId: 'harlan-voss', line: 'The envelope is still sealed. What are you?' },
+      { speakerId: null, line: 'I’m the one who came to the pier.' },
+      { speakerId: 'maya-osei', line: 'That’s a sentence. Don’t let him make it a negotiation.' },
+    ],
+    prompt: 'What do you say at the rail?',
+    options: [
+      { id: 'own', label: 'Name what you kept' },
+      { id: 'block', label: 'Name the block' },
+      { id: 'leave', label: 'Say nothing and watch the water' },
+    ],
+  },
   'nadine-salon': {
     kind: 'dialogue',
     action: 'appointment',

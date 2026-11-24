@@ -6,6 +6,7 @@ import { CHAPTERS, MISSIONS } from '../data/story.js';
 import { CHARACTERS } from '../data/cast.js';
 import { careerSummary } from '../save.js';
 import { missionAvailable } from '../progression.js';
+import { endingRecord } from '../act4-offer.js';
 import { worldSummary } from '../schema.js';
 import { avatarSvg } from './avatar-preview.js';
 import { defaultAvatarConfig } from '../avatar-config.js';
@@ -17,6 +18,7 @@ export function mountMenu(root, { save, project, onNewCareer, onContinue, onPlay
   const summary = save ? careerSummary(save) : null;
   const world = worldSummary(project);
   const completed = save?.progress?.missionsCompleted || [];
+  const ending = save ? endingRecord(save) : null;
   const nextMission = !completed.includes('m1-01-deadline-gate-9')
     ? 'm1-01-deadline-gate-9'
     : !completed.includes('m1-02-the-room')
@@ -98,7 +100,17 @@ export function mountMenu(root, { save, project, onNewCareer, onContinue, onPlay
               h('span', {}, h('em', { text: 'REP' }), h('b', { text: summary.reputation })),
               h('span', {}, h('em', { text: 'SESSIONS' }), h('b', { text: summary.releases })),
             ),
-            h('span', { class: 'w-continue-next', text: nextMission ? `Next: ${MISSIONS.find((m) => m.id === nextMission)?.title}` : 'Opening chapter complete' }),
+            h('span', {
+              class: 'w-continue-next',
+              text: ending
+                ? `Act 4 ending · ${ending.title} · ${ending.career.label}`
+                : nextMission
+                  ? `Next: ${MISSIONS.find((m) => m.id === nextMission)?.title}`
+                  : 'Opening chapter complete',
+            }),
+            ending
+              ? h('span', { class: 'w-continue-next', text: `${ending.career.rank ? `${ending.career.rank} · ` : ''}${ending.rows.slice(1, 3).join(' · ')}` })
+              : null,
           ),
           h('button', { class: 'w-icon-btn', type: 'button', title: 'Delete career', 'aria-label': 'Delete career', text: '⌫', onclick: onDelete }),
         )

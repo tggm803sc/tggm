@@ -1044,6 +1044,16 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       const [missionId, choiceId] = when.decision;
       if (decisions[missionId]?.choiceId !== choiceId) return false;
     }
+    // A line can name the career the act was played in without creating a
+    // second career ladder or a second save field.
+    if (when.career) {
+      const careerId = save?.world?.career?.careerId || save?.profile?.careerId || null;
+      if (careerId !== when.career) return false;
+    }
+    if (when.careers?.length) {
+      const careerId = save?.world?.career?.careerId || save?.profile?.careerId || null;
+      if (!when.careers.includes(careerId)) return false;
+    }
     return true;
   }
 
@@ -1275,7 +1285,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         onSecondary: () => start('m1-03-play-it-for-the-city'),
       },
     };
-    const finishedDay4 = isDay4Mission(currentMissionId) ? day4Completion(currentMissionId, run.choiceId) : null;
+    const finishedDay4 = isDay4Mission(currentMissionId) ? day4Completion(currentMissionId, run.choiceId, save) : null;
     if (finishedDay4) {
       variants[currentMissionId] = {
         subtitle: finishedDay4.subtitle,

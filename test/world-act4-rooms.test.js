@@ -94,7 +94,7 @@ test('4.2 is registered between 4.1 and the festival with five implemented scene
   assert.equal(ACT4_ROOMS_CHAPTER.title, 'Rooms of Your Own');
   assert.deepEqual(ROOM_IDS, Object.keys(EXPECTED_OPTIONS));
   assert.equal(ACT4_ROOMS_CHAPTER.missionIds.length, 5);
-  assert.deepEqual(ACT4_CHAPTERS.map((chapter) => chapter.id), ['ch-a4-01', 'ch-a4-02', 'ch-a4-03', 'ch-a4-04']);
+  assert.deepEqual(ACT4_CHAPTERS.map((chapter) => chapter.id), ['ch-a4-01', 'ch-a4-02', 'ch-a4-03', 'ch-a4-04', 'ch-a4-05']);
 
   const order = CHAPTERS.map((chapter) => chapter.id);
   assert.ok(order.indexOf('ch-a4-01') < order.indexOf('ch-a4-02'));

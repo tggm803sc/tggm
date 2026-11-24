@@ -79,7 +79,13 @@ test('the mainline opens one mission at a time through the producer career room 
   let save = freshSave();
   // The seven career rooms are alternatives. Follow the save's producer branch;
   // the other six are asserted closed below.
-  const mainline = MISSIONS.filter((mission) => !mission.requires?.careerId || mission.requires.careerId === 'producer');
+  // 4.4 is optional and sits outside the spine: it opens from the festival and
+  // never gates 4.5, so the single-chain assertion covers the spine without it.
+  const mainline = MISSIONS.filter(
+    (mission) =>
+      mission.chapterId !== 'ch-a4-04' &&
+      (!mission.requires?.careerId || mission.requires.careerId === 'producer'),
+  );
   mainline.forEach((mission, index) => {
     // Act 4 also needs the Act 3 position, not only the previous mission.
     if (mission.chapterId === 'ch-a4-01' || mission.chapterId === 'ch-a4-03') {
@@ -91,10 +97,21 @@ test('the mainline opens one mission at a time through the producer career room 
     const access = missionAvailable(save, mission);
     assert.equal(access.available, true, `${mission.id} is open when its turn comes: ${access.reason}`);
     const next = mainline[index + 1];
-    if (next) assert.equal(missionAvailable(save, next).available, false, `${next.id} stays closed`);
+    // 4.5.1 opens directly from the festival finale, so it is the one spine
+    // entry that is already available while the previous scene is the last
+    // 4.3 mission; everything after it still waits its turn.
+    if (next && !(mission.id === 'm4-28-last-twenty' && next.id === 'm4-29-the-envelope')) {
+      assert.equal(missionAvailable(save, next).available, false, `${next.id} stays closed`);
+    }
     save = complete(save, mission.id);
   });
   assert.equal(mainline.every((mission) => missionAvailable(save, mission).available), true);
+
+  // The optional Flats chapter is open from the festival and still unplayed in
+  // a spine-only run; it was never required to reach the Act 4.5 ending.
+  assert.equal(missionAvailable(save, missionById('m4-10-sunday-run')).available, true);
+  assert.equal(save.progress.missionsCompleted.includes('m4-10-sunday-run'), false);
+  assert.equal(save.progress.missionsCompleted.includes('m4-33-pier-twelve'), true);
 
   const otherCareers = MISSIONS.filter((mission) => mission.requires?.careerId && mission.requires.careerId !== 'producer');
   otherCareers.forEach((mission) => {

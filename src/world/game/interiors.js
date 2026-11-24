@@ -31,6 +31,7 @@ const PALETTES = {
   hall: { wall: '#1f1c18', floor: '#292420', trim: '#e8c76a', light: '#ffe9c0', accent: '#8fb6c9' },
   block: { wall: '#14171b', floor: '#212428', trim: '#c9a2ff', light: '#cfd8ff', accent: '#ff8f5e' },
   flats: { wall: '#1b1b1c', floor: '#3a3833', trim: '#ffe9c0', light: '#fff3d6', accent: '#8fb6c9' },
+  pier: { wall: '#111820', floor: '#2b2c2d', trim: '#8fb6ff', light: '#dfe9ff', accent: '#d9a24a' },
 };
 
 function solid(root, colliders, w, h, d, mat, position, tag) {
@@ -368,6 +369,51 @@ export function buildInterior(venue, { settings } = {}) {
     const blockSign = signBoard('THE BLOCK', 'OLD MERIDIAN · AFTER THE HEARING', { width: 6.4, height: 1.8, color: '#c9a2ff', background: '#111318' });
     blockSign.position.set(0, 4.4, -HALF_D + 0.9);
     root.add(blockSign);
+  } else if (venue.kind === 'pier') {
+    // Pier 12: a timber deck over black water, one working lamp, the stacked
+    // festival barriers, the crane, and the envelope on a crate where Voss
+    // leaves it. The rail is a collider so the walk to the end is a walk.
+    const plank = material('#3a3229', { roughness: 0.92 });
+    const water = material('#0a1018', { roughness: 0.25, metalness: 0.35 });
+    panel(root, 14, 0.06, 14, plank, [0, 0.08, 0]);
+    [-10.4, 10.4].forEach((x) => {
+      panel(root, 5.2, 0.04, 15, water, [x, 0.02, 0]);
+    });
+    [-7.1, 7.1].forEach((x) => {
+      solid(root, colliders, 0.18, 1.25, 13.4, prop('#4a4f55', { metalness: 0.5 }), [x, 0.63, 0.2], 'pier-rail');
+      for (let z = -5.6; z <= 6; z += 2.4) {
+        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 1.25, 8), prop('#3c4147', { metalness: 0.5 }));
+        post.position.set(x, 0.63, z);
+        root.add(post);
+      }
+    });
+    // The one lamp that works, and the crane that is off for the night.
+    const lampPole = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.15, 5.4, 8), prop('#3a3f46', { metalness: 0.6 }));
+    lampPole.position.set(-8.4, 2.7, -1.4);
+    root.add(lampPole);
+    const lampHead = new THREE.Mesh(new THREE.SphereGeometry(0.34, 12, 10), emissive(palette.light, 0.95));
+    lampHead.position.set(-8.4, 5.4, -1.4);
+    root.add(lampHead);
+    solid(root, colliders, 1.8, 0.8, 1.8, prop('#20262c', { metalness: 0.4 }), [9.4, 0.4, -6.4], 'crane-base');
+    panel(root, 0.5, 7.2, 0.5, prop('#39424c', { metalness: 0.6 }), [9.4, 4.0, -6.4]);
+    panel(root, 6.6, 0.32, 0.32, prop('#39424c', { metalness: 0.6 }), [6.3, 7.5, -6.4]);
+    const hook = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 1.6, 6), prop('#555c63', { metalness: 0.7 }));
+    hook.position.set(3.2, 6.7, -6.4);
+    root.add(hook);
+    // Festival barriers stacked for collection, and the crate with the envelope.
+    [-1, 0, 1].forEach((n) => {
+      solid(root, colliders, 3.2, 0.22, 1.4, prop('#343a3e', { metalness: 0.3 }), [-8.2, 0.34 + n * 0.24, 3.4], 'stacked-barrier');
+    });
+    solid(root, colliders, 1.5, 0.9, 1.1, prop('#4a3a2c'), [7.2, 0.45, 2.8], 'pier-crate');
+    const envelope = panel(root, 0.62, 0.04, 0.44, material('#f2ead7'), [7.2, 0.93, 2.8], 0.24);
+    envelope.rotation.x = -0.08;
+    const pierSign = signBoard('PIER 12', 'HARBORLINE · SEVEN O’CLOCK', { width: 6.4, height: 1.8, color: '#8fb6ff', background: '#0a1017' });
+    pierSign.position.set(0, 3.9, -HALF_D + 0.9);
+    root.add(pierSign);
+    const waterSign = signBoard('THE WATER', 'CROWN HEIGHTS ACROSS THE RIVER', { width: 4.6, height: 1.4, color: '#d9a24a', background: '#090d12' });
+    waterSign.position.set(8.6, 2.8, -HALF_D + 1.4);
+    waterSign.rotation.y = -0.5;
+    root.add(waterSign);
   } else if (venue.kind === 'flats') {
     // The pit: a salt pan, two floodlights on a generator, the marker chair and
     // the tow truck that is already parked at the bay marker with its hazards on.

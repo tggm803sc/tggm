@@ -19,6 +19,7 @@ import {
   ACT4_LONG_STRAIGHT_CHAPTER,
   ACT4_LONG_STRAIGHT_STORY_MISSIONS,
 } from './act4-long-straight.js';
+import { ACT4_OFFER_CHAPTER, ACT4_OFFER_STORY_MISSIONS } from './act4-offer.js';
 import { ACT4_ROOMS_CHAPTER, ACT4_ROOMS_STORY_MISSIONS } from './act4-rooms.js';
 
 const LINE = (speakerId, line) => ({ speakerId, line });
@@ -44,6 +45,7 @@ export const ACT4_CHAPTERS = [
   ACT4_ROOMS_CHAPTER,
   ...ACT4_FESTIVAL_CHAPTERS,
   ACT4_LONG_STRAIGHT_CHAPTER,
+  ACT4_OFFER_CHAPTER,
 ];
 
 export const ACT4_STORY_MISSIONS = [
@@ -179,6 +181,7 @@ export const ACT4_STORY_MISSIONS = [
   ...ACT4_ROOMS_STORY_MISSIONS,
   ...ACT4_FESTIVAL_STORY_MISSIONS,
   ...ACT4_LONG_STRAIGHT_STORY_MISSIONS,
+  ...ACT4_OFFER_STORY_MISSIONS,
 ];
 
 export const ACT4_PLAYABLE_MISSIONS = [
