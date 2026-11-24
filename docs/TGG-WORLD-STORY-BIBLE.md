@@ -850,10 +850,10 @@ Every act has a career-neutral spine and a career chapter. The player can finish
 | 10 | City locations and mission maps | Partial: 8 districts; salon, plaza and listening room pending |
 | 11 | Choices, consequences and branching paths | Designed (ledger and axes); implementation pending |
 | 12 | Finale, multiple endings and post-game story | Designed; script pending |
-| 13 | Mission dependency and unlock chart | Designed at chapter level; mission graph pending |
+| 13 | Mission dependency and unlock chart | **COMPLETE** — `docs/TGG-WORLD-MISSION-GRAPH.md` + `.json`; 13 missions, Act 1 and career handoffs, 14 conflicts |
 | 14 | Complete asset, voice and animation requirements | Not started |
 
-**Score: 5 of 14 complete.**
+**Score: 6 of 14 complete.**
 
 ### 9.4 Locked defaults unless changed
 
@@ -867,7 +867,7 @@ Every act has a career-neutral spine and a career chapter. The player can finish
 ### 9.5 Next phases
 
 1. **Phase 2 — characters, careers and backgrounds (COMPLETE).** Seven new records landed in `cast.js`; the seven career storylines are written in `docs/TGG-WORLD-CAREER-STORYLINES.md`; the five backgrounds are reconciled as returns in §3.3. Close-out evidence in §9.9.
-2. **Phase 3 — mission screenplays (in progress).** Act 1 is written in the existing `SCENES` shape (`docs/TGG-WORLD-ACT1-SCREENPLAY.md`, 25 scenes, 17 cast, 17 ledger flags). Next: Acts 4 and 5, and the mission dependency graph.
+2. **Phase 3 — mission screenplays (in progress).** Act 1 is written in the existing `SCENES` shape (`docs/TGG-WORLD-ACT1-SCREENPLAY.md`, 25 scenes, 17 cast, 17 ledger flags). The mission dependency and unlock graph is written (`docs/TGG-WORLD-MISSION-GRAPH.md`, §9.11). Next: settle decisions D1–D4, then write Acts 4 and 5.
 3. **Phase 4 — cinematics.** Shot lists, storyboards and transitions for the new chapters.
 4. **Phase 5 — systems and assets.** Map every scene to locations, vehicles, props, voice, animation and audio requirements.
 5. **Phase 6 — chapter builds.** Implement in playable order: Act 1, Act 4, Act 5, then the career modules, testing each chapter before moving on.
@@ -882,7 +882,7 @@ Story Bible 1.0 changed no runtime file. Phase 2 adds seven records to `src/worl
 | --- | --- |
 | “Otis Grant” had no record; the venue NPC is `otis-bram` | Renamed to **Otis Bram** in the bible; added as a cast record under the existing id |
 | “Dee” had no surname; the venue NPC is `dee-marchetti` | Named **Dee Marchetti**; added under the existing id |
-| Flats Invite was credited to Juno | The mission giver is **Nia Bellamy**; outline corrected |
+| Flats Invite was credited to Juno | Runtime data wins: **Juno Reyes** gives `m2-04-flats-invite`. The earlier note here claiming Nia gives it was wrong; Nia gives **Depot Session** (`m2-05`), where Dee runs the room. Corrected in §9.11. |
 | Meridian Sound listed the community hall as a venue | The mission plays at **The Neon Room**; the hall is the stake, not the room |
 | The decision ledger used `crown-deal` for Crown Offer | The ledger now lists all 30 flags against their real missions |
 | The cast test and project content expected 12 records | Updated to 19; legacy projects with 12 ids still validate and load |
@@ -935,3 +935,21 @@ Phase 3 starts with the Acts 1, 4 and 5 screenplays and the mission dependency g
 | Playable overlap | One dialogue-only retrofit, R1, restates `sc-air-01` as the return to Terminal B |
 
 No scene is in `SCENES`, no flag is implemented and R1 is not applied. Act 1 remains a screenplay until the chapter build.
+
+### 9.11 Phase 3 — mission dependency and unlock graph
+
+`docs/TGG-WORLD-MISSION-GRAPH.md` and its machine-readable twin `docs/TGG-WORLD-MISSION-GRAPH.json` place the 13 runtime missions, the three runtime chapters, Act 1's five chapters, the seven career ladders and their Act 3/4 chapters, and the proposed 3.6 → Act 5 chain in one graph: 13 missions, 18 chapter nodes, 7 ladders, 14 career chapters, 65 edges, 14 registered conflicts.
+
+The pass separates three things that had been treated as one: what the data **records** (`mission.unlocks` → `progress.missionsUnlocked`), what the game **enforces** (the career ladder and Auto-Route's derived chain), and what the bible and career document **propose**.
+
+| Finding | Evidence | Action |
+| --- | --- | --- |
+| No mission prerequisite is enforced. `progress.missionsUnlocked` is written and never read, so every implemented mission is playable from a new save. | `save.js:50,168`; `ui/menu.js:103`; `phone.js:343`; `session.js:795` | Decision **D1** |
+| `midtown` is not one of the eight districts, `districtsUnlocked` is never read, and `m1-03`'s destination district is granted only by completing `m1-03`. | `main.js:249`; `bible.js` districts; `test/world-district.test.js:181` | Decision **D2** |
+| Chapter unlock strings do not mean chapter complete: `m1-04` opens `ch2-signal` without `m2-01`, and `m2-04` opens `ch3-room-808` before `m2-05`. | `story.js` `unlocks` | chapter-build data fix |
+| Act 1 exits into `m1-01`, which a new save already has unlocked; the deferral choice at `sc-a1-25` has no flag. | `save.js:50`; Act 1 §0.4 | Decision **D3** |
+| The career Act 4 chapters duplicate spine chapter 4.3 for Artist and Promoter, while 4.1 already grants the career chapter. | bible §6 Act 4; career storylines §1.4, §7.4 | Decision **D4** |
+| The finale has no flag namespace of its own; `signature-*` is `m3-04`'s act-break record. | bible §7.1; `day4-missions.js` | Decision **D6** |
+| Bible §9.7 said Nia gives Flats Invite. Runtime gives it to Juno Reyes. | `story.js` `m2-04` `giverId` | corrected in §9.7 |
+
+D1–D4 must be settled before the Act 4 screenplay; D5–D6 before Act 5. No mission, scene, save field, career or flag was edited; `SAVE_VERSION` stays 1 and `docs/TGG-WORLD-MISSION-GRAPH.json` is imported by nothing.
