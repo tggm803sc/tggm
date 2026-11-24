@@ -41,6 +41,7 @@ Branch: `tgg-world/phase-3` · No push, deploy or release in this sprint.
 | (this batch) | Seven-career production loops: 21 venue gigs, cash/XP/reputation, three milestones and unlocks per career, persistent progress, same-day replay protection, session-level venue branch tests and phone progression board. All seven careers browser-walked. 781 suite, build green. |
 | (this batch) | Specialist simplification: removed the unused demo alias and a redundant definition lookup, and made one reviewer-independence check serve both assignment and work-order gates. 781 suite, build green. |
 | (this batch) | Story Bible canon audit + Phase 2: five homecoming characters and the existing Otis Bram / Dee Marchetti NPCs added as cast records; Otis/Dee naming, Flats giver, Neon Room staging and decision flags reconciled; legacy 12-id projects still load. 812 suite, build green. |
+| (this batch) | Phase 2 career storylines: seven full career narratives built on the 21 existing gigs, the new homecoming cast and the Act 3/4/5 modules; runtime venue-NPC canon recorded (Nia at The Neon Room, Skye at The Current, Marisol at Vega Casting); Cass Rowan's missing cast record flagged. Docs only, no runtime change, 812 suite green. |
 
 ## Day 1 — City traffic system (complete)
 

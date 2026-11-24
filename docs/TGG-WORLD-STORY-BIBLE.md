@@ -1,10 +1,10 @@
 # TGG World — Story Bible 1.0
 
 **Status:** master narrative document, first locked draft.
-**Baseline:** `ef145f1` (World Lab 4.1), Story Bible 1.0 at `af1633e`, Phase 2 cast pass on top. Phase 2 adds cast records only — no save format, mission, career or World Lab changes.
+**Baseline:** `ef145f1` (World Lab 4.1), Story Bible 1.0 at `af1633e`, Phase 2 cast pass on top. Phase 2 adds cast records and one narrative document — no save format, mission, career or World Lab changes.
 **Runtime canon:** `src/world/data/bible.js` (world, careers, backgrounds), `src/world/data/cast.js` (19 characters after Phase 2), `src/world/data/story.js` (3 chapters, 13 missions, scenes) and `src/world/career-loops.js` (seven career loops). Where this document and the running game disagree, the running game wins until the listed retrofit is approved.
 
-**Deliverable tracker:** 4 of 14 complete. Full status in §9.3.
+**Deliverable tracker:** 5 of 14 complete. Full status in §9.3.
 
 ---
 
@@ -116,6 +116,8 @@ The seven careers are not classes; they are doors into the same city. Each has i
 | Event Promoter | Rome's Friday slot | Rome Castellanos | Ade Okonkwo | Neon Room / The Vault | The Market Maker |
 
 No career is a tutorial for another. A player can finish the spine as a promoter who never records a song, an actor who never plays a set, or a producer who never performs. Cross-career collaboration is always available and always optional.
+
+The full seven storylines — door, loop, Act 3 and Act 4 chapters, finale work, endings and homecoming threads — are written in `docs/TGG-WORLD-CAREER-STORYLINES.md`.
 
 ---
 
@@ -819,7 +821,7 @@ Every act has a career-neutral spine and a career chapter. The player can finish
 | 3 | Character relationships and rivalries | **COMPLETE** |
 | 4 | Complete five-act chapter outline | **COMPLETE** (24 chapters + career modules) |
 | 5 | Main mission screenplay and dialogue | Partial: 13 playable missions scripted; Acts 1, 4 and 5 unscripted |
-| 6 | All seven career storylines | Outlined; full screenplays pending |
+| 6 | All seven career storylines | **COMPLETE** — `docs/TGG-WORLD-CAREER-STORYLINES.md` |
 | 7 | Street racing storyline and progression | Outlined; needs a dedicated pass |
 | 8 | Side missions and random encounters | Not started |
 | 9 | Cutscenes and cinematic storyboards | Partial: opening airport scenes boarded |
@@ -829,7 +831,7 @@ Every act has a career-neutral spine and a career chapter. The player can finish
 | 13 | Mission dependency and unlock chart | Designed at chapter level; mission graph pending |
 | 14 | Complete asset, voice and animation requirements | Not started |
 
-**Score: 4 of 14 complete.**
+**Score: 5 of 14 complete.**
 
 ### 9.4 Locked defaults unless changed
 
@@ -842,7 +844,7 @@ Every act has a career-neutral spine and a career chapter. The player can finish
 
 ### 9.5 Next phases
 
-1. **Phase 2 — characters and careers (cast records complete).** Seven new records landed in `cast.js`; next write the seven career storylines in full and reconcile backgrounds.
+1. **Phase 2 — characters and careers (cast and storylines complete).** Seven new records landed in `cast.js`; the seven career storylines are written in `docs/TGG-WORLD-CAREER-STORYLINES.md`. Next: reconcile the five backgrounds.
 2. **Phase 3 — mission screenplays.** Script Acts 1, 4 and 5 in the existing screenplay format; write the mission dependency graph.
 3. **Phase 4 — cinematics.** Shot lists, storyboards and transitions for the new chapters.
 4. **Phase 5 — systems and assets.** Map every scene to locations, vehicles, props, voice, animation and audio requirements.
@@ -850,7 +852,7 @@ Every act has a career-neutral spine and a career chapter. The player can finish
 
 ### 9.6 Preservation statement
 
-Story Bible 1.0 changed no runtime file. Phase 2 adds seven records to `src/world/data/cast.js` only; the save format (`SAVE_VERSION` 1), missions, career progression, the open city, the avatar creator and the World Lab (commits `3f3b021` and `ef145f1`) are untouched. Existing projects and saves that reference the original twelve cast ids remain valid; the new records are additive.
+Story Bible 1.0 changed no runtime file. Phase 2 adds seven records to `src/world/data/cast.js` and the narrative document `docs/TGG-WORLD-CAREER-STORYLINES.md`; the save format (`SAVE_VERSION` 1), missions, career progression, the open city, the avatar creator and the World Lab (commits `3f3b021` and `ef145f1`) are untouched. Existing projects and saves that reference the original twelve cast ids remain valid; the new records are additive.
 
 ### 9.7 Phase 2 canon audit
 
@@ -862,3 +864,16 @@ Story Bible 1.0 changed no runtime file. Phase 2 adds seven records to `src/worl
 | Meridian Sound listed the community hall as a venue | The mission plays at **The Neon Room**; the hall is the stake, not the room |
 | The decision ledger used `crown-deal` for Crown Offer | The ledger now lists all 30 flags against their real missions |
 | The cast test and project content expected 12 records | Updated to 19; legacy projects with 12 ids still validate and load |
+
+### 9.8 Phase 2 career storyline pass
+
+The seven storylines are written in `docs/TGG-WORLD-CAREER-STORYLINES.md` from the existing gig loops, not invented beside them. The pass recorded three canon facts and one open gap:
+
+| Finding | Resolution |
+| --- | --- |
+| The Neon Room's runtime NPC is Nia, not Zara | Zara books the night and holds the door; Nia is the bill. Both are in the room. |
+| The Current's runtime NPC is Skye, while Zara owns the station | Zara owns the late show and the taste; Skye runs the career interview segment as guest host. |
+| Vega Casting's runtime NPC is Marisol | Marisol has cast on the side for years; this explains `actor-vega-audition`'s "Marisol has pages". |
+| **Cass Rowan** runs the Meridian Diner but has no `cast.js` record | Open gap, not fixed here. Add a full record under the existing id `cass-rowan` in the next cast pass; until then use only the role and the diner. |
+
+The pass added no mission, scene, flag, NPC placement, phone contact or save field. Career chapter ids in that document are PROPOSED narrative seeds only.
