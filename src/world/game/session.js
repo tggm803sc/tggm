@@ -59,6 +59,8 @@ const PLAYER_RADIUS = 0.42;
 const VAN_RADIUS = 1.45;
 const HOLD_SECONDS = 1.15;
 const PAR_SECONDS = 480;
+// Radians per second the A/D keys turn the player on foot.
+const FOOT_TURN_RATE = 2.4;
 const SCENE_FOR_MISSION = {
   'm1-02-the-room': 'scene-studio',
   'm1-03-play-it-for-the-city': 'scene-district',
@@ -131,6 +133,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   let driveWarningShown = false;
   let npcs = [];
   let mode = 'foot';
+  // The player's ground facing on foot. Steering keys and scene changes write
+  // it; the movement vector never does, so a held key cannot spiral the yaw.
+  let footYaw = 0;
   let orbitYaw = 0;
   let orbitPitch = 0.22;
   let cameraDistance = 5.4;
@@ -221,6 +226,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     });
     engine.scene.add(playerMesh);
     player = { x: sceneInfo.spawn.x, z: sceneInfo.spawn.z, heading: sceneInfo.spawn.heading, speed: 0 };
+    footYaw = player.heading;
     playerMesh.position.set(player.x, 0, player.z);
     playerMesh.rotation.y = player.heading;
   }
@@ -486,6 +492,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     spawnPlayer(save.profile.avatar);
     spawnNpcs();
     player = { ...next.player, speed: 0 };
+    footYaw = player.heading;
     playerMesh.position.set(player.x, 0, player.z);
     playerMesh.rotation.y = player.heading;
     mode = next.mode || 'foot';
@@ -1403,26 +1410,31 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   // ------------------------------------------------------------- movement ---
 
   function cameraHeading() {
-    return (mode === 'vehicle' ? vanState.heading : player.heading) + orbitYaw;
+    return (mode === 'vehicle' ? vanState.heading : footYaw) + orbitYaw;
   }
 
   function updateFoot(delta) {
     const input = inputVector();
+    // A/D steer the foot yaw; W/S drive along the heading built from it. The
+    // walk vector is never written back into the yaw, so a lateral key turns
+    // at a steady rate instead of snapping 90° per frame, and holding W with
+    // the camera orbited walks a straight line instead of a circle.
+    if (input.x) {
+      const turned = footYaw - input.x * FOOT_TURN_RATE * delta;
+      // Bounded yaw keeps a long session numerically honest without a snap.
+      footYaw = Math.atan2(Math.sin(turned), Math.cos(turned));
+    }
     const heading = cameraHeading();
-    const forwardX = Math.sin(heading);
-    const forwardZ = Math.cos(heading);
-    // Screen-right in a camera looking along +forward is world (-cos, +sin).
-    const rightX = -Math.cos(heading);
-    const rightZ = Math.sin(heading);
-    let moveX = forwardX * input.y + rightX * input.x;
-    let moveZ = forwardZ * input.y + rightZ * input.x;
+    // The avatar always faces the way the camera and the walk direction point.
+    player.heading = heading;
+    let moveX = Math.sin(heading) * input.y;
+    let moveZ = Math.cos(heading) * input.y;
     const length = Math.hypot(moveX, moveZ);
     const sprint = keys.has('shift') ? 1.65 : 1;
     const maxSpeed = 3.5 * sprint;
     if (length > 0.05) {
       moveX /= length;
       moveZ /= length;
-      player.heading = Math.atan2(moveX, moveZ);
       player.speed = maxSpeed;
       // Moving cars are solid to the player on foot, exactly as buildings and
       // parked cars are. A car that reaches the player shoves them aside
@@ -1626,6 +1638,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       player.x = vanState.x;
       player.z = vanState.z;
       player.heading = vanState.heading;
+      footYaw = player.heading;
     }
     if (step === 'drive-cargo') {
       setPrompt(null);
@@ -1746,6 +1759,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     const exitX = vanState.x - Math.cos(vanState.heading) * 2.6;
     const exitZ = vanState.z + Math.sin(vanState.heading) * 2.6;
     const resolved = resolveObstacles({ x: exitX, z: exitZ, speed: 0 }, sceneInfo.colliders, PLAYER_RADIUS);
+    footYaw = vanState.heading;
     player = { ...player, x: resolved.x, z: resolved.z, heading: vanState.heading, speed: 0 };
   }
 
@@ -1754,6 +1768,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     player.x = vanState.x;
     player.z = vanState.z;
     player.heading = vanState.heading;
+    footYaw = player.heading;
   }
 
   function districtObjectives(delta) {
@@ -2377,6 +2392,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         player.x = x;
         player.z = z;
         player.heading = heading;
+        footYaw = heading;
       }
       drawMap();
       return { x, z, heading };
@@ -2458,7 +2474,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     },
     /** QA hook: face the player so camera evidence can frame a target. */
     debugFace(heading) {
-      player.heading = Number(heading) || 0;
+      footYaw = Number(heading) || 0;
+      player.heading = cameraHeading();
       if (playerMesh) playerMesh.rotation.y = player.heading;
       return player.heading;
     },
@@ -2475,6 +2492,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         missionId: currentMissionId,
         objective: currentStep(run)?.objectiveId || null,
         mode,
+        heading: Number(player.heading.toFixed(3)),
         player: { x: Number(player.x.toFixed(2)), z: Number(player.z.toFixed(2)) },
         van: {
           x: Number(vanState.x.toFixed(2)),
