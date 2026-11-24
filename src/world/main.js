@@ -508,6 +508,12 @@ function startGame(missionId, options = {}) {
         return next;
       },
       onRelease: (payload) => {
+        // A replayed mission may reach the console again, but it must not bank
+        // another release or its reputation/XP: first-clear rewards stay first-clear.
+        const activeMissionId = RUNTIME.session?.debugState?.missionId;
+        const replaying =
+          activeMissionId && RUNTIME.save?.progress?.missionsCompleted?.includes(activeMissionId);
+        if (replaying) return;
         const result = addRelease(RUNTIME.save, payload);
         if (result.ok) {
           RUNTIME.save = result.save;

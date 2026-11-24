@@ -39,11 +39,11 @@
       "Act 5 and the final game signature are not runtime; this record names the Act 4 position only"
     ],
     "not_tested": [
-      "A single fresh-player run from Gate 9 through airport cargo, Maya, signature and Acts 4.1–4.5 in one session; the career matrix starts from isolated fixtures at the 4.5 gate",
       "Career ladder earnings in the browser for the six new careers: each fixture seeds 320 career XP so the ending's rank can be checked against the ladder; the six ladders were not ground out through daily career work",
       "Career-specific festival room availability and rewards for the six new careers in the browser (their festival decisions are seeded for 4.5 continuity)",
       "A deployed build; evidence is against the local production preview only",
-      "A new full Act 4 certification claim: this batch certifies the 4.5 chapter and its endings, not the entire Gate 9-to-ending run"
+      "A new full Act 4 certification claim: this batch certifies the 4.5 chapter and its endings, not the entire Gate 9-to-ending run",
+      "Seven-career natural ladder and festival-room progression beyond the one certified Music Artist run: the six other careers still rely on the seeded 4.5 fixtures; see docs/acceptance/TGG-WORLD-ACCEPTANCE-FRESH-PROGRESSION-2026-11-24.json"
     ]
   },
   "career_matrix": [
@@ -388,10 +388,14 @@
     "sevenCareersCompletedAct4PointFive": true,
     "allBranchChoicesBrowserTested": true,
     "allCatalogEndingsBrowserTested": true,
-    "freshGate9ToEndingRunCompleted": false,
-    "careerLaddersEarnedInBrowser": false,
+    "freshGate9ToEndingRunCompleted": true,
+    "freshRunCareer": "Music Artist",
+    "freshRunEnding": "Crown’s Crown",
+    "freshRunCompletedMissions": 34,
+    "artistCareerLadderEarnedInBrowser": true,
+    "careerLaddersEarnedInBrowserForAllSeven": false,
     "act4FullyCertified": false,
-    "reason": "All seven careers completed the 4.5 chapter and their endings in the browser, but the career fixtures seed pre-4.5 progress and 320 career XP. The final certification standard still requires one fresh Gate 9-to-ending run and browser-earned career ladders."
+    "reason": "The missing fresh Gate 9-to-ending run is complete for Music Artist, including cargo, Maya, signature, the artist festival room, all five 4.5 missions and the ending. The six other careers still rely on seeded 4.5 fixtures for their ladders and festival rooms, so the strict all-seven natural-progression claim remains open."
   },
   "code_review": {
     "result": "Simplified without behaviour change",
@@ -477,5 +481,14 @@
     "careers": 7,
     "missionsPerCareer": 5,
     "totalMissionCompletions": 35
+  },
+  "fresh_progression": {
+    "record": "docs/acceptance/TGG-WORLD-ACCEPTANCE-FRESH-PROGRESSION-2026-11-24.json",
+    "singleFreshRunCompleted": true,
+    "career": "Music Artist",
+    "ending": "Crown’s Crown",
+    "act4FreshRunGateClosed": true,
+    "allSevenCareersNatural": false,
+    "act4FullyCertified": false
   }
 }
