@@ -30,6 +30,7 @@ const PALETTES = {
   studio: { wall: '#171a1f', floor: '#20242a', trim: '#f0a35e', light: '#ffd9b0', accent: '#7cf6c9' },
   hall: { wall: '#1f1c18', floor: '#292420', trim: '#e8c76a', light: '#ffe9c0', accent: '#8fb6c9' },
   block: { wall: '#14171b', floor: '#212428', trim: '#c9a2ff', light: '#cfd8ff', accent: '#ff8f5e' },
+  flats: { wall: '#1b1b1c', floor: '#3a3833', trim: '#ffe9c0', light: '#fff3d6', accent: '#8fb6c9' },
 };
 
 function solid(root, colliders, w, h, d, mat, position, tag) {
@@ -367,6 +368,36 @@ export function buildInterior(venue, { settings } = {}) {
     const blockSign = signBoard('THE BLOCK', 'OLD MERIDIAN · AFTER THE HEARING', { width: 6.4, height: 1.8, color: '#c9a2ff', background: '#111318' });
     blockSign.position.set(0, 4.4, -HALF_D + 0.9);
     root.add(blockSign);
+  } else if (venue.kind === 'flats') {
+    // The pit: a salt pan, two floodlights on a generator, the marker chair and
+    // the tow truck that is already parked at the bay marker with its hazards on.
+    panel(root, 16, 0.12, 10, prop('#d8d3c4', { roughness: 0.95 }), [0, 0.06, -2.6]);
+    panel(root, 12, 0.04, 0.5, prop('#2a2a2e'), [0, 0.13, -3.4]);
+    [-2.4, 2.4].forEach((x) => {
+      panel(root, 0.22, 0.03, 9, prop('#4a4740'), [x, 0.14, -2.6]);
+    });
+    solid(root, colliders, 18, 0.7, 0.5, prop('#26241f'), [0, 0.35, -8.3], 'salt-berm');
+    [-8.6, 8.6].forEach((x) => {
+      solid(root, colliders, 1.2, 1.1, 1.2, prop('#3a3f46', { metalness: 0.5 }), [x, 0.55, -6.4], 'generator');
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.14, 5.2, 8), prop('#3a3f46', { metalness: 0.6 }));
+      pole.position.set(x, 2.6, -7.2);
+      root.add(pole);
+      const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.4, 12, 10), emissive(palette.light, 0.9));
+      lamp.position.set(x, 5.2, -7.2);
+      root.add(lamp);
+    });
+    // The marker is a folding chair with a torch taped to it.
+    solid(root, colliders, 0.9, 0.8, 0.9, prop('#3b2f2a'), [-4.6, 0.4, -6.2], 'marker-chair');
+    const torch = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.16, 0.7, 10), emissive(palette.trim, 0.75));
+    torch.position.set(-4.6, 1.15, -6.2);
+    root.add(torch);
+    // The tow truck, hazards on, at the mouth of the straight.
+    solid(root, colliders, 4.4, 1.2, 2.2, prop('#2f3d4e'), [7.8, 0.6, 0.4], 'tow-truck');
+    solid(root, colliders, 2.2, 0.8, 2, prop('#26303b', { metalness: 0.4 }), [7.2, 1.6, 0.4], 'tow-cab');
+    panel(root, 1.8, 0.12, 1.6, emissive('#ff8f5e', 0.8), [7.6, 2.06, 0.4]);
+    const route = signBoard('ROUTE 9', 'THE STRAIGHT · ONE MILE', { width: 6.4, height: 1.8, color: '#ffe9c0', background: '#121110' });
+    route.position.set(0, 3.8, -HALF_D + 0.9);
+    root.add(route);
   } else {
     // Vault lounge: sofas, host desk, bar, chandelier.
     solid(root, colliders, 8, 1.05, 2, prop('#1b1b25'), [0, 0.52, -6.3], 'host-desk');

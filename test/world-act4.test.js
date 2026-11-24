@@ -44,16 +44,16 @@ function saveWith({ completed = [], flags = {}, cash = 1000, reputation = 40, xp
 }
 
 test('Act 4 chapter 4.1 is registered after Act 3 with four playable missions', () => {
-  assert.equal(ACT4_CHAPTERS.length, 3);
+  assert.equal(ACT4_CHAPTERS.length, 4);
   assert.deepEqual(
     ACT4_CHAPTERS.map((chapter) => chapter.id),
-    ['ch-a4-01', 'ch-a4-02', 'ch-a4-03'],
+    ['ch-a4-01', 'ch-a4-02', 'ch-a4-03', 'ch-a4-04'],
   );
   const chapter = CHAPTERS.find((entry) => entry.id === 'ch-a4-01');
   assert.ok(chapter, 'chapter 4.1 exists');
   assert.equal(chapter.number, '4.1');
   assert.deepEqual(chapter.missionIds, ACT4_IDS);
-  assert.equal(CHAPTERS.at(-1).id, 'ch-a4-03', 'Act 4.3 sorts after 4.1');
+  assert.equal(CHAPTERS.at(-1).id, 'ch-a4-04', 'Act 4.4 sorts after 4.3');
   assert.equal(CHAPTERS.reduce((total, entry) => total + entry.missionIds.length, 0), MISSIONS.length);
 
   ACT4_STORY_MISSIONS.filter((definition) => definition.chapterId === 'ch-a4-01').forEach((definition, index) => {

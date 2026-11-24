@@ -61,6 +61,7 @@ export const DISTRICT_BUILDINGS = [
   { id: 'south-lot', name: 'Park & Ride', x: 40, z: -132, w: 34, d: 20, height: 0, style: 'lot', storefront: false },
   { id: 'meridian-hall', name: 'Meridian Community Hall', x: -96, z: 105, w: 20, d: 46, height: 10, style: 'brick', storefront: true, landmarkId: 'meridian-hall' },
   { id: 'meridian-block', name: 'The Block', x: -112, z: 180, w: 40, d: 36, height: 9, style: 'brick', storefront: true, landmarkId: 'meridian-block' },
+  { id: 'salt-flats', name: 'Route 9 Gate', x: -80, z: -134, w: 40, d: 24, height: 7, style: 'warehouse', storefront: true, landmarkId: 'salt-flats' },
 ];
 
 /**
@@ -207,6 +208,16 @@ export const DISTRICT_LANDMARKS = [
     z: 180,
     entrance: { x: -112, z: 158 },
     marker: '#c9a2ff',
+  },
+  {
+    id: 'salt-flats',
+    name: 'The Salt Flats',
+    kind: 'venue',
+    opportunity: 'Route 9 · the pit and the straight · one mile of salt',
+    x: -80,
+    z: -134,
+    entrance: { x: -80, z: -116 },
+    marker: '#d8d3c4',
   },
 ];
 

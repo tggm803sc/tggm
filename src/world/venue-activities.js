@@ -190,6 +190,21 @@ export const VENUE_ACTIVITY_SCRIPTS = {
       { id: 'kerb', label: 'The kerb where they stood' },
     ],
   },
+  'salt-flats': {
+    kind: 'dialogue',
+    action: 'run',
+    lines: [
+      { speakerId: 'rae-sloane', line: 'One mile of salt and no cameras. The surface is the whole run.' },
+      { speakerId: null, line: 'Then I stay off the brake and let the straight do the work.' },
+      { speakerId: 'rae-sloane', line: 'That is a run. Nobody had to tell you where the marker was.' },
+    ],
+    prompt: 'How do you run the straight?',
+    options: [
+      { id: 'clean', label: 'Run it clean' },
+      { id: 'inside', label: 'Take the inside' },
+      { id: 'lift', label: 'Lift at the marker' },
+    ],
+  },
   'nadine-salon': {
     kind: 'dialogue',
     action: 'appointment',

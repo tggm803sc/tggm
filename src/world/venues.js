@@ -170,6 +170,32 @@ export const VENUES = [
         'Eggs are not a personality. Move faster than the toast.',
       ],
     },
+    extraNpcs: [
+      {
+        id: 'keon-mercer',
+        name: 'Keon',
+        role: 'Counter · back to the room',
+        position: { x: -4.4, z: 0.6 },
+        heading: 0.9,
+        barks: ['The Flats don’t care because nobody’s watching.', 'I’d rather lose to you than win against nobody.'],
+      },
+      {
+        id: 'dre-whitfield',
+        name: 'Dre',
+        role: 'Tailgate · wrist strapped',
+        position: { x: 7.2, z: 3.2 },
+        heading: -2.2,
+        barks: ['I’ll be back before she wakes up.', 'The wrist is from loading the car. That’s the version I’d tell.'],
+      },
+      {
+        id: 'tariq-vaughn',
+        name: 'Tariq',
+        role: 'Tow truck · Route 9',
+        position: { x: -7.4, z: 3.4 },
+        heading: 2.3,
+        barks: ['I’m not asking what happened.', 'I’ve covered for you twice since you got back.'],
+      },
+    ],
   },
   {
     id: 'harborline',
@@ -487,6 +513,47 @@ export const VENUES = [
       },
     ],
   },
+  {
+    id: 'salt-flats',
+    name: 'The Salt Flats',
+    kind: 'flats',
+    blurb: 'Route 9 · the pit and the straight · one mile of salt',
+    entrance: { x: -80, z: -116 },
+    exit: { x: 0, z: 8.1, radius: 2.3 },
+    spawn: { x: 0, z: 6.2, heading: Math.PI },
+    activity: { id: 'run', x: 0, z: -6.0, radius: 2.8, prompt: 'run the straight' },
+    schedule: { open: 20, close: 6 },
+    shift: { label: 'Salt crew', pay: 95, reputation: 2, x: -8.2, z: 4.6, radius: 2.4, prompt: 'join the salt crew' },
+    npc: {
+      id: 'rae-sloane',
+      name: 'Rae',
+      role: 'Flats crew · the gate',
+      position: { x: 4.4, z: 1.4 },
+      heading: -0.75,
+      barks: [
+        'One run. The straight, not the loop. No traffic, no cameras, one condition.',
+        'The Flats don’t care. That’s the nicest thing about them.',
+      ],
+    },
+    extraNpcs: [
+      {
+        id: 'dre-whitfield',
+        name: 'Dre',
+        role: 'Helmet · wrong size',
+        position: { x: -4.6, z: 2.2 },
+        heading: 1.1,
+        barks: ['I’m driving.', 'The surface is the whole run.'],
+      },
+      {
+        id: 'keon-mercer',
+        name: 'Keon',
+        role: 'Rival · his name on a car',
+        position: { x: 7.4, z: 3.4 },
+        heading: -2.3,
+        barks: ['You’re always early on the corner.', 'It’s my channel. I paid for it.'],
+      },
+    ],
+  },
 ];
 
 const OUTCOMES = {
@@ -614,6 +681,15 @@ const OUTCOMES = {
       reputation: 3,
       xp: 70,
       line: 'Walked the block after closing. Two people said the same thing in different directions.',
+    },
+  },
+  'salt-flats': {
+    run: {
+      counter: 'sets',
+      cash: 160,
+      reputation: 4,
+      xp: 110,
+      line: 'Straight logged. The salt took the paint and gave back a time.',
     },
   },
 };

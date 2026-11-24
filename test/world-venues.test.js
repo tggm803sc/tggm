@@ -24,10 +24,10 @@ function memoryStore() {
   };
 }
 
-test('all fourteen Midtown venues are complete and inside the district', () => {
-  assert.equal(VENUES.length, 14);
+test('all fifteen Midtown venues are complete and inside the district', () => {
+  assert.equal(VENUES.length, 15);
   const ids = new Set(VENUES.map((venue) => venue.id));
-  assert.deepEqual([...ids].sort(), ['crown-records', 'harborline', 'meridian-block', 'meridian-diner', 'meridian-festival', 'meridian-hall', 'nadine-salon', 'neon-room', 'studio-808', 'the-current', 'the-vault', 'vega-casting', 'voss-office', 'west-depot']);
+  assert.deepEqual([...ids].sort(), ['crown-records', 'harborline', 'meridian-block', 'meridian-diner', 'meridian-festival', 'meridian-hall', 'nadine-salon', 'neon-room', 'salt-flats', 'studio-808', 'the-current', 'the-vault', 'vega-casting', 'voss-office', 'west-depot']);
   VENUES.forEach((venue) => {
     assert.ok(venue.name && venue.blurb, `${venue.id} has a name and a blurb`);
     assert.ok(venue.entrance, `${venue.id} has a door on the street`);

@@ -114,6 +114,19 @@ export const MISSION_EVENTS = {
   'a4-finale-field': 'finale-field-read',
   'a4-finale-careers': 'finale-careers-heard',
   'a4-finale-owner': 'finale-owner-answered',
+  // Act 4.4 the long straight (src/world/act4-long-straight.js).
+  'a44-diner-booth': 'diner-booth-taken',
+  'a44-diner-keon': 'diner-keon-heard',
+  'a44-diner-answer': 'diner-answered',
+  'a44-pit-arrive': 'pit-walked',
+  'a44-pit-helmet': 'pit-helmet-heard',
+  'a44-pit-answer': 'pit-answered',
+  'a44-straight-marker': 'straight-marker-held',
+  'a44-straight-keon': 'straight-keon-heard',
+  'a44-straight-finish': 'straight-finished',
+  'a44-dawn-tow': 'dawn-tow-met',
+  'a44-dawn-cost': 'dawn-cost-heard',
+  'a44-dawn-story': 'dawn-story-told',
 };
 
 /** Ordered steps for the opening mission, derived from its objectives. */

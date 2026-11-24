@@ -12,6 +12,7 @@
 import { ACT4_PLAYABLE_MISSIONS } from './act4-missions.js';
 import { awardCareerXp } from './careers.js';
 import { ACT4_FESTIVAL_PLAYABLE_MISSIONS } from './act4-festival.js';
+import { ACT4_LONG_STRAIGHT_PLAYABLE_MISSIONS } from './act4-long-straight.js';
 import { ACT4_ROOMS_PLAYABLE_MISSIONS } from './act4-rooms.js';
 
 const LINE = (speakerId, line) => ({ speakerId, line });
@@ -733,6 +734,8 @@ export const DAY4_MISSIONS = [
   ...ACT4_ROOMS_PLAYABLE_MISSIONS,
   // 4.3 and the seven career rooms use the same beats and decision store.
   ...ACT4_FESTIVAL_PLAYABLE_MISSIONS,
+  // 4.4 the long straight: the diner and the Salt Flats on the same engine.
+  ...ACT4_LONG_STRAIGHT_PLAYABLE_MISSIONS,
 ];
 
 const BY_ID = new Map(DAY4_MISSIONS.map((mission) => [mission.id, mission]));
