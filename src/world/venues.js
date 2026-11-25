@@ -837,6 +837,12 @@ export function venueById(id) {
   return VENUES.find((venue) => venue.id === id) || null;
 }
 
+/** The existing protected payout for one venue activity, without applying it. */
+export function venueActivityOutcome(venueId, action) {
+  const outcome = OUTCOMES[venueId]?.[action];
+  return outcome ? { ...outcome } : null;
+}
+
 export function venueSceneId(id) {
   return `scene-venue-${id}`;
 }

@@ -26,6 +26,7 @@ import {
 } from '../venues.js';
 import { careerCard, careerLabel, careerTrack, careerWork, sideWork } from '../careers.js';
 import { careerLoopView } from '../career-loops.js';
+import { bookingBoard } from '../bookings.js';
 import { activeVehicleId } from '../garage.js';
 import {
   QUICK_REPLIES,
@@ -616,8 +617,20 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         if (career.milestones?.length) {
           hud.showToast(`Career milestone · ${career.milestones.map((item) => item.title).join(' · ')}`, 4.6);
         }
-        syncPhone();
       }
+      // The venue has already paid through its existing activity table. The
+      // booking only records the commitment and its career consequence.
+      const booking = callbacks.onBookingComplete?.({ venueId, action, day: cityDay, hour: cityHour, success });
+      if (booking?.save) {
+        save = booking.save;
+        hud.setSave(save);
+        if (booking.status === 'completed') {
+          hud.showToast(`Booking played · ${booking.offer.venueName}${booking.following ? ` · +${booking.following} followers` : ''}`, 4.4);
+        } else if (booking.status === 'failed') {
+          hud.showToast('Booking missed. The room will remember.', 4.2);
+        }
+      }
+      syncPhone();
     }
   }
 
@@ -834,6 +847,17 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     const persisted = callbacks.onCrownShow?.({ save: settled.save, result: settled.result });
     save = persisted || settled.save;
     hud.setSave(save);
+    const booking = callbacks.onBookingComplete?.({
+      venueId: 'the-crown',
+      action: 'perform',
+      day: cityDay,
+      hour: cityHour,
+      success: true,
+    });
+    if (booking?.save) {
+      save = booking.save;
+      hud.setSave(save);
+    }
     const result = settled.result;
     resetCrownShow();
     sceneInfo.setShowState?.({ phase: 'afterglow', attendance: result.sold, energy: Math.max(20, result.quality), cue: 0 });
@@ -982,6 +1006,14 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   /** Rebuild everything the phone renders from the live save and session. */
   function syncPhone() {
     if (!save || destroyed) return;
+    // The board refreshes with the city day. Keeping the refresh in the save
+    // layer means opening the phone, crossing midnight and a reload all see the
+    // same offers and the same missed-booking consequences.
+    const synced = callbacks.onBookingSync?.({ day: cityDay, hour: cityHour });
+    if (synced && synced !== save) {
+      save = synced;
+      hud.setSave(save);
+    }
     const phone = readPhone(save);
     const messages = phone.threads.reduce((sum, thread) => sum + (thread.unread || 0), 0);
     const alerts = phone.alerts.filter((alert) => !alert.read).length;
@@ -1001,6 +1033,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       contacts: contactRecords(),
       quickReplies: QUICK_REPLIES,
       jobs: { shifts: venueJobs(view, cityHour), career: careerCard(save, { hour: cityHour, day: cityDay }), loop: careerLoopView(save, { hour: cityHour, day: cityDay }) },
+      bookings: bookingBoard(save, { day: cityDay, hour: cityHour }),
       missions: { ...missionRows(save, run), active },
       map: {
         points: mapPoints({ save, player, van: mode === 'vehicle' ? null : vanState, objective: objectivePoint() }),
@@ -1074,6 +1107,10 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
    * the save layer's job through `callbacks.onPhone`.
    */
   function phoneAction(action, payload = {}) {
+    // Booking actions bind to the live city clock, not the last persisted hour.
+    if (action === 'acceptBooking' || action === 'declineBooking') {
+      payload = { ...payload, day: cityDay, hour: cityHour };
+    }
     if (action === 'startMission') {
       if (!payload.missionId || !missionById(payload.missionId)) return;
       hud.togglePhone(false);

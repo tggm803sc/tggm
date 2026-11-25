@@ -24,6 +24,7 @@ import { VENUES, venueById } from './venues.js';
 import { applyDecision } from './day4-missions.js';
 import { applyCareerWork, applySideWork, careerWork } from './careers.js';
 import { applyCareerActivity } from './career-loops.js';
+import { acceptBooking, completeBooking, declineBooking, ensureBookings } from './bookings.js';
 import { activeVehicleId, addWear, applyRefuel, applyRepair, burnFuel, impactWear, paintVehicle } from './garage.js';
 import { levelForXp } from './avatar-config.js';
 import { createHud } from './game/hud.js';
@@ -380,6 +381,23 @@ function startGame(missionId, options = {}) {
         hud.refreshPhone();
         return RUNTIME.save;
       },
+      onBookingSync: ({ day, hour }) => {
+        const result = ensureBookings(RUNTIME.save, { day, hour });
+        if (!result.changed) return RUNTIME.save;
+        RUNTIME.save = result.save;
+        persistSave();
+        hud.setSave(RUNTIME.save);
+        return RUNTIME.save;
+      },
+      onBookingComplete: ({ venueId, action, day, hour, success }) => {
+        const result = completeBooking(RUNTIME.save, { venueId, action, day, hour, success });
+        if (!result?.save) return null;
+        RUNTIME.save = result.save;
+        persistSave();
+        hud.setSave(RUNTIME.save);
+        hud.refreshPhone();
+        return result;
+      },
       onDebugSave: (next) => {
         if (!next) return RUNTIME.save;
         RUNTIME.save = next;
@@ -455,6 +473,30 @@ function startGame(missionId, options = {}) {
           next = markAlertRead(save, payload.id);
         } else if (action === 'clearAlerts') {
           next = clearAlerts(save);
+        } else if (action === 'acceptBooking') {
+          const result = acceptBooking(save, {
+            id: payload.id,
+            day: payload.day ?? save.world?.day,
+            hour: payload.hour ?? save.world?.hour,
+          });
+          if (result.ok) {
+            next = result.save;
+            hud.showToast(`${result.offer.npcName} · ${result.offer.venueName} booked.`, 3.4);
+          } else {
+            hud.showToast(result.reason, 3.4);
+          }
+        } else if (action === 'declineBooking') {
+          const result = declineBooking(save, {
+            id: payload.id,
+            day: payload.day ?? save.world?.day,
+            hour: payload.hour ?? save.world?.hour,
+          });
+          if (result.ok) {
+            next = result.save;
+            hud.showToast(`${result.offer.npcName} · offer passed.`, 3.4);
+          } else {
+            hud.showToast(result.reason, 3.4);
+          }
         } else if (action === 'shift') {
           next = pushAlert(save, {
             kind: 'job',

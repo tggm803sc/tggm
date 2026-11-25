@@ -1,7 +1,7 @@
 /**
  * TGG World — phone UI.
  *
- * Renders the nine phone sections from the data the session hands over. Every
+ * Renders the ten phone sections from the data the session hands over. Every
  * button calls back into the session (`act` / `nav`), so nothing here is a
  * mock: messages are sent, calls are logged, jobs are tracked, the van is
  * retrieved and settings are written to the save.
@@ -16,6 +16,7 @@ const ICONS = {
   map: '◎',
   missions: '▣',
   jobs: '⌂',
+  bookings: '✦',
   profile: '◍',
   garage: '⛭',
   settings: '⚙',
@@ -28,6 +29,7 @@ export const PHONE_TABS = [
   { id: 'map', label: 'Map' },
   { id: 'missions', label: 'Missions' },
   { id: 'jobs', label: 'Jobs' },
+  { id: 'bookings', label: 'Bookings' },
   { id: 'profile', label: 'Profile' },
   { id: 'garage', label: 'Garage' },
   { id: 'settings', label: 'Settings' },
@@ -96,6 +98,8 @@ export function renderPhoneBody({ section, data, act, nav, state }) {
     body.appendChild(renderMissions({ data, act }));
   } else if (section === 'jobs') {
     body.appendChild(renderJobs({ data, act, nav }));
+  } else if (section === 'bookings') {
+    body.appendChild(renderBookings({ data, act, nav }));
   } else if (section === 'profile') {
     body.appendChild(renderProfile({ data, act }));
   } else if (section === 'garage') {
@@ -611,6 +615,125 @@ function renderJobs({ data, act, nav }) {
     );
   }
   wrap.appendChild(h('p', { class: 'w-phone-empty', text: 'Shifts and career work pay once per in-game day. Walk to the work station inside the venue and press E.' }));
+  return wrap;
+}
+
+// ------------------------------------------------------------ bookings ---
+
+function renderBookings({ data, act, nav }) {
+  const board = data.bookings;
+  const wrap = h('div', {});
+  if (!board) {
+    wrap.append(sectionHead('Bookings', 'Career offers and commitments'));
+    wrap.appendChild(emptyNote('The board has not refreshed yet. Open the phone again in a moment.'));
+    return wrap;
+  }
+  wrap.append(sectionHead('Bookings', `Night ${board.day} · one room a night`));
+  if (board.reliability) {
+    wrap.appendChild(h('p', { class: 'w-phone-sub w-career-blocked', text: board.reliability }));
+  }
+  if (board.playedToday) {
+    wrap.appendChild(h('p', { class: 'w-phone-sub w-career-leverage', text: 'Booking played today. The next board opens when the city clock rolls over.' }));
+  } else if (board.activeId) {
+    wrap.appendChild(h('p', { class: 'w-phone-sub w-career-leverage', text: 'One offer is booked. Get to the room and play it before the night ends.' }));
+  }
+
+  (board.groups || []).forEach((group) => {
+    if (group.state === 'locked' || !group.offer) {
+      wrap.appendChild(
+        h(
+          'div',
+          { class: 'w-phone-card w-booking-card locked' },
+          h('div', { class: 'w-booking-head' }, h('strong', { text: group.venueName }), h('span', { class: 'w-booking-badge', text: 'Locked' })),
+          group.blurb ? h('span', { class: 'w-phone-sub', text: group.blurb }) : null,
+          h('p', { class: 'w-booking-line', text: group.reason || 'No offer today.' }),
+        ),
+      );
+      return;
+    }
+    const offer = group.offer;
+    wrap.appendChild(
+      h(
+        'div',
+        { class: `w-phone-card w-booking-card ${offer.status}` },
+        h(
+          'div',
+          { class: 'w-booking-head' },
+          h('strong', { text: group.venueName }),
+          h('span', { class: `w-booking-badge ${offer.status}`, text: offer.statusLabel }),
+        ),
+        h('span', { class: 'w-phone-sub', text: `${offer.title} · ${offer.role}` }),
+        h('p', { class: 'w-booking-line', text: `${offer.npcName}: “${offer.npcLine}”` }),
+        h(
+          'div',
+          { class: 'w-phone-stats' },
+          phoneStat('Room', Number(offer.audience || 0).toLocaleString('en-US')),
+          phoneStat('Followers', offer.following ? `+${offer.following}` : '—'),
+        ),
+        h('span', { class: 'w-phone-sub', text: offer.payoutLabel }),
+        h('span', { class: 'w-phone-sub', text: `${offer.windowLabel} · ${offer.requirement}` }),
+        h(
+          'div',
+          { class: 'w-phone-actions' },
+          offer.status === 'received'
+            ? h('button', {
+                class: 'w-btn primary',
+                type: 'button',
+                text: offer.canAccept ? 'Accept' : board.playedToday ? 'Played tonight' : 'One room this time',
+                disabled: !offer.canAccept,
+                onclick: () => act('acceptBooking', { id: offer.id }),
+              })
+            : null,
+          offer.canPass
+            ? h('button', {
+                class: 'w-btn',
+                type: 'button',
+                text: 'Pass',
+                onclick: () => act('declineBooking', { id: offer.id }),
+              })
+            : null,
+          offer.canGo
+            ? h('button', {
+                class: 'w-btn primary',
+                type: 'button',
+                text: 'Go to venue',
+                onclick: () => nav(`venue:${offer.venueId}`),
+              })
+            : null,
+          offer.status === 'completed'
+            ? h('span', { class: 'w-phone-sub w-career-leverage', text: `Played · ${offer.successLine}` })
+            : null,
+          offer.status === 'failed'
+            ? h('span', { class: 'w-phone-sub w-career-blocked', text: `Missed · ${offer.failLine}` })
+            : null,
+          offer.status === 'declined'
+            ? h('span', { class: 'w-phone-sub', text: 'Passed. The room will offer another night.' })
+            : null,
+        ),
+      ),
+    );
+  });
+
+  wrap.appendChild(h('h4', { text: 'Recent board' }));
+  if (!board.history?.length) {
+    wrap.appendChild(emptyNote('No closed bookings yet. Accept a room, play it, and the board remembers.'));
+  } else {
+    const list = h('div', { class: 'w-phone-list bookings' });
+    board.history.forEach((entry) => {
+      list.appendChild(
+        h(
+          'div',
+          { class: `w-job-row ${entry.status}` },
+          h('span', {}, h('strong', { text: entry.title || entry.venueName }), h('span', { class: 'w-phone-sub', text: `${entry.venueName} · Day ${entry.day}` })),
+          h('em', { text: entry.statusLabel }),
+        ),
+      );
+    });
+    wrap.appendChild(list);
+  }
+  wrap.appendChild(
+    h('p', { class: 'w-phone-empty', text: 'The board uses the venue’s existing payout and career rules. Accept one room a night, then walk to the activity ring inside the venue.' }),
+  );
   return wrap;
 }
 

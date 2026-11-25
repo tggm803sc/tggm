@@ -1,0 +1,200 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+import {
+  acceptBooking,
+  bookingBoard,
+  completeBooking,
+  declineBooking,
+  ensureBookings,
+  readBookings,
+} from '../src/world/bookings.js';
+import { createCareerSave } from '../src/world/save.js';
+import { readPhone } from '../src/world/phone.js';
+import { readVenueState } from '../src/world/venues.js';
+
+function baseSave({ career = {}, profile = {}, flags = {}, venues = {} } = {}) {
+  const save = createCareerSave({
+    profile: {
+      id: 'booking-test',
+      name: 'Ade Goode',
+      careerId: 'artist',
+      careerLabel: 'Artist',
+      districtId: 'runway',
+      cash: 1000,
+      reputation: 8,
+      xp: 250,
+      energy: 90,
+      skills: { voice: 4, writing: 3 },
+      ...profile,
+    },
+  }).save;
+  return {
+    ...save,
+    profile: { ...save.profile, ...profile },
+    world: {
+      ...save.world,
+      career: { ...save.world.career, careerId: 'artist', xp: 0, ...career },
+      story: { ...save.world.story, flags: { ...flags } },
+      venues,
+    },
+  };
+}
+
+const groupFor = (board, venueId) => board.groups.find((group) => group.venueId === venueId);
+
+test('the board opens the Neon Room and explains the locked Crown and Festival rooms', () => {
+  const refreshed = ensureBookings(baseSave(), { day: 1, hour: 23 });
+  assert.equal(refreshed.changed, true);
+  const board = bookingBoard(refreshed.save, { day: 1, hour: 23 });
+
+  const neon = groupFor(board, 'neon-room');
+  assert.equal(neon.state, 'offer');
+  assert.equal(neon.offer.action, 'set');
+  assert.equal(neon.offer.status, 'received');
+  assert.match(neon.offer.payoutLabel, /\$180 · \+3 rep · \+90 XP/, 'the board shows the venue’s existing payout');
+  assert.ok(neon.offer.audience > 0);
+
+  const crown = groupFor(board, 'the-crown');
+  assert.equal(crown.state, 'locked');
+  assert.match(crown.reason, /room credit/i);
+  const festival = groupFor(board, 'meridian-festival');
+  assert.equal(festival.state, 'locked');
+  assert.match(festival.reason, /Crown headline|festival gate|reputation/i);
+
+  assert.ok(readPhone(refreshed.save).alerts.some((alert) => alert.section === 'bookings'));
+});
+
+test('accepting and playing a room records completion through the existing venue payout', () => {
+  const refreshed = ensureBookings(baseSave(), { day: 1, hour: 23 });
+  const offer = groupFor(bookingBoard(refreshed.save, { day: 1, hour: 23 }), 'neon-room').offer;
+  const accepted = acceptBooking(refreshed.save, { id: offer.id, day: 1 });
+  assert.equal(accepted.ok, true);
+  assert.equal(readBookings(accepted.save).offers.find((entry) => entry.id === offer.id).status, 'accepted');
+  assert.equal(bookingBoard(accepted.save, { day: 1, hour: 23 }).activeId, offer.id);
+
+  const completed = completeBooking(accepted.save, { venueId: 'neon-room', action: 'set', day: 1 });
+  assert.equal(completed.status, 'completed');
+  assert.ok(readVenueState(completed.save, 'neon-room').following > 0, 'the room gains followers');
+  assert.equal(completed.save.world.career.history.at(-1).kind, 'booking');
+  assert.equal(completed.save.profile.cash, accepted.save.profile.cash, 'booking completion does not pay a second time');
+
+  assert.equal(completeBooking(completed.save, { venueId: 'neon-room', action: 'set', day: 1 }), null);
+  assert.equal(bookingBoard(completed.save, { day: 1, hour: 23 }).playedToday, true);
+});
+
+test('a set after midnight still belongs to the night it was booked for', () => {
+  const day1 = ensureBookings(baseSave(), { day: 1, hour: 23 });
+  const neon = groupFor(bookingBoard(day1.save, { day: 1, hour: 23 }), 'neon-room').offer;
+  const accepted = acceptBooking(day1.save, { id: neon.id, day: 1, hour: 23 });
+  assert.equal(accepted.ok, true);
+
+  const afterMidnight = ensureBookings(accepted.save, { day: 2, hour: 1 });
+  assert.equal(afterMidnight.changed, false);
+  assert.equal(readBookings(afterMidnight.save).offers.find((entry) => entry.id === neon.id).status, 'accepted');
+
+  const completed = completeBooking(accepted.save, { venueId: 'neon-room', action: 'set', day: 2, hour: 1 });
+  assert.equal(completed.status, 'completed');
+});
+
+test('a headliner unlocks the larger Crown and Festival offers, and one night blocks the other choice', () => {
+  const save = baseSave({
+    career: { xp: 320 },
+    profile: { reputation: 40 },
+    flags: { 'crown-headliner': true },
+    venues: { 'the-crown': { following: 1500 } },
+  });
+  const refreshed = ensureBookings(save, { day: 2, hour: 23 });
+  const board = bookingBoard(refreshed.save, { day: 2, hour: 23 });
+
+  const crown = groupFor(board, 'the-crown');
+  const festival = groupFor(board, 'meridian-festival');
+  assert.equal(crown.state, 'offer');
+  assert.match(crown.offer.title, /headline/i);
+  assert.equal(crown.offer.npcName, 'Ivy Sloane');
+  assert.equal(festival.state, 'offer');
+  assert.ok(festival.offer.audience >= 1600, 'followers raise the festival room');
+
+  const accepted = acceptBooking(refreshed.save, { id: crown.offer.id, day: 2 });
+  assert.equal(accepted.ok, true);
+  const blocked = acceptBooking(accepted.save, { id: festival.offer.id, day: 2 });
+  assert.equal(blocked.ok, false);
+  assert.match(blocked.reason, /one booking a night/i);
+});
+
+test('Voss fronts the smaller Crown room while Ivy keeps the headline', () => {
+  const refreshed = ensureBookings(
+    baseSave({
+      career: { xp: 120 },
+      profile: { reputation: 20 },
+      flags: { 'crown-deal': true },
+    }),
+    { day: 3, hour: 23 },
+  );
+  const crown = groupFor(bookingBoard(refreshed.save, { day: 3, hour: 23 }), 'the-crown');
+  assert.equal(crown.state, 'offer');
+  assert.equal(crown.offer.npcName, 'Harlan Voss');
+});
+
+test('a missed accepted offer fails at midnight, lowers the next board and enters career history', () => {
+  const save = baseSave({
+    career: { xp: 320 },
+    profile: { reputation: 40 },
+    flags: { 'crown-headliner': true },
+  });
+  const day3 = ensureBookings(save, { day: 3, hour: 23 });
+  const festival = groupFor(bookingBoard(day3.save, { day: 3, hour: 23 }), 'meridian-festival').offer;
+  const accepted = acceptBooking(day3.save, { id: festival.id, day: 3 });
+  assert.equal(accepted.ok, true);
+
+  const day4 = ensureBookings(accepted.save, { day: 4, hour: 23 });
+  const history = readBookings(day4.save).history;
+  assert.ok(history.some((entry) => entry.venueId === 'meridian-festival' && entry.status === 'failed'));
+  assert.equal(day4.save.world.career.history.at(-1).kind, 'booking-missed');
+
+  const nextBoard = bookingBoard(day4.save, { day: 4, hour: 23 });
+  assert.equal(groupFor(nextBoard, 'the-crown').state, 'locked');
+  assert.equal(groupFor(nextBoard, 'meridian-festival').state, 'locked');
+  const neon = groupFor(nextBoard, 'neon-room');
+  assert.equal(neon.state, 'offer');
+  assert.equal(neon.offer.tier, 0, 'the make-good room is the smaller set');
+  assert.match(nextBoard.reliability, /missed night/i);
+});
+
+test('unanswered offers expire and a passed offer does not poison the next board', () => {
+  const day4 = ensureBookings(baseSave(), { day: 4, hour: 23 });
+
+  // An offer nobody answered expires at the next rollover.
+  const expired = ensureBookings(day4.save, { day: 5, hour: 23 });
+  const expiredHistory = readBookings(expired.save).history;
+  assert.ok(expiredHistory.some((entry) => entry.venueId === 'neon-room' && entry.status === 'expired'));
+
+  // A deliberate pass is not a missed commitment.
+  const neon = groupFor(bookingBoard(day4.save, { day: 4, hour: 23 }), 'neon-room').offer;
+  const declined = declineBooking(day4.save, { id: neon.id, day: 4 });
+  assert.equal(declined.ok, true);
+  const day5 = ensureBookings(declined.save, { day: 5, hour: 23 });
+  const history = readBookings(day5.save).history;
+  assert.ok(history.some((entry) => entry.venueId === 'neon-room' && entry.status === 'declined'));
+
+  const board = bookingBoard(day5.save, { day: 5, hour: 23 });
+  assert.equal(groupFor(board, 'neon-room').state, 'offer');
+  assert.equal(board.reliability, null, 'passing is not a missed commitment');
+});
+
+test('followers raise the room a venue can offer', () => {
+  const quiet = ensureBookings(baseSave(), { day: 6, hour: 23 });
+  const quietNeon = groupFor(bookingBoard(quiet.save, { day: 6, hour: 23 }), 'neon-room').offer;
+
+  const loud = ensureBookings(
+    baseSave({
+      career: { xp: 120 },
+      profile: { reputation: 45 },
+      venues: { 'the-crown': { following: 1600 } },
+    }),
+    { day: 6, hour: 23 },
+  );
+  const loudNeon = groupFor(bookingBoard(loud.save, { day: 6, hour: 23 }), 'neon-room').offer;
+  assert.ok(loudNeon.audience > quietNeon.audience);
+  assert.ok(loudNeon.following > quietNeon.following);
+});

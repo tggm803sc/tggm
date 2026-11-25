@@ -53,11 +53,11 @@ function baseSave() {
   }).save;
 }
 
-test('phone has all nine sections with real labels', () => {
-  assert.equal(PHONE_SECTIONS.length, 9);
+test('phone has all ten sections with real labels', () => {
+  assert.equal(PHONE_SECTIONS.length, 10);
   assert.deepEqual(
     PHONE_SECTIONS.map((section) => section.id),
-    ['contacts', 'messages', 'map', 'missions', 'jobs', 'profile', 'garage', 'settings', 'alerts'],
+    ['contacts', 'messages', 'map', 'missions', 'jobs', 'bookings', 'profile', 'garage', 'settings', 'alerts'],
   );
   PHONE_SECTIONS.forEach((section) => assert.ok(section.label && section.icon));
 });

@@ -3711,6 +3711,51 @@ body[data-world-display="tv"] .w-hud {
   gap: 6px;
 }
 
+.w-booking-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.w-booking-badge {
+  flex: none;
+  padding: 2px 7px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 8.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.w-booking-badge.accepted,
+.w-booking-badge.completed {
+  border-color: rgba(124, 246, 201, 0.45);
+  color: var(--mint);
+}
+
+.w-booking-badge.failed {
+  border-color: rgba(255, 126, 126, 0.45);
+  color: #ff9e9e;
+}
+
+.w-booking-line {
+  margin: 2px 0 0;
+  font-size: 10.5px;
+  line-height: 1.5;
+  color: #b9c4d2;
+}
+
+.w-booking-card.locked {
+  opacity: 0.72;
+}
+
+.w-booking-card.completed {
+  border-color: rgba(124, 246, 201, 0.35);
+}
+
 .w-paint-row {
   display: flex;
   gap: 7px;

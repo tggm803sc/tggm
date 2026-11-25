@@ -21,6 +21,7 @@ export const PHONE_SECTIONS = [
   { id: 'map', label: 'Map', icon: '◎' },
   { id: 'missions', label: 'Missions', icon: '▣' },
   { id: 'jobs', label: 'Jobs', icon: '⌂' },
+  { id: 'bookings', label: 'Bookings', icon: '✦' },
   { id: 'profile', label: 'Profile', icon: '◍' },
   { id: 'garage', label: 'Garage', icon: '⛭' },
   { id: 'settings', label: 'Settings', icon: '⚙' },
