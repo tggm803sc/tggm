@@ -2833,6 +2833,12 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         figures: districtCast?.debug?.() ?? [],
       };
     },
+    /** QA hook: show or hide the authored cast, so its renderer cost isolates. */
+    debugSetCastVisible(visible) {
+      if (!districtCast?.group) return { visible: false, loaded: 0 };
+      districtCast.group.visible = visible !== false;
+      return { visible: districtCast.group.visible, loaded: districtCast.loaded };
+    },
     /** QA hook: jump the traffic signal clock to inspect a phase. */
     debugSetTrafficTime(seconds) {
       traffic?.ai?.setTime?.(seconds);

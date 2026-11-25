@@ -32,18 +32,18 @@ const SOURCES = {
   'female-punk': ASSET('cast/female-punk.glb'),
 };
 /**
- * Shared clip libraries. The native clips bake hip travel, so a library authored
- * on the male rig drops the taller female rigs ~5.5 cm through the pavement;
- * each body type gets the library authored on its own proportions. The dance is
- * rotation-only, so one retargeted copy serves both.
+ * One shared clip library. The clips are pure FK, so the same joint angles put
+ * the longer-legged female rigs ~5.5 cm lower; `fitClipsToRig` measures that
+ * shortfall per clip and corrects the root bone track, instead of shipping a
+ * second copy of the library authored on the other rig.
  */
 const CLIP_LIBRARIES = {
   cast: ASSET('cast/cast-clips.glb'),
-  'cast-female': ASSET('cast/cast-clips-female.glb'),
 };
 
 const CACHE = new Map();
 const CLIP_CACHE = new Map();
+const CALIBRATION = new Map();
 
 function clipLibrary(source) {
   if (!CLIP_CACHE.has(source)) {
@@ -78,6 +78,97 @@ function groundOffsetOf(scene) {
   return Number.isFinite(lowest) && Math.abs(lowest) > 0.002 ? -lowest : 0;
 }
 
+/**
+ * The skeleton root. Both the spine (`Body`) and the feet (`FootL/R`) hang off
+ * `Root`, so it is the only bone whose translation moves the whole figure 1:1 —
+ * shifting the pelvis instead leaves the feet anchored and just squashes the
+ * legs.
+ */
+function rootBoneOf(scene) {
+  let bone = null;
+  scene.traverse((node) => {
+    if (!bone && node.isBone && node.name === 'Root') bone = node;
+  });
+  return bone;
+}
+
+/** How far below y=0 a clip puts the lowest skinned vertex of this rig. */
+function clipLift(scene, clip, offset = 0, samples = 10) {
+  const model = cloneSkinned(scene);
+  model.position.y = offset;
+  const mixer = new THREE.AnimationMixer(model);
+  mixer.clipAction(clip).play();
+  const meshes = [];
+  model.traverse((node) => {
+    if (node.isSkinnedMesh) meshes.push(node);
+  });
+  const box = new THREE.Box3();
+  let lowest = Infinity;
+  for (let i = 0; i < samples; i += 1) {
+    mixer.setTime((clip.duration * i) / samples);
+    model.updateMatrixWorld(true);
+    for (const mesh of meshes) {
+      mesh.computeBoundingBox();
+      box.copy(mesh.boundingBox).applyMatrix4(mesh.matrixWorld);
+      lowest = Math.min(lowest, box.min.y);
+    }
+  }
+  return Number.isFinite(lowest) ? -lowest : 0;
+}
+
+/**
+ * Ground calibration of a shared clip set for one rig: the clips were authored
+ * on the male proportions, so on a taller rig the soles sit below the pavement.
+ * The correction is a constant on the skeleton root's Y, which the mixer blends
+ * with the clip weight — so a host switching from idle to dancing settles into
+ * the new height instead of popping.
+ */
+function fitClipsToRig(scene, clips, cacheKey, offset = 0) {
+  const bone = rootBoneOf(scene);
+  if (!bone || !cacheKey) return { clips, lifts: new Map() };
+  const key = `${cacheKey}:${offset.toFixed(3)}`;
+  let lifts = CALIBRATION.get(key);
+  if (!lifts) {
+    lifts = new Map();
+    for (const [name, clip] of clips) lifts.set(name, clipLift(scene, clip, offset));
+    CALIBRATION.set(key, lifts);
+  }
+  if (![...lifts.values()].some((lift) => Math.abs(lift) > 0.002)) return { clips, lifts };
+  const fitted = new Map();
+  for (const [name, clip] of clips) {
+    const next = clip.clone();
+    const lift = lifts.get(name) || 0;
+    if (Math.abs(lift) > 0.002) applyRootLift(next, bone, lift);
+    fitted.set(name, next);
+  }
+  return { clips: fitted, lifts };
+}
+
+/**
+ * Pure part of the calibration, so the mechanism is testable without a GPU:
+ * shift a clip's root-bone Y, or pin a rotation-only clip to rest + lift.
+ */
+export function liftClipRoot(clip, boneName, lift, rest) {
+  const trackName = `${boneName}.position`;
+  const track = clip.tracks.find((entry) => entry.name === trackName);
+  if (track) {
+    for (let i = 1; i < track.values.length; i += 3) track.values[i] += lift;
+    return clip;
+  }
+  const base = rest || { x: 0, y: 0, z: 0 };
+  clip.tracks.push(
+    new THREE.VectorKeyframeTrack(trackName, [0, clip.duration], [
+      base.x, base.y + lift, base.z,
+      base.x, base.y + lift, base.z,
+    ]),
+  );
+  return clip;
+}
+
+function applyRootLift(clip, bone, lift) {
+  return liftClipRoot(clip, bone.name, lift, bone.position);
+}
+
 function prepareScene(scene) {
   scene.traverse((node) => {
     if (!node.isMesh) return;
@@ -105,9 +196,20 @@ export function loadAuthoredCharacter(id = 'male-suit') {
   const promise = (async () => {
     const gltf = await new GLTFLoader().loadAsync(SOURCES[id]);
     const scene = prepareScene(gltf.scene);
-    const clips = CLIP_LIBRARIES[entry.clipSource]
+    const shared = CLIP_LIBRARIES[entry.clipSource]
       ? await clipLibrary(entry.clipSource)
       : new Map((gltf.animations || []).map((clip) => [clip.name, clip]));
+    const groundOffset = groundOffsetOf(scene);
+    // Same rig proportions share one calibration measurement; the pelvis height
+    // is what distinguishes the male and female proportions.
+    const pelvis = scene.getObjectByName('Body');
+    const rigKey = pelvis
+      ? `${pelvis.getWorldPosition(new THREE.Vector3()).y.toFixed(3)}`
+      : null;
+    const fitted = CLIP_LIBRARIES[entry.clipSource]
+      ? fitClipsToRig(scene, shared, `${entry.clipSource}:${rigKey}`, groundOffset)
+      : { clips: shared, lifts: new Map() };
+    const clips = fitted.clips;
     const roles = entry.clipRoles || {};
     const target = entry.height || 1.8;
     const measured = new THREE.Box3().setFromObject(scene).getSize(new THREE.Vector3()).y || target;
@@ -119,7 +221,8 @@ export function loadAuthoredCharacter(id = 'male-suit') {
       // Some rigs ship at human scale already; a skinned bounding box is not
       // reliable enough to rescale them, so the catalogue decides.
       scale: entry.nativeScale ? 1 : target / measured,
-      groundOffset: groundOffsetOf(scene),
+      groundOffset,
+      calibration: Object.fromEntries(fitted.lifts),
       roleClip: (role) => clips.get(roles[role]) || null,
     };
   })();

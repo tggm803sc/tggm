@@ -57,15 +57,9 @@ const modular = (id, label, { height, triangles, wear }) => ({
 
 export const AUTHORED_CHARACTERS = {
   'male-suit': modular('male-suit', 'Male · Suit', { height: 1.76, triangles: 7674, wear: 'two-piece suit, shirt and tie' }),
-  'female-suit': {
-    ...modular('female-suit', 'Female · Suit', { height: 1.68, triangles: 6482, wear: 'tailored suit, shirt and trousers' }),
-    clipSource: 'cast-female',
-  },
+  'female-suit': modular('female-suit', 'Female · Suit', { height: 1.68, triangles: 6482, wear: 'tailored suit, shirt and trousers' }),
   'male-hoodie': modular('male-hoodie', 'Male · Hoodie', { height: 1.76, triangles: 6206, wear: 'hoodie and jeans' }),
-  'female-punk': {
-    ...modular('female-punk', 'Female · Punk', { height: 1.68, triangles: 5956, wear: 'punk jacket, boots' }),
-    clipSource: 'cast-female',
-  },
+  'female-punk': modular('female-punk', 'Female · Punk', { height: 1.68, triangles: 5956, wear: 'punk jacket, boots' }),
   'quaternius-hero': {
     id: 'quaternius-hero',
     label: 'Quaternius Hero',

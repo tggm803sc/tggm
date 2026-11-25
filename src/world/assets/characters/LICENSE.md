@@ -37,7 +37,7 @@ credits screen before shipping.
   body ships without clothing, so the runtime derives garment shells from the body geometry.
   A clothed PBR pack with authored outfits is still the next art step.
 
-## Cast outfits (`cast/*.glb`) and the shared clip libraries (`cast/cast-clips*.glb`)
+## Cast outfits (`cast/*.glb`) and the shared clip library (`cast/cast-clips.glb`)
 
 - Outfits: Quaternius — *Ultimate Modular Men Pack* and *Ultimate Modular Women Pack*, CC0 1.0.
   GLB conversions taken from `LuanDucate/Ducz.CharacterCreator` (CC0 packs, MIT tooling) —
@@ -47,10 +47,11 @@ credits screen before shipping.
 - Each outfit is a complete clothed character on the 62-joint Quaternius modular rig:
   head, torso, legs and feet as separate skinned meshes, 5.2k–7.7k triangles, flat palette
   materials (this pack ships no textures at all — no normal, roughness or albedo maps).
-- The clips that bake hip travel (`Idle`, `Idle_Neutral`, `Walk`, `Run`, `Interact` for
-  talking, `Wave`) ship per body type: `cast-clips.glb` from the male rig,
-  `cast-clips-female.glb` from the female rig. One library for both dropped the taller
-  female figures about 5.5 cm through the pavement on every native clip. Plus
+- One library serves every outfit. Its clips are pure FK authored on the male rig, so
+  the longer-legged female figures landed about 5.5 cm under the pavement; the loader
+  measures that shortfall per clip on each rig and writes it into the skeleton root's Y
+  track (`Root`, the parent of both spine and feet), which the mixer blends during a
+  crossfade. Worst remaining sole penetration across 4 outfits × 7 clips: 4 mm. Plus
   **`Dance_Loop` retargeted from the Universal Animation Library** (also CC0, Quaternius)
   onto this rig by a name-mapped rotation retarget: per-bone world-rotation deltas with a
   rest-pose correction. Hip translation is deliberately not carried across — the two rigs
@@ -62,8 +63,8 @@ credits screen before shipping.
 - The cast is four outfits of the same pack: male suit, female suit, male hoodie, female
   punk. All four wear trousers, because a rigid skirt cannot follow a dance without the
   thigh punching through it.
-- The female outfits are authored with their soles about 6 cm under the origin, so each
-  figure is lifted by its own measured bind-pose offset at load rather than trusting the file.
+- The female outfits are authored with their soles a couple of millimetres under the
+  origin; the same load-time calibration absorbs that offset, so nothing trusts the file.
 - The UAL hero (`quaternius-hero.glb`) stays in the repo as the PBR material reference and
   the source of `Dance_Loop`; it is no longer cast on the street, because the free base body
   ships without clothing.
