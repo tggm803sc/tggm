@@ -10,6 +10,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { box, material, objectiveRing } from './meshes.js';
 import { buildCrownExterior } from './crown-venue.js';
 import { createCrowd } from './crowd-figures.js';
+import { planEventDressing } from './district-events.js';
 import {
   buildFacadeBatches,
   buildShopfrontBatch,
@@ -1456,55 +1457,64 @@ export function buildDistrict({ settings = { propDensity: 1 }, events = [] } = {
   }
 
 
-  // Tonight's bookings reach the street. A lit marquee over the door, a queue
-  // on the pavement and one practical pulling the eye down the block. The
-  // figures are the same instanced crowd the rooms use; the sign reuses the
-  // district atlas. Traffic and pedestrian routes are untouched.
-  (events || []).forEach((event, index) => {
-    const entrance = event.entrance;
-    if (!entrance) return;
-    const onXFace = Math.abs(entrance.x) >= Math.abs(entrance.z);
-    const outward = onXFace ? -Math.sign(entrance.x || 1) : -1;
-    const board = signs.board(event.venueName, event.label, {
-      width: 8.6,
-      height: 1.9,
-      color: '#ffd9a8',
-      background: '#0b0c10',
-    });
-    board.position.set(
-      entrance.x + (onXFace ? outward * 0.4 : 0),
-      6.2,
-      entrance.z + (onXFace ? 0 : outward * 0.4),
-    );
-    board.rotation.y = onXFace ? (outward > 0 ? Math.PI / 2 : -Math.PI / 2) : outward > 0 ? 0 : Math.PI;
-    root.add(board);
+  // Tonight's bookings reach the street: a marquee over the door, a queue on
+  // the pavement and one practical pulling the eye down the block. The layer is
+  // live — `setEvents` is called again when a booking is accepted, played or
+  // rolled over, and it only rebuilds when the night actually changes.
+  const eventLayer = new THREE.Group();
+  eventLayer.name = 'district-bookings';
+  root.add(eventLayer);
+  let eventKey = null;
 
-    const count = 10;
-    const queue = createCrowd({
-      count,
-      seed: 11 + index,
-      coats: ['#2a2338', '#3d2a2f', '#222c33', '#40332a'],
+  function disposeEventChild(child) {
+    child.traverse?.((node) => {
+      if (!node.isMesh) return;
+      node.geometry?.dispose?.();
+      const materials = Array.isArray(node.material) ? node.material : [node.material];
+      materials.forEach((material) => material?.dispose?.());
     });
-    for (let i = 0; i < count; i += 1) {
-      const along = (i - (count - 1) / 2) * 0.95;
-      const x = entrance.x + (onXFace ? outward * 2.3 : along);
-      const z = entrance.z + (onXFace ? along : outward * 2.3);
-      queue.place(i, { x, z, heading: Math.atan2(entrance.x - x, entrance.z - z) });
-    }
-    queue.setVisible(count);
-    queue.flush();
-    queue.addTo(root);
+  }
 
-    if (withPracticals && index < 1) {
-      const light = new THREE.PointLight('#ffb27a', 90, 18, 2);
-      light.position.set(
-        entrance.x + (onXFace ? outward * 3 : 0),
-        4.2,
-        entrance.z + (onXFace ? 0 : outward * 3),
-      );
-      root.add(light);
-    }
-  });
+  function setEvents(nextEvents = []) {
+    const plan = planEventDressing(nextEvents);
+    const key = plan.map((entry) => `${entry.venueId}|${entry.label}`).join(';');
+    if (key === eventKey) return;
+    eventKey = key;
+    eventLayer.children.slice().forEach((child) => {
+      eventLayer.remove(child);
+      disposeEventChild(child);
+    });
+    plan.forEach((entry, index) => {
+      const board = signs.board(entry.venueName, entry.label, {
+        width: 8.6,
+        height: 1.9,
+        color: '#ffd9a8',
+        background: '#0b0c10',
+      });
+      board.position.set(entry.sign.x, entry.sign.y, entry.sign.z);
+      board.rotation.y = entry.sign.rotationY;
+      eventLayer.add(board);
+
+      const queue = createCrowd({
+        count: entry.queue.length,
+        seed: 11 + index,
+        coats: ['#2a2338', '#3d2a2f', '#222c33', '#40332a'],
+      });
+      entry.queue.forEach((person, personIndex) => {
+        queue.place(personIndex, { x: person.x, z: person.z, heading: person.heading });
+      });
+      queue.setVisible(entry.queue.length);
+      queue.flush();
+      queue.addTo(eventLayer);
+
+      if (withPracticals && index < 1) {
+        const light = new THREE.PointLight('#ffb27a', 90, 18, 2);
+        light.position.set(entry.light.x, entry.light.y, entry.light.z);
+        eventLayer.add(light);
+      }
+    });
+  }
+  setEvents(events);
 
   return {
     root,
@@ -1526,6 +1536,7 @@ export function buildDistrict({ settings = { propDensity: 1 }, events = [] } = {
       density: Math.max(0.4, Math.min(1, density)),
     },
     map: buildDistrictMap(),
+    setEvents,
     animate,
   };
 }

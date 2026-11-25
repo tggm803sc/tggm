@@ -27,6 +27,7 @@ import {
 import { careerCard, careerLabel, careerTrack, careerWork, sideWork } from '../careers.js';
 import { careerLoopView } from '../career-loops.js';
 import { bookingBoard, districtEvents } from '../bookings.js';
+import { createDistrictCast } from './district-cast.js';
 import { activeVehicleId } from '../garage.js';
 import {
   QUICK_REPLIES,
@@ -199,6 +200,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   let junctionInside = new Set();
   let cityHour = 23;
   let cityDay = 1;
+  let districtCast = null;
   let weather = weatherAt({ day: 1, hour: 23, seed: save?.world?.weatherSeed ?? 0 });
   let weatherFxEnabled = save?.settings?.weatherFx !== false;
   let roadMaterials = [];
@@ -229,6 +231,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
 
   function clearScene() {
     resetCrownShow();
+    districtCast?.dispose?.();
+    districtCast = null;
     if (traffic) {
       traffic.dispose();
       traffic = null;
@@ -463,6 +467,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         settings: engine.settings,
         events: districtEvents(save, { day: cityDay, hour: cityHour }),
       });
+      // Authored cast: licensed skinned glTF figures walking each venue frontage,
+      // with the procedural rig as their middle-distance LOD.
+      districtCast = createDistrictCast({ root: sceneInfo.root });
     } else {
       sceneInfo = buildAirport({ settings: engine.settings });
     }
@@ -1032,6 +1039,11 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     if (synced && synced !== save) {
       save = synced;
       hud.setSave(save);
+    }
+    // The street follows the booking board live: accept a booking while standing
+    // outside and the marquee and queue appear without a scene reload.
+    if (currentSceneId === 'scene-district') {
+      sceneInfo?.setEvents?.(districtEvents(save, { day: cityDay, hour: cityHour }));
     }
     const phone = readPhone(save);
     const messages = phone.threads.reduce((sum, thread) => sum + (thread.unread || 0), 0);
@@ -2442,6 +2454,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     }
     // Presentation-only life: shop glow, sign electricity and road steam.
     sceneInfo?.animate?.(engineElapsed, { reducedMotion });
+    districtCast?.animate(engineElapsed);
     if (blocked) {
       updateCamera(delta);
       return;
@@ -2787,6 +2800,27 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       hud.setSave(save);
       syncPhone();
       return { careerId, venue: track.homeVenueId };
+    },
+    /** QA hook: inspect the authored cast's materials and LOD levels. */
+    debugCast() {
+      const meshes = [];
+      districtCast?.group?.traverse((node) => {
+        if (!node.isMesh) return;
+        const material = Array.isArray(node.material) ? node.material[0] : node.material;
+        meshes.push({
+          name: node.name,
+          skinned: !!node.isSkinnedMesh,
+          map: !!material?.map,
+          color: material?.color?.getHexString?.(),
+          visible: node.visible,
+        });
+      });
+      const levels = [];
+      districtCast?.group?.children?.forEach((child) => {
+        if (!child.isLOD) return;
+        levels.push({ level: child.getCurrentLevel?.(), visible: child.visible, x: Number(child.position.x.toFixed(1)), z: Number(child.position.z.toFixed(1)) });
+      });
+      return { loaded: districtCast?.loaded ?? 0, meshes, levels };
     },
     /** QA hook: jump the traffic signal clock to inspect a phase. */
     debugSetTrafficTime(seconds) {
