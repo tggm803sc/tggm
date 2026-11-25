@@ -27,7 +27,7 @@ import {
   venueHoursLabel,
 } from '../src/world/venues.js';
 import { adaptiveQuality, PERFORMANCE_PROFILES } from '../src/world/game/engine.js';
-import { mergeRoadPaint } from '../src/world/game/city.js';
+import { mergeRoadPaint, mergeStaticProps } from '../src/world/game/city.js';
 import { activityAt, NPC_STATE } from '../src/world/npc-ai.js';
 
 const colliders = districtColliders();
@@ -120,6 +120,39 @@ test('the avenue neon plan is placed inside the district and points at real room
   assert.match(labels, /CROWN/);
   assert.match(labels, /HARBORLINE/);
   assert.match(labels, /DEPOT/);
+});
+
+test('static prop batching preserves placement and skips runtime-owned meshes', () => {
+  const root = new THREE.Group();
+  const trim = new THREE.MeshStandardMaterial({ color: '#6c4a3d', roughness: 0.85, metalness: 0.12 });
+  const left = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), trim);
+  left.position.set(-2, 0.5, 0);
+  const right = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), trim);
+  right.position.set(2, 0.5, 0);
+  right.rotation.y = Math.PI / 2;
+  const protectedProp = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), trim);
+  protectedProp.position.set(0, 4, 0);
+  const roadMaterial = new THREE.MeshStandardMaterial({ color: '#20242b' });
+  const road = new THREE.Mesh(new THREE.PlaneGeometry(4, 4), roadMaterial);
+  const textured = new THREE.Mesh(new THREE.PlaneGeometry(2, 1), new THREE.MeshBasicMaterial({ map: new THREE.Texture() }));
+  root.add(left, right, protectedProp, road, textured);
+
+  const result = mergeStaticProps(root, { skip: [protectedProp], skipMaterials: new Set([roadMaterial]) });
+
+  assert.equal(result.batches, 1, 'the two matching trims become one draw call');
+  assert.equal(result.sources, 2);
+  const batchGroup = root.children.find((child) => child.name === 'static-props');
+  const batch = batchGroup?.children.find((child) => child.name === 'static-batch');
+  assert.ok(batch, 'a batch was added');
+  assert.equal(left.parent, null, 'a merged source leaves the scene');
+  assert.equal(right.parent, null, 'a merged source leaves the scene');
+  batch.geometry.computeBoundingBox();
+  assert.ok(batch.geometry.boundingBox.min.x <= -2.49, 'the baked world position survives');
+  assert.ok(batch.geometry.boundingBox.max.x >= 2.49, 'the baked world position survives');
+  assert.ok(batch.geometry.boundingBox.max.y <= 1.01, 'the baked height survives');
+  assert.equal(protectedProp.parent, root, 'a skipped mesh is untouched');
+  assert.equal(road.parent, root, 'a runtime-owned material is untouched');
+  assert.equal(textured.parent, root, 'a textured mesh is untouched');
 });
 
 test('road paint merges by material without moving a single marking', () => {

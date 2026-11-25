@@ -178,6 +178,72 @@ export function mergeRoadPaint(meshes = []) {
   });
 }
 
+const MERGEABLE_MATERIALS = new Set(['MeshStandardMaterial', 'MeshBasicMaterial', 'MeshLambertMaterial']);
+
+/** Batch key for a material that can share one merged mesh. */
+function staticBatchKey(mesh) {
+  const mat = mesh.material;
+  if (!mat || Array.isArray(mat) || mat.map || mat.transparent) return null;
+  if (!MERGEABLE_MATERIALS.has(mat.type) || mat.side !== THREE.FrontSide) return null;
+  return [
+    mat.type,
+    mat.color?.getHexString?.() || '',
+    mat.roughness ?? '',
+    mat.metalness ?? '',
+    mat.emissive?.getHexString?.() ?? '',
+    mat.emissiveIntensity ?? '',
+    mesh.castShadow ? 1 : 0,
+    mesh.receiveShadow ? 1 : 0,
+  ].join('|');
+}
+
+/**
+ * Batch repeated static props by material signature.
+ *
+ * Midtown is draw-call bound, and every trim, pole, wheel and rooftop unit was
+ * its own draw call. Transforms are baked into cloned geometry, so placement is
+ * unchanged. Anything with its own texture (facades, storefronts, signs, sky),
+ * anything transparent, and anything owned at runtime (roads for wetness,
+ * signal lenses, objective rings) is left alone.
+ */
+export function mergeStaticProps(root, { skip = [], skipMaterials = new Set() } = {}) {
+  const protectedNodes = new Set();
+  skip.forEach((object) => object?.traverse?.((node) => protectedNodes.add(node)));
+
+  const batches = new Map();
+  root.traverse((mesh) => {
+    if (!mesh.isMesh || protectedNodes.has(mesh) || skipMaterials.has(mesh.material)) return;
+    const key = staticBatchKey(mesh);
+    if (!key) return;
+    if (!batches.has(key)) batches.set(key, { material: mesh.material, meshes: [] });
+    batches.get(key).meshes.push(mesh);
+  });
+
+  const merged = new THREE.Group();
+  merged.name = 'static-props';
+  batches.forEach(({ material: source, meshes }) => {
+    if (meshes.length < 2) return;
+    const geometries = meshes.map((mesh) => {
+      mesh.updateWorldMatrix(true, false);
+      return mesh.geometry.clone().applyMatrix4(mesh.matrixWorld);
+    });
+    const geometry = mergeGeometries(geometries, false);
+    if (!geometry) {
+      geometries.forEach((entry) => entry.dispose());
+      return;
+    }
+    geometries.forEach((entry) => entry.dispose());
+    meshes.forEach((mesh) => mesh.removeFromParent());
+    const batch = new THREE.Mesh(geometry, source);
+    batch.name = 'static-batch';
+    batch.castShadow = meshes[0].castShadow;
+    batch.receiveShadow = meshes[0].receiveShadow;
+    merged.add(batch);
+  });
+  root.add(merged);
+  return { batches: merged.children.length, sources: [...batches.values()].reduce((sum, entry) => sum + entry.meshes.length, 0) };
+}
+
 function streetlight({ x, z, face = 0 }, withLight = false) {
   const group = new THREE.Group();
   const poleMat = material('#252b33', { metalness: 0.6, roughness: 0.4 });
@@ -672,6 +738,18 @@ export function buildDistrict({ settings = { propDensity: 1 } } = {}) {
 
   // A few parked extras in the lot for scale.
   [[30, -132, 0], [46, -132, 0]].forEach(([x, z, heading]) => root.add(parkedCar({ x, z, heading, color: '#3a3f47' })));
+
+  // Static props account for most of Midtown's draw calls; batch them after
+  // everything is placed. Roads, signal lenses and the objective rings stay
+  // separate because the runtime mutates them. A signal's pole, arm and housing
+  // are static even though its lenses are repainted every phase.
+  const signalLenses = signalHeads.flatMap((head) =>
+    head.children.filter((child) => child.geometry?.type === 'CircleGeometry'),
+  );
+  mergeStaticProps(root, {
+    skip: [venueRing, boothRing, ...signalLenses],
+    skipMaterials: new Set(roads),
+  });
 
   return {
     root,
