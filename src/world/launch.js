@@ -4,6 +4,8 @@
  * `play.html` and `?launch=full` skip the menu. Pure helpers so the route and
  * mission choice can be tested without a browser.
  */
+import { MISSIONS } from './data/story.js';
+import { missionAvailable, orderedMissions } from './progression.js';
 
 export function isFullscreenLaunch(pathname = '', search = '') {
   if (String(pathname).replace(/\/+$/, '').endsWith('/play.html')) return true;
@@ -12,26 +14,33 @@ export function isFullscreenLaunch(pathname = '', search = '') {
 }
 
 /**
- * Continue forward from the furthest completed mission. This deliberately does
- * not walk backward to an older unfinished mission: a career that skipped the
- * opening should resume its latest chapter, not replay the opening.
+ * The mission a menu Continue (or TV Enter) should open.
+ *
+ * Forward-only: the career resumes its furthest chapter, never the opening it
+ * already cleared. Act 4 career rooms are alternatives inside one chapter, so
+ * an uncompleted row is not automatically startable — a room belonging to
+ * another career, or one still behind its career-XP gate, is skipped. When
+ * nothing ahead is available (a festival save below the gate, for example) the
+ * last cleared mission is replayed, which re-enters that place instead of
+ * dropping the player back at Gate 9. A replay is only a place to resume:
+ * first-clear rewards and decisions stay first-clear.
  */
-export function launchMissionId(save, missions = []) {
+export function launchMissionId(save, missions = MISSIONS) {
   const done = new Set(save?.progress?.missionsCompleted || []);
-  const implemented = missions
-    .filter((mission) => mission.status === 'implemented')
-    .sort((a, b) => {
-      const chapter = String(a.chapterId).localeCompare(String(b.chapterId), undefined, { numeric: true });
-      return chapter || a.order - b.order;
-    });
+  const implemented = orderedMissions(missions.filter((mission) => mission.status === 'implemented'));
   if (!implemented.length) return 'm1-01-deadline-gate-9';
 
   let latest = -1;
   implemented.forEach((mission, index) => {
     if (done.has(mission.id)) latest = index;
   });
-  if (latest < 0) return implemented[0].id;
+  if (latest < 0) {
+    const first = implemented.find((mission) => missionAvailable(save, mission, missions).available);
+    return first?.id || implemented[0].id;
+  }
 
-  const next = implemented.slice(latest + 1).find((mission) => !done.has(mission.id));
+  const next = implemented
+    .slice(latest + 1)
+    .find((mission) => !done.has(mission.id) && missionAvailable(save, mission, missions).available);
   return next?.id || implemented[latest].id;
 }

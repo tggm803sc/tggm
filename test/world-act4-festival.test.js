@@ -24,6 +24,7 @@ import { ACT4_STORY_MISSIONS } from '../src/world/act4-missions.js';
 import { CHAPTERS, MISSIONS, missionById } from '../src/world/data/story.js';
 import { applyDecision, day4Mission } from '../src/world/day4-missions.js';
 import { applyMissionResult } from '../src/world/save.js';
+import { launchMissionId } from '../src/world/launch.js';
 import { createMissionRun, dispatchMissionEvent } from '../src/world/mission-state.js';
 import { missionAvailable, startMission } from '../src/world/progression.js';
 import { VENUES, applyVenueAction, emptyVenueState, venueById } from '../src/world/venues.js';
@@ -165,6 +166,31 @@ test('the festival opens only after Act 4.2, the signature and its completion fl
   assert.equal(replay.duplicate, true);
   assert.equal(replay.granted.cash, 0);
   assert.deepEqual(replay.save.progress.missionsCompleted, finished.save.progress.missionsCompleted);
+});
+
+test('a Continue replay of a completed festival mission cannot pay its rewards twice', () => {
+  // At 55 career XP every festival room is still behind its gate, so the resume
+  // rule replays the completed festival instead of moving forward.
+  const save = opened('artist', { careerXp: 55 });
+  assert.equal(launchMissionId(save, MISSIONS), FESTIVAL, 'Continue resumes the completed festival');
+
+  const mission = missionById(FESTIVAL);
+  const before = { cash: save.profile.cash, reputation: save.profile.reputation, xp: save.profile.xp };
+  const replay = applyMissionResult(save, { missionId: FESTIVAL, rewards: { ...mission.rewards } });
+  assert.equal(replay.duplicate, true);
+  assert.deepEqual(replay.granted, { cash: 0, reputation: 0, xp: 0 });
+  assert.equal(replay.save.profile.cash, before.cash, 'cash is not paid twice');
+  assert.equal(replay.save.profile.reputation, before.reputation, 'reputation is not paid twice');
+  assert.equal(replay.save.profile.xp, before.xp, 'XP is not paid twice');
+  assert.deepEqual(replay.save.progress.missionsCompleted, save.progress.missionsCompleted, 'the clear is not recorded twice');
+
+  // Answering the replay's pages again rewrites the choice, never the payout.
+  const answered = applyDecision(replay.save, FESTIVAL, 'screen-lena');
+  assert.equal(answered.world.story.flags['festival-screen-lena'], true);
+  assert.equal(answered.world.story.decisions[FESTIVAL].paid, false);
+  assert.equal(answered.profile.cash, before.cash);
+  assert.equal(answered.profile.reputation, before.reputation);
+  assert.equal(answered.profile.xp, before.xp);
 });
 
 test('every career room needs its first earned rank, not just the career at creation', () => {

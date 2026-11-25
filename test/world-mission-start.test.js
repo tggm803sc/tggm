@@ -221,6 +221,29 @@ test('m1-01 entry reads a deferral and acknowledges it in the intro', async () =
   assert.equal(resumed.starts[0].save.world.story.flags[GATE9_CALLED], true);
 });
 
+test('the story menu continues an advanced career at its next mission, not Deadline at Gate 9', () => {
+  const save = freshSave();
+  save.progress.missionsCompleted = ['m1-01-deadline-gate-9', 'm1-02-the-room'];
+  const root = dom.createElement('div');
+  const calls = [];
+
+  mountMenu(root, {
+    save,
+    project: null,
+    onNewCareer: () => calls.push('new'),
+    onContinue: (missionId) => calls.push(`continue:${missionId}`),
+    onPlayMission: (missionId) => calls.push(`play:${missionId}`),
+    onProduction: () => calls.push('production'),
+    onAgency: () => calls.push('agency'),
+    onDelete: () => calls.push('delete'),
+  });
+
+  const continueButton = root.querySelectorAll('button').find((button) => button.textContent.startsWith('Continue'));
+  assert.ok(continueButton, 'the menu offers Continue');
+  continueButton.click();
+  assert.deepEqual(calls, ['continue:m1-03-play-it-for-the-city'], 'Continue resumes forward, not at the opening');
+});
+
 test('the story menu renders a locked row for an unavailable mission without throwing', () => {
   const save = freshSave();
   const root = dom.createElement('div');

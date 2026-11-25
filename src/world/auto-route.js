@@ -8,18 +8,18 @@
  */
 import { isVenueOpen } from './venues.js';
 import { missionAvailable, orderedMissions } from './progression.js';
+import { launchMissionId } from './launch.js';
 
 export function buildAutoRoute({ save, missions = [], venues = [], career = null, hour = 23 } = {}) {
   const completedIds = save?.progress?.missionsCompleted || [];
   const completed = new Set(completedIds);
   const implemented = orderedMissions(missions.filter((mission) => mission.status === 'implemented'));
 
-  let latest = -1;
-  implemented.forEach((mission, index) => {
-    if (completed.has(mission.id)) latest = index;
-  });
-  const next = latest >= 0 ? implemented.slice(latest + 1).find((mission) => !completed.has(mission.id)) : null;
-  const resume = next || (latest >= 0 ? implemented[latest] : implemented[0]);
+  // Same rule as the menu's Continue: the next startable mission, or the last
+  // cleared one when Act 4 career alternatives are still gated.
+  const resume = implemented.length
+    ? implemented.find((mission) => mission.id === launchMissionId(save, missions)) || null
+    : null;
 
   const options = implemented.map((mission) => {
     const access = missionAvailable(save, mission, implemented);

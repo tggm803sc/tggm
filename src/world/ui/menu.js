@@ -7,6 +7,7 @@ import { CHARACTERS } from '../data/cast.js';
 import { careerSummary } from '../save.js';
 import { missionAvailable } from '../progression.js';
 import { endingRecord } from '../act4-offer.js';
+import { launchMissionId } from '../launch.js';
 import { worldSummary } from '../schema.js';
 import { avatarSvg } from './avatar-preview.js';
 import { defaultAvatarConfig } from '../avatar-config.js';
@@ -19,11 +20,11 @@ export function mountMenu(root, { save, project, onNewCareer, onContinue, onPlay
   const world = worldSummary(project);
   const completed = save?.progress?.missionsCompleted || [];
   const ending = save ? endingRecord(save) : null;
-  const nextMission = !completed.includes('m1-01-deadline-gate-9')
-    ? 'm1-01-deadline-gate-9'
-    : !completed.includes('m1-02-the-room')
-      ? 'm1-02-the-room'
-      : null;
+  // Resume the furthest chapter the career can actually start. This is not a
+  // fixed opening pointer: a festival save below its career-XP gate re-opens
+  // the festival rather than restarting Deadline at Gate 9.
+  const resumeId = save ? launchMissionId(save, MISSIONS) : 'm1-01-deadline-gate-9';
+  const resumeMission = MISSIONS.find((mission) => mission.id === resumeId) || null;
 
   const screen = h('div', { class: 'w-screen w-menu' });
   screen.innerHTML = `
@@ -77,7 +78,7 @@ export function mountMenu(root, { save, project, onNewCareer, onContinue, onPlay
         ? h('button', {
             class: 'w-btn primary large',
             type: 'button',
-            onclick: () => onContinue(nextMission || 'm1-01-deadline-gate-9'),
+            onclick: () => onContinue(resumeId),
           }, summary ? `Continue · ${summary.name}` : 'Continue')
         : null,
       h('button', { class: 'w-btn large', type: 'button', onclick: onNewCareer }, save ? 'New career' : 'Start career'),
@@ -104,8 +105,8 @@ export function mountMenu(root, { save, project, onNewCareer, onContinue, onPlay
               class: 'w-continue-next',
               text: ending
                 ? `Act 4 ending · ${ending.title} · ${ending.career.label}`
-                : nextMission
-                  ? `Next: ${MISSIONS.find((m) => m.id === nextMission)?.title}`
+                : resumeMission
+                  ? `${completed.includes(resumeMission.id) ? 'Replay' : 'Next'}: ${resumeMission.title}`
                   : 'Opening chapter complete',
             }),
             ending
