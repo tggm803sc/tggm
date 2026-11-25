@@ -9,6 +9,9 @@
 
 import { PAINTS } from '../garage.js';
 import { DISPLAY_PROFILES } from '../display.js';
+import crownArt from '../assets/bookings/the-crown.jpg';
+import neonArt from '../assets/bookings/neon-room.jpg';
+import meridianArt from '../assets/bookings/meridian-festival.jpg';
 
 const ICONS = {
   contacts: '☰',
@@ -620,15 +623,186 @@ function renderJobs({ data, act, nav }) {
 
 // ------------------------------------------------------------ bookings ---
 
+const BOOKING_ART = {
+  'the-crown': crownArt,
+  'neon-room': neonArt,
+  'meridian-festival': meridianArt,
+};
+
+const BOOKING_TONES = {
+  'the-crown': 'gold',
+  'neon-room': 'violet',
+  'meridian-festival': 'field',
+};
+
+function bookingTone(venueId) {
+  return `tone-${BOOKING_TONES[venueId] || 'gold'}`;
+}
+
+function dashStat(label, value) {
+  return h('div', { class: 'w-booking-stat' }, h('span', { text: label }), h('strong', { text: String(value) }));
+}
+
+function contractRow(label, value) {
+  return h('div', { class: 'w-contract-row' }, h('span', { text: label }), h('strong', { text: value }));
+}
+
+function bookingHero(group, offer) {
+  const art = BOOKING_ART[offer.venueId];
+  return h(
+    'div',
+    { class: 'w-booking-art' },
+    art ? h('img', { class: 'w-booking-art-img', src: art, alt: `${group.venueName} stage`, loading: 'lazy' }) : null,
+    h('div', { class: 'w-booking-art-scrim' }),
+    h(
+      'div',
+      { class: 'w-booking-art-top' },
+      h('span', { class: 'w-booking-venue', text: group.venueName }),
+      h('span', { class: `w-booking-badge ${offer.status}`, text: offer.statusLabel }),
+    ),
+    h(
+      'div',
+      { class: 'w-booking-art-caption' },
+      h('span', { class: 'w-booking-role', text: offer.role }),
+      h('strong', { class: 'w-booking-title', text: offer.title }),
+    ),
+  );
+}
+
+function bookingOfferCard({ group, offer, board, act, nav }) {
+  const followers = Number(offer.following) || 0;
+  return h(
+    'div',
+    { class: `w-booking-card ${bookingTone(offer.venueId)} ${offer.status}` },
+    bookingHero(group, offer),
+    h(
+      'div',
+      { class: 'w-booking-body' },
+      h('p', { class: 'w-booking-quote' }, `“${offer.npcLine}”`, h('cite', { text: offer.npcName })),
+      h(
+        'div',
+        { class: 'w-contract' },
+        contractRow('Night', `Night ${offer.day} · ${offer.windowLabel}`),
+        contractRow('Room', `${Number(offer.audience || 0).toLocaleString('en-US')} expected`),
+        contractRow('Payout', offer.payoutLabel),
+        contractRow('Followers', followers ? `+${followers.toLocaleString('en-US')}` : 'Settles with the room'),
+        h('div', { class: 'w-contract-row wide' }, h('span', { text: 'Requires' }), h('strong', { text: offer.requirement })),
+      ),
+      h(
+        'div',
+        { class: 'w-phone-actions' },
+        offer.status === 'received'
+          ? h('button', {
+              class: 'w-btn primary',
+              type: 'button',
+              text: offer.canAccept ? 'Accept booking' : board.playedToday ? 'Played tonight' : 'One room this time',
+              disabled: !offer.canAccept,
+              onclick: () => act('acceptBooking', { id: offer.id }),
+            })
+          : null,
+        offer.canPass
+          ? h('button', {
+              class: 'w-btn',
+              type: 'button',
+              text: 'Pass',
+              onclick: () => act('declineBooking', { id: offer.id }),
+            })
+          : null,
+        offer.canGo
+          ? h('button', {
+              class: 'w-btn primary',
+              type: 'button',
+              text: 'Go to venue',
+              onclick: () => nav(`venue:${offer.venueId}`),
+            })
+          : null,
+      ),
+      offer.status === 'completed'
+        ? h('span', { class: 'w-booking-note w-career-leverage', text: `Played · ${offer.successLine}` })
+        : null,
+      offer.status === 'failed'
+        ? h('span', { class: 'w-booking-note w-career-blocked', text: `Missed · ${offer.failLine}` })
+        : null,
+      offer.status === 'declined'
+        ? h('span', { class: 'w-booking-note', text: 'Passed. The room will offer another night.' })
+        : null,
+    ),
+  );
+}
+
+function bookingLockedCard({ group }) {
+  const art = BOOKING_ART[group.venueId];
+  return h(
+    'div',
+    { class: `w-booking-locked ${bookingTone(group.venueId)}` },
+    art ? h('img', { src: art, alt: '', loading: 'lazy' }) : null,
+    h(
+      'div',
+      { class: 'w-booking-locked-main' },
+      h(
+        'div',
+        { class: 'w-booking-head' },
+        h('strong', { text: group.venueName }),
+        h('span', { class: 'w-booking-badge', text: 'Locked' }),
+      ),
+      group.blurb ? h('span', { class: 'w-phone-sub', text: group.blurb }) : null,
+      h('span', { class: 'w-booking-reason', text: group.reason || 'No offer today.' }),
+    ),
+  );
+}
+
+function bookingReportCard(report) {
+  return h(
+    'div',
+    { class: 'w-report' },
+    h(
+      'div',
+      { class: 'w-report-head' },
+      h('span', { class: 'w-report-kicker', text: 'Show report' }),
+      h('strong', { text: report.venueName }),
+      h('span', { class: 'w-phone-sub', text: `${report.role} · Night ${report.day}` }),
+    ),
+    h('p', { class: 'w-report-line', text: report.line }),
+    h(
+      'div',
+      { class: 'w-report-changes' },
+      (report.changes || []).map((change) =>
+        h('div', { class: 'w-report-change' }, h('span', { text: change.label }), h('strong', { text: change.value })),
+      ),
+    ),
+    (report.opened || []).length
+      ? h(
+          'div',
+          { class: 'w-report-opened' },
+          h('span', { class: 'w-report-kicker', text: 'What this opened' }),
+          report.opened.map((room) =>
+            h('div', { class: 'w-report-open' }, h('strong', { text: room.venueName }), h('span', { text: room.line })),
+          ),
+        )
+      : null,
+  );
+}
+
 function renderBookings({ data, act, nav }) {
   const board = data.bookings;
-  const wrap = h('div', {});
+  const wrap = h('div', { class: 'w-bookings' });
   if (!board) {
     wrap.append(sectionHead('Bookings', 'Career offers and commitments'));
     wrap.appendChild(emptyNote('The board has not refreshed yet. Open the phone again in a moment.'));
     return wrap;
   }
-  wrap.append(sectionHead('Bookings', `Night ${board.day} · one room a night`));
+  const summary = board.summary || {};
+  wrap.append(sectionHead('Bookings', `${summary.rank || 'Career'} · night ${board.day}`));
+  wrap.appendChild(
+    h(
+      'div',
+      { class: 'w-booking-dash' },
+      dashStat('Reputation', summary.reputation ?? '—'),
+      dashStat('Played', summary.played ?? 0),
+      dashStat('Booked', summary.booked ?? 0),
+      dashStat('Missed', summary.missed ?? 0),
+    ),
+  );
   if (board.reliability) {
     wrap.appendChild(h('p', { class: 'w-phone-sub w-career-blocked', text: board.reliability }));
   }
@@ -638,93 +812,41 @@ function renderBookings({ data, act, nav }) {
     wrap.appendChild(h('p', { class: 'w-phone-sub w-career-leverage', text: 'One offer is booked. Get to the room and play it before the night ends.' }));
   }
 
-  (board.groups || []).forEach((group) => {
-    if (group.state === 'locked' || !group.offer) {
-      wrap.appendChild(
-        h(
-          'div',
-          { class: 'w-phone-card w-booking-card locked' },
-          h('div', { class: 'w-booking-head' }, h('strong', { text: group.venueName }), h('span', { class: 'w-booking-badge', text: 'Locked' })),
-          group.blurb ? h('span', { class: 'w-phone-sub', text: group.blurb }) : null,
-          h('p', { class: 'w-booking-line', text: group.reason || 'No offer today.' }),
-        ),
-      );
-      return;
-    }
-    const offer = group.offer;
-    wrap.appendChild(
-      h(
-        'div',
-        { class: `w-phone-card w-booking-card ${offer.status}` },
-        h(
-          'div',
-          { class: 'w-booking-head' },
-          h('strong', { text: group.venueName }),
-          h('span', { class: `w-booking-badge ${offer.status}`, text: offer.statusLabel }),
-        ),
-        h('span', { class: 'w-phone-sub', text: `${offer.title} · ${offer.role}` }),
-        h('p', { class: 'w-booking-line', text: `${offer.npcName}: “${offer.npcLine}”` }),
-        h(
-          'div',
-          { class: 'w-phone-stats' },
-          phoneStat('Room', Number(offer.audience || 0).toLocaleString('en-US')),
-          phoneStat('Followers', offer.following ? `+${offer.following}` : '—'),
-        ),
-        h('span', { class: 'w-phone-sub', text: offer.payoutLabel }),
-        h('span', { class: 'w-phone-sub', text: `${offer.windowLabel} · ${offer.requirement}` }),
-        h(
-          'div',
-          { class: 'w-phone-actions' },
-          offer.status === 'received'
-            ? h('button', {
-                class: 'w-btn primary',
-                type: 'button',
-                text: offer.canAccept ? 'Accept' : board.playedToday ? 'Played tonight' : 'One room this time',
-                disabled: !offer.canAccept,
-                onclick: () => act('acceptBooking', { id: offer.id }),
-              })
-            : null,
-          offer.canPass
-            ? h('button', {
-                class: 'w-btn',
-                type: 'button',
-                text: 'Pass',
-                onclick: () => act('declineBooking', { id: offer.id }),
-              })
-            : null,
-          offer.canGo
-            ? h('button', {
-                class: 'w-btn primary',
-                type: 'button',
-                text: 'Go to venue',
-                onclick: () => nav(`venue:${offer.venueId}`),
-              })
-            : null,
-          offer.status === 'completed'
-            ? h('span', { class: 'w-phone-sub w-career-leverage', text: `Played · ${offer.successLine}` })
-            : null,
-          offer.status === 'failed'
-            ? h('span', { class: 'w-phone-sub w-career-blocked', text: `Missed · ${offer.failLine}` })
-            : null,
-          offer.status === 'declined'
-            ? h('span', { class: 'w-phone-sub', text: 'Passed. The room will offer another night.' })
-            : null,
-        ),
-      ),
-    );
-  });
+  if (board.lastReport) wrap.appendChild(bookingReportCard(board.lastReport));
 
-  wrap.appendChild(h('h4', { text: 'Recent board' }));
+  const groups = board.groups || [];
+  const offers = groups.filter((group) => group.state === 'offer' && group.offer);
+  const locked = groups.filter((group) => group.state !== 'offer' || !group.offer);
+
+  wrap.appendChild(h('h4', { class: 'w-booking-section', text: 'On the board' }));
+  if (!offers.length) wrap.appendChild(emptyNote('No rooms on the board tonight. The next board opens at 06:00.'));
+  offers.forEach((group) => wrap.appendChild(bookingOfferCard({ group, offer: group.offer, board, act, nav })));
+
+  if (locked.length) {
+    wrap.appendChild(h('h4', { class: 'w-booking-section', text: 'Closed rooms' }));
+    locked.forEach((group) => wrap.appendChild(bookingLockedCard({ group })));
+  }
+
+  wrap.appendChild(h('h4', { class: 'w-booking-section', text: 'Career record' }));
   if (!board.history?.length) {
     wrap.appendChild(emptyNote('No closed bookings yet. Accept a room, play it, and the board remembers.'));
   } else {
     const list = h('div', { class: 'w-phone-list bookings' });
     board.history.forEach((entry) => {
+      const followers = Number(entry.report?.followers) || 0;
       list.appendChild(
         h(
           'div',
           { class: `w-job-row ${entry.status}` },
-          h('span', {}, h('strong', { text: entry.title || entry.venueName }), h('span', { class: 'w-phone-sub', text: `${entry.venueName} · Day ${entry.day}` })),
+          h(
+            'span',
+            {},
+            h('strong', { text: entry.title || entry.venueName }),
+            h('span', {
+              class: 'w-phone-sub',
+              text: `${entry.venueName} · Night ${entry.day}${followers ? ` · +${followers.toLocaleString('en-US')} followers` : ''}`,
+            }),
+          ),
           h('em', { text: entry.statusLabel }),
         ),
       );

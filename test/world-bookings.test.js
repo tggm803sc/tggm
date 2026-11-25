@@ -83,6 +83,55 @@ test('accepting and playing a room records completion through the existing venue
   assert.equal(bookingBoard(completed.save, { day: 1, hour: 23 }).playedToday, true);
 });
 
+test('a played booking leaves a show report that explains what changed and what it opened', () => {
+  const refreshed = ensureBookings(baseSave(), { day: 1, hour: 23 });
+  const offer = groupFor(bookingBoard(refreshed.save, { day: 1, hour: 23 }), 'neon-room').offer;
+  const accepted = acceptBooking(refreshed.save, { id: offer.id, day: 1 });
+  const completed = completeBooking(accepted.save, {
+    venueId: 'neon-room',
+    action: 'set',
+    day: 1,
+    result: { cash: 180, reputation: 3, xp: 90 },
+  });
+
+  const report = bookingBoard(completed.save, { day: 1, hour: 23 }).lastReport;
+  assert.equal(report.venueId, 'neon-room');
+  assert.equal(report.room, offer.audience, 'the report shows the room that was on the contract');
+  assert.equal(report.followers, offer.following);
+  assert.deepEqual(
+    report.changes.map((change) => change.label),
+    ['Room', 'Cash', 'Reputation', 'Career XP', 'Followers'],
+  );
+  assert.equal(report.changes.find((change) => change.label === 'Cash').value, '$180');
+  assert.equal(report.changes.find((change) => change.label === 'Reputation').value, '+3');
+  assert.equal(report.opened[0].venueId, 'the-crown');
+  assert.match(report.opened[0].line, /room credit/i);
+  assert.equal(completed.save.profile.cash, accepted.save.profile.cash, 'the report does not pay again');
+  assert.equal(readBookings(completed.save).offers[0].report.opened[0].venueName, 'THE CROWN');
+});
+
+test('the Crown report takes its numbers from the settlement and shows the field gate', () => {
+  const save = baseSave({ career: { xp: 320 }, profile: { reputation: 40 }, flags: { 'crown-headliner': true } });
+  const refreshed = ensureBookings(save, { day: 2, hour: 23 });
+  const offer = groupFor(bookingBoard(refreshed.save, { day: 2, hour: 23 }), 'the-crown').offer;
+  const accepted = acceptBooking(refreshed.save, { id: offer.id, day: 2 });
+  const completed = completeBooking(accepted.save, {
+    venueId: 'the-crown',
+    action: 'perform',
+    day: 2,
+    result: { sold: 1208, cash: 19831, reputation: 12, careerXp: 140, following: 2184 },
+  });
+
+  const report = bookingBoard(completed.save, { day: 2, hour: 23 }).lastReport;
+  assert.equal(report.room, 1208);
+  assert.equal(report.followers, 2184, 'Crown followers are counted from the settlement, not added twice');
+  assert.equal(report.changes.find((change) => change.label === 'Cash').value, '$19,831');
+  assert.equal(report.changes.find((change) => change.label === 'Career XP').value, '+140');
+  assert.deepEqual(report.opened.map((room) => room.venueId), ['meridian-festival', 'the-crown']);
+  assert.match(report.opened[0].line, /headliner status opens the field gate/i);
+  assert.equal(readVenueState(completed.save, 'the-crown').following, 0, 'the venue keeps the settlement’s followers');
+});
+
 test('a set after midnight still belongs to the night it was booked for', () => {
   const day1 = ensureBookings(baseSave(), { day: 1, hour: 23 });
   const neon = groupFor(bookingBoard(day1.save, { day: 1, hour: 23 }), 'neon-room').offer;

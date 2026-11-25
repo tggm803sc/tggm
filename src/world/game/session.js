@@ -620,7 +620,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       }
       // The venue has already paid through its existing activity table. The
       // booking only records the commitment and its career consequence.
-      const booking = callbacks.onBookingComplete?.({ venueId, action, day: cityDay, hour: cityHour, success });
+      const booking = callbacks.onBookingComplete?.({ venueId, action, day: cityDay, hour: cityHour, success, result });
       if (booking?.save) {
         save = booking.save;
         hud.setSave(save);
@@ -853,6 +853,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       day: cityDay,
       hour: cityHour,
       success: true,
+      result: settled.result,
     });
     if (booking?.save) {
       save = booking.save;

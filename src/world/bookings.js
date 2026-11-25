@@ -214,6 +214,7 @@ function bookingContext(save, day) {
     day,
     flags,
     rankIndex: rank.index || 0,
+    rankName: rank.rank?.name || 'Off the ladder',
     careerXp: career.xp,
     reputation: Math.max(0, Number(save?.profile?.reputation) || 0),
     following,
@@ -559,7 +560,10 @@ export function declineBooking(save, { id, day, hour, at = Date.now() } = {}) {
  * the existing venue payout path after it has already paid cash, rep and XP.
  * Booking completion only adds followers, history and the NPC response.
  */
-export function completeBooking(save, { venueId, action, id, day, hour, success = true, at = Date.now() } = {}) {
+export function completeBooking(
+  save,
+  { venueId, action, id, day, hour, success = true, result = null, at = Date.now() } = {},
+) {
   const currentDay = bookingNight(day ?? save?.world?.day, hour ?? save?.world?.hour);
   const state = readBookings(save);
   if (!currentDay || state.day !== currentDay) return null;
@@ -618,11 +622,18 @@ export function completeBooking(save, { venueId, action, id, day, hour, success 
     },
     at,
   );
+  const report = bookingReport(completed, next, result, at);
+  const reported = { ...completed, report };
+  next = withBookings(
+    next,
+    { ...state, offers: state.offers.map((entry) => (entry.id === offer.id ? reported : entry)) },
+    at,
+  );
   next = bookingAlert(
     next,
     `${offer.npcName} · booking played`,
     `${offer.venueName} · ${offer.title}. ${offer.successLine}${
-      offer.following ? ` +${offer.following} followers` : ''
+      report.followers ? ` +${report.followers} followers` : ''
     }`,
     at,
   );
@@ -630,8 +641,76 @@ export function completeBooking(save, { venueId, action, id, day, hour, success 
     ok: true,
     status: 'completed',
     save: next,
-    offer: completed,
-    following: offer.following,
+    offer: reported,
+    following: report.followers,
+    report,
+  };
+}
+
+/** The rooms this night made reachable, with the rule that opened them. */
+function openedBy(offer, after) {
+  const flags = readFlags(after);
+  const opened = [];
+  if (offer.venueId === 'neon-room') {
+    opened.push({
+      venueId: 'the-crown',
+      venueName: 'THE CROWN',
+      line: 'A played room credit is your way onto Ivy’s board.',
+    });
+  }
+  if (offer.venueId === 'the-crown') {
+    opened.push({
+      venueId: 'meridian-festival',
+      venueName: 'MERIDIAN FESTIVAL',
+      line: flags['crown-headliner']
+        ? 'Headliner status opens the field gate.'
+        : 'A played Crown night opens the field gate.',
+    });
+    if (flags['crown-headliner']) {
+      opened.push({
+        venueId: 'the-crown',
+        venueName: 'THE CROWN',
+        line: 'Ivy moves the headline tier onto the next board.',
+      });
+    }
+  }
+  if (offer.venueId === 'meridian-festival' && flags['crown-headliner']) {
+    opened.push({
+      venueId: 'the-crown',
+      venueName: 'THE CROWN',
+      line: 'The field keeps the Crown headline tier open.',
+    });
+  }
+  return opened;
+}
+
+/**
+ * What the show changed and why the next room opened. Numbers come from the
+ * settlement or activity table that already paid, so the report never pays or
+ * counts anything a second time.
+ */
+function bookingReport(offer, after, result, at) {
+  const paid = result || {};
+  const room = Math.round(Number(paid.sold ?? offer.audience) || 0);
+  const followers = Math.round(Number(paid.following ?? offer.following) || 0);
+  return {
+    at,
+    day: offer.day,
+    venueId: offer.venueId,
+    venueName: offer.venueName,
+    title: offer.title,
+    role: offer.role,
+    line: offer.successLine,
+    room,
+    followers,
+    changes: [
+      { label: 'Room', value: room.toLocaleString('en-US') },
+      { label: 'Cash', value: `$${Math.round(Number(paid.cash) || 0).toLocaleString('en-US')}` },
+      { label: 'Reputation', value: `+${Math.round(Number(paid.reputation) || 0)}` },
+      { label: 'Career XP', value: `+${Math.round(Number(paid.careerXp ?? paid.xp) || 0)}` },
+      { label: 'Followers', value: followers ? `+${followers.toLocaleString('en-US')}` : '—' },
+    ],
+    opened: openedBy(offer, after),
   };
 }
 
@@ -687,6 +766,17 @@ export function bookingBoard(save, { day, hour } = {}) {
     activeId: active?.id || null,
     playedToday,
     groups,
+    summary: {
+      rank: ctx.rankName,
+      reputation: ctx.reputation,
+      played: [...state.history, ...offers].filter((entry) => entry.status === 'completed').length,
+      missed: [...state.history, ...offers].filter((entry) => entry.status === 'failed').length,
+      booked: offers.filter((entry) => entry.status === 'accepted').length,
+    },
+    lastReport:
+      [...offers, ...state.history]
+        .filter((entry) => entry.status === 'completed' && entry.report)
+        .sort((a, b) => (b.completedAt || b.closedAt || 0) - (a.completedAt || a.closedAt || 0))[0]?.report || null,
     history: state.history
       .slice()
       .reverse()

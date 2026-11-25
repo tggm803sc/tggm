@@ -389,8 +389,8 @@ function startGame(missionId, options = {}) {
         hud.setSave(RUNTIME.save);
         return RUNTIME.save;
       },
-      onBookingComplete: ({ venueId, action, day, hour, success }) => {
-        const result = completeBooking(RUNTIME.save, { venueId, action, day, hour, success });
+      onBookingComplete: ({ venueId, action, day, hour, success, result: activity }) => {
+        const result = completeBooking(RUNTIME.save, { venueId, action, day, hour, success, result: activity });
         if (!result?.save) return null;
         RUNTIME.save = result.save;
         persistSave();
