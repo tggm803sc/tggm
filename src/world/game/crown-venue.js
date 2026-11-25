@@ -10,6 +10,7 @@
  */
 import * as THREE from 'three';
 import { box, material, objectiveRing, signBoard } from './meshes.js';
+import { createCrowd } from './crowd-figures.js';
 
 const STONE = '#121418';
 const STONE_LIGHT = '#1c2026';
@@ -341,43 +342,26 @@ export function buildCrownExterior(building, { withPracticals = false } = {}) {
     group.add(cone);
   });
 
-  // Ticket queue: bodies and heads in two instanced meshes, so a queue of
-  // twelve costs two draw calls and still sways in the canopy light.
+  // Ticket queue: humanoid figures in four instanced meshes, so twelve people
+  // hold their place under the canopy light without a draw call each.
   const queueCount = 12;
-  const queueBody = new THREE.InstancedMesh(
-    new THREE.CylinderGeometry(0.16, 0.22, 0.92, 5),
-    new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.9 }),
-    queueCount,
-  );
-  const queueHead = new THREE.InstancedMesh(
-    new THREE.SphereGeometry(0.15, 6, 5),
-    new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.85 }),
-    queueCount,
-  );
-  queueBody.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-  queueHead.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-  const queueDummy = new THREE.Object3D();
+  const queueCrowd = createCrowd({
+    count: queueCount,
+    seed: 3,
+    coats: ['#4a2632', '#28333d', '#5c4730', '#2e2938', '#243a34'],
+  });
   const queueData = [];
-  const queueCoats = ['#4a2632', '#28333d', '#5c4730', '#2e2938', '#243a34'];
-  const queueSkins = ['#b9825d', '#8a5a3f', '#d9a47a', '#5e3c2b'];
   for (let i = 0; i < queueCount; i += 1) {
     const x = -26.8 + (i % 2) * 0.85;
     const z = 6.4 + i * 0.95;
-    queueData.push({ x, z, phase: i * 0.7, heading: Math.PI * 0.9 });
-    queueBody.setColorAt(i, new THREE.Color(queueCoats[i % queueCoats.length]));
-    queueHead.setColorAt(i, new THREE.Color(queueSkins[i % queueSkins.length]));
-    queueDummy.position.set(x, 0.48, z);
-    queueDummy.rotation.y = Math.PI * 0.9;
-    queueDummy.updateMatrix();
-    queueBody.setMatrixAt(i, queueDummy.matrix);
-    queueDummy.position.y = 1.04;
-    queueDummy.updateMatrix();
-    queueHead.setMatrixAt(i, queueDummy.matrix);
+    const heading = Math.PI * 0.9;
+    queueData.push({ x, z, phase: i * 0.7, heading });
+    queueCrowd.place(i, { x, z, heading });
   }
-  queueBody.frustumCulled = false;
-  queueHead.frustumCulled = false;
-  group.add(queueBody, queueHead);
-  animated.queue = { body: queueBody, head: queueHead, data: queueData, dummy: queueDummy };
+  queueCrowd.setVisible(queueCount);
+  queueCrowd.flush();
+  queueCrowd.addTo(group);
+  animated.queue = { crowd: queueCrowd, data: queueData };
 
   // Queue rope, podium and a lit board that names the night.
   [6.2, 18.2].forEach((z) => {
@@ -509,19 +493,17 @@ export function buildCrownExterior(building, { withPracticals = false } = {}) {
     animated.beacon.material.color.set(PINK).multiplyScalar(pulse);
     if (animated.marquee) animated.marquee.material.color.setScalar(reducedMotion ? 1 : 0.94 + Math.sin(time * 2.4) * 0.06);
     if (animated.queue && !reducedMotion) {
-      const { body, head, data, dummy } = animated.queue;
+      const { crowd, data } = animated.queue;
       data.forEach((person, index) => {
-        const sway = Math.sin(time * 0.8 + person.phase) * 0.035;
-        dummy.position.set(person.x, 0.48 + Math.abs(sway) * 0.3, person.z);
-        dummy.rotation.y = person.heading + sway;
-        dummy.updateMatrix();
-        body.setMatrixAt(index, dummy.matrix);
-        dummy.position.y = 1.04 + Math.abs(sway) * 0.3;
-        dummy.updateMatrix();
-        head.setMatrixAt(index, dummy.matrix);
+        const sway = Math.sin(time * 0.8 + person.phase) * 0.04;
+        crowd.place(index, {
+          x: person.x,
+          z: person.z,
+          heading: person.heading + sway,
+          lift: Math.abs(sway) * 0.14,
+        });
       });
-      body.instanceMatrix.needsUpdate = true;
-      head.instanceMatrix.needsUpdate = true;
+      crowd.flush();
     }
   }
 
@@ -804,26 +786,12 @@ export function buildCrownInterior(venue) {
   addLight(WARM, 170, [0, 7.2, 4]);
   addLight('#d9a24a', 90, [-17, 4, -1.4]);
 
-  // A living crowd. Two instanced meshes carry the bodies and heads, so the
-  // room can fill to 72 silhouettes without adding draw calls. The session
-  // sets the target attendance and energy; the builder does the animation.
+  // A living crowd. Four instanced meshes carry legs, torso, head and hair, so
+  // the room fills with human silhouettes without a draw call per person. The
+  // session sets attendance and energy; this builder does the animation.
   const CROWD_MAX = 72;
-  const crowdBody = new THREE.InstancedMesh(
-    new THREE.CylinderGeometry(0.15, 0.21, 0.9, 5),
-    new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.92 }),
-    CROWD_MAX,
-  );
-  const crowdHead = new THREE.InstancedMesh(
-    new THREE.SphereGeometry(0.16, 6, 5),
-    new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.88 }),
-    CROWD_MAX,
-  );
-  crowdBody.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-  crowdHead.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-  const crowdDummy = new THREE.Object3D();
+  const audience = createCrowd({ count: CROWD_MAX, seed: 7 });
   const crowdData = [];
-  const crowdCoats = ['#5a2c39', '#2c3b4a', '#6a4a2c', '#3a2d50', '#283b35', '#4a2424'];
-  const crowdSkins = ['#b9825d', '#8a5a3f', '#d9a47a', '#5e3c2b'];
   for (let i = 0; i < CROWD_MAX; i += 1) {
     let x;
     let z;
@@ -842,15 +810,13 @@ export function buildCrownInterior(venue) {
       z = -7.7 + Math.floor(col / 8) * 0.8;
     }
     const jitter = Math.sin(i * 17.13) * 0.28;
-    crowdData.push({ x: x + jitter, z: z + Math.cos(i * 7.7) * 0.2, phase: i * 0.6 });
-    crowdBody.setColorAt(i, new THREE.Color(crowdCoats[i % crowdCoats.length]));
-    crowdHead.setColorAt(i, new THREE.Color(crowdSkins[i % crowdSkins.length]));
+    const person = { x: x + jitter, z: z + Math.cos(i * 7.7) * 0.2, phase: i * 0.6 };
+    crowdData.push(person);
+    audience.place(i, { x: person.x, z: person.z, heading: Math.PI });
   }
-  crowdBody.frustumCulled = false;
-  crowdHead.frustumCulled = false;
-  crowdBody.count = 10;
-  crowdHead.count = 10;
-  root.add(crowdBody, crowdHead);
+  audience.setVisible(10);
+  audience.flush();
+  audience.addTo(root);
   const crowdLight = new THREE.PointLight(PINK, 60, 16, 2);
   crowdLight.position.set(0, 2.2, 1.5);
   root.add(crowdLight);
@@ -862,23 +828,20 @@ export function buildCrownInterior(venue) {
 
   function writeCrowd(time, reducedMotion) {
     const visible = Math.max(0, Math.min(CROWD_MAX, Math.round(crowdCurrent)));
-    crowdBody.count = visible;
-    crowdHead.count = visible;
+    audience.setVisible(visible);
     const energy = Math.max(0, Math.min(1, (showState.energy || 0) / 100));
     const bounce = reducedMotion ? 0 : showState.phase === 'playing' ? 0.05 + energy * 0.16 : 0.02 + energy * 0.03;
     for (let i = 0; i < visible; i += 1) {
       const person = crowdData[i];
       const lift = Math.abs(Math.sin(time * (2.6 + energy * 3.2) + person.phase)) * bounce;
-      crowdDummy.position.set(person.x, 0.48 + lift, person.z);
-      crowdDummy.rotation.y = Math.PI + Math.sin(time * 1.2 + person.phase) * 0.14;
-      crowdDummy.updateMatrix();
-      crowdBody.setMatrixAt(i, crowdDummy.matrix);
-      crowdDummy.position.y = 1.04 + lift;
-      crowdDummy.updateMatrix();
-      crowdHead.setMatrixAt(i, crowdDummy.matrix);
+      audience.place(i, {
+        x: person.x,
+        z: person.z,
+        heading: Math.PI + Math.sin(time * 1.2 + person.phase) * 0.14,
+        lift,
+      });
     }
-    crowdBody.instanceMatrix.needsUpdate = true;
-    crowdHead.instanceMatrix.needsUpdate = true;
+    audience.flush();
   }
   writeCrowd(0, false);
 

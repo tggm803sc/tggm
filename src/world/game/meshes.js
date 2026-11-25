@@ -304,16 +304,18 @@ export function makeAvatar(avatarConfig, { scale = 1, simple = false } = {}) {
   const height = palette.height * scale;
   const build = palette.build;
   if (simple) return simpleAvatar(palette, height, build, group);
-  const skin = material(palette.skin.color, { roughness: 0.82 });
-  const top = material(palette.outfit.top, { roughness: 0.78 });
-  const bottom = material(palette.outfit.bottom, { roughness: 0.8 });
-  const shoes = material(palette.outfit.shoes, { roughness: 0.65 });
-  const hairMat = material(palette.hairColor.color, { roughness: 0.9 });
+  const skin = material(palette.skin.color, { roughness: 0.66, metalness: 0.02 });
+  const top = material(palette.outfit.top, { roughness: 0.86 });
+  const bottom = material(palette.outfit.bottom, { roughness: 0.88 });
+  const shoes = material(palette.outfit.shoes, { roughness: 0.6, metalness: 0.08 });
+  const hairMat = material(palette.hairColor.color, { roughness: 0.95 });
   const accentMat = material(palette.outfit.accent || palette.accent, { emissive: palette.outfit.accent || palette.accent, emissiveIntensity: 0.35 });
 
-  const legLength = height * 0.46;
-  const torsoLength = height * 0.3;
-  const shoulder = 0.42 * build;
+  // Longer legs and a slightly narrower shoulder line keep the rig from
+  // reading as a squat block at the over-shoulder camera.
+  const legLength = height * 0.48;
+  const torsoLength = height * 0.29;
+  const shoulder = 0.4 * build;
   const hip = 0.18 * build;
 
   const root = new THREE.Group();
@@ -348,8 +350,8 @@ export function makeAvatar(avatarConfig, { scale = 1, simple = false } = {}) {
   const zip = box(0.03, torsoLength * 0.82, 0.02, material('#20242a', { metalness: 0.45 }), [0, legLength + torsoLength * 0.5, 0.135 * build]);
   const belt = box(shoulder * 1.74, 0.085, 0.3 * build, material('#1a1b1f', { roughness: 0.55, metalness: 0.25 }), [0, legLength + 0.15, 0]);
   const shoulderCaps = [-1, 1].map((side) => {
-    const cap = new THREE.Mesh(new THREE.SphereGeometry(0.105 * build, 10, 8), top);
-    cap.position.set(side * (shoulder + 0.1), legLength + torsoLength - 0.08, 0);
+    const cap = new THREE.Mesh(new THREE.SphereGeometry(0.095 * build, 10, 8), top);
+    cap.position.set(side * (shoulder + 0.075), legLength + torsoLength - 0.08, 0);
     return cap;
   });
   const torsoGroup = new THREE.Group();
@@ -362,13 +364,13 @@ export function makeAvatar(avatarConfig, { scale = 1, simple = false } = {}) {
   const arms = [];
   [-1, 1].forEach((side) => {
     const pivot = new THREE.Group();
-    pivot.position.set(side * (shoulder + 0.1), legLength + torsoLength - 0.08, 0);
-    const upper = new THREE.Mesh(new THREE.CapsuleGeometry(0.075 * build, torsoLength * 0.36, 4, 8), top);
+    pivot.position.set(side * (shoulder + 0.075), legLength + torsoLength - 0.08, 0);
+    const upper = new THREE.Mesh(new THREE.CapsuleGeometry(0.064 * build, torsoLength * 0.36, 4, 8), top);
     upper.position.set(0, -torsoLength * 0.26, 0);
-    const fore = new THREE.Mesh(new THREE.CapsuleGeometry(0.064 * build, torsoLength * 0.3, 4, 8), skin);
+    const fore = new THREE.Mesh(new THREE.CapsuleGeometry(0.056 * build, torsoLength * 0.3, 4, 8), skin);
     fore.position.set(0, -torsoLength * 0.68, 0);
-    const cuff = box(0.145 * build, 0.06, 0.15 * build, accentMat, [0, -torsoLength * 0.52, 0]);
-    const hand = new THREE.Mesh(new THREE.SphereGeometry(0.092 * build, 10, 10), skin);
+    const cuff = box(0.13 * build, 0.05, 0.135 * build, accentMat, [0, -torsoLength * 0.52, 0]);
+    const hand = new THREE.Mesh(new THREE.SphereGeometry(0.082 * build, 10, 10), skin);
     hand.scale.set(0.9, 1.1, 0.75);
     hand.position.set(0, -torsoLength * 0.92, 0);
     pivot.add(upper, fore, cuff, hand);
