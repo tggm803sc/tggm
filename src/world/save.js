@@ -116,17 +116,41 @@ export function validateSave(save) {
   return { ok: errors.length === 0, errors };
 }
 
-/** Insert or replace a save slot and persist the list. */
-export function writeSave(save, storage = defaultStorage()) {
+/** The per-slot write counter a save was last stamped with. */
+function revisionOf(save) {
+  return Math.max(0, Number(save?.revision) || 0);
+}
+
+/**
+ * Insert or replace a save slot and persist the list.
+ *
+ * Every write stamps a per-slot revision. A write carrying an older revision
+ * than the slot already holds is refused: it comes from a tab that loaded the
+ * career before another tab saved newer progress, and writing it would roll
+ * the career back. `force` is only for deliberate replacements, such as a new
+ * career taking over slot-1.
+ */
+export function writeSave(save, storage = defaultStorage(), { force = false } = {}) {
   const check = validateSave(save);
   if (!check.ok) return { ok: false, message: check.errors.join(' ') };
   const current = readSaveSlots(storage);
+  const stored = current.saves.find((slot) => slot.slot === save.slot);
+  const storedRevision = revisionOf(stored);
+  if (!force && storedRevision > revisionOf(save)) {
+    return {
+      ok: false,
+      stale: true,
+      message: 'Another tab saved newer progress for this career. Reload to continue it.',
+    };
+  }
+  const revision = storedRevision + 1;
+  const modified = Date.now();
   const slots = current.saves.filter((slot) => slot.slot !== save.slot);
-  slots.push({ ...save, modified: Date.now() });
+  slots.push({ ...save, revision, modified });
   slots.sort((a, b) => (a.slot < b.slot ? -1 : 1));
   try {
     storage.setItem(SAVE_KEY, JSON.stringify({ format: SAVE_FORMAT, version: SAVE_VERSION, slots: slots.slice(0, SLOT_LIMIT) }));
-    return { ok: true, save, message: 'Career saved.' };
+    return { ok: true, save: { ...save, revision, modified }, message: 'Career saved.' };
   } catch (error) {
     return { ok: false, message: `Could not save career: ${error.message}` };
   }

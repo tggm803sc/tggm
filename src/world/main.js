@@ -92,12 +92,28 @@ const RUNTIME = {
   agencyBusy: false,
   agencyRun: createRunController(),
   lastMission: 'm1-01-deadline-gate-9',
+  staleWarned: false,
 };
 
-function persistSave() {
+function persistSave({ force = false } = {}) {
   if (!RUNTIME.save) return { ok: false };
-  const result = writeSave(RUNTIME.save);
-  if (!result.ok) console.warn('[TGG World] save failed', result.message);
+  const result = writeSave(RUNTIME.save, undefined, { force });
+  if (result.ok) {
+    // Adopt the slot's revision in place so this tab's next write is not stale
+    // and the save object every open panel holds stays current.
+    RUNTIME.save.revision = result.save.revision;
+    RUNTIME.staleWarned = false;
+    return result;
+  }
+  if (!result.stale) {
+    console.warn('[TGG World] save failed', result.message);
+    return result;
+  }
+  if (!RUNTIME.staleWarned) {
+    RUNTIME.staleWarned = true;
+    console.warn('[TGG World] save refused: this tab holds older progress', result.message);
+    RUNTIME.hud?.showToast?.(result.message, 5);
+  }
   return result;
 }
 
@@ -189,7 +205,8 @@ function showCreation() {
         return;
       }
       RUNTIME.save = created.save;
-      persistSave();
+      // Starting this career is a confirmed replacement of slot-1, not a stale write.
+      persistSave({ force: true });
       startGame('m1-01-deadline-gate-9');
     },
   });
@@ -1257,7 +1274,12 @@ window.addEventListener('resize', () => {
 
 window.addEventListener('beforeunload', () => {
   try {
-    if (RUNTIME.save) writeSave(RUNTIME.save);
+    if (RUNTIME.save) {
+      // Never force here: an unload is exactly where a stale tab used to
+      // overwrite newer progress, so the revision guard is the last word.
+      const result = writeSave(RUNTIME.save);
+      if (!result.ok) console.warn('[TGG World] unload save skipped', result.message);
+    }
     if (RUNTIME.project) saveWorldProject(RUNTIME.project);
   } catch {
     // storage can be blocked

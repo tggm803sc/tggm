@@ -83,6 +83,43 @@ test('deleting one career leaves the other slot untouched', () => {
   assert.deepEqual(readSaveSlots(storage).errors, []);
 });
 
+test('a stale tab cannot overwrite newer progress in slot-1', () => {
+  const storage = memoryStore();
+  const loaded = career('producer', 'Buffy', 'slot-1');
+  assert.ok(writeSave(loaded, storage).ok);
+  assert.equal(loadSave('slot-1', storage).save.revision, 1, 'the first write stamps revision 1');
+  const staleTab = { ...loaded };
+
+  const newer = loadSave('slot-1', storage).save;
+  const paid = { ...newer, profile: { ...newer.profile, cash: 3000 } };
+  assert.ok(writeSave(paid, storage).ok);
+  assert.equal(loadSave('slot-1', storage).save.revision, 2);
+
+  const refused = writeSave(staleTab, storage);
+  assert.equal(refused.ok, false);
+  assert.equal(refused.stale, true);
+  assert.equal(loadSave('slot-1', storage).save.profile.cash, 3000, 'the newer career is intact');
+  assert.equal(readSaveSlots(storage).saves.length, 1, 'the stale write changed no slot');
+
+  // Starting a new career over slot-1 is deliberate, not a stale write.
+  const replacement = { ...staleTab, profile: { ...staleTab.profile, cash: 4000 } };
+  assert.ok(writeSave(replacement, storage, { force: true }).ok);
+  const after = loadSave('slot-1', storage).save;
+  assert.equal(after.profile.cash, 4000);
+  assert.equal(after.revision, 3);
+});
+
+test('a rewritten save keeps writing after its own write', () => {
+  const storage = memoryStore();
+  const save = career('producer', 'Buffy', 'slot-1');
+  const first = writeSave(save, storage);
+  assert.ok(first.ok);
+  save.revision = first.save.revision;
+  const second = writeSave({ ...save, profile: { ...save.profile, cash: 2000 } }, storage);
+  assert.ok(second.ok, 'the tab’s own earlier save is not stale');
+  assert.equal(loadSave('slot-1', storage).save.profile.cash, 2000);
+});
+
 test('the save file keeps at most SLOT_LIMIT careers and never drops the first slots', () => {
   const storage = memoryStore();
   const slots = ['slot-1', 'slot-2', 'slot-3', 'slot-4'].map((slot, index) =>
