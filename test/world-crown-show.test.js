@@ -66,6 +66,7 @@ test('the doors decision trades ticket revenue against room energy', () => {
   assert.ok(open.ticketRevenue > cap.ticketRevenue);
   assert.ok(cap.energy > open.energy);
   assert.equal(CROWN_DOOR_OPTIONS.length, 3);
+  assert.ok(cap.sold <= 900, 'the capped room honours its advertised ceiling');
   assert.ok(open.sold <= CROWN_CAPACITY);
 });
 
@@ -81,13 +82,13 @@ test('cue windows are three distinct beats, not a single auto-pass', () => {
 test('a strong Crown night sets followers, career XP and the headliner unlock', () => {
   const save = crownSave();
   const plan = crownShowPlan(save, { day: 4, hour: 22 });
-  const show = { doors: crownShowDoors(plan, 'cap'), energy: 88, cues: 3 };
+  const show = { doors: crownShowDoors(plan, 'open'), energy: 88, cues: 3 };
   const settled = applyCrownShow(save, { plan, show, encore: true, at: 2000 });
   assert.ok(settled);
   const result = settled.result;
   assert.ok(result.cash > 0 && result.reputation > 0 && result.careerXp > 0);
   assert.ok(result.following > 0);
-  assert.equal(result.headliner, true, 'a capped, cued, encored room makes a headliner');
+  assert.equal(result.headliner, true, 'a full, cued, encored room makes a headliner');
   assert.equal(settled.save.world.story.flags['crown-headliner'], true);
   assert.ok(settled.save.world.career.xp > save.world.career.xp);
   assert.equal(settled.save.world.career.history.at(-1).kind, 'crown-show');

@@ -78,6 +78,7 @@ export const CROWN_DOOR_OPTIONS = [
     id: 'cap',
     label: 'Cap the room at 900',
     fill: 0.62,
+    limit: 900,
     energy: 82,
     reputation: 1,
     quality: 1.28,
@@ -148,7 +149,7 @@ function crownDoorStrategy(id) {
  */
 export function crownShowDoors(plan, strategyId = 'open') {
   const strategy = crownDoorStrategy(strategyId);
-  const sold = Math.min(plan.capacity, Math.round(plan.demand * strategy.fill));
+  const sold = Math.min(plan.capacity, strategy.limit ?? plan.capacity, Math.round(plan.demand * strategy.fill));
   const ticketRevenue = sold * plan.price;
   return {
     strategy,
