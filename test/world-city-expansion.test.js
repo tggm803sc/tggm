@@ -137,11 +137,10 @@ test('static prop batching preserves placement and skips runtime-owned meshes', 
   const textured = new THREE.Mesh(new THREE.PlaneGeometry(2, 1), new THREE.MeshBasicMaterial({ map: new THREE.Texture() }));
   root.add(left, right, protectedProp, road, textured);
 
-  const result = mergeStaticProps(root, { skip: [protectedProp], skipMaterials: new Set([roadMaterial]) });
+  mergeStaticProps(root, { skip: [protectedProp], skipMaterials: new Set([roadMaterial]) });
 
-  assert.equal(result.batches, 1, 'the two matching trims become one draw call');
-  assert.equal(result.sources, 2);
   const batchGroup = root.children.find((child) => child.name === 'static-props');
+  assert.equal(batchGroup?.children.length, 1, 'the two matching trims become one draw call');
   const batch = batchGroup?.children.find((child) => child.name === 'static-batch');
   assert.ok(batch, 'a batch was added');
   assert.equal(left.parent, null, 'a merged source leaves the scene');

@@ -241,7 +241,6 @@ export function mergeStaticProps(root, { skip = [], skipMaterials = new Set() } 
     merged.add(batch);
   });
   root.add(merged);
-  return { batches: merged.children.length, sources: [...batches.values()].reduce((sum, entry) => sum + entry.meshes.length, 0) };
 }
 
 function streetlight({ x, z, face = 0 }, withLight = false) {

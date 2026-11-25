@@ -2536,6 +2536,20 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
           rainAmbience: audio.rainLevel ?? 0,
         },
         perf: engine.stats,
+        // QA: lens mesh count and every lens colour, so a phase change can be
+        // checked against the materials the renderer is actually using.
+        signalLenses: (sceneInfo?.traffic?.signals || []).map((head) => {
+          const light = head.userData?.trafficLight || {};
+          const hex = (key) => `#${light.materials?.[key]?.color?.getHexString?.() || '000000'}`;
+          return {
+            id: light.intersectionId || null,
+            axis: light.axis || null,
+            lenses: head.children.filter((child) => child.geometry?.type === 'CircleGeometry').length,
+            red: hex('red'),
+            amber: hex('amber'),
+            green: hex('green'),
+          };
+        }),
         citizens: traffic?.snapshot?.().slice(0, 6) || null,
         markers: sceneInfo?.map?.markers?.length || 0,
         npcs: npcs.length,
