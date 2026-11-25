@@ -126,9 +126,9 @@ test('static prop batching preserves placement and skips runtime-owned meshes', 
   const root = new THREE.Group();
   const trim = new THREE.MeshStandardMaterial({ color: '#6c4a3d', roughness: 0.85, metalness: 0.12 });
   const left = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), trim);
-  left.position.set(-2, 0.5, 0);
+  left.position.set(10, 0.5, 0);
   const right = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), trim);
-  right.position.set(2, 0.5, 0);
+  right.position.set(14, 0.5, 0);
   right.rotation.y = Math.PI / 2;
   const protectedProp = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), trim);
   protectedProp.position.set(0, 4, 0);
@@ -146,12 +146,37 @@ test('static prop batching preserves placement and skips runtime-owned meshes', 
   assert.equal(left.parent, null, 'a merged source leaves the scene');
   assert.equal(right.parent, null, 'a merged source leaves the scene');
   batch.geometry.computeBoundingBox();
-  assert.ok(batch.geometry.boundingBox.min.x <= -2.49, 'the baked world position survives');
-  assert.ok(batch.geometry.boundingBox.max.x >= 2.49, 'the baked world position survives');
+  assert.ok(batch.geometry.boundingBox.min.x <= 9.51, 'the baked world position survives');
+  assert.ok(batch.geometry.boundingBox.max.x >= 14.49, 'the baked world position survives');
   assert.ok(batch.geometry.boundingBox.max.y <= 1.01, 'the baked height survives');
   assert.equal(protectedProp.parent, root, 'a skipped mesh is untouched');
   assert.equal(road.parent, root, 'a runtime-owned material is untouched');
   assert.equal(textured.parent, root, 'a textured mesh is untouched');
+});
+
+test('static props merge inside spatial chunks instead of across the map', () => {
+  const root = new THREE.Group();
+  const trim = new THREE.MeshStandardMaterial({ color: '#5a5044', roughness: 0.85, metalness: 0.12 });
+  const at = (x, z = 0) => {
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), trim);
+    mesh.position.set(x, 0.5, z);
+    return mesh;
+  };
+  const near = [at(0), at(2)];
+  const far = [at(200), at(202)];
+  root.add(...near, ...far);
+
+  mergeStaticProps(root, { chunkSize: 80 });
+
+  const batchGroup = root.children.find((child) => child.name === 'static-props');
+  assert.equal(batchGroup?.children.length, 2, 'each populated chunk becomes its own batch');
+  const bounds = batchGroup.children.map((batch) => {
+    batch.geometry.computeBoundingBox();
+    return batch.geometry.boundingBox;
+  });
+  assert.ok(bounds.some((box) => box.max.x < 80), 'the near chunk stays local');
+  assert.ok(bounds.some((box) => box.min.x > 160), 'the far chunk stays local');
+  assert.equal(bounds.filter((box) => box.min.x < 80 && box.max.x > 160).length, 0, 'no batch spans the map');
 });
 
 test('road paint merges by material without moving a single marking', () => {

@@ -198,23 +198,28 @@ function staticBatchKey(mesh) {
 }
 
 /**
- * Batch repeated static props by material signature.
+ * Batch repeated static props by material signature and spatial chunk.
  *
  * Midtown is draw-call bound, and every trim, pole, wheel and rooftop unit was
  * its own draw call. Transforms are baked into cloned geometry, so placement is
- * unchanged. Anything with its own texture (facades, storefronts, signs, sky),
- * anything transparent, and anything owned at runtime (roads for wetness,
- * signal lenses, objective rings) is left alone.
+ * unchanged. Batches are split by chunk so a merged mesh keeps a local bounding
+ * box and still frustum-culls when its block is off screen. Anything with its
+ * own texture (facades, storefronts, signs, sky), anything transparent, and
+ * anything owned at runtime (roads for wetness, signal lenses, objective rings)
+ * is left alone.
  */
-export function mergeStaticProps(root, { skip = [], skipMaterials = new Set() } = {}) {
+export function mergeStaticProps(root, { skip = [], skipMaterials = new Set(), chunkSize = 160 } = {}) {
   const protectedNodes = new Set();
   skip.forEach((object) => object?.traverse?.((node) => protectedNodes.add(node)));
 
   const batches = new Map();
   root.traverse((mesh) => {
     if (!mesh.isMesh || protectedNodes.has(mesh) || skipMaterials.has(mesh.material)) return;
-    const key = staticBatchKey(mesh);
-    if (!key) return;
+    const signature = staticBatchKey(mesh);
+    if (!signature) return;
+    mesh.updateWorldMatrix(true, false);
+    const { elements } = mesh.matrixWorld;
+    const key = `${signature}@${Math.floor(elements[12] / chunkSize)}:${Math.floor(elements[14] / chunkSize)}`;
     if (!batches.has(key)) batches.set(key, { material: mesh.material, meshes: [] });
     batches.get(key).meshes.push(mesh);
   });
