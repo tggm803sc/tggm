@@ -496,13 +496,19 @@ export const INTERSECTIONS = [
 export function collidersFromBuildings(buildings = DISTRICT_BUILDINGS) {
   return buildings
     .filter((building) => building.style !== 'lot')
-    .map((building) => ({
-      minX: building.x - building.w / 2 - 0.3,
-      maxX: building.x + building.w / 2 + 0.3,
-      minZ: building.z - building.d / 2 - 0.3,
-      maxZ: building.z + building.d / 2 + 0.3,
-      tag: building.id,
-    }));
+    .map((building) => {
+      // Shopfront bays project 0.5 m past the facade on both long faces, so the
+      // solid volume grows with them; otherwise the player and van walk through
+      // the piers and glass.
+      const shopfront = building.storefront ? 0.55 : 0;
+      return {
+        minX: building.x - building.w / 2 - 0.3,
+        maxX: building.x + building.w / 2 + 0.3,
+        minZ: building.z - building.d / 2 - 0.3 - shopfront,
+        maxZ: building.z + building.d / 2 + 0.3 + shopfront,
+        tag: building.id,
+      };
+    });
 }
 
 export function collidersFromCars(cars = PARKED_CARS) {
@@ -607,8 +613,10 @@ export function buildDistrictMap() {
   };
 }
 
-/** Spawn on the Studio 808 curb, facing the avenue. */
+/** Spawn on the Studio 808 curb, facing the avenue. Mission scenes use this. */
 export const DISTRICT_SPAWN = { x: -44, z: -105, heading: Math.PI / 2 };
+/** Free roam opens under the Midtown gateway, looking up the lit avenue. */
+export const DISTRICT_FREE_ROAM_SPAWN = { x: 0, z: -98, heading: 0 };
 export const DISTRICT_VAN_SPAWN = { x: -38, z: -96.5, heading: Math.PI / 2 };
 
 /** Objective anchor points used by mission 3. */

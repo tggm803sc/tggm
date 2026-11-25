@@ -11,6 +11,7 @@ import { box, material, objectiveRing, signBoard } from './meshes.js';
 import {
   DISTRICT_BUILDINGS,
   DISTRICT_BOUNDS,
+  DISTRICT_FREE_ROAM_SPAWN,
   DISTRICT_LANDMARKS,
   DISTRICT_NPCS,
   DISTRICT_ROADS,
@@ -1017,6 +1018,7 @@ export function buildDistrict({ settings = { propDensity: 1 } } = {}) {
     landmarks: DISTRICT_LANDMARKS,
     rings: { venue: venueRing, booth: boothRing },
     spawn: DISTRICT_SPAWN,
+    freeRoamSpawn: DISTRICT_FREE_ROAM_SPAWN,
     vanSpawn: DISTRICT_VAN_SPAWN,
     triggers: DISTRICT_TRIGGERS,
     bounds: DISTRICT_BOUNDS,

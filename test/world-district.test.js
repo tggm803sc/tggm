@@ -11,6 +11,7 @@ import assert from 'node:assert/strict';
 import {
   DISTRICT_BOUNDS,
   DISTRICT_BUILDINGS,
+  DISTRICT_FREE_ROAM_SPAWN,
   DISTRICT_LANDMARKS,
   DISTRICT_ROADS,
   DISTRICT_SPAWN,
@@ -21,6 +22,7 @@ import {
   STREETLIGHTS,
   TRAFFIC_LANES,
   buildDistrictMap,
+  collidersFromBuildings,
   districtColliders,
   loopLength,
   nearestLandmark,
@@ -64,6 +66,19 @@ test('the district has a real street grid, four discoverable places and a safe s
   });
 
   assert.equal(pointInCollider(DISTRICT_SPAWN, colliders), false, 'player spawn is not inside a building');
+  assert.equal(pointInCollider(DISTRICT_FREE_ROAM_SPAWN, colliders), false, 'the gateway opening is walkable');
+
+  // A projecting shopfront bay is solid to the player and the van.
+  const shopColliders = collidersFromBuildings([
+    { id: 'shop', x: 0, z: 0, w: 10, d: 10, height: 12, style: 'brick', storefront: true },
+    { id: 'plain', x: 40, z: 0, w: 10, d: 10, height: 12, style: 'warehouse', storefront: false },
+  ]);
+  const shop = shopColliders.find((box) => box.tag === 'shop');
+  const plain = shopColliders.find((box) => box.tag === 'plain');
+  assert.equal(shop.maxZ, 5 + 0.3 + 0.55, 'the shopfront collider clears the bay piers');
+  assert.equal(shop.minZ, -5 - 0.3 - 0.55, 'both long faces project');
+  assert.equal(pointInCollider({ x: 0, z: 5.4 }, shopColliders), true, 'the bay face is solid');
+  assert.equal(plain.maxZ, 5 + 0.3, 'a plain facade keeps its footprint');
   assert.equal(pointInCollider(DISTRICT_VAN_SPAWN, colliders), false, 'van spawn is not inside a building');
 
   // Every road and building sits inside the playable bounds.

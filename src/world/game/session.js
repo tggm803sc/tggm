@@ -217,7 +217,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     playerMesh = null;
   }
 
-  function spawnPlayer(config) {
+  function spawnPlayer(config, start = null) {
     playerMesh = makeAvatar(config, { scale: 1 });
     playerMesh.traverse((node) => {
       if (node.isMesh) {
@@ -225,7 +225,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       }
     });
     engine.scene.add(playerMesh);
-    player = { x: sceneInfo.spawn.x, z: sceneInfo.spawn.z, heading: sceneInfo.spawn.heading, speed: 0 };
+    const point = start || sceneInfo.spawn;
+    player = { x: point.x, z: point.z, heading: point.heading, speed: 0 };
     footYaw = player.heading;
     playerMesh.position.set(player.x, 0, player.z);
     playerMesh.rotation.y = player.heading;
@@ -357,6 +358,12 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     orbitYaw = framing.yaw;
     orbitPitch = framing.pitch;
     cameraDistance = framing.distance;
+    if (freeRoam && sceneId === 'scene-district') {
+      // Open on the gateway vista so the detailed street frontage is the first
+      // thing the player sees; mission framing is unchanged.
+      orbitPitch = 0.08;
+      cameraDistance = engine.profile === 'pc' ? 9.6 : 7.2;
+    }
 
     attachScene(sceneId);
     // The mission is known before the room is populated: a booked room staffs
@@ -365,7 +372,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     currentMissionId = freeRoam ? null : missionId;
     if (sceneInfo.vanSpawn) spawnVan(sceneInfo.vanSpawn);
 
-    spawnPlayer(save.profile.avatar);
+    spawnPlayer(save.profile.avatar, freeRoam ? sceneInfo.freeRoamSpawn : null);
     spawnNpcs();
     // A Day 4 mission starts inside its venue; the street is where stepping
     // out returns you, and the run survives because swapScene keeps it.
