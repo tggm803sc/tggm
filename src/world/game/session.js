@@ -26,7 +26,7 @@ import {
 } from '../venues.js';
 import { careerCard, careerLabel, careerTrack, careerWork, sideWork } from '../careers.js';
 import { careerLoopView } from '../career-loops.js';
-import { bookingBoard } from '../bookings.js';
+import { bookingBoard, districtEvents } from '../bookings.js';
 import { activeVehicleId } from '../garage.js';
 import {
   QUICK_REPLIES,
@@ -457,7 +457,12 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     } else if (sceneId === 'scene-studio') {
       sceneInfo = buildStudio({ settings: engine.settings });
     } else if (sceneId === 'scene-district') {
-      sceneInfo = buildDistrict({ settings: engine.settings });
+      // The street knows what is booked tonight: the district places a queue,
+      // marquee and one practical at each booked venue's door.
+      sceneInfo = buildDistrict({
+        settings: engine.settings,
+        events: districtEvents(save, { day: cityDay, hour: cityHour }),
+      });
     } else {
       sceneInfo = buildAirport({ settings: engine.settings });
     }

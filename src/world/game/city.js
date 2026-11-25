@@ -9,6 +9,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { box, material, objectiveRing } from './meshes.js';
 import { buildCrownExterior } from './crown-venue.js';
+import { createCrowd } from './crowd-figures.js';
 import {
   buildFacadeBatches,
   buildShopfrontBatch,
@@ -1135,7 +1136,7 @@ function steamPlumes(points) {
   });
 }
 
-export function buildDistrict({ settings = { propDensity: 1 } } = {}) {
+export function buildDistrict({ settings = { propDensity: 1 }, events = [] } = {}) {
   const root = new THREE.Group();
   root.name = 'scene-district';
   const density = settings.propDensity ?? 1;
@@ -1453,6 +1454,57 @@ export function buildDistrict({ settings = { propDensity: 1 } } = {}) {
       });
     }
   }
+
+
+  // Tonight's bookings reach the street. A lit marquee over the door, a queue
+  // on the pavement and one practical pulling the eye down the block. The
+  // figures are the same instanced crowd the rooms use; the sign reuses the
+  // district atlas. Traffic and pedestrian routes are untouched.
+  (events || []).forEach((event, index) => {
+    const entrance = event.entrance;
+    if (!entrance) return;
+    const onXFace = Math.abs(entrance.x) >= Math.abs(entrance.z);
+    const outward = onXFace ? -Math.sign(entrance.x || 1) : -1;
+    const board = signs.board(event.venueName, event.label, {
+      width: 8.6,
+      height: 1.9,
+      color: '#ffd9a8',
+      background: '#0b0c10',
+    });
+    board.position.set(
+      entrance.x + (onXFace ? outward * 0.4 : 0),
+      6.2,
+      entrance.z + (onXFace ? 0 : outward * 0.4),
+    );
+    board.rotation.y = onXFace ? (outward > 0 ? Math.PI / 2 : -Math.PI / 2) : outward > 0 ? 0 : Math.PI;
+    root.add(board);
+
+    const count = 10;
+    const queue = createCrowd({
+      count,
+      seed: 11 + index,
+      coats: ['#2a2338', '#3d2a2f', '#222c33', '#40332a'],
+    });
+    for (let i = 0; i < count; i += 1) {
+      const along = (i - (count - 1) / 2) * 0.95;
+      const x = entrance.x + (onXFace ? outward * 2.3 : along);
+      const z = entrance.z + (onXFace ? along : outward * 2.3);
+      queue.place(i, { x, z, heading: Math.atan2(entrance.x - x, entrance.z - z) });
+    }
+    queue.setVisible(count);
+    queue.flush();
+    queue.addTo(root);
+
+    if (withPracticals && index < 1) {
+      const light = new THREE.PointLight('#ffb27a', 90, 18, 2);
+      light.position.set(
+        entrance.x + (onXFace ? outward * 3 : 0),
+        4.2,
+        entrance.z + (onXFace ? 0 : outward * 3),
+      );
+      root.add(light);
+    }
+  });
 
   return {
     root,

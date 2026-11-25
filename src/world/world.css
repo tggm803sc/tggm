@@ -3923,6 +3923,19 @@ body[data-world-display="tv"] .w-hud {
   color: var(--muted);
 }
 
+.w-booking-relation {
+  font-size: 8.5px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--venue-accent, var(--muted));
+  opacity: 0.85;
+}
+
+.w-room-locked .w-booking-relation {
+  margin-top: 2px;
+  color: var(--muted);
+}
+
 .w-booking-note {
   font-size: 9.5px;
   line-height: 1.45;

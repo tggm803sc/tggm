@@ -8,6 +8,7 @@ import {
   bookingBoard,
   completeBooking,
   declineBooking,
+  districtEvents,
   ensureBookings,
   greetBookingArrival,
   readBookings,
@@ -133,6 +134,71 @@ test('the Crown report takes its numbers from the settlement and shows the field
   assert.deepEqual(report.opened.map((room) => room.venueId), ['meridian-festival', 'the-crown']);
   assert.match(report.opened[0].line, /headliner status opens the field gate/i);
   assert.equal(readVenueState(completed.save, 'the-crown').following, 0, 'the venue keeps the settlement’s followers');
+});
+
+test('a played Neon night opens Rome’s members room to the booking board', () => {
+  const save = baseSave();
+  save.world.bookings = {
+    day: 1,
+    offers: [],
+    history: [{ id: 'neon-room-1-0', venueId: 'neon-room', status: 'completed', day: 1, audience: 400, following: 20 }],
+  };
+  const refreshed = ensureBookings(save, { day: 2, hour: 23 });
+  const vault = groupFor(bookingBoard(refreshed.save, { day: 2, hour: 23 }), 'the-vault');
+
+  assert.equal(vault.state, 'offer', 'the fourth room joins the board without a second booking engine');
+  assert.equal(vault.offer.npcName, 'Rome Castellanos');
+  assert.equal(vault.offer.action, 'pitch', 'the offer routes into the venue’s existing activity');
+  assert.match(vault.offer.payoutLabel, /\$220 · \+5 rep · \+100 XP/);
+  assert.equal(vault.relationship.standing, 'New name');
+});
+
+test('Rome keeps the members room shut until a room credit or a producer name opens it', () => {
+  const refreshed = ensureBookings(baseSave({ career: { xp: 0 } }), { day: 1, hour: 23 });
+  const vault = groupFor(bookingBoard(refreshed.save, { day: 1, hour: 23 }), 'the-vault');
+  assert.equal(vault.state, 'locked');
+  assert.match(vault.reason, /Neon set|producer credit|remembers/i);
+});
+
+test('a host who keeps booking you opens the larger room before the numbers do', () => {
+  const save = baseSave();
+  save.world.relationships = { 'nia-bellamy': { shows: 2, misses: 0, lastNight: 2 } };
+  const refreshed = ensureBookings(save, { day: 3, hour: 23 });
+  const neon = groupFor(bookingBoard(refreshed.save, { day: 3, hour: 23 }), 'neon-room');
+
+  assert.equal(neon.relationship.standing, 'Trusted');
+  assert.match(neon.offer.title, /late set/i, 'standing opens the featured room without new reputation');
+});
+
+test('an accepted booking puts a marquee and a queue on the street', () => {
+  const refreshed = ensureBookings(baseSave(), { day: 1, hour: 23 });
+  const offer = groupFor(bookingBoard(refreshed.save, { day: 1, hour: 23 }), 'neon-room').offer;
+  const accepted = acceptBooking(refreshed.save, { id: offer.id, day: 1 });
+
+  const street = districtEvents(accepted.save, { day: 1, hour: 23 });
+  assert.equal(street.length, 1);
+  assert.equal(street[0].venueId, 'neon-room');
+  assert.deepEqual(street[0].entrance, { x: 40, z: -32 });
+  assert.match(street[0].label, /NIGHT 1/);
+
+  assert.deepEqual(districtEvents(refreshed.save, { day: 1, hour: 23 }), [], 'an unaccepted offer does not dress the street');
+  const completed = completeBooking(accepted.save, { venueId: 'neon-room', action: 'set', day: 1 });
+  assert.deepEqual(districtEvents(completed.save, { day: 1, hour: 23 }), [], 'a played night comes off the street');
+});
+
+const hostMemoryLine = (save) => greetBookingArrival(save, { venueId: 'neon-room', day: 1, hour: 23 });
+
+test('a host who has booked you before says so on arrival', () => {
+  const refreshed = ensureBookings(baseSave(), { day: 1, hour: 23 });
+  const offer = groupFor(bookingBoard(refreshed.save, { day: 1, hour: 23 }), 'neon-room').offer;
+  const accepted = acceptBooking(refreshed.save, { id: offer.id, day: 1 });
+  const withHistory = {
+    ...accepted.save,
+    world: { ...accepted.save.world, relationships: { 'nia-bellamy': { shows: 1, misses: 0, lastNight: 0 } } },
+  };
+  const arrival = hostMemoryLine(withHistory);
+  assert.match(arrival.line, /Night 1/i);
+  assert.match(arrival.line, /played here/i);
 });
 
 test('the host recognises a booked artist once on arrival and names the room', () => {

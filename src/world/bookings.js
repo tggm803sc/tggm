@@ -20,8 +20,15 @@ import {
   venueHoursLabel,
 } from './venues.js';
 import { pushAlert } from './phone.js';
+import {
+  arrivalMemory,
+  readRelationships,
+  recordBookingMissed,
+  recordBookingPlayed,
+  relationshipFor,
+} from './relationships.js';
 
-export const BOOKING_VENUE_IDS = ['the-crown', 'neon-room', 'meridian-festival'];
+export const BOOKING_VENUE_IDS = ['the-crown', 'neon-room', 'meridian-festival', 'the-vault'];
 
 /** The board rolls over after the late rooms close, not at midnight. */
 export const BOOKING_NIGHT_CUTOFF = 6;
@@ -152,6 +159,49 @@ const TRACKS = {
       },
     ],
   },
+  'the-vault': {
+    venueId: 'the-vault',
+    action: 'pitch',
+    npcId: 'rome-castellanos',
+    cap: 180,
+    followFactor: 0.12,
+    rankBonus: 14,
+    tiers: [
+      {
+        title: 'Vault industry showcase',
+        role: 'Showcase',
+        audienceBase: 80,
+        followingBase: 38,
+        line: 'Rome has the members room and the booths are already full.',
+        successLine: 'Rome watched the whole set from the door and never checked his phone.',
+        declineLine: 'Rome gives the room to the next name on his list.',
+        failLine: 'The booths emptied early. Rome remembers the room, not the excuse.',
+        requirement: 'A played Neon set, a producer credit or Rome’s trust',
+      },
+      {
+        title: 'Vault late set',
+        role: 'Featured',
+        audienceBase: 130,
+        followingBase: 58,
+        line: 'Rome moves you after the dinner service, when the room turns industry.',
+        successLine: 'The back booths stopped talking. In this room that is a standing ovation.',
+        declineLine: 'Rome keeps the late slot for a name he owes.',
+        failLine: 'The late room never turned. Rome marks the night down.',
+        requirement: 'Rome knows your name',
+      },
+      {
+        title: 'Vault close',
+        role: 'Headliner',
+        audienceBase: 175,
+        followingBase: 92,
+        line: 'Rome gives you the close, the booth list and the room after everyone signs.',
+        successLine: 'Rome closed the bar and let the room stay. Nobody asked who you were.',
+        declineLine: 'Rome holds the close for another night.',
+        failLine: 'The room was yours and it emptied. Rome will not ask twice.',
+        requirement: 'A Crown headline or a standing with Rome',
+      },
+    ],
+  },
 };
 
 function normalizeDay(value) {
@@ -215,6 +265,8 @@ function bookingContext(save, day) {
     flags,
     rankIndex: rank.index || 0,
     rankName: rank.rank?.name || 'Off the ladder',
+    careerId: career.careerId || null,
+    trustFor: (venueId) => relationshipFor(save, TRACKS[venueId]?.npcId).trust,
     careerXp: career.xp,
     reputation: Math.max(0, Number(save?.profile?.reputation) || 0),
     following,
@@ -231,6 +283,17 @@ function crownEligible(ctx) {
     ctx.completedFor('neon-room') >= 1 ||
     ctx.completedFor('the-crown') >= 1 ||
     !!ctx.flags['crown-headliner']
+  );
+}
+
+function vaultEligible(ctx) {
+  return (
+    ctx.completedFor('neon-room') >= 1 ||
+    ctx.completedFor('the-crown') >= 1 ||
+    ctx.reputation >= 30 ||
+    ctx.rankIndex >= 1 ||
+    ctx.trustFor('the-vault') >= 1 ||
+    (['producer', 'dj'].includes(ctx.careerId) && ctx.careerXp >= 60)
   );
 }
 
@@ -265,6 +328,11 @@ function tierIndex(track, ctx) {
   ) {
     tier = 2;
   }
+  // A host who keeps putting you in the room opens the bigger one before the
+  // raw numbers would. This is memory, not a second progression ladder.
+  const trust = ctx.trustFor(track.venueId);
+  if (trust >= 2) tier = Math.max(tier, 1);
+  if (trust >= 4) tier = Math.max(tier, 2);
   return tier;
 }
 
@@ -277,6 +345,9 @@ function lockedReason(track, ctx) {
   }
   if (track.venueId === 'meridian-festival' && !festivalEligible(ctx)) {
     return 'Nia opens the field after a Crown headline, a festival gate, or 30 reputation.';
+  }
+  if (track.venueId === 'the-vault' && !vaultEligible(ctx)) {
+    return 'Rome opens the members room after a Neon set, a producer credit, or a night he remembers.';
   }
   return null;
 }
@@ -554,8 +625,9 @@ export function arrivalLine(offer) {
 
 /**
  * Host recognition on arrival: the venue acknowledges the specific room, role
- * and night once. A second walk-in is an ordinary night, and leaving to fetch
- * the van does not make the host repeat themselves.
+ * and night once, and a host who has booked you before says so. A second
+ * walk-in is an ordinary night, and leaving to fetch the van does not make the
+ * host repeat themselves.
  */
 export function greetBookingArrival(save, { venueId, day, hour, at = Date.now() } = {}) {
   const offer = acceptedBookingFor(save, { venueId, day, hour });
@@ -568,7 +640,28 @@ export function greetBookingArrival(save, { venueId, day, hour, at = Date.now() 
     { ...state, offers: state.offers.map((entry) => (entry.id === offer.id ? greeted : entry)) },
     at,
   );
-  return { ok: true, offer: greeted, line: arrivalLine(offer), save: next };
+  const memory = arrivalMemory(relationshipFor(save, offer.npcId));
+  const line = memory ? `${arrivalLine(offer)} ${memory}` : arrivalLine(offer);
+  return { ok: true, offer: greeted, line, save: next };
+}
+
+/**
+ * What the street should show for tonight's booked rooms: the event playback
+ * the district uses for queues, signage and lights. Read-only.
+ */
+export function districtEvents(save, { day, hour } = {}) {
+  const currentDay = bookingNight(day ?? save?.world?.day, hour ?? save?.world?.hour);
+  const state = readBookings(save);
+  if (!currentDay || state.day !== currentDay) return [];
+  return state.offers
+    .filter((offer) => offer.status === 'accepted')
+    .map((offer) => ({
+      venueId: offer.venueId,
+      venueName: offer.venueName,
+      entrance: venueById(offer.venueId)?.entrance || null,
+      label: `${offer.role.toUpperCase()} · NIGHT ${offer.day} · ${Number(offer.audience || 0).toLocaleString('en-US')} INSIDE`,
+      room: Number(offer.audience) || 0,
+    }));
 }
 
 /** Pass on an offer. Passing is not a missed commitment. */
@@ -620,10 +713,13 @@ export function completeBooking(
 
   if (!success) {
     const closed = closeOffer(save, offer, 'failed', at, 'booking-failed');
-    const next = withBookings(
-      closed.save,
-      { ...state, offers: state.offers.map((entry) => (entry.id === offer.id ? closed.offer : entry)) },
-      at,
+    const next = recordBookingMissed(
+      withBookings(
+        closed.save,
+        { ...state, offers: state.offers.map((entry) => (entry.id === offer.id ? closed.offer : entry)) },
+        at,
+      ),
+      { npcId: offer.npcId, venueId: offer.venueId, night: currentDay, at },
     );
     return { ok: true, status: 'failed', save: next, offer: closed.offer, following: 0 };
   }
@@ -680,6 +776,12 @@ export function completeBooking(
     }`,
     at,
   );
+  next = recordBookingPlayed(next, {
+    npcId: offer.npcId,
+    venueId: offer.venueId,
+    night: currentDay,
+    at,
+  });
   return {
     ok: true,
     status: 'completed',
@@ -793,14 +895,22 @@ export function bookingBoard(save, { day, hour } = {}) {
     const track = TRACKS[venueId];
     const venue = venueById(venueId);
     const offer = byVenue.get(venueId);
+    const relationship = relationshipFor(save, track.npcId);
     if (offer) {
-      return { state: 'offer', venueId, venueName: venue?.name || venueId, offer: offerView(offer, active?.id, playedToday) };
+      return {
+        state: 'offer',
+        venueId,
+        venueName: venue?.name || venueId,
+        relationship,
+        offer: offerView(offer, active?.id, playedToday),
+      };
     }
     return {
       state: 'locked',
       venueId,
       venueName: venue?.name || venueId,
       blurb: venue?.blurb || '',
+      relationship,
       reason: lockedReason(track, ctx) || 'No offer today.',
     };
   });

@@ -12,6 +12,7 @@ import { DISPLAY_PROFILES } from '../display.js';
 import crownArt from '../assets/bookings/the-crown.jpg';
 import neonArt from '../assets/bookings/neon-room.jpg';
 import meridianArt from '../assets/bookings/meridian-festival.jpg';
+import vaultArt from '../assets/bookings/the-vault.jpg';
 
 const ICONS = {
   contacts: '☰',
@@ -627,12 +628,14 @@ const BOOKING_ART = {
   'the-crown': crownArt,
   'neon-room': neonArt,
   'meridian-festival': meridianArt,
+  'the-vault': vaultArt,
 };
 
 const BOOKING_TONES = {
   'the-crown': 'gold',
   'neon-room': 'violet',
   'meridian-festival': 'field',
+  'the-vault': 'violet',
 };
 
 function bookingTone(venueId) {
@@ -683,6 +686,12 @@ function bookingOfferCard({ group, offer, board, act, nav }) {
       'div',
       { class: 'w-booking-body' },
       h('span', { class: 'w-booking-quote', text: `${offer.npcName} · “${offer.npcLine}”` }),
+      group.relationship && group.relationship.shows + group.relationship.misses > 0
+        ? h('span', {
+            class: 'w-booking-relation',
+            text: `${group.relationship.name} · ${group.relationship.standing} · ${group.relationship.shows} night${group.relationship.shows === 1 ? '' : 's'} played`,
+          })
+        : null,
       h(
         'div',
         { class: 'w-contract' },
@@ -736,6 +745,12 @@ function bookingLockedRow({ group }) {
     { class: 'w-room-locked' },
     h('strong', { text: group.venueName }),
     h('span', { text: group.reason || 'No offer today.' }),
+    group.relationship && group.relationship.shows > 0
+      ? h('span', {
+          class: 'w-booking-relation',
+          text: `${group.relationship.name} · ${group.relationship.standing} · ${group.relationship.shows} night${group.relationship.shows === 1 ? '' : 's'} played`,
+        })
+      : null,
   );
 }
 
