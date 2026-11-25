@@ -470,6 +470,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       // Authored cast: licensed skinned glTF figures walking each venue frontage,
       // with the procedural rig as their middle-distance LOD.
       districtCast = createDistrictCast({ root: sceneInfo.root });
+      districtCast.setBooked?.(
+        districtEvents(save, { day: cityDay, hour: cityHour }).map((event) => event.venueId),
+      );
     } else {
       sceneInfo = buildAirport({ settings: engine.settings });
     }
@@ -1043,7 +1046,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     // The street follows the booking board live: accept a booking while standing
     // outside and the marquee and queue appear without a scene reload.
     if (currentSceneId === 'scene-district') {
-      sceneInfo?.setEvents?.(districtEvents(save, { day: cityDay, hour: cityHour }));
+      const street = districtEvents(save, { day: cityDay, hour: cityHour });
+      sceneInfo?.setEvents?.(street);
+      districtCast?.setBooked?.(street.map((event) => event.venueId));
     }
     const phone = readPhone(save);
     const messages = phone.threads.reduce((sum, thread) => sum + (thread.unread || 0), 0);
@@ -2820,7 +2825,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         if (!child.isLOD) return;
         levels.push({ level: child.getCurrentLevel?.(), visible: child.visible, x: Number(child.position.x.toFixed(1)), z: Number(child.position.z.toFixed(1)) });
       });
-      return { loaded: districtCast?.loaded ?? 0, meshes, levels };
+      return { loaded: districtCast?.loaded ?? 0, ready: districtCast?.ready ?? false, meshes, levels };
     },
     /** QA hook: jump the traffic signal clock to inspect a phase. */
     debugSetTrafficTime(seconds) {

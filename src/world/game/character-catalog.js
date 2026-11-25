@@ -12,6 +12,31 @@ export const CHARACTER_LOD = [
 ];
 
 export const AUTHORED_CHARACTERS = {
+  'quaternius-hero': {
+    id: 'quaternius-hero',
+    label: 'Quaternius Hero',
+    license: 'CC0-1.0',
+    credit: 'Quaternius — Universal Base Characters + Universal Animation Library (CC0)',
+    source: 'https://github.com/NafisRayan/Animate-Rigged-Humanoid-No-Blender (merge of Quaternius CC0 packs)',
+    upstream: 'https://quaternius.com',
+    rig: 'Armature · 65 joints, separate face / eyes / hair meshes',
+    material: 'baseColor + normal + metallicRoughness textures at 1024 px',
+    clips: 5,
+    height: 1.8,
+    clipRoles: {
+      idle: 'Idle_Loop',
+      talk: 'Idle_Talking_Loop',
+      walk: 'Walk_Loop',
+      jog: 'Jog_Fwd_Loop',
+      perform: 'Dance_Loop',
+    },
+    gaps: [
+      'stylised proportions — not a scan and not photoreal',
+      'normal maps re-encoded as JPEG in the trimmed build',
+      'no facial blendshapes or lip sync',
+      '5 of the source pack’s 86 clips are kept',
+    ],
+  },
   'cesium-man': {
     id: 'cesium-man',
     label: 'Cesium Man',

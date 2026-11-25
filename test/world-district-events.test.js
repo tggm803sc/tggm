@@ -81,9 +81,26 @@ test('every authored character carries its license, credit and gaps', () => {
   ids.forEach((id) => {
     const entry = AUTHORED_CHARACTERS[id];
     assert.match(entry.license, /CC-BY|CC0|MIT/);
-    assert.match(entry.credit, /Cesium|Khronos/i);
+    assert.ok(entry.credit.length > 8, 'every asset names its author');
     assert.match(entry.source, /^https:\/\//);
     assert.ok(entry.gaps.length > 0, 'the catalogue states what the asset still lacks');
     assert.ok(entry.clips >= 1);
   });
+});
+
+test('the district cast uses the higher-fidelity CC0 character, not the sample', async () => {
+  const { CAST_CHARACTER } = await import('../src/world/game/district-cast.js');
+  const hero = AUTHORED_CHARACTERS[CAST_CHARACTER];
+  assert.equal(CAST_CHARACTER, 'quaternius-hero');
+  assert.equal(hero.license, 'CC0-1.0');
+  assert.match(hero.material, /normal/i, 'the cast asset ships normal maps');
+  assert.match(hero.material, /metallicRoughness/i, 'and a roughness texture');
+  assert.match(hero.rig, /65 joints/);
+  ['idle', 'walk', 'perform', 'talk'].forEach((role) => {
+    assert.ok(hero.clipRoles[role], `the cast needs a ${role} clip`);
+  });
+  assert.ok(hero.gaps.length >= 3, 'the catalogue keeps the honest gaps list');
+  // The Cesium sample stays in the catalogue: replacing a cast member must not
+  // delete the asset path that proves the loader.
+  assert.ok(AUTHORED_CHARACTERS['cesium-man']);
 });
