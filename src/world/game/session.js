@@ -168,6 +168,15 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   let crownCueIndex = -1;
   let crownCueHit = false;
   let completed = false;
+
+  function resetCrownShow() {
+    crownShow = null;
+    crownShowMission = null;
+    crownShowRun = null;
+    crownShowElapsed = 0;
+    crownCueIndex = -1;
+    crownCueHit = false;
+  }
   let hudAccumulator = 0;
   let breathing = 0;
   let lastPrompt = '';
@@ -218,12 +227,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   // ---------------------------------------------------------------- scene ---
 
   function clearScene() {
-    crownShow = null;
-    crownShowMission = null;
-    crownShowRun = null;
-    crownShowElapsed = 0;
-    crownCueIndex = -1;
-    crownCueHit = false;
+    resetCrownShow();
     if (traffic) {
       traffic.dispose();
       traffic = null;
@@ -573,10 +577,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   function leaveVenue() {
     if (!sceneInfo?.venue || !outside || hud.dialogueOpen) return;
     if (crownShow) {
-      crownShow = null;
-      crownShowMission = null;
-      crownShowRun = null;
-      sceneInfo.setShowState?.({ phase: 'closed', attendance: 0, energy: 0, cue: 0 });
+      resetCrownShow();
       hud.showToast('Show abandoned. The room empties out behind you.', 3.4);
     }
     const venue = sceneInfo.venue;
@@ -630,13 +631,13 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   }
 
   async function runVenueActivity(venue) {
-    const state = readVenueState(save, venue.id);
-    const plan = planVenueActivity(venue.id, state, cityDay);
     // THE CROWN runs a multi-phase live event through its own session loop.
-    if (venue.id === 'the-crown' && plan.status === 'ready') {
-      await runCrownShow(venue, plan);
+    if (venue.id === 'the-crown') {
+      await runCrownShow(venue);
       return;
     }
+    const state = readVenueState(save, venue.id);
+    const plan = planVenueActivity(venue.id, state, cityDay);
     const activeRun = run;
     const activeScene = currentSceneId;
     await runVenueActivityBranch({
@@ -662,7 +663,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
    * The Crown's live event. One night is a doors decision, a three-cue set and
    * an encore answer, then one settlement through the shared venue/career save.
    */
-  async function runCrownShow(venue, activityPlan) {
+  async function runCrownShow(venue) {
     if (hud.dialogueOpen || crownShow) return;
     const plan = crownShowPlan(save, { day: cityDay, hour: cityHour });
     if (plan.status !== 'ready') {
@@ -706,7 +707,6 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     };
     hud.setMission(crownShowMission, crownShowRun);
     sceneInfo.setShowState?.({ phase: 'doors', attendance: 0, energy: doors.energy, cue: 0 });
-    if (sceneInfo.rings?.show) sceneInfo.rings.show.visible = true;
     hud.showTutorial(
       `${plan.format.title} · ${doors.sold} tickets sold. Walk to the FOH desk and press E to open the doors.`,
       7,
@@ -718,11 +718,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   /** The live-event objective loop, owned by the Crown room while a show runs. */
   function runCrownShowObjectives(delta) {
     if (!crownShow) return false;
-    const venue = sceneInfo?.venue;
-    const points = sceneInfo?.showPoints || {
-      foh: { x: -9.2, z: 9.2, radius: 2.4 },
-      stage: { x: venue?.activity.x ?? 0, z: venue?.activity.z ?? -2, radius: venue?.activity.radius ?? 2.8 },
-    };
+    const points = sceneInfo?.showPoints;
+    if (!points) return false;
     const show = crownShow;
     if (show.phase === 'doors') {
       const point = points.foh;
@@ -736,7 +733,6 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         show.phase = 'set';
         show.attendance = show.doors.sold;
         sceneInfo.setShowState?.({ phase: 'set', attendance: show.attendance, energy: show.energy, cue: 0 });
-        if (sceneInfo.rings?.show) sceneInfo.rings.show.visible = false;
         setCrownShowHud(1);
         hud.showToast(`${show.doors.sold} through the doors · $${show.doors.ticketRevenue} at the gate.`, 4.4);
         hud.showSubtitle('Ivy', `${show.doors.sold} in. The room is yours.`, 4);
@@ -839,10 +835,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     save = persisted || settled.save;
     hud.setSave(save);
     const result = settled.result;
-    crownShow = null;
-    crownShowMission = null;
-    crownShowRun = null;
-    if (sceneInfo.rings?.show) sceneInfo.rings.show.visible = false;
+    resetCrownShow();
     sceneInfo.setShowState?.({ phase: 'afterglow', attendance: result.sold, energy: Math.max(20, result.quality), cue: 0 });
     hud.setMission(mission, run);
     syncPhone();

@@ -279,8 +279,6 @@ export function buildCrownExterior(building, { withPracticals = false } = {}) {
   group.add(box(0.18, 12.2, 0.18, brass, [-22.5, 6.1, 10.2]));
   group.add(box(7.2, 0.16, 0.16, brass, [-26.0, 13.9, 10.2]));
 
-  const carpetMat = carpet;
-
   // The immediate block: a stone apron with brass inlays, queue rails, kerb
   // bollards, planters and two house lamps. Without this the tower sat on a
   // generic pavement slab; with it, the entrance has a forecourt.
@@ -437,7 +435,7 @@ export function buildCrownExterior(building, { withPracticals = false } = {}) {
     group.add(box(0.7, 0.9, 0.75, material('#26352f', { roughness: 0.9 }), [21.9, 0.45, z]));
   });
 
-  const walk = new THREE.Mesh(new THREE.PlaneGeometry(8.4, 9.4), carpetMat);
+  const walk = new THREE.Mesh(new THREE.PlaneGeometry(8.4, 9.4), carpet);
   walk.rotation.x = -Math.PI / 2;
   walk.position.set(-26, 0.035, 0);
   group.add(walk);
@@ -888,6 +886,7 @@ export function buildCrownInterior(venue) {
     Object.assign(showState, next);
     const wanted = showState.phase === 'closed' ? 0 : Math.round((showState.attendance || 0) / 26);
     crowdTarget = showState.phase === 'ambient' ? 10 : Math.max(6, Math.min(CROWD_MAX, wanted));
+    showRing.visible = showState.phase === 'doors';
   }
 
   // Rings and zones.
@@ -954,9 +953,8 @@ export function buildCrownInterior(venue) {
       stage: { x: venue.activity.x, z: venue.activity.z, radius: venue.activity.radius, label: 'Stage mark' },
     },
     setShowState,
-    showState,
     bounds: { minX: -HW + 1.2, maxX: HW - 1.2, minZ: -HD + 1.2, maxZ: HD - 1.2 },
-    rings: { exit: exitRing, activity: activityRing, shift: shiftRing, show: showRing },
+    rings: { exit: exitRing, activity: activityRing, shift: shiftRing },
     map: {
       roads: [],
       buildings: [{ x: 0, z: 0, w: W, d: D, label: 'The Crown' }],

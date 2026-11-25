@@ -12,14 +12,14 @@ import { emptyVenueState, isVenueOpen, readVenueState, venueById } from './venue
 
 export const CROWN_CAPACITY = 1800;
 export const CROWN_SET_SECONDS = 16;
-export const CROWN_CUE_SECONDS = 1.7;
+const CROWN_CUE_SECONDS = 1.7;
 export const CROWN_CUES = [
   { at: 3.1, label: 'First drop' },
   { at: 7.4, label: 'Middle run' },
   { at: 11.7, label: 'Last chorus' },
 ];
 
-export const CROWN_FORMATS = {
+const CROWN_FORMATS = {
   artist: {
     id: 'crown-sessions',
     title: 'THE CROWN SESSIONS',
@@ -65,7 +65,6 @@ export const CROWN_DOOR_OPTIONS = [
     energy: 48,
     reputation: 1,
     quality: 1,
-    detail: 'The biggest room, the least control.',
   },
   {
     id: 'list',
@@ -74,7 +73,6 @@ export const CROWN_DOOR_OPTIONS = [
     energy: 68,
     reputation: 3,
     quality: 1.12,
-    detail: 'Industry in the room, a few empty sightlines.',
   },
   {
     id: 'cap',
@@ -83,14 +81,13 @@ export const CROWN_DOOR_OPTIONS = [
     energy: 82,
     reputation: 1,
     quality: 1.28,
-    detail: 'A tighter room that came for the set.',
   },
 ];
 
 const DOORS_BY_ID = new Map(CROWN_DOOR_OPTIONS.map((option) => [option.id, option]));
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 
-export function crownShowFormat(careerId) {
+function crownShowFormat(careerId) {
   return CROWN_FORMATS[careerId] || CROWN_FORMATS.default;
 }
 
@@ -102,14 +99,14 @@ export function crownShowPlan(save, { day, hour } = {}) {
   const venue = venueById('the-crown');
   const dayValue = day == null || day === '' ? null : Number(day);
   if (dayValue == null || !Number.isFinite(dayValue)) {
-    return { status: 'invalid-day', venue, script: null };
+    return { status: 'invalid-day' };
   }
   if (hour != null && !isVenueOpen(venue, hour)) {
-    return { status: 'closed', venue, day: dayValue };
+    return { status: 'closed', day: dayValue };
   }
   const state = readVenueState(save, 'the-crown');
   if (state.lastShowDay === dayValue || state.lastActivityDay === dayValue) {
-    return { status: 'locked', venue, day: dayValue, state };
+    return { status: 'locked', day: dayValue };
   }
   const career = readCareer(save);
   const flags = readFlags(save);
@@ -131,24 +128,17 @@ export function crownShowPlan(save, { day, hour } = {}) {
   const format = crownShowFormat(career.track?.id || null);
   return {
     status: 'ready',
-    venue,
     day: dayValue,
     format,
     careerId: career.track?.id || null,
     rank: rank.rank?.name || 'Open mic',
-    rankIndex: rank.index || 0,
-    reputation,
-    careerXp,
-    signed: !!flags['crown-signed'],
-    headliner: !!flags['crown-headliner'],
     demand,
     capacity: CROWN_CAPACITY,
     price: format.price,
-    state,
   };
 }
 
-export function crownDoorStrategy(id) {
+function crownDoorStrategy(id) {
   return DOORS_BY_ID.get(id) || CROWN_DOOR_OPTIONS[0];
 }
 
@@ -166,16 +156,12 @@ export function crownShowDoors(plan, strategyId = 'open') {
     capacity: plan.capacity,
     ticketRevenue,
     energy: strategy.energy,
-    houseCut: Math.round(ticketRevenue * 0.22),
   };
 }
 
 /** The cue window under the playhead, or null between cues. */
-export function crownCueAt(seconds) {
-  return (
-    CROWN_CUES.findIndex((cue) => seconds >= cue.at && seconds <= cue.at + CROWN_CUE_SECONDS) ??
-    -1
-  );
+function crownCueAt(seconds) {
+  return CROWN_CUES.findIndex((cue) => seconds >= cue.at && seconds <= cue.at + CROWN_CUE_SECONDS);
 }
 
 export function crownCueWindow(seconds) {
@@ -316,20 +302,12 @@ export function applyCrownShow(save, { plan, show, encore = false, at = Date.now
       format: plan.format,
       sold,
       capacity: plan.capacity,
-      ticketRevenue,
       cash,
-      fee,
-      bar,
       reputation,
-      xp,
       careerXp,
       following,
-      totalFollowing: nextVenue.following,
       quality,
-      cues,
-      encore: !!encore,
       headliner,
-      rank: rankName,
       line: close,
     },
   };

@@ -225,8 +225,6 @@ export const VENUE_ACTIVITY_SCRIPTS = {
     // encore decision. The session owns that loop; this names the room action.
     kind: 'event',
     action: 'perform',
-    title: 'THE CROWN · LIVE TONIGHT',
-    prompt: 'How do you run the room?',
   },
   'nadine-salon': {
     kind: 'dialogue',
