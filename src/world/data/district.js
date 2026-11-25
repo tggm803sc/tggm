@@ -358,7 +358,7 @@ export const PED_ROUTES = [
     label: 'Neon Room door queue',
     count: 2,
     speed: 1.25,
-    points: [{ x: 18, z: -86 }, { x: 18, z: -34 }, { x: 63, z: -34 }, { x: 63, z: -86 }],
+    points: [{ x: 14.2, z: -86 }, { x: 14.2, z: -34 }, { x: 63, z: -34 }, { x: 63, z: -86 }],
     place: { x: 34, z: -34.5 },
     schedule: [
       { from: 8, to: 18, state: 'walk', label: 'Afternoon sidewalk loop' },
@@ -376,7 +376,7 @@ export const PED_ROUTES = [
     label: 'Current night shift',
     count: 2,
     speed: 1.15,
-    points: [{ x: -63, z: -86 }, { x: -63, z: -34 }, { x: -18, z: -34 }, { x: -18, z: -86 }],
+    points: [{ x: -63, z: -86 }, { x: -63, z: -34 }, { x: -14.2, z: -34 }, { x: -14.2, z: -86 }],
     place: { x: -34, z: -34.5 },
     schedule: [
       { from: 9, to: 19, state: 'walk', label: 'Coffee run between shifts' },
@@ -394,7 +394,7 @@ export const PED_ROUTES = [
     label: 'Meridian sidewalk',
     count: 1,
     speed: 1.35,
-    points: [{ x: 14.5, z: 2 }, { x: 14.5, z: 56 }, { x: 19, z: 56 }, { x: 19, z: 2 }],
+    points: [{ x: 14.6, z: 2 }, { x: 14.6, z: 56 }, { x: 13.8, z: 56 }, { x: 13.8, z: 2 }],
     place: { x: 16.5, z: 28 },
     schedule: [
       { from: 7, to: 19, state: 'walk', label: 'Walking the avenue' },
@@ -412,7 +412,7 @@ export const PED_ROUTES = [
     label: 'Vault doorman loop',
     count: 1,
     speed: 1.2,
-    points: [{ x: -63, z: -6 }, { x: -63, z: 50 }, { x: -18, z: 50 }, { x: -18, z: -6 }],
+    points: [{ x: -63, z: -6 }, { x: -63, z: 50 }, { x: -14.2, z: 50 }, { x: -14.2, z: -6 }],
     place: { x: -34, z: -6.5 },
     schedule: [
       { from: 6, to: 20, state: 'walk', label: 'Circling the block' },
@@ -503,7 +503,7 @@ export const PED_ROUTES = [
     label: 'Depot load-in crew',
     count: 2,
     speed: 1.1,
-    points: [{ x: -62, z: -90 }, { x: -62, z: -34 }, { x: -20, z: -34 }, { x: -20, z: -90 }],
+    points: [{ x: -62, z: -90 }, { x: -62, z: -34 }, { x: -14.2, z: -34 }, { x: -14.2, z: -90 }],
     place: { x: -62, z: -34.5 },
     schedule: [
       { from: 8, to: 20, state: 'work', label: 'Loading rehearsal gear at West Depot', at: { x: -62, z: -34.5 } },
@@ -521,7 +521,7 @@ export const PED_ROUTES = [
     label: 'Harborline office walkers',
     count: 1,
     speed: 1.2,
-    points: [{ x: 16, z: 132 }, { x: 16, z: 186 }, { x: 64, z: 186 }, { x: 64, z: 132 }],
+    points: [{ x: 14.2, z: 132 }, { x: 14.2, z: 186 }, { x: 64, z: 186 }, { x: 64, z: 132 }],
     place: { x: 16, z: 132 },
     schedule: [
       { from: 9, to: 19, state: 'work', label: 'Working the Harborline desk', at: { x: 16, z: 132 } },
@@ -537,31 +537,47 @@ export const PED_ROUTES = [
 ];
 
 /**
+ * Kerb arcades, one per building frontage on the avenue. Keeping the runs in
+ * data means the geometry and the solid posts/back wall cannot drift apart.
+ */
+export const ARCADE_INNER_X = 19.1;
+export const ARCADE_BACK_X = 22.6;
+export const ARCADE_BAY_TARGET = 3.8;
+export const ARCADE_RUNS = [
+  { side: -1, startZ: -84, endZ: -38, seed: 0 },
+  { side: 1, startZ: -84, endZ: -38, seed: 3 },
+  { side: -1, startZ: 0, endZ: 46, seed: 5 },
+  { side: 1, startZ: 0, endZ: 46, seed: 2 },
+  { side: -1, startZ: 82, endZ: 128, seed: 7 },
+  { side: 1, startZ: 82, endZ: 128, seed: 4 },
+];
+
+/**
  * Night-market pitches and street trees along the avenue. These are what make
  * the 46 m gap between the building lines feel like a street rather than a
  * boulevard: lit counters, awnings and planting at the kerb, in the camera's
  * view from the gateway.
  */
 export const SIDEWALK_STALLS = [
-  { x: -18.5, z: -88, facing: Math.PI / 2, name: 'NIGHT OWL NOODLES', sub: 'OPEN TILL 4', color: '#f0c94a' },
+  { x: -18.5, z: -82, facing: Math.PI / 2, name: 'NIGHT OWL NOODLES', sub: 'OPEN TILL 4', color: '#f0c94a' },
   { x: 18.5, z: -78, facing: -Math.PI / 2, name: 'MERIDIAN DELI', sub: 'SANDWICHES · COFFEE', color: '#b8563f' },
   { x: -18.5, z: -66, facing: Math.PI / 2, name: 'VINYL & COFFEE', sub: 'CRATE DIGGERS WELCOME', color: '#7cf6c9' },
   { x: 18.5, z: -58, facing: -Math.PI / 2, name: 'HOT DOGS', sub: 'STEAMED · GRILLED', color: '#f0a35e' },
   { x: -18.5, z: -40, facing: Math.PI / 2, name: 'FLOWERS', sub: 'LATE BLOOMS', color: '#ff8fb4' },
-  { x: 18.5, z: -32, facing: -Math.PI / 2, name: 'TACOS', sub: 'THREE FOR SEVEN', color: '#9fe8d8' },
+  { x: 18.5, z: -30, facing: -Math.PI / 2, name: 'TACOS', sub: 'THREE FOR SEVEN', color: '#9fe8d8' },
   { x: -18.5, z: 6, facing: Math.PI / 2, name: 'FRESH JUICE', sub: 'PRESSED TO ORDER', color: '#8fb6ff' },
   { x: 18.5, z: 20, facing: -Math.PI / 2, name: 'PAPERS', sub: 'CITY · MUSIC · SPORT', color: '#c9a2ff' },
-  { x: -18.5, z: 56, facing: Math.PI / 2, name: 'CROWN COFFEE', sub: 'ROASTED ON 8TH', color: '#d9a24a' },
+  { x: -18.5, z: 76, facing: Math.PI / 2, name: 'CROWN COFFEE', sub: 'ROASTED ON 8TH', color: '#d9a24a' },
   { x: 18.5, z: 74, facing: -Math.PI / 2, name: 'PIER FISH', sub: 'COUNTER · TAKEAWAY', color: '#8fb6c9' },
 ];
 
 export const STREET_TREES = [
-  { x: -16.4, z: -92 }, { x: 16.4, z: -84 }, { x: -16.4, z: -68 }, { x: 16.4, z: -62 },
-  { x: -16.4, z: -48 }, { x: 16.4, z: -42 }, { x: -16.4, z: -26 }, { x: 16.4, z: -18 },
-  { x: -16.4, z: -2 }, { x: 16.4, z: 6 }, { x: -16.4, z: 24 }, { x: 16.4, z: 32 },
-  { x: -16.4, z: 48 }, { x: 16.4, z: 56 }, { x: -16.4, z: 72 }, { x: 16.4, z: 80 },
+  { x: -16.4, z: -78 }, { x: 16.4, z: -78 }, { x: -16.4, z: -68 }, { x: 16.4, z: -62 },
+  { x: -16.4, z: -48 }, { x: 16.4, z: -42 }, { x: -16.4, z: -30 }, { x: 16.4, z: -32 },
+  { x: -16.4, z: -4 }, { x: 16.4, z: 4 }, { x: -16.4, z: 24 }, { x: 16.4, z: 32 },
+  { x: -16.4, z: 48 }, { x: 16.4, z: 52 }, { x: -16.4, z: 76 }, { x: 16.4, z: 80 },
   { x: -16.4, z: 96 }, { x: 16.4, z: 104 }, { x: -16.4, z: 120 }, { x: 16.4, z: 128 },
-  { x: -16.4, z: 144 }, { x: 16.4, z: 152 },
+  { x: -16.4, z: 158 }, { x: 16.4, z: 162 },
 ];
 
 /** Streetlight positions, alternating sides of the avenue and cross streets. */
@@ -615,6 +631,42 @@ export function collidersFromBuildings(buildings = DISTRICT_BUILDINGS) {
     });
 }
 
+/**
+ * Solid footprints for the street dressing. Posts and the back wall make the
+ * arcade real to walk under; stalls and planters stop the player cutting
+ * through counters and trunks. The pedestrian routes are laid out to leave a
+ * clear lane on the kerb side.
+ */
+export function collidersFromStreetFurniture() {
+  const boxes = [];
+  ARCADE_RUNS.forEach((run) => {
+    const length = run.endZ - run.startZ;
+    const bays = Math.max(1, Math.floor(length / ARCADE_BAY_TARGET));
+    const bayLength = length / bays;
+    const inner = run.side * ARCADE_INNER_X;
+    for (let i = 0; i <= bays; i += 1) {
+      const z = run.startZ + i * bayLength;
+      boxes.push({ minX: inner - 0.18, maxX: inner + 0.18, minZ: z - 0.18, maxZ: z + 0.18, tag: 'arcade-post' });
+    }
+    const backA = run.side * ARCADE_BACK_X - 0.22;
+    const backB = run.side * ARCADE_BACK_X + 0.22;
+    boxes.push({
+      minX: Math.min(backA, backB),
+      maxX: Math.max(backA, backB),
+      minZ: run.startZ,
+      maxZ: run.endZ,
+      tag: 'arcade-wall',
+    });
+  });
+  SIDEWALK_STALLS.forEach((stall, index) => {
+    boxes.push({ minX: stall.x - 1.0, maxX: stall.x + 1.0, minZ: stall.z - 1.75, maxZ: stall.z + 1.75, tag: `stall-${index}` });
+  });
+  STREET_TREES.forEach((tree, index) => {
+    boxes.push({ minX: tree.x - 0.9, maxX: tree.x + 0.9, minZ: tree.z - 0.9, maxZ: tree.z + 0.9, tag: `tree-${index}` });
+  });
+  return boxes;
+}
+
 export function collidersFromCars(cars = PARKED_CARS) {
   return cars.map((car, index) => {
     const along = Math.abs(Math.sin(car.heading)) > 0.5;
@@ -628,6 +680,7 @@ export function districtColliders() {
   return [
     ...collidersFromBuildings(),
     ...collidersFromCars(),
+    ...collidersFromStreetFurniture(),
     // Low walls around the park-and-ride so the van cannot cut the corner.
     { minX: 22, maxX: 58, minZ: -143, maxZ: -141.5, tag: 'lot-wall' },
   ];

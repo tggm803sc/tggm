@@ -24,6 +24,10 @@ import {
   DISTRICT_ROADS,
   DISTRICT_SPAWN,
   DISTRICT_TRIGGERS,
+  ARCADE_BACK_X,
+  ARCADE_BAY_TARGET,
+  ARCADE_INNER_X,
+  ARCADE_RUNS,
   DISTRICT_VAN_SPAWN,
   INTERSECTIONS,
   NEON_SIGNS,
@@ -843,8 +847,8 @@ function streetArcade(side, startZ, endZ, signs, seed = 0) {
   const group = new THREE.Group();
   const length = endZ - startZ;
   const midZ = (startZ + endZ) / 2;
-  const inner = side * 19.1;
-  const back = side * 22.6;
+  const inner = side * ARCADE_INNER_X;
+  const back = side * ARCADE_BACK_X;
   const frame = material('#2a3037', { metalness: 0.4, roughness: 0.55 });
   const wall = material('#1a1f25', { roughness: 0.9 });
   const warm = new THREE.MeshBasicMaterial({ color: '#ffd39a', toneMapped: false });
@@ -855,7 +859,7 @@ function streetArcade(side, startZ, endZ, signs, seed = 0) {
   group.add(box(0.24, 0.62, length, frame, [inner, 4.18, midZ]));
   group.add(box(0.9, 0.12, length, warm, [inner - side * 0.3, 4.02, midZ]));
 
-  const bays = Math.max(1, Math.floor(length / 3.8));
+  const bays = Math.max(1, Math.floor(length / ARCADE_BAY_TARGET));
   const bayLength = length / bays;
   for (let i = 0; i <= bays; i += 1) {
     const z = startZ + i * bayLength;
@@ -1390,10 +1394,7 @@ export function buildDistrict({ settings = { propDensity: 1 } } = {}) {
   // Kerb life: a lit arcade, market pitches, street trees, parklets and
   // wayfinding. The arcade is what closes the gap between the road and the
   // set-back building line.
-  root.add(streetArcade(-1, -86, -34, signs, 0));
-  root.add(streetArcade(1, -74, -22, signs, 3));
-  root.add(streetArcade(-1, -28, 24, signs, 5));
-  root.add(streetArcade(1, 26, 78, signs, 1));
+  ARCADE_RUNS.forEach((run) => root.add(streetArcade(run.side, run.startZ, run.endZ, signs, run.seed)));
   SIDEWALK_STALLS.forEach((stall) => root.add(marketStall(stall, signs)));
   if (density >= 0.35) STREET_TREES.forEach((tree) => root.add(streetTree(tree.x, tree.z)));
   if (density >= 0.5) {

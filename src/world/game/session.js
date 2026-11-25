@@ -234,8 +234,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
 
   function makeNpc(data) {
     const character = characterById(data.id) || CHARACTERS[(data.id?.length || 0) % CHARACTERS.length] || CHARACTERS[0];
-    // Street NPCs use the batched crowd mesh; the player keeps the detailed rig.
-    const mesh = makeAvatar(castAvatarConfig(character), { scale: 0.98, simple: true });
+    // Named cast keeps the detailed rig so hosts read as characters up close.
+    const mesh = makeAvatar(castAvatarConfig(character), { scale: 0.98 });
     mesh.position.set(data.position.x, 0, data.position.z);
     mesh.rotation.y = data.heading || 0;
     engine.scene.add(mesh);

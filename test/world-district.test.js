@@ -131,6 +131,17 @@ test('traffic lanes and pedestrian routes are closed loops on real roads', () =>
   });
 });
 
+test('kerb arcades, stalls and planters are solid and leave a walking lane', () => {
+  const boxes = districtColliders();
+  assert.ok(boxes.filter((box) => box.tag === 'arcade-post').length > 40);
+  assert.ok(boxes.some((box) => box.tag === 'stall-0'));
+  assert.ok(boxes.some((box) => box.tag === 'tree-0'));
+  assert.equal(pointInCollider({ x: 18.5, z: -78 }, boxes), true, 'stall counter is solid');
+  assert.equal(pointInCollider({ x: -16.4, z: -68 }, boxes), true, 'tree planter is solid');
+  assert.equal(pointInCollider({ x: 19.1, z: -84 }, boxes), true, 'arcade post is solid');
+  assert.equal(pointInCollider({ x: 14.2, z: -60 }, boxes), false, 'kerb lane stays clear');
+});
+
 test('the minimap exposes roads, buildings and landmark pins for navigation', () => {
   const map = buildDistrictMap();
   assert.ok(map.roads.length >= 6);
