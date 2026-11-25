@@ -288,7 +288,7 @@ export function buildFacadeBatches(buildings = []) {
   };
 
   buildings.forEach((building) => {
-    if (building.style === 'lot') return;
+    if (building.style === 'lot' || building.custom) return;
     const atlasIndex = Math.floor(atlases.reduce((count, entry) => count + (entry?.used || 0), 0) / BUILDINGS_PER_ATLAS);
     const atlas = ensureAtlas(atlasIndex);
     if (atlas.used >= ROOF_SLOT) return;
@@ -432,7 +432,7 @@ export function buildShopfrontBatch(buildings = []) {
   let slot = 0;
 
   buildings.forEach((building) => {
-    if (!building.storefront || building.style === 'lot' || slot >= cols * rows) return;
+    if (building.custom || !building.storefront || building.style === 'lot' || slot >= cols * rows) return;
     const palette = WALL_STYLES[building.style] || WALL_STYLES.brick;
     const col = slot % cols;
     const row = Math.floor(slot / cols);

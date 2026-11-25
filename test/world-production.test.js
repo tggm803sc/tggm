@@ -83,7 +83,7 @@ test('TGG World project is a separate, valid document with build and content ref
   assert.deepEqual(project.build.profiles, ['pc', 'mobile']);
   assert.equal(project.content.stageIds.length, 16);
   assert.equal(project.content.departmentIds.length, 14);
-  assert.equal(project.content.characterIds.length, 19);
+  assert.equal(project.content.characterIds.length, 20);
   assert.equal(validateWorldProject(project).ok, true);
   assert.equal(validateWorldProject({ format: 'nope' }).ok, false);
 });
@@ -465,7 +465,7 @@ test('bootstrap creates then restores one project without regenerating it', () =
 });
 
 test('cast, scenes and storyboard data keep the opening cast and ordering intact', () => {
-  assert.equal(CHARACTERS.length, 19);
+  assert.equal(CHARACTERS.length, 20);
   const ids = new Set(CHARACTERS.map((character) => character.id));
   assert.ok(ids.has('maya-osei'));
   assert.ok(ids.has('tariq-vaughn'));

@@ -8,6 +8,7 @@
  */
 import * as THREE from 'three';
 import { box, material, objectiveRing, signBoard } from './meshes.js';
+import { buildCrownInterior } from './crown-venue.js';
 
 const WIDTH = 26;
 const DEPTH = 18;
@@ -32,6 +33,7 @@ const PALETTES = {
   block: { wall: '#14171b', floor: '#212428', trim: '#c9a2ff', light: '#cfd8ff', accent: '#ff8f5e' },
   flats: { wall: '#1b1b1c', floor: '#3a3833', trim: '#ffe9c0', light: '#fff3d6', accent: '#8fb6c9' },
   pier: { wall: '#111820', floor: '#2b2c2d', trim: '#8fb6ff', light: '#dfe9ff', accent: '#d9a24a' },
+  crown: { wall: '#131519', floor: '#17161a', trim: '#b98a4a', light: '#ffd7a0', accent: '#ff3f7f' },
 };
 
 function solid(root, colliders, w, h, d, mat, position, tag) {
@@ -57,6 +59,7 @@ function panel(root, w, h, d, mat, position, rotationY = 0) {
 }
 
 export function buildInterior(venue, { settings } = {}) {
+  if (venue.kind === 'crown') return buildCrownInterior(venue, { settings });
   const palette = PALETTES[venue.kind] || PALETTES.club;
   const root = new THREE.Group();
   root.name = `venue-${venue.id}`;

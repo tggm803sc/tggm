@@ -240,6 +240,17 @@ export const CAREER_SIDE_WORK = [
     xp: 8,
   },
   {
+    id: 'crown-house-shift',
+    flag: 'crown-signed',
+    careers: ['artist', 'producer', 'promoter', 'dj'],
+    venueId: 'the-crown',
+    verb: 'take the Crown house shift',
+    work: 'Take the Crown house shift',
+    detail: 'Ivy keeps one house shift open for people the label owes a favour.',
+    pay: 240,
+    xp: 10,
+  },
+  {
     id: 'depot-rehearsal-slot',
     flag: 'depot-crew',
     careers: ['producer'],

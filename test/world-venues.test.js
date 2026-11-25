@@ -24,10 +24,10 @@ function memoryStore() {
   };
 }
 
-test('all sixteen Midtown venues are complete and inside the district', () => {
-  assert.equal(VENUES.length, 16);
+test('all seventeen Midtown venues are complete and inside the district', () => {
+  assert.equal(VENUES.length, 17);
   const ids = new Set(VENUES.map((venue) => venue.id));
-  assert.deepEqual([...ids].sort(), ['crown-records', 'harborline', 'meridian-block', 'meridian-diner', 'meridian-festival', 'meridian-hall', 'nadine-salon', 'neon-room', 'pier-12', 'salt-flats', 'studio-808', 'the-current', 'the-vault', 'vega-casting', 'voss-office', 'west-depot']);
+  assert.deepEqual([...ids].sort(), ['crown-records', 'harborline', 'meridian-block', 'meridian-diner', 'meridian-festival', 'meridian-hall', 'nadine-salon', 'neon-room', 'pier-12', 'salt-flats', 'studio-808', 'the-crown', 'the-current', 'the-vault', 'vega-casting', 'voss-office', 'west-depot']);
   VENUES.forEach((venue) => {
     assert.ok(venue.name && venue.blurb, `${venue.id} has a name and a blurb`);
     assert.ok(venue.entrance, `${venue.id} has a door on the street`);
@@ -60,6 +60,7 @@ test('each venue action pays once per day, counts the right thing and rejects ba
     ['meridian-block', 'walk', 'walks'],
     ['salt-flats', 'run', 'sets'],
     ['pier-12', 'last-call', 'briefings'],
+    ['the-crown', 'perform', 'sets'],
   ];
   for (const [venueId, action, counter] of cases) {
     const result = applyVenueAction(venueId, emptyVenueState(), action, { day: 1 });

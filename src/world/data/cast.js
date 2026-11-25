@@ -403,6 +403,28 @@ export const CHARACTERS = [
       { with: 'nia-bellamy', type: 'works with', note: 'Nia rehearses at the depot and Dee has stopped being surprised by the guest list.' },
     ],
   },
+  {
+    id: 'ivy-sloane',
+    name: 'Ivy Sloane',
+    role: 'Venue director · THE CROWN',
+    age: 31,
+    pronouns: 'she/her',
+    district: 'crown-heights',
+    occupation: 'Venue director and programmer',
+    bio:
+      'Ivy runs THE CROWN’s main room, the door list and the eleven minutes before a show that decide whether a night works. She learned the job at The Vault, where Rae Sloane taught her that a guest list is a story about who the room is for. Voss pays her; the room answers to her.',
+    motivation: 'Make THE CROWN the one room in Meridian where the artist, not the label, sets the temperature.',
+    wound: 'She booked the night Nia first played “Second Page” and watched Voss sell the recording before the room had stopped clapping.',
+    voice: 'Dry, quick, unsentimental. Gives a time and a name, then expects both to be kept.',
+    look: { skin: 'amber', hair: 'bun', hairColor: 'black', outfit: 'stage', accentColor: '#b98a4a' },
+    traits: ['exacting', 'unflappable', 'loyal to the room'],
+    arc: 'From running Voss’s room to deciding what the room is for.',
+    relationships: [
+      { with: 'harlan-voss', type: 'employer', note: 'He owns the building. She owns the night, and they both know which one expires.' },
+      { with: 'rae-sloane', type: 'sister', note: 'Rae taught her the door. Ivy taught Rae that a room can be bigger than a gate.' },
+      { with: 'nia-bellamy', type: 'programmer', note: 'Ivy kept Nia’s name on the Crown board when the label wanted it off.' },
+    ],
+  },
 ];
 
 export function characterById(id) {

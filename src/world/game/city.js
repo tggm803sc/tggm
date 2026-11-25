@@ -8,6 +8,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { box, material, objectiveRing } from './meshes.js';
+import { buildCrownExterior } from './crown-venue.js';
 import {
   buildFacadeBatches,
   buildShopfrontBatch,
@@ -1212,6 +1213,7 @@ export function buildDistrict({ settings = { propDensity: 1 } } = {}) {
 
   // Buildings, colliders and landmark dressing.
   DISTRICT_BUILDINGS.forEach((building) => {
+    if (building.custom === 'crown') return;
     if (building.style === 'lot') {
       // Park-and-ride: marked bays and low kerbs, no building.
       const lot = new THREE.Mesh(
@@ -1371,7 +1373,7 @@ export function buildDistrict({ settings = { propDensity: 1 } } = {}) {
 
   const poolEntries = [];
   DISTRICT_BUILDINGS.forEach((building) => {
-    if (!building.storefront || building.style === 'lot') return;
+    if (!building.storefront || building.style === 'lot' || building.custom) return;
     const palette = WALL_STYLES[building.style] || WALL_STYLES.brick;
     poolEntries.push({ x: building.x - building.w * 0.2, z: building.z + building.d / 2 + 2.4, size: 9, color: palette.lit });
     poolEntries.push({ x: building.x + building.w * 0.2, z: building.z - building.d / 2 - 2.4, size: 9, color: palette.lit });
@@ -1420,8 +1422,16 @@ export function buildDistrict({ settings = { propDensity: 1 } } = {}) {
   });
   mergeAdditiveGlow(root);
 
+  // THE CROWN is authored after the static merge: its crown fins, marquee bulbs
+  // and sweeping searchlights are animated every frame, so they must stay
+  // separate meshes rather than disappear into a batch.
+  const crownBuilding = DISTRICT_BUILDINGS.find((building) => building.custom === 'crown');
+  const crown = crownBuilding ? buildCrownExterior(crownBuilding, { withPracticals }) : null;
+  if (crown) root.add(crown.group);
+
   const festoonBase = new THREE.Color('#ffd7a2');
   function animate(time, { reducedMotion = false } = {}) {
+    if (crown) crown.animate(time, { reducedMotion });
     const breathe = reducedMotion ? 1 : 0.94 + Math.sin(time * 1.5) * 0.06;
     if (shopfronts.material) shopfronts.material.emissiveIntensity = 0.5 * breathe;
     signs.materials.forEach((mat) => mat.color.setScalar(reducedMotion ? 1 : 0.98 + Math.sin(time * 0.9) * 0.02));

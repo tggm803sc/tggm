@@ -63,6 +63,19 @@ export const DISTRICT_BUILDINGS = [
   { id: 'meridian-block', name: 'The Block', x: -112, z: 180, w: 40, d: 36, height: 9, style: 'brick', storefront: true, landmarkId: 'meridian-block' },
   { id: 'salt-flats', name: 'Route 9 Gate', x: -80, z: -134, w: 40, d: 24, height: 7, style: 'warehouse', storefront: true, landmarkId: 'salt-flats' },
   { id: 'pier-12', name: 'Pier 12', x: 88, z: 180, w: 40, d: 24, height: 6, style: 'warehouse', storefront: true, landmarkId: 'pier-12' },
+  {
+    id: 'the-crown',
+    name: 'THE CROWN',
+    x: 46,
+    z: 180,
+    w: 44,
+    d: 40,
+    height: 68,
+    style: 'venue',
+    storefront: true,
+    landmarkId: 'the-crown',
+    custom: 'crown',
+  },
 ];
 
 /**
@@ -306,6 +319,16 @@ export const DISTRICT_LANDMARKS = [
     entrance: { x: 88, z: 164 },
     marker: '#8fb6ff',
   },
+  {
+    id: 'the-crown',
+    name: 'THE CROWN',
+    kind: 'venue',
+    opportunity: 'Midtown · the main room · 1,800 cap · the crown of Meridian',
+    x: 46,
+    z: 180,
+    entrance: { x: 20, z: 180 },
+    marker: '#ff3f7f',
+  },
 ];
 
 /**
@@ -521,7 +544,7 @@ export const PED_ROUTES = [
     label: 'Harborline office walkers',
     count: 1,
     speed: 1.2,
-    points: [{ x: 14.2, z: 132 }, { x: 14.2, z: 186 }, { x: 64, z: 186 }, { x: 64, z: 132 }],
+    points: [{ x: 14.2, z: 132 }, { x: 14.2, z: 204 }, { x: 21, z: 204 }, { x: 21, z: 132 }],
     place: { x: 16, z: 132 },
     schedule: [
       { from: 9, to: 19, state: 'work', label: 'Working the Harborline desk', at: { x: 16, z: 132 } },
