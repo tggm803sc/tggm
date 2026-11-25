@@ -66,6 +66,82 @@ export const DISTRICT_BUILDINGS = [
 ];
 
 /**
+ * Independent businesses trading from the ground floors. This is the street's
+ * identity: each storefront gets its own fascia, awning colour and blade sign
+ * instead of one anonymous lit band. Pure data so missions and the map can use
+ * the same names later.
+ */
+export const RETAIL_UNITS = {
+  'neon-room': [
+    { name: 'NIGHT OWL NOODLES', tagline: 'OPEN TILL 4 · COUNTER', color: '#f0c94a', awning: '#4a2a20' },
+    { name: 'NEON ROOM TICKETS', tagline: 'DOORS AT TEN', color: '#ff8fb4', awning: '#2a1520' },
+  ],
+  'the-current': [
+    { name: 'CURRENT COFFEE', tagline: 'ROASTED ON 8TH', color: '#7cf6c9', awning: '#163a36' },
+    { name: '91.7 RECORDS', tagline: 'LATE ROTATION', color: '#9fe8d8', awning: '#1c2c34' },
+  ],
+  'west-depot': [
+    { name: 'DEPOT HARDWARE', tagline: 'LOAD-IN · CABLE · TAPE', color: '#8fb6c9', awning: '#26323a' },
+    { name: 'ROOM ONE REHEARSAL', tagline: 'HOURLY · BACK LINE', color: '#c9a24a', awning: '#3a2a1c' },
+  ],
+  'east-lofts': [
+    { name: 'EAST END LIQUOR', tagline: 'COLD BEER · ICE', color: '#f0a35e', awning: '#3a2418' },
+    { name: 'LOFTS LAUNDRY', tagline: 'WASH · FOLD · 24H', color: '#8fb6ff', awning: '#222c3a' },
+  ],
+  'the-vault': [
+    { name: 'THE VAULT', tagline: 'MEMBERS · AFTER HOURS', color: '#c9a2ff', awning: '#241a30' },
+    { name: 'ROME’S DOOR', tagline: 'LIST AT THE KERB', color: '#d9b8ff', awning: '#1c1626' },
+  ],
+  'vega-casting': [
+    { name: 'VEGA CASTING', tagline: 'OPEN CALL · 9AM', color: '#f0a35e', awning: '#33241a' },
+    { name: 'MERIDIAN PRINT', tagline: 'HEADSHOTS · POSTERS', color: '#f6e0c2', awning: '#2e2a22' },
+  ],
+  'west-shops': [
+    { name: 'MERIDIAN DINER', tagline: 'COUNTER · PIE · ALL NIGHT', color: '#f0c94a', awning: '#3a2818' },
+    { name: 'CASS’S TO-GO', tagline: 'COFFEE AT THE PASS', color: '#b8563f', awning: '#33201c' },
+  ],
+  'east-tower': [
+    { name: 'EAST END BANK', tagline: 'ATM · NIGHT DEPOSIT', color: '#8fb6ff', awning: '#202a38' },
+    { name: 'TOWER FLORIST', tagline: 'LATE BLOOMS', color: '#f0a35e', awning: '#2c2418' },
+  ],
+  'crown-heights': [
+    { name: 'CROWN HEIGHTS', tagline: 'OFFICES · ELEVENTH FLOOR', color: '#8fb6ff', awning: '#1e2836' },
+    { name: 'VOSS & CO.', tagline: 'BY APPOINTMENT', color: '#d9c9a8', awning: '#2c2820' },
+  ],
+  harborline: [
+    { name: 'HARBORLINE', tagline: 'PIER ROOMS · VENUE GROUP', color: '#d9a24a', awning: '#332818' },
+    { name: 'PIER 12 COFFEE', tagline: 'WATER SIDE', color: '#8fb6c9', awning: '#22303a' },
+  ],
+  'nadine-salon': [
+    { name: 'NADINE’S SALON', tagline: 'ONE CHAIR · WALK IN', color: '#e8c76a', awning: '#332a1a' },
+  ],
+  'north-lofts': [
+    { name: 'CROWN RECORDS', tagline: 'LISTENING ROOM', color: '#9fe8d8', awning: '#1c3330' },
+    { name: 'CRATE DIGGERS', tagline: 'BUY · SELL · TRADE', color: '#c9a24a', awning: '#2e2618' },
+  ],
+  'meridian-festival': [
+    { name: 'MERIDIAN FESTIVAL', tagline: 'GATES AT NINE', color: '#ff8f5e', awning: '#3a2418' },
+    { name: 'YARD BAR', tagline: 'TWO STAGES · ONE LINE', color: '#f0c94a', awning: '#332818' },
+  ],
+  'meridian-hall': [
+    { name: 'COMMUNITY HALL', tagline: 'HEARINGS · REZONING', color: '#e8c76a', awning: '#2e2a1e' },
+  ],
+  'meridian-block': [
+    { name: 'THE BLOCK', tagline: 'OLD MERIDIAN', color: '#c9a2ff', awning: '#2a2230' },
+  ],
+  'salt-flats': [
+    { name: 'ROUTE 9 GATE', tagline: 'SALT · STRAIGHT · ONE MILE', color: '#d8d3c4', awning: '#2e3034' },
+  ],
+  'pier-12': [
+    { name: 'PIER 12', tagline: 'END OF THE PIER', color: '#8fb6ff', awning: '#222c3a' },
+  ],
+  'studio-808': [
+    { name: 'STUDIO 808', tagline: 'CONTROL ROOM · NOT FOR SALE', color: '#f0a35e', awning: '#332416' },
+    { name: '808 PRINT SHOP', tagline: 'SLEEVES · FLYERS', color: '#d8d3c4', awning: '#2a2c30' },
+  ],
+};
+
+/**
  * Discoverable places. Each one is a real entrance in the geometry and a
  * candidate for a future mission or business.
  */
@@ -460,6 +536,34 @@ export const PED_ROUTES = [
   },
 ];
 
+/**
+ * Night-market pitches and street trees along the avenue. These are what make
+ * the 46 m gap between the building lines feel like a street rather than a
+ * boulevard: lit counters, awnings and planting at the kerb, in the camera's
+ * view from the gateway.
+ */
+export const SIDEWALK_STALLS = [
+  { x: -18.5, z: -88, facing: Math.PI / 2, name: 'NIGHT OWL NOODLES', sub: 'OPEN TILL 4', color: '#f0c94a' },
+  { x: 18.5, z: -78, facing: -Math.PI / 2, name: 'MERIDIAN DELI', sub: 'SANDWICHES · COFFEE', color: '#b8563f' },
+  { x: -18.5, z: -66, facing: Math.PI / 2, name: 'VINYL & COFFEE', sub: 'CRATE DIGGERS WELCOME', color: '#7cf6c9' },
+  { x: 18.5, z: -58, facing: -Math.PI / 2, name: 'HOT DOGS', sub: 'STEAMED · GRILLED', color: '#f0a35e' },
+  { x: -18.5, z: -40, facing: Math.PI / 2, name: 'FLOWERS', sub: 'LATE BLOOMS', color: '#ff8fb4' },
+  { x: 18.5, z: -32, facing: -Math.PI / 2, name: 'TACOS', sub: 'THREE FOR SEVEN', color: '#9fe8d8' },
+  { x: -18.5, z: 6, facing: Math.PI / 2, name: 'FRESH JUICE', sub: 'PRESSED TO ORDER', color: '#8fb6ff' },
+  { x: 18.5, z: 20, facing: -Math.PI / 2, name: 'PAPERS', sub: 'CITY · MUSIC · SPORT', color: '#c9a2ff' },
+  { x: -18.5, z: 56, facing: Math.PI / 2, name: 'CROWN COFFEE', sub: 'ROASTED ON 8TH', color: '#d9a24a' },
+  { x: 18.5, z: 74, facing: -Math.PI / 2, name: 'PIER FISH', sub: 'COUNTER · TAKEAWAY', color: '#8fb6c9' },
+];
+
+export const STREET_TREES = [
+  { x: -16.4, z: -92 }, { x: 16.4, z: -84 }, { x: -16.4, z: -68 }, { x: 16.4, z: -62 },
+  { x: -16.4, z: -48 }, { x: 16.4, z: -42 }, { x: -16.4, z: -26 }, { x: 16.4, z: -18 },
+  { x: -16.4, z: -2 }, { x: 16.4, z: 6 }, { x: -16.4, z: 24 }, { x: 16.4, z: 32 },
+  { x: -16.4, z: 48 }, { x: 16.4, z: 56 }, { x: -16.4, z: 72 }, { x: 16.4, z: 80 },
+  { x: -16.4, z: 96 }, { x: 16.4, z: 104 }, { x: -16.4, z: 120 }, { x: 16.4, z: 128 },
+  { x: -16.4, z: 144 }, { x: 16.4, z: 152 },
+];
+
 /** Streetlight positions, alternating sides of the avenue and cross streets. */
 export const STREETLIGHTS = [
   // The first lamps sit on Studio Row so the opening frame is lit.
@@ -615,8 +719,8 @@ export function buildDistrictMap() {
 
 /** Spawn on the Studio 808 curb, facing the avenue. Mission scenes use this. */
 export const DISTRICT_SPAWN = { x: -44, z: -105, heading: Math.PI / 2 };
-/** Free roam opens under the Midtown gateway, looking up the lit avenue. */
-export const DISTRICT_FREE_ROAM_SPAWN = { x: 0, z: -98, heading: 0 };
+/** Free roam opens on the Route 9 approach, framing the gateway and the lit avenue beyond. */
+export const DISTRICT_FREE_ROAM_SPAWN = { x: 0, z: -114, heading: 0 };
 export const DISTRICT_VAN_SPAWN = { x: -38, z: -96.5, heading: Math.PI / 2 };
 
 /** Objective anchor points used by mission 3. */

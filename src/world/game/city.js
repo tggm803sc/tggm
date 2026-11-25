@@ -7,7 +7,14 @@
  */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { box, material, objectiveRing, signBoard } from './meshes.js';
+import { box, material, objectiveRing } from './meshes.js';
+import {
+  buildFacadeBatches,
+  buildShopfrontBatch,
+  createLightPoolTexture,
+  createSignStudio,
+  WALL_STYLES,
+} from './midtown-art.js';
 import {
   DISTRICT_BUILDINGS,
   DISTRICT_BOUNDS,
@@ -22,6 +29,9 @@ import {
   NEON_SIGNS,
   PARKED_CARS,
   PED_ROUTES,
+  RETAIL_UNITS,
+  SIDEWALK_STALLS,
+  STREET_TREES,
   SIDEWALK_WIDTH,
   STREETLIGHTS,
   TRAFFIC_LANES,
@@ -34,221 +44,13 @@ const hash = (n) => {
   return value - Math.floor(value);
 };
 
-const WALL_STYLES = {
-  brick: { wall: '#4a3029', trim: '#6c4a3d', window: '#2b3742', lit: '#ffd9a0' },
-  glass: { wall: '#283440', trim: '#3f5060', window: '#3c5364', lit: '#bfe3f2' },
-  deco: { wall: '#5a5044', trim: '#8a7c66', window: '#2e3a44', lit: '#ffe0b0' },
-  venue: { wall: '#241c24', trim: '#3a2c3a', window: '#1d222c', lit: '#ff8fb4' },
-  radio: { wall: '#333a42', trim: '#4b555f', window: '#26333c', lit: '#9fe8d8' },
-  bank: { wall: '#453f37', trim: '#6f6555', window: '#2a333c', lit: '#ffd8a6' },
-  warehouse: { wall: '#3a3f44', trim: '#4f565c', window: '#232a30', lit: '#c9d6dd' },
+/** Skyline billboards on the landmarks the gateway can actually see. */
+const ROOF_BILLBOARDS = {
+  'crown-heights': { title: 'CROWN HEIGHTS', sub: 'MIDTOWN NEVER SLEEPS', color: '#8fb6ff', width: 18, height: 4.6 },
+  'the-current': { title: '91.7 THE CURRENT', sub: 'MERIDIAN RADIO · LIVE', color: '#7cf6c9', width: 14, height: 3.6 },
+  'east-tower': { title: 'EAST END', sub: 'OFFICES · RETAIL · NIGHT', color: '#f0a35e', width: 13, height: 3.4 },
+  harborline: { title: 'HARBORLINE', sub: 'PIER ROOMS · VENUE GROUP', color: '#d9a24a', width: 14, height: 3.6 },
 };
-
-/** One canvas per building face: windows, lit rooms and grime at low cost. */
-function facadeTexture(building) {
-  const palette = WALL_STYLES[building.style] || WALL_STYLES.brick;
-  const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 1024;
-  const ctx = canvas.getContext('2d');
-  ctx.fillStyle = palette.wall;
-  ctx.fillRect(0, 0, 512, 1024);
-
-  // Vertical grain and rain streaks keep large walls from reading as flat
-  // blocks when the camera moves.
-  for (let x = 0; x < 512; x += 16) {
-    ctx.globalAlpha = 0.03 + hash(x + building.z) * 0.05;
-    ctx.fillStyle = palette.trim;
-    ctx.fillRect(x, 0, 7, 1024);
-  }
-  for (let i = 0; i < 26; i += 1) {
-    const x = hash(building.x * 2.3 + i * 8.1) * 512;
-    const width = 2 + hash(i * 3.7 + building.z) * 9;
-    const length = 120 + hash(i * 5.3 + building.x) * 620;
-    const streak = ctx.createLinearGradient(0, 0, 0, length);
-    streak.addColorStop(0, 'rgba(6,8,10,0.2)');
-    streak.addColorStop(1, 'rgba(6,8,10,0)');
-    ctx.fillStyle = streak;
-    ctx.fillRect(x, 0, width, length);
-  }
-  ctx.globalAlpha = 1;
-
-  const floors = Math.max(3, Math.round(building.height / 3.4));
-  const columns = Math.max(3, Math.round(building.w / 4.2));
-  const floorHeight = 1024 / floors;
-  const columnWidth = 512 / columns;
-
-  for (let row = 0; row < floors; row += 1) {
-    const rowTop = row * floorHeight;
-    // Slab band with its shadow below it.
-    ctx.fillStyle = palette.trim;
-    ctx.globalAlpha = 0.26;
-    ctx.fillRect(0, rowTop + floorHeight * 0.9, 512, 4);
-    ctx.globalAlpha = 0.18;
-    ctx.fillStyle = '#05070a';
-    ctx.fillRect(0, rowTop + floorHeight * 0.94, 512, floorHeight * 0.06);
-    ctx.globalAlpha = 1;
-    for (let col = 0; col < columns; col += 1) {
-      const seed = hash(building.x * 3.1 + building.z * 1.7 + row * 12.7 + col * 5.3);
-      const lit = seed > 0.52;
-      const x = col * columnWidth + columnWidth * 0.2;
-      const y = rowTop + floorHeight * 0.16;
-      const w = columnWidth * 0.6;
-      const h = floorHeight * 0.56;
-
-      // Recessed frame around each window, then glazing with a vertical
-      // reflection gradient so panes read as glass rather than paint.
-      ctx.globalAlpha = 0.9;
-      ctx.fillStyle = '#0b0e13';
-      ctx.fillRect(x - 3, y - 3, w + 6, h + 6);
-      ctx.globalAlpha = 1;
-      const glass = ctx.createLinearGradient(x, y, x, y + h);
-      if (lit) {
-        glass.addColorStop(0, palette.lit);
-        glass.addColorStop(0.55, palette.lit);
-        glass.addColorStop(1, '#2a1d12');
-      } else {
-        glass.addColorStop(0, '#7d95a8');
-        glass.addColorStop(0.35, palette.window);
-        glass.addColorStop(1, '#0d141c');
-      }
-      ctx.globalAlpha = lit ? 0.9 : 0.85;
-      ctx.fillStyle = glass;
-      ctx.fillRect(x, y, w, h);
-      ctx.globalAlpha = 1;
-
-      // Mullion and transom.
-      ctx.fillStyle = '#121820';
-      ctx.globalAlpha = 0.8;
-      ctx.fillRect(x + w * 0.49, y, 2, h);
-      ctx.fillRect(x, y + h * 0.42, w, 2);
-      ctx.globalAlpha = 1;
-
-      if (lit && seed > 0.68) {
-        // Half-drawn blinds.
-        ctx.fillStyle = 'rgba(30,22,16,0.5)';
-        for (let line = 0; line < 6; line += 1) ctx.fillRect(x, y + line * (h * 0.09), w, 2);
-      } else if (!lit && seed > 0.8) {
-        // A lit room behind a dark curtain.
-        ctx.fillStyle = 'rgba(240,190,130,0.32)';
-        ctx.fillRect(x + w * 0.12, y + h * 0.2, w * 0.3, h * 0.7);
-      }
-      if (seed > 0.9) {
-        ctx.fillStyle = '#454d56';
-        ctx.fillRect(x + w * 0.18, y + h - 6, w * 0.45, 10);
-      }
-      // Sill catches the light.
-      ctx.fillStyle = palette.trim;
-      ctx.globalAlpha = 0.7;
-      ctx.fillRect(x - 4, y + h + 4, w + 8, 4);
-      ctx.globalAlpha = 1;
-    }
-  }
-
-  // Street-level plinth; the shopfront sits on top of it.
-  const plinth = ctx.createLinearGradient(0, 1024, 0, 1024 - floorHeight);
-  plinth.addColorStop(0, 'rgba(20,23,27,0.9)');
-  plinth.addColorStop(1, 'rgba(20,23,27,0)');
-  ctx.fillStyle = plinth;
-  ctx.fillRect(0, 1024 - floorHeight, 512, floorHeight);
-
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  texture.anisotropy = 4;
-  return texture;
-}
-
-/** A lit shop interior, baked once per building and shared by both faces. */
-function interiorTexture(building, palette) {
-  const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 256;
-  const ctx = canvas.getContext('2d');
-  const seed = hash(building.x * 1.9 + building.z * 2.7);
-  const room = ctx.createLinearGradient(0, 0, 0, 256);
-  room.addColorStop(0, '#120e0b');
-  room.addColorStop(0.32, '#2a1f17');
-  room.addColorStop(0.72, '#241a14');
-  room.addColorStop(1, '#0d0a09');
-  ctx.fillStyle = room;
-  ctx.fillRect(0, 0, 512, 256);
-
-  // Ceiling troughs and pendant lamps.
-  ctx.fillStyle = 'rgba(255,214,160,0.16)';
-  ctx.fillRect(0, 0, 512, 26);
-  for (let i = 0; i < 5; i += 1) {
-    const x = 52 + i * 102 + seed * 10;
-    const glow = ctx.createRadialGradient(x, 34, 1, x, 34, 26);
-    glow.addColorStop(0, 'rgba(255,235,205,0.95)');
-    glow.addColorStop(0.25, 'rgba(255,205,140,0.5)');
-    glow.addColorStop(1, 'rgba(255,190,120,0)');
-    ctx.fillStyle = glow;
-    ctx.fillRect(x - 28, 6, 56, 56);
-    ctx.fillStyle = '#ffe2b4';
-    ctx.fillRect(x - 7, 30, 14, 3);
-    ctx.fillStyle = 'rgba(20,15,12,0.8)';
-    ctx.fillRect(x - 1, 8, 2, 22);
-  }
-
-  // Back-wall shelving with product blocks.
-  for (let band = 0; band < 3; band += 1) {
-    const y = 92 + band * 34;
-    ctx.fillStyle = 'rgba(12,9,7,0.85)';
-    ctx.fillRect(24, y, 464, 5);
-    for (let i = 0; i < 22; i += 1) {
-      const tone = hash(building.z + band * 9.1 + i * 3.3);
-      ctx.fillStyle = tone > 0.6 ? palette.lit : tone > 0.3 ? '#8a6a4a' : '#3a4a52';
-      ctx.globalAlpha = 0.5 + tone * 0.4;
-      ctx.fillRect(30 + i * 20, y - 14, 10 + tone * 5, 14);
-      ctx.globalAlpha = 1;
-    }
-  }
-
-  // Counter and stools.
-  ctx.fillStyle = '#3d2c1f';
-  ctx.fillRect(0, 186, 512, 20);
-  ctx.fillStyle = 'rgba(255,206,150,0.35)';
-  ctx.fillRect(0, 186, 512, 3);
-  ctx.fillStyle = '#14100d';
-  for (let i = 0; i < 4; i += 1) {
-    const x = 58 + i * 118;
-    ctx.fillRect(x, 206, 8, 26);
-    ctx.fillRect(x - 12, 228, 32, 6);
-    ctx.beginPath();
-    ctx.arc(x + 4, 206, 12, Math.PI, 0);
-    ctx.fill();
-  }
-
-  // Two patrons as soft silhouettes, not characters.
-  [[150, 0.9], [318, 0.75]].forEach(([x, scale]) => {
-    ctx.fillStyle = 'rgba(8,7,6,0.82)';
-    ctx.beginPath();
-    ctx.arc(x, 120, 10 * scale, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillRect(x - 12 * scale, 132, 24 * scale, 60 * scale);
-  });
-
-  // Glass reflections across the whole shopfront.
-  for (let i = 0; i < 4; i += 1) {
-    const x = 60 + i * 120 + seed * 40;
-    const streak = ctx.createLinearGradient(x, 0, x + 70, 256);
-    streak.addColorStop(0, 'rgba(190,215,235,0.1)');
-    streak.addColorStop(1, 'rgba(190,215,235,0)');
-    ctx.fillStyle = streak;
-    ctx.fillRect(x, 0, 46 + i * 8, 256);
-  }
-  // Floor sheen.
-  const floor = ctx.createLinearGradient(0, 200, 0, 256);
-  floor.addColorStop(0, 'rgba(120,90,60,0.12)');
-  floor.addColorStop(1, 'rgba(0,0,0,0)');
-  ctx.fillStyle = floor;
-  ctx.fillRect(0, 200, 512, 56);
-
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  texture.anisotropy = 4;
-  return texture;
-}
 
 let asphaltSurface = null;
 function asphaltMap() {
@@ -359,6 +161,7 @@ export function mergeRoadPaint(meshes = []) {
   });
 }
 
+const AWNING_SWATCHES = ['#b8563f', '#3f6b78', '#c9a24a', '#3f5f4a', '#5a3a55'];
 const MERGEABLE_MATERIALS = new Set(['MeshStandardMaterial', 'MeshBasicMaterial', 'MeshLambertMaterial']);
 
 /** Batch key for a material that can share one merged mesh. */
@@ -389,7 +192,7 @@ function staticBatchKey(mesh) {
  * anything owned at runtime (roads for wetness, signal lenses, objective rings)
  * is left alone.
  */
-export function mergeStaticProps(root, { skip = [], skipMaterials = new Set(), chunkSize = 160 } = {}) {
+export function mergeStaticProps(root, { skip = [], skipMaterials = new Set(), chunkSize = 260 } = {}) {
   const protectedNodes = new Set();
   skip.forEach((object) => object?.traverse?.((node) => protectedNodes.add(node)));
 
@@ -540,7 +343,7 @@ function hydrant(x, z) {
   return group;
 }
 
-function busShelter(x, z, rotation = 0) {
+function busShelter(x, z, rotation = 0, signs = null) {
   const group = new THREE.Group();
   const frame = material('#2b3138', { metalness: 0.55, roughness: 0.4 });
   group.add(box(5.2, 0.14, 2.0, frame, [0, 2.6, 0]));
@@ -548,7 +351,7 @@ function busShelter(x, z, rotation = 0) {
   group.add(box(0.12, 2.6, 0.12, frame, [2.5, 1.3, 0.9]));
   group.add(box(5.2, 2.4, 0.12, new THREE.MeshStandardMaterial({ color: '#7f9aa8', transparent: true, opacity: 0.28, roughness: 0.1, metalness: 0.5 }), [0, 1.3, -0.9]));
   group.add(box(4.6, 0.35, 0.4, material('#4b4038'), [0, 0.5, 0.4]));
-  const panel = signBoard('91.7 THE CURRENT', 'MERIDIAN TRANSIT · 8TH ST', { width: 3.6, height: 1.1, color: '#7cf6c9' });
+  const panel = signs?.board('91.7 THE CURRENT', 'MERIDIAN TRANSIT · 8TH ST', { width: 3.6, height: 1.1, color: '#7cf6c9' });
   panel.position.set(0, 2.1, -0.82);
   group.add(panel);
   group.position.set(x, 0, z);
@@ -556,10 +359,10 @@ function busShelter(x, z, rotation = 0) {
   return group;
 }
 
-function landmarkDressing(landmark) {
+function landmarkDressing(landmark, signs) {
   const group = new THREE.Group();
   if (landmark.id === 'neon-room') {
-    const marquee = signBoard('THE NEON ROOM', 'LIVE · MIDNIGHT · 400 CAP', { width: 12, height: 3.4, color: '#ff8fb4', background: '#160d16' });
+    const marquee = signs.board('THE NEON ROOM', 'LIVE · MIDNIGHT · 400 CAP', { width: 12, height: 3.4, color: '#ff8fb4', background: '#160d16' });
     marquee.position.set(0, 7.6, 0);
     group.add(marquee);
     // Neon tubes along the marquee edge.
@@ -578,7 +381,7 @@ function landmarkDressing(landmark) {
     group.add(doorGlow);
   }
   if (landmark.id === 'the-current') {
-    const sign = signBoard('91.7 THE CURRENT', 'MERIDIAN RADIO · LIVE', { width: 11, height: 2.6, color: '#7cf6c9', background: '#0a1517' });
+    const sign = signs.board('91.7 THE CURRENT', 'MERIDIAN RADIO · LIVE', { width: 11, height: 2.6, color: '#7cf6c9', background: '#0a1517' });
     sign.position.set(0, 12.5, 0);
     group.add(sign);
     const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.22, 16, 6), material('#5c6670', { metalness: 0.7 }));
@@ -593,16 +396,16 @@ function landmarkDressing(landmark) {
     group.add(dish);
   }
   if (landmark.id === 'vega-casting') {
-    const sign = signBoard('VEGA CASTING', 'FILM · COMMERCIAL · OPEN CALL', { width: 11, height: 2.8, color: '#f0a35e', background: '#14100c' });
+    const sign = signs.board('VEGA CASTING', 'FILM · COMMERCIAL · OPEN CALL', { width: 11, height: 2.8, color: '#f0a35e', background: '#14100c' });
     sign.position.set(0, 9.4, 0);
     group.add(sign);
-    const billboard = signBoard('OPEN CALL', 'TUESDAY · 09:00 · BRING HEADSHOTS', { width: 7, height: 3.4, color: '#f6e0c2', background: '#7a2a24' });
+    const billboard = signs.board('OPEN CALL', 'TUESDAY · 09:00 · BRING HEADSHOTS', { width: 7, height: 3.4, color: '#f6e0c2', background: '#7a2a24' });
     billboard.position.set(6, 6.2, 0.4);
     billboard.rotation.y = -0.2;
     group.add(billboard);
   }
   if (landmark.id === 'the-vault') {
-    const sign = signBoard('THE VAULT', 'MEMBERS · LIVE ROOM · AFTER HOURS', { width: 10, height: 2.6, color: '#c9a2ff', background: '#0f0b14' });
+    const sign = signs.board('THE VAULT', 'MEMBERS · LIVE ROOM · AFTER HOURS', { width: 10, height: 2.6, color: '#c9a2ff', background: '#0f0b14' });
     sign.position.set(0, 8.6, 0);
     group.add(sign);
     for (let i = -2; i <= 2; i += 1) {
@@ -613,7 +416,7 @@ function landmarkDressing(landmark) {
     group.add(box(12, 0.5, 3.4, material('#2c2a26'), [0, 7.4, 1.4]));
   }
   if (landmark.id === 'meridian-diner') {
-    const sign = signBoard('MERIDIAN DINER', 'OPEN LATE · COUNTER · PIE', { width: 11, height: 2.8, color: '#f0c94a', background: '#160f08' });
+    const sign = signs.board('MERIDIAN DINER', 'OPEN LATE · COUNTER · PIE', { width: 11, height: 2.8, color: '#f0c94a', background: '#160f08' });
     sign.position.set(0, 7.2, 0);
     group.add(sign);
     // Striped awning over the counter windows.
@@ -623,12 +426,12 @@ function landmarkDressing(landmark) {
     group.add(box(11, 0.4, 0.5, material('#2b241d', { metalness: 0.3 }), [0, 4.4, 0.2]));
     const glow = box(7.4, 2.2, 0.08, new THREE.MeshBasicMaterial({ color: '#ffd89a' }), [0, 1.8, 0.18]);
     group.add(glow);
-    const openSign = signBoard('OPEN', 'ALL NIGHT', { width: 2.2, height: 0.9, color: '#ff8fb4', background: '#1a0d12' });
+    const openSign = signs.board('OPEN', 'ALL NIGHT', { width: 2.2, height: 0.9, color: '#ff8fb4', background: '#1a0d12' });
     openSign.position.set(4.4, 3.4, 0.28);
     group.add(openSign);
   }
   if (landmark.id === 'crown-records') {
-    const sign = signBoard('CROWN RECORDS', 'LISTENING ROOM · BUY · SELL', { width: 11, height: 2.8, color: '#9fe8d8', background: '#0a1517' });
+    const sign = signs.board('CROWN RECORDS', 'LISTENING ROOM · BUY · SELL', { width: 11, height: 2.8, color: '#9fe8d8', background: '#0a1517' });
     sign.position.set(0, 8.2, 0);
     group.add(sign);
     const disc = new THREE.Mesh(new THREE.CylinderGeometry(1.7, 1.7, 0.12, 24), new THREE.MeshStandardMaterial({ color: '#101316', metalness: 0.6, roughness: 0.35 }));
@@ -643,65 +446,203 @@ function landmarkDressing(landmark) {
       group.add(box(1.4, 1.4, 0.1, material(i % 2 ? '#2c3a38' : '#3a2c30'), [i * 1.6, 2.6, 0.22]));
     }
   }
+  if (landmark.id === 'studio-808') {
+    const sign = signs.board('STUDIO 808', 'CONTROL ROOM · LOAD-IN AT THE SIDE', { width: 10, height: 2.4, color: '#f0a35e', background: '#140f0b' });
+    sign.position.set(0, 6.4, 0.1);
+    group.add(sign);
+    group.add(box(10, 0.35, 3.2, material('#2b2118', { metalness: 0.3 }), [0, 4.6, 1.4]));
+    group.add(box(8.2, 2.4, 0.08, new THREE.MeshBasicMaterial({ color: '#ffd39a' }), [0, 2.1, 0.24]));
+    [-4.6, 4.6].forEach((x) => group.add(box(0.3, 2.4, 0.3, material('#22272d', { metalness: 0.5 }), [x, 1.2, 1.6])));
+    group.add(box(3.2, 0.24, 1.4, material('#3a3f45', { metalness: 0.4 }), [5.2, 1.8, 1.0]));
+  }
+  if (landmark.id === 'west-depot') {
+    const sign = signs.board('WEST DEPOT', 'REHEARSAL · LOAD-IN · FREIGHT LIFT', { width: 11, height: 2.6, color: '#8fb6c9', background: '#10151a' });
+    sign.position.set(0, 6.2, 0.1);
+    group.add(sign);
+    [-6.5, 0, 6.5].forEach((x) => {
+      group.add(box(5.4, 3.6, 0.2, material('#2c3238', { metalness: 0.35 }), [x, 1.8, 0.2]));
+      group.add(box(5.0, 0.1, 0.06, material('#1a1e22'), [x, 1.0, 0.33]));
+      group.add(box(5.0, 0.1, 0.06, material('#1a1e22'), [x, 2.0, 0.33]));
+      group.add(box(5.0, 0.1, 0.06, material('#1a1e22'), [x, 3.0, 0.33]));
+    });
+    group.add(box(11, 0.3, 1.6, material('#3a3f45', { metalness: 0.4 }), [0, 0.18, 0.9]));
+    group.add(box(0.5, 0.5, 0.5, new THREE.MeshBasicMaterial({ color: '#f0c94a' }), [8.4, 3.6, 0.9]));
+  }
+  if (landmark.id === 'salt-flats') {
+    const sign = signs.board('ROUTE 9', 'THE SALT · THE STRAIGHT · ONE MILE', { width: 12, height: 2.8, color: '#d8d3c4', background: '#14181c' });
+    sign.position.set(0, 6.6, 0.1);
+    group.add(sign);
+    group.add(box(0.25, 4.2, 0.25, material('#3a4046', { metalness: 0.6 }), [-5.6, 2.1, 1.4]));
+    group.add(box(0.25, 4.2, 0.25, material('#3a4046', { metalness: 0.6 }), [5.6, 2.1, 1.4]));
+    const barrier = box(9.4, 0.22, 0.22, new THREE.MeshBasicMaterial({ color: '#e6e2d6' }), [0, 1.25, 1.6]);
+    barrier.rotation.z = -0.16;
+    group.add(barrier);
+    group.add(box(1.0, 2.2, 0.5, material('#24292e', { metalness: 0.5 }), [-6.4, 1.1, 1.6]));
+    group.add(box(0.9, 0.5, 0.06, new THREE.MeshBasicMaterial({ color: '#d8453a' }), [-6.4, 2.0, 1.86]));
+  }
+  if (landmark.id === 'voss-office') {
+    const sign = signs.board('VOSS', 'CROWN HEIGHTS · ELEVENTH FLOOR', { width: 8, height: 2.2, color: '#8fb6ff', background: '#0b111a' });
+    sign.position.set(0, 15.5, 0.15);
+    group.add(sign);
+    group.add(box(12, 0.5, 1.6, material('#2a323c', { metalness: 0.5 }), [0, 12.2, 0.8]));
+    for (let i = -2; i <= 2; i += 1) {
+      group.add(box(0.16, 5.0, 0.16, new THREE.MeshBasicMaterial({ color: '#8fb6ff' }), [i * 1.5, 9.4, 0.6]));
+    }
+  }
+  if (landmark.id === 'harborline') {
+    const sign = signs.board('HARBORLINE', 'PIER ROOMS · VENUE GROUP', { width: 11, height: 2.4, color: '#d9a24a', background: '#0f1317' });
+    sign.position.set(0, 7.0, 0.1);
+    group.add(sign);
+    group.add(box(9, 0.3, 2.8, material('#262c32', { metalness: 0.5 }), [0, 4.9, 1.3]));
+    group.add(box(9, 0.06, 0.06, new THREE.MeshBasicMaterial({ color: '#d9a24a' }), [0, 4.72, 2.6]));
+    group.add(box(1.0, 2.4, 0.5, material('#2c3238', { metalness: 0.4 }), [-6.2, 1.2, 1.6]));
+    group.add(box(1.8, 0.9, 0.9, material('#161a1e'), [6.4, 0.45, 1.8]));
+  }
+  if (landmark.id === 'nadine-salon') {
+    const sign = signs.board('NADINE’S', 'SALON · ONE CHAIR · WALK IN', { width: 7.5, height: 1.9, color: '#e8c76a', background: '#16120c' });
+    sign.position.set(0, 5.4, 0.1);
+    group.add(sign);
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 2.2, 10), material('#e6e2d6', { roughness: 0.5 }));
+    pole.position.set(-3.6, 2.0, 1.6);
+    group.add(pole);
+    for (let i = 0; i < 5; i += 1) {
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.18, 0.05, 6, 12), new THREE.MeshBasicMaterial({ color: i % 2 ? '#b8563f' : '#8fb6ff' }));
+      ring.rotation.x = Math.PI / 2;
+      ring.position.set(-3.6, 1.2 + i * 0.4, 1.6);
+      group.add(ring);
+    }
+    for (let i = -2; i <= 2; i += 1) {
+      group.add(box(1.2, 0.12, 1.3, i % 2 ? new THREE.MeshBasicMaterial({ color: '#e8c76a' }) : material('#3a2a1a'), [i * 1.2, 4.2, 1.2]));
+    }
+  }
+  if (landmark.id === 'meridian-hall') {
+    const sign = signs.board('MERIDIAN HALL', 'HEARINGS · REZONING · ALL WELCOME', { width: 10, height: 2.2, color: '#e8c76a', background: '#14110c' });
+    sign.position.set(0, 6.4, 0.1);
+    group.add(sign);
+    for (let i = -3; i <= 3; i += 1) {
+      group.add(box(1.4, 0.18, 0.9, material('#6a665c', { roughness: 0.9 }), [i * 1.4, 0.09, 1.6 + Math.abs(i) * 0.18]));
+    }
+    for (let i = -2; i <= 2; i += 1) {
+      const column = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.36, 4.0, 10), material('#7a7466', { roughness: 0.9 }));
+      column.position.set(i * 1.8, 2.0, 1.8);
+      group.add(column);
+    }
+    group.add(box(8.4, 0.4, 1.2, material('#5b574d', { roughness: 0.9 }), [0, 4.2, 1.8]));
+  }
+  if (landmark.id === 'meridian-block') {
+    const sign = signs.board('THE BLOCK', 'OLD MERIDIAN · POST NO BILLS', { width: 9, height: 2.0, color: '#c9a2ff', background: '#121016' });
+    sign.position.set(0, 5.6, 0.1);
+    group.add(sign);
+    group.add(box(14, 2.6, 0.16, material('#2a2d33', { metalness: 0.3 }), [0, 1.3, 0.18]));
+    group.add(box(0.1, 2.6, 0.1, material('#3a3f45', { metalness: 0.5 }), [-6.8, 1.3, 0.4]));
+    group.add(box(0.1, 2.6, 0.1, material('#3a3f45', { metalness: 0.5 }), [6.8, 1.3, 0.4]));
+    for (let i = 0; i < 4; i += 1) {
+      group.add(box(1.2, 1.5, 0.05, material(['#b8563f', '#3f6b78', '#c9a24a'][i % 3], { roughness: 0.9 }), [-4.5 + i * 3, 1.4, 0.28]));
+    }
+  }
+  if (landmark.id === 'pier-12') {
+    const sign = signs.board('PIER 12', 'END OF THE PIER · ONE LAMP', { width: 8, height: 1.9, color: '#8fb6ff', background: '#0d1218' });
+    sign.position.set(0, 4.6, 0.1);
+    group.add(sign);
+    group.add(box(8.4, 0.26, 2.6, material('#2a3036', { metalness: 0.4 }), [0, 3.4, 1.2]));
+    [-3.6, -1.2, 1.2, 3.6].forEach((x) => group.add(box(0.2, 0.9, 0.2, material('#1c2024', { metalness: 0.6 }), [x, 0.45, 2.6])));
+    group.add(box(0.2, 4.0, 0.2, material('#2a3036', { metalness: 0.6 }), [4.2, 2.0, 1.4]));
+    group.add(box(0.6, 0.2, 0.6, new THREE.MeshBasicMaterial({ color: '#ffd7a2' }), [4.2, 4.0, 1.4]));
+  }
   return group;
 }
 
-function storefrontBand(building, palette, shopMaterial, side) {
+function storefrontBand(building, palette, side, { signs, units = [], axis = 'z' } = {}) {
   const group = new THREE.Group();
-  const width = building.w * 0.94;
+  const across = axis === 'x' ? building.d : building.w;
+  const width = across * 0.94;
   const depth = 0.5;
-  group.position.set(0, 0, side * (building.d / 2));
-  if (side < 0) group.rotation.y = Math.PI;
+  if (axis === 'x') {
+    group.position.set(side * (building.w / 2), 0, 0);
+    group.rotation.y = side > 0 ? Math.PI / 2 : -Math.PI / 2;
+  } else {
+    group.position.set(0, 0, side * (building.d / 2));
+    if (side < 0) group.rotation.y = Math.PI;
+  }
   const frame = material(palette.trim, { metalness: 0.3, roughness: 0.5 });
   const dark = material('#0f141a', { metalness: 0.55, roughness: 0.35 });
 
-  // The lit interior sits behind the frame, so the bay has real parallax.
-  const panel = new THREE.Mesh(new THREE.PlaneGeometry(width, 3.7), shopMaterial);
-  panel.position.set(0, 2.25, 0.03);
-  group.add(panel);
-
-  [-1, 1].forEach((sign) => group.add(box(0.6, 4.2, depth, frame, [sign * (width / 2 - 0.3), 2.1, depth / 2])));
+  // Piers, lintel and plinth hold the glowing interior.
+  [-1, 1].forEach((edge) => group.add(box(0.6, 4.2, depth, frame, [edge * (width / 2 - 0.3), 2.1, depth / 2])));
   group.add(box(width, 0.5, depth, frame, [0, 4.15, depth / 2]));
   group.add(box(width, 0.34, 0.4, frame, [0, 0.17, 0.2]));
 
-  const bays = Math.max(3, Math.round(building.w / 5));
+  const bays = Math.max(3, Math.round(across / 5));
   for (let i = 1; i < bays; i += 1) {
-    group.add(box(0.09, 3.6, 0.12, dark, [-width / 2 + (width / bays) * i, 2.2, 0.48]));
+    group.add(box(0.09, 3.6, 0.12, dark, [-width / 2 + (width / bays) * i, 2.2, 0.46]));
   }
   const doorX = -width / 2 + (width / bays) * (Math.floor(bays / 2) + 0.5);
-  group.add(box(1.5, 2.8, 0.14, dark, [doorX, 1.5, 0.44]));
-  group.add(box(1.22, 2.35, 0.08, new THREE.MeshBasicMaterial({ color: '#ffd39a' }), [doorX, 1.5, 0.5]));
-  group.add(box(0.07, 0.6, 0.1, material('#cbb27b', { metalness: 0.8, roughness: 0.2 }), [doorX + 0.5, 1.55, 0.52]));
+  group.add(box(1.5, 2.8, 0.14, dark, [doorX, 1.5, 0.42]));
+  group.add(box(1.22, 2.35, 0.08, new THREE.MeshBasicMaterial({ color: '#ffd39a' }), [doorX, 1.5, 0.48]));
+  group.add(box(0.07, 0.6, 0.1, material('#cbb27b', { metalness: 0.8, roughness: 0.2 }), [doorX + 0.5, 1.55, 0.5]));
 
-  // Sloped awning with a warm underside strip.
-  const awning = box(width, 0.18, 1.15, frame, [0, 4.6, 0.82]);
-  awning.rotation.x = -0.22;
-  group.add(awning);
-  group.add(box(width * 0.98, 0.06, 0.08, new THREE.MeshBasicMaterial({ color: palette.lit }), [0, 4.33, 1.22]));
+  // Each unit gets its own fascia and striped awning, so the ground floor
+  // reads as a row of businesses instead of one anonymous lit band.
+  const paletteUnits = units.length
+    ? units
+    : [{ name: building.name, tagline: 'MIDTOWN · MERIDIAN', color: palette.lit, awning: palette.trim }];
+  const count = Math.max(1, paletteUnits.length);
+  const unitWidth = width / count;
+  paletteUnits.forEach((unit, index) => {
+    const cx = -width / 2 + unitWidth * (index + 0.5);
+    const slats = 5;
+    for (let slat = 0; slat < slats; slat += 1) {
+      const slatWidth = (unitWidth / slats) * 0.98;
+      const slatX = cx - unitWidth / 2 + (unitWidth / slats) * (slat + 0.5);
+      const awning = box(
+        slatWidth,
+        0.13,
+        1.45,
+        material(slat % 2 ? AWNING_SWATCHES[(index + slat) % AWNING_SWATCHES.length] : '#242a31', { roughness: 0.82 }),
+        [slatX, 4.55, 0.8],
+      );
+      awning.rotation.x = -0.22;
+      group.add(awning);
+    }
+    group.add(box(unitWidth * 0.9, 0.05, 0.06, new THREE.MeshBasicMaterial({ color: '#ffd39a' }), [cx, 4.36, 1.32]));
+    if (signs) {
+      const fascia = signs.board(unit.name, unit.tagline || 'MIDTOWN · MERIDIAN', {
+        width: unitWidth * 0.84,
+        height: 0.86,
+        color: unit.color,
+        background: '#0a0d12',
+      });
+      fascia.position.set(cx, 4.92, 0.62);
+      group.add(fascia);
+    }
+    // Door mat and a small exterior lamp bracket at each unit.
+    group.add(box(unitWidth * 0.26, 0.03, 0.8, material('#191b1f', { roughness: 0.95 }), [cx, 0.02, 1.0]));
+    group.add(box(0.1, 0.18, 0.1, material('#1f242b', { metalness: 0.5 }), [cx, 3.9, 0.5]));
+  });
+
+  // A projecting blade sign advertises the corner unit.
+  if (signs) {
+    const unit = paletteUnits[0];
+    const blade = signs.board(unit.name, '', { width: 2.3, height: 0.72, color: unit.color, background: '#0a0d12' });
+    blade.position.set(width / 2 - 1.5, 6.05, 1.25);
+    blade.rotation.y = Math.PI / 2;
+    group.add(blade);
+    group.add(box(0.06, 0.06, 1.15, material('#2a2e34', { metalness: 0.6 }), [width / 2 - 1.5, 6.46, 0.72]));
+    group.add(box(0.08, 2.1, 0.08, new THREE.MeshBasicMaterial({ color: '#ff8fb4' }), [width / 2 - 1.5, 7.55, 0.95]));
+  }
   return group;
 }
 
-function buildingMesh(building, { withPracticals = true } = {}) {
+function buildingMesh(building, { withPracticals = true, signs = null, units = [] } = {}) {
   const group = new THREE.Group();
   const palette = WALL_STYLES[building.style] || WALL_STYLES.brick;
-  const facade = new THREE.Mesh(
-    new THREE.BoxGeometry(building.w, building.height, building.d),
-    new THREE.MeshStandardMaterial({
-      map: facadeTexture(building),
-      roughness: building.style === 'glass' ? 0.28 : 0.82,
-      metalness: building.style === 'glass' ? 0.5 : 0.12,
-    }),
-  );
-  facade.position.y = building.height / 2;
-  facade.castShadow = true;
-  facade.receiveShadow = true;
-  group.add(facade);
 
-  // Parapet and cornice.
+  // Parapet, cornice and a stepped cap give every roof a profile.
   group.add(box(building.w + 0.5, 0.5, building.d + 0.5, material(palette.trim, { roughness: 0.85 }), [0, building.height + 0.2, 0]));
   group.add(box(building.w + 0.3, 0.28, building.d + 0.3, material(palette.trim, { metalness: 0.3 }), [0, building.height - 0.9, 0]));
+  group.add(box(building.w * 0.42, 0.7, 1.1, material(palette.trim, { roughness: 0.8 }), [0, building.height + 0.55, building.d * 0.18]));
 
-  // Pilasters, slab ledges and a stone base break the box silhouette.
+  // Pilasters, slab ledges and corner quoins break the box silhouette.
   const trim = material(palette.trim, { roughness: 0.72, metalness: 0.2 });
   const pilasters = Math.max(2, Math.min(5, Math.round(building.w / 8)));
   for (let i = 0; i < pilasters; i += 1) {
@@ -715,23 +656,51 @@ function buildingMesh(building, { withPracticals = true } = {}) {
       group.add(box(building.w + 0.16, 0.14, 0.24, trim, [0, y, side * (building.d / 2 + 0.08)]));
     });
   }
+  for (let y = 1.6; y < building.height - 1.2; y += 3.4) {
+    [-1, 1].forEach((side) => group.add(box(0.34, 0.5, 0.34, trim, [side * (building.w / 2 + 0.02), y, building.d / 2 + 0.06])));
+  }
+  // Downpipes and a service conduit.
+  [-1, 1].forEach((side) => {
+    group.add(box(0.12, building.height - 1, 0.12, material('#22272d', { metalness: 0.5 }), [side * (building.w / 2 - 0.4), (building.height - 1) / 2, building.d / 2 + 0.12]));
+  });
 
-  // Storefronts project from the facade: piers, glazing, mullions and awning
-  // give a real shopfront bay instead of a flat lit decal.
+  // Fire escapes on the older brick and warehouse stock.
+  if ((building.style === 'brick' || building.style === 'warehouse') && building.height > 12) {
+    const escapeMat = material('#20252b', { metalness: 0.55, roughness: 0.5 });
+    const levels = Math.min(3, Math.floor(building.height / 5));
+    for (let level = 0; level < levels; level += 1) {
+      const y = 5.2 + level * 3.4;
+      const side = level % 2 ? -1 : 1;
+      const x = side * (building.w / 2 + 0.9);
+      group.add(box(2.6, 0.1, 1.3, escapeMat, [side * (building.w / 2 - 1.1), y, building.d / 2 + 0.7]));
+      group.add(box(2.6, 0.05, 0.05, escapeMat, [side * (building.w / 2 - 1.1), y + 1.0, building.d / 2 + 1.25]));
+      for (let bar = 0; bar <= 6; bar += 1) {
+        group.add(box(0.04, 1.0, 0.04, escapeMat, [side * (building.w / 2 - 1.1) - 1.2 + bar * 0.4, y + 0.5, building.d / 2 + 1.25]));
+      }
+      group.add(box(0.08, 3.2, 0.08, escapeMat, [x, y + 1.6, building.d / 2 + 0.9]));
+    }
+  }
+
+  // Balconies on the deco and stone fronts along the avenue.
+  if ((building.style === 'deco' || building.style === 'bank') && building.height > 14) {
+    const rail = material('#2a2e34', { metalness: 0.5, roughness: 0.5 });
+    for (let i = -1; i <= 1; i += 1) {
+      const x = i * (building.w / 3.1);
+      group.add(box(3.4, 0.18, 1.3, trim, [x, 8.4, building.d / 2 + 0.65]));
+      group.add(box(3.4, 0.07, 0.07, rail, [x, 9.35, building.d / 2 + 1.25]));
+      for (let bar = 0; bar <= 8; bar += 1) group.add(box(0.04, 0.9, 0.04, rail, [x - 1.6 + bar * 0.4, 8.9, building.d / 2 + 1.25]));
+    }
+  }
+
+  // Storefronts project from both long faces: piers, glazing, fascia signs,
+  // awnings and doors. The interior is a shared atlas batch added by the caller.
   if (building.storefront) {
-    const interior = interiorTexture(building, palette);
-    const shopMaterial = new THREE.MeshStandardMaterial({
-      map: interior,
-      emissive: '#fff2dd',
-      emissiveMap: interior,
-      emissiveIntensity: 0.5,
-      roughness: 0.42,
-      metalness: 0.08,
-    });
-    group.add(storefrontBand(building, palette, shopMaterial, 1));
-    group.add(storefrontBand(building, palette, shopMaterial, -1));
-    if (withPracticals && (building.landmarkId || building.w > 30)) {
-      const spill = new THREE.PointLight(palette.lit, 110, 18, 2);
+    group.add(storefrontBand(building, palette, 1, { signs, units }));
+    group.add(storefrontBand(building, palette, -1, { signs, units }));
+    group.add(storefrontBand(building, palette, 1, { signs, units, axis: 'x' }));
+    group.add(storefrontBand(building, palette, -1, { signs, units, axis: 'x' }));
+    if (withPracticals && ['neon-room', 'the-current', 'salt-flats'].includes(building.id)) {
+      const spill = new THREE.PointLight(palette.lit, 100, 18, 2);
       spill.position.set(0, 3.2, building.d / 2 + 2.6);
       group.add(spill);
     }
@@ -739,26 +708,29 @@ function buildingMesh(building, { withPracticals = true } = {}) {
     group.add(box(building.w + 0.24, 1.1, building.d + 0.24, material(palette.trim, { roughness: 0.88 }), [0, 0.55, 0]));
   }
 
-  // Sign over the entrance.
-  const sign = signBoard(building.name, building.landmarkId ? 'MIDTOWN · MERIDIAN' : 'MERIDIAN', {
-    width: Math.min(9, building.w * 0.72),
-    height: 1.5,
-    color: palette.lit,
-    background: '#0c0f13',
-  });
-  sign.position.set(0, building.height > 16 ? 6.4 : 5.4, building.d / 2 + 0.12);
-  group.add(sign);
+  // The name sign faces the gateway (south). Retail fascia carry the identity
+  // on both faces, so the street still reads from Studio Row.
+  if (signs) {
+    const sign = signs.board(building.name, building.landmarkId ? 'MIDTOWN · MERIDIAN' : 'MERIDIAN', {
+      width: Math.min(9, building.w * 0.72),
+      height: 1.35,
+      color: palette.lit,
+      background: '#0c0f13',
+    });
+    sign.position.set(0, building.storefront ? (building.height > 16 ? 8.2 : 7.2) : (building.height > 16 ? 6.4 : 5.4), -building.d / 2 - 0.12);
+    sign.rotation.y = Math.PI;
+    group.add(sign);
+  }
 
-  // Rooftop mechanicals and a water tower make the silhouette readable.
+  // Rooftop mechanicals, water tower and antennas make the silhouette readable.
   const seed = Math.abs(Math.round(building.x * 13 + building.z * 7));
-  const units = building.height > 24 ? 3 : 2;
-  for (let i = 0; i < units; i += 1) {
-    const unit = box(2.2 + hash(seed + i) * 2.4, 1.1, 1.8, material('#3a4048', { metalness: 0.4 }), [
+  const unitsCount = building.height > 24 ? 3 : 2;
+  for (let i = 0; i < unitsCount; i += 1) {
+    group.add(box(2.2 + hash(seed + i) * 2.4, 1.1, 1.8, material('#3a4048', { metalness: 0.4 }), [
       -building.w / 2 + 3 + i * 3.4,
       building.height + 1.0,
       -building.d / 4 + hash(seed + i * 2) * 4,
-    ]);
-    group.add(unit);
+    ]));
   }
   if (seed % 3 === 0 && building.height < 30) {
     const tank = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 1.5, 2.6, 10), material('#4a4038', { roughness: 0.9 }));
@@ -771,13 +743,39 @@ function buildingMesh(building, { withPracticals = true } = {}) {
       group.add(leg);
     });
   }
+  if (building.height > 18) {
+    const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.12, 5.5, 6), material('#4d565f', { metalness: 0.7 }));
+    mast.position.set(building.w / 3, building.height + 3.2, -building.d / 6);
+    group.add(mast);
+    const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.14, 8, 8), new THREE.MeshBasicMaterial({ color: '#ff5f4a' }));
+    beacon.position.set(building.w / 3, building.height + 6.0, -building.d / 6);
+    group.add(beacon);
+  }
+
+  // Rooftop billboard on the skyline landmarks, readable from the gateway.
+  const board = ROOF_BILLBOARDS[building.id];
+  if (signs && board) {
+    const frameMat = material('#20262d', { metalness: 0.5, roughness: 0.5 });
+    const y = building.height + 4.2;
+    const lit = signs.board(board.title, board.sub, { width: board.width, height: board.height, color: board.color, background: board.background || '#0a0d12' });
+    lit.position.set(0, y, -building.d / 2 - 0.7);
+    lit.rotation.y = Math.PI;
+    group.add(lit);
+    group.add(box(board.width + 0.5, 0.2, 0.25, frameMat, [0, y + board.height / 2 + 0.2, -building.d / 2 - 0.85]));
+    group.add(box(board.width + 0.5, 0.2, 0.25, frameMat, [0, y - board.height / 2 - 0.2, -building.d / 2 - 0.85]));
+    [-board.width / 2, board.width / 2].forEach((x) => group.add(box(0.16, 1.4, 0.16, frameMat, [x, y - board.height / 2 - 0.8, -building.d / 2 - 0.6])));
+  }
 
   group.position.set(building.x, 0, building.z);
   const landmark = DISTRICT_LANDMARKS.find((entry) => entry.id === building.landmarkId);
   if (landmark) {
-    const dressing = landmarkDressing(landmark);
-    dressing.position.set(0, 0, building.d / 2 + 0.2);
-    group.add(dressing);
+    const south = landmarkDressing(landmark, signs);
+    south.position.set(0, 0, -building.d / 2 - 0.2);
+    south.rotation.y = Math.PI;
+    group.add(south);
+    const north = landmarkDressing(landmark, signs);
+    north.position.set(0, 0, building.d / 2 + 0.2);
+    group.add(north);
   }
   return group;
 }
@@ -824,12 +822,324 @@ function skyline() {
   return group;
 }
 
+const ARCADE_BAYS = [
+  { name: 'NOODLES', color: '#f0c94a' },
+  { name: 'DELI', color: '#b8563f' },
+  { name: 'VINYL', color: '#7cf6c9' },
+  { name: 'FLOWERS', color: '#ff8fb4' },
+  { name: 'TATTOO', color: '#c9a2ff' },
+  { name: 'RECORDS', color: '#9fe8d8' },
+  { name: 'COFFEE', color: '#d9a24a' },
+  { name: 'BOOKS', color: '#8fb6c2' },
+];
+
+/**
+ * A continuous lit arcade along the kerb. The blocks are set back 23 m from
+ * the centre line, which leaves a very wide avenue; this brings shopfronts,
+ * awnings and signs to the pavement so the street reads as a street from the
+ * gateway instead of a road with distant walls.
+ */
+function streetArcade(side, startZ, endZ, signs, seed = 0) {
+  const group = new THREE.Group();
+  const length = endZ - startZ;
+  const midZ = (startZ + endZ) / 2;
+  const inner = side * 19.1;
+  const back = side * 22.6;
+  const frame = material('#2a3037', { metalness: 0.4, roughness: 0.55 });
+  const wall = material('#1a1f25', { roughness: 0.9 });
+  const warm = new THREE.MeshBasicMaterial({ color: '#ffd39a', toneMapped: false });
+
+  group.add(box(4.2, 0.32, length, material('#3a3f45', { roughness: 0.9 }), [side * 21, 0.16, midZ]));
+  group.add(box(0.34, 4.4, length, wall, [back, 2.2, midZ]));
+  group.add(box(4.4, 0.18, length, frame, [side * 20.9, 4.55, midZ]));
+  group.add(box(0.24, 0.62, length, frame, [inner, 4.18, midZ]));
+  group.add(box(0.9, 0.12, length, warm, [inner - side * 0.3, 4.02, midZ]));
+
+  const bays = Math.max(1, Math.floor(length / 3.8));
+  const bayLength = length / bays;
+  for (let i = 0; i <= bays; i += 1) {
+    const z = startZ + i * bayLength;
+    group.add(box(0.22, 4.3, 0.22, frame, [inner, 2.15, z]));
+    group.add(box(3.0, 0.18, 0.18, frame, [side * 20.8, 4.2, z]));
+  }
+  for (let i = 0; i < bays; i += 1) {
+    const z = startZ + bayLength * (i + 0.5);
+    const entry = ARCADE_BAYS[(i + seed) % ARCADE_BAYS.length];
+    // Lit bay behind dark mullions, then a striped awning projecting to the kerb.
+    group.add(box(0.08, 2.9, bayLength * 0.78, warm, [back - side * 0.22, 1.75, z]));
+    group.add(box(0.12, 3.15, 0.12, frame, [back - side * 0.18, 1.7, z - bayLength * 0.39]));
+    group.add(box(0.12, 3.15, 0.12, frame, [back - side * 0.18, 1.7, z + bayLength * 0.39]));
+    group.add(box(0.12, 0.12, bayLength * 0.8, frame, [back - side * 0.18, 3.2, z]));
+    for (let slat = 0; slat < 5; slat += 1) {
+      const slatZ = z - bayLength * 0.4 + (bayLength * 0.8 / 5) * (slat + 0.5);
+      const awning = box(
+        1.6,
+        0.09,
+        (bayLength * 0.8 / 5) * 0.96,
+        material(slat % 2 ? entry.color : '#242a31', { roughness: 0.82 }),
+        [side * 20.1, 3.72, slatZ],
+      );
+      awning.rotation.z = side * 0.18;
+      group.add(awning);
+    }
+    const sign = signs.board(entry.name, '', {
+      width: bayLength * 0.7,
+      height: 0.54,
+      color: entry.color,
+      background: '#0a0d12',
+    });
+    sign.position.set(inner - side * 0.16, 4.18, z);
+    sign.rotation.y = side > 0 ? -Math.PI / 2 : Math.PI / 2;
+    group.add(sign);
+    group.add(box(0.1, 0.16, bayLength * 0.5, new THREE.MeshBasicMaterial({ color: entry.color }), [inner - side * 0.22, 4.48, z]));
+  }
+  return group;
+}
+
+/** A lit night-market stall at the kerb, facing the road. */
+function marketStall(stall, signs) {
+  const group = new THREE.Group();
+  const wood = material('#4a3527', { roughness: 0.9 });
+  const metal = material('#2b3036', { metalness: 0.55, roughness: 0.45 });
+  group.add(box(3.2, 1.0, 1.6, wood, [0, 0.5, 0]));
+  group.add(box(3.5, 0.12, 1.95, material('#2a2119', { roughness: 0.85 }), [0, 1.06, 0]));
+  [-1.35, 1.35].forEach((x) => {
+    [-0.92, 0.92].forEach((z) => group.add(box(0.08, 2.5, 0.08, metal, [x, 1.25, z])));
+  });
+  for (let i = 0; i < 6; i += 1) {
+    const slat = box(0.56, 0.1, 2.5, material(i % 2 ? stall.color : '#d8d2c4', { roughness: 0.82 }), [-1.5 + i * 0.6, 2.62, 0.1]);
+    slat.rotation.x = -0.16;
+    group.add(slat);
+  }
+  group.add(box(3.4, 0.08, 0.08, new THREE.MeshBasicMaterial({ color: '#ffd39a' }), [0, 2.42, 1.28]));
+  const sign = signs.board(stall.name, stall.sub, {
+    width: 3.0,
+    height: 0.66,
+    color: stall.color,
+    background: '#0a0d12',
+  });
+  sign.position.set(0, 2.05, 0.95);
+  group.add(sign);
+  group.add(box(2.7, 0.9, 0.06, new THREE.MeshBasicMaterial({ color: '#ffd39a' }), [0, 0.72, 0.83]));
+  // Produce crates and a coffee machine on the counter.
+  for (let i = 0; i < 3; i += 1) {
+    group.add(box(0.55, 0.34, 0.4, material(['#8a6a45', '#b8563f', '#3f6b78'][i], { roughness: 0.9 }), [-0.9 + i * 0.8, 1.25, -0.2]));
+  }
+  group.add(box(0.5, 0.45, 0.4, material('#c9c3ae', { metalness: 0.5 }), [1.1, 1.35, -0.3]));
+  // A short string of bulbs along the front edge.
+  const bulbMat = new THREE.MeshBasicMaterial({ color: '#ffd7a2', toneMapped: false });
+  for (let i = 0; i < 4; i += 1) {
+    const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.06, 5, 4), bulbMat);
+    bulb.position.set(-1.2 + i * 0.8, 2.3, 1.3);
+    group.add(bulb);
+  }
+  group.position.set(stall.x, 0, stall.z);
+  group.rotation.y = stall.facing;
+  return group;
+}
+
+/** A street tree in a cast planter; cheap geometry, big street effect. */
+function streetTree(x, z) {
+  const group = new THREE.Group();
+  group.add(box(1.7, 0.55, 1.7, material('#3b3f45', { roughness: 0.9 }), [0, 0.27, 0]));
+  group.add(box(1.45, 0.1, 1.45, material('#241f1a'), [0, 0.55, 0]));
+  const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.2, 3.0, 7), material('#4a3a2c', { roughness: 0.95 }));
+  trunk.position.y = 2.0;
+  group.add(trunk);
+  [[0, 3.6, 0, 1.35], [-0.7, 3.2, 0.4, 0.95], [0.75, 3.35, -0.3, 0.9], [0.1, 4.2, 0.1, 0.85]].forEach(([cx, cy, cz, size]) => {
+    const canopy = new THREE.Mesh(new THREE.IcosahedronGeometry(size, 1), material('#2f4a34', { roughness: 0.95 }));
+    canopy.position.set(cx, cy, cz);
+    group.add(canopy);
+  });
+  group.position.set(x, 0, z);
+  return group;
+}
+
+/** A small parklet with tables, stools and an umbrella. */
+function parklet(x, z, rotation = 0) {
+  const group = new THREE.Group();
+  const wood = material('#4a3a2b', { roughness: 0.9 });
+  const metal = material('#23282e', { metalness: 0.5, roughness: 0.5 });
+  group.add(box(4.6, 0.16, 3.2, wood, [0, 0.12, 0]));
+  [-1.3, 1.3].forEach((tx) => {
+    group.add(box(1.1, 0.08, 0.9, wood, [tx, 0.82, 0]));
+    group.add(box(0.1, 0.7, 0.1, metal, [tx, 0.45, 0]));
+    [-0.7, 0.7].forEach((ox) => {
+      group.add(box(0.36, 0.06, 0.36, wood, [tx + ox, 0.5, 0]));
+      group.add(box(0.06, 0.45, 0.06, metal, [tx + ox, 0.25, 0]));
+    });
+  });
+  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 2.4, 6), metal);
+  pole.position.set(0, 1.2, 0);
+  group.add(pole);
+  const umbrella = new THREE.Mesh(new THREE.ConeGeometry(1.9, 0.55, 8), material('#b8563f', { roughness: 0.8 }));
+  umbrella.position.set(0, 2.45, 0);
+  group.add(umbrella);
+  group.position.set(x, 0, z);
+  group.rotation.y = rotation;
+  return group;
+}
+
+/** Lit wayfinding totem at the gateway. */
+function wayfindingTotem(x, z, signs) {
+  const group = new THREE.Group();
+  group.add(box(1.0, 0.3, 0.7, material('#242a31', { metalness: 0.5 }), [0, 0.15, 0]));
+  group.add(box(0.9, 2.9, 0.5, material('#1c2229', { metalness: 0.55, roughness: 0.4 }), [0, 1.65, 0]));
+  const panel = signs.board('MIDTOWN', 'NEON ROOM →  8TH ST   THE CURRENT ←', {
+    width: 1.5,
+    height: 2.1,
+    color: '#7cf6c9',
+    background: '#071015',
+  });
+  panel.position.set(0, 1.7, 0.27);
+  panel.rotation.y = Math.PI;
+  group.add(panel);
+  const strip = box(0.08, 2.6, 0.08, new THREE.MeshBasicMaterial({ color: '#7cf6c9' }), [0.5, 1.6, 0.26]);
+  group.add(strip);
+  group.position.set(x, 0, z);
+  return group;
+}
+
+/**
+ * Batch the additive lamp cones. They share one material signature but are
+ * transparent, so the normal static batcher leaves them alone; left unmerged
+ * every streetlight cone is its own draw call.
+ */
+function mergeAdditiveGlow(root) {
+  const batches = new Map();
+  root.traverse((mesh) => {
+    if (!mesh.isMesh) return;
+    const mat = mesh.material;
+    if (!mat || mat.map || !mat.transparent || mat.blending !== THREE.AdditiveBlending || mat.depthWrite !== false) return;
+    const key = `${mat.type}|${mat.color?.getHexString?.() || ''}|${mat.opacity}|${mat.side}`;
+    if (!batches.has(key)) batches.set(key, { material: mat, meshes: [] });
+    batches.get(key).meshes.push(mesh);
+  });
+  batches.forEach(({ material: source, meshes }) => {
+    if (meshes.length < 2) return;
+    const geometries = meshes.map((mesh) => {
+      mesh.updateWorldMatrix(true, false);
+      return mesh.geometry.clone().applyMatrix4(mesh.matrixWorld);
+    });
+    const merged = mergeGeometries(geometries, false);
+    geometries.forEach((geometry) => geometry.dispose());
+    meshes.forEach((mesh) => mesh.removeFromParent());
+    if (!merged) return;
+    const mesh = new THREE.Mesh(merged, source);
+    mesh.name = 'additive-batch';
+    root.add(mesh);
+  });
+}
+
+/** Catenary strings of warm bulbs over the avenue. One mesh for all bulbs. */
+function festoonLights(strings) {
+  const bulbGeometries = [];
+  const cableGeometries = [];
+  const up = new THREE.Vector3(0, 1, 0);
+  strings.forEach(({ x1, x2, z, y, count = 11 }) => {
+    const points = [];
+    for (let i = 0; i <= count; i += 1) {
+      const t = i / count;
+      points.push({ x: x1 + (x2 - x1) * t, y: y - Math.sin(t * Math.PI) * 0.55, z });
+    }
+    for (let i = 0; i < points.length - 1; i += 1) {
+      const a = points[i];
+      const b = points[i + 1];
+      const length = Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z);
+      const direction = new THREE.Vector3(b.x - a.x, b.y - a.y, b.z - a.z).normalize();
+      const quaternion = new THREE.Quaternion().setFromUnitVectors(up, direction);
+      const midpoint = new THREE.Vector3((a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2);
+      const cable = new THREE.CylinderGeometry(0.018, 0.018, length, 4);
+      cable.applyMatrix4(new THREE.Matrix4().compose(midpoint, quaternion, new THREE.Vector3(1, 1, 1)));
+      cableGeometries.push(cable);
+    }
+    for (let i = 1; i < points.length - 1; i += 1) {
+      const point = points[i];
+      const bulb = new THREE.SphereGeometry(0.085, 5, 4);
+      bulb.translate(point.x, point.y - 0.11, point.z);
+      bulbGeometries.push(bulb);
+    }
+  });
+  const cableMaterial = material('#1c2026', { metalness: 0.5, roughness: 0.65 });
+  const bulbMaterial = new THREE.MeshBasicMaterial({ color: '#ffd7a2', toneMapped: false });
+  const cableMesh = cableGeometries.length ? new THREE.Mesh(mergeGeometries(cableGeometries, false), cableMaterial) : null;
+  const bulbMesh = bulbGeometries.length ? new THREE.Mesh(mergeGeometries(bulbGeometries, false), bulbMaterial) : null;
+  cableGeometries.forEach((geometry) => geometry.dispose());
+  bulbGeometries.forEach((geometry) => geometry.dispose());
+  if (cableMesh) cableMesh.name = 'festoon-cable';
+  if (bulbMesh) bulbMesh.name = 'festoon-bulbs';
+  return { cableMesh, bulbMesh, bulbMaterial };
+}
+
+/** Radiant pools on the wet asphalt, merged with per-vertex colours. */
+function lightPools(entries) {
+  const texture = createLightPoolTexture();
+  const geometries = entries.map(({ x, z, size = 8, color }) => {
+    const geometry = new THREE.PlaneGeometry(size, size * 0.72);
+    geometry.rotateX(-Math.PI / 2);
+    geometry.translate(x, 0.055, z);
+    const tint = new THREE.Color(color);
+    const colors = new Float32Array(geometry.attributes.position.count * 3);
+    for (let i = 0; i < geometry.attributes.position.count; i += 1) {
+      colors[i * 3] = tint.r;
+      colors[i * 3 + 1] = tint.g;
+      colors[i * 3 + 2] = tint.b;
+    }
+    geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+    return geometry;
+  });
+  if (!geometries.length) return null;
+  const merged = mergeGeometries(geometries, false);
+  geometries.forEach((geometry) => geometry.dispose());
+  if (!merged) return null;
+  return new THREE.Mesh(
+    merged,
+    new THREE.MeshBasicMaterial({
+      map: texture,
+      transparent: true,
+      opacity: 0.4,
+      vertexColors: true,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      toneMapped: false,
+    }),
+  );
+}
+
+/** Three soft steam plumes rising from the road; the only per-frame props. */
+function steamPlumes(points) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 64;
+  canvas.height = 64;
+  const ctx = canvas.getContext('2d');
+  const gradient = ctx.createRadialGradient(32, 32, 2, 32, 32, 32);
+  gradient.addColorStop(0, 'rgba(220,230,240,0.5)');
+  gradient.addColorStop(0.5, 'rgba(190,205,220,0.16)');
+  gradient.addColorStop(1, 'rgba(180,195,210,0)');
+  ctx.fillStyle = gradient;
+  ctx.fillRect(0, 0, 64, 64);
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  return points.map(({ x, z, phase = 0 }) => {
+    const sprite = new THREE.Sprite(
+      new THREE.SpriteMaterial({ map: texture, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending }),
+    );
+    sprite.position.set(x, 0.5, z);
+    sprite.userData.steam = { phase, x, z };
+    return sprite;
+  });
+}
+
 export function buildDistrict({ settings = { propDensity: 1 } } = {}) {
   const root = new THREE.Group();
   root.name = 'scene-district';
   const density = settings.propDensity ?? 1;
   const withPracticals = (settings.dynamicLights ?? 0) > 0;
-  const lightBudget = settings.dynamicLights ?? 4;
+  // Every practical light is a per-fragment cost on every lit material, so the
+  // district budgets them once and lets emissive signs, cones and wet-road
+  // pools carry the rest of the glow. Mobile profiles pass 0-2.
+  const lightBudget = Math.min(6, settings.dynamicLights ?? 4);
+  const signs = createSignStudio({ atlases: 2, cols: 8, rows: 16, tileW: 256, tileH: 64 });
 
   root.add(skyDome());
 
@@ -889,6 +1199,13 @@ export function buildDistrict({ settings = { propDensity: 1 } } = {}) {
   });
   mergeRoadPaint(lanePaint).forEach((batch) => root.add(batch));
 
+  // Building shells and lit shop interiors are atlas batches: one material for
+  // all facades and one for every storefront, rather than one draw call each.
+  const facades = buildFacadeBatches(DISTRICT_BUILDINGS);
+  facades.meshes.forEach((mesh) => root.add(mesh));
+  const shopfronts = buildShopfrontBatch(DISTRICT_BUILDINGS);
+  if (shopfronts.mesh) root.add(shopfronts.mesh);
+
   // Buildings, colliders and landmark dressing.
   DISTRICT_BUILDINGS.forEach((building) => {
     if (building.style === 'lot') {
@@ -907,28 +1224,28 @@ export function buildDistrict({ settings = { propDensity: 1 } } = {}) {
       }
       const pay = box(2.4, 2.6, 1.6, material('#2c323a', { metalness: 0.4 }), [building.x - 10, 1.3, building.z + 4]);
       root.add(pay);
-      const paySign = signBoard('PARK & RIDE', '$6 ALL NIGHT', { width: 2.2, height: 1.0, color: '#f0a35e' });
+      const paySign = signs.board('PARK & RIDE', '$6 ALL NIGHT', { width: 2.2, height: 1.0, color: '#f0a35e' });
       paySign.position.set(building.x - 10, 3.1, building.z + 4.5);
       root.add(paySign);
       return;
     }
-    root.add(buildingMesh(building, { withPracticals }));
+    root.add(buildingMesh(building, { withPracticals, signs, units: RETAIL_UNITS[building.id] || [] }));
   });
 
   // Street furniture and lighting.
   STREETLIGHTS.forEach((lamp, index) => {
-    root.add(streetlight(lamp, index < lightBudget));
+    root.add(streetlight(lamp, withPracticals && index < Math.min(2, lightBudget)));
   });
 
   // Blade signs along the avenue: readable landmarks and extra practical glow.
   NEON_SIGNS.forEach((entry, index) => {
-    const board = signBoard(entry.title, entry.subtitle, { width: entry.width, height: entry.height, color: entry.color, background: '#080b10' });
+    const board = signs.board(entry.title, entry.subtitle, { width: entry.width, height: entry.height, color: entry.color, background: '#080b10' });
     board.position.set(entry.x, 6.8, entry.z);
     board.rotation.y = entry.rotation;
     root.add(board);
     const bar = box(0.12, entry.height + 0.4, 0.12, new THREE.MeshBasicMaterial({ color: entry.color }), [entry.x, 6.3, entry.z]);
     root.add(bar);
-    if (withPracticals && index < lightBudget) {
+    if (withPracticals && index < 1) {
       const glow = new THREE.PointLight(entry.color, 70, 13, 2);
       glow.position.set(entry.x + Math.sin(entry.rotation) * -1.2, 5.6, entry.z + Math.cos(entry.rotation) * -1.2);
       root.add(glow);
@@ -960,7 +1277,7 @@ export function buildDistrict({ settings = { propDensity: 1 } } = {}) {
     ].forEach(([x, z]) => root.add(planter(x, z)));
     root.add(hydrant(15.5, -38));
     root.add(hydrant(-15.5, 78));
-    root.add(busShelter(-19, -26, Math.PI / 2));
+    if (signs) root.add(busShelter(-19, -26, Math.PI / 2, signs));
     // Bins.
     [[-15.8, -60], [15.8, 8], [-15.8, 92]].forEach(([x, z]) => {
       root.add(box(0.7, 1.1, 0.7, material('#2f4a3c', { metalness: 0.3 }), [x, 0.55, z]));
@@ -971,19 +1288,55 @@ export function buildDistrict({ settings = { propDensity: 1 } } = {}) {
   // Stage door on the alley side of The Neon Room: line check and live set.
   root.add(box(0.22, 3.2, 2.6, material('#0b0c10', { metalness: 0.4 }), [22.86, 1.6, -52]));
   root.add(box(0.5, 0.14, 0.4, new THREE.MeshBasicMaterial({ color: '#9fe8d8' }), [22.6, 4.3, -52]));
-  const stageSign = signBoard('STAGE DOOR', 'LINE CHECK · CREW ONLY', { width: 2.6, height: 0.9, color: '#7cf6c9' });
+  const stageSign = signs.board('STAGE DOOR', 'LINE CHECK · CREW ONLY', { width: 2.6, height: 0.9, color: '#7cf6c9' });
   stageSign.position.set(22.62, 3.66, -52);
   stageSign.rotation.y = -Math.PI / 2;
   root.add(stageSign);
 
-  // Gateway arch where Studio Row meets Meridian: the route into Midtown.
+  // Gateway into Midtown: a lit truss over the avenue, with pylons, banners and
+  // a sign facing the free-roam spawn. This is the visual promise of the
+  // district rather than a bare beam.
   const gateway = new THREE.Group();
-  const gateMat = material('#2b3138', { metalness: 0.55, roughness: 0.4 });
-  gateway.add(box(30, 0.34, 0.34, gateMat, [0, 6.6, 0]));
-  [-14, 14].forEach((x) => gateway.add(box(0.34, 6.6, 0.34, gateMat, [x, 3.3, 0])));
-  const gatewaySign = signBoard('MIDTOWN', 'THE NEON ROOM · 8TH STREET', { width: 10, height: 2.2, color: '#ff8fb4' });
-  gatewaySign.position.set(0, 6.1, 0.22);
+  const gateMat = material('#232a31', { metalness: 0.65, roughness: 0.35 });
+  const gateTube = new THREE.MeshBasicMaterial({ color: '#ff6f9f' });
+  [-16, 16].forEach((x) => {
+    gateway.add(box(2.4, 1.0, 2.4, gateMat, [x, 0.5, 0]));
+    gateway.add(box(0.9, 7.4, 0.9, gateMat, [x, 4.2, 0]));
+    gateway.add(box(0.1, 6.6, 0.1, gateTube, [x + 0.52, 4.2, 0.5]));
+    gateway.add(box(0.1, 6.6, 0.1, gateTube, [x - 0.52, 4.2, 0.5]));
+    gateway.add(box(1.4, 0.25, 1.4, gateMat, [x, 8.05, 0]));
+    gateway.add(box(0.5, 0.5, 0.5, gateTube, [x, 8.4, 0]));
+    const banner = signs.board('MERIDIAN', 'ROUTE 9 · MIDTOWN', {
+      width: 1.7,
+      height: 5.0,
+      color: '#ff8fb4',
+      background: '#120a10',
+    });
+    banner.position.set(x, 4.4, -0.72);
+    banner.rotation.y = Math.PI;
+    gateway.add(banner);
+  });
+  gateway.add(box(33.6, 0.55, 0.55, gateMat, [0, 7.5, 0]));
+  for (let x = -14; x <= 14; x += 3.5) gateway.add(box(0.14, 1.2, 0.14, gateMat, [x, 6.9, 0]));
+  gateway.add(box(33.6, 0.1, 0.1, gateTube, [0, 7.84, 0.2]));
+  gateway.add(box(33.6, 0.08, 0.08, gateTube, [0, 7.16, 0.22]));
+  const gatewaySign = signs.board('MIDTOWN', 'THE NEON ROOM · 8TH STREET · MERIDIAN', {
+    width: 13,
+    height: 2.3,
+    color: '#ff8fb4',
+    background: '#120a10',
+  });
+  gatewaySign.position.set(0, 6.25, -0.45);
+  gatewaySign.rotation.y = Math.PI;
   gateway.add(gatewaySign);
+  const gatewayBack = signs.board('MIDTOWN', 'MERIDIAN · 8TH STREET', {
+    width: 11,
+    height: 2.1,
+    color: '#ff8fb4',
+    background: '#120a10',
+  });
+  gatewayBack.position.set(0, 6.25, 0.45);
+  gateway.add(gatewayBack);
   gateway.position.set(0, 0, -82);
   root.add(gateway);
 
@@ -998,6 +1351,61 @@ export function buildDistrict({ settings = { propDensity: 1 } } = {}) {
   // A few parked extras in the lot for scale.
   [[30, -132, 0], [46, -132, 0]].forEach(([x, z, heading]) => root.add(parkedCar({ x, z, heading, color: '#3a3f47' })));
 
+  // Street lighting beyond the practical budget: festoons over the avenue,
+  // coloured pools on the asphalt and steam from the road.
+  const festoons = festoonLights([
+    { x1: -15.5, x2: 15.5, z: -83, y: 5.7, count: 12 },
+    { x1: -15.5, x2: 15.5, z: -66, y: 6.4, count: 12 },
+    { x1: -15.5, x2: 15.5, z: -30, y: 6.6, count: 12 },
+    { x1: -15.5, x2: 15.5, z: 10, y: 6.6, count: 12 },
+    { x1: -15.5, x2: 15.5, z: 50, y: 6.6, count: 12 },
+    { x1: -15.5, x2: 15.5, z: 92, y: 6.6, count: 12 },
+    { x1: -15.5, x2: 15.5, z: 134, y: 6.6, count: 12 },
+  ]);
+  if (festoons.cableMesh) root.add(festoons.cableMesh);
+  if (festoons.bulbMesh) root.add(festoons.bulbMesh);
+
+  const poolEntries = [];
+  DISTRICT_BUILDINGS.forEach((building) => {
+    if (!building.storefront || building.style === 'lot') return;
+    const palette = WALL_STYLES[building.style] || WALL_STYLES.brick;
+    poolEntries.push({ x: building.x - building.w * 0.2, z: building.z + building.d / 2 + 2.4, size: 9, color: palette.lit });
+    poolEntries.push({ x: building.x + building.w * 0.2, z: building.z - building.d / 2 - 2.4, size: 9, color: palette.lit });
+  });
+  poolEntries.push({ x: 0, z: -82, size: 20, color: '#ff8fb4' });
+  poolEntries.push({ x: 0, z: -92, size: 14, color: '#ffd7a2' });
+  const pools = lightPools(poolEntries);
+  if (pools) {
+    pools.name = 'light-pools';
+    root.add(pools);
+  }
+
+  const steam = steamPlumes([
+    { x: 12.5, z: -88, phase: 0 },
+    { x: -13.5, z: -58, phase: 0.37 },
+    { x: 15.5, z: 14, phase: 0.71 },
+  ]);
+  steam.forEach((sprite) => root.add(sprite));
+
+  // Kerb life: a lit arcade, market pitches, street trees, parklets and
+  // wayfinding. The arcade is what closes the gap between the road and the
+  // set-back building line.
+  root.add(streetArcade(-1, -86, -34, signs, 0));
+  root.add(streetArcade(1, -74, -22, signs, 3));
+  root.add(streetArcade(-1, -28, 24, signs, 5));
+  root.add(streetArcade(1, 26, 78, signs, 1));
+  SIDEWALK_STALLS.forEach((stall) => root.add(marketStall(stall, signs)));
+  if (density >= 0.35) STREET_TREES.forEach((tree) => root.add(streetTree(tree.x, tree.z)));
+  if (density >= 0.5) {
+    root.add(parklet(-19.5, 40, Math.PI / 2));
+    root.add(parklet(19.5, 34, -Math.PI / 2));
+    root.add(wayfindingTotem(-13.4, -90, signs));
+    root.add(wayfindingTotem(13.4, -90, signs));
+  }
+
+  // Signs, once every board has been placed, become one mesh per atlas.
+  signs.finish(root);
+
   // Static props account for most of Midtown's draw calls; batch them after
   // everything is placed. Roads, signal lenses and the objective rings stay
   // separate because the runtime mutates them. A signal's pole, arm and housing
@@ -1009,6 +1417,31 @@ export function buildDistrict({ settings = { propDensity: 1 } } = {}) {
     skip: [venueRing, boothRing, ...signalLenses],
     skipMaterials: new Set(roads),
   });
+  mergeAdditiveGlow(root);
+
+  const festoonBase = new THREE.Color('#ffd7a2');
+  function animate(time, { reducedMotion = false } = {}) {
+    const breathe = reducedMotion ? 1 : 0.94 + Math.sin(time * 1.5) * 0.06;
+    if (shopfronts.material) shopfronts.material.emissiveIntensity = 0.5 * breathe;
+    signs.materials.forEach((mat) => mat.color.setScalar(reducedMotion ? 1 : 0.98 + Math.sin(time * 0.9) * 0.02));
+    if (festoons.bulbMaterial) {
+      const warmth = reducedMotion ? 1 : 0.94 + Math.sin(time * 2.1) * 0.06;
+      festoons.bulbMaterial.color.copy(festoonBase).multiplyScalar(warmth);
+    }
+    if (!reducedMotion) {
+      steam.forEach((sprite, index) => {
+        const phase = ((time * 0.055 + sprite.userData.steam.phase + index * 0.11) % 1);
+        sprite.position.y = 0.5 + phase * 3.2;
+        sprite.material.opacity = Math.sin(phase * Math.PI) * 0.2;
+        sprite.scale.setScalar(1.2 + phase * 2.4);
+      });
+    } else {
+      steam.forEach((sprite) => {
+        sprite.material.opacity = 0.06;
+        sprite.scale.setScalar(2);
+      });
+    }
+  }
 
   return {
     root,
@@ -1030,6 +1463,7 @@ export function buildDistrict({ settings = { propDensity: 1 } } = {}) {
       density: Math.max(0.4, Math.min(1, density)),
     },
     map: buildDistrictMap(),
+    animate,
   };
 }
 

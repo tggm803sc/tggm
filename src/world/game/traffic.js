@@ -6,7 +6,7 @@
  * lights the correct signal lens. Pedestrians still use the NPC behaviour layer.
  */
 import * as THREE from 'three';
-import { animateAvatar, box, castAvatarConfig, makeAvatar, material } from './meshes.js';
+import { animateAvatar, box, castAvatarConfig, makeAvatar, material, mergeGroupByMaterial } from './meshes.js';
 import { CHARACTERS } from '../data/cast.js';
 import { citizenSnapshot, createCitizen, initialRouteDistance, planConversations, stepCitizen } from '../npc-ai.js';
 import { createTrafficAI } from '../traffic-ai.js';
@@ -33,6 +33,7 @@ function makeCar(color, { taxi = false } = {}) {
   if (taxi) {
     group.add(box(0.7, 0.22, 0.34, new THREE.MeshBasicMaterial({ color: '#ffe6b0' }), [0, 1.58, 0.1]));
   }
+  mergeGroupByMaterial(group);
   return group;
 }
 
@@ -113,7 +114,7 @@ export function createTraffic({
         anchor: route.place || null,
         seed: routeIndex * 31 + i,
       });
-      const mesh = makeAvatar(castAvatarConfig(character), { scale: 0.96 });
+      const mesh = makeAvatar(castAvatarConfig(character), { scale: 0.96, simple: true });
       root.add(mesh);
       peds.push({ citizen, mesh, phase: routeIndex * 1.7 + i });
     }

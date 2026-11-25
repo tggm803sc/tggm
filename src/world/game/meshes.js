@@ -6,6 +6,7 @@
  * for a mobile WebGL profile.
  */
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { resolveAvatarPalette } from '../avatar-config.js';
 
 const cache = new Map();
@@ -204,14 +205,105 @@ export function makePlane() {
 }
 
 /**
+ * Merge a rig piece's meshes by material. Limbs stay separate pivots so the
+ * walk cycle still animates, but the dozen cosmetic parts inside each pivot
+ * become a few draw calls instead of one per buckle and cuff.
+ */
+export function mergeGroupByMaterial(group) {
+  mergeRigPiece(group, [...group.children]);
+}
+
+function mergeRigPiece(parent, children) {
+  const groups = new Map();
+  children.forEach((child) => {
+    if (!child?.isMesh) return;
+    const key = child.material?.uuid || 'none';
+    if (!groups.has(key)) groups.set(key, { material: child.material, meshes: [] });
+    groups.get(key).meshes.push(child);
+  });
+  groups.forEach(({ material: source, meshes }) => {
+    if (meshes.length < 2) return;
+    const geometries = meshes.map((mesh) => {
+      mesh.updateMatrix();
+      return mesh.geometry.clone().applyMatrix4(mesh.matrix);
+    });
+    const merged = mergeGeometries(geometries, false);
+    geometries.forEach((geometry) => geometry.dispose());
+    meshes.forEach((mesh) => {
+      mesh.removeFromParent();
+      mesh.geometry.dispose();
+    });
+    if (!merged) return;
+    parent.add(new THREE.Mesh(merged, source));
+  });
+}
+
+/**
  * Build a playable humanoid from avatar parameters. Returns a group with
  * animatable limbs; the runtime drives the walk cycle.
  */
-export function makeAvatar(avatarConfig, { scale = 1 } = {}) {
+/**
+ * Low-detail pedestrian: one mesh per material, no separate limb pivots. Used
+ * for the ambient crowd at street distance, where faces and cuffs are never
+ * legible and the draw calls are better spent on the street itself.
+ */
+function simpleAvatar(palette, height, build, group) {
+  const skin = material(palette.skin.color, { roughness: 0.82 });
+  const top = material(palette.outfit.top, { roughness: 0.78 });
+  const bottom = material(palette.outfit.bottom, { roughness: 0.8 });
+  const shoes = material(palette.outfit.shoes, { roughness: 0.65 });
+  const hairMat = material(palette.hairColor.color, { roughness: 0.9 });
+  const accent = material(palette.outfit.accent || palette.accent, { emissive: palette.outfit.accent || palette.accent, emissiveIntensity: 0.3 });
+  const legLength = height * 0.46;
+  const torsoLength = height * 0.3;
+  const shoulder = 0.42 * build;
+  const parts = [];
+  [-1, 1].forEach((side) => {
+    const leg = new THREE.Mesh(new THREE.CapsuleGeometry(0.105 * build, legLength * 0.62, 4, 6), bottom);
+    leg.position.set(side * 0.18 * build, legLength * 0.5, 0);
+    parts.push(leg);
+    const foot = new THREE.Mesh(new THREE.BoxGeometry(0.22 * build, 0.13, 0.36), shoes);
+    foot.position.set(side * 0.18 * build, 0.07, 0.08);
+    parts.push(foot);
+    const arm = new THREE.Mesh(new THREE.CapsuleGeometry(0.075 * build, torsoLength * 0.72, 4, 6), top);
+    arm.position.set(side * (shoulder + 0.1), legLength + torsoLength * 0.55, 0);
+    parts.push(arm);
+    const hand = new THREE.Mesh(new THREE.SphereGeometry(0.085 * build, 6, 5), skin);
+    hand.position.set(side * (shoulder + 0.1), legLength + torsoLength * 0.1, 0);
+    parts.push(hand);
+  });
+  const torso = new THREE.Mesh(new THREE.CylinderGeometry(shoulder * 0.98, shoulder * 0.84, torsoLength, 8, 1), top);
+  torso.scale.z = 0.6;
+  torso.position.set(0, legLength + torsoLength / 2, 0);
+  parts.push(torso);
+  const hips = new THREE.Mesh(new THREE.CylinderGeometry(shoulder * 0.84, shoulder * 0.78, 0.22, 8, 1), bottom);
+  hips.scale.z = 0.62;
+  hips.position.set(0, legLength + 0.08, 0);
+  parts.push(hips);
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.19 * build, 10, 8), skin);
+  head.position.set(0, legLength + torsoLength + 0.3, 0);
+  parts.push(head);
+  const hair = new THREE.Mesh(new THREE.SphereGeometry(0.205 * build, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.6), hairMat);
+  hair.position.set(0, legLength + torsoLength + 0.33, 0);
+  parts.push(hair);
+  const collar = new THREE.Mesh(new THREE.BoxGeometry(shoulder * 1.05, 0.09, 0.3 * build), accent);
+  collar.position.set(0, legLength + torsoLength - 0.03, 0.01);
+  parts.push(collar);
+  const root = new THREE.Group();
+  root.add(...parts);
+  mergeRigPiece(root, parts);
+  group.add(root);
+  group.userData.rig = { simple: true, root, legs: [], arms: [], headGroup: root, height, torsoLength, legLength };
+  group.userData.palette = palette;
+  return group;
+}
+
+export function makeAvatar(avatarConfig, { scale = 1, simple = false } = {}) {
   const palette = resolveAvatarPalette(avatarConfig);
   const group = new THREE.Group();
   const height = palette.height * scale;
   const build = palette.build;
+  if (simple) return simpleAvatar(palette, height, build, group);
   const skin = material(palette.skin.color, { roughness: 0.82 });
   const top = material(palette.outfit.top, { roughness: 0.78 });
   const bottom = material(palette.outfit.bottom, { roughness: 0.8 });
@@ -239,6 +331,7 @@ export function makeAvatar(avatarConfig, { scale = 1 } = {}) {
     shin.position.set(0, -legLength * 0.74, 0);
     const foot = box(0.2 * build, 0.12, 0.34, shoes, [0, -legLength * 0.96, 0.06]);
     pivot.add(thigh, shin, foot);
+    mergeRigPiece(pivot, [thigh, shin, foot]);
     root.add(pivot);
     legs.push(pivot);
   });
@@ -247,20 +340,23 @@ export function makeAvatar(avatarConfig, { scale = 1 } = {}) {
   const torso = new THREE.Mesh(new THREE.CylinderGeometry(shoulder * 0.98, shoulder * 0.84, torsoLength, 10, 1), top);
   torso.scale.z = 0.58;
   torso.position.set(0, legLength + torsoLength / 2, 0);
-  root.add(torso);
   const hips = new THREE.Mesh(new THREE.CylinderGeometry(shoulder * 0.84, shoulder * 0.78, 0.22, 10, 1), bottom);
   hips.scale.z = 0.6;
   hips.position.set(0, legLength + 0.08, 0);
-  root.add(hips);
   // Jacket detail: collar, zip line and belt give the torso a front.
-  root.add(box(shoulder * 1.05, 0.09, 0.3 * build, accentMat, [0, legLength + torsoLength - 0.03, 0.01]));
-  root.add(box(0.03, torsoLength * 0.82, 0.02, material('#20242a', { metalness: 0.45 }), [0, legLength + torsoLength * 0.5, 0.135 * build]));
-  root.add(box(shoulder * 1.74, 0.085, 0.3 * build, material('#1a1b1f', { roughness: 0.55, metalness: 0.25 }), [0, legLength + 0.15, 0]));
-  [-1, 1].forEach((side) => {
+  const collar = box(shoulder * 1.05, 0.09, 0.3 * build, accentMat, [0, legLength + torsoLength - 0.03, 0.01]);
+  const zip = box(0.03, torsoLength * 0.82, 0.02, material('#20242a', { metalness: 0.45 }), [0, legLength + torsoLength * 0.5, 0.135 * build]);
+  const belt = box(shoulder * 1.74, 0.085, 0.3 * build, material('#1a1b1f', { roughness: 0.55, metalness: 0.25 }), [0, legLength + 0.15, 0]);
+  const shoulderCaps = [-1, 1].map((side) => {
     const cap = new THREE.Mesh(new THREE.SphereGeometry(0.105 * build, 10, 8), top);
     cap.position.set(side * (shoulder + 0.1), legLength + torsoLength - 0.08, 0);
-    root.add(cap);
+    return cap;
   });
+  const torsoGroup = new THREE.Group();
+  torsoGroup.name = 'avatar-torso';
+  torsoGroup.add(torso, hips, collar, zip, belt, ...shoulderCaps);
+  root.add(torsoGroup);
+  mergeRigPiece(torsoGroup, [torso, hips, collar, zip, belt, ...shoulderCaps]);
 
   // Arms pivot at the shoulder.
   const arms = [];
@@ -276,6 +372,7 @@ export function makeAvatar(avatarConfig, { scale = 1 } = {}) {
     hand.scale.set(0.9, 1.1, 0.75);
     hand.position.set(0, -torsoLength * 0.92, 0);
     pivot.add(upper, fore, cuff, hand);
+    mergeRigPiece(pivot, [upper, fore, cuff, hand]);
     root.add(pivot);
     arms.push(pivot);
   });
@@ -354,6 +451,8 @@ export function makeAvatar(avatarConfig, { scale = 1 } = {}) {
     }
   }
   root.add(headGroup);
+  // One head mesh per material instead of one per ear, brow and lock.
+  mergeRigPiece(headGroup, [...headGroup.children]);
 
   if (palette.accessory.id === 'cap') {
     const cap = new THREE.Mesh(new THREE.SphereGeometry(0.216 * build, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.5), accentMat);
@@ -394,6 +493,12 @@ export function makeAvatar(avatarConfig, { scale = 1 } = {}) {
 export function animateAvatar(avatar, { speed = 0, time = 0, talking = false } = {}) {
   const rig = avatar?.userData?.rig;
   if (!rig) return;
+  if (rig.simple) {
+    const stride = Math.min(speed / 4.2, 1.3);
+    rig.root.position.y = Math.abs(Math.sin(time * (6 + speed * 1.4))) * 0.05 * stride;
+    rig.root.rotation.z = Math.sin(time * (3 + speed)) * 0.025 * stride;
+    return;
+  }
   const stride = Math.min(speed / 4.2, 1.35);
   const swing = Math.sin(time * (6 + speed * 1.4)) * 0.55 * stride;
   rig.legs[0].rotation.x = swing;

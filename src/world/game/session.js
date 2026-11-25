@@ -234,7 +234,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
 
   function makeNpc(data) {
     const character = characterById(data.id) || CHARACTERS[(data.id?.length || 0) % CHARACTERS.length] || CHARACTERS[0];
-    const mesh = makeAvatar(castAvatarConfig(character), { scale: 0.98 });
+    // Street NPCs use the batched crowd mesh; the player keeps the detailed rig.
+    const mesh = makeAvatar(castAvatarConfig(character), { scale: 0.98, simple: true });
     mesh.position.set(data.position.x, 0, data.position.z);
     mesh.rotation.y = data.heading || 0;
     engine.scene.add(mesh);
@@ -2138,6 +2139,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         if (glow && !reducedMotion) glow.beam.material.opacity = 0.04 + Math.abs(Math.sin(engineElapsed * 1.6)) * 0.05;
       });
     }
+    // Presentation-only life: shop glow, sign electricity and road steam.
+    sceneInfo?.animate?.(engineElapsed, { reducedMotion });
     if (blocked) {
       updateCamera(delta);
       return;
