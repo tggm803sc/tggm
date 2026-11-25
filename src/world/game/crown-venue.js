@@ -126,6 +126,36 @@ export function buildCrownExterior(building, { withPracticals = false } = {}) {
   group.add(box(1.6, 0.18, 0.18, brass, [-22.1, 10.8, -13.5]));
   group.add(box(0.18, 10.6, 0.18, brass, [-22.6, 5.3, -13.5]));
 
+  // A lit crown crest sits at a height the street camera can actually frame.
+  // It carries the silhouette down the avenue even when fog swallows the tower.
+  const buildCrest = (facing) => {
+    const crest = new THREE.Group();
+    crest.add(box(28, 1.0, 0.8, brass, [0, 0, 0]));
+    const heights = [6, 9.5, 13, 9.5, 6];
+    heights.forEach((height, index) => {
+      const x = -10 + index * 5;
+      crest.add(box(1.7, height, 0.8, index === 2 ? brass : stoneLight, [x, height / 2, 0]));
+      const cap = new THREE.Mesh(new THREE.ConeGeometry(1.25, 2.2, 4), glow(index % 2 ? PINK : WARM, 1.15));
+      cap.position.set(x, height + 1.1, 0);
+      cap.rotation.y = Math.PI / 4;
+      crest.add(cap);
+      const edge = box(0.3, height * 0.72, 0.14, glow(index % 2 ? PINK : WARM, 1.3), [x + 0.6, height * 0.44, 0.46]);
+      crest.add(edge);
+      animated.fins.push(edge);
+    });
+    crest.add(box(26, 0.16, 0.16, glow(WARM, 1.1), [0, -0.55, 0.45]));
+    if (facing === 'south') {
+      crest.position.set(0, 11.2, -20.4);
+      crest.rotation.y = Math.PI;
+    } else {
+      crest.position.set(-22.45, 11.2, 0);
+      crest.rotation.y = -Math.PI / 2;
+    }
+    return crest;
+  };
+  group.add(buildCrest('south'));
+  group.add(buildCrest('west'));
+
   // Tower: three stepped volumes, offset to the north so the silhouette is not
   // a symmetrical slab from the avenue.
   group.add(box(34, 22, 30, stone, [2, 21, -3]));
