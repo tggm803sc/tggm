@@ -528,6 +528,49 @@ export function acceptBooking(save, { id, day, hour, at = Date.now() } = {}) {
   };
 }
 
+/** The offer this venue is holding for tonight, once the artist accepted it. */
+export function acceptedBookingFor(save, { venueId, day, hour } = {}) {
+  const currentDay = bookingNight(day ?? save?.world?.day, hour ?? save?.world?.hour);
+  const state = readBookings(save);
+  if (!currentDay || state.day !== currentDay) return null;
+  return (
+    state.offers.find((offer) => offer.status === 'accepted' && offer.venueId === venueId) || null
+  );
+}
+
+/** What the host says when the artist walks in for tonight's room. */
+export function arrivalLine(offer) {
+  if (!offer) return null;
+  const room = Number(offer.audience || 0).toLocaleString('en-US');
+  const role = String(offer.role || 'slot').toLowerCase();
+  if (offer.venueId === 'the-crown') {
+    return `Night ${offer.day} — ${role}, main room, ${room} in the house and your name on the board. I kept this one for you; the floor is already filling.`;
+  }
+  if (offer.venueId === 'neon-room') {
+    return `Night ${offer.day}, ${role} set, ${room} expected through that door. Tonight you are not on the list — you are the list.`;
+  }
+  return `Night ${offer.day}. ${offer.role}, ${room} on the field. The gate has your name and the pit is already moving.`;
+}
+
+/**
+ * Host recognition on arrival: the venue acknowledges the specific room, role
+ * and night once. A second walk-in is an ordinary night, and leaving to fetch
+ * the van does not make the host repeat themselves.
+ */
+export function greetBookingArrival(save, { venueId, day, hour, at = Date.now() } = {}) {
+  const offer = acceptedBookingFor(save, { venueId, day, hour });
+  if (!offer) return null;
+  if (offer.greetedAt) return { ok: true, offer, line: null, save };
+  const state = readBookings(save);
+  const greeted = { ...offer, greetedAt: at };
+  const next = withBookings(
+    save,
+    { ...state, offers: state.offers.map((entry) => (entry.id === offer.id ? greeted : entry)) },
+    at,
+  );
+  return { ok: true, offer: greeted, line: arrivalLine(offer), save: next };
+}
+
 /** Pass on an offer. Passing is not a missed commitment. */
 export function declineBooking(save, { id, day, hour, at = Date.now() } = {}) {
   const live = liveOffer(save, { id, day, hour });

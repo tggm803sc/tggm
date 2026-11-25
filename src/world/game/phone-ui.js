@@ -639,8 +639,8 @@ function bookingTone(venueId) {
   return `tone-${BOOKING_TONES[venueId] || 'gold'}`;
 }
 
-function dashStat(label, value) {
-  return h('div', { class: 'w-booking-stat' }, h('span', { text: label }), h('strong', { text: String(value) }));
+function bookingPill(text) {
+  return h('span', { class: 'w-booking-pill', text });
 }
 
 function contractRow(label, value) {
@@ -671,6 +671,10 @@ function bookingHero(group, offer) {
 
 function bookingOfferCard({ group, offer, board, act, nav }) {
   const followers = Number(offer.following) || 0;
+  const room = Number(offer.audience || 0).toLocaleString('en-US');
+  const payout = followers
+    ? `${offer.payoutLabel} · +${followers.toLocaleString('en-US')} followers`
+    : offer.payoutLabel;
   return h(
     'div',
     { class: `w-booking-card ${bookingTone(offer.venueId)} ${offer.status}` },
@@ -678,16 +682,15 @@ function bookingOfferCard({ group, offer, board, act, nav }) {
     h(
       'div',
       { class: 'w-booking-body' },
-      h('p', { class: 'w-booking-quote' }, `“${offer.npcLine}”`, h('cite', { text: offer.npcName })),
+      h('span', { class: 'w-booking-quote', text: `${offer.npcName} · “${offer.npcLine}”` }),
       h(
         'div',
         { class: 'w-contract' },
-        contractRow('Night', `Night ${offer.day} · ${offer.windowLabel}`),
-        contractRow('Room', `${Number(offer.audience || 0).toLocaleString('en-US')} expected`),
-        contractRow('Payout', offer.payoutLabel),
-        contractRow('Followers', followers ? `+${followers.toLocaleString('en-US')}` : 'Settles with the room'),
-        h('div', { class: 'w-contract-row wide' }, h('span', { text: 'Requires' }), h('strong', { text: offer.requirement })),
+        contractRow('Night', `${offer.day} · ${offer.windowLabel.replace(' · one booking a night', '')}`),
+        contractRow('Room', `${room} expected`),
+        contractRow('Payout', payout),
       ),
+      h('span', { class: 'w-booking-requires', text: `Requires ${offer.requirement}` }),
       h(
         'div',
         { class: 'w-phone-actions' },
@@ -717,9 +720,6 @@ function bookingOfferCard({ group, offer, board, act, nav }) {
             })
           : null,
       ),
-      offer.status === 'completed'
-        ? h('span', { class: 'w-booking-note w-career-leverage', text: `Played · ${offer.successLine}` })
-        : null,
       offer.status === 'failed'
         ? h('span', { class: 'w-booking-note w-career-blocked', text: `Missed · ${offer.failLine}` })
         : null,
@@ -730,24 +730,12 @@ function bookingOfferCard({ group, offer, board, act, nav }) {
   );
 }
 
-function bookingLockedCard({ group }) {
-  const art = BOOKING_ART[group.venueId];
+function bookingLockedRow({ group }) {
   return h(
     'div',
-    { class: `w-booking-locked ${bookingTone(group.venueId)}` },
-    art ? h('img', { src: art, alt: '', loading: 'lazy' }) : null,
-    h(
-      'div',
-      { class: 'w-booking-locked-main' },
-      h(
-        'div',
-        { class: 'w-booking-head' },
-        h('strong', { text: group.venueName }),
-        h('span', { class: 'w-booking-badge', text: 'Locked' }),
-      ),
-      group.blurb ? h('span', { class: 'w-phone-sub', text: group.blurb }) : null,
-      h('span', { class: 'w-booking-reason', text: group.reason || 'No offer today.' }),
-    ),
+    { class: 'w-room-locked' },
+    h('strong', { text: group.venueName }),
+    h('span', { text: group.reason || 'No offer today.' }),
   );
 }
 
@@ -755,28 +743,24 @@ function bookingReportCard(report) {
   return h(
     'div',
     { class: 'w-report' },
+    h('span', { class: 'w-report-kicker', text: `Show report · night ${report.day}` }),
     h(
-      'div',
+      'span',
       { class: 'w-report-head' },
-      h('span', { class: 'w-report-kicker', text: 'Show report' }),
       h('strong', { text: report.venueName }),
-      h('span', { class: 'w-phone-sub', text: `${report.role} · Night ${report.day}` }),
+      h('span', { text: report.role }),
     ),
-    h('p', { class: 'w-report-line', text: report.line }),
-    h(
-      'div',
-      { class: 'w-report-changes' },
-      (report.changes || []).map((change) =>
-        h('div', { class: 'w-report-change' }, h('span', { text: change.label }), h('strong', { text: change.value })),
-      ),
-    ),
+    h('span', {
+      class: 'w-report-stats',
+      text: (report.changes || []).map((change) => `${change.label} ${change.value}`).join(' · '),
+    }),
     (report.opened || []).length
       ? h(
           'div',
           { class: 'w-report-opened' },
-          h('span', { class: 'w-report-kicker', text: 'What this opened' }),
+          h('span', { class: 'w-report-kicker', text: 'Opened' }),
           report.opened.map((room) =>
-            h('div', { class: 'w-report-open' }, h('strong', { text: room.venueName }), h('span', { text: room.line })),
+            h('span', { class: 'w-report-open', text: `${room.venueName} — ${room.line}` }),
           ),
         )
       : null,
@@ -792,31 +776,31 @@ function renderBookings({ data, act, nav }) {
     return wrap;
   }
   const summary = board.summary || {};
+  const groups = board.groups || [];
+  const offers = groups.filter((group) => group.state === 'offer' && group.offer);
+  const locked = groups.filter((group) => group.state !== 'offer' || !group.offer);
+  const booked = offers.find((group) => group.offer.status === 'accepted');
+
   wrap.append(sectionHead('Bookings', `${summary.rank || 'Career'} · night ${board.day}`));
   wrap.appendChild(
     h(
       'div',
-      { class: 'w-booking-dash' },
-      dashStat('Reputation', summary.reputation ?? '—'),
-      dashStat('Played', summary.played ?? 0),
-      dashStat('Booked', summary.booked ?? 0),
-      dashStat('Missed', summary.missed ?? 0),
+      { class: 'w-booking-pills' },
+      bookingPill(`${summary.reputation ?? 0} reputation`),
+      bookingPill(`${summary.played ?? 0} played`),
+      bookingPill(`${summary.missed ?? 0} missed`),
     ),
   );
   if (board.reliability) {
     wrap.appendChild(h('p', { class: 'w-phone-sub w-career-blocked', text: board.reliability }));
   }
   if (board.playedToday) {
-    wrap.appendChild(h('p', { class: 'w-phone-sub w-career-leverage', text: 'Booking played today. The next board opens when the city clock rolls over.' }));
-  } else if (board.activeId) {
-    wrap.appendChild(h('p', { class: 'w-phone-sub w-career-leverage', text: 'One offer is booked. Get to the room and play it before the night ends.' }));
+    wrap.appendChild(h('p', { class: 'w-phone-sub', text: 'Tonight is played. The next board opens at 06:00.' }));
+  } else if (booked) {
+    wrap.appendChild(h('p', { class: 'w-phone-sub w-career-leverage', text: `Booked at ${booked.venueName}. Walk in before the night ends.` }));
   }
 
   if (board.lastReport) wrap.appendChild(bookingReportCard(board.lastReport));
-
-  const groups = board.groups || [];
-  const offers = groups.filter((group) => group.state === 'offer' && group.offer);
-  const locked = groups.filter((group) => group.state !== 'offer' || !group.offer);
 
   wrap.appendChild(h('h4', { class: 'w-booking-section', text: 'On the board' }));
   if (!offers.length) wrap.appendChild(emptyNote('No rooms on the board tonight. The next board opens at 06:00.'));
@@ -824,7 +808,7 @@ function renderBookings({ data, act, nav }) {
 
   if (locked.length) {
     wrap.appendChild(h('h4', { class: 'w-booking-section', text: 'Closed rooms' }));
-    locked.forEach((group) => wrap.appendChild(bookingLockedCard({ group })));
+    locked.forEach((group) => wrap.appendChild(bookingLockedRow({ group })));
   }
 
   wrap.appendChild(h('h4', { class: 'w-booking-section', text: 'Career record' }));
@@ -844,7 +828,7 @@ function renderBookings({ data, act, nav }) {
             h('strong', { text: entry.title || entry.venueName }),
             h('span', {
               class: 'w-phone-sub',
-              text: `${entry.venueName} · Night ${entry.day}${followers ? ` · +${followers.toLocaleString('en-US')} followers` : ''}`,
+              text: `${entry.venueName} · night ${entry.day}${followers ? ` · +${followers.toLocaleString('en-US')} followers` : ''}`,
             }),
           ),
           h('em', { text: entry.statusLabel }),
@@ -854,7 +838,7 @@ function renderBookings({ data, act, nav }) {
     wrap.appendChild(list);
   }
   wrap.appendChild(
-    h('p', { class: 'w-phone-empty', text: 'The board uses the venue’s existing payout and career rules. Accept one room a night, then walk to the activity ring inside the venue.' }),
+    h('p', { class: 'w-phone-empty', text: 'One room a night. Accept an offer, walk to the activity ring, and the venue pays through its own table.' }),
   );
   return wrap;
 }

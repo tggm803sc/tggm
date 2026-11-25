@@ -3725,36 +3725,21 @@ body[data-world-display="tv"] .w-hud {
   color: var(--muted);
 }
 
-.w-booking-dash {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+.w-booking-pills {
+  display: flex;
+  flex-wrap: wrap;
   gap: 6px;
 }
 
-.w-booking-stat {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-  padding: 7px 8px;
+.w-booking-pill {
+  padding: 4px 9px;
   border: 1px solid var(--line);
-  border-radius: 10px;
-  background: rgba(255, 255, 255, 0.03);
-}
-
-.w-booking-stat span {
-  font-size: 7.5px;
-  letter-spacing: 0.1em;
+  border-radius: 999px;
+  font-size: 8.5px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--muted);
-}
-
-.w-booking-stat strong {
-  font-size: 13px;
-  letter-spacing: -0.01em;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 .tone-gold {
@@ -3770,7 +3755,7 @@ body[data-world-display="tv"] .w-hud {
 }
 
 .w-bookings .w-booking-card + .w-booking-card,
-.w-bookings .w-booking-locked + .w-booking-locked {
+.w-bookings .w-room-locked + .w-room-locked {
   margin-top: 8px;
 }
 
@@ -3790,8 +3775,8 @@ body[data-world-display="tv"] .w-hud {
 
 .w-booking-art {
   position: relative;
-  aspect-ratio: 16 / 7.4;
-  min-height: 96px;
+  aspect-ratio: 16 / 5.4;
+  min-height: 78px;
   overflow: hidden;
 }
 
@@ -3806,9 +3791,7 @@ body[data-world-display="tv"] .w-hud {
 .w-booking-art-scrim {
   position: absolute;
   inset: 0;
-  background:
-    radial-gradient(120% 90% at 10% 0%, rgba(255, 255, 255, 0.1), transparent 55%),
-    linear-gradient(180deg, rgba(6, 7, 10, 0.12) 0%, rgba(6, 7, 10, 0.45) 45%, rgba(9, 11, 16, 0.97) 100%);
+  background: linear-gradient(180deg, rgba(6, 7, 10, 0.1) 0%, rgba(8, 10, 15, 0.62) 55%, rgba(9, 11, 16, 0.97) 100%);
 }
 
 .w-booking-art::after {
@@ -3822,7 +3805,7 @@ body[data-world-display="tv"] .w-hud {
 
 .w-booking-art-top {
   position: absolute;
-  inset: 8px 9px auto 9px;
+  inset: 7px 9px auto 9px;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -3830,7 +3813,7 @@ body[data-world-display="tv"] .w-hud {
 }
 
 .w-booking-venue {
-  font-size: 9px;
+  font-size: 8.5px;
   font-weight: 700;
   letter-spacing: 0.18em;
   text-transform: uppercase;
@@ -3842,14 +3825,13 @@ body[data-world-display="tv"] .w-hud {
   flex: none;
   padding: 2px 7px;
   border-radius: 999px;
-  border: 1px solid rgba(255, 255, 255, 0.28);
-  background: rgba(6, 7, 10, 0.62);
+  border: 1px solid rgba(255, 255, 255, 0.26);
+  background: rgba(6, 7, 10, 0.6);
   color: #dfe6f1;
-  font-size: 8.5px;
+  font-size: 8px;
   font-weight: 700;
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  backdrop-filter: blur(6px);
 }
 
 .w-booking-badge.accepted,
@@ -3865,14 +3847,14 @@ body[data-world-display="tv"] .w-hud {
 
 .w-booking-art-caption {
   position: absolute;
-  inset: auto 11px 9px 11px;
+  inset: auto 11px 8px 11px;
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 1px;
 }
 
 .w-booking-role {
-  font-size: 8.5px;
+  font-size: 8px;
   font-weight: 700;
   letter-spacing: 0.16em;
   text-transform: uppercase;
@@ -3880,7 +3862,7 @@ body[data-world-display="tv"] .w-hud {
 }
 
 .w-booking-title {
-  font-size: 15px;
+  font-size: 14px;
   line-height: 1.15;
   letter-spacing: -0.015em;
   color: #fff;
@@ -3889,36 +3871,25 @@ body[data-world-display="tv"] .w-hud {
 .w-booking-body {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding: 10px 12px 12px;
+  gap: 7px;
+  padding: 9px 11px 11px;
 }
 
 .w-booking-quote {
-  margin: 0;
-  padding-left: 9px;
-  border-left: 2px solid var(--venue-accent, var(--line));
-  font-size: 10.5px;
-  line-height: 1.5;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  font-size: 10px;
+  line-height: 1.45;
   color: #b9c4d2;
-}
-
-.w-booking-quote cite {
-  display: block;
-  margin-top: 3px;
-  font-style: normal;
-  font-size: 8px;
-  font-weight: 700;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: var(--muted);
 }
 
 .w-contract {
   display: flex;
   flex-direction: column;
-  padding: 5px 0;
+  padding-top: 3px;
   border-top: 1px solid var(--line);
-  border-bottom: 1px solid var(--line);
 }
 
 .w-contract-row {
@@ -3926,7 +3897,7 @@ body[data-world-display="tv"] .w-hud {
   align-items: baseline;
   justify-content: space-between;
   gap: 10px;
-  padding: 2.5px 0;
+  padding: 2px 0;
   font-size: 10px;
   line-height: 1.4;
 }
@@ -3946,159 +3917,86 @@ body[data-world-display="tv"] .w-hud {
   color: #dfe6f1;
 }
 
-.w-contract-row.wide {
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 1px;
-  padding-top: 5px;
-}
-
-.w-contract-row.wide > strong {
-  text-align: left;
-  font-weight: 500;
-  color: #b9c4d2;
+.w-booking-requires {
+  font-size: 9px;
+  line-height: 1.4;
+  color: var(--muted);
 }
 
 .w-booking-note {
-  font-size: 10px;
+  font-size: 9.5px;
   line-height: 1.45;
   color: var(--muted);
 }
 
-.w-booking-locked {
+.w-room-locked {
   display: flex;
-  align-items: center;
-  gap: 9px;
-  padding: 8px 10px;
+  flex-direction: column;
+  gap: 1px;
+  padding: 7px 10px;
   border: 1px solid var(--line);
-  border-radius: 12px;
+  border-radius: 10px;
   background: rgba(255, 255, 255, 0.015);
 }
 
-.w-booking-locked img {
-  flex: none;
-  width: 58px;
-  height: 42px;
-  object-fit: cover;
-  border-radius: 7px;
-  filter: grayscale(0.7) brightness(0.62);
+.w-room-locked strong {
+  font-size: 10.5px;
+  color: #cfd8e4;
 }
 
-.w-booking-locked-main {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-}
-
-.w-booking-head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.w-booking-reason {
+.w-room-locked span {
   font-size: 9.5px;
   line-height: 1.4;
-  color: #b9c4d2;
-}
-
-.w-booking-reason::before {
-  content: '▸ ';
-  color: var(--venue-accent, var(--muted));
+  color: #9aa7b7;
 }
 
 .w-report {
   display: flex;
   flex-direction: column;
-  gap: 7px;
-  padding: 11px 12px;
-  border: 1px solid rgba(124, 246, 201, 0.26);
-  border-radius: 14px;
-  background:
-    radial-gradient(120% 100% at 0% 0%, rgba(124, 246, 201, 0.14), transparent 62%),
-    rgba(255, 255, 255, 0.02);
-}
-
-.w-report-head {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.w-report-head strong {
-  font-size: 14px;
-  letter-spacing: -0.01em;
+  gap: 3px;
+  padding: 2px 0 2px 10px;
+  border-left: 2px solid var(--mint);
 }
 
 .w-report-kicker {
   font-size: 8px;
   font-weight: 700;
-  letter-spacing: 0.16em;
+  letter-spacing: 0.14em;
   text-transform: uppercase;
   color: var(--mint);
 }
 
-.w-report-line {
-  margin: 0;
-  font-size: 10.5px;
-  line-height: 1.5;
-  color: #c8d2df;
-}
-
-.w-report-changes {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 7px 6px;
-  padding: 7px 0;
-  border-top: 1px solid rgba(255, 255, 255, 0.08);
-  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
-}
-
-.w-report-change {
+.w-report-head {
   display: flex;
-  flex-direction: column;
-  gap: 1px;
-  min-width: 0;
+  align-items: baseline;
+  gap: 8px;
 }
 
-.w-report-change span {
-  font-size: 7.5px;
-  letter-spacing: 0.1em;
+.w-report-head strong {
+  font-size: 12.5px;
+}
+
+.w-report-head span {
+  font-size: 8.5px;
+  letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--muted);
 }
 
-.w-report-change strong {
-  font-size: 12px;
-  letter-spacing: -0.01em;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+.w-report-stats {
+  font-size: 10px;
+  line-height: 1.45;
+  color: #c8d2df;
 }
 
 .w-report-opened {
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: 2px;
+  margin-top: 3px;
 }
 
 .w-report-open {
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-  padding-left: 8px;
-  border-left: 1px solid rgba(124, 246, 201, 0.3);
-}
-
-.w-report-open strong {
-  font-size: 8.5px;
-  letter-spacing: 0.12em;
-  color: #dff8ee;
-}
-
-.w-report-open span {
   font-size: 9.5px;
   line-height: 1.45;
   color: #b9c4d2;

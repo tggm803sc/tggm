@@ -573,6 +573,19 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       openNow ? host.barks?.[0] || venue.blurb : `Closed · doors ${venueHoursLabel(venue)}. The floor is dark.`,
       4.2,
     );
+    // A booking turns the doorman into a host: the room already knows the name.
+    const arrival = callbacks.onBookingArrival?.({ venueId, day: cityDay, hour: cityHour });
+    if (arrival?.line) {
+      const booked = npcs.find((npc) => npc.data.id === arrival.offer.npcId) || npcs.find((npc) => npc.data.id === host.id);
+      if (booked) {
+        booked.mesh.rotation.y = Math.atan2(
+          player.x - booked.mesh.position.x,
+          player.z - booked.mesh.position.z,
+        );
+      }
+      hud.showSubtitle(arrival.offer.npcName, arrival.line, 6.4);
+      hud.showToast(`${arrival.offer.venueName} · ${arrival.offer.role} · night ${arrival.offer.day}`, 5);
+    }
   }
 
   function leaveVenue() {

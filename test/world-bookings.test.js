@@ -3,10 +3,13 @@ import assert from 'node:assert/strict';
 
 import {
   acceptBooking,
+  acceptedBookingFor,
+  arrivalLine,
   bookingBoard,
   completeBooking,
   declineBooking,
   ensureBookings,
+  greetBookingArrival,
   readBookings,
 } from '../src/world/bookings.js';
 import { createCareerSave } from '../src/world/save.js';
@@ -130,6 +133,46 @@ test('the Crown report takes its numbers from the settlement and shows the field
   assert.deepEqual(report.opened.map((room) => room.venueId), ['meridian-festival', 'the-crown']);
   assert.match(report.opened[0].line, /headliner status opens the field gate/i);
   assert.equal(readVenueState(completed.save, 'the-crown').following, 0, 'the venue keeps the settlement’s followers');
+});
+
+test('the host recognises a booked artist once on arrival and names the room', () => {
+  const refreshed = ensureBookings(baseSave(), { day: 1, hour: 23 });
+  const offer = groupFor(bookingBoard(refreshed.save, { day: 1, hour: 23 }), 'neon-room').offer;
+  const accepted = acceptBooking(refreshed.save, { id: offer.id, day: 1 });
+
+  assert.equal(acceptedBookingFor(refreshed.save, { venueId: 'neon-room', day: 1, hour: 23 }), null, 'an unaccepted offer is not a booking');
+  assert.equal(acceptedBookingFor(accepted.save, { venueId: 'neon-room', day: 1, hour: 23 }).id, offer.id);
+  assert.equal(acceptedBookingFor(accepted.save, { venueId: 'the-crown', day: 1, hour: 23 }), null);
+
+  const line = arrivalLine(offer);
+  assert.match(line, /night 1/i);
+  assert.match(line, new RegExp(offer.role, 'i'));
+  assert.match(line, new RegExp(offer.audience.toLocaleString('en-US')));
+
+  const first = greetBookingArrival(accepted.save, { venueId: 'neon-room', day: 1, hour: 23 });
+  assert.equal(first.ok, true);
+  assert.equal(first.line, line);
+  assert.ok(first.save.world.bookings.offers.find((entry) => entry.id === offer.id).greetedAt, 'the greeting is remembered');
+  assert.equal(readBookings(first.save).offers.find((entry) => entry.id === offer.id).status, 'accepted', 'a greeting does not change the booking');
+  assert.equal(first.save.profile.cash, accepted.save.profile.cash);
+
+  const again = greetBookingArrival(first.save, { venueId: 'neon-room', day: 2, hour: 1 });
+  assert.equal(again.line, null, 'the host only says it the first time, even after midnight');
+  assert.equal(greetBookingArrival(first.save, { venueId: 'the-crown', day: 1, hour: 23 }), null);
+});
+
+test('the Crown host names the headline and the sold room on arrival', () => {
+  const save = baseSave({ career: { xp: 320 }, profile: { reputation: 40 }, flags: { 'crown-headliner': true } });
+  const refreshed = ensureBookings(save, { day: 4, hour: 22 });
+  const offer = groupFor(bookingBoard(refreshed.save, { day: 4, hour: 22 }), 'the-crown').offer;
+  const accepted = acceptBooking(refreshed.save, { id: offer.id, day: 4 });
+  const arrival = greetBookingArrival(accepted.save, { venueId: 'the-crown', day: 4, hour: 22 });
+
+  assert.match(arrival.line, /night 4/i);
+  assert.match(arrival.line, /headliner/i);
+  assert.match(arrival.line, new RegExp(offer.audience.toLocaleString('en-US')));
+  assert.match(arrival.line, /board/i);
+  assert.equal(arrival.offer.npcName, 'Ivy Sloane');
 });
 
 test('a set after midnight still belongs to the night it was booked for', () => {

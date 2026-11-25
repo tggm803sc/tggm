@@ -24,7 +24,13 @@ import { VENUES, venueById } from './venues.js';
 import { applyDecision } from './day4-missions.js';
 import { applyCareerWork, applySideWork, careerWork } from './careers.js';
 import { applyCareerActivity } from './career-loops.js';
-import { acceptBooking, completeBooking, declineBooking, ensureBookings } from './bookings.js';
+import {
+  acceptBooking,
+  completeBooking,
+  declineBooking,
+  ensureBookings,
+  greetBookingArrival,
+} from './bookings.js';
 import { activeVehicleId, addWear, applyRefuel, applyRepair, burnFuel, impactWear, paintVehicle } from './garage.js';
 import { levelForXp } from './avatar-config.js';
 import { createHud } from './game/hud.js';
@@ -388,6 +394,16 @@ function startGame(missionId, options = {}) {
         persistSave();
         hud.setSave(RUNTIME.save);
         return RUNTIME.save;
+      },
+      onBookingArrival: ({ venueId, day, hour }) => {
+        const arrival = greetBookingArrival(RUNTIME.save, { venueId, day, hour });
+        if (!arrival?.save) return null;
+        if (arrival.line) {
+          RUNTIME.save = arrival.save;
+          persistSave();
+          hud.setSave(RUNTIME.save);
+        }
+        return arrival;
       },
       onBookingComplete: ({ venueId, action, day, hour, success, result: activity }) => {
         const result = completeBooking(RUNTIME.save, { venueId, action, day, hour, success, result: activity });
