@@ -17,14 +17,11 @@ import { CAST_OUTFITS } from './character-catalog.js';
 import { createAuthoredFigure, loadAuthoredCharacter } from './characters.js';
 import { castSpots } from './district-events.js';
 
-export { CAST_OUTFITS };
-/** The outfit the first cast figure wears; later figures cycle through the set. */
-export const CAST_CHARACTER = CAST_OUTFITS[0];
 export const WALK_SPEED = 0.9;
 export const WALK_REACH = 4.2;
 export const HOST_OFFSET = 1.5;
-
-const outfitAt = (index) => CAST_OUTFITS[((index % CAST_OUTFITS.length) + CAST_OUTFITS.length) % CAST_OUTFITS.length];
+/** The host stands beside the door, not in it: the walker paces the door line. */
+export const HOST_SIDE = 1.2;
 
 export function createDistrictCast({ root, spots = castSpots(VENUES) } = {}) {
   const group = new THREE.Group();
@@ -36,7 +33,6 @@ export function createDistrictCast({ root, spots = castSpots(VENUES) } = {}) {
   let disposed = false;
   let booked = [];
   let ready = false;
-  let loaded = 0;
 
   Promise.all(
     CAST_OUTFITS.map((id) => loadAuthoredCharacter(id).catch((error) => {
@@ -58,6 +54,7 @@ export function createDistrictCast({ root, spots = castSpots(VENUES) } = {}) {
           role: 'walk',
         });
         group.add(walker.lod);
+        walker.kind = 'walker';
         walker.spot = spot;
         walker.offset = (index % 2 ? 1 : -1) * WALK_REACH * 0.35;
         walker.direction = index % 2 ? -1 : 1;
@@ -69,16 +66,16 @@ export function createDistrictCast({ root, spots = castSpots(VENUES) } = {}) {
           role: 'idle',
         });
         host.lod.position.set(
-          spot.x - spot.dirX * HOST_OFFSET,
+          spot.x - spot.dirX * HOST_OFFSET - spot.dirZ * HOST_SIDE,
           0,
-          spot.z - spot.dirZ * HOST_OFFSET,
+          spot.z - spot.dirZ * HOST_OFFSET + spot.dirX * HOST_SIDE,
         );
         host.lod.rotation.y = Math.atan2(-spot.dirX, -spot.dirZ);
         group.add(host.lod);
+        host.kind = 'host';
         host.venueId = spot.venueId;
         hosts.push(host);
       });
-      loaded = walkers.length + hosts.length;
       ready = true;
       applyBooked();
     })
@@ -113,22 +110,21 @@ export function createDistrictCast({ root, spots = castSpots(VENUES) } = {}) {
   return {
     group,
     get loaded() {
-      return loaded;
+      return walkers.length + hosts.length;
     },
     get ready() {
       return ready;
     },
     /** QA hook: which outfit each figure wears and which clip it is playing. */
     debug() {
-      return [...walkers.map((entry) => ({ ...entry, kind: 'walker' })), ...hosts.map((entry) => ({ ...entry, kind: 'host' }))]
-        .map((entry) => ({
-          kind: entry.kind,
-          outfit: entry.outfit,
-          venueId: entry.venueId ?? entry.spot?.venueId,
-          role: entry.role,
-          x: Number(entry.lod.position.x.toFixed(2)),
-          z: Number(entry.lod.position.z.toFixed(2)),
-        }));
+      return [...walkers, ...hosts].map((entry) => ({
+        kind: entry.kind,
+        outfit: entry.outfit,
+        venueId: entry.venueId ?? entry.spot?.venueId,
+        role: entry.role,
+        x: Number(entry.lod.position.x.toFixed(2)),
+        z: Number(entry.lod.position.z.toFixed(2)),
+      }));
     },
     /** Tonight's booked venues: their door hosts dance instead of idling. */
     setBooked(venueIds = []) {

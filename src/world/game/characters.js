@@ -27,25 +27,55 @@ const SOURCES = {
   'cesium-man': ASSET('cesium-man.glb'),
   'quaternius-hero': ASSET('quaternius-hero.glb'),
   'male-suit': ASSET('cast/male-suit.glb'),
-  'female-formal': ASSET('cast/female-formal.glb'),
+  'female-suit': ASSET('cast/female-suit.glb'),
   'male-hoodie': ASSET('cast/male-hoodie.glb'),
   'female-punk': ASSET('cast/female-punk.glb'),
 };
-const CLIPS_URL = ASSET('cast/cast-clips.glb');
+/**
+ * Shared clip libraries. The native clips bake hip travel, so a library authored
+ * on the male rig drops the taller female rigs ~5.5 cm through the pavement;
+ * each body type gets the library authored on its own proportions. The dance is
+ * rotation-only, so one retargeted copy serves both.
+ */
+const CLIP_LIBRARIES = {
+  cast: ASSET('cast/cast-clips.glb'),
+  'cast-female': ASSET('cast/cast-clips-female.glb'),
+};
 
 const CACHE = new Map();
-let clipsPromise = null;
+const CLIP_CACHE = new Map();
 
-/** The shared clip library: loaded once, played on every outfit. */
-export function loadCastClips() {
-  if (!clipsPromise) {
-    clipsPromise = new GLTFLoader().loadAsync(CLIPS_URL).then((gltf) => {
-      const clips = new Map((gltf.animations || []).map((clip) => [clip.name, clip]));
-      if (!clips.size) throw new Error('cast clip library is empty');
-      return clips;
-    });
+function clipLibrary(source) {
+  if (!CLIP_CACHE.has(source)) {
+    const url = CLIP_LIBRARIES[source];
+    if (!url) return Promise.reject(new Error(`unknown clip library: ${source}`));
+    CLIP_CACHE.set(
+      source,
+      new GLTFLoader().loadAsync(url).then((gltf) => {
+        const clips = new Map((gltf.animations || []).map((clip) => [clip.name, clip]));
+        if (!clips.size) throw new Error(`clip library ${source} is empty`);
+        return clips;
+      }),
+    );
   }
-  return clipsPromise;
+  return CLIP_CACHE.get(source);
+}
+
+/**
+ * How far a bind pose sits below y=0. The female outfits are authored with their
+ * soles about 6 cm under the origin, so they sank into the pavement on every
+ * clip; lifting each figure by its own measured offset plants the whole cast.
+ */
+function groundOffsetOf(scene) {
+  const box = new THREE.Box3();
+  let lowest = Infinity;
+  scene.traverse((node) => {
+    if (!node.isSkinnedMesh) return;
+    node.computeBoundingBox();
+    box.copy(node.boundingBox).applyMatrix4(node.matrixWorld);
+    lowest = Math.min(lowest, box.min.y);
+  });
+  return Number.isFinite(lowest) && Math.abs(lowest) > 0.002 ? -lowest : 0;
 }
 
 function prepareScene(scene) {
@@ -75,22 +105,22 @@ export function loadAuthoredCharacter(id = 'male-suit') {
   const promise = (async () => {
     const gltf = await new GLTFLoader().loadAsync(SOURCES[id]);
     const scene = prepareScene(gltf.scene);
-    const clips =
-      entry.clipSource === 'cast'
-        ? await loadCastClips()
-        : new Map((gltf.animations || []).map((clip) => [clip.name, clip]));
+    const clips = CLIP_LIBRARIES[entry.clipSource]
+      ? await clipLibrary(entry.clipSource)
+      : new Map((gltf.animations || []).map((clip) => [clip.name, clip]));
     const roles = entry.clipRoles || {};
-    const roleClip = (role) => clips.get(roles[role]) || null;
-    const box = new THREE.Box3().setFromObject(scene);
+    const target = entry.height || 1.8;
+    const measured = new THREE.Box3().setFromObject(scene).getSize(new THREE.Vector3()).y || target;
     return {
       id,
       entry,
       scene,
       clips,
-      roles,
-      roleClip,
-      height: entry.height || box.getSize(new THREE.Vector3()).y || 1.8,
-      scale: entry.nativeScale ? 1 : (entry.height || 1.8) / (box.getSize(new THREE.Vector3()).y || entry.height || 1.8),
+      // Some rigs ship at human scale already; a skinned bounding box is not
+      // reliable enough to rescale them, so the catalogue decides.
+      scale: entry.nativeScale ? 1 : target / measured,
+      groundOffset: groundOffsetOf(scene),
+      roleClip: (role) => clips.get(roles[role]) || null,
     };
   })();
   CACHE.set(id, promise);
@@ -104,6 +134,7 @@ export function loadAuthoredCharacter(id = 'male-suit') {
 export function createAuthoredFigure({ resource, x = 0, z = 0, heading = 0, proxySeed = 3, role = 'idle' }) {
   const model = cloneSkinned(resource.scene);
   model.scale.setScalar(resource.scale || 1);
+  model.position.y = resource.groundOffset || 0;
   const mixer = new THREE.AnimationMixer(model);
   const actions = new Map();
   const actionFor = (nextRole) => {
@@ -112,7 +143,7 @@ export function createAuthoredFigure({ resource, x = 0, z = 0, heading = 0, prox
     if (!actions.has(clip)) actions.set(clip, mixer.clipAction(clip));
     return actions.get(clip);
   };
-  let action = actionFor(role);
+  const action = actionFor(role);
   action?.setEffectiveWeight(1).play();
 
   const lod = new THREE.LOD();
@@ -129,20 +160,18 @@ export function createAuthoredFigure({ resource, x = 0, z = 0, heading = 0, prox
   lod.addLevel(proxyGroup, CHARACTER_LOD[1].distance);
   lod.addLevel(new THREE.Object3D(), CHARACTER_LOD[2].distance);
 
-  const figure = { lod, model, mixer, setRole, outfit: resource.id, role };
+  const figure = { lod, model, mixer, setRole, outfit: resource.id, role, action };
 
   /** Swap an animation role (idle -> perform) without rebuilding the figure. */
   function setRole(nextRole, { fade = 0.35 } = {}) {
     const next = actionFor(nextRole);
-    if (!next || next === action) return false;
+    if (!next || next === figure.action) return false;
     next.reset().setEffectiveWeight(1).play();
-    if (action) next.crossFadeFrom(action, fade, false);
-    action = next;
-    figure.role = nextRole;
+    figure.action?.crossFadeTo(next, fade, false);
     figure.action = next;
+    figure.role = nextRole;
     return true;
   }
 
-  figure.action = action;
   return figure;
 }

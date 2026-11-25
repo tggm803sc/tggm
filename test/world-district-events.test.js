@@ -11,6 +11,7 @@ import {
 } from '../src/world/game/district-events.js';
 import {
   AUTHORED_CHARACTERS,
+  CAST_OUTFITS,
   CHARACTER_LOD,
   characterLodFor,
 } from '../src/world/game/character-catalog.js';
@@ -89,14 +90,15 @@ test('every authored character carries its license, credit and gaps', () => {
 });
 
 test('the district cast wears real clothed outfits, not a derived garment shell', async () => {
-  const { CAST_CHARACTER, CAST_OUTFITS } = await import('../src/world/game/district-cast.js');
+  const { CAST_OUTFITS } = await import('../src/world/game/character-catalog.js');
   assert.equal(new Set(CAST_OUTFITS).size, CAST_OUTFITS.length, 'no figure repeats an outfit before the set cycles');
   assert.ok(CAST_OUTFITS.length >= 4, 'a frontage shows two different people');
   CAST_OUTFITS.forEach((id) => {
     const entry = AUTHORED_CHARACTERS[id];
     assert.ok(entry, `${id} is catalogued`);
     assert.equal(entry.license, 'CC0-1.0');
-    assert.equal(entry.clipSource, 'cast', 'outfits borrow the shared clip library');
+    // Clips bake hip travel, so each body type plays the library authored on its own rig.
+    assert.match(entry.clipSource, /^cast(-female)?$/, 'outfits borrow a shared clip library');
     assert.ok(entry.wear.length > 5, 'the catalogue says what the figure is wearing');
     assert.match(entry.rig, /62 joints/);
     assert.ok(entry.nativeScale, 'the modular outfits are authored at human scale');
@@ -106,7 +108,6 @@ test('the district cast wears real clothed outfits, not a derived garment shell'
     assert.equal(entry.clipRoles.perform, 'Dance_Loop');
     assert.ok(entry.gaps.length >= 3, 'the catalogue keeps the honest gaps list');
   });
-  assert.equal(CAST_CHARACTER, CAST_OUTFITS[0]);
   // Nothing in the pipeline derives clothing at runtime any more.
   const characters = await import('../src/world/game/characters.js');
   assert.equal(characters.dressBody, undefined);
