@@ -192,7 +192,7 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
     scene.fog.color.set(preset.fog);
     const far = settings.drawDistance * preset.fogScale;
     scene.fog.far = far;
-    scene.fog.near = far * 0.42;
+    scene.fog.near = far * 0.38;
     renderer.toneMappingExposure = preset.exposure;
     if (weatherState) applyWeather(weatherState);
   }
@@ -208,7 +208,7 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
     const fogFactor = weatherState.fog || 1;
     const far = settings.drawDistance * adaptiveScale * (activePreset.fogScale || 1) * fogFactor;
     scene.fog.far = far;
-    scene.fog.near = far * 0.42;
+    scene.fog.near = far * 0.38;
     weatherTint.set(weatherState.skyTint || activePreset.fog);
     weatherSky.set(activePreset.sky).lerp(weatherTint, weatherState.skyMix || 0);
     scene.background.copy(weatherSky);

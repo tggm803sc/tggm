@@ -213,9 +213,9 @@ function mixHex(from, to, t) {
 export function roadSurface(wetness = 0) {
   const t = clamp(Number(wetness) || 0, 0, 1);
   return {
-    roughness: Math.round((0.42 - 0.25 * t) * 100) / 100,
-    metalness: Math.round((0.36 + 0.28 * t) * 100) / 100,
-    color: mixHex('#2b303a', '#19222d', t),
+    roughness: Math.round((0.55 - 0.2 * t) * 100) / 100,
+    metalness: Math.round((0.1 + 0.14 * t) * 100) / 100,
+    color: mixHex('#3a414c', '#252e39', t),
   };
 }
 

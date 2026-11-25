@@ -47,79 +47,259 @@ const WALL_STYLES = {
 function facadeTexture(building) {
   const palette = WALL_STYLES[building.style] || WALL_STYLES.brick;
   const canvas = document.createElement('canvas');
-  canvas.width = 256;
-  canvas.height = 512;
+  canvas.width = 512;
+  canvas.height = 1024;
   const ctx = canvas.getContext('2d');
   ctx.fillStyle = palette.wall;
-  ctx.fillRect(0, 0, 256, 512);
-  // Horizontal grain.
-  for (let y = 0; y < 512; y += 6) {
-    ctx.globalAlpha = 0.05 + hash(y + building.x) * 0.06;
+  ctx.fillRect(0, 0, 512, 1024);
+
+  // Vertical grain and rain streaks keep large walls from reading as flat
+  // blocks when the camera moves.
+  for (let x = 0; x < 512; x += 16) {
+    ctx.globalAlpha = 0.03 + hash(x + building.z) * 0.05;
     ctx.fillStyle = palette.trim;
-    ctx.fillRect(0, y, 256, 3);
+    ctx.fillRect(x, 0, 7, 1024);
+  }
+  for (let i = 0; i < 26; i += 1) {
+    const x = hash(building.x * 2.3 + i * 8.1) * 512;
+    const width = 2 + hash(i * 3.7 + building.z) * 9;
+    const length = 120 + hash(i * 5.3 + building.x) * 620;
+    const streak = ctx.createLinearGradient(0, 0, 0, length);
+    streak.addColorStop(0, 'rgba(6,8,10,0.2)');
+    streak.addColorStop(1, 'rgba(6,8,10,0)');
+    ctx.fillStyle = streak;
+    ctx.fillRect(x, 0, width, length);
   }
   ctx.globalAlpha = 1;
-  const floors = Math.max(2, Math.round(building.height / 4));
-  const columns = Math.max(3, Math.round(building.w / 6));
-  const floorHeight = 512 / floors;
-  const columnWidth = 256 / columns;
+
+  const floors = Math.max(3, Math.round(building.height / 3.4));
+  const columns = Math.max(3, Math.round(building.w / 4.2));
+  const floorHeight = 1024 / floors;
+  const columnWidth = 512 / columns;
+
   for (let row = 0; row < floors; row += 1) {
+    const rowTop = row * floorHeight;
+    // Slab band with its shadow below it.
+    ctx.fillStyle = palette.trim;
+    ctx.globalAlpha = 0.26;
+    ctx.fillRect(0, rowTop + floorHeight * 0.9, 512, 4);
+    ctx.globalAlpha = 0.18;
+    ctx.fillStyle = '#05070a';
+    ctx.fillRect(0, rowTop + floorHeight * 0.94, 512, floorHeight * 0.06);
+    ctx.globalAlpha = 1;
     for (let col = 0; col < columns; col += 1) {
       const seed = hash(building.x * 3.1 + building.z * 1.7 + row * 12.7 + col * 5.3);
-      const lit = seed > 0.46;
-      const x = col * columnWidth + columnWidth * 0.18;
-      const y = row * floorHeight + floorHeight * 0.16;
-      const w = columnWidth * 0.64;
-      const h = floorHeight * 0.52;
-      ctx.fillStyle = lit ? palette.lit : palette.window;
-      ctx.globalAlpha = lit ? 0.72 + seed * 0.28 : 0.85;
-      ctx.fillRect(x, y, w, h);
+      const lit = seed > 0.52;
+      const x = col * columnWidth + columnWidth * 0.2;
+      const y = rowTop + floorHeight * 0.16;
+      const w = columnWidth * 0.6;
+      const h = floorHeight * 0.56;
+
+      // Recessed frame around each window, then glazing with a vertical
+      // reflection gradient so panes read as glass rather than paint.
+      ctx.globalAlpha = 0.9;
+      ctx.fillStyle = '#0b0e13';
+      ctx.fillRect(x - 3, y - 3, w + 6, h + 6);
+      ctx.globalAlpha = 1;
+      const glass = ctx.createLinearGradient(x, y, x, y + h);
       if (lit) {
-        ctx.globalAlpha = 0.22;
-        ctx.fillStyle = '#000';
-        ctx.fillRect(x, y + h * 0.55, w, h * 0.45);
+        glass.addColorStop(0, palette.lit);
+        glass.addColorStop(0.55, palette.lit);
+        glass.addColorStop(1, '#2a1d12');
+      } else {
+        glass.addColorStop(0, '#7d95a8');
+        glass.addColorStop(0.35, palette.window);
+        glass.addColorStop(1, '#0d141c');
       }
+      ctx.globalAlpha = lit ? 0.9 : 0.85;
+      ctx.fillStyle = glass;
+      ctx.fillRect(x, y, w, h);
+      ctx.globalAlpha = 1;
+
+      // Mullion and transom.
+      ctx.fillStyle = '#121820';
+      ctx.globalAlpha = 0.8;
+      ctx.fillRect(x + w * 0.49, y, 2, h);
+      ctx.fillRect(x, y + h * 0.42, w, 2);
+      ctx.globalAlpha = 1;
+
+      if (lit && seed > 0.68) {
+        // Half-drawn blinds.
+        ctx.fillStyle = 'rgba(30,22,16,0.5)';
+        for (let line = 0; line < 6; line += 1) ctx.fillRect(x, y + line * (h * 0.09), w, 2);
+      } else if (!lit && seed > 0.8) {
+        // A lit room behind a dark curtain.
+        ctx.fillStyle = 'rgba(240,190,130,0.32)';
+        ctx.fillRect(x + w * 0.12, y + h * 0.2, w * 0.3, h * 0.7);
+      }
+      if (seed > 0.9) {
+        ctx.fillStyle = '#454d56';
+        ctx.fillRect(x + w * 0.18, y + h - 6, w * 0.45, 10);
+      }
+      // Sill catches the light.
+      ctx.fillStyle = palette.trim;
+      ctx.globalAlpha = 0.7;
+      ctx.fillRect(x - 4, y + h + 4, w + 8, 4);
       ctx.globalAlpha = 1;
     }
-    // Floor band.
-    ctx.fillStyle = palette.trim;
-    ctx.globalAlpha = 0.35;
-    ctx.fillRect(0, row * floorHeight + floorHeight * 0.94, 256, 3);
-    ctx.globalAlpha = 1;
   }
+
+  // Street-level plinth; the shopfront sits on top of it.
+  const plinth = ctx.createLinearGradient(0, 1024, 0, 1024 - floorHeight);
+  plinth.addColorStop(0, 'rgba(20,23,27,0.9)');
+  plinth.addColorStop(1, 'rgba(20,23,27,0)');
+  ctx.fillStyle = plinth;
+  ctx.fillRect(0, 1024 - floorHeight, 512, floorHeight);
+
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.anisotropy = 4;
   return texture;
 }
 
-function storefrontTexture(building) {
+/** A lit shop interior, baked once per building and shared by both faces. */
+function interiorTexture(building, palette) {
   const canvas = document.createElement('canvas');
   canvas.width = 512;
-  canvas.height = 128;
+  canvas.height = 256;
   const ctx = canvas.getContext('2d');
-  ctx.fillStyle = '#0d1015';
-  ctx.fillRect(0, 0, 512, 128);
-  const bays = Math.max(3, Math.round(building.w / 5));
-  const bayWidth = 512 / bays;
-  for (let i = 0; i < bays; i += 1) {
-    const seed = hash(building.x + i * 7.7);
-    ctx.fillStyle = seed > 0.35 ? '#f6d3a1' : '#1b2730';
-    ctx.globalAlpha = seed > 0.35 ? 0.72 : 0.9;
-    ctx.fillRect(i * bayWidth + 8, 24, bayWidth - 16, 86);
-    ctx.globalAlpha = 1;
-    ctx.fillStyle = 'rgba(10,12,16,0.55)';
-    ctx.fillRect(i * bayWidth + bayWidth * 0.42, 24, 5, 86);
+  const seed = hash(building.x * 1.9 + building.z * 2.7);
+  const room = ctx.createLinearGradient(0, 0, 0, 256);
+  room.addColorStop(0, '#120e0b');
+  room.addColorStop(0.32, '#2a1f17');
+  room.addColorStop(0.72, '#241a14');
+  room.addColorStop(1, '#0d0a09');
+  ctx.fillStyle = room;
+  ctx.fillRect(0, 0, 512, 256);
+
+  // Ceiling troughs and pendant lamps.
+  ctx.fillStyle = 'rgba(255,214,160,0.16)';
+  ctx.fillRect(0, 0, 512, 26);
+  for (let i = 0; i < 5; i += 1) {
+    const x = 52 + i * 102 + seed * 10;
+    const glow = ctx.createRadialGradient(x, 34, 1, x, 34, 26);
+    glow.addColorStop(0, 'rgba(255,235,205,0.95)');
+    glow.addColorStop(0.25, 'rgba(255,205,140,0.5)');
+    glow.addColorStop(1, 'rgba(255,190,120,0)');
+    ctx.fillStyle = glow;
+    ctx.fillRect(x - 28, 6, 56, 56);
+    ctx.fillStyle = '#ffe2b4';
+    ctx.fillRect(x - 7, 30, 14, 3);
+    ctx.fillStyle = 'rgba(20,15,12,0.8)';
+    ctx.fillRect(x - 1, 8, 2, 22);
   }
+
+  // Back-wall shelving with product blocks.
+  for (let band = 0; band < 3; band += 1) {
+    const y = 92 + band * 34;
+    ctx.fillStyle = 'rgba(12,9,7,0.85)';
+    ctx.fillRect(24, y, 464, 5);
+    for (let i = 0; i < 22; i += 1) {
+      const tone = hash(building.z + band * 9.1 + i * 3.3);
+      ctx.fillStyle = tone > 0.6 ? palette.lit : tone > 0.3 ? '#8a6a4a' : '#3a4a52';
+      ctx.globalAlpha = 0.5 + tone * 0.4;
+      ctx.fillRect(30 + i * 20, y - 14, 10 + tone * 5, 14);
+      ctx.globalAlpha = 1;
+    }
+  }
+
+  // Counter and stools.
+  ctx.fillStyle = '#3d2c1f';
+  ctx.fillRect(0, 186, 512, 20);
+  ctx.fillStyle = 'rgba(255,206,150,0.35)';
+  ctx.fillRect(0, 186, 512, 3);
+  ctx.fillStyle = '#14100d';
+  for (let i = 0; i < 4; i += 1) {
+    const x = 58 + i * 118;
+    ctx.fillRect(x, 206, 8, 26);
+    ctx.fillRect(x - 12, 228, 32, 6);
+    ctx.beginPath();
+    ctx.arc(x + 4, 206, 12, Math.PI, 0);
+    ctx.fill();
+  }
+
+  // Two patrons as soft silhouettes, not characters.
+  [[150, 0.9], [318, 0.75]].forEach(([x, scale]) => {
+    ctx.fillStyle = 'rgba(8,7,6,0.82)';
+    ctx.beginPath();
+    ctx.arc(x, 120, 10 * scale, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillRect(x - 12 * scale, 132, 24 * scale, 60 * scale);
+  });
+
+  // Glass reflections across the whole shopfront.
+  for (let i = 0; i < 4; i += 1) {
+    const x = 60 + i * 120 + seed * 40;
+    const streak = ctx.createLinearGradient(x, 0, x + 70, 256);
+    streak.addColorStop(0, 'rgba(190,215,235,0.1)');
+    streak.addColorStop(1, 'rgba(190,215,235,0)');
+    ctx.fillStyle = streak;
+    ctx.fillRect(x, 0, 46 + i * 8, 256);
+  }
+  // Floor sheen.
+  const floor = ctx.createLinearGradient(0, 200, 0, 256);
+  floor.addColorStop(0, 'rgba(120,90,60,0.12)');
+  floor.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = floor;
+  ctx.fillRect(0, 200, 512, 56);
+
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = 4;
   return texture;
 }
 
-function asphalt(width, depth, x, z, color = '#161a21') {
+let asphaltSurface = null;
+function asphaltMap() {
+  if (asphaltSurface) return asphaltSurface;
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 256;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#9aa0a7';
+  ctx.fillRect(0, 0, 256, 256);
+  // Aggregate speckle.
+  for (let i = 0; i < 2600; i += 1) {
+    const x = hash(i * 1.37) * 256;
+    const y = hash(i * 7.71 + 2.1) * 256;
+    const tone = hash(i * 3.11 + 5.7);
+    ctx.fillStyle = tone > 0.55 ? 'rgba(235,238,242,0.1)' : 'rgba(18,20,24,0.14)';
+    ctx.fillRect(x, y, 1 + tone * 2, 1 + tone * 2);
+  }
+  // Repaired patches.
+  for (let i = 0; i < 7; i += 1) {
+    ctx.fillStyle = 'rgba(30,33,38,0.18)';
+    ctx.beginPath();
+    ctx.ellipse(hash(i * 13.3) * 220, hash(i * 21.7 + 4) * 220, 18 + hash(i) * 26, 10 + hash(i + 2) * 16, hash(i + 9) * 2, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  // Tar seams.
+  ctx.strokeStyle = 'rgba(22,24,28,0.3)';
+  ctx.lineWidth = 2;
+  for (let i = 0; i < 5; i += 1) {
+    const x = hash(i * 31.1) * 256;
+    ctx.beginPath();
+    ctx.moveTo(x, 0);
+    for (let y = 0; y <= 256; y += 32) ctx.lineTo(x + (hash(i * 7 + y) - 0.5) * 22, y);
+    ctx.stroke();
+  }
+  asphaltSurface = new THREE.CanvasTexture(canvas);
+  asphaltSurface.colorSpace = THREE.SRGBColorSpace;
+  asphaltSurface.wrapS = THREE.RepeatWrapping;
+  asphaltSurface.wrapT = THREE.RepeatWrapping;
+  asphaltSurface.anisotropy = 4;
+  return asphaltSurface;
+}
+
+function asphalt(width, depth, x, z, color = '#242a33') {
+  const map = asphaltMap().clone();
+  map.needsUpdate = true;
+  map.wrapS = THREE.RepeatWrapping;
+  map.wrapT = THREE.RepeatWrapping;
+  map.repeat.set(Math.max(1, width / 16), Math.max(1, depth / 16));
   const plane = new THREE.Mesh(
     new THREE.PlaneGeometry(width, depth),
-    new THREE.MeshStandardMaterial({ color, roughness: 0.42, metalness: 0.36 }),
+    new THREE.MeshStandardMaterial({ color, map, roughness: 0.58, metalness: 0.12 }),
   );
   plane.rotation.x = -Math.PI / 2;
   plane.position.set(x, 0.01, z);
@@ -128,7 +308,7 @@ function asphalt(width, depth, x, z, color = '#161a21') {
 }
 
 function sidewalk(width, depth, x, z) {
-  const slab = box(width, 0.22, depth, material('#52565d', { roughness: 0.88, metalness: 0.05 }), [x, 0.11, z]);
+  const slab = box(width, 0.22, depth, material('#575550', { roughness: 0.92, metalness: 0.04 }), [x, 0.11, z]);
   slab.receiveShadow = true;
   return slab;
 }
@@ -258,6 +438,20 @@ function streetlight({ x, z, face = 0 }, withLight = false) {
   group.add(arm);
   const head = box(0.7, 0.16, 0.34, new THREE.MeshBasicMaterial({ color: '#fff0d0' }), [2.0, 8.12, 0]);
   group.add(head);
+  // Cheap volumetric cone; it carries the lamp's glow into the rain and fog.
+  const cone = new THREE.Mesh(
+    new THREE.ConeGeometry(2.7, 7.4, 14, 1, true),
+    new THREE.MeshBasicMaterial({
+      color: '#ffd7a2',
+      transparent: true,
+      opacity: 0.045,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    }),
+  );
+  cone.position.set(2.0, 4.45, 0);
+  group.add(cone);
   if (withLight) {
     const light = new THREE.PointLight('#ffd7a3', 130, 22, 2);
     light.position.set(2.0, 7.8, 0);
@@ -451,6 +645,41 @@ function landmarkDressing(landmark) {
   return group;
 }
 
+function storefrontBand(building, palette, shopMaterial, side) {
+  const group = new THREE.Group();
+  const width = building.w * 0.94;
+  const depth = 0.5;
+  group.position.set(0, 0, side * (building.d / 2));
+  if (side < 0) group.rotation.y = Math.PI;
+  const frame = material(palette.trim, { metalness: 0.3, roughness: 0.5 });
+  const dark = material('#0f141a', { metalness: 0.55, roughness: 0.35 });
+
+  // The lit interior sits behind the frame, so the bay has real parallax.
+  const panel = new THREE.Mesh(new THREE.PlaneGeometry(width, 3.7), shopMaterial);
+  panel.position.set(0, 2.25, 0.03);
+  group.add(panel);
+
+  [-1, 1].forEach((sign) => group.add(box(0.6, 4.2, depth, frame, [sign * (width / 2 - 0.3), 2.1, depth / 2])));
+  group.add(box(width, 0.5, depth, frame, [0, 4.15, depth / 2]));
+  group.add(box(width, 0.34, 0.4, frame, [0, 0.17, 0.2]));
+
+  const bays = Math.max(3, Math.round(building.w / 5));
+  for (let i = 1; i < bays; i += 1) {
+    group.add(box(0.09, 3.6, 0.12, dark, [-width / 2 + (width / bays) * i, 2.2, 0.48]));
+  }
+  const doorX = -width / 2 + (width / bays) * (Math.floor(bays / 2) + 0.5);
+  group.add(box(1.5, 2.8, 0.14, dark, [doorX, 1.5, 0.44]));
+  group.add(box(1.22, 2.35, 0.08, new THREE.MeshBasicMaterial({ color: '#ffd39a' }), [doorX, 1.5, 0.5]));
+  group.add(box(0.07, 0.6, 0.1, material('#cbb27b', { metalness: 0.8, roughness: 0.2 }), [doorX + 0.5, 1.55, 0.52]));
+
+  // Sloped awning with a warm underside strip.
+  const awning = box(width, 0.18, 1.15, frame, [0, 4.6, 0.82]);
+  awning.rotation.x = -0.22;
+  group.add(awning);
+  group.add(box(width * 0.98, 0.06, 0.08, new THREE.MeshBasicMaterial({ color: palette.lit }), [0, 4.33, 1.22]));
+  return group;
+}
+
 function buildingMesh(building, { withPracticals = true } = {}) {
   const group = new THREE.Group();
   const palette = WALL_STYLES[building.style] || WALL_STYLES.brick;
@@ -471,27 +700,42 @@ function buildingMesh(building, { withPracticals = true } = {}) {
   group.add(box(building.w + 0.5, 0.5, building.d + 0.5, material(palette.trim, { roughness: 0.85 }), [0, building.height + 0.2, 0]));
   group.add(box(building.w + 0.3, 0.28, building.d + 0.3, material(palette.trim, { metalness: 0.3 }), [0, building.height - 0.9, 0]));
 
-  // Storefront band on the two long faces.
+  // Pilasters, slab ledges and a stone base break the box silhouette.
+  const trim = material(palette.trim, { roughness: 0.72, metalness: 0.2 });
+  const pilasters = Math.max(2, Math.min(5, Math.round(building.w / 8)));
+  for (let i = 0; i < pilasters; i += 1) {
+    const x = -building.w / 2 + 1.4 + ((building.w - 2.8) * i) / Math.max(1, pilasters - 1);
+    [-1, 1].forEach((side) => {
+      group.add(box(0.62, building.height - 1.6, 0.34, trim, [x, (building.height - 1.6) / 2 + 0.5, side * (building.d / 2 + 0.05)]));
+    });
+  }
+  for (let y = 4.2; y < building.height - 1.2; y += 4.2) {
+    [-1, 1].forEach((side) => {
+      group.add(box(building.w + 0.16, 0.14, 0.24, trim, [0, y, side * (building.d / 2 + 0.08)]));
+    });
+  }
+
+  // Storefronts project from the facade: piers, glazing, mullions and awning
+  // give a real shopfront bay instead of a flat lit decal.
   if (building.storefront) {
-    const storefront = new THREE.Mesh(
-      new THREE.PlaneGeometry(building.w * 0.94, 4.2),
-      new THREE.MeshBasicMaterial({ map: storefrontTexture(building) }),
-    );
-    storefront.position.set(0, 2.2, building.d / 2 + 0.06);
-    group.add(storefront);
-    const back = storefront.clone();
-    back.rotation.y = Math.PI;
-    back.position.z = -building.d / 2 - 0.06;
-    group.add(back);
-    const canopy = box(building.w * 0.9, 0.28, 1.6, material('#1c2026', { metalness: 0.45 }), [0, 4.5, building.d / 2 + 0.7]);
-    group.add(canopy);
-    const strip = box(building.w * 0.86, 0.08, 0.1, new THREE.MeshBasicMaterial({ color: palette.lit }), [0, 4.34, building.d / 2 + 1.44]);
-    group.add(strip);
+    const interior = interiorTexture(building, palette);
+    const shopMaterial = new THREE.MeshStandardMaterial({
+      map: interior,
+      emissive: '#fff2dd',
+      emissiveMap: interior,
+      emissiveIntensity: 0.5,
+      roughness: 0.42,
+      metalness: 0.08,
+    });
+    group.add(storefrontBand(building, palette, shopMaterial, 1));
+    group.add(storefrontBand(building, palette, shopMaterial, -1));
     if (withPracticals && (building.landmarkId || building.w > 30)) {
-      const spill = new THREE.PointLight(palette.lit, 90, 16, 2);
-      spill.position.set(0, 3.2, building.d / 2 + 2.4);
+      const spill = new THREE.PointLight(palette.lit, 110, 18, 2);
+      spill.position.set(0, 3.2, building.d / 2 + 2.6);
       group.add(spill);
     }
+  } else {
+    group.add(box(building.w + 0.24, 1.1, building.d + 0.24, material(palette.trim, { roughness: 0.88 }), [0, 0.55, 0]));
   }
 
   // Sign over the entrance.
@@ -591,11 +835,11 @@ export function buildDistrict({ settings = { propDensity: 1 } } = {}) {
   // Ground: asphalt base with lighter block interiors. The materials are kept
   // so the weather layer can darken and gloss the roads when it rains.
   const roads = [];
-  const baseRoad = asphalt(460, 460, 0, 20, '#1a1e26');
+  const baseRoad = asphalt(460, 460, 0, 20, '#313844');
   roads.push(baseRoad.material);
   root.add(baseRoad);
   DISTRICT_ROADS.forEach((road) => {
-    const plane = asphalt(road.w, road.d, road.x, road.z, '#2b303a');
+    const plane = asphalt(road.w, road.d, road.x, road.z, '#3d4551');
     roads.push(plane.material);
     root.add(plane);
   });
@@ -610,6 +854,16 @@ export function buildDistrict({ settings = { propDensity: 1 } } = {}) {
     root.add(sidewalk(280, 4.5, 0, z + 10.25));
   });
   root.add(sidewalk(4.5, 358, -84.25, 27));
+
+  // Curbs and expansion joints: close-up pavement detail that reads from the
+  // van and on foot without adding draw calls after batching.
+  const curb = material('#6a6e74', { roughness: 0.8, metalness: 0.08 });
+  root.add(box(0.32, 0.3, 356, curb, [-12, 0.15, 27]));
+  root.add(box(0.32, 0.3, 356, curb, [12, 0.15, 27]));
+  const joint = material('#3f444b', { roughness: 0.92 });
+  for (let z = -128; z < 192; z += 6) {
+    [-14.25, 14.25].forEach((x) => root.add(box(4.4, 0.03, 0.12, joint, [x, 0.225, z])));
+  }
   root.add(sidewalk(4.5, 358, 84.25, 27));
 
   // Lane paint: dashed centre lines, solid lane edges and crosswalks. They are

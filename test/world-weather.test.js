@@ -102,7 +102,7 @@ test('wet asphalt gets smoother, darker and more reflective', () => {
   assert.ok(wet.roughness < dry.roughness);
   assert.ok(wet.metalness > dry.metalness);
   assert.notEqual(wet.color, dry.color);
-  assert.equal(wet.color, '#19222d');
+  assert.equal(wet.color, '#252e39');
 });
 
 test('rain particle budgets respect the render profile and the toggle', () => {

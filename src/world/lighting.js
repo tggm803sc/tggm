@@ -12,17 +12,17 @@
 export const TIME_OF_DAY = {
   night: {
     label: 'Night',
-    sky: '#0e1622',
-    fog: '#141c27',
+    sky: '#0b1420',
+    fog: '#101a26',
     hemiSky: '#9db4d4',
     hemiGround: '#2c241e',
-    hemiIntensity: 1.7,
+    hemiIntensity: 1.85,
     ambient: '#5d6d84',
-    ambientIntensity: 0.6,
+    ambientIntensity: 0.68,
     moon: '#c9d6ff',
-    moonIntensity: 1.9,
+    moonIntensity: 2.05,
     moonPosition: [-40, 60, 30],
-    exposure: 1.25,
+    exposure: 1.34,
     fogScale: 1,
   },
   dusk: {
