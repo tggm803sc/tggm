@@ -9,7 +9,11 @@ test('every enterable venue has a playable activity sequence and outcome', () =>
     const script = venueActivityScript(venue.id);
     assert.ok(script, `${venue.id} has an activity script`);
     assert.ok(script.action, `${venue.id} names its outcome action`);
-    assert.equal(script.kind === 'sequencer' || script.kind === 'dialogue', true, `${venue.id} has a supported activity kind`);
+    assert.equal(
+      script.kind === 'sequencer' || script.kind === 'dialogue' || script.kind === 'event',
+      true,
+      `${venue.id} has a supported activity kind`,
+    );
 
     if (script.kind === 'dialogue') {
       assert.ok(script.lines.length >= 2, `${venue.id} has dialogue`);

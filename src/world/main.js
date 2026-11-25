@@ -365,6 +365,21 @@ function startGame(missionId, options = {}) {
         hud.refreshPhone();
         return RUNTIME.save;
       },
+      onCrownShow: ({ save: next, result }) => {
+        if (!next || !result) return RUNTIME.save;
+        RUNTIME.save = pushAlert(next, {
+          kind: 'show',
+          title: `THE CROWN · ${result.format.title}`,
+          body: `${result.sold}/${result.capacity} in · $${result.cash} · +${result.reputation} rep · career +${result.careerXp} XP · +${result.following} followers${
+            result.headliner ? ' · HEADLINER UNLOCKED' : ''
+          }`,
+          section: 'jobs',
+        });
+        persistSave();
+        hud.setSave(RUNTIME.save);
+        hud.refreshPhone();
+        return RUNTIME.save;
+      },
       onDebugSave: (next) => {
         if (!next) return RUNTIME.save;
         RUNTIME.save = next;

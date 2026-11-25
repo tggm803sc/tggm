@@ -94,6 +94,13 @@ export const CAREER_LEVERAGE = [
     pay: 0.2,
     xp: 2,
   },
+  {
+    flag: 'crown-headliner',
+    label: 'Crown headliner',
+    careers: ['artist', 'dj', 'promoter'],
+    pay: 0.25,
+    xp: 2,
+  },
 ];
 
 export const CAREER_TRACKS = [
@@ -249,6 +256,17 @@ export const CAREER_SIDE_WORK = [
     detail: 'Ivy keeps one house shift open for people the label owes a favour.',
     pay: 240,
     xp: 10,
+  },
+  {
+    id: 'crown-headline-set',
+    flag: 'crown-headliner',
+    careers: ['artist', 'dj', 'promoter'],
+    venueId: 'the-crown',
+    verb: 'play the Crown headline booking',
+    work: 'Play the Crown headline booking',
+    detail: 'Ivy kept the main room for the name that filled it. One set, full share.',
+    pay: 420,
+    xp: 16,
   },
   {
     id: 'depot-rehearsal-slot',

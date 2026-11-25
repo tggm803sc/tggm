@@ -221,19 +221,12 @@ export const VENUE_ACTIVITY_SCRIPTS = {
     ],
   },
   'the-crown': {
-    kind: 'dialogue',
+    // The Crown is a multi-phase live event: doors, a three-cue set and an
+    // encore decision. The session owns that loop; this names the room action.
+    kind: 'event',
     action: 'perform',
-    lines: [
-      { speakerId: 'ivy-sloane', line: 'You are on the main stage in ten. The room seats eighteen hundred and Voss is in the royal box.' },
-      { speakerId: null, line: 'Then let us give him something he cannot buy.' },
-      { speakerId: 'ivy-sloane', line: 'That is the line. Do not say it twice. The Crown remembers what it hears.' },
-    ],
-    prompt: 'How do you open the Crown main room?',
-    options: [
-      { id: 'single', label: 'Open with the single' },
-      { id: 'unreleased', label: 'Play the unreleased one' },
-      { id: 'nia', label: 'Bring Nia out for the second song' },
-    ],
+    title: 'THE CROWN · LIVE TONIGHT',
+    prompt: 'How do you run the room?',
   },
   'nadine-salon': {
     kind: 'dialogue',

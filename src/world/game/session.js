@@ -52,6 +52,15 @@ import { roadSurface, weatherAt, weatherNotice, weatherSummary } from '../weathe
 import { displayLabel, engineProfileFor, normalizeDisplayProfile } from '../display.js';
 import { payVenueActivity, planVenueActivity } from '../venue-activity-run.js';
 import { runVenueActivityBranch } from '../venue-activity-branch.js';
+import {
+  CROWN_CUES,
+  CROWN_DOOR_OPTIONS,
+  CROWN_SET_SECONDS,
+  applyCrownShow,
+  crownCueWindow,
+  crownShowDoors,
+  crownShowPlan,
+} from '../crown-show.js';
 
 const FREE_ROAM_MISSION = { id: 'free-roam', title: 'Free Roam', logline: 'No mission running. The street and its venues are yours.', objectives: [], rewards: {} };
 
@@ -152,6 +161,12 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   let dragging = false;
   let lastPointer = { x: 0, y: 0 };
   let sequencerOpen = false;
+  let crownShow = null;
+  let crownShowMission = null;
+  let crownShowRun = null;
+  let crownShowElapsed = 0;
+  let crownCueIndex = -1;
+  let crownCueHit = false;
   let completed = false;
   let hudAccumulator = 0;
   let breathing = 0;
@@ -203,6 +218,12 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   // ---------------------------------------------------------------- scene ---
 
   function clearScene() {
+    crownShow = null;
+    crownShowMission = null;
+    crownShowRun = null;
+    crownShowElapsed = 0;
+    crownCueIndex = -1;
+    crownCueHit = false;
     if (traffic) {
       traffic.dispose();
       traffic = null;
@@ -551,6 +572,13 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
 
   function leaveVenue() {
     if (!sceneInfo?.venue || !outside || hud.dialogueOpen) return;
+    if (crownShow) {
+      crownShow = null;
+      crownShowMission = null;
+      crownShowRun = null;
+      sceneInfo.setShowState?.({ phase: 'closed', attendance: 0, energy: 0, cue: 0 });
+      hud.showToast('Show abandoned. The room empties out behind you.', 3.4);
+    }
     const venue = sceneInfo.venue;
     const back = outside;
     outside = null;
@@ -604,6 +632,11 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   async function runVenueActivity(venue) {
     const state = readVenueState(save, venue.id);
     const plan = planVenueActivity(venue.id, state, cityDay);
+    // THE CROWN runs a multi-phase live event through its own session loop.
+    if (venue.id === 'the-crown' && plan.status === 'ready') {
+      await runCrownShow(venue, plan);
+      return;
+    }
     const activeRun = run;
     const activeScene = currentSceneId;
     await runVenueActivityBranch({
@@ -619,12 +652,226 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     });
   }
 
-  function interiorObjectives() {
+  function setCrownShowHud(stepIndex) {
+    if (!crownShowMission || !crownShowRun) return;
+    crownShowRun = { ...crownShowRun, stepIndex };
+    hud.setMission(crownShowMission, crownShowRun);
+  }
+
+  /**
+   * The Crown's live event. One night is a doors decision, a three-cue set and
+   * an encore answer, then one settlement through the shared venue/career save.
+   */
+  async function runCrownShow(venue, activityPlan) {
+    if (hud.dialogueOpen || crownShow) return;
+    const plan = crownShowPlan(save, { day: cityDay, hour: cityHour });
+    if (plan.status !== 'ready') {
+      hud.showToast(plan.status === 'closed' ? `${venue.name} is closed · doors ${venueHoursLabel(venue)}` : 'Tonight’s show is already done.', 3.4);
+      return;
+    }
+    const activeRun = run;
+    const activeScene = currentSceneId;
+    const soldOut = plan.demand >= plan.capacity;
+    const choice = await hud.playDialogue({
+      lines: [
+        {
+          speakerId: 'ivy-sloane',
+          line: `${plan.format.title}. ${soldOut ? 'The list is over capacity' : `${plan.demand} on the list`} and ${plan.capacity} seats. How do we open it?`,
+        },
+        { speakerId: 'nia-bellamy', line: `The queue is already singing the second song. Give them a room they can feel.` },
+        { speakerId: null, line: 'No free list. Not tonight.' },
+      ],
+      branch: {
+        id: 'crown-show-doors',
+        prompt: plan.format.bill,
+        options: CROWN_DOOR_OPTIONS.map((option) => ({ id: option.id, label: option.label })),
+      },
+      speakerFor: speakerName,
+    });
+    if (!stillLive(activeRun, activeScene)) return;
+    if (!choice) {
+      hud.showToast('The doors stay shut. Ivy puts the list back in her pocket.', 3.4);
+      return;
+    }
+    const doors = crownShowDoors(plan, choice);
+    crownShow = { plan, doors, phase: 'doors', attendance: 0, energy: doors.energy, cues: 0 };
+    crownShowMission = { title: plan.format.title, objectives: [] };
+    crownShowRun = {
+      steps: [
+        { objectiveId: 'crown-doors', label: 'Open the doors' },
+        { objectiveId: 'crown-set', label: 'Play the main set' },
+        { objectiveId: 'crown-encore', label: 'Answer the room' },
+      ],
+      stepIndex: 0,
+    };
+    hud.setMission(crownShowMission, crownShowRun);
+    sceneInfo.setShowState?.({ phase: 'doors', attendance: 0, energy: doors.energy, cue: 0 });
+    if (sceneInfo.rings?.show) sceneInfo.rings.show.visible = true;
+    hud.showTutorial(
+      `${plan.format.title} · ${doors.sold} tickets sold. Walk to the FOH desk and press E to open the doors.`,
+      7,
+    );
+    hud.showSubtitle('Ivy', `${doors.sold} sold. The queue is at the kerb. Call it when you are ready.`, 4.4);
+    audio.blip(600, 0.08, 'triangle', 0.1);
+  }
+
+  /** The live-event objective loop, owned by the Crown room while a show runs. */
+  function runCrownShowObjectives(delta) {
+    if (!crownShow) return false;
+    const venue = sceneInfo?.venue;
+    const points = sceneInfo?.showPoints || {
+      foh: { x: -9.2, z: 9.2, radius: 2.4 },
+      stage: { x: venue?.activity.x ?? 0, z: venue?.activity.z ?? -2, radius: venue?.activity.radius ?? 2.8 },
+    };
+    const show = crownShow;
+    if (show.phase === 'doors') {
+      const point = points.foh;
+      const near = distance(player, point) <= point.radius;
+      setPrompt(
+        near
+          ? `Press E to open the doors · ${show.doors.sold} sold`
+          : `Open the doors at FOH · ${Math.round(distance(player, point))} m`,
+      );
+      if (near && interactPressed) {
+        show.phase = 'set';
+        show.attendance = show.doors.sold;
+        sceneInfo.setShowState?.({ phase: 'set', attendance: show.attendance, energy: show.energy, cue: 0 });
+        if (sceneInfo.rings?.show) sceneInfo.rings.show.visible = false;
+        setCrownShowHud(1);
+        hud.showToast(`${show.doors.sold} through the doors · $${show.doors.ticketRevenue} at the gate.`, 4.4);
+        hud.showSubtitle('Ivy', `${show.doors.sold} in. The room is yours.`, 4);
+        audio.success();
+      }
+      return true;
+    }
+    if (show.phase === 'set') {
+      const point = points.stage;
+      const near = distance(player, point) <= point.radius;
+      setPrompt(near ? `Press E to take the stage · ${show.attendance} in the room` : 'Return to the stage mark to start the set');
+      if (near && interactPressed) {
+        show.phase = 'playing';
+        crownShowElapsed = 0;
+        crownCueIndex = -1;
+        crownCueHit = false;
+        sceneInfo.setShowState?.({ phase: 'playing', attendance: show.attendance, energy: show.energy, cue: 0 });
+        hud.showToast('House lights down. Three cues. Do not miss the last one.', 4);
+        audio.blip(520, 0.12, 'triangle', 0.12);
+      }
+      return true;
+    }
+    if (show.phase === 'playing') {
+      crownShowElapsed += delta;
+      const cue = crownCueWindow(crownShowElapsed);
+      if (cue && cue.index !== crownCueIndex) {
+        crownCueIndex = cue.index;
+        crownCueHit = false;
+        hud.showToast(`Cue ${cue.index + 1}: ${cue.label} — press E on the drop.`, 2.4);
+        audio.blip(760, 0.07, 'square', 0.06);
+      }
+      show.energy = Math.max(0, show.energy - delta * 1.2);
+      if (cue && interactPressed && !crownCueHit) {
+        crownCueHit = true;
+        show.cues += 1;
+        show.energy = Math.min(100, show.energy + 16);
+        hud.showToast(`Cue hit · the crowd lifts (${show.cues}/${CROWN_CUES.length}).`, 2.4);
+        audio.success();
+      }
+      sceneInfo.setShowState?.({
+        phase: 'playing',
+        attendance: show.attendance,
+        energy: show.energy,
+        cue: cue ? cue.index : 0,
+      });
+      setPrompt(
+        cue
+          ? `Press E — ${cue.label} · ${show.cues}/${CROWN_CUES.length} cues`
+          : `Hold the room · ${Math.max(0, Math.ceil(CROWN_SET_SECONDS - crownShowElapsed))}s`,
+      );
+      if (crownShowElapsed >= CROWN_SET_SECONDS) {
+        show.phase = 'encore';
+        sceneInfo.setShowState?.({ phase: 'encore', attendance: show.attendance, energy: show.energy, cue: 0 });
+        setCrownShowHud(2);
+        hud.showTutorial('Set closed. The room wants one more. Press E at the stage mark to answer.', 7);
+        hud.showSubtitle('Ivy', 'They are not leaving. The house lights are still down.', 4.4);
+      }
+      return true;
+    }
+    if (show.phase === 'encore') {
+      const point = points.stage;
+      const near = distance(player, point) <= point.radius;
+      setPrompt(near ? 'Press E to answer the room' : 'Return to the stage mark for the encore call');
+      if (near && interactPressed) answerCrownEncore();
+      return true;
+    }
+    setPrompt(null);
+    return true;
+  }
+
+  async function answerCrownEncore() {
+    if (!crownShow || crownShow.phase !== 'encore') return;
+    const show = crownShow;
+    const activeRun = run;
+    const activeScene = currentSceneId;
+    const choice = await hud.playDialogue({
+      lines: [
+        { speakerId: 'ivy-sloane', line: 'They are still here. Voss is still in the box. What do you give them?' },
+        { speakerId: 'nia-bellamy', line: 'One more, or the last one. Do not give them both.' },
+      ],
+      branch: {
+        id: 'crown-show-encore',
+        prompt: 'The room is still here.',
+        options: [
+          { id: 'encore', label: 'Give them the encore' },
+          { id: 'close', label: 'Close on the last song' },
+          { id: 'thank', label: 'Thank the room and leave' },
+        ],
+      },
+      speakerFor: speakerName,
+    });
+    if (!stillLive(activeRun, activeScene) || !crownShow) return;
+    const encore = choice === 'encore';
+    const settled = applyCrownShow(save, { plan: show.plan, show, encore, at: Date.now() });
+    if (!settled) {
+      hud.showToast('The Crown could not close the night. Nothing was paid.', 3.4);
+      return;
+    }
+    const persisted = callbacks.onCrownShow?.({ save: settled.save, result: settled.result });
+    save = persisted || settled.save;
+    hud.setSave(save);
+    const result = settled.result;
+    crownShow = null;
+    crownShowMission = null;
+    crownShowRun = null;
+    if (sceneInfo.rings?.show) sceneInfo.rings.show.visible = false;
+    sceneInfo.setShowState?.({ phase: 'afterglow', attendance: result.sold, energy: Math.max(20, result.quality), cue: 0 });
+    hud.setMission(mission, run);
+    syncPhone();
+    hud.showToast(
+      `${result.sold} in · $${result.cash} · +${result.reputation} rep · career +${result.careerXp} XP · +${result.following} followers`,
+      6.4,
+    );
+    hud.showSubtitle('Ivy', result.line, 5.2);
+    if (result.headliner) {
+      hud.showToast('Crown headliner unlocked · Ivy has a headline booking for you.', 5.6);
+    }
+    audio.success();
+  }
+
+  function interiorObjectives(delta) {
     const venue = sceneInfo?.venue;
     if (!venue || mode !== 'foot') return;
     const open = isVenueOpen(venue, cityHour);
     const hoursLabel = venueHoursLabel(venue);
     syncVenueHost();
+    if (crownShow) {
+      if (distance(player, venue.exit) <= venue.exit.radius) {
+        setPrompt(`Press E to leave ${venue.name} · the show will be abandoned`);
+        if (interactPressed) leaveVenue();
+        return;
+      }
+      runCrownShowObjectives(delta);
+      return;
+    }
     if (distance(player, venue.exit) <= venue.exit.radius) {
       setPrompt(ringPrompt({ ring: 'exit', venue, open, hoursLabel }).label);
       if (interactPressed) leaveVenue();
@@ -1574,6 +1821,11 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       isVehicle ? 1.5 : 1.25,
       isVehicle ? vanState.z : player.z,
     );
+    // Dragging down raises the camera and, past the default framing, lifts the
+    // look target too. On foot that is how the player reads the upper facades
+    // and the Crown's crown; at the default pitch the view is unchanged.
+    const lookLift = Math.max(0, orbitPitch - 0.22) * (isVehicle ? 10 : 12);
+    targetPoint.y += lookLift;
     const distance = isVehicle ? cameraDistance + 2.4 : cameraDistance;
     const height = (isVehicle ? 3.2 : 2.1) + orbitPitch * (isVehicle ? 6 : 4.4);
     const desired = new THREE.Vector3(
@@ -2499,6 +2751,23 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       if (playerMesh) playerMesh.rotation.y = player.heading;
       return player.heading;
     },
+    /** QA hook: frame the street from the player without changing position. */
+    debugSetCamera({ pitch = orbitPitch, distance = cameraDistance, yaw = orbitYaw } = {}) {
+      orbitPitch = Math.min(0.85, Math.max(-0.12, Number(pitch) || 0));
+      cameraDistance = Math.min(11, Math.max(2.6, Number(distance) || 5.4));
+      orbitYaw = Number(yaw) || 0;
+      updateCamera(1 / 60, true);
+      return {
+        pitch: orbitPitch,
+        distance: cameraDistance,
+        yaw: orbitYaw,
+        position: {
+          x: Number(engine.camera.position.x.toFixed(2)),
+          y: Number(engine.camera.position.y.toFixed(2)),
+          z: Number(engine.camera.position.z.toFixed(2)),
+        },
+      };
+    },
     /** QA hook: read the interior colliders that can stop the player. */
     get debugColliders() {
       return (sceneInfo?.colliders || []).map((box) => ({ ...box }));
@@ -2563,6 +2832,16 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         citizens: traffic?.snapshot?.().slice(0, 6) || null,
         markers: sceneInfo?.map?.markers?.length || 0,
         npcs: npcs.length,
+        show: crownShow
+          ? {
+              phase: crownShow.phase,
+              sold: crownShow.doors?.sold || 0,
+              attendance: crownShow.attendance || 0,
+              energy: Number((crownShow.energy || 0).toFixed(1)),
+              cues: crownShow.cues || 0,
+              elapsed: Number(crownShowElapsed.toFixed(1)),
+            }
+          : null,
         choiceId: run?.choiceId || null,
         stepIndex: run?.stepIndex ?? 0,
         discovered: [...discovered],

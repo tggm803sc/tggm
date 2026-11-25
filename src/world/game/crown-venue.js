@@ -210,6 +210,23 @@ export function buildCrownExterior(building, { withPracticals = false } = {}) {
   const towerSignFrame = box(0.3, 4.4, 21.2, brass, [-15.1, 26.5, -3]);
   group.add(towerSignFrame);
 
+  // The tower's south face is the sign that actually reads down the avenue.
+  // The west marquee is for the pavement; this one carries the name over the
+  // rooftops from 10th Street and the Crown approach.
+  const towerSouthFrame = box(25, 5.4, 0.3, brass, [2, 26.5, -18.2]);
+  group.add(towerSouthFrame);
+  const towerSouthSign = signBoard('THE CROWN', 'MAIN ROOM · TONIGHT · MERIDIAN', {
+    width: 24,
+    height: 4.6,
+    color: WARM,
+    background: '#090b0e',
+  });
+  towerSouthSign.position.set(2, 26.5, -18.38);
+  towerSouthSign.rotation.y = Math.PI;
+  group.add(towerSouthSign);
+  group.add(box(24.4, 0.16, 0.16, glow(WARM, 1.2), [2, 23.8, -18.42]));
+  group.add(box(24.4, 0.12, 0.12, glow(PINK, 1.1), [2, 29.2, -18.42]));
+
   // Entrance: a projecting canopy, brass portal, red carpet and queue rails.
   const canopy = box(8, 0.5, 13, stoneLight, [-26, 7.0, 0]);
   group.add(canopy);
@@ -263,6 +280,163 @@ export function buildCrownExterior(building, { withPracticals = false } = {}) {
   group.add(box(7.2, 0.16, 0.16, brass, [-26.0, 13.9, 10.2]));
 
   const carpetMat = carpet;
+
+  // The immediate block: a stone apron with brass inlays, queue rails, kerb
+  // bollards, planters and two house lamps. Without this the tower sat on a
+  // generic pavement slab; with it, the entrance has a forecourt.
+  const apron = new THREE.Mesh(
+    new THREE.PlaneGeometry(9.2, 38.4),
+    material('#34302f', { roughness: 0.9, metalness: 0.08 }),
+  );
+  apron.rotation.x = -Math.PI / 2;
+  apron.position.set(-26.9, 0.235, 0);
+  group.add(apron);
+  for (let z = -18; z <= 18; z += 4) {
+    group.add(box(8.8, 0.025, 0.12, brass, [-26.9, 0.252, z]));
+  }
+  group.add(box(0.16, 0.03, 37.8, glow(WARM, 0.5), [-31.1, 0.252, 0]));
+  group.add(box(0.16, 0.03, 37.8, glow(WARM, 0.32), [-22.7, 0.252, 0]));
+  [-18, 18].forEach((z) => {
+    group.add(box(8.8, 0.025, 0.18, brass, [-26.9, 0.252, z]));
+  });
+
+  // Kerb bollards and low planters keep the forecourt reading as a room edge.
+  for (let z = -18; z <= 18; z += 4) {
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.12, 0.9, 8), material('#1e2227', { metalness: 0.5 }));
+    post.position.set(-31.0, 0.45, z);
+    group.add(post);
+    const cap = new THREE.Mesh(new THREE.SphereGeometry(0.1, 8, 6), glow(z % 8 === 0 ? PINK : WARM, 0.9));
+    cap.position.set(-31.0, 0.94, z);
+    group.add(cap);
+  }
+  [-16.4, 16.4].forEach((z) => {
+    const planter = box(1.8, 0.62, 1.8, material('#302c2b', { roughness: 0.9 }), [-29.4, 0.31, z]);
+    group.add(planter);
+    group.add(box(1.5, 0.1, 1.5, material('#1d1917'), [-29.4, 0.64, z]));
+    const shrub = new THREE.Mesh(new THREE.ConeGeometry(0.62, 1.15, 7), material('#2f4a34', { roughness: 0.95 }));
+    shrub.position.set(-29.4, 1.2, z);
+    group.add(shrub);
+  });
+
+  // Two bespoke house lamps, warmer and lower than the avenue's standard rig.
+  [-13, 13].forEach((z) => {
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.12, 6.4, 8), material('#23272d', { metalness: 0.6 }));
+    pole.position.set(-30.4, 3.2, z);
+    group.add(pole);
+    const arm = box(2.0, 0.1, 0.1, material('#23272d', { metalness: 0.6 }), [-29.4, 6.3, z]);
+    group.add(arm);
+    const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.28, 10, 8), glow(WARM, 1.1));
+    lamp.position.set(-28.4, 6.2, z);
+    group.add(lamp);
+    const cone = new THREE.Mesh(
+      new THREE.ConeGeometry(2.5, 6.2, 12, 1, true),
+      new THREE.MeshBasicMaterial({
+        color: WARM,
+        transparent: true,
+        opacity: 0.055,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+      }),
+    );
+    cone.position.set(-28.4, 3.2, z);
+    group.add(cone);
+  });
+
+  // Ticket queue: bodies and heads in two instanced meshes, so a queue of
+  // twelve costs two draw calls and still sways in the canopy light.
+  const queueCount = 12;
+  const queueBody = new THREE.InstancedMesh(
+    new THREE.CylinderGeometry(0.16, 0.22, 0.92, 5),
+    new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.9 }),
+    queueCount,
+  );
+  const queueHead = new THREE.InstancedMesh(
+    new THREE.SphereGeometry(0.15, 6, 5),
+    new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.85 }),
+    queueCount,
+  );
+  queueBody.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  queueHead.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  const queueDummy = new THREE.Object3D();
+  const queueData = [];
+  const queueCoats = ['#4a2632', '#28333d', '#5c4730', '#2e2938', '#243a34'];
+  const queueSkins = ['#b9825d', '#8a5a3f', '#d9a47a', '#5e3c2b'];
+  for (let i = 0; i < queueCount; i += 1) {
+    const x = -26.8 + (i % 2) * 0.85;
+    const z = 6.4 + i * 0.95;
+    queueData.push({ x, z, phase: i * 0.7, heading: Math.PI * 0.9 });
+    queueBody.setColorAt(i, new THREE.Color(queueCoats[i % queueCoats.length]));
+    queueHead.setColorAt(i, new THREE.Color(queueSkins[i % queueSkins.length]));
+    queueDummy.position.set(x, 0.48, z);
+    queueDummy.rotation.y = Math.PI * 0.9;
+    queueDummy.updateMatrix();
+    queueBody.setMatrixAt(i, queueDummy.matrix);
+    queueDummy.position.y = 1.04;
+    queueDummy.updateMatrix();
+    queueHead.setMatrixAt(i, queueDummy.matrix);
+  }
+  queueBody.frustumCulled = false;
+  queueHead.frustumCulled = false;
+  group.add(queueBody, queueHead);
+  animated.queue = { body: queueBody, head: queueHead, data: queueData, dummy: queueDummy };
+
+  // Queue rope, podium and a lit board that names the night.
+  [6.2, 18.2].forEach((z) => {
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.07, 1.1, 8), brass);
+    post.position.set(-28.4, 0.55, z);
+    group.add(post);
+    const cap = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 6), brass);
+    cap.position.set(-28.4, 1.12, z);
+    group.add(cap);
+  });
+  group.add(box(0.05, 0.05, 12, velvet, [-28.4, 0.96, 12.2]));
+  const podium = box(1.5, 1.05, 1.0, material('#1b1b20', { metalness: 0.3 }), [-28.7, 0.53, 5.2]);
+  group.add(podium);
+  group.add(box(1.6, 0.1, 1.1, brass, [-28.7, 1.08, 5.2]));
+  const queueSign = signBoard('QUEUE', 'DOORS 8 · MAIN ROOM · GUEST LIST', {
+    width: 4.6,
+    height: 1.3,
+    color: WARM,
+    background: '#090b0e',
+  });
+  queueSign.position.set(-29.8, 2.8, 5.2);
+  queueSign.rotation.y = -Math.PI / 2;
+  group.add(queueSign);
+
+  // Box office is part of the frontage, not a kiosk dropped on the pavement.
+  group.add(box(0.22, 2.2, 4.6, material('#0e1419', { metalness: 0.4 }), [-22.18, 2.4, -14.6]));
+  group.add(box(0.08, 1.5, 3.8, glow(WARM, 0.8), [-22.05, 2.4, -14.6]));
+  group.add(box(0.28, 0.22, 4.9, brass, [-22.16, 3.6, -14.6]));
+  const boxOfficeSign = signBoard('BOX OFFICE', 'TONIGHT · CASH AND LIST', {
+    width: 4.8,
+    height: 1.2,
+    color: WARM,
+    background: '#090b0e',
+  });
+  boxOfficeSign.position.set(-22.3, 4.5, -14.6);
+  boxOfficeSign.rotation.y = -Math.PI / 2;
+  group.add(boxOfficeSign);
+
+  // A service wing on the east flank gives the block a working back-of-house
+  // frontage facing Pier 12 instead of a blank wall.
+  group.add(box(0.5, 5.2, 9.2, material('#1a1c20', { roughness: 0.85 }), [21.85, 2.6, -8.5]));
+  group.add(box(0.12, 3.1, 2.6, material('#0a0d10'), [22.12, 1.55, -7.2]));
+  group.add(box(0.16, 0.22, 3.2, glow('#7cf6c9', 0.7), [22.16, 3.25, -7.2]));
+  const stageDoorSign = signBoard('STAGE DOOR', 'CREW · LOAD-IN · THE CROWN', {
+    width: 5.2,
+    height: 1.3,
+    color: '#7cf6c9',
+    background: '#090d10',
+  });
+  stageDoorSign.position.set(22.15, 4.1, -8.5);
+  stageDoorSign.rotation.y = Math.PI / 2;
+  group.add(stageDoorSign);
+  group.add(box(0.7, 0.35, 2.8, material('#2b2f33', { metalness: 0.3 }), [22.0, 0.18, -12.0]));
+  [-11.2, -12.4].forEach((z) => {
+    group.add(box(0.7, 0.9, 0.75, material('#26352f', { roughness: 0.9 }), [21.9, 0.45, z]));
+  });
+
   const walk = new THREE.Mesh(new THREE.PlaneGeometry(8.4, 9.4), carpetMat);
   walk.rotation.x = -Math.PI / 2;
   walk.position.set(-26, 0.035, 0);
@@ -336,6 +510,21 @@ export function buildCrownExterior(building, { withPracticals = false } = {}) {
     });
     animated.beacon.material.color.set(PINK).multiplyScalar(pulse);
     if (animated.marquee) animated.marquee.material.color.setScalar(reducedMotion ? 1 : 0.94 + Math.sin(time * 2.4) * 0.06);
+    if (animated.queue && !reducedMotion) {
+      const { body, head, data, dummy } = animated.queue;
+      data.forEach((person, index) => {
+        const sway = Math.sin(time * 0.8 + person.phase) * 0.035;
+        dummy.position.set(person.x, 0.48 + Math.abs(sway) * 0.3, person.z);
+        dummy.rotation.y = person.heading + sway;
+        dummy.updateMatrix();
+        body.setMatrixAt(index, dummy.matrix);
+        dummy.position.y = 1.04 + Math.abs(sway) * 0.3;
+        dummy.updateMatrix();
+        head.setMatrixAt(index, dummy.matrix);
+      });
+      body.instanceMatrix.needsUpdate = true;
+      head.instanceMatrix.needsUpdate = true;
+    }
   }
 
   return { group, animate };
@@ -476,6 +665,31 @@ export function buildCrownInterior(venue) {
   root.add(box(3.4, 1.2, 1.9, material('#0d0e12', { metalness: 0.3 }), [-9.4, 0.6, -11.6]));
   root.add(box(3.4, 0.1, 1.6, brass, [-9.4, 1.23, -11.6]));
 
+  // The working stage: a centre mic, a setlist on a stand and a guitar rack.
+  // These are the props the player stands between when the set starts.
+  const micStand = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.05, 1.45, 8), material('#2a2e34', { metalness: 0.6 }));
+  micStand.position.set(0, 0.73, -9.2);
+  root.add(micStand);
+  const micBoom = box(0.035, 0.035, 0.55, material('#2a2e34', { metalness: 0.6 }), [0.18, 1.42, -9.0]);
+  micBoom.rotation.y = -0.5;
+  micBoom.rotation.z = -0.16;
+  root.add(micBoom);
+  const mic = new THREE.Mesh(new THREE.SphereGeometry(0.12, 8, 6), material('#111417', { roughness: 0.55 }));
+  mic.position.set(0.32, 1.47, -8.82);
+  root.add(mic);
+  root.add(box(0.55, 0.06, 0.42, material('#cbb27b', { roughness: 0.8 }), [2.2, 1.24, -9.3]));
+  root.add(box(0.08, 1.18, 0.08, material('#2a2e34', { metalness: 0.6 }), [2.2, 0.6, -9.3]));
+  root.add(box(0.08, 0.08, 0.65, material('#2a2e34', { metalness: 0.6 }), [2.2, 0.06, -9.3]));
+  const setlist = box(0.34, 0.02, 0.5, material('#e8dfc8', { roughness: 0.9 }), [2.2, 1.27, -9.3]);
+  setlist.rotation.y = 0.12;
+  root.add(setlist);
+  [-7.7, -7.0].forEach((x, index) => {
+    const guitar = box(0.34, 1.0, 0.14, material(index ? '#5a1428' : '#1b2a30', { roughness: 0.55 }), [x, 0.58, -12.4]);
+    guitar.rotation.z = index ? 0.15 : -0.12;
+    root.add(guitar);
+    root.add(box(0.1, 0.55, 0.1, brass, [x, 1.3, -12.4]));
+  });
+
   const truss = box(27, 0.5, 0.5, brass, [0, 10.2, -7.6]);
   root.add(truss);
   root.add(box(27, 0.16, 0.16, glow(PINK, 0.5), [0, 9.94, -7.6]));
@@ -586,10 +800,95 @@ export function buildCrownInterior(venue) {
     light.position.set(...position);
     root.add(light);
     lights.push(light);
+    return light;
   };
-  addLight(PINK, 260, [0, 8.4, -10]);
+  const stageLight = addLight(PINK, 260, [0, 8.4, -10]);
   addLight(WARM, 170, [0, 7.2, 4]);
   addLight('#d9a24a', 90, [-17, 4, -1.4]);
+
+  // A living crowd. Two instanced meshes carry the bodies and heads, so the
+  // room can fill to 72 silhouettes without adding draw calls. The session
+  // sets the target attendance and energy; the builder does the animation.
+  const CROWD_MAX = 72;
+  const crowdBody = new THREE.InstancedMesh(
+    new THREE.CylinderGeometry(0.15, 0.21, 0.9, 5),
+    new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.92 }),
+    CROWD_MAX,
+  );
+  const crowdHead = new THREE.InstancedMesh(
+    new THREE.SphereGeometry(0.16, 6, 5),
+    new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.88 }),
+    CROWD_MAX,
+  );
+  crowdBody.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  crowdHead.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  const crowdDummy = new THREE.Object3D();
+  const crowdData = [];
+  const crowdCoats = ['#5a2c39', '#2c3b4a', '#6a4a2c', '#3a2d50', '#283b35', '#4a2424'];
+  const crowdSkins = ['#b9825d', '#8a5a3f', '#d9a47a', '#5e3c2b'];
+  for (let i = 0; i < CROWD_MAX; i += 1) {
+    let x;
+    let z;
+    if (i < 40) {
+      const row = Math.floor(i / 10);
+      const col = i % 10;
+      x = -8.6 + col * 1.9;
+      z = -6.4 + row * 2.2;
+    } else if (i < 56) {
+      const col = i - 40;
+      x = -7.4 + (col % 8) * 2.1;
+      z = -3.8 + Math.floor(col / 8) * 1.5;
+    } else {
+      const col = i - 56;
+      x = -6.6 + (col % 8) * 1.9;
+      z = -7.7 + Math.floor(col / 8) * 0.8;
+    }
+    const jitter = Math.sin(i * 17.13) * 0.28;
+    crowdData.push({ x: x + jitter, z: z + Math.cos(i * 7.7) * 0.2, phase: i * 0.6 });
+    crowdBody.setColorAt(i, new THREE.Color(crowdCoats[i % crowdCoats.length]));
+    crowdHead.setColorAt(i, new THREE.Color(crowdSkins[i % crowdSkins.length]));
+  }
+  crowdBody.frustumCulled = false;
+  crowdHead.frustumCulled = false;
+  crowdBody.count = 10;
+  crowdHead.count = 10;
+  root.add(crowdBody, crowdHead);
+  const crowdLight = new THREE.PointLight(PINK, 60, 16, 2);
+  crowdLight.position.set(0, 2.2, 1.5);
+  root.add(crowdLight);
+
+  const showState = { phase: 'ambient', attendance: 0, energy: 18, cue: 0 };
+  let crowdTarget = 10;
+  let crowdCurrent = 10;
+  let lastCrowdTime = 0;
+
+  function writeCrowd(time, reducedMotion) {
+    const visible = Math.max(0, Math.min(CROWD_MAX, Math.round(crowdCurrent)));
+    crowdBody.count = visible;
+    crowdHead.count = visible;
+    const energy = Math.max(0, Math.min(1, (showState.energy || 0) / 100));
+    const bounce = reducedMotion ? 0 : showState.phase === 'playing' ? 0.05 + energy * 0.16 : 0.02 + energy * 0.03;
+    for (let i = 0; i < visible; i += 1) {
+      const person = crowdData[i];
+      const lift = Math.abs(Math.sin(time * (2.6 + energy * 3.2) + person.phase)) * bounce;
+      crowdDummy.position.set(person.x, 0.48 + lift, person.z);
+      crowdDummy.rotation.y = Math.PI + Math.sin(time * 1.2 + person.phase) * 0.14;
+      crowdDummy.updateMatrix();
+      crowdBody.setMatrixAt(i, crowdDummy.matrix);
+      crowdDummy.position.y = 1.04 + lift;
+      crowdDummy.updateMatrix();
+      crowdHead.setMatrixAt(i, crowdDummy.matrix);
+    }
+    crowdBody.instanceMatrix.needsUpdate = true;
+    crowdHead.instanceMatrix.needsUpdate = true;
+  }
+  writeCrowd(0, false);
+
+  function setShowState(next = {}) {
+    Object.assign(showState, next);
+    const wanted = showState.phase === 'closed' ? 0 : Math.round((showState.attendance || 0) / 26);
+    crowdTarget = showState.phase === 'ambient' ? 10 : Math.max(6, Math.min(CROWD_MAX, wanted));
+  }
 
   // Rings and zones.
   const activityRing = objectiveRing(2.2);
@@ -605,23 +904,36 @@ export function buildCrownInterior(venue) {
   const exitRing = objectiveRing(1.6);
   exitRing.position.set(venue.exit.x, 0, venue.exit.z);
   root.add(exitRing);
+  // FOH only appears when the doors phase owns the room.
+  const showRing = objectiveRing(1.45);
+  showRing.position.set(-9.2, 0, 9.2);
+  showRing.visible = false;
+  root.add(showRing);
 
   const npc = { ...venue.npc, position: venue.npc.position, barks: venue.npc.barks };
   const extraNpcs = (venue.extraNpcs || []).map((extra) => ({ ...extra, position: extra.position, barks: extra.barks || [] }));
 
   function animate(time, { reducedMotion = false } = {}) {
+    const delta = Math.min(0.12, Math.max(0, time - lastCrowdTime));
+    lastCrowdTime = time;
+    crowdCurrent += (crowdTarget - crowdCurrent) * Math.min(1, delta * (showState.phase === 'doors' ? 0.55 : 1.6));
+    writeCrowd(time, reducedMotion);
+    const energy = Math.max(0, Math.min(1, (showState.energy || 0) / 100));
+    stageLight.intensity = 220 + energy * 260;
+    crowdLight.intensity = 40 + energy * 90;
     if (!reducedMotion) {
       beams.forEach(({ mesh, phase }) => {
-        mesh.rotation.z = Math.sin(time * 0.3 + phase) * 0.24;
-        mesh.material.opacity = 0.1 + (0.5 + Math.sin(time * 0.55 + phase)) * 0.1;
+        mesh.rotation.z = Math.sin(time * (0.3 + energy * 1.1) + phase) * (0.24 + energy * 0.24);
+        mesh.material.opacity = 0.08 + energy * 0.18 + (0.5 + Math.sin(time * 0.55 + phase)) * 0.06;
       });
       bulbs.forEach(({ mesh, phase, base }) => {
         if (mesh.material?.color) {
-          mesh.material.color.copy(base).multiplyScalar(0.78 + Math.sin(time * 1.8 + phase) * 0.2);
+          mesh.material.color.copy(base).multiplyScalar(0.72 + energy * 0.25 + Math.sin(time * (1.8 + energy * 2.2) + phase) * 0.16);
         }
       });
       screenGlow.forEach((screen) => {
-        screen.material.color.setScalar(0.9 + Math.sin(time * 0.9) * 0.1);
+        const tint = showState.phase === 'playing' ? 1.08 : 0.92;
+        screen.material.color.setScalar((0.9 + Math.sin(time * 0.9) * 0.1) * tint);
       });
     } else {
       beams.forEach(({ mesh }) => { mesh.material.opacity = 0.06; });
@@ -637,8 +949,14 @@ export function buildCrownInterior(venue) {
     exit: venue.exit,
     activity: venue.activity,
     shift: venue.shift,
+    showPoints: {
+      foh: { x: -9.2, z: 9.2, radius: 2.4, label: 'FOH desk' },
+      stage: { x: venue.activity.x, z: venue.activity.z, radius: venue.activity.radius, label: 'Stage mark' },
+    },
+    setShowState,
+    showState,
     bounds: { minX: -HW + 1.2, maxX: HW - 1.2, minZ: -HD + 1.2, maxZ: HD - 1.2 },
-    rings: { exit: exitRing, activity: activityRing, shift: shiftRing },
+    rings: { exit: exitRing, activity: activityRing, shift: shiftRing, show: showRing },
     map: {
       roads: [],
       buildings: [{ x: 0, z: 0, w: W, d: D, label: 'The Crown' }],

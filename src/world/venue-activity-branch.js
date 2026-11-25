@@ -30,6 +30,9 @@ export async function runVenueActivityBranch({
   }
 
   const script = plan.script;
+  // A live event owns its own multi-phase session loop; the branch must not
+  // run a single dialogue and pay it out early.
+  if (script.kind === 'event') return { status: 'event' };
   if (script.kind === 'sequencer') {
     openSequencer({ live: true, venue: venue.id });
     return { status: 'sequencer' };
