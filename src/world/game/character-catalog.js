@@ -11,7 +11,55 @@ export const CHARACTER_LOD = [
   { distance: 42, level: 'hidden' },
 ];
 
+/** The outfits the district cast cycles through, one per figure. */
+export const CAST_OUTFITS = ['male-suit', 'female-formal', 'male-hoodie', 'female-punk'];
+
+/**
+ * Shared clip library loaded once and played on every outfit. The outfits and
+ * the clips are separate files on purpose: outfits are interchangeable visual
+ * identity, clips are behavioural vocabulary, and neither needs the other's
+ * geometry.
+ */
+export const CAST_CLIPS = {
+  idle: 'Idle',
+  talk: 'Interact',
+  walk: 'Walk',
+  jog: 'Run',
+  perform: 'Dance_Loop',
+};
+
+const modular = (id, label, { height, triangles, wear }) => ({
+  id,
+  label,
+  license: 'CC0-1.0',
+  credit: 'Quaternius — Ultimate Modular Men/Women Pack (CC0)',
+  source: 'https://github.com/LuanDucate/Ducz.CharacterCreator (Quaternius CC0 pack, GLB conversion)',
+  upstream: 'https://quaternius.com/packs/ultimatemodularcharacters.html',
+  rig: 'CharacterArmature · 62 joints, separate head / torso / legs / feet meshes',
+  material: 'flat palette materials, no textures',
+  wear,
+  triangles,
+  clips: 7,
+  height,
+  // The modular packs are authored at human scale already; measuring them from
+  // a skinned bounding box is unreliable, so the figure is not rescaled.
+  nativeScale: true,
+  clipSource: 'cast',
+  clipRoles: { ...CAST_CLIPS },
+  gaps: [
+    'flat colour materials — no normal, roughness or albedo texture maps',
+    'stylised low-poly proportions, not a scan and not photoreal',
+    'the dance clip is retargeted from the Universal Animation Library, not authored for this rig',
+    'no facial blendshapes or lip sync; eyes and brows are geometry',
+    '7 of the pack’s 24 clips are kept',
+  ],
+});
+
 export const AUTHORED_CHARACTERS = {
+  'male-suit': modular('male-suit', 'Male · Suit', { height: 1.76, triangles: 7674, wear: 'two-piece suit, shirt and tie' }),
+  'female-formal': modular('female-formal', 'Female · Formal', { height: 1.68, triangles: 6108, wear: 'formal dress and heels' }),
+  'male-hoodie': modular('male-hoodie', 'Male · Hoodie', { height: 1.76, triangles: 6206, wear: 'hoodie and jeans' }),
+  'female-punk': modular('female-punk', 'Female · Punk', { height: 1.68, triangles: 5956, wear: 'punk jacket, boots' }),
   'quaternius-hero': {
     id: 'quaternius-hero',
     label: 'Quaternius Hero',
@@ -23,6 +71,7 @@ export const AUTHORED_CHARACTERS = {
     material: 'baseColor + normal + metallicRoughness textures at 1024 px',
     clips: 5,
     height: 1.8,
+    clipSource: 'model',
     clipRoles: {
       idle: 'Idle_Loop',
       talk: 'Idle_Talking_Loop',
@@ -33,6 +82,7 @@ export const AUTHORED_CHARACTERS = {
     gaps: [
       'stylised proportions — not a scan and not photoreal',
       'normal maps re-encoded as JPEG in the trimmed build',
+      'the free base body ships unclothed — it is kept as the source of the dance clip and the PBR material reference, not cast on the street',
       'no facial blendshapes or lip sync',
       '5 of the source pack’s 86 clips are kept',
     ],
@@ -47,6 +97,7 @@ export const AUTHORED_CHARACTERS = {
     material: 'pbrMetallicRoughness · baseColor JPEG',
     clips: 1,
     height: 1.63,
+    clipSource: 'model',
     gaps: [
       'no normal, roughness or AO maps',
       'no face, eyes or blendshapes',

@@ -36,3 +36,27 @@ credits screen before shipping.
 - **Not photoreal.** Stylised proportions, no facial blendshapes or lip sync, and the free base
   body ships without clothing, so the runtime derives garment shells from the body geometry.
   A clothed PBR pack with authored outfits is still the next art step.
+
+## Cast outfits (`cast/*.glb`) and the shared clip library (`cast/cast-clips.glb`)
+
+- Outfits: Quaternius — *Ultimate Modular Men Pack* and *Ultimate Modular Women Pack*, CC0 1.0.
+  GLB conversions taken from `LuanDucate/Ducz.CharacterCreator` (CC0 packs, MIT tooling) —
+  <https://github.com/LuanDucate/Ducz.CharacterCreator>
+- Upstream: <https://quaternius.com/packs/ultimatemodularcharacters.html> ·
+  <https://quaternius.com/packs/ultimatemodularwomen.html> · licence <https://creativecommons.org/publicdomain/zero/1.0/>
+- Each outfit is a complete clothed character on the 62-joint Quaternius modular rig:
+  head, torso, legs and feet as separate skinned meshes, 5.2k–7.7k triangles, flat palette
+  materials (this pack ships no textures at all — no normal, roughness or albedo maps).
+- `cast-clips.glb` holds the shared behaviour set: `Idle`, `Idle_Neutral`, `Walk`, `Run`,
+  `Interact` (used for talking) and `Wave` from the same CC0 packs, plus
+  **`Dance_Loop` retargeted from the Universal Animation Library** (also CC0, Quaternius)
+  onto this rig by a name-mapped rotation retarget: per-bone world-rotation deltas with a
+  rest-pose correction. Hip translation is deliberately not carried across — the two rigs
+  express the hips' rest offset in different parent spaces and the source translation lifted
+  the figure off the pavement. The cost is less vertical bounce; the gain is planted feet.
+  This clip is not authored for this rig, so it is the weakest part of the set.
+- The male suit carries a pistol prop in the source file; it is removed from the shipped
+  outfit so the cast is unarmed.
+- The UAL hero (`quaternius-hero.glb`) stays in the repo as the PBR material reference and
+  the source of `Dance_Loop`; it is no longer cast on the street, because the free base body
+  ships without clothing.

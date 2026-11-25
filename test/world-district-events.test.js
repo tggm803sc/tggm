@@ -88,19 +88,31 @@ test('every authored character carries its license, credit and gaps', () => {
   });
 });
 
-test('the district cast uses the higher-fidelity CC0 character, not the sample', async () => {
-  const { CAST_CHARACTER } = await import('../src/world/game/district-cast.js');
-  const hero = AUTHORED_CHARACTERS[CAST_CHARACTER];
-  assert.equal(CAST_CHARACTER, 'quaternius-hero');
-  assert.equal(hero.license, 'CC0-1.0');
-  assert.match(hero.material, /normal/i, 'the cast asset ships normal maps');
-  assert.match(hero.material, /metallicRoughness/i, 'and a roughness texture');
-  assert.match(hero.rig, /65 joints/);
-  ['idle', 'walk', 'perform', 'talk'].forEach((role) => {
-    assert.ok(hero.clipRoles[role], `the cast needs a ${role} clip`);
+test('the district cast wears real clothed outfits, not a derived garment shell', async () => {
+  const { CAST_CHARACTER, CAST_OUTFITS } = await import('../src/world/game/district-cast.js');
+  assert.equal(new Set(CAST_OUTFITS).size, CAST_OUTFITS.length, 'no figure repeats an outfit before the set cycles');
+  assert.ok(CAST_OUTFITS.length >= 4, 'a frontage shows two different people');
+  CAST_OUTFITS.forEach((id) => {
+    const entry = AUTHORED_CHARACTERS[id];
+    assert.ok(entry, `${id} is catalogued`);
+    assert.equal(entry.license, 'CC0-1.0');
+    assert.equal(entry.clipSource, 'cast', 'outfits borrow the shared clip library');
+    assert.ok(entry.wear.length > 5, 'the catalogue says what the figure is wearing');
+    assert.match(entry.rig, /62 joints/);
+    assert.ok(entry.nativeScale, 'the modular outfits are authored at human scale');
+    ['idle', 'walk', 'perform', 'talk'].forEach((role) => {
+      assert.ok(entry.clipRoles[role], `the cast needs a ${role} clip`);
+    });
+    assert.equal(entry.clipRoles.perform, 'Dance_Loop');
+    assert.ok(entry.gaps.length >= 3, 'the catalogue keeps the honest gaps list');
   });
-  assert.ok(hero.gaps.length >= 3, 'the catalogue keeps the honest gaps list');
-  // The Cesium sample stays in the catalogue: replacing a cast member must not
-  // delete the asset path that proves the loader.
+  assert.equal(CAST_CHARACTER, CAST_OUTFITS[0]);
+  // Nothing in the pipeline derives clothing at runtime any more.
+  const characters = await import('../src/world/game/characters.js');
+  assert.equal(characters.dressBody, undefined);
+  assert.equal(characters.garmentShell, undefined);
+  // The PBR hero stays catalogued: it is the source of the dance clip and the
+  // material reference. Cesium stays as the loader proof.
+  assert.ok(AUTHORED_CHARACTERS['quaternius-hero']);
   assert.ok(AUTHORED_CHARACTERS['cesium-man']);
 });

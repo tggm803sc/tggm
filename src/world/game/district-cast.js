@@ -6,20 +6,27 @@
  * When that venue is booked for tonight the host switches to the perform clip,
  * so the street shows not just a marquee but someone actually working the room.
  *
- * The crowd behind them is still the instanced procedural rig; each authored
- * figure is a THREE.LOD that falls back to that rig at distance.
+ * Each figure wears a different outfit, so a frontage reads as two people
+ * rather than one model twice. The crowd behind them is still the instanced
+ * procedural rig; each authored figure is a THREE.LOD that falls back to that
+ * rig at distance.
  */
 import * as THREE from 'three';
 import { VENUES } from '../venues.js';
+import { CAST_OUTFITS } from './character-catalog.js';
 import { createAuthoredFigure, loadAuthoredCharacter } from './characters.js';
 import { castSpots } from './district-events.js';
 
-export const CAST_CHARACTER = 'quaternius-hero';
+export { CAST_OUTFITS };
+/** The outfit the first cast figure wears; later figures cycle through the set. */
+export const CAST_CHARACTER = CAST_OUTFITS[0];
 export const WALK_SPEED = 0.9;
 export const WALK_REACH = 4.2;
 export const HOST_OFFSET = 1.5;
 
-export function createDistrictCast({ root, spots = castSpots(VENUES), characterId = CAST_CHARACTER } = {}) {
+const outfitAt = (index) => CAST_OUTFITS[((index % CAST_OUTFITS.length) + CAST_OUTFITS.length) % CAST_OUTFITS.length];
+
+export function createDistrictCast({ root, spots = castSpots(VENUES) } = {}) {
   const group = new THREE.Group();
   group.name = 'district-cast';
   root?.add(group);
@@ -29,26 +36,35 @@ export function createDistrictCast({ root, spots = castSpots(VENUES), characterI
   let disposed = false;
   let booked = [];
   let ready = false;
+  let loaded = 0;
 
-  loadAuthoredCharacter(characterId)
-    .then((resource) => {
+  Promise.all(
+    CAST_OUTFITS.map((id) => loadAuthoredCharacter(id).catch((error) => {
+      console.warn(`[district] outfit ${id} unavailable`, error);
+      return null;
+    })),
+  )
+    .then((resources) => {
       if (disposed) return;
+      const available = resources.filter(Boolean);
+      if (!available.length) throw new Error('no authored outfits loaded');
       spots.forEach((spot, index) => {
+        const walkerResource = available[index % available.length];
+        const hostResource = available[(index + 1) % available.length];
+
         const walker = createAuthoredFigure({
-          resource,
+          resource: walkerResource,
           proxySeed: 5 + index,
           role: 'walk',
         });
         group.add(walker.lod);
-        walkers.push({
-          ...walker,
-          spot,
-          offset: (index % 2 ? 1 : -1) * WALK_REACH * 0.35,
-          direction: index % 2 ? -1 : 1,
-        });
+        walker.spot = spot;
+        walker.offset = (index % 2 ? 1 : -1) * WALK_REACH * 0.35;
+        walker.direction = index % 2 ? -1 : 1;
+        walkers.push(walker);
 
         const host = createAuthoredFigure({
-          resource,
+          resource: hostResource,
           proxySeed: 21 + index,
           role: 'idle',
         });
@@ -59,8 +75,10 @@ export function createDistrictCast({ root, spots = castSpots(VENUES), characterI
         );
         host.lod.rotation.y = Math.atan2(-spot.dirX, -spot.dirZ);
         group.add(host.lod);
-        hosts.push({ ...host, venueId: spot.venueId });
+        host.venueId = spot.venueId;
+        hosts.push(host);
       });
+      loaded = walkers.length + hosts.length;
       ready = true;
       applyBooked();
     })
@@ -95,10 +113,22 @@ export function createDistrictCast({ root, spots = castSpots(VENUES), characterI
   return {
     group,
     get loaded() {
-      return walkers.length + hosts.length;
+      return loaded;
     },
     get ready() {
       return ready;
+    },
+    /** QA hook: which outfit each figure wears and which clip it is playing. */
+    debug() {
+      return [...walkers.map((entry) => ({ ...entry, kind: 'walker' })), ...hosts.map((entry) => ({ ...entry, kind: 'host' }))]
+        .map((entry) => ({
+          kind: entry.kind,
+          outfit: entry.outfit,
+          venueId: entry.venueId ?? entry.spot?.venueId,
+          role: entry.role,
+          x: Number(entry.lod.position.x.toFixed(2)),
+          z: Number(entry.lod.position.z.toFixed(2)),
+        }));
     },
     /** Tonight's booked venues: their door hosts dance instead of idling. */
     setBooked(venueIds = []) {

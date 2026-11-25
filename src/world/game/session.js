@@ -2825,7 +2825,13 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         if (!child.isLOD) return;
         levels.push({ level: child.getCurrentLevel?.(), visible: child.visible, x: Number(child.position.x.toFixed(1)), z: Number(child.position.z.toFixed(1)) });
       });
-      return { loaded: districtCast?.loaded ?? 0, ready: districtCast?.ready ?? false, meshes, levels };
+      return {
+        loaded: districtCast?.loaded ?? 0,
+        ready: districtCast?.ready ?? false,
+        meshes,
+        levels,
+        figures: districtCast?.debug?.() ?? [],
+      };
     },
     /** QA hook: jump the traffic signal clock to inspect a phase. */
     debugSetTrafficTime(seconds) {
