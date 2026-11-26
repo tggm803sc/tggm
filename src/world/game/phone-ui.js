@@ -906,6 +906,7 @@ function renderProfile({ data, act }) {
     h(
       'div',
       { class: 'w-phone-actions' },
+      h('button', { class: 'w-btn primary', type: 'button', text: 'Change look', onclick: () => act('openAvatarStudio') }),
       h('button', { class: 'w-btn', type: 'button', text: 'Save career', onclick: () => act('save') }),
     ),
   );

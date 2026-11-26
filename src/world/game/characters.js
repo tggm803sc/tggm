@@ -19,6 +19,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 import { createCrowd } from './crowd-figures.js';
 import { AUTHORED_CHARACTERS, CHARACTER_LOD } from './character-catalog.js';
+import { calibrationFor, groundOffsetFor, liftFor } from './cast-calibration.js';
 // Resolved as URLs, not imported: the assets are fetched by GLTFLoader and the
 // module graph stays testable in Node.
 const ASSET = (path) => new URL(`../assets/characters/${path}`, import.meta.url).href;
@@ -33,9 +34,10 @@ const SOURCES = {
 };
 /**
  * One shared clip library. The clips are pure FK, so the same joint angles put
- * the longer-legged female rigs ~5.5 cm lower; `fitClipsToRig` measures that
- * shortfall per clip and corrects the root bone track, instead of shipping a
- * second copy of the library authored on the other rig.
+ * the longer-legged female rigs ~5.5 cm lower. `cast-calibration.js` carries the
+ * measured per-outfit, per-clip correction and the loader writes it into the
+ * root bone track, so there is no second copy of the library and no measuring
+ * pass on load.
  */
 const CLIP_LIBRARIES = {
   cast: ASSET('cast/cast-clips.glb'),
@@ -43,7 +45,6 @@ const CLIP_LIBRARIES = {
 
 const CACHE = new Map();
 const CLIP_CACHE = new Map();
-const CALIBRATION = new Map();
 
 function clipLibrary(source) {
   if (!CLIP_CACHE.has(source)) {
@@ -92,56 +93,30 @@ function rootBoneOf(scene) {
   return bone;
 }
 
-/** How far below y=0 a clip puts the lowest skinned vertex of this rig. */
-function clipLift(scene, clip, offset = 0, samples = 10) {
-  const model = cloneSkinned(scene);
-  model.position.y = offset;
-  const mixer = new THREE.AnimationMixer(model);
-  mixer.clipAction(clip).play();
-  const meshes = [];
-  model.traverse((node) => {
-    if (node.isSkinnedMesh) meshes.push(node);
-  });
-  const box = new THREE.Box3();
-  let lowest = Infinity;
-  for (let i = 0; i < samples; i += 1) {
-    mixer.setTime((clip.duration * i) / samples);
-    model.updateMatrixWorld(true);
-    for (const mesh of meshes) {
-      mesh.computeBoundingBox();
-      box.copy(mesh.boundingBox).applyMatrix4(mesh.matrixWorld);
-      lowest = Math.min(lowest, box.min.y);
-    }
-  }
-  return Number.isFinite(lowest) ? -lowest : 0;
-}
-
 /**
- * Ground calibration of a shared clip set for one rig: the clips were authored
- * on the male proportions, so on a taller rig the soles sit below the pavement.
+ * Apply the baked per-clip correction for one outfit.
+ *
  * The correction is a constant on the skeleton root's Y, which the mixer blends
  * with the clip weight — so a host switching from idle to dancing settles into
- * the new height instead of popping.
+ * the new height instead of popping. Only the shared modular library is
+ * calibrated; clips that ship inside a model are already authored for its rig.
  */
-function fitClipsToRig(scene, clips, cacheKey, offset = 0) {
-  const bone = rootBoneOf(scene);
-  if (!bone || !cacheKey) return { clips, lifts: new Map() };
-  const key = `${cacheKey}:${offset.toFixed(3)}`;
-  let lifts = CALIBRATION.get(key);
-  if (!lifts) {
-    lifts = new Map();
-    for (const [name, clip] of clips) lifts.set(name, clipLift(scene, clip, offset));
-    CALIBRATION.set(key, lifts);
-  }
-  if (![...lifts.values()].some((lift) => Math.abs(lift) > 0.002)) return { clips, lifts };
+function calibratedClips(outfitId, source, scene, clips) {
+  const calibration = source === 'cast' ? calibrationFor(outfitId) : null;
+  const bone = calibration ? rootBoneOf(scene) : null;
+  if (!calibration || !bone) return clips;
   const fitted = new Map();
   for (const [name, clip] of clips) {
+    const lift = liftFor(outfitId, name);
+    if (lift <= 0.0002) {
+      fitted.set(name, clip);
+      continue;
+    }
     const next = clip.clone();
-    const lift = lifts.get(name) || 0;
-    if (Math.abs(lift) > 0.002) applyRootLift(next, bone, lift);
+    liftClipRoot(next, calibration.root || bone.name, lift, bone.position);
     fitted.set(name, next);
   }
-  return { clips: fitted, lifts };
+  return fitted;
 }
 
 /**
@@ -163,10 +138,6 @@ export function liftClipRoot(clip, boneName, lift, rest) {
     ]),
   );
   return clip;
-}
-
-function applyRootLift(clip, bone, lift) {
-  return liftClipRoot(clip, bone.name, lift, bone.position);
 }
 
 function prepareScene(scene) {
@@ -199,17 +170,13 @@ export function loadAuthoredCharacter(id = 'male-suit') {
     const shared = CLIP_LIBRARIES[entry.clipSource]
       ? await clipLibrary(entry.clipSource)
       : new Map((gltf.animations || []).map((clip) => [clip.name, clip]));
-    const groundOffset = groundOffsetOf(scene);
-    // Same rig proportions share one calibration measurement; the pelvis height
-    // is what distinguishes the male and female proportions.
-    const pelvis = scene.getObjectByName('Body');
-    const rigKey = pelvis
-      ? `${pelvis.getWorldPosition(new THREE.Vector3()).y.toFixed(3)}`
-      : null;
-    const fitted = CLIP_LIBRARIES[entry.clipSource]
-      ? fitClipsToRig(scene, shared, `${entry.clipSource}:${rigKey}`, groundOffset)
-      : { clips: shared, lifts: new Map() };
-    const clips = fitted.clips;
+    // The modular outfits carry a baked ground offset and per-clip lifts; the
+    // single-model characters are planted by measuring their bind pose once.
+    const calibrated = entry.clipSource === 'cast' && calibrationFor(id);
+    const groundOffset = calibrated ? groundOffsetFor(id) : groundOffsetOf(scene);
+    const clips = CLIP_LIBRARIES[entry.clipSource]
+      ? calibratedClips(id, entry.clipSource, scene, shared)
+      : shared;
     const roles = entry.clipRoles || {};
     const target = entry.height || 1.8;
     const measured = new THREE.Box3().setFromObject(scene).getSize(new THREE.Vector3()).y || target;
@@ -222,8 +189,10 @@ export function loadAuthoredCharacter(id = 'male-suit') {
       // reliable enough to rescale them, so the catalogue decides.
       scale: entry.nativeScale ? 1 : target / measured,
       groundOffset,
-      calibration: Object.fromEntries(fitted.lifts),
+      calibration: calibrated ? { ...calibrationFor(id).lifts } : {},
       roleClip: (role) => clips.get(roles[role]) || null,
+      clip: (name) => clips.get(name) || null,
+      clipNames: () => [...clips.keys()],
     };
   })();
   CACHE.set(id, promise);

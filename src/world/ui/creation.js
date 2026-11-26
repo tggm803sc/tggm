@@ -3,7 +3,9 @@
  */
 import { h } from '../../ui/dom.js';
 import { APPEARANCE, BACKGROUND_OPTIONS, CAREER_OPTIONS, createPlayerProfile, defaultAvatarConfig, levelForXp, validateAvatarConfig } from '../avatar-config.js';
+import { AVATAR_OUTFITS } from '../game/character-catalog.js';
 import { avatarSvg } from './avatar-preview.js';
+import { openAvatarStudio } from './avatar-studio.js';
 
 const STEPS = [
   { id: 'look', label: 'Appearance' },
@@ -165,6 +167,21 @@ export function mountCreation(root, { onCancel, onCreate }) {
           'div',
           { class: 'w-create-extra' },
           h('button', {
+            class: 'w-btn primary',
+            type: 'button',
+            text: 'Open 3D avatar creator',
+            onclick: () =>
+              openAvatarStudio({
+                avatar: state.avatar,
+                // The studio edits the authored outfit, body and name; the
+                // creation flow keeps the palette choices it already owns.
+                onSave: (next) => {
+                  state.avatar = { ...state.avatar, ...next };
+                  render();
+                },
+              }),
+          }),
+          h('button', {
             class: 'w-btn',
             type: 'button',
             text: 'Randomise look',
@@ -176,6 +193,7 @@ export function mountCreation(root, { onCancel, onCreate }) {
               state.avatar.hairColor = pick(APPEARANCE.hairColors);
               state.avatar.outfit = pick(APPEARANCE.outfits);
               state.avatar.accessory = pick(APPEARANCE.accessories);
+              state.avatar.castOutfit = AVATAR_OUTFITS[Math.floor(Math.random() * AVATAR_OUTFITS.length)].id;
               const outfit = APPEARANCE.outfits.find((entry) => entry.id === state.avatar.outfit);
               state.avatar.accent = outfit?.accent || state.avatar.accent;
               state.avatar.name = state.avatar.name || '';

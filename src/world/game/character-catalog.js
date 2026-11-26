@@ -28,6 +28,21 @@ export const CAST_CLIPS = {
   perform: 'Dance_Loop',
 };
 
+/**
+ * Every clip in the shared library, in the order the avatar creator offers them.
+ * `Idle_Neutral` and `Wave` are kept for inspection even though no role uses
+ * them yet.
+ */
+export const CAST_CLIP_LIBRARY = [
+  { clip: 'Idle', label: 'Idle' },
+  { clip: 'Idle_Neutral', label: 'Idle · neutral' },
+  { clip: 'Interact', label: 'Interact' },
+  { clip: 'Walk', label: 'Walk' },
+  { clip: 'Run', label: 'Run' },
+  { clip: 'Wave', label: 'Wave' },
+  { clip: 'Dance_Loop', label: 'Dance' },
+];
+
 const modular = (id, label, { height, triangles, wear }) => ({
   id,
   label,
@@ -106,6 +121,26 @@ export const AUTHORED_CHARACTERS = {
     ],
   },
 };
+
+/**
+ * The player's wardrobe: the same modular outfits the district cast wears, so
+ * what the creator saves is exactly what the street renders. Male and female
+ * entries are separate files because they are different rigs.
+ */
+export const AVATAR_OUTFITS = CAST_OUTFITS.map((id) => {
+  const entry = AUTHORED_CHARACTERS[id];
+  return {
+    id,
+    label: entry.label,
+    wear: entry.wear,
+    height: entry.height,
+    body: id.startsWith('female') ? 'female' : 'male',
+  };
+});
+
+export function avatarOutfitById(id) {
+  return AVATAR_OUTFITS.find((entry) => entry.id === id) || null;
+}
 
 export function characterLodFor(distance) {
   const clamped = Number.isFinite(distance) ? Math.max(0, distance) : 0;

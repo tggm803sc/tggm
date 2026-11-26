@@ -32,7 +32,7 @@ import {
   greetBookingArrival,
 } from './bookings.js';
 import { activeVehicleId, addWear, applyRefuel, applyRepair, burnFuel, impactWear, paintVehicle } from './garage.js';
-import { levelForXp } from './avatar-config.js';
+import { applyAvatarToSave, levelForXp } from './avatar-config.js';
 import { createHud } from './game/hud.js';
 import { createSession } from './game/session.js';
 import { createAudio } from './game/audio.js';
@@ -44,6 +44,7 @@ import { buildAutoRoute } from './auto-route.js';
 import { missionAvailable } from './progression.js';
 import { mountMenu } from './ui/menu.js';
 import { mountCreation } from './ui/creation.js';
+import { openAvatarStudio } from './ui/avatar-studio.js';
 import { mountDashboard } from './ui/dashboard.js';
 import { mountAgency } from '../agency/ui/hq.js';
 import { loadAgency, resetAgency, saveAgency } from '../agency/store.js';
@@ -550,6 +551,26 @@ function startGame(missionId, options = {}) {
           if (payload.key === 'timeOfDay') session.setTimeOfDay(payload.value);
           if (payload.key === 'weatherFx') session.setWeatherFx(payload.value);
           if (payload.key === 'reducedMotion') hud.showToast('Reduced motion applies to the next launch.', 3);
+        } else if (action === 'openAvatarStudio') {
+          // The creator saves parameters, never a baked mesh: only
+          // `profile.avatar` changes, and the revision guard still applies.
+          openAvatarStudio({
+            avatar: save.profile?.avatar,
+            onSave: (avatar) => {
+              const applied = applyAvatarToSave(RUNTIME.save, avatar);
+              if (!applied.ok) {
+                hud.showToast(applied.errors?.[0] || 'That look could not be saved.', 3.4);
+                return;
+              }
+              RUNTIME.save = applied.save;
+              persistSave();
+              hud.setSave(RUNTIME.save);
+              hud.refreshPhone();
+              session.setAvatar(RUNTIME.save.profile.avatar);
+              hud.showToast('Look updated.', 2.4);
+            },
+          });
+          return RUNTIME.save;
         }
         RUNTIME.save = next;
         persistSave();

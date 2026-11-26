@@ -41,6 +41,8 @@ import {
 } from '../phone.js';
 import { DISTRICT_BOUNDS } from '../data/district.js';
 import { animateAvatar, castAvatarConfig, makeAvatar, makeVan } from './meshes.js';
+import { createAuthoredFigure, loadAuthoredCharacter } from './characters.js';
+import { avatarOutfitId } from '../avatar-config.js';
 import { mountSequencer } from './sequencer.js';
 import { ringPrompt } from './venue-prompt.js';
 import { VAN_SPEC, createVehicleState, resolveObstacles, speedKmh, stepVehicle, withinRadius, clampToBounds } from '../driving.js';
@@ -136,6 +138,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   let run = null;
   let currentMissionId = null;
   let playerMesh = null;
+  let playerFigure = null;
+  let playerFigureToken = 0;
   let player = { x: 0, z: 0, heading: 0, speed: 0 };
   let vanMesh = null;
   let vanState = createVehicleState();
@@ -244,10 +248,41 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     sceneInfo = null;
     npcs = [];
     vanMesh = null;
+    releasePlayerMesh();
+  }
+
+  /** Remove the player's current body without touching shared authored assets. */
+  function releasePlayerMesh() {
+    playerFigureToken += 1;
+    if (playerFigure) {
+      // An authored clone shares geometry and materials with its cached
+      // resource, so it is removed, never disposed.
+      engine.scene.remove(playerFigure.lod);
+      playerFigure.mixer.stopAllAction();
+    } else if (playerMesh) {
+      engine.scene.remove(playerMesh);
+      engine.disposeScene(playerMesh);
+    }
+    playerFigure = null;
     playerMesh = null;
   }
 
+  /** Height and build are the creator's only non-outfit body controls. */
+  function applyFigureLook(figure, config) {
+    const clamp = (value) => Math.min(1.15, Math.max(0.85, Number(value) || 1));
+    figure.lod.scale.set(clamp(config?.buildScale), clamp(config?.heightScale), clamp(config?.buildScale));
+  }
+
+  /**
+   * Plant the player. The procedural rig appears immediately so there is never
+   * an invisible body, then the authored modular outfit replaces it once its
+   * GLB resolves — the same catalogue the district cast loads.
+   */
   function spawnPlayer(config, start = null) {
+    const point = start || sceneInfo.spawn;
+    player = { x: point.x, z: point.z, heading: point.heading, speed: 0 };
+    footYaw = player.heading;
+    playerFigure = null;
     playerMesh = makeAvatar(config, { scale: 1 });
     playerMesh.traverse((node) => {
       if (node.isMesh) {
@@ -255,11 +290,34 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       }
     });
     engine.scene.add(playerMesh);
-    const point = start || sceneInfo.spawn;
-    player = { x: point.x, z: point.z, heading: point.heading, speed: 0 };
-    footYaw = player.heading;
     playerMesh.position.set(player.x, 0, player.z);
     playerMesh.rotation.y = player.heading;
+
+    const token = ++playerFigureToken;
+    const outfitId = avatarOutfitId(config);
+    loadAuthoredCharacter(outfitId)
+      .then((resource) => {
+        if (token !== playerFigureToken || destroyed || !playerMesh) return;
+        const figure = createAuthoredFigure({
+          resource,
+          x: player.x,
+          z: player.z,
+          heading: player.heading,
+          role: 'idle',
+          proxySeed: 2,
+        });
+        applyFigureLook(figure, config);
+        const previous = playerMesh;
+        engine.scene.remove(previous);
+        engine.disposeScene(previous);
+        engine.scene.add(figure.lod);
+        playerMesh = figure.lod;
+        playerFigure = figure;
+      })
+      .catch((error) => {
+        // The procedural body is already walking; a missing GLB is not fatal.
+        console.warn('[world] authored player outfit unavailable', outfitId, error);
+      });
   }
 
   function makeNpc(data) {
@@ -535,7 +593,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     sceneInfo = null;
     npcs = [];
     vanMesh = null;
-    playerMesh = null;
+    releasePlayerMesh();
     attachScene(sceneId);
     if (next.vanState) spawnVan(next.vanState);
     spawnPlayer(save.profile.avatar);
@@ -1804,7 +1862,15 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     }
     playerMesh.position.set(player.x, 0, player.z);
     playerMesh.rotation.y = player.heading;
-    animateAvatar(playerMesh, { speed: player.speed, time: breathing, talking: false });
+    if (playerFigure) {
+      // Sprint reads as a run; the authored clips carry the foot contact, so
+      // there is no procedural bob layered on top.
+      const role = player.speed > 5.2 ? 'jog' : player.speed > 0.25 ? 'walk' : 'idle';
+      if (role !== playerFigure.role) playerFigure.setRole(role, { fade: 0.22 });
+      playerFigure.mixer.update(delta);
+    } else {
+      animateAvatar(playerMesh, { speed: player.speed, time: breathing, talking: false });
+    }
   }
 
   function updateVehicle(delta) {
@@ -2713,6 +2779,17 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     /** QA hook: force the mission forward as if the player acted. */
     debugDispatch(type, payload = {}) {
       return dispatch({ type, ...payload });
+    },
+    /** Rebuild the player's look in place, keeping position, heading and mode. */
+    setAvatar(avatar) {
+      if (!avatar || !playerMesh) return false;
+      const spot = { x: player.x, z: player.z, heading: player.heading };
+      releasePlayerMesh();
+      spawnPlayer(avatar, spot);
+      return true;
+    },
+    get playerOutfit() {
+      return playerFigure?.outfit || null;
     },
     setVehiclePaint(paint) {
       if (!vanMesh?.userData?.paint || !/^#[0-9a-f]{6}$/i.test(paint)) return false;

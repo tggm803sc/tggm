@@ -11,6 +11,7 @@ import {
   backgroundById,
   careerById,
 } from './data/bible.js';
+import { CAST_OUTFITS } from './game/character-catalog.js';
 
 const find = (list, id) => list.find((entry) => entry.id === id) || null;
 
@@ -23,6 +24,10 @@ export function defaultAvatarConfig(overrides = {}) {
     hairColor: 'black',
     outfit: 'street',
     accessory: 'none',
+    // The authored modular outfit the district renders for this player. Absent
+    // from saves written before the avatar creator existed; `avatarOutfitId`
+    // resolves those to the first catalogue outfit.
+    castOutfit: CAST_OUTFITS[0],
     heightScale: 1,
     buildScale: 1,
     accent: '#7cf6c9',
@@ -42,9 +47,44 @@ export function validateAvatarConfig(avatar) {
   if (!find(APPEARANCE_OPTIONS.hairColors, avatar.hairColor)) errors.push('Choose a hair colour.');
   if (!find(APPEARANCE_OPTIONS.outfits, avatar.outfit)) errors.push('Choose an outfit.');
   if (!find(APPEARANCE_OPTIONS.accessories, avatar.accessory)) errors.push('Choose an accessory option.');
+  if (avatar.castOutfit != null && !CAST_OUTFITS.includes(avatar.castOutfit)) errors.push('Choose an authored outfit.');
   if (!(Number(avatar.heightScale) >= 0.85 && Number(avatar.heightScale) <= 1.15)) errors.push('Height scale must be 0.85–1.15.');
   if (!(Number(avatar.buildScale) >= 0.85 && Number(avatar.buildScale) <= 1.15)) errors.push('Build scale must be 0.85–1.15.');
   return { ok: errors.length === 0, errors };
+}
+
+/** The authored outfit the player figure wears; legacy saves fall back cleanly. */
+export function avatarOutfitId(avatar) {
+  return CAST_OUTFITS.includes(avatar?.castOutfit) ? avatar.castOutfit : CAST_OUTFITS[0];
+}
+
+/**
+ * Replace only the player's look in a save.
+ *
+ * The avatar lives at `profile.avatar`, so an edit carries cash, xp, skill,
+ * reputation, bookings, relationships and progression through untouched. The
+ * revision stays with the slot: the caller's normal `writeSave` guard still
+ * decides whether this tab may write.
+ */
+export function applyAvatarToSave(save, avatar) {
+  if (!save?.profile) return { ok: false, errors: ['No career to update.'] };
+  const check = validateAvatarConfig(avatar);
+  if (!check.ok) return { ok: false, errors: check.errors };
+  const name = String(avatar.name).trim();
+  const nextAvatar = {
+    ...(save.profile.avatar || {}),
+    ...avatar,
+    name,
+    castOutfit: avatarOutfitId(avatar),
+  };
+  return {
+    ok: true,
+    save: {
+      ...save,
+      profile: { ...save.profile, name, avatar: nextAvatar },
+      modified: Date.now(),
+    },
+  };
 }
 
 /** Resolve the raw palette the 3D avatar builder needs. */
