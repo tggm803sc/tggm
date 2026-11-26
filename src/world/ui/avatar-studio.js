@@ -297,6 +297,8 @@ export function openAvatarStudio({ avatar, onSave, onClose = () => {} } = {}) {
     }
     model = cloneSkinned(next.scene);
     model.position.y = next.groundOffset || 0;
+    // The authored outfits face -Z; turn them to meet the camera on +Z.
+    model.rotation.y = Math.PI;
     model.traverse((node) => {
       if (node.isMesh) node.frustumCulled = false;
     });
