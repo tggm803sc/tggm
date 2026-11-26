@@ -90,6 +90,27 @@ test('a career gets its own work posted first', () => {
   );
 });
 
+test('the night board rotates the authored posts instead of pinning the first four', () => {
+  let save = baseSave({ careerId: 'producer', reputation: 20 });
+  const perNight = [];
+  const kinds = new Set();
+  for (let day = 1; day <= 24; day += 1) {
+    const rolled = ensureOpportunities(save, { day, hour: 22, at: day * 1000 });
+    save = rolled.save;
+    perNight.push(rolled.offers.map((offer) => offer.id));
+    rolled.offers.forEach((offer) => kinds.add(offer.kind));
+  }
+  assert.ok(
+    kinds.has('production'),
+    `a producer's studio slot posts the beat pack on some nights, saw ${[...kinds].join(', ')}`,
+  );
+  assert.ok(kinds.has('recording'), 'and the studio still books sessions on others');
+  assert.ok(new Set(perNight.map((ids) => ids.join(','))).size > 1, 'different nights post different work');
+
+  const replay = ensureOpportunities(baseSave({ careerId: 'producer', reputation: 20 }), { day: 1, hour: 22 });
+  assert.deepEqual(replay.offers.map((offer) => offer.id), perNight[0], 'the same night replays the same board');
+});
+
 test('accepting books the job, names the deadline and blocks a second live job', () => {
   const rolled = ensureOpportunities(baseSave(), { day: 1, hour: 22 });
   const offer = rolled.offers[0];

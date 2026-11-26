@@ -176,7 +176,6 @@ export const OPPORTUNITY_TEMPLATES = [
 ];
 
 const TEMPLATE_BY_ID = new Map(OPPORTUNITY_TEMPLATES.map((entry) => [entry.id, entry]));
-const TEMPLATE_INDEX = new Map(OPPORTUNITY_TEMPLATES.map((entry, index) => [entry.id, index]));
 
 function nightOf(day, hour) {
   return bookingNight(day, hour);
@@ -282,12 +281,17 @@ export function ensureOpportunities(save, { day, hour, at = Date.now() } = {}) {
   );
   const careerId = readCareer(next).careerId;
   const seed = hashSeed(`${next.profile?.id || next.profile?.name || 'career'}:${night}`);
-  const ordered = seededOrder(eligible, seed).sort((a, b) => {
-    // The career's own work comes first, then the standard authored order.
+  const ordered = seededOrder(eligible, seed);
+  const seededRank = new Map(ordered.map((template, index) => [template.id, index]));
+  ordered.sort((a, b) => {
+    // The career's own work comes first; within a rung the night's seeded order
+    // decides. Sorting by the authored file order instead would pin the board to
+    // the same four posts every night, and the studio's recording session
+    // (authored first) would permanently hide its production beat pack.
     const aOwn = Array.isArray(a.requires?.careers) && a.requires.careers.includes(careerId) ? 0 : 1;
     const bOwn = Array.isArray(b.requires?.careers) && b.requires.careers.includes(careerId) ? 0 : 1;
     if (aOwn !== bOwn) return aOwn - bOwn;
-    return (TEMPLATE_INDEX.get(a.id) ?? 99) - (TEMPLATE_INDEX.get(b.id) ?? 99);
+    return (seededRank.get(a.id) ?? 99) - (seededRank.get(b.id) ?? 99);
   });
 
   // One post per venue: a district with two queues at the same door is a bug.
