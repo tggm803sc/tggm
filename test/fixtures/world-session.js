@@ -91,8 +91,12 @@ export function createHeadlessSession({ dom, save, callbacks = {}, answers = [],
     unlock() {},
     step() {},
   };
+  // Everything a scene mounts on top of the world (the sequencer) goes here,
+  // so a test can read the panel the player would be looking at.
+  const container = dom.createElement('div');
+  hud.overlayRoot = container;
   const session = createSession({
-    container: dom.createElement('div'),
+    container,
     hud,
     audio,
     save,
@@ -101,5 +105,5 @@ export function createHeadlessSession({ dom, save, callbacks = {}, answers = [],
     callbacks,
   });
   const live = () => [...saves].reverse().find(Boolean) ?? save;
-  return { session, hud, audio, toasts, tutorials, prompts, saves, dialogues, live };
+  return { session, hud, audio, container, toasts, tutorials, prompts, saves, dialogues, live };
 }

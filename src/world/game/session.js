@@ -2991,6 +2991,21 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         },
       };
     },
+    /**
+     * QA hook: advance one frame without the renderer. A headless session has no
+     * animation loop, so interactive steps (press E at a ring) can only be played
+     * by stepping the same tick the browser runs.
+     */
+    debugTick(delta = 1 / 60) {
+      tick({ delta, elapsed });
+      return { elapsed: Number(elapsed.toFixed(3)) };
+    },
+    /** QA hook: the objective anchors in the loaded scene, with their radii. */
+    get debugTriggers() {
+      return Object.fromEntries(
+        Object.entries(sceneInfo?.triggers || {}).map(([key, point]) => [key, { ...point }]),
+      );
+    },
     /** QA hook: read the interior colliders that can stop the player. */
     get debugColliders() {
       return (sceneInfo?.colliders || []).map((box) => ({ ...box }));
