@@ -10,11 +10,12 @@ import {
   ensureOpportunities,
   opportunityBoard,
   readOpportunities,
+  settleOpportunityAfterVenueWork,
 } from '../src/world/opportunities.js';
 import { ensureBookings, readBookings } from '../src/world/bookings.js';
 import { createCareerSave } from '../src/world/save.js';
 import { readRelationships } from '../src/world/relationships.js';
-import { readVenueState } from '../src/world/venues.js';
+import { applyVenueShift, readVenueState } from '../src/world/venues.js';
 
 function baseSave({ careerId = 'artist', reputation = 8, day = 1, xp = 0 } = {}) {
   const save = createCareerSave({
@@ -175,6 +176,44 @@ test('opportunity work leaves the booking board and the rest of the save alone',
   assert.deepEqual(done.progress.missionsCompleted, booked.progress.missionsCompleted);
   assert.deepEqual(done.releases, booked.releases);
   assert.deepEqual(done.world.story, booked.world.story);
+});
+
+test('a plain venue shift settles the job accepted for that room, once', () => {
+  const rolled = ensureOpportunities(baseSave({ reputation: 12 }), { day: 1, hour: 21 });
+  const offer = rolled.offers.find((entry) => entry.venueId === 'studio-808');
+  assert.ok(offer, 'the studio posts a session for an artist');
+  assert.equal(offer.kind, 'recording');
+  const accepted = acceptOpportunity(rolled.save, { id: offer.id, day: 1, hour: 21, at: 7000 }).save;
+
+  // The console shift is the room's existing paid work and commits no activity
+  // action at all — the path that used to leave an accepted job open.
+  const shift = applyVenueShift('studio-808', readVenueState(accepted, 'studio-808'), { day: 1, hour: 21 });
+  assert.ok(shift, 'the shift is available');
+  const paid = {
+    ...accepted,
+    profile: { ...accepted.profile, cash: accepted.profile.cash + shift.cash },
+    world: { ...accepted.world, venues: { ...accepted.world.venues, 'studio-808': shift.state } },
+  };
+
+  const settled = settleOpportunityAfterVenueWork(paid, { venueId: 'studio-808', day: 1, hour: 21, at: 8000 });
+  assert.equal(settled.ok, true);
+  assert.equal(settled.settled, true);
+  assert.equal(settled.save.profile.cash, paid.profile.cash + offer.pay, 'the shift and the job both pay');
+  assert.equal(settled.save.profile.reputation, paid.profile.reputation + offer.reputation);
+  assert.equal(settled.save.world.career.xp, (paid.world.career.xp || 0) + offer.careerXp);
+  assert.equal(readRelationships(settled.save)[offer.hostId].shows, 1, 'the host counts the job');
+  assert.ok(readVenueState(settled.save, 'studio-808').following >= offer.followers);
+  assert.equal(readVenueState(settled.save, 'studio-808').shifts, 1, 'the shift itself is still banked');
+  assert.equal(readOpportunities(settled.save).history.at(-1).status, 'completed');
+
+  const twice = settleOpportunityAfterVenueWork(settled.save, { venueId: 'studio-808', day: 1, hour: 21 });
+  assert.equal(twice.ok, false, 'the same job cannot pay twice');
+  assert.equal(twice.settled, false);
+  assert.equal(twice.save.profile.cash, settled.save.profile.cash);
+
+  const elsewhere = settleOpportunityAfterVenueWork(accepted, { venueId: 'neon-room', day: 1, hour: 21 });
+  assert.equal(elsewhere.settled, false, 'work in another room settles nothing');
+  assert.equal(activeOpportunityAt(elsewhere.save, 'studio-808').id, offer.id, 'the job is still live');
 });
 
 test('the phone board shows the open posts, the live job and the record', () => {

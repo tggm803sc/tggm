@@ -717,11 +717,13 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
           hud.showToast('Booking missed. The room will remember.', 4.2);
         }
       }
-      // District work taken at this door settles against the same shift: the
-      // room has already paid, the opportunity only banks the job.
-      settleOpportunityHere(venueId);
-      syncPhone();
     }
+    // Any work committed in this room settles a district job accepted for it —
+    // an activity that passed an action, and the plain door/console shift,
+    // which commits no action at all. The venue has already paid through its
+    // own table; this only closes the job, once.
+    settleOpportunityHere(venueId);
+    syncPhone();
   }
 
   /**
@@ -1034,6 +1036,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
    */
   function settleOpportunityHere(venueId) {
     if (!venueId || !activeOpportunityAt(save, venueId)) return null;
+    // Same settlement for every kind of room work, including a plain shift.
     const result = callbacks.onOpportunityWork?.({ venueId, day: cityDay, hour: cityHour });
     if (result?.save) {
       save = result.save;

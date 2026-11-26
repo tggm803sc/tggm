@@ -35,9 +35,9 @@ import { activeVehicleId, addWear, applyRefuel, applyRepair, burnFuel, impactWea
 import { applyAvatarToSave, levelForXp } from './avatar-config.js';
 import {
   acceptOpportunity,
-  completeOpportunity,
   declineOpportunity,
   ensureOpportunities,
+  settleOpportunityAfterVenueWork,
 } from './opportunities.js';
 import { createHud } from './game/hud.js';
 import { createSession } from './game/session.js';
@@ -428,7 +428,7 @@ function startGame(missionId, options = {}) {
         return RUNTIME.save;
       },
       onOpportunityWork: ({ venueId, day, hour }) => {
-        const result = completeOpportunity(RUNTIME.save, { venueId, day, hour });
+        const result = settleOpportunityAfterVenueWork(RUNTIME.save, { venueId, day, hour });
         if (!result?.save) return null;
         if (!result.ok) {
           RUNTIME.save = result.save;

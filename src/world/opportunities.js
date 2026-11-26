@@ -522,6 +522,22 @@ export function completeOpportunity(save, { id = null, venueId = null, day, hour
   };
 }
 
+/**
+ * The settlement any completed room work triggers. An activity that passed an
+ * action and the plain door/console shift both come through here, so a job
+ * closes on any work at its venue rather than only on activities that happen to
+ * carry an action id. One settlement per job: the second call reports nothing
+ * due and pays nothing.
+ */
+export function settleOpportunityAfterVenueWork(save, { venueId, day, hour, at = Date.now() } = {}) {
+  if (!venueId) return { ok: false, settled: false, save, message: 'No venue.' };
+  if (!activeOpportunityAt(save, venueId)) {
+    return { ok: false, settled: false, save, message: 'No accepted opportunity is due here.' };
+  }
+  const result = completeOpportunity(save, { venueId, day, hour, at });
+  return { ...result, settled: !!result.ok };
+}
+
 /** Phone view: what is on the board, what is live, what just happened. */
 export function opportunityBoard(save, { day, hour } = {}) {
   const night = nightOf(day ?? save.world?.day, hour ?? save.world?.hour);
