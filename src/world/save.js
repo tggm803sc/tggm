@@ -59,6 +59,9 @@ export function createCareerSave({ profile, now = Date.now() } = {}) {
         venues: {},
         story: { decisions: {}, flags: {} },
         career: { careerId: null, xp: 0, gigs: 0, lastWorkDay: null, sideDay: {}, history: [] },
+        // Careers the player is not working right now, banked with their own
+        // XP and rank. The one being played stays in `career` above.
+        careers: {},
         bookings: { day: 0, offers: [], history: [] },
         relationships: {},
         phone: { threads: [], calls: [], alerts: [], seeded: false, nav: null, lastReadAt: 0 },

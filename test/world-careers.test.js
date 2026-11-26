@@ -7,11 +7,14 @@ import {
   applySideWork,
   careerCard,
   careerLeverage,
+  careerRoster,
   careerTrack,
   careerWork,
   readCareer,
+  readCareerBank,
   rankFor,
   sideWork,
+  switchCareer,
 } from '../src/world/careers.js';
 import { isVenueOpen, venueById } from '../src/world/venues.js';
 import { relationshipFor } from '../src/world/relationships.js';
@@ -287,6 +290,134 @@ test('the phone card lists work a decision unlocked in another room', () => {
   assert.equal(card.side[0].venue.name, 'The Vault');
   assert.equal(card.side[0].available, true);
   assert.equal(card.side[0].pay, 180);
+});
+
+test('switching careers banks the one you leave and keeps lifetime progress', () => {
+  const hour = openHour(venueById('the-vault'));
+  const worked = applyCareerWork(baseSave('dj', { hour }), { hour, day: 2, night: 2 });
+  assert.ok(worked);
+  const save = {
+    ...worked.save,
+    world: {
+      ...worked.save.world,
+      career: { ...worked.save.world.career, completedGigs: { 'dj-vault-slot': { day: 2 } } },
+      relationships: { 'rome-castellanos': { shows: 2, misses: 0, lastNight: 2, lastAt: 1, lastVenueId: 'the-vault' } },
+      bookings: { day: 2, offers: [], history: [{ id: 'b1', npcId: 'rome-castellanos', status: 'completed', title: 'Close', venueName: 'The Vault', day: 2 }] },
+      phone: { threads: [{ contactId: 'rome-castellanos', messages: [{ from: 'me', text: 'Tonight?', at: 5 }] }], calls: [], alerts: [] },
+    },
+  };
+  const cash = save.profile.cash;
+  const reputation = save.profile.reputation;
+  const globalXp = save.profile.xp;
+  const djXp = save.world.career.xp;
+
+  const result = switchCareer(save, 'producer', { day: 2 });
+  assert.ok(result.ok, result.reason);
+  assert.equal(result.label, 'Music Producer');
+  assert.equal(result.from, 'dj');
+  assert.equal(result.venueId, 'the-vault');
+  assert.equal(result.save.profile.careerId, 'producer');
+  assert.equal(result.save.profile.careerLabel, 'Music Producer');
+  // Lifetime progress is untouched by the switch.
+  assert.equal(result.save.profile.cash, cash);
+  assert.equal(result.save.profile.reputation, reputation);
+  assert.equal(result.save.profile.xp, globalXp);
+  assert.equal(result.save.progress.xp, globalXp);
+  assert.equal(result.save.progress.level, save.progress.level);
+  assert.deepEqual(result.save.world.bookings, save.world.bookings);
+  assert.deepEqual(result.save.world.relationships, save.world.relationships);
+  assert.deepEqual(result.save.world.phone, save.world.phone);
+  // The new career starts fresh, and the old one keeps everything it earned.
+  assert.equal(result.save.world.career.careerId, 'producer');
+  assert.equal(result.save.world.career.xp, 0);
+  assert.equal(result.save.world.career.gigs, 0);
+  const banked = readCareerBank(result.save);
+  assert.equal(banked.dj.xp, djXp);
+  assert.equal(banked.dj.gigs, 1);
+  assert.equal(banked.dj.lastWorkDay, 2);
+  assert.deepEqual(banked.dj.completedGigs, { 'dj-vault-slot': { day: 2 } });
+  assert.equal(banked.producer, undefined, 'the career being played is not also banked');
+});
+
+test('a career cannot be left for one already held, and back again resumes it', () => {
+  const hour = openHour(venueById('the-vault'));
+  const wanted = baseSave('dj', { hour });
+  const worked = applyCareerWork({ ...wanted, world: { ...wanted.world, hour } }, { hour, day: 2, night: 2 });
+  const djXp = worked.save.world.career.xp;
+
+  assert.equal(switchCareer(worked.save, 'dj', { day: 2 }).ok, false, 'already on that track');
+  assert.equal(switchCareer(worked.save, 'astronaut', { day: 2 }).ok, false, 'unknown track');
+
+  const producer = switchCareer(worked.save, 'producer', { day: 2 });
+  const back = switchCareer(producer.save, 'dj', { day: 2 });
+  assert.ok(back.ok);
+  assert.equal(back.save.world.career.xp, djXp, 'the DJ keeps the XP it earned');
+  assert.equal(back.save.world.career.gigs, 1);
+  assert.equal(back.save.world.career.history.length, 1);
+  assert.equal(back.save.world.career.lastWorkDay, 2);
+  assert.equal(readCareerBank(back.save).producer.xp, 0, 'the producer track waits where it started');
+
+  // Switching does not refill the day: the DJ already worked it.
+  assert.equal(careerWork(back.save, { hour, day: 2 }).available, false);
+  assert.equal(careerWork(back.save, { hour, day: 3 }).available, true);
+});
+
+test('a switch does not let a second career bank the same day, and a fresh day pays', () => {
+  const hour = openHour(venueById('the-vault'));
+  const fresh = baseSave('dj', { hour });
+  const ready = switchCareer(fresh, 'producer', { day: 4 });
+  assert.ok(ready.ok);
+  assert.equal(careerWork(ready.save, { hour, day: 4 }).available, true);
+  assert.equal(careerWork(ready.save, { hour, day: 4 }).pay, 260);
+
+  const worked = applyCareerWork({ ...fresh, world: { ...fresh.world, hour } }, { hour, day: 4, night: 4 });
+  const later = switchCareer(worked.save, 'producer', { day: 4 });
+  assert.equal(careerWork(later.save, { hour, day: 4 }).available, false, 'the day is already paid');
+  assert.equal(careerWork(later.save, { hour, day: 4 }).reason, 'Done for today');
+  assert.equal(careerWork(later.save, { hour, day: 5 }).available, true, 'tomorrow is a new day');
+});
+
+test('the phone roster lists every track with its own rank and who is current', () => {
+  const hour = openHour(venueById('the-vault'));
+  const save = baseSave('dj', { hour });
+  const worked = applyCareerWork({ ...save, world: { ...save.world, hour } }, { hour, day: 2, night: 2 });
+
+  const roster = careerRoster(save);
+  assert.equal(roster.length, 7);
+  const dj = roster.find((entry) => entry.id === 'dj');
+  assert.equal(dj.active, true);
+  assert.equal(dj.started, true);
+  assert.equal(dj.venue.id, 'the-vault');
+  const producer = roster.find((entry) => entry.id === 'producer');
+  assert.equal(producer.active, false);
+  assert.equal(producer.started, false, 'a track never worked reads as new');
+  assert.equal(producer.xp, 0);
+  assert.equal(producer.rank.name, 'Beat maker');
+
+  const switched = switchCareer(worked.save, 'producer', { day: 2 });
+  const after = careerRoster(switched.save);
+  const banked = after.find((entry) => entry.id === 'dj');
+  assert.equal(banked.active, false);
+  assert.equal(banked.started, true);
+  assert.equal(banked.xp, worked.save.world.career.xp);
+  assert.equal(banked.gigs, 1);
+  assert.equal(banked.rank.name, 'Warm-up');
+  assert.equal(after.find((entry) => entry.id === 'producer').active, true);
+});
+
+test('a banked career survives a save round trip', () => {
+  const hour = openHour(venueById('the-vault'));
+  const save = baseSave('dj', { hour });
+  const worked = applyCareerWork({ ...save, world: { ...save.world, hour } }, { hour, day: 2, night: 2 });
+  const switched = switchCareer(worked.save, 'producer', { day: 2 });
+  const store = memoryStore();
+  assert.ok(writeSave(switched.save, store).ok);
+  const loaded = readSaveSlots(store);
+  assert.equal(loaded.ok, true);
+  const readBack = loaded.saves[0];
+  assert.equal(readCareer(readBack).careerId, 'producer');
+  assert.equal(readCareerBank(readBack).dj.xp, worked.save.world.career.xp);
+  assert.equal(readCareerBank(readBack).dj.gigs, 1);
 });
 
 test('the career block survives a save round trip', () => {

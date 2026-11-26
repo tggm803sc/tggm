@@ -24,7 +24,7 @@ import {
   venueHoursLabel,
   venueSceneId,
 } from '../venues.js';
-import { careerCard, careerLabel, careerTrack, careerWork, sideWork } from '../careers.js';
+import { careerCard, careerRoster, careerWork, sideWork } from '../careers.js';
 import { careerLoopView } from '../career-loops.js';
 import { bookingBoard, districtEvents } from '../bookings.js';
 import { createDistrictCast } from './district-cast.js';
@@ -1161,7 +1161,12 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       phone,
       contacts: contactRecords(save),
       quickReplies: QUICK_REPLIES,
-      jobs: { shifts: venueJobs(view, cityHour), career: careerCard(save, { hour: cityHour, day: cityDay }), loop: careerLoopView(save, { hour: cityHour, day: cityDay }) },
+      jobs: {
+        shifts: venueJobs(view, cityHour),
+        career: careerCard(save, { hour: cityHour, day: cityDay }),
+        loop: careerLoopView(save, { hour: cityHour, day: cityDay }),
+        roster: careerRoster(save),
+      },
       opportunities: opportunityBoard(view, { day: cityDay, hour: cityHour }),
       bookings: bookingBoard(save, { day: cityDay, hour: cityHour }),
       missions: { ...missionRows(save, run), active },
@@ -1244,7 +1249,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
    */
   function phoneAction(action, payload = {}) {
     // Booking actions bind to the live city clock, not the last persisted hour.
-    if (action === 'acceptBooking' || action === 'declineBooking') {
+    if (action === 'acceptBooking' || action === 'declineBooking' || action === 'switchCareer') {
       payload = { ...payload, day: cityDay, hour: cityHour };
     }
     if (action === 'startMission') {
@@ -2907,39 +2912,6 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       hud.setSave(save);
       syncPhone();
       return cityDay;
-    },
-    /** QA hook: reset the career block when walking all seven career loops. */
-    debugResetCareer(careerId) {
-      const track = careerTrack(careerId);
-      if (!track) return null;
-      save = {
-        ...save,
-        profile: { ...save.profile, careerId, careerLabel: careerLabel(careerId) },
-        world: {
-          ...save.world,
-          career: {
-            ...(save.world.career || {}),
-            careerId,
-            xp: 0,
-            gigs: 0,
-            rankIndex: null,
-            lastWorkDay: null,
-            sideDay: {},
-            completedGigs: {},
-            lastGigDay: {},
-            milestones: [],
-            unlocks: [],
-            attempts: 0,
-            failures: 0,
-            lastOutcome: null,
-            history: [],
-          },
-        },
-      };
-      save = callbacks.onDebugSave?.(save) || save;
-      hud.setSave(save);
-      syncPhone();
-      return { careerId, venue: track.homeVenueId };
     },
     /** QA hook: inspect the authored cast's materials and LOD levels. */
     debugCast() {

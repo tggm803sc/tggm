@@ -318,6 +318,114 @@ export function readCareer(save) {
   };
 }
 
+/**
+ * Every other career the player has worked, keyed by id. The career being
+ * played right now lives in `world.career`; this bank holds the ones waiting.
+ */
+export function readCareerBank(save) {
+  const raw = save?.world?.careers;
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+  const out = {};
+  Object.entries(raw).forEach(([id, block]) => {
+    if (!block || typeof block !== 'object' || !careerTrack(id)) return;
+    out[id] = { ...block, careerId: id };
+  });
+  return out;
+}
+
+/** One career block in the shape `world.career` stores, with nothing lost. */
+function careerBlock(careerId, stored = {}) {
+  const map = (value) => (value && typeof value === 'object' && !Array.isArray(value) ? { ...value } : {});
+  return {
+    careerId,
+    xp: Math.max(0, Number(stored.xp) || 0),
+    gigs: Math.max(0, Number(stored.gigs) || 0),
+    rankIndex: Number.isInteger(stored.rankIndex) ? stored.rankIndex : null,
+    lastWorkDay: stored.lastWorkDay ?? null,
+    sideDay: map(stored.sideDay),
+    completedGigs: map(stored.completedGigs),
+    lastGigDay: map(stored.lastGigDay),
+    milestones: Array.isArray(stored.milestones) ? stored.milestones.slice() : [],
+    unlocks: Array.isArray(stored.unlocks) ? stored.unlocks.slice() : [],
+    attempts: Number(stored.attempts) || 0,
+    failures: Number(stored.failures) || 0,
+    lastOutcome: stored.lastOutcome || null,
+    history: Array.isArray(stored.history) ? stored.history.slice() : [],
+  };
+}
+
+/**
+ * The seven tracks as the phone lists them: the one being worked, plus the
+ * ones banked or never started. Lifetime progress — cash, reputation, global
+ * XP, bookings, contacts, relationships — is not a career field, so a switch
+ * cannot touch it.
+ */
+export function careerRoster(save) {
+  const active = readCareer(save);
+  const bank = readCareerBank(save);
+  const flags = readFlags(save);
+  return CAREER_TRACKS.map((track) => {
+    const isActive = track.id === active.careerId;
+    const stored = isActive ? save?.world?.career || {} : bank[track.id] || {};
+    const xp = isActive ? active.xp : Math.max(0, Number(stored.xp) || 0);
+    const { index, rank, next, percent } = rankFor(track, xp, flags);
+    return {
+      id: track.id,
+      label: careerLabel(track.id),
+      detail: track.detail,
+      work: track.work,
+      venue: venueById(track.homeVenueId) || null,
+      active: isActive,
+      started: isActive || !!bank[track.id],
+      xp,
+      gigs: isActive ? active.gigs : Math.max(0, Number(stored.gigs) || 0),
+      rank,
+      rankIndex: index,
+      nextRank: next,
+      percent,
+    };
+  });
+}
+
+/**
+ * Change careers the way a player would: from the phone, not a QA reset.
+ *
+ * The career being left is banked with its own XP, rank, gigs and loop state,
+ * so coming back to it later resumes where it stopped. Cash, reputation, global
+ * XP, bookings, contacts and relationships live on the profile and the world,
+ * and stay exactly as they were.
+ */
+export function switchCareer(save, careerId, { day, at = Date.now() } = {}) {
+  const track = careerTrack(careerId);
+  if (!track) return { ok: false, reason: 'That is not a career in this city.' };
+  const active = readCareer(save);
+  if (active.careerId === careerId) return { ok: false, reason: `You already work the ${active.label} track.` };
+  const bank = readCareerBank(save);
+  if (active.careerId) bank[active.careerId] = careerBlock(active.careerId, save?.world?.career || {});
+  const incoming = careerBlock(careerId, bank[careerId] || {});
+  delete bank[careerId];
+  // One day of career work pays once. A switch does not refill the day, so a
+  // career that has not worked today still cannot bank a second shift after
+  // another career has.
+  const today = day ?? save?.world?.day ?? 1;
+  const workedToday = [active.lastWorkDay, ...Object.values(bank).map((block) => block.lastWorkDay)].includes(today);
+  if (workedToday && incoming.lastWorkDay !== today) incoming.lastWorkDay = today;
+  return {
+    ok: true,
+    save: {
+      ...save,
+      profile: { ...save.profile, careerId, careerLabel: careerLabel(careerId) },
+      world: { ...(save.world || {}), career: incoming, careers: bank },
+      modified: at,
+    },
+    careerId,
+    label: careerLabel(careerId),
+    venueId: track.homeVenueId,
+    from: active.careerId,
+    fromLabel: active.label,
+  };
+}
+
 /** The leverage a career currently holds from the story. */
 export function careerLeverage(careerId, flags = {}) {
   return CAREER_LEVERAGE.filter((entry) => entry.careers.includes(careerId) && !!flags?.[entry.flag]);

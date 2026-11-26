@@ -22,7 +22,7 @@ import {
 } from './phone.js';
 import { VENUES, venueById } from './venues.js';
 import { applyDecision } from './day4-missions.js';
-import { applyCareerWork, applySideWork, careerWork } from './careers.js';
+import { applyCareerWork, applySideWork, careerWork, switchCareer } from './careers.js';
 import { applyCareerActivity } from './career-loops.js';
 import {
   acceptBooking,
@@ -597,6 +597,17 @@ function startGame(missionId, options = {}) {
             hud.showToast(result.line, 3.4);
           } else {
             hud.showToast(result.message, 3);
+          }
+        } else if (action === 'switchCareer') {
+          const result = switchCareer(save, payload.careerId, { day: payload.day ?? save.world?.day });
+          if (result.ok) {
+            next = result.save;
+            hud.showToast(
+              `${result.label} · work at ${venueById(result.venueId)?.name || 'Midtown'} · cash, reputation and contacts carry over.`,
+              5,
+            );
+          } else {
+            hud.showToast(result.reason, 3.4);
           }
         } else if (action === 'shift') {
           next = pushAlert(save, {

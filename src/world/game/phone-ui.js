@@ -713,6 +713,48 @@ function renderJobs({ data, act, nav }) {
       ),
     );
   }
+  const roster = (data.jobs.roster || []).filter((entry) => entry.id);
+  if (roster.length) {
+    wrap.appendChild(h('h4', { text: 'Change career' }));
+    wrap.appendChild(
+      h('p', {
+        class: 'w-phone-sub',
+        text: 'Each track keeps its own rank and career XP. Cash, reputation, global XP, bookings, contacts and standing carry over.',
+      }),
+    );
+    const tracks = h('div', { class: 'w-phone-list jobs' });
+    roster.forEach((entry) => {
+      tracks.appendChild(
+        h(
+          'div',
+          { class: `w-job-row ${entry.active ? 'available' : 'done'}` },
+          h(
+            'span',
+            {},
+            h('strong', { text: entry.active ? `${entry.label} · current` : entry.label }),
+            h('span', {
+              class: 'w-phone-sub',
+              text: `${entry.started ? entry.rank?.name || 'Unranked' : 'Not started'} · ${entry.xp} career XP · ${entry.venue?.name || 'Midtown'}`,
+            }),
+          ),
+          h(
+            'span',
+            { class: 'w-job-actions' },
+            h('em', { text: entry.active ? 'Current' : entry.started ? 'In progress' : 'New' }),
+            entry.active
+              ? null
+              : h('button', {
+                  class: 'w-btn',
+                  type: 'button',
+                  text: 'Switch',
+                  onclick: () => act('switchCareer', { careerId: entry.id }),
+                }),
+          ),
+        ),
+      );
+    });
+    wrap.append(tracks);
+  }
   const loop = data.jobs.loop;
   if (loop?.careerId) {
     const milestonesRow = h(
