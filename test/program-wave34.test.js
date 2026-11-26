@@ -6,6 +6,10 @@ import assert from 'node:assert/strict';
 import { app } from '../src/core/state.js';
 import { API_ERROR_CODES as API, apiError } from '../src/ai/api-errors.js';
 import { complete } from '../src/ai/providers.js';
+import { acceptAllConsent } from '../src/integrations/revisit-consent.js';
+
+// External transport is consent-gated; these tests focus on retry behavior.
+acceptAllConsent({ source: 'provider transport regression' });
 import { rateLimiter } from '../src/ai/rate-limit.js';
 import { RETRY_BASE_MS, RETRY_MAX_MS, backoffDelay, withRetry } from '../src/ai/retry.js';
 

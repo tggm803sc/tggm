@@ -6,6 +6,10 @@ import assert from 'node:assert/strict';
 import { app } from '../src/core/state.js';
 import { API_ERROR_CODES as API } from '../src/ai/api-errors.js';
 import { complete } from '../src/ai/providers.js';
+import { acceptAllConsent } from '../src/integrations/revisit-consent.js';
+
+// External transport is consent-gated; these tests focus on rate limiting.
+acceptAllConsent({ source: 'provider transport regression' });
 import {
   RATE_LIMIT_DEFAULT_MS,
   RATE_LIMIT_MAX_MS,

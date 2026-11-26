@@ -1,8 +1,8 @@
 # TGG Creative Universe
 
-One browser-native studio for **3D creation, scanning, character design, rigging, animation, motion capture, VFX, filmmaking, games and asset management** — built on Three.js, with Google AI Studio (Gemini) and TGG AI as optional creative partners.
+One browser-native studio for **3D creation, scanning, character design, rigging, animation, motion capture, VFX, filmmaking, games and asset management** — built on Three.js, with a local-first AI registry and optional TGG-controlled inference.
 
-Everything runs on the device: photos are never uploaded for scanning, mocap is processed locally, projects autosave to the browser, and AI keys stay in `localStorage`.
+Everything runs on the device: photos are never uploaded for scanning, mocap is processed locally, projects autosave to the browser, and no API key is required. The TGG Local Director and an OpenAI-compatible local endpoint are the default inference routes. External providers stay disabled unless an administrator enables a real server-side route, and this build never asks for a key.
 
 ![The studio running the Nova demo](docs/screenshot.png)
 
@@ -15,7 +15,7 @@ npm install
 npm run dev          # http://localhost:5173
 npm run build        # production bundle in dist/
 npm run preview      # serve the production build at http://localhost:3000
-npm test             # 731 regression checks across the studios, agency and TGG World
+npm test             # 976 regression checks across the studios, agency, registry, consent and TGG World
 ```
 
 Requirements: a modern browser with WebGL 2. Camera, microphone and WebM recording support vary by browser. No backend is required.
@@ -37,23 +37,30 @@ Requirements: a modern browser with WebGL 2. Camera, microphone and WebM recordi
 | **Film** | AI/local storyboard generation, shot list, per-shot camera A→B moves, clip selection, transitions, full-film playback with letterboxing, PNG stills, WebM shot and film recording. |
 | **Game** | Third-person Play mode (WASD/arrows, Shift, Space, orbit drag), collectible tagging and rings, score HUD, touch joystick, and a standalone-HTML game export with the scene baked to GLB. |
 | **Library** | IndexedDB asset library for characters, objects, clips, films, games and recorded renders. Thumbnails, search, insert and delete. |
-| **AI** | Chat-style director. The built-in local planner works with no key; Google AI Studio or TGG AI can be selected in Settings for richer direction and vision-based face fitting. |
+| **AI** | Chat-style director. The built-in local planner works with no key; a local OpenAI-compatible endpoint can be selected for real local inference. External providers are disabled by default. The Model Library shows catalog status, routing and usage. |
 
 The viewport is shared across every mode, so work never leaves the universe.
 
+## Privacy: Revisit Consent
+
+A persistent **Revisit Consent** button sits above the footer in every studio mode. It reopens the privacy panel even after a choice has been saved. The panel provides **Accept all**, **Reject optional**, **Customize preferences**, **Save my choices** and **Close**, with six independent categories: strictly necessary, analytics, personalisation, functional features, AI processing and marketing.
+
+Strictly necessary storage is always on where the service needs it; every optional category starts off. Choices are versioned with a timestamp and a source application, and withdrawal updates the record and switches off the associated legacy analytics gate. Records are local to this device in this browser-only build; there is no server database or admin-wide report, and no legal-compliance certification is claimed. Use **Settings → Privacy & consent → Consent audit** to inspect or export this device's records.
+
+The panel works without any AI provider, network request or API key.
+
 ---
 
-## AI providers
+## AI: local first, no API key required
 
-Open **Settings** (gear icon) → **AI providers**.
+Open **Settings** (gear icon) → **AI providers**, or **Settings → Model library**.
 
-- **Local director** — no key, always available, deterministic intent planner. Recognises characters, props, primitives, VFX, environments, clips, films, game setups, expressions and camera moves.
-- **Google AI Studio** — paste a Gemini API key. Get one at <https://aistudio.google.com/app/apikey>. Default model: `gemini-2.5-flash`.
-- **TGG AI** — OpenAI-compatible endpoint, default base URL `https://api.tgg.ai/v1`. Change the model and base URL in Settings; an optional proxy URL is supported.
+- **TGG Local Director** — no key, no network, always available. It is a deterministic intent planner, not a claimed language model.
+- **Local / TGG-controlled endpoint** — an OpenAI-compatible server such as `http://127.0.0.1:11434/v1`. TGG discovers `/models` and calls `/chat/completions` **without an Authorization header**. Plain HTTP is accepted only on loopback; remote endpoints must use HTTPS. Nothing is downloaded or started by the page.
+- **Kimi K3** — registered in the TGG Model Registry with Moonshot AI as provider, Fireworks AI as serving provider, the standard/fast/US-only paths, ~1.04M context, text and image input, function calling, and unverified pricing. It remains **planned and not connected**: no weights, credentials or paid calls are present. A model of this class cannot run on ordinary hardware.
+- **Local alternatives** — Qwen2.5 7B Instruct, Llama 3.2 3B Instruct and Phi-3.5 Mini Instruct are catalog entries only. Their weights are not bundled or downloaded; install them in a compatible runtime first.
 
-Keys are stored only in this browser (`tggcu:ai:v1`) and are sent only to the selected provider. They are never bundled in the app or written to project files. **Test connection** verifies the provider.
-
-Face scanning can optionally use Gemini vision to estimate facial proportions; local analysis always remains available.
+The registry stores routing and enable/disable preferences only, never a credential. External providers are disabled by default; local models remain available with every external provider disconnected. The Model Library shows source, actual status, hardware requirements, credential requirement, cost mode and real provider-reported usage. Usage history stores token counts, never prompts or responses.
 
 ---
 
@@ -115,7 +122,7 @@ src/
   film/         storyboard, director, canvas recorder
   game/         play runtime, standalone exporter
   assets/       import/export, GLB/glTF validation, IndexedDB library, shared Universe catalog
-  ai/           providers, local planner, scene-op executor, context
+  ai/           local-first model registry, no-key endpoint adapter, providers, local planner, usage, scene ops, context
   integrations/ TGG bridge (manifest, postMessage, DAW cue sheet)
   agency/       1,107-agent production agency: departments, factories, teams, handoffs, clients, provider adapters, code scaffolds, HQ
   ui/           shell, viewport chrome, panels, modes, studios, hub/studio wiring plans, settings
@@ -140,10 +147,10 @@ docs/TGG-AGENCY.md  agency organization, workflow, HQ and verification
 - **glTF import** accepts single-file `.glb` or embedded `.gltf`; external buffers and image files are rejected rather than silently dropped.
 - **Asset validation** checks GLB/glTF structure (container, JSON, scenes, meshes, accessors, buffers and image references). It is not a full Khronos conformance validator, and it does not guarantee that a third-party viewer renders a file identically.
 - **Render profiles** apply immediately to the live renderer; Auto chooses once at boot from viewport width and touch capability. Pick a profile manually after changing devices or window class.
-- **AI providers** are called directly from the browser. If a provider blocks browser CORS, configure the optional proxy URL in Settings.
+- **AI providers** are local by default. A local OpenAI-compatible endpoint is called from the browser without a key; it must allow the studio origin. External provider routes are disabled and require an administrator-configured server adapter plus a saved AI-processing choice.
 
 ---
 
 ## Status
 
-v0.1 — all nine workspaces implemented and wired to the shared scene. Creative Universe Phases 1–4 are verified; Phase 5 adds scene building, editable terrain, environment foundations, scene lighting, multiple cameras and complexity reporting. See [docs/PHASES.md](docs/PHASES.md) for exact evidence and the camera/depth/character limitations that remain unverified. The 250-task expansion program is tracked in [docs/PROGRAM-250.md](docs/PROGRAM-250.md), [docs/LEDGER.md](docs/LEDGER.md) and [docs/CHECKPOINTS.md](docs/CHECKPOINTS.md); the host contract is [docs/INTEGRATION.md](docs/INTEGRATION.md).
+v0.1 — all nine workspaces implemented and wired to the shared scene. Creative Universe Phases 1–4 are verified; Phase 5 adds scene building, editable terrain, environment foundations, scene lighting, multiple cameras and complexity reporting. The 2026 local-first model registry and Revisit Consent are implemented without any API key or external provider dependency. See [docs/PHASES.md](docs/PHASES.md) for exact evidence and the camera/depth/character limitations that remain unverified. The 250-task expansion program is tracked in [docs/PROGRAM-250.md](docs/PROGRAM-250.md), [docs/LEDGER.md](docs/LEDGER.md) and [docs/CHECKPOINTS.md](docs/CHECKPOINTS.md); the host contract is [docs/INTEGRATION.md](docs/INTEGRATION.md).

@@ -31,6 +31,11 @@ import { capabilitySummary, rendererCapabilityReport } from '../core/renderer-ca
 import { sceneDrawReport } from '../create/draw-budget.js';
 import { sceneComplexity } from '../create/complexity.js';
 import { PROVIDERS, providerStatus, setProvider, testConnection } from '../ai/providers.js';
+import { DEFAULT_MODEL_ID, catalogForDisplay, loadRegistry } from '../ai/model-registry.js';
+import { discoverLocalModels, normalizeLocalEndpoint } from '../ai/local-endpoint.js';
+import { consentAudit, consentStatus, rejectOptionalConsent, CONSENT_POLICY_VERSION } from '../integrations/revisit-consent.js';
+import { openRevisitConsent } from './revisit-consent.js';
+import { openModelLibrary } from './model-library.js';
 import { exportGLB, exportProjectFile, formatExportReport } from '../assets/io.js';
 import { mocapCapabilities, formatMocapCapabilities } from '../anim/mocap.js';
 import { recordingCapabilityReport, formatRecordingCapabilities } from '../film/recorder.js';
@@ -111,25 +116,18 @@ export function closeModal() {
 
 export function openSettings() {
   const body = h('div', { class: 'settings' });
-
-  const googleLink = h(
-    'a',
-    { class: 'link-btn', href: 'https://aistudio.google.com/app/apikey', target: '_blank', rel: 'noreferrer' },
-    'Get a Google AI Studio key ↗',
-  );
+  const activeProvider = ['local', 'local-endpoint'].includes(app.ai.provider) ? app.ai.provider : 'local';
   const providerSelect = h(
     'select',
     {
       class: 'select',
       onchange: (e) => {
         setProvider({ provider: e.target.value });
-        googleLink.hidden = e.target.value !== 'google';
         refreshStatus();
       },
     },
-    Object.entries(PROVIDERS).map(([id, p]) => h('option', { value: id, selected: id === app.ai.provider }, p.label)),
+    ['local', 'local-endpoint'].map((id) => h('option', { value: id, selected: id === activeProvider }, PROVIDERS[id].label)),
   );
-  googleLink.hidden = app.ai.provider !== 'google';
 
   const statusEl = h('div', { class: 'provider-status' });
   const refreshStatus = () => {
@@ -137,54 +135,66 @@ export function openSettings() {
   };
   refreshStatus();
 
-  const keyInput = h('input', {
-    type: 'password',
+  const endpointInput = h('input', {
+    type: 'url',
     class: 'input mono',
-    placeholder: app.ai.apiKey ? '•••••••• saved on this device' : 'Paste your API key',
+    value: app.ai.localEndpoint,
+    placeholder: 'http://127.0.0.1:11434/v1',
     autocomplete: 'off',
     onchange: (e) => {
-      if (!e.target.value) return;
-      setProvider({ apiKey: e.target.value.trim() });
-      e.target.value = '';
-      e.target.placeholder = '•••••••• saved on this device';
+      const normalized = normalizeLocalEndpoint(e.target.value);
+      if (!normalized.ok) {
+        toast(normalized.message, 'error', 5200);
+        return;
+      }
+      setProvider({ localEndpoint: normalized.baseUrl });
+      e.target.value = normalized.baseUrl;
       refreshStatus();
-      toast('Key stored on this device only.', 'success');
+      toast('Local endpoint saved. No key was requested.', 'success');
     },
   });
   const modelInput = h('input', {
     type: 'text',
     class: 'input mono',
-    value: app.ai.model,
-    placeholder: 'gemini-2.5-flash',
-    onchange: (e) => {
-      setProvider({ model: e.target.value.trim() });
-    },
+    value: app.ai.localModel || '',
+    placeholder: 'discover a local model',
+    onchange: (e) => setProvider({ localModel: e.target.value.trim() }),
   });
-  const baseUrlInput = h('input', {
-    type: 'text',
-    class: 'input mono',
-    value: app.ai.baseUrl,
-    placeholder: 'https://api.tgg.ai/v1',
-    onchange: (e) => setProvider({ baseUrl: e.target.value.trim() }),
-  });
-  const proxyInput = h('input', {
-    type: 'text',
-    class: 'input mono',
-    value: app.ai.proxyUrl,
-    placeholder: 'Optional server proxy URL',
-    onchange: (e) => setProvider({ proxyUrl: e.target.value.trim() }),
-  });
+  const discoveryHost = h('div', { class: 'model-usage-list' });
+  const discover = async () => {
+    clear(discoveryHost);
+    discoveryHost.append(h('span', { text: 'Checking the local endpoint…' }));
+    const result = await discoverLocalModels({ baseUrl: app.ai.localEndpoint });
+    clear(discoveryHost);
+    discoveryHost.append(h('span', { class: result.ok ? '' : 'error-text', text: result.message }));
+    result.models.forEach((model) => {
+      discoveryHost.append(
+        h('button', {
+          type: 'button',
+          class: 'link-btn',
+          text: model.id,
+          onclick: () => {
+            setProvider({ localEndpoint: result.baseUrl, localModel: model.id, provider: 'local-endpoint' });
+            modelInput.value = model.id;
+            refreshStatus();
+            toast(`${model.id} selected. Local inference needs no API key.`, 'success');
+          },
+        }),
+      );
+    });
+    toast(result.message, result.ok ? 'success' : 'info', 5600);
+    refreshStatus();
+  };
 
   const aiSection = section(
-    'AI providers',
+    'AI providers — local first',
     [
-      h('p', { class: 'muted tiny', text: 'Local needs no key and always works. Add a key to use Google AI Studio or TGG AI for vision, planning and richer direction.' }),
+      h('p', { class: 'muted tiny', text: 'The TGG Local Director needs no key or network. Connect an OpenAI-compatible local endpoint for real local inference. External providers are disabled in this build, and no API key is requested.' }),
       statusEl,
-      h('label', { class: 'field' }, h('span', { class: 'field-label', text: 'Provider' }), providerSelect),
-      h('label', { class: 'field' }, h('span', { class: 'field-label', text: 'API key' }), keyInput),
-      h('label', { class: 'field' }, h('span', { class: 'field-label', text: 'Model' }), modelInput),
-      h('label', { class: 'field' }, h('span', { class: 'field-label', text: 'TGG AI base URL' }), baseUrlInput),
-      h('label', { class: 'field' }, h('span', { class: 'field-label', text: 'Proxy URL (optional)' }), proxyInput),
+      h('label', { class: 'field' }, h('span', { class: 'field-label', text: 'Inference route' }), providerSelect),
+      h('label', { class: 'field' }, h('span', { class: 'field-label', text: 'Local OpenAI-compatible endpoint' }), endpointInput),
+      h('label', { class: 'field' }, h('span', { class: 'field-label', text: 'Local model id' }), modelInput),
+      discoveryHost,
       slider({
         label: 'Creative temperature',
         min: 0,
@@ -196,20 +206,25 @@ export function openSettings() {
       h(
         'div',
         { class: 'row gap wrap' },
-        btn('Test connection', async () => {
-          toast('Testing provider…', 'info', 1600);
+        btn('Test local endpoint', async () => {
+          toast('Testing the local route…', 'info', 1600);
           const result = await testConnection();
-          toast(result.ok ? result.message : `${result.message} (${result.code})`, result.ok ? 'success' : 'error', 5000);
+          toast(result.ok ? result.message : result.message || 'The local route is not configured.', result.ok ? 'success' : 'error', 5000);
         }, { icon: '◉' }),
-        btn('Clear key', () => {
-          setProvider({ apiKey: '' });
-          keyInput.placeholder = 'Paste your API key';
-          refreshStatus();
-          toast('Provider key removed from this device.', 'info');
-        }, { icon: '⌫', variant: 'danger' }),
-        googleLink,
+        btn('Discover models', discover, { icon: '⌕' }),
+        btn('Model library', () => {
+          closeModal();
+          openModelLibrary();
+        }, { icon: '◇', variant: 'primary' }),
+        app.ai.apiKey
+          ? btn('Clear stored legacy key', () => {
+              setProvider({ apiKey: '', proxyUrl: '' });
+              refreshStatus();
+              toast('Legacy provider key removed from this device.', 'success');
+            }, { icon: '⌫', variant: 'danger' })
+          : null,
       ),
-      h('p', { class: 'muted tiny', text: 'Keys are never bundled in the app, never committed, and are sent only to the provider you select.' }),
+      h('p', { class: 'muted tiny', text: 'No key is bundled, committed or requested by this build. If a legacy key remains on this device, clear it; local models never need one.' }),
     ],
     { open: true },
   );
@@ -566,6 +581,45 @@ export function openSettings() {
     { open: false },
   );
 
+  const privacyStatus = consentStatus();
+  const privacyLine = h('p', { class: 'muted tiny' });
+  const refreshPrivacyLine = () => {
+    const status = consentStatus();
+    const enabled = Object.entries(status.categories)
+      .filter(([id, value]) => id !== 'necessary' && value === true)
+      .map(([id]) => status.labels[id]);
+    privacyLine.textContent = status.decided
+      ? `Policy ${status.policyVersion} · saved ${new Date(status.updatedAt).toLocaleString()} · optional on: ${enabled.length ? enabled.join(', ') : 'none'}`
+      : `Policy ${status.policyVersion} · no choice saved · optional categories are off`;
+  };
+  refreshPrivacyLine();
+  const privacySection = section(
+    'Privacy & consent',
+    [
+      h('p', { class: 'muted tiny', text: 'Revisit Consent works with every AI provider disconnected. It needs no account, network request or API key.' }),
+      privacyLine,
+      h(
+        'div',
+        { class: 'row gap wrap' },
+        btn('Revisit Consent', () => {
+          closeModal();
+          openRevisitConsent({ source: 'TGG Creative Universe' });
+        }, { variant: 'primary', icon: '◈' }),
+        btn('Reject optional', () => {
+          const result = rejectOptionalConsent({ source: 'TGG Creative Universe — Settings' });
+          toast(result.ok ? 'Optional processing rejected and saved.' : result.message, result.ok ? 'success' : 'error');
+          if (result.ok) refreshPrivacyLine();
+        }, { icon: '⛨' }),
+        btn('Consent audit', () => {
+          closeModal();
+          openConsentAuditView();
+        }, { icon: '▤' }),
+      ),
+      h('p', { class: 'muted tiny', text: `Records are local to this device in this build. There is no server database or admin-wide consent report here, so none is claimed. Policy ${CONSENT_POLICY_VERSION}.` }),
+    ],
+    { open: false },
+  );
+
   const diagnosticsSection = section('Diagnostics', [diagnosticsPanel()], { open: false });
 
   const about = h(
@@ -576,12 +630,50 @@ export function openSettings() {
     h('p', { class: 'muted tiny', text: 'AI partners: Google AI Studio (Gemini) and TGG AI. No provider is required for the studio to function.' }),
   );
 
-  body.append(aiSection, studioSection, projectSection, integrationSection, diagnosticsSection, librarySection, about);
+  body.append(aiSection, studioSection, projectSection, integrationSection, privacySection, diagnosticsSection, librarySection, about);
   openModal('Settings', body, { wide: true, onClose: () => { stopBridge(); stopSync(); stopExport(); } });
 }
 
 export function openDiagnosticsView() {
   openModal('Diagnostics', diagnosticsPanel(), { className: 'diagnostics-modal' });
+}
+
+/** Local consent audit. No account identifier, email or individual choice is exposed beyond this device. */
+export function openConsentAuditView() {
+  const audit = consentAudit();
+  const records = audit.records.slice().reverse();
+  const content = h(
+    'div',
+    { class: 'consent-audit' },
+    h('p', { class: 'muted tiny', text: `Policy ${audit.policyVersion} · effective ${audit.effectiveDate} · ${audit.storage}. This is a local device audit, not a server-wide admin report.` }),
+    h(
+      'div',
+      { class: 'model-usage-grid' },
+      h('div', { class: 'model-usage-stat' }, h('strong', { text: String(audit.totals.records) }), h('span', { text: 'records' })),
+      h('div', { class: 'model-usage-stat' }, h('strong', { text: String(audit.totals.accepted) }), h('span', { text: 'accepted all' })),
+      h('div', { class: 'model-usage-stat' }, h('strong', { text: String(audit.totals.rejected) }), h('span', { text: 'rejected optional' })),
+      h('div', { class: 'model-usage-stat' }, h('strong', { text: String(audit.totals.withdrawn) }), h('span', { text: 'withdrawals' })),
+    ),
+    h('p', { class: 'muted tiny', text: `Current optional categories: ${Object.entries(audit.current.categories).filter(([id, value]) => id !== 'necessary' && value).map(([id]) => audit.current.labels[id]).join(', ') || 'none'}.` }),
+    h(
+      'div',
+      { class: 'model-usage-list' },
+      records.length
+        ? records.map((entry) => h('span', { text: `${new Date(entry.at).toLocaleString()} · ${entry.action} · policy ${entry.policyVersion} · ${entry.source || 'unknown source'}` }))
+        : h('span', { text: 'No consent records on this device yet.' }),
+    ),
+    h(
+      'div',
+      { class: 'row gap wrap' },
+      btn('Download audit JSON', () => {
+        const blob = new Blob([JSON.stringify(audit, null, 2)], { type: 'application/json' });
+        const saved = downloadBlob(blob, `tgg-consent-audit-${Date.now()}.json`);
+        toast(saved.ok ? 'Consent audit downloaded.' : saved.message || 'Audit could not be downloaded.', saved.ok ? 'success' : 'error');
+      }, { icon: '⇩' }),
+    ),
+    h('p', { class: 'muted tiny', text: 'A proper legal-compliance review is still required; this implementation records choices and withdrawals, it does not certify compliance.' }),
+  );
+  openModal('Consent audit — this device', content, { wide: true });
 }
 
 function diagnosticsPanel() {

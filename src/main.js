@@ -28,6 +28,8 @@ import { game, stopGame } from './game/runtime.js';
 import { closeActiveStudio } from './ui/studios.js';
 import { applyRenderProfile, initAdaptivePixelRatio } from './create/render-profiles.js';
 import { initBridgeHandshake } from './integrations/tgg.js';
+import { installModelRegistryBridge } from './integrations/model-registry-bridge.js';
+import { installRevisitConsent } from './ui/revisit-consent.js';
 import { installUnloadGuard } from './core/unload-guard.js';
 
 function boot() {
@@ -35,6 +37,8 @@ function boot() {
 
   const root = document.getElementById('app');
   const shell = buildShell(root);
+  installRevisitConsent(document.body);
+  installModelRegistryBridge();
   buildViewport(shell.stage);
 
   // Environment owns sky, ground, fog and the key/rim lights. It applies the

@@ -10,11 +10,19 @@ import { app, saveAiPrefs } from '../core/state.js';
 import { API_ERROR_CODES as API, apiCodeForStatus, apiError, classifyApiError } from './api-errors.js';
 import { RATE_LIMIT_DEFAULT_MS, parseRetryAfter, rateLimiter } from './rate-limit.js';
 import { RETRY_BASE_MS, RETRY_MAX_MS, withRetry } from './retry.js';
+import { callLocalChat, discoverLocalModels, normalizeLocalEndpoint } from './local-endpoint.js';
+import { recordModelUsage } from './model-usage.js';
+import { externalAiAllowed } from '../integrations/revisit-consent.js';
 
 export const PROVIDERS = {
   local: {
     label: 'TGG Local Engine',
     hint: 'On-device director. No key, no network, always available.',
+    needsKey: false,
+  },
+  'local-endpoint': {
+    label: 'Local / TGG endpoint',
+    hint: 'OpenAI-compatible local inference. No API key is requested or sent.',
     needsKey: false,
   },
   google: {
@@ -32,6 +40,7 @@ export const PROVIDERS = {
 
 export function providerReady(provider = app.ai.provider) {
   if (provider === 'local') return true;
+  if (provider === 'local-endpoint') return normalizeLocalEndpoint(app.ai.localEndpoint).ok;
   if (app.ai.proxyUrl) return true;
   if (provider === 'google') return !!app.ai.apiKey;
   if (provider === 'tgg') return !!app.ai.apiKey && !!app.ai.baseUrl;
@@ -47,7 +56,11 @@ export function setProvider(patch) {
 export function providerStatus() {
   const name = PROVIDERS[app.ai.provider]?.label || app.ai.provider;
   if (app.ai.provider === 'local') return `${name} · ready`;
-  if (!providerReady()) return `${name} · add a key in Settings`;
+  if (app.ai.provider === 'local-endpoint') {
+    return providerReady() ? `${name} · ${app.ai.localModel || 'discover a model'}` : `${name} · add a local endpoint in Settings`;
+  }
+  if (!providerReady()) return `${name} · not configured`;
+  if (!externalAiAllowed()) return `${name} · external AI consent required`;
   return `${name} · ${app.ai.model || 'default model'}`;
 }
 
@@ -111,8 +124,43 @@ async function callGoogle({ system, prompt, images = [], json, temperature }) {
   );
   if (!res.ok) throw await httpError(res, 'Google AI Studio');
   const data = await res.json();
+  const usage = data.usageMetadata || {};
+  recordModelUsage({
+    modelId: model,
+    task: 'studio',
+    source: 'external',
+    inputTokens: usage.promptTokenCount,
+    outputTokens: usage.candidatesTokenCount,
+    totalTokens: usage.totalTokenCount,
+    costUsd: null,
+    status: 'ok',
+  });
   const candidate = data.candidates?.[0];
   return candidate?.content?.parts?.map((p) => p.text).filter(Boolean).join('\n') || '';
+}
+
+async function callLocalEndpoint({ system, prompt, images = [], json, temperature }) {
+  const result = await callLocalChat({
+    baseUrl: app.ai.localEndpoint,
+    model: app.ai.localModel || app.ai.model || 'local-model',
+    prompt,
+    system,
+    images,
+    json,
+    temperature: temperature ?? app.ai.creativity ?? 0.7,
+  });
+  const usage = result.usage || {};
+  recordModelUsage({
+    modelId: result.model,
+    task: 'studio',
+    source: 'local-endpoint',
+    inputTokens: usage.prompt_tokens ?? usage.promptTokens,
+    outputTokens: usage.completion_tokens ?? usage.completionTokens,
+    totalTokens: usage.total_tokens ?? usage.totalTokens,
+    costUsd: 0,
+    status: 'ok',
+  });
+  return result.text;
 }
 
 async function callTGG({ system, prompt, images = [], json, temperature }) {
@@ -143,15 +191,32 @@ async function callTGG({ system, prompt, images = [], json, temperature }) {
   });
   if (!res.ok) throw await httpError(res, 'TGG AI');
   const data = await res.json();
+  recordModelUsage({
+    modelId: data.model || app.ai.model || 'tgg-1',
+    task: 'studio',
+    source: 'external',
+    inputTokens: data.usage?.prompt_tokens,
+    outputTokens: data.usage?.completion_tokens,
+    totalTokens: data.usage?.total_tokens,
+    costUsd: null,
+    status: 'ok',
+  });
   return data.choices?.[0]?.message?.content || '';
 }
 
 async function requestCompletion(prompt, { system = '', json = true, images = [], temperature } = {}) {
   if (!providerReady()) throw apiError(API.CONFIG, 'This AI provider is not configured yet.');
+  const external = app.ai.provider === 'google' || app.ai.provider === 'tgg' || !!app.ai.proxyUrl;
+  if (external && !externalAiAllowed()) {
+    throw apiError(API.CONFIG, 'External AI processing is off. Local models need no consent; Revisit Consent can enable external processing.');
+  }
   const gate = rateLimiter.status(app.ai.provider);
   if (gate.limited) throw rateLimitError(gate.remainingMs);
   if (app.ai.proxyUrl) {
     return callProxy({ prompt, system, json, temperature });
+  }
+  if (app.ai.provider === 'local-endpoint') {
+    return callLocalEndpoint({ system, prompt, json, images, temperature });
   }
   if (app.ai.provider === 'google') {
     return callGoogle({ system, prompt, json, images, temperature });
@@ -216,6 +281,10 @@ export async function testConnection() {
   if (app.ai.provider === 'local') {
     return { ok: true, message: 'Local director is ready.' };
   }
+  if (app.ai.provider === 'local-endpoint') {
+    const result = await discoverLocalModels({ baseUrl: app.ai.localEndpoint });
+    return { ok: result.ok, message: result.message, models: result.models, status: result.status };
+  }
   try {
     const text = await complete('Reply with exactly: TGG ONLINE', { json: false, temperature: 0 });
     return { ok: !!text, message: text ? `Connected: ${String(text).slice(0, 60)}` : 'Empty response.' };
@@ -226,5 +295,5 @@ export async function testConnection() {
 }
 
 export function aiUsageNote() {
-  return 'Keys stay on this device. AI requests go directly to the provider you choose.';
+  return 'Local inference is the default and needs no API key. External AI is disabled and requires a saved AI-processing choice plus a server-side route.';
 }

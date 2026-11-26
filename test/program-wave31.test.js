@@ -6,6 +6,11 @@ import assert from 'node:assert/strict';
 import { app } from '../src/core/state.js';
 import { API_ERROR_CODES as API, apiCodeForStatus, apiError, classifyApiError } from '../src/ai/api-errors.js';
 import { complete, testConnection } from '../src/ai/providers.js';
+import { acceptAllConsent } from '../src/integrations/revisit-consent.js';
+
+// These tests exercise the legacy provider transport. External transport now
+// requires a saved AI-processing choice, so make that explicit here.
+acceptAllConsent({ source: 'provider transport regression' });
 
 test('HTTP statuses map to one taxonomy code', () => {
   const table = [

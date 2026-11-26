@@ -62,6 +62,8 @@ export const DEFAULT_AI = {
   model: 'gemini-2.5-flash',
   baseUrl: 'https://api.tgg.ai/v1',
   proxyUrl: '',
+  localEndpoint: '',
+  localModel: '',
   autoApply: true,
   creativity: 0.7,
 };
