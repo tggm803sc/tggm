@@ -133,6 +133,7 @@ export const MISSIONS = [
     unlocks: ['m1-04-first-drop', 'landmark-neon-room', 'landmark-the-current'],
     implementation: {
       sceneId: 'scene-district',
+      venue: 'neon-room',
       vehicle: 'cargo-van',
       pickupZone: 'studio-808-curb',
       deliveryZone: 'neon-room-marquee',

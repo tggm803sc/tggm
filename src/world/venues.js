@@ -837,6 +837,18 @@ export function venueById(id) {
   return VENUES.find((venue) => venue.id === id) || null;
 }
 
+/**
+ * The room a set belongs to.
+ *
+ * An interior knows its own venue. A set played from the street (the Neon
+ * Room's booth during "Play It for the City") does not, so it falls back to the
+ * venue the mission books — otherwise the room has no host and the sequencer
+ * credits the set to a default name that never worked there.
+ */
+export function venueForSet({ interior = null, venueId = null, missionVenueId = null } = {}) {
+  return interior || venueById(venueId) || venueById(missionVenueId) || null;
+}
+
 /** The existing protected payout for one venue activity, without applying it. */
 export function venueActivityOutcome(venueId, action) {
   const outcome = OUTCOMES[venueId]?.[action];

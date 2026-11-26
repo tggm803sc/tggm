@@ -11,13 +11,12 @@
  */
 import { after, test } from 'node:test';
 import assert from 'node:assert/strict';
-import * as THREE from 'three';
 
 import { installDom } from './fixtures/headless-dom.js';
+import { createHeadlessSession } from './fixtures/world-session.js';
 import { missionById } from '../src/world/data/story.js';
 import { createCareerSave } from '../src/world/save.js';
 import { createPlayerProfile, defaultAvatarConfig } from '../src/world/avatar-config.js';
-import { createSession } from '../src/world/game/session.js';
 import { mountMenu } from '../src/world/ui/menu.js';
 import {
   GATE9_CALLED,
@@ -49,82 +48,14 @@ function settle() {
   return new Promise((resolve) => setTimeout(resolve, 25));
 }
 
-/** A renderer-free engine: everything the scene builders and camera touch. */
-function stubEngine() {
-  const scene = new THREE.Scene();
-  scene.fog = new THREE.Fog('#0a0d14', 20, 200);
-  return {
-    scene,
-    camera: new THREE.PerspectiveCamera(60, 16 / 9, 0.1, 400),
-    profile: 'mobile',
-    settings: { shadows: false, drawDistance: 120, propDensity: 0.2, reducedMotion: true },
-    renderer: { domElement: dom.createElement('div') },
-    applyWeather() {},
-    applyHour() {},
-    applyProfile() {
-      return { id: 'mobile' };
-    },
-    disposeScene() {},
-    stop() {},
-  };
-}
-
 function harness(save, { answers = [] } = {}) {
-  const toasts = [];
-  const saves = [];
   const starts = [];
   const decisions = [];
   const exits = [];
-  const dialogues = [];
-  const hud = {
-    state: {},
-    phoneOpen: false,
-    dialogueOpen: false,
-    paused: false,
-    touchState: {},
-    cancelDialogue() {},
-    hideComplete() {},
-    showToast(message) {
-      toasts.push(String(message));
-    },
-    showTutorial() {},
-    showSubtitle() {},
-    setMission() {},
-    setMissions() {},
-    setContacts() {},
-    setTimer() {},
-    setSave(next) {
-      saves.push(next);
-    },
-    setPhoneData() {},
-    refreshPhone() {},
-    drawMinimap() {},
-    setPrompt() {},
-    showComplete() {},
-    togglePhone() {},
-    playDialogue: async (args) => {
-      dialogues.push(args);
-      return answers.length ? answers.shift() : null;
-    },
-  };
-  const audio = {
-    setWeather() {},
-    startAmbience() {},
-    stopAmbience() {},
-    startEngine() {},
-    stopEngine() {},
-    door() {},
-    success() {},
-    blip() {},
-    unlock() {},
-  };
-  const session = createSession({
-    container: dom.createElement('div'),
-    hud,
-    audio,
+  const { session, toasts, saves, dialogues } = createHeadlessSession({
+    dom,
     save,
-    displayProfile: 'mobile',
-    engine: stubEngine(),
+    answers,
     callbacks: {
       onMissionStart: ({ missionId, save: next }) => {
         starts.push({ missionId, save: next });

@@ -9,17 +9,16 @@
  *
  * These tests drive a real session with an injected engine (Node has no WebGL
  * context) and the real opportunity layer, so they prove the wiring the player
- * actually touches: `loadScene` must not reseed, and the board must roll for the
- * live night.
+ * actually touches: `start()` must not reseed the clock, and the board must roll
+ * for the live night.
  */
 import { after, test } from 'node:test';
 import assert from 'node:assert/strict';
-import * as THREE from 'three';
 
 import { installDom } from './fixtures/headless-dom.js';
+import { createHeadlessSession } from './fixtures/world-session.js';
 import { createCareerSave } from '../src/world/save.js';
 import { createPlayerProfile, defaultAvatarConfig } from '../src/world/avatar-config.js';
-import { createSession } from '../src/world/game/session.js';
 import { ensureOpportunities, opportunityBoard, readOpportunities } from '../src/world/opportunities.js';
 import { recordBookingPlayed, relationshipFor } from '../src/world/relationships.js';
 
@@ -58,75 +57,13 @@ function savedAtMidnight() {
   return ensureOpportunities(save, { day: 3, hour: 3.5, at: 3 }).save;
 }
 
-function stubEngine() {
-  const scene = new THREE.Scene();
-  scene.background = new THREE.Color('#0a0d14');
-  scene.fog = new THREE.Fog('#0a0d14', 20, 200);
-  return {
-    scene,
-    camera: new THREE.PerspectiveCamera(60, 16 / 9, 0.1, 400),
-    profile: 'mobile',
-    settings: { shadows: false, drawDistance: 120, propDensity: 0.2, reducedMotion: true },
-    renderer: { domElement: dom.createElement('div') },
-    applyWeather() {},
-    applyHour() {},
-    applyProfile() {
-      return { id: 'mobile' };
-    },
-    disposeScene() {},
-    stop() {},
-  };
-}
-
 /** A session with the real opportunity board behind `onOpportunitySync`. */
 function harness(save) {
   const syncs = [];
-  const clockWrites = [];
   let current = save;
-  const hud = {
-    state: {},
-    phoneOpen: false,
-    dialogueOpen: false,
-    paused: false,
-    touchState: {},
-    cancelDialogue() {},
-    hideComplete() {},
-    showToast() {},
-    showTutorial() {},
-    showSubtitle() {},
-    setMission() {},
-    setMissions() {},
-    setContacts() {},
-    setTimer() {},
-    setSave(next) {
-      if (next) current = next;
-    },
-    setPhoneData() {},
-    refreshPhone() {},
-    drawMinimap() {},
-    setPrompt() {},
-    showComplete() {},
-    togglePhone() {},
-    playDialogue: async () => null,
-  };
-  const audio = {
-    setWeather() {},
-    startAmbience() {},
-    stopAmbience() {},
-    startEngine() {},
-    stopEngine() {},
-    door() {},
-    success() {},
-    blip() {},
-    unlock() {},
-  };
-  const session = createSession({
-    container: dom.createElement('div'),
-    hud,
-    audio,
+  const { session, live } = createHeadlessSession({
+    dom,
     save,
-    displayProfile: 'mobile',
-    engine: stubEngine(),
     callbacks: {
       onOpportunitySync: ({ day, hour }) => {
         syncs.push({ day, hour });
@@ -135,14 +72,13 @@ function harness(save) {
         return current;
       },
       onWorldClock: ({ hour, day }) => {
-        clockWrites.push({ hour, day });
         current = { ...current, world: { ...(current.world || {}), hour, day } };
         return current;
       },
       onExit() {},
     },
   });
-  return { session, syncs, clockWrites, live: () => current };
+  return { session, syncs, live };
 }
 
 test('re-entering a scene keeps the live clock instead of rewinding to the saved hour', () => {

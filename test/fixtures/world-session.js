@@ -1,0 +1,105 @@
+/**
+ * A headless TGG World session for tests.
+ *
+ * Node has no WebGL context, so the engine is a stub carrying only what the
+ * scene builders and the camera touch. Everything else on the path is real:
+ * the session, the scene builders, the save layer, the phone and opportunity
+ * wiring. The HUD and audio doubles record what the player would have seen.
+ */
+import * as THREE from 'three';
+
+import { createSession } from '../../src/world/game/session.js';
+
+/** A renderer-free engine: everything the scene builders and camera touch. */
+export function stubEngine(dom, { profile = 'mobile' } = {}) {
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color('#0a0d14');
+  scene.fog = new THREE.Fog('#0a0d14', 20, 200);
+  return {
+    scene,
+    camera: new THREE.PerspectiveCamera(60, 16 / 9, 0.1, 400),
+    profile,
+    settings: { shadows: false, drawDistance: 120, propDensity: 0.2, reducedMotion: true },
+    renderer: { domElement: dom.createElement('div') },
+    applyWeather() {},
+    applyHour() {},
+    applyProfile() {
+      return { id: profile };
+    },
+    disposeScene() {},
+    stop() {},
+  };
+}
+
+/**
+ * Build a session on the stub engine. `answers` feeds successive
+ * `hud.playDialogue` calls; `callbacks` are the real session callbacks.
+ * `saves` records every save the session hands the HUD, so `live()` is the
+ * save the player would be looking at.
+ */
+export function createHeadlessSession({ dom, save, callbacks = {}, answers = [], displayProfile = 'mobile' }) {
+  const toasts = [];
+  const tutorials = [];
+  const prompts = [];
+  const saves = [];
+  const dialogues = [];
+  const hud = {
+    state: {},
+    phoneOpen: false,
+    dialogueOpen: false,
+    paused: false,
+    touchState: {},
+    cancelDialogue() {},
+    hideComplete() {},
+    showToast(message) {
+      toasts.push(String(message));
+    },
+    showTutorial(message) {
+      tutorials.push(String(message));
+    },
+    showSubtitle() {},
+    setMission() {},
+    setMissions() {},
+    setContacts() {},
+    setTimer() {},
+    setSave(next) {
+      saves.push(next);
+    },
+    setPhoneData() {},
+    refreshPhone() {},
+    drawMinimap() {},
+    setPrompt(next) {
+      prompts.push(next);
+    },
+    showComplete() {},
+    togglePhone() {},
+    playDialogue: async (args) => {
+      dialogues.push(args);
+      return answers.length ? answers.shift() : null;
+    },
+  };
+  const audio = {
+    setWeather() {},
+    startAmbience() {},
+    stopAmbience() {},
+    startEngine() {},
+    stopEngine() {},
+    door() {},
+    success() {},
+    fail() {},
+    blip() {},
+    unlock() {},
+    step() {},
+  };
+  const session = createSession({
+    container: dom.createElement('div'),
+    hud,
+    audio,
+    save,
+    displayProfile,
+    engine: stubEngine(dom, { profile: displayProfile }),
+    callbacks,
+  });
+  const live = () => [...saves].reverse().find(Boolean) ?? save;
+  return { session, hud, audio, toasts, tutorials, prompts, saves, dialogues, live };
+}

@@ -21,6 +21,7 @@ import {
   markVenueVisit,
   readVenueState,
   venueById,
+  venueForSet,
   venueHoursLabel,
   venueSceneId,
 } from '../venues.js';
@@ -204,14 +205,14 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   let violations = 0;
   let lastViolation = -Infinity;
   let junctionInside = new Set();
-  let cityHour = 23;
-  let cityDay = 1;
-  // The save's clock seeds a session once. Seeding it on every scene load would
-  // rewind the live hour to the last save point whenever the player walked
-  // through a door, which rolled the opportunity board back to the old night.
-  let clockSeeded = false;
+  // The clock is seeded from the save once, here, and then only moves forward.
+  // Reseeding it on every scene load used to rewind the hour to the last save
+  // point whenever the player walked through a door, and the opportunity board
+  // then rolled for the night that had already ended.
+  let cityHour = ((Number(save?.world?.hour ?? 23) % 24) + 24) % 24;
+  let cityDay = Number(save?.world?.day ?? 1) || 1;
   let districtCast = null;
-  let weather = weatherAt({ day: 1, hour: 23, seed: save?.world?.weatherSeed ?? 0 });
+  let weather = weatherAt({ day: cityDay, hour: cityHour, seed: save?.world?.weatherSeed ?? 0 });
   let weatherFxEnabled = save?.settings?.weatherFx !== false;
   let roadMaterials = [];
   let lightingAccumulator = 0;
@@ -442,11 +443,6 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     tutorialStage = 0;
     vanDistance = 0;
     mode = 'foot';
-    if (!clockSeeded) {
-      cityHour = ((Number(save?.world?.hour ?? 23) % 24) + 24) % 24;
-      cityDay = Number(save?.world?.day ?? 1) || 1;
-      clockSeeded = true;
-    }
     lightingAccumulator = 0;
     // Weather follows the same saved clock. Resolve it before the sky is drawn
     // so the first frame already agrees with the forecast.
@@ -2515,8 +2511,14 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     const activeRun = run;
     const activeScene = currentSceneId;
     const previous = save.releases?.[save.releases.length - 1];
-    // The console belongs to the room you are standing in, not to Studio 808.
-    const room = sceneInfo?.venue || (venue ? venueById(venue) : null);
+    // The console belongs to the room you are standing in, not to Studio 808 or
+    // to whichever name happens to be the default. In the street scene the room
+    // comes from the mission that books it.
+    const room = venueForSet({
+      interior: sceneInfo?.venue,
+      venueId: venue,
+      missionVenueId: mission?.implementation?.venue,
+    });
     const roomName = room?.name || 'The Neon Room';
     const hostName = roomHost(room)?.name || 'Maya';
     const initial = live
@@ -2605,18 +2607,15 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     // One in-game hour every 24 seconds, so schedules visibly change.
     const previousHour = cityHour;
     cityHour = (cityHour + delta / 24) % 24;
-    if (cityHour < previousHour) {
-      cityDay += 1;
-      const clocked = callbacks.onWorldClock?.({ hour: cityHour, day: cityDay });
-      if (clocked) save = clocked;
-      syncPhone();
-    } else if (Math.floor(cityHour) !== Math.floor(previousHour)) {
-      // Persist the clock as the hours pass, not only at midnight: a reload used
-      // to drop the player back to the last midnight because that was the only
-      // hour ever written.
+    const midnight = cityHour < previousHour;
+    if (midnight) cityDay += 1;
+    // Write the clock on every hour, not just at midnight: saving only the
+    // midnight hour is what made a reload drop the player back to 00:00.
+    if (midnight || Math.floor(cityHour) !== Math.floor(previousHour)) {
       const clocked = callbacks.onWorldClock?.({ hour: cityHour, day: cityDay });
       if (clocked) save = clocked;
     }
+    if (midnight) syncPhone();
     // Re-blend the lighting as the clock moves (twice a second), so dawn and
     // dusk arrive with the schedules instead of snapping on a preset.
     lightingAccumulator += delta;
