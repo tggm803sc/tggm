@@ -206,6 +206,10 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   let junctionInside = new Set();
   let cityHour = 23;
   let cityDay = 1;
+  // The save's clock seeds a session once. Seeding it on every scene load would
+  // rewind the live hour to the last save point whenever the player walked
+  // through a door, which rolled the opportunity board back to the old night.
+  let clockSeeded = false;
   let districtCast = null;
   let weather = weatherAt({ day: 1, hour: 23, seed: save?.world?.weatherSeed ?? 0 });
   let weatherFxEnabled = save?.settings?.weatherFx !== false;
@@ -438,8 +442,11 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     tutorialStage = 0;
     vanDistance = 0;
     mode = 'foot';
-    cityHour = ((Number(save?.world?.hour ?? 23) % 24) + 24) % 24;
-    cityDay = Number(save?.world?.day ?? 1) || 1;
+    if (!clockSeeded) {
+      cityHour = ((Number(save?.world?.hour ?? 23) % 24) + 24) % 24;
+      cityDay = Number(save?.world?.day ?? 1) || 1;
+      clockSeeded = true;
+    }
     lightingAccumulator = 0;
     // Weather follows the same saved clock. Resolve it before the sky is drawn
     // so the first frame already agrees with the forecast.
@@ -2603,6 +2610,12 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       const clocked = callbacks.onWorldClock?.({ hour: cityHour, day: cityDay });
       if (clocked) save = clocked;
       syncPhone();
+    } else if (Math.floor(cityHour) !== Math.floor(previousHour)) {
+      // Persist the clock as the hours pass, not only at midnight: a reload used
+      // to drop the player back to the last midnight because that was the only
+      // hour ever written.
+      const clocked = callbacks.onWorldClock?.({ hour: cityHour, day: cityDay });
+      if (clocked) save = clocked;
     }
     // Re-blend the lighting as the clock moves (twice a second), so dawn and
     // dusk arrive with the schedules instead of snapping on a preset.
@@ -2945,6 +2958,10 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       if (!districtCast?.group) return { visible: false, loaded: 0 };
       districtCast.group.visible = visible !== false;
       return { visible: districtCast.group.visible, loaded: districtCast.loaded };
+    },
+    /** The live city clock, without building the whole QA snapshot. */
+    clock() {
+      return { hour: cityHour, day: cityDay };
     },
     /** QA hook: jump the traffic signal clock to inspect a phase. */
     debugSetTrafficTime(seconds) {

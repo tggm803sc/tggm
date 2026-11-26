@@ -112,6 +112,13 @@ const RUNTIME = {
 
 function persistSave({ force = false } = {}) {
   if (!RUNTIME.save) return { ok: false };
+  // The live clock is the truth, not the hour the last write happened to catch.
+  // Stamp it before writing so a reload, and the opportunity board, restart from
+  // the hour the player actually reached.
+  const clock = RUNTIME.session?.clock?.();
+  if (clock && Number.isFinite(clock.hour) && Number.isFinite(clock.day)) {
+    RUNTIME.save.world = { ...(RUNTIME.save.world || {}), hour: clock.hour, day: clock.day };
+  }
   const result = writeSave(RUNTIME.save, undefined, { force });
   if (result.ok) {
     // Adopt the slot's revision in place so this tab's next write is not stale
