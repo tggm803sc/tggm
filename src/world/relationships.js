@@ -35,8 +35,6 @@ export const RELATIONSHIP_LEVELS = [
   { at: 4, label: 'Family', unlock: 'Encore offers · +20% job pay' },
 ];
 
-const STANDINGS = RELATIONSHIP_LEVELS;
-
 /** What a host says when you walk into their room, per level of standing. */
 const HOST_VOICE = {
   'nia-bellamy': {
@@ -128,11 +126,11 @@ export function relationshipFor(save, npcId) {
   const entry = readRelationships(save)[npcId] || normalizeEntry(null);
   const trust = Math.max(0, entry.shows - entry.misses);
   let levelIndex = 0;
-  STANDINGS.forEach((step, index) => {
+  RELATIONSHIP_LEVELS.forEach((step, index) => {
     if (trust >= step.at) levelIndex = index;
   });
-  const level = STANDINGS[levelIndex];
-  const next = STANDINGS[levelIndex + 1] || null;
+  const level = RELATIONSHIP_LEVELS[levelIndex];
+  const next = RELATIONSHIP_LEVELS[levelIndex + 1] || null;
   const span = next ? next.at - level.at : 1;
   const percent = next ? Math.max(0, Math.min(100, Math.round(((trust - level.at) / span) * 100))) : 100;
   return {
@@ -142,7 +140,6 @@ export function relationshipFor(save, npcId) {
     trust,
     score: trust,
     standing: level.label,
-    level: level.label,
     levelIndex,
     percent,
     next: next ? { ...next, remaining: Math.max(0, next.at - trust) } : null,
@@ -164,14 +161,24 @@ function writeEntry(save, npcId, entry, at) {
   };
 }
 
-/** A played booking is a night the host can point at later. */
+/**
+ * A played booking is a night the host can point at later. One night counts
+ * once: a room's own paid shift and a district job settled in that room can
+ * both report the same night, and the host should remember one show.
+ */
 export function recordBookingPlayed(save, { npcId, venueId, night, at = Date.now() } = {}) {
   if (!npcId) return save;
   const entry = relationshipFor(save, npcId);
+  const sameNight = !!night && entry.lastNight === night;
   return writeEntry(
     save,
     npcId,
-    { shows: entry.shows + 1, misses: entry.misses, lastNight: night || 0, lastVenueId: venueId || null },
+    {
+      shows: entry.shows + (sameNight ? 0 : 1),
+      misses: entry.misses,
+      lastNight: night || 0,
+      lastVenueId: venueId || null,
+    },
     at,
   );
 }
@@ -251,9 +258,11 @@ export function relationshipRecord(save, npcId) {
           ? 'missed'
           : entry.status === 'accepted'
             ? 'due'
-            : entry.status === 'declined' || entry.status === 'expired'
+            : entry.status === 'declined'
               ? 'passed'
               : null;
+    // An offer that expired unanswered is not a commitment the player broke,
+    // so it stays off the host's history and out of the passed count.
     if (!kind) return;
     events.push({
       id: `booking-${entry.id}`,
@@ -312,14 +321,6 @@ export function relationshipRecord(save, npcId) {
     events: events.slice(0, 6),
     greeting: hostGreeting(save, { hostId: npcId }),
   };
-}
-
-/** Short line for the booking board. */
-export function relationshipLine(relationship) {
-  if (!relationship) return null;
-  if (relationship.shows === 0 && relationship.misses === 0) return `${relationship.name} · first offer`;
-  const nights = relationship.shows + relationship.misses;
-  return `${relationship.name} · ${relationship.standing} · ${nights} night${nights === 1 ? '' : 's'}`;
 }
 
 /**

@@ -15,6 +15,7 @@
  */
 import { CAREERS } from './data/bible.js';
 import { levelForXp } from './avatar-config.js';
+import { hostIdForVenue, recordBookingPlayed } from './relationships.js';
 import { isVenueOpen, venueById } from './venues.js';
 
 const RANK = (name, xp, pay, perk, requires = null) => ({ name, xp, pay, perk, requires });
@@ -480,7 +481,7 @@ export function applyCareerRewards(save, { cash = 0, reputation = 0, xp = 0, car
  * Home-venue days and flag-unlocked side work both settle here, so the two
  * paths cannot drift apart in what they pay or remember.
  */
-function settleWork(save, career, { xp, pay, rankRep, history, sideDay, lastWorkDay, at }) {
+function settleWork(save, career, { xp, pay, rankRep, history, sideDay, lastWorkDay, night, at }) {
   const flags = readFlags(save);
   const { index, rank } = rankFor(career.track, xp, flags);
   const before = career.storedRankIndex ?? rankFor(career.track, career.xp, flags).index;
@@ -496,14 +497,21 @@ function settleWork(save, career, { xp, pay, rankRep, history, sideDay, lastWork
     sideDay: sideDay || career.sideDay,
     history: [...career.history, { ...history, rank: rank?.name || '', careerXp }].slice(-12),
   };
+  const paid = applyCareerRewards(save, {
+    cash: pay,
+    reputation,
+    xp: Math.round(careerXp / 2),
+    career: nextCareer,
+    at,
+  });
+  // Working a room is a night the host can point at, exactly like a booking:
+  // the room remembers the shift, and two nights of work are what turn a
+  // stranger into a name the host trusts.
+  const hostId = hostIdForVenue(history.venueId);
   return {
-    save: applyCareerRewards(save, {
-      cash: pay,
-      reputation,
-      xp: Math.round(careerXp / 2),
-      career: nextCareer,
-      at,
-    }),
+    save: hostId
+      ? recordBookingPlayed(paid, { npcId: hostId, venueId: history.venueId, night, at })
+      : paid,
     cash: pay,
     reputation,
     xp: Math.round(careerXp / 2),
@@ -517,7 +525,7 @@ function settleWork(save, career, { xp, pay, rankRep, history, sideDay, lastWork
  * Persist the career block and pay one day of work.
  * Returns null when the work is not allowed, so a bad call cannot pay out.
  */
-export function applyCareerWork(save, { venueId, hour, day, at = Date.now() } = {}) {
+export function applyCareerWork(save, { venueId, hour, day, night, at = Date.now() } = {}) {
   const state = careerWork(save, { hour, day });
   if (!state.available || !state.track || !state.venue) return null;
   // The work only pays where it happens: a caller standing in another room
@@ -529,6 +537,7 @@ export function applyCareerWork(save, { venueId, hour, day, at = Date.now() } = 
     pay: state.pay,
     rankRep: 2,
     lastWorkDay: day ?? save?.world?.day ?? 1,
+    night,
     history: { at, venueId: state.venue.id, pay: state.pay, flags: state.leverage.map((entry) => entry.flag) },
     at,
   });
@@ -544,7 +553,7 @@ export function applyCareerWork(save, { venueId, hour, day, at = Date.now() } = 
  * Pay one day of flag-unlocked work at its own venue. Like career work it pays
  * once per day and only where it happens, so a flag cannot be farmed from home.
  */
-export function applySideWork(save, { sideId, venueId, hour, day, at = Date.now() } = {}) {
+export function applySideWork(save, { sideId, venueId, hour, day, night, at = Date.now() } = {}) {
   const offer = SIDE_BY_ID.get(sideId);
   if (!offer) return null;
   const state = sideWork(save, { venueId: offer.venueId, hour, day }).find((entry) => entry.id === sideId);
@@ -557,6 +566,7 @@ export function applySideWork(save, { sideId, venueId, hour, day, at = Date.now(
     pay: offer.pay,
     rankRep: 1,
     sideDay: { ...career.sideDay, [offer.id]: today },
+    night,
     history: { at, venueId: state.venue.id, pay: offer.pay, sideId: offer.id, flags: [offer.flag] },
     at,
   });

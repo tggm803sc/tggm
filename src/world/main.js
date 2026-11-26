@@ -26,6 +26,7 @@ import { applyCareerWork, applySideWork, careerWork } from './careers.js';
 import { applyCareerActivity } from './career-loops.js';
 import {
   acceptBooking,
+  bookingNight,
   completeBooking,
   declineBooking,
   ensureBookings,
@@ -495,9 +496,12 @@ function startGame(missionId, options = {}) {
         return result;
       },
       onCareerWork: ({ venueId, hour, day, sideId }) => {
+        // The night, not the calendar day: a shift worked after midnight
+        // belongs to the night the booking board is still on.
+        const night = bookingNight(day, hour);
         const result = sideId
-          ? applySideWork(RUNTIME.save, { sideId, venueId, hour, day })
-          : applyCareerWork(RUNTIME.save, { venueId, hour, day });
+          ? applySideWork(RUNTIME.save, { sideId, venueId, hour, day, night })
+          : applyCareerWork(RUNTIME.save, { venueId, hour, day, night });
         if (!result) return null;
         const nextXp = result.save.profile?.xp || 0;
         RUNTIME.save = {

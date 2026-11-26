@@ -8,7 +8,6 @@ import {
   recordBookingMissed,
   recordBookingPlayed,
   relationshipFor,
-  relationshipLine,
   relationshipRecord,
 } from '../src/world/relationships.js';
 import { ensurePhone, sendMessage } from '../src/world/phone.js';
@@ -23,7 +22,6 @@ test('a new save knows nobody and the hosts start as new names', () => {
   assert.deepEqual(readRelationships(save), {});
   assert.equal(relationshipFor(save, 'nia-bellamy').standing, 'New name');
   assert.equal(relationshipFor(save, 'nia-bellamy').shows, 0);
-  assert.equal(relationshipLine(relationshipFor(save, 'nia-bellamy')), 'Nia Bellamy · first offer');
   assert.equal(arrivalMemory(relationshipFor(save, 'nia-bellamy')), null);
 });
 
@@ -31,7 +29,6 @@ test('played nights build standing and a missed night costs some of it', () => {
   let save = base();
   save = recordBookingPlayed(save, { npcId: 'nia-bellamy', venueId: 'neon-room', night: 3, at: 1000 });
   assert.equal(relationshipFor(save, 'nia-bellamy').standing, 'Known');
-  assert.match(relationshipLine(relationshipFor(save, 'nia-bellamy')), /Known · 1 night/);
 
   save = recordBookingPlayed(save, { npcId: 'nia-bellamy', venueId: 'neon-room', night: 4, at: 2000 });
   const trusted = relationshipFor(save, 'nia-bellamy');
@@ -45,6 +42,56 @@ test('played nights build standing and a missed night costs some of it', () => {
   assert.equal(dented.misses, 1);
   assert.equal(dented.lastNight, 5);
   assert.equal(relationshipFor(save, 'rome-castellanos').standing, 'New name', 'one host does not stand in for another');
+});
+
+test('two reports of the same night count as one show', () => {
+  let save = base();
+  save = recordBookingPlayed(save, { npcId: 'rome-castellanos', venueId: 'the-vault', night: 3, at: 1000 });
+  save = recordBookingPlayed(save, { npcId: 'rome-castellanos', venueId: 'the-vault', night: 3, at: 2000 });
+  assert.equal(relationshipFor(save, 'rome-castellanos').shows, 1, 'the room worked and the job settled are one night');
+
+  save = recordBookingPlayed(save, { npcId: 'rome-castellanos', venueId: 'the-vault', night: 4, at: 3000 });
+  assert.equal(relationshipFor(save, 'rome-castellanos').shows, 2);
+  assert.equal(relationshipFor(save, 'rome-castellanos').standing, 'Trusted');
+});
+
+test('an unanswered offer that expired is not reported as a pass', () => {
+  const save = {
+    ...base(),
+    world: {
+      ...base().world,
+      bookings: {
+        day: 2,
+        offers: [
+          {
+            id: 'the-vault-1-0',
+            npcId: 'rome-castellanos',
+            venueId: 'the-vault',
+            venueName: 'The Vault',
+            title: 'Vault industry showcase',
+            status: 'declined',
+            day: 1,
+            closedAt: 1000,
+          },
+          {
+            id: 'the-vault-2-1',
+            npcId: 'rome-castellanos',
+            venueId: 'the-vault',
+            venueName: 'The Vault',
+            title: 'Vault late set',
+            status: 'expired',
+            day: 2,
+            closedAt: 2000,
+          },
+        ],
+        history: [],
+      },
+    },
+  };
+  const record = relationshipRecord(save, 'rome-castellanos');
+  assert.equal(record.counts.passed, 1, 'only the offer the player turned down counts');
+  assert.equal(record.events.filter((event) => event.kind === 'passed').length, 1);
+  assert.equal(record.events.some((event) => event.title === 'Vault late set'), false);
 });
 
 test('the relationship survives a save round trip', () => {

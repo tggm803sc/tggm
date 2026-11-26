@@ -14,6 +14,7 @@ import {
   sideWork,
 } from '../src/world/careers.js';
 import { isVenueOpen, venueById } from '../src/world/venues.js';
+import { relationshipFor } from '../src/world/relationships.js';
 import { createCareerSave, readSaveSlots, writeSave } from '../src/world/save.js';
 
 function baseSave(careerId = 'artist', world = {}) {
@@ -102,6 +103,20 @@ test('a day of career work pays, awards career XP, and cannot pay twice', () => 
 
   const tomorrow = applyCareerWork({ ...result.save, world: { ...result.save.world, hour, day: 3 } }, { hour, day: 3 });
   assert.ok(tomorrow, 'the next day pays again');
+});
+
+test('working a room is a night its host remembers', () => {
+  const venue = venueById('the-vault');
+  const hour = openHour(venue);
+  const save = { ...baseSave('dj'), world: { ...baseSave('dj').world, hour } };
+  const result = applyCareerWork(save, { hour, day: 2, night: 2 });
+  assert.ok(result);
+
+  const rome = relationshipFor(result.save, 'rome-castellanos');
+  assert.equal(rome.shows, 1, 'the host of the room counts the night');
+  assert.equal(rome.lastVenueId, 'the-vault');
+  assert.equal(rome.lastNight, 2);
+  assert.equal(relationshipFor(result.save, 'nia-bellamy').shows, 0, 'another room is not credited');
 });
 
 test('career work outside the home venue pays nothing', () => {

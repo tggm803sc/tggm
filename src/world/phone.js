@@ -41,6 +41,7 @@ export const CONTACT_IDS = [
   'skye-adeyemi',
   'rome-castellanos',
   'ivy-sloane',
+  'harlan-voss',
 ];
 
 const CONTACT_EXTRA = {
@@ -52,6 +53,7 @@ const CONTACT_EXTRA = {
   'skye-adeyemi': { number: '06', venue: 'the-current', hint: '91.7 The Current. Live after 18:00.' },
   'rome-castellanos': { number: '07', venue: 'the-vault', hint: 'The Vault. Members and deals.' },
   'ivy-sloane': { number: '08', venue: 'the-crown', hint: 'THE CROWN main room. Books the headline.' },
+  'harlan-voss': { number: '09', venue: 'the-crown', hint: 'Voss Records. The label room above THE CROWN.' },
 };
 
 /** Seeded conversations. `when` gates a thread on mission progress. */
@@ -106,6 +108,11 @@ const THREADS = [
     unread: 0,
     messages: [{ from: 'them', text: 'Main room is held until Thursday. Do not make me give it to the label.' }],
   },
+  {
+    contactId: 'harlan-voss',
+    unread: 0,
+    messages: [{ from: 'them', text: 'You signed well. The label room is above the Crown — bring a number, not a story.' }],
+  },
 ];
 
 /** Incoming replies, cycled per send so a thread never dead-ends. */
@@ -118,6 +125,7 @@ const REPLIES = {
   'skye-adeyemi': ['Segment is booked.', 'Say something true.', 'We go live at the top of the hour.'],
   'rome-castellanos': ['Numbers first.', 'I will hold a table.', 'Do not be late. Do not be early.'],
   'ivy-sloane': ['I can hold the room.', 'What does the balcony look like?', 'Send me the run time.'],
+  'harlan-voss': ['Send the terms.', 'The masters stay mine.', 'What is the advance?'],
 };
 
 
@@ -132,6 +140,7 @@ export const QUICK_REPLIES = {
   'skye-adeyemi': ['I will say it straight.', 'Book the segment.', 'What is the first question?'],
   'rome-castellanos': ['A cut of the door.', 'I bring the room.', 'What is your number?'],
   'ivy-sloane': ['Put my name on the board.', 'I will hold the main room.', 'What time is soundcheck?'],
+  'harlan-voss': ['I will hear the offer.', 'What is the number?', 'The masters stay mine.'],
 };
 
 export function phoneDefaults() {
