@@ -33,6 +33,12 @@ import {
 } from './bookings.js';
 import { activeVehicleId, addWear, applyRefuel, applyRepair, burnFuel, impactWear, paintVehicle } from './garage.js';
 import { applyAvatarToSave, levelForXp } from './avatar-config.js';
+import {
+  acceptOpportunity,
+  completeOpportunity,
+  declineOpportunity,
+  ensureOpportunities,
+} from './opportunities.js';
 import { createHud } from './game/hud.js';
 import { createSession } from './game/session.js';
 import { createAudio } from './game/audio.js';
@@ -396,6 +402,55 @@ function startGame(missionId, options = {}) {
         hud.setSave(RUNTIME.save);
         return RUNTIME.save;
       },
+      onOpportunitySync: ({ day, hour }) => {
+        const result = ensureOpportunities(RUNTIME.save, { day, hour });
+        if (!result.changed) return RUNTIME.save;
+        RUNTIME.save = result.save;
+        if (result.offers?.length) {
+          // The board is a phone notification, not a silent table refresh.
+          RUNTIME.save = pushAlert(RUNTIME.save, {
+            kind: 'opportunity',
+            title: 'Opportunity board · new posts',
+            body: result.offers.map((offer) => `${offer.title} ($${offer.pay})`).join(' · '),
+            section: 'jobs',
+          });
+        }
+        if (result.missed?.length) {
+          RUNTIME.save = pushAlert(RUNTIME.save, {
+            kind: 'opportunity',
+            title: 'Missed work',
+            body: `${result.missed.map((entry) => entry.title).join(' · ')} · the hosts noticed.`,
+            section: 'jobs',
+          });
+        }
+        persistSave();
+        hud.setSave(RUNTIME.save);
+        return RUNTIME.save;
+      },
+      onOpportunityWork: ({ venueId, day, hour }) => {
+        const result = completeOpportunity(RUNTIME.save, { venueId, day, hour });
+        if (!result?.save) return null;
+        if (!result.ok) {
+          RUNTIME.save = result.save;
+          persistSave();
+          hud.setSave(RUNTIME.save);
+          return null;
+        }
+        RUNTIME.save = pushAlert(result.save, {
+          kind: 'opportunity',
+          title: `Job done · ${result.offer.title}`,
+          body: `$${result.reward.cash} · +${result.reward.reputation} rep · +${result.reward.xp} XP · career +${result.reward.careerXp} XP · +${result.reward.followers} followers`,
+          section: 'jobs',
+        });
+        persistSave();
+        hud.setSave(RUNTIME.save);
+        hud.showToast(
+          `${result.offer.title} · $${result.reward.cash} · +${result.reward.reputation} rep · +${result.reward.followers} followers`,
+          5,
+        );
+        audio.success();
+        return result;
+      },
       onBookingArrival: ({ venueId, day, hour }) => {
         const arrival = greetBookingArrival(RUNTIME.save, { venueId, day, hour });
         if (!arrival?.save) return null;
@@ -513,6 +568,31 @@ function startGame(missionId, options = {}) {
             hud.showToast(`${result.offer.npcName} · offer passed.`, 3.4);
           } else {
             hud.showToast(result.reason, 3.4);
+          }
+        } else if (action === 'acceptOpportunity') {
+          const result = acceptOpportunity(save, {
+            id: payload.id,
+            day: payload.day ?? save.world?.day,
+            hour: payload.hour ?? save.world?.hour,
+          });
+          if (result.ok) {
+            next = pushAlert(result.save, {
+              kind: 'opportunity',
+              title: `Taken · ${result.offer.title}`,
+              body: `${result.offer.hostName} · $${result.offer.pay} on completion · ${venueById(result.offer.venueId)?.name || result.offer.venueId}`,
+              section: 'jobs',
+            }) || result.save;
+            hud.showToast(result.line, 3.8);
+          } else {
+            hud.showToast(result.message, 3.4);
+          }
+        } else if (action === 'declineOpportunity') {
+          const result = declineOpportunity(save, { id: payload.id });
+          if (result.ok) {
+            next = result.save;
+            hud.showToast(result.line, 3.4);
+          } else {
+            hud.showToast(result.message, 3);
           }
         } else if (action === 'shift') {
           next = pushAlert(save, {

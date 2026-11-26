@@ -369,7 +369,7 @@ function missionTitle(id) {
 }
 
 /** Map points for the Map tab and for navigation. */
-export function mapPoints({ save, player, van, objective } = {}) {
+export function mapPoints({ save, player, van, objective, opportunities = null } = {}) {
   const points = VENUES.map((venue) => ({
     id: `venue:${venue.id}`,
     kind: 'venue',
@@ -384,6 +384,23 @@ export function mapPoints({ save, player, van, objective } = {}) {
   if (objective) {
     points.push({ id: 'objective', kind: 'objective', label: objective.label, x: objective.x, z: objective.z });
   }
+  // A posted job is a place, not just a line on the board: the Map tab routes
+  // to the same door the street prompt stands at.
+  const jobs = [...(opportunities?.active || []), ...(opportunities?.open || [])];
+  const seen = new Set();
+  jobs.forEach((job) => {
+    const venue = VENUES.find((entry) => entry.id === job.venueId);
+    if (!venue || seen.has(job.id)) return;
+    seen.add(job.id);
+    points.push({
+      id: `opportunity:${job.id}`,
+      kind: 'opportunity',
+      label: `${job.title} · ${venue.name}`,
+      x: venue.entrance.x,
+      z: venue.entrance.z,
+      detail: job.status === 'accepted' ? 'Due tonight' : `$${job.pay} · posted`,
+    });
+  });
   return points;
 }
 

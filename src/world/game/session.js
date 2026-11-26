@@ -42,6 +42,7 @@ import {
 import { DISTRICT_BOUNDS } from '../data/district.js';
 import { animateAvatar, castAvatarConfig, makeAvatar, makeVan } from './meshes.js';
 import { createAuthoredFigure, loadAuthoredCharacter } from './characters.js';
+import { activeOpportunityAt, availableOpportunityAt, opportunityBoard } from '../opportunities.js';
 import { avatarOutfitId } from '../avatar-config.js';
 import { mountSequencer } from './sequencer.js';
 import { ringPrompt } from './venue-prompt.js';
@@ -716,6 +717,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
           hud.showToast('Booking missed. The room will remember.', 4.2);
         }
       }
+      // District work taken at this door settles against the same shift: the
+      // room has already paid, the opportunity only banks the job.
+      settleOpportunityHere(venueId);
       syncPhone();
     }
   }
@@ -1024,6 +1028,20 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     );
   }
 
+  /**
+   * Working a room settles any district opportunity accepted for it. The venue
+   * has already paid through its own table; this only closes the job, once.
+   */
+  function settleOpportunityHere(venueId) {
+    if (!venueId || !activeOpportunityAt(save, venueId)) return null;
+    const result = callbacks.onOpportunityWork?.({ venueId, day: cityDay, hour: cityHour });
+    if (result?.save) {
+      save = result.save;
+      hud.setSave(save);
+    }
+    return result;
+  }
+
   function bankWork(venue, title, work, result) {
     if (!result?.save) {
       hud.showToast(`${work} is not available right now.`, 3);
@@ -1038,6 +1056,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     } else {
       hud.showSubtitle(venue.npc?.name || venue.name, result.line, 4);
     }
+    settleOpportunityHere(venue.id);
     syncPhone();
   }
 
@@ -1101,6 +1120,13 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       save = synced;
       hud.setSave(save);
     }
+    // The district board rolls with the same night clock: new posts, and the
+    // consequences for a job that ran out of time while the player was driving.
+    const opportunities = callbacks.onOpportunitySync?.({ day: cityDay, hour: cityHour });
+    if (opportunities && opportunities !== save) {
+      save = opportunities;
+      hud.setSave(save);
+    }
     // The street follows the booking board live: accept a booking while standing
     // outside and the marquee and queue appear without a scene reload.
     if (currentSceneId === 'scene-district') {
@@ -1127,10 +1153,17 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       contacts: contactRecords(),
       quickReplies: QUICK_REPLIES,
       jobs: { shifts: venueJobs(view, cityHour), career: careerCard(save, { hour: cityHour, day: cityDay }), loop: careerLoopView(save, { hour: cityHour, day: cityDay }) },
+      opportunities: opportunityBoard(view, { day: cityDay, hour: cityHour }),
       bookings: bookingBoard(save, { day: cityDay, hour: cityHour }),
       missions: { ...missionRows(save, run), active },
       map: {
-        points: mapPoints({ save, player, van: mode === 'vehicle' ? null : vanState, objective: objectivePoint() }),
+        points: mapPoints({
+          save,
+          player,
+          van: mode === 'vehicle' ? null : vanState,
+          objective: objectivePoint(),
+          opportunities: opportunityBoard(view, { day: cityDay, hour: cityHour }),
+        }),
         bounds: DISTRICT_BOUNDS,
         nav: navTarget,
       },
@@ -2181,7 +2214,23 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     if (mode === 'foot' && !nearestNpc(3.4)) {
       const venue = nearestVenueDoor();
       if (venue) {
-        setPrompt(`Press E to enter ${venue.name} · ${venueHoursLabel(venue)}`);
+        // A post on the door is the first thing a host says to you: take it and
+        // walk in, or step inside and keep the job on the phone board.
+        const due = activeOpportunityAt(save, venue.id);
+        const posted = due ? null : availableOpportunityAt(save, venue.id);
+        if (posted) {
+          setPrompt(`Press E to take the ${posted.title} · $${posted.pay} · ${venue.name}`);
+          if (interactPressed) {
+            phoneAction('acceptOpportunity', { id: posted.id, day: cityDay, hour: cityHour });
+            if (activeOpportunityAt(save, venue.id)) enterVenue(venue.id);
+          }
+          return;
+        }
+        setPrompt(
+          due
+            ? `Press E to enter ${venue.name} · ${due.title} is due`
+            : `Press E to enter ${venue.name} · ${venueHoursLabel(venue)}`,
+        );
         if (interactPressed) enterVenue(venue.id);
         return;
       }

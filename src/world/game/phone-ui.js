@@ -445,6 +445,84 @@ function renderMissions({ data, act }) {
 function renderJobs({ data, act, nav }) {
   const wrap = h('div', {});
   wrap.append(sectionHead('Jobs', `Day ${data.day} · ${clockLabel(data.hour)}`));
+
+  // The district board: work you go and find, next to the rooms that invite
+  // you. Accepting here and walking in at the door are the same job.
+  const board = data.opportunities;
+  if (board) {
+    wrap.appendChild(h('h4', { text: 'Opportunity board' }));
+    board.active.forEach((job) => {
+      wrap.appendChild(
+        h(
+          'div',
+          { class: 'w-job-row available' },
+          h(
+            'span',
+            {},
+            h('strong', { text: `LIVE · ${job.title}` }),
+            h('span', { class: 'w-phone-sub', text: `${job.venueName} · ${money(job.pay)} on completion · due tonight` }),
+          ),
+          h(
+            'span',
+            { class: 'w-job-actions' },
+            h('em', { text: 'Accepted' }),
+            h('button', { class: 'w-btn', type: 'button', text: 'Go', onclick: () => nav(`venue:${job.venueId}`) }),
+          ),
+        ),
+      );
+    });
+    board.open.forEach((job) => {
+      wrap.appendChild(
+        h(
+          'div',
+          { class: 'w-job-row stacked' },
+          h(
+            'span',
+            {},
+            h('strong', { text: job.title }),
+            h('span', {
+              class: 'w-phone-sub',
+              text: `${job.venueName} · ${job.hostName} · ${money(job.pay)} · +${job.reputation} rep · ${job.hoursLabel}`,
+            }),
+            h('span', { class: 'w-phone-sub', text: job.brief }),
+          ),
+          h(
+            'span',
+            { class: 'w-job-actions' },
+            h('button', { class: 'w-btn primary', type: 'button', text: 'Accept', onclick: () => act('acceptOpportunity', { id: job.id }) }),
+            h('button', { class: 'w-btn', type: 'button', text: 'Pass', onclick: () => act('declineOpportunity', { id: job.id }) }),
+            h('button', { class: 'w-btn', type: 'button', text: 'Go', onclick: () => nav(`venue:${job.venueId}`) }),
+          ),
+        ),
+      );
+    });
+    if (!board.open.length && !board.active.length) {
+      wrap.appendChild(h('p', { class: 'w-phone-sub', text: 'Nothing posted tonight. Hosts post again when the night turns.' }));
+    }
+    if (board.history.length) {
+      wrap.appendChild(h('h4', { text: 'Around the district' }));
+      wrap.appendChild(
+        h(
+          'div',
+          { class: 'w-phone-list jobs' },
+          board.history.map((entry) =>
+            h(
+              'div',
+              { class: `w-job-row ${entry.status === 'completed' ? 'done' : 'closed'}` },
+              h(
+                'span',
+                {},
+                h('strong', { text: entry.title }),
+                h('span', { class: 'w-phone-sub', text: `${entry.venueName} · night ${entry.night} · ${entry.statusLabel}` }),
+              ),
+              h('span', { class: 'w-job-actions' }, h('em', { text: entry.status === 'completed' ? money(entry.pay) : entry.statusLabel })),
+            ),
+          ),
+        ),
+      );
+    }
+  }
+
   wrap.appendChild(h('h4', { text: 'Shifts in Midtown' }));
   const list = h('div', { class: 'w-phone-list jobs' });
   data.jobs.shifts.forEach((job) => {

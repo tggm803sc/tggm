@@ -4502,6 +4502,18 @@ body[data-world-display="tv"] .w-hud {
   gap: 6px;
 }
 
+/* A posted job carries three actions; they drop to their own line rather than
+   squeezing the brief or clipping the last button in the phone column. */
+.w-job-row.stacked {
+  flex-wrap: wrap;
+}
+
+.w-job-row.stacked .w-job-actions {
+  width: 100%;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+}
+
 .w-job-row em,
 .w-mission-row em {
   font-style: normal;
