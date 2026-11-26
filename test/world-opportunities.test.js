@@ -9,12 +9,14 @@ import {
   declineOpportunity,
   ensureOpportunities,
   opportunityBoard,
+  opportunityRequirement,
+  OPPORTUNITY_TEMPLATES,
   readOpportunities,
   settleOpportunityAfterVenueWork,
 } from '../src/world/opportunities.js';
 import { ensureBookings, readBookings } from '../src/world/bookings.js';
 import { createCareerSave } from '../src/world/save.js';
-import { readRelationships } from '../src/world/relationships.js';
+import { readRelationships, recordBookingPlayed } from '../src/world/relationships.js';
 import { applyVenueShift, readVenueState } from '../src/world/venues.js';
 
 function baseSave({ careerId = 'artist', reputation = 8, day = 1, xp = 0 } = {}) {
@@ -235,6 +237,53 @@ test('a plain venue shift settles the job accepted for that room, once', () => {
   const elsewhere = settleOpportunityAfterVenueWork(accepted, { venueId: 'neon-room', day: 1, hour: 21 });
   assert.equal(elsewhere.settled, false, 'work in another room settles nothing');
   assert.equal(activeOpportunityAt(elsewhere.save, 'studio-808').id, offer.id, 'the job is still live');
+});
+
+test('a host withholds the booth until they know your name, then pays a preferred rate', () => {
+  const dj = baseSave({ careerId: 'dj', reputation: 8, day: 3 });
+  const template = OPPORTUNITY_TEMPLATES.find((entry) => entry.id === 'vault-back-to-back');
+  assert.match(opportunityRequirement(template, dj, { day: 3 }).reason, /history/i);
+
+  const fresh = ensureOpportunities(dj, { day: 3, hour: 22, at: 5000 });
+  assert.equal(
+    fresh.offers.some((offer) => offer.templateId === 'vault-back-to-back'),
+    false,
+    'Rome does not hand the second set to a stranger',
+  );
+
+  let known = recordBookingPlayed(dj, { npcId: 'rome-castellanos', venueId: 'the-vault', night: 1, at: 1000 });
+  known = recordBookingPlayed(known, { npcId: 'rome-castellanos', venueId: 'the-vault', night: 2, at: 2000 });
+  const rolled = ensureOpportunities(known, { day: 3, hour: 22, at: 6000 });
+  const vault = rolled.offers.find((offer) => offer.templateId === 'vault-back-to-back');
+  assert.ok(vault, 'two nights with Rome open the back-to-back');
+  assert.equal(vault.hostStanding, 'Trusted');
+  assert.equal(vault.relationshipBonus, 0.1);
+  assert.equal(vault.pay, Math.round(320 * 1.1), 'a trusted host pays the preferred rate');
+  assert.equal(vault.followers, Math.round(55 * 1.1));
+
+  const accepted = acceptOpportunity(rolled.save, { id: vault.id, day: 3, hour: 22 }).save;
+  const done = completeOpportunity(accepted, { venueId: 'the-vault', day: 3, hour: 23, at: 7000 });
+  assert.equal(done.reward.cash, vault.pay, 'the settlement pays the posted rate exactly once');
+});
+
+test('encore posts only reach a host who counts you as family', () => {
+  const vaultEncore = OPPORTUNITY_TEMPLATES.find((entry) => entry.id === 'vault-members-close');
+  const crownEncore = OPPORTUNITY_TEMPLATES.find((entry) => entry.id === 'crown-private-room');
+  let save = baseSave({ careerId: 'dj', reputation: 12, day: 3 });
+  assert.equal(opportunityRequirement(vaultEncore, save, { day: 3 }).ok, false);
+
+  for (let night = 1; night <= 4; night += 1) {
+    save = recordBookingPlayed(save, { npcId: 'rome-castellanos', venueId: 'the-vault', night, at: night * 1000 });
+  }
+  assert.equal(opportunityRequirement(vaultEncore, save, { day: 3 }).ok, true, 'four nights with Rome open the close');
+
+  const rich = baseSave({ careerId: 'dj', reputation: 20, day: 4 });
+  assert.match(opportunityRequirement(crownEncore, rich, { day: 4 }).reason, /history/i, 'Ivy keeps the private room for names she knows');
+  let ivy = rich;
+  for (let night = 1; night <= 4; night += 1) {
+    ivy = recordBookingPlayed(ivy, { npcId: 'ivy-sloane', venueId: 'the-crown', night, at: night * 1000 });
+  }
+  assert.equal(opportunityRequirement(crownEncore, ivy, { day: 4 }).ok, true);
 });
 
 test('the phone board shows the open posts, the live job and the record', () => {

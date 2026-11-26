@@ -4269,6 +4269,103 @@ body[data-world-display="tv"] .w-hud {
   color: #b9c4d2;
 }
 
+/* Host standing in the Contacts tab: one relationship record, read out loud. */
+.w-contact-standing {
+  font-size: 9.5px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #8fb6ff;
+}
+
+.w-contact-standing.level-2 {
+  color: #7cf6c9;
+}
+
+.w-contact-standing.level-3 {
+  color: #ffc458;
+}
+
+.w-rel-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 10px 0 8px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid rgba(143, 182, 255, 0.28);
+  background: linear-gradient(180deg, rgba(143, 182, 255, 0.09), rgba(11, 14, 20, 0.2));
+}
+
+.w-rel-card.level-2 {
+  border-color: rgba(124, 246, 201, 0.34);
+}
+
+.w-rel-card.level-3 {
+  border-color: rgba(255, 196, 88, 0.4);
+}
+
+.w-rel-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.w-rel-head span:first-child {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.w-rel-head strong {
+  font-size: 12.5px;
+}
+
+.w-rel-head em {
+  font-size: 10px;
+  font-style: normal;
+  color: var(--muted);
+}
+
+.w-rel-bar {
+  height: 5px;
+}
+
+.w-rel-counts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.w-rel-pill {
+  padding: 2px 7px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  font-size: 9px;
+  letter-spacing: 0.04em;
+  color: #c7d2de;
+}
+
+.w-rel-greeting {
+  margin: 2px 0 0;
+  font-size: 11px;
+  font-style: italic;
+  line-height: 1.5;
+  color: #e8eef6;
+}
+
+.w-rel-history li.rel-missed strong {
+  color: #ff7a90;
+}
+
+.w-rel-history li.rel-played strong {
+  color: #7cf6c9;
+}
+
+.w-rel-history li.rel-due strong {
+  color: #ffc458;
+}
+
 .w-phone-map {
   width: 100%;
   height: auto;

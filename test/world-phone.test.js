@@ -23,6 +23,7 @@ import {
   venueJobs,
 } from '../src/world/phone.js';
 import { VENUES, applyVenueShift, isVenueOpen } from '../src/world/venues.js';
+import { recordBookingPlayed } from '../src/world/relationships.js';
 import { createCareerSave, loadSave, writeSave } from '../src/world/save.js';
 import { levelForXp } from '../src/world/avatar-config.js';
 
@@ -177,6 +178,25 @@ test('garage, profile and mission rows read the save', () => {
   assert.ok(missions.catalogue.length >= 3);
   const rows = missionRows({ ...save, progress: { ...save.progress, missionsCompleted: ['m1-01-deadline-gate-9'] } }, null);
   assert.ok(rows.catalogue.find((mission) => mission.id === 'm1-01-deadline-gate-9').state === 'done');
+});
+
+test('contacts show host standing, history and the next unlock', () => {
+  let save = ensurePhone(baseSave(), 1000);
+  save = sendMessage(save, 'maya-osei', 'Loop is done.', 2000).save;
+  save = recordBookingPlayed(save, { npcId: 'maya-osei', venueId: 'studio-808', night: 2, at: 3000 });
+
+  const contacts = contactRecords(save);
+  const maya = contacts.find((contact) => contact.id === 'maya-osei');
+  assert.ok(maya.relationship, 'a host carries a relationship record');
+  assert.equal(maya.relationship.standing, 'Known');
+  assert.equal(maya.relationship.shows, 1);
+  assert.equal(maya.relationship.counts.played, 1);
+  assert.equal(maya.relationship.counts.conversations, 1);
+  assert.equal(maya.relationship.next.label, 'Trusted');
+  assert.ok(maya.relationship.greeting.line.length > 10, 'the host has a greeting for the room');
+  assert.equal(contacts.find((contact) => contact.id === 'tariq-vaughn').relationship, null, 'non-hosts have no standing block');
+  assert.ok(contacts.find((contact) => contact.id === 'ivy-sloane'), 'the Crown host is in the phone');
+  assert.equal(contactRecords()[0].relationship, null, 'the static directory still works');
 });
 
 test('phone history survives a save round trip', () => {

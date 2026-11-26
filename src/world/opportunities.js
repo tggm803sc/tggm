@@ -15,7 +15,7 @@
  */
 import { bookingNight } from './bookings.js';
 import { readCareer, rankFor, readFlags } from './careers.js';
-import { recordBookingMissed, recordBookingPlayed } from './relationships.js';
+import { recordBookingMissed, recordBookingPlayed, relationshipFor } from './relationships.js';
 import { venueById } from './venues.js';
 import { levelForXp } from './avatar-config.js';
 
@@ -65,7 +65,7 @@ export const OPPORTUNITY_TEMPLATES = [
     reputation: 3,
     followers: 25,
     careerXp: 45,
-    requires: { reputation: 2, careers: ['dj', 'producer'], day: 1 },
+    requires: { reputation: 2, careers: ['dj', 'producer'], trust: 1, day: 1 },
     window: { open: 22, close: 5 },
   },
   {
@@ -80,7 +80,7 @@ export const OPPORTUNITY_TEMPLATES = [
     reputation: 5,
     followers: 55,
     careerXp: 70,
-    requires: { reputation: 6, careers: ['dj'], day: 2 },
+    requires: { reputation: 6, careers: ['dj'], trust: 2, day: 2 },
     window: { open: 21, close: 4 },
   },
   {
@@ -173,6 +173,36 @@ export const OPPORTUNITY_TEMPLATES = [
     requires: { reputation: 4, careers: ['promoter', 'entrepreneur', 'creator'], day: 2 },
     window: { open: 12, close: 23 },
   },
+  {
+    id: 'vault-members-close',
+    venueId: 'the-vault',
+    kind: 'dj',
+    title: 'Close the members room',
+    host: { id: 'rome-castellanos', name: 'Rome Castellanos' },
+    brief: 'Rome only hands the close to somebody the booths already know by name. The room stays after the bar.',
+    pay: 460,
+    xp: 210,
+    reputation: 7,
+    followers: 75,
+    careerXp: 95,
+    requires: { reputation: 10, careers: ['dj'], trust: 4, day: 3 },
+    window: { open: 22, close: 5 },
+  },
+  {
+    id: 'crown-private-room',
+    venueId: 'the-crown',
+    kind: 'performance',
+    title: 'The Crown private room',
+    host: { id: 'ivy-sloane', name: 'Ivy Sloane' },
+    brief: 'Eleven minutes for the label table and nobody else on the floor. Ivy has watched you hold a room before.',
+    pay: 640,
+    xp: 300,
+    reputation: 9,
+    followers: 120,
+    careerXp: 130,
+    requires: { reputation: 16, trust: 4, day: 4 },
+    window: { open: 20, close: 3 },
+  },
 ];
 
 const TEMPLATE_BY_ID = new Map(OPPORTUNITY_TEMPLATES.map((entry) => [entry.id, entry]));
@@ -247,6 +277,16 @@ export function opportunityRequirement(template, save, { day = 1 } = {}) {
   if (Array.isArray(requires.careers) && requires.careers.length && !requires.careers.includes(careerId)) {
     return { ok: false, reason: `Posted for ${requires.careers.join(' / ')}.` };
   }
+  const trustNeeded = Number(requires.trust) || 0;
+  if (trustNeeded > 0) {
+    const relationship = relationshipFor(save, template.host?.id);
+    if (relationship.trust < trustNeeded) {
+      return {
+        ok: false,
+        reason: `${template.host?.name || 'The host'} needs a history with you first (${relationship.trust}/${trustNeeded} nights).`,
+      };
+    }
+  }
   return { ok: true, reason: '' };
 }
 
@@ -300,6 +340,10 @@ export function ensureOpportunities(save, { day, hour, at = Date.now() } = {}) {
   ordered.forEach((template) => {
     if (fresh.length >= BOARD_SIZE || seenVenues.has(template.venueId)) return;
     seenVenues.add(template.venueId);
+    // A host who keeps putting you in the room pays above the posted rate. This
+    // is the same relationship record, read out loud: no second progression.
+    const relationship = relationshipFor(next, template.host.id);
+    const relationshipBonus = relationship.trust >= 4 ? 0.2 : relationship.trust >= 2 ? 0.1 : 0;
     fresh.push({
       id: `opp-${night}-${template.id}`,
       templateId: template.id,
@@ -309,10 +353,13 @@ export function ensureOpportunities(save, { day, hour, at = Date.now() } = {}) {
       hostId: template.host.id,
       hostName: template.host.name,
       brief: template.brief,
-      pay: template.pay,
+      pay: Math.round(template.pay * (1 + relationshipBonus)),
       xp: template.xp,
       reputation: template.reputation,
-      followers: template.followers,
+      followers: Math.round(template.followers * (1 + relationshipBonus)),
+      hostStanding: relationship.standing,
+      hostTrust: relationship.trust,
+      relationshipBonus,
       careerXp: template.careerXp,
       skill: OPPORTUNITY_KINDS[template.kind]?.skill || 'performance',
       day: night,
@@ -553,15 +600,22 @@ export function opportunityBoard(save, { day, hour } = {}) {
     sets: state.day,
     open: offers
       .filter((offer) => offer.status === 'open')
+      .map((offer) => {
+        const relationship = relationshipFor(save, offer.hostId);
+        return {
+          ...offer,
+          venueName: venueById(offer.venueId)?.name || offer.venueId,
+          hostStanding: relationship.standing,
+          hoursLabel: `${String(offer.window.open).padStart(2, '0')}:00 – ${String(offer.window.close).padStart(2, '0')}:00`,
+        };
+      }),
+    active: offers
+      .filter((offer) => offer.status === 'accepted')
       .map((offer) => ({
         ...offer,
         venueName: venueById(offer.venueId)?.name || offer.venueId,
-        hoursLabel: `${String(offer.window.open).padStart(2, '0')}:00 – ${String(offer.window.close).padStart(2, '0')}:00`,
+        hostStanding: relationshipFor(save, offer.hostId).standing,
       })),
-    active: offers.filter((offer) => offer.status === 'accepted').map((offer) => ({
-      ...offer,
-      venueName: venueById(offer.venueId)?.name || offer.venueId,
-    })),
     history: [...state.history]
       .reverse()
       .slice(0, 6)

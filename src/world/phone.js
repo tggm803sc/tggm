@@ -14,6 +14,7 @@ import { levelForXp } from './avatar-config.js';
 import { readCareer, rankFor } from './careers.js';
 import { missionAvailable } from './progression.js';
 import { refuelQuote, repairQuote } from './garage.js';
+import { INDUSTRY_HOSTS, relationshipRecord } from './relationships.js';
 
 export const PHONE_SECTIONS = [
   { id: 'contacts', label: 'Contacts', icon: '☰' },
@@ -39,6 +40,7 @@ export const CONTACT_IDS = [
   'nia-bellamy',
   'skye-adeyemi',
   'rome-castellanos',
+  'ivy-sloane',
 ];
 
 const CONTACT_EXTRA = {
@@ -49,6 +51,7 @@ const CONTACT_EXTRA = {
   'nia-bellamy': { number: '05', venue: 'neon-room', hint: 'On the bill tonight. Text first.' },
   'skye-adeyemi': { number: '06', venue: 'the-current', hint: '91.7 The Current. Live after 18:00.' },
   'rome-castellanos': { number: '07', venue: 'the-vault', hint: 'The Vault. Members and deals.' },
+  'ivy-sloane': { number: '08', venue: 'the-crown', hint: 'THE CROWN main room. Books the headline.' },
 };
 
 /** Seeded conversations. `when` gates a thread on mission progress. */
@@ -98,6 +101,11 @@ const THREADS = [
     unread: 0,
     messages: [{ from: 'them', text: 'Vault is members only. Bring a number, not a pitch deck.' }],
   },
+  {
+    contactId: 'ivy-sloane',
+    unread: 0,
+    messages: [{ from: 'them', text: 'Main room is held until Thursday. Do not make me give it to the label.' }],
+  },
 ];
 
 /** Incoming replies, cycled per send so a thread never dead-ends. */
@@ -109,6 +117,7 @@ const REPLIES = {
   'nia-bellamy': ['Play it for the back of the room.', 'You are closer than you think.', 'I will be by the bar.'],
   'skye-adeyemi': ['Segment is booked.', 'Say something true.', 'We go live at the top of the hour.'],
   'rome-castellanos': ['Numbers first.', 'I will hold a table.', 'Do not be late. Do not be early.'],
+  'ivy-sloane': ['I can hold the room.', 'What does the balcony look like?', 'Send me the run time.'],
 };
 
 
@@ -122,6 +131,7 @@ export const QUICK_REPLIES = {
   'nia-bellamy': ['Come to the set.', 'It is closer than I thought.', 'Listen to bar five.'],
   'skye-adeyemi': ['I will say it straight.', 'Book the segment.', 'What is the first question?'],
   'rome-castellanos': ['A cut of the door.', 'I bring the room.', 'What is your number?'],
+  'ivy-sloane': ['Put my name on the board.', 'I will hold the main room.', 'What time is soundcheck?'],
 };
 
 export function phoneDefaults() {
@@ -173,7 +183,7 @@ export function ensurePhone(save, at = Date.now()) {
   return withPhone(save, { ...phone, threads, alerts, seeded: true });
 }
 
-export function contactRecords() {
+export function contactRecords(save = null) {
   return CONTACT_IDS.map((id, index) => {
     const character = characterById(id);
     const extra = CONTACT_EXTRA[id] || {};
@@ -185,6 +195,9 @@ export function contactRecords() {
       number: `${PHONE_NUMBER_PREFIX}${extra.number || String(index + 1).padStart(2, '0')}`,
       venueId: extra.venue || null,
       hint: extra.hint || (character?.voice || ''),
+      // A host's standing and history, read from the one relationship record.
+      // Contacts who never book a room have no relationship block at all.
+      relationship: save && INDUSTRY_HOSTS[id] ? relationshipRecord(save, id) : null,
     };
   });
 }

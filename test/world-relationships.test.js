@@ -3,12 +3,15 @@ import assert from 'node:assert/strict';
 
 import {
   arrivalMemory,
+  hostGreeting,
   readRelationships,
   recordBookingMissed,
   recordBookingPlayed,
   relationshipFor,
   relationshipLine,
+  relationshipRecord,
 } from '../src/world/relationships.js';
+import { ensurePhone, sendMessage } from '../src/world/phone.js';
 import { createCareerSave } from '../src/world/save.js';
 
 function base() {
@@ -52,4 +55,118 @@ test('the relationship survives a save round trip', () => {
   assert.equal(rel.shows, 1);
   assert.equal(rel.lastVenueId, 'the-vault');
   assert.equal(rel.standing, 'Known');
+});
+
+test('a host standing carries a score, a level and the next unlock', () => {
+  let save = base();
+  const fresh = relationshipFor(save, 'maya-osei');
+  assert.equal(fresh.score, 0);
+  assert.equal(fresh.standing, 'New name');
+  assert.equal(fresh.next.label, 'Known');
+  assert.equal(fresh.next.remaining, 1);
+
+  save = recordBookingPlayed(save, { npcId: 'maya-osei', venueId: 'studio-808', night: 2, at: 1000 });
+  save = recordBookingPlayed(save, { npcId: 'maya-osei', venueId: 'studio-808', night: 3, at: 2000 });
+  const trusted = relationshipFor(save, 'maya-osei');
+  assert.equal(trusted.score, 2);
+  assert.equal(trusted.standing, 'Trusted');
+  assert.equal(trusted.next.label, 'Family');
+  assert.equal(trusted.next.remaining, 2);
+  assert.equal(trusted.percent, 0);
+
+  save = recordBookingMissed(save, { npcId: 'maya-osei', venueId: 'studio-808', night: 4, at: 3000 });
+  const dented = relationshipFor(save, 'maya-osei');
+  assert.equal(dented.score, 1, 'a miss costs a night of trust');
+  assert.equal(dented.standing, 'Known');
+});
+
+test('the contact record counts played work, misses and conversations already in the save', () => {
+  let save = base();
+  save = ensurePhone(save, 1000);
+  save = sendMessage(save, 'nia-bellamy', 'Four tracks, no filler.', 2000).save;
+  save = recordBookingPlayed(save, { npcId: 'nia-bellamy', venueId: 'neon-room', night: 2, at: 3000 });
+  save = {
+    ...save,
+    world: {
+      ...save.world,
+      opportunities: {
+        day: 3,
+        offers: [],
+        history: [
+          {
+            id: 'opp-2-neon-late-set',
+            hostId: 'nia-bellamy',
+            venueId: 'neon-room',
+            venueName: 'Neon Room',
+            title: 'Late set at the Neon Room',
+            status: 'completed',
+            pay: 260,
+            night: 2,
+            at: 3000,
+          },
+          {
+            id: 'opp-3-neon-booth-close',
+            hostId: 'nia-bellamy',
+            venueId: 'neon-room',
+            venueName: 'Neon Room',
+            title: 'Close the booth',
+            status: 'missed',
+            night: 3,
+            at: 4000,
+          },
+        ],
+      },
+      bookings: {
+        day: 3,
+        offers: [],
+        history: [
+          {
+            id: 'neon-room-3-1',
+            npcId: 'nia-bellamy',
+            venueId: 'neon-room',
+            venueName: 'Neon Room',
+            title: 'Neon Room late set',
+            status: 'completed',
+            day: 3,
+            closedAt: 5000,
+            report: { changes: [{ label: 'Cash', value: '$340' }] },
+          },
+        ],
+      },
+    },
+  };
+
+  const record = relationshipRecord(save, 'nia-bellamy');
+  assert.equal(record.counts.played, 2, 'opportunity and booking nights both count');
+  assert.equal(record.counts.missed, 1);
+  assert.equal(record.counts.conversations, 1);
+  assert.equal(record.events[0].kind, 'played', 'newest event first');
+  assert.ok(record.events.some((event) => event.kind === 'missed' && event.title === 'Close the booth'));
+  assert.ok(record.events.some((event) => event.kind === 'talked'));
+  assert.equal(record.greeting.hostId, 'nia-bellamy');
+  assert.ok(record.greeting.line.length > 10);
+});
+
+test('the greeting follows the standing and says the hard thing after a missed night', () => {
+  let save = base();
+  const fresh = hostGreeting(save, { venueId: 'studio-808' });
+  assert.equal(fresh.hostId, 'maya-osei', 'the host is found from the room');
+  assert.equal(fresh.key, 'newName');
+  assert.equal(fresh.recognised, false);
+
+  save = recordBookingPlayed(save, { npcId: 'maya-osei', venueId: 'studio-808', night: 2, at: 1000 });
+  assert.equal(hostGreeting(save, { hostId: 'maya-osei' }).key, 'known');
+
+  save = recordBookingPlayed(save, { npcId: 'maya-osei', venueId: 'studio-808', night: 3, at: 2000 });
+  assert.equal(hostGreeting(save, { hostId: 'maya-osei' }).standing, 'Trusted');
+  assert.equal(hostGreeting(save, { hostId: 'maya-osei' }).key, 'trusted');
+
+  save = recordBookingMissed(save, { npcId: 'maya-osei', venueId: 'studio-808', night: 4, at: 3000 });
+  save = recordBookingMissed(save, { npcId: 'maya-osei', venueId: 'studio-808', night: 5, at: 4000 });
+  save = recordBookingMissed(save, { npcId: 'maya-osei', venueId: 'studio-808', night: 6, at: 5000 });
+  const cold = hostGreeting(save, { hostId: 'maya-osei' });
+  assert.equal(cold.key, 'cold', 'more misses than shows is a cold room');
+  assert.match(cold.line, /beat pack never landed/i);
+  assert.equal(hostGreeting(save, { venueId: 'the-crown' }).hostId, 'ivy-sloane');
+  assert.equal(hostGreeting(save, { venueId: 'not-a-venue' }), null);
 });

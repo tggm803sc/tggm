@@ -249,18 +249,96 @@ function renderContacts({ data, act }) {
   const list = h('div', { class: 'w-contact-list' });
   data.contacts.forEach((contact) => {
     const unread = data.phone.threads.find((thread) => thread.contactId === contact.id)?.unread || 0;
+    const relationship = contact.relationship;
     list.appendChild(
       h(
         'button',
         { class: 'w-contact', type: 'button', onclick: () => act('openContact', { contactId: contact.id }) },
         h('span', { class: 'w-avatar', text: initials(contact.name) }),
-        h('span', { class: 'w-contact-main' }, h('strong', { text: contact.name }), h('span', { text: contact.role })),
+        h(
+          'span',
+          { class: 'w-contact-main' },
+          h('strong', { text: contact.name }),
+          h('span', { text: contact.role }),
+          relationship
+            ? h('span', {
+                class: `w-contact-standing level-${relationship.levelIndex}`,
+                text: `${relationship.standing} · ${relationship.shows} played${relationship.misses ? ` · ${relationship.misses} missed` : ''}`,
+              })
+            : null,
+        ),
         unread ? h('span', { class: 'w-dot' }) : h('span', { class: 'w-contact-number', text: contact.number }),
       ),
     );
   });
   wrap.appendChild(list);
   return wrap;
+}
+
+const RELATIONSHIP_KIND_LABELS = {
+  played: 'Played',
+  missed: 'Missed',
+  passed: 'Passed',
+  due: 'Due tonight',
+  talked: 'Talked',
+};
+
+function relPill(text) {
+  return h('span', { class: 'w-rel-pill', text });
+}
+
+/** The host standing card: level, score, next unlock, greeting and history. */
+function relationshipBlock(relationship) {
+  if (!relationship) return null;
+  const counts = relationship.counts || {};
+  const next = relationship.next;
+  return h(
+    'div',
+    { class: `w-rel-card level-${relationship.levelIndex || 0}` },
+    h(
+      'div',
+      { class: 'w-rel-head' },
+      h('span', {}, h('strong', { text: relationship.standing }), h('em', { text: `${relationship.score} trust` })),
+      h('span', { class: 'w-phone-sub', text: `${relationship.shows} played · ${relationship.misses} missed` }),
+    ),
+    h('div', { class: 'w-career-bar w-rel-bar' }, h('span', { style: `width:${relationship.percent}%` })),
+    h('span', {
+      class: 'w-phone-sub',
+      text: next
+        ? `${next.remaining} more night${next.remaining === 1 ? '' : 's'} to ${next.label} · ${next.unlock}`
+        : 'Top standing · encore offers are open',
+    }),
+    h(
+      'div',
+      { class: 'w-rel-counts' },
+      relPill(`${counts.played || 0} jobs done`),
+      relPill(`${counts.missed || 0} missed`),
+      counts.due ? relPill(`${counts.due} due tonight`) : null,
+      counts.conversations ? relPill(`${counts.conversations} texts`) : null,
+    ),
+    relationship.greeting
+      ? h('p', { class: 'w-rel-greeting', text: `“${relationship.greeting.line}”` })
+      : null,
+    relationship.events?.length
+      ? h(
+          'div',
+          { class: 'w-rel-history' },
+          h('span', { class: 'w-phone-sub w-career-side-head', text: 'History' }),
+          h(
+            'ul',
+            { class: 'w-phone-list' },
+            relationship.events.map((event) =>
+              h(
+                'li',
+                { class: `rel-${event.kind}` },
+                h('span', { text: `${RELATIONSHIP_KIND_LABELS[event.kind] || 'Note'} · ${event.title}` }),
+                h('strong', { text: event.night ? `night ${event.night}` : event.source || '' }),
+              ),
+            ),
+          ),
+        )
+      : h('p', { class: 'w-phone-sub', text: 'No history yet. Work a room and this host will remember it.' }),
+  );
 }
 
 function renderContactDetail({ data, contactId, act, nav }) {
@@ -275,6 +353,7 @@ function renderContactDetail({ data, contactId, act, nav }) {
       h('div', {}, h('strong', { text: contact.name }), h('span', { class: 'w-phone-sub', text: contact.role })),
     ),
     h('div', { class: 'w-contact-card' }, h('span', { class: 'w-avatar big', text: initials(contact.name) }), h('span', { class: 'w-contact-number', text: contact.number })),
+    relationshipBlock(contact.relationship),
     h('p', { class: 'w-contact-bio', text: contact.bio || contact.hint || 'No notes yet.' }),
     h(
       'div',
@@ -482,8 +561,11 @@ function renderJobs({ data, act, nav }) {
             h('strong', { text: job.title }),
             h('span', {
               class: 'w-phone-sub',
-              text: `${job.venueName} · ${job.hostName} · ${money(job.pay)} · +${job.reputation} rep · ${job.hoursLabel}`,
+              text: `${job.venueName} · ${job.hostName}${job.hostStanding ? ` (${job.hostStanding})` : ''} · ${money(job.pay)} · +${job.reputation} rep · ${job.hoursLabel}`,
             }),
+            job.relationshipBonus
+              ? h('span', { class: 'w-phone-sub w-career-leverage', text: `Preferred rate · +${Math.round(job.relationshipBonus * 100)}% from standing` })
+              : null,
             h('span', { class: 'w-phone-sub', text: job.brief }),
           ),
           h(

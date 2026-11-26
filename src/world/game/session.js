@@ -43,6 +43,7 @@ import { DISTRICT_BOUNDS } from '../data/district.js';
 import { animateAvatar, castAvatarConfig, makeAvatar, makeVan } from './meshes.js';
 import { createAuthoredFigure, loadAuthoredCharacter } from './characters.js';
 import { activeOpportunityAt, availableOpportunityAt, opportunityBoard } from '../opportunities.js';
+import { hostGreeting } from '../relationships.js';
 import { avatarOutfitId } from '../avatar-config.js';
 import { mountSequencer } from './sequencer.js';
 import { ringPrompt } from './venue-prompt.js';
@@ -642,9 +643,14 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     hud.showTutorial(`${venue.name} — ${venue.blurb}. Walk to the ring, press E.`, 7);
     const host = roomHost(venue);
     const openNow = isVenueOpen(venue, cityHour);
+    // The host remembers the last night you worked this room: a new name gets
+    // the door list, a trusted one gets the room, a missed booking gets said.
+    const greeting = openNow ? hostGreeting(save, { hostId: host?.id, venueId }) : null;
     hud.showSubtitle(
       openNow ? host.name : venue.name,
-      openNow ? host.barks?.[0] || venue.blurb : `Closed · doors ${venueHoursLabel(venue)}. The floor is dark.`,
+      openNow
+        ? greeting?.line || host.barks?.[0] || venue.blurb
+        : `Closed · doors ${venueHoursLabel(venue)}. The floor is dark.`,
       4.2,
     );
     // A booking turns the doorman into a host: the room already knows the name.
@@ -1153,7 +1159,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       hour: cityHour,
       day: cityDay,
       phone,
-      contacts: contactRecords(),
+      contacts: contactRecords(save),
       quickReplies: QUICK_REPLIES,
       jobs: { shifts: venueJobs(view, cityHour), career: careerCard(save, { hour: cityHour, day: cityDay }), loop: careerLoopView(save, { hour: cityHour, day: cityDay }) },
       opportunities: opportunityBoard(view, { day: cityDay, hour: cityHour }),
