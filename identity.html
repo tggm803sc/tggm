@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>TGG · Player Identity Evidence</title>
+    <style>
+      :root { color-scheme: dark; --ink: #f4efe6; --muted: #9aa3b2; --line: #2a3140; --accent: #7cf6c9; }
+      * { box-sizing: border-box; }
+      body { margin: 0; background: #0a0d12; color: var(--ink); font: 15px/1.5 "Helvetica Neue", Arial, sans-serif; }
+      header { padding: 28px 32px 10px; }
+      h1 { margin: 0 0 6px; font-size: 24px; letter-spacing: .02em; }
+      p { margin: 0; color: var(--muted); }
+      .meta { display: flex; gap: 18px; flex-wrap: wrap; margin-top: 14px; font-size: 13px; }
+      .meta b { color: var(--ink); font-weight: 600; }
+      .views { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; padding: 18px 32px 32px; }
+      figure { margin: 0; background: #10151d; border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
+      figure canvas { display: block; width: 100%; aspect-ratio: 3 / 4; }
+      figcaption { padding: 10px 14px; border-top: 1px solid var(--line); font-size: 13px; color: var(--muted); }
+      figcaption b { color: var(--ink); }
+      .status { padding: 0 32px 20px; font-size: 13px; color: var(--accent); min-height: 24px; }
+      .error { color: #ff8f8f; }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1>Player identity — one asset, three angles</h1>
+      <p>Evidence page for the licensed rigged human used by Avatar Studio, Midtown, Neon Room, The Vault, the van and interiors.</p>
+      <div class="meta" id="meta"></div>
+    </header>
+    <div class="status" id="status">Loading asset…</div>
+    <section class="views" id="views"></section>
+    <p style="padding: 0 32px 32px; font-size: 13px;">
+      Stylised AI-assisted base mesh, not a photogrammetry scan and not photoreal. No facial blendshapes.
+      Walk and run are authored; idle, talk and perform are generated from the first walk pose.
+      Licence, origin and checksum: <code>src/world/assets/characters/identity/</code>.
+    </p>
+    <script type="module" src="/src/world/identity-viewer.js"></script>
+  </body>
+</html>

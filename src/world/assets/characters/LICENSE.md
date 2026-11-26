@@ -70,3 +70,19 @@ credits screen before shipping.
 - The UAL hero (`quaternius-hero.glb`) stays in the repo as the PBR material reference and
   the source of `Dance_Loop`; it is no longer cast on the street, because the free base body
   ships without clothing.
+
+## Player identity (`identity/casual-man-rigged.glb`)
+
+- Asset: Grab3D — *Casual Man* (rigged variant), <https://grab3d.com/models/characters/man/>
+- License: **CC0 1.0 Universal** (public domain dedication) — <https://creativecommons.org/publicdomain/zero/1.0/legalcode>
+- Credit: Grab3D, <https://grab3d.com>. No attribution is required by CC0; this credit is kept for provenance.
+- Origin: AI-assisted. Base mesh and textures generated with Meshy, then cleaned, scaled, textured and checked in Blender. This counts as AI-generated content where a platform requires disclosure.
+- Shipped file: `casual-man-rigged.glb`, 13,051,272 bytes, SHA-256
+  `c41f2bfc62b03a8dd8fbae37d201d4c73bba3806678984c6895f59a7cbf22c4f`.
+  The downloaded licence and manifest are kept beside it as `LICENSE.txt` and `manifest.json`.
+- Contents: one clothed 1.80 m character (bomber jacket, sweater, jeans, sneakers), 167,662 vertices / 244,259 triangles,
+  54-joint Mixamo-style armature, 1K base-colour, normal and metallic-roughness textures, authored `walk` and `run` clips.
+- Runtime additions: `idle`, `talk` and `perform` are generated in `src/world/game/player-identity.js` from the first
+  walk pose. They are not part of the downloaded asset.
+- Not photoreal: stylised proportions and an AI-assisted base mesh; no facial blendshapes or lip sync. The licence permits
+  redistribution and modification; the runtime does not modify the shipped GLB.

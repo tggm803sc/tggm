@@ -31,6 +31,7 @@ export default defineConfig({
         play: 'play.html',
         specialists: 'specialists.html',
         builder: 'builder.html',
+        identity: 'identity.html',
       },
     },
   },

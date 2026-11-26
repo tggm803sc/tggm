@@ -90,6 +90,9 @@ export function defaultAvatarConfig(overrides = {}) {
     // from saves written before the avatar creator existed; `avatarOutfitId`
     // resolves those to the first catalogue outfit.
     castOutfit: CAST_OUTFITS[0],
+    // Which body the world renders. The licensed CC0 rig is the default; the
+    // Studio 2026 procedural body remains the editable fallback.
+    bodySource: 'licensed',
     heightScale: 1,
     buildScale: 1,
     accent: '#7cf6c9',
@@ -110,6 +113,9 @@ export function validateAvatarConfig(avatar) {
   if (!find(APPEARANCE_OPTIONS.outfits, avatar.outfit)) errors.push('Choose an outfit.');
   if (!find(APPEARANCE_OPTIONS.accessories, avatar.accessory)) errors.push('Choose an accessory option.');
   if (avatar.castOutfit != null && !CAST_OUTFITS.includes(avatar.castOutfit)) errors.push('Choose an authored outfit.');
+  if (avatar.bodySource != null && !['licensed', 'procedural'].includes(avatar.bodySource)) {
+    errors.push('Choose a valid body source.');
+  }
   // Studio 2026 fields are optional so pre-2026 saves stay valid; when present
   // they must name a real option rather than silently rendering something else.
   Object.entries(STUDIO_APPEARANCE).forEach(([key, options]) => {
@@ -144,6 +150,7 @@ export function applyAvatarToSave(save, avatar) {
     ...avatar,
     name,
     castOutfit: avatarOutfitId(avatar),
+    bodySource: avatar.bodySource === 'procedural' ? 'procedural' : 'licensed',
   };
   return {
     ok: true,

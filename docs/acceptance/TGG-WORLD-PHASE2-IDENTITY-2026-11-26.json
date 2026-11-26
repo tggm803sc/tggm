@@ -1,0 +1,101 @@
+{
+  "id": "tgg-world-phase2-identity-2026-11-26",
+  "baselineCommit": "5486a6a",
+  "date": "2026-11-26",
+  "objective": "Integrate one properly licensed rigged human identity across Avatar Studio, Midtown, The Neon Room, The Vault, the cargo van and an interior, while preserving the procedural Studio 2026 fallback.",
+  "asset": {
+    "id": "casual-man-cc0",
+    "label": "Casual Man",
+    "source": "https://grab3d.com/models/characters/man/",
+    "file": "src/world/assets/characters/identity/casual-man-rigged.glb",
+    "license": "CC0-1.0",
+    "bytes": 13051272,
+    "sha256": "c41f2bfc62b03a8dd8fbae37d201d4c73bba3806678984c6895f59a7cbf22c4f",
+    "origin": "AI-assisted (Meshy base mesh and textures, cleaned in Blender)",
+    "rigJoints": 54,
+    "triangles": 244259,
+    "authoredClips": ["walk", "run"],
+    "generatedClips": ["idle", "talk", "perform"],
+    "clothed": true,
+    "textured": true,
+    "morphTargets": false
+  },
+  "integration": {
+    "defaultBodySource": "licensed",
+    "proceduralFallback": "Studio 2026 body, synchronously planted while the identity loads and kept if the asset fails",
+    "saveField": "profile.avatar.bodySource",
+    "studioBehaviour": "Licensed identity is the default. Fixed face, hair and outfit controls are disabled; switching to Studio 2026 fallback re-enables them. Height, build, name and animation remain editable.",
+    "worldBehaviour": "spawnPlayer plants the procedural body, streams the licensed clone and swaps it in only after the clone is built. A token prevents a late load from replacing a newer scene."
+  },
+  "browserEvidence": [
+    {
+      "context": "Avatar Studio",
+      "scene": "play.html → phone → Change look",
+      "body": "casual-man-cc0",
+      "status": "licensed",
+      "screenshot": "artifacts/2026/identity-avatar-studio.png",
+      "checks": ["same 1.80 m identity in the studio preview", "licence and 54-joint rig shown", "body-source selector present", "fixed appearance controls disabled", "Studio 2026 fallback switches to the procedural body and re-enables controls"]
+    },
+    {
+      "context": "Midtown / Studio Row",
+      "scene": "scene-district",
+      "body": "casual-man-cc0",
+      "status": "licensed",
+      "screenshot": "artifacts/2026/identity-midtown-2.png",
+      "checks": ["licensed figure rendered on the street", "same jacket, hair and body proportions as the viewer"]
+    },
+    {
+      "context": "The Neon Room",
+      "scene": "scene-venue-neon-room",
+      "body": "casual-man-cc0",
+      "status": "licensed",
+      "screenshot": "artifacts/2026/identity-neon-room-6.png",
+      "checks": ["licensed figure rendered in the venue", "stage ring and midnight-set prompt visible"]
+    },
+    {
+      "context": "The Vault",
+      "scene": "scene-venue-the-vault",
+      "body": "casual-man-cc0",
+      "status": "licensed",
+      "screenshot": "artifacts/2026/identity-vault-3.png",
+      "checks": ["licensed figure rendered in the members club", "pitch-the-room prompt visible"]
+    },
+    {
+      "context": "Studio 808 interior",
+      "scene": "scene-venue-studio-808",
+      "body": "casual-man-cc0",
+      "status": "licensed",
+      "screenshot": "artifacts/2026/identity-studio-808.png",
+      "checks": ["licensed figure rendered at the console", "cut-the-midnight-session prompt visible"]
+    },
+    {
+      "context": "Vehicle",
+      "scene": "scene-district, mode=vehicle",
+      "body": "casual-man-cc0",
+      "status": "licensed",
+      "screenshot": "artifacts/2026/identity-vehicle-mode.png",
+      "checks": ["vehicle mode entered", "same licensed figure rendered beside the cargo van", "get-out prompt visible"]
+    },
+    {
+      "context": "Identity evidence, three angles",
+      "scene": "identity.html",
+      "body": "casual-man-cc0",
+      "status": "licensed",
+      "screenshot": "artifacts/2026/identity-front-side-three-quarter.png",
+      "checks": ["front, side and three-quarter views rendered from one scene and one asset", "height 1.80 m", "licence CC0-1.0", "54-joint rig", "five clips loaded"]
+    }
+  ],
+  "limitations": [
+    "The asset is a stylised AI-assisted base mesh, not a photogrammetry scan and not photoreal.",
+    "No facial blendshapes, lip sync or facial animation are shipped.",
+    "Only walk and run are authored; idle, talk and perform are generated from the first walk pose.",
+    "No authored LOD mesh: mobile profiles carry 244k triangles for the player.",
+    "Browser checks ran in the cloud browser's software renderer (about 1 fps in the instrumented scene); this is not a real Android or PC benchmark.",
+    "The identity streams 13 MB; on a slow connection the procedural body remains visible until the clone is ready."
+  ],
+  "tests": {
+    "suite": "984 pass, 0 fail",
+    "identityTests": "test/player-identity.test.js",
+    "build": "npm run build, exit 0; dist includes casual-man-rigged-*.glb (13 MB)"
+  }
+}

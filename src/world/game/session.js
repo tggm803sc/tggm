@@ -44,6 +44,11 @@ import { DISTRICT_BOUNDS } from '../data/district.js';
 import { animateAvatar, castAvatarConfig, makeAvatar, makeVan } from './meshes.js';
 import { buildStudioCharacter } from './character-2026.js';
 import { createAuthoredFigure, loadAuthoredCharacter } from './characters.js';
+import {
+  PLAYER_IDENTITY,
+  createPlayerIdentityFigure,
+  loadPlayerIdentity,
+} from './player-identity.js';
 import { activeOpportunityAt, availableOpportunityAt, opportunityBoard } from '../opportunities.js';
 import { hostGreeting } from '../relationships.js';
 import { avatarOutfitId } from '../avatar-config.js';
@@ -144,6 +149,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   let playerMesh = null;
   let playerFigure = null;
   let playerFigureToken = 0;
+  let playerIdentityStatus = 'procedural';
+  let playerIdentityError = null;
   let player = { x: 0, z: 0, heading: 0, speed: 0 };
   let vanMesh = null;
   let vanState = createVehicleState();
@@ -266,7 +273,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       // An authored clone shares geometry and materials with its cached
       // resource, so it is removed, never disposed.
       engine.scene.remove(playerFigure.lod);
-      playerFigure.mixer.stopAllAction();
+      playerFigure.dispose?.();
     } else if (playerMesh) {
       engine.scene.remove(playerMesh);
       engine.disposeScene(playerMesh);
@@ -281,13 +288,24 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     figure.lod.scale.set(clamp(config?.buildScale), clamp(config?.heightScale), clamp(config?.buildScale));
   }
 
+  /** One small hero fill, so the face reads when the key light is behind. */
+  function addFaceFill(mesh) {
+    const faceFill = new THREE.PointLight(0xffe4c8, 1.2, 3.2, 2);
+    faceFill.position.set(0, 1.42, -0.62);
+    faceFill.name = 'player-face-fill';
+    mesh.add(faceFill);
+    return faceFill;
+  }
+
   /**
    * Plant the player.
    *
-   * Studio 2026 is the single player identity: the same sculpted figure is
-   * built here, in the avatar creator and in every scene. The authored GLB
-   * outfits stay in the project as NPCs and distant crowd LOD, never as a
-   * second player body.
+   * The licensed Casual Man identity is the single player body in every scene.
+   * A procedural Studio 2026 figure is planted synchronously first, so the
+   * street, venue or van is playable while the 13 MB identity streams in; it
+   * is replaced by the same licensed rig once loaded. If the asset fails, the
+   * procedural figure simply stays — the accepted fallback, never a blank
+   * street.
    */
   function spawnPlayer(config, start = null) {
     const point = start || sceneInfo.spawn;
@@ -295,19 +313,45 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     footYaw = player.heading;
     playerFigure = null;
     playerFigureToken += 1;
+    const token = playerFigureToken;
+    playerIdentityError = null;
+    playerIdentityStatus = config?.bodySource === 'procedural' ? 'procedural' : 'loading';
     playerMesh = buildStudioCharacter(config, { scale: 1 });
     playerMesh.traverse((node) => {
       if (node.isMesh) node.castShadow = !!engine.settings.shadows;
     });
     engine.scene.add(playerMesh);
-    // A small hero fill keeps the custom face readable when the key light is
-    // behind the player (shop windows, dusk, neon). One light, range-limited.
-    const faceFill = new THREE.PointLight(0xffe4c8, 1.2, 3.2, 2);
-    faceFill.position.set(0, 1.42, -0.62);
-    faceFill.name = 'player-face-fill';
-    playerMesh.add(faceFill);
+    addFaceFill(playerMesh);
     playerMesh.position.set(player.x, 0, player.z);
     playerMesh.rotation.y = player.heading;
+
+    if (config?.bodySource === 'procedural') return;
+    loadPlayerIdentity()
+      .then((resource) => {
+        if (destroyed || token !== playerFigureToken || playerFigure) return;
+        const figure = createPlayerIdentityFigure({ resource, role: 'idle' });
+        applyFigureLook(figure, config);
+        figure.lod.traverse((node) => {
+          if (node.isMesh) node.castShadow = !!engine.settings.shadows;
+        });
+        // Swap only after the identity is fully built, so there is never a
+        // frame with no player in it.
+        engine.scene.remove(playerMesh);
+        engine.disposeScene(playerMesh);
+        playerFigure = figure;
+        playerMesh = figure.lod;
+        addFaceFill(playerMesh);
+        playerMesh.position.set(player.x, 0, player.z);
+        playerMesh.rotation.y = player.heading;
+        engine.scene.add(playerMesh);
+        playerIdentityStatus = 'licensed';
+      })
+      .catch((error) => {
+        if (token !== playerFigureToken) return;
+        playerIdentityStatus = 'fallback';
+        playerIdentityError = error?.message || 'identity failed to load';
+        console.warn('[TGG World] licensed identity unavailable; using Studio 2026 fallback', error);
+      });
   }
 
   function makeNpc(data) {
@@ -2878,7 +2922,17 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     },
     /** Which body the player is wearing; the acceptance tests assert this. */
     get playerBody() {
-      return playerFigure?.outfit || 'studio-2026';
+      return playerFigure ? PLAYER_IDENTITY.id : 'studio-2026';
+    },
+    /** Honest identity state for acceptance runs and the settings panel. */
+    get playerIdentity() {
+      return {
+        status: playerIdentityStatus,
+        asset: PLAYER_IDENTITY.id,
+        label: PLAYER_IDENTITY.label,
+        license: PLAYER_IDENTITY.license,
+        error: playerIdentityError,
+      };
     },
     setVehiclePaint(paint) {
       if (!vanMesh?.userData?.paint || !/^#[0-9a-f]{6}$/i.test(paint)) return false;
