@@ -4874,7 +4874,9 @@ body[data-world-display="tv"] .w-hud {
 
 .w-studio-shell {
   width: min(1080px, 100%);
-  max-height: calc(100dvh - 36px);
+  height: min(860px, calc(100dvh - 24px));
+  max-height: calc(100dvh - 24px);
+  overflow: hidden;
   display: grid;
   grid-template-rows: auto minmax(0, 1fr) auto;
   border: 1px solid var(--line-strong);
@@ -4907,7 +4909,7 @@ body[data-world-display="tv"] .w-hud {
 
 .w-studio-preview {
   position: relative;
-  min-height: 380px;
+  min-height: 0;
   background:
     radial-gradient(120% 90% at 50% 18%, rgba(124, 246, 201, 0.12), transparent 60%),
     radial-gradient(90% 70% at 80% 100%, rgba(240, 163, 94, 0.1), transparent 62%),

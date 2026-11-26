@@ -9,6 +9,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { box, material, objectiveRing } from './meshes.js';
 import { buildCrownExterior } from './crown-venue.js';
+import { buildStudioRow2026 } from './street-2026.js';
 import { createCrowd } from './crowd-figures.js';
 import { planEventDressing } from './district-events.js';
 import {
@@ -249,20 +250,6 @@ function streetlight({ x, z, face = 0 }, withLight = false) {
   group.add(arm);
   const head = box(0.7, 0.16, 0.34, new THREE.MeshBasicMaterial({ color: '#fff0d0' }), [2.0, 8.12, 0]);
   group.add(head);
-  // Cheap volumetric cone; it carries the lamp's glow into the rain and fog.
-  const cone = new THREE.Mesh(
-    new THREE.ConeGeometry(2.7, 7.4, 14, 1, true),
-    new THREE.MeshBasicMaterial({
-      color: '#ffd7a2',
-      transparent: true,
-      opacity: 0.045,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-      side: THREE.DoubleSide,
-    }),
-  );
-  cone.position.set(2.0, 4.45, 0);
-  group.add(cone);
   if (withLight) {
     const light = new THREE.PointLight('#ffd7a3', 130, 22, 2);
     light.position.set(2.0, 7.8, 0);
@@ -1424,6 +1411,22 @@ export function buildDistrict({ settings = { propDensity: 1 }, events = [] } = {
   });
   mergeAdditiveGlow(root);
 
+  // Studio Row 2026: the visual acceptance street. Added after the static
+  // batch so its glass, interiors, practicals and animated shop tubes stay
+  // authored objects instead of being folded into one merged mesh.
+  const studioStreet = buildStudioRow2026({
+    settings: {
+      propDensity: density,
+      dynamicLights: settings.dynamicLights ?? 0,
+      anisotropy: settings.anisotropy ?? 4,
+    },
+  });
+  // Batch the street's static dressing (railings, frames, furniture) by
+  // material before it joins the district. Textured roads, glass, signs and
+  // additive pools stay separate, as do the two practicals.
+  mergeStaticProps(studioStreet.group, { chunkSize: 160 });
+  root.add(studioStreet.group);
+
   // THE CROWN is authored after the static merge: its crown fins, marquee bulbs
   // and sweeping searchlights are animated every frame, so they must stay
   // separate meshes rather than disappear into a batch.
@@ -1434,6 +1437,7 @@ export function buildDistrict({ settings = { propDensity: 1 }, events = [] } = {
   const festoonBase = new THREE.Color('#ffd7a2');
   function animate(time, { reducedMotion = false } = {}) {
     if (crown) crown.animate(time, { reducedMotion });
+    if (!reducedMotion) studioStreet.animate(1 / 60);
     const breathe = reducedMotion ? 1 : 0.94 + Math.sin(time * 1.5) * 0.06;
     if (shopfronts.material) shopfronts.material.emissiveIntensity = 0.5 * breathe;
     signs.materials.forEach((mat) => mat.color.setScalar(reducedMotion ? 1 : 0.98 + Math.sin(time * 0.9) * 0.02));
@@ -1518,7 +1522,8 @@ export function buildDistrict({ settings = { propDensity: 1 }, events = [] } = {
 
   return {
     root,
-    colliders: districtColliders(),
+    colliders: [...districtColliders(), ...studioStreet.colliders],
+    street2026: studioStreet,
     roads,
     npcs: DISTRICT_NPCS,
     landmarks: DISTRICT_LANDMARKS,

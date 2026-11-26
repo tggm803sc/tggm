@@ -15,6 +15,67 @@ import { CAST_OUTFITS } from './game/character-catalog.js';
 
 const find = (list, id) => list.find((entry) => entry.id === id) || null;
 
+/**
+ * Studio 2026 face controls. Kept here rather than in the mesh builder so the
+ * save layer, the creator and the city all read one list, and so the character
+ * module can import it without a cycle.
+ */
+export const STUDIO_APPEARANCE = {
+  face: [
+    { id: 'oval', label: 'Oval' },
+    { id: 'angular', label: 'Angular' },
+    { id: 'round', label: 'Round' },
+    { id: 'long', label: 'Long' },
+    { id: 'square', label: 'Square' },
+  ],
+  eyes: [
+    { id: 'brown', label: 'Brown', color: '#4a2c18' },
+    { id: 'hazel', label: 'Hazel', color: '#7a6b32' },
+    { id: 'green', label: 'Green', color: '#3f6b45' },
+    { id: 'blue', label: 'Blue', color: '#5d87a8' },
+    { id: 'grey', label: 'Grey', color: '#7d8b94' },
+  ],
+  brow: [
+    { id: 'straight', label: 'Straight', arch: 0.2, thick: 1 },
+    { id: 'arched', label: 'Arched', arch: 0.62, thick: 0.9 },
+    { id: 'thick', label: 'Thick', arch: 0.24, thick: 1.45 },
+    { id: 'soft', label: 'Soft', arch: 0.16, thick: 0.72 },
+  ],
+  facialHair: [
+    { id: 'clean', label: 'Clean' },
+    { id: 'stubble', label: 'Stubble' },
+    { id: 'beard', label: 'Beard' },
+    { id: 'goatee', label: 'Goatee' },
+  ],
+  skinFinish: [
+    { id: 'matte', label: 'Matte' },
+    { id: 'satin', label: 'Satin' },
+    { id: 'glow', label: 'Glow' },
+  ],
+};
+
+/** Defaults for saves written before Studio 2026 existed. */
+export const STUDIO_DEFAULTS = {
+  face: 'oval',
+  eyes: 'brown',
+  brow: 'straight',
+  facialHair: 'clean',
+  skinFinish: 'satin',
+};
+
+/** Resolve the face controls, tolerating old or partial saves. */
+export function resolveStudioLook(avatar = {}) {
+  const pick = (key) =>
+    (STUDIO_APPEARANCE[key].some((entry) => entry.id === avatar[key]) ? avatar[key] : STUDIO_DEFAULTS[key]);
+  return {
+    face: pick('face'),
+    eyes: pick('eyes'),
+    brow: pick('brow'),
+    facialHair: pick('facialHair'),
+    skinFinish: pick('skinFinish'),
+  };
+}
+
 export function defaultAvatarConfig(overrides = {}) {
   return {
     name: 'Newcomer',
@@ -24,6 +85,7 @@ export function defaultAvatarConfig(overrides = {}) {
     hairColor: 'black',
     outfit: 'street',
     accessory: 'none',
+    ...STUDIO_DEFAULTS,
     // The authored modular outfit the district renders for this player. Absent
     // from saves written before the avatar creator existed; `avatarOutfitId`
     // resolves those to the first catalogue outfit.
@@ -48,6 +110,12 @@ export function validateAvatarConfig(avatar) {
   if (!find(APPEARANCE_OPTIONS.outfits, avatar.outfit)) errors.push('Choose an outfit.');
   if (!find(APPEARANCE_OPTIONS.accessories, avatar.accessory)) errors.push('Choose an accessory option.');
   if (avatar.castOutfit != null && !CAST_OUTFITS.includes(avatar.castOutfit)) errors.push('Choose an authored outfit.');
+  // Studio 2026 fields are optional so pre-2026 saves stay valid; when present
+  // they must name a real option rather than silently rendering something else.
+  Object.entries(STUDIO_APPEARANCE).forEach(([key, options]) => {
+    if (avatar[key] == null) return;
+    if (!find(options, avatar[key])) errors.push(`Choose a valid ${key.replace(/([A-Z])/g, ' $1').toLowerCase()}.`);
+  });
   if (!(Number(avatar.heightScale) >= 0.85 && Number(avatar.heightScale) <= 1.15)) errors.push('Height scale must be 0.85–1.15.');
   if (!(Number(avatar.buildScale) >= 0.85 && Number(avatar.buildScale) <= 1.15)) errors.push('Build scale must be 0.85–1.15.');
   return { ok: errors.length === 0, errors };
@@ -102,6 +170,7 @@ export function resolveAvatarPalette(avatar) {
     hairColor,
     outfit,
     accessory,
+    studio: resolveStudioLook(avatar),
     height: Number(body.height) * (Number(avatar.heightScale) || 1),
     build: Number(body.build) * (Number(avatar.buildScale) || 1),
     accent: avatar.accent || outfit.accent,
@@ -178,3 +247,5 @@ export function careerRank(level) {
 export const CAREER_OPTIONS = CAREERS;
 export const BACKGROUND_OPTIONS = BACKGROUNDS;
 export const APPEARANCE = APPEARANCE_OPTIONS;
+/** The creator and the street share these; a look cannot be saved unseen. */
+export const STUDIO_OPTIONS = STUDIO_APPEARANCE;

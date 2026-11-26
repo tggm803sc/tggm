@@ -5,66 +5,129 @@
  * number: shadows, pixel ratio, draw distance and prop density differ.
  */
 import * as THREE from 'three';
+import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { TIME_OF_DAY, lightingAtHour } from '../lighting.js';
+
+const HDR_ASSET = (file) => new URL(`../assets/2026/${file}`, import.meta.url).href;
+const HDR_SOURCES = {
+  night: HDR_ASSET('sky_night_1k.hdr'),
+  dusk: HDR_ASSET('sky_dusk_1k.hdr'),
+  day: HDR_ASSET('sky_day_1k.hdr'),
+};
 
 export { TIME_OF_DAY };
 
-export const PERFORMANCE_PROFILES = {
-  pc: {
-    id: 'pc',
-    label: 'PC · Cinematic',
+/**
+ * The four shipped quality profiles. Every field here changes real work: pixel
+ * ratio, shadow map resolution, post-processing, bloom strength, environment
+ * resolution, texture anisotropy, draw distance, prop density and practical
+ * light count. The labels are not the feature.
+ */
+export const QUALITY_PROFILES = {
+  'mobile-low': {
+    id: 'mobile-low',
+    label: 'Mobile · Performance',
+    mobile: true,
+    pixelRatio: 1,
+    shadows: false,
+    shadowMapSize: 512,
+    drawDistance: 90,
+    antialias: false,
+    propDensity: 0.45,
+    dynamicLights: 0,
+    frameRate: 30,
+    toneMappingExposure: 1.16,
+    post: false,
+    bloom: 0,
+    bloomRadius: 0.4,
+    reflections: false,
+    anisotropy: 2,
+    environmentSize: 256,
+    shadowRadius: 1,
+  },
+  'mobile-balanced': {
+    id: 'mobile-balanced',
+    label: 'Mobile · Balanced',
+    mobile: true,
+    pixelRatio: 1.5,
+    shadows: true,
+    shadowMapSize: 1024,
+    drawDistance: 125,
+    antialias: false,
+    propDensity: 0.72,
+    dynamicLights: 2,
+    frameRate: 30,
+    toneMappingExposure: 1.2,
+    post: true,
+    bloom: 0.2,
+    bloomRadius: 0.55,
+    reflections: false,
+    anisotropy: 4,
+    environmentSize: 512,
+    shadowRadius: 1.5,
+  },
+  'pc-high': {
+    id: 'pc-high',
+    label: 'PC · High',
     pixelRatio: 2,
     shadows: true,
     shadowMapSize: 2048,
     drawDistance: 220,
     antialias: true,
     propDensity: 1,
-    dynamicLights: 8,
+    dynamicLights: 5,
     frameRate: 60,
     toneMappingExposure: 1.1,
+    post: true,
+    bloom: 0.18,
+    bloomRadius: 0.68,
+    reflections: false,
+    anisotropy: 8,
+    environmentSize: 1024,
+    shadowRadius: 2,
   },
-  mobile: {
-    id: 'mobile',
-    label: 'Mobile · Performance',
-    pixelRatio: 1,
-    shadows: false,
-    shadowMapSize: 1024,
-    drawDistance: 95,
-    antialias: false,
-    propDensity: 0.5,
-    dynamicLights: 0,
-    frameRate: 30,
-    toneMappingExposure: 1.15,
-  },
-  tv: {
-    id: 'tv',
-    label: 'TV / Big Screen',
-    // A 4K panel at DPR 1.5 still renders a crisp large image without asking
-    // the GPU for every native pixel. Adaptive quality can lower it further.
-    pixelRatio: 1.5,
+  'pc-ultra': {
+    id: 'pc-ultra',
+    label: 'PC · Ultra',
+    pixelRatio: 2,
     shadows: true,
-    shadowMapSize: 2048,
-    drawDistance: 260,
+    shadowMapSize: 4096,
+    drawDistance: 300,
     antialias: true,
     propDensity: 1,
     dynamicLights: 8,
     frameRate: 60,
-    toneMappingExposure: 1.08,
-  },
-  performance: {
-    id: 'performance',
-    label: 'Performance',
-    pixelRatio: 1,
-    shadows: false,
-    shadowMapSize: 1024,
-    drawDistance: 120,
-    antialias: false,
-    propDensity: 0.6,
-    dynamicLights: 2,
-    frameRate: 30,
-    toneMappingExposure: 1.12,
+    toneMappingExposure: 1.06,
+    post: true,
+    bloom: 0.3,
+    bloomRadius: 0.78,
+    reflections: true,
+    anisotropy: 16,
+    environmentSize: 1024,
+    shadowRadius: 2.4,
   },
 };
+
+/** Legacy ids remain aliases so old saves and display profiles keep working. */
+export const PERFORMANCE_PROFILES = {
+  ...QUALITY_PROFILES,
+  mobile: { ...QUALITY_PROFILES['mobile-balanced'], id: 'mobile' },
+  pc: { ...QUALITY_PROFILES['pc-high'], id: 'pc' },
+  tv: { ...QUALITY_PROFILES['pc-ultra'], id: 'tv' },
+  performance: { ...QUALITY_PROFILES['mobile-low'], id: 'performance' },
+};
+
+/** Normalise any legacy or new profile id to a shipped quality profile. */
+export function resolveQualityProfile(id) {
+  if (QUALITY_PROFILES[id]) return QUALITY_PROFILES[id];
+  if (id === 'mobile' || id === 'performance' || id === 'auto') return null;
+  if (id === 'pc' || id === 'tv') return PERFORMANCE_PROFILES[id];
+  return QUALITY_PROFILES['pc-high'];
+}
 
 /**
  * Adaptive quality for slow devices. The profile is the ceiling; this lowers
@@ -96,8 +159,11 @@ export function detectProfile() {
 }
 
 export function createEngine({ container, profile = 'auto', onFrame, timeOfDay = 'night' }) {
-  const profileId = profile === 'auto' ? detectProfile() : profile;
-  const settings = PERFORMANCE_PROFILES[profileId] || PERFORMANCE_PROFILES.pc;
+  const requestedProfile = profile === 'auto' ? detectProfile() : profile;
+  const settings = {
+    ...(QUALITY_PROFILES[requestedProfile] || PERFORMANCE_PROFILES[requestedProfile] || QUALITY_PROFILES['pc-high']),
+  };
+  let profileId = settings.id;
   let activeTimeOfDay = TIME_OF_DAY[timeOfDay] ? timeOfDay : 'night';
 
   const renderer = new THREE.WebGLRenderer({
@@ -116,9 +182,72 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
   renderer.toneMappingExposure = settings.toneMappingExposure;
   renderer.shadowMap.enabled = settings.shadows;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  // Count every pass in a frame, not just the last fullscreen blit.
+  renderer.info.autoReset = false;
   renderer.domElement.setAttribute('aria-label', 'TGG World play area');
   renderer.domElement.tabIndex = 0;
   container.appendChild(renderer.domElement);
+
+  // Post-processing is optional per profile. The composer renders the scene to
+  // a half-float target, blooms the neon and tone maps once at the end.
+  let composer = null;
+  let bloomPass = null;
+  let renderPass = null;
+  let outputPass = null;
+  function teardownPost() {
+    composer?.dispose?.();
+    composer = null;
+    bloomPass = null;
+    renderPass = null;
+    outputPass = null;
+  }
+  function setupPost() {
+    if (!settings.post || composer) return;
+    composer = new EffectComposer(renderer);
+    renderPass = new RenderPass(scene, camera);
+    composer.addPass(renderPass);
+    bloomPass = new UnrealBloomPass(
+      new THREE.Vector2(Math.max(1, container.clientWidth), Math.max(1, container.clientHeight)),
+      settings.bloom,
+      settings.bloomRadius,
+      0.82,
+    );
+    composer.addPass(bloomPass);
+    outputPass = new OutputPass();
+    composer.addPass(outputPass);
+    composer.setSize(Math.max(1, container.clientWidth), Math.max(1, container.clientHeight));
+  }
+
+  // Image-based lighting. The HDR is a real Radiance file (Poly Haven CC0), run
+  // through PMREM so rough materials get the right prefiltered mips instead of
+  // reflecting a sharp photograph. It changes with the city clock.
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  const hdrCache = new Map();
+  let hdrTarget = null;
+  let environmentMode = null;
+  let environmentToken = 0;
+  async function applyEnvironment(mode) {
+    const key = HDR_SOURCES[mode] ? mode : 'night';
+    if (environmentMode === key || !settings.environmentSize) return;
+    environmentMode = key;
+    const token = ++environmentToken;
+    try {
+      let source = hdrCache.get(key);
+      if (!source) {
+        source = await new RGBELoader().loadAsync(HDR_SOURCES[key]);
+        hdrCache.set(key, source);
+      }
+      if (token !== environmentToken) return;
+      const next = pmrem.fromEquirectangular(source);
+      hdrTarget?.dispose?.();
+      hdrTarget = next;
+      scene.environment = next.texture;
+      // Ultra boosts the same HDR probes; there is no planar/SSR pass yet.
+      scene.environmentIntensity = settings.reflections ? 1.25 : 1;
+    } catch (error) {
+      console.warn('[world] HDR environment unavailable', key, error);
+    }
+  }
 
   const scene = new THREE.Scene();
   scene.background = new THREE.Color('#0a0f18');
@@ -171,15 +300,17 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
     camera.updateProjectionMatrix();
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, settings.pixelRatio));
     renderer.setSize(width, height);
+    composer?.setSize(width, height);
   }
   const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(resize) : null;
   observer?.observe(container);
   window.addEventListener('orientationchange', resize);
   resize();
+  setupPost();
 
   function applyPreset(preset) {
     activePreset = preset;
-    const lift = settings.id === 'mobile' ? 1.55 : 1;
+    const lift = settings.mobile ? 1.55 : 1;
     hemi.color.set(preset.hemiSky);
     hemi.groundColor.set(preset.hemiGround);
     hemi.intensity = preset.hemiIntensity * lift;
@@ -195,6 +326,7 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
     scene.fog.near = far * 0.38;
     renderer.toneMappingExposure = preset.exposure;
     if (weatherState) applyWeather(weatherState);
+    applyEnvironment(preset.mode || activeTimeOfDay);
   }
 
   /**
@@ -239,22 +371,35 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
 
   function applyProfile(nextProfile) {
     const nextId = nextProfile === 'auto' ? detectProfile() : nextProfile;
-    const next = PERFORMANCE_PROFILES[nextId] || PERFORMANCE_PROFILES.pc;
+    const next = QUALITY_PROFILES[nextId] || PERFORMANCE_PROFILES[nextId] || QUALITY_PROFILES['pc-high'];
     Object.assign(settings, next);
-    activeProfile = nextId;
+    activeProfile = settings.id;
     adaptiveScale = 1;
     slowSamples = 0;
     fastSamples = 0;
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, settings.pixelRatio));
     renderer.shadowMap.enabled = settings.shadows;
     renderer.shadowMap.needsUpdate = true;
+    moon.shadow.mapSize.set(settings.shadowMapSize, settings.shadowMapSize);
+    moon.shadow.radius = settings.shadowRadius;
+    moon.shadow.map?.dispose?.();
+    moon.shadow.map = null;
+    moon.castShadow = settings.shadows;
+    if (!settings.post) teardownPost();
+    else {
+      setupPost();
+      if (bloomPass) {
+        bloomPass.strength = settings.bloom;
+        bloomPass.radius = settings.bloomRadius;
+        bloomPass.enabled = settings.bloom > 0;
+      }
+    }
     applyTimeOfDay(activeTimeOfDay);
     camera.far = settings.drawDistance + 80;
     camera.updateProjectionMatrix();
-    moon.castShadow = settings.shadows;
     resize();
     frameInterval = settings.frameRate >= 60 ? 0 : 1 / settings.frameRate;
-    return { id: nextId, settings };
+    return { id: activeProfile, settings };
   }
 
   let frameAccumulator = 0;
@@ -274,8 +419,10 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
       if (frameAccumulator < frameInterval) return;
       frameAccumulator = 0;
     }
+    renderer.info.reset();
     onFrame?.({ delta, elapsed, camera, renderer, scene, settings });
-    renderer.render(scene, camera);
+    if (composer) composer.render();
+    else renderer.render(scene, camera);
     // Rolling half-second sample on wall-clock timestamps. Using the clamped
     // simulation delta here would hide any frame slower than 50 ms.
     if (!sampleStart) sampleStart = now;
@@ -286,6 +433,9 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
       stats.frameMs = Math.round((sampleSpan / sampleFrames) * 10) / 10;
       stats.drawCalls = renderer.info.render.calls;
       stats.triangles = renderer.info.render.triangles;
+      stats.geometries = renderer.info.memory.geometries;
+      stats.textures = renderer.info.memory.textures;
+      stats.programs = renderer.info.programs?.length || 0;
       sampleFrames = 0;
       sampleStart = now;
       // Two consecutive slow samples lower resolution and draw distance. A
@@ -350,6 +500,45 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
     },
     get adaptiveScale() {
       return adaptiveScale;
+    },
+    /**
+     * Everything the acceptance run needs to prove a profile is real: what was
+     * asked for, what the renderer is doing, and what it measured last window.
+     */
+    get renderInfo() {
+      return {
+        calls: renderer.info.render.calls,
+        triangles: renderer.info.render.triangles,
+        geometries: renderer.info.memory.geometries,
+        textures: renderer.info.memory.textures,
+        programs: renderer.info.programs?.length || 0,
+      };
+    },
+    get graphics() {
+      return {
+        profile: activeProfile,
+        label: settings.label,
+        requested: profile,
+        pixelRatio: renderer.getPixelRatio(),
+        shadows: renderer.shadowMap.enabled,
+        shadowMapSize: settings.shadowMapSize,
+        drawDistance: settings.drawDistance,
+        propDensity: settings.propDensity,
+        dynamicLights: settings.dynamicLights,
+        post: !!composer,
+        bloom: settings.post ? settings.bloom : 0,
+        reflections: settings.reflections ? 'HDR environment maps (boosted)' : 'HDR environment maps',
+        anisotropy: settings.anisotropy,
+        environment: environmentMode,
+        environmentResolution: settings.environmentSize,
+        webgl: renderer.capabilities?.isWebGL2 ? 'WebGL 2' : 'WebGL 1',
+        webgpu: typeof navigator !== 'undefined' && navigator.gpu ? 'API present (WebGL 2 renderer in use)' : 'unavailable',
+        stats: { ...stats },
+        memory: {
+          geometries: renderer.info.memory.geometries,
+          textures: renderer.info.memory.textures,
+        },
+      };
     },
     applyProfile,
     applyTimeOfDay,

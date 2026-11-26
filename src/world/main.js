@@ -774,6 +774,7 @@ function startGame(missionId, options = {}) {
     get project() {
       return RUNTIME.project;
     },
+    graphics: () => RUNTIME.session?.graphics?.() || null,
     startGame,
     showMenu,
     showDashboard,

@@ -42,6 +42,7 @@ import {
 } from '../phone.js';
 import { DISTRICT_BOUNDS } from '../data/district.js';
 import { animateAvatar, castAvatarConfig, makeAvatar, makeVan } from './meshes.js';
+import { buildStudioCharacter } from './character-2026.js';
 import { createAuthoredFigure, loadAuthoredCharacter } from './characters.js';
 import { activeOpportunityAt, availableOpportunityAt, opportunityBoard } from '../opportunities.js';
 import { hostGreeting } from '../relationships.js';
@@ -281,50 +282,32 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   }
 
   /**
-   * Plant the player. The procedural rig appears immediately so there is never
-   * an invisible body, then the authored modular outfit replaces it once its
-   * GLB resolves — the same catalogue the district cast loads.
+   * Plant the player.
+   *
+   * Studio 2026 is the single player identity: the same sculpted figure is
+   * built here, in the avatar creator and in every scene. The authored GLB
+   * outfits stay in the project as NPCs and distant crowd LOD, never as a
+   * second player body.
    */
   function spawnPlayer(config, start = null) {
     const point = start || sceneInfo.spawn;
     player = { x: point.x, z: point.z, heading: point.heading, speed: 0 };
     footYaw = player.heading;
     playerFigure = null;
-    playerMesh = makeAvatar(config, { scale: 1 });
+    playerFigureToken += 1;
+    playerMesh = buildStudioCharacter(config, { scale: 1 });
     playerMesh.traverse((node) => {
-      if (node.isMesh) {
-        node.castShadow = !engine.settings.shadows ? false : true;
-      }
+      if (node.isMesh) node.castShadow = !!engine.settings.shadows;
     });
     engine.scene.add(playerMesh);
+    // A small hero fill keeps the custom face readable when the key light is
+    // behind the player (shop windows, dusk, neon). One light, range-limited.
+    const faceFill = new THREE.PointLight(0xffe4c8, 1.2, 3.2, 2);
+    faceFill.position.set(0, 1.42, -0.62);
+    faceFill.name = 'player-face-fill';
+    playerMesh.add(faceFill);
     playerMesh.position.set(player.x, 0, player.z);
     playerMesh.rotation.y = player.heading;
-
-    const token = ++playerFigureToken;
-    const outfitId = avatarOutfitId(config);
-    loadAuthoredCharacter(outfitId)
-      .then((resource) => {
-        if (token !== playerFigureToken || destroyed || !playerMesh) return;
-        const figure = createAuthoredFigure({
-          resource,
-          x: player.x,
-          z: player.z,
-          heading: player.heading,
-          role: 'idle',
-          proxySeed: 2,
-        });
-        applyFigureLook(figure, config);
-        const previous = playerMesh;
-        engine.scene.remove(previous);
-        engine.disposeScene(previous);
-        engine.scene.add(figure.lod);
-        playerMesh = figure.lod;
-        playerFigure = figure;
-      })
-      .catch((error) => {
-        // The procedural body is already walking; a missing GLB is not fatal.
-        console.warn('[world] authored player outfit unavailable', outfitId, error);
-      });
   }
 
   function makeNpc(data) {
@@ -2805,8 +2788,17 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     tapInteract,
     syncPhone,
     applyProfile(profileId) {
-      engine.applyProfile?.(profileId);
-      hud.showToast(`Graphics profile: ${profileId === 'mobile' ? 'Mobile performance' : profileId === 'pc' ? 'PC cinematic' : profileId === 'tv' ? 'TV cinematic' : profileId === 'performance' ? 'Performance' : 'Auto'}.`, 3);
+      const applied = engine.applyProfile?.(profileId);
+      const g = engine.graphics;
+      hud.showToast(
+        `${g?.label || applied?.settings?.label || 'Auto'} · ${g?.pixelRatio || 1}× · ${g?.shadows ? `${g.shadowMapSize}px shadows` : 'no shadows'} · ${g?.post ? `bloom ${g.bloom}` : 'no post'} · ${g?.drawDistance || 0} m`,
+        4,
+      );
+      return applied;
+    },
+    /** Measured renderer state, used by the graphics acceptance run. */
+    graphics() {
+      return { ...engine.graphics, render: engine.renderInfo };
     },
     applyDisplayProfile(profileId, { silent = false } = {}) {
       const next = normalizeDisplayProfile(profileId);
@@ -2855,6 +2847,24 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     debugDispatch(type, payload = {}) {
       return dispatch({ type, ...payload });
     },
+    /** QA hook: place the player for a framed acceptance run. */
+    debugTeleport(x, z, heading = player?.heading || 0) {
+      if (!playerMesh) return null;
+      player = { ...player, x, z, heading, speed: 0 };
+      footYaw = heading;
+      playerMesh.position.set(x, 0, z);
+      playerMesh.rotation.y = heading;
+      updateCamera(1 / 60, true);
+      return { x, z, heading };
+    },
+    /** QA hook: orbit and zoom the acceptance camera without touching input. */
+    debugCamera({ yaw = orbitYaw, pitch = orbitPitch, distance = cameraDistance } = {}) {
+      orbitYaw = yaw;
+      orbitPitch = pitch;
+      cameraDistance = distance;
+      updateCamera(1 / 60, true);
+      return { yaw: orbitYaw, pitch: orbitPitch, distance: cameraDistance };
+    },
     /** Rebuild the player's look in place, keeping position, heading and mode. */
     setAvatar(avatar) {
       if (!avatar || !playerMesh) return false;
@@ -2864,7 +2874,11 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       return true;
     },
     get playerOutfit() {
-      return playerFigure?.outfit || null;
+      return avatarOutfitId(save?.profile?.avatar);
+    },
+    /** Which body the player is wearing; the acceptance tests assert this. */
+    get playerBody() {
+      return playerFigure?.outfit || 'studio-2026';
     },
     setVehiclePaint(paint) {
       if (!vanMesh?.userData?.paint || !/^#[0-9a-f]{6}$/i.test(paint)) return false;
@@ -2887,16 +2901,6 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       }
       drawMap();
       return { x, z, heading };
-    },
-    debugTeleport(x, z) {
-      player.x = x;
-      player.z = z;
-      if (mode === 'vehicle') {
-        vanState = { ...vanState, x, z, speed: 0 };
-        vanMesh.position.set(x, 0, z);
-      } else {
-        playerMesh.position.set(x, 0, z);
-      }
     },
     debugEnterVehicle() {
       mode = 'vehicle';

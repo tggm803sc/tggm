@@ -492,9 +492,67 @@ export function makeAvatar(avatarConfig, { scale = 1, simple = false } = {}) {
   return group;
 }
 
-export function animateAvatar(avatar, { speed = 0, time = 0, talking = false } = {}) {
+export function animateAvatar(avatar, { speed = 0, time = 0, talking = false, performing = false } = {}) {
   const rig = avatar?.userData?.rig;
   if (!rig) return;
+  // Studio 2026 rig: knees and elbows bend, the chest breathes, the eyelids
+  // blink and the mouth moves when speaking. Still procedural and still cheap;
+  // a player is a single figure, so it can afford joints the crowd cannot.
+  if (rig.studio) {
+    const stride = Math.min(speed / 4.2, 1.35);
+    const pace = time * (5.4 + speed * 1.5);
+    const swing = Math.sin(pace) * 0.55 * stride;
+    rig.legs[0].rotation.x = swing;
+    rig.legs[1].rotation.x = -swing;
+    if (rig.knees?.[0]) {
+      rig.knees[0].rotation.x = Math.max(0, -swing) * 0.9 + 0.04;
+      rig.knees[1].rotation.x = Math.max(0, swing) * 0.9 + 0.04;
+    }
+    if (performing) {
+      const beat = time * 3.1;
+      rig.arms[0].rotation.set(-0.6 + Math.sin(beat) * 0.7, 0, -0.55 - Math.cos(beat) * 0.25);
+      rig.arms[1].rotation.set(-0.4 + Math.cos(beat * 1.1) * 0.6, 0, 0.5 + Math.sin(beat) * 0.2);
+      if (rig.elbows?.[0]) {
+        rig.elbows[0].rotation.x = 0.9 + Math.sin(beat * 2) * 0.4;
+        rig.elbows[1].rotation.x = 0.8 + Math.cos(beat * 2) * 0.35;
+      }
+      rig.root.position.y = Math.abs(Math.sin(beat * 2)) * 0.02;
+    } else {
+      rig.arms[0].rotation.x = -swing * 0.78;
+      rig.arms[1].rotation.x = swing * 0.78;
+      rig.arms[0].rotation.z = -0.05 + Math.sin(time * 1.1) * 0.015;
+      rig.arms[1].rotation.z = 0.05 - Math.sin(time * 1.1) * 0.015;
+      if (rig.elbows?.[0]) {
+        rig.elbows[0].rotation.x = 0.12 + Math.max(0, swing) * 0.5;
+        rig.elbows[1].rotation.x = 0.12 + Math.max(0, -swing) * 0.5;
+      }
+      rig.root.position.y = Math.abs(Math.sin(pace)) * 0.035 * stride + (talking ? Math.sin(time * 2.4) * 0.004 : 0);
+    }
+    // Breathing: the ribcage expands, it does not scale the whole body.
+    if (rig.torso) {
+      const breath = 1 + Math.sin(time * 1.7) * 0.012;
+      rig.torso.scale.x = breath;
+      rig.torso.scale.y = 1 + Math.sin(time * 1.7) * 0.008;
+    }
+    rig.headGroup.rotation.y = talking ? Math.sin(time * 5.5) * 0.06 : Math.sin(time * 0.37) * 0.09;
+    rig.headGroup.rotation.x = talking ? Math.sin(time * 3.1) * 0.02 : Math.sin(time * 0.23) * 0.02;
+    // Blink every ~4.6 s, with a fast close and slower open.
+    const blinkPhase = time % 4.6;
+    const blink = blinkPhase > 4.38 ? Math.min(1, (blinkPhase - 4.38) / 0.09) * (1 - Math.max(0, (blinkPhase - 4.47) / 0.13)) : 0;
+    rig.studio.eyes?.forEach((eye) => {
+      const lids = eye.userData?.lids;
+      if (!lids) return;
+      lids.upper.rotation.x = -0.34 + blink * 0.85;
+      lids.lower.rotation.x = 0.22 - blink * 0.22;
+    });
+    if (talking && rig.studio.mouth) {
+      const jaw = Math.abs(Math.sin(time * 8.2)) * 0.007;
+      const restY = rig.studio.mouth.lowerLip.userData.restY ?? -0.03;
+      rig.studio.mouth.lowerLip.position.y = restY - jaw;
+      rig.studio.mouth.mouthLine.scale.y = 1 + jaw * 40;
+    }
+    return;
+  }
   if (rig.simple) {
     const stride = Math.min(speed / 4.2, 1.3);
     rig.root.position.y = Math.abs(Math.sin(time * (6 + speed * 1.4))) * 0.05 * stride;

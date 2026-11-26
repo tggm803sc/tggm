@@ -1231,9 +1231,11 @@ function renderSettings({ data, act }) {
       h(
         'select',
         { class: 'w-select', onchange: (event) => act('setting', { key: 'profile', value: event.target.value }) },
-        h('option', { value: 'auto', selected: settings.profile === 'auto' }, 'Auto'),
-        h('option', { value: 'pc', selected: settings.profile === 'pc' }, 'PC · Cinematic'),
-        h('option', { value: 'mobile', selected: settings.profile === 'mobile' }, 'Mobile · Performance'),
+        h('option', { value: 'auto', selected: !settings.profile || settings.profile === 'auto' }, 'Auto (this device)'),
+        h('option', { value: 'mobile-low', selected: settings.profile === 'mobile-low' }, 'Mobile · Performance'),
+        h('option', { value: 'mobile-balanced', selected: settings.profile === 'mobile-balanced' }, 'Mobile · Balanced'),
+        h('option', { value: 'pc-high', selected: settings.profile === 'pc-high' }, 'PC · High'),
+        h('option', { value: 'pc-ultra', selected: settings.profile === 'pc-ultra' }, 'PC · Ultra'),
       ),
     ),
     row(
