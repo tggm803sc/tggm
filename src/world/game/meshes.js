@@ -101,17 +101,22 @@ export function makeVan() {
   group.name = 'cargo-van';
   const paint = material('#e6e2d6', { roughness: 0.45, metalness: 0.25 });
   const dark = material('#191d24', { roughness: 0.6 });
-  const seatMat = material('#27231f', { roughness: 0.9 });
+  const trim = material('#343941', { roughness: 0.65, metalness: 0.18 });
+  const interior = material('#20242b', { roughness: 0.92, metalness: 0.04 });
+  const dashMat = material('#161a20', { roughness: 0.74, metalness: 0.08 });
+  const metal = material('#727b85', { roughness: 0.32, metalness: 0.72 });
+  const seatMat = material('#2a2520', { roughness: 0.94 });
   const glass = new THREE.MeshStandardMaterial({
     color: '#9fc3d6',
-    roughness: 0.1,
-    metalness: 0.4,
+    roughness: 0.08,
+    metalness: 0.45,
     transparent: true,
-    opacity: 0.2,
+    opacity: 0.18,
     depthWrite: false,
   });
   const windshieldGlass = glass.clone();
-  windshieldGlass.opacity = 0.5;
+  windshieldGlass.opacity = 0.46;
+  const mirrorGlass = new THREE.MeshStandardMaterial({ color: '#9dc4d8', roughness: 0.06, metalness: 0.82 });
 
   // The cargo shell is solid; the cab is built from a floor, roof, pillars and
   // thin glazing so a seated driver is actually visible inside it. A single
@@ -132,23 +137,102 @@ export function makeVan() {
     group.add(box(0.1, 0.06, 1.3, dark, [x, 1.12, 1.58]));
     group.add(box(0.12, 0.04, 0.3, dark, [x * 1.02, 1.32, 1.02]));
   });
-  group.add(box(1.95, 0.22, 0.42, dark, [0, 1.12, 2.02]));
-  const steering = new THREE.Mesh(new THREE.TorusGeometry(0.17, 0.03, 10, 24), dark);
-  steering.position.set(-0.55, 1.34, 1.83);
-  steering.rotation.x = -0.25;
-  group.add(steering);
+
+  // Cab floor, door cards and the driver's side step. These are visible in the
+  // driver-side and cockpit cameras; they are not a second exterior body.
+  group.add(box(2.02, 0.1, 1.48, interior, [0, 0.38, 1.62]));
+  [-1.145, 1.145].forEach((x) => {
+    group.add(box(0.06, 0.82, 1.2, interior, [x, 1.08, 1.48]));
+    group.add(box(0.07, 0.07, 0.32, metal, [x * 0.98, 1.37, 1.22]));
+    group.add(box(0.02, 0.34, 0.56, dark, [x * 1.03, 0.54, 1.58]));
+  });
+
+  // Dashboard: a full-width top, driver binnacle, touchscreen and HVAC vents.
+  const dashboard = new THREE.Group();
+  dashboard.name = 'van-dashboard';
+  dashboard.add(box(2.04, 0.17, 0.5, dashMat, [0, 1.22, 1.97]));
+  dashboard.add(box(1.98, 0.34, 0.27, dashMat, [0, 0.98, 2.08]));
+  dashboard.add(box(0.48, 0.2, 0.1, dashMat, [-0.55, 1.24, 1.77]));
+  const gaugeFace = new THREE.MeshStandardMaterial({ color: '#101820', emissive: '#4b8a9b', emissiveIntensity: 0.25, roughness: 0.4 });
+  [-0.72, -0.38].forEach((x) => {
+    const gauge = new THREE.Mesh(new THREE.CircleGeometry(0.1, 20), gaugeFace);
+    gauge.position.set(x, 1.24, 1.715);
+    gauge.rotation.y = Math.PI;
+    dashboard.add(gauge);
+  });
+  const screen = box(0.34, 0.24, 0.035, new THREE.MeshStandardMaterial({ color: '#162a2c', emissive: '#2b7977', emissiveIntensity: 0.3, roughness: 0.35 }), [0.04, 1.1, 1.79]);
+  dashboard.add(screen);
+  [-0.95, 0.95].forEach((x) => dashboard.add(box(0.16, 0.075, 0.03, metal, [x, 1.05, 1.76])));
+  group.add(dashboard);
+
+  // Steering wheel and column. The wheel is a separate group so the drive
+  // animation can turn it with the real steering input.
+  const steeringWheel = new THREE.Group();
+  steeringWheel.name = 'van-steering-wheel';
+  steeringWheel.position.set(-0.55, 1.31, 1.78);
+  steeringWheel.rotation.x = -0.25;
+  const rim = new THREE.Mesh(new THREE.TorusGeometry(0.19, 0.028, 10, 28), dark);
+  steeringWheel.add(rim);
+  steeringWheel.add(box(0.3, 0.035, 0.035, metal, [0, 0, 0]));
+  steeringWheel.add(box(0.035, 0.3, 0.035, metal, [0, 0, 0]));
+  steeringWheel.add(box(0.1, 0.09, 0.05, trim, [0, 0, 0.02]));
+  // First-person hands. The body is hidden in cockpit so the eye does not sit
+  // inside a head; these hands keep the wheel grip readable and turn with it.
+  const cockpitHands = new THREE.Group();
+  cockpitHands.name = 'van-cockpit-hands';
+  cockpitHands.visible = false;
+  const handSkin = material('#c98f70', { roughness: 0.78 });
+  const sleeveMat = material('#252a35', { roughness: 0.9 });
+  [-1, 1].forEach((side) => {
+    const hand = new THREE.Mesh(new THREE.SphereGeometry(0.055, 10, 8), handSkin);
+    hand.scale.set(1.05, 0.9, 0.78);
+    hand.position.set(side * 0.13, 0.02, 0.075);
+    cockpitHands.add(hand);
+    const forearm = new THREE.Mesh(new THREE.CapsuleGeometry(0.04, 0.32, 6, 8), sleeveMat);
+    forearm.rotation.z = side * 0.66;
+    forearm.position.set(side * 0.22, -0.17, -0.03);
+    cockpitHands.add(forearm);
+  });
+  steeringWheel.add(cockpitHands);
+  group.add(steeringWheel);
   const column = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.4, 10), dark);
   column.rotation.x = Math.PI / 2 - 0.25;
-  column.position.set(-0.55, 1.27, 1.98);
+  column.position.set(-0.55, 1.25, 1.96);
   group.add(column);
+
+  // Driver and passenger seats with headrests.
   [-0.55, 0.55].forEach((x) => {
     group.add(box(0.56, 0.14, 0.56, seatMat, [x, 1.02, 1.18]));
     group.add(box(0.56, 0.62, 0.12, seatMat, [x, 1.34, 0.93]));
+    group.add(box(0.28, 0.16, 0.08, seatMat, [x, 1.72, 0.89]));
+    group.add(box(0.04, 0.26, 0.04, metal, [x, 1.56, 0.9]));
   });
-  [-1.25, 1.25].forEach((x) => {
-    group.add(box(0.18, 0.2, 0.08, dark, [x, 1.62, 2.06]));
-    group.add(box(0.18, 0.04, 0.04, dark, [x * 0.96, 1.62, 2.14]));
+
+  // Centre console, gear lever and pedals.
+  group.add(box(0.34, 0.38, 0.92, dashMat, [0.1, 0.72, 1.52]));
+  const gearLever = new THREE.Group();
+  gearLever.name = 'van-gear-lever';
+  gearLever.position.set(0.1, 0.92, 1.48);
+  gearLever.add(new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.022, 0.26, 8), metal));
+  const gearKnob = new THREE.Mesh(new THREE.SphereGeometry(0.045, 10, 8), dark);
+  gearKnob.position.y = 0.14;
+  gearLever.add(gearKnob);
+  group.add(gearLever);
+  const accelerator = box(0.16, 0.2, 0.04, trim, [-0.36, 0.47, 2.02]);
+  const brakePedal = box(0.19, 0.14, 0.04, metal, [-0.62, 0.47, 2.02]);
+  accelerator.rotation.x = -0.18;
+  brakePedal.rotation.x = -0.18;
+  group.add(accelerator, brakePedal);
+
+  // Wing mirrors and an interior mirror.
+  [-1.2, 1.2].forEach((x) => {
+    group.add(box(0.16, 0.035, 0.035, metal, [x * 0.94, 1.47, 2.03]));
+    const mirror = box(0.18, 0.14, 0.05, mirrorGlass, [x, 1.48, 2.1]);
+    group.add(mirror);
   });
+  const rearview = box(0.6, 0.11, 0.04, mirrorGlass, [0, 2.02, 1.98]);
+  group.add(rearview);
+  group.add(box(0.04, 0.12, 0.04, dark, [0, 2.1, 1.97]));
 
   const bumper = box(2.4, 0.32, 0.32, dark, [0, 0.52, 2.5]);
   group.add(bumper);
@@ -168,14 +252,19 @@ export function makeVan() {
     wheel.position.set(x, y, z);
     group.add(wheel);
   });
-  // Headlights and tail lights
+  // Headlights and tail lights. The tail material is shared by both lamps and
+  // brightened by animateVan when the brake is held.
   const headMat = new THREE.MeshBasicMaterial({ color: '#ffe3b0' });
   const tailMat = new THREE.MeshBasicMaterial({ color: '#d8453a' });
+  const headlightLamps = [];
+  const brakeLights = [];
   [0.78, -0.78].forEach((x) => {
     const lamp = box(0.38, 0.24, 0.1, headMat, [x, 0.94, 2.48]);
     group.add(lamp);
+    headlightLamps.push(lamp);
     const tail = box(0.32, 0.2, 0.08, tailMat, [x * 1.1, 0.72, -2.48]);
     group.add(tail);
+    brakeLights.push(tail);
   });
   const headlight = new THREE.SpotLight('#ffe7c2', 0, 55, Math.PI / 5.2, 0.5, 1.7);
   headlight.position.set(0, 1.4, 2.4);
@@ -196,7 +285,31 @@ export function makeVan() {
   group.userData.body = cargo;
   group.userData.driverSeat = VAN_DRIVER_SEAT;
   group.userData.paint = paint;
+  group.userData.dashboard = dashboard;
+  group.userData.controls = { steeringWheel, gearLever, accelerator, brakePedal };
+  group.userData.cockpitHands = cockpitHands;
+  group.userData.lights = { headlight, headlightLamps, brakeLights, brakeMaterial: tailMat };
   return group;
+}
+
+/**
+ * Animate the physical controls from the same state that moves the van. This is
+ * deliberately a small presentation layer: no geometry, materials or event
+ * listeners are created per frame.
+ */
+export function animateVanControls(van, { steer = 0, throttle = 0, brake = 0, speed = 0 } = {}) {
+  const controls = van?.userData?.controls;
+  if (!controls) return false;
+  const clampedSteer = Math.max(-1, Math.min(1, Number(steer) || 0));
+  controls.steeringWheel.rotation.z = clampedSteer * 0.72;
+  controls.accelerator.rotation.x = -0.18 - Math.max(0, Math.min(1, Number(throttle) || 0)) * 0.18;
+  controls.brakePedal.rotation.x = -0.18 - Math.max(0, Math.min(1, Number(brake) || 0)) * 0.16;
+  // The lever sits forward in drive, back in reverse; it does not animate while
+  // coasting at a steady speed.
+  controls.gearLever.rotation.z = Number(speed) < -0.2 ? -0.28 : 0.14;
+  const brakeMaterial = van.userData.lights?.brakeMaterial;
+  if (brakeMaterial) brakeMaterial.color.set(Number(brake) > 0.05 ? '#ff7b6d' : '#d8453a');
+  return true;
 }
 
 export function makeCrate({ label = '808' } = {}) {

@@ -41,10 +41,12 @@ import {
   venueJobs,
 } from '../phone.js';
 import { DISTRICT_BOUNDS } from '../data/district.js';
-import { VAN_DRIVER_SEAT, animateAvatar, castAvatarConfig, makeAvatar, makeVan } from './meshes.js';
+import { VAN_DRIVER_SEAT, animateAvatar, animateVanControls, castAvatarConfig, makeAvatar, makeVan } from './meshes.js';
 import { buildStudioCharacter, updateStudioFace } from './character-2026.js';
 import { createAuthoredFigure, loadAuthoredCharacter } from './characters.js';
 import { loadIdentityFigure, resolvePlayerIdentity } from './identity-library.js';
+import { createDrivingAnimator } from './driving-animation.js';
+import { VEHICLE_CAMERA_MODES, vehicleCameraMode, vehicleCameraPose, resolveCameraCollision } from './vehicle-camera.js';
 import { activeOpportunityAt, availableOpportunityAt, opportunityBoard } from '../opportunities.js';
 import { hostGreeting } from '../relationships.js';
 import { avatarOutfitId } from '../avatar-config.js';
@@ -166,6 +168,12 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   let cameraDistance = 5.4;
   let cameraPosition = new THREE.Vector3(0, 4, 8);
   let cameraTarget = new THREE.Vector3(0, 1.2, 0);
+  let vehicleCamera = 'chase';
+  let cameraTransition = 1;
+  let cameraCollision = null;
+  let cameraFovOverride = null;
+  let drivingAnimator = null;
+  let seatEntry = null;
   let keys = new Set();
   let elapsed = 0;
   let missionElapsed = 0;
@@ -270,12 +278,21 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       engine.disposeScene(vanMesh);
     }
     vanMesh = null;
+    vehicleCamera = 'chase';
+    cameraTransition = 0;
+    cameraCollision = null;
+    applyCameraFov(null);
+    applyCameraNear();
+    hud.setVehicleCamera?.({ active: false, mode: 'chase', label: 'Chase', short: 'CHASE' });
   }
 
   /** Remove the player's current body without touching shared authored assets. */
   function releasePlayerMesh() {
     playerFigureToken += 1;
     playerSeated = false;
+    drivingAnimator?.reset();
+    drivingAnimator = null;
+    seatEntry = null;
     if (playerFigure) {
       // An authored clone shares geometry and materials with its cached
       // resource, so it is removed, never disposed.
@@ -310,6 +327,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     if (playerFigure) {
       if (playerFigure.role !== 'sit') playerFigure.setRole('sit', { fade: 0.18 });
       playerFigure.mixer.update(0);
+      drivingAnimator?.reset();
+      drivingAnimator = createDrivingAnimator({ figure: playerFigure });
       return true;
     }
     // The procedural fallback has no authored seated clip, so bend its simple
@@ -318,12 +337,17 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     const rig = playerMesh.userData?.rig;
     rig?.legs?.forEach((leg) => { leg.rotation.x = -Math.PI / 2; });
     rig?.knees?.forEach((knee) => { knee.rotation.x = Math.PI / 2; });
+    drivingAnimator?.reset();
+    drivingAnimator = createDrivingAnimator({ mesh: playerMesh });
     return true;
   }
 
   /** Detach the body from the van and put it back on the street. */
   function standPlayer() {
     if (!playerMesh) return false;
+    drivingAnimator?.reset();
+    drivingAnimator = null;
+    seatEntry = null;
     playerSeated = false;
     engine.scene.add(playerMesh);
     playerMesh.position.set(player.x, 0, player.z);
@@ -530,6 +554,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     tutorialStage = 0;
     vanDistance = 0;
     mode = 'foot';
+    vehicleCamera = 'chase';
+    cameraTransition = 0;
+    cameraCollision = null;
     lightingAccumulator = 0;
     // Weather follows the same saved clock. Resolve it before the sky is drawn
     // so the first frame already agrees with the forecast.
@@ -1847,6 +1874,11 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       event.preventDefault();
       return;
     }
+    if (down && (code === 'c' || code === 'C' || code === 'v' || code === 'V') && mode === 'vehicle') {
+      cycleVehicleCamera();
+      event.preventDefault();
+      return;
+    }
     if (down && (code === 'p' || code === 'P' || code === 'Tab')) {
       if (sequencerOpen || hud.dialogueOpen || hud.state.completeOpen) return;
       hud.togglePhone();
@@ -2082,8 +2114,45 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     vanState = bounded;
     vanMesh.position.set(vanState.x, 0, vanState.z);
     vanMesh.rotation.y = vanState.heading;
+
+    // The driving layer runs after the mixer's seated sample and before the
+    // next render. It turns the wheel, moves the feet, reaches for the wheel and
+    // glances at the mirrors; animateVanControls owns the physical controls.
+    let entryBlend = 1;
+    if (seatEntry && playerMesh) {
+      seatEntry.elapsed += delta;
+      const raw = Math.min(1, seatEntry.elapsed / seatEntry.duration);
+      const eased = raw * raw * (3 - 2 * raw);
+      playerMesh.position.set(
+        seatEntry.from.x + (seatEntry.to.x - seatEntry.from.x) * eased,
+        seatEntry.from.y + (seatEntry.to.y - seatEntry.from.y) * eased,
+        seatEntry.from.z + (seatEntry.to.z - seatEntry.from.z) * eased,
+      );
+      playerMesh.rotation.y = -0.55 * (1 - eased);
+      entryBlend = eased;
+      if (raw >= 1) {
+        playerMesh.position.set(seatEntry.to.x, seatEntry.to.y, seatEntry.to.z);
+        playerMesh.rotation.set(0, 0, 0);
+        seatEntry = null;
+      }
+    }
+    const brakeAmount = handbrake ? 1 : 0;
+    drivingAnimator?.update({
+      steer: vanState.steer / 0.6,
+      throttle: Math.max(0, input.y),
+      brake: brakeAmount,
+      speed: vanState.speed,
+      time: elapsed,
+      entry: entryBlend,
+    });
+    animateVanControls(vanMesh, {
+      steer: vanState.steer / 0.6,
+      throttle: Math.max(0, input.y),
+      brake: brakeAmount,
+      speed: vanState.speed,
+    });
     const headlight = vanMesh.userData.headlight;
-    if (headlight) headlight.intensity = engine.settings.shadows ? 900 : 450;
+    if (headlight) headlight.intensity = engine.settings.shadows ? (brakeAmount > 0.05 ? 1200 : 900) : 450;
     audio.engineSpeed(vanState.speed, true);
     // Bank the tank in 20 m steps instead of persisting every frame.
     if (vanDistance >= 20) {
@@ -2099,29 +2168,125 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
 
   // --------------------------------------------------------------- camera ---
 
+  function vehicleCameraInfo() {
+    const selected = vehicleCameraMode(vehicleCamera);
+    return {
+      mode: selected.id,
+      label: selected.label,
+      short: selected.short,
+      active: mode === 'vehicle',
+      transition: Number(cameraTransition.toFixed(2)),
+      collision: cameraCollision,
+    };
+  }
+
+  function applyCameraFov(fov) {
+    if (!engine.camera) return;
+    if (fov == null) {
+      if (cameraFovOverride == null) return;
+      cameraFovOverride = null;
+      engine.camera.fov = 58;
+      engine.camera.updateProjectionMatrix();
+      return;
+    }
+    cameraFovOverride = fov;
+    if (engine.camera.fov !== fov) {
+      engine.camera.fov = fov;
+      engine.camera.updateProjectionMatrix();
+    }
+  }
+
+  function applyCameraNear() {
+    if (!engine.camera) return;
+    const near = mode === 'vehicle' && vehicleCamera === 'cockpit' ? 0.03 : 0.1;
+    if (engine.camera.near !== near) {
+      engine.camera.near = near;
+      engine.camera.updateProjectionMatrix();
+    }
+  }
+
+  /** Choose a vehicle camera and announce it once; C / the touch CAM button cycle. */
+  function setVehicleCamera(id, { announce = true } = {}) {
+    const selected = vehicleCameraMode(id);
+    vehicleCamera = selected.id;
+    cameraTransition = 0;
+    applyCameraNear();
+    if (playerMesh) playerMesh.visible = !(mode === 'vehicle' && vehicleCamera === 'cockpit');
+    if (vanMesh?.userData?.cockpitHands) vanMesh.userData.cockpitHands.visible = mode === 'vehicle' && vehicleCamera === 'cockpit';
+    hud.setVehicleCamera?.({
+      active: mode === 'vehicle',
+      mode: selected.id,
+      label: selected.label,
+      short: selected.short,
+    });
+    if (announce && mode === 'vehicle') {
+      hud.showToast?.(`${selected.label} camera · C / CAM to change`, 2.2);
+    }
+    return vehicleCameraInfo();
+  }
+
+  function cycleVehicleCamera() {
+    const index = VEHICLE_CAMERA_MODES.findIndex((entry) => entry.id === vehicleCamera);
+    const next = VEHICLE_CAMERA_MODES[(index + 1) % VEHICLE_CAMERA_MODES.length];
+    return setVehicleCamera(next.id);
+  }
+
   function updateCamera(delta, immediate = false) {
+    if (mode === 'vehicle') {
+      const pose = vehicleCameraPose({
+        mode: vehicleCamera,
+        van: vanState,
+        time: elapsed,
+        orbitYaw,
+        orbitPitch,
+        distance: cameraDistance,
+        reducedMotion,
+      });
+      const resolved = resolveCameraCollision(pose.target, pose.position, sceneInfo?.colliders || []);
+      cameraCollision = {
+        collided: resolved.collided,
+        fraction: Number(resolved.fraction.toFixed(2)),
+      };
+      const targetPoint = pose.target.clone();
+      const desired = new THREE.Vector3(resolved.x, resolved.y, resolved.z);
+      applyCameraFov(pose.fov);
+      applyCameraNear();
+      if (playerMesh) playerMesh.visible = !pose.hideBody;
+      if (vanMesh?.userData?.cockpitHands) vanMesh.userData.cockpitHands.visible = pose.hideBody;
+      const smooth = immediate ? 1 : Math.min(1, delta * (pose.hideBody ? 16 : 7));
+      cameraTransition = immediate ? 1 : Math.min(1, cameraTransition + delta * 2.4);
+      cameraPosition.lerp(desired, smooth);
+      cameraTarget.lerp(targetPoint, Math.min(1, delta * 10));
+      if (immediate) {
+        cameraPosition.copy(desired);
+        cameraTarget.copy(targetPoint);
+      }
+      engine.camera.position.copy(cameraPosition);
+      engine.camera.lookAt(cameraTarget);
+      return;
+    }
+
+    cameraCollision = null;
+    applyCameraFov(null);
+    applyCameraNear();
+    if (playerMesh) playerMesh.visible = true;
+    if (vanMesh?.userData?.cockpitHands) vanMesh.userData.cockpitHands.visible = false;
     const heading = cameraHeading();
-    const isVehicle = mode === 'vehicle';
-    const targetPoint = new THREE.Vector3(
-      isVehicle ? vanState.x : player.x,
-      isVehicle ? 1.5 : 1.25,
-      isVehicle ? vanState.z : player.z,
-    );
+    const targetPoint = new THREE.Vector3(player.x, 1.25, player.z);
     // Dragging down raises the camera and, past the default framing, lifts the
     // look target too. On foot that is how the player reads the upper facades
     // and the Crown's crown; at the default pitch the view is unchanged.
-    const lookLift = Math.max(0, orbitPitch - 0.22) * (isVehicle ? 10 : 12);
+    const lookLift = Math.max(0, orbitPitch - 0.22) * 12;
     targetPoint.y += lookLift;
-    const distance = isVehicle ? cameraDistance + 2.4 : cameraDistance;
-    const height = (isVehicle ? 3.2 : 2.1) + orbitPitch * (isVehicle ? 6 : 4.4);
+    const distance = cameraDistance;
+    const height = 2.1 + orbitPitch * 4.4;
     const desired = new THREE.Vector3(
       targetPoint.x - Math.sin(heading) * distance,
       targetPoint.y + height,
       targetPoint.z - Math.cos(heading) * distance,
     );
-    const baseY = isVehicle ? 0 : 0;
-    desired.y = Math.max(0.8, Math.min(desired.y, (isVehicle ? 14 : 9) + baseY));
-    const smooth = immediate ? 1 : Math.min(1, delta * (isVehicle ? 5 : 7));
+    desired.y = Math.max(0.8, Math.min(desired.y, 9));
+    const smooth = immediate ? 1 : Math.min(1, delta * 7);
     cameraPosition.lerp(desired, smooth);
     cameraTarget.lerp(targetPoint, Math.min(1, delta * 9));
     if (immediate) {
@@ -2304,6 +2469,20 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     audio.startEngine();
     syncPlayerToVan();
     seatPlayerInVan();
+    setVehicleCamera('chase', { announce: false });
+    // A short slide from the open driver door into the seat. It is parented to
+    // the van, so the entry continues to follow the vehicle if it is nudged.
+    seatEntry = {
+      elapsed: 0,
+      duration: 0.42,
+      from: { x: -2.15, y: VAN_DRIVER_SEAT.y, z: VAN_DRIVER_SEAT.z },
+      to: { x: VAN_DRIVER_SEAT.x, y: VAN_DRIVER_SEAT.y, z: VAN_DRIVER_SEAT.z },
+    };
+    if (playerMesh) {
+      playerMesh.position.set(seatEntry.from.x, seatEntry.from.y, seatEntry.from.z);
+      playerMesh.rotation.set(0, -0.55, 0);
+    }
+    hud.showToast?.('Vehicle camera · CHASE · C / CAM to change', 2.4);
     return true;
   }
 
@@ -2312,6 +2491,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     audio.door();
     audio.stopEngine();
     cameraDistance = defaultFraming(sceneForMission(currentMissionId)).distance;
+    setVehicleCamera('chase', { announce: false });
     // Step out on the kerb side, then resolve against the nearest wall.
     const exitX = vanState.x - Math.cos(vanState.heading) * 2.6;
     const exitZ = vanState.z + Math.sin(vanState.heading) * 2.6;
@@ -2319,6 +2499,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     footYaw = vanState.heading;
     player = { ...player, x: resolved.x, z: resolved.z, heading: vanState.heading, speed: 0 };
     standPlayer();
+    if (playerMesh) playerMesh.visible = true;
   }
 
   function syncPlayerToVan() {
@@ -2378,7 +2559,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     if (step === 'get-in-van') {
       if (mode === 'vehicle') {
         dispatch({ type: 'enter-vehicle' });
-        hud.showTutorial('W/S or ↑/↓ drive · A/D steer · Space brake · E to get out', 7);
+        hud.showTutorial('W/S or ↑/↓ drive · A/D steer · Space brake · C camera · E to get out', 7);
         return;
       }
       if (distance(player, vanState) <= 4.6) {
@@ -3038,7 +3219,29 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     },
     debugEnterVehicle() {
       enterVehicle();
-      return { mode, body: playerFigure ? playerIdentity.id : 'studio-2026', seated: playerSeated, role: playerFigure?.role || null };
+      return {
+        mode,
+        body: playerFigure ? playerIdentity.id : 'studio-2026',
+        seated: playerSeated,
+        role: playerFigure?.role || null,
+        camera: vehicleCamera,
+      };
+    },
+    /** Public control used by the keyboard and the mobile CAM button. */
+    cycleVehicleCamera() {
+      return cycleVehicleCamera();
+    },
+    /** QA hook: select a vehicle camera without sending a key event. */
+    debugSetVehicleCamera(id) {
+      setVehicleCamera(id, { announce: false });
+      updateCamera(1 / 60, true);
+      return vehicleCameraInfo();
+    },
+    /** QA hook: advance the same camera cycle used by C / the CAM button. */
+    debugCycleVehicleCamera() {
+      cycleVehicleCamera();
+      updateCamera(1 / 60, true);
+      return vehicleCameraInfo();
     },
     /** QA hook: walk straight into a venue without the drive. */
     debugEnterVenue(venueId) {
@@ -3159,6 +3362,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         mode,
         body: playerFigure ? playerIdentity.id : 'studio-2026',
         bodyRole: playerFigure?.role || null,
+        bodyVisible: !!playerMesh?.visible,
         seated: playerSeated,
         bodyParent: playerMesh?.parent?.name || null,
         heading: Number(player.heading.toFixed(3)),
@@ -3168,7 +3372,12 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
           z: Number(vanState.z.toFixed(2)),
           heading: Number(vanState.heading.toFixed(3)),
           speed: Number(vanState.speed.toFixed(2)),
+          steer: Number((vanState.steer || 0).toFixed(2)),
           paint: vanMesh?.userData?.paint ? `#${vanMesh.userData.paint.color.getHexString()}` : null,
+          steering: Number((vanMesh?.userData?.controls?.steeringWheel?.rotation?.z || 0).toFixed(2)),
+          brakeLight: vanMesh?.userData?.lights?.brakeMaterial ? `#${vanMesh.userData.lights.brakeMaterial.color.getHexString()}` : null,
+          headlight: Number((vanMesh?.userData?.headlight?.intensity || 0).toFixed(0)),
+          cockpitHands: !!vanMesh?.userData?.cockpitHands?.visible,
         },
         traffic: traffic?.count || null,
         trafficHits,
@@ -3231,7 +3440,13 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
           y: Number(engine.camera.position.y.toFixed(2)),
           z: Number(engine.camera.position.z.toFixed(2)),
           distance: Number(cameraPosition.distanceTo(cameraTarget).toFixed(2)),
+          fov: Number(engine.camera.fov.toFixed(1)),
+          vehicle: vehicleCamera,
+          active: mode === 'vehicle',
+          transition: Number(cameraTransition.toFixed(2)),
+          collision: cameraCollision,
         },
+        driver: drivingAnimator?.last || null,
       };
     },
     speedKmh() {

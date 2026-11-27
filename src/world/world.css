@@ -1780,6 +1780,14 @@ body[data-world-display="tv"] .w-hud {
   justify-content: space-between;
   align-items: flex-end;
   padding: 0 26px 110px;
+  /* Empty space must pass drags through to the canvas so mobile players can
+     look/orbit; only the stick and buttons capture pointers. */
+  pointer-events: none;
+}
+
+.w-touch-controls .w-stick,
+.w-touch-controls .w-touch-btn {
+  pointer-events: auto;
 }
 
 .w-stick {
@@ -1813,6 +1821,7 @@ body[data-world-display="tv"] .w-hud {
 }
 
 .w-touch-right {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -1836,6 +1845,26 @@ body[data-world-display="tv"] .w-hud {
   background: rgba(240, 163, 94, 0.22);
   border-color: rgba(240, 163, 94, 0.6);
   color: #ffd9b0;
+}
+
+.w-touch-btn.camera {
+  /* Sits to the left of BRAKE rather than above the column: the top-right
+     corner belongs to the avatar and cash HUD on short landscape screens. */
+  position: absolute;
+  right: 84px;
+  bottom: 84px;
+  width: 64px;
+  height: 64px;
+  border-color: rgba(124, 246, 201, 0.55);
+  background: rgba(32, 91, 79, 0.55);
+  color: #b9ffe8;
+  font-size: 9px;
+}
+
+.w-touch-btn.camera[data-mode="cockpit"] {
+  border-color: rgba(159, 211, 255, 0.8);
+  background: rgba(42, 75, 107, 0.65);
+  color: #d7ecff;
 }
 
 .w-touch-btn.active {

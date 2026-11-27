@@ -69,8 +69,20 @@ test('the licensed body parents to the van, seats, and returns to the kerb on ex
     body: PLAYER_IDENTITY.id,
     seated: true,
     role: 'sit',
+    camera: 'chase',
   });
   assert.equal(session.debugState.bodyParent, 'cargo-van', 'the body is a child of the van');
+  assert.equal(session.debugState.camera.vehicle, 'chase', 'the normal chase camera is active on entry');
+  assert.equal(session.debugState.bodyVisible, true, 'the seated body is visible in chase');
+
+  const cockpit = session.debugSetVehicleCamera('cockpit');
+  assert.equal(cockpit.mode, 'cockpit');
+  assert.equal(session.debugState.camera.active, true);
+  assert.equal(session.debugState.bodyVisible, false, 'cockpit hides the head to avoid clipping the eye camera');
+  const driver = session.debugCycleVehicleCamera();
+  assert.equal(driver.mode, 'cinematic');
+  assert.equal(session.debugState.bodyVisible, true);
+  session.debugSetVehicleCamera('chase');
   assert.equal(session.debugState.seated, true, 'the seated role is active');
   assert.equal(session.debugState.player.x, -10, 'driving syncs the player to the van');
   assert.equal(session.debugState.player.z, -96);

@@ -106,7 +106,15 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
   const stick = h('div', { class: 'w-stick', 'aria-label': 'Movement stick' }, h('span', { class: 'w-stick-ring' }), stickKnob);
   const interactBtn = h('button', { class: 'w-touch-btn interact', type: 'button', text: 'ACT' });
   const brakeBtn = h('button', { class: 'w-touch-btn brake', type: 'button', text: 'BRAKE' });
-  const touchLayer = h('div', { class: 'w-touch-controls' }, stick, h('div', { class: 'w-touch-right' }, brakeBtn, interactBtn));
+  const cameraBtn = h('button', {
+    class: 'w-touch-btn camera hidden',
+    type: 'button',
+    text: 'CAM',
+    title: 'Change vehicle camera (C)',
+    'aria-label': 'Change vehicle camera',
+    onclick: () => state.handlers.camera?.(),
+  });
+  const touchLayer = h('div', { class: 'w-touch-controls' }, stick, h('div', { class: 'w-touch-right' }, cameraBtn, brakeBtn, interactBtn));
 
   hud.append(objectives, stats, minimap, center, hudButtons);
   if (touch) hud.appendChild(touchLayer);
@@ -799,6 +807,14 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
     },
     setTouchVisible(visible) {
       touchLayer.classList.toggle('hidden', !visible);
+    },
+    /** Show the mobile camera control only while the player owns a vehicle. */
+    setVehicleCamera({ active = false, mode = 'chase', label = 'Chase', short = 'CHASE' } = {}) {
+      cameraBtn.classList.toggle('hidden', !active);
+      cameraBtn.dataset.mode = mode;
+      cameraBtn.textContent = short || 'CAM';
+      cameraBtn.title = `${label} camera · C / CAM to change`;
+      cameraBtn.setAttribute('aria-label', `${label} camera · change`);
     },
     destroy() {
       fullscreenButton.destroy?.();

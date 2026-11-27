@@ -77,9 +77,19 @@ The two Quaternius entries are different meshes and proportions, not one mesh du
 
 **Preserved:** old saves resolve to Casual Man without migration; `bodySource: 'procedural'` still selects Studio 2026; the procedural body is planted synchronously while any licensed asset streams in and remains if loading fails. The van path seats all identities: Casual Man and Studio 2026 use their generated poses, and the cast rig gets an explicit generated seated clip over its authored idle.
 
-Honest limits: the licensed heads are fixed authored geometry with no facial bones or blendshapes; only Studio 2026 has the expression rig. The face rig is pivot-based, not a blendshape library. This increment does not add multiple saved identity slots, NPC identity assignment, wardrobe layering beyond the authored outfit files, or a new driving-animation set. The default vehicle chase camera still sits behind the cargo body; the seated driver is visible from the side camera. Mobile profiles still carry the full 244k-triangle Casual Man mesh; the cloud browser's software renderer is not a real-device benchmark.
+Honest limits: the licensed heads are fixed authored geometry with no facial bones or blendshapes; only Studio 2026 has the expression rig. The face rig is pivot-based, not a blendshape library. This increment does not add multiple saved identity slots, NPC identity assignment, or wardrobe layering beyond the authored outfit files. Mobile profiles still carry the full 244k-triangle Casual Man mesh; the cloud browser's software renderer is not a real-device benchmark.
 
 **Evidence:** `/identity.html` renders the player asset at front, side and three-quarter angles. Browser captures from the real Avatar Studio and world are under `artifacts/2026/identity-*`.
+
+## TGG World Vehicle Immersion 2.0
+
+The cargo van is now a playable space rather than a body attached to a vehicle:
+
+- **Camera system** — four modes: `chase` (left-shoulder, beside the cab so the cargo box does not hide the driver), `driver` (outside the driver window), `cockpit` (driver eye with first-person hands on the wheel), and `cinematic` (optional low front-quarter drift). Press `C` / `V`, or tap **CAM** on touch, to cycle. Camera changes blend, and the boom pulls in front of scene colliders.
+- **Driving animation** — an explicit procedural layer over the seated pose: hands reach for the wheel, the wheel and elbows answer steering, the accelerator and brake feet move, the head glances to the mirrors, and the body slides through the driver door on entry. The authored and Studio 2026 procedural rigs are both supported. This is not an authored driving clip.
+- **Interior** — dashboard gauges and screen, steering wheel, seats and headrests, pedals and gear lever, door cards and side glass, wing/rear-view mirrors, headlights and brake lights. The cockpit hides the player body to avoid eye-camera clipping and shows a first-person hand pair instead.
+
+**Preserved:** vehicle handling, cargo, missions, saves, identity loading, the procedural fallback and the protected `67d5b37` vehicle-occupancy milestone. Chase is deliberately a side-biased shoulder camera: a centered rear camera sits inside the cargo silhouette and cannot show the driver. The driving layer is procedural, not a replacement authored animation set; cab door hinges remain static while the body slides in through the open side. See `docs/acceptance/TGG-WORLD-VEHICLE-2.0-2026-11-27.json` for the ten-step acceptance record.
 
 ## Scanning tips
 

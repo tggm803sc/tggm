@@ -1,0 +1,241 @@
+/**
+ * A small procedural driving layer layered over the seated authored rig.
+ *
+ * The shared clip library has no driving animation. The seated clip plants the
+ * hips and knees; this module adds the missing driver performance on top:
+ * hands forward to the wheel, steering response, pedal feet, a gear hand where
+ * the rig exposes one, and a mirror glance. It is explicitly a procedural
+ * animation layer, not an authored driving clip.
+ *
+ * Bones are reset to the sampled seated pose every frame before the driving
+ * offset is applied, so a mixer update cannot accumulate the previous frame.
+ * The procedural Studio 2026 rig uses its shoulder/elbow/hip/knee handles; the
+ * authored rigs use the bones both licensed families expose.
+ */
+import * as THREE from 'three';
+
+const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
+
+const AUTHORED_GROUPS = Object.freeze({
+  upperArm: [['UpperArm.L', 'LeftArm'], ['UpperArm.R', 'RightArm']],
+  lowerArm: [['LowerArm.L', 'LeftForeArm'], ['LowerArm.R', 'RightForeArm']],
+  hand: [['Hand.L', 'LeftHand'], ['Hand.R', 'RightHand']],
+  upperLeg: [['UpperLeg.L', 'LeftUpLeg'], ['UpperLeg.R', 'RightUpLeg']],
+  lowerLeg: [['LowerLeg.L', 'LeftLeg'], ['LowerLeg.R', 'RightLeg']],
+  foot: [['Foot.L', 'LeftFoot'], ['Foot.R', 'RightFoot']],
+  head: ['Head', 'head'],
+  neck: ['Neck', 'neck'],
+  chest: ['Chest', 'Spine01'],
+  hips: ['Hips'],
+});
+
+function findBones(root, names) {
+  const result = [];
+  if (!root) return result;
+  root.traverse((node) => {
+    if (node.isBone && names.includes(node.name)) result.push(node);
+  });
+  return result;
+}
+
+function boneFor(root, names) {
+  if (!root) return null;
+  for (const name of names) {
+    let found = null;
+    root.traverse((node) => {
+      if (!found && node.isBone && node.name === name) found = node;
+    });
+    if (found) return found;
+  }
+  return null;
+}
+
+const scratchEuler = new THREE.Euler(0, 0, 0, 'XYZ');
+const scratchQuaternion = new THREE.Quaternion();
+
+function applyDelta(bone, x, y = 0, z = 0) {
+  if (!bone || !bone.userData.driverRestQuaternion) return false;
+  scratchEuler.set(x, y, z, 'XYZ');
+  scratchQuaternion.setFromEuler(scratchEuler);
+  bone.quaternion.copy(bone.userData.driverRestQuaternion).multiply(scratchQuaternion);
+  return true;
+}
+
+function capture(bones) {
+  bones.filter(Boolean).forEach((bone) => {
+    bone.userData.driverRestQuaternion = bone.quaternion.clone();
+  });
+}
+
+function restore(bones) {
+  bones.filter(Boolean).forEach((bone) => {
+    if (bone.userData.driverRestQuaternion) bone.quaternion.copy(bone.userData.driverRestQuaternion);
+  });
+}
+
+class AuthoredDrivingAnimator {
+  constructor(figure) {
+    this.kind = 'authored';
+    this.figure = figure;
+    const root = figure?.model;
+    this.bones = {
+      upperArm: AUTHORED_GROUPS.upperArm.map((names) => boneFor(root, names)),
+      lowerArm: AUTHORED_GROUPS.lowerArm.map((names) => boneFor(root, names)),
+      hand: AUTHORED_GROUPS.hand.map((names) => boneFor(root, names)),
+      upperLeg: AUTHORED_GROUPS.upperLeg.map((names) => boneFor(root, names)),
+      lowerLeg: AUTHORED_GROUPS.lowerLeg.map((names) => boneFor(root, names)),
+      foot: AUTHORED_GROUPS.foot.map((names) => boneFor(root, names)),
+      head: boneFor(root, AUTHORED_GROUPS.head),
+      neck: boneFor(root, AUTHORED_GROUPS.neck),
+      chest: boneFor(root, AUTHORED_GROUPS.chest),
+      hips: boneFor(root, AUTHORED_GROUPS.hips),
+    };
+    capture(Object.values(this.bones).flat().filter(Boolean));
+    this.active = true;
+  }
+
+  update({ steer = 0, throttle = 0, brake = 0, speed = 0, time = 0, entry = 1 } = {}) {
+    if (!this.active) return false;
+    const blend = clamp(Number(entry), 0, 1);
+    const direction = clamp(Number(steer), -1, 1);
+    const throttleAmount = clamp(Number(throttle), 0, 1);
+    const brakeAmount = clamp(Number(brake), 0, 1);
+    const look = Math.sin((Number(time) || 0) * 0.34) * 0.28;
+
+    // Reset every frame to the sampled sit pose. This is what makes the layer
+    // safe after a mixer update and keeps a long drive from drifting.
+    Object.values(this.bones).flat().filter(Boolean).forEach((bone) => {
+      if (bone.userData.driverRestQuaternion) bone.quaternion.copy(bone.userData.driverRestQuaternion);
+    });
+
+    this.bones.upperArm.forEach((bone, index) => {
+      if (!bone) return;
+      const side = index === 0 ? -1 : 1;
+      // The upper arm hangs down in the sit pose. Rotating around local X swings
+      // it forward toward the wheel; a touch of side rotation narrows the grip.
+      applyDelta(bone, -1.08 * blend, side * 0.22 * blend, side * 0.12 * blend);
+    });
+    this.bones.lowerArm.forEach((bone, index) => {
+      if (!bone) return;
+      const side = index === 0 ? -1 : 1;
+      applyDelta(bone, 1.14 * blend + direction * side * 0.18 * blend, 0, 0);
+    });
+    this.bones.hand.forEach((bone, index) => {
+      if (!bone) return;
+      const side = index === 0 ? -1 : 1;
+      applyDelta(bone, -0.18 * blend, side * 0.08 * blend, direction * 0.12 * blend);
+    });
+
+    // Right foot works the accelerator, left foot the brake. Keep the foot
+    // rotations small: the seated clip already folds the legs.
+    this.bones.foot.forEach((bone, index) => {
+      if (!bone) return;
+      const throttleFoot = index === 1 ? throttleAmount * 0.3 : 0;
+      const brakeFoot = index === 0 ? brakeAmount * 0.24 : 0;
+      applyDelta(bone, (throttleFoot + brakeFoot) * blend, 0, 0);
+    });
+
+    applyDelta(this.bones.head, -0.03 * blend, look * blend, direction * 0.04 * blend);
+    applyDelta(this.bones.neck, 0, look * 0.35 * blend, 0);
+    applyDelta(this.bones.chest, 0.03 * blend, 0, -direction * 0.035 * blend);
+    this.last = {
+      steer: Number(direction.toFixed(2)),
+      throttle: Number(throttleAmount.toFixed(2)),
+      brake: Number(brakeAmount.toFixed(2)),
+      speed: Number((Number(speed) || 0).toFixed(2)),
+      look: Number(look.toFixed(2)),
+    };
+    return true;
+  }
+
+  reset() {
+    restore(Object.values(this.bones).flat().filter(Boolean));
+    this.active = false;
+  }
+}
+
+class ProceduralDrivingAnimator {
+  constructor(mesh) {
+    this.kind = 'procedural';
+    this.rig = mesh?.userData?.rig;
+    if (!this.rig) {
+      this.active = false;
+      return;
+    }
+    this.bones = {
+      arms: this.rig.arms || [],
+      elbows: this.rig.elbows || [],
+      legs: this.rig.legs || [],
+      knees: this.rig.knees || [],
+      head: this.rig.headGroup || null,
+    };
+    this.rest = {
+      arms: this.bones.arms.map((node) => node.rotation.clone()),
+      elbows: this.bones.elbows.map((node) => node.rotation.clone()),
+      legs: this.bones.legs.map((node) => node.rotation.clone()),
+      knees: this.bones.knees.map((node) => node.rotation.clone()),
+      head: this.bones.head?.rotation.clone() || null,
+    };
+    this.active = true;
+  }
+
+  update({ steer = 0, throttle = 0, brake = 0, speed = 0, time = 0, entry = 1 } = {}) {
+    if (!this.active) return false;
+    const blend = clamp(Number(entry), 0, 1);
+    const direction = clamp(Number(steer), -1, 1);
+    const throttleAmount = clamp(Number(throttle), 0, 1);
+    const brakeAmount = clamp(Number(brake), 0, 1);
+    this.bones.arms.forEach((arm, index) => {
+      const rest = this.rest.arms[index];
+      const side = index === 0 ? -1 : 1;
+      arm.rotation.set(rest.x - 1.02 * blend, rest.y + side * 0.2 * blend, rest.z + side * 0.15 * blend);
+    });
+    this.bones.elbows.forEach((elbow, index) => {
+      const rest = this.rest.elbows[index];
+      const side = index === 0 ? -1 : 1;
+      elbow.rotation.set(rest.x + 0.82 * blend + direction * side * 0.16 * blend, rest.y, rest.z);
+    });
+    this.bones.legs.forEach((leg, index) => {
+      const rest = this.rest.legs[index];
+      const foot = index === 0 ? brakeAmount * 0.18 : throttleAmount * 0.22;
+      leg.rotation.set(rest.x - foot * blend, rest.y, rest.z);
+    });
+    this.bones.knees.forEach((knee, index) => {
+      const rest = this.rest.knees[index];
+      const foot = index === 0 ? brakeAmount * 0.16 : throttleAmount * 0.2;
+      knee.rotation.set(rest.x + foot * blend, rest.y, rest.z);
+    });
+    if (this.bones.head && this.rest.head) {
+      this.bones.head.rotation.set(this.rest.head.x, this.rest.head.y + Math.sin((Number(time) || 0) * 0.34) * 0.25 * blend, this.rest.head.z);
+    }
+    this.last = {
+      steer: Number(direction.toFixed(2)),
+      throttle: Number(throttleAmount.toFixed(2)),
+      brake: Number(brakeAmount.toFixed(2)),
+      speed: Number((Number(speed) || 0).toFixed(2)),
+    };
+    return true;
+  }
+
+  reset() {
+    if (!this.active) return;
+    this.bones.arms.forEach((arm, index) => arm.rotation.copy(this.rest.arms[index]));
+    this.bones.elbows.forEach((elbow, index) => elbow.rotation.copy(this.rest.elbows[index]));
+    this.bones.legs.forEach((leg, index) => leg.rotation.copy(this.rest.legs[index]));
+    this.bones.knees.forEach((knee, index) => knee.rotation.copy(this.rest.knees[index]));
+    if (this.bones.head && this.rest.head) this.bones.head.rotation.copy(this.rest.head);
+    this.active = false;
+  }
+}
+
+/** Create a driver layer for an authored figure or the procedural fallback. */
+export function createDrivingAnimator({ figure = null, mesh = null } = {}) {
+  if (figure?.model && figure.role === 'sit') return new AuthoredDrivingAnimator(figure);
+  if (mesh?.userData?.rig) return new ProceduralDrivingAnimator(mesh);
+  return null;
+}
+
+export function drivingBoneNames(kind = 'authored') {
+  if (kind === 'procedural') return ['arms', 'elbows', 'legs', 'knees', 'head'];
+  return ['upperArm', 'lowerArm', 'hand', 'upperLeg', 'lowerLeg', 'foot', 'head', 'neck', 'chest', 'hips'];
+}

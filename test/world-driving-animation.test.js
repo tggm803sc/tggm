@@ -1,0 +1,77 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as THREE from 'three';
+
+import { createDrivingAnimator } from '../src/world/game/driving-animation.js';
+
+function authoredFigure() {
+  const model = new THREE.Group();
+  const names = [
+    'UpperArm.L', 'UpperArm.R', 'LowerArm.L', 'LowerArm.R',
+    'Foot.L', 'Foot.R', 'Head', 'Neck', 'Chest', 'Hips',
+  ];
+  names.forEach((name) => {
+    const bone = new THREE.Bone();
+    bone.name = name;
+    model.add(bone);
+  });
+  return { model, role: 'sit' };
+}
+
+test('authored driving layer turns the wheel arms and responds to pedals', () => {
+  const figure = authoredFigure();
+  const animator = createDrivingAnimator({ figure });
+  assert.equal(animator.kind, 'authored');
+  const upperLeft = figure.model.getObjectByName('UpperArm.L');
+  const upperRight = figure.model.getObjectByName('UpperArm.R');
+  const footLeft = figure.model.getObjectByName('Foot.L');
+  const footRight = figure.model.getObjectByName('Foot.R');
+  const rest = upperLeft.quaternion.clone();
+
+  animator.update({ steer: 0.8, throttle: 1, brake: 1, speed: 6, time: 2 });
+  assert.notEqual(upperLeft.quaternion.x, rest.x, 'the left arm moves toward the wheel');
+  assert.notEqual(upperLeft.quaternion.y, rest.y, 'the left arm has a grip angle');
+  assert.notEqual(upperRight.quaternion.x, rest.x, 'the right arm moves too');
+  assert.notEqual(footLeft.quaternion.x, 0, 'the left foot works the brake');
+  assert.notEqual(footRight.quaternion.x, 0, 'the right foot works the accelerator');
+  assert.deepEqual(animator.last, {
+    steer: 0.8,
+    throttle: 1,
+    brake: 1,
+    speed: 6,
+    look: 0.18,
+  });
+
+  animator.reset();
+  assert.equal(upperLeft.quaternion.x, rest.x, 'reset restores the seated pose');
+});
+
+test('procedural fallback receives a driving layer on its shoulder and knee handles', () => {
+  const rig = {
+    arms: [new THREE.Object3D(), new THREE.Object3D()],
+    elbows: [new THREE.Object3D(), new THREE.Object3D()],
+    legs: [new THREE.Object3D(), new THREE.Object3D()],
+    knees: [new THREE.Object3D(), new THREE.Object3D()],
+    headGroup: new THREE.Object3D(),
+  };
+  rig.legs.forEach((leg) => { leg.rotation.x = -Math.PI / 2; });
+  rig.knees.forEach((knee) => { knee.rotation.x = Math.PI / 2; });
+  const mesh = new THREE.Group();
+  mesh.userData.rig = rig;
+  const animator = createDrivingAnimator({ mesh });
+  assert.equal(animator.kind, 'procedural');
+
+  animator.update({ steer: -0.5, throttle: 0.8, brake: 0.2, speed: 3, time: 1 });
+  assert.notEqual(rig.arms[0].rotation.x, 0, 'fallback arms reach forward');
+  assert.notEqual(rig.elbows[1].rotation.x, 0, 'fallback elbow bends');
+  assert.notEqual(rig.knees[1].rotation.x, Math.PI / 2, 'fallback accelerator knee moves');
+  assert.equal(animator.last.steer, -0.5);
+  animator.reset();
+  assert.equal(rig.arms[0].rotation.x, 0);
+  assert.equal(rig.legs[0].rotation.x, -Math.PI / 2);
+});
+
+test('an empty or unseated figure does not pretend to animate', () => {
+  assert.equal(createDrivingAnimator({}), null);
+  assert.equal(createDrivingAnimator({ figure: { model: new THREE.Group(), role: 'idle' } }), null);
+});
