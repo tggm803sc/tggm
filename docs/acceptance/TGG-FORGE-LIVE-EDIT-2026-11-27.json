@@ -1,0 +1,381 @@
+{
+  "milestone": "TGG Forge — Fresh-Eyes Review, Simplification and Live-Edit Acceptance",
+  "date": "2026-11-27",
+  "parentPlatform": "TGG Creative Universe",
+  "baselineCommit": "191a00e",
+  "codeCommit": "09326d9",
+  "docsCommit": null,
+  "verificationNote": "The reviewed/simplified code is 09326d9. This record and the README are committed afterwards, so this file cannot contain its own docs commit hash. The final handoff reports that hash and the recovery bundle.",
+  "scope": "This pass answers the final request: review the Forge with fresh eyes, simplify it, then edit the Courier, save a revision, re-export and reopen it, and rerun the patrol playtest with the edited asset. It does not implement the full TGG Forge 2.0 brief; skinned character production, motion capture, engine bridges and real payments remain unavailable or blocked as recorded below.",
+  "preserved": {
+    "existingForge": "The 3D Forge, Gameplay Forge, asset library, projects, credits, developer, admin and settings surfaces remain additive to the existing TGG studios.",
+    "vehicleWork": "TGG World Vehicle Architecture 2.5 and the 4b7df5b seat/leg fit are unchanged.",
+    "licensedAssets": "The licensed Casual Man / Quaternius GLB and all TGG World source remain untouched.",
+    "existingTests": "No prior assertion was weakened. The suite grew from 1055 to 1056 because one focused regression test was added."
+  },
+  "codeReview": {
+    "method": "Read every module in src/forge plus the focused tests; traced generation, edit, export, storage, Gameplay Forge and the live runtime in a browser. Checked for dead code, duplicate policy, state that is written but never read, and revision/limit edge cases.",
+    "changes": [
+      {
+        "area": "src/forge/store.js",
+        "change": "Added requireProject/requireAsset/requireJob and a clone helper; replaced repeated get-or-throw blocks, JSON deep clones, and a redundant asset-membership check."
+      },
+      {
+        "area": "src/forge/main.js",
+        "change": "Collapsed duplicate scenario construction into scenarioFromState, duplicate filename/MIME logic into slug/assetFile, duplicate user-import and CC0 import record construction into saveImportedAsset, duplicate viewport mount handling into mountViewport, and the inspector if-chain into a dispatch map."
+      },
+      {
+        "area": "src/forge/main.js",
+        "change": "Reused the existing scenarioDiff helper instead of an inline JSON comparison, centralised date parsing, and removed the write-only lastPlaytestId state and a redundant clip-select DOM rebuild."
+      },
+      {
+        "area": "src/forge/gameplay.js and src/forge/main.js",
+        "change": "Extracted moveToward so the fixed-step playtest and the live Three.js preview share one movement calculation instead of two copies."
+      },
+      {
+        "area": "dead exports",
+        "change": "Removed unused createMemoryBlobStore, ledgerEntry, defaultCreditPacks, defaultTemplateId and draftPlanBadge."
+      }
+    ],
+    "bugFixes": [
+      {
+        "bug": "A processed revision could be rejected at the asset cap.",
+        "detail": "assertAssetCapacity checked both the asset count and storage bytes. updateAsset called it for an existing asset, so a revision at exactly 50 assets on Free would fail the 50-asset check. The checks are now separate: addAsset calls assertAssetCapacity and assertStorageCapacity; updateAsset only checks storage. A regression test saves revision 2 at the 50-asset cap."
+      },
+      {
+        "bug": "A passing playtest could leave the Scenario panel marked UNCOMMITTED.",
+        "detail": "runPlaytest staged a scenario with a store-added updatedAt, then committed the raw scenario object without it, so scenarioDiff always saw a difference. The playtest now commits the staged scenario; the browser run shows STAGED after two passing runs."
+      }
+    ],
+    "diffBeforeDocs": {
+      "filesChanged": 8,
+      "insertions": 241,
+      "deletions": 280,
+      "netLines": -39,
+      "note": "The main UI file still contains the explicit view builders. Splitting those views into separate modules is a possible follow-up, not a change required to pass this acceptance."
+    },
+    "notChanged": [
+      "No external provider, key, checkout, engine plugin or hosted service was added.",
+      "No generated asset is relabelled as skinned. The Courier still reports 0 skinned meshes and a 17-node hierarchy.",
+      "The existing plan prices, credit packs and sandbox-only billing policy are unchanged."
+    ]
+  },
+  "tested": {
+    "focusedForge": {
+      "command": "node --test test/forge-store.test.js test/forge-gameplay.test.js test/forge-validation.test.js",
+      "result": "25 pass, 0 fail, 0 cancelled, 0 skipped",
+      "durationMilliseconds": 200.97,
+      "newTest": "a processed revision replaces bytes without counting as a new asset"
+    },
+    "fullSuite": {
+      "command": "npm test",
+      "result": "1056 pass, 0 fail, 0 cancelled, 0 skipped",
+      "durationMilliseconds": 21919.51,
+      "exitCode": 0
+    },
+    "build": {
+      "command": "npm run build",
+      "result": "pass",
+      "viteSeconds": 6.55,
+      "exitCode": 0,
+      "forgeChunk": "dist/assets/forge-CwOY4wrE.js, 143.11 kB (gzip 44.05 kB)"
+    },
+    "diffCheck": {
+      "command": "git diff --check",
+      "result": "clean"
+    }
+  },
+  "liveEditAcceptance": {
+    "environment": {
+      "browser": "Freebuff cloud Chromium with software WebGL",
+      "previewOrigin": "pv-767dbf7e4a43-agent37-9d59b357-92a5-4517-b394-55d470448ec1.freebuff.site",
+      "captureViewport": "936×375 browser panel capture",
+      "localStateNote": "The preview origin retained metadata from an earlier run but its IndexedDB asset bytes were missing, so the disposable local Forge workspace was reset to a fresh Free account before this acceptance. No source or project data was reset."
+    },
+    "workflow": [
+      {
+        "step": 1,
+        "name": "Create",
+        "result": "Generated Courier Mech 27 from the default prompt at seed 27 for 3 credits. Balance 200 → 197; the generation job succeeded and captured its hold."
+      },
+      {
+        "step": 2,
+        "name": "Inspect revision 1",
+        "result": "21 meshes, 504 vertices, 252 triangles, 3 materials, 1 texture, 17 joints, 2 clips. Bounds 0.82 × 2.08 × 0.4925 m. No skin weights; the asset is explicitly a node hierarchy."
+      },
+      {
+        "step": 3,
+        "name": "Edit the live Courier",
+        "result": "Set uniform scale 1.15, roughness 0.32 and metalness 0.62, then applied them to the live Three.js scene. The scene reported root scale [1.15,1.15,1.15], all three materials at roughness 0.32 / metalness 0.62 and edit.dirty = true."
+      },
+      {
+        "step": 4,
+        "name": "Save a validated revision",
+        "result": "Validate & save revision re-exported the edited scene, reopened the GLB with GLTFLoader, re-inspected it and only then stored it. Revision 2 is 59,276 bytes, sha256:1fa1616c6cd5bca25791e08e6b6946b597bf03d50fbfdaecc25fdfe5319c8637, validation ok with no issues."
+      },
+      {
+        "step": 5,
+        "name": "Reopen and verify",
+        "result": "The reopened scene contains 21 meshes, 252 triangles, 504 vertices, 17 joints, 2 clips and 3 materials. The reopened materials retain roughness 0.32 and metalness 0.62; the root transform is baked to [1,1,1] by the exporter."
+      },
+      {
+        "step": 6,
+        "name": "Independent GLB check",
+        "result": "The downloaded stored file validates as GLB v2 with declared/actual length 59,276, 21 meshes, 40 nodes, 3 materials, 1 image, 0 skins, animations Idle and Walk, and no validator issues. Its SHA-256 matches the stored hash."
+      },
+      {
+        "step": 7,
+        "name": "Attach to gameplay",
+        "result": "Gameplay Forge loaded revision 2 (sha256:1fa1616c…) into the live Three.js runtime. The NPC patrol route ran to completion before the recorded test."
+      },
+      {
+        "step": 8,
+        "name": "Playtest run 1",
+        "result": "NPC Patrol passed 8/8 checks: asset present, character kind, 17 joints, 2 clips, 3/3 waypoints in 4.65 s, max 4.03 m from origin inside 6×6 m, 4.65 s of 12 s, 8.35 m travelled, 279 frames, final position (-2.2, -3.4)."
+      },
+      {
+        "step": 9,
+        "name": "Playtest run 2",
+        "result": "Reran the same scenario with the same revision. It passed 8/8 with identical checks, metrics, frame count and final position. Project versions 1 and 2 are both committed."
+      },
+      {
+        "step": 10,
+        "name": "Provenance and credits",
+        "result": "Revision history records created (r1) and processed (r2). Provenance remains tgg-local-procedural / local-owner under the TGG procedural project-use licence. Balance remains 197; the ledger is grant +200, hold -3, capture 0. The playtest job costs 0 credits."
+      }
+    ],
+    "asset": {
+      "id": "courier-e6c44d7a-07dd-4048-90f0-79de55edd498",
+      "name": "Courier Mech 27",
+      "kind": "character",
+      "format": "glb",
+      "revision1": {
+        "sizeBytes": 57872,
+        "sha256": "sha256:16556bf488e912b80d27da6e994ccf022d43c8121b05c5acec6d916de31ff71d",
+        "dimensionsMeters": { "x": 0.82, "y": 2.08, "z": 0.4925 },
+        "savedAt": "2026-11-27T20:46:06.238Z"
+      },
+      "revision2": {
+        "sizeBytes": 59276,
+        "sha256": "sha256:1fa1616c6cd5bca25791e08e6b6946b597bf03d50fbfdaecc25fdfe5319c8637",
+        "dimensionsMeters": { "x": 1.0276, "y": 2.4015, "z": 0.9361 },
+        "savedAt": "2026-11-27T20:46:52.789Z",
+        "history": [
+          { "revision": 1, "action": "created", "note": "Generated by tgg-local-procedural and validated as GLB." },
+          { "revision": 2, "action": "processed", "note": "Processed and re-exported as GLB in 3D Forge." }
+        ]
+      },
+      "stats": {
+        "meshes": 21,
+        "vertices": 504,
+        "triangles": 252,
+        "materials": 3,
+        "textures": 1,
+        "texture": "tgg-courier-panel, 256×256, map, sRGB",
+        "joints": 17,
+        "rigType": "node hierarchy",
+        "skinnedMeshes": 0,
+        "hasSkin": false,
+        "hasUV": true,
+        "clips": [
+          { "name": "Idle", "durationSeconds": 2, "tracks": 5 },
+          { "name": "Walk", "durationSeconds": 1, "tracks": 8 }
+        ]
+      },
+      "edit": {
+        "scale": 1.15,
+        "roughness": 0.32,
+        "metalness": 0.62,
+        "tint": "#ffffff"
+      },
+      "provenance": {
+        "creator": "local-owner",
+        "source": "TGG Local Procedural",
+        "model": "tgg-local-procedural",
+        "prompt": "Courier mech for a night-market patrol",
+        "owner": "local-owner",
+        "generatedAt": "2026-11-27T20:46:06.173Z"
+      },
+      "licence": {
+        "name": "TGG Procedural Output — project use",
+        "commercialUse": "permitted-for-tgg-generated-output",
+        "restrictions": "No third-party model or source asset rights are granted by this local generator. Review TGG terms before external distribution."
+      }
+    },
+    "export": {
+      "path": "artifacts/2026/tgg-forge-live-edit-courier-r2.glb",
+      "bytes": 59276,
+      "sha256": "1fa1616c6cd5bca25791e08e6b6946b597bf03d50fbfdaecc25fdfe5319c8637",
+      "magic": "glTF",
+      "version": 2,
+      "declaredLength": 59276,
+      "validatorIssues": [],
+      "document": {
+        "assetVersion": "2.0",
+        "generator": "THREE.GLTFExporter",
+        "meshes": 21,
+        "nodes": 40,
+        "materials": 3,
+        "images": 1,
+        "skins": 0,
+        "animations": ["Idle", "Walk"]
+      }
+    },
+    "gameplay": {
+      "scenario": "NPC Patrol",
+      "project": "TGG Forge Production",
+      "assetId": "courier-e6c44d7a-07dd-4048-90f0-79de55edd498",
+      "assetRevision": 2,
+      "assetHash": "sha256:1fa1616c6cd5bca25791e08e6b6946b597bf03d50fbfdaecc25fdfe5319c8637",
+      "engine": "TGG Browser Runtime (live Three.js + fixed-step deterministic test)",
+      "playtest1": {
+        "id": "playtest-cc0ec230-3b53-442f-a966-b40af15d5fca",
+        "status": "pass",
+        "checksPassed": 8,
+        "checksTotal": 8,
+        "metrics": {
+          "durationSeconds": 4.65,
+          "distanceMeters": 8.35,
+          "waypointsReached": 3,
+          "totalWaypoints": 3,
+          "frames": 279,
+          "finalPosition": { "x": -2.2, "z": -3.4 },
+          "maxDistanceFromStartMeters": 4.03
+        }
+      },
+      "playtest2": {
+        "id": "playtest-ef0f2de1-e8bd-4a73-81d5-ff54763c7c92",
+        "status": "pass",
+        "checksPassed": 8,
+        "checksTotal": 8,
+        "metrics": {
+          "durationSeconds": 4.65,
+          "distanceMeters": 8.35,
+          "waypointsReached": 3,
+          "totalWaypoints": 3,
+          "frames": 279,
+          "finalPosition": { "x": -2.2, "z": -3.4 },
+          "maxDistanceFromStartMeters": 4.03
+        }
+      },
+      "repeatable": true,
+      "projectVersions": 2,
+      "checks": [
+        { "id": "asset", "pass": true, "detail": "Courier Mech 27 (character)" },
+        { "id": "character", "pass": true, "detail": "Asset kind: character." },
+        { "id": "rig", "pass": true, "detail": "17 joints." },
+        { "id": "animation", "pass": true, "detail": "2 clips." },
+        { "id": "route", "pass": true, "detail": "3/3 waypoints in 4.65 s." },
+        { "id": "bounds", "pass": true, "detail": "Max distance from origin 4.03 m; arena 6 × 6 m." },
+        { "id": "time", "pass": true, "detail": "4.65 s of 12.0 s." },
+        { "id": "motion", "pass": true, "detail": "8.35 m travelled." }
+      ]
+    },
+    "credits": {
+      "plan": "TGG Free",
+      "startingBalance": 200,
+      "generationCost": 3,
+      "playtestCost": 0,
+      "finalBalance": 197,
+      "assets": "1 / 50",
+      "storageBytes": 59276,
+      "ledger": [
+        { "kind": "grant", "amount": 200, "balanceAfter": 200 },
+        { "kind": "hold", "amount": -3, "balanceAfter": 197 },
+        { "kind": "capture", "amount": 0, "balanceAfter": 197 }
+      ],
+      "ledgerBalanced": true,
+      "realMoneyMoved": false
+    },
+    "consoleNetwork": {
+      "javascriptErrors": 0,
+      "networkFailures": 0,
+      "observedWarnings": [
+        "WebGL GL Driver performance warning: GPU stall due to ReadPixels (repeated once)"
+      ],
+      "note": "All Forge modules, Three.js chunks, GLTFLoader and the stored blob returned HTTP 200 or 304."
+    }
+  },
+  "evidence": {
+    "screenshots": [
+      "artifacts/2026/tgg-forge-live-edit-01-generated.png",
+      "artifacts/2026/tgg-forge-live-edit-02-edited.png",
+      "artifacts/2026/tgg-forge-live-edit-03-revision-saved.png",
+      "artifacts/2026/tgg-forge-live-edit-04-gameplay-loaded.png",
+      "artifacts/2026/tgg-forge-live-edit-05-playtest-pass.png",
+      "artifacts/2026/tgg-forge-live-edit-06-playtest-repeat.png",
+      "artifacts/2026/tgg-forge-live-edit-07-provenance-r2.png",
+      "artifacts/2026/tgg-forge-live-edit-08-playtest-checks.png"
+    ],
+    "exportedGlb": "artifacts/2026/tgg-forge-live-edit-courier-r2.glb",
+    "source": {
+      "entry": "forge.html",
+      "ui": "src/forge/main.js",
+      "store": "src/forge/store.js",
+      "gameplay": "src/forge/gameplay.js",
+      "export": "src/forge/exporter.js",
+      "validation": "src/forge/validate.js",
+      "tests": [
+        "test/forge-store.test.js",
+        "test/forge-gameplay.test.js",
+        "test/forge-validation.test.js"
+      ]
+    }
+  },
+  "implemented": [
+    "fresh-eyes review and simplification of the Forge modules",
+    "asset-capacity separation so existing assets can be revised at the plan limit",
+    "staged-scenario commit consistency after a playtest",
+    "shared movement calculation for the deterministic test and live preview",
+    "live Courier scale/material edit, validated revision save and GLB reopen",
+    "repeatable NPC patrol against the edited revision"
+  ],
+  "testedCapabilities": [
+    "25 focused Forge tests and 1056 full-suite tests, all passing",
+    "production Vite build, including the forge entry",
+    "browser generation, live edit, revision save, GLB download and independent container validation",
+    "two identical patrol runs with 8/8 checks each",
+    "credit hold/capture accounting for the generation and zero-cost playtest",
+    "provenance, licence and revision history displayed from the stored asset"
+  ],
+  "simulated": [
+    "The existing sandbox billing controls remain simulations. No new purchase, subscription or payment was run in this live-edit acceptance.",
+    "The playtest is a local deterministic simulation plus a live Three.js preview, not a networked game server or physics-complete engine."
+  ],
+  "unavailable": [
+    "skinned character authoring, skin weights, bone pose editing beyond the current transform controls, and facial blendshapes",
+    "video motion capture inference",
+    "Unreal Engine and Unity editor bridges",
+    "FBX import/export",
+    "real Stripe/PayPal checkout, subscription lifecycle or production webhooks",
+    "hosted API, authentication, team permissions or cross-device sync",
+    "automatic retopology, UV authoring and texture painting"
+  ],
+  "blocked": [
+    {
+      "capability": "External AI generation and motion capture",
+      "reason": "No provider, model weights, API key or GPU-backed route is configured."
+    },
+    {
+      "capability": "Real payment processing",
+      "reason": "No production provider, server endpoint, webhook secret or security review exists."
+    },
+    {
+      "capability": "Unreal/Unity acceptance",
+      "reason": "No editor-side bridge or engine project is installed in this workspace."
+    },
+    {
+      "capability": "Hosted multi-user service",
+      "reason": "The build is browser-only with no backend or identity provider."
+    }
+  ],
+  "limitations": [
+    "The Courier is still a 17-node rigid rig with 0 skinned meshes. It is not a skinned production character, and no skin weights or facial rig were added in this pass.",
+    "The export serializes the live scene's current node transforms. With the Walk clip playing, the reopened bounds (1.0276 × 2.4015 × 0.9361 m) are not a uniform 1.15× multiple of the bind-pose bounds. Bind-pose export normalisation is not implemented, so raw export hashes can depend on the animation pose at export time.",
+    "The revision save proves the edited bytes were exported, reopened, inspected and stored; it does not prove that every third-party glTF viewer renders the stylized asset identically.",
+    "The two playtests are repeatable because the scenario is deterministic. This is not evidence of production gameplay balance, networking, physics or engine integration.",
+    "The acceptance ran in cloud Chromium at a 936×375 capture viewport with software WebGL. The UI scrolls internally, so screenshots show panels rather than the whole page. No physical phone was certified.",
+    "The preview origin had stale metadata without IndexedDB bytes from an earlier session; the local Forge workspace was reset before the run. That reset is a test-state action, not a migration or data-loss fix.",
+    "The full 2.0 production expansion (skinned pipeline, motion capture, asset-quality editor, expanded gameplay mechanics, Unreal/Unity bridges, real revenue infrastructure) is not delivered by this pass."
+  ]
+}
