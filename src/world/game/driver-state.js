@@ -58,8 +58,6 @@ export function driveDirection({ speed = 0, throttle = 0 } = {}) {
 
 export function createDriverStateMachine({ mirrorInterval = 7, mirrorDuration = 1.15 } = {}) {
   let current = DRIVER_STATES.OFF;
-  let time = 0;
-  let timeInState = 0;
   let mirrorCooldown = 4.2;
   let mirrorTimer = 0;
   let mirrorSide = 1;
@@ -69,9 +67,6 @@ export function createDriverStateMachine({ mirrorInterval = 7, mirrorDuration = 
   const last = {
     state: current,
     label: DRIVER_STATE_LABELS[current],
-    time: 0,
-    timeInState: 0,
-    transition: 1,
     weights,
     mirrorSide: 1,
     lookYaw: 0,
@@ -81,6 +76,18 @@ export function createDriverStateMachine({ mirrorInterval = 7, mirrorDuration = 
     direction: 'N',
     seated: false,
   };
+
+  function publish(velocity, steerAmount) {
+    last.state = current;
+    last.label = DRIVER_STATE_LABELS[current];
+    last.mirrorSide = mirrorSide;
+    last.lookYaw = Number((weights.mirror * mirrorSide * 0.52).toFixed(3));
+    last.bodyPitch = clamp(-acceleration * 0.006, -0.06, 0.085);
+    last.bodyRoll = Number((-steerAmount * 0.03).toFixed(3));
+    last.acceleration = Number(acceleration.toFixed(2));
+    last.direction = driveDirection({ speed: velocity, throttle: weights.throttle });
+    return last;
+  }
 
   function update({
     seated = false,
@@ -97,8 +104,6 @@ export function createDriverStateMachine({ mirrorInterval = 7, mirrorDuration = 
     const throttleAmount = clamp(Number(throttle) || 0, -1, 1);
     const brakeAmount = clamp(Number(brake) || 0, 0, 1);
     const steerAmount = clamp(Number(steer) || 0, -1, 1);
-    time += dt;
-    timeInState += dt;
 
     const rawAcceleration = (velocity - lastSpeed) / Math.max(dt, 1 / 120);
     lastSpeed = velocity;
@@ -109,7 +114,6 @@ export function createDriverStateMachine({ mirrorInterval = 7, mirrorDuration = 
     if (seated && !entering && !exiting && Math.abs(velocity) > 1.5) {
       if (mirrorTimer > 0) {
         mirrorTimer = Math.max(0, mirrorTimer - dt);
-        if (mirrorTimer === 0) mirrorCooldown = mirrorInterval;
       } else {
         mirrorCooldown -= dt;
         if (mirrorCooldown <= 0) {
@@ -133,7 +137,7 @@ export function createDriverStateMachine({ mirrorInterval = 7, mirrorDuration = 
       if (entering) next = DRIVER_STATES.ENTERING;
       else if (exiting) next = DRIVER_STATES.EXITING;
       else if (brakeAmount > 0.05) next = Math.abs(velocity) < 1.2 ? DRIVER_STATES.STOPPING : DRIVER_STATES.BRAKING;
-      else if (velocity < -0.15 || (throttleAmount < -0.05 && velocity < 0.3)) next = DRIVER_STATES.REVERSING;
+      else if (driveDirection({ speed: velocity, throttle: throttleAmount }) === 'R') next = DRIVER_STATES.REVERSING;
       else if (steerAmount > 0.14) next = DRIVER_STATES.STEERING_LEFT;
       else if (steerAmount < -0.14) next = DRIVER_STATES.STEERING_RIGHT;
       else if (mirrorTimer > 0) next = DRIVER_STATES.MIRROR_CHECK;
@@ -141,30 +145,13 @@ export function createDriverStateMachine({ mirrorInterval = 7, mirrorDuration = 
       else if (Math.abs(velocity) > 1) next = DRIVER_STATES.CRUISING;
       else next = DRIVER_STATES.SEATED_IDLE;
     }
-    if (next !== current) {
-      current = next;
-      timeInState = 0;
-    }
-
-    last.state = current;
-    last.label = DRIVER_STATE_LABELS[current];
-    last.time = Number(time.toFixed(3));
-    last.timeInState = Number(timeInState.toFixed(3));
-    last.transition = Number(Math.min(1, timeInState / 0.28).toFixed(2));
-    last.mirrorSide = mirrorSide;
-    last.lookYaw = weights.mirror * mirrorSide * 0.52;
-    last.bodyPitch = clamp(-acceleration * 0.006, -0.06, 0.085);
-    last.bodyRoll = -steerAmount * 0.03;
-    last.acceleration = Number(acceleration.toFixed(2));
-    last.direction = driveDirection({ speed: velocity, throttle: throttleAmount });
+    current = next;
     last.seated = !!seated;
-    return last;
+    return publish(velocity, steerAmount);
   }
 
   function reset() {
     current = DRIVER_STATES.OFF;
-    time = 0;
-    timeInState = 0;
     mirrorCooldown = 4.2;
     mirrorTimer = 0;
     mirrorSide = 1;
@@ -176,9 +163,6 @@ export function createDriverStateMachine({ mirrorInterval = 7, mirrorDuration = 
     weights.mirror = 0;
     last.state = current;
     last.label = DRIVER_STATE_LABELS[current];
-    last.time = 0;
-    last.timeInState = 0;
-    last.transition = 1;
     last.mirrorSide = 1;
     last.lookYaw = 0;
     last.bodyPitch = 0;

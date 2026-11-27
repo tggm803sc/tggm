@@ -2152,13 +2152,13 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       handTargets = gripTargets;
     }
     let footAim = null;
+    const pedalContacts = vanMesh.userData.pedalContacts;
     const pedals = vanMesh.userData.controls;
-    if (pedals?.brakePedal && pedals?.accelerator) {
-      pedals.brakePedal.getWorldPosition(footTargetLeft);
-      pedals.accelerator.getWorldPosition(footTargetRight);
-      // The ankle sits just above the pedal face; the toe then presses it.
-      footTargetLeft.y += 0.06;
-      footTargetRight.y += 0.06;
+    const brakePad = pedalContacts?.brake || pedals?.brakePedal;
+    const acceleratorPad = pedalContacts?.accelerator || pedals?.accelerator;
+    if (brakePad && acceleratorPad) {
+      brakePad.getWorldPosition(footTargetLeft);
+      acceleratorPad.getWorldPosition(footTargetRight);
       footAim = footTargets;
     }
 
@@ -2334,7 +2334,6 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         distance: cameraDistance,
         reducedMotion,
       }, sceneInfo?.colliders || []);
-      const pose = resolved.pose;
       cameraCollision = {
         collided: resolved.collided,
         fraction: resolved.fraction,
@@ -2348,11 +2347,11 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       }
       const targetPoint = resolved.target;
       const desired = resolved.position;
-      applyCameraFov(pose.fov);
-      applyCameraNear(pose.mode);
-      if (playerMesh) playerMesh.visible = !pose.hideBody;
-      if (vanMesh?.userData?.cockpitHands) vanMesh.userData.cockpitHands.visible = pose.hideBody;
-      const smooth = immediate ? 1 : Math.min(1, delta * (pose.hideBody ? 16 : 7));
+      applyCameraFov(resolved.fov);
+      applyCameraNear(resolved.mode);
+      if (playerMesh) playerMesh.visible = !resolved.hideBody;
+      if (vanMesh?.userData?.cockpitHands) vanMesh.userData.cockpitHands.visible = resolved.hideBody;
+      const smooth = immediate ? 1 : Math.min(1, delta * (resolved.hideBody ? 16 : 7));
       cameraTransition = immediate ? 1 : Math.min(1, cameraTransition + delta * 2.4);
       cameraPosition.lerp(desired, smooth);
       cameraTarget.lerp(targetPoint, Math.min(1, delta * 10));
@@ -3430,14 +3429,28 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         });
       }
       const controls = vanMesh.userData.controls;
+      const pedalAnchors = vanMesh.userData.pedalContacts;
+      const point3 = (node) => {
+        const position = world(node);
+        return position
+          ? { x: Number(position.x.toFixed(3)), y: Number(position.y.toFixed(3)), z: Number(position.z.toFixed(3)) }
+          : null;
+      };
+      // Toe-on-pedal is the real contact claim: the ankle is deliberately
+      // behind the pad, so an ankle measurement alone cannot prove a press.
       const feet = ['left', 'right'].map((side, index) => {
         const foot = world(drivingAnimator.bones.foot?.[index]);
+        const toe = world(drivingAnimator.bones.toe?.[index]);
         const pedal = world(index === 0 ? controls?.brakePedal : controls?.accelerator);
+        const contact = world(index === 0 ? pedalAnchors?.brake : pedalAnchors?.accelerator);
         return {
           side,
-          foot: foot ? { x: Number(foot.x.toFixed(3)), y: Number(foot.y.toFixed(3)), z: Number(foot.z.toFixed(3)) } : null,
-          pedal: pedal ? { x: Number(pedal.x.toFixed(3)), y: Number(pedal.y.toFixed(3)), z: Number(pedal.z.toFixed(3)) } : null,
+          foot: point3(drivingAnimator.bones.foot?.[index]),
+          toe: point3(drivingAnimator.bones.toe?.[index]),
+          pedal: point3(index === 0 ? controls?.brakePedal : controls?.accelerator),
+          contact: point3(index === 0 ? pedalAnchors?.brake : pedalAnchors?.accelerator),
           gap: foot && pedal ? Number(foot.distanceTo(pedal).toFixed(3)) : null,
+          toeGap: toe && contact ? Number(toe.distanceTo(contact).toFixed(3)) : null,
         };
       });
       return {
@@ -3448,6 +3461,74 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         left: pair('left'),
         right: pair('right'),
       };
+    },
+    /** QA hook: list the van's rendered parts and materials without a renderer. */
+    debugVanParts() {
+      if (!vanMesh) return null;
+      const parts = [];
+      const box = new THREE.Box3();
+      vanMesh.updateMatrixWorld(true);
+      vanMesh.traverse((node) => {
+        if (!node.isMesh) return;
+        const material = Array.isArray(node.material) ? node.material[0] : node.material;
+        node.geometry?.computeBoundingBox?.();
+        let size = null;
+        let center = null;
+        if (node.geometry?.boundingBox) {
+          box.copy(node.geometry.boundingBox).applyMatrix4(node.matrixWorld);
+          const measured = box.getSize(new THREE.Vector3());
+          const middle = box.getCenter(new THREE.Vector3());
+          size = { x: Number(measured.x.toFixed(2)), y: Number(measured.y.toFixed(2)), z: Number(measured.z.toFixed(2)) };
+          center = { x: Number(middle.x.toFixed(2)), y: Number(middle.y.toFixed(2)), z: Number(middle.z.toFixed(2)) };
+        }
+        parts.push({
+          name: node.name || node.parent?.name || null,
+          parent: node.parent?.name || null,
+          color: material?.color ? `#${material.color.getHexString()}` : null,
+          material: material?.type || null,
+          geometry: node.geometry?.type || null,
+          vertices: node.geometry?.attributes?.position?.count || 0,
+          visible: node.visible,
+          size,
+          center,
+        });
+      });
+      return parts;
+    },
+    /** QA hook: hide one named van assembly to identify a surface. */
+    debugSetVanPartVisible(name, visible = true) {
+      const node = vanMesh?.getObjectByName(String(name));
+      if (!node) return false;
+      node.visible = visible !== false;
+      return true;
+    },
+    /** QA hook: what the camera actually hits at a normalised screen point. */
+    debugPick(x = 0, y = -0.8) {
+      if (!engine.camera || !engine.scene) return null;
+      engine.camera.updateMatrixWorld(true);
+      engine.scene.updateMatrixWorld(true);
+      const raycaster = new THREE.Raycaster();
+      raycaster.setFromCamera(new THREE.Vector2(Number(x) || 0, Number(y) || 0), engine.camera);
+      return raycaster.intersectObject(engine.scene, true).slice(0, 24).map((hit) => {
+        const material = Array.isArray(hit.object.material) ? hit.object.material[0] : hit.object.material;
+        let hiddenBy = null;
+        for (let node = hit.object; node; node = node.parent) {
+          if (!node.visible) { hiddenBy = node.name || node.type; break; }
+        }
+        return {
+          hiddenBy,
+          name: hit.object.name || hit.object.parent?.name || null,
+          parent: hit.object.parent?.name || null,
+          color: material?.color ? `#${material.color.getHexString()}` : null,
+          material: material?.type || null,
+          distance: Number(hit.distance.toFixed(3)),
+          point: {
+            x: Number(hit.point.x.toFixed(2)),
+            y: Number(hit.point.y.toFixed(2)),
+            z: Number(hit.point.z.toFixed(2)),
+          },
+        };
+      });
     },
     /** QA hook: select a vehicle camera without sending a key event. */
     debugSetVehicleCamera(id) {

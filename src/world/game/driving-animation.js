@@ -25,6 +25,9 @@ const AUTHORED_GROUPS = Object.freeze({
   upperLeg: [['UpperLeg.L', 'LeftUpLeg'], ['UpperLeg.R', 'RightUpLeg']],
   lowerLeg: [['LowerLeg.L', 'LeftLeg'], ['LowerLeg.R', 'RightLeg']],
   foot: [['Foot.L', 'LeftFoot'], ['Foot.R', 'RightFoot']],
+  // The toe joint, not the ankle, is what presses a pedal. Casual Man and the
+  // cast rigs expose it; the procedural fallback does not, so it gets no foot IK.
+  toe: [['Toe.L', 'LeftToeBase'], ['Toe.R', 'RightToeBase']],
   head: ['Head', 'head'],
   neck: ['Neck', 'neck'],
   chest: ['Chest', 'Spine01'],
@@ -62,9 +65,12 @@ const scratchStart = new THREE.Vector3();
 const scratchGoal = new THREE.Vector3();
 const scratchAim = new THREE.Vector3();
 const scratchEnd = new THREE.Vector3();
+
 const scratchAxis = new THREE.Quaternion();
 const scratchWorld = new THREE.Quaternion();
-const REACH_ITERATIONS = 12;
+// Enough passes for a leg near full extension (the right toe sits ~2.5 cm off
+// the accelerator at 12). The solve is four limbs per frame, not per sub-step.
+const REACH_ITERATIONS = 20;
 
 /** Rotate one arm joint so the effector moves toward the target. */
 function aimJointAt(joint, effector, target) {
@@ -104,6 +110,40 @@ function solveTwoBoneReach({ upper, lower, effector, target, weight = 1 }) {
     aimJointAt(upper, effector, aimPoint);
   }
   return { gap: effector.getWorldPosition(scratchEnd).distanceTo(goal) };
+}
+
+/**
+ * Put the toe joint on the pedal contact. The toe is rigidly attached to the
+ * foot, so rotating the upper/lower leg moves it like any other effector; the
+ * ankle automatically ends up behind the pad where a real footwell puts it.
+ * No bone is scaled. The returned gap is the measured toe-to-contact distance.
+ */
+function solveFootToPedal({ upper, lower, foot, toe = null, target, weight = 1 }) {
+  if (!upper || !lower || !foot || !target) return null;
+  const blend = clamp(Number(weight), 0, 1);
+  if (blend <= 0) return null;
+  // The procedural fallback has no toe joint; keep its old ankle placement.
+  const effector = toe || foot;
+  const solved = solveTwoBoneReach({ upper, lower, effector, target, weight: blend });
+  // During the door slide the pose is blended, so a gap would measure the
+  // blend rather than a real contact and must not be reported as one.
+  if (blend <= 0.999 || !toe) return null;
+  return solved ? solved.gap : null;
+}
+
+function recordDriverTelemetry(animator, { steer, throttle, brake, speed, look, bodyPitch, bodyRoll, driverState }) {
+  const last = animator.last;
+  last.steer = Number(steer.toFixed(2));
+  last.throttle = Number(throttle.toFixed(2));
+  last.brake = Number(brake.toFixed(2));
+  last.speed = Number((Number(speed) || 0).toFixed(2));
+  last.look = Number(look.toFixed(2));
+  last.bodyPitch = Number(bodyPitch.toFixed(3));
+  last.bodyRoll = Number(bodyRoll.toFixed(3));
+  last.state = driverState?.state || 'manual';
+  last.stateLabel = driverState?.label || 'Manual';
+  last.mirror = driverState ? Number(driverState.weights.mirror.toFixed(2)) : 0;
+  last.direction = driverState?.direction || 'N';
 }
 
 function recordHandGap(animator, gaps) {
@@ -150,6 +190,7 @@ class AuthoredDrivingAnimator {
       upperLeg: AUTHORED_GROUPS.upperLeg.map((names) => boneFor(root, names)),
       lowerLeg: AUTHORED_GROUPS.lowerLeg.map((names) => boneFor(root, names)),
       foot: AUTHORED_GROUPS.foot.map((names) => boneFor(root, names)),
+      toe: AUTHORED_GROUPS.toe.map((names) => boneFor(root, names)),
       head: boneFor(root, AUTHORED_GROUPS.head),
       neck: boneFor(root, AUTHORED_GROUPS.neck),
       chest: boneFor(root, AUTHORED_GROUPS.chest),
@@ -209,18 +250,16 @@ class AuthoredDrivingAnimator {
     applyDelta(this.bones.head, -0.03 * blend - bodyPitch * 0.45 * blend, look * blend, direction * 0.04 * blend);
     applyDelta(this.bones.neck, bodyPitch * 0.25 * blend, look * 0.35 * blend, 0);
     applyDelta(this.bones.chest, 0.03 * blend + bodyPitch * blend, 0, bodyRoll * blend);
-    this.last.steer = Number(direction.toFixed(2));
-    this.last.throttle = Number(throttleAmount.toFixed(2));
-    this.last.brake = Number(brakeAmount.toFixed(2));
-    this.last.speed = Number((Number(speed) || 0).toFixed(2));
-    this.last.look = Number(look.toFixed(2));
-    this.last.bodyPitch = Number(bodyPitch.toFixed(3));
-    this.last.bodyRoll = Number(bodyRoll.toFixed(3));
-    this.last.state = driverState?.state || 'manual';
-    this.last.stateLabel = driverState?.label || 'Manual';
-    this.last.transition = driverState ? driverState.transition : 1;
-    this.last.mirror = driverState ? Number(driverState.weights.mirror.toFixed(2)) : 0;
-    this.last.direction = driverState?.direction || 'N';
+    recordDriverTelemetry(this, {
+      steer: direction,
+      throttle: throttleAmount,
+      brake: brakeAmount,
+      speed,
+      look,
+      bodyPitch,
+      bodyRoll,
+      driverState,
+    });
     if (handTargets) {
       this.bones.hand.forEach((hand, index) => {
         const solved = solveTwoBoneReach({
@@ -240,16 +279,22 @@ class AuthoredDrivingAnimator {
     // puts each ankle over its real pedal; only rotations change, never bone
     // scale, and the foot press rotation above still works around the ankle.
     if (footTargets) {
+      let toeGap = null;
       this.bones.foot.forEach((foot, index) => {
         if (!foot) return;
-        solveTwoBoneReach({
+        const gap = solveFootToPedal({
           upper: this.bones.upperLeg[index],
           lower: this.bones.lowerLeg[index],
-          effector: foot,
+          foot,
+          toe: this.bones.toe?.[index] || null,
           target: footTargets[index],
           weight: blend,
         });
+        if (index === 0) this.last.toeGapLeft = gap == null ? null : Number(gap.toFixed(3));
+        else this.last.toeGapRight = gap == null ? null : Number(gap.toFixed(3));
+        if (gap != null && (toeGap == null || gap > toeGap)) toeGap = gap;
       });
+      this.last.toeGap = toeGap == null ? null : Number(toeGap.toFixed(3));
     }
     return true;
   }
@@ -324,18 +369,16 @@ class ProceduralDrivingAnimator {
         this.rest.head.z,
       );
     }
-    this.last.steer = Number(direction.toFixed(2));
-    this.last.throttle = Number(throttleAmount.toFixed(2));
-    this.last.brake = Number(brakeAmount.toFixed(2));
-    this.last.speed = Number((Number(speed) || 0).toFixed(2));
-    this.last.look = Number(look.toFixed(2));
-    this.last.bodyPitch = Number(bodyPitch.toFixed(3));
-    this.last.bodyRoll = driverState ? Number(driverState.bodyRoll) || 0 : 0;
-    this.last.state = driverState?.state || 'manual';
-    this.last.stateLabel = driverState?.label || 'Manual';
-    this.last.transition = driverState ? driverState.transition : 1;
-    this.last.mirror = driverState ? Number(driverState.weights.mirror.toFixed(2)) : 0;
-    this.last.direction = driverState?.direction || 'N';
+    recordDriverTelemetry(this, {
+      steer: direction,
+      throttle: throttleAmount,
+      brake: brakeAmount,
+      speed,
+      look,
+      bodyPitch,
+      bodyRoll: driverState ? Number(driverState.bodyRoll) || 0 : 0,
+      driverState,
+    });
     if (handTargets) {
       this.bones.palms.forEach((palm, index) => {
         const solved = solveTwoBoneReach({
@@ -368,9 +411,4 @@ export function createDrivingAnimator({ figure = null, mesh = null } = {}) {
   if (figure?.model && figure.role === 'sit') return new AuthoredDrivingAnimator(figure);
   if (mesh?.userData?.rig) return new ProceduralDrivingAnimator(mesh);
   return null;
-}
-
-export function drivingBoneNames(kind = 'authored') {
-  if (kind === 'procedural') return ['arms', 'elbows', 'legs', 'knees', 'head'];
-  return ['upperArm', 'lowerArm', 'hand', 'upperLeg', 'lowerLeg', 'foot', 'head', 'neck', 'chest', 'hips'];
 }

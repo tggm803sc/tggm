@@ -75,7 +75,7 @@ test('collision pulls the boom in front of a wall and leaves a clear line alone'
 
 test('a wall-side driver camera falls back to the cockpit instead of entering the body', () => {
   const clear = resolveVehicleCamera({ mode: 'driver', van }, []);
-  assert.equal(clear.pose.mode, 'driver');
+  assert.equal(clear.mode, 'driver');
   assert.equal(clear.fallback, null);
   assert.equal(clear.collided, false);
 
@@ -84,8 +84,8 @@ test('a wall-side driver camera falls back to the cockpit instead of entering th
   const tight = resolveVehicleCamera({ mode: 'driver', van }, wall);
   assert.equal(tight.collided, true);
   assert.equal(tight.fallback, 'cockpit');
-  assert.equal(tight.pose.mode, 'cockpit');
-  assert.equal(tight.pose.hideBody, true, 'the body is hidden instead of clipping the lens');
+  assert.equal(tight.mode, 'cockpit');
+  assert.equal(tight.hideBody, true, 'the body is hidden instead of clipping the lens');
   assert.ok(tight.boom < 1.55, 'the external boom was too short to keep the driver visible');
   assert.ok(tight.position.x > van.x - 1, 'the fallback is inside the cab, not buried in the door');
   assert.ok(tight.target.z > tight.position.z + 3, 'the cockpit fallback still looks through the windshield');

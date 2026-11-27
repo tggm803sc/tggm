@@ -4845,6 +4845,12 @@ body[data-world-display="tv"] .w-hud {
 }
 
 @media (max-height: 500px) {
+  /* Landscape phones: the joystick owns the bottom-left; the map would sit
+     directly under it. It is already hidden for narrow portrait screens. */
+  .w-minimap-wrap {
+    display: none;
+  }
+
   .w-phone-tab {
     min-height: 44px;
   }

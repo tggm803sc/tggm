@@ -120,7 +120,6 @@ export function vehicleCameraPose({
     target: new THREE.Vector3(target.x, target.y, target.z),
     fov: selected.id === 'cockpit' ? 72 : selected.id === 'cinematic' ? 46 : selected.id === 'driver' ? 54 : 58,
     hideBody: selected.id === 'cockpit',
-    chase: selected.id === 'chase',
   };
 }
 
@@ -199,15 +198,13 @@ const MIN_EXTERNAL_BOOM = 1.55;
  * why a driver/chase frame became an interior frame.
  */
 export function resolveVehicleCamera(options = {}, colliders = [], { minBoom = MIN_EXTERNAL_BOOM } = {}) {
-  const pose = vehicleCameraPose(options);
-  const resolved = resolveCameraCollision(pose.target, pose.position, colliders);
-  const boom = Math.hypot(resolved.x - pose.target.x, resolved.z - pose.target.z);
-  if (pose.mode !== 'cockpit' && resolved.collided && boom < minBoom) {
-    const cockpit = vehicleCameraPose({ ...options, mode: 'cockpit' });
+  const posed = vehicleCameraPose(options);
+  const resolved = resolveCameraCollision(posed.target, posed.position, colliders);
+  const boom = Math.hypot(resolved.x - posed.target.x, resolved.z - posed.target.z);
+  if (posed.mode !== 'cockpit' && resolved.collided && boom < minBoom) {
+    // One flat pose object: callers read mode/fov/position/target directly.
     return {
-      pose: cockpit,
-      position: cockpit.position,
-      target: cockpit.target,
+      ...vehicleCameraPose({ ...options, mode: 'cockpit' }),
       collided: true,
       fraction: Number(resolved.fraction.toFixed(2)),
       fallback: 'cockpit',
@@ -215,9 +212,8 @@ export function resolveVehicleCamera(options = {}, colliders = [], { minBoom = M
     };
   }
   return {
-    pose,
+    ...posed,
     position: new THREE.Vector3(resolved.x, resolved.y, resolved.z),
-    target: pose.target,
     collided: resolved.collided,
     fraction: Number(resolved.fraction.toFixed(2)),
     fallback: null,
@@ -225,18 +221,3 @@ export function resolveVehicleCamera(options = {}, colliders = [], { minBoom = M
   };
 }
 
-/** Test helpers without exposing session internals. */
-export function vehicleCameraStats(pose, van = { x: 0, z: 0 }) {
-  const dx = pose.position.x - (Number(van.x) || 0);
-  const dz = pose.position.z - (Number(van.z) || 0);
-  return {
-    mode: pose.mode,
-    distance: Number(Math.hypot(dx, dz).toFixed(2)),
-    height: Number(pose.position.y.toFixed(2)),
-    target: {
-      x: Number(pose.target.x.toFixed(2)),
-      y: Number(pose.target.y.toFixed(2)),
-      z: Number(pose.target.z.toFixed(2)),
-    },
-  };
-}
