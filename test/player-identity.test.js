@@ -172,14 +172,16 @@ test('the world and the Avatar Studio both use the licensed identity with a proc
   const studioSource = readFileSync(new URL('../src/world/ui/avatar-studio.js', import.meta.url), 'utf8');
   const viewerSource = readFileSync(new URL('../src/world/identity-viewer.js', import.meta.url), 'utf8');
   for (const source of [sessionSource, studioSource]) {
-    assert.match(source, /loadPlayerIdentity/);
-    assert.match(source, /createPlayerIdentityFigure/);
+    assert.match(source, /loadIdentityFigure|loadPlayerIdentity/);
+    assert.match(source, /resolvePlayerIdentity|createPlayerIdentityFigure/);
   }
   // Both paths must retain the procedural body; the licensed swap is additive.
   assert.match(sessionSource, /buildStudioCharacter/);
   assert.match(studioSource, /buildStudioCharacter/);
-  assert.match(sessionSource, /bodySource === 'procedural'/);
-  assert.match(studioSource, /bodySource === 'procedural'/);
+  assert.match(sessionSource, /resolvePlayerIdentity/);
+  assert.match(studioSource, /resolvePlayerIdentity/);
+  assert.match(sessionSource, /kind === 'procedural'/);
+  assert.match(studioSource, /kind === 'procedural'|bodySource =/);
   // The evidence page renders the same loaded asset at the three required angles.
   assert.match(viewerSource, /front/);
   assert.match(viewerSource, /side/);

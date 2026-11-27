@@ -1,0 +1,180 @@
+{
+  "milestone": "TGG World Character Identity 2.0 — first implementation increment",
+  "date": "2026-11-27",
+  "baselineCommit": "67d5b37b6ab80f55c12ac206120a435872efd8e7",
+  "scope": {
+    "delivered": [
+      "selectable identity library with Casual Man, Quaternius male, Quaternius female and Studio 2026",
+      "real file swaps for the male and female Quaternius outfits, each with a pinned SHA-256",
+      "Studio 2026 continuous face-shape controls and a pivot-based expression rig",
+      "old-save resolution, procedural fallback and vehicle seating preserved",
+      "source-level review hardening for stale identity figures and repeated scene swaps"
+    ],
+    "notDelivered": [
+      "multiple saved identity slots",
+      "NPC / venue-staff identity assignment through the new library",
+      "authored facial blendshapes or lip sync",
+      "a new authored driving animation set or full Vehicle Immersion 2.0 camera system"
+    ]
+  },
+  "identityLibrary": {
+    "file": "src/world/game/identity-library.js",
+    "entries": [
+      {
+        "id": "casual-man-cc0",
+        "label": "Casual Man",
+        "body": "licensed GLB",
+        "license": "CC0-1.0",
+        "rig": "54-joint Mixamo-style",
+        "faceRig": false,
+        "file": "src/world/assets/characters/identity/casual-man-rigged.glb",
+        "sha256": "c41f2bfc62b03a8dd8fbae37d201d4c73bba3806678984c6895f59a7cbf22c4f"
+      },
+      {
+        "id": "quaternius-male",
+        "label": "Quaternius Male",
+        "body": "distinct male modular mesh",
+        "license": "CC0-1.0",
+        "rig": "CharacterArmature · 62 joints",
+        "faceRig": false,
+        "outfits": {
+          "male-hoodie": {
+            "sha256": "0c8086e98592236829ee104a9a52444cfbc50934258d1d6a33ca91b687dda1cf",
+            "bytes": 921608
+          },
+          "male-suit": {
+            "sha256": "ca006381fbc30a5e9fc9041116d59edf5a5bb9bca8455e8cf8cfe6187be37771",
+            "bytes": 955164
+          }
+        }
+      },
+      {
+        "id": "quaternius-female",
+        "label": "Quaternius Female",
+        "body": "distinct female modular mesh",
+        "license": "CC0-1.0",
+        "rig": "CharacterArmature · 62 joints",
+        "faceRig": false,
+        "outfits": {
+          "female-suit": {
+            "sha256": "b898f1a7175c26992307dac5af99f2b7504a8020561d7d687b32eac9c77ec0db",
+            "bytes": 935584
+          },
+          "female-punk": {
+            "sha256": "805828669af182f60ab909f709bb09eb357fc7f0a917869d060c06dc24822ab9",
+            "bytes": 906776
+          }
+        }
+      },
+      {
+        "id": "studio-2026",
+        "label": "Studio 2026",
+        "body": "runtime procedural body",
+        "license": "original procedural geometry",
+        "rig": "parametric body with pivot face rig",
+        "faceRig": true,
+        "file": null
+      }
+    ],
+    "sharedClipLibrary": {
+      "file": "src/world/assets/characters/cast/cast-clips.glb",
+      "sha256": "045344e403a61a5be8f07d05cd5ae9b7834e6bef4340fc269bd1dfe508d7ebc7",
+      "bytes": 685344
+    }
+  },
+  "faceRig": {
+    "type": "pivot-based FK rig on the procedural head",
+    "notBlendshapes": true,
+    "notLipSync": true,
+    "controls": [
+      "jawWidth",
+      "cheek",
+      "eyeSpacing",
+      "eyeSize",
+      "noseLength",
+      "mouthWidth",
+      "hairline"
+    ],
+    "expressions": ["neutral", "smile", "frown", "surprised", "thinking", "listen"],
+    "animatedPivots": ["jaw", "upper/lower eyelids", "left/right gaze", "left/right brows", "upper/lower lip and mouth line"]
+  },
+  "browserEvidence": [
+    {
+      "id": "quaternius-male-studio",
+      "screenshot": "artifacts/2026/identity-library-quaternius-male.png",
+      "checks": [
+        "Avatar Studio loaded the real male-hoodie GLB",
+        "status: Quaternius Male · CC0-1.0 · CharacterArmature · 62 joints · fixed face",
+        "outfit row offered Hoodie and jeans / Two-piece suit"
+      ]
+    },
+    {
+      "id": "quaternius-female-studio",
+      "screenshot": "artifacts/2026/identity-library-quaternius-female.png",
+      "checks": [
+        "Avatar Studio loaded the distinct female-suit GLB",
+        "status: Quaternius Female · CC0-1.0 · CharacterArmature · 62 joints · fixed face",
+        "outfit row offered Tailored suit / Punk jacket and boots"
+      ]
+    },
+    {
+      "id": "studio-face-rig",
+      "screenshot": "artifacts/2026/identity-face-rig-surprised.png",
+      "checks": [
+        "Studio 2026 selected in Avatar Studio",
+        "face detail camera shows the procedural head",
+        "Surprised expression active"
+      ]
+    },
+    {
+      "id": "studio-face-controls",
+      "screenshot": "artifacts/2026/identity-face-rig-controls.png",
+      "checks": [
+        "seven continuous face-rig sliders are present",
+        "sliders are enabled only for the procedural face-rig identity"
+      ]
+    },
+    {
+      "id": "quaternius-male-world",
+      "screenshot": "artifacts/2026/identity-quaternius-male-van.png",
+      "checks": [
+        "real male-hoodie asset loaded in the running TGG World session",
+        "session reported body quaternius-male",
+        "debugEnterVehicle reported seated: true and role: sit",
+        "bodyParent was cargo-van"
+      ]
+    },
+    {
+      "id": "quaternius-female-world",
+      "screenshot": "artifacts/2026/identity-female-world.png",
+      "checks": [
+        "real female-punk asset loaded in the running session",
+        "session restarted free-roam with save.profile.avatar identity quaternius-female",
+        "body remained quaternius-female after the scene swap"
+      ]
+    }
+  ],
+  "preserved": [
+    "Casual Man remains the default and its asset is unchanged",
+    "old saves without identityId resolve to Casual Man",
+    "bodySource: procedural still selects Studio 2026",
+    "the procedural fallback is planted while licensed assets load and remains on failure",
+    "vehicle seating, driver-side exit, scene cleanup and repeated scene swaps",
+    "save data, career state, missions, cargo and vehicle handling"
+  ],
+  "tests": {
+    "suite": "993 pass, 0 fail",
+    "newFile": "test/identity-library.test.js",
+    "newCoverage": [
+      "distinct male/female files and pinned checksums",
+      "old-save and procedural resolution",
+      "generated seated pose for the shared cast rig",
+      "pivot face rig and continuous eye-spacing geometry",
+      "identity/outfit/face validation and save merge"
+    ]
+  },
+  "build": {
+    "command": "npm run build",
+    "result": "pass"
+  }
+}

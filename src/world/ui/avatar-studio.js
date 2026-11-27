@@ -2,29 +2,28 @@
  * Studio 2026 avatar creator.
  *
  * A live preview of the exact figure the street, venues and the van render.
- * The default body is the licensed Casual Man rig; its authored face, hair and
- * outfit are fixed, so those controls are disabled while it is selected. The
- * editable Studio 2026 procedural body remains as the fallback and writes the
- * same parameter save (face shape, eyes, brows, skin and finish, hair, facial
- * hair, body, height and wardrobe). There is no baked mesh and no second
- * character pipeline beyond those two documented sources.
+ * Character Identity 2.0 exposes the real asset library: Casual Man, the
+ * licensed Quaternius male and female bodies, and the editable Studio 2026
+ * procedural body. The licensed heads are authored and fixed; Studio 2026 is
+ * the identity with continuous face-shape controls and a pivot-based expression
+ * rig. Every choice writes the same parameter save, so old saves still load.
  */
 import * as THREE from 'three';
 import { h } from '../../ui/dom.js';
 import {
   APPEARANCE,
+  FACE_EXPRESSIONS,
+  FACE_RIG_CONTROLS,
   STUDIO_OPTIONS,
   defaultAvatarConfig,
+  resolveFaceExpression,
+  resolveFaceRig,
   resolveStudioLook,
   validateAvatarConfig,
 } from '../avatar-config.js';
 import { AVATAR_OUTFITS, avatarOutfitById } from '../game/character-catalog.js';
-import { buildStudioCharacter } from '../game/character-2026.js';
-import {
-  PLAYER_IDENTITY,
-  createPlayerIdentityFigure,
-  loadPlayerIdentity,
-} from '../game/player-identity.js';
+import { buildStudioCharacter, updateStudioFace } from '../game/character-2026.js';
+import { PLAYER_IDENTITY_OPTIONS, loadIdentityFigure, resolvePlayerIdentity } from '../game/identity-library.js';
 import { animateAvatar } from '../game/meshes.js';
 
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
@@ -64,10 +63,13 @@ export function openAvatarStudio({ avatar, onSave, onClose = () => {} } = {}) {
   let drag = null;
   let spin = 0.25;
   let portrait = false;
-  let identityResource = null;
   let identityFigure = null;
   let figureToken = 0;
   preview.bodySource = preview.bodySource === 'procedural' ? 'procedural' : 'licensed';
+  preview.identityId = resolvePlayerIdentity(preview).id;
+  preview.faceRig = resolveFaceRig(preview);
+  preview.faceExpression = resolveFaceExpression(preview);
+  const identityEntry = () => resolvePlayerIdentity(preview);
 
   const canvasHost = h('div', { class: 'w-studio-stage' });
   const status = h('p', { class: 'w-studio-status', text: 'Sculpting figure…' });
@@ -96,6 +98,8 @@ export function openAvatarStudio({ avatar, onSave, onClose = () => {} } = {}) {
   const hairRow = h('div', { class: 'w-option-row' });
   const hairColorRow = h('div', { class: 'w-option-row' });
   const beardRow = h('div', { class: 'w-option-row' });
+  const expressionRow = h('div', { class: 'w-option-row' });
+  const faceRigRows = h('div', { class: 'w-studio-face-rig' });
   const clipRow = h('div', { class: 'w-studio-clips' });
   const colorwaySelect = h(
     'select',
@@ -168,7 +172,7 @@ export function openAvatarStudio({ avatar, onSave, onClose = () => {} } = {}) {
           h('h2', { text: 'Build the person Meridian sees' }),
           h('p', {
             class: 'w-fineprint',
-            text: 'A licensed CC0 rig is the default identity. The Studio 2026 procedural body is the editable fallback; both use the same save.',
+            text: 'Three licensed bodies plus the editable Studio 2026 body. Licensed faces are fixed; Studio 2026 has a real face rig and saved shape controls.',
           }),
         ),
         h(
@@ -213,7 +217,7 @@ export function openAvatarStudio({ avatar, onSave, onClose = () => {} } = {}) {
           'div',
           { class: 'w-studio-controls' },
           h('label', { class: 'w-field' }, h('span', { class: 'w-label', text: 'Name' }), nameInput),
-          h('span', { class: 'w-label', text: 'Body source' }),
+          h('span', { class: 'w-label', text: 'Identity' }),
           sourceRow,
           sourceNote,
           h('span', { class: 'w-label', text: 'Wardrobe' }),
@@ -244,6 +248,10 @@ export function openAvatarStudio({ avatar, onSave, onClose = () => {} } = {}) {
           hairColorRow,
           h('span', { class: 'w-label', text: 'Facial hair' }),
           beardRow,
+          h('span', { class: 'w-label', text: 'Expression' }),
+          expressionRow,
+          h('span', { class: 'w-label', text: 'Face rig' }),
+          faceRigRows,
           h('span', { class: 'w-label', text: 'Animation' }),
           clipRow,
           errorLine,
@@ -254,7 +262,7 @@ export function openAvatarStudio({ avatar, onSave, onClose = () => {} } = {}) {
         { class: 'w-studio-foot' },
         h('p', {
           class: 'w-fineprint',
-          text: 'Saved with your career. Cash, reputation, bookings, missions and relationships are untouched. Existing saves keep their career and move to the licensed identity unless you choose the Studio 2026 fallback.',
+          text: 'Saved with your career. Cash, reputation, bookings, missions and relationships are untouched. Existing saves keep their career and resolve to Casual Man unless you choose another identity or the Studio 2026 body.',
         }),
         h(
           'div',
@@ -375,6 +383,11 @@ export function openAvatarStudio({ avatar, onSave, onClose = () => {} } = {}) {
         talking: clip === 'talk',
         performing: clip === 'perform',
       });
+      updateStudioFace(character, {
+        time: clock,
+        expression: preview.faceExpression,
+        talking: clip === 'talk',
+      });
     }
     renderer.render(scene, camera);
   }
@@ -384,14 +397,15 @@ export function openAvatarStudio({ avatar, onSave, onClose = () => {} } = {}) {
   function rebuildCamera() {
     if (!character) return;
     const licensed = !!identityFigure;
+    const identity = identityEntry();
     const height = licensed
-      ? PLAYER_IDENTITY.height * Math.min(1.15, Math.max(0.85, Number(preview.heightScale) || 1))
+      ? identity.height * Math.min(1.15, Math.max(0.85, Number(preview.heightScale) || 1))
       : character.userData.rig.height;
     if (portrait) {
       const focusY = licensed ? height * 0.92 : character.userData.rig.headGroup.position.y + height * 0.012;
-      camera.position.set(0, focusY, licensed ? 0.78 : 0.8);
-      camera.lookAt(0, focusY, 0);
-      camera.fov = 26;
+      camera.position.set(0, focusY, licensed ? 1.05 : 1.08);
+      camera.lookAt(0, focusY - height * 0.008, 0);
+      camera.fov = 28;
     } else {
       camera.position.set(0, Math.max(1.05, height * 0.64), licensed ? 4.6 : 4.25);
       camera.lookAt(0, height * 0.5, 0);
@@ -404,7 +418,7 @@ export function openAvatarStudio({ avatar, onSave, onClose = () => {} } = {}) {
     const token = ++figureToken;
     if (identityFigure) {
       turntable.remove(identityFigure.lod);
-      identityFigure.dispose();
+      identityFigure.dispose?.();
       identityFigure = null;
       character = null;
     }
@@ -429,22 +443,26 @@ export function openAvatarStudio({ avatar, onSave, onClose = () => {} } = {}) {
     turntable.add(character);
     rebuildCamera();
     const outfit = avatarOutfitById(preview.castOutfit) || AVATAR_OUTFITS[0];
-    status.textContent = `${outfit.label} · ${outfit.wear} · Studio 2026 fallback`;
+    status.textContent = `${identityEntry().label} · ${outfit.label} · ${outfit.wear} · face rig`;
   }
 
   async function rebuildFigure() {
     if (!renderer) return;
     const token = clearFigure();
     errorLine.classList.add('hidden');
-    if (preview.bodySource === 'procedural') {
+    const identity = identityEntry();
+    if (identity.kind === 'procedural') {
       addProceduralFigure();
       return;
     }
-    status.textContent = 'Loading licensed identity…';
+    status.textContent = `Loading ${identity.label}…`;
     try {
-      identityResource ||= await loadPlayerIdentity();
-      if (disposed || token !== figureToken) return;
-      identityFigure = createPlayerIdentityFigure({ resource: identityResource, role: clip });
+      const figure = await loadIdentityFigure(identity, { role: clip });
+      if (disposed || token !== figureToken) {
+        figure.dispose?.();
+        return;
+      }
+      identityFigure = figure;
       character = identityFigure.lod;
       const clamp = (value) => Math.min(1.15, Math.max(0.85, Number(value) || 1));
       character.scale.set(clamp(preview.buildScale), clamp(preview.heightScale), clamp(preview.buildScale));
@@ -456,12 +474,13 @@ export function openAvatarStudio({ avatar, onSave, onClose = () => {} } = {}) {
       });
       turntable.add(character);
       rebuildCamera();
-      status.textContent = `${PLAYER_IDENTITY.label} · ${PLAYER_IDENTITY.license} · 54-joint rig`;
+      status.textContent = `${identity.label} · ${identity.license} · ${identity.rig}${identity.faceRig ? ' · face rig' : ' · fixed face'}`;
     } catch (error) {
       if (disposed || token !== figureToken) return;
+      preview.identityId = 'studio-2026';
       preview.bodySource = 'procedural';
       renderSource();
-      errorLine.textContent = `Licensed identity unavailable (${error.message}); showing the Studio 2026 fallback.`;
+      errorLine.textContent = `${identity.label} unavailable (${error.message}); showing the Studio 2026 fallback.`;
       errorLine.classList.remove('hidden');
       await rebuildFigure();
     }
@@ -475,29 +494,43 @@ export function openAvatarStudio({ avatar, onSave, onClose = () => {} } = {}) {
   }
 
   function syncControlState() {
-    const licensed = preview.bodySource !== 'procedural';
-    [outfitRow, bodyRow, faceRow, eyeRow, browRow, skinRow, finishRow, hairRow, hairColorRow, beardRow].forEach((row) => {
-      setRowEnabled(row, !licensed);
+    const identity = identityEntry();
+    const procedural = identity.kind === 'procedural';
+    const licensed = !procedural;
+    [faceRow, eyeRow, browRow, skinRow, finishRow, hairRow, hairColorRow, beardRow, expressionRow].forEach((row) => {
+      setRowEnabled(row, procedural);
     });
+    setRowEnabled(bodyRow, procedural);
+    setRowEnabled(outfitRow, procedural || identity.kind === 'authored');
     colorwaySelect.disabled = licensed;
-    sourceNote.textContent = licensed
-      ? 'The licensed rig has a fixed authored face, hair and outfit. Switch to the Studio 2026 fallback to edit them.'
-      : 'Editable procedural fallback. The licensed rig is still the default in the world.';
+    faceRigRows.querySelectorAll('input').forEach((input) => {
+      input.disabled = licensed;
+    });
+    faceRigRows.classList.toggle('is-locked', licensed);
+    sourceNote.textContent = procedural
+      ? 'Studio 2026: continuous face shape, expression presets and the procedural fallback. Jaw, lids, gaze and brows are real pivots.'
+      : `${identity.label} · ${identity.license} · fixed authored face (${identity.faceRig ? 'face rig' : 'no facial bones'}). Choose an outfit below or switch to Studio 2026 for expression controls.`;
   }
 
   function renderSource() {
-    preview.bodySource = preview.bodySource === 'procedural' ? 'procedural' : 'licensed';
+    const active = identityEntry();
     optionButtons(
       sourceRow,
-      [
-        { id: 'licensed', label: `Licensed · ${PLAYER_IDENTITY.label} (CC0)` },
-        { id: 'procedural', label: 'Studio 2026 fallback' },
-      ],
-      preview.bodySource,
+      PLAYER_IDENTITY_OPTIONS.map((entry) => ({
+        id: entry.id,
+        label: entry.kind === 'procedural' ? `${entry.label} · face rig` : `${entry.label} · ${entry.license}`,
+      })),
+      active.id,
       (id) => {
-        if (id === preview.bodySource) return;
-        preview.bodySource = id;
+        if (id === active.id) return;
+        const next = PLAYER_IDENTITY_OPTIONS.find((entry) => entry.id === id);
+        if (!next) return;
+        preview.identityId = id;
+        preview.bodySource = next.kind === 'procedural' ? 'procedural' : 'licensed';
+        const resolved = identityEntry();
+        if (resolved.outfits?.length) preview.castOutfit = resolved.defaultOutfit;
         renderSource();
+        renderOutfits();
         rebuildFigure();
       },
     );
@@ -507,9 +540,18 @@ export function openAvatarStudio({ avatar, onSave, onClose = () => {} } = {}) {
   // --------------------------------------------------------------- controls --
 
   function renderOutfits() {
+    const identity = identityEntry();
+    const options = identity.kind === 'procedural'
+      ? AVATAR_OUTFITS
+      : identity.kind === 'authored'
+        ? identity.outfits.map((entry) => ({ id: entry.id, label: entry.label }))
+        : [];
+    if (options.length && !options.some((entry) => entry.id === preview.castOutfit)) {
+      preview.castOutfit = options[0].id;
+    }
     optionButtons(
       outfitRow,
-      AVATAR_OUTFITS,
+      options,
       preview.castOutfit,
       (id) => {
         preview.castOutfit = id;
@@ -580,7 +622,38 @@ export function openAvatarStudio({ avatar, onSave, onClose = () => {} } = {}) {
       renderFace();
       rebuildFigure();
     });
+    optionButtons(expressionRow, FACE_EXPRESSIONS, preview.faceExpression, (id) => {
+      preview.faceExpression = id;
+      if (character) updateStudioFace(character, { time: clock, expression: id });
+      renderFace();
+    });
+    renderFaceRig();
     syncControlState();
+  }
+
+  function renderFaceRig() {
+    const rig = resolveFaceRig(preview);
+    faceRigRows.innerHTML = '';
+    Object.entries(FACE_RIG_CONTROLS).forEach(([key, control]) => {
+      const value = h('span', { class: 'w-studio-value', text: `${Math.round(rig[key] * 100)}%` });
+      const input = h('input', {
+        class: 'w-range',
+        type: 'range',
+        min: String(control.min),
+        max: String(control.max),
+        step: String(control.step),
+        value: String(rig[key]),
+        'aria-label': control.label,
+        oninput: (event) => {
+          preview.faceRig = { ...resolveFaceRig(preview), [key]: Number(event.target.value) };
+          value.textContent = `${Math.round(Number(event.target.value) * 100)}%`;
+          scheduleRebuild();
+        },
+      });
+      faceRigRows.appendChild(
+        h('label', { class: 'w-field' }, h('span', { class: 'w-label', text: control.label }), input, value),
+      );
+    });
   }
 
   function renderClips() {
@@ -591,6 +664,12 @@ export function openAvatarStudio({ avatar, onSave, onClose = () => {} } = {}) {
   }
 
   function save() {
+    const identity = resolvePlayerIdentity(preview);
+    preview.identityId = identity.id;
+    preview.bodySource = identity.kind === 'procedural' ? 'procedural' : 'licensed';
+    if (identity.kind === 'authored') preview.castOutfit = identity.assetId;
+    preview.faceRig = resolveFaceRig(preview);
+    preview.faceExpression = resolveFaceExpression(preview);
     const check = validateAvatarConfig(preview);
     if (!check.ok) {
       errorLine.textContent = check.errors[0];
@@ -611,7 +690,7 @@ export function openAvatarStudio({ avatar, onSave, onClose = () => {} } = {}) {
     }
     resizeObserver?.disconnect();
     if (identityFigure) {
-      identityFigure.dispose();
+      identityFigure.dispose?.();
       identityFigure = null;
       character = null;
     } else if (character) {

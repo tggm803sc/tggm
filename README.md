@@ -15,7 +15,7 @@ npm install
 npm run dev          # http://localhost:5173
 npm run build        # production bundle in dist/
 npm run preview      # serve the production build at http://localhost:3000
-npm test             # 987 regression checks across the studios, agency, registry, consent, player identity and TGG World
+npm test             # 993 regression checks across the studios, agency, registry, consent, identity library and TGG World
 ```
 
 Requirements: a modern browser with WebGL 2. Camera, microphone and WebM recording support vary by browser. No backend is required.
@@ -64,18 +64,22 @@ The registry stores routing and enable/disable preferences only, never a credent
 
 ---
 
-## TGG World player identity: licensed rig + procedural fallback
+## TGG World Character Identity 2.0 (first increment)
 
-The player is one licensed rigged human — **Casual Man** by Grab3D — in Avatar Studio, Midtown, The Neon Room, The Vault, the van and every interior.
+The player can now select a real body from `src/world/game/identity-library.js`, not just a single default:
 
-- **Asset:** `src/world/assets/characters/identity/casual-man-rigged.glb`, 1.80 m, 54-joint rig, 244k triangles, 1K base-colour/normal/metallic-roughness textures. The file is CC0 1.0; its origin is AI-assisted (Meshy base mesh, cleaned in Blender). The exact licence, origin and SHA-256 are in `src/world/assets/characters/identity/`.
-- **Authored and generated animation:** walk and run come from the file. Idle, talk, perform and sit are generated from the first walk pose here, not claimed as authored clips.
-- **Avatar Studio:** the licensed rig is the default body. Its face, hair and outfit are fixed, so those controls are disabled; **Studio 2026 fallback** switches to the editable procedural body and re-enables them. Height, build, name and animation stay editable in both modes.
-- **Fallback:** the procedural body is planted synchronously while the 13 MB identity streams in, and stays if the asset is missing or fails verification. A failed identity never leaves an empty street; in the van its simple hip and knee pivots are bent into the same seat.
-- **Vehicle:** the licensed body is parented to the van while driving and plays the generated seated pose in the open driver-side cab. Exiting detaches it back to the kerb; scene swaps detach and dispose the old van.
-- **Evidence:** `identity.html` renders front, side and three-quarter views of the exact player asset (run `npm run dev`, then open `/identity.html`). Browser captures are under `artifacts/2026/identity-*.png`.
+- **Casual Man** — Grab3D, CC0 1.0, 54-joint rig, 244k triangles, authored walk/run and generated idle/talk/perform/sit.
+- **Quaternius Male** — the CC0 modular male mesh, 62-joint CharacterArmature, hoodie or suit as a real file swap.
+- **Quaternius Female** — the distinct CC0 female mesh, 62-joint CharacterArmature, tailored suit or punk outfit as a real file swap.
+- **Studio 2026** — the editable procedural body. It is the identity with a face rig: continuous jaw, cheek, eye spacing/size, nose, mouth and hairline controls plus neutral/smile/frown/surprised/thinking/listening expression presets. The rig moves a jaw pivot, eyelids, gaze and brow pivots; it is not blendshape animation and there is no lip sync.
 
-Honest limits: the asset is stylised, not a photogrammetry scan and not photoreal. It has no facial blendshapes or lip sync. It does not add an authored LOD mesh, so mobile profiles carry the full 244k triangles; the cloud browser's software renderer is not a real-device performance measurement.
+The two Quaternius entries are different meshes and proportions, not one mesh duplicated under two names. Every licensed file has licence, credit, source, byte length and SHA-256 pinned in code; the checksums are re-read from disk by `test/identity-library.test.js`. Choose an identity and outfit in Avatar Studio; the choice is saved as `identityId` and `castOutfit`, while `bodySource` remains compatible with pre-2.0 saves.
+
+**Preserved:** old saves resolve to Casual Man without migration; `bodySource: 'procedural'` still selects Studio 2026; the procedural body is planted synchronously while any licensed asset streams in and remains if loading fails. The van path seats all identities: Casual Man and Studio 2026 use their generated poses, and the cast rig gets an explicit generated seated clip over its authored idle.
+
+Honest limits: the licensed heads are fixed authored geometry with no facial bones or blendshapes; only Studio 2026 has the expression rig. The face rig is pivot-based, not a blendshape library. This increment does not add multiple saved identity slots, NPC identity assignment, wardrobe layering beyond the authored outfit files, or a new driving-animation set. The default vehicle chase camera still sits behind the cargo body; the seated driver is visible from the side camera. Mobile profiles still carry the full 244k-triangle Casual Man mesh; the cloud browser's software renderer is not a real-device benchmark.
+
+**Evidence:** `/identity.html` renders the player asset at front, side and three-quarter angles. Browser captures from the real Avatar Studio and world are under `artifacts/2026/identity-*`.
 
 ## Scanning tips
 

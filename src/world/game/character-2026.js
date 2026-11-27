@@ -14,7 +14,12 @@
  * LOD; the player is this figure.
  */
 import * as THREE from 'three';
-import { avatarOutfitId, resolveAvatarPalette } from '../avatar-config.js';
+import {
+  avatarOutfitId,
+  resolveAvatarPalette,
+  resolveFaceExpression,
+  resolveFaceRig,
+} from '../avatar-config.js';
 
 import { STUDIO_APPEARANCE } from "../avatar-config.js";
 
@@ -78,7 +83,7 @@ function studioMaterial(color, options = {}) {
  * Deform a sphere into a skull. Everything is in metres: the head is roughly
  * 13% of body height (a real human head is 1/7.5 of standing height).
  */
-function buildHeadGeometry({ headW, headH, headD, face, detail = 48 }) {
+function buildHeadGeometry({ headW, headH, headD, face, rig, detail = 48 }) {
   const geometry = new THREE.SphereGeometry(1, detail, Math.round(detail * 0.8));
   const position = geometry.attributes.position;
   const halfW = headW / 2;
@@ -94,12 +99,12 @@ function buildHeadGeometry({ headW, headH, headD, face, detail = 48 }) {
 
     // Jaw and chin: narrow the lower third, project the chin forward.
     const jaw = ny < 0 ? Math.pow(clamp(-ny / 0.95, 0, 1), 1.35) : 0;
-    x *= 1 - jaw * face.jaw;
+    x *= 1 - jaw * face.jaw * (rig?.jawWidth || 1);
     z *= 1 - jaw * 0.06;
     z += front * jaw * face.chin * 0.008;
 
     // Cheekbones and temples.
-    x *= 1 + face.cheek * gauss(ny + 0.08, 0.18) * (0.55 + front * 0.45);
+    x *= 1 + face.cheek * (rig?.cheek || 1) * gauss(ny + 0.08, 0.18) * (0.55 + front * 0.45);
     x *= 1 - 0.035 * gauss(ny - 0.52, 0.16);
 
     // Brow ridge and eye sockets.
@@ -136,10 +141,10 @@ function curveTube(points, radius, material, segments = 12, radial = 6) {
   return new THREE.Mesh(new THREE.TubeGeometry(curve, segments, radius, radial, false), material);
 }
 
-function buildEye({ side, eyeColors, skinMat, headW, headD }) {
+function buildEye({ side, eyeColors, skinMat, headW, headD, spacing = 1, size = 1 }) {
   const eye = new THREE.Group();
-  const r = headW * 0.072;
-  const x = side * headW * 0.228;
+  const r = headW * 0.072 * size;
+  const x = side * headW * 0.228 * spacing;
   const y = headW * 0.02;
   eye.position.set(x, y, headD * 0.43);
 
@@ -224,12 +229,12 @@ function buildEye({ side, eyeColors, skinMat, headW, headD }) {
 }
 
 function buildHead(params, materials) {
-  const { headW, headH, headD, face, hairStyle, hairColor, eyeColor, brow, facialHair, seed } = params;
+  const { headW, headH, headD, face, faceRig, hairStyle, hairColor, eyeColor, brow, facialHair, seed } = params;
   const group = new THREE.Group();
   group.name = 'studio-head';
   const skin = materials.skin;
 
-  const skull = new THREE.Mesh(buildHeadGeometry({ headW, headH, headD, face }), skin);
+  const skull = new THREE.Mesh(buildHeadGeometry({ headW, headH, headD, face, rig: faceRig }), skin);
   skull.castShadow = true;
   skull.receiveShadow = true;
   group.add(skull);
@@ -239,26 +244,27 @@ function buildHead(params, materials) {
     new THREE.ConeGeometry(headW * 0.06, headH * 0.18, 8),
     skin,
   );
-  noseBridge.position.set(0, -headH * 0.06, headD * 0.462);
+  noseBridge.position.set(0, -headH * 0.06 * faceRig.noseLength, headD * 0.462);
   noseBridge.scale.z = 0.78;
+  noseBridge.scale.y = faceRig.noseLength;
   noseBridge.rotation.x = 0.08;
   noseBridge.castShadow = true;
   group.add(noseBridge);
   const noseTip = new THREE.Mesh(new THREE.SphereGeometry(headW * 0.042, 14, 12), skin);
   noseTip.scale.set(1.1, 0.8, 0.9);
-  noseTip.position.set(0, -headH * 0.14, headD * 0.49);
+  noseTip.position.set(0, -headH * 0.14 * faceRig.noseLength, headD * 0.49);
   group.add(noseTip);
   [-1, 1].forEach((side) => {
     const wing = new THREE.Mesh(new THREE.SphereGeometry(headW * 0.035, 10, 8), skin);
     wing.scale.set(1, 0.62, 0.9);
-    wing.position.set(side * headW * 0.052, -headH * 0.14, headD * 0.485);
+    wing.position.set(side * headW * 0.052, -headH * 0.14 * faceRig.noseLength, headD * 0.485);
     group.add(wing);
     const nostril = new THREE.Mesh(
       new THREE.SphereGeometry(headW * 0.016, 8, 6),
       new THREE.MeshStandardMaterial({ color: '#3a241c', roughness: 0.9 }),
     );
     nostril.scale.set(1, 0.5, 0.5);
-    nostril.position.set(side * headW * 0.043, -headH * 0.155, headD * 0.496);
+    nostril.position.set(side * headW * 0.043, -headH * 0.155 * faceRig.noseLength, headD * 0.496);
     group.add(nostril);
   });
 
@@ -268,24 +274,31 @@ function buildHead(params, materials) {
     roughness: 0.48,
     metalness: 0,
   });
+  const jawPivot = new THREE.Group();
+  jawPivot.name = 'studio-jaw';
+  jawPivot.position.set(0, -headH * 0.18, 0);
+  group.add(jawPivot);
   const upperLip = new THREE.Mesh(new THREE.SphereGeometry(headW * 0.125, 18, 8), lipTone);
-  upperLip.scale.set(1, 0.26, 0.28);
+  upperLip.scale.set(faceRig.mouthWidth, 0.26, 0.28);
   upperLip.position.set(0, -headH * 0.205, headD * 0.457);
   group.add(upperLip);
   const lowerLip = new THREE.Mesh(new THREE.SphereGeometry(headW * 0.112, 16, 8), lipTone);
-  lowerLip.scale.set(1, 0.28, 0.3);
-  lowerLip.position.set(0, -headH * 0.245, headD * 0.453);
-  group.add(lowerLip);
+  lowerLip.scale.set(faceRig.mouthWidth, 0.28, 0.3);
+  lowerLip.position.set(0, -headH * 0.065, headD * 0.453);
+  jawPivot.add(lowerLip);
   const mouthLine = new THREE.Mesh(
-    new THREE.BoxGeometry(headW * 0.2, headH * 0.007, headH * 0.01),
+    new THREE.BoxGeometry(headW * 0.2 * faceRig.mouthWidth, headH * 0.007, headH * 0.01),
     new THREE.MeshStandardMaterial({ color: '#3a1a18', roughness: 0.9 }),
   );
-  mouthLine.position.set(0, -headH * 0.226, headD * 0.47);
-  group.add(mouthLine);
-  // Rest positions are kept for the talk cycle.
+  mouthLine.position.set(0, -headH * 0.046, headD * 0.47);
+  jawPivot.add(mouthLine);
+  // Rest handles are kept for the pivot-based talk/expression rig.
   lowerLip.userData.restY = lowerLip.position.y;
   upperLip.userData.restY = upperLip.position.y;
   mouthLine.userData.restScaleY = mouthLine.scale.y;
+  upperLip.userData.baseScaleX = upperLip.scale.x;
+  lowerLip.userData.baseScaleX = lowerLip.scale.x;
+  mouthLine.userData.baseScaleX = mouthLine.scale.x;
 
   // Ears: a flattened shell with a helix and a shadowed concha.
   [-1, 1].forEach((side) => {
@@ -313,8 +326,22 @@ function buildHead(params, materials) {
 
   // Eyes and brows.
   const eyeParts = [];
+  const browMeshes = [];
   [-1, 1].forEach((side) => {
-    const eye = buildEye({ side, eyeColors: eyeColor, skinMat: skin, headW, headD });
+    const eye = buildEye({
+      side,
+      eyeColors: eyeColor,
+      skinMat: skin,
+      headW,
+      headD,
+      spacing: faceRig.eyeSpacing,
+      size: faceRig.eyeSize,
+    });
+    eye.userData.side = side;
+    eye.userData.baseX = eye.position.x;
+    eye.userData.baseY = eye.position.y;
+    eye.userData.lids.upper.userData.restX = eye.userData.lids.upper.rotation.x;
+    eye.userData.lids.lower.userData.restX = eye.userData.lids.lower.rotation.x;
     group.add(eye);
     eyeParts.push(eye);
     const arch = brow.arch;
@@ -326,7 +353,10 @@ function buildHead(params, materials) {
       [side * headW * 0.43, browY - headH * 0.012, headD * 0.42],
     ];
     const browMesh = curveTube(browPoints, headH * 0.011 * brow.thick, materials.hair, 14, 6);
+    browMesh.userData.baseY = browMesh.position.y;
+    browMesh.userData.side = side;
     group.add(browMesh);
+    browMeshes.push(browMesh);
   });
 
   // Hair: a fitted cap plus real strands. No single sphere helmet.
@@ -334,7 +364,7 @@ function buildHead(params, materials) {
   hairGroup.name = 'studio-hair';
   const style = HAIR_STYLE[hairStyle] || 'short';
   if (style !== 'none') {
-    const capTheta = style === 'fade' ? Math.PI * 0.35 : style === 'short' ? Math.PI * 0.38 : Math.PI * 0.42;
+    const capTheta = (style === 'fade' ? Math.PI * 0.35 : style === 'short' ? Math.PI * 0.38 : Math.PI * 0.42) + faceRig.hairline * 0.12;
     const cap = new THREE.Mesh(
       new THREE.SphereGeometry(headW * 0.5 * 1.035, 32, 18, 0, Math.PI * 2, 0, capTheta),
       materials.hair,
@@ -452,8 +482,8 @@ function buildHead(params, materials) {
     if (facialHair === 'beard' || facialHair === 'goatee') {
       const chin = new THREE.Mesh(new THREE.SphereGeometry(headW * 0.16, 14, 10), beardColor);
       chin.scale.set(1.1, 0.55, 0.7);
-      chin.position.set(0, -headH * 0.34, headD * 0.36);
-      group.add(chin);
+      chin.position.set(0, -headH * 0.16, headD * 0.36);
+      jawPivot.add(chin);
     }
     if (facialHair === 'beard' || facialHair === 'goatee') {
       const moustache = new THREE.Mesh(new THREE.SphereGeometry(headW * 0.12, 14, 8), beardColor);
@@ -465,6 +495,13 @@ function buildHead(params, materials) {
 
   group.userData.eyes = eyeParts;
   group.userData.mouth = { upperLip, lowerLip, mouthLine };
+  group.userData.face = {
+    jawPivot,
+    eyes: eyeParts,
+    brows: browMeshes,
+    lids: eyeParts.map((eye) => eye.userData.lids),
+    mouth: { upperLip, lowerLip, mouthLine },
+  };
   return group;
 }
 
@@ -677,6 +714,8 @@ export function buildStudioCharacter(avatar = {}, { scale = 1, detail = 'hero', 
   const palette = resolveAvatarPalette(avatar);
   const look = palette.studio || {};
   const face = FACE_PRESETS[look.face] || FACE_PRESETS.oval;
+  const faceRig = resolveFaceRig(avatar);
+  const faceExpression = resolveFaceExpression(avatar);
   const finish = FINISH[look.skinFinish] || FINISH.satin;
   const eyes = STUDIO_2026.eyes.find((entry) => entry.id === look.eyes) || STUDIO_2026.eyes[0];
   const brow = STUDIO_2026.brow.find((entry) => entry.id === look.brow) || STUDIO_2026.brow[0];
@@ -808,6 +847,7 @@ export function buildStudioCharacter(avatar = {}, { scale = 1, detail = 'hero', 
       headH,
       headD,
       face,
+      faceRig,
       hairStyle: palette.hair.id,
       hairColor: palette.hairColor.color,
       eyeColor: eyes.color,
@@ -873,41 +913,108 @@ export function buildStudioCharacter(avatar = {}, { scale = 1, detail = 'hero', 
       head,
       eyes: head.userData.eyes,
       mouth: head.userData.mouth,
+      face: head.userData.face,
       blink: 0,
-      expression: 'neutral',
+      expression: faceExpression,
       phase: 0,
     },
+    faceRig,
   };
   group.userData.rig = rig;
   group.userData.palette = palette;
-  group.userData.studio2026 = { outfitId, length: H, face: look.face, eyes: look.eyes };
+  group.userData.faceRig = faceRig;
+  group.userData.faceExpression = faceExpression;
+  group.userData.studio2026 = { outfitId, length: H, face: look.face, eyes: look.eyes, faceRig: true };
+  setStudioFace(group, { expression: faceExpression });
   return group;
+}
+
+/**
+ * The six runtime expressions are combinations of four real pivots: jaw,
+ * eyelids, brows and the mouth/lower-lip group. Nothing here is a blendshape
+ * or a morphed mesh; it is a small FK face rig on the procedural head.
+ */
+const EXPRESSION_POSE = {
+  neutral: { jaw: 0, brow: 0, browTilt: 0, smile: 0, lid: 0 },
+  smile: { jaw: 0.02, brow: 0.07, browTilt: -0.05, smile: 1, lid: 0.16 },
+  frown: { jaw: 0, brow: -0.11, browTilt: 0.12, smile: -1, lid: 0.04 },
+  surprised: { jaw: 0.38, brow: 0.18, browTilt: 0, smile: 0, lid: -0.04 },
+  thinking: { jaw: 0.03, brow: -0.04, browTilt: 0.18, smile: -0.18, lid: 0.08 },
+  listen: { jaw: 0.01, brow: 0.1, browTilt: -0.03, smile: 0.22, lid: 0.02 },
+};
+
+/**
+ * Pose the procedural face from named controls.
+ *
+ * `jawOpen`, `blink`, `lookX`/`lookY` and `smile` are rig inputs; the preset
+ * sets their resting values. Licensed heads have no face handles and return
+ * false rather than pretending to animate.
+ */
+export function setStudioFace(character, {
+  expression = 'neutral',
+  blink = 0,
+  jawOpen,
+  lookX = 0,
+  lookY = 0,
+  smile,
+} = {}) {
+  const studio = character?.userData?.rig?.studio;
+  const face = studio?.face;
+  if (!face) return false;
+  const preset = EXPRESSION_POSE[expression] || EXPRESSION_POSE.neutral;
+  const jaw = Math.max(0, Math.min(0.55, jawOpen == null ? preset.jaw : Number(jawOpen) || 0));
+  const lid = Math.max(0, Math.min(1, Math.max(Number(blink) || 0, preset.lid || 0)));
+  const mouthSmile = smile == null ? preset.smile : Math.max(-1, Math.min(1, Number(smile) || 0));
+  const mouth = face.mouth;
+
+  face.jawPivot.rotation.x = jaw * 0.45;
+  face.jawPivot.rotation.z = mouthSmile * 0.008;
+  face.eyes.forEach((eye) => {
+    eye.rotation.y = Math.max(-1, Math.min(1, Number(lookX) || 0)) * 0.34;
+    eye.rotation.x = Math.max(-1, Math.min(1, Number(lookY) || 0)) * 0.22;
+  });
+  face.lids.forEach((lids) => {
+    lids.upper.rotation.x = lids.upper.userData.restX + lid * 0.68;
+    lids.lower.rotation.x = lids.lower.userData.restX - lid * 0.16;
+  });
+  face.brows.forEach((brow) => {
+    const side = brow.userData.side || 1;
+    brow.position.y = brow.userData.baseY + preset.brow * 0.12;
+    brow.rotation.z = preset.browTilt * side;
+  });
+  mouth.upperLip.rotation.z = mouthSmile * -0.16;
+  mouth.lowerLip.rotation.z = mouthSmile * -0.14;
+  mouth.mouthLine.rotation.z = mouthSmile * -0.16;
+  mouth.upperLip.scale.x = (mouth.upperLip.userData.baseScaleX || 1) * (1 + Math.max(0, mouthSmile) * 0.04);
+  mouth.lowerLip.scale.x = (mouth.lowerLip.userData.baseScaleX || 1) * (1 + Math.max(0, mouthSmile) * 0.04);
+  mouth.mouthLine.scale.x = (mouth.mouthLine.userData.baseScaleX || 1) * (1 + Math.max(0, mouthSmile) * 0.04);
+  studio.expression = expression;
+  studio.blink = lid;
+  return true;
 }
 
 /** Change the face's expression without rebuilding the body. */
 export function setStudioExpression(character, expression = 'neutral') {
-  const studio = character?.userData?.rig?.studio;
-  if (!studio) return false;
-  studio.expression = expression;
-  const mouth = studio.mouth;
-  if (!mouth) return false;
-  if (expression === 'smile') {
-    mouth.upperLip.rotation.z = -0.12;
-    mouth.lowerLip.rotation.z = -0.1;
-    mouth.mouthLine.rotation.z = -0.12;
-    mouth.upperLip.scale.x = 1.08;
-  } else if (expression === 'frown') {
-    mouth.upperLip.rotation.z = 0.12;
-    mouth.lowerLip.rotation.z = 0.1;
-    mouth.mouthLine.rotation.z = 0.12;
-    mouth.upperLip.scale.x = 0.96;
-  } else {
-    mouth.upperLip.rotation.z = 0;
-    mouth.lowerLip.rotation.z = 0;
-    mouth.mouthLine.rotation.z = 0;
-    mouth.upperLip.scale.x = 1;
-  }
-  return true;
+  return setStudioFace(character, { expression });
+}
+
+/**
+ * A small idle performance layer: periodic blink, a talk jaw cycle and optional
+ * gaze. Callers can override the expression while a vehicle or a conversation
+ * owns the performance.
+ */
+export function updateStudioFace(character, {
+  time = 0,
+  expression = 'neutral',
+  talking = false,
+  lookX = 0,
+  lookY = 0,
+} = {}) {
+  if (!character?.userData?.rig?.studio?.face) return false;
+  const phase = ((Number(time) || 0) % 4.2 + 4.2) % 4.2;
+  const blink = phase > 3.88 && phase < 4.12 ? Math.sin(((phase - 3.88) / 0.24) * Math.PI) : 0;
+  const jawOpen = talking ? 0.16 + 0.08 * (0.5 + 0.5 * Math.sin((Number(time) || 0) * 10)) : undefined;
+  return setStudioFace(character, { expression, blink, jawOpen, lookX, lookY });
 }
 
 /** True when a character was built by this module, not the legacy rig. */

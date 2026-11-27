@@ -68,6 +68,7 @@ test('the licensed body parents to the van, seats, and returns to the kerb on ex
     mode: 'vehicle',
     body: PLAYER_IDENTITY.id,
     seated: true,
+    role: 'sit',
   });
   assert.equal(session.debugState.bodyParent, 'cargo-van', 'the body is a child of the van');
   assert.equal(session.debugState.seated, true, 'the seated role is active');
@@ -83,6 +84,14 @@ test('the licensed body parents to the van, seats, and returns to the kerb on ex
   assert.ok(
     Math.hypot(session.debugState.player.x - session.debugState.van.x, session.debugState.player.z - session.debugState.van.z) > 2,
     'the exit is outside the van',
+  );
+  assert.ok(
+    session.debugState.player.x < session.debugState.van.x - 2,
+    'with the van facing +z, the driver steps out on the local left (driver) side',
+  );
+  assert.ok(
+    Math.abs(session.debugState.player.z - session.debugState.van.z) < 1,
+    'the driver exit is beside the cab rather than in front of it',
   );
 
   // Re-entering reuses the same figure and re-seats it; disposal must not leave
@@ -114,6 +123,33 @@ test('the procedural fallback uses the same seat instead of standing through the
   assert.equal(session.debugState.seated, false);
   assert.notEqual(session.debugState.bodyParent, 'cargo-van');
   session.destroy();
+});
+
+test('repeated scene swaps leave exactly one van and one player body', async () => {
+  resetPlayerIdentityCache();
+  await loadPlayerIdentity({ loadImpl: async () => fakeIdentity() });
+  const { session, engine } = createHeadlessSession({ dom, save: careerSave() });
+  session.start('free-roam');
+  await new Promise((resolve) => setImmediate(resolve));
+
+  for (let index = 0; index < 4; index += 1) {
+    session.start('free-roam');
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.equal(
+      engine.scene.children.filter((node) => node.name === 'cargo-van').length,
+      1,
+      `scene swap ${index + 1} leaves one van`,
+    );
+    const bodies = [];
+    engine.scene.traverse((node) => {
+      if (node.name === 'player-identity') bodies.push(node);
+    });
+    assert.equal(bodies.length, 1, `scene swap ${index + 1} leaves one player body`);
+    assert.equal(bodies[0].parent?.name, '', `scene swap ${index + 1} detaches the old van parent`);
+  }
+  session.destroy();
+  assert.equal(engine.scene.getObjectByName('player-identity'), undefined);
+  resetPlayerIdentityCache();
 });
 
 test('a scene swap while the identity is loading leaves one van and one attached body', async () => {

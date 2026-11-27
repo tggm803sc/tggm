@@ -4953,6 +4953,25 @@ body[data-world-display="tv"] .w-hud {
   gap: 8px;
 }
 
+.w-studio-face-rig {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px 12px;
+  transition: opacity 160ms ease;
+}
+
+.w-studio-face-rig.is-locked {
+  opacity: 0.42;
+}
+
+.w-studio-face-rig .w-field {
+  gap: 4px;
+}
+
+.w-studio-face-rig .w-studio-value {
+  font-size: 11px;
+}
+
 .w-studio-outfit {
   display: flex;
   flex-direction: column;

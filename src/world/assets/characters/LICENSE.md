@@ -65,6 +65,18 @@ credits screen before shipping.
 - The cast is four outfits of the same pack: male suit, female suit, male hoodie, female
   punk. All four wear trousers, because a rigid skirt cannot follow a dance without the
   thigh punching through it.
+- Character Identity 2.0 exposes two distinct bodies from this pack — the male mesh and the
+  female mesh — with their outfits as real file swaps, not recolours. They are not one mesh
+  duplicated under two names. Both have fixed authored heads (one head bone, no facial bones
+  or blendshapes).
+- Shipped-file checksums (SHA-256): `male-hoodie.glb`
+  `0c8086e98592236829ee104a9a52444cfbc50934258d1d6a33ca91b687dda1cf` (921,608 bytes);
+  `male-suit.glb` `ca006381fbc30a5e9fc9041116d59edf5a5bb9bca8455e8cf8cfe6187be37771`
+  (955,164 bytes); `female-suit.glb`
+  `b898f1a7175c26992307dac5af99f2b7504a8020561d7d687b32eac9c77ec0db` (935,584 bytes);
+  `female-punk.glb` `805828669af182f60ab909f709bb09eb357fc7f0a917869d060c06dc24822ab9`
+  (906,776 bytes); shared `cast-clips.glb`
+  `045344e403a61a5be8f07d05cd5ae9b7834e6bef4340fc269bd1dfe508d7ebc7` (685,344 bytes).
 - The female outfits are authored with their soles a couple of millimetres under the
   origin; the same load-time calibration absorbs that offset, so nothing trusts the file.
 - The UAL hero (`quaternius-hero.glb`) stays in the repo as the PBR material reference and
@@ -86,3 +98,22 @@ credits screen before shipping.
   walk pose. They are not part of the downloaded asset. `sit` is used while the body is parented to the cargo van.
 - Not photoreal: stylised proportions and an AI-assisted base mesh; no facial blendshapes or lip sync. The licence permits
   redistribution and modification; the runtime does not modify the shipped GLB.
+
+## Player identity library
+
+`src/world/game/identity-library.js` is the Character Identity 2.0 registry. It ships four
+selectable sources:
+
+| id | body | rig | face | licence |
+| --- | --- | --- | --- | --- |
+| `casual-man-cc0` | Casual Man GLB | 54-joint Mixamo-style | fixed; no facial bones | CC0-1.0 |
+| `quaternius-male` | male modular mesh | 62-joint CharacterArmature | fixed; no facial bones | CC0-1.0 |
+| `quaternius-female` | female modular mesh | 62-joint CharacterArmature | fixed; no facial bones | CC0-1.0 |
+| `studio-2026` | runtime procedural body | parametric body + pivot face rig | jaw, lids, gaze, brows | original |
+
+The library does **not** claim that the licensed cast has facial blendshapes. Studio 2026
+has a pivot-based face rig (jaw, eyelid, gaze and brow pivots) and continuous shape controls;
+that is not a blendshape system or lip sync. The shared cast library has no authored `sit`
+clip, so vehicle seating uses a generated pose over its authored idle clip, documented in
+`identity-library.js`. Asset checksums above are pinned in code and re-checked by
+`test/identity-library.test.js`.

@@ -42,13 +42,9 @@ import {
 } from '../phone.js';
 import { DISTRICT_BOUNDS } from '../data/district.js';
 import { VAN_DRIVER_SEAT, animateAvatar, castAvatarConfig, makeAvatar, makeVan } from './meshes.js';
-import { buildStudioCharacter } from './character-2026.js';
+import { buildStudioCharacter, updateStudioFace } from './character-2026.js';
 import { createAuthoredFigure, loadAuthoredCharacter } from './characters.js';
-import {
-  PLAYER_IDENTITY,
-  createPlayerIdentityFigure,
-  loadPlayerIdentity,
-} from './player-identity.js';
+import { loadIdentityFigure, resolvePlayerIdentity } from './identity-library.js';
 import { activeOpportunityAt, availableOpportunityAt, opportunityBoard } from '../opportunities.js';
 import { hostGreeting } from '../relationships.js';
 import { avatarOutfitId } from '../avatar-config.js';
@@ -150,6 +146,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   let playerFigure = null;
   let playerFigureToken = 0;
   let playerSeated = false;
+  let playerAvatar = save?.profile?.avatar || {};
+  let playerIdentity = resolvePlayerIdentity(playerAvatar);
   let playerIdentityStatus = 'procedural';
   let playerIdentityError = null;
   let player = { x: 0, z: 0, heading: 0, speed: 0 };
@@ -369,7 +367,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     playerFigureToken += 1;
     const token = playerFigureToken;
     playerIdentityError = null;
-    playerIdentityStatus = config?.bodySource === 'procedural' ? 'procedural' : 'loading';
+    playerAvatar = config || {};
+    playerIdentity = resolvePlayerIdentity(config);
+    playerIdentityStatus = playerIdentity.kind === 'procedural' ? 'procedural' : 'loading';
     playerMesh = buildStudioCharacter(config, { scale: 1 });
     playerMesh.traverse((node) => {
       if (node.isMesh) node.castShadow = !!engine.settings.shadows;
@@ -380,11 +380,15 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     playerMesh.rotation.y = player.heading;
     if (mode === 'vehicle') seatPlayerInVan();
 
-    if (config?.bodySource === 'procedural') return;
-    loadPlayerIdentity()
-      .then((resource) => {
-        if (destroyed || token !== playerFigureToken || playerFigure) return;
-        const figure = createPlayerIdentityFigure({ resource, role: 'idle' });
+    if (playerIdentity.kind === 'procedural') return;
+    loadIdentityFigure(playerIdentity, { role: 'idle' })
+      .then((figure) => {
+        if (destroyed || token !== playerFigureToken || playerFigure) {
+          // A scene swap or a second avatar change superseded this load. Drop
+          // the mixer now instead of leaving a detached clone alive.
+          figure.dispose?.();
+          return;
+        }
         applyFigureLook(figure, config);
         figure.lod.traverse((node) => {
           if (node.isMesh) node.castShadow = !!engine.settings.shadows;
@@ -2003,6 +2007,11 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       playerFigure.mixer.update(delta);
     } else {
       animateAvatar(playerMesh, { speed: player.speed, time: breathing, talking: false });
+      updateStudioFace(playerMesh, {
+        time: elapsed,
+        expression: playerAvatar?.faceExpression,
+        talking: false,
+      });
     }
   }
 
@@ -2012,6 +2021,12 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     if (playerFigure) {
       if (playerFigure.role !== 'sit') playerFigure.setRole('sit', { fade: 0.18 });
       playerFigure.mixer.update(delta);
+    } else if (playerMesh) {
+      updateStudioFace(playerMesh, {
+        time: elapsed,
+        expression: playerAvatar?.faceExpression,
+        talking: false,
+      });
     }
     const fromX = vanState.x;
     const fromZ = vanState.z;
@@ -2986,15 +3001,16 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     },
     /** Which body the player is wearing; the acceptance tests assert this. */
     get playerBody() {
-      return playerFigure ? PLAYER_IDENTITY.id : 'studio-2026';
+      return playerFigure ? playerIdentity.id : 'studio-2026';
     },
     /** Honest identity state for acceptance runs and the settings panel. */
     get playerIdentity() {
       return {
         status: playerIdentityStatus,
-        asset: PLAYER_IDENTITY.id,
-        label: PLAYER_IDENTITY.label,
-        license: PLAYER_IDENTITY.license,
+        asset: playerIdentity.assetId || playerIdentity.id,
+        label: playerIdentity.label,
+        license: playerIdentity.license,
+        faceRig: !!playerIdentity.faceRig,
         error: playerIdentityError,
       };
     },
@@ -3022,7 +3038,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     },
     debugEnterVehicle() {
       enterVehicle();
-      return { mode, body: playerFigure ? PLAYER_IDENTITY.id : 'studio-2026', seated: playerSeated };
+      return { mode, body: playerFigure ? playerIdentity.id : 'studio-2026', seated: playerSeated, role: playerFigure?.role || null };
     },
     /** QA hook: walk straight into a venue without the drive. */
     debugEnterVenue(venueId) {
@@ -3141,7 +3157,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         missionId: currentMissionId,
         objective: currentStep(run)?.objectiveId || null,
         mode,
-        body: playerFigure ? PLAYER_IDENTITY.id : 'studio-2026',
+        body: playerFigure ? playerIdentity.id : 'studio-2026',
+        bodyRole: playerFigure?.role || null,
         seated: playerSeated,
         bodyParent: playerMesh?.parent?.name || null,
         heading: Number(player.heading.toFixed(3)),

@@ -12,6 +12,7 @@ import {
   careerById,
 } from './data/bible.js';
 import { CAST_OUTFITS } from './game/character-catalog.js';
+import { PLAYER_IDENTITY_IDS, identityById, resolvePlayerIdentity } from './game/identity-library.js';
 
 const find = (list, id) => list.find((entry) => entry.id === id) || null;
 
@@ -63,6 +64,50 @@ export const STUDIO_DEFAULTS = {
   skinFinish: 'satin',
 };
 
+/**
+ * Continuous shape controls for the Studio 2026 face rig. These are real
+ * geometry controls (jaw, cheek, eye spacing/size, nose, mouth, hairline); the
+ * runtime pivots are described in character-2026.js. They are not blendshapes.
+ */
+export const FACE_RIG_CONTROLS = Object.freeze({
+  jawWidth: { label: 'Jaw width', min: 0.8, max: 1.2, step: 0.01, default: 1 },
+  cheek: { label: 'Cheekbones', min: 0.7, max: 1.3, step: 0.01, default: 1 },
+  eyeSpacing: { label: 'Eye spacing', min: 0.85, max: 1.15, step: 0.01, default: 1 },
+  eyeSize: { label: 'Eye size', min: 0.85, max: 1.15, step: 0.01, default: 1 },
+  noseLength: { label: 'Nose length', min: 0.85, max: 1.15, step: 0.01, default: 1 },
+  mouthWidth: { label: 'Mouth width', min: 0.85, max: 1.15, step: 0.01, default: 1 },
+  hairline: { label: 'Hairline', min: 0, max: 1, step: 0.01, default: 0 },
+});
+
+export const FACE_RIG_DEFAULTS = Object.freeze(
+  Object.fromEntries(Object.entries(FACE_RIG_CONTROLS).map(([key, control]) => [key, control.default])),
+);
+
+export const FACE_EXPRESSIONS = Object.freeze([
+  { id: 'neutral', label: 'Neutral' },
+  { id: 'smile', label: 'Smile' },
+  { id: 'frown', label: 'Frown' },
+  { id: 'surprised', label: 'Surprised' },
+  { id: 'thinking', label: 'Thinking' },
+  { id: 'listen', label: 'Listening' },
+]);
+
+export function resolveFaceRig(avatar = {}) {
+  const raw = avatar?.faceRig && typeof avatar.faceRig === 'object' ? avatar.faceRig : {};
+  return Object.fromEntries(
+    Object.entries(FACE_RIG_CONTROLS).map(([key, control]) => [
+      key,
+      Math.min(control.max, Math.max(control.min, Number(raw[key]) || control.default)),
+    ]),
+  );
+}
+
+export function resolveFaceExpression(avatar = {}) {
+  return FACE_EXPRESSIONS.some((entry) => entry.id === avatar?.faceExpression)
+    ? avatar.faceExpression
+    : 'neutral';
+}
+
 /** Resolve the face controls, tolerating old or partial saves. */
 export function resolveStudioLook(avatar = {}) {
   const pick = (key) =>
@@ -93,6 +138,11 @@ export function defaultAvatarConfig(overrides = {}) {
     // Which body the world renders. The licensed CC0 rig is the default; the
     // Studio 2026 procedural body remains the editable fallback.
     bodySource: 'licensed',
+    // Character Identity 2.0: the selectable real asset. Older saves have no
+    // id and resolve to Casual Man without a migration.
+    identityId: 'casual-man-cc0',
+    faceRig: { ...FACE_RIG_DEFAULTS },
+    faceExpression: 'neutral',
     heightScale: 1,
     buildScale: 1,
     accent: '#7cf6c9',
@@ -115,6 +165,29 @@ export function validateAvatarConfig(avatar) {
   if (avatar.castOutfit != null && !CAST_OUTFITS.includes(avatar.castOutfit)) errors.push('Choose an authored outfit.');
   if (avatar.bodySource != null && !['licensed', 'procedural'].includes(avatar.bodySource)) {
     errors.push('Choose a valid body source.');
+  }
+  if (avatar.identityId != null && !PLAYER_IDENTITY_IDS.includes(avatar.identityId)) {
+    errors.push('Choose a valid identity.');
+  }
+  if (avatar.faceRig != null) {
+    if (typeof avatar.faceRig !== 'object') {
+      errors.push('Face rig controls must be an object.');
+    } else {
+      Object.entries(FACE_RIG_CONTROLS).forEach(([key, control]) => {
+        if (avatar.faceRig[key] == null) return;
+        const value = Number(avatar.faceRig[key]);
+        if (!Number.isFinite(value) || value < control.min || value > control.max) {
+          errors.push(`${control.label} must be between ${control.min} and ${control.max}.`);
+        }
+      });
+    }
+  }
+  if (avatar.faceExpression != null && !FACE_EXPRESSIONS.some((entry) => entry.id === avatar.faceExpression)) {
+    errors.push('Choose a valid expression.');
+  }
+  const identity = identityById(avatar.identityId);
+  if (identity?.kind === 'authored' && avatar.castOutfit != null && !identity.outfits.some((entry) => entry.id === avatar.castOutfit)) {
+    errors.push(`${identity.label} does not include that outfit.`);
   }
   // Studio 2026 fields are optional so pre-2026 saves stay valid; when present
   // they must name a real option rather than silently rendering something else.
@@ -145,12 +218,16 @@ export function applyAvatarToSave(save, avatar) {
   const check = validateAvatarConfig(avatar);
   if (!check.ok) return { ok: false, errors: check.errors };
   const name = String(avatar.name).trim();
+  const identity = resolvePlayerIdentity(avatar);
   const nextAvatar = {
     ...(save.profile.avatar || {}),
     ...avatar,
     name,
-    castOutfit: avatarOutfitId(avatar),
-    bodySource: avatar.bodySource === 'procedural' ? 'procedural' : 'licensed',
+    castOutfit: identity.kind === 'authored' ? identity.assetId : avatarOutfitId(avatar),
+    identityId: identity.id,
+    bodySource: identity.kind === 'procedural' ? 'procedural' : 'licensed',
+    faceRig: resolveFaceRig(avatar),
+    faceExpression: resolveFaceExpression(avatar),
   };
   return {
     ok: true,
@@ -178,6 +255,9 @@ export function resolveAvatarPalette(avatar) {
     outfit,
     accessory,
     studio: resolveStudioLook(avatar),
+    faceRig: resolveFaceRig(avatar),
+    faceExpression: resolveFaceExpression(avatar),
+    identity: resolvePlayerIdentity(avatar),
     height: Number(body.height) * (Number(avatar.heightScale) || 1),
     build: Number(body.build) * (Number(avatar.buildScale) || 1),
     accent: avatar.accent || outfit.accent,
