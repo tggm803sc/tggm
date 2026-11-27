@@ -137,6 +137,56 @@ test('the procedural fallback uses the same seat instead of standing through the
   session.destroy();
 });
 
+test('entering after dragging resets the orbit and the cockpit looks through the windshield', () => {
+  resetPlayerIdentityCache();
+  const save = careerSave();
+  save.profile.avatar = { ...save.profile.avatar, bodySource: 'procedural' };
+  const { session } = createHeadlessSession({ dom, save });
+  session.start('free-roam');
+  session.debugSetVan(-12, -96, 0);
+
+  // A deliberate on-foot drag: yawed away, pitched up, zoomed out.
+  const dragged = session.debugCamera({ yaw: 1.35, pitch: 0.82, distance: 10.2 });
+  assert.equal(dragged.yaw, 1.35);
+  assert.equal(dragged.pitch, 0.82);
+
+  session.debugEnterVehicle();
+  assert.deepEqual(
+    session.debugState.camera.orbit,
+    { yaw: 0, pitch: 0.22 },
+    'entering restores the authored vehicle orbit',
+  );
+
+  session.debugSetVehicleCamera('cockpit');
+  const cockpit = session.debugState.camera;
+  assert.equal(cockpit.fov, 72);
+  assert.ok(cockpit.target.z > cockpit.z + 3, 'the cockpit looks forward through the windshield');
+  assert.ok(Math.abs(cockpit.target.x - (session.debugState.van.x - 0.55)) < 0.12, 'it looks down the driver line');
+  assert.ok(Math.abs(cockpit.target.y - 1.62) < 0.12, 'it is level with the driver eye, not at the roof');
+
+  session.debugSetVehicleCamera('chase');
+  const chase = session.debugState.camera;
+  assert.ok(chase.x < session.debugState.van.x - 3, 'chase starts on the known driver-side boom');
+  assert.ok(chase.target.z > session.debugState.van.z + 1, 'chase looks at the cab');
+});
+
+test('the driver hands reach the wheel rim with the procedural fallback', () => {
+  resetPlayerIdentityCache();
+  const save = careerSave();
+  save.profile.avatar = { ...save.profile.avatar, bodySource: 'procedural' };
+  const { session } = createHeadlessSession({ dom, save });
+  session.start('free-roam');
+  session.debugSetVan(-12, -96, 0);
+  session.debugEnterVehicle();
+  // The door slide runs for 0.42 s; measure after the body is actually seated.
+  for (let frame = 0; frame < 40; frame += 1) session.debugTick(1 / 60);
+
+  const driver = session.debugState.driver;
+  assert.ok(driver, 'the driving layer is running');
+  assert.equal(typeof driver.handGap, 'number', 'the fit is measured, not assumed');
+  assert.ok(driver.handGap < 0.02, `both hands sit on the rim (gap ${driver.handGap} m)`);
+});
+
 test('repeated scene swaps leave exactly one van and one player body', async () => {
   resetPlayerIdentityCache();
   await loadPlayerIdentity({ loadImpl: async () => fakeIdentity() });

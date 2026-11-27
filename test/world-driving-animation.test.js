@@ -71,6 +71,39 @@ test('procedural fallback receives a driving layer on its shoulder and knee hand
   assert.equal(rig.legs[0].rotation.x, -Math.PI / 2);
 });
 
+test('the authored hands solve onto wheel grip points instead of stopping short', () => {
+  const model = new THREE.Group();
+  ['L', 'R'].forEach((side, index) => {
+    const upper = new THREE.Bone();
+    upper.name = `UpperArm.${side}`;
+    upper.position.set(index === 0 ? -0.2 : 0.2, 1.55, 0);
+    const lower = new THREE.Bone();
+    lower.name = `LowerArm.${side}`;
+    lower.position.set(0, -0.3, 0);
+    const hand = new THREE.Bone();
+    hand.name = `Hand.${side}`;
+    hand.position.set(0, -0.3, 0);
+    upper.add(lower);
+    lower.add(hand);
+    model.add(upper);
+  });
+  const figure = { model, role: 'sit' };
+  const animator = createDrivingAnimator({ figure });
+  const left = new THREE.Vector3(-0.23, 1.3, 0.32);
+  const right = new THREE.Vector3(0.23, 1.3, 0.32);
+
+  animator.update({ steer: 0.4, throttle: 0.6, time: 1, handTargets: [left, right], grip: 1 });
+  assert.ok(animator.last.handGap < 0.02, `both hands close on the rim (gap ${animator.last.handGap})`);
+  const leftHand = model.getObjectByName('Hand.L');
+  const rightHand = model.getObjectByName('Hand.R');
+  assert.ok(leftHand.getWorldPosition(new THREE.Vector3()).distanceTo(left) < 0.02, 'the left hand meets its grip');
+  assert.ok(rightHand.getWorldPosition(new THREE.Vector3()).distanceTo(right) < 0.02, 'the right hand meets its grip');
+
+  // A partial entry blend reaches toward the rim but does not snap onto it.
+  animator.update({ steer: 0, time: 1, handTargets: [left, right], grip: 0.25, entry: 1 });
+  assert.ok(animator.last.handGap > 0.02, 'a half-entry grip is not reported as full contact');
+});
+
 test('an empty or unseated figure does not pretend to animate', () => {
   assert.equal(createDrivingAnimator({}), null);
   assert.equal(createDrivingAnimator({ figure: { model: new THREE.Group(), role: 'idle' } }), null);

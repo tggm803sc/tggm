@@ -632,10 +632,12 @@ function buildArm({ side, H, build, shoulderW, armLength, sleeve, skin, handMat,
   elbow.add(fore);
 
   const wrist = new THREE.Group();
+  wrist.name = `studio-wrist-${side < 0 ? 'L' : 'R'}`;
   wrist.position.y = -foreLength;
   elbow.add(wrist);
 
   const palm = new THREE.Mesh(new THREE.SphereGeometry(H * 0.026, 12, 10), skin);
+  palm.name = `studio-palm-${side < 0 ? 'L' : 'R'}`;
   palm.scale.set(0.78, 1.15, 0.42);
   palm.position.y = -H * 0.022;
   wrist.add(palm);
@@ -655,7 +657,7 @@ function buildArm({ side, H, build, shoulderW, armLength, sleeve, skin, handMat,
   const cuff = new THREE.Mesh(new THREE.TorusGeometry(H * 0.023 * build, 0.005, 6, 14), handMat);
   cuff.rotation.x = Math.PI / 2;
   wrist.add(cuff);
-  return { shoulder, elbow, wrist };
+  return { shoulder, elbow, wrist, palm };
 }
 
 function buildLeg({ side, H, build, hipW, legLength, clothing, skin, shoeMat }) {
@@ -813,6 +815,8 @@ export function buildStudioCharacter(avatar = {}, { scale = 1, detail = 'hero', 
 
   const arms = [];
   const elbows = [];
+  const wrists = [];
+  const palms = [];
   [-1, 1].forEach((side) => {
     const arm = buildArm({
       side,
@@ -830,6 +834,8 @@ export function buildStudioCharacter(avatar = {}, { scale = 1, detail = 'hero', 
     torsoGroup.add(arm.shoulder);
     arms.push(arm.shoulder);
     elbows.push(arm.elbow);
+    wrists.push(arm.wrist);
+    palms.push(arm.palm);
   });
 
   // Neck and head.
@@ -903,6 +909,8 @@ export function buildStudioCharacter(avatar = {}, { scale = 1, detail = 'hero', 
     arms,
     knees,
     elbows,
+    wrists,
+    palms,
     headGroup,
     root,
     torso: torsoParts.body,

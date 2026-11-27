@@ -52,6 +52,63 @@ function boneFor(root, names) {
 
 const scratchEuler = new THREE.Euler(0, 0, 0, 'XYZ');
 const scratchQuaternion = new THREE.Quaternion();
+const scratchJoint = new THREE.Vector3();
+const scratchEffector = new THREE.Vector3();
+const scratchAxis = new THREE.Quaternion();
+const scratchWorld = new THREE.Quaternion();
+const IDENTITY_QUATERNION = new THREE.Quaternion();
+
+/**
+ * Rotate one arm joint in world space so the effector moves toward the target.
+ * `weight` below 1 blends the correction, which lets the entry slide reach for
+ * the rim instead of snapping onto it from outside the door.
+ */
+function aimJointAt(joint, effector, target, weight) {
+  if (!joint || !effector || !target) return;
+  joint.updateWorldMatrix(true, false);
+  const jointPoint = joint.getWorldPosition(scratchJoint);
+  const effectorPoint = effector.getWorldPosition(scratchEffector);
+  const toEffector = effectorPoint.clone().sub(jointPoint);
+  const toTarget = target.clone().sub(jointPoint);
+  if (toEffector.lengthSq() < 1e-8 || toTarget.lengthSq() < 1e-8) return;
+  const delta = scratchAxis.setFromUnitVectors(toEffector.normalize(), toTarget.normalize());
+  if (weight < 1) delta.slerp(IDENTITY_QUATERNION, 1 - Math.max(0, weight));
+  const world = joint.getWorldQuaternion(scratchWorld);
+  delta.multiply(world);
+  if (joint.parent) {
+    joint.parent.getWorldQuaternion(world).invert();
+    joint.quaternion.copy(world.multiply(delta));
+  } else {
+    joint.quaternion.copy(delta);
+  }
+  joint.updateWorldMatrix(false, true);
+}
+
+/**
+ * Two-bone reach: the elbow aims first, then the shoulder, a few times. This is
+ * a real world-space solve against the wheel grip points, not a fixed rotation
+ * that only looks approximately like a hand on a wheel.
+ */
+function solveHandReach({ upper, lower, effector, target, weight = 1 }) {
+  if (!upper || !effector || !target) return null;
+  const start = effector.getWorldPosition(new THREE.Vector3());
+  const goal = new THREE.Vector3(target.x, target.y, target.z);
+  const blend = clamp(Number(weight), 0, 1);
+  if (blend <= 0) return { gap: start.distanceTo(goal) };
+  const aimPoint = start.clone().lerp(goal, blend);
+  for (let iteration = 0; iteration < 12; iteration += 1) {
+    aimJointAt(lower, effector, aimPoint, 1);
+    aimJointAt(upper, effector, aimPoint, 1);
+  }
+  return { gap: effector.getWorldPosition(new THREE.Vector3()).distanceTo(goal) };
+}
+
+function recordHandGap(animator, gaps) {
+  if (!animator.last) animator.last = {};
+  const present = gaps.filter((entry) => entry != null);
+  if (!present.length) return;
+  animator.last.handGap = Number(Math.max(...present).toFixed(3));
+}
 
 function applyDelta(bone, x, y = 0, z = 0) {
   if (!bone || !bone.userData.driverRestQuaternion) return false;
@@ -94,7 +151,7 @@ class AuthoredDrivingAnimator {
     this.active = true;
   }
 
-  update({ steer = 0, throttle = 0, brake = 0, speed = 0, time = 0, entry = 1 } = {}) {
+  update({ steer = 0, throttle = 0, brake = 0, speed = 0, time = 0, entry = 1, handTargets = null, grip = 1 } = {}) {
     if (!this.active) return false;
     const blend = clamp(Number(entry), 0, 1);
     const direction = clamp(Number(steer), -1, 1);
@@ -145,6 +202,19 @@ class AuthoredDrivingAnimator {
       speed: Number((Number(speed) || 0).toFixed(2)),
       look: Number(look.toFixed(2)),
     };
+    if (handTargets) {
+      const gaps = this.bones.hand.map((hand, index) => {
+        const solved = solveHandReach({
+          upper: this.bones.upperArm[index],
+          lower: this.bones.lowerArm[index],
+          effector: hand,
+          target: handTargets[index],
+          weight: blend * clamp(Number(grip), 0, 1),
+        });
+        return solved ? solved.gap : null;
+      });
+      recordHandGap(this, gaps);
+    }
     return true;
   }
 
@@ -165,6 +235,8 @@ class ProceduralDrivingAnimator {
     this.bones = {
       arms: this.rig.arms || [],
       elbows: this.rig.elbows || [],
+      wrists: this.rig.wrists || [],
+      palms: this.rig.palms || [],
       legs: this.rig.legs || [],
       knees: this.rig.knees || [],
       head: this.rig.headGroup || null,
@@ -179,7 +251,7 @@ class ProceduralDrivingAnimator {
     this.active = true;
   }
 
-  update({ steer = 0, throttle = 0, brake = 0, speed = 0, time = 0, entry = 1 } = {}) {
+  update({ steer = 0, throttle = 0, brake = 0, speed = 0, time = 0, entry = 1, handTargets = null, grip = 1 } = {}) {
     if (!this.active) return false;
     const blend = clamp(Number(entry), 0, 1);
     const direction = clamp(Number(steer), -1, 1);
@@ -214,6 +286,19 @@ class ProceduralDrivingAnimator {
       brake: Number(brakeAmount.toFixed(2)),
       speed: Number((Number(speed) || 0).toFixed(2)),
     };
+    if (handTargets) {
+      const gaps = this.bones.palms.map((palm, index) => {
+        const solved = solveHandReach({
+          upper: this.bones.arms[index],
+          lower: this.bones.elbows[index],
+          effector: palm || this.bones.wrists[index],
+          target: handTargets[index],
+          weight: blend * clamp(Number(grip), 0, 1),
+        });
+        return solved ? solved.gap : null;
+      });
+      recordHandGap(this, gaps);
+    }
     return true;
   }
 

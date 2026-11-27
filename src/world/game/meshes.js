@@ -178,6 +178,17 @@ export function makeVan() {
   steeringWheel.add(box(0.1, 0.09, 0.05, trim, [0, 0, 0.02]));
   // First-person hands. The body is hidden in cockpit so the eye does not sit
   // inside a head; these hands keep the wheel grip readable and turn with it.
+  // The seated driver's hands are aimed at these two rim points every frame.
+  // They are empties, not geometry, so the reach solver and its acceptance
+  // measurement share one source of truth for where the wheel actually is.
+  const gripLeft = new THREE.Object3D();
+  gripLeft.name = 'van-wheel-grip-left';
+  gripLeft.position.set(-0.135, 0.118, 0);
+  steeringWheel.add(gripLeft);
+  const gripRight = new THREE.Object3D();
+  gripRight.name = 'van-wheel-grip-right';
+  gripRight.position.set(0.135, 0.118, 0);
+  steeringWheel.add(gripRight);
   const cockpitHands = new THREE.Group();
   cockpitHands.name = 'van-cockpit-hands';
   cockpitHands.visible = false;
@@ -288,6 +299,7 @@ export function makeVan() {
   group.userData.dashboard = dashboard;
   group.userData.controls = { steeringWheel, gearLever, accelerator, brakePedal };
   group.userData.cockpitHands = cockpitHands;
+  group.userData.wheelGrips = { left: gripLeft, right: gripRight };
   group.userData.lights = { headlight, headlightLamps, brakeLights, brakeMaterial: tailMat };
   return group;
 }

@@ -85,7 +85,10 @@ export function vehicleCameraPose({
     // Look forward through the windshield; dragging turns the head/eye view
     // without moving the camera outside the cab.
     const lookYaw = orbitYaw * 0.75;
-    const lookPitch = pitch * 0.5;
+    // 0.22 is the authored on-foot orbit pitch. Cockpit subtracts it so the
+    // default entry looks level through the windshield; dragging still looks up
+    // and down around that neutral eye line.
+    const lookPitch = (pitch - 0.22) * 0.5;
     localTarget = {
       x: -0.55 + Math.sin(lookYaw) * 4,
       y: 1.62 + Math.sin(lookPitch) * 4,

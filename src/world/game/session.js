@@ -77,6 +77,10 @@ const FREE_ROAM_MISSION = { id: 'free-roam', title: 'Free Roam', logline: 'No mi
 
 const PLAYER_RADIUS = 0.42;
 const VAN_RADIUS = 1.45;
+// A seated driver sits a little forward of the seat's centre line. Without this
+// the wheel is at the very limit of the rig's reach and the hands stop a few
+// centimetres short of the rim.
+const DRIVER_LEAN = 0.06;
 const HOLD_SECONDS = 1.15;
 const PAR_SECONDS = 480;
 // Radians per second the A/D keys turn the player on foot.
@@ -174,6 +178,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   let cameraFovOverride = null;
   let drivingAnimator = null;
   let seatEntry = null;
+  // Reused every frame so the hand reach does not allocate two vectors at 60 Hz.
+  const gripTargetLeft = new THREE.Vector3();
+  const gripTargetRight = new THREE.Vector3();
   let keys = new Set();
   let elapsed = 0;
   let missionElapsed = 0;
@@ -2114,6 +2121,17 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     vanState = bounded;
     vanMesh.position.set(vanState.x, 0, vanState.z);
     vanMesh.rotation.y = vanState.heading;
+    // The grip points are children of the steering wheel, so they follow the
+    // van heading and the wheel's steering rotation. Resolve them after the van
+    // transform is written, before the arms are solved against them.
+    vanMesh.updateMatrixWorld(true);
+    let handTargets = null;
+    const wheelGrips = vanMesh.userData.wheelGrips;
+    if (wheelGrips?.left && wheelGrips?.right) {
+      wheelGrips.left.getWorldPosition(gripTargetLeft);
+      wheelGrips.right.getWorldPosition(gripTargetRight);
+      handTargets = [gripTargetLeft, gripTargetRight];
+    }
 
     // The driving layer runs after the mixer's seated sample and before the
     // next render. It turns the wheel, moves the feet, reaches for the wheel and
@@ -2135,6 +2153,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         playerMesh.rotation.set(0, 0, 0);
         seatEntry = null;
       }
+    } else if (playerSeated && playerMesh) {
+      // Keep the small driving lean once the door slide has finished.
+      playerMesh.position.z = VAN_DRIVER_SEAT.z + DRIVER_LEAN;
     }
     const brakeAmount = handbrake ? 1 : 0;
     drivingAnimator?.update({
@@ -2144,6 +2165,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       speed: vanState.speed,
       time: elapsed,
       entry: entryBlend,
+      handTargets,
+      grip: 1,
     });
     animateVanControls(vanMesh, {
       steer: vanState.steer / 0.6,
@@ -2460,10 +2483,20 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     setPrompt(null);
   }
 
+  /**
+   * Entering always starts from the authored framing, not from whatever the
+   * player was looking at on foot. The cockpit then looks straight through the
+   * windshield and chase starts on the known cab-side boom.
+   */
+  function resetVehicleOrbit() {
+    orbitYaw = 0;
+    orbitPitch = 0.22;
+  }
+
   function enterVehicle() {
     if (mode === 'vehicle') return false;
     mode = 'vehicle';
-    orbitYaw = 0;
+    resetVehicleOrbit();
     cameraDistance = engine.profile === 'pc' ? 7.2 : 6.0;
     audio.door();
     audio.startEngine();
@@ -2476,7 +2509,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       elapsed: 0,
       duration: 0.42,
       from: { x: -2.15, y: VAN_DRIVER_SEAT.y, z: VAN_DRIVER_SEAT.z },
-      to: { x: VAN_DRIVER_SEAT.x, y: VAN_DRIVER_SEAT.y, z: VAN_DRIVER_SEAT.z },
+      to: { x: VAN_DRIVER_SEAT.x, y: VAN_DRIVER_SEAT.y, z: VAN_DRIVER_SEAT.z + DRIVER_LEAN },
     };
     if (playerMesh) {
       playerMesh.position.set(seatEntry.from.x, seatEntry.from.y, seatEntry.from.z);
@@ -3231,6 +3264,38 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     cycleVehicleCamera() {
       return cycleVehicleCamera();
     },
+    /** QA hook: where the driver's hands actually are relative to the rim. */
+    debugDriverFit() {
+      if (!vanMesh || !drivingAnimator) return null;
+      vanMesh.updateMatrixWorld(true);
+      const grips = vanMesh.userData.wheelGrips;
+      // Measure the palm where the rig has one: the hand bone's origin is the
+      // wrist, and reporting a wrist gap understates a real grip.
+      const hands = drivingAnimator.bones?.palms?.length
+        ? drivingAnimator.bones.palms
+        : drivingAnimator.bones?.wrists?.length
+          ? drivingAnimator.bones.wrists
+          : drivingAnimator.bones?.hand || [];
+      const point = (node) => {
+        if (!node) return null;
+        const world = node.getWorldPosition(new THREE.Vector3());
+        return { x: Number(world.x.toFixed(3)), y: Number(world.y.toFixed(3)), z: Number(world.z.toFixed(3)) };
+      };
+      const pair = (key) => {
+        const grip = point(grips?.[key]);
+        const hand = point(hands[key === 'left' ? 0 : 1]);
+        const gap = grip && hand
+          ? Number(Math.hypot(grip.x - hand.x, grip.y - hand.y, grip.z - hand.z).toFixed(3))
+          : null;
+        return { grip, hand, gap };
+      };
+      return {
+        kind: drivingAnimator.kind,
+        height: playerMesh?.userData?.rig?.height ?? null,
+        left: pair('left'),
+        right: pair('right'),
+      };
+    },
     /** QA hook: select a vehicle camera without sending a key event. */
     debugSetVehicleCamera(id) {
       setVehicleCamera(id, { announce: false });
@@ -3439,12 +3504,21 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
           x: Number(engine.camera.position.x.toFixed(2)),
           y: Number(engine.camera.position.y.toFixed(2)),
           z: Number(engine.camera.position.z.toFixed(2)),
+          target: {
+            x: Number(cameraTarget.x.toFixed(2)),
+            y: Number(cameraTarget.y.toFixed(2)),
+            z: Number(cameraTarget.z.toFixed(2)),
+          },
           distance: Number(cameraPosition.distanceTo(cameraTarget).toFixed(2)),
           fov: Number(engine.camera.fov.toFixed(1)),
           vehicle: vehicleCamera,
           active: mode === 'vehicle',
           transition: Number(cameraTransition.toFixed(2)),
           collision: cameraCollision,
+          orbit: {
+            yaw: Number(orbitYaw.toFixed(3)),
+            pitch: Number(orbitPitch.toFixed(3)),
+          },
         },
         driver: drivingAnimator?.last || null,
       };
