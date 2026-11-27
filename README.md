@@ -15,12 +15,12 @@ npm install
 npm run dev          # http://localhost:5173
 npm run build        # production bundle in dist/
 npm run preview      # serve the production build at http://localhost:3000
-npm test             # 1020 regression checks across the studios, agency, registry, consent, identity library and TGG World
+npm test             # 1055 regression checks across the studios, Forge, agency, registry, consent, identity library and TGG World
 ```
 
 Requirements: a modern browser with WebGL 2. Camera, microphone and WebM recording support vary by browser. No backend is required.
 
-`npm test` runs the Node regression suite for save/load, undo/redo, real GLB file round-trips, material texture persistence, render profiles and shared hub/studio wiring; it needs no browser or WebGL.
+`npm test` runs the Node regression suite for save/load, undo/redo, real GLB file round-trips, material texture persistence, render profiles, shared hub/studio wiring and the Forge ledger, gameplay and validation modules; it needs no browser or WebGL.
 
 ---
 
@@ -37,6 +37,8 @@ Requirements: a modern browser with WebGL 2. Camera, microphone and WebM recordi
 | **Film** | AI/local storyboard generation, shot list, per-shot camera A→B moves, clip selection, transitions, full-film playback with letterboxing, PNG stills, WebM shot and film recording. |
 | **Game** | Third-person Play mode (WASD/arrows, Shift, Space, orbit drag), collectible tagging and rings, score HUD, touch joystick, and a standalone-HTML game export with the scene baked to GLB. |
 | **Library** | IndexedDB asset library for characters, objects, clips, films, games and recorded renders. Thumbnails, search, insert and delete. |
+| **3D Forge** | A separate `forge.html` workspace for local procedural characters/props, GLB/glTF import, real inspection, geometry/rig validation, IndexedDB storage and a validated GLB or embedded glTF export. It is not an AI generator. |
+| **Gameplay Forge** | The connected browser-game stage: attach a validated asset to a patrol or prop-collect scenario, run a deterministic headless playtest, watch the live Three.js runtime, commit/roll back the scenario and download the game manifest. |
 | **AI** | Chat-style director. The built-in local planner works with no key; a local OpenAI-compatible endpoint can be selected for real local inference. External providers are disabled by default. The Model Library shows catalog status, routing and usage. |
 
 The viewport is shared across every mode, so work never leaves the universe.
@@ -139,6 +141,56 @@ The seat/leg fit replaced the root drop. The licensed sit pose kept the hips at 
 
 **Honest limits:** the sedan interior is stylized primitives with canvas screens; the cluster is raised above the rim but remains a procedural display, and mirrors use a static environment cube. All four seats are enterable, but only the driver drives; passenger and rear seats are entry/exit and camera positions. The sedan doors are procedural hinged groups while the van's cab hinges remain static. The rear cockpit eye is a lean-in presentation pose, not a neck animation, and the front seatbacks still fill much of a square-seated rear view. The seat fit lowers the cushion 4 cm but does not re-author the seatback or headrest; the rear pelvis sits 1 mm into the soft cushion, and passenger hands rest on the lap rather than a belt-specific pose. The procedural fallback keeps the earlier root drop and is outside the licensed seat measurement. Switching is still a QA hook, not a garage UI, and there is no sedan-specific mission or cargo content. The measurements come from Chromium in the cloud with the existing touch HUD state, not a physical phone, and the cloud frame rate is not a hardware performance claim. The sedan's worst toe gap is 0.001 m; the van remains at 0.000 m.
 
+## TGG 3D Forge and TGG Gameplay Forge (connected local pipeline)
+
+`forge.html` is the additive production entry for the two new Forge departments. It does not replace the existing nine workspaces, TGG World or the 2.5 vehicle work. The Universe hub exposes **TGG 3D Forge** and **TGG Gameplay Forge** cards (the cards open a named Forge tab), and the Forge sidebar links to the existing Character Studio, MotionForge, VFX Supervisor, World Builder, Destruction Lab, Sound FX and the parent Universe.
+
+The shared project registry, asset library, job queue, append-only credit ledger, project memory and audit trail live in `src/forge/store.js`; asset bytes live in IndexedDB (`tgg-forge-assets-v1`) and metadata in `localStorage` (`tgg-forge-v1`). A project and its assets are a local owner workspace, not a hosted account.
+
+### What is real and local
+
+- **Create.** **TGG Local Procedural** is a rule-based mesh, material and node-rig builder — explicitly **not an AI model**. It makes a Courier Mech character, Relay Beacon prop and Cargo Crate prop from a prompt/seed. The Courier in the acceptance run measured **21 meshes, 504 vertices, 252 triangles, 3 materials, one 256×256 panel texture, 17 node-hierarchy joints and two clips** (Idle 2.00 s / 5 tracks, Walk 1.00 s / 8 tracks; 0.82 × 2.08 × 0.4925 m). It is a **node rig**, not a skinned mesh; skin weights and facial rigs are not generated.
+- **Process.** Local **Image Relief** (2 credits) turns a supplied image into a displaced textured mesh; it is not AI multi-view reconstruction. GLB and self-contained glTF can be imported and inspected; external buffers/images are rejected rather than silently fetched. The Edit tab exposes supported scale, material and weld/optimise controls; automatic retopology is not implemented.
+- **Validate.** The inspector reports geometry, UVs, material/PBR slots, texture dimensions, clips, joints and mesh names. `validate.js` checks the GLB container and glTF document structurally (asset version, meshes, buffers, image references) — it is **not a full Khronos conformance validator**.
+- **Export.** `exporter.js` serializes with Three.js `GLTFExporter`, then **reopens the bytes with `GLTFLoader` and measures the scene again** before offering the download. GLB binary and glTF JSON with embedded images are available. FBX is not available.
+- **Gameplay.** A validated asset is attached to a project scenario (NPC patrol or prop collect), with speed, time budget, arena and route. The deterministic fixed-step test records rig, animation, route, bounds, time and motion checks; the live Three.js runtime uses the same scenario and asset metadata. A project version is committed with a playtest and can be rolled back. The game manifest records asset id/format/hash/licence/provenance, dependencies, scenario and the recorded playtest; Unreal, Unity and the licensed TGG World runtime are **not connected or verified import targets**.
+- **Library and provenance.** Assets retain source/model/prompt, generation date, owner, format, dimensions, polygon counts, textures, clips, licence, commercial-use status, hash and revision. The generated-output licence is project use; this is not a blanket commercial licence over third-party assets.
+
+### Verified acceptance (2026-11-27)
+
+The browser run created **Courier Mech 27** from “Courier mech for a night-market patrol” at seed 27 for **3 credits**, previewed it in the real Three.js viewport, exported and reopened a **59,420-byte GLB** (`sha256:719725df…f2bf3`; stored revision 1 is 57,872 bytes, `sha256:f28c561b…8d932`), and opened it in Gameplay Forge. The **NPC patrol** playtest passed **8/8 checks**: 3/3 waypoints in **4.65 s** of a 12 s budget, **8.35 m** travelled, maximum **4.03 m** from origin inside the 6 × 6 m arena; version 1 was committed. The downloaded game manifest is 6,473 bytes and records the asset hash, licence, dependency and playtest. Screenshots are under `artifacts/2026/tgg-forge-*`; the full record is `docs/acceptance/TGG-3D-FORGE-2026-11-27.json`.
+
+The same run exercised the sandbox ledger (no money): 200 Free credits → 197 after the 3-credit generation → **697** after a confirmed 500-credit sandbox pack → the replayed webhook was ignored (one idempotency key, no second grant) → **4,297** after the Studio sandbox started (+3,600) → cancellation set to period end → an injected failed generation held and released 3 credits with **no change** → a succeeded generation was refunded 3 credits → **4,297**, ledger `balanced`. The focused suite is **24 pass / 0 fail**; the full suite is **1055 pass / 0 fail**; `npm run build` completed in **5.87 s**. The mobile layout was checked at **390 × 844** in Chromium (`scrollWidth 375`, no horizontal overflow after a `min-width: 0` panel fix); this is emulation, not a physical Android device.
+
+### Draft plans and sandbox billing
+
+These are proposed launch prices stored in `src/forge/catalog.js`, editable from the local admin console. **No provider is configured, no checkout exists and no money moves.**
+
+| Plan | Proposed price | Monthly credits | Saved assets |
+| --- | --- | --- | --- |
+| TGG Free | $0 | 200 | 50 |
+| TGG Creator | $12/month | 1,200 | 200 |
+| TGG Studio | $29/month | 3,600 | 500 |
+| TGG Enterprise | Custom | usage-based | custom |
+
+| Credit pack | Proposed price |
+| --- | --- |
+| 500 credits | $5 |
+| 1,200 credits | $10 |
+| 3,000 credits | $22 |
+| 8,000 credits | $50 |
+
+The ledger implements monthly allocation guarded by the open period, job holds/captures/releases, retry without a second charge, cancellation of a queued job, one-time refunds, plan changes, cancellation at period end, entitlements, storage/concurrency limits, idempotent sandbox webhooks, price configuration and a tamper check. Stripe and PayPal are explicitly **not configured**; the sandbox is a local test surface, not a production payment system.
+
+### Honest limits and unavailable surfaces
+
+- **No external AI provider** is connected: text-to-3D AI, multi-view reconstruction, AI concept images, AI animation, AI texturing, video motion capture and automatic retopology are labelled unavailable in the model registry. The local procedural generator and image relief are real local tools, not AI models. **TGG MotionForge/Motion Studio** and **Scanner Studio** are separate existing surfaces; this Forge links to them but does not import their captures.
+- **Auto-rigging** means the generated node hierarchy only. No imported-mesh auto-rig, skin-weight authoring or facial rig is implemented.
+- **Unreal, Unity and TGG World** are not verified import targets. The game manifest is generated; it is not proof of an engine import. **FBX** is unavailable. There is no hosted HTTP API, sign-in, team permission system or multi-user sync; `window.TGGForge` is a **local JavaScript API** in the page.
+- **No real payments or subscriptions** are active. Plan prices are draft; credits are not purchasable with money in this build; no invoices, tax or entitlement provider is connected. The local workspace is a single owner with no authentication; it is not a production billing or auth system.
+- The Forge is **additive**: a repository audit found **no dedicated Gameplay Forge module** before this work, so this is its first implementation, not a replacement of an existing module. The existing TGG studios, licensed Casual Man GLB, TGG World and prior vehicle milestones are unchanged.
+- The generated Courier is deliberately stylized and low-poly; the node rig is not a skinned production character. The browser/GLTFLoader validation is not a third-party viewer guarantee. The cloud browser is not a hardware performance benchmark; Android hardware is uncertified.
+
 ## Scanning tips
 
 1. Use even light and a plain background.
@@ -196,6 +248,7 @@ src/
   vfx/          environments, particles, shaders
   film/         storyboard, director, canvas recorder
   game/         play runtime, standalone exporter
+  forge/        local 3D Forge + Gameplay Forge: catalog, ledger, store, IndexedDB bytes, procedural generator, validation, GLB export, deterministic gameplay, Three.js viewport
   assets/       import/export, GLB/glTF validation, IndexedDB library, shared Universe catalog
   ai/           local-first model registry, no-key endpoint adapter, providers, local planner, usage, scene ops, context
   integrations/ TGG bridge (manifest, postMessage, DAW cue sheet)
@@ -228,4 +281,4 @@ docs/TGG-AGENCY.md  agency organization, workflow, HQ and verification
 
 ## Status
 
-v0.1 — all nine workspaces implemented and wired to the shared scene. Creative Universe Phases 1–4 are verified; Phase 5 adds scene building, editable terrain, environment foundations, scene lighting, multiple cameras and complexity reporting. The 2026 local-first model registry and Revisit Consent are implemented without any API key or external provider dependency. See [docs/PHASES.md](docs/PHASES.md) for exact evidence and the camera/depth/character limitations that remain unverified. The 250-task expansion program is tracked in [docs/PROGRAM-250.md](docs/PROGRAM-250.md), [docs/LEDGER.md](docs/LEDGER.md) and [docs/CHECKPOINTS.md](docs/CHECKPOINTS.md); the host contract is [docs/INTEGRATION.md](docs/INTEGRATION.md).
+v0.1 — all existing workspaces are implemented and wired to the shared scene, with the connected 3D Forge and Gameplay Forge added as a separate `forge.html` entry. Creative Universe Phases 1–4 are verified; Phase 5 adds scene building, editable terrain, environment foundations, scene lighting, multiple cameras and complexity reporting. The 2026 local-first model registry and Revisit Consent are implemented without any API key or external provider dependency. See [docs/PHASES.md](docs/PHASES.md) for exact evidence and the camera/depth/character limitations that remain unverified. The 250-task expansion program is tracked in [docs/PROGRAM-250.md](docs/PROGRAM-250.md), [docs/LEDGER.md](docs/LEDGER.md) and [docs/CHECKPOINTS.md](docs/CHECKPOINTS.md); the host contract is [docs/INTEGRATION.md](docs/INTEGRATION.md).
