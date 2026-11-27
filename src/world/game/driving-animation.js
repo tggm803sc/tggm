@@ -68,9 +68,13 @@ const scratchEnd = new THREE.Vector3();
 
 const scratchAxis = new THREE.Quaternion();
 const scratchWorld = new THREE.Quaternion();
-// Enough passes for a leg near full extension (the right toe sits ~2.5 cm off
-// the accelerator at 12). The solve is four limbs per frame, not per sub-step.
-const REACH_ITERATIONS = 20;
+const scratchRoot = new THREE.Vector3();
+const scratchKnee = new THREE.Vector3();
+const scratchEndEffector = new THREE.Vector3();
+const scratchDirection = new THREE.Vector3();
+const scratchSide = new THREE.Vector3();
+const scratchKneeTarget = new THREE.Vector3();
+const scratchClosest = new THREE.Vector3();
 
 /** Rotate one arm joint so the effector moves toward the target. */
 function aimJointAt(joint, effector, target) {
@@ -94,9 +98,12 @@ function aimJointAt(joint, effector, target) {
 }
 
 /**
- * Two-bone reach: aim the elbow, then the shoulder, several times. This is a
- * real world-space solve against the wheel grip points, not a fixed rotation
- * that only looks approximately like a hand on a wheel.
+ * Two-bone reach solved as a triangle, not as an iterative sweep. The effector
+ * is rigid to the lower joint, so the hip/elbow, knee/elbow and toe/hand form a
+ * fixed triangle that only the two joints rotate. Placing the middle joint on
+ * that triangle and aiming each bone once lands the effector on the target in a
+ * single pass. A fixed-iteration CCD sweep stalled near full extension and left
+ * the licensed right toe 12 mm short of the accelerator.
  */
 function solveTwoBoneReach({ upper, lower, effector, target, weight = 1 }) {
   if (!upper || !effector || !target) return null;
@@ -105,10 +112,49 @@ function solveTwoBoneReach({ upper, lower, effector, target, weight = 1 }) {
   const blend = clamp(Number(weight), 0, 1);
   if (blend <= 0) return { gap: start.distanceTo(goal) };
   const aimPoint = scratchAim.copy(start).lerp(goal, blend);
-  for (let iteration = 0; iteration < REACH_ITERATIONS; iteration += 1) {
-    aimJointAt(lower, effector, aimPoint);
+
+  const root = upper.getWorldPosition(scratchRoot);
+  const knee = lower.getWorldPosition(scratchKnee);
+  const end = effector.getWorldPosition(scratchEndEffector);
+  const upperLength = root.distanceTo(knee);
+  const lowerLength = knee.distanceTo(end);
+  if (upperLength < 1e-6 || lowerLength < 1e-6) {
     aimJointAt(upper, effector, aimPoint);
+    return { gap: effector.getWorldPosition(scratchEnd).distanceTo(goal) };
   }
+
+  const reach = root.distanceTo(aimPoint);
+  const minReach = Math.abs(upperLength - lowerLength) + 1e-4;
+  const maxReach = upperLength + lowerLength - 1e-4;
+  const distance = clamp(reach, minReach, maxReach);
+  const direction = scratchDirection.copy(aimPoint).sub(root);
+  if (direction.lengthSq() < 1e-10) return { gap: end.distanceTo(goal) };
+  direction.normalize();
+
+  // Keep the knee/elbow on its current side of the hip-to-target line; the
+  // seated pose already folds it forward, so the bend never flips.
+  const side = scratchSide.copy(knee).sub(root);
+  side.addScaledVector(direction, -side.dot(direction));
+  if (side.lengthSq() < 1e-10) {
+    side.set(0, 1, 0).addScaledVector(direction, -direction.y);
+    if (side.lengthSq() < 1e-10) side.set(1, 0, 0).addScaledVector(direction, -direction.x);
+  }
+  side.normalize();
+  const cosine = clamp(
+    (upperLength * upperLength + distance * distance - lowerLength * lowerLength) / (2 * upperLength * distance),
+    -1,
+    1,
+  );
+  const sine = Math.sqrt(Math.max(0, 1 - cosine * cosine));
+  const kneeTarget = scratchKneeTarget.copy(root)
+    .addScaledVector(direction, upperLength * cosine)
+    .addScaledVector(side, upperLength * sine);
+  aimJointAt(upper, lower, kneeTarget);
+
+  const closest = scratchClosest.copy(root).addScaledVector(direction, distance);
+  aimJointAt(lower, effector, distance === reach ? aimPoint : closest);
+  // Measured against the unmatched target, so an unreachable pedal still
+  // reports a gap instead of being rounded into contact.
   return { gap: effector.getWorldPosition(scratchEnd).distanceTo(goal) };
 }
 

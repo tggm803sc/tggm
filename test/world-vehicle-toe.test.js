@@ -63,6 +63,21 @@ test('the foot solver puts the toe on the pedal, not the ankle', () => {
   assert.ok(animator.last.toeGap < 0.01, `the animator reports the measured toe gap (${animator.last.toeGap} m)`);
 });
 
+test('the solve reaches a pedal near full leg extension', () => {
+  const { root, chains } = legRig();
+  const animator = createDrivingAnimator({ figure: { model: root, role: 'sit' } });
+  // 0.90 m from a 0.92 m toe reach: inside the leg's range, but far enough
+  // that a fixed-pass CCD sweep stalled ~15 mm short of the target.
+  const target = new THREE.Vector3(0.2, 1, 0)
+    .addScaledVector(new THREE.Vector3(0, -0.5, Math.sqrt(0.75)), 0.9);
+  animator.update({ entry: 1, footTargets: [null, target], brake: 0, throttle: 0 });
+  root.updateMatrixWorld(true);
+  const toe = chains[1].toe.getWorldPosition(new THREE.Vector3());
+  const gap = toe.distanceTo(target);
+  assert.ok(gap < 0.01, `the right toe reaches the near-extension pedal (gap ${gap.toFixed(4)} m)`);
+  assert.ok(animator.last.toeGapRight < 0.01, `the animator reports the measured gap (${animator.last.toeGapRight} m)`);
+});
+
 test('a blended entry pose does not report a false toe contact', () => {
   const { root } = legRig();
   const animator = createDrivingAnimator({ figure: { model: root, role: 'sit' } });
