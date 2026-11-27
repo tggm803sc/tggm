@@ -93,6 +93,62 @@ export function objectiveRing(radius = 4) {
   return group;
 }
 
+/** A small dashboard readout; redrawn only when its displayed values change. */
+function makeClusterScreen() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 112;
+  const ctx = canvas.getContext('2d');
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.minFilter = THREE.LinearFilter;
+  const mesh = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.31, 0.21),
+    new THREE.MeshBasicMaterial({ map: texture, toneMapped: false }),
+  );
+  return { canvas, ctx, texture, mesh };
+}
+
+function drawClusterScreen(screen, speed, fuel, direction, engine, brake) {
+  const { ctx, canvas, texture } = screen;
+  ctx.fillStyle = '#071014';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.strokeStyle = '#29454a';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(3, 3, canvas.width - 6, canvas.height - 6);
+  ctx.textBaseline = 'alphabetic';
+  ctx.textAlign = 'right';
+  ctx.fillStyle = '#d9f1ed';
+  ctx.font = '700 46px "Helvetica Neue", Arial, sans-serif';
+  ctx.fillText(String(speed).padStart(3, '0'), 148, 58);
+  ctx.fillStyle = '#8fb5b2';
+  ctx.font = '600 11px "Helvetica Neue", Arial, sans-serif';
+  ctx.fillText('KM/H', 148, 74);
+  ctx.textAlign = 'center';
+  ctx.fillStyle = direction === 'R' ? '#ff9b6a' : direction === 'D' ? '#f0c47a' : '#9fb7b3';
+  ctx.font = '700 42px "Helvetica Neue", Arial, sans-serif';
+  ctx.fillText(direction, 205, 60);
+  ctx.fillStyle = '#8fb5b2';
+  ctx.font = '600 10px "Helvetica Neue", Arial, sans-serif';
+  ctx.fillText('DRIVE', 205, 76);
+  ctx.fillStyle = '#13272b';
+  ctx.fillRect(12, 89, 142, 7);
+  ctx.fillStyle = fuel <= 15 ? '#ff7b6d' : '#6fd2b0';
+  ctx.fillRect(12, 89, 142 * Math.max(0, Math.min(100, fuel)) / 100, 7);
+  ctx.textAlign = 'left';
+  ctx.fillStyle = '#9fb7b3';
+  ctx.font = '600 10px "Helvetica Neue", Arial, sans-serif';
+  ctx.fillText(`FUEL ${Math.round(fuel)}%`, 12, 84);
+  ctx.textAlign = 'right';
+  ctx.fillStyle = engine === 'running' ? '#6fd2b0' : '#ffb36b';
+  ctx.fillText(engine === 'running' ? 'ENGINE RUN' : engine === 'stalled' ? 'ENGINE STALL' : 'ENGINE OFF', 244, 84);
+  if (brake) {
+    ctx.fillStyle = '#ff7b6d';
+    ctx.fillText('BRAKE', 244, 104);
+  }
+  texture.needsUpdate = true;
+}
+
 /** Local anchor for the driver: the character origin sits at the van floor. */
 export const VAN_DRIVER_SEAT = Object.freeze({ x: -0.55, y: 0.14, z: 1.18 });
 
@@ -152,16 +208,66 @@ export function makeVan() {
   dashboard.name = 'van-dashboard';
   dashboard.add(box(2.04, 0.17, 0.5, dashMat, [0, 1.22, 1.97]));
   dashboard.add(box(1.98, 0.34, 0.27, dashMat, [0, 0.98, 2.08]));
-  dashboard.add(box(0.48, 0.2, 0.1, dashMat, [-0.55, 1.24, 1.77]));
-  const gaugeFace = new THREE.MeshStandardMaterial({ color: '#101820', emissive: '#4b8a9b', emissiveIntensity: 0.25, roughness: 0.4 });
-  [-0.72, -0.38].forEach((x) => {
-    const gauge = new THREE.Mesh(new THREE.CircleGeometry(0.1, 20), gaugeFace);
-    gauge.position.set(x, 1.24, 1.715);
+  dashboard.add(box(0.48, 0.22, 0.1, dashMat, [-0.55, 1.46, 1.94]));
+  // The gauge faces sit on the forward lip of the binnacle, behind the wheel
+  // rim but in front of the housing so the housing cannot occlude them.
+  const gaugeFace = new THREE.MeshStandardMaterial({ color: '#0d151b', emissive: '#3f7d88', emissiveIntensity: 0.28, roughness: 0.42 });
+  const gaugeTick = new THREE.MeshBasicMaterial({ color: '#6c9395' });
+  const speedNeedleMat = new THREE.MeshBasicMaterial({ color: '#ffb36b', toneMapped: false });
+  const fuelNeedleMat = new THREE.MeshBasicMaterial({ color: '#7fe0c2', toneMapped: false });
+  // Two analog gauges read real speed and real garage fuel. The needles turn
+  // around a local pivot, so animation touches rotations only, never geometry.
+  const buildGauge = (x, needleMat, name) => {
+    const gauge = new THREE.Group();
+    gauge.name = `van-gauge-${name}`;
+    gauge.position.set(x, 1.53, 1.88);
     gauge.rotation.y = Math.PI;
+    gauge.add(new THREE.Mesh(new THREE.CircleGeometry(0.1, 24), gaugeFace));
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.101, 0.005, 6, 28), metal);
+    ring.position.z = 0.004;
+    gauge.add(ring);
+    for (let index = 0; index <= 8; index += 1) {
+      const angle = -2.2 + (index / 8) * 4.4;
+      const tick = box(0.005, index % 4 === 0 ? 0.018 : 0.011, 0.002, gaugeTick, [
+        Math.sin(angle) * 0.083,
+        Math.cos(angle) * 0.083,
+        0.006,
+      ]);
+      tick.rotation.z = -angle;
+      gauge.add(tick);
+    }
+    const needle = box(0.006, 0.078, 0.003, needleMat, [0, 0.038, 0.011]);
+    needle.name = `van-${name}-needle`;
+    gauge.add(needle);
+    const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.008, 10), metal);
+    hub.rotation.x = Math.PI / 2;
+    hub.position.z = 0.013;
+    gauge.add(hub);
     dashboard.add(gauge);
-  });
-  const screen = box(0.34, 0.24, 0.035, new THREE.MeshStandardMaterial({ color: '#162a2c', emissive: '#2b7977', emissiveIntensity: 0.3, roughness: 0.35 }), [0.04, 1.1, 1.79]);
-  dashboard.add(screen);
+    return needle;
+  };
+  const speedNeedle = buildGauge(-0.65, speedNeedleMat, 'speed');
+  const fuelNeedle = buildGauge(-0.45, fuelNeedleMat, 'fuel');
+  speedNeedle.rotation.z = 2.2;
+  fuelNeedle.rotation.z = 2.2;
+  dashboard.add(box(0.38, 0.26, 0.04, dashMat, [0.04, 1.38, 1.82]));
+  const clusterScreen = makeClusterScreen();
+  clusterScreen.mesh.name = 'van-cluster-screen';
+  clusterScreen.mesh.position.set(0.04, 1.38, 1.798);
+  clusterScreen.mesh.rotation.y = Math.PI;
+  dashboard.add(clusterScreen.mesh);
+  // Warning lamps sit outside the wheel rim so they stay readable from the
+  // driver's eye instead of sitting behind a spoke.
+  const brakeLampMaterial = new THREE.MeshBasicMaterial({ color: '#3a1312', toneMapped: false });
+  const engineLampMaterial = new THREE.MeshBasicMaterial({ color: '#3a2a18', toneMapped: false });
+  const brakeLamp = box(0.045, 0.018, 0.006, brakeLampMaterial, [-0.79, 1.4, 1.87]);
+  const engineLamp = box(0.045, 0.018, 0.006, engineLampMaterial, [-0.31, 1.4, 1.87]);
+  brakeLamp.name = 'van-brake-lamp';
+  engineLamp.name = 'van-engine-lamp';
+  dashboard.add(brakeLamp, engineLamp);
+  const cabinLight = new THREE.PointLight('#ffd6a4', 0.55, 2.8, 2);
+  cabinLight.position.set(0.1, 1.98, 1.3);
+  group.add(cabinLight);
   [-0.95, 0.95].forEach((x) => dashboard.add(box(0.16, 0.075, 0.03, metal, [x, 1.05, 1.76])));
   group.add(dashboard);
 
@@ -229,8 +335,11 @@ export function makeVan() {
   gearKnob.position.y = 0.14;
   gearLever.add(gearKnob);
   group.add(gearLever);
-  const accelerator = box(0.16, 0.2, 0.04, trim, [-0.36, 0.47, 2.02]);
-  const brakePedal = box(0.19, 0.14, 0.04, metal, [-0.62, 0.47, 2.02]);
+  // Mounted where the seated ankles actually land, not at the front bumper of
+  // the footwell. The leg reach targets these same meshes, so pedal travel and
+  // foot placement cannot drift apart.
+  const accelerator = box(0.16, 0.2, 0.04, trim, [-0.36, 0.56, 1.88]);
+  const brakePedal = box(0.19, 0.14, 0.04, metal, [-0.62, 0.56, 1.88]);
   accelerator.rotation.x = -0.18;
   brakePedal.rotation.x = -0.18;
   group.add(accelerator, brakePedal);
@@ -298,6 +407,21 @@ export function makeVan() {
   group.userData.paint = paint;
   group.userData.dashboard = dashboard;
   group.userData.controls = { steeringWheel, gearLever, accelerator, brakePedal };
+  group.userData.instruments = {
+    speedNeedle,
+    fuelNeedle,
+    screen: clusterScreen,
+    brakeLamp,
+    engineLamp,
+    brakeLampMaterial,
+    engineLampMaterial,
+    speedKmh: 0,
+    fuel: 0,
+    direction: 'N',
+    engine: 'off',
+    brake: false,
+    key: '',
+  };
   group.userData.cockpitHands = cockpitHands;
   group.userData.wheelGrips = { left: gripLeft, right: gripRight };
   group.userData.lights = { headlight, headlightLamps, brakeLights, brakeMaterial: tailMat };
@@ -321,6 +445,38 @@ export function animateVanControls(van, { steer = 0, throttle = 0, brake = 0, sp
   controls.gearLever.rotation.z = Number(speed) < -0.2 ? -0.28 : 0.14;
   const brakeMaterial = van.userData.lights?.brakeMaterial;
   if (brakeMaterial) brakeMaterial.color.set(Number(brake) > 0.05 ? '#ff7b6d' : '#d8453a');
+  return true;
+}
+
+/**
+ * Write simulation state into the cockpit instruments. The analog needles and
+ * warning lamps update every frame; the digital panel redraws only when the
+ * displayed speed, fuel, direction, engine or brake state changes.
+ */
+export function updateVanInstruments(van, { speed = 0, fuel = 0, brake = 0, direction = 'N', engine = 'off' } = {}) {
+  const instruments = van?.userData?.instruments;
+  if (!instruments) return false;
+  const kmh = Math.min(120, Math.max(0, Math.round(Math.abs(Number(speed) || 0) * 3.6)));
+  const fuelAmount = Math.min(100, Math.max(0, Number(fuel) || 0));
+  const drive = direction === 'D' || direction === 'R' ? direction : 'N';
+  const engineState = engine === 'running' ? 'running' : engine === 'stalled' ? 'stalled' : 'off';
+  const brakeOn = Number(brake) > 0.05;
+  instruments.speedNeedle.rotation.z = 2.2 - (kmh / 120) * 4.4;
+  instruments.fuelNeedle.rotation.z = 2.2 - (fuelAmount / 100) * 4.4;
+  instruments.brakeLampMaterial.color.set(brakeOn ? '#ff5a4f' : '#3a1312');
+  instruments.engineLampMaterial.color.set(
+    engineState === 'running' ? '#5fe0a0' : engineState === 'stalled' ? '#ffb36b' : '#3a2a18',
+  );
+  const key = `${kmh}|${Math.round(fuelAmount)}|${drive}|${engineState}|${brakeOn ? 1 : 0}`;
+  if (key !== instruments.key) {
+    instruments.key = key;
+    drawClusterScreen(instruments.screen, kmh, fuelAmount, drive, engineState, brakeOn);
+  }
+  instruments.speedKmh = kmh;
+  instruments.fuel = Math.round(fuelAmount);
+  instruments.direction = drive;
+  instruments.engine = engineState;
+  instruments.brake = brakeOn;
   return true;
 }
 

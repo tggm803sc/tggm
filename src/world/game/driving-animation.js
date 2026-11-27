@@ -92,7 +92,7 @@ function aimJointAt(joint, effector, target) {
  * real world-space solve against the wheel grip points, not a fixed rotation
  * that only looks approximately like a hand on a wheel.
  */
-function solveHandReach({ upper, lower, effector, target, weight = 1 }) {
+function solveTwoBoneReach({ upper, lower, effector, target, weight = 1 }) {
   if (!upper || !effector || !target) return null;
   const start = effector.getWorldPosition(scratchStart);
   const goal = scratchGoal.copy(target);
@@ -108,9 +108,13 @@ function solveHandReach({ upper, lower, effector, target, weight = 1 }) {
 
 function recordHandGap(animator, gaps) {
   if (!animator.last) animator.last = {};
-  const present = gaps.filter((entry) => entry != null);
-  if (!present.length) return;
-  animator.last.handGap = Number(Math.max(...present).toFixed(3));
+  let largest = -1;
+  for (let index = 0; index < gaps.length; index += 1) {
+    const gap = gaps[index];
+    if (gap != null && gap > largest) largest = gap;
+  }
+  if (largest < 0) return;
+  animator.last.handGap = Number(largest.toFixed(3));
 }
 
 function applyDelta(bone, x, y = 0, z = 0) {
@@ -151,21 +155,27 @@ class AuthoredDrivingAnimator {
       chest: boneFor(root, AUTHORED_GROUPS.chest),
       hips: boneFor(root, AUTHORED_GROUPS.hips),
     };
-    capture(Object.values(this.bones).flat().filter(Boolean));
+    this.allBones = Object.values(this.bones).flat().filter(Boolean);
+    this.gaps = [null, null];
+    this.last = {};
+    capture(this.allBones);
     this.active = true;
   }
 
-  update({ steer = 0, throttle = 0, brake = 0, speed = 0, time = 0, entry = 1, handTargets = null, grip = 1 } = {}) {
+  update({ steer = 0, throttle = 0, brake = 0, speed = 0, time = 0, entry = 1, handTargets = null, footTargets = null, grip = 1, driverState = null } = {}) {
     if (!this.active) return false;
     const blend = clamp(Number(entry), 0, 1);
     const direction = clamp(Number(steer), -1, 1);
     const throttleAmount = clamp(Number(throttle), 0, 1);
     const brakeAmount = clamp(Number(brake), 0, 1);
-    const look = Math.sin((Number(time) || 0) * 0.34) * 0.28;
+    const look = driverState ? Number(driverState.lookYaw) || 0 : Math.sin((Number(time) || 0) * 0.34) * 0.14;
+    const bodyPitch = driverState ? Number(driverState.bodyPitch) || 0 : 0;
+    const bodyRoll = driverState ? Number(driverState.bodyRoll) || 0 : -direction * 0.035;
 
     // Reset every frame to the sampled sit pose. This is what makes the layer
-    // safe after a mixer update and keeps a long drive from drifting.
-    Object.values(this.bones).flat().filter(Boolean).forEach((bone) => {
+    // safe after a mixer update and keeps a long drive from drifting. The bone
+    // list is flattened once in the constructor, not allocated every frame.
+    this.allBones.forEach((bone) => {
       if (bone.userData.driverRestQuaternion) bone.quaternion.copy(bone.userData.driverRestQuaternion);
     });
 
@@ -196,19 +206,24 @@ class AuthoredDrivingAnimator {
       applyDelta(bone, (throttleFoot + brakeFoot) * blend, 0, 0);
     });
 
-    applyDelta(this.bones.head, -0.03 * blend, look * blend, direction * 0.04 * blend);
-    applyDelta(this.bones.neck, 0, look * 0.35 * blend, 0);
-    applyDelta(this.bones.chest, 0.03 * blend, 0, -direction * 0.035 * blend);
-    this.last = {
-      steer: Number(direction.toFixed(2)),
-      throttle: Number(throttleAmount.toFixed(2)),
-      brake: Number(brakeAmount.toFixed(2)),
-      speed: Number((Number(speed) || 0).toFixed(2)),
-      look: Number(look.toFixed(2)),
-    };
+    applyDelta(this.bones.head, -0.03 * blend - bodyPitch * 0.45 * blend, look * blend, direction * 0.04 * blend);
+    applyDelta(this.bones.neck, bodyPitch * 0.25 * blend, look * 0.35 * blend, 0);
+    applyDelta(this.bones.chest, 0.03 * blend + bodyPitch * blend, 0, bodyRoll * blend);
+    this.last.steer = Number(direction.toFixed(2));
+    this.last.throttle = Number(throttleAmount.toFixed(2));
+    this.last.brake = Number(brakeAmount.toFixed(2));
+    this.last.speed = Number((Number(speed) || 0).toFixed(2));
+    this.last.look = Number(look.toFixed(2));
+    this.last.bodyPitch = Number(bodyPitch.toFixed(3));
+    this.last.bodyRoll = Number(bodyRoll.toFixed(3));
+    this.last.state = driverState?.state || 'manual';
+    this.last.stateLabel = driverState?.label || 'Manual';
+    this.last.transition = driverState ? driverState.transition : 1;
+    this.last.mirror = driverState ? Number(driverState.weights.mirror.toFixed(2)) : 0;
+    this.last.direction = driverState?.direction || 'N';
     if (handTargets) {
-      const gaps = this.bones.hand.map((hand, index) => {
-        const solved = solveHandReach({
+      this.bones.hand.forEach((hand, index) => {
+        const solved = solveTwoBoneReach({
           upper: this.bones.upperArm[index],
           lower: this.bones.lowerArm[index],
           // The proximal middle-finger joint is the authored contact point on
@@ -217,15 +232,30 @@ class AuthoredDrivingAnimator {
           target: handTargets[index],
           weight: blend * clamp(Number(grip), 0, 1),
         });
-        return solved ? solved.gap : null;
+        this.gaps[index] = solved ? solved.gap : null;
       });
-      recordHandGap(this, gaps);
+      recordHandGap(this, this.gaps);
+    }
+    // The generated sit clip folds the feet under the seat. Two-bone leg reach
+    // puts each ankle over its real pedal; only rotations change, never bone
+    // scale, and the foot press rotation above still works around the ankle.
+    if (footTargets) {
+      this.bones.foot.forEach((foot, index) => {
+        if (!foot) return;
+        solveTwoBoneReach({
+          upper: this.bones.upperLeg[index],
+          lower: this.bones.lowerLeg[index],
+          effector: foot,
+          target: footTargets[index],
+          weight: blend,
+        });
+      });
     }
     return true;
   }
 
   reset() {
-    restore(Object.values(this.bones).flat().filter(Boolean));
+    restore(this.allBones);
     this.active = false;
   }
 }
@@ -254,15 +284,19 @@ class ProceduralDrivingAnimator {
       knees: this.bones.knees.map((node) => node.rotation.clone()),
       head: this.bones.head?.rotation.clone() || null,
     };
+    this.gaps = [null, null];
+    this.last = {};
     this.active = true;
   }
 
-  update({ steer = 0, throttle = 0, brake = 0, speed = 0, time = 0, entry = 1, handTargets = null, grip = 1 } = {}) {
+  update({ steer = 0, throttle = 0, brake = 0, speed = 0, time = 0, entry = 1, handTargets = null, grip = 1, driverState = null } = {}) {
     if (!this.active) return false;
     const blend = clamp(Number(entry), 0, 1);
     const direction = clamp(Number(steer), -1, 1);
     const throttleAmount = clamp(Number(throttle), 0, 1);
     const brakeAmount = clamp(Number(brake), 0, 1);
+    const look = driverState ? Number(driverState.lookYaw) || 0 : Math.sin((Number(time) || 0) * 0.34) * 0.12;
+    const bodyPitch = driverState ? Number(driverState.bodyPitch) || 0 : 0;
     this.bones.arms.forEach((arm, index) => {
       const rest = this.rest.arms[index];
       const side = index === 0 ? -1 : 1;
@@ -284,26 +318,36 @@ class ProceduralDrivingAnimator {
       knee.rotation.set(rest.x + foot * blend, rest.y, rest.z);
     });
     if (this.bones.head && this.rest.head) {
-      this.bones.head.rotation.set(this.rest.head.x, this.rest.head.y + Math.sin((Number(time) || 0) * 0.34) * 0.25 * blend, this.rest.head.z);
+      this.bones.head.rotation.set(
+        this.rest.head.x - bodyPitch * 0.25 * blend,
+        this.rest.head.y + look * 0.7 * blend,
+        this.rest.head.z,
+      );
     }
-    this.last = {
-      steer: Number(direction.toFixed(2)),
-      throttle: Number(throttleAmount.toFixed(2)),
-      brake: Number(brakeAmount.toFixed(2)),
-      speed: Number((Number(speed) || 0).toFixed(2)),
-    };
+    this.last.steer = Number(direction.toFixed(2));
+    this.last.throttle = Number(throttleAmount.toFixed(2));
+    this.last.brake = Number(brakeAmount.toFixed(2));
+    this.last.speed = Number((Number(speed) || 0).toFixed(2));
+    this.last.look = Number(look.toFixed(2));
+    this.last.bodyPitch = Number(bodyPitch.toFixed(3));
+    this.last.bodyRoll = driverState ? Number(driverState.bodyRoll) || 0 : 0;
+    this.last.state = driverState?.state || 'manual';
+    this.last.stateLabel = driverState?.label || 'Manual';
+    this.last.transition = driverState ? driverState.transition : 1;
+    this.last.mirror = driverState ? Number(driverState.weights.mirror.toFixed(2)) : 0;
+    this.last.direction = driverState?.direction || 'N';
     if (handTargets) {
-      const gaps = this.bones.palms.map((palm, index) => {
-        const solved = solveHandReach({
+      this.bones.palms.forEach((palm, index) => {
+        const solved = solveTwoBoneReach({
           upper: this.bones.arms[index],
           lower: this.bones.elbows[index],
           effector: palm || this.bones.wrists[index],
           target: handTargets[index],
           weight: blend * clamp(Number(grip), 0, 1),
         });
-        return solved ? solved.gap : null;
+        this.gaps[index] = solved ? solved.gap : null;
       });
-      recordHandGap(this, gaps);
+      recordHandGap(this, this.gaps);
     }
     return true;
   }

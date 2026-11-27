@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import {
   VEHICLE_CAMERA_IDS,
   resolveCameraCollision,
+  resolveVehicleCamera,
   vehicleCameraMode,
   vehicleCameraPose,
 } from '../src/world/game/vehicle-camera.js';
@@ -70,6 +71,24 @@ test('collision pulls the boom in front of a wall and leaves a clear line alone'
   assert.equal(clear.collided, false);
   assert.equal(clear.x, 10);
   assert.equal(clear.y, 4);
+});
+
+test('a wall-side driver camera falls back to the cockpit instead of entering the body', () => {
+  const clear = resolveVehicleCamera({ mode: 'driver', van }, []);
+  assert.equal(clear.pose.mode, 'driver');
+  assert.equal(clear.fallback, null);
+  assert.equal(clear.collided, false);
+
+  // A wall one metre from the driver's door: the driver-side boom cannot fit.
+  const wall = [{ minX: van.x - 1.35, maxX: van.x - 0.9, minZ: van.z - 1, maxZ: van.z + 3 }];
+  const tight = resolveVehicleCamera({ mode: 'driver', van }, wall);
+  assert.equal(tight.collided, true);
+  assert.equal(tight.fallback, 'cockpit');
+  assert.equal(tight.pose.mode, 'cockpit');
+  assert.equal(tight.pose.hideBody, true, 'the body is hidden instead of clipping the lens');
+  assert.ok(tight.boom < 1.55, 'the external boom was too short to keep the driver visible');
+  assert.ok(tight.position.x > van.x - 1, 'the fallback is inside the cab, not buried in the door');
+  assert.ok(tight.target.z > tight.position.z + 3, 'the cockpit fallback still looks through the windshield');
 });
 
 test('chase orbit keeps the camera outside and the target on the cab', () => {

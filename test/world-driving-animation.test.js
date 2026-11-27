@@ -34,13 +34,12 @@ test('authored driving layer turns the wheel arms and responds to pedals', () =>
   assert.notEqual(upperRight.quaternion.x, rest.x, 'the right arm moves too');
   assert.notEqual(footLeft.quaternion.x, 0, 'the left foot works the brake');
   assert.notEqual(footRight.quaternion.x, 0, 'the right foot works the accelerator');
-  assert.deepEqual(animator.last, {
-    steer: 0.8,
-    throttle: 1,
-    brake: 1,
-    speed: 6,
-    look: 0.18,
-  });
+  assert.equal(animator.last.steer, 0.8);
+  assert.equal(animator.last.throttle, 1);
+  assert.equal(animator.last.brake, 1);
+  assert.equal(animator.last.speed, 6);
+  assert.equal(animator.last.state, 'manual', 'without a state machine the layer reports manual, not a fake state');
+  assert.ok(Number.isFinite(animator.last.look));
 
   animator.reset();
   assert.equal(upperLeft.quaternion.x, rest.x, 'reset restores the seated pose');

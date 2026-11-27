@@ -41,12 +41,13 @@ import {
   venueJobs,
 } from '../phone.js';
 import { DISTRICT_BOUNDS } from '../data/district.js';
-import { VAN_DRIVER_SEAT, animateAvatar, animateVanControls, castAvatarConfig, makeAvatar, makeVan } from './meshes.js';
+import { VAN_DRIVER_SEAT, animateAvatar, animateVanControls, castAvatarConfig, makeAvatar, makeVan, updateVanInstruments } from './meshes.js';
 import { buildStudioCharacter, updateStudioFace } from './character-2026.js';
 import { createAuthoredFigure, loadAuthoredCharacter } from './characters.js';
 import { loadIdentityFigure, resolvePlayerIdentity } from './identity-library.js';
 import { createDrivingAnimator } from './driving-animation.js';
-import { VEHICLE_CAMERA_MODES, vehicleCameraMode, vehicleCameraPose, resolveCameraCollision } from './vehicle-camera.js';
+import { createDriverStateMachine, driveDirection } from './driver-state.js';
+import { VEHICLE_CAMERA_MODES, vehicleCameraMode, resolveVehicleCamera } from './vehicle-camera.js';
 import { activeOpportunityAt, availableOpportunityAt, opportunityBoard } from '../opportunities.js';
 import { hostGreeting } from '../relationships.js';
 import { avatarOutfitId } from '../avatar-config.js';
@@ -177,10 +178,20 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   let cameraCollision = null;
   let cameraFovOverride = null;
   let drivingAnimator = null;
+  let driverMachine = null;
   let seatEntry = null;
+  let seatExit = null;
+  // Reused every frame: the cluster reads simulation fields, not a new object.
+  const instrumentState = { speed: 0, fuel: 0, brake: 0, direction: 'N', engine: 'off' };
+  const driverInput = { seated: false, entering: false, exiting: false, speed: 0, throttle: 0, brake: 0, steer: 0, delta: 0 };
+  let cameraFallbackToastShown = false;
   // Reused every frame so the hand reach does not allocate two vectors at 60 Hz.
   const gripTargetLeft = new THREE.Vector3();
   const gripTargetRight = new THREE.Vector3();
+  const gripTargets = [gripTargetLeft, gripTargetRight];
+  const footTargetLeft = new THREE.Vector3();
+  const footTargetRight = new THREE.Vector3();
+  const footTargets = [footTargetLeft, footTargetRight];
   let keys = new Set();
   let elapsed = 0;
   let missionElapsed = 0;
@@ -299,7 +310,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     playerSeated = false;
     drivingAnimator?.reset();
     drivingAnimator = null;
+    driverMachine = null;
     seatEntry = null;
+    seatExit = null;
     if (playerFigure) {
       // An authored clone shares geometry and materials with its cached
       // resource, so it is removed, never disposed.
@@ -331,6 +344,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     playerMesh.position.set(VAN_DRIVER_SEAT.x, VAN_DRIVER_SEAT.y, VAN_DRIVER_SEAT.z);
     playerMesh.rotation.set(0, 0, 0);
     playerSeated = true;
+    driverMachine = createDriverStateMachine();
     if (playerFigure) {
       if (playerFigure.role !== 'sit') playerFigure.setRole('sit', { fade: 0.18 });
       playerFigure.mixer.update(0);
@@ -354,7 +368,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     if (!playerMesh) return false;
     drivingAnimator?.reset();
     drivingAnimator = null;
+    driverMachine = null;
     seatEntry = null;
+    seatExit = null;
     playerSeated = false;
     engine.scene.add(playerMesh);
     playerMesh.position.set(player.x, 0, player.z);
@@ -2091,13 +2107,16 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     } else if (!dry && !wrecked) {
       driveWarningShown = false;
     }
+    // The door slide owns the body; driving input waits until the driver is
+    // actually in the seat, and an exit slide coasts to a stop under the brake.
+    const canDrive = mode === 'vehicle' && !dry && !wrecked && !seatEntry && !seatExit;
     const next = stepVehicle(
       vanState,
       {
-        throttle: mode === 'vehicle' && !dry && !wrecked ? input.y : 0,
+        throttle: canDrive ? input.y : 0,
         // Screen-left steering is +heading in a camera looking down +z.
-        steer: -input.x,
-        brake: handbrake ? 1 : 0,
+        steer: seatExit ? 0 : -input.x,
+        brake: seatExit ? 1 : handbrake ? 1 : 0,
         handbrake: false,
       },
       delta,
@@ -2130,7 +2149,17 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     if (wheelGrips?.left && wheelGrips?.right) {
       wheelGrips.left.getWorldPosition(gripTargetLeft);
       wheelGrips.right.getWorldPosition(gripTargetRight);
-      handTargets = [gripTargetLeft, gripTargetRight];
+      handTargets = gripTargets;
+    }
+    let footAim = null;
+    const pedals = vanMesh.userData.controls;
+    if (pedals?.brakePedal && pedals?.accelerator) {
+      pedals.brakePedal.getWorldPosition(footTargetLeft);
+      pedals.accelerator.getWorldPosition(footTargetRight);
+      // The ankle sits just above the pedal face; the toe then presses it.
+      footTargetLeft.y += 0.06;
+      footTargetRight.y += 0.06;
+      footAim = footTargets;
     }
 
     // The driving layer runs after the mixer's seated sample and before the
@@ -2153,19 +2182,53 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         playerMesh.rotation.set(0, 0, 0);
         seatEntry = null;
       }
+    } else if (seatExit && playerMesh) {
+      seatExit.elapsed += delta;
+      const raw = Math.min(1, seatExit.elapsed / seatExit.duration);
+      const eased = raw * raw * (3 - 2 * raw);
+      playerMesh.position.set(
+        seatExit.from.x + (seatExit.to.x - seatExit.from.x) * eased,
+        seatExit.from.y + (seatExit.to.y - seatExit.from.y) * eased,
+        seatExit.from.z + (seatExit.to.z - seatExit.from.z) * eased,
+      );
+      playerMesh.rotation.y = -0.55 * eased;
+      entryBlend = 1 - eased;
+      if (raw >= 1) {
+        playerMesh.position.set(seatExit.to.x, seatExit.to.y, seatExit.to.z);
+        playerMesh.rotation.set(0, -0.55, 0);
+        instrumentState.speed = 0;
+        instrumentState.fuel = Number(activeVehicle?.fuel) || 0;
+        instrumentState.brake = 0;
+        instrumentState.direction = 'N';
+        instrumentState.engine = 'off';
+        updateVanInstruments(vanMesh, instrumentState);
+        finishExit();
+        return;
+      }
     } else if (playerSeated && playerMesh) {
       // Keep the small driving lean once the door slide has finished.
       playerMesh.position.z = VAN_DRIVER_SEAT.z + DRIVER_LEAN;
     }
     const brakeAmount = handbrake ? 1 : 0;
+    driverInput.seated = playerSeated;
+    driverInput.entering = !!seatEntry;
+    driverInput.exiting = !!seatExit;
+    driverInput.speed = vanState.speed;
+    driverInput.throttle = Math.max(0, input.y);
+    driverInput.brake = brakeAmount;
+    driverInput.steer = vanState.steer / 0.6;
+    driverInput.delta = delta;
+    const driverState = driverMachine ? driverMachine.update(driverInput) : null;
     drivingAnimator?.update({
-      steer: vanState.steer / 0.6,
-      throttle: Math.max(0, input.y),
-      brake: brakeAmount,
+      steer: driverState ? driverState.weights.steer : vanState.steer / 0.6,
+      throttle: driverState ? driverState.weights.throttle : Math.max(0, input.y),
+      brake: driverState ? driverState.weights.brake : brakeAmount,
       speed: vanState.speed,
       time: elapsed,
       entry: entryBlend,
+      driverState,
       handTargets,
+      footTargets: footAim,
       grip: 1,
     });
     animateVanControls(vanMesh, {
@@ -2174,6 +2237,12 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       brake: brakeAmount,
       speed: vanState.speed,
     });
+    instrumentState.speed = vanState.speed;
+    instrumentState.fuel = Number(activeVehicle?.fuel) || 0;
+    instrumentState.brake = brakeAmount;
+    instrumentState.direction = driverState?.direction || driveDirection({ speed: vanState.speed, throttle: input.y });
+    instrumentState.engine = dry || wrecked ? 'stalled' : 'running';
+    updateVanInstruments(vanMesh, instrumentState);
     const headlight = vanMesh.userData.headlight;
     if (headlight) headlight.intensity = engine.settings.shadows ? (brakeAmount > 0.05 ? 1200 : 900) : 450;
     audio.engineSpeed(vanState.speed, true);
@@ -2219,9 +2288,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     }
   }
 
-  function applyCameraNear() {
+  function applyCameraNear(effectiveMode = vehicleCamera) {
     if (!engine.camera) return;
-    const near = mode === 'vehicle' && vehicleCamera === 'cockpit' ? 0.03 : 0.1;
+    const near = mode === 'vehicle' && effectiveMode === 'cockpit' ? 0.03 : 0.1;
     if (engine.camera.near !== near) {
       engine.camera.near = near;
       engine.camera.updateProjectionMatrix();
@@ -2256,7 +2325,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
 
   function updateCamera(delta, immediate = false) {
     if (mode === 'vehicle') {
-      const pose = vehicleCameraPose({
+      const resolved = resolveVehicleCamera({
         mode: vehicleCamera,
         van: vanState,
         time: elapsed,
@@ -2264,16 +2333,23 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         orbitPitch,
         distance: cameraDistance,
         reducedMotion,
-      });
-      const resolved = resolveCameraCollision(pose.target, pose.position, sceneInfo?.colliders || []);
+      }, sceneInfo?.colliders || []);
+      const pose = resolved.pose;
       cameraCollision = {
         collided: resolved.collided,
-        fraction: Number(resolved.fraction.toFixed(2)),
+        fraction: resolved.fraction,
+        fallback: resolved.fallback,
       };
-      const targetPoint = pose.target.clone();
-      const desired = new THREE.Vector3(resolved.x, resolved.y, resolved.z);
+      if (resolved.fallback && !cameraFallbackToastShown) {
+        cameraFallbackToastShown = true;
+        hud.showToast?.('Tight space — camera moved into the cab', 2.2);
+      } else if (!resolved.fallback) {
+        cameraFallbackToastShown = false;
+      }
+      const targetPoint = resolved.target;
+      const desired = resolved.position;
       applyCameraFov(pose.fov);
-      applyCameraNear();
+      applyCameraNear(pose.mode);
       if (playerMesh) playerMesh.visible = !pose.hideBody;
       if (vanMesh?.userData?.cockpitHands) vanMesh.userData.cockpitHands.visible = pose.hideBody;
       const smooth = immediate ? 1 : Math.min(1, delta * (pose.hideBody ? 16 : 7));
@@ -2519,20 +2595,52 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     return true;
   }
 
-  function exitVehicle() {
+  function finishExit() {
+    const target = seatExit?.world;
+    if (!target) return false;
+    footYaw = vanState.heading;
+    player = { ...player, x: target.x, z: target.z, heading: vanState.heading, speed: 0 };
     mode = 'foot';
-    audio.door();
+    // The E press that started the exit must not immediately re-enter the van
+    // when the on-foot interaction pass runs later in this same frame.
+    interactPressed = false;
+    standPlayer();
     audio.stopEngine();
     cameraDistance = defaultFraming(sceneForMission(currentMissionId)).distance;
     setVehicleCamera('chase', { announce: false });
+    if (playerMesh) playerMesh.visible = true;
+    return true;
+  }
+
+  function exitVehicle() {
+    if (mode !== 'vehicle' || seatExit || seatEntry) return false;
     // Step out on the kerb side, then resolve against the nearest wall.
     const exitX = vanState.x - Math.cos(vanState.heading) * 2.6;
     const exitZ = vanState.z + Math.sin(vanState.heading) * 2.6;
     const resolved = resolveObstacles({ x: exitX, z: exitZ, speed: 0 }, sceneInfo.colliders, PLAYER_RADIUS);
-    footYaw = vanState.heading;
-    player = { ...player, x: resolved.x, z: resolved.z, heading: vanState.heading, speed: 0 };
-    standPlayer();
-    if (playerMesh) playerMesh.visible = true;
+    if (!playerMesh || !playerSeated) {
+      footYaw = vanState.heading;
+      player = { ...player, x: resolved.x, z: resolved.z, heading: vanState.heading, speed: 0 };
+      mode = 'foot';
+      audio.stopEngine();
+      cameraDistance = defaultFraming(sceneForMission(currentMissionId)).distance;
+      setVehicleCamera('chase', { announce: false });
+      standPlayer();
+      if (playerMesh) playerMesh.visible = true;
+      return true;
+    }
+    // Slide the seated body out through the open driver door before detaching
+    // it. The old instant detach put the standing body on the kerb while the
+    // camera was still cutting away from the seat.
+    seatExit = {
+      elapsed: 0,
+      duration: 0.38,
+      from: { x: playerMesh.position.x, y: playerMesh.position.y, z: playerMesh.position.z },
+      to: { x: -2.15, y: VAN_DRIVER_SEAT.y, z: VAN_DRIVER_SEAT.z },
+      world: { x: resolved.x, z: resolved.z },
+    };
+    audio.door();
+    return true;
   }
 
   function syncPlayerToVan() {
@@ -3321,10 +3429,22 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
           };
         });
       }
+      const controls = vanMesh.userData.controls;
+      const feet = ['left', 'right'].map((side, index) => {
+        const foot = world(drivingAnimator.bones.foot?.[index]);
+        const pedal = world(index === 0 ? controls?.brakePedal : controls?.accelerator);
+        return {
+          side,
+          foot: foot ? { x: Number(foot.x.toFixed(3)), y: Number(foot.y.toFixed(3)), z: Number(foot.z.toFixed(3)) } : null,
+          pedal: pedal ? { x: Number(pedal.x.toFixed(3)), y: Number(pedal.y.toFixed(3)), z: Number(pedal.z.toFixed(3)) } : null,
+          gap: foot && pedal ? Number(foot.distanceTo(pedal).toFixed(3)) : null,
+        };
+      });
       return {
         kind: drivingAnimator.kind,
         height: playerMesh?.userData?.rig?.height ?? null,
         armFit,
+        feet,
         left: pair('left'),
         right: pair('right'),
       };
@@ -3462,6 +3582,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         bodyRole: playerFigure?.role || null,
         bodyVisible: !!playerMesh?.visible,
         seated: playerSeated,
+        entering: !!seatEntry,
+        exiting: !!seatExit,
         bodyParent: playerMesh?.parent?.name || null,
         heading: Number(player.heading.toFixed(3)),
         player: { x: Number(player.x.toFixed(2)), z: Number(player.z.toFixed(2)) },
@@ -3554,6 +3676,15 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
           },
         },
         driver: drivingAnimator?.last || null,
+        instruments: vanMesh?.userData?.instruments
+          ? {
+              speedKmh: vanMesh.userData.instruments.speedKmh,
+              fuel: vanMesh.userData.instruments.fuel,
+              direction: vanMesh.userData.instruments.direction,
+              engine: vanMesh.userData.instruments.engine,
+              brake: vanMesh.userData.instruments.brake,
+            }
+          : null,
       };
     },
     speedKmh() {

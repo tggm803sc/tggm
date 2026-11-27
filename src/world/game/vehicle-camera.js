@@ -89,9 +89,12 @@ export function vehicleCameraPose({
     // default entry looks level through the windshield; dragging still looks up
     // and down around that neutral eye line.
     const lookPitch = (pitch - 0.22) * 0.5;
+    // Aim slightly below the eye line so the wheel and instrument binnacle sit
+    // in the lower frame while the road still fills the upper two thirds. The
+    // old level aim cut every gauge off at the bottom of a wide viewport.
     localTarget = {
       x: -0.55 + Math.sin(lookYaw) * 4,
-      y: 1.62 + Math.sin(lookPitch) * 4,
+      y: 1.44 + Math.sin(lookPitch) * 4,
       z: 1.22 + Math.cos(lookYaw) * 4,
     };
   } else if (selected.id === 'cinematic') {
@@ -182,6 +185,43 @@ export function resolveCameraCollision(target, desired, colliders = []) {
     z: tz + dz * fraction,
     collided: true,
     fraction,
+  };
+}
+
+const MIN_EXTERNAL_BOOM = 1.55;
+
+/**
+ * Resolve a vehicle camera against the scene without burying an exterior camera
+ * inside the driver. A wall closer than the minimum boom cannot produce a
+ * usable over-the-shoulder frame: at that point the camera falls back to the
+ * cockpit eye, keeping the selected mode's outside view when there is room and
+ * never sliding through the seated body. The fallback is reported so QA can see
+ * why a driver/chase frame became an interior frame.
+ */
+export function resolveVehicleCamera(options = {}, colliders = [], { minBoom = MIN_EXTERNAL_BOOM } = {}) {
+  const pose = vehicleCameraPose(options);
+  const resolved = resolveCameraCollision(pose.target, pose.position, colliders);
+  const boom = Math.hypot(resolved.x - pose.target.x, resolved.z - pose.target.z);
+  if (pose.mode !== 'cockpit' && resolved.collided && boom < minBoom) {
+    const cockpit = vehicleCameraPose({ ...options, mode: 'cockpit' });
+    return {
+      pose: cockpit,
+      position: cockpit.position,
+      target: cockpit.target,
+      collided: true,
+      fraction: Number(resolved.fraction.toFixed(2)),
+      fallback: 'cockpit',
+      boom: Number(boom.toFixed(2)),
+    };
+  }
+  return {
+    pose,
+    position: new THREE.Vector3(resolved.x, resolved.y, resolved.z),
+    target: pose.target,
+    collided: resolved.collided,
+    fraction: Number(resolved.fraction.toFixed(2)),
+    fallback: null,
+    boom: Number(boom.toFixed(2)),
   };
 }
 

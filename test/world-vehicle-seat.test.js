@@ -87,9 +87,19 @@ test('the licensed body parents to the van, seats, and returns to the kerb on ex
   assert.equal(session.debugState.player.x, -10, 'driving syncs the player to the van');
   assert.equal(session.debugState.player.z, -96);
 
-  // The van is stopped, so the real interact exits onto the kerb.
+  // Let the entry slide finish before asking to get out.
+  for (let frame = 0; frame < 30; frame += 1) session.debugTick(1 / 60);
+  // The van is stopped, so the real interact starts the door exit. The body
+  // stays parented through the slide, then detaches onto the kerb.
   session.tapInteract();
+  // The interaction pass runs after the vehicle update, so the first frame
+  // starts the slide and the second paints the exiting state.
   session.debugTick(1 / 60);
+  session.debugTick(1 / 60);
+  assert.equal(session.debugState.mode, 'vehicle', 'the exit is a transition, not an instant detach');
+  assert.equal(session.debugState.exiting, true);
+  assert.equal(session.debugState.driver.state, 'exiting');
+  for (let frame = 0; frame < 30; frame += 1) session.debugTick(1 / 60);
   assert.equal(session.debugState.mode, 'foot');
   assert.notEqual(session.debugState.bodyParent, 'cargo-van', 'the body leaves the van');
   assert.equal(session.debugState.seated, false, 'the sit role is cleared');
@@ -129,8 +139,12 @@ test('the procedural fallback uses the same seat instead of standing through the
   assert.equal(entered.seated, true);
   assert.equal(session.debugState.bodyParent, 'cargo-van');
 
+  for (let frame = 0; frame < 30; frame += 1) session.debugTick(1 / 60);
   session.tapInteract();
   session.debugTick(1 / 60);
+  session.debugTick(1 / 60);
+  assert.equal(session.debugState.exiting, true);
+  for (let frame = 0; frame < 30; frame += 1) session.debugTick(1 / 60);
   assert.equal(session.debugState.mode, 'foot');
   assert.equal(session.debugState.seated, false);
   assert.notEqual(session.debugState.bodyParent, 'cargo-van');
@@ -175,7 +189,7 @@ test('entering after a real pointer drag resets the orbit and the cockpit looks 
   assert.equal(cockpit.fov, 72);
   assert.ok(cockpit.target.z > cockpit.z + 3, 'the cockpit looks forward through the windshield');
   assert.ok(Math.abs(cockpit.target.x - (session.debugState.van.x - 0.55)) < 0.12, 'it looks down the driver line');
-  assert.ok(Math.abs(cockpit.target.y - 1.62) < 0.12, 'it is level with the driver eye, not at the roof');
+  assert.ok(Math.abs(cockpit.target.y - 1.44) < 0.12, 'it looks just below the eye line so the binnacle is in frame');
 
   session.debugSetVehicleCamera('chase');
   const chase = session.debugState.camera;
