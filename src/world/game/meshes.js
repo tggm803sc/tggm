@@ -8,7 +8,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { resolveAvatarPalette } from '../avatar-config.js';
-import { buildVanCockpit } from './van-cockpit.js';
+import { buildVanCockpit, updateVanInstruments } from './van-cockpit.js';
 
 const cache = new Map();
 
@@ -203,6 +203,10 @@ export function makeVan() {
   group.add(decal);
   group.userData.body = cargo;
   group.userData.driverSeat = VAN_DRIVER_SEAT;
+  group.userData.vehicleId = 'cargo-van';
+  group.userData.seatCount = 2;
+  group.userData.doorCount = 2;
+  group.userData.updateInstruments = updateVanInstruments;
   group.userData.paint = paint;
   group.userData.dashboard = cockpit.dashboard;
   group.userData.controls = cockpit.controls;
@@ -234,7 +238,7 @@ export function animateVanControls(van, { steer = 0, throttle = 0, brake = 0, sp
   return true;
 }
 
-export { updateVanInstruments } from './van-cockpit.js';
+export { updateVanInstruments };
 
 export function makeCrate({ label = '808' } = {}) {
   const group = new THREE.Group();

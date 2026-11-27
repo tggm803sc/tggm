@@ -1,0 +1,245 @@
+/**
+ * The Meridian GT — a four-door performance sedan.
+ *
+ * The exterior is a distinct low fastback body: separate sills, cowl, roof,
+ * raked A/C pillars, four door skins with shut lines and handles, 19-inch
+ * wheels and a full-width rear light bar. The cabin is deliberately open above
+ * the beltline so the cockpit camera sees the interior through real glass
+ * instead of a painted box.
+ *
+ * The builder returns the same `userData` contract as the cargo van. The
+ * session, driver animation, cameras, instruments and contact solver do not
+ * know which vehicle they are driving.
+ */
+import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { buildSedanCockpit, updateSedanInstruments } from './sedan-cockpit.js';
+import { vehicleConfig, VEHICLE_TYPES } from './vehicle-config.js';
+import { material, box } from './meshes.js';
+
+const config = vehicleConfig(VEHICLE_TYPES.PERFORMANCE_SEDAN);
+
+export function makeSedan() {
+  const group = new THREE.Group();
+  group.name = config.meshName;
+
+  const paint = material(config.paint, { roughness: 0.3, metalness: 0.55 });
+  const roofPaint = material('#12151a', { roughness: 0.35, metalness: 0.45 });
+  const dark = material('#0c0e12', { roughness: 0.72, metalness: 0.18 });
+  const trim = material('#8e979f', { roughness: 0.24, metalness: 0.92 });
+  const rubber = material('#0b0c0f', { roughness: 0.98 });
+  const interior = material('#181b20', { roughness: 0.94, metalness: 0.02 });
+  const glass = new THREE.MeshStandardMaterial({
+    color: '#8fb4c8',
+    roughness: 0.06,
+    metalness: 0.5,
+    transparent: true,
+    opacity: 0.38,
+    depthWrite: false,
+  });
+  const windshieldGlass = glass.clone();
+  windshieldGlass.opacity = 0.17;
+  windshieldGlass.metalness = 0.1;
+  windshieldGlass.roughness = 0.2;
+
+  // --------------------------------------------------------------- lower body
+  // Separate front, rear and sill volumes leave a real cabin cavity. A single
+  // solid box would put the dashboard and pedals inside the paint.
+  group.add(box(1.86, 0.52, 1.32, paint, [0, 0.55, 1.72]));
+  group.add(box(1.86, 0.52, 1.06, paint, [0, 0.55, -1.86]));
+  [-0.86, 0.86].forEach((x) => {
+    group.add(box(0.16, 0.5, 2.12, paint, [x, 0.55, 0.34]));
+  });
+  group.add(box(1.86, 0.04, 2.16, interior, [0, 0.29, 0.34]));
+  // Front and rear bulkheads close the cabin from the engine bay and boot.
+  group.add(box(1.72, 0.62, 0.05, dark, [0, 0.58, 1.1]));
+  group.add(box(1.72, 0.52, 0.05, dark, [0, 0.54, -1.24]));
+
+  // ------------------------------------------------------------------- bonnet
+  const bonnet = box(1.82, 0.09, 1.28, paint, [0, 0.84, 1.68]);
+  bonnet.rotation.x = -0.025;
+  group.add(bonnet);
+  group.add(box(1.62, 0.012, 0.028, trim, [0, 0.892, 1.42]));
+  group.add(box(1.62, 0.012, 0.028, trim, [0, 0.9, 2.0]));
+
+  // ---------------------------------------------------------------- greenhouse
+  const roof = new THREE.Mesh(new RoundedBoxGeometry(1.84, 0.06, 1.56, 3, 0.045), paint);
+  roof.position.set(0, 1.4, -0.18);
+  group.add(roof);
+  // Roof rails close the gap between the side glass and the roof. Without
+  // them the greenhouse reads as a roll cage rather than a four-door cabin.
+  [-0.905, 0.905].forEach((x) => {
+    group.add(box(0.05, 0.1, 1.6, paint, [x, 1.335, -0.16]));
+  });
+  group.add(box(1.84, 0.03, 0.12, paint, [0, 1.36, 0.54]));
+
+  const windshield = box(1.74, 0.58, 0.03, windshieldGlass, [0, 1.16, 0.99]);
+  windshield.rotation.x = -0.55;
+  group.add(windshield);
+  const rearWindow = box(1.7, 0.5, 0.03, glass, [0, 1.14, -1.03]);
+  rearWindow.rotation.x = 0.55;
+  group.add(rearWindow);
+
+  [-0.9, 0.9].forEach((x) => {
+    group.add(box(0.025, 0.32, 0.82, glass, [x, 1.14, 0.5]));
+    group.add(box(0.025, 0.3, 0.72, glass, [x, 1.13, -0.5]));
+    group.add(box(0.025, 0.26, 0.28, glass, [x, 1.12, -1.0]));
+    // Door skins below the glass and the shut lines between the four doors.
+    group.add(box(0.05, 0.5, 0.95, paint, [x * 1.017, 0.72, 0.5]));
+    group.add(box(0.05, 0.5, 0.86, paint, [x * 1.017, 0.72, -0.52]));
+    group.add(box(0.012, 0.48, 0.018, dark, [x * 1.043, 0.72, 0.045]));
+    group.add(box(0.012, 0.46, 0.018, dark, [x * 1.043, 0.71, -0.98]));
+    // Window dividers continue the door shut lines through the glass.
+    group.add(box(0.012, 0.34, 0.018, dark, [x * 1.043, 1.14, 0.045]));
+    group.add(box(0.012, 0.32, 0.018, dark, [x * 1.043, 1.13, -0.98]));
+    group.add(box(0.012, 0.5, 0.02, dark, [x * 1.043, 0.72, 0.98]));
+    // Beltline trim and door handles.
+    group.add(box(0.03, 0.035, 1.94, trim, [x * 1.035, 0.965, 0.16]));
+    [-0.45, 0.34].forEach((z) => {
+      const handle = new THREE.Mesh(new RoundedBoxGeometry(0.025, 0.035, 0.16, 2, 0.012), trim);
+      handle.position.set(x * 1.05, 0.86, z);
+      group.add(handle);
+    });
+    // Mirror mounts sit outside the glass, ahead of the A-pillar.
+    group.add(box(0.1, 0.025, 0.03, trim, [x * 1.0, 0.98, 0.78]));
+    // Side skirt.
+    group.add(box(0.1, 0.1, 2.2, dark, [x * 1.02, 0.3, 0.2]));
+  });
+
+  // A, B and C pillars. The roof is carried by these, not by a solid cabin.
+  [-0.78, 0.78].forEach((x) => {
+    const aPillar = box(0.07, 0.64, 0.07, paint, [x * 1.115, 1.17, 0.86]);
+    aPillar.rotation.x = -0.55;
+    group.add(aPillar);
+    group.add(box(0.12, 0.52, 0.12, paint, [x * 1.135, 1.13, 0.02]));
+    const cPillar = box(0.08, 0.58, 0.08, paint, [x * 1.13, 1.16, -0.99]);
+    cPillar.rotation.x = 0.52;
+    group.add(cPillar);
+    // Window frame along the roof edge.
+    group.add(box(0.035, 0.035, 1.56, trim, [x * 1.025, 1.3, -0.16]));
+  });
+
+  // ------------------------------------------------------------- front / rear
+  // Wheel arches and dark wells break up the slab side and read as real
+  // openings around the 19-inch wheels.
+  [-1, 1].forEach((side) => {
+    [1.55, -1.5].forEach((z) => {
+      const arch = new THREE.Mesh(new THREE.TorusGeometry(0.395, 0.035, 8, 28, Math.PI), paint);
+      arch.rotation.y = Math.PI / 2;
+      arch.position.set(side * 0.95, 0.34, z);
+      group.add(arch);
+      const well = new THREE.Mesh(new THREE.CircleGeometry(0.37, 28), dark);
+      well.rotation.y = (side * Math.PI) / 2;
+      well.position.set(side * 0.947, 0.34, z);
+      group.add(well);
+    });
+  });
+  group.add(box(0.96, 0.2, 0.07, dark, [0, 0.67, 2.4]));
+  for (let bar = 0; bar < 4; bar += 1) {
+    group.add(box(0.9, 0.012, 0.02, trim, [0, 0.6 + bar * 0.045, 2.44]));
+  }
+  group.add(box(1.24, 0.14, 0.06, dark, [0, 0.47, 2.41]));
+  group.add(box(1.74, 0.05, 0.16, dark, [0, 0.31, 2.38]));
+  group.add(box(1.76, 0.05, 0.16, dark, [0, 0.31, -2.38]));
+  const badge = new THREE.Mesh(new THREE.TorusGeometry(0.045, 0.006, 6, 20), trim);
+  badge.position.set(0, 0.67, 2.445);
+  group.add(badge);
+
+  const headMat = new THREE.MeshBasicMaterial({ color: '#eaf7ff', toneMapped: false });
+  const tailMat = new THREE.MeshBasicMaterial({ color: '#c4242c', toneMapped: false });
+  const headlightLamps = [];
+  [-0.64, 0.64].forEach((x) => {
+    const lamp = new THREE.Mesh(new RoundedBoxGeometry(0.46, 0.07, 0.05, 2, 0.02), headMat);
+    lamp.position.set(x, 0.82, 2.405);
+    group.add(lamp);
+    headlightLamps.push(lamp);
+  });
+  const tailBar = new THREE.Mesh(new RoundedBoxGeometry(1.62, 0.055, 0.045, 2, 0.015), tailMat);
+  tailBar.position.set(0, 0.87, -2.405);
+  group.add(tailBar);
+  const brakeLights = [tailBar];
+  group.add(box(1.5, 0.035, 0.12, dark, [0, 0.96, -2.34]));
+  [-0.52, 0.52].forEach((x) => {
+    const exhaust = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.12, 14), trim);
+    exhaust.rotation.x = Math.PI / 2;
+    exhaust.position.set(x, 0.34, -2.42);
+    group.add(exhaust);
+  });
+  // Rear diffuser.
+  group.add(box(1.3, 0.08, 0.1, dark, [0, 0.34, -2.4]));
+
+  // Trunk lid and spoiler lip.
+  const trunk = box(1.8, 0.08, 0.86, paint, [0, 0.84, -1.92]);
+  trunk.rotation.x = 0.02;
+  group.add(trunk);
+  const spoiler = new THREE.Mesh(new RoundedBoxGeometry(1.4, 0.025, 0.12, 2, 0.01), roofPaint);
+  spoiler.position.set(0, 0.91, -2.3);
+  group.add(spoiler);
+
+  const headlight = new THREE.SpotLight('#eaf4ff', 0, 62, Math.PI / 5.2, 0.5, 1.7);
+  headlight.position.set(0, 0.82, 2.34);
+  headlight.target.position.set(0, 0, 24);
+  group.add(headlight, headlight.target);
+
+  // ------------------------------------------------------------------ wheels
+  const wheelGeometry = new THREE.CylinderGeometry(0.34, 0.34, 0.24, 28);
+  const rimGeometry = new THREE.CylinderGeometry(0.225, 0.225, 0.25, 24);
+  const wheelMat = material('#0b0c0f', { roughness: 0.96 });
+  const rimMat = material('#8f99a2', { roughness: 0.26, metalness: 0.95, envMapIntensity: 1.1 });
+  [
+    [0.9, 1.55],
+    [-0.9, 1.55],
+    [0.9, -1.5],
+    [-0.9, -1.5],
+  ].forEach(([x, z]) => {
+    const wheel = new THREE.Mesh(wheelGeometry, wheelMat);
+    wheel.rotation.z = Math.PI / 2;
+    wheel.position.set(x, 0.34, z);
+    group.add(wheel);
+    const rim = new THREE.Mesh(rimGeometry, rimMat);
+    rim.rotation.z = Math.PI / 2;
+    rim.position.set(x, 0.34, z);
+    group.add(rim);
+    for (let spoke = 0; spoke < 5; spoke += 1) {
+      const bar = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.17, 0.024), rimMat);
+      bar.position.set(x, 0.34, z);
+      bar.rotation.z = Math.PI / 2;
+      bar.rotation.x = (spoke / 5) * Math.PI * 2;
+      group.add(bar);
+    }
+  });
+
+  // ------------------------------------------------------------------- cabin
+  const cockpit = buildSedanCockpit();
+  group.add(cockpit.group);
+
+  // The cockpit camera looks through this glass; keep the cowl below the eye.
+  group.add(box(1.78, 0.03, 0.22, dark, [0, 1.01, 0.96]));
+
+  // The exterior light bar follows the same brake state as the cluster. The
+  // cockpit module owns the interior lamps, so the vehicle wrapper is the one
+  // place that knows both surfaces.
+  const updateInstruments = (vehicle, state = {}) => {
+    updateSedanInstruments(vehicle, state);
+    tailMat.color.set(Number(state.brake) > 0.05 ? '#ff5a4f' : '#c4242c');
+    return true;
+  };
+
+  group.userData.body = bonnet;
+  group.userData.driverSeat = config.driverSeat;
+  group.userData.seats = config.seats;
+  group.userData.vehicleId = config.id;
+  group.userData.vehicleConfig = config;
+  group.userData.paint = paint;
+  group.userData.dashboard = cockpit.dashboard;
+  group.userData.controls = cockpit.controls;
+  group.userData.instruments = cockpit.instruments;
+  group.userData.updateInstruments = updateInstruments;
+  group.userData.cockpitHands = cockpit.cockpitHands;
+  group.userData.wheelGrips = cockpit.wheelGrips;
+  group.userData.pedalContacts = cockpit.pedalContacts;
+  group.userData.lights = { headlight, headlightLamps, brakeLights, brakeMaterial: tailMat };
+  group.userData.seatCount = config.seats.length;
+  group.userData.doorCount = 4;
+  return group;
+}

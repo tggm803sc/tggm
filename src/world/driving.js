@@ -6,21 +6,17 @@
  * renderer, and the runtime only copies the resulting transform into Three.js.
  */
 
-export const VAN_SPEC = {
-  maxSpeed: 26, // m/s ≈ 94 km/h
-  reverseSpeed: 7,
-  acceleration: 10.5,
-  brakeForce: 26,
-  engineBrake: 1.6,
-  drag: 0.5,
-  rollingResistance: 1.1,
-  wheelbase: 3.1,
-  maxSteer: 0.6,
-  steerSpeed: 3.8,
-  steerReturn: 5.4,
-  grip: 0.94,
-  handbrakeYaw: 1.22,
-};
+import { VEHICLE_TYPES, vehicleConfig } from './game/vehicle-config.js';
+
+// The van's tuning now lives with every other vehicle definition, so the
+// driving model has no vehicle name baked into it. The exported spec keeps the
+// 2.4 values and remains the default argument for stepVehicle.
+export const VAN_SPEC = Object.freeze({ ...vehicleConfig(VEHICLE_TYPES.CARGO_VAN).tuning });
+export const SEDAN_SPEC = Object.freeze({ ...vehicleConfig(VEHICLE_TYPES.PERFORMANCE_SEDAN).tuning });
+
+export function vehicleSpec(id) {
+  return { ...vehicleConfig(id).tuning };
+}
 
 export function createVehicleState(overrides = {}) {
   return {

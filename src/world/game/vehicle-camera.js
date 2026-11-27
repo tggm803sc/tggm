@@ -14,6 +14,11 @@
  * scene colliders that stop the van and the player.
  */
 import * as THREE from 'three';
+import { VEHICLE_TYPES, vehicleConfig } from './vehicle-config.js';
+
+// The default camera profile is the authored van profile. Keeping it in the
+// shared config means adding a vehicle is a config change, not a camera change.
+const DEFAULT_CAMERA = vehicleConfig(VEHICLE_TYPES.CARGO_VAN).camera;
 
 export const VEHICLE_CAMERA_MODES = Object.freeze([
   Object.freeze({ id: 'chase', label: 'Chase', short: 'CHASE' }),
@@ -60,6 +65,7 @@ function orbitLocal(local, yaw) {
  * @param {number} options.orbitPitch drag/orbit pitch in radians
  * @param {number} options.distance zoom distance
  * @param {boolean} options.reducedMotion
+ * @param {object} options.profile vehicle camera profile from vehicle-config
  * @returns {{mode:string, position:THREE.Vector3, target:THREE.Vector3, fov:number, hideBody:boolean, chase:boolean}}
  */
 export function vehicleCameraPose({
@@ -70,55 +76,62 @@ export function vehicleCameraPose({
   orbitPitch = 0.22,
   distance = 7.2,
   reducedMotion = false,
+  profile = DEFAULT_CAMERA,
 } = {}) {
   const selected = vehicleCameraMode(mode);
+  const camera = profile || DEFAULT_CAMERA;
   const pitch = Math.min(0.85, Math.max(-0.12, Number(orbitPitch) || 0));
   const zoom = Math.min(11, Math.max(4.2, Number(distance) || 7.2));
   let localPosition;
   let localTarget;
 
   if (selected.id === 'driver') {
-    localPosition = { x: -4.4, y: 1.72 + pitch * 1.6, z: 1.35 };
-    localTarget = { x: -0.55, y: 1.36, z: 1.28 };
+    const pose = camera.driver;
+    localPosition = { x: pose.position.x, y: pose.position.y + pitch * pose.heightPitch, z: pose.position.z };
+    localTarget = { x: pose.target.x, y: pose.target.y, z: pose.target.z };
   } else if (selected.id === 'cockpit') {
-    localPosition = { x: -0.55, y: 1.64 + pitch * 0.16, z: 1.22 };
+    const pose = camera.cockpit;
+    localPosition = { x: pose.eye.x, y: pose.eye.y + pitch * pose.heightPitch, z: pose.eye.z };
     // Look forward through the windshield; dragging turns the head/eye view
     // without moving the camera outside the cab.
-    const lookYaw = orbitYaw * 0.75;
+    const lookYaw = orbitYaw * pose.yawScale;
     // 0.22 is the authored on-foot orbit pitch. Cockpit subtracts it so the
     // default entry looks level through the windshield; dragging still looks up
     // and down around that neutral eye line.
-    const lookPitch = (pitch - 0.22) * 0.5;
+    const lookPitch = (pitch - pose.pitchOffset) * pose.pitchScale;
     // Aim slightly below the eye line so the wheel and instrument binnacle sit
-    // in the lower frame while the road still fills the upper two thirds. The
-    // old level aim cut every gauge off at the bottom of a wide viewport.
+    // in the lower frame while the road still fills the upper two thirds.
     localTarget = {
-      x: -0.55 + Math.sin(lookYaw) * 4,
-      y: 1.44 + Math.sin(lookPitch) * 4,
-      z: 1.22 + Math.cos(lookYaw) * 4,
+      x: pose.aim.x + Math.sin(lookYaw) * pose.lookDistance,
+      y: pose.aim.y + Math.sin(lookPitch) * pose.lookDistance,
+      z: pose.aim.z + Math.cos(lookYaw) * pose.lookDistance,
     };
   } else if (selected.id === 'cinematic') {
-    const drift = reducedMotion ? 0 : Math.sin((Number(time) || 0) * 0.12) * 0.8;
-    localPosition = { x: 3.7 + drift, y: 1.55 + pitch * 0.8, z: 5.35 };
-    localTarget = { x: -0.55, y: 1.32, z: 1.2 };
+    const pose = camera.cinematic;
+    const drift = reducedMotion ? 0 : Math.sin((Number(time) || 0) * 0.12) * pose.drift;
+    localPosition = { x: pose.position.x + drift, y: pose.position.y + pitch * pose.heightPitch, z: pose.position.z };
+    localTarget = { x: pose.target.x, y: pose.target.y, z: pose.target.z };
   } else {
-    // Left shoulder beside the cab. Looking through a point far behind the
-    // cargo box makes the box the whole frame, so the chase boom is shortened
-    // and offset to the driver's side. The sightline enters the cab at the
-    // front side window instead of through the rear doors.
-    const chaseDistance = Math.min(0.2, Math.max(-0.1, 0.9 - zoom * 0.1));
-    const height = 2.55 + pitch * 1.2;
-    localPosition = orbitLocal({ x: -4.6, y: height, z: chaseDistance }, orbitYaw);
-    localTarget = { x: -0.55, y: 1.38 + Math.max(0, pitch - 0.22) * 1.2, z: 1.52 };
+    // Chase seats the camera behind the vehicle's own shoulder line. The van
+    // uses its driver-side boom; the sedan config moves it to the centre line.
+    const pose = camera.chase;
+    const chaseDistance = Math.min(pose.zoomClamp.max, Math.max(pose.zoomClamp.min, pose.position.z + zoom * pose.zoomZ));
+    localPosition = orbitLocal({ x: pose.position.x, y: pose.position.y + pitch * pose.heightPitch, z: chaseDistance }, orbitYaw);
+    localTarget = { x: pose.target.x, y: pose.target.y + Math.max(0, pitch - 0.22) * pose.targetLift, z: pose.target.z };
   }
 
   const position = localToWorld(van, localPosition);
   const target = localToWorld(van, localTarget);
+  const fov = selected.id === 'cockpit'
+    ? camera.cockpit.fov
+    : selected.id === 'cinematic'
+      ? camera.cinematic.fov
+      : selected.id === 'driver' ? camera.driver.fov : camera.chase.fov;
   return {
     mode: selected.id,
     position: new THREE.Vector3(position.x, Math.max(0.45, position.y), position.z),
     target: new THREE.Vector3(target.x, target.y, target.z),
-    fov: selected.id === 'cockpit' ? 72 : selected.id === 'cinematic' ? 46 : selected.id === 'driver' ? 54 : 58,
+    fov,
     hideBody: selected.id === 'cockpit',
   };
 }

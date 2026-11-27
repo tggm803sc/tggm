@@ -41,7 +41,9 @@ import {
   venueJobs,
 } from '../phone.js';
 import { DISTRICT_BOUNDS } from '../data/district.js';
-import { VAN_DRIVER_SEAT, animateAvatar, animateVanControls, castAvatarConfig, makeAvatar, makeVan, updateVanInstruments } from './meshes.js';
+import { animateAvatar, animateVanControls, castAvatarConfig, makeAvatar } from './meshes.js';
+import { buildVehicle, disposeVehicle } from './vehicle-factory.js';
+import { VEHICLE_TYPES, driverSeatFor, isVehicleType, vehicleConfig } from './vehicle-config.js';
 import { buildStudioCharacter, updateStudioFace } from './character-2026.js';
 import { createAuthoredFigure, loadAuthoredCharacter } from './characters.js';
 import { loadIdentityFigure, resolvePlayerIdentity } from './identity-library.js';
@@ -53,7 +55,7 @@ import { hostGreeting } from '../relationships.js';
 import { avatarOutfitId } from '../avatar-config.js';
 import { mountSequencer } from './sequencer.js';
 import { ringPrompt } from './venue-prompt.js';
-import { VAN_SPEC, createVehicleState, resolveObstacles, speedKmh, stepVehicle, withinRadius, clampToBounds } from '../driving.js';
+import { createVehicleState, resolveObstacles, speedKmh, stepVehicle, withinRadius, clampToBounds } from '../driving.js';
 import { createMissionRun, currentStep, dispatchMissionEvent, objectiveProgress } from '../mission-state.js';
 import { missionById, sceneById, MISSIONS } from '../data/story.js';
 import { GATE9_MISSION_ID, gate9State, startMission } from '../progression.js';
@@ -77,11 +79,6 @@ import {
 const FREE_ROAM_MISSION = { id: 'free-roam', title: 'Free Roam', logline: 'No mission running. The street and its venues are yours.', objectives: [], rewards: {} };
 
 const PLAYER_RADIUS = 0.42;
-const VAN_RADIUS = 1.45;
-// A seated driver sits a little forward of the seat's centre line. Without this
-// the wheel is at the very limit of the rig's reach and the hands stop a few
-// centimetres short of the rim.
-const DRIVER_LEAN = 0.06;
 const HOLD_SECONDS = 1.15;
 const PAR_SECONDS = 480;
 // Radians per second the A/D keys turn the player on foot.
@@ -158,6 +155,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   let playerIdentityStatus = 'procedural';
   let playerIdentityError = null;
   let player = { x: 0, z: 0, heading: 0, speed: 0 };
+  let activeVehicleType = isVehicleType(save?.world?.garage?.activeVehicleId)
+    ? save.world.garage.activeVehicleId
+    : VEHICLE_TYPES.CARGO_VAN;
   let vanMesh = null;
   let vanState = createVehicleState();
   let vanDistance = 0;
@@ -332,8 +332,18 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     figure.lod.scale.set(clamp(config?.buildScale), clamp(config?.heightScale), clamp(config?.buildScale));
   }
 
+  /** The active vehicle definition, read from the mesh so a scene swap cannot
+   * leave the session using the previous vehicle's dimensions or cameras. */
+  function currentVehicleConfig() {
+    return vehicleConfig(vanMesh?.userData?.vehicleId || activeVehicleType);
+  }
+
+  function currentDriverSeat() {
+    return vanMesh?.userData?.driverSeat || driverSeatFor(activeVehicleType);
+  }
+
   /**
-   * Put the player body in the driver's seat. The van is the parent, so the
+   * Put the player body in the driver's seat. The vehicle is the parent, so the
    * seat follows every turn and every metre driven without a second transform.
    * The licensed rig plays its generated sit clip; the procedural fallback bends
    * its simple hip/knee pivots so it does not stand through the roof.
@@ -341,7 +351,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   function seatPlayerInVan() {
     if (!playerMesh || !vanMesh) return false;
     vanMesh.add(playerMesh);
-    playerMesh.position.set(VAN_DRIVER_SEAT.x, VAN_DRIVER_SEAT.y, VAN_DRIVER_SEAT.z);
+    const seat = currentDriverSeat();
+    playerMesh.position.set(seat.x, seat.y, seat.z);
     playerMesh.rotation.set(0, 0, 0);
     playerSeated = true;
     driverMachine = createDriverStateMachine();
@@ -698,8 +709,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     }
   }
 
-  function spawnVan(position) {
-    vanMesh = makeVan();
+  function spawnVan(position, typeId = activeVehicleType) {
+    activeVehicleType = isVehicleType(typeId) ? typeId : VEHICLE_TYPES.CARGO_VAN;
+    vanMesh = buildVehicle(activeVehicleType);
     vanMesh.position.set(position.x, 0, position.z);
     vanMesh.rotation.y = position.heading;
     vanMesh.traverse((node) => {
@@ -712,11 +724,115 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
 
   function applyVehiclePaint() {
     if (!vanMesh?.userData?.paint) return;
+    const config = currentVehicleConfig();
     const vehicles = save?.world?.garage?.vehicles || [];
-    const activeId = save?.world?.garage?.activeVehicleId || vehicles[0]?.id;
-    const vehicle = vehicles.find((entry) => entry.id === activeId) || vehicles[0];
-    const paint = vehicle?.paint || '#e6e2d6';
+    // Only a garage entry for this exact vehicle may repaint it: the van's
+    // paint must never be applied to the sedan just because the van is active
+    // in an older save.
+    const vehicle = vehicles.find((entry) => entry.id === config.id);
+    const paint = vehicle?.paint || config.paint;
     vanMesh.userData.paint.color.set(paint);
+  }
+
+  /**
+   * Vehicle switching keeps the save's garage in sync: the first switch to a
+   * type adds its garage entry, and the active id follows the vehicle so fuel,
+   * condition, paint and the mileage callback all address the right row.
+   */
+  function writeGarage(garage) {
+    save = { ...save, world: { ...save.world, garage: { ...(save.world?.garage || {}), ...garage } } };
+    save = callbacks.onDebugSave?.(save) || save;
+    hud.setSave?.(save);
+  }
+
+  function ensureGarageVehicle(id) {
+    const config = vehicleConfig(id);
+    const vehicles = garageVehicles(save);
+    if (vehicles.some((entry) => entry.id === id)) return;
+    const defaults = config.garageDefaults;
+    writeGarage({
+      vehicles: [
+        ...vehicles,
+        { id, name: defaults.name, plate: defaults.plate, condition: defaults.condition, fuel: defaults.fuel, paint: config.paint },
+      ],
+    });
+  }
+
+  function setGarageActive(id) {
+    ensureGarageVehicle(id);
+    writeGarage({ activeVehicleId: id });
+  }
+
+  function vehicleMeshCount(mesh = vanMesh) {
+    let count = 0;
+    mesh?.traverse((node) => {
+      if (node.isMesh) count += 1;
+    });
+    return count;
+  }
+
+  function vehicleInfo() {
+    const config = currentVehicleConfig();
+    return {
+      id: activeVehicleType,
+      name: config.name,
+      style: config.bodyStyle,
+      meshName: vanMesh?.name || null,
+      seats: vanMesh?.userData?.seatCount ?? config.seats.length,
+      doors: vanMesh?.userData?.doorCount ?? null,
+      radius: config.collision.radius,
+      seat: currentDriverSeat(),
+      hasContacts: !!vanMesh?.userData?.pedalContacts,
+      hasGrips: !!vanMesh?.userData?.wheelGrips,
+      meshCount: vehicleMeshCount(),
+      inScene: !!vanMesh?.parent,
+    };
+  }
+
+  /**
+   * Replace the active vehicle in place. The old subtree is detached and
+   * disposed before the new one is built, and a seated or exiting body is put
+   * on the kerb first, so a switch cannot leave a player parented to a disposed
+   * vehicle. The position and heading are preserved for A/B comparisons.
+   */
+  function switchVehicleType(id) {
+    if (!isVehicleType(id)) return { ok: false, error: 'unknown-vehicle', id };
+    if (id === activeVehicleType && vanMesh) return { ok: true, changed: false, id };
+    const position = vanMesh
+      ? { x: vanState.x, z: vanState.z, heading: vanState.heading }
+      : { x: player.x, z: player.z, heading: player.heading };
+    if (mode === 'vehicle' || playerSeated || seatEntry || seatExit) {
+      const config = currentVehicleConfig();
+      const exitX = position.x + config.exit.x * Math.cos(position.heading);
+      const exitZ = position.z - config.exit.x * Math.sin(position.heading);
+      const resolved = resolveObstacles({ x: exitX, z: exitZ, speed: 0 }, sceneInfo?.colliders || [], PLAYER_RADIUS);
+      seatEntry = null;
+      seatExit = null;
+      player = { ...player, x: resolved.x, z: resolved.z, heading: position.heading, speed: 0 };
+      mode = 'foot';
+      standPlayer();
+      audio.door();
+      audio.stopEngine();
+      cameraDistance = defaultFraming(sceneForMission(currentMissionId)).distance;
+      setVehicleCamera('chase', { announce: false });
+      if (playerMesh) playerMesh.visible = true;
+    }
+    const oldPaint = vanMesh?.userData?.paint ? `#${vanMesh.userData.paint.color.getHexString()}` : null;
+    disposeVehicle(engine, vanMesh);
+    vanMesh = null;
+    spawnVan(position, id);
+    setGarageActive(id);
+    applyVehiclePaint();
+    hud.showToast?.(`Vehicle switched · ${currentVehicleConfig().name}`, 2.6);
+    return {
+      ok: true,
+      changed: true,
+      id,
+      name: currentVehicleConfig().name,
+      previousPaint: oldPaint,
+      paint: vanMesh?.userData?.paint ? `#${vanMesh.userData.paint.color.getHexString()}` : null,
+      vehicle: vehicleInfo(),
+    };
   }
 
   /**
@@ -2088,20 +2204,25 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     const input = inputVector();
     const handbrake = keys.has(' ') || hud.touchState.brake || keys.has('space');
     collisionCooldown = Math.max(0, collisionCooldown - delta);
-    const activeVehicle = garageVehicles(save).find((entry) => entry.id === activeVehicleId(save));
-    const dry = activeVehicle ? Number(activeVehicle.fuel) <= 0 : false;
-    const wrecked = activeVehicle ? Number(activeVehicle.condition) <= 0 : false;
-    // A damaged van limps; a wrecked one barely moves. An empty tank cuts the
-    // engine entirely, so fuel and condition are real gameplay state.
+    const config = currentVehicleConfig();
+    const garage = garageVehicles(save);
+    const activeVehicle = garage.find((entry) => entry.id === activeVehicleType)
+      || garage.find((entry) => entry.id === activeVehicleId(save));
+    const fuel = activeVehicle ? Number(activeVehicle.fuel) : config.garageDefaults.fuel;
+    const condition = activeVehicle ? Number(activeVehicle.condition) : config.garageDefaults.condition;
+    const dry = fuel <= 0;
+    const wrecked = condition <= 0;
+    // A damaged vehicle limps; a wrecked one barely moves. An empty tank cuts
+    // the engine entirely, so fuel and condition are real gameplay state.
     const wornSpec = wrecked
-      ? { ...VAN_SPEC, maxSpeed: 6, acceleration: 3 }
-      : activeVehicle && Number(activeVehicle.condition) < 30
-        ? { ...VAN_SPEC, maxSpeed: 18, acceleration: 8.5 }
-        : VAN_SPEC;
+      ? { ...config.tuning, maxSpeed: 6, acceleration: 3 }
+      : condition < 30
+        ? { ...config.tuning, maxSpeed: 18, acceleration: 8.5 }
+        : config.tuning;
     if ((dry || wrecked) && !driveWarningShown) {
       driveWarningShown = true;
       hud.showToast(
-        dry ? 'Out of fuel — the van will not start. Call it in from the phone.' : 'The van is wrecked. Repair it before driving.',
+        dry ? `Out of fuel — the ${config.shortName} will not start. Call it in from the phone.` : `The ${config.shortName} is wrecked. Repair it before driving.`,
         3.2,
       );
     } else if (!dry && !wrecked) {
@@ -2124,7 +2245,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     );
     // Traffic is solid to the cargo van as well as to the player on foot.
     const trafficBoxes = traffic?.obstacleBoxes?.() || [];
-    const resolved = resolveObstacles(next, [...sceneInfo.colliders, ...trafficBoxes], VAN_RADIUS);
+    const resolved = resolveObstacles(next, [...sceneInfo.colliders, ...trafficBoxes], config.collision.radius);
     // A hard hit at speed is real damage, not just a stop. Rate-limit it so one
     // wall scrape cannot shred the whole body in a single second.
     if (resolved.impact >= 4 && collisionCooldown <= 0) {
@@ -2201,13 +2322,13 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         instrumentState.brake = 0;
         instrumentState.direction = 'N';
         instrumentState.engine = 'off';
-        updateVanInstruments(vanMesh, instrumentState);
+        vanMesh?.userData?.updateInstruments?.(vanMesh, instrumentState);
         finishExit();
         return;
       }
     } else if (playerSeated && playerMesh) {
       // Keep the small driving lean once the door slide has finished.
-      playerMesh.position.z = VAN_DRIVER_SEAT.z + DRIVER_LEAN;
+      playerMesh.position.z = currentDriverSeat().z + config.driverLean;
     }
     const brakeAmount = handbrake ? 1 : 0;
     driverInput.seated = playerSeated;
@@ -2242,7 +2363,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     instrumentState.brake = brakeAmount;
     instrumentState.direction = driverState?.direction || driveDirection({ speed: vanState.speed, throttle: input.y });
     instrumentState.engine = dry || wrecked ? 'stalled' : 'running';
-    updateVanInstruments(vanMesh, instrumentState);
+    vanMesh?.userData?.updateInstruments?.(vanMesh, instrumentState);
     const headlight = vanMesh.userData.headlight;
     if (headlight) headlight.intensity = engine.settings.shadows ? (brakeAmount > 0.05 ? 1200 : 900) : 450;
     audio.engineSpeed(vanState.speed, true);
@@ -2325,6 +2446,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
 
   function updateCamera(delta, immediate = false) {
     if (mode === 'vehicle') {
+      const vehicleProfile = currentVehicleConfig().camera;
       const resolved = resolveVehicleCamera({
         mode: vehicleCamera,
         van: vanState,
@@ -2333,7 +2455,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         orbitPitch,
         distance: cameraDistance,
         reducedMotion,
-      }, sceneInfo?.colliders || []);
+        profile: vehicleProfile,
+      }, sceneInfo?.colliders || [], { minBoom: vehicleProfile.minBoom });
       cameraCollision = {
         collided: resolved.collided,
         fraction: resolved.fraction,
@@ -2441,7 +2564,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     const step = currentStep(run)?.objectiveId;
     if (!step) return;
     if (mode === 'foot' && step === 'reach-van' && vanState && distance(player, vanState) <= 4.4) {
-      setPrompt('Press E to drive the cargo van');
+      setPrompt(`Press E to drive the ${currentVehicleConfig().promptName}`);
       if (interactPressed) {
         enterVehicle();
         cameraDistance = 5.8;
@@ -2485,7 +2608,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         return;
       }
       if (Math.abs(vanState.speed) > 2.5) {
-        setPrompt('Stop the van to load the crate');
+        setPrompt(`Stop the ${currentVehicleConfig().shortName} to load the crate`);
         holdProgress = 0;
         return;
       }
@@ -2533,7 +2656,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         return;
       }
       if (Math.abs(vanState.speed) > 2.5) {
-        setPrompt('Stop the van to unload');
+        setPrompt(`Stop the ${currentVehicleConfig().shortName} to unload`);
         holdProgress = 0;
         return;
       }
@@ -2579,12 +2702,14 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     seatPlayerInVan();
     setVehicleCamera('chase', { announce: false });
     // A short slide from the open driver door into the seat. It is parented to
-    // the van, so the entry continues to follow the vehicle if it is nudged.
+    // the vehicle, so the entry continues to follow it if it is nudged.
+    const config = currentVehicleConfig();
+    const seat = currentDriverSeat();
     seatEntry = {
       elapsed: 0,
-      duration: 0.42,
-      from: { x: -2.15, y: VAN_DRIVER_SEAT.y, z: VAN_DRIVER_SEAT.z },
-      to: { x: VAN_DRIVER_SEAT.x, y: VAN_DRIVER_SEAT.y, z: VAN_DRIVER_SEAT.z + DRIVER_LEAN },
+      duration: config.entry.duration,
+      from: { x: config.entry.fromX, y: seat.y, z: seat.z },
+      to: { x: seat.x, y: seat.y, z: seat.z + config.driverLean },
     };
     if (playerMesh) {
       playerMesh.position.set(seatEntry.from.x, seatEntry.from.y, seatEntry.from.z);
@@ -2613,9 +2738,11 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
 
   function exitVehicle() {
     if (mode !== 'vehicle' || seatExit || seatEntry) return false;
-    // Step out on the kerb side, then resolve against the nearest wall.
-    const exitX = vanState.x - Math.cos(vanState.heading) * 2.6;
-    const exitZ = vanState.z + Math.sin(vanState.heading) * 2.6;
+    // Step out on the kerb side, then resolve against the nearest wall. The
+    // local offset is vehicle configuration, so a wider vehicle exits wider.
+    const config = currentVehicleConfig();
+    const exitX = vanState.x + config.exit.x * Math.cos(vanState.heading);
+    const exitZ = vanState.z - config.exit.x * Math.sin(vanState.heading);
     const resolved = resolveObstacles({ x: exitX, z: exitZ, speed: 0 }, sceneInfo.colliders, PLAYER_RADIUS);
     if (!playerMesh || !playerSeated) {
       footYaw = vanState.heading;
@@ -2631,11 +2758,12 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     // Slide the seated body out through the open driver door before detaching
     // it. The old instant detach put the standing body on the kerb while the
     // camera was still cutting away from the seat.
+    const seat = currentDriverSeat();
     seatExit = {
       elapsed: 0,
-      duration: 0.38,
+      duration: config.exit.duration,
       from: { x: playerMesh.position.x, y: playerMesh.position.y, z: playerMesh.position.z },
-      to: { x: -2.15, y: VAN_DRIVER_SEAT.y, z: VAN_DRIVER_SEAT.z },
+      to: { x: config.exit.x, y: seat.y, z: seat.z },
       world: { x: resolved.x, z: resolved.z },
     };
     audio.door();
@@ -2682,12 +2810,12 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     if (!step) {
       if (mode === 'vehicle') {
         const stopped = Math.abs(vanState.speed) < 1.5;
-        setPrompt(stopped ? 'Press E to get out' : 'Stop the van to get out');
+        setPrompt(stopped ? 'Press E to get out' : `Stop the ${currentVehicleConfig().shortName} to get out`);
         if (stopped && interactPressed) exitVehicle();
         return;
       }
       if (vanState && distance(player, vanState) <= 4.6) {
-        setPrompt('Press E to drive the cargo van');
+        setPrompt(`Press E to drive the ${currentVehicleConfig().promptName}`);
         if (interactPressed) enterVehicle();
         return;
       }
@@ -2703,7 +2831,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         return;
       }
       if (distance(player, vanState) <= 4.6) {
-        setPrompt('Press E to drive the cargo van');
+        setPrompt(`Press E to drive the ${currentVehicleConfig().promptName}`);
         if (interactPressed) {
           enterVehicle();
           dispatch({ type: 'enter-vehicle' });
@@ -2733,7 +2861,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
 
     if (mode === 'vehicle') {
       const stopped = Math.abs(vanState.speed) < 1.5;
-      setPrompt(stopped ? 'Press E to get out' : 'Stop the van to get out');
+      setPrompt(stopped ? 'Press E to get out' : `Stop the ${currentVehicleConfig().shortName} to get out`);
       if (stopped && interactPressed) exitVehicle();
       return;
     }
@@ -3367,6 +3495,14 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         camera: vehicleCamera,
       };
     },
+    /** QA hook: the active vehicle's configuration and live mesh contract. */
+    debugVehicle() {
+      return vehicleInfo();
+    },
+    /** QA hook: replace the active vehicle without a garage UI. */
+    debugSetVehicleType(id) {
+      return switchVehicleType(id);
+    },
     /** Public control used by the keyboard and the mobile CAM button. */
     cycleVehicleCamera() {
       return cycleVehicleCamera();
@@ -3591,6 +3727,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         missionId: currentMissionId,
         objective: currentStep(run)?.objectiveId || null,
         mode,
+        vehicle: activeVehicleType,
+        vehicleName: currentVehicleConfig().name,
+        vehicleSeats: currentVehicleConfig().seats.length,
         body: playerFigure ? playerIdentity.id : 'studio-2026',
         bodyRole: playerFigure?.role || null,
         bodyVisible: !!playerMesh?.visible,
