@@ -157,6 +157,12 @@ class FakeElement extends FakeNode {
     (this._listeners.get('click') || []).forEach((handler) => handler({ type: 'click', target: this }));
   }
 
+  dispatchEvent(event) {
+    if (!event.target) event.target = this;
+    (this._listeners.get(event.type) || []).forEach((handler) => handler(event));
+    return true;
+  }
+
   focus() {}
   setPointerCapture() {}
   releasePointerCapture() {}

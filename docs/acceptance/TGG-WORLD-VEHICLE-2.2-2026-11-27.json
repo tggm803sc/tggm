@@ -1,0 +1,154 @@
+{
+  "milestone": "TGG World Vehicle Immersion 2.2 — Licensed Rig Certification",
+  "date": "2026-11-27",
+  "baselineCommit": "8d2d3f5",
+  "preservedCommits": [
+    "67d5b37b6ab80f55c12ac206120a435872efd8e7",
+    "e0acdbe",
+    "5486a6a"
+  ],
+  "scope": {
+    "delivered": [
+      "actual Casual Man CC0 GLB loaded in the browser and seated in the cargo van",
+      "authored hand contact measured against both steering-wheel grip targets",
+      "contact measured while seated, accelerating, steering left, steering right and braking",
+      "authored contact retargeting profile using LeftHandMiddle2 / RightHandMiddle2; the GLB is unchanged",
+      "procedural Studio 2026 fallback measured independently",
+      "entry test now dispatches real pointerdown/pointermove/pointerup events to the canvas listeners",
+      "solver simplification: removed dead weighting, removed per-iteration vector clones, reused scratch vectors"
+    ],
+    "notDelivered": [
+      "an authored driving animation clip; the reach layer remains procedural",
+      "a full reusable driving state machine (idle/steer/accelerate/brake/gear/mirror/enter/exit clips)",
+      "instrument-cluster feedback beyond the existing lights and wheel animation",
+      "new mobile accelerator/reverse/steering/exit controls beyond the existing touch stick, BRAKE, ACT and CAM"
+    ]
+  },
+  "licensedRig": {
+    "identity": "casual-man-cc0",
+    "label": "Casual Man",
+    "file": "src/world/assets/characters/identity/casual-man-rigged.glb",
+    "license": "CC0-1.0",
+    "joints": 54,
+    "browserStatus": "licensed",
+    "bodyParent": "cargo-van",
+    "bodyRole": "sit",
+    "contactProfile": {
+      "left": "LeftHandMiddle2",
+      "right": "RightHandMiddle2",
+      "note": "Proximal middle-finger joint, where the rim sits in a closed grip. The source GLB and its skeleton are not modified; the profile is a bone-role mapping in driving-animation.js."
+    },
+    "measurements": [
+      {
+        "state": "seated idle",
+        "contactGapMeters": { "left": 0.002, "right": 0.006 },
+        "wristGapMeters": { "left": 0.153, "right": 0.149 },
+        "elbowDegrees": { "left": 103.9, "right": 116.4 },
+        "upperArmMeters": { "left": 0.266, "right": 0.266 },
+        "forearmMeters": { "left": 0.254, "right": 0.257 }
+      },
+      {
+        "state": "accelerating",
+        "speedMetersPerSecond": 3.97,
+        "throttle": 1,
+        "contactGapMeters": { "left": 0.002, "right": 0.006 },
+        "wristGapMeters": { "left": 0.153, "right": 0.149 },
+        "elbowDegrees": { "left": 103.9, "right": 116.4 }
+      },
+      {
+        "state": "steering left",
+        "heading": { "before": 1.571, "after": 1.79 },
+        "vanSteer": 0.37,
+        "steeringWheelRadians": 0.44,
+        "contactGapMeters": { "left": 0.005, "right": 0.001 },
+        "wristGapMeters": { "left": 0.157, "right": 0.146 },
+        "elbowDegrees": { "left": 119.7, "right": 101.5 }
+      },
+      {
+        "state": "steering right",
+        "heading": { "before": 1.79, "after": 1.565 },
+        "vanSteer": -0.34,
+        "steeringWheelRadians": -0.41,
+        "contactGapMeters": { "left": 0.001, "right": 0.015 },
+        "wristGapMeters": { "left": 0.153, "right": 0.158 },
+        "elbowDegrees": { "left": 90.2, "right": 131 }
+      },
+      {
+        "state": "braking",
+        "speedMetersPerSecond": 0.41,
+        "brake": 1,
+        "brakeLight": "#ff7b6d",
+        "contactGapMeters": { "left": 0.001, "right": 0.006 },
+        "wristGapMeters": { "left": 0.153, "right": 0.149 },
+        "elbowDegrees": { "left": 103.9, "right": 116.4 }
+      }
+    ],
+    "rightLockRepeat": {
+      "speedMetersPerSecond": 4.08,
+      "vanSteer": -0.39,
+      "steeringWheelRadians": -0.47,
+      "contactGapMeters": { "left": 0, "right": 0.016 },
+      "elbowDegrees": { "left": 88.5, "right": 132.8 },
+      "screenshot": "artifacts/2026/vehicle2-23-licensed-right-lock.png"
+    },
+    "geometryChecks": {
+      "upperArmMeters": "0.266 constant across every state",
+      "forearmMeters": "0.254 left / 0.257 right constant across every state",
+      "elbowRangeDegrees": "88.5 to 132.8, no hyperextension or folded collapse",
+      "wristPosition": "0.146 to 0.158 m behind the contact point, which is the expected wrist-behind-rim posture",
+      "meshDeformation": "No bone scaling is applied. The skinned mesh was inspected in the driver and front-quarter views; no shoulder collapse or visible skin distortion was observed."
+    }
+  },
+  "proceduralFallback": {
+    "identity": "studio-2026",
+    "height": 1.78,
+    "seatedContactGapMeters": { "left": 0.001, "right": 0.001 },
+    "wristGapMeters": { "left": 0.04, "right": 0.04 },
+    "steeringContactGapMeters": { "left": 0.012, "right": 0.009 },
+    "steeringWristGapMeters": { "left": 0.047, "right": 0.045 },
+    "note": "An initial seated sample of 0.36 m was taken before the 0.42 s door slide finished at the cloud renderer's low frame rate; it is excluded. The settled sample above is the seated result.",
+    "screenshot": "artifacts/2026/vehicle2-24-procedural-grip.png"
+  },
+  "pointerDragEntryTest": {
+    "test": "test/world-vehicle-seat.test.js",
+    "method": "Dispatches pointerdown at (120,80), pointermove to (240,20) and pointerup on the real canvas element returned by the headless engine.",
+    "observed": "The on-foot orbit yaw decreases by at least 0.5 rad and pitch decreases; entering the van then reports orbit yaw 0 and pitch 0.22.",
+    "note": "This exercises the session's registered pointer listeners rather than calling debugCamera()."
+  },
+  "simplification": [
+    "removed the unused weight/slerp branch from aimJointAt",
+    "removed per-iteration Vector3 clones from the reach solver and reused module scratch vectors",
+    "replaced a chain of rig-specific contact lookups with one authored contact role table that falls back to the hand bone",
+    "added dispatchEvent to the headless DOM fixture so the entry test can use the real pointer path"
+  ],
+  "tests": {
+    "command": "npm test",
+    "result": "1005 pass, 0 fail",
+    "focused": [
+      "authored hands close on both grip points",
+      "authored contact profile uses HandMiddle2 and leaves the wrist behind the contact point",
+      "procedural hands close within 0.02 m",
+      "entering after a real pointer drag resets orbit and frames the cockpit level",
+      "repeated scene swaps leave one van and one player body",
+      "licensed body parents to the van, seats, exits and re-enters"
+    ]
+  },
+  "build": {
+    "command": "npm run build",
+    "result": "pass",
+    "viteSeconds": 4.47
+  },
+  "browserEvidence": {
+    "licensedDriver": "artifacts/2026/vehicle2-21-licensed-driver.png",
+    "licensedFrontQuarter": "artifacts/2026/vehicle2-22-licensed-front.png",
+    "licensedRightLock": "artifacts/2026/vehicle2-23-licensed-right-lock.png",
+    "proceduralDriver": "artifacts/2026/vehicle2-24-procedural-grip.png"
+  },
+  "limitations": [
+    "Authored contact is measured at the proximal middle-finger joint, not the wrist. The wrist is deliberately 15 cm behind the rim so the fingers close around it; reporting the wrist as the contact point would be anatomically wrong.",
+    "There is still no authored driving clip. The driving layer is a procedural CCD reach over the generated seated pose.",
+    "At the cloud renderer's 1-3 fps, real key holds advance the 0.05 s capped simulation slowly; the measured speeds are simulation state, not real-device frame rate.",
+    "One staged driver-camera shot near a wall was pulled inside the cab by camera collision avoidance; the acceptance screenshots use the open runway. The collision solver remains unit-tested, not wall-certified.",
+    "The full 2.2 production scope (driving state machine, instrument cluster feedback, expanded mobile controls) is not part of this certification increment."
+  ]
+}

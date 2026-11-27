@@ -137,18 +137,31 @@ test('the procedural fallback uses the same seat instead of standing through the
   session.destroy();
 });
 
-test('entering after dragging resets the orbit and the cockpit looks through the windshield', () => {
+test('entering after a real pointer drag resets the orbit and the cockpit looks through the windshield', () => {
   resetPlayerIdentityCache();
   const save = careerSave();
   save.profile.avatar = { ...save.profile.avatar, bodySource: 'procedural' };
-  const { session } = createHeadlessSession({ dom, save });
+  const { session, engine } = createHeadlessSession({ dom, save });
   session.start('free-roam');
   session.debugSetVan(-12, -96, 0);
 
-  // A deliberate on-foot drag: yawed away, pitched up, zoomed out.
-  const dragged = session.debugCamera({ yaw: 1.35, pitch: 0.82, distance: 10.2 });
-  assert.equal(dragged.yaw, 1.35);
-  assert.equal(dragged.pitch, 0.82);
+  // Drive the actual canvas pointer listeners, not the orbit state directly.
+  const canvas = engine.renderer.domElement;
+  const fire = (type, clientX, clientY) => canvas.dispatchEvent({
+    type,
+    button: 0,
+    clientX,
+    clientY,
+    pointerId: 1,
+    preventDefault() {},
+  });
+  const beforeDrag = session.debugState.camera.orbit;
+  fire('pointerdown', 120, 80);
+  fire('pointermove', 240, 20);
+  fire('pointerup', 240, 20);
+  const dragged = session.debugState.camera.orbit;
+  assert.ok(dragged.yaw < beforeDrag.yaw - 0.5, 'the pointer drag yawed the on-foot camera');
+  assert.ok(dragged.pitch < beforeDrag.pitch, 'the pointer drag pitched the on-foot camera down');
 
   session.debugEnterVehicle();
   assert.deepEqual(

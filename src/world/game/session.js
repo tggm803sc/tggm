@@ -3269,29 +3269,62 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       if (!vanMesh || !drivingAnimator) return null;
       vanMesh.updateMatrixWorld(true);
       const grips = vanMesh.userData.wheelGrips;
-      // Measure the palm where the rig has one: the hand bone's origin is the
-      // wrist, and reporting a wrist gap understates a real grip.
-      const hands = drivingAnimator.bones?.palms?.length
+      // Contact is the palm of the procedural rig or the middle-finger
+      // metacarpal of the authored rig. The hand/wrist bone stays behind it, so
+      // both are reported instead of hiding the wrist gap.
+      const contacts = drivingAnimator.bones?.palms?.length
         ? drivingAnimator.bones.palms
+        : drivingAnimator.bones?.contact?.some(Boolean)
+          ? drivingAnimator.bones.contact
+          : drivingAnimator.bones?.hand || [];
+      const wrists = drivingAnimator.bones?.palms?.length
+        ? drivingAnimator.bones.wrists
         : drivingAnimator.bones?.wrists?.length
           ? drivingAnimator.bones.wrists
           : drivingAnimator.bones?.hand || [];
+      const world = (node) => (node ? node.getWorldPosition(new THREE.Vector3()) : null);
       const point = (node) => {
-        if (!node) return null;
-        const world = node.getWorldPosition(new THREE.Vector3());
-        return { x: Number(world.x.toFixed(3)), y: Number(world.y.toFixed(3)), z: Number(world.z.toFixed(3)) };
+        const position = world(node);
+        return position
+          ? { x: Number(position.x.toFixed(3)), y: Number(position.y.toFixed(3)), z: Number(position.z.toFixed(3)) }
+          : null;
       };
       const pair = (key) => {
+        const index = key === 'left' ? 0 : 1;
         const grip = point(grips?.[key]);
-        const hand = point(hands[key === 'left' ? 0 : 1]);
-        const gap = grip && hand
-          ? Number(Math.hypot(grip.x - hand.x, grip.y - hand.y, grip.z - hand.z).toFixed(3))
+        const contact = point(contacts[index]);
+        const wrist = point(wrists[index]);
+        const distance = (a, b) => a && b
+          ? Number(Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z).toFixed(3))
           : null;
-        return { grip, hand, gap };
+        return { grip, contact, wrist, gap: distance(grip, contact), wristGap: distance(grip, wrist) };
       };
+      // Authored rigs expose the joints, so the acceptance run can prove the
+      // upper arm and forearm lengths did not change and the elbow stayed bent.
+      let armFit = null;
+      if (drivingAnimator.kind === 'authored') {
+        armFit = ['left', 'right'].map((side, index) => {
+          const shoulder = world(drivingAnimator.bones.upperArm?.[index]);
+          const elbow = world(drivingAnimator.bones.lowerArm?.[index]);
+          const hand = world(wrists[index]);
+          if (!shoulder || !elbow || !hand) return { side, complete: false };
+          const upper = shoulder.distanceTo(elbow);
+          const fore = elbow.distanceTo(hand);
+          const a = shoulder.clone().sub(elbow).normalize();
+          const b = hand.clone().sub(elbow).normalize();
+          const degrees = THREE.MathUtils.radToDeg(Math.acos(Math.min(1, Math.max(-1, a.dot(b)))));
+          return {
+            side,
+            upperArm: Number(upper.toFixed(3)),
+            forearm: Number(fore.toFixed(3)),
+            elbowDegrees: Number(degrees.toFixed(1)),
+          };
+        });
+      }
       return {
         kind: drivingAnimator.kind,
         height: playerMesh?.userData?.rig?.height ?? null,
+        armFit,
         left: pair('left'),
         right: pair('right'),
       };

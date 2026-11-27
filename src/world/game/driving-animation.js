@@ -20,6 +20,8 @@ const AUTHORED_GROUPS = Object.freeze({
   upperArm: [['UpperArm.L', 'LeftArm'], ['UpperArm.R', 'RightArm']],
   lowerArm: [['LowerArm.L', 'LeftForeArm'], ['LowerArm.R', 'RightForeArm']],
   hand: [['Hand.L', 'LeftHand'], ['Hand.R', 'RightHand']],
+  // The proximal middle-finger joint is where the rim sits in a closed grip.
+  contact: [['HandMiddle2.L', 'LeftHandMiddle2'], ['HandMiddle2.R', 'RightHandMiddle2']],
   upperLeg: [['UpperLeg.L', 'LeftUpLeg'], ['UpperLeg.R', 'RightUpLeg']],
   lowerLeg: [['LowerLeg.L', 'LeftLeg'], ['LowerLeg.R', 'RightLeg']],
   foot: [['Foot.L', 'LeftFoot'], ['Foot.R', 'RightFoot']],
@@ -54,25 +56,26 @@ const scratchEuler = new THREE.Euler(0, 0, 0, 'XYZ');
 const scratchQuaternion = new THREE.Quaternion();
 const scratchJoint = new THREE.Vector3();
 const scratchEffector = new THREE.Vector3();
+const scratchToEffector = new THREE.Vector3();
+const scratchToTarget = new THREE.Vector3();
+const scratchStart = new THREE.Vector3();
+const scratchGoal = new THREE.Vector3();
+const scratchAim = new THREE.Vector3();
+const scratchEnd = new THREE.Vector3();
 const scratchAxis = new THREE.Quaternion();
 const scratchWorld = new THREE.Quaternion();
-const IDENTITY_QUATERNION = new THREE.Quaternion();
+const REACH_ITERATIONS = 12;
 
-/**
- * Rotate one arm joint in world space so the effector moves toward the target.
- * `weight` below 1 blends the correction, which lets the entry slide reach for
- * the rim instead of snapping onto it from outside the door.
- */
-function aimJointAt(joint, effector, target, weight) {
+/** Rotate one arm joint so the effector moves toward the target. */
+function aimJointAt(joint, effector, target) {
   if (!joint || !effector || !target) return;
   joint.updateWorldMatrix(true, false);
   const jointPoint = joint.getWorldPosition(scratchJoint);
   const effectorPoint = effector.getWorldPosition(scratchEffector);
-  const toEffector = effectorPoint.clone().sub(jointPoint);
-  const toTarget = target.clone().sub(jointPoint);
+  const toEffector = scratchToEffector.copy(effectorPoint).sub(jointPoint);
+  const toTarget = scratchToTarget.copy(target).sub(jointPoint);
   if (toEffector.lengthSq() < 1e-8 || toTarget.lengthSq() < 1e-8) return;
   const delta = scratchAxis.setFromUnitVectors(toEffector.normalize(), toTarget.normalize());
-  if (weight < 1) delta.slerp(IDENTITY_QUATERNION, 1 - Math.max(0, weight));
   const world = joint.getWorldQuaternion(scratchWorld);
   delta.multiply(world);
   if (joint.parent) {
@@ -85,22 +88,22 @@ function aimJointAt(joint, effector, target, weight) {
 }
 
 /**
- * Two-bone reach: the elbow aims first, then the shoulder, a few times. This is
- * a real world-space solve against the wheel grip points, not a fixed rotation
+ * Two-bone reach: aim the elbow, then the shoulder, several times. This is a
+ * real world-space solve against the wheel grip points, not a fixed rotation
  * that only looks approximately like a hand on a wheel.
  */
 function solveHandReach({ upper, lower, effector, target, weight = 1 }) {
   if (!upper || !effector || !target) return null;
-  const start = effector.getWorldPosition(new THREE.Vector3());
-  const goal = new THREE.Vector3(target.x, target.y, target.z);
+  const start = effector.getWorldPosition(scratchStart);
+  const goal = scratchGoal.copy(target);
   const blend = clamp(Number(weight), 0, 1);
   if (blend <= 0) return { gap: start.distanceTo(goal) };
-  const aimPoint = start.clone().lerp(goal, blend);
-  for (let iteration = 0; iteration < 12; iteration += 1) {
-    aimJointAt(lower, effector, aimPoint, 1);
-    aimJointAt(upper, effector, aimPoint, 1);
+  const aimPoint = scratchAim.copy(start).lerp(goal, blend);
+  for (let iteration = 0; iteration < REACH_ITERATIONS; iteration += 1) {
+    aimJointAt(lower, effector, aimPoint);
+    aimJointAt(upper, effector, aimPoint);
   }
-  return { gap: effector.getWorldPosition(new THREE.Vector3()).distanceTo(goal) };
+  return { gap: effector.getWorldPosition(scratchEnd).distanceTo(goal) };
 }
 
 function recordHandGap(animator, gaps) {
@@ -139,6 +142,7 @@ class AuthoredDrivingAnimator {
       upperArm: AUTHORED_GROUPS.upperArm.map((names) => boneFor(root, names)),
       lowerArm: AUTHORED_GROUPS.lowerArm.map((names) => boneFor(root, names)),
       hand: AUTHORED_GROUPS.hand.map((names) => boneFor(root, names)),
+      contact: AUTHORED_GROUPS.contact.map((names) => boneFor(root, names)),
       upperLeg: AUTHORED_GROUPS.upperLeg.map((names) => boneFor(root, names)),
       lowerLeg: AUTHORED_GROUPS.lowerLeg.map((names) => boneFor(root, names)),
       foot: AUTHORED_GROUPS.foot.map((names) => boneFor(root, names)),
@@ -207,7 +211,9 @@ class AuthoredDrivingAnimator {
         const solved = solveHandReach({
           upper: this.bones.upperArm[index],
           lower: this.bones.lowerArm[index],
-          effector: hand,
+          // The proximal middle-finger joint is the authored contact point on
+          // the rim; the hand bone itself is the wrist and sits behind it.
+          effector: this.bones.contact[index] || hand,
           target: handTargets[index],
           weight: blend * clamp(Number(grip), 0, 1),
         });
