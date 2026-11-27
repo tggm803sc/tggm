@@ -16,7 +16,7 @@ import * as THREE from 'three';
 
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 
-const AUTHORED_GROUPS = Object.freeze({
+export const AUTHORED_GROUPS = Object.freeze({
   upperArm: [['UpperArm.L', 'LeftArm'], ['UpperArm.R', 'RightArm']],
   lowerArm: [['LowerArm.L', 'LeftForeArm'], ['LowerArm.R', 'RightForeArm']],
   hand: [['Hand.L', 'LeftHand'], ['Hand.R', 'RightHand']],
@@ -32,6 +32,10 @@ const AUTHORED_GROUPS = Object.freeze({
   neck: ['Neck', 'neck'],
   chest: ['Chest', 'Spine01'],
   hips: ['Hips'],
+  // The fitted seat pose rotates the pelvis and spine, never scales them.
+  spine: ['Spine'],
+  spine1: ['Spine1', 'Spine01'],
+  spine2: ['Spine2'],
 });
 
 function findBones(root, names) {
@@ -43,7 +47,7 @@ function findBones(root, names) {
   return result;
 }
 
-function boneFor(root, names) {
+export function boneFor(root, names) {
   if (!root) return null;
   for (const name of names) {
     let found = null;
@@ -74,7 +78,9 @@ const scratchEndEffector = new THREE.Vector3();
 const scratchDirection = new THREE.Vector3();
 const scratchSide = new THREE.Vector3();
 const scratchKneeTarget = new THREE.Vector3();
-const scratchClosest = new THREE.Vector3();
+  const scratchClosest = new THREE.Vector3();
+  const scratchPole = new THREE.Vector3();
+
 
 /** Rotate one arm joint so the effector moves toward the target. */
 function aimJointAt(joint, effector, target) {
@@ -105,7 +111,7 @@ function aimJointAt(joint, effector, target) {
  * single pass. A fixed-iteration CCD sweep stalled near full extension and left
  * the licensed right toe 12 mm short of the accelerator.
  */
-function solveTwoBoneReach({ upper, lower, effector, target, weight = 1 }) {
+export function solveTwoBoneReach({ upper, lower, effector, target, weight = 1, pole = null }) {
   if (!upper || !effector || !target) return null;
   const start = effector.getWorldPosition(scratchStart);
   const goal = scratchGoal.copy(target);
@@ -131,10 +137,15 @@ function solveTwoBoneReach({ upper, lower, effector, target, weight = 1 }) {
   if (direction.lengthSq() < 1e-10) return { gap: end.distanceTo(goal) };
   direction.normalize();
 
-  // Keep the knee/elbow on its current side of the hip-to-target line; the
-  // seated pose already folds it forward, so the bend never flips.
+  // A fitted seat can supply a knee pole. Without one, keep the knee/elbow on
+  // its current side of the hip-to-target line, as the seated pose does.
   const side = scratchSide.copy(knee).sub(root);
   side.addScaledVector(direction, -side.dot(direction));
+  if (pole && (pole.x || pole.y || pole.z)) {
+    const hint = scratchPole.copy(pole);
+    hint.addScaledVector(direction, -hint.dot(direction));
+    if (hint.lengthSq() > 1e-8) side.copy(hint);
+  }
   if (side.lengthSq() < 1e-10) {
     side.set(0, 1, 0).addScaledVector(direction, -direction.y);
     if (side.lengthSq() < 1e-10) side.set(1, 0, 0).addScaledVector(direction, -direction.x);
@@ -164,13 +175,13 @@ function solveTwoBoneReach({ upper, lower, effector, target, weight = 1 }) {
  * ankle automatically ends up behind the pad where a real footwell puts it.
  * No bone is scaled. The returned gap is the measured toe-to-contact distance.
  */
-function solveFootToPedal({ upper, lower, foot, toe = null, target, weight = 1 }) {
+function solveFootToPedal({ upper, lower, foot, toe = null, target, weight = 1, pole = null }) {
   if (!upper || !lower || !foot || !target) return null;
   const blend = clamp(Number(weight), 0, 1);
   if (blend <= 0) return null;
   // The procedural fallback has no toe joint; keep its old ankle placement.
   const effector = toe || foot;
-  const solved = solveTwoBoneReach({ upper, lower, effector, target, weight: blend });
+  const solved = solveTwoBoneReach({ upper, lower, effector, target, weight: blend, pole });
   // During the door slide the pose is blended, so a gap would measure the
   // blend rather than a real contact and must not be reported as one.
   if (blend <= 0.999 || !toe) return null;
@@ -241,6 +252,9 @@ class AuthoredDrivingAnimator {
       neck: boneFor(root, AUTHORED_GROUPS.neck),
       chest: boneFor(root, AUTHORED_GROUPS.chest),
       hips: boneFor(root, AUTHORED_GROUPS.hips),
+      spine: boneFor(root, AUTHORED_GROUPS.spine),
+      spine1: boneFor(root, AUTHORED_GROUPS.spine1),
+      spine2: boneFor(root, AUTHORED_GROUPS.spine2),
     };
     this.allBones = Object.values(this.bones).flat().filter(Boolean);
     this.gaps = [null, null];
@@ -249,7 +263,7 @@ class AuthoredDrivingAnimator {
     this.active = true;
   }
 
-  update({ steer = 0, throttle = 0, brake = 0, speed = 0, time = 0, entry = 1, handTargets = null, footTargets = null, grip = 1, driverState = null } = {}) {
+  update({ steer = 0, throttle = 0, brake = 0, speed = 0, time = 0, entry = 1, handTargets = null, footTargets = null, kneePole = null, grip = 1, driverState = null } = {}) {
     if (!this.active) return false;
     const blend = clamp(Number(entry), 0, 1);
     const direction = clamp(Number(steer), -1, 1);
@@ -335,6 +349,7 @@ class AuthoredDrivingAnimator {
           toe: this.bones.toe?.[index] || null,
           target: footTargets[index],
           weight: blend,
+          pole: kneePole,
         });
         if (index === 0) this.last.toeGapLeft = gap == null ? null : Number(gap.toFixed(3));
         else this.last.toeGapRight = gap == null ? null : Number(gap.toFixed(3));

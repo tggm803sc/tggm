@@ -29,6 +29,15 @@ export function buildVehicle(id, { paint = null } = {}) {
   mesh.name = config.meshName;
   mesh.userData.vehicleId = config.id;
   mesh.userData.vehicleConfig = config;
+  // A low-seat fit may lower the cushion without touching the seat back or the
+  // cabin. The cushion list is a vehicle contract; the factory applies the
+  // vehicle-specific number once, at build time.
+  const cushionDrop = Number(config.seatFit?.seatCushionDrop) || 0;
+  if (cushionDrop && Array.isArray(mesh.userData.seatCushions)) {
+    mesh.userData.seatCushions.forEach((cushion) => {
+      cushion.position.y -= cushionDrop;
+    });
+  }
   if (paint && mesh.userData.paint) mesh.userData.paint.color.set(paint);
   return mesh;
 }

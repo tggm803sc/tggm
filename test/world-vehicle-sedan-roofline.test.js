@@ -1,12 +1,14 @@
 /**
- * The licensed body has to fit inside the sedan, not stand through its roof.
+ * The licensed body has to fit inside the sedan, not stand through its roof or
+ * sink through its floor and cushion.
  *
- * The generated sit clip keeps the standing hip height, so the body starts
- * ~54 cm too high for the 1.40 m sedan. The vehicle config now carries a seat
- * fit that lowers the body root; this test loads the real Casual Man GLB (not a
- * fake rig), seats it in all four seats, and measures the posed skinned mesh
- * against the actual headliner. It also proves the driver's hand and toe
- * contacts survive the lower body.
+ * The generated sit clip keeps the standing hip height. The vehicle fit now
+ * seats the pelvis on the lowered cushion, reclines the pelvis/spine under the
+ * low roof, and solves the legs to the pedals or footwell. This test loads the
+ * real Casual Man GLB (not a fake rig), seats it in all four seats, and measures
+ * the posed skinned mesh against the actual headliner, seat cushions and floor
+ * pan. It also proves the driver's hand and toe contacts survive the fit and
+ * that every knee and foot clears the floor.
  */
 import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -109,15 +111,81 @@ function roofUnderside(car) {
   return panel.geometry.boundingBox.clone().applyMatrix4(panel.matrixWorld).min.y;
 }
 
-function boneY(group, name) {
+function bonePoint(group, names) {
   let bone = null;
   group.traverse((node) => {
-    if (node.isBone && node.name === name) bone = node;
+    if (!bone && node.isBone && names.includes(node.name)) bone = node;
   });
-  return bone ? bone.getWorldPosition(new THREE.Vector3()).y : null;
+  return bone ? bone.getWorldPosition(new THREE.Vector3()) : null;
 }
 
-test('the licensed body fits under the sedan roof in all four seats and keeps contact', async () => {
+function boneY(group, name) {
+  return bonePoint(group, [name])?.y ?? null;
+}
+
+function seatCushionTop(car, seatId) {
+  const suffix = {
+    driver: 'front-left',
+    passenger: 'front-right',
+    'rear-left': 'rear-left',
+    'rear-right': 'rear-right',
+  }[seatId];
+  const seat = car.getObjectByName(`sedan-seat-${suffix}`);
+  assert.ok(seat, `${seatId}: the seat group exists`);
+  const cushion = seat.userData.cushion || seat.children[0];
+  assert.ok(cushion, `${seatId}: the cushion exists`);
+  car.updateMatrixWorld(true);
+  cushion.geometry.computeBoundingBox();
+  const box = cushion.geometry.boundingBox.clone().applyMatrix4(cushion.matrixWorld);
+  return box.max.y;
+}
+
+function footwellFloorTop(car) {
+  const footwell = car.getObjectByName('sedan-footwell');
+  assert.ok(footwell, 'the sedan has a footwell');
+  let pan = null;
+  let deepest = 0;
+  footwell.traverse((node) => {
+    if (!node.isMesh || !node.geometry) return;
+    node.geometry.computeBoundingBox();
+    const bounds = node.geometry.boundingBox;
+    const depth = bounds.max.z - bounds.min.z;
+    if (depth > deepest) {
+      deepest = depth;
+      pan = node;
+    }
+  });
+  assert.ok(pan, 'the footwell has a floor pan');
+  car.updateMatrixWorld(true);
+  pan.geometry.computeBoundingBox();
+  return pan.geometry.boundingBox.clone().applyMatrix4(pan.matrixWorld).max.y;
+}
+
+/** Lowest pelvis/thigh vertex over the seat, excluding the hands and feet. */
+function lowestPelvisOverSeat(group) {
+  const hips = bonePoint(group, ['Hips']);
+  if (!hips) return Infinity;
+  let low = Infinity;
+  const vertex = new THREE.Vector3();
+  group.updateMatrixWorld(true);
+  group.traverse((node) => {
+    if (!node.isSkinnedMesh) return;
+    node.updateMatrixWorld(true);
+    node.skeleton.update();
+    const positions = node.geometry.attributes.position;
+    for (let index = 0; index < positions.count; index += 1) {
+      node.getVertexPosition(index, vertex);
+      vertex.applyMatrix4(node.matrixWorld);
+      if (Math.abs(vertex.x - hips.x) > 0.16) continue;
+      if (Math.abs(vertex.z - hips.z) > 0.16) continue;
+      if (vertex.y < 0.3 || vertex.y > 0.58) continue;
+      if (vertex.y < low) low = vertex.y;
+    }
+  });
+  return low;
+}
+
+test('the licensed body fits the sedan seat under the roof and above the floor in all four seats', async () => {
   await loadedBody();
   const { session, engine } = createHeadlessSession({ dom, save: careerSave() });
   session.start('free-roam');
@@ -130,8 +198,18 @@ test('the licensed body fits under the sedan roof in all four seats and keeps co
   const car = engine.scene.getObjectByName('performance-sedan');
   assert.ok(car, 'the sedan is mounted');
   const clearance = roofUnderside(car);
+  const floorTop = footwellFloorTop(car);
   const config = vehicleConfig('performance-sedan');
-  assert.equal(config.seatFit.bodyY, -0.54, 'the sedan owns the body fit');
+  assert.equal(config.seatFit.bodyY, -0.37, 'the sedan owns the seated body fit');
+  assert.equal(config.seatFit.seatCushionDrop, 0.04, 'the cushion drop is part of the fit');
+  const tolerances = Object.freeze({
+    headLine: 1.351,
+    kneeAboveFloor: 0.15,
+    footAboveFloor: -0.01,
+    pelvisAboveCushion: -0.02,
+    handGap: 0.02,
+    toeGap: 0.01,
+  });
 
   for (const seatId of ['driver', 'passenger', 'rear-left', 'rear-right']) {
     if (session.debugState.mode === 'vehicle') {
@@ -150,6 +228,7 @@ test('the licensed body fits under the sedan roof in all four seats and keeps co
 
     const box = bodyBox(group);
     assert.ok(box.max.y < clearance, `${seatId}: head ${box.max.y.toFixed(3)} is under the roof ${clearance.toFixed(3)}`);
+    assert.ok(box.max.y <= tolerances.headLine, `${seatId}: head ${box.max.y.toFixed(3)} holds the 1.349 m head line (${tolerances.headLine})`);
     const head = boneY(group, 'head_end') ?? box.max.y;
     const leftShoulder = boneY(group, 'LeftShoulder');
     const rightShoulder = boneY(group, 'RightShoulder');
@@ -158,17 +237,57 @@ test('the licensed body fits under the sedan roof in all four seats and keeps co
       assert.ok(Math.max(leftShoulder, rightShoulder) < clearance - 0.1, `${seatId}: shoulders clear the headliner`);
     }
 
+    const cushionTop = seatCushionTop(car, seatId);
+    assert.ok(box.min.y >= floorTop + tolerances.footAboveFloor, `${seatId}: lowest body vertex ${box.min.y.toFixed(3)} is above the floor ${floorTop.toFixed(3)}`);
+    const hips = bonePoint(group, ['Hips']);
+    assert.ok(hips, `${seatId}: the pelvis bone exists`);
+    assert.ok(hips.y >= cushionTop + tolerances.pelvisAboveCushion, `${seatId}: pelvis ${hips.y.toFixed(3)} sits on the cushion ${cushionTop.toFixed(3)}`);
+    const pelvisLow = lowestPelvisOverSeat(group);
+    assert.ok(pelvisLow >= cushionTop + tolerances.pelvisAboveCushion, `${seatId}: lowest pelvis vertex ${pelvisLow.toFixed(3)} clears the cushion ${cushionTop.toFixed(3)}`);
+    const knees = [bonePoint(group, ['LeftLeg', 'LowerLeg.L']), bonePoint(group, ['RightLeg', 'LowerLeg.R'])];
+    for (const knee of knees) {
+      assert.ok(knee, `${seatId}: both knee bones exist`);
+      assert.ok(knee.y >= floorTop + tolerances.kneeAboveFloor, `${seatId}: knee ${knee.y.toFixed(3)} clears the floor ${floorTop.toFixed(3)}`);
+      assert.ok(knee.y > cushionTop, `${seatId}: knee ${knee.y.toFixed(3)} is above the cushion ${cushionTop.toFixed(3)}`);
+    }
+    const toes = [bonePoint(group, ['LeftToeBase', 'Toe.L']), bonePoint(group, ['RightToeBase', 'Toe.R'])];
+    if (seatId === 'driver') {
+      for (const toe of toes) {
+        assert.ok(toe, 'the driver has both toe joints');
+        assert.ok(toe.y >= floorTop + tolerances.toeGap, `driver toe ${toe.y.toFixed(3)} is above the floor`);
+      }
+    } else {
+      for (const toe of toes) {
+        assert.ok(toe, `${seatId}: both toe joints exist`);
+        assert.ok(toe.y >= floorTop + tolerances.toeGap, `${seatId}: toe ${toe.y.toFixed(3)} reaches the floor without crossing it`);
+      }
+    }
+
+    if (seatId !== 'driver') {
+      const fit = session.debugOccupantFit();
+      assert.ok(fit, `${seatId}: the occupant fit is live`);
+      for (const gap of fit.handGaps) {
+        assert.ok(gap != null && gap < tolerances.handGap, `${seatId}: hand rests on the lap (${gap} m)`);
+      }
+      for (const gap of fit.footGaps) {
+        assert.ok(gap != null && gap < tolerances.toeGap, `${seatId}: foot reaches its floor target (${gap} m)`);
+      }
+    }
+
     if (seatId === 'driver') {
       const fit = session.debugDriverFit();
       assert.equal(fit.kind, 'authored', 'the licensed driver animator is running');
-      assert.ok(fit.left.gap < 0.02, `left hand still reaches the rim (${fit.left.gap} m)`);
-      assert.ok(fit.right.gap < 0.02, `right hand still reaches the rim (${fit.right.gap} m)`);
+      assert.ok(fit.left.gap < tolerances.handGap, `left hand still reaches the rim (${fit.left.gap} m)`);
+      assert.ok(fit.right.gap < tolerances.handGap, `right hand still reaches the rim (${fit.right.gap} m)`);
       for (const foot of fit.feet) {
-        assert.ok(foot.toeGap == null || foot.toeGap < 0.01, `${foot.side} toe still reaches the pedal (${foot.toeGap} m)`);
+        assert.ok(foot.toeGap == null || foot.toeGap < tolerances.toeGap, `${foot.side} toe still reaches the pedal (${foot.toeGap} m)`);
       }
     }
   }
 
+  session.tapInteract();
+  for (let frame = 0; frame < 55; frame += 1) session.debugTick(1 / 60);
+  assert.equal(session.debugState.mode, 'foot', 'the fitted body exits back to foot');
   session.destroy();
   resetPlayerIdentityCache();
 });

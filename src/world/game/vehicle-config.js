@@ -134,11 +134,35 @@ export const VEHICLE_CONFIGS = Object.freeze({
     ]),
     driverSeat: Object.freeze({ x: -0.38, y: 0.1, z: 0.26 }),
     driverLean: 0.02,
-    // The authored sit clip keeps the standing hip height, which puts a 1.8 m
-    // body's head at ~1.89 m. The sedan's roof underside is 1.365 m, so the
-    // whole body root moves down inside this vehicle. This is a seat fit, not a
-    // bone scale; the van keeps its own (zero) offset and 2.4 calibration.
-    seatFit: Object.freeze({ bodyY: -0.54 }),
+    // The authored sit clip keeps the standing hip height. A whole-body drop
+    // cleared the roof but put the knees and feet through the floor, so the
+    // sedan fit now seats the pelvis on a slightly lowered cushion, reclines
+    // the pelvis/spine under the low roof, and solves the legs to the pedals or
+    // the footwell. No bone is scaled and the original GLB is untouched. The
+    // procedural fallback keeps the earlier root drop because its body is taller
+    // in the seat than the licensed rig.
+    seatFit: Object.freeze({
+      bodyY: -0.37,
+      bodyPitch: 0,
+      proceduralBodyY: -0.54,
+      seatCushionDrop: 0.04,
+      kneePole: Object.freeze({ x: 0, y: 1, z: 0.15 }),
+      pose: Object.freeze({
+        driver: Object.freeze({ hips: 0.41, spine: 0.18, spine1: 0.14, spine2: 0.08, chest: 0.08 }),
+        passenger: Object.freeze({ hips: 0.41, spine: 0.18, spine1: 0.14, spine2: 0.08, chest: 0.08 }),
+        rear: Object.freeze({ hips: 0.41, spine: 0.18, spine1: 0.14, spine2: 0.08, chest: 0.08 }),
+      }),
+      feet: Object.freeze({
+        passenger: Object.freeze({ forward: 0.38, lift: 0.37, side: 0.12 }),
+        'rear-left': Object.freeze({ forward: 0.36, lift: 0.37, side: 0.11 }),
+        'rear-right': Object.freeze({ forward: 0.36, lift: 0.37, side: 0.11 }),
+      }),
+      hands: Object.freeze({
+        passenger: Object.freeze({ forward: 0.2, lift: 0.64, side: 0.18 }),
+        'rear-left': Object.freeze({ forward: 0.18, lift: 0.62, side: 0.17 }),
+        'rear-right': Object.freeze({ forward: 0.18, lift: 0.62, side: 0.17 }),
+      }),
+    }),
     entry: Object.freeze({ fromX: -1.85, duration: 0.4 }),
     exit: Object.freeze({ x: -2.15, duration: 0.36 }),
     collision: Object.freeze({ radius: 1.18 }),

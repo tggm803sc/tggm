@@ -435,12 +435,15 @@ export function buildSedanCockpit() {
   const seats = new THREE.Group();
   seats.name = 'sedan-seats';
   group.add(seats);
+  const seatCushions = [];
   const buildSeat = (x, z, name) => {
     const seat = new THREE.Group();
     seat.name = name;
     const seated = z > -0.2;
     const width = seated ? 0.44 : 0.4;
-    addShellTo(seat, width, 0.14, 0.5, 0.035, seatLeather, [0, 0.52, 0]);
+    const cushion = addShellTo(seat, width, 0.14, 0.5, 0.035, seatLeather, [0, 0.52, 0]);
+    seat.userData.cushion = cushion;
+    seatCushions.push(cushion);
     addShellTo(seat, width, 0.66, 0.13, 0.04, seatLeather, [0, 0.86, -0.2], [0.12, 0, 0]);
     addShellTo(seat, 0.08, 0.5, 0.16, 0.025, seatTrim, [-(width / 2 - 0.04), 0.84, -0.18], [0.12, 0, 0]);
     addShellTo(seat, 0.08, 0.5, 0.16, 0.025, seatTrim, [width / 2 - 0.04, 0.84, -0.18], [0.12, 0, 0]);
@@ -457,6 +460,7 @@ export function buildSedanCockpit() {
   buildSeat(0.38, 0.26, 'sedan-seat-front-right');
   buildSeat(-0.4, -0.72, 'sedan-seat-rear-left');
   buildSeat(0.4, -0.72, 'sedan-seat-rear-right');
+  group.userData.seatCushions = seatCushions;
 
   const beltMaterial = material('#1a1d22', { roughness: 0.92 });
   const belts = [

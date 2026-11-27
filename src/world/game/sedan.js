@@ -285,6 +285,7 @@ export function makeSedan() {
   group.userData.wheelGrips = cockpit.wheelGrips;
   group.userData.pedalContacts = cockpit.pedalContacts;
   group.userData.lights = { headlight, headlightLamps, brakeLights, brakeMaterial: tailMat };
+  group.userData.seatCushions = cockpit.group.userData.seatCushions;
   group.userData.seatCount = config.seats.length;
   group.userData.doorCount = 4;
   group.userData.doors = doors;

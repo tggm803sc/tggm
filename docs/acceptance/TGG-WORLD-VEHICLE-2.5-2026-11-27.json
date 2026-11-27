@@ -32,7 +32,8 @@
     "date": "2026-11-27",
     "baseCommit": "830810d",
     "rooflineBaseCommit": "3dab264",
-    "reason": "Closed the three 2.5 sedan limitations before 2.6 (static doors, modelled-only rear seats, partly occluded cluster) and the carried-forward roofline fit.",
+    "seatFitBaseCommit": "6e4ed3c",
+    "reason": "Closed the three 2.5 sedan limitations before 2.6 (static doors, modelled-only rear seats, partly occluded cluster), then replaced the roofline root drop with a measured seat/leg fit.",
     "delivered": [
       "a shared src/world/game/vehicle-doors.js hinge controller (2.5 rad/s opening, 2.0 rad/s closing) with register, open, close, close-all and state helpers",
       "four real sedan hinge groups carrying the exterior skin, glass, handle and hinge-local door card; front doors hinge at the front edge, rear doors at the rear edge",
@@ -41,9 +42,9 @@
       "seat-specific cockpit profiles for the sedan passenger and rear rows; the rear eye leans 22 cm forward and 10 cm inboard over the seat to clear the front headrests",
       "rear and passenger bodies parented to the vehicle, hidden in cockpit, with driving inputs and the driver animator disabled",
       "the sedan cluster pod raised above the wheel rim; the wheel restored to y 0.92 and tilt -0.3 so the existing hand IK reach is unchanged; cluster screen 0.30 x 0.14 m",
-      "a sedan-specific seatFit.bodyY of -0.54 m (body root -0.44 m) that lowers the licensed body under the 1.365 m headliner without scaling bones; the van keeps its zero offset",
-      "a real-GLB roofline test that parses casual-man-rigged.glb, seats all four seats, measures the highest posed skinned vertex and rechecks driver hand/toe contacts",
-      "three cabin tests plus the roofline test: driver door cycle, rear-left entry/exit with no driving, cluster raycast/angular size, and four-seat head/shoulder clearance"
+      "a sedan-specific seat fit that seats the licensed pelvis on a 4 cm lowered cushion (body root -0.27 m, seatCushionDrop 0.04 m) and reclines the pelvis/spine under the 1.365 m headliner without scaling bones; the van keeps its zero offset",
+      "a real-GLB seat test that parses casual-man-rigged.glb, solves the legs in all four seats, and measures the headliner, cushion, floor pan, knees, toes, pelvis and driver hand/toe contacts",
+      "three cabin tests plus the seat test: driver door cycle, rear-left entry/exit with no driving, cluster raycast/angular size, and four-seat roof/floor/cushion/contact clearance"
     ],
     "tests": {
       "command": "node --test test/world-vehicle-sedan-cabin.test.js test/world-vehicle-architecture.test.js",
@@ -51,24 +52,36 @@
       "roofline": {
         "command": "node --test test/world-vehicle-sedan-roofline.test.js",
         "result": "1 pass, 0 fail",
-        "method": "the real casual-man-rigged.glb is parsed in Node with GLTFLoader; the posed SkinnedMesh vertices are measured against the sedan headliner",
+        "method": "the real casual-man-rigged.glb is parsed in Node with GLTFLoader; posed SkinnedMesh vertices and bones are measured against the sedan headliner, seat cushions and footwell floor pan",
         "headlinerUndersideMeters": 1.365,
-        "bodyRootMeters": -0.44,
-        "highestVertexBySeatMeters": { "driver": 1.349, "passenger": 1.349, "rear-left": 1.349, "rear-right": 1.349 },
+        "floorPanTopMeters": 0.305,
+        "seatCushionTopMeters": 0.55,
+        "bodyRootMeters": -0.27,
+        "bodyRootOffsetMeters": -0.37,
+        "seatCushionDropMeters": 0.04,
+        "highestVertexBySeatMeters": { "driver": 1.324, "passenger": 1.331, "rear-left": 1.331, "rear-right": 1.331 },
+        "pelvisLowestBySeatMeters": { "driver": 0.556, "passenger": 0.57, "rear-left": 0.549, "rear-right": 0.549 },
+        "kneeRangeMeters": [0.758, 0.838],
+        "lowestBodyVertexBySeatMeters": { "driver": 0.32, "passenger": 0.306, "rear-left": 0.311, "rear-right": 0.311 },
+        "driverToePositionMeters": [0.458, 0.456],
         "driverHandGapMeters": 0,
-        "driverToeGapMeters": 0
+        "driverToeGapMeters": 0,
+        "passengerHandGapsMeters": [0, 0],
+        "passengerFootGapsMeters": [0, 0],
+        "tolerances": "head <= 1.351 m (prior 1.349 + 2 mm), floor -0.01 m, cushion -0.02 m, knee +0.15 m above floor, hand 0.02 m, toe 0.01 m"
       }
     },
     "evidence": [
       "artifacts/2026/vehicle25-sedan-door-open.png",
       "artifacts/2026/vehicle25-sedan-cockpit-cluster.png",
       "artifacts/2026/vehicle25-sedan-rear-seat.png",
-      "artifacts/2026/vehicle25-sedan-roofline.png"
+      "artifacts/2026/vehicle25-sedan-roofline.png",
+      "artifacts/2026/vehicle25-sedan-seat-fit.png"
     ],
     "limitations": [
       "The doors are procedural hinged groups, not authored GLB door rigs; the van still has static cab hinges.",
       "The rear cockpit eye is a lean-in presentation pose, not a neck animation; the front seatbacks still fill much of a square-seated rear view.",
-      "The seat fit lowers the whole body root by 0.54 m. Head and shoulders clear the headliner and driver contacts stay at zero, but the knees and feet sit low in the footwell; there is no separate per-foot floor solver yet.",
+      "The seat fit lowers the cushion 4 cm but does not re-author the seatback or headrest. The rear pelvis sits 1 mm into the soft cushion, and passenger/rear hands rest on the lap rather than a belt-specific pose.",
       "The cloud tab rendered at 2 fps during this close-out; that is a capture constraint, not a device performance result."
     ]
   },
@@ -141,7 +154,29 @@
       "paint": "#1f3a5f",
       "driverSeat": { "x": -0.38, "y": 0.1, "z": 0.26 },
       "driverLean": 0.02,
-      "seatFit": { "bodyY": -0.54 },
+      "seatFit": {
+        "bodyY": -0.37,
+        "bodyRootMeters": -0.27,
+        "bodyPitch": 0,
+        "proceduralBodyY": -0.54,
+        "seatCushionDrop": 0.04,
+        "kneePole": { "x": 0, "y": 1, "z": 0.15 },
+        "pose": {
+          "driver": { "hips": 0.41, "spine": 0.18, "spine1": 0.14, "spine2": 0.08, "chest": 0.08 },
+          "passenger": { "hips": 0.41, "spine": 0.18, "spine1": 0.14, "spine2": 0.08, "chest": 0.08 },
+          "rear": { "hips": 0.41, "spine": 0.18, "spine1": 0.14, "spine2": 0.08, "chest": 0.08 }
+        },
+        "feet": {
+          "passenger": { "forward": 0.38, "lift": 0.37, "side": 0.12 },
+          "rear-left": { "forward": 0.36, "lift": 0.37, "side": 0.11 },
+          "rear-right": { "forward": 0.36, "lift": 0.37, "side": 0.11 }
+        },
+        "hands": {
+          "passenger": { "forward": 0.2, "lift": 0.64, "side": 0.18 },
+          "rear-left": { "forward": 0.18, "lift": 0.62, "side": 0.17 },
+          "rear-right": { "forward": 0.18, "lift": 0.62, "side": 0.17 }
+        }
+      },
       "collisionRadius": 1.18,
       "entryFromX": -1.85,
       "entryDurationSeconds": 0.4,
@@ -198,7 +233,7 @@
     "console": "No console messages were captured in the final log read; earlier asset-fetch warnings are the same headless/cloud missing-cast logs seen in 2.4."
   },
   "tests": {
-    "full": { "command": "npm test", "result": "1031 pass, 0 fail", "durationSeconds": 18.7, "note": "Final cabin and roofline run on the 2.5 baseline: every 2.4 test unchanged, the vehicle architecture and sedan seat tests, the three cabin tests and the real-GLB roofline test." },
+    "full": { "command": "npm test", "result": "1031 pass, 0 fail", "durationSeconds": 16.9, "note": "Final seat/leg fit run on the 2.5 baseline: every 2.4 test unchanged, the vehicle architecture and sedan seat tests, the three cabin tests and the extended real-GLB seat/roof/floor test." },
     "focused": { "command": "node --test test/world-vehicle-architecture.test.js test/world-vehicle-sedan-seat.test.js", "result": "7 pass, 0 fail" },
     "cameraPreservation": { "command": "node --test test/world-vehicle-camera.test.js", "result": "5 pass, 0 fail", "note": "No camera expectation was edited." },
     "newCoverage": [
@@ -214,10 +249,11 @@
       "the sedan driver door opens for entry, closes behind the driver, reopens for exit and ends shut",
       "the rear-left seat is entered and left through its own rear door, seats the body at the rear cushion, and cannot drive",
       "the digital cluster is the first opaque surface at five inset points from the cockpit eye and reads at 15-30 degrees angular height above the wheel",
-      "the real licensed body's highest posed vertex clears the sedan headliner in all four seats after the seat fit, with driver hand and toe gaps unchanged at zero"
+      "the real licensed body's highest posed vertex clears the sedan headliner in all four seats after the seat fit, with driver hand and toe gaps unchanged at zero",
+      "the real licensed body's pelvis rests on the lowered cushion, both knees stay above the floor, both soles clear the floor pan, and passenger lap-hand/foot targets solve with zero gaps in all four seats"
     ]
   },
-  "build": { "command": "npm run build", "result": "pass", "viteSeconds": 5.29 },
+  "build": { "command": "npm run build", "result": "pass", "viteSeconds": 4.96 },
   "browserEvidence": {
     "renderer": "Freebuff cloud Chromium, software path",
     "frameRate": "The cloud tab reported a low sample rate during this run; it is not a device or product performance claim.",
@@ -229,6 +265,7 @@
       "artifacts/2026/vehicle25-sedan-door-open.png",
       "artifacts/2026/vehicle25-sedan-rear-seat.png",
       "artifacts/2026/vehicle25-sedan-roofline.png",
+      "artifacts/2026/vehicle25-sedan-seat-fit.png",
       "artifacts/2026/vehicle25-sedan-chase-driving.png",
       "artifacts/2026/vehicle25-van-cinematic-night.png",
       "artifacts/2026/vehicle25-van-chase-day.png"
@@ -245,7 +282,7 @@
     "All four seats are enterable, but only the driver seat drives; passenger and rear seats are entry/exit and camera positions, with driving inputs and the driver animator disabled.",
     "The sedan's four doors are procedural hinged groups; the van's cab hinges remain static. The rear cockpit eye is a lean-in camera pose, not a neck animation, and the front seatbacks still fill much of a square-seated rear view.",
     "The sedan interior is procedural primitives with canvas screens. The cluster was raised above the wheel rim and measures 0.30 x 0.14 m, but it remains a stylized display, not an authored instrument asset.",
-    "The sedan's seat fit lowers the whole body root by 0.54 m; the head and shoulders clear the headliner and driver contacts remain at zero, but the knees and feet sit low in the footwell with no separate per-foot floor solver yet.",
+    "The sedan's seat fit seats the pelvis on a 4 cm lowered cushion and reclines the pelvis/spine under the roof; the head, knees, feet and driver contacts clear, but the seatback/headrest are not re-authored, the rear pelvis sits 1 mm into the soft cushion, and passenger hands rest on the lap rather than a belt-specific pose.",
     "The sedan's right toe measured 0.001 m at idle and in reverse; the 10 mm assertion is unchanged and the van remains at 0.000 m.",
     "No physical mobile device or touch hardware was available. The cloud browser used the existing touch HUD state and rendered the small-viewport layout; this is not hardware acceptance.",
     "The cloud renderer is not a performance benchmark, and no draw-call or triangle count is presented as a device result.",

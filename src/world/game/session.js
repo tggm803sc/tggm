@@ -48,6 +48,7 @@ import { buildStudioCharacter, updateStudioFace } from './character-2026.js';
 import { createAuthoredFigure, loadAuthoredCharacter } from './characters.js';
 import { loadIdentityFigure, resolvePlayerIdentity } from './identity-library.js';
 import { createDrivingAnimator } from './driving-animation.js';
+import { createOccupantFit } from './occupant-fit.js';
 import { createDriverStateMachine, driveDirection } from './driver-state.js';
 import { closeVehicleDoor, openVehicleDoor, updateVehicleDoors, vehicleDoorState } from './vehicle-doors.js';
 import { VEHICLE_CAMERA_MODES, vehicleCameraMode, resolveVehicleCamera } from './vehicle-camera.js';
@@ -180,6 +181,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   let cameraCollision = null;
   let cameraFovOverride = null;
   let drivingAnimator = null;
+  let occupantFit = null;
   let driverMachine = null;
   let seatEntry = null;
   let seatExit = null;
@@ -194,6 +196,13 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   const footTargetLeft = new THREE.Vector3();
   const footTargetRight = new THREE.Vector3();
   const footTargets = [footTargetLeft, footTargetRight];
+  const passengerFootLeft = new THREE.Vector3();
+  const passengerFootRight = new THREE.Vector3();
+  const passengerFootTargets = [passengerFootLeft, passengerFootRight];
+  const passengerHandLeft = new THREE.Vector3();
+  const passengerHandRight = new THREE.Vector3();
+  const passengerHandTargets = [passengerHandLeft, passengerHandRight];
+  const kneePoleWorld = new THREE.Vector3();
   let keys = new Set();
   let elapsed = 0;
   let missionElapsed = 0;
@@ -366,8 +375,49 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
    * exits; only the body transform moves.
    */
   function seatedBodyY(seat) {
-    const fitY = Number(currentVehicleConfig().seatFit?.bodyY) || 0;
-    return Number(seat?.y ?? 0) + fitY;
+    const fit = currentVehicleConfig().seatFit;
+    if (!fit) return Number(seat?.y ?? 0);
+    // The licensed rig has a fitted low-seat posture; the procedural fallback
+    // is taller in the seat and keeps the earlier root drop under the roof.
+    const fitted = playerFigure ? fit.bodyY : (fit.proceduralBodyY ?? fit.bodyY);
+    return Number(seat?.y ?? 0) + (Number(fitted) || 0);
+  }
+
+  /** The knee pole is vehicle-local; the solvers work in world space. */
+  function seatKneePole(fit = currentVehicleConfig().seatFit) {
+    const pole = fit?.kneePole;
+    if (!pole) return null;
+    kneePoleWorld.set(Number(pole.x) || 0, Number(pole.y) || 0, Number(pole.z) || 0);
+    if (vanMesh) kneePoleWorld.applyQuaternion(vanMesh.quaternion);
+    return kneePoleWorld;
+  }
+
+  /** Passenger feet land on the footwell at the seat-local fit points. */
+  function passengerFootTargetsFor(seat, fit) {
+    const spec = fit?.feet?.[seat?.id];
+    if (!spec || !vanMesh) return null;
+    const side = Math.abs(Number(spec.side) || 0.12);
+    const forward = Number(spec.forward) || 0;
+    const lift = Number(spec.lift) || 0;
+    passengerFootLeft.set(Number(seat.x) - side, lift, Number(seat.z) + forward);
+    passengerFootRight.set(Number(seat.x) + side, lift, Number(seat.z) + forward);
+    passengerFootLeft.applyMatrix4(vanMesh.matrixWorld);
+    passengerFootRight.applyMatrix4(vanMesh.matrixWorld);
+    return passengerFootTargets;
+  }
+
+  /** Passenger hands rest on the thighs, clear of the bench and floor. */
+  function passengerHandTargetsFor(seat, fit) {
+    const spec = fit?.hands?.[seat?.id];
+    if (!spec || !vanMesh) return null;
+    const side = Math.abs(Number(spec.side) || 0.17);
+    const forward = Number(spec.forward) || 0;
+    const lift = Number(spec.lift) || 0;
+    passengerHandLeft.set(Number(seat.x) - side, lift, Number(seat.z) + forward);
+    passengerHandRight.set(Number(seat.x) + side, lift, Number(seat.z) + forward);
+    passengerHandLeft.applyMatrix4(vanMesh.matrixWorld);
+    passengerHandRight.applyMatrix4(vanMesh.matrixWorld);
+    return passengerHandTargets;
   }
 
   /**
@@ -415,6 +465,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     vanMesh.add(playerMesh);
     playerMesh.position.set(seat.x, fitY, seat.z);
     playerMesh.rotation.set(0, 0, 0);
+    occupantFit?.reset();
+    occupantFit = null;
     playerSeated = true;
     // Only the driver gets the driving layer and the state machine. A rear
     // passenger keeps the authored sit clip and never solves for the rim.
@@ -422,12 +474,23 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     if (playerFigure) {
       if (playerFigure.role !== 'sit') playerFigure.setRole('sit', { fade: 0.18 });
       playerFigure.mixer.update(0);
+      const fit = currentVehicleConfig().seatFit;
+      occupantFit = fit
+        ? createOccupantFit({ figure: playerFigure, seatFit: fit, seatId: playerSeatId })
+        : null;
+      // The body pose is captured by the driving animator below. Legs are not
+      // solved here: the driver's feet solve to pedals in the animator, and a
+      // passenger's feet solve on the first seated frame once the car matrix is
+      // live. Applying the torso first means the arm reach starts from it.
+      occupantFit?.applyPose({ weight: 1, legWeight: 0 });
       drivingAnimator?.reset();
       drivingAnimator = playerSeatId === 'driver'
         ? createDrivingAnimator({ figure: playerFigure })
         : null;
       return true;
     }
+    occupantFit?.reset();
+    occupantFit = null;
     // The procedural fallback has no authored seated clip, so bend its simple
     // hip/knee pivots. It still sits in the same seat instead of standing
     // through the roof while the licensed asset loads or if loading fails.
@@ -445,6 +508,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     playerSeatId = 'driver';
     drivingAnimator?.reset();
     drivingAnimator = null;
+    occupantFit?.reset();
+    occupantFit = null;
     driverMachine = null;
     seatEntry = null;
     seatExit = null;
@@ -2401,6 +2466,19 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       playerMesh.position.z = currentSeat().z
         + (playerSeatId === 'driver' ? config.driverLean : 0);
     }
+    if (playerSeated && occupantFit) {
+      const fitConfig = currentVehicleConfig().seatFit;
+      occupantFit.applyPose({
+        weight: 1,
+        legWeight: entryBlend,
+        footTargets: playerSeatId === 'driver' ? null : passengerFootTargetsFor(currentSeat(), fitConfig),
+        handTargets: playerSeatId === 'driver' ? null : passengerHandTargetsFor(currentSeat(), fitConfig),
+        kneePole: seatKneePole(fitConfig),
+      });
+    }
+    if (playerSeated && playerMesh) {
+      playerMesh.rotation.x = Number(currentVehicleConfig().seatFit?.bodyPitch) || 0;
+    }
     const brakeAmount = handbrake ? 1 : 0;
     driverInput.seated = playerSeated;
     driverInput.entering = !!seatEntry;
@@ -2421,6 +2499,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       driverState,
       handTargets,
       footTargets: footAim,
+      kneePole: playerSeatId === 'driver' ? seatKneePole() : null,
       grip: 1,
     });
     if (playerSeatId === 'driver') {
@@ -3630,6 +3709,23 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     /** Public control used by the keyboard and the mobile CAM button. */
     cycleVehicleCamera() {
       return cycleVehicleCamera();
+    },
+    /** QA hook: the fitted occupant pose and solved foot gaps. */
+    debugOccupantFit() {
+      if (!occupantFit) return null;
+      const point = (node) => {
+        if (!node) return null;
+        const p = node.getWorldPosition(new THREE.Vector3());
+        return { x: Number(p.x.toFixed(3)), y: Number(p.y.toFixed(3)), z: Number(p.z.toFixed(3)) };
+      };
+      return {
+        seat: playerSeatId,
+        pose: occupantFit.last.pose,
+        footGaps: occupantFit.last.footGaps.slice(),
+        handGaps: occupantFit.last.handGaps.slice(),
+        toes: occupantFit.bones.toe.map(point),
+        knees: occupantFit.bones.lowerLeg.map(point),
+      };
     },
     /** QA hook: where the driver's hands actually are relative to the rim. */
     debugDriverFit() {
