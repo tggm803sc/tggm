@@ -15,7 +15,7 @@ npm install
 npm run dev          # http://localhost:5173
 npm run build        # production bundle in dist/
 npm run preview      # serve the production build at http://localhost:3000
-npm test             # 993 regression checks across the studios, agency, registry, consent, identity library and TGG World
+npm test             # 1015 regression checks across the studios, agency, registry, consent, identity library and TGG World
 ```
 
 Requirements: a modern browser with WebGL 2. Camera, microphone and WebM recording support vary by browser. No backend is required.
@@ -90,6 +90,20 @@ The cargo van is now a playable space rather than a body attached to a vehicle:
 - **Interior** — dashboard gauges and screen, steering wheel, seats and headrests, pedals and gear lever, door cards and side glass, wing/rear-view mirrors, headlights and brake lights. The cockpit hides the player body to avoid eye-camera clipping and shows a first-person hand pair instead.
 
 **Preserved:** vehicle handling, cargo, missions, saves, identity loading, the procedural fallback and the protected `67d5b37` vehicle-occupancy milestone. Chase is deliberately a side-biased shoulder camera: a centered rear camera sits inside the cargo silhouette and cannot show the driver. The driving layer is procedural, not a replacement authored animation set; cab door hinges remain static while the body slides in through the open side. See `docs/acceptance/TGG-WORLD-VEHICLE-2.0-2026-11-27.json` for the ten-step acceptance record `docs/acceptance/TGG-WORLD-VEHICLE-2.1-2026-11-27.json` for the orbit-reset, hand-fit and normal-controls drive record, and `docs/acceptance/TGG-WORLD-VEHICLE-2.2-2026-11-27.json` for the licensed Casual Man contact certification.
+
+## TGG World Vehicle Immersion 2.3 (driving-state and cluster increment)
+
+The driver now has reusable, blended states: entering, seated idle, starting, accelerating, cruising, braking, stopping, reversing, steering left/right, mirror checks and exiting. Each state changes the procedural body/limb emphasis; the existing two-bone hand reach is solved afterwards, so a state change cannot pull a hand off the rim. This is still a presentation layer over the generated seated pose, not authored driving clips.
+
+The cockpit cluster is now live: analog speed and fuel gauges, a digital screen showing speed, **DRIVE** direction, engine and brake state, and brake/engine lamps. Speed and brake come from the simulation, engine state comes from whether the van is drivable, and fuel is the existing save value. No fuel, engine or gearbox system was invented. D/N/R is derived from actual motion and is not a selectable transmission; the animated lever is not a gear lever for a gearbox.
+
+Leg reach now lands each ankle over its pedal, and the pedal meshes were mounted at the seated ankle landing points. Measured ankle-to-pedal-centre offsets are 9.2 cm left and 11.7 cm right, mostly ankle height above the pedal face; toe contact was not directly measured. Door exit now slides the seated body out for 0.38 s before detaching it instead of teleporting to the kerb.
+
+The external camera fallback resolves the 2.2 wall pull-in: if the collision boom would be shorter than 1.55 m, the driver/chase camera uses the cockpit pose, hides the seated body, shows the cockpit hands and announces the move once. Cockpit framing, driver-side chase and orbit reset still pass their existing checks.
+
+**Evidence:** `docs/acceptance/TGG-WORLD-VEHICLE-2.3-2026-11-27.json` records the browser states, cluster readings, hand and foot measurements, camera fallback, console/network result, test totals and limitations. Screenshots are under `artifacts/2026/vehicle2-3*` and `vehicle2-4*`.
+
+**Honest limits:** no authored driving animation; no selectable gearbox; no new fuel system; the cockpit remains a stylized primitive interior with canvas instruments, not a photoreal or authored-texture interior; mirrors are not live reflections; the camera fallback is not a general wall-height solver; and there is no physical mobile-device acceptance. Touch accel/steer/brake/camera/exit use the existing joystick, BRAKE, CAM and ACT controls and are covered by headless integration tests only.
 
 ## Scanning tips
 
