@@ -56,6 +56,22 @@ const STUDIO_CARDS = [
     icon: '✦',
   },
   {
+    id: 'forge3d',
+    href: './forge.html#3d',
+    title: 'TGG 3D Forge',
+    kicker: 'CREATE / RIG / VALIDATE / EXPORT',
+    description: 'Local procedural characters and props, real GLB validation, asset provenance and a handoff to gameplay.',
+    icon: '◇',
+  },
+  {
+    id: 'gameplayforge',
+    href: './forge.html#gameplay',
+    title: 'TGG Gameplay Forge',
+    kicker: 'STAGE / TEST / RECORD',
+    description: 'Attach a validated asset to a browser scenario, run deterministic playtests and record the result.',
+    icon: '⬢',
+  },
+  {
     id: 'create',
     mode: 'create',
     title: '3D Studio',
@@ -143,6 +159,8 @@ function studioBadge(card, stats) {
   if (card.id === 'world') return 'playable build';
   if (card.id === 'specialists') return '27 specialists';
   if (card.id === 'builder') return '17-stage engine';
+  if (card.id === 'forge3d') return 'local pipeline';
+  if (card.id === 'gameplayforge') return 'browser playtest';
   if (card.id === 'create') return `${stats.objects} object${stats.objects === 1 ? '' : 's'}`;
   if (card.id === 'scan') return 'on-device';
   if (card.id === 'character') return `${stats.characters} cast`;
@@ -161,6 +179,12 @@ export function openTggWorld() {
 }
 
 function launchStudio(card) {
+  if (card.href) {
+    const name = card.id === 'gameplayforge' ? 'tgg-gameplay-forge' : 'tgg-3d-forge';
+    const win = window.open(card.href, name);
+    if (!win) toast('Allow pop-ups to open the Forge.', 'error');
+    return;
+  }
   if (card.id === 'world') {
     openTggWorld();
     return;

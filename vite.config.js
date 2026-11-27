@@ -32,6 +32,7 @@ export default defineConfig({
         specialists: 'specialists.html',
         builder: 'builder.html',
         identity: 'identity.html',
+        forge: 'forge.html',
       },
     },
   },
