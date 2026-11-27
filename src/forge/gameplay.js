@@ -36,6 +36,28 @@ export function mechanicById(id) {
   return MECHANICS.find((mechanic) => mechanic.id === id) || MECHANICS[0];
 }
 
+/**
+ * One movement step, shared by the fixed-step test and the live preview so the
+ * visual route and the recorded route cannot drift apart.
+ */
+export function moveToward(position, target, maxStep) {
+  const dx = target.x - position.x;
+  const dz = target.z - position.z;
+  const remaining = Math.hypot(dx, dz);
+  const step = Math.max(0, Number(maxStep) || 0);
+  if (remaining <= step || remaining === 0) {
+    return { x: target.x, z: target.z, dx, dz, remaining, arrived: true };
+  }
+  return {
+    x: position.x + (dx / remaining) * step,
+    z: position.z + (dz / remaining) * step,
+    dx,
+    dz,
+    remaining,
+    arrived: false,
+  };
+}
+
 export function createScenario({
   assetId = null,
   assetName = '',
@@ -155,13 +177,11 @@ export function simulateScenario(scenario, asset = null) {
   while (time < duration) {
     time += dt;
     frames += 1;
-    const dx = targetPoint.x - position.x;
-    const dz = targetPoint.z - position.z;
-    const remaining = Math.hypot(dx, dz);
     const step = speed * dt;
-    if (remaining <= step) {
-      position = { x: targetPoint.x, z: targetPoint.z };
-      distance += remaining;
+    const next = moveToward(position, targetPoint, step);
+    if (next.arrived) {
+      position = { x: next.x, z: next.z };
+      distance += next.remaining;
       if (scenario.mechanic === 'patrol') {
         reached += targetIndex === 0 ? 0 : 1;
         if (targetIndex < scenario.waypoints.length - 1) {
@@ -175,10 +195,7 @@ export function simulateScenario(scenario, asset = null) {
         break;
       }
     } else {
-      position = {
-        x: position.x + (dx / remaining) * step,
-        z: position.z + (dz / remaining) * step,
-      };
+      position = { x: next.x, z: next.z };
       distance += step;
     }
     maxDistanceFromStart = Math.max(maxDistanceFromStart, Math.hypot(position.x, position.z));

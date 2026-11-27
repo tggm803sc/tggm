@@ -336,16 +336,6 @@ export function defaultBillingSettings() {
   };
 }
 
-/**
- * The proposed launch prices are deliberately represented as draft UI data.
- * Nothing in this catalog can create a real charge.
- */
-export function draftPlanBadge(plan, settings) {
-  const price = settings?.planPrices?.[plan.id] ?? plan.priceUsd;
-  if (price === null) return 'custom';
-  return `$${Number(price).toFixed(0)}/mo proposed`;
-}
-
 export function forgeStatusLabel(status) {
   return {
     available: 'Available',

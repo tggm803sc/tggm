@@ -45,30 +45,6 @@ export function verifyLedger(entries = []) {
   return { ok: true, balance: running };
 }
 
-export function ledgerEntry({
-  kind,
-  amount,
-  balanceAfter,
-  description = '',
-  jobId = null,
-  idempotencyKey = '',
-  meta = null,
-  at = null,
-  id = '',
-}) {
-  return {
-    id,
-    at,
-    kind,
-    amount: Number(amount || 0),
-    balanceAfter,
-    description,
-    jobId,
-    idempotencyKey,
-    meta,
-  };
-}
-
 export function ledgerCsv(entries = []) {
   const header = ['id', 'at', 'kind', 'amount', 'balanceAfter', 'jobId', 'idempotencyKey', 'description'];
   const escape = (value) => {

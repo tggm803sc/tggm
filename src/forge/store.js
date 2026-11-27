@@ -8,7 +8,6 @@
  * test instruments, not checkout.
  */
 import {
-  CREDIT_PACKS,
   FORGE_STORAGE_KEY,
   JOB_TYPES,
   PLANS,
@@ -97,6 +96,10 @@ function byteLength(bytes) {
 function safeNumber(value) {
   const number = Number(value);
   return Number.isFinite(number) ? number : 0;
+}
+
+function clone(value) {
+  return JSON.parse(JSON.stringify(value));
 }
 
 const THIRTY_DAYS = 30 * 24 * 60 * 60 * 1000;
@@ -239,6 +242,24 @@ export class ForgeStore {
     return this.state.jobs.find((job) => job.id === jobId) || null;
   }
 
+  requireProject(projectId) {
+    const project = this.getProject(projectId);
+    if (!project) throw new ForgeError('missing_project', 'That project does not exist.');
+    return project;
+  }
+
+  requireAsset(assetId) {
+    const asset = this.getAsset(assetId);
+    if (!asset) throw new ForgeError('missing_asset', 'That asset does not exist.');
+    return asset;
+  }
+
+  requireJob(jobId) {
+    const job = this.getJob(jobId);
+    if (!job) throw new ForgeError('missing_job', 'That job does not exist.');
+    return job;
+  }
+
   ensureProject({ name = 'Untitled Forge Production', brief = '' } = {}) {
     if (this.activeProject) return this.activeProject;
     return this.createProject({ name, brief });
@@ -276,15 +297,14 @@ export class ForgeStore {
   }
 
   setActiveProject(projectId) {
-    if (!this.getProject(projectId)) throw new ForgeError('missing_project', 'That project does not exist.');
+    this.requireProject(projectId);
     this.state.settings.activeProjectId = projectId;
     this.persist();
     return this.activeProject;
   }
 
   updateProject(projectId, patch = {}) {
-    const project = this.getProject(projectId);
-    if (!project) throw new ForgeError('missing_project', 'That project does not exist.');
+    const project = this.requireProject(projectId);
     if (patch.name !== undefined) project.name = String(patch.name).slice(0, 120);
     if (patch.brief !== undefined) project.brief = String(patch.brief).slice(0, 2000);
     if (patch.memory !== undefined) project.memory = { ...project.memory, ...patch.memory };
@@ -302,8 +322,7 @@ export class ForgeStore {
   }
 
   stageScenario(projectId, scenario, note = 'Staged gameplay scenario') {
-    const project = this.getProject(projectId);
-    if (!project) throw new ForgeError('missing_project', 'That project does not exist.');
+    const project = this.requireProject(projectId);
     if (!this.canEditProject(projectId)) throw new ForgeError('forbidden', 'This local role cannot edit that project.');
     project.stagedScenario = { ...scenario, updatedAt: isoNow(this.now()) };
     project.memory.notes = note;
@@ -314,8 +333,7 @@ export class ForgeStore {
   }
 
   commitScenario(projectId, scenario = null, note = 'Gameplay scenario committed') {
-    const project = this.getProject(projectId);
-    if (!project) throw new ForgeError('missing_project', 'That project does not exist.');
+    const project = this.requireProject(projectId);
     const next = scenario || project.stagedScenario || project.scenario;
     if (!next) throw new ForgeError('missing_scenario', 'There is no staged scenario to commit.');
     const version = {
@@ -323,11 +341,11 @@ export class ForgeStore {
       number: project.versions.length + 1,
       at: isoNow(this.now()),
       note,
-      scenario: JSON.parse(JSON.stringify(next)),
+      scenario: clone(next),
       assetIds: [...project.assetIds],
     };
-    project.scenario = JSON.parse(JSON.stringify(next));
-    project.stagedScenario = JSON.parse(JSON.stringify(next));
+    project.scenario = clone(next);
+    project.stagedScenario = clone(next);
     project.versions.push(version);
     project.activeVersion = version.id;
     project.updatedAt = isoNow(this.now());
@@ -340,12 +358,11 @@ export class ForgeStore {
   }
 
   rollbackScenario(projectId, versionId) {
-    const project = this.getProject(projectId);
-    if (!project) throw new ForgeError('missing_project', 'That project does not exist.');
+    const project = this.requireProject(projectId);
     const version = project.versions.find((item) => item.id === versionId);
     if (!version) throw new ForgeError('missing_version', 'That version does not exist.');
-    project.scenario = JSON.parse(JSON.stringify(version.scenario));
-    project.stagedScenario = JSON.parse(JSON.stringify(version.scenario));
+    project.scenario = clone(version.scenario);
+    project.stagedScenario = clone(version.scenario);
     project.activeVersion = version.id;
     project.updatedAt = isoNow(this.now());
     this.logAudit('gameplay.rolled_back', `Rolled ${project.name} back to version ${version.number}.`, {
@@ -357,13 +374,12 @@ export class ForgeStore {
   }
 
   recordPlaytest(projectId, scenario, result, assetId = null) {
-    const project = this.getProject(projectId);
-    if (!project) throw new ForgeError('missing_project', 'That project does not exist.');
+    const project = this.requireProject(projectId);
     const playtest = {
       id: this.idFactory('playtest'),
       projectId,
       assetId,
-      scenario: JSON.parse(JSON.stringify(scenario)),
+      scenario: clone(scenario),
       result,
       at: isoNow(this.now()),
     };
@@ -382,7 +398,7 @@ export class ForgeStore {
     return this.state.playtests.find((playtest) => playtest.id === playtestId) || null;
   }
 
-  assertAssetCapacity(incomingBytes = 0) {
+  assertAssetCapacity() {
     const usage = this.usage;
     if (usage.assets + 1 > usage.assetLimit) {
       throw new ForgeError(
@@ -390,6 +406,10 @@ export class ForgeStore {
         `The ${this.plan.name} plan allows ${usage.assetLimit} saved assets. Delete one or change plan.`,
       );
     }
+  }
+
+  assertStorageCapacity(incomingBytes = 0) {
+    const usage = this.usage;
     const nextBytes = usage.storedBytes + incomingBytes;
     if (Number.isFinite(this.entitlements.storageMb) && nextBytes > this.entitlements.storageMb * 1024 * 1024) {
       throw new ForgeError(
@@ -403,7 +423,8 @@ export class ForgeStore {
     if (!record?.id) throw new ForgeError('missing_asset', 'An asset id is required.');
     if (!bytes || byteLength(bytes) === 0) throw new ForgeError('missing_asset_bytes', 'No asset bytes were provided.');
     if (this.getAsset(record.id)) throw new ForgeError('duplicate_asset', 'That asset already exists.');
-    this.assertAssetCapacity(byteLength(bytes));
+    this.assertAssetCapacity();
+    this.assertStorageCapacity(byteLength(bytes));
     await this.blobStore.put(record.id, bytes);
     const at = isoNow(this.now());
     const asset = {
@@ -457,11 +478,9 @@ export class ForgeStore {
   }
 
   async updateAsset(assetId, patch = {}, { bytes = null, note = 'Asset updated' } = {}) {
-    const asset = this.getAsset(assetId);
-    if (!asset) throw new ForgeError('missing_asset', 'That asset does not exist.');
-    if (!this.state.assets.includes(asset)) throw new ForgeError('missing_asset', 'That asset does not exist.');
+    const asset = this.requireAsset(assetId);
     if (bytes) {
-      this.assertAssetCapacity(byteLength(bytes) - safeNumber(asset.sizeBytes));
+      this.assertStorageCapacity(byteLength(bytes) - safeNumber(asset.sizeBytes));
       await this.blobStore.put(asset.id, bytes);
     }
     Object.assign(asset, patch);
@@ -482,8 +501,7 @@ export class ForgeStore {
   }
 
   async deleteAsset(assetId) {
-    const asset = this.getAsset(assetId);
-    if (!asset) throw new ForgeError('missing_asset', 'That asset does not exist.');
+    const asset = this.requireAsset(assetId);
     await this.blobStore.remove(asset.id);
     this.state.assets = this.state.assets.filter((item) => item.id !== assetId);
     for (const project of this.state.projects) {
@@ -495,8 +513,7 @@ export class ForgeStore {
   }
 
   async readAssetBytes(assetId) {
-    const asset = this.getAsset(assetId);
-    if (!asset) throw new ForgeError('missing_asset', 'That asset does not exist.');
+    const asset = this.requireAsset(assetId);
     return this.blobStore.get(asset.bytesKey || asset.id);
   }
 
@@ -621,8 +638,7 @@ export class ForgeStore {
   }
 
   startJob(jobId) {
-    const job = this.getJob(jobId);
-    if (!job) throw new ForgeError('missing_job', 'That job does not exist.');
+    const job = this.requireJob(jobId);
     if (job.status !== 'queued') throw new ForgeError('job_state', `Job is ${job.status}, not queued.`);
     const running = this.state.jobs.filter((item) => item.status === 'running').length;
     if (running >= this.entitlements.concurrency) {
@@ -649,8 +665,7 @@ export class ForgeStore {
   }
 
   succeedJob(jobId, { assetId = null, result = null } = {}) {
-    const job = this.getJob(jobId);
-    if (!job) throw new ForgeError('missing_job', 'That job does not exist.');
+    const job = this.requireJob(jobId);
     if (!['running', 'queued'].includes(job.status)) {
       throw new ForgeError('job_state', `Job is ${job.status}; it cannot succeed.`);
     }
@@ -691,8 +706,7 @@ export class ForgeStore {
   }
 
   failJob(jobId, error = 'Job failed') {
-    const job = this.getJob(jobId);
-    if (!job) throw new ForgeError('missing_job', 'That job does not exist.');
+    const job = this.requireJob(jobId);
     if (['succeeded', 'cancelled', 'failed'].includes(job.status)) {
       throw new ForgeError('job_state', `Job is already ${job.status}.`);
     }
@@ -707,8 +721,7 @@ export class ForgeStore {
   }
 
   cancelJob(jobId, reason = 'Cancelled by user') {
-    const job = this.getJob(jobId);
-    if (!job) throw new ForgeError('missing_job', 'That job does not exist.');
+    const job = this.requireJob(jobId);
     if (['succeeded', 'cancelled', 'failed'].includes(job.status)) {
       throw new ForgeError('job_state', `Job is already ${job.status}.`);
     }
@@ -723,8 +736,7 @@ export class ForgeStore {
   }
 
   retryJob(jobId) {
-    const job = this.getJob(jobId);
-    if (!job) throw new ForgeError('missing_job', 'That job does not exist.');
+    const job = this.requireJob(jobId);
     if (!['failed', 'cancelled'].includes(job.status)) {
       throw new ForgeError(
         'job_state',
@@ -759,8 +771,7 @@ export class ForgeStore {
   }
 
   refundJob(jobId, reason = 'Support refund') {
-    const job = this.getJob(jobId);
-    if (!job) throw new ForgeError('missing_job', 'That job does not exist.');
+    const job = this.requireJob(jobId);
     if (job.status !== 'succeeded') {
       throw new ForgeError('job_state', 'Only a succeeded job can be refunded.');
     }
@@ -999,10 +1010,6 @@ export class ForgeStore {
   }
 
   toJSON() {
-    return JSON.parse(JSON.stringify(this.state));
+    return clone(this.state);
   }
-}
-
-export function defaultCreditPacks() {
-  return CREDIT_PACKS.slice();
 }

@@ -560,7 +560,3 @@ export function generateReliefAsset(image, {
     seed,
   };
 }
-
-export function defaultTemplateId(prompt = '') {
-  return pickTemplate(prompt, null).id;
-}

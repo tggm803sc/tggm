@@ -18,9 +18,7 @@ import {
   JOB_TYPES,
   MODEL_REGISTRY,
   PLANS,
-  draftPlanBadge,
   forgeStatusLabel,
-  planById,
 } from './catalog.js';
 import { ForgeStore, ForgeError } from './store.js';
 import { createIndexedDbBlobStore } from './asset-db.js';
@@ -40,6 +38,8 @@ import {
   MECHANICS,
   createGameManifest,
   createScenario,
+  moveToward,
+  scenarioDiff,
   simulateScenario,
   validateScenario,
 } from './gameplay.js';
@@ -125,24 +125,23 @@ function pageHead(eyebrow, title, description, actions = null) {
   );
 }
 
-function shortDate(iso) {
-  if (!iso) return '—';
+function parseDate(iso) {
+  if (!iso) return null;
   const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return '—';
-  return date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+  return Number.isNaN(date.getTime()) ? null : date;
+}
+
+function shortDate(iso) {
+  return parseDate(iso)?.toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) || '—';
 }
 
 function shortTime(iso) {
-  if (!iso) return '—';
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return '—';
-  return date.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+  return parseDate(iso)?.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' }) || '—';
 }
 
 function timeAgo(iso) {
-  if (!iso) return '';
-  const then = new Date(iso).getTime();
-  if (!Number.isFinite(then)) return '';
+  const then = parseDate(iso)?.getTime();
+  if (!then) return '';
   const seconds = Math.max(0, Math.round((Date.now() - then) / 1000));
   if (seconds < 45) return 'just now';
   if (seconds < 3600) return `${Math.round(seconds / 60)}m ago`;
@@ -175,6 +174,18 @@ function newId(prefix = 'asset') {
     return `${prefix}-${crypto.randomUUID()}`;
   }
   return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
+function slug(text, fallback = 'forge-asset') {
+  return String(text || fallback).replace(/[^a-z0-9-_]+/gi, '-').toLowerCase();
+}
+
+function assetFile(asset, format = asset?.format) {
+  const extension = format === 'gltf' ? 'gltf' : 'glb';
+  return {
+    filename: `${slug(asset?.name)}.${extension}`,
+    mime: extension === 'gltf' ? 'model/gltf+json' : 'model/gltf-binary',
+  };
 }
 
 const toastHost = el('div', { class: 'toast-host', 'aria-live': 'polite' });
@@ -216,7 +227,6 @@ const state = {
   gameplayAssetId: null,
   gameplaySpeed: 1.8,
   gameplayDuration: 12,
-  lastPlaytestId: null,
   lastValidation: null,
   lastExport: null,
   currentScene: null,
@@ -271,10 +281,7 @@ function activeProject() {
   return store.activeProject || store.ensureProject();
 }
 
-function currentScenario() {
-  const project = activeProject();
-  if (project?.stagedScenario) return project.stagedScenario;
-  if (project?.scenario) return project.scenario;
+function scenarioFromState() {
   const asset = gameplayAsset();
   return createScenario({
     assetId: asset?.id || null,
@@ -287,17 +294,9 @@ function currentScenario() {
   });
 }
 
-function buildScenarioFromForm() {
-  const asset = gameplayAsset();
-  return createScenario({
-    assetId: asset?.id || null,
-    assetName: asset?.name || '',
-    mechanic: state.gameplayMechanic,
-    name: `${asset?.name || 'Forge'} / ${state.gameplayMechanic === 'patrol' ? 'NPC patrol' : 'prop collect'}`,
-    speed: state.gameplaySpeed,
-    duration: state.gameplayDuration,
-    seed: asset?.id ? asset.id.length + 7 : 7,
-  });
+function currentScenario() {
+  const project = activeProject();
+  return project?.stagedScenario || project?.scenario || scenarioFromState();
 }
 
 /* ------------------------------------------------------------------------- */
@@ -614,7 +613,7 @@ function jobRow(job) {
 function buildForge() {
   const asset = selectedAsset();
   const jobs = store.state.jobs.slice(0, 6);
-  const body = el('div', { class: 'stack' },
+  return el('div', { class: 'stack' },
     pageHead(
       'TGG 3D FORGE // CREATE / INSPECT / VALIDATE / EXPORT',
       '3D Forge',
@@ -651,7 +650,6 @@ function buildForge() {
       ),
     ),
   );
-  return body;
 }
 
 function buildCreatePanel(asset) {
@@ -821,22 +819,17 @@ function buildInspector(asset) {
       onclick: () => { state.inspectorTab = id; render(); },
     })),
   );
-  let body;
-  if (!asset) {
-    body = el('div', { class: 'inspector-body' },
+  const buildTab = {
+    edit: buildInspectorEdit,
+    validate: buildInspectorValidate,
+    export: buildInspectorExport,
+    provenance: buildInspectorProvenance,
+  };
+  const body = asset
+    ? (buildTab[state.inspectorTab] || buildInspectorInspect)(asset)
+    : el('div', { class: 'inspector-body' },
       el('div', { class: 'empty' }, el('strong', { text: 'Nothing selected' }), 'Generate or import an asset to inspect geometry, textures, rig and provenance.'),
     );
-  } else if (state.inspectorTab === 'edit') {
-    body = buildInspectorEdit(asset);
-  } else if (state.inspectorTab === 'validate') {
-    body = buildInspectorValidate(asset);
-  } else if (state.inspectorTab === 'export') {
-    body = buildInspectorExport(asset);
-  } else if (state.inspectorTab === 'provenance') {
-    body = buildInspectorProvenance(asset);
-  } else {
-    body = buildInspectorInspect(asset);
-  }
   return el('aside', { class: 'panel inspector' }, tabBar, body);
 }
 
@@ -1104,23 +1097,25 @@ function errorsAndWarnings(issues = [], warnings = []) {
   );
 }
 
-function mountForgeViewport() {
-  const holder = document.getElementById('forge-viewport');
-  if (!holder) return;
+function mountViewport({ holderId, emptyId, label, onTick = null }) {
+  const holder = document.getElementById(holderId);
+  if (!holder) return null;
   try {
-    state.viewport = new ForgeViewport(holder);
+    state.viewport = new ForgeViewport(holder, { onTick });
+    return state.viewport;
   } catch (error) {
-    const empty = document.getElementById('forge-empty');
+    const empty = document.getElementById(emptyId);
     if (empty) empty.innerHTML = `<strong>WebGL unavailable</strong><span>${error.message}</span>`;
-    toast(`3D preview unavailable: ${error.message}`, 'error', 8000);
-    return;
+    toast(`${label} unavailable: ${error.message}`, 'error', 8000);
+    return null;
   }
+}
+
+function mountForgeViewport() {
+  if (!mountViewport({ holderId: 'forge-viewport', emptyId: 'forge-empty', label: '3D preview' })) return;
   const asset = selectedAsset();
   if (asset) loadForgeAsset(asset);
-  else {
-    const loading = document.getElementById('forge-loading');
-    if (loading) loading.remove();
-  }
+  else document.getElementById('forge-loading')?.remove();
 }
 
 async function loadForgeAsset(asset) {
@@ -1136,12 +1131,6 @@ async function loadForgeAsset(asset) {
     empty?.remove();
     const live = inspectObject(loaded.root, { animations: loaded.clips });
     state.lastValidation = live;
-    const clipSelect = document.querySelector('.viewport-tools select');
-    if (clipSelect) {
-      clipSelect.innerHTML = '';
-      for (const clip of loaded.clips) clipSelect.append(el('option', { value: clip.name, text: clip.name }));
-      if (!loaded.clips.length) clipSelect.append(el('option', { value: '', text: 'No clips' }));
-    }
     if (!asset.thumb) {
       setTimeout(async () => {
         try {
@@ -1180,14 +1169,17 @@ function openAsset(id) {
   navigate('forge');
 }
 
-function downloadStoredAsset(asset) {
+async function downloadStoredAsset(asset) {
   if (!asset) return;
-  store.readAssetBytes(asset.id).then((bytes) => {
+  try {
+    const bytes = await store.readAssetBytes(asset.id);
     if (!bytes) { toast('No stored bytes found.', 'error'); return; }
-    const filename = `${asset.name.replace(/[^a-z0-9-_]+/gi, '-').toLowerCase()}.${asset.format === 'gltf' ? 'gltf' : 'glb'}`;
-    downloadData(bytes, filename, asset.format === 'gltf' ? 'model/gltf+json' : 'model/gltf-binary');
-    toast(`Downloading ${filename}.`, 'info');
-  }).catch((error) => toast(error.message, 'error'));
+    const file = assetFile(asset);
+    downloadData(bytes, file.filename, file.mime);
+    toast(`Downloading ${file.filename}.`, 'info');
+  } catch (error) {
+    toast(error.message, 'error');
+  }
 }
 
 async function exportCurrentAsset({ download = true, saveRevision = false } = {}) {
@@ -1229,8 +1221,8 @@ async function exportCurrentAsset({ download = true, saveRevision = false } = {}
       toast(`Validated ${result.format.toUpperCase()} — ${formatBytes(result.sizeBytes)}.`, 'success', 6000);
     }
     if (download) {
-      const filename = `${asset.name.replace(/[^a-z0-9-_]+/gi, '-').toLowerCase()}.${result.format === 'gltf' ? 'gltf' : 'glb'}`;
-      downloadData(result.bytes, filename, result.format === 'gltf' ? 'model/gltf+json' : 'model/gltf-binary');
+      const file = assetFile(asset, result.format);
+      downloadData(result.bytes, file.filename, file.mime);
     }
   } catch (error) {
     toast(`Export failed: ${error.message}`, 'error', 8000);
@@ -1259,6 +1251,54 @@ function pickImport() {
   input.click();
 }
 
+async function saveImportedAsset({
+  id = newId('import'),
+  name,
+  bytes,
+  parsed,
+  format = 'glb',
+  kind = null,
+  source,
+  provider = 'tgg-import',
+  template = 'import',
+  license,
+  provenance,
+  historyNote,
+}) {
+  const validation = inspectObject(parsed.scene, { animations: parsed.animations || [] });
+  if (!validation.stats?.meshes) throw new Error('No meshes were found in this file.');
+  const stats = {
+    ...validation.stats,
+    joints: validation.stats.joints || countSkeleton(parsed.scene),
+    format,
+    sizeBytes: bytes.byteLength,
+    name,
+  };
+  const hash = await hashBytes(bytes);
+  return store.addAsset({
+    id,
+    name: name.slice(0, 150),
+    kind: kind || (stats.joints > 0 || (parsed.animations || []).length ? 'character' : 'prop'),
+    format,
+    source,
+    provider,
+    template,
+    sizeBytes: bytes.byteLength,
+    hash,
+    stats,
+    validation,
+    license,
+    provenance: {
+      creator: store.state.user.id,
+      generatedAt: new Date().toISOString(),
+      owner: store.state.user.id,
+      ...provenance,
+    },
+    projectId: activeProject()?.id || null,
+    historyNote,
+  }, bytes);
+}
+
 async function importModelFile(file) {
   if (!file) return;
   const lower = file.name.toLowerCase();
@@ -1274,44 +1314,20 @@ async function importModelFile(file) {
     const parsed = format === 'gltf'
       ? await loader.parseAsync(new TextDecoder().decode(bytes), '')
       : await loader.parseAsync(bytes.slice(0), '');
-    const validation = inspectObject(parsed.scene, { animations: parsed.animations || [] });
-    if (!validation.stats?.meshes) throw new Error('No meshes were found in this file.');
-    const stats = {
-      ...validation.stats,
-      joints: validation.stats.joints || (parsed.scene ? countSkeleton(parsed.scene) : 0),
-      format,
-      sizeBytes: bytes.byteLength,
+    const asset = await saveImportedAsset({
       name: file.name.replace(/\.(glb|gltf)$/i, ''),
-    };
-    const hash = await hashBytes(bytes);
-    const kind = validation.stats.joints > 0 || (parsed.animations || []).length ? 'character' : 'prop';
-    const asset = await store.addAsset({
-      id: newId('import'),
-      name: file.name.replace(/\.(glb|gltf)$/i, '').slice(0, 150),
-      kind,
+      bytes,
+      parsed,
       format,
       source: { type: 'user-upload', name: file.name, url: null },
-      provider: 'tgg-import',
-      template: 'import',
-      sizeBytes: bytes.byteLength,
-      hash,
-      stats,
-      validation,
       license: {
         name: 'User-supplied — verify before use',
         commercialUse: 'unknown',
         restrictions: 'TGG has not verified the rights to this uploaded file. Do not assume commercial use.',
       },
-      provenance: {
-        creator: store.state.user.id,
-        source: file.name,
-        model: 'user-import',
-        generatedAt: new Date().toISOString(),
-        owner: store.state.user.id,
-      },
-      projectId: activeProject()?.id || null,
+      provenance: { source: file.name, model: 'user-import' },
       historyNote: `Imported from ${file.name}.`,
-    }, bytes);
+    });
     toast(`Imported and inspected ${asset.name}.`, 'success');
     openAsset(asset.id);
   } catch (error) {
@@ -1322,8 +1338,7 @@ async function importModelFile(file) {
 function countSkeleton(root) {
   let count = 0;
   root.traverse((node) => {
-    if (node.isBone) count += 1;
-    if (node.isSkinnedMesh) count += 1;
+    if (node.isBone || node.isSkinnedMesh) count += 1;
   });
   return count;
 }
@@ -1339,28 +1354,14 @@ async function importCasualManSample({ reopen = false } = {}) {
     if (!response.ok) throw new Error(`Sample fetch returned HTTP ${response.status}.`);
     const bytes = await response.arrayBuffer();
     const parsed = await new GLTFLoader().parseAsync(bytes.slice(0), '');
-    const validation = inspectObject(parsed.scene, { animations: parsed.animations || [] });
-    if (!validation.stats?.meshes) throw new Error('The sample has no meshes.');
-    const stats = {
-      ...validation.stats,
-      joints: validation.stats.joints || countSkeleton(parsed.scene),
-      format: 'glb',
-      sizeBytes: bytes.byteLength,
-      name: 'Casual Man CC0',
-    };
-    const hash = await hashBytes(bytes);
-    const asset = await store.addAsset({
+    const asset = await saveImportedAsset({
       id: 'casual-man-cc0',
       name: 'Casual Man CC0',
+      bytes,
+      parsed,
       kind: 'character',
-      format: 'glb',
       source: { type: 'licensed-sample', name: 'TGG licensed identity sample', url: null },
-      provider: 'tgg-import',
       template: 'licensed-sample',
-      sizeBytes: bytes.byteLength,
-      hash,
-      stats,
-      validation,
       license: {
         name: 'CC0-1.0',
         commercialUse: 'permitted',
@@ -1370,12 +1371,9 @@ async function importCasualManSample({ reopen = false } = {}) {
         creator: 'Grab3D / Quaternius',
         source: 'casual-man-rigged.glb',
         model: 'quaternius-casual-man-rigged',
-        generatedAt: new Date().toISOString(),
-        owner: store.state.user.id,
       },
-      projectId: activeProject()?.id || null,
       historyNote: 'Imported from the licensed TGG identity sample (CC0-1.0).',
-    }, bytes);
+    });
     toast('CC0 Casual Man imported, inspected and saved.', 'success', 5000);
     openAsset(asset.id);
   } catch (error) {
@@ -1536,7 +1534,6 @@ async function createProjectPrompt() {
   if (name === null) return;
   const project = store.createProject({ name: name || 'Untitled Production', brief: '' });
   state.gameplayAssetId = null;
-  state.lastPlaytestId = null;
   toast(`Project “${project.name}” created.`, 'success');
   navigate('projects');
 }
@@ -1563,7 +1560,7 @@ function buildGameplay() {
     ),
     el('div', { class: 'gameplay-grid' },
       el('div', { class: 'gameplay-main' },
-        buildGameplayViewport(scenario, asset),
+        buildGameplayViewport(scenario, asset, lastPlaytest, result),
         buildPlaytestResult(project, lastPlaytest, result),
         buildGameplayAssetDependency(project, asset, scenario),
       ),
@@ -1578,10 +1575,7 @@ function buildGameplay() {
   );
 }
 
-function buildGameplayViewport(scenario, asset) {
-  const project = activeProject();
-  const lastPlaytest = project?.lastPlaytest ? store.getPlaytest(project.lastPlaytest) : null;
-  const result = lastPlaytest?.result || null;
+function buildGameplayViewport(scenario, asset, lastPlaytest, result) {
   const loading = el('div', { class: 'loading-shade', id: 'gameplay-loading', text: 'LOADING RUNTIME…' });
   const empty = el('div', { class: 'viewport-empty', id: 'gameplay-empty' },
     el('strong', { text: asset ? 'Loading the exported asset…' : 'No asset for gameplay' }),
@@ -1709,14 +1703,12 @@ function buildScenarioPanel(project, scenario, asset) {
   const projectSelect = el('select', {
     class: 'select',
     onchange: (event) => {
-      try { store.setActiveProject(event.target.value); state.lastPlaytestId = null; render(); }
+      try { store.setActiveProject(event.target.value); render(); }
       catch (error) { toast(error.message, 'error'); }
     },
   }, ...store.state.projects.map((item) => el('option', { value: item.id, text: item.name })));
   if (project) projectSelect.value = project.id;
-  const staged = project?.stagedScenario && project?.scenario
-    ? JSON.stringify(project.stagedScenario) !== JSON.stringify(project.scenario)
-    : Boolean(project?.stagedScenario && !project?.scenario);
+  const staged = scenarioDiff(project).staged;
   return el('section', { class: 'panel' },
     el('div', { class: 'panel-head' },
       el('h2', { text: 'Scenario' }),
@@ -1793,7 +1785,7 @@ function buildManifestPanel(project, asset, scenario, playtest) {
     el('div', { class: 'panel-body' },
       el('p', { class: 'footnote', text: 'Downloads a game manifest with asset identity, format, hash, licence, dependencies, scenario and the recorded playtest. The browser runtime is supported; Unreal/Unity adapters are not configured.' }),
       el('div', { class: 'row tight', style: { marginTop: '9px' } },
-        button('Download manifest', { size: 'sm', onClick: () => manifest && downloadJson(manifest, `${project.name.replace(/[^a-z0-9-_]+/gi, '-').toLowerCase()}-manifest.json`) }),
+        button('Download manifest', { size: 'sm', onClick: () => manifest && downloadJson(manifest, `${slug(project.name)}-manifest.json`) }),
         button('Download GLB', { size: 'sm', variant: 'ghost', onClick: () => downloadStoredAsset(asset) }),
       ),
       manifest ? el('div', { class: 'kv', style: { marginTop: '10px' } },
@@ -1831,20 +1823,14 @@ function buildProjectMemoryPanel(project) {
 }
 
 function mountGameplayViewport() {
-  const holder = document.getElementById('gameplay-viewport');
-  if (!holder) return;
-  try {
-    state.viewport = new ForgeViewport(holder, { onTick: liveTick });
-  } catch (error) {
-    const empty = document.getElementById('gameplay-empty');
-    if (empty) empty.innerHTML = `<strong>WebGL unavailable</strong><span>${error.message}</span>`;
-    toast(`Gameplay runtime unavailable: ${error.message}`, 'error', 8000);
-    return;
-  }
+  if (!mountViewport({
+    holderId: 'gameplay-viewport',
+    emptyId: 'gameplay-empty',
+    label: 'Gameplay runtime',
+    onTick: liveTick,
+  })) return;
   const asset = gameplayAsset();
-  const scenario = currentScenario();
-  if (!asset) return;
-  loadGameplayAsset(asset, scenario);
+  if (asset) loadGameplayAsset(asset, currentScenario());
 }
 
 async function loadGameplayAsset(asset, scenario) {
@@ -1905,11 +1891,9 @@ function liveTick(delta) {
     const target = waypoints[live.targetIndex];
     if (!target) { live.done = true; return; }
     const root = scene.root;
-    const dx = target.x - root.position.x;
-    const dz = target.z - root.position.z;
-    const remaining = Math.hypot(dx, dz);
     const step = Math.max(0.1, scenario.speed) * delta;
-    if (remaining <= step) {
+    const next = moveToward(root.position, target, step);
+    if (next.arrived) {
       root.position.x = target.x;
       root.position.z = target.z;
       live.reached += 1;
@@ -1919,24 +1903,21 @@ function liveTick(delta) {
         state.viewport?.playClip('Idle');
       }
     } else {
-      root.position.x += (dx / remaining) * step;
-      root.position.z += (dz / remaining) * step;
-      root.rotation.y = Math.atan2(dx, dz);
+      root.position.x = next.x;
+      root.position.z = next.z;
+      root.rotation.y = Math.atan2(next.dx, next.dz);
     }
   } else {
     const target = (scenario.waypoints || [])[0];
     if (!target) { live.done = true; return; }
-    const dx = target.x - live.player.x;
-    const dz = target.z - live.player.z;
-    const remaining = Math.hypot(dx, dz);
     const step = Math.max(0.1, scenario.speed) * delta;
-    if (remaining <= step) {
+    const next = moveToward(live.player, target, step);
+    if (next.arrived) {
       live.player = { x: target.x, z: target.z };
       live.collected = true;
       live.done = true;
     } else {
-      live.player.x += (dx / remaining) * step;
-      live.player.z += (dz / remaining) * step;
+      live.player = { x: next.x, z: next.z };
     }
     state.viewport?.setPlayer(live.player);
   }
@@ -1945,7 +1926,7 @@ function liveTick(delta) {
 function stageGameplay() {
   const project = activeProject();
   try {
-    const scenario = buildScenarioFromForm();
+    const scenario = scenarioFromState();
     store.stageScenario(project.id, scenario, 'Staged from the Gameplay Forge scenario panel.');
     state.gameplayMechanic = scenario.mechanic;
     state.gameplaySpeed = scenario.speed;
@@ -1984,7 +1965,7 @@ async function runPlaytest() {
   const project = activeProject();
   const asset = gameplayAsset();
   if (!asset) { toast('Create or import an asset before running a playtest.', 'error'); return; }
-  const scenario = buildScenarioFromForm();
+  const scenario = scenarioFromState();
   const validation = validateScenario(scenario);
   if (!validation.ok) { toast(`Scenario invalid: ${validation.issues.join(' ')}`, 'error', 7000); return; }
   let job = null;
@@ -1999,10 +1980,9 @@ async function runPlaytest() {
     store.startJob(job.id);
     await delay(260);
     const result = simulateScenario(scenario, asset);
-    store.commitScenario(project.id, scenario, 'Committed with playtest.');
+    store.commitScenario(project.id, null, 'Committed with playtest.');
     const playtest = store.recordPlaytest(project.id, scenario, result, asset.id);
     store.succeedJob(job.id, { assetId: asset.id, result });
-    state.lastPlaytestId = playtest.id;
     state.gameplayMechanic = scenario.mechanic;
     state.gameplaySpeed = scenario.speed;
     state.gameplayDuration = scenario.duration;
@@ -2135,7 +2115,6 @@ function buildProjects() {
               onClick: () => {
                 const project = store.createProject({ name: newName.value || 'Untitled Production', brief: newBrief.value });
                 state.gameplayAssetId = null;
-                state.lastPlaytestId = null;
                 toast(`Project “${project.name}” created.`, 'success');
                 render();
               },
@@ -2150,7 +2129,7 @@ function buildProjects() {
             type: 'button',
             class: 'rail-btn',
             style: { width: '100%', padding: '9px 12px', borderBottom: '1px solid var(--line)', borderRadius: '0' },
-            onclick: () => { store.setActiveProject(project.id); state.lastPlaytestId = null; render(); },
+            onclick: () => { store.setActiveProject(project.id); render(); },
           },
           el('span', { class: 'rail-icon', text: project.id === active?.id ? '●' : '○' }),
           el('span', { style: { flex: '1' } },
@@ -2485,7 +2464,6 @@ function buildAdmin() {
                 if (!window.confirm('Reset the local Forge workspace? Metadata, jobs, projects and ledger return to a fresh Free account. Asset bytes remain in IndexedDB and can be removed by deleting assets before reset.')) return;
                 store.resetLocalWorkspace();
                 state.selectedAssetId = null;
-                state.lastPlaytestId = null;
                 toast('Local workspace reset. Sandbox only.', 'info');
                 render();
               },

@@ -176,6 +176,24 @@ test('the free asset cap is enforced without writing an extra record', async () 
   assert.equal(store.getAsset('asset-overflow'), null);
 });
 
+test('a processed revision replaces bytes without counting as a new asset', async () => {
+  const { store } = fixture();
+  const bytes = new Uint8Array(4);
+  for (let index = 0; index < 50; index += 1) {
+    await store.addAsset(assetRecord(`asset-${index}`, 4), bytes);
+  }
+  const revised = await store.updateAsset('asset-0', { hash: 'rev-2' }, {
+    bytes: new Uint8Array(8),
+    note: 'Live edit revision',
+  });
+  assert.equal(revised.revision, 2);
+  assert.equal(revised.sizeBytes, 8);
+  assert.equal(revised.hash, 'rev-2');
+  assert.equal(revised.history.at(-1).note, 'Live edit revision');
+  assert.equal(store.state.assets.length, 50);
+  assert.equal(store.verifyLedger().ok, true);
+});
+
 test('the Free concurrency limit blocks a second running job', () => {
   const { store } = fixture();
   const first = store.createJob({ type: 'generate' });

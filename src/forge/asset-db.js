@@ -74,24 +74,3 @@ export function createIndexedDbBlobStore() {
     },
   };
 }
-
-export function createMemoryBlobStore() {
-  const map = new Map();
-  return {
-    async put(id, bytes) {
-      map.set(id, bytes);
-      return id;
-    },
-    async get(id) {
-      return map.get(id) || null;
-    },
-    async remove(id) {
-      map.delete(id);
-    },
-    async usage() {
-      let total = 0;
-      for (const value of map.values()) total += value?.byteLength || value?.length || 0;
-      return total;
-    },
-  };
-}
