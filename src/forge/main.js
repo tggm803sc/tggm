@@ -1211,9 +1211,7 @@ async function exportCurrentAsset({ download = true, saveRevision = false } = {}
   state.busy = true;
   toast('Exporting and reopening the file…', 'info', 4500);
   try {
-    const exportRoot = scene.restPose
-      ? createRestPoseExportRoot(scene.root, scene.restPose)
-      : scene.root;
+    const exportRoot = createRestPoseExportRoot(scene.root, scene.restPose);
     const result = await exportAndValidate(exportRoot, scene.clips, {
       format: state.exportFormat,
       name: asset.name,
