@@ -1,0 +1,201 @@
+{
+  "milestone": "TGG World Vehicle Architecture 2.5 — Shared Vehicle Configuration and Performance Sedan",
+  "date": "2026-11-27",
+  "baselineCommits": ["7359827", "ba5c001"],
+  "milestoneCommit": "8ed3df9",
+  "preservedCommits": ["0de1091", "20e36c7", "7359827", "ba5c001"],
+  "scope": {
+    "delivered": [
+      "one shared vehicle definition for dimensions, seats, driver seat and lean, door entry/exit, collision radius, four camera poses, control tuning, instrument type and garage defaults",
+      "a vehicle factory that builds and disposes a vehicle by id and stamps the same userData contract on both vehicles",
+      "the cargo van migrated to the registry with its 2.4 seat, radius, tuning, entry/exit, camera and instrument values unchanged",
+      "a second, four-door performance sedan with a distinct low body, separate front/rear/sill volumes, open cabin, four door skins and shut lines, glass, roof and pillars, wheel arches, 19-inch wheels, LED headlights, a full-width tail bar and exhausts",
+      "a separate sedan cockpit with a digital cluster, portrait centre screen, aluminium pedals and contact anchors, four sport seats and belts, a leather wheel with grips, door cards, footwell, headliner and mirrors",
+      "shared driver state, hand IK, exact two-bone leg IK, instruments and four camera modes driven by vehicle configuration",
+      "vehicle switching that replaces one active mesh, disposes the old subtree, puts a seated or exiting body on the kerb, keeps position/heading and adds or activates the garage row",
+      "new architecture, sedan cockpit, sedan camera, sedan session and licensed-body sedan tests"
+    ],
+    "notDelivered": [
+      "a garage UI for choosing the sedan; switching is the debugSetVehicleType QA hook",
+      "independent authored driving animation clips for the sedan; the shared procedural driver layer is used",
+      "animated door hinges; the four door skins are static and entry/exit keeps the existing body slide",
+      "rear-seat entry or passenger controls; four seats are modelled, but only the driver seat is used by the session",
+      "sedan-specific missions, cargo capacity or progression content",
+      "a photoreal or authored-texture sedan interior; the cockpit is procedural primitives with canvas screens",
+      "live mirror reflections",
+      "a new fuel, gearbox or engine simulation",
+      "physical Android, iOS, Safari or touch-hardware certification",
+      "a claimed frame rate or hardware performance result"
+    ]
+  },
+  "architecture": {
+    "config": "src/world/game/vehicle-config.js",
+    "configExports": ["VEHICLE_TYPES", "VEHICLE_CONFIGS", "VEHICLE_IDS", "vehicleConfig()", "isVehicleType()", "driverSeatFor()"],
+    "factory": "src/world/game/vehicle-factory.js",
+    "factoryFunctions": ["buildVehicle(id)", "disposeVehicle(engine, mesh)"],
+    "contract": [
+      "driverSeat",
+      "seats",
+      "paint",
+      "dashboard",
+      "controls.steeringWheel",
+      "controls.accelerator",
+      "controls.brakePedal",
+      "controls.gearLever",
+      "instruments",
+      "updateInstruments",
+      "cockpitHands",
+      "wheelGrips.left/right",
+      "pedalContacts.brake/accelerator",
+      "lights",
+      "seatCount",
+      "doorCount"
+    ],
+    "sessionIntegration": "session.js reads the active config from userData.vehicleId, passes the camera profile and collision radius, seats the body at config.driverSeat, uses config.entry/exit, selects the active garage row and calls userData.updateInstruments. The mission flow still drives one active mesh.",
+    "vanMigration": {
+      "driverSeat": { "x": -0.55, "y": 0.14, "z": 1.18 },
+      "driverLean": 0.06,
+      "collisionRadius": 1.45,
+      "entryFromX": -2.15,
+      "entryDurationSeconds": 0.42,
+      "exitX": -2.6,
+      "exitDurationSeconds": 0.38,
+      "tuningMatchesVAN_SPEC": true,
+      "cameraProfile": "cockpit eye (-0.55, 1.64, 1.22) at 72 degrees; chase (-4.6, 2.55, 0.9) at 58; driver at 54; cinematic at 46",
+      "cameraTests": "test/world-vehicle-camera.test.js remains 5 pass, 0 fail without editing its expectations"
+    },
+    "driving": "src/world/driving.js re-exports VAN_SPEC, adds SEDAN_SPEC and vehicleSpec(id); the van spec is built from the same config values as 2.4.",
+    "camera": "src/world/game/vehicle-camera.js accepts an optional profile; its default is the van profile, so existing callers and tests are unchanged.",
+    "sharedSystems": [
+      "driver state machine",
+      "procedural and authored hand IK",
+      "exact two-bone leg solve to pedal contact anchors",
+      "instrument state pipeline",
+      "camera pose and collision resolution",
+      "entry/exit slide",
+      "touch HUD and brake/CAM/ACT paths"
+    ]
+  },
+  "vehicles": {
+    "cargo-van": {
+      "name": "Meridian Cargo Van",
+      "bodyStyle": "cargo van",
+      "dimensionsMeters": { "width": 2.3, "height": 2.3, "length": 4.9, "wheelbase": 3.1, "wheelRadius": 0.44 },
+      "seats": 2,
+      "doors": 2,
+      "meshCountOnFoot": 164,
+      "paint": "#e6e2d6",
+      "tuning": { "maxSpeed": 26, "reverseSpeed": 7, "acceleration": 10.5, "brakeForce": 26, "engineBrake": 1.6, "drag": 0.5, "rollingResistance": 1.1, "wheelbase": 3.1, "maxSteer": 0.6, "steerSpeed": 3.8, "steerReturn": 5.4, "grip": 0.94, "handbrakeYaw": 1.22 }
+    },
+    "performance-sedan": {
+      "name": "Meridian GT",
+      "bodyStyle": "four-door performance sedan",
+      "dimensionsMeters": { "width": 1.88, "height": 1.42, "length": 4.86, "wheelbase": 3.05, "wheelRadius": 0.34 },
+      "seats": 4,
+      "doors": 4,
+      "meshCountOnFoot": 249,
+      "paint": "#1f3a5f",
+      "driverSeat": { "x": -0.38, "y": 0.1, "z": 0.26 },
+      "driverLean": 0.02,
+      "collisionRadius": 1.18,
+      "entryFromX": -1.85,
+      "entryDurationSeconds": 0.4,
+      "exitX": -2.15,
+      "exitDurationSeconds": 0.36,
+      "tuning": { "maxSpeed": 32, "reverseSpeed": 8, "acceleration": 12.5, "brakeForce": 30, "engineBrake": 1.4, "drag": 0.44, "rollingResistance": 0.9, "wheelbase": 3.05, "maxSteer": 0.56, "steerSpeed": 4.4, "steerReturn": 6, "grip": 0.97, "handbrakeYaw": 1.25 },
+      "cameraProfile": {
+        "cockpit": "eye (-0.38, 1.12, 0.26) at 70 degrees",
+        "chase": "centred boom behind the car, 55 degrees, target 3.2 m ahead",
+        "driver": "outside the driver window at 52 degrees",
+        "cinematic": "front-quarter at 42 degrees"
+      },
+      "interior": "separate src/world/game/sedan-cockpit.js: digital cluster, portrait centre screen, four sport seats and belts, aluminium pedals with named toe contacts, leather wheel and grips, door cards, footwell, headliner, visors and rear-view mirror",
+      "exterior": "src/world/game/sedan.js: low fastback proportions, separate lower-body volumes with an open cabin, four door skins with shut lines and handles, raked A/C pillars, glass, painted roof and rails, wheel arches and dark wells, 19-inch wheels, LED lamps and a full-width tail bar"
+    }
+  },
+  "calibration": {
+    "method": "Freebuff cloud Chromium, authenticated world.html tab, free-roam, licensed casual-man-cc0 body, one active mesh at a time. Measurements use session.debugDriverFit(), which rounds world-space gaps to 1 mm. Driving inputs came from the existing touch HUD state, not synthetic keyboard events.",
+    "environmentNote": "The cloud panel captured at 932x363 CSS pixels. This is Chromium in the cloud, not a physical phone or a hardware benchmark.",
+    "van": {
+      "body": "licensed casual-man-cc0",
+      "states": [
+        { "state": "seated idle", "speedKmh": 0, "leftToeGap": 0, "rightToeGap": 0, "leftHandGap": 0, "rightHandGap": 0 },
+        { "state": "accelerating", "speedMetersPerSecond": 7.01, "leftToeGap": 0, "rightToeGap": 0, "leftHandGap": 0, "rightHandGap": 0 },
+        { "state": "braking to stop", "speedKmh": 0, "brakeLamp": "#ff7b6d", "leftToeGap": 0, "rightToeGap": 0, "leftHandGap": 0, "rightHandGap": 0 }
+      ],
+      "result": "The van keeps the 2.4 zero-gap contact result in all three states."
+    },
+    "sedan": {
+      "body": "licensed casual-man-cc0",
+      "states": [
+        { "state": "seated idle", "speedKmh": 0, "leftToeGap": 0, "rightToeGap": 0.001, "leftHandGap": 0, "rightHandGap": 0, "instruments": { "fuel": 82, "direction": "N", "engine": "running", "brake": false } },
+        { "state": "accelerating", "speedMetersPerSecond": 7.54, "speedKmh": 27, "direction": "D", "leftToeGap": 0, "rightToeGap": 0, "leftHandGap": 0, "rightHandGap": 0 },
+        { "state": "steering-right", "steeringWheelRadians": -0.38, "leftHandGap": 0, "rightHandGap": 0.001 },
+        { "state": "braking to stop", "speedKmh": 0, "brake": 1, "brakeLamp": "#ff5a4f", "leftToeGap": 0, "rightToeGap": 0, "leftHandGap": 0, "rightHandGap": 0 },
+        { "state": "reversing", "speedMetersPerSecond": -5.16, "speedKmh": 19, "direction": "R", "leftToeGap": 0, "rightToeGap": 0.001, "leftHandGap": 0, "rightHandGap": 0 },
+        { "state": "exiting", "speedKmh": 0, "exiting": true, "finalMode": "foot", "bodyParentAfter": null }
+      ],
+      "firstCalibration": "The first sedan build measured 0.010 m on the right toe because the accelerator contact sat 6 mm too low and 7 mm too far forward for the authored ankle. Moving the contact to (0, 0.022, -0.029) on the pad closed it to 0.001 m without moving the pedal mesh, scaling a bone or changing the 10 mm assertion.",
+      "threshold": "The existing toe test assertion remains under 0.010 m; the sedan's worst browser reading is 0.001 m.",
+      "hands": "Both hands reached the new rim grips with 0.000 m gaps at idle and 0.001 m under steering."
+    }
+  },
+  "switching": {
+    "hook": "session.debugSetVehicleType(id) and session.debugVehicle()",
+    "observed": [
+      "van to sedan on foot: one performance-sedan in the scene, zero cargo-vans, active garage id and paint updated, sedan subtree 250 meshes with the driver attached",
+      "sedan to van while seated: mode foot, body detached to the kerb, one cargo-van, zero sedans",
+      "four further alternations left exactly one active vehicle and both garage rows",
+      "both rows persisted: cargo-van retained its 68.5 fuel and 73 condition; the new sedan row was seeded at 82 fuel and 100 condition",
+      "entry, cockpit camera, touch acceleration, steering, braking, reverse and exit all ran after the switch"
+    ],
+    "scenePerf": { "drawCalls": 512, "triangles": 117920, "geometries": 999, "textures": 47, "programs": 46, "note": "Scene-wide cloud renderer sample taken during the sedan run; not a hardware benchmark or a vehicle-only cost." },
+    "console": "No console messages were captured in the final log read; earlier asset-fetch warnings are the same headless/cloud missing-cast logs seen in 2.4."
+  },
+  "tests": {
+    "full": { "command": "npm test", "result": "1027 pass, 0 fail", "durationSeconds": 14.6, "note": "Includes every 2.4 test unchanged plus the new vehicle architecture and sedan seat tests." },
+    "focused": { "command": "node --test test/world-vehicle-architecture.test.js test/world-vehicle-sedan-seat.test.js", "result": "7 pass, 0 fail" },
+    "cameraPreservation": { "command": "node --test test/world-vehicle-camera.test.js", "result": "5 pass, 0 fail", "note": "No camera expectation was edited." },
+    "newCoverage": [
+      "the shared config keeps the 2.4 van seat, radius, entry/exit, tuning and camera values",
+      "the factory stamps the same contract on both vehicles and rejects an unknown id",
+      "the sedan has four named seats, belts, wheel grips, pedal contacts and a separate cockpit",
+      "the sedan cluster and centre screen track speed, direction, engine, brake and fuel",
+      "the sedan camera profile is centred and low; the default remains the van profile",
+      "the sedan enters, drives, steers, brakes, reverses, switches cameras and exits through the shared session",
+      "the sedan's save row is created and the garage active id follows the switch",
+      "switching while seated exits the body and removes the old vehicle",
+      "the licensed body parents to the sedan and hides for the cockpit camera"
+    ]
+  },
+  "build": { "command": "npm run build", "result": "pass", "viteSeconds": 4.52 },
+  "browserEvidence": {
+    "renderer": "Freebuff cloud Chromium, software path",
+    "frameRate": "The cloud tab reported a low sample rate during this run; it is not a device or product performance claim.",
+    "screenshots": [
+      "artifacts/2026/vehicle25-sedan-driver-side-day-v3.png",
+      "artifacts/2026/vehicle25-sedan-cinematic-v3.png",
+      "artifacts/2026/vehicle25-sedan-cockpit-v3.png",
+      "artifacts/2026/vehicle25-sedan-chase-driving.png",
+      "artifacts/2026/vehicle25-van-cinematic-night.png",
+      "artifacts/2026/vehicle25-van-chase-day.png"
+    ]
+  },
+  "preserved": {
+    "vanAcceptance": "The 2.4 close-out record remains in the repository; the van's pre-existing tests pass and its 0.000 m toe result is reproduced.",
+    "gameplay": "missions, cargo, entry/exit flow, saves, licensed identity loading, procedural fallback, touch HUD and cameras are unchanged in their existing paths.",
+    "assets": "No source GLB, licensed asset or mission file was modified.",
+    "protectedBundles": "Existing bundles were not overwritten; the 2.5 complete-history bundle is created after this record."
+  },
+  "limitations": [
+    "Only one vehicle is mounted at a time. Switching is a debug QA hook, not a garage UI; normal play still uses the cargo van.",
+    "The sedan has four modelled seats, but only the driver seat has an entry path. Rear passengers are not simulated.",
+    "Door hinges do not animate. The four door skins, seams, handles and glass are static; entry and exit keep the existing 2.4 body slide through the open side.",
+    "The sedan interior is procedural primitives with canvas screens. The wheel partly occludes the digital cluster from the cockpit eye; the centre screen and cluster remain readable in the captured frame.",
+    "The sedan's right toe measured 0.001 m at idle and in reverse; the 10 mm assertion is unchanged and the van remains at 0.000 m.",
+    "No physical mobile device or touch hardware was available. The cloud browser used the existing touch HUD state and rendered the small-viewport layout; this is not hardware acceptance.",
+    "The cloud renderer is not a performance benchmark, and no draw-call or triangle count is presented as a device result.",
+    "The sedan's camera, collision and tuning values are configuration choices that were exercised in the shared systems; they are not a comparative lap-time or handling study.",
+    "No authored sedan driving clips, live mirror reflections, fuel consumption, gearbox or engine simulation were added."
+  ]
+}

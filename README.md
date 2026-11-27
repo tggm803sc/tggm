@@ -119,6 +119,22 @@ Leg contact is measured at the **toe**, not the ankle. The licensed Casual Man's
 
 **Honest limits:** no authored driving clips; the cockpit is still stylized primitives with canvas gauges; mirrors use a static environment cube; the mobile evidence is touch emulation, not hardware; the layout close-out was a viewport check rather than a new touch-event run; Android hardware remains uncertified; and portrait cockpit framing stays tight at 72 degrees. No fuel, gearbox or engine system was added.
 
+## TGG World Vehicle Architecture 2.5 (shared configuration and performance sedan)
+
+The van is no longer special-cased. `src/world/game/vehicle-config.js` owns every vehicle-specific number — dimensions, seats, driver lean, door entry/exit, collision radius, four camera poses, control tuning, instrument type and garage defaults. `src/world/game/vehicle-factory.js` builds and disposes a vehicle by id and stamps the same `userData` contract on both: driver seat, seats, paint, dashboard, controls, instruments, `updateInstruments`, cockpit hands, wheel grips, pedal contacts, lights, seat count and door count. The session reads that contract, so the driver state, hand IK, exact two-bone leg solve, instruments and cameras have no vehicle-name branches.
+
+The cargo van was migrated without retuning: its driver seat, 1.45 m collision radius, entry/exit offsets, camera poses and all thirteen tuning values are the 2.4 numbers, and `VAN_SPEC` is built from the shared definition. `vehicle-camera.js` defaults to the van profile, so the existing five camera tests pass without editing their expectations.
+
+The Meridian GT is a genuinely separate second vehicle: a 4.86 × 1.88 × 1.42 m four-door body on a 3.05 m wheelbase, with four door skins and shut lines, an open cabin, glass, a painted roof and rails, wheel arches and dark wells, 19-inch wheels, LED headlights and a full-width tail bar. Its cockpit is a separate module with a digital cluster, portrait centre screen, four sport seats and belts, aluminium pedals with named toe contacts, a leather wheel and grips, door cards, footwell, headliner and mirrors. The sedan subtree has 249 meshes on foot; the van has 164.
+
+Calibration used the licensed Casual Man. In the cloud browser the sedan reached both rim grips with **0.000 m** hand gaps and put the toes **0.000 m left / 0.001 m right** from their contacts at idle; acceleration, steering, braking and reverse kept the same contacts. The van still measures **0.000 m on both toes while idle, accelerating and braking**. The first sedan build left the right toe 0.010 m short; moving the accelerator contact 6 mm up and 7 mm toward the driver closed it to 0.001 m without moving the pedal mesh or relaxing the existing 10 mm assertion.
+
+`debugSetVehicleType(id)` swaps the single active mesh, forces a seated or exiting body onto the kerb first, disposes the old subtree, preserves the vehicle's position and heading, and adds or activates the garage row so fuel, condition, paint and the mileage callback address the right entry. Normal play still uses the van; there is no garage picker. The existing touch HUD drove the sedan at 27 km/h, steered, braked to 0 km/h with the brake lamp lit, reversed at 19 km/h and exited on foot. Headless tests cover both vehicles, the licensed and procedural bodies, switching while seated, repeated cleanup and the save row.
+
+**Evidence:** `docs/acceptance/TGG-WORLD-VEHICLE-2.5-2026-11-27.json` records the shared contract, both vehicle definitions, the calibrated contact measurements, the switch trace, the 1027-test run (0 fail), the 4.52 s build and the remaining limits. Screenshots are under `artifacts/2026/vehicle25-*`, including day and dusk sedan exterior views, the sedan cockpit, a driving chase view and the van at night.
+
+**Honest limits:** the sedan interior is stylized primitives with canvas screens, and the wheel partly occludes the digital cluster from the cockpit eye; mirrors use a static environment cube. Four seats are modelled, but only the driver has an entry path, and door hinges are static — entry and exit keep the existing body slide. Switching is a QA hook, not a garage UI, and there is no sedan-specific mission or cargo content. The measurements come from Chromium in the cloud with the existing touch HUD state, not a physical phone, and the cloud frame rate is not a hardware performance claim. The sedan's worst toe gap is 0.001 m; the van remains at 0.000 m.
+
 ## Scanning tips
 
 1. Use even light and a plain background.
