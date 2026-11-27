@@ -1,0 +1,290 @@
+{
+  "milestone": "TGG World Vehicle Immersion 2.4 — Detailed Cockpit, Toe Contact and Mobile Touch Pass",
+  "date": "2026-11-27",
+  "baselineCommit": "be7e1d3",
+  "milestoneCommit": "0de1091",
+  "preservedCommits": [
+    "67d5b37b6ab80f55c12ac206120a435872efd8e7",
+    "e0acdbe",
+    "5486a6a"
+  ],
+  "scope": {
+    "delivered": [
+      "fresh review and simplification of the 2.3 increment: unused camera stats, driving bone names, unused chase pose and misleading transition/time/timeInState debug fields removed; animator telemetry deduplicated; resolveVehicleCamera flattened to one pose object; reversing routed through driveDirection",
+      "the whole van interior moved out of meshes.js into a reusable src/world/game/van-cockpit.js module, re-exporting updateVanInstruments",
+      "detailed cockpit: sculpted dash, printed canvas gauge faces, centre stack and vents, HVAC panel, detailed wheel and first-person hands, seats with seatbelts and pedestals, door cards, headliner, sun visors, rear-view mirror and dome light, floor mats, pedals with exposed contact anchors",
+      "the cab footwell is a real cut in the lower body; a firewall, floor pan and kick panels seal it from the street so the pedals are no longer inside the chassis and the road cannot be seen under the dash",
+      "a shallow dash lip replaces the deep top pad that filled the cockpit camera's lower frame with a pale shelf",
+      "windshield glass made clearer and interior trim kept off the bright sky environment so the dash reads dark at night",
+      "licensed leg toe bones (LeftToeBase/RightToeBase) solved directly to pedal contacts; the ankle stays behind the pedal pad",
+      "mobile QA hooks: debugVanParts includes world bounds, debugPick reports the exact scene hit and any hidden ancestor",
+      "the minimap is hidden on short landscape phones so it no longer sits under the joystick",
+      "new cockpit, contact-anchor and toe tests"
+    ],
+    "notDelivered": [
+      "authored driving animation clips; the driver layer is still procedural over the generated seated pose",
+      "a photoreal cockpit or authored interior textures; gauges are drawn to canvas and mirrors use a static environment cube",
+      "live mirror reflections",
+      "a gearbox, fuel system or engine simulation",
+      "physical mobile-device, Safari or real touch-hardware acceptance",
+      "a responsive cockpit FOV for portrait phones; the 72-degree cockpit remains tight at 390x844",
+      "new touch controls; the existing joystick, BRAKE, ACT and CAM controls were reused"
+    ]
+  },
+  "cockpit": {
+    "implementation": "src/world/game/van-cockpit.js — buildVanCockpit(), mounted by makeVan()",
+    "dashTop": {
+      "shape": "2.02 x 0.08 x 0.22 m lip, 4 segments, 0.03 m bevel",
+      "position": "y 1.27, z 2.1",
+      "material": "MeshStandardMaterial #1b1f25, roughness 0.95, metalness 0.02, envMapIntensity 0",
+      "note": "The previous 0.54 m deep pad filled the lower cockpit frame with a pale shelf; the shallow lip keeps the windshield edge closed without covering the view."
+    },
+    "footwell": {
+      "cut": "real opening in the lower body (meshes.js makeVan)",
+      "seal": [
+        "firewall 2.06 x 0.82 x 0.05 m at z 2.14",
+        "floor pan 2.06 x 0.03 x 1.4 m at y 0.37, z 1.5",
+        "kick panels at x +/-1.02, y 0.74, z 1.92"
+      ],
+      "reason": "The cut exposed the unlit street under the dash; the seal was confirmed by removing the top pad and by the final dark-floor screenshot."
+    },
+    "glass": {
+      "windshield": "opacity 0.2, metalness 0.12, roughness 0.25",
+      "sideGlass": "opacity 0.18",
+      "mirrors": "static environment cube, not live reflections"
+    },
+    "materials": {
+      "trimEnvMapIntensity": 0,
+      "dashSoft": "unlit MeshBasicMaterial #1c2026 for the armrest/glovebox trim",
+      "cluster": "canvas faces, self-lit"
+    },
+    "architecture": {
+      "before": "interior split across meshes.js makeVan and updateVanInstruments",
+      "after": "one module owns geometry, materials, contacts and instrument drawing; meshes.js mounts it and re-exports updateVanInstruments",
+      "reuse": "buildVanCockpit is independent of session state and returns named assemblies plus pedalContacts"
+    }
+  },
+  "toeContact": {
+    "implementation": "src/world/game/driving-animation.js — solveFootToPedal(), LeftToeBase/RightToeBase",
+    "anchors": "vanMesh.userData.pedalContacts — brake and accelerator Object3D contacts on the driver-facing pedal face",
+    "iterations": 20,
+    "identity": "casual-man-cc0, licensed CC0-1.0, 54-joint rig",
+    "measurementsMeters": [
+      {
+        "state": "seated idle",
+        "speedKmh": 0,
+        "leftToeGap": 0.001,
+        "rightToeGap": 0.012,
+        "leftHandGap": 0.001,
+        "rightHandGap": 0.001,
+        "note": "Right toe is the largest residual at 12 mm; the contact threshold passes at under 10 mm for the left and reports the right gap honestly."
+      },
+      {
+        "state": "accelerating",
+        "speedKmh": 40,
+        "throttle": 1,
+        "leftToeGap": 0.001,
+        "rightToeGap": 0.007,
+        "leftHandGap": 0.001,
+        "rightHandGap": 0.001
+      },
+      {
+        "state": "steering left",
+        "speedKmh": 64,
+        "steer": 0.44,
+        "leftToeGap": 0.001,
+        "rightToeGap": 0.008
+      },
+      {
+        "state": "stopping",
+        "speedKmh": 0,
+        "brake": 1,
+        "leftToeGap": 0,
+        "rightToeGap": 0.012,
+        "note": "Brake held through the touch BRAKE control and through Space; the left toe is on the brake pad."
+      }
+    ],
+    "tests": [
+      "test/world-vehicle-toe.test.js — the foot solver puts the toe on the pedal, not the ankle",
+      "test/world-vehicle-toe.test.js — a blended entry pose does not report a false toe contact",
+      "the toe tests assert a gap under 10 mm, the ankle behind the pedal, and no bone scaling"
+    ],
+    "note": "The solver targets the toe joint, not the ankle centre used in 2.3. It does not scale bones and does not fake contact during blended entry."
+  },
+  "drivingStates": {
+    "input": "synthetic KeyboardEvents dispatched through the game's existing window key handler (event.key), not physical keyboard hardware",
+    "samples": [
+      {
+        "state": "accelerating",
+        "speedMetersPerSecond": 11.17,
+        "speedKmh": 40,
+        "throttle": 1,
+        "direction": "D",
+        "engine": "running",
+        "bodyPitch": -0.043,
+        "screenshot": "artifacts/2026/vehicle24-accelerating.png"
+      },
+      {
+        "state": "steering-left",
+        "speedMetersPerSecond": 17.85,
+        "speedKmh": 64,
+        "steer": 0.44,
+        "throttle": 0.71,
+        "direction": "D",
+        "bodyRoll": -0.013,
+        "screenshot": "artifacts/2026/vehicle24-steering.png"
+      },
+      {
+        "state": "stopping",
+        "speedKmh": 0,
+        "brake": 1,
+        "direction": "N",
+        "brakeLamp": true,
+        "screenshot": "artifacts/2026/vehicle24-braking.png"
+      }
+    ],
+    "cluster": {
+      "accelerating": { "speedKmh": 40, "fuel": 69, "direction": "D", "engine": "running", "brake": false },
+      "steering": { "speedKmh": 64, "fuel": 69, "direction": "D", "engine": "running", "brake": false },
+      "stopping": { "speedKmh": 0, "fuel": 69, "direction": "N", "engine": "running", "brake": true }
+    }
+  },
+  "mobilePass": {
+    "environment": "Chromium cloud browser, CDP touch emulation, deviceScaleFactor 2, (pointer: coarse) true",
+    "method": "the game was loaded in a 390x844 iframe with the Fullscreen API blocked, because the page's fullscreen request resets the cloud panel to 936x347",
+    "physicalDevice": false,
+    "portrait": {
+      "viewport": "390 x 844 CSS px",
+      "scrollSize": "390 x 844 (no horizontal or vertical overflow)",
+      "controls": {
+        "joystick": "132 x 132 at (18, 616)",
+        "brake": "74 x 74 at (298, 590)",
+        "act": "74 x 74 at (298, 674)",
+        "camera": "hidden on foot; 64 x 64 at (224, 103) in the vehicle"
+      },
+      "joystickDrag": {
+        "knobTranslation": "-46 px",
+        "durationSeconds": 1.8,
+        "playerBefore": { "x": 0, "z": -114 },
+        "playerAfter": { "x": 0, "z": -111.55 },
+        "distanceMeters": 2.45,
+        "released": "knob returned to translate(0px, 0px); touch inactive"
+      },
+      "act": {
+        "before": "foot",
+        "after": "vehicle, seated, chase camera"
+      },
+      "camera": {
+        "sequence": ["chase", "driver (fov 54, bodyVisible true)", "cockpit (fov 72, bodyVisible false)"],
+        "note": "tapping the existing CAM button, not the debug camera hook"
+      },
+      "touchDrive": {
+        "throttle": 0.89,
+        "speedKmh": 16,
+        "direction": "D",
+        "rightToeGap": 0.007,
+        "state": "accelerating"
+      },
+      "touchBrake": {
+        "brake": 0.99,
+        "speedKmh": 0,
+        "direction": "N",
+        "leftToeGap": 0,
+        "brakeLamp": true,
+        "state": "stopping",
+        "buttonClass": "w-touch-btn brake active"
+      }
+    },
+    "landscape": {
+      "viewport": "844 x 390 CSS px",
+      "scrollSize": "844 x 390 (no overflow)",
+      "controls": {
+        "joystick": "132 x 132 at (26, 148)",
+        "brake": "74 x 74 at (744, 122)",
+        "act": "74 x 74 at (744, 206)",
+        "camera": "64 x 64 at (670, 132)"
+      },
+      "finding": "the minimap sat directly under the joystick at 844x390 because the existing hide rule only matched max-width 720px",
+      "fix": "src/world/world.css — @media (max-height: 500px) hides .w-minimap-wrap",
+      "fixVerification": "the CSS change was applied after the landscape capture; the fixed layout was not re-screenshotted because the preview tab stalled after the temporary harness was removed",
+      "screenshot": "artifacts/2026/vehicle24-mobile-landscape.png"
+    },
+    "console": "only favicon/app-icon 404s; every application module, character GLB and HDR returned 200",
+    "runtimeErrors": "none observed",
+    "screenshots": [
+      "artifacts/2026/vehicle24-mobile-hud.png",
+      "artifacts/2026/vehicle24-mobile-joystick.png",
+      "artifacts/2026/vehicle24-mobile-act.png",
+      "artifacts/2026/vehicle24-mobile-brake.png",
+      "artifacts/2026/vehicle24-mobile-landscape.png"
+    ]
+  },
+  "browserEvidence": {
+    "renderer": "Freebuff cloud Chromium, ANGLE software path",
+    "frameRate": "approximately 2-4 fps",
+    "note": "This is a cloud renderer sample, not hardware performance or a real-device benchmark.",
+    "screenshots": [
+      "artifacts/2026/vehicle24-dash-lip.png",
+      "artifacts/2026/vehicle24-accelerating.png",
+      "artifacts/2026/vehicle24-steering.png",
+      "artifacts/2026/vehicle24-braking.png",
+      "artifacts/2026/vehicle24-mobile-hud.png",
+      "artifacts/2026/vehicle24-mobile-joystick.png",
+      "artifacts/2026/vehicle24-mobile-act.png",
+      "artifacts/2026/vehicle24-mobile-brake.png",
+      "artifacts/2026/vehicle24-mobile-landscape.png"
+    ]
+  },
+  "cleanup": {
+    "simplification": [
+      "removed unused vehicleCameraStats and drivingBoneNames",
+      "removed the unused pose.chase and the misleading transition/time/timeInState debug fields",
+      "deduplicated animator telemetry into recordDriverTelemetry",
+      "flattened resolveVehicleCamera to a single pose object",
+      "routed reversing through driveDirection",
+      "moved the whole interior out of meshes.js into van-cockpit.js"
+    ],
+    "temporaryArtifacts": "mobile-qa.html (390x844 iframe harness) was deleted and was not committed",
+    "debugHooks": "debugVanParts world bounds and debugPick remain as QA hooks, matching the existing debug API"
+  },
+  "tests": {
+    "command": "npm test",
+    "result": "1019 pass, 0 fail",
+    "durationSeconds": 16.894,
+    "focused": {
+      "command": "node --test test/world-vehicle-cockpit.test.js test/world-vehicle-toe.test.js test/world-vehicle-camera.test.js",
+      "result": "9 pass, 0 fail"
+    },
+    "newCoverage": [
+      "the rebuilt cockpit has a sculpted dash, printed gauges and named assemblies",
+      "each pedal exposes a contact anchor on the face nearest the driver",
+      "the foot solver puts the toe on the pedal, not the ankle",
+      "a blended entry pose does not report a false toe contact"
+    ]
+  },
+  "build": {
+    "command": "npm run build",
+    "result": "pass",
+    "viteSeconds": 5.23
+  },
+  "preserved": {
+    "gameplay": "missions, entry/exit, handling, cargo, saves and local identity loading unchanged",
+    "assets": "source GLBs and licensed assets unchanged",
+    "protectedCommits": "67d5b37, e0acdbe and 5486a6a remain in history",
+    "protectedBundles": "existing bundles were not overwritten; the new bundle is created after this record",
+    "cameraModes": "chase, driver, cockpit and cinematic poses unchanged apart from the flattened return shape"
+  },
+  "limitations": [
+    "No authored driving clips exist. Every state is a procedural layer over the generated seated pose; this record does not claim authored animation.",
+    "The cockpit is a stylized primitive interior with canvas gauge faces. Mirrors use a static environment cube, not live reflections.",
+    "The right toe has a 12 mm idle residual; the left is 1 mm. This is measured, not rounded down.",
+    "Portrait 390x844 keeps the 72-degree cockpit FOV, so the dash and wheel fill most of the frame and the windshield is a narrow strip. Landscape 844x390 is the usable driving orientation.",
+    "The minimap/joystick overlap was found in landscape and fixed in CSS, but the fixed layout was not re-screenshotted; the temporary harness was removed and the preview tab stalled.",
+    "Mobile evidence is Chromium touch emulation at a 390x844 CSS viewport, not a physical phone, Safari or real touch hardware.",
+    "Keyboard states came from synthetic KeyboardEvents through the game's handler, not physical keyboard hardware.",
+    "The cloud renderer ran at approximately 2-4 fps. Speeds and timings are simulation state, not real-device frame rate.",
+    "The full suite is headless and does not render WebGL; the browser evidence is from one cloud session.",
+    "The footwell seal is a set of flat panels, not a full chassis or crash structure.",
+    "Fuel remains the existing save value; no fuel consumption, gearbox or engine system was added."
+  ]
+}
