@@ -194,6 +194,63 @@ test('a processed revision replaces bytes without counting as a new asset', asyn
   assert.equal(store.verifyLedger().ok, true);
 });
 
+test('reconciliation rebuilds missing procedural bytes without resetting metadata', async () => {
+  const { store } = fixture();
+  await store.addAsset({
+    ...assetRecord('asset-recover', 4),
+    hash: 'sha256:original',
+    template: 'beacon',
+    provider: 'tgg-local-procedural',
+    provenance: { seed: 31, templateId: 'beacon', prompt: 'Relay beacon' },
+  }, new Uint8Array(4));
+  await store.blobStore.remove('asset-recover');
+
+  const report = await store.reconcileAssets({
+    recover: async () => ({
+      bytes: new Uint8Array(8),
+      hash: 'sha256:original',
+      stats: { triangles: 12 },
+      validation: { ok: true },
+      note: 'Rebuilt from the test recipe.',
+    }),
+  });
+
+  assert.deepEqual(report.repaired, ['asset-recover']);
+  assert.deepEqual(report.missing, []);
+  const recovered = store.getAsset('asset-recover');
+  assert.equal(recovered.bytesMissing, undefined);
+  assert.equal(recovered.revision, 1);
+  assert.equal(recovered.sizeBytes, 8);
+  assert.equal(recovered.history.at(-1).action, 'recovered');
+  assert.equal((await store.readAssetBytes('asset-recover')).byteLength, 8);
+  assert.equal(store.verifyLedger().ok, true);
+});
+
+test('unrecoverable missing bytes quarantine one asset instead of the workspace', async () => {
+  const { store } = fixture();
+  await store.addAsset(assetRecord('asset-good', 4), new Uint8Array(4));
+  await store.addAsset({
+    ...assetRecord('asset-imported', 4),
+    source: { type: 'user-upload', name: 'missing.glb' },
+    provider: 'tgg-import',
+    provenance: { model: 'user-import' },
+  }, new Uint8Array(4));
+  await store.blobStore.remove('asset-imported');
+
+  const report = await store.reconcileAssets({ recover: async () => null });
+  assert.deepEqual(report.repaired, []);
+  assert.deepEqual(report.missing, ['asset-imported']);
+  assert.equal(store.state.assets.length, 2);
+  assert.equal(store.getAsset('asset-imported').bytesMissing, true);
+  assert.equal(store.getAsset('asset-imported').history.at(-1).action, 'missing-bytes');
+  assert.equal((await store.readAssetBytes('asset-good')).byteLength, 4);
+
+  await store.deleteAsset('asset-imported');
+  assert.equal(store.getAsset('asset-imported'), null);
+  assert.equal(store.getAsset('asset-good').name, 'Test Courier');
+  assert.equal((await store.readAssetBytes('asset-good')).byteLength, 4);
+});
+
 test('the Free concurrency limit blocks a second running job', () => {
   const { store } = fixture();
   const first = store.createJob({ type: 'generate' });

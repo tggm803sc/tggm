@@ -517,6 +517,115 @@ export class ForgeStore {
     return this.blobStore.get(asset.bytesKey || asset.id);
   }
 
+  async markAssetMissing(assetId, note = '') {
+    const asset = this.requireAsset(assetId);
+    if (asset.bytesMissing) return asset;
+    const at = isoNow(this.now());
+    asset.bytesMissing = true;
+    asset.missingSince = at;
+    asset.history = [
+      ...(asset.history || []),
+      {
+        revision: asset.revision,
+        at,
+        action: 'missing-bytes',
+        note: note || 'The IndexedDB bytes were missing; metadata was kept so the asset can be recovered or removed individually.',
+      },
+    ];
+    this.logAudit('asset.missing_bytes', `Asset “${asset.name}” has no IndexedDB bytes.`, { assetId: asset.id });
+    this.persist();
+    return asset;
+  }
+
+  async reconcileAssets({ recover = null } = {}) {
+    const at = isoNow(this.now());
+    const report = { checked: 0, repaired: [], missing: [], errors: [] };
+    let changed = false;
+    for (const asset of this.state.assets.slice()) {
+      report.checked += 1;
+      const key = asset.bytesKey || asset.id;
+      let bytes = null;
+      try {
+        bytes = await this.blobStore.get(key);
+      } catch (error) {
+        report.errors.push({ assetId: asset.id, message: `Could not read IndexedDB: ${error.message}` });
+        continue;
+      }
+      if (bytes && byteLength(bytes) > 0) {
+        if (asset.bytesMissing) {
+          delete asset.bytesMissing;
+          delete asset.missingSince;
+          asset.updatedAt = at;
+          changed = true;
+        }
+        continue;
+      }
+      let replacement = null;
+      if (typeof recover === 'function') {
+        try {
+          replacement = await recover(asset);
+        } catch (error) {
+          report.errors.push({ assetId: asset.id, message: error.message });
+        }
+      }
+      if (replacement?.bytes && byteLength(replacement.bytes) > 0) {
+        try {
+          await this.blobStore.put(key, replacement.bytes);
+        } catch (error) {
+          report.errors.push({ assetId: asset.id, message: `Could not restore bytes: ${error.message}` });
+          replacement = null;
+        }
+      }
+      if (replacement?.bytes && byteLength(replacement.bytes) > 0) {
+        const replacesDifferentBytes = Boolean(replacement.hash && asset.hash && replacement.hash !== asset.hash);
+        if (replacesDifferentBytes) asset.revision = safeNumber(asset.revision) + 1;
+        asset.sizeBytes = byteLength(replacement.bytes);
+        if (replacement.hash !== undefined) asset.hash = replacement.hash;
+        if (replacement.stats !== undefined) asset.stats = replacement.stats;
+        if (replacement.validation !== undefined) asset.validation = replacement.validation;
+        if (replacement.format) asset.format = replacement.format;
+        delete asset.bytesMissing;
+        delete asset.missingSince;
+        asset.recoveredAt = at;
+        asset.updatedAt = at;
+        asset.history = [
+          ...(asset.history || []),
+          {
+            revision: asset.revision,
+            at,
+            action: 'recovered',
+            note: replacement.note || 'Missing IndexedDB bytes were rebuilt from the asset recipe.',
+          },
+        ];
+        this.logAudit('asset.recovered', `Asset “${asset.name}” was rebuilt after its IndexedDB bytes were missing.`, {
+          assetId: asset.id,
+          sizeBytes: asset.sizeBytes,
+        });
+        report.repaired.push(asset.id);
+        changed = true;
+        continue;
+      }
+      if (!asset.bytesMissing) {
+        asset.bytesMissing = true;
+        asset.missingSince = at;
+        asset.history = [
+          ...(asset.history || []),
+          {
+            revision: asset.revision,
+            at,
+            action: 'missing-bytes',
+            note: 'The IndexedDB bytes were missing and no recovery recipe was available. Metadata was kept; re-import or remove only this asset.',
+          },
+        ];
+        this.logAudit('asset.missing_bytes', `Asset “${asset.name}” has no IndexedDB bytes.`, { assetId: asset.id });
+        changed = true;
+      }
+      report.missing.push(asset.id);
+    }
+    if (changed) this.persist();
+    return report;
+  }
+
   appendLedgerEntry({ kind, amount, description = '', jobId = null, idempotencyKey = '', meta = null }) {
     if (idempotencyKey) {
       const duplicate = this.state.ledger.find((entry) => entry.idempotencyKey === idempotencyKey);

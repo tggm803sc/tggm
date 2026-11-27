@@ -34,6 +34,7 @@ import {
   inspectObject,
   summarizeValidation,
 } from './validate.js';
+import { authoredRoot, captureRestPose, createRestPoseExportRoot } from './pose.js';
 import {
   MECHANICS,
   createGameManifest,
@@ -587,6 +588,7 @@ function miniAssetCard(asset) {
     el('div', { class: 'mini-meta' },
       el('strong', { text: asset.name }),
       el('span', { text: `${assetFormatLabel(asset.format)} · ${asset.stats?.triangles?.toLocaleString?.() || 0} tris` }),
+      asset.bytesMissing ? el('span', { class: 'badge unavailable', text: 'MISSING BYTES' }) : null,
     ),
   );
 }
@@ -839,6 +841,13 @@ function buildInspectorInspect(asset) {
   const warnings = validation.warnings || [];
   const issues = validation.issues || [];
   return el('div', { class: 'inspector-body' },
+    asset.bytesMissing ? el('div', { class: 'warn-box', style: { marginBottom: '10px' } },
+      el('strong', { text: 'IndexedDB bytes are missing' }),
+      el('span', { text: ' The metadata is retained. Recover by regenerating the local recipe on reload, re-import the original file, or remove only this asset. A workspace reset is not required.' }),
+      el('div', { class: 'row tight', style: { marginTop: '8px' } },
+        button('Remove this asset', { size: 'sm', variant: 'danger', onClick: () => deleteAsset(asset) }),
+      ),
+    ) : null,
     el('div', { class: 'stat-grid' },
       statTile('Triangles', Number(stats.triangles || 0).toLocaleString()),
       statTile('Vertices', Number(stats.vertices || 0).toLocaleString()),
@@ -1151,12 +1160,24 @@ async function loadForgeAsset(asset) {
 
 async function parseStoredAsset(asset) {
   const bytes = await store.readAssetBytes(asset.id);
-  if (!bytes) throw new Error('The stored bytes are missing from IndexedDB.');
+  if (!bytes) {
+    await store.markAssetMissing(asset.id);
+    throw new Error('The IndexedDB bytes are missing. The metadata was kept so you can recover or remove only this asset.');
+  }
   const loader = new GLTFLoader();
   const parsed = asset.format === 'gltf'
     ? await loader.parseAsync(new TextDecoder().decode(bytes), '')
     : await loader.parseAsync(bytes.slice(0), '');
-  return { root: parsed.scene, clips: parsed.animations || [], parsed };
+  // GLTFLoader wraps a single scene root in an AuxScene Group. Exporting that
+  // wrapper adds one node on every round trip and changes the hash; use the
+  // authored root directly when the scene has exactly one root node.
+  const root = authoredRoot(parsed.scene);
+  return {
+    root,
+    clips: parsed.animations || [],
+    parsed,
+    restPose: captureRestPose(root),
+  };
 }
 
 /* ------------------------------------------------------------------------- */
@@ -1190,7 +1211,10 @@ async function exportCurrentAsset({ download = true, saveRevision = false } = {}
   state.busy = true;
   toast('Exporting and reopening the file…', 'info', 4500);
   try {
-    const result = await exportAndValidate(scene.root, scene.clips, {
+    const exportRoot = scene.restPose
+      ? createRestPoseExportRoot(scene.root, scene.restPose)
+      : scene.root;
+    const result = await exportAndValidate(exportRoot, scene.clips, {
       format: state.exportFormat,
       name: asset.name,
     });
@@ -1224,8 +1248,10 @@ async function exportCurrentAsset({ download = true, saveRevision = false } = {}
       const file = assetFile(asset, result.format);
       downloadData(result.bytes, file.filename, file.mime);
     }
+    return result;
   } catch (error) {
     toast(`Export failed: ${error.message}`, 'error', 8000);
+    return null;
   } finally {
     state.busy = false;
   }
@@ -1460,7 +1486,7 @@ async function runGenerationJob(job) {
       });
     }
     store.updateJobProgress(job.id, 0.48, 'Mesh and PBR material built; exporting…');
-    const exported = await exportAndValidate(built.root, built.clips, { format: 'glb', name: built.name });
+    const exported = await exportAndValidate(createRestPoseExportRoot(built.root, null), built.clips, { format: 'glb', name: built.name });
     const hash = exported.hash;
     const asset = await store.addAsset({
       id: newId(built.template || 'asset'),
@@ -1480,6 +1506,8 @@ async function runGenerationJob(job) {
         source: built.source?.name || 'TGG Local Procedural',
         model: built.provider,
         prompt: built.prompt || job.prompt,
+        templateId: built.template || job.templateId,
+        seed: job.seed,
         generatedAt: new Date().toISOString(),
         owner: store.state.user.id,
       },
@@ -2634,12 +2662,55 @@ function buildSettings() {
 /* Local public API and bootstrap                                            */
 /* ------------------------------------------------------------------------- */
 
+async function recoverMissingAsset(asset) {
+  const provenance = asset.provenance || {};
+  if (asset.provider !== 'tgg-local-procedural') return null;
+  const templateId = provenance.templateId || asset.template;
+  const seed = Number(provenance.seed);
+  if (!templateId || !Number.isFinite(seed)) return null;
+  const built = generateProceduralAsset({
+    templateId,
+    prompt: provenance.prompt || asset.name,
+    seed,
+  });
+  const exported = await exportAndValidate(createRestPoseExportRoot(built.root, null), built.clips, {
+    format: 'glb',
+    name: asset.name,
+  });
+  return {
+    bytes: exported.bytes,
+    hash: exported.hash,
+    stats: exported.stats,
+    validation: exported.validation,
+    format: 'glb',
+    note: `Rebuilt the deterministic ${templateId} source from seed ${seed} after the IndexedDB bytes were missing. Any WebGL-only edits that were not captured in the recipe are not restored.`,
+  };
+}
+
+async function bootstrap() {
+  root.innerHTML = '<div class="view"><div class="info-box">Checking local asset metadata against IndexedDB…</div></div>';
+  let report = null;
+  try {
+    report = await store.reconcileAssets({ recover: recoverMissingAsset });
+  } catch (error) {
+    console.warn('Forge asset reconciliation could not run.', error);
+  }
+  render();
+  if (report?.repaired?.length) {
+    toast(`Recovered ${report.repaired.length} missing asset${report.repaired.length === 1 ? '' : 's'} from the saved local recipe.`, 'success', 8000);
+  }
+  if (report?.missing?.length) {
+    toast(`${report.missing.length} asset${report.missing.length === 1 ? '' : 's'} lost IndexedDB bytes and could not be rebuilt. Metadata is retained; re-import or remove only that asset.`, 'error', 10000);
+  }
+}
+
 window.TGGForge = {
   version: FORGE_VERSION,
   store,
   state,
   navigate,
   render,
+  reconcile: () => store.reconcileAssets({ recover: recoverMissingAsset }),
   async generate(options = {}) {
     const job = store.createJob({
       type: 'generate',
@@ -2670,4 +2741,4 @@ window.addEventListener('popstate', () => {
   render();
 });
 
-render();
+bootstrap();
