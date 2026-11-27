@@ -15,7 +15,7 @@ npm install
 npm run dev          # http://localhost:5173
 npm run build        # production bundle in dist/
 npm run preview      # serve the production build at http://localhost:3000
-npm test             # 1019 regression checks across the studios, agency, registry, consent, identity library and TGG World
+npm test             # 1020 regression checks across the studios, agency, registry, consent, identity library and TGG World
 ```
 
 Requirements: a modern browser with WebGL 2. Camera, microphone and WebM recording support vary by browser. No backend is required.
@@ -107,17 +107,17 @@ The external camera fallback resolves the 2.2 wall pull-in: if the collision boo
 
 ## TGG World Vehicle Immersion 2.4 (cockpit, toe contact and mobile pass)
 
-The 2.3 increment was reviewed with fresh eyes and simplified first: unused camera stats, driving bone names, an unused chase pose and misleading debug timing fields were removed; animator telemetry was deduplicated; `resolveVehicleCamera` now returns one pose object; and the entire interior moved out of `meshes.js` into `src/world/game/van-cockpit.js`.
+The 2.3 increment was reviewed with fresh eyes and simplified first: unused camera stats, driving bone names, an unused chase pose and misleading debug timing fields were removed; animator telemetry was deduplicated; `resolveVehicleCamera` now returns one pose object; and the entire interior moved out of `meshes.js` into `src/world/game/van-cockpit.js`. A later close-out review removed the `debugVanParts`, `debugSetVanPartVisible` and `debugPick` hooks that had been added only to trace the grey dash surface, and replaced the toe reach sweep with an exact triangle solve.
 
 The cockpit itself is rebuilt: a sculpted dash with printed canvas gauge faces, centre stack and vents, HVAC panel, detailed wheel and first-person hands, seats and seatbelts, door cards, headliner, visors, rear-view mirror, dome light, floor mats and pedals with exposed contact anchors. The cab footwell is now a real cut in the lower body, sealed from the street by a firewall, floor pan and kick panels. A shallow dash lip replaces the deep top pad that used to fill the lower cockpit view with a pale shelf, and the glass is clear enough to read the dash through it.
 
-Leg contact is measured at the **toe**, not the ankle. The licensed Casual Man's `LeftToeBase`/`RightToeBase` joints are solved directly to the pedal-face contact anchors, so the ankle stays behind the pad. Measured idle gaps are **1 mm left and 12 mm right**; the right toe closes to 7 mm at full throttle, and the left toe reaches **0 mm** on the brake. A blended entry pose reports no contact, and no bone is scaled. The toe tests assert a gap under 10 mm, the ankle behind the pedal, and the no-scaling rule.
+Leg contact is measured at the **toe**, not the ankle. The licensed Casual Man's `LeftToeBase`/`RightToeBase` joints are solved directly to the pedal-face contact anchors, so the ankle stays behind the pad. The reach is solved as a rigid triangle (hip-knee-toe) instead of a fixed-pass sweep, which closes the near-extension stall that left the right toe 12 mm short in the first 2.4 run. Measured gaps are now **0 mm on both toes while idle, accelerating and braking**; a blended entry pose reports no contact, and no bone is scaled. The toe tests assert a gap under 10 mm, the ankle behind the pedal, and the no-scaling rule, and a near-extension case covers the old stall.
 
-**Mobile pass:** the existing touch controls were exercised in Chromium at a 390x844 CSS viewport with touch emulation (not a physical phone). A 46 px joystick drag moved the player 2.45 m; ACT entered the van; CAM cycled chase → driver → cockpit; the joystick drove at 16 km/h with the right toe at 7 mm; and holding BRAKE produced 0.99 brake, 0 km/h, the stopping state and 0 mm left-toe contact. The 844x390 landscape layout also fits, and the minimap is now hidden on short screens so it no longer sits under the joystick. Portrait cockpit framing remains tight at the 72-degree FOV, so landscape is the usable driving orientation.
+**Mobile pass:** the existing touch controls were exercised in Chromium at a 390x844 CSS viewport with touch emulation (not a physical phone). A 46 px joystick drag moved the player 2.45 m; ACT entered the van; CAM cycled chase → driver → cockpit; the joystick drove at 16 km/h with the right toe at 7 mm; and holding BRAKE produced 0.99 brake, 0 km/h, the stopping state and 0 mm left-toe contact. The 844x390 landscape layout was re-measured after the fix: no overflow, no control outside the viewport, the minimap is `display: none`, and in the cockpit the CAM button sits clear of BRAKE and ACT. Fresh screenshots are `vehicle24-mobile-landscape-fixed.png`, `vehicle24-mobile-landscape-cockpit.png` and `vehicle24-mobile-portrait-fixed.png`. Portrait cockpit framing remains tight at the 72-degree FOV, so landscape is the usable driving orientation.
 
-**Evidence:** `docs/acceptance/TGG-WORLD-VEHICLE-2.4-2026-11-27.json` records the cockpit architecture, toe measurements, driving states, mobile touch trace, console/network result, 1019-test run, build and limitations. Final screenshots are under `artifacts/2026/vehicle24-*`.
+**Evidence:** `docs/acceptance/TGG-WORLD-VEHICLE-2.4-2026-11-27.json` records the cockpit architecture, toe measurements and thresholds, driving states, mobile touch trace and layout re-check, console/network result, 1020-test run, build and limitations. Final screenshots are under `artifacts/2026/vehicle24-*`.
 
-**Honest limits:** no authored driving clips; the cockpit is still stylized primitives with canvas gauges; mirrors use a static environment cube; the mobile evidence is touch emulation, not hardware; the right toe keeps a 12 mm idle residual; and the minimap CSS fix was not re-screenshotted after the preview tab stalled. No fuel, gearbox or engine system was added.
+**Honest limits:** no authored driving clips; the cockpit is still stylized primitives with canvas gauges; mirrors use a static environment cube; the mobile evidence is touch emulation, not hardware; the layout close-out was a viewport check rather than a new touch-event run; Android hardware remains uncertified; and portrait cockpit framing stays tight at 72 degrees. No fuel, gearbox or engine system was added.
 
 ## Scanning tips
 

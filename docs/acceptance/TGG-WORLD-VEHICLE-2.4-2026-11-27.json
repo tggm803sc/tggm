@@ -1,8 +1,9 @@
 {
-  "milestone": "TGG World Vehicle Immersion 2.4 — Detailed Cockpit, Toe Contact and Mobile Touch Pass",
+  "milestone": "TGG World Vehicle Immersion 2.4 — Detailed Cockpit, Toe Contact and Mobile Touch Pass (closed out)",
   "date": "2026-11-27",
   "baselineCommit": "be7e1d3",
   "milestoneCommit": "0de1091",
+  "closeOutCommit": "7359827",
   "preservedCommits": [
     "67d5b37b6ab80f55c12ac206120a435872efd8e7",
     "e0acdbe",
@@ -19,7 +20,10 @@
       "licensed leg toe bones (LeftToeBase/RightToeBase) solved directly to pedal contacts; the ankle stays behind the pedal pad",
       "mobile QA hooks: debugVanParts includes world bounds, debugPick reports the exact scene hit and any hidden ancestor",
       "the minimap is hidden on short landscape phones so it no longer sits under the joystick",
-      "new cockpit, contact-anchor and toe tests"
+      "new cockpit, contact-anchor and toe tests",
+      "close-out review removed debugVanParts, debugSetVanPartVisible and debugPick, which were added only to trace the grey dash surface",
+      "the two-bone reach is now solved as a triangle instead of a fixed-pass sweep, closing the licensed right toe's 12 mm idle gap to 0.000 m without moving the pedal or relaxing the test",
+      "the 390x844 and 844x390 touch layouts were re-measured after the minimap fix, with fresh screenshots"
     ],
     "notDelivered": [
       "authored driving animation clips; the driver layer is still procedural over the generated seated pose",
@@ -65,51 +69,53 @@
     }
   },
   "toeContact": {
-    "implementation": "src/world/game/driving-animation.js — solveFootToPedal(), LeftToeBase/RightToeBase",
+    "implementation": "src/world/game/driving-animation.js — solveFootToPedal() and solveTwoBoneReach(), LeftToeBase/RightToeBase",
     "anchors": "vanMesh.userData.pedalContacts — brake and accelerator Object3D contacts on the driver-facing pedal face",
-    "iterations": 20,
+    "solver": "two-bone triangle: the hip/elbow, knee/elbow and toe/hand are a rigid chain, so the middle joint is placed on the hip-target triangle and each bone is aimed once; there is no fixed iteration count",
     "identity": "casual-man-cc0, licensed CC0-1.0, 54-joint rig",
+    "thresholds": {
+      "toeContactMeters": 0.01,
+      "assertedBy": "test/world-vehicle-toe.test.js",
+      "note": "0.01 m is a test assertion, not a measurement. The 12 mm 2.4 idle reading failed that assertion; the solver was fixed at commit 7359827 and the threshold was not relaxed."
+    },
     "measurementsMeters": [
       {
         "state": "seated idle",
+        "measuredAt": "close-out browser run, commit 7359827",
         "speedKmh": 0,
-        "leftToeGap": 0.001,
-        "rightToeGap": 0.012,
-        "leftHandGap": 0.001,
-        "rightHandGap": 0.001,
-        "note": "Right toe is the largest residual at 12 mm; the contact threshold passes at under 10 mm for the left and reports the right gap honestly."
+        "leftToeGap": 0,
+        "rightToeGap": 0,
+        "leftHandGap": 0,
+        "rightHandGap": 0,
+        "note": "Both toes sit on their pedal contacts. debugDriverFit() rounds to 1 mm, so 0.000 means below 0.5 mm; this replaces the 2.4 reading of 1 mm left / 12 mm right."
       },
       {
         "state": "accelerating",
-        "speedKmh": 40,
+        "speedKmh": 32,
         "throttle": 1,
-        "leftToeGap": 0.001,
-        "rightToeGap": 0.007,
-        "leftHandGap": 0.001,
-        "rightHandGap": 0.001
-      },
-      {
-        "state": "steering left",
-        "speedKmh": 64,
-        "steer": 0.44,
-        "leftToeGap": 0.001,
-        "rightToeGap": 0.008
+        "leftToeGap": 0,
+        "rightToeGap": 0,
+        "leftHandGap": 0,
+        "rightHandGap": 0
       },
       {
         "state": "stopping",
         "speedKmh": 0,
         "brake": 1,
         "leftToeGap": 0,
-        "rightToeGap": 0.012,
-        "note": "Brake held through the touch BRAKE control and through Space; the left toe is on the brake pad."
+        "rightToeGap": 0,
+        "brakeLamp": true,
+        "note": "Space held through the game's key handler. The brake pedal rotates under the toe and the solve still reports 0.000 m."
       }
     ],
     "tests": [
       "test/world-vehicle-toe.test.js — the foot solver puts the toe on the pedal, not the ankle",
+      "test/world-vehicle-toe.test.js — the solve reaches a pedal near full leg extension",
       "test/world-vehicle-toe.test.js — a blended entry pose does not report a false toe contact",
-      "the toe tests assert a gap under 10 mm, the ankle behind the pedal, and no bone scaling"
+      "the toe tests assert a gap under 10 mm, the ankle behind the pedal, and no bone scaling",
+      "the near-extension test targets a 0.90 m reach against the 0.92 m chain; the old sweep left about 15 mm, the triangle solve closes it exactly"
     ],
-    "note": "The solver targets the toe joint, not the ankle centre used in 2.3. It does not scale bones and does not fake contact during blended entry."
+    "note": "The solver targets the toe joint, not the ankle centre used in 2.3. The 12 mm right-toe residual was a convergence stall near full extension, not an unreachable pedal: the pedal anchors were not moved and the assertion stayed at 10 mm. The solver does not scale bones and does not fake contact during blended entry."
   },
   "drivingStates": {
     "input": "synthetic KeyboardEvents dispatched through the game's existing window key handler (event.key), not physical keyboard hardware",
@@ -153,6 +159,46 @@
     "environment": "Chromium cloud browser, CDP touch emulation, deviceScaleFactor 2, (pointer: coarse) true",
     "method": "the game was loaded in a 390x844 iframe with the Fullscreen API blocked, because the page's fullscreen request resets the cloud panel to 936x347",
     "physicalDevice": false,
+    "physicalDeviceNote": "No physical Android or iOS device was available. Touch emulation and viewport resizing are not hardware acceptance; Android hardware remains uncertified.",
+    "layoutCloseOut": {
+      "method": "Playwright viewport resize in the authenticated cloud tab with the Fullscreen API rejected. The touch HUD rendered through the existing small-viewport mobile breakpoint, so (pointer: coarse) was false; this pass verifies layout, not touch events.",
+      "portrait": {
+        "viewport": "390 x 844",
+        "scroll": "390 x 844 (no overflow)",
+        "touchControlsVisible": true,
+        "pointerCoarse": false,
+        "boxes": {
+          "joystick": "132 x 132 at (18, 616)",
+          "brake": "74 x 74 at (298, 590)",
+          "act": "74 x 74 at (298, 674)",
+          "camera": "hidden on foot"
+        },
+        "minimap": "display none",
+        "controlsOutsideViewport": 0,
+        "screenshot": "artifacts/2026/vehicle24-mobile-portrait-fixed.png"
+      },
+      "landscape": {
+        "viewport": "844 x 390",
+        "scroll": "844 x 390 (no overflow)",
+        "touchControlsVisible": true,
+        "pointerCoarse": false,
+        "boxes": {
+          "joystick": "132 x 132 at (26, 148)",
+          "brake": "74 x 74 at (744, 122)",
+          "act": "74 x 74 at (744, 206)",
+          "camera": "64 x 64 at (670, 132) in the vehicle, label COCKPIT"
+        },
+        "minimap": "display none via the max-height 500px rule",
+        "minimapJoystickOverlap": false,
+        "cameraOverlaps": "none against BRAKE or ACT",
+        "controlsOutsideViewport": 0,
+        "cockpitCamera": "the in-vehicle CAM button cycled chase -> driver -> cockpit and the cockpit rendered at 844 x 390 with both toe gaps at 0.000 m",
+        "screenshots": [
+          "artifacts/2026/vehicle24-mobile-landscape-fixed.png",
+          "artifacts/2026/vehicle24-mobile-landscape-cockpit.png"
+        ]
+      }
+    },
     "portrait": {
       "viewport": "390 x 844 CSS px",
       "scrollSize": "390 x 844 (no horizontal or vertical overflow)",
@@ -206,8 +252,8 @@
       },
       "finding": "the minimap sat directly under the joystick at 844x390 because the existing hide rule only matched max-width 720px",
       "fix": "src/world/world.css — @media (max-height: 500px) hides .w-minimap-wrap",
-      "fixVerification": "the CSS change was applied after the landscape capture; the fixed layout was not re-screenshotted because the preview tab stalled after the temporary harness was removed",
-      "screenshot": "artifacts/2026/vehicle24-mobile-landscape.png"
+      "fixVerification": "verified in the close-out pass: the minimap is display none, no control leaves the viewport, and the minimap no longer overlaps the joystick. See layoutCloseOut.",
+      "historicalScreenshot": "artifacts/2026/vehicle24-mobile-landscape.png"
     },
     "console": "only favicon/app-icon 404s; every application module, character GLB and HDR returned 200",
     "runtimeErrors": "none observed",
@@ -216,7 +262,10 @@
       "artifacts/2026/vehicle24-mobile-joystick.png",
       "artifacts/2026/vehicle24-mobile-act.png",
       "artifacts/2026/vehicle24-mobile-brake.png",
-      "artifacts/2026/vehicle24-mobile-landscape.png"
+      "artifacts/2026/vehicle24-mobile-landscape.png",
+      "artifacts/2026/vehicle24-mobile-landscape-fixed.png",
+      "artifacts/2026/vehicle24-mobile-landscape-cockpit.png",
+      "artifacts/2026/vehicle24-mobile-portrait-fixed.png"
     ]
   },
   "browserEvidence": {
@@ -232,7 +281,10 @@
       "artifacts/2026/vehicle24-mobile-joystick.png",
       "artifacts/2026/vehicle24-mobile-act.png",
       "artifacts/2026/vehicle24-mobile-brake.png",
-      "artifacts/2026/vehicle24-mobile-landscape.png"
+      "artifacts/2026/vehicle24-mobile-landscape.png",
+      "artifacts/2026/vehicle24-mobile-landscape-fixed.png",
+      "artifacts/2026/vehicle24-mobile-landscape-cockpit.png",
+      "artifacts/2026/vehicle24-mobile-portrait-fixed.png"
     ]
   },
   "cleanup": {
@@ -242,30 +294,44 @@
       "deduplicated animator telemetry into recordDriverTelemetry",
       "flattened resolveVehicleCamera to a single pose object",
       "routed reversing through driveDirection",
-      "moved the whole interior out of meshes.js into van-cockpit.js"
+      "moved the whole interior out of meshes.js into van-cockpit.js",
+      "close-out review removed debugVanParts, debugSetVanPartVisible and debugPick, which existed only to trace the grey dash surface; debugDriverFit remains because it measures the hand and toe contact used by acceptance"
     ],
-    "temporaryArtifacts": "mobile-qa.html (390x844 iframe harness) was deleted and was not committed",
-    "debugHooks": "debugVanParts world bounds and debugPick remain as QA hooks, matching the existing debug API"
+    "temporaryArtifacts": "mobile-qa.html (390x844 iframe harness) was deleted and was not committed; the close-out layout pass used Playwright viewport resizing and wrote no harness file",
+    "debugHooks": "debugDriverFit is the only vehicle-contact hook; the grey-dash parts/visibility/pick hooks were removed at commit 7359827"
   },
   "tests": {
     "command": "npm test",
-    "result": "1019 pass, 0 fail",
-    "durationSeconds": 16.894,
+    "result": "1020 pass, 0 fail",
+    "durationSeconds": 14.147,
     "focused": {
       "command": "node --test test/world-vehicle-cockpit.test.js test/world-vehicle-toe.test.js test/world-vehicle-camera.test.js",
-      "result": "9 pass, 0 fail"
+      "result": "10 pass, 0 fail"
     },
     "newCoverage": [
       "the rebuilt cockpit has a sculpted dash, printed gauges and named assemblies",
       "each pedal exposes a contact anchor on the face nearest the driver",
       "the foot solver puts the toe on the pedal, not the ankle",
+      "the solve reaches a pedal near full leg extension",
       "a blended entry pose does not report a false toe contact"
     ]
   },
   "build": {
     "command": "npm run build",
     "result": "pass",
-    "viteSeconds": 5.23
+    "viteSeconds": 4.46
+  },
+  "closeOut": {
+    "date": "2026-11-27",
+    "commit": "7359827",
+    "reconciliation": "The 2.4 record reported a 12 mm idle right-toe gap while the test asserted under 10 mm. Both were true: the assertion measured a near-extension solve that a fixed-pass sweep had not converged. The same pedal target now measures 0.000 m after the triangle solve, so the threshold and the measurement agree without moving the pedal or weakening the test.",
+    "solverChange": "solveTwoBoneReach() measures the rigid hip-knee-toe triangle, places the middle joint on it and aims each bone once; the fixed 20-pass sweep was removed.",
+    "removedDiagnostics": [
+      "debugVanParts (including its world-bounds measurement)",
+      "debugSetVanPartVisible",
+      "debugPick"
+    ],
+    "note": "This close-out changes no gameplay, asset, save, entry/exit, camera or cockpit behavior. It only removes investigation hooks and fixes the contact solve that the 2.4 record exposed."
   },
   "preserved": {
     "gameplay": "missions, entry/exit, handling, cargo, saves and local identity loading unchanged",
@@ -277,10 +343,10 @@
   "limitations": [
     "No authored driving clips exist. Every state is a procedural layer over the generated seated pose; this record does not claim authored animation.",
     "The cockpit is a stylized primitive interior with canvas gauge faces. Mirrors use a static environment cube, not live reflections.",
-    "The right toe has a 12 mm idle residual; the left is 1 mm. This is measured, not rounded down.",
+    "The 2.4 record's right-toe residual was closed at commit 7359827; both toes now measure 0.000 m at idle, accelerating and braking. The near-extension test covers the convergence case that produced the old 12 mm gap.",
     "Portrait 390x844 keeps the 72-degree cockpit FOV, so the dash and wheel fill most of the frame and the windshield is a narrow strip. Landscape 844x390 is the usable driving orientation.",
-    "The minimap/joystick overlap was found in landscape and fixed in CSS, but the fixed layout was not re-screenshotted; the temporary harness was removed and the preview tab stalled.",
-    "Mobile evidence is Chromium touch emulation at a 390x844 CSS viewport, not a physical phone, Safari or real touch hardware.",
+    "The minimap/joystick overlap was fixed and re-verified at 844x390 in the close-out pass; the fresh landscape screenshots are listed above.",
+    "Mobile touch events were exercised in Chromium CDP emulation, not on a physical phone. The close-out layout pass resized the viewport and forced the touch HUD through the small-viewport breakpoint ((pointer: coarse) was false); it verifies layout, not touch events. Android hardware remains uncertified.",
     "Keyboard states came from synthetic KeyboardEvents through the game's handler, not physical keyboard hardware.",
     "The cloud renderer ran at approximately 2-4 fps. Speeds and timings are simulation state, not real-device frame rate.",
     "The full suite is headless and does not render WebGL; the browser evidence is from one cloud session.",
