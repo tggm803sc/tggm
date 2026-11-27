@@ -360,6 +360,17 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   }
 
   /**
+   * The body root's seated height. The vehicle owns the fit: the sedan drops
+   * the whole body to clear its low roof, while the tall van keeps the authored
+   * 2.4 height. Seat.y remains the seat's logical anchor for doors, cameras and
+   * exits; only the body transform moves.
+   */
+  function seatedBodyY(seat) {
+    const fitY = Number(currentVehicleConfig().seatFit?.bodyY) || 0;
+    return Number(seat?.y ?? 0) + fitY;
+  }
+
+  /**
    * Pick the seat nearest the player's standing position in vehicle space.
    * Walking to a rear door offers the rear seat, walking to the passenger side
    * offers that seat, and the driver's door stays the common default. This adds
@@ -399,9 +410,10 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   function seatPlayerInVan(seatId = 'driver') {
     if (!playerMesh || !vanMesh) return false;
     const seat = seatFor(seatId) || seatFor('driver') || currentDriverSeat();
+    const fitY = seatedBodyY(seat);
     playerSeatId = seat.id || 'driver';
     vanMesh.add(playerMesh);
-    playerMesh.position.set(seat.x, seat.y, seat.z);
+    playerMesh.position.set(seat.x, fitY, seat.z);
     playerMesh.rotation.set(0, 0, 0);
     playerSeated = true;
     // Only the driver gets the driving layer and the state machine. A rear
@@ -2783,6 +2795,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     const config = currentVehicleConfig();
     const seat = seatFor(playerSeatId) || currentDriverSeat();
     const side = seatSide(seat);
+    const fitY = seatedBodyY(seat);
     seatEntry = {
       elapsed: 0,
       duration: config.entry.duration,
@@ -2791,7 +2804,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       from: { x: side * Math.abs(config.entry.fromX), y: seat.y, z: seat.z },
       to: {
         x: seat.x,
-        y: seat.y,
+        y: fitY,
         z: seat.z + (playerSeatId === 'driver' ? config.driverLean : 0),
       },
     };
@@ -3850,6 +3863,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         entering: !!seatEntry,
         exiting: !!seatExit,
         bodyParent: playerMesh?.parent?.name || null,
+        bodyY: Number(playerMesh?.position.y.toFixed(3)),
         heading: Number(player.heading.toFixed(3)),
         player: { x: Number(player.x.toFixed(2)), z: Number(player.z.toFixed(2)) },
         van: {

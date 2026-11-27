@@ -134,6 +134,11 @@ export const VEHICLE_CONFIGS = Object.freeze({
     ]),
     driverSeat: Object.freeze({ x: -0.38, y: 0.1, z: 0.26 }),
     driverLean: 0.02,
+    // The authored sit clip keeps the standing hip height, which puts a 1.8 m
+    // body's head at ~1.89 m. The sedan's roof underside is 1.365 m, so the
+    // whole body root moves down inside this vehicle. This is a seat fit, not a
+    // bone scale; the van keeps its own (zero) offset and 2.4 calibration.
+    seatFit: Object.freeze({ bodyY: -0.54 }),
     entry: Object.freeze({ fromX: -1.85, duration: 0.4 }),
     exit: Object.freeze({ x: -2.15, duration: 0.36 }),
     collision: Object.freeze({ radius: 1.18 }),
