@@ -84,6 +84,8 @@ export function createHeadlessSession({ dom, save, callbacks = {}, answers = [],
     stopAmbience() {},
     startEngine() {},
     stopEngine() {},
+    engineSpeed() {},
+    cargoLatch() {},
     door() {},
     success() {},
     fail() {},
@@ -95,15 +97,16 @@ export function createHeadlessSession({ dom, save, callbacks = {}, answers = [],
   // so a test can read the panel the player would be looking at.
   const container = dom.createElement('div');
   hud.overlayRoot = container;
+  const engine = stubEngine(dom, { profile: displayProfile });
   const session = createSession({
     container,
     hud,
     audio,
     save,
     displayProfile,
-    engine: stubEngine(dom, { profile: displayProfile }),
+    engine,
     callbacks,
   });
   const live = () => [...saves].reverse().find(Boolean) ?? save;
-  return { session, hud, audio, container, toasts, tutorials, prompts, saves, dialogues, live };
+  return { session, hud, audio, engine, container, toasts, tutorials, prompts, saves, dialogues, live };
 }

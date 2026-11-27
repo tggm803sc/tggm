@@ -29,7 +29,7 @@ export const PLAYER_IDENTITY = Object.freeze({
   bytes: 13051272,
   height: 1.8,
   nativeScale: true,
-  rig: Object.freeze({ joints: 54, clips: 5, root: 'Armature' }),
+  rig: Object.freeze({ joints: 54, clips: 6, root: 'Armature' }),
   authoredClips: Object.freeze(['walk', 'run']),
   clipRoles: Object.freeze({
     idle: 'idle',
@@ -37,6 +37,7 @@ export const PLAYER_IDENTITY = Object.freeze({
     walk: 'walk',
     jog: 'run',
     perform: 'perform',
+    sit: 'sit',
   }),
   features: Object.freeze({
     skinned: true,
@@ -49,7 +50,7 @@ export const PLAYER_IDENTITY = Object.freeze({
   gaps: Object.freeze([
     'stylised AI-assisted base mesh — not a scan and not photoreal',
     'no facial blendshapes or lip sync',
-    'only walk and run are authored; idle, talk and perform are generated from the rig',
+    'only walk and run are authored; idle, talk, perform and sit are generated from the rig',
     'no authored LOD mesh; mobile profiles carry the full 244k triangles',
   ]),
 });
@@ -73,7 +74,7 @@ let cached = null;
  * The asset ships walk and run only. The first frame of the walk is a natural
  * grounded stance (arms down, feet planted), so every generated clip starts
  * from that sampled pose and adds small local rotations. The result is a
- * generated idle/talk/perform layer, not authored animation, and the root is
+ * generated idle/talk/perform/sit layer, not authored animation, and the root is
  * held constant so the player never drifts.
  */
 export function buildGeneratedClips(scene, authored = new Map()) {
@@ -162,6 +163,23 @@ export function buildGeneratedClips(scene, authored = new Map()) {
   ]);
   if (performRight) performOverrides.set(performRight.name, performRight);
   clips.set('perform', pose('perform', 4, performOverrides));
+
+  // Seated in the cargo van: thighs forward, knees down, hands resting at the
+  // hips. This is a generated pose over the authored rig, not an authored clip.
+  const sitTimes = [0, 1];
+  const sitOverrides = new Map();
+  const heldQuat = (name, delta) => {
+    const track = animatedQuat(name, sitTimes, [delta, delta]);
+    if (track) sitOverrides.set(track.name, track);
+  };
+  heldQuat('LeftUpLeg.quaternion', [-1.42, 0, 0]);
+  heldQuat('RightUpLeg.quaternion', [-1.42, 0, 0]);
+  heldQuat('LeftLeg.quaternion', [1.25, 0, 0]);
+  heldQuat('RightLeg.quaternion', [1.25, 0, 0]);
+  heldQuat('LeftFoot.quaternion', [0.45, 0, 0]);
+  heldQuat('RightFoot.quaternion', [0.45, 0, 0]);
+  heldQuat('Spine01.quaternion', [0.06, 0, 0]);
+  clips.set('sit', pose('sit', 1, sitOverrides));
   return clips;
 }
 

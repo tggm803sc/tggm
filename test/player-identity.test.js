@@ -96,7 +96,7 @@ test('the identity loads once and exposes authored plus generated clips', async 
   assert.equal(resource.id, PLAYER_IDENTITY.id);
   assert.equal(resource.roleClip('walk'), walk);
   assert.equal(resource.roleClip('jog'), run);
-  for (const role of ['idle', 'talk', 'perform']) {
+  for (const role of ['idle', 'talk', 'perform', 'sit']) {
     const clip = resource.roleClip(role);
     assert.ok(clip, `${role} must be generated from the walk pose`);
     assert.ok(clip.tracks.length > 0);
@@ -105,6 +105,7 @@ test('the identity loads once and exposes authored plus generated clips', async 
   assert.equal(resource.clipNames().includes('idle'), true);
   assert.equal(resource.clipNames().includes('talk'), true);
   assert.equal(resource.clipNames().includes('perform'), true);
+  assert.equal(resource.clipNames().includes('sit'), true);
   // A second call is the cached resource, not another download.
   const second = await loadPlayerIdentity();
   assert.equal(second, resource);

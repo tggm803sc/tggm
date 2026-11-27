@@ -82,7 +82,7 @@ credits screen before shipping.
   The downloaded licence and manifest are kept beside it as `LICENSE.txt` and `manifest.json`.
 - Contents: one clothed 1.80 m character (bomber jacket, sweater, jeans, sneakers), 167,662 vertices / 244,259 triangles,
   54-joint Mixamo-style armature, 1K base-colour, normal and metallic-roughness textures, authored `walk` and `run` clips.
-- Runtime additions: `idle`, `talk` and `perform` are generated in `src/world/game/player-identity.js` from the first
-  walk pose. They are not part of the downloaded asset.
+- Runtime additions: `idle`, `talk`, `perform` and `sit` are generated in `src/world/game/player-identity.js` from the first
+  walk pose. They are not part of the downloaded asset. `sit` is used while the body is parented to the cargo van.
 - Not photoreal: stylised proportions and an AI-assisted base mesh; no facial blendshapes or lip sync. The licence permits
   redistribution and modification; the runtime does not modify the shipped GLB.

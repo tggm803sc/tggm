@@ -15,7 +15,7 @@ npm install
 npm run dev          # http://localhost:5173
 npm run build        # production bundle in dist/
 npm run preview      # serve the production build at http://localhost:3000
-npm test             # 984 regression checks across the studios, agency, registry, consent, player identity and TGG World
+npm test             # 987 regression checks across the studios, agency, registry, consent, player identity and TGG World
 ```
 
 Requirements: a modern browser with WebGL 2. Camera, microphone and WebM recording support vary by browser. No backend is required.
@@ -69,9 +69,10 @@ The registry stores routing and enable/disable preferences only, never a credent
 The player is one licensed rigged human — **Casual Man** by Grab3D — in Avatar Studio, Midtown, The Neon Room, The Vault, the van and every interior.
 
 - **Asset:** `src/world/assets/characters/identity/casual-man-rigged.glb`, 1.80 m, 54-joint rig, 244k triangles, 1K base-colour/normal/metallic-roughness textures. The file is CC0 1.0; its origin is AI-assisted (Meshy base mesh, cleaned in Blender). The exact licence, origin and SHA-256 are in `src/world/assets/characters/identity/`.
-- **Authored and generated animation:** walk and run come from the file. Idle, talk and perform are generated from the first walk pose here, not claimed as authored clips.
+- **Authored and generated animation:** walk and run come from the file. Idle, talk, perform and sit are generated from the first walk pose here, not claimed as authored clips.
 - **Avatar Studio:** the licensed rig is the default body. Its face, hair and outfit are fixed, so those controls are disabled; **Studio 2026 fallback** switches to the editable procedural body and re-enables them. Height, build, name and animation stay editable in both modes.
-- **Fallback:** the procedural body is planted synchronously while the 13 MB identity streams in, and stays if the asset is missing or fails verification. A failed identity never leaves an empty street.
+- **Fallback:** the procedural body is planted synchronously while the 13 MB identity streams in, and stays if the asset is missing or fails verification. A failed identity never leaves an empty street; in the van its simple hip and knee pivots are bent into the same seat.
+- **Vehicle:** the licensed body is parented to the van while driving and plays the generated seated pose in the open driver-side cab. Exiting detaches it back to the kerb; scene swaps detach and dispose the old van.
 - **Evidence:** `identity.html` renders front, side and three-quarter views of the exact player asset (run `npm run dev`, then open `/identity.html`). Browser captures are under `artifacts/2026/identity-*.png`.
 
 Honest limits: the asset is stylised, not a photogrammetry scan and not photoreal. It has no facial blendshapes or lip sync. It does not add an authored LOD mesh, so mobile profiles carry the full 244k triangles; the cloud browser's software renderer is not a real-device performance measurement.

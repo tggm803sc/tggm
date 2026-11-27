@@ -93,23 +93,63 @@ export function objectiveRing(radius = 4) {
   return group;
 }
 
+/** Local anchor for the driver: the character origin sits at the van floor. */
+export const VAN_DRIVER_SEAT = Object.freeze({ x: -0.55, y: 0.14, z: 1.18 });
+
 export function makeVan() {
   const group = new THREE.Group();
   group.name = 'cargo-van';
   const paint = material('#e6e2d6', { roughness: 0.45, metalness: 0.25 });
   const dark = material('#191d24', { roughness: 0.6 });
-  const glass = new THREE.MeshStandardMaterial({ color: '#9fc3d6', roughness: 0.1, metalness: 0.6, transparent: true, opacity: 0.72 });
-  const body = box(2.3, 1.7, 4.9, paint, [0, 1.05, 0]);
-  group.add(body);
-  const cabin = box(2.25, 0.72, 1.5, paint, [0, 2.06, 1.5]);
-  group.add(cabin);
-  const windshield = box(2.1, 0.62, 0.08, glass, [0, 2.02, 2.26]);
+  const seatMat = material('#27231f', { roughness: 0.9 });
+  const glass = new THREE.MeshStandardMaterial({
+    color: '#9fc3d6',
+    roughness: 0.1,
+    metalness: 0.4,
+    transparent: true,
+    opacity: 0.2,
+    depthWrite: false,
+  });
+  const windshieldGlass = glass.clone();
+  windshieldGlass.opacity = 0.5;
+
+  // The cargo shell is solid; the cab is built from a floor, roof, pillars and
+  // thin glazing so a seated driver is actually visible inside it. A single
+  // solid box would hide the identity behind the van's paint.
+  const lower = box(2.3, 0.68, 4.9, paint, [0, 0.68, 0]);
+  const cargo = box(2.3, 1.15, 3.35, paint, [0, 1.67, -0.775]);
+  group.add(lower, cargo);
+  group.add(box(2.26, 0.14, 1.65, paint, [0, 2.2, 1.55]));
+  [-1.1, 1.1].forEach((x) => {
+    group.add(box(0.12, 1.02, 0.16, paint, [x, 1.66, 2.24]));
+    group.add(box(0.12, 1.02, 0.16, paint, [x, 1.66, 0.94]));
+  });
+  const windshield = box(2.02, 0.86, 0.06, windshieldGlass, [0, 1.64, 2.29]);
   windshield.rotation.x = -0.12;
   group.add(windshield);
-  const sideWindowL = box(0.06, 0.5, 1.1, glass, [1.14, 2.04, 1.5]);
-  const sideWindowR = sideWindowL.clone();
-  sideWindowR.position.x = -1.14;
-  group.add(sideWindowL, sideWindowR);
+  [-1.1, 1.1].forEach((x) => {
+    group.add(box(0.035, 0.9, 1.16, glass, [x, 1.67, 1.58]));
+    group.add(box(0.1, 0.06, 1.3, dark, [x, 1.12, 1.58]));
+    group.add(box(0.12, 0.04, 0.3, dark, [x * 1.02, 1.32, 1.02]));
+  });
+  group.add(box(1.95, 0.22, 0.42, dark, [0, 1.12, 2.02]));
+  const steering = new THREE.Mesh(new THREE.TorusGeometry(0.17, 0.03, 10, 24), dark);
+  steering.position.set(-0.55, 1.34, 1.83);
+  steering.rotation.x = -0.25;
+  group.add(steering);
+  const column = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.4, 10), dark);
+  column.rotation.x = Math.PI / 2 - 0.25;
+  column.position.set(-0.55, 1.27, 1.98);
+  group.add(column);
+  [-0.55, 0.55].forEach((x) => {
+    group.add(box(0.56, 0.14, 0.56, seatMat, [x, 1.02, 1.18]));
+    group.add(box(0.56, 0.62, 0.12, seatMat, [x, 1.34, 0.93]));
+  });
+  [-1.25, 1.25].forEach((x) => {
+    group.add(box(0.18, 0.2, 0.08, dark, [x, 1.62, 2.06]));
+    group.add(box(0.18, 0.04, 0.04, dark, [x * 0.96, 1.62, 2.14]));
+  });
+
   const bumper = box(2.4, 0.32, 0.32, dark, [0, 0.52, 2.5]);
   group.add(bumper);
   const rearBumper = box(2.4, 0.3, 0.3, dark, [0, 0.55, -2.48]);
@@ -153,7 +193,8 @@ export function makeVan() {
   decal.position.set(0, 1.27, -2.47);
   decal.rotation.y = Math.PI;
   group.add(decal);
-  group.userData.body = body;
+  group.userData.body = cargo;
+  group.userData.driverSeat = VAN_DRIVER_SEAT;
   group.userData.paint = paint;
   return group;
 }

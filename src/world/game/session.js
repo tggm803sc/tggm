@@ -41,7 +41,7 @@ import {
   venueJobs,
 } from '../phone.js';
 import { DISTRICT_BOUNDS } from '../data/district.js';
-import { animateAvatar, castAvatarConfig, makeAvatar, makeVan } from './meshes.js';
+import { VAN_DRIVER_SEAT, animateAvatar, castAvatarConfig, makeAvatar, makeVan } from './meshes.js';
 import { buildStudioCharacter } from './character-2026.js';
 import { createAuthoredFigure, loadAuthoredCharacter } from './characters.js';
 import {
@@ -149,6 +149,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   let playerMesh = null;
   let playerFigure = null;
   let playerFigureToken = 0;
+  let playerSeated = false;
   let playerIdentityStatus = 'procedural';
   let playerIdentityError = null;
   let player = { x: 0, z: 0, heading: 0, speed: 0 };
@@ -262,20 +263,28 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     }
     sceneInfo = null;
     npcs = [];
-    vanMesh = null;
+    // The van is attached to the scene root, not to sceneInfo.root. Detach the
+    // player first (it may be a child of the van while driving), then remove and
+    // dispose the van itself or the old vehicle survives every scene swap.
     releasePlayerMesh();
+    if (vanMesh) {
+      vanMesh.parent?.remove(vanMesh);
+      engine.disposeScene(vanMesh);
+    }
+    vanMesh = null;
   }
 
   /** Remove the player's current body without touching shared authored assets. */
   function releasePlayerMesh() {
     playerFigureToken += 1;
+    playerSeated = false;
     if (playerFigure) {
       // An authored clone shares geometry and materials with its cached
       // resource, so it is removed, never disposed.
-      engine.scene.remove(playerFigure.lod);
+      playerFigure.lod.parent?.remove(playerFigure.lod);
       playerFigure.dispose?.();
     } else if (playerMesh) {
-      engine.scene.remove(playerMesh);
+      playerMesh.parent?.remove(playerMesh);
       engine.disposeScene(playerMesh);
     }
     playerFigure = null;
@@ -286,6 +295,50 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   function applyFigureLook(figure, config) {
     const clamp = (value) => Math.min(1.15, Math.max(0.85, Number(value) || 1));
     figure.lod.scale.set(clamp(config?.buildScale), clamp(config?.heightScale), clamp(config?.buildScale));
+  }
+
+  /**
+   * Put the player body in the driver's seat. The van is the parent, so the
+   * seat follows every turn and every metre driven without a second transform.
+   * The licensed rig plays its generated sit clip; the procedural fallback bends
+   * its simple hip/knee pivots so it does not stand through the roof.
+   */
+  function seatPlayerInVan() {
+    if (!playerMesh || !vanMesh) return false;
+    vanMesh.add(playerMesh);
+    playerMesh.position.set(VAN_DRIVER_SEAT.x, VAN_DRIVER_SEAT.y, VAN_DRIVER_SEAT.z);
+    playerMesh.rotation.set(0, 0, 0);
+    playerSeated = true;
+    if (playerFigure) {
+      if (playerFigure.role !== 'sit') playerFigure.setRole('sit', { fade: 0.18 });
+      playerFigure.mixer.update(0);
+      return true;
+    }
+    // The procedural fallback has no authored seated clip, so bend its simple
+    // hip/knee pivots. It still sits in the same seat instead of standing
+    // through the roof while the licensed asset loads or if loading fails.
+    const rig = playerMesh.userData?.rig;
+    rig?.legs?.forEach((leg) => { leg.rotation.x = -Math.PI / 2; });
+    rig?.knees?.forEach((knee) => { knee.rotation.x = Math.PI / 2; });
+    return true;
+  }
+
+  /** Detach the body from the van and put it back on the street. */
+  function standPlayer() {
+    if (!playerMesh) return false;
+    playerSeated = false;
+    engine.scene.add(playerMesh);
+    playerMesh.position.set(player.x, 0, player.z);
+    playerMesh.rotation.set(0, player.heading, 0);
+    if (playerFigure) {
+      if (playerFigure.role !== 'idle') playerFigure.setRole('idle', { fade: 0.18 });
+      playerFigure.mixer.update(0);
+    } else {
+      const rig = playerMesh.userData?.rig;
+      rig?.legs?.forEach((leg) => { leg.rotation.x = 0; });
+      rig?.knees?.forEach((knee) => { knee.rotation.x = 0; });
+    }
+    return true;
   }
 
   /** One small hero fill, so the face reads when the key light is behind. */
@@ -312,6 +365,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     player = { x: point.x, z: point.z, heading: point.heading, speed: 0 };
     footYaw = player.heading;
     playerFigure = null;
+    playerSeated = false;
     playerFigureToken += 1;
     const token = playerFigureToken;
     playerIdentityError = null;
@@ -324,6 +378,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     addFaceFill(playerMesh);
     playerMesh.position.set(player.x, 0, player.z);
     playerMesh.rotation.y = player.heading;
+    if (mode === 'vehicle') seatPlayerInVan();
 
     if (config?.bodySource === 'procedural') return;
     loadPlayerIdentity()
@@ -336,7 +391,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         });
         // Swap only after the identity is fully built, so there is never a
         // frame with no player in it.
-        engine.scene.remove(playerMesh);
+        playerMesh.parent?.remove(playerMesh);
         engine.disposeScene(playerMesh);
         playerFigure = figure;
         playerMesh = figure.lod;
@@ -345,9 +400,10 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         playerMesh.rotation.y = player.heading;
         engine.scene.add(playerMesh);
         playerIdentityStatus = 'licensed';
+        if (mode === 'vehicle') seatPlayerInVan();
       })
       .catch((error) => {
-        if (token !== playerFigureToken) return;
+        if (destroyed || token !== playerFigureToken) return;
         playerIdentityStatus = 'fallback';
         playerIdentityError = error?.message || 'identity failed to load';
         console.warn('[TGG World] licensed identity unavailable; using Studio 2026 fallback', error);
@@ -1951,6 +2007,12 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   }
 
   function updateVehicle(delta) {
+    // The seated body is parented to the van, but its mixer still needs the
+    // same delta as the street body or the pose freezes on the first frame.
+    if (playerFigure) {
+      if (playerFigure.role !== 'sit') playerFigure.setRole('sit', { fade: 0.18 });
+      playerFigure.mixer.update(delta);
+    }
     const fromX = vanState.x;
     const fromZ = vanState.z;
     const input = inputVector();
@@ -2103,11 +2165,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     if (mode === 'foot' && step === 'reach-van' && vanState && distance(player, vanState) <= 4.4) {
       setPrompt('Press E to drive the cargo van');
       if (interactPressed) {
-        mode = 'vehicle';
-        orbitYaw = 0;
+        enterVehicle();
         cameraDistance = 5.8;
-        audio.door();
-        audio.startEngine();
         dispatch({ type: 'enter-vehicle' });
         hud.showTutorial('W/S or ↑/↓ accelerate and reverse · A/D steer · Space brake · E to get out', 7);
       }
@@ -2222,11 +2281,15 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   }
 
   function enterVehicle() {
+    if (mode === 'vehicle') return false;
     mode = 'vehicle';
     orbitYaw = 0;
     cameraDistance = engine.profile === 'pc' ? 7.2 : 6.0;
     audio.door();
     audio.startEngine();
+    syncPlayerToVan();
+    seatPlayerInVan();
+    return true;
   }
 
   function exitVehicle() {
@@ -2240,6 +2303,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     const resolved = resolveObstacles({ x: exitX, z: exitZ, speed: 0 }, sceneInfo.colliders, PLAYER_RADIUS);
     footYaw = vanState.heading;
     player = { ...player, x: resolved.x, z: resolved.z, heading: vanState.heading, speed: 0 };
+    standPlayer();
   }
 
   function syncPlayerToVan() {
@@ -2957,8 +3021,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       return { x, z, heading };
     },
     debugEnterVehicle() {
-      mode = 'vehicle';
-      audio.startEngine();
+      enterVehicle();
+      return { mode, body: playerFigure ? PLAYER_IDENTITY.id : 'studio-2026', seated: playerSeated };
     },
     /** QA hook: walk straight into a venue without the drive. */
     debugEnterVenue(venueId) {
@@ -3077,6 +3141,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         missionId: currentMissionId,
         objective: currentStep(run)?.objectiveId || null,
         mode,
+        body: playerFigure ? PLAYER_IDENTITY.id : 'studio-2026',
+        seated: playerSeated,
+        bodyParent: playerMesh?.parent?.name || null,
         heading: Number(player.heading.toFixed(3)),
         player: { x: Number(player.x.toFixed(2)), z: Number(player.z.toFixed(2)) },
         van: {

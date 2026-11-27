@@ -1,0 +1,152 @@
+/**
+ * Vehicle seating regression.
+ *
+ * The licensed body is parented to the cargo van while driving, not left
+ * standing on the street. This runs the real session with a cached fake identity
+ * (Node has no GLTF/WebGL), so it exercises the same parent/detach path the
+ * browser uses and catches a stale scene parent or an unseated body.
+ */
+import { after, test } from 'node:test';
+import assert from 'node:assert/strict';
+import * as THREE from 'three';
+
+import { installDom } from './fixtures/headless-dom.js';
+import { createHeadlessSession } from './fixtures/world-session.js';
+import { createCareerSave } from '../src/world/save.js';
+import { createPlayerProfile, defaultAvatarConfig } from '../src/world/avatar-config.js';
+import {
+  PLAYER_IDENTITY,
+  loadPlayerIdentity,
+  resetPlayerIdentityCache,
+} from '../src/world/game/player-identity.js';
+
+const dom = installDom();
+after(() => dom.restore());
+
+function fakeIdentity() {
+  const scene = new THREE.Group();
+  const hips = new THREE.Bone();
+  hips.name = 'Hips';
+  scene.add(hips);
+  const track = new THREE.VectorKeyframeTrack('Hips.position', [0, 1], [0, 0, 0, 0, 0, 0]);
+  return {
+    scene,
+    animations: [
+      new THREE.AnimationClip('walk', 1, [track]),
+      new THREE.AnimationClip('sit', 1, [track]),
+    ],
+  };
+}
+
+function careerSave() {
+  const profile = createPlayerProfile({
+    avatar: defaultAvatarConfig({ name: 'Seat Runner' }),
+    backgroundId: 'graft',
+    careerId: 'dj',
+    now: 10,
+  }).profile;
+  const created = createCareerSave({ profile, now: 20 });
+  assert.equal(created.ok, true);
+  return created.save;
+}
+
+test('the licensed body parents to the van, seats, and returns to the kerb on exit', async () => {
+  resetPlayerIdentityCache();
+  await loadPlayerIdentity({ loadImpl: async () => fakeIdentity() });
+
+  const { session, engine } = createHeadlessSession({ dom, save: careerSave() });
+  session.start('free-roam');
+  // The cached identity resolves on a microtask; wait for the swap before
+  // touching the vehicle path.
+  await new Promise((resolve) => setImmediate(resolve));
+
+  assert.equal(session.playerBody, PLAYER_IDENTITY.id, 'the cached licensed body is live');
+  session.debugSetVan(-10, -96, 0);
+
+  const entered = session.debugEnterVehicle();
+  assert.deepEqual(entered, {
+    mode: 'vehicle',
+    body: PLAYER_IDENTITY.id,
+    seated: true,
+  });
+  assert.equal(session.debugState.bodyParent, 'cargo-van', 'the body is a child of the van');
+  assert.equal(session.debugState.seated, true, 'the seated role is active');
+  assert.equal(session.debugState.player.x, -10, 'driving syncs the player to the van');
+  assert.equal(session.debugState.player.z, -96);
+
+  // The van is stopped, so the real interact exits onto the kerb.
+  session.tapInteract();
+  session.debugTick(1 / 60);
+  assert.equal(session.debugState.mode, 'foot');
+  assert.notEqual(session.debugState.bodyParent, 'cargo-van', 'the body leaves the van');
+  assert.equal(session.debugState.seated, false, 'the sit role is cleared');
+  assert.ok(
+    Math.hypot(session.debugState.player.x - session.debugState.van.x, session.debugState.player.z - session.debugState.van.z) > 2,
+    'the exit is outside the van',
+  );
+
+  // Re-entering reuses the same figure and re-seats it; disposal must not leave
+  // a dangling van parent or a second copy in the scene.
+  const again = session.debugEnterVehicle();
+  assert.equal(again.seated, true);
+  assert.equal(session.debugState.bodyParent, 'cargo-van');
+  session.destroy();
+  assert.equal(engine.scene.getObjectByName('player-identity'), undefined, 'destroy detaches the licensed body');
+  resetPlayerIdentityCache();
+});
+
+test('the procedural fallback uses the same seat instead of standing through the cab', () => {
+  resetPlayerIdentityCache();
+  const save = careerSave();
+  save.profile.avatar = { ...save.profile.avatar, bodySource: 'procedural' };
+  const { session } = createHeadlessSession({ dom, save });
+  session.start('free-roam');
+  session.debugSetVan(-12, -96, 0);
+
+  const entered = session.debugEnterVehicle();
+  assert.equal(entered.body, 'studio-2026');
+  assert.equal(entered.seated, true);
+  assert.equal(session.debugState.bodyParent, 'cargo-van');
+
+  session.tapInteract();
+  session.debugTick(1 / 60);
+  assert.equal(session.debugState.mode, 'foot');
+  assert.equal(session.debugState.seated, false);
+  assert.notEqual(session.debugState.bodyParent, 'cargo-van');
+  session.destroy();
+});
+
+test('a scene swap while the identity is loading leaves one van and one attached body', async () => {
+  resetPlayerIdentityCache();
+  let releaseLoad;
+  const gate = new Promise((resolve) => { releaseLoad = resolve; });
+  const pending = loadPlayerIdentity({
+    loadImpl: async () => {
+      await gate;
+      return fakeIdentity();
+    },
+  });
+
+  const { session, engine } = createHeadlessSession({ dom, save: careerSave() });
+  session.start('free-roam');
+  // Replace the scene before the first load resolves. The old spawn's token is
+  // stale; it must not attach a second figure or keep the old van alive.
+  session.start('free-roam');
+  releaseLoad();
+  await pending;
+  await new Promise((resolve) => setImmediate(resolve));
+
+  assert.equal(session.playerBody, PLAYER_IDENTITY.id, 'the current scene receives the identity');
+  assert.equal(
+    engine.scene.children.filter((node) => node.name === 'cargo-van').length,
+    1,
+    'the superseded van is removed before the new one is added',
+  );
+  const body = engine.scene.getObjectByName('player-identity');
+  assert.ok(body, 'one player identity is present');
+  assert.equal(body.parent?.name, '', 'the body belongs to the current scene, not the old van');
+
+  session.destroy();
+  assert.equal(engine.scene.getObjectByName('player-identity'), undefined, 'destroy detaches the current body');
+  resetPlayerIdentityCache();
+});
