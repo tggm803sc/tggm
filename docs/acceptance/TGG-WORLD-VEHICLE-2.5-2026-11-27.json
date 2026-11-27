@@ -13,19 +13,49 @@
       "a separate sedan cockpit with a digital cluster, portrait centre screen, aluminium pedals and contact anchors, four sport seats and belts, a leather wheel with grips, door cards, footwell, headliner and mirrors",
       "shared driver state, hand IK, exact two-bone leg IK, instruments and four camera modes driven by vehicle configuration",
       "vehicle switching that replaces one active mesh, disposes the old subtree, puts a seated or exiting body on the kerb, keeps position/heading and adds or activates the garage row",
-      "new architecture, sedan cockpit, sedan camera, sedan session and licensed-body sedan tests"
+      "new architecture, sedan cockpit, sedan camera, sedan session and licensed-body sedan tests",
+      "a cabin close-out adding animated sedan doors, passenger and rear-seat entry/exit, and a raised readable cluster (see cabinCloseOut)"
     ],
     "notDelivered": [
       "a garage UI for choosing the sedan; switching is the debugSetVehicleType QA hook",
       "independent authored driving animation clips for the sedan; the shared procedural driver layer is used",
-      "animated door hinges; the four door skins are static and entry/exit keeps the existing body slide",
-      "rear-seat entry or passenger controls; four seats are modelled, but only the driver seat is used by the session",
+      "passenger or rear driving controls; those seats are entry/exit and camera positions, not driving positions",
       "sedan-specific missions, cargo capacity or progression content",
       "a photoreal or authored-texture sedan interior; the cockpit is procedural primitives with canvas screens",
       "live mirror reflections",
       "a new fuel, gearbox or engine simulation",
       "physical Android, iOS, Safari or touch-hardware certification",
       "a claimed frame rate or hardware performance result"
+    ]
+  },
+  "cabinCloseOut": {
+    "date": "2026-11-27",
+    "baseCommit": "830810d",
+    "reason": "Closed the three 2.5 sedan limitations before 2.6: static doors, modelled-only rear seats and a partly occluded cluster.",
+    "delivered": [
+      "a shared src/world/game/vehicle-doors.js hinge controller (2.5 rad/s opening, 2.0 rad/s closing) with register, open, close, close-all and state helpers",
+      "four real sedan hinge groups carrying the exterior skin, glass, handle and hinge-local door card; front doors hinge at the front edge, rear doors at the rear edge",
+      "seat-aware entry and exit: the session picks the nearest seat from the player's vehicle-space position, opens that seat's door, seats the body, closes the door, and opens the matching door for exit on the kerb side",
+      "driver, passenger and both rear seats usable through the existing E/ACT prompt; debugEnterVehicle() still defaults to the driver for older tests",
+      "seat-specific cockpit profiles for the sedan passenger and rear rows; the rear eye leans 22 cm forward and 10 cm inboard over the seat to clear the front headrests",
+      "rear and passenger bodies parented to the vehicle, hidden in cockpit, with driving inputs and the driver animator disabled",
+      "the sedan cluster pod raised above the wheel rim; the wheel restored to y 0.92 and tilt -0.3 so the existing hand IK reach is unchanged; cluster screen 0.30 x 0.14 m",
+      "three new tests: driver door open/close/exit, rear-left entry/exit with no driving, and a cluster raycast/angular-size check"
+    ],
+    "tests": {
+      "command": "node --test test/world-vehicle-sedan-cabin.test.js test/world-vehicle-architecture.test.js",
+      "result": "9 pass, 0 fail"
+    },
+    "evidence": [
+      "artifacts/2026/vehicle25-sedan-door-open.png",
+      "artifacts/2026/vehicle25-sedan-cockpit-cluster.png",
+      "artifacts/2026/vehicle25-sedan-rear-seat.png"
+    ],
+    "limitations": [
+      "The doors are procedural hinged groups, not authored GLB door rigs; the van still has static cab hinges.",
+      "The rear cockpit eye is a lean-in presentation pose, not a neck animation; the front seatbacks still fill much of a square-seated rear view.",
+      "The licensed body's seated head and shoulders sit above the low sedan roofline in exterior chase views; the cockpit hides the body.",
+      "The cloud tab rendered at 2 fps during this close-out; that is a capture constraint, not a device performance result."
     ]
   },
   "architecture": {
@@ -51,7 +81,7 @@
       "seatCount",
       "doorCount"
     ],
-    "sessionIntegration": "session.js reads the active config from userData.vehicleId, passes the camera profile and collision radius, seats the body at config.driverSeat, uses config.entry/exit, selects the active garage row and calls userData.updateInstruments. The mission flow still drives one active mesh.",
+    "sessionIntegration": "session.js reads the active config from userData.vehicleId, passes the camera profile and collision radius, selects the seat nearest the player (seatFor/nearestEntrySeat), opens that seat's door, seats the body, uses the seat's camera profile, selects the active garage row and calls userData.updateInstruments. The mission flow still drives one active mesh.",
     "vanMigration": {
       "driverSeat": { "x": -0.55, "y": 0.14, "z": 1.18 },
       "driverLean": 0.06,
@@ -153,7 +183,7 @@
     "console": "No console messages were captured in the final log read; earlier asset-fetch warnings are the same headless/cloud missing-cast logs seen in 2.4."
   },
   "tests": {
-    "full": { "command": "npm test", "result": "1027 pass, 0 fail", "durationSeconds": 14.6, "note": "Includes every 2.4 test unchanged plus the new vehicle architecture and sedan seat tests." },
+    "full": { "command": "npm test", "result": "1030 pass, 0 fail", "durationSeconds": 47.1, "note": "Final cabin close-out run on the 2.5 baseline: every 2.4 test unchanged, the vehicle architecture and sedan seat tests, and the three new cabin tests." },
     "focused": { "command": "node --test test/world-vehicle-architecture.test.js test/world-vehicle-sedan-seat.test.js", "result": "7 pass, 0 fail" },
     "cameraPreservation": { "command": "node --test test/world-vehicle-camera.test.js", "result": "5 pass, 0 fail", "note": "No camera expectation was edited." },
     "newCoverage": [
@@ -165,10 +195,13 @@
       "the sedan enters, drives, steers, brakes, reverses, switches cameras and exits through the shared session",
       "the sedan's save row is created and the garage active id follows the switch",
       "switching while seated exits the body and removes the old vehicle",
-      "the licensed body parents to the sedan and hides for the cockpit camera"
+      "the licensed body parents to the sedan and hides for the cockpit camera",
+      "the sedan driver door opens for entry, closes behind the driver, reopens for exit and ends shut",
+      "the rear-left seat is entered and left through its own rear door, seats the body at the rear cushion, and cannot drive",
+      "the digital cluster is the first opaque surface at five inset points from the cockpit eye and reads at 15-30 degrees angular height above the wheel"
     ]
   },
-  "build": { "command": "npm run build", "result": "pass", "viteSeconds": 4.52 },
+  "build": { "command": "npm run build", "result": "pass", "viteSeconds": 6.61 },
   "browserEvidence": {
     "renderer": "Freebuff cloud Chromium, software path",
     "frameRate": "The cloud tab reported a low sample rate during this run; it is not a device or product performance claim.",
@@ -176,6 +209,9 @@
       "artifacts/2026/vehicle25-sedan-driver-side-day-v3.png",
       "artifacts/2026/vehicle25-sedan-cinematic-v3.png",
       "artifacts/2026/vehicle25-sedan-cockpit-v3.png",
+      "artifacts/2026/vehicle25-sedan-cockpit-cluster.png",
+      "artifacts/2026/vehicle25-sedan-door-open.png",
+      "artifacts/2026/vehicle25-sedan-rear-seat.png",
       "artifacts/2026/vehicle25-sedan-chase-driving.png",
       "artifacts/2026/vehicle25-van-cinematic-night.png",
       "artifacts/2026/vehicle25-van-chase-day.png"
@@ -189,9 +225,10 @@
   },
   "limitations": [
     "Only one vehicle is mounted at a time. Switching is a debug QA hook, not a garage UI; normal play still uses the cargo van.",
-    "The sedan has four modelled seats, but only the driver seat has an entry path. Rear passengers are not simulated.",
-    "Door hinges do not animate. The four door skins, seams, handles and glass are static; entry and exit keep the existing 2.4 body slide through the open side.",
-    "The sedan interior is procedural primitives with canvas screens. The wheel partly occludes the digital cluster from the cockpit eye; the centre screen and cluster remain readable in the captured frame.",
+    "All four seats are enterable, but only the driver seat drives; passenger and rear seats are entry/exit and camera positions, with driving inputs and the driver animator disabled.",
+    "The sedan's four doors are procedural hinged groups; the van's cab hinges remain static. The rear cockpit eye is a lean-in camera pose, not a neck animation, and the front seatbacks still fill much of a square-seated rear view.",
+    "The sedan interior is procedural primitives with canvas screens. The cluster was raised above the wheel rim and measures 0.30 x 0.14 m, but it remains a stylized display, not an authored instrument asset.",
+    "The licensed body's seated head and shoulders sit above the low sedan roofline in exterior chase views; the cockpit hides the body, so this is a body-fit limitation rather than a camera or seating error.",
     "The sedan's right toe measured 0.001 m at idle and in reverse; the 10 mm assertion is unchanged and the van remains at 0.000 m.",
     "No physical mobile device or touch hardware was available. The cloud browser used the existing touch HUD state and rendered the small-viewport layout; this is not hardware acceptance.",
     "The cloud renderer is not a performance benchmark, and no draw-call or triangle count is presented as a device result.",

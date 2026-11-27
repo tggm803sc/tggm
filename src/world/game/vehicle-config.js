@@ -70,6 +70,20 @@ export const VEHICLE_CONFIGS = Object.freeze({
         lookDistance: 4,
         fov: 72,
       }),
+      // The passenger rides at the same eye height on the other side of the
+      // cab. The van has no hinged doors, so seat access is still a slide.
+      seats: Object.freeze({
+        passenger: Object.freeze({
+          eye: Object.freeze({ x: 0.55, y: 1.64, z: 1.22 }),
+          aim: Object.freeze({ x: 0.55, y: 1.44, z: 1.22 }),
+          heightPitch: 0.16,
+          yawScale: 0.75,
+          pitchOffset: 0.22,
+          pitchScale: 0.5,
+          lookDistance: 4,
+          fov: 72,
+        }),
+      }),
       cinematic: Object.freeze({
         position: Object.freeze({ x: 3.7, y: 1.55, z: 5.35 }),
         target: Object.freeze({ x: -0.55, y: 1.32, z: 1.2 }),
@@ -113,10 +127,10 @@ export const VEHICLE_CONFIGS = Object.freeze({
       wheelRadius: 0.34,
     }),
     seats: Object.freeze([
-      Object.freeze({ id: 'driver', label: 'Driver', x: -0.38, y: 0.1, z: 0.26 }),
-      Object.freeze({ id: 'passenger', label: 'Passenger', x: 0.38, y: 0.1, z: 0.26 }),
-      Object.freeze({ id: 'rear-left', label: 'Rear left', x: -0.4, y: 0.1, z: -0.72 }),
-      Object.freeze({ id: 'rear-right', label: 'Rear right', x: 0.4, y: 0.1, z: -0.72 }),
+      Object.freeze({ id: 'driver', label: 'Driver', x: -0.38, y: 0.1, z: 0.26, door: 'front-left' }),
+      Object.freeze({ id: 'passenger', label: 'Passenger', x: 0.38, y: 0.1, z: 0.26, door: 'front-right' }),
+      Object.freeze({ id: 'rear-left', label: 'Rear left', x: -0.4, y: 0.1, z: -0.72, door: 'rear-left' }),
+      Object.freeze({ id: 'rear-right', label: 'Rear right', x: 0.4, y: 0.1, z: -0.72, door: 'rear-right' }),
     ]),
     driverSeat: Object.freeze({ x: -0.38, y: 0.1, z: 0.26 }),
     driverLean: 0.02,
@@ -149,6 +163,45 @@ export const VEHICLE_CONFIGS = Object.freeze({
         pitchScale: 0.45,
         lookDistance: 4,
         fov: 70,
+      }),
+      // One cockpit pose per passenger seat. The eye sits above its own seat so
+      // a rear passenger sees the cabin and the road ahead, not the driver's
+      // A-pillar from the wrong side.
+      seats: Object.freeze({
+        passenger: Object.freeze({
+          eye: Object.freeze({ x: 0.38, y: 1.12, z: 0.26 }),
+          aim: Object.freeze({ x: 0.38, y: 0.94, z: 0.26 }),
+          heightPitch: 0.12,
+          yawScale: 0.7,
+          pitchOffset: 0.22,
+          pitchScale: 0.45,
+          lookDistance: 4,
+          fov: 70,
+        }),
+        // The rear eye leans 22 cm forward and 10 cm inboard of the seat:
+        // a rear passenger who sits square is staring at the front-seat
+        // headrest, so the presentation eye is the lean-in view between the
+        // front seats. The body is still seated at z = -0.72.
+        'rear-left': Object.freeze({
+          eye: Object.freeze({ x: -0.1, y: 1.26, z: -0.5 }),
+          aim: Object.freeze({ x: -0.1, y: 1.05, z: -0.5 }),
+          heightPitch: 0.12,
+          yawScale: 0.7,
+          pitchOffset: 0.22,
+          pitchScale: 0.45,
+          lookDistance: 4,
+          fov: 66,
+        }),
+        'rear-right': Object.freeze({
+          eye: Object.freeze({ x: 0.1, y: 1.26, z: -0.5 }),
+          aim: Object.freeze({ x: 0.1, y: 1.05, z: -0.5 }),
+          heightPitch: 0.12,
+          yawScale: 0.7,
+          pitchOffset: 0.22,
+          pitchScale: 0.45,
+          lookDistance: 4,
+          fov: 66,
+        }),
       }),
       cinematic: Object.freeze({
         position: Object.freeze({ x: 3.4, y: 1.05, z: 4.9 }),

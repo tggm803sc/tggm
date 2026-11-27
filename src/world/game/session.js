@@ -49,6 +49,7 @@ import { createAuthoredFigure, loadAuthoredCharacter } from './characters.js';
 import { loadIdentityFigure, resolvePlayerIdentity } from './identity-library.js';
 import { createDrivingAnimator } from './driving-animation.js';
 import { createDriverStateMachine, driveDirection } from './driver-state.js';
+import { closeVehicleDoor, openVehicleDoor, updateVehicleDoors, vehicleDoorState } from './vehicle-doors.js';
 import { VEHICLE_CAMERA_MODES, vehicleCameraMode, resolveVehicleCamera } from './vehicle-camera.js';
 import { activeOpportunityAt, availableOpportunityAt, opportunityBoard } from '../opportunities.js';
 import { hostGreeting } from '../relationships.js';
@@ -150,6 +151,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   let playerFigure = null;
   let playerFigureToken = 0;
   let playerSeated = false;
+  let playerSeatId = 'driver';
   let playerAvatar = save?.profile?.avatar || {};
   let playerIdentity = resolvePlayerIdentity(playerAvatar);
   let playerIdentityStatus = 'procedural';
@@ -342,25 +344,76 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     return vanMesh?.userData?.driverSeat || driverSeatFor(activeVehicleType);
   }
 
+  /** Resolve a configured seat by id, or null for an unknown id. */
+  function seatFor(id) {
+    const seats = currentVehicleConfig().seats || [];
+    return seats.find((seat) => seat.id === id) || null;
+  }
+
+  /** The seat the player is in, with the driver as the safe fallback. */
+  function currentSeat() {
+    return seatFor(playerSeatId) || seatFor('driver') || currentDriverSeat();
+  }
+
+  function seatSide(seat) {
+    return Number(seat?.x) < 0 ? -1 : 1;
+  }
+
+  /**
+   * Pick the seat nearest the player's standing position in vehicle space.
+   * Walking to a rear door offers the rear seat, walking to the passenger side
+   * offers that seat, and the driver's door stays the common default. This adds
+   * no key or button: the existing ACT/E prompt selects the seat, so touch and
+   * keyboard use exactly the same path.
+   */
+  function nearestEntrySeat() {
+    const seats = currentVehicleConfig().seats || [];
+    if (!seats.length) return null;
+    if (!vanState) return seats[0];
+    const heading = Number(vanState.heading) || 0;
+    const dx = player.x - vanState.x;
+    const dz = player.z - vanState.z;
+    const localX = dx * Math.cos(heading) - dz * Math.sin(heading);
+    const localZ = dx * Math.sin(heading) + dz * Math.cos(heading);
+    let best = seats[0];
+    let bestDistance = Infinity;
+    seats.forEach((seat) => {
+      // A small driver bias keeps a walk-up on the centre line a drive rather
+      // than a passenger entry.
+      const bias = seat.id === 'driver' ? 0.12 : 0;
+      const score = Math.hypot(localX - seat.x, localZ - seat.z) + bias;
+      if (score < bestDistance) {
+        best = seat;
+        bestDistance = score;
+      }
+    });
+    return best;
+  }
+
   /**
    * Put the player body in the driver's seat. The vehicle is the parent, so the
    * seat follows every turn and every metre driven without a second transform.
    * The licensed rig plays its generated sit clip; the procedural fallback bends
    * its simple hip/knee pivots so it does not stand through the roof.
    */
-  function seatPlayerInVan() {
+  function seatPlayerInVan(seatId = 'driver') {
     if (!playerMesh || !vanMesh) return false;
+    const seat = seatFor(seatId) || seatFor('driver') || currentDriverSeat();
+    playerSeatId = seat.id || 'driver';
     vanMesh.add(playerMesh);
-    const seat = currentDriverSeat();
     playerMesh.position.set(seat.x, seat.y, seat.z);
     playerMesh.rotation.set(0, 0, 0);
     playerSeated = true;
-    driverMachine = createDriverStateMachine();
+    // Only the driver gets the driving layer and the state machine. A rear
+    // passenger keeps the authored sit clip and never solves for the rim.
+    driverMachine = playerSeatId === 'driver' ? createDriverStateMachine() : null;
     if (playerFigure) {
       if (playerFigure.role !== 'sit') playerFigure.setRole('sit', { fade: 0.18 });
       playerFigure.mixer.update(0);
       drivingAnimator?.reset();
-      drivingAnimator = createDrivingAnimator({ figure: playerFigure });
+      drivingAnimator = playerSeatId === 'driver'
+        ? createDrivingAnimator({ figure: playerFigure })
+        : null;
       return true;
     }
     // The procedural fallback has no authored seated clip, so bend its simple
@@ -370,13 +423,14 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     rig?.legs?.forEach((leg) => { leg.rotation.x = -Math.PI / 2; });
     rig?.knees?.forEach((knee) => { knee.rotation.x = Math.PI / 2; });
     drivingAnimator?.reset();
-    drivingAnimator = createDrivingAnimator({ mesh: playerMesh });
+    drivingAnimator = playerSeatId === 'driver' ? createDrivingAnimator({ mesh: playerMesh }) : null;
     return true;
   }
 
   /** Detach the body from the van and put it back on the street. */
   function standPlayer() {
     if (!playerMesh) return false;
+    playerSeatId = 'driver';
     drivingAnimator?.reset();
     drivingAnimator = null;
     driverMachine = null;
@@ -781,7 +835,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       seats: vanMesh?.userData?.seatCount ?? config.seats.length,
       doors: vanMesh?.userData?.doorCount ?? null,
       radius: config.collision.radius,
-      seat: currentDriverSeat(),
+      seat: currentSeat(),
       hasContacts: !!vanMesh?.userData?.pedalContacts,
       hasGrips: !!vanMesh?.userData?.wheelGrips,
       meshCount: vehicleMeshCount(),
@@ -2230,7 +2284,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     }
     // The door slide owns the body; driving input waits until the driver is
     // actually in the seat, and an exit slide coasts to a stop under the brake.
-    const canDrive = mode === 'vehicle' && !dry && !wrecked && !seatEntry && !seatExit;
+    const canDrive = mode === 'vehicle' && playerSeatId === 'driver'
+      && !dry && !wrecked && !seatEntry && !seatExit;
     const next = stepVehicle(
       vanState,
       {
@@ -2296,11 +2351,13 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         seatEntry.from.y + (seatEntry.to.y - seatEntry.from.y) * eased,
         seatEntry.from.z + (seatEntry.to.z - seatEntry.from.z) * eased,
       );
-      playerMesh.rotation.y = -0.55 * (1 - eased);
+      playerMesh.rotation.y = -seatEntry.side * 0.55 * (1 - eased);
       entryBlend = eased;
       if (raw >= 1) {
         playerMesh.position.set(seatEntry.to.x, seatEntry.to.y, seatEntry.to.z);
         playerMesh.rotation.set(0, 0, 0);
+        // The body is inside; close the door it came through.
+        closeVehicleDoor(vanMesh, seatEntry.door);
         seatEntry = null;
       }
     } else if (seatExit && playerMesh) {
@@ -2312,11 +2369,11 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         seatExit.from.y + (seatExit.to.y - seatExit.from.y) * eased,
         seatExit.from.z + (seatExit.to.z - seatExit.from.z) * eased,
       );
-      playerMesh.rotation.y = -0.55 * eased;
+      playerMesh.rotation.y = -seatExit.side * 0.55 * eased;
       entryBlend = 1 - eased;
       if (raw >= 1) {
         playerMesh.position.set(seatExit.to.x, seatExit.to.y, seatExit.to.z);
-        playerMesh.rotation.set(0, -0.55, 0);
+        playerMesh.rotation.set(0, -seatExit.side * 0.55, 0);
         instrumentState.speed = 0;
         instrumentState.fuel = Number(activeVehicle?.fuel) || 0;
         instrumentState.brake = 0;
@@ -2327,8 +2384,10 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         return;
       }
     } else if (playerSeated && playerMesh) {
-      // Keep the small driving lean once the door slide has finished.
-      playerMesh.position.z = currentDriverSeat().z + config.driverLean;
+      // Keep the small driving lean once the door slide has finished. A rear
+      // passenger sits square in the seat.
+      playerMesh.position.z = currentSeat().z
+        + (playerSeatId === 'driver' ? config.driverLean : 0);
     }
     const brakeAmount = handbrake ? 1 : 0;
     driverInput.seated = playerSeated;
@@ -2352,12 +2411,14 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       footTargets: footAim,
       grip: 1,
     });
-    animateVanControls(vanMesh, {
-      steer: vanState.steer / 0.6,
-      throttle: Math.max(0, input.y),
-      brake: brakeAmount,
-      speed: vanState.speed,
-    });
+    if (playerSeatId === 'driver') {
+      animateVanControls(vanMesh, {
+        steer: vanState.steer / 0.6,
+        throttle: Math.max(0, input.y),
+        brake: brakeAmount,
+        speed: vanState.speed,
+      });
+    }
     instrumentState.speed = vanState.speed;
     instrumentState.fuel = Number(activeVehicle?.fuel) || 0;
     instrumentState.brake = brakeAmount;
@@ -2425,7 +2486,11 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     cameraTransition = 0;
     applyCameraNear();
     if (playerMesh) playerMesh.visible = !(mode === 'vehicle' && vehicleCamera === 'cockpit');
-    if (vanMesh?.userData?.cockpitHands) vanMesh.userData.cockpitHands.visible = mode === 'vehicle' && vehicleCamera === 'cockpit';
+    if (vanMesh?.userData?.cockpitHands) {
+      vanMesh.userData.cockpitHands.visible = mode === 'vehicle'
+        && vehicleCamera === 'cockpit'
+        && playerSeatId === 'driver';
+    }
     hud.setVehicleCamera?.({
       active: mode === 'vehicle',
       mode: selected.id,
@@ -2446,7 +2511,11 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
 
   function updateCamera(delta, immediate = false) {
     if (mode === 'vehicle') {
-      const vehicleProfile = currentVehicleConfig().camera;
+      const config = currentVehicleConfig();
+      // A passenger sees the cabin from their own seat. The rest of the profile
+      // (chase, driver-side, cinematic) stays the vehicle's own.
+      const seatPose = playerSeatId === 'driver' ? null : config.camera.seats?.[playerSeatId];
+      const vehicleProfile = seatPose ? { ...config.camera, cockpit: seatPose } : config.camera;
       const resolved = resolveVehicleCamera({
         mode: vehicleCamera,
         van: vanState,
@@ -2473,7 +2542,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       applyCameraFov(resolved.fov);
       applyCameraNear(resolved.mode);
       if (playerMesh) playerMesh.visible = !resolved.hideBody;
-      if (vanMesh?.userData?.cockpitHands) vanMesh.userData.cockpitHands.visible = resolved.hideBody;
+      if (vanMesh?.userData?.cockpitHands) {
+        vanMesh.userData.cockpitHands.visible = resolved.hideBody && playerSeatId === 'driver';
+      }
       const smooth = immediate ? 1 : Math.min(1, delta * (resolved.hideBody ? 16 : 7));
       cameraTransition = immediate ? 1 : Math.min(1, cameraTransition + delta * 2.4);
       cameraPosition.lerp(desired, smooth);
@@ -2691,29 +2762,42 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     orbitPitch = 0.22;
   }
 
-  function enterVehicle() {
+  function enterVehicle(seatId = 'driver') {
     if (mode === 'vehicle') return false;
+    const requested = seatFor(seatId) || seatFor('driver') || currentDriverSeat();
     mode = 'vehicle';
     resetVehicleOrbit();
     cameraDistance = engine.profile === 'pc' ? 7.2 : 6.0;
     audio.door();
     audio.startEngine();
     syncPlayerToVan();
-    seatPlayerInVan();
+    playerSeatId = requested.id || 'driver';
+    // The chosen door is already swinging while the body starts its slide, so
+    // the player never walks through paint. A van registers no doors and this
+    // is a no-op.
+    openVehicleDoor(vanMesh, requested.door);
+    seatPlayerInVan(playerSeatId);
     setVehicleCamera('chase', { announce: false });
-    // A short slide from the open driver door into the seat. It is parented to
+    // A short slide from the open door into the chosen seat. It is parented to
     // the vehicle, so the entry continues to follow it if it is nudged.
     const config = currentVehicleConfig();
-    const seat = currentDriverSeat();
+    const seat = seatFor(playerSeatId) || currentDriverSeat();
+    const side = seatSide(seat);
     seatEntry = {
       elapsed: 0,
       duration: config.entry.duration,
-      from: { x: config.entry.fromX, y: seat.y, z: seat.z },
-      to: { x: seat.x, y: seat.y, z: seat.z + config.driverLean },
+      side,
+      door: seat.door || null,
+      from: { x: side * Math.abs(config.entry.fromX), y: seat.y, z: seat.z },
+      to: {
+        x: seat.x,
+        y: seat.y,
+        z: seat.z + (playerSeatId === 'driver' ? config.driverLean : 0),
+      },
     };
     if (playerMesh) {
       playerMesh.position.set(seatEntry.from.x, seatEntry.from.y, seatEntry.from.z);
-      playerMesh.rotation.set(0, -0.55, 0);
+      playerMesh.rotation.set(0, -side * 0.55, 0);
     }
     hud.showToast?.('Vehicle camera · CHASE · C / CAM to change', 2.4);
     return true;
@@ -2722,6 +2806,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   function finishExit() {
     const target = seatExit?.world;
     if (!target) return false;
+    // The door closes behind the body, not before it: the closing animation
+    // keeps running in the scene after the player is back on foot.
+    closeVehicleDoor(vanMesh, seatExit.door || currentSeat().door);
     footYaw = vanState.heading;
     player = { ...player, x: target.x, z: target.z, heading: vanState.heading, speed: 0 };
     mode = 'foot';
@@ -2741,8 +2828,11 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     // Step out on the kerb side, then resolve against the nearest wall. The
     // local offset is vehicle configuration, so a wider vehicle exits wider.
     const config = currentVehicleConfig();
-    const exitX = vanState.x + config.exit.x * Math.cos(vanState.heading);
-    const exitZ = vanState.z - config.exit.x * Math.sin(vanState.heading);
+    const exitSeat = currentSeat();
+    const exitSide = seatSide(exitSeat);
+    const exitLocalX = exitSide * Math.abs(config.exit.x);
+    const exitX = vanState.x + exitLocalX * Math.cos(vanState.heading);
+    const exitZ = vanState.z - exitLocalX * Math.sin(vanState.heading);
     const resolved = resolveObstacles({ x: exitX, z: exitZ, speed: 0 }, sceneInfo.colliders, PLAYER_RADIUS);
     if (!playerMesh || !playerSeated) {
       footYaw = vanState.heading;
@@ -2755,15 +2845,21 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       if (playerMesh) playerMesh.visible = true;
       return true;
     }
-    // Slide the seated body out through the open driver door before detaching
-    // it. The old instant detach put the standing body on the kerb while the
-    // camera was still cutting away from the seat.
-    const seat = currentDriverSeat();
+    // Slide the seated body out through the open door before detaching it. The
+    // old instant detach put the standing body on the kerb while the camera was
+    // still cutting away from the seat. A rear passenger uses the rear door and
+    // the wider rear exit point instead of the driver's.
+    const seat = currentSeat();
+    const side = seatSide(seat);
+    const localExit = side * Math.abs(config.exit.x);
+    openVehicleDoor(vanMesh, seat.door);
     seatExit = {
       elapsed: 0,
       duration: config.exit.duration,
+      side,
+      door: seat.door || null,
       from: { x: playerMesh.position.x, y: playerMesh.position.y, z: playerMesh.position.z },
-      to: { x: config.exit.x, y: seat.y, z: seat.z },
+      to: { x: localExit, y: seat.y, z: seat.z },
       world: { x: resolved.x, z: resolved.z },
     };
     audio.door();
@@ -2815,8 +2911,12 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         return;
       }
       if (vanState && distance(player, vanState) <= 4.6) {
-        setPrompt(`Press E to drive the ${currentVehicleConfig().promptName}`);
-        if (interactPressed) enterVehicle();
+        const seat = nearestEntrySeat();
+        const label = seat?.id === 'driver'
+          ? `drive the ${currentVehicleConfig().promptName}`
+          : `sit in the ${String(seat?.label || 'passenger').toLowerCase()} seat`;
+        setPrompt(`Press E to ${label}`);
+        if (interactPressed) enterVehicle(seat?.id || 'driver');
         return;
       }
       ambientNpcTalk();
@@ -3190,6 +3290,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
 
     if (mode === 'foot') updateFoot(delta);
     else updateVehicle(delta);
+    // Door closing continues after the body is back on foot, so an exit does
+    // not leave a door frozen half-open when the vehicle update stops.
+    updateVehicleDoors(vanMesh, delta);
     if (sceneInfo?.venue) {
       if (isDay4Mission(currentMissionId)) day4InteriorObjectives(delta);
       else interiorObjectives(delta);
@@ -3485,8 +3588,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       drawMap();
       return { x, z, heading };
     },
-    debugEnterVehicle() {
-      enterVehicle();
+    debugEnterVehicle(seatId = 'driver') {
+      enterVehicle(seatId);
       return {
         mode,
         body: playerFigure ? playerIdentity.id : 'studio-2026',
@@ -3502,6 +3605,14 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     /** QA hook: replace the active vehicle without a garage UI. */
     debugSetVehicleType(id) {
       return switchVehicleType(id);
+    },
+    /** QA hook: hinge openness for every door on the active vehicle. */
+    debugDoors() {
+      return vehicleDoorState(vanMesh);
+    },
+    /** QA hook: hold a door open or closed for inspection and evidence. */
+    debugSetDoor(id, open = true) {
+      return open ? openVehicleDoor(vanMesh, id) : closeVehicleDoor(vanMesh, id);
     },
     /** Public control used by the keyboard and the mobile CAM button. */
     cycleVehicleCamera() {
@@ -3734,6 +3845,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         bodyRole: playerFigure?.role || null,
         bodyVisible: !!playerMesh?.visible,
         seated: playerSeated,
+        seat: playerSeatId,
+        seatLabel: currentSeat()?.label || null,
         entering: !!seatEntry,
         exiting: !!seatExit,
         bodyParent: playerMesh?.parent?.name || null,
@@ -3827,6 +3940,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
             pitch: Number(orbitPitch.toFixed(3)),
           },
         },
+        doors: vehicleDoorState(vanMesh),
         driver: drivingAnimator?.last || null,
         instruments: vanMesh?.userData?.instruments
           ? {

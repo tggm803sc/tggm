@@ -42,6 +42,11 @@ export function makeSedan() {
   windshieldGlass.metalness = 0.1;
   windshieldGlass.roughness = 0.2;
 
+  // The cabin is built before the side panels so each interior door card can
+  // be attached to its exterior hinge as one assembly.
+  const cockpit = buildSedanCockpit();
+  const doors = {};
+
   // --------------------------------------------------------------- lower body
   // Separate front, rear and sill volumes leave a real cabin cavity. A single
   // solid box would put the dashboard and pedals inside the paint.
@@ -81,29 +86,71 @@ export function makeSedan() {
   group.add(rearWindow);
 
   [-0.9, 0.9].forEach((x) => {
-    group.add(box(0.025, 0.32, 0.82, glass, [x, 1.14, 0.5]));
-    group.add(box(0.025, 0.3, 0.72, glass, [x, 1.13, -0.5]));
+    const sideSign = x < 0 ? -1 : 1;
+    const side = sideSign < 0 ? 'left' : 'right';
+    // The body keeps the fixed quarter glass, shut lines, trim and skirt.
     group.add(box(0.025, 0.26, 0.28, glass, [x, 1.12, -1.0]));
-    // Door skins below the glass and the shut lines between the four doors.
-    group.add(box(0.05, 0.5, 0.95, paint, [x * 1.017, 0.72, 0.5]));
-    group.add(box(0.05, 0.5, 0.86, paint, [x * 1.017, 0.72, -0.52]));
     group.add(box(0.012, 0.48, 0.018, dark, [x * 1.043, 0.72, 0.045]));
     group.add(box(0.012, 0.46, 0.018, dark, [x * 1.043, 0.71, -0.98]));
     // Window dividers continue the door shut lines through the glass.
     group.add(box(0.012, 0.34, 0.018, dark, [x * 1.043, 1.14, 0.045]));
     group.add(box(0.012, 0.32, 0.018, dark, [x * 1.043, 1.13, -0.98]));
     group.add(box(0.012, 0.5, 0.02, dark, [x * 1.043, 0.72, 0.98]));
-    // Beltline trim and door handles.
     group.add(box(0.03, 0.035, 1.94, trim, [x * 1.035, 0.965, 0.16]));
-    [-0.45, 0.34].forEach((z) => {
-      const handle = new THREE.Mesh(new RoundedBoxGeometry(0.025, 0.035, 0.16, 2, 0.012), trim);
-      handle.position.set(x * 1.05, 0.86, z);
-      group.add(handle);
-    });
     // Mirror mounts sit outside the glass, ahead of the A-pillar.
     group.add(box(0.1, 0.025, 0.03, trim, [x * 1.0, 0.98, 0.78]));
     // Side skirt.
     group.add(box(0.1, 0.1, 2.2, dark, [x * 1.02, 0.3, 0.2]));
+
+    const doorSpecs = [
+      {
+        id: `front-${side}`,
+        hingeZ: 0.975,
+        sign: -sideSign,
+        openAngle: 1.02,
+        glassZ: 0.5,
+        glassDepth: 0.82,
+        glassY: 1.14,
+        glassHeight: 0.32,
+        skinZ: 0.5,
+        skinDepth: 0.95,
+        handleZ: 0.34,
+      },
+      {
+        id: `rear-${side}`,
+        hingeZ: -0.95,
+        sign: sideSign,
+        openAngle: 0.95,
+        glassZ: -0.5,
+        glassDepth: 0.72,
+        glassY: 1.13,
+        glassHeight: 0.3,
+        skinZ: -0.52,
+        skinDepth: 0.86,
+        handleZ: -0.45,
+      },
+    ];
+    doorSpecs.forEach((spec) => {
+      const door = new THREE.Group();
+      door.name = `sedan-door-${spec.id}`;
+      // Hinge on the door's leading edge (front doors) or trailing edge (rear
+      // doors); the free edge is what swings away from the body.
+      door.position.set(sideSign * 0.91, 0, spec.hingeZ);
+      door.add(box(0.05, 0.5, spec.skinDepth, paint, [sideSign * 0.0053, 0.72, spec.skinZ - spec.hingeZ]));
+      door.add(box(0.025, spec.glassHeight, spec.glassDepth, glass, [sideSign * -0.01, spec.glassY, spec.glassZ - spec.hingeZ]));
+      const handle = new THREE.Mesh(new RoundedBoxGeometry(0.025, 0.035, 0.16, 2, 0.012), trim);
+      handle.position.set(sideSign * 0.035, 0.86, spec.handleZ - spec.hingeZ);
+      door.add(handle);
+      // The interior card is hinge-local already, so it joins the same group
+      // without a second transform or a per-door animation branch.
+      const card = cockpit.doorCards?.[spec.id];
+      if (card) {
+        door.add(card);
+        card.position.set(sideSign * (0.855 - 0.91), 0, 0);
+      }
+      group.add(door);
+      doors[spec.id] = { group: door, sign: spec.sign, openAngle: spec.openAngle };
+    });
   });
 
   // A, B and C pillars. The roof is carried by these, not by a solid cabin.
@@ -210,7 +257,6 @@ export function makeSedan() {
   });
 
   // ------------------------------------------------------------------- cabin
-  const cockpit = buildSedanCockpit();
   group.add(cockpit.group);
 
   // The cockpit camera looks through this glass; keep the cowl below the eye.
@@ -241,5 +287,6 @@ export function makeSedan() {
   group.userData.lights = { headlight, headlightLamps, brakeLights, brakeMaterial: tailMat };
   group.userData.seatCount = config.seats.length;
   group.userData.doorCount = 4;
+  group.userData.doors = doors;
   return group;
 }

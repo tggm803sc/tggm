@@ -297,7 +297,11 @@ export function buildSedanCockpit() {
   // A low, wide dash with a raised driver binnacle and a centre screen stack.
   addShell(1.82, 0.16, 0.34, 0.04, dash, [0, 0.86, 0.92], [-0.12, 0, 0]);
   addShell(1.7, 0.12, 0.18, 0.03, dash, [0, 0.98, 0.86], [-0.18, 0, 0]);
-  addShell(0.5, 0.24, 0.2, 0.03, dash, [-0.38, 0.98, 0.82], [-0.1, 0, 0]);
+  // The instrument pod sits above the rim, not behind it: the display is the
+  // top surface of the dash, so the cockpit eye reads it over the wheel while
+  // the wheel itself stays where the shared arm IK can reach its rim.
+  addShell(0.42, 0.24, 0.2, 0.035, dash, [-0.38, 1.18, 0.86], [-0.06, 0, 0]);
+  addShell(0.46, 0.03, 0.24, 0.012, dash, [-0.38, 1.3, 0.82], [-0.16, 0, 0]);
   addShell(1.62, 0.02, 0.02, 0.005, aluminium, [0, 0.9, 0.79]);
   addShell(0.34, 0.26, 0.16, 0.02, piano, [0.06, 0.9, 0.84]);
   // Centre console between the front seats.
@@ -320,13 +324,15 @@ export function buildSedanCockpit() {
     dashboard.add(vent);
   });
 
-  // Digital cluster: one wide screen behind the wheel.
-  const cluster = makeScreen(320, 160, 0.4, 0.2, 'sedan-cluster-screen');
-  cluster.mesh.position.set(-0.38, 1.02, 0.705);
+  // Digital cluster: one wide screen on top of the dash, in front of its pod.
+  // The screen is 3 cm nearer the eye than the bezel so the bezel cannot eat
+  // into the lit pixels from the seated view.
+  const cluster = makeScreen(320, 160, 0.3, 0.14, 'sedan-cluster-screen');
+  cluster.mesh.position.set(-0.38, 1.18, 0.7);
   cluster.mesh.rotation.y = Math.PI;
   dashboard.add(cluster.mesh);
-  const clusterBezel = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.24, 0.02), piano);
-  clusterBezel.position.set(-0.38, 1.02, 0.72);
+  const clusterBezel = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.18, 0.02), piano);
+  clusterBezel.position.set(-0.38, 1.18, 0.715);
   dashboard.add(clusterBezel);
 
   // Portrait centre screen and its bezel.
@@ -521,29 +527,41 @@ export function buildSedanCockpit() {
   accelerator.pad.add(contactAccelerator);
 
   // ----------------------------------------------------------------- doors
-  const doors = new THREE.Group();
-  doors.name = 'sedan-doors';
-  group.add(doors);
-  [-0.855, 0.855].forEach((x, index) => {
-    [-0.12, -0.86].forEach((z, doorIndex) => {
-      const card = new THREE.Group();
-      card.name = `sedan-door-card-${index === 0 ? 'left' : 'right'}-${doorIndex === 0 ? 'front' : 'rear'}`;
-      addShellTo(card, 0.06, 0.62, 0.68, 0.02, doorMat, [x, 0.72, z]);
-      addShellTo(card, 0.12, 0.06, 0.46, 0.02, soft, [x - Math.sign(x) * 0.05, 0.78, z]);
-      addShellTo(card, 0.02, 0.16, 0.24, 0.01, piano, [x - Math.sign(x) * 0.06, 0.6, z - 0.02]);
-      const pull = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.03, 0.18), aluminium);
-      pull.position.set(x - Math.sign(x) * 0.06, 0.92, z + 0.18);
-      card.add(pull);
-      const speaker = new THREE.Mesh(new THREE.TorusGeometry(0.07, 0.008, 6, 22), aluminium);
-      speaker.rotation.y = Math.PI / 2;
-      speaker.position.set(x - Math.sign(x) * 0.04, 0.54, z - 0.12);
-      card.add(speaker);
-      const cone = new THREE.Mesh(new THREE.CircleGeometry(0.062, 22), rubber);
-      cone.rotation.y = -Math.sign(x) * Math.PI / 2;
-      cone.position.set(x - Math.sign(x) * 0.045, 0.54, z - 0.12);
-      card.add(cone);
-      doors.add(card);
-    });
+  // Cards are modelled around their real hinge, so the sedan can re-parent
+  // each one to the exterior door assembly and swing card, glass and skin as
+  // a single body. A card built at a world position would shear away from the
+  // door the first time it opened.
+  const doorCards = {};
+  const doorSpecs = [
+    { id: 'front-left', side: -1, hinge: 0.975, center: 0.49, depth: 0.8 },
+    { id: 'front-right', side: 1, hinge: 0.975, center: 0.49, depth: 0.8 },
+    { id: 'rear-left', side: -1, hinge: -0.95, center: -0.52, depth: 0.72 },
+    { id: 'rear-right', side: 1, hinge: -0.95, center: -0.52, depth: 0.72 },
+  ];
+  doorSpecs.forEach(({ id, side, hinge, center, depth }) => {
+    const card = new THREE.Group();
+    const [frontRear, sideName] = id.split('-');
+    card.name = `sedan-door-card-${sideName}-${frontRear}`;
+    const inward = -side;
+    const z = center - hinge; // hinge-local centre of the card
+    addShellTo(card, 0.06, 0.62, depth, 0.02, doorMat, [0, 0.72, z]);
+    addShellTo(card, 0.12, 0.06, 0.46, 0.02, soft, [inward * 0.05, 0.78, z]);
+    addShellTo(card, 0.02, 0.16, 0.24, 0.01, piano, [inward * 0.06, 0.6, z - 0.02]);
+    const pull = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.03, 0.18), aluminium);
+    pull.position.set(inward * 0.06, 0.92, z + 0.18);
+    card.add(pull);
+    const speaker = new THREE.Mesh(new THREE.TorusGeometry(0.07, 0.008, 6, 22), aluminium);
+    speaker.rotation.y = Math.PI / 2;
+    speaker.position.set(inward * 0.04, 0.54, z - 0.12);
+    card.add(speaker);
+    const cone = new THREE.Mesh(new THREE.CircleGeometry(0.062, 22), rubber);
+    cone.rotation.y = -side * Math.PI / 2;
+    cone.position.set(inward * 0.045, 0.54, z - 0.12);
+    card.add(cone);
+    // The card starts at the hinge in vehicle space; the sedan moves it onto
+    // its exterior door and converts the offset to hinge-local x.
+    card.position.set(side * 0.855, 0, hinge);
+    doorCards[id] = card;
   });
 
   // ------------------------------------------------------- headliner/mirror
@@ -609,6 +627,7 @@ export function buildSedanCockpit() {
   return {
     group,
     dashboard,
+    doorCards,
     controls: {
       steeringWheel,
       accelerator: accelerator.pad,
