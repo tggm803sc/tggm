@@ -82,6 +82,12 @@ The control plane shows adapter health from actual reads, the shared project reg
 
 This phase is activity intelligence, not threat detection. There are no runtime process/network sensors, AI proxy, anomaly engine, incident claims or response actions. Existing Forge and Creative Universe pages remain untouched. After review hardening and Pulse audit recovery, focused Engineering tests are **35 pass / 0 fail**; the full suite is **1102 pass / 0 fail**; `npm run build` completed in **5.32 s**. See `docs/engineering/TGG-ENGINEERING-PHASE-B-PULSE-2026-11-28.md` and the [Phase B review note](docs/engineering/TGG-ENGINEERING-PHASE-B-REVIEW-2026-11-28.md).
 
+## TGG VenueOS foundation (2026-11-28)
+
+`src/venueos/` is the first VenueOS increment: an additive Engineering product under the `engineering.venueos` namespace. It stores venues, spaces, programming windows, seat holds and bookings in one revisioned local document (`tgg-venueos:v1`), enforces capacity and same-space overlap rules, cascades event cancellation to active bookings, and rolls a mutation back in memory when the storage write fails. Every accepted change is written through the existing `venueos.*` event types and the hash-chained Engineering audit log; venues map into the shared project registry as `engineering-tgg-venueos-<slug>`.
+
+It is a domain foundation, not a venue console: there is no page or navigation entry, no ticket sales, payments, external ticketing or hosted identity, and no Flow workflow was added — the completed Flow runtime and its audit-delivery gate are untouched at `885da33`. Focused tests are **14 pass / 0 fail**, the Engineering suite is **65 pass / 0 fail**, the full suite is **1146 pass / 0 fail**, and `npm run build` completed in **5.18 s**. See `docs/engineering/TGG-VENUEOS-FOUNDATION-2026-11-28.md` and the acceptance record `docs/acceptance/TGG-VENUEOS-FOUNDATION-2026-11-28.json`.
+
 ## TGG World Character Identity 2.0 (first increment)
 
 The player can now select a real body from `src/world/game/identity-library.js`, not just a single default:

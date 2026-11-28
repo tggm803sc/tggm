@@ -1,0 +1,149 @@
+{
+  "milestone": "TGG VenueOS — foundation",
+  "date": "2026-11-28",
+  "baselineCommit": "885da33",
+  "codeCommit": "56115d8e3838a0c3835b5b1600fefac8cec1373a",
+  "namespace": "engineering.venueos",
+  "isolation": {
+    "module": "src/venueos/",
+    "storageKey": "tgg-venueos:v1",
+    "workspaceFormat": "tgg-venueos-workspace",
+    "workspaceVersion": 1,
+    "sharedChanges": [
+      "ENGINEERING_NAMESPACES gains engineering.venueos",
+      "ENGINEERING_EVENT_TYPE_PREFIXES gains venueos",
+      "PERMISSION_ACTIONS gains venueos.read/manage/publish/book/export"
+    ],
+    "flowRuntimeModified": false,
+    "existingPagesModified": false
+  },
+  "domain": {
+    "records": ["venue", "space", "event", "booking"],
+    "venueStatuses": ["draft", "active", "archived"],
+    "spaceKinds": ["stage", "room", "outdoor", "studio", "other"],
+    "spaceStatuses": ["active", "closed"],
+    "eventStatuses": ["draft", "published", "cancelled", "completed"],
+    "bookingStatuses": ["held", "confirmed", "cancelled", "expired"],
+    "enforcedRules": [
+      "event end must be after start",
+      "event capacity defaults to and cannot exceed the space capacity",
+      "non-cancelled events in one space may not overlap",
+      "holds require a published event that has not started",
+      "unexpired holds and confirmed seats count against availability",
+      "expired holds cannot be confirmed and release their seats",
+      "cancelling an event cancels active bookings with cancelReason event_cancelled",
+      "identical repeated creates are idempotent and emit no duplicate domain event",
+      "illegal transitions roll back the in-memory state"
+    ]
+  },
+  "engineeringIntegration": {
+    "eventTypes": [
+      "venueos.venue.created",
+      "venueos.venue.updated",
+      "venueos.space.created",
+      "venueos.event.scheduled",
+      "venueos.event.published",
+      "venueos.event.cancelled",
+      "venueos.booking.held",
+      "venueos.booking.confirmed",
+      "venueos.booking.cancelled",
+      "venueos.booking.expired"
+    ],
+    "projectMapping": {
+      "nativeSourceSystem": "tgg-venueos",
+      "projectIdPattern": "engineering-tgg-venueos-<slug>",
+      "namespace": "engineering.venueos",
+      "environment": "tgg-venueos-local"
+    },
+    "audit": {
+      "chain": "EngineeringAuditLog",
+      "permissionRecords": "authorize() writes permission.allowed/permission.denied",
+      "domainRecords": "one record per venueos.* event, carrying the event id",
+      "reconciliation": "reconcileAudit() appends only events with no record under the same eventId",
+      "secondQueueCreated": false
+    }
+  },
+  "permissions": {
+    "venueos.read": ["viewer", "operator", "reviewer", "admin"],
+    "venueos.manage": ["operator", "admin"],
+    "venueos.publish": ["operator", "reviewer", "admin"],
+    "venueos.book": ["operator", "admin"],
+    "venueos.export": ["operator", "reviewer", "admin"],
+    "defaultDenyPreserved": true
+  },
+  "tests": {
+    "focused": {
+      "file": "test/venueos.test.js",
+      "command": "node --test test/venueos.test.js",
+      "passed": 14,
+      "failed": 0,
+      "names": [
+        "contracts reject invalid venue, space, event and booking records",
+        "a venue, space and event persist together and reload from the same document",
+        "overlapping events are rejected in one space, allowed in another and freed by cancellation",
+        "holds respect capacity, expire and stop counting against availability",
+        "an expired hold cannot be confirmed and is marked expired instead",
+        "cancelling an event cascades to active bookings without deleting their history",
+        "illegal transitions are rejected without changing stored state",
+        "the workspace emits Engineering events, maps projects and keeps a verifiable audit chain",
+        "repeated identical requests are idempotent and do not duplicate events",
+        "a viewer cannot manage venues and the denial is durably audited",
+        "a failed storage write rolls the in-memory workspace back",
+        "a corrupt workspace fails visibly and is never overwritten",
+        "an audit write failure surfaces and reconciliation appends one record per event",
+        "VenueOS registers as an additive Engineering namespace and permission surface"
+      ]
+    },
+    "engineering": {
+      "command": "node --test test/engineering*.test.js",
+      "passed": 65,
+      "failed": 0,
+      "previous": 65
+    },
+    "fullRepository": {
+      "command": "npm test",
+      "passed": 1146,
+      "failed": 0,
+      "previous": 1132
+    }
+  },
+  "productionBuild": {
+    "command": "npm run build",
+    "ok": true,
+    "seconds": 5.18
+  },
+  "diffCheck": {
+    "command": "git diff --check",
+    "ok": true
+  },
+  "preserved": [
+    "Flow runtime, history format and automatic audit delivery at 885da33",
+    "existing Engineering namespaces, event types and permission actions",
+    "Pulse, Forge, Sentinel, Quality and AutoMerge contracts",
+    "the verified 885da33 recovery bundle and its SHA-256 record"
+  ],
+  "browser": {
+    "status": "not_applicable",
+    "reason": "VenueOS is a domain foundation with no page or route to open."
+  },
+  "notImplemented": [
+    "VenueOS page, route or navigation entry",
+    "ticket sales, payments, refunds, pricing or tax",
+    "public booking site, customer accounts or notification delivery",
+    "external ticketing, access-control, door-scan or calendar providers",
+    "hosted authentication or multi-user identity",
+    "seat maps, reserved seating or dynamic pricing",
+    "a TGG Flow workflow for venue operations",
+    "distributed execution or multi-process locking"
+  ],
+  "limitations": [
+    "Local single-writer workspace; storage is a single JSON document.",
+    "The audit chain proves local integrity only, not authenticated identity or remote immutability.",
+    "A caller-supplied role is a policy input, not verified authentication.",
+    "No venue UI was built, so no browser or mobile layout evidence exists.",
+    "The Flow engine was intentionally left untouched, so VenueOS has no durable workflow history yet."
+  ],
+  "recoveryBundle": null,
+  "pushed": false,
+  "deployed": false
+}
