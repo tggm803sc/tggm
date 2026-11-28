@@ -800,8 +800,12 @@ function startGame(missionId, options = {}) {
     // (scene, beats, decisions, rewards, save) is the normal path.
     ...(location.hash === '#debug' ? {
       debugStartMission: (id) => {
-        startGame(id, { bypassAvailability: true });
-        return id;
+        // In a live game this is the same path the phone uses to switch
+        // missions; startGame() is the menu entry point and rebuilds the whole
+        // HUD and scene, which acceptance runs do not need between missions.
+        if (RUNTIME.session) RUNTIME.session.start(id, { bypassAvailability: true });
+        else startGame(id, { bypassAvailability: true });
+        return { missionId: id };
       },
     } : {}),
   };

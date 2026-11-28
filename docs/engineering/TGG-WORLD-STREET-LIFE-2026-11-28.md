@@ -181,12 +181,73 @@ plain `world.html` → `undefined`.
 The completion card's hidden prompt button (`w-prompt hidden`) was checked and is
 correctly invisible, not a stale-input bug.
 
+## 8. Fresh-eyes pass — simplification, branch replays, two more defects
+
+### Simplification
+
+`streetLifeAt` built a `byHotspot` map and then guarded its own lookups with a
+`has()` check that could never be false, because the map was filled from the same
+loop that read it. Map and guard are gone; the function walks the plans directly.
+A duplicated comment in `session.start` about the availability bypass was merged
+into one. No behaviour changed — the 10 street-life tests and the full suite ran
+unchanged afterwards.
+
+### Defects found while replaying the branches
+
+- **A short tap on ACT was dropped.** The HUD set `touch.interact` on
+  `pointerdown` and cleared it on `pointerup`, while the session samples touch
+  state once per frame. A press-and-release inside one frame never set
+  `interactPressed`. The flag is now held for 80 ms after release, longer than a
+  frame at any supported rate, so a tap is always seen exactly once.
+- **`debugStartMission` rebuilt the game in a live run.** It called `startGame`,
+  the menu entry point, which tears down and recreates the HUD, audio and scene.
+  In a live game it now switches missions through `session.start`, the same path
+  the phone uses, and still skips only mission availability.
+
+### All six branch options played (browser, mobile touch layout, 440×880)
+
+Each replay started the mission on the live session, mounted the van with the
+ACT touch button, drove to the mission venue with the placement hook, chose the
+option, finished, and stood at the booth. Baseline before the replays: cash
+2,550, reputation 38, xp 710, both missions complete.
+
+| Mission | Option played | Decision | Flag after | Paid | Totals after |
+| --- | --- | --- | --- | --- | --- |
+| 5.1 | Cover the vendor's pitch | `block-cover-pitch` | `block-pitch-covered` | false | 2,550 / 38 / 710 |
+| 5.1 | Keep moving | `block-keep-moving` | `block-walked-past` | false | 2,550 / 38 / 710 |
+| 5.2 | Take the sponsor's money | `market-sponsored` | `market-sponsored` | false | 2,550 / 38 / 710 |
+| 5.2 | Take it to the city | `market-city-backed` | `market-city-backed` | false | 2,550 / 38 / 710 |
+
+After every replay the previous choice's flag was gone, the new flag was present,
+the mission stayed in `missionsCompleted`, and cash, reputation and xp were
+unchanged — replaying a decision rewrites the story flag without paying twice.
+A reload after the last branch kept both decisions, both flags, both completions
+and all three totals.
+
+### Checks after this pass
+
+| Check | Command | Result |
+| --- | --- | --- |
+| Full suite | `npm test` | **1227 passed, 0 failed** (16.6 s) |
+| Build | `npm run build` | exit 0, 5.34 s |
+| World chunk | `dist/assets/main-SMHQlSCP.js` | 1,074.03 kB (gzip 373.39 kB) |
+| Index chunk | `dist/assets/main-BPEW1jb2.js` | 1,111.76 kB (gzip 353.14 kB) |
+
+The suite last ran before a one-line return-value tidy inside `main.js`, which
+has no unit tests; the build and the browser check after that tidy both passed.
+
+### Still not proved
+
+- Steering over a full route is still simulated with `debugSetVan`; the arrival
+  triggers, dialogue, beats and rewards are the real ones.
+- The touch layout is the cloud browser's, not a physical handset.
+
 ### What this playthrough does not prove
 
 - Driving used the vehicle-placement QA hook (`debugSetVan`) instead of holding
   steer keys for a full route; the arrival triggers, dialogue and beats were the
   real ones.
-- Branch choices were real UI clicks, but only one option per mission was played;
-  the other four options are covered by the structural tests, not by play.
+- Branch choices were real UI clicks. The other four options were played later;
+  see §8.
 - Mobile was the cloud browser's touch layout, not a physical handset.
-- Replay and relaunch were not exercised.
+- Replay and relaunch were exercised in §8.

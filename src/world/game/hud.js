@@ -719,14 +719,25 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
     stickKnob.style.transform = `translate(${nx * max}px, ${ny * max}px)`;
   }
 
+  let interactRelease = null;
   interactBtn.addEventListener('pointerdown', (event) => {
     event.preventDefault();
+    if (interactRelease) {
+      clearTimeout(interactRelease);
+      interactRelease = null;
+    }
     state.touch.interact = true;
     interactBtn.classList.add('active');
   });
   const releaseInteract = () => {
-    state.touch.interact = false;
-    interactBtn.classList.remove('active');
+    // The session samples touch state once per frame: a tap shorter than a frame
+    // used to be dropped entirely. Hold the flag long enough for one sample.
+    if (interactRelease) clearTimeout(interactRelease);
+    interactRelease = setTimeout(() => {
+      interactRelease = null;
+      state.touch.interact = false;
+      interactBtn.classList.remove('active');
+    }, 80);
   };
   interactBtn.addEventListener('pointerup', releaseInteract);
   interactBtn.addEventListener('pointercancel', releaseInteract);

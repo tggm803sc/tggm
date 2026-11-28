@@ -390,14 +390,11 @@ export function streetLifeAt({
     });
   });
 
-  // A worker's own furniture follows the worker, not the corner.
-  const byHotspot = new Map(hotspots.map((hotspot) => [hotspot.id, hotspot]));
+  // A worker's own furniture stands where the worker stands, so it is as safe
+  // as the actor and never stacks every cart on one pavement tile.
   actors.forEach((actor) => {
     const role = STREET_ROLES[actor.role];
     if (!role?.prop || role.prop === 'none') return;
-    if (!byHotspot.has(actor.hotspotId)) return;
-    // The worker's own furniture stands where the worker stands, so it is as
-    // safe as the actor and never stacks every cart on one pavement tile.
     roleProps.push({
       id: `prop:${actor.id}`,
       kind: role.prop,

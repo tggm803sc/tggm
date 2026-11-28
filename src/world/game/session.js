@@ -3505,9 +3505,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     if (missionId && missionId !== 'free-roam' && !venueId) {
       // Availability only. The Gate 9 handoff is the player's answer to
       // Tariq's call (Act 1.5.3), never a side effect of pressing Play.
-      // `bypassAvailability` exists only for the #debug acceptance hook: it
-      // skips the lock, nothing else, so the mission still runs through the
-      // real load, beats, decisions and completion path.
+      // `bypassAvailability` is the #debug hook: it skips the lock and nothing
+      // else, so scene, beats, decisions and completion stay the real path.
       if (!bypassAvailability) {
         const started = startMission(save, missionId, MISSIONS);
         if (!started.ok) {
