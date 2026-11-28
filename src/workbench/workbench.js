@@ -1,0 +1,1068 @@
+/**
+ * TGG Workbench — platform shell.
+ *
+ * A working local shell over the Workbench store: workspaces, a work-order
+ * board with validated status moves, checkpoints with forward-only restore,
+ * an activity history, export and the shared Engineering audit chain.
+ *
+ * Deliberate limits, shown in the page rather than hidden:
+ * - work orders are planning records; nothing here executes code or provisions
+ *   an environment
+ * - there is no sign-in, no model call, no GitHub call and no remote sync
+ * - a work order's ProjectForge reference is a recorded link, not proof that a
+ *   project was generated
+ */
+import './workbench.css';
+import {
+  WorkbenchWorkspace,
+  WORKBENCH_LIMITS,
+  WORKBENCH_STORAGE_KEY,
+  WORK_ORDER_PRIORITIES,
+  WORK_ORDER_STATUS_LABELS,
+  allowedStatuses,
+  verifyCheckpoint,
+  workOrderCount,
+} from './index.js';
+import {
+  checkpointDiff,
+  filterActivities,
+  formatWhen,
+  groupWorkOrders,
+  shortId,
+  sortWorkspaces,
+  workOrderProgress,
+} from './workbench-model.js';
+
+const workbench = new WorkbenchWorkspace({});
+const root = document.getElementById('workbench-root');
+
+const state = {
+  view: 'command',
+  workspaceId: null,
+  busy: false,
+  message: null,
+  exported: null,
+  restorePreview: null,
+  digestResults: {},
+  activityGroup: null,
+  auditResult: null,
+  confirmReset: false,
+  blockDraft: null,
+  form: {
+    workspace: { name: '', summary: '', mission: '', defaultBranch: 'main', projectForgeProjectId: '' },
+    workOrder: { title: '', brief: '', priority: 'normal', projectForgeProjectId: '' },
+    checkpoint: { label: '', note: '' },
+  },
+};
+
+const VIEWS = [
+  { id: 'command', glyph: '◈', label: 'Command Center', note: 'overview' },
+  { id: 'spaces', glyph: '▤', label: 'Workspaces', note: 'project center' },
+  { id: 'orders', glyph: '☰', label: 'Work orders', note: 'validated board' },
+  { id: 'activity', glyph: '≡', label: 'Activity', note: 'history' },
+  { id: 'checkpoints', glyph: '◷', label: 'Checkpoints', note: 'capture and restore' },
+  { id: 'settings', glyph: '⚙', label: 'Settings', note: 'storage and audit' },
+];
+
+/* ------------------------------------------------------------------------- */
+/* DOM helpers                                                               */
+/* ------------------------------------------------------------------------- */
+
+function el(tag, attrs = {}, ...children) {
+  const node = document.createElement(tag);
+  const pendingValue = attrs && attrs.value;
+  for (const [key, value] of Object.entries(attrs || {})) {
+    if (value === null || value === undefined || value === false) continue;
+    if (key === 'class') node.className = value;
+    else if (key === 'text') node.textContent = value;
+    else if (key === 'value') node.value = value;
+    else if (key === 'style' && typeof value === 'object') Object.assign(node.style, value);
+    else if (key === 'dataset' && typeof value === 'object') Object.assign(node.dataset, value);
+    else if (key.startsWith('on') && typeof value === 'function') {
+      node.addEventListener(key.slice(2).toLowerCase(), value);
+    } else if (value === true) node.setAttribute(key, '');
+    else node.setAttribute(key, String(value));
+  }
+  const add = (child) => {
+    if (child === null || child === undefined || child === false) return;
+    if (Array.isArray(child)) child.forEach(add);
+    else node.append(child instanceof Node ? child : document.createTextNode(String(child)));
+  };
+  children.forEach(add);
+  // A select ignores a value set before its options exist, so apply it after.
+  if (tag === 'select' && pendingValue !== undefined) node.value = pendingValue;
+  return node;
+}
+
+function button(label, { onClick, variant = 'solid', disabled = false, title = null } = {}) {
+  return el('button', {
+    type: 'button',
+    class: `wb-btn ${variant}`,
+    onclick: onClick,
+    disabled: disabled || state.busy,
+    title,
+  }, label);
+}
+
+function chip(text, tone = 'muted') {
+  return el('span', { class: `wb-chip ${tone}`, text });
+}
+
+function panel({ kicker = null, title, note = null, actions = [] } = {}, ...children) {
+  return el('section', { class: 'wb-panel' },
+    el('div', { class: 'wb-panel-head' },
+      el('div', { class: 'wb-panel-title' },
+        kicker ? el('span', { class: 'wb-kicker', text: kicker }) : null,
+        el('h2', { text: title }),
+        note ? el('p', { text: note }) : null,
+      ),
+      actions.length ? el('div', { class: 'wb-panel-actions' }, ...actions) : null,
+    ),
+    ...children,
+  );
+}
+
+function metric(label, value, note) {
+  return el('div', { class: 'wb-metric' },
+    el('span', { class: 'wb-kicker', text: label }),
+    el('strong', { text: String(value) }),
+    el('small', { text: note }),
+  );
+}
+
+function emptyState(title, note, action = null) {
+  return el('div', { class: 'wb-empty' },
+    el('strong', { text: title }),
+    el('p', { text: note }),
+    action,
+  );
+}
+
+function field(label, control, hint = null) {
+  return el('label', { class: 'wb-field' },
+    el('span', { class: 'wb-field-label', text: label }),
+    control,
+    hint ? el('small', { class: 'wb-field-hint', text: hint }) : null,
+  );
+}
+
+function bind(section, key) {
+  return (event) => { state.form[section][key] = event.target.value; };
+}
+
+function bar(percent) {
+  return el('div', { class: 'wb-bar', role: 'progressbar', 'aria-valuenow': String(percent), 'aria-valuemin': '0', 'aria-valuemax': '100' },
+    el('i', { style: { width: `${Math.max(0, Math.min(100, percent))}%` } }),
+  );
+}
+
+function when(iso) {
+  return el('time', { class: 'wb-when', datetime: String(iso || ''), text: formatWhen(iso, Date.now()) });
+}
+
+function readout(rows) {
+  return el('div', { class: 'wb-kv' }, ...rows.flatMap(([label, value]) => [
+    el('span', { class: 'wb-kv-label', text: label }),
+    typeof value === 'string' || typeof value === 'number'
+      ? el('span', { class: 'wb-kv-value', text: String(value) })
+      : value,
+  ]));
+}
+
+/* ------------------------------------------------------------------------- */
+/* Store access                                                              */
+/* ------------------------------------------------------------------------- */
+
+function snapshot() {
+  return workbench.snapshot();
+}
+
+function spaces() {
+  return sortWorkspaces(workbench.store.listWorkspaces());
+}
+
+function space() {
+  return state.workspaceId ? workbench.store.getWorkspace(state.workspaceId) : null;
+}
+
+function orders(spaceId = null) {
+  return workbench.store.listWorkOrders(spaceId);
+}
+
+function spaceName(spaceId) {
+  return workbench.store.getWorkspace(spaceId)?.name || 'Removed workspace';
+}
+
+function setWorkspace(spaceId, view = null) {
+  state.workspaceId = spaceId;
+  state.restorePreview = null;
+  state.blockDraft = null;
+  if (view) state.view = view;
+  render();
+}
+
+async function run(action, successText = null) {
+  if (state.busy) return null;
+  state.busy = true;
+  state.message = null;
+  render();
+  try {
+    const result = await action();
+    if (successText) state.message = { tone: 'ok', text: successText };
+    return result;
+  } catch (error) {
+    state.message = { tone: 'bad', text: error.message };
+    return null;
+  } finally {
+    state.busy = false;
+    render();
+  }
+}
+
+/** Keep the selection pointing at a workspace that still exists. */
+function reconcileSelection() {
+  const list = spaces();
+  if (state.workspaceId && !list.some((item) => item.id === state.workspaceId)) {
+    state.workspaceId = null;
+  }
+  if (!state.workspaceId && list.length) {
+    state.workspaceId = (list.find((item) => item.status === 'active') || list[0]).id;
+  }
+}
+
+function downloadJson(data, filename) {
+  const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const link = el('a', { href: url, download: filename, rel: 'noopener' });
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 4000);
+}
+
+function slugFileName(value) {
+  return String(value || 'workspace')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 60) || 'workspace';
+}
+
+/* ------------------------------------------------------------------------- */
+/* Shared fragments                                                          */
+/* ------------------------------------------------------------------------- */
+
+function loadFailureBlock(error) {
+  return panel({
+    kicker: 'STORAGE',
+    title: 'The stored Workbench document cannot be read',
+    note: 'Nothing has been overwritten. Settings shows the raw text and the explicit reset.',
+    actions: [button('Open settings', { variant: 'ghost', onClick: () => { state.view = 'settings'; render(); } })],
+  },
+    readout([
+      ['CODE', error.code],
+      ['MESSAGE', error.message],
+    ]),
+    el('p', { class: 'wb-small', text: 'Creating, moving and checkpointing are disabled until the document is readable or deliberately discarded.' }),
+  );
+}
+
+function pendingBlock(spaceId, order) {
+  if (state.blockDraft?.workOrderId !== order.id) return null;
+  return el('div', { class: 'wb-inline-form' },
+    el('input', {
+      class: 'wb-input',
+      value: state.blockDraft.reason,
+      placeholder: 'What is blocking this?',
+      maxlength: WORKBENCH_LIMITS.maxNote,
+      oninput: (event) => { state.blockDraft.reason = event.target.value; },
+    }),
+    el('div', { class: 'wb-inline-actions' },
+      button('Confirm block', {
+        onClick: async () => {
+          const reason = state.blockDraft.reason;
+          const result = await run(
+            () => workbench.moveWorkOrder({ workspaceId: spaceId, workOrderId: order.id, status: 'blocked', reason }),
+            `Blocked “${order.title}”.`,
+          );
+          // A refused move keeps the draft so the reason is not retyped.
+          if (result) {
+            state.blockDraft = null;
+            render();
+          }
+        },
+      }),
+      button('Cancel', { variant: 'ghost', onClick: () => { state.blockDraft = null; render(); } }),
+    ),
+  );
+}
+
+function orderCard(spaceId, order) {
+  const next = allowedStatuses(order.status);
+  return el('article', { class: 'wb-card', dataset: { status: order.status } },
+    el('div', { class: 'wb-card-head' },
+      el('strong', { text: order.title }),
+      chip(order.priority, order.priority === 'urgent' || order.priority === 'high' ? 'amber' : 'muted'),
+    ),
+    order.brief ? el('p', { class: 'wb-card-brief', text: order.brief }) : null,
+    order.blockingReason ? el('p', { class: 'wb-card-blocked', text: `Blocked: ${order.blockingReason}` }) : null,
+    order.projectForgeProjectId
+      ? el('a', { class: 'wb-link wb-small', href: './projectforge.html' },
+        `ProjectForge ${order.projectForgeProjectId} ↗`)
+      : null,
+    el('div', { class: 'wb-card-foot' },
+      el('span', { class: 'wb-small', text: order.ownerId }),
+      when(order.updatedAt),
+    ),
+    el('div', { class: 'wb-card-move' },
+      el('label', { class: 'wb-visually-hidden', for: `move-${order.id}` }, 'Move work order'),
+      el('select', {
+        id: `move-${order.id}`,
+        class: 'wb-mini-select',
+        value: order.status,
+        onchange: (event) => {
+          const target = event.target.value;
+          if (target === order.status) return;
+          if (target === 'blocked') {
+            state.blockDraft = { workOrderId: order.id, reason: '' };
+            render();
+            return;
+          }
+          run(
+            () => workbench.moveWorkOrder({ workspaceId: spaceId, workOrderId: order.id, status: target }),
+            `Moved “${order.title}” to ${WORK_ORDER_STATUS_LABELS[target]}.`,
+          );
+        },
+      },
+        el('option', { value: order.status, selected: true }, `${WORK_ORDER_STATUS_LABELS[order.status]} (now)`),
+        ...next.map((status) => el('option', { value: status }, `→ ${WORK_ORDER_STATUS_LABELS[status]}`)),
+      ),
+    ),
+    pendingBlock(spaceId, order),
+  );
+}
+
+function activityRow(activity) {
+  return el('div', { class: 'wb-activity-row' },
+    el('code', { class: 'wb-seq', text: `#${activity.sequence}` }),
+    el('div', { class: 'wb-activity-copy' },
+      el('div', { class: 'wb-activity-head' },
+        chip(activity.kind, activity.kind.startsWith('checkpoint') ? 'mint' : activity.kind.startsWith('workorder') ? 'iris' : 'muted'),
+        el('strong', { text: activity.summary }),
+      ),
+      el('span', { class: 'wb-small', text: `${spaceName(activity.workspaceId)} · ${activity.actor.name}` }),
+    ),
+    when(activity.createdAt),
+  );
+}
+
+/* ------------------------------------------------------------------------- */
+/* Views                                                                     */
+/* ------------------------------------------------------------------------- */
+
+function commandView(snap) {
+  const allOrders = orders();
+  const progress = workOrderProgress(allOrders);
+  const allSpaces = spaces();
+  const active = allSpaces.filter((item) => item.status === 'active');
+  const attention = allOrders
+    .filter((order) => order.status === 'blocked' || order.status === 'review')
+    .sort((left, right) => (left.status === right.status ? 0 : left.status === 'blocked' ? -1 : 1));
+  const recent = workbench.store.listActivities({ limit: 8 }).reverse();
+  const checkpointCount = workbench.store.listCheckpoints().length;
+
+  return el('div', { class: 'wb-stack' },
+    el('header', { class: 'wb-page-head' },
+      el('span', { class: 'wb-kicker', text: 'PROGRAM SLICE · WORKBENCH 01' }),
+      el('h1', { text: 'Command Center' }),
+      el('p', { text: 'The work that is planned, what is blocked, and what changed. Planning records only — this slice executes nothing.' }),
+    ),
+    el('div', { class: 'wb-metrics' },
+      metric('WORKSPACES', active.length, `${allSpaces.length} total`),
+      metric('OPEN WORK ORDERS', progress.open, `${progress.total} recorded`),
+      metric('BLOCKED', progress.blocked, 'need a reason to stay here'),
+      metric('IN REVIEW', progress.inReview, 'awaiting a decision'),
+      metric('DONE', `${progress.percent}%`, `${progress.done} finished`),
+      metric('CHECKPOINTS', checkpointCount, `${snap.activityCount} activity records`),
+    ),
+    el('div', { class: 'wb-grid two' },
+      panel({
+        kicker: 'ATTENTION',
+        title: 'Blocked and in review',
+        note: 'Blocked work orders always carry the stated blocker.',
+      },
+        attention.length
+          ? el('div', { class: 'wb-list' }, ...attention.slice(0, 6).map((order) => el('div', { class: 'wb-list-row' },
+            el('div', { class: 'wb-list-copy' },
+              el('strong', { text: order.title }),
+              el('span', { class: 'wb-small', text: `${spaceName(order.workspaceId)}${order.blockingReason ? ` · ${order.blockingReason}` : ''}` }),
+            ),
+            chip(WORK_ORDER_STATUS_LABELS[order.status], order.status === 'blocked' ? 'red' : 'amber'),
+            button('Open', { variant: 'ghost', onClick: () => setWorkspace(order.workspaceId, 'orders') }),
+          )))
+          : emptyState('Nothing blocked or awaiting review', 'Move a work order to review or blocked and it appears here.'),
+      ),
+      panel({
+        kicker: 'HISTORY',
+        title: 'Recent activity',
+        note: 'Every accepted change appends one record.',
+        actions: [button('All activity', { variant: 'ghost', onClick: () => { state.view = 'activity'; render(); } })],
+      },
+        recent.length
+          ? el('div', { class: 'wb-timeline' }, ...recent.map(activityRow))
+          : emptyState('No activity yet', 'Creating a workspace writes the first record.'),
+      ),
+    ),
+    allSpaces.length === 0
+      ? panel({ kicker: 'START', title: 'The store is empty', note: 'No demo data is seeded. Create the first workspace to begin.' },
+        el('div', { class: 'wb-actions-row' },
+          button('Create the first workspace', { onClick: () => { state.view = 'spaces'; render(); } }),
+        ))
+      : null,
+    boundaryPanel(),
+  );
+}
+
+function boundaryPanel() {
+  return el('section', { class: 'wb-boundary' },
+    el('div', {},
+      el('b', { text: 'In this slice' }),
+      el('ul', {},
+        el('li', { text: 'Workspace records, work-order board with validated status moves, checkpoints with digest and forward-only restore, activity history, local persistence, JSON export and the shared Engineering audit chain.' }),
+      ),
+    ),
+    el('div', {},
+      el('b', { text: 'Not in this slice' }),
+      el('ul', {},
+        el('li', { text: 'No execution, provisioning, isolated runtime, model call, GitHub call, Agent Studio, Skills Library or remote sync. Those are separate workstreams and need their own evidence.' }),
+        el('li', { text: 'No sign-in: the local owner is an unauthenticated bootstrap identity for one browser profile.' }),
+      ),
+    ),
+  );
+}
+
+function spacesView() {
+  const list = spaces();
+  const form = state.form.workspace;
+
+  const submit = (event) => {
+    event.preventDefault();
+    run(async () => {
+      const result = await workbench.createWorkspace({
+        name: form.name,
+        summary: form.summary,
+        mission: form.mission,
+        defaultBranch: form.defaultBranch || 'main',
+        projectForgeProjectId: form.projectForgeProjectId || null,
+      });
+      state.form.workspace = { name: '', summary: '', mission: '', defaultBranch: 'main', projectForgeProjectId: '' };
+      setWorkspace(result.workspace.id, 'orders');
+      return result;
+    }, `Created workspace “${form.name}”.`);
+  };
+
+  return el('div', { class: 'wb-stack' },
+    el('header', { class: 'wb-page-head' },
+      el('span', { class: 'wb-kicker', text: 'PROJECT CENTER' }),
+      el('h1', { text: 'Workspaces' }),
+      el('p', { text: 'A workspace is a named body of work with its own branch, work orders, checkpoints and history.' }),
+    ),
+    panel({ kicker: 'NEW', title: 'Create a workspace', note: 'Name it for the outcome, not the tool.' },
+      el('form', { class: 'wb-form', onsubmit: submit },
+        el('div', { class: 'wb-form-grid' },
+          field('NAME', el('input', {
+            class: 'wb-input',
+            value: form.name,
+            placeholder: 'Harbour release',
+            maxlength: WORKBENCH_LIMITS.maxName,
+            oninput: bind('workspace', 'name'),
+          })),
+          field('DEFAULT BRANCH', el('input', {
+            class: 'wb-input',
+            value: form.defaultBranch,
+            placeholder: 'main',
+            maxlength: WORKBENCH_LIMITS.maxBranch,
+            oninput: bind('workspace', 'defaultBranch'),
+          }), 'Recorded as a plan. Nothing is cloned or checked out.'),
+          field('PROJECTFORGE PROJECT ID (OPTIONAL)', el('input', {
+            class: 'wb-input',
+            value: form.projectForgeProjectId,
+            placeholder: 'project-…',
+            maxlength: WORKBENCH_LIMITS.maxProjectReference,
+            oninput: bind('workspace', 'projectForgeProjectId'),
+          }), 'A recorded reference; it does not prove a project exists.'),
+        ),
+        field('SUMMARY', el('input', {
+          class: 'wb-input',
+          value: form.summary,
+          placeholder: 'One line a teammate can act on.',
+          maxlength: WORKBENCH_LIMITS.maxSummary,
+          oninput: bind('workspace', 'summary'),
+        })),
+        field('MISSION', el('textarea', {
+          class: 'wb-textarea',
+          rows: 3,
+          placeholder: 'What is deliberately out of scope?',
+          maxlength: WORKBENCH_LIMITS.maxMission,
+          oninput: bind('workspace', 'mission'),
+        })),
+        el('div', { class: 'wb-actions-row' }, button('Create workspace')),
+      ),
+    ),
+    panel({
+      kicker: 'STORED',
+      title: 'Your workspaces',
+      note: `${list.length} of ${WORKBENCH_LIMITS.maxWorkspaces} allowed in this local store.`,
+    },
+      list.length
+        ? el('div', { class: 'wb-cards' }, ...list.map((item) => {
+          const itemOrders = orders(item.id);
+          const progress = workOrderProgress(itemOrders);
+          const checkpointCount = workbench.store.listCheckpoints(item.id).length;
+          return el('article', { class: 'wb-space-card', dataset: { status: item.status } },
+            el('div', { class: 'wb-space-head' },
+              el('strong', { text: item.name }),
+              chip(item.status, item.status === 'active' ? 'mint' : 'muted'),
+            ),
+            item.summary ? el('p', { class: 'wb-small', text: item.summary }) : null,
+            readout([
+              ['BRANCH', item.defaultBranch],
+              ['WORK ORDERS', `${progress.open} open · ${progress.done} done`],
+              ['CHECKPOINTS', String(checkpointCount)],
+              ['UPDATED', formatWhen(item.updatedAt)],
+            ]),
+            item.projectForgeProjectId
+              ? el('a', { class: 'wb-link wb-small', href: './projectforge.html' }, `ProjectForge ${item.projectForgeProjectId} ↗`)
+              : null,
+            el('div', { class: 'wb-actions-row' },
+              button('Open board', { onClick: () => setWorkspace(item.id, 'orders') }),
+              button(item.status === 'archived' ? 'Unarchive' : 'Archive', {
+                variant: 'ghost',
+                onClick: () => run(
+                  () => workbench.archiveWorkspace({ workspaceId: item.id, archived: item.status !== 'archived' }),
+                  item.status === 'archived' ? `Unarchived “${item.name}”.` : `Archived “${item.name}”.`,
+                ),
+              }),
+            ),
+          );
+        }))
+        : emptyState('No workspaces stored', 'The form above writes the first one; nothing is pre-filled.'),
+    ),
+  );
+}
+
+function ordersView() {
+  const current = space();
+  if (!current) {
+    return el('div', { class: 'wb-stack' },
+      el('header', { class: 'wb-page-head' },
+        el('span', { class: 'wb-kicker', text: 'WORK ORDERS' }),
+        el('h1', { text: 'No workspace selected' }),
+      ),
+      emptyState('Nothing to plan yet', 'Create a workspace first, then add work orders to it.', button('Go to workspaces', { onClick: () => { state.view = 'spaces'; render(); } })),
+    );
+  }
+  const list = orders(current.id);
+  const progress = workOrderProgress(list);
+  const columns = groupWorkOrders(list);
+  const form = state.form.workOrder;
+
+  const submit = (event) => {
+    event.preventDefault();
+    const title = form.title;
+    run(async () => {
+      const result = await workbench.createWorkOrder({
+        workspaceId: current.id,
+        title: form.title,
+        brief: form.brief,
+        priority: form.priority,
+        projectForgeProjectId: form.projectForgeProjectId || null,
+      });
+      state.form.workOrder = { ...form, title: '', brief: '', projectForgeProjectId: '' };
+      return result;
+    }, `Added work order “${title}”.`);
+  };
+
+  return el('div', { class: 'wb-stack' },
+    el('header', { class: 'wb-page-head' },
+      el('span', { class: 'wb-kicker', text: 'PROJECT CENTER · WORK ORDERS' }),
+      el('h1', { text: current.name }),
+      el('p', { text: current.summary || 'No summary recorded for this workspace.' }),
+      el('div', { class: 'wb-actions-row' },
+        chip(current.defaultBranch, 'iris'),
+        chip(current.status, current.status === 'active' ? 'mint' : 'muted'),
+        button('Checkpoint now', { variant: 'ghost', onClick: () => { state.view = 'checkpoints'; render(); } }),
+      ),
+    ),
+    panel({ kicker: 'PROGRESS', title: `${progress.done} of ${progress.total - progress.cancelled} completed`, note: `${progress.blocked} blocked · ${progress.inReview} in review · ${progress.cancelled} cancelled` },
+      bar(progress.percent),
+      el('div', { class: 'wb-metrics tight' },
+        metric('OPEN', progress.open, 'not done or cancelled'),
+        metric('BLOCKED', progress.blocked, 'with a stated reason'),
+        metric('DONE', progress.percent + '%', 'of counted work'),
+      ),
+    ),
+    current.status === 'archived'
+      ? panel({ kicker: 'ARCHIVED', title: 'This workspace is archived', note: 'New work orders are refused until it is unarchived.' },
+        button('Unarchive workspace', { onClick: () => run(() => workbench.archiveWorkspace({ workspaceId: current.id, archived: false }), 'Workspace unarchived.') }))
+      : panel({ kicker: 'NEW', title: 'Add a work order', note: 'One outcome per order; the brief says how you will know it is done.' },
+        el('form', { class: 'wb-form', onsubmit: submit },
+          el('div', { class: 'wb-form-grid' },
+            field('TITLE', el('input', {
+              class: 'wb-input',
+              value: form.title,
+              placeholder: 'Add intake form',
+              maxlength: WORKBENCH_LIMITS.maxTitle,
+              oninput: bind('workOrder', 'title'),
+            })),
+            field('PRIORITY', el('select', {
+              class: 'wb-select',
+              value: form.priority,
+              onchange: bind('workOrder', 'priority'),
+            }, ...WORK_ORDER_PRIORITIES.map((priority) => el('option', { value: priority }, priority)))),
+            field('PROJECTFORGE PROJECT ID (OPTIONAL)', el('input', {
+              class: 'wb-input',
+              value: form.projectForgeProjectId,
+              placeholder: 'project-…',
+              maxlength: WORKBENCH_LIMITS.maxProjectReference,
+              oninput: bind('workOrder', 'projectForgeProjectId'),
+            }), 'A link, not an execution.'),
+          ),
+          field('BRIEF', el('textarea', {
+            class: 'wb-textarea',
+            rows: 2,
+            placeholder: 'Acceptance: what must be true when this is done?',
+            maxlength: WORKBENCH_LIMITS.maxBrief,
+            oninput: bind('workOrder', 'brief'),
+          })),
+          el('div', { class: 'wb-actions-row' }, button('Add work order')),
+        )),
+    panel({ kicker: 'BOARD', title: 'Work order board', note: 'Only the moves the store accepts are offered. Blocked always needs a reason.' },
+      el('div', { class: 'wb-board' }, ...columns.map((column) => el('div', { class: 'wb-column', dataset: { status: column.status } },
+        el('div', { class: 'wb-column-head' },
+          el('strong', { text: column.label }),
+          el('span', { class: 'wb-count', text: String(column.orders.length) }),
+        ),
+        column.orders.length
+          ? column.orders.map((order) => orderCard(current.id, order))
+          : el('p', { class: 'wb-column-empty', text: 'Empty' }),
+      ))),
+    ),
+  );
+}
+
+function activityView() {
+  const groups = [
+    { id: null, label: 'All' },
+    { id: 'workspace', label: 'Workspaces' },
+    { id: 'workorder', label: 'Work orders' },
+    { id: 'checkpoint', label: 'Checkpoints' },
+  ];
+  const filtered = filterActivities(
+    workbench.store.listActivities(),
+    { group: state.activityGroup },
+  ).reverse();
+
+  return el('div', { class: 'wb-stack' },
+    el('header', { class: 'wb-page-head' },
+      el('span', { class: 'wb-kicker', text: 'HISTORY' }),
+      el('h1', { text: 'Activity' }),
+      el('p', { text: 'Append-only: a record is written with the change it describes, never edited afterwards.' }),
+      el('div', { class: 'wb-actions-row' }, ...groups.map((group) => button(group.label, {
+        variant: state.activityGroup === group.id ? 'solid' : 'ghost',
+        onClick: () => { state.activityGroup = group.id; render(); },
+      }))),
+    ),
+    panel({ kicker: 'RECORDS', title: `${filtered.length} shown`, note: `Sequence numbers come from the store and never repeat.` },
+      filtered.length
+        ? el('div', { class: 'wb-timeline' }, ...filtered.map(activityRow))
+        : emptyState('No records for this filter', 'Create or move work to write a record.'),
+    ),
+  );
+}
+
+function checkpointsView() {
+  const current = space();
+  if (!current) {
+    return el('div', { class: 'wb-stack' },
+      el('header', { class: 'wb-page-head' },
+        el('span', { class: 'wb-kicker', text: 'CHECKPOINTS' }),
+        el('h1', { text: 'No workspace selected' }),
+      ),
+      emptyState('Nothing to capture', 'Create a workspace first.', button('Go to workspaces', { onClick: () => { state.view = 'spaces'; render(); } })),
+    );
+  }
+  const list = workbench.store.listCheckpoints(current.id).reverse();
+  const currentOrders = orders(current.id);
+  const form = state.form.checkpoint;
+
+  const submit = (event) => {
+    event.preventDefault();
+    const label = form.label;
+    run(async () => {
+      const result = await workbench.checkpointWorkspace({ workspaceId: current.id, label: form.label, note: form.note });
+      state.form.checkpoint = { label: '', note: '' };
+      return result;
+    }, `Captured checkpoint “${label}”.`);
+  };
+
+  return el('div', { class: 'wb-stack' },
+    el('header', { class: 'wb-page-head' },
+      el('span', { class: 'wb-kicker', text: 'CHECKPOINTS' }),
+      el('h1', { text: current.name }),
+      el('p', { text: 'A checkpoint captures the workspace fields and every work order status. Restore is forward-only: nothing is deleted and checkpoints are never edited.' }),
+    ),
+    panel({ kicker: 'CAPTURE', title: 'Take a checkpoint', note: 'A SHA-256 digest is computed over the captured state.' },
+      el('form', { class: 'wb-form', onsubmit: submit },
+        el('div', { class: 'wb-form-grid' },
+          field('LABEL', el('input', {
+            class: 'wb-input',
+            value: form.label,
+            placeholder: 'Before the review',
+            maxlength: WORKBENCH_LIMITS.maxLabel,
+            oninput: bind('checkpoint', 'label'),
+          })),
+          field('NOTE (OPTIONAL)', el('input', {
+            class: 'wb-input',
+            value: form.note,
+            placeholder: 'What should this capture be used for?',
+            maxlength: WORKBENCH_LIMITS.maxNote,
+            oninput: bind('checkpoint', 'note'),
+          })),
+        ),
+        el('div', { class: 'wb-actions-row' }, button('Capture checkpoint')),
+      ),
+    ),
+    panel({
+      kicker: 'STORED',
+      title: 'Checkpoint history',
+      note: `${list.length} of ${WORKBENCH_LIMITS.maxCheckpointsPerWorkspace} allowed for this workspace.`,
+    },
+      list.length
+        ? el('div', { class: 'wb-list' }, ...list.map((checkpoint) => {
+          const diff = checkpointDiff(checkpoint.capture, currentOrders);
+          const previewing = state.restorePreview === checkpoint.id;
+          const digestResult = state.digestResults[checkpoint.id];
+          return el('article', { class: 'wb-checkpoint' },
+            el('div', { class: 'wb-space-head' },
+              el('strong', { text: checkpoint.label }),
+              chip(workOrderCount(checkpoint.capture.workOrders.length), 'iris'),
+              when(checkpoint.createdAt),
+            ),
+            checkpoint.note ? el('p', { class: 'wb-small', text: checkpoint.note }) : null,
+            readout([
+              ['DIGEST', el('code', { class: 'wb-code', text: `${checkpoint.digest.slice(0, 16)}…` })],
+              ['CAPTURED BRANCH', checkpoint.capture.workspace.defaultBranch],
+            ]),
+            el('div', { class: 'wb-actions-row' },
+              button('Verify digest', {
+                variant: 'ghost',
+                onClick: async () => {
+                  if (state.busy) return;
+                  state.busy = true;
+                  render();
+                  try {
+                    state.digestResults[checkpoint.id] = await verifyCheckpoint(checkpoint);
+                  } catch (error) {
+                    state.digestResults[checkpoint.id] = { ok: false, issues: [error.message] };
+                  }
+                  state.busy = false;
+                  render();
+                },
+              }),
+              button(previewing ? 'Hide preview' : 'Preview restore', {
+                variant: 'ghost',
+                onClick: () => {
+                  state.restorePreview = previewing ? null : checkpoint.id;
+                  render();
+                },
+              }),
+              previewing
+                ? button('Confirm restore', {
+                  onClick: () => run(async () => {
+                    const result = await workbench.restoreCheckpoint({ checkpointId: checkpoint.id });
+                    state.restorePreview = null;
+                    return result;
+                  }, `Restored “${checkpoint.label}”.`),
+                })
+                : null,
+            ),
+            digestResult
+              ? el('p', { class: `wb-verdict ${digestResult.ok ? 'ok' : 'bad'}`, text: digestResult.ok ? 'DIGEST VERIFIED — the capture matches its hash.' : `DIGEST FAILED — ${digestResult.issues.join(' ')}` })
+              : null,
+            previewing
+              ? el('div', { class: 'wb-preview' },
+                el('strong', { text: 'A restore would apply:' }),
+                diff.updates.length
+                  ? el('ul', {}, ...diff.updates.map((item) => el('li', { text: `${item.title} — ${item.changes.join(', ')}` })))
+                  : el('p', { class: 'wb-small', text: 'No existing work order would change.' }),
+                diff.skipped.length
+                  ? el('p', { class: 'wb-small', text: `Skipped: ${diff.skipped.map((item) => `${item.title} (${item.reason === 'removed' ? 'no longer exists' : 'created after the capture'})`).join('; ')}.` })
+                  : null,
+                el('p', { class: 'wb-small', text: `Already matching: ${workOrderCount(diff.unchanged.length)}.` }),
+              )
+              : null,
+          );
+        }))
+        : emptyState('No checkpoints yet', 'Capture one before a risky change; it costs one record.'),
+    ),
+  );
+}
+
+async function verifyChain() {
+  if (state.busy) return;
+  state.busy = true;
+  render();
+  try {
+    state.auditResult = await workbench.verifyAudit();
+  } catch (error) {
+    state.auditResult = { ok: false, errors: [error.message] };
+  }
+  state.busy = false;
+  render();
+}
+
+async function doExport() {
+  const current = space();
+  if (!current) {
+    state.message = { tone: 'bad', text: 'Select a workspace before exporting.' };
+    render();
+    return;
+  }
+  const result = await run(() => workbench.exportWorkspace({ workspaceId: current.id }), 'Export complete.');
+  if (!result) return;
+  const filename = `${slugFileName(current.name)}-workbench-export.json`;
+  state.exported = { ...result, filename };
+  downloadJson(result, filename);
+  state.message = {
+    tone: 'ok',
+    text: `Exported ${filename} · ${workOrderCount(result.payload.counts.workOrders)} · hash ${result.exportHash.slice(0, 12)}…`,
+  };
+  render();
+}
+
+function settingsView(snap) {
+  const current = space();
+  const error = snap.loadError;
+  return el('div', { class: 'wb-stack' },
+    el('header', { class: 'wb-page-head' },
+      el('span', { class: 'wb-kicker', text: 'SETTINGS' }),
+      el('h1', { text: 'Local storage and audit' }),
+      el('p', { text: 'Everything in this build lives in one browser profile. There is no server, no account and no background job.' }),
+    ),
+    el('div', { class: 'wb-grid two' },
+      panel({ kicker: 'IDENTITY', title: 'Local owner', note: 'A policy identity, not authentication.' },
+        readout([
+          ['ROLE', snap.owner.role],
+          ['ACTOR', `${snap.owner.actor.name} (${snap.owner.actor.id})`],
+          ['AUTHENTICATED', chip('no · local owner', 'amber')],
+          ['STORAGE KEY', el('code', { class: 'wb-code', text: WORKBENCH_STORAGE_KEY })],
+          ['REVISION', `r${snap.revision}`],
+          ['UPDATED', snap.updatedAt ? formatWhen(snap.updatedAt) : 'never'],
+        ]),
+      ),
+      panel({ kicker: 'STORE', title: error ? 'Unreadable document' : 'Readable document', note: 'A newer or unreadable document is never overwritten automatically.' },
+        readout([
+          ['WORKSPACES', String(snap.workspaceCount)],
+          ['WORK ORDERS', String(snap.workOrderCount)],
+          ['CHECKPOINTS', String(snap.checkpointCount)],
+          ['ACTIVITY', String(snap.activityCount)],
+          ['LOAD ERROR', error ? `${error.code}: ${error.message}` : 'none'],
+        ]),
+        error
+          ? el('div', { class: 'wb-stack tight' },
+            el('pre', { class: 'wb-raw', text: (workbench.store.raw || 'No raw text available.').slice(0, 4000) }),
+            el('p', { class: 'wb-small', text: 'Copy this text out before discarding it. Discarding is the only action that overwrites the stored document.' }),
+            state.confirmReset
+              ? el('div', { class: 'wb-actions-row' },
+                button('Yes, discard and start empty', {
+                  onClick: () => run(async () => {
+                    const result = await workbench.resetStore();
+                    state.workspaceId = null;
+                    state.exported = null;
+                    state.confirmReset = false;
+                    return result;
+                  }, 'Unreadable store discarded. The Workbench is empty.'),
+                }),
+                button('Cancel', { variant: 'ghost', onClick: () => { state.confirmReset = false; render(); } }),
+              )
+              : button('Discard unreadable store…', { variant: 'ghost', onClick: () => { state.confirmReset = true; render(); } }),
+          )
+          : null,
+      ),
+    ),
+    panel({
+      kicker: 'AUDIT',
+      title: 'Shared Engineering audit chain',
+      note: 'Each accepted change appends one domain record; denials and failures are written by the shared runner.',
+      actions: [button('Verify chain', { variant: 'ghost', onClick: verifyChain })],
+    },
+      readout([
+        ['RECORDS', String(snap.auditCount)],
+        ['AUDIT ERRORS', snap.auditError || 'none'],
+      ]),
+      state.auditResult
+        ? el('p', { class: `wb-verdict ${state.auditResult.ok ? 'ok' : 'bad'}`, text: state.auditResult.ok
+          ? `CHAIN VERIFIED — ${state.auditResult.records} records, head ${String(state.auditResult.headHash).slice(0, 12)}…`
+          : `CHAIN FAILED — ${(state.auditResult.errors || []).join(' ')}` })
+        : el('p', { class: 'wb-small', text: 'Not verified in this session. Verification recomputes every hash; it never rewrites a record.' }),
+    ),
+    panel({
+      kicker: 'EXPORT',
+      title: 'Portable workspace JSON',
+      note: 'Workspace, work orders, checkpoints and activity in one file. Downloading appends a workbench.workspace.exported audit record.',
+      actions: [button('Export JSON', { onClick: doExport, disabled: !current })],
+    },
+      current
+        ? readout([
+          ['WORKSPACE', current.name],
+          ['SHORT ID', shortId(current.id)],
+        ])
+        : el('p', { class: 'wb-small', text: 'No workspace selected.' }),
+      state.exported
+        ? el('div', { class: 'wb-stack tight' },
+          readout([
+            ['FILE', state.exported.filename],
+            ['WORK ORDERS', String(state.exported.payload.counts.workOrders)],
+            ['CHECKPOINTS', String(state.exported.payload.counts.checkpoints)],
+            ['ALGORITHM', state.exported.algorithm],
+            ['EXPORT HASH', el('code', { class: 'wb-code', text: state.exported.exportHash })],
+          ]),
+          el('p', { class: 'wb-small', text: 'The hash covers the payload exactly as downloaded: hash the payload’s stable JSON and compare. Nothing else is needed to verify the file.' }),
+          el('pre', { class: 'wb-raw', text: JSON.stringify(state.exported, null, 2).slice(0, 1600) }),
+        )
+        : null,
+    ),
+    el('div', { class: 'wb-grid two' },
+      panel({ kicker: 'LIMITS', title: 'What the store refuses', note: 'Limits are enforced in the store, not only in this page.' },
+        el('ul', { class: 'wb-list-plain' },
+          el('li', { text: `At most ${WORKBENCH_LIMITS.maxWorkspaces} workspaces, ${WORKBENCH_LIMITS.maxWorkOrdersPerWorkspace} work orders and ${WORKBENCH_LIMITS.maxCheckpointsPerWorkspace} checkpoints per workspace.` }),
+          el('li', { text: 'A status move outside the board graph is refused, and a blocked move without a reason is refused.' }),
+          el('li', { text: 'Archived workspaces refuse new work orders.' }),
+          el('li', { text: 'A work order must belong to a workspace that exists.' }),
+          el('li', { text: 'A checkpoint digest must be a SHA-256 of the captured state.' }),
+        ),
+      ),
+      panel({ kicker: 'ECOSYSTEM', title: 'Cross-product links', note: 'Links open the other product; no record is synchronized.' },
+        el('div', { class: 'wb-actions-row' },
+          el('a', { class: 'wb-btn ghost', href: './projectforge.html' }, 'ProjectForge Console ↗'),
+          el('a', { class: 'wb-btn ghost', href: './engineering.html' }, 'Engineering ↗'),
+          el('a', { class: 'wb-btn ghost', href: './index.html' }, 'Creative Universe ↗'),
+        ),
+        el('p', { class: 'wb-small', text: 'Workbench reads and writes only its own store. ProjectForge keeps its engine, receipts and version history; TGG Flow stays frozen.' }),
+      ),
+    ),
+    boundaryPanel(),
+  );
+}
+
+/* ------------------------------------------------------------------------- */
+/* Shell                                                                     */
+/* ------------------------------------------------------------------------- */
+
+function rail(snap) {
+  const list = spaces();
+  return el('aside', { class: 'wb-rail' },
+    el('div', { class: 'wb-brand' },
+      el('div', { class: 'wb-brand-mark', text: 'WB' }),
+      el('div', { class: 'wb-brand-copy' },
+        el('strong', { text: 'TGG WORKBENCH' }),
+        el('span', { text: 'PLATFORM SLICE 01' }),
+      ),
+    ),
+    el('div', { class: 'wb-picker' },
+      el('span', { class: 'wb-kicker', text: 'WORKSPACE' }),
+      list.length
+        ? el('select', {
+          class: 'wb-select',
+          value: state.workspaceId || '',
+          onchange: (event) => setWorkspace(event.target.value || null),
+        },
+          ...(state.workspaceId ? [] : [el('option', { value: '' }, 'Select a workspace')]),
+          ...list.map((item) => el('option', { value: item.id }, `${item.name}${item.status === 'archived' ? ' · archived' : ''}`)),
+        )
+        : el('button', {
+          type: 'button',
+          class: 'wb-btn ghost wide',
+          onclick: () => { state.view = 'spaces'; render(); },
+        }, 'Create a workspace'),
+      el('small', { class: 'wb-rail-note', text: `${snap.activeWorkspaceCount} active · ${snap.workspaceCount} stored` }),
+    ),
+    el('nav', { class: 'wb-nav', 'aria-label': 'Workbench sections' },
+      ...VIEWS.map((view) => el('button', {
+        type: 'button',
+        class: `wb-nav-btn${state.view === view.id ? ' active' : ''}`,
+        'aria-current': state.view === view.id ? 'page' : null,
+        onclick: () => { state.view = view.id; render(); },
+      },
+        el('span', { class: 'wb-nav-glyph', text: view.glyph }),
+        el('span', { class: 'wb-nav-copy' },
+          el('strong', { text: view.label }),
+          el('small', { text: view.note }),
+        ),
+      )),
+    ),
+    el('div', { class: 'wb-rail-foot' },
+      el('span', { class: 'wb-kicker', text: 'LOCAL ONLY' }),
+      el('p', { class: 'wb-small', text: 'No sign-in, no server, no background jobs. Records live in this browser profile.' }),
+    ),
+  );
+}
+
+function topbar(snap) {
+  const view = VIEWS.find((item) => item.id === state.view) || VIEWS[0];
+  return el('div', { class: 'wb-topbar' },
+    el('div', { class: 'wb-crumb' },
+      el('span', { text: 'TGG Workbench' }),
+      el('b', { text: '/' }),
+      el('strong', { text: view.label }),
+    ),
+    el('div', { class: 'wb-topbar-chips' },
+      snap.loadError ? chip('store unreadable', 'red') : chip('store readable', 'mint'),
+      chip(`r${snap.revision}`, 'muted'),
+      chip('local · admin', 'iris'),
+    ),
+  );
+}
+
+function messageBar() {
+  if (!state.message) return null;
+  return el('div', { class: `wb-message ${state.message.tone}`, role: 'status' },
+    el('strong', { text: state.message.tone === 'ok' ? 'DONE' : 'STOPPED' }),
+    el('span', { text: state.message.text }),
+    el('button', {
+      type: 'button',
+      class: 'wb-dismiss',
+      'aria-label': 'Dismiss message',
+      onclick: () => { state.message = null; render(); },
+    }, '×'),
+  );
+}
+
+function mainView(snap) {
+  const error = snap.loadError;
+  if (error && state.view !== 'settings') return loadFailureBlock(error);
+  switch (state.view) {
+    case 'spaces': return spacesView();
+    case 'orders': return ordersView();
+    case 'activity': return activityView();
+    case 'checkpoints': return checkpointsView();
+    case 'settings': return settingsView(snap);
+    default: return commandView(snap);
+  }
+}
+
+function render() {
+  reconcileSelection();
+  const snap = snapshot();
+  root.replaceChildren(el('div', { class: 'wb-shell' },
+    rail(snap),
+    el('main', { class: 'wb-main' },
+      topbar(snap),
+      messageBar(),
+      el('div', { class: 'wb-view' }, mainView(snap)),
+    ),
+  ));
+}
+
+render();

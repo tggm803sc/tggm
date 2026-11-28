@@ -1,6 +1,9 @@
 import { defineConfig } from 'vite';
 
-const previewHost = process.env.TGG_PREVIEW_HOST;
+const previewHosts = (process.env.TGG_PREVIEW_HOSTS || process.env.TGG_PREVIEW_HOST || '')
+  .split(',')
+  .map((host) => host.trim())
+  .filter(Boolean);
 
 export default defineConfig({
   base: './',
@@ -8,7 +11,7 @@ export default defineConfig({
     host: '0.0.0.0',
     port: 5173,
     strictPort: true,
-    allowedHosts: previewHost ? [previewHost] : undefined,
+    allowedHosts: previewHosts.length ? previewHosts : undefined,
     proxy: {
       '/builder-api': { target: 'http://127.0.0.1:8788', changeOrigin: true },
     },
@@ -17,7 +20,7 @@ export default defineConfig({
     host: '0.0.0.0',
     port: 3000,
     strictPort: true,
-    allowedHosts: previewHost ? [previewHost] : undefined,
+    allowedHosts: previewHosts.length ? previewHosts : undefined,
   },
   build: {
     target: 'es2020',
@@ -35,6 +38,7 @@ export default defineConfig({
         forge: 'forge.html',
         engineering: 'engineering.html',
         projectforge: 'projectforge.html',
+        workbench: 'workbench.html',
       },
     },
   },
