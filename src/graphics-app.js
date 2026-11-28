@@ -9,7 +9,8 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { inspectObject, formatBytes, formatCount } from './graphics/inspect.js';
-import { processGLB } from './graphics/pipeline.js';
+import { exportLODChain, processGLB } from './graphics/pipeline.js';
+import { buildLODChain, createLODSwitcher, lodReduction } from './graphics/lod.js';
 import {
   LIGHTING_PRESETS,
   MATERIAL_PRESETS,
@@ -33,6 +34,8 @@ const state = {
   mode: 'optimized',
   lighting: null,
   busy: false,
+  lod: null,
+  lodSwitcher: null,
 };
 
 const dom = {
@@ -115,6 +118,15 @@ function mount() {
           <div class="gx-diff" id="gx-diff"></div>
           <ul class="gx-actions" id="gx-actions"></ul>
           <p class="gx-note" id="gx-validation">No export yet.</p>
+        </section>
+        <section class="gx-card">
+          <h2>LOD chain</h2>
+          <button class="gx-btn" id="gx-lod-build" type="button" disabled>Generate LOD chain</button>
+          <label class="gx-field">Camera distance <output id="gx-lod-distance-value">0 m</output>
+            <input id="gx-lod-distance" type="range" min="0" max="80" step="1" value="0" />
+          </label>
+          <ul class="gx-lod" id="gx-lod-levels"><li class="gx-empty">Generate a chain: levels switch by camera distance.</li></ul>
+          <p class="gx-note" id="gx-lod-note">Each level is exported, validated and re-imported before it is listed.</p>
         </section>
         <section class="gx-card">
           <h2>Materials &amp; textures</h2>
@@ -212,6 +224,10 @@ function showScene(name) {
   if (assetRoot) {
     scene.remove(assetRoot);
   }
+  if (lodRoot) {
+    scene.remove(lodRoot);
+    lodRoot = null;
+  }
   assetRoot = new THREE.Group();
   assetRoot.name = 'preview';
   assetRoot.add(next);
@@ -229,11 +245,103 @@ function showScene(name) {
 let viewTransform = { scale: 1, centre: new THREE.Vector3(), baseY: 0 };
 
 function applyViewTransform() {
-  if (!assetRoot) return;
+  const target = lodRoot || assetRoot;
+  if (!target) return;
   const { scale, centre, baseY } = viewTransform;
-  assetRoot.scale.setScalar(scale);
+  target.scale.setScalar(scale);
   // Centre on X/Z and stand the asset on the grid instead of its own origin.
-  assetRoot.position.set(-centre.x * scale, -baseY * scale, -centre.z * scale);
+  target.position.set(-centre.x * scale, -baseY * scale, -centre.z * scale);
+}
+
+/* --------------------------------------------------------------------- LOD */
+
+let lodRoot = null;
+
+async function generateLODChain() {
+  if (!state.result?.optimizedScene || state.busy) return;
+  state.busy = true;
+  document.querySelector('#gx-lod-build').disabled = true;
+  status(`Generating the ${PROFILE_BUDGETS[state.profile].label} LOD chain…`);
+  try {
+    const chain = buildLODChain(state.result.optimizedScene, { profile: state.profile, name: state.name });
+    const exported = await exportLODChain(chain, { animations: state.result.source.animations });
+    state.lod = { chain, exported };
+    renderLOD(chain, exported);
+    showLOD();
+  } catch (error) {
+    status(`LOD chain failed: ${error.message}`, 'warn');
+  } finally {
+    state.busy = false;
+    document.querySelector('#gx-lod-build').disabled = false;
+  }
+}
+
+/** Preview the re-imported exports, not the in-memory chain. */
+function showLOD() {
+  if (!state.lod?.exported?.levels?.length) return;
+  if (lodRoot) {
+    scene.remove(lodRoot);
+    lodRoot = null;
+  }
+  if (assetRoot) {
+    scene.remove(assetRoot);
+    assetRoot = null;
+  }
+  lodRoot = new THREE.Group();
+  lodRoot.name = 'lod-preview';
+  const levels = [];
+  state.lod.exported.levels.forEach((level) => {
+    if (!level.scene) return;
+    lodRoot.add(level.scene);
+    levels.push({ ...level, root: level.scene });
+  });
+  scene.add(lodRoot);
+  applyViewTransform();
+
+  state.lod.levels = levels;
+  state.lodSwitcher = createLODSwitcher(levels, { center: viewTransform.centre });
+  const slider = document.querySelector('#gx-lod-distance');
+  const furthest = levels[levels.length - 1]?.distance || 40;
+  slider.max = String(Math.ceil(furthest * 1.4));
+  slider.value = '0';
+  document.querySelector('#gx-lod-distance-value').textContent = '0 m';
+  markActiveLevel(state.lodSwitcher.setDistance(0));
+  status(`${state.lod.exported.levels.length} LOD levels exported, validated and re-imported · drag the distance slider to switch`);
+}
+
+function markActiveLevel(index) {
+  document.querySelectorAll('#gx-lod-levels [data-level]').forEach((row) => {
+    row.toggleAttribute('data-active', Number(row.dataset.level) === index);
+  });
+  const levels = state.lod?.exported?.levels;
+  const level = levels?.[index];
+  if (!level) return;
+  document.querySelector('#gx-stage-stats').textContent =
+    `${level.label} (re-imported) · ${level.drawCalls} draws · ${formatCount(level.triangles)} tris · ${formatBytes(level.bytes)} · ${lodReduction(levels, index)}% under LOD0`;
+}
+
+function renderLOD(chain, exported) {
+  const rows = exported.levels
+    .map(
+      (level) => `<li class="gx-lod-level" data-level="${level.index}">
+        <strong>${level.label}</strong>
+        <span>${level.distance} m</span>
+        <span>${formatCount(level.triangles)}</span>
+        <span>${level.drawCalls}</span>
+        <span>${formatBytes(level.bytes)}</span>
+        <span class="${level.validation.ok ? 'gx-ok' : 'gx-bad'}">${level.validation.ok ? 'valid' : 'failed'}</span>
+        <span>${lodReduction(exported.levels, level.index)}%</span>
+      </li>`,
+    )
+    .join('');
+  document.querySelector('#gx-lod-levels').innerHTML =
+    `<li class="gx-lod-head"><strong>Level</strong><span>Switch at</span><span>Triangles</span><span>Draws</span><span>GLB</span><span>Export</span><span>Saved</span></li>${rows}`;
+  const preserved = chain.preserved?.total
+    ? ` · ${chain.preserved.total} skinned/instanced/morph mesh(es) kept unmodified`
+    : '';
+  const note = document.querySelector('#gx-lod-note');
+  note.textContent = `${exported.levels.length} levels · ${exported.ok ? 'every export validated and re-imported' : 'at least one export failed'}${preserved}`;
+  note.dataset.tone = exported.ok ? '' : 'warn';
 }
 
 function frameAsset() {
@@ -337,6 +445,15 @@ function bindControls() {
   });
 
   document.querySelector('#gx-export').addEventListener('click', exportAsset);
+
+  document.querySelector('#gx-lod-build').addEventListener('click', generateLODChain);
+  document.querySelector('#gx-lod-distance').addEventListener('input', (event) => {
+    if (!state.lodSwitcher) return;
+    const distance = Number(event.target.value);
+    const index = state.lodSwitcher.setDistance(distance);
+    document.querySelector('#gx-lod-distance-value').textContent = `${distance} m`;
+    markActiveLevel(index);
+  });
 }
 
 function status(message, tone = '') {
@@ -398,6 +515,11 @@ async function process(buffer, name) {
 
   state.result = result;
   state.mode = 'optimized';
+  state.lod = null;
+  state.lodSwitcher = null;
+  document.querySelector('#gx-lod-build').disabled = false;
+  document.querySelector('#gx-lod-levels').innerHTML = '<li class="gx-empty">Generate a chain: levels switch by camera distance.</li>';
+  document.querySelector('#gx-lod-note').textContent = 'Each level is exported, validated and re-imported before it is listed.';
   document.querySelector('#gx-mode [data-mode="source"]').disabled = false;
   document.querySelector('#gx-export').disabled = false;
   frameAsset();

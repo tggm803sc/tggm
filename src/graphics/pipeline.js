@@ -91,6 +91,61 @@ export async function processGLB(buffer, { name = 'Asset', profile = 'pc', optim
   }
 }
 
+/**
+ * Export every level of a generated LOD chain, validate the bytes and re-import
+ * them. The studio previews the re-imported scenes, so a level that loses its
+ * UVs or its material on the way out shows up here instead of being assumed.
+ */
+export async function exportLODChain(chain, { animations = [] } = {}) {
+  if (!chain?.levels?.length) return { ok: false, error: 'No LOD chain was supplied.', levels: [] };
+  const levels = [];
+  for (const level of chain.levels) {
+    try {
+      const buffer = await writeGLB(level.root, { animations });
+      const validation = validateGLBBuffer(buffer);
+      const reimported = await readGLB(buffer, { name: level.label });
+      const stats = inspectObject(reimported.scene, { bytes: buffer.byteLength, animations: reimported.animations });
+      levels.push({
+        index: level.index,
+        label: level.label,
+        distance: level.distance,
+        cell: level.cell,
+        triangles: stats.triangles,
+        drawCalls: stats.drawCalls,
+        meshes: stats.meshes,
+        maxTexture: stats.textures.maxSize,
+        bytes: buffer.byteLength,
+        validation,
+        ok: validation.ok,
+        buffer,
+        scene: reimported.scene,
+      });
+    } catch (error) {
+      const message = error?.message || String(error);
+      levels.push({
+        index: level.index,
+        label: level.label,
+        distance: level.distance,
+        cell: level.cell,
+        triangles: 0,
+        drawCalls: 0,
+        maxTexture: 0,
+        bytes: 0,
+        validation: { ok: false, errors: [message] },
+        ok: false,
+        error: message,
+      });
+    }
+  }
+  return {
+    ok: levels.every((level) => level.ok),
+    profile: chain.profile,
+    label: chain.label,
+    preserved: chain.preserved,
+    levels,
+  };
+}
+
 /** Plain-text report, used by the studio panel and by scripts. */
 export function processReport(result) {
   if (!result?.ok && result?.error) return [`${result.name || 'Asset'} — failed: ${result.error}`];

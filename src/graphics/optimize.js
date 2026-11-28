@@ -90,7 +90,7 @@ export function mergeByMaterial(root, { name = 'Merged asset' } = {}) {
  * that lose a corner to the collapse are dropped. On subdivided flat panels this
  * removes interior tessellation without moving the silhouette more than a cell.
  */
-export function simplifyGeometry(geometry, { cell = 0.02 } = {}) {
+export function simplifyGeometry(geometry, { cell = 0.02, fallback = 'original' } = {}) {
   if (!geometry || !(cell > 0)) return geometry;
   const source = geometry.index ? geometry.toNonIndexed() : geometry;
   const position = source.getAttribute('position');
@@ -139,7 +139,10 @@ export function simplifyGeometry(geometry, { cell = 0.02 } = {}) {
     if (a === b || b === c || a === c) continue;
     indices.push(a, b, c);
   }
-  if (!indices.length) return geometry;
+  // A cell wider than the whole mesh collapses every triangle. Returning the
+  // original geometry there would silently make a coarser level heavier, which
+  // is why the caller can ask for `null` and substitute a proxy instead.
+  if (!indices.length) return fallback === 'empty' ? null : geometry;
 
   const positions = new Float32Array(sums.length * 3);
   const normals = new Float32Array(sums.length * 3);
@@ -168,13 +171,17 @@ export function simplifyGeometry(geometry, { cell = 0.02 } = {}) {
 }
 
 /**
- * Downscale every oversized texture map in the browser. Returns what changed;
- * returns nothing in Node, where there is no canvas to draw into.
+ * Work out which textures are too large, grouped by the image they share.
+ *
+ * This matters for glTF ORM: occlusion, roughness and metalness are three
+ * channels of one image, so the loader hands three material slots the same
+ * picture. Downscaling slot by slot would either resize it three times or leave
+ * two of the three channels at the old size; grouping by image means one resize
+ * is planned and every slot that used that image gets the same new texture.
  */
-export function applyTextureBudget(root, maxSize) {
-  if (typeof document === 'undefined' || !(maxSize > 0)) return [];
-  const seen = new Set();
-  const applied = [];
+export function planTextureBudget(root, maxSize) {
+  if (!(maxSize > 0)) return [];
+  const groups = new Map();
 
   root?.traverse?.((object) => {
     if (!object.isMesh || !object.material) return;
@@ -182,36 +189,76 @@ export function applyTextureBudget(root, maxSize) {
     materials.forEach((material) => {
       MAP_SLOTS.forEach((slot) => {
         const texture = material?.[slot];
-        if (!texture?.image || seen.has(texture.uuid)) return;
+        if (!texture?.image) return;
         const { width, height } = textureSize(texture);
         if (!width || !height || (width <= maxSize && height <= maxSize)) return;
-        seen.add(texture.uuid);
+        const existing = groups.get(texture.image);
+        if (existing) {
+          if (!existing.slots.includes(slot)) existing.slots.push(slot);
+          if (!existing.materials.includes(material)) existing.materials.push(material);
+          return;
+        }
         const scale = Math.min(1, maxSize / Math.max(width, height));
         const targetWidth = Math.max(1, Math.round(width * scale));
         const targetHeight = Math.max(1, Math.round(height * scale));
-        const canvas = document.createElement('canvas');
-        canvas.width = targetWidth;
-        canvas.height = targetHeight;
-        const context = canvas.getContext('2d');
-        if (!context) return;
-        context.drawImage(texture.image, 0, 0, targetWidth, targetHeight);
-        const next = new THREE.CanvasTexture(canvas);
-        next.name = texture.name || `${slot}-${targetWidth}`;
-        next.colorSpace = texture.colorSpace;
-        next.wrapS = texture.wrapS;
-        next.wrapT = texture.wrapT;
-        next.flipY = texture.flipY;
-        next.anisotropy = texture.anisotropy;
-        next.needsUpdate = true;
-        material[slot] = next;
-        material.needsUpdate = true;
-        applied.push({
+        groups.set(texture.image, {
+          image: texture.image,
+          texture,
           material: material.name || 'material',
-          slot,
+          materials: [material],
+          slots: [slot],
+          width: targetWidth,
+          height: targetHeight,
           from: `${width}×${height}`,
           to: `${targetWidth}×${targetHeight}`,
         });
       });
+    });
+  });
+
+  return [...groups.values()];
+}
+
+/**
+ * Downscale every oversized texture map in the browser. Returns what changed;
+ * returns nothing in Node, where there is no canvas to draw into.
+ */
+export function applyTextureBudget(root, maxSize) {
+  if (typeof document === 'undefined' || !(maxSize > 0)) return [];
+  const applied = [];
+
+  planTextureBudget(root, maxSize).forEach((entry) => {
+    const source = entry.texture;
+    const canvas = document.createElement('canvas');
+    canvas.width = entry.width;
+    canvas.height = entry.height;
+    const context = canvas.getContext('2d');
+    if (!context) return;
+    context.drawImage(source.image, 0, 0, entry.width, entry.height);
+    const next = new THREE.CanvasTexture(canvas);
+    next.name = source.name || `texture-${entry.width}`;
+    next.colorSpace = source.colorSpace;
+    next.wrapS = source.wrapS;
+    next.wrapT = source.wrapT;
+    next.flipY = source.flipY;
+    next.anisotropy = source.anisotropy;
+    next.needsUpdate = true;
+
+    // Every slot that referenced this image now references the resized copy, so
+    // the ORM channels stay one texture at one resolution.
+    entry.materials.forEach((material) => {
+      MAP_SLOTS.forEach((slot) => {
+        if (material?.[slot]?.image === entry.image) material[slot] = next;
+      });
+      material.needsUpdate = true;
+    });
+
+    applied.push({
+      material: entry.material,
+      slots: [...entry.slots],
+      slot: entry.slots.join('+'),
+      from: entry.from,
+      to: entry.to,
     });
   });
 
@@ -282,6 +329,7 @@ export function optimizeAsset(root, { profile = 'pc', name = 'TGG optimized asse
       id: 'texture-budget',
       label: `Textures capped at ${budget.texture} px`,
       detail: textures.map((entry) => `${entry.material}.${entry.slot} ${entry.from} → ${entry.to}`).join(', '),
+      slots: textures.map((entry) => entry.slots),
       before: textures.length,
       after: textures.length,
     });
