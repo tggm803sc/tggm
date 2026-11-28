@@ -57,20 +57,22 @@
     "method": "full cloud browser against the Vite dev server, /graphics.html, 1440×900",
     "pc": {
       "chain": [
-        { "level": "LOD0", "distance": 0, "triangles": 3168, "bytes": 2320000, "label": "2.22 MB", "validation": "valid" },
-        { "level": "LOD1", "distance": 14, "triangles": 576, "label": "2.16 MB", "validation": "valid" },
-        { "level": "LOD2", "distance": 32, "triangles": 176, "label": "2.15 MB", "validation": "valid" },
-        { "level": "LOD3", "distance": 70, "triangles": 48, "label": "2.15 MB", "validation": "valid" }
+        { "level": "LOD0", "distance": 0, "triangles": 3168, "bytes": 2326764, "label": "2.22 MB", "validation": "valid" },
+        { "level": "LOD1", "distance": 14, "triangles": 576, "bytes": 2266860, "label": "2.16 MB", "validation": "valid" },
+        { "level": "LOD2", "distance": 32, "triangles": 176, "bytes": 2258076, "label": "2.15 MB", "validation": "valid" },
+        { "level": "LOD3", "distance": 70, "triangles": 48, "bytes": 2255248, "label": "2.15 MB", "validation": "valid" }
       ],
+      "bytesNote": "exact byte lengths read from each exported buffer (data-bytes on the studio level rows), not the rounded MB labels the panel prints",
       "textures": "base 1024×1024, normal 512, ORM 512 across roughness/metalness/ao",
       "note": "every level exported, validated and re-imported with 1 draw call"
     },
     "android": {
       "chain": [
-        { "level": "LOD0", "distance": 0, "triangles": 3168, "label": "1.40 MB", "validation": "valid" },
-        { "level": "LOD1", "distance": 9, "triangles": 320, "label": "1.34 MB", "validation": "valid" },
-        { "level": "LOD2", "distance": 22, "triangles": 80, "label": "1.34 MB", "validation": "valid" }
+        { "level": "LOD0", "distance": 0, "triangles": 3168, "bytes": 1472380, "label": "1.40 MB", "validation": "valid" },
+        { "level": "LOD1", "distance": 9, "triangles": 320, "bytes": 1408556, "label": "1.34 MB", "validation": "valid" },
+        { "level": "LOD2", "distance": 22, "triangles": 80, "bytes": 1403248, "label": "1.34 MB", "validation": "valid" }
       ],
+      "bytesNote": "exact byte lengths from the studio's level rows; the mobile profile keeps its own smaller textures, so these are not the PC sizes",
       "textures": "every slot 512×512 after the 512 px cap; the recorded action is 'weathered concrete.map 1024×1024 → 512×512'",
       "import": "1.83 MB source → 1.40 MB optimized (−23.1%), 4/4 budgets inside limits"
     },
