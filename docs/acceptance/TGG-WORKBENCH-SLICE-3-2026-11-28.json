@@ -3,6 +3,7 @@
   "date": "2026-11-28",
   "baselineCommit": "f43d037",
   "codeCommit": "b0425bd",
+  "searchFollowUpCommit": "ba65f66",
   "concept": "A persisted Skills Library with append-only versions, validation, reviewer activation, rollback-as-a-new-version and versioned pins that refuse a capability the agent does not declare; a tool adapter registry for ProjectForge, DevSpaces, GitHub, local execution and build services whose health checks run a real probe and record what they found. The store document moves from version 2 to version 3 without losing slice-1 or slice-2 records.",
   "requestedChanges": [
     "Start Slice 3: the Skills Library and governed tool adapter registry from the supplied specification.",
@@ -70,6 +71,14 @@
     "rollback": "writes a new version from the chosen one and sets the skill to validated; history is appended, not rewound",
     "validation": "instructions present, at least one capability, every requiredPermission is a real Engineering action",
     "pin": "names an exact version; refused unless the skill is active and the agent already declares every capability in that version",
+    "search": {
+      "helper": "searchSkills in src/workbench/workbench-model.js",
+      "fields": ["name", "description", "capabilities of the current version"],
+      "earlierVersionCapabilitiesMatch": false,
+      "caseInsensitive": true,
+      "emptyQueryReturnsAll": true,
+      "ui": "filters as you type; the rebuilt input is re-focused so typing continues; the panel shows n of m shown and explains a no-match query"
+    },
     "pinDoesNotGrant": true,
     "executesNothing": true
   },
@@ -95,9 +104,9 @@
     "probePassingEnablesExecution": false
   },
   "checks": {
-    "workbenchSuites": { "command": "node --test test/workbench-*.test.js", "tests": 38, "failed": 0, "exit": 0, "note": "27 before this slice, 11 new" },
-    "fullSuite": { "command": "npm test", "tests": 1208, "failed": 0, "exit": 0, "previous": 1197 },
-    "build": { "command": "npm run build", "exit": 0, "durationSeconds": 5.29, "workbenchJs": "129.16 kB (32.70 kB gzip)", "workbenchCss": "16.11 kB (3.85 kB gzip)", "workbenchHtml": "1.52 kB" },
+    "workbenchSuites": { "command": "node --test test/workbench-*.test.js", "tests": 39, "failed": 0, "exit": 0, "note": "27 before this slice, 12 new" },
+    "fullSuite": { "command": "npm test", "tests": 1209, "failed": 0, "exit": 0, "previous": 1197 },
+    "build": { "command": "npm run build", "exit": 0, "durationSeconds": 5.43, "workbenchJs": "130.12 kB (32.99 kB gzip)", "workbenchCss": "16.11 kB (3.85 kB gzip)", "workbenchHtml": "1.52 kB" },
     "updatedExistingTests": [
       "test/workbench-agents.test.js — slice-1 migration now expects document version 3 and the v1 document is built without skills and adapters",
       "test/workbench-store.test.js — slice-1 export counts now include skills and adapters"
@@ -113,7 +122,8 @@
       "pinAccepted": "Pinned “Release-note drafting” v1 to Harbour reviewer",
       "pinRefused": "Agent “Narrow tools” does not declare draft-notes; a skill cannot grant a capability the agent does not have.",
       "newVersion": "DRAFT V2 with two versions listed",
-      "rollback": "VALIDATED V3 with the version-1 instructions restored and three versions recorded"
+      "rollback": "VALIDATED V3 with the version-1 instructions restored and three versions recorded",
+      "search": "typing 'draft' one character at a time kept focus and narrowed the panel to '1 of 1 shown'; 'draft-notes' matched the declared capability; 'zzz-nothing' showed 'No skill matches “zzz-nothing”' with the scope explanation; clearing restored '1 of 100 recorded'"
     },
     "adapters": {
       "registered": ["TGG ProjectForge", "TGG DevSpaces"],

@@ -1,6 +1,7 @@
 # TGG Workbench — Slice 3: skills library and tool adapter registry
 
-Date: 2026-11-28 · Baseline `f43d037` · Implementation commit `b0425bd`
+Date: 2026-11-28 · Baseline `f43d037` · Implementation commit `b0425bd` ·
+Search follow-up `ba65f66`
 
 ## What this increment is
 
@@ -56,6 +57,21 @@ at `885da33`; ProjectForge, its Console and VenueOS are untouched.
 | Testing an unconfigured or retired adapter | `adapter_not_configured`, `adapter_retired` | a probe with nothing behind it proves nothing |
 | Moving an adapter out of retired | `invalid_adapter_transition` | retiring is permanent |
 
+## Searching the library
+
+The specification asked for search over the skills library and the first cut only
+listed. `searchSkills` in `src/workbench/workbench-model.js` is a pure filter over
+the name, the description and the capabilities the **current** version declares —
+a capability dropped in a later version is no longer what the skill claims, so it
+does not match. It is case-insensitive and whitespace tolerant, and an empty
+query returns every skill unchanged.
+
+The library view filters as you type. Each keystroke re-renders the page, so the
+rebuilt input is re-focused with the caret at the end; without that, typing would
+stop after one character. The panel title switches to `n of m shown`, and a query
+that matches nothing explains what search covers instead of looking like an empty
+library.
+
 ## Status ledger
 
 | Area | Status | Evidence |
@@ -64,6 +80,7 @@ at `885da33`; ProjectForge, its Console and VenueOS are untouched.
 | Skill create / version / validate / activate / deprecate / archive | Complete | unit tests; every step driven in the browser |
 | Rollback as a new version | Complete | writes version 3 from version 1, leaves versions 1–2 untouched, returns the skill to validated |
 | Skill → agent pin with version | Complete | pin accepted for a capable agent, refused for one missing `draft-notes`, both in the browser |
+| Skill search by name, description and current capability | Complete | unit test over fixtures and over stored records; typed one character at a time in the browser |
 | Adapter register / configure / test / enable / disable / retire | Complete | unit tests; register, configure, test, disable, enable exercised in the browser |
 | Adapter health checks report real results | Complete | both registered adapters reported `unavailable` naming the missing bridge |
 | Adapter reaching `tested` | Complete in code, not observed in the browser | covered by a unit test that supplies a bridge; no bridge exists in this build |
@@ -77,11 +94,11 @@ at `885da33`; ProjectForge, its Console and VenueOS are untouched.
 
 | Check | Command | Result |
 | --- | --- | --- |
-| Workbench suites | `node --test test/workbench-*.test.js` | **38 tests, 0 failed**, exit 0 (27 before, 11 new) |
-| Full suite | `npm test` | **1208 passed, 0 failed**, exit 0 (was 1197) |
-| Production build | `npm run build` | exit 0, 5.29 s, `dist/assets/workbench-c_O5Opja.js` 129.16 kB (32.70 kB gzip), `workbench-CwiL0UKz.css` 16.11 kB (3.85 kB gzip) |
+| Workbench suites | `node --test test/workbench-*.test.js` | **39 tests, 0 failed**, exit 0 (27 before, 12 new) |
+| Full suite | `npm test` | **1209 passed, 0 failed**, exit 0 (was 1197) |
+| Production build | `npm run build` | exit 0, 5.43 s, `dist/assets/workbench-BoDKrMV0.js` 130.12 kB (32.99 kB gzip), `workbench-CwiL0UKz.css` 16.11 kB (3.85 kB gzip) |
 
-The 11 new tests cover: a v2 document keeping its agents and tasks while loading
+The 12 new tests cover: a v2 document keeping its agents and tasks while loading
 as v3 and not being rewritten during load; the full skill lifecycle including an
 unchanged-version refusal and terminal archive; validation refusing an unknown
 permission and an empty capability list; a pin refused for a missing capability
@@ -91,7 +108,9 @@ passing probe with a supplied bridge, reconfiguration clearing the old result,
 and retire; a bridge without authorization; four credential shapes refused; an
 allow-list naming only declared adapters; an export carrying skills and adapters
 and still verifying after tamper; and stored pins to a missing skill or beyond
-its current version rejected at load.
+its current version rejected at load. The twelfth covers search over both
+hand-built fixtures and records the store actually produced, including the rule
+that only the current version's capabilities count.
 
 Two existing tests changed for the version bump only: the slice-1 migration test
 now expects version 3, and the slice-1 export test now expects the two additive
@@ -116,6 +135,11 @@ the profile.
   "this build has no TGG_PROJECTFORGE_CONSOLE host bridge" and "no TGG_DEVSPACES
   host bridge"; disable and enable changed the status chip; reconfiguring
   ProjectForge cleared its previous test and returned it to `CONFIGURED`.
+- **Search:** typing `draft` one character at a time kept focus in the input and
+  narrowed the panel to `1 of 1 shown`; `draft-notes` matched the declared
+  capability; `zzz-nothing` showed `No skill matches “zzz-nothing”` with the
+  explanation that search covers name, description and current capabilities;
+  clearing the field restored `1 of 100 recorded`.
 - **Audit:** "CHAIN VERIFIED — 61 records" after the run.
 - **Execution:** Agent Studio still reads `AVAILABLE NO` with both execution
   adapters "not connected".
