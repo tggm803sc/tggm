@@ -1,0 +1,127 @@
+{
+  "format": "tgg.acceptance.graphics-lod.v1",
+  "date": "2026-11-28",
+  "branch": "recovery/tgg-graphics-studio-1deb130",
+  "baseline": "1deb130",
+  "codeCommit": "0677deee2abe877594c0c3f38817ca79e419f8eb",
+  "milestone": "Graphics Studio — LOD generation, distance switching, PBR/ORM budgeting",
+  "verificationNote": "This record is committed after the code, so it cannot contain its own docs commit hash; the handoff reports it.",
+  "implemented": {
+    "module": "src/graphics/lod.js",
+    "generation": "buildLODChain clones the parsed asset, simplifies each static mesh with a grid cell of `cellRatio × mean triangle edge length`, and leaves the source untouched",
+    "cellSizing": "meanEdgeLength samples the index buffer; a cell below the vertex spacing merges nothing, which is why the first two attempts produced flat chains and are recorded as defects",
+    "switching": "selectLODLevel maps a camera distance to a level; createLODSwitcher sets visibility and can be driven by a distance or a camera position without a renderer",
+    "pbrOrm": "optimize.planTextureBudget groups slots by the image they share, so glTF ORM (ao/roughness/metalness on one texture) is resized once and all three channels receive the same texture",
+    "profiles": {
+      "pc": { "levels": 4, "distances": [0, 14, 32, 70] },
+      "android": { "levels": 3, "distances": [0, 9, 22], "alias": "the studio's 'mobile' selector resolves here" }
+    },
+    "preserved": "skinned meshes, instanced/batched meshes and any mesh with morph targets are skipped and counted; a fully collapsed mesh becomes a 12-triangle proxy instead of reverting to full detail",
+    "exportPath": "exportLODChain writes each level as a GLB, validates the bytes and re-imports them; the studio previews the re-imported scenes"
+  },
+  "assets": [
+    {
+      "file": "public/assets/studio/textured-block-source.glb",
+      "bytes": 1913876,
+      "sha256": "acdd8f69fda0a4c3fbd60260b5596fa3828027dda6a6e8321507627525d4bd0d",
+      "triangles": 3168,
+      "uvs": "every vertex has TEXCOORD_0",
+      "images": [
+        { "slot": "baseColor", "width": 1024, "height": 1024, "bytes": 754072, "sha256": "6be95345cbcf1d7060b15ba806c6dd1bad5a62c46ca263d6a343079e1e5dd692" },
+        { "slot": "normal", "width": 512, "height": 512, "bytes": 821589, "sha256": "48603f2da05e3ee9f9c8fcc0c83f3768ef9c3fad22c8395ed8753b0529effafe" },
+        { "slot": "orm", "width": 512, "height": 512, "bytes": 260036, "sha256": "e079725136fecced1bbc88fe10175656c50044a9ee7443c13546ff77d9903a60" }
+      ]
+    },
+    {
+      "file": "public/assets/studio/studio-monolith-source.glb",
+      "bytes": 521248,
+      "sha256": "8cd484249c07cad6312f86753f2b19157aaf65cf23be16fb4a7d277a63a94856",
+      "triangles": 20256,
+      "textures": "none — material colours only"
+    }
+  ],
+  "measurements": {
+    "source": "scripts/certify-lod.mjs, reading the shipped bytes; positions, UV accessors, PNG headers and material indices are measured, not inferred",
+    "report": "public/assets/studio/lod-report.json",
+    "texturedBlock": {
+      "pc": { "levels": [3168, 576, 176, 48], "reductionPercent": [0, 81.8, 94.4, 98.5] },
+      "android": { "levels": [3168, 320, 80], "reductionPercent": [0, 89.9, 97.5] }
+    },
+    "monolith": {
+      "pc": { "levels": [20256, 1684, 516, 192], "reductionPercent": [0, 91.7, 97.5, 99.1] },
+      "android": { "levels": [20256, 706, 352], "reductionPercent": [0, 96.5, 98.3] }
+    }
+  },
+  "browser": {
+    "status": "verified",
+    "method": "full cloud browser against the Vite dev server, /graphics.html, 1440×900",
+    "pc": {
+      "chain": [
+        { "level": "LOD0", "distance": 0, "triangles": 3168, "bytes": 2320000, "label": "2.22 MB", "validation": "valid" },
+        { "level": "LOD1", "distance": 14, "triangles": 576, "label": "2.16 MB", "validation": "valid" },
+        { "level": "LOD2", "distance": 32, "triangles": 176, "label": "2.15 MB", "validation": "valid" },
+        { "level": "LOD3", "distance": 70, "triangles": 48, "label": "2.15 MB", "validation": "valid" }
+      ],
+      "textures": "base 1024×1024, normal 512, ORM 512 across roughness/metalness/ao",
+      "note": "every level exported, validated and re-imported with 1 draw call"
+    },
+    "android": {
+      "chain": [
+        { "level": "LOD0", "distance": 0, "triangles": 3168, "label": "1.40 MB", "validation": "valid" },
+        { "level": "LOD1", "distance": 9, "triangles": 320, "label": "1.34 MB", "validation": "valid" },
+        { "level": "LOD2", "distance": 22, "triangles": 80, "label": "1.34 MB", "validation": "valid" }
+      ],
+      "textures": "every slot 512×512 after the 512 px cap; the recorded action is 'weathered concrete.map 1024×1024 → 512×512'",
+      "import": "1.83 MB source → 1.40 MB optimized (−23.1%), 4/4 budgets inside limits"
+    },
+    "switching": [
+      "PC slider at 40 m → LOD2 (176 tris)",
+      "PC slider at 75 m → LOD3 (48 tris)",
+      "Android slider at 12 m → LOD1 (320 tris)"
+    ],
+    "consoleErrors": 0,
+    "pageErrors": 0,
+    "screenshots": "artifacts/graphics-lod/01-05 (gitignored; workspace only)"
+  },
+  "defectsFoundAndFixed": [
+    {
+      "id": "coarser-level-heavier",
+      "detail": "simplifyGeometry returned the original geometry when the grid collapsed every triangle, so LOD3 measured 2,616 triangles against LOD2's 552 on the monolith. The collapse now returns null and the chain substitutes a 12-triangle proxy box.",
+      "evidence": "scripts/certify-lod.mjs aborts if any level fails to simplify; monolith now reads 20256 → 1684 → 516 → 192"
+    },
+    {
+      "id": "mobile-profile-fell-back-to-pc",
+      "detail": "the studio's selector uses profile id 'mobile' while the chain table keyed the device family as 'android', so lodProfile('mobile') silently returned the PC spec and the Android button produced a four-level PC chain",
+      "fix": "PROFILE_ALIASES maps mobile → android; a test pins lodProfile('mobile') to the Android chain",
+      "evidence": "before the fix the Android run reported 4 levels at 0/14/32/70 m; after it reports 3 levels at 0/9/22 m"
+    },
+    {
+      "id": "grid-finer-than-vertex-spacing",
+      "detail": "the first two cell formulas (a fraction of the asset, then of the mesh) were finer than the vertices, so LOD1 equalled LOD0 on both shipped assets",
+      "fix": "cells are sized as a multiple of the mesh's mean triangle edge length"
+    }
+  ],
+  "checks": [
+    { "id": "lod-suite", "command": "node --test test/graphics-lod.test.js", "tests": 12, "pass": 12, "fail": 0 },
+    { "id": "studio-suite", "command": "node --test test/graphics-studio.test.js", "tests": 18, "pass": 18, "fail": 0 },
+    { "id": "full-suite", "command": "npm test", "tests": 1273, "pass": 1273, "fail": 0 },
+    { "id": "production-build", "command": "npm run build", "exitCode": 0, "seconds": 5.34 },
+    { "id": "certification-script", "command": "node scripts/certify-lod.mjs", "exitCode": 0, "detail": "aborts if any level fails to reduce triangles" }
+  ],
+  "preserved": [
+    "TGG Cloud at e9c917f: src/cloud/*, cloud.html, its tests and records are untouched by this commit",
+    "TGG World and Unreal TGG World are not modified or referenced by the LOD code",
+    "the Graphics Studio remains a separate product; no asset was wired into the game in this pass",
+    "TGG Cloud remains a separate TGG product with its own storage key and namespace"
+  ],
+  "notVerified": [
+    "LOD switching inside a TGG World scene — no asset was handed to the game in this pass",
+    "skinned/morph/instanced preservation with a real rigged GLB from disk; the preservation path is covered by generated meshes only",
+    "texture sizes as reported by import in Node — three's loader cannot decode embedded PNGs there, so the Node path measures PNG headers and the browser path measures decoded images",
+    "an asset whose ORM map exceeds the mobile cap; the shipped ORM is already 512, so the grouping behaviour is proven by unit test rather than by that asset",
+    "Android or iOS hardware — the 'Android · Fast' profile is a budget, not a device certification",
+    "Unreal integration of any kind"
+  ],
+  "pushed": false,
+  "deployed": false
+}
