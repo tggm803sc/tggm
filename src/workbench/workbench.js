@@ -40,6 +40,7 @@ import {
   formatWhen,
   groupWorkOrders,
   pinnedSkills,
+  projectForgeLinkState,
   searchSkills,
   shortId,
   skillStatusLabel,
@@ -334,7 +335,52 @@ function pendingBlock(spaceId, order) {
   );
 }
 
-function orderCard(spaceId, order) {
+/**
+ * A work order's ProjectForge reference, resolved against the real store.
+ * The chip says what is known now; the select can only choose what exists.
+ */
+function projectForgeRow(spaceId, order, catalog) {
+  const link = projectForgeLinkState(order, catalog);
+  const project = link.project;
+  const tone = link.state === 'verified' ? 'mint' : link.state === 'missing' ? 'amber' : 'muted';
+  const label = {
+    verified: 'PROJECTFORGE VERIFIED',
+    missing: 'PROJECTFORGE MISSING',
+    unavailable: 'PROJECTFORGE UNVERIFIED',
+    unlinked: 'NO PROJECTFORGE LINK',
+  }[link.state];
+  return el('div', { class: 'wb-pf-row' },
+    el('div', { class: 'wb-actions-row' },
+      chip(label, tone),
+      project ? el('a', { class: 'wb-link wb-small', href: './projectforge.html' }, `${project.name} ↗`) : null,
+    ),
+    project
+      ? el('p', { class: 'wb-small', text: `${project.fileCount} files · ${project.receiptCount} receipts · latest validation ${project.lastValidationOk === null ? 'unknown' : project.lastValidationOk ? 'passed' : 'failed'}` })
+      : null,
+    catalog.available
+      ? el('select', {
+        class: 'wb-mini-select',
+        value: order.projectForgeProjectId || '',
+        onchange: (event) => {
+          const value = event.target.value;
+          run(
+            () => workbench.linkWorkOrderToProjectForge({
+              workspaceId: spaceId,
+              workOrderId: order.id,
+              projectForgeProjectId: value || null,
+            }),
+            value ? `Linked “${order.title}” to ProjectForge.` : `Cleared the ProjectForge link on “${order.title}”.`,
+          );
+        },
+      },
+        el('option', { value: '' }, 'No ProjectForge project'),
+        ...catalog.projects.map((item) => el('option', { value: item.id }, `${item.name} · ${item.id}`)),
+      )
+      : el('p', { class: 'wb-small', text: 'ProjectForge storage is unreadable, so no reference can be verified or changed.' }),
+  );
+}
+
+function orderCard(spaceId, order, projectForge) {
   const next = allowedStatuses(order.status);
   return el('article', { class: 'wb-card', dataset: { status: order.status } },
     el('div', { class: 'wb-card-head' },
@@ -343,10 +389,7 @@ function orderCard(spaceId, order) {
     ),
     order.brief ? el('p', { class: 'wb-card-brief', text: order.brief }) : null,
     order.blockingReason ? el('p', { class: 'wb-card-blocked', text: `Blocked: ${order.blockingReason}` }) : null,
-    order.projectForgeProjectId
-      ? el('a', { class: 'wb-link wb-small', href: './projectforge.html' },
-        `ProjectForge ${order.projectForgeProjectId} ↗`)
-      : null,
+    projectForgeRow(spaceId, order, projectForge),
     el('div', { class: 'wb-card-foot' },
       el('span', { class: 'wb-small', text: order.ownerId }),
       when(order.updatedAt),
@@ -612,6 +655,31 @@ function ordersView() {
   const progress = workOrderProgress(list);
   const columns = groupWorkOrders(list);
   const form = state.form.workOrder;
+  const projectForge = workbench.readProjectForgeCatalog();
+  const linkCounts = { verified: 0, missing: 0 };
+  for (const order of list) {
+    const link = projectForgeLinkState(order, projectForge).state;
+    if (link === 'verified') linkCounts.verified += 1;
+    if (link === 'missing') linkCounts.missing += 1;
+  }
+  const projectForgeField = projectForge.available && projectForge.projects.length
+    ? field('PROJECTFORGE PROJECT (OPTIONAL)', el('select', {
+        class: 'wb-select',
+        value: form.projectForgeProjectId,
+        onchange: bind('workOrder', 'projectForgeProjectId'),
+      },
+        el('option', { value: '' }, 'No ProjectForge project'),
+        ...projectForge.projects.map((project) => el('option', { value: project.id }, `${project.name} · ${project.id}`)),
+      ), `${projectForge.projects.length} project${projectForge.projects.length === 1 ? '' : 's'} readable now. A link, not an execution.`)
+    : field('PROJECTFORGE PROJECT ID (OPTIONAL)', el('input', {
+        class: 'wb-input',
+        value: form.projectForgeProjectId,
+        placeholder: 'project-…',
+        maxlength: WORKBENCH_LIMITS.maxProjectReference,
+        oninput: bind('workOrder', 'projectForgeProjectId'),
+      }), projectForge.available
+        ? 'ProjectForge holds no project yet, so a reference cannot be verified.'
+        : 'ProjectForge storage is unreadable, so a reference cannot be verified.');
 
   const submit = (event) => {
     event.preventDefault();
@@ -668,13 +736,7 @@ function ordersView() {
               value: form.priority,
               onchange: bind('workOrder', 'priority'),
             }, ...WORK_ORDER_PRIORITIES.map((priority) => el('option', { value: priority }, priority)))),
-            field('PROJECTFORGE PROJECT ID (OPTIONAL)', el('input', {
-              class: 'wb-input',
-              value: form.projectForgeProjectId,
-              placeholder: 'project-…',
-              maxlength: WORKBENCH_LIMITS.maxProjectReference,
-              oninput: bind('workOrder', 'projectForgeProjectId'),
-            }), 'A link, not an execution.'),
+            projectForgeField,
           ),
           field('BRIEF', el('textarea', {
             class: 'wb-textarea',
@@ -692,9 +754,18 @@ function ordersView() {
           el('span', { class: 'wb-count', text: String(column.orders.length) }),
         ),
         column.orders.length
-          ? column.orders.map((order) => orderCard(current.id, order))
+          ? column.orders.map((order) => orderCard(current.id, order, projectForge))
           : el('p', { class: 'wb-column-empty', text: 'Empty' }),
       ))),
+    ),
+    panel({ kicker: 'PROJECTFORGE', title: 'Linking is read from ProjectForge itself', note: projectForge.note },
+      el('div', { class: 'wb-metrics tight' },
+        metric('PROJECTS', projectForge.available ? projectForge.projects.length : '—', projectForge.available ? 'readable now' : 'store unreadable'),
+        metric('LINKED', linkCounts.verified, 'resolve to a real project'),
+        metric('MISSING', linkCounts.missing, 'referenced but absent'),
+      ),
+      el('p', { class: 'wb-small', text: 'Generation, selective rebuild and revert stay in the ProjectForge Console under its own audit. A link never becomes a build claim: nothing executes until a runtime runs the command and returns its own evidence.' }),
+      el('a', { class: 'wb-link', href: './projectforge.html' }, 'Open ProjectForge ↗'),
     ),
   );
 }

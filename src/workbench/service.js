@@ -19,6 +19,7 @@ import {
   checkpointDigest,
 } from './contracts.js';
 import { assertExecutionAvailable, executionBoundary } from './execution.js';
+import { projectForgeCatalog, projectForgeEvidence } from './projectforge-link.js';
 import { WorkbenchStore } from './store.js';
 
 function actorFrom(actor) {
@@ -35,8 +36,15 @@ export function workbenchEngineeringProjectId(workspaceId) {
 }
 
 export class WorkbenchWorkspace {
-  constructor({ storage = globalThis.localStorage, now = Date.now, role = null, actor = null } = {}) {
+  constructor({
+    storage = globalThis.localStorage,
+    projectForgeStorage = storage,
+    now = Date.now,
+    role = null,
+    actor = null,
+  } = {}) {
     this.now = now;
+    this.projectForgeStorage = projectForgeStorage;
     this.store = new WorkbenchStore({ storage, now });
     this.audit = new EngineeringAuditLog({ storage, now });
     this.role = role || LOCAL_OWNER.role;
@@ -124,6 +132,67 @@ export class WorkbenchWorkspace {
         workOrderId: result.workOrder.id,
         to: result.workOrder.status,
       });
+      return result;
+    });
+  }
+
+  /* ----------------------------------------------------------------------- */
+  /* ProjectForge                                                             */
+  /* ----------------------------------------------------------------------- */
+
+  /** Read-only view of the projects ProjectForge actually holds. */
+  readProjectForgeCatalog() {
+    return projectForgeCatalog({ storage: this.projectForgeStorage, now: this.now });
+  }
+
+  /** Read-only files, receipts and structural validation for one project. */
+  readProjectForgeEvidence(projectId) {
+    return projectForgeEvidence({ storage: this.projectForgeStorage, now: this.now, projectId });
+  }
+
+  /**
+   * Link a work order to a project that exists right now. An unknown reference
+   * is refused and leaves the order untouched, so a link that cannot be shown
+   * to resolve is never recorded as if it had.
+   */
+  async linkWorkOrderToProjectForge({ workspaceId, workOrderId, projectForgeProjectId = null } = {}) {
+    return this.authorizedStep('workbench.manage', workspaceId || null, async (decision) => {
+      const wanted = projectForgeProjectId == null || projectForgeProjectId === ''
+        ? null
+        : String(projectForgeProjectId).trim();
+      let projectName = null;
+      if (wanted) {
+        const catalog = this.readProjectForgeCatalog();
+        if (!catalog.available) {
+          throw new EngineeringContractError(
+            'projectforge_unavailable',
+            catalog.loadError?.message
+              || 'ProjectForge storage is not readable, so a project reference cannot be verified.',
+          );
+        }
+        const project = catalog.projects.find((item) => item.id === wanted);
+        if (!project) {
+          throw new EngineeringContractError(
+            'projectforge_project_not_found',
+            `ProjectForge has no project ${wanted}; link an existing project or leave the reference empty.`,
+          );
+        }
+        projectName = project.name;
+      }
+      const result = this.store.setWorkOrderProjectForge({
+        workspaceId,
+        workOrderId,
+        projectForgeProjectId: wanted,
+        projectName,
+        actor: this.actor,
+      });
+      if (result.changed) {
+        await this.recordAction('workorder.projectforge-linked', workspaceId, decision, {
+          workOrderId,
+          projectForgeProjectId: wanted,
+          verified: Boolean(projectName),
+        });
+      }
       return result;
     });
   }

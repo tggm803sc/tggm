@@ -116,6 +116,7 @@ export const WORKBENCH_ACTIVITY_KINDS = Object.freeze([
   'workspace.exported',
   'workorder.created',
   'workorder.moved',
+  'workorder.projectforge-linked',
   'checkpoint.created',
   'checkpoint.restored',
   'agent.registered',

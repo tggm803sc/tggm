@@ -544,6 +544,16 @@ a { color: var(--wb-mint); }
   .wb-picker .wb-select, .wb-picker .wb-btn { min-width: 100%; }
 }
 
+.wb-pf-row {
+  display: grid;
+  gap: 6px;
+  margin: 6px 0 8px;
+  padding-top: 8px;
+  border-top: 1px dashed rgba(148, 163, 184, 0.18);
+}
+
+.wb-pf-row .wb-mini-select { width: 100%; }
+
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; }
 }

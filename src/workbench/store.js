@@ -593,6 +593,81 @@ export class WorkbenchStore {
     return { workOrder: clonePlain(order) };
   }
 
+  /**
+   * Record which ProjectForge project a work order belongs to. The caller
+   * verifies the reference against ProjectForge first; the store only keeps the
+   * decision and its activity record, so nothing here claims a generation.
+   */
+  setWorkOrderProjectForge({
+    workspaceId,
+    workOrderId,
+    projectForgeProjectId = null,
+    projectName = null,
+    actor = null,
+    at = null,
+  } = {}) {
+    this.assertUsable();
+    const workspace = this.state.workspaces.find((item) => item.id === workspaceId);
+    if (!workspace) {
+      throw new EngineeringContractError('workspace_not_found', `Workspace ${workspaceId} does not exist.`);
+    }
+    if (workspace.status !== 'active') {
+      throw new EngineeringContractError(
+        'workspace_archived',
+        `Workspace “${workspace.name}” is archived; unarchive it before linking work to ProjectForge.`,
+      );
+    }
+    const order = this.state.workOrders.find(
+      (item) => item.id === workOrderId && item.workspaceId === workspaceId,
+    );
+    if (!order) {
+      throw new EngineeringContractError(
+        'work_order_not_found',
+        `Work order ${workOrderId} does not exist in workspace ${workspaceId}.`,
+      );
+    }
+    const next = projectForgeProjectId == null || projectForgeProjectId === ''
+      ? null
+      : String(projectForgeProjectId).trim();
+    if (next !== null && !next) {
+      throw new EngineeringContractError(
+        'invalid_project_reference',
+        'workOrder.projectForgeProjectId must be a non-empty string or null.',
+      );
+    }
+    if (next && next.length > WORKBENCH_LIMITS.maxProjectReference) {
+      throw new EngineeringContractError(
+        'invalid_project_reference',
+        `workOrder.projectForgeProjectId must be at most ${WORKBENCH_LIMITS.maxProjectReference} characters.`,
+      );
+    }
+    if (next === order.projectForgeProjectId) {
+      return { workOrder: clonePlain(order), changed: false };
+    }
+    const previous = order.projectForgeProjectId;
+    const timestamp = toIso(at || this.now(), 'workOrder.at');
+    this.transaction(() => {
+      order.projectForgeProjectId = next;
+      order.updatedAt = timestamp;
+      this.recordActivity({
+        workspaceId,
+        kind: 'workorder.projectforge-linked',
+        summary: next
+          ? `Linked “${order.title}” to ProjectForge project ${projectName ? `“${projectName}”` : next}.`
+          : `Cleared the ProjectForge link on “${order.title}”.`,
+        actor,
+        details: {
+          workOrderId: order.id,
+          projectForgeProjectId: next,
+          previousProjectForgeProjectId: previous,
+          verified: Boolean(projectName),
+        },
+        at: timestamp,
+      });
+    });
+    return { workOrder: clonePlain(order), changed: true };
+  }
+
   registerAgent({
     workspaceId,
     name,

@@ -9,4 +9,5 @@ export * from './contracts.js';
 export * from './execution.js';
 export { WorkbenchStore } from './store.js';
 export { WorkbenchWorkspace, workbenchEngineeringProjectId } from './service.js';
+export * from './projectforge-link.js';
 export * from './workbench-model.js';

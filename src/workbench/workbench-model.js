@@ -259,6 +259,24 @@ export function formatWhen(iso, now = Date.now()) {
   return new Date(then).toISOString().slice(0, 10);
 }
 
+/**
+ * What a work order's ProjectForge reference resolves to now.
+ *
+ * `unlinked` and `unavailable` are different: the first is a choice, the second
+ * means the reference cannot be checked because ProjectForge storage is
+ * unreadable, and neither is a claim that a project exists.
+ */
+export function projectForgeLinkState(order, catalog) {
+  const reference = order?.projectForgeProjectId || null;
+  if (!reference) return { state: 'unlinked', project: null, reference: null };
+  if (!catalog || catalog.available === false) {
+    return { state: 'unavailable', project: null, reference };
+  }
+  const project = catalog.projects.find((item) => item.id === reference) || null;
+  if (!project) return { state: 'missing', project: null, reference };
+  return { state: 'verified', project, reference };
+}
+
 export function shortId(id) {
   const text = String(id || '');
   if (text.length <= 14) return text;
