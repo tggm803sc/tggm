@@ -25,11 +25,9 @@ export const PERMISSION_ACTIONS = Object.freeze({
   'sentinel.policy.write': Object.freeze(['admin']),
   'automerge.propose': Object.freeze(['operator', 'reviewer', 'admin']),
   'automerge.approve': Object.freeze(['reviewer', 'admin']),
-  'venueos.read': Object.freeze(['viewer', 'operator', 'reviewer', 'admin']),
   'venueos.manage': Object.freeze(['operator', 'admin']),
   'venueos.publish': Object.freeze(['operator', 'reviewer', 'admin']),
   'venueos.book': Object.freeze(['operator', 'admin']),
-  'venueos.export': Object.freeze(['operator', 'reviewer', 'admin']),
 });
 
 export const PERMISSION_ACTION_IDS = Object.freeze(Object.keys(PERMISSION_ACTIONS));

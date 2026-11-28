@@ -7,7 +7,10 @@
  *
  * Audit policy: an accepted action writes one audit record — the domain action
  * itself, carrying the permission decision that allowed it. A denied action
- * writes one `permission.denied` record and changes nothing.
+ * writes one `permission.denied` record and changes nothing. If an authorised
+ * action fails before it produces a domain record (validation, capacity,
+ * overlap, transition or storage failure), one failure record is written for
+ * that attempt instead.
  */
 import { EngineeringAuditLog } from '../engineering/audit.js';
 import { EngineeringEventLog, createEngineeringEvent } from '../engineering/event.js';
@@ -39,6 +42,13 @@ function policyOf(decision) {
     role: decision.role,
     action: decision.action,
     reason: decision.reason,
+  };
+}
+
+function failureDetail(error) {
+  return {
+    code: error?.code || 'venueos_action_failed',
+    message: String(error?.message || error).slice(0, 240),
   };
 }
 
@@ -116,7 +126,8 @@ export class VenueOSWorkspace {
 
   /**
    * Decide and audit the denial. An allow is not written here; it travels on
-   * the single domain audit record the accepted action writes.
+   * the single domain record the accepted action writes, or on the single
+   * failure record if the action never reaches its domain record.
    */
   async authorizeAction(action, projectId = null) {
     const decision = await authorize({
@@ -143,6 +154,36 @@ export class VenueOSWorkspace {
       this.auditError = `VenueOS denial audit failed: ${error.message}`;
     }
     throw new PermissionError({ role: this.role, action, reason: decision.reason });
+  }
+
+  /**
+   * Run an authorised mutation. A throw before the domain record exists is the
+   * gap this closes: the attempt gets one failure audit record, then rethrows.
+   */
+  async authorizedStep(action, projectId, step) {
+    const decision = await this.authorizeAction(action, projectId);
+    try {
+      return await step(decision);
+    } catch (error) {
+      await this.recordFailure(action, projectId, decision, error);
+      throw error;
+    }
+  }
+
+  async recordFailure(action, projectId, decision, error) {
+    const detail = failureDetail(error);
+    try {
+      await this.audit.append({
+        action,
+        outcome: 'failure',
+        actor: this.actor,
+        projectId,
+        details: { policy: policyOf(decision), ...detail },
+      });
+      this.auditError = null;
+    } catch (auditError) {
+      this.auditError = `VenueOS failure audit write failed: ${auditError.message}`;
+    }
   }
 
   async appendDecision(type, projectId, payload, decision, { outcome = 'success', details = {} } = {}) {
@@ -181,142 +222,150 @@ export class VenueOSWorkspace {
   }
 
   async createVenue(input = {}) {
-    const decision = await this.authorizeAction('venueos.manage');
-    const result = this.store.createVenue(input);
-    this.safeRegister(result.venue);
-    const projectId = venueProjectId(result.venue.id);
-    if (!result.duplicate) {
-      await this.appendDecision(VENUEOS_EVENT_TYPES.venueCreated, projectId, {
-        venueId: result.venue.id,
-        name: result.venue.name,
-        timezone: result.venue.timezone,
-        status: result.venue.status,
-      }, decision);
-    }
-    return { ...result, projectId };
+    return this.authorizedStep('venueos.manage', null, async (decision) => {
+      const result = this.store.createVenue(input);
+      this.safeRegister(result.venue);
+      const projectId = venueProjectId(result.venue.id);
+      if (!result.duplicate) {
+        await this.appendDecision(VENUEOS_EVENT_TYPES.venueCreated, projectId, {
+          venueId: result.venue.id,
+          name: result.venue.name,
+          timezone: result.venue.timezone,
+          status: result.venue.status,
+        }, decision);
+      }
+      return { ...result, projectId };
+    });
   }
 
   async addSpace(input = {}) {
     const projectId = this.projectIdFor(input.venueId) || venueProjectId(input.venueId);
-    const decision = await this.authorizeAction('venueos.manage', projectId);
-    const result = this.store.addSpace(input);
-    this.safeRegister(this.store.getVenue(result.space.venueId));
-    if (!result.duplicate) {
-      await this.appendDecision(VENUEOS_EVENT_TYPES.spaceCreated, projectId, {
-        venueId: result.space.venueId,
-        spaceId: result.space.id,
-        kind: result.space.kind,
-        capacity: result.space.capacity,
-      }, decision);
-    }
-    return { ...result, projectId };
+    return this.authorizedStep('venueos.manage', projectId, async (decision) => {
+      const result = this.store.addSpace(input);
+      this.safeRegister(this.store.getVenue(result.space.venueId));
+      if (!result.duplicate) {
+        await this.appendDecision(VENUEOS_EVENT_TYPES.spaceCreated, projectId, {
+          venueId: result.space.venueId,
+          spaceId: result.space.id,
+          kind: result.space.kind,
+          capacity: result.space.capacity,
+        }, decision);
+      }
+      return { ...result, projectId };
+    });
   }
 
   async scheduleEvent(input = {}) {
     const projectId = this.projectIdFor(input.venueId) || venueProjectId(input.venueId);
-    const decision = await this.authorizeAction('venueos.manage', projectId);
-    const result = this.store.scheduleEvent(input);
-    this.safeRegister(this.store.getVenue(result.event.venueId));
-    if (!result.duplicate) {
-      await this.appendDecision(VENUEOS_EVENT_TYPES.eventScheduled, projectId, {
-        venueId: result.event.venueId,
-        spaceId: result.event.spaceId,
-        eventId: result.event.id,
-        startsAt: result.event.startsAt,
-        endsAt: result.event.endsAt,
-        capacity: result.event.capacity,
-      }, decision);
-    }
-    return { ...result, projectId };
+    return this.authorizedStep('venueos.manage', projectId, async (decision) => {
+      const result = this.store.scheduleEvent(input);
+      this.safeRegister(this.store.getVenue(result.event.venueId));
+      if (!result.duplicate) {
+        await this.appendDecision(VENUEOS_EVENT_TYPES.eventScheduled, projectId, {
+          venueId: result.event.venueId,
+          spaceId: result.event.spaceId,
+          eventId: result.event.id,
+          startsAt: result.event.startsAt,
+          endsAt: result.event.endsAt,
+          capacity: result.event.capacity,
+        }, decision);
+      }
+      return { ...result, projectId };
+    });
   }
 
   async publishEvent(eventId) {
     const existing = this.store.getEvent(eventId);
     const projectId = existing ? this.projectIdFor(existing.venueId) : null;
-    const decision = await this.authorizeAction('venueos.publish', projectId);
-    const result = this.store.publishEvent(eventId);
-    if (!result.duplicate) {
-      await this.appendDecision(VENUEOS_EVENT_TYPES.eventPublished, projectId, {
-        venueId: result.event.venueId,
-        eventId,
-        publishedAt: result.event.publishedAt,
-      }, decision);
-    }
-    return { ...result, projectId };
+    return this.authorizedStep('venueos.publish', projectId, async (decision) => {
+      const result = this.store.publishEvent(eventId);
+      if (!result.duplicate) {
+        await this.appendDecision(VENUEOS_EVENT_TYPES.eventPublished, projectId, {
+          venueId: result.event.venueId,
+          eventId,
+          publishedAt: result.event.publishedAt,
+        }, decision);
+      }
+      return { ...result, projectId };
+    });
   }
 
   async cancelEvent(eventId, { reason = null } = {}) {
     const existing = this.store.getEvent(eventId);
     const projectId = existing ? this.projectIdFor(existing.venueId) : null;
-    const decision = await this.authorizeAction('venueos.publish', projectId);
-    const result = this.store.cancelEvent(eventId, { reason });
-    if (!result.duplicate) {
-      await this.appendDecision(VENUEOS_EVENT_TYPES.eventCancelled, projectId, {
-        venueId: result.event.venueId,
-        eventId,
-        reason: result.event.cancelReason,
-        cancelledBookings: result.cancelledBookings,
-      }, decision, { details: { cancelledBookings: result.cancelledBookings } });
-    }
-    return { ...result, projectId };
+    return this.authorizedStep('venueos.publish', projectId, async (decision) => {
+      const result = this.store.cancelEvent(eventId, { reason });
+      if (!result.duplicate) {
+        await this.appendDecision(VENUEOS_EVENT_TYPES.eventCancelled, projectId, {
+          venueId: result.event.venueId,
+          eventId,
+          reason: result.event.cancelReason,
+          cancelledBookings: result.cancelledBookings,
+        }, decision, { details: { cancelledBookings: result.cancelledBookings } });
+      }
+      return { ...result, projectId };
+    });
   }
 
   async placeHold(input = {}) {
     const existing = this.store.getEvent(input.eventId);
     const projectId = existing ? this.projectIdFor(existing.venueId) : null;
-    const decision = await this.authorizeAction('venueos.book', projectId);
-    const result = this.store.placeHold({ ...input, at: input.at || this.now() });
-    if (!result.duplicate) {
-      await this.appendDecision(VENUEOS_EVENT_TYPES.bookingHeld, projectId, {
-        venueId: existing?.venueId || null,
-        eventId: result.booking.eventId,
-        bookingId: result.booking.id,
-        seats: result.booking.seats,
-        expiresAt: result.booking.expiresAt,
-      }, decision);
-    }
-    return { ...result, projectId };
+    return this.authorizedStep('venueos.book', projectId, async (decision) => {
+      const result = this.store.placeHold({ ...input, at: input.at || this.now() });
+      if (!result.duplicate) {
+        await this.appendDecision(VENUEOS_EVENT_TYPES.bookingHeld, projectId, {
+          venueId: existing?.venueId || null,
+          eventId: result.booking.eventId,
+          bookingId: result.booking.id,
+          seats: result.booking.seats,
+          expiresAt: result.booking.expiresAt,
+        }, decision);
+      }
+      return { ...result, projectId };
+    });
   }
 
   async confirmBooking(bookingId) {
     const booking = this.store.getBooking(bookingId);
     const event = booking ? this.store.getEvent(booking.eventId) : null;
     const projectId = event ? this.projectIdFor(event.venueId) : null;
-    const decision = await this.authorizeAction('venueos.book', projectId);
-    const result = this.store.confirmBooking(bookingId, { at: this.now() });
-    if (!result.ok) {
-      await this.appendDecision(VENUEOS_EVENT_TYPES.bookingExpired, projectId, {
-        eventId: result.booking.eventId,
-        bookingId,
-        seats: result.booking.seats,
-      }, decision, { outcome: 'failure', details: { reason: result.code } });
+    return this.authorizedStep('venueos.book', projectId, async (decision) => {
+      const result = this.store.confirmBooking(bookingId, { at: this.now() });
+      if (!result.ok) {
+        await this.appendDecision(VENUEOS_EVENT_TYPES.bookingExpired, projectId, {
+          eventId: result.booking.eventId,
+          bookingId,
+          seats: result.booking.seats,
+        }, decision, { outcome: 'failure', details: { reason: result.code } });
+        return { ...result, projectId };
+      }
+      if (!result.duplicate) {
+        await this.appendDecision(VENUEOS_EVENT_TYPES.bookingConfirmed, projectId, {
+          eventId: result.booking.eventId,
+          bookingId,
+          seats: result.booking.seats,
+        }, decision);
+      }
       return { ...result, projectId };
-    }
-    if (!result.duplicate) {
-      await this.appendDecision(VENUEOS_EVENT_TYPES.bookingConfirmed, projectId, {
-        eventId: result.booking.eventId,
-        bookingId,
-        seats: result.booking.seats,
-      }, decision);
-    }
-    return { ...result, projectId };
+    });
   }
 
   async cancelBooking(bookingId, { reason = null } = {}) {
     const booking = this.store.getBooking(bookingId);
     const event = booking ? this.store.getEvent(booking.eventId) : null;
     const projectId = event ? this.projectIdFor(event.venueId) : null;
-    const decision = await this.authorizeAction('venueos.book', projectId);
-    const result = this.store.cancelBooking(bookingId, { reason });
-    if (!result.duplicate) {
-      await this.appendDecision(VENUEOS_EVENT_TYPES.bookingCancelled, projectId, {
-        eventId: result.booking.eventId,
-        bookingId,
-        seats: result.booking.seats,
-        reason: result.booking.cancelReason,
-      }, decision);
-    }
-    return { ...result, projectId };
+    return this.authorizedStep('venueos.book', projectId, async (decision) => {
+      const result = this.store.cancelBooking(bookingId, { reason });
+      if (!result.duplicate) {
+        await this.appendDecision(VENUEOS_EVENT_TYPES.bookingCancelled, projectId, {
+          eventId: result.booking.eventId,
+          bookingId,
+          seats: result.booking.seats,
+          reason: result.booking.cancelReason,
+        }, decision);
+      }
+      return { ...result, projectId };
+    });
   }
 
   /**

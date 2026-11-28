@@ -360,6 +360,65 @@ test('an audit write failure surfaces and reconciliation appends one record per 
   assert.equal(domain.projectId, venueProjectId('venue-harbour'));
 });
 
+test('an authorized action that fails before its domain record writes one failure record', async () => {
+  const clock = clockAt();
+  const workspace = new VenueOSWorkspace({ storage: new EngineeringMemoryStorage(), now: clock.now });
+  await workspace.createVenue(venueInput());
+  await workspace.addSpace(spaceInput());
+  await workspace.scheduleEvent(eventInput());
+  await workspace.publishEvent('event-launch');
+  const eventsBefore = workspace.eventLog.query({ typePrefix: 'venueos.' }).length;
+  const auditBefore = workspace.audit.list().length;
+  assert.equal(auditBefore, 4);
+
+  await assert.rejects(
+    () => workspace.placeHold({ id: 'hold-too-many', eventId: 'event-launch', seats: 500, holderRef: 'guest-1' }),
+    (error) => error.code === 'event_capacity_exceeded',
+  );
+
+  const records = workspace.audit.list();
+  assert.equal(records.length, auditBefore + 1, 'the failed attempt is audited once');
+  const failure = records.at(-1);
+  assert.equal(failure.action, 'venueos.book');
+  assert.equal(failure.outcome, 'failure');
+  assert.equal(failure.eventId, null);
+  assert.equal(failure.details.code, 'event_capacity_exceeded');
+  assert.deepEqual(failure.details.policy, { role: 'admin', action: 'venueos.book', reason: 'allowed' });
+  assert.equal(workspace.eventLog.query({ typePrefix: 'venueos.' }).length, eventsBefore, 'no domain event for a failed attempt');
+  assert.equal(workspace.store.getBooking('hold-too-many'), null);
+  assert.equal((await workspace.verifyAudit()).ok, true);
+});
+
+test('an authorized write that fails in storage records one failure and persists nothing', async () => {
+  const storage = new EngineeringMemoryStorage();
+  const workspace = new VenueOSWorkspace({ storage, now: clockAt().now });
+  const setItem = storage.setItem.bind(storage);
+  storage.setItem = (key, value) => {
+    if (key === VENUEOS_STORAGE_KEY) throw new Error('simulated disk full');
+    return setItem(key, value);
+  };
+
+  await assert.rejects(
+    () => workspace.createVenue(venueInput()),
+    (error) => error.code === 'venueos_storage_failed',
+  );
+  assert.equal(workspace.store.listVenues().length, 0);
+  assert.equal(workspace.eventLog.query({ typePrefix: 'venueos.' }).length, 0);
+
+  const records = workspace.audit.list();
+  assert.equal(records.length, 1);
+  assert.equal(records[0].action, 'venueos.manage');
+  assert.equal(records[0].outcome, 'failure');
+  assert.equal(records[0].eventId, null);
+  assert.equal(records[0].details.code, 'venueos_storage_failed');
+  assert.equal(records[0].details.policy.reason, 'allowed');
+  assert.equal((await workspace.verifyAudit()).ok, true);
+
+  storage.setItem = setItem;
+  assert.equal((await workspace.createVenue(venueInput())).duplicate, false);
+  assert.equal(workspace.audit.list().length, 2);
+});
+
 test('VenueOS registers as an additive Engineering namespace and permission surface', () => {
   assert.equal(isNamespace('engineering.venueos'), true);
   assert.equal(ENGINEERING_NAMESPACES.includes('engineering.pulse'), true);
