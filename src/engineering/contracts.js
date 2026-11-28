@@ -28,6 +28,7 @@ export const ENGINEERING_NAMESPACES = Object.freeze([
   'engineering.sentinel',
   'engineering.automerge',
   'engineering.venueos',
+  'engineering.projectforge',
 ]);
 
 export const ENGINEERING_SEVERITIES = Object.freeze([
@@ -57,6 +58,7 @@ export const ENGINEERING_EVENT_TYPE_PREFIXES = Object.freeze([
   'sentinel',
   'automerge',
   'venueos',
+  'projectforge',
 ]);
 
 export const ENGINEERING_GENESIS_HASH = '0'.repeat(64);

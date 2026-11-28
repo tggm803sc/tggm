@@ -28,6 +28,8 @@ export const PERMISSION_ACTIONS = Object.freeze({
   'venueos.manage': Object.freeze(['operator', 'admin']),
   'venueos.publish': Object.freeze(['operator', 'reviewer', 'admin']),
   'venueos.book': Object.freeze(['operator', 'admin']),
+  'projectforge.edit': Object.freeze(['operator', 'admin']),
+  'projectforge.export': Object.freeze(['operator', 'reviewer', 'admin']),
 });
 
 export const PERMISSION_ACTION_IDS = Object.freeze(Object.keys(PERMISSION_ACTIONS));
