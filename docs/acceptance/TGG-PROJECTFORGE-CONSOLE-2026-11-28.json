@@ -3,6 +3,7 @@
   "date": "2026-11-28",
   "baselineCommit": "9b87521",
   "codeCommit": "a8bb458",
+  "reviewCommit": "5fdabdc",
   "concept": "A working workspace over the existing ProjectForge API. No second engine, no duplicated generation, storage, validation or audit logic.",
   "isolation": {
     "page": "projectforge.html",
@@ -70,6 +71,7 @@
       "command": "npm run build",
       "exit": 0,
       "seconds": 5.69,
+      "reviewSeconds": 5.79,
       "newAsset": "dist/assets/projectforge-*.js"
     },
     "browser": {
@@ -82,15 +84,26 @@
         "preview inlined styles.css and app.js into a 1623-character sandboxed srcdoc and the frame rendered the project name, summary and Add item button",
         "saving an edited app.js recorded v2 with generation mode manual and 0 impacted files",
         "the command console listed app.js v2 and the other files at v1",
-        "history showed v2 manual current and v1 template with a Restore action"
+        "history showed v2 manual current and v1 template with a Restore action",
+        "export produced harbour-notes-projectforge.json, 3357 bytes, parsed with keys format/version/exportedAt/project/fileCount/files/exportHash/projectId, 4 files, and exportHash 78ca3316d112ee1da3e5bcd5d2f1ce64e3f110992085a7440a8468dff950b2ff matching the hash shown in the page",
+        "restoring v1 wrote v3 with generation mode revert, kept v2 and v1, removed the edited comment from the current content and reported the new version",
+        "creating a second project and switching the picker changed the breadcrumb, the file list and the open editor to the other project",
+        "at 440 px width the dashboard, code workspace and preview rendered without horizontal overflow (scrollWidth 425 against 440); the hero stacked, the rail became a horizontal nav and the editor stayed 399 px wide",
+        "at 1440 px the rail was a full-height column, the metrics used four columns and scrollWidth equalled the viewport"
       ],
       "notObserved": [
-        "export download",
-        "revert",
-        "dashboard project switch",
-        "mobile viewport layout"
+        "a file saved through the browser download shelf: the download anchor and its blob payload were inspected in-page instead",
+        "touch gestures and Android hardware behaviour"
       ]
-    }
+    },
+    "reviewFixes": [
+      "initial load selects the first stored project instead of showing the empty-state hero over a populated store",
+      "wizard name, description, template choice and reference list survive re-renders",
+      "command console validate computes its own verdict instead of reporting passed",
+      "one store snapshot per paint instead of repeated reads per file",
+      "history keeps its own file selection and no longer moves the editor's selection",
+      "mobile tables drop orphaned cells and the nav hides its scrollbar"
+    ]
   },
   "delivery": {
     "pushed": false,
