@@ -1,0 +1,35 @@
+{
+  "id": "project-forge-1",
+  "name": "TGG Forge Production",
+  "brief": "A courier patrols the night market.",
+  "engine": "tgg-browser",
+  "status": "active",
+  "assetIds": ["asset-courier", "asset-beacon"],
+  "scenario": {
+    "id": "scenario-27-patrol",
+    "mechanic": "patrol"
+  },
+  "stagedScenario": {
+    "id": "scenario-27-patrol",
+    "mechanic": "patrol"
+  },
+  "versions": [
+    { "id": "version-1", "number": 1 },
+    { "id": "version-2", "number": 2 }
+  ],
+  "activeVersion": "version-2",
+  "lastPlaytest": "playtest-1",
+  "memory": {
+    "brief": "A courier patrols the night market.",
+    "notes": "Local rules only.",
+    "agent": "local-rules"
+  },
+  "permissions": {
+    "owner": "user-local",
+    "editors": [],
+    "viewers": [],
+    "visibility": "local-only"
+  },
+  "createdAt": "2026-11-27T12:00:00.000Z",
+  "updatedAt": "2026-11-27T12:05:00.000Z"
+}
