@@ -39,11 +39,15 @@ const state = {
   busy: false,
   message: null,
   terminal: [],
-  references: [],
-  templateTouched: false,
+  form: blankForm(),
+  historyPath: null,
   exported: null,
   auditResult: null,
 };
+
+function blankForm() {
+  return { name: '', description: '', template: 'static-site', touched: false, references: [] };
+}
 
 const VIEWS = [
   { id: 'dashboard', glyph: '▦', label: 'Dashboard', note: 'projects and counts' },
@@ -116,12 +120,26 @@ function metric(label, value, sub) {
 /* Data access                                                               */
 /* ------------------------------------------------------------------------- */
 
+let snapCache = null;
+
+/** One store read per paint; every write path drops the cache. */
 function snapshot() {
-  return workspace.snapshot();
+  if (!snapCache) snapCache = workspace.snapshot();
+  return snapCache;
 }
 
 function projects() {
   return snapshot().projects;
+}
+
+/** Same-named projects stay distinguishable in a picker. */
+function projectLabels(list) {
+  const counts = new Map();
+  for (const item of list) counts.set(item.name, (counts.get(item.name) || 0) + 1);
+  return new Map(list.map((item) => [
+    item.id,
+    counts.get(item.name) > 1 ? `${item.name} · ${item.template} · ${item.id.slice(-4)}` : `${item.name} · ${item.template}`,
+  ]));
 }
 
 function currentProject() {
@@ -166,6 +184,7 @@ function openProject(projectId, view = 'code') {
   state.projectId = projectId;
   state.path = null;
   state.draft = null;
+  state.historyPath = null;
   state.view = view;
   state.exported = null;
   state.auditResult = null;
@@ -177,6 +196,7 @@ function openProject(projectId, view = 'code') {
 /* ------------------------------------------------------------------------- */
 
 function render() {
+  snapCache = null;
   root.innerHTML = '';
   const project = currentProject();
   const shell = el('div', { class: 'pf-shell' },
@@ -184,7 +204,7 @@ function render() {
     el('main', { class: 'pf-main' },
       topbar(project),
       el('div', { class: 'pf-content' },
-        state.message ? el('div', { class: `pf-message ${state.message.tone || ''}`.trim() },
+        state.message ? el('div', { class: `pf-message ${state.message.tone || ''}`.trim(), role: 'status', 'aria-live': 'polite' },
           el('strong', { text: state.message.title }),
           el('span', { text: state.message.body }),
           button('Dismiss', { variant: 'ghost', onClick: () => { state.message = null; render(); } }),
@@ -207,6 +227,7 @@ function rail(project) {
     ...VIEWS.map((view) => el('button', {
       type: 'button',
       class: `pf-nav-btn ${state.view === view.id ? 'active' : ''}`.trim(),
+      'aria-current': state.view === view.id ? 'page' : null,
       onclick: () => { state.view = view.id; state.message = null; render(); },
     },
     el('span', { class: 'pf-nav-glyph', text: view.glyph }),
@@ -217,6 +238,7 @@ function rail(project) {
     )),
   );
 
+  const labels = projectLabels(projects());
   const projectPicker = el('div', { class: 'pf-picker' },
     el('label', { class: 'pf-kicker', for: 'pf-project-select', text: 'OPEN PROJECT' }),
     el('select', {
@@ -230,7 +252,7 @@ function rail(project) {
     el('option', { value: '', text: projects().length ? 'Select a project…' : 'No projects yet' }),
     ...projects().map((item) => el('option', {
       value: item.id,
-      text: `${item.name} · ${item.template}`,
+      text: labels.get(item.id),
       selected: item.id === project?.id,
     })),
     ),
@@ -284,7 +306,12 @@ function topbar(project) {
 
 function viewBody(project) {
   if (state.view === 'new') return newProjectView();
-  if (!project) return emptyWorkspace();
+  if (!project) {
+    const fallback = projects()[0];
+    if (!fallback) return emptyWorkspace();
+    state.projectId = fallback.id;
+    return viewBody(fallback);
+  }
   if (state.view === 'code') return codeView(project);
   if (state.view === 'preview') return previewView(project);
   if (state.view === 'history') return historyView(project);
@@ -401,22 +428,66 @@ function validationReport(projectId) {
 
 function newProjectView() {
   const catalog = workspace.templates();
-  const nameInput = el('input', { class: 'pf-input', id: 'pf-name', maxlength: '120', placeholder: 'Harbour Notes' });
+  const form = state.form;
+  const recommendation = el('p', { class: 'pf-recommend' });
+  const paintRecommendation = () => {
+    const hint = recommendTemplate(form.description);
+    recommendation.textContent = `${hint.reason} Suggested template: ${hint.template}.`;
+    return hint;
+  };
+
+  const nameInput = el('input', {
+    class: 'pf-input',
+    id: 'pf-name',
+    maxlength: '120',
+    placeholder: 'Harbour Notes',
+    value: form.name,
+  });
+  nameInput.addEventListener('input', () => { form.name = nameInput.value; });
+
   const descriptionInput = el('textarea', {
     class: 'pf-textarea',
     id: 'pf-description',
     rows: '5',
     placeholder: 'Build me a music streaming application with artist profiles, playlists, search, an upload center and an admin dashboard.',
   });
-  const recommendation = el('p', { class: 'pf-recommend', text: recommendTemplate('').reason });
-  const templateSelect = el('select', {
-    class: 'pf-select',
-    id: 'pf-template',
-    onchange: () => { state.templateTouched = true; },
-  },
-  ...catalog.map((template) => el('option', { value: template.id, text: `${template.name || template.id} · ${template.id}` })),
+  descriptionInput.value = form.description;
+
+  const templateSelect = el('select', { class: 'pf-select', id: 'pf-template' },
+    ...catalog.map((template) => el('option', {
+      value: template.id,
+      text: `${template.name || template.id} · ${template.id}`,
+      selected: template.id === form.template,
+    })),
   );
+  templateSelect.addEventListener('change', () => {
+    form.template = templateSelect.value;
+    form.touched = true;
+    paintRecommendation();
+  });
+
+  descriptionInput.addEventListener('input', () => {
+    form.description = descriptionInput.value;
+    const hint = paintRecommendation();
+    if (!form.touched) {
+      form.template = hint.template;
+      templateSelect.value = hint.template;
+    }
+  });
+
   const referenceList = el('ul', { class: 'pf-references' });
+  const paintReferences = () => {
+    referenceList.innerHTML = '';
+    for (const file of form.references) {
+      referenceList.appendChild(el('li', {},
+        el('strong', { text: file.name }),
+        el('span', { text: `${file.type} · ${Math.round(file.size / 1024)} KB · reference only` }),
+      ));
+    }
+  };
+  paintReferences();
+  paintRecommendation();
+
   const referenceInput = el('input', {
     type: 'file',
     id: 'pf-reference',
@@ -424,29 +495,17 @@ function newProjectView() {
     multiple: true,
     class: 'pf-file',
     onchange: (event) => {
-      state.references = Array.from(event.target.files || []).map((file) => ({
+      form.references = Array.from(event.target.files || []).map((file) => ({
         name: file.name,
         size: file.size,
         type: file.type || 'unknown',
       }));
-      referenceList.innerHTML = '';
-      for (const file of state.references) {
-        referenceList.appendChild(el('li', {},
-          el('strong', { text: file.name }),
-          el('span', { text: `${file.type} · ${Math.round(file.size / 1024)} KB · reference only` }),
-        ));
-      }
+      paintReferences();
     },
   });
 
-  descriptionInput.addEventListener('input', () => {
-    const hint = recommendTemplate(descriptionInput.value);
-    recommendation.textContent = `${hint.reason} Suggested template: ${hint.template}.`;
-    if (!state.templateTouched) templateSelect.value = hint.template;
-  });
-
   const create = async () => {
-    const name = nameInput.value.trim();
+    const name = form.name.trim();
     if (!name) {
       state.message = { tone: 'warn', title: 'Name required', body: 'Give the project a name before creating it.' };
       render();
@@ -457,16 +516,16 @@ function newProjectView() {
     try {
       const result = await workspace.generateProject({
         name,
-        summary: descriptionInput.value.trim(),
-        template: templateSelect.value,
+        summary: form.description.trim(),
+        template: form.template,
       });
+      const suggested = recommendTemplate(form.description).template;
       state.busy = false;
-      state.templateTouched = false;
-      state.references = [];
+      state.form = blankForm();
       state.message = {
         tone: '',
         title: 'Project created',
-        body: `${result.files.length} files written with ${result.receipts?.length ?? result.files.length} receipts. ${recommendTemplate(descriptionInput.value).template === templateSelect.value ? '' : 'Template differs from the description hint.'}`.trim(),
+        body: `${result.files.length} files written with ${result.receipts?.length ?? result.files.length} receipts.${suggested === form.template ? '' : ' The description suggested a different template.'}`,
       };
       openProject(result.project.id, 'code');
     } catch (error) {
@@ -501,7 +560,7 @@ function newProjectView() {
         ),
         el('div', { class: 'pf-hero-actions' },
           button('Create project', { onClick: create, disabled: state.busy }),
-          button('Back to dashboard', { variant: 'ghost', onClick: () => { state.view = 'dashboard'; state.templateTouched = false; render(); } }),
+          button('Back to dashboard', { variant: 'ghost', onClick: () => { state.view = 'dashboard'; render(); } }),
         ),
       ),
     ),
@@ -519,10 +578,10 @@ function newProjectView() {
 }
 
 function codeView(project) {
-  const rows = sortFilePaths(fileRows(project.id).map((file) => file.path)).map((path) => (
-    fileRows(project.id).find((file) => file.path === path)
-  ));
-  if (!state.path && rows.length) state.path = rows[0].path;
+  const listing = fileRows(project.id);
+  const byPath = new Map(listing.map((file) => [file.path, file]));
+  const rows = sortFilePaths(listing.map((file) => file.path)).map((path) => byPath.get(path));
+  if (!state.path) state.path = rows[0]?.path ?? null;
   const file = state.path ? loadFile(project.id, state.path) : null;
   const current = file?.versions?.[file.versions.length - 1];
   if (current && state.draft === null) state.draft = current.content;
@@ -703,21 +762,28 @@ function previewView(project) {
 
 function historyView(project) {
   const rows = sortFilePaths(fileRows(project.id).map((file) => file.path));
-  if (!state.path) state.path = rows[0] || null;
-  const file = state.path ? loadFile(project.id, state.path) : null;
+  if (!state.historyPath || !rows.includes(state.historyPath)) state.historyPath = rows[0] || null;
+  const file = state.historyPath ? loadFile(project.id, state.historyPath) : null;
   const versions = [...(file?.versions || [])].reverse();
 
   return el('div', { class: 'pf-stack' },
     panel({
       kicker: 'VERSION HISTORY',
-      title: state.path || 'Select a file',
+      title: state.historyPath || 'Select a file',
       note: 'Each save, template re-render and revert appends a version with its own receipt. Reverting writes a new version; it never rewrites history.',
-      actions: sortFilePaths(fileRows(project.id).map((row) => row.path)).map((path) => (
-        button(path, {
-          variant: path === state.path ? '' : 'ghost',
-          onClick: () => { state.path = path; render(); },
-        })
-      )),
+      actions: [
+        el('select', {
+          class: 'pf-select pf-history-select',
+          'aria-label': 'File to inspect',
+          onchange: (event) => { state.historyPath = event.target.value; render(); },
+        },
+        ...rows.map((path) => el('option', {
+          value: path,
+          text: path,
+          selected: path === state.historyPath,
+        })),
+        ),
+      ],
     },
       versions.length ? el('div', { class: 'pf-table' },
         el('div', { class: 'pf-row head history' },
@@ -741,7 +807,7 @@ function historyView(project) {
                   state.busy = true;
                   render();
                   try {
-                    const result = await workspace.revertFile({ projectId: project.id, path: state.path, toVersion: version.version });
+                    const result = await workspace.revertFile({ projectId: project.id, path: state.historyPath, toVersion: version.version });
                     state.busy = false;
                     state.draft = null;
                     state.message = { tone: '', title: `Restored v${version.version}`, body: `Written as v${result.version}; the earlier versions remain.` };
@@ -768,15 +834,16 @@ function exportView(project) {
       const result = await workspace.exportProject(project.id);
       state.busy = false;
       state.exported = result;
+      const filename = `${project.name.replace(/[^a-z0-9-_]+/gi, '-').toLowerCase()}-projectforge.json`;
       const payload = JSON.stringify(result, null, 2);
       const blob = new Blob([payload], { type: 'application/json' });
       const url = URL.createObjectURL(blob);
-      const link = el('a', { href: url, download: `${project.name.replace(/[^a-z0-9-_]+/gi, '-').toLowerCase()}-projectforge.json` });
+      const link = el('a', { href: url, download: filename });
       document.body.appendChild(link);
       link.click();
       link.remove();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
-      state.message = { tone: '', title: 'Export written', body: `Downloaded ${result.fileCount ?? result.files?.length ?? 0} files; audit record appended.` };
+      state.message = { tone: '', title: 'Export written', body: `Downloaded ${filename} with ${result.fileCount ?? result.files?.length ?? 0} files; audit record appended.` };
       render();
     } catch (error) {
       state.busy = false;
@@ -889,4 +956,7 @@ function settingsView(project) {
   );
 }
 
+// Open the first stored project instead of showing an empty workspace that lies
+// about the store having nothing in it.
+state.projectId = projects()[0]?.id ?? null;
 render();

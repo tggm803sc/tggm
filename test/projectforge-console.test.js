@@ -84,6 +84,11 @@ test('the command console reports structural results and rejects unknown command
   assert.ok(result.lines.some((line) => line.startsWith('FAIL app.js')));
   assert.ok(result.lines.some((line) => line.includes('unbalanced_bracket')));
 
+  // Without a supplied report the console computes one and must not call it passed.
+  const computed = runConsoleCommand('validate', { files: broken });
+  assert.match(computed.lines[0], /failed \(not a build\)/);
+  assert.match(runConsoleCommand('validate', { files }).lines[0], /passed \(not a build\)/);
+
   assert.match(runConsoleCommand('rm -rf /', { files }).lines[0], /unknown command/);
   assert.deepEqual(runConsoleCommand('', { files }), { lines: [], action: null });
   assert.equal(runConsoleCommand('clear', { files }).action, 'clear');

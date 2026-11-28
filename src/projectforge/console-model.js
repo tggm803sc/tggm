@@ -159,9 +159,10 @@ export function runConsoleCommand(line, { project = null, files = [], validation
     }
     case 'validate': {
       const results = validation || { files: files.map((file) => ({ path: file.path, ...validateSource(file.path, file.content) })) };
+      const passed = results.files.every((file) => file.ok);
       return {
         lines: [
-          `structural check: ${results.ok === false ? 'failed' : 'passed'} (not a build)`,
+          `structural check: ${passed ? 'passed' : 'failed'} (not a build)`,
           ...results.files.map((file) => (
             `${file.ok ? 'ok  ' : 'FAIL'} ${file.path}${file.check ? `  [${file.check}]` : ''}`
           )),
