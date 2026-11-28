@@ -15,7 +15,7 @@ npm install
 npm run dev          # http://localhost:5173
 npm run build        # production bundle in dist/
 npm run preview      # serve the production build at http://localhost:3000
-npm test             # 1089 regression checks across the studios, Forge, Engineering contracts, agency, registry, consent, identity library and TGG World
+npm test             # 1094 regression checks across the studios, Forge, Engineering contracts and Pulse, agency, registry, consent, identity library and TGG World
 ```
 
 Requirements: a modern browser with WebGL 2. Camera, microphone and WebM recording support vary by browser. No backend is required.
@@ -72,7 +72,15 @@ The first Engineering layer is **contracts only**, isolated under `src/engineeri
 
 A real Forge store project maps through the Forge adapter into the Engineering registry without changing its native record. Adapter health reports connected only after a real read. The local owner is explicitly unauthenticated, and hash chaining is described as local tamper detection, not proof of identity or remote immutability.
 
-No Engineering navigation, control-plane UI, Pulse dashboard or event capture from a page has been added. Existing Forge and Creative Universe routes are untouched. See `docs/engineering/TGG-ENGINEERING-PHASE-A-CONTRACTS-2026-11-27.md`. Focused contract tests are **22 pass / 0 fail**; the full suite is **1089 pass / 0 fail**; `npm run build` completed in **5.91 s**.
+No existing Engineering navigation was changed in Phase A. See `docs/engineering/TGG-ENGINEERING-PHASE-A-CONTRACTS-2026-11-27.md`.
+
+## TGG Engineering Phase B — control plane and Pulse foundation (2026-11-28)
+
+A new direct page, `engineering.html`, adds the first local control plane and Pulse activity surface. It does not modify existing pages or add a navigation link to them. The page reads the real local `tgg-forge-v1` workspace through a read-only projection, maps each Forge project into the shared Engineering registry, turns project-scoped Forge audit rows into versioned Pulse events, persists those events separately under `tgg-engineering-events:v1`, and records imports in the hash-chained `tgg-engineering-audit:v1` log.
+
+The control plane shows adapter health from actual reads, the shared project registry with native IDs and revisions, audit verification, the local owner's explicit unauthenticated admin role, and unavailable Sentinel/Quality/repository/CI adapter slots. Pulse shows project filters, an activity trend, signal mix, an evidence stream and an inspector with source event IDs, adapter provenance and payloads. Global account/billing audit rows are skipped rather than attached to a guessed project.
+
+This phase is activity intelligence, not threat detection. There are no runtime process/network sensors, AI proxy, anomaly engine, incident claims or response actions. Existing Forge and Creative Universe pages remain untouched. Focused Engineering tests are **27 pass / 0 fail**; the full suite is **1094 pass / 0 fail**; `npm run build` completed in **6.81 s**. See `docs/engineering/TGG-ENGINEERING-PHASE-B-PULSE-2026-11-28.md`.
 
 ## TGG World Character Identity 2.0 (first increment)
 
