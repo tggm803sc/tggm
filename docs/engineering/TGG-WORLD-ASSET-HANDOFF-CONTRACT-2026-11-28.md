@@ -187,6 +187,20 @@ const { manifest } = result;                     // verified
 // manifest.lod.pc[0] → lod/pc/lod0.glb, manifest.textures[], manifest.materials[]
 ```
 
+The same verification ships as a command that prints the scene reference instead
+of loading anything:
+
+```
+node scripts/world-import.mjs <package>.tggworld.json [--profile pc|android] [--json]
+```
+
+Exit `0` means every digest verified; `1` means the package was rejected (the
+reasons go to stderr); `2` means the file or the arguments were unusable. The
+reference is `tgg.world.scene-ref.v1`: `key`, `profile`, `scene.root`, the ordered
+`levels` with their distances, triangles and digests, `textures`, `materials`, and
+`provenance` (manifest and package digests, file count, bytes, checks passed).
+Nothing is written, loaded or replaced.
+
 A consumer that only wants one file can skip the package wrapper:
 `deserialisePackage(text)` returns `{ ok, manifest, files }` with
 `files[].buffer` as a `Uint8Array`, then `validatePackage` re-checks the digests.
@@ -248,4 +262,5 @@ package signing, streaming in-engine, per-platform device certification. The
 | Handoff contract tests (15) | `test/graphics-handoff.test.js` |
 | CLI certification: build → validate → write → re-import, monolith | `node scripts/certify-handoff.mjs` → `public/assets/studio/handoff-report.json` |
 | Browser certification: textured block, both chains, ready, import, tamper rejection | `docs/acceptance/TGG-WORLD-HANDOFF-2026-11-28.json` |
+| World-side import CLI: verified package, tampered package, wrong profile | `scripts/world-import.mjs` |
 | Measured LOD exports | `public/assets/studio/lod-report.json`, `docs/acceptance/TGG-GRAPHICS-LOD-2026-11-28.json` |
