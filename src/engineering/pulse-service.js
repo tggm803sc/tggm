@@ -14,6 +14,7 @@ import {
   createTestResultsAdapter,
 } from './adapters.js';
 import { EngineeringAuditLog } from './audit.js';
+import { sha256Hex } from './contracts.js';
 import { EngineeringEventLog } from './event.js';
 import { EngineeringProjectRegistry } from './project.js';
 import {
@@ -26,6 +27,12 @@ import {
   mapForgeActivity,
   readForgeState,
 } from './pulse-ingest.js';
+
+// Retry queue for records that belong in the existing Engineering audit log.
+// This is not a second audit chain; it only survives a failed append.
+export const PULSE_PENDING_AUDIT_KEY = 'tgg-engineering-pulse-pending-audit:v1';
+const PENDING_AUDIT_FORMAT = 'tgg-engineering-pulse-pending-audit';
+const PENDING_AUDIT_VERSION = 1;
 
 function sourceSummary(load) {
   if (!load) return null;
@@ -83,6 +90,10 @@ function typeCounts(events) {
     .sort((a, b) => b.count - a.count || a.type.localeCompare(b.type));
 }
 
+function pendingAuditMessage(pending) {
+  return `Unreconciled Pulse import audit: ${pending.error || 'the import audit record was not written.'}`;
+}
+
 function projectStats(projects, events) {
   const stats = new Map(projects.map((project) => [project.id, {
     projectId: project.id,
@@ -118,6 +129,8 @@ export class EngineeringPulseWorkspace {
     this.importResult = emptyImport('not_started');
     this.lastRefresh = null;
     this.auditError = null;
+    this.pendingAudits = this.loadPendingAudits();
+    if (this.pendingAudits.length) this.auditError = pendingAuditMessage(this.pendingAudits[0]);
 
     const self = this;
     this.adapters = new EngineeringAdapterRegistry([
@@ -139,11 +152,115 @@ export class EngineeringPulseWorkspace {
     return localOwner().role;
   }
 
+  loadPendingAudits() {
+    if (!this.storage?.getItem) return [];
+    let raw;
+    try {
+      raw = this.storage.getItem(PULSE_PENDING_AUDIT_KEY);
+    } catch (error) {
+      this.auditError = `Pending Pulse import audit could not be read: ${error.message}`;
+      return [];
+    }
+    if (!raw) return [];
+    try {
+      const document = JSON.parse(raw);
+      if (document?.format !== PENDING_AUDIT_FORMAT || Number(document.version) !== PENDING_AUDIT_VERSION || !Array.isArray(document.pending)) {
+        this.auditError = 'Pending Pulse import audit record has an unsupported format.';
+        return [];
+      }
+      return document.pending.filter((pending) => (
+        pending
+        && typeof pending.eventId === 'string'
+        && pending.details
+        && typeof pending.details === 'object'
+      ));
+    } catch (error) {
+      this.auditError = `Pending Pulse import audit could not be read: ${error.message}`;
+      return [];
+    }
+  }
+
+  persistPendingAudits() {
+    if (!this.storage?.setItem) return;
+    try {
+      if (!this.pendingAudits.length) {
+        this.storage.removeItem(PULSE_PENDING_AUDIT_KEY);
+        return;
+      }
+      this.storage.setItem(PULSE_PENDING_AUDIT_KEY, JSON.stringify({
+        format: PENDING_AUDIT_FORMAT,
+        version: PENDING_AUDIT_VERSION,
+        pending: this.pendingAudits,
+      }));
+    } catch (error) {
+      this.auditError = `Pending Pulse import audit could not be persisted: ${error.message}`;
+    }
+  }
+
+  addPendingAudit(pending) {
+    this.pendingAudits = this.pendingAudits.filter((item) => item.eventId !== pending.eventId);
+    this.pendingAudits.push(pending);
+    this.persistPendingAudits();
+  }
+
+  markPendingAuditFailed(eventId, message) {
+    const pending = this.pendingAudits.find((item) => item.eventId === eventId);
+    if (!pending) return;
+    pending.error = message;
+    this.persistPendingAudits();
+  }
+
+  removePendingAudit(eventId) {
+    this.pendingAudits = this.pendingAudits.filter((item) => item.eventId !== eventId);
+    this.persistPendingAudits();
+  }
+
+  async reconcilePendingAudits() {
+    if (!this.pendingAudits.length) return { ok: true, reconciled: 0 };
+    const remaining = [];
+    let reconciled = 0;
+    let failure = null;
+    for (const pending of this.pendingAudits) {
+      const alreadyRecorded = this.audit.list().some((record) => (
+        record.action === 'pulse.forge_import' && record.eventId === pending.eventId
+      ));
+      if (alreadyRecorded) {
+        reconciled += 1;
+        continue;
+      }
+      try {
+        await this.audit.append({
+          action: 'pulse.forge_import',
+          actor: this.owner.actor,
+          outcome: 'success',
+          eventId: pending.eventId,
+          details: {
+            ...pending.details,
+            reconciledAfterReload: true,
+            failedAt: pending.failedAt || null,
+          },
+        });
+        reconciled += 1;
+      } catch (error) {
+        remaining.push({ ...pending, error: error.message });
+        failure = error;
+      }
+    }
+    this.pendingAudits = remaining;
+    this.persistPendingAudits();
+    if (remaining.length) {
+      this.auditError = pendingAuditMessage(remaining[0]);
+      return { ok: false, reconciled, error: failure?.message || null };
+    }
+    this.auditError = null;
+    return { ok: true, reconciled };
+  }
+
   async refresh() {
     this.forgeLoad = readForgeState(this.forgeStorage);
     this.importResult = emptyImport(this.forgeLoad.ok ? 'reading' : this.forgeLoad.code);
     this.lastRefresh = new Date(this.now()).toISOString();
-    this.auditError = null;
+    await this.reconcilePendingAudits();
 
     if (!this.forgeLoad.ok) {
       this.forgeState = null;
@@ -174,11 +291,16 @@ export class EngineeringPulseWorkspace {
     }
     let imported = 0;
     let duplicates = 0;
+    const importedEventIds = [];
     try {
       for (const event of this.projection.events) {
         const result = this.eventLog.ingest(event);
-        if (result.duplicate) duplicates += 1;
-        else imported += 1;
+        if (result.duplicate) {
+          duplicates += 1;
+        } else {
+          imported += 1;
+          importedEventIds.push(event.id);
+        }
       }
     } catch (error) {
       this.importResult = {
@@ -207,6 +329,21 @@ export class EngineeringPulseWorkspace {
     };
 
     if (imported > 0) {
+      const digest = await sha256Hex(importedEventIds.slice().sort().join('\n'));
+      const auditEventId = `pulse-import:${digest.slice(0, 32)}`;
+      const details = {
+        source: PULSE_SOURCE.system,
+        imported,
+        duplicates,
+        projectCount: this.projection.projects.length,
+      };
+      const pending = {
+        eventId: auditEventId,
+        details,
+        failedAt: new Date(this.now()).toISOString(),
+        error: null,
+      };
+      this.addPendingAudit(pending);
       try {
         await authorize({
           role: this.role,
@@ -223,15 +360,14 @@ export class EngineeringPulseWorkspace {
           action: 'pulse.forge_import',
           actor: this.owner.actor,
           outcome: 'success',
-          details: {
-            source: PULSE_SOURCE.system,
-            imported,
-            duplicates,
-            projectCount: this.projection.projects.length,
-          },
+          eventId: auditEventId,
+          details,
         });
+        this.removePendingAudit(auditEventId);
+        this.auditError = this.pendingAudits.length ? pendingAuditMessage(this.pendingAudits[0]) : null;
       } catch (error) {
-        this.auditError = error.message;
+        this.markPendingAuditFailed(auditEventId, error.message);
+        this.auditError = pendingAuditMessage({ ...pending, error: error.message });
       }
     }
 

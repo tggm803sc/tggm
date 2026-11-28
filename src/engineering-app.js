@@ -279,6 +279,7 @@ function renderTop(snapshot) {
 function renderPulse(snapshot, selected) {
   const connected = state.health?.connected?.includes('tgg-forge');
   const auditVerified = state.audit?.ok;
+  const auditWriteFailed = Boolean(snapshot.auditError);
   const sourceCount = snapshot.forgeLoad?.projectCount || 0;
   const sourceMessage = snapshot.forgeLoad?.ok
     ? `Read from ${sourceCount} Forge project${sourceCount === 1 ? '' : 's'} in local storage.`
@@ -308,7 +309,14 @@ function renderPulse(snapshot, selected) {
     metric('PROJECTS IN REGISTRY', snapshot.projects.length, snapshot.projects.length ? 'Shared Engineering IDs' : 'No local projects'),
     metric('PROJECT EVENTS', snapshot.allEventCount, snapshot.importResult.imported ? `+${snapshot.importResult.imported} imported this read` : 'Persisted locally'),
     metric('LAST OBSERVATION', snapshot.lastEventAt ? timeAgo(snapshot.lastEventAt) : 'None', snapshot.lastEventAt ? dateTime(snapshot.lastEventAt) : 'No project-scoped audit yet'),
-    metric('AUDIT CHAIN', auditVerified ? 'VERIFIED' : snapshot.auditCount ? 'CHECK' : 'EMPTY', `${snapshot.auditCount} local record${snapshot.auditCount === 1 ? '' : 's'}`, auditVerified ? 'mint' : snapshot.auditCount ? 'amber' : ''),
+    metric(
+      'AUDIT CHAIN',
+      auditWriteFailed ? 'WRITE FAILED' : auditVerified ? 'VERIFIED' : snapshot.auditCount ? 'CHECK' : 'EMPTY',
+      auditWriteFailed
+        ? `Older chain has ${snapshot.auditCount} record${snapshot.auditCount === 1 ? '' : 's'}; latest import is not audited`
+        : `${snapshot.auditCount} local record${snapshot.auditCount === 1 ? '' : 's'}`,
+      auditWriteFailed ? 'amber' : auditVerified ? 'mint' : snapshot.auditCount ? 'amber' : '',
+    ),
   );
 
   const trendPanel = el('section', { class: 'eng-panel eng-trend-panel' },
@@ -397,6 +405,11 @@ function renderPulse(snapshot, selected) {
       selected ? renderInspector(snapshot, selected) : renderInspectorEmpty(snapshot),
     ),
     state.error ? renderNotice('Source error', state.error, 'error') : null,
+    auditWriteFailed ? renderNotice(
+      'Pulse audit write failed',
+      `Events were imported, but the import audit record was not written. The chain verifies only older records. ${snapshot.auditError}`,
+      'error',
+    ) : null,
     snapshot.storageError ? renderNotice('Storage error', snapshot.storageError.message, 'error') : null,
   );
   return el('div', { class: 'eng-stack' }, hero, content);
@@ -593,16 +606,23 @@ function renderControl(snapshot) {
     ) : el('div', { class: 'eng-empty compact' }, el('strong', { text: 'Registry is empty' }), 'Import a real Forge project to populate the shared identities.'),
   );
 
+  const auditWriteFailed = Boolean(snapshot.auditError);
   const auditPanel = el('section', { class: 'eng-panel' },
     el('div', { class: 'eng-panel-head' },
       el('div', {}, el('div', { class: 'eng-panel-kicker', text: 'APPEND-ONLY LOCAL AUDIT' }), el('h2', { text: 'Audit chain' })),
-      audit?.ok ? badge('VERIFIED', 'mint') : badge(audit?.records ? 'CHECK FAILED' : 'EMPTY', audit?.records ? 'amber' : 'outline'),
+      auditWriteFailed
+        ? badge('WRITE FAILED', 'amber')
+        : audit?.ok ? badge('VERIFIED', 'mint') : badge(audit?.records ? 'CHECK FAILED' : 'EMPTY', audit?.records ? 'amber' : 'outline'),
     ),
     el('div', { class: 'eng-audit-summary' },
       el('div', {}, el('span', { text: 'RECORDS' }), el('strong', { text: String(audit?.records || 0) })),
       el('div', {}, el('span', { text: 'HEAD HASH' }), el('code', { text: hashPreview(audit?.headHash) })),
       el('div', {}, el('span', { text: 'CHAIN' }), el('strong', { text: audit?.ok ? 'Intact' : audit?.records ? 'Issue found' : 'Not started' })),
     ),
+    auditWriteFailed ? el('div', { class: 'eng-warn-list' },
+      el('p', { text: 'The verified chain does not include the latest Pulse import. The import audit record could not be written.' }),
+      el('p', { text: snapshot.auditError }),
+    ) : null,
     audit?.errors?.length ? el('div', { class: 'eng-warn-list' }, ...audit.errors.slice(0, 4).map((error) => el('p', { text: error }))) : null,
     el('div', { class: 'eng-audit-actions' },
       button('Export audit', { size: 'sm', variant: 'ghost', onClick: () => download('tgg-engineering-audit.json', workspace.exportAudit()) }),

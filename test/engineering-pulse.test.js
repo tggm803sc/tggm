@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { ENGINEERING_EVENT_LOG_KEY } from '../src/engineering/contracts.js';
 import { EngineeringMemoryStorage } from '../src/engineering/storage.js';
 import { readForgeState, mapForgeActivity } from '../src/engineering/pulse-ingest.js';
-import { EngineeringPulseWorkspace } from '../src/engineering/pulse-service.js';
+import { EngineeringPulseWorkspace, PULSE_PENDING_AUDIT_KEY } from '../src/engineering/pulse-service.js';
 
 const T0 = '2026-11-27T10:00:00.000Z';
 const T1 = '2026-11-27T10:05:00.000Z';
@@ -154,6 +154,152 @@ test('a project identity collision fails explicitly without exposing a stale reg
   assert.equal(result.code, 'project_id_conflict');
   assert.equal(workspace.registry.list().length, 0);
   assert.equal(workspace.eventLog.size(), 0);
+});
+
+test('a verified older audit chain does not hide a failed import audit write', async () => {
+  const storage = seededStorage();
+  const workspace = new EngineeringPulseWorkspace({
+    storage,
+    now: () => Date.parse(T2),
+  });
+  const first = await workspace.refresh();
+  assert.equal(first.imported, 3);
+
+  const olderChain = await workspace.verifyAudit();
+  assert.equal(olderChain.ok, true);
+  assert.equal(olderChain.records, 2);
+
+  const state = forgeState();
+  state.audit.push({
+    id: 'audit-alpha-updated',
+    at: T2,
+    action: 'project.updated',
+    detail: 'Alpha updated.',
+    meta: { projectId: 'project-alpha' },
+  });
+  storage.setItem('tgg-forge-v1', JSON.stringify(state));
+
+  const append = workspace.audit.append.bind(workspace.audit);
+  workspace.audit.append = async () => {
+    const error = new Error('simulated audit storage failure');
+    error.code = 'audit_storage_failed';
+    throw error;
+  };
+
+  const failed = await workspace.refresh();
+  assert.equal(failed.ok, true);
+  assert.equal(failed.imported, 1);
+  assert.match(failed.auditError, /simulated audit storage failure/);
+  assert.equal(workspace.eventLog.size(), 4);
+
+  const stillOlderChain = await workspace.verifyAudit();
+  assert.equal(stillOlderChain.ok, true);
+  assert.equal(stillOlderChain.records, 2);
+  assert.equal(workspace.snapshot().auditError, failed.auditError);
+  assert.equal(workspace.snapshot().auditCount, 2);
+
+  const pendingDocument = JSON.parse(storage.getItem(PULSE_PENDING_AUDIT_KEY));
+  assert.equal(pendingDocument.pending.length, 1);
+  assert.equal(pendingDocument.pending[0].details.imported, 1);
+  assert.match(pendingDocument.pending[0].eventId, /^pulse-import:/);
+
+  const reopened = new EngineeringPulseWorkspace({
+    storage,
+    now: () => Date.parse(T2),
+  });
+  const reopenedSnapshot = reopened.snapshot();
+  assert.equal(reopenedSnapshot.auditCount, 2);
+  assert.match(reopenedSnapshot.auditError, /simulated audit storage failure/);
+
+  const reopenedAppend = reopened.audit.append.bind(reopened.audit);
+  reopened.audit.append = async () => {
+    throw new Error('audit storage still unavailable');
+  };
+  const stillFailed = await reopened.refresh();
+  assert.match(stillFailed.auditError, /audit storage still unavailable/);
+  assert.equal((await reopened.verifyAudit()).records, 2);
+  assert.ok(storage.getItem(PULSE_PENDING_AUDIT_KEY));
+
+  reopened.audit.append = reopenedAppend;
+  const reconciled = await reopened.refresh();
+  assert.equal(reconciled.imported, 0);
+  assert.equal(reconciled.auditError, null);
+  assert.equal(storage.getItem(PULSE_PENDING_AUDIT_KEY), null);
+
+  const verification = await reopened.verifyAudit();
+  assert.equal(verification.ok, true);
+  assert.equal(verification.records, 3);
+  const reconciledAudit = reopened.audit.list().find((record) => (
+    record.action === 'pulse.forge_import' && record.details?.reconciledAfterReload
+  ));
+  assert.ok(reconciledAudit);
+  assert.equal(reconciledAudit.eventId, pendingDocument.pending[0].eventId);
+  assert.equal(reconciledAudit.details.imported, 1);
+  assert.equal(reopened.snapshot().auditError, null);
+
+  const settled = await reopened.refresh();
+  assert.equal(settled.auditError, null);
+  assert.equal((await reopened.verifyAudit()).records, 3);
+  assert.equal(storage.getItem(PULSE_PENDING_AUDIT_KEY), null);
+});
+
+test('a stale pending audit is cleared without duplicating its existing audit record', async () => {
+  const storage = seededStorage();
+  const workspace = new EngineeringPulseWorkspace({
+    storage,
+    now: () => Date.parse(T2),
+  });
+  await workspace.refresh();
+
+  const state = forgeState();
+  state.audit.push({
+    id: 'audit-alpha-updated-for-stale-pending',
+    at: T2,
+    action: 'project.updated',
+    detail: 'Alpha updated.',
+    meta: { projectId: 'project-alpha' },
+  });
+  storage.setItem('tgg-forge-v1', JSON.stringify(state));
+
+  const append = workspace.audit.append.bind(workspace.audit);
+  workspace.audit.append = async () => {
+    throw new Error('simulated audit storage failure');
+  };
+  await workspace.refresh();
+  const pendingDocument = JSON.parse(storage.getItem(PULSE_PENDING_AUDIT_KEY));
+  const pendingEventId = pendingDocument.pending[0].eventId;
+  workspace.audit.append = append;
+
+  const removeItem = storage.removeItem.bind(storage);
+  let cleanupFailed = false;
+  storage.removeItem = (key) => {
+    if (key === PULSE_PENDING_AUDIT_KEY && !cleanupFailed) {
+      cleanupFailed = true;
+      throw new Error('simulated pending cleanup failure');
+    }
+    return removeItem(key);
+  };
+
+  await workspace.refresh();
+  assert.equal(cleanupFailed, true);
+  assert.ok(storage.getItem(PULSE_PENDING_AUDIT_KEY));
+  assert.equal((await workspace.verifyAudit()).records, 3);
+  assert.equal(workspace.audit.list().filter((record) => (
+    record.action === 'pulse.forge_import' && record.eventId === pendingEventId
+  )).length, 1);
+
+  storage.removeItem = removeItem;
+  const reopened = new EngineeringPulseWorkspace({
+    storage,
+    now: () => Date.parse(T2),
+  });
+  const result = await reopened.refresh();
+  assert.equal(result.auditError, null);
+  assert.equal(storage.getItem(PULSE_PENDING_AUDIT_KEY), null);
+  assert.equal((await reopened.verifyAudit()).records, 3);
+  assert.equal(reopened.audit.list().filter((record) => (
+    record.action === 'pulse.forge_import' && record.eventId === pendingEventId
+  )).length, 1);
 });
 
 test('the read-only Forge reader reports the missing source without mutating it', () => {
