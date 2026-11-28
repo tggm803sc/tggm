@@ -134,8 +134,15 @@
       "targetMarginPercent": 35
     },
     "benchmarkCoverVerdictAtDefaults": {
-      "slices": 4,
-      "verdict": "at-or-above-estimated-cost"
+      "slices": [1, 4, 16, 32],
+      "verdict": "below-estimated-cost",
+      "samples": [
+        { "slices": 1, "benchmarkUsd": 3, "estimatedCostUsd": 37.76, "floorUsd": 58.09 },
+        { "slices": 4, "benchmarkUsd": 12, "estimatedCostUsd": 125.43, "floorUsd": 192.97 },
+        { "slices": 16, "benchmarkUsd": 48, "estimatedCostUsd": 488.46, "floorUsd": 751.48 },
+        { "slices": 32, "benchmarkUsd": 96, "estimatedCostUsd": 972.5, "floorUsd": 1496.15 }
+      ],
+      "finding": "At the default assumptions the competitor benchmark does not cover estimated cost at any tier, so its price must not be adopted as a TGG price without measured costs."
     },
     "publishedPrices": false
   },
