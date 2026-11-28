@@ -148,6 +148,20 @@ export function replayWorkflow(history) {
         pendingActivity = null;
         break;
       }
+      case 'TimerScheduled':
+      case 'TimerFired':
+      case 'TimerCancelled':
+      case 'SignalReceived':
+      case 'SignalConsumed':
+      case 'ApprovalRequested':
+      case 'ApprovalGranted':
+      case 'ApprovalRejected':
+      case 'ChildWorkflowStarted':
+      case 'ChildWorkflowCompleted':
+      case 'ChildWorkflowFailed':
+      case 'CompensationStarted':
+      case 'CompensationCompleted':
+      case 'CompensationFailed':
       case 'WorkflowCompleted':
       case 'WorkflowFailed':
       case 'WorkflowCancelled':

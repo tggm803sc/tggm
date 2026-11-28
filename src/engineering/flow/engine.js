@@ -51,12 +51,13 @@ function persistableResult(result) {
 export class EngineeringFlowEngine {
   constructor({
     storage = null,
+    store = null,
     key = undefined,
     now = Date.now,
     definitions = [],
     activities = {},
   } = {}) {
-    this.store = new FlowStore({ storage, now, ...(key ? { key } : {}) });
+    this.store = store || new FlowStore({ storage, now, ...(key ? { key } : {}) });
     this.definitions = new Map();
     this.activities = { ...activities };
     definitions.forEach((definition) => this.registerDefinition(definition));

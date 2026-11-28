@@ -52,10 +52,15 @@ export const FLOW_EVENT_TYPES = Object.freeze([
   'ActivityRetryScheduled',
   'TimerScheduled',
   'TimerFired',
+  'TimerCancelled',
   'SignalReceived',
+  'SignalConsumed',
   'ApprovalRequested',
   'ApprovalGranted',
   'ApprovalRejected',
+  'ChildWorkflowStarted',
+  'ChildWorkflowCompleted',
+  'ChildWorkflowFailed',
   'WorkflowPaused',
   'WorkflowResumed',
   'CancellationRequested',
@@ -65,6 +70,7 @@ export const FLOW_EVENT_TYPES = Object.freeze([
   'WorkflowFailed',
   'CompensationStarted',
   'CompensationCompleted',
+  'CompensationFailed',
 ]);
 
 const FLOW_EVENT_TYPE_SET = new Set(FLOW_EVENT_TYPES);
@@ -225,8 +231,19 @@ export function stateAfterEvent(current, type) {
     case 'ActivityCompleted':
     case 'ActivityFailed':
     case 'ActivityRetryScheduled':
+    case 'TimerFired':
+    case 'SignalReceived':
+    case 'SignalConsumed':
+    case 'ApprovalGranted':
+    case 'ApprovalRejected':
+    case 'ChildWorkflowStarted':
+    case 'ChildWorkflowCompleted':
+    case 'ChildWorkflowFailed':
     case 'WorkflowResumed':
       return 'RUNNING';
+    case 'TimerScheduled':
+    case 'ApprovalRequested':
+      return 'WAITING';
     case 'WorkflowPaused': return 'PAUSED';
     case 'CancellationRequested': return 'CANCEL_REQUESTED';
     case 'WorkflowCancelled': return 'CANCELLED';

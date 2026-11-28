@@ -22,3 +22,18 @@ export {
 export { FlowStore } from './history.js';
 export { replayWorkflow } from './replay.js';
 export { EngineeringFlowEngine } from './engine.js';
+export {
+  FLOW_ACTIONS,
+  FLOW_PERMISSION_ACTIONS,
+  FlowSecurity,
+  canFlow,
+  flowPermissionReason,
+} from './security.js';
+export { FlowObserver, createPulseAdapter, createSentinelAdapter } from './observability.js';
+export {
+  FLOW_RUNTIME_FORMAT,
+  FLOW_RUNTIME_VERSION,
+  FLOW_SAGA_STATES,
+  FLOW_TIMER_KINDS,
+  FlowRuntime,
+} from './runtime.js';

@@ -26,13 +26,15 @@ import {
   toIso,
 } from '../contracts.js';
 
-function recordDocument(workflows, now) {
-  return {
+function recordDocument(workflows, runtime, now) {
+  const document = {
     format: FLOW_HISTORY_FORMAT,
     version: FLOW_SCHEMA_VERSION,
     updatedAt: new Date(now()).toISOString(),
     workflows: Object.fromEntries([...workflows.entries()].map(([id, workflow]) => [id, clonePlain(workflow)])),
   };
+  if (runtime != null) document.runtime = clonePlain(runtime);
+  return document;
 }
 
 function validateRecord(record, id) {
@@ -80,12 +82,14 @@ export class FlowStore {
     this.key = key;
     this.now = now;
     this.workflows = new Map();
+    this.runtime = null;
     this.loadError = null;
     this.load();
   }
 
   load() {
     this.workflows = new Map();
+    this.runtime = null;
     this.loadError = null;
     if (!this.storage) {
       this.loadError = { code: 'flow_storage_unavailable', message: 'Flow storage is unavailable.' };
@@ -113,10 +117,14 @@ export class FlowStore {
       if (!isPlainObject(document.workflows)) {
         throw new EngineeringContractError('invalid_flow_history', 'Stored Flow history has no workflows object.');
       }
+      if (document.runtime != null && !isPlainObject(document.runtime)) {
+        throw new EngineeringContractError('invalid_flow_runtime', 'Stored Flow runtime must be an object or null.');
+      }
       for (const [id, record] of Object.entries(document.workflows)) {
         validateRecord(record, id);
         this.workflows.set(id, clonePlain(record));
       }
+      this.runtime = document.runtime == null ? null : clonePlain(document.runtime);
     } catch (error) {
       this.loadError = {
         code: error.code || 'invalid_flow_history',
@@ -135,7 +143,7 @@ export class FlowStore {
       throw new EngineeringContractError(this.loadError.code, this.loadError.message);
     }
     try {
-      this.storage.setItem(this.key, JSON.stringify(recordDocument(this.workflows, this.now)));
+      this.storage.setItem(this.key, JSON.stringify(recordDocument(this.workflows, this.runtime, this.now)));
     } catch (error) {
       throw new EngineeringContractError('flow_storage_failed', error.message);
     }
@@ -193,7 +201,7 @@ export class FlowStore {
     return clonePlain(record);
   }
 
-  append(workflowId, type, data = {}, { at = null } = {}) {
+  append(workflowId, type, data = {}, { at = null, persist = true } = {}) {
     if (this.loadError) throw new EngineeringContractError(this.loadError.code, this.loadError.message);
     const existing = this.workflows.get(workflowId);
     if (!existing) throw new EngineeringContractError('workflow_not_found', `Workflow ${workflowId} does not exist.`);
@@ -220,13 +228,30 @@ export class FlowStore {
       history: [...existing.history, event],
     };
     this.workflows.set(workflowId, next);
-    try {
-      this.persist();
-    } catch (error) {
-      this.workflows.set(workflowId, existing);
-      throw error;
+    if (persist) {
+      try {
+        this.persist();
+      } catch (error) {
+        this.workflows.set(workflowId, existing);
+        throw error;
+      }
     }
     return clonePlain(event);
+  }
+
+  transaction(fn) {
+    if (this.loadError) throw new EngineeringContractError(this.loadError.code, this.loadError.message);
+    const workflows = new Map([...this.workflows.entries()].map(([id, workflow]) => [id, clonePlain(workflow)]));
+    const runtime = clonePlain(this.runtime);
+    try {
+      const result = fn(this);
+      this.persist();
+      return result;
+    } catch (error) {
+      this.workflows = workflows;
+      this.runtime = runtime;
+      throw error;
+    }
   }
 
   get(workflowId) {
@@ -243,6 +268,6 @@ export class FlowStore {
   }
 
   export() {
-    return JSON.stringify(recordDocument(this.workflows, this.now), null, 2);
+    return JSON.stringify(recordDocument(this.workflows, this.runtime, this.now), null, 2);
   }
 }
