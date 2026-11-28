@@ -47,9 +47,12 @@ const REQUIRED_MANIFEST_FIELDS = Object.freeze([
   'lod',
   'textures',
   'materials',
+  'files',
+  'totals',
 ]);
 
-export const SUPPORTED_PROFILES = Object.freeze(['pc', 'mobile', 'android']);
+/** Profiles a World loader can ask for, after `canonicalProfile` has run. */
+export const SUPPORTED_PROFILES = Object.freeze(['pc', 'android']);
 
 const PROFILE_ALIASES = Object.freeze({ mobile: 'android' });
 
@@ -110,12 +113,8 @@ export function pngSize(bytes) {
 
 /* --------------------------------------------------------------- GLB read */
 
-function componentCount(type) {
-  return { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4 }[type] || 1;
-}
-
 /** Texture slots a glTF material actually references. */
-export function materialTextureSlots(material) {
+function materialTextureSlots(material) {
   const slots = {};
   const pbr = material?.pbrMetallicRoughness || {};
   if (pbr.baseColorTexture) slots.baseColor = pbr.baseColorTexture.index;
@@ -190,15 +189,10 @@ export function readGLBSummary(buffer) {
     drawCalls: primitives.length,
     materials,
     images,
-    uvAccessors: primitives.filter((primitive) => primitive.attributes?.TEXCOORD_0 !== undefined).length,
   };
 }
 
 /* --------------------------------------------------------------- manifest */
-
-function px(value) {
-  return Number.isFinite(Number(value)) ? Number(value) : 0;
-}
 
 /**
  * Describe one packaged file for the manifest. Everything here is measured from
@@ -218,8 +212,6 @@ export async function describeFile(buffer, { path, slot, role = 'asset', extra =
       triangles: summary.triangles,
       meshes: summary.meshes,
       drawCalls: summary.drawCalls,
-      materials: summary.materials,
-      maxTexture: summary.images.reduce((max, image) => Math.max(max, image.width, image.height), 0),
       ...extra,
     };
   }
@@ -444,10 +436,11 @@ export async function validatePackage(pkg, { history = null } = {}) {
   }
   check('file_digests', digestsOk, digestsOk ? `All ${manifestFiles.length} packaged files match their manifest digests.` : 'At least one packaged file is missing or does not match its manifest digest.');
 
+  const sourceEntry = manifestFiles.find((entry) => entry.path === manifest.source?.path);
   const sourceFile = files.get(manifest.source?.path);
   check(
     'source_digest',
-    Boolean(sourceFile && manifest.source?.sha256 === manifestFiles.find((entry) => entry.path === manifest.source?.path)?.sha256),
+    Boolean(sourceFile && sourceEntry && sourceEntry.sha256 === manifest.source?.sha256),
     sourceFile ? 'The source file is present and referenced by one digest.' : `The source file ${manifest.source?.path} is not in the package.`,
   );
 
@@ -490,11 +483,10 @@ export async function validatePackage(pkg, { history = null } = {}) {
   );
 
   const materialSlots = (manifest.materials || []).flatMap((material) => Object.values(material.slots || {}));
-  const slotNames = new Set(declaredTextures.map((texture) => texture.slot));
-  const missingTexture = materialSlots.length > 0 && slotNames.size === 0;
+  const missingTexture = materialSlots.length > 0 && declaredTextures.length === 0;
   check(
     'materials_reference_textures',
-    !missingTexture && materialSlots.length === (manifest.materials || []).reduce((sum, material) => sum + Object.keys(material.slots || {}).length, 0),
+    !missingTexture,
     missingTexture
       ? 'Materials reference textures but no texture image was packaged.'
       : `${(manifest.materials || []).length} material(s) reference ${materialSlots.length} texture slot(s), all packaged.`,
@@ -760,9 +752,3 @@ export async function importPackage(text, { history = null } = {}) {
   };
 }
 
-/** One-line summary used by the studio's history table and by records. */
-export function describeDelivery(record) {
-  const pc = record.lod?.pc?.[record.lod.pc.length - 1];
-  const android = record.lod?.android?.[record.lod.android.length - 1];
-  return `${record.assetId}@${record.version} · ${record.state} · pc ${pc ? pc.triangles + ' tris' : '—'} · android ${android ? android.triangles + ' tris' : '—'}`;
-}
