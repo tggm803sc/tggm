@@ -44,7 +44,6 @@ export const VENUEOS_BOOKING_STATUSES = Object.freeze(['held', 'confirmed', 'can
 
 export const VENUEOS_EVENT_TYPES = Object.freeze({
   venueCreated: 'venueos.venue.created',
-  venueUpdated: 'venueos.venue.updated',
   spaceCreated: 'venueos.space.created',
   eventScheduled: 'venueos.event.scheduled',
   eventPublished: 'venueos.event.published',

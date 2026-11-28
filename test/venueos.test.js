@@ -99,7 +99,7 @@ test('contracts reject invalid venue, space, event and booking records', () => {
 
 test('a venue, space and event persist together and reload from the same document', () => {
   const { storage, store } = seededStore();
-  assert.equal(store.venueCount, 1);
+  assert.equal(store.listVenues().length, 1);
   assert.equal(store.listSpaces('venue-harbour').length, 1);
   assert.equal(store.listEvents().length, 1);
   assert.equal(store.state.revision, 3);
@@ -236,7 +236,13 @@ test('the workspace emits Engineering events, maps projects and keeps a verifiab
 
   const verification = await workspace.verifyAudit();
   assert.equal(verification.ok, true);
-  assert.equal(verification.records, 12, 'six permission allows plus six domain audit records');
+  assert.equal(verification.records, 6, 'one audit record per accepted action, not a separate permission allow');
+  assert.ok(workspace.audit.list().every((record) => record.action.startsWith('venueos.')));
+  assert.deepEqual(workspace.audit.list()[0].details.policy, {
+    role: 'admin',
+    action: 'venueos.manage',
+    reason: 'allowed',
+  });
 
   const snapshot = workspace.snapshot({ venueId: 'venue-harbour' });
   assert.equal(snapshot.venues.length, 1);
@@ -245,11 +251,8 @@ test('the workspace emits Engineering events, maps projects and keeps a verifiab
   assert.equal(snapshot.storageError, null);
   assert.equal(snapshot.auditError, null);
 
-  const exported = JSON.parse(workspace.exportWorkspace());
-  assert.equal(exported.venues.length, 1);
-  assert.equal(exported.events.length, 1);
-  assert.equal(exported.bookings.length, 1);
-  assert.equal(exported.projects[0].productNamespace, 'engineering.venueos');
+  assert.equal(snapshot.projects.length, 1);
+  assert.equal(snapshot.projects[0].productNamespace, 'engineering.venueos');
 });
 
 test('repeated identical requests are idempotent and do not duplicate events', async () => {
@@ -259,7 +262,7 @@ test('repeated identical requests are idempotent and do not duplicate events', a
   assert.equal(first.duplicate, false);
   assert.equal(second.duplicate, true);
   assert.equal(workspace.eventLog.query({ typePrefix: 'venueos.' }).length, 1);
-  assert.equal((await workspace.verifyAudit()).records, 3, 'each request is audited, the duplicate domain write is not');
+  assert.equal((await workspace.verifyAudit()).records, 1, 'only the accepted write is audited; the idle duplicate is not');
 
   await assert.rejects(
     () => workspace.createVenue(venueInput({ name: 'Renamed Hall' })),
@@ -282,9 +285,6 @@ test('a viewer cannot manage venues and the denial is durably audited', async ()
   assert.equal(records[0].action, 'permission.denied');
   assert.equal(records[0].details.requestedAction, 'venueos.manage');
   assert.equal((await workspace.verifyAudit()).ok, true);
-
-  const read = await workspace.authorizeRead();
-  assert.equal(read.allowed, true);
 });
 
 test('a failed storage write rolls the in-memory workspace back', () => {
@@ -308,7 +308,7 @@ test('a failed storage write rolls the in-memory workspace back', () => {
   assert.equal(store.listVenues().length, 1);
 });
 
-test('a corrupt workspace fails visibly and is never overwritten', () => {
+test('a corrupt workspace fails visibly and is never overwritten', async () => {
   const storage = new EngineeringMemoryStorage({ [VENUEOS_STORAGE_KEY]: '{not-json' });
   const store = new VenueOSStore({ storage });
   assert.equal(store.loadError.code, 'invalid_venueos_workspace');
@@ -321,9 +321,11 @@ test('a corrupt workspace fails visibly and is never overwritten', () => {
 
   const workspace = new VenueOSWorkspace({ storage });
   assert.equal(workspace.snapshot().storageError.code, 'invalid_venueos_workspace');
-  return workspace.adapterHealth().then((health) => {
-    assert.deepEqual(health.unavailable, ['venueos-local-store']);
-  });
+  await assert.rejects(
+    () => workspace.createVenue(venueInput()),
+    (error) => error.code === 'invalid_venueos_workspace',
+  );
+  assert.equal(storage.getItem(VENUEOS_STORAGE_KEY), '{not-json');
 });
 
 test('an audit write failure surfaces and reconciliation appends one record per event', async () => {
@@ -340,6 +342,7 @@ test('an audit write failure surfaces and reconciliation appends one record per 
   await workspace.createVenue(venueInput());
   assert.match(workspace.auditError, /simulated audit storage failure/);
   assert.equal(workspace.eventLog.query({ typePrefix: 'venueos.' }).length, 1);
+  assert.equal(workspace.audit.list().length, 0, 'the allow is not written as a separate record');
 
   workspace.audit.append = append;
   const reconciled = await workspace.reconcileAudit();
@@ -351,7 +354,7 @@ test('an audit write failure surfaces and reconciliation appends one record per 
   const again = await workspace.reconcileAudit();
   assert.equal(again.appended, 0);
   assert.equal((await workspace.verifyAudit()).ok, true);
-  assert.equal(workspace.audit.list().length, 2);
+  assert.equal(workspace.audit.list().length, 1);
   const domain = workspace.audit.list().find((record) => record.action === VENUEOS_EVENT_TYPES.venueCreated);
   assert.equal(domain.details.reconciled, true);
   assert.equal(domain.projectId, venueProjectId('venue-harbour'));

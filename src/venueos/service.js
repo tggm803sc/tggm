@@ -4,15 +4,18 @@
  * The service composes the durable VenueOS store with the shared Engineering
  * event log, audit chain and permission policy. It is local single-writer: no
  * hosted account, no distributed lock and no external provider is implied.
+ *
+ * Audit policy: an accepted action writes one audit record — the domain action
+ * itself, carrying the permission decision that allowed it. A denied action
+ * writes one `permission.denied` record and changes nothing.
  */
 import { EngineeringAuditLog } from '../engineering/audit.js';
-import { createEngineeringEvent } from '../engineering/event.js';
-import { EngineeringEventLog } from '../engineering/event.js';
+import { EngineeringEventLog, createEngineeringEvent } from '../engineering/event.js';
 import { createEngineeringProject, EngineeringProjectRegistry } from '../engineering/project.js';
 import {
   LOCAL_OWNER,
+  PermissionError,
   authorize,
-  requireAuthorized,
 } from '../engineering/permissions.js';
 import {
   VENUEOS_ENVIRONMENT,
@@ -28,6 +31,14 @@ function actorFrom(actor) {
     kind: actor?.kind || 'human',
     id: actor?.id || LOCAL_OWNER.id,
     name: actor?.name || LOCAL_OWNER.name,
+  };
+}
+
+function policyOf(decision) {
+  return {
+    role: decision.role,
+    action: decision.action,
+    reason: decision.reason,
   };
 }
 
@@ -103,7 +114,38 @@ export class VenueOSWorkspace {
     return venueProjectId(venueId);
   }
 
-  async appendDecision(type, projectId, payload, { outcome = 'success', details = {} } = {}) {
+  /**
+   * Decide and audit the denial. An allow is not written here; it travels on
+   * the single domain audit record the accepted action writes.
+   */
+  async authorizeAction(action, projectId = null) {
+    const decision = await authorize({
+      role: this.role,
+      action,
+      actor: this.actor,
+      projectId,
+    });
+    if (decision.allowed) return decision;
+    try {
+      await this.audit.append({
+        action: 'permission.denied',
+        outcome: 'denied',
+        actor: this.actor,
+        projectId,
+        details: {
+          requestedAction: action,
+          role: this.role,
+          reason: decision.reason,
+        },
+      });
+      this.auditError = null;
+    } catch (error) {
+      this.auditError = `VenueOS denial audit failed: ${error.message}`;
+    }
+    throw new PermissionError({ role: this.role, action, reason: decision.reason });
+  }
+
+  async appendDecision(type, projectId, payload, decision, { outcome = 'success', details = {} } = {}) {
     const at = new Date(this.now()).toISOString();
     const event = createEngineeringEvent({
       type,
@@ -112,7 +154,7 @@ export class VenueOSWorkspace {
       projectId,
       actor: this.actor,
       source: VENUEOS_SOURCE,
-      severity: outcome === 'denied' || outcome === 'failure' ? 'warn' : 'info',
+      severity: outcome === 'failure' ? 'warn' : 'info',
       correlationId: projectId,
       payload,
       provenance: {
@@ -129,7 +171,7 @@ export class VenueOSWorkspace {
         projectId,
         outcome,
         eventId: event.id,
-        details,
+        details: { ...details, policy: policyOf(decision) },
       });
       this.auditError = null;
     } catch (error) {
@@ -139,7 +181,7 @@ export class VenueOSWorkspace {
   }
 
   async createVenue(input = {}) {
-    await requireAuthorized({ role: this.role, action: 'venueos.manage', actor: this.actor, audit: this.audit });
+    const decision = await this.authorizeAction('venueos.manage');
     const result = this.store.createVenue(input);
     this.safeRegister(result.venue);
     const projectId = venueProjectId(result.venue.id);
@@ -149,30 +191,14 @@ export class VenueOSWorkspace {
         name: result.venue.name,
         timezone: result.venue.timezone,
         status: result.venue.status,
-      });
-    }
-    return { ...result, projectId };
-  }
-
-  async updateVenue(venueId, changes = {}) {
-    const venue = this.store.getVenue(venueId);
-    const projectId = venue ? this.projectIdFor(venueId) : venueProjectId(venueId);
-    await requireAuthorized({ role: this.role, action: 'venueos.manage', actor: this.actor, projectId, audit: this.audit });
-    const result = this.store.updateVenue(venueId, changes);
-    this.safeRegister(result.venue);
-    if (!result.duplicate) {
-      await this.appendDecision(VENUEOS_EVENT_TYPES.venueUpdated, projectId, {
-        venueId,
-        status: result.venue.status,
-        name: result.venue.name,
-      });
+      }, decision);
     }
     return { ...result, projectId };
   }
 
   async addSpace(input = {}) {
     const projectId = this.projectIdFor(input.venueId) || venueProjectId(input.venueId);
-    await requireAuthorized({ role: this.role, action: 'venueos.manage', actor: this.actor, projectId, audit: this.audit });
+    const decision = await this.authorizeAction('venueos.manage', projectId);
     const result = this.store.addSpace(input);
     this.safeRegister(this.store.getVenue(result.space.venueId));
     if (!result.duplicate) {
@@ -181,14 +207,14 @@ export class VenueOSWorkspace {
         spaceId: result.space.id,
         kind: result.space.kind,
         capacity: result.space.capacity,
-      });
+      }, decision);
     }
     return { ...result, projectId };
   }
 
   async scheduleEvent(input = {}) {
     const projectId = this.projectIdFor(input.venueId) || venueProjectId(input.venueId);
-    await requireAuthorized({ role: this.role, action: 'venueos.manage', actor: this.actor, projectId, audit: this.audit });
+    const decision = await this.authorizeAction('venueos.manage', projectId);
     const result = this.store.scheduleEvent(input);
     this.safeRegister(this.store.getVenue(result.event.venueId));
     if (!result.duplicate) {
@@ -199,7 +225,7 @@ export class VenueOSWorkspace {
         startsAt: result.event.startsAt,
         endsAt: result.event.endsAt,
         capacity: result.event.capacity,
-      });
+      }, decision);
     }
     return { ...result, projectId };
   }
@@ -207,14 +233,14 @@ export class VenueOSWorkspace {
   async publishEvent(eventId) {
     const existing = this.store.getEvent(eventId);
     const projectId = existing ? this.projectIdFor(existing.venueId) : null;
-    await requireAuthorized({ role: this.role, action: 'venueos.publish', actor: this.actor, projectId, audit: this.audit });
+    const decision = await this.authorizeAction('venueos.publish', projectId);
     const result = this.store.publishEvent(eventId);
     if (!result.duplicate) {
       await this.appendDecision(VENUEOS_EVENT_TYPES.eventPublished, projectId, {
         venueId: result.event.venueId,
         eventId,
         publishedAt: result.event.publishedAt,
-      });
+      }, decision);
     }
     return { ...result, projectId };
   }
@@ -222,7 +248,7 @@ export class VenueOSWorkspace {
   async cancelEvent(eventId, { reason = null } = {}) {
     const existing = this.store.getEvent(eventId);
     const projectId = existing ? this.projectIdFor(existing.venueId) : null;
-    await requireAuthorized({ role: this.role, action: 'venueos.publish', actor: this.actor, projectId, audit: this.audit });
+    const decision = await this.authorizeAction('venueos.publish', projectId);
     const result = this.store.cancelEvent(eventId, { reason });
     if (!result.duplicate) {
       await this.appendDecision(VENUEOS_EVENT_TYPES.eventCancelled, projectId, {
@@ -230,7 +256,7 @@ export class VenueOSWorkspace {
         eventId,
         reason: result.event.cancelReason,
         cancelledBookings: result.cancelledBookings,
-      }, { outcome: 'success', details: { cancelledBookings: result.cancelledBookings } });
+      }, decision, { details: { cancelledBookings: result.cancelledBookings } });
     }
     return { ...result, projectId };
   }
@@ -238,7 +264,7 @@ export class VenueOSWorkspace {
   async placeHold(input = {}) {
     const existing = this.store.getEvent(input.eventId);
     const projectId = existing ? this.projectIdFor(existing.venueId) : null;
-    await requireAuthorized({ role: this.role, action: 'venueos.book', actor: this.actor, projectId, audit: this.audit });
+    const decision = await this.authorizeAction('venueos.book', projectId);
     const result = this.store.placeHold({ ...input, at: input.at || this.now() });
     if (!result.duplicate) {
       await this.appendDecision(VENUEOS_EVENT_TYPES.bookingHeld, projectId, {
@@ -247,7 +273,7 @@ export class VenueOSWorkspace {
         bookingId: result.booking.id,
         seats: result.booking.seats,
         expiresAt: result.booking.expiresAt,
-      });
+      }, decision);
     }
     return { ...result, projectId };
   }
@@ -256,14 +282,14 @@ export class VenueOSWorkspace {
     const booking = this.store.getBooking(bookingId);
     const event = booking ? this.store.getEvent(booking.eventId) : null;
     const projectId = event ? this.projectIdFor(event.venueId) : null;
-    await requireAuthorized({ role: this.role, action: 'venueos.book', actor: this.actor, projectId, audit: this.audit });
+    const decision = await this.authorizeAction('venueos.book', projectId);
     const result = this.store.confirmBooking(bookingId, { at: this.now() });
     if (!result.ok) {
       await this.appendDecision(VENUEOS_EVENT_TYPES.bookingExpired, projectId, {
         eventId: result.booking.eventId,
         bookingId,
         seats: result.booking.seats,
-      }, { outcome: 'failure', details: { reason: result.code } });
+      }, decision, { outcome: 'failure', details: { reason: result.code } });
       return { ...result, projectId };
     }
     if (!result.duplicate) {
@@ -271,7 +297,7 @@ export class VenueOSWorkspace {
         eventId: result.booking.eventId,
         bookingId,
         seats: result.booking.seats,
-      });
+      }, decision);
     }
     return { ...result, projectId };
   }
@@ -280,7 +306,7 @@ export class VenueOSWorkspace {
     const booking = this.store.getBooking(bookingId);
     const event = booking ? this.store.getEvent(booking.eventId) : null;
     const projectId = event ? this.projectIdFor(event.venueId) : null;
-    await requireAuthorized({ role: this.role, action: 'venueos.book', actor: this.actor, projectId, audit: this.audit });
+    const decision = await this.authorizeAction('venueos.book', projectId);
     const result = this.store.cancelBooking(bookingId, { reason });
     if (!result.duplicate) {
       await this.appendDecision(VENUEOS_EVENT_TYPES.bookingCancelled, projectId, {
@@ -288,7 +314,7 @@ export class VenueOSWorkspace {
         bookingId,
         seats: result.booking.seats,
         reason: result.booking.cancelReason,
-      });
+      }, decision);
     }
     return { ...result, projectId };
   }
@@ -355,46 +381,12 @@ export class VenueOSWorkspace {
     };
   }
 
-  async adapterHealth() {
-    const venues = this.store.listVenues();
-    return {
-      adapters: [
-        {
-          id: 'venueos-local-store',
-          status: this.store.loadError ? 'unavailable' : 'connected',
-          connected: !this.store.loadError,
-          venueCount: venues.length,
-          error: this.store.loadError?.code || null,
-        },
-      ],
-      connected: this.store.loadError ? [] : ['venueos-local-store'],
-      unavailable: this.store.loadError ? ['venueos-local-store'] : [],
-    };
-  }
-
   async verifyAudit() {
     return this.audit.verify();
   }
 
   availableSeats(eventId) {
     return this.store.availableSeats(eventId, this.now());
-  }
-
-  async authorizeRead(action = 'venueos.read', projectId = null) {
-    return authorize({ role: this.role, action, actor: this.actor, projectId, audit: this.audit });
-  }
-
-  exportWorkspace() {
-    return JSON.stringify({
-      exportedAt: new Date(this.now()).toISOString(),
-      source: VENUEOS_SOURCE,
-      revision: this.store.snapshot().revision,
-      venues: this.store.listVenues(),
-      spaces: this.store.listSpaces(),
-      events: this.store.listEvents(),
-      bookings: this.store.listBookings(),
-      projects: this.registry.list(),
-    }, null, 2);
   }
 }
 

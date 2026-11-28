@@ -184,10 +184,6 @@ export class VenueOSStore {
     }
   }
 
-  get venueCount() {
-    return this.state.venues.length;
-  }
-
   listVenues() {
     return clonePlain(this.state.venues);
   }
@@ -249,30 +245,6 @@ export class VenueOSStore {
       this.state.venues.push(record);
     });
     return { venue: clonePlain(record), duplicate: false };
-  }
-
-  updateVenue(venueId, changes = {}) {
-    this.assertUsable();
-    const existing = this.state.venues.find((venue) => venue.id === venueId);
-    if (!existing) throw new EngineeringContractError('venue_not_found', `Venue ${venueId} does not exist.`);
-    const next = {
-      ...existing,
-      ...changes,
-      id: existing.id,
-      format: VENUEOS_VENUE_FORMAT,
-      version: existing.version,
-      createdAt: existing.createdAt,
-      updatedAt: toIso(changes.at || this.now(), 'venue.updatedAt'),
-    };
-    delete next.at;
-    assertVenue(next);
-    const changed = VENUE_FIELDS.some((field) => (existing[field] ?? null) !== (next[field] ?? null));
-    if (!changed) return { venue: clonePlain(existing), duplicate: true };
-    this.transaction(() => {
-      const index = this.state.venues.findIndex((venue) => venue.id === venueId);
-      this.state.venues[index] = next;
-    });
-    return { venue: clonePlain(next), duplicate: false };
   }
 
   addSpace(input = {}) {
