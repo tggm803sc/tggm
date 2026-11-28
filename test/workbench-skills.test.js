@@ -7,7 +7,7 @@ import {
   WORKBENCH_STORAGE_KEY,
   verifyExportDocument,
 } from '../src/workbench/contracts.js';
-import { adapterUsable } from '../src/workbench/workbench-model.js';
+import { adapterUsable, searchSkills } from '../src/workbench/workbench-model.js';
 import { WorkbenchWorkspace } from '../src/workbench/service.js';
 import { WorkbenchStore } from '../src/workbench/store.js';
 
@@ -512,6 +512,64 @@ test('an export carries skills and adapters and still verifies itself', async ()
   const tampered = JSON.parse(JSON.stringify(exported));
   tampered.payload.skills[0].status = 'active';
   assert.equal((await verifyExportDocument(tampered)).ok, false);
+});
+
+test('the library searches names, descriptions and the current capability', async () => {
+  const fixtures = [
+    {
+      id: 'a',
+      name: 'Release notes',
+      description: 'Draft the notes',
+      currentVersion: 1,
+      versions: [{ number: 1, capabilities: ['draft-notes'] }],
+    },
+    {
+      id: 'b',
+      name: 'Camera pass',
+      description: 'Frame the shot',
+      currentVersion: 2,
+      versions: [
+        { number: 1, capabilities: ['legacy-capability'] },
+        { number: 2, capabilities: ['camera-notes'] },
+      ],
+    },
+  ];
+  const ids = (list) => list.map((skill) => skill.id);
+
+  assert.deepEqual(ids(searchSkills(fixtures, '')), ['a', 'b']);
+  assert.deepEqual(ids(searchSkills(fixtures, '   ')), ['a', 'b']);
+  assert.deepEqual(ids(searchSkills(fixtures, 'release')), ['a']);
+  // Description, case-insensitive.
+  assert.deepEqual(ids(searchSkills(fixtures, 'FRAME')), ['b']);
+  // A capability the current version declares.
+  assert.deepEqual(ids(searchSkills(fixtures, 'camera-notes')), ['b']);
+  // A capability only an earlier version declared is not what the skill declares now.
+  assert.deepEqual(ids(searchSkills(fixtures, 'legacy-capability')), []);
+  assert.deepEqual(ids(searchSkills(fixtures, 'nothing here')), []);
+  assert.deepEqual(searchSkills([], 'release'), []);
+
+  // The same search over records the store actually produced.
+  const { service } = workspaceWith();
+  const { workspace } = await service.createWorkspace({ name: 'Searchable library' });
+  await service.createSkill({
+    workspaceId: workspace.id,
+    name: 'Release-note drafting',
+    description: 'Write the notes from shipped work.',
+    instructions: 'One paragraph per change.',
+    capabilities: ['read-brief', 'draft-notes'],
+  });
+  await service.createSkill({
+    workspaceId: workspace.id,
+    name: 'Camera coverage',
+    description: 'Plan the shots.',
+    instructions: 'Name each setup.',
+    capabilities: ['camera-notes'],
+  });
+  const stored = service.store.listSkills(workspace.id);
+  assert.deepEqual(searchSkills(stored, 'camera-notes').map((skill) => skill.name), ['Camera coverage']);
+  assert.deepEqual(searchSkills(stored, 'shipped').map((skill) => skill.name), ['Release-note drafting']);
+  assert.deepEqual(searchSkills(stored, 'coverage').map((skill) => skill.name), ['Camera coverage']);
+  assert.equal(searchSkills(stored, '').length, 2);
 });
 
 test('a stored pin to a missing skill is refused at load', () => {

@@ -14,6 +14,7 @@ import {
   WORK_ORDER_STATUSES,
   WORK_ORDER_STATUS_LABELS,
   allowedStatuses,
+  currentSkillVersion,
   planRestore,
 } from './contracts.js';
 
@@ -170,6 +171,24 @@ export function skillVersions(skill) {
       ...version,
       label: `v${version.number}${version.number === skill.currentVersion ? ' · current' : ''}`,
     }));
+}
+
+/**
+ * Filter the library by name, description or a capability the skill's current
+ * version declares. Case-insensitive and whitespace tolerant; an empty query
+ * returns every skill unchanged. Only the current version counts: a capability
+ * dropped in a later version is not what the skill declares now.
+ */
+export function searchSkills(skills = [], query = '') {
+  const text = String(query || '').trim().toLowerCase();
+  if (!text) return [...skills];
+  return skills.filter((skill) => {
+    if (String(skill.name || '').toLowerCase().includes(text)) return true;
+    if (String(skill.description || '').toLowerCase().includes(text)) return true;
+    const version = currentSkillVersion(skill);
+    const capabilities = version && Array.isArray(version.capabilities) ? version.capabilities : [];
+    return capabilities.some((capability) => String(capability).toLowerCase().includes(text));
+  });
 }
 
 export function adapterConnectionLabel(state) {

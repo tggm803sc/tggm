@@ -40,6 +40,7 @@ import {
   formatWhen,
   groupWorkOrders,
   pinnedSkills,
+  searchSkills,
   shortId,
   skillStatusLabel,
   skillVersions,
@@ -70,6 +71,7 @@ const state = {
   skillVersion: null,
   adapterConfig: null,
   pin: {},
+  search: { skills: '' },
   form: {
     workspace: { name: '', summary: '', mission: '', defaultBranch: 'main', projectForgeProjectId: '' },
     workOrder: { title: '', brief: '', priority: 'normal', projectForgeProjectId: '' },
@@ -1070,6 +1072,20 @@ function noWorkspaceSelected(kicker, title, note) {
   );
 }
 
+/**
+ * Re-render on each keystroke and put the caret back in the rebuilt input, so
+ * typing stays in one place while the list filters live.
+ */
+function setSkillSearch(value) {
+  state.search.skills = value;
+  render();
+  const input = document.getElementById('skill-search');
+  if (input) {
+    input.focus();
+    input.setSelectionRange(value.length, value.length);
+  }
+}
+
 function skillVersionEditor(skill) {
   const draft = state.skillVersion;
   if (!draft || draft.skillId !== skill.id) return null;
@@ -1246,10 +1262,12 @@ function skillsView() {
   if (!current) {
     return noWorkspaceSelected('SKILLS LIBRARY', 'Nothing to teach yet', 'Create a workspace first, then write the first skill.');
   }
-  const skills = sortSkills(workbench.store.listSkills(current.id));
+  const library = sortSkills(workbench.store.listSkills(current.id));
+  const query = state.search.skills;
+  const skills = searchSkills(library, query);
   const agents = sortAgents(workbench.store.listAgents(current.id));
-  const drafts = skills.filter((skill) => skill.status === 'draft');
-  const active = skills.filter((skill) => skill.status === 'active');
+  const drafts = library.filter((skill) => skill.status === 'draft');
+  const active = library.filter((skill) => skill.status === 'active');
   const pins = agents.reduce((total, agent) => total + agent.skills.length, 0);
   const form = state.form.skill;
 
@@ -1277,7 +1295,7 @@ function skillsView() {
       el('p', { text: 'A skill is a versioned definition an agent may be pinned to. Holding one is not evidence that anything ran.' }),
     ),
     el('div', { class: 'wb-metrics' },
-      metric('SKILLS', skills.length, `${drafts.length} draft`),
+      metric('SKILLS', library.length, `${drafts.length} draft`),
       metric('ACTIVE', active.length, 'pinnable'),
       metric('PINS', pins, `${agents.length} agents`),
       metric('EXECUTION', 'none', 'a definition runs nothing'),
@@ -1339,12 +1357,31 @@ function skillsView() {
     ),
     panel({
       kicker: 'LIBRARY',
-      title: `${skills.length} of ${WORKBENCH_LIMITS.maxSkillsPerWorkspace} recorded`,
+      title: query
+        ? `${skills.length} of ${library.length} shown`
+        : `${library.length} of ${WORKBENCH_LIMITS.maxSkillsPerWorkspace} recorded`,
       note: 'Active skills first. History is append-only; rollback writes a new version.',
     },
+      el('div', { class: 'wb-actions-row' },
+        el('label', { class: 'wb-visually-hidden', for: 'skill-search' }, 'Search skills'),
+        el('input', {
+          id: 'skill-search',
+          class: 'wb-input',
+          type: 'search',
+          value: query,
+          placeholder: 'Search name, description or capability',
+          maxlength: WORKBENCH_LIMITS.maxName,
+          oninput: (event) => setSkillSearch(event.target.value),
+        }),
+      ),
       skills.length
         ? el('div', { class: 'wb-cards' }, ...skills.map((skill) => skillCard(skill, agents)))
-        : emptyState('No skills recorded', 'Write one above; it starts as a draft at version 1.'),
+        : query
+          ? emptyState(
+            `No skill matches “${query}”`,
+            'Search covers the name, the description and the capabilities the current version declares.',
+          )
+          : emptyState('No skills recorded', 'Write one above; it starts as a draft at version 1.'),
     ),
     boundaryPanel(),
   );
