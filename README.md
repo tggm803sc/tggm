@@ -15,7 +15,7 @@ npm install
 npm run dev          # http://localhost:5173
 npm run build        # production bundle in dist/
 npm run preview      # serve the production build at http://localhost:3000
-npm test             # 1067 regression checks across the studios, Forge, agency, registry, consent, identity library and TGG World
+npm test             # 1089 regression checks across the studios, Forge, Engineering contracts, agency, registry, consent, identity library and TGG World
 ```
 
 Requirements: a modern browser with WebGL 2. Camera, microphone and WebM recording support vary by browser. No backend is required.
@@ -65,6 +65,14 @@ Open **Settings** (gear icon) → **AI providers**, or **Settings → Model libr
 The registry stores routing and enable/disable preferences only, never a credential. External providers are disabled by default; local models remain available with every external provider disconnected. The Model Library shows source, actual status, hardware requirements, credential requirement, cost mode and real provider-reported usage. Usage history stores token counts, never prompts or responses.
 
 ---
+
+## TGG Engineering Phase A contracts (2026-11-27)
+
+The first Engineering layer is **contracts only**, isolated under `src/engineering/` and imported only by tests. It defines the versioned `tgg-engineering-project`, `tgg-engineering-event` and `tgg-engineering-audit` formats; a durable event log with idempotency, filtering and replay; a SHA-256 audit chain; explicit viewer/operator/reviewer/admin permissions with default deny; and read-only adapter interfaces for Forge, Creative Universe, repository metadata and test/build results.
+
+A real Forge store project maps through the Forge adapter into the Engineering registry without changing its native record. Adapter health reports connected only after a real read. The local owner is explicitly unauthenticated, and hash chaining is described as local tamper detection, not proof of identity or remote immutability.
+
+No Engineering navigation, control-plane UI, Pulse dashboard or event capture from a page has been added. Existing Forge and Creative Universe routes are untouched. See `docs/engineering/TGG-ENGINEERING-PHASE-A-CONTRACTS-2026-11-27.md`. Focused contract tests are **22 pass / 0 fail**; the full suite is **1089 pass / 0 fail**; `npm run build` completed in **5.91 s**.
 
 ## TGG World Character Identity 2.0 (first increment)
 
