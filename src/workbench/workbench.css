@@ -278,7 +278,7 @@ a { color: var(--wb-mint); }
 /* Workspaces -------------------------------------------------------------- */
 
 .wb-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }
-.wb-space-card, .wb-checkpoint {
+.wb-space-card, .wb-checkpoint, .wb-agent-card {
   display: flex;
   flex-direction: column;
   gap: 9px;
@@ -289,6 +289,17 @@ a { color: var(--wb-mint); }
   min-width: 0;
 }
 .wb-space-card[data-status="archived"] { opacity: 0.72; }
+.wb-agent-card[data-status="paused"],
+.wb-agent-card[data-status="retired"] { opacity: 0.78; }
+
+/* Agents and tasks -------------------------------------------------------- */
+
+.wb-task { gap: 8px; }
+.wb-task .wb-kv { grid-template-columns: minmax(88px, max-content) minmax(0, 1fr); }
+.wb-task .wb-mini-select { width: auto; max-width: 100%; flex: 1 1 150px; }
+.wb-task[data-status="approved"] { border-color: rgba(89, 224, 192, 0.26); }
+.wb-task[data-status="awaiting-approval"] { border-color: rgba(242, 192, 120, 0.28); }
+.wb-task[data-status="cancelled"] { opacity: 0.78; }
 .wb-space-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-width: 0; }
 .wb-space-head strong { font-size: 14px; overflow-wrap: anywhere; }
 .wb-space-head time { margin-left: auto; }

@@ -33,6 +33,7 @@ export const PERMISSION_ACTIONS = Object.freeze({
   'workbench.read': Object.freeze(['viewer', 'operator', 'reviewer', 'admin']),
   'workbench.manage': Object.freeze(['operator', 'admin']),
   'workbench.restore': Object.freeze(['reviewer', 'admin']),
+  'workbench.approve': Object.freeze(['reviewer', 'admin']),
   'workbench.export': Object.freeze(['operator', 'reviewer', 'admin']),
 });
 

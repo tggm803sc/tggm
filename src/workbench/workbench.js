@@ -15,6 +15,8 @@
 import './workbench.css';
 import {
   WorkbenchWorkspace,
+  AGENT_STATUSES,
+  TASK_STATUS_LABELS,
   WORKBENCH_LIMITS,
   WORKBENCH_STORAGE_KEY,
   WORK_ORDER_PRIORITIES,
@@ -24,12 +26,16 @@ import {
   workOrderCount,
 } from './index.js';
 import {
+  agentStatusLabel,
   checkpointDiff,
   filterActivities,
   formatWhen,
   groupWorkOrders,
   shortId,
+  sortAgents,
   sortWorkspaces,
+  taskProgress,
+  taskStatusLabel,
   workOrderProgress,
 } from './workbench-model.js';
 
@@ -48,10 +54,13 @@ const state = {
   auditResult: null,
   confirmReset: false,
   blockDraft: null,
+  taskCancel: null,
   form: {
     workspace: { name: '', summary: '', mission: '', defaultBranch: 'main', projectForgeProjectId: '' },
     workOrder: { title: '', brief: '', priority: 'normal', projectForgeProjectId: '' },
     checkpoint: { label: '', note: '' },
+    agent: { name: '', role: 'general', adapterId: 'not-connected', capabilities: '' },
+    task: { title: '', brief: '', workOrderId: '', agentId: '' },
   },
 };
 
@@ -59,6 +68,7 @@ const VIEWS = [
   { id: 'command', glyph: '◈', label: 'Command Center', note: 'overview' },
   { id: 'spaces', glyph: '▤', label: 'Workspaces', note: 'project center' },
   { id: 'orders', glyph: '☰', label: 'Work orders', note: 'validated board' },
+  { id: 'agents', glyph: '⌬', label: 'Agent Studio', note: 'agents and tasks' },
   { id: 'activity', glyph: '≡', label: 'Activity', note: 'history' },
   { id: 'checkpoints', glyph: '◷', label: 'Checkpoints', note: 'capture and restore' },
   { id: 'settings', glyph: '⚙', label: 'Settings', note: 'storage and audit' },
@@ -94,9 +104,9 @@ function el(tag, attrs = {}, ...children) {
   return node;
 }
 
-function button(label, { onClick, variant = 'solid', disabled = false, title = null } = {}) {
+function button(label, { onClick, variant = 'solid', disabled = false, title = null, type = 'button' } = {}) {
   return el('button', {
-    type: 'button',
+    type,
     class: `wb-btn ${variant}`,
     onclick: onClick,
     disabled: disabled || state.busy,
@@ -373,7 +383,7 @@ function commandView(snap) {
 
   return el('div', { class: 'wb-stack' },
     el('header', { class: 'wb-page-head' },
-      el('span', { class: 'wb-kicker', text: 'PROGRAM SLICE · WORKBENCH 01' }),
+      el('span', { class: 'wb-kicker', text: 'PROGRAM SLICE · WORKBENCH 02' }),
       el('h1', { text: 'Command Center' }),
       el('p', { text: 'The work that is planned, what is blocked, and what changed. Planning records only — this slice executes nothing.' }),
     ),
@@ -429,12 +439,14 @@ function boundaryPanel() {
       el('b', { text: 'In this slice' }),
       el('ul', {},
         el('li', { text: 'Workspace records, work-order board with validated status moves, checkpoints with digest and forward-only restore, activity history, local persistence, JSON export and the shared Engineering audit chain.' }),
+        el('li', { text: 'Agent Studio: agent identity records, task assignment, a task lifecycle, reviewer-only approval, cancellation with a reason, and the execution adapter boundary.' }),
       ),
     ),
     el('div', {},
       el('b', { text: 'Not in this slice' }),
       el('ul', {},
-        el('li', { text: 'No execution, provisioning, isolated runtime, model call, GitHub call, Agent Studio, Skills Library or remote sync. Those are separate workstreams and need their own evidence.' }),
+        el('li', { text: 'No execution, provisioning, isolated runtime, DevSpaces, model call, GitHub call, Skills Library or remote sync. Those are separate workstreams and need their own evidence.' }),
+        el('li', { text: 'A task status is a record you set. No runtime moves it and no agent acts without one.' }),
         el('li', { text: 'No sign-in: the local owner is an unauthenticated bootstrap identity for one browser profile.' }),
       ),
     ),
@@ -506,7 +518,7 @@ function spacesView() {
           maxlength: WORKBENCH_LIMITS.maxMission,
           oninput: bind('workspace', 'mission'),
         })),
-        el('div', { class: 'wb-actions-row' }, button('Create workspace')),
+        el('div', { class: 'wb-actions-row' }, button('Create workspace', { type: 'submit' })),
       ),
     ),
     panel({
@@ -592,6 +604,7 @@ function ordersView() {
         chip(current.defaultBranch, 'iris'),
         chip(current.status, current.status === 'active' ? 'mint' : 'muted'),
         button('Checkpoint now', { variant: 'ghost', onClick: () => { state.view = 'checkpoints'; render(); } }),
+        button('Agent Studio', { variant: 'ghost', onClick: () => { state.view = 'agents'; render(); } }),
       ),
     ),
     panel({ kicker: 'PROGRESS', title: `${progress.done} of ${progress.total - progress.cancelled} completed`, note: `${progress.blocked} blocked · ${progress.inReview} in review · ${progress.cancelled} cancelled` },
@@ -635,7 +648,7 @@ function ordersView() {
             maxlength: WORKBENCH_LIMITS.maxBrief,
             oninput: bind('workOrder', 'brief'),
           })),
-          el('div', { class: 'wb-actions-row' }, button('Add work order')),
+          el('div', { class: 'wb-actions-row' }, button('Add work order', { type: 'submit' })),
         )),
     panel({ kicker: 'BOARD', title: 'Work order board', note: 'Only the moves the store accepts are offered. Blocked always needs a reason.' },
       el('div', { class: 'wb-board' }, ...columns.map((column) => el('div', { class: 'wb-column', dataset: { status: column.status } },
@@ -651,12 +664,338 @@ function ordersView() {
   );
 }
 
+function agentName(agents, agentId) {
+  if (!agentId) return null;
+  return agents.find((agent) => agent.id === agentId)?.name || 'Removed agent';
+}
+
+function pendingTaskCancel(task) {
+  if (state.taskCancel?.taskId !== task.id) return null;
+  return el('div', { class: 'wb-inline-form' },
+    el('input', {
+      class: 'wb-input',
+      value: state.taskCancel.reason,
+      placeholder: 'Why is this task being cancelled?',
+      maxlength: WORKBENCH_LIMITS.maxCancelReason,
+      oninput: (event) => { state.taskCancel.reason = event.target.value; },
+    }),
+    el('div', { class: 'wb-inline-actions' },
+      button('Confirm cancel', {
+        onClick: async () => {
+          const reason = state.taskCancel.reason;
+          const result = await run(
+            () => workbench.cancelTask({ taskId: task.id, reason }),
+            `Cancelled “${task.title}”.`,
+          );
+          // A refused cancellation keeps the typed reason.
+          if (result) {
+            state.taskCancel = null;
+            render();
+          }
+        },
+      }),
+      button('Keep task', { variant: 'ghost', onClick: () => { state.taskCancel = null; render(); } }),
+    ),
+  );
+}
+
+function taskCard(task, agents, workOrderList) {
+  const assignable = agents.filter((agent) => agent.status === 'available' || agent.id === task.agentId);
+  const order = task.workOrderId ? workOrderList.find((item) => item.id === task.workOrderId) : null;
+  const canAssign = task.status === 'queued' || task.status === 'assigned';
+  const tone = task.status === 'approved'
+    ? 'mint'
+    : task.status === 'awaiting-approval'
+      ? 'amber'
+      : task.status === 'cancelled'
+        ? 'muted'
+        : 'iris';
+  const approval = task.approval?.decidedAt
+    ? `Approved ${formatWhen(task.approval.decidedAt)} by ${task.approval.decidedBy || 'unknown'}`
+    : task.approval?.requestedAt
+      ? `Approval requested ${formatWhen(task.approval.requestedAt)}`
+      : null;
+
+  return el('article', { class: 'wb-card wb-task', dataset: { status: task.status } },
+    el('div', { class: 'wb-card-head' },
+      el('strong', { text: task.title }),
+      chip(taskStatusLabel(task.status), tone),
+    ),
+    task.brief ? el('p', { class: 'wb-card-brief', text: task.brief }) : null,
+    task.cancelReason ? el('p', { class: 'wb-card-blocked', text: `Cancelled: ${task.cancelReason}` }) : null,
+    readout([
+      ['AGENT', agentName(agents, task.agentId) || 'unassigned'],
+      ['WORK ORDER', order ? order.title : task.workOrderId ? 'removed work order' : 'none linked'],
+      ['APPROVAL', approval || 'not requested'],
+    ]),
+    el('div', { class: 'wb-actions-row' },
+      canAssign && assignable.length
+        ? el('label', { class: 'wb-visually-hidden', for: `assign-${task.id}` }, 'Assign agent')
+        : null,
+      canAssign && assignable.length
+        ? el('select', {
+          id: `assign-${task.id}`,
+          class: 'wb-mini-select',
+          value: task.agentId || '',
+          onchange: (event) => {
+            const agentId = event.target.value;
+            if (!agentId || agentId === task.agentId) return;
+            run(() => workbench.assignTask({ workspaceId: task.workspaceId, taskId: task.id, agentId }), `Assigned “${task.title}”.`);
+          },
+        },
+          el('option', { value: '' }, task.agentId ? 'Reassign agent…' : 'Assign agent…'),
+          ...assignable.map((agent) => el('option', { value: agent.id }, agent.name)),
+        )
+        : null,
+      canAssign && !assignable.length
+        ? el('span', { class: 'wb-small', text: 'Register an available agent to assign this task.' })
+        : null,
+      task.status === 'assigned'
+        ? button('Begin work', {
+          onClick: () => run(
+            () => workbench.moveTask({ workspaceId: task.workspaceId, taskId: task.id, status: 'in-progress' }),
+            `“${task.title}” is recorded as in progress.`,
+          ),
+        })
+        : null,
+      task.status === 'in-progress'
+        ? button('Request approval', {
+          onClick: () => run(
+            () => workbench.moveTask({ workspaceId: task.workspaceId, taskId: task.id, status: 'awaiting-approval' }),
+            `“${task.title}” is waiting for approval.`,
+          ),
+        })
+        : null,
+      task.status === 'awaiting-approval'
+        ? button('Approve', {
+          onClick: () => run(() => workbench.approveTask({ taskId: task.id }), `Approved “${task.title}”.`),
+        })
+        : null,
+      task.status === 'awaiting-approval'
+        ? button('Send back', {
+          variant: 'ghost',
+          onClick: () => run(
+            () => workbench.moveTask({ workspaceId: task.workspaceId, taskId: task.id, status: 'in-progress' }),
+            `Sent “${task.title}” back to in progress.`,
+          ),
+        })
+        : null,
+      task.status !== 'approved' && task.status !== 'cancelled'
+        ? button('Cancel…', {
+          variant: 'ghost',
+          onClick: () => { state.taskCancel = { taskId: task.id, reason: '' }; render(); },
+        })
+        : null,
+    ),
+    pendingTaskCancel(task),
+  );
+}
+
+function agentsView() {
+  const current = space();
+  if (!current) {
+    return el('div', { class: 'wb-stack' },
+      el('header', { class: 'wb-page-head' },
+        el('span', { class: 'wb-kicker', text: 'AGENT STUDIO' }),
+        el('h1', { text: 'No workspace selected' }),
+      ),
+      emptyState('Nothing to staff yet', 'Create a workspace first, then register an agent and give it a task.', button('Go to workspaces', { onClick: () => { state.view = 'spaces'; render(); } })),
+    );
+  }
+  const snap = snapshot();
+  const agents = sortAgents(workbench.store.listAgents(current.id));
+  const tasks = workbench.store.listTasks(current.id).slice().reverse();
+  const progress = taskProgress(tasks);
+  const workOrderList = orders(current.id);
+  const agentForm = state.form.agent;
+  const taskForm = state.form.task;
+
+  const submitAgent = (event) => {
+    event.preventDefault();
+    const name = agentForm.name;
+    run(async () => {
+      const result = await workbench.registerAgent({
+        workspaceId: current.id,
+        name: agentForm.name,
+        role: agentForm.role,
+        adapterId: agentForm.adapterId,
+        capabilities: agentForm.capabilities.split(',').map((item) => item.trim()).filter(Boolean),
+      });
+      state.form.agent = { ...state.form.agent, name: '', capabilities: '' };
+      return result;
+    }, `Registered agent “${name}”.`);
+  };
+
+  const submitTask = (event) => {
+    event.preventDefault();
+    const title = taskForm.title;
+    run(async () => {
+      const result = await workbench.createTask({
+        workspaceId: current.id,
+        title: taskForm.title,
+        brief: taskForm.brief,
+        workOrderId: taskForm.workOrderId || null,
+        agentId: taskForm.agentId || null,
+      });
+      state.form.task = { ...state.form.task, title: '', brief: '', workOrderId: '', agentId: '' };
+      return result;
+    }, `Added task “${title}”.`);
+  };
+
+  return el('div', { class: 'wb-stack' },
+    el('header', { class: 'wb-page-head' },
+      el('span', { class: 'wb-kicker', text: 'AGENT STUDIO · AGENTS AND TASKS' }),
+      el('h1', { text: current.name }),
+      el('p', { text: 'Agents are governed identities; tasks are their assignments. Both are records: no runtime is connected, so no task has run.' }),
+    ),
+    el('div', { class: 'wb-metrics' },
+      metric('AGENTS', agents.length, `${agents.filter((agent) => agent.status === 'available').length} available`),
+      metric('TASKS', progress.total, `${progress.open} open`),
+      metric('AWAITING APPROVAL', progress.awaitingApproval, 'needs a reviewer'),
+      metric('APPROVED', progress.approved, 'signed off'),
+      metric('EXECUTION', 'none', 'no adapter connected'),
+    ),
+    panel({
+      kicker: 'EXECUTION BOUNDARY',
+      title: 'Execution is unavailable in this slice',
+      note: 'An agent is a governed record, not a running worker. Assigning or moving a task records intent; nothing starts.',
+    },
+      readout([
+        ['AVAILABLE', chip('no', 'red')],
+        ['REASON', snap.execution.reason],
+      ]),
+      el('div', { class: 'wb-actions-row' }, ...snap.execution.adapters.map((adapter) => chip(
+        `${adapter.label} · ${adapter.connected ? 'connected' : 'not connected'}`,
+        adapter.connected ? 'mint' : 'muted',
+      ))),
+      el('p', { class: 'wb-small', text: 'The adapter interface is defined in src/workbench/execution.js and every execution request is refused before it reaches a record. No button pretends a task ran.' }),
+    ),
+    el('div', { class: 'wb-grid two' },
+      panel({ kicker: 'REGISTRY', title: 'Register an agent', note: 'A name, a role and the capabilities you expect it to use.' },
+        el('form', { class: 'wb-form', onsubmit: submitAgent },
+          el('div', { class: 'wb-form-grid' },
+            field('NAME', el('input', {
+              class: 'wb-input',
+              value: agentForm.name,
+              placeholder: 'Harbour reviewer',
+              maxlength: WORKBENCH_LIMITS.maxName,
+              oninput: bind('agent', 'name'),
+            })),
+            field('ROLE', el('input', {
+              class: 'wb-input',
+              value: agentForm.role,
+              placeholder: 'review',
+              maxlength: WORKBENCH_LIMITS.maxAgentRole,
+              oninput: bind('agent', 'role'),
+            }), 'A label, not a permission role.'),
+            field('ADAPTER', el('select', {
+              class: 'wb-select',
+              value: agentForm.adapterId,
+              onchange: bind('agent', 'adapterId'),
+            }, ...snap.execution.adapters.map((adapter) => el('option', { value: adapter.id }, `${adapter.label}${adapter.connected ? '' : ' (not connected)'}`))), 'Declared only; nothing connects.'),
+          ),
+          field('CAPABILITIES (COMMA SEPARATED)', el('input', {
+            class: 'wb-input',
+            value: agentForm.capabilities,
+            placeholder: 'read-brief, draft-notes',
+            maxlength: 400,
+            oninput: bind('agent', 'capabilities'),
+          })),
+          el('div', { class: 'wb-actions-row' }, button('Register agent', { type: 'submit' })),
+        ),
+      ),
+      panel({ kicker: 'TASKS', title: 'Create a task', note: 'Link it to a work order so the plan and the assignment stay connected.' },
+        el('form', { class: 'wb-form', onsubmit: submitTask },
+          el('div', { class: 'wb-form-grid' },
+            field('TITLE', el('input', {
+              class: 'wb-input',
+              value: taskForm.title,
+              placeholder: 'Draft the release notes',
+              maxlength: WORKBENCH_LIMITS.maxTitle,
+              oninput: bind('task', 'title'),
+            })),
+            field('WORK ORDER (OPTIONAL)', el('select', {
+              class: 'wb-select',
+              value: taskForm.workOrderId,
+              onchange: bind('task', 'workOrderId'),
+            },
+              el('option', { value: '' }, 'No work order'),
+              ...workOrderList.map((order) => el('option', { value: order.id }, `${order.title} · ${WORK_ORDER_STATUS_LABELS[order.status]}`)),
+            )),
+            field('AGENT (OPTIONAL)', el('select', {
+              class: 'wb-select',
+              value: taskForm.agentId,
+              onchange: bind('task', 'agentId'),
+            },
+              el('option', { value: '' }, 'Leave unassigned'),
+              ...agents.filter((agent) => agent.status === 'available').map((agent) => el('option', { value: agent.id }, agent.name)),
+            ), 'Only available agents are offered.'),
+          ),
+          field('BRIEF', el('textarea', {
+            class: 'wb-textarea',
+            rows: 2,
+            placeholder: 'What should be true when this task is done?',
+            maxlength: WORKBENCH_LIMITS.maxBrief,
+            oninput: bind('task', 'brief'),
+          })),
+          el('div', { class: 'wb-actions-row' }, button('Add task', { type: 'submit' })),
+        ),
+      ),
+    ),
+    panel({
+      kicker: 'REGISTRY',
+      title: `${agents.length} of ${WORKBENCH_LIMITS.maxAgentsPerWorkspace} registered`,
+      note: 'Pausing or retiring an agent stops it being offered new work; tasks already assigned keep their record.',
+    },
+      agents.length
+        ? el('div', { class: 'wb-cards' }, ...agents.map((agent) => {
+          const assigned = tasks.filter((task) => task.agentId === agent.id).length;
+          return el('article', { class: 'wb-agent-card', dataset: { status: agent.status } },
+            el('div', { class: 'wb-space-head' },
+              el('strong', { text: agent.name }),
+              chip(agent.role, 'iris'),
+              chip(agentStatusLabel(agent.status), agent.status === 'available' ? 'mint' : 'muted'),
+            ),
+            readout([
+              ['ADAPTER', agent.adapterId],
+              ['CAPABILITIES', agent.capabilities.length ? agent.capabilities.join(', ') : 'none recorded'],
+              ['TASKS', String(assigned)],
+            ]),
+            el('p', { class: 'wb-small', text: 'Declared adapter, never connected. This agent has no workspace, process or file access.' }),
+            el('div', { class: 'wb-actions-row' },
+              ...AGENT_STATUSES.filter((status) => status !== agent.status).map((status) => button(`Set ${agentStatusLabel(status).toLowerCase()}`, {
+                variant: 'ghost',
+                onClick: () => run(
+                  () => workbench.setAgentStatus({ workspaceId: current.id, agentId: agent.id, status }),
+                  `“${agent.name}” is now ${agentStatusLabel(status).toLowerCase()}.`,
+                ),
+              })),
+            ),
+          );
+        }))
+        : emptyState('No agents registered', 'Register one above. An agent is an identity record, not a running worker.'),
+    ),
+    panel({
+      kicker: 'BOARD',
+      title: 'Tasks',
+      note: `${progress.awaitingApproval} awaiting approval · ${progress.approved} approved · ${progress.cancelled} cancelled. Statuses are recorded by you; no runtime moves them.`,
+    },
+      tasks.length
+        ? el('div', { class: 'wb-cards' }, ...tasks.map((task) => taskCard(task, agents, workOrderList)))
+        : emptyState('No tasks yet', 'Add one above, then assign it to an available agent.'),
+    ),
+    boundaryPanel(),
+  );
+}
+
 function activityView() {
   const groups = [
     { id: null, label: 'All' },
     { id: 'workspace', label: 'Workspaces' },
     { id: 'workorder', label: 'Work orders' },
     { id: 'checkpoint', label: 'Checkpoints' },
+    { id: 'agent', label: 'Agents' },
+    { id: 'task', label: 'Tasks' },
   ];
   const filtered = filterActivities(
     workbench.store.listActivities(),
@@ -730,7 +1069,7 @@ function checkpointsView() {
             oninput: bind('checkpoint', 'note'),
           })),
         ),
-        el('div', { class: 'wb-actions-row' }, button('Capture checkpoint')),
+        el('div', { class: 'wb-actions-row' }, button('Capture checkpoint', { type: 'submit' })),
       ),
     ),
     panel({
@@ -740,7 +1079,7 @@ function checkpointsView() {
     },
       list.length
         ? el('div', { class: 'wb-list' }, ...list.map((checkpoint) => {
-          const diff = checkpointDiff(checkpoint.capture, currentOrders);
+          const diff = checkpointDiff(checkpoint.capture, currentOrders, current);
           const previewing = state.restorePreview === checkpoint.id;
           const digestResult = state.digestResults[checkpoint.id];
           return el('article', { class: 'wb-checkpoint' },
@@ -793,9 +1132,14 @@ function checkpointsView() {
             previewing
               ? el('div', { class: 'wb-preview' },
                 el('strong', { text: 'A restore would apply:' }),
+                diff.workspaceUpdates.length
+                  ? el('ul', {}, ...diff.workspaceUpdates.map((item) => el('li', { text: `${item.label} — “${item.from || 'empty'}” → “${item.to || 'empty'}”` })))
+                  : null,
                 diff.updates.length
                   ? el('ul', {}, ...diff.updates.map((item) => el('li', { text: `${item.title} — ${item.changes.join(', ')}` })))
-                  : el('p', { class: 'wb-small', text: 'No existing work order would change.' }),
+                  : (diff.workspaceUpdates.length
+                    ? null
+                    : el('p', { class: 'wb-small', text: 'No existing work order or workspace field would change.' })),
                 diff.skipped.length
                   ? el('p', { class: 'wb-small', text: `Skipped: ${diff.skipped.map((item) => `${item.title} (${item.reason === 'removed' ? 'no longer exists' : 'created after the capture'})`).join('; ')}.` })
                   : null,
@@ -863,9 +1207,12 @@ function settingsView(snap) {
       ),
       panel({ kicker: 'STORE', title: error ? 'Unreadable document' : 'Readable document', note: 'A newer or unreadable document is never overwritten automatically.' },
         readout([
+          ['DOCUMENT VERSION', `v${snap.storeVersion}${snap.migratedFrom ? ` · migrated from v${snap.migratedFrom}` : ''}`],
           ['WORKSPACES', String(snap.workspaceCount)],
           ['WORK ORDERS', String(snap.workOrderCount)],
           ['CHECKPOINTS', String(snap.checkpointCount)],
+          ['AGENTS', String(snap.agentCount)],
+          ['TASKS', String(snap.taskCount)],
           ['ACTIVITY', String(snap.activityCount)],
           ['LOAD ERROR', error ? `${error.code}: ${error.message}` : 'none'],
         ]),
@@ -925,6 +1272,8 @@ function settingsView(snap) {
             ['FILE', state.exported.filename],
             ['WORK ORDERS', String(state.exported.payload.counts.workOrders)],
             ['CHECKPOINTS', String(state.exported.payload.counts.checkpoints)],
+            ['AGENTS', String(state.exported.payload.counts.agents)],
+            ['TASKS', String(state.exported.payload.counts.tasks)],
             ['ALGORITHM', state.exported.algorithm],
             ['EXPORT HASH', el('code', { class: 'wb-code', text: state.exported.exportHash })],
           ]),
@@ -937,10 +1286,13 @@ function settingsView(snap) {
       panel({ kicker: 'LIMITS', title: 'What the store refuses', note: 'Limits are enforced in the store, not only in this page.' },
         el('ul', { class: 'wb-list-plain' },
           el('li', { text: `At most ${WORKBENCH_LIMITS.maxWorkspaces} workspaces, ${WORKBENCH_LIMITS.maxWorkOrdersPerWorkspace} work orders and ${WORKBENCH_LIMITS.maxCheckpointsPerWorkspace} checkpoints per workspace.` }),
+          el('li', { text: `At most ${WORKBENCH_LIMITS.maxAgentsPerWorkspace} agents and ${WORKBENCH_LIMITS.maxTasksPerWorkspace} tasks per workspace.` }),
           el('li', { text: 'A status move outside the board graph is refused, and a blocked move without a reason is refused.' }),
-          el('li', { text: 'Archived workspaces refuse new work orders.' }),
-          el('li', { text: 'A work order must belong to a workspace that exists.' }),
+          el('li', { text: 'Archived workspaces refuse new work orders, agents and tasks.' }),
+          el('li', { text: 'A work order, agent or task must belong to a workspace that exists.' }),
+          el('li', { text: 'A task cannot be assigned to a paused or retired agent; approval and cancellation have their own actions.' }),
           el('li', { text: 'A checkpoint digest must be a SHA-256 of the captured state.' }),
+          el('li', { text: 'Execution is refused: no runtime adapter is connected.' }),
         ),
       ),
       panel({ kicker: 'ECOSYSTEM', title: 'Cross-product links', note: 'Links open the other product; no record is synchronized.' },
@@ -967,7 +1319,8 @@ function rail(snap) {
       el('div', { class: 'wb-brand-mark', text: 'WB' }),
       el('div', { class: 'wb-brand-copy' },
         el('strong', { text: 'TGG WORKBENCH' }),
-        el('span', { text: 'PLATFORM SLICE 01' }),
+        el('span', { text: 'PLATFORM SLICE 02' }),
+
       ),
     ),
     el('div', { class: 'wb-picker' },
@@ -1045,6 +1398,7 @@ function mainView(snap) {
   switch (state.view) {
     case 'spaces': return spacesView();
     case 'orders': return ordersView();
+    case 'agents': return agentsView();
     case 'activity': return activityView();
     case 'checkpoints': return checkpointsView();
     case 'settings': return settingsView(snap);

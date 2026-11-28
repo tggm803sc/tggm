@@ -20,20 +20,28 @@ import {
   stableStringify,
   toIso,
 } from '../engineering/contracts.js';
+import { EXECUTION_ADAPTER_IDS } from './execution.js';
 
 export const WORKBENCH_STORE_FORMAT = 'tgg-workbench-store';
-export const WORKBENCH_STORE_VERSION = 1;
+export const WORKBENCH_STORE_VERSION = 2;
+/** Documents written before the agent slice (version 1) are migrated on load. */
+export const WORKBENCH_SUPPORTED_STORE_VERSIONS = Object.freeze([1, 2]);
 export const WORKBENCH_STORAGE_KEY = 'tgg-workbench:v1';
 
 export const WORKBENCH_WORKSPACE_FORMAT = 'tgg-workbench-workspace';
 export const WORKBENCH_WORK_ORDER_FORMAT = 'tgg-workbench-work-order';
 export const WORKBENCH_CHECKPOINT_FORMAT = 'tgg-workbench-checkpoint';
 export const WORKBENCH_ACTIVITY_FORMAT = 'tgg-workbench-activity';
+export const WORKBENCH_AGENT_FORMAT = 'tgg-workbench-agent';
+export const WORKBENCH_TASK_FORMAT = 'tgg-workbench-task';
 export const WORKBENCH_RECORD_VERSION = 1;
 
 export const WORKBENCH_PAYLOAD_FORMAT = 'tgg-workbench-payload';
 export const WORKBENCH_EXPORT_FORMAT = 'tgg-workbench-export';
-export const WORKBENCH_EXPORT_VERSION = 1;
+export const WORKBENCH_PAYLOAD_VERSION = 2;
+export const WORKBENCH_EXPORT_VERSION = 2;
+/** Slice-1 exports (version 1) still verify; only the payload gained records. */
+export const WORKBENCH_SUPPORTED_EXPORT_VERSIONS = Object.freeze([1, 2]);
 export const WORKBENCH_EXPORT_ALGORITHM = 'sha256(stable-json)';
 
 export const WORKBENCH_SOURCE = Object.freeze({
@@ -94,6 +102,13 @@ export const WORKBENCH_ACTIVITY_KINDS = Object.freeze([
   'workorder.moved',
   'checkpoint.created',
   'checkpoint.restored',
+  'agent.registered',
+  'agent.status-changed',
+  'task.created',
+  'task.assigned',
+  'task.moved',
+  'task.approved',
+  'task.cancelled',
   'store.reset',
 ]);
 
@@ -111,7 +126,138 @@ export const WORKBENCH_LIMITS = Object.freeze({
   maxBranch: 120,
   maxActorId: 80,
   maxProjectReference: 160,
+  maxAgentsPerWorkspace: 20,
+  maxTasksPerWorkspace: 200,
+  maxCapabilities: 12,
+  maxCapability: 40,
+  maxAgentRole: 80,
+  maxCancelReason: 400,
 });
+
+export const AGENT_STATUSES = Object.freeze(['available', 'paused', 'retired']);
+
+export const AGENT_STATUS_LABELS = Object.freeze({
+  available: 'Available',
+  paused: 'Paused',
+  retired: 'Retired',
+});
+
+/**
+ * A task is a governed record of work assigned to an agent. Its statuses are
+ * recorded by the operator: no runtime drives them, and approval is a separate,
+ * more restricted action rather than another move on this graph.
+ */
+export const TASK_STATUSES = Object.freeze([
+  'queued',
+  'assigned',
+  'in-progress',
+  'awaiting-approval',
+  'approved',
+  'cancelled',
+]);
+
+export const TASK_STATUS_LABELS = Object.freeze({
+  queued: 'Queued',
+  assigned: 'Assigned',
+  'in-progress': 'In progress',
+  'awaiting-approval': 'Awaiting approval',
+  approved: 'Approved',
+  cancelled: 'Cancelled',
+});
+
+export const TASK_TRANSITIONS = Object.freeze({
+  queued: Object.freeze(['assigned', 'cancelled']),
+  assigned: Object.freeze(['queued', 'in-progress', 'cancelled']),
+  'in-progress': Object.freeze(['awaiting-approval', 'cancelled']),
+  'awaiting-approval': Object.freeze(['approved', 'in-progress', 'cancelled']),
+  approved: Object.freeze([]),
+  cancelled: Object.freeze([]),
+});
+
+/** The moves `moveTask` may make. Approval and cancellation have their own methods. */
+export const TASK_MOVABLE_STATUSES = Object.freeze(['queued', 'assigned', 'in-progress', 'awaiting-approval']);
+
+export function isAgentStatus(value) {
+  return AGENT_STATUSES.includes(value);
+}
+
+export function isTaskStatus(value) {
+  return TASK_STATUSES.includes(value);
+}
+
+export function assertAgentStatus(value, field = 'agent.status') {
+  const status = requiredString(value, field);
+  if (!isAgentStatus(status)) {
+    throw new EngineeringContractError('invalid_agent_status', `${field} must be one of ${AGENT_STATUSES.join(', ')}.`);
+  }
+  return status;
+}
+
+export function assertTaskStatus(value, field = 'task.status') {
+  const status = requiredString(value, field);
+  if (!isTaskStatus(status)) {
+    throw new EngineeringContractError('invalid_task_status', `${field} must be one of ${TASK_STATUSES.join(', ')}.`);
+  }
+  return status;
+}
+
+export function allowedTaskStatuses(from) {
+  const allowed = TASK_TRANSITIONS[from];
+  return allowed ? [...allowed] : [];
+}
+
+export function assertTaskTransition(from, to, { reason = null } = {}) {
+  assertTaskStatus(from, 'task.status');
+  assertTaskStatus(to, 'task.toStatus');
+  if (from === to) {
+    throw new EngineeringContractError('task_unchanged', `Task is already ${TASK_STATUS_LABELS[from]}.`);
+  }
+  if (!allowedTaskStatuses(from).includes(to)) {
+    throw new EngineeringContractError(
+      'invalid_task_transition',
+      `A task cannot move from ${from} to ${to}. Allowed: ${allowedTaskStatuses(from).join(', ') || 'none'}.`,
+    );
+  }
+  if (to === 'cancelled' && !optionalString(reason)) {
+    throw new EngineeringContractError('cancel_reason_required', 'Cancelling a task requires a reason.');
+  }
+}
+
+function normalizeApproval(value) {
+  if (value == null) return { requestedAt: null, decidedAt: null, decidedBy: null };
+  if (!isPlainObject(value)) {
+    throw new EngineeringContractError('invalid_task_approval', 'task.approval must be an object.');
+  }
+  const iso = (input, field) => (input == null ? null : toIso(input, field));
+  return {
+    requestedAt: iso(value.requestedAt, 'task.approval.requestedAt'),
+    decidedAt: iso(value.decidedAt, 'task.approval.decidedAt'),
+    decidedBy: optionalString(value.decidedBy),
+  };
+}
+
+function normalizeCapabilities(value) {
+  if (value == null) return [];
+  if (!Array.isArray(value)) {
+    throw new EngineeringContractError('invalid_agent_capabilities', 'agent.capabilities must be an array of strings.');
+  }
+  if (value.length > WORKBENCH_LIMITS.maxCapabilities) {
+    throw new EngineeringContractError(
+      'agent_capability_limit',
+      `agent.capabilities holds at most ${WORKBENCH_LIMITS.maxCapabilities} entries.`,
+    );
+  }
+  const seen = new Set();
+  const list = [];
+  for (const entry of value) {
+    const text = boundedText(entry, 'agent.capabilities[]', WORKBENCH_LIMITS.maxCapability, { required: true });
+    const key = text.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    list.push(text);
+  }
+  return list;
+}
 
 export function isWorkOrderStatus(value) {
   return WORK_ORDER_STATUSES.includes(value);
@@ -221,6 +367,75 @@ function reference(value, field) {
   const text = optionalString(value);
   if (!text) return null;
   return boundedText(text, field, WORKBENCH_LIMITS.maxProjectReference);
+}
+
+export function createAgentRecord({
+  id = null,
+  workspaceId,
+  name,
+  role = 'general',
+  adapterId = 'not-connected',
+  capabilities = [],
+  status = 'available',
+  at = null,
+} = {}) {
+  const timestamp = toIso(at || Date.now(), 'agent.at');
+  assertAgentStatus(status);
+  const adapter = requiredString(adapterId, 'agent.adapterId');
+  if (!EXECUTION_ADAPTER_IDS.includes(adapter)) {
+    throw new EngineeringContractError(
+      'invalid_agent_adapter',
+      `agent.adapterId must be one of ${EXECUTION_ADAPTER_IDS.join(', ')}.`,
+    );
+  }
+  return {
+    format: WORKBENCH_AGENT_FORMAT,
+    version: WORKBENCH_RECORD_VERSION,
+    id: id ? boundedText(id, 'agent.id', 120, { required: true }) : makeId('agent'),
+    workspaceId: boundedText(workspaceId, 'agent.workspaceId', 120, { required: true }),
+    name: boundedText(name, 'agent.name', WORKBENCH_LIMITS.maxName, { required: true }),
+    role: boundedText(role || 'general', 'agent.role', WORKBENCH_LIMITS.maxAgentRole, { required: true }),
+    adapterId: adapter,
+    capabilities: normalizeCapabilities(capabilities),
+    status,
+    createdAt: timestamp,
+    updatedAt: timestamp,
+  };
+}
+
+export function createTaskRecord({
+  id = null,
+  workspaceId,
+  title,
+  brief = '',
+  workOrderId = null,
+  agentId = null,
+  status = null,
+  approval = null,
+  cancelReason = null,
+  at = null,
+} = {}) {
+  const timestamp = toIso(at || Date.now(), 'task.at');
+  const resolvedStatus = status || (agentId ? 'assigned' : 'queued');
+  assertTaskStatus(resolvedStatus);
+  if (resolvedStatus === 'cancelled' && !optionalString(cancelReason)) {
+    throw new EngineeringContractError('cancel_reason_required', 'A task created as cancelled requires a reason.');
+  }
+  return {
+    format: WORKBENCH_TASK_FORMAT,
+    version: WORKBENCH_RECORD_VERSION,
+    id: id ? boundedText(id, 'task.id', 120, { required: true }) : makeId('task'),
+    workspaceId: boundedText(workspaceId, 'task.workspaceId', 120, { required: true }),
+    title: boundedText(title, 'task.title', WORKBENCH_LIMITS.maxTitle, { required: true }),
+    brief: boundedText(brief, 'task.brief', WORKBENCH_LIMITS.maxBrief),
+    workOrderId: reference(workOrderId, 'task.workOrderId'),
+    agentId: reference(agentId, 'task.agentId'),
+    status: resolvedStatus,
+    approval: normalizeApproval(approval),
+    cancelReason: resolvedStatus === 'cancelled' ? optionalString(cancelReason) : null,
+    createdAt: timestamp,
+    updatedAt: timestamp,
+  };
 }
 
 export function createWorkspaceRecord({
@@ -395,7 +610,9 @@ export async function verifyExportDocument(document) {
   const issues = [];
   if (!isPlainObject(document)) return { ok: false, issues: ['Export must be an object.'] };
   if (document.format !== WORKBENCH_EXPORT_FORMAT) issues.push('format is unknown.');
-  if (Number(document.version) !== WORKBENCH_EXPORT_VERSION) issues.push('version is unsupported.');
+  if (!WORKBENCH_SUPPORTED_EXPORT_VERSIONS.includes(Number(document.version))) {
+    issues.push('version is unsupported.');
+  }
   if (document.algorithm !== WORKBENCH_EXPORT_ALGORITHM) issues.push('algorithm is unknown.');
   if (typeof document.exportHash !== 'string' || !/^[a-f0-9]{64}$/.test(document.exportHash)) {
     issues.push('exportHash is not a SHA-256 hex digest.');
@@ -407,6 +624,59 @@ export async function verifyExportDocument(document) {
     if (expected !== document.exportHash) issues.push('payload hash does not match exportHash.');
   }
   return { ok: issues.length === 0, issues };
+}
+
+/**
+ * One comparison, used by both the restore preview and the restore itself, so
+ * the two can never disagree. It reports what would change, what already
+ * matches, and what a restore leaves alone.
+ */
+export function planRestore({ capture, workspace = null, workOrders = [] } = {}) {
+  const normalized = normalizeCapture(capture);
+  const current = new Map(workOrders.map((order) => [order.id, order]));
+  const capturedIds = new Set(normalized.workOrders.map((order) => order.id));
+  const restored = [];
+  const unchanged = [];
+  const skipped = [];
+
+  for (const saved of normalized.workOrders) {
+    const order = current.get(saved.id);
+    if (!order) {
+      skipped.push({ id: saved.id, title: saved.title, reason: 'removed' });
+      continue;
+    }
+    const changes = [];
+    if (order.title !== saved.title) changes.push({ field: 'title', from: order.title, to: saved.title });
+    if (order.status !== saved.status) changes.push({ field: 'status', from: order.status, to: saved.status });
+    if (order.priority !== saved.priority) changes.push({ field: 'priority', from: order.priority, to: saved.priority });
+    const currentBlock = order.blockingReason || null;
+    const savedBlock = saved.blockingReason || null;
+    if (currentBlock !== savedBlock) {
+      changes.push({ field: 'blockingReason', from: currentBlock, to: savedBlock });
+    }
+    if (changes.length) {
+      restored.push({ id: saved.id, title: saved.title, from: order.status, to: saved.status, changes });
+    } else {
+      unchanged.push(saved.id);
+    }
+  }
+
+  for (const order of workOrders) {
+    if (!capturedIds.has(order.id)) {
+      skipped.push({ id: order.id, title: order.title, reason: 'created_after' });
+    }
+  }
+
+  const workspaceChanges = [];
+  if (workspace) {
+    for (const field of ['name', 'summary', 'mission', 'defaultBranch']) {
+      const before = (workspace[field] ?? '') || '';
+      const after = normalized.workspace[field] ?? '';
+      if (before !== after) workspaceChanges.push({ field, from: before, to: after });
+    }
+  }
+
+  return { workspaceChanges, restored, unchanged, skipped };
 }
 
 export async function verifyCheckpoint(checkpoint) {
@@ -504,6 +774,34 @@ export function assertCheckpointRecord(record) {
       throw new EngineeringContractError('invalid_workbench_store', `Checkpoint ${item.id} has no valid digest.`);
     }
     normalizeCapture(item.capture);
+  });
+  return record;
+}
+
+export function assertAgentRecord(record) {
+  assertRecordShape(record, WORKBENCH_AGENT_FORMAT, (item) => {
+    assertAgentStatus(item.status, 'agent.status');
+    if (typeof item.workspaceId !== 'string' || !item.workspaceId.trim()) {
+      throw new EngineeringContractError('invalid_workbench_store', `Agent ${item.id} has no workspaceId.`);
+    }
+    if (!EXECUTION_ADAPTER_IDS.includes(item.adapterId)) {
+      throw new EngineeringContractError('invalid_workbench_store', `Agent ${item.id} has adapter ${item.adapterId}.`);
+    }
+    normalizeCapabilities(item.capabilities);
+  });
+  return record;
+}
+
+export function assertTaskRecord(record) {
+  assertRecordShape(record, WORKBENCH_TASK_FORMAT, (item) => {
+    assertTaskStatus(item.status, 'task.status');
+    if (typeof item.workspaceId !== 'string' || !item.workspaceId.trim()) {
+      throw new EngineeringContractError('invalid_workbench_store', `Task ${item.id} has no workspaceId.`);
+    }
+    normalizeApproval(item.approval);
+    if (item.status === 'cancelled' && !optionalString(item.cancelReason)) {
+      throw new EngineeringContractError('invalid_workbench_store', `Task ${item.id} is cancelled without a reason.`);
+    }
   });
   return record;
 }

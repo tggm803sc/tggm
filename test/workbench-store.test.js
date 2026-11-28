@@ -178,7 +178,7 @@ test('an export contains the workspace, its history and its checkpoints', () => 
   const exported = store.exportWorkspace(workspace.id);
   assert.equal(exported.format, 'tgg-workbench-payload');
   assert.equal(exported.workspace.id, workspace.id);
-  assert.deepEqual(exported.counts, { workOrders: 1, checkpoints: 0, activities: 2 });
+  assert.deepEqual(exported.counts, { workOrders: 1, checkpoints: 0, agents: 0, tasks: 0, activities: 2 });
   assert.equal(exported.workOrders[0].title, 'Document the flow');
   assert.equal(exported.activities[0].kind, 'workspace.created');
   assert.throws(() => store.exportWorkspace('workspace-missing'), (error) => error.code === 'workspace_not_found');

@@ -11,13 +11,14 @@
 import { EngineeringAuditLog } from '../engineering/audit.js';
 import { auditPolicy, createAuditWriter, runAuditedAction } from '../engineering/audited-action.js';
 import { LOCAL_OWNER } from '../engineering/permissions.js';
-import { sha256Hex, stableStringify } from '../engineering/contracts.js';
+import { EngineeringContractError, sha256Hex, stableStringify } from '../engineering/contracts.js';
 import {
   WORKBENCH_EXPORT_ALGORITHM,
   WORKBENCH_EXPORT_FORMAT,
   WORKBENCH_EXPORT_VERSION,
   checkpointDigest,
 } from './contracts.js';
+import { assertExecutionAvailable, executionBoundary } from './execution.js';
 import { WorkbenchStore } from './store.js';
 
 function actorFrom(actor) {
@@ -127,6 +128,102 @@ export class WorkbenchWorkspace {
     });
   }
 
+  async registerAgent(input = {}) {
+    return this.authorizedStep('workbench.manage', input.workspaceId || null, async (decision) => {
+      const result = this.store.registerAgent({ actor: this.actor, ...input });
+      await this.recordAction('agent.registered', result.agent.workspaceId, decision, {
+        agentId: result.agent.id,
+        adapterId: result.agent.adapterId,
+      });
+      return result;
+    });
+  }
+
+  async setAgentStatus({ workspaceId, agentId, status } = {}) {
+    return this.authorizedStep('workbench.manage', workspaceId || null, async (decision) => {
+      const result = this.store.setAgentStatus({ workspaceId, agentId, status, actor: this.actor });
+      await this.recordAction('agent.status-changed', workspaceId, decision, {
+        agentId,
+        status: result.agent.status,
+      });
+      return result;
+    });
+  }
+
+  async createTask(input = {}) {
+    return this.authorizedStep('workbench.manage', input.workspaceId || null, async (decision) => {
+      const result = this.store.createTask({ actor: this.actor, ...input });
+      await this.recordAction('task.created', result.task.workspaceId, decision, {
+        taskId: result.task.id,
+        agentId: result.task.agentId,
+        workOrderId: result.task.workOrderId,
+      });
+      return result;
+    });
+  }
+
+  async assignTask({ workspaceId, taskId, agentId } = {}) {
+    return this.authorizedStep('workbench.manage', workspaceId || null, async (decision) => {
+      const result = this.store.assignTask({ workspaceId, taskId, agentId, actor: this.actor });
+      await this.recordAction('task.assigned', workspaceId, decision, { taskId, agentId });
+      return result;
+    });
+  }
+
+  async moveTask({ workspaceId, taskId, status } = {}) {
+    return this.authorizedStep('workbench.manage', workspaceId || null, async (decision) => {
+      const result = this.store.moveTask({ workspaceId, taskId, status, actor: this.actor });
+      await this.recordAction('task.moved', workspaceId, decision, { taskId, to: result.task.status });
+      return result;
+    });
+  }
+
+  /** Approval is its own action: an operator may plan and move work but not sign it off. */
+  async approveTask({ taskId } = {}) {
+    const task = this.store.getTask(taskId);
+    if (!task) {
+      throw new EngineeringContractError('task_not_found', `Task ${taskId} does not exist.`);
+    }
+    return this.authorizedStep('workbench.approve', task.workspaceId, async (decision) => {
+      const result = this.store.approveTask({ workspaceId: task.workspaceId, taskId, actor: this.actor });
+      await this.recordAction('task.approved', task.workspaceId, decision, { taskId });
+      return result;
+    });
+  }
+
+  async cancelTask({ taskId, reason } = {}) {
+    const task = this.store.getTask(taskId);
+    if (!task) {
+      throw new EngineeringContractError('task_not_found', `Task ${taskId} does not exist.`);
+    }
+    return this.authorizedStep('workbench.manage', task.workspaceId, async (decision) => {
+      const result = this.store.cancelTask({
+        workspaceId: task.workspaceId,
+        taskId,
+        reason,
+        actor: this.actor,
+      });
+      await this.recordAction('task.cancelled', task.workspaceId, decision, { taskId });
+      return result;
+    });
+  }
+
+  /**
+   * The execution boundary. There is no runtime adapter in this build, so this
+   * refuses, the store is untouched, and the refusal lands on the audit chain as
+   * a failure. When a tested runtime exists this is the one call site to replace.
+   */
+  async requestExecution({ taskId } = {}) {
+    const task = this.store.getTask(taskId);
+    if (!task) {
+      throw new EngineeringContractError('task_not_found', `Task ${taskId} does not exist.`);
+    }
+    return this.authorizedStep('workbench.manage', task.workspaceId, async () => {
+      assertExecutionAvailable({ taskId });
+      return { started: false };
+    });
+  }
+
   async checkpointWorkspace({ workspaceId, label, note = '' } = {}) {
     return this.authorizedStep('workbench.manage', workspaceId, async (decision) => {
       const capture = this.store.previewCheckpoint(workspaceId);
@@ -171,6 +268,8 @@ export class WorkbenchWorkspace {
       await this.recordAction('workspace.exported', workspaceId, decision, {
         exportHash,
         workOrders: payload.counts.workOrders,
+        agents: payload.counts.agents,
+        tasks: payload.counts.tasks,
       });
       // The hash covers the payload exactly as downloaded, so the file verifies itself.
       return {
@@ -208,6 +307,7 @@ export class WorkbenchWorkspace {
     return {
       ...this.store.snapshot(),
       owner: this.owner,
+      execution: executionBoundary(),
       auditCount: this.audit.list().length,
       auditError: this.auditError,
     };

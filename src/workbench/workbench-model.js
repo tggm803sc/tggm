@@ -5,10 +5,14 @@
  * labels are computed here so they can be tested without a browser.
  */
 import {
+  AGENT_STATUS_LABELS,
+  TASK_STATUSES,
+  TASK_STATUS_LABELS,
   WORK_ORDER_PRIORITY_RANK,
   WORK_ORDER_STATUSES,
   WORK_ORDER_STATUS_LABELS,
   allowedStatuses,
+  planRestore,
 } from './contracts.js';
 
 export const BOARD_COLUMNS = Object.freeze(
@@ -58,39 +62,87 @@ export function groupWorkOrders(orders = []) {
   }));
 }
 
+const RESTORE_FIELD_LABELS = Object.freeze({
+  name: 'workspace name',
+  summary: 'workspace summary',
+  mission: 'workspace mission',
+  defaultBranch: 'default branch',
+});
+
+function describeRestore(update) {
+  return update.changes.map((change) => {
+    if (change.field === 'status') {
+      const from = WORK_ORDER_STATUS_LABELS[change.from] || change.from;
+      const to = WORK_ORDER_STATUS_LABELS[change.to] || change.to;
+      return `status: ${from} → ${to}`;
+    }
+    if (change.field === 'priority') return `priority: ${change.from} → ${change.to}`;
+    if (change.field === 'title') return 'title';
+    return 'blocking reason';
+  });
+}
+
 /**
- * What a restore would change, computed before it happens. Later work orders
- * are listed as skipped rather than silently deleted.
+ * What a restore would change, computed before it happens. This delegates to the
+ * same `planRestore` the store applies, so the preview cannot promise something
+ * the restore will not do. Later work orders are listed as skipped rather than
+ * silently deleted.
  */
-export function checkpointDiff(capture, currentOrders = []) {
-  const captured = capture?.workOrders || [];
-  const current = new Map(currentOrders.map((order) => [order.id, order]));
-  const capturedIds = new Set(captured.map((order) => order.id));
-  const updates = [];
-  const unchanged = [];
-  const skipped = [];
-  for (const saved of captured) {
-    const order = current.get(saved.id);
-    if (!order) {
-      skipped.push({ id: saved.id, title: saved.title, reason: 'removed' });
-      continue;
-    }
-    const changes = [];
-    if (order.title !== saved.title) changes.push('title');
-    if (order.status !== saved.status) {
-      changes.push(`status: ${WORK_ORDER_STATUS_LABELS[order.status] || order.status} → ${WORK_ORDER_STATUS_LABELS[saved.status] || saved.status}`);
-    }
-    if (order.priority !== saved.priority) changes.push(`priority: ${order.priority} → ${saved.priority}`);
-    if ((order.blockingReason || null) !== (saved.blockingReason || null)) changes.push('blocking reason');
-    if (changes.length) updates.push({ id: saved.id, title: saved.title, changes });
-    else unchanged.push(saved.id);
+export function checkpointDiff(capture, currentOrders = [], workspace = null) {
+  const plan = planRestore({ capture, workspace, workOrders: currentOrders });
+  return {
+    updates: plan.restored.map((update) => ({
+      id: update.id,
+      title: update.title,
+      changes: describeRestore(update),
+    })),
+    unchanged: plan.unchanged,
+    skipped: plan.skipped,
+    workspaceUpdates: plan.workspaceChanges.map((change) => ({
+      field: change.field,
+      label: RESTORE_FIELD_LABELS[change.field] || change.field,
+      from: change.from,
+      to: change.to,
+    })),
+  };
+}
+
+/** Counts for the Agent Studio header. Cancelled work is excluded from progress. */
+export function taskProgress(tasks = []) {
+  const byStatus = Object.fromEntries(TASK_STATUSES.map((status) => [status, 0]));
+  for (const task of tasks) {
+    if (byStatus[task.status] != null) byStatus[task.status] += 1;
   }
-  for (const order of currentOrders) {
-    if (!capturedIds.has(order.id)) {
-      skipped.push({ id: order.id, title: order.title, reason: 'created_after' });
-    }
-  }
-  return { updates, unchanged, skipped };
+  const total = tasks.length;
+  const cancelled = byStatus.cancelled;
+  const approved = byStatus.approved;
+  const counted = total - cancelled;
+  return {
+    total,
+    byStatus,
+    approved,
+    cancelled,
+    open: total - cancelled - approved,
+    awaitingApproval: byStatus['awaiting-approval'],
+    percent: counted > 0 ? Math.round((approved / counted) * 100) : 0,
+  };
+}
+
+/** Available agents first, then by name, so a paused agent cannot be picked by habit. */
+export function sortAgents(agents = []) {
+  return [...agents].sort((left, right) => {
+    const rank = (agent) => (agent.status === 'available' ? 0 : agent.status === 'paused' ? 1 : 2);
+    if (rank(left) !== rank(right)) return rank(left) - rank(right);
+    return String(left.name).localeCompare(String(right.name));
+  });
+}
+
+export function agentStatusLabel(status) {
+  return AGENT_STATUS_LABELS[status] || status;
+}
+
+export function taskStatusLabel(status) {
+  return TASK_STATUS_LABELS[status] || status;
 }
 
 export function filterActivities(activities = [], { workspaceId = null, group = null } = {}) {
