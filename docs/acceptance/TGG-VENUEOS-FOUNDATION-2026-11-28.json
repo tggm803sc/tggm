@@ -106,21 +106,22 @@
     },
     "engineering": {
       "command": "node --test test/engineering*.test.js",
-      "passed": 65,
+      "passed": 67,
       "failed": 0,
-      "previous": 65
+      "note": "Run at 3a99e2a, the commit this record pins; includes the two shared audited-action tests."
     },
     "fullRepository": {
       "command": "npm test",
-      "passed": 1148,
+      "passed": 1165,
       "failed": 0,
-      "previous": 1146
+      "note": "Run at 3a99e2a."
     }
   },
   "productionBuild": {
     "command": "npm run build",
     "ok": true,
-    "seconds": 5.76
+    "seconds": 5.08,
+    "note": "Run at 3a99e2a."
   },
   "diffCheck": {
     "command": "git diff --check",

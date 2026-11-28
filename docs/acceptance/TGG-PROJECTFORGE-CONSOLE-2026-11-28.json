@@ -1,0 +1,101 @@
+{
+  "milestone": "TGG ProjectForge — Console increment",
+  "date": "2026-11-28",
+  "baselineCommit": "9b87521",
+  "codeCommit": "a8bb458",
+  "concept": "A working workspace over the existing ProjectForge API. No second engine, no duplicated generation, storage, validation or audit logic.",
+  "isolation": {
+    "page": "projectforge.html",
+    "uiModules": [
+      "src/projectforge/console.js",
+      "src/projectforge/console-model.js",
+      "src/projectforge/console.css"
+    ],
+    "tests": "test/projectforge-console.test.js",
+    "workspaceModule": "src/projectforge/",
+    "storageKey": "tgg-projectforge:v1",
+    "flowRuntimeModified": false,
+    "existingPagesModified": false,
+    "viteInputAdded": "projectforge: 'projectforge.html'"
+  },
+  "views": [
+    { "id": "dashboard", "capabilities": ["project list", "file and generation counts", "audit record count", "structural check"] },
+    { "id": "new", "capabilities": ["name and description", "deterministic template recommendation", "template override", "reference image listing"] },
+    { "id": "code", "capabilities": ["file explorer", "editor", "live structural check", "save and rebuild", "re-render from template", "read-only command console"] },
+    { "id": "preview", "capabilities": ["inlined static preview", "desktop and mobile widths", "explicit refusal for React projects"] },
+    { "id": "history", "capabilities": ["per-file version list", "mode and receipt per version", "revert as a new version"] },
+    { "id": "export", "capabilities": ["audited export", "export hash", "JSON download"] },
+    { "id": "settings", "capabilities": ["project identity", "owner and role", "audit chain verification", "model registry with honest statuses", "boundaries"] }
+  ],
+  "preview": {
+    "kind": "iframe srcdoc built from stored file contents",
+    "sandbox": "allow-scripts allow-forms",
+    "inlines": ["stylesheet links resolved to project files", "script sources resolved to project files"],
+    "reactPolicy": "refused with a reason; React/JSX needs a bundler and no bundler or execution environment is connected",
+    "isBuild": false,
+    "isRunningServer": false
+  },
+  "commandConsole": {
+    "commands": ["help", "ls", "cat", "history", "validate", "project", "clear"],
+    "source": "stored project files",
+    "startsProcess": false,
+    "installsDependencies": false
+  },
+  "notImplemented": [
+    "language model generation from a description",
+    "dependency installation",
+    "isolated execution and real build",
+    "deployment",
+    "sharing and tester feedback",
+    "integrations, billing and team workspaces"
+  ],
+  "verification": {
+    "focused": {
+      "command": "node --test test/projectforge-console.test.js test/engineering*.test.js test/venueos.test.js test/projectforge.test.js",
+      "passed": 103,
+      "failed": 0
+    },
+    "consoleOnly": {
+      "command": "node --test test/projectforge-console.test.js",
+      "passed": 5,
+      "failed": 0
+    },
+    "fullRepository": {
+      "command": "npm test",
+      "passed": 1170,
+      "failed": 0,
+      "previous": 1165
+    },
+    "build": {
+      "command": "npm run build",
+      "exit": 0,
+      "seconds": 5.69,
+      "newAsset": "dist/assets/projectforge-*.js"
+    },
+    "browser": {
+      "origin": "chat dev-server preview hostname",
+      "page": "/projectforge.html",
+      "observed": [
+        "page rendered the empty-state dashboard with no console errors",
+        "creating a project wrote 4 files with 4 receipts and opened the code workspace",
+        "the description selected react-vite as the suggested template and the recommendation text stated why",
+        "preview inlined styles.css and app.js into a 1623-character sandboxed srcdoc and the frame rendered the project name, summary and Add item button",
+        "saving an edited app.js recorded v2 with generation mode manual and 0 impacted files",
+        "the command console listed app.js v2 and the other files at v1",
+        "history showed v2 manual current and v1 template with a Restore action"
+      ],
+      "notObserved": [
+        "export download",
+        "revert",
+        "dashboard project switch",
+        "mobile viewport layout"
+      ]
+    }
+  },
+  "delivery": {
+    "pushed": false,
+    "deployed": false,
+    "flowPhase2Untouched": true,
+    "recoveryBundle": "created after the evidence commit; see the session report"
+  }
+}

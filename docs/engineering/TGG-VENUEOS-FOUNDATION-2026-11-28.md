@@ -95,9 +95,9 @@ derived reconciliation over the existing log, not a second audit queue.
 
 ```bash
 node --test test/venueos.test.js                       # 16 passed / 0 failed
-node --test test/engineering*.test.js                  # 65 passed / 0 failed
-npm test                                              # 1148 passed / 0 failed
-npm run build                                         # passed in 5.76 s
+node --test test/engineering*.test.js                  # 67 passed / 0 failed
+npm test                                              # 1165 passed / 0 failed
+npm run build                                         # passed in 5.08 s
 git diff --check                                      # clean
 ```
 
