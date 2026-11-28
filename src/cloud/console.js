@@ -107,9 +107,10 @@ function field(label, control, hint = null) {
 
 function table(headers, rows, { empty = 'Nothing here yet.' } = {}) {
   if (!rows.length) return el('p', { class: 'cl-hint', text: empty });
-  return el('table', { class: 'cl-table' },
-    el('thead', {}, el('tr', {}, ...headers.map((header) => el('th', { text: header })))),
-    el('tbody', {}, ...rows));
+  return el('div', { class: 'cl-table-wrap' },
+    el('table', { class: 'cl-table' },
+      el('thead', {}, el('tr', {}, ...headers.map((header) => el('th', { text: header })))),
+      el('tbody', {}, ...rows)));
 }
 
 function money(value) {
