@@ -34,6 +34,7 @@ export default defineConfig({
         identity: 'identity.html',
         forge: 'forge.html',
         engineering: 'engineering.html',
+        projectforge: 'projectforge.html',
       },
     },
   },
