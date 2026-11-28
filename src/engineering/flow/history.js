@@ -156,6 +156,7 @@ export class FlowStore {
     projectId = null,
     actor,
     at = null,
+    persist = true,
   }) {
     if (this.loadError) throw new EngineeringContractError(this.loadError.code, this.loadError.message);
     const workflowId = requiredString(id, 'workflowId');
@@ -192,11 +193,13 @@ export class FlowStore {
       history: [event],
     };
     this.workflows.set(workflowId, record);
-    try {
-      this.persist();
-    } catch (error) {
-      this.workflows.delete(workflowId);
-      throw error;
+    if (persist) {
+      try {
+        this.persist();
+      } catch (error) {
+        this.workflows.delete(workflowId);
+        throw error;
+      }
     }
     return clonePlain(record);
   }

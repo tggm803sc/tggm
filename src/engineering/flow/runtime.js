@@ -25,6 +25,12 @@ export const FLOW_RUNTIME_FORMAT = 'tgg-engineering-flow-runtime';
 export const FLOW_RUNTIME_VERSION = 1;
 export const FLOW_TIMER_KINDS = Object.freeze(['sleep', 'deadline', 'recurring']);
 export const FLOW_SAGA_STATES = Object.freeze(['running', 'compensating', 'compensated', 'partial']);
+export const FLOW_AUDIT_FORMAT = 'tgg-engineering-flow-audit';
+export const FLOW_AUDIT_VERSION = 1;
+
+function emptyAuditOutbox() {
+  return { format: FLOW_AUDIT_FORMAT, version: FLOW_AUDIT_VERSION, entries: [] };
+}
 
 function emptyRuntime() {
   return {
@@ -39,6 +45,7 @@ function emptyRuntime() {
     approvals: {},
     children: {},
     sagas: {},
+    audit: emptyAuditOutbox(),
     events: [],
   };
 }
@@ -67,6 +74,7 @@ export class FlowRuntime {
     leaseMs = 5000,
     heartbeatTimeoutMs = 30000,
     maxEvents = 1000,
+    maxAuditEntries = 2000,
   } = {}) {
     this.store = store || new FlowStore({ storage, now });
     this.engine = engine;
@@ -74,6 +82,9 @@ export class FlowRuntime {
     this.leaseMs = leaseMs;
     this.heartbeatTimeoutMs = heartbeatTimeoutMs;
     this.maxEvents = maxEvents;
+    this.maxAuditEntries = maxAuditEntries;
+    this.audit = audit;
+    this.auditError = null;
     this.security = security || new FlowSecurity({ audit });
     this.observer = new FlowObserver({ now, limit: maxEvents, sinks: observers });
     this.runtimeError = null;
@@ -82,6 +93,7 @@ export class FlowRuntime {
     } else {
       if (!this.store.runtime) this.store.runtime = emptyRuntime();
       this.validateRuntime();
+      if (!this.runtimeError && !this.store.runtime.audit) this.store.runtime.audit = emptyAuditOutbox();
     }
   }
 
@@ -140,6 +152,21 @@ export class FlowRuntime {
         return false;
       }
     }
+    if (runtime.audit != null) {
+      if (!isPlainObject(runtime.audit) || !Array.isArray(runtime.audit.entries)) {
+        this.runtimeError = normalizeRuntimeError('Stored Flow runtime.audit must be an object with an entries array.');
+        return false;
+      }
+      for (const entry of runtime.audit.entries) {
+        if (!isPlainObject(entry)
+          || typeof entry.id !== 'string'
+          || typeof entry.action !== 'string'
+          || typeof entry.outcome !== 'string') {
+          this.runtimeError = normalizeRuntimeError('Stored Flow audit entry is invalid.');
+          return false;
+        }
+      }
+    }
     return true;
   }
 
@@ -185,7 +212,21 @@ export class FlowRuntime {
       actorId: actor?.id || null,
       projectId,
     });
+    this.recordAudit(decision.allowed ? 'flow.permission.allowed' : 'flow.permission.denied', {
+      outcome: decision.allowed ? 'success' : 'denied',
+      actor,
+      projectId,
+      details: {
+        requestedAction: action || null,
+        role: role || null,
+        scopes: [...scopes],
+        reason: decision.reason,
+      },
+    });
     if (!decision.allowed) {
+      // The denied call throws, so its own transaction rolls back. The denial is
+      // the only state this call changed, so it is persisted on its own.
+      this.persistAudit();
       throw new PermissionError({
         role: decision.role,
         action: decision.action || 'unknown action',
@@ -193,6 +234,136 @@ export class FlowRuntime {
       });
     }
     return decision;
+  }
+
+  // ---------------------------------------------------------------------
+  // Engineering audit trail
+  // ---------------------------------------------------------------------
+
+  /**
+   * Queue an authorization or administrative decision for the Engineering
+   * audit log. The entry is written with the Flow document, so a decision and
+   * its audit intent commit or roll back together.
+   */
+  recordAudit(action, { outcome = 'success', actor = null, projectId = null, details = {} } = {}) {
+    this.assertUsable();
+    const outbox = this.store.runtime.audit || (this.store.runtime.audit = emptyAuditOutbox());
+    const entry = {
+      id: makeId('flow-audit'),
+      at: this.timestamp(),
+      action: requiredString(action, 'audit.action'),
+      outcome,
+      actor: actor ? normalizeFlowActor(actor) : null,
+      projectId: projectId || null,
+      details: isPlainObject(details) ? clonePlain(details) : {},
+      status: 'pending',
+      flushedAt: null,
+      auditSequence: null,
+      auditHash: null,
+    };
+    outbox.entries.push(entry);
+    this.trimAudit();
+    this.emit('audit.recorded', { auditId: entry.id, action, outcome, pending: this.pendingAuditCount() });
+    return clonePlain(entry);
+  }
+
+  trimAudit() {
+    const outbox = this.store.runtime.audit;
+    if (!outbox) return;
+    const overflow = outbox.entries.length - this.maxAuditEntries;
+    if (overflow <= 0) return;
+    const flushed = outbox.entries.filter((entry) => entry.status === 'flushed').slice(0, overflow);
+    if (!flushed.length) return;
+    const droppable = new Set(flushed.map((entry) => entry.id));
+    outbox.entries = outbox.entries.filter((entry) => !droppable.has(entry.id));
+  }
+
+  pendingAuditCount() {
+    return (this.store.runtime.audit?.entries || []).filter((entry) => entry.status === 'pending').length;
+  }
+
+  auditEntries({ status = null, limit = null } = {}) {
+    return this.transaction(() => {
+      let entries = this.store.runtime.audit?.entries || [];
+      if (status) entries = entries.filter((entry) => entry.status === status);
+      if (limit != null) entries = entries.slice(-Math.max(0, Number(limit)));
+      return clonePlain(entries);
+    });
+  }
+
+  persistAudit() {
+    try {
+      this.store.persist();
+      this.auditError = null;
+      return true;
+    } catch (error) {
+      this.auditError = error.message;
+      this.emit('audit.persist_failed', { message: error.message });
+      return false;
+    }
+  }
+
+  /**
+   * Flush pending decisions into the Engineering audit log. Entries are durable
+   * in this runtime document before they are flushed, and flushed entries keep
+   * the audit sequence and hash so the two logs can be reconciled.
+   *
+   * This is a local outbox: it is not an exactly-once distributed delivery
+   * guarantee. A flush that fails part-way leaves entries pending, and a
+   * re-flush skips entries the audit log already holds under the same eventId.
+   */
+  async flushAudit({ audit = this.audit, limit = 500 } = {}) {
+    this.assertUsable();
+    const outbox = this.store.runtime.audit;
+    if (!outbox) return { flushed: 0, pending: 0, auditAvailable: Boolean(audit) };
+    const batchSize = Math.max(1, Number(limit) || 500);
+    const pending = outbox.entries.filter((entry) => entry.status === 'pending').slice(0, batchSize);
+    if (!pending.length) return { flushed: 0, pending: 0, auditAvailable: Boolean(audit) };
+    if (!audit || typeof audit.append !== 'function') {
+      throw new EngineeringContractError(
+        'flow_audit_unavailable',
+        'An Engineering audit log is required to flush Flow audit entries.',
+      );
+    }
+    const existing = new Map();
+    if (typeof audit.list === 'function') {
+      for (const record of audit.list({})) {
+        if (record?.eventId) existing.set(record.eventId, record);
+      }
+    }
+    const results = [];
+    for (const entry of pending) {
+      const already = existing.get(entry.id);
+      if (already) {
+        results.push({ id: entry.id, sequence: already.sequence, hash: already.hash });
+        continue;
+      }
+      const record = await audit.append({
+        action: entry.action,
+        outcome: entry.outcome,
+        actor: entry.actor,
+        projectId: entry.projectId,
+        eventId: entry.id,
+        at: Date.parse(entry.at),
+        details: entry.details,
+      });
+      results.push({ id: entry.id, sequence: record.sequence, hash: record.hash });
+    }
+    if (results.length) {
+      this.transaction(() => {
+        const flushedAt = this.timestamp();
+        for (const result of results) {
+          const entry = this.store.runtime.audit.entries.find((item) => item.id === result.id);
+          if (!entry || entry.status === 'flushed') continue;
+          entry.status = 'flushed';
+          entry.flushedAt = flushedAt;
+          entry.auditSequence = result.sequence;
+          entry.auditHash = result.hash;
+        }
+        this.emit('audit.flushed', { count: results.length, pending: this.pendingAuditCount() });
+      });
+    }
+    return { flushed: results.length, pending: this.pendingAuditCount(), auditAvailable: true };
   }
 
   recover() {
@@ -252,19 +423,24 @@ export class FlowRuntime {
         lastHeartbeatAt: this.timestamp(),
       };
       this.store.runtime.workers[workerId] = worker;
+      this.recordAudit('flow.worker.registered', {
+        actor: normalizedActor,
+        projectId,
+        details: { workerId, queues: worker.queues, concurrency: worker.concurrency, role: worker.role },
+      });
       this.emit('worker.registered', { workerId, queues: worker.queues, concurrency: worker.concurrency });
       return clonePlain(worker);
     });
   }
 
   heartbeat(workerId) {
+    const worker = this.worker(workerId);
+    this.require('flow.worker.heartbeat', {
+      role: worker.role,
+      scopes: worker.scopes,
+      actor: worker.actor,
+    });
     return this.transaction(() => {
-      const worker = this.worker(workerId);
-      this.require('flow.worker.heartbeat', {
-        role: worker.role,
-        scopes: worker.scopes,
-        actor: worker.actor,
-      });
       const timestamp = this.now();
       this.expireLeases(timestamp);
       worker.lastHeartbeatAt = toIso(timestamp, 'heartbeat');
@@ -337,13 +513,13 @@ export class FlowRuntime {
   }
 
   claimTask(workerId, { queue = 'default' } = {}) {
+    const worker = this.worker(workerId);
+    this.require('flow.worker.claim', {
+      role: worker.role,
+      scopes: worker.scopes,
+      actor: worker.actor,
+    });
     return this.transaction(() => {
-      const worker = this.worker(workerId);
-      this.require('flow.worker.claim', {
-        role: worker.role,
-        scopes: worker.scopes,
-        actor: worker.actor,
-      });
       const timestamp = this.now();
       this.expireLeases(timestamp);
       this.expireWorkers(timestamp);
@@ -391,13 +567,13 @@ export class FlowRuntime {
   }
 
   heartbeatTask({ workerId, taskId, leaseToken }) {
+    const worker = this.worker(workerId);
+    this.require('flow.worker.claim', {
+      role: worker.role,
+      scopes: worker.scopes,
+      actor: worker.actor,
+    });
     return this.transaction(() => {
-      const worker = this.worker(workerId);
-      this.require('flow.worker.claim', {
-        role: worker.role,
-        scopes: worker.scopes,
-        actor: worker.actor,
-      });
       const { task, lease } = this.requireLease({ workerId, taskId, leaseToken });
       lease.lastHeartbeatAt = this.timestamp();
       lease.expiresAt = toIso(this.now() + this.leaseMs, 'lease.expiresAt');
@@ -408,13 +584,13 @@ export class FlowRuntime {
   }
 
   completeTask({ workerId, taskId, leaseToken, result = null }) {
+    const worker = this.worker(workerId);
+    this.require('flow.worker.claim', {
+      role: worker.role,
+      scopes: worker.scopes,
+      actor: worker.actor,
+    });
     return this.transaction(() => {
-      const worker = this.worker(workerId);
-      this.require('flow.worker.claim', {
-        role: worker.role,
-        scopes: worker.scopes,
-        actor: worker.actor,
-      });
       const { task, lease } = this.requireLease({ workerId, taskId, leaseToken });
       task.status = 'completed';
       task.updatedAt = this.timestamp();
@@ -432,13 +608,13 @@ export class FlowRuntime {
   }
 
   failTask({ workerId, taskId, leaseToken, error = null }) {
+    const worker = this.worker(workerId);
+    this.require('flow.worker.claim', {
+      role: worker.role,
+      scopes: worker.scopes,
+      actor: worker.actor,
+    });
     return this.transaction(() => {
-      const worker = this.worker(workerId);
-      this.require('flow.worker.claim', {
-        role: worker.role,
-        scopes: worker.scopes,
-        actor: worker.actor,
-      });
       const { task, lease } = this.requireLease({ workerId, taskId, leaseToken });
       const failure = {
         code: typeof error?.code === 'string' ? error.code : 'activity_failed',
@@ -481,16 +657,20 @@ export class FlowRuntime {
   }
 
   shutdownWorker(workerId) {
+    const worker = this.worker(workerId);
+    this.require('flow.worker.shutdown', {
+      role: worker.role,
+      scopes: worker.scopes,
+      actor: worker.actor,
+    });
     return this.transaction(() => {
-      const worker = this.worker(workerId);
-      this.require('flow.worker.shutdown', {
-        role: worker.role,
-        scopes: worker.scopes,
-        actor: worker.actor,
-      });
       worker.status = 'offline';
       worker.lastHeartbeatAt = this.timestamp();
       const released = this.releaseWorkerLeases(workerId, 'worker_shutdown');
+      this.recordAudit('flow.worker.shutdown', {
+        actor: worker.actor,
+        details: { workerId, released },
+      });
       this.emit('worker.shutdown', { workerId, released });
       return { worker: clonePlain(worker), released };
     });
@@ -911,6 +1091,17 @@ export class FlowRuntime {
         decision,
         reason,
       });
+      this.recordAudit(decision === 'approved' ? 'flow.approval.granted' : 'flow.approval.rejected', {
+        actor,
+        details: {
+          approvalId,
+          workflowId: approval.workflowId,
+          name: approval.name,
+          decision,
+          reason,
+          expiresAt: approval.expiresAt,
+        },
+      });
       this.emit(`approval.${decision}`, { approvalId, workflowId: approval.workflowId, reason });
       return clonePlain(approval);
     });
@@ -937,6 +1128,14 @@ export class FlowRuntime {
       decision: 'expired',
       reason: 'expired',
     });
+    this.recordAudit('flow.approval.expired', {
+      details: {
+        approvalId: approval.id,
+        workflowId: approval.workflowId,
+        name: approval.name,
+        expiresAt: approval.expiresAt,
+      },
+    });
     this.emit('approval.expired', { approvalId: approval.id, workflowId: approval.workflowId });
   }
 
@@ -946,6 +1145,7 @@ export class FlowRuntime {
       const view = this.replay(workflowId);
       if (view.isTerminal) return view;
       if (view.state !== 'PAUSED') this.append(workflowId, 'WorkflowPaused', {});
+      this.recordAudit('flow.workflow.paused', { actor, details: { workflowId } });
       this.emit('workflow.paused', { workflowId });
       return this.replay(workflowId);
     });
@@ -957,6 +1157,7 @@ export class FlowRuntime {
       const view = this.replay(workflowId);
       if (view.state !== 'PAUSED') return view;
       this.append(workflowId, 'WorkflowResumed', {});
+      this.recordAudit('flow.workflow.resumed', { actor, details: { workflowId } });
       this.emit('workflow.resumed', { workflowId });
       return this.replay(workflowId);
     });
@@ -982,6 +1183,7 @@ export class FlowRuntime {
       }
       if (view.state !== 'CANCEL_REQUESTED') this.append(workflowId, 'CancellationRequested', {});
       this.append(workflowId, 'WorkflowCancelled', {});
+      this.recordAudit('flow.workflow.cancelled', { actor, details: { workflowId } });
       this.emit('workflow.cancelled', { workflowId });
       return this.replay(workflowId);
     });
@@ -1012,20 +1214,30 @@ export class FlowRuntime {
   } = {}) {
     this.require('flow.workflow.modify', { role, actor });
     if (!this.engine) throw new EngineeringContractError('flow_engine_unavailable', 'A Flow engine is required for child workflows.');
+    if (this.engine.store !== this.store) {
+      throw new EngineeringContractError(
+        'flow_store_mismatch',
+        'Child workflows need an engine and runtime that share one FlowStore so creation and the parent relationship commit atomically.',
+      );
+    }
     const parent = this.store.get(parentWorkflowId);
     if (!parent) throw new EngineeringContractError('workflow_not_found', `Parent workflow ${parentWorkflowId} does not exist.`);
     if (replayWorkflow(parent.history).isTerminal) {
       throw new EngineeringContractError('parent_terminal', `Parent workflow ${parentWorkflowId} is terminal.`);
     }
     const childId = childWorkflowId || makeId('flow-child');
-    const child = await this.engine.start({
-      id: childId,
-      type,
-      version,
-      input,
-      actor,
-    });
-    this.transaction(() => {
+    // One local transaction: the child record, the parent relationship and the
+    // parent history event are written by a single persist, so a storage
+    // failure cannot leave a child workflow without its parent link.
+    return this.transaction(() => {
+      const child = this.engine.createWorkflow({
+        id: childId,
+        type,
+        version,
+        input,
+        actor,
+        persist: false,
+      });
       this.store.runtime.children[childId] = {
         id: childId,
         parentWorkflowId,
@@ -1038,9 +1250,13 @@ export class FlowRuntime {
         type,
         version,
       });
+      this.recordAudit('flow.child.started', {
+        actor,
+        details: { parentWorkflowId, childWorkflowId: childId, type, version },
+      });
       this.emit('child.started', { parentWorkflowId, childWorkflowId: childId, type });
+      return { relationship: clonePlain(this.store.runtime.children[childId]), child };
     });
-    return { relationship: this.store.runtime.children[childId], child };
   }
 
   finishChildWorkflow({
@@ -1065,6 +1281,10 @@ export class FlowRuntime {
       relation.completedAt = this.timestamp();
       if (status === 'completed') {
         this.append(parentWorkflowId, 'ChildWorkflowCompleted', { childWorkflowId });
+        this.recordAudit('flow.child.completed', {
+          actor,
+          details: { parentWorkflowId, childWorkflowId },
+        });
         this.emit('child.completed', { parentWorkflowId, childWorkflowId });
       } else {
         relation.error = error ? clonePlain(error) : { code: 'child_failed', message: 'Child workflow failed.' };
@@ -1075,6 +1295,11 @@ export class FlowRuntime {
         this.append(parentWorkflowId, 'WorkflowFailed', {
           childWorkflowId,
           error: relation.error,
+        });
+        this.recordAudit('flow.child.failed', {
+          outcome: 'failure',
+          actor,
+          details: { parentWorkflowId, childWorkflowId, error: relation.error },
         });
         this.emit('child.failed', { parentWorkflowId, childWorkflowId, error: relation.error });
       }
@@ -1214,6 +1439,19 @@ export class FlowRuntime {
     const failed = saga.steps.filter((step) => step.forwardStatus === 'completed' && step.compensationStatus !== 'compensated');
     saga.status = failed.length ? 'partial' : 'compensated';
     saga.completedAt = this.timestamp();
+    this.recordAudit('flow.saga.finished', {
+      outcome: failed.length ? 'partial' : 'success',
+      actor,
+      details: {
+        sagaId,
+        workflowId: saga.workflowId,
+        status: saga.status,
+        compensatedSteps: saga.steps
+          .filter((step) => step.forwardStatus === 'completed' && step.compensationStatus === 'compensated')
+          .map((step) => step.stepId),
+        uncompensatedSteps: failed.map((step) => step.stepId),
+      },
+    });
     this.emit('saga.finished', { sagaId, status: saga.status, uncompensated: failed.length });
     this.save();
     return this.sagaReport(saga);

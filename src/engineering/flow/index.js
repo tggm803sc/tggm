@@ -31,6 +31,8 @@ export {
 } from './security.js';
 export { FlowObserver, createPulseAdapter, createSentinelAdapter } from './observability.js';
 export {
+  FLOW_AUDIT_FORMAT,
+  FLOW_AUDIT_VERSION,
   FLOW_RUNTIME_FORMAT,
   FLOW_RUNTIME_VERSION,
   FLOW_SAGA_STATES,

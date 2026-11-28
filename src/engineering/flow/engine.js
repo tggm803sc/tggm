@@ -96,7 +96,12 @@ export class EngineeringFlowEngine {
     return this.store.list().map((workflow) => replayWorkflow(workflow.history));
   }
 
-  async start({
+  /**
+   * Create a workflow record synchronously. `persist: false` lets a caller fold
+   * creation into its own store transaction, which is how parent/child creation
+   * stays atomic.
+   */
+  createWorkflow({
     id = null,
     type,
     version = 1,
@@ -104,6 +109,7 @@ export class EngineeringFlowEngine {
     actor = null,
     projectId = null,
     at = null,
+    persist = true,
   } = {}) {
     const definition = this.getDefinition(requiredString(type, 'type'), version);
     if (!definition) {
@@ -121,8 +127,13 @@ export class EngineeringFlowEngine {
       projectId,
       actor: normalizeFlowActor(actor),
       at,
+      persist,
     });
     return replayWorkflow(record.history);
+  }
+
+  async start(options = {}) {
+    return this.createWorkflow(options);
   }
 
   async run(workflowId, { maxExecutions = 100 } = {}) {
