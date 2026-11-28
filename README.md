@@ -15,7 +15,7 @@ npm install
 npm run dev          # http://localhost:5173
 npm run build        # production bundle in dist/
 npm run preview      # serve the production build at http://localhost:3000
-npm test             # 1099 regression checks across the studios, Forge, Engineering contracts and Pulse, agency, registry, consent, identity library and TGG World
+npm test             # 1102 regression checks across the studios, Forge, Engineering contracts and Pulse, agency, registry, consent, identity library and TGG World
 ```
 
 Requirements: a modern browser with WebGL 2. Camera, microphone and WebM recording support vary by browser. No backend is required.
@@ -80,7 +80,7 @@ A new direct page, `engineering.html`, adds the first local control plane and Pu
 
 The control plane shows adapter health from actual reads, the shared project registry with native IDs and revisions, audit verification, the local owner's explicit unauthenticated admin role, and unavailable Sentinel/Quality/repository/CI adapter slots. Pulse shows project filters, an activity trend, signal mix, an evidence stream and an inspector with source event IDs, adapter provenance and payloads. Global account/billing audit rows are skipped rather than attached to a guessed project.
 
-This phase is activity intelligence, not threat detection. There are no runtime process/network sensors, AI proxy, anomaly engine, incident claims or response actions. Existing Forge and Creative Universe pages remain untouched. After review hardening and Pulse audit recovery, focused Engineering tests are **32 pass / 0 fail**; the full suite is **1099 pass / 0 fail**; `npm run build` completed in **5.79 s**. See `docs/engineering/TGG-ENGINEERING-PHASE-B-PULSE-2026-11-28.md` and the [Phase B review note](docs/engineering/TGG-ENGINEERING-PHASE-B-REVIEW-2026-11-28.md).
+This phase is activity intelligence, not threat detection. There are no runtime process/network sensors, AI proxy, anomaly engine, incident claims or response actions. Existing Forge and Creative Universe pages remain untouched. After review hardening and Pulse audit recovery, focused Engineering tests are **35 pass / 0 fail**; the full suite is **1102 pass / 0 fail**; `npm run build` completed in **5.32 s**. See `docs/engineering/TGG-ENGINEERING-PHASE-B-PULSE-2026-11-28.md` and the [Phase B review note](docs/engineering/TGG-ENGINEERING-PHASE-B-REVIEW-2026-11-28.md).
 
 ## TGG World Character Identity 2.0 (first increment)
 
