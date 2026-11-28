@@ -2,8 +2,9 @@
   "milestone": "TGG VenueOS — foundation",
   "date": "2026-11-28",
   "baselineCommit": "885da33",
-  "codeCommit": "a6f206c267a20b3b5f96a71649817a7a1f30468c",
+  "codeCommit": "8a727dbcc0fc65b00cf78012cf902dc7c016de3d",
   "failureAuditCommit": "a6f206c267a20b3b5f96a71649817a7a1f30468c",
+  "auditWrapperCommit": "8a727dbcc0fc65b00cf78012cf902dc7c016de3d",
   "trimCommit": "b54a95cb5ef90ac549471ebf3f7e151f6a2e2f16",
   "supersededCodeCommit": "56115d8e3838a0c3835b5b1600fefac8cec1373a",
   "namespace": "engineering.venueos",
@@ -62,6 +63,7 @@
       "acceptedAction": "one record, the venueos.* domain action, with the permission allow carried in details.policy",
       "deniedAction": "one permission.denied record; no domain write and no event",
       "failureBeforeDomainRecord": "one record for the attempted action, outcome failure, with the permission allow in details.policy and the error code in details.code; no event is written",
+      "wrapper": "one writeAudit helper serves denial, failure and domain records (8a727db, behaviour unchanged)",
       "idleDuplicate": "no audit record and no domain event",
       "reconciliation": "reconcileAudit() appends only events with no record under the same eventId",
       "secondQueueCreated": false

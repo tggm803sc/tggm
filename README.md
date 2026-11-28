@@ -88,6 +88,12 @@ This phase is activity intelligence, not threat detection. There are no runtime 
 
 It is a domain foundation, not a venue console: there is no page or navigation entry, no ticket sales, payments, external ticketing or hosted identity, and no Flow workflow was added — the completed Flow runtime and its audit-delivery gate are untouched at `885da33`. Focused tests are **16 pass / 0 fail**, the Engineering suite is **65 pass / 0 fail**, the full suite is **1148 pass / 0 fail**, and `npm run build` completed in **5.76 s**. See `docs/engineering/TGG-VENUEOS-FOUNDATION-2026-11-28.md` and the acceptance record `docs/acceptance/TGG-VENUEOS-FOUNDATION-2026-11-28.json`.
 
+## TGG ProjectForge data foundation (2026-11-28)
+
+`src/projectforge/` is the first ProjectForge increment: an additive Engineering product under `engineering.projectforge`. It stores projects, file version history and one generation receipt per version in a revisioned local document (`tgg-projectforge:v1`); rebuilds exactly one file at a time and reports its dependency impact without rewriting dependents; restores an earlier version as a new version; validates JSON strictly and scripts/CSS structurally; and exports portable JSON containing the real source files and an export hash.
+
+Generation is honest by construction. The only working generator is the deterministic TGG template engine (`static-site`, `react-vite`), whose receipts record `generationMode: 'template'` with `model`, `provider` and `usage` all `null`. The model registry lists `tgg-local-endpoint` and `google-ai-studio` as **unavailable** with the reason, and requesting one fails with `model_unavailable` rather than falling back. There is no console or route, no AI code generation, no build/test execution and no ZIP export, and the Flow runtime is untouched. Focused tests are **15 pass / 0 fail** (31 with VenueOS), the Engineering suite is **65 pass / 0 fail**, the full suite is **1163 pass / 0 fail**, and `npm run build` completed in **6.86 s**. See `docs/engineering/TGG-PROJECTFORGE-FOUNDATION-2026-11-28.md` and the acceptance record `docs/acceptance/TGG-PROJECTFORGE-FOUNDATION-2026-11-28.json`.
+
 ## TGG World Character Identity 2.0 (first increment)
 
 The player can now select a real body from `src/world/game/identity-library.js`, not just a single default:
