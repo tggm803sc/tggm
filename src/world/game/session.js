@@ -727,6 +727,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     // so the first frame already agrees with the forecast.
     refreshWeather();
     engine.applyHour?.(cityHour);
+    syncStreetLife();
     const framing = defaultFraming(sceneId);
     orbitYaw = framing.yaw;
     orbitPitch = framing.pitch;
@@ -795,6 +796,16 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     syncPhone();
   }
 
+  /** Keep the pavement in step with the clock, the weather and the profile. */
+  function syncStreetLife() {
+    sceneInfo?.setStreetLife?.({
+      hour: cityHour,
+      day: cityDay,
+      weather: weatherFxEnabled ? weather : { ...weather, rain: 0 },
+      quality: engine.profile,
+    });
+  }
+
   /** Build one scene and attach it with its traffic, without touching mission state. */
   function attachScene(sceneId) {
     currentSceneId = sceneId;
@@ -808,6 +819,10 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       sceneInfo = buildDistrict({
         settings: engine.settings,
         events: districtEvents(save, { day: cityDay, hour: cityHour }),
+        hour: cityHour,
+        day: cityDay,
+        weather: weatherFxEnabled ? weather : { ...weather, rain: 0 },
+        quality: engine.profile,
       });
       // Authored cast: licensed skinned glTF figures walking each venue frontage,
       // with the procedural rig as their middle-distance LOD.
@@ -3369,6 +3384,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     if (lightingAccumulator >= 0.5) {
       lightingAccumulator = 0;
       engine.applyHour?.(cityHour);
+      syncStreetLife();
       refreshWeather({ announce: true });
     }
     if (run?.status === 'active') missionElapsed += delta;
@@ -3580,11 +3596,13 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       cityHour = hour;
       lightingAccumulator = 0;
       const applied = engine.applyHour?.(hour) || engine.applyTimeOfDay?.(mode);
+      syncStreetLife();
       refreshWeather();
       hud.showToast(`City clock ${String(Math.floor(hour)).padStart(2, '0')}:${hour % 1 ? '30' : '00'} · ${applied?.label || 'Night'}.`, 2.6);
     },
     setWeatherFx(enabled) {
       weatherFxEnabled = !!enabled;
+      syncStreetLife();
       refreshWeather();
       weatherFx.update({ rain: 0, enabled: weatherFxEnabled, profile: engine.profile });
       hud.showToast(weatherFxEnabled ? 'Weather effects on.' : 'Weather effects off.', 2.6);
@@ -3840,6 +3858,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       cityHour = ((Number(hour) % 24) + 24) % 24;
       lightingAccumulator = 0;
       engine.applyHour?.(cityHour);
+      syncStreetLife();
       refreshWeather({ announce: true });
       return cityHour;
     },

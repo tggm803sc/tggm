@@ -35,8 +35,8 @@ const CAREER = {
   world: { story: { decisions: {}, flags: {} } },
 };
 
-test('the beat-driven catalogue ships thirty-seven implemented missions', () => {
-  assert.equal(DAY4_MISSION_IDS.length, 37);
+test('the beat-driven catalogue ships thirty-nine implemented missions', () => {
+  assert.equal(DAY4_MISSION_IDS.length, 39);
   DAY4_MISSIONS.forEach((day4) => {
     const mission = missionById(day4.id);
     assert.ok(mission, `${day4.id} exists in the story catalogue`);

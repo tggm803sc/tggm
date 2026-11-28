@@ -63,7 +63,11 @@ test('4.4 is registered last with four implemented scenes and a real chain', () 
   assert.equal(ACT4_LONG_STRAIGHT_CHAPTER.title, 'The Long Straight');
   assert.deepEqual(ACT4_LONG_STRAIGHT_CHAPTER.missionIds, LONG_STRAIGHT_IDS);
   assert.deepEqual(ACT4_CHAPTERS.map((chapter) => chapter.id), ['ch-a4-01', 'ch-a4-02', 'ch-a4-03', 'ch-a4-04', 'ch-a4-05']);
-  assert.equal(CHAPTERS.at(-1).id, 'ch-a4-05');
+  // Act 4.5 still closes Act 4: the next chapter is the only thing after it.
+  assert.equal(
+    CHAPTERS.findIndex((chapter) => chapter.id === 'ch-a4-05'),
+    CHAPTERS.length - 2,
+  );
   assert.equal(ACT4_CHAPTERS.at(-2).id, 'ch-a4-04', '4.4 still sits before the Act 4.5 close');
   assert.equal(CHAPTERS.reduce((total, chapter) => total + chapter.missionIds.length, 0), MISSIONS.length);
 

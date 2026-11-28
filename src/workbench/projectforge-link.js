@@ -1,15 +1,16 @@
 /**
  * Workbench → ProjectForge link.
  *
- * This module reads ProjectForge's own durable store to answer three questions
- * the Workbench could previously only guess at: does a referenced project
- * exist, what files and receipts does it hold, and does it still validate.
+ * Answers three questions the Workbench could previously only guess at: does a
+ * referenced project exist, what files and receipts does it hold, and does it
+ * still validate.
  *
- * It is read-only. Nothing here generates, rebuilds, reverts or writes
- * ProjectForge state, and a resolved link is not evidence that anything ran:
- * generation, selective rebuild and revert stay ProjectForge's own audited
- * actions in its Console. A Workbench build or test claim still needs a real
- * runtime, which this slice does not have.
+ * Every read goes through ProjectForgeStore's public methods (`listProjects`,
+ * `getProject`, `listFiles`, `listReceipts`, `validateProject`); nothing here
+ * touches the store's internal document. It is read-only: no generation,
+ * rebuild, revert or write, and a resolved link is not evidence that anything
+ * ran. A Workbench build or test claim still needs a real runtime, which this
+ * slice does not have.
  */
 import { PROJECTFORGE_STORAGE_KEY } from '../projectforge/contracts.js';
 import { ProjectForgeStore } from '../projectforge/store.js';
@@ -24,22 +25,16 @@ export const PROJECTFORGE_LINK_SOURCE = Object.freeze({
 export const PROJECTFORGE_LINK_NOTE = 'Read from the local ProjectForge store in this browser. '
   + 'No remote service, no generation and no build is involved.';
 
-function openStore({ storage = null, now = Date.now } = {}) {
-  return new ProjectForgeStore({ storage, now });
+/** Newest first, so the latest generation is the one a reader sees. */
+function newestFirst(records) {
+  return [...records].sort((left, right) => (
+    String(right.createdAt || '').localeCompare(String(left.createdAt || ''))
+  ));
 }
 
-/** Receipts for one project, newest first. */
-function receiptsFor(store, projectId) {
-  const receipts = Array.isArray(store.state?.receipts) ? store.state.receipts : [];
-  return receipts
-    .filter((receipt) => receipt.projectId === projectId)
-    .slice()
-    .sort((left, right) => String(right.createdAt || '').localeCompare(String(left.createdAt || '')));
-}
-
-function projectSummary(store, project) {
+function summaryOf(store, project) {
   const files = store.listFiles(project.id);
-  const receipts = receiptsFor(store, project.id);
+  const receipts = newestFirst(store.listReceipts(project.id));
   const latest = receipts[0] || null;
   return {
     id: project.id,
@@ -50,18 +45,18 @@ function projectSummary(store, project) {
     updatedAt: project.updatedAt,
     fileCount: files.length,
     receiptCount: receipts.length,
-    lastGenerationMode: latest ? latest.generationMode : null,
-    lastReceiptAt: latest ? latest.createdAt : null,
+    lastGenerationMode: latest?.generationMode ?? null,
+    lastReceiptAt: latest?.createdAt ?? null,
     lastValidationOk: latest ? Boolean(latest.validation?.ok) : null,
   };
 }
 
 /**
- * Every project ProjectForge holds, newest first. `available` is false when the
- * ProjectForge document cannot be read; the reason is carried, never hidden.
+ * Every project ProjectForge holds, most recently updated first. `available` is
+ * false when the document cannot be read; the reason is carried, never hidden.
  */
 export function projectForgeCatalog({ storage = null, now = Date.now } = {}) {
-  const store = openStore({ storage, now });
+  const store = new ProjectForgeStore({ storage, now });
   if (store.loadError) {
     return {
       available: false,
@@ -72,7 +67,7 @@ export function projectForgeCatalog({ storage = null, now = Date.now } = {}) {
     };
   }
   const projects = store.listProjects()
-    .map((project) => projectSummary(store, project))
+    .map((project) => summaryOf(store, project))
     .sort((left, right) => String(right.updatedAt || '').localeCompare(String(left.updatedAt || '')));
   return {
     available: true,
@@ -84,12 +79,12 @@ export function projectForgeCatalog({ storage = null, now = Date.now } = {}) {
 }
 
 /**
- * files, receipts and current structural validation for one project. A missing
+ * Files, receipts and current structural validation for one project. A missing
  * project returns `project: null` rather than throwing, so the caller can show
  * a broken link instead of failing to render the board.
  */
 export function projectForgeEvidence({ storage = null, now = Date.now, projectId = null } = {}) {
-  const store = openStore({ storage, now });
+  const store = new ProjectForgeStore({ storage, now });
   const empty = {
     available: !store.loadError,
     loadError: store.loadError ? { ...store.loadError } : null,
@@ -105,14 +100,14 @@ export function projectForgeEvidence({ storage = null, now = Date.now, projectId
   const project = store.getProject(projectId);
   if (!project) return empty;
 
-  const receipts = receiptsFor(store, project.id);
+  const receipts = newestFirst(store.listReceipts(project.id));
   const byId = new Map(receipts.map((receipt) => [receipt.id, receipt]));
   const files = store.listFiles(project.id).map((file) => {
-    const current = file.versions[file.versions.length - 1];
-    const receipt = byId.get(current.receiptId) || null;
+    const current = file.versions[file.versions.length - 1] || null;
+    const receipt = current ? byId.get(current.receiptId) || null : null;
     return {
       path: file.path,
-      version: current.version,
+      version: current ? current.version : 0,
       versions: file.versions.length,
       contentHash: receipt ? receipt.contentHash : null,
       generationMode: receipt ? receipt.generationMode : null,
@@ -128,8 +123,7 @@ export function projectForgeEvidence({ storage = null, now = Date.now, projectId
   }
 
   return {
-    available: true,
-    loadError: null,
+    ...empty,
     project,
     receiptCount: receipts.length,
     receipts: receipts.slice(0, 20).map((receipt) => ({
@@ -144,7 +138,6 @@ export function projectForgeEvidence({ storage = null, now = Date.now, projectId
     })),
     files,
     validation,
-    source: PROJECTFORGE_LINK_SOURCE,
   };
 }
 

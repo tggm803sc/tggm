@@ -8,6 +8,13 @@
 import { missionById } from './data/story.js';
 
 export const MISSION_EVENTS = {
+  // Chapter 5 street missions (src/world/street-missions.js).
+  'sl-reach-block': 'enter-vehicle',
+  'sl-hear-block': 'arrive-pickup',
+  'sl-walk-block': 'route-complete',
+  'sl-setup-market': 'enter-vehicle',
+  'sl-vendor-terms': 'arrive-pickup',
+  'sl-close-market': 'route-complete',
   'meet-tariq': 'dialogue-complete',
   'reach-van': 'enter-vehicle',
   'drive-cargo': 'arrive-pickup',

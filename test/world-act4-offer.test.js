@@ -104,7 +104,11 @@ test('4.5 closes Act 4 with five implemented scenes and a real chain', () => {
     'ch-a4-04',
     'ch-a4-05',
   ]);
-  assert.equal(CHAPTERS.at(-1).id, 'ch-a4-05');
+  // Act 4.5 still closes Act 4: the next chapter is the only thing after it.
+  assert.equal(
+    CHAPTERS.findIndex((chapter) => chapter.id === 'ch-a4-05'),
+    CHAPTERS.length - 2,
+  );
   assert.equal(CHAPTERS.reduce((total, chapter) => total + chapter.missionIds.length, 0), MISSIONS.length);
   assert.equal(MISSIONS.filter((mission) => mission.chapterId === 'ch-a4-05').length, 5);
 

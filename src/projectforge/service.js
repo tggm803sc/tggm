@@ -423,6 +423,7 @@ export class ProjectForgeWorkspace {
         language: languageOf(file.path),
       };
     });
+    const counts = this.store.snapshot();
     return {
       source: PROJECTFORGE_SOURCE,
       projects,
@@ -430,8 +431,8 @@ export class ProjectForgeWorkspace {
       engineeringProjects: this.registry.list().filter((project) => (
         !projectId || project.native.sourceProjectId === projectId
       )),
-      counts: this.store.snapshot(),
-      generationCount: this.store.state.receipts.length,
+      counts,
+      generationCount: counts.generationCount,
       auditCount: this.audit.list().length,
       eventCount: this.eventLog.query({ typePrefix: 'projectforge.' }).length,
       storageError: this.store.loadError,

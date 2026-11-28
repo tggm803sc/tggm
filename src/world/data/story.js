@@ -5,6 +5,7 @@
  * begins only after the cargo is delivered.
  */
 import { ACT4_CHAPTERS, ACT4_STORY_MISSIONS } from '../act4-missions.js';
+import { STREET_LIFE_CHAPTER, STREET_LIFE_STORY_MISSIONS } from '../street-missions.js';
 
 export const CHAPTERS = [
   {
@@ -41,6 +42,7 @@ export const CHAPTERS = [
     status: 'in-production',
   },
   ...ACT4_CHAPTERS,
+  STREET_LIFE_CHAPTER,
 ];
 
 const OBJECTIVE = (id, label, type, detail = '') => ({ id, label, type, detail });
@@ -405,6 +407,7 @@ export const MISSIONS = [
     },
   },
   ...ACT4_STORY_MISSIONS,
+  ...STREET_LIFE_STORY_MISSIONS,
 ];
 
 /**

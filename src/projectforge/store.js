@@ -224,6 +224,14 @@ export class ProjectForgeStore {
     return receipt ? clonePlain(receipt) : null;
   }
 
+  /** Generation receipts for one project (or every receipt), oldest first. */
+  listReceipts(projectId = null) {
+    const receipts = projectId
+      ? this.state.receipts.filter((receipt) => receipt.projectId === projectId)
+      : this.state.receipts;
+    return clonePlain(receipts);
+  }
+
   /** Append a validated version of a file, creating the record on first write. */
   writeFile({ projectId, path, content, receipt, at = null }) {
     this.assertUsable();

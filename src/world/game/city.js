@@ -12,6 +12,8 @@ import { buildCrownExterior } from './crown-venue.js';
 import { buildStudioRow2026 } from './street-2026.js';
 import { createCrowd } from './crowd-figures.js';
 import { planEventDressing } from './district-events.js';
+import { streetLifeAt } from '../street-life.js';
+import { buildStreetLifeLayer } from './street-life-layer.js';
 import {
   buildFacadeBatches,
   buildShopfrontBatch,
@@ -1124,7 +1126,14 @@ function steamPlumes(points) {
   });
 }
 
-export function buildDistrict({ settings = { propDensity: 1 }, events = [] } = {}) {
+export function buildDistrict({
+  settings = { propDensity: 1 },
+  events = [],
+  hour = 22,
+  day = 1,
+  weather = null,
+  quality = 'pc',
+} = {}) {
   const root = new THREE.Group();
   root.name = 'scene-district';
   const density = settings.propDensity ?? 1;
@@ -1520,6 +1529,27 @@ export function buildDistrict({ settings = { propDensity: 1 }, events = [] } = {
   }
   setEvents(events);
 
+  // Street life: who is on the pavement at this hour, in this weather, at this
+  // profile's budget. Rebuilt only when the hour, weather or profile changes.
+  const streetLife = buildStreetLifeLayer({
+    parent: root,
+    plan: streetLifeAt({ hour, day, weather, quality }),
+    withPracticals,
+  });
+  function setStreetLife({
+    hour: nextHour = hour,
+    day: nextDay = day,
+    weather: nextWeather = weather,
+    quality: nextQuality = quality,
+  } = {}) {
+    hour = nextHour;
+    day = nextDay;
+    weather = nextWeather;
+    quality = nextQuality;
+    // Rebuilt only when the signature changes, so a 2 Hz clock tick is cheap.
+    return streetLife.setPlan(streetLifeAt({ hour, day, weather, quality }));
+  }
+
   return {
     root,
     colliders: [...districtColliders(), ...studioStreet.colliders],
@@ -1542,6 +1572,8 @@ export function buildDistrict({ settings = { propDensity: 1 }, events = [] } = {
     },
     map: buildDistrictMap(),
     setEvents,
+    setStreetLife,
+    streetLife,
     animate,
   };
 }

@@ -53,7 +53,12 @@ test('Act 4 chapter 4.1 is registered after Act 3 with four playable missions', 
   assert.ok(chapter, 'chapter 4.1 exists');
   assert.equal(chapter.number, '4.1');
   assert.deepEqual(chapter.missionIds, ACT4_IDS);
-  assert.equal(CHAPTERS.at(-1).id, 'ch-a4-05', 'Act 4.5 closes Act 4');
+  const act4ChapterIds = new Set(ACT4_CHAPTERS.map((entry) => entry.id));
+  assert.equal(
+    CHAPTERS.filter((entry) => act4ChapterIds.has(entry.id)).at(-1).id,
+    'ch-a4-05',
+    'Act 4.5 closes Act 4',
+  );
   assert.equal(CHAPTERS.reduce((total, entry) => total + entry.missionIds.length, 0), MISSIONS.length);
 
   ACT4_STORY_MISSIONS.filter((definition) => definition.chapterId === 'ch-a4-01').forEach((definition, index) => {

@@ -150,3 +150,25 @@ and the boundaries refuse rather than pretend.
 | Outstanding defects | none known in the delivered platform; the gaps are the unbuilt workstreams above |
 | Next milestone | return to TGG World content and Graphics Studio rendering |
 | Recommended next batch | one TGG World slice (playable content plus visual/atmosphere pass) with its own acceptance record, keeping the frozen Flow and platform files untouched |
+
+## Freeze notice (2026-11-28)
+
+**Status: FOUNDATION PARTIAL — PRESERVED AND FROZEN.**
+
+The development cycle closed at `1e19ca9`. No further platform cycles are spent
+manufacturing infrastructure this environment cannot run. The preserved systems
+are Workbench Slices 1–3, the ProjectForge link, the Skills Library, the Tool
+Adapter Registry, agent and task governance, checkpoints and audit.
+
+| Deferred feature | Activation requirement |
+| --- | --- |
+| GitHub Centre | server-side GitHub authorization and a secure proxy |
+| Build Studio | an approved command-execution host |
+| DevSpaces | a real Linux container host |
+| Autonomous agent execution | DevSpaces runtime and approved tool adapters |
+| TGG AI Labs / FDE multi-user delivery | runtime, identity and customer isolation |
+
+Existing refusal behaviour is unchanged: no connection or execution is
+simulated, and no empty navigation item or placeholder screen was added. The
+next development work is TGG World and TGG Graphics Studio; Workbench reopens
+only for a critical defect in the game development workflow.
