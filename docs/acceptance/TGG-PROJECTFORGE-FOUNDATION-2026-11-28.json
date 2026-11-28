@@ -2,7 +2,9 @@
   "milestone": "TGG ProjectForge — data foundation",
   "date": "2026-11-28",
   "baselineCommit": "2d41958",
-  "codeCommit": "9a158e8fef0810e4a3083c236864232fcafc055c",
+  "codeCommit": "3a99e2a868cd92ef33b1731140b7fb32642ba3b0",
+  "foundationCommit": "9a158e8fef0810e4a3083c236864232fcafc055c",
+  "sharedAuditCommit": "3a99e2a868cd92ef33b1731140b7fb32642ba3b0",
   "namespace": "engineering.projectforge",
   "isolation": {
     "module": "src/projectforge/",
@@ -15,7 +17,8 @@
       "PERMISSION_ACTIONS gains projectforge.edit/export"
     ],
     "flowRuntimeModified": false,
-    "existingProductsModified": false
+    "existingProductsModified": false,
+    "sharedAuditRunner": "src/engineering/audited-action.js, used by both VenueOS and ProjectForge"
   },
   "generation": {
     "templates": [
@@ -86,7 +89,7 @@
     "contains": "project, real file contents, versions, receipt ids, export hash",
     "archive": "JSON, not ZIP",
     "secretPathsRejectedAtWrite": true,
-    "secretPathsFilteredAtExport": true
+    "exportFiltersSecrets": false
   },
   "engineeringIntegration": {
     "eventTypes": [
@@ -144,20 +147,21 @@
     },
     "engineering": {
       "command": "node --test test/engineering*.test.js",
-      "passed": 65,
-      "failed": 0
+      "passed": 67,
+      "failed": 0,
+      "previous": 65
     },
     "fullRepository": {
       "command": "npm test",
-      "passed": 1163,
+      "passed": 1165,
       "failed": 0,
-      "previous": 1148
+      "previous": 1163
     }
   },
   "productionBuild": {
     "command": "npm run build",
     "ok": true,
-    "seconds": 6.86
+    "seconds": 5.08
   },
   "diffCheck": {
     "command": "git diff --check",

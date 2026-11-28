@@ -2,7 +2,7 @@
 
 **Date:** 2026-11-28
 **Baseline:** `885da33` (Flow Phase 2 audit-delivery gate closed)
-**Code commit:** `8a727db` (audit-write consolidation; supersedes `a6f206c`, `b54a95c` and `56115d8`)
+**Code commit:** `3a99e2a` (shared audit runner; supersedes `8a727db`, `a6f206c`, `b54a95c`, `56115d8`)
 **Status:** local domain foundation. No existing product, page or Flow module was modified.
 
 ## What this adds
@@ -125,7 +125,9 @@ bookings, plus `snapshot()`, `verifyAudit()` and `reconcileAudit()`.
 
 A later review (`8a727db`) collapsed the three audit writes — denial, failure
 and domain — into one `writeAudit` helper at the point where the decision is
-made. Record counts and outcomes are unchanged; the 16 focused tests still pass.
+made. A follow-up (`3a99e2a`) moved that helper and the denial/failure runner
+into `src/engineering/audited-action.js`, shared with ProjectForge. Record
+counts and outcomes are unchanged; the 16 focused tests still pass.
 
 ## Not implemented
 

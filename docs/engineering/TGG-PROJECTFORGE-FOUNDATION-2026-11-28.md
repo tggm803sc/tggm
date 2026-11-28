@@ -2,7 +2,7 @@
 
 **Date:** 2026-11-28
 **Baseline:** `2d41958` (VenueOS foundation closed)
-**Code commit:** `9a158e8`
+**Code commit:** `3a99e2a` (shared audit runner; foundation at `9a158e8`)
 **Status:** local data foundation. No UI, no Flow workflow and no existing product was modified.
 
 ## What this adds
@@ -93,16 +93,16 @@ rebuild.
 `exportProject` returns portable JSON (`tgg-projectforge-export`, version 1)
 with the project, every file's current content, versions, receipt IDs and an
 export hash, plus an audit record. Credential-shaped paths (`.env`, `.env.*`,
-`*.pem`, `*.key`, `id_rsa`, …) cannot be written in the first place, and are
-filtered again at export with an `excluded` list.
+`*.pem`, `*.key`, `id_rsa`, …) cannot be written in the first place, so there is
+nothing secret in the store for an export to filter.
 
 ## Verification
 
 ```bash
 node --test test/venueos.test.js test/projectforge.test.js   # 31 passed / 0 failed
-node --test test/engineering*.test.js                        # 65 passed / 0 failed
-npm test                                                     # 1163 passed / 0 failed
-npm run build                                                # passed in 6.86 s
+node --test test/engineering*.test.js                        # 67 passed / 0 failed
+npm test                                                     # 1165 passed / 0 failed
+npm run build                                                # passed in 5.08 s
 git diff --check                                             # clean
 ```
 
@@ -112,6 +112,23 @@ siblings, syntax-error detection and correction, deterministic template
 regeneration, revert history, unavailable-model failure auditing, export
 contents and hash, viewer denial, generation idempotency, storage rollback,
 corrupt workspace safety, audit reconciliation and namespace registration.
+
+## Shared audit runner (`3a99e2a`)
+
+VenueOS and ProjectForge had identical copies of the denial, failure and
+audit-write logic. They now share `src/engineering/audited-action.js`:
+
+- `runAuditedAction` authorises, writes one denial and throws, or runs the step
+  and writes one failure record before rethrowing.
+- `createAuditWriter` is the single audit write path; a failed write is reported
+  through the product's `auditError` and never retried or queued.
+- `auditPolicy` and `auditFailure` build the `details` block once.
+
+The per-product fallback failure code is unified as `action_failed`; coded
+errors such as `venueos_storage_failed`, `event_capacity_exceeded` and
+`model_unavailable` are unchanged. Two unreachable branches were removed with
+the refactor: the export-time secret filter (nothing secret can be stored) and
+the revert duplicate branch (revert always allocates a fresh generation id).
 
 ## Not implemented
 
