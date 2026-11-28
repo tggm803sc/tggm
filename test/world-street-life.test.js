@@ -41,6 +41,47 @@ test('every street hotspot resolves to a landmark and stands on the pavement', (
   }
 });
 
+test('no actor or prop is placed inside a building at any hour or profile', () => {
+  let actors = 0;
+  let props = 0;
+  for (let hour = 0; hour < 24; hour += 0.5) {
+    for (const quality of ['pc', 'mobile']) {
+      for (const rain of [0, 1]) {
+        const plan = streetLifeAt({ hour, quality, weather: { rain } });
+        for (const actor of plan.actors) {
+          actors += 1;
+          assert.equal(
+            pointInCollider(actor, colliders),
+            false,
+            `${actor.id} is inside a collider at ${hour}h/${quality}/rain ${rain}`,
+          );
+        }
+        for (const prop of plan.props) {
+          props += 1;
+          assert.equal(
+            pointInCollider(prop, colliders),
+            false,
+            `${prop.id} is inside a collider at ${hour}h/${quality}/rain ${rain}`,
+          );
+        }
+      }
+    }
+  }
+  assert.ok(actors > 1000, `only sampled ${actors} actor placements`);
+  assert.ok(props > 1000, `only sampled ${props} prop placements`);
+});
+
+test('a worker’s own prop stands with the worker, not stacked on one tile', () => {
+  const plan = streetLifeAt({ hour: 22, weather: { rain: 0 } });
+  const carts = plan.props.filter((prop) => prop.kind === 'cart');
+  assert.ok(carts.length >= 2, 'expected more than one vendor cart at night');
+  assert.notEqual(`${carts[0].x},${carts[0].z}`, `${carts[1].x},${carts[1].z}`);
+  for (const cart of carts) {
+    const owner = plan.actors.find((actor) => actor.role === 'vendor' && actor.x === cart.x && actor.z === cart.z);
+    assert.ok(owner, `${cart.id} does not stand with its vendor`);
+  }
+});
+
 test('shifts wrap midnight and the street changes with the hour', () => {
   assert.equal(roleOnShift(STREET_ROLES.vendor, 22), true);
   assert.equal(roleOnShift(STREET_ROLES.vendor, 9), false);

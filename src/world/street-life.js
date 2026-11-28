@@ -111,7 +111,7 @@ export const STREET_HOTSPOTS = [
       { role: 'taxi', count: 1, offset: 4.0 },
     ],
     fittings: [
-      { kind: 'bollard', offset: 3.9, along: -5.2 },
+      { kind: 'bollard', offset: 3.9, along: -3.4 },
       { kind: 'bollard', offset: 3.9, along: 5.2 },
       { kind: 'sign', offset: 3.6, along: 1.4, lit: true },
     ],
@@ -337,7 +337,10 @@ export function streetLifeAt({
   const hotspots = streetHotspots();
 
   const actors = [];
-  const props = [];
+  // Worker-owned props come first: a cart or an amp is what makes a corner
+  // readable, and it must survive the profile budget ahead of a spare bollard.
+  const roleProps = [];
+  const fittings = [];
   const practicals = [];
 
   hotspots.forEach((hotspot) => {
@@ -352,7 +355,7 @@ export function streetLifeAt({
     }
     (hotspot.fittings || []).forEach((fitting, index) => {
       const point = pavementPoint(hotspot, fitting);
-      props.push({
+      fittings.push({
         id: `${hotspot.id}-${fitting.kind}-${index}`,
         kind: fitting.kind,
         hotspotId: hotspot.id,
@@ -392,22 +395,22 @@ export function streetLifeAt({
   actors.forEach((actor) => {
     const role = STREET_ROLES[actor.role];
     if (!role?.prop || role.prop === 'none') return;
-    const hotspot = byHotspot.get(actor.hotspotId);
-    if (!hotspot) return;
-    const point = pavementPoint(hotspot, { offset: 3.1, along: 0.9 });
-    props.push({
+    if (!byHotspot.has(actor.hotspotId)) return;
+    // The worker's own furniture stands where the worker stands, so it is as
+    // safe as the actor and never stacks every cart on one pavement tile.
+    roleProps.push({
       id: `prop:${actor.id}`,
       kind: role.prop,
       hotspotId: actor.hotspotId,
-      x: point.x,
-      z: point.z,
-      rotationY: point.heading,
+      x: actor.x,
+      z: actor.z,
+      rotationY: actor.heading,
       lit: Boolean(role.propLit) && night,
     });
   });
 
   const cappedActors = actors.slice(0, budget.actors);
-  const cappedProps = props.slice(0, budget.props);
+  const cappedProps = [...roleProps, ...fittings].slice(0, budget.props);
   const cappedPracticals = practicals.slice(0, budget.practicals);
 
   return {

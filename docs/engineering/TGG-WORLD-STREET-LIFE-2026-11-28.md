@@ -128,3 +128,65 @@ profile, touch controls, street figures on the pavement).
 This document, `docs/acceptance/TGG-WORLD-STREET-LIFE-2026-11-28.json` and the
 source changes are committed together; the bundle hash is recorded in the final
 hand-off. Nothing was pushed, deployed or provisioned.
+
+## 7. Follow-up — collider sweep and the Chapter 5 playthrough
+
+### What the audit found
+
+Sweeping 192 plans (24 hours at half-hour steps, both profiles, dry and rain)
+gave 1,956 actor and 3,950 prop placements. Exactly one was inside a collider:
+the `neon-forecourt` bollard authored at `along -5.2` stood 0.6 m inside the Neon
+Room's collision margin. It is now at `-3.4`. The same sweep now reports **0
+violations** and is a test.
+
+Two related defects were fixed while in there:
+
+- every worker-owned prop was placed at one fixed pavement tile, stacking all
+  carts, amps and stands in the same spot; props now stand where their worker
+  stands;
+- worker props were appended after static fittings, so the prop budget cut the
+  cart before a spare bollard. Role props are now ordered first.
+
+### A dead first objective, found by playing it
+
+`m5-01-block-walk`/`sl-reach-block` used `point: 'van'`, but the district's
+van-mount branch was hardcoded to the Flats mission's `reach-flats` objective.
+Block Walk could never leave its first beat. The district now mounts the van for
+**any** street beat whose point is `van`.
+
+### Debug-only mission entry
+
+`start(id, { bypassAvailability })` skips the lock and nothing else; the mission
+still runs the real scene load, beats, decisions, rewards and save path.
+`window.__TGG_WORLD__.debugStartMission` is attached only when
+`location.hash === '#debug'`. Verified in the browser: `#debug` → `function`,
+plain `world.html` → `undefined`.
+
+### Both missions played end to end (browser, mobile touch layout, 440×880)
+
+| Step | Observed |
+| --- | --- |
+| 5.1 start | `scene-district`, objective `sl-reach-block`, all three objectives listed, prompt “The cargo van is on the Studio Row curb” |
+| Touch ACT at the van | mode `vehicle`, objective `sl-hear-block`, toast “Objective: Hear what the corner lost” |
+| Arrive Neon Room forecourt | Nia dialogue, two lines, three-way branch |
+| Choose “Get the block to split the cost” | decision `paid: true`, flag `block-organised`, reputation 6 → 16, xp 110 |
+| Market gate | 3/3 objectives ticked, **MISSION COMPLETE**, `$0 / +6 rep / +220 xp`, reputation 22 |
+| 5.2 start | objective `sl-setup-market`; ACT at the van → `sl-vendor-terms` |
+| Marisol dialogue | chose “Run it independent”: +$600, +8 rep, +120 xp, flag `market-independent` |
+| Gate | **MISSION COMPLETE**, `$600 / +8 rep / +260 xp`, rows include “Chapter 5 complete” and “Decision · Run it independent” |
+| Totals | cash 1,350 → 2,550, reputation 22 → 38, xp 330 → 710 |
+| Reload | `tgg-world:saves:v1` v1, both missions in `missionsCompleted`, both flags, both decisions, totals intact |
+| Console | no application errors or rejected mission events |
+
+The completion card's hidden prompt button (`w-prompt hidden`) was checked and is
+correctly invisible, not a stale-input bug.
+
+### What this playthrough does not prove
+
+- Driving used the vehicle-placement QA hook (`debugSetVan`) instead of holding
+  steer keys for a full route; the arrival triggers, dialogue and beats were the
+  real ones.
+- Branch choices were real UI clicks, but only one option per mission was played;
+  the other four options are covered by the structural tests, not by play.
+- Mobile was the cloud browser's touch layout, not a physical handset.
+- Replay and relaunch were not exercised.

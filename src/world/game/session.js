@@ -1995,7 +1995,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       ambientNpcTalk();
       return;
     }
-    if (beat.objectiveId === 'reach-flats') {
+    // Any street beat that asks for the van mounts it, not just the Flats run.
+    if (beat.point === 'van' || beat.objectiveId === 'reach-flats') {
       if (mode === 'vehicle') {
         dispatch({ type: 'enter-vehicle' });
         return;
@@ -3491,7 +3492,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
 
   // ------------------------------------------------------------------ api ---
 
-  function start(missionId, { venueId = null, focus = null } = {}) {
+  function start(missionId, { venueId = null, focus = null, bypassAvailability = false } = {}) {
     // A mission can start from the phone mid-conversation (usually the previous
     // mission's intro). Drop that conversation and any completion card before
     // the scene swap, or they stay on screen and keep input blocked.
@@ -3504,15 +3505,20 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     if (missionId && missionId !== 'free-roam' && !venueId) {
       // Availability only. The Gate 9 handoff is the player's answer to
       // Tariq's call (Act 1.5.3), never a side effect of pressing Play.
-      const started = startMission(save, missionId, MISSIONS);
-      if (!started.ok) {
-        hud.showToast?.(started.reason || 'That mission is locked.', 3);
-        syncPhone();
-        return { blocked: true, reason: started.reason };
-      }
-      if (needsGate9Call(missionId)) {
-        openGate9Call(missionId);
-        return { pending: 'gate9-call' };
+      // `bypassAvailability` exists only for the #debug acceptance hook: it
+      // skips the lock, nothing else, so the mission still runs through the
+      // real load, beats, decisions and completion path.
+      if (!bypassAvailability) {
+        const started = startMission(save, missionId, MISSIONS);
+        if (!started.ok) {
+          hud.showToast?.(started.reason || 'That mission is locked.', 3);
+          syncPhone();
+          return { blocked: true, reason: started.reason };
+        }
+        if (needsGate9Call(missionId)) {
+          openGate9Call(missionId);
+          return { pending: 'gate9-call' };
+        }
       }
       const persisted = callbacks.onMissionStart?.({ missionId, save });
       if (persisted) {

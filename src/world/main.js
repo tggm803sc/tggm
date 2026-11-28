@@ -242,7 +242,8 @@ function startGame(missionId, options = {}) {
   // Defence in depth: the menu and phone already hide locked missions, but a
   // direct startGame call must not bypass the same rule.
   const requestedMission = MISSIONS.find((entry) => entry.id === missionId) || null;
-  if (requestedMission) {
+  // `bypassAvailability` is only ever passed by the #debug acceptance hook.
+  if (requestedMission && !options.bypassAvailability) {
     const access = missionAvailable(RUNTIME.save, requestedMission, MISSIONS);
     if (!access.available) {
       showMenu();
@@ -794,6 +795,15 @@ function startGame(missionId, options = {}) {
     get ai() {
       return { provider: app.ai.provider, model: app.ai.model, baseUrl: app.ai.baseUrl, proxyUrl: app.ai.proxyUrl, keySet: !!app.ai.apiKey };
     },
+    // Acceptance hook, present only on a #debug URL. It skips mission locks so
+    // a late chapter can be played without a finished Act 4; everything else
+    // (scene, beats, decisions, rewards, save) is the normal path.
+    ...(location.hash === '#debug' ? {
+      debugStartMission: (id) => {
+        startGame(id, { bypassAvailability: true });
+        return id;
+      },
+    } : {}),
   };
 }
 
