@@ -4,8 +4,10 @@
  * No DOM, no storage: board grouping, progress, checkpoint preview and time
  * labels are computed here so they can be tested without a browser.
  */
+import { ADAPTER_CONNECTION_LABELS, ADAPTER_STATUS_LABELS } from './adapters.js';
 import {
   AGENT_STATUS_LABELS,
+  SKILL_STATUS_LABELS,
   TASK_STATUSES,
   TASK_STATUS_LABELS,
   WORK_ORDER_PRIORITY_RANK,
@@ -142,6 +144,68 @@ export function agentStatusLabel(status) {
 
 export function taskStatusLabel(status) {
   return TASK_STATUS_LABELS[status] || status;
+}
+
+const SKILL_STATUS_RANK = Object.freeze({ active: 0, validated: 1, draft: 2, deprecated: 3, archived: 4 });
+
+/** Active skills first, then by name, so a usable skill is never buried. */
+export function sortSkills(skills = []) {
+  return [...skills].sort((left, right) => {
+    const rank = (skill) => SKILL_STATUS_RANK[skill.status] ?? 5;
+    if (rank(left) !== rank(right)) return rank(left) - rank(right);
+    return String(left.name).localeCompare(String(right.name));
+  });
+}
+
+export function skillStatusLabel(status) {
+  return SKILL_STATUS_LABELS[status] || status;
+}
+
+/** Every stored version, newest first, with the label the page shows. */
+export function skillVersions(skill) {
+  if (!skill || !Array.isArray(skill.versions)) return [];
+  return [...skill.versions]
+    .sort((left, right) => right.number - left.number)
+    .map((version) => ({
+      ...version,
+      label: `v${version.number}${version.number === skill.currentVersion ? ' · current' : ''}`,
+    }));
+}
+
+export function adapterConnectionLabel(state) {
+  return ADAPTER_CONNECTION_LABELS[state] || state;
+}
+
+export function adapterStatusLabel(status) {
+  return ADAPTER_STATUS_LABELS[status] || status;
+}
+
+/** Only an enabled adapter that passed its own health check is usable. */
+export function adapterUsable(adapter) {
+  return Boolean(adapter) && adapter.status === 'enabled' && adapter.connectionState === 'tested';
+}
+
+export function adapterStateTone(adapter) {
+  if (!adapter) return 'muted';
+  if (adapter.status === 'retired') return 'muted';
+  if (adapter.status === 'disabled') return 'amber';
+  if (adapter.connectionState === 'tested') return 'mint';
+  if (adapter.connectionState === 'unavailable') return 'red';
+  if (adapter.connectionState === 'configured') return 'amber';
+  return 'muted';
+}
+
+/** Join an agent's pins to the skills they name, for display only. */
+export function pinnedSkills(agent, skills = []) {
+  const byId = new Map(skills.map((skill) => [skill.id, skill]));
+  return (agent?.skills || []).map((pin) => {
+    const skill = byId.get(pin.skillId) || null;
+    return {
+      ...pin,
+      name: skill ? skill.name : 'Removed skill',
+      status: skill ? skill.status : null,
+    };
+  });
 }
 
 export function filterActivities(activities = [], { workspaceId = null, group = null } = {}) {

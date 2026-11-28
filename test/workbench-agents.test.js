@@ -32,24 +32,26 @@ function storedDocument(storage) {
   return JSON.parse(storage.getItem(WORKBENCH_STORAGE_KEY));
 }
 
-test('a slice-1 document migrates on load and is written back as version 2', async () => {
+test('a slice-1 document migrates on load and is written back as version 3', async () => {
   const storage = new EngineeringMemoryStorage();
   const first = new WorkbenchStore({ storage, now: clock() });
   const { workspace } = first.createWorkspace({ name: 'Older document', defaultBranch: 'release/old' });
   first.createWorkOrder({ workspaceId: workspace.id, title: 'Carried forward' });
 
   const legacy = storedDocument(storage);
-  assert.equal(legacy.version, 2);
-  // Rebuild the exact shape slice 1 wrote: no agents, no tasks, version 1.
+  assert.equal(legacy.version, 3);
+  // Rebuild the exact shape slice 1 wrote: no agents, tasks, skills or adapters.
   delete legacy.agents;
   delete legacy.tasks;
+  delete legacy.skills;
+  delete legacy.adapters;
   legacy.version = 1;
   storage.setItem(WORKBENCH_STORAGE_KEY, JSON.stringify(legacy));
 
   const migrated = new WorkbenchWorkspace({ storage, now: clock() });
   const snap = migrated.snapshot();
   assert.equal(snap.loadError, null);
-  assert.equal(snap.storeVersion, 2);
+  assert.equal(snap.storeVersion, 3);
   assert.equal(snap.migratedFrom, 1);
   assert.equal(snap.workspaceCount, 1);
   assert.equal(snap.workOrderCount, 1);
@@ -60,8 +62,10 @@ test('a slice-1 document migrates on load and is written back as version 2', asy
 
   await migrated.createTask({ workspaceId: workspace.id, title: 'First task on the new shape' });
   const rewritten = storedDocument(storage);
-  assert.equal(rewritten.version, 2);
+  assert.equal(rewritten.version, 3);
   assert.deepEqual(rewritten.agents, []);
+  assert.deepEqual(rewritten.skills, []);
+  assert.deepEqual(rewritten.adapters, []);
   assert.equal(rewritten.tasks.length, 1);
   assert.equal(rewritten.workspaces[0].defaultBranch, 'release/old');
 });
@@ -371,13 +375,15 @@ test('an export carries agents and tasks and still verifies itself', async () =>
   const { agent } = await service.registerAgent({ workspaceId: workspace.id, name: 'Exported agent' });
   await service.createTask({ workspaceId: workspace.id, title: 'Exported task', agentId: agent.id });
   const exported = await service.exportWorkspace({ workspaceId: workspace.id });
-  assert.equal(exported.version, 2);
-  assert.equal(exported.payload.version, 2);
+  assert.equal(exported.version, 3);
+  assert.equal(exported.payload.version, 3);
   assert.deepEqual(exported.payload.counts, {
     workOrders: 0,
     checkpoints: 0,
     agents: 1,
     tasks: 1,
+    skills: 0,
+    adapters: 0,
     activities: 3,
   });
   assert.equal(exported.payload.agents[0].name, 'Exported agent');

@@ -4,6 +4,7 @@
  * Additive Engineering product: importing this module never constructs or
  * modifies the Flow runtime, the ProjectForge engine or any existing product.
  */
+export * from './adapters.js';
 export * from './contracts.js';
 export * from './execution.js';
 export { WorkbenchStore } from './store.js';

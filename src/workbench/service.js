@@ -208,6 +208,170 @@ export class WorkbenchWorkspace {
     });
   }
 
+  /* ----------------------------------------------------------------------- */
+  /* Skills                                                                  */
+  /* ----------------------------------------------------------------------- */
+
+  async createSkill(input = {}) {
+    return this.authorizedStep('workbench.skills.manage', input.workspaceId || null, async (decision) => {
+      const result = this.store.createSkill({ actor: this.actor, ...input });
+      await this.recordAction('skill.created', result.skill.workspaceId, decision, {
+        skillId: result.skill.id,
+        version: result.skill.currentVersion,
+        capabilities: result.skill.versions[0].capabilities,
+      });
+      return result;
+    });
+  }
+
+  async versionSkill(input = {}) {
+    return this.authorizedStep('workbench.skills.manage', input.workspaceId || null, async (decision) => {
+      const result = this.store.versionSkill({ actor: this.actor, ...input });
+      await this.recordAction('skill.versioned', result.skill.workspaceId, decision, {
+        skillId: result.skill.id,
+        version: result.skill.currentVersion,
+      });
+      return result;
+    });
+  }
+
+  async rollbackSkill(input = {}) {
+    return this.authorizedStep('workbench.skills.manage', input.workspaceId || null, async (decision) => {
+      const result = this.store.rollbackSkill({ actor: this.actor, ...input });
+      await this.recordAction('skill.rolled-back', result.skill.workspaceId, decision, {
+        skillId: result.skill.id,
+        version: result.skill.currentVersion,
+        restoredFrom: input.version,
+      });
+      return result;
+    });
+  }
+
+  /** Validation and activation are review acts: an operator may author a skill, not publish it. */
+  async validateSkill({ workspaceId, skillId } = {}) {
+    return this.authorizedStep('workbench.skills.publish', workspaceId || null, async (decision) => {
+      const result = this.store.validateSkill({ workspaceId, skillId, actor: this.actor });
+      await this.recordAction('skill.validated', workspaceId, decision, {
+        skillId,
+        version: result.skill.currentVersion,
+      });
+      return result;
+    });
+  }
+
+  async setSkillStatus({ workspaceId, skillId, status } = {}) {
+    return this.authorizedStep('workbench.skills.publish', workspaceId || null, async (decision) => {
+      const result = this.store.setSkillStatus({ workspaceId, skillId, status, actor: this.actor });
+      const kind = status === 'active' ? 'skill.activated' : status === 'deprecated' ? 'skill.deprecated' : 'skill.archived';
+      await this.recordAction(kind, workspaceId, decision, {
+        skillId,
+        to: status,
+        version: result.skill.currentVersion,
+      });
+      return result;
+    });
+  }
+
+  async pinSkill({ workspaceId, agentId, skillId, version = null } = {}) {
+    return this.authorizedStep('workbench.skills.manage', workspaceId || null, async (decision) => {
+      const result = this.store.pinSkill({ workspaceId, agentId, skillId, version, actor: this.actor });
+      const pin = result.agent.skills.find((item) => item.skillId === skillId);
+      await this.recordAction('agent.skill-pinned', workspaceId, decision, {
+        agentId,
+        skillId,
+        version: pin ? pin.version : null,
+      });
+      return result;
+    });
+  }
+
+  async unpinSkill({ workspaceId, agentId, skillId } = {}) {
+    return this.authorizedStep('workbench.skills.manage', workspaceId || null, async (decision) => {
+      const result = this.store.unpinSkill({ workspaceId, agentId, skillId, actor: this.actor });
+      await this.recordAction('agent.skill-unpinned', workspaceId, decision, { agentId, skillId });
+      return result;
+    });
+  }
+
+  async setAgentAdapterAllowList({ workspaceId, agentId, adapterIds = [] } = {}) {
+    return this.authorizedStep('workbench.manage', workspaceId || null, async (decision) => {
+      const result = this.store.setAgentAdapterAllowList({
+        workspaceId,
+        agentId,
+        adapterIds,
+        actor: this.actor,
+      });
+      await this.recordAction('agent.adapters-set', workspaceId, decision, {
+        agentId,
+        adapterIds: result.agent.allowedAdapterIds,
+      });
+      return result;
+    });
+  }
+
+  /* ----------------------------------------------------------------------- */
+  /* Tool adapters                                                           */
+  /* ----------------------------------------------------------------------- */
+
+  async registerAdapter({ workspaceId, catalogId, credentialReference = null } = {}) {
+    return this.authorizedStep('workbench.adapters.manage', workspaceId || null, async (decision) => {
+      const result = this.store.registerAdapter({
+        workspaceId,
+        catalogId,
+        credentialReference,
+        actor: this.actor,
+      });
+      await this.recordAction('adapter.registered', workspaceId, decision, {
+        adapterId: result.adapter.id,
+        catalogId: result.adapter.catalogId,
+        connectionState: result.adapter.connectionState,
+      });
+      return result;
+    });
+  }
+
+  async configureAdapter({ workspaceId, adapterId, credentialReference } = {}) {
+    return this.authorizedStep('workbench.adapters.manage', workspaceId || null, async (decision) => {
+      const result = this.store.configureAdapter({
+        workspaceId,
+        adapterId,
+        credentialReference,
+        actor: this.actor,
+      });
+      await this.recordAction('adapter.configured', workspaceId, decision, {
+        adapterId,
+        connectionState: result.adapter.connectionState,
+      });
+      return result;
+    });
+  }
+
+  /**
+   * The health check is the real probe. A negative result is recorded honestly and
+   * returned; it is a completed test that answered "unavailable", not a failure
+   * of the request.
+   */
+  async testAdapter({ workspaceId, adapterId } = {}) {
+    return this.authorizedStep('workbench.adapters.manage', workspaceId || null, async (decision) => {
+      const result = await this.store.testAdapter({ workspaceId, adapterId, actor: this.actor });
+      await this.recordAction('adapter.tested', workspaceId, decision, {
+        adapterId,
+        healthy: result.result.ok,
+        code: result.result.code,
+        connectionState: result.adapter.connectionState,
+      });
+      return result;
+    });
+  }
+
+  async setAdapterStatus({ workspaceId, adapterId, status } = {}) {
+    return this.authorizedStep('workbench.adapters.manage', workspaceId || null, async (decision) => {
+      const result = this.store.setAdapterStatus({ workspaceId, adapterId, status, actor: this.actor });
+      await this.recordAction('adapter.status-changed', workspaceId, decision, { adapterId, to: status });
+      return result;
+    });
+  }
+
   /**
    * The execution boundary. There is no runtime adapter in this build, so this
    * refuses, the store is untouched, and the refusal lands on the audit chain as

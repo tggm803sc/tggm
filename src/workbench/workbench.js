@@ -15,24 +15,36 @@
 import './workbench.css';
 import {
   WorkbenchWorkspace,
+  ADAPTER_APPROVAL_LABELS,
+  ADAPTER_CATALOG,
+  ADAPTER_STATUS_LABELS,
   AGENT_STATUSES,
   TASK_STATUS_LABELS,
   WORKBENCH_LIMITS,
   WORKBENCH_STORAGE_KEY,
   WORK_ORDER_PRIORITIES,
   WORK_ORDER_STATUS_LABELS,
+  allowedAdapterStatuses,
   allowedStatuses,
   verifyCheckpoint,
   workOrderCount,
 } from './index.js';
 import {
+  adapterConnectionLabel,
+  adapterStateTone,
+  adapterStatusLabel,
+  adapterUsable,
   agentStatusLabel,
   checkpointDiff,
   filterActivities,
   formatWhen,
   groupWorkOrders,
+  pinnedSkills,
   shortId,
+  skillStatusLabel,
+  skillVersions,
   sortAgents,
+  sortSkills,
   sortWorkspaces,
   taskProgress,
   taskStatusLabel,
@@ -55,12 +67,23 @@ const state = {
   confirmReset: false,
   blockDraft: null,
   taskCancel: null,
+  skillVersion: null,
+  adapterConfig: null,
+  pin: {},
   form: {
     workspace: { name: '', summary: '', mission: '', defaultBranch: 'main', projectForgeProjectId: '' },
     workOrder: { title: '', brief: '', priority: 'normal', projectForgeProjectId: '' },
     checkpoint: { label: '', note: '' },
-    agent: { name: '', role: 'general', adapterId: 'not-connected', capabilities: '' },
+    agent: {
+      name: '',
+      role: 'general',
+      adapterId: 'not-connected',
+      capabilities: '',
+      allowedAdapterIds: '',
+    },
     task: { title: '', brief: '', workOrderId: '', agentId: '' },
+    skill: { name: '', description: '', instructions: '', capabilities: '', requiredPermissions: '' },
+    adapter: { catalogId: '', credentialReference: '' },
   },
 };
 
@@ -69,6 +92,8 @@ const VIEWS = [
   { id: 'spaces', glyph: '▤', label: 'Workspaces', note: 'project center' },
   { id: 'orders', glyph: '☰', label: 'Work orders', note: 'validated board' },
   { id: 'agents', glyph: '⌬', label: 'Agent Studio', note: 'agents and tasks' },
+  { id: 'skills', glyph: '✦', label: 'Skills library', note: 'versions and pins' },
+  { id: 'adapters', glyph: '⇄', label: 'Tool adapters', note: 'declared interfaces' },
   { id: 'activity', glyph: '≡', label: 'Activity', note: 'history' },
   { id: 'checkpoints', glyph: '◷', label: 'Checkpoints', note: 'capture and restore' },
   { id: 'settings', glyph: '⚙', label: 'Settings', note: 'storage and audit' },
@@ -374,6 +399,8 @@ function commandView(snap) {
   const allOrders = orders();
   const progress = workOrderProgress(allOrders);
   const allSpaces = spaces();
+  const allSkills = workbench.store.listSkills();
+  const allAdapters = workbench.store.listAdapters();
   const active = allSpaces.filter((item) => item.status === 'active');
   const attention = allOrders
     .filter((order) => order.status === 'blocked' || order.status === 'review')
@@ -383,7 +410,7 @@ function commandView(snap) {
 
   return el('div', { class: 'wb-stack' },
     el('header', { class: 'wb-page-head' },
-      el('span', { class: 'wb-kicker', text: 'PROGRAM SLICE · WORKBENCH 02' }),
+      el('span', { class: 'wb-kicker', text: 'PROGRAM SLICE · WORKBENCH 03' }),
       el('h1', { text: 'Command Center' }),
       el('p', { text: 'The work that is planned, what is blocked, and what changed. Planning records only — this slice executes nothing.' }),
     ),
@@ -394,6 +421,8 @@ function commandView(snap) {
       metric('IN REVIEW', progress.inReview, 'awaiting a decision'),
       metric('DONE', `${progress.percent}%`, `${progress.done} finished`),
       metric('CHECKPOINTS', checkpointCount, `${snap.activityCount} activity records`),
+      metric('SKILLS', allSkills.length, `${allSkills.filter((skill) => skill.status === 'active').length} active`),
+      metric('TOOL ADAPTERS', allAdapters.length, `${allAdapters.filter(adapterUsable).length} usable`),
     ),
     el('div', { class: 'wb-grid two' },
       panel({
@@ -440,12 +469,15 @@ function boundaryPanel() {
       el('ul', {},
         el('li', { text: 'Workspace records, work-order board with validated status moves, checkpoints with digest and forward-only restore, activity history, local persistence, JSON export and the shared Engineering audit chain.' }),
         el('li', { text: 'Agent Studio: agent identity records, task assignment, a task lifecycle, reviewer-only approval, cancellation with a reason, and the execution adapter boundary.' }),
+        el('li', { text: 'Skills Library: versioned skill definitions with validation, reviewer activation, rollback as a new version, and pins that refuse a capability the agent does not declare.' }),
+        el('li', { text: 'Tool adapter registry: declarations for ProjectForge, DevSpaces, GitHub, local execution and build services, each with a health probe that records what it actually found.' }),
       ),
     ),
     el('div', {},
       el('b', { text: 'Not in this slice' }),
       el('ul', {},
-        el('li', { text: 'No execution, provisioning, isolated runtime, DevSpaces, model call, GitHub call, Skills Library or remote sync. Those are separate workstreams and need their own evidence.' }),
+        el('li', { text: 'No execution, provisioning, isolated runtime, DevSpaces, model call, GitHub call or remote sync. Those are separate workstreams and need their own evidence.' }),
+        el('li', { text: 'No tool adapter is connected: every adapter reports unavailable until its host bridge exists, and a passing probe would still not enable execution.' }),
         el('li', { text: 'A task status is a record you set. No runtime moves it and no agent acts without one.' }),
         el('li', { text: 'No sign-in: the local owner is an unauthenticated bootstrap identity for one browser profile.' }),
       ),
@@ -605,6 +637,7 @@ function ordersView() {
         chip(current.status, current.status === 'active' ? 'mint' : 'muted'),
         button('Checkpoint now', { variant: 'ghost', onClick: () => { state.view = 'checkpoints'; render(); } }),
         button('Agent Studio', { variant: 'ghost', onClick: () => { state.view = 'agents'; render(); } }),
+        button('Skills', { variant: 'ghost', onClick: () => { state.view = 'skills'; render(); } }),
       ),
     ),
     panel({ kicker: 'PROGRESS', title: `${progress.done} of ${progress.total - progress.cancelled} completed`, note: `${progress.blocked} blocked · ${progress.inReview} in review · ${progress.cancelled} cancelled` },
@@ -807,6 +840,7 @@ function agentsView() {
   const tasks = workbench.store.listTasks(current.id).slice().reverse();
   const progress = taskProgress(tasks);
   const workOrderList = orders(current.id);
+  const skillList = workbench.store.listSkills(current.id);
   const agentForm = state.form.agent;
   const taskForm = state.form.task;
 
@@ -820,8 +854,9 @@ function agentsView() {
         role: agentForm.role,
         adapterId: agentForm.adapterId,
         capabilities: agentForm.capabilities.split(',').map((item) => item.trim()).filter(Boolean),
+        allowedAdapterIds: agentForm.allowedAdapterIds.split(',').map((item) => item.trim()).filter(Boolean),
       });
-      state.form.agent = { ...state.form.agent, name: '', capabilities: '' };
+      state.form.agent = { ...state.form.agent, name: '', capabilities: '', allowedAdapterIds: '' };
       return result;
     }, `Registered agent “${name}”.`);
   };
@@ -900,7 +935,14 @@ function agentsView() {
             placeholder: 'read-brief, draft-notes',
             maxlength: 400,
             oninput: bind('agent', 'capabilities'),
-          })),
+          }), 'A capability is a declaration; a skill can only be pinned if it is already here.'),
+          field('TOOL ADAPTER ALLOW-LIST (COMMA SEPARATED)', el('input', {
+            class: 'wb-input',
+            value: agentForm.allowedAdapterIds,
+            placeholder: 'projectforge, github',
+            maxlength: 400,
+            oninput: bind('agent', 'allowedAdapterIds'),
+          }), 'Empty means this agent may use no tool adapter.'),
           el('div', { class: 'wb-actions-row' }, button('Register agent', { type: 'submit' })),
         ),
       ),
@@ -957,8 +999,12 @@ function agentsView() {
               chip(agentStatusLabel(agent.status), agent.status === 'available' ? 'mint' : 'muted'),
             ),
             readout([
-              ['ADAPTER', agent.adapterId],
+              ['EXECUTION ADAPTER', agent.adapterId],
               ['CAPABILITIES', agent.capabilities.length ? agent.capabilities.join(', ') : 'none recorded'],
+              ['PINNED SKILLS', agent.skills.length
+                ? pinnedSkills(agent, skillList).map((pin) => `${pin.name} v${pin.version}`).join(', ')
+                : 'none pinned'],
+              ['TOOL ADAPTERS', agent.allowedAdapterIds.length ? agent.allowedAdapterIds.join(', ') : 'none allowed'],
               ['TASKS', String(assigned)],
             ]),
             el('p', { class: 'wb-small', text: 'Declared adapter, never connected. This agent has no workspace, process or file access.' }),
@@ -988,6 +1034,507 @@ function agentsView() {
   );
 }
 
+/* ------------------------------------------------------------------------- */
+/* Skills library and tool adapters                                          */
+/* ------------------------------------------------------------------------- */
+
+function splitList(value) {
+  return String(value || '')
+    .split(',')
+    .map((item) => item.trim())
+    .filter(Boolean);
+}
+
+/** Buttons name the action; the chip beside them names the state. */
+const ADAPTER_ACTION_LABELS = Object.freeze({
+  enabled: 'Enable',
+  disabled: 'Disable',
+  retired: 'Retire',
+});
+
+const SKILL_STATUS_TONES = Object.freeze({
+  active: 'mint',
+  validated: 'iris',
+  draft: 'amber',
+  deprecated: 'muted',
+  archived: 'muted',
+});
+
+function noWorkspaceSelected(kicker, title, note) {
+  return el('div', { class: 'wb-stack' },
+    el('header', { class: 'wb-page-head' },
+      el('span', { class: 'wb-kicker', text: kicker }),
+      el('h1', { text: 'No workspace selected' }),
+    ),
+    emptyState(title, note, button('Go to workspaces', { onClick: () => { state.view = 'spaces'; render(); } })),
+  );
+}
+
+function skillVersionEditor(skill) {
+  const draft = state.skillVersion;
+  if (!draft || draft.skillId !== skill.id) return null;
+  const change = (field) => (event) => { draft[field] = event.target.value; };
+  return el('div', { class: 'wb-inline-form' },
+    field('INSTRUCTIONS', el('textarea', {
+      class: 'wb-textarea',
+      rows: 3,
+      value: draft.instructions,
+      maxlength: WORKBENCH_LIMITS.maxInstructions,
+      oninput: change('instructions'),
+    })),
+    el('div', { class: 'wb-form-grid' },
+      field('CAPABILITIES', el('input', { class: 'wb-input', value: draft.capabilities, oninput: change('capabilities') })),
+      field('REQUIRED PERMISSIONS', el('input', { class: 'wb-input', value: draft.requiredPermissions, oninput: change('requiredPermissions') })),
+      field('INPUTS', el('input', { class: 'wb-input', value: draft.inputs, oninput: change('inputs') })),
+      field('OUTPUTS', el('input', { class: 'wb-input', value: draft.outputs, oninput: change('outputs') })),
+    ),
+    el('div', { class: 'wb-inline-actions' },
+      button('Record as new version', {
+        onClick: async () => {
+          const result = await run(
+            () => workbench.versionSkill({
+              workspaceId: skill.workspaceId,
+              skillId: skill.id,
+              instructions: draft.instructions,
+              capabilities: splitList(draft.capabilities),
+              requiredPermissions: splitList(draft.requiredPermissions),
+              inputs: splitList(draft.inputs),
+              outputs: splitList(draft.outputs),
+            }),
+            `Recorded a new version of “${skill.name}”.`,
+          );
+          if (result) {
+            state.skillVersion = null;
+            render();
+          }
+        },
+      }),
+      button('Cancel', { variant: 'ghost', onClick: () => { state.skillVersion = null; render(); } }),
+    ),
+  );
+}
+
+function skillPinControls(skill, agents) {
+  const draft = state.pin[skill.id] || { agentId: '', version: String(skill.currentVersion) };
+  return el('div', { class: 'wb-inline-form' },
+    el('div', { class: 'wb-inline-actions' },
+      el('label', { class: 'wb-visually-hidden', for: `pin-agent-${skill.id}` }, 'Pin to agent'),
+      el('select', {
+        id: `pin-agent-${skill.id}`,
+        class: 'wb-mini-select',
+        value: draft.agentId,
+        onchange: (event) => { state.pin[skill.id] = { ...draft, agentId: event.target.value }; render(); },
+      },
+        el('option', { value: '' }, 'Pin to agent…'),
+        ...agents.map((agent) => el('option', { value: agent.id }, `${agent.name}${agent.status === 'retired' ? ' · retired' : ''}`)),
+      ),
+      el('select', {
+        class: 'wb-mini-select',
+        value: draft.version,
+        onchange: (event) => { state.pin[skill.id] = { ...draft, version: event.target.value }; render(); },
+      },
+        ...skillVersions(skill).map((version) => el('option', { value: String(version.number) }, version.label)),
+      ),
+      button('Pin version', {
+        variant: 'ghost',
+        disabled: !draft.agentId,
+        onClick: () => run(
+          () => workbench.pinSkill({
+            workspaceId: skill.workspaceId,
+            agentId: draft.agentId,
+            skillId: skill.id,
+            version: Number(draft.version),
+          }),
+          `Pinned “${skill.name}” v${draft.version}.`,
+        ),
+      }),
+    ),
+    el('p', { class: 'wb-small', text: 'A pin is refused unless the agent already declares every capability in that version.' }),
+  );
+}
+
+function skillCard(skill, agents) {
+  const version = skill.versions.find((item) => item.number === skill.currentVersion);
+  const earlier = skill.versions
+    .filter((item) => item.number !== skill.currentVersion)
+    .sort((left, right) => right.number - left.number);
+  const actions = [];
+  if (skill.status === 'draft') {
+    actions.push(button('Validate', {
+      onClick: () => run(
+        () => workbench.validateSkill({ workspaceId: skill.workspaceId, skillId: skill.id }),
+        `Validated “${skill.name}”.`,
+      ),
+    }));
+  }
+  if (skill.status === 'validated' || skill.status === 'deprecated') {
+    actions.push(button('Activate', {
+      onClick: () => run(
+        () => workbench.setSkillStatus({ workspaceId: skill.workspaceId, skillId: skill.id, status: 'active' }),
+        `Activated “${skill.name}”.`,
+      ),
+    }));
+  }
+  if (skill.status === 'active') {
+    actions.push(button('Deprecate', {
+      variant: 'ghost',
+      onClick: () => run(
+        () => workbench.setSkillStatus({ workspaceId: skill.workspaceId, skillId: skill.id, status: 'deprecated' }),
+        `Deprecated “${skill.name}”.`,
+      ),
+    }));
+  }
+  if (skill.status !== 'archived') {
+    actions.push(button('New version', {
+      variant: 'ghost',
+      onClick: () => {
+        state.skillVersion = {
+          skillId: skill.id,
+          instructions: version.instructions,
+          capabilities: version.capabilities.join(', '),
+          requiredPermissions: version.requiredPermissions.join(', '),
+          inputs: version.inputs.join(', '),
+          outputs: version.outputs.join(', '),
+        };
+        render();
+      },
+    }));
+    actions.push(button('Archive', {
+      variant: 'ghost',
+      onClick: () => run(
+        () => workbench.setSkillStatus({ workspaceId: skill.workspaceId, skillId: skill.id, status: 'archived' }),
+        `Archived “${skill.name}”.`,
+      ),
+    }));
+  }
+
+  return el('article', { class: 'wb-card wb-skill', dataset: { status: skill.status } },
+    el('div', { class: 'wb-card-head' },
+      el('strong', { text: skill.name }),
+      chip(skillStatusLabel(skill.status), SKILL_STATUS_TONES[skill.status] || 'muted'),
+      chip(`v${skill.currentVersion}`, 'iris'),
+    ),
+    skill.description ? el('p', { class: 'wb-card-brief', text: skill.description }) : null,
+    el('p', { class: 'wb-small', text: version.instructions || 'No instructions recorded.' }),
+    el('div', { class: 'wb-actions-row' }, ...version.capabilities.map((capability) => chip(capability, 'muted'))),
+    readout([
+      ['PERMISSIONS', version.requiredPermissions.length ? version.requiredPermissions.join(', ') : 'none declared'],
+      ['INPUTS → OUTPUTS', `${version.inputs.length ? version.inputs.join(', ') : 'none'} → ${version.outputs.length ? version.outputs.join(', ') : 'none'}`],
+      ['OWNER', skill.ownerId],
+      ['VERSIONS', `${skill.versions.length} recorded`],
+    ]),
+    earlier.length
+      ? el('div', { class: 'wb-actions-row' },
+        el('span', { class: 'wb-small', text: 'History:' }),
+        ...earlier.slice(0, 4).map((item) => button(`Rollback to v${item.number}`, {
+          variant: 'ghost',
+          onClick: () => run(
+            () => workbench.rollbackSkill({ workspaceId: skill.workspaceId, skillId: skill.id, version: item.number }),
+            `Restored v${item.number} of “${skill.name}” as a new version.`,
+          ),
+        })),
+      )
+      : null,
+    el('div', { class: 'wb-actions-row' }, ...actions),
+    skillVersionEditor(skill),
+    skill.status === 'active' && agents.length ? skillPinControls(skill, agents) : null,
+  );
+}
+
+function skillsView() {
+  const current = space();
+  if (!current) {
+    return noWorkspaceSelected('SKILLS LIBRARY', 'Nothing to teach yet', 'Create a workspace first, then write the first skill.');
+  }
+  const skills = sortSkills(workbench.store.listSkills(current.id));
+  const agents = sortAgents(workbench.store.listAgents(current.id));
+  const drafts = skills.filter((skill) => skill.status === 'draft');
+  const active = skills.filter((skill) => skill.status === 'active');
+  const pins = agents.reduce((total, agent) => total + agent.skills.length, 0);
+  const form = state.form.skill;
+
+  const submit = (event) => {
+    event.preventDefault();
+    const name = form.name;
+    run(async () => {
+      const result = await workbench.createSkill({
+        workspaceId: current.id,
+        name: form.name,
+        description: form.description,
+        instructions: form.instructions,
+        capabilities: splitList(form.capabilities),
+        requiredPermissions: splitList(form.requiredPermissions),
+      });
+      state.form.skill = { name: '', description: '', instructions: '', capabilities: '', requiredPermissions: '' };
+      return result;
+    }, `Added skill “${name}” as a draft.`);
+  };
+
+  return el('div', { class: 'wb-stack' },
+    el('header', { class: 'wb-page-head' },
+      el('span', { class: 'wb-kicker', text: 'SKILLS LIBRARY · VERSIONS AND PINS' }),
+      el('h1', { text: current.name }),
+      el('p', { text: 'A skill is a versioned definition an agent may be pinned to. Holding one is not evidence that anything ran.' }),
+    ),
+    el('div', { class: 'wb-metrics' },
+      metric('SKILLS', skills.length, `${drafts.length} draft`),
+      metric('ACTIVE', active.length, 'pinnable'),
+      metric('PINS', pins, `${agents.length} agents`),
+      metric('EXECUTION', 'none', 'a definition runs nothing'),
+    ),
+    panel({
+      kicker: 'CONTRACT',
+      title: 'What a skill is here',
+      note: 'Versioned text, declared capabilities and declared permissions. Nothing below grants them.',
+    },
+      el('ul', { class: 'wb-list-plain' },
+        el('li', { text: 'Editing records a new version and returns the skill to draft; the earlier version is never rewritten.' }),
+        el('li', { text: 'Validation checks the version as written; activation is a separate reviewer decision.' }),
+        el('li', { text: 'A pin names an exact version and is refused if the agent does not already declare its capabilities.' }),
+        el('li', { text: 'A skill never widens an agent’s permissions, and no skill executes anything in this build.' }),
+      ),
+    ),
+    panel({ kicker: 'NEW', title: 'Write a skill', note: 'Comma separate capabilities and permissions. A permission that is not a real Engineering action fails validation.' },
+      el('form', { class: 'wb-form', onsubmit: submit },
+        el('div', { class: 'wb-form-grid' },
+          field('NAME', el('input', {
+            class: 'wb-input',
+            value: form.name,
+            placeholder: 'Release-note drafting',
+            maxlength: WORKBENCH_LIMITS.maxName,
+            oninput: bind('skill', 'name'),
+          })),
+          field('DESCRIPTION', el('input', {
+            class: 'wb-input',
+            value: form.description,
+            placeholder: 'What it is for, in one line.',
+            maxlength: WORKBENCH_LIMITS.maxSkillDescription,
+            oninput: bind('skill', 'description'),
+          })),
+        ),
+        field('INSTRUCTIONS', el('textarea', {
+          class: 'wb-textarea',
+          rows: 3,
+          value: form.instructions,
+          placeholder: 'How the work is done, precisely enough to review.',
+          maxlength: WORKBENCH_LIMITS.maxInstructions,
+          oninput: bind('skill', 'instructions'),
+        })),
+        el('div', { class: 'wb-form-grid' },
+          field('CAPABILITIES', el('input', {
+            class: 'wb-input',
+            value: form.capabilities,
+            placeholder: 'read-brief, draft-notes',
+            oninput: bind('skill', 'capabilities'),
+          })),
+          field('REQUIRED PERMISSIONS', el('input', {
+            class: 'wb-input',
+            value: form.requiredPermissions,
+            placeholder: 'workbench.read',
+            oninput: bind('skill', 'requiredPermissions'),
+          }), 'A declaration, not a grant.'),
+        ),
+        el('div', { class: 'wb-actions-row' }, button('Add skill', { type: 'submit' })),
+      ),
+    ),
+    panel({
+      kicker: 'LIBRARY',
+      title: `${skills.length} of ${WORKBENCH_LIMITS.maxSkillsPerWorkspace} recorded`,
+      note: 'Active skills first. History is append-only; rollback writes a new version.',
+    },
+      skills.length
+        ? el('div', { class: 'wb-cards' }, ...skills.map((skill) => skillCard(skill, agents)))
+        : emptyState('No skills recorded', 'Write one above; it starts as a draft at version 1.'),
+    ),
+    boundaryPanel(),
+  );
+}
+
+function adapterConfigEditor(adapter) {
+  const draft = state.adapterConfig;
+  if (!draft || draft.adapterId !== adapter.id) return null;
+  return el('div', { class: 'wb-inline-form' },
+    el('input', {
+      class: 'wb-input',
+      value: draft.reference,
+      placeholder: 'Credential reference, e.g. host:github-token',
+      maxlength: WORKBENCH_LIMITS.maxCredentialReference,
+      oninput: (event) => { draft.reference = event.target.value; },
+    }),
+    el('div', { class: 'wb-inline-actions' },
+      button('Save reference', {
+        onClick: async () => {
+          const result = await run(
+            () => workbench.configureAdapter({
+              workspaceId: adapter.workspaceId,
+              adapterId: adapter.id,
+              credentialReference: draft.reference,
+            }),
+            `Recorded the configuration reference for “${adapter.label}”.`,
+          );
+          if (result) {
+            state.adapterConfig = null;
+            render();
+          }
+        },
+      }),
+      button('Cancel', { variant: 'ghost', onClick: () => { state.adapterConfig = null; render(); } }),
+    ),
+    el('p', { class: 'wb-small', text: 'A reference is the name the host resolves. A value that looks like a token is refused outright.' }),
+  );
+}
+
+function adapterCard(adapter) {
+  const next = allowedAdapterStatuses(adapter.status);
+  const test = adapter.lastTest;
+  return el('article', { class: 'wb-card wb-adapter', dataset: { status: adapter.status } },
+    el('div', { class: 'wb-card-head' },
+      el('strong', { text: adapter.label }),
+      chip(adapterConnectionLabel(adapter.connectionState), adapterStateTone(adapter)),
+      chip(adapterStatusLabel(adapter.status), adapter.status === 'enabled' ? 'iris' : 'muted'),
+    ),
+    el('p', { class: 'wb-card-brief', text: adapter.description }),
+    el('div', { class: 'wb-actions-row' }, ...adapter.capabilities.map((capability) => chip(capability, 'muted'))),
+    readout([
+      ['PROVIDER', `${adapter.provider} · ${adapter.adapterVersion}`],
+      ['OPERATIONS', adapter.operations.join(', ')],
+      ['APPROVAL', ADAPTER_APPROVAL_LABELS[adapter.approvalPolicy]],
+      ['REQUIRED PERMISSIONS', adapter.requiredPermissions.join(', ')],
+      ['CREDENTIAL REFERENCE', adapter.credentialReference || 'none recorded'],
+      ['LAST TEST', adapter.lastTestedAt
+        ? `${test && test.ok ? 'healthy' : 'unavailable'} · ${formatWhen(adapter.lastTestedAt)}`
+        : 'never tested'],
+    ]),
+    test && !test.ok ? el('p', { class: 'wb-verdict bad', text: `UNAVAILABLE — ${test.message}` }) : null,
+    test && test.ok
+      ? el('p', { class: 'wb-verdict ok', text: 'TESTED — the probe answered. Execution still needs a runtime, which is not connected.' })
+      : null,
+    el('div', { class: 'wb-actions-row' },
+      adapter.status !== 'retired'
+        ? button('Configure…', {
+          variant: 'ghost',
+          onClick: () => {
+            state.adapterConfig = { adapterId: adapter.id, reference: adapter.credentialReference || '' };
+            render();
+          },
+        })
+        : null,
+      adapter.connectionState !== 'not-connected' && adapter.status !== 'retired'
+        ? button('Test health', {
+          onClick: async () => {
+            const result = await run(() => workbench.testAdapter({
+              workspaceId: adapter.workspaceId,
+              adapterId: adapter.id,
+            }));
+            if (result) {
+              state.message = result.result.ok
+                ? { tone: 'ok', text: `“${adapter.label}” passed its health check.` }
+                : { tone: 'bad', text: `“${adapter.label}” reported unavailable: ${result.result.message}` };
+              render();
+            }
+          },
+        })
+        : null,
+      ...next.map((status) => button(ADAPTER_ACTION_LABELS[status] || status, {
+        variant: 'ghost',
+        onClick: () => run(
+          () => workbench.setAdapterStatus({ workspaceId: adapter.workspaceId, adapterId: adapter.id, status }),
+          `“${adapter.label}” is now ${ADAPTER_STATUS_LABELS[status].toLowerCase()}.`,
+        ),
+      })),
+    ),
+    adapterConfigEditor(adapter),
+  );
+}
+
+function adaptersView() {
+  const current = space();
+  if (!current) {
+    return noWorkspaceSelected('TOOL ADAPTERS', 'No registry yet', 'Create a workspace first, then register the interfaces it may use.');
+  }
+  const registered = workbench.store.listAdapters(current.id);
+  const available = ADAPTER_CATALOG.filter(
+    (entry) => !registered.some((adapter) => adapter.catalogId === entry.id),
+  );
+  const usable = registered.filter(adapterUsable);
+  const form = state.form.adapter;
+  const chosen = available.find((entry) => entry.id === form.catalogId) || available[0] || null;
+
+  const submit = (event) => {
+    event.preventDefault();
+    // Read the live selection: the handler is rebuilt on render, but the select
+    // changes without a render, so a render-time value would be stale.
+    const catalogId = form.catalogId || (chosen ? chosen.id : null);
+    if (!catalogId) return;
+    run(async () => {
+      const result = await workbench.registerAdapter({
+        workspaceId: current.id,
+        catalogId,
+        credentialReference: form.credentialReference || null,
+      });
+      state.form.adapter = { ...state.form.adapter, credentialReference: '' };
+      return result;
+    }, `Registered ${catalogId}.`);
+  };
+
+  return el('div', { class: 'wb-stack' },
+    el('header', { class: 'wb-page-head' },
+      el('span', { class: 'wb-kicker', text: 'TOOL ADAPTERS · DECLARED INTERFACES' }),
+      el('h1', { text: current.name }),
+      el('p', { text: 'An adapter record states what an interface would do and whether its host answered. None is connected in this build.' }),
+    ),
+    el('div', { class: 'wb-metrics' },
+      metric('REGISTERED', registered.length, `${available.length} declared and unregistered`),
+      metric('USABLE', usable.length, 'enabled and tested'),
+      metric('UNAVAILABLE', registered.filter((adapter) => adapter.connectionState === 'unavailable').length, 'health check failed'),
+      metric('EXECUTION', 'none', 'a tested adapter runs nothing'),
+    ),
+    panel({
+      kicker: 'CONTRACT',
+      title: 'What the registry does and does not claim',
+      note: 'Each health check is a real probe of this build’s host bridges, and it records exactly what it found.',
+    },
+      el('ul', { class: 'wb-list-plain' },
+        el('li', { text: 'Not connected → configured → tested, or unavailable. Only an enabled, tested adapter is reported usable.' }),
+        el('li', { text: 'A credential reference is a name the host resolves; a value shaped like a token is refused before it is stored.' }),
+        el('li', { text: 'Changing the configuration clears the previous test result: it described a different setup.' }),
+        el('li', { text: 'Retiring is permanent. A retired adapter is never tested or reported usable.' }),
+        el('li', { text: 'No bridge ships in this build, so every probe reports unavailable and execution stays refused.' }),
+      ),
+    ),
+    available.length
+      ? panel({ kicker: 'REGISTER', title: 'Add an adapter interface', note: 'Registration records intent. Configuration and a passing probe are separate steps.' },
+        el('form', { class: 'wb-form', onsubmit: submit },
+          el('div', { class: 'wb-form-grid' },
+            field('DECLARED ADAPTER', el('select', {
+              class: 'wb-select',
+              value: chosen ? chosen.id : '',
+              onchange: bind('adapter', 'catalogId'),
+            }, ...available.map((entry) => el('option', { value: entry.id }, `${entry.label} · ${entry.capabilities.join(', ')}`)))),
+            field('CREDENTIAL REFERENCE (OPTIONAL)', el('input', {
+              class: 'wb-input',
+              value: form.credentialReference,
+              placeholder: 'host:github-token',
+              maxlength: WORKBENCH_LIMITS.maxCredentialReference,
+              oninput: bind('adapter', 'credentialReference'),
+            }), 'Never the secret itself.'),
+          ),
+          el('div', { class: 'wb-actions-row' }, button('Register adapter', { type: 'submit' })),
+        ))
+      : panel({ kicker: 'REGISTER', title: 'Every declared adapter is registered', note: 'There are five declarations in this build; all of them are in the registry.' }),
+    panel({
+      kicker: 'REGISTRY',
+      title: `${registered.length} of ${WORKBENCH_LIMITS.maxAdaptersPerWorkspace} registered`,
+      note: 'Health results are recorded with the adapter, not inferred from a configuration.',
+    },
+      registered.length
+        ? el('div', { class: 'wb-cards' }, ...registered.map(adapterCard))
+        : emptyState('No adapters registered', 'Register one above. Nothing connects by registering it.'),
+    ),
+    boundaryPanel(),
+  );
+}
+
 function activityView() {
   const groups = [
     { id: null, label: 'All' },
@@ -996,6 +1543,8 @@ function activityView() {
     { id: 'checkpoint', label: 'Checkpoints' },
     { id: 'agent', label: 'Agents' },
     { id: 'task', label: 'Tasks' },
+    { id: 'skill', label: 'Skills' },
+    { id: 'adapter', label: 'Adapters' },
   ];
   const filtered = filterActivities(
     workbench.store.listActivities(),
@@ -1213,6 +1762,8 @@ function settingsView(snap) {
           ['CHECKPOINTS', String(snap.checkpointCount)],
           ['AGENTS', String(snap.agentCount)],
           ['TASKS', String(snap.taskCount)],
+          ['SKILLS', String(snap.skillCount)],
+          ['TOOL ADAPTERS', String(snap.adapterCount)],
           ['ACTIVITY', String(snap.activityCount)],
           ['LOAD ERROR', error ? `${error.code}: ${error.message}` : 'none'],
         ]),
@@ -1274,6 +1825,8 @@ function settingsView(snap) {
             ['CHECKPOINTS', String(state.exported.payload.counts.checkpoints)],
             ['AGENTS', String(state.exported.payload.counts.agents)],
             ['TASKS', String(state.exported.payload.counts.tasks)],
+            ['SKILLS', String(state.exported.payload.counts.skills)],
+            ['TOOL ADAPTERS', String(state.exported.payload.counts.adapters)],
             ['ALGORITHM', state.exported.algorithm],
             ['EXPORT HASH', el('code', { class: 'wb-code', text: state.exported.exportHash })],
           ]),
@@ -1287,6 +1840,9 @@ function settingsView(snap) {
         el('ul', { class: 'wb-list-plain' },
           el('li', { text: `At most ${WORKBENCH_LIMITS.maxWorkspaces} workspaces, ${WORKBENCH_LIMITS.maxWorkOrdersPerWorkspace} work orders and ${WORKBENCH_LIMITS.maxCheckpointsPerWorkspace} checkpoints per workspace.` }),
           el('li', { text: `At most ${WORKBENCH_LIMITS.maxAgentsPerWorkspace} agents and ${WORKBENCH_LIMITS.maxTasksPerWorkspace} tasks per workspace.` }),
+          el('li', { text: `At most ${WORKBENCH_LIMITS.maxSkillsPerWorkspace} skills with ${WORKBENCH_LIMITS.maxSkillVersions} versions each, and ${WORKBENCH_LIMITS.maxAdaptersPerWorkspace} tool adapters per workspace.` }),
+          el('li', { text: 'A skill pin is refused unless the skill is active and the agent already declares its capabilities.' }),
+          el('li', { text: 'A credential reference that looks like a secret is refused; changing it clears the last health result.' }),
           el('li', { text: 'A status move outside the board graph is refused, and a blocked move without a reason is refused.' }),
           el('li', { text: 'Archived workspaces refuse new work orders, agents and tasks.' }),
           el('li', { text: 'A work order, agent or task must belong to a workspace that exists.' }),
@@ -1319,7 +1875,7 @@ function rail(snap) {
       el('div', { class: 'wb-brand-mark', text: 'WB' }),
       el('div', { class: 'wb-brand-copy' },
         el('strong', { text: 'TGG WORKBENCH' }),
-        el('span', { text: 'PLATFORM SLICE 02' }),
+        el('span', { text: 'PLATFORM SLICE 03' }),
 
       ),
     ),
@@ -1399,6 +1955,8 @@ function mainView(snap) {
     case 'spaces': return spacesView();
     case 'orders': return ordersView();
     case 'agents': return agentsView();
+    case 'skills': return skillsView();
+    case 'adapters': return adaptersView();
     case 'activity': return activityView();
     case 'checkpoints': return checkpointsView();
     case 'settings': return settingsView(snap);

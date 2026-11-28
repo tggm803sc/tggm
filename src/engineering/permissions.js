@@ -35,6 +35,11 @@ export const PERMISSION_ACTIONS = Object.freeze({
   'workbench.restore': Object.freeze(['reviewer', 'admin']),
   'workbench.approve': Object.freeze(['reviewer', 'admin']),
   'workbench.export': Object.freeze(['operator', 'reviewer', 'admin']),
+  // Publishing a skill changes what agents may claim, so it is a reviewer act;
+  // configuring a tool adapter is a privilege change, so it is admin-only.
+  'workbench.skills.manage': Object.freeze(['operator', 'admin']),
+  'workbench.skills.publish': Object.freeze(['reviewer', 'admin']),
+  'workbench.adapters.manage': Object.freeze(['admin']),
 });
 
 export const PERMISSION_ACTION_IDS = Object.freeze(Object.keys(PERMISSION_ACTIONS));

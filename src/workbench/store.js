@@ -9,8 +9,22 @@
  * refuses writes, keeps the raw text so the owner can copy it out, and only an
  * explicit reset discards it.
  */
-import { EngineeringContractError, clonePlain, isPlainObject, toIso } from '../engineering/contracts.js';
 import {
+  EngineeringContractError,
+  clonePlain,
+  isPlainObject,
+  stableStringify,
+  toIso,
+} from '../engineering/contracts.js';
+import {
+  ADAPTER_CATALOG_IDS,
+  ADAPTER_CONNECTION_LABELS,
+  ADAPTER_STATUS_LABELS,
+  allowedAdapterStatuses,
+  probeAdapter,
+} from './adapters.js';
+import {
+  SKILL_STATUS_LABELS,
   TASK_MOVABLE_STATUSES,
   TASK_STATUS_LABELS,
   WORKBENCH_CHECKPOINT_FORMAT,
@@ -24,23 +38,35 @@ import {
   WORKBENCH_WORKSPACE_FORMAT,
   WORK_ORDER_STATUS_LABELS,
   assertActivityRecord,
+  assertAdapterRecord,
+  assertAdapterStatus,
   assertAgentRecord,
   assertAgentStatus,
   assertCheckpointRecord,
+  assertSkillRecord,
+  assertSkillStatus,
+  assertSkillTransition,
   assertTaskRecord,
   assertTaskTransition,
   assertTransition,
   assertWorkOrderRecord,
   assertWorkspaceRecord,
+  checkSkillPin,
   createActivityRecord,
+  createAdapterRecord,
   createAgentRecord,
   createCheckpointRecord,
+  createSkillRecord,
   createTaskRecord,
   createWorkOrderRecord,
   createWorkspaceRecord,
+  currentSkillVersion,
   normalizeActor,
   normalizeCapture,
+  normalizeCredentialReference,
   planRestore,
+  skillVersionDraft,
+  validateSkillVersion,
   workOrderCount,
 } from './contracts.js';
 
@@ -57,6 +83,8 @@ function emptyState() {
     checkpoints: [],
     agents: [],
     tasks: [],
+    skills: [],
+    adapters: [],
     activities: [],
   };
 }
@@ -125,18 +153,32 @@ export class WorkbenchStore {
       // collections and is written back as version 2 on the next change; nothing
       // is dropped and the document is not rewritten during load.
       const migratedFrom = document.version < WORKBENCH_STORE_VERSION ? document.version : null;
+      // Each collection arrived in a later version: agents and tasks in 2,
+      // skills and adapters in 3. A document that predates one loads with that
+      // collection empty; nothing is invented and nothing already stored is lost.
+      const version = document.version;
       const workspaces = recordArray(document, 'workspaces');
       const workOrders = recordArray(document, 'workOrders');
       const checkpoints = recordArray(document, 'checkpoints');
       const activities = recordArray(document, 'activities');
-      const agents = migratedFrom ? [] : recordArray(document, 'agents');
-      const tasks = migratedFrom ? [] : recordArray(document, 'tasks');
+      const agents = version < 2 ? [] : recordArray(document, 'agents');
+      const tasks = version < 2 ? [] : recordArray(document, 'tasks');
+      const skills = version < 3 ? [] : recordArray(document, 'skills');
+      const adapters = version < 3 ? [] : recordArray(document, 'adapters');
       workspaces.forEach(assertWorkspaceRecord);
       workOrders.forEach(assertWorkOrderRecord);
       checkpoints.forEach(assertCheckpointRecord);
       activities.forEach(assertActivityRecord);
       agents.forEach(assertAgentRecord);
       tasks.forEach(assertTaskRecord);
+      skills.forEach(assertSkillRecord);
+      adapters.forEach(assertAdapterRecord);
+      // Pins and allow-lists arrived with version 3: an older agent record has none.
+      const upgradedAgents = agents.map((agent) => ({
+        ...agent,
+        allowedAdapterIds: Array.isArray(agent.allowedAdapterIds) ? agent.allowedAdapterIds : [],
+        skills: Array.isArray(agent.skills) ? agent.skills : [],
+      }));
 
       const workspaceIds = new Set(workspaces.map((workspace) => workspace.id));
       for (const order of workOrders) {
@@ -155,9 +197,9 @@ export class WorkbenchStore {
           );
         }
       }
-      const agentsById = new Map(agents.map((agent) => [agent.id, agent]));
+      const agentsById = new Map(upgradedAgents.map((agent) => [agent.id, agent]));
       const workOrderIds = new Set(workOrders.map((order) => order.id));
-      for (const agent of agents) {
+      for (const agent of upgradedAgents) {
         if (!workspaceIds.has(agent.workspaceId)) {
           throw new EngineeringContractError(
             'invalid_workbench_store',
@@ -194,6 +236,46 @@ export class WorkbenchStore {
           );
         }
       }
+      const skillsById = new Map(skills.map((skill) => [skill.id, skill]));
+      for (const skill of skills) {
+        if (!workspaceIds.has(skill.workspaceId)) {
+          throw new EngineeringContractError(
+            'invalid_workbench_store',
+            `Skill ${skill.id} points at a missing workspace.`,
+          );
+        }
+      }
+      for (const adapter of adapters) {
+        if (!workspaceIds.has(adapter.workspaceId)) {
+          throw new EngineeringContractError(
+            'invalid_workbench_store',
+            `Adapter ${adapter.id} points at a missing workspace.`,
+          );
+        }
+      }
+      for (const agent of upgradedAgents) {
+        for (const pin of agent.skills) {
+          const skill = skillsById.get(pin.skillId);
+          if (!skill) {
+            throw new EngineeringContractError(
+              'invalid_workbench_store',
+              `Agent ${agent.id} pins a missing skill.`,
+            );
+          }
+          if (skill.workspaceId !== agent.workspaceId) {
+            throw new EngineeringContractError(
+              'invalid_workbench_store',
+              `Agent ${agent.id} pins a skill from another workspace.`,
+            );
+          }
+          if (pin.version > skill.currentVersion) {
+            throw new EngineeringContractError(
+              'invalid_workbench_store',
+              `Agent ${agent.id} pins version ${pin.version} of skill ${skill.id}, which only reaches ${skill.currentVersion}.`,
+            );
+          }
+        }
+      }
       const sequence = Number.isInteger(document.sequence) ? document.sequence : 0;
       const highest = activities.reduce((max, item) => Math.max(max, item.sequence), 0);
 
@@ -207,8 +289,10 @@ export class WorkbenchStore {
         workspaces: clonePlain(workspaces),
         workOrders: clonePlain(workOrders),
         checkpoints: clonePlain(checkpoints),
-        agents: clonePlain(agents),
+        agents: clonePlain(upgradedAgents),
         tasks: clonePlain(tasks),
+        skills: clonePlain(skills),
+        adapters: clonePlain(adapters),
         activities: clonePlain(activities),
       };
     } catch (error) {
@@ -242,6 +326,8 @@ export class WorkbenchStore {
       checkpoints: this.state.checkpoints,
       agents: this.state.agents,
       tasks: this.state.tasks,
+      skills: this.state.skills,
+      adapters: this.state.adapters,
       activities: this.state.activities,
     };
     try {
@@ -513,6 +599,7 @@ export class WorkbenchStore {
     role = 'general',
     adapterId = 'not-connected',
     capabilities = [],
+    allowedAdapterIds = [],
     actor = null,
     at = null,
   } = {}) {
@@ -540,6 +627,7 @@ export class WorkbenchStore {
       role,
       adapterId,
       capabilities,
+      allowedAdapterIds,
       at: at || this.now(),
     });
     this.transaction(() => {
@@ -549,7 +637,12 @@ export class WorkbenchStore {
         kind: 'agent.registered',
         summary: `Registered agent “${record.name}” (${record.role}); adapter ${record.adapterId}, not connected.`,
         actor,
-        details: { agentId: record.id, adapterId: record.adapterId, role: record.role },
+        details: {
+          agentId: record.id,
+          adapterId: record.adapterId,
+          role: record.role,
+          allowedAdapterIds: record.allowedAdapterIds,
+        },
         at: record.createdAt,
       });
     });
@@ -833,6 +926,617 @@ export class WorkbenchStore {
     return { task: clonePlain(task) };
   }
 
+  /* ----------------------------------------------------------------------- */
+  /* Skills                                                                  */
+  /* ----------------------------------------------------------------------- */
+
+  requireActiveWorkspace(workspaceId, activity) {
+    const workspace = this.state.workspaces.find((item) => item.id === workspaceId);
+    if (!workspace) {
+      throw new EngineeringContractError('workspace_not_found', `Workspace ${workspaceId} does not exist.`);
+    }
+    if (workspace.status !== 'active') {
+      throw new EngineeringContractError(
+        'workspace_archived',
+        `Workspace “${workspace.name}” is archived; unarchive it before ${activity}.`,
+      );
+    }
+    return workspace;
+  }
+
+  listSkills(workspaceId = null) {
+    const skills = workspaceId
+      ? this.state.skills.filter((skill) => skill.workspaceId === workspaceId)
+      : this.state.skills;
+    return clonePlain(skills);
+  }
+
+  getSkill(skillId) {
+    const skill = this.state.skills.find((item) => item.id === skillId);
+    return skill ? clonePlain(skill) : null;
+  }
+
+  requireSkill(workspaceId, skillId) {
+    const skill = this.state.skills.find(
+      (item) => item.id === skillId && item.workspaceId === workspaceId,
+    );
+    if (!skill) {
+      throw new EngineeringContractError(
+        'skill_not_found',
+        `Skill ${skillId} does not exist in workspace ${workspaceId}.`,
+      );
+    }
+    return skill;
+  }
+
+  createSkill({
+    workspaceId,
+    name,
+    description = '',
+    instructions = '',
+    capabilities = [],
+    requiredPermissions = [],
+    inputs = [],
+    outputs = [],
+    actor = null,
+    at = null,
+  } = {}) {
+    this.assertUsable();
+    this.requireActiveWorkspace(workspaceId, 'adding skills');
+    const existing = this.state.skills.filter((skill) => skill.workspaceId === workspaceId).length;
+    if (existing >= WORKBENCH_LIMITS.maxSkillsPerWorkspace) {
+      throw new EngineeringContractError(
+        'skill_limit_reached',
+        `This workspace already holds ${WORKBENCH_LIMITS.maxSkillsPerWorkspace} skills.`,
+      );
+    }
+    const record = createSkillRecord({
+      workspaceId,
+      name,
+      description,
+      ownerId: actor?.id || 'local-owner',
+      instructions,
+      capabilities,
+      requiredPermissions,
+      inputs,
+      outputs,
+      at: at || this.now(),
+    });
+    this.transaction(() => {
+      this.state.skills.push(record);
+      this.recordActivity({
+        workspaceId,
+        kind: 'skill.created',
+        summary: `Added skill “${record.name}” as a draft at version 1.`,
+        actor,
+        details: { skillId: record.id, version: 1, capabilities: record.versions[0].capabilities },
+        at: record.createdAt,
+      });
+    });
+    return { skill: clonePlain(record) };
+  }
+
+  /**
+   * Editing writes a new version. The current version is never rewritten, and
+   * the skill drops to draft because nobody has validated the new text yet.
+   */
+  versionSkill({
+    workspaceId,
+    skillId,
+    instructions,
+    capabilities,
+    requiredPermissions,
+    inputs,
+    outputs,
+    note = '',
+    actor = null,
+    at = null,
+  } = {}) {
+    this.assertUsable();
+    const skill = this.requireSkill(workspaceId, skillId);
+    if (skill.status === 'archived') {
+      throw new EngineeringContractError(
+        'skill_archived',
+        `Skill “${skill.name}” is archived; an archived skill takes no new version.`,
+      );
+    }
+    if (skill.versions.length >= WORKBENCH_LIMITS.maxSkillVersions) {
+      throw new EngineeringContractError(
+        'skill_version_limit',
+        `Skill “${skill.name}” already holds ${WORKBENCH_LIMITS.maxSkillVersions} versions.`,
+      );
+    }
+    const draft = skillVersionDraft({ instructions, capabilities, requiredPermissions, inputs, outputs, note });
+    const current = currentSkillVersion(skill);
+    const unchanged = ['instructions', 'capabilities', 'requiredPermissions', 'inputs', 'outputs'].every(
+      (field) => stableStringify(draft[field]) === stableStringify(current[field]),
+    );
+    if (unchanged) {
+      throw new EngineeringContractError(
+        'skill_unchanged',
+        'This version would record exactly what the current version already says.',
+      );
+    }
+    const number = skill.versions.length + 1;
+    const timestamp = toIso(at || this.now(), 'skill.at');
+    const from = skill.status;
+    this.transaction(() => {
+      skill.versions.push({ number, ...draft, createdBy: actor?.id || 'local-owner', createdAt: timestamp });
+      skill.currentVersion = number;
+      skill.status = 'draft';
+      skill.updatedAt = timestamp;
+      this.recordActivity({
+        workspaceId,
+        kind: 'skill.versioned',
+        summary: `Recorded version ${number} of “${skill.name}”; it is a draft until it is validated.`,
+        actor,
+        details: { skillId: skill.id, version: number, previousVersion: current.number, from },
+        at: timestamp,
+      });
+    });
+    return { skill: clonePlain(skill) };
+  }
+
+  validateSkill({ workspaceId, skillId, actor = null, at = null } = {}) {
+    this.assertUsable();
+    const skill = this.requireSkill(workspaceId, skillId);
+    if (skill.status !== 'draft') {
+      throw new EngineeringContractError(
+        'skill_not_draft',
+        `Only a draft can be validated; “${skill.name}” is ${SKILL_STATUS_LABELS[skill.status]}.`,
+      );
+    }
+    const current = currentSkillVersion(skill);
+    const verdict = validateSkillVersion(current);
+    if (!verdict.ok) {
+      throw new EngineeringContractError(
+        'skill_invalid',
+        `Version ${current.number} of “${skill.name}” cannot be validated: ${verdict.issues
+          .map((issue) => issue.message)
+          .join(' ')}`,
+      );
+    }
+    const timestamp = toIso(at || this.now(), 'skill.at');
+    this.transaction(() => {
+      skill.status = 'validated';
+      skill.updatedAt = timestamp;
+      this.recordActivity({
+        workspaceId,
+        kind: 'skill.validated',
+        summary: `Validated version ${current.number} of “${skill.name}”.`,
+        actor,
+        details: {
+          skillId: skill.id,
+          version: current.number,
+          capabilities: current.capabilities,
+          requiredPermissions: current.requiredPermissions,
+        },
+        at: timestamp,
+      });
+    });
+    return { skill: clonePlain(skill), verdict };
+  }
+
+  /** Activation, deprecation and archiving share one validated graph. */
+  setSkillStatus({ workspaceId, skillId, status, actor = null, at = null } = {}) {
+    this.assertUsable();
+    const skill = this.requireSkill(workspaceId, skillId);
+    assertSkillStatus(status);
+    assertSkillTransition(skill.status, status);
+    if (status === 'active') {
+      const verdict = validateSkillVersion(currentSkillVersion(skill));
+      if (!verdict.ok) {
+        throw new EngineeringContractError(
+          'skill_invalid',
+          `Version ${skill.currentVersion} of “${skill.name}” cannot be activated: ${verdict.issues
+            .map((issue) => issue.message)
+            .join(' ')}`,
+        );
+      }
+    }
+    const from = skill.status;
+    const timestamp = toIso(at || this.now(), 'skill.at');
+    const kind = status === 'active' ? 'skill.activated' : status === 'deprecated' ? 'skill.deprecated' : 'skill.archived';
+    const summary = status === 'active'
+      ? `Activated “${skill.name}” at version ${skill.currentVersion}.`
+      : status === 'deprecated'
+        ? `Deprecated “${skill.name}”; existing pins keep the version they hold.`
+        : `Archived “${skill.name}”.`;
+    this.transaction(() => {
+      skill.status = status;
+      skill.updatedAt = timestamp;
+      this.recordActivity({
+        workspaceId,
+        kind,
+        summary,
+        actor,
+        details: { skillId: skill.id, from, to: status, version: skill.currentVersion },
+        at: timestamp,
+      });
+    });
+    return { skill: clonePlain(skill) };
+  }
+
+  /**
+   * Rollback restores an earlier body as a new version. History is appended, not
+   * rewound, and the restored content still needs activating before it is usable.
+   */
+  rollbackSkill({ workspaceId, skillId, version, actor = null, at = null } = {}) {
+    this.assertUsable();
+    const skill = this.requireSkill(workspaceId, skillId);
+    if (skill.status === 'archived') {
+      throw new EngineeringContractError(
+        'skill_archived',
+        `Skill “${skill.name}” is archived; an archived skill takes no new version.`,
+      );
+    }
+    const source = skill.versions.find((item) => item.number === Number(version));
+    if (!source) {
+      throw new EngineeringContractError(
+        'skill_version_not_found',
+        `Version ${version} of “${skill.name}” does not exist.`,
+      );
+    }
+    if (source.number === skill.currentVersion) {
+      throw new EngineeringContractError(
+        'skill_unchanged',
+        `Version ${source.number} is already the current version.`,
+      );
+    }
+    if (skill.versions.length >= WORKBENCH_LIMITS.maxSkillVersions) {
+      throw new EngineeringContractError(
+        'skill_version_limit',
+        `Skill “${skill.name}” already holds ${WORKBENCH_LIMITS.maxSkillVersions} versions.`,
+      );
+    }
+    const draft = skillVersionDraft({
+      instructions: source.instructions,
+      capabilities: source.capabilities,
+      requiredPermissions: source.requiredPermissions,
+      inputs: source.inputs,
+      outputs: source.outputs,
+      note: `Rollback of version ${source.number}.`,
+    });
+    const verdict = validateSkillVersion(draft);
+    if (!verdict.ok) {
+      throw new EngineeringContractError(
+        'skill_invalid',
+        `Version ${source.number} cannot be restored: ${verdict.issues.map((issue) => issue.message).join(' ')}`,
+      );
+    }
+    const number = skill.versions.length + 1;
+    const timestamp = toIso(at || this.now(), 'skill.at');
+    const from = skill.status;
+    this.transaction(() => {
+      skill.versions.push({ number, ...draft, createdBy: actor?.id || 'local-owner', createdAt: timestamp });
+      skill.currentVersion = number;
+      skill.status = 'validated';
+      skill.updatedAt = timestamp;
+      this.recordActivity({
+        workspaceId,
+        kind: 'skill.rolled-back',
+        summary: `Restored version ${source.number} of “${skill.name}” as version ${number}; it needs activating.`,
+        actor,
+        details: { skillId: skill.id, version: number, restoredFrom: source.number, from, to: 'validated' },
+        at: timestamp,
+      });
+    });
+    return { skill: clonePlain(skill) };
+  }
+
+  pinSkill({ workspaceId, agentId, skillId, version = null, actor = null, at = null } = {}) {
+    this.assertUsable();
+    const agent = this.state.agents.find(
+      (item) => item.id === agentId && item.workspaceId === workspaceId,
+    );
+    if (!agent) {
+      throw new EngineeringContractError(
+        'agent_not_found',
+        `Agent ${agentId} does not exist in workspace ${workspaceId}.`,
+      );
+    }
+    const skill = this.state.skills.find((item) => item.id === skillId);
+    if (!skill || skill.workspaceId !== workspaceId) {
+      throw new EngineeringContractError(
+        'skill_not_found',
+        `Skill ${skillId} does not exist in workspace ${workspaceId}.`,
+      );
+    }
+    const verdict = checkSkillPin({ skill, agent, version });
+    if (!verdict.ok) throw new EngineeringContractError(verdict.code, verdict.message);
+    const existing = agent.skills.find((pin) => pin.skillId === skill.id);
+    if (existing && existing.version === verdict.version) {
+      throw new EngineeringContractError(
+        'skill_pin_unchanged',
+        `“${agent.name}” already pins “${skill.name}” at version ${verdict.version}.`,
+      );
+    }
+    const timestamp = toIso(at || this.now(), 'agent.at');
+    this.transaction(() => {
+      agent.skills = [
+        ...agent.skills.filter((pin) => pin.skillId !== skill.id),
+        { skillId: skill.id, version: verdict.version, pinnedAt: timestamp, pinnedBy: actor?.id || 'local-owner' },
+      ];
+      agent.updatedAt = timestamp;
+      this.recordActivity({
+        workspaceId,
+        kind: 'agent.skill-pinned',
+        summary: `Pinned “${skill.name}” v${verdict.version} to agent “${agent.name}”.`,
+        actor,
+        details: {
+          agentId: agent.id,
+          skillId: skill.id,
+          version: verdict.version,
+          replaced: existing ? existing.version : null,
+        },
+        at: timestamp,
+      });
+    });
+    return { agent: clonePlain(agent), skill: clonePlain(skill) };
+  }
+
+  unpinSkill({ workspaceId, agentId, skillId, actor = null, at = null } = {}) {
+    this.assertUsable();
+    const agent = this.state.agents.find(
+      (item) => item.id === agentId && item.workspaceId === workspaceId,
+    );
+    if (!agent) {
+      throw new EngineeringContractError(
+        'agent_not_found',
+        `Agent ${agentId} does not exist in workspace ${workspaceId}.`,
+      );
+    }
+    const existing = agent.skills.find((pin) => pin.skillId === skillId);
+    if (!existing) {
+      throw new EngineeringContractError(
+        'skill_not_pinned',
+        `Agent “${agent.name}” does not pin skill ${skillId}.`,
+      );
+    }
+    const timestamp = toIso(at || this.now(), 'agent.at');
+    this.transaction(() => {
+      agent.skills = agent.skills.filter((pin) => pin.skillId !== skillId);
+      agent.updatedAt = timestamp;
+      this.recordActivity({
+        workspaceId,
+        kind: 'agent.skill-unpinned',
+        summary: `Removed skill ${skillId} from agent “${agent.name}”.`,
+        actor,
+        details: { agentId: agent.id, skillId, version: existing.version },
+        at: timestamp,
+      });
+    });
+    return { agent: clonePlain(agent) };
+  }
+
+  /**
+   * The tool adapters an agent may use. An empty list allows none: an agent gains
+   * nothing because a task, skill or adapter would like it to.
+   */
+  setAgentAdapterAllowList({ workspaceId, agentId, adapterIds = [], actor = null, at = null } = {}) {
+    this.assertUsable();
+    const agent = this.state.agents.find(
+      (item) => item.id === agentId && item.workspaceId === workspaceId,
+    );
+    if (!agent) {
+      throw new EngineeringContractError(
+        'agent_not_found',
+        `Agent ${agentId} does not exist in workspace ${workspaceId}.`,
+      );
+    }
+    if (!Array.isArray(adapterIds)) {
+      throw new EngineeringContractError('invalid_adapter_allow_list', 'adapterIds must be an array.');
+    }
+    const next = [];
+    for (const id of adapterIds) {
+      if (!ADAPTER_CATALOG_IDS.includes(id)) {
+        throw new EngineeringContractError(
+          'invalid_adapter_allow_list',
+          `“${id}” is not a declared tool adapter.`,
+        );
+      }
+      if (!next.includes(id)) next.push(id);
+    }
+    const before = [...(agent.allowedAdapterIds || [])];
+    if (stableStringify(before) === stableStringify(next)) {
+      throw new EngineeringContractError('agent_unchanged', 'That adapter allow-list is already recorded.');
+    }
+    const timestamp = toIso(at || this.now(), 'agent.at');
+    this.transaction(() => {
+      agent.allowedAdapterIds = next;
+      agent.updatedAt = timestamp;
+      this.recordActivity({
+        workspaceId,
+        kind: 'agent.adapters-set',
+        summary: next.length
+          ? `Agent “${agent.name}” may use ${next.join(', ')}.`
+          : `Agent “${agent.name}” may use no tool adapter.`,
+        actor,
+        details: { agentId: agent.id, from: before, to: next },
+        at: timestamp,
+      });
+    });
+    return { agent: clonePlain(agent) };
+  }
+
+  /* ----------------------------------------------------------------------- */
+  /* Tool adapters                                                           */
+  /* ----------------------------------------------------------------------- */
+
+  listAdapters(workspaceId = null) {
+    const adapters = workspaceId
+      ? this.state.adapters.filter((adapter) => adapter.workspaceId === workspaceId)
+      : this.state.adapters;
+    return clonePlain(adapters);
+  }
+
+  requireAdapter(workspaceId, adapterId) {
+    const adapter = this.state.adapters.find(
+      (item) => item.id === adapterId && item.workspaceId === workspaceId,
+    );
+    if (!adapter) {
+      throw new EngineeringContractError(
+        'adapter_not_found',
+        `Adapter ${adapterId} does not exist in workspace ${workspaceId}.`,
+      );
+    }
+    return adapter;
+  }
+
+  registerAdapter({ workspaceId, catalogId, credentialReference = null, actor = null, at = null } = {}) {
+    this.assertUsable();
+    this.requireActiveWorkspace(workspaceId, 'registering tool adapters');
+    const existing = this.state.adapters.filter((adapter) => adapter.workspaceId === workspaceId);
+    if (existing.length >= WORKBENCH_LIMITS.maxAdaptersPerWorkspace) {
+      throw new EngineeringContractError(
+        'adapter_limit_reached',
+        `This workspace already holds ${WORKBENCH_LIMITS.maxAdaptersPerWorkspace} adapters.`,
+      );
+    }
+    if (existing.some((adapter) => adapter.catalogId === catalogId)) {
+      throw new EngineeringContractError(
+        'adapter_exists',
+        `This workspace already registers ${catalogId || 'that adapter'}.`,
+      );
+    }
+    const record = createAdapterRecord({
+      workspaceId,
+      catalogId,
+      credentialReference,
+      at: at || this.now(),
+    });
+    this.transaction(() => {
+      this.state.adapters.push(record);
+      this.recordActivity({
+        workspaceId,
+        kind: 'adapter.registered',
+        summary: `Registered “${record.label}” — ${ADAPTER_CONNECTION_LABELS[record.connectionState]}.`,
+        actor,
+        details: {
+          adapterId: record.id,
+          catalogId: record.catalogId,
+          connectionState: record.connectionState,
+          approvalPolicy: record.approvalPolicy,
+        },
+        at: record.createdAt,
+      });
+    });
+    return { adapter: clonePlain(record) };
+  }
+
+  configureAdapter({ workspaceId, adapterId, credentialReference, actor = null, at = null } = {}) {
+    this.assertUsable();
+    const adapter = this.requireAdapter(workspaceId, adapterId);
+    if (adapter.status === 'retired') {
+      throw new EngineeringContractError(
+        'adapter_retired',
+        `“${adapter.label}” is retired and cannot be configured again.`,
+      );
+    }
+    const reference = normalizeCredentialReference(credentialReference);
+    if ((adapter.credentialReference || null) === reference) {
+      throw new EngineeringContractError('adapter_unchanged', 'That credential reference is already recorded.');
+    }
+    const timestamp = toIso(at || this.now(), 'adapter.at');
+    this.transaction(() => {
+      adapter.credentialReference = reference;
+      adapter.connectionState = reference ? 'configured' : 'not-connected';
+      // A result from a different configuration is not evidence for this one.
+      adapter.lastTest = null;
+      adapter.lastTestedAt = null;
+      adapter.updatedAt = timestamp;
+      this.recordActivity({
+        workspaceId,
+        kind: 'adapter.configured',
+        summary: reference
+          ? `Configured “${adapter.label}” with credential reference “${reference}”; not yet tested.`
+          : `Cleared the configuration of “${adapter.label}”.`,
+        actor,
+        details: {
+          adapterId: adapter.id,
+          credentialReference: reference,
+          connectionState: adapter.connectionState,
+        },
+        at: timestamp,
+      });
+    });
+    return { adapter: clonePlain(adapter) };
+  }
+
+  /**
+   * Runs the adapter's real probe and records what it reported. A failed probe
+   * is a completed test, not an error: the record says the adapter answered
+   * unavailable and why, and no capability is claimed.
+   */
+  async testAdapter({ workspaceId, adapterId, actor = null, at = null } = {}) {
+    this.assertUsable();
+    const adapter = this.requireAdapter(workspaceId, adapterId);
+    if (adapter.status === 'retired') {
+      throw new EngineeringContractError(
+        'adapter_retired',
+        `“${adapter.label}” is retired and is never tested or reported as usable.`,
+      );
+    }
+    if (adapter.connectionState === 'not-connected') {
+      throw new EngineeringContractError(
+        'adapter_not_configured',
+        `“${adapter.label}” has nothing configured to test; record a credential reference first.`,
+      );
+    }
+    const result = probeAdapter(adapter.catalogId);
+    const timestamp = toIso(at || this.now(), 'adapter.at');
+    this.transaction(() => {
+      adapter.connectionState = result.ok ? 'tested' : 'unavailable';
+      adapter.lastTestedAt = timestamp;
+      adapter.lastTest = { ok: result.ok, code: result.code, message: result.message };
+      adapter.updatedAt = timestamp;
+      this.recordActivity({
+        workspaceId,
+        kind: 'adapter.tested',
+        summary: result.ok
+          ? `“${adapter.label}” passed its health check.`
+          : `“${adapter.label}” reported unavailable: ${result.message}`,
+        actor,
+        details: {
+          adapterId: adapter.id,
+          ok: result.ok,
+          code: result.code,
+          connectionState: adapter.connectionState,
+        },
+        at: timestamp,
+      });
+    });
+    return { adapter: clonePlain(adapter), result };
+  }
+
+  setAdapterStatus({ workspaceId, adapterId, status, actor = null, at = null } = {}) {
+    this.assertUsable();
+    const adapter = this.requireAdapter(workspaceId, adapterId);
+    assertAdapterStatus(status);
+    const allowed = allowedAdapterStatuses(adapter.status);
+    if (!allowed.includes(status)) {
+      throw new EngineeringContractError(
+        'invalid_adapter_transition',
+        `An adapter cannot move from ${adapter.status} to ${status}. Allowed: ${allowed.join(', ') || 'none'}.`,
+      );
+    }
+    const from = adapter.status;
+    const timestamp = toIso(at || this.now(), 'adapter.at');
+    this.transaction(() => {
+      adapter.status = status;
+      adapter.updatedAt = timestamp;
+      this.recordActivity({
+        workspaceId,
+        kind: 'adapter.status-changed',
+        summary: `Adapter “${adapter.label}” is now ${ADAPTER_STATUS_LABELS[status]}.`,
+        actor,
+        details: { adapterId: adapter.id, from, to: status },
+        at: timestamp,
+      });
+    });
+    return { adapter: clonePlain(adapter) };
+  }
+
   /** The exact capture a checkpoint would store, without writing anything. */
   previewCheckpoint(workspaceId) {
     const workspace = this.getWorkspace(workspaceId);
@@ -964,6 +1668,8 @@ export class WorkbenchStore {
     const checkpoints = this.listCheckpoints(workspaceId);
     const agents = this.listAgents(workspaceId);
     const tasks = this.listTasks(workspaceId);
+    const skills = this.listSkills(workspaceId);
+    const adapters = this.listAdapters(workspaceId);
     const activities = this.listActivities({ workspaceId });
     return {
       format: WORKBENCH_PAYLOAD_FORMAT,
@@ -975,12 +1681,16 @@ export class WorkbenchStore {
         checkpoints: checkpoints.length,
         agents: agents.length,
         tasks: tasks.length,
+        skills: skills.length,
+        adapters: adapters.length,
         activities: activities.length,
       },
       workOrders,
       checkpoints,
       agents,
       tasks,
+      skills,
+      adapters,
       activities,
     };
   }
@@ -1024,6 +1734,8 @@ export class WorkbenchStore {
       checkpointCount: this.state.checkpoints.length,
       agentCount: this.state.agents.length,
       taskCount: this.state.tasks.length,
+      skillCount: this.state.skills.length,
+      adapterCount: this.state.adapters.length,
       activityCount: this.state.activities.length,
       loadError: this.loadError,
       formats: {
