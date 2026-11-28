@@ -267,7 +267,6 @@ test('export returns portable files and its own audit record', async () => {
   const exported = await instance.exportProject(result.project.id);
   assert.equal(exported.format, 'tgg-projectforge-export');
   assert.equal(exported.fileCount, 6);
-  assert.deepEqual(exported.excluded, []);
   assert.match(exported.exportHash, /^[a-f0-9]{64}$/);
   assert.ok(exported.files.some((file) => file.path === 'package.json' && file.content.includes('react')));
   assert.ok(exported.files.every((file) => !file.path.startsWith('.')));

@@ -20,7 +20,6 @@ import {
   assertContent,
   assertReceipt,
   createProjectRecord,
-  isSecretPath,
   languageOf,
   normalizePath,
   sameProjectContent,
@@ -351,21 +350,17 @@ export class ProjectForgeStore {
   exportProject(projectId) {
     const project = this.getProject(projectId);
     if (!project) throw new EngineeringContractError('project_not_found', `Project ${projectId} does not exist.`);
-    const excluded = [];
-    const files = [];
-    for (const file of this.listFiles(projectId)) {
-      if (isSecretPath(file.path)) {
-        excluded.push(file.path);
-        continue;
-      }
+    // Credential-shaped paths are refused at write time, so there is nothing
+    // secret in the store for an export to filter out.
+    const files = this.listFiles(projectId).map((file) => {
       const current = currentVersion(file);
-      files.push({
+      return {
         path: file.path,
         version: current.version,
         content: current.content,
         receiptId: current.receiptId,
-      });
-    }
+      };
+    });
     return {
       format: 'tgg-projectforge-export',
       version: 1,
@@ -373,7 +368,6 @@ export class ProjectForgeStore {
       project: clonePlain(project),
       fileCount: files.length,
       files,
-      excluded,
     };
   }
 

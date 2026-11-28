@@ -15,11 +15,12 @@
 import { EngineeringAuditLog } from '../engineering/audit.js';
 import { EngineeringEventLog, createEngineeringEvent } from '../engineering/event.js';
 import { createEngineeringProject, EngineeringProjectRegistry } from '../engineering/project.js';
+import { LOCAL_OWNER } from '../engineering/permissions.js';
 import {
-  LOCAL_OWNER,
-  PermissionError,
-  authorize,
-} from '../engineering/permissions.js';
+  auditPolicy,
+  createAuditWriter,
+  runAuditedAction,
+} from '../engineering/audited-action.js';
 import {
   VENUEOS_ENVIRONMENT,
   VENUEOS_EVENT_TYPES,
@@ -34,21 +35,6 @@ function actorFrom(actor) {
     kind: actor?.kind || 'human',
     id: actor?.id || LOCAL_OWNER.id,
     name: actor?.name || LOCAL_OWNER.name,
-  };
-}
-
-function policyOf(decision) {
-  return {
-    role: decision.role,
-    action: decision.action,
-    reason: decision.reason,
-  };
-}
-
-function failureDetail(error) {
-  return {
-    code: error?.code || 'venueos_action_failed',
-    message: String(error?.message || error).slice(0, 240),
   };
 }
 
@@ -69,6 +55,11 @@ export class VenueOSWorkspace {
     this.registry = new EngineeringProjectRegistry();
     this.registryError = null;
     this.auditError = null;
+    this.writeAudit = createAuditWriter({
+      audit: this.audit,
+      product: 'VenueOS',
+      onError: (message) => { this.auditError = message; },
+    });
     this.syncRegistry();
   }
 
@@ -124,57 +115,16 @@ export class VenueOSWorkspace {
     return venueProjectId(venueId);
   }
 
-  /**
-   * The only place the audit log is written. A failed write is reported on
-   * `auditError` and never replaced by a second attempt or a queue.
-   */
-  async writeAudit(record, label) {
-    try {
-      await this.audit.append(record);
-      this.auditError = null;
-    } catch (error) {
-      this.auditError = `VenueOS ${label} audit write failed: ${error.message}`;
-    }
-  }
-
-  /**
-   * Decide, then run one mutation. The three audit outcomes live here: a denial
-   * is written and thrown, a failure before the domain record is written and
-   * rethrown, and an accepted action writes its own domain record in `step`.
-   */
+  /** Denial, failure and accepted actions share the Engineering audit runner. */
   async authorizedStep(action, projectId, step) {
-    const decision = await authorize({
+    return runAuditedAction({
       role: this.role,
-      action,
       actor: this.actor,
+      action,
       projectId,
+      writeAudit: this.writeAudit,
+      step,
     });
-    if (!decision.allowed) {
-      await this.writeAudit({
-        action: 'permission.denied',
-        outcome: 'denied',
-        actor: this.actor,
-        projectId,
-        details: {
-          requestedAction: action,
-          role: this.role,
-          reason: decision.reason,
-        },
-      }, 'denial');
-      throw new PermissionError({ role: this.role, action, reason: decision.reason });
-    }
-    try {
-      return await step(decision);
-    } catch (error) {
-      await this.writeAudit({
-        action,
-        outcome: 'failure',
-        actor: this.actor,
-        projectId,
-        details: { policy: policyOf(decision), ...failureDetail(error) },
-      }, 'failure');
-      throw error;
-    }
   }
 
   async appendDecision(type, projectId, payload, decision, { outcome = 'success', details = {} } = {}) {
@@ -202,7 +152,7 @@ export class VenueOSWorkspace {
       projectId,
       outcome,
       eventId: event.id,
-      details: { ...details, policy: policyOf(decision) },
+      details: { ...details, policy: auditPolicy(decision) },
     }, 'domain');
     return { event: ingested.event, duplicate: ingested.duplicate };
   }

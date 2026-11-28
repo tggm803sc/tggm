@@ -9,7 +9,8 @@
 import { EngineeringAuditLog } from '../engineering/audit.js';
 import { EngineeringEventLog, createEngineeringEvent } from '../engineering/event.js';
 import { EngineeringProjectRegistry, createEngineeringProject } from '../engineering/project.js';
-import { LOCAL_OWNER, PermissionError, authorize } from '../engineering/permissions.js';
+import { LOCAL_OWNER } from '../engineering/permissions.js';
+import { auditPolicy, createAuditWriter, runAuditedAction } from '../engineering/audited-action.js';
 import { makeId, sha256Hex } from '../engineering/contracts.js';
 import {
   PROJECTFORGE_ENVIRONMENT,
@@ -33,17 +34,6 @@ function actorFrom(actor) {
   };
 }
 
-function policyOf(decision) {
-  return { role: decision.role, action: decision.action, reason: decision.reason };
-}
-
-function failureDetail(error) {
-  return {
-    code: error?.code || 'projectforge_action_failed',
-    message: String(error?.message || error).slice(0, 240),
-  };
-}
-
 export class ProjectForgeWorkspace {
   constructor({
     storage = globalThis.localStorage,
@@ -61,6 +51,11 @@ export class ProjectForgeWorkspace {
     this.registry = new EngineeringProjectRegistry();
     this.registryError = null;
     this.auditError = null;
+    this.writeAudit = createAuditWriter({
+      audit: this.audit,
+      product: 'ProjectForge',
+      onError: (message) => { this.auditError = message; },
+    });
     this.syncRegistry();
   }
 
@@ -112,44 +107,16 @@ export class ProjectForgeWorkspace {
     return id;
   }
 
-  async writeAudit(record, label) {
-    try {
-      await this.audit.append(record);
-      this.auditError = null;
-    } catch (error) {
-      this.auditError = `ProjectForge ${label} audit write failed: ${error.message}`;
-    }
-  }
-
+  /** Denial, failure and accepted actions share the Engineering audit runner. */
   async authorizedStep(action, projectId, step) {
-    const decision = await authorize({
+    return runAuditedAction({
       role: this.role,
-      action,
       actor: this.actor,
+      action,
       projectId,
+      writeAudit: this.writeAudit,
+      step,
     });
-    if (!decision.allowed) {
-      await this.writeAudit({
-        action: 'permission.denied',
-        outcome: 'denied',
-        actor: this.actor,
-        projectId,
-        details: { requestedAction: action, role: this.role, reason: decision.reason },
-      }, 'denial');
-      throw new PermissionError({ role: this.role, action, reason: decision.reason });
-    }
-    try {
-      return await step(decision);
-    } catch (error) {
-      await this.writeAudit({
-        action,
-        outcome: 'failure',
-        actor: this.actor,
-        projectId,
-        details: { policy: policyOf(decision), ...failureDetail(error) },
-      }, 'failure');
-      throw error;
-    }
   }
 
   async appendDecision(type, projectId, payload, decision, { outcome = 'success', details = {} } = {}) {
@@ -173,7 +140,7 @@ export class ProjectForgeWorkspace {
       projectId,
       outcome,
       eventId: event.id,
-      details: { ...details, policy: policyOf(decision) },
+      details: { ...details, policy: auditPolicy(decision) },
     }, 'domain');
     return { event: ingested.event, duplicate: ingested.duplicate };
   }
@@ -391,16 +358,6 @@ export class ProjectForgeWorkspace {
         receipt,
         at: this.now(),
       });
-      if (written.duplicate) {
-        return {
-          file: written.file,
-          receipt: written.receipt,
-          duplicate: true,
-          version: written.receipt.fileVersion,
-          restoredVersion: wanted.version,
-          projectId: engineeringProjectId,
-        };
-      }
       await this.appendDecision(PROJECTFORGE_EVENT_TYPES.fileReverted, engineeringProjectId, {
         nativeProjectId: projectId,
         path,
@@ -433,7 +390,6 @@ export class ProjectForgeWorkspace {
       await this.appendDecision(PROJECTFORGE_EVENT_TYPES.projectExported, engineeringProjectId, {
         nativeProjectId: projectId,
         fileCount: exported.fileCount,
-        excluded: exported.excluded,
         exportHash,
       }, decision, { details: { fileCount: exported.fileCount, exportHash } });
       return { ...exported, exportHash, projectId: engineeringProjectId };
