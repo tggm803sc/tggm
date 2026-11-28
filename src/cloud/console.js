@@ -70,10 +70,10 @@ function el(tag, attrs = {}, ...children) {
   return node;
 }
 
-function button(label, { onClick, variant = null, disabled = false } = {}) {
+function button(label, { onClick, variant = null, disabled = false, submit = false } = {}) {
   return el('button', {
     class: 'cl-button',
-    type: 'button',
+    type: submit ? 'submit' : 'button',
     'data-variant': variant,
     disabled: disabled || state.busy,
     onClick,
@@ -321,8 +321,8 @@ function viewServices() {
       text: `${provider.label}${provider.connected ? '' : ' — not connected'}`,
     })))),
     el('div', { class: 'cl-field' },
-      el('span', { text: '&nbsp;' }),
-      button('Create simulated service', { disabled: state.busy }))),
+      el('span', { text: '\u00A0' }),
+      button('Create simulated service', { submit: true, disabled: state.busy }))),
   el('p', { class: 'cl-hint', text: 'This records a plan and an intent. No machine is created, no address is assigned and nothing is billed.' }));
 
   return el('div', { class: 'cl-grid' },
@@ -405,8 +405,8 @@ function viewStorage() {
       value: state.volumeForm.name,
       onInput: (event) => { state.volumeForm.name = event.target.value; },
     })),
-    el('div', { class: 'cl-field' }, el('span', { text: '&nbsp;' }),
-      button('Create volume', { disabled: state.busy || !service }))));
+    el('div', { class: 'cl-field' }, el('span', { text: '\u00A0' }),
+      button('Create volume', { submit: true, disabled: state.busy || !service }))));
 
   const writeObject = el('form', {
     class: 'cl-form',
@@ -435,8 +435,8 @@ function viewStorage() {
       onChange: (event) => { state.objectForm.encoding = event.target.value; },
     }, el('option', { value: 'utf8', selected: state.objectForm.encoding === 'utf8', text: 'utf8' }),
     el('option', { value: 'base64', selected: state.objectForm.encoding === 'base64', text: 'base64' }))),
-    el('div', { class: 'cl-field' }, el('span', { text: '&nbsp;' }),
-      button('Store object', { disabled: state.busy || !volume }))));
+    el('div', { class: 'cl-field' }, el('span', { text: '\u00A0' }),
+      button('Store object', { submit: true, disabled: state.busy || !volume }))));
 
   return el('div', { class: 'cl-grid' },
     panel('Storage', 'Volumes and objects live in the local workspace. The digest is computed over the stored representation.',
@@ -503,7 +503,7 @@ function viewBackups() {
       onInput: (event) => { state.backupForm.retentionDays = event.target.value; },
     }))),
   el('div', {},
-    button('Create snapshot', { disabled: state.busy || !volume })),
+    button('Create snapshot', { submit: true, disabled: state.busy || !volume })),
   el('p', { class: 'cl-hint', text: 'A snapshot copies objects and their digests. It is not verified until you run Verify, and it lives in the same browser workspace — not off-site.' }));
 
   return el('div', { class: 'cl-grid' },
@@ -561,12 +561,12 @@ function viewMetering() {
             field('Service', el('select', {
               onChange: (event) => { state.serviceId = event.target.value; render(); },
             }, ...services.map((item) => el('option', { value: item.id, selected: item.id === service.id, text: item.name })))),
-            el('div', { class: 'cl-field' }, el('span', { text: '&nbsp;' }),
+            el('div', { class: 'cl-field' }, el('span', { text: '\u00A0' }),
               button('Record readings', {
                 disabled: state.busy,
                 onClick: () => run('Meter readings recorded.', () => workspace.recordMeterReadings({ serviceId: service.id })),
               })),
-            el('div', { class: 'cl-field' }, el('span', { text: '&nbsp;' }),
+            el('div', { class: 'cl-field' }, el('span', { text: '\u00A0' }),
               button('Estimate invoice', {
                 disabled: state.busy,
                 onClick: () => run('Estimate issued. Nothing was charged.', () => workspace.estimateInvoice({ serviceId: service.id })),
