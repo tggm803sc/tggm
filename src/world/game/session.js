@@ -29,6 +29,7 @@ import { careerCard, careerRoster, careerWork, sideWork } from '../careers.js';
 import { careerLoopView } from '../career-loops.js';
 import { bookingBoard, districtEvents } from '../bookings.js';
 import { createDistrictCast } from './district-cast.js';
+import { mountStudioShowcase } from './studio-showcase.js';
 import { activeVehicleId } from '../garage.js';
 import {
   QUICK_REPLIES,
@@ -256,6 +257,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   let cityHour = ((Number(save?.world?.hour ?? 23) % 24) + 24) % 24;
   let cityDay = Number(save?.world?.day ?? 1) || 1;
   let districtCast = null;
+  let studioShowcase = null;
   let weather = weatherAt({ day: cityDay, hour: cityHour, seed: save?.world?.weatherSeed ?? 0 });
   let weatherFxEnabled = save?.settings?.weatherFx !== false;
   let roadMaterials = [];
@@ -288,6 +290,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     resetCrownShow();
     districtCast?.dispose?.();
     districtCast = null;
+    studioShowcase?.dispose?.();
+    studioShowcase = null;
     if (traffic) {
       traffic.dispose();
       traffic = null;
@@ -830,6 +834,19 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       districtCast.setBooked?.(
         districtEvents(save, { day: cityDay, hour: cityHour }).map((event) => event.venueId),
       );
+      // The Graphics Studio's optimized monolith, placed on the Neon Room
+      // forecourt. A failed fetch leaves the district intact; the chip is the
+      // only thing that goes missing.
+      const showcaseProfile = engine.graphics?.mobile ? 'mobile' : 'pc';
+      mountStudioShowcase({ root: sceneInfo.root, profile: showcaseProfile })
+        .then((handle) => {
+          if (currentSceneId !== 'scene-district') {
+            handle?.dispose?.();
+            return;
+          }
+          studioShowcase = handle;
+        })
+        .catch((error) => console.warn('[TGG World] studio showcase', error));
     } else {
       sceneInfo = buildAirport({ settings: engine.settings });
     }
@@ -3902,6 +3919,18 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         meshes,
         levels,
         figures: districtCast?.debug?.() ?? [],
+      };
+    },
+    /** QA hook: compare the Graphics Studio's optimized asset with its source. */
+    debugShowcase(mode) {
+      if (!studioShowcase) return { ready: false };
+      if (mode) studioShowcase.show(mode);
+      return {
+        ready: true,
+        mode: studioShowcase.mode,
+        file: studioShowcase.stats.file,
+        source: studioShowcase.stats.source,
+        optimized: studioShowcase.stats.optimized,
       };
     },
     /** QA hook: show or hide the authored cast, so its renderer cost isolates. */

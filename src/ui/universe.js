@@ -72,6 +72,14 @@ const STUDIO_CARDS = [
     icon: '⬢',
   },
   {
+    id: 'graphics',
+    href: './graphics.html',
+    title: 'TGG Graphics Studio',
+    kicker: 'IMPORT / INSPECT / OPTIMIZE / EXPORT',
+    description: 'Bring a GLB or glTF in, measure what it costs on PC and mobile, apply TGG presets and export a validated, re-imported asset.',
+    icon: '◐',
+  },
+  {
     id: 'create',
     mode: 'create',
     title: '3D Studio',

@@ -39,6 +39,7 @@ export default defineConfig({
         engineering: 'engineering.html',
         projectforge: 'projectforge.html',
         workbench: 'workbench.html',
+        graphics: 'graphics.html',
       },
     },
   },

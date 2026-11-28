@@ -5099,3 +5099,67 @@ body[data-world-display="tv"] .w-hud {
     flex: 1;
   }
 }
+
+/* ---------------------------------------------------------------------------
+   Graphics Studio showcase: the optimized GLB on the Neon Room forecourt.
+   The chip is the only UI; press G or tap it to compare against the source.
+   --------------------------------------------------------------------------- */
+.w-studio-chip {
+  position: fixed;
+  right: 14px;
+  bottom: 148px;
+  z-index: 42;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  border: 1px solid rgba(111, 231, 194, 0.4);
+  border-radius: 10px;
+  background: rgba(6, 10, 12, 0.82);
+  color: #d7f6ea;
+  font: 600 10px/1.2 'IBM Plex Mono', ui-monospace, monospace;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  cursor: pointer;
+  backdrop-filter: blur(8px);
+}
+
+.w-studio-chip:hover {
+  border-color: rgba(111, 231, 194, 0.8);
+}
+
+.w-studio-chip[data-mode='source'] {
+  border-color: rgba(232, 180, 90, 0.55);
+  color: #f2dcb4;
+}
+
+.w-studio-chip-label {
+  color: #6fe7c2;
+}
+
+.w-studio-chip[data-mode='source'] .w-studio-chip-label {
+  color: #e8b45a;
+}
+
+.w-studio-chip-stats {
+  color: rgba(215, 246, 234, 0.78);
+  letter-spacing: 0.04em;
+  text-transform: none;
+}
+
+.w-studio-chip-hint {
+  padding: 2px 5px;
+  border-radius: 5px;
+  background: rgba(111, 231, 194, 0.14);
+  color: #6fe7c2;
+}
+
+@media (max-width: 720px) {
+  .w-studio-chip {
+    right: 10px;
+    bottom: 168px;
+    font-size: 9px;
+    max-width: calc(100vw - 20px);
+    flex-wrap: wrap;
+  }
+}
