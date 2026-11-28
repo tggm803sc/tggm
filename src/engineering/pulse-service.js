@@ -27,6 +27,16 @@ import {
   readForgeState,
 } from './pulse-ingest.js';
 
+function sourceSummary(load) {
+  if (!load) return null;
+  return {
+    ok: load.ok,
+    code: load.code,
+    message: load.message,
+    projectCount: Array.isArray(load.state?.projects) ? load.state.projects.length : 0,
+  };
+}
+
 function emptyImport(status = null) {
   return {
     imported: 0,
@@ -78,8 +88,6 @@ function projectStats(projects, events) {
     projectId: project.id,
     count: 0,
     lastAt: null,
-    lastType: null,
-    warnings: 0,
   }]));
   for (const event of events) {
     const record = stats.get(event.projectId);
@@ -87,10 +95,6 @@ function projectStats(projects, events) {
     record.count += 1;
     if (!record.lastAt || Date.parse(event.occurredAt) > Date.parse(record.lastAt)) {
       record.lastAt = event.occurredAt;
-      record.lastType = event.type;
-    }
-    if (event.severity === 'warn' || event.severity === 'error' || event.severity === 'critical') {
-      record.warnings += 1;
     }
   }
   return [...stats.values()].sort((a, b) => b.count - a.count || a.projectId.localeCompare(b.projectId));
@@ -154,8 +158,10 @@ export class EngineeringPulseWorkspace {
     }
 
     this.forgeState = this.forgeLoad.state;
+    this.registry = new EngineeringProjectRegistry();
     try {
       this.projection = mapForgeActivity(this.forgeState, { now: this.now });
+      this.registry = new EngineeringProjectRegistry(this.projection.projects);
     } catch (error) {
       this.projection = null;
       this.importResult = { ...this.importResult, status: 'mapping_failed' };
@@ -166,8 +172,6 @@ export class EngineeringPulseWorkspace {
         ...this.importResult,
       };
     }
-
-    this.registry = new EngineeringProjectRegistry(this.projection.projects);
     let imported = 0;
     let duplicates = 0;
     try {
@@ -251,26 +255,24 @@ export class EngineeringPulseWorkspace {
       since: since.toISOString(),
       order: 'desc',
     });
+    const projects = this.registry.list();
     return {
       source: PULSE_SOURCE,
-      projects: this.registry.list(),
+      projects,
       events,
       allEventCount: allEvents.length,
-      projectStats: projectStats(this.registry.list(), allEvents),
+      projectStats: projectStats(projects, allEvents),
       trend: buildTrend(allEvents, { days: Number(days) || 14, now: this.now }),
       typeCounts: typeCounts(allEvents),
-      severityCounts: allEvents.reduce((counts, event) => {
-        counts[event.severity] = (counts[event.severity] || 0) + 1;
-        return counts;
-      }, {}),
       lastEventAt: allEvents.length ? allEvents[allEvents.length - 1].occurredAt : null,
       lastRefresh: this.lastRefresh,
-      forgeLoad: this.forgeLoad,
+      forgeLoad: sourceSummary(this.forgeLoad),
       importResult: this.importResult,
       auditCount: this.audit.list().length,
       auditHead: this.audit.last()?.hash || null,
       diagnostics: this.projection?.diagnostics || null,
       storageError: this.eventLog.loadError || this.audit.loadError,
+      auditError: this.auditError,
       owner: this.owner,
       role: this.role,
     };
@@ -286,10 +288,6 @@ export class EngineeringPulseWorkspace {
 
   async verifyAudit() {
     return this.audit.verify();
-  }
-
-  auditRecords(limit = 12) {
-    return this.audit.list({ limit });
   }
 
   exportEvents() {
@@ -330,7 +328,6 @@ export function pulseTypeLabel(type) {
     'pulse.job.cancelled': 'Job cancelled',
     'pulse.job.retried': 'Job retried',
     'pulse.job.refunded': 'Job refunded',
-    'pulse.workspace.recorded': 'Workspace activity',
     'pulse.activity.recorded': 'Activity recorded',
   };
   return labels[type] || String(type || 'Activity').replace(/^pulse\./, '').replace(/[._]/g, ' ');

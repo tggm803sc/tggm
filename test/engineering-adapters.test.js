@@ -101,6 +101,10 @@ test('adapters that throw or lack a reader never claim a connection', async () =
     assert.equal(health.dataExchange, false);
     assert.equal(health.status, 'unavailable');
   }
+
+  assert.equal(noReader.capabilities.read, false);
+  assert.equal(noReader.capabilities.readProjects, false);
+  assert.equal(noProbe.capabilities.read, false);
 });
 
 test('the adapter registry exposes capabilities and per-adapter health', async () => {

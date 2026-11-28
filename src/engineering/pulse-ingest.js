@@ -41,7 +41,6 @@ export const PULSE_EVENT_TYPES = Object.freeze({
   jobCancelled: 'pulse.job.cancelled',
   jobRetried: 'pulse.job.retried',
   jobRefunded: 'pulse.job.refunded',
-  workspaceRecorded: 'pulse.workspace.recorded',
   activityRecorded: 'pulse.activity.recorded',
 });
 
@@ -67,20 +66,8 @@ const ACTION_TYPES = Object.freeze({
   'job.refunded': PULSE_EVENT_TYPES.jobRefunded,
 });
 
-const PREFIX_TYPES = Object.freeze({
-  project: PULSE_EVENT_TYPES.projectUpdated,
-  gameplay: PULSE_EVENT_TYPES.activityRecorded,
-  asset: PULSE_EVENT_TYPES.activityRecorded,
-  job: PULSE_EVENT_TYPES.activityRecorded,
-  billing: PULSE_EVENT_TYPES.workspaceRecorded,
-  account: PULSE_EVENT_TYPES.workspaceRecorded,
-  admin: PULSE_EVENT_TYPES.workspaceRecorded,
-});
-
 function typeForAction(action) {
-  if (ACTION_TYPES[action]) return ACTION_TYPES[action];
-  const prefix = String(action || '').split('.')[0];
-  return PREFIX_TYPES[prefix] || PULSE_EVENT_TYPES.activityRecorded;
+  return ACTION_TYPES[action] || PULSE_EVENT_TYPES.activityRecorded;
 }
 
 function severityForAction(action) {
@@ -267,17 +254,10 @@ export function mapForgeActivity(forgeState, { now = Date.now } = {}) {
   }
 
   events.sort((a, b) => Date.parse(a.occurredAt) - Date.parse(b.occurredAt) || a.id.localeCompare(b.id));
-  const projectIdsWithEvents = new Set(events.map((event) => event.projectId));
-  diagnostics.projectsWithoutEvents = projects.filter((project) => !projectIdsWithEvents.has(project.id)).length;
 
   return {
     projects,
     events,
     diagnostics,
-    source: {
-      key: FORGE_STORAGE_KEY,
-      system: PULSE_SOURCE.system,
-      readAt: recordedAt,
-    },
   };
 }

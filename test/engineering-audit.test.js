@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import {
+  ENGINEERING_AUDIT_FORMAT,
   ENGINEERING_AUDIT_KEY,
   ENGINEERING_AUDIT_VERSION,
 } from '../src/engineering/contracts.js';
@@ -79,6 +80,16 @@ test('a storage failure does not leave an unpersisted audit record in memory', a
   );
   assert.equal(audit.list().length, 0);
   assert.equal(storage.getItem(ENGINEERING_AUDIT_KEY), null);
+});
+
+test('a failed audit load is not reported as a verified empty chain', async () => {
+  const storage = new EngineeringMemoryStorage({
+    [ENGINEERING_AUDIT_KEY]: JSON.stringify({ format: ENGINEERING_AUDIT_FORMAT, version: 999, records: [] }),
+  });
+  const audit = new EngineeringAuditLog({ storage });
+  const result = await audit.verify();
+  assert.equal(result.ok, false);
+  assert.match(result.errors[0], /newer than/);
 });
 
 test('a newer stored audit version is rejected without being rewritten', async () => {

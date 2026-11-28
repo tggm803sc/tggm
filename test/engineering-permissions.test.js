@@ -87,6 +87,19 @@ test('local-owner bootstrap is explicitly unauthenticated and audited', async ()
   assert.equal(records[1].action, 'permission.denied');
   assert.equal(records[1].details.requestedAction, 'automerge.approve');
   assert.equal(records[1].details.role, 'viewer');
+
+  const spoofed = await authorize({
+    role: 'viewer',
+    action: 'automerge.approve',
+    actor: bootstrap.actor,
+    audit,
+    details: { reason: 'allowed', role: 'admin', requestedAction: 'project.read' },
+  });
+  assert.equal(spoofed.allowed, false);
+  const spoofRecord = audit.list().at(-1);
+  assert.equal(spoofRecord.details.reason, 'denied');
+  assert.equal(spoofRecord.details.role, 'viewer');
+  assert.equal(spoofRecord.details.requestedAction, 'automerge.approve');
 });
 
 test('requireAuthorized throws a PermissionError and still audits the denial', async () => {

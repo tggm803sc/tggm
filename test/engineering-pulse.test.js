@@ -28,7 +28,7 @@ function project(id, name, updatedAt = T2) {
 function forgeState() {
   return {
     version: 1,
-    user: { id: 'local-owner', name: 'Local Owner' },
+    user: { id: 'local-owner', name: 'Local Owner', email: 'private@example.invalid' },
     projects: [project('project-alpha', 'Alpha Patrol'), project('project-beta', 'Beta Outpost')],
     assets: [
       { id: 'project-alpha-asset', projectId: 'project-alpha', name: 'Alpha Asset' },
@@ -97,6 +97,19 @@ test('Pulse persists real Forge events, deduplicates refreshes and verifies its 
   assert.equal(snapshot.projectStats.find((row) => row.projectId.endsWith('project-alpha')).count, 2);
   assert.equal(snapshot.projectStats.find((row) => row.projectId.endsWith('project-beta')).count, 1);
   assert.equal(snapshot.trend.reduce((sum, day) => sum + day.count, 0), 3);
+
+  const exported = JSON.parse(await workspace.exportSnapshot());
+  assert.equal(exported.source.forgeLoad.state, undefined);
+  assert.equal(exported.source.forgeLoad.projectCount, 2);
+  assert.equal(JSON.stringify(exported).includes('private@example.invalid'), false);
+});
+
+test('an unknown project action stays generic instead of being mislabeled', () => {
+  const state = forgeState();
+  state.audit = [{ id: 'audit-unknown', at: T1, action: 'project.renamed', detail: 'Unknown action.', meta: { projectId: 'project-alpha' } }];
+  const projection = mapForgeActivity(state, { now: () => Date.parse(T2) });
+  assert.equal(projection.events.length, 1);
+  assert.equal(projection.events[0].type, 'pulse.activity.recorded');
 });
 
 test('Pulse project filters keep unrelated observations separate', async () => {
@@ -128,6 +141,19 @@ test('missing or corrupt Forge storage does not create sample events or overwrit
   assert.equal(corruptResult.code, 'invalid_forge_json');
   assert.equal(corrupt.getItem('tgg-forge-v1'), '{not-json');
   assert.equal(corrupt.getItem(ENGINEERING_EVENT_LOG_KEY), null);
+});
+
+test('a project identity collision fails explicitly without exposing a stale registry', async () => {
+  const state = forgeState();
+  state.projects = [project('project-1', 'One'), project('project 1', 'Two')];
+  state.audit = [];
+  const storage = new EngineeringMemoryStorage({ 'tgg-forge-v1': JSON.stringify(state) });
+  const workspace = new EngineeringPulseWorkspace({ storage, now: () => Date.parse(T2) });
+  const result = await workspace.refresh();
+  assert.equal(result.ok, false);
+  assert.equal(result.code, 'project_id_conflict');
+  assert.equal(workspace.registry.list().length, 0);
+  assert.equal(workspace.eventLog.size(), 0);
 });
 
 test('the read-only Forge reader reports the missing source without mutating it', () => {

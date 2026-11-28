@@ -279,8 +279,9 @@ function renderTop(snapshot) {
 function renderPulse(snapshot, selected) {
   const connected = state.health?.connected?.includes('tgg-forge');
   const auditVerified = state.audit?.ok;
+  const sourceCount = snapshot.forgeLoad?.projectCount || 0;
   const sourceMessage = snapshot.forgeLoad?.ok
-    ? `Read from ${snapshot.forgeLoad.state.projects.length} Forge project${snapshot.forgeLoad.state.projects.length === 1 ? '' : 's'} in local storage.`
+    ? `Read from ${sourceCount} Forge project${sourceCount === 1 ? '' : 's'} in local storage.`
     : pulseErrorLabel(snapshot.forgeLoad?.code || 'no_forge_workspace');
   const hero = el('section', { class: 'eng-hero' },
     el('div', { class: 'eng-hero-copy' },

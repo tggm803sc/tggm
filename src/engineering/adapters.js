@@ -65,7 +65,13 @@ export function createProjectAdapter({
       sourceSystem,
       productNamespace,
       version,
-      capabilities: normalizeCapabilities({ ...capabilities, readProjects: true }),
+      capabilities: normalizeCapabilities({
+        ...capabilities,
+        read: false,
+        readProjects: false,
+        readProject: false,
+        write: false,
+      }),
       now,
       reason: 'No project reader is configured.',
     });
@@ -143,7 +149,11 @@ export function createReadOnlyAdapter({
   now = Date.now,
 } = {}) {
   if (!id || !sourceSystem) throw new AdapterError('invalid_adapter', 'Adapter id and sourceSystem are required.');
-  const capabilityRecord = normalizeCapabilities({ ...capabilities, read: true, write: false });
+  const capabilityRecord = normalizeCapabilities({
+    ...capabilities,
+    read: typeof read === 'function',
+    write: false,
+  });
 
   if (typeof read !== 'function') {
     return createUnavailableAdapter({

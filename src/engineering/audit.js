@@ -174,6 +174,14 @@ export class EngineeringAuditLog {
 
   async verify() {
     const errors = [];
+    if (this.loadError) {
+      return {
+        ok: false,
+        errors: [this.loadError.message],
+        records: this.records.length,
+        headHash: this.last()?.hash || ENGINEERING_GENESIS_HASH,
+      };
+    }
     let previousHash = ENGINEERING_GENESIS_HASH;
     let expectedSequence = 1;
     for (const record of this.records) {

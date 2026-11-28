@@ -84,10 +84,10 @@ export async function authorize({
       actor,
       projectId,
       details: {
+        ...details,
         requestedAction: action || null,
         role: role || null,
         reason,
-        ...details,
       },
     });
   }

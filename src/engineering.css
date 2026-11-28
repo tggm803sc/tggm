@@ -565,7 +565,7 @@ button, a, select { -webkit-tap-highlight-color: transparent; }
   .eng-event-copy small { font-size: 8.5px; }
   .eng-event-arrow { font-size: 14px; }
   .eng-event-list { max-height: none; }
-  .eng-inspector-empty { min-height: 0; }
+  .eng-inspector.empty-inspector { min-height: 0; }
   .eng-adapter-grid { grid-template-columns: 1fr; }
   .eng-adapter-card { border-right: 0; }
   .eng-adapter-card:nth-last-child(-n + 2) { border-bottom: 1px solid rgba(158, 196, 205, 0.08); }
