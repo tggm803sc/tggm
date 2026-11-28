@@ -10,10 +10,12 @@ import {
   ENGINEERING_EVENT_LOG_FORMAT,
   ENGINEERING_EVENT_LOG_KEY,
   ENGINEERING_EVENT_LOG_VERSION,
+  ENGINEERING_EVENT_TYPE_PREFIXES,
   ENGINEERING_EVENT_VERSION,
   ENGINEERING_SEVERITIES,
   EngineeringContractError,
   clonePlain,
+  isIsoDate,
   isNamespace,
   isPlainObject,
   makeId,
@@ -22,7 +24,7 @@ import {
   toIso,
 } from './contracts.js';
 
-const TYPE_PATTERN = /^(engineering|pulse|quality|sentinel|automerge)\.[a-z0-9]+(?:[.-][a-z0-9-]+)*$/;
+const TYPE_PATTERN = new RegExp(`^(?:${ENGINEERING_EVENT_TYPE_PREFIXES.join('|')})\\.[a-z0-9]+(?:[.-][a-z0-9-]+)*$`);
 
 function normalizeActor(input) {
   const actor = input == null ? { kind: 'system', id: 'local-owner', name: 'Local owner' } : input;
@@ -322,8 +324,4 @@ export class EngineeringEventLog {
   size() {
     return this.events.length;
   }
-}
-
-function isIsoDate(value) {
-  return typeof value === 'string' && !Number.isNaN(Date.parse(value));
 }

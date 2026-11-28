@@ -32,6 +32,19 @@ function checkedAt(now) {
   return new Date(now()).toISOString();
 }
 
+function failedHealth({ id, capabilities, now, error }) {
+  return {
+    id,
+    status: 'unavailable',
+    connected: false,
+    dataExchange: false,
+    checkedAt: checkedAt(now),
+    capabilities: { ...capabilities },
+    error: error.code || 'adapter_unavailable',
+    detail: error.message,
+  };
+}
+
 /**
  * Project-list adapter. Both methods are reads; there is no mutation surface.
  */
@@ -98,16 +111,7 @@ export function createProjectAdapter({
           detail: `${projects.length} project${projects.length === 1 ? '' : 's'} read from ${sourceSystem}.`,
         };
       } catch (error) {
-        return {
-          id,
-          status: 'unavailable',
-          connected: false,
-          dataExchange: false,
-          checkedAt: checkedAt(now),
-          capabilities: { ...capabilityRecord },
-          error: error.code || 'adapter_unavailable',
-          detail: error.message,
-        };
+        return failedHealth({ id, capabilities: capabilityRecord, now, error });
       }
     },
     async listProjects() {
@@ -132,6 +136,7 @@ export function createProjectAdapter({
 export function createReadOnlyAdapter({
   id,
   sourceSystem,
+  productNamespace = 'engineering.pulse',
   version = '0.1.0',
   read,
   capabilities = {},
@@ -144,7 +149,7 @@ export function createReadOnlyAdapter({
     return createUnavailableAdapter({
       id,
       sourceSystem,
-      productNamespace: 'engineering.pulse',
+      productNamespace,
       version,
       capabilities: capabilityRecord,
       now,
@@ -174,16 +179,7 @@ export function createReadOnlyAdapter({
           detail: `${sourceSystem} read succeeded.`,
         };
       } catch (error) {
-        return {
-          id,
-          status: 'unavailable',
-          connected: false,
-          dataExchange: false,
-          checkedAt: checkedAt(now),
-          capabilities: { ...capabilityRecord },
-          error: error.code || 'adapter_unavailable',
-          detail: error.message,
-        };
+        return failedHealth({ id, capabilities: capabilityRecord, now, error });
       }
     },
     async read() {
@@ -213,16 +209,12 @@ function createUnavailableAdapter({
       return { id, sourceSystem, productNamespace, version, capabilities: { ...capabilityRecord } };
     },
     async health() {
-      return {
+      return failedHealth({
         id,
-        status: 'unavailable',
-        connected: false,
-        dataExchange: false,
-        checkedAt: checkedAt(now),
-        capabilities: { ...capabilityRecord },
-        error: 'adapter_unavailable',
-        detail: reason,
-      };
+        capabilities: capabilityRecord,
+        now,
+        error: { code: 'adapter_unavailable', message: reason },
+      });
     },
     async listProjects() {
       throw new AdapterError('adapter_unavailable', `Adapter unavailable: ${reason}`);

@@ -162,10 +162,12 @@ export function stableStringify(value) {
 export async function sha256Hex(text) {
   const bytes = new TextEncoder().encode(String(text));
   const subtle = globalThis.crypto?.subtle;
-  if (subtle) {
-    const digest = await subtle.digest('SHA-256', bytes);
-    return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, '0')).join('');
+  if (!subtle) {
+    throw new EngineeringContractError(
+      'crypto_unavailable',
+      'SHA-256 requires Web Crypto (globalThis.crypto.subtle).',
+    );
   }
-  const { createHash } = await import('node:crypto');
-  return createHash('sha256').update(bytes).digest('hex');
+  const digest = await subtle.digest('SHA-256', bytes);
+  return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, '0')).join('');
 }

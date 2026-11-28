@@ -33,6 +33,7 @@ export default defineConfig({
         builder: 'builder.html',
         identity: 'identity.html',
         forge: 'forge.html',
+        engineering: 'engineering.html',
       },
     },
   },
