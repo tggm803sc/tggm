@@ -25,6 +25,25 @@ export const FLOW_PERMISSION_ACTIONS = Object.freeze({
 
 export const FLOW_ACTIONS = Object.freeze(Object.keys(FLOW_PERMISSION_ACTIONS));
 
+/**
+ * Routine worker actions are allowed many times per minute. Their denials are
+ * audited, but their successful allows are not, so heartbeats and claims do not
+ * flood the Engineering audit chain.
+ */
+export const FLOW_ROUTINE_ACTIONS = Object.freeze([
+  'flow.worker.heartbeat',
+  'flow.worker.claim',
+  'flow.worker.inspect',
+  'flow.workflow.inspect',
+  'flow.queue.inspect',
+]);
+
+/** Denials are always audited; routine allows are not. */
+export function shouldAuditFlowDecision({ action = null, allowed = false } = {}) {
+  if (!allowed) return true;
+  return !FLOW_ROUTINE_ACTIONS.includes(action);
+}
+
 const WORKER_SCOPED_ACTIONS = new Set([
   'flow.worker.heartbeat',
   'flow.worker.claim',

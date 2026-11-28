@@ -7,7 +7,7 @@
  */
 import { FlowActivityError, normalizeFlowActor } from './contracts.js';
 import { FlowStore } from './history.js';
-import { FlowSecurity } from './security.js';
+import { FlowSecurity, shouldAuditFlowDecision } from './security.js';
 import { FlowObserver } from './observability.js';
 import { replayWorkflow } from './replay.js';
 import { PermissionError } from '../permissions.js';
@@ -71,6 +71,9 @@ export class FlowRuntime {
     security = null,
     audit = null,
     observers = [],
+    autoFlush = true,
+    flushRetryDelayMs = 25,
+    maxAuditFlushAttempts = 5,
     leaseMs = 5000,
     heartbeatTimeoutMs = 30000,
     maxEvents = 1000,
@@ -85,6 +88,18 @@ export class FlowRuntime {
     this.maxAuditEntries = maxAuditEntries;
     this.audit = audit;
     this.auditError = null;
+    this.autoFlush = Boolean(autoFlush);
+    this.flushDelayMs = 0;
+    this.flushRetryDelayMs = Math.max(1, Number(flushRetryDelayMs) || 1);
+    this.maxAuditFlushAttempts = Math.max(1, Number(maxAuditFlushAttempts) || 1);
+    this.flushPromise = null;
+    this.flushTimer = null;
+    this.flushRetryTimer = null;
+    this.flushScheduled = false;
+    this.flushRequested = false;
+    this.auditFlushFailures = 0;
+    this.auditFlushStalled = false;
+    this.auditShutdown = false;
     this.security = security || new FlowSecurity({ audit });
     this.observer = new FlowObserver({ now, limit: maxEvents, sinks: observers });
     this.runtimeError = null;
@@ -94,6 +109,10 @@ export class FlowRuntime {
       if (!this.store.runtime) this.store.runtime = emptyRuntime();
       this.validateRuntime();
       if (!this.runtimeError && !this.store.runtime.audit) this.store.runtime.audit = emptyAuditOutbox();
+      // A restart resumes delivery for decisions that were never flushed.
+      if (!this.runtimeError && this.autoFlush && this.hasAuditSink() && this.pendingAuditCount() > 0) {
+        this.scheduleAuditFlush();
+      }
     }
   }
 
@@ -176,7 +195,9 @@ export class FlowRuntime {
 
   transaction(fn) {
     this.assertUsable();
-    return this.store.transaction(fn);
+    const result = this.store.transaction(fn);
+    this.scheduleAuditFlush();
+    return result;
   }
 
   save() {
@@ -212,17 +233,19 @@ export class FlowRuntime {
       actorId: actor?.id || null,
       projectId,
     });
-    this.recordAudit(decision.allowed ? 'flow.permission.allowed' : 'flow.permission.denied', {
-      outcome: decision.allowed ? 'success' : 'denied',
-      actor,
-      projectId,
-      details: {
-        requestedAction: action || null,
-        role: role || null,
-        scopes: [...scopes],
-        reason: decision.reason,
-      },
-    });
+    if (shouldAuditFlowDecision({ action, allowed: decision.allowed })) {
+      this.recordAudit(decision.allowed ? 'flow.permission.allowed' : 'flow.permission.denied', {
+        outcome: decision.allowed ? 'success' : 'denied',
+        actor,
+        projectId,
+        details: {
+          requestedAction: action || null,
+          role: role || null,
+          scopes: [...scopes],
+          reason: decision.reason,
+        },
+      });
+    }
     if (!decision.allowed) {
       // The denied call throws, so its own transaction rolls back. The denial is
       // the only state this call changed, so it is persisted on its own.
@@ -279,7 +302,9 @@ export class FlowRuntime {
   }
 
   pendingAuditCount() {
-    return (this.store.runtime.audit?.entries || []).filter((entry) => entry.status === 'pending').length;
+    const entries = this.store.runtime?.audit?.entries;
+    if (!Array.isArray(entries)) return 0;
+    return entries.filter((entry) => entry.status === 'pending').length;
   }
 
   auditEntries({ status = null, limit = null } = {}) {
@@ -295,6 +320,7 @@ export class FlowRuntime {
     try {
       this.store.persist();
       this.auditError = null;
+      this.scheduleAuditFlush();
       return true;
     } catch (error) {
       this.auditError = error.message;
@@ -303,16 +329,95 @@ export class FlowRuntime {
     }
   }
 
+  hasAuditSink() {
+    return Boolean(this.audit && typeof this.audit.append === 'function');
+  }
+
+  /**
+   * Schedule delivery of pending decisions. Delivery is automatic whenever an
+   * audit log is configured; this only decides when it runs. Runs are
+   * single-flight: a request during a flush is folded into the next pass.
+   */
+  scheduleAuditFlush({ delayMs = null } = {}) {
+    if (!this.autoFlush || this.auditShutdown || this.auditFlushStalled) return false;
+    if (!this.hasAuditSink()) return false;
+    if (this.pendingAuditCount() === 0) return false;
+    if (this.flushScheduled || this.flushPromise || this.flushRetryTimer) {
+      this.flushRequested = true;
+      return false;
+    }
+    const delay = delayMs == null ? this.flushDelayMs : Math.max(0, Number(delayMs) || 0);
+    this.flushScheduled = true;
+    const run = () => {
+      this.flushScheduled = false;
+      this.flushTimer = null;
+      void this.runScheduledAuditFlush();
+    };
+    if (delay > 0) {
+      const timer = setTimeout(run, delay);
+      timer?.unref?.();
+      this.flushTimer = timer;
+    } else {
+      queueMicrotask(run);
+    }
+    return true;
+  }
+
+  async runScheduledAuditFlush() {
+    if (this.auditShutdown) return null;
+    try {
+      const result = await this.flushAudit({ audit: this.audit });
+      this.auditFlushFailures = 0;
+      this.auditFlushStalled = false;
+      this.flushRequested = false;
+      if (this.pendingAuditCount() > 0) this.scheduleAuditFlush();
+      return result;
+    } catch (error) {
+      this.auditFlushFailures += 1;
+      this.auditError = error.message;
+      this.flushRequested = false;
+      this.auditFlushStalled = this.auditFlushFailures >= this.maxAuditFlushAttempts;
+      if (!this.auditShutdown && !this.auditFlushStalled) {
+        const backoff = this.flushRetryDelayMs * (2 ** (this.auditFlushFailures - 1));
+        const timer = setTimeout(() => {
+          this.flushRetryTimer = null;
+          void this.runScheduledAuditFlush();
+        }, Math.max(0, backoff));
+        timer?.unref?.();
+        this.flushRetryTimer = timer;
+      }
+      return null;
+    }
+  }
+
   /**
    * Flush pending decisions into the Engineering audit log. Entries are durable
    * in this runtime document before they are flushed, and flushed entries keep
-   * the audit sequence and hash so the two logs can be reconciled.
+   * the audit sequence and hash so the two logs can be reconciled. Manual
+   * flushing stays available; the runtime also calls this automatically.
    *
    * This is a local outbox: it is not an exactly-once distributed delivery
    * guarantee. A flush that fails part-way leaves entries pending, and a
    * re-flush skips entries the audit log already holds under the same eventId.
    */
   async flushAudit({ audit = this.audit, limit = 500 } = {}) {
+    const previous = this.flushPromise;
+    const run = (async () => {
+      if (previous) await previous.catch(() => {});
+      const result = await this.flushAuditOnce({ audit, limit });
+      this.auditFlushFailures = 0;
+      this.auditFlushStalled = false;
+      return result;
+    })();
+    this.flushPromise = run;
+    try {
+      return await run;
+    } finally {
+      if (this.flushPromise === run) this.flushPromise = null;
+    }
+  }
+
+  async flushAuditOnce({ audit = this.audit, limit = 500 } = {}) {
     this.assertUsable();
     const outbox = this.store.runtime.audit;
     if (!outbox) return { flushed: 0, pending: 0, auditAvailable: Boolean(audit) };
@@ -331,28 +436,37 @@ export class FlowRuntime {
         if (record?.eventId) existing.set(record.eventId, record);
       }
     }
-    const results = [];
+    const settled = [];
+    const attempted = [];
+    let failure = null;
     for (const entry of pending) {
       const already = existing.get(entry.id);
       if (already) {
-        results.push({ id: entry.id, sequence: already.sequence, hash: already.hash });
+        settled.push({ id: entry.id, sequence: already.sequence, hash: already.hash });
         continue;
       }
-      const record = await audit.append({
-        action: entry.action,
-        outcome: entry.outcome,
-        actor: entry.actor,
-        projectId: entry.projectId,
-        eventId: entry.id,
-        at: Date.parse(entry.at),
-        details: entry.details,
-      });
-      results.push({ id: entry.id, sequence: record.sequence, hash: record.hash });
+      attempted.push(entry.id);
+      try {
+        const record = await audit.append({
+          action: entry.action,
+          outcome: entry.outcome,
+          actor: entry.actor,
+          projectId: entry.projectId,
+          eventId: entry.id,
+          at: Date.parse(entry.at),
+          details: entry.details,
+        });
+        existing.set(entry.id, record);
+        settled.push({ id: entry.id, sequence: record.sequence, hash: record.hash });
+      } catch (error) {
+        failure = error;
+        break;
+      }
     }
-    if (results.length) {
+    if (settled.length || failure) {
       this.transaction(() => {
         const flushedAt = this.timestamp();
-        for (const result of results) {
+        for (const result of settled) {
           const entry = this.store.runtime.audit.entries.find((item) => item.id === result.id);
           if (!entry || entry.status === 'flushed') continue;
           entry.status = 'flushed';
@@ -360,10 +474,96 @@ export class FlowRuntime {
           entry.auditSequence = result.sequence;
           entry.auditHash = result.hash;
         }
-        this.emit('audit.flushed', { count: results.length, pending: this.pendingAuditCount() });
+        if (failure) {
+          for (const id of attempted) {
+            const entry = this.store.runtime.audit.entries
+              .find((item) => item.id === id && item.status === 'pending');
+            if (!entry) continue;
+            entry.flushAttempts = (Number(entry.flushAttempts) || 0) + 1;
+            entry.lastFlushError = {
+              code: typeof failure.code === 'string' && failure.code ? failure.code : 'audit_append_failed',
+              message: String(failure.message || failure),
+            };
+            entry.lastFlushAttemptAt = flushedAt;
+          }
+        }
+        this.emit(failure ? 'audit.flush_failed' : 'audit.flushed', {
+          count: settled.length,
+          pending: this.pendingAuditCount(),
+        });
       });
     }
-    return { flushed: results.length, pending: this.pendingAuditCount(), auditAvailable: true };
+    if (failure) {
+      throw new EngineeringContractError(
+        'flow_audit_flush_failed',
+        failure.message || 'The Engineering audit log did not accept the Flow audit entries.',
+      );
+    }
+    return { flushed: settled.length, pending: this.pendingAuditCount(), auditAvailable: true };
+  }
+
+  /**
+   * Wait until scheduled delivery has settled. Useful for tests and for callers
+   * that need the audit chain up to date before reporting.
+   */
+  async whenAuditIdle({ timeoutMs = 2000, pollMs = 2 } = {}) {
+    const deadline = Date.now() + timeoutMs;
+    const pause = () => new Promise((resolve) => { setTimeout(resolve, pollMs); });
+    while (this.flushPromise || this.flushScheduled || this.flushRetryTimer) {
+      if (this.flushPromise) await this.flushPromise.catch(() => {});
+      else await pause();
+      if (Date.now() > deadline) {
+        throw new EngineeringContractError(
+          'flow_audit_flush_timeout',
+          `Flow audit delivery did not settle within ${timeoutMs}ms.`,
+        );
+      }
+    }
+    const pending = this.pendingAuditCount();
+    return {
+      pending,
+      delivered: pending === 0,
+      failures: this.auditFlushFailures,
+      stalled: this.auditFlushStalled,
+    };
+  }
+
+  /**
+   * Stop automatic delivery, settle anything in flight and make one final
+   * attempt. Pending entries are never discarded: they stay durable in the Flow
+   * document and the next runtime delivers them.
+   */
+  async shutdown({ audit = this.audit, limit = 500 } = {}) {
+    this.auditShutdown = true;
+    if (this.flushTimer) {
+      clearTimeout(this.flushTimer);
+      this.flushTimer = null;
+      this.flushScheduled = false;
+    }
+    if (this.flushRetryTimer) {
+      clearTimeout(this.flushRetryTimer);
+      this.flushRetryTimer = null;
+    }
+    if (this.flushPromise) await this.flushPromise.catch(() => {});
+    let flushed = 0;
+    let error = null;
+    const before = this.pendingAuditCount();
+    if (before > 0) {
+      try {
+        const result = await this.flushAudit({ audit, limit });
+        flushed = result.flushed;
+      } catch (failure) {
+        error = failure.message;
+      }
+    }
+    const pending = this.pendingAuditCount();
+    try {
+      this.transaction(() => this.emit('audit.shutdown', { flushed, pending, error }));
+    } catch {
+      this.emit('audit.shutdown', { flushed, pending, error });
+    }
+    this.auditShutdown = false;
+    return { flushed, pending, durable: pending > 0, closed: pending === 0, error };
   }
 
   recover() {

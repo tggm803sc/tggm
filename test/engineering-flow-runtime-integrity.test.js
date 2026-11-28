@@ -149,7 +149,7 @@ test('Flow authorization and administrative decisions persist to the Engineering
   const context = setup({ storage });
   const { engine, clock } = context;
   const audit = new EngineeringAuditLog({ storage, now: clock.now });
-  let runtime = new FlowRuntime({ ...context, now: clock.now, audit });
+  let runtime = new FlowRuntime({ ...context, now: clock.now, audit, autoFlush: false });
   const started = await engine.start({ id: 'flow-audit', type: 'flow.worker', input: {} });
   runtime.enqueueTask({
     id: 'task-audit',
@@ -175,6 +175,7 @@ test('Flow authorization and administrative decisions persist to the Engineering
     store,
     engine: engineAfterReload,
     audit: auditAfterReload,
+    autoFlush: false,
   });
 
   const pendingDenials = runtime.auditEntries({ status: 'pending' })

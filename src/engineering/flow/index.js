@@ -25,9 +25,11 @@ export { EngineeringFlowEngine } from './engine.js';
 export {
   FLOW_ACTIONS,
   FLOW_PERMISSION_ACTIONS,
+  FLOW_ROUTINE_ACTIONS,
   FlowSecurity,
   canFlow,
   flowPermissionReason,
+  shouldAuditFlowDecision,
 } from './security.js';
 export { FlowObserver, createPulseAdapter, createSentinelAdapter } from './observability.js';
 export {
