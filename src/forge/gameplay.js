@@ -254,10 +254,52 @@ export function simulateScenario(scenario, asset = null) {
   };
 }
 
+/**
+ * One status contract for current and older stored playtests.
+ *
+ * Current records keep the result under `playtest.result`; older flat records
+ * carried `status`, `checks` and `metrics` directly on the playtest. Reading
+ * both shapes avoids rewriting stored evidence just to repair the handoff.
+ */
+export function playtestStatus(playtest) {
+  if (playtest == null) return 'missing';
+  const result = playtestResult(playtest);
+  const raw = result?.status;
+  if (typeof raw !== 'string') return 'incomplete';
+  const normalized = raw.trim().toLowerCase();
+  if (['pass', 'passed'].includes(normalized)) return 'pass';
+  if (['fail', 'failed', 'error'].includes(normalized)) return 'fail';
+  return 'incomplete';
+}
+
+export function playtestResult(playtest) {
+  if (!playtest || typeof playtest !== 'object') return null;
+  if (!playtest.result || typeof playtest.result !== 'object') return playtest;
+  return {
+    ...playtest.result,
+    status: playtest.result.status ?? playtest.status,
+    checks: playtest.result.checks ?? playtest.checks ?? [],
+    metrics: playtest.result.metrics ?? playtest.metrics ?? null,
+  };
+}
+
+export function playtestHandoff(playtest) {
+  const status = playtestStatus(playtest);
+  const labels = {
+    pass: { badge: 'BROWSER VERIFIED', runtimeLabel: 'TGG Browser Runtime', tone: 'local' },
+    fail: { badge: 'PLAYTEST FAILED', runtimeLabel: 'Last playtest failed', tone: 'simulated' },
+    incomplete: { badge: 'PLAYTEST INCOMPLETE', runtimeLabel: 'Playtest incomplete', tone: 'simulated' },
+    missing: { badge: 'NO PLAYTEST', runtimeLabel: 'No passing playtest yet', tone: 'simulated' },
+  }[status];
+  return { status, verified: status === 'pass', ...labels };
+}
+
 export function createGameManifest({ project, asset, scenario, playtest = null, generatedAt = null }) {
   if (!project) throw new Error('A project is required.');
   if (!asset) throw new Error('An asset is required.');
   if (!scenario) throw new Error('A scenario is required.');
+  const status = playtestStatus(playtest);
+  const result = playtestResult(playtest);
   return {
     format: 'tgg-forge-game',
     version: 1,
@@ -266,7 +308,7 @@ export function createGameManifest({ project, asset, scenario, playtest = null, 
       id: 'tgg-browser',
       name: 'TGG Browser Runtime',
       status: 'supported-local',
-      verified: Boolean(playtest?.status === 'pass'),
+      verified: status === 'pass',
     },
     project: {
       id: project.id,
@@ -291,9 +333,9 @@ export function createGameManifest({ project, asset, scenario, playtest = null, 
     playtest: playtest
       ? {
         id: playtest.id,
-        status: playtest.result?.status || playtest.status,
-        checks: playtest.result?.checks || [],
-        metrics: playtest.result?.metrics || null,
+        status,
+        checks: result?.checks || [],
+        metrics: result?.metrics || null,
         at: playtest.at,
       }
       : null,

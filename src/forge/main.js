@@ -40,6 +40,8 @@ import {
   createGameManifest,
   createScenario,
   moveToward,
+  playtestHandoff,
+  playtestResult,
   scenarioDiff,
   simulateScenario,
   validateScenario,
@@ -1573,7 +1575,8 @@ function buildGameplay() {
   const asset = gameplayAsset();
   const scenario = currentScenario();
   const lastPlaytest = project?.lastPlaytest ? store.getPlaytest(project.lastPlaytest) : null;
-  const result = lastPlaytest?.result || null;
+  const playtestState = playtestHandoff(lastPlaytest);
+  const result = playtestResult(lastPlaytest);
   return el('div', { class: 'stack' },
     pageHead(
       'TGG GAMEPLAY FORGE // STAGE / TEST / RECORD',
@@ -1586,8 +1589,8 @@ function buildGameplay() {
     ),
     el('div', { class: 'gameplay-grid' },
       el('div', { class: 'gameplay-main' },
-        buildGameplayViewport(scenario, asset, lastPlaytest, result),
-        buildPlaytestResult(project, lastPlaytest, result),
+        buildGameplayViewport(scenario, asset, lastPlaytest, result, playtestState),
+        buildPlaytestResult(project, lastPlaytest, result, playtestState),
         buildGameplayAssetDependency(project, asset, scenario),
       ),
       el('div', { class: 'gameplay-side' },
@@ -1601,7 +1604,7 @@ function buildGameplay() {
   );
 }
 
-function buildGameplayViewport(scenario, asset, lastPlaytest, result) {
+function buildGameplayViewport(scenario, asset, lastPlaytest, result, playtestState) {
   const loading = el('div', { class: 'loading-shade', id: 'gameplay-loading', text: 'LOADING RUNTIME…' });
   const empty = el('div', { class: 'viewport-empty', id: 'gameplay-empty' },
     el('strong', { text: asset ? 'Loading the exported asset…' : 'No asset for gameplay' }),
@@ -1627,25 +1630,27 @@ function buildGameplayViewport(scenario, asset, lastPlaytest, result) {
     wrap,
     el('div', { class: 'viewport-footer' },
       el('span', { text: `${asset ? `${asset.stats?.joints || 0} JOINTS · ${asset.stats?.animationCount ?? 0} CLIPS · ${assetFormatLabel(asset.format)}` : 'WAITING FOR ASSET'}` }),
-      el('span', { text: result && lastPlaytest ? `${lastPlaytest.result?.status?.toUpperCase() || 'TEST'} · ${timeAgo(lastPlaytest.at)}` : 'NOT TESTED THIS SESSION' }),
+      el('span', { text: lastPlaytest ? `${playtestState.status.toUpperCase()} · ${timeAgo(lastPlaytest.at)}` : 'NOT TESTED THIS SESSION' }),
     ),
   );
 }
 
-function buildPlaytestResult(project, playtest, result) {
+function buildPlaytestResult(project, playtest, result, playtestState) {
   const checks = result?.checks || [];
+  const status = playtestState.status;
+  const hasResult = status !== 'missing';
   return el('section', { class: 'panel' },
     el('div', { class: 'result-head' },
       el('div', { class: 'result-title' },
-        el('div', { class: `result-status ${result ? (result.status === 'pass' ? '' : 'fail') : 'idle'}`, text: result ? (result.status === 'pass' ? '✓' : '!') : '·' }),
+        el('div', { class: `result-status ${status === 'pass' ? '' : hasResult ? 'fail' : 'idle'}`, text: status === 'pass' ? '✓' : hasResult ? '!' : '·' }),
         el('div', {},
-          el('h2', { text: result ? `Playtest ${result.status}` : 'No playtest result yet' }),
+          el('h2', { text: hasResult ? `Playtest ${status}` : 'No playtest result yet' }),
           el('div', { class: 'muted tiny', text: playtest ? `${shortDate(playtest.at)} ${shortTime(playtest.at)} · ${result?.mode || 'deterministic'}` : 'Run the scenario to record checks, metrics and provenance.' }),
         ),
       ),
       button('Run again', { size: 'sm', onClick: runPlaytest }),
     ),
-    result
+    hasResult
       ? el('div', {},
         checks.length ? el('div', {}, ...checks.map((check) => el('div', { class: 'check-row' },
           el('span', { class: `check-mark ${check.pass ? '' : 'fail'}`, text: check.pass ? '✓' : '×' }),
@@ -1800,13 +1805,14 @@ function buildEngineTargetsPanel() {
 
 function buildManifestPanel(project, asset, scenario, playtest) {
   let manifest = null;
+  const handoff = playtestHandoff(playtest);
   if (project && asset && scenario) {
     try { manifest = createGameManifest({ project, asset, scenario, playtest }); } catch { manifest = null; }
   }
   return el('section', { class: 'panel' },
     el('div', { class: 'panel-head' },
       el('h2', { text: 'Project handoff' }),
-      badge('BROWSER VERIFIED', playtest?.result?.status === 'pass' ? 'local' : 'simulated'),
+      badge(handoff.badge, handoff.tone),
     ),
     el('div', { class: 'panel-body' },
       el('p', { class: 'footnote', text: 'Downloads a game manifest with asset identity, format, hash, licence, dependencies, scenario and the recorded playtest. The browser runtime is supported; Unreal/Unity adapters are not configured.' }),
@@ -1816,7 +1822,7 @@ function buildManifestPanel(project, asset, scenario, playtest) {
       ),
       manifest ? el('div', { class: 'kv', style: { marginTop: '10px' } },
         kv('Format', manifest.format),
-        kv('Verified runtime', manifest.runtime.verified ? 'TGG Browser Runtime' : 'No passing playtest yet'),
+        kv('Verified runtime', handoff.runtimeLabel),
         kv('Dependencies', String(manifest.dependencies.length)),
         kv('Unverified engines', manifest.integration.unverifiedTargets.join(', ')),
       ) : null,

@@ -15,7 +15,7 @@ npm install
 npm run dev          # http://localhost:5173
 npm run build        # production bundle in dist/
 npm run preview      # serve the production build at http://localhost:3000
-npm test             # 1063 regression checks across the studios, Forge, agency, registry, consent, identity library and TGG World
+npm test             # 1067 regression checks across the studios, Forge, agency, registry, consent, identity library and TGG World
 ```
 
 Requirements: a modern browser with WebGL 2. Camera, microphone and WebM recording support vary by browser. No backend is required.
@@ -175,6 +175,12 @@ The integrity pass in **354d443** closes the two gaps exposed by that acceptance
 The final Courier run stored revision 1 at **54,072 bytes**, `sha256:bf88e21f…efaa0`, and revision 2 at **53,936 bytes**, `sha256:a3928a0d…25853` (scale **1.15**, roughness **0.32**, metalness **0.62**; dimensions **0.943 × 2.392 × 0.5664 m**). Two exports at different animation frames were byte-identical, and reopening revision 2 then exporting twice reproduced the **same stored hash** both times. The independently validated GLB has 21 meshes, **39 nodes**, 3 materials, 1 image, **0 skins**, Idle/Walk clips, no duplicate extras and no validator issues. The NPC patrol passed **8/8 twice** with identical checks and metrics (3/3 waypoints, **4.65 s**, **8.35 m**, 279 frames, maximum **4.03 m**).
 
 Missing-byte reconciliation runs before the first render. It checks each metadata record against IndexedDB, rebuilds local procedural assets from their stored `seed` and `templateId`, and flags unrecoverable imports individually instead of forcing a workspace reset. The acceptance deleted the IndexedDB key for **Relay Beacon 31** (70,632 bytes, `sha256:7c142ac6…39fac`), reloaded, and the boot pass rebuilt it to the **same hash and revision 1**, recorded `recovered` in its history, reopened it, and re-exported the same hash. The workspace finished with **2 assets**, **194 credits** (two 3-credit generations and two 0-credit playtests), **2 project versions**, and a balanced ledger. The focused suite is **32 pass / 0 fail**, the full suite is **1063 pass / 0 fail**, and `npm run build` completed in **5.69 s**. A regression now loads the real 13 MB CC0 Casual Man GLB, verifies its one `SkinnedMesh`, **54-bone skeleton** and weighted vertices, exports at two different live animation times, then reopens and re-exports the GLB to the **same hash** with the skin intact. Export-only weight canonicalization prevents GLTFLoader's load-time renormalization from drifting the bytes. The full record is `docs/acceptance/TGG-FORGE-INTEGRITY-2026-11-27.json`; evidence is under `artifacts/2026/tgg-forge-integrity-*`.
+
+### Playtest status and Project handoff (2026-11-27, `b9f1b30` baseline)
+
+Gameplay Forge now resolves stored playtest status through one canonical accessor, `playtestStatus` in `gameplay.js`. Current records use `playtest.result.status`; older flat records with a top-level `status`, `checks` and `metrics` are read in place and are never rewritten. The manifest, runtime verification, result panel and Project handoff badge all use that contract. A pass reads **BROWSER VERIFIED** and **TGG Browser Runtime**; fail, incomplete and missing records read **PLAYTEST FAILED**, **PLAYTEST INCOMPLETE** and **NO PLAYTEST** respectively.
+
+Regression coverage includes passing, failed, incomplete, missing and legacy records, manifest generation and the handoff labels. Focused Forge tests are **36 pass / 0 fail** (including the real CC0 Casual Man skinned-rig export), the full suite is **1067 pass / 0 fail**, and the production build completed in **5.24 s**. Browser acceptance on `b9f1b30` confirmed the passing and failing handoff states. The full record is `docs/acceptance/TGG-FORGE-PLAYTEST-HANDOFF-2026-11-27.json`; screenshots are `artifacts/2026/tgg-forge-handoff-pass-b9f1b30.png` and `artifacts/2026/tgg-forge-handoff-fail-b9f1b30.png`.
 
 ### Draft plans and sandbox billing
 
