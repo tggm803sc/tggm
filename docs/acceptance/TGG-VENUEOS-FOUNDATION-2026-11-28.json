@@ -2,7 +2,9 @@
   "milestone": "TGG VenueOS — foundation",
   "date": "2026-11-28",
   "baselineCommit": "885da33",
-  "codeCommit": "56115d8e3838a0c3835b5b1600fefac8cec1373a",
+  "codeCommit": "b54a95cb5ef90ac549471ebf3f7e151f6a2e2f16",
+  "trimCommit": "b54a95cb5ef90ac549471ebf3f7e151f6a2e2f16",
+  "supersededCodeCommit": "56115d8e3838a0c3835b5b1600fefac8cec1373a",
   "namespace": "engineering.venueos",
   "isolation": {
     "module": "src/venueos/",
@@ -39,7 +41,6 @@
   "engineeringIntegration": {
     "eventTypes": [
       "venueos.venue.created",
-      "venueos.venue.updated",
       "venueos.space.created",
       "venueos.event.scheduled",
       "venueos.event.published",
@@ -57,8 +58,9 @@
     },
     "audit": {
       "chain": "EngineeringAuditLog",
-      "permissionRecords": "authorize() writes permission.allowed/permission.denied",
-      "domainRecords": "one record per venueos.* event, carrying the event id",
+      "acceptedAction": "one record, the venueos.* domain action, with the permission allow carried in details.policy",
+      "deniedAction": "one permission.denied record; no domain write and no event",
+      "idleDuplicate": "no audit record and no domain event",
       "reconciliation": "reconcileAudit() appends only events with no record under the same eventId",
       "secondQueueCreated": false
     }
@@ -110,7 +112,7 @@
   "productionBuild": {
     "command": "npm run build",
     "ok": true,
-    "seconds": 5.18
+    "seconds": 4.86
   },
   "diffCheck": {
     "command": "git diff --check",
@@ -143,6 +145,31 @@
     "No venue UI was built, so no browser or mobile layout evidence exists.",
     "The Flow engine was intentionally left untouched, so VenueOS has no durable workflow history yet."
   ],
+  "trim": {
+    "reason": "Keep only the surface a real caller uses and stop writing a second audit record per accepted action.",
+    "removed": [
+      "VenueOSStore.updateVenue (no edit workflow exists yet)",
+      "VenueOSStore.venueCount getter (listVenues covers it)",
+      "VenueOSWorkspace.adapterHealth (single local store, no adapter registry)",
+      "VenueOSWorkspace.authorizeRead (read permission is not enforced by any route)",
+      "VenueOSWorkspace.exportWorkspace (store.export remains for a backup-shaped snapshot)",
+      "venueos.venue.updated event type"
+    ],
+    "callerSurface": [
+      "createVenue",
+      "addSpace",
+      "scheduleEvent",
+      "publishEvent",
+      "cancelEvent",
+      "placeHold",
+      "confirmBooking",
+      "cancelBooking",
+      "availableSeats",
+      "snapshot",
+      "verifyAudit",
+      "reconcileAudit"
+    ]
+  },
   "recoveryBundle": null,
   "pushed": false,
   "deployed": false

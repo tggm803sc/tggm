@@ -2,7 +2,7 @@
 
 **Date:** 2026-11-28
 **Baseline:** `885da33` (Flow Phase 2 audit-delivery gate closed)
-**Code commit:** `56115d8`
+**Code commit:** `b54a95c` (trim; supersedes `56115d8`)
 **Status:** local domain foundation. No existing product, page or Flow module was modified.
 
 ## What this adds
@@ -35,10 +35,11 @@ VenueOSWorkspace
 ```
 
 Each mutation is authorised first (`venueos.manage`, `venueos.publish`,
-`venueos.book`; reads use `venueos.read`), then written inside a store
-transaction, then recorded as one namespaced Engineering event and one audit
-record carrying that event's ID. A denied request writes only the denial audit
-record and changes no venue state.
+`venueos.book`), then written inside a store transaction, then recorded as one
+namespaced Engineering event and **one** audit record: the domain action itself,
+with the permission allow carried in `details.policy`. A denied request writes
+one `permission.denied` record and changes no venue state. An identical repeat
+writes neither an event nor an audit record.
 
 A native venue maps into the shared project registry with
 `native.sourceSystem: 'tgg-venueos'`, the native venue ID, the local
@@ -88,7 +89,7 @@ derived reconciliation over the existing log, not a second audit queue.
 node --test test/venueos.test.js                       # 14 passed / 0 failed
 node --test test/engineering*.test.js                  # 65 passed / 0 failed
 npm test                                              # 1146 passed / 0 failed
-npm run build                                         # passed in 5.18 s
+npm run build                                         # passed in 4.86 s
 git diff --check                                      # clean
 ```
 
@@ -96,6 +97,21 @@ The 14 focused tests cover contracts, persistence and reload, overlap and
 capacity, hold expiry, illegal transitions, event/audit emission, project
 mapping, idempotency, permission denial, storage rollback, corrupt-document
 safety, audit reconciliation and namespace registration.
+
+## Trim pass (`b54a95c`)
+
+The first increment shipped more surface than a caller uses, so the trim
+removed it instead of documenting it:
+
+- `VenueOSStore.updateVenue` and the `venueos.venue.updated` event — there is no
+  edit workflow yet, and venue status changes were speculative.
+- `VenueOSStore.venueCount` — `listVenues()` already answers it.
+- `VenueOSWorkspace.adapterHealth` — one local store is not an adapter registry.
+- `VenueOSWorkspace.authorizeRead` — no route enforces `venueos.read` yet.
+- `VenueOSWorkspace.exportWorkspace` — `store.export()` remains the snapshot.
+
+The remaining caller surface is the venue lifecycle, programming, holds and
+bookings, plus `snapshot()`, `verifyAudit()` and `reconcileAudit()`.
 
 ## Not implemented
 
