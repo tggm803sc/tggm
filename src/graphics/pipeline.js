@@ -13,6 +13,7 @@ import { validateGLBBuffer } from '../assets/validate.js';
 import { formatBytes, inspectObject } from './inspect.js';
 import { optimizeAsset } from './optimize.js';
 import { PROFILE_BUDGETS, applyMaterialPresets, budgetReport } from './presets.js';
+import { sha256Hex } from './handoff.js';
 
 export async function readGLB(buffer, { name = 'Asset' } = {}) {
   const loader = new GLTFLoader();
@@ -115,6 +116,7 @@ export async function exportLODChain(chain, { animations = [] } = {}) {
         meshes: stats.meshes,
         maxTexture: stats.textures.maxSize,
         bytes: buffer.byteLength,
+        sha256: await sha256Hex(new Uint8Array(buffer)),
         validation,
         ok: validation.ok,
         buffer,

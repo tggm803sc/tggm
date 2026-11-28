@@ -12,6 +12,15 @@ import { inspectObject, formatBytes, formatCount } from './graphics/inspect.js';
 import { exportLODChain, processGLB } from './graphics/pipeline.js';
 import { buildLODChain, createLODSwitcher, lodReduction } from './graphics/lod.js';
 import {
+  HandoffHistory,
+  buildPackage,
+  importPackage,
+  serialisePackage,
+  sha256Hex,
+  transitionState,
+  validatePackage,
+} from './graphics/handoff.js';
+import {
   LIGHTING_PRESETS,
   MATERIAL_PRESETS,
   PROFILE_BUDGETS,
@@ -36,7 +45,13 @@ const state = {
   busy: false,
   lod: null,
   lodSwitcher: null,
+  sourceBuffer: null,
+  profileResults: {},
+  chains: {},
+  handoff: null,
 };
+
+const handoffHistory = new HandoffHistory();
 
 const dom = {
   root: document.querySelector('#graphics-root'),
@@ -129,6 +144,30 @@ function mount() {
           <p class="gx-note" id="gx-lod-note">Each level is exported, validated and re-imported before it is listed.</p>
         </section>
         <section class="gx-card">
+          <h2>World handoff</h2>
+          <label class="gx-field">Asset id <input id="gx-asset-id" value="tgg.textured-block" /></label>
+          <div class="gx-row-inline">
+            <label class="gx-field">Version <input id="gx-asset-version" value="1.0.0" /></label>
+            <span class="gx-handoff-state" id="gx-handoff-state" data-state="draft">NO PACKAGE</span>
+          </div>
+          <button class="gx-btn primary" id="gx-handoff-build" type="button" disabled>Build package (both chains)</button>
+          <button class="gx-btn" id="gx-handoff-validate" type="button" disabled>Validate &amp; mark ready</button>
+          <button class="gx-btn" id="gx-handoff-download" type="button" disabled>Download package</button>
+          <label class="gx-field">Preview chain
+            <select id="gx-handoff-preview">
+              <option value="pc">PC</option>
+              <option value="mobile">Android</option>
+            </select>
+          </label>
+          <label class="gx-field">Import a delivered package
+            <input id="gx-handoff-file" type="file" accept=".json,application/json" />
+          </label>
+          <ul class="gx-checks" id="gx-handoff-checks"><li class="gx-empty">No package yet.</li></ul>
+          <div class="gx-compare" id="gx-handoff-compare"></div>
+          <h3>Deliveries</h3>
+          <ul class="gx-history" id="gx-handoff-history"><li class="gx-empty">No deliveries yet.</li></ul>
+        </section>
+        <section class="gx-card">
           <h2>Materials &amp; textures</h2>
           <ul class="gx-materials" id="gx-materials"></ul>
         </section>
@@ -143,6 +182,7 @@ function mount() {
 
   buildViewport();
   bindControls();
+  renderHistory();
   setLighting(state.lighting || LIGHTING_PRESETS[0].id);
 }
 
@@ -266,8 +306,10 @@ async function generateLODChain() {
     const chain = buildLODChain(state.result.optimizedScene, { profile: state.profile, name: state.name });
     const exported = await exportLODChain(chain, { animations: state.result.source.animations });
     state.lod = { chain, exported };
+    state.chains[state.profile] = { chain, exported };
     renderLOD(chain, exported);
     showLOD();
+    renderCompare();
   } catch (error) {
     status(`LOD chain failed: ${error.message}`, 'warn');
   } finally {
@@ -323,7 +365,7 @@ function markActiveLevel(index) {
 function renderLOD(chain, exported) {
   const rows = exported.levels
     .map(
-      (level) => `<li class="gx-lod-level" data-level="${level.index}">
+      (level) => `<li class="gx-lod-level" data-level="${level.index}" data-bytes="${level.bytes}" data-triangles="${level.triangles}" data-draws="${level.drawCalls}" data-distance="${level.distance}" data-sha="${level.sha256 || ''}">
         <strong>${level.label}</strong>
         <span>${level.distance} m</span>
         <span>${formatCount(level.triangles)}</span>
@@ -342,6 +384,233 @@ function renderLOD(chain, exported) {
   const note = document.querySelector('#gx-lod-note');
   note.textContent = `${exported.levels.length} levels · ${exported.ok ? 'every export validated and re-imported' : 'at least one export failed'}${preserved}`;
   note.dataset.tone = exported.ok ? '' : 'warn';
+}
+
+/* ----------------------------------------------------------------- handoff */
+
+function setHandoffState(value) {
+  const node = document.querySelector('#gx-handoff-state');
+  node.dataset.state = value;
+  node.textContent = String(value || 'none').toUpperCase();
+}
+
+function handoffInputs() {
+  return {
+    assetId: document.querySelector('#gx-asset-id').value.trim(),
+    version: document.querySelector('#gx-asset-version').value.trim(),
+  };
+}
+
+/**
+ * The other studio profile's optimized result, produced on demand and cached.
+ * The argument is a Studio profile (`pc` or `mobile`); the LOD layer maps
+ * `mobile` to its own `android` chain name, so passing the LOD name here would
+ * skip the mobile texture budget.
+ */
+async function ensureProfileResult(profile) {
+  if (!PROFILE_BUDGETS[profile]) throw new Error(`Unknown studio profile ${profile}.`);
+  if (state.profileResults[profile]) return state.profileResults[profile];
+  if (!state.sourceBuffer) throw new Error('No source asset is loaded.');
+  const result = await processGLB(state.sourceBuffer, { name: state.name, profile });
+  if (!result.ok) throw new Error(result.error || `The ${profile} pass failed.`);
+  state.profileResults[profile] = result;
+  return result;
+}
+
+async function ensureChain(profile) {
+  if (state.chains[profile]) return state.chains[profile];
+  const result = await ensureProfileResult(profile);
+  const chain = buildLODChain(result.optimizedScene, { profile, name: state.name });
+  const exported = await exportLODChain(chain, { animations: result.source.animations });
+  if (!exported.ok) throw new Error(`The ${profile} chain could not be exported.`);
+  state.chains[profile] = { chain, exported };
+  return state.chains[profile];
+}
+
+async function buildHandoffPackage() {
+  if (!state.result || state.busy) return;
+  const button = document.querySelector('#gx-handoff-build');
+  button.disabled = true;
+  status('Packaging for TGG World: both chains are exported, hashed and checked…');
+  try {
+    const { assetId, version } = handoffInputs();
+    if (!assetId) throw new Error('An asset id is required.');
+    if (!/^\d+\.\d+\.\d+$/.test(version)) throw new Error('The version must look like 1.0.0.');
+    const pc = await ensureChain('pc');
+    const mobile = await ensureChain('mobile');
+    const current = state.profileResults[state.profile] || state.result;
+    const pkg = await buildPackage({
+      assetId,
+      version,
+      name: state.name,
+      createdAt: new Date().toISOString(),
+      targetProfile: state.profile,
+      source: { buffer: state.sourceBuffer },
+      optimized: { buffer: current.buffer },
+      chains: { pc: pc.exported, mobile: mobile.exported },
+      history: handoffHistory,
+    });
+    state.handoff = { pkg, validation: null, state: pkg.ok ? 'draft' : 'rejected' };
+    setHandoffState(state.handoff.state);
+    renderHandoffChecks(
+      pkg.ok
+        ? [
+            {
+              id: 'package',
+              ok: true,
+              detail: `Built ${pkg.manifest.totals.files} files · ${formatBytes(pkg.manifest.totals.bytes)} · ${pkg.manifest.totals.lodLevels} LOD levels · target ${pkg.manifest.targetProfile}`,
+            },
+          ]
+        : pkg.errors.map((error) => ({ id: error.id, ok: false, detail: error.message })),
+    );
+    renderCompare();
+    document.querySelector('#gx-handoff-validate').disabled = !pkg.ok;
+    document.querySelector('#gx-handoff-download').disabled = true;
+    status(
+      pkg.ok
+        ? `Package ${assetId}@${version}: ${pkg.manifest.totals.files} files, ${formatBytes(pkg.manifest.totals.bytes)} · ${pkg.manifest.totals.textures} textures · validate it to mark ready`
+        : `Package rejected: ${pkg.errors[0].message}`,
+      pkg.ok ? '' : 'warn',
+    );
+  } catch (error) {
+    setHandoffState('rejected');
+    status(`Packaging failed: ${error.message}`, 'warn');
+  } finally {
+    button.disabled = false;
+  }
+}
+
+async function validateHandoffPackage() {
+  if (!state.handoff?.pkg) return;
+  const { pkg } = state.handoff;
+  state.handoff.state = transitionState(state.handoff.state === 'rejected' ? 'draft' : state.handoff.state, 'validating');
+  setHandoffState('validating');
+  status('Validating every file and every manifest reference…');
+
+  const validation = await validatePackage(pkg, { history: handoffHistory });
+  state.handoff.validation = validation;
+  state.handoff.state = transitionState('validating', validation.ok ? 'ready' : 'rejected');
+  setHandoffState(state.handoff.state);
+  renderHandoffChecks(validation.checks);
+  document.querySelector('#gx-handoff-download').disabled = !validation.ok;
+
+  if (validation.ok) {
+    const manifestSha256 = await sha256Hex(new TextEncoder().encode(JSON.stringify(pkg.manifest)));
+    handoffHistory.record({
+      assetId: pkg.manifest.assetId,
+      version: pkg.manifest.version,
+      name: pkg.manifest.name,
+      state: 'ready',
+      createdAt: pkg.manifest.createdAt,
+      manifestSha256,
+      sourceSha256: pkg.manifest.source.sha256,
+      optimizedSha256: pkg.manifest.optimized.sha256,
+      lod: pkg.manifest.lod,
+      totals: pkg.manifest.totals,
+      targetProfile: pkg.manifest.targetProfile,
+    });
+    status(`${pkg.manifest.assetId}@${pkg.manifest.version} is READY · every file matches its digest`);
+  } else {
+    status(`Package rejected: ${validation.errors[0].message}`, 'warn');
+  }
+  renderHistory();
+}
+
+function downloadHandoffPackage() {
+  const pkg = state.handoff?.pkg;
+  if (!pkg) return;
+  const blob = new Blob([serialisePackage(pkg)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement('a');
+  anchor.href = url;
+  anchor.download = `${pkg.manifest.assetId}-${pkg.manifest.version}.tggworld.json`;
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+  status(`Downloaded ${anchor.download} · ${formatBytes(blob.size)}`);
+}
+
+async function importHandoffFile(file) {
+  try {
+    status(`Verifying ${file.name}…`);
+    const text = await file.text();
+    const result = await importPackage(text, { history: handoffHistory });
+    setHandoffState(result.state);
+    renderHandoffChecks(result.checks || [{ id: 'package', ok: false, detail: result.errors?.[0]?.message || 'Rejected.' }]);
+    renderHistory();
+    renderCompare();
+    status(
+      result.ok
+        ? `${result.manifest.assetId}@${result.manifest.version} verified and staged for TGG World${result.alreadyImported ? ' (already imported)' : ''} — no scene was loaded`
+        : `Import rejected: ${result.errors[0].message}`,
+      result.ok ? '' : 'warn',
+    );
+  } catch (error) {
+    setHandoffState('rejected');
+    status(`Import failed: ${error.message}`, 'warn');
+  }
+}
+
+function renderHandoffChecks(checks) {
+  const list = document.querySelector('#gx-handoff-checks');
+  if (!checks?.length) {
+    list.innerHTML = '<li class="gx-empty">No package yet.</li>';
+    return;
+  }
+  list.innerHTML = checks
+    .map((check) => `<li class="${check.ok ? 'ok' : 'bad'}"><strong>${check.ok ? 'pass' : 'fail'}</strong><span>${check.detail}</span></li>`)
+    .join('');
+}
+
+function renderCompare() {
+  const node = document.querySelector('#gx-handoff-compare');
+  const pc = state.chains.pc?.exported?.levels;
+  const android = state.chains.mobile?.exported?.levels;
+  if (!pc?.length || !android?.length) {
+    node.innerHTML = '';
+    return;
+  }
+  const row = (label, left, right) => `<div class="gx-compare-row"><span>${label}</span><strong>${left}</strong><strong>${right}</strong></div>`;
+  node.innerHTML = [
+    '<div class="gx-compare-row head"><span>metric</span><strong>PC</strong><strong>Android</strong></div>',
+    row('Levels', pc.length, android.length),
+    row('LOD0 triangles', formatCount(pc[0].triangles), formatCount(android[0].triangles)),
+    row('Coarsest', formatCount(pc[pc.length - 1].triangles), formatCount(android[android.length - 1].triangles)),
+    row('Largest GLB', formatBytes(Math.max(...pc.map((level) => level.bytes))), formatBytes(Math.max(...android.map((level) => level.bytes)))),
+    row('Switch at (m)', pc.map((level) => level.distance).join(' / '), android.map((level) => level.distance).join(' / ')),
+  ].join('');
+}
+
+function renderHistory() {
+  const list = document.querySelector('#gx-handoff-history');
+  const records = handoffHistory.list();
+  if (!records.length) {
+    list.innerHTML = '<li class="gx-empty">No deliveries yet.</li>';
+    return;
+  }
+  list.innerHTML = records
+    .map(
+      (record) => `<li class="gx-delivery" data-state="${record.state}">
+        <strong>${record.assetId}@${record.version}</strong>
+        <span>${record.state}</span>
+        <span>src ${String(record.sourceSha256 || '').slice(0, 10)}…</span>
+        <span>${record.totals?.files ?? 0} files · ${formatBytes(record.totals?.bytes ?? 0)}</span>
+      </li>`,
+    )
+    .join('');
+}
+
+function previewChain(profile) {
+  const cached = state.chains[profile];
+  if (!cached) {
+    status(`No ${profile} chain is built yet — build the package first.`, 'warn');
+    return;
+  }
+  state.lod = { chain: cached.chain, exported: cached.exported };
+  renderLOD(cached.chain, cached.exported);
+  showLOD();
+  status(`Previewing the ${cached.exported.levels.length}-level ${profile} chain`);
 }
 
 function frameAsset() {
@@ -446,6 +715,15 @@ function bindControls() {
 
   document.querySelector('#gx-export').addEventListener('click', exportAsset);
 
+  document.querySelector('#gx-handoff-build').addEventListener('click', buildHandoffPackage);
+  document.querySelector('#gx-handoff-validate').addEventListener('click', validateHandoffPackage);
+  document.querySelector('#gx-handoff-download').addEventListener('click', downloadHandoffPackage);
+  document.querySelector('#gx-handoff-preview').addEventListener('change', (event) => previewChain(event.target.value));
+  document.querySelector('#gx-handoff-file').addEventListener('change', (event) => {
+    const file = event.target.files?.[0];
+    if (file) importHandoffFile(file);
+  });
+
   document.querySelector('#gx-lod-build').addEventListener('click', generateLODChain);
   document.querySelector('#gx-lod-distance').addEventListener('input', (event) => {
     if (!state.lodSwitcher) return;
@@ -496,9 +774,15 @@ async function importFile(file) {
 
 async function process(buffer, name) {
   if (state.busy) return;
+  const isNewAsset = name !== state.name;
   state.busy = true;
   state.buffer = buffer;
   state.name = name;
+  state.sourceBuffer = buffer;
+  if (isNewAsset) {
+    state.chains = {};
+    state.profileResults = {};
+  }
   document.querySelector('#gx-fileinfo').textContent = `${name} · ${formatBytes(buffer.byteLength)}`;
   document.querySelector('#gx-mode [data-mode="source"]').disabled = true;
   document.querySelector('#gx-export').disabled = true;
@@ -517,6 +801,16 @@ async function process(buffer, name) {
   state.mode = 'optimized';
   state.lod = null;
   state.lodSwitcher = null;
+  state.handoff = null;
+  state.profileResults[state.profile] = result;
+  document.querySelector('#gx-handoff-build').disabled = false;
+  document.querySelector('#gx-handoff-validate').disabled = true;
+  document.querySelector('#gx-handoff-download').disabled = true;
+  document.querySelector('#gx-handoff-compare').innerHTML = '';
+  setHandoffState('none');
+  renderHandoffChecks([]);
+  const suggestedId = document.querySelector('#gx-asset-id').value.trim();
+  if (suggestedId) document.querySelector('#gx-asset-version').value = handoffHistory.nextVersion(suggestedId);
   document.querySelector('#gx-lod-build').disabled = false;
   document.querySelector('#gx-lod-levels').innerHTML = '<li class="gx-empty">Generate a chain: levels switch by camera distance.</li>';
   document.querySelector('#gx-lod-note').textContent = 'Each level is exported, validated and re-imported before it is listed.';

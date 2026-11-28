@@ -495,6 +495,119 @@ body {
   }
 }
 
+/* World handoff */
+.gx-row-inline {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+}
+
+.gx-row-inline .gx-field {
+  flex: 1;
+}
+
+.gx-handoff-state {
+  padding: 6px 10px;
+  border: 1px solid var(--gx-line);
+  border-radius: 999px;
+  font-family: var(--gx-mono);
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  color: var(--gx-dim);
+  white-space: nowrap;
+}
+
+.gx-handoff-state[data-state='ready'] {
+  color: var(--gx-mint);
+  border-color: rgba(111, 231, 194, 0.5);
+}
+
+.gx-handoff-state[data-state='imported'] {
+  color: #9fd8ff;
+  border-color: rgba(159, 216, 255, 0.5);
+}
+
+.gx-handoff-state[data-state='rejected'],
+.gx-handoff-state[data-state='validating'] {
+  color: var(--gx-amber);
+  border-color: rgba(232, 180, 90, 0.5);
+}
+
+.gx-checks,
+.gx-history {
+  list-style: none;
+  margin: 10px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+  font-family: var(--gx-mono);
+  font-size: 11px;
+}
+
+.gx-checks li {
+  display: grid;
+  grid-template-columns: 42px 1fr;
+  gap: 8px;
+  padding: 6px 8px;
+  border: 1px solid var(--gx-line);
+  border-radius: 6px;
+  color: var(--gx-dim);
+}
+
+.gx-checks li.ok strong {
+  color: var(--gx-mint);
+}
+
+.gx-checks li.bad strong {
+  color: var(--gx-danger);
+}
+
+.gx-checks li.bad span {
+  color: #ffb4b4;
+}
+
+.gx-compare {
+  margin-top: 10px;
+  display: grid;
+  gap: 2px;
+  font-family: var(--gx-mono);
+  font-size: 11px;
+}
+
+.gx-compare-row {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  gap: 10px;
+  padding: 4px 8px;
+  border-bottom: 1px solid var(--gx-line);
+  color: var(--gx-dim);
+}
+
+.gx-compare-row.head {
+  color: var(--gx-text);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  font-size: 10px;
+}
+
+.gx-delivery {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 2px 10px;
+  padding: 6px 8px;
+  border: 1px solid var(--gx-line);
+  border-radius: 6px;
+  color: var(--gx-dim);
+}
+
+.gx-delivery strong {
+  color: var(--gx-text);
+}
+
+.gx-delivery[data-state='imported'] strong {
+  color: #9fd8ff;
+}
+
 /* LOD chain */
 .gx-lod {
   list-style: none;
