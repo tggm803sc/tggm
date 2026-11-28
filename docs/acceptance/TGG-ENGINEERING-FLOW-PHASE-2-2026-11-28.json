@@ -205,6 +205,7 @@
     "Engineering audit-chain integration for Flow decisions is optional and not automatically wired by the runtime; decisions are recorded in the structured runtime event stream.",
     "Activity execution remains in-process; worker tasks are claims over local records, not remote job dispatch."
   ],
+  "followUp": "docs/acceptance/TGG-ENGINEERING-FLOW-PHASE-2-GAPS-2026-11-28.json",
   "pushed": false,
   "deployed": false,
   "recoveryBundle": null
