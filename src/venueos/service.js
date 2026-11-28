@@ -125,20 +125,32 @@ export class VenueOSWorkspace {
   }
 
   /**
-   * Decide and audit the denial. An allow is not written here; it travels on
-   * the single domain record the accepted action writes, or on the single
-   * failure record if the action never reaches its domain record.
+   * The only place the audit log is written. A failed write is reported on
+   * `auditError` and never replaced by a second attempt or a queue.
    */
-  async authorizeAction(action, projectId = null) {
+  async writeAudit(record, label) {
+    try {
+      await this.audit.append(record);
+      this.auditError = null;
+    } catch (error) {
+      this.auditError = `VenueOS ${label} audit write failed: ${error.message}`;
+    }
+  }
+
+  /**
+   * Decide, then run one mutation. The three audit outcomes live here: a denial
+   * is written and thrown, a failure before the domain record is written and
+   * rethrown, and an accepted action writes its own domain record in `step`.
+   */
+  async authorizedStep(action, projectId, step) {
     const decision = await authorize({
       role: this.role,
       action,
       actor: this.actor,
       projectId,
     });
-    if (decision.allowed) return decision;
-    try {
-      await this.audit.append({
+    if (!decision.allowed) {
+      await this.writeAudit({
         action: 'permission.denied',
         outcome: 'denied',
         actor: this.actor,
@@ -148,41 +160,20 @@ export class VenueOSWorkspace {
           role: this.role,
           reason: decision.reason,
         },
-      });
-      this.auditError = null;
-    } catch (error) {
-      this.auditError = `VenueOS denial audit failed: ${error.message}`;
+      }, 'denial');
+      throw new PermissionError({ role: this.role, action, reason: decision.reason });
     }
-    throw new PermissionError({ role: this.role, action, reason: decision.reason });
-  }
-
-  /**
-   * Run an authorised mutation. A throw before the domain record exists is the
-   * gap this closes: the attempt gets one failure audit record, then rethrows.
-   */
-  async authorizedStep(action, projectId, step) {
-    const decision = await this.authorizeAction(action, projectId);
     try {
       return await step(decision);
     } catch (error) {
-      await this.recordFailure(action, projectId, decision, error);
-      throw error;
-    }
-  }
-
-  async recordFailure(action, projectId, decision, error) {
-    const detail = failureDetail(error);
-    try {
-      await this.audit.append({
+      await this.writeAudit({
         action,
         outcome: 'failure',
         actor: this.actor,
         projectId,
-        details: { policy: policyOf(decision), ...detail },
-      });
-      this.auditError = null;
-    } catch (auditError) {
-      this.auditError = `VenueOS failure audit write failed: ${auditError.message}`;
+        details: { policy: policyOf(decision), ...failureDetail(error) },
+      }, 'failure');
+      throw error;
     }
   }
 
@@ -205,19 +196,14 @@ export class VenueOSWorkspace {
       },
     });
     const ingested = this.eventLog.ingest(event);
-    try {
-      await this.audit.append({
-        action: type,
-        actor: this.actor,
-        projectId,
-        outcome,
-        eventId: event.id,
-        details: { ...details, policy: policyOf(decision) },
-      });
-      this.auditError = null;
-    } catch (error) {
-      this.auditError = `VenueOS audit write failed: ${error.message}`;
-    }
+    await this.writeAudit({
+      action: type,
+      actor: this.actor,
+      projectId,
+      outcome,
+      eventId: event.id,
+      details: { ...details, policy: policyOf(decision) },
+    }, 'domain');
     return { event: ingested.event, duplicate: ingested.duplicate };
   }
 
@@ -396,7 +382,8 @@ export class VenueOSWorkspace {
         failures.push({ eventId: event.id, message: error.message });
       }
     }
-    this.auditError = failures.length ? `VenueOS audit reconciliation failed: ${failures[0].message}` : null;
+    if (!failures.length) this.auditError = null;
+    else this.auditError = `VenueOS audit reconciliation failed: ${failures[0].message}`;
     return { appended, pending: failures.length, failures };
   }
 
