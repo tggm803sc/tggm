@@ -177,3 +177,28 @@ a second browser profile, any execution, model call, tool call or provisioning
 - Recovering an older local document: v1 documents load and migrate on the next
   write; an unreadable or newer document still blocks writes, keeps its raw text
   and is discarded only by the explicit reset in Settings.
+
+## Post-acceptance review (same day, after the record above)
+
+The numbers and browser observations above describe `2ea8bfd`. Reviewing the
+agent and task slice afterwards found two state bugs and some dead code; those
+changes are the commit that follows this note.
+
+1. **A task sent back kept its approval request.** `awaiting-approval →
+   in-progress` left `approval.requestedAt` set, so a returned task still showed
+   "Approval requested …". Sending a task back now clears the request, asking
+   again sets a fresh one, and approving the new request still records a decided
+   approval. Covered by a new test.
+2. **Requeueing a task kept its agent.** `assigned → queued` changed the status
+   but left `agentId`, producing a queued task with an owner. The move now
+   releases the agent, and it is allowed while that agent is paused so the record
+   can be handed back at all. Covered by the same test.
+3. Dead paths removed: `createTaskRecord`'s unused status/approval/cancel-reason
+   parameters, `moveTask`'s unused `reason`, the full record rebuild
+   `setAgentStatus` used to validate one status value, the unused `getAdapter`
+   export and adapter `note` field, `executionBoundary().adapter`, and
+   `taskProgress().byStatus`. The task card's nested status ternary became a
+   lookup table.
+
+Browser re-check: not repeated for these two state changes; they are store
+behaviour, and the page renders whatever the store returns.

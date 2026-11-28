@@ -18,14 +18,12 @@ export const WORKBENCH_EXECUTION_ADAPTERS = Object.freeze([
     label: 'No adapter connected',
     connected: false,
     capabilities: Object.freeze([]),
-    note: 'Records only. Assigning a task to this adapter starts nothing.',
   }),
   Object.freeze({
     id: 'tgg-devspaces',
     label: 'TGG DevSpaces',
     connected: false,
     capabilities: Object.freeze(['isolated-workspace', 'process', 'files']),
-    note: 'Declared for a future slice. The DevSpaces runtime is not built and nothing here calls it.',
   }),
 ]);
 
@@ -40,20 +38,14 @@ export const EXECUTION_UNAVAILABLE_MESSAGE =
 export function executionBoundary() {
   return {
     available: false,
-    adapter: 'not-connected',
     reason: EXECUTION_UNAVAILABLE_MESSAGE,
     adapters: WORKBENCH_EXECUTION_ADAPTERS.map((adapter) => ({
       id: adapter.id,
       label: adapter.label,
       connected: adapter.connected,
       capabilities: [...adapter.capabilities],
-      note: adapter.note,
     })),
   };
-}
-
-export function getAdapter(adapterId) {
-  return WORKBENCH_EXECUTION_ADAPTERS.find((adapter) => adapter.id === adapterId) || null;
 }
 
 /**

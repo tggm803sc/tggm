@@ -25,6 +25,7 @@ import {
   WORK_ORDER_STATUS_LABELS,
   assertActivityRecord,
   assertAgentRecord,
+  assertAgentStatus,
   assertCheckpointRecord,
   assertTaskRecord,
   assertTaskTransition,
@@ -566,23 +567,14 @@ export class WorkbenchStore {
         `Agent ${agentId} does not exist in workspace ${workspaceId}.`,
       );
     }
-    const record = createAgentRecord({
-      id: agent.id,
-      workspaceId: agent.workspaceId,
-      name: agent.name,
-      role: agent.role,
-      adapterId: agent.adapterId,
-      capabilities: agent.capabilities,
-      status,
-      at: agent.createdAt,
-    });
-    if (record.status === agent.status) {
-      throw new EngineeringContractError('agent_unchanged', `Agent is already ${agent.status}.`);
+    assertAgentStatus(status);
+    if (status === agent.status) {
+      throw new EngineeringContractError('agent_unchanged', `Agent is already ${status}.`);
     }
     const previous = agent.status;
     const timestamp = toIso(at || this.now(), 'agent.at');
     this.transaction(() => {
-      agent.status = record.status;
+      agent.status = status;
       agent.updatedAt = timestamp;
       this.recordActivity({
         workspaceId,
@@ -721,8 +713,10 @@ export class WorkbenchStore {
    * Moves a task between the operator-driven statuses. Approval and
    * cancellation are deliberately not reachable here: they have their own
    * methods, their own reasons and, for approval, a stricter permission.
+   * Sending a task back clears the approval request it was sent back from, and
+   * moving it to queued releases its agent.
    */
-  moveTask({ workspaceId, taskId, status, reason = null, actor = null, at = null } = {}) {
+  moveTask({ workspaceId, taskId, status, actor = null, at = null } = {}) {
     this.assertUsable();
     const task = this.state.tasks.find(
       (item) => item.id === taskId && item.workspaceId === workspaceId,
@@ -741,28 +735,34 @@ export class WorkbenchStore {
           : 'Cancellation is a separate action that needs a stated reason.',
       );
     }
-    assertTaskTransition(task.status, status, { reason });
+    assertTaskTransition(task.status, status);
     if ((status === 'assigned' || status === 'in-progress') && !task.agentId) {
       throw new EngineeringContractError(
         'task_unassigned',
         'Assign the task to an available agent before moving it into work.',
       );
     }
-    if (task.agentId) this.requireAvailableAgent(workspaceId, task.agentId);
+    // Requeueing releases the agent, so a paused agent cannot trap the record.
+    if (task.agentId && status !== 'queued') this.requireAvailableAgent(workspaceId, task.agentId);
     const from = task.status;
     const timestamp = toIso(at || this.now(), 'task.at');
     this.transaction(() => {
       task.status = status;
       task.updatedAt = timestamp;
+      if (status === 'queued') task.agentId = null;
       if (status === 'awaiting-approval') {
         task.approval = { requestedAt: timestamp, decidedAt: null, decidedBy: null };
+      } else if (from === 'awaiting-approval') {
+        // The request belonged to the round trip that just ended; a sent-back
+        // task must not keep claiming that an approval is pending.
+        task.approval = { requestedAt: null, decidedAt: null, decidedBy: null };
       }
       this.recordActivity({
         workspaceId,
         kind: 'task.moved',
         summary: `Moved task “${task.title}” from ${TASK_STATUS_LABELS[from]} to ${TASK_STATUS_LABELS[status]}.`,
         actor,
-        details: { taskId: task.id, from, to: status },
+        details: { taskId: task.id, from, to: status, agentId: task.agentId },
         at: timestamp,
       });
     });

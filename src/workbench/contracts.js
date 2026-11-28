@@ -410,17 +410,11 @@ export function createTaskRecord({
   brief = '',
   workOrderId = null,
   agentId = null,
-  status = null,
-  approval = null,
-  cancelReason = null,
   at = null,
 } = {}) {
   const timestamp = toIso(at || Date.now(), 'task.at');
-  const resolvedStatus = status || (agentId ? 'assigned' : 'queued');
-  assertTaskStatus(resolvedStatus);
-  if (resolvedStatus === 'cancelled' && !optionalString(cancelReason)) {
-    throw new EngineeringContractError('cancel_reason_required', 'A task created as cancelled requires a reason.');
-  }
+  // A task starts unassigned or assigned; every other status is a recorded move.
+  const status = agentId ? 'assigned' : 'queued';
   return {
     format: WORKBENCH_TASK_FORMAT,
     version: WORKBENCH_RECORD_VERSION,
@@ -430,9 +424,9 @@ export function createTaskRecord({
     brief: boundedText(brief, 'task.brief', WORKBENCH_LIMITS.maxBrief),
     workOrderId: reference(workOrderId, 'task.workOrderId'),
     agentId: reference(agentId, 'task.agentId'),
-    status: resolvedStatus,
-    approval: normalizeApproval(approval),
-    cancelReason: resolvedStatus === 'cancelled' ? optionalString(cancelReason) : null,
+    status,
+    approval: { requestedAt: null, decidedAt: null, decidedBy: null },
+    cancelReason: null,
     createdAt: timestamp,
     updatedAt: timestamp,
   };

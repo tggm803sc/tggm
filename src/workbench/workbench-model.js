@@ -119,7 +119,6 @@ export function taskProgress(tasks = []) {
   const counted = total - cancelled;
   return {
     total,
-    byStatus,
     approved,
     cancelled,
     open: total - cancelled - approved,

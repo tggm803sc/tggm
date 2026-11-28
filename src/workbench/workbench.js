@@ -664,6 +664,12 @@ function ordersView() {
   );
 }
 
+const TASK_TONES = Object.freeze({
+  approved: 'mint',
+  'awaiting-approval': 'amber',
+  cancelled: 'muted',
+});
+
 function agentName(agents, agentId) {
   if (!agentId) return null;
   return agents.find((agent) => agent.id === agentId)?.name || 'Removed agent';
@@ -703,13 +709,7 @@ function taskCard(task, agents, workOrderList) {
   const assignable = agents.filter((agent) => agent.status === 'available' || agent.id === task.agentId);
   const order = task.workOrderId ? workOrderList.find((item) => item.id === task.workOrderId) : null;
   const canAssign = task.status === 'queued' || task.status === 'assigned';
-  const tone = task.status === 'approved'
-    ? 'mint'
-    : task.status === 'awaiting-approval'
-      ? 'amber'
-      : task.status === 'cancelled'
-        ? 'muted'
-        : 'iris';
+  const tone = TASK_TONES[task.status] || 'iris';
   const approval = task.approval?.decidedAt
     ? `Approved ${formatWhen(task.approval.decidedAt)} by ${task.approval.decidedBy || 'unknown'}`
     : task.approval?.requestedAt

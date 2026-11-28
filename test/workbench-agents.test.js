@@ -197,6 +197,51 @@ test('a paused or foreign agent cannot take work, and cancellation needs a reaso
   assert.equal(service.store.listActivities({ workspaceId: workspace.id }).at(-1).kind, 'task.cancelled');
 });
 
+test('sending a task back clears its approval request, and requeueing releases the agent', async () => {
+  const { service, storage } = workspaceWith();
+  const { workspace } = await service.createWorkspace({ name: 'Approval round trip' });
+  const { agent } = await service.registerAgent({ workspaceId: workspace.id, name: 'Reviewable worker' });
+  const { task } = await service.createTask({ workspaceId: workspace.id, title: 'Needs sign-off', agentId: agent.id });
+
+  await service.moveTask({ workspaceId: workspace.id, taskId: task.id, status: 'in-progress' });
+  const requested = await service.moveTask({ workspaceId: workspace.id, taskId: task.id, status: 'awaiting-approval' });
+  assert.match(requested.task.approval.requestedAt, /^20\d\d-/);
+  assert.equal(requested.task.approval.decidedAt, null);
+
+  // A sent-back task must not keep claiming that an approval is pending.
+  const sentBack = await service.moveTask({ workspaceId: workspace.id, taskId: task.id, status: 'in-progress' });
+  assert.deepEqual(sentBack.task.approval, { requestedAt: null, decidedAt: null, decidedBy: null });
+  const sentBackActivity = service.store.listActivities({ workspaceId: workspace.id }).at(-1);
+  assert.equal(sentBackActivity.kind, 'task.moved');
+  assert.equal(sentBackActivity.details.from, 'awaiting-approval');
+  assert.equal(sentBackActivity.details.to, 'in-progress');
+
+  // Asking again starts a fresh request, and approving that one still works.
+  const again = await service.moveTask({ workspaceId: workspace.id, taskId: task.id, status: 'awaiting-approval' });
+  assert.notEqual(again.task.approval.requestedAt, requested.task.approval.requestedAt);
+  const approved = await service.approveTask({ taskId: task.id });
+  assert.equal(approved.task.status, 'approved');
+  assert.match(approved.task.approval.decidedAt, /^20\d\d-/);
+
+  // Requeueing hands the work back and releases the agent, even a paused one.
+  const { task: handedBack } = await service.createTask({
+    workspaceId: workspace.id,
+    title: 'Hand back',
+    agentId: agent.id,
+  });
+  await service.setAgentStatus({ workspaceId: workspace.id, agentId: agent.id, status: 'paused' });
+  const requeued = await service.moveTask({ workspaceId: workspace.id, taskId: handedBack.id, status: 'queued' });
+  assert.equal(requeued.task.status, 'queued');
+  assert.equal(requeued.task.agentId, null);
+  assert.equal(service.store.listActivities({ workspaceId: workspace.id }).at(-1).details.agentId, null);
+
+  const reloaded = new WorkbenchStore({ storage, now: clock() });
+  assert.equal(reloaded.loadError, null);
+  assert.equal(reloaded.getTask(handedBack.id).agentId, null);
+  assert.deepEqual(reloaded.getTask(task.id).approval.decidedBy, 'local-owner');
+  assert.equal((await service.verifyAudit()).ok, true);
+});
+
 test('an operator may plan work but not approve it, and the denial is audited', async () => {
   const storage = new EngineeringMemoryStorage();
   const admin = new WorkbenchWorkspace({ storage, now: clock() });
