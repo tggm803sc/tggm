@@ -244,8 +244,45 @@
     "cloudBundle": { "file": "dist/assets/cloud-Cvke69UC.js", "bytes": 64590, "gzipBytes": 19220 }
   },
   "browser": {
-    "status": "not_verified",
-    "reason": "The portal was built and bundled, but this environment could not be used to click through cloud.html; the visual result is unverified."
+    "status": "verified",
+    "date": "2026-11-28",
+    "method": "full cloud browser against the Vite dev server on 0.0.0.0:3003, 1440x900 viewport, /cloud.html",
+    "viewsRendered": ["overview", "catalog", "calculator", "services", "storage", "backups", "metering", "limits"],
+    "viewsWithOneActiveNavItem": 8,
+    "consoleErrors": 0,
+    "pageErrors": 0,
+    "failedRequests": 0,
+    "placeholderArtifacts": { "undefined": 0, "NaN": 0, "[object Object]": 0 },
+    "layout": {
+      "sidebar": "position: sticky, x=0, width 246",
+      "main": "x=246, width 1179",
+      "horizontalOverflow": false
+    },
+    "interactionsExercised": [
+      "Overview quick action recorded one simulated service and switched to Services",
+      "Services form created 'Archive node' (4 slices, local-demo) and stayed SIMULATED with a lifecycle history",
+      "Storage created volume 'vault' and stored assets/forecourt.glb (31 B, utf8) with a SHA-256 digest",
+      "Backups created a snapshot of 'vault' and Verify reported 'Backup verified.' with a VERIFIED timestamp",
+      "Metering recorded readings and issued an estimate of $125.43 monthly against a $192.97 floor with charged=no"
+    ],
+    "defectsFoundAndFixed": [
+      {
+        "defect": "button() forced type=button, so Create simulated service, Create volume, Store object and Create snapshot never submitted their forms and did nothing on click",
+        "fix": "button() takes submit:true and those four pass it",
+        "evidence": "before the fix a click left volumes at 0 with no message; after it the volume, object, snapshot and estimate all appear"
+      },
+      {
+        "defect": "spacer spans passed the literal string &nbsp; as text content, rendering '&NBSP;' inside the Services and Storage forms",
+        "fix": "the spans now carry a real non-breaking space character"
+      }
+    ],
+    "fixCommit": "9d38563",
+    "screenshots": "artifacts/cloud-verify/ (8 full-page views plus 2 viewport captures); artifacts/ is gitignored, so they exist only in this workspace",
+    "notVerified": [
+      "a mobile or narrow viewport",
+      "Restore to new volume, Probe and Promote were seen in the UI but not exercised",
+      "any provider connection, which is impossible without a compute node"
+    ]
   },
   "preserved": [
     "TGG Graphics Studio at 1deb130, unchanged",
