@@ -53,6 +53,11 @@ function seededStorage() {
   });
 }
 
+function pendingQueue(storage) {
+  const raw = storage.getItem(PULSE_PENDING_AUDIT_KEY);
+  return raw ? JSON.parse(raw).pending : [];
+}
+
 test('Forge activity maps to project-scoped Pulse events and skips global rows', () => {
   const projection = mapForgeActivity(forgeState(), { now: () => Date.parse(T2) });
   assert.equal(projection.projects.length, 2);
@@ -164,6 +169,8 @@ test('a verified older audit chain does not hide a failed import audit write', a
   });
   const first = await workspace.refresh();
   assert.equal(first.imported, 3);
+  assert.ok(storage.getItem(PULSE_PENDING_AUDIT_KEY));
+  assert.deepEqual(pendingQueue(storage), []);
 
   const olderChain = await workspace.verifyAudit();
   assert.equal(olderChain.ok, true);
@@ -224,7 +231,7 @@ test('a verified older audit chain does not hide a failed import audit write', a
   const reconciled = await reopened.refresh();
   assert.equal(reconciled.imported, 0);
   assert.equal(reconciled.auditError, null);
-  assert.equal(storage.getItem(PULSE_PENDING_AUDIT_KEY), null);
+  assert.deepEqual(pendingQueue(storage), []);
 
   const verification = await reopened.verifyAudit();
   assert.equal(verification.ok, true);
@@ -240,7 +247,7 @@ test('a verified older audit chain does not hide a failed import audit write', a
   const settled = await reopened.refresh();
   assert.equal(settled.auditError, null);
   assert.equal((await reopened.verifyAudit()).records, 3);
-  assert.equal(storage.getItem(PULSE_PENDING_AUDIT_KEY), null);
+  assert.deepEqual(pendingQueue(storage), []);
 });
 
 test('a stale pending audit is cleared without duplicating its existing audit record', async () => {
@@ -270,36 +277,99 @@ test('a stale pending audit is cleared without duplicating its existing audit re
   const pendingEventId = pendingDocument.pending[0].eventId;
   workspace.audit.append = append;
 
-  const removeItem = storage.removeItem.bind(storage);
+  const setItem = storage.setItem.bind(storage);
   let cleanupFailed = false;
-  storage.removeItem = (key) => {
+  storage.setItem = (key, value) => {
     if (key === PULSE_PENDING_AUDIT_KEY && !cleanupFailed) {
-      cleanupFailed = true;
-      throw new Error('simulated pending cleanup failure');
+      const document = JSON.parse(value);
+      if (!document.pending.length) {
+        cleanupFailed = true;
+        throw new Error('simulated pending cleanup failure');
+      }
     }
-    return removeItem(key);
+    return setItem(key, value);
   };
 
-  await workspace.refresh();
+  const failedSettlement = await workspace.refresh();
   assert.equal(cleanupFailed, true);
-  assert.ok(storage.getItem(PULSE_PENDING_AUDIT_KEY));
+  assert.match(failedSettlement.auditError, /simulated pending cleanup failure/);
+  assert.match(workspace.snapshot().auditError, /simulated pending cleanup failure/);
+  assert.equal(pendingQueue(storage).length, 1);
   assert.equal((await workspace.verifyAudit()).records, 3);
   assert.equal(workspace.audit.list().filter((record) => (
     record.action === 'pulse.forge_import' && record.eventId === pendingEventId
   )).length, 1);
 
-  storage.removeItem = removeItem;
+  storage.setItem = setItem;
   const reopened = new EngineeringPulseWorkspace({
     storage,
     now: () => Date.parse(T2),
   });
   const result = await reopened.refresh();
   assert.equal(result.auditError, null);
-  assert.equal(storage.getItem(PULSE_PENDING_AUDIT_KEY), null);
+  assert.deepEqual(pendingQueue(storage), []);
   assert.equal((await reopened.verifyAudit()).records, 3);
   assert.equal(reopened.audit.list().filter((record) => (
     record.action === 'pulse.forge_import' && record.eventId === pendingEventId
   )).length, 1);
+});
+
+test('a corrupt pending queue fails visibly without being overwritten', async () => {
+  const storage = seededStorage();
+  storage.setItem(PULSE_PENDING_AUDIT_KEY, '{not-json');
+  const workspace = new EngineeringPulseWorkspace({
+    storage,
+    now: () => Date.parse(T2),
+  });
+  assert.match(workspace.snapshot().auditError, /could not be read/);
+
+  const result = await workspace.refresh();
+  assert.match(result.auditError, /could not be read/);
+  assert.equal(storage.getItem(PULSE_PENDING_AUDIT_KEY), '{not-json');
+  assert.equal((await workspace.verifyAudit()).ok, true);
+});
+
+test('an unsupported pending queue fails visibly without being overwritten', async () => {
+  const storage = seededStorage();
+  const unsupported = JSON.stringify({ format: 'other-queue', version: 1, pending: [] });
+  storage.setItem(PULSE_PENDING_AUDIT_KEY, unsupported);
+  const workspace = new EngineeringPulseWorkspace({
+    storage,
+    now: () => Date.parse(T2),
+  });
+  assert.match(workspace.snapshot().auditError, /unsupported format/);
+
+  const result = await workspace.refresh();
+  assert.match(result.auditError, /unsupported format/);
+  assert.equal(storage.getItem(PULSE_PENDING_AUDIT_KEY), unsupported);
+  assert.equal((await workspace.verifyAudit()).ok, true);
+});
+
+test('unavailable pending-queue storage fails visibly without a write', async () => {
+  const storage = seededStorage();
+  const getItem = storage.getItem.bind(storage);
+  const setItem = storage.setItem.bind(storage);
+  let queueWrites = 0;
+  storage.getItem = (key) => {
+    if (key === PULSE_PENDING_AUDIT_KEY) throw new Error('queue storage unavailable');
+    return getItem(key);
+  };
+  storage.setItem = (key, value) => {
+    if (key === PULSE_PENDING_AUDIT_KEY) queueWrites += 1;
+    return setItem(key, value);
+  };
+
+  const workspace = new EngineeringPulseWorkspace({
+    storage,
+    now: () => Date.parse(T2),
+  });
+  assert.match(workspace.snapshot().auditError, /could not be read: queue storage unavailable/);
+
+  const result = await workspace.refresh();
+  assert.match(result.auditError, /could not be read: queue storage unavailable/);
+  assert.equal(queueWrites, 0);
+  assert.equal(storage.map.has(PULSE_PENDING_AUDIT_KEY), false);
+  assert.equal((await workspace.verifyAudit()).ok, true);
 });
 
 test('the read-only Forge reader reports the missing source without mutating it', () => {

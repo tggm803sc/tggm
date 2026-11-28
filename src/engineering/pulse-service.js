@@ -129,8 +129,10 @@ export class EngineeringPulseWorkspace {
     this.importResult = emptyImport('not_started');
     this.lastRefresh = null;
     this.auditError = null;
+    this.pendingQueueError = null;
+    this.pendingWriteError = null;
     this.pendingAudits = this.loadPendingAudits();
-    if (this.pendingAudits.length) this.auditError = pendingAuditMessage(this.pendingAudits[0]);
+    this.updateAuditError();
 
     const self = this;
     this.adapters = new EngineeringAdapterRegistry([
@@ -152,48 +154,71 @@ export class EngineeringPulseWorkspace {
     return localOwner().role;
   }
 
+  updateAuditError() {
+    this.auditError = this.pendingQueueError
+      || this.pendingWriteError
+      || (this.pendingAudits.length ? pendingAuditMessage(this.pendingAudits[0]) : null);
+  }
+
   loadPendingAudits() {
-    if (!this.storage?.getItem) return [];
+    if (!this.storage?.getItem) {
+      this.pendingQueueError = 'Pending Pulse import audit storage is unavailable.';
+      return [];
+    }
     let raw;
     try {
       raw = this.storage.getItem(PULSE_PENDING_AUDIT_KEY);
     } catch (error) {
-      this.auditError = `Pending Pulse import audit could not be read: ${error.message}`;
+      this.pendingQueueError = `Pending Pulse import audit could not be read: ${error.message}`;
       return [];
     }
     if (!raw) return [];
     try {
       const document = JSON.parse(raw);
       if (document?.format !== PENDING_AUDIT_FORMAT || Number(document.version) !== PENDING_AUDIT_VERSION || !Array.isArray(document.pending)) {
-        this.auditError = 'Pending Pulse import audit record has an unsupported format.';
+        this.pendingQueueError = 'Pending Pulse import audit record has an unsupported format.';
         return [];
       }
-      return document.pending.filter((pending) => (
+      const valid = document.pending.every((pending) => (
         pending
         && typeof pending.eventId === 'string'
         && pending.details
         && typeof pending.details === 'object'
       ));
+      if (!valid) {
+        this.pendingQueueError = 'Pending Pulse import audit record contains invalid entries.';
+        return [];
+      }
+      return document.pending;
     } catch (error) {
-      this.auditError = `Pending Pulse import audit could not be read: ${error.message}`;
+      this.pendingQueueError = `Pending Pulse import audit could not be read: ${error.message}`;
       return [];
     }
   }
 
   persistPendingAudits() {
-    if (!this.storage?.setItem) return;
+    if (this.pendingQueueError) {
+      this.updateAuditError();
+      return false;
+    }
+    if (!this.storage?.setItem) {
+      this.pendingWriteError = 'Pending Pulse import audit storage is unavailable.';
+      this.updateAuditError();
+      return false;
+    }
     try {
-      if (!this.pendingAudits.length) {
-        this.storage.removeItem(PULSE_PENDING_AUDIT_KEY);
-        return;
-      }
       this.storage.setItem(PULSE_PENDING_AUDIT_KEY, JSON.stringify({
         format: PENDING_AUDIT_FORMAT,
         version: PENDING_AUDIT_VERSION,
         pending: this.pendingAudits,
       }));
+      this.pendingWriteError = null;
+      this.updateAuditError();
+      return true;
     } catch (error) {
-      this.auditError = `Pending Pulse import audit could not be persisted: ${error.message}`;
+      this.pendingWriteError = `Pending Pulse import audit could not be persisted: ${error.message}`;
+      this.updateAuditError();
+      return false;
     }
   }
 
@@ -203,31 +228,28 @@ export class EngineeringPulseWorkspace {
     this.persistPendingAudits();
   }
 
-  markPendingAuditFailed(eventId, message) {
-    const pending = this.pendingAudits.find((item) => item.eventId === eventId);
-    if (!pending) return;
-    pending.error = message;
-    this.persistPendingAudits();
-  }
-
-  removePendingAudit(eventId) {
-    this.pendingAudits = this.pendingAudits.filter((item) => item.eventId !== eventId);
+  settlePendingAudit(eventId, error = null) {
+    if (error) {
+      const pending = this.pendingAudits.find((item) => item.eventId === eventId);
+      if (!pending) return;
+      pending.error = error;
+    } else {
+      this.pendingAudits = this.pendingAudits.filter((item) => item.eventId !== eventId);
+    }
     this.persistPendingAudits();
   }
 
   async reconcilePendingAudits() {
-    if (!this.pendingAudits.length) return { ok: true, reconciled: 0 };
+    if (!this.pendingAudits.length) {
+      if (this.pendingWriteError) this.persistPendingAudits();
+      return;
+    }
+    const recorded = new Set(this.audit.list()
+      .filter((record) => record.action === 'pulse.forge_import' && record.eventId)
+      .map((record) => record.eventId));
     const remaining = [];
-    let reconciled = 0;
-    let failure = null;
     for (const pending of this.pendingAudits) {
-      const alreadyRecorded = this.audit.list().some((record) => (
-        record.action === 'pulse.forge_import' && record.eventId === pending.eventId
-      ));
-      if (alreadyRecorded) {
-        reconciled += 1;
-        continue;
-      }
+      if (recorded.has(pending.eventId)) continue;
       try {
         await this.audit.append({
           action: 'pulse.forge_import',
@@ -240,20 +262,14 @@ export class EngineeringPulseWorkspace {
             failedAt: pending.failedAt || null,
           },
         });
-        reconciled += 1;
+        recorded.add(pending.eventId);
       } catch (error) {
         remaining.push({ ...pending, error: error.message });
-        failure = error;
       }
     }
     this.pendingAudits = remaining;
     this.persistPendingAudits();
-    if (remaining.length) {
-      this.auditError = pendingAuditMessage(remaining[0]);
-      return { ok: false, reconciled, error: failure?.message || null };
-    }
-    this.auditError = null;
-    return { ok: true, reconciled };
+    this.updateAuditError();
   }
 
   async refresh() {
@@ -363,11 +379,11 @@ export class EngineeringPulseWorkspace {
           eventId: auditEventId,
           details,
         });
-        this.removePendingAudit(auditEventId);
-        this.auditError = this.pendingAudits.length ? pendingAuditMessage(this.pendingAudits[0]) : null;
+        this.settlePendingAudit(auditEventId);
+        this.updateAuditError();
       } catch (error) {
-        this.markPendingAuditFailed(auditEventId, error.message);
-        this.auditError = pendingAuditMessage({ ...pending, error: error.message });
+        this.settlePendingAudit(auditEventId, error.message);
+        this.updateAuditError();
       }
     }
 
