@@ -109,13 +109,16 @@ Each of these is a decision or credential that cannot be manufactured here.
 
 ## 6. Recovery
 
-- New source bundle: `artifacts/backup/tggm-workbench-source-<sha>.tar.gz`, a
-  `git archive` of the committed tree with its SHA-256 recorded beside it. It
-  excludes dependencies, build output, caches and the `artifacts/` directory, so
-  it stays far inside the checkpoint limit.
-- Restore was verified by extracting the bundle, comparing every file's git
-  blob hash against `git ls-tree` and running the workbench suites from the
-  extracted tree.
+- New source bundle: `artifacts/backup/tggm-workbench-source-b677a6e.tar.gz`,
+  24 MB, SHA-256
+  `c0a899fc97d6ed8798312e088479a7540536705848e46fd894b113d9fb848fb9`
+  (also in `tggm-workbench-source-b677a6e.tar.gz.sha256`). It is a `git archive`
+  of the committed tree, so it excludes dependencies, build output, caches and
+  the `artifacts/` directory and stays far inside the checkpoint limit.
+- Restore verified: the archive was extracted, **all 749 tracked files matched
+  their `git ls-tree` blob hashes (0 mismatches)**, and
+  `node --test test/workbench-*.test.js` passed from the extracted tree with no
+  installed dependencies.
 - The earlier bundles are untouched, including
   `artifacts/backup/tggm-freebuff-5fdabdc.bundle`. That one no longer covers
   HEAD, which is why a new bundle was cut.
@@ -138,7 +141,7 @@ and the boundaries refuse rather than pretend.
 | --- | --- |
 | Repository | `https://github.com/tggm803sc/tggm.git` |
 | Branch | `freebuff/767dbf7e4a43a86e1d6056d8` |
-| Commit | HEAD after this record (`be32ba8` + this commit) |
+| Commit | `b677a6e` (slice 4 plus this report), then this recovery note |
 | Working tree | clean |
 | Unreal TGG World | a separate project; not in this repository |
 | Browser TGG World | `src/world/`, `src/game/`, `src/vfx/` in this repository, untouched by every Workbench slice |
