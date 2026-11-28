@@ -1,0 +1,124 @@
+{
+  "milestone": "TGG Engineering Flow — automatic audit-outbox delivery and routine-allow audit policy",
+  "date": "2026-11-28",
+  "baselineCommit": "6b86343",
+  "previousImplementationCommit": "263508f",
+  "protectedFoundation": "1d4b6351f263fcc43c668507bf5bbc67c198861f",
+  "codeCommit": null,
+  "docsCommit": null,
+  "delivery": {
+    "automatic": true,
+    "manualFlushPreserved": true,
+    "schedulePoints": [
+      "after every successful runtime transaction",
+      "after a denial persisted on its own",
+      "on construction when a restarted runtime finds pending entries"
+    ],
+    "schedulingMechanism": "microtask; no polling loop and no timer in the normal path",
+    "singleFlight": "a scheduled or in-flight run folds new requests into the next pass; concurrent explicit flushes queue behind each other",
+    "retry": {
+      "strategy": "exponential backoff from flushRetryDelayMs",
+      "defaultDelayMs": 25,
+      "maxAttempts": 5,
+      "onExhaustion": "outbox marked stalled; entries stay durable and pending until restart or manual flush",
+      "failureEvidence": "entry.flushAttempts, entry.lastFlushError, entry.lastFlushAttemptAt"
+    },
+    "shutdown": {
+      "method": "shutdown()",
+      "behavior": "stops scheduling, clears timers, waits for the in-flight flush, makes one final attempt and reports flushed/pending/durable/closed/error",
+      "discardsPending": false
+    },
+    "reconciliation": "a record already present under the same eventId is adopted (sequence and hash copied to the outbox entry) instead of appended again",
+    "idleWait": "whenAuditIdle() awaits scheduled delivery, used by tests and pre-report callers"
+  },
+  "auditPolicy": {
+    "denials": "always audited",
+    "routineAllowsNotAudited": [
+      "flow.worker.heartbeat",
+      "flow.worker.claim",
+      "flow.worker.inspect",
+      "flow.workflow.inspect",
+      "flow.queue.inspect"
+    ],
+    "stillAuditedAllows": [
+      "worker registration and shutdown",
+      "workflow modification, pause, resume and cancellation",
+      "signal send and approval request/decision",
+      "child workflow start and completion",
+      "saga compensation result"
+    ]
+  },
+  "tests": {
+    "newFile": "test/engineering-flow-audit-delivery.test.js",
+    "newTests": 7,
+    "names": [
+      "pending decisions reach the audit log automatically and routine allows stay out of the chain",
+      "a flush interrupted between the audit append and outbox settlement reconciles on restart",
+      "decisions wait durably without an audit sink and are delivered after recovery",
+      "a transient audit-storage failure is retried automatically until delivery succeeds",
+      "concurrent flush requests deliver each decision exactly once",
+      "shutdown attempts a final delivery and never discards pending decisions",
+      "malformed outbox data fails safely without rewriting storage"
+    ],
+    "retainedFile": "test/engineering-flow-runtime-integrity.test.js",
+    "retainedTests": 5,
+    "focusedTotal": 12
+  },
+  "verification": {
+    "focused": {
+      "command": "node --test test/engineering-flow-audit-delivery.test.js test/engineering-flow-runtime-integrity.test.js",
+      "passed": 12,
+      "failed": 0
+    },
+    "engineeringTests": {
+      "command": "node --test test/engineering*.test.js",
+      "passed": 65,
+      "failed": 0,
+      "previous": 58
+    },
+    "fullRepository": {
+      "command": "npm test",
+      "passed": 1132,
+      "failed": 0,
+      "previous": 1125,
+      "durationMs": 16136.94
+    },
+    "productionBuild": {
+      "command": "npm run build",
+      "ok": true,
+      "seconds": 4.88
+    },
+    "diffCheck": {
+      "command": "git diff --check",
+      "ok": true
+    },
+    "browser": {
+      "status": "not_applicable",
+      "reason": "Flow has no console, dashboard or browser-facing route."
+    }
+  },
+  "preserved": [
+    "Phase 1 history format and event contracts",
+    "pure replay with no activity execution and no clock reads",
+    "atomic child workflow creation and the flow_store_mismatch guard",
+    "eventId reconciliation and EngineeringAuditLog hash-chain verification",
+    "the 12 Phase 2 recovery certifications"
+  ],
+  "executionMode": {
+    "implemented": "local mode, single-writer persistence document",
+    "distributedSafety": "not claimed",
+    "multiProcess": "not implemented",
+    "sharedDatabase": "not implemented"
+  },
+  "limitations": [
+    "At-least-once delivery with eventId reconciliation, not exactly-once delivery.",
+    "Automatic delivery requires an audit sink on the runtime; without one, decisions stay durable but undelivered.",
+    "After maxAuditFlushAttempts consecutive failures the outbox stalls by design until a restart or manual flush.",
+    "Worker crashes, lease expiry and restarts are simulated with an injectable clock and new runtime instances in one Node process.",
+    "No OS process was killed and no multi-process or distributed contention was tested.",
+    "No browser verification was performed or applicable."
+  ],
+  "recoveryBundle": null,
+  "pushed": false,
+  "deployed": false
+}

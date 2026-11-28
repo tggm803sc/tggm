@@ -91,6 +91,7 @@
     "No OS process was killed and no multi-process or distributed contention was tested.",
     "No browser verification was performed or applicable."
   ],
+  "followUp": "docs/acceptance/TGG-ENGINEERING-FLOW-AUDIT-DELIVERY-2026-11-28.json",
   "artifacts": {
     "recoveryBundle": null,
     "note": "artifacts/backup/tggm-freebuff-483e24c.bundle remains Phase 2 acceptance evidence and does not contain this follow-up."
