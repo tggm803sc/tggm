@@ -2,7 +2,8 @@
   "milestone": "TGG VenueOS — foundation",
   "date": "2026-11-28",
   "baselineCommit": "885da33",
-  "codeCommit": "b54a95cb5ef90ac549471ebf3f7e151f6a2e2f16",
+  "codeCommit": "a6f206c267a20b3b5f96a71649817a7a1f30468c",
+  "failureAuditCommit": "a6f206c267a20b3b5f96a71649817a7a1f30468c",
   "trimCommit": "b54a95cb5ef90ac549471ebf3f7e151f6a2e2f16",
   "supersededCodeCommit": "56115d8e3838a0c3835b5b1600fefac8cec1373a",
   "namespace": "engineering.venueos",
@@ -14,7 +15,7 @@
     "sharedChanges": [
       "ENGINEERING_NAMESPACES gains engineering.venueos",
       "ENGINEERING_EVENT_TYPE_PREFIXES gains venueos",
-      "PERMISSION_ACTIONS gains venueos.read/manage/publish/book/export"
+      "PERMISSION_ACTIONS gains venueos.manage/publish/book"
     ],
     "flowRuntimeModified": false,
     "existingPagesModified": false
@@ -60,25 +61,26 @@
       "chain": "EngineeringAuditLog",
       "acceptedAction": "one record, the venueos.* domain action, with the permission allow carried in details.policy",
       "deniedAction": "one permission.denied record; no domain write and no event",
+      "failureBeforeDomainRecord": "one record for the attempted action, outcome failure, with the permission allow in details.policy and the error code in details.code; no event is written",
       "idleDuplicate": "no audit record and no domain event",
       "reconciliation": "reconcileAudit() appends only events with no record under the same eventId",
       "secondQueueCreated": false
     }
   },
   "permissions": {
-    "venueos.read": ["viewer", "operator", "reviewer", "admin"],
     "venueos.manage": ["operator", "admin"],
     "venueos.publish": ["operator", "reviewer", "admin"],
     "venueos.book": ["operator", "admin"],
-    "venueos.export": ["operator", "reviewer", "admin"],
+    "removedUnwired": ["venueos.read", "venueos.export"],
     "defaultDenyPreserved": true
   },
   "tests": {
     "focused": {
       "file": "test/venueos.test.js",
       "command": "node --test test/venueos.test.js",
-      "passed": 14,
+      "passed": 16,
       "failed": 0,
+      "previous": 14,
       "names": [
         "contracts reject invalid venue, space, event and booking records",
         "a venue, space and event persist together and reload from the same document",
@@ -93,6 +95,8 @@
         "a failed storage write rolls the in-memory workspace back",
         "a corrupt workspace fails visibly and is never overwritten",
         "an audit write failure surfaces and reconciliation appends one record per event",
+        "an authorized action that fails before its domain record writes one failure record",
+        "an authorized write that fails in storage records one failure and persists nothing",
         "VenueOS registers as an additive Engineering namespace and permission surface"
       ]
     },
@@ -104,15 +108,15 @@
     },
     "fullRepository": {
       "command": "npm test",
-      "passed": 1146,
+      "passed": 1148,
       "failed": 0,
-      "previous": 1132
+      "previous": 1146
     }
   },
   "productionBuild": {
     "command": "npm run build",
     "ok": true,
-    "seconds": 4.86
+    "seconds": 5.76
   },
   "diffCheck": {
     "command": "git diff --check",
@@ -153,7 +157,8 @@
       "VenueOSWorkspace.adapterHealth (single local store, no adapter registry)",
       "VenueOSWorkspace.authorizeRead (read permission is not enforced by any route)",
       "VenueOSWorkspace.exportWorkspace (store.export remains for a backup-shaped snapshot)",
-      "venueos.venue.updated event type"
+      "venueos.venue.updated event type",
+      "venueos.read and venueos.export permission actions, which no caller enforced"
     ],
     "callerSurface": [
       "createVenue",

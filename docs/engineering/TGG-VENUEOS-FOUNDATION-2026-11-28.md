@@ -2,7 +2,7 @@
 
 **Date:** 2026-11-28
 **Baseline:** `885da33` (Flow Phase 2 audit-delivery gate closed)
-**Code commit:** `b54a95c` (trim; supersedes `56115d8`)
+**Code commit:** `a6f206c` (failure audit; supersedes `b54a95c` and `56115d8`)
 **Status:** local domain foundation. No existing product, page or Flow module was modified.
 
 ## What this adds
@@ -40,6 +40,14 @@ namespaced Engineering event and **one** audit record: the domain action itself,
 with the permission allow carried in `details.policy`. A denied request writes
 one `permission.denied` record and changes no venue state. An identical repeat
 writes neither an event nor an audit record.
+
+An authorised action that fails **before** it produces its domain record — a
+capacity or overlap rejection, an illegal transition, a missing record, a
+corrupt workspace or a failed storage write — writes one failure record for the
+attempt: the action name, `outcome: 'failure'`, the permission allow in
+`details.policy`, and the error code and message in `details.code` /
+`details.message`. No domain event is written, and the error is still rethrown
+to the caller.
 
 A native venue maps into the shared project registry with
 `native.sourceSystem: 'tgg-venueos'`, the native venue ID, the local
@@ -86,17 +94,17 @@ derived reconciliation over the existing log, not a second audit queue.
 ## Verification
 
 ```bash
-node --test test/venueos.test.js                       # 14 passed / 0 failed
+node --test test/venueos.test.js                       # 16 passed / 0 failed
 node --test test/engineering*.test.js                  # 65 passed / 0 failed
-npm test                                              # 1146 passed / 0 failed
-npm run build                                         # passed in 4.86 s
+npm test                                              # 1148 passed / 0 failed
+npm run build                                         # passed in 5.76 s
 git diff --check                                      # clean
 ```
 
-The 14 focused tests cover contracts, persistence and reload, overlap and
+The 16 focused tests cover contracts, persistence and reload, overlap and
 capacity, hold expiry, illegal transitions, event/audit emission, project
 mapping, idempotency, permission denial, storage rollback, corrupt-document
-safety, audit reconciliation and namespace registration.
+safety, audit reconciliation, failure auditing and namespace registration.
 
 ## Trim pass (`b54a95c`)
 
@@ -107,7 +115,9 @@ removed it instead of documenting it:
   edit workflow yet, and venue status changes were speculative.
 - `VenueOSStore.venueCount` — `listVenues()` already answers it.
 - `VenueOSWorkspace.adapterHealth` — one local store is not an adapter registry.
-- `VenueOSWorkspace.authorizeRead` — no route enforces `venueos.read` yet.
+- `VenueOSWorkspace.authorizeRead`, and with it the `venueos.read` and
+  `venueos.export` permission actions — no route or caller enforced either, so
+  they were removed instead of left advertised.
 - `VenueOSWorkspace.exportWorkspace` — `store.export()` remains the snapshot.
 
 The remaining caller surface is the venue lifecycle, programming, holds and
