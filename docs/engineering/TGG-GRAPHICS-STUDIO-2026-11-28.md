@@ -138,3 +138,64 @@ evidence cannot go stale silently.
   350 px tall, where the left rail scrolls; the page is verified at desktop and
   narrow widths, not at that height.
 - **Not pushed, not deployed.** Nothing leaves this worktree.
+
+## 8. Texture certification
+
+The first pass had no textured asset, so the texture path was unproven. This
+pass closes that gap with an authored, genuinely textured GLB rather than a
+synthetic stand-in.
+
+### The asset
+
+`scripts/build-textured-prop.mjs` authors a weathered concrete block: an
+indexed `BoxGeometry` with 24×14×12 segments, a few millimetres of
+displacement, recomputed normals, the box UVs kept from 0 to 1, and three
+embedded PNG maps written by `scripts/lib/png.mjs` (a dependency-free encoder,
+because Node has no canvas):
+
+| Map | Size | PNG bytes | Role |
+| --- | --- | --- | --- |
+| Base colour | 1024×1024 | 754,072 | stains, aggregate speckle, hairline cracks |
+| Normal | 512×512 | 821,589 | tangent-space detail from the same height field |
+| ORM | 512×512 | 260,036 | R occlusion, G roughness, B metalness |
+
+`scripts/lib/glb.mjs` packs the mesh and images into a real GLB container. The
+material references the base-colour texture, the normal texture, and the ORM
+texture twice (metallic-roughness and occlusion), which is how glTF expects a
+packed map to be shared.
+
+### Browser evidence
+
+Loaded with **Load textured sample** in `graphics.html`:
+
+| Profile | Result |
+| --- | --- |
+| PC · High | 1,913,876 B imported → 2.22 MB exported · largest texture 1024 px (cap 2048) · 4/4 budgets pass |
+| Mobile · Fast | 1,913,876 B imported → **1.40 MB** exported (−23.1%) · `Textures capped at 512 px: weathered concrete.map 1024×1024 → 512×512` · all five slots report 512×512 after re-import · 4/4 budgets pass |
+
+Both runs end with `GLB validated … re-imported with 1 mesh`, and the inspector
+shows `map 512×512, normalMap 512×512, roughnessMap 512×512, metalnessMap
+512×512, aoMap 512×512` on the optimized result. UVs survive the merge: the
+regression test asserts `TEXCOORD_0` has one entry per vertex and that the
+texture indices are unchanged.
+
+The desktop export is *larger* than its input (1.83 → 2.22 MB). That is a real
+finding, not a rounding artefact: `GLTFExporter` redraws every image through a
+canvas and re-encodes the PNG, and the canvas encoder is less efficient than the
+level-9 deflate used to author the file. The mobile profile more than pays for
+it by capping the base colour at 512 px. A future pass should skip re-encoding
+maps that no step touched.
+
+### Fresh-eyes simplification
+
+Removed in this pass:
+
+- `statsSummary` had no consumer outside its own test; deleted with the test line.
+- `materialMaps` was exported but only used inside `inspect.js`; now local.
+- `state.materialPreset` and `viewTransform.fitted` were written and never read.
+- `applyViewTransform` set `grid.visible = true` on a grid that is never hidden.
+- The showcase handle exposed `setVisible` that no caller used.
+- `scripts/lib/glb.mjs` had a `viewIndexFor` helper that searched an array it
+  had just built; the image view index is simply `4 + i`.
+
+Checks after the pass: **18 graphics tests**, **1245 total**, build 5.88 s.

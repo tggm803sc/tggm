@@ -8,8 +8,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import * as THREE from 'three';
-import { formatBytes, inspectObject, statsSummary } from '../src/graphics/inspect.js';
-import { mergeByMaterial, optimizeAsset, simplifyGeometry } from '../src/graphics/optimize.js';
+import { formatBytes, inspectObject } from '../src/graphics/inspect.js';
+import { applyTextureBudget, mergeByMaterial, optimizeAsset, simplifyGeometry } from '../src/graphics/optimize.js';
+import { encodePNG, readPNGSize } from '../scripts/lib/png.mjs';
 import {
   LIGHTING_PRESETS,
   MATERIAL_PRESETS,
@@ -85,7 +86,6 @@ test('inspection measures meshes, triangles, materials, textures and bounds', ()
   assert.equal(stats.animations[0].name, 'Spin');
   assert.equal(stats.bytes, 2048);
   assert.ok(Math.abs(stats.bounds.size[0] - 3) < 0.001, `bbox width ${stats.bounds.size[0]}`);
-  assert.match(statsSummary(stats), /24 tris · 2 draws/);
   assert.equal(formatBytes(2048), '2.0 kB');
 });
 
@@ -281,6 +281,70 @@ test('the shipped showcase GLBs match their report', async () => {
   assert.ok(pc.triangles < source.triangles);
   assert.equal(report.profiles.pc.actions.some((action) => action.id === 'material-presets'), true);
   assert.equal(report.profiles.mobile.budgets.ok, true);
+});
+
+function parseGLB(buffer) {
+  assert.equal(buffer.readUInt32LE(0), 0x46546c67, 'GLB magic');
+  assert.equal(buffer.readUInt32LE(4), 2, 'GLB version');
+  const jsonLength = buffer.readUInt32LE(12);
+  assert.equal(buffer.readUInt32LE(16), 0x4e4f534a, 'JSON chunk');
+  const json = JSON.parse(buffer.subarray(20, 20 + jsonLength).toString('utf8'));
+  const binHeader = 20 + jsonLength;
+  const binLength = buffer.readUInt32LE(binHeader);
+  const bin = buffer.subarray(binHeader + 8, binHeader + 8 + binLength);
+  return { json, bin };
+}
+
+test('the authored textured GLB carries real PNG maps, UVs and material slots', async () => {
+  const dir = new URL('../public/assets/studio/', import.meta.url);
+  const report = JSON.parse(await readFile(new URL('textured-block-report.json', dir), 'utf8'));
+  const buffer = await readFile(new URL('textured-block-source.glb', dir));
+  const { json, bin } = parseGLB(buffer);
+
+  assert.equal(json.asset.version, '2.0');
+  assert.equal(json.images.length, 3, 'base colour, normal and ORM');
+  assert.equal(json.materials.length, 1);
+  const material = json.materials[0];
+  assert.equal(material.pbrMetallicRoughness.baseColorTexture.index, 0);
+  assert.equal(material.normalTexture.index, 1);
+  assert.equal(material.pbrMetallicRoughness.metallicRoughnessTexture.index, 2);
+  assert.equal(material.occlusionTexture.index, 2, 'ORM shares one image');
+
+  const primitive = json.meshes[0].primitives[0];
+  const uvAccessor = json.accessors[primitive.attributes.TEXCOORD_0];
+  const positionAccessor = json.accessors[primitive.attributes.POSITION];
+  assert.equal(uvAccessor.type, 'VEC2');
+  assert.equal(uvAccessor.count, positionAccessor.count, 'every vertex has a UV');
+  assert.equal(json.accessors[primitive.indices].count, report.mesh.triangles * 3);
+
+  const images = json.images.map((image) => {
+    const view = json.bufferViews[image.bufferView];
+    return readPNGSize(bin.subarray(view.byteOffset, view.byteOffset + view.byteLength));
+  });
+  assert.deepEqual(images, [
+    { width: 1024, height: 1024 },
+    { width: 512, height: 512 },
+    { width: 512, height: 512 },
+  ]);
+  assert.equal(report.maps[0].bytes > 1000, true, 'base colour is a real encoded PNG');
+  assert.equal(buffer.length, report.bytes);
+});
+
+test('encodePNG rejects a mismatched pixel buffer and reports dimensions back', () => {
+  assert.throws(() => encodePNG({ width: 2, height: 2, pixels: new Uint8Array(4) }), /expected 16 bytes/);
+  const png = encodePNG({ width: 3, height: 2, pixels: new Uint8Array(3 * 2 * 4).fill(128) });
+  assert.deepEqual(readPNGSize(png), { width: 3, height: 2 });
+  assert.equal(readPNGSize(Buffer.from('not a png')), null);
+});
+
+test('texture budgeting is a browser step and reports nothing in Node', () => {
+  const texture = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 2, 2);
+  texture.image = { width: 1024, height: 1024 };
+  texture.needsUpdate = true;
+  const material = new THREE.MeshStandardMaterial({ name: 'concrete', map: texture });
+  const mesh = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), material);
+
+  assert.deepEqual(applyTextureBudget(mesh, 512), [], 'no canvas in Node, so nothing is claimed');
 });
 
 test('budgetReport flags the rows over budget per profile', () => {

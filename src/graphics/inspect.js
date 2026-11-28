@@ -30,7 +30,7 @@ export function textureSize(texture) {
   return { width, height };
 }
 
-export function materialMaps(material) {
+function materialMaps(material) {
   return MAP_SLOTS.map((slot) => {
     const texture = material?.[slot];
     if (!texture) return null;
@@ -150,19 +150,6 @@ export function formatBytes(bytes) {
   if (value < 1024) return `${value} B`;
   if (value < 1024 * 1024) return `${(value / 1024).toFixed(1)} kB`;
   return `${(value / (1024 * 1024)).toFixed(2)} MB`;
-}
-
-/** Compact one-line summary for the HUD and report headers. */
-export function statsSummary(stats) {
-  if (!stats) return '';
-  return [
-    `${formatCount(stats.triangles)} tris`,
-    `${stats.drawCalls} draws`,
-    `${formatCount(stats.vertices)} verts`,
-    `${stats.materials.length} materials`,
-    `${stats.textures.count} textures`,
-    formatBytes(stats.bytes),
-  ].join(' · ');
 }
 
 export function formatCount(value) {

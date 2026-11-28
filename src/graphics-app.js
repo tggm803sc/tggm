@@ -22,6 +22,8 @@ import './graphics.css';
 
 const SAMPLE = 'assets/studio/studio-monolith-source.glb';
 const SAMPLE_NAME = 'TGG Studio Monolith (source)';
+const TEXTURED_SAMPLE = 'assets/studio/textured-block-source.glb';
+const TEXTURED_SAMPLE_NAME = 'Weathered concrete block (textured)';
 
 const state = {
   buffer: null,
@@ -30,7 +32,6 @@ const state = {
   result: null,
   mode: 'optimized',
   lighting: null,
-  materialPreset: '',
   busy: false,
 };
 
@@ -65,7 +66,8 @@ function mount() {
             <strong>Drop a GLB or glTF here</strong>
             <span>or click to choose a file · nothing is uploaded</span>
           </label>
-          <button class="gx-btn" id="gx-sample" type="button">Load studio sample</button>
+          <button class="gx-btn" id="gx-sample" type="button">Load monolith sample</button>
+          <button class="gx-btn" id="gx-sample-textured" type="button">Load textured sample</button>
           <p class="gx-file" id="gx-fileinfo">No asset loaded</p>
         </section>
         <section class="gx-card">
@@ -224,7 +226,7 @@ function showScene(name) {
 }
 
 /** Both variants share one transform, so A/B swaps the asset, not the framing. */
-let viewTransform = { scale: 1, centre: new THREE.Vector3(), fitted: 0 };
+let viewTransform = { scale: 1, centre: new THREE.Vector3(), baseY: 0 };
 
 function applyViewTransform() {
   if (!assetRoot) return;
@@ -232,7 +234,6 @@ function applyViewTransform() {
   assetRoot.scale.setScalar(scale);
   // Centre on X/Z and stand the asset on the grid instead of its own origin.
   assetRoot.position.set(-centre.x * scale, -baseY * scale, -centre.z * scale);
-  if (grid) grid.visible = true;
 }
 
 function frameAsset() {
@@ -243,7 +244,7 @@ function frameAsset() {
   const centre = bounds.getCenter(new THREE.Vector3());
   const max = Math.max(size.x, size.y, size.z) || 1;
   const scale = 2.2 / max;
-  viewTransform = { scale, centre, baseY: bounds.min.y, fitted: max };
+  viewTransform = { scale, centre, baseY: bounds.min.y };
   const height = size.y * scale;
   const width = Math.max(size.x, size.z) * scale;
   controls.target.set(0, height * 0.5, 0);
@@ -283,6 +284,7 @@ function bindControls() {
   });
 
   document.querySelector('#gx-sample').addEventListener('click', loadSample);
+  document.querySelector('#gx-sample-textured').addEventListener('click', loadTexturedSample);
 
   document.querySelectorAll('#gx-profile button').forEach((button) => {
     button.addEventListener('click', () => {
@@ -305,7 +307,6 @@ function bindControls() {
     if (!state.result?.optimizedScene) return;
     const id = document.querySelector('#gx-material').value;
     const applied = applyMaterialPresetToRoot(state.result.optimizedScene, id);
-    state.materialPreset = id;
     state.result.after = inspectObject(state.result.optimizedScene, {
       bytes: state.result.after.bytes,
       animations: state.result.source.animations,
@@ -345,12 +346,20 @@ function status(message, tone = '') {
 }
 
 async function loadSample() {
+  return loadDemo(SAMPLE, SAMPLE_NAME);
+}
+
+async function loadTexturedSample() {
+  return loadDemo(TEXTURED_SAMPLE, TEXTURED_SAMPLE_NAME);
+}
+
+async function loadDemo(url, name) {
   try {
-    status('Loading the studio sample…');
-    const response = await fetch(SAMPLE);
+    status(`Loading ${name}…`);
+    const response = await fetch(url);
     if (!response.ok) throw new Error(`${response.status} ${response.statusText}`);
     const buffer = await response.arrayBuffer();
-    await process(buffer, SAMPLE_NAME);
+    await process(buffer, name);
   } catch (error) {
     status(`Sample unavailable: ${error.message}. Drop a GLB instead.`, 'warn');
   }

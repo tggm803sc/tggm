@@ -161,10 +161,6 @@ export async function mountStudioShowcase({
     },
     show,
     toggle,
-    setVisible(visible) {
-      container.visible = visible !== false;
-      chip.classList.toggle('hidden', visible === false);
-    },
     dispose() {
       if (disposed) return;
       disposed = true;
