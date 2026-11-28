@@ -40,6 +40,16 @@ export const PERMISSION_ACTIONS = Object.freeze({
   'workbench.skills.manage': Object.freeze(['operator', 'admin']),
   'workbench.skills.publish': Object.freeze(['reviewer', 'admin']),
   'workbench.adapters.manage': Object.freeze(['admin']),
+  // TGG Cloud: reading the catalog is ordinary work; moving a service up the
+  // capability ladder, restoring a backup or spending money are not.
+  'cloud.read': Object.freeze(['viewer', 'operator', 'reviewer', 'admin']),
+  'cloud.provision': Object.freeze(['operator', 'admin']),
+  'cloud.manage': Object.freeze(['operator', 'admin']),
+  'cloud.storage.write': Object.freeze(['operator', 'admin']),
+  'cloud.backup': Object.freeze(['operator', 'admin']),
+  'cloud.backup.restore': Object.freeze(['reviewer', 'admin']),
+  'cloud.provider.connect': Object.freeze(['admin']),
+  'cloud.export': Object.freeze(['operator', 'reviewer', 'admin']),
 });
 
 export const PERMISSION_ACTION_IDS = Object.freeze(Object.keys(PERMISSION_ACTIONS));

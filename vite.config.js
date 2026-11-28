@@ -40,6 +40,7 @@ export default defineConfig({
         projectforge: 'projectforge.html',
         workbench: 'workbench.html',
         graphics: 'graphics.html',
+        cloud: 'cloud.html',
       },
     },
   },
