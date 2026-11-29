@@ -449,6 +449,14 @@ export function buildShopfrontBatch(buildings = []) {
     geometries.push(front);
     const back = mapPlaneToTile(new THREE.PlaneGeometry(width, 3.7), rect);
     back.rotateY(Math.PI);
+    // A plane turned to face the other way samples its map mirrored, which is
+    // what turned every shop name on the far side of a block into reversed
+    // lettering. Flip U inside the atlas tile so the rear frontage reads too.
+    const backUv = back.attributes.uv;
+    for (let i = 0; i < backUv.count; i += 1) {
+      backUv.setX(i, rect.u0 + rect.u1 - backUv.getX(i));
+    }
+    backUv.needsUpdate = true;
     back.translate(building.x, 2.25, building.z - building.d / 2 - 0.03);
     geometries.push(back);
   });
@@ -538,7 +546,7 @@ export function createSignStudio({ atlases = 2, cols = 4, rows = 16, tileW = 512
     ctx.restore();
     pool.texture.needsUpdate = true;
     const rect = tileRect(slot, cols, rows);
-    return mapPlaneToTile(new THREE.PlaneGeometry(1, 1), rect);
+    return { geometry: mapPlaneToTile(new THREE.PlaneGeometry(1, 1), rect), rect };
   }
 
   function board(text, sub, { width = 8, height = 2.4, color = '#f0a35e', background = '#0b0e14' } = {}) {
@@ -547,15 +555,34 @@ export function createSignStudio({ atlases = 2, cols = 4, rows = 16, tileW = 512
       active += 1;
       pool = poolAt(active);
     }
-    const rectGeometry = drawSign(pool, text, sub, { background, color });
-    const uv = rectGeometry.attributes.uv;
+    const { geometry: tileGeometry, rect } = drawSign(pool, text, sub, { background, color });
+    const uv = tileGeometry.attributes.uv;
     const geometry = new THREE.PlaneGeometry(width, height);
     geometry.setAttribute('uv', uv.clone());
-    rectGeometry.dispose();
+    tileGeometry.dispose();
     const mesh = new THREE.Mesh(geometry, pool.material);
+
+    // Sign atlases are double-sided so a board on either face of a block reads.
+    // The back of a plane samples the map mirrored, which turned storefront
+    // lettering into reversed text whenever the player looked from inside the
+    // arcade. The back face is a second plane with U flipped inside the same
+    // atlas tile, so it bakes into the same merged mesh: two triangles, no
+    // extra draw call, and the lettering reads correctly from both sides.
+    const backGeometry = new THREE.PlaneGeometry(width, height);
+    const backUv = uv.clone();
+    for (let i = 0; i < backUv.count; i += 1) {
+      backUv.setX(i, rect.u0 + rect.u1 - backUv.getX(i));
+    }
+    backGeometry.setAttribute('uv', backUv);
+    backGeometry.rotateY(Math.PI);
+    backGeometry.translate(0, 0, -0.004);
+    const backMesh = new THREE.Mesh(backGeometry, pool.material);
+
     pool.used += 1;
-    pool.meshes.push(mesh);
-    return mesh;
+    pool.meshes.push(mesh, backMesh);
+    const pair = new THREE.Group();
+    pair.add(mesh, backMesh);
+    return pair;
   }
 
   /** Bake every board so far into one mesh per atlas, in world space. */

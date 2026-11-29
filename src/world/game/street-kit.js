@@ -394,7 +394,11 @@ function panel(w, h, d, material, x, y, z, radius = 0.06) {
   return mesh;
 }
 
-export function parkedCar({ x = 0, z = 0, heading = 0, color = '#33424f', trim = '#c9ccd1', name = 'parked-car' } = {}) {
+export function parkedCar({ x = 0, z = 0, heading = 0, color = '#33424f', trim = '#c9ccd1', name = 'parked-car', detail = 'high' } = {}) {
+  // `low` keeps the silhouette (body, greenhouse, wheels, lamps) but drops the
+  // rim spokes, calipers and mirror glass: ~120 fewer triangles a car, which is
+  // where the Android profile gets its headroom.
+  const full = detail !== 'low';
   const group = new THREE.Group();
   group.name = name;
   const paintMat = paint(color, { roughness: 0.2, metalness: 0.6 });
@@ -446,19 +450,21 @@ export function parkedCar({ x = 0, z = 0, heading = 0, color = '#33424f', trim =
     const tyre = cylinder(0.35, 0.35, 0.25, rubber, wx, 0.37, wz, 20);
     tyre.rotation.z = Math.PI / 2;
     group.add(tyre);
-    const rim = cylinder(0.21, 0.21, 0.27, chrome, wx, 0.37, wz, 16);
-    rim.rotation.z = Math.PI / 2;
-    group.add(rim);
-    const hub = cylinder(0.08, 0.08, 0.29, trimMat, wx, 0.37, wz, 10);
-    hub.rotation.z = Math.PI / 2;
-    group.add(hub);
-    // Five spokes, readable at walking pace.
-    for (let i = 0; i < 5; i += 1) {
-      const angle = (i / 5) * Math.PI * 2;
-      const spoke = box(0.29, 0.05, 0.06, trimMat, wx, 0.37 + Math.sin(angle) * 0.14, wz + Math.cos(angle) * 0.14);
-      group.add(spoke);
+    if (full) {
+      const rim = cylinder(0.21, 0.21, 0.27, chrome, wx, 0.37, wz, 16);
+      rim.rotation.z = Math.PI / 2;
+      group.add(rim);
+      const hub = cylinder(0.08, 0.08, 0.29, trimMat, wx, 0.37, wz, 10);
+      hub.rotation.z = Math.PI / 2;
+      group.add(hub);
+      // Five spokes, readable at walking pace.
+      for (let i = 0; i < 5; i += 1) {
+        const angle = (i / 5) * Math.PI * 2;
+        const spoke = box(0.29, 0.05, 0.06, trimMat, wx, 0.37 + Math.sin(angle) * 0.14, wz + Math.cos(angle) * 0.14);
+        group.add(spoke);
+      }
+      group.add(box(0.1, 0.16, 0.1, caliper, wx + 0.12, 0.37, wz - 0.12));
     }
-    group.add(box(0.1, 0.16, 0.1, caliper, wx + 0.12, 0.37, wz - 0.12));
   });
 
   // Front end: grille, lamps, bumper and plate.
@@ -485,7 +491,7 @@ export function parkedCar({ x = 0, z = 0, heading = 0, color = '#33424f', trim =
   // Mirrors and door handles.
   [-1, 1].forEach((side) => {
     group.add(box(0.22, 0.11, 0.15, paintMat, side * 1.03, 1.02, 0.5));
-    group.add(box(0.02, 0.08, 0.11, glassMat, side * 1.14, 1.02, 0.5));
+    if (full) group.add(box(0.02, 0.08, 0.11, glassMat, side * 1.14, 1.02, 0.5));
     group.add(box(0.02, 0.05, 0.24, chrome, side * 0.99, 0.84, 0.06));
     group.add(box(0.02, 0.05, 0.24, chrome, side * 0.99, 0.84, -0.72));
   });

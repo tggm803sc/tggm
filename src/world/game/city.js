@@ -14,6 +14,11 @@ import {
   pbr as streetPbr,
   streetTree as kitStreetTree,
   parkedCar as kitParkedCar,
+  bench as kitBench,
+  cylinder,
+  glass as kitGlass,
+  glow as kitGlow,
+  groundPool as kitGroundPool,
 } from './street-kit.js';
 import { buildStudioRowFrontage } from './studio-row.js';
 import { chainForQuality } from './asset-loader.js';
@@ -354,11 +359,6 @@ function trafficSignal(x, z, rotation = 0, { axis = 'z', intersectionId = null }
   return group;
 }
 
-/** Kerbside cars everywhere use the same chamfered, batched body as Studio Row. */
-function parkedCar({ x, z, heading, color }) {
-  return kitParkedCar({ x, z, heading, color, name: 'midtown-parked-car' });
-}
-
 function bench(x, z, rotation = 0) {
   const group = new THREE.Group();
   const wood = material('#5c4433', { roughness: 0.9 });
@@ -410,23 +410,76 @@ function busShelter(x, z, rotation = 0, signs = null) {
 function landmarkDressing(landmark, signs) {
   const group = new THREE.Group();
   if (landmark.id === 'neon-room') {
+    // The club frontage was a marquee floating over a black slab door. It is now
+    // a glazed 30 m front: bulkhead, lit interior behind the glass, mullions,
+    // fascia band, neon tubes, entrance vestibule and street furniture, so the
+    // block reads as a venue from both approaches and at night.
+    const stone = streetPbr('concrete', [8, 2], { color: '#6f6a63', roughness: 0.9, metalness: 0.05, anisotropy: 4 });
+    const darkMetal = material('#20242a', { metalness: 0.72, roughness: 0.34 });
+    const brass = material('#8a6a3c', { metalness: 0.85, roughness: 0.35, envMapIntensity: 1.2 });
+    const neonPink = kitGlow('#ff5f8f');
+    const neonWarm = kitGlow('#ffd0e2');
+
+    // Bulkhead and glazing.
+    group.add(box(30, 0.8, 0.55, stone, [0, 0.4, 0.28]));
+    group.add(box(28.8, 3.1, 0.1, kitGlass({ color: '#8fb2c4', opacity: 0.14, envMapIntensity: 0.8 }), [0, 2.3, 0.34]));
+    // Lit interior: a warm room with a bar, booths and standing silhouettes, so
+    // the glass has something behind it instead of black.
+    group.add(box(28.4, 2.9, 0.08, kitGlow('#4a1626'), [0, 2.3, 0.18]));
+    group.add(box(24, 0.9, 0.08, kitGlow('#ffb27a'), [0, 1.05, 0.2]));
+    for (let i = -5; i <= 5; i += 1) {
+      group.add(box(0.5, 1.5, 0.1, material('#160d12', { roughness: 0.9 }), [i * 2.4, 1.7, 0.26]));
+    }
+    for (let i = -6; i <= 6; i += 1) {
+      group.add(box(0.14, 3.3, 0.32, darkMetal, [i * 2.4, 2.1, 0.4]));
+    }
+    // Fascia band with a bulb run, then the marquee above it.
+    group.add(box(30, 1.15, 0.62, darkMetal, [0, 5.6, 0.34]));
+    for (let i = -14; i <= 14; i += 1) {
+      group.add(box(0.16, 0.16, 0.1, neonWarm, [i * 1.0, 5.6, 0.66]));
+    }
     const marquee = signs.board('THE NEON ROOM', 'LIVE · MIDNIGHT · 400 CAP', { width: 12, height: 3.4, color: '#ff8fb4', background: '#160d16' });
-    marquee.position.set(0, 7.6, 0);
+    marquee.position.set(0, 7.6, 0.4);
     group.add(marquee);
+    group.add(box(12.6, 0.18, 0.3, darkMetal, [0, 9.4, 0.42]));
+    group.add(box(12.6, 0.18, 0.3, darkMetal, [0, 5.8, 0.42]));
     // Neon tubes along the marquee edge.
     [-1.8, 1.8].forEach((offset) => {
-      const tube = box(12, 0.12, 0.12, new THREE.MeshBasicMaterial({ color: '#ff5f8f' }), [0, 7.6 + offset, 0.08]);
+      const tube = box(12, 0.12, 0.12, neonPink, [0, 7.6 + offset, 0.48]);
       group.add(tube);
     });
-    const canopy = box(9, 0.4, 3.2, material('#1b1219', { metalness: 0.4 }), [0, 4.6, 1.4]);
+    // Entrance canopy and its downlights.
+    const canopy = box(9, 0.4, 3.2, material('#1b1219', { metalness: 0.45, roughness: 0.4 }), [0, 4.6, 1.4]);
     group.add(canopy);
+    group.add(box(9, 0.12, 0.12, neonPink, [0, 4.4, 2.96]));
     for (let i = -2; i <= 2; i += 1) {
-      group.add(box(0.12, 0.1, 3.0, new THREE.MeshBasicMaterial({ color: '#ffd0e2' }), [i * 1.9, 4.36, 1.4]));
+      group.add(box(0.12, 0.1, 3.0, neonWarm, [i * 1.9, 4.36, 1.4]));
     }
-    const door = box(3.4, 3.4, 0.24, material('#0c0a0e', { metalness: 0.5 }), [0, 1.7, 0.1]);
-    group.add(door);
-    const doorGlow = box(3.0, 3.0, 0.06, new THREE.MeshBasicMaterial({ color: '#6b1f38' }), [0, 1.7, 0.24]);
-    group.add(doorGlow);
+    // Glazed entrance with a lit vestibule behind it.
+    group.add(box(3.8, 3.9, 0.22, darkMetal, [0, 1.95, 0.42]));
+    group.add(box(3.3, 3.4, 0.06, kitGlow('#ffd9a8'), [0, 1.85, 0.36]));
+    group.add(box(3.5, 3.5, 0.05, kitGlass({ color: '#c8d8de', opacity: 0.3 }), [0, 1.9, 0.56]));
+    group.add(box(0.12, 3.5, 0.14, brass, [0, 1.9, 0.6]));
+    [-0.95, 0.95].forEach((handle) => group.add(box(0.06, 0.9, 0.06, brass, [handle, 1.5, 0.62])));
+    group.add(box(4.6, 0.18, 1.6, stone, [0, 0.09, 0.8]));
+    // Bollards, benches and reed planters along the frontage.
+    for (let i = -6; i <= 6; i += 1) {
+      if (i === 0) continue;
+      group.add(cylinder(0.1, 0.12, 1.0, darkMetal, i * 2.1, 0.5, 2.5, 10));
+      group.add(box(0.14, 0.04, 0.14, neonWarm, [i * 2.1, 0.98, 2.5]));
+    }
+    [-11.5, 11.5].forEach((bx) => {
+      group.add(kitBench(bx, 3.0, Math.PI));
+      group.add(box(1.6, 0.6, 1.6, material('#2b3036', { roughness: 0.8 }), [bx - 3.4, 0.3, 3.0]));
+      for (let i = 0; i < 5; i += 1) {
+        group.add(cylinder(0.03, 0.05, 1.5, material('#3c4a33', { roughness: 0.9 }), bx - 3.4 + (i - 2) * 0.28, 1.3, 3.0, 5));
+      }
+    });
+    // Light pools where the canopy and marquee spill. They are additive, so
+    // they stay small and warm: an oversized pink wash bleached the whole
+    // street in daylight.
+    group.add(kitGroundPool({ x: 0, z: 2.6, size: 7, color: '#ffc9da', opacity: 0.26 }));
+    [-9, 9].forEach((px) => group.add(kitGroundPool({ x: px, z: 2.2, size: 4, color: '#ffd9a8', opacity: 0.2 })));
   }
   if (landmark.id === 'the-current') {
     const sign = signs.board('91.7 THE CURRENT', 'MERIDIAN RADIO · LIVE', { width: 11, height: 2.6, color: '#7cf6c9', background: '#0a1517' });
@@ -986,15 +1039,6 @@ function marketStall(stall, signs) {
   return group;
 }
 
-/**
- * Street trees across Midtown use the Studio Row kit: a tree pit, a tapered
- * trunk with bark branches and a sixteen-cluster three-tone canopy, instead of
- * four flat-shaded icosahedra on a stick.
- */
-function streetTree(x, z) {
-  return kitStreetTree(x, z, Math.round((x * 13 + z * 7) % 17));
-}
-
 /** A small parklet with tables, stools and an umbrella. */
 function parklet(x, z, rotation = 0) {
   const group = new THREE.Group();
@@ -1325,7 +1369,8 @@ export function buildDistrict({
     root.add(cross);
     signalHeads.push(cross);
   });
-  PARKED_CARS.forEach((car) => root.add(parkedCar(car)));
+  const propDetail = settings.detail || 'high';
+  PARKED_CARS.forEach((car) => root.add(kitParkedCar({ ...car, detail: propDetail, name: 'midtown-parked-car' })));
   if (density >= 0.5) {
     [
       [-16, -52, Math.PI / 2], [16, -46, -Math.PI / 2], [-16, 18, Math.PI / 2],
@@ -1408,7 +1453,7 @@ export function buildDistrict({
   root.add(boothRing);
 
   // A few parked extras in the lot for scale.
-  [[30, -132, 0], [46, -132, 0]].forEach(([x, z, heading]) => root.add(parkedCar({ x, z, heading, color: '#3a3f47' })));
+  [[30, -132, 0], [46, -132, 0]].forEach(([x, z, heading]) => root.add(kitParkedCar({ x, z, heading, color: '#3a3f47', detail: propDetail, name: 'midtown-parked-car' })));
 
   // Street lighting beyond the practical budget: festoons over the avenue,
   // coloured pools on the asphalt and steam from the road.
@@ -1451,7 +1496,12 @@ export function buildDistrict({
   // set-back building line.
   ARCADE_RUNS.forEach((run) => root.add(streetArcade(run.side, run.startZ, run.endZ, signs, run.seed)));
   SIDEWALK_STALLS.forEach((stall) => root.add(marketStall(stall, signs)));
-  if (density >= 0.35) STREET_TREES.forEach((tree) => root.add(streetTree(tree.x, tree.z)));
+  const treeDetail = settings.detail || 'high';
+  if (density >= 0.35) {
+    STREET_TREES.forEach((tree, index) => {
+      root.add(kitStreetTree(tree.x, tree.z, index * 2.1, { detail: treeDetail }));
+    });
+  }
   if (density >= 0.5) {
     root.add(parklet(-19.5, 40, Math.PI / 2));
     root.add(parklet(19.5, 34, -Math.PI / 2));
