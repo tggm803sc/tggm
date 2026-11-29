@@ -419,18 +419,55 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
     if (state.phoneOpen) renderPhone();
   }
 
+  /** Take the overlay and the pending promise, whatever kind of dialogue follows. */
+  function openDialogue(resolve) {
+    dialogueResolve = resolve;
+    dialogueChoice = null;
+    state.dialogueOpen = true;
+    root.classList.add('in-conversation');
+    dialogueOverlay.hidden = false;
+    dialogueChoices.innerHTML = '';
+  }
+
+  /** One footer: Continue between lines, Finish after a branch choice, or none. */
+  function setDialogueFooter(label = null) {
+    dialogueNext.hidden = !label;
+    // `.w-btn` sets display, so the attribute alone does not hide the footer.
+    dialogueNext.style.display = label ? '' : 'none';
+    if (label) dialogueNext.textContent = label;
+  }
+
+  /**
+   * The one branch option renderer. A story branch reports the chosen response
+   * and waits for Finish; a list pick resolves on the click that picks it.
+   */
+  function choiceButton(option, { confirm = true } = {}) {
+    return h(
+      'button',
+      {
+        class: 'w-choice',
+        type: 'button',
+        onclick: () => {
+          dialogueChoice = option.id;
+          state.handlers.choice?.(option.id);
+          if (!confirm) return finishDialogue();
+          dialogueChoices.innerHTML = '';
+          dialogueLine.textContent = option.response;
+          setDialogueFooter('Finish ▸');
+        },
+      },
+      h('strong', { text: option.label }),
+      confirm && option.response ? h('span', { text: option.response }) : null,
+    );
+  }
+
   /** Blocking conversation with optional branch. Resolves to the chosen id. */
   function playDialogue({ lines = [], branch = null, speakerFor = (id) => id } = {}) {
     return new Promise((resolve) => {
       dialogueQueue = lines.map((line) => ({ ...line, speaker: speakerFor(line.speakerId) || 'Player' }));
       dialogueIndex = 0;
-      dialogueResolve = resolve;
-      dialogueChoice = null;
       dialogueBranch = branch || null;
-      state.dialogueOpen = true;
-      root.classList.add('in-conversation');
-      dialogueOverlay.hidden = false;
-      dialogueChoices.innerHTML = '';
+      openDialogue(resolve);
       if (!lines.length) return finishDialogue();
       renderDialogueLine();
     });
@@ -442,26 +479,11 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
     dialogueSpeaker.textContent = line.speaker;
     dialogueLine.textContent = line.line;
     dialogueChoices.innerHTML = '';
-    dialogueNext.hidden = false;
-    dialogueNext.style.display = '';
-    dialogueNext.textContent = 'Continue ▸';
+    setDialogueFooter('Continue ▸');
     if (dialogueIndex === dialogueQueue.length - 1 && dialogueBranch) {
-      dialogueNext.hidden = true;
+      setDialogueFooter(null);
       dialogueBranch.options.forEach((option) => {
-        dialogueChoices.appendChild(
-          h('button', {
-            class: 'w-choice',
-            type: 'button',
-            onclick: () => {
-              dialogueChoice = option.id;
-              dialogueChoices.innerHTML = '';
-              dialogueLine.textContent = option.response;
-              state.handlers.choice?.(option.id);
-              dialogueNext.hidden = false;
-              dialogueNext.textContent = 'Finish ▸';
-            },
-          }, h('strong', { text: option.label }), h('span', { text: option.response })),
-        );
+        dialogueChoices.appendChild(choiceButton(option));
       });
     }
   }
@@ -509,34 +531,13 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
     return new Promise((resolve) => {
       dialogueQueue = [];
       dialogueIndex = 0;
-      dialogueResolve = resolve;
-      dialogueChoice = null;
       dialogueBranch = null;
-      state.dialogueOpen = true;
-      root.classList.add('in-conversation');
-      dialogueOverlay.hidden = false;
-      dialogueChoices.innerHTML = '';
+      openDialogue(resolve);
       dialogueSpeaker.textContent = speaker;
       dialogueLine.textContent = detail ? `${line} ${detail}` : line;
-      dialogueNext.hidden = true;
-      // `.w-btn` sets display, so the attribute alone does not hide the footer.
-      dialogueNext.style.display = 'none';
+      setDialogueFooter(null);
       options.forEach((option) => {
-        dialogueChoices.appendChild(
-          h(
-            'button',
-            {
-              class: 'w-choice',
-              type: 'button',
-              onclick: () => {
-                dialogueChoice = option.id;
-                state.handlers.choice?.(option.id);
-                finishDialogue();
-              },
-            },
-            h('strong', { text: option.label }),
-          ),
-        );
+        dialogueChoices.appendChild(choiceButton(option, { confirm: false }));
       });
     });
   }
