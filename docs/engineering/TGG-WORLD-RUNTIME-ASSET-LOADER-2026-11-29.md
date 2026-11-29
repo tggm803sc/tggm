@@ -330,11 +330,15 @@ running game.
 Refusals, all tested: `unsupported_profile`, `ledger_unreachable`, `ledger_format`,
 `asset_not_delivered`, `chain_unavailable`, `reference_format`,
 `reference_mismatch`, `reference_profile`, `reference_levels`, `level_unreachable`,
-`level_size`, `checksum_mismatch`, `level_unreadable`, `level_resource_failed`.
+`level_size`, `checksum_mismatch`, `level_unreadable`, `level_resource_failed`,
+`level_malformed`, `level_texture_failed`.
 
-The last one is §14: a level whose own glTF asks the network for a texture the
-server does not have. It parses fine — three answers a failed texture with a null
-map — so the refusal is what stops a broken delivery reading as a clean mount.
+`level_resource_failed` is §14: a level whose own glTF asks the network for a
+texture the server does not have. It parses fine — three answers a failed texture
+with a null map — so the refusal is what stops a broken delivery reading as a
+clean mount. `level_malformed` and `level_texture_failed` are §15: the same hole
+for an image that is present but undecodable, and for a declaration that points
+at something the file does not contain.
 
 ### 11.3 The staging mount and its QA hook
 
@@ -777,6 +781,90 @@ browser provides, and it follows the real response.
   in the World ledger or the player save
 - the dev-server 404 is a development-server correction; production static
   hosting already answers 404 for an absent file
-- an *embedded* image that fails to decode still reaches three's null-map path;
-  that is not this case, and the delivered assets' embedded textures are unchanged
+- ~~an *embedded* image that fails to decode still reaches three's null-map path~~
+  — closed in §15, which verifies every declared slot on the built material
 - no district, venue, vehicle, interior or character asset has been replaced
+
+## 15. The embedded image that does not decode
+
+`GLTFLoader.loadTexture` ends in `.catch(() => null)`. When an image inside the
+GLB will not decode, the texture resolves `null`, `assignTexture` returns without
+setting `materialParams[mapName]`, and the parse resolves: the level mounts, the
+checksum matches, the ledger is happy, and the material draws with the slot empty.
+The old `defaultParse` only looked at `manager.itemError`, and only for the
+external URIs the glTF declared, so nothing caught it.
+
+### 15.1 What the loader checks now
+
+1. **Malformed declarations, before parse.** `declaredTextureSlots(json)` reads
+the material slots in `TEXTURE_SLOTS` (core: base colour, metallic roughness,
+normal, occlusion, emissive; plus the `KHR_materials_*` slots three draws). Each
+slot is followed to its texture, then to its image (`source`, or the
+`KHR_texture_basisu` / `EXT_texture_webp` / `EXT_texture_avif` source), then to
+its `bufferView`. A reference to a texture, image or bufferView the file does not
+contain refuses the level as `level_malformed` before three sees it.
+2. **Every declared slot, after parse.** `unresolvedTextureSlots` maps each built
+`THREE.Material` back to its glTF index through `gltf.parser.associations`, and
+requires every declared slot to be a `Texture` on **every** copy of that material
+(`assignFinalMaterial` clones a material per primitive). A slot the level does not
+declare is optional and is never a failure — glTF has no "required" flag, so
+absence is a real choice — and an extension three does not implement leaves
+nothing to compare, so it is skipped rather than guessed at.
+3. **Two reasons, named separately.** A slot that failed after a network request
+is `level_resource_failed` (unchanged, §14). A slot whose embedded or data-URI
+image never decoded is `level_texture_failed`, with `texture: { material, slot,
+properties, textureIndex, imageIndex, mimeType, reason }`; `reason` is `decode`
+for an image that was present and would not decode, `load` for an external one
+that failed without ever reporting on the manager.
+4. **Disposal before the throw.** `defaultParse` calls `disposeLoaded(gltf.scene)`
+as soon as a slot is missing, so the geometries, materials and textures three had
+already built are released before the refusal leaves the function; `loadAssetChain`
+still disposes any earlier level it had parsed.
+
+### 15.2 Certified against the delivered block's own bytes
+
+`test/world-asset-texture-slots.test.js` copies
+`public/assets/world/tgg.textured-block/1.0.1/lod/pc/lod0.glb` — the file the game
+serves — into a temp delivery, and rewrites only the scene reference's digest so
+the copy is a legitimate signed delivery. The block declares one material,
+`weathered concrete`, with `map`, `metalnessMap`/`roughnessMap`, `normalMap` and
+`aoMap` over three embedded PNGs (512², 1024², 512²).
+
+| Case | Bytes | Result |
+|---|---|---|
+| delivered, untouched | the shipped GLB | loads; all five properties are `Texture`s with a decoded image |
+| normal image zeroed inside the binary chunk | same length, JSON chunk untouched, signature broken | `level_texture_failed` — "declares normalTexture (texture 2) but embedded image 2 image/png did not resolve into normalMap"; 1 material, ≥2 textures and 1 geometry disposed; nothing added to the scene |
+| restored delivered bytes | the shipped GLB | loads again, `normalMap` present — same process, no reload |
+| `textures[2].source` pointed past `images` | JSON re-encoded, binary chunk kept | `level_malformed` — "resolves to no image (source 7)" |
+
+Node has no `<img>`, so the test installs the element a browser would provide: it
+fetches `src` and decodes the PNG for real (signature, IHDR, concatenated IDAT,
+exact inflate size for the header's dimensions). Corrupting the signature is
+therefore an actual decode failure, not an injected error. No loader, ledger,
+parse or refusal is faked, and the corrupt file still passes the size and SHA-256
+check the delivery reference declares.
+
+The delivered assets were also mounted in the running game on the same page:
+the block staged on `pc` with `map 1024×1024`, `normalMap`, `roughnessMap`,
+`metalnessMap` and `aoMap` at 512 (staging record: 5 textures, max 1024), then on
+`mobile` as the `android` chain with the same five slots at 512. No refusal was
+recorded for either, the staging scan found the one container, and unstaging
+disposed it (`disposed: 1, mounted: 0`). In the same session the monolith still
+staged and unstaged, and geometries returned 347 → 350 → 347 with textures
+unchanged at 38. Screenshots: `artifacts/world-texture-slots/28-block-slots-pc.png`,
+`29-block-textured-in-world.png`.
+
+### 15.3 Reproducing
+
+```bash
+node --test test/world-asset-texture-slots.test.js
+```
+
+### 15.4 Limits
+
+The check covers the slots three materialises for the material versions this
+build draws. A GLB that declares a texture only inside an extension three does
+not implement will not have that slot on the material either, so it is skipped
+rather than refused; the same is true of a declared material no primitive uses.
+No delivered asset changed: the block and monolith still load with all five slots
+in the browser.

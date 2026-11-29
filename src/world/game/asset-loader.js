@@ -20,6 +20,12 @@
  *    A texture the file asks for and the server does not have refuses the level:
  *    three answers a failed texture with a null map, which would otherwise read
  *    as a clean mount with the finish missing.
+ * 6. Every texture slot the level's glTF declares is checked against the
+ *    material three built. `GLTFLoader.loadTexture` swallows an image it cannot
+ *    decode and resolves `null`, so a corrupt embedded image parses cleanly and
+ *    mounts with the slot empty. A slot the file declares and the material does
+ *    not carry refuses the level; a slot the file does not declare is optional
+ *    and is never a failure.
  */
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -85,19 +91,120 @@ function glbJson(bytes) {
 }
 
 /**
- * Images a GLB asks the network for, with the URL three will actually request.
- * Embedded images (`bufferView`) and data URIs never leave the file.
+ * The glTF material slots three actually draws, as `[glTF path, three properties]`.
+ *
+ * Only a path in this table is verified. A slot the level does not declare is
+ * optional — glTF has no "required texture" flag, so absence is a real choice —
+ * and an extension three does not implement leaves nothing on the material to
+ * compare against, so neither is treated as a failure.
  */
-function externalImages(bytes, base) {
-  const json = glbJson(bytes);
-  return (json?.images || [])
-    .filter((image) => typeof image.uri === 'string' && !image.uri.startsWith('data:'))
-    .map((image) => ({
-      uri: image.uri,
-      url: base ? resolve(image.uri, base) : image.uri,
-      // three's `LoaderUtils.resolveURL` concatenates rather than normalises.
-      requested: `${base}${image.uri}`,
-    }));
+const TEXTURE_SLOTS = Object.freeze([
+  ['pbrMetallicRoughness.baseColorTexture', ['map']],
+  ['pbrMetallicRoughness.metallicRoughnessTexture', ['metalnessMap', 'roughnessMap']],
+  ['normalTexture', ['normalMap']],
+  ['occlusionTexture', ['aoMap']],
+  ['emissiveTexture', ['emissiveMap']],
+  ['extensions.KHR_materials_clearcoat.clearcoatTexture', ['clearcoatMap']],
+  ['extensions.KHR_materials_clearcoat.clearcoatRoughnessTexture', ['clearcoatRoughnessMap']],
+  ['extensions.KHR_materials_clearcoat.clearcoatNormalTexture', ['clearcoatNormalMap']],
+  ['extensions.KHR_materials_sheen.sheenColorTexture', ['sheenColorMap']],
+  ['extensions.KHR_materials_sheen.sheenRoughnessTexture', ['sheenRoughnessMap']],
+  ['extensions.KHR_materials_transmission.transmissionTexture', ['transmissionMap']],
+  ['extensions.KHR_materials_volume.thicknessTexture', ['thicknessMap']],
+  ['extensions.KHR_materials_specular.specularTexture', ['specularIntensityMap']],
+  ['extensions.KHR_materials_specular.specularColorTexture', ['specularColorMap']],
+  ['extensions.KHR_materials_iridescence.iridescenceTexture', ['iridescenceMap']],
+  ['extensions.KHR_materials_iridescence.iridescenceThicknessTexture', ['iridescenceThicknessMap']],
+  ['extensions.KHR_materials_anisotropy.anisotropyTexture', ['anisotropyMap']],
+  ['extensions.KHR_materials_bump.bumpTexture', ['bumpMap']],
+]);
+
+function pickPath(object, path) {
+  return path.split('.').reduce((value, key) => (value == null ? undefined : value[key]), object);
+}
+
+/**
+ * Every texture the level's glTF declares, with the image behind it.
+ *
+ * A declaration that points at a texture, image or bufferView the file does not
+ * contain carries `problem`: the file is malformed, which is a different refusal
+ * from an image that is present and will not decode.
+ */
+function declaredTextureSlots(json) {
+  const slots = [];
+  for (const [materialIndex, materialDef] of (json?.materials || []).entries()) {
+    for (const [path, properties] of TEXTURE_SLOTS) {
+      const mapDef = pickPath(materialDef, path);
+      if (!mapDef || !Number.isInteger(mapDef.index)) continue;
+      const slot = {
+        materialIndex,
+        material: materialDef.name || `material ${materialIndex}`,
+        path,
+        properties,
+        textureIndex: mapDef.index,
+        imageIndex: null,
+        mimeType: null,
+        uri: null,
+        bufferView: null,
+      };
+      const textureDef = json.textures?.[mapDef.index];
+      if (!textureDef) {
+        slots.push({ ...slot, problem: `${path} names texture ${mapDef.index}, which the file does not contain` });
+        continue;
+      }
+      const sourceIndex =
+        textureDef.source ??
+        textureDef.extensions?.KHR_texture_basisu?.source ??
+        textureDef.extensions?.EXT_texture_webp?.source ??
+        textureDef.extensions?.EXT_texture_avif?.source;
+      const imageDef = Number.isInteger(sourceIndex) ? json.images?.[sourceIndex] : undefined;
+      if (!imageDef) {
+        slots.push({ ...slot, problem: `${path} names texture ${mapDef.index}, which resolves to no image (source ${sourceIndex})` });
+        continue;
+      }
+      const bufferView = Number.isInteger(imageDef.bufferView) ? imageDef.bufferView : null;
+      if (typeof imageDef.uri !== 'string' && !(bufferView !== null && bufferView < (json.bufferViews?.length || 0))) {
+        slots.push({ ...slot, problem: `${path} names image ${sourceIndex}, which has neither a uri nor an existing bufferView` });
+        continue;
+      }
+      slots.push({
+        ...slot,
+        imageIndex: sourceIndex,
+        mimeType: imageDef.mimeType || null,
+        uri: typeof imageDef.uri === 'string' ? imageDef.uri : null,
+        bufferView,
+      });
+    }
+  }
+  return slots;
+}
+
+/**
+ * Declared slots whose three material did not receive a texture.
+ *
+ * The mapping is three's own: `parser.associations` records which glTF material
+ * index each built material came from. A declared material that never reached a
+ * mesh was never built and is not a mounted slot, so it is skipped.
+ */
+function unresolvedTextureSlots(gltf, json) {
+  const declared = declaredTextureSlots(json);
+  if (!declared.length) return [];
+
+  const byMaterialIndex = new Map();
+  for (const [object, reference] of gltf.parser?.associations || []) {
+    if (!object?.isMaterial || !Number.isInteger(reference?.materials)) continue;
+    if (!byMaterialIndex.has(reference.materials)) byMaterialIndex.set(reference.materials, []);
+    byMaterialIndex.get(reference.materials).push(object);
+  }
+
+  return declared.filter((slot) => {
+    const materials = byMaterialIndex.get(slot.materialIndex);
+    if (!materials?.length) return false;
+    // Every copy of the material has to carry the slot: `assignFinalMaterial`
+    // clones a material per primitive, and a copy missing its texture draws
+    // bare just like the original would.
+    return materials.some((material) => slot.properties.some((property) => !material[property]?.isTexture));
+  });
 }
 
 /**
@@ -151,32 +258,67 @@ export function disposeLoaded(root) {
  * relative texture URI resolves beside the delivered GLB rather than beside the
  * page.
  *
- * `GLTFLoader` answers a texture it cannot fetch with a null map instead of a
- * rejection, so a parse that merely resolves is not proof the delivery mounted.
- * The `LoadingManager` is three's own error channel; every external image URI
- * that failed there refuses the level, with the URL the browser really asked for.
+ * `GLTFLoader` answers a texture it cannot fetch or decode with a null map
+ * instead of a rejection, so a parse that merely resolves is not proof the
+ * delivery mounted. Two checks stand behind that:
+ *
+ * - a malformed declaration (a texture, image or bufferView index the file does
+ *   not contain) is refused before parse, as `level_malformed`;
+ * - a declared slot the built material does not carry is refused after parse,
+ *   split into a network failure (`level_resource_failed`, with the URL the
+ *   browser asked) and a decode failure (`level_texture_failed`).
+ *
+ * Whatever was built is disposed before the refusal leaves this function, so a
+ * failed level leaves no geometry, material or texture behind.
  */
 async function defaultParse(buffer, { url } = {}) {
   const base = resourceBase(url);
+  const json = glbJson(new Uint8Array(buffer));
+
+  const malformed = declaredTextureSlots(json).filter((slot) => slot.problem);
+  if (malformed.length) {
+    const error = new Error(`malformed texture reference: ${malformed[0].problem}`);
+    error.malformed = malformed;
+    throw error;
+  }
+
   const failed = [];
   const manager = new THREE.LoadingManager();
   manager.itemError = (resourceUrl) => failed.push(resourceUrl);
   const gltf = await new GLTFLoader(manager).parseAsync(buffer, base);
-  if (!failed.length) return gltf.scene;
 
-  const broken = [];
-  for (const image of externalImages(new Uint8Array(buffer), base)) {
-    const requested = failed.find(
-      (entry) => entry === image.requested || entry === image.url || entry.endsWith(image.uri),
-    );
+  const unresolved = unresolvedTextureSlots(gltf, json);
+  if (!unresolved.length) return gltf.scene;
+
+  const external = [];
+  const undecoded = [];
+  for (const slot of unresolved) {
+    const network = slot.uri && !slot.uri.startsWith('data:') ? resolve(slot.uri, base) : null;
     // `url` stays the normalised address of the resource, which is the one a
     // reviewer can re-request; `requested` is the string three actually loaded.
-    if (requested) broken.push({ ...image, requested });
+    const requested = network
+      ? failed.find((entry) => entry === network || entry === `${base}${slot.uri}` || entry.endsWith(slot.uri))
+      : null;
+    if (network && requested) external.push({ ...slot, uri: slot.uri, url: network, requested });
+    else undecoded.push({ ...slot, reason: network ? 'load' : 'decode' });
   }
-  if (!broken.length) return gltf.scene;
 
-  const error = new Error(`external texture ${broken[0].uri} could not be loaded (${broken[0].url})`);
-  error.resources = broken;
+  disposeLoaded(gltf.scene);
+
+  if (undecoded.length) {
+    const first = undecoded[0];
+    const image = first.uri
+      ? `image ${first.imageIndex} (${first.uri})`
+      : `embedded image ${first.imageIndex}${first.mimeType ? ` ${first.mimeType}` : ''}`;
+    const error = new Error(
+      `material "${first.material}" declares ${first.path} (texture ${first.textureIndex}) but ${image} did not resolve into ${first.properties.join('/')}`,
+    );
+    error.textures = undecoded;
+    throw error;
+  }
+
+  const error = new Error(`external texture ${external[0].uri} could not be loaded (${external[0].url})`);
+  error.resources = external;
   throw error;
 }
 
@@ -339,6 +481,41 @@ export async function loadAssetChain({
       scene = await parse(buffer, { level, url: levelUrl });
     } catch (error) {
       cleanup();
+      const malformed = error.malformed?.[0];
+      if (malformed) {
+        return {
+          ok: false,
+          errors: [
+            {
+              id: 'level_malformed',
+              message: `LOD${level.index}: ${error.message}`,
+              material: malformed.material,
+              slot: malformed.path,
+            },
+          ],
+        };
+      }
+      const texture = error.textures?.[0];
+      if (texture) {
+        return {
+          ok: false,
+          errors: [
+            {
+              id: 'level_texture_failed',
+              message: `LOD${level.index}: ${error.message}`,
+              texture: {
+                material: texture.material,
+                slot: texture.path,
+                properties: texture.properties,
+                textureIndex: texture.textureIndex,
+                imageIndex: texture.imageIndex,
+                mimeType: texture.mimeType,
+                reason: texture.reason,
+              },
+            },
+          ],
+        };
+      }
       const resource = error.resources?.[0];
       if (resource) {
         return {
