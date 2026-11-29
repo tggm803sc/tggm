@@ -12,6 +12,7 @@
  */
 import { FRONTAGE_LANE } from '../data/district.js';
 import { routeLength } from '../npc-ai.js';
+import { graphLoopRoute } from './nav-graph.js';
 import { hash01 } from './pedestrian-population.js';
 import { forwardGap } from './pedestrian-behaviour.js';
 
@@ -94,6 +95,25 @@ export function frontageRoute({ venueId, entrance, building } = {}) {
     stops.push({ id: 'door-return', label: `${venueId} · door, far side`, along: length - door });
   }
   return { id: `${venueId}:frontage`, edge: line.edge, points, length, stops };
+}
+
+/**
+ * The route a venue's walker actually walks.
+ *
+ * The navigation graph is asked first, so the figure follows real pavement — round
+ * the corner, down the kerb and in at the door — instead of the straight frontage
+ * line. When the graph cannot answer (no door node, or no walk) the authored
+ * frontage is returned unchanged, because a walker with no route would stand
+ * still in the street.
+ */
+export function venueWalkRoute({ venueId, entrance, building, graph = null } = {}) {
+  const frontage = frontageRoute({ venueId, entrance, building });
+  if (!frontage) return null;
+  if (!graph) return frontage;
+  return (
+    graphLoopRoute(graph, { id: `${venueId}:graph`, entrance, from: frontage.points[0], to: frontage.points[1] }) ||
+    frontage
+  );
 }
 
 /**

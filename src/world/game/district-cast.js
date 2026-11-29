@@ -26,7 +26,7 @@ import {
   tierName,
 } from './pedestrian-population.js';
 import { advanceRoute, walkProfileFor } from './pedestrian-behaviour.js';
-import { frontageRoute, lineRoute, nextStop } from './pedestrian-routes.js';
+import { lineRoute, nextStop, venueWalkRoute } from './pedestrian-routes.js';
 
 export const WALK_SPEED = 0.9;
 export const HOST_OFFSET = 1.5;
@@ -35,7 +35,7 @@ export const HOST_SIDE = 1.2;
 /** How far a fallback beat runs either side of the spot when a venue has no footprint. */
 export const FALLBACK_BEAT = 6;
 
-export function createDistrictCast({ root, spots = castSpots(VENUES), profile = 'pc' } = {}) {
+export function createDistrictCast({ root, spots = castSpots(VENUES), profile = 'pc', navGraph = null } = {}) {
   const population = createPopulationManager({ profile });
   const group = new THREE.Group();
   group.name = 'district-cast';
@@ -73,12 +73,16 @@ export function createDistrictCast({ root, spots = castSpots(VENUES), profile = 
       return null;
     });
 
-  /** The pavement this venue's walker uses, with a straight beat as a fallback. */
+  /**
+   * The pavement this venue's walker uses: the graph's answer when it has one,
+   * the authored frontage otherwise, and a straight beat if the venue has no
+   * footprint at all.
+   */
   function routeFor(spot) {
     const venue = venueById.get(spot.venueId) || null;
     const building = buildingById.get(spot.venueId) || null;
     return (
-      frontageRoute({ venueId: spot.venueId, entrance: venue?.entrance || null, building }) ||
+      venueWalkRoute({ venueId: spot.venueId, entrance: venue?.entrance || null, building, graph: navGraph }) ||
       lineRoute({
         id: `${spot.venueId}:beat`,
         a: { x: spot.x - spot.dirX * FALLBACK_BEAT, z: spot.z - spot.dirZ * FALLBACK_BEAT },
@@ -262,6 +266,12 @@ export function createDistrictCast({ root, spots = castSpots(VENUES), profile = 
           lodAuto: entry.lod.autoUpdate,
           levelVisible: entry.lod.levels.map((level) => level.object.visible),
           route: entry.route?.id ?? null,
+          routeSource: entry.route?.source ?? 'authored',
+          routeNodes: entry.route?.nodes?.length ?? 0,
+          // The polyline the figure is walking, so QA can check the rendered position
+          // lies on it instead of trusting the route id.
+          routePoints: entry.route?.points ?? null,
+          routeLength: entry.route ? Number(entry.route.length.toFixed(2)) : null,
           stop: entry.stop?.id ?? null,
           distance: entry.route ? Number(entry.distance.toFixed(2)) : null,
           style: entry.behaviour?.style ?? null,

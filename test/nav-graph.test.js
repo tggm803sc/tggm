@@ -25,7 +25,7 @@ import {
   PED_ROUTES,
   TRAFFIC_LANES,
 } from '../src/world/data/district.js';
-import { venueFrontageRoutes } from '../src/world/game/pedestrian-routes.js';
+import { frontageRoute, venueFrontageRoutes, venueWalkRoute } from '../src/world/game/pedestrian-routes.js';
 
 const venues = DISTRICT_LANDMARKS.filter((landmark) => landmark.entrance);
 const footpaths = [
@@ -184,6 +184,61 @@ test('the kerbside pavement links join the authored beats into one network', () 
   assert.ok(stats.walkableComponents <= 2, `walkable components: ${stats.walkableComponents}`);
   assert.ok(stats.largestWalkableComponent >= 300, `largest walkable component: ${stats.largestWalkableComponent}`);
   assert.ok(stats.layers.sidewalk > PED_ROUTES.length + footpaths.length, 'the links split into edges at every junction');
+});
+
+test('a venue walker follows graph pavement out to the door and back', () => {
+  const landmark = DISTRICT_LANDMARKS.find((entry) => entry.id === 'neon-room');
+  const building = DISTRICT_BUILDINGS.find((entry) => entry.id === 'neon-room');
+  const route = venueWalkRoute({
+    venueId: 'neon-room',
+    entrance: landmark.entrance,
+    building,
+    graph,
+  });
+  assert.equal(route.source, 'graph', 'the graph answered, so the walker follows it');
+  assert.ok(route.stops.some((stop) => stop.id === 'door'));
+  // Every step of the route is a real edge: pavement, plus the door connector at
+  // the entrance. No fabricated straight line to the destination.
+  const pairs = new Set();
+  graph.edges.filter((edge) => edge.layer === 'sidewalk' || edge.layer === 'venue').forEach((edge) => {
+    pairs.add(edge.a < edge.b ? `${edge.a}:${edge.b}` : `${edge.b}:${edge.a}`);
+  });
+  const idAt = new Map(graph.nodes.map((node) => [`${node.x}:${node.z}`, node.id]));
+  for (let i = 1; i < route.points.length; i += 1) {
+    const a = idAt.get(`${route.points[i - 1].x}:${route.points[i - 1].z}`);
+    const b = idAt.get(`${route.points[i].x}:${route.points[i].z}`);
+    assert.ok(a != null && b != null, `route point ${i} is a graph node`);
+    const key = a < b ? `${a}:${b}` : `${b}:${a}`;
+    assert.ok(pairs.has(key), `route step ${i} follows a pavement edge`);
+  }
+  // Out and back: the loop is twice the one-way length, so the return leg is pavement.
+  assert.ok(Math.abs(route.length - 2 * route.nodes.reduce((total, id, index, all) => (
+    index === 0 ? 0 : total + Math.hypot(graph.nodes[id].x - graph.nodes[all[index - 1]].x, graph.nodes[id].z - graph.nodes[all[index - 1]].z)
+  ), 0)) < 0.05);
+});
+
+test('a walker falls back to the authored frontage when the graph cannot answer', () => {
+  const landmark = DISTRICT_LANDMARKS.find((entry) => entry.id === 'neon-room');
+  const building = DISTRICT_BUILDINGS.find((entry) => entry.id === 'neon-room');
+  const frontage = frontageRoute({ venueId: 'neon-room', entrance: landmark.entrance, building });
+  const withoutGraph = venueWalkRoute({ venueId: 'neon-room', entrance: landmark.entrance, building, graph: null });
+  const emptyGraph = buildNavigationGraph({});
+  const noAnswer = venueWalkRoute({ venueId: 'neon-room', entrance: landmark.entrance, building, graph: emptyGraph });
+  assert.equal(withoutGraph.id, frontage.id);
+  assert.equal(noAnswer.id, frontage.id);
+  assert.equal(noAnswer.source, undefined, 'a fallback never claims to be a graph path');
+  assert.deepEqual(noAnswer.points, frontage.points);
+});
+
+test('the forecourt link does not cross a carriageway', () => {
+  // Studio 808 is south of Studio Row. A link drawn to the north kerb would cross
+  // both lanes at grade and split their edges; it must run from the south kerb.
+  const onForecourtLine = graph.edges.filter((edge) => edge.layer === 'road'
+    && (graph.nodes[edge.a].x === -124 || graph.nodes[edge.b].x === -124));
+  assert.deepEqual(onForecourtLine, [], 'no road edge is split at the forecourt line');
+  const forecourt = FORECOURT_LINKS.find((link) => link.id === 'studio-808:forecourt');
+  assert.deepEqual(forecourt.points[0], { x: -124, z: -106.2 }, 'the link starts at the south kerb');
+  assert.deepEqual(forecourt.points[1], { x: -124, z: -117.8 });
 });
 
 test('the graph reports walkable connectivity instead of implying it', () => {

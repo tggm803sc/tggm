@@ -140,6 +140,11 @@ export function buildNavigationGraph({
             splitListFor(j).push({ segment: second.index, point: hit });
             return;
           }
+          // Only pavements are merged this way. Two traffic lanes sharing one
+          // stretch of asphalt is a lane design, not a duplicate edge — vehicles
+          // keep their own lane — and splitting it would add nodes that never
+          // join anything.
+          if (polylines[i].layer !== 'sidewalk' || polylines[j].layer !== 'sidewalk') return;
           const overlap = collinearOverlap(first.a, first.b, second.a, second.b);
           if (!overlap) return;
           overlap.onFirst.forEach((point) => splitListFor(i).push({ segment: first.index, point }));
@@ -327,6 +332,47 @@ export function buildNavigationGraph({
   });
 
   return { nodes: list, edges, adjacency, venueEntrances };
+}
+
+/**
+ * A walker's closed loop built from the graph: block corner → door → far corner,
+ * then the same pavement back. `sampleRoute` closes a route by joining its last
+ * point to its first, so the return leg is listed explicitly — otherwise the walk
+ * home would cut through the block instead of following the kerb.
+ *
+ * Returns null when the graph cannot answer (no door node, or no walk between the
+ * corners and the door), which is the caller's cue to keep the authored frontage.
+ */
+export function graphLoopRoute(graph, { id, entrance, from, to } = {}) {
+  if (!graph || !entrance || !from || !to) return null;
+  const only = { layers: WALKABLE_LAYERS };
+  const start = nearestNode(graph, from, only);
+  const end = nearestNode(graph, to, only);
+  const door = nearestNode(graph, entrance, only);
+  if (!start || !end || !door) return null;
+  const outward = findPath(graph, start.node.id, door.node.id);
+  const onward = findPath(graph, door.node.id, end.node.id);
+  if (!outward || !onward) return null;
+  const spine = [...outward.nodes, ...onward.nodes.slice(1)];
+  const points = spine.map((nodeId) => ({ x: graph.nodes[nodeId].x, z: graph.nodes[nodeId].z }));
+  const along = [0];
+  for (let i = 1; i < points.length; i += 1) {
+    along.push(along[i - 1] + Math.hypot(points[i].x - points[i - 1].x, points[i].z - points[i - 1].z));
+  }
+  const outLength = along[along.length - 1];
+  if (outLength < 1) return null;
+  const loop = [...points, ...points.slice(0, -1).reverse()];
+  const length = outLength * 2;
+  const doorAlong = along[outward.nodes.length - 1];
+  const stops = [
+    { id: 'corner-a', label: `${id} · block corner`, along: 0 },
+    { id: 'door', label: `${id} · door`, along: doorAlong },
+    { id: 'corner-b', label: `${id} · far corner`, along: outLength },
+  ];
+  if (doorAlong > 1.5 && outLength - doorAlong > 1.5) {
+    stops.push({ id: 'door-return', label: `${id} · door, far side`, along: length - doorAlong });
+  }
+  return { id, source: 'graph', points: loop, length, stops, nodes: spine, doorNode: door.node.id };
 }
 
 /** Nearest node to a point, optionally restricted to nodes that touch a layer. */

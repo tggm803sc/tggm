@@ -25,13 +25,15 @@ defect register.
       Measured at `pc-high`: 356 nodes, 539 edges, 9,323.8 m, **1 component**,
       largest walkable 312, 0 isolated, 17/17 doors, 39 connectors; spawn approach
       to The Neon Room door 117.6 m; Studio 808 kerb to door 8.8 m.
-- [ ] **Navigation graph — put movement on it.** Nothing consumes the graph yet:
-      pedestrians walk their authored loops, venue walkers follow their frontage and
-      traffic follows its lanes. Next: route one system (venue walkers first, they
-      already have start and destination) through `findPath`, and keep the authored
-      line as the fallback when a path fails. Done when one system demonstrably
-      follows a graph path in the browser and the authored loop is still what runs
-      when the graph says no.
+- [x] **Navigation graph — venue walkers on it.** `graphLoopRoute()` + `venueWalkRoute()`;
+      4/4 walkers at `pc-high` report `routeSource: 'graph'`, positions 0.000 m off
+      their route polyline, distance advancing; authored frontage is the fallback.
+- [ ] **Navigation graph — pedestrians and traffic on it.** The crowd still walks
+      its authored loops and traffic still follows its lanes. Next: give the
+      pedestrian population the same adapter (destination → `findPath` → route),
+      then lane-aware traffic, keeping pavement and road layers separate.
+      Done when both report a graph source in QA and no figure is stuck for a
+      full route cycle.
 - [ ] **Rooftop plant proxy LOD decision.** The mobile roof layer is now visible
       (7 roofs / 14 units). Decide whether plant needs its own proxy LOD, and if
       yes add it to `rooftop-kit.js` with a budget row per profile.
@@ -76,3 +78,4 @@ defect register.
 | 2026-11-29 | `905f387` | Venue frontage routes added to the graph; every door connected (17/17); `crossing` layer and dead helpers removed; 8 tests. |
 | 2026-11-29 | `b9953f3` | Kerbside `PAVEMENT_LINKS` joined the pavements (17 walkable components → 2); projection maths collapsed into `projectOnEdge`/`landingOn`; 10 tests. |
 | 2026-11-29 | `b9d834a` | Collinear pavement merged (236 m shared, length no longer double-counted); Studio 808 forecourt link (1 walkable component); 12 tests. |
+| 2026-11-29 | (uncommitted) | Venue walkers routed through `findPath` with frontage fallback (4/4 on graph); forecourt moved to the near kerb so it no longer crosses Studio Row (road edges 150 → 148); 15 tests. |

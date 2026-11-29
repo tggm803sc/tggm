@@ -160,7 +160,8 @@ The build's world chunk moved from 1,288.83 kB to 1,288.46 kB (gzip 412.58 →
 | Ten venue doors had no pavement within 6 m | content gap | fixed in this checkpoint | world/data | Adding the venue frontage routes the cast already walks put a pavement in front of all 17 doors; `venuesUnconnected` is now `[]`. |
 | Pavements did not join each other | content gap | fixed in this checkpoint | world/data | 17 walkable components before the kerbside links, 2 after: one 304-node network plus Studio 808's isolated forecourt. |
 | Studio 808 was past the kerb | content gap | fixed in this checkpoint | world/data | Its frontage ran at z −117.8 and the Studio Row south pavement at z −106.2, an 11.6 m gap past the 6 m door connector. `FORECOURT_LINKS` now runs that path; the door is 8.8 m from the kerb and the whole pavement network is one component. |
-| Nothing consumes the navigation graph yet | gap | open | world/game | Pedestrians, venue walkers and traffic still follow their authored loops; the graph is built, wired and measured but not used for movement. Next: route venue walkers through `findPath` with their frontage as the fallback. |
+| The forecourt link crossed the carriageway | defect | fixed in this checkpoint | world/data | The Studio 808 forecourt was drawn to the *far* kerb (z −85.8), so it ran across Studio Row's both lanes — which is why the road edge count went 148 → 150 with no lane edited. It now starts at the south kerb (z −106.2); road edges are back to 148 and a test fails if any road edge is split at the forecourt line. |
+| Pedestrians and traffic do not use the graph | gap | open | world/game | Venue walkers now route through `findPath`; the crowd still walks its authored loops and traffic still follows its lanes. Next: same adapter for the pedestrian population, then lane-aware traffic. |
 
 No defect monopolises this batch. D-1 stays contained by policy.
 
@@ -171,11 +172,12 @@ No defect monopolises this batch. D-1 stays contained by policy.
 | Focused suites (glob includes `pedestrian-rig`) | `node --test test/pedestrian-*.test.js test/population.test.js test/world-district-events.test.js` | **39/39 pass** (0.24 s) |
 | Rooftop plan | `node --test test/rooftop.test.js` | **9/9 pass** (0.19 s) — budget identity, billboard clearance added |
 | Sign reading | `node --test test/sign-reading.test.js` | **6/6 pass** — all three producers read on both faces at 0/±π/2/π, `back: false` yields one face, shopfront batch reads on both frontages |
-| Navigation graph | `node --test test/nav-graph.test.js` | **12/12 pass** — every source present by route id, lane traversal on the road layer, shared junctions, door claims verified against real pavement distance, beat→door walk, a door bridging two pavements, the two avenue kerbs walkable from each other, overlapping pavement drawn once, the Studio 808 forecourt reaching its door, kerbside links joining the beats into one network, layer-restricted lookups, connectivity reported |
-| Full suite | `npm test` | **1,462 passed, 0 failed** (exit 0) |
-| Build | `npm run build` | exit 0 (5.72 s) |
-| World chunk | `dist/assets/main-vx2WXd5n.js` | 1,301.60 kB (gzip 418.21 kB) |
-| Navigation graph in the browser | `debugNavGraph()` at `pc-high` | 356 nodes / 539 edges / 9,323.8 m, **1 component**, largest walkable 312, 0 isolated, 17/17 doors; across the avenue (−14.2, −34)→(14.2, −34) 40 m of kerb; Studio 808 kerb→door 8.8 m on `studio-808:forecourt`; spawn approach→Neon Room door 117.6 m |
+| Navigation graph | `node --test test/nav-graph.test.js` | **15/15 pass** — every source present by route id, lane traversal on the road layer, shared junctions, door claims verified against real pavement distance, beat→door walk, a door bridging two pavements, the two avenue kerbs walkable from each other, overlapping pavement drawn once, the Studio 808 forecourt reaching its door, the forecourt not crossing a carriageway, a walker route following only graph edges, the authored-frontage fallback, kerbside links joining the beats into one network, layer-restricted lookups, connectivity reported |
+| Full suite | `npm test` | **1,465 passed, 0 failed** (exit 0) |
+| Build | `npm run build` | exit 0 (5.76 s) |
+| World chunk | `dist/assets/main-DvPxIUXi.js` | 1,302.95 kB (gzip 418.69 kB) |
+| Navigation graph in the browser | `debugNavGraph()` at `pc-high` | 353 nodes / 533 edges / 9,303.4 m, road 148, **1 component**, largest walkable 309, 0 isolated, 17/17 doors; across the avenue 40 m of kerb; Studio 808 kerb→door 8.8 m |
+| Venue walkers on the graph | `debugCast()` at `pc-high` | 4/4 walkers `routeSource: 'graph'` (75.2 / 83.2 / 79.2 / 119.2 m, 5 graph nodes each); positions 0.000 m off their route polyline at three samples; distance advancing, stops rotating; capture `artifacts/rooftops/walker-graph-route.png` shows the Meridian Festival walker and host on the venue pavement |
 | Browser | cloud browser, `world.html#debug`, local Vite | cast ready, routes advancing, LOD both directions, `sceneName: "district"`, rooftop layer 187 units at `pc-high` (`profile: "pc"`) and 14 at `mobile-low` (`profile: "mobile"`); three roof captures inspected; blade rear captured before and after the `board()` fix from the street |
 
 Files in this checkpoint: new `src/world/game/rooftop-kit.js` and
@@ -251,8 +253,22 @@ five systems that happen to run in the same scene:
    forecourt link runs from the kerb to the frontage and the venue's door is now
    8.8 m from the pavement. A walk from the free-roam spawn approach to The Neon
    Room door is 117.6 m and chains `studio-row:north-pavement` →
-   `meridian-ave:east-pavement` → `neon-walk` → `neon-room:entrance`. Next: put a
-   moving system on the graph (venue walkers first); nothing consumes it yet.
+   `meridian-ave:east-pavement` → `neon-walk` → `neon-room:entrance`.
+
+   **First consumer: the venue walkers.** `graphLoopRoute()` turns a graph path into
+   the closed out-and-back loop a walker already understands (corner → door → corner,
+   then the same pavement home, listed explicitly so `sampleRoute`'s closing segment
+   is not a line through the block). `venueWalkRoute()` asks the graph first and falls
+   back to the authored frontage when there is no answer, so a walker never stands
+   still. At `pc-high` all four cast walkers report `routeSource: 'graph'` with five
+   graph nodes — Neon Room 75.2 m, The Vault 83.2 m, The Crown 79.2 m, Meridian
+   Festival 119.2 m — and their rendered positions sit 0.000 m off the route polyline
+   across repeated samples, with distance advancing and the stop rotating
+   `corner-a → door → corner-b → door-return`. Rate in the captured tab was
+   ~0.1 m/s because it renders at a couple of frames a second; that is the capture
+   environment, not the walk speed.
+   Pedestrians and traffic still follow their authored loops. Next: move the crowd
+   onto the graph the same way, then traffic on its own layer.
 3. **Population pressure.** A scenario with more candidate residents than the
    profile cap, certified in the browser, so mobile caps are observed rather than
    inferred.

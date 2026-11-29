@@ -980,7 +980,11 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       // `typeof` guard: if the profile variable is not in scope here, the cast
       // must still be built (a ReferenceError silently removed every NPC).
       const castProfile = typeof displayProfile === 'string' && displayProfile === 'mobile' ? 'mobile' : 'pc';
-      districtCast = createDistrictCast({ root: sceneInfo.root, profile: castProfile });
+      districtCast = createDistrictCast({
+        root: sceneInfo.root,
+        profile: castProfile,
+        navGraph: sceneInfo.navGraph ?? null,
+      });
       districtCast.setBooked?.(
         districtEvents(save, { day: cityDay, hour: cityHour }).map((event) => event.venueId),
       );

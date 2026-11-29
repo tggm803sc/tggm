@@ -131,7 +131,11 @@ export const DISTRICT_BUILDINGS = [
 export const FORECOURT_LINKS = ['studio-808'].map((id) => {
   const building = DISTRICT_BUILDINGS.find((entry) => entry.id === id);
   const road = DISTRICT_ROADS.find((entry) => entry.id === 'studio-row');
-  const kerb = road.z + road.d / 2 + FRONTAGE_LANE;
+  // The kerb on the building's side of the road, not simply the far one: Studio
+  // 808 is south of Studio Row, and a link to the north kerb would cross both
+  // carriageways at grade instead of running down the forecourt.
+  const side = building.z < road.z ? -1 : 1;
+  const kerb = road.z + side * (road.d / 2 + FRONTAGE_LANE);
   const frontage = building.z + building.d / 2 + FRONTAGE_LANE;
   return {
     id: `${id}:forecourt`,
