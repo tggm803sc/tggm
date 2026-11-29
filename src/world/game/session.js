@@ -30,7 +30,14 @@ import { careerLoopView } from '../career-loops.js';
 import { bookingBoard, districtEvents } from '../bookings.js';
 import { createDistrictCast } from './district-cast.js';
 import { mountStudioShowcase } from './studio-showcase.js';
-import { STUDIO_BOOKING_OPTIONS, bookStudioRoom, studioBookingDesk, studioBookingPrompt } from '../studio-booking.js';
+import {
+  STUDIO_BOOKING_OPTIONS,
+  STUDIO_BOOKING_VENUE,
+  applyBookedRate,
+  bookStudioRoom,
+  studioBookingDesk,
+  studioBookingPrompt,
+} from '../studio-booking.js';
 import { chainForQuality } from './asset-loader.js';
 import { STAGING_ASSET, STAGING_BLOCK, mountStagingAsset, placementFromPlayer } from './asset-staging.js';
 import { ASSET_HISTORY_KEY, ROLLED_BACK, createAssetHistory } from './asset-history.js';
@@ -1190,8 +1197,14 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     hud.showToast(`Left ${venue.name}.`, 2.4);
   }
 
-  function commitVenueOutcome(venueId, result, action = null, success = true) {
+  function commitVenueOutcome(venueId, result, action = null, success = true, choiceId = null) {
     if (!result) return;
+    // A take cut in a room the player paid for pays the booked rate. The bonus,
+    // the quality of the take and the closed slot all travel inside the venue
+    // state, so the save path below persists one result, once.
+    if (venueId === STUDIO_BOOKING_VENUE && action === 'session') {
+      result = applyBookedRate(result, { day: cityDay, hour: cityHour, choiceId });
+    }
     const venue = venueById(venueId);
     const updated = callbacks.onVenue?.({
       venueId,
@@ -1206,6 +1219,12 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     }
     hud.showToast(result.line, 4);
     hud.showSubtitle(venue?.npc?.name || venue?.name || 'Midtown', result.line, 4.2);
+    if (result.bookedRate) {
+      hud.showToast(
+        `Booked rate · ${result.bookedRate.label} · ${result.bookedRate.qualityLabel} · +$${result.bookedRate.cash}`,
+        4.6,
+      );
+    }
     audio.success();
     if (action) {
       const career = callbacks.onCareerActivity?.({ venueId, action, day: cityDay, success });
@@ -1259,9 +1278,14 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       hud.showToast(`Studio 808 is closed · doors ${sheet.read.hoursLabel}`, 3.4);
       return;
     }
+    if (sheet.action === 'played') {
+      hud.showToast(`Room played · ${sheet.read.booking.qualityLabel || 'take cut'} · the sheet opens tomorrow`, 3.8);
+      hud.showSubtitle('Maya', 'You used the room. Come back when the desk opens.', 3.8);
+      return;
+    }
     if (sheet.action === 'booked') {
       hud.showToast(`Room booked · ${sheet.read.booking.label}`, 3.6);
-      hud.showSubtitle('Maya', 'Your name is on the sheet. The console is warm.', 3.8);
+      hud.showSubtitle('Maya', 'Your name is on the sheet. Cut the take and the desk pays the booked rate.', 3.8);
       return;
     }
     if (sheet.action === 'short') {
@@ -1277,6 +1301,10 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
           line: 'The desk takes the money and the room takes the time. Two hours or the night — the sheet is the same either way.',
         },
         { speakerId: null, line: `Cash on hand: $${sheet.read.cash}. Doors ${sheet.read.hoursLabel}.` },
+        {
+          speakerId: 'maya-osei',
+          line: 'The desk pays the room back on the take. Book it, cut it tonight, and the sheet settles at the console.',
+        },
       ],
       branch: {
         id: 'studio-808-booking',
@@ -1294,7 +1322,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     const updated = callbacks.onStudioBooking?.({ save: booked.save, booking: booked });
     save = updated || booked.save;
     hud.setSave(save);
-    hud.showToast(`Booked · ${booked.label} · the console is unlocked for tonight`, 4.6);
+    hud.showToast(`Booked · ${booked.label} · +$${booked.bonus.cash} on the take`, 4.6);
     hud.showSubtitle('Maya', booked.line, 4.6);
     audio.success();
     syncPhone();
@@ -1319,7 +1347,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       openSequencer,
       isLive: () => stillLive(activeRun, activeScene),
       pay: () => payVenueActivity(venue.id, state, cityDay, cityHour),
-      commit: (result, action, success) => commitVenueOutcome(venue.id, result, action, success),
+      commit: (result, action, success, choice) => commitVenueOutcome(venue.id, result, action, success, choice),
     });
   }
 

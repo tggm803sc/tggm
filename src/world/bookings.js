@@ -11,6 +11,7 @@
  * One booking is allowed per day, so the Crown-versus-Festival choice is real.
  */
 import { characterById } from './data/cast.js';
+import { studioBookingCard } from './studio-booking.js';
 import { readCareer, rankFor, readFlags } from './careers.js';
 import {
   VENUES,
@@ -918,6 +919,9 @@ export function bookingBoard(save, { day, hour } = {}) {
     day: currentDay,
     activeId: active?.id || null,
     playedToday,
+    // The room the player bought at the Studio 808 desk, read from the venue
+    // record the desk wrote: one booking story, two surfaces.
+    studio: studioBookingCard(save, { day: currentDay, hour }),
     groups,
     summary: {
       rank: ctx.rankName,

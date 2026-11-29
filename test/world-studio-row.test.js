@@ -10,7 +10,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import '../scripts/lib/dom-shims.mjs';
-import { STUDIO_ROW_FRONTAGE, buildStudioRowFrontage, studioRowSummary } from '../src/world/game/studio-row.js';
+import { STUDIO_ROW_FRONTAGE, buildStudioRowFrontage } from '../src/world/game/studio-row.js';
 import { venueById } from '../src/world/venues.js';
 
 function stats(group) {
@@ -73,7 +73,6 @@ test('the desk geometry and the venue record stand in the same place', () => {
   assert.equal(venue.booking.x, STUDIO_ROW_FRONTAGE.booking.x);
   assert.equal(venue.booking.z, STUDIO_ROW_FRONTAGE.booking.z);
   assert.equal(venue.booking.radius, STUDIO_ROW_FRONTAGE.booking.radius);
-  assert.equal(studioRowSummary().booking.x, STUDIO_ROW_FRONTAGE.booking.x);
 
   // The frontage's door and the venue entrance are the same coordinate, and the
   // desk is close enough to the door to be found but outside its own colliders.

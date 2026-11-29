@@ -1,23 +1,36 @@
 /**
- * TGG World — the Studio 808 booking desk.
+ * TGG World — the Studio 808 room sheet.
  *
  * The studio already had an hourly room, a console activity and a shift; what it
- * did not have was a way to *buy* the room. This is that desk: a pure function
- * over a save that charges the player's existing wallet, pays career XP through
- * the existing ladder, and records the appointment in the venue block the save
- * already stores for Studio 808.
+ * did not have was a way to *buy* the room, or a reason for buying it to pay
+ * better than walking in. This module is that sheet.
  *
- * It deliberately invents no second wallet, venue or mission system. The only
- * new record is `world.venues['studio-808'].booking`, and the outcome is real:
- * the booking clears the day's activity lock, so the console session can be cut
- * again that night, which is what paying for the room buys.
+ * One record drives everything: `world.venues['studio-808'].booking`. The desk on
+ * the pavement sells into it, the phone's booking board reads it, and the console
+ * session pays the booked rate out of it before closing the slot. There is no
+ * second wallet, venue, booking list or currency — only the venue block the save
+ * already stores, plus the ordinary cash/reputation/XP ladders.
+ *
+ * Lifecycle: `booked` (paid, console unlocked) → `played` (take cut, rate paid,
+ * slot closed) → the next night sells again.
  */
 import { isVenueOpen, readVenueState, venueById, venueHoursLabel } from './venues.js';
 import { applyCareerRewards, awardCareerXp, readCareer } from './careers.js';
 
 export const STUDIO_BOOKING_VENUE = 'studio-808';
 
-/** The two ways the desk sells a room. Rates are in the same dollars as a gig. */
+/**
+ * The directions the console offers. The studio activity script asks this same
+ * question; the id the player picks scores the take, so the choice decides the
+ * booked payout rather than only colouring the dialogue.
+ */
+export const STUDIO_PRODUCTION_CHOICES = [
+  { id: 'kick', label: 'Start with the kick', quality: 2, line: 'The kick holds the low end and the take stands up on its own.' },
+  { id: 'voice', label: 'Start with the voice', quality: 3, line: 'The voice leads and the room stays out of its way.' },
+  { id: 'room', label: 'Record the room first', quality: 2, line: 'The room bleeds into every bar, on purpose.' },
+];
+
+/** The two ways the desk sells a room, and what the take pays on top of the table. */
 export const STUDIO_BOOKING_OPTIONS = [
   {
     id: 'studio-two-hours',
@@ -25,6 +38,7 @@ export const STUDIO_BOOKING_OPTIONS = [
     cost: 180,
     xp: 60,
     careerXp: 40,
+    bonus: { cash: 150, reputation: 2, xp: 70 },
     label: 'Two hours · $180',
     response: 'Two hours on Room One. I will write your name against it.',
     line: 'Two hours on the sheet. The desk takes the cash and puts your name against Room One.',
@@ -35,6 +49,7 @@ export const STUDIO_BOOKING_OPTIONS = [
     cost: 420,
     xp: 140,
     careerXp: 90,
+    bonus: { cash: 340, reputation: 3, xp: 150 },
     label: 'The night · $420',
     response: 'The whole night. Maya will leave the keys on the desk.',
     line: 'The night is yours after eleven. Maya leaves the console warm and the keys on the desk.',
@@ -50,17 +65,19 @@ export function studioBookingDesk() {
   return venueById(STUDIO_BOOKING_VENUE)?.booking || null;
 }
 
-/** The booking held for a given night, and whether the desk can sell another. */
+/** The one read of the room sheet: desk, phone board and payout all use it. */
 export function readStudioBooking(save, { day = 1, hour = 22 } = {}) {
   const venue = venueById(STUDIO_BOOKING_VENUE);
   const state = readVenueState(save, STUDIO_BOOKING_VENUE);
-  const booking = state.booking && typeof state.booking === 'object' ? state.booking : null;
-  const bookedToday = !!booking && booking.day === day;
+  const raw = state.booking && typeof state.booking === 'object' ? state.booking : null;
+  const booking = raw && raw.day === day ? raw : null;
   return {
     venue,
     state,
-    booking: bookedToday ? booking : null,
-    bookedToday,
+    booking,
+    option: booking ? studioBookingOption(booking.optionId) : null,
+    bookedToday: !!booking,
+    played: !!booking && booking.status === 'played',
     open: venue ? isVenueOpen(venue, hour) : false,
     hoursLabel: venue ? venueHoursLabel(venue) : '',
     cash: Number(save?.profile?.cash) || 0,
@@ -70,36 +87,57 @@ export function readStudioBooking(save, { day = 1, hour = 22 } = {}) {
 
 /**
  * What the desk says when the player walks up to it. `action` is what the
- * interaction should do: `book` opens the sheet, `booked` reports the held slot.
+ * interaction should do: `book` opens the sheet, `booked` reports the held slot,
+ * `played` reports tonight's finished take.
  */
 export function studioBookingPrompt(save, { day = 1, hour = 22 } = {}) {
   const read = readStudioBooking(save, { day, hour });
   if (!read.open) {
-    return {
-      action: 'closed',
-      label: `Studio 808 booking desk · closed · doors ${read.hoursLabel}`,
-      read,
-    };
+    return { action: 'closed', label: `Studio 808 booking desk · closed · doors ${read.hoursLabel}`, read };
+  }
+  if (read.played) {
+    return { action: 'played', label: `Room played tonight · ${read.booking.label} · ${read.booking.qualityLabel || 'take cut'}`, read };
   }
   if (read.bookedToday) {
-    return {
-      action: 'booked',
-      label: `Press E to check the room sheet · ${read.booking.label}`,
-      read,
-    };
+    return { action: 'booked', label: `Press E to check the room sheet · ${read.booking.label}`, read };
   }
   const cheapest = STUDIO_BOOKING_OPTIONS[0];
   if (read.cash < cheapest.cost) {
-    return {
-      action: 'short',
-      label: `Studio 808 booking desk · $${cheapest.cost} for two hours · you have $${read.cash}`,
-      read,
-    };
+    return { action: 'short', label: `Studio 808 booking desk · $${cheapest.cost} for two hours · you have $${read.cash}`, read };
   }
   return {
     action: 'book',
     label: `Press E to book Studio 808 · from $${cheapest.cost} · ${read.hoursLabel}`,
     read,
+  };
+}
+
+/**
+ * The same booking as the phone's booking board shows it, or null with no room
+ * held tonight. This is a read of the record above, not a second list.
+ */
+export function studioBookingCard(save, { day = 1, hour = 22 } = {}) {
+  const read = readStudioBooking(save, { day, hour });
+  if (!read.booking) return null;
+  const option = read.option;
+  return {
+    id: `${STUDIO_BOOKING_VENUE}-${read.booking.day}`,
+    venueId: STUDIO_BOOKING_VENUE,
+    venueName: 'Studio 808',
+    day: read.booking.day,
+    status: read.played ? 'played' : 'booked',
+    statusLabel: read.played ? 'Recorded' : 'Room held',
+    title: `Room One · ${option?.label || read.booking.label}`,
+    detail: `${read.booking.hours} hours · $${read.booking.cost} paid`,
+    payoutLabel: read.played
+      ? `+$${read.booking.record?.cash ?? 0} on the take`
+      : option
+        ? `+$${option.bonus.cash} on the take`
+        : '',
+    qualityLabel: read.played ? read.booking.qualityLabel || '' : '',
+    line: read.played
+      ? 'The take is cut. The room is closed to you until tomorrow night.'
+      : 'Walk in and cut the session at the console. The desk pays the booked rate on the take.',
   };
 }
 
@@ -137,6 +175,7 @@ export function bookStudioRoom(save, { optionId, day = 1, hour = 22, at = Date.n
     cost: option.cost,
     day,
     hour,
+    status: 'booked',
     paidAt: at,
   };
   const state = {
@@ -168,8 +207,64 @@ export function bookStudioRoom(save, { optionId, day = 1, hour = 22, at = Date.n
     cash: -option.cost,
     xp: option.xp,
     careerXp: readCareer(save).careerId ? option.careerXp : 0,
+    bonus: option.bonus,
     line: option.line,
     label: option.label,
+  };
+}
+
+/**
+ * Pay the booked rate on a finished session.
+ *
+ * Takes the venue table's own result and returns it with the booked bonus folded
+ * in, the slot marked `played` and a quality label on the record. The venue
+ * state travels with the result, so the caller's existing save path persists the
+ * closed slot — no second write. A missing decision still pays something, just
+ * less: the take is rough, not free.
+ */
+export function applyBookedRate(result, { day = null, hour = null, choiceId = null } = {}) {
+  const booking = result?.state?.booking;
+  if (!booking || booking.status === 'played') return result;
+  if (day != null && booking.day !== day) return result;
+  const option = studioBookingOption(booking.optionId);
+  if (!option) return result;
+
+  const production = STUDIO_PRODUCTION_CHOICES.find((choice) => choice.id === choiceId) || null;
+  const scale = production ? (production.quality >= 3 ? 1 : 0.75) : 0.6;
+  const cash = Math.round(option.bonus.cash * scale);
+  const reputation = Math.max(1, Math.round(option.bonus.reputation * scale));
+  const xp = Math.round(option.bonus.xp * scale);
+  const quality = production?.quality ?? 1;
+  const qualityLabel = quality >= 3 ? 'Clean take' : quality === 2 ? 'Solid take' : 'Rough take';
+  const record = {
+    day: booking.day,
+    hour: hour ?? null,
+    optionId: option.id,
+    label: option.label,
+    hours: booking.hours,
+    choiceId: choiceId || null,
+    quality,
+    qualityLabel,
+    cash,
+    reputation,
+    xp,
+    line: production?.line || 'Nothing was decided, so the take stays rough.',
+    at: Date.now(),
+  };
+
+  return {
+    ...result,
+    cash: result.cash + cash,
+    reputation: result.reputation + reputation,
+    xp: result.xp + xp,
+    line: `${result.line} ${record.line} The booked room pays $${cash} on the take.`,
+    state: {
+      ...result.state,
+      booking: { ...booking, status: 'played', playedAt: record.at, playedHour: hour ?? null, quality, qualityLabel, record },
+      sessions: (result.state.sessions || 0) + 1,
+      lastSession: record,
+    },
+    bookedRate: { record, cash, reputation, xp, quality, qualityLabel, label: option.label },
   };
 }
 

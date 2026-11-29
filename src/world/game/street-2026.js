@@ -12,8 +12,7 @@
  * They are loaded as textures, not substituted for geometry.
  */
 import * as THREE from 'three';
-
-const ASSET = (file) => new URL(`../assets/2026/${file}`, import.meta.url).href;
+import { STREET_TEXTURES, board, box, cylinder, pbr, plane } from './street-kit.js';
 
 export const STUDIO_ROW_2026 = {
   id: 'studio-row-2026',
@@ -31,12 +30,6 @@ export const STUDIO_ROW_2026 = {
   ],
 };
 
-const TEXTURE_FILES = {
-  asphalt: { map: 'asphalt_02_diff_1k.jpg', normal: 'asphalt_02_nor_1k.jpg', rough: 'asphalt_02_rough_1k.jpg', ao: 'asphalt_02_ao_1k.jpg' },
-  concrete: { map: 'concrete_floor_02_diff_1k.jpg', normal: 'concrete_floor_02_nor_1k.jpg', rough: 'concrete_floor_02_rough_1k.jpg', ao: 'concrete_floor_02_ao_1k.jpg' },
-  brick: { map: 'red_brick_03_diff_1k.jpg', normal: 'red_brick_03_nor_1k.jpg', rough: 'red_brick_03_rough_1k.jpg', ao: 'red_brick_03_ao_1k.jpg' },
-};
-
 const ASSET_LICENSES = [
   { id: 'asphalt_02', kind: 'texture', license: 'CC0-1.0', credit: 'Poly Haven — asphalt_02', source: 'https://polyhaven.com/a/asphalt_02' },
   { id: 'concrete_floor_02', kind: 'texture', license: 'CC0-1.0', credit: 'Poly Haven — concrete_floor_02', source: 'https://polyhaven.com/a/concrete_floor_02' },
@@ -47,121 +40,13 @@ export function street2026Assets() {
   return ASSET_LICENSES.map((entry) => ({ ...entry }));
 }
 
-/** Texture loading is browser-only; Node tests build the layout, not pixels. */
-function canLoadTextures() {
-  // The headless test DOM has a canvas shim but no image element factory; the
-  // street must build its geometry there without touching the GPU.
-  return (
-    typeof document !== 'undefined' &&
-    typeof window !== 'undefined' &&
-    typeof document.createElementNS === 'function' &&
-    typeof Image !== 'undefined'
-  );
-}
-
-const TEXTURE_CACHE = new Map();
-function loadTexture(file, { srgb = false, repeat = [1, 1], anisotropy = 4 } = {}) {
-  if (!canLoadTextures()) return null;
-  const key = `${file}:${srgb}:${repeat.join('x')}:${anisotropy}`;
-  if (TEXTURE_CACHE.has(key)) return TEXTURE_CACHE.get(key);
-  const texture = new THREE.TextureLoader().load(ASSET(file));
-  texture.wrapS = THREE.RepeatWrapping;
-  texture.wrapT = THREE.RepeatWrapping;
-  texture.repeat.set(repeat[0], repeat[1]);
-  texture.anisotropy = anisotropy;
-  if (srgb) texture.colorSpace = THREE.SRGBColorSpace;
-  TEXTURE_CACHE.set(key, texture);
-  return texture;
-}
-
-function pbr(assets, key, repeat, { roughness = 1, metalness = 0.04, color = '#ffffff', anisotropy = 4 } = {}) {
-  const files = TEXTURE_FILES[key];
-  const map = loadTexture(files.map, { srgb: true, repeat, anisotropy });
-  const material = new THREE.MeshStandardMaterial({
-    color,
-    roughness,
-    metalness,
-  });
-  if (map) material.map = map;
-  const normal = loadTexture(files.normal, { repeat, anisotropy });
-  if (normal) {
-    material.normalMap = normal;
-    material.normalScale = new THREE.Vector2(0.75, 0.75);
-  }
-  const rough = loadTexture(files.rough, { repeat, anisotropy });
-  if (rough) material.roughnessMap = rough;
-  return material;
-}
-
-function box(w, h, d, material, x, y, z) {
-  const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), material);
-  mesh.position.set(x, y, z);
-  mesh.castShadow = true;
-  mesh.receiveShadow = true;
-  return mesh;
-}
-
-function cylinder(rTop, rBottom, h, material, x, y, z, segments = 12) {
-  const mesh = new THREE.Mesh(new THREE.CylinderGeometry(rTop, rBottom, h, segments), material);
-  mesh.position.set(x, y, z);
-  mesh.castShadow = true;
-  mesh.receiveShadow = true;
-  return mesh;
-}
-
-function plane(w, d, material, x, y, z) {
-  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, d), material);
-  mesh.rotation.x = -Math.PI / 2;
-  mesh.position.set(x, y, z);
-  mesh.receiveShadow = true;
-  return mesh;
-}
-
-function signTexture(title, sub, { accent = '#f0a35e', background = '#0a0c11', width = 512, height = 128 } = {}) {
-  if (typeof document === 'undefined') return null;
-  const canvas = document.createElement('canvas');
-  canvas.width = width;
-  canvas.height = height;
-  const ctx = canvas.getContext('2d');
-  ctx.fillStyle = background;
-  ctx.fillRect(0, 0, width, height);
-  ctx.strokeStyle = accent;
-  ctx.globalAlpha = 0.4;
-  ctx.lineWidth = 3;
-  ctx.strokeRect(5, 5, width - 10, height - 10);
-  ctx.globalAlpha = 1;
-  ctx.fillStyle = accent;
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.font = `700 ${Math.round(height * 0.42)}px "Helvetica Neue", Arial, sans-serif`;
-  ctx.fillText(title, width / 2, height * (sub ? 0.4 : 0.5), width - 24);
-  if (sub) {
-    ctx.font = `500 ${Math.round(height * 0.16)}px "Helvetica Neue", Arial, sans-serif`;
-    ctx.globalAlpha = 0.85;
-    ctx.fillText(sub, width / 2, height * 0.72, width - 24);
-  }
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  texture.anisotropy = 8;
-  return texture;
-}
-
-function emissiveSign(title, sub, { accent, background, width = 5.4, height = 1.15 } = {}) {
-  const texture = signTexture(title, sub, { accent, background });
-  const material = texture
-    ? new THREE.MeshBasicMaterial({ map: texture, toneMapped: false })
-    : new THREE.MeshBasicMaterial({ color: accent, toneMapped: false });
-  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(width, height), material);
-  return mesh;
-}
-
 // ------------------------------------------------------------------ street --
 
 function buildRoad(root, materials, settings) {
   const road = STUDIO_ROW_2026.road;
   const width = road.maxX - road.minX;
   const depth = road.maxZ - road.minZ;
-  const surface = pbr(materials, 'asphalt', [width / 4.5, depth / 4.5], { roughness: 0.92, metalness: 0.06, color: '#4e545a' });
+  const surface = pbr('asphalt', [width / 4.5, depth / 4.5], { roughness: 0.92, metalness: 0.06, color: '#4e545a' });
   const mesh = plane(width, depth, surface, (road.minX + road.maxX) / 2, 0.028, (road.minZ + road.maxZ) / 2);
   mesh.name = 'studio-row-2026-road';
   root.add(mesh);
@@ -222,7 +107,7 @@ function buildRoad(root, materials, settings) {
 function buildPavement(root, materials) {
   const row = STUDIO_ROW_2026.row;
   const width = 62;
-  const pavement = pbr(materials, 'concrete', [width / 3.2, 1.4], { roughness: 0.96, metalness: 0.02, color: '#8b887e' });
+  const pavement = pbr('concrete', [width / 3.2, 1.4], { roughness: 0.96, metalness: 0.02, color: '#8b887e' });
   const slab = box(width, 0.05, 4.8, pavement, -80, 0.235, -85.9);
   slab.name = 'studio-row-2026-pavement';
   root.add(slab);
@@ -356,7 +241,7 @@ function buildInterior(bay, materials) {
       group.add(stool);
       group.add(cylinder(0.03, 0.05, 0.6, materials.metal, bay.x - w * 0.24 + i * 0.34, floorY + 0.31, frontZ + 3.6, 8));
     }
-    const menu = emissiveSign('MENU', 'BROTH · NOODLE · CHILI OIL', { accent: '#ffd7a2', background: '#1a0e0a', width: 2.2, height: 1.1 });
+    const menu = board('MENU', 'BROTH · NOODLE · CHILI OIL', { accent: '#ffd7a2', background: '#1a0e0a', width: 2.2, height: 1.1 });
     menu.position.set(bay.x, floorY + 2.25, frontZ + 6.85);
     menu.rotation.y = Math.PI;
     group.add(menu);
@@ -385,7 +270,7 @@ function buildInterior(bay, materials) {
 
 function buildBays(root, materials, settings) {
   const row = STUDIO_ROW_2026.row;
-  const brick = pbr(materials, 'brick', [7, 5], { roughness: 0.88, metalness: 0.02, color: '#b9a79c' });
+  const brick = pbr('brick', [7, 5], { roughness: 0.88, metalness: 0.02, color: '#b9a79c' });
   const stone = new THREE.MeshStandardMaterial({ color: '#9b8f7d', roughness: 0.74, metalness: 0.04 });
   const darkMetal = new THREE.MeshStandardMaterial({ color: '#23282e', roughness: 0.38, metalness: 0.72 });
   const glass = new THREE.MeshPhysicalMaterial({
@@ -453,12 +338,12 @@ function buildBays(root, materials, settings) {
     // Fascia sign with a gooseneck lamp over it.
     const fascia = box(bayWidth + 0.4, 1.15, 0.36, new THREE.MeshStandardMaterial({ color: '#12151a', roughness: 0.55, metalness: 0.3 }), bay.x, 4.35, row.frontZ - 0.24);
     root.add(fascia);
-    const sign = emissiveSign(bay.name, bay.sub, { accent: bay.accent, background: '#0a0c11', width: bayWidth - 0.4, height: 0.88 });
+    const sign = board(bay.name, bay.sub, { accent: bay.accent, background: '#0a0c11', width: bayWidth - 0.4, height: 0.88 });
     sign.position.set(bay.x, 4.35, row.frontZ - 0.44);
     sign.rotation.y = Math.PI;
     root.add(sign);
     // A projecting blade, readable looking down the row rather than only head-on.
-    const blade = emissiveSign(bay.name.split(' ')[0], '', { accent: bay.accent, background: '#080b10', width: 2.3, height: 0.62 });
+    const blade = board(bay.name.split(' ')[0], '', { accent: bay.accent, background: '#080b10', width: 2.3, height: 0.62 });
     blade.position.set(bay.x - bayWidth / 2 - 0.9, 5.15, row.frontZ - 1.15);
     blade.rotation.y = Math.PI / 2;
     root.add(blade);
@@ -489,7 +374,7 @@ function buildBays(root, materials, settings) {
     awning.position.set(bay.x, 3.0, row.frontZ - 0.95);
     root.add(awning);
     // Address plate and a small open sign.
-    const open = emissiveSign('OPEN', '', { accent: bay.accent, background: '#080b0e', width: 0.9, height: 0.3 });
+    const open = board('OPEN', '', { accent: bay.accent, background: '#080b0e', width: 0.9, height: 0.3 });
     open.position.set(bay.x + bayWidth / 2 - 1.15, 2.7, row.frontZ - 0.18);
     open.rotation.y = Math.PI;
     root.add(open);
@@ -758,13 +643,8 @@ export function buildStudioRow2026({ settings = { propDensity: 1, dynamicLights:
   group.name = 'studio-row-2026';
   const density = settings.propDensity ?? 1;
   const lightBudget = Math.min(2, settings.dynamicLights ?? 0);
-  const materials = {
-    anisotropy: settings.anisotropy || 4,
-    ...TEXTURE_FILES,
-  };
-  // pbr() reads TEXTURE_FILES directly; pass a settings-only object so the
-  // signature stays simple.
-  const pbrSettings = { anisotropy: materials.anisotropy };
+  // pbr() reads the shared texture set directly; only anisotropy is per-build.
+  const pbrSettings = { anisotropy: settings.anisotropy || 4 };
 
   buildRoad(group, pbrSettings, settings);
   buildPavement(group, pbrSettings);
@@ -832,7 +712,7 @@ export function street2026Summary() {
     id: STUDIO_ROW_2026.id,
     street: STUDIO_ROW_2026.name,
     bays: STUDIO_ROW_2026.bays.map((bay) => ({ id: bay.id, name: bay.name, interior: bay.interior })),
-    pbrTextures: Object.keys(TEXTURE_FILES).length,
+    pbrTextures: Object.keys(STREET_TEXTURES).length,
     colliders: STUDIO_ROW_2026.colliders.length,
   };
 }

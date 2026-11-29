@@ -23,8 +23,7 @@
  * this dense costs a handful of draw calls rather than a hundred.
  */
 import * as THREE from 'three';
-
-const ASSET = (file) => new URL(`../assets/2026/${file}`, import.meta.url).href;
+import { board, box, cylinder, pbr, plane, signTexture } from './street-kit.js';
 
 export const STUDIO_ROW_FRONTAGE = {
   id: 'studio-row-frontage',
@@ -39,120 +38,6 @@ export const STUDIO_ROW_FRONTAGE = {
     { id: 'vinyl-and-tape', name: 'VINYL & TAPE', sub: 'OPEN LATE · BUY · SELL', x: -73, width: 10, accent: '#ff7fa8' },
   ],
 };
-
-const TEXTURE_FILES = {
-  asphalt: { map: 'asphalt_02_diff_1k.jpg', normal: 'asphalt_02_nor_1k.jpg', rough: 'asphalt_02_rough_1k.jpg' },
-  concrete: { map: 'concrete_floor_02_diff_1k.jpg', normal: 'concrete_floor_02_nor_1k.jpg', rough: 'concrete_floor_02_rough_1k.jpg' },
-  brick: { map: 'red_brick_03_diff_1k.jpg', normal: 'red_brick_03_nor_1k.jpg', rough: 'red_brick_03_rough_1k.jpg' },
-};
-
-function canLoadTextures() {
-  return (
-    typeof document !== 'undefined' &&
-    typeof window !== 'undefined' &&
-    typeof document.createElementNS === 'function' &&
-    typeof Image !== 'undefined'
-  );
-}
-
-const TEXTURE_CACHE = new Map();
-function loadTexture(file, { srgb = false, repeat = [1, 1], anisotropy = 4 } = {}) {
-  if (!canLoadTextures()) return null;
-  const key = `${file}:${srgb}:${repeat.join('x')}:${anisotropy}`;
-  if (TEXTURE_CACHE.has(key)) return TEXTURE_CACHE.get(key);
-  const texture = new THREE.TextureLoader().load(ASSET(file));
-  texture.wrapS = THREE.RepeatWrapping;
-  texture.wrapT = THREE.RepeatWrapping;
-  texture.repeat.set(repeat[0], repeat[1]);
-  texture.anisotropy = anisotropy;
-  if (srgb) texture.colorSpace = THREE.SRGBColorSpace;
-  TEXTURE_CACHE.set(key, texture);
-  return texture;
-}
-
-function pbr(key, repeat, { roughness = 1, metalness = 0.04, color = '#ffffff', anisotropy = 4 } = {}) {
-  const files = TEXTURE_FILES[key];
-  const material = new THREE.MeshStandardMaterial({ color, roughness, metalness });
-  const map = loadTexture(files.map, { srgb: true, repeat, anisotropy });
-  if (map) material.map = map;
-  const normal = loadTexture(files.normal, { repeat, anisotropy });
-  if (normal) {
-    material.normalMap = normal;
-    material.normalScale = new THREE.Vector2(0.7, 0.7);
-  }
-  const rough = loadTexture(files.rough, { repeat, anisotropy });
-  if (rough) material.roughnessMap = rough;
-  return material;
-}
-
-function box(w, h, d, material, x, y, z) {
-  const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), material);
-  mesh.position.set(x, y, z);
-  mesh.castShadow = true;
-  mesh.receiveShadow = true;
-  return mesh;
-}
-
-function cylinder(rTop, rBottom, h, material, x, y, z, segments = 12) {
-  const mesh = new THREE.Mesh(new THREE.CylinderGeometry(rTop, rBottom, h, segments), material);
-  mesh.position.set(x, y, z);
-  mesh.castShadow = true;
-  mesh.receiveShadow = true;
-  return mesh;
-}
-
-function plane(w, d, material, x, y, z) {
-  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, d), material);
-  mesh.rotation.x = -Math.PI / 2;
-  mesh.position.set(x, y, z);
-  mesh.receiveShadow = true;
-  return mesh;
-}
-
-function signTexture(title, sub, { accent = '#f0a35e', background = '#0a0c11', width = 512, height = 128 } = {}) {
-  if (typeof document === 'undefined' || typeof document.createElement !== 'function') return null;
-  let canvas;
-  try {
-    canvas = document.createElement('canvas');
-  } catch {
-    return null;
-  }
-  if (!canvas?.getContext) return null;
-  canvas.width = width;
-  canvas.height = height;
-  const ctx = canvas.getContext('2d');
-  if (!ctx) return null;
-  ctx.fillStyle = background;
-  ctx.fillRect(0, 0, width, height);
-  ctx.strokeStyle = accent;
-  ctx.globalAlpha = 0.35;
-  ctx.lineWidth = 3;
-  ctx.strokeRect(5, 5, width - 10, height - 10);
-  ctx.globalAlpha = 1;
-  ctx.fillStyle = accent;
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.font = `700 ${Math.round(height * 0.4)}px "Helvetica Neue", Arial, sans-serif`;
-  ctx.fillText(title, width / 2, height * (sub ? 0.38 : 0.5), width - 24);
-  if (sub) {
-    ctx.font = `500 ${Math.round(height * 0.15)}px "Helvetica Neue", Arial, sans-serif`;
-    ctx.globalAlpha = 0.85;
-    ctx.fillText(sub, width / 2, height * 0.72, width - 24);
-  }
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  texture.anisotropy = 8;
-  return texture;
-}
-
-/** An emissive board. Falls back to a flat accent panel when there is no canvas. */
-function board(title, sub, { accent = '#f0a35e', background = '#0a0c11', width = 5.4, height = 1.2, canvasWidth = 512, canvasHeight = 128 } = {}) {
-  const texture = signTexture(title, sub, { accent, background, width: canvasWidth, height: canvasHeight });
-  const material = texture
-    ? new THREE.MeshBasicMaterial({ map: texture, toneMapped: false })
-    : new THREE.MeshBasicMaterial({ color: accent, toneMapped: false });
-  return new THREE.Mesh(new THREE.PlaneGeometry(width, height), material);
-}
 
 function litInterior(w, h, d, color, x, y, z) {
   const material = new THREE.MeshBasicMaterial({ color, toneMapped: false });
@@ -733,16 +618,5 @@ export function buildStudioRowFrontage({ settings = {}, quality = 'pc' } = {}) {
     colliders,
     practicals,
     animate,
-  };
-}
-
-/** Pure budget summary for the settings tests and the phone readout. */
-export function studioRowSummary() {
-  return {
-    id: STUDIO_ROW_FRONTAGE.id,
-    name: STUDIO_ROW_FRONTAGE.name,
-    studio: STUDIO_ROW_FRONTAGE.studio,
-    units: STUDIO_ROW_FRONTAGE.units.map((unit) => unit.name),
-    booking: STUDIO_ROW_FRONTAGE.booking,
   };
 }

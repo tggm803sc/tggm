@@ -956,6 +956,25 @@ function bookingLockedRow({ group }) {
   );
 }
 
+function studioRoomCard(entry) {
+  // One card for the room bought at the Studio 808 desk: the same record the
+  // desk reads, so the phone never invents a second booking.
+  return h(
+    'div',
+    { class: 'w-report' },
+    h('span', { class: 'w-report-kicker', text: `Studio 808 · night ${entry.day}` }),
+    h('span', { class: 'w-report-head' }, h('strong', { text: entry.title }), h('span', { text: entry.statusLabel })),
+    h('span', { class: 'w-report-stats', text: entry.detail }),
+    h(
+      'div',
+      { class: 'w-booking-pills' },
+      bookingPill(entry.payoutLabel),
+      entry.qualityLabel ? bookingPill(entry.qualityLabel) : bookingPill('Rate paid on the take'),
+    ),
+    h('span', { class: 'w-phone-sub', text: entry.line }),
+  );
+}
+
 function bookingReportCard(report) {
   return h(
     'div',
@@ -1015,6 +1034,11 @@ function renderBookings({ data, act, nav }) {
     wrap.appendChild(h('p', { class: 'w-phone-sub', text: 'Tonight is played. The next board opens at 06:00.' }));
   } else if (booked) {
     wrap.appendChild(h('p', { class: 'w-phone-sub w-career-leverage', text: `Booked at ${booked.venueName}. Walk in before the night ends.` }));
+  }
+
+  if (board.studio) {
+    wrap.appendChild(h('h4', { class: 'w-booking-section', text: 'Your room' }));
+    wrap.appendChild(studioRoomCard(board.studio));
   }
 
   if (board.lastReport) wrap.appendChild(bookingReportCard(board.lastReport));

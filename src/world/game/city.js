@@ -11,6 +11,7 @@ import { box, material, objectiveRing } from './meshes.js';
 import { buildCrownExterior } from './crown-venue.js';
 import { buildStudioRow2026 } from './street-2026.js';
 import { buildStudioRowFrontage } from './studio-row.js';
+import { chainForQuality } from './asset-loader.js';
 import { createCrowd } from './crowd-figures.js';
 import { planEventDressing } from './district-events.js';
 import { streetLifeAt } from '../street-life.js';
@@ -1441,11 +1442,8 @@ export function buildDistrict({
   // label office beside it and the two late shops that finish the row. Its
   // glass, emissive signage and bulbs are animated by material, not by node, so
   // the static merge can fold the rest into per-material batches.
-  // Same profile ids the renderer uses: the mobile family gets the cheap
-  // frontage, the desktop family (and `tv`) gets the authored interiors.
-  const studioRowQuality = /^(mobile|mobile-low|mobile-balanced|performance)$/.test(String(quality || 'pc').toLowerCase())
-    ? 'android'
-    : 'pc';
+  // One profile mapping for the whole runtime: the same chain the loader picks.
+  const studioRowQuality = chainForQuality(quality) === 'android' ? 'android' : 'pc';
   const studioRow = buildStudioRowFrontage({
     quality: studioRowQuality,
     settings: {

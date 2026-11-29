@@ -11,12 +11,15 @@ import assert from 'node:assert/strict';
 
 import {
   STUDIO_BOOKING_OPTIONS,
+  applyBookedRate,
   bookStudioRoom,
   clearStudioBooking,
   readStudioBooking,
+  studioBookingCard,
   studioBookingDesk,
   studioBookingPrompt,
 } from '../src/world/studio-booking.js';
+import { bookingBoard } from '../src/world/bookings.js';
 import { createCareerSave, validateSave } from '../src/world/save.js';
 import { readVenueState } from '../src/world/venues.js';
 
@@ -129,4 +132,67 @@ test('clearing the slot returns the room to the desk', () => {
   assert.equal(readStudioBooking(cleared, { day: 3 }).bookedToday, false);
   assert.equal(readVenueState(cleared, 'studio-808').lastOutcome.action, 'booking-cleared');
   assert.equal(studioBookingPrompt(cleared, { day: 3, hour: 22 }).action, 'book');
+});
+
+test('the console pays the booked rate once, and the direction scores the take', () => {
+  const booked = bookStudioRoom(baseSave(), { optionId: 'studio-two-hours', day: 3, hour: 22, at: 9000 });
+  const table = { state: readVenueState(booked.save, 'studio-808'), cash: 140, reputation: 3, xp: 90, line: 'One take.' };
+
+  const clean = applyBookedRate(table, { day: 3, hour: 23, choiceId: 'voice' });
+  assert.equal(clean.cash, 140 + STUDIO_BOOKING_OPTIONS[0].bonus.cash);
+  assert.equal(clean.reputation, 3 + STUDIO_BOOKING_OPTIONS[0].bonus.reputation);
+  assert.equal(clean.xp, 90 + STUDIO_BOOKING_OPTIONS[0].bonus.xp);
+  assert.equal(clean.state.booking.status, 'played');
+  assert.equal(clean.state.sessions, 1);
+  assert.equal(clean.bookedRate.quality, 3);
+  assert.equal(clean.bookedRate.qualityLabel, 'Clean take');
+  assert.match(clean.line, /\$150 on the take/);
+
+  // The slot is closed: a second cut the same night pays the plain table.
+  const again = applyBookedRate({ ...table, state: clean.state }, { day: 3, hour: 23, choiceId: 'voice' });
+  assert.equal(again.bookedRate, undefined);
+  assert.equal(again.cash, 140);
+});
+
+test('a take with no decision pays less than a clean one', () => {
+  const night = bookStudioRoom(baseSave(), { optionId: 'studio-night', day: 3, hour: 23 });
+  const state = readVenueState(night.save, 'studio-808');
+  const base = { state, cash: 0, reputation: 0, xp: 0, line: '' };
+  const rough = applyBookedRate(base, { day: 3, hour: 23 });
+  const solid = applyBookedRate(base, { day: 3, hour: 23, choiceId: 'kick' });
+  const clean = applyBookedRate(base, { day: 3, hour: 23, choiceId: 'voice' });
+  assert.ok(clean.bookedRate.cash > solid.bookedRate.cash);
+  assert.ok(solid.bookedRate.cash > rough.bookedRate.cash);
+  assert.equal(clean.bookedRate.cash, STUDIO_BOOKING_OPTIONS[1].bonus.cash);
+  assert.equal(rough.bookedRate.qualityLabel, 'Rough take');
+  assert.ok(rough.bookedRate.reputation >= 1);
+});
+
+test('the desk and the phone board tell one booking story', () => {
+  const save = baseSave();
+  assert.equal(studioBookingCard(save, { day: 3, hour: 22 }), null);
+
+  const booked = bookStudioRoom(save, { optionId: 'studio-two-hours', day: 3, hour: 22 });
+  const card = studioBookingCard(booked.save, { day: 3, hour: 22 });
+  assert.equal(card.status, 'booked');
+  assert.match(card.title, /Two hours/);
+  assert.match(card.payoutLabel, /\+\$150/);
+  const board = bookingBoard(booked.save, { day: 3, hour: 22 });
+  assert.equal(board.studio.status, 'booked');
+  assert.equal(board.studio.detail, card.detail);
+
+  const playedState = applyBookedRate(
+    { state: readVenueState(booked.save, 'studio-808'), cash: 0, reputation: 0, xp: 0, line: '' },
+    { day: 3, hour: 23, choiceId: 'voice' },
+  ).state;
+  const playedSave = {
+    ...booked.save,
+    world: { ...booked.save.world, venues: { ...booked.save.world.venues, 'studio-808': playedState } },
+  };
+  assert.equal(studioBookingCard(playedSave, { day: 3, hour: 23 }).status, 'played');
+  assert.equal(bookingBoard(playedSave, { day: 3, hour: 23 }).studio.statusLabel, 'Recorded');
+  assert.equal(studioBookingPrompt(playedSave, { day: 3, hour: 23 }).action, 'played');
+  // The next night the desk sells again; nothing about tonight leaks forward.
+  assert.equal(bookingBoard(playedSave, { day: 4, hour: 22 }).studio, null);
+  assert.equal(studioBookingPrompt(playedSave, { day: 4, hour: 22 }).action, 'book');
 });
