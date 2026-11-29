@@ -452,6 +452,8 @@ function buildBays(root, settings, state) {
     state.signs.push(sign.material);
     // A projecting blade, readable looking down the row rather than only head-on.
     const blade = board(bay.name.split(' ')[0], '', { accent: bay.accent, background: '#080b10', width: 2.3, height: 0.62, doubleSided: true });
+    // Named so QA can pick the blade and prove which of its faces a capture sees.
+    blade.name = 'studio-row-2026-bay-blade';
     blade.position.set(bay.x - bayWidth / 2 - 0.9, 5.15, row.frontZ - 1.15);
     blade.rotation.y = Math.PI / 2;
     root.add(blade);

@@ -320,11 +320,23 @@ export function board(
         emissiveIntensity,
         roughness: 0.46,
         metalness: 0.1,
-        side: doubleSided ? THREE.DoubleSide : THREE.FrontSide,
+        side: THREE.FrontSide,
       })
     : new THREE.MeshBasicMaterial({ color: accent, toneMapped: false });
-  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(width, height), material);
+  const geometry = new THREE.PlaneGeometry(width, height);
+  const mesh = new THREE.Mesh(geometry, material);
   mesh.userData.sign = { title, accent, baseEmissive: emissiveIntensity };
+  // `doubleSided` means readable from both sides, not a DoubleSide material: a
+  // plane seen from behind samples its map reversed, which is how the Studio Row
+  // blade read its own name backwards from the pavement. The rear is a second
+  // plane turned by π with the front's UVs, sharing the material, so it draws in
+  // the same batch and reads forward from the other side.
+  if (doubleSided && texture) {
+    const rear = new THREE.Mesh(geometry.clone().rotateY(Math.PI).translate(0, 0, -0.02), material);
+    rear.name = `sign-rear:${String(title).toLowerCase().replace(/[^a-z0-9]+/g, '-')}`;
+    rear.userData.sign = mesh.userData.sign;
+    mesh.add(rear);
+  }
   return mesh;
 }
 

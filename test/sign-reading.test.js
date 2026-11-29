@@ -12,6 +12,7 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { installDom } from './fixtures/headless-dom.js';
 import { createSignStudio, buildShopfrontBatch } from '../src/world/game/midtown-art.js';
+import { board as streetBoard } from '../src/world/game/street-kit.js';
 
 const dom = installDom();
 test.after(() => dom.restore());
@@ -110,6 +111,28 @@ test('a board with a solid back gets one face only', () => {
   host.add(pair);
   host.updateMatrixWorld(true);
   assert.ok(readsForward(pair.children[0]).readable, 'the single face reads after a π turn');
+});
+
+test('the street-kit double-sided board reads on both faces', () => {
+  const sign = streetBoard('SIGNAL', 'RECORDS · TAPES · LATE', { width: 2.3, height: 0.62, doubleSided: true });
+  assert.equal(sign.isMesh, true, 'the board stays a mesh, so call sites keep .position/.rotation/.material');
+  assert.equal(sign.material.side, THREE.FrontSide, 'the rear is real geometry, not a DoubleSide material');
+  const rear = sign.children.find((child) => child.isMesh);
+  assert.ok(rear, 'a double-sided board carries a rear face');
+  assert.equal(rear.material, sign.material, 'both faces share the material, so they batch together');
+  assert.ok(rear.geometry.attributes.uv.count > 0);
+  assert.equal(rear.geometry.attributes.uv.getX(0), sign.geometry.attributes.uv.getX(0), 'rear UVs are the front\'s');
+
+  const host = new THREE.Group();
+  host.add(sign);
+  // The Studio Row blade is the reason this exists: it is turned π/2 so it reads
+  // down the pavement, and its reverse used to show the name reversed.
+  for (const rotation of [0, Math.PI / 2, Math.PI, -Math.PI / 2]) {
+    host.rotation.y = rotation;
+    host.updateMatrixWorld(true);
+    assert.ok(readsForward(sign).readable, `street front reads at ${rotation.toFixed(2)}`);
+    assert.ok(readsForward(rear).readable, `street rear reads at ${rotation.toFixed(2)}`);
+  }
 });
 
 test('the shopfront batch reads on both frontages', () => {
