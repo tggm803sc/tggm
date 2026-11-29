@@ -903,8 +903,20 @@ function bookingOfferCard({ group, offer, board, act, nav }) {
         { class: 'w-contract' },
         contractRow('Night', `${offer.day} · ${offer.windowLabel.replace(' · one booking a night', '')}`),
         contractRow('Room', `${room} expected`),
+        offer.promoterName
+          ? contractRow('Promoter', `${offer.promoterName}${offer.guarantee ? ` · $${offer.guarantee} guarantee` : ''}`)
+          : null,
         contractRow('Payout', payout),
+        offer.minSongs
+          ? contractRow(
+              'Set',
+              `${offer.minSongs}${offer.maxSongs && offer.maxSongs !== offer.minSongs ? `–${offer.maxSongs}` : ''} released songs${
+                offer.scoreToClear ? ` · score ${offer.scoreToClear}+` : ''
+              }`,
+            )
+          : null,
       ),
+      offer.conditions ? h('span', { class: 'w-booking-requires', text: offer.conditions }) : null,
       h('span', { class: 'w-booking-requires', text: `Requires ${offer.requirement}` }),
       h(
         'div',
@@ -1008,6 +1020,7 @@ function bookingReportCard(report) {
 }
 
 function renderBookings({ data, act, nav }) {
+  // `data.liveCircuit` is the promoter standing attached by the session.
   const board = data.bookings;
   const wrap = h('div', { class: 'w-bookings' });
   if (!board) {
@@ -1033,6 +1046,32 @@ function renderBookings({ data, act, nav }) {
   );
   if (board.reliability) {
     wrap.appendChild(h('p', { class: 'w-phone-sub w-career-blocked', text: board.reliability }));
+  }
+  const circuit = data.liveCircuit;
+  if (circuit?.venues?.length) {
+    wrap.appendChild(h('h4', { class: 'w-booking-section', text: 'Live circuit' }));
+    const circuitList = h('div', { class: 'w-phone-list bookings' });
+    circuit.venues.forEach((room) => {
+      circuitList.appendChild(
+        h(
+          'div',
+          { class: 'w-job-row' },
+          h(
+            'span',
+            {},
+            h('strong', { text: room.venueName }),
+            h('span', {
+              class: 'w-phone-sub',
+              text: `${room.promoterName || 'Promoter'} · ${room.shows} played · ${room.misses} missed · confidence ${room.trust}/5${
+                room.booked ? ` · booked night ${room.booked.day}` : ''
+              }`,
+            }),
+          ),
+          h('em', { text: room.booked ? 'Booked' : 'Open' }),
+        ),
+      );
+    });
+    wrap.appendChild(circuitList);
   }
   if (board.playedToday) {
     wrap.appendChild(h('p', { class: 'w-phone-sub', text: 'Tonight is played. The next board opens at 06:00.' }));

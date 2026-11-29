@@ -613,6 +613,26 @@ function startGame(missionId, options = {}) {
         hud.refreshPhone();
         return RUNTIME.save;
       },
+      onCircuitShow: ({ save: next, result }) => {
+        if (!next || !result) return RUNTIME.save;
+        RUNTIME.save = pushAlert(next, {
+          kind: 'booking',
+          title: `${result.venueName} · ${result.title}`,
+          body: `${result.promoter} · ${result.crowd.label} crowd · score ${result.score}/${result.threshold} · ${
+            result.success ? `$${result.cash} guarantee + share` : 'guarantee withheld'
+          }${result.followers ? ` · +${result.followers} followers` : ''} · +${result.reputation} rep`,
+          section: 'bookings',
+        });
+        // The promoter remembers the room in their own thread, not a popup.
+        const line = result.success
+          ? `${result.venueName} set landed: ${result.score} on the room's card, ${result.followers} new names on the list. I will put you on the next board.`
+          : `That set did not clear the room — ${result.score} against the ${result.threshold} I needed. The guarantee stays with the house. Play the next one like it costs you something.`;
+        RUNTIME.save = receiveMessage(RUNTIME.save, result.promoterId, line);
+        persistSave();
+        hud.setSave(RUNTIME.save);
+        hud.refreshPhone();
+        return RUNTIME.save;
+      },
       onBookingSync: ({ day, hour }) => {
         const result = ensureBookings(RUNTIME.save, { day, hour });
         if (!result.changed) return RUNTIME.save;

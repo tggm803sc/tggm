@@ -109,6 +109,14 @@ import { displayLabel, engineProfileFor, normalizeDisplayProfile } from '../disp
 import { payVenueActivity, planVenueActivity } from '../venue-activity-run.js';
 import { runVenueActivityBranch } from '../venue-activity-branch.js';
 import {
+  applyCircuitShow,
+  circuitBookingFor,
+  circuitGig,
+  circuitSetlistCheck,
+  circuitSummary,
+  isCircuitVenue,
+} from '../live-circuit.js';
+import {
   CROWN_DOOR_OPTIONS,
   CROWN_SETLIST_MAX,
   CROWN_SET_SECONDS,
@@ -260,6 +268,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   let lastPointer = { x: 0, y: 0 };
   let sequencerOpen = false;
   let recordingOpen = false;
+  let circuitShow = null;
   let crownShow = null;
   let crownShowMission = null;
   let crownShowRun = null;
@@ -267,6 +276,10 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   let crownCueIndex = -1;
   let crownCueHit = false;
   let completed = false;
+
+  function resetCircuitShow() {
+    circuitShow = null;
+  }
 
   function resetCrownShow() {
     crownShow = null;
@@ -339,6 +352,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
 
   function clearScene() {
     resetCrownShow();
+    resetCircuitShow();
     districtCast?.dispose?.();
     districtCast = null;
     [...stagingAssets.values()].forEach((handle) => handle.dispose?.());
@@ -1225,8 +1239,10 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
 
   function leaveVenue() {
     if (!sceneInfo?.venue || !outside || hud.dialogueOpen) return;
-    if (crownShow) {
+    if (crownShow || circuitShow) {
       resetCrownShow();
+      resetCircuitShow();
+      hud.setMission(mission, run);
       hud.showToast('Show abandoned. The room empties out behind you.', 3.4);
     }
     const venue = sceneInfo.venue;
@@ -1730,6 +1746,14 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       await runCrownShow(venue);
       return;
     }
+    // A booked circuit room is a live set, not the generic activity table.
+    if (isCircuitVenue(venue.id)) {
+      const booking = circuitBookingFor(save, { venueId: venue.id, day: cityDay, hour: cityHour });
+      if (booking) {
+        await runCircuitNight(venue, booking);
+        return;
+      }
+    }
     // A room the player paid for is a recording, not a dialogue: the take lane
     // opens at the console and the result settles through the booked rate.
     if (venue.id === STUDIO_BOOKING_VENUE) {
@@ -1770,10 +1794,14 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
    * The setlist is chosen from released masters, one song at a time, and can be
    * abandoned at any point before the doors open. Nothing is charged for a set.
    */
-  async function pickCrownSetlist(plan) {
+  /**
+   * One setlist picker for every room: The Crown and the Live Circuit choose
+   * released masters the same way, with each promoter's own minimum and cap.
+   */
+  async function pickPerformanceSetlist({ heading, formatTitle, speakerId, minSongs = 1, maxSongs = CROWN_SETLIST_MAX, check }) {
     const options = crownSetlistOptions(save);
     if (!options.length) {
-      hud.showToast('The Crown wants songs people can hear. Release a master first.', 4.2);
+      hud.showToast(`${heading} wants songs people can hear. Release a master first.`, 4.2);
       return null;
     }
     const chosen = [];
@@ -1782,16 +1810,17 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       const picked = chosen
         .map((id) => options.find((track) => track.id === id))
         .filter(Boolean);
+      const left = Math.min(maxSongs, CROWN_SETLIST_MAX) - picked.length;
       const lines = [
         {
-          speakerId: 'ivy-sloane',
+          speakerId,
           line: picked.length
-            ? `So far: ${picked.map((track) => `“${track.title}”`).join(', ')}. ${CROWN_SETLIST_MAX - picked.length} slot${CROWN_SETLIST_MAX - picked.length === 1 ? '' : 's'} left.`
-            : `${plan.format.title}. Released songs only — the room does not know the folder. What are we playing?`,
+            ? `So far: ${picked.map((track) => `“${track.title}”`).join(', ')}. ${left} slot${left === 1 ? '' : 's'} left.`
+            : `${formatTitle}. Released songs only — the room does not know the folder. What are we playing?`,
         },
         {
           speakerId: null,
-          line: `A Crown set is ${CROWN_SETLIST_MAX} songs and ${CROWN_SET_SECONDS} seconds. Each song has one drop to hit.`,
+          line: `A set is ${Math.min(maxSongs, CROWN_SETLIST_MAX)} songs and ${CROWN_SET_SECONDS} seconds, at least ${minSongs}. Each song has one drop to hit.`,
         },
       ];
       const branchOptions = [
@@ -1800,12 +1829,12 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
           label: `${track.title} · ${track.percent}% · audience ${track.audience}`,
           response: `“${track.title}” is in the set.`,
         })),
-        ...(picked.length
+        ...(picked.length >= minSongs
           ? [
               {
                 id: 'start-set',
                 label: `That’s the set · ${picked.length} song${picked.length === 1 ? '' : 's'} · ${CROWN_SET_SECONDS}s`,
-                response: 'The set is closed. Ivy takes the list to the desk.',
+                response: 'The set is closed. The list goes to the desk.',
               },
             ]
           : []),
@@ -1813,12 +1842,12 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       ];
       const choice = await hud.playDialogue({
         lines,
-        branch: { id: 'crown-setlist', prompt: `THE CROWN · setlist ${picked.length}/${CROWN_SETLIST_MAX}`, options: branchOptions },
+        branch: { id: 'performance-setlist', prompt: `${heading} · setlist ${picked.length}/${Math.min(maxSongs, CROWN_SETLIST_MAX)}`, options: branchOptions },
         speakerFor: speakerName,
       });
       if (!choice || choice === 'leave') return null;
       if (choice === 'start-set') {
-        const checked = crownSetlistCheck(save, chosen);
+        const checked = check(chosen);
         if (!checked.ok) {
           hud.showToast(checked.reason, 3.8);
           return null;
@@ -1827,11 +1856,20 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       }
       const id = String(choice).replace('song:', '');
       if (!chosen.includes(id)) chosen.push(id);
-      if (chosen.length >= CROWN_SETLIST_MAX) {
-        const checked = crownSetlistCheck(save, chosen);
+      if (chosen.length >= Math.min(maxSongs, CROWN_SETLIST_MAX)) {
+        const checked = check(chosen);
         return checked.ok ? checked.tracks : null;
       }
     }
+  }
+
+  function pickCrownSetlist(plan) {
+    return pickPerformanceSetlist({
+      heading: 'THE CROWN',
+      formatTitle: plan.format.title,
+      speakerId: 'ivy-sloane',
+      check: (ids) => crownSetlistCheck(save, ids),
+    });
   }
 
   async function runCrownShow(venue) {
@@ -1963,14 +2001,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       show.energy = Math.max(0, show.energy - delta * 1.1);
       let pulse = 0;
       if (cue && interactPressed && !cue.song.resolved) {
-        cue.song.resolved = true;
-        show.cues += 1;
-        show.cueCount += 1;
-        show.accuracySum += Math.max(0, cue.accuracy);
-        show.energy = Math.min(100, show.energy + 8 + cue.accuracy * 12 + cue.song.percent * 0.06);
+        hitCrownCue(cue);
         pulse = 1;
-        hud.showToast(`Drop hit · “${cue.song.title}” · ${Math.round(cue.accuracy * 100)}% timing`, 2.2);
-        audio.success();
       }
       sceneInfo.setShowState?.({
         phase: 'playing',
@@ -2007,6 +2039,19 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     return true;
   }
 
+  /** The one cue handler: the live set and the deterministic stepper share it. */
+  function hitCrownCue(cue) {
+    if (!crownShow || !cue || cue.song.resolved) return null;
+    cue.song.resolved = true;
+    crownShow.cues += 1;
+    crownShow.cueCount += 1;
+    crownShow.accuracySum += Math.max(0, cue.accuracy);
+    crownShow.energy = Math.min(100, crownShow.energy + 8 + cue.accuracy * 12 + cue.song.percent * 0.06);
+    hud.showToast(`Drop hit · “${cue.song.title}” · ${Math.round(cue.accuracy * 100)}% timing`, 2.2);
+    audio.success();
+    return { song: cue.song.title, accuracy: cue.accuracy };
+  }
+
   async function answerCrownEncore() {
     if (!crownShow || crownShow.phase !== 'encore') return;
     const show = crownShow;
@@ -2029,7 +2074,17 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       speakerFor: speakerName,
     });
     if (!stillLive(activeRun, activeScene) || !crownShow) return;
-    const encore = choice === 'encore';
+    await settleCrownNight(choice === 'encore');
+  }
+
+  /**
+   * Close the Crown night through one settlement path. The encore dialogue and
+   * the deterministic QA stepper both arrive here, so the paid numbers and the
+   * safeguards are the same ones a player gets.
+   */
+  async function settleCrownNight(encore) {
+    if (!crownShow || crownShow.phase !== 'encore') return null;
+    const show = crownShow;
     const settled = applyCrownShow(save, { plan: show.plan, show, encore, at: Date.now() });
     if (!settled) {
       hud.showToast('The Crown could not close the night. Nothing was paid.', 3.4);
@@ -2066,6 +2121,160 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       hud.showToast('Crown headliner unlocked · Ivy has a headline booking for you.', 5.6);
     }
     audio.success();
+    return result;
+  }
+
+  /**
+   * A booked circuit room is played, not auto-paid: the promoter's set size,
+   * the same released-master picker, the same timed drops, then a settlement.
+   */
+  async function runCircuitNight(venue, booking) {
+    if (hud.dialogueOpen || circuitShow || crownShow) return;
+    const gig = circuitGig(save, { venueId: venue.id, day: cityDay, hour: cityHour });
+    if (!gig.ok) {
+      hud.showToast(gig.reason, 4);
+      return;
+    }
+    const activeRun = run;
+    const activeScene = currentSceneId;
+    const setlist = await pickPerformanceSetlist({
+      heading: venue.name.toUpperCase(),
+      formatTitle: `${booking.title} · ${gig.promoter.name}`,
+      speakerId: gig.promoter.id,
+      minSongs: gig.minSongs,
+      maxSongs: gig.maxSongs,
+      check: (ids) => circuitSetlistCheck(save, { venueId: venue.id, trackIds: ids }),
+    });
+    if (!stillLive(activeRun, activeScene) || !setlist) return;
+    const timeline = crownPerformanceTimeline(setlist);
+    const startEnergy = Math.max(
+      35,
+      Math.min(88, 45 + Math.round((Number(booking.audience) || 120) / 40) + Math.min(12, Math.round((Number(save.profile?.reputation) || 0) / 8))),
+    );
+    circuitShow = {
+      venue,
+      booking,
+      gig,
+      songs: timeline.songs,
+      timeline,
+      energy: startEnergy,
+      elapsed: 0,
+      cues: 0,
+      cueCount: 0,
+      accuracySum: 0,
+      phase: 'stage',
+    };
+    hud.setMission(
+      { title: booking.title, objectives: [] },
+      { steps: [{ objectiveId: 'circuit-set', label: `Play ${setlist.length} songs at ${venue.name}` }], stepIndex: 0 },
+    );
+    hud.showTutorial(`${venue.name} · ${booking.title}. Walk to the stage mark and press E.`, 7);
+    hud.showSubtitle(gig.promoter.name, gig.conditions, 5);
+    syncPhone();
+  }
+
+  function hitCircuitCue(cue) {
+    if (!circuitShow || !cue || cue.song.resolved) return null;
+    cue.song.resolved = true;
+    circuitShow.cues += 1;
+    circuitShow.cueCount += 1;
+    circuitShow.accuracySum += Math.max(0, cue.accuracy);
+    circuitShow.energy = Math.min(100, circuitShow.energy + 8 + cue.accuracy * 12 + cue.song.percent * 0.06);
+    hud.showToast(`Drop hit · “${cue.song.title}” · ${Math.round(cue.accuracy * 100)}% timing`, 2.2);
+    audio.success();
+    return { song: cue.song.title, accuracy: cue.accuracy };
+  }
+
+  function settleCircuitNight() {
+    if (!circuitShow || circuitShow.phase !== 'playing') return null;
+    const show = circuitShow;
+    show.accuracy = show.cueCount ? show.accuracySum / show.songs.length : 0;
+    const settled = applyCircuitShow(save, {
+      venueId: show.venue.id,
+      bookingId: show.booking.id,
+      show,
+      at: Date.now(),
+    });
+    if (!settled) {
+      hud.showToast('The room could not close the night. Nothing was paid.', 3.6);
+      resetCircuitShow();
+      hud.setMission(mission, run);
+      return null;
+    }
+    save = callbacks.onCircuitShow?.({ save: settled.save, result: settled.result, booking: settled.booking }) || settled.save;
+    hud.setSave(save);
+    const result = settled.result;
+    resetCircuitShow();
+    sceneInfo.setShowState?.({ phase: 'afterglow', attendance: show.booking.audience, energy: Math.max(20, result.score), cue: 0 });
+    hud.setMission(mission, run);
+    syncPhone();
+    hud.showToast(
+      `${result.venueName} · ${result.crowd.label} crowd · score ${result.score} · $${result.cash}${
+        result.success ? '' : ' · guarantee withheld'
+      } · +${result.reputation} rep${result.followers ? ` · +${result.followers} followers` : ''}`,
+      6.6,
+    );
+    hud.showSubtitle(result.promoter, result.crowd.line, 5.2);
+    if (result.success) audio.success();
+    return result;
+  }
+
+  function runCircuitObjectives(delta) {
+    const show = circuitShow;
+    if (!show) return false;
+    const venue = show.venue;
+    if (show.phase === 'stage') {
+      const point = venue.activity;
+      const near = distance(player, point) <= point.radius;
+      setPrompt(near ? `Press E to take the stage · ${show.booking.title}` : `Return to the stage mark · ${venue.name}`);
+      if (near && interactPressed) {
+        show.phase = 'playing';
+        show.elapsed = 0;
+        hud.showToast('House lights down. One drop per song.', 3.4);
+        audio.blip(520, 0.12, 'triangle', 0.12);
+      }
+      return true;
+    }
+    if (show.phase === 'playing') {
+      show.elapsed += delta;
+      const total = show.timeline?.seconds || CROWN_SET_SECONDS;
+      const song = crownSongAt(show.songs, show.elapsed);
+      const cue = crownCueAt(show.songs, show.elapsed);
+      if (song && song.index !== crownCueIndex) {
+        crownCueIndex = song.index;
+        hud.showSubtitle(show.booking.title, `“${song.title}” · ${song.percent}% master`, 2.4);
+      }
+      show.songs.forEach((entry) => {
+        if (!entry.resolved && show.elapsed > entry.cue + entry.window) {
+          entry.resolved = true;
+          show.energy = Math.max(0, show.energy - 5);
+        }
+      });
+      show.energy = Math.max(0, show.energy - delta * 1.1);
+      let pulse = 0;
+      if (cue && interactPressed && !cue.song.resolved) {
+        hitCircuitCue(cue);
+        pulse = 1;
+      }
+      sceneInfo.setShowState?.({
+        phase: 'playing',
+        attendance: show.booking.audience,
+        energy: show.energy,
+        cue: cue ? cue.songIndex : Math.max(0, song?.index || 0),
+        pulse,
+      });
+      setPrompt(
+        cue
+          ? `Press E — drop · “${cue.song.title}”`
+          : song
+            ? `“${song.title}” · hold the room · ${Math.max(0, Math.ceil(total - show.elapsed))}s`
+            : 'Hold the room',
+      );
+      if (show.elapsed >= total) settleCircuitNight();
+      return true;
+    }
+    setPrompt(null);
+    return true;
   }
 
   function interiorObjectives(delta) {
@@ -2081,6 +2290,15 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         return;
       }
       runCrownShowObjectives(delta);
+      return;
+    }
+    if (circuitShow) {
+      if (distance(player, venue.exit) <= venue.exit.radius) {
+        setPrompt(`Press E to leave ${venue.name} · the set will be abandoned`);
+        if (interactPressed) leaveVenue();
+        return;
+      }
+      runCircuitObjectives(delta);
       return;
     }
     if (distance(player, venue.exit) <= venue.exit.radius) {
@@ -2375,6 +2593,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       },
       opportunities: opportunityBoard(view, { day: cityDay, hour: cityHour }),
       bookings: bookingBoard(save, { day: cityDay, hour: cityHour }),
+      liveCircuit: circuitSummary(save),
       missions: { ...missionRows(save, run, secondSingleCatalogue(save)), active },
       map: {
         points: mapPoints({
@@ -4704,6 +4923,18 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       enterVenue(venueId);
       return sceneInfo?.venue?.id || null;
     },
+    /** QA hook: leave through the real exit path, including show abandonment. */
+    debugLeaveVenue() {
+      const show = crownShow ? 'crown' : circuitShow ? 'circuit' : null;
+      leaveVenue();
+      return {
+        left: !sceneInfo?.venue,
+        abandoned: show,
+        crownShow: !!crownShow,
+        circuitShow: !!circuitShow,
+        plan: crownShowPlan(save, { day: cityDay, hour: cityHour }).status,
+      };
+    },
     /** QA hook: jump the city clock to an hour so schedules can be checked. */
     debugSetHour(hour) {
       cityHour = ((Number(hour) % 24) + 24) % 24;
@@ -4930,6 +5161,136 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       hud.setSave(save);
       syncPhone();
       return { ok: true, campaign: started.campaign, prompt: promotionPrompt(save, { day: cityDay }), music: readMusic(save), cash: save.profile?.cash };
+    },
+    /** QA hook: start or step a booked Live Circuit set through the real path. */
+    debugCircuit({ venueId = null, start = false, settle = false, setlistIds = null } = {}) {
+      const pick = (id) => circuitBookingFor(save, { venueId: id, day: cityDay, hour: cityHour });
+      const booking = venueId ? pick(venueId) : ['neon-room', 'the-vault', 'meridian-festival'].map(pick).find(Boolean) || null;
+      if (start) {
+        if (!booking) return { ok: false, reason: 'No accepted booking at a circuit room.' };
+        const venue = VENUES.find((entry) => entry.id === booking.venueId);
+        const gig = circuitGig(save, { venueId: booking.venueId, day: cityDay, hour: cityHour });
+        if (!gig.ok) return gig;
+        const ids = setlistIds || crownSetlistOptions(save).slice(0, gig.minSongs).map((track) => track.id);
+        const checked = circuitSetlistCheck(save, { venueId: booking.venueId, trackIds: ids });
+        if (!checked.ok) return checked;
+        const timeline = crownPerformanceTimeline(checked.tracks);
+        circuitShow = {
+          venue,
+          booking,
+          gig,
+          songs: timeline.songs,
+          timeline,
+          energy: 62,
+          elapsed: 0,
+          cues: 0,
+          cueCount: 0,
+          accuracySum: 0,
+          phase: 'stage',
+        };
+        hud.setMission(
+          { title: booking.title, objectives: [] },
+          { steps: [{ objectiveId: 'circuit-set', label: `Play ${checked.tracks.length} songs at ${venue.name}` }], stepIndex: 0 },
+        );
+        return { ok: true, venue: booking.venueId, songs: checked.tracks.map((track) => track.title), gig: { guarantee: gig.guarantee, minSongs: gig.minSongs, threshold: gig.threshold } };
+      }
+      if (settle) {
+        if (!circuitShow) return { ok: false, reason: 'No circuit set on stage.' };
+        circuitShow.phase = 'playing';
+        circuitShow.elapsed = 0;
+        const hits = [];
+        for (;;) {
+          const next = circuitShow.songs.find((song) => !song.resolved);
+          if (!next) break;
+          circuitShow.elapsed = next.cue;
+          const cue = crownCueAt(circuitShow.songs, circuitShow.elapsed);
+          const hit = cue ? hitCircuitCue(cue) : null;
+          if (!hit) next.resolved = true;
+          hits.push({ song: next.title, accuracy: hit ? Math.round(hit.accuracy * 100) / 100 : 0 });
+        }
+        circuitShow.elapsed = circuitShow.timeline.seconds;
+        const result = settleCircuitNight();
+        return { ok: !!result, hits, result, cash: save.profile?.cash };
+      }
+      return {
+        summary: circuitSummary(save),
+        accepted: ['neon-room', 'the-vault', 'meridian-festival'].map((id) => {
+          const offer = pick(id);
+          return offer ? { venueId: id, title: offer.title, day: offer.day, audience: offer.audience, following: offer.following, tier: offer.tier } : null;
+        }).filter(Boolean),
+      };
+    },
+    /** QA hook: put a ready Crown night on stage without the walk-up. */
+    debugCrownStart({ setlistIds = null, doors = 'list' } = {}) {
+      const plan = crownShowPlan(save, { day: cityDay, hour: cityHour });
+      if (plan.status !== 'ready') return { ok: false, reason: `Show not ready: ${plan.status}` };
+      const ids = setlistIds || crownSetlistOptions(save).slice(0, 2).map((track) => track.id);
+      const checked = crownSetlistCheck(save, ids);
+      if (!checked.ok) return checked;
+      const timeline = crownPerformanceTimeline(checked.tracks);
+      const door = crownShowDoors(plan, doors);
+      crownShow = {
+        plan,
+        doors: door,
+        phase: 'playing',
+        attendance: door.sold,
+        energy: door.energy,
+        cues: 0,
+        songs: timeline.songs,
+        timeline,
+        songIndex: 0,
+        accuracy: 0,
+        accuracySum: 0,
+        cueCount: 0,
+      };
+      crownShowElapsed = 0;
+      crownCueIndex = -1;
+      crownShowMission = { title: plan.format.title, objectives: [] };
+      crownShowRun = {
+        steps: [
+          { objectiveId: 'crown-doors', label: 'Open the doors' },
+          { objectiveId: 'crown-set', label: `Play the ${checked.tracks.length}-song set` },
+          { objectiveId: 'crown-encore', label: 'Answer the room' },
+        ],
+        stepIndex: 1,
+      };
+      hud.setMission(crownShowMission, crownShowRun);
+      sceneInfo.setShowState?.({ phase: 'playing', attendance: door.sold, energy: door.energy, cue: 0, pulse: 0 });
+      return { ok: true, songs: checked.tracks.map((track) => track.title), sold: door.sold, energy: door.energy };
+    },
+    /** QA hook: step the real cue handler through the set, in order. */
+    debugCrownCues({ perfect = true } = {}) {
+      if (!crownShow || crownShow.phase !== 'playing') return { ok: false, reason: 'No set on stage.' };
+      const next = crownShow.songs.find((song) => !song.resolved);
+      if (!next) return { ok: false, reason: 'Every cue is already resolved.' };
+      crownShowElapsed = perfect ? next.cue : next.cue + next.window * 0.85;
+      const cue = crownCueAt(crownShow.songs, crownShowElapsed);
+      const hit = cue ? hitCrownCue(cue) : null;
+      if (!hit) next.resolved = true;
+      return { ok: !!hit, hit, cues: crownShow.cues, energy: Math.round(crownShow.energy), remaining: crownShow.songs.filter((song) => !song.resolved).length };
+    },
+    /**
+     * QA hook: play the whole set through the real cue handler, close the room
+     * through the real settlement, and return the paid result. Deterministic,
+     * so the timing path is verified rather than bypassed.
+     */
+    async debugCrownAutoSet({ perfect = true, encore = false } = {}) {
+      if (!crownShow || crownShow.phase !== 'playing') return { ok: false, reason: 'Start the set at the stage first.' };
+      const hits = [];
+      for (;;) {
+        const next = crownShow.songs.find((song) => !song.resolved);
+        if (!next) break;
+        crownShowElapsed = perfect ? next.cue : next.cue + next.window * 0.85;
+        const cue = crownCueAt(crownShow.songs, crownShowElapsed);
+        const hit = cue ? hitCrownCue(cue) : null;
+        if (!hit) next.resolved = true;
+        hits.push({ song: next.title, accuracy: hit ? Math.round(hit.accuracy * 100) / 100 : 0 });
+      }
+      crownShowElapsed = crownShow.timeline.seconds;
+      runCrownShowObjectives(0);
+      const phase = crownShow?.phase;
+      const result = phase === 'encore' ? await settleCrownNight(encore) : null;
+      return { ok: !!result, phase, hits, result, cash: save.profile?.cash, performances: save.world?.performances?.count || 0 };
     },
     /** QA hook: THE CROWN's plan and released setlist without the walk. */
     debugCrown(options = {}) {

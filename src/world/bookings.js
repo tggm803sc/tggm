@@ -11,6 +11,7 @@
  * One booking is allowed per day, so the Crown-versus-Festival choice is real.
  */
 import { characterById } from './data/cast.js';
+import { promoterTerms } from './promoters.js';
 import { studioBookingCard } from './studio-booking.js';
 import { readCareer, rankFor, readFlags } from './careers.js';
 import {
@@ -390,6 +391,9 @@ function buildOffer(track, tierIndexValue, ctx, at) {
   const tier = track.tiers[tierIndexValue];
   const npc = npcFor(track, tierIndexValue, ctx);
   const venue = venueById(track.venueId);
+  // Promoter terms are additive to the existing offer: the board still shows
+  // the venue's own payout table, and the live set shows what the set must be.
+  const terms = promoterTerms(track.venueId, tierIndexValue);
   const outcome = track.venueId === 'the-crown' ? null : venueActivityOutcome(track.venueId, track.action);
   const following =
     track.venueId === 'the-crown'
@@ -419,6 +423,13 @@ function buildOffer(track, tierIndexValue, ctx, at) {
     declineLine: tier.declineLine,
     failLine: tier.failLine,
     requirement: tier.requirement,
+    promoterName: terms?.promoter.name || npc?.name || null,
+    promoterRole: terms?.promoter.role || null,
+    guarantee: terms?.guarantee ?? null,
+    conditions: terms?.line || null,
+    minSongs: terms?.minSongs ?? null,
+    maxSongs: terms?.maxSongs ?? null,
+    scoreToClear: terms?.threshold ?? null,
     status: 'received',
     createdAt: at,
     windowLabel: `${venueHoursLabel(venue)} · one booking a night`,

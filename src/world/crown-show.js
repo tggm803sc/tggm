@@ -164,6 +164,15 @@ export function crownSongAt(songs, seconds) {
   return list.find((song) => seconds >= song.start && seconds < song.end) || null;
 }
 
+/** Scoring is shared with the Live Circuit so every room speaks the same numbers. */
+export function crownSetQuality(show, songs) {
+  return setlistQuality(show, songs);
+}
+
+export function crownCrowdRating(quality, momentum) {
+  return crowdRating(quality, momentum);
+}
+
 function crowdRating(quality, momentum) {
   if (quality >= 78 && momentum >= 70) return 'electric';
   if (quality >= 60) return 'loud';
