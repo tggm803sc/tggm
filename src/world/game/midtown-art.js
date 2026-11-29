@@ -552,7 +552,7 @@ export function createSignStudio({ atlases = 2, cols = 4, rows = 16, tileW = 512
     return { geometry: mapPlaneToTile(new THREE.PlaneGeometry(1, 1), rect), rect };
   }
 
-  function board(text, sub, { width = 8, height = 2.4, color = '#f0a35e', background = '#0b0e14', origin = 'board' } = {}) {
+  function board(text, sub, { width = 8, height = 2.4, color = '#f0a35e', background = '#0b0e14', origin = 'board', flipU = false } = {}) {
     let pool = poolAt(active);
     if (pool.used >= cols * rows) {
       active += 1;
@@ -561,7 +561,11 @@ export function createSignStudio({ atlases = 2, cols = 4, rows = 16, tileW = 512
     const { geometry: tileGeometry, rect } = drawSign(pool, text, sub, { background, color });
     const uv = tileGeometry.attributes.uv;
     const geometry = new THREE.PlaneGeometry(width, height);
-    geometry.setAttribute('uv', uv.clone());
+    const frontUv = uv.clone();
+    if (flipU) {
+      for (let i = 0; i < frontUv.count; i += 1) frontUv.setX(i, rect.u0 + rect.u1 - frontUv.getX(i));
+    }
+    geometry.setAttribute('uv', frontUv);
     tileGeometry.dispose();
     const mesh = new THREE.Mesh(geometry, pool.material);
     mesh.userData.signOrigin = origin;
@@ -575,7 +579,9 @@ export function createSignStudio({ atlases = 2, cols = 4, rows = 16, tileW = 512
     const backGeometry = new THREE.PlaneGeometry(width, height);
     const backUv = uv.clone();
     for (let i = 0; i < backUv.count; i += 1) {
-      backUv.setX(i, rect.u0 + rect.u1 - backUv.getX(i));
+      // The rear face is the mirror of the front, so it flips when the front
+      // does not (and stays put when it does).
+      backUv.setX(i, flipU ? backUv.getX(i) : rect.u0 + rect.u1 - backUv.getX(i));
     }
     backGeometry.setAttribute('uv', backUv);
     backGeometry.rotateY(Math.PI);

@@ -743,6 +743,10 @@ function storefrontBand(building, palette, side, { signs, units = [], axis = 'z'
         background: '#0a0d12',
       };
       const tagline = unit.tagline || 'MIDTOWN · MERIDIAN';
+      // Defect D-1 (contained): rotating this board inside the band builder
+      // changed the render (draw calls 486 -> 506) but the lettering still read
+      // reversed, so the cause is not facing. Evidence is in artifacts/qa;
+      // re-entry is scheduled with a UV/matrix dump of the band.
       const fascia = signs.board(unit.name, tagline, { ...fasciaStyle, origin: 'retail-fascia' });
       fascia.position.set(cx, 4.92, 0.62);
       group.add(fascia);
