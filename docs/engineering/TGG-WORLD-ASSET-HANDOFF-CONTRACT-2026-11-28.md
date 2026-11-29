@@ -191,7 +191,7 @@ The same verification ships as a command that prints the scene reference instead
 of loading anything:
 
 ```
-node scripts/world-import.mjs <package>.tggworld.json [--profile pc|android] [--json]
+node scripts/world-import.mjs <package>.tggworld.json [--profile pc|android] [--ledger <file>] [--json]
 ```
 
 Exit `0` means every digest verified; `1` means the package was rejected (the
@@ -200,6 +200,29 @@ reference is `tgg.world.scene-ref.v1`: `key`, `profile`, `scene.root`, the order
 `levels` with their distances, triangles and digests, `textures`, `materials`, and
 `provenance` (manifest and package digests, file count, bytes, checks passed).
 Nothing is written, loaded or replaced.
+
+`--ledger <file>` is the one opt-in write. It records the verified delivery in a
+`tgg.world.asset-ledger.v1` document:
+
+```json
+{
+  "format": "tgg.world.asset-ledger.v1",
+  "assets": {
+    "tgg.studio-monolith": {
+      "current": { "version": "1.0.1", "profile": "pc", "root": "lod/pc/lod0.glb", "levels": 4,
+                   "packageSha256": "…", "manifestSha256": "…", "recordedAt": "…" },
+      "previous": { "version": "1.0.0", "…": "the entry this one replaced, or null" }
+    }
+  }
+}
+```
+
+One entry per asset id: the new delivery becomes `current` and the version it
+replaces is kept as `previous`, which is what a rollback needs. Recording the
+same version and bytes twice changes nothing; the same version with different
+bytes is refused as a ledger conflict and the file is left untouched. A ledger
+is written to a temporary file and renamed, so a failed write cannot leave a
+half-updated ledger. The `profile` recorded is the chain the verification used.
 
 A consumer that only wants one file can skip the package wrapper:
 `deserialisePackage(text)` returns `{ ok, manifest, files }` with
@@ -263,4 +286,5 @@ package signing, streaming in-engine, per-platform device certification. The
 | CLI certification: build → validate → write → re-import, monolith | `node scripts/certify-handoff.mjs` → `public/assets/studio/handoff-report.json` |
 | Browser certification: textured block, both chains, ready, import, tamper rejection | `docs/acceptance/TGG-WORLD-HANDOFF-2026-11-28.json` |
 | World-side import CLI: verified package, tampered package, wrong profile | `scripts/world-import.mjs` |
+| CLI tests: reference shape, exit codes, ledger record/rollback/conflict | `test/world-import.test.js` |
 | Measured LOD exports | `public/assets/studio/lod-report.json`, `docs/acceptance/TGG-GRAPHICS-LOD-2026-11-28.json` |
