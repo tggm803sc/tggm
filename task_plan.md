@@ -19,23 +19,21 @@ defect register.
 
 ## Now
 
-- [ ] **Navigation graph — finish the pavement network.** Graph module, district
-      wiring and QA query are in (`src/world/game/nav-graph.js`,
-      `debugNavGraph()`). It currently measures the real city: 120 nodes, 156
-      edges, 4,553 m, 7 components (road network 77 nodes), 7 walkable components,
-      largest walkable component 33 nodes, 10 isolated nodes.
-      **Gap:** only 7 of 17 venue doors have pavement within 6 m; the other 10
-      (`harborline`, `west-depot`, `voss-office`, `meridian-festival`,
-      `nadine-salon`, `studio-808`, `meridian-hall`, `meridian-block`,
-      `crown-records`, `pier-12`) have no pedestrian beat on their frontage, and
-      the pedestrian beats are separate islands that never join.
-      Next: add pavement links (data, not graph hacks) along the avenue and the
-      cross streets so the beats join and every door lands within 2 m of a
-      pavement; re-run `node --test test/nav-graph.test.js` and `debugNavGraph()`
-      in the browser, and expect `walkableComponents` to fall and
-      `venuesUnconnected` to empty.
-      Done when: `venuesUnconnected` is `[]` in the browser and on mobile, and
-      `node --test test/nav-graph.test.js` passes with the new numbers.
+- [ ] **Navigation graph — join the pavements.** Graph module, district wiring and
+      QA query are in (`src/world/game/nav-graph.js`, `debugNavGraph()`), and it now
+      covers all three sources: pedestrian beats, venue frontages
+      (`venueFrontageRoutes()`) and traffic lanes. Measured at `pc-high`: 171 nodes,
+      209 edges, 5,163.8 m, 17 components, largest walkable 39, **0 isolated,
+      17 of 17 doors connected** through 24 connectors (seven doors bridge two
+      pavements).
+      **Gap:** pavements still do not join each other. A frontage runs ~1.8 m from
+      the beat that serves the same block (Neon Room frontage z −35.8, beat
+      z −34), so they touch only where a door bridges them.
+      Next: add avenue and cross-street pavement links as data, then re-run
+      `node --test test/nav-graph.test.js` and `debugNavGraph()` in the browser.
+      Done when: `walkableComponents` is 1 (or a documented small number with a
+      reason), no door regresses, and both the unit and browser numbers are in the
+      matrix.
 - [ ] **Rooftop plant proxy LOD decision.** The mobile roof layer is now visible
       (7 roofs / 14 units). Decide whether plant needs its own proxy LOD, and if
       yes add it to `rooftop-kit.js` with a budget row per profile.
@@ -77,3 +75,4 @@ defect register.
 | 2026-11-29 | `7d5d689` | `street-kit` `doubleSided` boards get a real rear face; Studio Row bay blade captured. |
 | 2026-11-29 | `9065394` | `meshes.signBoard()` rear fixed (The Crown `QUEUE`); world swept for mirrored backs; dead `flipU` removed. |
 | 2026-11-29 | `9b2b4bf` | Navigation graph module over pedestrian beats, traffic lanes and venue doors; district wiring; `debugNavGraph()`; 7 tests. |
+| 2026-11-29 | (uncommitted) | Venue frontage routes added to the graph; every door connected (17/17); `crossing` layer and dead helpers removed; 8 tests. |

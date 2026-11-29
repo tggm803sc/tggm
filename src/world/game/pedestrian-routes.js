@@ -96,6 +96,33 @@ export function frontageRoute({ venueId, entrance, building } = {}) {
 }
 
 /**
+ * The frontage route for every landmark that has a footprint to stand beside.
+ *
+ * This is the pavement the district cast already walks, expressed as data: the
+ * navigation graph needs the same lines, or a venue's frontage is invisible to it
+ * and its door looks unreachable even though a walker uses it every night.
+ * Returned open-ended (`closed: false`): a frontage is a line, and the walker's
+ * out-and-back is its own loop, not two coincident graph edges.
+ */
+export function venueFrontageRoutes({ landmarks = [], buildings = [] } = {}) {
+  const buildingByVenue = new Map();
+  buildings.forEach((building) => {
+    if (building?.landmarkId) buildingByVenue.set(building.landmarkId, building);
+  });
+  const routes = [];
+  landmarks.forEach((landmark) => {
+    if (!landmark?.entrance) return;
+    const route = frontageRoute({
+      venueId: landmark.id,
+      entrance: landmark.entrance,
+      building: buildingByVenue.get(landmark.id) || null,
+    });
+    if (route) routes.push({ ...route, closed: false });
+  });
+  return routes;
+}
+
+/**
  * The next stop ahead on the loop. Deterministic for a pedestrian seed, and
  * never the spot the person is already standing on.
  */

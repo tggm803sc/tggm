@@ -18,13 +18,16 @@ import {
   WALKABLE_LAYERS,
 } from '../src/world/game/nav-graph.js';
 import {
+  DISTRICT_BUILDINGS,
   DISTRICT_LANDMARKS,
   PED_ROUTES,
   TRAFFIC_LANES,
 } from '../src/world/data/district.js';
+import { venueFrontageRoutes } from '../src/world/game/pedestrian-routes.js';
 
 const venues = DISTRICT_LANDMARKS.filter((landmark) => landmark.entrance);
-const graph = buildNavigationGraph({ sidewalks: PED_ROUTES, lanes: TRAFFIC_LANES, venues });
+const footpaths = venueFrontageRoutes({ landmarks: DISTRICT_LANDMARKS, buildings: DISTRICT_BUILDINGS });
+const graph = buildNavigationGraph({ sidewalks: PED_ROUTES, footpaths, lanes: TRAFFIC_LANES, venues });
 const stats = navStats(graph);
 
 /** Straight-line distance from a point to the nearest pavement edge. */
@@ -49,8 +52,16 @@ test('the graph is built from all three route sources', () => {
   assert.ok(stats.layers.road > 0, 'traffic lanes contribute edges');
   assert.ok(stats.layers.venue > 0, 'venue doors contribute connectors');
   // A door that already stands on a pavement node needs no connector edge.
-  assert.equal(stats.routes, PED_ROUTES.length + TRAFFIC_LANES.length + stats.venueConnectors);
+  assert.ok(footpaths.length > 0, 'the district has venue frontages to add');
   assert.ok(stats.venueConnectors > 0);
+  const routes = new Set(graph.edges.map((edge) => edge.route));
+  PED_ROUTES.forEach((beat) => assert.ok(routes.has(beat.id), `pedestrian beat ${beat.id} is in the graph`));
+  TRAFFIC_LANES.forEach((lane) => assert.ok(routes.has(lane.id), `traffic lane ${lane.id} is in the graph`));
+  footpaths.forEach((frontage) => assert.ok(routes.has(frontage.id), `venue footpath ${frontage.id} is in the graph`));
+  graph.venueEntrances.filter((venue) => venue.connectors > 0).forEach((venue) => {
+    assert.ok(routes.has(`${venue.id}:entrance`), `${venue.id} has a door connector`);
+  });
+  assert.equal(stats.routes, routes.size);
 });
 
 test('a lane is traversable end to end on the road layer', () => {
@@ -88,6 +99,8 @@ test('a door is connected only when a walk to a pavement exists', () => {
     }
   });
   assert.equal(stats.venuesConnected + stats.venuesUnconnected.length, stats.venues);
+  assert.deepEqual(stats.venuesUnconnected, [], 'no venue door is left without a pavement');
+  assert.ok(stats.venueConnectors >= stats.venues, 'a door opens onto at least one pavement, sometimes two');
 });
 
 test('a pedestrian on a venue beat can walk to that venue door', () => {
@@ -100,6 +113,17 @@ test('a pedestrian on a venue beat can walk to that venue door', () => {
   assert.ok(walk.layers.every((layer) => WALKABLE_LAYERS.includes(layer)), 'a walk never routes down a road');
   assert.ok(walk.routes.includes('neon-room:entrance'), 'the walk ends on the venue connector');
   assert.ok(walk.length >= Math.hypot(pavement.node.x - graph.nodes[door.node].x, pavement.node.z - graph.nodes[door.node].z) - 1);
+});
+
+test('a door within reach of two pavements joins them', () => {
+  const venue = graph.venueEntrances.find((entry) => entry.id === 'neon-room');
+  assert.ok(venue.connectors >= 2, 'the Neon Room door stands between its frontage and the beat beside it');
+  const frontage = nearestNode(graph, { x: 25, z: -35.8 }, { layers: ['sidewalk'] });
+  const beat = nearestNode(graph, { x: 14.2, z: -34 }, { layers: ['sidewalk'] });
+  assert.ok(frontage && beat);
+  const walk = findPath(graph, frontage.node.id, beat.node.id);
+  assert.ok(walk, 'the frontage and the beat are walkable from one another through the door');
+  assert.ok(walk.layers.filter((layer) => layer === 'venue').length >= 2, 'the walk passes through the door twice');
 });
 
 test('layer-restricted lookups do not return road-only nodes', () => {

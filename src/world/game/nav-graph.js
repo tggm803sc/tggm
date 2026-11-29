@@ -14,10 +14,10 @@
  */
 
 /** Layers an edge can belong to. */
-export const NAV_LAYERS = Object.freeze(['sidewalk', 'venue', 'road', 'crossing']);
+export const NAV_LAYERS = Object.freeze(['sidewalk', 'venue', 'road']);
 
 /** What a pedestrian may walk on. Roads are for vehicles only. */
-export const WALKABLE_LAYERS = Object.freeze(['sidewalk', 'venue', 'crossing']);
+export const WALKABLE_LAYERS = Object.freeze(['sidewalk', 'venue']);
 
 const EPSILON = 1e-6;
 /** Nodes within this many metres of each other are the same node. */
@@ -48,6 +48,7 @@ function segmentIntersection(a, b, c, d) {
  */
 export function buildNavigationGraph({
   sidewalks = [],
+  footpaths = [],
   lanes = [],
   venues = [],
   connectorRadius = 6,
@@ -70,15 +71,6 @@ export function buildNavigationGraph({
     return node;
   };
 
-  const nearbyNode = (x, z, radius) => {
-    let best = null;
-    nodes.forEach((node) => {
-      const distance = Math.hypot(node.x - x, node.z - z);
-      if (distance <= radius && (!best || distance < best.distance)) best = { node, distance };
-    });
-    return best;
-  };
-
   // Polylines keep their identity so a crossing can be found between any two of
   // them, and so an edge can name the route it came from.
   const polylines = [];
@@ -87,7 +79,10 @@ export function buildNavigationGraph({
     if (points.length < 2) return;
     polylines.push({ id: route.id || `route-${polylines.length}`, layer, points, isClosed: route.closed ?? closed });
   };
-  sidewalks.forEach((route) => addPolyline(route, 'sidewalk'));
+  // Beats and venue frontages are both pavement, so they share the walkable
+  // layer and join wherever their lines cross; the route id still says which
+  // producer drew the edge.
+  [...sidewalks, ...footpaths].forEach((route) => addPolyline(route, 'sidewalk'));
   lanes.forEach((route) => addPolyline(route, 'road'));
 
   // Every crossing between two polylines becomes a split point on both, so the
@@ -121,8 +116,6 @@ export function buildNavigationGraph({
     }
   }
 
-  /** Nodes that belong to a pavement, so a door can find the right one. */
-  const sidewalkNodes = new Set();
   // Insert each polyline, honouring the splits in order along each segment.
   polylines.forEach((poly, index) => {
     const pointSplits = splitListFor(index);
@@ -156,21 +149,43 @@ export function buildNavigationGraph({
             layer: poly.layer,
             route: poly.id,
           });
-          if (poly.layer === 'sidewalk') {
-            sidewalkNodes.add(previous.id);
-            sidewalkNodes.add(next.id);
-          }
         }
         previous = next;
       });
     }
   });
 
-  /** Closest point on any pavement edge, which may be part-way along it. */
-  const nearestPavementPoint = (point) => {
-    let best = null;
+  /**
+   * Closest point on each pavement route, which may be part-way along an edge.
+   * A door can stand within reach of more than one pavement — a venue frontage
+   * and the beat that runs beside it are parallel lines about 2 m apart — so this
+   * reports the nearest landing per route rather than one global nearest.
+   */
+  const pavementLandings = (point, radius) => {
+    const best = new Map();
     edges.forEach((edge, index) => {
       if (edge.layer !== 'sidewalk') return;
+      const a = nodeList[edge.a];
+      const b = nodeList[edge.b];
+      const dx = b.x - a.x;
+      const dz = b.z - a.z;
+      const spanSquared = dx * dx + dz * dz || 1;
+      const t = Math.max(0, Math.min(1, ((point.x - a.x) * dx + (point.z - a.z) * dz) / spanSquared));
+      const x = a.x + t * dx;
+      const z = a.z + t * dz;
+      const distance = Math.hypot(x - point.x, z - point.z);
+      if (distance > radius) return;
+      const current = best.get(edge.route);
+      if (!current || distance < current.distance) best.set(edge.route, { index, edge, point: { x, z }, t, distance });
+    });
+    return [...best.values()].sort((first, second) => first.distance - second.distance);
+  };
+
+  /** The nearest landing on one named pavement route, recomputed after a split. */
+  const nearestOnRoute = (point, route) => {
+    let best = null;
+    edges.forEach((edge, index) => {
+      if (edge.layer !== 'sidewalk' || edge.route !== route) return;
       const a = nodeList[edge.a];
       const b = nodeList[edge.b];
       const dx = b.x - a.x;
@@ -186,9 +201,7 @@ export function buildNavigationGraph({
   };
 
   /** Join a door to the pavement, splitting that pavement edge where it lands. */
-  const connectToPavement = (point, radius) => {
-    const nearest = nearestPavementPoint(point);
-    if (!nearest || nearest.distance > radius) return null;
+  const connectToPavement = (nearest) => {
     const a = nodeList[nearest.edge.a];
     const b = nodeList[nearest.edge.b];
     let pavementNode;
@@ -212,7 +225,6 @@ export function buildNavigationGraph({
         layer: 'sidewalk',
         route: nearest.edge.route,
       });
-      sidewalkNodes.add(pavementNode.id);
     }
     return { node: pavementNode, distance: nearest.distance };
   };
@@ -224,11 +236,17 @@ export function buildNavigationGraph({
     const entrance = venue.entrance;
     if (!entrance) return { id: venue.id, connected: false, reason: 'no entrance' };
     const door = nodeAt(entrance.x, entrance.z);
-    const landing = connectToPavement(entrance, connectorRadius);
-    if (!landing) {
+    const landings = pavementLandings(entrance, connectorRadius);
+    if (!landings.length) {
       return { id: venue.id, connected: false, reason: 'no pavement within reach', distance: null, node: door.id };
     }
-    if (landing.node.id !== door.id) {
+    let connectors = 0;
+    landings.forEach((candidate) => {
+      // Recompute per route: splitting one pavement shifts the index of every edge
+      // after it, so a landing found before the split can no longer be trusted.
+      const fresh = nearestOnRoute(entrance, candidate.edge.route);
+      const landing = fresh ? connectToPavement(fresh) : null;
+      if (!landing || landing.node.id === door.id) return;
       edges.push({
         a: door.id,
         b: landing.node.id,
@@ -236,8 +254,16 @@ export function buildNavigationGraph({
         layer: 'venue',
         route: `${venue.id}:entrance`,
       });
-    }
-    return { id: venue.id, connected: true, distance: Math.round(landing.distance * 100) / 100, node: door.id };
+      connectors += 1;
+    });
+    return {
+      id: venue.id,
+      connected: true,
+      distance: Math.round(landings[0].distance * 100) / 100,
+      pavements: landings.length,
+      connectors,
+      node: door.id,
+    };
   });
 
   const list = nodeList;
