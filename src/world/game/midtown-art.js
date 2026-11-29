@@ -448,15 +448,12 @@ export function buildShopfrontBatch(buildings = []) {
     front.translate(building.x, 2.25, building.z + building.d / 2 + 0.03);
     geometries.push(front);
     const back = mapPlaneToTile(new THREE.PlaneGeometry(width, 3.7), rect);
+    // The rear frontage is the same tile turned by π and left with the front's
+    // UVs: the turn itself un-mirrors the map for a viewer behind the block.
+    // Flipping U on top of the turn (the earlier attempt at this) mirrored the
+    // shop name a second time, which is the reversed lettering the alleys and
+    // the far side of Studio Row used to show.
     back.rotateY(Math.PI);
-    // A plane turned to face the other way samples its map mirrored, which is
-    // what turned every shop name on the far side of a block into reversed
-    // lettering. Flip U inside the atlas tile so the rear frontage reads too.
-    const backUv = back.attributes.uv;
-    for (let i = 0; i < backUv.count; i += 1) {
-      backUv.setX(i, rect.u0 + rect.u1 - backUv.getX(i));
-    }
-    backUv.needsUpdate = true;
     back.translate(building.x, 2.25, building.z - building.d / 2 - 0.03);
     geometries.push(back);
   });
@@ -570,26 +567,24 @@ export function createSignStudio({ atlases = 2, cols = 4, rows = 16, tileW = 512
     const mesh = new THREE.Mesh(geometry, pool.material);
     mesh.userData.signOrigin = origin;
 
-    // Sign atlases are double-sided so a board on either face of a block reads.
-    // The back of a plane samples the map mirrored, which turned storefront
-    // lettering into reversed text whenever the player looked from inside the
-    // arcade. The back face is a second plane with U flipped inside the same
-    // atlas tile, so it bakes into the same merged mesh: two triangles, no
-    // extra draw call, and the lettering reads correctly from both sides.
-    // A rotated board (any sign turned to face away from the default +z) shows
-    // the rear plane's lettering mirrored, so a board with a physical back — a
-    // rooftop billboard — asks for `back: false` and supplies its own panel.
+    // A sign is two planes sharing the atlas: the front, and a rear face that
+    // carries the same artwork for the other side of the block. The rear is the
+    // front geometry turned by π, so its UVs are the front's, unchanged.
+    //
+    // That is the whole fix for the reversed lettering: a π turn maps the
+    // plane's +x onto -x, which is exactly the un-mirror a viewer on the far
+    // side needs, because a plane seen from behind otherwise samples its map
+    // reversed. Flipping U as well mirrored it a second time, so every rear
+    // face read backwards — the retail fascia rows seen from Studio Row, every
+    // blade sign walked past, and the rooftop billboards from the south. The
+    // board's own facing was never the cause: turning the board turns the
+    // viewer with it, so a rotation cannot change which way its lettering runs.
+    // A board with a physical back — a rooftop billboard — still asks for
+    // `back: false` and supplies its own metal panel.
     const pair = new THREE.Group();
     pair.add(mesh);
     if (back) {
-      const backGeometry = new THREE.PlaneGeometry(width, height);
-      const backUv = uv.clone();
-      for (let i = 0; i < backUv.count; i += 1) {
-        // The rear face is the mirror of the front, so it flips when the front
-        // does not (and stays put when it does).
-        backUv.setX(i, flipU ? backUv.getX(i) : rect.u0 + rect.u1 - backUv.getX(i));
-      }
-      backGeometry.setAttribute('uv', backUv);
+      const backGeometry = geometry.clone();
       backGeometry.rotateY(Math.PI);
       backGeometry.translate(0, 0, -0.02);
       const backMesh = new THREE.Mesh(backGeometry, pool.material);

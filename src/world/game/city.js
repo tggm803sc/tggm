@@ -775,10 +775,11 @@ function storefrontBand(building, palette, side, { signs, units = [], axis = 'z'
         background: '#0a0d12',
       };
       const tagline = unit.tagline || 'MIDTOWN · MERIDIAN';
-      // Defect D-1 (contained): rotating this board inside the band builder
-      // changed the render (draw calls 486 -> 506) but the lettering still read
-      // reversed, so the cause is not facing. Evidence is in artifacts/qa;
-      // re-entry is scheduled with a UV/matrix dump of the band.
+      // Defect D-1 (fixed in `board()`): this band is built on local +z and the
+      // south frontage turns the whole group by π, so Studio Row was reading the
+      // board's rear plane. Rotating the board never helped because the rear
+      // plane's own UVs were mirrored a second time on top of its π turn; the
+      // rear now shares the front's tile, so both frontages read.
       const fascia = signs.board(unit.name, tagline, { ...fasciaStyle, origin: 'retail-fascia' });
       fascia.position.set(cx, 4.92, 0.62);
       group.add(fascia);

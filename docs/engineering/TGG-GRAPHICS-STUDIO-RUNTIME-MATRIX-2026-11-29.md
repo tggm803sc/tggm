@@ -77,7 +77,8 @@ code that is committed with this document.
 | Roof captures at `pc-high` (visual inspection) | `artifacts/rooftops/roof-east-tower-pc.png`, `east-tower-roof.png`, `neon-room-roof.png`, `crown-heights-roof.png` — captured with `debugObserve`. East Tower (31 m) shows condensers with fan plates, vent stacks, duct runs, a leg-mounted water tank, a mast and the billboard standing clear beyond the north wall at 40 m. The Neon Room (15 m) roof shows the same vocabulary at roof height; Crown Heights (44 m) reads plant at skyline distance. Plant is legible and sits inside the parapet on every capture; none of it touches a billboard. |
 | Roof captures at `mobile-low` (visual inspection) | `artifacts/rooftops/roof-current-mobile.png`, `roof-harborline-mobile.png` — the mobile budget as pixels. The Current's roof carries one condenser and one vent stack on an otherwise bare deck; Harborline shows the same pair, one at each end of the roof. Budgeted density is visibly lower than `pc-high`, not just numerically lower. Both sit inside the parapet. |
 | Billboard facing | The four boards sit on the north walls of the landmark roofs, and the gateway (z = −82) and free-roam spawn (0, −114, heading 0) are north of them, so the readable face points at the approach. Confirmed in captures: `board-approach-fixed.png` and `board-front-close.png` read `EAST END · OFFICES · RETAIL · NIGHT` from the gateway side. |
-| Billboard back | `board-back-close-fixed.png`: from the south the board is a plain dark panel — no mirrored lettering. Roof boards are now built one-sided (`back: false`) with a metal backing panel; the two-plane back face mirrored whenever a board was rotated 180°. |
+| Billboard back | `board-back-close-fixed.png`: from the south the board is a plain dark panel — no mirrored lettering. Roof boards are one-sided (`back: false`) with a metal backing panel, which is correct for a roof sign, but it was containment rather than a cure: the mirroring came from the rear plane's own UVs, not from the board's facing (see the street row below). |
+| Sign rear face from the street (before/after) | The rear face of the `NIGHT OWL NOODLES` blade at (25.54, 6.05, −85.25), captured from `debugObserve` at (29.6, 5.9, −85.6). Before: `street-blade-rear-before.png`, lettering reversed (`ИOꟼꟼON ꟼWO ꟻꓓIN`). After: `street-blade-rear-after.png`, `OWL NOODLES` reading left to right, and `street-blade-rear-wide.png` from the pavement at (32.5, 6.8, −89.5). Both captures are the rear plane: `board()` pushes the rear mesh first, so the even quads `debugSignBoxes` reports are rears. `debugSignBoxes` reports each quad's centre, size and winding normal, which is how the pose was aimed at a specific face instead of a batch bounding box. |
 | Rooftop batching | No rooftop material appears in the scene's top material buckets (`b98a4a` 74, `brushed trim` 25, `1c2026` 17 are all pre-existing); the 397 planned meshes draw from the district's batched props |
 | Render cost (cloud browser) | 867 draw calls, 516,897 triangles, 46 textures, 40 programs at `pc-high`; `mobile` 718 calls, 250,682 triangles. Both are snapshots at the QA teleport, not a budget |
 
@@ -115,14 +116,15 @@ The build's world chunk moved from 1,288.83 kB to 1,288.46 kB (gzip 412.58 →
 
 | Id | Severity | Status | Owner | Next action |
 | --- | --- | --- | --- | --- |
-| D-1 reversed retail fascia | minor visual | contained | city/facade batch | Leave contained. Do not repeat orientation/UV experiments without a materially new hypothesis and before/after captures. |
+| D-1 reversed retail fascia | minor visual | fixed in this checkpoint | city/signs | The row was the board's rear plane: it flipped its own tile U on top of the π turn that already un-mirrors it. Rotating the board could never have helped, because the face and the observer turn together. `board()` now clones the front geometry for the rear, so every board reads on both faces; proven from the street on a projecting blade (`street-blade-rear-before/after.png`). |
 | Authored character loading regression (8 s deadline cancelled real loads) | critical | recovered (`ea6e111`) | cast | Re-checked this checkpoint: 8/8 outfits, ready, no rejections. |
 | Debug read `getCurrentLevel()` under a pinned level | major (misleading QA) | fixed (`04c1679`) | cast/population | Certified both directions in the browser (§3). |
 | `sceneName` reported the mission, not the scene | minor (misleading QA) | fixed in this checkpoint | session | Browser read returns `"district"`. |
 | Mobile cap under population pressure | unknown | open, low | population | Unit test covers 13 candidates against a cap of 8; the browser has only had 8 residents. Needs a scenario with more residents than the cap. |
 | Proxy LOD appearance never inspected as pixels | minor visual | open, low | cast | Capture a tier-1 frame before changing proxy art. |
 | Rooftop plant never inspected as pixels | minor visual | fixed in this checkpoint | city | Three captures inspected; plant reads as plant and clears the parapet and billboards. |
-| Rooftop billboard read from the south showed mirrored text | minor visual | fixed in this checkpoint | city/signs | Facing was correct (gateway/north approach); the defect was the mirrored rear plane of a rotated two-sided board. Roof boards are one-sided with a metal back, verified from both sides in captures. |
+| Rooftop billboard read from the south showed mirrored text | minor visual | fixed | city/signs | Facing was correct (gateway/north approach). Cause corrected: the rear plane mirrored its own tile with an extra U flip, so it read reversed from any side that could see it, at any board rotation. Fixed once in `board()` (`back: false` still applies to roof boards, which carry a metal panel). Street before/after evidence below. |
+| Arcade bay blade from `street-kit.board({ doubleSided: true })` | minor visual | open, contained | street/2026 | `street-2026.js` (`blade`, line 454) draws one projecting bay blade with a `DoubleSide` atlas material. A double-sided plane samples its map mirrored from behind, so that single blade's reverse should read reversed; it was not captured in this batch, because the fix here covers `midtown-art.board()` and its shopfront batch. It is a different producer and a `Mesh`, not a face pair. Next action: give it a rear plane the same way, or stop asking for `doubleSided` where no rear is shown. |
 | No unified navigation graph | architectural | planned | world | Next wave: connect sidewalk, venue, and traffic routes over district data. |
 
 No defect monopolises this batch. D-1 stays contained by policy.
@@ -133,19 +135,24 @@ No defect monopolises this batch. D-1 stays contained by policy.
 | --- | --- | --- |
 | Focused suites (glob includes `pedestrian-rig`) | `node --test test/pedestrian-*.test.js test/population.test.js test/world-district-events.test.js` | **39/39 pass** (0.24 s) |
 | Rooftop plan | `node --test test/rooftop.test.js` | **9/9 pass** (0.19 s) — budget identity, billboard clearance added |
-| Full suite | `npm test` | **1,444 passed, 0 failed** (157.1 s) |
-| Build | `npm run build` | exit 0 (5.97 s) |
-| World chunk | `dist/assets/main-DX8x8RWx.js` | 1,292.54 kB (gzip 414.25 kB) |
-| Browser | cloud browser, `world.html#debug`, local Vite | cast ready, routes advancing, LOD both directions, `sceneName: "district"`, rooftop layer 187 units at `pc-high` (`profile: "pc"`) and 14 at `mobile-low` (`profile: "mobile"`); three roof captures inspected |
+| Sign reading | `node --test test/sign-reading.test.js` | **4/4 pass** — front and rear readable, rear readable at 0/±π/2/π, `back: false` yields one face, shopfront batch reads on both frontages |
+| Full suite | `npm test` | **1,448 passed, 0 failed** (exit 0) |
+| Build | `npm run build` | exit 0 (6.38 s) |
+| World chunk | `dist/assets/main-B6911jF2.js` | 1,293.33 kB (gzip 414.58 kB) |
+| Browser | cloud browser, `world.html#debug`, local Vite | cast ready, routes advancing, LOD both directions, `sceneName: "district"`, rooftop layer 187 units at `pc-high` (`profile: "pc"`) and 14 at `mobile-low` (`profile: "mobile"`); three roof captures inspected; blade rear captured before and after the `board()` fix from the street |
 
 Files in this checkpoint: new `src/world/game/rooftop-kit.js` and
 `test/rooftop.test.js`; touched `src/world/game/city.js` (rooftop layer added,
 inline per-building rooftop boxes removed, `roofBillboardBox` exported from the
-placement constants, one-sided billboards with metal backs),
+placement constants, one-sided billboards with metal backs, D-1 comment corrected),
 `src/world/game/midtown-art.js` (`board()` takes `back: false` for a solid-backed
-sign) and `src/world/game/session.js` (`debugState().rooftops` with its budget,
-material colours in `debugRenderAudit`, `debugObserve`). The
-roof captures live under `artifacts/rooftops/`, which is git-ignored, so they are
+sign, and its rear face now reuses the front geometry instead of flipping its own
+tile U; the shopfront batch's rear plane got the same correction) and
+`src/world/game/session.js` (`debugState().rooftops` with its budget, material
+colours in `debugRenderAudit`, `debugObserve`, `debugSignBoxes` reporting every
+sign quad with its facing). New `test/sign-reading.test.js` projects the real
+boards' corners through a camera on each face's visible side. The roof and street
+captures live under `artifacts/rooftops/`, which is git-ignored, so they are
 evidence for this batch rather than committed assets.
 
 Correction: the earlier revision of this table said the focused command covered

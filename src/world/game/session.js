@@ -5825,6 +5825,62 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       };
       return { target: sample(match), reference: sample(reference) };
     },
+    /**
+     * QA hook: every sign quad in world space, with the side it faces.
+     *
+     * Sign batches are merged into world coordinates, so a batch's bounding box
+     * spans the whole block and cannot aim a camera. Each board is four-vertex
+     * planes in that stream, so this reads them back as quads: where the face is,
+     * how big it is, and which way its winding points. That is enough to stand a
+     * capture in front of a specific sign — and to prove a rear face is the one
+     * being looked at.
+     */
+    debugSignBoxes({ match = 'sign-batch', origin = null, limit = 400 } = {}) {
+      if (!sceneInfo?.root) return [];
+      const round = (value) => Math.round(value * 100) / 100;
+      const out = [];
+      sceneInfo.root.traverse((node) => {
+        if (!node.isMesh || !node.geometry || !(node.name || '').includes(match)) return;
+        if (origin && !node.name.includes(origin)) return;
+        const pos = node.geometry.attributes.position;
+        const index = node.geometry.index;
+        const a = new THREE.Vector3();
+        const b = new THREE.Vector3();
+        const c = new THREE.Vector3();
+        const point = (i) => new THREE.Vector3().fromBufferAttribute(pos, i).applyMatrix4(node.matrixWorld);
+        for (let start = 0; start + 4 <= pos.count && out.length < limit; start += 4) {
+          const corners = [point(start), point(start + 1), point(start + 2), point(start + 3)];
+          const center = corners.reduce((sum, corner) => sum.add(corner), new THREE.Vector3()).divideScalar(4);
+          // The visible side is the winding's side; read a triangle from the index
+          // buffer because PlaneGeometry does not wind 0,1,2 as front-facing.
+          let tri = [start, start + 1, start + 2];
+          if (index) {
+            for (let i = 0; i < index.count; i += 3) {
+              const found = [index.getX(i), index.getX(i + 1), index.getX(i + 2)];
+              if (found.every((corner) => corner >= start && corner < start + 4)) {
+                tri = found;
+                break;
+              }
+            }
+          }
+          a.copy(point(tri[0]));
+          b.copy(point(tri[1]));
+          c.copy(point(tri[2]));
+          const normal = b.sub(a).cross(c.sub(a)).normalize();
+          const across = corners[1].distanceTo(corners[0]);
+          const down = corners[0].distanceTo(corners[2]);
+          out.push({
+            name: node.name,
+            quad: start / 4,
+            center: { x: round(center.x), y: round(center.y), z: round(center.z) },
+            normal: { x: round(normal.x), y: round(normal.y), z: round(normal.z) },
+            across: round(across),
+            down: round(down),
+          });
+        }
+      });
+      return out;
+    },
     /** QA hook: read the interior colliders that can stop the player. */
     get debugColliders() {
       return (sceneInfo?.colliders || []).map((box) => ({ ...box }));
