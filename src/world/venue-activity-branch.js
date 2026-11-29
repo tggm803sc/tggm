@@ -48,9 +48,7 @@ export async function runVenueActivityBranch({
     hud.showToast(`${venue.activity.prompt} is done today. Back tomorrow.`, 3);
     return { status: 'no-pay' };
   }
-  // The chosen direction is part of the outcome, not decoration: the studio
-  // scores its take from it.
-  commit(result, plan.action, Boolean(choice), choice);
+  commit(result, plan.action, Boolean(choice));
   if (choice) {
     hud.showToast(`Choice: ${options.find((option) => option.id === choice)?.label || choice}.`, 3);
   }

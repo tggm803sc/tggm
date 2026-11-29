@@ -579,7 +579,9 @@ export function applyCareerRewards(save, { cash = 0, reputation = 0, xp = 0, car
       xp: nextXp,
     },
     progress: { ...save.progress, level: levelForXp(nextXp).level, xp: nextXp },
-    world: { ...(save.world || {}), career },
+    // A reward that does not mention the career must not erase it: the block
+    // (XP, history, rank) survives unless the caller replaces it outright.
+    world: { ...(save.world || {}), career: career ?? save.world?.career },
     modified: at,
   };
 }

@@ -135,38 +135,40 @@ test('clearing the slot returns the room to the desk', () => {
   assert.equal(studioBookingPrompt(cleared, { day: 3, hour: 22 }).action, 'book');
 });
 
-test('the console pays the booked rate once, and the direction scores the take', () => {
+test('a take pays the booked rate once and closes the slot', () => {
   const booked = bookStudioRoom(baseSave(), { optionId: 'studio-two-hours', day: 3, hour: 22, at: 9000 });
+  const take = scoreTake({ beatId: 'boom-bap', mixId: 'ride', hits: Array.from({ length: 12 }, () => ({ delta: 4 })) });
   const table = { state: readVenueState(booked.save, 'studio-808'), cash: 140, reputation: 3, xp: 90, line: 'One take.' };
 
-  const clean = applyBookedRate(table, { day: 3, hour: 23, choiceId: 'voice' });
-  assert.equal(clean.cash, 140 + STUDIO_BOOKING_OPTIONS[0].bonus.cash);
-  assert.equal(clean.reputation, 3 + STUDIO_BOOKING_OPTIONS[0].bonus.reputation);
-  assert.equal(clean.xp, 90 + STUDIO_BOOKING_OPTIONS[0].bonus.xp);
+  const clean = applyBookedRate(table, { day: 3, hour: 23, take });
+  assert.equal(clean.cash, 140 + Math.round(STUDIO_BOOKING_OPTIONS[0].bonus.cash * take.payMultiplier));
+  assert.equal(clean.reputation, 3 + Math.max(1, Math.round(STUDIO_BOOKING_OPTIONS[0].bonus.reputation * take.payMultiplier)));
+  assert.equal(clean.xp, 90 + Math.round(STUDIO_BOOKING_OPTIONS[0].bonus.xp * take.payMultiplier));
   assert.equal(clean.state.booking.status, 'played');
   assert.equal(clean.state.sessions, 1);
   assert.equal(clean.bookedRate.quality, 3);
-  assert.equal(clean.bookedRate.qualityLabel, 'Clean take');
-  assert.match(clean.line, /\$150 on the take/);
+  assert.equal(clean.bookedRate.qualityLabel, 'Mastered');
+  assert.match(clean.line, /pays \$[0-9]+ on the take/);
 
   // The slot is closed: a second cut the same night pays the plain table.
-  const again = applyBookedRate({ ...table, state: clean.state }, { day: 3, hour: 23, choiceId: 'voice' });
+  const again = applyBookedRate({ ...table, state: clean.state }, { day: 3, hour: 23, take });
   assert.equal(again.bookedRate, undefined);
   assert.equal(again.cash, 140);
 });
 
-test('a take with no decision pays less than a clean one', () => {
+test('settling a booked room without a take pays no booked rate', () => {
+  // The old dialogue-scored path is gone: the rate is earned by the lane, and a
+  // session that never cut one settles at the venue table alone.
   const night = bookStudioRoom(baseSave(), { optionId: 'studio-night', day: 3, hour: 23 });
-  const state = readVenueState(night.save, 'studio-808');
-  const base = { state, cash: 0, reputation: 0, xp: 0, line: '' };
-  const rough = applyBookedRate(base, { day: 3, hour: 23 });
-  const solid = applyBookedRate(base, { day: 3, hour: 23, choiceId: 'kick' });
-  const clean = applyBookedRate(base, { day: 3, hour: 23, choiceId: 'voice' });
-  assert.ok(clean.bookedRate.cash > solid.bookedRate.cash);
-  assert.ok(solid.bookedRate.cash > rough.bookedRate.cash);
-  assert.equal(clean.bookedRate.cash, STUDIO_BOOKING_OPTIONS[1].bonus.cash);
-  assert.equal(rough.bookedRate.qualityLabel, 'Rough take');
-  assert.ok(rough.bookedRate.reputation >= 1);
+  const table = { state: readVenueState(night.save, 'studio-808'), cash: 140, reputation: 6, xp: 90, line: '' };
+  const bare = applyBookedRate(table, { day: 3, hour: 23 });
+  assert.equal(bare.bookedRate, undefined);
+  assert.equal(bare.cash, 140);
+  assert.equal(bare.state.booking.status, 'booked');
+  // Even the old `choiceId` argument cannot resurrect it.
+  const legacyArg = applyBookedRate(table, { day: 3, hour: 23, choiceId: 'voice' });
+  assert.equal(legacyArg.bookedRate, undefined);
+  assert.equal(legacyArg.cash, 140);
 });
 
 test('the desk and the phone board tell one booking story', () => {
@@ -184,7 +186,11 @@ test('the desk and the phone board tell one booking story', () => {
 
   const playedState = applyBookedRate(
     { state: readVenueState(booked.save, 'studio-808'), cash: 0, reputation: 0, xp: 0, line: '' },
-    { day: 3, hour: 23, choiceId: 'voice' },
+    {
+      day: 3,
+      hour: 23,
+      take: scoreTake({ beatId: 'boom-bap', mixId: 'ride', hits: Array.from({ length: 12 }, () => ({ delta: 2 })) }),
+    },
   ).state;
   const playedSave = {
     ...booked.save,
@@ -223,12 +229,13 @@ test('a booking written before the lifecycle is read as booked and settles once'
   assert.equal(read.played, false);
   assert.equal(studioBookingPrompt(legacy, { day: 3, hour: 22 }).action, 'booked');
 
+  const legacyTake = scoreTake({ beatId: 'boom-bap', mixId: 'ride', hits: Array.from({ length: 12 }, () => ({ delta: 3 })) });
   const table = { state: readVenueState(legacy, 'studio-808'), cash: 340, reputation: 6, xp: 90, line: '' };
-  const settled = applyBookedRate(table, { day: 3, hour: 23, choiceId: 'voice' });
+  const settled = applyBookedRate(table, { day: 3, hour: 23, take: legacyTake });
   assert.equal(settled.state.booking.status, 'played');
-  assert.equal(settled.bookedRate.cash, 150);
+  assert.equal(settled.bookedRate.cash, Math.round(STUDIO_BOOKING_OPTIONS[0].bonus.cash * legacyTake.payMultiplier));
 
-  const again = applyBookedRate({ ...table, state: settled.state }, { day: 3, hour: 23, choiceId: 'voice' });
+  const again = applyBookedRate({ ...table, state: settled.state }, { day: 3, hour: 23, take: legacyTake });
   assert.equal(again.bookedRate, undefined);
   assert.equal(again.cash, 340);
 });
@@ -244,10 +251,12 @@ test('a scored take sets the booked rate through the same settlement', () => {
   assert.equal(paid.bookedRate.qualityLabel, 'Mastered');
   assert.equal(paid.state.booking.record.take.grade, 'S');
   assert.equal(paid.state.booking.record.take.percent, 100);
-  // The dialogue fallback is untouched for saves that never cut a take.
+  // A room that never cut a take earns nothing extra — the dead dialogue path
+  // must not quietly pay a booked rate.
   const fallback = applyBookedRate(
     { state: readVenueState(bookStudioRoom(baseSave(), { optionId: 'studio-two-hours', day: 3, hour: 22 }).save, 'studio-808'), cash: 340, reputation: 6, xp: 90, line: '' },
     { day: 3, hour: 23, choiceId: 'voice' },
   );
-  assert.equal(fallback.bookedRate.cash, STUDIO_BOOKING_OPTIONS[0].bonus.cash);
+  assert.equal(fallback.bookedRate, undefined);
+  assert.equal(fallback.cash, 340);
 });

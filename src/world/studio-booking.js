@@ -19,17 +19,6 @@ import { applyCareerRewards, awardCareerXp, readCareer } from './careers.js';
 
 export const STUDIO_BOOKING_VENUE = 'studio-808';
 
-/**
- * The directions the console offers. The studio activity script asks this same
- * question; the id the player picks scores the take, so the choice decides the
- * booked payout rather than only colouring the dialogue.
- */
-export const STUDIO_PRODUCTION_CHOICES = [
-  { id: 'kick', label: 'Start with the kick', quality: 2, line: 'The kick holds the low end and the take stands up on its own.' },
-  { id: 'voice', label: 'Start with the voice', quality: 3, line: 'The voice leads and the room stays out of its way.' },
-  { id: 'room', label: 'Record the room first', quality: 2, line: 'The room bleeds into every bar, on purpose.' },
-];
-
 /** The two ways the desk sells a room, and what the take pays on top of the table. */
 export const STUDIO_BOOKING_OPTIONS = [
   {
@@ -217,54 +206,42 @@ export function bookStudioRoom(save, { optionId, day = 1, hour = 22, at = Date.n
  * Pay the booked rate on a finished session.
  *
  * Takes the venue table's own result and returns it with the booked bonus folded
- * in, the slot marked `played` and a quality label on the record. The venue
- * state travels with the result, so the caller's existing save path persists the
- * closed slot — no second write. A missing decision still pays something, just
- * less: the take is rough, not free.
+ * in, the slot marked `played` and the take on the record. The venue state
+ * travels with the result, so the caller's existing save path persists the
+ * closed slot — no second write. No take means no bonus: the rate is paid for
+ * work in the room, not for walking into it.
  */
-export function applyBookedRate(result, { day = null, hour = null, choiceId = null, take = null } = {}) {
+export function applyBookedRate(result, { day = null, hour = null, take = null } = {}) {
   const booking = result?.state?.booking;
-  if (!booking || booking.status === 'played') return result;
+  if (!take || !booking || booking.status === 'played') return result;
   if (day != null && booking.day !== day) return result;
   const option = studioBookingOption(booking.optionId);
   if (!option) return result;
 
-  // A played take scores the rate: grade and mix come from the lane, and the
-  // console's dialogue choice is only the fallback for an old save.
-  const production = STUDIO_PRODUCTION_CHOICES.find((choice) => choice.id === choiceId) || null;
-  const scale = take ? Math.max(0.3, Math.min(1.35, Number(take.payMultiplier) || 0.6)) : production ? (production.quality >= 3 ? 1 : 0.75) : 0.6;
+  const scale = Math.max(0.3, Math.min(1.35, Number(take.payMultiplier) || 0.3));
   const cash = Math.round(option.bonus.cash * scale);
   const reputation = Math.max(1, Math.round(option.bonus.reputation * scale));
   const xp = Math.round(option.bonus.xp * scale);
-  const quality = take?.quality ?? production?.quality ?? 1;
-  const qualityLabel = take?.gradeLabel || (quality >= 3 ? 'Clean take' : quality === 2 ? 'Solid take' : 'Rough take');
+  const takeRecord = {
+    grade: take.grade,
+    percent: take.percent,
+    accuracy: take.accuracy,
+    beatLabel: take.beatLabel,
+    mixLabel: take.mixLabel,
+  };
   const record = {
     day: booking.day,
     hour: hour ?? null,
     optionId: option.id,
     label: option.label,
     hours: booking.hours,
-    choiceId: choiceId || null,
-    quality,
-    qualityLabel,
+    quality: take.quality,
+    qualityLabel: take.gradeLabel,
     cash,
     reputation,
     xp,
-    line: take?.lines?.join(' ') || production?.line || 'Nothing was decided, so the take stays rough.',
-    take: take
-      ? {
-          grade: take.grade,
-          percent: take.percent,
-          beatLabel: take.beatLabel,
-          mixLabel: take.mixLabel,
-          perfect: take.perfect,
-          good: take.good,
-          late: take.late,
-          miss: take.miss,
-          bestStreak: take.bestStreak,
-          accuracy: take.accuracy,
-        }
-      : null,
+    line: take.lines.join(' '),
+    take: takeRecord,
     at: Date.now(),
   };
 
@@ -276,11 +253,19 @@ export function applyBookedRate(result, { day = null, hour = null, choiceId = nu
     line: `${result.line} ${record.line} The booked room pays $${cash} on the take.`,
     state: {
       ...result.state,
-      booking: { ...booking, status: 'played', playedAt: record.at, playedHour: hour ?? null, quality, qualityLabel, record },
+      booking: {
+        ...booking,
+        status: 'played',
+        playedAt: record.at,
+        playedHour: hour ?? null,
+        quality: take.quality,
+        qualityLabel: take.gradeLabel,
+        record,
+      },
       sessions: (result.state.sessions || 0) + 1,
       lastSession: record,
     },
-    bookedRate: { record, cash, reputation, xp, quality, qualityLabel, label: option.label, take: take || null },
+    bookedRate: { record, cash, reputation, xp, quality: take.quality, qualityLabel: take.gradeLabel, label: option.label, take },
   };
 }
 

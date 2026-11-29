@@ -38,7 +38,7 @@ export function readLabelDeal(save) {
   const status = STATUSES.has(raw.status) ? raw.status : 'none';
   return {
     status,
-    offer: status === 'offer' ? raw.offer || null : raw.offer && status === 'signed' ? raw.offer : null,
+    offer: raw.offer || null,
     deal: raw.deal || null,
     history: Array.isArray(raw.history) ? raw.history.slice(-6) : [],
   };
@@ -119,7 +119,6 @@ export function signLabelDeal(save, { at = Date.now() } = {}) {
     signedDay: label.offer?.day ?? null,
     signedAt: at,
     take: label.offer?.take || null,
-    royalty: 45,
   };
   const state = readVenueState(save, 'studio-808');
   let next = withLabel(

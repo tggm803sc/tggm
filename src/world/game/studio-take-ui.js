@@ -15,10 +15,9 @@ import { RECORDING_BEATS, RECORDING_MIXES, TAKE_HITS, judgeHit, scoreTake } from
 const LEAD_IN_MS = 1500;
 const TAIL_MS = 900;
 
-export function mountStudioTake({ root, audio = null, onClose = null } = {}) {
+export function mountStudioTake({ root, audio = null } = {}) {
   return new Promise((resolve) => {
     const overlay = h('div', { class: 'w-overlay w-take', role: 'dialog', 'aria-label': 'Studio 808 recording session' });
-    const body = h('div', { class: 'w-take-body' });
     const kicker = h('span', { class: 'w-kicker', text: 'STUDIO 808 · CONTROL ROOM · ROOM ONE' });
     const heading = h('h2', { class: 'w-take-heading', text: 'Cut the room' });
     const closeBtn = h('button', {
@@ -29,7 +28,14 @@ export function mountStudioTake({ root, audio = null, onClose = null } = {}) {
       onclick: () => finish(null),
     });
     const stageHost = h('div', { class: 'w-take-stage' });
-    overlay.append(h('div', { class: 'w-take-modal' }, h('div', { class: 'w-take-head' }, h('div', {}, kicker, heading), closeBtn), body));
+    overlay.append(
+      h(
+        'div',
+        { class: 'w-take-modal' },
+        h('div', { class: 'w-take-head' }, h('div', {}, kicker, heading), closeBtn),
+        stageHost,
+      ),
+    );
 
     const state = { beatId: RECORDING_BEATS[1].id, mixId: RECORDING_MIXES[2].id, hits: [], startedAt: 0, raf: 0, done: false };
 
@@ -84,11 +90,11 @@ export function mountStudioTake({ root, audio = null, onClose = null } = {}) {
     function takeStage() {
       heading.textContent = 'Hold the pass';
       const beat = RECORDING_BEATS.find((entry) => entry.id === state.beatId) || RECORDING_BEATS[1];
+      state.beat = beat;
       const stepMs = 30000 / beat.bpm;
       const startAt = performance.now() + LEAD_IN_MS;
       const endAt = startAt + stepMs * TAKE_HITS + TAIL_MS;
       state.hits = [];
-      state.startedAt = startAt;
 
       const lane = h('div', { class: 'w-take-lane' });
       // The lane's clock is the player's clock: expose the grid so a QA pass (or
@@ -162,7 +168,7 @@ export function mountStudioTake({ root, audio = null, onClose = null } = {}) {
         const now = performance.now();
         const elapsed = now - startAt;
         const ratio = Math.max(0, Math.min(1, elapsed / (endAt - startAt)));
-        playhead.style.left = `${Math.min(1, Math.max(0, (now - state.startedAt + LEAD_IN_MS - LEAD_IN_MS) / (stepMs * TAKE_HITS))) * 100}%`;
+        playhead.style.left = `${Math.max(0, Math.min(1, elapsed / (stepMs * TAKE_HITS))) * 100}%`;
         progressFill.style.width = `${ratio * 100}%`;
         // A marker that has gone past its window is a miss; the lane resolves
         // itself even if the player never touches the pad.
@@ -196,7 +202,7 @@ export function mountStudioTake({ root, audio = null, onClose = null } = {}) {
 
       function finishPass() {
         clearStage();
-        mixStage(beat);
+        mixStage();
       }
 
       state.raf = requestAnimationFrame(tick);
@@ -214,7 +220,7 @@ export function mountStudioTake({ root, audio = null, onClose = null } = {}) {
     }
 
     // ------------------------------------------------------------- stage 3 --
-    function mixStage(beat) {
+    function mixStage() {
       heading.textContent = 'Finish the record';
       const cards = h('div', { class: 'w-take-cards' });
       RECORDING_MIXES.forEach((mix) => {
@@ -238,7 +244,7 @@ export function mountStudioTake({ root, audio = null, onClose = null } = {}) {
         type: 'button',
         class: 'w-btn primary',
         text: 'Print the mix ▸',
-        onclick: () => resultStage(beat),
+        onclick: () => resultStage(),
       });
       setStage(
         h(
@@ -252,10 +258,9 @@ export function mountStudioTake({ root, audio = null, onClose = null } = {}) {
     }
 
     // ------------------------------------------------------------- result ---
-    function resultStage(beat) {
+    function resultStage() {
       heading.textContent = 'The take';
-      const score = scoreTake({ beatId: beat.id, mixId: state.mixId, hits: state.hits });
-      state.score = score;
+      const score = scoreTake({ beatId: state.beat.id, mixId: state.mixId, hits: state.hits });
       const stats = h(
         'div',
         { class: 'w-take-stats' },
@@ -290,11 +295,9 @@ export function mountStudioTake({ root, audio = null, onClose = null } = {}) {
       clearStage();
       if (state.keyHandler) window.removeEventListener('keydown', state.keyHandler, true);
       overlay.remove();
-      onClose?.({ score });
       resolve(score);
     }
 
-    body.appendChild(stageHost);
     root.appendChild(overlay);
     beatStage();
   });

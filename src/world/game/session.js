@@ -1201,13 +1201,13 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     hud.showToast(`Left ${venue.name}.`, 2.4);
   }
 
-  function commitVenueOutcome(venueId, result, action = null, success = true, choiceId = null, take = null) {
+  function commitVenueOutcome(venueId, result, action = null, success = true, take = null) {
     if (!result) return;
     // A take cut in a room the player paid for pays the booked rate. The bonus,
     // the quality of the take and the closed slot all travel inside the venue
     // state, so the save path below persists one result, once.
     if (venueId === STUDIO_BOOKING_VENUE && action === 'session') {
-      result = applyBookedRate(result, { day: cityDay, hour: cityHour, choiceId, take });
+      result = applyBookedRate(result, { day: cityDay, hour: cityHour, take });
     }
     const venue = venueById(venueId);
     const updated = callbacks.onVenue?.({
@@ -1373,7 +1373,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       hud.showToast('The take is already on the sheet tonight. The desk opens again tomorrow.', 4);
       return;
     }
-    commitVenueOutcome(venue.id, result, 'session', true, null, take);
+    commitVenueOutcome(venue.id, result, 'session', true, take);
   }
 
   /** The Northside meeting: hear the offer, sign it or keep the masters. */
@@ -1465,7 +1465,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       openSequencer,
       isLive: () => stillLive(activeRun, activeScene),
       pay: () => payVenueActivity(venue.id, state, cityDay, cityHour),
-      commit: (result, action, success, choice) => commitVenueOutcome(venue.id, result, action, success, choice),
+      commit: (result, action, success) => commitVenueOutcome(venue.id, result, action, success),
     });
   }
 
