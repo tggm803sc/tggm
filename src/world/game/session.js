@@ -5096,6 +5096,15 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       return cityDay;
     },
     /** QA hook: inspect the authored cast's materials and LOD levels. */
+    /**
+     * QA hook: read or switch the crowd profile. Returns the selected profile
+     * and its effective cap so mobile behaviour is observable, not assumed.
+     */
+    debugPopulation(options = {}) {
+      if (options?.profile) districtCast?.setProfile(options.profile);
+      const stats = districtCast?.debugPopulation?.() ?? null;
+      return { ...stats, figures: districtCast?.debug?.().length ?? 0 };
+    },
     debugCast() {
       const meshes = [];
       districtCast?.group?.traverse((node) => {

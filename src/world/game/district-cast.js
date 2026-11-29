@@ -17,6 +17,7 @@ import { CAST_OUTFITS } from './character-catalog.js';
 import { createAuthoredFigure, loadAuthoredCharacter } from './characters.js';
 import { castSpots } from './district-events.js';
 import { createPopulationManager } from './pedestrian-population.js';
+import { advanceWalk, walkProfileFor } from './pedestrian-behaviour.js';
 
 export const WALK_SPEED = 0.9;
 export const WALK_REACH = 4.2;
@@ -81,8 +82,10 @@ export function createDistrictCast({ root, spots = castSpots(VENUES), profile = 
         // existing: if it throws, the figure still renders under the cap-free
         // fallback rather than vanishing from the street.
         try {
-          population.admit(`walker:${spot.venueId}`, spot.x, spot.z, { seed: index });
-          walker.populationId = `walker:${spot.venueId}`;
+          // Take the id from the manager itself: a hand-built string is one typo
+          // away from a tier lookup that silently falls back to "authored".
+          const resident = population.admit(`walker:${spot.venueId}`, spot.x, spot.z, { seed: index });
+          walker.populationId = resident.id;
         } catch (error) {
           console.warn('[population] admit failed', error);
         }
@@ -90,6 +93,19 @@ export function createDistrictCast({ root, spots = castSpots(VENUES), profile = 
         walker.spot = spot;
         walker.offset = (index % 2 ? 1 : -1) * WALK_REACH * 0.35;
         walker.direction = index % 2 ? -1 : 1;
+        // Every walker gets its own style, pace and stride phase, so the street
+        // does not read as one animation played four times.
+        walker.behaviour = walkProfileFor(index * 13 + 5);
+        walker.pause = 0;
+        walker.heading = Math.atan2(walker.direction * spot.dirX, walker.direction * spot.dirZ);
+        // Place the walker on its stretch immediately: a figure left at the origin
+        // until its first tick reads as a character teleporting into frame.
+        walker.lod.position.set(
+          spot.x + spot.dirX * walker.offset,
+          0,
+          spot.z + spot.dirZ * walker.offset,
+        );
+        walker.lod.rotation.y = walker.heading;
         walkers.push(walker);
 
         const host = createAuthoredFigure({
@@ -105,8 +121,8 @@ export function createDistrictCast({ root, spots = castSpots(VENUES), profile = 
         host.lod.rotation.y = Math.atan2(-spot.dirX, -spot.dirZ);
         group.add(host.lod);
         try {
-          population.admit(`host:${spot.venueId}`, host.lod.position.x, host.lod.position.z, { seed: 40 + index });
-          host.populationId = `host:${spot.venueId}`;
+          const resident = population.admit(`host:${spot.venueId}`, host.lod.position.x, host.lod.position.z, { seed: 40 + index });
+          host.populationId = resident.id;
         } catch (error) {
           console.warn('[population] admit failed', error);
         }
@@ -134,20 +150,44 @@ export function createDistrictCast({ root, spots = castSpots(VENUES), profile = 
   }
 
   function step(entry, delta) {
-    entry.offset += entry.direction * WALK_SPEED * delta;
-    if (entry.offset > WALK_REACH) {
-      entry.offset = WALK_REACH;
-      entry.direction = -1;
-    } else if (entry.offset < -WALK_REACH) {
-      entry.offset = -WALK_REACH;
-      entry.direction = 1;
-    }
+    const behaviour = entry.behaviour;
+    const next = advanceWalk(
+      {
+        offset: entry.offset,
+        direction: entry.direction,
+        pause: entry.pause,
+        heading: entry.heading,
+        dwell: behaviour?.dwell ?? 0,
+        dirX: entry.spot.dirX,
+        dirZ: entry.spot.dirZ,
+      },
+      delta,
+      {
+        reach: WALK_REACH,
+        speed: behaviour?.speed ?? 1,
+        baseSpeed: WALK_SPEED,
+        turn: behaviour?.turn ?? 6,
+      },
+    );
+    entry.offset = next.offset;
+    entry.direction = next.direction;
+    entry.pause = next.pause;
+    entry.heading = next.heading;
+
     entry.lod.position.set(
       entry.spot.x + entry.spot.dirX * entry.offset,
       0,
       entry.spot.z + entry.spot.dirZ * entry.offset,
     );
-    entry.lod.rotation.y = Math.atan2(entry.direction * entry.spot.dirX, entry.direction * entry.spot.dirZ);
+    entry.lod.rotation.y = next.heading;
+
+    // Standing at the end of the stretch: idle instead of pacing on the spot.
+    entry.mixer.timeScale = next.paused ? 0 : (behaviour?.stride ?? 1);
+    if (next.paused) {
+      if (entry.role !== 'idle') entry.setRole('idle', { fade: 0.25 });
+    } else if (entry.role !== 'walk') {
+      entry.setRole('walk', { fade: 0.25 });
+    }
   }
 
   return {
@@ -184,6 +224,14 @@ export function createDistrictCast({ root, spots = castSpots(VENUES), profile = 
         clipRunning: entry.action ? entry.action.isRunning() : null,
         tier: population.residents.find((r) => r.id === entry.populationId)?.tier ?? null,
         visible: entry.lod.visible,
+        lodLevel: entry.lod.getCurrentLevel?.() ?? null,
+        lodAuto: entry.lod.autoUpdate,
+        levelVisible: entry.lod.levels.map((level) => level.object.visible),
+        style: entry.behaviour?.style ?? null,
+        speed: entry.behaviour?.speed ?? null,
+        stride: entry.behaviour?.stride ?? null,
+        paused: !!entry.pause && entry.pause > 0,
+        heading: entry.heading == null ? null : Number(entry.heading.toFixed(3)),
       }));
     },
     /** Population stats for the HUD/QA: caps, tiers, despawns. */
@@ -224,9 +272,13 @@ export function createDistrictCast({ root, spots = castSpots(VENUES), profile = 
         entry.lod.visible = tier < 2;
         if (tier < 2) {
           // Authored characters get their own LOD chain; beyond the near radius
-          // the proxy level is pinned so the skinned mesh stops rendering.
+          // the proxy level is pinned so the skinned mesh stops rendering. Level
+          // visibility is set directly rather than through setLevel: the pinned
+          // level has to survive renderers that never call LOD.update().
           entry.lod.autoUpdate = tier === 0;
-          if (tier !== 0) entry.lod.setLevel(1);
+          entry.lod.levels.forEach((level, i) => {
+            level.object.visible = i === tier;
+          });
         }
         return tier;
       };
