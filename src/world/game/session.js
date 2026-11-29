@@ -5708,6 +5708,38 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       });
       return found;
     },
+    /**
+     * QA hook for defect D-1: compare the reversed fascia band against a
+     * correctly reading board on the same atlas. Reports the world-matrix
+     * determinant (negative means the quad is mirrored), the first six UV pairs,
+     * the geometry vertex count and the texture identity.
+     */
+    debugSignProbe({ match = 'retail-fascia', reference = 'landmark-marquee' } = {}) {
+      if (!sceneInfo?.root) return null;
+      const sample = (needle) => {
+        const found = [];
+        sceneInfo.root.traverse((node) => {
+          if (!node.isMesh || !node.geometry || !(node.name || '').includes(needle)) return;
+          node.updateWorldMatrix(true, false);
+          const uv = node.geometry.attributes.uv;
+          const pairs = [];
+          for (let i = 0; i < Math.min(6, uv.count); i += 1) {
+            pairs.push([Number(uv.getX(i).toFixed(3)), Number(uv.getY(i).toFixed(3))]);
+          }
+          found.push({
+            name: node.name,
+            determinant: Number(node.matrixWorld.determinant().toFixed(4)),
+            uvs: pairs,
+            vertices: node.geometry.attributes.position.count,
+            mapId: node.material?.map?.uuid?.slice(0, 8) || null,
+            mapSize: node.material?.map?.image?.width || null,
+            side: node.material?.side,
+          });
+        });
+        return found;
+      };
+      return { target: sample(match), reference: sample(reference) };
+    },
     /** QA hook: read the interior colliders that can stop the player. */
     get debugColliders() {
       return (sceneInfo?.colliders || []).map((box) => ({ ...box }));

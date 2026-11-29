@@ -426,12 +426,146 @@ function simpleAvatar(palette, height, build, group) {
   return group;
 }
 
+/**
+ * Animated street proxy.
+ *
+ * The ambient pedestrian used to be one merged mesh, which meant it could
+ * only bob up and down: no stride, no arm swing, no idle weight shift. This
+ * builds the same silhouette around four pivots (two hips, two shoulders) plus
+ * a head group, so `animateAvatar` can drive a real walk cycle while each
+ * pivot's parts are still merged into one mesh per material.
+ */
+function riggedProxy(palette, height, build, group) {
+  const skin = material(palette.skin.color, { roughness: 0.82 });
+  const top = material(palette.outfit.top, { roughness: 0.78 });
+  const bottom = material(palette.outfit.bottom, { roughness: 0.8 });
+  const shoes = material(palette.outfit.shoes, { roughness: 0.6, metalness: 0.06 });
+  const hairMat = material(palette.hairColor.color, { roughness: 0.9 });
+  const accent = material(palette.outfit.accent || palette.accent, { emissive: palette.outfit.accent || palette.accent, emissiveIntensity: 0.3 });
+  const dark = material('#14100d', { roughness: 0.7 });
+  const legLength = height * 0.46;
+  const torsoLength = height * 0.3;
+  const shoulder = 0.42 * build;
+  const hipX = 0.105 * build;
+
+  const root = new THREE.Group();
+  root.name = 'avatar-root';
+  group.add(root);
+
+  const makePart = (parent, list) => (geometry, materialRef, [x, y, z], rotation = null, scale = null) => {
+    const mesh = new THREE.Mesh(geometry, materialRef);
+    mesh.position.set(x, y, z);
+    if (rotation) mesh.rotation.set(rotation[0], rotation[1], rotation[2]);
+    if (scale) mesh.scale.set(scale[0], scale[1], scale[2]);
+    parent.add(mesh);
+    list.push(mesh);
+  };
+
+  // Legs pivot at the hip; everything below is built in pivot-local space so a
+  // rotation.x is a stride.
+  const legs = [];
+  [-1, 1].forEach((side) => {
+    const pivot = new THREE.Group();
+    pivot.name = `avatar-leg-${side < 0 ? 'l' : 'r'}`;
+    pivot.position.set(side * hipX, legLength, 0);
+    const parts = [];
+    const add = makePart(pivot, parts);
+    add(new THREE.CapsuleGeometry(0.1 * build, legLength * 0.3, 3, 7), bottom, [0, -legLength * 0.22, 0]);
+    add(new THREE.SphereGeometry(0.092 * build, 8, 6), bottom, [0, -legLength * 0.44, 0]);
+    add(new THREE.CapsuleGeometry(0.076 * build, legLength * 0.26, 3, 7), bottom, [0, -legLength * 0.68, 0]);
+    add(new THREE.BoxGeometry(0.15 * build, 0.11, 0.3), shoes, [0, -legLength * 0.94, 0.06]);
+    add(new THREE.BoxGeometry(0.14 * build, 0.055, 0.12), shoes, [0, -legLength * 0.9, 0.19]);
+    mergeRigPiece(pivot, parts);
+    root.add(pivot);
+    legs.push(pivot);
+  });
+
+  // Arms pivot at the shoulder, with a cuff and a hand at the end.
+  const arms = [];
+  [-1, 1].forEach((side) => {
+    const pivot = new THREE.Group();
+    pivot.name = `avatar-arm-${side < 0 ? 'l' : 'r'}`;
+    const ax = side * (shoulder + 0.03);
+    pivot.position.set(ax, legLength + torsoLength - 0.06, 0);
+    const parts = [];
+    const add = makePart(pivot, parts);
+    add(new THREE.CapsuleGeometry(0.062 * build, torsoLength * 0.36, 3, 7), top, [0, -torsoLength * 0.2, 0], [0, 0, side * 0.06]);
+    add(new THREE.SphereGeometry(0.057 * build, 8, 6), top, [0, -torsoLength * 0.42, 0]);
+    add(new THREE.CapsuleGeometry(0.05 * build, torsoLength * 0.28, 3, 7), palette.sleeves === 'short' ? skin : top, [0, -torsoLength * 0.64, 0]);
+    add(new THREE.BoxGeometry(0.1 * build, 0.045, 0.1 * build), accent, [0, -torsoLength * 0.81, 0]);
+    add(new THREE.SphereGeometry(0.071 * build, 8, 7), skin, [0, -torsoLength * 0.88, 0], null, [0.85, 1.15, 0.7]);
+    mergeRigPiece(pivot, parts);
+    root.add(pivot);
+    arms.push(pivot);
+  });
+
+  // Hips, torso, chest, collar and belt: one merged group that can breathe.
+  const torsoGroup = new THREE.Group();
+  torsoGroup.name = 'avatar-torso';
+  const torsoParts = [];
+  const addTorso = makePart(torsoGroup, torsoParts);
+  addTorso(new THREE.CylinderGeometry(shoulder * 0.85, shoulder * 0.78, 0.24, 10, 1), bottom, [0, legLength + 0.06, 0], null, [1, 1, 0.62]);
+  addTorso(new THREE.CylinderGeometry(shoulder * 0.97, shoulder * 0.8, torsoLength * 0.92, 10, 1), top, [0, legLength + torsoLength * 0.5, 0], null, [1, 1, 0.6]);
+  addTorso(new THREE.SphereGeometry(shoulder * 0.82, 10, 8), top, [0, legLength + torsoLength * 0.86, 0], null, [1, 0.55, 0.62]);
+  addTorso(new THREE.BoxGeometry(0.05, torsoLength * 0.7, 0.03), dark, [0, legLength + torsoLength * 0.55, 0.14 * build]);
+  addTorso(new THREE.BoxGeometry(shoulder * 1.7, 0.075, 0.26 * build), dark, [0, legLength + 0.16, 0]);
+  addTorso(new THREE.BoxGeometry(shoulder * 1.02, 0.08, 0.26 * build), accent, [0, legLength + torsoLength - 0.04, 0.01]);
+  mergeRigPiece(torsoGroup, torsoParts);
+  root.add(torsoGroup);
+
+  // Head on its own pivot so it can look around and turn while walking.
+  const headGroup = new THREE.Group();
+  headGroup.name = 'avatar-head';
+  const headY = legLength + torsoLength + 0.28;
+  headGroup.position.set(0, headY, 0);
+  const headParts = [];
+  const addHead = makePart(headGroup, headParts);
+  addHead(new THREE.CylinderGeometry(0.074 * build, 0.086 * build, 0.14, 10), skin, [0, -0.16, 0]);
+  addHead(new THREE.SphereGeometry(0.185 * build, 12, 10), skin, [0, 0, 0], null, [1, 1.13, 1.02]);
+  addHead(new THREE.SphereGeometry(0.145 * build, 10, 8), skin, [0, -0.07, 0.012], null, [1, 0.78, 0.94]);
+  addHead(new THREE.ConeGeometry(0.028 * build, 0.07, 6), skin, [0, -0.01, 0.168 * build], [Math.PI / 2, 0, 0]);
+  [-1, 1].forEach((side) => {
+    addHead(new THREE.SphereGeometry(0.04 * build, 7, 6), skin, [side * 0.175 * build, 0.005, -0.004], null, [0.55, 1, 1]);
+    addHead(new THREE.SphereGeometry(0.02, 7, 6), dark, [side * 0.066 * build, 0.025, 0.163 * build]);
+    addHead(new THREE.BoxGeometry(0.062 * build, 0.012, 0.012), dark, [side * 0.066 * build, 0.066, 0.158 * build]);
+  });
+  addHead(new THREE.BoxGeometry(0.058 * build, 0.012, 0.012), dark, [0, -0.06, 0.15 * build]);
+  if (palette.hair.shape !== 'none') {
+    addHead(new THREE.SphereGeometry(0.198 * build, 12, 9, 0, Math.PI * 2, 0, Math.PI * 0.6), hairMat, [0, 0.026, -0.004], null, [1, 1.08, 1.03]);
+    if (palette.hair.shape === 'bun') addHead(new THREE.SphereGeometry(0.1 * build, 9, 8), hairMat, [0, 0.14, -0.11]);
+    if (palette.hair.shape === 'curls' || palette.hair.shape === 'locs') {
+      const count = palette.hair.shape === 'locs' ? 7 : 9;
+      for (let i = 0; i < count; i += 1) {
+        const angle = (i / count) * Math.PI * 2;
+        addHead(new THREE.SphereGeometry(0.06 * build, 7, 6), hairMat, [Math.cos(angle) * 0.15 * build, 0.08 + (i % 3) * 0.03, Math.sin(angle) * 0.15 * build]);
+      }
+    }
+  }
+  mergeRigPiece(headGroup, headParts);
+  root.add(headGroup);
+
+  group.userData.rig = {
+    simple: true,
+    rigged: true,
+    root,
+    legs,
+    arms,
+    headGroup,
+    torso: torsoGroup,
+    height,
+    torsoLength,
+    legLength,
+  };
+  group.userData.palette = palette;
+  return group;
+}
+
 export function makeAvatar(avatarConfig, { scale = 1, simple = false } = {}) {
   const palette = resolveAvatarPalette(avatarConfig);
   const group = new THREE.Group();
   const height = palette.height * scale;
   const build = palette.build;
-  if (simple) return simpleAvatar(palette, height, build, group);
+  if (simple) return riggedProxy(palette, height, build, group);
   const skin = material(palette.skin.color, { roughness: 0.66, metalness: 0.02 });
   const top = material(palette.outfit.top, { roughness: 0.86 });
   const bottom = material(palette.outfit.bottom, { roughness: 0.88 });
@@ -683,8 +817,27 @@ export function animateAvatar(avatar, { speed = 0, time = 0, talking = false, pe
   }
   if (rig.simple) {
     const stride = Math.min(speed / 4.2, 1.3);
-    rig.root.position.y = Math.abs(Math.sin(time * (6 + speed * 1.4))) * 0.05 * stride;
-    rig.root.rotation.z = Math.sin(time * (3 + speed)) * 0.025 * stride;
+    const pace = time * (5.2 + speed * 1.6);
+    const swing = Math.sin(pace) * 0.5 * stride;
+    // Walk: hips counter-swing, arms follow opposite, the body rises on each
+    // step. Standing still, the stride collapses to an idle weight shift and a
+    // slow look-around instead of a dead freeze.
+    if (rig.legs?.[0]) {
+      rig.legs[0].rotation.x = swing;
+      rig.legs[1].rotation.x = -swing;
+    }
+    if (rig.arms?.[0]) {
+      rig.arms[0].rotation.x = -swing * 0.8;
+      rig.arms[1].rotation.x = swing * 0.8;
+      rig.arms[0].rotation.z = -0.04 + Math.sin(time * 1.1) * 0.02 * (1 - stride);
+      rig.arms[1].rotation.z = 0.04 - Math.sin(time * 1.1) * 0.02 * (1 - stride);
+    }
+    rig.root.position.y = Math.abs(Math.sin(pace)) * 0.045 * stride;
+    rig.root.rotation.z = Math.sin(time * (3 + speed)) * 0.02 * stride + (1 - stride) * Math.sin(time * 0.9) * 0.012;
+    if (rig.headGroup) {
+      rig.headGroup.rotation.y = Math.sin(time * 0.41) * 0.16 * (1 - stride * 0.5);
+      rig.headGroup.rotation.x = Math.sin(time * 0.27) * 0.035;
+    }
     return;
   }
   const stride = Math.min(speed / 4.2, 1.35);
