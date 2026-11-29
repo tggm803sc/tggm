@@ -1073,6 +1073,116 @@ function renderBookings({ data, act, nav }) {
     });
     wrap.appendChild(circuitList);
   }
+  const scenes = circuit?.scenes || [];
+  if (scenes.length) {
+    wrap.appendChild(h('h4', { class: 'w-booking-section', text: 'Scenes' }));
+    const sceneList = h('div', { class: 'w-phone-list bookings' });
+    scenes.forEach((scene) => {
+      sceneList.appendChild(
+        h(
+          'div',
+          { class: 'w-job-row' },
+          h(
+            'span',
+            {},
+            h('strong', { text: `${scene.venueName} · ${scene.tag}` }),
+            h('span', {
+              class: 'w-phone-sub',
+              text: `${scene.reputation}/100 scene · recognition ${scene.recognition}/5 · ${scene.nights} nights · ${scene.best} best`,
+            }),
+            h('span', { class: 'w-phone-sub', text: scene.next }),
+          ),
+          h('em', { text: scene.lastScore == null ? 'New' : `Last ${scene.lastScore}` }),
+        ),
+      );
+    });
+    wrap.appendChild(sceneList);
+  }
+
+  const support = circuit?.support;
+  if (support) {
+    wrap.appendChild(h('h4', { class: 'w-booking-section', text: 'Support slots' }));
+    if (support.accepted) {
+      wrap.appendChild(
+        h('p', {
+          class: 'w-phone-sub w-career-leverage',
+          text: `Opening for ${support.accepted.artistName} at ${support.accepted.venueName} tonight · $${support.accepted.guarantee} guarantee.`,
+        }),
+      );
+    } else if (!support.offers?.length) {
+      wrap.appendChild(emptyNote('No headliner is asking yet. Play a room well and the scene opens a slot.'));
+    }
+    (support.offers || [])
+      .filter((offer) => offer.status === 'received')
+      .forEach((offer) => {
+        wrap.appendChild(
+          h(
+            'div',
+            { class: `w-booking-card ${bookingTone(offer.venueId)}` },
+            h(
+              'div',
+              { class: 'w-booking-body' },
+              h('strong', { text: `${offer.slot} · ${offer.artistName}` }),
+            h('span', {
+              class: 'w-phone-sub',
+              text: `${offer.venueName} · ${offer.promoterName} · night ${offer.night} · ${offer.genre}`,
+            }),
+            h('span', {
+              class: 'w-phone-sub',
+              text: `$${offer.guarantee} guarantee · needs ${offer.threshold}+ from a room that came for someone else`,
+            }),
+              h('p', { class: 'w-booking-requires', text: offer.conditions }),
+              h('p', { class: 'w-booking-requires', text: offer.requirementsLine }),
+              h(
+                'div',
+                { class: 'w-phone-actions' },
+                h('button', {
+                  class: 'w-btn primary',
+                  type: 'button',
+                  text: 'Take the slot',
+                  onclick: () => act('acceptSupport', { id: offer.id }),
+                }),
+                h('button', {
+                  class: 'w-btn',
+                  type: 'button',
+                  text: 'Pass',
+                  onclick: () => act('declineSupport', { id: offer.id }),
+                }),
+              ),
+            ),
+          ),
+        );
+      });
+    if (support.gates?.length) {
+      const gates = h('div', { class: 'w-phone-list bookings' });
+      support.gates.forEach((gate) => {
+        gates.appendChild(
+          h(
+            'div',
+            { class: 'w-job-row' },
+            h(
+              'span',
+              {},
+              h('strong', { text: gate.artistName }),
+              h('span', { class: 'w-phone-sub', text: `${gate.venueName} · ${gate.genre}` }),
+              h('span', { class: 'w-phone-sub', text: gate.line }),
+            ),
+            h('em', { text: 'Closed' }),
+          ),
+        );
+      });
+      wrap.appendChild(gates);
+    }
+    (support.history || []).slice(0, 3).forEach((entry) => {
+      wrap.appendChild(
+        h('p', {
+          class: 'w-phone-sub',
+          text: `${entry.status === 'completed' ? 'Played' : entry.status === 'failed' ? 'Missed the bar' : 'Missed'} · ${entry.artistName} · night ${entry.night}`,
+        }),
+      );
+    });
+  }
+
   if (board.playedToday) {
     wrap.appendChild(h('p', { class: 'w-phone-sub', text: 'Tonight is played. The next board opens at 06:00.' }));
   } else if (booked) {

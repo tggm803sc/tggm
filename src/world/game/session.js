@@ -116,6 +116,8 @@ import {
   circuitSummary,
   isCircuitVenue,
 } from '../live-circuit.js';
+import { promoterStandings } from '../live-circuit-state.js';
+import { acceptSupportOffer, declineSupportOffer, ensureSupportOffers } from '../support-slots.js';
 import {
   CROWN_DOOR_OPTIONS,
   CROWN_SETLIST_MAX,
@@ -2139,7 +2141,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     const activeScene = currentSceneId;
     const setlist = await pickPerformanceSetlist({
       heading: venue.name.toUpperCase(),
-      formatTitle: `${booking.title} · ${gig.promoter.name}`,
+      formatTitle: booking.support ? `Support · ${gig.headliner}` : `${booking.title} · ${gig.promoter.name}`,
       speakerId: gig.promoter.id,
       minSongs: gig.minSongs,
       maxSongs: gig.maxSongs,
@@ -2168,8 +2170,17 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       { title: booking.title, objectives: [] },
       { steps: [{ objectiveId: 'circuit-set', label: `Play ${setlist.length} songs at ${venue.name}` }], stepIndex: 0 },
     );
-    hud.showTutorial(`${venue.name} · ${booking.title}. Walk to the stage mark and press E.`, 7);
-    hud.showSubtitle(gig.promoter.name, gig.conditions, 5);
+    hud.showTutorial(
+      booking.support
+        ? `${venue.name} · opening for ${gig.headliner}. Walk to the stage mark and press E.`
+        : `${venue.name} · ${booking.title}. Walk to the stage mark and press E.`,
+      7,
+    );
+    hud.showSubtitle(
+      booking.support ? gig.headliner : gig.promoter.name,
+      booking.support ? gig.headlinerLine : gig.conditions,
+      5.4,
+    );
     syncPhone();
   }
 
@@ -2209,12 +2220,12 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     hud.setMission(mission, run);
     syncPhone();
     hud.showToast(
-      `${result.venueName} · ${result.crowd.label} crowd · score ${result.score} · $${result.cash}${
+      `${result.support ? `${result.headliner} · ` : ''}${result.venueName} · ${result.crowd.label} crowd · score ${result.score} · $${result.cash}${
         result.success ? '' : ' · guarantee withheld'
       } · +${result.reputation} rep${result.followers ? ` · +${result.followers} followers` : ''}`,
       6.6,
     );
-    hud.showSubtitle(result.promoter, result.crowd.line, 5.2);
+    hud.showSubtitle(result.support ? result.headliner : result.promoter, result.crowd.line, 5.2);
     if (result.success) audio.success();
     return result;
   }
@@ -2675,7 +2686,13 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
    */
   function phoneAction(action, payload = {}) {
     // Booking actions bind to the live city clock, not the last persisted hour.
-    if (action === 'acceptBooking' || action === 'declineBooking' || action === 'switchCareer') {
+    if (
+      action === 'acceptBooking' ||
+      action === 'declineBooking' ||
+      action === 'acceptSupport' ||
+      action === 'declineSupport' ||
+      action === 'switchCareer'
+    ) {
       payload = { ...payload, day: cityDay, hour: cityHour };
     }
     if (action === 'startMission') {
@@ -5218,6 +5235,56 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
           const offer = pick(id);
           return offer ? { venueId: id, title: offer.title, day: offer.day, audience: offer.audience, following: offer.following, tier: offer.tier } : null;
         }).filter(Boolean),
+      };
+    },
+    /** QA hook: refresh, accept or decline tonight's support bill. */
+    debugSupport({ refresh = false, accept = null, decline = null } = {}) {
+      const standing = promoterStandings(save);
+      if (refresh) {
+        const ensured = ensureSupportOffers(save, { day: cityDay, hour: cityHour, standing });
+        if (ensured.changed) {
+          save = ensured.save;
+          hud.setSave(save);
+          syncPhone();
+        }
+      }
+      let result = null;
+      if (accept) {
+        result = acceptSupportOffer(save, { id: accept, day: cityDay, hour: cityHour, standing });
+        if (result.ok) {
+          save = result.save;
+          hud.setSave(save);
+          syncPhone();
+        }
+      }
+      if (decline) {
+        result = declineSupportOffer(save, { id: decline, day: cityDay, hour: cityHour });
+        if (result.ok) {
+          save = result.save;
+          hud.setSave(save);
+          syncPhone();
+        }
+      }
+      const summary = circuitSummary(save);
+      return {
+        ok: result ? result.ok !== false : true,
+        reason: result?.reason || null,
+        offers: summary.support.offers.map((offer) => ({
+          id: offer.id,
+          artist: offer.artistName,
+          venue: offer.venueName,
+          status: offer.status,
+          guarantee: offer.guarantee,
+          threshold: offer.threshold,
+          newestRequired: offer.newestRequired,
+        })),
+        accepted: summary.support.accepted,
+        scenes: summary.scenes.map((scene) => ({
+          venue: scene.venueName,
+          reputation: scene.reputation,
+          recognition: scene.recognition,
+          nights: scene.nights,
+        })),
       };
     },
     /** QA hook: put a ready Crown night on stage without the walk-up. */

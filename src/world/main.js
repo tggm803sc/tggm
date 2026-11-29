@@ -24,6 +24,8 @@ import {
 import { VENUES, venueById } from './venues.js';
 import { checkFollowUp, readMusic, settleReleaseDay } from './releases.js';
 import { CROWN_GUARANTEE } from './crown-show.js';
+import { acceptSupportOffer, declineSupportOffer, ensureSupportOffers } from './support-slots.js';
+import { promoterStandings } from './live-circuit-state.js';
 import { NORTHSIDE_LABEL } from './label-deal.js';
 import { promotionReaction, resolvePromotionDay } from './press-house.js';
 import { SECOND_SINGLE, SECOND_SINGLE_ID, advanceSecondSingle, startSecondSingle } from './second-single.js';
@@ -617,16 +619,20 @@ function startGame(missionId, options = {}) {
         if (!next || !result) return RUNTIME.save;
         RUNTIME.save = pushAlert(next, {
           kind: 'booking',
-          title: `${result.venueName} · ${result.title}`,
-          body: `${result.promoter} · ${result.crowd.label} crowd · score ${result.score}/${result.threshold} · ${
+          title: `${result.support ? `${result.headliner} · support` : result.venueName} · ${result.title}`,
+          body: `${result.support ? `${result.venueName} · ` : ''}${result.promoter} · ${result.crowd.label} crowd · score ${result.score}/${result.threshold} · ${
             result.success ? `$${result.cash} guarantee + share` : 'guarantee withheld'
-          }${result.followers ? ` · +${result.followers} followers` : ''} · +${result.reputation} rep`,
+          }${result.followers ? ` · +${result.followers} followers` : ''} · +${result.reputation} rep · ${result.scene.label}`,
           section: 'bookings',
         });
         // The promoter remembers the room in their own thread, not a popup.
-        const line = result.success
-          ? `${result.venueName} set landed: ${result.score} on the room's card, ${result.followers} new names on the list. I will put you on the next board.`
-          : `That set did not clear the room — ${result.score} against the ${result.threshold} I needed. The guarantee stays with the house. Play the next one like it costs you something.`;
+        const line = result.support
+          ? result.success
+            ? `${result.headliner} kept you on the bill: ${result.score} on the room's card, ${result.followers} of their crowd on your list. The scene noticed. ${result.headliner} will ask again if the room stays yours.`
+            : `${result.headliner}'s crowd did not come with you — ${result.score} against the ${result.threshold} the bill needed. No guarantee, but the room is still there. Play it again before you ask for a bigger slot.`
+          : result.success
+            ? `${result.venueName} set landed: ${result.score} on the room's card, ${result.followers} new names on the list. I will put you on the next board.`
+            : `That set did not clear the room — ${result.score} against the ${result.threshold} I needed. The guarantee stays with the house. Play the next one like it costs you something.`;
         RUNTIME.save = receiveMessage(RUNTIME.save, result.promoterId, line);
         persistSave();
         hud.setSave(RUNTIME.save);
@@ -635,8 +641,13 @@ function startGame(missionId, options = {}) {
       },
       onBookingSync: ({ day, hour }) => {
         const result = ensureBookings(RUNTIME.save, { day, hour });
-        if (!result.changed) return RUNTIME.save;
-        RUNTIME.save = result.save;
+        let next = result.changed ? result.save : RUNTIME.save;
+        // The support bill rolls with the same night: scenes that cleared their
+        // gates put a headliner's slot on the phone, and an old slot expires.
+        const support = ensureSupportOffers(next, { day, hour, standing: promoterStandings(next) });
+        if (support.changed) next = support.save;
+        if (!result.changed && !support.changed) return RUNTIME.save;
+        RUNTIME.save = next;
         persistSave();
         hud.setSave(RUNTIME.save);
         return RUNTIME.save;
@@ -797,6 +808,12 @@ function startGame(missionId, options = {}) {
         } else if (action === 'clearAlerts') {
           next = clearAlerts(save);
         } else if (action === 'acceptBooking') {
+          const night = bookingNight(payload.day ?? save.world?.day, payload.hour ?? save.world?.hour);
+          const slots = save.world?.supportSlots;
+          if (slots?.day === night && slots.offers?.some((offer) => offer.status === 'accepted')) {
+            hud.showToast('You already have a support slot tonight. One bill a night.', 3.6);
+            return RUNTIME.save;
+          }
           const result = acceptBooking(save, {
             id: payload.id,
             day: payload.day ?? save.world?.day,
@@ -817,6 +834,34 @@ function startGame(missionId, options = {}) {
           if (result.ok) {
             next = result.save;
             hud.showToast(`${result.offer.npcName} · offer passed.`, 3.4);
+          } else {
+            hud.showToast(result.reason, 3.4);
+          }
+        } else if (action === 'acceptSupport') {
+          const result = acceptSupportOffer(save, {
+            id: payload.id,
+            day: payload.day ?? save.world?.day,
+            hour: payload.hour ?? save.world?.hour,
+            standing: promoterStandings(save),
+          });
+          if (result.ok) {
+            next = result.save;
+            hud.showToast(
+              `${result.offer.artistName} · support at ${result.offer.venueName} · $${result.offer.guarantee} guarantee.`,
+              4,
+            );
+          } else {
+            hud.showToast(result.reason, 3.6);
+          }
+        } else if (action === 'declineSupport') {
+          const result = declineSupportOffer(save, {
+            id: payload.id,
+            day: payload.day ?? save.world?.day,
+            hour: payload.hour ?? save.world?.hour,
+          });
+          if (result.ok) {
+            next = result.save;
+            hud.showToast(`${result.offer.artistName} · slot passed.`, 3.4);
           } else {
             hud.showToast(result.reason, 3.4);
           }

@@ -534,7 +534,7 @@ export function ensureBookings(save, { day, hour, at = Date.now() } = {}) {
   if (!currentDay) return { save, changed: false, board: null };
   const state = readBookings(save);
   if (state.day === currentDay) {
-    return { save, changed: false, board: bookingBoard(save, { day: currentDay, hour }) };
+    return { save, changed: false, board: bookingBoard(save, { night: currentDay, hour }) };
   }
 
   let next = save;
@@ -571,7 +571,7 @@ export function ensureBookings(save, { day, hour, at = Date.now() } = {}) {
   return {
     save: next,
     changed: true,
-    board: bookingBoard(next, { day: currentDay, hour }),
+    board: bookingBoard(next, { night: currentDay, hour }),
   };
 }
 
@@ -581,7 +581,7 @@ export function acceptBooking(save, { id, day, hour, at = Date.now() } = {}) {
   if (live.error) return { ok: false, reason: live.error };
   const { currentDay, state, offer } = live;
   if (offer.status === 'accepted') {
-    return { ok: true, save, offer, board: bookingBoard(save, { day: currentDay, hour }) };
+    return { ok: true, save, offer, board: bookingBoard(save, { night: currentDay, hour }) };
   }
   if (offer.status !== 'received') {
     return { ok: false, reason: `That offer is already ${offer.status}.` };
@@ -607,7 +607,7 @@ export function acceptBooking(save, { id, day, hour, at = Date.now() } = {}) {
       at,
     ),
     offer: accepted,
-    board: bookingBoard(next, { day: currentDay, hour }),
+    board: bookingBoard(next, { night: currentDay, hour }),
   };
 }
 
@@ -699,7 +699,7 @@ export function declineBooking(save, { id, day, hour, at = Date.now() } = {}) {
       at,
     ),
     offer: declined,
-    board: bookingBoard(next, { day: currentDay, hour }),
+    board: bookingBoard(next, { night: currentDay, hour }),
   };
 }
 
@@ -897,8 +897,11 @@ function offerView(offer, activeId, playedToday) {
 }
 
 /** View for the phone: one card per venue, with locked rooms explained. */
-export function bookingBoard(save, { day, hour } = {}) {
-  const currentDay = bookingNight(day ?? save?.world?.day, hour ?? save?.world?.hour);
+export function bookingBoard(save, { day, hour, night = null } = {}) {
+  // `night` is for callers that already resolved the board night (an internal
+  // hand-off at 02:00); passing that night back with the live hour would
+  // normalise it a second time and show yesterday's board.
+  const currentDay = normalizeDay(night) || bookingNight(day ?? save?.world?.day, hour ?? save?.world?.hour);
   const state = readBookings(save);
   const offers = state.day === currentDay ? state.offers : [];
   const active = offers.find((offer) => offer.status === 'accepted') || null;
