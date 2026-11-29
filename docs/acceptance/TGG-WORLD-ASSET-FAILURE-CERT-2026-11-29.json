@@ -136,8 +136,17 @@
     "unrealTouched": false,
     "saveFormatChanged": false
   },
+  "reconciliation": [
+    {
+      "date": "2026-11-29",
+      "about": "limitations[0] — the missing-texture case had no texture request that could 404",
+      "then": "the block's GLBs embed their textures, so the case could only fail inside the renderer's parse step, as level_unreadable (the doctored GLB pointed past its texture array)",
+      "now": "closed by a separate record, not by rewriting this one: docs/acceptance/TGG-WORLD-URI-TEXTURE-CERT-2026-11-29.json publishes tgg.qa.uri-texture@0.0.0-qa (own ledger under public/assets/world-qa), whose level references its texture by URI; the browser requested it, the server answered 404, and the loader refused with level_resource_failed before anything attached",
+      "thisRecordStillDescribes": "the three delivered-asset cases it names, with the fixtures and numbers it measured on this date"
+    }
+  ],
   "limitations": [
-    "the missing-texture case is a delivery whose GLB references a texture it does not contain; the block's GLBs embed their textures, so there is no separate texture request that can 404 — the failure therefore happens in the renderer's parse step rather than in a texture fetch",
+    "the missing-texture case is a delivery whose GLB references a texture it does not contain; the block's GLBs embed their textures, so there is no separate texture request that can 404 — the failure therefore happens in the renderer's parse step rather than in a texture fetch (closed for URI-referenced textures by the record named in `reconciliation`)",
     "no district, venue, vehicle, interior or character asset was replaced; this remains staging only",
     "both monolith versions carry the same geometry (8,712 / 3,152 triangles); the rollback is a version and appearance change, not a geometry change"
   ]

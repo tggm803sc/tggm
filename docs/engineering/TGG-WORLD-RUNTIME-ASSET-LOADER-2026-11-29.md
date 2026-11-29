@@ -330,7 +330,11 @@ running game.
 Refusals, all tested: `unsupported_profile`, `ledger_unreachable`, `ledger_format`,
 `asset_not_delivered`, `chain_unavailable`, `reference_format`,
 `reference_mismatch`, `reference_profile`, `reference_levels`, `level_unreachable`,
-`level_size`, `checksum_mismatch`, `level_unreadable`.
+`level_size`, `checksum_mismatch`, `level_unreadable`, `level_resource_failed`.
+
+The last one is §14: a level whose own glTF asks the network for a texture the
+server does not have. It parses fine — three answers a failed texture with a null
+map — so the refusal is what stops a broken delivery reading as a clean mount.
 
 ### 11.3 The staging mount and its QA hook
 
@@ -646,12 +650,133 @@ message come back in `errors`; `debugStagingScan()` and
 `graphics().memory` are the before/after proof, and `debugAssetHistory()` is the
 record of the attempt.
 
-### 13.6 Still open
+### 13.6 Still open at the end of slice 3
 
-- the missing-texture case is a delivery whose GLB asks for a texture it does not
-  contain; the block's GLBs embed their textures, so no texture request can 404.
-  A future asset that references textures by URI needs its own case
+- ~~the missing-texture case is a delivery whose GLB asks for a texture it does
+  not contain; the block's GLBs embed their textures, so no texture request can
+  404.~~ Closed in §14 with a delivery that references its texture by URI: the
+  browser requests it and the server answers 404.
 - no district, venue, vehicle, interior or character asset has been replaced;
   this is still staging only
 - the rollback remains a version and appearance change: both monolith versions
   carry the same 8,712 / 3,152-triangle geometry
+
+## 14. Slice 4 — the URI texture that really 404s
+
+### 14.1 Fresh-eyes review
+
+| Area | Verdict | Why |
+| --- | --- | --- |
+| `asset-loader.js` ledger, chain, refusal flow | keep | one SHA-256 per level at one trust boundary; the importer's re-hash is the producer's check, not a duplicate |
+| `asset-loader.js` `defaultParse` | **fix** | it parsed with path `''`, so a relative texture URI resolved against the page, not the level; and three answers a failed texture with a null map, so a delivery missing its texture mounted with the finish silently absent. It now roots the parse at the level's directory and refuses a declared external image that failed, as `level_resource_failed` |
+| `asset-staging.js` `record()`, dedupe, disposal | keep | the two traversals are the measurement (graph totals vs the level actually drawn); dedupe is per finish, not per instance; `dispose()` is idempotent and reports whether it ran |
+| `asset-history.js` | **simplify** | `list()` and `forAsset()` each deep-copied the same record, and `list()` dropped the asset id, so two records could only be told apart by order. One `expose()` now feeds both |
+| `world-import.mjs` ledger, unpack, downgrade guard | keep | one write path per directory, atomic ledger rename, and a conflict leaves the file alone |
+| `vite.config.js` | **fix** | the dev SPA fallback answered a missing `assets/...` URL with index.html and HTTP 200 for any Accept carrying a wildcard — exactly what an `<img>` and a GLB fetch send. An absent file under `public/assets/` now 404s, as a static host and `vite preview` already do. Without it the browser evidence below would have been a 200 |
+| tests | keep | loader, staging, history and import tests protect distinct behaviours; the new `world-asset-uri-texture.test.js` is the only one that goes through a real HTTP server |
+| removals | none | `forAsset()` and `previous()` are used by the history tests and the rollback record; no dead module was found |
+
+Nothing was refactored for line count. No district asset, mission, save slot or
+Unreal file was touched.
+
+### 14.2 A delivery that references its texture by URI
+
+The delivered block's GLBs embed their images, so no texture request can fail.
+`npm run world:qa:uri-texture` (`scripts/make-qa-uri-texture.mjs`) publishes the
+other case:
+
+- `tgg.qa.uri-texture@0.0.0-qa`, under `public/assets/world-qa/` with **its own
+  `asset-ledger.json`**. The World ledger and `public/assets/world` are untouched.
+- built with `buildPackage`, written to
+  `artifacts/handoff/tgg.qa.uri-texture-0.0.0-qa.tggworld.json` (10,721 B,
+  sha256 `07a29b36…`), then published by the same
+  `scripts/world-import.mjs --unpack` the real deliveries use — exit 0.
+- the level GLB (1,432 B, sha256 `c5f0dd64…`, identical on both chains) declares
+  `images[0].uri = "../../textures/tgg-qa-missing-texture.png"` and carries **no
+  image bytes**. The URI resolves from `lod/<chain>/` to
+  `assets/world-qa/tgg.qa.uri-texture/0.0.0-qa/textures/tgg-qa-missing-texture.png`,
+  which is neither packaged nor published.
+- the manifest is valid and its checksums match every file it carries. It does
+  not declare the texture because it does not carry it; the reference is visible
+  only in the level's own glTF, which is why only a runtime request can catch it.
+
+### 14.3 The request, the 404, and the refusal
+
+Same browser session, `world.html#debug`, pc profile, before any staging:
+
+| Request | Status | Type |
+| --- | --- | --- |
+| `…/0.0.0-qa/scene-ref.pc.json` | 200 | fetch |
+| `…/0.0.0-qa/lod/pc/lod0.glb` | 200 | fetch |
+| `…/0.0.0-qa/textures/tgg-qa-missing-texture.png` | **404** | fetch |
+
+Console: `Failed to load resource: the server responded with a status of 404 ()`.
+
+`session.debugStageAsset({ assetId: 'tgg.qa.uri-texture', base: 'assets/world-qa' })`
+resolved to `{ mounted: false }` with
+
+```json
+{
+  "id": "level_resource_failed",
+  "message": "LOD0: external texture ../../textures/tgg-qa-missing-texture.png could not be loaded (https://…/assets/world-qa/tgg.qa.uri-texture/0.0.0-qa/textures/tgg-qa-missing-texture.png)",
+  "resource": "https://…/assets/world-qa/tgg.qa.uri-texture/0.0.0-qa/textures/tgg-qa-missing-texture.png"
+}
+```
+
+Counts, same measurement method and same session:
+
+| | geometries | textures | draw calls | triangles | staging containers | scene scan |
+| --- | --- | --- | --- | --- | --- | --- |
+| before | 303 | 31 | 428 | 547,430 | 0 | 0 |
+| after | 303 | 31 | 428 | 547,430 | 0 | 0 |
+
+Screenshot: `artifacts/world-staging/26-uri-texture-404.png` — the airport and HUD
+are unchanged and nothing is attached. The attempt is in `attempts` as
+`rejected` / `level_resource_failed`; no version entry was created.
+
+### 14.4 Recovery, same page, no reload
+
+| Step | Profile | Containers | Scene scan | Geometries / textures | Detail |
+| --- | --- | --- | --- | --- | --- |
+| baseline | pc | 0 | 0 | 303 / 31 | |
+| stage monolith 1.0.1 | pc | 1 | 1 | | `quality profile pc → pc`, 4 levels, 3 draw calls, 8,712 tris |
+| stage block 1.0.1 | pc | 2 | 2 | 307 / 34 | 5 texture slots at 1024, `mappedWithoutUv: 0` |
+| switch to mobile | mobile | 2 | 2 | 307 / 34 | remount reads `quality profile mobile → android` |
+| android monolith | mobile | 2 | 2 | | LOD1 `lod/android/lod1.glb`, 454 tris at 12.48 m |
+| android block | mobile | 2 | 2 | 307 / 34 | 5 slots at 512, LOD1 320 tris at 11.42 m |
+| roll back monolith | mobile | 2 | 2 | 307 / 34 | 1.0.0, `#6e737a` / `#aeb4bb` / `#9aa3ab` |
+| unstage both | mobile | 0 | 0 | **303 / 31** | calls 428, tris 547,430 — the exact baseline |
+
+Screenshot: `artifacts/world-staging/27-uri-texture-recovery-both-assets.png` (the
+glowing 1.0.1 monolith beside the textured block).
+
+The import history after everything: monolith and block facts both still
+`delivered pc imported` (1.0.1 and 1.0.0), `current` followed the mount to
+android, and the rollback kept the record of what was delivered. Player at
+`x 14, z -4`, `missionId null`, scene "The Runway" before and after the failure;
+the save at `tgg-world:saves:v1` still validates as `tgg-world-save` and mentions
+no asset.
+
+### 14.5 Reproducing
+
+```bash
+npm run world:qa:uri-texture   # package → public/assets/world-qa, its own ledger
+npm run world:unpack           # the real deliveries the recovery stages
+node --test test/world-asset-uri-texture.test.js
+```
+
+The test generates the same delivery into a temp directory, serves it over a real
+HTTP server, and drives the real loader: absent texture → `level_resource_failed`
+with the requested URL and a 404; the same level with the PNG present → loads and
+keeps the map. Node has no `<img>`, so the only shim is the image element the
+browser provides, and it follows the real response.
+
+### 14.6 Limits
+
+- the QA panel is a two-triangle quad; it is not production content and it is not
+  in the World ledger or the player save
+- the dev-server 404 is a development-server correction; production static
+  hosting already answers 404 for an absent file
+- an *embedded* image that fails to decode still reaches three's null-map path;
+  that is not this case, and the delivered assets' embedded textures are unchanged
+- no district, venue, vehicle, interior or character asset has been replaced
