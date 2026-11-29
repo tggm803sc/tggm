@@ -13,6 +13,7 @@ import * as THREE from 'three';
 import { installDom } from './fixtures/headless-dom.js';
 import { createSignStudio, buildShopfrontBatch } from '../src/world/game/midtown-art.js';
 import { board as streetBoard } from '../src/world/game/street-kit.js';
+import { signBoard } from '../src/world/game/meshes.js';
 
 const dom = installDom();
 test.after(() => dom.restore());
@@ -132,6 +133,26 @@ test('the street-kit double-sided board reads on both faces', () => {
     host.updateMatrixWorld(true);
     assert.ok(readsForward(sign).readable, `street front reads at ${rotation.toFixed(2)}`);
     assert.ok(readsForward(rear).readable, `street rear reads at ${rotation.toFixed(2)}`);
+  }
+});
+
+test('the legacy signBoard reads on both faces', () => {
+  // The Crown, the airport and every interior sign are built by this one.
+  const sign = signBoard('THE CROWN', 'MAIN ROOM · TONIGHT', { width: 24, height: 4.6 });
+  assert.equal(sign.isMesh, true);
+  assert.equal(sign.material.side, THREE.FrontSide);
+  const rear = sign.children.find((child) => child.isMesh);
+  assert.ok(rear, 'signBoard carries a rear face');
+  assert.equal(rear.material, sign.material);
+  assert.equal(rear.geometry.attributes.uv.getX(0), sign.geometry.attributes.uv.getX(0), 'rear UVs are the front\'s');
+
+  const host = new THREE.Group();
+  host.add(sign);
+  for (const rotation of [0, Math.PI / 2, Math.PI, -Math.PI / 2]) {
+    host.rotation.y = rotation;
+    host.updateMatrixWorld(true);
+    assert.ok(readsForward(sign).readable, `signBoard front reads at ${rotation.toFixed(2)}`);
+    assert.ok(readsForward(rear).readable, `signBoard rear reads at ${rotation.toFixed(2)}`);
   }
 });
 

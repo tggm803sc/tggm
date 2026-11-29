@@ -545,24 +545,18 @@ export function createSignStudio({ atlases = 2, cols = 4, rows = 16, tileW = 512
     }
     ctx.restore();
     pool.texture.needsUpdate = true;
-    const rect = tileRect(slot, cols, rows);
-    return { geometry: mapPlaneToTile(new THREE.PlaneGeometry(1, 1), rect), rect };
+    return mapPlaneToTile(new THREE.PlaneGeometry(1, 1), tileRect(slot, cols, rows));
   }
 
-  function board(text, sub, { width = 8, height = 2.4, color = '#f0a35e', background = '#0b0e14', origin = 'board', flipU = false, back = true } = {}) {
+  function board(text, sub, { width = 8, height = 2.4, color = '#f0a35e', background = '#0b0e14', origin = 'board', back = true } = {}) {
     let pool = poolAt(active);
     if (pool.used >= cols * rows) {
       active += 1;
       pool = poolAt(active);
     }
-    const { geometry: tileGeometry, rect } = drawSign(pool, text, sub, { background, color });
-    const uv = tileGeometry.attributes.uv;
+    const tileGeometry = drawSign(pool, text, sub, { background, color });
     const geometry = new THREE.PlaneGeometry(width, height);
-    const frontUv = uv.clone();
-    if (flipU) {
-      for (let i = 0; i < frontUv.count; i += 1) frontUv.setX(i, rect.u0 + rect.u1 - frontUv.getX(i));
-    }
-    geometry.setAttribute('uv', frontUv);
+    geometry.setAttribute('uv', tileGeometry.attributes.uv.clone());
     tileGeometry.dispose();
     const mesh = new THREE.Mesh(geometry, pool.material);
     mesh.userData.signOrigin = origin;

@@ -61,12 +61,13 @@ export function signBoard(text, sub, { width = 8, height = 2.4, color = '#f0a35e
   // the far side. Two front-facing planes 2 cm apart read correctly both ways
   // and still cost one material.
   const material = new THREE.MeshBasicMaterial({ map: texture, side: THREE.FrontSide });
-  const front = new THREE.Mesh(new THREE.PlaneGeometry(width, height), material);
-  const backGeometry = new THREE.PlaneGeometry(width, height);
-  const uv = backGeometry.attributes.uv;
-  for (let i = 0; i < uv.count; i += 1) uv.setX(i, 1 - uv.getX(i));
-  backGeometry.rotateY(Math.PI);
-  backGeometry.translate(0, 0, -0.02);
+  const geometry = new THREE.PlaneGeometry(width, height);
+  const front = new THREE.Mesh(geometry, material);
+  // The rear is the front turned by pi with the front's UVs. The turn is what
+  // un-mirrors the map for a viewer on the far side; flipping U as well (the
+  // earlier attempt) reversed it a second time, which is why The Crown's QUEUE
+  // sign read backwards from its own forecourt.
+  const backGeometry = geometry.clone().rotateY(Math.PI).translate(0, 0, -0.02);
   // The rear face hangs off the front mesh so callers keep receiving a Mesh
   // (position, rotation, material and geometry all behave as before).
   front.add(new THREE.Mesh(backGeometry, material));
