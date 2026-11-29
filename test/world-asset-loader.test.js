@@ -53,7 +53,7 @@ function fakeFetch(routes) {
   };
 }
 
-function ledgerDocument(entry = {}) {
+function ledgerDocument(entry = {}, previous = null) {
   return {
     format: 'tgg.world.asset-ledger.v1',
     assets: {
@@ -66,10 +66,31 @@ function ledgerDocument(entry = {}) {
           levels: 2,
           ...entry,
         },
-        previous: null,
+        previous,
       },
     },
   };
+}
+
+/** The same asset delivered twice, so `previous` names a real older version. */
+async function deliveryWithPrevious() {
+  const base = await delivery();
+  const previousVersion = '0.9.0';
+  const previousDir = assetVersionDir(ASSET_ID, previousVersion);
+  const previousBytes = new Uint8Array(await writeGLB(panel({ segments: 4, name: 'panel-old' })));
+  const previousPath = 'lod/pc/lod0.glb';
+  const previousSha = await sha256Hex(previousBytes);
+  const previousReference = {
+    ...base.reference,
+    version: previousVersion,
+    scene: { root: previousPath, sha256: previousSha, triangles: 0, meshes: 1, drawCalls: 1 },
+    levels: [{ index: 0, distance: 0, path: previousPath, bytes: previousBytes.length, sha256: previousSha, triangles: 0, meshes: 1 }],
+  };
+  const previousEntry = { version: previousVersion, profile: 'pc', availableProfiles: ['pc', 'android'], root: previousPath, levels: 1, packageSha256: 'c'.repeat(64), recordedAt: '2026-11-28T00:00:00.000Z' };
+  base.routes.set(`${BASE_URI}${previousDir}/scene-ref.pc.json`, { json: previousReference });
+  base.routes.set(`${BASE_URI}${previousDir}/${previousPath}`, { bytes: previousBytes });
+  base.routes.set(`${BASE_URI}assets/world/asset-ledger.json`, { json: ledgerDocument({}, previousEntry) });
+  return { ...base, previousBytes, previousVersion };
 }
 
 /** Everything a delivery directory holds for one chain, built from real GLBs. */
@@ -120,6 +141,39 @@ async function delivery({ chain = 'pc', levels = 2, mutate = null } = {}) {
   if (mutate) mutate({ routes, reference, bytes, dir });
   return { routes, reference, bytes, dir };
 }
+
+test('an asset with a previous delivery can be rolled back to it, by request or by name', async () => {
+  const { routes, previousBytes } = await deliveryWithPrevious();
+  const rollback = await loadAssetChain({ assetId: ASSET_ID, qualityProfile: 'pc', rollback: true, baseUri: BASE_URI, fetchImpl: fakeFetch(routes) });
+  assert.equal(rollback.ok, true, JSON.stringify(rollback.errors));
+  assert.equal(rollback.selection, 'previous');
+  assert.equal(rollback.reference.version, '0.9.0');
+  assert.equal(rollback.levels[0].bytes, previousBytes.length);
+  disposeLoaded(rollback.lod);
+
+  // A named version still needs a chain: the renderer's profile decides which one.
+  const named = await loadAssetChain({ assetId: ASSET_ID, version: '0.9.0', qualityProfile: 'pc', baseUri: BASE_URI, fetchImpl: fakeFetch(routes) });
+  assert.equal(named.ok, true);
+  assert.equal(named.selection, 'previous');
+  disposeLoaded(named.lod);
+
+  const current = await loadAssetChain({ assetId: ASSET_ID, qualityProfile: 'pc', baseUri: BASE_URI, fetchImpl: fakeFetch(routes) });
+  assert.equal(current.selection, 'current');
+  assert.equal(current.reference.version, VERSION);
+  disposeLoaded(current.lod);
+
+  const unknown = await loadAssetChain({ assetId: ASSET_ID, version: '9.9.9', qualityProfile: 'pc', baseUri: BASE_URI, fetchImpl: fakeFetch(routes) });
+  assert.equal(unknown.ok, false);
+  assert.equal(unknown.errors[0].id, 'version_not_delivered');
+});
+
+test('a rollback with nothing behind the current delivery is refused by name', async () => {
+  const { routes } = await delivery();
+  const rolled = await loadAssetChain({ assetId: ASSET_ID, qualityProfile: 'pc', rollback: true, baseUri: BASE_URI, fetchImpl: fakeFetch(routes) });
+  assert.equal(rolled.ok, false);
+  assert.equal(rolled.errors[0].id, 'no_previous_delivery');
+  assert.match(rolled.errors[0].message, /records only 1\.0\.0/);
+});
 
 test('a quality profile maps to the chain the renderer can actually draw', () => {
   for (const profile of ['pc', 'pc-high', 'pc-ultra', 'tv', 'PC']) {
@@ -267,6 +321,11 @@ test('the staging mount reports measured geometry, provenance and the active lev
   assert.equal(record.provenance.packageSha256, reference.provenance.packageSha256);
   assert.equal(record.provenance.rootSha256, reference.scene.sha256);
   assert.deepEqual(record.levels.map((level) => level.index), [0, 1]);
+  // One entry per finish, not one per LOD level that shares it.
+  assert.equal(record.materials.length, 1, JSON.stringify(record.materials));
+  assert.equal(record.selection, 'current');
+  assert.deepEqual(record.uvs.channels, ['uv']);
+  assert.equal(record.uvs.mappedWithoutUv, 0);
   assert.equal(record.lod.active, 1);
   assert.equal(record.lod.activePath, 'lod/pc/lod1.glb');
 

@@ -31,7 +31,8 @@ import { bookingBoard, districtEvents } from '../bookings.js';
 import { createDistrictCast } from './district-cast.js';
 import { mountStudioShowcase } from './studio-showcase.js';
 import { chainForQuality } from './asset-loader.js';
-import { mountStagingAsset, placementFromPlayer } from './asset-staging.js';
+import { STAGING_ASSET, STAGING_BLOCK, mountStagingAsset, placementFromPlayer } from './asset-staging.js';
+import { ASSET_HISTORY_KEY, ROLLED_BACK, createAssetHistory } from './asset-history.js';
 import { activeVehicleId } from '../garage.js';
 import {
   QUICK_REPLIES,
@@ -260,9 +261,12 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   let cityDay = Number(save?.world?.day ?? 1) || 1;
   let districtCast = null;
   let studioShowcase = null;
-  // A delivered asset mounted for inspection only: never part of a mission,
-  // never written to a save, and disposed like the showcase on a scene change.
-  let stagingAsset = null;
+  // Delivered assets mounted for inspection only: one container per asset id,
+  // never part of a mission, never written to a save, and disposed like the
+  // showcase on a scene change. The history of what was imported lives in its
+  // own storage key, not in a career save.
+  const stagingAssets = new Map();
+  const assetHistory = createAssetHistory();
   let weather = weatherAt({ day: cityDay, hour: cityHour, seed: save?.world?.weatherSeed ?? 0 });
   let weatherFxEnabled = save?.settings?.weatherFx !== false;
   let roadMaterials = [];
@@ -295,8 +299,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     resetCrownShow();
     districtCast?.dispose?.();
     districtCast = null;
-    stagingAsset?.dispose?.();
-    stagingAsset = null;
+    [...stagingAssets.values()].forEach((handle) => handle.dispose?.());
+    stagingAssets.clear();
     studioShowcase?.dispose?.();
     studioShowcase = null;
     if (traffic) {
@@ -814,6 +818,54 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   function stagingRecord(handle) {
     const record = handle.record();
     return record?.mounted ? { ...record, renderer: engine.renderInfo } : record;
+  }
+
+  /**
+   * Mount one delivered asset in the staging container, replacing that asset's
+   * previous mount only. Success and failure are both written to the runtime
+   * import history, so the record of an attempt survives the scene.
+   */
+  async function stageAsset({ assetId = STAGING_ASSET, chain = null, version = null, rollback = false, side = null } = {}) {
+    stagingAssets.get(assetId)?.dispose?.();
+    stagingAssets.delete(assetId);
+    const isBlock = assetId === STAGING_BLOCK;
+    const mounted = await mountStagingAsset({
+      root: engine.scene,
+      camera: engine.camera,
+      qualityProfile: engine.profile,
+      assetId,
+      chain,
+      version,
+      rollback,
+      placement: placementFromPlayer(player, cameraHeading(), {
+        distance: isBlock ? 4.5 : 6,
+        side: side ?? (isBlock ? 2.8 : 0),
+        scale: isBlock ? 1.6 : 1,
+      }),
+    });
+    if (!mounted.ok) {
+      assetHistory.reject({
+        assetId,
+        version: version || null,
+        chain,
+        profile: engine.profile,
+        reason: mounted.errors?.[0]?.id || 'rejected',
+      });
+      return { mounted: false, assetId, errors: mounted.errors };
+    }
+    stagingAssets.set(assetId, mounted);
+    assetHistory.record({
+      assetId,
+      version: mounted.reference.version,
+      packageSha256: mounted.reference.provenance.packageSha256,
+      manifestSha256: mounted.reference.provenance.manifestSha256,
+      profile: engine.profile,
+      chain: mounted.chain,
+      root: mounted.reference.scene.root,
+      levels: mounted.levels.length,
+      result: rollback ? ROLLED_BACK : 'imported',
+    });
+    return stagingRecord(mounted);
   }
 
   /** Keep the pavement in step with the clock, the weather and the profile. */
@@ -3941,42 +3993,57 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       };
     },
     /**
-     * QA hook: mount a delivered asset's chain in a staging container.
+     * QA hook: mount a delivered asset's chain in the staging container.
      *
      * The chain is chosen from the quality profile the engine is running unless
      * one is named explicitly, which is how "the right chain loaded" is checked
-     * rather than assumed. A second call replaces the previous mount.
+     * rather than assumed. Only that asset's previous mount is replaced, so two
+     * assets can stand in staging together.
      */
-    async debugStageAsset({ assetId = 'tgg.studio-monolith', chain = null } = {}) {
-      stagingAsset?.dispose?.();
-      stagingAsset = null;
-      const heading = cameraHeading();
-      const mounted = await mountStagingAsset({
-        root: engine.scene,
-        camera: engine.camera,
-        qualityProfile: engine.profile,
-        assetId,
-        chain,
-        placement: placementFromPlayer(player, heading),
-      });
-      if (!mounted.ok) return { mounted: false, errors: mounted.errors };
-      stagingAsset = mounted;
-      return stagingRecord(mounted);
+    debugStageAsset(options = {}) {
+      return stageAsset(options);
     },
-    /** QA hook: the staging record (meshes, textures, bounds, draws, LOD). */
-    debugStagingAsset() {
-      return stagingAsset ? stagingRecord(stagingAsset) : { mounted: false };
+    /**
+     * QA hook: the staging read-back. With no argument it reports every mount,
+     * which is what proves one container per asset rather than a stack.
+     */
+    debugStagingAsset(assetId = null) {
+      if (assetId) {
+        const handle = stagingAssets.get(assetId);
+        return handle ? stagingRecord(handle) : { mounted: false, assetId };
+      }
+      const handles = [...stagingAssets.values()];
+      return {
+        mounted: handles.length,
+        containers: handles.map((handle) => ({
+          assetId: handle.assetId,
+          version: handle.reference.version,
+          chain: handle.chain,
+          selection: handle.selection,
+        })),
+        assets: handles.map((handle) => stagingRecord(handle)),
+      };
     },
-    /** QA hook: move the staging asset to a distance and read the selected LOD. */
-    debugStagingDistance(meters) {
-      return stagingAsset ? stagingAsset.distanceProbe(meters) : { mounted: false };
+    /** QA hook: move a staging asset to a distance and read the selected LOD. */
+    debugStagingDistance(meters, assetId = STAGING_ASSET) {
+      const handle = stagingAssets.get(assetId);
+      return handle ? handle.distanceProbe(meters) : { mounted: false, assetId };
     },
-    /** QA hook: unmount the staging asset and its GPU resources. */
-    debugUnstageAsset() {
-      const wasMounted = !!stagingAsset;
-      stagingAsset?.dispose?.();
-      stagingAsset = null;
-      return { disposed: wasMounted, mounted: false };
+    /** QA hook: unmount one staging asset, or all of them, with its resources. */
+    debugUnstageAsset(assetId = null) {
+      const ids = assetId ? [assetId] : [...stagingAssets.keys()];
+      const disposed = ids.filter((id) => stagingAssets.get(id)?.dispose?.()).length;
+      ids.forEach((id) => stagingAssets.delete(id));
+      return { disposed, mounted: stagingAssets.size };
+    },
+    /** QA hook: mount the ledger's previous delivery, replacing the current one. */
+    debugRollbackAsset({ assetId = STAGING_ASSET } = {}) {
+      return stageAsset({ assetId, rollback: true });
+    },
+    /** QA hook: the World-side import history (not a save slot). */
+    debugAssetHistory({ clear = false } = {}) {
+      if (clear) assetHistory.clear();
+      return { key: ASSET_HISTORY_KEY, assets: assetHistory.list(), attempts: assetHistory.attempts() };
     },
     /** QA hook: compare the Graphics Studio's optimized asset with its source. */
     debugShowcase(mode) {

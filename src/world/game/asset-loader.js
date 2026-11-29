@@ -118,6 +118,8 @@ export async function loadAssetChain({
   assetId,
   qualityProfile = null,
   chain = null,
+  version = null,
+  rollback = false,
   ledgerUrl,
   base = WORLD_ASSET_DIR,
   baseUri = typeof document !== 'undefined' ? document.baseURI : undefined,
@@ -136,9 +138,40 @@ export async function loadAssetChain({
   const ledger = await readWorldAssetLedger({ url: ledgerUrl || resolve(`${base}/asset-ledger.json`, baseUri), fetchImpl });
   if (!ledger.ok) return ledger;
 
-  const entry = ledger.ledger.assets[assetId]?.current;
-  if (!entry) {
+  const delivered = ledger.ledger.assets[assetId];
+  if (!delivered?.current) {
     return { ok: false, errors: [{ id: 'asset_not_delivered', message: `${assetId} is not in the delivery ledger.` }] };
+  }
+
+  // `current` is what was delivered last, `previous` is what it replaced. A
+  // rollback mounts `previous`; naming a version picks either one explicitly.
+  let entry = delivered.current;
+  let selection = 'current';
+  if (rollback) {
+    if (!delivered.previous) {
+      return {
+        ok: false,
+        errors: [
+          {
+            id: 'no_previous_delivery',
+            message: `${assetId} has no previous delivery to roll back to; the ledger records only ${delivered.current.version}.`,
+          },
+        ],
+      };
+    }
+    entry = delivered.previous;
+    selection = 'previous';
+  } else if (version) {
+    if (delivered.current.version === version) entry = delivered.current;
+    else if (delivered.previous?.version === version) {
+      entry = delivered.previous;
+      selection = 'previous';
+    } else {
+      return {
+        ok: false,
+        errors: [{ id: 'version_not_delivered', message: `${assetId}@${version} is not in the delivery ledger.` }],
+      };
+    }
   }
 
   const dir = assetVersionDir(assetId, entry.version, base);
@@ -267,6 +300,7 @@ export async function loadAssetChain({
     ok: true,
     lod,
     chain: selected,
+    selection,
     reference,
     entry,
     levels,

@@ -250,6 +250,26 @@ test('--unpack publishes the verified files and one scene reference per chain', 
   assert.equal(ledger.assets[manifest.assetId].current.packageSha256, result.provenance.packageSha256);
 });
 
+test('re-delivering an older version is refused, because rollback belongs to the runtime', async () => {
+  const ledgerPath = join(dir, 'downgrade', 'asset-ledger.json');
+  const assetId = 'tgg.downgrade.test';
+  const newer = join(dir, 'down-1.0.1.tggworld.json');
+  const older = join(dir, 'down-1.0.0.tggworld.json');
+  await writeFile(newer, await makePackage({ assetId, version: '1.0.1' }));
+  await writeFile(older, await makePackage({ assetId, version: '1.0.0' }));
+
+  assert.equal(run([newer, '--ledger', ledgerPath]).code, 0);
+  const before = await readFile(ledgerPath, 'utf8');
+
+  // A downgrade would rewrite what World already has; the runtime mounts
+  // `previous` instead, which keeps both versions.
+  const back = run([older, '--ledger', ledgerPath]);
+  assert.equal(back.code, 1);
+  assert.match(back.stderr, /has 1\.0\.1 recorded; 1\.0\.0 is older/);
+  assert.match(back.stderr, /Roll back in the runtime/);
+  assert.equal(await readFile(ledgerPath, 'utf8'), before);
+});
+
 test('the ledger records the delivery, keeps the previous version for rollback and refuses a rewrite', async () => {
   const ledgerPath = join(dir, 'ledger', 'asset-ledger.json');
   const assetId = 'tgg.ledger.test';

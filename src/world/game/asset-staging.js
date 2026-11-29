@@ -1,36 +1,105 @@
 /**
- * TGG World — staging-only asset mount.
+ * TGG World — staging-only asset mounts.
  *
- * One delivered asset, mounted in a container that exists only while a QA run
- * asks for it. It is additive by construction: it adds its own group to the
- * scene, touches no district asset, mission state or save, and a second mount
- * replaces the first instead of stacking one.
+ * Delivered assets mounted for inspection, each in its own container that exists
+ * only while a QA run asks for it. Additive by construction: its own group in the
+ * scene, no district asset, mission state or save touched, and remounting one
+ * asset replaces that asset instead of stacking a second copy.
  *
  * The read-back is the point. `record()` reports what the renderer actually
- * holds — meshes, materials, textures with their real pixel sizes, bounds, draw
- * calls and the active LOD level — so "it loaded" is a measurement rather than
- * a claim, and `distanceProbe(meters)` moves the container in front of the
- * camera to show the chain switching.
+ * holds — meshes, materials with their map slots, textures with real pixel
+ * sizes, UV channels, bounds, draw calls and the active LOD level — so "it
+ * loaded" is a measurement. Materials and textures are reported once per
+ * distinct material/texture, not once per LOD level that references them.
  */
 import * as THREE from 'three';
 import { inspectObject } from '../../graphics/inspect.js';
-import { chainForQuality, disposeLoaded, loadAssetChain } from './asset-loader.js';
+import { disposeLoaded, loadAssetChain } from './asset-loader.js';
 
 export const STAGING_ASSET = 'tgg.studio-monolith';
+export const STAGING_BLOCK = 'tgg.textured-block';
 
-/** Put it a few metres ahead of the player rather than inside a wall. */
-export function placementFromPlayer(player, heading, { distance = 6, scale = 1 } = {}) {
+/** Put an asset a few metres ahead of the player, optionally offset sideways. */
+export function placementFromPlayer(player, heading, { distance = 6, side = 0, scale = 1 } = {}) {
   return {
-    x: Number((Number(player?.x || 0) + Math.sin(heading) * distance).toFixed(3)),
-    z: Number((Number(player?.z || 0) + Math.cos(heading) * distance).toFixed(3)),
+    x: Number((Number(player?.x || 0) + Math.sin(heading) * distance + Math.cos(heading) * side).toFixed(3)),
+    z: Number((Number(player?.z || 0) + Math.cos(heading) * distance - Math.sin(heading) * side).toFixed(3)),
     heading: heading + Math.PI,
     scale,
   };
 }
 
 /**
+ * One entry per distinct material. Three gives every parsed LOD its own material
+ * instances, so a four-level chain would otherwise report the same material four
+ * times; the identity that matters is the finish, not the instance.
+ */
+function distinctMaterials(materials) {
+  const seen = new Set();
+  return materials.filter((material) => {
+    const key = [
+      material.name,
+      material.type,
+      material.color,
+      material.emissive,
+      material.metalness,
+      material.roughness,
+      material.transparent,
+      material.maps.map((map) => `${map.slot}:${map.width}x${map.height}`).join(','),
+    ].join('|');
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
+function distinctTextures(list) {
+  const seen = new Set();
+  return list.filter((texture) => {
+    const key = `${texture.slot}:${texture.width}x${texture.height}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
+/**
+ * UV presence per mesh, and whether a mesh that draws a map is missing UVs. A
+ * textured delivery with no UV channel would render as a flat colour, which is
+ * exactly the failure a texture check has to catch.
+ */
+function uvReport(root) {
+  const channels = new Set();
+  const mapped = [];
+  let meshes = 0;
+  root.traverse((node) => {
+    if (!node.isMesh) return;
+    meshes += 1;
+    const attributes = node.geometry?.attributes || {};
+    Object.keys(attributes)
+      .filter((name) => /^uv\d*$/.test(name))
+      .forEach((name) => channels.add(name));
+    const materials = Array.isArray(node.material) ? node.material : node.material ? [node.material] : [];
+    const usesMap = materials.some((material) =>
+      ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'aoMap', 'emissiveMap'].some((slot) => !!material?.[slot]),
+    );
+    if (usesMap) mapped.push(Boolean(attributes.uv));
+  });
+  return {
+    meshes,
+    channels: [...channels].sort(),
+    mappedMeshes: mapped.length,
+    mappedWithoutUv: mapped.filter((hasUv) => !hasUv).length,
+  };
+}
+
+/**
  * Mount one delivered asset. Resolves to a handle, or `{ ok: false, errors }`
  * when the ledger, the chain or a level cannot be trusted.
+ *
+ * `rollback: true` mounts the ledger's `previous` version of that asset instead
+ * of `current`, which is the whole rollback: the delivery record decides, and no
+ * save slot is involved.
  */
 export async function mountStagingAsset({
   root,
@@ -38,6 +107,8 @@ export async function mountStagingAsset({
   qualityProfile,
   assetId = STAGING_ASSET,
   chain = null,
+  version = null,
+  rollback = false,
   placement = { x: 0, z: 0, heading: 0, scale: 1 },
   ledgerUrl = null,
   base,
@@ -47,14 +118,27 @@ export async function mountStagingAsset({
 } = {}) {
   if (!root) return { ok: false, errors: [{ id: 'no_root', message: 'A staging container needs a scene root.' }] };
 
-  const loaded = await loadAssetChain({ assetId, qualityProfile, chain, ledgerUrl, base, baseUri, fetchImpl, parse });
+  const loaded = await loadAssetChain({
+    assetId,
+    qualityProfile,
+    chain,
+    version,
+    rollback,
+    ledgerUrl,
+    base,
+    baseUri,
+    fetchImpl,
+    parse,
+  });
   if (!loaded.ok) return loaded;
 
-  const { reference, entry } = loaded;
+  const { reference, entry, selection } = loaded;
   const container = new THREE.Group();
   container.name = `staging ${assetId}@${reference.version}`;
   container.userData.stagingKey = `${assetId}@${reference.version}`;
+  container.userData.assetId = assetId;
   container.userData.chain = loaded.chain;
+  container.userData.selection = selection;
   container.position.set(placement.x, 0, placement.z);
   container.rotation.y = placement.heading || 0;
   container.scale.setScalar(placement.scale || 1);
@@ -66,12 +150,6 @@ export async function mountStagingAsset({
   if (camera) loaded.lod.update(camera);
 
   let disposed = false;
-
-  function chainReason() {
-    return chain
-      ? `explicit ${chain} request`
-      : `quality profile ${qualityProfile} → ${chainForQuality(qualityProfile)}`;
-  }
 
   function activeLevel() {
     const index = Math.max(0, Math.min(loaded.levels.length - 1, loaded.lod.getCurrentLevel()));
@@ -90,14 +168,16 @@ export async function mountStagingAsset({
     // on the selected level, and the graph totals stay alongside them.
     const drawn = inspectObject(level.scene);
     const world = new THREE.Vector3().setFromMatrixPosition(container.matrixWorld);
-    const cameraDistance = camera ? Number(camera.position.distanceTo(world).toFixed(2)) : null;
+    const materials = distinctMaterials(stats.materials);
+    const textures = distinctTextures(stats.textures.list);
     return {
       mounted: true,
       assetId,
       version: reference.version,
+      selection,
       qualityProfile: qualityProfile ?? null,
       chain: loaded.chain,
-      chainSelectedBy: chainReason(),
+      chainSelectedBy: chain ? `explicit ${chain} request` : `quality profile ${qualityProfile} → ${loaded.chain}`,
       root: reference.scene.root,
       rootSha256: reference.scene.sha256,
       levels: loaded.levels.map((entry) => ({
@@ -113,16 +193,21 @@ export async function mountStagingAsset({
       bytes: loaded.bytes,
       meshes: stats.meshes,
       meshesDrawn: drawn.meshes,
-      materials: stats.materials.map((material) => ({
+      materials: materials.map((material) => ({
         name: material.name,
         type: material.type,
+        color: material.color,
+        emissive: material.emissive,
+        metalness: material.metalness,
+        roughness: material.roughness,
         maps: material.maps.map((map) => `${map.slot} ${map.width}×${map.height}`),
       })),
       textures: {
-        count: stats.textures.count,
-        maxSize: stats.textures.maxSize,
-        list: stats.textures.list.map((texture) => `${texture.slot} ${texture.width}×${texture.height}`),
+        count: textures.length,
+        maxSize: textures.reduce((max, texture) => Math.max(max, texture.width, texture.height), 0),
+        list: textures.map((texture) => `${texture.slot} ${texture.width}×${texture.height}`),
       },
+      uvs: uvReport(container),
       triangles: drawn.triangles,
       drawCalls: drawn.drawCalls,
       bounds: stats.bounds,
@@ -131,7 +216,7 @@ export async function mountStagingAsset({
         activePath: level.path,
         activeTriangles: level.triangles,
         distances: loaded.levels.map((entry) => entry.distance),
-        cameraDistance,
+        cameraDistance: camera ? Number(camera.position.distanceTo(world).toFixed(2)) : null,
       },
       position: { x: Number(world.x.toFixed(2)), y: Number(world.y.toFixed(2)), z: Number(world.z.toFixed(2)) },
       provenance: {
@@ -154,17 +239,15 @@ export async function mountStagingAsset({
     if (!camera) return { mounted: true, distance, errors: [{ id: 'no_camera', message: 'A distance probe needs the renderer camera.' }] };
     const direction = new THREE.Vector3();
     camera.getWorldDirection(direction);
-    container.position.set(
-      camera.position.x + direction.x * distance,
-      0,
-      camera.position.z + direction.z * distance,
-    );
+    container.position.set(camera.position.x + direction.x * distance, 0, camera.position.z + direction.z * distance);
     container.updateMatrixWorld(true);
     loaded.lod.update(camera);
     const level = activeLevel();
     const world = new THREE.Vector3().setFromMatrixPosition(loaded.lod.matrixWorld);
     return {
-      mounted: true,
+      assetId,
+      version: reference.version,
+      chain: loaded.chain,
       requested: distance,
       measured: Number(camera.position.distanceTo(world).toFixed(2)),
       level: level.index,
@@ -176,9 +259,11 @@ export async function mountStagingAsset({
 
   return {
     ok: true,
+    assetId,
     container,
     lod: loaded.lod,
     chain: loaded.chain,
+    selection,
     reference,
     entry,
     levels: loaded.levels,

@@ -12,7 +12,8 @@
     "preview": "vite preview --host 0.0.0.0 --port 3000",
     "test": "node --test test/*.test.js",
     "world:deliver": "node scripts/certify-handoff.mjs",
-    "world:unpack": "node scripts/world-import.mjs artifacts/handoff/tgg.studio-monolith-1.0.0.tggworld.json --unpack public/assets/world && node scripts/world-import.mjs artifacts/handoff/tgg.textured-block-1.0.1.tggworld.json --unpack public/assets/world"
+    "world:deliver:finish": "node scripts/certify-handoff.mjs --version 1.0.1 --preset \"painted steel=tgg-wet-asphalt\" --preset \"brushed trim=tgg-brushed-aluminium\" --preset \"neon tube=tgg-neon-sign\" --report artifacts/handoff/handoff-report-1.0.1.json",
+    "world:unpack": "node scripts/world-import.mjs artifacts/handoff/tgg.studio-monolith-1.0.0.tggworld.json --unpack public/assets/world && node scripts/world-import.mjs artifacts/handoff/tgg.studio-monolith-1.0.1.tggworld.json --unpack public/assets/world && node scripts/world-import.mjs artifacts/handoff/tgg.textured-block-1.0.1.tggworld.json --unpack public/assets/world"
   },
   "dependencies": {
     "three": "0.160.0"

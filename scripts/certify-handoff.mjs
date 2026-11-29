@@ -7,6 +7,13 @@
  *
  * The textured block needs a browser for its PNGs, so its package is certified
  * from the studio page; see docs/acceptance/TGG-WORLD-HANDOFF-2026-11-28.md.
+ *
+ *   node scripts/certify-handoff.mjs [--version 1.0.1] [--preset "material=presetId"]… [--report <file>]
+ *
+ * A finish pass is a new delivery version, not an edit of an old one, so bumping
+ * `--version` and applying `--preset` produces a second package the ledger keeps
+ * beside the first. `--report` keeps a variant run from overwriting the record of
+ * the original delivery.
  */
 import './lib/dom-shims.mjs';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
@@ -21,9 +28,22 @@ import {
   validatePackage,
 } from '../src/graphics/handoff.js';
 
+const args = process.argv.slice(2);
+const flag = (name, fallback = null) => {
+  const index = args.indexOf(name);
+  return index === -1 ? fallback : args[index + 1] ?? fallback;
+};
+const pairs = (name) => args.reduce((list, arg, index) => (arg === name && args[index + 1] ? [...list, args[index + 1]] : list), []);
+
 const ASSET = 'tgg.studio-monolith';
-const VERSION = '1.0.0';
+const VERSION = flag('--version', '1.0.0');
 const NAME = 'Studio monolith';
+const MATERIAL_PRESETS = Object.fromEntries(
+  pairs('--preset')
+    .map((pair) => pair.split('='))
+    .filter(([material, id]) => material && id),
+);
+const REPORT = flag('--report', 'public/assets/studio/handoff-report.json');
 const root = new URL('../', import.meta.url);
 const outDir = new URL('artifacts/handoff/', root);
 await mkdir(outDir, { recursive: true });
@@ -33,11 +53,17 @@ const source = bytes.slice().buffer;
 
 const results = {};
 for (const profile of ['pc', 'mobile']) {
-  const result = await processGLB(source, { name: NAME, profile });
+  const result = await processGLB(source, {
+    name: NAME,
+    profile,
+    materialPresets: Object.keys(MATERIAL_PRESETS).length ? MATERIAL_PRESETS : null,
+  });
   if (!result.ok) {
     console.error(`${profile} failed: ${result.error || result.validation?.errors?.join('; ')}`);
     process.exit(1);
   }
+  const finish = result.actions.find((action) => action.id === 'material-presets');
+  if (finish) console.log(`${profile.padEnd(6)} finish ${finish.detail}`);
   const chain = buildLODChain(result.optimizedScene, { profile, name: NAME });
   const exported = await exportLODChain(chain, { animations: result.source.animations });
   if (!exported.ok) {
@@ -96,11 +122,12 @@ const report = {
   generatedAt: new Date().toISOString(),
   assetId: ASSET,
   version: VERSION,
+  materialPresets: MATERIAL_PRESETS,
   package: { path: delivered.pathname.split('/').slice(-2).join('/'), bytes: text.length, sha256: deliveredSha },
   manifest: pkg.manifest,
   checks: validation.checks,
   reimport: { state: first.state, records: history.list().length, idempotent: Boolean(second.alreadyImported) },
 };
-await writeFile(new URL('public/assets/studio/handoff-report.json', root), `${JSON.stringify(report, null, 2)}\n`);
-console.log('report public/assets/studio/handoff-report.json');
+await writeFile(new URL(REPORT, root), `${JSON.stringify(report, null, 2)}\n`);
+console.log(`report ${REPORT}`);
 console.log(`PC ${pkg.manifest.lod.pc.length} levels · Android ${pkg.manifest.lod.android.length} levels · ${pkg.manifest.totals.files} files · ${pkg.manifest.totals.bytes} B`);

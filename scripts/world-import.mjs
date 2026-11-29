@@ -25,7 +25,14 @@
  */
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { basename, dirname, join, sep } from 'node:path';
-import { SUPPORTED_PROFILES, canonicalProfile, deserialisePackage, importPackage, sha256Hex } from '../src/graphics/handoff.js';
+import {
+  SUPPORTED_PROFILES,
+  canonicalProfile,
+  compareVersions,
+  deserialisePackage,
+  importPackage,
+  sha256Hex,
+} from '../src/graphics/handoff.js';
 
 const SCENE_REF_FORMAT = 'tgg.world.scene-ref.v1';
 const LEDGER_FORMAT = 'tgg.world.asset-ledger.v1';
@@ -152,6 +159,16 @@ function ledgerEntry(reference, recordedAt) {
 function applyToLedger(ledger, reference, recordedAt) {
   const entry = ledgerEntry(reference, recordedAt);
   const asset = ledger.assets[reference.assetId] || { current: null, previous: null };
+
+  // A lower version is a downgrade of the registry, not a new delivery: the
+  // rollback for that is the runtime mounting `previous`, which keeps both.
+  if (asset.current && compareVersions(entry.version, asset.current.version) < 0) {
+    return {
+      changed: false,
+      conflict: `${reference.assetId} has ${asset.current.version} recorded; ${entry.version} is older. ` +
+        'Roll back in the runtime instead of re-delivering an older version.',
+    };
+  }
 
   if (asset.current?.version === entry.version) {
     if (asset.current.packageSha256 !== entry.packageSha256) {
