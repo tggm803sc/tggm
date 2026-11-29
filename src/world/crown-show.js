@@ -8,7 +8,7 @@
  * settle one without WebGL.
  */
 import { applyCareerRewards, rankFor, readCareer, readFlags } from './careers.js';
-import { readMusic } from './releases.js';
+import { newestReleased, readMusic } from './releases.js';
 import { emptyVenueState, isVenueOpen, readVenueState, venueById } from './venues.js';
 
 export const CROWN_CAPACITY = 1800;
@@ -99,6 +99,7 @@ const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
  * through Northside or independently. Unreleased work has no public life yet.
  */
 export function crownSetlistOptions(save) {
+  const newest = newestReleased(save);
   return readMusic(save)
     .tracks.filter((track) => track.status === 'released')
     .map((track) => ({
@@ -108,6 +109,7 @@ export function crownSetlistOptions(save) {
       audience: Math.max(0, Number(track.audience) || 0),
       gradeLabel: track.gradeLabel || 'Mastered',
       channel: track.release?.channel || null,
+      newest: !!newest && newest.id === track.id,
     }));
 }
 

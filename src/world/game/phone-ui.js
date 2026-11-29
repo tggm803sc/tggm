@@ -1090,7 +1090,7 @@ function renderBookings({ data, act, nav }) {
               class: 'w-phone-sub',
               text: `${scene.reputation}/100 scene · recognition ${scene.recognition}/5 · ${scene.nights} nights · ${scene.best} best`,
             }),
-            h('span', { class: 'w-phone-sub', text: scene.next }),
+            h('span', { class: 'w-phone-sub', text: scene.expects }),
           ),
           h('em', { text: scene.lastScore == null ? 'New' : `Last ${scene.lastScore}` }),
         ),

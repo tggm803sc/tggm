@@ -84,3 +84,26 @@ test('unknown rings and missing venues stay quiet', () => {
   assert.equal(ringPrompt({ ring: 'npc', venue: VAULT, open: true }).action, 'none');
   assert.equal(ringPrompt({ ring: 'shift', venue: null, open: true }).action, 'none');
 });
+
+test('a support bill is named at the ring, and a worked night is refused', () => {
+  const support = { artistName: 'Kite Season', guarantee: 285 };
+  const bill = ringPrompt({ ring: 'activity', venue: VAULT, open: true, hoursLabel: HOURS, support });
+  assert.equal(bill.action, 'activity');
+  assert.equal(bill.label, 'Press E to open for Kite Season · $285 guarantee');
+  assert.equal(bill.support.artistName, 'Kite Season');
+
+  const worked = ringPrompt({ ring: 'activity', venue: VAULT, open: true, hoursLabel: HOURS, worked: true });
+  assert.equal(worked.action, 'worked');
+  assert.equal(worked.label, `${VAULT.activity.prompt} done today · back tomorrow`);
+
+  assert.equal(
+    ringPrompt({ ring: 'activity', venue: VAULT, open: true, hoursLabel: HOURS, support, worked: true }).action,
+    'activity',
+    'the accepted bill outranks an earlier activity on the same night',
+  );
+  assert.equal(
+    ringPrompt({ ring: 'activity', venue: VAULT, open: false, hoursLabel: HOURS, support }).action,
+    'closed',
+    'a support bill does not make a closed room open',
+  );
+});

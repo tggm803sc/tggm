@@ -32,6 +32,7 @@ export const VENUE_STATE_DEFAULTS = {
   walks: 0,
   lastShiftDay: null,
   lastActivityDay: null,
+  lastActivityNight: null,
   lastOutcome: null,
 };
 
@@ -923,22 +924,26 @@ export function markVenueVisit(state) {
  * Apply one activity outcome. Pure: the caller persists the result.
  * Unknown venues/actions return `null` so a bad call cannot silently pay out.
  */
-export function applyVenueAction(venueId, state, action, { day = null, hour = null } = {}) {
+export function applyVenueAction(venueId, state, action, { day = null, hour = null, night = null } = {}) {
   const venue = venueById(venueId);
   const base = { ...emptyVenueState(), ...(state || {}) };
   const table = OUTCOMES[venueId];
   const outcome = table?.[action];
   const rawDay = typeof day === 'string' ? day.trim() : day;
   const activityDay = rawDay == null || rawDay === '' ? null : Number(rawDay);
+  const activityNight = night == null || night === '' || !Number.isFinite(Number(night)) ? null : Number(night);
   if (!venue || !outcome) return null;
   if (activityDay == null || !Number.isFinite(activityDay)) return null;
   if (hour != null && !isVenueOpen(venue, hour)) return null;
   if (base.lastActivityDay === activityDay) return null;
+  // The night guard is the one a show running past midnight is measured by.
+  if (activityNight != null && Number(base.lastActivityNight) === activityNight) return null;
   return {
     state: {
       ...base,
       [outcome.counter]: (base[outcome.counter] || 0) + 1,
       lastActivityDay: activityDay,
+      ...(activityNight != null ? { lastActivityNight: activityNight } : {}),
       lastOutcome: { venueId, action, at: Date.now(), line: outcome.line },
     },
     cash: outcome.cash,

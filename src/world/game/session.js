@@ -27,7 +27,7 @@ import {
 } from '../venues.js';
 import { careerCard, careerRoster, careerWork, sideWork } from '../careers.js';
 import { careerLoopView } from '../career-loops.js';
-import { bookingBoard, districtEvents } from '../bookings.js';
+import { bookingBoard, bookingNight, districtEvents } from '../bookings.js';
 import { createDistrictCast } from './district-cast.js';
 import { mountStudioShowcase } from './studio-showcase.js';
 import {
@@ -109,6 +109,7 @@ import { displayLabel, engineProfileFor, normalizeDisplayProfile } from '../disp
 import { payVenueActivity, planVenueActivity } from '../venue-activity-run.js';
 import { runVenueActivityBranch } from '../venue-activity-branch.js';
 import {
+  CIRCUIT_VENUE_IDS,
   applyCircuitShow,
   circuitBookingFor,
   circuitGig,
@@ -117,7 +118,7 @@ import {
   isCircuitVenue,
 } from '../live-circuit.js';
 import { promoterStandings } from '../live-circuit-state.js';
-import { acceptSupportOffer, declineSupportOffer, ensureSupportOffers } from '../support-slots.js';
+import { acceptSupportOffer, declineSupportOffer, ensureSupportOffers, supportOfferById } from '../support-slots.js';
 import {
   CROWN_DOOR_OPTIONS,
   CROWN_SETLIST_MAX,
@@ -1228,6 +1229,20 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       hud.showSubtitle(arrival.offer.npcName, arrival.line, 6.4);
       hud.showToast(`${arrival.offer.venueName} · ${arrival.offer.role} · night ${arrival.offer.day}`, 5);
     }
+    // A support bill is not a board booking, but the door still knows the name.
+    if (!arrival?.line) {
+      const bill = circuitBookingFor(save, { venueId, day: cityDay, hour: cityHour });
+      if (bill?.support) {
+        const slot = supportOfferById(save, bill.supportOfferId);
+        if (slot) {
+          hud.showSubtitle(slot.artistName, slot.line, 6.4);
+          hud.showToast(
+            `${venue.name} · opening slot · $${slot.guarantee} guarantee · ${slot.threshold}+ to hold their crowd`,
+            6,
+          );
+        }
+      }
+    }
     // The second single starts in the room it is about: walking in is the
     // travel objective, and a session already on the sheet closes the booking
     // one as well, so the brief cannot stall on an earlier visit.
@@ -1461,7 +1476,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       return;
     }
     const state = readVenueState(save, venue.id);
-    const result = payVenueActivity(venue.id, state, cityDay, cityHour);
+    const result = payVenueActivity(venue.id, state, cityDay, cityHour, bookingNight(cityDay, cityHour));
     if (!result) {
       hud.showToast('The take is already on the sheet tonight. The desk opens again tomorrow.', 4);
       return;
@@ -1766,7 +1781,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       }
     }
     const state = readVenueState(save, venue.id);
-    const plan = planVenueActivity(venue.id, state, cityDay);
+    const night = bookingNight(cityDay, cityHour);
+    const plan = planVenueActivity(venue.id, state, cityDay, night);
     const activeRun = run;
     const activeScene = currentSceneId;
     await runVenueActivityBranch({
@@ -1777,7 +1793,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       speakerName,
       openSequencer,
       isLive: () => stillLive(activeRun, activeScene),
-      pay: () => payVenueActivity(venue.id, state, cityDay, cityHour),
+      pay: () => payVenueActivity(venue.id, state, cityDay, cityHour, night),
       commit: (result, action, success) => commitVenueOutcome(venue.id, result, action, success),
     });
   }
@@ -1800,12 +1816,21 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
    * One setlist picker for every room: The Crown and the Live Circuit choose
    * released masters the same way, with each promoter's own minimum and cap.
    */
-  async function pickPerformanceSetlist({ heading, formatTitle, speakerId, minSongs = 1, maxSongs = CROWN_SETLIST_MAX, check }) {
+  async function pickPerformanceSetlist({
+    heading,
+    formatTitle,
+    speakerId,
+    minSongs = 1,
+    maxSongs = CROWN_SETLIST_MAX,
+    check,
+    requiredNewest = false,
+  }) {
     const options = crownSetlistOptions(save);
     if (!options.length) {
       hud.showToast(`${heading} wants songs people can hear. Release a master first.`, 4.2);
       return null;
     }
+    const required = requiredNewest ? options.find((track) => track.newest) : null;
     const chosen = [];
     for (;;) {
       const remaining = options.filter((track) => !chosen.includes(track.id));
@@ -1822,13 +1847,19 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         },
         {
           speakerId: null,
-          line: `A set is ${Math.min(maxSongs, CROWN_SETLIST_MAX)} songs and ${CROWN_SET_SECONDS} seconds, at least ${minSongs}. Each song has one drop to hit.`,
+          line: `A set is ${Math.min(maxSongs, CROWN_SETLIST_MAX)} songs and ${CROWN_SET_SECONDS} seconds, at least ${minSongs}. Each song has one drop to hit.${
+            required && !picked.some((track) => track.id === required.id)
+              ? ` This bill needs your newest release, “${required.title}”, in the set.`
+              : ''
+          }`,
         },
       ];
       const branchOptions = [
         ...remaining.map((track) => ({
           id: `song:${track.id}`,
-          label: `${track.title} · ${track.percent}% · audience ${track.audience}`,
+          label: `${track.title} · ${track.percent}% · audience ${track.audience}${
+            required && track.id === required.id ? ' · newest · required' : ''
+          }`,
           response: `“${track.title}” is in the set.`,
         })),
         ...(picked.length >= minSongs
@@ -1851,8 +1882,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       if (choice === 'start-set') {
         const checked = check(chosen);
         if (!checked.ok) {
-          hud.showToast(checked.reason, 3.8);
-          return null;
+          // A rejected set is said out loud and the picker stays open.
+          hud.showToast(`Set rejected — ${checked.reason}`, 4.4);
+          continue;
         }
         return checked.tracks;
       }
@@ -1860,7 +1892,11 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       if (!chosen.includes(id)) chosen.push(id);
       if (chosen.length >= Math.min(maxSongs, CROWN_SETLIST_MAX)) {
         const checked = check(chosen);
-        return checked.ok ? checked.tracks : null;
+        if (checked.ok) return checked.tracks;
+        // Do not drop a full set silently: name the miss and hand the last pick
+        // back so the required master can still be chosen.
+        hud.showToast(`Set rejected — ${checked.reason}`, 4.4);
+        chosen.pop();
       }
     }
   }
@@ -2146,6 +2182,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       minSongs: gig.minSongs,
       maxSongs: gig.maxSongs,
       check: (ids) => circuitSetlistCheck(save, { venueId: venue.id, trackIds: ids }),
+      requiredNewest: !!gig.support?.newestRequired,
     });
     if (!stillLive(activeRun, activeScene) || !setlist) return;
     const timeline = crownPerformanceTimeline(setlist);
@@ -2325,11 +2362,22 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         if (interactPressed) void runSecondSingleNaming();
         return;
       }
-      if (readVenueState(save, venue.id).lastActivityDay === cityDay) {
-        setPrompt(`${venue.activity.prompt} done today · back tomorrow`);
-        return;
-      }
-      const prompt = ringPrompt({ ring: 'activity', venue, open, hoursLabel });
+      // The room's own activity is locked to the night it ran, not the clock
+      // day: a support bill still owns the ring after an earlier activity.
+      const venueState = readVenueState(save, venue.id);
+      const bill = circuitBookingFor(save, { venueId: venue.id, day: cityDay, hour: cityHour });
+      const night = bookingNight(cityDay, cityHour);
+      const worked =
+        venueState.lastActivityDay === cityDay ||
+        (night != null && Number(venueState.lastActivityNight) === night);
+      const prompt = ringPrompt({
+        ring: 'activity',
+        venue,
+        open,
+        hoursLabel,
+        support: bill?.support ? bill : null,
+        worked,
+      });
       setPrompt(prompt.label);
       if (interactPressed && prompt.action === 'activity') runVenueActivity(venue);
       return;
@@ -4062,6 +4110,13 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     if (mode === 'foot' && !nearestNpc(3.4)) {
       const venue = nearestVenueDoor();
       if (venue) {
+        // An accepted support bill is tonight's show: the door says whose it is.
+        const bill = circuitBookingFor(save, { venueId: venue.id, day: cityDay, hour: cityHour });
+        if (bill?.support) {
+          setPrompt(`Press E to enter ${venue.name} · opening for ${bill.artistName} tonight`);
+          if (interactPressed) enterVenue(venue.id);
+          return;
+        }
         // A post on the door is the first thing a host says to you: take it and
         // walk in, or step inside and keep the job on the phone board.
         const due = activeOpportunityAt(save, venue.id);
@@ -4380,7 +4435,13 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         if (onSaved) {
           onSaved(payload);
         } else if (venue) {
-          const result = payVenueActivity(venue, readVenueState(save, venue), cityDay, cityHour);
+          const result = payVenueActivity(
+            venue,
+            readVenueState(save, venue),
+            cityDay,
+            cityHour,
+            bookingNight(cityDay, cityHour),
+          );
           commitVenueOutcome(venue, result, 'set', payload.approved !== false);
         } else if (live) {
           dispatch({ type: 'set-complete' });
@@ -5127,7 +5188,13 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       const hits = Array.isArray(deltas) && deltas.length ? deltas : Array.from({ length: 12 }, () => 3);
       const take = scoreTake({ beatId, mixId, hits: hits.map((delta) => ({ delta })) });
       const state = readVenueState(save, STUDIO_BOOKING_VENUE);
-      const result = payVenueActivity(STUDIO_BOOKING_VENUE, state, cityDay, cityHour);
+      const result = payVenueActivity(
+        STUDIO_BOOKING_VENUE,
+        state,
+        cityDay,
+        cityHour,
+        bookingNight(cityDay, cityHour),
+      );
       if (!result) return { ok: false, reason: 'The session is already paid tonight.' };
       commitVenueOutcome(STUDIO_BOOKING_VENUE, result, 'session', true, take);
       return {
@@ -5182,7 +5249,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     /** QA hook: start or step a booked Live Circuit set through the real path. */
     debugCircuit({ venueId = null, start = false, settle = false, setlistIds = null } = {}) {
       const pick = (id) => circuitBookingFor(save, { venueId: id, day: cityDay, hour: cityHour });
-      const booking = venueId ? pick(venueId) : ['neon-room', 'the-vault', 'meridian-festival'].map(pick).find(Boolean) || null;
+      const booking = venueId ? pick(venueId) : CIRCUIT_VENUE_IDS.map(pick).find(Boolean) || null;
       if (start) {
         if (!booking) return { ok: false, reason: 'No accepted booking at a circuit room.' };
         const venue = VENUES.find((entry) => entry.id === booking.venueId);
@@ -5231,7 +5298,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       }
       return {
         summary: circuitSummary(save),
-        accepted: ['neon-room', 'the-vault', 'meridian-festival'].map((id) => {
+        accepted: CIRCUIT_VENUE_IDS.map((id) => {
           const offer = pick(id);
           return offer ? { venueId: id, title: offer.title, day: offer.day, audience: offer.audience, following: offer.following, tier: offer.tier } : null;
         }).filter(Boolean),

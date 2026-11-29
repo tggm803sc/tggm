@@ -15,13 +15,17 @@ function normalizeDay(day) {
   return Number.isFinite(value) ? value : null;
 }
 
-export function planVenueActivity(venueId, state, day) {
+export function planVenueActivity(venueId, state, day, night = null) {
   const script = venueActivityScript(venueId);
   if (!script) return { status: 'missing', script: null, action: null };
   const activityDay = normalizeDay(day);
+  const activityNight = normalizeDay(night);
   if (activityDay == null) return { status: 'invalid-day', script, action: script.action };
   if (state?.lastActivityDay != null && Number(state.lastActivityDay) === activityDay) {
-    return { status: 'locked', script, action: script.action, day: activityDay };
+    return { status: 'locked', script, action: script.action, day: activityDay, night: activityNight };
+  }
+  if (activityNight != null && state?.lastActivityNight != null && Number(state.lastActivityNight) === activityNight) {
+    return { status: 'locked', script, action: script.action, day: activityDay, night: activityNight };
   }
   return {
     status: 'ready',
@@ -29,6 +33,7 @@ export function planVenueActivity(venueId, state, day) {
     action: script.action,
     script,
     day: activityDay,
+    night: activityNight,
   };
 }
 
@@ -36,8 +41,8 @@ export function planVenueActivity(venueId, state, day) {
  * The single payout entry point for a venue activity, including the sequencer
  * branch. Returns null for missing, locked or invalid-day plans.
  */
-export function payVenueActivity(venueId, state, day, hour) {
-  const plan = planVenueActivity(venueId, state, day);
+export function payVenueActivity(venueId, state, day, hour, night = null) {
+  const plan = planVenueActivity(venueId, state, day, night);
   if (plan.status !== 'ready') return null;
-  return applyVenueAction(venueId, state, plan.action, { day: plan.day, hour });
+  return applyVenueAction(venueId, state, plan.action, { day: plan.day, hour, night: plan.night });
 }

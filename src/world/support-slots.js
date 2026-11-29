@@ -81,13 +81,8 @@ export const SUPPORT_ARTISTS = [
   },
 ];
 
-const ARTIST_BY_ID = new Map(SUPPORT_ARTISTS.map((artist) => [artist.id, artist]));
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 const amount = (value) => (Number.isFinite(Number(value)) ? Number(value) : 0);
-
-export function supportArtistById(id) {
-  return ARTIST_BY_ID.get(id) || null;
-}
 
 export function readSupportSlots(save) {
   const raw = save?.world?.supportSlots;
@@ -191,19 +186,18 @@ export function supportCandidates(save, { night, standing } = {}) {
     const scene = readScene(save, artist.venueId);
     const shared = scene.recognition >= artist.requirement.recognition + 2;
     const offer = offerFor(save, artist, { night, shared, standing });
+    if (offer.status !== 'received') return;
+    // One artist per room: the biggest name whose gate the player has cleared.
     const previous = best.get(artist.venueId);
-    if (!previous || (offer.status === 'received' && previous.status !== 'received')) {
+    if (!previous || offer.requirement.reputation > previous.requirement.reputation) {
       best.set(artist.venueId, offer);
-    } else if (offer.status === 'received' && previous.status === 'received') {
-      const higher = offer.requirement.reputation > previous.requirement.reputation ? offer : previous;
-      best.set(artist.venueId, higher);
     }
   });
-  return [...best.values()].filter((offer) => offer.status === 'received');
+  return [...best.values()];
 }
 
-/** Locked hints for the phone: who is close, and what they still need. */
-export function lockedSupportHints(save, { standing } = {}) {
+/** What the phone says about the artists whose doors are still closed. */
+function supportGates(save, { standing } = {}) {
   return SUPPORT_ARTISTS.map((artist) => {
     const scene = readScene(save, artist.venueId);
     const trust = trustOf(standing, artist.venueId);
@@ -213,16 +207,14 @@ export function lockedSupportHints(save, { standing } = {}) {
     if (scene.recognition < requirement.recognition) gaps.push(`recognition ${requirement.recognition}/5 (${scene.recognition})`);
     if (trust < requirement.trust) gaps.push(`confidence ${requirement.trust}/5 (${trust})`);
     if (scene.best < requirement.best) gaps.push(`a ${requirement.best}+ night here (${scene.best || 0})`);
+    if (!gaps.length) return null;
     return {
-      artistId: artist.id,
       artistName: artist.name,
       genre: artist.genre,
-      venueId: artist.venueId,
       venueName: venueById(artist.venueId)?.name || artist.venueId,
-      eligible: gaps.length === 0,
-      line: gaps.length ? `Needs ${gaps.join(' · ')}.` : 'Ready for the bill.',
+      line: `Needs ${gaps.join(' · ')}.`,
     };
-  });
+  }).filter(Boolean);
 }
 
 /**
@@ -344,7 +336,7 @@ export function supportSummary(save, { standing = {} } = {}) {
       venueName: venueById(artist.venueId)?.name || artist.venueId,
       line: artist.line,
     })),
-    gates: lockedSupportHints(save, { standing }).filter((hint) => !hint.eligible).slice(0, 3),
+    gates: supportGates(save, { standing }).slice(0, 3),
     history: state.history
       .filter((offer) => offer.status === 'completed' || offer.status === 'failed' || offer.status === 'missed')
       .slice(-4)

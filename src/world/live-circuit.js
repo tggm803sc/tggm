@@ -19,7 +19,7 @@
 import { bookingNight, completeBooking, readBookings } from './bookings.js';
 import { applyCareerRewards, rankFor, readCareer, readFlags } from './careers.js';
 import { crownCrowdRating, crownSetlistCheck, crownSetQuality } from './crown-show.js';
-import { readMusic } from './releases.js';
+import { newestReleased, readMusic } from './releases.js';
 import { applySceneNight, sceneFit, sceneSummary } from './scenes.js';
 import { promoterTerms } from './promoters.js';
 import { closeSupportOffer, acceptedSupportFor, supportOfferById, supportSummary } from './support-slots.js';
@@ -52,6 +52,8 @@ function supportBooking(offer) {
     tier: 0,
     following: offer.following,
     audience: offer.audience,
+    guarantee: offer.guarantee,
+    threshold: offer.threshold,
     promoterName: offer.promoterName,
     artistName: offer.artistName,
   };
@@ -70,18 +72,6 @@ export function circuitBookingFor(save, { venueId, day, hour } = {}) {
   }
   const support = acceptedSupportFor(save, { venueId, day, hour });
   return support ? supportBooking(support) : null;
-}
-
-function newestReleased(save) {
-  const released = readMusic(save).tracks.filter((track) => track.status === 'released');
-  return (
-    released.sort(
-      (a, b) =>
-        amount(b.release?.day) - amount(a.release?.day) ||
-        amount(b.release?.hour) - amount(a.release?.hour) ||
-        amount(b.recordedDay) - amount(a.recordedDay),
-    )[0] || null
-  );
 }
 
 /**
@@ -173,6 +163,24 @@ function addVenueFollowing(save, venueId, count, at) {
   };
 }
 
+/** The room remembers the night it hosted a show, not just the calendar day. */
+function markVenueNight(save, { venueId, night, at }) {
+  const bookedNight = Number(night) || null;
+  const venueState = readVenueState(save, venueId);
+  if (!bookedNight || venueState.lastActivityNight === bookedNight) return save;
+  return {
+    ...save,
+    world: {
+      ...(save.world || {}),
+      venues: {
+        ...(save.world?.venues || {}),
+        [venueId]: { ...venueState, lastActivityNight: bookedNight },
+      },
+    },
+    modified: at,
+  };
+}
+
 /**
  * Settle a played circuit night. Returns null when the bill is not accepted,
  * when the night is already closed, or when the same booking already has a
@@ -248,7 +256,7 @@ export function applyCircuitShow(save, { venueId, bookingId = null, show, at = D
     setlist,
     score: quality,
     baseScore: baseQuality,
-    scene: { fit: fit.fit, bonus: fit.bonus, label: fit.label, line: fit.line },
+    scene: { fit: fit.fit, bonus: fit.bonus, label: fit.label },
     crowd: {
       rating,
       label: rating[0].toUpperCase() + rating.slice(1),
@@ -298,6 +306,9 @@ export function applyCircuitShow(save, { venueId, bookingId = null, show, at = D
     next = closed.save;
     closedOffer = closed.offer;
   }
+  // One show a night: the room's own activity belongs to the same scheduled
+  // night, so a set that runs past midnight cannot reopen the room at 02:00.
+  next = markVenueNight(next, { venueId, night: booking.day, at });
 
   const career = readCareer(next);
   const totalCareerXp = career.xp + careerXp;

@@ -18,48 +18,36 @@ export const SCENES = {
     venueId: 'neon-room',
     name: 'The Neon Room',
     tag: 'Underground',
-    identity: 'A basement that trusts the floor before the poster.',
     expects: 'Movement, new material and a set nobody has heard on the radio.',
     prefers: 'energy',
-    line: 'The floor decides whether the night was real.',
   },
   'the-vault': {
     venueId: 'the-vault',
     name: 'The Vault',
     tag: 'Members room',
-    identity: 'No phones, no backing track, people who have heard everything.',
     expects: 'A tight set, consistent takes and a room held without gimmicks.',
     prefers: 'consistency',
-    line: 'The corner booth listens for the mistakes.',
   },
   'meridian-festival': {
     venueId: 'meridian-festival',
     name: 'Meridian Festival',
     tag: 'Open field',
-    identity: 'Four thousand people who came for somebody else and stayed for the field.',
     expects: 'Crowd control, a set that travels and a name they can repeat.',
     prefers: 'control',
-    line: 'The field gives you twenty minutes and takes the rest.',
   },
   'the-crown': {
     venueId: 'the-crown',
     name: 'THE CROWN',
     tag: 'Flagship',
-    identity: 'Ivy Sloane’s room, where a night is a season of its own.',
     expects: 'Presence, a room on your side and a set worth the doors.',
     prefers: 'presence',
-    line: 'The Crown keeps its own books; the scene keeps the name.',
   },
 };
 
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 const amount = (value) => (Number.isFinite(Number(value)) ? Number(value) : 0);
 
-export function sceneFor(venueId) {
-  return SCENES[venueId] || null;
-}
-
-export function sceneVenueIds() {
+function sceneVenueIds() {
   return Object.keys(SCENES);
 }
 
@@ -144,10 +132,6 @@ export function readScene(save, venueId) {
   return normalizeScene(venueId, readRawScenes(save)[venueId]);
 }
 
-export function readScenes(save) {
-  return sceneVenueIds().map((venueId) => readScene(save, venueId));
-}
-
 /**
  * How much this room's crowd takes to the set. The Crown engine still produces
  * the score; this is a small, bounded bonus (-3..+4) for playing to the room's
@@ -155,8 +139,7 @@ export function readScenes(save) {
  */
 export function sceneFit(save, venueId, { songs = [], energy = 0, accuracy = 0, quality = 0 } = {}) {
   const scene = SCENES[venueId];
-  const blank = { fit: 55, bonus: 0, label: 'The room is still deciding', line: '', prefers: scene?.prefers || null };
-  if (!scene) return blank;
+  if (!scene) return { fit: 55, bonus: 0, label: 'The room is still deciding', prefers: null };
   const percents = songs.map((song) => amount(song.percent));
   const averagePercent = percents.length
     ? percents.reduce((sum, value) => sum + value, 0) / percents.length
@@ -184,13 +167,7 @@ export function sceneFit(save, venueId, { songs = [], energy = 0, accuracy = 0, 
   const bonus = clamp(Math.round((fit - 55) / 14), -3, 4);
   const label =
     fit >= 75 ? 'The room is with you' : fit >= 55 ? 'The room is listening' : 'The room is still deciding';
-  const line =
-    scene.prefers === 'energy'
-      ? 'The floor reads movement before it reads a name.'
-      : scene.prefers === 'consistency'
-        ? 'The booth hears the gaps between takes.'
-        : 'The field answers whoever holds it.';
-  return { fit, bonus, label, line, prefers: scene.prefers, scene };
+  return { fit, bonus, label, prefers: scene.prefers };
 }
 
 /** Write one played night into the room's scene. THE CROWN is derived, never written. */
@@ -233,7 +210,7 @@ export function applySceneNight(
   };
 }
 
-/** What the phone shows for the scene, plus what it would take to open for somebody. */
+/** What the phone shows for each room: where it stands and what that room wants. */
 export function sceneSummary(save) {
   return sceneVenueIds().map((venueId) => {
     const scene = SCENES[venueId];
@@ -243,26 +220,12 @@ export function sceneSummary(save) {
       venueId,
       venueName: venue?.name || scene.name,
       tag: scene.tag,
-      identity: scene.identity,
       expects: scene.expects,
-      line: scene.line,
       reputation: stats.reputation,
       recognition: stats.recognition,
       nights: stats.nights,
-      streak: stats.streak,
       best: stats.best,
-      lastNight: stats.lastNight,
       lastScore: stats.lastScore,
-      lastSuccess: stats.lastSuccess,
-      lastMomentum: stats.lastMomentum,
-      history: stats.history.slice(-3).reverse(),
-      next: stats.recognition >= 5
-        ? 'Full recognition. Headliners ask for you by name.'
-        : stats.lastSuccess === false
-          ? 'One weak night. The room will take another.'
-          : stats.nights === 0
-            ? 'No nights here yet. Play the room once.'
-            : `Two more strong nights here build recognition ${stats.recognition}/5.`,
     };
   });
 }

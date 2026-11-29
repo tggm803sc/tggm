@@ -88,6 +88,20 @@ function withMusic(save, music, at = Date.now()) {
   };
 }
 
+/** The most recent release: the master a support bill asks you to play. */
+export function newestReleased(save) {
+  const released = readMusic(save).tracks.filter((track) => track.status === 'released');
+  const stamp = (value) => (Number.isFinite(Number(value)) ? Number(value) : 0);
+  return (
+    released.sort(
+      (a, b) =>
+        stamp(b.release?.day) - stamp(a.release?.day) ||
+        stamp(b.release?.hour) - stamp(a.release?.hour) ||
+        stamp(b.recordedDay) - stamp(a.recordedDay),
+    )[0] || null
+  );
+}
+
 export function trackById(save, trackId) {
   return readMusic(save).tracks.find((track) => track.id === trackId) || null;
 }

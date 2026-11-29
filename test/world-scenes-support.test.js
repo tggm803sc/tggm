@@ -13,7 +13,9 @@ import assert from 'node:assert/strict';
 
 import { acceptBooking, bookingBoard, ensureBookings } from '../src/world/bookings.js';
 import { createCareerSave } from '../src/world/save.js';
-import { readVenueState } from '../src/world/venues.js';
+import { applyVenueAction, readVenueState } from '../src/world/venues.js';
+import { payVenueActivity, planVenueActivity } from '../src/world/venue-activity-run.js';
+import { crownSetlistOptions } from '../src/world/crown-show.js';
 import {
   acceptedSupportFor,
   acceptSupportOffer,
@@ -409,4 +411,47 @@ test('an accepted support bill survives reload and appears on the phone', () => 
   assert.ok(summary.support.artists.some((artist) => artist.name === 'Kite Season'));
   assert.equal(summary.venues.find((room) => room.venueId === 'neon-room').booked.support, true);
   assert.equal(readSupportSlots(reloaded).offers[0].status, 'accepted');
+});
+
+test('the picker can mark the newest release a support bill requires', () => {
+  const options = crownSetlistOptions(progressedSave());
+  const newest = options.filter((track) => track.newest);
+  assert.equal(newest.length, 1, 'exactly one master is the newest');
+  assert.equal(newest[0].id, 'master-001', 'the latest release day decides it');
+  assert.ok(!options.find((track) => track.id === 'master-002').newest);
+});
+
+test('a support show owns the room for its scheduled night, in both directions', () => {
+  const { save, offer } = acceptedNeonArtists(progressedSave());
+  // The room's own activity already ran that night. The accepted bill still
+  // plays: the ring belongs to the bill, not to the activity it replaced.
+  const worked = applyVenueAction('neon-room', readVenueState(save, 'neon-room'), 'set', {
+    day: 4,
+    hour: 22,
+    night: 4,
+  });
+  assert.ok(worked, 'the room paid its own activity first');
+  const withActivity = {
+    ...save,
+    world: { ...save.world, venues: { ...(save.world.venues || {}), 'neon-room': worked.state } },
+  };
+  const settled = applyCircuitShow(withActivity, {
+    venueId: 'neon-room',
+    bookingId: offer.id,
+    show: strongShow(),
+    at: 7400,
+  });
+  assert.ok(settled, 'an earlier activity does not block the accepted support bill');
+  assert.equal(readVenueState(settled.save, 'neon-room').lastActivityNight, 4);
+
+  // The same night is closed to the room's own activity, even after midnight.
+  const roomState = readVenueState(settled.save, 'neon-room');
+  assert.equal(planVenueActivity('neon-room', roomState, 4, 4).status, 'locked');
+  assert.equal(payVenueActivity('neon-room', roomState, 5, 2, 4), null, '02:00 is still night 4');
+
+  // The next night is the room's again.
+  assert.equal(planVenueActivity('neon-room', roomState, 5, 5).status, 'ready');
+  const nextNight = payVenueActivity('neon-room', roomState, 5, 22, 5);
+  assert.ok(nextNight, 'the room can run its own set on a later night');
+  assert.equal(nextNight.state.lastActivityNight, 5);
 });
