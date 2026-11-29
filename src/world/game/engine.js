@@ -48,6 +48,10 @@ export const QUALITY_PROFILES = {
     anisotropy: 2,
     environmentSize: 256,
     shadowRadius: 1,
+    // Street detail tier: which of AO maps, clear coat, extra practicals and
+    // pavement furniture the profile can afford. Mobile keeps the material
+    // response and loses only the extra geometry and lights.
+    detail: 'low',
   },
   'mobile-balanced': {
     id: 'mobile-balanced',
@@ -69,6 +73,7 @@ export const QUALITY_PROFILES = {
     anisotropy: 4,
     environmentSize: 512,
     shadowRadius: 1.5,
+    detail: 'medium',
   },
   'pc-high': {
     id: 'pc-high',
@@ -89,6 +94,7 @@ export const QUALITY_PROFILES = {
     anisotropy: 8,
     environmentSize: 1024,
     shadowRadius: 2,
+    detail: 'high',
   },
   'pc-ultra': {
     id: 'pc-ultra',
@@ -109,6 +115,7 @@ export const QUALITY_PROFILES = {
     anisotropy: 16,
     environmentSize: 1024,
     shadowRadius: 2.4,
+    detail: 'ultra',
   },
 };
 
@@ -258,6 +265,14 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
 
   scene.add(hemi, ambient);
   moon.position.set(-40, 60, 30);
+  // The sun/moon target travels with the camera. Without this the 140 m shadow
+  // frustum stayed centred on the spawn point and Studio Row, 90 m west, had no
+  // shadows at all.
+  const shadowAnchor = new THREE.Object3D();
+  shadowAnchor.name = 'shadow-anchor';
+  scene.add(shadowAnchor);
+  moon.target = shadowAnchor;
+  const sunOffset = new THREE.Vector3(-40, 60, 30);
   if (settings.shadows) {
     moon.castShadow = true;
     moon.shadow.mapSize.set(settings.shadowMapSize, settings.shadowMapSize);
@@ -318,7 +333,8 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
     ambient.intensity = preset.ambientIntensity * lift;
     moon.color.set(preset.moon);
     moon.intensity = preset.moonIntensity;
-    moon.position.set(...preset.moonPosition);
+    sunOffset.set(...preset.moonPosition);
+    moon.position.copy(shadowAnchor.position).add(sunOffset);
     scene.background.set(preset.sky);
     scene.fog.color.set(preset.fog);
     const far = settings.drawDistance * preset.fogScale;
@@ -421,6 +437,13 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
     }
     renderer.info.reset();
     onFrame?.({ delta, elapsed, camera, renderer, scene, settings });
+    // Keep the shadow frustum over the camera, snapped to a 4 m grid so the
+    // map does not shimmer as the player walks.
+    if (settings.shadows) {
+      shadowAnchor.position.set(Math.round(camera.position.x / 4) * 4, 0, Math.round(camera.position.z / 4) * 4);
+      shadowAnchor.updateMatrixWorld();
+      moon.position.copy(shadowAnchor.position).add(sunOffset);
+    }
     if (composer) composer.render();
     else renderer.render(scene, camera);
     // Rolling half-second sample on wall-clock timestamps. Using the clamped
@@ -529,6 +552,7 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
         bloom: settings.post ? settings.bloom : 0,
         reflections: settings.reflections ? 'HDR environment maps (boosted)' : 'HDR environment maps',
         anisotropy: settings.anisotropy,
+        detail: settings.detail,
         environment: environmentMode,
         environmentResolution: settings.environmentSize,
         webgl: renderer.capabilities?.isWebGL2 ? 'WebGL 2' : 'WebGL 1',

@@ -12,18 +12,18 @@
 export const TIME_OF_DAY = {
   night: {
     label: 'Night',
-    sky: '#0b1420',
-    fog: '#101a26',
-    hemiSky: '#9db4d4',
-    hemiGround: '#2c241e',
-    hemiIntensity: 1.85,
-    ambient: '#5d6d84',
-    ambientIntensity: 0.68,
-    moon: '#c9d6ff',
-    moonIntensity: 2.05,
+    sky: '#0b131f',
+    fog: '#101a27',
+    hemiSky: '#94a9c6',
+    hemiGround: '#2c241d',
+    hemiIntensity: 1.5,
+    ambient: '#586a80',
+    ambientIntensity: 0.52,
+    moon: '#c3d1f2',
+    moonIntensity: 1.45,
     moonPosition: [-40, 60, 30],
-    exposure: 1.34,
-    fogScale: 1,
+    exposure: 1.24,
+    fogScale: 1.1,
   },
   dusk: {
     label: 'Dusk',
@@ -46,14 +46,14 @@ export const TIME_OF_DAY = {
     fog: '#a8bfd4',
     hemiSky: '#d6e6f7',
     hemiGround: '#8a7c66',
-    hemiIntensity: 3.1,
+    hemiIntensity: 2.75,
     ambient: '#b9cde0',
-    ambientIntensity: 0.95,
+    ambientIntensity: 0.85,
     moon: '#fff6e2',
     moonIntensity: 4.2,
     moonPosition: [-60, 110, 40],
-    exposure: 1.05,
-    fogScale: 1.4,
+    exposure: 0.98,
+    fogScale: 1.45,
   },
 };
 
@@ -92,6 +92,37 @@ export function hourToTimeOfDay(hour) {
     }
   }
   return best.mode;
+}
+
+/**
+ * How dark the sky is at a given hour: 1 at night, 0 in full day, continuous
+ * through dawn and dusk. District lighting (shop practicals, window emissive,
+ * lamp pools) follows this single number, so the street turns its lights on
+ * with the clock instead of snapping between two presets.
+ */
+const NIGHT_WEIGHT = [
+  { hour: 0, weight: 1 },
+  { hour: 5.5, weight: 1 },
+  { hour: 7, weight: 0.6 },
+  { hour: 8.5, weight: 0 },
+  { hour: 16.5, weight: 0 },
+  { hour: 18.5, weight: 0.5 },
+  { hour: 20.5, weight: 1 },
+  { hour: 24, weight: 1 },
+];
+
+export function nightFactor(hour) {
+  const h = wrapHour(hour);
+  for (let i = 0; i < NIGHT_WEIGHT.length - 1; i += 1) {
+    const from = NIGHT_WEIGHT[i];
+    const to = NIGHT_WEIGHT[i + 1];
+    if (h >= from.hour && h <= to.hour) {
+      const span = to.hour - from.hour || 1;
+      const t = (h - from.hour) / span;
+      return Math.max(0, Math.min(1, from.weight + (to.weight - from.weight) * t));
+    }
+  }
+  return 1;
 }
 
 function parseHex(hex) {

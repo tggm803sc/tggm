@@ -74,9 +74,12 @@ test('the Studio 2026 body is one rigged, detailed character, not an empty shell
 test('Studio Row 2026 has three real shopfronts, interiors and merged colliders', () => {
   const summary = street2026Summary();
   assert.equal(summary.id, 'studio-row-2026');
-  assert.equal(summary.bays.length, 3);
-  assert.deepEqual(summary.bays.map((bay) => bay.interior), ['records', 'synths', 'noodles']);
-  assert.ok(summary.pbrTextures >= 3);
+  // The whole block, not one building: City Kicks, Signal & Tape, Analog &
+  // Co., Late Plate and the Print Shop.
+  assert.equal(summary.bays.length, 5);
+  assert.deepEqual(summary.bays.map((bay) => bay.interior), ['shoe', 'records', 'synths', 'noodles', 'print']);
+  assert.ok(summary.pbrTextures >= 6);
+  assert.equal(summary.parking, 3);
   assert.ok(summary.colliders >= 1);
   assert.ok(street2026Assets().every((asset) => asset.license === 'CC0-1.0'));
 
@@ -87,6 +90,26 @@ test('Studio Row 2026 has three real shopfronts, interiors and merged colliders'
   assert.ok(meshes.length > 150, `expected a built street, got ${meshes.length} meshes`);
   assert.ok(meshes.some((mesh) => mesh.name === 'studio-row-2026-road'));
   assert.ok(meshes.some((mesh) => mesh.name === 'studio-row-2026-pavement'));
+  // Every PBR set is actually assigned, with a base colour, normal and AO map.
+  const textured = new Set();
+  street.group.traverse((node) => {
+    if (!node.isMesh || !node.material) return;
+    if (node.material.userData?.pbr) textured.add(node.material.userData.pbr);
+    if (node.material.aoMap) textured.add(`${node.material.userData.pbr}:ao`);
+  });
+  assert.ok(textured.size >= 6, `only ${[...textured].join(',')} materials carry a PBR set`);
+  // Both cars are placed at their bay, not mirrored by a group rotation.
+  const cars = street.group.children.filter((child) => child.name.startsWith('studio-row-2026-car'));
+  assert.equal(cars.length, 3);
+  assert.ok(Math.abs(cars[0].position.x - STUDIO_ROW_2026.parking[0].x) < 0.01);
+  assert.ok(Math.abs(cars[1].position.z - STUDIO_ROW_2026.parking[1].z) < 0.01);
+  assert.ok(street.pools.length >= 5, 'night pools are part of the street');
+  // The clock dims the lights in daylight and brings them up at night.
+  const pool = street.pools[0];
+  street.setLighting(13);
+  const dayOpacity = pool.material.opacity;
+  street.setLighting(23);
+  assert.ok(pool.material.opacity > dayOpacity, 'night pools are brighter than day pools');
 
   const low = buildStudioRow2026({ settings: { propDensity: 0.2, dynamicLights: 0, anisotropy: 2 } });
   const lowMeshes = [];

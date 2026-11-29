@@ -1163,13 +1163,17 @@ export function buildDistrict({
     root.add(sidewalk(building.w + SIDEWALK_WIDTH * 2, building.d + SIDEWALK_WIDTH * 2, building.x, building.z));
   });
   // Sidewalk strips along both carriageways of the avenue and cross streets.
-  root.add(sidewalk(4.5, 358, 14.25, 27));
-  root.add(sidewalk(4.5, 358, -14.25, 27));
+  // The avenue footways stop at the Studio Row carriageway (z −104…−88): a
+  // footway laid straight across a road was showing up as a pale slab in the
+  // middle of the street.
+  [14.25, -14.25, -84.25].forEach((x) => {
+    root.add(sidewalk(4.5, 206 + 88, x, (206 - 88) / 2));
+    root.add(sidewalk(4.5, 48, x, -128));
+  });
   [-96, -18, 64, 146].forEach((z) => {
     root.add(sidewalk(280, 4.5, 0, z - 10.25));
     root.add(sidewalk(280, 4.5, 0, z + 10.25));
   });
-  root.add(sidewalk(4.5, 358, -84.25, 27));
 
   // Curbs and expansion joints: close-up pavement detail that reads from the
   // van and on foot without adding draw calls after batching.
@@ -1430,6 +1434,7 @@ export function buildDistrict({
       propDensity: density,
       dynamicLights: settings.dynamicLights ?? 0,
       anisotropy: settings.anisotropy ?? 4,
+      detail: settings.detail || 'high',
     },
   });
   // Batch the street's static dressing (railings, frames, furniture) by
@@ -1450,6 +1455,7 @@ export function buildDistrict({
       propDensity: density,
       dynamicLights: settings.dynamicLights ?? 0,
       anisotropy: settings.anisotropy ?? 4,
+      detail: settings.detail || (studioRowQuality === 'android' ? 'medium' : 'high'),
     },
   });
   mergeStaticProps(studioRow.group, { chunkSize: 160 });
@@ -1463,8 +1469,17 @@ export function buildDistrict({
   if (crown) root.add(crown.group);
 
   const festoonBase = new THREE.Color('#ffd7a2');
-  function animate(time, { reducedMotion = false } = {}) {
+  let litHour = null;
+  function animate(time, { reducedMotion = false, hour = 22 } = {}) {
     if (crown) crown.animate(time, { reducedMotion });
+    // The clock drives the shop lights, window emissive and lamp pools. Two
+    // decimal places is finer than the eye can follow and keeps this free.
+    const hourKey = Math.round(hour * 100) / 100;
+    if (hourKey !== litHour) {
+      litHour = hourKey;
+      studioStreet.setLighting?.(hour);
+      studioRow.setLighting?.(hour);
+    }
     if (!reducedMotion) studioStreet.animate(1 / 60);
     if (!reducedMotion) studioRow.animate(1 / 60);
     const breathe = reducedMotion ? 1 : 0.94 + Math.sin(time * 1.5) * 0.06;

@@ -23,7 +23,8 @@
  * this dense costs a handful of draw calls rather than a hundred.
  */
 import * as THREE from 'three';
-import { board, box, cylinder, pbr, plane, signTexture } from './street-kit.js';
+import { bench as kitBench, board, box, cylinder, glass, glow, groundPool, pbr, parkedCar, plane, streetTree as kitTree } from './street-kit.js';
+import { nightFactor } from '../lighting.js';
 
 export const STUDIO_ROW_FRONTAGE = {
   id: 'studio-row-frontage',
@@ -49,37 +50,37 @@ function litInterior(w, h, d, color, x, y, z) {
 // --------------------------------------------------------------- materials --
 
 function makeMaterials(anisotropy) {
-  const glass = new THREE.MeshStandardMaterial({
-    color: '#b6d6dc',
-    roughness: 0.08,
-    metalness: 0.35,
-    transparent: true,
-    opacity: 0.42,
-  });
-  const darkGlass = new THREE.MeshStandardMaterial({
-    color: '#1b2730',
-    roughness: 0.14,
-    metalness: 0.5,
-    transparent: true,
-    opacity: 0.62,
-  });
   return {
-    concrete: pbr('concrete', [10, 2], { roughness: 0.92, anisotropy }),
-    asphalt: pbr('asphalt', [8, 2], { roughness: 0.86, metalness: 0.06, anisotropy }),
-    brick: pbr('brick', [6, 3], { roughness: 0.94, color: '#d9cfc4', anisotropy }),
-    brickDark: pbr('brick', [4, 3], { roughness: 0.95, color: '#9d8d83', anisotropy }),
-    steel: new THREE.MeshStandardMaterial({ color: '#20262c', roughness: 0.42, metalness: 0.72 }),
-    steelWarm: new THREE.MeshStandardMaterial({ color: '#33291f', roughness: 0.5, metalness: 0.55 }),
+    // Every surface here comes from the shared CC0 set with a metric tiling:
+    // 2.4 m per tile of brick, 1.2 m per paving slab, one lamina of steel plate
+    // per panel. AO is sampled through the base-colour UVs.
+    concrete: pbr('concrete', [33, 4], { roughness: 0.94, metalness: 0.02, color: '#7f7c73', anisotropy }),
+    asphalt: pbr('asphalt', [20, 3], { roughness: 0.86, metalness: 0.06, color: '#5a6066', anisotropy }),
+    brick: pbr('brick', [4, 4], { roughness: 0.9, color: '#cbb8a9', anisotropy, normalScale: 1.0 }),
+    brickDark: pbr('brick', [4, 3], { roughness: 0.92, color: '#a49187', anisotropy, normalScale: 1.0 }),
+    steel: pbr('metal', [3, 3], { roughness: 0.42, metalness: 0.72, color: '#4a525b', anisotropy, ao: false }),
+    steelWarm: pbr('metal', [2, 2], { roughness: 0.5, metalness: 0.55, color: '#5c4a38', anisotropy, ao: false }),
     brass: new THREE.MeshStandardMaterial({ color: '#c8a468', roughness: 0.28, metalness: 0.85 }),
-    glass,
-    darkGlass,
+    glass: glass({ color: '#b6d6dc', opacity: 0.2, roughness: 0.12, metalness: 0.2, envMapIntensity: 0.6 }),
+    darkGlass: glass({ color: '#1b2730', opacity: 0.62, roughness: 0.08, metalness: 0.45, envMapIntensity: 1.5 }),
     rubber: new THREE.MeshStandardMaterial({ color: '#14171b', roughness: 0.85 }),
     paint: new THREE.MeshStandardMaterial({ color: '#e9e2d2', roughness: 0.7 }),
-    kerb: new THREE.MeshStandardMaterial({ color: '#767b81', roughness: 0.8, metalness: 0.06 }),
-    warmGlow: new THREE.MeshBasicMaterial({ color: '#ffd3a0', toneMapped: false }),
-    coolGlow: new THREE.MeshBasicMaterial({ color: '#cfe6ff', toneMapped: false }),
-    neonPink: new THREE.MeshBasicMaterial({ color: '#ff7fa8', toneMapped: false }),
-    bulb: new THREE.MeshBasicMaterial({ color: '#ffdca6', toneMapped: false }),
+    kerb: pbr('concreteWall', [20, 1], { roughness: 0.78, metalness: 0.08, color: '#8f9190', anisotropy, normalScale: 0.5 }),
+    timber: pbr('wood', [4, 1], { roughness: 0.78, metalness: 0.02, color: '#8a6a4a', anisotropy }),
+    // Warm interior light is emissive, not an unlit white panel: the wall keeps
+    // its texture and the room reads as lit rather than blanked out.
+    interiorGlow: new THREE.MeshStandardMaterial({
+      color: '#2a2018',
+      emissive: new THREE.Color('#ffc98e'),
+      emissiveIntensity: 0.55,
+      roughness: 0.9,
+      metalness: 0.02,
+    }),
+    stripLight: glow('#ffe3b5'),
+    warmGlow: glow('#ffd3a0'),
+    coolGlow: glow('#cfe6ff'),
+    neonPink: glow('#ff7fa8'),
+    bulb: glow('#ffdca6'),
     leaf: new THREE.MeshStandardMaterial({ color: '#2f4a35', roughness: 0.9 }),
     bark: new THREE.MeshStandardMaterial({ color: '#3a2c25', roughness: 0.95 }),
   };
@@ -310,7 +311,7 @@ function labelOffice(root, materials, quality) {
 
   // Two lit windows, with a desk and shelves as silhouettes behind the glass.
   [-3.0, 3.0].forEach((offset) => {
-    root.add(box(1.9, 1.5, 0.12, materials.warmGlow, x + offset, 1.9, front - 0.12));
+    root.add(box(1.9, 1.5, 0.12, materials.interiorGlow, x + offset, 1.9, front - 0.12));
     if (quality !== 'android') {
       root.add(box(1.3, 0.06, 0.5, materials.rubber, x + offset, 1.05, front - 0.5));
       root.add(box(0.7, 0.9, 0.14, materials.rubber, x + offset - 0.3, 1.7, front - 0.75));
@@ -340,9 +341,16 @@ function shopUnits(root, materials, quality) {
     root.add(box(unit.width - 0.7, 1.6, depth, materials.brick, unit.x, 5.6, z));
     root.add(box(unit.width + 0.6, 0.4, depth + 0.5, materials.kerb, unit.x, 6.5, z));
 
-    // Glass box behind a steel frame, warm interior behind it.
-    root.add(box(unit.width - 1.6, 3.4, 0.12, materials.warmGlow, unit.x, 1.85, front - 0.4));
-    root.add(box(unit.width - 1.6, 3.4, 0.08, materials.glass, unit.x, 1.85, front + 0.02));
+    // A real shop room behind the glass: floor, ceiling, back wall, counter and
+    // a warm ceiling strip. The old flat glow panel read as a white void.
+    const roomW = unit.width - 1.6;
+    root.add(box(roomW, 0.08, 4.2, materials.timber, unit.x, 0.3, front - 2.1));
+    root.add(box(roomW, 0.08, 4.2, materials.interiorGlow, unit.x, 3.34, front - 2.1));
+    root.add(box(roomW, 2.9, 0.1, materials.interiorGlow, unit.x, 1.85, front - 4.1));
+    root.add(box(roomW * 0.7, 0.9, 0.6, materials.timber, unit.x, 0.75, front - 1.5));
+    root.add(box(roomW * 0.72, 0.06, 0.66, materials.steel, unit.x, 1.2, front - 1.5));
+    root.add(box(roomW * 0.92, 0.06, 0.28, materials.stripLight, unit.x, 3.1, front - 1.2));
+    root.add(box(roomW, 3.4, 0.08, materials.glass, unit.x, 1.85, front + 0.02));
     root.add(box(unit.width - 1.6, 0.14, 0.2, materials.steel, unit.x, 3.62, front));
     root.add(box(unit.width - 0.2, 0.16, 0.24, materials.steel, unit.x, 0.22, front));
 
@@ -394,40 +402,6 @@ function shopUnits(root, materials, quality) {
 
 // ------------------------------------------------------------- street bits --
 
-function streetTree(x, z, seed = 0) {
-  const group = new THREE.Group();
-  const bark = new THREE.MeshStandardMaterial({ color: '#3a2c25', roughness: 0.95 });
-  const leaf = new THREE.MeshStandardMaterial({ color: '#2f4a35', roughness: 0.9 });
-  const trunk = cylinder(0.14, 0.2, 2.6, bark, x, 1.3, z, 8);
-  group.add(trunk);
-  const crown = new THREE.Mesh(new THREE.IcosahedronGeometry(1.5, 1), leaf);
-  crown.position.set(x, 3.4, z);
-  crown.scale.set(1.05, 0.9, 1.05);
-  group.add(crown);
-  const second = new THREE.Mesh(new THREE.IcosahedronGeometry(1.05, 1), leaf);
-  second.position.set(x + Math.cos(seed) * 0.9, 4.2, z + Math.sin(seed) * 0.8);
-  group.add(second);
-  const grate = new THREE.Mesh(new THREE.RingGeometry(0.4, 0.85, 12), new THREE.MeshStandardMaterial({ color: '#2a2e33', metalness: 0.4, roughness: 0.6 }));
-  grate.rotation.x = -Math.PI / 2;
-  grate.position.set(x, 0.25, z);
-  group.add(grate);
-  return group;
-}
-
-function bench(x, z, rotation = 0) {
-  const group = new THREE.Group();
-  const wood = new THREE.MeshStandardMaterial({ color: '#4a3527', roughness: 0.85 });
-  const metal = new THREE.MeshStandardMaterial({ color: '#20262c', metalness: 0.6, roughness: 0.45 });
-  for (let i = 0; i < 3; i += 1) group.add(box(2.2, 0.07, 0.16, wood, x, 0.52, z + (i - 1) * 0.19));
-  for (let i = 0; i < 2; i += 1) group.add(box(2.2, 0.16, 0.07, wood, x, 0.82 + i * 0.2, z - 0.34));
-  [-0.85, 0.85].forEach((offset) => {
-    group.add(box(0.09, 0.55, 0.5, metal, x + offset, 0.3, z - 0.05));
-    group.add(box(0.08, 0.6, 0.08, metal, x + offset, 0.95, z - 0.36));
-  });
-  group.rotation.y = rotation;
-  return group;
-}
-
 function bin(x, z) {
   const body = cylinder(0.28, 0.24, 0.85, new THREE.MeshStandardMaterial({ color: '#2b3138', metalness: 0.35, roughness: 0.6 }), x, 0.66, z, 10);
   const lid = cylinder(0.3, 0.3, 0.08, new THREE.MeshStandardMaterial({ color: '#1a1e22', metalness: 0.4, roughness: 0.5 }), x, 1.1, z, 10);
@@ -466,26 +440,6 @@ function streetlight(x, z, face = 1, practical = false, intensity = 10) {
   return group;
 }
 
-function parkedCoupe(x, z, heading, color) {
-  const group = new THREE.Group();
-  const body = new THREE.MeshStandardMaterial({ color, metalness: 0.55, roughness: 0.35 });
-  const glass = new THREE.MeshStandardMaterial({ color: '#101820', metalness: 0.6, roughness: 0.15 });
-  const rubber = new THREE.MeshStandardMaterial({ color: '#121417', roughness: 0.9 });
-  group.add(box(4.2, 0.62, 1.85, body, x, 0.66, z));
-  group.add(box(2.1, 0.52, 1.66, glass, x - 0.1, 1.18, z));
-  group.add(box(1.5, 0.1, 1.7, body, x - 0.1, 1.48, z));
-  group.add(box(0.5, 0.16, 0.34, new THREE.MeshBasicMaterial({ color: '#ffe9c4', toneMapped: false }), x + 2.05, 0.72, z - 0.55));
-  group.add(box(0.5, 0.16, 0.34, new THREE.MeshBasicMaterial({ color: '#ffe9c4', toneMapped: false }), x + 2.05, 0.72, z + 0.55));
-  group.add(box(0.2, 0.12, 0.3, new THREE.MeshBasicMaterial({ color: '#ff5a48', toneMapped: false }), x - 2.05, 0.74, z - 0.55));
-  [[-1.35, 0.9], [-1.35, -0.9], [1.35, 0.9], [1.35, -0.9]].forEach(([dx, dz]) => {
-    const wheel = cylinder(0.32, 0.32, 0.24, rubber, x + dx, 0.34, z + dz, 10);
-    wheel.rotation.x = Math.PI / 2;
-    group.add(wheel);
-  });
-  group.rotation.y = heading;
-  return group;
-}
-
 function wayfindingTotem(x, z, sign) {
   const group = new THREE.Group();
   const metal = new THREE.MeshStandardMaterial({ color: '#232a30', metalness: 0.5, roughness: 0.5 });
@@ -498,22 +452,6 @@ function wayfindingTotem(x, z, sign) {
   return group;
 }
 
-function lampPool(x, z, size, color) {
-  const texture = signTexture('.', '', { accent: color, background: color, width: 64, height: 64 });
-  if (!texture) return null;
-  const material = new THREE.MeshBasicMaterial({
-    map: texture,
-    transparent: true,
-    opacity: 0.09,
-    blending: THREE.AdditiveBlending,
-    depthWrite: false,
-    toneMapped: false,
-  });
-  const mesh = plane(size, size, material, x, 0.26, z);
-  mesh.name = 'studio-row-pool';
-  return mesh;
-}
-
 // ------------------------------------------------------------------ entry --
 
 /**
@@ -524,6 +462,7 @@ function lampPool(x, z, size, color) {
  * lets the emissive materials carry the light instead of the dynamic budget.
  */
 export function buildStudioRowFrontage({ settings = {}, quality = 'pc' } = {}) {
+  const detail = settings.detail || (quality === 'android' ? 'medium' : 'high');
   const group = new THREE.Group();
   group.name = STUDIO_ROW_FRONTAGE.id;
   const density = settings.propDensity ?? 1;
@@ -540,11 +479,11 @@ export function buildStudioRowFrontage({ settings = {}, quality = 'pc' } = {}) {
 
   // Pavement furniture, laid out to keep the door approach clear.
   if (density >= 0.35) {
-    [-137, -112, -84, -69].forEach((x, index) => group.add(streetTree(x, -110.9, index * 1.7)));
+    [-137, -112, -84, -69].forEach((x, index) => group.add(kitTree(x, -110.9, index * 1.7, { detail })));
   }
   if (density >= 0.5) {
-    group.add(bench(-133, -111.6, Math.PI));
-    group.add(bench(-80.5, -111.6, Math.PI));
+    group.add(kitBench(-133, -111.6, Math.PI, { wood: materials.timber }));
+    group.add(kitBench(-80.5, -111.6, Math.PI, { wood: materials.timber }));
     group.add(bin(-110.2, -110.9));
     group.add(bin(-66.8, -110.9));
     group.add(bikeRack(-105.2, -110.6, materials.steel));
@@ -564,16 +503,55 @@ export function buildStudioRowFrontage({ settings = {}, quality = 'pc' } = {}) {
   });
   group.add(wayfindingTotem(-131.4, -110.5, totemSign));
 
-  group.add(parkedCoupe(-136.5, -113.4, 0, '#2f4a5a'));
-  group.add(parkedCoupe(-71.5, -113.6, Math.PI, '#4a3038'));
+  // Two cars in the curb bays, built around their own origins so the heading
+  // turns the car instead of swinging it across the block.
+  group.add(parkedCar({ x: -136.5, z: -113.4, heading: 0, color: '#2f4a5a', name: 'studio-row-parked-car' }));
+  group.add(parkedCar({ x: -71.5, z: -113.6, heading: Math.PI, color: '#4a3038', name: 'studio-row-parked-car-2' }));
 
-  const pools = [
-    lampPool(-124, -114.5, 13, '#ffd3a0'),
-    lampPool(-97.5, -111.5, 8, '#cfe6ff'),
-    lampPool(-85.5, -112.6, 7, '#f0a35e'),
-    lampPool(-73, -112.6, 7, '#ff7fa8'),
-  ].filter(Boolean);
+  // Lamp and window spill on the pavement. These additive pools are what makes
+  // the row legible at night without paying for more shadow-casting lights.
+  const poolSpecs = [
+    { x: -124, z: -114.5, size: 14, color: '#ffd3a0', opacity: 0.5 },
+    { x: -138.6, z: -109.6, size: 11, color: '#ffd9a8', opacity: 0.42 },
+    { x: -104.1, z: -109.6, size: 10, color: '#ffd9a8', opacity: 0.4 },
+    { x: -97.5, z: -111.4, size: 9, color: '#cfe6ff', opacity: 0.4 },
+    { x: -85.5, z: -112.4, size: 8, color: '#ffc98a', opacity: 0.38 },
+    { x: -73, z: -112.4, size: 8, color: '#ff9ec0', opacity: 0.38 },
+    { x: -124, z: -111.4, size: 7, color: '#ffd3a0', opacity: 0.28 },
+    { x: -124, z: -117.2, size: 6, color: '#ffd3a0', opacity: 0.24 },
+  ];
+  const pools = poolSpecs.map((spec) => groundPool(spec)).filter(Boolean);
   pools.forEach((pool) => group.add(pool));
+
+  // Emissive lettering is collected once, after every board is placed, so the
+  // clock can dim the signs through dusk and bring them up at night.
+  const signMaterials = [];
+  group.traverse((node) => {
+    if (node.isMesh && node.material?.emissiveMap && node.material.emissiveMap === node.material.map) {
+      signMaterials.push(node.material);
+    }
+  });
+  const practicals = [];
+  group.traverse((node) => {
+    if (node.isPointLight) practicals.push(node);
+  });
+
+  let night = 0.85;
+  function setLighting(hour) {
+    night = nightFactor(hour);
+    practicals.forEach((lamp, index) => {
+      lamp.intensity = (index === 0 ? 12 : 9) * (0.35 + night * 0.8);
+    });
+    pools.forEach((pool) => {
+      pool.material.opacity = (pool.userData.pool?.opacity ?? 0.3) * (0.25 + night);
+    });
+    signMaterials.forEach((material) => {
+      material.emissiveIntensity = 0.35 + night * 0.85;
+    });
+    materials.interiorGlow.emissiveIntensity = 0.3 + night * 0.75;
+    materials.warmGlow.color.setRGB(1, 0.78 + night * 0.08, 0.58 + night * 0.06);
+  }
+  setLighting(22);
 
   // Only materials are animated, never transforms, so `mergeStaticProps` can
   // fold the whole frontage into per-material batches without breaking any of it.
@@ -584,7 +562,7 @@ export function buildStudioRowFrontage({ settings = {}, quality = 'pc' } = {}) {
     materials.bulb.color.setRGB(1 * breathe, 0.86 * breathe, 0.65 * breathe);
     const neon = 0.86 + Math.sin(time * 2.4 + 1.1) * 0.1;
     materials.neonPink.color.setRGB(1 * neon, 0.5 * neon, 0.66 * neon);
-    materials.warmGlow.color.setRGB(1, 0.82 + Math.sin(time * 0.8) * 0.02, 0.62);
+    materials.warmGlow.color.setRGB(1, 0.78 + night * 0.08 + Math.sin(time * 0.8) * 0.02, 0.58 + night * 0.06);
   }
 
   // Solid volumes the player and the van must not walk through. The door
@@ -611,10 +589,7 @@ export function buildStudioRowFrontage({ settings = {}, quality = 'pc' } = {}) {
     { minX: -87, maxX: -81, minZ: -112.6, maxZ: -110.6, tag: 'studio-row-bench' },
   ];
 
-  let practicals = 0;
-  group.traverse((node) => {
-    if (node.isPointLight) practicals += 1;
-  });
+  const practicalCount = practicals.length;
 
   return {
     group,
@@ -624,7 +599,8 @@ export function buildStudioRowFrontage({ settings = {}, quality = 'pc' } = {}) {
     animatedMaterials: [materials.bulb, materials.neonPink, materials.warmGlow],
     pools,
     colliders,
-    practicals,
+    practicals: practicalCount,
+    setLighting,
     animate,
   };
 }

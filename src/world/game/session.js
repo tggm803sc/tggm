@@ -4483,7 +4483,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       });
     }
     // Presentation-only life: shop glow, sign electricity and road steam.
-    sceneInfo?.animate?.(engineElapsed, { reducedMotion });
+    sceneInfo?.animate?.(engineElapsed, { reducedMotion, hour: cityHour });
     districtCast?.animate(engineElapsed);
     if (blocked) {
       updateCamera(delta);
@@ -5548,6 +5548,27 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       return Object.fromEntries(
         Object.entries(sceneInfo?.triggers || {}).map(([key, point]) => [key, { ...point }]),
       );
+    },
+    /**
+     * QA hook: what is actually under a screen point. Used to identify a
+     * surface by name and material instead of guessing from a screenshot.
+     */
+    debugPick({ x = 0.5, y = 0.5 } = {}) {
+      if (!sceneInfo?.root) return [];
+      const raycaster = new THREE.Raycaster();
+      raycaster.setFromCamera(new THREE.Vector2(x * 2 - 1, -(y * 2 - 1)), engine.camera);
+      return raycaster.intersectObject(sceneInfo.root, true).slice(0, 4).map((hit) => ({
+        name: hit.object.name || null,
+        geometry: hit.object.geometry?.type || null,
+        color: hit.object.material?.color?.getHexString?.() || null,
+        pbr: hit.object.material?.userData?.pbr || null,
+        additive: hit.object.material?.blending === THREE.AdditiveBlending,
+        point: {
+          x: Math.round(hit.point.x * 10) / 10,
+          y: Math.round(hit.point.y * 10) / 10,
+          z: Math.round(hit.point.z * 10) / 10,
+        },
+      }));
     },
     /** QA hook: read the interior colliders that can stop the player. */
     get debugColliders() {
