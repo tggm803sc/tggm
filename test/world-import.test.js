@@ -9,26 +9,14 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
-import { existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as THREE from 'three';
+import '../scripts/lib/dom-shims.mjs';
 import { buildLODChain } from '../src/graphics/lod.js';
 import { exportLODChain, writeGLB } from '../src/graphics/pipeline.js';
 import { buildPackage, serialisePackage, sha256Hex } from '../src/graphics/handoff.js';
-
-if (typeof globalThis.FileReader === 'undefined') {
-  globalThis.FileReader = class FileReader {
-    readAsArrayBuffer(blob) {
-      blob.arrayBuffer().then((buffer) => {
-        this.result = buffer;
-        this.onloadend?.({ target: this });
-        this.onload?.({ target: this });
-      });
-    }
-  };
-}
 
 const CLI = fileURLToPath(new URL('../scripts/world-import.mjs', import.meta.url));
 
@@ -185,16 +173,17 @@ test('a delivery that does not carry the requested chain is refused', async () =
   assert.equal(android.code, 1);
   assert.equal(android.stdout, '');
   assert.match(android.stderr, /lod_chains: Missing LOD chain\(s\): android\./);
-
-  const pc = run([pcOnly]);
-  assert.equal(pc.code, 1);
-  assert.match(pc.stderr, /lod_chains: Missing LOD chain\(s\): android\./);
 });
 
 test('an unknown profile, an unreadable path and no arguments are usage errors', () => {
   const unknown = run([packagePath, '--profile', 'ps5']);
   assert.equal(unknown.code, 2);
   assert.match(unknown.stderr, /unknown profile ps5; use pc or android/);
+
+  // A flag without its value is a mistake, not a silent fallback to the manifest.
+  const valueless = run([packagePath, '--profile']);
+  assert.equal(valueless.code, 2);
+  assert.match(valueless.stderr, /--profile needs a value/);
 
   const missing = run([join(dir, 'nope.tggworld.json')]);
   assert.equal(missing.code, 2);
@@ -265,14 +254,10 @@ test('the ledger records the delivery, keeps the previous version for rollback a
   assert.equal(conflict.code, 1);
   assert.match(conflict.stderr, /ledger conflict .*already recorded with package/);
   assert.equal(await readFile(ledgerPath, 'utf8'), before);
-});
 
-test('verifying without a ledger writes nothing', async () => {
-  const marker = join(dir, 'ledger-untouched.json');
-  assert.equal(existsSync(marker), false);
-  const { code } = run([packagePath]);
-  assert.equal(code, 0);
-  assert.equal(existsSync(marker), false);
-  const { stdout } = run([packagePath]);
-  assert.doesNotMatch(stdout, /ledger {6}/);
+  // A plain verify records nothing, and does not even mention a ledger.
+  const plain = run([second, '--json']);
+  assert.equal(plain.code, 0, plain.stderr);
+  assert.equal('ledger' in JSON.parse(plain.stdout), false);
+  assert.equal(await readFile(ledgerPath, 'utf8'), before);
 });

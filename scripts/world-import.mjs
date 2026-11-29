@@ -36,11 +36,12 @@ function parseArgs(argv) {
   for (let index = 0; index < argv.length; index += 1) {
     const arg = argv[index];
     if (arg === '--json') args.json = true;
-    else if (arg === '--profile') args.profile = argv[++index] || null;
-    else if (arg.startsWith('--profile=')) args.profile = arg.slice('--profile='.length);
-    else if (arg === '--ledger') args.ledger = argv[++index] || null;
-    else if (arg.startsWith('--ledger=')) args.ledger = arg.slice('--ledger='.length);
-    else if (arg.startsWith('-')) usage(`unknown option ${arg}`);
+    else if (arg === '--profile' || arg === '--ledger') {
+      const value = argv[index + 1];
+      if (!value || value.startsWith('-')) usage(`${arg} needs a value`);
+      args[arg.slice(2)] = value;
+      index += 1;
+    } else if (arg.startsWith('-')) usage(`unknown option ${arg}`);
     else if (args.file) usage('only one package can be verified at a time');
     else args.file = arg;
   }
@@ -63,7 +64,7 @@ function sceneReference(manifest, { profile, manifestSha256, packageSha256, pack
     meshes: level.meshes ?? 0,
     drawCalls: level.drawCalls ?? 0,
   }));
-  const root = levels[0];
+  const rootLevel = levels[0];
   return {
     format: SCENE_REF_FORMAT,
     key: `${manifest.assetId}@${manifest.version}`,
@@ -73,11 +74,11 @@ function sceneReference(manifest, { profile, manifestSha256, packageSha256, pack
     profile,
     availableProfiles: SUPPORTED_PROFILES.filter((id) => manifest.lod[id]?.length),
     scene: {
-      root: root.path,
-      sha256: root.sha256,
-      triangles: root.triangles,
-      meshes: root.meshes,
-      drawCalls: root.drawCalls,
+      root: rootLevel.path,
+      sha256: rootLevel.sha256,
+      triangles: rootLevel.triangles,
+      meshes: rootLevel.meshes,
+      drawCalls: rootLevel.drawCalls,
     },
     levels,
     source: { path: manifest.source.path, sha256: manifest.source.sha256, triangles: manifest.source.triangles ?? 0 },
@@ -151,21 +152,23 @@ function applyToLedger(ledger, reference, recordedAt) {
         changed: false,
         conflict: `${reference.assetId}@${entry.version} is already recorded with package ${asset.current.packageSha256}; ` +
           'deliver a new version instead of replacing it.',
-        current: asset.current,
-        previous: asset.previous,
-        ledger,
       };
     }
-    return { changed: false, conflict: null, current: asset.current, previous: asset.previous, ledger };
+    return { changed: false, conflict: null, current: asset.current, previous: asset.previous };
   }
 
-  const next = {
-    ...ledger,
-    format: LEDGER_FORMAT,
-    updatedAt: recordedAt,
-    assets: { ...ledger.assets, [reference.assetId]: { current: entry, previous: asset.current || null } },
+  return {
+    changed: true,
+    conflict: null,
+    current: entry,
+    previous: asset.current || null,
+    ledger: {
+      ...ledger,
+      format: LEDGER_FORMAT,
+      updatedAt: recordedAt,
+      assets: { ...ledger.assets, [reference.assetId]: { current: entry, previous: asset.current || null } },
+    },
   };
-  return { changed: true, conflict: null, current: entry, previous: asset.current || null, ledger: next };
 }
 
 /* ------------------------------------------------------------------- main */
@@ -192,7 +195,9 @@ if (!result.ok) {
 }
 
 const manifest = result.manifest;
-const profile = canonicalProfile(args.profile || manifest.targetProfile);
+const manifestProfile = canonicalProfile(manifest.targetProfile);
+const profile = canonicalProfile(args.profile || manifestProfile);
+const isTargetProfile = profile === manifestProfile;
 // Validation already requires both chains; this guards the profile argument
 // rather than trusting it.
 if (!manifest.lod?.[profile]?.length) {
@@ -236,13 +241,13 @@ if (args.json) {
   process.stdout.write(`${JSON.stringify(ledgerResult ? { ...reference, ledger: ledgerResult } : reference, null, 2)}\n`);
 } else {
   const passed = result.checks.filter((check) => check.ok).length;
-  console.log(`TGG World import · ${reference.key}${args.profile && profile !== canonicalProfile(manifest.targetProfile) ? ` · ${profile} chain` : ''}`);
+  console.log(`TGG World import · ${reference.key}${isTargetProfile ? '' : ` · ${profile} chain`}`);
   console.log(
     `verified ${passed}/${result.checks.length} checks · ${manifest.totals.files} files · ${formatBytes(manifest.totals.bytes)} · package ${formatBytes(reference.provenance.packageBytes)}`,
   );
   console.log(`package sha256 ${packageSha256}`);
   console.log(`source ${manifest.source.sha256} · ${manifest.source.triangles ?? 0} tris`);
-  console.log(`profile ${profile}${profile === canonicalProfile(manifest.targetProfile) ? ' (manifest target)' : ` (manifest target ${manifest.targetProfile})`}`);
+  console.log(`profile ${profile}${isTargetProfile ? ' (manifest target)' : ` (manifest target ${manifestProfile})`}`);
   console.log('');
   console.log(`scene root  ${reference.scene.root} · ${reference.scene.triangles} tris · ${reference.scene.meshes} meshes · ${reference.scene.drawCalls} draw calls`);
   for (const level of reference.levels) {
