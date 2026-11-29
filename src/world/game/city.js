@@ -9,6 +9,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { box, material, objectiveRing } from './meshes.js';
 import { buildCrownExterior } from './crown-venue.js';
+import { createRooftops } from './rooftop-kit.js';
 import { buildStudioRow2026 } from './street-2026.js';
 import {
   pbr as streetPbr,
@@ -901,35 +902,9 @@ function buildingMesh(building, { withPracticals = true, signs = null, units = [
     group.add(sign);
   }
 
-  // Rooftop mechanicals, water tower and antennas make the silhouette readable.
-  const seed = Math.abs(Math.round(building.x * 13 + building.z * 7));
-  const unitsCount = building.height > 24 ? 3 : 2;
-  for (let i = 0; i < unitsCount; i += 1) {
-    group.add(box(2.2 + hash(seed + i) * 2.4, 1.1, 1.8, material('#3a4048', { metalness: 0.4 }), [
-      -building.w / 2 + 3 + i * 3.4,
-      building.height + 1.0,
-      -building.d / 4 + hash(seed + i * 2) * 4,
-    ]));
-  }
-  if (seed % 3 === 0 && building.height < 30) {
-    const tank = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 1.5, 2.6, 10), material('#4a4038', { roughness: 0.9 }));
-    tank.position.set(building.w / 4, building.height + 2.4, -building.d / 5);
-    group.add(tank);
-    const legs = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 1.2, 6), material('#2c2c2c'));
-    [[-0.9, -0.9], [0.9, -0.9], [-0.9, 0.9], [0.9, 0.9]].forEach(([lx, lz]) => {
-      const leg = legs.clone();
-      leg.position.set(building.w / 4 + lx, building.height + 0.6, -building.d / 5 + lz);
-      group.add(leg);
-    });
-  }
-  if (building.height > 18) {
-    const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.12, 5.5, 6), material('#4d565f', { metalness: 0.7 }));
-    mast.position.set(building.w / 3, building.height + 3.2, -building.d / 6);
-    group.add(mast);
-    const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.14, 8, 8), new THREE.MeshBasicMaterial({ color: '#ff5f4a' }));
-    beacon.position.set(building.w / 3, building.height + 6.0, -building.d / 6);
-    group.add(beacon);
-  }
+  // Roof plant is not built here: `rooftop-kit.js` plans the whole district's
+  // condensers, vents, ducts, bulkheads, tanks and masts once per profile, from
+  // these same footprints, so the budget is visible and testable in one place.
 
   // Rooftop billboard on the skyline landmarks, readable from the gateway.
   const board = ROOF_BILLBOARDS[building.id];
@@ -1387,6 +1362,13 @@ export function buildDistrict({
   const shopfronts = buildShopfrontBatch(DISTRICT_BUILDINGS);
   if (shopfronts.mesh) root.add(shopfronts.mesh);
 
+  // Rooftop/HVAC layer: planned from the real footprints and budgeted per
+  // profile. Added before the static merge, which folds its 397 source meshes
+  // into a handful of per-material batches (no rooftop material survives in the
+  // scene's top material buckets).
+  const rooftops = createRooftops({ buildings: DISTRICT_BUILDINGS, profile: quality });
+  root.add(rooftops.group);
+
   // Buildings, colliders and landmark dressing.
   DISTRICT_BUILDINGS.forEach((building) => {
     if (building.custom === 'crown') return;
@@ -1787,6 +1769,8 @@ export function buildDistrict({
       density: Math.max(0.4, Math.min(1, density)),
     },
     map: buildDistrictMap(),
+    // QA reads the plan, not the merged meshes: the static batch owns geometry.
+    rooftops: rooftops.stats,
     setEvents,
     setStreetLife,
     streetLife,

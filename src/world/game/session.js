@@ -5687,7 +5687,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         else counts.city += 1;
         const material = Array.isArray(node.material) ? node.material[0] : node.material;
         const key = material?.uuid || 'none';
-        if (!byMaterial.has(key)) byMaterial.set(key, { name: material?.name || material?.type || 'none', meshes: 0 });
+        if (!byMaterial.has(key)) byMaterial.set(key, { name: material?.name || material?.type || 'none', color: material?.color?.getHexString?.() || null, meshes: 0 });
         byMaterial.get(key).meshes += 1;
       });
       const materials = [...byMaterial.values()].sort((a, b) => b.meshes - a.meshes).slice(0, 8);
@@ -5802,6 +5802,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         scene: sceneLabel(),
         sceneId: currentSceneId,
         venue: sceneInfo?.venue?.id || null,
+        // The rooftop plan, not the merged meshes: the static prop batch owns
+        // geometry after the merge, so the plan is what stays inspectable.
+        rooftops: sceneInfo?.rooftops ?? null,
         missionId: currentMissionId,
         objective: currentStep(run)?.objectiveId || null,
         mode,

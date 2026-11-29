@@ -1,7 +1,7 @@
 # TGG Graphics Studio — Runtime Matrix
 
 Date: 2026-11-29 · Branch `recovery/tgg-graphics-studio-1deb130`
-Starting checkpoint: `04c1679` (this document's commit follows it)
+Starting checkpoint: `04c1679`; simplified in `6ca0585`; rooftop layer added in this revision
 Scope: TGG Graphics Studio browser world only. Unreal TGG World is a separate
 project and is not touched here.
 
@@ -33,11 +33,11 @@ the documents named beside them; they were not re-certified in this batch.
 
 | System | Module(s) | Implemented | Active | Unit | Browser | Evidence / notes |
 | --- | --- | --- | --- | --- | --- | --- |
-| Engine, profiles, renderer stats | `src/world/game/engine.js` | yes | yes | — | measured | `graphics()` at `pc-high`: 5 dynamic lights, 2048 shadow map, draw distance 220, 647 draw calls, 458,323 triangles, 1,064 geometries, 47 textures, 48 programs. |
+| Engine, profiles, renderer stats | `src/world/game/engine.js` | yes | yes | — | measured | `graphics()` at `pc-high`: 5 dynamic lights, 2048 shadow map, draw distance 220, 867 draw calls, 516,897 triangles, 1,354 meshes (497 batched), 46 textures, 40 programs. Draw calls and triangles are camera-relative snapshots at the QA teleport, not a budget. |
 | District construction | `src/world/game/city.js`, `src/world/data/district.js` | yes | yes | `world-district` | yes, prior | 20 buildings, 10 pedestrian routes, 5 traffic lanes, 6 intersections. |
 | Roads, kerbs, sidewalks | `city.js`, `data/district.js` | yes | yes | `world-district` | prior | `SIDEWALK_WIDTH` 4.5; frontage routing reads the same footprints. |
 | Facades, storefronts, signs | `city.js`, `midtown-art.js` | yes | yes | `world-district-events` | prior | Defect D-1 (reversed fascia) is contained; see §5. |
-| Rooftops / HVAC / services | — | **no** | no | no | no | No rooftop system exists. Next wave work, not a regression. |
+| Rooftops / HVAC / services | `rooftop-kit.js`, `city.js` | yes | yes | `rooftop.test.js` (7) | yes | `planRooftops` over `DISTRICT_BUILDINGS`: `pc-high` 19 roofs / 187 units (57 condensers, 38 vents, 19 ducts, 17 access doors, 11 tanks, 7 masts, 38 pipes); `mobile` 7 roofs / 14 units. The 397 source meshes fold into the district's static batch. |
 | Street furniture / props | `street-kit.js`, `street-life-layer.js` | yes | yes | `world-street-life` | prior | Budgeted by profile. |
 | Pedestrian population manager | `pedestrian-population.js` | yes | yes | `population.test.js` (10) | yes | `pc` profile: resident 8, active 4, mid 2, hidden 2, despawned 4, capped 0. |
 | Pedestrian behaviour | `pedestrian-behaviour.js` | yes | yes | `pedestrian-behaviour.test.js` (8) | yes | Walk styles active; clip time advances (0.10 → 0.25 over 2.5 s in a prior batch). |
@@ -71,7 +71,10 @@ code that is committed with this document.
 | LOD mid (≈50 m) | `tier: 1`, `drawn: "proxy"`, `drawnTier: 1`, `levelVisible: [false,true,false]`, `lodAuto: false` |
 | LOD hidden | `tier: 2`, `drawn: "none"`, `drawnTier: null`, `visible: false` while `levelVisible` is still `[true,true,true]` |
 | Session scene | `sceneName: "district"` while the district cast is attached |
-| Render cost (cloud browser) | 647 draw calls, 458,323 triangles, 47 textures, 48 programs at `pc-high` |
+| Rooftop plan at `pc-high` | `buildings: 19`, `total: 187` — 57 condensers, 38 vents, 19 ducts, 17 access doors, 11 tanks, 7 masts, 38 pipes |
+| Rooftop plan at `mobile` | `buildings: 7`, `total: 14` — 7 condensers, 7 vents; no tank, duct, mast or access door |
+| Rooftop batching | No rooftop material appears in the scene's top material buckets (`b98a4a` 74, `brushed trim` 25, `1c2026` 17 are all pre-existing); the 397 planned meshes draw from the district's batched props |
+| Render cost (cloud browser) | 867 draw calls, 516,897 triangles, 46 textures, 40 programs at `pc-high`; `mobile` 718 calls, 250,682 triangles. Both are snapshots at the QA teleport, not a budget |
 
 The cloud browser renders through a software rasteriser at roughly 1 fps
 (`frameMs` ≈ 700). That is an artifact of this environment, not a game frame-rate
@@ -113,7 +116,7 @@ The build's world chunk moved from 1,288.83 kB to 1,288.46 kB (gzip 412.58 →
 | `sceneName` reported the mission, not the scene | minor (misleading QA) | fixed in this checkpoint | session | Browser read returns `"district"`. |
 | Mobile cap under population pressure | unknown | open, low | population | Unit test covers 13 candidates against a cap of 8; the browser has only had 8 residents. Needs a scenario with more residents than the cap. |
 | Proxy LOD appearance never inspected as pixels | minor visual | open, low | cast | Capture a tier-1 frame before changing proxy art. |
-| No rooftop system | missing content | planned | city | Next wave, first content layer. |
+| Rooftop plant never inspected as pixels | minor visual | open, low | city | Plan, budgets and counts are certified; no frame has been looked at. Capture one roof before changing plant art or adding a proxy LOD for it. |
 | No unified navigation graph | architectural | planned | world | Next wave: connect sidewalk, venue, and traffic routes over district data. |
 
 No defect monopolises this batch. D-1 stays contained by policy.
@@ -122,11 +125,23 @@ No defect monopolises this batch. D-1 stays contained by policy.
 
 | Check | Command | Result |
 | --- | --- | --- |
-| Focused suites | `node --test test/pedestrian-*.test.js test/population.test.js test/world-district-events.test.js` | 33/33 pass |
-| Full suite | `npm test` | **1,435 passed, 0 failed** (160.6 s) |
-| Build | `npm run build` | exit 0 (6.36 s) |
-| World chunk | `dist/assets/main-DdxnIXht.js` | 1,288.46 kB (gzip 412.50 kB) |
-| Browser | cloud browser, `world.html#debug`, local Vite | cast ready, routes advancing, LOD both directions, `sceneName: "district"` |
+| Focused suites (glob includes `pedestrian-rig`) | `node --test test/pedestrian-*.test.js test/population.test.js test/world-district-events.test.js` | **39/39 pass** (0.24 s) |
+| Rooftop plan | `node --test test/rooftop.test.js` | **7/7 pass** (0.16 s) |
+| Full suite | `npm test` | **1,442 passed, 0 failed** (156.7 s) |
+| Build | `npm run build` | exit 0 (5.85 s) |
+| World chunk | `dist/assets/main-Dvkv_3Md.js` | 1,291.97 kB (gzip 413.97 kB); +3.51 kB over `6ca0585` |
+| Browser | cloud browser, `world.html#debug`, local Vite | cast ready, routes advancing, LOD both directions, `sceneName: "district"`, rooftop layer 187 units at `pc-high` and 14 at `mobile` |
+
+Files in this checkpoint: new `src/world/game/rooftop-kit.js` and
+`test/rooftop.test.js`; touched `src/world/game/city.js` (rooftop layer added,
+inline per-building rooftop boxes removed) and `src/world/game/session.js`
+(`debugState().rooftops`, material colours in `debugRenderAudit`).
+
+Correction: the earlier revision of this table said the focused command covered
+"33 tests" while running the glob that includes `pedestrian-rig`. The glob is 39
+tests (33 pedestrian/population/district plus 6 rig); the row now records the
+command and the count that command actually produces. The full suite had also run
+before the `sceneName` fix landed, so it was re-run on the code committed here.
 
 Known gaps in this certification: the browser check reads state, not pixels. No
 screenshot was captured, the proxy's visual appearance was not inspected, and the
@@ -137,9 +152,11 @@ dwell→idle transition was only exercised in unit tests.
 The consolidation target for the next batch is one connected city rather than
 five systems that happen to run in the same scene:
 
-1. **Rooftops.** `rooftop-kit.js` built from the existing building footprints and
-   seeded per building, with HVAC, vents, ducts, access bulkheads and parapets,
-   budgeted per profile. This is the largest visible gap in the district.
+1. **Rooftops — delivered in this checkpoint.** `rooftop-kit.js` plans HVAC,
+   vents, ducts, access bulkheads, tanks, masts and pipes from the existing
+   building footprints, seeded per building and budgeted per profile. Next: look
+   at a roof in a frame, and decide whether plant needs its own proxy LOD once
+   the mobile budget is observed with the layer on.
 2. **Navigation graph.** One district graph over `PED_ROUTES`, the venue
    footpaths and the traffic lanes, so pedestrians, NPC shifts and vehicles read
    the same connectivity instead of three private path formats.

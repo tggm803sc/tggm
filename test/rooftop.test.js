@@ -1,0 +1,132 @@
+/**
+ * Rooftop plant tests.
+ *
+ * The layer is planned from the real district footprints, so these prove the
+ * three things a screenshot cannot: every unit is on its own roof, no two units
+ * intersect, and a smaller profile gets strictly less plant.
+ */
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+import { DISTRICT_BUILDINGS } from '../src/world/data/district.js';
+import {
+  planRooftops,
+  rooftopBudget,
+  createRooftops,
+} from '../src/world/game/rooftop-kit.js';
+
+const buildingById = new Map(DISTRICT_BUILDINGS.map((entry) => [entry.id, entry]));
+
+function footprint(item) {
+  if (item.type === 'duct') return item.rotation ? { x: item.d, z: item.w } : { x: item.w, z: item.d };
+  if (item.type === 'pipe') return { x: item.d, z: item.w };
+  return { x: item.w, z: item.d };
+}
+
+test('every profile name the engine uses resolves to one rooftop budget', () => {
+  assert.equal(rooftopBudget('pc-high').key, 'pc');
+  assert.equal(rooftopBudget('pc').key, 'pc');
+  assert.equal(rooftopBudget('ultra').key, 'ultra');
+  assert.equal(rooftopBudget('medium').key, 'medium');
+  assert.equal(rooftopBudget('pc-low').key, 'low');
+  assert.equal(rooftopBudget('mobile').key, 'mobile');
+  assert.equal(rooftopBudget('android').key, 'mobile');
+  assert.equal(rooftopBudget(undefined).key, 'pc', 'unknown profiles fall back to pc');
+});
+
+test('plant stands on its own roof and clear of the parapet', () => {
+  const { items } = planRooftops(DISTRICT_BUILDINGS, { profile: 'pc' });
+  assert.ok(items.length > 40, `expected real roof plant, got ${items.length}`);
+  items.forEach((item) => {
+    const building = buildingById.get(item.buildingId);
+    assert.ok(building, `${item.buildingId} is a real footprint`);
+    assert.ok(item.y >= building.height, 'sits on the roof, not in it');
+    const size = footprint(item);
+    const margin = 0.5;
+    assert.ok(
+      item.x - size.x / 2 >= building.x - building.w / 2 + margin,
+      `${item.type} crosses the west parapet of ${item.buildingId}`,
+    );
+    assert.ok(
+      item.x + size.x / 2 <= building.x + building.w / 2 - margin,
+      `${item.type} crosses the east parapet of ${item.buildingId}`,
+    );
+    assert.ok(
+      item.z - size.z / 2 >= building.z - building.d / 2 + margin,
+      `${item.type} crosses the north parapet of ${item.buildingId}`,
+    );
+    assert.ok(
+      item.z + size.z / 2 <= building.z + building.d / 2 - margin,
+      `${item.type} crosses the south parapet of ${item.buildingId}`,
+    );
+  });
+});
+
+test('no two units on one roof intersect', () => {
+  ['pc', 'ultra', 'mobile'].forEach((profile) => {
+    const { items } = planRooftops(DISTRICT_BUILDINGS, { profile });
+    const byBuilding = new Map();
+    items.forEach((item) => {
+      if (!byBuilding.has(item.buildingId)) byBuilding.set(item.buildingId, []);
+      byBuilding.get(item.buildingId).push(item);
+    });
+    byBuilding.forEach((roof, id) => {
+      for (let a = 0; a < roof.length; a += 1) {
+        for (let b = a + 1; b < roof.length; b += 1) {
+          const first = footprint(roof[a]);
+          const second = footprint(roof[b]);
+          const overlapX = Math.min(roof[a].x + first.x / 2, roof[b].x + second.x / 2) - Math.max(roof[a].x - first.x / 2, roof[b].x - second.x / 2);
+          const overlapZ = Math.min(roof[a].z + first.z / 2, roof[b].z + second.z / 2) - Math.max(roof[a].z - first.z / 2, roof[b].z - second.z / 2);
+          assert.ok(overlapX <= 1e-9 || overlapZ <= 1e-9, `${profile}: ${roof[a].type} and ${roof[b].type} overlap on ${id}`);
+        }
+      }
+    });
+  });
+});
+
+test('the same seed plans the same roof plant, a different seed does not', () => {
+  const first = planRooftops(DISTRICT_BUILDINGS, { profile: 'pc', seed: 7 });
+  const again = planRooftops(DISTRICT_BUILDINGS, { profile: 'pc', seed: 7 });
+  const other = planRooftops(DISTRICT_BUILDINGS, { profile: 'pc', seed: 8 });
+  assert.deepEqual(first, again);
+  assert.notDeepEqual(first.items, other.items, 'seed changes placements, not just counts');
+});
+
+test('a smaller profile gets strictly less roof plant', () => {
+  const keys = ['ultra', 'pc', 'medium', 'low', 'mobile'];
+  const plans = keys.map((profile) => planRooftops(DISTRICT_BUILDINGS, { profile }));
+  plans.forEach((plan, index) => {
+    if (index === 0) return;
+    assert.ok(
+      plan.counts.total < plans[index - 1].counts.total,
+      `${keys[index]} should place fewer units than ${keys[index - 1]}`,
+    );
+    assert.ok(plan.counts.buildings <= plans[index - 1].counts.buildings, 'and never more roofs');
+  });
+  const mobile = plans[plans.length - 1];
+  const pc = plans[1];
+  assert.ok(mobile.counts.buildings < pc.counts.buildings, 'mobile builds plant on fewer roofs');
+  assert.ok(!mobile.budget.ducts && !mobile.budget.tank, 'mobile drops ductwork and tanks entirely');
+});
+
+test('the plan covers real roofs only, never the car park or the authored Crown', () => {
+  const plan = planRooftops(DISTRICT_BUILDINGS, { profile: 'pc' });
+  assert.ok(!plan.buildings.includes('south-lot'), 'a parking lot has no roof plant');
+  assert.ok(!plan.buildings.includes('the-crown'), 'the Crown exterior is authored, not a box');
+  plan.buildings.forEach((id) => {
+    const building = buildingById.get(id);
+    assert.ok(building.height > 0, `${id} is a building`);
+    assert.notEqual(building.style, 'lot');
+  });
+});
+
+test('the built layer reports the same counts it was planned from', () => {
+  const small = DISTRICT_BUILDINGS.filter((entry) => ['neon-room', 'the-vault', 'meridian-festival'].includes(entry.id));
+  const layer = createRooftops({ buildings: small, profile: 'pc' });
+  assert.equal(layer.group.name, 'district-rooftops');
+  assert.ok(layer.group.children.length > 0, 'the layer builds meshes');
+  assert.deepEqual(layer.group.userData.rooftops, layer.stats);
+  assert.equal(layer.profile, 'pc');
+  assert.equal(layer.stats.buildings, 3);
+  assert.ok(layer.stats.condenser >= 3, 'each roof gets at least one condenser');
+});
