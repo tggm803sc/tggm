@@ -420,6 +420,34 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
 
   let frameAccumulator = 0;
   let frameInterval = settings.frameRate >= 60 ? 0 : 1 / settings.frameRate;
+
+  // Shadow map cadence. Re-drawing every caster every frame doubled the draw
+  // calls of a furnished block (2,478 at Studio Row) even when nothing in the
+  // shadow frustum had moved. The map is redrawn on a short budget while the
+  // camera moves, and rarely while it is still; the sun angle and the 4 m
+  // anchor snap always force a refresh, so shadows never drift out of place.
+  renderer.shadowMap.autoUpdate = false;
+  renderer.shadowMap.needsUpdate = true;
+  let shadowClock = 0;
+  let shadowTargetKey = '';
+  const lastShadowCamera = new THREE.Vector3(Infinity, Infinity, Infinity);
+
+  function refreshShadows(delta, camera) {
+    const x = Math.round(camera.position.x / 4) * 4;
+    const z = Math.round(camera.position.z / 4) * 4;
+    shadowAnchor.position.set(x, 0, z);
+    shadowAnchor.updateMatrixWorld();
+    moon.position.copy(shadowAnchor.position).add(sunOffset);
+    const targetKey = `${x}:${z}:${moon.position.x.toFixed(2)}:${moon.position.y.toFixed(2)}:${moon.position.z.toFixed(2)}`;
+    const cameraMoved = lastShadowCamera.distanceToSquared(camera.position) > 0.0004;
+    shadowClock += delta;
+    if (targetKey !== shadowTargetKey || shadowClock >= (cameraMoved ? 0.06 : 0.4)) {
+      shadowTargetKey = targetKey;
+      shadowClock = 0;
+      renderer.shadowMap.needsUpdate = true;
+    }
+    lastShadowCamera.copy(camera.position);
+  }
   const stats = { fps: 0, frameMs: 0, drawCalls: 0, triangles: 0 };
   let sampleFrames = 0;
   let sampleStart = 0;
@@ -439,11 +467,7 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
     onFrame?.({ delta, elapsed, camera, renderer, scene, settings });
     // Keep the shadow frustum over the camera, snapped to a 4 m grid so the
     // map does not shimmer as the player walks.
-    if (settings.shadows) {
-      shadowAnchor.position.set(Math.round(camera.position.x / 4) * 4, 0, Math.round(camera.position.z / 4) * 4);
-      shadowAnchor.updateMatrixWorld();
-      moon.position.copy(shadowAnchor.position).add(sunOffset);
-    }
+    if (settings.shadows) refreshShadows(delta, camera);
     if (composer) composer.render();
     else renderer.render(scene, camera);
     // Rolling half-second sample on wall-clock timestamps. Using the clamped

@@ -174,13 +174,33 @@ export function mergeRoadPaint(meshes = []) {
 }
 
 const AWNING_SWATCHES = ['#b8563f', '#3f6b78', '#c9a24a', '#3f5f4a', '#5a3a55'];
-const MERGEABLE_MATERIALS = new Set(['MeshStandardMaterial', 'MeshBasicMaterial', 'MeshLambertMaterial']);
+const MERGEABLE_MATERIALS = new Set(['MeshStandardMaterial', 'MeshBasicMaterial', 'MeshLambertMaterial', 'MeshPhysicalMaterial']);
 
-/** Batch key for a material that can share one merged mesh. */
+/**
+ * Identity of a texture as the shader sees it. Two materials may only share a
+ * merged mesh when every map is the *same* texture object with the same tiling:
+ * the repeat lives on the texture, not on the geometry.
+ */
+function textureKey(texture) {
+  if (!texture) return '';
+  const repeat = texture.repeat || { x: 1, y: 1 };
+  return `${texture.uuid}:${repeat.x}x${repeat.y}:${texture.channel ?? 0}`;
+}
+
+/**
+ * Batch key for a material that can share one merged mesh.
+ *
+ * This is a value signature, not object identity: Phase 2 gave nearly every
+ * surface its own textured PBR material, and refusing `mat.map` here made the
+ * whole street unmergeable (822 meshes in one block). Equivalent materials —
+ * same maps, same tiling, same response — are one draw call; the merged mesh
+ * keeps the first material instance, so material-level animation still works.
+ */
 function staticBatchKey(mesh) {
   const mat = mesh.material;
-  if (!mat || Array.isArray(mat) || mat.map || mat.transparent) return null;
+  if (!mat || Array.isArray(mat) || mat.transparent) return null;
   if (!MERGEABLE_MATERIALS.has(mat.type) || mat.side !== THREE.FrontSide) return null;
+  if (mat.alphaTest > 0) return null;
   return [
     mat.type,
     mat.color?.getHexString?.() || '',
@@ -188,6 +208,20 @@ function staticBatchKey(mesh) {
     mat.metalness ?? '',
     mat.emissive?.getHexString?.() ?? '',
     mat.emissiveIntensity ?? '',
+    mat.envMapIntensity ?? '',
+    mat.opacity ?? '',
+    mat.normalScale ? `${mat.normalScale.x},${mat.normalScale.y}` : '',
+    mat.aoMapIntensity ?? '',
+    mat.clearcoat ?? '',
+    mat.clearcoatRoughness ?? '',
+    mat.toneMapped ? 1 : 0,
+    mat.vertexColors ? 1 : 0,
+    textureKey(mat.map),
+    textureKey(mat.normalMap),
+    textureKey(mat.roughnessMap),
+    textureKey(mat.metalnessMap),
+    textureKey(mat.aoMap),
+    textureKey(mat.emissiveMap),
     mesh.castShadow ? 1 : 0,
     mesh.receiveShadow ? 1 : 0,
   ].join('|');
@@ -224,9 +258,16 @@ export function mergeStaticProps(root, { skip = [], skipMaterials = new Set(), c
   merged.name = 'static-props';
   batches.forEach(({ material: source, meshes }) => {
     if (meshes.length < 2) return;
+    // Mixed indexed/non-indexed geometry would make mergeGeometries bail out
+    // and leave every mesh unbatched, so normalise to non-indexed first: the
+    // triangle count is unchanged and the batch actually forms.
     const geometries = meshes.map((mesh) => {
       mesh.updateWorldMatrix(true, false);
-      return mesh.geometry.clone().applyMatrix4(mesh.matrixWorld);
+      const baked = mesh.geometry.clone().applyMatrix4(mesh.matrixWorld);
+      if (!baked.index) return baked;
+      const flat = baked.toNonIndexed();
+      baked.dispose();
+      return flat;
     });
     const geometry = mergeGeometries(geometries, false);
     if (!geometry) {
@@ -1015,9 +1056,16 @@ function mergeAdditiveGlow(root) {
   });
   batches.forEach(({ material: source, meshes }) => {
     if (meshes.length < 2) return;
+    // Mixed indexed/non-indexed geometry would make mergeGeometries bail out
+    // and leave every mesh unbatched, so normalise to non-indexed first: the
+    // triangle count is unchanged and the batch actually forms.
     const geometries = meshes.map((mesh) => {
       mesh.updateWorldMatrix(true, false);
-      return mesh.geometry.clone().applyMatrix4(mesh.matrixWorld);
+      const baked = mesh.geometry.clone().applyMatrix4(mesh.matrixWorld);
+      if (!baked.index) return baked;
+      const flat = baked.toNonIndexed();
+      baked.dispose();
+      return flat;
     });
     const merged = mergeGeometries(geometries, false);
     geometries.forEach((geometry) => geometry.dispose());
@@ -1440,7 +1488,9 @@ export function buildDistrict({
   // Batch the street's static dressing (railings, frames, furniture) by
   // material before it joins the district. Textured roads, glass, signs and
   // additive pools stay separate, as do the two practicals.
-  mergeStaticProps(studioStreet.group, { chunkSize: 160 });
+  // Parked cars keep their own group (the street exposes them as `cars`), so
+  // the street batch steps around them; each car batches its own parts.
+  mergeStaticProps(studioStreet.group, { chunkSize: 160, skip: studioStreet.cars || [] });
   root.add(studioStreet.group);
 
   // Studio 808's own frontage: the door the Act 1 crate is carried to, the
@@ -1458,7 +1508,7 @@ export function buildDistrict({
       detail: settings.detail || (studioRowQuality === 'android' ? 'medium' : 'high'),
     },
   });
-  mergeStaticProps(studioRow.group, { chunkSize: 160 });
+  mergeStaticProps(studioRow.group, { chunkSize: 160, skip: studioRow.cars || [] });
   root.add(studioRow.group);
 
   // THE CROWN is authored after the static merge: its crown fins, marquee bulbs

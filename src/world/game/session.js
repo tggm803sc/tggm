@@ -5549,6 +5549,54 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         Object.entries(sceneInfo?.triggers || {}).map(([key, point]) => [key, { ...point }]),
       );
     },
+    /** QA hook: where the player actually is, without the HUD formatting. */
+    get debugPosition() {
+      return {
+        x: Math.round((player?.x ?? 0) * 100) / 100,
+        z: Math.round((player?.z ?? 0) * 100) / 100,
+        heading: Math.round((player?.heading ?? 0) * 100) / 100,
+        mode,
+        vehicle: activeVehicleType,
+        venue: sceneInfo?.venue?.id || null,
+        scene: sceneLabel(),
+      };
+    },
+    /**
+     * QA hook: what a frame is made of. Counts meshes per authored group and
+     * material, so a draw-call regression can be traced to the code that made
+     * the meshes instead of guessed at from the total.
+     */
+    debugRenderAudit() {
+      if (!sceneInfo?.root) return { meshes: 0 };
+      const groups = {
+        street2026: sceneInfo.street2026?.group || null,
+        studioRow: sceneInfo.studioRow?.group || null,
+      };
+      const inGroup = (root, node) => {
+        if (!root) return false;
+        let found = false;
+        root.traverse((child) => { if (child === node) found = true; });
+        return found;
+      };
+      const counts = { street2026: 0, studioRow: 0, city: 0 };
+      const byMaterial = new Map();
+      let meshes = 0;
+      let batched = 0;
+      sceneInfo.root.traverse((node) => {
+        if (!node.isMesh) return;
+        meshes += 1;
+        if (node.name === 'static-batch' || node.name === 'static-props') batched += 1;
+        if (inGroup(groups.street2026, node)) counts.street2026 += 1;
+        else if (inGroup(groups.studioRow, node)) counts.studioRow += 1;
+        else counts.city += 1;
+        const material = Array.isArray(node.material) ? node.material[0] : node.material;
+        const key = material?.uuid || 'none';
+        if (!byMaterial.has(key)) byMaterial.set(key, { name: material?.name || material?.type || 'none', meshes: 0 });
+        byMaterial.get(key).meshes += 1;
+      });
+      const materials = [...byMaterial.values()].sort((a, b) => b.meshes - a.meshes).slice(0, 8);
+      return { meshes, batched, groups: counts, materials, calls: engine.renderInfo?.calls ?? 0 };
+    },
     /**
      * QA hook: what is actually under a screen point. Used to identify a
      * surface by name and material instead of guessing from a screenshot.

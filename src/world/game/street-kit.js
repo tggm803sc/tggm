@@ -15,6 +15,7 @@
  */
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const ASSET = (file) => new URL(`../assets/2026/${file}`, import.meta.url).href;
 
@@ -322,6 +323,53 @@ export function board(
  * This is street dressing only: the drivable vehicle is built by
  * `vehicle-factory.js` and its behaviour is untouched.
  */
+/**
+ * Fold a car's parts into one mesh per material.
+ *
+ * A parked car is 60-odd little boxes; three of them were 180 draw calls for
+ * street dressing nobody can interact with. The group survives (so it can be
+ * moved, rotated or queried) and its transform is applied after batching, so
+ * placement is unchanged. Only meshes sharing a material *instance* merge, so
+ * glass, paint and lamps keep their own response.
+ */
+function mergeParts(group) {
+  const batches = new Map();
+  group.traverse((node) => {
+    if (!node.isMesh || Array.isArray(node.material) || !node.material) return;
+    const key = [node.material.uuid, node.castShadow ? 1 : 0, node.receiveShadow ? 1 : 0].join('|');
+    if (!batches.has(key)) {
+      batches.set(key, {
+        material: node.material,
+        castShadow: node.castShadow,
+        receiveShadow: node.receiveShadow,
+        meshes: [],
+      });
+    }
+    batches.get(key).meshes.push(node);
+  });
+  const merged = [];
+  batches.forEach(({ material, castShadow, receiveShadow, meshes }) => {
+    if (meshes.length < 2) return;
+    const geometries = meshes.map((mesh) => {
+      mesh.updateMatrix();
+      const baked = mesh.geometry.clone().applyMatrix4(mesh.matrix);
+      if (!baked.index) return baked;
+      const flat = baked.toNonIndexed();
+      baked.dispose();
+      return flat;
+    });
+    const geometry = mergeGeometries(geometries, false);
+    geometries.forEach((entry) => entry.dispose());
+    if (!geometry) return;
+    meshes.forEach((mesh) => mesh.removeFromParent());
+    const batch = new THREE.Mesh(geometry, material);
+    batch.castShadow = castShadow;
+    batch.receiveShadow = receiveShadow;
+    merged.push(batch);
+  });
+  merged.forEach((mesh) => group.add(mesh));
+}
+
 /** A chamfered panel: the parked cars read as pressed steel, not as boxes. */
 function panel(w, h, d, material, x, y, z, radius = 0.06) {
   const r = Math.min(radius, Math.min(w, h, d) * 0.45);
@@ -376,6 +424,7 @@ export function parkedCar({ x = 0, z = 0, heading = 0, color = '#33424f', trim =
   group.add(rearScreen);
 
   // Wheels: tyre, rim, hub and a caliper. Dark arches give the wheel depth.
+  const caliper = glow('#c9552f');
   [[-0.9, 1.32], [0.9, 1.32], [-0.9, -1.34], [0.9, -1.34]].forEach(([wx, wz]) => {
     group.add(box(0.12, 0.6, 1.0, dark, wx * 0.98, 0.5, wz));
     const tyre = cylinder(0.35, 0.35, 0.25, rubber, wx, 0.37, wz, 20);
@@ -393,7 +442,7 @@ export function parkedCar({ x = 0, z = 0, heading = 0, color = '#33424f', trim =
       const spoke = box(0.29, 0.05, 0.06, trimMat, wx, 0.37 + Math.sin(angle) * 0.14, wz + Math.cos(angle) * 0.14);
       group.add(spoke);
     }
-    group.add(box(0.1, 0.16, 0.1, glow('#c9552f'), wx + 0.12, 0.37, wz - 0.12));
+    group.add(box(0.1, 0.16, 0.1, caliper, wx + 0.12, 0.37, wz - 0.12));
   });
 
   // Front end: grille, lamps, bumper and plate.
@@ -425,6 +474,8 @@ export function parkedCar({ x = 0, z = 0, heading = 0, color = '#33424f', trim =
     group.add(box(0.02, 0.05, 0.24, chrome, side * 0.99, 0.84, -0.72));
   });
 
+  // 60 small boxes per car become ~8 draws before the group is placed.
+  mergeParts(group);
   group.position.set(x, 0.02, z);
   group.rotation.y = heading;
   group.traverse((node) => {
