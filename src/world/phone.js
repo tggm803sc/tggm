@@ -23,6 +23,7 @@ export const PHONE_SECTIONS = [
   { id: 'missions', label: 'Missions', icon: '▣' },
   { id: 'jobs', label: 'Jobs', icon: '⌂' },
   { id: 'bookings', label: 'Bookings', icon: '✦' },
+  { id: 'records', label: 'Records', icon: '♪' },
   { id: 'profile', label: 'Profile', icon: '◍' },
   { id: 'garage', label: 'Garage', icon: '⛭' },
   { id: 'settings', label: 'Settings', icon: '⚙' },
@@ -269,6 +270,44 @@ export function sendMessage(save, contactId, text, at = Date.now()) {
     ].slice(-40),
   });
   return { save: next, thread };
+}
+
+/**
+ * An incoming message: it lands in the thread unread, with its own alert. No
+ * auto-reply, because a label writing to the player is not a conversation the
+ * player started.
+ */
+export function receiveMessage(save, contactId, text, at = Date.now()) {
+  const phone = readPhone(save);
+  const clean = String(text || '').trim().slice(0, 320);
+  if (!clean || !contactById(contactId)) return save;
+  const existing = threadFor(phone, contactId);
+  const thread = existing
+    ? { ...existing, messages: [...existing.messages] }
+    : { id: contactId, contactId, unread: 0, messages: [] };
+  thread.messages.push({ id: `${contactId}-${at}-them`, from: 'them', text: clean, at });
+  thread.unread = (thread.unread || 0) + 1;
+  const threads = existing
+    ? phone.threads.map((entry) => (entry.contactId === contactId ? thread : entry))
+    : [...phone.threads, thread];
+  const contact = contactById(contactId);
+  return withPhone(save, {
+    ...phone,
+    threads,
+    alerts: [
+      ...phone.alerts,
+      {
+        id: `note-${at}-${String(contactId).slice(0, 6)}`,
+        kind: 'message',
+        title: contact?.name || 'Contact',
+        body: clean,
+        section: 'messages',
+        contactId,
+        at,
+        read: false,
+      },
+    ].slice(-40),
+  });
 }
 
 /** Place a call: logs it, returns the line the contact says. */

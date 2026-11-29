@@ -16,7 +16,7 @@
  * is pure: the session and main.js persist the returned save.
  */
 import { applyCareerRewards } from './careers.js';
-import { readLabelDeal } from './label-deal.js';
+import { offerLabelFollowUp, readLabelDeal, useFollowUpRelease } from './label-deal.js';
 import { STUDIO_BOOKING_VENUE } from './studio-booking.js';
 import { readVenueState } from './venues.js';
 
@@ -36,6 +36,13 @@ export const PROMO_COST = 140;
 export const PROMO_REACH = 1.35;
 export const PROMO_FOLLOWING = 18;
 export const LEDGER_LIMIT = 60;
+
+/** A first record has to move this far before Northside writes a second offer. */
+export const FOLLOWUP_MIN_DAYS = 2;
+export const FOLLOWUP_MIN_GROSS = 150;
+export const FOLLOWUP_RATE = 55;
+export const FOLLOWUP_TOP_GROSS = 450;
+export const FOLLOWUP_TOP_RATE = 60;
 
 const RELEASE_CHANNELS = new Set(['northside', 'independent']);
 
@@ -156,10 +163,12 @@ export function releaseDesk(save, { day = null } = {}) {
   const unreleased = [...music.tracks].reverse().find((track) => track.status === 'unreleased') || null;
   const released = music.tracks.filter((track) => track.status === 'released');
   const promo = released.find((track) => !track.promo) || null;
+  const followUp = label.followUp?.status === 'offer' ? label.followUp : null;
   return {
     signed: label.status === 'signed',
     terms: label.terms,
-    rate: label.terms.royaltyPct,
+    followUp,
+    rate: followUp?.rate ?? label.terms.royaltyPct,
     tracks: music.tracks,
     count: music.tracks.length,
     track: unreleased,
@@ -187,7 +196,8 @@ export function releaseTrack(save, { trackId, channel = 'northside', day = 1, ho
   if (channel === 'northside' && label.status !== 'signed') {
     return { ok: false, reason: 'Northside releases need a signed deal.' };
   }
-  const rate = channel === 'northside' ? label.terms.royaltyPct : 100;
+  const followUp = label.followUp?.status === 'offer' ? label.followUp : null;
+  const rate = channel === 'northside' ? (followUp?.rate ?? label.terms.royaltyPct) : 100;
   const master = channel === 'northside' ? 'northside' : 'player';
   const release = {
     channel,
@@ -206,20 +216,25 @@ export function releaseTrack(save, { trackId, channel = 'northside', day = 1, ho
     history: [...track.history, { kind: 'released', channel, day, rate, at }].slice(-8),
   };
 
+  let next = withMusic(
+    save,
+    {
+      tracks: music.tracks.map((entry) => (entry.id === track.id ? nextTrack : entry)),
+      history: [...music.history, { kind: 'released', trackId: track.id, title: track.title, channel, day, at }].slice(-8),
+    },
+    at,
+  );
+  // The follow-up rate belonged to this release; it cannot be spent twice.
+  if (channel === 'northside' && followUp) next = useFollowUpRelease(next, { trackId, day, at });
+
   return {
     ok: true,
     track: nextTrack,
     release,
     rate,
     master,
-    save: withMusic(
-      save,
-      {
-        tracks: music.tracks.map((entry) => (entry.id === track.id ? nextTrack : entry)),
-        history: [...music.history, { kind: 'released', trackId: track.id, title: track.title, channel, day, at }].slice(-8),
-      },
-      at,
-    ),
+    followUp: channel === 'northside' ? followUp : null,
+    save: next,
     line:
       channel === 'northside'
         ? `“${track.title}” goes to Northside at ${rate}%. The master is theirs; the royalty is yours.`
@@ -304,6 +319,99 @@ export function dailyGross(track, { day = 1, following = 0 } = {}) {
   const age = Math.max(0, Number(day) - Number(track.release.day));
   const taper = Math.max(0.5, 1 - age * 0.05);
   return Math.round(base * reach * promo * taper * dayWave(`${track.id}:${Number(day)}`));
+}
+
+/**
+ * The phone's Records tab: every master, newest first, with the ownership,
+ * release, push and settled royalties the save already stores. Read-only.
+ */
+export function recordBoard(save) {
+  const music = readMusic(save);
+  const tracks = [...music.tracks].reverse().map((track) => {
+    const settled = music.ledger.filter((entry) => entry.trackId === track.id);
+    return {
+      id: track.id,
+      title: track.title,
+      grade: track.grade,
+      gradeLabel: track.gradeLabel,
+      percent: track.percent,
+      beatLabel: track.beatLabel,
+      mixLabel: track.mixLabel,
+      recordedDay: track.recordedDay,
+      master: track.master,
+      masterLabel: track.master === 'northside' ? 'Northside' : 'You',
+      status: track.status,
+      statusLabel:
+        track.status === 'released'
+          ? track.release?.channel === 'northside'
+            ? 'Released · Northside'
+            : 'Released · independent'
+          : 'Unreleased · in the folder',
+      channel: track.release?.channel || null,
+      rate: track.release?.rate ?? null,
+      releasedDay: track.release?.day ?? null,
+      promo: track.promo ? { spend: track.promo.spend, day: track.promo.day, multiplier: track.promo.multiplier } : null,
+      promoLabel: track.promo
+        ? `Push · $${track.promo.spend} · night ${track.promo.day} · ${track.promo.multiplier}x`
+        : '',
+      gross: track.revenue.gross,
+      royalties: track.revenue.paid,
+      days: track.revenue.days,
+      royaltyLabel: track.revenue.days
+        ? `$${track.revenue.paid} settled over ${track.revenue.days} night${track.revenue.days === 1 ? '' : 's'}`
+        : track.status === 'released'
+          ? 'No royalties settled yet'
+          : 'Unreleased · earns nothing',
+      lastSettlement: settled.length ? settled[settled.length - 1] : null,
+      settlements: settled.length,
+    };
+  });
+  const totals = tracks.reduce(
+    (sum, track) => ({
+      masters: sum.masters + 1,
+      released: sum.released + (track.status === 'released' ? 1 : 0),
+      gross: sum.gross + track.gross,
+      royalties: sum.royalties + track.royalties,
+    }),
+    { masters: 0, released: 0, gross: 0, royalties: 0 },
+  );
+  return { tracks, totals, ledger: music.ledger.slice(-8), followUp: readLabelDeal(save).followUp };
+}
+
+/**
+ * What the first record buys: a second chance at better terms. Called after a
+ * settlement, once — a slower record simply has not earned the offer yet.
+ */
+export function checkFollowUp(save, { day = 1, at = Date.now() } = {}) {
+  const label = readLabelDeal(save);
+  if (label.status !== 'signed') return { ok: false, reason: 'No Northside deal.', save };
+  if (label.followUp) return { ok: false, already: true, save, followUp: label.followUp };
+  const music = readMusic(save);
+  const track =
+    music.tracks
+      .filter((entry) => entry.status === 'released' && entry.release?.channel === 'northside')
+      .sort((a, b) => b.revenue.gross - a.revenue.gross)[0] || null;
+  if (!track) return { ok: false, reason: 'No Northside record yet.', save };
+  if (track.revenue.days < FOLLOWUP_MIN_DAYS || track.revenue.gross < FOLLOWUP_MIN_GROSS) {
+    return {
+      ok: false,
+      reason: 'The first record has not moved enough yet.',
+      save,
+      basedOn: { gross: track.revenue.gross, days: track.revenue.days },
+    };
+  }
+  const rate = track.revenue.gross >= FOLLOWUP_TOP_GROSS ? FOLLOWUP_TOP_RATE : FOLLOWUP_RATE;
+  const line = `“${track.title}” has earned $${track.revenue.gross} across ${track.revenue.days} nights. Northside will cover the next room and pay you ${rate}% of the follow-up.`;
+  const offered = offerLabelFollowUp(save, {
+    rate,
+    day,
+    trackId: track.id,
+    basedOn: { gross: track.revenue.gross, paid: track.revenue.paid, days: track.revenue.days },
+    line,
+    at,
+  });
+  if (!offered.ok) return { ...offered, save };
+  return { ok: true, save: offered.save, followUp: offered.followUp, track, line };
 }
 
 /**

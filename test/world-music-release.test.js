@@ -16,17 +16,22 @@ import { payVenueActivity } from '../src/world/venue-activity-run.js';
 import { scoreTake } from '../src/world/studio-recording.js';
 import { northsideSession, readLabelDeal, signLabelDeal, unlockLabelOffer } from '../src/world/label-deal.js';
 import {
+  FOLLOWUP_RATE,
   PROMO_COST,
   PROMO_FOLLOWING,
   addSessionTrack,
+  checkFollowUp,
   dailyGross,
   promoteTrack,
   readMusic,
+  recordBoard,
+  releaseDesk,
   releaseTrack,
   settleReleaseDay,
 } from '../src/world/releases.js';
 import { createCareerSave, validateSave } from '../src/world/save.js';
 import { readVenueState } from '../src/world/venues.js';
+import { receiveMessage } from '../src/world/phone.js';
 
 const cleanTake = scoreTake({
   beatId: 'boom-bap',
@@ -271,6 +276,102 @@ test('a legacy deal.royalty field is data, never an entitlement', () => {
   const paid = settleReleaseDay(released.save, { day: 7 });
   assert.equal(paid.entries[0].rate, 45);
   assert.equal(paid.entries[0].payout, Math.round(paid.entries[0].gross * 0.45));
+});
+
+test('the Records board reads the portfolio, the push and the settled royalties', () => {
+  const first = recordSession(baseSave());
+  const signed = signFrom(first.save);
+  const second = recordSession(signed, { day: 4, optionId: 'northside-session' });
+  let save = releaseTrack(second.save, { trackId: readMusic(second.save).tracks[1].id, channel: 'northside', day: 4 }).save;
+  save = settleReleaseDay(save, { day: 5 }).save;
+  save = settleReleaseDay(save, { day: 6 }).save;
+
+  const board = recordBoard(save);
+  assert.equal(board.totals.masters, 2);
+  assert.equal(board.totals.released, 1);
+  assert.equal(board.totals.royalties, readMusic(save).tracks[1].revenue.paid);
+  assert.equal(board.tracks.length, 2, 'newest master first');
+
+  const [out, held] = board.tracks;
+  assert.equal(held.title, 'Late Bus');
+  assert.equal(held.status, 'unreleased');
+  assert.equal(held.masterLabel, 'You');
+  assert.match(held.royaltyLabel, /earns nothing/);
+
+  assert.equal(out.title, 'Room Tone');
+  assert.equal(out.gradeLabel, 'Mastered');
+  assert.equal(out.masterLabel, 'Northside');
+  assert.equal(out.statusLabel, 'Released · Northside');
+  assert.equal(out.rate, 45);
+  assert.equal(out.releasedDay, 4);
+  assert.equal(out.promoLabel, '');
+  assert.equal(out.days, 2);
+  assert.match(out.royaltyLabel, /settled over 2 nights/);
+  assert.ok(out.royalties > 0);
+  assert.equal(out.settlements, 2);
+  assert.equal(out.lastSettlement.day, 6);
+
+  // The push is track-specific and shows up on that row only.
+  save = settleReleaseDay(save, { day: 7 }).save;
+  const promoted = promoteTrack(save, { trackId: out.id, day: 7 });
+  const after = recordBoard(promoted.save);
+  assert.match(after.tracks[0].promoLabel, /\$140 · night 7/);
+  assert.equal(after.tracks[1].promoLabel, '', 'the unreleased master has no push');
+});
+
+test('a record that moves earns a follow-up: better rate, a covered room, once', () => {
+  let save = recordSession(baseSave()).save;
+  save = signFrom(save);
+  save = recordSession(save, { day: 4, optionId: 'northside-session' }).save;
+  const track = readMusic(save).tracks[1];
+  save = releaseTrack(save, { trackId: track.id, channel: 'northside', day: 4 }).save;
+
+  // One settled night is not a record yet.
+  save = settleReleaseDay(save, { day: 5 }).save;
+  assert.equal(readLabelDeal(save).followUp, null);
+  assert.equal(checkFollowUp(save, { day: 5 }).ok, false);
+
+  // Two nights and the money that came with them earn the second chance.
+  save = settleReleaseDay(save, { day: 6 }).save;
+  const offered = checkFollowUp(save, { day: 6, at: 8000 });
+  assert.equal(offered.ok, true, offered.reason);
+  assert.equal(offered.followUp.rate, FOLLOWUP_RATE);
+  assert.equal(offered.followUp.coveredSessions, 1);
+  assert.equal(offered.followUp.trackId, track.id);
+  assert.ok(offered.followUp.basedOn.gross >= 150);
+  assert.match(offered.line, /Room Tone/);
+  save = offered.save;
+  assert.equal(readLabelDeal(save).followUp.status, 'offer');
+  // The callback writes the phone note onto the offer save, not the settlement.
+  const noted = receiveMessage(offered.save, 'imani-rowe', offered.line, 9000);
+  assert.equal(readLabelDeal(noted).followUp.status, 'offer');
+  assert.equal(checkFollowUp(save, { day: 7 }).ok, false, 'the offer is written once');
+
+  // The follow-up covers the next room, and the desk quotes the new rate.
+  assert.equal(northsideSession(save).source, 'follow-up');
+  assert.equal(recordBoard(save).followUp.status, 'offer');
+  assert.equal(releaseDesk(save).rate, 55);
+  const covered = bookStudioRoom(save, { optionId: 'northside-session', day: 7, hour: 22 });
+  assert.equal(covered.ok, true, covered.reason);
+  assert.equal(covered.save.profile.cash, save.profile.cash);
+  assert.equal(readLabelDeal(covered.save).followUp.coveredSessions, 0);
+  assert.equal(northsideSession(covered.save).available, false);
+
+  // An independent release does not spend the improved Northside rate.
+  const third = recordSession(covered.save, { day: 7, book: false });
+  const indie = releaseTrack(third.save, { trackId: third.track.id, channel: 'independent', day: 7 });
+  assert.equal(indie.rate, 100);
+  assert.equal(readLabelDeal(indie.save).followUp.status, 'offer');
+
+  // The Northside release spends it, once, and the standard 45% comes back.
+  const followUpRelease = releaseTrack(third.save, { trackId: third.track.id, channel: 'northside', day: 7 });
+  assert.equal(followUpRelease.rate, 55);
+  assert.equal(readLabelDeal(followUpRelease.save).followUp.status, 'used');
+  assert.equal(releaseDesk(followUpRelease.save).rate, 45);
+  const cashBefore = followUpRelease.save.profile.cash;
+  const night = settleReleaseDay(followUpRelease.save, { day: 8 });
+  assert.equal(night.entries.find((entry) => entry.trackId === third.track.id).rate, 55);
+  assert.equal(night.save.profile.cash, cashBefore + night.paid);
 });
 
 test('the room, the desk and the career still settle as before', () => {

@@ -42,7 +42,7 @@ import {
 import { mountStudioTake } from './studio-take-ui.js';
 import { qualifiesForLabel, scoreTake } from '../studio-recording.js';
 import { NORTHSIDE_LABEL, labelPrompt, passLabelDeal, readLabelDeal, signLabelDeal, unlockLabelOffer } from '../label-deal.js';
-import { addSessionTrack, promoteTrack, readMusic, releaseDesk, releaseTrack } from '../releases.js';
+import { addSessionTrack, promoteTrack, readMusic, recordBoard, releaseDesk, releaseTrack } from '../releases.js';
 import { chainForQuality } from './asset-loader.js';
 import { STAGING_ASSET, STAGING_BLOCK, mountStagingAsset, placementFromPlayer } from './asset-staging.js';
 import { ASSET_HISTORY_KEY, ROLLED_BACK, createAssetHistory } from './asset-history.js';
@@ -1481,6 +1481,14 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         speakerId: NORTHSIDE_LABEL.contactId,
         line: `“${desk.track.title}.” ${desk.track.gradeLabel}, ${desk.track.percent}%, recorded night ${desk.track.recordedDay}. The master is in your name until you say otherwise.`,
       });
+      if (desk.followUp) {
+        lines.push({
+          speakerId: NORTHSIDE_LABEL.contactId,
+          line:
+            desk.followUp.line ||
+            `The first record moved. Northside is covering the next room and paying ${desk.rate}% on the follow-up.`,
+        });
+      }
       if (desk.signed) {
         lines.push({
           speakerId: NORTHSIDE_LABEL.contactId,
@@ -2009,6 +2017,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         nav: navTarget,
       },
       garage: garageVehicles(view),
+      records: recordBoard(save),
       profile: profileRows(save),
       settings: save.settings || {},
       unread: { messages, alerts, total: messages + alerts },

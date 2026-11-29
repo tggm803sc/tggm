@@ -72,12 +72,16 @@ export function readLabelDeal(save) {
         ? NORTHSIDE_TERMS.coveredSessions
         : 0
     : 0;
+  const followUp = raw.followUp && typeof raw.followUp === 'object'
+    ? { ...raw.followUp, coveredSessions: Math.max(0, Number(raw.followUp.coveredSessions) || 0) }
+    : null;
   return {
     status,
     offer: raw.offer || null,
     deal,
     terms: dealTerms(deal),
     coveredSessions: covered,
+    followUp,
     history: Array.isArray(raw.history) ? raw.history.slice(-6) : [],
   };
 }
@@ -86,28 +90,103 @@ export function readLabelDeal(save) {
 export function northsideSession(save) {
   const label = readLabelDeal(save);
   if (label.status !== 'signed') {
-    return { available: false, left: 0, reason: 'Northside is paying for rooms they signed, not before.' };
+    return { available: false, left: 0, source: null, reason: 'Northside is paying for rooms they signed, not before.' };
   }
-  if (!label.coveredSessions) {
-    return { available: false, left: 0, used: true, reason: 'The covered session is used. The desk rate is the only room left.' };
+  if (label.coveredSessions > 0) {
+    return { available: true, left: label.coveredSessions, source: 'deal' };
   }
-  return { available: true, left: label.coveredSessions };
+  const followUp = label.followUp?.status === 'offer' ? label.followUp : null;
+  if (followUp?.coveredSessions > 0) {
+    return { available: true, left: followUp.coveredSessions, source: 'follow-up' };
+  }
+  return {
+    available: false,
+    left: 0,
+    source: null,
+    used: true,
+    reason: followUp
+      ? 'The follow-up room is used. The desk rate is the only room left.'
+      : 'The covered session is used. The desk rate is the only room left.',
+  };
 }
 
-/** Spend one covered session. Returns the unchanged save when there is none. */
+/** Spend one covered session: the deal's first, or the follow-up's later. */
 export function consumeNorthsideSession(save, { at = Date.now() } = {}) {
   const label = readLabelDeal(save);
-  if (label.status !== 'signed' || !label.coveredSessions) return { ok: false, save };
-  const deal = { ...label.deal, coveredSessions: label.coveredSessions - 1 };
+  if (label.status !== 'signed') return { ok: false, save };
+  if (label.coveredSessions > 0) {
+    const deal = { ...label.deal, coveredSessions: label.coveredSessions - 1 };
+    return {
+      ok: true,
+      source: 'deal',
+      left: deal.coveredSessions,
+      save: withLabel(
+        save,
+        { deal, history: [...label.history, { kind: 'covered-session', at }] },
+        at,
+      ),
+    };
+  }
+  const followUp = label.followUp;
+  if (followUp?.status === 'offer' && followUp.coveredSessions > 0) {
+    const next = { ...followUp, coveredSessions: followUp.coveredSessions - 1 };
+    return {
+      ok: true,
+      source: 'follow-up',
+      left: next.coveredSessions,
+      save: withLabel(
+        save,
+        { followUp: next, history: [...label.history, { kind: 'follow-up-session', at }] },
+        at,
+      ),
+    };
+  }
+  return { ok: false, save };
+}
+
+/**
+ * The second chance Northside writes when the first record moves: a better
+ * rate on the next master and one more room the label pays for. It is stored
+ * on the same label block, so it cannot outlive the deal that offered it.
+ */
+export function offerLabelFollowUp(save, { rate = 55, day = 1, trackId = null, basedOn = null, line = '', at = Date.now() } = {}) {
+  const label = readLabelDeal(save);
+  if (label.status !== 'signed') return { ok: false, reason: 'No Northside deal.', save };
+  if (label.followUp) return { ok: false, already: true, save, followUp: label.followUp };
+  const followUp = {
+    status: 'offer',
+    rate: Math.max(1, Math.min(90, Number(rate) || 55)),
+    coveredSessions: 1,
+    day,
+    trackId,
+    basedOn,
+    line,
+    at,
+  };
   return {
     ok: true,
-    left: deal.coveredSessions,
+    followUp,
     save: withLabel(
       save,
-      { deal, history: [...label.history, { kind: 'covered-session', at }] },
+      {
+        followUp,
+        history: [...label.history, { kind: 'follow-up', day, rate: followUp.rate, at }],
+      },
       at,
     ),
   };
+}
+
+/** The follow-up rate was used on a real Northside release; it pays once. */
+export function useFollowUpRelease(save, { trackId = null, day = 1, at = Date.now() } = {}) {
+  const label = readLabelDeal(save);
+  if (!label.followUp || label.followUp.status !== 'offer') return save;
+  const followUp = { ...label.followUp, status: 'used', usedDay: day, usedTrackId: trackId, usedAt: at };
+  return withLabel(
+    save,
+    { followUp, history: [...label.history, { kind: 'follow-up-used', day, trackId, at }] },
+    at,
+  );
 }
 
 function withLabel(save, label, at = Date.now()) {

@@ -18,6 +18,7 @@ import {
   profileRows,
   pushAlert,
   readPhone,
+  receiveMessage,
   sendMessage,
   unreadCount,
   venueJobs,
@@ -54,11 +55,11 @@ function baseSave() {
   }).save;
 }
 
-test('phone has all ten sections with real labels', () => {
-  assert.equal(PHONE_SECTIONS.length, 10);
+test('phone has all eleven sections with real labels', () => {
+  assert.equal(PHONE_SECTIONS.length, 11);
   assert.deepEqual(
     PHONE_SECTIONS.map((section) => section.id),
-    ['contacts', 'messages', 'map', 'missions', 'jobs', 'bookings', 'profile', 'garage', 'settings', 'alerts'],
+    ['contacts', 'messages', 'map', 'missions', 'jobs', 'bookings', 'records', 'profile', 'garage', 'settings', 'alerts'],
   );
   PHONE_SECTIONS.forEach((section) => assert.ok(section.label && section.icon));
 });
@@ -101,6 +102,23 @@ test('sending a message appends, replies, alerts and marks unread', () => {
   assert.equal(phone.alerts.at(-1).section, 'messages');
   assert.equal(sendMessage(save, 'nobody', 'hello', 6000).save, save, 'unknown contact is refused');
   assert.equal(readPhone(sendMessage(save, 'maya-osei', '   ', 7000).save).threads.length, phone.threads.length);
+});
+
+test('an incoming label message lands unread and alerts, with no fake reply', () => {
+  const save = ensurePhone(baseSave(), 1000);
+  const before = readPhone(save).threads.find((thread) => thread.contactId === 'imani-rowe')?.messages.length || 0;
+  const next = receiveMessage(save, 'imani-rowe', 'The first record moved. Follow-up at 55%.', 5000);
+  const thread = readPhone(next).threads.find((entry) => entry.contactId === 'imani-rowe');
+  assert.equal(thread.messages.length, before + 1, 'one incoming message, no auto-reply');
+  assert.equal(thread.messages.at(-1).from, 'them');
+  assert.equal(thread.messages.at(-1).text, 'The first record moved. Follow-up at 55%.');
+  assert.ok(thread.unread >= 1);
+  const alert = readPhone(next).alerts.at(-1);
+  assert.equal(alert.kind, 'message');
+  assert.equal(alert.contactId, 'imani-rowe');
+  assert.equal(alert.body, 'The first record moved. Follow-up at 55%.');
+  assert.equal(receiveMessage(save, 'imani-rowe', '   ', 6000), save, 'empty notes are refused');
+  assert.equal(receiveMessage(save, 'nobody', 'hello', 7000), save, 'unknown contacts are refused');
 });
 
 test('reading a thread and calling a contact are recorded', () => {

@@ -18,10 +18,12 @@ import {
   markAlertsRead,
   markThreadRead,
   pushAlert,
+  receiveMessage,
   sendMessage,
 } from './phone.js';
 import { VENUES, venueById } from './venues.js';
-import { settleReleaseDay } from './releases.js';
+import { checkFollowUp, settleReleaseDay } from './releases.js';
+import { NORTHSIDE_LABEL } from './label-deal.js';
 import { applyDecision } from './day4-missions.js';
 import { applyCareerWork, applySideWork, careerWork, switchCareer } from './careers.js';
 import { applyCareerActivity } from './career-loops.js';
@@ -453,6 +455,21 @@ function startGame(missionId, options = {}) {
           body: `$${result.paid} from ${result.entries.length} record${result.entries.length === 1 ? '' : 's'} · settled once in the ledger.`,
           section: 'jobs',
         });
+        // How the record performed is what earns the second chance: the offer
+        // is written once, from the ledger that just paid.
+        const followUp = checkFollowUp(RUNTIME.save, { day });
+        if (followUp.ok) {
+          // The offer itself is a save; the note is written onto it, never onto
+          // the settlement that preceded it.
+          RUNTIME.save = receiveMessage(followUp.save, NORTHSIDE_LABEL.contactId, followUp.line);
+          RUNTIME.save = pushAlert(RUNTIME.save, {
+            kind: 'label',
+            title: `Northside · follow-up at ${followUp.followUp.rate}%`,
+            body: followUp.line,
+            section: 'messages',
+          });
+          hud.showToast(`Northside wants a follow-up · ${followUp.followUp.rate}% and a covered room`, 5.2);
+        }
         persistSave();
         hud.setSave(RUNTIME.save);
         hud.refreshPhone();

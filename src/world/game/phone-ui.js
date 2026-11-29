@@ -21,6 +21,7 @@ const ICONS = {
   missions: '▣',
   jobs: '⌂',
   bookings: '✦',
+  records: '♪',
   profile: '◍',
   garage: '⛭',
   settings: '⚙',
@@ -34,6 +35,7 @@ export const PHONE_TABS = [
   { id: 'missions', label: 'Missions' },
   { id: 'jobs', label: 'Jobs' },
   { id: 'bookings', label: 'Bookings' },
+  { id: 'records', label: 'Records' },
   { id: 'profile', label: 'Profile' },
   { id: 'garage', label: 'Garage' },
   { id: 'settings', label: 'Settings' },
@@ -104,6 +106,8 @@ export function renderPhoneBody({ section, data, act, nav, state }) {
     body.appendChild(renderJobs({ data, act, nav }));
   } else if (section === 'bookings') {
     body.appendChild(renderBookings({ data, act, nav }));
+  } else if (section === 'records') {
+    body.appendChild(renderRecords({ data }));
   } else if (section === 'profile') {
     body.appendChild(renderProfile({ data, act }));
   } else if (section === 'garage') {
@@ -1080,6 +1084,80 @@ function renderBookings({ data, act, nav }) {
   }
   wrap.appendChild(
     h('p', { class: 'w-phone-empty', text: 'One room a night. Accept an offer, walk to the activity ring, and the venue pays through its own table.' }),
+  );
+  return wrap;
+}
+
+// -------------------------------------------------------------- records ---
+
+function renderRecords({ data }) {
+  const board = data.records;
+  const wrap = h('div', { class: 'w-records' });
+  if (!board) {
+    wrap.append(sectionHead('Records', 'Masters, releases and settled royalties'));
+    wrap.appendChild(emptyNote('The folder has not been read yet. Open the phone again in a moment.'));
+    return wrap;
+  }
+  const totals = board.totals || {};
+  wrap.append(
+    sectionHead(
+      'Records',
+      `${totals.masters || 0} master${totals.masters === 1 ? '' : 's'} · ${totals.released || 0} out · ${money(totals.royalties)} settled`,
+    ),
+  );
+  wrap.appendChild(
+    h(
+      'div',
+      { class: 'w-booking-pills' },
+      bookingPill(`${totals.masters || 0} masters`),
+      bookingPill(`${totals.released || 0} released`),
+      bookingPill(`${money(totals.gross)} earned`),
+      bookingPill(`${money(totals.royalties)} paid`),
+    ),
+  );
+  if (board.followUp?.status === 'offer') {
+    wrap.appendChild(
+      h('p', {
+        class: 'w-phone-sub w-career-leverage',
+        text: `Northside follow-up · ${board.followUp.rate}% on the next master · one covered room`,
+      }),
+    );
+  }
+  if (!board.tracks.length) {
+    wrap.appendChild(emptyNote('No masters yet. Cut a take in Studio 808 and it lands here.'));
+    return wrap;
+  }
+  const list = h('div', { class: 'w-phone-list bookings' });
+  board.tracks.forEach((track) => {
+    list.appendChild(
+      h(
+        'div',
+        { class: `w-job-row ${track.status}` },
+        h(
+          'span',
+          {},
+          h('strong', { text: track.title }),
+          h('span', {
+            class: 'w-phone-sub',
+            text: `${track.gradeLabel} · ${track.percent}% · ${track.beatLabel} · ${track.mixLabel}`,
+          }),
+          h('span', {
+            class: 'w-phone-sub',
+            text: `Master: ${track.masterLabel} · recorded night ${track.recordedDay} · ${track.statusLabel}${track.rate ? ` · ${track.rate}%` : ''}`,
+          }),
+          track.promoLabel ? h('span', { class: 'w-phone-sub', text: track.promoLabel }) : null,
+          h('span', { class: 'w-phone-sub', text: track.royaltyLabel }),
+        ),
+        h('em', { text: track.status === 'released' ? money(track.royalties) : '—' }),
+      ),
+    );
+  });
+  wrap.appendChild(list);
+  wrap.appendChild(
+    h('p', {
+      class: 'w-phone-empty',
+      text: 'Only released masters earn. The ledger settles each release once a night, at midnight; an unreleased master stays in the folder and pays nothing.',
+    }),
   );
   return wrap;
 }
