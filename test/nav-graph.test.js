@@ -20,6 +20,7 @@ import {
 import {
   DISTRICT_BUILDINGS,
   DISTRICT_LANDMARKS,
+  FORECOURT_LINKS,
   PAVEMENT_LINKS,
   PED_ROUTES,
   TRAFFIC_LANES,
@@ -30,6 +31,7 @@ const venues = DISTRICT_LANDMARKS.filter((landmark) => landmark.entrance);
 const footpaths = [
   ...venueFrontageRoutes({ landmarks: DISTRICT_LANDMARKS, buildings: DISTRICT_BUILDINGS }),
   ...PAVEMENT_LINKS,
+  ...FORECOURT_LINKS,
 ];
 const graph = buildNavigationGraph({ sidewalks: PED_ROUTES, footpaths, lanes: TRAFFIC_LANES, venues });
 const stats = navStats(graph);
@@ -58,7 +60,7 @@ test('the graph is built from all three route sources', () => {
   // A door that already stands on a pavement node needs no connector edge.
   assert.ok(footpaths.length > 0, 'the district has venue frontages to add');
   assert.ok(stats.venueConnectors > 0);
-  const routes = new Set(graph.edges.map((edge) => edge.route));
+  const routes = new Set(graph.edges.flatMap((edge) => edge.routes || [edge.route]));
   PED_ROUTES.forEach((beat) => assert.ok(routes.has(beat.id), `pedestrian beat ${beat.id} is in the graph`));
   TRAFFIC_LANES.forEach((lane) => assert.ok(routes.has(lane.id), `traffic lane ${lane.id} is in the graph`));
   footpaths.forEach((frontage) => assert.ok(routes.has(frontage.id), `venue footpath ${frontage.id} is in the graph`));
@@ -151,6 +153,29 @@ test('layer-restricted lookups do not return road-only nodes', () => {
     assert.ok(touches);
   }
   assert.equal(findPath(graph, lane.node.id, lane.node.id, { walkable: ['road'] }).length, 0);
+});
+
+test('overlapping pavement is drawn once', () => {
+  const pairs = new Set();
+  graph.edges.filter((edge) => edge.layer === 'sidewalk').forEach((edge) => {
+    const key = edge.a < edge.b ? `${edge.a}:${edge.b}` : `${edge.b}:${edge.a}`;
+    assert.ok(!pairs.has(key), `pavement between nodes ${key} is drawn twice`);
+    pairs.add(key);
+  });
+  // The avenue beat and the avenue kerb are the same line, so their edge carries
+  // both route names and one length.
+  const shared = graph.edges.filter((edge) => (edge.routes || []).length > 1);
+  assert.ok(shared.length > 0, 'the overlapped avenue stretch is recorded as shared');
+  assert.ok(shared.every((edge) => edge.layer === 'sidewalk'));
+});
+
+test('the Studio 808 forecourt reaches its door from the Studio Row kerb', () => {
+  const door = nearestNode(graph, { x: -124, z: -115 }, { layers: ['sidewalk', 'venue'] });
+  const kerb = nearestNode(graph, { x: -124, z: -106.2 }, { layers: ['sidewalk'] });
+  const walk = findPath(graph, kerb.node.id, door.node.id);
+  assert.ok(walk, 'the forecourt link connects the kerb to the venue');
+  assert.ok(walk.length < 20, `the walk is the forecourt, not a detour: ${walk.length} m`);
+  assert.ok(walk.routes.some((route) => route === 'studio-808:forecourt' || route === 'studio-808:frontage'));
 });
 
 test('the kerbside pavement links join the authored beats into one network', () => {

@@ -39,6 +39,33 @@ function segmentIntersection(a, b, c, d) {
 }
 
 /**
+ * Where two segments lie on the same line, the points each one must be split at so
+ * the shared stretch is drawn once.
+ *
+ * The authored avenue beats and the generated kerbside pavement links both run at
+ * x ±14.2, so they overlap along whole blocks. Those segments never "cross" — the
+ * intersection denominator is zero — and without this the same metre of pavement
+ * becomes two edges and is counted twice in the graph's length.
+ */
+function collinearOverlap(a, b, c, d) {
+  const rx = b.x - a.x;
+  const rz = b.z - a.z;
+  const spanSquared = rx * rx + rz * rz;
+  if (spanSquared < EPSILON) return null;
+  const offset = (point) => ((point.x - a.x) * rz - (point.z - a.z) * rx) / Math.sqrt(spanSquared);
+  if (Math.abs(offset(c)) > SNAP || Math.abs(offset(d)) > SNAP) return null;
+  const along = (point) => ((point.x - a.x) * rx + (point.z - a.z) * rz) / spanSquared;
+  const onFirst = [c, d].filter((point) => { const t = along(point); return t > EPSILON && t < 1 - EPSILON; });
+  // The reverse projection: split the second segment where the first one's ends fall
+  // inside it. Both segments share the line, so each end projects onto the other.
+  const inverse = (point) => ((point.x - c.x) * (d.x - c.x) + (point.z - c.z) * (d.z - c.z))
+    / ((d.x - c.x) ** 2 + (d.z - c.z) ** 2 || 1);
+  const onSecond = [a, b].filter((point) => { const u = inverse(point); return u > EPSILON && u < 1 - EPSILON; });
+  if (!onFirst.length && !onSecond.length) return null;
+  return { onFirst, onSecond };
+}
+
+/**
  * Build the district's graph.
  *
  * `sidewalks` and `lanes` are lists of `{ id, points: [{x,z}], ... }`. A route is
@@ -108,9 +135,15 @@ export function buildNavigationGraph({
       segmentsOf(polylines[i]).forEach((first) => {
         segmentsOf(polylines[j]).forEach((second) => {
           const hit = segmentIntersection(first.a, first.b, second.a, second.b);
-          if (!hit) return;
-          splitListFor(i).push({ segment: first.index, point: hit });
-          splitListFor(j).push({ segment: second.index, point: hit });
+          if (hit) {
+            splitListFor(i).push({ segment: first.index, point: hit });
+            splitListFor(j).push({ segment: second.index, point: hit });
+            return;
+          }
+          const overlap = collinearOverlap(first.a, first.b, second.a, second.b);
+          if (!overlap) return;
+          overlap.onFirst.forEach((point) => splitListFor(i).push({ segment: first.index, point }));
+          overlap.onSecond.forEach((point) => splitListFor(j).push({ segment: second.index, point }));
         });
       });
     }
@@ -263,6 +296,28 @@ export function buildNavigationGraph({
     };
   });
 
+  // Two producers may cover the same pavement. Keep one edge per pair of nodes and
+  // record every route that draws it, so the length is counted once while the
+  // graph still says which routes run there.
+  const kept = new Map();
+  const deduped = [];
+  edges.forEach((edge) => {
+    if (edge.layer !== 'sidewalk') {
+      deduped.push(edge);
+      return;
+    }
+    const key = edge.a < edge.b ? `${edge.a}:${edge.b}` : `${edge.b}:${edge.a}`;
+    const existing = kept.get(key);
+    if (existing) {
+      if (!existing.routes.includes(edge.route)) existing.routes.push(edge.route);
+      return;
+    }
+    const one = { ...edge, routes: [edge.route] };
+    kept.set(key, one);
+    deduped.push(one);
+  });
+  edges.splice(0, edges.length, ...deduped);
+
   const list = nodeList;
   const adjacency = new Map(list.map((node) => [node.id, []]));
   edges.forEach((edge, index) => {
@@ -380,7 +435,7 @@ export function navStats(graph) {
   const components = componentOf(graph);
   const walkable = new Set(WALKABLE_LAYERS);
   const walkableComponents = componentOf(graph, (edge) => walkable.has(edge.layer));
-  const routes = [...new Set(graph.edges.map((edge) => edge.route))].sort();
+  const routes = [...new Set(graph.edges.flatMap((edge) => edge.routes || [edge.route]))].sort();
   return {
     nodes: graph.nodes.length,
     edges: graph.edges.length,

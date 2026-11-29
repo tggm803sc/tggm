@@ -19,19 +19,12 @@ defect register.
 
 ## Now
 
-- [ ] **Navigation graph — the Studio 808 forecourt link.** Done: the graph covers
-      all three sources (beats, `venueFrontageRoutes()`, traffic lanes) and the
-      kerbside `PAVEMENT_LINKS` joined the pavements. Measured at `pc-high`: 352
-      nodes, 546 edges, 9,579.8 m, **2 walkable components**, largest walkable 304,
-      0 isolated, 17/17 doors connected through 39 connectors; a walk from one
-      avenue kerb to the other is 40 m of pavement.
-      **Gap:** Studio 808's frontage (z −117.8) sits 11.6 m behind the Studio Row
-      south pavement (z −106.2), past the 6 m connector, so its door is on a 4-node
-      island of its own.
-      Next: add one forecourt pavement link from that kerb to the frontage; re-run
-      `node --test test/nav-graph.test.js` and `debugNavGraph()` in the browser.
-      Done when: `walkableComponents` is 1, every door is reachable from the avenue,
-      and both numbers are in the matrix.
+- [x] **Navigation graph — cover the district.** Done: one graph over pedestrian
+      beats, venue frontages, kerbside pavement links, forecourts and traffic lanes;
+      overlapping collinear pavement merged to one edge carrying every route name.
+      Measured at `pc-high`: 356 nodes, 539 edges, 9,323.8 m, **1 component**,
+      largest walkable 312, 0 isolated, 17/17 doors, 39 connectors; spawn approach
+      to The Neon Room door 117.6 m; Studio 808 kerb to door 8.8 m.
 - [ ] **Navigation graph — put movement on it.** Nothing consumes the graph yet:
       pedestrians walk their authored loops, venue walkers follow their frontage and
       traffic follows its lanes. Next: route one system (venue walkers first, they
@@ -82,3 +75,4 @@ defect register.
 | 2026-11-29 | `9b2b4bf` | Navigation graph module over pedestrian beats, traffic lanes and venue doors; district wiring; `debugNavGraph()`; 7 tests. |
 | 2026-11-29 | `905f387` | Venue frontage routes added to the graph; every door connected (17/17); `crossing` layer and dead helpers removed; 8 tests. |
 | 2026-11-29 | `b9953f3` | Kerbside `PAVEMENT_LINKS` joined the pavements (17 walkable components → 2); projection maths collapsed into `projectOnEdge`/`landingOn`; 10 tests. |
+| 2026-11-29 | (uncommitted) | Collinear pavement merged (236 m shared, length no longer double-counted); Studio 808 forecourt link (1 walkable component); 12 tests. |

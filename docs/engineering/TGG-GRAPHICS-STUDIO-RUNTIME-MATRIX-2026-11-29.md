@@ -159,7 +159,8 @@ The build's world chunk moved from 1,288.83 kB to 1,288.46 kB (gzip 412.58 →
 | No unified navigation graph | architectural | started in this checkpoint | world | `nav-graph.js` + `debugNavGraph()` answer reachability over pedestrian beats, lanes and doors. Remaining work is in `task_plan.md`. |
 | Ten venue doors had no pavement within 6 m | content gap | fixed in this checkpoint | world/data | Adding the venue frontage routes the cast already walks put a pavement in front of all 17 doors; `venuesUnconnected` is now `[]`. |
 | Pavements did not join each other | content gap | fixed in this checkpoint | world/data | 17 walkable components before the kerbside links, 2 after: one 304-node network plus Studio 808's isolated forecourt. |
-| Studio 808 is past the kerb | content gap | open | world/data | Its frontage runs at z −117.8 and the Studio Row south pavement at z −106.2, an 11.6 m gap that exceeds the 6 m door connector, so a walk from the avenue to that door fails. Next: one forecourt link (data) from the kerb to the frontage. |
+| Studio 808 was past the kerb | content gap | fixed in this checkpoint | world/data | Its frontage ran at z −117.8 and the Studio Row south pavement at z −106.2, an 11.6 m gap past the 6 m door connector. `FORECOURT_LINKS` now runs that path; the door is 8.8 m from the kerb and the whole pavement network is one component. |
+| Nothing consumes the navigation graph yet | gap | open | world/game | Pedestrians, venue walkers and traffic still follow their authored loops; the graph is built, wired and measured but not used for movement. Next: route venue walkers through `findPath` with their frontage as the fallback. |
 
 No defect monopolises this batch. D-1 stays contained by policy.
 
@@ -170,11 +171,11 @@ No defect monopolises this batch. D-1 stays contained by policy.
 | Focused suites (glob includes `pedestrian-rig`) | `node --test test/pedestrian-*.test.js test/population.test.js test/world-district-events.test.js` | **39/39 pass** (0.24 s) |
 | Rooftop plan | `node --test test/rooftop.test.js` | **9/9 pass** (0.19 s) — budget identity, billboard clearance added |
 | Sign reading | `node --test test/sign-reading.test.js` | **6/6 pass** — all three producers read on both faces at 0/±π/2/π, `back: false` yields one face, shopfront batch reads on both frontages |
-| Navigation graph | `node --test test/nav-graph.test.js` | **10/10 pass** — every source present by route id, lane traversal on the road layer, shared junctions, door claims verified against real pavement distance, beat→door walk, a door bridging two pavements, the two avenue kerbs walkable from each other, kerbside links joining the beats into one network, layer-restricted lookups, connectivity reported |
-| Full suite | `npm test` | **1,460 passed, 0 failed** (exit 0) |
-| Build | `npm run build` | exit 0 (6.02 s) |
-| World chunk | `dist/assets/main-GxZJBLd7.js` | 1,300.47 kB (gzip 417.78 kB) |
-| Navigation graph in the browser | `debugNavGraph()` at `pc-high` | 352 nodes / 546 edges / 9,579.8 m, 2 components, largest walkable 304, 0 isolated, 17/17 doors; across the avenue (−14.2, −34)→(14.2, −34) reachable, 40 m, kerbside routes only; Neon Room walk 18.8 m; Studio 808 still unreachable from the avenue |
+| Navigation graph | `node --test test/nav-graph.test.js` | **12/12 pass** — every source present by route id, lane traversal on the road layer, shared junctions, door claims verified against real pavement distance, beat→door walk, a door bridging two pavements, the two avenue kerbs walkable from each other, overlapping pavement drawn once, the Studio 808 forecourt reaching its door, kerbside links joining the beats into one network, layer-restricted lookups, connectivity reported |
+| Full suite | `npm test` | **1,462 passed, 0 failed** (exit 0) |
+| Build | `npm run build` | exit 0 (5.72 s) |
+| World chunk | `dist/assets/main-vx2WXd5n.js` | 1,301.60 kB (gzip 418.21 kB) |
+| Navigation graph in the browser | `debugNavGraph()` at `pc-high` | 356 nodes / 539 edges / 9,323.8 m, **1 component**, largest walkable 312, 0 isolated, 17/17 doors; across the avenue (−14.2, −34)→(14.2, −34) 40 m of kerb; Studio 808 kerb→door 8.8 m on `studio-808:forecourt`; spawn approach→Neon Room door 117.6 m |
 | Browser | cloud browser, `world.html#debug`, local Vite | cast ready, routes advancing, LOD both directions, `sceneName: "district"`, rooftop layer 187 units at `pc-high` (`profile: "pc"`) and 14 at `mobile-low` (`profile: "mobile"`); three roof captures inspected; blade rear captured before and after the `board()` fix from the street |
 
 Files in this checkpoint: new `src/world/game/rooftop-kit.js` and
@@ -235,16 +236,23 @@ five systems that happen to run in the same scene:
    a junction) and lands each door on every pavement within 6 m — recomputed per
    route, because a door often stands between its own frontage and the beat beside
    it. `debugNavGraph()` reports it and answers a walk between two points.
-   Measured: 352 nodes, 546 edges, 9,579.8 m, 2 components, largest walkable 304,
+   Measured: 356 nodes, 539 edges, 9,323.8 m, **1 component**, largest walkable 312,
    0 isolated, 17 of 17 doors connected through 39 connectors.
    `PAVEMENT_LINKS` (derived from `DISTRICT_ROADS`, both kerbs of every road at
-   `FRONTAGE_LANE` out from the carriageway) is what joined the network: the beats
-   and frontages were 17 islands, and crossing them with continuous kerbside lines
-   collapsed that to one 304-node pavement network covering the district bounds.
-   One 4-node island remains: Studio 808's frontage sits 11.6 m behind the Studio
-   Row kerb, past the 6 m door connector, so that venue is reachable only on its own
-   forecourt. Next: a forecourt link from that kerb, then the last item is
-   transferring movement onto the graph.
+   `FRONTAGE_LANE` out from the carriageway) joined the network, and because the
+   avenue offset lands on exactly x ±14.2 it drew the same line the authored
+   avenue beats already drew. `collinearOverlap()` now splits collinear segments at
+   each other's ends and coincident pavement edges are merged: 13 edges covering
+   236 m carry both route names (`routes: [...]`) and one length, which is why the
+   total fell from 9,579.8 m rather than growing. This is the honest number, not a
+   smaller district.
+   `FORECOURT_LINKS` adds the one path the network was missing: Studio 808's
+   frontage is 11.6 m behind the Studio Row kerb, past the 6 m door connector, so a
+   forecourt link runs from the kerb to the frontage and the venue's door is now
+   8.8 m from the pavement. A walk from the free-roam spawn approach to The Neon
+   Room door is 117.6 m and chains `studio-row:north-pavement` →
+   `meridian-ave:east-pavement` → `neon-walk` → `neon-room:entrance`. Next: put a
+   moving system on the graph (venue walkers first); nothing consumes it yet.
 3. **Population pressure.** A scenario with more candidate residents than the
    profile cap, certified in the browser, so mobile caps are observed rather than
    inferred.

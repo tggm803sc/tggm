@@ -121,6 +121,25 @@ export const DISTRICT_BUILDINGS = [
  * instead of one anonymous lit band. Pure data so missions and the map can use
  * the same names later.
  */
+/**
+ * Forecourt paths for venues that stand back from the kerb.
+ *
+ * Studio 808's frontage is 11.6 m behind the Studio Row pavement — past the 6 m
+ * reach of a door connector — so its door needs a path down the forecourt rather
+ * than a wider snap radius that would claim pavements it cannot reach.
+ */
+export const FORECOURT_LINKS = ['studio-808'].map((id) => {
+  const building = DISTRICT_BUILDINGS.find((entry) => entry.id === id);
+  const road = DISTRICT_ROADS.find((entry) => entry.id === 'studio-row');
+  const kerb = road.z + road.d / 2 + FRONTAGE_LANE;
+  const frontage = building.z + building.d / 2 + FRONTAGE_LANE;
+  return {
+    id: `${id}:forecourt`,
+    closed: false,
+    points: [{ x: building.x, z: kerb }, { x: building.x, z: frontage }],
+  };
+});
+
 export const RETAIL_UNITS = {
   'neon-room': [
     { name: 'NIGHT OWL NOODLES', tagline: 'OPEN TILL 4 · COUNTER', color: '#f0c94a', awning: '#4a2a20' },

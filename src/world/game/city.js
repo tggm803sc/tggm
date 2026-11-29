@@ -39,6 +39,7 @@ import {
   DISTRICT_BOUNDS,
   DISTRICT_FREE_ROAM_SPAWN,
   DISTRICT_LANDMARKS,
+  FORECOURT_LINKS,
   PAVEMENT_LINKS,
   DISTRICT_NPCS,
   DISTRICT_ROADS,
@@ -1799,6 +1800,7 @@ export function buildDistrict({
     footpaths: [
       ...venueFrontageRoutes({ landmarks: DISTRICT_LANDMARKS, buildings: DISTRICT_BUILDINGS }),
       ...PAVEMENT_LINKS,
+      ...FORECOURT_LINKS,
     ],
     lanes: TRAFFIC_LANES,
     venues: DISTRICT_LANDMARKS.filter((landmark) => landmark.entrance),
