@@ -96,6 +96,21 @@ function pointerFor(facts, { selection, chain, profile, result, at }) {
   };
 }
 
+/**
+ * One asset as a reader sees it: the id, the two mount pointers and the delivery
+ * facts. Deep enough that a caller cannot mutate the stored record through it.
+ */
+function expose(assetId, record) {
+  const pointer = (entry) =>
+    entry ? { ...entry, import: { ...entry.import } } : null;
+  return {
+    assetId,
+    current: pointer(record.current),
+    previous: pointer(record.previous),
+    versions: record.versions.map((entry) => ({ ...entry })),
+  };
+}
+
 function sameMount(left, right) {
   if (!left || !right) return false;
   return (
@@ -168,12 +183,7 @@ export function createAssetHistory({ storage = defaultStorage(), key = ASSET_HIS
     },
 
     list() {
-      return Object.values(state.assets).map((record) => ({
-        ...record,
-        versions: record.versions.map((entry) => ({ ...entry })),
-        current: record.current ? { ...record.current, import: { ...record.current.import } } : null,
-        previous: record.previous ? { ...record.previous, import: { ...record.previous.import } } : null,
-      }));
+      return Object.keys(state.assets).map((assetId) => expose(assetId, asset(assetId)));
     },
 
     attempts() {
@@ -181,13 +191,7 @@ export function createAssetHistory({ storage = defaultStorage(), key = ASSET_HIS
     },
 
     forAsset(assetId) {
-      const record = asset(assetId);
-      return {
-        assetId,
-        current: record.current ? { ...record.current, import: { ...record.current.import } } : null,
-        previous: record.previous ? { ...record.previous, import: { ...record.previous.import } } : null,
-        versions: record.versions.map((entry) => ({ ...entry })),
-      };
+      return expose(assetId, asset(assetId));
     },
 
     /**

@@ -1,4 +1,35 @@
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
 import { defineConfig } from 'vite';
+
+/**
+ * A delivered asset is a file. Vite's dev SPA fallback answers any request whose
+ * Accept carries a wildcard — exactly what an `<img>` and a GLB fetch send — with
+ * index.html, so a missing `assets/...` URL would read as HTTP 200 and fail later
+ * as an unreadable image. Answering 404 for an absent file under `public/assets/`
+ * is what a static host, and `vite preview`, already do.
+ */
+function assetFilesAreFiles() {
+  return {
+    name: 'tgg-asset-404',
+    configureServer(server) {
+      server.middlewares.use((request, response, next) => {
+        const pathname = (request.url || '').split('?')[0];
+        if (!pathname.startsWith('/assets/')) return next();
+        let file;
+        try {
+          file = join(server.config.publicDir, decodeURIComponent(pathname));
+        } catch {
+          return next();
+        }
+        if (existsSync(file)) return next();
+        response.statusCode = 404;
+        response.setHeader('content-type', 'text/plain');
+        response.end('Not found');
+      });
+    },
+  };
+}
 
 const previewHosts = (process.env.TGG_PREVIEW_HOSTS || process.env.TGG_PREVIEW_HOST || '')
   .split(',')
@@ -7,6 +38,7 @@ const previewHosts = (process.env.TGG_PREVIEW_HOSTS || process.env.TGG_PREVIEW_H
 
 export default defineConfig({
   base: './',
+  plugins: [assetFilesAreFiles()],
   server: {
     host: '0.0.0.0',
     port: 5173,

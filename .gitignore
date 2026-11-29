@@ -7,6 +7,8 @@ dist/
 artifacts/
 # Unpacked World deliveries: regenerated from the packages, never committed.
 public/assets/world/
+# QA delivery with a texture that 404s on purpose: regenerated, never committed.
+public/assets/world-qa/
 checkpoints/
 builder-workspaces/
 docs/LEDGER.md

@@ -825,7 +825,17 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
    * previous mount only. Success and failure are both written to the runtime
    * import history, so the record of an attempt survives the scene.
    */
-  async function stageAsset({ assetId = STAGING_ASSET, chain = null, version = null, rollback = false, side = null } = {}) {
+  async function stageAsset({
+    assetId = STAGING_ASSET,
+    chain = null,
+    version = null,
+    rollback = false,
+    side = null,
+    // A QA delivery can publish under its own base and ledger, so a deliberately
+    // broken test asset never enters the World's production delivery record.
+    base = null,
+    ledgerUrl = null,
+  } = {}) {
     stagingAssets.get(assetId)?.dispose?.();
     stagingAssets.delete(assetId);
     const isBlock = assetId === STAGING_BLOCK;
@@ -837,6 +847,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       chain,
       version,
       rollback,
+      base: base ?? undefined,
+      ledgerUrl: ledgerUrl ?? undefined,
       placement: placementFromPlayer(player, cameraHeading(), {
         distance: isBlock ? 4.5 : 6,
         side: side ?? (isBlock ? 2.8 : 0),

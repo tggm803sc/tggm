@@ -69,6 +69,10 @@ test('the same version, digest and chain is idempotent', () => {
   assert.equal(again.duplicate, true);
   assert.equal(storage.getItem(ASSET_HISTORY_KEY), before);
   assert.equal(target.forAsset(ASSET).versions.length, 1);
+  // A record read back from the list names its own asset: two assets in one
+  // history must not be told apart by insertion order.
+  assert.equal(target.list()[0].assetId, ASSET);
+  assert.equal(target.list()[0].versions[0].version, '1.0.0');
 });
 
 test('the same version with different bytes is refused and leaves the record alone', () => {

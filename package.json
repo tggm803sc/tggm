@@ -14,6 +14,7 @@
     "world:deliver": "node scripts/certify-handoff.mjs",
     "world:deliver:finish": "node scripts/certify-handoff.mjs --version 1.0.1 --preset \"painted steel=tgg-wet-asphalt\" --preset \"brushed trim=tgg-brushed-aluminium\" --preset \"neon tube=tgg-neon-sign\" --report artifacts/handoff/handoff-report-1.0.1.json",
     "world:qa:fixtures": "node scripts/make-qa-failure-fixtures.mjs",
+    "world:qa:uri-texture": "node scripts/make-qa-uri-texture.mjs",
     "world:unpack": "node scripts/world-import.mjs artifacts/handoff/tgg.studio-monolith-1.0.0.tggworld.json --unpack public/assets/world && node scripts/world-import.mjs artifacts/handoff/tgg.studio-monolith-1.0.1.tggworld.json --unpack public/assets/world && node scripts/world-import.mjs artifacts/handoff/tgg.textured-block-1.0.1.tggworld.json --unpack public/assets/world"
   },
   "dependencies": {

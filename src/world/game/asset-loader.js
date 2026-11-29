@@ -16,6 +16,10 @@
  *    other chain.
  * 4. Distance switching is `THREE.LOD` built from the package's own distances,
  *    so the renderer's culling decides and the result can be read back.
+ * 5. A level's relative texture URIs resolve against the level's own directory.
+ *    A texture the file asks for and the server does not have refuses the level:
+ *    three answers a failed texture with a null map, which would otherwise read
+ *    as a clean mount with the finish missing.
  */
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -54,6 +58,46 @@ export function assetVersionDir(assetId, version, base = WORLD_ASSET_DIR) {
 
 function resolve(path, base) {
   return new URL(path, base).href;
+}
+
+/** The directory a level's own resources resolve against: its file, not the page. */
+function resourceBase(url) {
+  if (typeof url !== 'string' || !url) return '';
+  try {
+    return new URL('.', url).href;
+  } catch {
+    return '';
+  }
+}
+
+/** The JSON chunk of a GLB, or null. No image decoding, no scene graph. */
+function glbJson(bytes) {
+  if (bytes.length < 20) return null;
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  if (view.getUint32(0, true) !== 0x46546c67) return null;
+  const length = view.getUint32(12, true);
+  if (20 + length > bytes.length) return null;
+  try {
+    return JSON.parse(new TextDecoder().decode(bytes.subarray(20, 20 + length)));
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Images a GLB asks the network for, with the URL three will actually request.
+ * Embedded images (`bufferView`) and data URIs never leave the file.
+ */
+function externalImages(bytes, base) {
+  const json = glbJson(bytes);
+  return (json?.images || [])
+    .filter((image) => typeof image.uri === 'string' && !image.uri.startsWith('data:'))
+    .map((image) => ({
+      uri: image.uri,
+      url: base ? resolve(image.uri, base) : image.uri,
+      // three's `LoaderUtils.resolveURL` concatenates rather than normalises.
+      requested: `${base}${image.uri}`,
+    }));
 }
 
 /**
@@ -102,9 +146,38 @@ export function disposeLoaded(root) {
   });
 }
 
-async function defaultParse(buffer) {
-  const gltf = await new GLTFLoader().parseAsync(buffer, '');
-  return gltf.scene;
+/**
+ * Parse one level with three's own loader, rooted at the level's directory so a
+ * relative texture URI resolves beside the delivered GLB rather than beside the
+ * page.
+ *
+ * `GLTFLoader` answers a texture it cannot fetch with a null map instead of a
+ * rejection, so a parse that merely resolves is not proof the delivery mounted.
+ * The `LoadingManager` is three's own error channel; every external image URI
+ * that failed there refuses the level, with the URL the browser really asked for.
+ */
+async function defaultParse(buffer, { url } = {}) {
+  const base = resourceBase(url);
+  const failed = [];
+  const manager = new THREE.LoadingManager();
+  manager.itemError = (resourceUrl) => failed.push(resourceUrl);
+  const gltf = await new GLTFLoader(manager).parseAsync(buffer, base);
+  if (!failed.length) return gltf.scene;
+
+  const broken = [];
+  for (const image of externalImages(new Uint8Array(buffer), base)) {
+    const requested = failed.find(
+      (entry) => entry === image.requested || entry === image.url || entry.endsWith(image.uri),
+    );
+    // `url` stays the normalised address of the resource, which is the one a
+    // reviewer can re-request; `requested` is the string three actually loaded.
+    if (requested) broken.push({ ...image, requested });
+  }
+  if (!broken.length) return gltf.scene;
+
+  const error = new Error(`external texture ${broken[0].uri} could not be loaded (${broken[0].url})`);
+  error.resources = broken;
+  throw error;
 }
 
 /**
@@ -266,6 +339,19 @@ export async function loadAssetChain({
       scene = await parse(buffer, { level, url: levelUrl });
     } catch (error) {
       cleanup();
+      const resource = error.resources?.[0];
+      if (resource) {
+        return {
+          ok: false,
+          errors: [
+            {
+              id: 'level_resource_failed',
+              message: `LOD${level.index}: ${error.message}`,
+              resource: resource.url,
+            },
+          ],
+        };
+      }
       return { ok: false, errors: [{ id: 'level_unreadable', message: `LOD${level.index}: ${error.message}` }] };
     }
     if (!scene) {
