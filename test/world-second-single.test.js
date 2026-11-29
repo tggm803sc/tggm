@@ -21,6 +21,7 @@ import {
   nameSecondSingleTrack,
   qualifySecondSingleTake,
   readSecondSingle,
+  secondSingleCatalogue,
   secondSingleEligible,
   secondSingleReferenceMaster,
   secondSingleRun,
@@ -105,6 +106,40 @@ function atTakeStep(save = baseSave()) {
   current = advanceSecondSingle(current, 'enter-studio').save;
   current = advanceSecondSingle(current, 'room-booked').save;
   return current;
+}
+
+/** The mission after the take, with the new master sitting in the folder. */
+function atNamingStep() {
+  const cut = advanceSecondSingle(atTakeStep(), 'take-cut', { take: clean, previous: previousMaster, trackId: 'master-003' });
+  return {
+    ...cut.save,
+    world: {
+      ...cut.save.world,
+      music: {
+        ...cut.save.world.music,
+        count: 3,
+        tracks: [
+          ...cut.save.world.music.tracks,
+          {
+            id: 'master-003',
+            title: 'Second Door',
+            beatId: 'room-tempo',
+            mixId: 'dry',
+            beatLabel: 'Room tempo · 104',
+            mixLabel: 'Keep it dry',
+            grade: 'S',
+            gradeLabel: 'Mastered',
+            percent: clean.percent,
+            master: 'player',
+            status: 'unreleased',
+            release: null,
+            revenue: { gross: 0, paid: 0, days: 0 },
+            history: [{ kind: 'recorded', day: 14 }],
+          },
+        ],
+      },
+    },
+  };
 }
 
 test('the second single is only offered after a Northside release has earned a night', () => {
@@ -226,35 +261,7 @@ test('naming the master finishes the mission, renames only that track and pays o
   assert.equal(readSecondSingle(cut.save).trackId, 'master-003');
 
   // The master exists in the portfolio before it is named.
-  const withMaster = {
-    ...cut.save,
-    world: {
-      ...cut.save.world,
-      music: {
-        ...cut.save.world.music,
-        count: 3,
-        tracks: [
-          ...cut.save.world.music.tracks,
-          {
-            id: 'master-003',
-            title: 'Second Door',
-            beatId: 'room-tempo',
-            mixId: 'dry',
-            beatLabel: 'Room tempo · 104',
-            mixLabel: 'Keep it dry',
-            grade: 'S',
-            gradeLabel: 'Mastered',
-            percent: clean.percent,
-            master: 'player',
-            status: 'unreleased',
-            release: null,
-            revenue: { gross: 0, paid: 0, days: 0 },
-            history: [{ kind: 'recorded', day: 14 }],
-          },
-        ],
-      },
-    },
-  };
+  const withMaster = atNamingStep();
 
   const named = nameSecondSingleTrack(withMaster, { trackId: 'master-003', title: 'Open Late' });
   assert.equal(named.ok, true);
@@ -282,6 +289,30 @@ test('naming the master finishes the mission, renames only that track and pays o
   // Naming again is refused: the mission is closed and cannot be farmed.
   const rename = nameSecondSingleTrack(paid.save, { trackId: 'master-003', title: 'Again' });
   assert.equal(rename.ok, false);
+});
+
+test('the phone catalogue lists Second Door while it runs and after it completes', () => {
+  assert.deepEqual(secondSingleCatalogue(baseSave()), [], 'nothing to list before the brief arrives');
+
+  const armed = startSecondSingle(baseSave(), { day: 14 }).save;
+  const running = secondSingleCatalogue(armed);
+  assert.equal(running.length, 1);
+  assert.equal(running[0].id, SECOND_SINGLE_ID);
+  assert.equal(running[0].state, 'active');
+  assert.equal(running[0].career, true, 'career missions offer no menu Play button');
+  assert.match(running[0].detail, /^1\/5/);
+
+  const named = nameSecondSingleTrack(atNamingStep(), { trackId: 'master-003', title: 'Open Late' });
+  assert.equal(named.complete, true);
+  const done = secondSingleCatalogue(named.save);
+  assert.equal(done[0].state, 'done');
+  assert.match(done[0].detail, /Open Late/);
+
+  // The completion outlives the working state: a save that only kept the
+  // progress entry still lists the mission as complete.
+  const awarded = applyMissionResult(named.save, { missionId: SECOND_SINGLE_ID, rewards: SECOND_SINGLE.rewards }).save;
+  const legacy = { ...awarded, world: { ...awarded.world, secondSingle: undefined } };
+  assert.equal(secondSingleCatalogue(legacy)[0].state, 'done');
 });
 
 test('the brief and its progress survive a JSON round trip', () => {

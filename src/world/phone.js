@@ -393,7 +393,7 @@ export function venueJobs(save, hour) {
 }
 
 /** Mission rows for the Missions tab: live run first, then the catalogue. */
-export function missionRows(save, run = null) {
+export function missionRows(save, run = null, career = []) {
   const completed = save?.progress?.missionsCompleted || [];
   const active = run
     ? {
@@ -422,7 +422,9 @@ export function missionRows(save, run = null) {
       rewards: mission.rewards || null,
     };
   });
-  return { active, catalogue, completed: completed.length };
+  // Career missions run in the world rather than from a story scene: they keep
+  // their own state row and never offer the menu's Play button.
+  return { active, catalogue: [...catalogue, ...career], completed: completed.length };
 }
 
 function missionTitle(id) {

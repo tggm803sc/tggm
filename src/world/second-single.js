@@ -382,6 +382,30 @@ export function nameSecondSingleTrack(save, { trackId = null, title = null, at =
   return { ...advanced, save: withTitle, track: { ...track, title: clean }, title: clean };
 }
 
+/**
+ * The phone's mission catalogue row. The mission is career state, not a
+ * menu scene, so it has no Play button: it is listed to stay visible while it
+ * runs and after it is complete, including across a reload.
+ */
+export function secondSingleCatalogue(save) {
+  const state = readSecondSingle(save);
+  const complete = state.status === 'complete' || save?.progress?.missionsCompleted?.includes(SECOND_SINGLE_ID);
+  if (state.status === 'none' && !complete) return [];
+  const step = SECOND_SINGLE_STEPS[state.stepIndex] || null;
+  return [
+    {
+      id: SECOND_SINGLE_ID,
+      title: SECOND_SINGLE.title,
+      state: complete ? 'done' : 'active',
+      detail: complete
+        ? `Complete${state.title ? ` · “${state.title}” is in Records` : ' · the master is in Records'}`
+        : `${state.stepIndex + 1}/${STEP_COUNT} · ${step?.label || 'In progress'}`,
+      rewards: { ...SECOND_SINGLE.rewards },
+      career: true,
+    },
+  ];
+}
+
 /** Debug/phone summary: the brief, the progress and the master it produced. */
 export function secondSingleStatus(save) {
   const state = readSecondSingle(save);

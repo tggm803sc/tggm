@@ -49,6 +49,7 @@ import {
   advanceSecondSingle,
   nameSecondSingleTrack,
   readSecondSingle,
+  secondSingleCatalogue,
   secondSingleExpects,
   secondSingleReferenceMaster,
   secondSingleRun,
@@ -1301,12 +1302,10 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
             trackId: recorded.track.id,
           });
           if (stepped?.ok) {
-            const trackId = recorded.track.id;
-            // The name is the last objective, so the console asks for it once
-            // the room stops ringing — never while the take is still settling.
-            setTimeout(() => {
-              void runSecondSingleNaming(trackId);
-            }, 900);
+            // No delayed popup: a dialogue opened by something else would
+            // swallow it and leave the mission unnamed forever. The console
+            // and the release desk both offer the name on demand instead.
+            hud.showToast('Imani is waiting on a name · press E at the console', 5.4);
           }
         }
       }
@@ -1509,6 +1508,12 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
    */
   async function openReleaseDesk() {
     if (hud.dialogueOpen) return;
+    // The desk can name the master too, so a player who walked away from the
+    // console still has a second way in. An unnamed master is not released.
+    if (secondSingleExpects(save, 'master-named')) {
+      await runSecondSingleNaming();
+      if (secondSingleExpects(save, 'master-named')) return;
+    }
     const desk = releaseDesk(save);
     if (!desk.track && !desk.promo) {
       hud.showToast('Every master in the folder is out. Cut another take at Studio 808.', 4);
@@ -1873,6 +1878,13 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       return;
     }
     if (distance(player, venue.activity) <= venue.activity.radius) {
+      // An unnamed second single is finished but not closed: the console is
+      // where the name belongs, and it asks every time the player comes back.
+      if (venue.id === STUDIO_BOOKING_VENUE && secondSingleExpects(save, 'master-named')) {
+        setPrompt('Press E to name the new master');
+        if (interactPressed) void runSecondSingleNaming();
+        return;
+      }
       if (readVenueState(save, venue.id).lastActivityDay === cityDay) {
         setPrompt(`${venue.activity.prompt} done today · back tomorrow`);
         return;
@@ -2020,11 +2032,13 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   }
 
   /** Ask for the new master's name, then close the mission and pay it once. */
-  async function runSecondSingleNaming(trackId) {
+  async function runSecondSingleNaming(trackId = null) {
     if (hud.dialogueOpen || !secondSingleExpects(save, 'master-named')) return;
     const activeRun = run;
     const activeScene = currentSceneId;
-    const percent = readSecondSingle(save).takePercent;
+    const activeState = readSecondSingle(save);
+    const percent = activeState.takePercent;
+    const target = trackId || activeState.trackId;
     const choice = await hud.playDialogue({
       lines: [
         {
@@ -2044,9 +2058,11 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       speakerFor: speakerName,
     });
     if (!stillLive(activeRun, activeScene) || !secondSingleExpects(save, 'master-named')) return;
-    // A dismissed sheet still names the record: the room's own name for it.
+    // Closed without a name: leave the objective open. The console and the
+    // release desk both ask again, so this can never dead-end the mission.
+    if (!choice) return;
     const picked = SECOND_SINGLE_TITLES.find((entry) => entry.id === choice) || SECOND_SINGLE_TITLES[0];
-    const named = nameSecondSingleTrack(save, { trackId, title: picked.title });
+    const named = nameSecondSingleTrack(save, { trackId: target, title: picked.title });
     if (!named.ok) {
       hud.showToast(named.reason, 3.8);
       return;
@@ -2111,9 +2127,10 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     const messages = phone.threads.reduce((sum, thread) => sum + (thread.unread || 0), 0);
     const alerts = phone.alerts.filter((alert) => !alert.read).length;
     // Imani's second single is a career mission, not a story run: it borrows
-    // the phone's active-mission block so the objective stays visible there.
-    const second = run ? null : secondSingleRun(save);
-    if (second && readSecondSingle(save).status === 'active') hud.setMission(SECOND_SINGLE, second);
+    // the phone's active-mission block while it runs. Once it is complete the
+    // catalogue row is the record; it is no longer “in progress”.
+    const second = run || readSecondSingle(save).status !== 'active' ? null : secondSingleRun(save);
+    if (second) hud.setMission(SECOND_SINGLE, second);
     const active = run
       ? {
           title: mission?.title || 'Mission',
@@ -2147,7 +2164,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       },
       opportunities: opportunityBoard(view, { day: cityDay, hour: cityHour }),
       bookings: bookingBoard(save, { day: cityDay, hour: cityHour }),
-      missions: { ...missionRows(save, run), active },
+      missions: { ...missionRows(save, run, secondSingleCatalogue(save)), active },
       map: {
         points: mapPoints({
           save,
