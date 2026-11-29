@@ -56,11 +56,21 @@ export function signTexture(text, { background = '#0e1118', color = '#f0a35e', s
 
 export function signBoard(text, sub, { width = 8, height = 2.4, color = '#f0a35e', background = '#0b0e14' } = {}) {
   const texture = signTexture(text, { sub, color, background });
-  const mesh = new THREE.Mesh(
-    new THREE.PlaneGeometry(width, height),
-    new THREE.MeshBasicMaterial({ map: texture, side: THREE.DoubleSide }),
-  );
-  return mesh;
+  // A single double-sided plane samples its map mirrored from behind, which is
+  // what turned fascia lettering into reversed text on every block seen from
+  // the far side. Two front-facing planes 2 cm apart read correctly both ways
+  // and still cost one material.
+  const material = new THREE.MeshBasicMaterial({ map: texture, side: THREE.FrontSide });
+  const front = new THREE.Mesh(new THREE.PlaneGeometry(width, height), material);
+  const backGeometry = new THREE.PlaneGeometry(width, height);
+  const uv = backGeometry.attributes.uv;
+  for (let i = 0; i < uv.count; i += 1) uv.setX(i, 1 - uv.getX(i));
+  backGeometry.rotateY(Math.PI);
+  backGeometry.translate(0, 0, -0.02);
+  // The rear face hangs off the front mesh so callers keep receiving a Mesh
+  // (position, rotation, material and geometry all behave as before).
+  front.add(new THREE.Mesh(backGeometry, material));
+  return front;
 }
 
 export function roadMarking(width, length, position, rotationY = 0) {
@@ -333,44 +343,80 @@ function simpleAvatar(palette, height, build, group) {
   const skin = material(palette.skin.color, { roughness: 0.82 });
   const top = material(palette.outfit.top, { roughness: 0.78 });
   const bottom = material(palette.outfit.bottom, { roughness: 0.8 });
-  const shoes = material(palette.outfit.shoes, { roughness: 0.65 });
+  const shoes = material(palette.outfit.shoes, { roughness: 0.6, metalness: 0.06 });
   const hairMat = material(palette.hairColor.color, { roughness: 0.9 });
   const accent = material(palette.outfit.accent || palette.accent, { emissive: palette.outfit.accent || palette.accent, emissiveIntensity: 0.3 });
+  const dark = material('#14100d', { roughness: 0.7 });
   const legLength = height * 0.46;
   const torsoLength = height * 0.3;
   const shoulder = 0.42 * build;
+  const hipX = 0.1 * build;
   const parts = [];
+  const hold = (geometry, materialRef, [x, y, z], rotation = null, scale = null) => {
+    const mesh = new THREE.Mesh(geometry, materialRef);
+    mesh.position.set(x, y, z);
+    if (rotation) mesh.rotation.set(rotation[0], rotation[1], rotation[2]);
+    if (scale) mesh.scale.set(scale[0], scale[1], scale[2]);
+    parts.push(mesh);
+    return mesh;
+  };
+
+  // Legs: thigh, knee, calf and a shoe with a toe and a heel. The old single
+  // capsule per leg read as a trouser tube with a brick on the end.
   [-1, 1].forEach((side) => {
-    const leg = new THREE.Mesh(new THREE.CapsuleGeometry(0.105 * build, legLength * 0.62, 4, 6), bottom);
-    leg.position.set(side * 0.18 * build, legLength * 0.5, 0);
-    parts.push(leg);
-    const foot = new THREE.Mesh(new THREE.BoxGeometry(0.22 * build, 0.13, 0.36), shoes);
-    foot.position.set(side * 0.18 * build, 0.07, 0.08);
-    parts.push(foot);
-    const arm = new THREE.Mesh(new THREE.CapsuleGeometry(0.075 * build, torsoLength * 0.72, 4, 6), top);
-    arm.position.set(side * (shoulder + 0.1), legLength + torsoLength * 0.55, 0);
-    parts.push(arm);
-    const hand = new THREE.Mesh(new THREE.SphereGeometry(0.085 * build, 6, 5), skin);
-    hand.position.set(side * (shoulder + 0.1), legLength + torsoLength * 0.1, 0);
-    parts.push(hand);
+    const x = side * hipX;
+    hold(new THREE.CapsuleGeometry(0.1 * build, legLength * 0.3, 4, 7), bottom, [x, legLength * 0.78, 0]);
+    hold(new THREE.SphereGeometry(0.093 * build, 8, 6), bottom, [x, legLength * 0.52, 0]);
+    hold(new THREE.CapsuleGeometry(0.077 * build, legLength * 0.26, 4, 7), bottom, [x, legLength * 0.3, 0]);
+    hold(new THREE.BoxGeometry(0.15 * build, 0.11, 0.3), shoes, [x, 0.06, 0.06]);
+    hold(new THREE.BoxGeometry(0.14 * build, 0.06, 0.12), shoes, [x, 0.09, 0.19]);
+
+    // Arms: upper, elbow, forearm and a hand, with a cuff at the wrist.
+    const ax = side * (shoulder + 0.035);
+    const ay = legLength + torsoLength - 0.06;
+    hold(new THREE.CapsuleGeometry(0.062 * build, torsoLength * 0.36, 4, 7), top, [ax, ay - torsoLength * 0.2, 0], [0, 0, side * 0.06]);
+    hold(new THREE.SphereGeometry(0.058 * build, 8, 6), top, [ax + side * 0.01, ay - torsoLength * 0.42, 0]);
+    hold(new THREE.CapsuleGeometry(0.05 * build, torsoLength * 0.3, 4, 7), palette.sleeves === 'short' ? skin : top, [ax + side * 0.015, ay - torsoLength * 0.66, 0]);
+    hold(new THREE.BoxGeometry(0.1 * build, 0.045, 0.1 * build), accent, [ax + side * 0.015, ay - torsoLength * 0.83, 0]);
+    hold(new THREE.SphereGeometry(0.072 * build, 8, 7), skin, [ax + side * 0.015, ay - torsoLength * 0.9, 0], null, [0.85, 1.15, 0.7]);
   });
-  const torso = new THREE.Mesh(new THREE.CylinderGeometry(shoulder * 0.98, shoulder * 0.84, torsoLength, 8, 1), top);
-  torso.scale.z = 0.6;
-  torso.position.set(0, legLength + torsoLength / 2, 0);
-  parts.push(torso);
-  const hips = new THREE.Mesh(new THREE.CylinderGeometry(shoulder * 0.84, shoulder * 0.78, 0.22, 8, 1), bottom);
-  hips.scale.z = 0.62;
-  hips.position.set(0, legLength + 0.08, 0);
-  parts.push(hips);
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.19 * build, 10, 8), skin);
-  head.position.set(0, legLength + torsoLength + 0.3, 0);
-  parts.push(head);
-  const hair = new THREE.Mesh(new THREE.SphereGeometry(0.205 * build, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.6), hairMat);
-  hair.position.set(0, legLength + torsoLength + 0.33, 0);
-  parts.push(hair);
-  const collar = new THREE.Mesh(new THREE.BoxGeometry(shoulder * 1.05, 0.09, 0.3 * build), accent);
-  collar.position.set(0, legLength + torsoLength - 0.03, 0.01);
-  parts.push(collar);
+
+  // Hips, tapered torso, chest and shoulder caps.
+  hold(new THREE.CylinderGeometry(shoulder * 0.85, shoulder * 0.78, 0.24, 10, 1), bottom, [0, legLength + 0.06, 0], null, [1, 1, 0.62]);
+  hold(new THREE.CylinderGeometry(shoulder * 0.97, shoulder * 0.8, torsoLength * 0.92, 10, 1), top, [0, legLength + torsoLength * 0.5, 0], null, [1, 1, 0.6]);
+  hold(new THREE.SphereGeometry(shoulder * 0.82, 10, 8), top, [0, legLength + torsoLength * 0.86, 0], null, [1, 0.55, 0.62]);
+  [-1, 1].forEach((side) => {
+    hold(new THREE.SphereGeometry(0.088 * build, 9, 7), top, [side * (shoulder + 0.02), legLength + torsoLength - 0.05, 0]);
+  });
+  hold(new THREE.BoxGeometry(0.05, torsoLength * 0.7, 0.03), dark, [0, legLength + torsoLength * 0.55, 0.145 * build]);
+  hold(new THREE.BoxGeometry(shoulder * 1.7, 0.075, 0.26 * build), dark, [0, legLength + 0.16, 0]);
+  hold(new THREE.BoxGeometry(shoulder * 1.02, 0.08, 0.26 * build), accent, [0, legLength + torsoLength - 0.04, 0.01]);
+
+  // Neck and head: skull, jaw, nose, ears, eyes and a brows-and-mouth line.
+  const headY = legLength + torsoLength + 0.28;
+  hold(new THREE.CylinderGeometry(0.076 * build, 0.088 * build, 0.14, 10), skin, [0, headY - 0.16, 0]);
+  hold(new THREE.SphereGeometry(0.185 * build, 12, 10), skin, [0, headY, 0], null, [1, 1.13, 1.02]);
+  hold(new THREE.SphereGeometry(0.145 * build, 10, 8), skin, [0, headY - 0.07, 0.012], null, [1, 0.78, 0.94]);
+  hold(new THREE.ConeGeometry(0.028 * build, 0.07, 6), skin, [0, headY - 0.01, 0.168 * build], [Math.PI / 2, 0, 0]);
+  [-1, 1].forEach((side) => {
+    hold(new THREE.SphereGeometry(0.04 * build, 7, 6), skin, [side * 0.175 * build, headY + 0.005, -0.004], null, [0.55, 1, 1]);
+    hold(new THREE.SphereGeometry(0.02, 7, 6), dark, [side * 0.066 * build, headY + 0.025, 0.163 * build]);
+    hold(new THREE.BoxGeometry(0.066 * build, 0.012, 0.012), dark, [side * 0.066 * build, headY + 0.068, 0.158 * build]);
+  });
+  hold(new THREE.BoxGeometry(0.06 * build, 0.012, 0.012), dark, [0, headY - 0.062, 0.15 * build]);
+
+  if (palette.hair.shape !== 'none') {
+    hold(new THREE.SphereGeometry(0.198 * build, 12, 9, 0, Math.PI * 2, 0, Math.PI * 0.6), hairMat, [0, headY + 0.026, -0.004], null, [1, 1.08, 1.03]);
+    if (palette.hair.shape === 'bun') hold(new THREE.SphereGeometry(0.1 * build, 9, 8), hairMat, [0, headY + 0.14, -0.11]);
+    if (palette.hair.shape === 'curls' || palette.hair.shape === 'locs') {
+      const count = palette.hair.shape === 'locs' ? 7 : 9;
+      for (let i = 0; i < count; i += 1) {
+        const angle = (i / count) * Math.PI * 2;
+        hold(new THREE.SphereGeometry(0.062 * build, 7, 6), hairMat, [Math.cos(angle) * 0.15 * build, headY + 0.09 + (i % 3) * 0.03, Math.sin(angle) * 0.15 * build]);
+      }
+    }
+  }
+
   const root = new THREE.Group();
   root.add(...parts);
   mergeRigPiece(root, parts);

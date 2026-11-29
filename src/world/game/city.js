@@ -475,6 +475,24 @@ function landmarkDressing(landmark, signs) {
         group.add(cylinder(0.03, 0.05, 1.5, material('#3c4a33', { roughness: 0.9 }), bx - 3.4 + (i - 2) * 0.28, 1.3, 3.0, 5));
       }
     });
+    // Kerb, drainage and drop-off markings along the frontage. The old edge was
+    // pavement meeting road with nothing between them; a granite kerb, a
+    // recessed channel with grated inlets and a faded drop-off line give the
+    // venue a street instead of a plane.
+    const granite = material('#7d7972', { roughness: 0.86, metalness: 0.06 });
+    const grate = material('#22262b', { metalness: 0.55, roughness: 0.55 });
+    const paint = material('#c9bd86', { roughness: 0.72 });
+    group.add(box(34, 0.28, 0.85, granite, [0, 0.14, 4.8]));
+    group.add(box(34, 0.07, 0.5, grate, [0, 0.04, 5.35]));
+    for (let i = -3; i <= 3; i += 1) {
+      group.add(box(1.0, 0.09, 0.44, grate, [i * 4.7, 0.06, 5.35]));
+      for (let bar = -3; bar <= 3; bar += 1) {
+        group.add(box(0.05, 0.04, 0.4, material('#0e1116', { roughness: 0.6 }), [i * 4.7 + bar * 0.12, 0.1, 5.35]));
+      }
+    }
+    [-0.09, 0.09].forEach((offset) => {
+      group.add(box(33, 0.02, 0.1, paint, [0, 0.025, 5.9 + offset]));
+    });
     // Light pools where the canopy and marquee spill. They are additive, so
     // they stay small and warm: an oversized pink wash bleached the whole
     // street in daylight.

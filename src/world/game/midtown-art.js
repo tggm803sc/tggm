@@ -507,7 +507,10 @@ export function createSignStudio({ atlases = 2, cols = 4, rows = 16, tileW = 512
     const texture = new THREE.CanvasTexture(canvas);
     texture.colorSpace = THREE.SRGBColorSpace;
     texture.anisotropy = 4;
-    const material = new THREE.MeshBasicMaterial({ map: texture, side: THREE.DoubleSide, toneMapped: false });
+    // FrontSide, not DoubleSide: every board gets its own flipped rear face in
+    // `board()`, and a double-sided plane sitting 4 mm behind another one
+    // z-fought, leaking mirrored lettering through the correct face.
+    const material = new THREE.MeshBasicMaterial({ map: texture, side: THREE.FrontSide, toneMapped: false });
     return { canvas, ctx, texture, material, used: 0, meshes: [] };
   };
   const poolAt = (index) => {
@@ -575,7 +578,7 @@ export function createSignStudio({ atlases = 2, cols = 4, rows = 16, tileW = 512
     }
     backGeometry.setAttribute('uv', backUv);
     backGeometry.rotateY(Math.PI);
-    backGeometry.translate(0, 0, -0.004);
+    backGeometry.translate(0, 0, -0.02);
     const backMesh = new THREE.Mesh(backGeometry, pool.material);
 
     pool.used += 1;
