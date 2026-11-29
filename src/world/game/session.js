@@ -12,6 +12,7 @@ import { buildAirport } from './airport.js';
 import { buildStudio } from './studio.js';
 import { buildDistrict } from './city.js';
 import { createTraffic } from './traffic.js';
+import { findPath, navStats, nearestNode, WALKABLE_LAYERS } from './nav-graph.js';
 import { buildInterior } from './interiors.js';
 import { lawViolation } from '../traffic-ai.js';
 import {
@@ -5880,6 +5881,34 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         }
       });
       return out;
+    },
+    /**
+     * QA hook: the district's navigation graph, and the walk between two points.
+     * `debugNavGraph()` reports the graph; `debugNavGraph({ x, z, tx, tz })` also
+     * answers whether a pedestrian can get from one spot to the other, and which
+     * routes and layers the walk uses. The graph is the same one pedestrians,
+     * venue beats and traffic lanes are described by.
+     */
+    debugNavGraph({ x = null, z = null, tx = null, tz = null } = {}) {
+      const graph = sceneInfo?.navGraph;
+      if (!graph) return null;
+      const summary = navStats(graph);
+      if (x == null || z == null || tx == null || tz == null) return summary;
+      const from = nearestNode(graph, { x, z }, { layers: WALKABLE_LAYERS });
+      const to = nearestNode(graph, { x: tx, z: tz }, { layers: WALKABLE_LAYERS });
+      const walk = from && to ? findPath(graph, from.node.id, to.node.id) : null;
+      const round = (value) => Math.round(value * 10) / 10;
+      return {
+        ...summary,
+        query: {
+          from: from ? { ...from.node, distance: round(from.distance) } : null,
+          to: to ? { ...to.node, distance: round(to.distance) } : null,
+          reachable: !!walk,
+          length: walk?.length ?? null,
+          layers: walk ? [...new Set(walk.layers)] : [],
+          routes: walk ? [...new Set(walk.routes)] : [],
+        },
+      };
     },
     /** QA hook: read the interior colliders that can stop the player. */
     get debugColliders() {

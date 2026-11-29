@@ -156,7 +156,8 @@ The build's world chunk moved from 1,288.83 kB to 1,288.46 kB (gzip 412.58 →
 | Rooftop billboard read from the south showed mirrored text | minor visual | fixed | city/signs | Facing was correct (gateway/north approach). Cause corrected: the rear plane mirrored its own tile with an extra U flip, so it read reversed from any side that could see it, at any board rotation. Fixed once in `board()` (`back: false` still applies to roof boards, which carry a metal panel). Street before/after evidence below. |
 | Studio Row bay blade read its name backwards from the pavement | minor visual | fixed in this checkpoint | street/2026 | `street-kit.board({ doubleSided: true })` built one plane with a `DoubleSide` material, so the reverse sampled the map reversed. `doubleSided` now adds a rear plane (front geometry turned by π, same UVs, shared material) as a child of the same `Mesh`, so call sites keep `.material` and the two faces batch together. Captured at `(-107.9, 5.3, -87.6)` aimed at `(-103.9, 5.15, -85.15)`: `street-row2026-blade-before.png` reads `ꙄI⅁N∀Ꙅ`, `street-row2026-blade-after.png` reads `SIGNAL`. |
 | `meshes.signBoard()` rear read reversed | minor visual | fixed in this checkpoint | city/venue | The Crown's `QUEUE` sign read backwards from its own forecourt. Same construction as the other two producers: a U flip on top of the π turn. The rear is now the front geometry turned by π with the front's UVs; `test/sign-reading.test.js` projects it from all four rotations. Captured before and after. |
-| No unified navigation graph | architectural | planned | world | Next wave: connect sidewalk, venue, and traffic routes over district data. |
+| No unified navigation graph | architectural | started in this checkpoint | world | `nav-graph.js` + `debugNavGraph()` answer reachability over pedestrian beats, lanes and doors. Remaining work is in `task_plan.md`. |
+| Ten venue doors have no pavement within 6 m | content gap | open | world/data | `debugNavGraph()` lists them: harborline, west-depot, voss-office, meridian-festival, nadine-salon, studio-808, meridian-hall, meridian-block, salt-flats, pier-12. The ten pedestrian beats are also separate islands (7 walkable components). Next: add pavement links as data, then expect `venuesUnconnected: []`. |
 
 No defect monopolises this batch. D-1 stays contained by policy.
 
@@ -167,9 +168,10 @@ No defect monopolises this batch. D-1 stays contained by policy.
 | Focused suites (glob includes `pedestrian-rig`) | `node --test test/pedestrian-*.test.js test/population.test.js test/world-district-events.test.js` | **39/39 pass** (0.24 s) |
 | Rooftop plan | `node --test test/rooftop.test.js` | **9/9 pass** (0.19 s) — budget identity, billboard clearance added |
 | Sign reading | `node --test test/sign-reading.test.js` | **6/6 pass** — all three producers read on both faces at 0/±π/2/π, `back: false` yields one face, shopfront batch reads on both frontages |
-| Full suite | `npm test` | **1,450 passed, 0 failed** (exit 0) |
-| Build | `npm run build` | exit 0 (6.04 s) |
-| World chunk | `dist/assets/main-oVZXGxSF.js` | 1,293.36 kB (gzip 414.58 kB) |
+| Navigation graph | `node --test test/nav-graph.test.js` | **7/7 pass** — graph built from all three sources, lane traversal on the road layer, shared junctions, door claims verified against real pavement distance, beat→door walk, layer-restricted lookups, connectivity reported |
+| Full suite | `npm test` | **1,457 passed, 0 failed** (exit 0) |
+| Build | `npm run build` | exit 0 (6.54 s) |
+| World chunk | `dist/assets/main-CUlOKZ_1.js` | 1,299.37 kB (gzip 417.17 kB) |
 | Browser | cloud browser, `world.html#debug`, local Vite | cast ready, routes advancing, LOD both directions, `sceneName: "district"`, rooftop layer 187 units at `pc-high` (`profile: "pc"`) and 14 at `mobile-low` (`profile: "mobile"`); three roof captures inspected; blade rear captured before and after the `board()` fix from the street |
 
 Files in this checkpoint: new `src/world/game/rooftop-kit.js` and
@@ -186,7 +188,10 @@ builds a real rear plane instead of a `DoubleSide` material) and
 `src/world/game/street-2026.js` (the bay blade is named for picking),
 `src/world/game/meshes.js` (`signBoard()` rear face, the third producer). Dead
 `flipU` plumbing was removed from `midtown-art.board()` once the rear stopped
-using it. New
+using it. New `src/world/game/nav-graph.js`, wired into `city.js`
+(`sceneInfo.nav` / `navGraph`) and `session.js` (`debugNavGraph`). New
+`task_plan.md` at the repo root carries the standing backlog so the next session
+continues from the file instead of a prompt. New
 `test/sign-reading.test.js` projects the real boards' corners through a camera on
 each face's visible side. The roof and street
 captures live under `artifacts/rooftops/`, which is git-ignored, so they are
@@ -214,9 +219,16 @@ five systems that happen to run in the same scene:
    from the gateway with a solid back, and both the `pc` and `mobile` layers
    have been inspected as pixels. Next: decide whether plant needs its own proxy
    LOD now that the mobile layer is visible.
-2. **Navigation graph.** One district graph over `PED_ROUTES`, the venue
-   footpaths and the traffic lanes, so pedestrians, NPC shifts and vehicles read
-   the same connectivity instead of three private path formats.
+2. **Navigation graph — started, and it measured the gap.** `nav-graph.js` builds
+   one node/edge graph over `PED_ROUTES`, `TRAFFIC_LANES` and the venue doors,
+   splits polylines where they cross (so lanes that meet share a junction) and
+   lands each door on the nearest point of a pavement, splitting that edge if the
+   door is mid-block. `debugNavGraph()` reports it and answers a walk between two
+   points. Measured: 120 nodes, 156 edges, 4,553 m, 7 components (road network 77
+   nodes), 7 walkable components, largest walkable 33, 10 isolated. The measurement
+   is the finding: 7 of 17 doors have a pavement within 6 m, and the ten pedestrian
+   beats are separate islands. Next: add pavement links as data (avenue, cross
+   streets) until every door lands within 2 m and the beats join.
 3. **Population pressure.** A scenario with more candidate residents than the
    profile cap, certified in the browser, so mobile caps are observed rather than
    inferred.

@@ -62,6 +62,8 @@ import {
   districtColliders,
 } from '../data/district.js';
 
+import { buildNavigationGraph, navStats } from './nav-graph.js';
+
 const hash = (n) => {
   const value = Math.sin(n * 127.1 + 311.7) * 43758.5453;
   return value - Math.floor(value);
@@ -1784,6 +1786,16 @@ export function buildDistrict({
     return streetLife.setPlan(streetLifeAt({ hour, day, weather, quality }));
   }
 
+  // One navigation graph for the district, built from the same data the systems
+  // already walk and drive on: pedestrian beats, traffic lanes and venue doors.
+  // Pedestrians, venue beats and traffic still read their own loops for now; the
+  // graph is what can answer reachability questions about all three at once.
+  const navGraph = buildNavigationGraph({
+    sidewalks: PED_ROUTES,
+    lanes: TRAFFIC_LANES,
+    venues: DISTRICT_LANDMARKS.filter((landmark) => landmark.entrance),
+  });
+
   return {
     root,
     colliders: [...districtColliders(), ...studioStreet.colliders, ...studioRow.colliders],
@@ -1798,6 +1810,8 @@ export function buildDistrict({
     vanSpawn: DISTRICT_VAN_SPAWN,
     triggers: DISTRICT_TRIGGERS,
     bounds: DISTRICT_BOUNDS,
+    nav: navStats(navGraph),
+    navGraph,
     traffic: {
       lanes: TRAFFIC_LANES,
       routes: PED_ROUTES,
