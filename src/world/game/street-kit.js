@@ -72,20 +72,36 @@ function canLoadTextures() {
 }
 
 const TEXTURE_CACHE = new Map();
+/** One decoded image (and one GPU upload) per file, however many tilings use it. */
+const SOURCE_CACHE = new Map();
 
 export function loadTexture(file, { srgb = false, repeat = [1, 1], anisotropy = 4 } = {}) {
   if (!canLoadTextures()) return null;
   const key = `${file}:${srgb}:${repeat.join('x')}:${anisotropy}`;
   if (TEXTURE_CACHE.has(key)) return TEXTURE_CACHE.get(key);
-  const texture = new THREE.TextureLoader().load(ASSET(file));
+  const sourceKey = `${file}:${srgb}`;
+  let base = SOURCE_CACHE.get(sourceKey);
+  if (!base) {
+    base = new THREE.TextureLoader().load(ASSET(file));
+    base.wrapS = THREE.RepeatWrapping;
+    base.wrapT = THREE.RepeatWrapping;
+    // AO uses the base-colour UV set; without this three would look for uv2
+    // and silently shade everything flat.
+    base.channel = 0;
+    if (srgb) base.colorSpace = THREE.SRGBColorSpace;
+    SOURCE_CACHE.set(sourceKey, base);
+  }
+  // A tiling variant only differs in the UV transform, so it clones the
+  // texture and shares the source: the JPEG is decoded once and uploaded once
+  // instead of once per surface size (that was ~140 decodes for 24 files).
+  const texture = base.clone();
   texture.wrapS = THREE.RepeatWrapping;
   texture.wrapT = THREE.RepeatWrapping;
   texture.repeat.set(repeat[0], repeat[1]);
   texture.anisotropy = anisotropy;
-  // AO uses the base-colour UV set; without this three would look for uv2 and
-  // silently shade everything flat.
   texture.channel = 0;
-  if (srgb) texture.colorSpace = THREE.SRGBColorSpace;
+  texture.colorSpace = base.colorSpace;
+  texture.needsUpdate = true;
   TEXTURE_CACHE.set(key, texture);
   return texture;
 }

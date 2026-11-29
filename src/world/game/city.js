@@ -10,6 +10,11 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { box, material, objectiveRing } from './meshes.js';
 import { buildCrownExterior } from './crown-venue.js';
 import { buildStudioRow2026 } from './street-2026.js';
+import {
+  pbr as streetPbr,
+  streetTree as kitStreetTree,
+  parkedCar as kitParkedCar,
+} from './street-kit.js';
 import { buildStudioRowFrontage } from './studio-row.js';
 import { chainForQuality } from './asset-loader.js';
 import { createCrowd } from './crowd-figures.js';
@@ -122,8 +127,20 @@ function asphalt(width, depth, x, z, color = '#242a33') {
   return plane;
 }
 
+// Paving repeats across the district's footways. Whole-metre steps keep the
+// number of tiling variants small so neighbouring slabs share one texture.
+function pavingRepeat(width, depth) {
+  return [Math.max(1, Math.round(width / 2.4)), Math.max(1, Math.round(depth / 2.4))];
+}
+
 function sidewalk(width, depth, x, z) {
-  const slab = box(width, 0.22, depth, material('#575550', { roughness: 0.92, metalness: 0.04 }), [x, 0.11, z]);
+  const surface = streetPbr('concrete', pavingRepeat(width, depth), {
+    color: '#8d897d',
+    roughness: 0.94,
+    metalness: 0.03,
+    anisotropy: 4,
+  });
+  const slab = box(width, 0.22, depth, surface, [x, 0.11, z]);
   slab.receiveShadow = true;
   return slab;
 }
@@ -287,17 +304,24 @@ export function mergeStaticProps(root, { skip = [], skipMaterials = new Set(), c
 
 function streetlight({ x, z, face = 0 }, withLight = false) {
   const group = new THREE.Group();
-  const poleMat = material('#252b33', { metalness: 0.6, roughness: 0.4 });
-  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.16, 8.4, 8), poleMat);
-  pole.position.y = 4.2;
+  const poleMat = material('#252b33', { metalness: 0.62, roughness: 0.38 });
+  // Cast base, tapered 12-sided column, swan-neck arm and a real luminaire that
+  // reads as hardware by day and as a lens at night.
+  group.add(box(0.46, 0.16, 0.46, poleMat, [0, 0.08, 0]));
+  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.17, 8.3, 12), poleMat);
+  pole.position.y = 4.23;
   group.add(pole);
-  const arm = box(2.1, 0.12, 0.12, poleMat, [1.0, 8.2, 0]);
+  group.add(box(0.34, 0.3, 0.34, poleMat, [0, 8.36, 0]));
+  const arm = box(2.2, 0.1, 0.1, poleMat, [1.02, 8.44, 0]);
+  arm.rotation.z = -0.06;
   group.add(arm);
-  const head = box(0.7, 0.16, 0.34, new THREE.MeshBasicMaterial({ color: '#fff0d0' }), [2.0, 8.12, 0]);
-  group.add(head);
+  const housing = box(0.86, 0.16, 0.4, material('#1b2027', { metalness: 0.55, roughness: 0.42 }), [2.02, 8.3, 0]);
+  group.add(housing);
+  const lens = box(0.7, 0.05, 0.3, new THREE.MeshBasicMaterial({ color: '#ffe8c2', toneMapped: false }), [2.02, 8.21, 0]);
+  group.add(lens);
   if (withLight) {
     const light = new THREE.PointLight('#ffd7a3', 130, 22, 2);
-    light.position.set(2.0, 7.8, 0);
+    light.position.set(2.0, 7.9, 0);
     group.add(light);
   }
   group.position.set(x, 0, z);
@@ -330,24 +354,9 @@ function trafficSignal(x, z, rotation = 0, { axis = 'z', intersectionId = null }
   return group;
 }
 
+/** Kerbside cars everywhere use the same chamfered, batched body as Studio Row. */
 function parkedCar({ x, z, heading, color }) {
-  const group = new THREE.Group();
-  const bodyMat = material(color, { metalness: 0.45, roughness: 0.35 });
-  group.add(box(1.9, 0.75, 4.2, bodyMat, [0, 0.62, 0]));
-  group.add(box(1.7, 0.55, 2.0, material('#141b22', { metalness: 0.55, roughness: 0.2 }), [0, 1.22, -0.15]));
-  const wheelGeo = new THREE.CylinderGeometry(0.32, 0.32, 0.24, 12);
-  const wheelMat = material('#0e1013', { roughness: 0.95 });
-  [[-0.92, 1.25], [0.92, 1.25], [-0.92, -1.3], [0.92, -1.3]].forEach(([wx, wz]) => {
-    const wheel = new THREE.Mesh(wheelGeo, wheelMat);
-    wheel.rotation.z = Math.PI / 2;
-    wheel.position.set(wx, 0.32, wz);
-    group.add(wheel);
-  });
-  const lampMat = new THREE.MeshBasicMaterial({ color: '#ffe6b8' });
-  [-0.62, 0.62].forEach((lx) => group.add(box(0.3, 0.16, 0.06, lampMat, [lx, 0.68, 2.06])));
-  group.position.set(x, 0, z);
-  group.rotation.y = heading;
-  return group;
+  return kitParkedCar({ x, z, heading, color, name: 'midtown-parked-car' });
 }
 
 function bench(x, z, rotation = 0) {
@@ -977,21 +986,13 @@ function marketStall(stall, signs) {
   return group;
 }
 
-/** A street tree in a cast planter; cheap geometry, big street effect. */
+/**
+ * Street trees across Midtown use the Studio Row kit: a tree pit, a tapered
+ * trunk with bark branches and a sixteen-cluster three-tone canopy, instead of
+ * four flat-shaded icosahedra on a stick.
+ */
 function streetTree(x, z) {
-  const group = new THREE.Group();
-  group.add(box(1.7, 0.55, 1.7, material('#3b3f45', { roughness: 0.9 }), [0, 0.27, 0]));
-  group.add(box(1.45, 0.1, 1.45, material('#241f1a'), [0, 0.55, 0]));
-  const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.2, 3.0, 7), material('#4a3a2c', { roughness: 0.95 }));
-  trunk.position.y = 2.0;
-  group.add(trunk);
-  [[0, 3.6, 0, 1.35], [-0.7, 3.2, 0.4, 0.95], [0.75, 3.35, -0.3, 0.9], [0.1, 4.2, 0.1, 0.85]].forEach(([cx, cy, cz, size]) => {
-    const canopy = new THREE.Mesh(new THREE.IcosahedronGeometry(size, 1), material('#2f4a34', { roughness: 0.95 }));
-    canopy.position.set(cx, cy, cz);
-    group.add(canopy);
-  });
-  group.position.set(x, 0, z);
-  return group;
+  return kitStreetTree(x, z, Math.round((x * 13 + z * 7) % 17));
 }
 
 /** A small parklet with tables, stools and an umbrella. */

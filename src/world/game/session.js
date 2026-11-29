@@ -4851,6 +4851,72 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     debugVehicle() {
       return vehicleInfo();
     },
+    /**
+     * QA hook: the live driving state.
+     *
+     * Driving input is refused while the seat-entry slide is running, which is
+     * 0.9 s of simulation time. At software-rendering frame rates that is many
+     * seconds of wall time, so a QA run has to be able to see the gate instead
+     * of pressing keys into it and concluding the vehicle is broken.
+     */
+    debugDriveState() {
+      return {
+        mode,
+        seat: playerSeatId,
+        seated: playerSeated,
+        entering: !!seatEntry,
+        exiting: !!seatExit,
+        entryProgress: seatEntry ? Math.round(Math.min(1, seatEntry.elapsed / seatEntry.duration) * 100) / 100 : null,
+        canDrive: mode === 'vehicle' && playerSeatId === 'driver' && !seatEntry && !seatExit,
+        speed: Math.round(vanState.speed * 100) / 100,
+        x: Math.round(vanState.x * 100) / 100,
+        z: Math.round(vanState.z * 100) / 100,
+        heading: Math.round(vanState.heading * 100) / 100,
+      };
+    },
+    /**
+     * QA hook: what the renderer actually holds. Texture *objects* count tiling
+     * variants; `uniqueImages` counts decoded images, which is the number that
+     * maps onto GPU memory.
+     */
+    debugTextureAudit() {
+      const seen = new Set();
+      const images = new Set();
+      let textures = 0;
+      let mapped = 0;
+      const repeatKeys = new Map();
+      const visit = (texture) => {
+        if (!texture || seen.has(texture)) return;
+        seen.add(texture);
+        textures += 1;
+        const image = texture.image;
+        // Identity, not URL: a repeat variant is a second texture object over
+        // the same decoded image, and that is the distinction being measured.
+        if (image) images.add(image);
+        const key = image?.currentSrc || image?.src || image?.uuid || null;
+        const repeat = texture.repeat ? `${texture.repeat.x}x${texture.repeat.y}` : '';
+        const base = String(key || '').split('/').pop() || 'canvas';
+        const bucket = `${base}@${repeat}`;
+        repeatKeys.set(bucket, (repeatKeys.get(bucket) || 0) + 1);
+      };
+      sceneInfo?.root?.traverse((node) => {
+        if (!node.isMesh) return;
+        const materials = Array.isArray(node.material) ? node.material : [node.material];
+        materials.forEach((material) => {
+          if (!material) return;
+          mapped += 1;
+          visit(material.map);
+          visit(material.normalMap);
+          visit(material.roughnessMap);
+          visit(material.metalnessMap);
+          visit(material.aoMap);
+          visit(material.emissiveMap);
+          visit(material.envMap);
+        });
+      });
+      const busiest = [...repeatKeys.entries()].sort((a, b) => b[1] - a[1]).slice(0, 6);
+      return { textures, uniqueImages: images.size, materialSlots: mapped, busiest };
+    },
     /** QA hook: replace the active vehicle without a garage UI. */
     debugSetVehicleType(id) {
       return switchVehicleType(id);
