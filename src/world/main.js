@@ -22,7 +22,8 @@ import {
   sendMessage,
 } from './phone.js';
 import { VENUES, venueById } from './venues.js';
-import { checkFollowUp, settleReleaseDay } from './releases.js';
+import { checkFollowUp, readMusic, settleReleaseDay } from './releases.js';
+import { CROWN_GUARANTEE } from './crown-show.js';
 import { NORTHSIDE_LABEL } from './label-deal.js';
 import { promotionReaction, resolvePromotionDay } from './press-house.js';
 import { SECOND_SINGLE, SECOND_SINGLE_ID, advanceSecondSingle, startSecondSingle } from './second-single.js';
@@ -114,6 +115,20 @@ const RUNTIME = {
   lastMission: 'm1-01-deadline-gate-9',
   staleWarned: false,
 };
+
+function withStoryFlags(save, flags) {
+  if (!save) return save;
+  return {
+    ...save,
+    world: {
+      ...(save.world || {}),
+      story: {
+        ...(save.world?.story || {}),
+        flags: { ...(save.world?.story?.flags || {}), ...flags },
+      },
+    },
+  };
+}
 
 function persistSave({ force = false } = {}) {
   if (!RUNTIME.save) return { ok: false };
@@ -457,13 +472,6 @@ function startGame(missionId, options = {}) {
           body: `“${title || 'Second Door'}” is in Records · +$${gained.cash} · +${gained.reputation} rep · +${gained.xp} XP`,
           section: 'jobs',
         });
-        // The next opportunity opens where the record does: PRESS HOUSE takes
-        // campaigns on Studio Row, and Imani says so in her own thread.
-        RUNTIME.save = receiveMessage(
-          RUNTIME.save,
-          NORTHSIDE_LABEL.contactId,
-          `PRESS HOUSE is on Studio Row, between the label office and Vinyl & Tape. They work campaigns by the night — take them “${title || 'the record'}” and let the city hear it.`,
-        );
         persistSave();
         hud.setSave(RUNTIME.save);
         hud.refreshPhone();
@@ -501,6 +509,37 @@ function startGame(missionId, options = {}) {
             hud.showToast(`PRESS HOUSE · campaign finished · +${gained} followers`, 5.2);
           } else if (promotion.entries.length) {
             hud.showToast(`PRESS HOUSE · +${promotion.following} followers tonight`, 4.4);
+          }
+        }
+        // The first released master opens both rooms that work it: PRESS HOUSE
+        // on Studio Row and The Crown's stage. Imani says it once, in her own
+        // thread, and the flags make both introductions survive a reload.
+        const released = readMusic(RUNTIME.save).tracks.filter((track) => track.status === 'released');
+        if (released.length) {
+          // Imani points at the strongest released master, not the newest file.
+          const lead = released.slice().sort((a, b) => (b.percent || 0) - (a.percent || 0))[0];
+          const flags = RUNTIME.save.world?.story?.flags || {};
+          if (!flags['press-house-introduced']) {
+            RUNTIME.save = withStoryFlags(
+              receiveMessage(
+                RUNTIME.save,
+                NORTHSIDE_LABEL.contactId,
+                `PRESS HOUSE is on Studio Row, between the label office and Vinyl & Tape. They work campaigns by the night — take them “${lead.title}” and let the city hear it.`,
+              ),
+              { 'press-house-introduced': true },
+            );
+            hud.showToast('Imani · PRESS HOUSE is on Studio Row', 5.2);
+          }
+          if (!flags['crown-invited']) {
+            RUNTIME.save = withStoryFlags(
+              receiveMessage(
+                RUNTIME.save,
+                NORTHSIDE_LABEL.contactId,
+                `THE CROWN has a Tuesday slot with your name on it. Bring released songs — a set is three at most — and hit the drops. A real room remembers a real set.`,
+              ),
+              { 'crown-invited': true },
+            );
+            hud.showToast('Imani · THE CROWN has a slot for you', 5.4);
           }
         }
         // The game-day royalty settlement: every released master pays its
@@ -549,14 +588,26 @@ function startGame(missionId, options = {}) {
       },
       onCrownShow: ({ save: next, result }) => {
         if (!next || !result) return RUNTIME.save;
+        const set = (result.setlist || []).map((track) => `“${track.title}”`).join(' · ');
         RUNTIME.save = pushAlert(next, {
           kind: 'show',
           title: `THE CROWN · ${result.format.title}`,
-          body: `${result.sold}/${result.capacity} in · $${result.cash} · +${result.reputation} rep · career +${result.careerXp} XP · +${result.following} followers${
+          body: `${set ? `${set} · ` : ''}${result.sold}/${result.capacity} in · ${result.crowd?.label || 'Room'} crowd · score ${result.quality} · $${result.cash}${
+            result.guarantee ? ` (incl. $${result.guarantee} guarantee)` : ''
+          } · +${result.reputation} rep · career +${result.careerXp} XP · +${result.following} followers${
             result.headliner ? ' · HEADLINER UNLOCKED' : ''
           }`,
           section: 'jobs',
         });
+        // Imani reads the room back: a strong set earns the return slot, a weak
+        // one is named plainly. Both are consequences, not consolation prizes.
+        const line =
+          result.quality >= 70
+            ? `That Crown set moved ${result.following} people onto the list. Ivy wants you back — the return slot carries a $${CROWN_GUARANTEE} guarantee if the room holds. Do not waste it.`
+            : result.quality >= 42
+              ? `A ${result.crowd?.label?.toLowerCase() || 'warm'} room, ${result.sold} in. Nothing broke and nothing broke out. Play the next set like the last song matters.`
+              : `That was a polite room, not a Crown room. The stage stays yours, but the door will be lighter next time — bring a set worth the walk.`;
+        RUNTIME.save = receiveMessage(RUNTIME.save, NORTHSIDE_LABEL.contactId, line);
         persistSave();
         hud.setSave(RUNTIME.save);
         hud.refreshPhone();

@@ -821,7 +821,7 @@ export function buildCrownInterior(venue) {
   crowdLight.position.set(0, 2.2, 1.5);
   root.add(crowdLight);
 
-  const showState = { phase: 'ambient', attendance: 0, energy: 18, cue: 0 };
+  const showState = { phase: 'ambient', attendance: 0, energy: 18, cue: 0, pulse: 0 };
   let crowdTarget = 10;
   let crowdCurrent = 10;
   let lastCrowdTime = 0;
@@ -830,7 +830,13 @@ export function buildCrownInterior(venue) {
     const visible = Math.max(0, Math.min(CROWD_MAX, Math.round(crowdCurrent)));
     audience.setVisible(visible);
     const energy = Math.max(0, Math.min(1, (showState.energy || 0) / 100));
-    const bounce = reducedMotion ? 0 : showState.phase === 'playing' ? 0.05 + energy * 0.16 : 0.02 + energy * 0.03;
+    const pulse = Math.max(0, Math.min(1, showState.pulse || 0));
+    // A hit drop flashes the room: the crowd jumps harder for a moment.
+    const bounce = reducedMotion
+      ? 0
+      : showState.phase === 'playing'
+        ? 0.05 + energy * 0.16 + pulse * 0.12
+        : 0.02 + energy * 0.03 + pulse * 0.05;
     for (let i = 0; i < visible; i += 1) {
       const person = crowdData[i];
       const lift = Math.abs(Math.sin(time * (2.6 + energy * 3.2) + person.phase)) * bounce;
@@ -879,10 +885,12 @@ export function buildCrownInterior(venue) {
     const delta = Math.min(0.12, Math.max(0, time - lastCrowdTime));
     lastCrowdTime = time;
     crowdCurrent += (crowdTarget - crowdCurrent) * Math.min(1, delta * (showState.phase === 'doors' ? 0.55 : 1.6));
+    showState.pulse = Math.max(0, (showState.pulse || 0) - delta * 1.6);
     writeCrowd(time, reducedMotion);
     const energy = Math.max(0, Math.min(1, (showState.energy || 0) / 100));
-    stageLight.intensity = 220 + energy * 260;
-    crowdLight.intensity = 40 + energy * 90;
+    const pulse = Math.max(0, Math.min(1, showState.pulse || 0));
+    stageLight.intensity = 220 + energy * 260 + pulse * 160;
+    crowdLight.intensity = 40 + energy * 90 + pulse * 70;
     if (!reducedMotion) {
       beams.forEach(({ mesh, phase }) => {
         mesh.rotation.z = Math.sin(time * (0.3 + energy * 1.1) + phase) * (0.24 + energy * 0.24);

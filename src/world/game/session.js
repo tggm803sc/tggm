@@ -109,13 +109,17 @@ import { displayLabel, engineProfileFor, normalizeDisplayProfile } from '../disp
 import { payVenueActivity, planVenueActivity } from '../venue-activity-run.js';
 import { runVenueActivityBranch } from '../venue-activity-branch.js';
 import {
-  CROWN_CUES,
   CROWN_DOOR_OPTIONS,
+  CROWN_SETLIST_MAX,
   CROWN_SET_SECONDS,
   applyCrownShow,
-  crownCueWindow,
+  crownCueAt,
+  crownPerformanceTimeline,
+  crownSetlistCheck,
+  crownSetlistOptions,
   crownShowDoors,
   crownShowPlan,
+  crownSongAt,
 } from '../crown-show.js';
 
 const FREE_ROAM_MISSION = { id: 'free-roam', title: 'Free Roam', logline: 'No mission running. The street and its venues are yours.', objectives: [], rewards: {} };
@@ -1762,6 +1766,74 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
    * The Crown's live event. One night is a doors decision, a three-cue set and
    * an encore answer, then one settlement through the shared venue/career save.
    */
+  /**
+   * The setlist is chosen from released masters, one song at a time, and can be
+   * abandoned at any point before the doors open. Nothing is charged for a set.
+   */
+  async function pickCrownSetlist(plan) {
+    const options = crownSetlistOptions(save);
+    if (!options.length) {
+      hud.showToast('The Crown wants songs people can hear. Release a master first.', 4.2);
+      return null;
+    }
+    const chosen = [];
+    for (;;) {
+      const remaining = options.filter((track) => !chosen.includes(track.id));
+      const picked = chosen
+        .map((id) => options.find((track) => track.id === id))
+        .filter(Boolean);
+      const lines = [
+        {
+          speakerId: 'ivy-sloane',
+          line: picked.length
+            ? `So far: ${picked.map((track) => `“${track.title}”`).join(', ')}. ${CROWN_SETLIST_MAX - picked.length} slot${CROWN_SETLIST_MAX - picked.length === 1 ? '' : 's'} left.`
+            : `${plan.format.title}. Released songs only — the room does not know the folder. What are we playing?`,
+        },
+        {
+          speakerId: null,
+          line: `A Crown set is ${CROWN_SETLIST_MAX} songs and ${CROWN_SET_SECONDS} seconds. Each song has one drop to hit.`,
+        },
+      ];
+      const branchOptions = [
+        ...remaining.map((track) => ({
+          id: `song:${track.id}`,
+          label: `${track.title} · ${track.percent}% · audience ${track.audience}`,
+          response: `“${track.title}” is in the set.`,
+        })),
+        ...(picked.length
+          ? [
+              {
+                id: 'start-set',
+                label: `That’s the set · ${picked.length} song${picked.length === 1 ? '' : 's'} · ${CROWN_SET_SECONDS}s`,
+                response: 'The set is closed. Ivy takes the list to the desk.',
+              },
+            ]
+          : []),
+        { id: 'leave', label: 'Step away · no show tonight', response: 'The stage stays dark. Nothing is lost.' },
+      ];
+      const choice = await hud.playDialogue({
+        lines,
+        branch: { id: 'crown-setlist', prompt: `THE CROWN · setlist ${picked.length}/${CROWN_SETLIST_MAX}`, options: branchOptions },
+        speakerFor: speakerName,
+      });
+      if (!choice || choice === 'leave') return null;
+      if (choice === 'start-set') {
+        const checked = crownSetlistCheck(save, chosen);
+        if (!checked.ok) {
+          hud.showToast(checked.reason, 3.8);
+          return null;
+        }
+        return checked.tracks;
+      }
+      const id = String(choice).replace('song:', '');
+      if (!chosen.includes(id)) chosen.push(id);
+      if (chosen.length >= CROWN_SETLIST_MAX) {
+        const checked = crownSetlistCheck(save, chosen);
+        return checked.ok ? checked.tracks : null;
+      }
+    }
+  }
+
   async function runCrownShow(venue) {
     if (hud.dialogueOpen || crownShow) return;
     const plan = crownShowPlan(save, { day: cityDay, hour: cityHour });
@@ -1771,6 +1843,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     }
     const activeRun = run;
     const activeScene = currentSceneId;
+    const setlist = await pickCrownSetlist(plan);
+    if (!stillLive(activeRun, activeScene) || !setlist) return;
+    const timeline = crownPerformanceTimeline(setlist);
     const soldOut = plan.demand >= plan.capacity;
     const choice = await hud.playDialogue({
       lines: [
@@ -1794,12 +1869,25 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       return;
     }
     const doors = crownShowDoors(plan, choice);
-    crownShow = { plan, doors, phase: 'doors', attendance: 0, energy: doors.energy, cues: 0 };
+    crownShow = {
+      plan,
+      doors,
+      phase: 'doors',
+      attendance: 0,
+      energy: doors.energy,
+      cues: 0,
+      songs: timeline.songs,
+      timeline,
+      songIndex: 0,
+      accuracy: 0,
+      accuracySum: 0,
+      cueCount: 0,
+    };
     crownShowMission = { title: plan.format.title, objectives: [] };
     crownShowRun = {
       steps: [
         { objectiveId: 'crown-doors', label: 'Open the doors' },
-        { objectiveId: 'crown-set', label: 'Play the main set' },
+        { objectiveId: 'crown-set', label: `Play the ${setlist.length}-song set` },
         { objectiveId: 'crown-encore', label: 'Answer the room' },
       ],
       stepIndex: 0,
@@ -1807,7 +1895,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     hud.setMission(crownShowMission, crownShowRun);
     sceneInfo.setShowState?.({ phase: 'doors', attendance: 0, energy: doors.energy, cue: 0 });
     hud.showTutorial(
-      `${plan.format.title} · ${doors.sold} tickets sold. Walk to the FOH desk and press E to open the doors.`,
+      `${plan.format.title} · ${doors.sold} tickets sold. Set: ${setlist.map((track) => `“${track.title}”`).join(' · ')}. Walk to the FOH desk and press E to open the doors.`,
       7,
     );
     hud.showSubtitle('Ivy', `${doors.sold} sold. The queue is at the kerb. Call it when you are ready.`, 4.4);
@@ -1856,33 +1944,50 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     }
     if (show.phase === 'playing') {
       crownShowElapsed += delta;
-      const cue = crownCueWindow(crownShowElapsed);
-      if (cue && cue.index !== crownCueIndex) {
-        crownCueIndex = cue.index;
-        crownCueHit = false;
-        hud.showToast(`Cue ${cue.index + 1}: ${cue.label} — press E on the drop.`, 2.4);
-        audio.blip(760, 0.07, 'square', 0.06);
+      const total = show.timeline?.seconds || CROWN_SET_SECONDS;
+      const song = crownSongAt(show.songs, crownShowElapsed);
+      const cue = crownCueAt(show.songs, crownShowElapsed);
+      const cueKey = cue ? cue.songIndex : -1;
+      if (song && song.index !== crownCueIndex) {
+        crownCueIndex = song.index;
+        hud.showSubtitle(show.plan.format.title, `“${song.title}” · ${song.percent}% master`, 2.4);
+        audio.blip(680, 0.06, 'triangle', 0.05);
       }
-      show.energy = Math.max(0, show.energy - delta * 1.2);
-      if (cue && interactPressed && !crownCueHit) {
-        crownCueHit = true;
+      // A drop that passes unhit costs the room momentum exactly once.
+      show.songs.forEach((entry) => {
+        if (!entry.resolved && crownShowElapsed > entry.cue + entry.window) {
+          entry.resolved = true;
+          show.energy = Math.max(0, show.energy - 5);
+        }
+      });
+      show.energy = Math.max(0, show.energy - delta * 1.1);
+      let pulse = 0;
+      if (cue && interactPressed && !cue.song.resolved) {
+        cue.song.resolved = true;
         show.cues += 1;
-        show.energy = Math.min(100, show.energy + 16);
-        hud.showToast(`Cue hit · the crowd lifts (${show.cues}/${CROWN_CUES.length}).`, 2.4);
+        show.cueCount += 1;
+        show.accuracySum += Math.max(0, cue.accuracy);
+        show.energy = Math.min(100, show.energy + 8 + cue.accuracy * 12 + cue.song.percent * 0.06);
+        pulse = 1;
+        hud.showToast(`Drop hit · “${cue.song.title}” · ${Math.round(cue.accuracy * 100)}% timing`, 2.2);
         audio.success();
       }
       sceneInfo.setShowState?.({
         phase: 'playing',
         attendance: show.attendance,
         energy: show.energy,
-        cue: cue ? cue.index : 0,
+        cue: cue ? cue.songIndex : Math.max(0, show.songIndex),
+        pulse,
       });
       setPrompt(
         cue
-          ? `Press E — ${cue.label} · ${show.cues}/${CROWN_CUES.length} cues`
-          : `Hold the room · ${Math.max(0, Math.ceil(CROWN_SET_SECONDS - crownShowElapsed))}s`,
+          ? `Press E — drop · “${cue.song.title}”`
+          : song
+            ? `“${song.title}” · hold the room · ${Math.max(0, Math.ceil(total - crownShowElapsed))}s`
+            : 'Hold the room',
       );
-      if (crownShowElapsed >= CROWN_SET_SECONDS) {
+      if (crownShowElapsed >= total) {
+        show.accuracy = show.cueCount ? show.accuracySum / show.songs.length : 0;
         show.phase = 'encore';
         sceneInfo.setShowState?.({ phase: 'encore', attendance: show.attendance, energy: show.energy, cue: 0 });
         setCrownShowHud(2);
@@ -1951,8 +2056,10 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     hud.setMission(mission, run);
     syncPhone();
     hud.showToast(
-      `${result.sold} in · $${result.cash} · +${result.reputation} rep · career +${result.careerXp} XP · +${result.following} followers`,
-      6.4,
+      `${result.sold} in · ${result.crowd?.label || 'Warm'} crowd · score ${result.quality} · $${result.cash} · +${result.reputation} rep · +${result.following} followers${
+        result.guarantee ? ` · $${result.guarantee} guarantee` : ''
+      }`,
+      6.6,
     );
     hud.showSubtitle('Ivy', result.line, 5.2);
     if (result.headliner) {
@@ -4823,6 +4930,48 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       hud.setSave(save);
       syncPhone();
       return { ok: true, campaign: started.campaign, prompt: promotionPrompt(save, { day: cityDay }), music: readMusic(save), cash: save.profile?.cash };
+    },
+    /** QA hook: THE CROWN's plan and released setlist without the walk. */
+    debugCrown(options = {}) {
+      const plan = crownShowPlan(save, { day: cityDay, hour: cityHour });
+      const setlist = crownSetlistOptions(save);
+      const summary = {
+        plan: {
+          status: plan.status,
+          day: plan.day,
+          demand: plan.demand,
+          capacity: plan.capacity,
+          price: plan.price,
+          coldRoom: plan.coldRoom,
+          followUp: plan.followUp,
+          guarantee: plan.guarantee,
+          title: plan.format?.title,
+        },
+        setlist,
+        performances: save.world?.performances?.count || 0,
+        history: (save.world?.performances?.records || []).slice(-3),
+      };
+      if (!options.settle) return summary;
+      if (plan.status !== 'ready') return { ...summary, ok: false, reason: `Show not ready: ${plan.status}` };
+      const ids = options.setlistIds || setlist.slice(0, CROWN_SETLIST_MAX).map((track) => track.id);
+      const picked = crownSetlistCheck(save, ids);
+      if (!picked.ok) return { ...summary, ok: false, reason: picked.reason };
+      const doors = crownShowDoors(plan, options.doors || 'open');
+      const timeline = crownPerformanceTimeline(picked.tracks);
+      const accuracy = Math.max(0, Math.min(1, options.accuracy == null ? 0.85 : Number(options.accuracy) || 0));
+      const show = {
+        doors,
+        songs: timeline.songs,
+        energy: options.momentum == null ? doors.energy : Math.max(0, Math.min(100, Number(options.momentum) || 0)),
+        accuracy,
+        cues: Math.round(timeline.songs.length * accuracy),
+      };
+      const settled = applyCrownShow(save, { plan, show, encore: !!options.encore, at: Date.now() });
+      if (!settled) return { ...summary, ok: false, reason: 'Tonight already settled.' };
+      save = callbacks.onCrownShow?.({ save: settled.save, result: settled.result }) || settled.save;
+      hud.setSave(save);
+      syncPhone();
+      return { ok: true, summary, result: settled.result, cash: save.profile?.cash, performances: save.world?.performances };
     },
     /** QA hook: settle one named night through the real callback, no rollover. */
     debugSettleNight({ day = cityDay } = {}) {
