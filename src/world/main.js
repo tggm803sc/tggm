@@ -21,6 +21,7 @@ import {
   sendMessage,
 } from './phone.js';
 import { VENUES, venueById } from './venues.js';
+import { settleReleaseDay } from './releases.js';
 import { applyDecision } from './day4-missions.js';
 import { applyCareerWork, applySideWork, careerWork, switchCareer } from './careers.js';
 import { applyCareerActivity } from './career-loops.js';
@@ -429,6 +430,33 @@ function startGame(missionId, options = {}) {
         persistSave();
         hud.setSave(RUNTIME.save);
         hud.refreshPhone();
+        return RUNTIME.save;
+      },
+      onMusic: ({ save: next, title, body, section = 'jobs' } = {}) => {
+        // The portfolio, the release desk and the release itself all produce a
+        // whole save; the host only records it, tells the phone and persists.
+        if (!next) return RUNTIME.save;
+        RUNTIME.save = title ? pushAlert(next, { kind: 'venue', title, body: body || '', section }) : next;
+        persistSave();
+        hud.setSave(RUNTIME.save);
+        hud.refreshPhone();
+        return RUNTIME.save;
+      },
+      onReleaseDay: ({ day }) => {
+        // The game-day royalty settlement: every released master pays its
+        // agreement once, and the ledger is what makes a reload a no-op.
+        const result = settleReleaseDay(RUNTIME.save, { day });
+        if (!result.entries.length) return RUNTIME.save;
+        RUNTIME.save = pushAlert(result.save, {
+          kind: 'venue',
+          title: `Royalties · night ${day}`,
+          body: `$${result.paid} from ${result.entries.length} record${result.entries.length === 1 ? '' : 's'} · settled once in the ledger.`,
+          section: 'jobs',
+        });
+        persistSave();
+        hud.setSave(RUNTIME.save);
+        hud.refreshPhone();
+        hud.showToast(`Royalties · +$${result.paid} from ${result.entries.length} record${result.entries.length === 1 ? '' : 's'}`, 4.6);
         return RUNTIME.save;
       },
       onCrownShow: ({ save: next, result }) => {

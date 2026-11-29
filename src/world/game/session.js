@@ -36,11 +36,13 @@ import {
   applyBookedRate,
   bookStudioRoom,
   studioBookingDesk,
+  studioBookingOptions,
   studioBookingPrompt,
 } from '../studio-booking.js';
 import { mountStudioTake } from './studio-take-ui.js';
 import { qualifiesForLabel, scoreTake } from '../studio-recording.js';
 import { NORTHSIDE_LABEL, labelPrompt, passLabelDeal, readLabelDeal, signLabelDeal, unlockLabelOffer } from '../label-deal.js';
+import { addSessionTrack, promoteTrack, readMusic, releaseDesk, releaseTrack } from '../releases.js';
 import { chainForQuality } from './asset-loader.js';
 import { STAGING_ASSET, STAGING_BLOCK, mountStagingAsset, placementFromPlayer } from './asset-staging.js';
 import { ASSET_HISTORY_KEY, ROLLED_BACK, createAssetHistory } from './asset-history.js';
@@ -1252,6 +1254,23 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         }
       }
     }
+    // The take becomes a master in the portfolio: one track per settled
+    // session, keyed by the session id, so a replay cannot clone it and a
+    // reload cannot lose it.
+    if (venueId === STUDIO_BOOKING_VENUE && action === 'session' && result.bookedRate) {
+      const recorded = addSessionTrack(save, { result, day: cityDay, hour: cityHour });
+      if (recorded.ok) {
+        save =
+          callbacks.onMusic?.({
+            save: recorded.save,
+            title: `Master cut · ${recorded.track.title}`,
+            body: `${recorded.track.gradeLabel} · ${recorded.track.percent}% · ${recorded.track.beatLabel} · ${recorded.track.mixLabel}`,
+            section: 'jobs',
+          }) || recorded.save;
+        hud.setSave(save);
+        hud.showToast(`Master cut · “${recorded.track.title}” · the release desk is at Northside`, 5);
+      }
+    }
     // A clean take is what earns the label meeting. The offer is written once,
     // at settlement, from the scored take — never from the phone or the log.
     if (venueId === STUDIO_BOOKING_VENUE && qualifiesForLabel(result.bookedRate?.take)) {
@@ -1324,7 +1343,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       branch: {
         id: 'studio-808-booking',
         prompt: 'Studio 808 · booking desk',
-        options: STUDIO_BOOKING_OPTIONS.map((option) => ({ id: option.id, label: option.label, response: option.response })),
+        options: studioBookingOptions(save).map((option) => ({ id: option.id, label: option.label, response: option.response })),
       },
       speakerFor: speakerName,
     });
@@ -1379,9 +1398,13 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   /** The Northside meeting: hear the offer, sign it or keep the masters. */
   async function openLabelMeeting() {
     if (hud.dialogueOpen) return;
-    const prompt = labelPrompt(save);
+    const prompt = labelPrompt(save, { masters: readMusic(save).tracks.length });
     if (prompt.action === 'none') {
       hud.showToast('Northside has no appointment for you. Cut something they can hear.', 3.8);
+      return;
+    }
+    if (prompt.action === 'release') {
+      await openReleaseDesk();
       return;
     }
     if (prompt.action === 'signed' || prompt.action === 'passed') {
@@ -1433,6 +1456,105 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       5.4,
     );
     hud.showSubtitle(choice === 'sign' ? characterById(NORTHSIDE_LABEL.contactId)?.name || 'Northside' : 'Maya', settled.line, 5);
+    audio.success();
+    syncPhone();
+  }
+
+  /**
+   * The release desk. One master, one decision, and the same wallet after:
+   * keep it, release it yourself, or hand it to Northside for the deal's
+   * royalty. A released master can then buy one push behind it.
+   */
+  async function openReleaseDesk() {
+    if (hud.dialogueOpen) return;
+    const desk = releaseDesk(save, { day: cityDay });
+    if (!desk.track && !desk.promo) {
+      hud.showToast('Every master in the folder is out. Cut another take at Studio 808.', 4);
+      return;
+    }
+    const activeRun = run;
+    const activeScene = currentSceneId;
+    const lines = [];
+    const options = [];
+    if (desk.track) {
+      lines.push({
+        speakerId: NORTHSIDE_LABEL.contactId,
+        line: `“${desk.track.title}.” ${desk.track.gradeLabel}, ${desk.track.percent}%, recorded night ${desk.track.recordedDay}. The master is in your name until you say otherwise.`,
+      });
+      if (desk.signed) {
+        lines.push({
+          speakerId: NORTHSIDE_LABEL.contactId,
+          line: `Northside takes the master and pays you ${desk.rate}% of what the record earns, every night it earns. Or release it yourself and keep all of a smaller number.`,
+        });
+        options.push({
+          id: 'northside',
+          label: `Release through Northside · ${desk.rate}% royalty`,
+          response: 'Then it is a Northside record.',
+        });
+      } else {
+        lines.push({
+          speakerId: NORTHSIDE_LABEL.contactId,
+          line: 'No deal on the table, so no Northside release. You can still put it out yourself and keep the master.',
+        });
+      }
+      options.push({ id: 'independent', label: 'Release it independently · keep the master', response: 'Your name, your master, your room.' });
+      options.push({ id: 'keep', label: 'Keep the master unreleased', response: 'It stays in the folder until you say otherwise.' });
+    } else if (desk.promo) {
+      lines.push({
+        speakerId: NORTHSIDE_LABEL.contactId,
+        line: `“${desk.promo.title}” is out. $${desk.promoCost} puts posters down Studio Row and a push behind that record — the room hears it, and the next nights pay better.`,
+      });
+      options.push({ id: 'promote', label: `Push “${desk.promo.title}” · $${desk.promoCost}`, response: 'Put it on the walls.' });
+      options.push({ id: 'keep', label: 'Not tonight', response: 'Then it moves on its own.' });
+    }
+    const choice = await hud.playDialogue({
+      lines,
+      branch: { id: 'northside-release', prompt: 'Northside · release desk', options },
+      speakerFor: speakerName,
+    });
+    if (!stillLive(activeRun, activeScene) || !choice || choice === 'keep') return;
+
+    if (choice === 'promote') {
+      const promoted = promoteTrack(save, { trackId: desk.promo.id, day: cityDay });
+      if (!promoted.ok) {
+        hud.showToast(promoted.reason, 3.8);
+        return;
+      }
+      save =
+        callbacks.onMusic?.({
+          save: promoted.save,
+          title: `Push · ${promoted.track.title}`,
+          body: promoted.line,
+          section: 'jobs',
+        }) || promoted.save;
+      hud.setSave(save);
+      hud.showToast(`Push bought · $${promoted.promo.spend} · +${promoted.following} followers on Studio 808`, 4.6);
+      hud.showSubtitle(characterById(NORTHSIDE_LABEL.contactId)?.name || 'Northside', promoted.line, 5);
+      audio.success();
+      syncPhone();
+      return;
+    }
+
+    const released = releaseTrack(save, { trackId: desk.track.id, channel: choice, day: cityDay, hour: cityHour });
+    if (!released.ok) {
+      hud.showToast(released.reason, 3.8);
+      return;
+    }
+    save =
+      callbacks.onMusic?.({
+        save: released.save,
+        title: `Released · ${released.track.title}`,
+        body: released.line,
+        section: 'jobs',
+      }) || released.save;
+    hud.setSave(save);
+    hud.showToast(
+      choice === 'northside'
+        ? `Released · “${released.track.title}” · Northside owns the master · ${released.rate}% comes back`
+        : `Released · “${released.track.title}” · the master stays yours`,
+      5.4,
+    );
+    hud.showSubtitle(characterById(NORTHSIDE_LABEL.contactId)?.name || 'Northside', released.line, 5);
     audio.success();
     syncPhone();
   }
@@ -3301,7 +3423,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       // The label office is next door to the studio the take was cut in.
       const northside = NORTHSIDE_LABEL.point;
       if (distance(player, northside) <= northside.radius) {
-        const label = labelPrompt(save);
+        const label = labelPrompt(save, { masters: readMusic(save).tracks.length });
         setPrompt(label.label);
         if (interactPressed) openLabelMeeting();
         return;
@@ -3694,7 +3816,17 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     const previousHour = cityHour;
     cityHour = (cityHour + delta / 24) % 24;
     const midnight = cityHour < previousHour;
-    if (midnight) cityDay += 1;
+    if (midnight) {
+      cityDay += 1;
+      // The royalty ledger settles once per city day. The settlement id inside
+      // the ledger is the authority, so a reload, a second midnight or a
+      // replayed call cannot pay the same night twice.
+      const settled = callbacks.onReleaseDay?.({ day: cityDay });
+      if (settled) {
+        save = settled;
+        hud.setSave(save);
+      }
+    }
     // Write the clock on every hour, not just at midnight: saving only the
     // midnight hour is what made a reload drop the player back to 00:00.
     if (midnight || Math.floor(cityHour) !== Math.floor(previousHour)) {
@@ -4342,7 +4474,73 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     },
     /** QA hook: the label door, its prompt and everything it remembers. */
     debugLabel() {
-      return { prompt: labelPrompt(save), read: readLabelDeal(save), point: NORTHSIDE_LABEL.point };
+      return {
+        prompt: labelPrompt(save, { masters: readMusic(save).tracks.length }),
+        read: readLabelDeal(save),
+        music: readMusic(save),
+        point: NORTHSIDE_LABEL.point,
+      };
+    },
+    /** QA hook: cut a scored take through the real settlement, without the lane. */
+    debugRecordTake({ beatId = 'boom-bap', mixId = 'low-end', deltas = null } = {}) {
+      const sheet = studioBookingPrompt(save, { day: cityDay, hour: cityHour });
+      if (sheet.action !== 'booked') return { ok: false, reason: 'The room is not booked.', action: sheet.action };
+      const hits = Array.isArray(deltas) && deltas.length ? deltas : Array.from({ length: 12 }, () => 3);
+      const take = scoreTake({ beatId, mixId, hits: hits.map((delta) => ({ delta })) });
+      const state = readVenueState(save, STUDIO_BOOKING_VENUE);
+      const result = payVenueActivity(STUDIO_BOOKING_VENUE, state, cityDay, cityHour);
+      if (!result) return { ok: false, reason: 'The session is already paid tonight.' };
+      commitVenueOutcome(STUDIO_BOOKING_VENUE, result, 'session', true, take);
+      return {
+        ok: true,
+        take: { grade: take.grade, percent: take.percent, beatLabel: take.beatLabel, mixLabel: take.mixLabel },
+        music: readMusic(save),
+        cash: save.profile?.cash,
+      };
+    },
+    /** QA hook: release the newest master through the desk without the dialogue. */
+    debugRelease({ trackId = null, channel = 'northside' } = {}) {
+      const desk = releaseDesk(save, { day: cityDay });
+      const target = trackId || desk.track?.id;
+      if (!target) return { ok: false, reason: 'No unreleased master in the portfolio.' };
+      const released = releaseTrack(save, { trackId: target, channel, day: cityDay, hour: cityHour });
+      if (!released.ok) return { ok: false, reason: released.reason };
+      save =
+        callbacks.onMusic?.({ save: released.save, title: `Released · ${released.track.title}`, body: released.line }) || released.save;
+      hud.setSave(save);
+      syncPhone();
+      return { ok: true, track: released.track, rate: released.rate, master: released.master, music: readMusic(save) };
+    },
+    /** QA hook: buy the one push behind the newest released master. */
+    debugPromote({ trackId = null } = {}) {
+      const desk = releaseDesk(save, { day: cityDay });
+      const target = trackId || desk.promo?.id;
+      if (!target) return { ok: false, reason: 'No released master waiting for a push.' };
+      const promoted = promoteTrack(save, { trackId: target, day: cityDay });
+      if (!promoted.ok) return { ok: false, reason: promoted.reason };
+      save = callbacks.onMusic?.({ save: promoted.save, title: `Push · ${promoted.track.title}`, body: promoted.line }) || promoted.save;
+      hud.setSave(save);
+      syncPhone();
+      return { ok: true, promo: promoted.promo, following: promoted.following, music: readMusic(save), cash: save.profile?.cash };
+    },
+    /** QA hook: settle one named night through the real callback, no rollover. */
+    debugSettleNight({ day = cityDay } = {}) {
+      const before = save.profile?.cash || 0;
+      const settled = callbacks.onReleaseDay?.({ day });
+      if (settled) save = settled;
+      hud.setSave(save);
+      return { day, paid: (save.profile?.cash || 0) - before, ledger: readMusic(save).ledger.slice(-4) };
+    },
+    /** QA hook: cross midnight and settle the ledger through the real callback. */
+    debugAdvanceDay({ days = 1 } = {}) {
+      cityDay = Math.max(1, Math.floor(cityDay + (Number(days) || 1)));
+      save = { ...save, world: { ...save.world, day: cityDay } };
+      save = callbacks.onDebugSave?.(save) || save;
+      const settled = callbacks.onReleaseDay?.({ day: cityDay });
+      if (settled) save = settled;
+      hud.setSave(save);
+      syncPhone();
+      return { day: cityDay, cash: save.profile?.cash, music: readMusic(save) };
     },
     /** QA hook: the World-side import history (not a save slot). */
     debugAssetHistory({ clear = false } = {}) {

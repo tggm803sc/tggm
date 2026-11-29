@@ -16,6 +16,7 @@
  */
 import { isVenueOpen, readVenueState, venueById, venueHoursLabel } from './venues.js';
 import { applyCareerRewards, awardCareerXp, readCareer } from './careers.js';
+import { consumeNorthsideSession, northsideSession } from './label-deal.js';
 
 export const STUDIO_BOOKING_VENUE = 'studio-808';
 
@@ -45,8 +46,34 @@ export const STUDIO_BOOKING_OPTIONS = [
   },
 ];
 
+export const NORTHSIDE_SESSION_ID = 'northside-session';
+
+/**
+ * The room a signed deal buys: two hours the label pays for. It is not on the
+ * paid sheet and cannot be bought twice; it exists to turn the signing into a
+ * second master instead of a second invoice.
+ */
+export const NORTHSIDE_SESSION_OPTION = {
+  id: NORTHSIDE_SESSION_ID,
+  hours: 2,
+  cost: 0,
+  xp: 60,
+  careerXp: 40,
+  bonus: { cash: 150, reputation: 2, xp: 70 },
+  label: 'Northside session · covered',
+  response: 'Northside is paying for this one. Bring the take in clean.',
+  line: 'The label covers Room One. The desk writes "Northside" where your money would go.',
+};
+
 export function studioBookingOption(id) {
+  if (id === NORTHSIDE_SESSION_ID) return NORTHSIDE_SESSION_OPTION;
   return STUDIO_BOOKING_OPTIONS.find((option) => option.id === id) || null;
+}
+
+/** What the desk can sell tonight: the two paid rates, plus the covered room when a deal owes one. */
+export function studioBookingOptions(save) {
+  const covered = northsideSession(save);
+  return covered.available ? [NORTHSIDE_SESSION_OPTION, ...STUDIO_BOOKING_OPTIONS] : [...STUDIO_BOOKING_OPTIONS];
 }
 
 /** Where the desk stands on the pavement, from the venue's own record. */
@@ -71,6 +98,7 @@ export function readStudioBooking(save, { day = 1, hour = 22 } = {}) {
     hoursLabel: venue ? venueHoursLabel(venue) : '',
     cash: Number(save?.profile?.cash) || 0,
     appointments: state.appointments || 0,
+    covered: northsideSession(save),
   };
 }
 
@@ -89,6 +117,13 @@ export function studioBookingPrompt(save, { day = 1, hour = 22 } = {}) {
   }
   if (read.bookedToday) {
     return { action: 'booked', label: `Press E to check the room sheet · ${read.booking.label}`, read };
+  }
+  if (read.covered?.available) {
+    return {
+      action: 'book',
+      label: 'Press E to book Studio 808 · the Northside session is covered',
+      read,
+    };
   }
   const cheapest = STUDIO_BOOKING_OPTIONS[0];
   if (read.cash < cheapest.cost) {
@@ -145,6 +180,8 @@ export function bookStudioRoom(save, { optionId, day = 1, hour = 22, at = Date.n
     return { ok: false, reason: `The desk is closed · doors ${venueHoursLabel(venue)}` };
   }
 
+  const covered = optionId === NORTHSIDE_SESSION_ID ? northsideSession(save) : null;
+  if (covered && !covered.available) return { ok: false, reason: covered.reason };
   const option = studioBookingOption(optionId);
   if (!option) return { ok: false, reason: 'That rate is not on the sheet.' };
 
@@ -165,6 +202,7 @@ export function bookStudioRoom(save, { optionId, day = 1, hour = 22, at = Date.n
     day,
     hour,
     status: 'booked',
+    covered: !!covered,
     paidAt: at,
   };
   const state = {
@@ -186,6 +224,7 @@ export function bookStudioRoom(save, { optionId, day = 1, hour = 22, at = Date.n
   };
   next = applyCareerRewards(next, { cash: -option.cost, xp: option.xp, at });
   next = awardCareerXp(next, option.careerXp, { at });
+  if (covered) next = consumeNorthsideSession(next, { at }).save;
 
   return {
     ok: true,
@@ -199,6 +238,7 @@ export function bookStudioRoom(save, { optionId, day = 1, hour = 22, at = Date.n
     bonus: option.bonus,
     line: option.line,
     label: option.label,
+    covered: !!covered,
   };
 }
 

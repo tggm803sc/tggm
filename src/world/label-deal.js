@@ -23,6 +23,18 @@ export const NORTHSIDE_LABEL = {
   point: { x: -97.5, z: -110.6, radius: 2.4, label: 'Northside Label & Management · buzzer' },
 };
 
+/**
+ * What a Northside deal actually promises, in writing. The royalty is a term of
+ * a *release agreement*, not a field that pays by itself: `releaseTrack` copies
+ * this rate onto the track the player releases, and only a released track earns.
+ */
+export const NORTHSIDE_TERMS = {
+  royaltyPct: 45,
+  covers: 'next-session',
+  coveredSessions: 1,
+  label: 'Northside keeps the master and pays 45% of the record’s revenue.',
+};
+
 export const LABEL_ADVANCE = 750;
 export const LABEL_XP = 180;
 export const LABEL_CAREER_XP = 120;
@@ -32,15 +44,69 @@ export const PASS_REPUTATION = 2;
 
 const STATUSES = new Set(['none', 'offer', 'signed', 'passed']);
 
+/**
+ * A signed deal always has written terms. A deal signed before the terms block
+ * existed is read with Northside's standard terms — and still pays nothing until
+ * a track is released. The legacy top-level `deal.royalty` is deliberately not
+ * read anywhere: it is data, not an entitlement.
+ */
+function dealTerms(deal) {
+  const terms = deal?.terms && typeof deal.terms === 'object' ? deal.terms : null;
+  const rate = Number(terms?.royaltyPct);
+  return {
+    royaltyPct: Number.isFinite(rate) && rate > 0 && rate < 100 ? rate : NORTHSIDE_TERMS.royaltyPct,
+    covers: terms?.covers || NORTHSIDE_TERMS.covers,
+    label: terms?.label || NORTHSIDE_TERMS.label,
+  };
+}
+
 /** Read `world.label` without mutating the save. */
 export function readLabelDeal(save) {
   const raw = save?.world?.label || {};
   const status = STATUSES.has(raw.status) ? raw.status : 'none';
+  const deal = raw.deal && typeof raw.deal === 'object' ? { ...raw.deal, terms: dealTerms(raw.deal) } : null;
+  const covered = deal
+    ? Number.isInteger(deal.coveredSessions)
+      ? Math.max(0, deal.coveredSessions)
+      : deal.signedAt
+        ? NORTHSIDE_TERMS.coveredSessions
+        : 0
+    : 0;
   return {
     status,
     offer: raw.offer || null,
-    deal: raw.deal || null,
+    deal,
+    terms: dealTerms(deal),
+    coveredSessions: covered,
     history: Array.isArray(raw.history) ? raw.history.slice(-6) : [],
+  };
+}
+
+/** The one covered Studio 808 session a signed deal buys. */
+export function northsideSession(save) {
+  const label = readLabelDeal(save);
+  if (label.status !== 'signed') {
+    return { available: false, left: 0, reason: 'Northside is paying for rooms they signed, not before.' };
+  }
+  if (!label.coveredSessions) {
+    return { available: false, left: 0, used: true, reason: 'The covered session is used. The desk rate is the only room left.' };
+  }
+  return { available: true, left: label.coveredSessions };
+}
+
+/** Spend one covered session. Returns the unchanged save when there is none. */
+export function consumeNorthsideSession(save, { at = Date.now() } = {}) {
+  const label = readLabelDeal(save);
+  if (label.status !== 'signed' || !label.coveredSessions) return { ok: false, save };
+  const deal = { ...label.deal, coveredSessions: label.coveredSessions - 1 };
+  return {
+    ok: true,
+    left: deal.coveredSessions,
+    save: withLabel(
+      save,
+      { deal, history: [...label.history, { kind: 'covered-session', at }] },
+      at,
+    ),
   };
 }
 
@@ -82,9 +148,13 @@ export function unlockLabelOffer(save, { take, day = 1, hour = 22, at = Date.now
   };
 }
 
-/** What the buzzer says. One prompt for every state the label can be in. */
-export function labelPrompt(save) {
+/**
+ * What the buzzer says. One prompt for every state the label can be in; the
+ * release desk is the same door once there is a master to talk about.
+ */
+export function labelPrompt(save, { masters = 0 } = {}) {
   const label = readLabelDeal(save);
+  const count = Math.max(0, Number(masters) || 0);
   if (label.status === 'offer') {
     return {
       action: 'offer',
@@ -93,6 +163,13 @@ export function labelPrompt(save) {
     };
   }
   if (label.status === 'signed') {
+    if (count > 0) {
+      return {
+        action: 'release',
+        label: `Press E · Northside release desk · ${count} master${count === 1 ? '' : 's'} · ${label.terms.royaltyPct}% royalty`,
+        labelState: label,
+      };
+    }
     return {
       action: 'signed',
       label: `Press E to check in at Northside · signed · advance $${label.deal?.advance ?? LABEL_ADVANCE}`,
@@ -100,7 +177,17 @@ export function labelPrompt(save) {
     };
   }
   if (label.status === 'passed') {
+    if (count > 0) {
+      return {
+        action: 'release',
+        label: `Press E · release desk · your own masters · ${count} master${count === 1 ? '' : 's'}`,
+        labelState: label,
+      };
+    }
     return { action: 'passed', label: 'Northside Label · passed · the masters stayed yours', labelState: label };
+  }
+  if (count > 0) {
+    return { action: 'release', label: `Press E · release desk · your own masters · ${count} master${count === 1 ? '' : 's'}`, labelState: label };
   }
   return { action: 'none', label: 'Northside Label & Management · second floor · no appointment', labelState: label };
 }
@@ -119,6 +206,10 @@ export function signLabelDeal(save, { at = Date.now() } = {}) {
     signedDay: label.offer?.day ?? null,
     signedAt: at,
     take: label.offer?.take || null,
+    // The terms are the deal: a royalty only exists for a track released under
+    // them, and one covered session is what turns the deal into a second master.
+    terms: { ...NORTHSIDE_TERMS },
+    coveredSessions: NORTHSIDE_TERMS.coveredSessions,
   };
   const state = readVenueState(save, 'studio-808');
   let next = withLabel(

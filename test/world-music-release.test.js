@@ -1,0 +1,290 @@
+/**
+ * TGG World — the portfolio, the masters and the first release.
+ *
+ * What these pin: a settled session makes exactly one master; signing never
+ * takes a master that already exists; the signed deal buys one covered session
+ * and that session makes a second master; a master is released once; an
+ * unreleased master never earns; a released one pays its agreement's rate once
+ * per city day and not again after a reload; and a legacy `deal.royalty` field
+ * is not a payment entitlement.
+ */
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+import { STUDIO_BOOKING_OPTIONS, applyBookedRate, bookStudioRoom } from '../src/world/studio-booking.js';
+import { payVenueActivity } from '../src/world/venue-activity-run.js';
+import { scoreTake } from '../src/world/studio-recording.js';
+import { northsideSession, readLabelDeal, signLabelDeal, unlockLabelOffer } from '../src/world/label-deal.js';
+import {
+  PROMO_COST,
+  PROMO_FOLLOWING,
+  addSessionTrack,
+  dailyGross,
+  promoteTrack,
+  readMusic,
+  releaseTrack,
+  settleReleaseDay,
+} from '../src/world/releases.js';
+import { createCareerSave, validateSave } from '../src/world/save.js';
+import { readVenueState } from '../src/world/venues.js';
+
+const cleanTake = scoreTake({
+  beatId: 'boom-bap',
+  mixId: 'low-end',
+  hits: Array.from({ length: 12 }, () => ({ delta: 3 })),
+});
+
+function baseSave({ cash = 3000 } = {}) {
+  const save = createCareerSave({
+    profile: {
+      id: 'music-release-test',
+      name: 'Ade Goode',
+      careerId: 'producer',
+      careerLabel: 'Producer',
+      districtId: 'studio-row',
+      cash,
+      reputation: 6,
+      xp: 250,
+      energy: 90,
+      skills: { performance: 2, writing: 2, production: 3, business: 1 },
+    },
+  }).save;
+  return {
+    ...save,
+    world: { ...save.world, day: 3, hour: 22, career: { ...save.world.career, careerId: 'producer', xp: 0 } },
+  };
+}
+
+/** Book, cut and record one session the way the session layer settles it. */
+function recordSession(save, { day = 3, hour = 23, optionId = 'studio-two-hours', book = true } = {}) {
+  let at = save;
+  if (book) {
+    const booked = bookStudioRoom(save, { optionId, day, hour: 22, at: 1000 + day });
+    assert.equal(booked.ok, true, booked.reason);
+    at = booked.save;
+  }
+  const table = payVenueActivity('studio-808', readVenueState(at, 'studio-808'), day, hour);
+  assert.ok(table, 'the venue table should pay the session');
+  const settled = applyBookedRate(table, { day, hour, take: cleanTake });
+  const recorded = addSessionTrack(at, { result: settled, day, hour });
+  assert.equal(recorded.ok, true);
+  return { save: recorded.save, track: recorded.track, settled };
+}
+
+function signFrom(save, { day = 3, hour = 23 } = {}) {
+  const opened = unlockLabelOffer(save, { take: cleanTake, day, hour, at: 2000 });
+  assert.equal(opened.ok, true);
+  const signed = signLabelDeal(opened.save, { at: 3000 });
+  assert.equal(signed.ok, true);
+  return signed.save;
+}
+
+test('a settled session becomes one master, and the same session cannot clone it', () => {
+  const first = recordSession(baseSave());
+  const music = readMusic(first.save);
+  assert.equal(music.tracks.length, 1);
+  assert.equal(music.tracks[0].id, 'master-001');
+  assert.equal(music.tracks[0].title, 'Late Bus');
+  assert.equal(music.tracks[0].sessionId, 'studio-808:d3');
+  assert.equal(music.tracks[0].status, 'unreleased');
+  assert.equal(music.tracks[0].master, 'player');
+  assert.equal(music.tracks[0].grade, 'S');
+  assert.equal(music.tracks[0].recordedDay, 3);
+  assert.equal(music.tracks[0].coverage, 'desk');
+
+  const replay = addSessionTrack(first.save, { result: first.settled, day: 3, hour: 23 });
+  assert.equal(replay.ok, false);
+  assert.equal(replay.duplicate, true);
+  assert.equal(readMusic(replay.save).tracks.length, 1);
+});
+
+test('signing keeps the masters it did not record, and buys one covered session', () => {
+  const first = recordSession(baseSave());
+  const before = readMusic(first.save).tracks[0];
+  const signed = signFrom(first.save);
+
+  const label = readLabelDeal(signed);
+  assert.equal(label.status, 'signed');
+  assert.equal(label.terms.royaltyPct, 45);
+  assert.equal(label.coveredSessions, 1);
+  assert.equal(label.deal.royalty, undefined);
+
+  // The master recorded before the deal is untouched by the signature.
+  const after = readMusic(signed).tracks[0];
+  assert.deepEqual(after, before);
+  assert.equal(after.master, 'player');
+  assert.equal(northsideSession(signed).available, true);
+
+  // The covered room costs nothing and spends the voucher exactly once.
+  const cashBefore = signed.profile.cash;
+  const covered = bookStudioRoom(signed, { optionId: 'northside-session', day: 4, hour: 22, at: 4000 });
+  assert.equal(covered.ok, true, covered.reason);
+  assert.equal(covered.save.profile.cash, cashBefore);
+  assert.equal(covered.booking.covered, true);
+  assert.equal(covered.booking.cost, 0);
+  assert.equal(readLabelDeal(covered.save).coveredSessions, 0);
+  assert.equal(northsideSession(covered.save).available, false);
+  const twice = bookStudioRoom(covered.save, { optionId: 'northside-session', day: 5, hour: 22 });
+  assert.equal(twice.ok, false);
+
+  // The second take is its own master: nothing is overwritten.
+  const second = recordSession(covered.save, { day: 4, book: false });
+  const tracks = readMusic(second.save).tracks;
+  assert.equal(tracks.length, 2);
+  assert.notEqual(tracks[0].id, tracks[1].id);
+  assert.equal(new Set(tracks.map((track) => track.id)).size, 2);
+  assert.equal(tracks[1].coverage, 'northside');
+  assert.equal(tracks[1].title, 'Room Tone');
+  assert.equal(tracks[0].id, 'master-001');
+});
+
+test('a master is released once, and keeping it earns nothing', () => {
+  const first = recordSession(baseSave());
+  const signed = signFrom(first.save);
+  const { save } = recordSession(signed, { day: 4, optionId: 'northside-session' });
+  const [track] = readMusic(save).tracks;
+
+  const released = releaseTrack(save, { trackId: track.id, channel: 'independent', day: 4, hour: 23, at: 5000 });
+  assert.equal(released.ok, true, released.reason);
+  assert.equal(released.rate, 100);
+  assert.equal(released.master, 'player');
+  assert.equal(released.track.status, 'released');
+  const again = releaseTrack(released.save, { trackId: track.id, channel: 'northside', day: 5 });
+  assert.equal(again.ok, false);
+  assert.match(again.reason, /already out/);
+
+  // The release day itself pays nothing; an unreleased master never pays.
+  assert.equal(settleReleaseDay(released.save, { day: 4 }).paid, 0);
+  assert.equal(settleReleaseDay(released.save, { day: 5 }).entries.length, 1);
+  const unreleased = readMusic(released.save).tracks.find((entry) => entry.status === 'unreleased');
+  assert.ok(unreleased, 'the second master should still be unreleased');
+  const held = settleReleaseDay(released.save, { day: 6 });
+  assert.equal(held.entries.some((entry) => entry.trackId === unreleased.id), false);
+  assert.equal(readMusic(held.save).tracks.find((entry) => entry.id === unreleased.id).revenue.gross, 0);
+});
+
+test('the 45% royalty settles once per city day and no reload pays it twice', () => {
+  const first = recordSession(baseSave());
+  const signed = signFrom(first.save);
+  const second = recordSession(signed, { day: 4, optionId: 'northside-session' });
+  const track = readMusic(second.save).tracks[1];
+
+  const released = releaseTrack(second.save, { trackId: track.id, channel: 'northside', day: 4, hour: 23, at: 5000 });
+  assert.equal(released.ok, true, released.reason);
+  assert.equal(released.rate, 45);
+  assert.equal(released.master, 'northside');
+
+  const cashBefore = released.save.profile.cash;
+  const night = settleReleaseDay(released.save, { day: 5, at: 6000 });
+  assert.equal(night.entries.length, 1);
+  assert.equal(night.entries[0].trackId, track.id);
+  assert.equal(night.entries[0].rate, 45);
+  assert.equal(night.entries[0].payout, Math.round(night.entries[0].gross * 0.45));
+  assert.ok(night.paid > 0);
+  assert.equal(night.save.profile.cash, cashBefore + night.paid);
+  assert.equal(readMusic(night.save).ledger.length, 1);
+
+  // A reload is the same save, so the same night is already settled.
+  const reloaded = JSON.parse(JSON.stringify(night.save));
+  assert.equal(validateSave(reloaded).ok, true, JSON.stringify(validateSave(reloaded).errors));
+  const replay = settleReleaseDay(reloaded, { day: 5 });
+  assert.equal(replay.paid, 0);
+  assert.equal(replay.entries.length, 0);
+  assert.equal(replay.save, reloaded);
+  assert.equal(readMusic(replay.save).ledger.length, 1);
+  assert.equal(readMusic(replay.save).ledger[0].id, `${track.id}:d5`);
+
+  // The ledger survives a round trip and keeps every settlement id.
+  const stored = JSON.parse(JSON.stringify(readMusic(replay.save).ledger));
+  assert.equal(stored[0].id, `${track.id}:d5`);
+  assert.equal(stored[0].gross, night.entries[0].gross);
+
+  // The next night is a new settlement, not a duplicate of the last one.
+  const next = settleReleaseDay(reloaded, { day: 6 });
+  assert.equal(next.entries.length, 1);
+  assert.notEqual(next.entries[0].id, night.entries[0].id);
+  assert.equal(readMusic(next.save).ledger.length, 2);
+});
+
+test('promotion spends the wallet on one track and only that track gets the push', () => {
+  const first = recordSession(baseSave());
+  const signed = signFrom(first.save);
+  const second = recordSession(signed, { day: 4, optionId: 'northside-session' });
+  const [one, two] = readMusic(second.save).tracks;
+  let save = releaseTrack(second.save, { trackId: one.id, channel: 'independent', day: 4 }).save;
+  save = releaseTrack(save, { trackId: two.id, channel: 'northside', day: 4 }).save;
+
+  const cashBefore = save.profile.cash;
+  const followingBefore = readVenueState(save, 'studio-808').following;
+  const promoted = promoteTrack(save, { trackId: two.id, day: 5, at: 7000 });
+  assert.equal(promoted.ok, true, promoted.reason);
+  assert.equal(promoted.save.profile.cash, cashBefore - PROMO_COST);
+  assert.equal(readVenueState(promoted.save, 'studio-808').following, followingBefore + PROMO_FOLLOWING);
+  assert.equal(readMusic(promoted.save).tracks.find((track) => track.id === one.id).promo, null);
+  assert.equal(readMusic(promoted.save).tracks.find((track) => track.id === two.id).promo.spend, PROMO_COST);
+
+  // Compare at the same audience, so the difference is the push and nothing else:
+  // the promoted master earns more, and the other master's own maths is unchanged.
+  const promotedTwo = readMusic(promoted.save).tracks.find((track) => track.id === two.id);
+  const unpromotedTwo = readMusic(save).tracks.find((track) => track.id === two.id);
+  const gross = (track) => dailyGross(track, { day: 6, following: followingBefore });
+  assert.ok(gross(promotedTwo) > gross(unpromotedTwo));
+  assert.equal(promotedTwo.promo.multiplier, 1.35);
+  assert.equal(
+    dailyGross(readMusic(promoted.save).tracks[0], { day: 6, following: followingBefore }),
+    dailyGross(readMusic(save).tracks[0], { day: 6, following: followingBefore }),
+    'the other master is the same record either way',
+  );
+
+  // The push cannot be bought twice for the same track.
+  assert.equal(promoteTrack(promoted.save, { trackId: two.id, day: 6 }).ok, false);
+});
+
+test('a legacy deal.royalty field is data, never an entitlement', () => {
+  const recorded = recordSession(baseSave());
+  const legacy = {
+    ...recorded.save,
+    world: {
+      ...recorded.save.world,
+      label: {
+        status: 'signed',
+        deal: { advance: 750, signedDay: 2, signedAt: 1, royalty: 99 },
+        history: [],
+      },
+    },
+  };
+  // No terms block, no release: the old field pays nothing on its own.
+  assert.equal(readLabelDeal(legacy).terms.royaltyPct, 45);
+  assert.equal(settleReleaseDay(legacy, { day: 5 }).paid, 0);
+  assert.equal(settleReleaseDay(legacy, { day: 6 }).paid, 0);
+  assert.equal(readMusic(legacy).ledger.length, 0);
+
+  // A signed deal with no master at all is just a signed deal.
+  const empty = { ...baseSave(), world: { ...baseSave().world, label: legacy.world.label } };
+  assert.equal(settleReleaseDay(empty, { day: 9 }).paid, 0);
+
+  // Releasing under the standard terms uses 45, not the legacy 99.
+  const track = readMusic(legacy).tracks[0];
+  const released = releaseTrack(legacy, { trackId: track.id, channel: 'northside', day: 6 });
+  assert.equal(released.ok, true, released.reason);
+  assert.equal(released.rate, 45);
+  const paid = settleReleaseDay(released.save, { day: 7 });
+  assert.equal(paid.entries[0].rate, 45);
+  assert.equal(paid.entries[0].payout, Math.round(paid.entries[0].gross * 0.45));
+});
+
+test('the room, the desk and the career still settle as before', () => {
+  const start = baseSave();
+  const booked = bookStudioRoom(start, { optionId: STUDIO_BOOKING_OPTIONS[1].id, day: 3, hour: 22 });
+  assert.equal(booked.ok, true);
+  assert.equal(booked.save.profile.cash, start.profile.cash - STUDIO_BOOKING_OPTIONS[1].cost);
+  assert.equal(booked.save.world.career.xp, start.world.career.xp + STUDIO_BOOKING_OPTIONS[1].careerXp);
+  const table = payVenueActivity('studio-808', readVenueState(booked.save, 'studio-808'), 3, 23);
+  assert.ok(table);
+  const settled = applyBookedRate(table, { day: 3, hour: 23, take: cleanTake });
+  assert.ok(settled.bookedRate.cash > 0);
+  assert.equal(settled.state.booking.status, 'played');
+  // The slot is closed by the settlement itself, so the persisted room cannot pay twice.
+  const replayed = applyBookedRate({ ...table, state: settled.state }, { day: 3, hour: 23, take: cleanTake });
+  assert.equal(replayed.bookedRate, undefined);
+});

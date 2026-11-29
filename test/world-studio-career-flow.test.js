@@ -21,11 +21,13 @@ import {
   LABEL_CAREER_XP,
   LABEL_FOLLOWING,
   labelPrompt,
+  northsideSession,
   passLabelDeal,
   readLabelDeal,
   signLabelDeal,
   unlockLabelOffer,
 } from '../src/world/label-deal.js';
+import { addSessionTrack, readMusic, releaseTrack, settleReleaseDay } from '../src/world/releases.js';
 import { createCareerSave, validateSave } from '../src/world/save.js';
 import { readVenueState } from '../src/world/venues.js';
 import { levelForXp } from '../src/world/avatar-config.js';
@@ -66,6 +68,22 @@ function commitVenuePayout(save, { venueId, state, cash = 0, reputation = 0, xp 
     progress: { ...save.progress, level: levelForXp(nextXp).level, xp: nextXp },
     modified: Date.now(),
   };
+}
+
+/** Book, cut and record one session the way `commitVenueOutcome` settles it. */
+function settleSession(save, { day, hour, take }) {
+  const table = payVenueActivity('studio-808', readVenueState(save, 'studio-808'), day, hour);
+  assert.ok(table, 'the venue table should pay the session');
+  const settled = applyBookedRate(table, { day, hour, take });
+  const next = commitVenuePayout(save, {
+    venueId: 'studio-808',
+    state: settled.state,
+    cash: settled.cash,
+    reputation: settled.reputation,
+    xp: settled.xp,
+  });
+  const recorded = addSessionTrack(next, { result: settled, day, hour });
+  return { save: recorded.save, track: recorded.track, settled };
 }
 
 const cleanTake = scoreTake({
@@ -140,6 +158,57 @@ test('book, cut, settle, unlock Northside and sign — each step once', () => {
   assert.equal(unlockLabelOffer(reloaded, { take: cleanTake, day: 4, hour: 22 }).ok, false);
   assert.equal(readStudioBooking(reloaded, { day: 3 }).played, true);
   assert.equal(labelPrompt(reloaded).action, 'signed');
+});
+
+test('the signed deal buys a second master, and its 45% pays once a night', () => {
+  // 1. One clean session — the first master.
+  let save = newSave();
+  save = bookStudioRoom(save, { optionId: 'studio-two-hours', day: 3, hour: 22, at: 1000 }).save;
+  const first = settleSession(save, { day: 3, hour: 23, take: cleanTake });
+  save = first.save;
+  assert.equal(readMusic(save).tracks.length, 1);
+
+  // 2. Sign: the first master stays the player's, and the deal owes one room.
+  save = signLabelDeal(unlockLabelOffer(save, { take: cleanTake, day: 3, hour: 23 }).save, { at: 2000 }).save;
+  assert.equal(readMusic(save).tracks[0].master, 'player');
+  assert.equal(readMusic(save).tracks[0].status, 'unreleased');
+  assert.equal(northsideSession(save).available, true);
+
+  // 3. The covered session is free and produces the second master.
+  const cashBeforeRoom = save.profile.cash;
+  const covered = bookStudioRoom(save, { optionId: 'northside-session', day: 4, hour: 22 });
+  assert.equal(covered.ok, true, covered.reason);
+  assert.equal(covered.save.profile.cash, cashBeforeRoom);
+  const second = settleSession(covered.save, { day: 4, hour: 23, take: cleanTake });
+  save = second.save;
+  const tracks = readMusic(save).tracks;
+  assert.equal(tracks.length, 2);
+  assert.notEqual(tracks[0].id, tracks[1].id);
+
+  // 4. Northside takes the new master at 45%, once.
+  const released = releaseTrack(save, { trackId: tracks[1].id, channel: 'northside', day: 4, hour: 23 });
+  assert.equal(released.ok, true, released.reason);
+  assert.equal(released.rate, 45);
+  save = released.save;
+  assert.equal(releaseTrack(save, { trackId: tracks[1].id, channel: 'northside', day: 5 }).ok, false);
+
+  // 5. Night five pays the royalty through the wallet; the unreleased master earns nothing.
+  const cashBefore = save.profile.cash;
+  const night = settleReleaseDay(save, { day: 5 });
+  assert.equal(night.entries.length, 1);
+  assert.equal(night.entries[0].trackId, tracks[1].id);
+  assert.equal(night.save.profile.cash, cashBefore + night.paid);
+  assert.equal(readMusic(night.save).tracks[0].revenue.paid, 0);
+  save = night.save;
+  assert.equal(validateSave(save).ok, true);
+
+  // 6. A reload cannot pay night five twice, but night six still pays.
+  const reloaded = JSON.parse(JSON.stringify(save));
+  assert.equal(settleReleaseDay(reloaded, { day: 5 }).paid, 0);
+  assert.equal(readMusic(reloaded).ledger.length, 1);
+  const sixth = settleReleaseDay(reloaded, { day: 6 });
+  assert.ok(sixth.paid > 0);
+  assert.equal(readMusic(sixth.save).ledger.length, 2);
 });
 
 test('a session with no take earns no booked rate, and passing stays passed', () => {
