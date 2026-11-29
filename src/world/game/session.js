@@ -42,6 +42,18 @@ import {
 import { mountStudioTake } from './studio-take-ui.js';
 import { qualifiesForLabel, scoreTake } from '../studio-recording.js';
 import { NORTHSIDE_LABEL, labelPrompt, passLabelDeal, readLabelDeal, signLabelDeal, unlockLabelOffer } from '../label-deal.js';
+import {
+  SECOND_SINGLE,
+  SECOND_SINGLE_COMPLETE_LINE,
+  SECOND_SINGLE_TITLES,
+  advanceSecondSingle,
+  nameSecondSingleTrack,
+  readSecondSingle,
+  secondSingleExpects,
+  secondSingleReferenceMaster,
+  secondSingleRun,
+  secondSingleStatus,
+} from '../second-single.js';
 import { addSessionTrack, promoteTrack, readMusic, recordBoard, releaseDesk, releaseTrack } from '../releases.js';
 import { chainForQuality } from './asset-loader.js';
 import { STAGING_ASSET, STAGING_BLOCK, mountStagingAsset, placementFromPlayer } from './asset-staging.js';
@@ -1184,6 +1196,15 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       hud.showSubtitle(arrival.offer.npcName, arrival.line, 6.4);
       hud.showToast(`${arrival.offer.venueName} · ${arrival.offer.role} · night ${arrival.offer.day}`, 5);
     }
+    // The second single starts in the room it is about: walking in is the
+    // travel objective, and a session already on the sheet closes the booking
+    // one as well, so the brief cannot stall on an earlier visit.
+    if (venueId === STUDIO_BOOKING_VENUE) {
+      noteSecondSingle('enter-studio');
+      if (studioBookingPrompt(save, { day: cityDay, hour: cityHour }).action === 'booked') {
+        noteSecondSingle('room-booked');
+      }
+    }
   }
 
   function leaveVenue() {
@@ -1269,6 +1290,25 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
           }) || recorded.save;
         hud.setSave(save);
         hud.showToast(`Master cut · “${recorded.track.title}” · the release desk is at Northside`, 5);
+        // Imani's brief is judged on the scored take, after the master exists:
+        // the direction, the difference from the last record, and the quality.
+        if (secondSingleExpects(save, 'take-cut')) {
+          const stepped = noteSecondSingle('take-cut', {
+            take: result.bookedRate.take,
+            // The previous released record is what the brief must not repeat;
+            // a rough take from last night is not a direction to differ from.
+            previous: secondSingleReferenceMaster(save, recorded.track.id),
+            trackId: recorded.track.id,
+          });
+          if (stepped?.ok) {
+            const trackId = recorded.track.id;
+            // The name is the last objective, so the console asks for it once
+            // the room stops ringing — never while the take is still settling.
+            setTimeout(() => {
+              void runSecondSingleNaming(trackId);
+            }, 900);
+          }
+        }
       }
     }
     // A clean take is what earns the label meeting. The offer is written once,
@@ -1320,6 +1360,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     if (sheet.action === 'booked') {
       hud.showToast(`Room booked · ${sheet.read.booking.label}`, 3.6);
       hud.showSubtitle('Maya', 'Your name is on the sheet. Cut the take and the desk pays the booked rate.', 3.8);
+      noteSecondSingle('room-booked');
       return;
     }
     if (sheet.action === 'short') {
@@ -1359,6 +1400,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     hud.showToast(`Booked · ${booked.label} · +$${booked.bonus.cash} on the take`, 4.6);
     hud.showSubtitle('Maya', booked.line, 4.6);
     audio.success();
+    noteSecondSingle('room-booked');
     syncPhone();
   }
 
@@ -1956,6 +1998,91 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   }
 
   /** Rebuild everything the phone renders from the live save and session. */
+  /**
+   * Advance Imani's second single when the objective it waits on happens. The
+   * save is persisted through the same music callback the ledger uses, so a
+   * reload can never lose a finished objective; nothing is paid here.
+   */
+  function noteSecondSingle(event, extra = {}) {
+    if (!secondSingleExpects(save, event)) return null;
+    const result = advanceSecondSingle(save, event, { ...extra, day: cityDay });
+    if (!result.ok) {
+      if (result.reason) hud.showToast(result.reason, 4);
+      return result;
+    }
+    save = callbacks.onMusic?.({ save: result.save }) || result.save;
+    hud.setSave(save);
+    hud.setMission(SECOND_SINGLE, secondSingleRun(save));
+    hud.showToast(result.complete ? 'Second Door · the brief is finished' : `Objective: ${result.stepLabel}`, 4);
+    audio.blip?.(740, 0.09, 'triangle', 0.1);
+    syncPhone();
+    return result;
+  }
+
+  /** Ask for the new master's name, then close the mission and pay it once. */
+  async function runSecondSingleNaming(trackId) {
+    if (hud.dialogueOpen || !secondSingleExpects(save, 'master-named')) return;
+    const activeRun = run;
+    const activeScene = currentSceneId;
+    const percent = readSecondSingle(save).takePercent;
+    const choice = await hud.playDialogue({
+      lines: [
+        {
+          speakerId: NORTHSIDE_LABEL.contactId,
+          line: `${percent ? `${percent}%, ` : ''}room tempo, dry, and nothing like the last one. That is a single. What are you calling it?`,
+        },
+      ],
+      branch: {
+        id: 'second-single-title',
+        prompt: 'Second Door · name the master',
+        options: SECOND_SINGLE_TITLES.map((entry) => ({
+          id: entry.id,
+          label: entry.title,
+          response: `“${entry.title}.”`,
+        })),
+      },
+      speakerFor: speakerName,
+    });
+    if (!stillLive(activeRun, activeScene) || !secondSingleExpects(save, 'master-named')) return;
+    // A dismissed sheet still names the record: the room's own name for it.
+    const picked = SECOND_SINGLE_TITLES.find((entry) => entry.id === choice) || SECOND_SINGLE_TITLES[0];
+    const named = nameSecondSingleTrack(save, { trackId, title: picked.title });
+    if (!named.ok) {
+      hud.showToast(named.reason, 3.8);
+      return;
+    }
+    save =
+      callbacks.onSecondSingleComplete?.({ save: named.save, trackId, title: named.title }) || named.save;
+    hud.setSave(save);
+    hud.setMission(SECOND_SINGLE, secondSingleRun(save));
+    hud.showToast(`Second Door · “${named.title}” is in Records`, 5.2);
+    hud.showSubtitle('Imani Rowe', SECOND_SINGLE_COMPLETE_LINE, 7);
+    audio.success();
+    syncPhone();
+  }
+
+  function withThreadSenders(contacts, phone) {
+    const known = new Set(contacts.map((contact) => contact.id));
+    const extra = [...new Set((phone?.threads || []).map((thread) => thread.contactId))]
+      .filter((id) => id && !known.has(id))
+      .map((id) => {
+        const character = characterById(id);
+        if (!character) return null;
+        return {
+          id,
+          name: character.name,
+          role: id === NORTHSIDE_LABEL.contactId ? 'Northside Label & Management · A&R' : character.role || 'Contact',
+          bio: character.bio || '',
+          number: id === NORTHSIDE_LABEL.contactId ? 'Northside · Studio Row' : '',
+          venueId: null,
+          hint: character.voice || '',
+          relationship: null,
+        };
+      })
+      .filter(Boolean);
+    return [...contacts, ...extra];
+  }
+
   function syncPhone() {
     if (!save || destroyed) return;
     // The board refreshes with the city day. Keeping the refresh in the save
@@ -1983,6 +2110,10 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     const phone = readPhone(save);
     const messages = phone.threads.reduce((sum, thread) => sum + (thread.unread || 0), 0);
     const alerts = phone.alerts.filter((alert) => !alert.read).length;
+    // Imani's second single is a career mission, not a story run: it borrows
+    // the phone's active-mission block so the objective stays visible there.
+    const second = run ? null : secondSingleRun(save);
+    if (second && readSecondSingle(save).status === 'active') hud.setMission(SECOND_SINGLE, second);
     const active = run
       ? {
           title: mission?.title || 'Mission',
@@ -1990,13 +2121,23 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
           steps: (run.steps || []).map((step) => ({ label: step.label })),
           stepIndex: run.stepIndex,
         }
-      : null;
+      : second
+        ? {
+            title: SECOND_SINGLE.title,
+            detail: `${second.stepIndex + 1}/${second.steps.length} · ${second.steps[second.stepIndex]?.label || 'Complete'}`,
+            steps: second.steps.map((step) => ({ label: step.label })),
+            stepIndex: second.stepIndex,
+          }
+        : null;
     const view = { ...save, world: { ...save.world, hour: cityHour, day: cityDay } };
     hud.setPhoneData({
       hour: cityHour,
       day: cityDay,
       phone,
-      contacts: contactRecords(save),
+      // A label writes before it is in the phone book. Any thread whose sender
+      // is not a saved contact still resolves to a name, so Northside's first
+      // note never shows up as “Contact”.
+      contacts: withThreadSenders(contactRecords(save), phone),
       quickReplies: QUICK_REPLIES,
       jobs: {
         shifts: venueJobs(view, cityHour),
@@ -3426,6 +3567,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     if (mode === 'foot' && !step && !nearestNpc(3.4)) {
       const desk = studioBookingDesk();
       if (desk && distance(player, desk) <= desk.radius) {
+        // The studio's desk is on the pavement: reaching it is reaching the
+        // room for Imani's brief, and booking the session is the next step.
+        noteSecondSingle('enter-studio');
         const sheet = studioBookingPrompt(save, { day: cityDay, hour: cityHour });
         setPrompt(sheet.label);
         if (interactPressed) openStudioBooking();
@@ -4507,7 +4651,21 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         take: { grade: take.grade, percent: take.percent, beatLabel: take.beatLabel, mixLabel: take.mixLabel },
         music: readMusic(save),
         cash: save.profile?.cash,
+        second: secondSingleStatus(save),
       };
+    },
+    /** QA/phone summary of Imani's second single, with an optional step nudge. */
+    debugSecondSingle({ event = null } = {}) {
+      if (event) {
+        const result = noteSecondSingle(event);
+        return {
+          ...secondSingleStatus(save),
+          ok: !!result?.ok,
+          reason: result?.reason || null,
+          complete: !!result?.complete,
+        };
+      }
+      return secondSingleStatus(save);
     },
     /** QA hook: release the newest master through the desk without the dialogue. */
     debugRelease({ trackId = null, channel = 'northside' } = {}) {

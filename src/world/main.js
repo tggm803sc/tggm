@@ -24,6 +24,7 @@ import {
 import { VENUES, venueById } from './venues.js';
 import { checkFollowUp, settleReleaseDay } from './releases.js';
 import { NORTHSIDE_LABEL } from './label-deal.js';
+import { SECOND_SINGLE, SECOND_SINGLE_ID, advanceSecondSingle, startSecondSingle } from './second-single.js';
 import { applyDecision } from './day4-missions.js';
 import { applyCareerWork, applySideWork, careerWork, switchCareer } from './careers.js';
 import { applyCareerActivity } from './career-loops.js';
@@ -434,6 +435,32 @@ function startGame(missionId, options = {}) {
         hud.refreshPhone();
         return RUNTIME.save;
       },
+      onSecondSingleComplete: ({ save: next, title } = {}) => {
+        // The last objective is paid through the same career reward path as a
+        // story mission: once, idempotently, and in the existing wallet.
+        if (!next) return RUNTIME.save;
+        const applied = applyMissionResult(next, {
+          missionId: SECOND_SINGLE_ID,
+          rewards: SECOND_SINGLE.rewards,
+        });
+        if (!applied.ok) {
+          RUNTIME.save = next;
+          persistSave();
+          hud.setSave(RUNTIME.save);
+          return RUNTIME.save;
+        }
+        const gained = applied.duplicate ? { cash: 0, reputation: 0, xp: 0 } : applied.granted;
+        RUNTIME.save = pushAlert(applied.save, {
+          kind: 'venue',
+          title: applied.duplicate ? 'Second Door · already paid' : 'Second Door · mission complete',
+          body: `“${title || 'Second Door'}” is in Records · +$${gained.cash} · +${gained.reputation} rep · +${gained.xp} XP`,
+          section: 'jobs',
+        });
+        persistSave();
+        hud.setSave(RUNTIME.save);
+        hud.refreshPhone();
+        return RUNTIME.save;
+      },
       onMusic: ({ save: next, title, body, section = 'jobs' } = {}) => {
         // The portfolio, the release desk and the release itself all produce a
         // whole save; the host only records it, tells the phone and persists.
@@ -445,6 +472,14 @@ function startGame(missionId, options = {}) {
         return RUNTIME.save;
       },
       onReleaseDay: ({ day }) => {
+        // Imani's second brief follows the first record that actually earned:
+        // the mission is armed once, from the settlement, and its own note is
+        // the introduction. Nothing is paid until the take exists.
+        const second = startSecondSingle(RUNTIME.save, { day });
+        if (second.ok) {
+          RUNTIME.save = receiveMessage(second.save, NORTHSIDE_LABEL.contactId, second.line);
+          hud.showToast('Imani · a second single is waiting in Messages', 5.4);
+        }
         // The game-day royalty settlement: every released master pays its
         // agreement once, and the ledger is what makes a reload a no-op.
         const result = settleReleaseDay(RUNTIME.save, { day });
@@ -634,6 +669,15 @@ function startGame(missionId, options = {}) {
           if (result.line) hud.showToast(`Call · ${result.line}`, 4);
         } else if (action === 'readThread') {
           next = markThreadRead(save, payload.contactId);
+          // The brief's first objective is the phone: reading Imani's note is
+          // the decision to take the record on. No other thread counts.
+          if (payload.contactId === NORTHSIDE_LABEL.contactId) {
+            const stepped = advanceSecondSingle(next, 'message-read');
+            if (stepped.ok) {
+              next = stepped.save;
+              hud.showToast(`Objective: ${stepped.stepLabel}`, 3.6);
+            }
+          }
         } else if (action === 'readAlerts') {
           next = markAlertsRead(save);
         } else if (action === 'readAlert') {

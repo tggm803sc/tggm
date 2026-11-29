@@ -5358,3 +5358,23 @@ body[data-world-display="tv"] .w-hud {
   .w-take-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .w-take-heading { font-size: 19px; }
 }
+
+/* A phone-sized screen has no keyboard: the asset inspector would sit on top of
+   the phone sheet and the dialogue options it cannot inspect. */
+@media (max-width: 520px) {
+  .w-studio-chip {
+    display: none;
+  }
+}
+
+/* Four totals in one wrapped row leave the last pill orphaned on a phone. */
+@media (max-width: 420px) {
+  .w-records .w-booking-pills {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .w-records .w-booking-pill {
+    text-align: center;
+  }
+}

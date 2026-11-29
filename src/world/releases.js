@@ -121,6 +121,10 @@ export function addSessionTrack(save, { result, day = null, hour = null, at = Da
     id: `master-${String(count).padStart(3, '0')}`,
     sessionId,
     title: trackTitle(count - 1),
+    // The direction is kept as ids as well as labels: a later brief can ask for
+    // a record that does not repeat this one without parsing display text.
+    beatId: take.beatId || null,
+    mixId: take.mixId || null,
     beatLabel: take.beatLabel,
     mixLabel: take.mixLabel,
     grade: take.grade,
