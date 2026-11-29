@@ -55,7 +55,17 @@ import {
   secondSingleRun,
   secondSingleStatus,
 } from '../second-single.js';
-import { addSessionTrack, promoteTrack, readMusic, recordBoard, releaseDesk, releaseTrack } from '../releases.js';
+import { addSessionTrack, readMusic, recordBoard, releaseDesk, releaseTrack } from '../releases.js';
+import {
+  PRESS_CAMPAIGNS,
+  PRESS_HOUSE,
+  promotionPrompt,
+  promotionSummary,
+  promotionTracks,
+  runningCampaign,
+  selectPromotionTrack,
+  startCampaign,
+} from '../press-house.js';
 import { chainForQuality } from './asset-loader.js';
 import { STAGING_ASSET, STAGING_BLOCK, mountStagingAsset, placementFromPlayer } from './asset-staging.js';
 import { ASSET_HISTORY_KEY, ROLLED_BACK, createAssetHistory } from './asset-history.js';
@@ -159,6 +169,7 @@ function sceneForMission(missionId) {
 
 function speakerName(id) {
   if (!id) return 'You';
+  if (id === PRESS_HOUSE.id) return PRESS_HOUSE.name;
   return characterById(id)?.name || VENUES.find((venue) => venue.npc?.id === id)?.npc?.name || 'Unknown';
 }
 
@@ -1502,9 +1513,130 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   }
 
   /**
+   * PRESS HOUSE. Walk up, pick a released master, buy one campaign. The store
+   * keeps the campaign and the city nights resolve it; this only spends the
+   * money and starts the clock.
+   */
+  async function openPressHouse() {
+    if (hud.dialogueOpen) return;
+    const activeRun = run;
+    const activeScene = currentSceneId;
+    const desk = promotionPrompt(save, { day: cityDay });
+    if (desk.action === 'empty') {
+      await hud.playDialogue({
+        lines: [
+          {
+            speakerId: PRESS_HOUSE.id,
+            line: 'Nothing on the shelf, nothing to push. Put a record out through Northside or yourself — then we can work it.',
+          },
+        ],
+        speakerFor: speakerName,
+      });
+      return;
+    }
+    if (desk.action === 'running') {
+      const campaign = desk.running;
+      const last = campaign.days.at(-1) || null;
+      await hud.playDialogue({
+        lines: [
+          {
+            speakerId: PRESS_HOUSE.id,
+            line: `“${campaign.title}” is out on ${campaign.name.toLowerCase()} — $${campaign.cost}, ${campaign.nights} nights.`,
+          },
+          {
+            speakerId: PRESS_HOUSE.id,
+            line: last
+              ? `${campaign.followers} followers so far, ${campaign.audience} people reached. Last night: ${last.followers} followers, ${last.audience} ears.`
+              : `The first numbers land at midnight. ${campaign.followers} followers so far.`,
+          },
+        ],
+        speakerFor: speakerName,
+      });
+      return;
+    }
+    const tracks = promotionTracks(save).slice(0, 4);
+    const trackChoice = await hud.playDialogue({
+      lines: [
+        {
+          speakerId: PRESS_HOUSE.id,
+          line: 'PRESS HOUSE. The coffee is free, the campaign is not. Which record are we working?',
+        },
+        { speakerId: null, line: 'Only a released master can be pushed. The folder stays yours either way.' },
+      ],
+      branch: {
+        id: 'press-house-track',
+        prompt: 'PRESS HOUSE · released masters',
+        options: [
+          ...tracks.map((track) => ({
+            id: `track:${track.id}`,
+            label: `${track.title} · ${track.gradeLabel}, ${track.percent}% · audience ${track.audience}`,
+            response: `“${track.title}” it is.`,
+          })),
+          // Looking is free: a player who only wanted to see the shelf can leave.
+          { id: 'leave', label: 'Step away · work nothing tonight', response: 'The folder stays yours.' },
+        ],
+      },
+      speakerFor: speakerName,
+    });
+    if (!stillLive(activeRun, activeScene) || !trackChoice || trackChoice === 'leave') return;
+    const trackId = String(trackChoice).replace('track:', '');
+    const selected = selectPromotionTrack(save, { trackId });
+    if (!selected.ok) {
+      hud.showToast(selected.reason, 3.8);
+      return;
+    }
+    // The pick is saved before the money is: walking away still remembers it.
+    save = callbacks.onPromotion?.({ save: selected.save }) || selected.save;
+    hud.setSave(save);
+    const track = selected.track;
+    const campaignChoice = await hud.playDialogue({
+      lines: [
+        {
+          speakerId: PRESS_HOUSE.id,
+          line: `“${track.title}” — ${track.percent}% take. A stronger record travels further on the same money.`,
+        },
+        {
+          speakerId: null,
+          line: `Cash on hand: $${save.profile?.cash || 0}. Campaigns start tonight and settle at midnight, one night at a time.`,
+        },
+      ],
+      branch: {
+        id: 'press-house-campaign',
+        prompt: 'PRESS HOUSE · choose the campaign',
+        options: [
+          ...PRESS_CAMPAIGNS.map((campaign) => ({
+            id: `campaign:${campaign.id}`,
+            label: `${campaign.name} · $${campaign.cost} · ${campaign.days} nights · ${campaign.risk}`,
+            response: campaign.line,
+          })),
+          // The selection is already saved; declining costs nothing and keeps it.
+          { id: 'leave', label: 'Not tonight · no campaign', response: 'No campaign. The record stays as it is.' },
+        ],
+      },
+      speakerFor: speakerName,
+    });
+    if (!stillLive(activeRun, activeScene) || !campaignChoice || campaignChoice === 'leave') return;
+    const campaignId = String(campaignChoice).replace('campaign:', '');
+    const started = startCampaign(save, { trackId, campaignId, day: cityDay });
+    if (!started.ok) {
+      hud.showToast(started.reason, 4);
+      return;
+    }
+    save = callbacks.onPromotion?.({ save: started.save, campaign: started.campaign, line: started.line }) || started.save;
+    hud.setSave(save);
+    hud.showToast(
+      `Campaign bought · ${started.template.name} · $${started.template.cost} · ${started.template.days} nights`,
+      5,
+    );
+    hud.showSubtitle(PRESS_HOUSE.name, started.line, 5.4);
+    audio.success();
+    syncPhone();
+  }
+
+  /**
    * The release desk. One master, one decision, and the same wallet after:
    * keep it, release it yourself, or hand it to Northside for the deal's
-   * royalty. A released master can then buy one push behind it.
+   * royalty. Promotion lives at PRESS HOUSE, not on this desk.
    */
   async function openReleaseDesk() {
     if (hud.dialogueOpen) return;
@@ -1515,7 +1647,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       if (secondSingleExpects(save, 'master-named')) return;
     }
     const desk = releaseDesk(save);
-    if (!desk.track && !desk.promo) {
+    if (!desk.track) {
       hud.showToast('Every master in the folder is out. Cut another take at Studio 808.', 4);
       return;
     }
@@ -1556,13 +1688,6 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       }
       options.push({ id: 'independent', label: 'Release it independently · keep the master', response: 'Your name, your master, your room.' });
       options.push({ id: 'keep', label: 'Keep the master unreleased', response: 'It stays in the folder until you say otherwise.' });
-    } else if (desk.promo) {
-      lines.push({
-        speakerId: NORTHSIDE_LABEL.contactId,
-        line: `“${desk.promo.title}” is out. $${desk.promoCost} puts posters down Studio Row and a push behind that record — the room hears it, and the next nights pay better.`,
-      });
-      options.push({ id: 'promote', label: `Push “${desk.promo.title}” · $${desk.promoCost}`, response: 'Put it on the walls.' });
-      options.push({ id: 'keep', label: 'Not tonight', response: 'Then it moves on its own.' });
     }
     const choice = await hud.playDialogue({
       lines,
@@ -1570,27 +1695,6 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       speakerFor: speakerName,
     });
     if (!stillLive(activeRun, activeScene) || !choice || choice === 'keep') return;
-
-    if (choice === 'promote') {
-      const promoted = promoteTrack(save, { trackId: desk.promo.id, day: cityDay });
-      if (!promoted.ok) {
-        hud.showToast(promoted.reason, 3.8);
-        return;
-      }
-      save =
-        callbacks.onMusic?.({
-          save: promoted.save,
-          title: `Push · ${promoted.track.title}`,
-          body: promoted.line,
-          section: 'jobs',
-        }) || promoted.save;
-      hud.setSave(save);
-      hud.showToast(`Push bought · $${promoted.promo.spend} · +${promoted.following} followers on Studio 808`, 4.6);
-      hud.showSubtitle(characterById(NORTHSIDE_LABEL.contactId)?.name || 'Northside', promoted.line, 5);
-      audio.success();
-      syncPhone();
-      return;
-    }
 
     const released = releaseTrack(save, { trackId: desk.track.id, channel: choice, day: cityDay, hour: cityHour });
     if (!released.ok) {
@@ -3600,6 +3704,14 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         if (interactPressed) openLabelMeeting();
         return;
       }
+      // PRESS HOUSE is the shopfront between the label office and Vinyl & Tape.
+      const press = PRESS_HOUSE.point;
+      if (distance(player, press) <= press.radius) {
+        const promo = promotionPrompt(save, { day: cityDay });
+        setPrompt(promo.label);
+        if (interactPressed) openPressHouse();
+        return;
+      }
     }
     // A venue door is usable in free roam and between objectives, but never
     // overrides a character standing in front of the player: Zara holds the
@@ -4697,17 +4809,20 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       syncPhone();
       return { ok: true, track: released.track, rate: released.rate, master: released.master, music: readMusic(save) };
     },
-    /** QA hook: buy the one push behind the newest released master. */
-    debugPromote({ trackId = null } = {}) {
-      const desk = releaseDesk(save);
-      const target = trackId || desk.promo?.id;
-      if (!target) return { ok: false, reason: 'No released master waiting for a push.' };
-      const promoted = promoteTrack(save, { trackId: target, day: cityDay });
-      if (!promoted.ok) return { ok: false, reason: promoted.reason };
-      save = callbacks.onMusic?.({ save: promoted.save, title: `Push · ${promoted.track.title}`, body: promoted.line }) || promoted.save;
+    /** QA hook: read PRESS HOUSE's desk without walking there. */
+    debugPromotion() {
+      return { ...promotionSummary(save), prompt: promotionPrompt(save, { day: cityDay }), tracks: promotionTracks(save).map((track) => ({ id: track.id, title: track.title, percent: track.percent, audience: track.audience })) };
+    },
+    /** QA hook: buy a campaign through the real start path. */
+    debugStartCampaign({ trackId = null, campaignId = 'street-push' } = {}) {
+      const target = trackId || promotionTracks(save)[0]?.id;
+      if (!target) return { ok: false, reason: 'No released master to push.' };
+      const started = startCampaign(save, { trackId: target, campaignId, day: cityDay });
+      if (!started.ok) return { ok: false, reason: started.reason };
+      save = callbacks.onPromotion?.({ save: started.save, campaign: started.campaign, line: started.line }) || started.save;
       hud.setSave(save);
       syncPhone();
-      return { ok: true, promo: promoted.promo, following: promoted.following, music: readMusic(save), cash: save.profile?.cash };
+      return { ok: true, campaign: started.campaign, prompt: promotionPrompt(save, { day: cityDay }), music: readMusic(save), cash: save.profile?.cash };
     },
     /** QA hook: settle one named night through the real callback, no rollover. */
     debugSettleNight({ day = cityDay } = {}) {

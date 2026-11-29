@@ -32,9 +32,6 @@ const TRACK_TITLES = [
   'Eight Ball',
 ];
 
-export const PROMO_COST = 140;
-export const PROMO_REACH = 1.35;
-export const PROMO_FOLLOWING = 18;
 export const LEDGER_LIMIT = 60;
 
 /** A first record has to move this far before Northside writes a second offer. */
@@ -160,7 +157,7 @@ export function addSessionTrack(save, { result, day = null, hour = null, at = Da
   };
 }
 
-/** The newest unreleased master and the first released one still worth pushing. */
+/** The newest unreleased master waiting for a release decision. */
 export function releaseDesk(save) {
   const music = readMusic(save);
   const label = readLabelDeal(save);
@@ -170,8 +167,6 @@ export function releaseDesk(save) {
     followUp,
     rate: followUp?.rate ?? label.terms.royaltyPct,
     track: [...music.tracks].reverse().find((track) => track.status === 'unreleased') || null,
-    promo: music.tracks.filter((track) => track.status === 'released').find((track) => !track.promo) || null,
-    promoCost: PROMO_COST,
   };
 }
 
@@ -238,58 +233,6 @@ export function releaseTrack(save, { trackId, channel = 'northside', day = 1, ho
 }
 
 /**
- * Buy a push behind one released master. The spend is the existing wallet; the
- * result lives on that track and lifts the room's following, so the next days
- * of that track's revenue and the studio's audience both move.
- */
-export function promoteTrack(save, { trackId, day = 1, at = Date.now() } = {}) {
-  const music = readMusic(save);
-  const track = music.tracks.find((entry) => entry.id === trackId);
-  if (!track) return { ok: false, reason: 'That master is not in your portfolio.' };
-  if (track.status !== 'released') return { ok: false, reason: `“${track.title}” is not out yet.` };
-  if (track.promo) return { ok: false, reason: `“${track.title}” already has a push behind it.` };
-  const cash = Number(save?.profile?.cash) || 0;
-  if (cash < PROMO_COST) return { ok: false, reason: `A push costs $${PROMO_COST}. You have $${cash}.` };
-
-  const promo = { spend: PROMO_COST, day, multiplier: PROMO_REACH, following: PROMO_FOLLOWING, at };
-  const nextTrack = {
-    ...track,
-    promo,
-    history: [...track.history, { kind: 'promoted', day, spend: PROMO_COST, at }].slice(-8),
-  };
-  const state = readVenueState(save, STUDIO_BOOKING_VENUE);
-  const following = (state.following || 0) + PROMO_FOLLOWING;
-  let next = applyCareerRewards(
-    withMusic(
-      save,
-      {
-        tracks: music.tracks.map((entry) => (entry.id === track.id ? nextTrack : entry)),
-        history: [...music.history, { kind: 'promoted', trackId: track.id, title: track.title, day, at }].slice(-8),
-      },
-      at,
-    ),
-    { cash: -PROMO_COST, xp: 40, at },
-  );
-  next = {
-    ...next,
-    world: {
-      ...next.world,
-      venues: { ...(next.world?.venues || {}), [STUDIO_BOOKING_VENUE]: { ...state, following } },
-    },
-  };
-
-  return {
-    ok: true,
-    save: next,
-    track: nextTrack,
-    promo,
-    cash: -PROMO_COST,
-    following: PROMO_FOLLOWING,
-    line: `$${PROMO_COST} on “${track.title}”. The posters are up along Studio Row and the room is listening.`,
-  };
-}
-
-/**
  * A small deterministic day-to-day wave, so two tracks never move in lockstep
  * and a reload replays the same numbers instead of rerolling a payout.
  */
@@ -309,7 +252,10 @@ export function dailyGross(track, { day = 1, following = 0 } = {}) {
   if (Number(day) <= Number(track.release.day)) return 0;
   const quality = Math.max(1, Math.min(3, Number(track.quality) || 1));
   const reach = track.release.channel === 'northside' ? 1 : 0.58;
-  const promo = track.promo ? Number(track.promo.multiplier) || 1 : 1;
+  // A campaign buys reach for its own window. A legacy push (no `until`) is
+  // still honoured, so older saves keep the reach they paid for.
+  const promoActive = !!track.promo && (track.promo.until == null || Number(day) <= Number(track.promo.until));
+  const promo = promoActive ? Number(track.promo.multiplier) || 1 : 1;
   const base = 34 + quality * 16 + Math.min(160, Math.max(0, following)) * 0.28;
   const age = Math.max(0, Number(day) - Number(track.release.day));
   const taper = Math.max(0.5, 1 - age * 0.05);
@@ -329,6 +275,7 @@ export function recordBoard(save) {
       grade: track.grade,
       gradeLabel: track.gradeLabel,
       percent: track.percent,
+      audience: Math.max(0, Number(track.audience) || 0),
       beatLabel: track.beatLabel,
       mixLabel: track.mixLabel,
       recordedDay: track.recordedDay,
@@ -342,7 +289,9 @@ export function recordBoard(save) {
           : 'Unreleased · in the folder',
       rate: track.release?.rate ?? null,
       promoLabel: track.promo
-        ? `Push · $${track.promo.spend} · night ${track.promo.day} · ${track.promo.multiplier}x`
+        ? `Campaign · ${track.promo.name || 'push'} · ${track.promo.multiplier}x${
+            track.promo.until ? ` · through night ${track.promo.until}` : ''
+          }`
         : '',
       gross: track.revenue.gross,
       royalties: track.revenue.paid,

@@ -1141,6 +1141,9 @@ function renderRecords({ data }) {
             text: `Master: ${track.masterLabel} · recorded night ${track.recordedDay} · ${track.statusLabel}${track.rate ? ` · ${track.rate}%` : ''}`,
           }),
           track.promoLabel ? h('span', { class: 'w-phone-sub', text: track.promoLabel }) : null,
+          track.audience
+            ? h('span', { class: 'w-phone-sub', text: `Audience · ${track.audience.toLocaleString('en-US')} reached` })
+            : null,
           h('span', { class: 'w-phone-sub', text: track.royaltyLabel }),
         ),
         h('em', { text: track.status === 'released' ? money(track.royalties) : '—' }),

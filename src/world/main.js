@@ -24,6 +24,7 @@ import {
 import { VENUES, venueById } from './venues.js';
 import { checkFollowUp, settleReleaseDay } from './releases.js';
 import { NORTHSIDE_LABEL } from './label-deal.js';
+import { promotionReaction, resolvePromotionDay } from './press-house.js';
 import { SECOND_SINGLE, SECOND_SINGLE_ID, advanceSecondSingle, startSecondSingle } from './second-single.js';
 import { applyDecision } from './day4-missions.js';
 import { applyCareerWork, applySideWork, careerWork, switchCareer } from './careers.js';
@@ -456,6 +457,13 @@ function startGame(missionId, options = {}) {
           body: `“${title || 'Second Door'}” is in Records · +$${gained.cash} · +${gained.reputation} rep · +${gained.xp} XP`,
           section: 'jobs',
         });
+        // The next opportunity opens where the record does: PRESS HOUSE takes
+        // campaigns on Studio Row, and Imani says so in her own thread.
+        RUNTIME.save = receiveMessage(
+          RUNTIME.save,
+          NORTHSIDE_LABEL.contactId,
+          `PRESS HOUSE is on Studio Row, between the label office and Vinyl & Tape. They work campaigns by the night — take them “${title || 'the record'}” and let the city hear it.`,
+        );
         persistSave();
         hud.setSave(RUNTIME.save);
         hud.refreshPhone();
@@ -480,30 +488,63 @@ function startGame(missionId, options = {}) {
           RUNTIME.save = receiveMessage(second.save, NORTHSIDE_LABEL.contactId, second.line);
           hud.showToast('Imani · a second single is waiting in Messages', 5.4);
         }
+        // PRESS HOUSE campaigns advance on the same midnight clock that pays
+        // royalties, and each campaign night is written once.
+        const promotion = resolvePromotionDay(RUNTIME.save, { day });
+        if (promotion.changed) {
+          RUNTIME.save = promotion.save;
+          promotion.finished.forEach((campaign) => {
+            RUNTIME.save = receiveMessage(RUNTIME.save, NORTHSIDE_LABEL.contactId, promotionReaction(campaign));
+          });
+          if (promotion.finished.length) {
+            const gained = promotion.finished.reduce((sum, campaign) => sum + (campaign.results?.followers || 0), 0);
+            hud.showToast(`PRESS HOUSE · campaign finished · +${gained} followers`, 5.2);
+          } else if (promotion.entries.length) {
+            hud.showToast(`PRESS HOUSE · +${promotion.following} followers tonight`, 4.4);
+          }
+        }
         // The game-day royalty settlement: every released master pays its
         // agreement once, and the ledger is what makes a reload a no-op.
         const result = settleReleaseDay(RUNTIME.save, { day });
-        if (!result.entries.length) return RUNTIME.save;
-        RUNTIME.save = pushAlert(result.save, {
-          kind: 'venue',
-          title: `Royalties · night ${day}`,
-          body: `$${result.paid} from ${result.entries.length} record${result.entries.length === 1 ? '' : 's'} · settled once in the ledger.`,
-          section: 'jobs',
-        });
-        // How the record performed is what earns the second chance: the offer
-        // is written once, from the ledger that just paid.
-        const followUp = checkFollowUp(RUNTIME.save, { day });
-        if (followUp.ok) {
-          // The offer itself is a save; the note is written onto it, never onto
-          // the settlement that preceded it.
-          // The message carries its own alert; a second one would just repeat it.
-          RUNTIME.save = receiveMessage(followUp.save, NORTHSIDE_LABEL.contactId, followUp.line);
-          hud.showToast(`Northside wants a follow-up · ${followUp.followUp.rate}% and a covered room`, 5.2);
+        if (result.entries.length) {
+          RUNTIME.save = pushAlert(result.save, {
+            kind: 'venue',
+            title: `Royalties · night ${day}`,
+            body: `$${result.paid} from ${result.entries.length} record${result.entries.length === 1 ? '' : 's'} · settled once in the ledger.`,
+            section: 'jobs',
+          });
+          // How the record performed is what earns the second chance: the offer
+          // is written once, from the ledger that just paid.
+          const followUp = checkFollowUp(RUNTIME.save, { day });
+          if (followUp.ok) {
+            // The message carries its own alert; a second one would just repeat it.
+            RUNTIME.save = receiveMessage(followUp.save, NORTHSIDE_LABEL.contactId, followUp.line);
+            hud.showToast(`Northside wants a follow-up · ${followUp.followUp.rate}% and a covered room`, 5.2);
+          }
         }
         persistSave();
         hud.setSave(RUNTIME.save);
         hud.refreshPhone();
-        hud.showToast(`Royalties · +$${result.paid} from ${result.entries.length} record${result.entries.length === 1 ? '' : 's'}`, 4.6);
+        if (result.entries.length) {
+          hud.showToast(`Royalties · +$${result.paid} from ${result.entries.length} record${result.entries.length === 1 ? '' : 's'}`, 4.6);
+        }
+        return RUNTIME.save;
+      },
+      onPromotion: ({ save: next, campaign = null, line = '' } = {}) => {
+        // PRESS HOUSE writes the campaign or the remembered selection; the host
+        // persists it and tells the phone. The wallet was already debited.
+        if (!next) return RUNTIME.save;
+        RUNTIME.save = campaign
+          ? pushAlert(next, {
+              kind: 'venue',
+              title: `PRESS HOUSE · ${campaign.name}`,
+              body: `${line} $${campaign.cost} · ${campaign.nights} nights · “${campaign.title}”`,
+              section: 'jobs',
+            })
+          : next;
+        persistSave();
+        hud.setSave(RUNTIME.save);
+        hud.refreshPhone();
         return RUNTIME.save;
       },
       onCrownShow: ({ save: next, result }) => {

@@ -17,12 +17,8 @@ import { scoreTake } from '../src/world/studio-recording.js';
 import { labelPrompt, northsideSession, readLabelDeal, signLabelDeal, unlockLabelOffer } from '../src/world/label-deal.js';
 import {
   FOLLOWUP_RATE,
-  PROMO_COST,
-  PROMO_FOLLOWING,
   addSessionTrack,
   checkFollowUp,
-  dailyGross,
-  promoteTrack,
   readMusic,
   recordBoard,
   releaseDesk,
@@ -211,39 +207,6 @@ test('the 45% royalty settles once per city day and no reload pays it twice', ()
   assert.equal(readMusic(next.save).ledger.length, 2);
 });
 
-test('promotion spends the wallet on one track and only that track gets the push', () => {
-  const first = recordSession(baseSave());
-  const signed = signFrom(first.save);
-  const second = recordSession(signed, { day: 4, optionId: 'northside-session' });
-  const [one, two] = readMusic(second.save).tracks;
-  let save = releaseTrack(second.save, { trackId: one.id, channel: 'independent', day: 4 }).save;
-  save = releaseTrack(save, { trackId: two.id, channel: 'northside', day: 4 }).save;
-
-  const cashBefore = save.profile.cash;
-  const followingBefore = readVenueState(save, 'studio-808').following;
-  const promoted = promoteTrack(save, { trackId: two.id, day: 5, at: 7000 });
-  assert.equal(promoted.ok, true, promoted.reason);
-  assert.equal(promoted.save.profile.cash, cashBefore - PROMO_COST);
-  assert.equal(readVenueState(promoted.save, 'studio-808').following, followingBefore + PROMO_FOLLOWING);
-  assert.equal(readMusic(promoted.save).tracks.find((track) => track.id === one.id).promo, null);
-  assert.equal(readMusic(promoted.save).tracks.find((track) => track.id === two.id).promo.spend, PROMO_COST);
-
-  // Compare at the same audience, so the difference is the push and nothing else:
-  // the promoted master earns more, and the other master's own maths is unchanged.
-  const promotedTwo = readMusic(promoted.save).tracks.find((track) => track.id === two.id);
-  const unpromotedTwo = readMusic(save).tracks.find((track) => track.id === two.id);
-  const gross = (track) => dailyGross(track, { day: 6, following: followingBefore });
-  assert.ok(gross(promotedTwo) > gross(unpromotedTwo));
-  assert.equal(promotedTwo.promo.multiplier, 1.35);
-  assert.equal(
-    dailyGross(readMusic(promoted.save).tracks[0], { day: 6, following: followingBefore }),
-    dailyGross(readMusic(save).tracks[0], { day: 6, following: followingBefore }),
-    'the other master is the same record either way',
-  );
-
-  // The push cannot be bought twice for the same track.
-  assert.equal(promoteTrack(promoted.save, { trackId: two.id, day: 6 }).ok, false);
-});
 
 test('a legacy deal.royalty field is data, never an entitlement', () => {
   const recorded = recordSession(baseSave());
@@ -308,12 +271,11 @@ test('the Records board reads the portfolio, the push and the settled royalties'
   assert.match(out.royaltyLabel, /settled over 2 nights/);
   assert.ok(out.royalties > 0);
 
-  // The push is track-specific and shows up on that row only.
+  // PRESS HOUSE owns promotion now: a record carries no campaign label until
+  // a campaign has actually been bought and worked.
   save = settleReleaseDay(save, { day: 7 }).save;
-  const promoted = promoteTrack(save, { trackId: out.id, day: 7 });
-  const after = recordBoard(promoted.save);
-  assert.match(after.tracks[0].promoLabel, /\$140 · night 7/);
-  assert.equal(after.tracks[1].promoLabel, '', 'the unreleased master has no push');
+  assert.equal(recordBoard(save).tracks[0].promoLabel, '');
+  assert.equal(recordBoard(save).tracks[1].promoLabel, '', 'the unreleased master has no campaign');
 });
 
 test('a record that moves earns a follow-up: better rate, a covered room, once', () => {
