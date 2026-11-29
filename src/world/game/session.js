@@ -850,6 +850,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         chain,
         profile: engine.profile,
         reason: mounted.errors?.[0]?.id || 'rejected',
+        detail: mounted.errors?.[0]?.message || null,
       });
       return { mounted: false, assetId, errors: mounted.errors };
     }
@@ -863,6 +864,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       chain: mounted.chain,
       root: mounted.reference.scene.root,
       levels: mounted.levels.length,
+      selection: mounted.selection,
       result: rollback ? ROLLED_BACK : 'imported',
     });
     return stagingRecord(mounted);
@@ -4023,6 +4025,19 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         })),
         assets: handles.map((handle) => stagingRecord(handle)),
       };
+    },
+    /**
+     * QA hook: every staging container in the scene, found by walking it rather
+     * than by trusting the mount map. A failed mount must leave nothing here.
+     */
+    debugStagingScan() {
+      const found = [];
+      engine.scene?.traverse?.((node) => {
+        if (node.userData?.stagingKey) {
+          found.push({ name: node.name, key: node.userData.stagingKey, chain: node.userData.chain, selection: node.userData.selection });
+        }
+      });
+      return { found: found.length, keys: found };
     },
     /** QA hook: move a staging asset to a distance and read the selected LOD. */
     debugStagingDistance(meters, assetId = STAGING_ASSET) {

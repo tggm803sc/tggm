@@ -8,13 +8,19 @@
  *
  * Rules:
  *
- * 1. Idempotent: re-importing the same asset version with the same package
- *    digest and chain changes nothing.
- * 2. A different package digest for an already imported `assetId@version` is a
+ * 1. An import is facts about a delivery, and facts do not change. The first
+ *    successful mount of `assetId@version` writes that version's entry —
+ *    package digest, manifest digest, delivered chain, root, level count — and
+ *    nothing rewrites it afterwards. Mounting the same version on another chain
+ *    is a new *mount*, not a new delivery, so it moves `current` and leaves the
+ *    entry alone. A rollback likewise moves `current` rather than relabelling the
+ *    version it returns to.
+ * 2. Idempotent: the same version, digest, chain and result changes nothing.
+ * 3. A different package digest for an already imported `assetId@version` is a
  *    conflict and is refused — that would be silently replacing a delivery.
- * 3. `previous` is kept so a runtime rollback has something to go back to, and a
- *    rollback is recorded as such instead of pretending to be a fresh import.
- * 4. Every attempt is kept in a bounded `attempts` list, so a failure is visible
+ * 4. `previous` names the version the active mount replaced, so a rollback has
+ *    something to go back to and the swap is reversible.
+ * 5. Every attempt is kept in a bounded `attempts` list, so a failure is visible
  *    without polluting the versions a rollback may target.
  */
 import { defaultStorage } from '../save.js';
@@ -31,6 +37,27 @@ function emptyHistory() {
   return { format: ASSET_HISTORY_FORMAT, updatedAt: null, assets: {}, attempts: [] };
 }
 
+/**
+ * Slice 2 wrote the import facts directly on `current`/`previous` and let a later
+ * mount overwrite `chain` and `result`. Those documents are still in players'
+ * storage, so they are promoted rather than discarded: their facts become the
+ * frozen `import` record and the mount fields are kept as they were read.
+ */
+function normalizePointer(pointer) {
+  if (!pointer || typeof pointer !== 'object') return null;
+  if (pointer.import && typeof pointer.import === 'object') return pointer;
+  const { import: _ignored, ...facts } = pointer;
+  return {
+    version: facts.version,
+    selection: facts.selection || 'current',
+    chain: facts.chain ?? null,
+    qualityProfile: facts.qualityProfile ?? null,
+    result: facts.result || IMPORTED,
+    at: facts.at ?? null,
+    import: { ...facts },
+  };
+}
+
 function read(storage, key) {
   const raw = storage?.getItem(key);
   if (!raw) return emptyHistory();
@@ -43,12 +70,46 @@ function read(storage, key) {
   if (parsed?.format !== ASSET_HISTORY_FORMAT || typeof parsed.assets !== 'object' || parsed.assets === null) {
     return emptyHistory();
   }
-  return { ...emptyHistory(), ...parsed, attempts: Array.isArray(parsed.attempts) ? parsed.attempts : [] };
+  const assets = {};
+  for (const [assetId, record] of Object.entries(parsed.assets)) {
+    if (!record || typeof record !== 'object') continue;
+    assets[assetId] = {
+      current: normalizePointer(record.current),
+      previous: normalizePointer(record.previous),
+      versions: (Array.isArray(record.versions) ? record.versions : []).map((entry) => ({ ...entry })),
+    };
+  }
+  return { ...emptyHistory(), ...parsed, assets, attempts: Array.isArray(parsed.attempts) ? parsed.attempts : [] };
+}
+
+/** A mount with the frozen delivery facts attached, so one object answers both. */
+function pointerFor(facts, { selection, chain, profile, result, at }) {
+  return {
+    version: facts.version,
+    selection,
+    // How it was mounted now, which can differ from the chain it was delivered on.
+    chain: chain ?? facts.chain ?? null,
+    qualityProfile: profile ?? facts.qualityProfile ?? null,
+    result,
+    at,
+    import: { ...facts },
+  };
+}
+
+function sameMount(left, right) {
+  if (!left || !right) return false;
+  return (
+    left.version === right.version &&
+    left.selection === right.selection &&
+    left.chain === right.chain &&
+    left.qualityProfile === right.qualityProfile &&
+    left.result === right.result
+  );
 }
 
 /**
- * A history bound to one storage adapter. Pass `storage: memoryStorage()` in a
- * test; in the game the default is localStorage when it works.
+ * A history bound to one storage adapter. Pass `storage: memoryHistoryStorage()`
+ * in a test; in the game the default is localStorage when it works.
  */
 export function createAssetHistory({ storage = defaultStorage(), key = ASSET_HISTORY_KEY, now = () => new Date().toISOString() } = {}) {
   let state = read(storage, key);
@@ -63,7 +124,7 @@ export function createAssetHistory({ storage = defaultStorage(), key = ASSET_HIS
   }
 
   function asset(assetId) {
-    return state.assets[assetId] || { current: null, versions: [] };
+    return state.assets[assetId] || { current: null, previous: null, versions: [] };
   }
 
   function findVersion(assetId, version) {
@@ -71,11 +132,22 @@ export function createAssetHistory({ storage = defaultStorage(), key = ASSET_HIS
   }
 
   function pushAttempt(attempt) {
+    const [last] = state.attempts;
+    if (
+      last &&
+      last.assetId === attempt.assetId &&
+      last.version === attempt.version &&
+      last.chain === attempt.chain &&
+      last.result === attempt.result &&
+      last.reason === attempt.reason
+    ) {
+      return;
+    }
     state.attempts = [attempt, ...state.attempts].slice(0, ATTEMPT_LIMIT);
   }
 
-  /** The record shape every entry keeps, so a rollback can be verified. */
-  function entryFor({ assetId, version, packageSha256, manifestSha256, profile, chain, root, levels, result }) {
+  /** The frozen facts of one delivery. Written once, never rewritten. */
+  function factsFor({ assetId, version, packageSha256, manifestSha256, profile, chain, root, levels }) {
     return {
       assetId,
       version,
@@ -85,7 +157,7 @@ export function createAssetHistory({ storage = defaultStorage(), key = ASSET_HIS
       chain: chain ?? null,
       root: root ?? null,
       levels: Number.isFinite(levels) ? levels : null,
-      result,
+      result: IMPORTED,
       at: now(),
     };
   }
@@ -99,8 +171,8 @@ export function createAssetHistory({ storage = defaultStorage(), key = ASSET_HIS
       return Object.values(state.assets).map((record) => ({
         ...record,
         versions: record.versions.map((entry) => ({ ...entry })),
-        current: record.current ? { ...record.current } : null,
-        previous: record.previous ? { ...record.previous } : null,
+        current: record.current ? { ...record.current, import: { ...record.current.import } } : null,
+        previous: record.previous ? { ...record.previous, import: { ...record.previous.import } } : null,
       }));
     },
 
@@ -112,15 +184,18 @@ export function createAssetHistory({ storage = defaultStorage(), key = ASSET_HIS
       const record = asset(assetId);
       return {
         assetId,
-        current: record.current ? { ...record.current } : null,
-        previous: record.previous ? { ...record.previous } : null,
+        current: record.current ? { ...record.current, import: { ...record.current.import } } : null,
+        previous: record.previous ? { ...record.previous, import: { ...record.previous.import } } : null,
         versions: record.versions.map((entry) => ({ ...entry })),
       };
     },
 
     /**
-     * Record an import attempt. Returns `{ ok, changed, duplicate, conflict }`
-     * and never throws: an unrecognised record is refused, not written.
+     * Record a mount. Returns `{ ok, changed, duplicate, conflict }` and never
+     * throws: an unrecognised record is refused, not written.
+     *
+     * `result` describes this mount (`imported` or `rolled-back`); it never
+     * rewrites the result of the delivery it mounts.
      */
     record({
       assetId,
@@ -132,6 +207,7 @@ export function createAssetHistory({ storage = defaultStorage(), key = ASSET_HIS
       root = null,
       levels = null,
       result = IMPORTED,
+      selection = null,
     } = {}) {
       if (!assetId || !version) {
         return { ok: false, changed: false, message: 'An asset id and version are required.' };
@@ -141,52 +217,85 @@ export function createAssetHistory({ storage = defaultStorage(), key = ASSET_HIS
       }
 
       const record = asset(assetId);
-      const existing = record.versions.find((entry) => entry.version === version);
+      const existing = record.versions.find((entry) => entry.version === version) || null;
       if (existing && packageSha256 && existing.packageSha256 && existing.packageSha256 !== packageSha256) {
         const message = `${assetId}@${version} is already imported with package ${existing.packageSha256}; deliver a new version instead.`;
-        pushAttempt({ ...entryFor({ assetId, version, packageSha256, manifestSha256, profile, chain, result: 'rejected' }), reason: 'conflict' });
+        const at = now();
+        pushAttempt({
+          assetId,
+          version,
+          chain,
+          qualityProfile: profile,
+          result: REJECTED,
+          reason: 'conflict',
+          at,
+        });
+        state.updatedAt = at;
         persist();
         return { ok: false, changed: false, conflict: true, message };
       }
 
-      // Idempotent: the same version, digest and chain already imported.
-      if (existing && existing.chain === chain && existing.result !== 'rejected' && record.current?.version === version) {
-        return { ok: true, changed: false, duplicate: true, entry: { ...existing } };
+      // The facts are the delivery's; a re-mount reuses them untouched.
+      const facts = existing || factsFor({ assetId, version, packageSha256, manifestSha256, profile, chain, root, levels });
+      const at = now();
+      const selectionFor = selection ?? (record.current?.version === version ? record.current.selection : 'current');
+      const pointer = pointerFor(facts, { selection: selectionFor, chain, profile, result, at });
+
+      // Idempotent: this exact mount is already what the record says.
+      if (existing && sameMount(record.current, pointer)) {
+        return { ok: true, changed: false, duplicate: true, entry: { ...pointer, import: { ...facts } } };
       }
 
-      const entry = entryFor({ assetId, version, packageSha256, manifestSha256, profile, chain, root, levels, result });
-      const versions = existing
-        ? record.versions.map((candidate) => (candidate.version === version ? { ...candidate, ...entry } : candidate))
-        : [...record.versions, entry];
-      const previous = record.current && record.current.version !== version ? record.current : record.previous ?? null;
+      // Whatever this mount replaced is the rollback target, including when the
+      // mount is itself a rollback: then the newer version becomes the target.
+      const previous =
+        record.current && record.current.version !== version
+          ? { ...record.current, selection: 'previous', import: { ...record.current.import } }
+          : record.previous
+            ? { ...record.previous }
+            : null;
+
       state.assets = {
         ...state.assets,
-        [assetId]: { current: entry, previous, versions },
+        [assetId]: {
+          current: pointer,
+          previous,
+          versions: existing ? record.versions : [...record.versions, { ...facts }],
+        },
       };
-      state.updatedAt = entry.at;
-      pushAttempt({ assetId, version, chain, qualityProfile: profile, result, at: entry.at });
+      state.updatedAt = at;
+      pushAttempt({
+        assetId,
+        version,
+        chain: pointer.chain,
+        qualityProfile: pointer.qualityProfile,
+        result,
+        at,
+        ...(existing && result === IMPORTED ? { reason: 'remount' } : {}),
+      });
       persist();
-      return { ok: true, changed: true, entry: { ...entry }, previous: previous ? { ...previous } : null };
+      const { import: _facts, ...rest } = pointer;
+      return { ok: true, changed: true, entry: rest, previous: previous ? { ...previous } : null };
     },
 
     /** Record a refused mount without pretending the asset was imported. */
-    reject({ assetId, version = null, chain = null, profile = null, reason = 'rejected' } = {}) {
+    reject({ assetId, version = null, chain = null, profile = null, reason = 'rejected', detail = null } = {}) {
       const at = now();
-      pushAttempt({ assetId, version, chain, qualityProfile: profile, result: 'rejected', reason, at });
+      pushAttempt({ assetId, version, chain, qualityProfile: profile, result: REJECTED, reason, detail, at });
       state.updatedAt = at;
       persist();
       return { ok: true, changed: true };
     },
 
     /**
-     * The version a rollback would target: the last successful import that is not
-     * the current one. The ledger names the delivery; this names what the game
-     * itself mounted, so a rollback can be checked against both.
+     * The version a rollback would target: the delivery the active mount
+     * replaced. The ledger names the delivery; this names what the game itself
+     * mounted, so a rollback can be checked against both.
      */
     previous(assetId) {
       const record = asset(assetId);
-      if (record.previous?.result !== 'rejected') return record.previous ? { ...record.previous } : null;
-      return record.versions.filter((entry) => entry.result !== 'rejected' && entry.version !== record.current?.version).at(-1) ?? null;
+      if (!record.previous) return null;
+      return { ...record.previous.import, selection: 'previous', mountedChain: record.previous.chain };
     },
 
     clear() {
