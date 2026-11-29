@@ -36,17 +36,37 @@ export function createDistrictCast({ root, spots = castSpots(VENUES), profile = 
   let disposed = false;
   let booked = [];
   let ready = false;
+  // Captured, not swallowed: if the cast fails to build, QA must be able to read
+  // the actual exception instead of an empty scene.
+  let failure = null;
 
-  Promise.all(
-    CAST_OUTFITS.map((id) => loadAuthoredCharacter(id).catch((error) => {
+  // One stalled glTF fetch used to hold the whole cast pending forever, with no
+  // error to read. Each outfit now settles independently and on a deadline, and
+  // every failure is recorded instead of being swallowed.
+  const rejections = [];
+  // A hang guard, not a latency budget: each outfit is ~950 KB and the preview
+  // proxy delivers that in ~2 s, so anything under ~30 s would cancel a load
+  // that was going to succeed.
+  const LOAD_DEADLINE_MS = 45000;
+  const withDeadline = (id, promise) =>
+    Promise.race([
+      promise,
+      new Promise((_, reject) => {
+        setTimeout(() => reject(new Error(`timed out after ${LOAD_DEADLINE_MS} ms`)), LOAD_DEADLINE_MS);
+      }),
+    ]).catch((error) => {
+      rejections.push({ outfit: id, message: error?.message || String(error) });
       console.warn(`[district] outfit ${id} unavailable`, error);
       return null;
-    })),
-  )
+    });
+
+  Promise.all(CAST_OUTFITS.map((id) => withDeadline(id, loadAuthoredCharacter(id))))
     .then((resources) => {
       if (disposed) return;
       const available = resources.filter(Boolean);
-      if (!available.length) throw new Error('no authored outfits loaded');
+      if (!available.length) {
+        throw new Error(`no authored outfits loaded: ${rejections.map((r) => `${r.outfit}: ${r.message}`).join('; ')}`);
+      }
       spots.forEach((spot, index) => {
         const walkerResource = available[index % available.length];
         const hostResource = available[(index + 1) % available.length];
@@ -98,7 +118,12 @@ export function createDistrictCast({ root, spots = castSpots(VENUES), profile = 
       applyBooked();
     })
     .catch((error) => {
-      console.warn('[district] authored cast unavailable; procedural crowd only', error);
+      failure = {
+        message: error?.message || String(error),
+        name: error?.name || 'Error',
+        stack: String(error?.stack || '').split('\n').slice(0, 5),
+      };
+      console.error('[district] authored cast failed', error);
     });
 
   function applyBooked() {
@@ -132,6 +157,14 @@ export function createDistrictCast({ root, spots = castSpots(VENUES), profile = 
     },
     get ready() {
       return ready;
+    },
+    /** The exception that stopped the cast, or null. */
+    get error() {
+      return failure;
+    },
+    /** Per-outfit load failures, so a partial cast is explainable. */
+    get rejections() {
+      return rejections.map((entry) => ({ ...entry }));
     },
     /**
      * QA hook: which outfit each figure wears, which clip it plays, how far the

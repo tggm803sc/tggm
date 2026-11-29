@@ -5117,6 +5117,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       return {
         loaded: districtCast?.loaded ?? 0,
         ready: districtCast?.ready ?? false,
+        error: districtCast?.error ?? null,
+        rejections: districtCast?.rejections ?? [],
+        population: districtCast?.debugPopulation?.() ?? null,
         meshes,
         levels,
         figures: districtCast?.debug?.() ?? [],
