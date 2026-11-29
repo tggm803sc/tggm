@@ -329,6 +329,96 @@ export function buildInterior(venue, { settings } = {}) {
     const studioSign = signBoard('STUDIO 808', 'CONTROL ROOM · SESSION RATE', { width: 5.6, height: 1.8, color: '#f0a35e', background: '#12161b' });
     studioSign.position.set(0, 3.5, -HALF_D + 0.9);
     root.add(studioSign);
+
+    // Working detail on the console: a desk top, two fader banks, a meter
+    // bridge and the pair of nearfields a control room actually listens on.
+    panel(root, 8.6, 0.12, 2.0, prop('#2a2f35', { metalness: 0.3 }), [0, 1.24, -6.1]);
+    [-2.1, 2.1].forEach((bankX) => {
+      for (let fader = 0; fader < 6; fader += 1) {
+        const x = bankX - 1.4 + fader * 0.56;
+        panel(root, 0.06, 0.03, 0.6, prop('#14181c'), [x, 1.3, -6.05]);
+        panel(root, 0.16, 0.05, 0.12, prop('#c9ccd2', { metalness: 0.5 }), [x, 1.33, -6.28]);
+      }
+    });
+    [-3.4, -1.1, 1.1, 3.4].forEach((x) => {
+      panel(root, 0.9, 0.34, 0.1, material('#0d1114'), [x, 1.52, -7.0]);
+      panel(root, 0.8, 0.06, 0.02, emissive(palette.accent, 0.7), [x, 1.55, -6.94]);
+      panel(root, 0.8, 0.06, 0.02, emissive('#ffb066', 0.5), [x, 1.46, -6.94]);
+    });
+    [-3.9, 3.9].forEach((x) => {
+      const stand = box(0.22, 1.15, 0.22, prop('#23262b', { metalness: 0.4 }), [x, 0.58, -4.9]);
+      root.add(stand);
+      const monitor = box(0.5, 0.62, 0.42, prop('#1b1e22', { metalness: 0.3 }), [x, 1.42, -4.9]);
+      monitor.rotation.x = -0.12;
+      root.add(monitor);
+      panel(root, 0.3, 0.3, 0.03, prop('#0a0c0e'), [x, 1.46, -4.68]);
+    });
+    const lamp = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.13, 0.16, 10), emissive('#ffd9a8', 1.1));
+    lamp.position.set(-3.2, 1.72, -6.4);
+    root.add(lamp);
+    panel(root, 0.05, 0.42, 0.05, prop('#2a2f35'), [-3.2, 1.45, -6.4]);
+
+    // Two equipment racks flanking the window, each with a column of units.
+    [-6.5, 6.5].forEach((x) => {
+      solid(root, colliders, 0.9, 2.1, 0.7, prop('#191c20', { metalness: 0.25 }), [x, 1.05, -8.1], 'rack');
+      for (let unit = 0; unit < 6; unit += 1) {
+        panel(root, 0.74, 0.16, 0.04, prop('#2b3037', { metalness: 0.35 }), [x, 0.42 + unit * 0.26, -7.74]);
+        panel(root, 0.05, 0.05, 0.02, emissive(unit % 2 ? palette.accent : '#ff8f5e', 0.9), [x - 0.26, 0.42 + unit * 0.26, -7.71]);
+      }
+    });
+
+    // Vocal booth in the west corner: glass on two sides, a mic, a pop filter,
+    // headphones on a hook and a music stand. The doorway faces the console.
+    const boothGlass = material('#9fc8e8', { transparent: true, opacity: 0.18, roughness: 0.1 });
+    panel(root, 0.1, 3.2, 4.6, boothGlass, [-7.6, 1.7, -6.2]);
+    // The south side stops short of the room side, which leaves a two-metre
+    // doorway between the booth and the console.
+    panel(root, 2.4, 3.2, 0.1, boothGlass, [-10.7, 1.7, -3.95]);
+    colliders.push({ minX: -7.7, maxX: -7.5, minZ: -8.5, maxZ: -3.9, tag: 'booth-glass' });
+    colliders.push({ minX: -11.9, maxX: -9.5, minZ: -4.05, maxZ: -3.85, tag: 'booth-glass-south' });
+    panel(root, 0.12, 3.2, 0.12, prop('#2a2f35', { metalness: 0.3 }), [-7.6, 1.7, -8.5]);
+    panel(root, 4.4, 0.14, 0.14, prop('#2a2f35', { metalness: 0.3 }), [-9.7, 3.28, -3.95]);
+    const boothCarpet = box(4.2, 0.02, 4.4, prop('#2b2320'), [-9.7, 0.03, -6.2]);
+    root.add(boothCarpet);
+    const micStand = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.06, 1.6, 8), prop('#23262b', { metalness: 0.5 }));
+    micStand.position.set(-9.7, 0.8, -6.4);
+    root.add(micStand);
+    const micBase = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.28, 0.05, 10), prop('#1b1e22', { metalness: 0.4 }));
+    micBase.position.set(-9.7, 0.03, -6.4);
+    root.add(micBase);
+    const boom = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.7, 8), prop('#23262b', { metalness: 0.5 }));
+    boom.rotation.z = Math.PI / 2.4;
+    boom.position.set(-9.4, 1.62, -6.4);
+    root.add(boom);
+    const capsule = new THREE.Mesh(new THREE.CapsuleGeometry(0.09, 0.16, 4, 8), prop('#14171a', { metalness: 0.6 }));
+    capsule.position.set(-9.12, 1.52, -6.4);
+    root.add(capsule);
+    const popFilter = new THREE.Mesh(new THREE.TorusGeometry(0.17, 0.02, 6, 14), prop('#2a2f35', { metalness: 0.4 }));
+    popFilter.position.set(-8.9, 1.5, -6.4);
+    popFilter.rotation.y = Math.PI / 2;
+    root.add(popFilter);
+    panel(root, 0.02, 0.34, 0.02, prop('#2a2f35'), [-8.9, 1.68, -6.4]);
+    const boothStool = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.34, 0.86, 10), prop('#292b30'));
+    boothStool.position.set(-8.4, 0.43, -6.9);
+    root.add(boothStool);
+    const musicStand = box(0.5, 0.06, 0.34, prop('#3a3f45', { metalness: 0.3 }), [-9.1, 1.25, -7.4]);
+    musicStand.rotation.x = -0.5;
+    root.add(musicStand);
+    panel(root, 0.04, 1.2, 0.04, prop('#23262b', { metalness: 0.4 }), [-9.1, 0.62, -7.4]);
+    panel(root, 0.16, 0.3, 0.04, prop('#3a2f28'), [-7.7, 2.1, -7.9]);
+
+    // Acoustic treatment on the long wall, a rug under the console and the
+    // recording light over the window that tells the room it is live.
+    for (let row = 0; row < 2; row += 1) {
+      for (let col = 0; col < 5; col += 1) {
+        panel(root, 0.9, 0.6, 0.08, prop(col % 2 ? '#2f343a' : '#3a4046'), [4.6 + col * 1.05, 2.1 + row * 0.75, -HALF_D + 0.36]);
+      }
+    }
+    const rug = box(7.6, 0.02, 3.0, prop('#33262a'), [0, 0.03, -5.9]);
+    root.add(rug);
+    const recordLight = signBoard('RECORDING', 'ROOM TWO', { width: 1.9, height: 0.5, color: '#ff6a5a', background: '#1a0d0c' });
+    recordLight.position.set(-2.6, 3.9, -HALF_D + 0.42);
+    root.add(recordLight);
   } else if (venue.kind === 'hall') {
     // Community hall: folding chairs, the council table, a dead projector.
     solid(root, colliders, 9, 1.05, 1.8, prop('#2b241d'), [0, 0.52, -7.6], 'council-table');

@@ -10,6 +10,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { box, material, objectiveRing } from './meshes.js';
 import { buildCrownExterior } from './crown-venue.js';
 import { buildStudioRow2026 } from './street-2026.js';
+import { buildStudioRowFrontage } from './studio-row.js';
 import { createCrowd } from './crowd-figures.js';
 import { planEventDressing } from './district-events.js';
 import { streetLifeAt } from '../street-life.js';
@@ -1436,6 +1437,26 @@ export function buildDistrict({
   mergeStaticProps(studioStreet.group, { chunkSize: 160 });
   root.add(studioStreet.group);
 
+  // Studio 808's own frontage: the door the Act 1 crate is carried to, the
+  // label office beside it and the two late shops that finish the row. Its
+  // glass, emissive signage and bulbs are animated by material, not by node, so
+  // the static merge can fold the rest into per-material batches.
+  // Same profile ids the renderer uses: the mobile family gets the cheap
+  // frontage, the desktop family (and `tv`) gets the authored interiors.
+  const studioRowQuality = /^(mobile|mobile-low|mobile-balanced|performance)$/.test(String(quality || 'pc').toLowerCase())
+    ? 'android'
+    : 'pc';
+  const studioRow = buildStudioRowFrontage({
+    quality: studioRowQuality,
+    settings: {
+      propDensity: density,
+      dynamicLights: settings.dynamicLights ?? 0,
+      anisotropy: settings.anisotropy ?? 4,
+    },
+  });
+  mergeStaticProps(studioRow.group, { chunkSize: 160 });
+  root.add(studioRow.group);
+
   // THE CROWN is authored after the static merge: its crown fins, marquee bulbs
   // and sweeping searchlights are animated every frame, so they must stay
   // separate meshes rather than disappear into a batch.
@@ -1447,6 +1468,7 @@ export function buildDistrict({
   function animate(time, { reducedMotion = false } = {}) {
     if (crown) crown.animate(time, { reducedMotion });
     if (!reducedMotion) studioStreet.animate(1 / 60);
+    if (!reducedMotion) studioRow.animate(1 / 60);
     const breathe = reducedMotion ? 1 : 0.94 + Math.sin(time * 1.5) * 0.06;
     if (shopfronts.material) shopfronts.material.emissiveIntensity = 0.5 * breathe;
     signs.materials.forEach((mat) => mat.color.setScalar(reducedMotion ? 1 : 0.98 + Math.sin(time * 0.9) * 0.02));
@@ -1552,8 +1574,9 @@ export function buildDistrict({
 
   return {
     root,
-    colliders: [...districtColliders(), ...studioStreet.colliders],
+    colliders: [...districtColliders(), ...studioStreet.colliders, ...studioRow.colliders],
     street2026: studioStreet,
+    studioRow,
     roads,
     npcs: DISTRICT_NPCS,
     landmarks: DISTRICT_LANDMARKS,

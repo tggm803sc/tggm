@@ -465,6 +465,10 @@ export const VENUES = [
     spawn: { x: 0, z: 6.2, heading: Math.PI },
     activity: { id: 'session', x: 0, z: -6.2, radius: 2.8, prompt: 'cut the midnight session' },
     schedule: { open: 19, close: 4 },
+    // The desk out on the pavement: the room can be bought by the hour without
+    // walking into it first. Its coordinates match the frontage built by
+    // `game/studio-row.js`.
+    booking: { x: -117.4, z: -113.2, radius: 2.6, label: 'Studio 808 booking desk' },
     shift: { label: 'Console assistant', pay: 90, reputation: 2, x: -6.8, z: 5, radius: 2.4, prompt: 'assist the session' },
     npc: {
       id: 'maya-osei',

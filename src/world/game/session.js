@@ -30,6 +30,7 @@ import { careerLoopView } from '../career-loops.js';
 import { bookingBoard, districtEvents } from '../bookings.js';
 import { createDistrictCast } from './district-cast.js';
 import { mountStudioShowcase } from './studio-showcase.js';
+import { STUDIO_BOOKING_OPTIONS, bookStudioRoom, studioBookingDesk, studioBookingPrompt } from '../studio-booking.js';
 import { chainForQuality } from './asset-loader.js';
 import { STAGING_ASSET, STAGING_BLOCK, mountStagingAsset, placementFromPlayer } from './asset-staging.js';
 import { ASSET_HISTORY_KEY, ROLLED_BACK, createAssetHistory } from './asset-history.js';
@@ -1243,6 +1244,60 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
    */
   function stillLive(activeRun, activeScene) {
     return run === activeRun && currentSceneId === activeScene;
+  }
+
+  /**
+   * The booking desk. Two rates, the player's own cash, and one slot a night —
+   * the same wallet, career ladder and venue block every other room uses. The
+   * outcome is mechanical: the day's session lock is cleared so the console can
+   * be cut again, which is what hiring the room buys.
+   */
+  async function openStudioBooking() {
+    if (hud.dialogueOpen) return;
+    const sheet = studioBookingPrompt(save, { day: cityDay, hour: cityHour });
+    if (sheet.action === 'closed') {
+      hud.showToast(`Studio 808 is closed · doors ${sheet.read.hoursLabel}`, 3.4);
+      return;
+    }
+    if (sheet.action === 'booked') {
+      hud.showToast(`Room booked · ${sheet.read.booking.label}`, 3.6);
+      hud.showSubtitle('Maya', 'Your name is on the sheet. The console is warm.', 3.8);
+      return;
+    }
+    if (sheet.action === 'short') {
+      hud.showToast(`The desk needs $${STUDIO_BOOKING_OPTIONS[0].cost}. You have $${sheet.read.cash}.`, 3.6);
+      return;
+    }
+    const activeRun = run;
+    const activeScene = currentSceneId;
+    const choice = await hud.playDialogue({
+      lines: [
+        {
+          speakerId: 'maya-osei',
+          line: 'The desk takes the money and the room takes the time. Two hours or the night — the sheet is the same either way.',
+        },
+        { speakerId: null, line: `Cash on hand: $${sheet.read.cash}. Doors ${sheet.read.hoursLabel}.` },
+      ],
+      branch: {
+        id: 'studio-808-booking',
+        prompt: 'Studio 808 · booking desk',
+        options: STUDIO_BOOKING_OPTIONS.map((option) => ({ id: option.id, label: option.label, response: option.response })),
+      },
+      speakerFor: speakerName,
+    });
+    if (!stillLive(activeRun, activeScene) || !choice) return;
+    const booked = bookStudioRoom(save, { optionId: choice, day: cityDay, hour: cityHour });
+    if (!booked.ok) {
+      hud.showToast(booked.reason, 3.8);
+      return;
+    }
+    const updated = callbacks.onStudioBooking?.({ save: booked.save, booking: booked });
+    save = updated || booked.save;
+    hud.setSave(save);
+    hud.showToast(`Booked · ${booked.label} · the console is unlocked for tonight`, 4.6);
+    hud.showSubtitle('Maya', booked.line, 4.6);
+    audio.success();
+    syncPhone();
   }
 
   async function runVenueActivity(venue) {
@@ -3086,6 +3141,18 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
 
   function districtObjectives(delta) {
     const step = currentStep(run)?.objectiveId;
+    // The booking desk stands on the pavement outside Studio 808, so it is
+    // checked before the door: standing at the desk is buying the room, not
+    // walking into it. It never interrupts a mission beat.
+    if (mode === 'foot' && !step && !nearestNpc(3.4)) {
+      const desk = studioBookingDesk();
+      if (desk && distance(player, desk) <= desk.radius) {
+        const sheet = studioBookingPrompt(save, { day: cityDay, hour: cityHour });
+        setPrompt(sheet.label);
+        if (interactPressed) openStudioBooking();
+        return;
+      }
+    }
     // A venue door is usable in free roam and between objectives, but never
     // overrides a character standing in front of the player: Zara holds the
     // Neon Room door during mission 3.
@@ -4066,6 +4133,53 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     /** QA hook: mount the ledger's previous delivery, replacing the current one. */
     debugRollbackAsset({ assetId = STAGING_ASSET } = {}) {
       return stageAsset({ assetId, rollback: true });
+    },
+    /** QA hook: the Studio Row frontage as the district actually built it. */
+    debugStudioRow({ visible = null } = {}) {
+      const row = sceneInfo?.studioRow || null;
+      if (!row) return { present: false };
+      if (typeof visible === 'boolean') row.group.visible = visible;
+      let meshes = 0;
+      let triangles = 0;
+      row.group.traverse((node) => {
+        if (!node.isMesh) return;
+        meshes += 1;
+        const geometry = node.geometry;
+        triangles += Math.round((geometry?.index?.count || geometry?.attributes?.position?.count || 0) / 3);
+      });
+      return {
+        present: true,
+        quality: row.quality,
+        visible: row.group.visible,
+        meshes,
+        triangles,
+        colliders: row.colliders.length,
+        practicals: row.practicals,
+      };
+    },
+    /** QA hook: the studio desk's own read-back, and the booking path it drives. */
+    debugStudioBooking({ optionId = null } = {}) {
+      const sheet = studioBookingPrompt(save, { day: cityDay, hour: cityHour });
+      if (!optionId) {
+        return {
+          prompt: sheet.label,
+          action: sheet.action,
+          booking: sheet.read.booking,
+          appointments: sheet.read.appointments,
+          cash: sheet.read.cash,
+          open: sheet.read.open,
+          day: cityDay,
+          hour: cityHour,
+          venueState: sheet.read.state,
+        };
+      }
+      const booked = bookStudioRoom(save, { optionId, day: cityDay, hour: cityHour });
+      if (!booked.ok) return { ok: false, reason: booked.reason, prompt: sheet.label };
+      const updated = callbacks.onStudioBooking?.({ save: booked.save, booking: booked });
+      save = updated || booked.save;
+      hud.setSave(save);
+      hud.showToast(`Booked · ${booked.label}`, 4.2);
+      return { ok: true, label: booked.label, cash: save.profile?.cash, xp: save.profile?.xp, state: booked.state };
     },
     /** QA hook: the World-side import history (not a save slot). */
     debugAssetHistory({ clear = false } = {}) {

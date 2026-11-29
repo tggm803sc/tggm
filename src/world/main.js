@@ -388,6 +388,21 @@ function startGame(missionId, options = {}) {
         hud.refreshPhone();
         return RUNTIME.save;
       },
+      onStudioBooking: ({ save: next, booking } = {}) => {
+        // The desk already produced the next save (cash, XP, venue block); the
+        // host only records it and tells the phone, exactly like a venue payout.
+        if (!next) return RUNTIME.save;
+        RUNTIME.save = pushAlert(next, {
+          kind: 'venue',
+          title: `Studio 808 booked · ${booking?.label || 'session'}`,
+          body: `${booking?.line || 'Your name is on the room sheet.'}`,
+          section: 'jobs',
+        });
+        persistSave();
+        hud.setSave(RUNTIME.save);
+        hud.refreshPhone();
+        return RUNTIME.save;
+      },
       onCrownShow: ({ save: next, result }) => {
         if (!next || !result) return RUNTIME.save;
         RUNTIME.save = pushAlert(next, {
