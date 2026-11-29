@@ -5,6 +5,8 @@
  * must name its license, credit and source: no asset ships in this repo without
  * them. `gaps` is the honest list of what the sample does NOT have yet.
  */
+import { tierForDistance, tierName } from './pedestrian-population.js';
+
 export const CHARACTER_LOD = [
   { distance: 0, level: 'authored' },
   { distance: 16, level: 'proxy' },
@@ -142,11 +144,15 @@ export function avatarOutfitById(id) {
   return AVATAR_OUTFITS.find((entry) => entry.id === id) || null;
 }
 
+/** The chain's own thresholds, read once from the table above. */
+const LOD_AT = Object.fromEntries(CHARACTER_LOD.map((step) => [step.level, step.distance]));
+
+/**
+ * The level name for a distance. The mapping is the population's tier function,
+ * so the authored-figure chain and the crowd tiers cannot disagree.
+ */
 export function characterLodFor(distance) {
-  const clamped = Number.isFinite(distance) ? Math.max(0, distance) : 0;
-  let level = CHARACTER_LOD[0].level;
-  for (const step of CHARACTER_LOD) {
-    if (clamped >= step.distance) level = step.level;
-  }
-  return level;
+  return tierName(
+    tierForDistance(distance, { nearRadius: LOD_AT.proxy, midRadius: LOD_AT.hidden }),
+  );
 }

@@ -29,6 +29,7 @@ import { careerCard, careerRoster, careerWork, sideWork } from '../careers.js';
 import { careerLoopView } from '../career-loops.js';
 import { bookingBoard, bookingNight, districtEvents } from '../bookings.js';
 import { createDistrictCast } from './district-cast.js';
+import { drawnTier, tierName } from './pedestrian-population.js';
 import { mountStudioShowcase } from './studio-showcase.js';
 import {
   STUDIO_BOOKING_OPTIONS,
@@ -5121,7 +5122,16 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       const levels = [];
       districtCast?.group?.children?.forEach((child) => {
         if (!child.isLOD) return;
-        levels.push({ level: child.getCurrentLevel?.(), visible: child.visible, x: Number(child.position.x.toFixed(1)), z: Number(child.position.z.toFixed(1)) });
+        // Read the level that is actually visible, not getCurrentLevel(): the
+        // cast pins a level while autoUpdate is off, and that getter goes stale.
+        const drawn = drawnTier(child);
+        levels.push({
+          drawn,
+          drawnName: tierName(drawn),
+          visible: child.visible,
+          x: Number(child.position.x.toFixed(1)),
+          z: Number(child.position.z.toFixed(1)),
+        });
       });
       return {
         loaded: districtCast?.loaded ?? 0,

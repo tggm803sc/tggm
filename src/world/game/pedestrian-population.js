@@ -10,6 +10,10 @@
  *   0 — authored skinned character (full clips)
  *   1 — instanced crowd proxy (cheap, always animated)
  *   2 — nothing drawn (still resident, cheap)
+ *
+ * The distance→tier mapping lives here once. The authored-figure catalogue and
+ * the per-profile crowd radii both read it, so a LOD hand-off cannot drift
+ * between the two.
  */
 
 export const POPULATION_PROFILES = {
@@ -20,14 +24,52 @@ export const POPULATION_PROFILES = {
   mobile: { cap: 8, spawnRadius: 45, despawnRadius: 60, nearRadius: 12, midRadius: 28, updateHz: 30 },
 };
 
+/** The three representation tiers; the index is also the THREE.LOD level. */
+export const TIER = { AUTHORED: 0, PROXY: 1, HIDDEN: 2 };
+export const TIER_LEVELS = ['authored', 'proxy', 'hidden'];
+
 export function populationProfile(name = 'pc') {
   return POPULATION_PROFILES[name] || POPULATION_PROFILES.pc;
 }
 
-/** Cheap deterministic hash so a given spawn point always yields one identity. */
-export function identityFor(x, z, salt = 0) {
-  const value = Math.sin((x + 1) * 12.9898 + (z + 1) * 78.233 + salt * 37.719) * 43758.5453;
+/** Deterministic 0..1 from one seed: the same pedestrian behaves the same each load. */
+export function hash01(seed = 0) {
+  const value = Math.sin((seed + 1) * 127.1) * 43758.5453;
   return value - Math.floor(value);
+}
+
+/** Cheap deterministic identity for a spawn point, built on the same hash. */
+export function identityFor(x, z, salt = 0) {
+  return hash01(x * 12.9898 + z * 78.233 + salt * 37.719);
+}
+
+/**
+ * Which representation a pedestrian at this distance uses. A threshold is
+ * inclusive: at exactly `midRadius` the figure is already hidden, which is the
+ * convention `CHARACTER_LOD` documents.
+ */
+export function tierForDistance(distance, { nearRadius = 22, midRadius = 55 } = {}) {
+  const travelled = Number.isFinite(distance) ? Math.max(0, distance) : 0;
+  if (travelled >= midRadius) return TIER.HIDDEN;
+  return travelled >= nearRadius ? TIER.PROXY : TIER.AUTHORED;
+}
+
+export function tierName(tier) {
+  if (tier == null) return 'none';
+  return TIER_LEVELS[tier] ?? 'unknown';
+}
+
+/**
+ * Which level is actually on screen for a LOD chain.
+ *
+ * `lod.getCurrentLevel()` only means something while `autoUpdate` is running;
+ * the cast pins a level by visibility, so the visible child is the truth. A
+ * hidden LOD draws nothing at all, even though its levels keep their flags.
+ */
+export function drawnTier({ visible = true, levels = [] } = {}) {
+  if (!visible) return null;
+  const index = levels.findIndex((level) => level?.object?.visible);
+  return index >= 0 ? index : null;
 }
 
 /**
@@ -52,7 +94,7 @@ export function createPopulationManager({ profile = 'pc', focus = { x: 0, z: 0 }
       seed,
       identity: identityFor(x, z, seed),
       state: 'resident',
-      tier: 2,
+      tier: TIER.HIDDEN,
       active: false,
     };
     residents.set(id, entry);
@@ -61,6 +103,24 @@ export function createPopulationManager({ profile = 'pc', focus = { x: 0, z: 0 }
 
   function release(id) {
     return residents.delete(id);
+  }
+
+  /**
+   * Track a moving body. A pedestrian that has walked 20 m down the frontage is
+   * not still standing at the point it was admitted at, and its tier has to be
+   * decided from where it is now.
+   */
+  function move(id, x, z) {
+    const entry = residents.get(id);
+    if (!entry) return false;
+    entry.x = x;
+    entry.z = z;
+    return true;
+  }
+
+  /** The tier currently decided for one resident, or null if it is not resident. */
+  function tierOf(id) {
+    return residents.get(id)?.tier ?? null;
   }
 
   /**
@@ -79,16 +139,12 @@ export function createPopulationManager({ profile = 'pc', focus = { x: 0, z: 0 }
       const previous = { state: entry.state, tier: entry.tier };
       let next;
       if (distance > settings.despawnRadius) {
-        next = { state: 'despawned', tier: 2, active: false };
+        next = { state: 'despawned', tier: TIER.HIDDEN, active: false };
       } else if (admitted >= settings.cap) {
         // Over the cap: keep the nearest faces, park the rest cheaply.
-        next = { state: 'capped', tier: 2, active: false };
-      } else if (distance > settings.midRadius) {
-        next = { state: 'resident', tier: 2, active: true };
-      } else if (distance > settings.nearRadius) {
-        next = { state: 'resident', tier: 1, active: true };
+        next = { state: 'capped', tier: TIER.HIDDEN, active: false };
       } else {
-        next = { state: 'resident', tier: 0, active: true };
+        next = { state: 'resident', tier: tierForDistance(distance, settings), active: true };
       }
       if (next.active) admitted += 1;
       entry.state = next.state;
@@ -109,9 +165,9 @@ export function createPopulationManager({ profile = 'pc', focus = { x: 0, z: 0 }
       cap: settings.cap,
       resident: all.length,
       active: all.filter((entry) => entry.active).length,
-      near: all.filter((entry) => entry.tier === 0).length,
-      mid: all.filter((entry) => entry.tier === 1).length,
-      hidden: all.filter((entry) => entry.tier === 2 && entry.active).length,
+      near: all.filter((entry) => entry.tier === TIER.AUTHORED).length,
+      mid: all.filter((entry) => entry.tier === TIER.PROXY).length,
+      hidden: all.filter((entry) => entry.tier === TIER.HIDDEN && entry.active).length,
       despawned: all.filter((entry) => entry.state === 'despawned').length,
       capped: all.filter((entry) => entry.state === 'capped').length,
     };
@@ -126,6 +182,8 @@ export function createPopulationManager({ profile = 'pc', focus = { x: 0, z: 0 }
   return {
     admit,
     release,
+    move,
+    tierOf,
     update,
     stats,
     setProfile,

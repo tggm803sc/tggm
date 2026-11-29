@@ -10,7 +10,11 @@ import {
   createPopulationManager,
   populationProfile,
   POPULATION_PROFILES,
+  tierForDistance,
+  tierName,
+  drawnTier,
 } from '../src/world/game/pedestrian-population.js';
+import { characterLodFor } from '../src/world/game/character-catalog.js';
 
 function crowd(manager, points) {
   points.forEach(([id, x, z], index) => manager.admit(id, x, z, { seed: index }));
@@ -79,6 +83,47 @@ test('identity is stable so a respawn reuses the same character', () => {
   assert.equal(manager.residents.length, 0, 'release removes the slot');
   manager.admit('walker:neon-room', 40, -40, { seed: 3 });
   assert.equal(manager.residents[0].identity, before);
+});
+
+test('the LOD chain and the crowd tiers are one mapping', () => {
+  assert.deepEqual(
+    [0, 21.9, 22, 54.9, 55].map((distance) => tierForDistance(distance, { nearRadius: 22, midRadius: 55 })),
+    [0, 0, 1, 1, 2],
+    'a threshold is inclusive, as CHARACTER_LOD documents',
+  );
+  assert.deepEqual(
+    [0, 15.9, 16, 41, 42].map((distance) =>
+      tierName(tierForDistance(distance, { nearRadius: 16, midRadius: 42 })),
+    ),
+    ['authored', 'authored', 'proxy', 'proxy', 'hidden'],
+  );
+  assert.equal(characterLodFor(42), 'hidden');
+  assert.equal(characterLodFor(41.9), 'proxy');
+});
+
+test('the drawn level comes from the visible LOD child, not a stale getter', () => {
+  const levels = [
+    { object: { visible: false } },
+    { object: { visible: true } },
+    { object: { visible: false } },
+  ];
+  const lod = { visible: true, levels, getCurrentLevel: () => 0 };
+  assert.equal(drawnTier(lod), 1, 'the proxy is drawn even though getCurrentLevel says 0');
+  assert.equal(tierName(drawnTier(lod)), 'proxy');
+  assert.equal(drawnTier({ ...lod, visible: false }), null, 'a hidden LOD draws nothing');
+  assert.equal(tierName(null), 'none');
+});
+
+test('a moved pedestrian is tiered from where it is now', () => {
+  const manager = createPopulationManager({ profile: 'pc', focus: { x: 0, z: 0 } });
+  manager.admit('walker', 0, 1);
+  manager.update({ x: 0, z: 0 });
+  assert.equal(manager.tierOf('walker'), 0);
+  assert.equal(manager.move('walker', 0, 80), true);
+  manager.update({ x: 0, z: 0 });
+  assert.equal(manager.tierOf('walker'), 2, 'walking away is what changes the tier');
+  assert.equal(manager.tierOf('nobody'), null);
+  assert.equal(manager.move('nobody', 0, 0), false);
 });
 
 test('switching profile re-caps without dropping residents', () => {

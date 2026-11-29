@@ -1,0 +1,117 @@
+/**
+ * Sidewalk routing for the authored cast.
+ *
+ * The cast used to pace a fixed 4.2 m stretch outside its own door: one person
+ * walking eight metres and turning round, forever. A pavement is a route, so a
+ * walker now uses its venue's real frontage — the lane between the kerb and the
+ * facade of the building it belongs to — and walks it to named destinations: the
+ * door, both block corners, and the door again from the other side.
+ *
+ * Built from the same footprint data the city geometry uses, and kept free of
+ * three.js so the route maths is testable without a browser.
+ */
+import { routeLength } from '../npc-ai.js';
+import { hash01 } from './pedestrian-population.js';
+import { forwardGap } from './pedestrian-behaviour.js';
+
+/** Metres out from the facade: the walking lane, inside the 4.5 m pavement. */
+export const LANE_OFFSET = 2.2;
+/** Keep a corner stop clear of the crossing. */
+export const STOP_INSET = 2;
+
+/** Which building edge the entrance opens onto, from the footprint alone. */
+export function frontageEdge(building, entrance) {
+  const halfW = building.w / 2;
+  const halfD = building.d / 2;
+  const gaps = {
+    north: entrance.z - (building.z + halfD),
+    south: building.z - halfD - entrance.z,
+    east: entrance.x - (building.x + halfW),
+    west: building.x - halfW - entrance.x,
+  };
+  return Object.keys(gaps).reduce((best, key) => (gaps[key] > gaps[best] ? key : best), 'north');
+}
+
+/** The pavement line along one frontage: two points, corner to corner. */
+export function frontageLine(building, entrance, { lane = LANE_OFFSET, inset = STOP_INSET } = {}) {
+  const edge = frontageEdge(building, entrance);
+  const halfW = building.w / 2;
+  const halfD = building.d / 2;
+  if (edge === 'north' || edge === 'south') {
+    const z = building.z + (edge === 'north' ? halfD + lane : -halfD - lane);
+    return { edge, a: { x: building.x - halfW + inset, z }, b: { x: building.x + halfW - inset, z } };
+  }
+  const x = building.x + (edge === 'east' ? halfW + lane : -halfW - lane);
+  return { edge, a: { x, z: building.z - halfD + inset }, b: { x, z: building.z + halfD - inset } };
+}
+
+/** Distance along the segment of a point projected onto it, clamped to the ends. */
+function alongOf(a, b, point) {
+  const dx = b.x - a.x;
+  const dz = b.z - a.z;
+  const span = Math.hypot(dx, dz) || 1;
+  const t = ((point.x - a.x) * dx + (point.z - a.z) * dz) / (span * span);
+  return Math.min(span, Math.max(0, t * span));
+}
+
+/**
+ * A closed loop that walks a line out and back. The loop is what lets a person
+ * turn at the corner; the two directions are different distances, so the walker
+ * never has to reverse on the spot.
+ */
+export function lineRoute({ id, a, b, stops = [] }) {
+  const length = routeLength([a, b]);
+  const outLength = length / 2;
+  return {
+    id,
+    venueId: null,
+    edge: null,
+    points: [a, b],
+    length,
+    door: outLength,
+    stops: stops.length ? stops : [
+      { id: 'corner-a', label: `${id} · start`, along: 0 },
+      { id: 'corner-b', label: `${id} · far end`, along: outLength },
+    ],
+  };
+}
+
+/**
+ * A frontage route: a loop along the venue's pavement, with the door and both
+ * block corners as destinations. Returns null when the venue has no footprint
+ * (nothing to walk along) or no door to walk to.
+ */
+export function frontageRoute({
+  venueId,
+  entrance,
+  building,
+  lane = LANE_OFFSET,
+  inset = STOP_INSET,
+} = {}) {
+  if (!building || !entrance) return null;
+  const line = frontageLine(building, entrance, { lane, inset });
+  const points = [line.a, line.b];
+  const length = routeLength(points);
+  const outLength = length / 2;
+  const door = alongOf(line.a, line.b, entrance);
+  const stops = [
+    { id: 'corner-a', label: `${venueId} · block corner`, along: 0 },
+    { id: 'door', label: `${venueId} · door`, along: door },
+    { id: 'corner-b', label: `${venueId} · far corner`, along: outLength },
+  ];
+  if (door > 1.5 && outLength - door > 1.5) {
+    stops.push({ id: 'door-return', label: `${venueId} · door, far side`, along: length - door });
+  }
+  return { id: `${venueId}:frontage`, venueId, edge: line.edge, points, length, door, lane, stops };
+}
+
+/**
+ * The next stop ahead on the loop. Deterministic for a pedestrian seed, and
+ * never the spot the person is already standing on.
+ */
+export function nextStop(route, along, seed = 0) {
+  const eligible = route.stops.filter((stop) => forwardGap(along, stop.along, route.length) > 1.5);
+  if (!eligible.length) return route.stops[0];
+  const pick = Math.floor(hash01(seed + along * 0.371) * eligible.length) % eligible.length;
+  return eligible[pick];
+}

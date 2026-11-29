@@ -2,10 +2,12 @@
  * Pedestrian behaviour vocabulary.
  *
  * One place that decides how a person walks: how fast, how long their stride is,
- * whether they pause at the end of a stretch before turning, and how quickly
- * they swing round. Pure functions so the variety can be tested without a
- * browser — a crowd that walks in lockstep is a bug here, not a rendering one.
+ * whether they pause when they reach a stop, and how quickly they swing round.
+ * Pure functions so the variety can be tested without a browser — a crowd that
+ * walks in lockstep is a bug here, not a rendering one.
  */
+import { sampleRoute } from '../npc-ai.js';
+import { hash01 } from './pedestrian-population.js';
 
 /** Styles are picks from a shared vocabulary, not random noise. */
 export const WALK_STYLES = {
@@ -16,12 +18,6 @@ export const WALK_STYLES = {
 };
 
 export const STYLE_ORDER = ['steady', 'brisk', 'stroll', 'windowShopper'];
-
-/** Deterministic 0..1 from a seed: the same pedestrian behaves the same each load. */
-export function hash01(seed) {
-  const value = Math.sin((seed + 1) * 127.1) * 43758.5453;
-  return value - Math.floor(value);
-}
 
 /**
  * Per-pedestrian behaviour. `phase` offsets the stride so two people walking
@@ -41,21 +37,37 @@ export function walkProfileFor(seed) {
   };
 }
 
+/** Distance forward around a closed loop, always 0..length. */
+export function forwardGap(from, to, length) {
+  const span = length > 0 ? length : 1;
+  const gap = (to - from) % span;
+  return gap < 0 ? gap + span : gap;
+}
+
+function wrapDistance(value, length) {
+  return ((value % length) + length) % length;
+}
+
 /**
- * One movement tick. Returns the new offset and heading plus whether the person
- * is standing (paused at the end of the stretch) so the caller can hold the idle
- * clip instead of pacing on the spot.
+ * One movement tick along a sidewalk route.
+ *
+ * `distance` only ever advances forward around the loop, so a pedestrian turns
+ * at the corner instead of reversing in the middle of a pavement. The caller
+ * picks the next stop when `arrived` comes back true; the figure then stands for
+ * its dwell and holds the idle clip rather than pacing on the spot.
  */
-export function advanceWalk(
+export function advanceRoute(
   state,
   delta,
-  { reach = 4.2, speed = 1, baseSpeed = 0.9, turn = 6 } = {},
+  { route = [], length = 0, speed = 1, baseSpeed = 0.9, turn = 6 } = {},
 ) {
-  let { offset, direction, pause = 0, heading = 0 } = state;
+  const span = length > 0 ? length : 1;
+  let { distance = 0, destination = 0, pause = 0, heading = 0 } = state;
+  let arrived = false;
 
   // Spend part of the tick standing, then walk the remainder: a dwell that ends
   // mid-frame must not leave the pedestrian frozen for a whole frame.
-  let remaining = delta;
+  let remaining = Number.isFinite(delta) ? Math.max(0, delta) : 0;
   if (pause > 0) {
     const spent = Math.min(pause, remaining);
     pause -= spent;
@@ -64,25 +76,23 @@ export function advanceWalk(
   const paused = pause > 0;
 
   if (remaining > 0) {
-    offset += direction * baseSpeed * speed * remaining;
-    if (offset >= reach) {
-      offset = reach;
-      direction = -1;
-      pause = state.dwell ?? 0;
-    } else if (offset <= -reach) {
-      offset = -reach;
-      direction = 1;
+    const gap = forwardGap(distance, destination, span);
+    const step = Math.min(gap, baseSpeed * speed * remaining);
+    distance = wrapDistance(distance + step, span);
+    if (step >= gap - 1e-6) {
+      arrived = true;
+      distance = wrapDistance(destination, span);
       pause = state.dwell ?? 0;
     }
   }
 
-  const target = Math.atan2(direction * (state.dirX ?? 0), direction * (state.dirZ ?? 1));
+  const point = sampleRoute(route, distance);
   // Shortest way round, then ease so a turn is a turn and not a snap.
-  let diff = target - heading;
+  let diff = point.heading - heading;
   while (diff > Math.PI) diff -= Math.PI * 2;
   while (diff < -Math.PI) diff += Math.PI * 2;
-  const ease = Math.min(1, delta * turn);
+  const ease = Math.min(1, Math.max(0, delta || 0) * turn);
   heading += diff * ease;
 
-  return { offset, direction, pause, paused, heading };
+  return { distance, destination, pause, paused, arrived, heading, x: point.x, z: point.z };
 }
