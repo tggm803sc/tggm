@@ -222,20 +222,22 @@ export function bookStudioRoom(save, { optionId, day = 1, hour = 22, at = Date.n
  * closed slot — no second write. A missing decision still pays something, just
  * less: the take is rough, not free.
  */
-export function applyBookedRate(result, { day = null, hour = null, choiceId = null } = {}) {
+export function applyBookedRate(result, { day = null, hour = null, choiceId = null, take = null } = {}) {
   const booking = result?.state?.booking;
   if (!booking || booking.status === 'played') return result;
   if (day != null && booking.day !== day) return result;
   const option = studioBookingOption(booking.optionId);
   if (!option) return result;
 
+  // A played take scores the rate: grade and mix come from the lane, and the
+  // console's dialogue choice is only the fallback for an old save.
   const production = STUDIO_PRODUCTION_CHOICES.find((choice) => choice.id === choiceId) || null;
-  const scale = production ? (production.quality >= 3 ? 1 : 0.75) : 0.6;
+  const scale = take ? Math.max(0.3, Math.min(1.35, Number(take.payMultiplier) || 0.6)) : production ? (production.quality >= 3 ? 1 : 0.75) : 0.6;
   const cash = Math.round(option.bonus.cash * scale);
   const reputation = Math.max(1, Math.round(option.bonus.reputation * scale));
   const xp = Math.round(option.bonus.xp * scale);
-  const quality = production?.quality ?? 1;
-  const qualityLabel = quality >= 3 ? 'Clean take' : quality === 2 ? 'Solid take' : 'Rough take';
+  const quality = take?.quality ?? production?.quality ?? 1;
+  const qualityLabel = take?.gradeLabel || (quality >= 3 ? 'Clean take' : quality === 2 ? 'Solid take' : 'Rough take');
   const record = {
     day: booking.day,
     hour: hour ?? null,
@@ -248,7 +250,21 @@ export function applyBookedRate(result, { day = null, hour = null, choiceId = nu
     cash,
     reputation,
     xp,
-    line: production?.line || 'Nothing was decided, so the take stays rough.',
+    line: take?.lines?.join(' ') || production?.line || 'Nothing was decided, so the take stays rough.',
+    take: take
+      ? {
+          grade: take.grade,
+          percent: take.percent,
+          beatLabel: take.beatLabel,
+          mixLabel: take.mixLabel,
+          perfect: take.perfect,
+          good: take.good,
+          late: take.late,
+          miss: take.miss,
+          bestStreak: take.bestStreak,
+          accuracy: take.accuracy,
+        }
+      : null,
     at: Date.now(),
   };
 
@@ -264,7 +280,7 @@ export function applyBookedRate(result, { day = null, hour = null, choiceId = nu
       sessions: (result.state.sessions || 0) + 1,
       lastSession: record,
     },
-    bookedRate: { record, cash, reputation, xp, quality, qualityLabel, label: option.label },
+    bookedRate: { record, cash, reputation, xp, quality, qualityLabel, label: option.label, take: take || null },
   };
 }
 

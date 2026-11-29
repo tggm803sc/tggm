@@ -20,6 +20,7 @@ import {
   studioBookingPrompt,
 } from '../src/world/studio-booking.js';
 import { bookingBoard } from '../src/world/bookings.js';
+import { scoreTake } from '../src/world/studio-recording.js';
 import { createCareerSave, validateSave } from '../src/world/save.js';
 import { readVenueState } from '../src/world/venues.js';
 
@@ -195,4 +196,58 @@ test('the desk and the phone board tell one booking story', () => {
   // The next night the desk sells again; nothing about tonight leaks forward.
   assert.equal(bookingBoard(playedSave, { day: 4, hour: 22 }).studio, null);
   assert.equal(studioBookingPrompt(playedSave, { day: 4, hour: 22 }).action, 'book');
+});
+
+test('a booking written before the lifecycle is read as booked and settles once', () => {
+  // Day-one saves keep a booking record with no `status`. It must still hold the
+  // room, still read as booked on the desk and still settle exactly once.
+  const base = baseSave();
+  const state = readVenueState(base, 'studio-808');
+  const legacy = {
+    ...base,
+    world: {
+      ...base.world,
+      venues: {
+        ...base.world.venues,
+        'studio-808': {
+          ...state,
+          appointments: 1,
+          lastActivityDay: null,
+          booking: { optionId: 'studio-two-hours', label: 'Two hours · $180', hours: 2, cost: 180, day: 3, hour: 21 },
+        },
+      },
+    },
+  };
+  const read = readStudioBooking(legacy, { day: 3, hour: 22 });
+  assert.equal(read.bookedToday, true);
+  assert.equal(read.played, false);
+  assert.equal(studioBookingPrompt(legacy, { day: 3, hour: 22 }).action, 'booked');
+
+  const table = { state: readVenueState(legacy, 'studio-808'), cash: 340, reputation: 6, xp: 90, line: '' };
+  const settled = applyBookedRate(table, { day: 3, hour: 23, choiceId: 'voice' });
+  assert.equal(settled.state.booking.status, 'played');
+  assert.equal(settled.bookedRate.cash, 150);
+
+  const again = applyBookedRate({ ...table, state: settled.state }, { day: 3, hour: 23, choiceId: 'voice' });
+  assert.equal(again.bookedRate, undefined);
+  assert.equal(again.cash, 340);
+});
+
+test('a scored take sets the booked rate through the same settlement', () => {
+  const booked = bookStudioRoom(baseSave(), { optionId: 'studio-two-hours', day: 3, hour: 22 });
+  const take = scoreTake({ beatId: 'boom-bap', mixId: 'ride', hits: Array.from({ length: 12 }, () => ({ delta: 4 })) });
+  const paid = applyBookedRate(
+    { state: readVenueState(booked.save, 'studio-808'), cash: 340, reputation: 6, xp: 90, line: '' },
+    { day: 3, hour: 23, take },
+  );
+  assert.equal(paid.bookedRate.cash, Math.round(STUDIO_BOOKING_OPTIONS[0].bonus.cash * take.payMultiplier));
+  assert.equal(paid.bookedRate.qualityLabel, 'Mastered');
+  assert.equal(paid.state.booking.record.take.grade, 'S');
+  assert.equal(paid.state.booking.record.take.percent, 100);
+  // The dialogue fallback is untouched for saves that never cut a take.
+  const fallback = applyBookedRate(
+    { state: readVenueState(bookStudioRoom(baseSave(), { optionId: 'studio-two-hours', day: 3, hour: 22 }).save, 'studio-808'), cash: 340, reputation: 6, xp: 90, line: '' },
+    { day: 3, hour: 23, choiceId: 'voice' },
+  );
+  assert.equal(fallback.bookedRate.cash, STUDIO_BOOKING_OPTIONS[0].bonus.cash);
 });

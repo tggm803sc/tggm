@@ -38,6 +38,9 @@ import {
   studioBookingDesk,
   studioBookingPrompt,
 } from '../studio-booking.js';
+import { mountStudioTake } from './studio-take-ui.js';
+import { qualifiesForLabel, scoreTake } from '../studio-recording.js';
+import { NORTHSIDE_LABEL, labelPrompt, passLabelDeal, readLabelDeal, signLabelDeal, unlockLabelOffer } from '../label-deal.js';
 import { chainForQuality } from './asset-loader.js';
 import { STAGING_ASSET, STAGING_BLOCK, mountStagingAsset, placementFromPlayer } from './asset-staging.js';
 import { ASSET_HISTORY_KEY, ROLLED_BACK, createAssetHistory } from './asset-history.js';
@@ -226,6 +229,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   let dragging = false;
   let lastPointer = { x: 0, y: 0 };
   let sequencerOpen = false;
+  let recordingOpen = false;
   let crownShow = null;
   let crownShowMission = null;
   let crownShowRun = null;
@@ -1197,13 +1201,13 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     hud.showToast(`Left ${venue.name}.`, 2.4);
   }
 
-  function commitVenueOutcome(venueId, result, action = null, success = true, choiceId = null) {
+  function commitVenueOutcome(venueId, result, action = null, success = true, choiceId = null, take = null) {
     if (!result) return;
     // A take cut in a room the player paid for pays the booked rate. The bonus,
     // the quality of the take and the closed slot all travel inside the venue
     // state, so the save path below persists one result, once.
     if (venueId === STUDIO_BOOKING_VENUE && action === 'session') {
-      result = applyBookedRate(result, { day: cityDay, hour: cityHour, choiceId });
+      result = applyBookedRate(result, { day: cityDay, hour: cityHour, choiceId, take });
     }
     const venue = venueById(venueId);
     const updated = callbacks.onVenue?.({
@@ -1246,6 +1250,17 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         } else if (booking.status === 'failed') {
           hud.showToast('Booking missed. The room will remember.', 4.2);
         }
+      }
+    }
+    // A clean take is what earns the label meeting. The offer is written once,
+    // at settlement, from the scored take — never from the phone or the log.
+    if (venueId === STUDIO_BOOKING_VENUE && qualifiesForLabel(result.bookedRate?.take)) {
+      const opened = unlockLabelOffer(save, { take: result.bookedRate.take, day: cityDay, hour: cityHour });
+      if (opened.ok && !opened.already) {
+        const persisted = callbacks.onLabelOffer?.({ save: opened.save, take: result.bookedRate.take, day: cityDay, hour: cityHour });
+        save = persisted || opened.save;
+        hud.setSave(save);
+        hud.showToast('Northside heard the take · the label office is next door', 5.4);
       }
     }
     // Any work committed in this room settles a district job accepted for it —
@@ -1328,11 +1343,114 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     syncPhone();
   }
 
+  /**
+   * Cut a take in the room that was paid for.
+   *
+   * The lane resolves with a scored take (or null when the player leaves the
+   * console). The venue table still pays first and the booked rate still closes
+   * the slot, so a retry, a reload or a second press on E cannot pay twice:
+   * `lastActivityDay` is written by the same settlement that records `played`.
+   */
+  async function runBookedRecording(venue) {
+    if (recordingOpen || hud.dialogueOpen) return;
+    recordingOpen = true;
+    const activeRun = run;
+    const activeScene = currentSceneId;
+    let take = null;
+    try {
+      take = await mountStudioTake({ root: hud.overlayRoot || container, audio });
+    } finally {
+      recordingOpen = false;
+    }
+    if (!stillLive(activeRun, activeScene)) return;
+    if (!take) {
+      hud.showToast('Console closed · the room is still booked', 3.6);
+      return;
+    }
+    const state = readVenueState(save, venue.id);
+    const result = payVenueActivity(venue.id, state, cityDay, cityHour);
+    if (!result) {
+      hud.showToast('The take is already on the sheet tonight. The desk opens again tomorrow.', 4);
+      return;
+    }
+    commitVenueOutcome(venue.id, result, 'session', true, null, take);
+  }
+
+  /** The Northside meeting: hear the offer, sign it or keep the masters. */
+  async function openLabelMeeting() {
+    if (hud.dialogueOpen) return;
+    const prompt = labelPrompt(save);
+    if (prompt.action === 'none') {
+      hud.showToast('Northside has no appointment for you. Cut something they can hear.', 3.8);
+      return;
+    }
+    if (prompt.action === 'signed' || prompt.action === 'passed') {
+      hud.showToast(
+        prompt.action === 'signed' ? 'Northside · signed. The advance cleared.' : 'Northside · you passed. The masters stayed yours.',
+        4,
+      );
+      return;
+    }
+    const offer = prompt.labelState.offer;
+    const advance = offer?.advance ?? 750;
+    const activeRun = run;
+    const activeScene = currentSceneId;
+    const choice = await hud.playDialogue({
+      lines: [
+        {
+          speakerId: NORTHSIDE_LABEL.contactId,
+          line: `I heard the room cut. “${offer?.label || 'Clean take'}.” That is not a demo, that is a single.`,
+        },
+        {
+          speakerId: NORTHSIDE_LABEL.contactId,
+          line: `Northside puts $${advance} against it and takes it to radio. You keep the room; we take a cut of the record.`,
+        },
+        { speakerId: 'maya-osei', line: 'The advance is real. So is the paperwork. Your call, not mine.' },
+      ],
+      branch: {
+        id: 'northside-offer',
+        prompt: 'Northside Label & Management',
+        options: [
+          { id: 'sign', label: `Sign · $${advance} advance`, response: 'I will have the paperwork by the morning.' },
+          { id: 'pass', label: 'Pass · keep the masters', response: 'Then it stays yours. I will remember that.' },
+        ],
+      },
+      speakerFor: speakerName,
+    });
+    if (!stillLive(activeRun, activeScene) || !choice) return;
+    const settled = choice === 'sign' ? signLabelDeal(save, {}) : passLabelDeal(save, {});
+    if (!settled.ok) {
+      hud.showToast(settled.reason, 3.6);
+      return;
+    }
+    const updated = callbacks.onLabelDeal?.({ save: settled.save, result: settled, choice });
+    save = updated || settled.save;
+    hud.setSave(save);
+    hud.showToast(
+      choice === 'sign'
+        ? `Signed · $${settled.cash} advance · +${settled.reputation} rep · career +${settled.careerXp} XP`
+        : `Passed · the masters stay yours · +${settled.reputation} rep`,
+      5.4,
+    );
+    hud.showSubtitle(choice === 'sign' ? characterById(NORTHSIDE_LABEL.contactId)?.name || 'Northside' : 'Maya', settled.line, 5);
+    audio.success();
+    syncPhone();
+  }
+
   async function runVenueActivity(venue) {
     // THE CROWN runs a multi-phase live event through its own session loop.
     if (venue.id === 'the-crown') {
       await runCrownShow(venue);
       return;
+    }
+    // A room the player paid for is a recording, not a dialogue: the take lane
+    // opens at the console and the result settles through the booked rate.
+    if (venue.id === STUDIO_BOOKING_VENUE) {
+      const sheet = studioBookingPrompt(save, { day: cityDay, hour: cityHour });
+      if (sheet.action === 'booked') {
+        await runBookedRecording(venue);
+        return;
+      }
     }
     const state = readVenueState(save, venue.id);
     const plan = planVenueActivity(venue.id, state, cityDay);
@@ -3180,6 +3298,14 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         if (interactPressed) openStudioBooking();
         return;
       }
+      // The label office is next door to the studio the take was cut in.
+      const northside = NORTHSIDE_LABEL.point;
+      if (distance(player, northside) <= northside.radius) {
+        const label = labelPrompt(save);
+        setPrompt(label.label);
+        if (interactPressed) openLabelMeeting();
+        return;
+      }
     }
     // A venue door is usable in free roam and between objectives, but never
     // overrides a character standing in front of the player: Zara holds the
@@ -4208,6 +4334,15 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       hud.setSave(save);
       hud.showToast(`Booked · ${booked.label}`, 4.2);
       return { ok: true, label: booked.label, cash: save.profile?.cash, xp: save.profile?.xp, state: booked.state };
+    },
+    /** QA hook: score a take without waiting on the lane. */
+    debugTake({ beatId = 'boom-bap', mixId = 'ride', deltas = [] } = {}) {
+      const score = scoreTake({ beatId, mixId, hits: deltas.map((delta) => ({ delta })) });
+      return { ...score, qualifies: qualifiesForLabel(score) };
+    },
+    /** QA hook: the label door, its prompt and everything it remembers. */
+    debugLabel() {
+      return { prompt: labelPrompt(save), read: readLabelDeal(save), point: NORTHSIDE_LABEL.point };
     },
     /** QA hook: the World-side import history (not a save slot). */
     debugAssetHistory({ clear = false } = {}) {

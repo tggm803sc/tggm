@@ -32,7 +32,9 @@ export const STUDIO_ROW_FRONTAGE = {
   door: { x: -124, z: -115 },
   pavement: { minX: -146, maxX: -66, minZ: -120, maxZ: -110 },
   booking: { x: -117.4, z: -113.2, radius: 2.6 },
-  labelOffice: { x: -97.5, z: -116, width: 10, depth: 8, height: 9.6 },
+  // `buzzer` is where the Northside meeting is answered; label-deal.js owns
+  // the interaction point and a test keeps the two numbers equal.
+  labelOffice: { x: -97.5, z: -116, width: 10, depth: 8, height: 9.6, buzzer: { x: -97.5, z: -110.6 } },
   units: [
     { id: 'press-house', name: 'PRESS HOUSE', sub: 'COFFEE · TAPES · 6AM', x: -85.5, width: 11, accent: '#f0a35e' },
     { id: 'vinyl-and-tape', name: 'VINYL & TAPE', sub: 'OPEN LATE · BUY · SELL', x: -73, width: 10, accent: '#ff7fa8' },
@@ -299,6 +301,12 @@ function labelOffice(root, materials, quality) {
   const plate = board('LABEL', 'PRESS · RADIO · ROSTER', { width: 2.4, height: 0.36, accent: '#c8a468', background: '#12100c', canvasWidth: 384, canvasHeight: 64 });
   plate.position.set(x + 3.1, 1.75, front + 0.08);
   root.add(plate);
+  // The buzzer the Northside meeting is answered on, beside the door.
+  root.add(box(0.28, 0.42, 0.1, materials.brass, x + 1.55, 1.42, front + 0.06));
+  root.add(box(0.12, 0.12, 0.05, materials.bulb, x + 1.55, 1.5, front + 0.12));
+  const buzzer = board('BUZZ', 'NORTHSIDE', { width: 0.72, height: 0.24, accent: '#9fe8d8', background: '#0a1416', canvasWidth: 192, canvasHeight: 64 });
+  buzzer.position.set(x + 1.55, 1.86, front + 0.09);
+  root.add(buzzer);
 
   // Two lit windows, with a desk and shelves as silhouettes behind the glass.
   [-3.0, 3.0].forEach((offset) => {

@@ -403,6 +403,34 @@ function startGame(missionId, options = {}) {
         hud.refreshPhone();
         return RUNTIME.save;
       },
+      onLabelOffer: ({ save: next, take } = {}) => {
+        // The take qualified; the label's meeting is on the phone before the
+        // player walks next door.
+        if (!next) return RUNTIME.save;
+        RUNTIME.save = pushAlert(next, {
+          kind: 'venue',
+          title: 'Northside heard the take',
+          body: `${take?.gradeLabel || 'Clean take'}${take?.percent != null ? ` · ${take.percent}%` : ''} · the label office on Studio Row has a meeting for you.`,
+          section: 'messages',
+        });
+        persistSave();
+        hud.setSave(RUNTIME.save);
+        hud.refreshPhone();
+        return RUNTIME.save;
+      },
+      onLabelDeal: ({ save: next, result, choice } = {}) => {
+        if (!next) return RUNTIME.save;
+        RUNTIME.save = pushAlert(next, {
+          kind: 'venue',
+          title: choice === 'sign' ? `Signed to Northside · $${result?.cash ?? 0} advance` : 'Passed on Northside',
+          body: result?.line || 'The label remembers the meeting.',
+          section: 'jobs',
+        });
+        persistSave();
+        hud.setSave(RUNTIME.save);
+        hud.refreshPhone();
+        return RUNTIME.save;
+      },
       onCrownShow: ({ save: next, result }) => {
         if (!next || !result) return RUNTIME.save;
         RUNTIME.save = pushAlert(next, {
