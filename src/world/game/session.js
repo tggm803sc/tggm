@@ -5671,18 +5671,42 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       if (!sceneInfo?.root) return [];
       const raycaster = new THREE.Raycaster();
       raycaster.setFromCamera(new THREE.Vector2(x * 2 - 1, -(y * 2 - 1)), engine.camera);
-      return raycaster.intersectObject(sceneInfo.root, true).slice(0, 4).map((hit) => ({
-        name: hit.object.name || null,
-        geometry: hit.object.geometry?.type || null,
+      return raycaster.intersectObject(sceneInfo.root, true).slice(0, 4).map((hit) => {
+        const trail = [];
+        for (let node = hit.object; node && trail.length < 5; node = node.parent) {
+          if (node.name) trail.push(node.name);
+        }
+        const map = hit.object.material?.map;
+        return {
+          name: hit.object.name || null,
+          trail,
+          map: map ? `${map.image?.width || 0}x${map.image?.height || 0}` : null,
+          materialType: hit.object.material?.type || null,
+          geometry: hit.object.geometry?.type || null,
         color: hit.object.material?.color?.getHexString?.() || null,
         pbr: hit.object.material?.userData?.pbr || null,
-        additive: hit.object.material?.blending === THREE.AdditiveBlending,
-        point: {
-          x: Math.round(hit.point.x * 10) / 10,
-          y: Math.round(hit.point.y * 10) / 10,
-          z: Math.round(hit.point.z * 10) / 10,
-        },
-      }));
+          additive: hit.object.material?.blending === THREE.AdditiveBlending,
+          point: {
+            x: Math.round(hit.point.x * 10) / 10,
+            y: Math.round(hit.point.y * 10) / 10,
+            z: Math.round(hit.point.z * 10) / 10,
+          },
+        };
+      });
+    },
+    /**
+     * QA hook: hide a scene subtree by name so a suspect object can be proven
+     * by elimination instead of inferred from a screenshot.
+     */
+    debugHide({ name, visible = false } = {}) {
+      if (!sceneInfo?.root || !name) return null;
+      let found = 0;
+      sceneInfo.root.traverse((node) => {
+        if (node.name !== name) return;
+        node.visible = visible;
+        found += 1;
+      });
+      return found;
     },
     /** QA hook: read the interior colliders that can stop the player. */
     get debugColliders() {

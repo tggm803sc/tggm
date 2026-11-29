@@ -482,16 +482,20 @@ function landmarkDressing(landmark, signs) {
     const granite = material('#7d7972', { roughness: 0.86, metalness: 0.06 });
     const grate = material('#22262b', { metalness: 0.55, roughness: 0.55 });
     const paint = material('#c9bd86', { roughness: 0.72 });
-    group.add(box(34, 0.28, 0.85, granite, [0, 0.14, 4.8]));
-    group.add(box(34, 0.07, 0.5, grate, [0, 0.04, 5.35]));
+    // The south face sits at z = -84.2 and Studio Row's carriageway starts at
+    // z = -88, so the kerb face lands exactly on the road edge (local 3.8) and
+    // the gutter grating sits 0.25 m into the carriageway. The earlier 4.8 was
+    // a metre inside the road.
+    group.add(box(34, 0.28, 0.85, granite, [0, 0.14, 3.8]));
+    group.add(box(34, 0.07, 0.5, grate, [0, 0.04, 4.05]));
     for (let i = -3; i <= 3; i += 1) {
-      group.add(box(1.0, 0.09, 0.44, grate, [i * 4.7, 0.06, 5.35]));
+      group.add(box(1.0, 0.09, 0.44, grate, [i * 4.7, 0.06, 4.05]));
       for (let bar = -3; bar <= 3; bar += 1) {
-        group.add(box(0.05, 0.04, 0.4, material('#0e1116', { roughness: 0.6 }), [i * 4.7 + bar * 0.12, 0.1, 5.35]));
+        group.add(box(0.05, 0.04, 0.4, material('#0e1116', { roughness: 0.6 }), [i * 4.7 + bar * 0.12, 0.1, 4.05]));
       }
     }
     [-0.09, 0.09].forEach((offset) => {
-      group.add(box(33, 0.02, 0.1, paint, [0, 0.025, 5.9 + offset]));
+      group.add(box(33, 0.02, 0.1, paint, [0, 0.025, 4.7 + offset]));
     });
     // Light pools where the canopy and marquee spill. They are additive, so
     // they stay small and warm: an oversized pink wash bleached the whole
@@ -725,14 +729,24 @@ function storefrontBand(building, palette, side, { signs, units = [], axis = 'z'
     }
     group.add(box(unitWidth * 0.9, 0.05, 0.06, new THREE.MeshBasicMaterial({ color: '#ffd39a' }), [cx, 4.36, 1.32]));
     if (signs) {
-      const fascia = signs.board(unit.name, unit.tagline || 'MIDTOWN · MERIDIAN', {
+      // The retail band is built on local +z, but a venue whose street front is
+      // its south face (the Neon Room) was only getting the back of that board
+      // — the reversed fascia row at y 4.92 that survived three sign-material
+      // fixes. Both faces now carry a correctly oriented board.
+      const fasciaStyle = {
         width: unitWidth * 0.84,
         height: 0.86,
         color: unit.color,
         background: '#0a0d12',
-      });
+      };
+      const tagline = unit.tagline || 'MIDTOWN · MERIDIAN';
+      const fascia = signs.board(unit.name, tagline, fasciaStyle);
       fascia.position.set(cx, 4.92, 0.62);
       group.add(fascia);
+      const fasciaSouth = signs.board(unit.name, tagline, fasciaStyle);
+      fasciaSouth.position.set(cx, 4.92, -0.62);
+      fasciaSouth.rotation.y = Math.PI;
+      group.add(fasciaSouth);
     }
     // Door mat and a small exterior lamp bracket at each unit.
     group.add(box(unitWidth * 0.26, 0.03, 0.8, material('#191b1f', { roughness: 0.95 }), [cx, 0.02, 1.0]));
