@@ -15,11 +15,11 @@ runtime the loader has to plug into. No game code changed in this step.
 | 1. Inspect the World renderer, GLB loader, scene lifecycle, asset registry, save system | **done** — §4–§8 |
 | 2. Locate or regenerate both certified package files | **done** — §2 |
 | 3. Verify both through `world-import.mjs` and record them in the ledger | **done** — §3 |
-| 4. Implement the runtime loader | **not started** — design in §9 |
-| 5. Staging-only showcase scene | not started |
-| 6–8. Chain loading, distance switching, unload/reload | not started |
-| 9–10. Provenance in the staging record, rollback | not started |
-| 11–12. Failure tests, proof in the browser runtime | not started |
+| 4. Implement the runtime loader | **done — slice 1**, §11: `--unpack` + `src/world/game/asset-loader.js` |
+| 5. Staging-only showcase scene | **done for the monolith**, §11: `asset-staging.js` + QA hooks |
+| 6–8. Chain loading, distance switching, unload/reload | **done for the monolith**, measured in the browser, §11 |
+| 9–10. Provenance in the staging record, rollback | provenance **done** (package/manifest/root digests in the record); rollback still open |
+| 11–12. Failure tests, proof in the browser runtime | failure paths **tested** (checksum, size, missing chain, unknown profile, unknown asset); the textured block is not yet mounted by the game |
 
 Verifying a package is not loading it. Nothing in §2 or §3 has been rendered by
 TGG World, and no World asset, save or district has been touched.
@@ -218,6 +218,11 @@ demonstrated while the runtime was actually serving the PC chain. The fix belong
 with the loader's mount code, together with a check that reads back which chain
 was mounted.
 
+**Fixed in slice 1.** `chainForQuality(engine.profile)` is now the only mapping,
+the showcase uses it too, and the staging record reports the quality profile, the
+chain it produced and the root path that was loaded — so the selection is read
+back rather than assumed. See §11.
+
 ## 9. Loader design (next step, not implemented)
 
 Constraints from the brief: additive staging scene, no second renderer, registry
@@ -276,6 +281,144 @@ a reason), a failed fetch (warn, keep the district), and rollback to `previous`.
 | Textured block rebuilt with real PNGs | `scripts/browser/certify-textured-block.js` in the studio page; 10/10; §2 digests |
 | Delivery ledger | `artifacts/handoff/asset-ledger.json` |
 | Measured record | `docs/acceptance/TGG-WORLD-ASSET-DELIVERY-2026-11-29.json` |
+| Loader/staging tests (12): chain mapping, digest refusal, tamper, staging read-back | `test/world-asset-loader.test.js` |
+| `--unpack` test: files, per-chain references, served ledger | `node --test test/world-import.test.js` |
+| Slice 1 browser proof: chain selection, LOD switching, unload, save untouched | `docs/acceptance/TGG-WORLD-ASSET-STAGING-2026-11-29.json` |
 
-Not proven: that TGG World renders either asset. That is the next milestone's job,
-and it will be reported only from the browser runtime.
+---
+
+## 11. Slice 1 — as built and measured
+
+### 11.1 One command publishes a delivery
+
+`node scripts/world-import.mjs <package> --unpack <dir>` verifies the package
+first and only then writes. It refuses a package it cannot verify, so a tampered
+file produces no directory at all.
+
+```
+public/assets/world/                     ← gitignored, served by the dev server
+  asset-ledger.json                     ← the registry the runtime reads
+  tgg.studio-monolith/1.0.0/
+    source.glb  optimized.glb
+    lod/pc/lod0..3.glb  lod/android/lod0..2.glb
+    scene-ref.pc.json  scene-ref.android.json
+  tgg.textured-block/1.0.1/
+    …same shape, plus textures/*.png
+```
+
+`npm run world:unpack` unpacks both recorded deliveries. The base64 package stays
+a transport document: it is decoded by the tool that verified it, never by the
+running game.
+
+### 11.2 The loader
+
+`src/world/game/asset-loader.js`
+
+- `chainForQuality(profile)` — the one mapping from a renderer quality profile to
+  a delivered chain (`mobile*`/`performance` → `android`, `pc*`/`tv` → `pc`). An
+  unknown id returns `null`, so the mount refuses instead of loading the other
+  chain.
+- `readWorldAssetLedger({ url, fetchImpl })` — shape-checks
+  `tgg.world.asset-ledger.v1`. A missing, foreign or unreachable ledger reads as
+  "nothing delivered".
+- `loadAssetChain({ assetId, qualityProfile, chain, … })` — reads the ledger
+  entry, fetches `scene-ref.<chain>.json`, then for every level checks the byte
+  length *and* the SHA-256 before parsing, and builds a `THREE.LOD` from the
+  reference's own distances. A refusal returns a named reason and disposes
+  anything it had already parsed.
+
+Refusals, all tested: `unsupported_profile`, `ledger_unreachable`, `ledger_format`,
+`asset_not_delivered`, `chain_unavailable`, `reference_format`,
+`reference_mismatch`, `reference_profile`, `reference_levels`, `level_unreachable`,
+`level_size`, `checksum_mismatch`, `level_unreadable`.
+
+### 11.3 The staging mount and its QA hook
+
+`src/world/game/asset-staging.js` mounts one asset into its own group under the
+scene, a few metres in front of the player. It replaces a previous mount rather
+than stacking one, and `clearScene()` disposes it with the cast and the showcase.
+
+`window.__TGG_WORLD__.session`:
+
+| Hook | Returns |
+| --- | --- |
+| `debugStageAsset({ assetId, chain })` | mounts (async) and returns the record |
+| `debugStagingAsset()` | the record without remounting |
+| `debugStagingDistance(meters)` | moves the asset to that distance and reports the selected level |
+| `debugUnstageAsset()` | disposes the group and its GPU resources |
+
+The record carries `qualityProfile`, `chain`, `chainSelectedBy`, the loaded
+`root` and its digest, every level with `index`/`distance`/`path`/`bytes`/`sha256`,
+resident `meshes`, `meshesDrawn`, `drawCalls`, `triangles`, `materials` with their
+map slots and sizes, `textures` with real pixel sizes, `bounds`, the active LOD
+level and the renderer's own `calls`/`triangles`/`geometries`/`textures`.
+
+`meshes` counts every level in the graph; `meshesDrawn`, `drawCalls` and
+`triangles` are measured on the selected level only. `inspectObject` counts a mesh
+as visible from its own flag, and `THREE.LOD` hides a level through its parent
+group — reporting one number for both would have overstated the draw calls.
+
+### 11.4 Measured in the TGG World runtime
+
+Airport scene, headless browser reporting a `mobile` quality profile:
+
+| Claim | Measured |
+| --- | --- |
+| chain chosen by the quality profile | `qualityProfile: mobile` → `chain: android` → root `lod/android/lod0.glb` (3,152 tris) |
+| the PC/Android mix-up is gone | the same page previously loaded the PC GLB for the showcase; the record now names the chain and its root |
+| explicit chain request | `{ chain: 'pc' }` → `lod/pc/lod0.glb`, 4 levels, 8,712 tris |
+| every level verified before parsing | 3/3 levels `verified: true` with the digests in the ledger |
+| distance switching (android 0/9/22 m) | 4.05 m → LOD0 · 9.06 m → LOD1 · 14.1 m → LOD1 · 20.22 m → LOD1 · 36.24 m → LOD2 · 72.14 m → LOD2 |
+| geometry | 9 meshes resident, 3 drawn, 3 draw calls, bounds 3.777 × 2.910 × 0.860 m |
+| textures | monolith: none (untextured, correct). Block, same hook: 5 map slots at 512×512, +3 GPU textures |
+| no duplicate mount | staging twice leaves 9 meshes, not 18 |
+| unload leaves nothing behind | GPU geometries/textures 316/31 → 319/31 mounted → 316/31 after unstage |
+| save untouched | `tgg-world-save` still validates; `world` has no asset or staging key |
+
+Screenshots: `artifacts/world-staging/*.png` (workspace only).
+
+### 11.5 Regenerating from a fresh workspace
+
+The packages and the unpacked directory are both gitignored. A fresh clone
+rebuilds them; nothing has to be restored from a backup.
+
+```bash
+npm ci                                   # three + vite from the lockfile
+npm run world:deliver                    # monolith package, in Node
+#   → artifacts/handoff/tgg.studio-monolith-1.0.0.tggworld.json
+#   → and it refreshes public/assets/studio/handoff-report.json
+# textured block: it has PNGs, so it is certified in the studio page (see below)
+npm run world:unpack                     # verify + publish both, writes public/assets/world/
+```
+
+The textured block needs a browser because Node has no PNG decoder. With the dev
+server running (`npm run dev`), open `/graphics.html` and run this in its console
+or through browser automation:
+
+```js
+const { certifyTexturedBlock } = await import('/scripts/browser/certify-textured-block.js');
+const built = await certifyTexturedBlock();   // built.text → artifacts/handoff/tgg.textured-block-1.0.1.tggworld.json
+```
+
+A browser session cannot write to the workspace, so the text has to come back to
+the filesystem — that is what the certification run does, and why the reload
+procedure is two steps rather than one. Once both packages are in
+`artifacts/handoff/`, `npm run world:unpack` is the only command needed, and the
+loader picks the result up with no code change.
+
+To verify a delivery by hand at any point:
+
+```bash
+node scripts/world-import.mjs artifacts/handoff/tgg.studio-monolith-1.0.0.tggworld.json --profile android
+```
+
+### 11.6 Still open
+
+- the textured block is loadable by the same code but is not yet part of the
+  district staging scene (slice 2)
+- rollback to a ledger `previous` version, and the corrupt-package / missing
+  texture / failed-fetch demonstrations inside the game (slice 2)
+- provenance lives in the mount record only; it is deliberately not persisted to
+  a save slot
+- the staging mount is additive and QA-driven; it is not part of any mission,
+  district asset or save, and nothing here is Unreal-integrated
