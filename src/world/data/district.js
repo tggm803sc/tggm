@@ -28,6 +28,43 @@ export const DISTRICT_ROADS = [
 export const SIDEWALK_WIDTH = 4.5;
 
 /**
+ * How far a pavement line runs from the kerb, in metres. A venue's own frontage
+ * line sits the same distance from its facade, so one number keeps the kerbside
+ * pavement and the frontages from drifting apart.
+ */
+export const FRONTAGE_LANE = 2.2;
+
+/**
+ * Kerbside pavement for every road: both sides, `FRONTAGE_LANE` out from the
+ * carriageway, running the road's full length as open lines.
+ *
+ * The authored beat loops cover shop frontages, not the network, so without these
+ * an avenue beat and a cross-street beat are separate islands that happen to be
+ * 20 m apart. They cross each other at every junction, which is what joins them.
+ */
+export const PAVEMENT_LINKS = DISTRICT_ROADS.flatMap((road) => {
+  const lane = FRONTAGE_LANE;
+  if (road.axis === 'z') {
+    const offset = road.w / 2 + lane;
+    const reach = road.d / 2;
+    const west = road.x - offset;
+    const east = road.x + offset;
+    return [
+      { id: `${road.id}:west-pavement`, closed: false, points: [{ x: west, z: road.z - reach }, { x: west, z: road.z + reach }] },
+      { id: `${road.id}:east-pavement`, closed: false, points: [{ x: east, z: road.z + reach }, { x: east, z: road.z - reach }] },
+    ];
+  }
+  const offset = road.d / 2 + lane;
+  const reach = road.w / 2;
+  const north = road.z - offset;
+  const south = road.z + offset;
+  return [
+    { id: `${road.id}:north-pavement`, closed: false, points: [{ x: road.x - reach, z: north }, { x: road.x + reach, z: north }] },
+    { id: `${road.id}:south-pavement`, closed: false, points: [{ x: road.x - reach, z: south }, { x: road.x + reach, z: south }] },
+  ];
+});
+
+/**
  * Building footprints. `style` selects the silhouette and material treatment in
  * the mesh layer; `storefront` adds an illuminated retail band at street level.
  */

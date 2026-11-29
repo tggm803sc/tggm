@@ -39,6 +39,7 @@ import {
   DISTRICT_BOUNDS,
   DISTRICT_FREE_ROAM_SPAWN,
   DISTRICT_LANDMARKS,
+  PAVEMENT_LINKS,
   DISTRICT_NPCS,
   DISTRICT_ROADS,
   DISTRICT_SPAWN,
@@ -1795,7 +1796,10 @@ export function buildDistrict({
     sidewalks: PED_ROUTES,
     // The frontages the district cast already walks, so a venue's pavement is in
     // the graph even where no pedestrian beat covers it.
-    footpaths: venueFrontageRoutes({ landmarks: DISTRICT_LANDMARKS, buildings: DISTRICT_BUILDINGS }),
+    footpaths: [
+      ...venueFrontageRoutes({ landmarks: DISTRICT_LANDMARKS, buildings: DISTRICT_BUILDINGS }),
+      ...PAVEMENT_LINKS,
+    ],
     lanes: TRAFFIC_LANES,
     venues: DISTRICT_LANDMARKS.filter((landmark) => landmark.entrance),
   });

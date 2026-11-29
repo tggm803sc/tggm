@@ -155,50 +155,47 @@ export function buildNavigationGraph({
     }
   });
 
-  /**
-   * Closest point on each pavement route, which may be part-way along an edge.
-   * A door can stand within reach of more than one pavement — a venue frontage
-   * and the beat that runs beside it are parallel lines about 2 m apart — so this
-   * reports the nearest landing per route rather than one global nearest.
-   */
-  const pavementLandings = (point, radius) => {
-    const best = new Map();
-    edges.forEach((edge, index) => {
-      if (edge.layer !== 'sidewalk') return;
-      const a = nodeList[edge.a];
-      const b = nodeList[edge.b];
-      const dx = b.x - a.x;
-      const dz = b.z - a.z;
-      const spanSquared = dx * dx + dz * dz || 1;
-      const t = Math.max(0, Math.min(1, ((point.x - a.x) * dx + (point.z - a.z) * dz) / spanSquared));
-      const x = a.x + t * dx;
-      const z = a.z + t * dz;
-      const distance = Math.hypot(x - point.x, z - point.z);
-      if (distance > radius) return;
-      const current = best.get(edge.route);
-      if (!current || distance < current.distance) best.set(edge.route, { index, edge, point: { x, z }, t, distance });
-    });
-    return [...best.values()].sort((first, second) => first.distance - second.distance);
+  /** Where a point meets one edge: the perpendicular foot, clamped to the ends. */
+  const projectOnEdge = (point, edge) => {
+    const a = nodeList[edge.a];
+    const b = nodeList[edge.b];
+    const dx = b.x - a.x;
+    const dz = b.z - a.z;
+    const spanSquared = dx * dx + dz * dz || 1;
+    const t = Math.max(0, Math.min(1, ((point.x - a.x) * dx + (point.z - a.z) * dz) / spanSquared));
+    const x = a.x + t * dx;
+    const z = a.z + t * dz;
+    return { point: { x, z }, t, distance: Math.hypot(x - point.x, z - point.z) };
   };
 
-  /** The nearest landing on one named pavement route, recomputed after a split. */
-  const nearestOnRoute = (point, route) => {
+  /** The best pavement landing on one route, or on any route when none is named. */
+  const landingOn = (point, { route = null, radius = Infinity } = {}) => {
     let best = null;
     edges.forEach((edge, index) => {
-      if (edge.layer !== 'sidewalk' || edge.route !== route) return;
-      const a = nodeList[edge.a];
-      const b = nodeList[edge.b];
-      const dx = b.x - a.x;
-      const dz = b.z - a.z;
-      const spanSquared = dx * dx + dz * dz || 1;
-      const t = Math.max(0, Math.min(1, ((point.x - a.x) * dx + (point.z - a.z) * dz) / spanSquared));
-      const x = a.x + t * dx;
-      const z = a.z + t * dz;
-      const distance = Math.hypot(x - point.x, z - point.z);
-      if (!best || distance < best.distance) best = { index, edge, point: { x, z }, t, distance };
+      if (edge.layer !== 'sidewalk') return;
+      if (route !== null && edge.route !== route) return;
+      const foot = projectOnEdge(point, edge);
+      if (foot.distance > radius) return;
+      if (!best || foot.distance < best.distance) best = { index, edge, ...foot };
     });
     return best;
   };
+
+  /**
+   * The nearest landing on each pavement route. A door can stand within reach of
+   * more than one — its own frontage and the beat beside it are parallel lines
+   * about 2 m apart — so a single global nearest would cut it off from the other.
+   */
+  const pavementLandings = (point, radius) => {
+    const routes = new Set(edges.filter((edge) => edge.layer === 'sidewalk').map((edge) => edge.route));
+    return [...routes]
+      .map((route) => landingOn(point, { route, radius }))
+      .filter(Boolean)
+      .sort((first, second) => first.distance - second.distance);
+  };
+
+  /** The nearest landing on one named pavement route, recomputed after a split. */
+  const nearestOnRoute = (point, route) => landingOn(point, { route });
 
   /** Join a door to the pavement, splitting that pavement edge where it lands. */
   const connectToPavement = (nearest) => {

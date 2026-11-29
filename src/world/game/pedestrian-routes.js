@@ -10,12 +10,13 @@
  * Built from the same footprint data the city geometry uses, and kept free of
  * three.js so the route maths is testable without a browser.
  */
+import { FRONTAGE_LANE } from '../data/district.js';
 import { routeLength } from '../npc-ai.js';
 import { hash01 } from './pedestrian-population.js';
 import { forwardGap } from './pedestrian-behaviour.js';
 
 /** Metres out from the facade: the walking lane, inside the 4.5 m pavement. */
-export const LANE_OFFSET = 2.2;
+export const LANE_OFFSET = FRONTAGE_LANE;
 /** Keep a corner stop clear of the crossing. */
 export const STOP_INSET = 2;
 

@@ -20,13 +20,17 @@ import {
 import {
   DISTRICT_BUILDINGS,
   DISTRICT_LANDMARKS,
+  PAVEMENT_LINKS,
   PED_ROUTES,
   TRAFFIC_LANES,
 } from '../src/world/data/district.js';
 import { venueFrontageRoutes } from '../src/world/game/pedestrian-routes.js';
 
 const venues = DISTRICT_LANDMARKS.filter((landmark) => landmark.entrance);
-const footpaths = venueFrontageRoutes({ landmarks: DISTRICT_LANDMARKS, buildings: DISTRICT_BUILDINGS });
+const footpaths = [
+  ...venueFrontageRoutes({ landmarks: DISTRICT_LANDMARKS, buildings: DISTRICT_BUILDINGS }),
+  ...PAVEMENT_LINKS,
+];
 const graph = buildNavigationGraph({ sidewalks: PED_ROUTES, footpaths, lanes: TRAFFIC_LANES, venues });
 const stats = navStats(graph);
 
@@ -115,6 +119,17 @@ test('a pedestrian on a venue beat can walk to that venue door', () => {
   assert.ok(walk.length >= Math.hypot(pavement.node.x - graph.nodes[door.node].x, pavement.node.z - graph.nodes[door.node].z) - 1);
 });
 
+test('the avenue\'s two kerbs are walkable from one another', () => {
+  // Before the kerbside pavement links these were separate islands 28 m apart,
+  // with no edge between the west and east beats except a venue door.
+  const west = nearestNode(graph, { x: -14.2, z: -34 }, { layers: ['sidewalk'] });
+  const east = nearestNode(graph, { x: 14.2, z: -34 }, { layers: ['sidewalk'] });
+  const walk = findPath(graph, west.node.id, east.node.id);
+  assert.ok(walk, 'a pedestrian can cross from one kerb to the other');
+  assert.ok(walk.routes.some((route) => route.endsWith('-pavement')), 'the crossing uses the kerbside pavement');
+  assert.ok(walk.length < 60, `the crossing is a detour to a crossing point, not a lap: ${walk.length} m`);
+});
+
 test('a door within reach of two pavements joins them', () => {
   const venue = graph.venueEntrances.find((entry) => entry.id === 'neon-room');
   assert.ok(venue.connectors >= 2, 'the Neon Room door stands between its frontage and the beat beside it');
@@ -136,6 +151,14 @@ test('layer-restricted lookups do not return road-only nodes', () => {
     assert.ok(touches);
   }
   assert.equal(findPath(graph, lane.node.id, lane.node.id, { walkable: ['road'] }).length, 0);
+});
+
+test('the kerbside pavement links join the authored beats into one network', () => {
+  const stats = navStats(graph);
+  // One network, plus whichever venue frontage still stands back from its kerb.
+  assert.ok(stats.walkableComponents <= 2, `walkable components: ${stats.walkableComponents}`);
+  assert.ok(stats.largestWalkableComponent >= 300, `largest walkable component: ${stats.largestWalkableComponent}`);
+  assert.ok(stats.layers.sidewalk > PED_ROUTES.length + footpaths.length, 'the links split into edges at every junction');
 });
 
 test('the graph reports walkable connectivity instead of implying it', () => {

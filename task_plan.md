@@ -19,21 +19,26 @@ defect register.
 
 ## Now
 
-- [ ] **Navigation graph — join the pavements.** Graph module, district wiring and
-      QA query are in (`src/world/game/nav-graph.js`, `debugNavGraph()`), and it now
-      covers all three sources: pedestrian beats, venue frontages
-      (`venueFrontageRoutes()`) and traffic lanes. Measured at `pc-high`: 171 nodes,
-      209 edges, 5,163.8 m, 17 components, largest walkable 39, **0 isolated,
-      17 of 17 doors connected** through 24 connectors (seven doors bridge two
-      pavements).
-      **Gap:** pavements still do not join each other. A frontage runs ~1.8 m from
-      the beat that serves the same block (Neon Room frontage z −35.8, beat
-      z −34), so they touch only where a door bridges them.
-      Next: add avenue and cross-street pavement links as data, then re-run
+- [ ] **Navigation graph — the Studio 808 forecourt link.** Done: the graph covers
+      all three sources (beats, `venueFrontageRoutes()`, traffic lanes) and the
+      kerbside `PAVEMENT_LINKS` joined the pavements. Measured at `pc-high`: 352
+      nodes, 546 edges, 9,579.8 m, **2 walkable components**, largest walkable 304,
+      0 isolated, 17/17 doors connected through 39 connectors; a walk from one
+      avenue kerb to the other is 40 m of pavement.
+      **Gap:** Studio 808's frontage (z −117.8) sits 11.6 m behind the Studio Row
+      south pavement (z −106.2), past the 6 m connector, so its door is on a 4-node
+      island of its own.
+      Next: add one forecourt pavement link from that kerb to the frontage; re-run
       `node --test test/nav-graph.test.js` and `debugNavGraph()` in the browser.
-      Done when: `walkableComponents` is 1 (or a documented small number with a
-      reason), no door regresses, and both the unit and browser numbers are in the
-      matrix.
+      Done when: `walkableComponents` is 1, every door is reachable from the avenue,
+      and both numbers are in the matrix.
+- [ ] **Navigation graph — put movement on it.** Nothing consumes the graph yet:
+      pedestrians walk their authored loops, venue walkers follow their frontage and
+      traffic follows its lanes. Next: route one system (venue walkers first, they
+      already have start and destination) through `findPath`, and keep the authored
+      line as the fallback when a path fails. Done when one system demonstrably
+      follows a graph path in the browser and the authored loop is still what runs
+      when the graph says no.
 - [ ] **Rooftop plant proxy LOD decision.** The mobile roof layer is now visible
       (7 roofs / 14 units). Decide whether plant needs its own proxy LOD, and if
       yes add it to `rooftop-kit.js` with a budget row per profile.
@@ -76,3 +81,4 @@ defect register.
 | 2026-11-29 | `9065394` | `meshes.signBoard()` rear fixed (The Crown `QUEUE`); world swept for mirrored backs; dead `flipU` removed. |
 | 2026-11-29 | `9b2b4bf` | Navigation graph module over pedestrian beats, traffic lanes and venue doors; district wiring; `debugNavGraph()`; 7 tests. |
 | 2026-11-29 | `905f387` | Venue frontage routes added to the graph; every door connected (17/17); `crossing` layer and dead helpers removed; 8 tests. |
+| 2026-11-29 | (uncommitted) | Kerbside `PAVEMENT_LINKS` joined the pavements (17 walkable components → 2); projection maths collapsed into `projectOnEdge`/`landingOn`; 10 tests. |
