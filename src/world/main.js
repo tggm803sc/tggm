@@ -461,13 +461,8 @@ function startGame(missionId, options = {}) {
         if (followUp.ok) {
           // The offer itself is a save; the note is written onto it, never onto
           // the settlement that preceded it.
+          // The message carries its own alert; a second one would just repeat it.
           RUNTIME.save = receiveMessage(followUp.save, NORTHSIDE_LABEL.contactId, followUp.line);
-          RUNTIME.save = pushAlert(RUNTIME.save, {
-            kind: 'label',
-            title: `Northside · follow-up at ${followUp.followUp.rate}%`,
-            body: followUp.line,
-            section: 'messages',
-          });
           hud.showToast(`Northside wants a follow-up · ${followUp.followUp.rate}% and a covered room`, 5.2);
         }
         persistSave();

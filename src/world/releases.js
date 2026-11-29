@@ -157,26 +157,17 @@ export function addSessionTrack(save, { result, day = null, hour = null, at = Da
 }
 
 /** The newest unreleased master and the first released one still worth pushing. */
-export function releaseDesk(save, { day = null } = {}) {
+export function releaseDesk(save) {
   const music = readMusic(save);
   const label = readLabelDeal(save);
-  const unreleased = [...music.tracks].reverse().find((track) => track.status === 'unreleased') || null;
-  const released = music.tracks.filter((track) => track.status === 'released');
-  const promo = released.find((track) => !track.promo) || null;
   const followUp = label.followUp?.status === 'offer' ? label.followUp : null;
   return {
     signed: label.status === 'signed',
-    terms: label.terms,
     followUp,
     rate: followUp?.rate ?? label.terms.royaltyPct,
-    tracks: music.tracks,
-    count: music.tracks.length,
-    track: unreleased,
-    released,
-    promo,
+    track: [...music.tracks].reverse().find((track) => track.status === 'unreleased') || null,
+    promo: music.tracks.filter((track) => track.status === 'released').find((track) => !track.promo) || null,
     promoCost: PROMO_COST,
-    ledger: music.ledger,
-    day,
   };
 }
 
@@ -328,7 +319,6 @@ export function dailyGross(track, { day = 1, following = 0 } = {}) {
 export function recordBoard(save) {
   const music = readMusic(save);
   const tracks = [...music.tracks].reverse().map((track) => {
-    const settled = music.ledger.filter((entry) => entry.trackId === track.id);
     return {
       id: track.id,
       title: track.title,
@@ -338,7 +328,6 @@ export function recordBoard(save) {
       beatLabel: track.beatLabel,
       mixLabel: track.mixLabel,
       recordedDay: track.recordedDay,
-      master: track.master,
       masterLabel: track.master === 'northside' ? 'Northside' : 'You',
       status: track.status,
       statusLabel:
@@ -347,10 +336,7 @@ export function recordBoard(save) {
             ? 'Released · Northside'
             : 'Released · independent'
           : 'Unreleased · in the folder',
-      channel: track.release?.channel || null,
       rate: track.release?.rate ?? null,
-      releasedDay: track.release?.day ?? null,
-      promo: track.promo ? { spend: track.promo.spend, day: track.promo.day, multiplier: track.promo.multiplier } : null,
       promoLabel: track.promo
         ? `Push · $${track.promo.spend} · night ${track.promo.day} · ${track.promo.multiplier}x`
         : '',
@@ -362,8 +348,6 @@ export function recordBoard(save) {
         : track.status === 'released'
           ? 'No royalties settled yet'
           : 'Unreleased · earns nothing',
-      lastSettlement: settled.length ? settled[settled.length - 1] : null,
-      settlements: settled.length,
     };
   });
   const totals = tracks.reduce(
@@ -375,7 +359,7 @@ export function recordBoard(save) {
     }),
     { masters: 0, released: 0, gross: 0, royalties: 0 },
   );
-  return { tracks, totals, ledger: music.ledger.slice(-8), followUp: readLabelDeal(save).followUp };
+  return { tracks, totals, followUp: readLabelDeal(save).followUp };
 }
 
 /**
@@ -397,7 +381,6 @@ export function checkFollowUp(save, { day = 1, at = Date.now() } = {}) {
       ok: false,
       reason: 'The first record has not moved enough yet.',
       save,
-      basedOn: { gross: track.revenue.gross, days: track.revenue.days },
     };
   }
   const rate = track.revenue.gross >= FOLLOWUP_TOP_GROSS ? FOLLOWUP_TOP_RATE : FOLLOWUP_RATE;

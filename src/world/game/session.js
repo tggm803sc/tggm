@@ -1467,7 +1467,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
    */
   async function openReleaseDesk() {
     if (hud.dialogueOpen) return;
-    const desk = releaseDesk(save, { day: cityDay });
+    const desk = releaseDesk(save);
     if (!desk.track && !desk.promo) {
       hud.showToast('Every master in the folder is out. Cut another take at Studio 808.', 4);
       return;
@@ -1496,7 +1496,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         });
         options.push({
           id: 'northside',
-          label: `Release through Northside · ${desk.rate}% royalty`,
+          label: desk.followUp
+            ? `Release through Northside · ${desk.rate}% follow-up, this master only`
+            : `Release through Northside · ${desk.rate}% royalty`,
           response: 'Then it is a Northside record.',
         });
       } else {
@@ -4509,7 +4511,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     },
     /** QA hook: release the newest master through the desk without the dialogue. */
     debugRelease({ trackId = null, channel = 'northside' } = {}) {
-      const desk = releaseDesk(save, { day: cityDay });
+      const desk = releaseDesk(save);
       const target = trackId || desk.track?.id;
       if (!target) return { ok: false, reason: 'No unreleased master in the portfolio.' };
       const released = releaseTrack(save, { trackId: target, channel, day: cityDay, hour: cityHour });
@@ -4522,7 +4524,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     },
     /** QA hook: buy the one push behind the newest released master. */
     debugPromote({ trackId = null } = {}) {
-      const desk = releaseDesk(save, { day: cityDay });
+      const desk = releaseDesk(save);
       const target = trackId || desk.promo?.id;
       if (!target) return { ok: false, reason: 'No released master waiting for a push.' };
       const promoted = promoteTrack(save, { trackId: target, day: cityDay });

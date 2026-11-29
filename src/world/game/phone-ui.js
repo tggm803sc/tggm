@@ -1099,12 +1099,7 @@ function renderRecords({ data }) {
     return wrap;
   }
   const totals = board.totals || {};
-  wrap.append(
-    sectionHead(
-      'Records',
-      `${totals.masters || 0} master${totals.masters === 1 ? '' : 's'} · ${totals.released || 0} out · ${money(totals.royalties)} settled`,
-    ),
-  );
+  wrap.append(sectionHead('Records', 'Masters, releases and settled royalties'));
   wrap.appendChild(
     h(
       'div',

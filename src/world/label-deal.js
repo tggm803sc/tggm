@@ -181,10 +181,12 @@ export function offerLabelFollowUp(save, { rate = 55, day = 1, trackId = null, b
 export function useFollowUpRelease(save, { trackId = null, day = 1, at = Date.now() } = {}) {
   const label = readLabelDeal(save);
   if (!label.followUp || label.followUp.status !== 'offer') return save;
-  const followUp = { ...label.followUp, status: 'used', usedDay: day, usedTrackId: trackId, usedAt: at };
   return withLabel(
     save,
-    { followUp, history: [...label.history, { kind: 'follow-up-used', day, trackId, at }] },
+    {
+      followUp: { ...label.followUp, status: 'used' },
+      history: [...label.history, { kind: 'follow-up-used', day, trackId, at }],
+    },
     at,
   );
 }
@@ -243,9 +245,12 @@ export function labelPrompt(save, { masters = 0 } = {}) {
   }
   if (label.status === 'signed') {
     if (count > 0) {
+      const followUp = label.followUp?.status === 'offer' ? label.followUp : null;
       return {
         action: 'release',
-        label: `Press E · Northside release desk · ${count} master${count === 1 ? '' : 's'} · ${label.terms.royaltyPct}% royalty`,
+        label: `Press E · Northside release desk · ${count} master${count === 1 ? '' : 's'} · ${
+          followUp ? `${followUp.rate}% follow-up` : `${label.terms.royaltyPct}% royalty`
+        }`,
         labelState: label,
       };
     }

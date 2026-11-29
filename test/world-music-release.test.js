@@ -14,7 +14,7 @@ import assert from 'node:assert/strict';
 import { STUDIO_BOOKING_OPTIONS, applyBookedRate, bookStudioRoom } from '../src/world/studio-booking.js';
 import { payVenueActivity } from '../src/world/venue-activity-run.js';
 import { scoreTake } from '../src/world/studio-recording.js';
-import { northsideSession, readLabelDeal, signLabelDeal, unlockLabelOffer } from '../src/world/label-deal.js';
+import { labelPrompt, northsideSession, readLabelDeal, signLabelDeal, unlockLabelOffer } from '../src/world/label-deal.js';
 import {
   FOLLOWUP_RATE,
   PROMO_COST,
@@ -303,13 +303,10 @@ test('the Records board reads the portfolio, the push and the settled royalties'
   assert.equal(out.masterLabel, 'Northside');
   assert.equal(out.statusLabel, 'Released · Northside');
   assert.equal(out.rate, 45);
-  assert.equal(out.releasedDay, 4);
   assert.equal(out.promoLabel, '');
   assert.equal(out.days, 2);
   assert.match(out.royaltyLabel, /settled over 2 nights/);
   assert.ok(out.royalties > 0);
-  assert.equal(out.settlements, 2);
-  assert.equal(out.lastSettlement.day, 6);
 
   // The push is track-specific and shows up on that row only.
   save = settleReleaseDay(save, { day: 7 }).save;
@@ -351,6 +348,7 @@ test('a record that moves earns a follow-up: better rate, a covered room, once',
   assert.equal(northsideSession(save).source, 'follow-up');
   assert.equal(recordBoard(save).followUp.status, 'offer');
   assert.equal(releaseDesk(save).rate, 55);
+  assert.match(labelPrompt(save, { masters: 2 }).label, /55% follow-up/, 'the buzzer names the follow-up rate');
   const covered = bookStudioRoom(save, { optionId: 'northside-session', day: 7, hour: 22 });
   assert.equal(covered.ok, true, covered.reason);
   assert.equal(covered.save.profile.cash, save.profile.cash);
@@ -372,6 +370,52 @@ test('a record that moves earns a follow-up: better rate, a covered room, once',
   const night = settleReleaseDay(followUpRelease.save, { day: 8 });
   assert.equal(night.entries.find((entry) => entry.trackId === third.track.id).rate, 55);
   assert.equal(night.save.profile.cash, cashBefore + night.paid);
+});
+
+test('the top tier pays 60%, on the next master only, and only once', () => {
+  const first = recordSession(baseSave());
+  const signed = signFrom(first.save);
+  const second = recordSession(signed, { day: 4, optionId: 'northside-session' });
+  const [, out] = readMusic(second.save).tracks;
+  const released = releaseTrack(second.save, { trackId: out.id, channel: 'northside', day: 4 }).save;
+  const withRevenue = (save, revenue) => ({
+    ...save,
+    world: {
+      ...save.world,
+      music: {
+        ...save.world.music,
+        tracks: save.world.music.tracks.map((track) => (track.id === out.id ? { ...track, revenue } : track)),
+      },
+    },
+  });
+
+  // Under $450 the follow-up is the standard 55%.
+  const base = checkFollowUp(withRevenue(released, { gross: 449, paid: 200, days: 4 }), { day: 5 });
+  assert.equal(base.ok, true);
+  assert.equal(base.followUp.rate, 55);
+
+  // At $450 it is the top tier, and the desk quotes it before the release.
+  const top = checkFollowUp(withRevenue(released, { gross: 450, paid: 202, days: 4 }), { day: 5 });
+  assert.equal(top.ok, true, top.reason);
+  assert.equal(top.followUp.rate, 60);
+  assert.equal(releaseDesk(top.save).rate, 60);
+
+  // The follow-up room is still covered, and the next release takes 60%.
+  const covered = bookStudioRoom(top.save, { optionId: 'northside-session', day: 6, hour: 22 });
+  assert.equal(covered.ok, true, covered.reason);
+  const third = recordSession(covered.save, { day: 6, book: false });
+  assert.equal(releaseDesk(third.save).followUp.rate, 60);
+  const atSixty = releaseTrack(third.save, { trackId: third.track.id, channel: 'northside', day: 6 });
+  assert.equal(atSixty.rate, 60);
+  assert.equal(readLabelDeal(atSixty.save).followUp.status, 'used');
+  assert.equal(releaseDesk(atSixty.save).rate, 45, 'the agreement was for one master');
+
+  // The master after that really is a standard 45% release.
+  const booked = bookStudioRoom(atSixty.save, { optionId: 'studio-two-hours', day: 7, hour: 22 });
+  assert.equal(booked.ok, true, booked.reason);
+  const fourth = recordSession(booked.save, { day: 7, book: false });
+  const standard = releaseTrack(fourth.save, { trackId: fourth.track.id, channel: 'northside', day: 7 });
+  assert.equal(standard.rate, 45);
 });
 
 test('the room, the desk and the career still settle as before', () => {
