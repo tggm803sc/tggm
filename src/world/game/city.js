@@ -742,11 +742,11 @@ function storefrontBand(building, palette, side, { signs, units = [], axis = 'z'
       const tagline = unit.tagline || 'MIDTOWN · MERIDIAN';
       const fascia = signs.board(unit.name, tagline, fasciaStyle);
       fascia.position.set(cx, 4.92, 0.62);
+      // Facing is decided later, once the building is placed: see
+      // orientStorefrontSigns. Guessing local +z is what produced the reversed
+      // fascia row in the first place.
+      fascia.userData.outwardSign = true;
       group.add(fascia);
-      const fasciaSouth = signs.board(unit.name, tagline, fasciaStyle);
-      fasciaSouth.position.set(cx, 4.92, -0.62);
-      fasciaSouth.rotation.y = Math.PI;
-      group.add(fasciaSouth);
     }
     // Door mat and a small exterior lamp bracket at each unit.
     group.add(box(unitWidth * 0.26, 0.03, 0.8, material('#191b1f', { roughness: 0.95 }), [cx, 0.02, 1.0]));
@@ -764,6 +764,55 @@ function storefrontBand(building, palette, side, { signs, units = [], axis = 'z'
     group.add(box(0.08, 2.1, 0.08, new THREE.MeshBasicMaterial({ color: '#ff8fb4' }), [width / 2 - 1.5, 7.55, 0.95]));
   }
   return group;
+}
+
+/**
+ * Which way a building's retail band should face: straight out at the nearest
+ * carriageway. Derived from the district layout, not from a guess about which
+ * local axis points at the street.
+ */
+function outwardNormal(building) {
+  let best = null;
+  DISTRICT_ROADS.forEach((road) => {
+    const rx = Math.min(Math.max(building.x, road.x - road.w / 2), road.x + road.w / 2);
+    const rz = Math.min(Math.max(building.z, road.z - road.d / 2), road.z + road.d / 2);
+    const dx = rx - building.x;
+    const dz = rz - building.z;
+    const distance = Math.hypot(dx, dz);
+    if (distance < 1e-4) return;
+    if (!best || distance < best.distance) best = { dx, dz, distance };
+  });
+  if (!best) return null;
+  // Snap to the dominant axis so fascias read straight on, never at an angle.
+  if (Math.abs(best.dx) >= Math.abs(best.dz)) return { x: Math.sign(best.dx), z: 0 };
+  return { x: 0, z: Math.sign(best.dz) };
+}
+
+/**
+ * Turn every tagged storefront sign so its readable face points at the street,
+ * using the parent's world rotation. Boards on a venue whose front faces −z
+ * were showing their backs because the frontage is authored on local +z.
+ */
+function orientStorefrontSigns(group, building) {
+  const normal = outwardNormal(building);
+  if (!normal) return;
+  group.updateMatrixWorld(true);
+  const eye = new THREE.Vector3(0, 0, 0);
+  // lookAt aims the local −z at `target`, so aiming −z at the street leaves the
+  // board's readable +z facing outward.
+  const target = new THREE.Vector3(normal.x, 0, normal.z);
+  const up = new THREE.Vector3(0, 1, 0);
+  // lookAt points −z at the target; the board's readable side is +z.
+  const world = new THREE.Quaternion().setFromRotationMatrix(
+    new THREE.Matrix4().lookAt(eye, target, up),
+  );
+  const parentWorld = new THREE.Quaternion();
+  group.traverse((node) => {
+    if (!node.userData?.outwardSign || !node.parent) return;
+    node.parent.getWorldQuaternion(parentWorld);
+    node.quaternion.copy(parentWorld.invert().multiply(world));
+  });
+  group.updateMatrixWorld(true);
 }
 
 function buildingMesh(building, { withPracticals = true, signs = null, units = [] } = {}) {
@@ -900,6 +949,7 @@ function buildingMesh(building, { withPracticals = true, signs = null, units = [
   }
 
   group.position.set(building.x, 0, building.z);
+  orientStorefrontSigns(group, building);
   const landmark = DISTRICT_LANDMARKS.find((entry) => entry.id === building.landmarkId);
   if (landmark) {
     const south = landmarkDressing(landmark, signs);
