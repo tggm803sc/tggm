@@ -5709,6 +5709,28 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       return found;
     },
     /**
+     * QA hook: sample every rigged pedestrian proxy's limb rotations so a walk
+     * cycle can be certified from numbers rather than from a still frame.
+     */
+    debugCrowdProbe({ limit = 8 } = {}) {
+      if (!sceneInfo?.root) return [];
+      const out = [];
+      sceneInfo.root.traverse((node) => {
+        const rig = node.userData?.rig;
+        if (!rig?.simple || out.length >= limit) return;
+        out.push({
+          name: node.parent?.name || node.name || null,
+          legL: Number((rig.legs?.[0]?.rotation.x ?? 0).toFixed(4)),
+          legR: Number((rig.legs?.[1]?.rotation.x ?? 0).toFixed(4)),
+          armL: Number((rig.arms?.[0]?.rotation.x ?? 0).toFixed(4)),
+          head: Number((rig.headGroup?.rotation.y ?? 0).toFixed(4)),
+          bob: Number((rig.root?.position.y ?? 0).toFixed(4)),
+          pivots: `${rig.legs?.length || 0}/${rig.arms?.length || 0}`,
+        });
+      });
+      return out;
+    },
+    /**
      * QA hook for defect D-1: compare the reversed fascia band against a
      * correctly reading board on the same atlas. Reports the world-matrix
      * determinant (negative means the quad is mirrored), the first six UV pairs,
