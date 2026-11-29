@@ -18,7 +18,7 @@ runtime the loader has to plug into. No game code changed in this step.
 | 4. Implement the runtime loader | **done — slice 1**, §11: `--unpack` + `src/world/game/asset-loader.js` |
 | 5. Staging-only showcase scene | **done for the monolith**, §11: `asset-staging.js` + QA hooks |
 | 6–8. Chain loading, distance switching, unload/reload | **done for the monolith**, measured in the browser, §11 |
-| 9–10. Provenance in the staging record, rollback | provenance **done** (package/manifest/root digests in the record); rollback still open |
+| 9–10. Provenance in the staging record, rollback | **done — slice 2**, §12: digests in the record, durable import history, rollback to the ledger's `previous` |
 | 11–12. Failure tests, proof in the browser runtime | failure paths **tested** (checksum, size, missing chain, unknown profile, unknown asset); the textured block is not yet mounted by the game |
 
 Verifying a package is not loading it. Nothing in §2 or §3 has been rendered by
@@ -197,7 +197,7 @@ exposed through the QA hook. It is not written to a save slot. If it ever needs
 persistence it gets its own storage key, so `validateSave` and every migration
 stay untouched.
 
-## 8. Defect found while mapping (not fixed yet)
+## 8. Defect found while mapping (fixed in slice 1)
 
 `session.js:840`
 
@@ -223,7 +223,7 @@ the showcase uses it too, and the staging record reports the quality profile, th
 chain it produced and the root path that was loaded — so the selection is read
 back rather than assumed. See §11.
 
-## 9. Loader design (next step, not implemented)
+## 9. Loader design (implemented in slice 1; as-built in §11)
 
 Constraints from the brief: additive staging scene, no second renderer, registry
 or save system, no district or gameplay replacement, and no claim of integration
@@ -422,3 +422,121 @@ node scripts/world-import.mjs artifacts/handoff/tgg.studio-monolith-1.0.0.tggwor
   a save slot
 - the staging mount is additive and QA-driven; it is not part of any mission,
   district asset or save, and nothing here is Unreal-integrated
+
+---
+
+## 12. Slice 2 — textures, durable provenance, rollback
+
+### 12.1 The record lists a finish once, not once per level
+
+Three parses every LOD separately, so a four-level chain produced four copies of
+each material in the read-back and would have produced four of each texture slot.
+`distinctMaterials` and `distinctTextures` in `asset-staging.js` key on the finish
+(name, type, colour, emissive, metalness, roughness, transparency, map slots and
+sizes) and on the slot size, so the record states the finish rather than the
+instances. The same read-back now also reports UVs:
+`uvs: { meshes, channels, mappedMeshes, mappedWithoutUv }`. A textured delivery
+whose meshes draw a map with no `uv` channel would render as flat colour, and
+`mappedWithoutUv` is the number that catches it.
+
+### 12.2 Two assets in one staging container
+
+`session` keeps a `Map` of mounts keyed by asset id. `debugStageAsset` replaces
+only that asset's mount, so the monolith and the block stand together;
+`debugStagingAsset()` with no argument reports every mount, which is what proves
+one container per asset rather than a stack. The block sits 4.5 m ahead and 2.8 m
+beside the player at 1.6× scale; the monolith stays at 6 m.
+
+### 12.3 A second delivery, so rollback has a target
+
+A version with nothing behind it cannot demonstrate a rollback. `certify-handoff.mjs`
+now takes `--version`, `--preset "material=presetId"` (repeatable) and `--report`,
+so a finish pass is a new delivery rather than an edit:
+
+| Delivery | Package bytes | Package SHA-256 |
+| --- | --- | --- |
+| monolith 1.0.0 (original)` | 1,435,534 | `1ffc0e0641a2d5abd9f8ca0d1d7cb4bd25b6fb29c2fdf8d0b6a4fab3d208fc29` |
+| monolith 1.0.1 (finish pass) | 1,437,618 | `f132160aa919a4fba200ae88ab2d3fc8398e65f44e0f71db09a93a60d8357d7d` |
+| textured block 1.0.1 | 25,962,622 | `e1459d18f703aea11ce9cb415206757c39149d1299d08faf8b4480b1f3daf2ae` |
+
+The finish pass maps `painted steel → tgg-wet-asphalt`,
+`brushed trim → tgg-brushed-aluminium`, `neon tube → tgg-neon-sign`. The source
+GLB is untouched (`8cd48424…`, 20,256 triangles); the optimized export and both
+chains are rebuilt with the new finish, so it is a real content change, not a
+version label. `npm run world:deliver:finish` builds it and
+`npm run world:unpack` publishes all three, in order, which leaves the ledger with
+`current: 1.0.1` and `previous: 1.0.0` for the monolith.
+
+The CLI also refuses a downgrade: delivering 1.0.0 over a recorded 1.0.1 fails
+with "roll back in the runtime instead of re-delivering an older version", so a
+rollback cannot quietly rewrite the registry.
+
+### 12.4 Durable provenance, separate from the saves
+
+`src/world/game/asset-history.js`, storage key `tgg-world:asset-history:v1`
+(`tgg.world.asset-history.v1`). Per asset id it keeps `current`, `previous` and
+`versions`, each entry carrying asset id, version, package SHA-256, manifest
+SHA-256, the quality profile, the selected chain, the root path, the level count,
+the result (`imported` / `rolled-back`) and a timestamp; plus a bounded `attempts`
+list (20, newest first) that records refusals and conflicts.
+
+- re-importing the same version, digest and chain changes nothing
+- the same version with a different package digest is a conflict and is refused
+- a refused mount is an attempt with a reason, never an imported version
+- a rollback is recorded as `rolled-back`, and the version it left becomes the
+  next rollback target
+
+It never touches `tgg-world:saves:v1`. `validateSave` still passes and the save's
+`world` carries no asset key, which is the point: asset production state and
+player progress are different records.
+
+### 12.5 Measured in the running game
+
+PC profile, both assets staged together (`artifacts/world-staging/10-both-assets-pc.png`):
+
+| | Monolith 1.0.1 | Textured block 1.0.1 |
+| --- | --- | --- |
+| chain / root | `pc` / `lod/pc/lod0.glb` | `pc` / `lod/pc/lod0.glb` |
+| level count | 4 (0/14/32/70 m) | 4 (0/14/32/70 m) |
+| materials, once each | 3 — `#14181d` wet asphalt, `#c8d0d8` aluminium, `#0d1016` + emissive `#37e6ff` neon | 1 — weathered concrete |
+| texture slots | none | 5 — `map 1024×1024`, normal/roughness/metalness/ao `512×512` |
+| UVs | `uv` on all meshes | `uv` on all meshes, `mappedWithoutUv: 0` |
+| meshes resident / drawn | 12 / 3 | 4 / 1 |
+| draw calls | 3 | 1 |
+| triangles drawn | 8,712 | 3,168 |
+| bounds (m) | 3.800 × 2.910 × 0.860 | 2.733 × 1.537 × 1.168 |
+
+Profile switch, block re-staged on `mobile`: chain `android`, root
+`lod/android/lod0.glb`, `map 512×512`, all five slots 512, 3 levels (0/9/22 m),
+active LOD1 (320 triangles) at 11.42 m, 1 draw call, containers still 2.
+
+Rollback (`debugRollbackAsset({ assetId: 'tgg.studio-monolith' })`): version
+`1.0.0`, `selection: previous`, chain `pc`, and the materials return to the
+original finish (`#6e737a` / `#aeb4bb` / `#9aa3ab`) — the swap is visible in the
+record and in `artifacts/world-staging/11-after-rollback.png`. Containers stay at
+2: one per asset, no stale copy of the version left behind.
+
+Repeated lifecycle, same profile, three cycles of mount-both → unstage:
+
+| | geometries | textures | containers |
+| --- | --- | --- | --- |
+| empty | 319 | 31 | 0 |
+| mounted (each pass) | 323 | 34 | 2 |
+| cleaned (pass 1, 2, 3) | 319 | 31 | 0 |
+
+Regression: player still at `(14, -4)`, mission state unchanged, HUD intact, save
+validates, `world` has no asset key, and staging containers never enter the
+district or mission asset data.
+
+### 12.6 Regenerating the three deliveries
+
+```bash
+npm ci
+npm run world:deliver          # monolith 1.0.0
+npm run world:deliver:finish   # monolith 1.0.1 (finish pass)
+# textured block: certified in the studio page, see §11.5
+npm run world:unpack           # 1.0.0 → 1.0.1 → block, which is the order that
+                               # leaves previous: 1.0.0 in the ledger
+```
+
+### 12.7 Still open
