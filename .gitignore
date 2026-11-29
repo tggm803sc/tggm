@@ -5,6 +5,8 @@ dist/
 .logs/
 .DS_Store
 artifacts/
+# Unpacked World deliveries: regenerated from the packages, never committed.
+public/assets/world/
 checkpoints/
 builder-workspaces/
 docs/LEDGER.md

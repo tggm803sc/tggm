@@ -30,6 +30,8 @@ import { careerLoopView } from '../career-loops.js';
 import { bookingBoard, districtEvents } from '../bookings.js';
 import { createDistrictCast } from './district-cast.js';
 import { mountStudioShowcase } from './studio-showcase.js';
+import { chainForQuality } from './asset-loader.js';
+import { mountStagingAsset, placementFromPlayer } from './asset-staging.js';
 import { activeVehicleId } from '../garage.js';
 import {
   QUICK_REPLIES,
@@ -258,6 +260,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   let cityDay = Number(save?.world?.day ?? 1) || 1;
   let districtCast = null;
   let studioShowcase = null;
+  // A delivered asset mounted for inspection only: never part of a mission,
+  // never written to a save, and disposed like the showcase on a scene change.
+  let stagingAsset = null;
   let weather = weatherAt({ day: cityDay, hour: cityHour, seed: save?.world?.weatherSeed ?? 0 });
   let weatherFxEnabled = save?.settings?.weatherFx !== false;
   let roadMaterials = [];
@@ -290,6 +295,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     resetCrownShow();
     districtCast?.dispose?.();
     districtCast = null;
+    stagingAsset?.dispose?.();
+    stagingAsset = null;
     studioShowcase?.dispose?.();
     studioShowcase = null;
     if (traffic) {
@@ -800,6 +807,15 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     syncPhone();
   }
 
+  /**
+   * The staging read-back plus the renderer's own counters, so the asset's
+   * measured geometry can be compared with what the frame actually drew.
+   */
+  function stagingRecord(handle) {
+    const record = handle.record();
+    return record?.mounted ? { ...record, renderer: engine.renderInfo } : record;
+  }
+
   /** Keep the pavement in step with the clock, the weather and the profile. */
   function syncStreetLife() {
     sceneInfo?.setStreetLife?.({
@@ -837,7 +853,10 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       // The Graphics Studio's optimized monolith, placed on the Neon Room
       // forecourt. A failed fetch leaves the district intact; the chip is the
       // only thing that goes missing.
-      const showcaseProfile = engine.graphics?.mobile ? 'mobile' : 'pc';
+      // The chain follows the quality profile the renderer is actually running.
+      // `engine.graphics` never carried a `mobile` flag, so this used to load the
+      // PC file on a phone profile.
+      const showcaseProfile = chainForQuality(engine.profile) === 'android' ? 'mobile' : 'pc';
       mountStudioShowcase({ root: sceneInfo.root, profile: showcaseProfile })
         .then((handle) => {
           if (currentSceneId !== 'scene-district') {
@@ -3920,6 +3939,44 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         levels,
         figures: districtCast?.debug?.() ?? [],
       };
+    },
+    /**
+     * QA hook: mount a delivered asset's chain in a staging container.
+     *
+     * The chain is chosen from the quality profile the engine is running unless
+     * one is named explicitly, which is how "the right chain loaded" is checked
+     * rather than assumed. A second call replaces the previous mount.
+     */
+    async debugStageAsset({ assetId = 'tgg.studio-monolith', chain = null } = {}) {
+      stagingAsset?.dispose?.();
+      stagingAsset = null;
+      const heading = cameraHeading();
+      const mounted = await mountStagingAsset({
+        root: engine.scene,
+        camera: engine.camera,
+        qualityProfile: engine.profile,
+        assetId,
+        chain,
+        placement: placementFromPlayer(player, heading),
+      });
+      if (!mounted.ok) return { mounted: false, errors: mounted.errors };
+      stagingAsset = mounted;
+      return stagingRecord(mounted);
+    },
+    /** QA hook: the staging record (meshes, textures, bounds, draws, LOD). */
+    debugStagingAsset() {
+      return stagingAsset ? stagingRecord(stagingAsset) : { mounted: false };
+    },
+    /** QA hook: move the staging asset to a distance and read the selected LOD. */
+    debugStagingDistance(meters) {
+      return stagingAsset ? stagingAsset.distanceProbe(meters) : { mounted: false };
+    },
+    /** QA hook: unmount the staging asset and its GPU resources. */
+    debugUnstageAsset() {
+      const wasMounted = !!stagingAsset;
+      stagingAsset?.dispose?.();
+      stagingAsset = null;
+      return { disposed: wasMounted, mounted: false };
     },
     /** QA hook: compare the Graphics Studio's optimized asset with its source. */
     debugShowcase(mode) {

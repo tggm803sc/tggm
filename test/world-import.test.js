@@ -9,6 +9,7 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -161,6 +162,12 @@ test('a tampered file is rejected and prints no reference', async () => {
   assert.match(stderr, /was rejected/);
   assert.match(stderr, /checksum_mismatch: lod\/pc\/lod0\.glb hashes to/);
   assert.match(stderr, /file_digests/);
+
+  // A package that cannot be verified is never unpacked.
+  const directory = join(dir, 'never-unpacked');
+  const unpacked = run([tampered, '--unpack', directory]);
+  assert.equal(unpacked.code, 1);
+  assert.equal(existsSync(directory), false);
 });
 
 test('a delivery that does not carry the requested chain is refused', async () => {
@@ -200,6 +207,47 @@ test('a JSON file that is not a package is rejected, not crashed', async () => {
   const { code, stderr } = run([notPackage]);
   assert.equal(code, 1);
   assert.match(stderr, /package_manifest: The package has no manifest\./);
+});
+
+test('--unpack publishes the verified files and one scene reference per chain', async () => {
+  const directory = join(dir, 'unpacked');
+  const { code, stdout, stderr } = run([packagePath, '--unpack', directory, '--json']);
+  assert.equal(code, 0, stderr);
+  const result = JSON.parse(stdout);
+  const manifest = JSON.parse(packageText).manifest;
+  assert.equal(result.unpack.files, manifest.files.length);
+  assert.equal(result.unpack.dir, join(directory, manifest.assetId, manifest.version));
+
+  // Every manifest file is on disk with the bytes and digest it declares.
+  for (const entry of manifest.files) {
+    const bytes = await readFile(join(directory, manifest.assetId, manifest.version, entry.path));
+    assert.equal(bytes.length, entry.bytes, entry.path);
+    assert.equal(await sha256Hex(new Uint8Array(bytes)), entry.sha256, entry.path);
+  }
+
+  for (const profile of ['pc', 'android']) {
+    const reference = JSON.parse(
+      await readFile(join(directory, manifest.assetId, manifest.version, `scene-ref.${profile}.json`), 'utf8'),
+    );
+    assert.equal(reference.format, 'tgg.world.scene-ref.v1');
+    assert.equal(reference.profile, profile);
+    assert.equal(reference.assetId, manifest.assetId);
+    // The loader reads `levels[].index`; the manifest calls it `level`.
+    assert.deepEqual(
+      reference.levels.map((level) => level.index),
+      manifest.lod[profile].map((level) => level.level),
+    );
+    assert.deepEqual(
+      reference.levels.map((level) => level.sha256),
+      manifest.lod[profile].map((level) => level.sha256),
+    );
+  }
+
+  // The served ledger is the registry a loader reads, and it is the one written.
+  const ledger = JSON.parse(await readFile(join(directory, 'asset-ledger.json'), 'utf8'));
+  assert.equal(ledger.format, 'tgg.world.asset-ledger.v1');
+  assert.equal(ledger.assets[manifest.assetId].current.version, manifest.version);
+  assert.equal(ledger.assets[manifest.assetId].current.packageSha256, result.provenance.packageSha256);
 });
 
 test('the ledger records the delivery, keeps the previous version for rollback and refuses a rewrite', async () => {

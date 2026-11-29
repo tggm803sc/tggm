@@ -10,7 +10,9 @@
     "prebuild": "npm run build:runtime",
     "build": "vite build",
     "preview": "vite preview --host 0.0.0.0 --port 3000",
-    "test": "node --test test/*.test.js"
+    "test": "node --test test/*.test.js",
+    "world:deliver": "node scripts/certify-handoff.mjs",
+    "world:unpack": "node scripts/world-import.mjs artifacts/handoff/tgg.studio-monolith-1.0.0.tggworld.json --unpack public/assets/world && node scripts/world-import.mjs artifacts/handoff/tgg.textured-block-1.0.1.tggworld.json --unpack public/assets/world"
   },
   "dependencies": {
     "three": "0.160.0"
