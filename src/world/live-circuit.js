@@ -172,6 +172,10 @@ export function applyCircuitShow(save, { venueId, bookingId = null, show, at = D
     id: booking.id,
     day: booking.day,
     hour: save?.world?.hour,
+    // The booking belongs to the night it was accepted for. A set that runs
+    // past midnight is on the next city day, so pass the night explicitly
+    // rather than letting the clock subtract a day a second time.
+    night: booking.day,
     success,
     result: { ...result, sold: booking.audience, following: result.followers },
     at,

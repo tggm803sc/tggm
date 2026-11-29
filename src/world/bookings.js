@@ -710,9 +710,11 @@ export function declineBooking(save, { id, day, hour, at = Date.now() } = {}) {
  */
 export function completeBooking(
   save,
-  { venueId, action, id, day, hour, success = true, result = null, at = Date.now() } = {},
+  { venueId, action, id, day, hour, night = null, success = true, result = null, at = Date.now() } = {},
 ) {
-  const currentDay = bookingNight(day ?? save?.world?.day, hour ?? save?.world?.hour);
+  // `night` is for callers that already know which night they played (a booking
+  // carry-over past midnight); everything else derives it from the city clock.
+  const currentDay = normalizeDay(night) || bookingNight(day ?? save?.world?.day, hour ?? save?.world?.hour);
   const state = readBookings(save);
   if (!currentDay || state.day !== currentDay) return null;
   const offer = state.offers.find(

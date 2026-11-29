@@ -163,6 +163,38 @@ test('a played booking pays the guarantee once, closes the offer and survives re
   );
 });
 
+test('a booked set that runs past midnight still settles to its own night', () => {
+  const { save, offer } = acceptedNeon();
+  // 02:00 is already the next city day; the board and the offer belong to
+  // night 4, so settlement must not subtract a second day from the clock.
+  const afterMidnight = { ...save, world: { ...save.world, day: 5, hour: 2 } };
+  assert.equal(readBookings(afterMidnight).day, 4);
+  assert.equal(circuitBookingFor(afterMidnight, { venueId: 'neon-room', day: 5, hour: 2 }).id, offer.id);
+
+  const before = afterMidnight.profile.cash;
+  const show = {
+    songs: [song('master-001', 'Open Late', 100, 319), song('master-002', 'Room Tone', 96, 80)],
+    energy: 78,
+    accuracy: 0.92,
+  };
+  const settled = applyCircuitShow(afterMidnight, {
+    venueId: 'neon-room',
+    bookingId: offer.id,
+    show,
+    at: 5500,
+  });
+  assert.ok(settled, 'a 2am set still closes its booking');
+  assert.equal(settled.result.day, 4, 'the record keeps the night that was booked');
+  assert.equal(settled.result.success, true);
+  assert.equal(settled.save.profile.cash, before + settled.result.cash, 'the guarantee is paid once after midnight too');
+  assert.equal(readBookings(settled.save).offers.find((entry) => entry.id === offer.id).status, 'completed');
+  assert.equal(readLiveCircuit(settled.save).history.length, 1);
+  assert.equal(readLiveCircuit(settled.save).promoters['neon-room'].shows, 1);
+
+  // Still exactly one settlement when the same night is attempted again.
+  assert.equal(applyCircuitShow(settled.save, { venueId: 'neon-room', bookingId: offer.id, show, at: 5501 }), null);
+});
+
 test('a set that misses the room withholds the guarantee and costs confidence', () => {
   const { save, offer } = acceptedNeon();
   const before = save.profile.cash;
