@@ -68,12 +68,43 @@ const hash = (n) => {
 };
 
 /** Skyline billboards on the landmarks the gateway can actually see. */
-const ROOF_BILLBOARDS = {
+export const ROOF_BILLBOARDS = {
   'crown-heights': { title: 'CROWN HEIGHTS', sub: 'MIDTOWN NEVER SLEEPS', color: '#8fb6ff', width: 18, height: 4.6 },
   'the-current': { title: '91.7 THE CURRENT', sub: 'MERIDIAN RADIO · LIVE', color: '#7cf6c9', width: 14, height: 3.6 },
   'east-tower': { title: 'EAST END', sub: 'OFFICES · RETAIL · NIGHT', color: '#f0a35e', width: 13, height: 3.4 },
   harborline: { title: 'HARBORLINE', sub: 'PIER ROOMS · VENUE GROUP', color: '#d9a24a', width: 14, height: 3.6 },
 };
+
+/** The panel hangs this far beyond the north wall, and this high above the roof. */
+const BILLBOARD_SETBACK = 0.7;
+const BILLBOARD_LIFT = 4.2;
+
+/**
+ * World-space box a roof billboard occupies, frames and posts included.
+ *
+ * Exported so the rooftop layer's tests can prove roof plant never reaches it
+ * with the same numbers the façade placement uses. The board is built outside the
+ * footprint on the north face; roof plant is kept inside the footprint, so the
+ * two can only meet if one of these constants is changed to put the board over
+ * the roof.
+ */
+export function roofBillboardBox(building) {
+  const board = building && ROOF_BILLBOARDS[building.id];
+  if (!board) return null;
+  const north = building.z - building.d / 2;
+  return {
+    min: {
+      x: building.x - board.width / 2 - 0.3,
+      y: building.height + BILLBOARD_LIFT - board.height / 2 - 1.5,
+      z: north - BILLBOARD_SETBACK - 0.3,
+    },
+    max: {
+      x: building.x + board.width / 2 + 0.3,
+      y: building.height + BILLBOARD_LIFT + board.height / 2 + 0.4,
+      z: north - BILLBOARD_SETBACK + 0.1,
+    },
+  };
+}
 
 let asphaltSurface = null;
 function asphaltMap() {
@@ -910,14 +941,15 @@ function buildingMesh(building, { withPracticals = true, signs = null, units = [
   const board = ROOF_BILLBOARDS[building.id];
   if (signs && board) {
     const frameMat = material('#20262d', { metalness: 0.5, roughness: 0.5 });
-    const y = building.height + 4.2;
+    const y = building.height + BILLBOARD_LIFT;
+    const wall = -building.d / 2;
     const lit = signs.board(board.title, board.sub, { width: board.width, height: board.height, color: board.color, background: board.background || '#0a0d12', origin: 'roof-billboard' });
-    lit.position.set(0, y, -building.d / 2 - 0.7);
+    lit.position.set(0, y, wall - BILLBOARD_SETBACK);
     lit.rotation.y = Math.PI;
     group.add(lit);
-    group.add(box(board.width + 0.5, 0.2, 0.25, frameMat, [0, y + board.height / 2 + 0.2, -building.d / 2 - 0.85]));
-    group.add(box(board.width + 0.5, 0.2, 0.25, frameMat, [0, y - board.height / 2 - 0.2, -building.d / 2 - 0.85]));
-    [-board.width / 2, board.width / 2].forEach((x) => group.add(box(0.16, 1.4, 0.16, frameMat, [x, y - board.height / 2 - 0.8, -building.d / 2 - 0.6])));
+    group.add(box(board.width + 0.5, 0.2, 0.25, frameMat, [0, y + board.height / 2 + 0.2, wall - BILLBOARD_SETBACK - 0.15]));
+    group.add(box(board.width + 0.5, 0.2, 0.25, frameMat, [0, y - board.height / 2 - 0.2, wall - BILLBOARD_SETBACK - 0.15]));
+    [-board.width / 2, board.width / 2].forEach((x) => group.add(box(0.16, 1.4, 0.16, frameMat, [x, y - board.height / 2 - 0.8, wall - BILLBOARD_SETBACK + 0.1])));
   }
 
   group.position.set(building.x, 0, building.z);

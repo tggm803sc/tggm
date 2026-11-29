@@ -9,6 +9,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { DISTRICT_BUILDINGS } from '../src/world/data/district.js';
+import { roofBillboardBox } from '../src/world/game/city.js';
 import {
   planRooftops,
   rooftopBudget,
@@ -117,6 +118,55 @@ test('the plan covers real roofs only, never the car park or the authored Crown'
     const building = buildingById.get(id);
     assert.ok(building.height > 0, `${id} is a building`);
     assert.notEqual(building.style, 'lot');
+  });
+});
+
+test('the reported stats name the budget that produced the plan', () => {
+  const pc = planRooftops(DISTRICT_BUILDINGS, { profile: 'pc-high' });
+  assert.equal(pc.counts.profile, 'pc', 'pc-high reports the pc budget, not the engine profile name');
+  assert.deepEqual(pc.counts.budget, {
+    buildings: 1,
+    units: 3,
+    vents: 2,
+    ducts: 1,
+    tank: true,
+    access: true,
+    mast: true,
+    pipes: 2,
+  });
+  const mobile = planRooftops(DISTRICT_BUILDINGS, { profile: 'mobile-balanced' });
+  assert.equal(mobile.counts.profile, 'mobile');
+  assert.equal(mobile.counts.budget.buildings, 0.35);
+  assert.equal(mobile.counts.budget.units, 1);
+  const built = createRooftops({ buildings: DISTRICT_BUILDINGS, profile: 'pc-ultra' });
+  assert.equal(built.stats.profile, 'ultra', 'the builder carries the same budget identity');
+  assert.equal(built.stats.budget.units, 4);
+});
+
+test('roof plant never intersects a rooftop billboard', () => {
+  const boards = DISTRICT_BUILDINGS.filter((building) => roofBillboardBox(building));
+  assert.equal(boards.length, 4, 'four district roofs carry a billboard');
+  ['ultra', 'pc', 'medium', 'low', 'mobile'].forEach((profile) => {
+    const { items } = planRooftops(DISTRICT_BUILDINGS, { profile });
+    boards.forEach((building) => {
+      const board = roofBillboardBox(building);
+      // The board hangs beyond the north wall. If that ever stops being true,
+      // the no-overlap assertion below is what catches the plant it lands on.
+      assert.ok(
+        board.max.z < building.z - building.d / 2,
+        `${building.id}: the billboard must hang outside the roof, not above it`,
+      );
+      items
+        .filter((item) => item.buildingId === building.id)
+        .forEach((item) => {
+          const size = footprint(item);
+          const overlapX = Math.min(item.x + size.x / 2, board.max.x) - Math.max(item.x - size.x / 2, board.min.x);
+          const overlapY = Math.min(item.y + item.h, board.max.y) - Math.max(item.y, board.min.y);
+          const overlapZ = Math.min(item.z + size.z / 2, board.max.z) - Math.max(item.z - size.z / 2, board.min.z);
+          const collides = overlapX > 0 && overlapY > 0 && overlapZ > 0;
+          assert.ok(!collides, `${profile}: ${item.type} on ${building.id} intersects its rooftop billboard`);
+        });
+    });
   });
 });
 

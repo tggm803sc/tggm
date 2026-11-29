@@ -231,6 +231,10 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   let orbitYaw = 0;
   let orbitPitch = 0.22;
   let cameraDistance = 5.4;
+  // QA-only camera pose. Roof plant sits 10–45 m above the street and the walk
+  // camera clamps at 9 m, so a roof cannot be inspected as pixels without an
+  // explicit pose. Cleared by teleport and by `debugObserve()`.
+  let observePose = null;
   let cameraPosition = new THREE.Vector3(0, 4, 8);
   let cameraTarget = new THREE.Vector3(0, 1.2, 0);
   let vehicleCamera = 'chase';
@@ -3701,6 +3705,11 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   }
 
   function updateCamera(delta, immediate = false) {
+    if (observePose) {
+      engine.camera.position.set(observePose.x, observePose.y, observePose.z);
+      engine.camera.lookAt(observePose.tx, observePose.ty, observePose.tz);
+      return;
+    }
     if (mode === 'vehicle') {
       const config = currentVehicleConfig();
       // A passenger sees the cabin from their own seat. The rest of the profile
@@ -4782,6 +4791,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     },
     /** QA hook: place the player for a framed acceptance run. */
     debugTeleport(x, z, heading = player?.heading || 0) {
+      observePose = null;
       if (!playerMesh) return null;
       player = { ...player, x, z, heading, speed: 0 };
       footYaw = heading;
@@ -4789,6 +4799,29 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       playerMesh.rotation.y = heading;
       updateCamera(1 / 60, true);
       return { x, z, heading };
+    },
+    /**
+     * QA hook: pin the camera to an exact world pose so a roof, a facade or a
+     * texture can be judged as pixels. `debugObserve()` with no arguments
+     * clears it. Teleporting also clears it.
+     */
+    debugObserve({ x, y, z, tx, ty, tz } = {}) {
+      if (x == null || y == null || z == null) {
+        observePose = null;
+        updateCamera(1 / 60, true);
+        return null;
+      }
+      observePose = {
+        x,
+        y,
+        z,
+        tx: tx ?? x,
+        ty: ty ?? y,
+        tz: tz ?? z,
+      };
+      updateCamera(1 / 60, true);
+      const camera = engine.camera.position;
+      return { ...observePose, camera: { x: camera.x, y: camera.y, z: camera.z } };
     },
     /** QA hook: orbit and zoom the acceptance camera without touching input. */
     debugCamera({ yaw = orbitYaw, pitch = orbitPitch, distance = cameraDistance } = {}) {

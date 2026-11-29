@@ -37,7 +37,7 @@ the documents named beside them; they were not re-certified in this batch.
 | District construction | `src/world/game/city.js`, `src/world/data/district.js` | yes | yes | `world-district` | yes, prior | 20 buildings, 10 pedestrian routes, 5 traffic lanes, 6 intersections. |
 | Roads, kerbs, sidewalks | `city.js`, `data/district.js` | yes | yes | `world-district` | prior | `SIDEWALK_WIDTH` 4.5; frontage routing reads the same footprints. |
 | Facades, storefronts, signs | `city.js`, `midtown-art.js` | yes | yes | `world-district-events` | prior | Defect D-1 (reversed fascia) is contained; see §5. |
-| Rooftops / HVAC / services | `rooftop-kit.js`, `city.js` | yes | yes | `rooftop.test.js` (7) | yes | `planRooftops` over `DISTRICT_BUILDINGS`: `pc-high` 19 roofs / 187 units (57 condensers, 38 vents, 19 ducts, 17 access doors, 11 tanks, 7 masts, 38 pipes); `mobile` 7 roofs / 14 units. The 397 source meshes fold into the district's static batch. |
+| Rooftops / HVAC / services | `rooftop-kit.js`, `city.js` | yes | yes | `rooftop.test.js` (9) | yes, pixels | `planRooftops` over `DISTRICT_BUILDINGS`: `pc-high` 19 roofs / 187 units, `mobile` 7 roofs / 14 units. Stats name the budget (`profile` + caps). 397 source meshes fold into the district's static batch. No unit intersects a rooftop billboard, and two roofs were inspected in captures (§3). |
 | Street furniture / props | `street-kit.js`, `street-life-layer.js` | yes | yes | `world-street-life` | prior | Budgeted by profile. |
 | Pedestrian population manager | `pedestrian-population.js` | yes | yes | `population.test.js` (10) | yes | `pc` profile: resident 8, active 4, mid 2, hidden 2, despawned 4, capped 0. |
 | Pedestrian behaviour | `pedestrian-behaviour.js` | yes | yes | `pedestrian-behaviour.test.js` (8) | yes | Walk styles active; clip time advances (0.10 → 0.25 over 2.5 s in a prior batch). |
@@ -51,7 +51,7 @@ the documents named beside them; they were not re-certified in this batch.
 | Venues and interiors | `venues.js`, `buildInterior` | yes | yes | `world-production` | prior | — |
 | Save / persistence | `src/world/save.js` | yes | yes | `world-*` | prior | Version 1, three slots, revision write guard. |
 | Asset staging and provenance | `game/asset-staging.js` | yes | yes | `world-asset-*` | prior | Studio asset path; not the district cast path. |
-| Debug surface | `session.js` `debug*`, `district-cast.debug()` | yes | yes | partially | yes | Cast reports intent (`tier`) and fact (`drawn`) separately; scene name now reports the attached scene. |
+| Debug surface | `session.js` `debug*`, `district-cast.debug()` | yes | yes | partially | yes | Cast reports intent (`tier`) and fact (`drawn`) separately; scene name reports the attached scene; `debugObserve` pins an exact camera pose for inspection shots. |
 | Unified performance budget object | — | **no** | no | no | no | Profiles carry budgets; there is no single budget object or adaptive controller. Next wave. |
 | Unified navigation graph | — | **partial** | no | — | — | Pedestrian frontage routes, NPC routes and traffic lanes are separate and share no graph. Next wave. |
 
@@ -73,6 +73,8 @@ code that is committed with this document.
 | Session scene | `sceneName: "district"` while the district cast is attached |
 | Rooftop plan at `pc-high` | `buildings: 19`, `total: 187` — 57 condensers, 38 vents, 19 ducts, 17 access doors, 11 tanks, 7 masts, 38 pipes |
 | Rooftop plan at `mobile` | `buildings: 7`, `total: 14` — 7 condensers, 7 vents; no tank, duct, mast or access door |
+| Rooftop budget reported | `debugState().rooftops.profile: "pc"` with caps `{buildings: 1, units: 3, vents: 2, ducts: 1, tank: true, access: true, mast: true, pipes: 2}` at `pc-high`; `"mobile"` with `{buildings: 0.35, units: 1, vents: 1, ducts: 0, tank: false, access: false, mast: false, pipes: 0}` at `mobile-low` |
+| Roof captures (visual inspection) | `artifacts/rooftops/east-tower-roof.png`, `neon-room-roof.png`, `crown-heights-roof.png` — captured with `debugObserve`. East Tower (31 m) shows condensers with fan plates, vents, duct runs, a leg-mounted water tank, a mast and the billboard standing clear beyond the north wall at 40 m. The Neon Room (15 m) roof shows the same vocabulary at roof height from the street side; Crown Heights (44 m) reads plant at skyline distance. Plant is legible and sits inside the parapet on every capture; none of it touches a billboard. |
 | Rooftop batching | No rooftop material appears in the scene's top material buckets (`b98a4a` 74, `brushed trim` 25, `1c2026` 17 are all pre-existing); the 397 planned meshes draw from the district's batched props |
 | Render cost (cloud browser) | 867 draw calls, 516,897 triangles, 46 textures, 40 programs at `pc-high`; `mobile` 718 calls, 250,682 triangles. Both are snapshots at the QA teleport, not a budget |
 
@@ -116,7 +118,8 @@ The build's world chunk moved from 1,288.83 kB to 1,288.46 kB (gzip 412.58 →
 | `sceneName` reported the mission, not the scene | minor (misleading QA) | fixed in this checkpoint | session | Browser read returns `"district"`. |
 | Mobile cap under population pressure | unknown | open, low | population | Unit test covers 13 candidates against a cap of 8; the browser has only had 8 residents. Needs a scenario with more residents than the cap. |
 | Proxy LOD appearance never inspected as pixels | minor visual | open, low | cast | Capture a tier-1 frame before changing proxy art. |
-| Rooftop plant never inspected as pixels | minor visual | open, low | city | Plan, budgets and counts are certified; no frame has been looked at. Capture one roof before changing plant art or adding a proxy LOD for it. |
+| Rooftop plant never inspected as pixels | minor visual | fixed in this checkpoint | city | Three captures inspected; plant reads as plant and clears the parapet and billboards. |
+| Rooftop billboard read from the south shows mirrored text | minor visual | open, needs intent | city/signs | Captures approach East Tower from the south and show the board's back. Confirm which approach the board is meant to face before flipping anything; this is the same orientation class as D-1. |
 | No unified navigation graph | architectural | planned | world | Next wave: connect sidewalk, venue, and traffic routes over district data. |
 
 No defect monopolises this batch. D-1 stays contained by policy.
@@ -126,16 +129,19 @@ No defect monopolises this batch. D-1 stays contained by policy.
 | Check | Command | Result |
 | --- | --- | --- |
 | Focused suites (glob includes `pedestrian-rig`) | `node --test test/pedestrian-*.test.js test/population.test.js test/world-district-events.test.js` | **39/39 pass** (0.24 s) |
-| Rooftop plan | `node --test test/rooftop.test.js` | **7/7 pass** (0.16 s) |
-| Full suite | `npm test` | **1,442 passed, 0 failed** (156.7 s) |
-| Build | `npm run build` | exit 0 (5.85 s) |
-| World chunk | `dist/assets/main-Dvkv_3Md.js` | 1,291.97 kB (gzip 413.97 kB); +3.51 kB over `6ca0585` |
-| Browser | cloud browser, `world.html#debug`, local Vite | cast ready, routes advancing, LOD both directions, `sceneName: "district"`, rooftop layer 187 units at `pc-high` and 14 at `mobile` |
+| Rooftop plan | `node --test test/rooftop.test.js` | **9/9 pass** (0.19 s) — budget identity, billboard clearance added |
+| Full suite | `npm test` | **1,444 passed, 0 failed** (155.9 s) |
+| Build | `npm run build` | exit 0 (6.19 s) |
+| World chunk | `dist/assets/main-CriIwlhG.js` | 1,292.44 kB (gzip 414.18 kB) |
+| Browser | cloud browser, `world.html#debug`, local Vite | cast ready, routes advancing, LOD both directions, `sceneName: "district"`, rooftop layer 187 units at `pc-high` (`profile: "pc"`) and 14 at `mobile-low` (`profile: "mobile"`); three roof captures inspected |
 
 Files in this checkpoint: new `src/world/game/rooftop-kit.js` and
 `test/rooftop.test.js`; touched `src/world/game/city.js` (rooftop layer added,
-inline per-building rooftop boxes removed) and `src/world/game/session.js`
-(`debugState().rooftops`, material colours in `debugRenderAudit`).
+inline per-building rooftop boxes removed, `roofBillboardBox` exported from the
+placement constants) and `src/world/game/session.js` (`debugState().rooftops`
+with its budget, material colours in `debugRenderAudit`, `debugObserve`). The
+roof captures live under `artifacts/rooftops/`, which is git-ignored, so they are
+evidence for this batch rather than committed assets.
 
 Correction: the earlier revision of this table said the focused command covered
 "33 tests" while running the glob that includes `pedestrian-rig`. The glob is 39
@@ -152,11 +158,12 @@ dwell→idle transition was only exercised in unit tests.
 The consolidation target for the next batch is one connected city rather than
 five systems that happen to run in the same scene:
 
-1. **Rooftops — delivered in this checkpoint.** `rooftop-kit.js` plans HVAC,
-   vents, ducts, access bulkheads, tanks, masts and pipes from the existing
-   building footprints, seeded per building and budgeted per profile. Next: look
-   at a roof in a frame, and decide whether plant needs its own proxy LOD once
-   the mobile budget is observed with the layer on.
+1. **Rooftops — delivered, including pixel inspection.** `rooftop-kit.js` plans
+   HVAC, vents, ducts, access bulkheads, tanks, masts and pipes from the existing
+   building footprints, seeded per building and budgeted per profile; stats name
+   the budget and the plan is proved clear of rooftop billboards. Next: decide
+   whether plant needs its own proxy LOD once the mobile budget is observed with
+   the layer on, and settle which approach the rooftop billboards face.
 2. **Navigation graph.** One district graph over `PED_ROUTES`, the venue
    footpaths and the traffic lanes, so pedestrians, NPC shifts and vehicles read
    the same connectivity instead of three private path formats.

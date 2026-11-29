@@ -140,6 +140,20 @@ export function planRooftops(buildings = [], { profile = 'pc', seed = 7 } = {}) 
     { buildings: roofs.length, total: 0 },
   );
   counts.total = items.length;
+  // The stats carry the budget identity, not just its results: a QA read can
+  // tell `pc` from `mobile` without inferring it from counts, and the caps that
+  // produced the plan travel with the plan.
+  counts.profile = budget.key;
+  counts.budget = {
+    buildings: budget.buildings,
+    units: budget.units,
+    vents: budget.vents,
+    ducts: budget.ducts,
+    tank: budget.tank,
+    access: budget.access,
+    mast: budget.mast,
+    pipes: budget.pipes,
+  };
   return { profile: budget.key, budget, buildings: roofs.map((entry) => entry.id), items, counts };
 }
 
