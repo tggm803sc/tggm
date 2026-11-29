@@ -22,13 +22,14 @@ export function ringPrompt({
   if (ring === 'exit') return { action: 'leave', label: `Press E to leave ${venue.name}` };
   const closed = { action: 'closed', label: `${venue.name} is closed · doors ${hoursLabel}` };
   if (ring === 'activity') {
-    if (!open) return closed;
-    // A support bill owns the ring: the player walks in to open for a named
-    // headliner, even if this room's own activity already ran earlier tonight.
+    // An accepted support bill is the one thing that opens a closed room: the
+    // bill plays outside ordinary hours, and nothing else about the room does.
     if (support) {
       const money = Number.isFinite(Number(support.guarantee)) ? ` · $${Number(support.guarantee)} guarantee` : '';
-      return { action: 'activity', label: `Press E to open for ${support.artistName}${money}`, support };
+      const late = open ? '' : ' · late door';
+      return { action: 'activity', label: `Press E to open for ${support.artistName}${money}${late}`, support };
     }
+    if (!open) return closed;
     if (worked) return { action: 'worked', label: `${venue.activity.prompt} done today · back tomorrow` };
     return { action: 'activity', label: `Press E to ${venue.activity.prompt}` };
   }

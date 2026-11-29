@@ -455,3 +455,28 @@ test('a support show owns the room for its scheduled night, in both directions',
   assert.ok(nextNight, 'the room can run its own set on a later night');
   assert.equal(nextNight.state.lastActivityNight, 5);
 });
+
+test('a support bill settles on its scheduled night even when the room is closed', () => {
+  const { save, offer } = acceptedNeonArtists(progressedSave());
+  // The Neon Room's doors are 21:00–05:00; a 10:00 set is outside them.
+  const closedHour = { ...save, world: { ...save.world, day: 4, hour: 10 } };
+  const before = closedHour.profile.cash;
+  const settled = applyCircuitShow(closedHour, {
+    venueId: 'neon-room',
+    bookingId: offer.id,
+    show: strongShow(),
+    at: 7500,
+  });
+  assert.ok(settled, 'a 10:00 support set still closes its night-4 slot');
+  assert.equal(settled.result.day, 4, 'the record keeps the scheduled night');
+  assert.equal(settled.save.profile.cash, before + settled.result.cash, 'the guarantee is paid once');
+  assert.equal(readSupportSlots(settled.save).offers.find((entry) => entry.id === offer.id).status, 'completed');
+  const roomState = readVenueState(settled.save, 'neon-room');
+  assert.equal(roomState.lastActivityNight, 4);
+  assert.equal(planVenueActivity('neon-room', roomState, 4, 4).status, 'locked');
+  assert.equal(
+    applyCircuitShow(settled.save, { venueId: 'neon-room', bookingId: offer.id, show: strongShow(), at: 7501 }),
+    null,
+    'a late support set never pays twice',
+  );
+});

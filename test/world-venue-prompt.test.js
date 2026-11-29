@@ -101,9 +101,22 @@ test('a support bill is named at the ring, and a worked night is refused', () =>
     'activity',
     'the accepted bill outranks an earlier activity on the same night',
   );
+});
+
+test('a support bill opens the ring outside ordinary hours, and nothing else', () => {
+  const support = { artistName: 'Kite Season', guarantee: 285 };
+  const late = ringPrompt({ ring: 'activity', venue: VAULT, open: false, hoursLabel: HOURS, support });
+  assert.equal(late.action, 'activity');
+  assert.equal(late.label, 'Press E to open for Kite Season · $285 guarantee · late door');
+
   assert.equal(
-    ringPrompt({ ring: 'activity', venue: VAULT, open: false, hoursLabel: HOURS, support }).action,
+    ringPrompt({ ring: 'activity', venue: VAULT, open: false, hoursLabel: HOURS }).action,
     'closed',
-    'a support bill does not make a closed room open',
+    'a closed room stays closed without a bill',
+  );
+  assert.equal(
+    ringPrompt({ ring: 'shift', venue: VAULT, open: false, hoursLabel: HOURS, support }).action,
+    'closed',
+    'the work station stays shut even when the bill is on',
   );
 });
