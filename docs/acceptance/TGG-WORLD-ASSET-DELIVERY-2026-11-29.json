@@ -1,0 +1,98 @@
+{
+  "format": "tgg.acceptance.world-asset-delivery.v1",
+  "date": "2026-11-29",
+  "branch": "recovery/tgg-graphics-studio-1deb130",
+  "continues": ["348805f", "3a9ba0c"],
+  "milestone": "TGG World Runtime Asset Loader v1 — delivery recovery and runtime map",
+  "verificationNote": "This record is committed with the code it describes, so it cannot contain its own commit hash; the commit is reported in the handoff message. It records delivery and verification only: nothing here proves a World scene rendered these assets.",
+  "design": "docs/engineering/TGG-WORLD-RUNTIME-ASSET-LOADER-2026-11-29.md",
+  "contract": "docs/engineering/TGG-WORLD-ASSET-HANDOFF-CONTRACT-2026-11-28.md",
+  "completed": {
+    "cliReview": "scripts/world-import.mjs simplified: --profile/--ledger now require a value instead of silently falling back to the manifest, the single/double '=' option forms were dropped, the profile comparison is computed once, ledger application returns only what the caller uses, and the root level is named as such",
+    "testReview": "test/world-import.test.js simplified: the shared scripts/lib/dom-shims.mjs replaces a local FileReader class, a duplicated verification run and a trivially-true file-existence assertion were removed, and a plain verify is now pinned to leave an existing ledger byte-identical",
+    "texturedBlockRegenerated": "scripts/browser/certify-textured-block.js builds the PNG-bearing package in the studio page (Node has no image decoder) using the same processGLB/buildLODChain/exportLODChain/buildPackage path as the studio card"
+  },
+  "deliveries": {
+    "tgg.studio-monolith": {
+      "version": "1.0.0",
+      "file": "artifacts/handoff/tgg.studio-monolith-1.0.0.tggworld.json",
+      "fileBytes": 1435534,
+      "packageSha256": "1ffc0e0641a2d5abd9f8ca0d1d7cb4bd25b6fb29c2fdf8d0b6a4fab3d208fc29",
+      "manifestSha256": "e158be06e5a009d54c6b687a114ec3e9db2b771aa56cde11e07fd6761715d9aa",
+      "sourceSha256": "8cd484249c07cad6312f86753f2b19157aaf65cf23be16fb4a7d277a63a94856",
+      "sourceTriangles": 20256,
+      "files": 9,
+      "payloadBytes": 1072780,
+      "createdAt": "2026-11-28T23:43:33.842Z",
+      "chains": {
+        "pc": { "levels": 4, "root": "lod/pc/lod0.glb", "rootSha256": "d4d92b77528a3e64ac00b6148dee4658a2bdfcf614ff52c9ae41a4a594aa868c", "distances": [0, 14, 32, 70], "triangles": [8712, 1394, 442, 52], "bytes": [198408, 35824, 15584, 6788] },
+        "android": { "levels": 3, "root": "lod/android/lod0.glb", "distances": [0, 9, 22], "triangles": [3152, 454, 32], "bytes": [75604, 15268, 5812] }
+      },
+      "textures": [],
+      "verified": { "checksPassed": 10, "checksTotal": 10, "exitCode": 0, "profilesRun": ["pc", "android"] }
+    },
+    "tgg.textured-block": {
+      "version": "1.0.1",
+      "file": "artifacts/handoff/tgg.textured-block-1.0.1.tggworld.json",
+      "fileBytes": 25962622,
+      "packageSha256": "e1459d18f703aea11ce9cb415206757c39149d1299d08faf8b4480b1f3daf2ae",
+      "manifestSha256": "04aca8b96bf891e6e06edcb2729c3674bebf85dcc6704b489143f99db9a872b5",
+      "sourceSha256": "acdd8f69fda0a4c3fbd60260b5596fa3828027dda6a6e8321507627525d4bd0d",
+      "sourceBytes": 1913876,
+      "sourceTriangles": 3168,
+      "files": 12,
+      "payloadBytes": 19466865,
+      "createdAt": "2026-11-29T00:48:58.923Z",
+      "chains": {
+        "pc": { "levels": 4, "root": "lod/pc/lod0.glb", "rootSha256": "dcded3da9a70415659acb445ac9805582432ee9c876b6f6e43d4d93ef38b6a24", "distances": [0, 14, 32, 70], "triangles": [3168, 576, 176, 48], "bytes": [2326704, 2266800, 2258016, 2255188] },
+        "android": { "levels": 3, "root": "lod/android/lod0.glb", "distances": [0, 9, 22], "triangles": [3168, 320, 80], "bytes": [1472316, 1408496, 1403184] }
+      },
+      "textures": [
+        { "slot": "baseColor", "path": "textures/baseColor-0.png", "width": 1024, "height": 1024, "bytes": 754072, "sha256": "6be95345cbcf1d7060b15ba806c6dd1bad5a62c46ca263d6a343079e1e5dd692" },
+        { "slot": "normal", "path": "textures/normal-1.png", "width": 512, "height": 512, "bytes": 821589, "sha256": "48603f2da05e3ee9f9c8fcc0c83f3768ef9c3fad22c8395ed8753b0529effafe" },
+        { "slot": "metallicRoughness", "path": "textures/metallicRoughness-2.png", "width": 512, "height": 512, "bytes": 260036, "sha256": "e079725136fecced1bbc88fe10175656c50044a9ee7443c13546ff77d9903a60" }
+      ],
+      "verified": { "checksPassed": 10, "checksTotal": 10, "exitCode": 0, "profilesRun": ["pc", "android"] }
+    }
+  },
+  "ledger": {
+    "format": "tgg.world.asset-ledger.v1",
+    "path": "artifacts/handoff/asset-ledger.json",
+    "updatedAt": "2026-11-29T00:49:16.786Z",
+    "entries": [
+      { "assetId": "tgg.studio-monolith", "current": "1.0.0", "previous": null, "profile": "pc", "availableProfiles": ["pc", "android"], "levels": 4 },
+      { "assetId": "tgg.textured-block", "current": "1.0.1", "previous": null, "profile": "pc", "availableProfiles": ["pc", "android"], "levels": 4 }
+    ],
+    "note": "The recorded profile is the chain verification used, not the asset's runtime configuration; a session selects its chain at mount time. Neither asset has a predecessor yet, so previous is null for both."
+  },
+  "runtimeMap": {
+    "renderer": "src/world/game/engine.js createEngine() owns the only WebGLRenderer, scene, camera, lights and frame loop; disposeScene(root) is the disposal path",
+    "sceneLifecycle": "src/world/game/session.js attachScene() builds one scene root per scene and clearScene() disposes the cast, showcase, traffic and root in that order",
+    "existingLoaders": ["src/world/game/studio-showcase.js", "src/world/game/characters.js", "src/world/game/district-cast.js"],
+    "distanceSwitching": "THREE.LOD built from the package distances; src/graphics/lod.js selectLODLevel/createLODSwitcher are studio-preview helpers and are not used by the game",
+    "registry": "there is no asset registry in the runtime; the CLI ledger file is the intended one",
+    "save": "src/world/save.js — format tgg-world-save v1, key tgg-world:saves:v1, three slots, per-slot revision guard; asset provenance deliberately kept out of save slots"
+  },
+  "defects": [
+    {
+      "id": "showcase-profile-selection",
+      "where": "src/world/game/session.js:840",
+      "detail": "engine.graphics?.mobile is always undefined (the graphics getter has no mobile field), so the studio showcase loads the PC GLB under the mobile quality profile",
+      "decision": "not fixed in this step: chain selection belongs to the loader mount and to a check that reads back the mounted chain"
+    }
+  ],
+  "checks": {
+    "worldImportTests": "node --test test/world-import.test.js → 8/8 pass",
+    "fullSuite": "npm test",
+    "build": "npm run build",
+    "nothingPushed": true,
+    "nothingDeployed": true,
+    "unrealUntouched": true,
+    "gameCodeChanged": false
+  },
+  "notProven": [
+    "TGG World has not rendered either asset; no scene, materials, textures, draw calls or LOD switching were observed in the game runtime",
+    "no loader, staging scene, provenance record or rollback exists yet",
+    "the delivery files live in the gitignored artifacts/ directory and are not served by the app"
+  ]
+}

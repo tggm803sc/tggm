@@ -285,6 +285,8 @@ package signing, streaming in-engine, per-platform device certification. The
 | Handoff contract tests (15) | `test/graphics-handoff.test.js` |
 | CLI certification: build → validate → write → re-import, monolith | `node scripts/certify-handoff.mjs` → `public/assets/studio/handoff-report.json` |
 | Browser certification: textured block, both chains, ready, import, tamper rejection | `docs/acceptance/TGG-WORLD-HANDOFF-2026-11-28.json` |
+| Textured block package rebuilt on demand in the studio page (Node cannot decode its PNGs) | `scripts/browser/certify-textured-block.js` |
 | World-side import CLI: verified package, tampered package, wrong profile | `scripts/world-import.mjs` |
 | CLI tests: reference shape, exit codes, ledger record/rollback/conflict | `test/world-import.test.js` |
+| Both deliveries verified and recorded in a ledger, plus the World runtime map | `docs/acceptance/TGG-WORLD-ASSET-DELIVERY-2026-11-29.json`, `docs/engineering/TGG-WORLD-RUNTIME-ASSET-LOADER-2026-11-29.md` |
 | Measured LOD exports | `public/assets/studio/lod-report.json`, `docs/acceptance/TGG-GRAPHICS-LOD-2026-11-28.json` |

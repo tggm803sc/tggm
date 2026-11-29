@@ -1,0 +1,281 @@
+# TGG World · Runtime Asset Loader v1 — integration map
+
+**Date** 2026-11-29
+**Branch** `recovery/tgg-graphics-studio-1deb130` (continues `348805f`, `3a9ba0c`)
+**Contract** `docs/engineering/TGG-WORLD-ASSET-HANDOFF-CONTRACT-2026-11-28.md`
+**Scope of this document** delivery recovery + verification, and a map of the World
+runtime the loader has to plug into. No game code changed in this step.
+
+---
+
+## 1. Status
+
+| Milestone step | State |
+| --- | --- |
+| 1. Inspect the World renderer, GLB loader, scene lifecycle, asset registry, save system | **done** — §4–§8 |
+| 2. Locate or regenerate both certified package files | **done** — §2 |
+| 3. Verify both through `world-import.mjs` and record them in the ledger | **done** — §3 |
+| 4. Implement the runtime loader | **not started** — design in §9 |
+| 5. Staging-only showcase scene | not started |
+| 6–8. Chain loading, distance switching, unload/reload | not started |
+| 9–10. Provenance in the staging record, rollback | not started |
+| 11–12. Failure tests, proof in the browser runtime | not started |
+
+Verifying a package is not loading it. Nothing in §2 or §3 has been rendered by
+TGG World, and no World asset, save or district has been touched.
+
+---
+
+## 2. The two delivery files
+
+Both are real packages built by the studio pipeline, written to
+`artifacts/handoff/` (workspace only, gitignored):
+
+| Asset | File | Bytes | package SHA-256 |
+| --- | --- | --- | --- |
+| Studio monolith `1.0.0` | `tgg.studio-monolith-1.0.0.tggworld.json` | 1,435,534 | `1ffc0e0641a2d5abd9f8ca0d1d7cb4bd25b6fb29c2fdf8d0b6a4fab3d208fc29` |
+| Textured block `1.0.1` | `tgg.textured-block-1.0.1.tggworld.json` | 25,962,622 | `e1459d18f703aea11ce9cb415206757c39149d1299d08faf8b4480b1f3daf2ae` |
+
+### Studio monolith 1.0.0 (untextured, built in Node)
+
+Built by `node scripts/certify-handoff.mjs` from
+`public/assets/studio/studio-monolith-source.glb`
+(`8cd484249c07cad6312f86753f2b19157aaf65cf23be16fb4a7d277a63a94856`,
+20,256 triangles, 9 files, 1,072,780 B of payload).
+
+| Chain | Levels (distance → triangles, bytes) |
+| --- | --- |
+| `pc` | 0 m → 8,712 (198,408 B) · 14 m → 1,394 (35,824 B) · 32 m → 442 (15,584 B) · 70 m → 52 (6,788 B) |
+| `android` | 0 m → 3,152 (75,604 B) · 9 m → 454 (15,268 B) · 22 m → 32 (5,812 B) |
+
+Materials: painted steel, brushed trim, neon tube. No texture images.
+
+### Textured block 1.0.1 (three PNGs, rebuilt in the browser)
+
+Node cannot decode PNGs, so this package is built in the studio page by
+`scripts/browser/certify-textured-block.js` — the same `processGLB` →
+`buildLODChain` → `exportLODChain` → `buildPackage` path the studio card runs —
+and handed back to the workspace as text. Source
+`public/assets/studio/textured-block-source.glb`
+(`acdd8f69fda0a4c3fbd60260b5596fa3828027dda6a6e8321507627525d4bd0d`, 1,913,876 B,
+3,168 triangles, immutable), 12 files, 19,466,865 B of payload, 3 textures.
+
+| Chain | Levels (distance → triangles, bytes) |
+| --- | --- |
+| `pc` | 0 m → 3,168 (2,326,704 B) · 14 m → 576 (2,266,800 B) · 32 m → 176 (2,258,016 B) · 70 m → 48 (2,255,188 B) |
+| `android` | 0 m → 3,168 (1,472,316 B) · 9 m → 320 (1,408,496 B) · 22 m → 80 (1,403,184 B) |
+
+| Texture | Dimensions | Bytes | SHA-256 |
+| --- | --- | --- | --- |
+| baseColor | 1024×1024 | 754,072 | `6be95345cbcf1d7060b15ba806c6dd1bad5a62c46ca263d6a343079e1e5dd692` |
+| normal | 512×512 | 821,589 | `48603f2da05e3ee9f9c8fcc0c83f3768ef9c3fad22c8395ed8753b0529effafe` |
+| metallicRoughness | 512×512 | 260,036 | `e079725136fecced1bbc88fe10175656c50044a9ee7443c13546ff77d9903a60` |
+
+**Honest difference from the 2026-11-28 record.** The texture digests and every
+triangle count match `docs/acceptance/TGG-WORLD-HANDOFF-2026-11-28.json` exactly,
+but each GLB is 12–64 B smaller (optimized 2,326,588 B vs 2,326,608 B; `lod0`
+2,326,704 B vs 2,326,764 B), so the package is 25,962,622 B rather than the
+29,376,263 B of JSON it reported. That earlier package existed only in browser
+memory and was never written to disk; the count cannot be reproduced from the
+code at `HEAD`. This document and the acceptance record now describe the file
+that actually exists. Version 1.0.1 is unchanged because the source is unchanged
+and this is the first 1.0.1 package delivered to World.
+
+---
+
+## 3. Verification and ledger
+
+`scripts/world-import.mjs` read both files; every run exited `0` with 10/10
+checks. Both chains of both assets were verified:
+
+```
+node scripts/world-import.mjs artifacts/handoff/tgg.studio-monolith-1.0.0.tggworld.json --ledger artifacts/handoff/asset-ledger.json
+node scripts/world-import.mjs artifacts/handoff/tgg.studio-monolith-1.0.0.tggworld.json --profile android
+node scripts/world-import.mjs artifacts/handoff/tgg.textured-block-1.0.1.tggworld.json --ledger artifacts/handoff/asset-ledger.json
+node scripts/world-import.mjs artifacts/handoff/tgg.textured-block-1.0.1.tggworld.json --profile android
+```
+
+`artifacts/handoff/asset-ledger.json` (`tgg.world.asset-ledger.v1`) now holds one
+entry per asset id, `previous: null` for both because neither asset has a
+successor yet:
+
+| Asset | current | root | root SHA-256 | manifest SHA-256 |
+| --- | --- | --- | --- | --- |
+| `tgg.studio-monolith` | `1.0.0`, `pc`, 4 levels, 8,712 tris | `lod/pc/lod0.glb` | `d4d92b77528a3e64ac00b6148dee4658a2bdfcf614ff52c9ae41a4a594aa868c` | `e158be06e5a009d54c6b687a114ec3e9db2b771aa56cde11e07fd6761715d9aa` |
+| `tgg.textured-block` | `1.0.1`, `pc`, 4 levels, 3,168 tris | `lod/pc/lod0.glb` | `dcded3da9a70415659acb445ac9805582432ee9c876b6f6e43d4d93ef38b6a24` | `04aca8b96bf891e6e06edcb2729c3674bebf85dcc6704b489143f99db9a872b5` |
+
+The ledger records the profile each verification used. That is a *verification
+choice*, not the asset's runtime configuration: both entries list
+`availableProfiles: ["pc", "android"]`, and a World session picks the chain it
+loads at mount time. Recording the same version twice with different bytes is
+refused, so a rollback has to be a real version change.
+
+---
+
+## 4. The renderer — one, and it stays one
+
+`src/world/game/engine.js`
+
+- `createEngine({ container, profile, timeOfDay, onFrame })` (`:161`) owns the only
+  `WebGLRenderer`, the `Scene`, the `PerspectiveCamera`, hemisphere/ambient/moon
+  lights, the PMREM environment, and the optional `EffectComposer` (bloom).
+- Quality is four profiles (`mobile-low`, `mobile-balanced`, `pc-high`,
+  `pc-ultra`) with legacy aliases (`pc`, `mobile`, `tv`, `performance`) in
+  `PERFORMANCE_PROFILES`. `activeProfile` is the *quality* id (`pc`, `mobile`,
+  `tv`, `performance`), which is what `engine.profile` returns.
+- Public surface (`:479`): `renderer, scene, camera, settings, profileId, profile,
+  stats, timeOfDay, weather, adaptiveScale, renderInfo, graphics, applyProfile,
+  applyTimeOfDay, applyHour, applyWeather, resize, stop, disposeScene(root)`.
+- `disposeScene(root)` (`:556`) traverses and disposes geometry, materials and
+  every texture-valued material field. This is the disposal path the loader must
+  use, not a private copy of it.
+- `renderer.info.autoReset = false`, so `renderInfo.calls/triangles/textures` are
+  per-frame totals across all passes — the numbers a draw-call check should read.
+
+**No loader may create a renderer, scene, camera or frame loop.** The loader gets
+`engine.scene` (or a `THREE.Group` inside a scene root) and the existing
+`disposeScene`.
+
+## 5. Scene lifecycle
+
+`src/world/game/session.js`
+
+- `attachScene(sceneId)` (`:814`) builds exactly one scene root —
+  `buildDistrict` / `buildStudio` / `buildAirport` / `buildInterior` — adds it to
+  `engine.scene` (`:853`), then attaches traffic, the district cast and the studio
+  showcase.
+- `clearScene()` (`:289`) is the teardown: `districtCast.dispose()`,
+  `studioShowcase.dispose()`, `traffic.dispose()`, then
+  `engine.scene.remove(sceneInfo.root)` + `engine.disposeScene(sceneInfo.root)`.
+- Any new mount must follow the same shape: attach under `sceneInfo.root`, expose
+  `dispose()` that removes itself and disposes only what it owns, and be disposed
+  in `clearScene` before the root's `disposeScene`.
+- QA surface: `window.__TGG_WORLD__.session` exposes `debugShowcase(mode)`
+  (`:3926`), `debugSetCastVisible`, `debugState`, `graphics()`. A loader needs the
+  same kind of read-only hook (`debugAsset()`), because a claim of "loaded" must
+  be measurable from outside the renderer.
+
+## 6. What already loads GLBs (three paths, no registry)
+
+| Path | File | Pattern |
+| --- | --- | --- |
+| Studio showcase | `src/world/game/studio-showcase.js` (`mountStudioShowcase :68`) | `fetch` → `GLTFLoader.parseAsync` → wrap in a `Group` → toggle source/optimized → `dispose()` (`:164`) disposes geometry, materials and textures |
+| Authored characters | `src/world/game/characters.js` (`loadAuthoredCharacter :163`) | module-level promise `CACHE` per outfit, `SkeletonUtils.clone` per instance, shared clip library cache, per-outfit ground offset and clip calibration |
+| Character LOD figure | `src/world/game/characters.js` (`createAuthoredFigure :206`) | `THREE.LOD` with three levels (`CHARACTER_LOD`): authored skinned mesh → instanced crowd proxy → empty |
+| District cast | `src/world/game/district-cast.js` (`createDistrictCast :26`) | orchestration: load outfits, place walkers/hosts, `setBooked`, `animate`, `debug`, `dispose` |
+
+There is **no asset registry** today: URLs are constants and each subsystem holds
+its own cache. The ledger file is therefore the natural registry — produced by a
+tool, not by the runtime — and the loader should read it rather than invent a
+second one.
+
+`src/graphics/lod.js` also exports `selectLODLevel` / `createLODSwitcher`, but
+those belong to the studio preview. In the game, distance switching is
+`THREE.LOD`, which the renderer updates during `render`. The loader should build
+`THREE.LOD` from the package's own distances (0/14/32/70 pc, 0/9/22 android), so
+switching is the renderer's real culling, not a distance test in a `tick()`.
+
+## 7. Save system — nothing here may change
+
+`src/world/save.js`
+
+- `SAVE_FORMAT 'tgg-world-save'`, `SAVE_VERSION 1`, `SAVE_KEY
+  'tgg-world:saves:v1'`, three slots, `slot.revision` write guard (`writeSave
+  :138`).
+- `validateSave` requires format, version, `profile.name`, `profile.careerId` and
+  `progress.missionsCompleted`. A save written by an older build must still
+  validate.
+- `settings.profile` (`auto`/`mobile`/`pc`) and `settings.displayProfile` decide
+  the engine profile in `main.js` → `createSession` → `engineProfileFor`.
+- `world` holds the clock, venues, story flags, careers, bookings, garage. Asset
+  provenance must not be added here: an asset version is not player progress, and
+  putting it in the save would make a rollback look like a career edit.
+
+**Decision for the loader:** the staging record (asset id, version, package and
+manifest digests, selected profile, level count) lives with the mount and is
+exposed through the QA hook. It is not written to a save slot. If it ever needs
+persistence it gets its own storage key, so `validateSave` and every migration
+stay untouched.
+
+## 8. Defect found while mapping (not fixed yet)
+
+`session.js:840`
+
+```js
+const showcaseProfile = engine.graphics?.mobile ? 'mobile' : 'pc';
+mountStudioShowcase({ root: sceneInfo.root, profile: showcaseProfile });
+```
+
+`engine.graphics` (the getter at `engine.js:517`) has no `mobile` field — it
+reports `profile`, `label`, `pixelRatio`, `shadows`, … but not `mobile`. So the
+expression is always falsy and the showcase loads `studio-monolith-pc.glb` even
+on a phone profile. The correct source is `engine.settings.mobile` (set by the
+active quality profile) or `engine.profile === 'mobile'`.
+
+This matters for the loader milestone: chain selection is exactly the thing being
+built, and inheriting this line would mean "Android chain works" could be
+demonstrated while the runtime was actually serving the PC chain. The fix belongs
+with the loader's mount code, together with a check that reads back which chain
+was mounted.
+
+## 9. Loader design (next step, not implemented)
+
+Constraints from the brief: additive staging scene, no second renderer, registry
+or save system, no district or gameplay replacement, and no claim of integration
+beyond what the browser shows.
+
+**Transport vs. serving.** A `.tggworld.json` package is a base64 transport
+document (26 MB for one small block). The runtime should not parse it per session.
+The CLI gains an `--unpack <dir>` step that re-verifies the package and writes the
+real files plus the ledger to a served directory, e.g.
+
+```
+public/assets/world/
+  asset-ledger.json                     ← the registry the loader reads
+  tgg.studio-monolith/1.0.0/{source,optimized}.glb, lod/pc/lod0..3.glb, lod/android/lod0..2.glb
+  tgg.textured-block/1.0.1/{…, textures/baseColor-0.png, textures/normal-1.png, textures/metallicRoughness-2.png}
+```
+
+**Runtime shape** — one new module, `src/world/game/asset-loader.js`:
+
+1. `readLedger(url)` — fetch and shape-check `tgg.world.asset-ledger.v1`.
+2. `loadWorldAsset({ entry, profile, root })` — fetch each level of the selected
+   chain, check its `sha256` against the entry before it reaches the renderer,
+   build `THREE.LOD` from the level distances, add it under `root`.
+3. Returns a handle `{ container, record, levels, dispose() }` where `record` is
+   the provenance: `assetId, version, profile, packageSha256, manifestSha256,
+   rootSha256, levels, triangles, drawCalls`. `dispose()` removes the container
+   and disposes geometry, materials and textures through `engine.disposeScene`.
+4. A staging mount, `mountAssetStaging({ root, ledger, profile })`, places the two
+   assets on the Neon Room forecourt beside — not instead of — the existing
+   showcase, and refuses to double-mount (one container per `assetId@version`).
+5. `session.debugAsset()` returns the staging record plus `renderer.info` deltas,
+   so "loaded" is a measurement (meshes, materials, texture count and size,
+   bounds, draw calls, active LOD level at a given camera distance).
+
+**Rollback** — reading `previous` from the ledger and mounting that version is the
+whole rollback; a save slot is never involved. Unload/reload is `dispose()` then
+`loadWorldAsset()` again, and the "no duplicates" check is that the scene contains
+exactly one container per asset key afterwards.
+
+**Failure cases to prove with the staging scene** (item 11): corrupt level bytes
+(digest mismatch → refuse, keep the scene intact), a missing texture (refuse the
+level, do not fall back silently), an unsupported profile (no chain → refuse with
+a reason), a failed fetch (warn, keep the district), and rollback to `previous`.
+
+**Not in v1**: streaming, compression, per-device certification, Unreal.
+
+---
+
+## 10. Evidence
+
+| Claim | Command / file |
+| --- | --- |
+| CLI tests: reference shape, exit codes, ledger, conflict | `node --test test/world-import.test.js` → 8/8 |
+| Monolith verified, both chains | §3 commands, exit 0, 10/10 |
+| Textured block rebuilt with real PNGs | `scripts/browser/certify-textured-block.js` in the studio page; 10/10; §2 digests |
+| Delivery ledger | `artifacts/handoff/asset-ledger.json` |
+| Measured record | `docs/acceptance/TGG-WORLD-ASSET-DELIVERY-2026-11-29.json` |
+
+Not proven: that TGG World renders either asset. That is the next milestone's job,
+and it will be reported only from the browser runtime.
