@@ -107,7 +107,12 @@
     },
     "block": { "current": { "version": "1.0.1", "result": "imported", "chain": "android" }, "previous": null },
     "attempts": ["1.0.0·pc·rolled-back", "1.0.1·android·imported", "1.0.1·android·imported", "1.0.1·pc·imported", "1.0.1·pc·imported"],
-    "note": "the same version re-mounted on another chain updates that version's chain and does not add a duplicate version entry"
+    "note": "the same version re-mounted on another chain updates that version's chain and does not add a duplicate version entry",
+    "supersededBy": {
+      "date": "2026-11-29",
+      "change": "slice 3 stopped rewriting the version entry: the import facts are frozen on first mount and a later mount moves `current` instead, so a pc delivery mounted on android still reads as delivered pc",
+      "record": "docs/acceptance/TGG-WORLD-ASSET-FAILURE-CERT-2026-11-29.json"
+    }
   },
   "regression": {
     "player": { "x": 14, "z": -4 },

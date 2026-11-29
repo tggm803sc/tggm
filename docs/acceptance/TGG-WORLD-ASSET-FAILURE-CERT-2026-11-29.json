@@ -1,0 +1,144 @@
+{
+  "format": "tgg.acceptance.world-asset-failure-cert.v1",
+  "date": "2026-11-29",
+  "branch": "freebuff/7b6f3350b192c26765c6c45c",
+  "milestone": "TGG World Runtime Asset Loader v1 — slice 3: failure certification and acceptance closure",
+  "continues": ["cb8216d", "4346bf0"],
+  "design": "docs/engineering/TGG-WORLD-RUNTIME-ASSET-LOADER-2026-11-29.md §13",
+  "verificationNote": "Committed with the code it describes, so it cannot contain its own commit hash. Every failure below was produced by the running game's own staging path — session.debugStageAsset through the delivered ledger, scene reference and LOD files — with only the served bytes or the served response changed.",
+  "page": "world.html#debug, airport, free roam, WebGL 2",
+  "method": {
+    "driver": "Playwright against the preview origin; requests intercepted per case, then unrouted before the next",
+    "cache": "route interception disables the HTTP cache for the intercepted URL, and every case requested the URL it intercepted (verified by the served fixture's digest appearing in the refusal)",
+    "notUsed": "no mock loader, no test double inside the game, no weakened integrity check, no CLI-only demonstration"
+  },
+  "baseline": {
+    "memory": { "geometries": 309, "textures": 30 },
+    "settledAfterFirstFrames": { "geometries": 310, "textures": 31 },
+    "stagingContainers": 0,
+    "sceneScan": { "found": 0, "keys": [] }
+  },
+  "fixtures": {
+    "generator": "scripts/make-qa-failure-fixtures.mjs (`npm run world:qa:fixtures`)",
+    "source": "public/assets/world/tgg.textured-block/1.0.1/lod/pc/lod0.glb",
+    "sourceBytes": 2326704,
+    "sourceSha256": "dcded3da9a70415659acb445ac9805582432ee9c876b6f6e43d4d93ef38b6a24",
+    "tampered": { "bytes": 2326704, "sha256": "989c8adb869fb2eb9a911c93ab2f4f98e7fe1b540da99828d39107ed8e231b80", "note": "one byte of the binary chunk flipped; length unchanged" },
+    "missingTexture": { "bytes": 2326596, "sha256": "23e7bb1b8c67a11c8619d45b987112c7a2fad0e7e99cb90c63429330527ecec9", "note": "material requests texture 7, the file carries 1; served together with a scene reference that declares the doctored file's own digest and size, so integrity passes" },
+    "location": "artifacts/world-staging/fixtures (nothing in public/assets/world was altered)"
+  },
+  "cases": [
+    {
+      "id": "tampered-package",
+      "kind": "package integrity",
+      "served": "tampered lod0.glb for tgg.textured-block@1.0.1, scene reference untouched",
+      "refusal": { "id": "checksum_mismatch", "message": "LOD0 hashes to 989c8adb869f… but the reference says dcded3da9a70…." },
+      "result": { "mounted": false, "containers": 0, "sceneScanFound": 0 },
+      "gpu": { "before": { "geometries": 310, "textures": 31 }, "after": { "geometries": 310, "textures": 31 } },
+      "history": { "result": "rejected", "reason": "checksum_mismatch", "versionRecorded": false },
+      "console": [],
+      "screenshot": "artifacts/world-staging/20-failure-tampered.png"
+    },
+    {
+      "id": "missing-texture",
+      "kind": "runtime resource failure",
+      "served": "self-consistent delivery: doctored lod0.glb plus a scene reference declaring its digest, so the digest check passes",
+      "refusal": { "id": "level_unreadable", "message": "LOD0: Cannot read properties of undefined (reading 'extensions')" },
+      "explanation": "three resolves the material's texture index while parsing; the index points past the texture array, so the parse rejects and the loader refuses the level",
+      "result": { "mounted": false, "containers": 0, "sceneScanFound": 0 },
+      "gpu": { "before": { "geometries": 310, "textures": 31 }, "after": { "geometries": 310, "textures": 31 } },
+      "history": { "result": "rejected", "reason": "level_unreadable", "versionRecorded": false },
+      "console": [],
+      "screenshot": "artifacts/world-staging/21-failure-missing-texture.png"
+    },
+    {
+      "id": "failed-fetch",
+      "kind": "transport failure",
+      "served": "lod0.glb request aborted (net::ERR_FAILED) for tgg.studio-monolith@1.0.1",
+      "refusal": { "id": "level_unreachable", "message": "LOD0: Failed to fetch" },
+      "result": { "mounted": false, "containers": 0, "sceneScanFound": 0 },
+      "gpu": { "before": { "geometries": 310, "textures": 31 }, "after": { "geometries": 310, "textures": 31 } },
+      "history": { "result": "rejected", "reason": "level_unreachable", "versionRecorded": false },
+      "console": ["error: Failed to load resource: net::ERR_FAILED"],
+      "screenshot": "artifacts/world-staging/22-failure-fetch.png"
+    }
+  ],
+  "noPartialAttachment": {
+    "evidence": "session.debugStagingScan walks the scene for staging containers instead of reading the mount map; it found 0 after every failure, and the container map stayed empty. The GPU counters were identical before and after each case.",
+    "distinction": "the first case is refused before any bytes reach the renderer (integrity); the second and third are refused while the renderer resolves or fetches a resource, and the loader's cleanup disposes every level it had already parsed"
+  },
+  "recovery": {
+    "reloadRequired": false,
+    "path": "unroute, then stage both assets through the same interface on the same page",
+    "pc": {
+      "containers": ["tgg.textured-block@1.0.1 pc current", "tgg.studio-monolith@1.0.1 pc current"],
+      "sceneScanFound": 2,
+      "gpu": { "geometries": 314, "textures": 34 },
+      "block": { "textures": 5, "maxSize": 1024, "mappedWithoutUv": 0, "drawCalls": 1 },
+      "monolith": { "materials": ["#14181d", "#c8d0d8", "#0d1016"], "drawCalls": 3 }
+    },
+    "android": {
+      "containers": ["tgg.textured-block@1.0.1 android current", "tgg.studio-monolith@1.0.1 android current"],
+      "sceneScanFound": 2,
+      "gpu": { "geometries": 314, "textures": 34 },
+      "block": { "textures": 5, "maxSize": 512, "lod": "lod/android/lod1.glb, 320 triangles at 11.42 m" },
+      "monolith": { "levels": 3 }
+    },
+    "rollback": {
+      "call": "debugRollbackAsset({ assetId: 'tgg.studio-monolith' })",
+      "result": { "version": "1.0.0", "selection": "previous", "materials": ["#6e737a", "#aeb4bb", "#9aa3ab"] },
+      "containers": 2,
+      "sceneScanFound": 2,
+      "note": "the newer 1.0.1 mount was disposed before 1.0.0 was added; the counters did not move"
+    },
+    "ledgerAfterAllCases": {
+      "tgg.studio-monolith": { "current": "1.0.1", "previous": "1.0.0" },
+      "tgg.textured-block": { "current": "1.0.1", "previous": null }
+    },
+    "screenshots": ["artifacts/world-staging/23-recovered-both-assets.png", "artifacts/world-staging/24-history-immutable-rollback.png", "artifacts/world-staging/25-recovered-good-staging.png"],
+    "unstage": { "disposed": 2, "mounted": 0, "sceneScanFound": 0, "gpu": { "geometries": 310, "textures": 31 } }
+  },
+  "historyImmutability": {
+    "rule": "the first successful mount of assetId@version writes that version's import facts and nothing rewrites them; a mount moves `current` instead",
+    "before": "chain and result lived on `current` and were overwritten by the next mount, so mounting 1.0.1 on android relabelled the pc-delivered import as android",
+    "after": {
+      "shape": "current/previous are mount pointers { version, selection, chain, qualityProfile, result, at, import }, where `import` is the frozen delivery record",
+      "observed": [
+        "after pc mount: facts 1.0.1 delivered pc imported; current mounted pc",
+        "after android mount: facts 1.0.1 delivered pc imported (unchanged); current mounted android",
+        "after rollback: facts 1.0.1 and 1.0.0 both delivered pc imported (unchanged); current 1.0.0 mounted pc rolled-back; previous 1.0.1"
+      ],
+      "slice2Documents": "promoted on read: a record written before this change keeps its facts as `import` instead of being dropped"
+    },
+    "attempts": {
+      "bounded": 20,
+      "newestFirst": true,
+      "observed": ["1.0.0·pc·rolled-back", "1.0.1·android·imported·remount", "1.0.1·android·imported·remount", "1.0.1·pc·imported", "1.0.1·pc·imported"],
+      "rejectionsRecorded": ["checksum_mismatch", "level_unreadable", "level_unreachable"],
+      "note": "a rejected mount records assetId, chain, profile, reason, detail and timestamp, and never creates a version entry"
+    }
+  },
+  "regression": {
+    "player": { "x": 14, "z": -4 },
+    "missionState": "unchanged (free roam, missionId null before and after)",
+    "hud": "intact in every screenshot — Free Roam, timer, cash $5,000, rep 4",
+    "save": { "format": "tgg-world-save", "valid": true, "assetKeys": [] },
+    "district": "no staging container appeared outside the staging group; district roots and mission data were not touched"
+  },
+  "checks": {
+    "historyTests": "node --test test/world-asset-history.test.js → 13/13 pass",
+    "loaderTests": "node --test test/world-asset-loader.test.js → 14/14 pass",
+    "cliTests": "node --test test/world-import.test.js → 10/10 pass (includes the downgrade guard)",
+    "fullSuite": "npm test",
+    "build": "npm run build",
+    "pushed": false,
+    "deployed": false,
+    "unrealTouched": false,
+    "saveFormatChanged": false
+  },
+  "limitations": [
+    "the missing-texture case is a delivery whose GLB references a texture it does not contain; the block's GLBs embed their textures, so there is no separate texture request that can 404 — the failure therefore happens in the renderer's parse step rather than in a texture fetch",
+    "no district, venue, vehicle, interior or character asset was replaced; this remains staging only",
+    "both monolith versions carry the same geometry (8,712 / 3,152 triangles); the rollback is a version and appearance change, not a geometry change"
+  ]
+}

@@ -539,4 +539,119 @@ npm run world:unpack           # 1.0.0 → 1.0.1 → block, which is the order t
                                # leaves previous: 1.0.0 in the ledger
 ```
 
-### 12.7 Still open
+### 12.7 Still open at the end of slice 2
+
+- the failure paths (tampered package, missing texture, failed fetch) had only
+automated tests, not a live refusal — closed in §13
+- the version entry in the import history was rewritten by a later mount, so a
+pc delivery mounted on android read as delivered android — closed in §13.2
+- the delivery record in `docs/acceptance/TGG-WORLD-ASSET-DELIVERY-2026-11-29.json`
+still described two deliveries — reconciled in §13.4
+
+---
+
+## 13. Slice 3 — failure certification, and facts that stop moving
+
+### 13.1 What changed in the history
+
+The slice 2 record put the mount on the version: `current` held the delivery
+facts, and mounting the same version on the other chain overwrote `chain` and
+`result`. That made the record answer "where is it now" when it should answer
+"what was delivered". Now:
+
+```js
+state.assets[id] = {
+  current:  { version, selection, chain, qualityProfile, result, at, import },  // the mount
+  previous: { version, selection, chain, qualityProfile, at, import },          // what it replaced
+  versions: [ { assetId, version, packageSha256, manifestSha256,
+                qualityProfile, chain, root, levels, result, at } ],            // the delivery
+}
+```
+
+`import` is the frozen delivery entry, written by the first successful mount and
+never rewritten; `chain` beside it is the chain this mount actually used. The
+result follows: a pc delivery mounted on android reads `current.chain: android`
+with `current.import.chain: pc`, and rolling back to a version does not relabel
+it `rolled-back` — the mount says that, the import does not. Documents written
+before this change are promoted on read (their facts become `import`), so the
+history a player already has is kept rather than dropped.
+
+### 13.2 The three failures, in the running game
+
+Each case was produced by `session.debugStageAsset` through the delivered ledger,
+scene reference and LOD files, with only the served bytes or response changed —
+no mock loader, no test double inside the game, no weakened check. The fixtures
+come from `npm run world:qa:fixtures`, which reads the delivered block and writes
+two doctored copies under `artifacts/`; `public/assets/world` is never altered.
+
+| Case | What was served | Refusal | Containers | Scene scan | GPU before → after |
+| --- | --- | --- | --- | --- | --- |
+| Tampered package | block `lod0.glb` with one byte flipped, same length, reference untouched | `checksum_mismatch` — "hashes to 989c8adb869f… but the reference says dcded3da9a70…" | 0 | 0 | 310/31 → 310/31 |
+| Missing texture | doctored `lod0.glb` **plus** a reference declaring that file's own digest and size, so integrity passes | `level_unreadable` — "LOD0: Cannot read properties of undefined (reading 'extensions')" | 0 | 0 | 310/31 → 310/31 |
+| Failed fetch | `lod0.glb` request aborted (`net::ERR_FAILED`) | `level_unreachable` — "LOD0: Failed to fetch" | 0 | 0 | 310/31 → 310/31 |
+
+The first is refused before any bytes reach the renderer; the other two are
+refused while the renderer resolves a resource, and the loader disposes every
+level it had already parsed. `debugStagingScan` walks the scene for staging
+containers rather than trusting the mount map, and found none in any case. Each
+is recorded in `attempts` as `rejected` with its reason and detail, and none
+created a version entry.
+
+Screenshots: `artifacts/world-staging/20-failure-tampered.png`,
+`21-failure-missing-texture.png`, `22-failure-fetch.png` — all three show the
+airport and HUD unchanged, with no asset attached.
+
+### 13.3 Recovery, and what the record said afterwards
+
+Nothing needed a reload. After unrouting, both assets staged on the same page:
+pc 314/34 with the block's five slots at 1024, android 314/34 with the same slots
+at 512 and LOD1 (320 triangles) at 11.42 m, rollback to 1.0.0 with the original
+finish and containers still at 2, then unstage back to 310/31 with a scene scan
+of 0. The ledger still read monolith `1.0.1` / previous `1.0.0` and block `1.0.1`
+/ previous `null`: a refused mount cannot reach the delivery record.
+
+The history after all three failures and the recovery, read back from the running
+game with a cleared record:
+
+- after a pc mount — facts `1.0.1 delivered pc imported`; current `mounted pc`
+- after an android mount — facts unchanged; current `mounted android`
+- after rolling back — facts for 1.0.1 *and* 1.0.0 still `delivered pc imported`;
+  current `1.0.0 mounted pc rolled-back`; previous `1.0.1`
+
+Screenshots: `23-recovered-both-assets.png`, `24-history-immutable-rollback.png`
+(the 1.0.0 finish, grey and unlit, beside the textured block) and
+`25-recovered-good-staging.png`.
+
+### 13.4 Delivery record reconciled
+
+The record at `docs/acceptance/TGG-WORLD-ASSET-DELIVERY-2026-11-29.json` says two
+deliveries with `previous: null` for both, which was true when it was written.
+The monolith finish pass added a third delivery and a `previous`, so the record
+now carries a dated `reconciliation` entry rather than an edited claim: what it
+said, what is true now, why, and which file is authoritative
+(`public/assets/world/asset-ledger.json`, the one the runtime reads). Its digests
+and sizes were not touched, and the slice 2 acceptance record gained a
+`supersededBy` note where slice 3 changed the history shape.
+
+### 13.5 Reproducing the failures
+
+```bash
+npm run world:qa:fixtures    # doctored copies under artifacts/world-staging/fixtures
+npm run world:unpack         # the delivered assets the run stages
+```
+
+Then, with the game running at `world.html#debug`, intercept the matching URL in
+the browser and call `session.debugStageAsset({ assetId })`. The refusal id and
+message come back in `errors`; `debugStagingScan()` and
+`graphics().memory` are the before/after proof, and `debugAssetHistory()` is the
+record of the attempt.
+
+### 13.6 Still open
+
+- the missing-texture case is a delivery whose GLB asks for a texture it does not
+  contain; the block's GLBs embed their textures, so no texture request can 404.
+  A future asset that references textures by URI needs its own case
+- no district, venue, vehicle, interior or character asset has been replaced;
+  this is still staging only
+- the rollback remains a version and appearance change: both monolith versions
+  carry the same 8,712 / 3,152-triangle geometry

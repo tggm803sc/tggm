@@ -94,5 +94,25 @@
     "TGG World has not rendered either asset; no scene, materials, textures, draw calls or LOD switching were observed in the game runtime",
     "no loader, staging scene, provenance record or rollback exists yet",
     "the delivery files live in the gitignored artifacts/ directory and are not served by the app"
+  ],
+  "reconciliation": [
+    {
+      "date": "2026-11-29",
+      "about": "delivery count and ledger contents",
+      "recordedHere": "two deliveries (monolith 1.0.0, textured block 1.0.1); artifacts/handoff/asset-ledger.json showed current 1.0.0 and 1.0.1 with previous null for both",
+      "actualNow": "three deliveries: monolith 1.0.0, monolith 1.0.1 (finish pass) and textured block 1.0.1; the authoritative ledger public/assets/world/asset-ledger.json records monolith current 1.0.1 with previous 1.0.0, and block current 1.0.1 with previous null",
+      "why": "the monolith finish pass was delivered as a new version in slice 2 so the ledger would have a real previous for the rollback demonstration; this record was written before that delivery existed and is left as written rather than edited",
+      "authoritative": "public/assets/world/asset-ledger.json — the file the runtime reads; artifacts/handoff/asset-ledger.json was re-recorded with the same three deliveries but is a build artifact, not the runtime record",
+      "supersededBy": "docs/acceptance/TGG-WORLD-ASSET-STAGING-SLICE2-2026-11-29.json (staging, provenance, rollback) and docs/acceptance/TGG-WORLD-ASSET-FAILURE-CERT-2026-11-29.json (failure certification)",
+      "unchanged": "every digest, size and chain figure for monolith 1.0.0 and textured block 1.0.1 in this record still matches the delivered packages"
+    },
+    {
+      "date": "2026-11-29",
+      "about": "runtime claims in notProven",
+      "recordedHere": "TGG World has not rendered either asset, and no loader, staging scene, provenance record or rollback exists yet",
+      "actualNow": "slices 1-3 mounted both assets in the running game, read back materials, texture slots, UVs, bounds and draw calls, selected pc and android chains, recorded provenance outside the saves, rolled back to the ledger's previous delivery and demonstrated three runtime refusals",
+      "why": "the notProven list described the state at delivery time and is kept so the sequence of claims stays auditable",
+      "supersededBy": "docs/acceptance/TGG-WORLD-ASSET-STAGING-2026-11-29.json, TGG-WORLD-ASSET-STAGING-SLICE2-2026-11-29.json and TGG-WORLD-ASSET-FAILURE-CERT-2026-11-29.json"
+    }
   ]
 }
