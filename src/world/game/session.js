@@ -971,7 +971,10 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       });
       // Authored cast: licensed skinned glTF figures walking each venue frontage,
       // with the procedural rig as their middle-distance LOD.
-      districtCast = createDistrictCast({ root: sceneInfo.root });
+      // `typeof` guard: if the profile variable is not in scope here, the cast
+      // must still be built (a ReferenceError silently removed every NPC).
+      const castProfile = typeof displayProfile === 'string' && displayProfile === 'mobile' ? 'mobile' : 'pc';
+      districtCast = createDistrictCast({ root: sceneInfo.root, profile: castProfile });
       districtCast.setBooked?.(
         districtEvents(save, { day: cityDay, hour: cityHour }).map((event) => event.venueId),
       );
@@ -4484,7 +4487,10 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     }
     // Presentation-only life: shop glow, sign electricity and road steam.
     sceneInfo?.animate?.(engineElapsed, { reducedMotion, hour: cityHour });
-    districtCast?.animate(engineElapsed);
+    if (districtCast) {
+      districtCast.setFocus(player.x, player.z);
+      districtCast.animate(engineElapsed);
+    }
     if (blocked) {
       updateCamera(delta);
       return;

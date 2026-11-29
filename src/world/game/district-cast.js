@@ -16,6 +16,7 @@ import { VENUES } from '../venues.js';
 import { CAST_OUTFITS } from './character-catalog.js';
 import { createAuthoredFigure, loadAuthoredCharacter } from './characters.js';
 import { castSpots } from './district-events.js';
+import { createPopulationManager } from './pedestrian-population.js';
 
 export const WALK_SPEED = 0.9;
 export const WALK_REACH = 4.2;
@@ -23,12 +24,14 @@ export const HOST_OFFSET = 1.5;
 /** The host stands beside the door, not in it: the walker paces the door line. */
 export const HOST_SIDE = 1.2;
 
-export function createDistrictCast({ root, spots = castSpots(VENUES) } = {}) {
+export function createDistrictCast({ root, spots = castSpots(VENUES), profile = 'pc' } = {}) {
+  const population = createPopulationManager({ profile });
   const group = new THREE.Group();
   group.name = 'district-cast';
   root?.add(group);
   const walkers = [];
   const hosts = [];
+  let focus = { x: 0, z: 0 };
   let last = null;
   let disposed = false;
   let booked = [];
@@ -54,6 +57,15 @@ export function createDistrictCast({ root, spots = castSpots(VENUES) } = {}) {
           role: 'walk',
         });
         group.add(walker.lod);
+        // Population bookkeeping must never be able to stop a character from
+        // existing: if it throws, the figure still renders under the cap-free
+        // fallback rather than vanishing from the street.
+        try {
+          population.admit(`walker:${spot.venueId}`, spot.x, spot.z, { seed: index });
+          walker.populationId = `walker:${spot.venueId}`;
+        } catch (error) {
+          console.warn('[population] admit failed', error);
+        }
         walker.kind = 'walker';
         walker.spot = spot;
         walker.offset = (index % 2 ? 1 : -1) * WALK_REACH * 0.35;
@@ -72,6 +84,12 @@ export function createDistrictCast({ root, spots = castSpots(VENUES) } = {}) {
         );
         host.lod.rotation.y = Math.atan2(-spot.dirX, -spot.dirZ);
         group.add(host.lod);
+        try {
+          population.admit(`host:${spot.venueId}`, host.lod.position.x, host.lod.position.z, { seed: 40 + index });
+          host.populationId = `host:${spot.venueId}`;
+        } catch (error) {
+          console.warn('[population] admit failed', error);
+        }
         host.kind = 'host';
         host.venueId = spot.venueId;
         hosts.push(host);
@@ -115,7 +133,12 @@ export function createDistrictCast({ root, spots = castSpots(VENUES) } = {}) {
     get ready() {
       return ready;
     },
-    /** QA hook: which outfit each figure wears and which clip it is playing. */
+    /**
+     * QA hook: which outfit each figure wears, which clip it plays, how far the
+     * clip has advanced, and which representation tier the population manager
+     * has put it on. Clip time is sampled so a still frame cannot be mistaken
+     * for a working walk cycle.
+     */
     debug() {
       return [...walkers, ...hosts].map((entry) => ({
         kind: entry.kind,
@@ -124,7 +147,23 @@ export function createDistrictCast({ root, spots = castSpots(VENUES) } = {}) {
         role: entry.role,
         x: Number(entry.lod.position.x.toFixed(2)),
         z: Number(entry.lod.position.z.toFixed(2)),
+        clipTime: entry.action ? Number(entry.action.time.toFixed(3)) : null,
+        clipRunning: entry.action ? entry.action.isRunning() : null,
+        tier: population.residents.find((r) => r.id === entry.populationId)?.tier ?? null,
+        visible: entry.lod.visible,
       }));
+    },
+    /** Population stats for the HUD/QA: caps, tiers, despawns. */
+    debugPopulation() {
+      return population.stats();
+    },
+    /** Which profile caps this cast (pc, medium, low, mobile, ultra). */
+    setProfile(next) {
+      population.setProfile(next);
+    },
+    /** Player position drives spawn, despawn and tier selection. */
+    setFocus(x, z) {
+      focus = { x, z };
     },
     /** Tonight's booked venues: their door hosts dance instead of idling. */
     setBooked(venueIds = []) {
@@ -137,11 +176,36 @@ export function createDistrictCast({ root, spots = castSpots(VENUES) } = {}) {
       const delta = last == null ? 0 : Math.min(0.06, Math.max(0, time - last));
       last = time;
       if (!ready) return;
+
+      // Population pass: who is within the despawn radius, who survives the
+      // cap, and which representation (authored / proxy / nothing) they use.
+      let tiers = new Map();
+      try {
+        population.update({ x: focus.x, z: focus.z });
+        tiers = new Map(population.residents.map((entry) => [entry.id, entry.tier]));
+      } catch (error) {
+        console.warn('[population] update failed', error);
+      }
+      const apply = (entry) => {
+        const tier = tiers.get(entry.populationId) ?? 0;
+        entry.lod.visible = tier < 2;
+        if (tier < 2) {
+          // Authored characters get their own LOD chain; beyond the near radius
+          // the proxy level is pinned so the skinned mesh stops rendering.
+          entry.lod.autoUpdate = tier === 0;
+          if (tier !== 0) entry.lod.setLevel(1);
+        }
+        return tier;
+      };
+
       walkers.forEach((entry) => {
+        const tier = apply(entry);
         if (delta) step(entry, delta);
-        entry.mixer.update(delta);
+        if (tier < 2) entry.mixer.update(delta);
       });
-      hosts.forEach((entry) => entry.mixer.update(delta));
+      hosts.forEach((entry) => {
+        if (apply(entry) < 2) entry.mixer.update(delta);
+      });
     },
     dispose() {
       disposed = true;
