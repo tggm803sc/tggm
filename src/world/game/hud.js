@@ -428,6 +428,7 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
       dialogueChoice = null;
       dialogueBranch = branch || null;
       state.dialogueOpen = true;
+      root.classList.add('in-conversation');
       dialogueOverlay.hidden = false;
       dialogueChoices.innerHTML = '';
       if (!lines.length) return finishDialogue();
@@ -442,6 +443,7 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
     dialogueLine.textContent = line.line;
     dialogueChoices.innerHTML = '';
     dialogueNext.hidden = false;
+    dialogueNext.style.display = '';
     dialogueNext.textContent = 'Continue ▸';
     if (dialogueIndex === dialogueQueue.length - 1 && dialogueBranch) {
       dialogueNext.hidden = true;
@@ -476,6 +478,7 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
 
   function finishDialogue() {
     state.dialogueOpen = false;
+    root.classList.remove('in-conversation');
     dialogueOverlay.hidden = true;
     dialogueQueue = [];
     const resolve = dialogueResolve;
@@ -494,6 +497,48 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
     if (!state.dialogueOpen) return;
     dialogueChoice = null;
     finishDialogue();
+  }
+
+  /**
+   * A single-screen choice: every option resolves the promise on the click that
+   * picks it. Used where the list is the question (a setlist, a rack) so a pick
+   * is one action, not a pick followed by a confirmation click. Story branches
+   * keep `playDialogue`: their consequence deserves the beat.
+   */
+  function choose({ speaker = '', line = '', detail = '', options = [] } = {}) {
+    return new Promise((resolve) => {
+      dialogueQueue = [];
+      dialogueIndex = 0;
+      dialogueResolve = resolve;
+      dialogueChoice = null;
+      dialogueBranch = null;
+      state.dialogueOpen = true;
+      root.classList.add('in-conversation');
+      dialogueOverlay.hidden = false;
+      dialogueChoices.innerHTML = '';
+      dialogueSpeaker.textContent = speaker;
+      dialogueLine.textContent = detail ? `${line} ${detail}` : line;
+      dialogueNext.hidden = true;
+      // `.w-btn` sets display, so the attribute alone does not hide the footer.
+      dialogueNext.style.display = 'none';
+      options.forEach((option) => {
+        dialogueChoices.appendChild(
+          h(
+            'button',
+            {
+              class: 'w-choice',
+              type: 'button',
+              onclick: () => {
+                dialogueChoice = option.id;
+                state.handlers.choice?.(option.id);
+                finishDialogue();
+              },
+            },
+            h('strong', { text: option.label }),
+          ),
+        );
+      });
+    });
   }
 
   function showComplete({ title, subtitle, rewards, rows = [], primaryLabel = 'Continue', onPrimary, secondaryLabel = 'Main menu', onSecondary }) {
@@ -775,6 +820,7 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
     showToast,
     showTutorial,
     playDialogue,
+    choose,
     cancelDialogue,
     showComplete,
     hideComplete,

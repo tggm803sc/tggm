@@ -1838,45 +1838,36 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         .map((id) => options.find((track) => track.id === id))
         .filter(Boolean);
       const left = Math.min(maxSongs, CROWN_SETLIST_MAX) - picked.length;
-      const lines = [
-        {
-          speakerId,
-          line: picked.length
-            ? `So far: ${picked.map((track) => `“${track.title}”`).join(', ')}. ${left} slot${left === 1 ? '' : 's'} left.`
-            : `${formatTitle}. Released songs only — the room does not know the folder. What are we playing?`,
-        },
-        {
-          speakerId: null,
-          line: `A set is ${Math.min(maxSongs, CROWN_SETLIST_MAX)} songs and ${CROWN_SET_SECONDS} seconds, at least ${minSongs}. Each song has one drop to hit.${
-            required && !picked.some((track) => track.id === required.id)
-              ? ` This bill needs your newest release, “${required.title}”, in the set.`
-              : ''
-          }`,
-        },
-      ];
-      const branchOptions = [
-        ...remaining.map((track) => ({
-          id: `song:${track.id}`,
-          label: `${track.title} · ${track.percent}% · audience ${track.audience}${
-            required && track.id === required.id ? ' · newest · required' : ''
-          }`,
-          response: `“${track.title}” is in the set.`,
-        })),
-        ...(picked.length >= minSongs
-          ? [
-              {
-                id: 'start-set',
-                label: `That’s the set · ${picked.length} song${picked.length === 1 ? '' : 's'} · ${CROWN_SET_SECONDS}s`,
-                response: 'The set is closed. The list goes to the desk.',
-              },
-            ]
-          : []),
-        { id: 'leave', label: 'Step away · no show tonight', response: 'The stage stays dark. Nothing is lost.' },
-      ];
-      const choice = await hud.playDialogue({
-        lines,
-        branch: { id: 'performance-setlist', prompt: `${heading} · setlist ${picked.length}/${Math.min(maxSongs, CROWN_SETLIST_MAX)}`, options: branchOptions },
-        speakerFor: speakerName,
+      const status = picked.length
+        ? `So far: ${picked.map((track) => `“${track.title}”`).join(', ')}. ${left} slot${left === 1 ? '' : 's'} left.`
+        : `${formatTitle}. Released songs only — the room does not know the folder. What are we playing?`;
+      const missingNewest = required && !picked.some((track) => track.id === required.id);
+      const detail = `A set is ${Math.min(maxSongs, CROWN_SETLIST_MAX)} songs and ${CROWN_SET_SECONDS} seconds, at least ${minSongs}. One drop per song.${
+        missingNewest ? ` This bill needs your newest release, “${required.title}”, in the set.` : ''
+      }`;
+      // One click per song: picking a master is the whole action, and the set is
+      // only closed by the named Finish option or abandoned by Step away.
+      const choice = await hud.choose({
+        speaker: speakerName(speakerId),
+        line: status,
+        detail,
+        options: [
+          ...remaining.map((track) => ({
+            id: `song:${track.id}`,
+            label: `${track.title} · ${track.percent}% · audience ${track.audience}${
+              required && track.id === required.id ? ' · newest · required' : ''
+            }`,
+          })),
+          ...(picked.length >= minSongs
+            ? [
+                {
+                  id: 'start-set',
+                  label: `Finish set · ${picked.length} song${picked.length === 1 ? '' : 's'} · ${CROWN_SET_SECONDS}s`,
+                },
+              ]
+            : []),
+          { id: 'leave', label: 'Step away · no show tonight' },
+        ],
       });
       if (!choice || choice === 'leave') return null;
       if (choice === 'start-set') {

@@ -77,6 +77,10 @@ export function createHeadlessSession({ dom, save, callbacks = {}, answers = [],
       dialogues.push(args);
       return answers.length ? answers.shift() : null;
     },
+    choose: async (args) => {
+      dialogues.push(args);
+      return answers.length ? answers.shift() : null;
+    },
   };
   const audio = {
     setWeather() {},
