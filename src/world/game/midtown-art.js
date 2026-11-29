@@ -552,7 +552,7 @@ export function createSignStudio({ atlases = 2, cols = 4, rows = 16, tileW = 512
     return { geometry: mapPlaneToTile(new THREE.PlaneGeometry(1, 1), rect), rect };
   }
 
-  function board(text, sub, { width = 8, height = 2.4, color = '#f0a35e', background = '#0b0e14', origin = 'board', flipU = false } = {}) {
+  function board(text, sub, { width = 8, height = 2.4, color = '#f0a35e', background = '#0b0e14', origin = 'board', flipU = false, back = true } = {}) {
     let pool = poolAt(active);
     if (pool.used >= cols * rows) {
       active += 1;
@@ -576,23 +576,30 @@ export function createSignStudio({ atlases = 2, cols = 4, rows = 16, tileW = 512
     // arcade. The back face is a second plane with U flipped inside the same
     // atlas tile, so it bakes into the same merged mesh: two triangles, no
     // extra draw call, and the lettering reads correctly from both sides.
-    const backGeometry = new THREE.PlaneGeometry(width, height);
-    const backUv = uv.clone();
-    for (let i = 0; i < backUv.count; i += 1) {
-      // The rear face is the mirror of the front, so it flips when the front
-      // does not (and stays put when it does).
-      backUv.setX(i, flipU ? backUv.getX(i) : rect.u0 + rect.u1 - backUv.getX(i));
+    // A rotated board (any sign turned to face away from the default +z) shows
+    // the rear plane's lettering mirrored, so a board with a physical back — a
+    // rooftop billboard — asks for `back: false` and supplies its own panel.
+    const pair = new THREE.Group();
+    pair.add(mesh);
+    if (back) {
+      const backGeometry = new THREE.PlaneGeometry(width, height);
+      const backUv = uv.clone();
+      for (let i = 0; i < backUv.count; i += 1) {
+        // The rear face is the mirror of the front, so it flips when the front
+        // does not (and stays put when it does).
+        backUv.setX(i, flipU ? backUv.getX(i) : rect.u0 + rect.u1 - backUv.getX(i));
+      }
+      backGeometry.setAttribute('uv', backUv);
+      backGeometry.rotateY(Math.PI);
+      backGeometry.translate(0, 0, -0.02);
+      const backMesh = new THREE.Mesh(backGeometry, pool.material);
+      backMesh.userData.signOrigin = origin;
+      pair.add(backMesh);
+      pool.meshes.push(backMesh);
     }
-    backGeometry.setAttribute('uv', backUv);
-    backGeometry.rotateY(Math.PI);
-    backGeometry.translate(0, 0, -0.02);
-    const backMesh = new THREE.Mesh(backGeometry, pool.material);
-    backMesh.userData.signOrigin = origin;
 
     pool.used += 1;
-    pool.meshes.push(mesh, backMesh);
-    const pair = new THREE.Group();
-    pair.add(mesh, backMesh);
+    pool.meshes.push(mesh);
     return pair;
   }
 

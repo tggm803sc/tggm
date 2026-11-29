@@ -74,7 +74,10 @@ code that is committed with this document.
 | Rooftop plan at `pc-high` | `buildings: 19`, `total: 187` — 57 condensers, 38 vents, 19 ducts, 17 access doors, 11 tanks, 7 masts, 38 pipes |
 | Rooftop plan at `mobile` | `buildings: 7`, `total: 14` — 7 condensers, 7 vents; no tank, duct, mast or access door |
 | Rooftop budget reported | `debugState().rooftops.profile: "pc"` with caps `{buildings: 1, units: 3, vents: 2, ducts: 1, tank: true, access: true, mast: true, pipes: 2}` at `pc-high`; `"mobile"` with `{buildings: 0.35, units: 1, vents: 1, ducts: 0, tank: false, access: false, mast: false, pipes: 0}` at `mobile-low` |
-| Roof captures (visual inspection) | `artifacts/rooftops/east-tower-roof.png`, `neon-room-roof.png`, `crown-heights-roof.png` — captured with `debugObserve`. East Tower (31 m) shows condensers with fan plates, vents, duct runs, a leg-mounted water tank, a mast and the billboard standing clear beyond the north wall at 40 m. The Neon Room (15 m) roof shows the same vocabulary at roof height from the street side; Crown Heights (44 m) reads plant at skyline distance. Plant is legible and sits inside the parapet on every capture; none of it touches a billboard. |
+| Roof captures at `pc-high` (visual inspection) | `artifacts/rooftops/roof-east-tower-pc.png`, `east-tower-roof.png`, `neon-room-roof.png`, `crown-heights-roof.png` — captured with `debugObserve`. East Tower (31 m) shows condensers with fan plates, vent stacks, duct runs, a leg-mounted water tank, a mast and the billboard standing clear beyond the north wall at 40 m. The Neon Room (15 m) roof shows the same vocabulary at roof height; Crown Heights (44 m) reads plant at skyline distance. Plant is legible and sits inside the parapet on every capture; none of it touches a billboard. |
+| Roof captures at `mobile-low` (visual inspection) | `artifacts/rooftops/roof-current-mobile.png`, `roof-harborline-mobile.png` — the mobile budget as pixels. The Current's roof carries one condenser and one vent stack on an otherwise bare deck; Harborline shows the same pair, one at each end of the roof. Budgeted density is visibly lower than `pc-high`, not just numerically lower. Both sit inside the parapet. |
+| Billboard facing | The four boards sit on the north walls of the landmark roofs, and the gateway (z = −82) and free-roam spawn (0, −114, heading 0) are north of them, so the readable face points at the approach. Confirmed in captures: `board-approach-fixed.png` and `board-front-close.png` read `EAST END · OFFICES · RETAIL · NIGHT` from the gateway side. |
+| Billboard back | `board-back-close-fixed.png`: from the south the board is a plain dark panel — no mirrored lettering. Roof boards are now built one-sided (`back: false`) with a metal backing panel; the two-plane back face mirrored whenever a board was rotated 180°. |
 | Rooftop batching | No rooftop material appears in the scene's top material buckets (`b98a4a` 74, `brushed trim` 25, `1c2026` 17 are all pre-existing); the 397 planned meshes draw from the district's batched props |
 | Render cost (cloud browser) | 867 draw calls, 516,897 triangles, 46 textures, 40 programs at `pc-high`; `mobile` 718 calls, 250,682 triangles. Both are snapshots at the QA teleport, not a budget |
 
@@ -119,7 +122,7 @@ The build's world chunk moved from 1,288.83 kB to 1,288.46 kB (gzip 412.58 →
 | Mobile cap under population pressure | unknown | open, low | population | Unit test covers 13 candidates against a cap of 8; the browser has only had 8 residents. Needs a scenario with more residents than the cap. |
 | Proxy LOD appearance never inspected as pixels | minor visual | open, low | cast | Capture a tier-1 frame before changing proxy art. |
 | Rooftop plant never inspected as pixels | minor visual | fixed in this checkpoint | city | Three captures inspected; plant reads as plant and clears the parapet and billboards. |
-| Rooftop billboard read from the south shows mirrored text | minor visual | open, needs intent | city/signs | Captures approach East Tower from the south and show the board's back. Confirm which approach the board is meant to face before flipping anything; this is the same orientation class as D-1. |
+| Rooftop billboard read from the south showed mirrored text | minor visual | fixed in this checkpoint | city/signs | Facing was correct (gateway/north approach); the defect was the mirrored rear plane of a rotated two-sided board. Roof boards are one-sided with a metal back, verified from both sides in captures. |
 | No unified navigation graph | architectural | planned | world | Next wave: connect sidewalk, venue, and traffic routes over district data. |
 
 No defect monopolises this batch. D-1 stays contained by policy.
@@ -130,16 +133,18 @@ No defect monopolises this batch. D-1 stays contained by policy.
 | --- | --- | --- |
 | Focused suites (glob includes `pedestrian-rig`) | `node --test test/pedestrian-*.test.js test/population.test.js test/world-district-events.test.js` | **39/39 pass** (0.24 s) |
 | Rooftop plan | `node --test test/rooftop.test.js` | **9/9 pass** (0.19 s) — budget identity, billboard clearance added |
-| Full suite | `npm test` | **1,444 passed, 0 failed** (155.9 s) |
-| Build | `npm run build` | exit 0 (6.19 s) |
-| World chunk | `dist/assets/main-CriIwlhG.js` | 1,292.44 kB (gzip 414.18 kB) |
+| Full suite | `npm test` | **1,444 passed, 0 failed** (157.1 s) |
+| Build | `npm run build` | exit 0 (5.97 s) |
+| World chunk | `dist/assets/main-DX8x8RWx.js` | 1,292.54 kB (gzip 414.25 kB) |
 | Browser | cloud browser, `world.html#debug`, local Vite | cast ready, routes advancing, LOD both directions, `sceneName: "district"`, rooftop layer 187 units at `pc-high` (`profile: "pc"`) and 14 at `mobile-low` (`profile: "mobile"`); three roof captures inspected |
 
 Files in this checkpoint: new `src/world/game/rooftop-kit.js` and
 `test/rooftop.test.js`; touched `src/world/game/city.js` (rooftop layer added,
 inline per-building rooftop boxes removed, `roofBillboardBox` exported from the
-placement constants) and `src/world/game/session.js` (`debugState().rooftops`
-with its budget, material colours in `debugRenderAudit`, `debugObserve`). The
+placement constants, one-sided billboards with metal backs),
+`src/world/game/midtown-art.js` (`board()` takes `back: false` for a solid-backed
+sign) and `src/world/game/session.js` (`debugState().rooftops` with its budget,
+material colours in `debugRenderAudit`, `debugObserve`). The
 roof captures live under `artifacts/rooftops/`, which is git-ignored, so they are
 evidence for this batch rather than committed assets.
 
@@ -161,9 +166,10 @@ five systems that happen to run in the same scene:
 1. **Rooftops — delivered, including pixel inspection.** `rooftop-kit.js` plans
    HVAC, vents, ducts, access bulkheads, tanks, masts and pipes from the existing
    building footprints, seeded per building and budgeted per profile; stats name
-   the budget and the plan is proved clear of rooftop billboards. Next: decide
-   whether plant needs its own proxy LOD once the mobile budget is observed with
-   the layer on, and settle which approach the rooftop billboards face.
+   the budget, the plan is proved clear of rooftop billboards, the boards read
+   from the gateway with a solid back, and both the `pc` and `mobile` layers
+   have been inspected as pixels. Next: decide whether plant needs its own proxy
+   LOD now that the mobile layer is visible.
 2. **Navigation graph.** One district graph over `PED_ROUTES`, the venue
    footpaths and the traffic lanes, so pedestrians, NPC shifts and vehicles read
    the same connectivity instead of three private path formats.

@@ -101,7 +101,7 @@ export function roofBillboardBox(building) {
     max: {
       x: building.x + board.width / 2 + 0.3,
       y: building.height + BILLBOARD_LIFT + board.height / 2 + 0.4,
-      z: north - BILLBOARD_SETBACK + 0.1,
+      z: north - BILLBOARD_SETBACK + 0.15,
     },
   };
 }
@@ -937,15 +937,19 @@ function buildingMesh(building, { withPracticals = true, signs = null, units = [
   // condensers, vents, ducts, bulkheads, tanks and masts once per profile, from
   // these same footprints, so the budget is visible and testable in one place.
 
-  // Rooftop billboard on the skyline landmarks, readable from the gateway.
+  // Rooftop billboard on the skyline landmarks, readable from the gateway (the
+  // north approach the free-roam spawn faces). One face only, with a metal back:
+  // a two-sided plane turned 180° shows its rear lettering mirrored, and a roof
+  // sign's back is sheet metal, not a second advertisement.
   const board = ROOF_BILLBOARDS[building.id];
   if (signs && board) {
     const frameMat = material('#20262d', { metalness: 0.5, roughness: 0.5 });
     const y = building.height + BILLBOARD_LIFT;
     const wall = -building.d / 2;
-    const lit = signs.board(board.title, board.sub, { width: board.width, height: board.height, color: board.color, background: board.background || '#0a0d12', origin: 'roof-billboard' });
+    const lit = signs.board(board.title, board.sub, { width: board.width, height: board.height, color: board.color, background: board.background || '#0a0d12', origin: 'roof-billboard', back: false });
     lit.position.set(0, y, wall - BILLBOARD_SETBACK);
     lit.rotation.y = Math.PI;
+    group.add(box(board.width, board.height, 0.12, frameMat, [0, y, wall - BILLBOARD_SETBACK + 0.07]));
     group.add(lit);
     group.add(box(board.width + 0.5, 0.2, 0.25, frameMat, [0, y + board.height / 2 + 0.2, wall - BILLBOARD_SETBACK - 0.15]));
     group.add(box(board.width + 0.5, 0.2, 0.25, frameMat, [0, y - board.height / 2 - 0.2, wall - BILLBOARD_SETBACK - 0.15]));
