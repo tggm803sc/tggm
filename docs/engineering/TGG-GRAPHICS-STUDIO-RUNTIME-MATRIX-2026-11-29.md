@@ -1,0 +1,154 @@
+# TGG Graphics Studio — Runtime Matrix
+
+Date: 2026-11-29 · Branch `recovery/tgg-graphics-studio-1deb130`
+Starting checkpoint: `04c1679` (this document's commit follows it)
+Scope: TGG Graphics Studio browser world only. Unreal TGG World is a separate
+project and is not touched here.
+
+This is the single status surface for the district runtime. It exists because
+several recent batches produced the same failure: code existed, tests passed,
+and QA still could not tell what the game was doing. The columns separate four
+different claims, and a green cell never borrows evidence from the cell beside
+it.
+
+## 1. How to read it
+
+| Column | Means |
+| --- | --- |
+| Implemented | The code exists and is reachable. |
+| Active | It is attached to the live district session, not a library waiting for a caller. |
+| Unit | A `node:test` suite exercises the module's own decisions. |
+| Browser | Observed in the running game through the QA hook, with the value recorded. |
+| Not tested | No evidence of that class. Say so rather than implying it. |
+
+A unit test certifies logic. It cannot certify that a skinned mesh was drawn, a
+route was followed on screen, or a texture decoded. Browser evidence below was
+taken from `window.__TGG_WORLD__.session` in the cloud browser on the local Vite
+server (`world.html#debug`); it is not a physical-handset certification.
+
+## 2. Matrix
+
+Statuses in rows not touched by this checkpoint come from their own suites and
+the documents named beside them; they were not re-certified in this batch.
+
+| System | Module(s) | Implemented | Active | Unit | Browser | Evidence / notes |
+| --- | --- | --- | --- | --- | --- | --- |
+| Engine, profiles, renderer stats | `src/world/game/engine.js` | yes | yes | — | measured | `graphics()` at `pc-high`: 5 dynamic lights, 2048 shadow map, draw distance 220, 647 draw calls, 458,323 triangles, 1,064 geometries, 47 textures, 48 programs. |
+| District construction | `src/world/game/city.js`, `src/world/data/district.js` | yes | yes | `world-district` | yes, prior | 20 buildings, 10 pedestrian routes, 5 traffic lanes, 6 intersections. |
+| Roads, kerbs, sidewalks | `city.js`, `data/district.js` | yes | yes | `world-district` | prior | `SIDEWALK_WIDTH` 4.5; frontage routing reads the same footprints. |
+| Facades, storefronts, signs | `city.js`, `midtown-art.js` | yes | yes | `world-district-events` | prior | Defect D-1 (reversed fascia) is contained; see §5. |
+| Rooftops / HVAC / services | — | **no** | no | no | no | No rooftop system exists. Next wave work, not a regression. |
+| Street furniture / props | `street-kit.js`, `street-life-layer.js` | yes | yes | `world-street-life` | prior | Budgeted by profile. |
+| Pedestrian population manager | `pedestrian-population.js` | yes | yes | `population.test.js` (10) | yes | `pc` profile: resident 8, active 4, mid 2, hidden 2, despawned 4, capped 0. |
+| Pedestrian behaviour | `pedestrian-behaviour.js` | yes | yes | `pedestrian-behaviour.test.js` (8) | yes | Walk styles active; clip time advances (0.10 → 0.25 over 2.5 s in a prior batch). |
+| Sidewalk routing | `pedestrian-routes.js` | yes | yes | `pedestrian-routes.test.js` (7) | yes | All four venues report a real frontage route; see §3. |
+| District cast | `district-cast.js` | yes | yes | `world-district-events` | yes | `loaded: 8`, `ready: true`, `error: null`. |
+| Character loading | `characters.js` | yes | yes | `pedestrian-rig` | yes | Four outfits + shared clip library; 45 s per-outfit deadline; per-outfit rejections are reported. |
+| Cast LOD, drawn-level report | `character-catalog.js`, `pedestrian-population.js`, `district-cast.js`, `session.js` | yes | yes | `population.test.js` | yes | Both directions certified; see §3. |
+| Population profile caps (mobile) | `pedestrian-population.js` | yes | yes | `population.test.js` | prior | `mobile` cap 8 observed against `pc` cap 24; cap pressure only unit-tested. |
+| Traffic and signals | `game/traffic.js`, `traffic-ai.js` | yes | yes | `world-traffic` | prior | Not re-driven this checkpoint. |
+| Street life model and layer | `street-life.js`, `street-life-layer.js` | yes | yes | `world-street-life` (10) | prior | Hour, rain and profile budgets are real inputs. |
+| Venues and interiors | `venues.js`, `buildInterior` | yes | yes | `world-production` | prior | — |
+| Save / persistence | `src/world/save.js` | yes | yes | `world-*` | prior | Version 1, three slots, revision write guard. |
+| Asset staging and provenance | `game/asset-staging.js` | yes | yes | `world-asset-*` | prior | Studio asset path; not the district cast path. |
+| Debug surface | `session.js` `debug*`, `district-cast.debug()` | yes | yes | partially | yes | Cast reports intent (`tier`) and fact (`drawn`) separately; scene name now reports the attached scene. |
+| Unified performance budget object | — | **no** | no | no | no | Profiles carry budgets; there is no single budget object or adaptive controller. Next wave. |
+| Unified navigation graph | — | **partial** | no | — | — | Pedestrian frontage routes, NPC routes and traffic lanes are separate and share no graph. Next wave. |
+
+## 3. Browser evidence for this checkpoint
+
+All values below were read from the live game in this batch, on the simplified
+code that is committed with this document.
+
+| Evidence | Observed |
+| --- | --- |
+| Cast load | `loaded: 8`, `ready: true`, `error: null` |
+| Population profile | `pc`, cap 24, resident 8, active 4, mid 2, hidden 2, despawned 4, capped 0 |
+| Sidewalk routes in use | `neon-room:frontage`, `the-vault:frontage`, `the-crown:frontage`, `meridian-festival:frontage` |
+| Route progression | Neon Room walker distance 16.93 → 17.74 → 18.44 m, position x 41.93 → 43.44 at z −35.8 (the real north pavement lane) |
+| Named destination | `stop: corner-b` while walking; other walkers report `door`, `corner-a` |
+| LOD near (≈5 m) | `tier: 0`, `drawn: "authored"`, `drawnTier: 0`, `levelVisible: [true,false,false]`, `lodAuto: true` |
+| LOD mid (≈50 m) | `tier: 1`, `drawn: "proxy"`, `drawnTier: 1`, `levelVisible: [false,true,false]`, `lodAuto: false` |
+| LOD hidden | `tier: 2`, `drawn: "none"`, `drawnTier: null`, `visible: false` while `levelVisible` is still `[true,true,true]` |
+| Session scene | `sceneName: "district"` while the district cast is attached |
+| Render cost (cloud browser) | 647 draw calls, 458,323 triangles, 47 textures, 48 programs at `pc-high` |
+
+The cloud browser renders through a software rasteriser at roughly 1 fps
+(`frameMs` ≈ 700). That is an artifact of this environment, not a game frame-rate
+claim, and it is not reported as a performance result.
+
+## 4. Simplification pass
+
+Reviewing the drawn-level and routing work with fresh eyes removed:
+
+- `lineRoute` had a `stops` parameter that both callers overrode and one caller
+  passed a wrong distance into: the fallback's far stop was authored at 6 m on a
+  24 m loop instead of 12 m. The parameter is gone and the loop computes its own
+  stops.
+- `frontageRoute` stored `door` and `lane` on the route; nothing read them. Both
+  callers and both test files use `stops` and `length`.
+- `walker.destination` duplicated `walker.stop.along` and was written from two
+  places. The stop is now the single source of the destination.
+- `advanceRoute` returned `destination`, which no caller read.
+- `tierForDistance` had a default of the pc profile's radii in a module that also
+  exports those radii, so the numbers lived twice. Callers pass their own.
+- `TIER_LEVELS` was exported but only used inside its own module.
+- `session.debugCast().levels` called its field `drawnName` while `cast.debug()`
+  called the same fact `drawn`. Both now use `drawn` / `drawnTier`.
+- `session.sceneName` derived a label from the mission id and answered
+  `"airport"` while the district cast was walking. It now reports the attached
+  scene (`"district"`). This is the same defect class as the stale `lodLevel`: a
+  debug field reporting intent instead of state.
+
+The build's world chunk moved from 1,288.83 kB to 1,288.46 kB (gzip 412.58 →
+412.50 kB), consistent with deleting dead fields rather than adding anything.
+
+## 5. Defect register
+
+| Id | Severity | Status | Owner | Next action |
+| --- | --- | --- | --- | --- |
+| D-1 reversed retail fascia | minor visual | contained | city/facade batch | Leave contained. Do not repeat orientation/UV experiments without a materially new hypothesis and before/after captures. |
+| Authored character loading regression (8 s deadline cancelled real loads) | critical | recovered (`ea6e111`) | cast | Re-checked this checkpoint: 8/8 outfits, ready, no rejections. |
+| Debug read `getCurrentLevel()` under a pinned level | major (misleading QA) | fixed (`04c1679`) | cast/population | Certified both directions in the browser (§3). |
+| `sceneName` reported the mission, not the scene | minor (misleading QA) | fixed in this checkpoint | session | Browser read returns `"district"`. |
+| Mobile cap under population pressure | unknown | open, low | population | Unit test covers 13 candidates against a cap of 8; the browser has only had 8 residents. Needs a scenario with more residents than the cap. |
+| Proxy LOD appearance never inspected as pixels | minor visual | open, low | cast | Capture a tier-1 frame before changing proxy art. |
+| No rooftop system | missing content | planned | city | Next wave, first content layer. |
+| No unified navigation graph | architectural | planned | world | Next wave: connect sidewalk, venue, and traffic routes over district data. |
+
+No defect monopolises this batch. D-1 stays contained by policy.
+
+## 6. Checks run
+
+| Check | Command | Result |
+| --- | --- | --- |
+| Focused suites | `node --test test/pedestrian-*.test.js test/population.test.js test/world-district-events.test.js` | 33/33 pass |
+| Full suite | `npm test` | **1,435 passed, 0 failed** (160.6 s) |
+| Build | `npm run build` | exit 0 (6.36 s) |
+| World chunk | `dist/assets/main-DdxnIXht.js` | 1,288.46 kB (gzip 412.50 kB) |
+| Browser | cloud browser, `world.html#debug`, local Vite | cast ready, routes advancing, LOD both directions, `sceneName: "district"` |
+
+Known gaps in this certification: the browser check reads state, not pixels. No
+screenshot was captured, the proxy's visual appearance was not inspected, and the
+dwell→idle transition was only exercised in unit tests.
+
+## 7. Next wave — TGG City Ecosystem
+
+The consolidation target for the next batch is one connected city rather than
+five systems that happen to run in the same scene:
+
+1. **Rooftops.** `rooftop-kit.js` built from the existing building footprints and
+   seeded per building, with HVAC, vents, ducts, access bulkheads and parapets,
+   budgeted per profile. This is the largest visible gap in the district.
+2. **Navigation graph.** One district graph over `PED_ROUTES`, the venue
+   footpaths and the traffic lanes, so pedestrians, NPC shifts and vehicles read
+   the same connectivity instead of three private path formats.
+3. **Population pressure.** A scenario with more candidate residents than the
+   profile cap, certified in the browser, so mobile caps are observed rather than
+   inferred.
+4. **Performance budget object.** A single measured budget (draw calls,
+   triangles, textures, mixers, actors) consumed by the adaptive-quality path,
+   with every field sourced from a real counter.
+5. **District variation.** Reusable district configuration for building mix,
+   storefront density, furniture and lighting character, so the next district is
+   a configuration rather than a copied block.

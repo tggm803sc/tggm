@@ -59,19 +59,15 @@ function alongOf(a, b, point) {
  * turn at the corner; the two directions are different distances, so the walker
  * never has to reverse on the spot.
  */
-export function lineRoute({ id, a, b, stops = [] }) {
+export function lineRoute({ id, a, b }) {
   const length = routeLength([a, b]);
-  const outLength = length / 2;
   return {
     id,
-    venueId: null,
-    edge: null,
     points: [a, b],
     length,
-    door: outLength,
-    stops: stops.length ? stops : [
-      { id: 'corner-a', label: `${id} · start`, along: 0 },
-      { id: 'corner-b', label: `${id} · far end`, along: outLength },
+    stops: [
+      { id: 'beat-a', label: `${id} · start`, along: 0 },
+      { id: 'beat-b', label: `${id} · far end`, along: length / 2 },
     ],
   };
 }
@@ -81,15 +77,9 @@ export function lineRoute({ id, a, b, stops = [] }) {
  * block corners as destinations. Returns null when the venue has no footprint
  * (nothing to walk along) or no door to walk to.
  */
-export function frontageRoute({
-  venueId,
-  entrance,
-  building,
-  lane = LANE_OFFSET,
-  inset = STOP_INSET,
-} = {}) {
+export function frontageRoute({ venueId, entrance, building } = {}) {
   if (!building || !entrance) return null;
-  const line = frontageLine(building, entrance, { lane, inset });
+  const line = frontageLine(building, entrance);
   const points = [line.a, line.b];
   const length = routeLength(points);
   const outLength = length / 2;
@@ -102,7 +92,7 @@ export function frontageRoute({
   if (door > 1.5 && outLength - door > 1.5) {
     stops.push({ id: 'door-return', label: `${venueId} · door, far side`, along: length - door });
   }
-  return { id: `${venueId}:frontage`, venueId, edge: line.edge, points, length, door, lane, stops };
+  return { id: `${venueId}:frontage`, edge: line.edge, points, length, stops };
 }
 
 /**

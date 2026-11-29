@@ -94,5 +94,5 @@ export function advanceRoute(
   const ease = Math.min(1, Math.max(0, delta || 0) * turn);
   heading += diff * ease;
 
-  return { distance, destination, pause, paused, arrived, heading, x: point.x, z: point.z };
+  return { distance, pause, paused, arrived, heading, x: point.x, z: point.z };
 }

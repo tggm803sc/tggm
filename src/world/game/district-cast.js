@@ -83,10 +83,6 @@ export function createDistrictCast({ root, spots = castSpots(VENUES), profile = 
         id: `${spot.venueId}:beat`,
         a: { x: spot.x - spot.dirX * FALLBACK_BEAT, z: spot.z - spot.dirZ * FALLBACK_BEAT },
         b: { x: spot.x + spot.dirX * FALLBACK_BEAT, z: spot.z + spot.dirZ * FALLBACK_BEAT },
-        stops: [
-          { id: 'beat-a', label: `${spot.venueId} · beat start`, along: 0 },
-          { id: 'beat-b', label: `${spot.venueId} · beat end`, along: FALLBACK_BEAT },
-        ],
       })
     );
   }
@@ -120,7 +116,6 @@ export function createDistrictCast({ root, spots = castSpots(VENUES), profile = 
         walker.distance =
           ((doorStop?.along ?? walker.route.length * 0.25) + index * 2.4) % walker.route.length;
         walker.stop = nextStop(walker.route, walker.distance, seed);
-        walker.destination = walker.stop.along;
         walker.pause = 0;
         // Place the walker on its route immediately: a figure left at the origin
         // until its first tick reads as a character teleporting into frame.
@@ -187,7 +182,7 @@ export function createDistrictCast({ root, spots = castSpots(VENUES), profile = 
     const next = advanceRoute(
       {
         distance: entry.distance,
-        destination: entry.destination,
+        destination: entry.stop.along,
         pause: entry.pause,
         heading: entry.heading,
         dwell: behaviour?.dwell ?? 0,
@@ -207,10 +202,7 @@ export function createDistrictCast({ root, spots = castSpots(VENUES), profile = 
     // Standing at a stop: pick the next real destination now, and hold until the
     // dwell is over. Choosing on arrival is what makes the walk a route rather
     // than a there-and-back loop the figure can never leave.
-    if (next.arrived) {
-      entry.stop = nextStop(entry.route, entry.distance, entry.seed);
-      entry.destination = entry.stop.along;
-    }
+    if (next.arrived) entry.stop = nextStop(entry.route, entry.distance, entry.seed);
 
     entry.lod.position.set(next.x, 0, next.z);
     entry.lod.rotation.y = next.heading;

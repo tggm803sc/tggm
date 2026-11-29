@@ -26,7 +26,7 @@ export const POPULATION_PROFILES = {
 
 /** The three representation tiers; the index is also the THREE.LOD level. */
 export const TIER = { AUTHORED: 0, PROXY: 1, HIDDEN: 2 };
-export const TIER_LEVELS = ['authored', 'proxy', 'hidden'];
+const TIER_LEVELS = ['authored', 'proxy', 'hidden'];
 
 export function populationProfile(name = 'pc') {
   return POPULATION_PROFILES[name] || POPULATION_PROFILES.pc;
@@ -46,9 +46,10 @@ export function identityFor(x, z, salt = 0) {
 /**
  * Which representation a pedestrian at this distance uses. A threshold is
  * inclusive: at exactly `midRadius` the figure is already hidden, which is the
- * convention `CHARACTER_LOD` documents.
+ * convention `CHARACTER_LOD` documents. Callers pass their own radii, so no
+ * second copy of the pc profile's numbers lives here.
  */
-export function tierForDistance(distance, { nearRadius = 22, midRadius = 55 } = {}) {
+export function tierForDistance(distance, { nearRadius, midRadius }) {
   const travelled = Number.isFinite(distance) ? Math.max(0, distance) : 0;
   if (travelled >= midRadius) return TIER.HIDDEN;
   return travelled >= nearRadius ? TIER.PROXY : TIER.AUTHORED;

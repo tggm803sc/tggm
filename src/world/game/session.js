@@ -4767,9 +4767,11 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       return objectiveProgress(run);
     },
     get sceneName() {
-      if (currentMissionId === 'm1-02-the-room') return 'studio';
-      if (currentMissionId === 'm1-03-play-it-for-the-city') return 'district';
-      return 'airport';
+      // The attached scene, not the mission it belongs to. This used to be
+      // derived from the mission id and answered "airport" while the district
+      // cast was walking a street, which is the same class of lie as reading a
+      // stale LOD level: a debug field that reports intent instead of state.
+      return currentSceneId ? currentSceneId.replace(/^scene-/, '') : 'none';
     },
     get inputState() {
       return { held: interactHeld, key: keyInteractHeld, touch: !!hud.touchState.interact };
@@ -5126,8 +5128,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         // cast pins a level while autoUpdate is off, and that getter goes stale.
         const drawn = drawnTier(child);
         levels.push({
-          drawn,
-          drawnName: tierName(drawn),
+          drawnTier: drawn,
+          drawn: tierName(drawn),
           visible: child.visible,
           x: Number(child.position.x.toFixed(1)),
           z: Number(child.position.z.toFixed(1)),
