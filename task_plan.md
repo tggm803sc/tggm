@@ -76,4 +76,4 @@ defect register.
 | 2026-11-29 | `0d5609f` | Every `midtown-art.board()` rear face reads correctly; sign-reading projection test; `debugSignBoxes`. |
 | 2026-11-29 | `7d5d689` | `street-kit` `doubleSided` boards get a real rear face; Studio Row bay blade captured. |
 | 2026-11-29 | `9065394` | `meshes.signBoard()` rear fixed (The Crown `QUEUE`); world swept for mirrored backs; dead `flipU` removed. |
-| 2026-11-29 | `9dac8fc` | Navigation graph module over pedestrian beats, traffic lanes and venue doors; district wiring; `debugNavGraph()`; 7 tests. |
+| 2026-11-29 | `9b2b4bf` | Navigation graph module over pedestrian beats, traffic lanes and venue doors; district wiring; `debugNavGraph()`; 7 tests. |
