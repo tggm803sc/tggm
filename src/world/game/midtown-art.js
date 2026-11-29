@@ -552,7 +552,7 @@ export function createSignStudio({ atlases = 2, cols = 4, rows = 16, tileW = 512
     return { geometry: mapPlaneToTile(new THREE.PlaneGeometry(1, 1), rect), rect };
   }
 
-  function board(text, sub, { width = 8, height = 2.4, color = '#f0a35e', background = '#0b0e14' } = {}) {
+  function board(text, sub, { width = 8, height = 2.4, color = '#f0a35e', background = '#0b0e14', origin = 'board' } = {}) {
     let pool = poolAt(active);
     if (pool.used >= cols * rows) {
       active += 1;
@@ -564,6 +564,7 @@ export function createSignStudio({ atlases = 2, cols = 4, rows = 16, tileW = 512
     geometry.setAttribute('uv', uv.clone());
     tileGeometry.dispose();
     const mesh = new THREE.Mesh(geometry, pool.material);
+    mesh.userData.signOrigin = origin;
 
     // Sign atlases are double-sided so a board on either face of a block reads.
     // The back of a plane samples the map mirrored, which turned storefront
@@ -580,6 +581,7 @@ export function createSignStudio({ atlases = 2, cols = 4, rows = 16, tileW = 512
     backGeometry.rotateY(Math.PI);
     backGeometry.translate(0, 0, -0.02);
     const backMesh = new THREE.Mesh(backGeometry, pool.material);
+    backMesh.userData.signOrigin = origin;
 
     pool.used += 1;
     pool.meshes.push(mesh, backMesh);
@@ -595,22 +597,34 @@ export function createSignStudio({ atlases = 2, cols = 4, rows = 16, tileW = 512
     const meshes = [];
     pools.forEach((pool, index) => {
       if (!pool.meshes.length) return;
-      const geometries = pool.meshes.map((mesh) => {
-        mesh.updateWorldMatrix(true, false);
-        return mesh.geometry.clone().applyMatrix4(mesh.matrixWorld);
-      });
-      const merged = mergeGeometries(geometries, false);
-      geometries.forEach((geometry) => geometry.dispose());
+      // Batch per atlas AND per producer, so a ray through a reversed board
+      // names the call site that drew it (`sign-batch-0:retail-fascia`) instead
+      // of hiding every sign in one anonymous mesh.
+      const byOrigin = new Map();
       pool.meshes.forEach((mesh) => {
-        mesh.removeFromParent();
-        mesh.geometry.dispose();
+        const origin = mesh.userData.signOrigin || 'board';
+        if (!byOrigin.has(origin)) byOrigin.set(origin, []);
+        byOrigin.get(origin).push(mesh);
+      });
+      byOrigin.forEach((list, origin) => {
+        const geometries = list.map((mesh) => {
+          mesh.updateWorldMatrix(true, false);
+          return mesh.geometry.clone().applyMatrix4(mesh.matrixWorld);
+        });
+        const merged = mergeGeometries(geometries, false);
+        geometries.forEach((geometry) => geometry.dispose());
+        list.forEach((mesh) => {
+          mesh.removeFromParent();
+          mesh.geometry.dispose();
+        });
+        if (!merged) return;
+        const mesh = new THREE.Mesh(merged, pool.material);
+        mesh.name = `sign-batch-${index}:${origin}`;
+        mesh.userData.signOrigin = origin;
+        root.add(mesh);
+        meshes.push(mesh);
       });
       pool.meshes = [];
-      if (!merged) return;
-      const mesh = new THREE.Mesh(merged, pool.material);
-      mesh.name = `sign-batch-${index}`;
-      root.add(mesh);
-      meshes.push(mesh);
     });
     return meshes;
   }
