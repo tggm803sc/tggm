@@ -73,6 +73,11 @@ services, no Gemini runtime dependencies.
 | POST | `/v1/flow/agents/:id/heartbeat` | Agent heartbeat |
 | GET | `/v1/flow/events` | List events |
 | POST | `/v1/flow/events` | Record event |
+| GET | `/v1/flow/locks` | List project locks |
+| POST | `/v1/flow/locks/acquire` | Acquire a project lock and receive its fencing token |
+| POST | `/v1/flow/locks/release` | Release an owned project lock; exact `fence_token` is required |
+| POST | `/v1/flow/coordination/acquire-joint-lock` | Acquire external L1, verify it, then acquire TGG FLOW L2 |
+| POST | `/v1/flow/coordination/release-joint-lock` | Preflight and release L2 then L1 with both fencing tokens |
 
 ## Task States
 
@@ -109,12 +114,23 @@ TGG_FLOW_PORT=10060 node tgg-flow/server.mjs
 
 Then: `http://127.0.0.1:10060/health`, `/.well-known/tgg-flow.json`, `/openapi.json`.
 
+## Cross-System Lock Coordination
+
+TGG FLOW uses two distinct lock layers when joint coordination is enabled:
+
+1. **L1 external mutex** — configured through `FREEBUFF_MUTEX_URL`; the adapter expects the candidate API described in [FREEBUFF-L1-INTEGRATION-GATE.md](./FREEBUFF-L1-INTEGRATION-GATE.md).
+2. **L2 TGG FLOW project lock** — acquired only after L1 has been acquired and verified.
+
+Project-lock release requires the exact L2 `fence_token`. Joint release requires both `fence_token` and `l1_fence_token`, and it fails closed if L1 status cannot be verified. A failed L2 release never triggers L1 release.
+
+**Integration status:** the TGG FLOW adapter and mock-provider contract tests are implemented, but a real FreeBuff-owned provider and its API contract are not yet connected or independently verified. The candidate endpoints in the integration gate are not claims about existing FreeBuff endpoints. Keep PR #40 draft and do not deploy this integration as production-certified until the real provider passes the gate.
+
 ## Security Boundary
 
 - No secrets are logged.
 - No shell execution is exposed through any endpoint.
 - No administrative endpoints are exposed to hosted applications.
-- No external credentials are required or stored.
+- The core engine does not require external API keys; any external L1 provider must supply authenticated transport and authorization before production promotion.
 - Request validation on all inputs.
 
 ## Integration with TGG Ecosystem
