@@ -23,7 +23,7 @@ const checks = [
   ['Source/TggWorld/Public/TggWorldPlayerCharacter.h', ['ATggWorldPlayerCharacter', 'FollowCamera', 'SetupPlayerInputComponent']],
   ['Source/TggWorld/Private/TggWorldPlayerCharacter.cpp', ['CameraBoom', 'MoveForward', 'MoveRight', 'BlockoutBody']],
   ['Source/TggWorld/Private/TggWorldBlockout.cpp', ['Ground_HarborRow', 'Landmark_TGG_HQ', 'Landmark_Studio808', 'Landmark_TheVault']],
-  ['Source/TggWorld/Private/TggWorldGameMode.cpp', ['DefaultPawnClass', 'SpawnActor<ATggWorldBlockout>', 'SpawnActor<APlayerStart>']],
+  ['Source/TggWorld/Private/TggWorldGameMode.cpp', ['DefaultPawnClass', 'InitGame(', 'SpawnActor<ATggWorldBlockout>', 'SpawnActor<APlayerStart>']],
   ['Config/DefaultInput.ini', ['AxisName="MoveForward"', 'AxisName="MoveRight"', 'AxisName="Turn"']]
 ];
 for (const [file, needles] of checks) {
