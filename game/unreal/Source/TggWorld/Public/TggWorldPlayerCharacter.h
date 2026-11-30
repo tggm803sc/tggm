@@ -11,6 +11,9 @@ class TGGWORLD_API ATggWorldPlayerCharacter : public ACharacter
     GENERATED_BODY()
 public:
     ATggWorldPlayerCharacter();
+
+    UFUNCTION(BlueprintCallable, Category="TGG|Career")
+    void RefreshPlayerProfile();
 protected:
     virtual void PossessedBy(AController* NewController) override;
     virtual void OnRep_Controller() override;
