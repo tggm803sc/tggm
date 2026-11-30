@@ -869,7 +869,7 @@ async function handle(req, res) {
         protocol: 'joint_lock_v1',
         locks: {
           external_mutex: { status: l1Status.status, holder: l1Status.holder, source: l1Status.source, fence_token: l1Acquire.fence_token },
-          tgg_flow_project_lock: { status: 'acquired', lock_id: lockResult.lock.id },
+          tgg_flow_project_lock: { status: 'acquired', lock_id: lockResult.lock.id, fence_token: lockResult.lock.fence_token },
         },
         evidence_id: evidenceId,
         protocol_step: 'complete',
