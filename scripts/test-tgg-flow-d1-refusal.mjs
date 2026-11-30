@@ -3,6 +3,7 @@
 // state, and the exact same request must succeed after contention clears.
 
 import { spawn } from 'node:child_process';
+import http from 'node:http';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -15,6 +16,9 @@ const RESOURCE = 'tgg-world:' + PROJECT;
 const INSTRUCTION = 'D1 refusal retry regression';
 const IDEM_KEY = 'tgg-flow:execute:' + PROJECT + ':' + INSTRUCTION.replace(/[^a-zA-Z0-9._-]/g, '_');
 let server;
+let mutexProvider;
+let mutexState = { status: 'free', holder: null, fence_token: null, expires_at: null };
+let mutexSequence = 0;
 
 function assert(condition, message) {
   if (!condition) throw new Error('FAIL: ' + message);
@@ -44,8 +48,40 @@ async function waitForHealth() {
 }
 
 async function main() {
+  // Contract-level provider double: validates the adapter's acquire/status/release
+  // sequence. This is not evidence of a live FreeBuff provider implementation.
+  mutexProvider = http.createServer(async (req, res) => {
+    const send = (status, value) => {
+      res.writeHead(status, { 'content-type': 'application/json' });
+      res.end(JSON.stringify(value));
+    };
+    if (req.method === 'GET' && req.url === '/v1/mutex/status') return send(200, mutexState);
+    if (req.method === 'POST' && (req.url === '/v1/mutex/acquire' || req.url === '/v1/mutex/release')) {
+      const chunks = [];
+      for await (const chunk of req) chunks.push(chunk);
+      const input = JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}');
+      if (req.url.endsWith('/acquire')) {
+        if (mutexState.status === 'held' && Date.parse(mutexState.expires_at) > Date.now()) {
+          return send(409, { ok: false, error: 'lock_held' });
+        }
+        mutexState = {
+          status: 'held',
+          holder: input.agent_id,
+          fence_token: 'mock-fence-' + (++mutexSequence),
+          expires_at: new Date(Date.now() + Number(input.ttl_ms || 300000)).toISOString(),
+        };
+        return send(200, { ok: true, holder: mutexState.holder, fence_token: mutexState.fence_token });
+      }
+      if (input.fence_token !== mutexState.fence_token) return send(409, { ok: false, error: 'fence_token_mismatch' });
+      mutexState = { status: 'free', holder: null, fence_token: null, expires_at: null };
+      return send(200, { ok: true });
+    }
+    return send(404, { ok: false, error: 'not_found' });
+  });
+  await new Promise(resolve => mutexProvider.listen(0, '127.0.0.1', resolve));
+  const mutexPort = mutexProvider.address().port;
   server = spawn('node', ['tgg-flow/server.mjs'], {
-    env: { ...process.env, TGG_FLOW_PORT: String(PORT), TGG_FLOW_ROOT: ROOT },
+    env: { ...process.env, FREEBUFF_MUTEX_URL: 'http://127.0.0.1:' + mutexPort, TGG_FLOW_PORT: String(PORT), TGG_FLOW_ROOT: ROOT },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   let stderr = '';
@@ -128,5 +164,6 @@ try {
       setTimeout(resolve, 3000);
     });
   }
+  if (mutexProvider) await new Promise(resolve => mutexProvider.close(resolve));
   await fs.rm(ROOT, { recursive: true, force: true });
 }
