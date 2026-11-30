@@ -47,7 +47,7 @@ try {
   const secret = 'tgg-test-secret-' + 'x'.repeat(48);
   child = spawn(process.execPath, ['tgg-coordination/server.mjs'], {
     cwd: process.cwd(),
-    env: { ...process.env, TGG_COORDINATION_TOKEN: secret, TGG_COORDINATION_STATE: path.join(dir, 'http-state.json'), TGG_COORDINATION_HOST: '127.0.0.1', TGG_COORDINATION_PORT: String(port) },
+    env: { ...process.env, TGG_COORDINATION_DATABASE_URL: '', TGG_COORDINATION_TOKEN: secret, TGG_COORDINATION_STATE: path.join(dir, 'http-state.json'), TGG_COORDINATION_HOST: '127.0.0.1', TGG_COORDINATION_PORT: String(port) },
     stdio: 'ignore',
   });
   const base = 'http://127.0.0.1:' + port;
