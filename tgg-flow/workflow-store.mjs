@@ -1,6 +1,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import { TransactionJournal, readJsonFile } from './transaction-journal.mjs';
 
 const ROOT = path.resolve(process.env.TGG_FLOW_ROOT || '/data/tgg-flow');
 const WORKFLOWS = path.join(ROOT, 'workflows');
@@ -14,6 +15,7 @@ const IDEMPOTENCY = path.join(ROOT, 'idempotency');
 const DLQ = path.join(ROOT, 'dlq');
 const PERMISSIONS = path.join(ROOT, 'permissions');
 const LEASES = path.join(ROOT, 'leases');
+const JOURNAL = path.join(ROOT, 'journal');
 
 async function durableWrite(file, value) {
   await fs.mkdir(path.dirname(file), { recursive: true });
@@ -65,9 +67,12 @@ function newId(prefix) {
 class FlowStore {
   constructor({ root } = {}) {
     this.root = root || ROOT;
+    this.journal = new TransactionJournal({ root: this.root });
   }
 
   async init() {
+    await this.journal.init();
+    await this.journal.recover();
     await fs.mkdir(WORKFLOWS, { recursive: true });
     await fs.mkdir(EXECUTIONS, { recursive: true });
     await fs.mkdir(TASKS, { recursive: true });
@@ -79,6 +84,7 @@ class FlowStore {
     await fs.mkdir(DLQ, { recursive: true });
     await fs.mkdir(PERMISSIONS, { recursive: true });
     await fs.mkdir(LEASES, { recursive: true });
+    await fs.mkdir(JOURNAL, { recursive: true });
   }
 
   /* ---- Workflow Definitions ---- */
@@ -411,44 +417,78 @@ class FlowStore {
     const lockId = cleanId(input.lock_id || newId('tgg-flow-lock'), 'lock_id');
     const ttlMs = Math.max(1000, Number(input.ttl_ms || 300000));
     const now = Date.now();
+    const lockFile = path.join(LOCKS, resource + '.json');
 
-    const existing = await this.getLock(resource);
-    if (existing && existing.locked_by !== input.agent_id && new Date(existing.expires_at).getTime() > now) {
+    /*
+     * Atomic compare-and-steal acquisition using O_CREAT | O_EXCL.
+     * fs.open(path, 'wx') creates the file only if it does not already
+     * exist, which is the standard cross-process mutex primitive. This
+     * eliminates the TOCTOU race between read-then-write.
+     */
+    let lock;
+    try {
+      const h = await fs.open(lockFile, 'wx', 0o600);
+      // We created the file atomically — we own the lock.
+      lock = {
+        id: lockId,
+        owner: 'TGG',
+        service: 'tgg-flow',
+        resource,
+        locked_by: input.agent_id,
+        locked_at: new Date(now).toISOString(),
+        expires_at: new Date(now + ttlMs).toISOString(),
+        reason: input.reason || null,
+        project_id: input.project_id || null,
+        task_id: input.task_id || null,
+        updated_at: new Date(now).toISOString(),
+      };
+      await h.writeFile(JSON.stringify(lock, null, 2) + '\n', 'utf8');
+      await h.sync();
+      await h.close();
+
+      await this.recordEvent({
+        type: 'project-lock-acquired',
+        agent_id: input.agent_id,
+        project_id: input.project_id || null,
+        task_id: input.task_id || null,
+        title: 'Project lock acquired: ' + resource,
+        status: 'saved',
+        payload: { resource, lock_id: lockId, expires_at: lock.expires_at, reason: lock.reason },
+      });
+
+      return { ok: true, lock, acquired: true };
+    } catch (createError) {
+      if (String(createError?.code) !== 'EEXIST') throw createError;
+
+      // File exists — read the current lock holder.
+      const existing = await this.getLock(resource);
+      if (!existing) {
+        // File existed but read failed (race with expiry cleanup); retry.
+        return this.acquireLock(input);
+      }
+
+      // Same agent re-acquiring: renew TTL.
+      if (existing.locked_by === input.agent_id) {
+        const next = { ...existing, expires_at: new Date(now + ttlMs).toISOString(), updated_at: new Date(now).toISOString() };
+        await durableWrite(lockFile, next);
+        return { ok: true, lock: next, reacquired: true };
+      }
+
+      // Different agent holds the lock. Check if expired (compare-and-steal).
+      if (existing.expires_at && new Date(existing.expires_at).getTime() <= now) {
+        // Lock is expired — attempt compare-and-steal: remove and recreate.
+        try {
+          await fs.rm(lockFile);
+        } catch {
+          // Another process may have already removed it; retry.
+          return this.acquireLock(input);
+        }
+        return this.acquireLock(input);
+      }
+
+      // Lock is held by a different agent and not expired.
       return { ok: false, error: 'lock_held', lock: existing };
     }
-    if (existing && existing.locked_by === input.agent_id) {
-      // Re-acquire by same agent: extend TTL
-      const next = { ...existing, expires_at: new Date(now + ttlMs).toISOString(), updated_at: new Date(now).toISOString() };
-      await durableWrite(path.join(LOCKS, resource + '.json'), next);
-      return { ok: true, lock: next, reacquired: true };
-    }
-
-    const lock = {
-      id: lockId,
-      owner: 'TGG',
-      service: 'tgg-flow',
-      resource,
-      locked_by: input.agent_id,
-      locked_at: new Date(now).toISOString(),
-      expires_at: new Date(now + ttlMs).toISOString(),
-      reason: input.reason || null,
-      project_id: input.project_id || null,
-      task_id: input.task_id || null,
-      updated_at: new Date(now).toISOString(),
-    };
-    await durableWrite(path.join(LOCKS, resource + '.json'), lock);
-
-    await this.recordEvent({
-      type: 'project-lock-acquired',
-      agent_id: input.agent_id,
-      project_id: input.project_id || null,
-      task_id: input.task_id || null,
-      title: 'Project lock acquired: ' + resource,
-      status: 'saved',
-      payload: { resource, lock_id: lockId, expires_at: lock.expires_at, reason: lock.reason },
-    });
-
-    return { ok: true, lock };
   }
 
   async getLock(resource) {
@@ -570,12 +610,20 @@ class FlowStore {
     await this.init();
     const key = cleanId(input.key, 'idempotency_key');
     const ttlMs = Math.max(60000, Number(input.ttl_ms || 86400000));
+    const now = Date.now();
+    const idemFile = path.join(IDEMPOTENCY, key + '.json');
+
+    /*
+     * Atomic idempotency key recording using O_CREAT | O_EXCL.
+     * Only the first caller to create the file wins; subsequent callers
+     * get the existing record (prevents duplicate execution).
+     */
     const record = {
       key,
       owner: 'TGG',
       service: 'tgg-flow',
-      created_at: new Date().toISOString(),
-      expires_at: new Date(Date.now() + ttlMs).toISOString(),
+      created_at: new Date(now).toISOString(),
+      expires_at: new Date(now + ttlMs).toISOString(),
       ttl_ms: ttlMs,
       execution_id: input.execution_id || null,
       task_id: input.task_id || null,
@@ -584,8 +632,20 @@ class FlowStore {
       result: input.result || null,
       status: input.status || 'pending',
     };
-    await durableWrite(path.join(IDEMPOTENCY, key + '.json'), record);
-    return record;
+
+    try {
+      const h = await fs.open(idemFile, 'wx', 0o600);
+      await h.writeFile(JSON.stringify(record, null, 2) + '\n', 'utf8');
+      await h.sync();
+      await h.close();
+      return { record, created: true };
+    } catch (createError) {
+      if (String(createError?.code) !== 'EEXIST') throw createError;
+      // Key already exists — return the existing record (not created by us).
+      const existing = await readJsonFile(idemFile);
+      if (!existing) throw new Error('idempotency_key_read_failed');
+      return { record: existing, created: false };
+    }
   }
 
   async completeIdempotencyKey(key, result, status) {
@@ -606,44 +666,70 @@ class FlowStore {
     const resource = cleanId(input.resource, 'lease_resource');
     const ttlMs = Math.max(5000, Number(input.ttl_ms || 300000));
     const now = Date.now();
+    const leaseFile = path.join(LEASES, resource + '.json');
 
-    const existing = await this.getLease(resource);
-    if (existing && existing.agent_id !== agentId && new Date(existing.expires_at).getTime() > now) {
+    /*
+     * Atomic compare-and-steal lease acquisition using O_CREAT | O_EXCL.
+     * Same cross-process mutex primitive as acquireLock.
+     */
+    let lease;
+    try {
+      const h = await fs.open(leaseFile, 'wx', 0o600);
+      lease = {
+        id: newId('tgg-flow-lease'),
+        owner: 'TGG',
+        service: 'tgg-flow',
+        resource,
+        agent_id: agentId,
+        acquired_at: new Date(now).toISOString(),
+        expires_at: new Date(now + ttlMs).toISOString(),
+        ttl_ms: ttlMs,
+        task_id: input.task_id || null,
+        project_id: input.project_id || null,
+        updated_at: new Date(now).toISOString(),
+      };
+      await h.writeFile(JSON.stringify(lease, null, 2) + '\n', 'utf8');
+      await h.sync();
+      await h.close();
+
+      await this.recordEvent({
+        type: 'agent-lease-acquired',
+        agent_id: agentId,
+        project_id: input.project_id || null,
+        task_id: input.task_id || null,
+        title: 'Agent lease acquired: ' + resource,
+        status: 'saved',
+        payload: { resource, lease_id: lease.id, expires_at: lease.expires_at },
+      });
+
+      return { ok: true, lease, acquired: true };
+    } catch (createError) {
+      if (String(createError?.code) !== 'EEXIST') throw createError;
+
+      const existing = await this.getLease(resource);
+      if (!existing) {
+        return this.acquireLease(input);
+      }
+
+      // Same agent renewing.
+      if (existing.agent_id === agentId) {
+        const next = { ...existing, expires_at: new Date(now + ttlMs).toISOString(), updated_at: new Date(now).toISOString() };
+        await durableWrite(leaseFile, next);
+        return { ok: true, lease: next, renewed: true };
+      }
+
+      // Different agent holds the lease. Check if expired (compare-and-steal).
+      if (existing.expires_at && new Date(existing.expires_at).getTime() <= now) {
+        try {
+          await fs.rm(leaseFile);
+        } catch {
+          return this.acquireLease(input);
+        }
+        return this.acquireLease(input);
+      }
+
       return { ok: false, error: 'lease_held', lease: existing };
     }
-    if (existing && existing.agent_id === agentId) {
-      // Renew by same agent
-      const next = { ...existing, expires_at: new Date(now + ttlMs).toISOString(), updated_at: new Date(now).toISOString() };
-      await durableWrite(path.join(LEASES, resource + '.json'), next);
-      return { ok: true, lease: next, renewed: true };
-    }
-
-    const lease = {
-      id: newId('tgg-flow-lease'),
-      owner: 'TGG',
-      service: 'tgg-flow',
-      resource,
-      agent_id: agentId,
-      acquired_at: new Date(now).toISOString(),
-      expires_at: new Date(now + ttlMs).toISOString(),
-      ttl_ms: ttlMs,
-      task_id: input.task_id || null,
-      project_id: input.project_id || null,
-      updated_at: new Date(now).toISOString(),
-    };
-    await durableWrite(path.join(LEASES, resource + '.json'), lease);
-
-    await this.recordEvent({
-      type: 'agent-lease-acquired',
-      agent_id: agentId,
-      project_id: input.project_id || null,
-      task_id: input.task_id || null,
-      title: 'Agent lease acquired: ' + resource,
-      status: 'saved',
-      payload: { resource, lease_id: lease.id, expires_at: lease.expires_at },
-    });
-
-    return { ok: true, lease };
   }
 
   async getLease(resource) {

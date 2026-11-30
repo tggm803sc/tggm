@@ -449,8 +449,8 @@ async function handle(req, res) {
       const input = await body(req);
       if (input.status === 400) return send(res, 400, input);
       if (!input.key) return send(res, 400, { ok: false, error: 'idempotency_key_required' });
-      const record = await store.recordIdempotencyKey(input);
-      return send(res, 201, { ok: true, record });
+      const result = await store.recordIdempotencyKey(input);
+      return send(res, result.created ? 201 : 200, { ok: true, record: result.record, created: result.created });
     }
 
     const idemComplete = url.pathname.match(/^\/v1\/flow\/idempotency\/([^/]+)\/complete$/);
