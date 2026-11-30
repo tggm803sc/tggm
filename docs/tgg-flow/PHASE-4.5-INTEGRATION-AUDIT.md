@@ -244,7 +244,8 @@ The formal clauses, ownership table and integration test matrix are in
 ## Addendum — `6d91bd8` (joint-lock endpoints, auto-execute)
 
 Probe: `scripts/verify-joint-locks.mjs`, run against this tip with the real FreeBuff
-mutex held by a separate live process. Result: **6/11 checks pass, 5 fail.**
+mutex held by a separate live process. Result on the original core set:
+**6/11 checks pass, 5 fail** (revision 2 adds extended checks; see below).
 Kilo's Phase 4 script still passes 39/39 at this tip.
 
 **F10 (Critical) — `acquire-joint-lock` never acquires or verifies L1.** With another
@@ -286,3 +287,61 @@ race (F7).
 L1 behaviour verified in the same run: the joint endpoints never displaced the real
 holder, the holder survived `release-joint-lock`, and our mutex was recoverable once
 the holder exited.
+
+### Probe revision 2 — tightened checks, IT-01 and IT-08 cases
+
+The original eleven checks were kept by name, and each was tightened so it cannot
+pass for the wrong reason:
+
+- The L1 holder's pid must be present **and live** in the lock store immediately
+  before the refusal check; a holder that died early fails the check instead of
+  making it vacuous.
+- Refusal requires `409` *and* no L1 acquisition claim; release requires `200`
+  *and* no release claim. Both are re-verified by re-reading `<data>/.locks`.
+- Execute refusal requires `409` **and** zero new executions for that project.
+  The executions endpoint ignores `project_id`, so the probe filters client-side.
+- Recovery is verified against a fresh `GET /v1/flow/tasks/:id`, not against the
+  endpoint's own `task_recovered` field.
+- The stale-takeover check `SIGKILL`s the holder, so it exercises stale recovery
+  instead of the holder's graceful `SIGTERM` release.
+- A refusal must leave no half-acquired L2 lock; the probe must leave no lock on
+  either layer; contention rounds record per-agent status, server errors and
+  orphaned locks, and start from a GO-file barrier rather than timed spawns.
+
+Result at `6d91bd8`, stable across five runs of 12 rounds plus one 40-round stress
+run:
+
+```
+core 6/11 · extended 12/14 · 7 failed   (exit 1)
+```
+
+The seven failures are exactly F10–F13; none is attributable to the harness.
+
+**IT-08 (ordering) — measured, not asserted.** With L2 held by the probe and L1
+held by a separate live process, `DurableLocks.acquire` fails with
+`TGG_LOCK_BUSY` in 412–428 ms at a 400 ms wait, never hanging. Forward order (L1
+held, then `/v1/flow/locks/acquire`) succeeds, and `release-joint-lock` leaves the
+caller's own L1 intact. No circular wait in 40 rounds.
+
+**IT-01 (contention) — cross-process.** Two child processes released from a file
+barrier race for the same resource: 12/12 (40/40 in the stress run) had exactly
+one `200`, one `409`, the loser carrying the winner's identity, and no lock left
+after release. This covers the L2 primitive only; the two-agent project workflow
+in the IT-01 row still depends on F10–F13.
+
+**F16 (Medium, intermittent) — a failed acquire can orphan the lock.** In one
+8-round run an agent's `acquire-joint-lock` returned `500` while its lock
+remained on disk (`locked_by: agent-a`), so the other agent was refused and the
+lock stayed stranded until its TTL. The handler rolls back only on the journal
+commit path; a failure after acquisition (for example in `recordEvent`) reaches
+the generic 500 with no release, and `releaseLock` removes the file before its
+own event write. Observed once; not reproduced in 52 later rounds. The probe now
+records such a round as a failure (`acquire never errors after taking the lock`,
+`a failed acquire leaves no orphaned lock`) and clears the scratch lock so later
+rounds stay meaningful.
+
+### Revised probe metrics are not a certification
+
+Core 6/11 with 12 extended checks passing mostly is still a **NO-GO** for Phase 5:
+the five core failures are the bypass itself (F10–F13), and a green contention
+primitive does not demonstrate coordinated execution.
