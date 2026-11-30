@@ -267,7 +267,7 @@ export default function FlowCommandCenter() {
             {/* Quick Action Cards */}
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(260px,1fr))', gap: 12, marginBottom: 24 }}>
               <div style={{ border: '1px solid #263047', background: '#111824', borderRadius: 12, padding: 16 }}>
-                <h2 style={{ fontSize: 13, margin: 0 0 10px 0, opacity: 0.8, textTransform: 'uppercase', letterSpacing: 0.05 }}>Create Project from Objective</h2>
+                <h2 style={{ fontSize: 13, margin: '0 0 10px 0', opacity: 0.8, textTransform: 'uppercase', letterSpacing: 0.05 }}>Create Project from Objective</h2>
                 <div style={{ display: 'flex', gap: 8, flexDirection: 'column' }}>
                   <input
                     value={newProjectObjective}
@@ -287,7 +287,7 @@ export default function FlowCommandCenter() {
                 </div>
               </div>
               <div style={{ border: '1px solid #263047', background: '#111824', borderRadius: 12, padding: 16 }}>
-                <h2 style={{ fontSize: 13, margin: 0 0 10px 0, opacity: 0.8, textTransform: 'uppercase', letterSpacing: 0.05 }}>Register Agent</h2>
+                <h2 style={{ fontSize: 13, margin: '0 0 10px 0', opacity: 0.8, textTransform: 'uppercase', letterSpacing: 0.05 }}>Register Agent</h2>
                 <div style={{ display: 'flex', gap: 8, flexDirection: 'column' }}>
                   <input
                     value={newAgentName}
@@ -501,7 +501,7 @@ export default function FlowCommandCenter() {
 
             {/* Recent Events */}
             <div style={{ border: '1px solid #263047', background: '#111824', borderRadius: 12, padding: 16 }}>
-              <h2 style={{ fontSize: 14, margin: 0 0 12px 0, opacity: 0.8, textTransform: 'uppercase', letterSpacing: 0.05 }}>Event Timeline</h2>
+              <h2 style={{ fontSize: 14, margin: '0 0 12px 0', opacity: 0.8, textTransform: 'uppercase', letterSpacing: 0.05 }}>Event Timeline</h2>
               <div style={{ maxHeight: 300, overflowY: 'auto' }}>
                 {events.slice(0, 30).reverse().map((event: any) => (
                   <div key={event.id} style={{ padding: '8px 12px', borderBottom: '1px solid #1a2335', fontSize: 12 }}>
