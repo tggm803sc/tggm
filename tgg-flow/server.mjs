@@ -892,13 +892,31 @@ async function handle(req, res) {
       const lock = await store.getLock(resource);
       const l2Held = !!lock && lock.locked_by === agentId;
       const l1StatusBeforeRelease = await freeBuffMutex.verify();
+      if (!l1StatusBeforeRelease.verified) {
+        return send(res, 409, {
+          ok: false,
+          error: 'l1_status_unverifiable',
+          reason: l1StatusBeforeRelease.reason || 'freebuff_mutex_status_unavailable',
+          protocol_step: 'preflight',
+        });
+      }
+      if (l1StatusBeforeRelease.status === 'held' && l1StatusBeforeRelease.holder !== agentId) {
+        return send(res, 409, {
+          ok: false,
+          error: 'l1_lock_not_owner',
+          holder: l1StatusBeforeRelease.holder,
+          protocol_step: 'preflight',
+        });
+      }
       if (l2Held && (!input.fence_token || input.fence_token !== lock.fence_token)) {
         return send(res, 409, { ok: false, error: 'l2_fencing_token_required_or_mismatch', protocol_step: 'preflight' });
       }
-      if (l1StatusBeforeRelease.verified && l1StatusBeforeRelease.status === 'held' &&
-          l1StatusBeforeRelease.holder === agentId &&
+      if (l1StatusBeforeRelease.status === 'held' &&
           (!input.l1_fence_token || input.l1_fence_token !== l1StatusBeforeRelease.fence_token)) {
         return send(res, 409, { ok: false, error: 'l1_fencing_token_required_or_mismatch', protocol_step: 'preflight' });
+      }
+      if (l1StatusBeforeRelease.status !== 'held' && l1StatusBeforeRelease.status !== 'free') {
+        return send(res, 409, { ok: false, error: 'l1_status_invalid', protocol_step: 'preflight' });
       }
 
       // Release TGG FLOW project lock (L2) first — reverse acquisition order.
