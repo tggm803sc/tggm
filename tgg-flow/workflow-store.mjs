@@ -687,13 +687,8 @@ class FlowStore {
       // not null, so we don't recurse infinitely.
       const existing = await this.getLock(resource);
       if (!existing) {
-        // File existed but read failed (true race with expiry cleanup).
-        // Try once more with a fresh wx attempt instead of recursing.
-        try {
-          const h = await fs.open(lockFile, 'wx', 0o600);
-          await h.close();
-          await fs.rm(lockFile);
-        } catch {}
+        // Another contender may have removed the previous record after our
+        // EEXIST. Do not create a placeholder file; retry the atomic publish.
         return this.acquireLock(input);
       }
 
@@ -705,7 +700,28 @@ class FlowStore {
 
       // F2: Empty or corrupt lock file — recover only after its grace window.
       if (existing.stale) {
-        try { await fs.rm(lockFile); } catch {}
+        const staleGuardFile = path.join(this.paths.locks, resource + '.mutation.guard');
+        let staleGuard;
+        try {
+          staleGuard = await fs.open(staleGuardFile, 'wx', 0o600);
+          await staleGuard.writeFile(JSON.stringify({ pid: process.pid, operation: 'stale-cleanup', at: new Date().toISOString() }) + '\\n');
+          await staleGuard.sync();
+        } catch (guardError) {
+          await staleGuard?.close().catch(() => {});
+          if (String(guardError?.code) === 'EEXIST') return { ok: false, error: 'lock_mutation_in_progress' };
+          throw guardError;
+        }
+        try {
+          const current = await this.getLock(resource);
+          if (current && current.stale) {
+            await fs.rm(lockFile, { force: true });
+          } else if (current) {
+            return { ok: false, error: 'lock_held', lock: current };
+          }
+        } finally {
+          await staleGuard.close().catch(() => {});
+          await fs.rm(staleGuardFile, { force: true }).catch(() => {});
+        }
         return this.acquireLock(input);
       }
 
