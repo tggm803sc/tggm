@@ -19,10 +19,12 @@ import http from 'node:http';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 const PORT = 10062;
 const BASE = 'http://127.0.0.1:' + PORT;
 const STORE_ROOT = process.env.TGG_FLOW_ROOT || '/data/tgg-flow-phase48-test';
+const FLOW_STORE_MODULE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../tgg-flow/workflow-store.mjs');
 
 let pass = 0;
 let fail = 0;
@@ -95,7 +97,7 @@ async function writeTestScripts() {
 
   await fs.writeFile(WORKER_SCRIPT, [
     '#!/usr/bin/env node',
-    'import { FlowStore } from \'/workspace/app/tgg-flow/workflow-store.mjs\';',
+    'import { FlowStore } from ' + JSON.stringify(FLOW_STORE_MODULE) + ';',
     'const store = new FlowStore();',
     'await store.init();',
     'const taskId = process.argv[2];',
@@ -114,7 +116,7 @@ async function writeTestScripts() {
 
   await fs.writeFile(LOCK_CONTENTION_SCRIPT, [
     '#!/usr/bin/env node',
-    'import { FlowStore } from \'/workspace/app/tgg-flow/workflow-store.mjs\';',
+    'import { FlowStore } from ' + JSON.stringify(FLOW_STORE_MODULE) + ';',
     'const store = new FlowStore();',
     'await store.init();',
     'const agentId = process.argv[3];',
@@ -136,7 +138,7 @@ async function writeTestScripts() {
 
   await fs.writeFile(DUPLICATE_TASK_SCRIPT, [
     '#!/usr/bin/env node',
-    'import { FlowStore } from \'/workspace/app/tgg-flow/workflow-store.mjs\';',
+    'import { FlowStore } from ' + JSON.stringify(FLOW_STORE_MODULE) + ';',
     'const store = new FlowStore();',
     'await store.init();',
     'const task = await store.createTask({',
