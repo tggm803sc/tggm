@@ -48,6 +48,15 @@ Use a generated URL-safe password (for example, hexadecimal) or percent-encode s
 
 The repository's `deployment/DockerComposeTopology.yml` includes the TGG Coordination service on the private backend network and provisions a dedicated `tgg_coordination` database role/database on first PostgreSQL volume initialization.
 
+For a local development stack, generate them without vendor API keys:
+
+```sh
+node scripts/bootstrap-tgg-local-secrets.mjs
+docker compose --env-file .env.tgg.local -f deployment/DockerComposeTopology.yml up -d --build
+```
+
+The bootstrap generates independent random PostgreSQL administrator, dedicated coordination-role, and internal TGG service credentials. It creates the file with owner-only permissions on POSIX systems, refuses to overwrite an existing file, and the generated `.env.tgg.local` is ignored by Git. It does not print the secret values. For production, use the host's secret manager or deployment secret store rather than this local file.
+
 Provide these environment values to Compose:
 
 - `POSTGRES_PASSWORD`: password for the PostgreSQL bootstrap administrator.
