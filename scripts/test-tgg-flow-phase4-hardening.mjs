@@ -2,6 +2,7 @@
 // TGG FLOW hardening regressions for concurrent task idempotency and claim authorization.
 
 import fs from 'node:fs/promises';
+import { spawn } from 'node:child_process';
 import os from 'node:os';
 import path from 'node:path';
 
@@ -92,7 +93,49 @@ try {
   const unchanged = await store.getTask(deniedTask.id);
   assert(unchanged.status === 'pending' && unchanged.assigned_agent === null, 'denied claim leaves task unchanged');
 
+  // F13: an agent can still say "online" after its heartbeat has gone stale.
+  // Recovery must use heartbeat age, not only the persisted status flag.
+  const staleAgent = 'hardening-stale-agent';
+  await store.registerAgent({
+    id: staleAgent,
+    name: 'TGG FLOW Stale Heartbeat Agent',
+    agent_type: 'future-worker',
+    capabilities: ['test'],
+    project_id: projectId,
+  });
+  const oldHeartbeat = new Date(Date.now() - 10 * 60 * 1000).toISOString();
+  await store.updateAgent(staleAgent, { status: 'online', last_heartbeat: oldHeartbeat });
+  const staleTask = await store.createTask({
+    execution_id: execution.id,
+    task_name: 'stale-heartbeat-recovery',
+    task_type: 'agent',
+    task_reference: 'future-worker',
+    project_id: projectId,
+  });
+  await store.updateTask(staleTask.id, {
+    status: 'running',
+    assigned_agent: staleAgent,
+    claimed_at: oldHeartbeat,
+  });
+  const worker = spawn('node', ['tgg-flow/worker.mjs', '--once'], {
+    env: { ...process.env, TGG_FLOW_ROOT: ROOT, TGG_FLOW_STUCK_TASK_MS: '30000' },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  const workerExit = await new Promise((resolve, reject) => {
+    let stderr = '';
+    worker.stderr.on('data', chunk => { stderr += chunk.toString(); });
+    worker.once('error', reject);
+    worker.once('exit', code => resolve({ code, stderr }));
+    setTimeout(() => {
+      try { worker.kill('SIGKILL'); } catch {}
+      reject(new Error('worker recovery test timed out'));
+    }, 10000);
+  });
+  assert(workerExit.code === 0, 'worker recovery cycle completes');
+  const recovered = await store.getTask(staleTask.id);
+  assert(recovered.status === 'pending' && recovered.assigned_agent === null, 'F13: stale heartbeat recovers task even when agent status says online');
+
   console.log('TGG FLOW hardening regressions passed.');
 } finally {
-  await fs.rm(ROOT, { recursive: true, force: true });
+  await fs.rm(ROOT, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }).catch(() => {});
 }
