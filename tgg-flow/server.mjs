@@ -570,6 +570,50 @@ async function handle(req, res) {
       return send(res, 200, { ok: true, permissions: perms });
     }
 
+    /* ---- Coordination (Phase 4.5: joint integration with FreeBuff durable mutex) ---- */
+    if (req.method === 'GET' && url.pathname === '/v1/flow/coordination/status') {
+      const [locks, dlq, agents, journal] = await Promise.all([
+        store.listLocks(),
+        store.listDLQ({ limit: 1000 }),
+        store.listAgents(),
+        store.journal.listArchived({ limit: 50 }).catch(() => []),
+      ]);
+      const now = Date.now();
+      const expiredLocks = (locks || []).filter((l) => l.expires_at && new Date(l.expires_at).getTime() <= now);
+      return send(res, 200, {
+        ok: true,
+        coordination: {
+          locks_held: (locks || []).length,
+          locks_expired: expiredLocks.length,
+          dlq_pending: (dlq || []).filter((i) => i.status === 'pending').length,
+          agents_registered: (agents || []).length,
+          journal_archived: journal.length,
+        },
+        expired_locks: expiredLocks,
+      });
+    }
+
+    if (req.method === 'POST' && url.pathname === '/v1/flow/coordination/reconcile') {
+      // Reconcile TGG FLOW project locks with external lock state.
+      // FreeBuff's durable mutex owns installation-wide locks; TGG FLOW owns
+      // project-scoped locks. This endpoint lets both sides check for conflicts
+      // without either bypassing the other.
+      const input = await body(req);
+      if (input.status === 400) return send(res, 400, input);
+      const resource = input.resource;
+      if (!resource) return send(res, 400, { ok: false, error: 'resource_required' });
+
+      const tgFlowLock = await store.getLock(resource);
+      return send(res, 200, {
+        ok: true,
+        resource,
+        tgg_flow_lock: tgFlowLock || null,
+        recommendation: tgFlowLock
+          ? 'tgg_flow_project_lock_held_acquire_external_mutex_first'
+          : 'clear_to_acquire_external_mutex_then_tgg_flow_lock',
+      });
+    }
+
     /* ---- Project Planning (autonomous decomposition) ---- */
     if (req.method === 'POST' && url.pathname === '/v1/flow/projects') {
       const input = await body(req);
