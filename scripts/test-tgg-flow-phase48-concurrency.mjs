@@ -125,7 +125,7 @@ async function writeTestScripts() {
     '  const result = await store.acquireLock({ resource, agent_id: agentId, ttl_ms: Number(process.argv[4] || 10000), reason: \'contention-test\' });',
     '  console.log(JSON.stringify({ ok: result.ok, agent_id: agentId, error: result.error, lock: result.lock }));',
     '  if (result.ok) {',
-    '    await new Promise(r => setTimeout(r, 200));',
+    '    await new Promise(r => setTimeout(r, 1500));',
     '    await store.releaseLock(resource, agentId, result.lock.fence_token);',
     '    console.log(JSON.stringify({ ok: true, action: \'released\', agent_id: agentId }));',
     '  }',
@@ -184,6 +184,10 @@ async function main() {
   ]);
   const a1 = JSON.parse(r1.stdout.trim().split('\n').find(l => l.startsWith('{')) || '{}');
   const b1 = JSON.parse(r2.stdout.trim().split('\n').find(l => l.startsWith('{')) || '{}');
+  if (!((a1.ok && !b1.ok) || (!a1.ok && b1.ok))) {
+    console.log('  DEBUG IT-01 process A:', r1.stdout.trim(), r1.stderr.trim());
+    console.log('  DEBUG IT-01 process B:', r2.stdout.trim(), r2.stderr.trim());
+  }
   ct((a1.ok && !b1.ok) || (!a1.ok && b1.ok), 'IT-01: Exactly one process acquired the lock');
   ct(a1.ok || b1.ok, 'IT-01: At least one process acquired the lock');
 
