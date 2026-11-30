@@ -1,4 +1,6 @@
 #include "TggWorldPlayerCharacter.h"
+#include "TggPlayerProfileSaveGame.h"
+#include "Kismet/GameplayStatics.h"
 #include "Camera/CameraComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -39,6 +41,21 @@ ATggWorldPlayerCharacter::ATggWorldPlayerCharacter()
     if (CylinderMesh.Succeeded()) BlockoutBody->SetStaticMesh(CylinderMesh.Object);
     static ConstructorHelpers::FObjectFinder<UStaticMesh> SphereMesh(TEXT("/Engine/BasicShapes/Sphere.Sphere"));
     if (SphereMesh.Succeeded()) BlockoutHead->SetStaticMesh(SphereMesh.Object);
+}
+
+void ATggWorldPlayerCharacter::BeginPlay()
+{
+    Super::BeginPlay();
+    if (!IsLocallyControlled()) return;
+
+    UTggPlayerProfileSaveGame* Save = Cast<UTggPlayerProfileSaveGame>(
+        UGameplayStatics::LoadGameFromSlot(TEXT("TGG_Player_Profile"), 0));
+    if (!Save) return;
+
+    PlayerName = Save->PlayerName;
+    Career = Save->Career;
+    Background = Save->Background;
+    AvatarStyle = Save->AvatarStyle;
 }
 
 void ATggWorldPlayerCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputComponent)
