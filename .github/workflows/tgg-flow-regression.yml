@@ -46,6 +46,7 @@ jobs:
           node --check tgg-coordination/server.mjs
           node --check tgg-coordination/client.mjs
           node --check scripts/test-tgg-coordination-provider.mjs
+          node --check scripts/test-tgg-flow-coordination-e2e.mjs
           bash -n tgg-ci/run-canonical-check.sh
 
       - name: OpenAPI lock contract validation
@@ -53,6 +54,9 @@ jobs:
 
       - name: TGG Coordination provider regression
         run: npm run check:tgg-coordination
+
+      - name: TGG FLOW and TGG Coordination end-to-end regression
+        run: node scripts/test-tgg-flow-coordination-e2e.mjs
 
       - name: Phase 4 coordination regression
         env:
