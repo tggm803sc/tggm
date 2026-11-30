@@ -434,7 +434,8 @@ async function handle(req, res) {
         });
         return send(res, 200, { ok: true, task });
       } catch (e) {
-        return send(res, 400, { ok: false, error: String(e.message || e) });
+        const message = String(e.message || e);
+        return send(res, message === 'permission_denied' ? 403 : 400, { ok: false, error: message });
       }
     }
 
