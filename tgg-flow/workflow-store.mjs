@@ -70,6 +70,7 @@ class FlowStore {
     this.journal = new TransactionJournal({ root: this.root });
     this._initPromise = null;
     this._taskMutationQueues = new Map();
+    this._idempotencyQueues = new Map();
   }
 
   async init() {
@@ -234,7 +235,29 @@ class FlowStore {
 
   /* ---- Tasks ---- */
 
+  async withIdempotencyMutation(key, operation) {
+    const previous = this._idempotencyQueues.get(key) || Promise.resolve();
+    let release;
+    const current = new Promise((resolve) => { release = resolve; });
+    const tail = previous.then(() => current);
+    this._idempotencyQueues.set(key, tail);
+    await previous;
+    try {
+      return await operation();
+    } finally {
+      release();
+      if (this._idempotencyQueues.get(key) === tail) this._idempotencyQueues.delete(key);
+    }
+  }
+
   async createTask(input) {
+    await this.init();
+    if (!input.idempotency_key) return this.createTaskUnlocked(input);
+    const key = cleanId(input.idempotency_key, 'idempotency_key');
+    return this.withIdempotencyMutation(key, () => this.createTaskUnlocked(input));
+  }
+
+  async createTaskUnlocked(input) {
     await this.init();
 
     // F7: Idempotency — if a key was provided and already seen, return the existing task.
