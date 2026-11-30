@@ -1,11 +1,14 @@
 import http from 'node:http';
 import { timingSafeEqual } from 'node:crypto';
 import { LeaseStore } from './lease-store.mjs';
+import { PostgresLeaseStore } from './postgres-store.mjs';
 
 const host = process.env.TGG_COORDINATION_HOST || '127.0.0.1';
 const port = Number(process.env.TGG_COORDINATION_PORT || 10070);
 const token = process.env.TGG_COORDINATION_TOKEN || '';
-const store = new LeaseStore();
+const store = process.env.TGG_COORDINATION_DATABASE_URL
+  ? await PostgresLeaseStore.connect({ connectionString: process.env.TGG_COORDINATION_DATABASE_URL })
+  : new LeaseStore();
 const MAX_BODY = 16 * 1024;
 
 function authorized(req) {
@@ -38,12 +41,12 @@ const server = http.createServer(async (req, res) => {
   try {
     const url = new URL(req.url, 'http://localhost');
     if (req.method === 'GET' && url.pathname === '/health') {
-      return send(res, 200, { ok: true, owner: 'TGG', service: 'tgg-coordination', status: 'online', checked_at: new Date().toISOString() });
+      return send(res, 200, { ok: true, owner: 'TGG', service: 'tgg-coordination', status: 'online', storage_mode: store.storageMode || 'single-authority-durable-json', shared_storage: store.storageMode === 'postgresql-shared-transactional', high_availability: false, checked_at: new Date().toISOString() });
     }
     if (!authorized(req)) return send(res, 401, { ok: false, error: 'unauthorized' });
 
     if (req.method === 'GET' && url.pathname === '/v1/leases') {
-      return send(res, 200, { ok: true, provider: 'tgg-coordination', owner: 'TGG', capabilities: ['atomic-single-authority-leases', 'fencing-tokens', 'ttl', 'renewal', 'owner-bound-release', 'idempotency', 'audit'] });
+      return send(res, 200, { ok: true, provider: 'tgg-coordination', owner: 'TGG', storage_mode: store.storageMode || 'single-authority-durable-json', shared_storage: store.storageMode === 'postgresql-shared-transactional', high_availability: false, capabilities: ['atomic-leases', 'fencing-tokens', 'ttl', 'renewal', 'owner-bound-release', 'idempotency', 'audit', ...(store.storageMode === 'postgresql-shared-transactional' ? ['shared-transactional-storage'] : ['single-authority-storage'])] });
     }
     const statusMatch = url.pathname.match(/^\/v1\/leases\/([^/]+)\/status$/);
     if (req.method === 'GET' && statusMatch) {
