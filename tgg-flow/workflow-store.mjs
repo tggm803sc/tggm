@@ -626,9 +626,8 @@ class FlowStore {
      * Release requires fence_token verification.
      */
     let lock;
+    const tempLockFile = lockFile + '.tmp-' + process.pid + '-' + newId('lock-tmp');
     try {
-      const h = await fs.open(lockFile, 'wx', 0o600);
-      // We created the file atomically — we own the lock.
       lock = {
         id: lockId,
         owner: 'TGG',
@@ -643,9 +642,20 @@ class FlowStore {
         task_id: input.task_id || null,
         updated_at: new Date(now).toISOString(),
       };
-      await h.writeFile(JSON.stringify(lock, null, 2) + '\n', 'utf8');
-      await h.sync();
-      await h.close();
+
+      // Prepare and fsync a complete lock record before publishing it.
+      // A hard-link create is atomic and fails with EEXIST if another process
+      // has already published the resource lock. This prevents contenders
+      // from observing an empty file during the winner's write window.
+      const h = await fs.open(tempLockFile, 'wx', 0o600);
+      try {
+        await h.writeFile(JSON.stringify(lock, null, 2) + '\n', 'utf8');
+        await h.sync();
+      } finally {
+        await h.close();
+      }
+      await fs.link(tempLockFile, lockFile);
+      await fs.rm(tempLockFile, { force: true });
 
       // F1: Journal the lock acquisition.
       const txn = this.journal.begin();
@@ -668,6 +678,7 @@ class FlowStore {
 
       return { ok: true, lock, acquired: true };
     } catch (createError) {
+      await fs.rm(tempLockFile, { force: true }).catch(() => {});
       if (String(createError?.code) !== 'EEXIST') throw createError;
 
       // File exists — read the current lock holder.
