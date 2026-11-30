@@ -9,7 +9,7 @@ export function defaultPlayerCareer() {
 
 export function validatePlayerCareer(value) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return { ok: false, reason: 'invalid_profile' };
-  const displayName = typeof value.displayName === 'string' ? value.displayName.trim().replace(/\\s+/g, ' ').slice(0, 24) : '';
+  const displayName = typeof value.displayName === 'string' ? value.displayName.trim().replace(/\s+/g, ' ').slice(0, 24) : '';
   if (displayName.length < 2) return { ok: false, reason: 'name_too_short' };
   if (!CAREERS.includes(value.career)) return { ok: false, reason: 'invalid_career' };
   if (!BACKGROUNDS.includes(value.background)) return { ok: false, reason: 'invalid_background' };
