@@ -6,7 +6,7 @@ const token = process.env.TGG_COORDINATION_TOKEN;
 assert.ok(token && token.length >= 32, 'TGG_COORDINATION_TOKEN must be present');
 
 async function call(base, route, { method = 'GET', body, authenticated = false } = {}) {
-  const response = await fetch(base + route, {
+  const response = await fetch(base + route, { signal: AbortSignal.timeout(8000),
     method,
     headers: {
       ...(body === undefined ? {} : { 'content-type': 'application/json' }),
