@@ -196,7 +196,7 @@ export default function FlowCommandCenter() {
       </header>
 
       <div style={{ maxWidth: 1400, margin: '0 auto', padding: '24px 28px' }}>
-        {!loading && health ? (
+        {!loading && health && (
           <>
             {/* Service Status Cards */}
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(200px,1fr))', gap: 12, marginBottom: 24 }}>
