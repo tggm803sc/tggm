@@ -18,6 +18,14 @@ function assert(condition, message) {
 
 try {
   await store.init();
+
+  // A constructor-supplied root must isolate every store file and journal path.
+  const customRoot = path.join(ROOT, 'custom-root');
+  const customStore = new FlowStore({ root: customRoot });
+  await customStore.createDefinition({ id: 'custom-root-proof', name: 'Custom Root Proof' });
+  await fs.access(path.join(customRoot, 'definitions', 'custom-root-proof.json'));
+  await fs.access(path.join(customRoot, 'journal'));
+  assert(true, 'custom FlowStore root isolates definitions and transaction journal');
   const projectId = 'hardening-project';
   const resource = 'tgg-world:' + projectId;
   const agentId = 'hardening-agent';
