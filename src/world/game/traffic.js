@@ -10,6 +10,7 @@ import { animateAvatar, box, castAvatarConfig, makeAvatar, material, mergeGroupB
 import { CHARACTERS } from '../data/cast.js';
 import { citizenSnapshot, createCitizen, initialRouteDistance, planConversations, stepCitizen } from '../npc-ai.js';
 import { createTrafficAI } from '../traffic-ai.js';
+import { graphLaneRoute } from './nav-graph.js';
 import { pedestrianWalkRoute } from './pedestrian-routes.js';
 
 function makeCar(color, { taxi = false } = {}) {
@@ -88,7 +89,21 @@ export function createTraffic({
   root.name = 'district-traffic';
   scene.add(root);
 
-  const ai = createTrafficAI({ lanes, intersections, density });
+  // Cars follow the road layer of the same graph the crowd walks, keeping the
+  // two populations on separate layers: a vehicle never routes over a pavement,
+  // and the authored lane is the fallback when the graph cannot answer a leg.
+  const routedLanes = lanes.map((lane) => {
+    const route = graphLaneRoute(navGraph, { id: lane.id, points: lane.points });
+    return {
+      ...lane,
+      points: route ? route.points : lane.points,
+      routeSource: route ? route.source : 'authored',
+      routeLength: route ? route.length : null,
+    };
+  });
+  const laneSource = new Map(routedLanes.map((lane) => [lane.id, lane.routeSource]));
+
+  const ai = createTrafficAI({ lanes: routedLanes, intersections, density });
   const carMeshes = ai.cars.map((car) => {
     const mesh = makeCar(CAR_COLORS[(car.laneIndex + car.index) % CAR_COLORS.length], {
       taxi: car.laneIndex === 1 && car.index === 0,
@@ -232,7 +247,21 @@ export function createTraffic({
       };
     },
     vehicleSnapshot(limit = 8) {
-      return ai.vehicleSnapshot(limit);
+      // The source travels with the car, so QA can tell a graph lane from an
+      // authored one per vehicle rather than trusting the lane list.
+      return ai.vehicleSnapshot(limit).map((car) => ({
+        ...car,
+        routeSource: laneSource.get(car.lane) ?? null,
+      }));
+    },
+    /** Which route each lane drives, and the graph weights behind it. */
+    laneSnapshot() {
+      return routedLanes.map((lane) => ({
+        id: lane.id,
+        source: lane.routeSource,
+        length: lane.routeLength == null ? null : Number(lane.routeLength.toFixed(1)),
+        points: lane.points.length,
+      }));
     },
     signalSnapshot() {
       return ai.signalSnapshot();

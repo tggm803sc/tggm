@@ -13,6 +13,7 @@ import assert from 'node:assert/strict';
 import {
   buildNavigationGraph,
   findPath,
+  graphLaneRoute,
   navStats,
   nearestNode,
   WALKABLE_LAYERS,
@@ -233,6 +234,47 @@ test('a walker falls back to the authored frontage when the graph cannot answer'
   assert.equal(noAnswer.id, frontage.id);
   assert.equal(noAnswer.source, undefined, 'a fallback never claims to be a graph path');
   assert.deepEqual(noAnswer.points, frontage.points);
+});
+
+test('the traffic lanes are driven on the road layer, never over pavement', () => {
+  const layersByPair = new Map();
+  graph.edges.forEach((edge) => {
+    const key = edge.a < edge.b ? `${edge.a}:${edge.b}` : `${edge.b}:${edge.a}`;
+    if (!layersByPair.has(key)) layersByPair.set(key, []);
+    layersByPair.get(key).push(edge.layer);
+  });
+  const idAt = new Map(graph.nodes.map((node) => [`${node.x}:${node.z}`, node.id]));
+  const loopLength = (points) => points.reduce((total, point, index) => {
+    const next = points[(index + 1) % points.length];
+    return total + Math.hypot(next.x - point.x, next.z - point.z);
+  }, 0);
+  TRAFFIC_LANES.forEach((lane) => {
+    const route = graphLaneRoute(graph, { id: lane.id, points: lane.points });
+    assert.equal(route.source, 'graph', `${lane.id} drives the graph`);
+    for (let i = 0; i < route.points.length; i += 1) {
+      const a = route.points[i];
+      const b = route.points[(i + 1) % route.points.length];
+      const first = idAt.get(`${a.x}:${a.z}`);
+      const second = idAt.get(`${b.x}:${b.z}`);
+      assert.ok(first != null && second != null, `${lane.id} point ${i} is a graph node`);
+      const key = first < second ? `${first}:${second}` : `${second}:${first}`;
+      const layers = layersByPair.get(key);
+      assert.ok(layers, `${lane.id} step ${i} follows a graph edge`);
+      assert.deepEqual([...new Set(layers)], ['road'], `${lane.id} step ${i} stays on the carriageway`);
+    }
+    // The lane keeps its authored shape: routing composes the same loop from
+    // graph nodes rather than finding a new way round the block.
+    assert.ok(
+      Math.abs(route.length - loopLength(lane.points)) < 0.5,
+      `${lane.id} keeps its length (${route.length} vs ${loopLength(lane.points).toFixed(1)})`,
+    );
+  });
+});
+
+test('a lane route is refused when the graph cannot answer, so the lane is kept', () => {
+  const lane = TRAFFIC_LANES[0];
+  assert.equal(graphLaneRoute(null, { id: lane.id, points: lane.points }), null);
+  assert.equal(graphLaneRoute(buildNavigationGraph({}), { id: lane.id, points: lane.points }), null);
 });
 
 test('the pedestrian crowd walks graph pavement, not its authored loop', () => {

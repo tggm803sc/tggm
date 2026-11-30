@@ -514,11 +514,14 @@ export const PED_ROUTES = [
     count: 2,
     speed: 1.1,
     points: [{ x: -18, z: -87 }, { x: 18, z: -87 }, { x: 18, z: -85 }, { x: -18, z: -85 }],
-    place: { x: -4, z: -86 },
+    // On the south kerb east of the avenue: the old (-4, -86) was inside the
+    // avenue's northbound lane, so the crew stood in live traffic all night and
+    // the avenue queued behind them.
+    place: { x: 16, z: -85.8 },
     schedule: [
       { from: 7, to: 20, state: 'walk', label: 'Load-in runs on Studio Row' },
-      { from: 20, to: 3, state: 'work', label: 'Working load-in at The Neon Room', at: { x: -4, z: -86 } },
-      { from: 3, to: 7, state: 'idle', label: 'Waiting for the truck', at: { x: -4, z: -86 } },
+      { from: 20, to: 3, state: 'work', label: 'Working load-in at The Neon Room', at: { x: 16, z: -85.8 } },
+      { from: 3, to: 7, state: 'idle', label: 'Waiting for the truck', at: { x: 16, z: -85.8 } },
     ],
     barks: [
       'Watch the cables. That desk cost more than the building.',

@@ -161,7 +161,8 @@ The build's world chunk moved from 1,288.83 kB to 1,288.46 kB (gzip 412.58 →
 | Pavements did not join each other | content gap | fixed in this checkpoint | world/data | 17 walkable components before the kerbside links, 2 after: one 304-node network plus Studio 808's isolated forecourt. |
 | Studio 808 was past the kerb | content gap | fixed in this checkpoint | world/data | Its frontage ran at z −117.8 and the Studio Row south pavement at z −106.2, an 11.6 m gap past the 6 m door connector. `FORECOURT_LINKS` now runs that path; the door is 8.8 m from the kerb and the whole pavement network is one component. |
 | The forecourt link crossed the carriageway | defect | fixed in this checkpoint | world/data | The Studio 808 forecourt was drawn to the *far* kerb (z −85.8), so it ran across Studio Row's both lanes — which is why the road edge count went 148 → 150 with no lane edited. It now starts at the south kerb (z −106.2); road edges are back to 148 and a test fails if any road edge is split at the forecourt line. |
-| Pedestrians and traffic do not use the graph | gap | crowd fixed in this checkpoint, traffic open | world/game | The pedestrian crowd now walks `graphBeatRoute()` through `pedestrianWalkRoute()` with its authored loop as the fallback: 14/14 pedestrians report `routeSource: 'graph'` in a headless `createTraffic()` run over the real graph, and `'authored'` when no graph is supplied. Traffic still follows its lanes; lane-aware routing is the remaining half. |
+| Pedestrians and traffic do not use the graph | gap | fixed in this checkpoint | world/game | Both populations now read the same graph on separate layers. `graphBeatRoute()`/`pedestrianWalkRoute()` route the crowd over `WALKABLE_LAYERS`; `graphLaneRoute()` routes each lane over `DRIVABLE_LAYERS` (`['road']`), composed from the graph's own nodes so a junction is one shared node and the lane keeps its authored length within 0.5 m. 14/14 pedestrians and 12/12 vehicles report `routeSource: 'graph'`; with no graph both report `'authored'`. |
+| A beat's work anchor stood in the avenue's northbound lane | defect | fixed in this checkpoint | world/data | `studio-row-loadin` stood its crew at `(-4, -86)` for the whole 20:00–03:00 shift — 0.6 m from the `meridian-inner` lane centre, inside the carriageway. Cars correctly refused to drive through them, so the avenue queued all night: at 21:00 the two avenue lanes covered 0.22–0.88 laps and spent 219–284 s of 300 s stopped. The anchor is now `(16, -85.8)` on the south kerb east of the avenue, and the same run covers 3.26–4.30 laps with 0 s stopped. `movement:check` now fails if any loiter anchor is within 3.5 m of a lane centre. |
 
 No defect monopolises this batch. D-1 stays contained by policy.
 
@@ -172,10 +173,11 @@ No defect monopolises this batch. D-1 stays contained by policy.
 | Focused suites (glob includes `pedestrian-rig`) | `node --test test/pedestrian-*.test.js test/population.test.js test/world-district-events.test.js` | **39/39 pass** (0.24 s) |
 | Rooftop plan | `node --test test/rooftop.test.js` | **9/9 pass** (0.19 s) — budget identity, billboard clearance added |
 | Sign reading | `node --test test/sign-reading.test.js` | **6/6 pass** — all three producers read on both faces at 0/±π/2/π, `back: false` yields one face, shopfront batch reads on both frontages |
-| Navigation graph | `node --test test/nav-graph.test.js` | **17/17 pass** — every source present by route id, lane traversal on the road layer, shared junctions, door claims verified against real pavement distance, beat→door walk, a door bridging two pavements, the two avenue kerbs walkable from each other, overlapping pavement drawn once, the Studio 808 forecourt reaching its door, the forecourt not crossing a carriageway, a walker route following only graph edges, the authored-frontage fallback, kerbside links joining the beats into one network, every pedestrian beat walked on graph edges and never on a carriageway, the authored-loop fallback, layer-restricted lookups, connectivity reported |
-| Full suite | `npm test` | **1,467 passed, 0 failed** (exit 0) |
-| Build | `npm run build` | exit 0 (5.92 s) |
-| World chunk | `dist/assets/main-CndQVnIS.js` | 1,303.96 kB (gzip 419.07 kB) |
+| Navigation graph | `node --test test/nav-graph.test.js` | **19/19 pass** — every source present by route id, lane traversal on the road layer, shared junctions, door claims verified against real pavement distance, beat→door walk, a door bridging two pavements, the two avenue kerbs walkable from each other, overlapping pavement drawn once, the Studio 808 forecourt reaching its door, the forecourt not crossing a carriageway, a walker route following only graph edges, the authored-frontage fallback, kerbside links joining the beats into one network, every pedestrian beat walked on graph edges and never on a carriageway, the authored-loop fallback, **every traffic lane driven on road edges only with its authored length kept**, a lane route refused rather than guessed when the graph cannot answer, layer-restricted lookups, connectivity reported |
+| Full suite | `npm test` | **1,469 passed, 0 failed** (exit 0) |
+| Build | `npm run build` | exit 0 (5.39 s) |
+| World chunk | `dist/assets/main-BZSDfnBL.js` | 1,304.60 kB (gzip 419.24 kB) |
+| Movement diagnostic | `npm run movement:check` (300 s at 60 Hz, hours 12, 16 and 21) | **PASS**, exit 0. 14/14 pedestrians and 12/12 vehicles `routeSource: 'graph'`; the 23 pedestrian runs that were walking show 0.00 s stalled, ≤ 0.40 m off route and 1.46–7.52 laps (the other 19 stand inside authored `work`/`idle` windows); vehicle 0.00 s still without waiting, 0.00 m off lane outside the blend, 2.91–4.30 laps; every routed lane within 0.5 m of its authored length; fallback without a graph reports `'authored'` and still moves. Tolerances printed by the run: body ≤ 2 m off route, ≤ 1.5 s still while walking; vehicle ≤ 0.5 m off lane, ≤ 2 s still without waiting; loiter anchor ≥ 3.5 m from a lane centre |
 | Pedestrian crowd on the graph | headless `createTraffic()` over the real graph, 1 s of 60 Hz steps | 14 pedestrians across 10 beats, all `routeSource: 'graph'` (neon 201.6 m, current 201.6 m, meridian 109.6 m, vault 209.6 m, studio-row 76 m, diner 44 m, crown 46 m, 8th 112 m, depot 207.6 m, harborline 157.6 m); every body stays within 1.03 m of its own polyline, which is the pedestrian separation push, not a detour; `navGraph: null` reports `'authored'` |
 | Pedestrian full route cycle | headless `createTraffic()`, 300 s at 60 Hz, hours 12, 16 and 21 (all 10 beats walking in one run) | 14 pedestrians, every one `routeSource: 'graph'`; **0.00 s** stalled while in `walk` state in all six runs, including at graph corners; laps walked 1.46–7.52 for every beat that is on a walking schedule (neon 1.71/1.82, current 1.50/1.66, meridian 3.40, vault 1.58, studio-row 3.98/4.25, diner 7.52, crown 6.90, 8th 3.20, depot 1.46/1.56, harborline 2.10); every step advances `distance` along the loop (0 backwards steps); worst body-to-polyline gap 1.69 m, which is a `work` anchor plus separation, never a detour. Pedestrians that stand still are inside an authored `work`/`idle` window (diner 07–14, crown 10–21, depot 08–20, harborline 09–19), not stalled |
 | Browser | cloud browser, `world.html#debug`, local Vite | **blocked this checkpoint**: the stale `pv-*.freebuff.site` preview proxy answers 502 `container_unreachable` and the current `*.agent37.app` host asks for sign-in, so the pedestrian read was taken headlessly instead of in the tab |
@@ -282,7 +284,24 @@ five systems that happen to run in the same scene:
    353 nodes / 533 edges / 9,303.4 m, road 148 — because the avenue lanes meet at
    T-junctions (the outer U-turn is split where the inner lane's corner lands on it)
    rather than lying collinearly over one another.
-   Traffic still follows its lanes. Next: lane-aware traffic on its own layer.
+   Traffic: the lanes drive the graph too. `graphLaneRoute()` composes each
+   authored lane out of road-layer nodes (waypoint → `findPath` → next waypoint,
+   closing leg included), so an intersection is a node the avenue and the cross
+   street share instead of two loops crossing in empty space. The layer is the wall
+   between the populations: vehicles path over `DRIVABLE_LAYERS` only, and the
+   nav-graph test asserts every step of every routed lane is a `road` edge and that
+   the routed lane keeps its authored length within 0.5 m — routing composes the
+   same loop, it does not find a new way round the block. `createTraffic()` builds
+   its lanes from that result, `vehicleSnapshot()` reports `routeSource` per car and
+   `laneSnapshot()` reports it per lane. The authored lane is the fallback when a
+   leg cannot be driven. Measured at hours 12, 16 and 21 over 300 s: 12/12 vehicles
+   `'graph'`, 2.91–4.30 laps per car, 0 s standing still without an excuse, 0.00 m
+   off their lane outside the lane-change blend.
+   The first run of that check found the whole avenue stopped at 21:00 and traced it
+   to the load-in crew's loiter anchor standing 0.6 m from the inner lane's centre:
+   the cars were right, the anchor was in the road. It now stands on the kerb at
+   `(16, -85.8)`, the avenue keeps moving, and the check refuses any anchor within
+   3.5 m of a lane centre.
 3. **Population pressure.** A scenario with more candidate residents than the
    profile cap, certified in the browser, so mobile caps are observed rather than
    inferred.

@@ -19,6 +19,9 @@ export const NAV_LAYERS = Object.freeze(['sidewalk', 'venue', 'road']);
 /** What a pedestrian may walk on. Roads are for vehicles only. */
 export const WALKABLE_LAYERS = Object.freeze(['sidewalk', 'venue']);
 
+/** What a vehicle may drive on. A car never routes over a pavement. */
+export const DRIVABLE_LAYERS = Object.freeze(['road']);
+
 const EPSILON = 1e-6;
 /** Nodes within this many metres of each other are the same node. */
 export const SNAP = 0.05;
@@ -371,21 +374,22 @@ export function graphLoopRoute(graph, { id, entrance, from, to } = {}) {
 }
 
 /**
- * A pedestrian beat walked on the graph.
+ * A closed authored loop walked on the graph, over one set of layers.
  *
- * The authored beats are closed loops of pavement points. Each waypoint is
- * snapped to the graph and every leg — including the closing leg — is walked on
- * real pavement, so the crowd turns a corner with the kerb instead of cutting
- * across the block. Returns null when any leg cannot be walked, which is the
- * caller's cue to keep the authored loop.
+ * Each waypoint is snapped to the graph and every leg — including the closing
+ * leg — is walked through `findPath`, so the route follows real edges instead of
+ * the authored straight lines. The layer set is what keeps the two populations
+ * apart: a pedestrian never routes down a carriageway and a car never routes over
+ * a pavement. Returns null when any leg cannot be taken, which is the caller's cue
+ * to keep the authored loop.
  */
-export function graphBeatRoute(graph, { id, points = [] } = {}) {
+function graphClosedRoute(graph, { id, points = [], layers }) {
   if (!graph || !id || points.length < 2) return null;
-  const snapped = points.map((point) => nearestNode(graph, point, { layers: WALKABLE_LAYERS }));
+  const snapped = points.map((point) => nearestNode(graph, point, { layers }));
   if (snapped.some((entry) => !entry)) return null;
   const walked = [];
   for (let i = 0; i < snapped.length; i += 1) {
-    const leg = findPath(graph, snapped[i].node.id, snapped[(i + 1) % snapped.length].node.id);
+    const leg = findPath(graph, snapped[i].node.id, snapped[(i + 1) % snapped.length].node.id, { walkable: layers });
     if (!leg) return null;
     leg.nodes.forEach((nodeId) => {
       const node = graph.nodes[nodeId];
@@ -408,6 +412,23 @@ export function graphBeatRoute(graph, { id, points = [] } = {}) {
   }
   if (length < 1) return null;
   return { id, source: 'graph', points: walked, length: Math.round(length * 100) / 100 };
+}
+
+/** A pedestrian beat walked on the pavement layer. */
+export function graphBeatRoute(graph, { id, points } = {}) {
+  return graphClosedRoute(graph, { id, points, layers: WALKABLE_LAYERS });
+}
+
+/**
+ * A traffic lane driven on the road layer.
+ *
+ * The authored lanes are closed loops of asphalt points; this composes the same
+ * loop out of graph nodes, so a junction is a node both lanes share. The lane's
+ * geometry is unchanged — every waypoint lies on the lane already — which is why
+ * a routed lane's length matches its authored length.
+ */
+export function graphLaneRoute(graph, { id, points } = {}) {
+  return graphClosedRoute(graph, { id, points, layers: DRIVABLE_LAYERS });
 }
 
 /** Nearest node to a point, optionally restricted to nodes that touch a layer. */

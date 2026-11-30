@@ -41,11 +41,22 @@ defect register.
       road guard: measured with and without it, the graph is identical (353 nodes /
       533 edges / 9,303.4 m, road 148), because the avenue lanes meet at T-junctions
       rather than lying over one another.
-- [ ] **Navigation graph — traffic on it.** Cars still follow `TRAFFIC_LANES`
-      through `traffic-ai.js`. Next: give vehicles the same adapter on the road
-      layer, keeping pavements and carriageways separate.
-      Done when traffic reports a graph source in QA and no vehicle is stuck for a
-      full lane cycle.
+- [x] **Navigation graph — traffic on it.** `graphLaneRoute()` composes each lane
+      from road-layer nodes (closing leg included) and `createTraffic()` builds its
+      lanes from that, reporting `routeSource` per car and per lane; the authored
+      lane is the fallback. Evidence: `npm run movement:check` (300 s at 60 Hz,
+      hours 12/16/21) — 12/12 vehicles `'graph'`, 2.91–4.30 laps each, 0 s still
+      without waiting, 0.00 m off lane; every lane within 0.5 m of its authored
+      length; nav tests assert every lane step is a `road` edge. The first run found
+      the load-in crew standing in the avenue's inner lane (anchor −4,−86, 0.6 m from
+      the centre) with the avenue queued behind them all night; anchor moved to the
+      kerb at (16, −85.8), and the check now refuses any anchor within 3.5 m of a
+      lane centre.
+- [ ] **Movement diagnostic in CI habit.** `npm run movement:check` is the
+      reusable 300 s headless check (crowd + traffic, stated tolerances in
+      `scripts/movement-cycle-check.mjs`). Next: run it before every movement
+      checkpoint and record its PASS line in the matrix, so a stall or a stray
+      anchor cannot land unannounced.
 - [ ] **Rooftop plant proxy LOD decision.** The mobile roof layer is now visible
       (7 roofs / 14 units). Decide whether plant needs its own proxy LOD, and if
       yes add it to `rooftop-kit.js` with a budget row per profile.
