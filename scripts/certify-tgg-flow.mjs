@@ -1,0 +1,231 @@
+#!/usr/bin/env node
+// TGG FLOW independent certification runner.
+//
+// One command, fixed categories, timestamped evidence:
+//   A. Kilo-only suites (opt-in)
+//   B. Independent FreeBuff verification (F1-F16)
+//   C. Joint-lock integration (original probe)
+//   D. Real L1 + L2 shared execution  <- BLOCKED until the real mutex exists
+//
+// Nothing here needs root-owned /data: roots default to a fresh temp directory.
+// A test-double L1 pass is reported as contract self-check, never as category D.
+//
+// Usage:
+//   node scripts/certify-tgg-flow.mjs
+//   node scripts/certify-tgg-flow.mjs --with-verifier --with-probe \
+//     --flow-dir artifacts/kilo48full/tgg-flow --commit 7255641
+//   node scripts/certify-tgg-flow.mjs --kilo-dir artifacts/kilo48full --with-kilo-suite
+//
+// Exit codes: 0 all required categories pass, 1 a check failed, 2 blocked.
+
+import { spawn } from 'node:child_process';
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { createL1Adapter, selfCheckL1Contract } from './tgg-flow-l1-adapter.mjs';
+
+const ROOT_DIR = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
+
+function parseArgs(argv) {
+  const out = { withVerifier: false, withProbe: false, withKiloSuite: false, json: false };
+  for (let i = 0; i < argv.length; i += 1) {
+    const a = argv[i];
+    if (a === '--with-verifier') out.withVerifier = true;
+    else if (a === '--with-probe') out.withProbe = true;
+    else if (a === '--with-kilo-suite') out.withKiloSuite = true;
+    else if (a === '--json') out.json = true;
+    else if (a === '--flow-dir') out.flowDir = argv[++i];
+    else if (a === '--kilo-dir') out.kiloDir = argv[++i];
+    else if (a === '--tmp') out.tmp = argv[++i];
+    else if (a === '--out') out.outDir = argv[++i];
+    else if (a === '--commit') out.commit = argv[++i];
+    else if (a === '--help') out.help = true;
+  }
+  return out;
+}
+
+function run(command, args, { cwd = ROOT_DIR, env = {}, timeoutMs = 300000 } = {}) {
+  return new Promise((resolve) => {
+    const child = spawn(command, args, { cwd, env: { ...process.env, ...env }, stdio: ['ignore', 'pipe', 'pipe'] });
+    let stdout = '', stderr = '', timedOut = false;
+    const timer = setTimeout(() => { timedOut = true; child.kill('SIGKILL'); }, timeoutMs);
+    child.stdout.on('data', (d) => { stdout += d; });
+    child.stderr.on('data', (d) => { stderr += d; });
+    child.on('close', (code) => { clearTimeout(timer); resolve({ code, stdout, stderr, timedOut }); });
+  });
+}
+
+async function commitOf(dir, fallback) {
+  if (!dir) return fallback || 'unknown';
+  const r = await run('git', ['-C', dir, 'rev-parse', 'HEAD'], { timeoutMs: 10000 });
+  const hash = r.stdout.trim();
+  return r.code === 0 && /^[0-9a-f]{40}$/.test(hash) ? hash : (fallback || 'unknown (extracted tree, no git)');
+}
+
+function scoreOf(text, pattern) {
+  const m = text.match(pattern);
+  return m ? m[0] : null;
+}
+
+async function main() {
+  const opts = parseArgs(process.argv.slice(2));
+  if (opts.help) {
+    process.stdout.write('See header of scripts/certify-tgg-flow.mjs for usage.\n');
+    return 0;
+  }
+
+  const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+  const tmpRoot = opts.tmp || await fs.mkdtemp(path.join(os.tmpdir(), 'tgg-cert-'));
+  await fs.mkdir(tmpRoot, { recursive: true });
+  const outDir = path.resolve(opts.outDir || path.join(ROOT_DIR, 'docs/tgg-flow/evidence'));
+  await fs.mkdir(outDir, { recursive: true });
+  const evidencePath = path.join(outDir, `certification-${stamp}.txt`);
+
+  const flowDir = opts.flowDir ? path.resolve(opts.flowDir) : (process.env.TGG_FLOW_DIR ? path.resolve(process.env.TGG_FLOW_DIR) : null);
+  const kiloDir = opts.kiloDir ? path.resolve(opts.kiloDir) : null;
+  const commit = await commitOf(kiloDir || flowDir, opts.commit);
+
+  const stages = [];
+  const lines = [];
+  const say = (s = '') => { lines.push(s); if (!opts.json) process.stdout.write(s + '\n'); };
+
+  say('=== TGG FLOW independent certification ===');
+  say(`commit: ${commit}`);
+  say(`flow dir: ${flowDir || '(not set)'}`);
+  say(`kilo dir: ${kiloDir || '(not set)'}`);
+  say(`temp root: ${tmpRoot}`);
+  say(`evidence: ${evidencePath}`);
+  say('');
+
+  // --- L1 contract self-check (test double; never category D) ---------------
+  say('--- L1 contract self-check (test double, not integration) ---');
+  const l1 = await selfCheckL1Contract({ root: path.join(tmpRoot, 'l1-selfcheck') });
+  for (const c of l1.checks) say(`  ${c.ok ? 'PASS' : 'FAIL'}  ${c.name}`);
+  const l1Result = l1.failed === 0 ? 'PASS' : 'FAIL';
+  say(`  => ${l1Result}  (${l1.passed}/${l1.checks.length})  provider=test-double production=false`);
+  say('');
+  stages.push({ category: 'L1-contract', status: l1Result, detail: `${l1.passed}/${l1.checks.length} contract assertions, test-double only` });
+
+  // --- A. Kilo-only suites --------------------------------------------------
+  let aStatus = 'NOT RUN';
+  if (opts.withKiloSuite) {
+    if (!kiloDir) {
+      aStatus = 'BLOCKED';
+      say('--- A. Kilo-only suites ---');
+      say('  BLOCKED: --with-kilo-suite needs --kilo-dir');
+    } else {
+      say('--- A. Kilo-only suites ---');
+      const suite = await run(process.execPath, ['scripts/test-tgg-flow-phase4.mjs'],
+        { cwd: kiloDir, env: { TGG_FLOW_ROOT: path.join(tmpRoot, 'kilo-suite') } });
+      const summary = scoreOf(suite.stdout, /Passes: \d+, Failures: \d+/);
+      aStatus = suite.code === 0 && /Failures: 0/.test(summary || '') ? 'PASS' : 'FAIL';
+      say(`  ${aStatus}  ${summary || 'no summary line'}  exit=${suite.code}`);
+      await fs.writeFile(path.join(tmpRoot, 'kilo-suite.log'), suite.stdout + suite.stderr);
+    }
+  } else {
+    say('--- A. Kilo-only suites ---');
+    say('  NOT RUN (add --kilo-dir <tree> --with-kilo-suite)');
+  }
+  say('');
+  stages.push({ category: 'A-kilol-only', status: aStatus, detail: 'Kilo Phase 4 suite; never treated as joint certification' });
+
+  // --- B. Independent verification ----------------------------------------
+  let bStatus = 'SKIP';
+  let bDetail = 'not requested';
+  if (opts.withVerifier) {
+    if (!flowDir) {
+      bStatus = 'BLOCKED'; bDetail = 'no --flow-dir';
+      say('--- B. Independent F1-F16 verifier ---');
+      say('  BLOCKED: no --flow-dir');
+    } else {
+      say('--- B. Independent F1-F16 verifier ---');
+      const v = await run(process.execPath, ['scripts/verify-kilo-remediation.mjs'],
+        { env: { TGG_FLOW_DIR: flowDir, TGG_FLOW_PORT: '10210' } });
+      const score = scoreOf(v.stdout, /\d+\/\d+ checks passed/);
+      const failed = (v.stdout.match(/^FAIL/gm) || []).length;
+      bStatus = v.code === 0 ? 'PASS' : 'FAIL';
+      bDetail = `${score || 'no score line'}, ${failed} failing`;
+      say(`  ${bStatus}  ${bDetail}  exit=${v.code}`);
+      await fs.writeFile(path.join(tmpRoot, 'verifier.log'), v.stdout + v.stderr);
+    }
+  } else {
+    say('--- B. Independent F1-F16 verifier ---');
+    say('  SKIP (add --with-verifier --flow-dir <tree>/tgg-flow)');
+  }
+  say('');
+  stages.push({ category: 'B-independent', status: bStatus, detail: bDetail });
+
+  // --- C. Joint-lock probe -------------------------------------------------
+  let cStatus = 'SKIP';
+  let cDetail = 'not requested';
+  if (opts.withProbe) {
+    if (!flowDir) {
+      cStatus = 'BLOCKED'; cDetail = 'no --flow-dir';
+      say('--- C. Joint-lock probe ---');
+      say('  BLOCKED: no --flow-dir');
+    } else {
+      say('--- C. Joint-lock probe ---');
+      const p = await run(process.execPath, ['scripts/verify-joint-locks.mjs'],
+        { env: { TGG_FLOW_DIR: flowDir, TGG_FLOW_PORT: '10211' } });
+      const score = scoreOf(p.stdout, /core \d+\/\d+ · extended \d+\/\d+/);
+      cStatus = p.code === 0 ? 'PASS' : 'FAIL';
+      cDetail = score || 'no score line';
+      say(`  ${cStatus}  ${cDetail}  exit=${p.code}`);
+      await fs.writeFile(path.join(tmpRoot, 'probe.log'), p.stdout + p.stderr);
+    }
+  } else {
+    say('--- C. Joint-lock probe ---');
+    say('  SKIP (add --with-probe --flow-dir <tree>/tgg-flow)');
+  }
+  say('');
+  stages.push({ category: 'C-joint-lock', status: cStatus, detail: cDetail });
+
+  // --- D. Real L1 + L2 shared execution ------------------------------------
+  const adapter = await createL1Adapter({ provider: process.env.TGG_L1_PROVIDER || 'unavailable', root: path.join(tmpRoot, 'l1') });
+  const l1Status = await adapter.status({ resource: 'freebuff:install:certification' });
+  say('--- D. Real FreeBuff L1 + L2 shared execution ---');
+  const realReady = l1Status.provider.production === true && l1Status.state !== 'unavailable';
+  const dStatus = realReady ? 'NOT RUN' : 'BLOCKED';
+  say(`  ${dStatus}: provider=${l1Status.provider.kind} production=${l1Status.provider.production} state=${l1Status.state}`);
+  if (!realReady) say('  reason: the FreeBuff installation mutex is not published/implemented; no shared objective can be certified');
+  say('');
+  stages.push({ category: 'D-real-joint', status: dStatus, detail: `provider=${l1Status.provider.kind}, production=${l1Status.provider.production}` });
+
+  // --- Summary -------------------------------------------------------------
+  const failed = stages.filter((s) => s.status === 'FAIL').length;
+  const blocked = stages.filter((s) => s.status === 'BLOCKED').length;
+  say('=== SUMMARY ===');
+  for (const s of stages) say(`  ${s.category.padEnd(16)} ${s.status.padEnd(9)} ${s.detail}`);
+  say(`  failures=${failed} blocked=${blocked}`);
+  say(`  Phase 5: ${failed === 0 && blocked === 0 ? 'ELIGIBLE (still requires one real shared objective)' : 'NO-GO'}`);
+
+  const evidence = [
+    '# TGG FLOW independent certification run',
+    `recorded: ${new Date().toISOString()}`,
+    `commit: ${commit}`,
+    `host: ${os.type()} ${os.release()}, node ${process.version}, uid ${typeof process.getuid === 'function' ? process.getuid() : 'n/a'}`,
+    `temp root: ${tmpRoot}`,
+    '',
+    ...lines,
+    '',
+    'raw logs:',
+    `  verifier: ${path.join(tmpRoot, 'verifier.log')}`,
+    `  probe: ${path.join(tmpRoot, 'probe.log')}`,
+    `  kilo suite: ${path.join(tmpRoot, 'kilo-suite.log')}`,
+    '',
+  ].join('\n');
+  await fs.writeFile(evidencePath, evidence);
+
+  if (opts.json) {
+    process.stdout.write(JSON.stringify({ commit, evidencePath, stages, failures: failed, blocked }, null, 2) + '\n');
+  }
+  process.stdout.write(`evidence written: ${evidencePath}\n`);
+  if (failed > 0) return 1;
+  if (blocked > 0) return 2;
+  return 0;
+}
+
+main().then((code) => process.exit(code)).catch((e) => {
+  process.stderr.write('certification runner error: ' + (e.stack || e.message) + '\n');
+  process.exit(1);
+});
