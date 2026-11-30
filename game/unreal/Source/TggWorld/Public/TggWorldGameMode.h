@@ -9,5 +9,5 @@ class TGGWORLD_API ATggWorldGameMode : public AGameModeBase
 public:
     ATggWorldGameMode();
 protected:
-    virtual void BeginPlay() override;
+    virtual void InitGame(const FString& MapName, const FString& Options, FString& ErrorMessage) override;
 };
