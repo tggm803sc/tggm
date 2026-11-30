@@ -6,6 +6,8 @@
  * must never be stolen, unknown holders must not be stolen automatically.
  */
 
+import fs from 'node:fs/promises';
+import path from 'node:path';
 import { FlowStore } from '../tgg-flow/workflow-store.mjs';
 
 const ROOT = process.env.TGG_FLOW_ROOT || '/data/tgg-flow-f18-test';
@@ -142,6 +144,19 @@ async function main() {
   // Try release with wrong fence token
   const wrongRelease = await store.releaseLock('tgg-world:f18-fence-lock', 'fence-agent', 'wrong-fence-token');
   ct(wrongRelease.ok === false && wrongRelease.error === 'fence_token_mismatch', 'T4: Wrong fence token rejected');
+
+  // A competing release/recovery mutation guard must prevent deletion.
+  const mutationGuard = path.join(store.paths.locks, 'tgg-world_f18-fence-lock.mutation.guard');
+  // Resource filenames are derived from cleanId; locate the actual lock filename.
+  const lockFiles = (await fs.readdir(store.paths.locks)).filter(name => name.endsWith('.json'));
+  const fenceFile = lockFiles.find(name => name.includes('f18-fence-lock'));
+  const guardPath = path.join(store.paths.locks, fenceFile + '.mutation.guard');
+  await fs.writeFile(guardPath, JSON.stringify({ pid: process.pid, operation: 'test' }));
+  const guardedRelease = await store.releaseLock('tgg-world:f18-fence-lock', 'fence-agent', fenceLock.lock.fence_token);
+  ct(guardedRelease.ok === false && guardedRelease.error === 'lock_mutation_in_progress', 'T4: Concurrent mutation guard blocks release');
+  const stillHeld = await store.getLock('tgg-world:f18-fence-lock');
+  ct(stillHeld && stillHeld.fence_token === fenceLock.lock.fence_token, 'T4: Guarded release leaves current lock intact');
+  await fs.rm(guardPath, { force: true });
 
   // Release with correct fence token
   const rightRelease = await store.releaseLock('tgg-world:f18-fence-lock', 'fence-agent', fenceLock.lock.fence_token);
