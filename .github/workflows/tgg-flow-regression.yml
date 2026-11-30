@@ -21,6 +21,22 @@ jobs:
     name: TGG FLOW syntax and regression suite
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    env:
+      TGG_COORDINATION_TEST_DATABASE_URL: postgresql://tggcoord:tggcoord@127.0.0.1:5432/tggcoord_test
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: tggcoord
+          POSTGRES_PASSWORD: tggcoord
+          POSTGRES_DB: tggcoord_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U tggcoord -d tggcoord_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -29,6 +45,12 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
+
+      - name: Install TGG Coordination PostgreSQL driver
+        run: npm --prefix tgg-coordination install --no-audit --no-fund
+
+      - name: Apply TGG Coordination PostgreSQL schema
+        run: npm --prefix tgg-coordination run migrate
 
       - name: Syntax checks
         run: |
@@ -45,11 +67,14 @@ jobs:
           node --check tgg-coordination/lease-store.mjs
           node --check tgg-coordination/server.mjs
           node --check tgg-coordination/client.mjs
+          node --check tgg-coordination/postgres-store.mjs
+          node --check tgg-coordination/migrate.mjs
           node --check scripts/test-tgg-coordination-provider.mjs
           node --check scripts/test-tgg-flow-coordination-e2e.mjs
           node --check tgg-providers/directory.mjs
           node --check scripts/test-tgg-provider-directory.mjs
           node --check scripts/test-tgg-coordination-postgres-schema.mjs
+          node --check scripts/test-tgg-coordination-postgres-e2e.mjs
           bash -n tgg-ci/run-canonical-check.sh
 
       - name: TGG provider directory regression
@@ -60,6 +85,9 @@ jobs:
 
       - name: TGG Coordination provider regression
         run: npm run check:tgg-coordination
+
+      - name: TGG Coordination shared PostgreSQL multi-process regression
+        run: node scripts/test-tgg-coordination-postgres-e2e.mjs
 
       - name: TGG FLOW and TGG Coordination end-to-end regression
         run: node scripts/test-tgg-flow-coordination-e2e.mjs
