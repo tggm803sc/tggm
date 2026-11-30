@@ -8,12 +8,18 @@
  * storage fallback for large assets, backups and graceful shutdown.
  */
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { promises as fs } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
 
+import {
+  createFullBackup,
+  listBackups,
+  restoreFullBackup,
+  verifyBackup,
+} from '../server/lib/backup.mjs';
 import { createAuth } from '../server/lib/auth.mjs';
 import { LocalStorage } from '../server/lib/storage.mjs';
 import { createTggServer, parseRange } from '../server/lib/tgg-server.mjs';
@@ -269,6 +275,10 @@ test('status, logs, panel and backups expose measured state, not invented state'
   assert.ok(manifest.bytes > 0);
   assert.match(manifest.indexSha256, /^[a-f0-9]{64}$/);
   assert.equal((await fs.stat(join(backup.json.destination, 'objects'))).isDirectory(), true);
+
+  const statusWithBackup = await api('/api/v1/status');
+  assert.equal(statusWithBackup.status, 200);
+  assert.equal(typeof statusWithBackup.json.backups, 'number');
 });
 
 test('quota is enforced and backups restore into a fresh store', async () => {
@@ -341,6 +351,87 @@ test('an app receives heavy assets from storage at its own URL base path', async
   assert.equal(status.json.storageFallbacks, before + 2, 'the full and ranged fallback requests both reached storage');
 });
 
+test('a full backup restores the registry, deployments and storage into a separate directory', async () => {
+  const backup = await createFullBackup({ dataDir, retain: 10 });
+  assert.ok(backup.manifest.files.length > 0);
+  assert.ok(backup.manifest.counts.apps >= 3, 'demo, other and asset-base are backed up');
+  assert.ok(backup.manifest.files.some((file) => file.path === 'config.json'));
+  assert.ok(backup.manifest.files.some((file) => file.path === 'apps.json'));
+  assert.ok(backup.manifest.files.some((file) => file.path.startsWith('apps/demo/deployments/')));
+  assert.ok(backup.manifest.files.some((file) => file.path.startsWith('storage/objects/')));
+  assert.equal(backup.manifest.excluded.includes('admin.token'), true);
+
+  const verified = await verifyBackup(backup.destination);
+  assert.equal(verified.ok, true, JSON.stringify(verified));
+
+  const target = join(tmpdir(), `tgg-full-restore-${randomUUID()}`);
+  const restored = await restoreFullBackup({ source: backup.destination, target, liveDir: dataDir });
+  assert.equal(restored.restored, true);
+  assert.equal(restored.target, target);
+  assert.ok(restored.apps.length >= 3);
+  assert.ok(restored.storage.bytes > 0);
+
+  // The restored installation serves both code and a storage-fallback asset.
+  const restoredServer = await createTggServer({ dataDir: target, adminToken: TOKEN, port: 0 });
+  try {
+    assert.equal((await fetch(restoredServer.url + '/apps/demo/')).status, 200);
+    const avatar = await fetch(restoredServer.url + '/apps/asset-base/assets/canonical-avatar.glb');
+    assert.equal(avatar.status, 200);
+    assert.equal(avatar.headers.get('x-tgg-source'), 'storage');
+    assert.equal(await avatar.text(), 'canonical-avatar-bytes');
+  } finally {
+    await restoredServer.close();
+  }
+
+  // The live installation was never the target and still serves.
+  assert.equal((await fetch(base + '/apps/demo/')).status, 200);
+  await assert.rejects(
+    restoreFullBackup({ source: backup.destination, target: dataDir, liveDir: dataDir }),
+    /separate directory/i,
+  );
+  await fs.rm(target, { recursive: true, force: true });
+
+  // A tampered backup fails verification and will not restore.
+  const tampered = await fs.mkdtemp(join(tmpdir(), 'tgg-tampered-backup-'));
+  await fs.cp(backup.destination, tampered, { recursive: true });
+  const object = backup.manifest.files.find((file) => file.path.startsWith('storage/objects/'));
+  await fs.writeFile(join(tampered, object.path), 'corrupted');
+  const bad = await verifyBackup(tampered);
+  assert.equal(bad.ok, false);
+  assert.ok(bad.hashMismatches.length > 0 || bad.missingFiles.length > 0);
+  await assert.rejects(
+    restoreFullBackup({ source: tampered, target: join(tmpdir(), `tgg-bad-restore-${randomUUID()}`), liveDir: dataDir }),
+    /verification failed/i,
+  );
+  await fs.rm(tampered, { recursive: true, force: true });
+});
+
+test('backup inventory, API verification and retention report real state', async () => {
+  const list = await api('/api/v1/backups');
+  assert.equal(list.status, 200);
+  assert.ok(list.json.backups.length >= 1);
+  assert.ok(list.json.backups.every((entry) => entry.files > 0 && entry.bytes > 0));
+
+  const created = await api('/api/v1/backups', { method: 'POST', body: { retain: 10 } });
+  assert.equal(created.status, 201, created.text);
+  const name = created.json.destination.split('/').pop();
+  const verified = await api('/api/v1/backups/verify', { method: 'POST', body: { source: name } });
+  assert.equal(verified.status, 200, verified.text);
+  assert.equal(verified.json.ok, true);
+
+  const apiTarget = join(tmpdir(), `tgg-api-restore-${randomUUID()}`);
+  const restored = await api('/api/v1/backups/restore', { method: 'POST', body: { source: name, target: apiTarget } });
+  assert.equal(restored.status, 201, restored.text);
+  assert.equal(restored.json.target, apiTarget);
+  assert.equal((await fs.stat(join(apiTarget, 'apps.json'))).isFile(), true);
+  await fs.rm(apiTarget, { recursive: true, force: true });
+
+  const before = (await listBackups(join(dataDir, 'backups'))).length;
+  await createFullBackup({ dataDir, retain: 1 });
+  const after = await listBackups(join(dataDir, 'backups'));
+  assert.equal(after.length, 1, `retention kept one of ${before + 1} full backups`);
+});
+
 test('a viewer token can read but cannot write or administer', async () => {
   const status = await api('/api/v1/status', { auth: VIEWER_TOKEN });
   assert.equal(status.status, 200);
@@ -350,6 +441,8 @@ test('a viewer token can read but cannot write or administer', async () => {
     method: 'PUT', headers: { authorization: `Bearer ${VIEWER_TOKEN}` }, body: Buffer.from('no'),
   });
   assert.equal(upload.status, 403);
+  const backup = await api('/api/v1/backups', { method: 'POST', auth: VIEWER_TOKEN, body: {} });
+  assert.equal(backup.status, 403);
 });
 
 test('login is rate limited per address', () => {

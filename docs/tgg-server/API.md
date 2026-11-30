@@ -12,7 +12,8 @@ Errors are `{ "error": "message", "code": "TGG_CODE" | null }` with a status
 code. Codes used: `TGG_UNAUTHENTICATED` (401), `TGG_FORBIDDEN` (403),
 `TGG_RATE_LIMITED` (429), `TGG_APP_EXISTS` (409), `TGG_OFFSET_MISMATCH` (409),
 `TGG_QUOTA_EXCEEDED` / `ENOSPC` (507), `TGG_UPLOAD_TOO_LARGE` /
-`TGG_BODY_TOO_LARGE` (413), `TGG_DIGEST_MISMATCH` / `TGG_SIZE_MISMATCH` (422).
+`TGG_BODY_TOO_LARGE` (413), `TGG_DIGEST_MISMATCH` / `TGG_SIZE_MISMATCH` (422),
+`TGG_BACKUP_INVALID` (422), `TGG_RESTORE_TARGET` (409).
 
 ## Public
 
@@ -52,8 +53,8 @@ change `TGG_ADMIN_TOKEN` and restart to rotate it.
   "process": { "rssBytes": 0, "heapUsedBytes": 0 },
   "disk": { "freeBytes": 0, "totalBytes": 0 },
   "storage": { "bytes": 0, "objects": 0, "files": 0, "quotaBytes": 0, "remainingBytes": 0 },
-  "apps": 1, "deployments": 1, "requests": 42, "errors": 0,
-  "storageFallbacks": 3, "logEntries": 12
+  "apps": 1, "deployments": 1, "backups": 2, "lastBackup": { "id": "tgg-server-backup-…", "createdAt": "…", "files": 90, "bytes": 64000000 },
+  "requests": 42, "errors": 0, "storageFallbacks": 3, "logEntries": 12
 }
 ```
 
@@ -140,14 +141,49 @@ Re-hashes the object: `{ ok, expected, actual, size, expectedSize }`.
 
 ### `POST /api/v1/storage/backup` — admin
 
-Optional `{ "destination": "/path" }`; defaults to `<data>/backups`. Copies
-objects and the index, writes `manifest.json` with the index SHA-256, returns
-`{ destination, manifest }`.
+Legacy storage-only copy. Optional `{ "destination": "/path" }`; defaults to
+`<data>/backups`. Copies objects and the index, writes `manifest.json` with the
+index SHA-256, returns `{ destination, manifest }`. Use the full backup routes
+below for disaster recovery.
 
 ### `POST /api/v1/storage/restore` — admin
 
-`{ "source": "<data>/backups/tgg-storage-…" }`. The source must be inside the
-server's backups directory; the manifest hash is verified before the merge.
+Legacy storage-only restore. `{ "source": "<data>/backups/tgg-storage-…" }`.
+The source must be inside the server's backups directory; the manifest hash is
+verified before the merge.
+
+## Full installation backups
+
+A full backup includes `config.json`, `apps.json`, all deployment snapshots,
+the storage index, objects and upload metadata. `admin.token` is excluded.
+Backups are created under `<data>/backups/` and verified before publication.
+
+### `GET /api/v1/backups` — viewer
+
+`{ backups: [{ id, path, createdAt, files, bytes, apps, deployments, storageFiles, storageObjects, warnings }] }`.
+
+### `POST /api/v1/backups` — admin
+
+`{ "retain": 5 }` is optional. Returns 201 `{ destination, manifest, verification, removed, warnings }`.
+
+### `POST /api/v1/backups/verify` — admin
+
+`{ "source": "tgg-server-backup-…" }` relative to `<data>/backups`, or an
+absolute path inside it. Returns `{ ok, filesChecked, missingFiles,
+hashMismatches, missingDeployments, missingObjects, manifest }`; 422-style
+failures are reported in the body rather than throwing for ordinary tampering.
+
+### `POST /api/v1/backups/restore` — admin
+
+```json
+{ "source": "tgg-server-backup-…", "target": "/srv/tgg/recovery" }
+```
+
+The target must not exist, must be outside the live data directory and must not
+overlap the backup. The server verifies the source, restores into staging,
+verifies every file, opens the restored stores, health-checks every app and only
+then renames the target. Returns 201 `{ restored, target, apps, storage,
+filesChecked }`; `TGG_BACKUP_INVALID` is 422 and a live target is refused.
 
 ## Resumable uploads
 

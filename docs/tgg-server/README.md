@@ -76,13 +76,14 @@ Environment variables:
 
 ```
 .tgg-server/
-  admin.token              generated admin token, mode 600
+  admin.token              generated admin token, mode 600 (not backed up)
+  config.json              non-secret runtime settings written at startup
   apps.json                project registry and deployment history
   apps/<id>/deployments/   immutable build copies, one directory per version
   storage/objects/         content-addressed blobs, <sha256>.blob
   storage/index.json       key -> sha256, size, MIME type, version history
   storage/uploads/         chunked upload parts and session metadata
-  backups/                 verified storage backups with manifest.json
+  backups/                 verified full-installation backups with manifest.json
 ```
 
 Keys are logical (`living-city/assets/model.glb`), not filesystem paths. A key
@@ -102,13 +103,36 @@ The same objects are also available at `/assets/<key>` (for example
 `Content-Length`, `ETag`, `If-None-Match`, `Accept-Ranges` and single byte ranges.
 Large files are streamed; they are never loaded whole into memory.
 
-## Backups
+## Backups and recovery
 
-`POST /api/v1/storage/backup` (or the panel button) writes a copy of
-`storage/objects`, `storage/index.json` and a manifest containing the index
-SHA-256 to `.tgg-server/backups/`. `POST /api/v1/storage/restore` verifies the
-manifest before merging the objects and index back. Backups are storage-only at
-this milestone: deployment snapshots and `apps.json` are not included yet.
+A full backup includes `config.json`, `apps.json` (registry, current pointers
+and history), every deployment snapshot under `apps/`, the storage index, every
+content-addressed object and pending upload metadata. `admin.token` is excluded:
+the administrator credential must be kept in a separate secret store.
+
+```bash
+node server/cli.mjs backup                 # verified backup under <data>/backups
+node server/cli.mjs backups                # inventory
+node server/cli.mjs backup-verify <dir>    # re-hash every file and reference
+node server/cli.mjs restore <dir> --to /srv/tgg/recovery
+```
+
+Backups are built in a partial directory, copied file by file, hashed with
+SHA-256 and verified by re-reading the result before the directory is renamed
+into place. A failed backup removes its partial directory. The default retention
+is five complete backups; `--retain N` and the API's `retain` change it.
+
+`restore` verifies the backup, requires a target that does not exist, refuses
+the live data directory or any overlap with it, copies into a staging directory,
+verifies the staged files, opens the restored storage and deployment engines and
+health-checks every app before renaming the target into place. It never merges
+into or overwrites the live installation. A restored app can be served by
+starting a server with the restored directory and a separately supplied admin
+token.
+
+The panel's **Back up everything** button uses `POST /api/v1/backups`. The older
+`POST /api/v1/storage/backup` route remains a storage-only copy for compatibility
+and is not the disaster-recovery path.
 
 ## Security defaults
 
@@ -194,7 +218,8 @@ exercised in this pass.
   disk, storage); there is no historical time-series database. Counters reset on
   restart.
 - The log endpoint is an in-memory ring buffer; stdout is the durable stream.
-- Backups cover storage, not deployments.
+- The panel supports creating a full backup and reading the inventory, but not
+  restore preview/diff or a progress UI; those are CLI/API operations.
 - The panel's chunked upload UI is not built; chunked upload is an API feature.
   The panel uses a direct streaming PUT.
 - Old deployments are retained; there is no retention or garbage collection yet.
@@ -203,7 +228,7 @@ exercised in this pass.
 
 ## Next milestone
 
-1. Add deployment and registry snapshots to backup/restore, plus retention.
+1. Add ZIP deployment with safe extraction, manifests and staging.
 2. Add a TLS/reverse-proxy installation profile with a verified external health
    check, without exposing the panel.
 3. Add per-project asset access policies and signed URLs.

@@ -13,8 +13,16 @@
 import { createReadStream, promises as fs } from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
-import { extname, join, resolve } from 'node:path';
+import { extname, isAbsolute, join, relative, resolve } from 'node:path';
 
+import {
+  BACKUP_DIRECTORY,
+  createFullBackup,
+  listBackups,
+  restoreFullBackup,
+  verifyBackup,
+  writeServerConfig,
+} from './backup.mjs';
 import { createAuth } from './auth.mjs';
 import { DeploymentEngine } from './deploy.mjs';
 import { LocalStorage, normalizeStorageKey } from './storage.mjs';
@@ -85,6 +93,8 @@ function statusFor(error) {
     case 'TGG_FORBIDDEN': return 403;
     case 'TGG_APP_EXISTS': return 409;
     case 'TGG_OFFSET_MISMATCH': return 409;
+    case 'TGG_BACKUP_INVALID': return 422;
+    case 'TGG_RESTORE_TARGET': return 409;
     case 'TGG_BODY_TOO_LARGE': return 413;
     case 'TGG_QUOTA_EXCEEDED': return 507;
     case 'TGG_UPLOAD_TOO_LARGE': return 413;
@@ -273,6 +283,17 @@ export async function createTggServer({
     return app.deployments.find((entry) => entry.version === app.current)?.manifest || null;
   };
 
+  const backupSource = (value) => {
+    const backupsRoot = resolve(dataDir, BACKUP_DIRECTORY);
+    if (typeof value !== 'string' || !value.trim()) throw httpError(400, 'A backup source is required.');
+    const candidate = isAbsolute(value) ? resolve(value) : resolve(backupsRoot, value);
+    const rel = relative(backupsRoot, candidate);
+    if (!rel || rel.startsWith('..') || isAbsolute(rel)) {
+      throw httpError(400, 'Backup source must be inside the server backups directory.');
+    }
+    return candidate;
+  };
+
   async function route(req, res, url) {
     const pathname = url.pathname;
     const method = req.method || 'GET';
@@ -287,7 +308,7 @@ export async function createTggServer({
       sendJson(res, 200, {
         service: SERVER_NAME,
         version: SERVER_VERSION,
-        capabilities: ['static-hosting', 'asset-delivery', 'deployments', 'rollback', 'resumable-uploads', 'backups', 'range-requests'],
+        capabilities: ['static-hosting', 'asset-delivery', 'deployments', 'rollback', 'resumable-uploads', 'full-backups', 'restore-preview', 'range-requests'],
         listen: { host, port: server.address()?.port ?? port },
       });
       return;
@@ -322,6 +343,7 @@ export async function createTggServer({
         disk = null;
       }
       const apps = deploy.listApps();
+      const backups = await listBackups(join(dataDir, BACKUP_DIRECTORY));
       sendJson(res, 200, {
         server: { uptimeSeconds: Math.round((Date.now() - counters.startedAt) / 1000), pid: process.pid, node: process.version },
         system: {
@@ -333,6 +355,10 @@ export async function createTggServer({
         storage: await storage.usage(),
         apps: apps.length,
         deployments: apps.reduce((total, app) => total + app.deployments, 0),
+        backups: backups.length,
+        lastBackup: backups[0] ? {
+          id: backups[0].id, createdAt: backups[0].createdAt, files: backups[0].files, bytes: backups[0].bytes,
+        } : null,
         requests: counters.requests,
         errors: counters.errors,
         storageFallbacks: counters.storageFallbacks,
@@ -437,6 +463,48 @@ export async function createTggServer({
       auth.requireWrite(req, 'admin');
       const key = normalizeStorageKey(decodePathPart(pathname.slice('/api/v1/storage/verify/'.length)));
       sendJson(res, 200, await storage.verify(key));
+      return;
+    }
+
+    if (pathname === '/api/v1/backups' && method === 'GET') {
+      auth.require(req, 'viewer');
+      const backups = await listBackups(join(dataDir, BACKUP_DIRECTORY));
+      sendJson(res, 200, { backups });
+      return;
+    }
+
+    if (pathname === '/api/v1/backups' && method === 'POST') {
+      auth.requireWrite(req, 'admin');
+      const body = await readJson(req);
+      const result = await createFullBackup({
+        dataDir,
+        retain: Number.isInteger(body.retain) ? body.retain : undefined,
+      });
+      record('info', 'full backup', { destination: result.destination, bytes: result.manifest.bytes, files: result.manifest.files });
+      sendJson(res, 201, result);
+      return;
+    }
+
+    if (pathname === '/api/v1/backups/verify' && method === 'POST') {
+      auth.requireWrite(req, 'admin');
+      const body = await readJson(req);
+      const source = backupSource(body.source);
+      const result = await verifyBackup(source);
+      record('info', 'backup verified', { source, ok: result.ok });
+      sendJson(res, 200, result);
+      return;
+    }
+
+    if (pathname === '/api/v1/backups/restore' && method === 'POST') {
+      auth.requireWrite(req, 'admin');
+      const body = await readJson(req);
+      const source = backupSource(body.source);
+      if (typeof body.target !== 'string' || !body.target.trim()) {
+        throw httpError(400, 'A restore target directory is required.', 'TGG_RESTORE_TARGET');
+      }
+      const result = await restoreFullBackup({ source, target: body.target, liveDir: dataDir });
+      record('warn', 'full restore', { source, target: result.target });
+      sendJson(res, 201, result);
       return;
     }
 
@@ -600,6 +668,11 @@ export async function createTggServer({
 
   const address = server.address();
   const actualPort = typeof address === 'object' && address ? address.port : port;
+  try {
+    await writeServerConfig(dataDir, { host, port: actualPort, quotaBytes, serverVersion: SERVER_VERSION });
+  } catch (error) {
+    record('warn', 'server config was not written', { error: error.message });
+  }
   record('info', 'server started', { host, port: actualPort, dataDir });
 
   return {

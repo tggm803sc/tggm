@@ -8,7 +8,10 @@
  *   tgg deploy <id> <dir>     snapshot a build and make it current
  *   tgg asset-put <key> <f>   store one asset
  *   tgg assets [prefix]       list stored assets
- *   tgg backup                copy storage metadata and objects
+ *   tgg backup                verified backup of the whole installation
+ *   tgg backups               list complete backups
+ *   tgg backup-verify <dir>   re-hash a backup and check references
+ *   tgg restore <dir> --to <new-dir>  restore into a separate directory
  *   tgg living-city [--dist]  deploy Living City code and upload its packs
  *
  * Everything uses the same storage and deployment classes as the HTTP server;
@@ -19,6 +22,12 @@ import { existsSync, promises as fs } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, extname, join, relative, resolve } from 'node:path';
 
+import {
+  createFullBackup,
+  listBackups,
+  restoreFullBackup,
+  verifyBackup,
+} from './lib/backup.mjs';
 import { DeploymentEngine } from './lib/deploy.mjs';
 import { LocalStorage } from './lib/storage.mjs';
 import { createTggServer, mimeType } from './lib/tgg-server.mjs';
@@ -79,7 +88,10 @@ function usage() {
   node server/cli.mjs deploy <app-id> <build-directory> [--version name]
   node server/cli.mjs asset-put <storage-key> <file>
   node server/cli.mjs assets [prefix]
-  node server/cli.mjs backup
+  node server/cli.mjs backup [--dest <dir>] [--retain 5]
+  node server/cli.mjs backups
+  node server/cli.mjs backup-verify <backup-dir>
+  node server/cli.mjs restore <backup-dir> --to <new-directory>
   node server/cli.mjs living-city [--dist dist] [--app living-city] [--skip-assets]
   node server/cli.mjs status
 
@@ -224,9 +236,47 @@ async function main() {
   }
 
   if (command === 'backup') {
-    const { storage } = await openStores(dir);
-    const result = await storage.backup(join(dir, 'backups'));
-    console.log(`Backup: ${result.destination} (${result.manifest.bytes} bytes, ${result.manifest.objects} objects).`);
+    const destinationRoot = flags.dest ? resolve(flags.dest) : join(dir, 'backups');
+    const retain = flags.retain == null ? undefined : Number(flags.retain);
+    const result = await createFullBackup({ dataDir: dir, destinationRoot, retain });
+    console.log(`Backup: ${result.destination}`);
+    console.log(`  ${result.manifest.files.length} files, ${result.manifest.bytes} bytes`);
+    console.log(`  ${result.manifest.counts.apps} app(s), ${result.manifest.counts.deployments} deployment(s), ${result.manifest.counts.storageObjects} storage object(s)`);
+    console.log('  admin.token is excluded; keep the token in its separate secret store.');
+    if (result.warnings.missingDeployments.length || result.warnings.missingObjects.length) {
+      console.log(`  WARNING: ${result.warnings.missingDeployments.length} missing deployment(s), ${result.warnings.missingObjects.length} missing object(s).`);
+    }
+    return;
+  }
+
+  if (command === 'backups') {
+    const backups = await listBackups(join(dir, 'backups'));
+    backups.forEach((backup) => console.log(`${backup.id}  ${backup.files} files  ${backup.bytes} bytes  ${backup.apps} app(s)`));
+    console.log(`${backups.length} complete backup(s).`);
+    return;
+  }
+
+  if (command === 'backup-verify') {
+    const source = positional[1] ? resolve(positional[1]) : null;
+    if (!source) throw new Error('Usage: backup-verify <backup-dir>');
+    const result = await verifyBackup(source);
+    console.log(`Verified: ${result.ok ? 'ok' : 'FAILED'} (${result.filesChecked} files)`);
+    if (!result.ok) {
+      console.log(JSON.stringify({ missingFiles: result.missingFiles, hashMismatches: result.hashMismatches, missingDeployments: result.missingDeployments, missingObjects: result.missingObjects }, null, 2));
+      process.exitCode = 1;
+    }
+    return;
+  }
+
+  if (command === 'restore') {
+    const sourceArg = positional[1];
+    const target = flags.to ? resolve(flags.to) : null;
+    if (!sourceArg || !target) throw new Error('Usage: restore <backup-dir> --to <new-directory>');
+    const source = existsSync(resolve(sourceArg)) ? resolve(sourceArg) : resolve(dir, 'backups', sourceArg);
+    const result = await restoreFullBackup({ source, target, liveDir: dir });
+    console.log(`Restored into ${result.target}`);
+    console.log(`  ${result.filesChecked} files verified, ${result.storage.bytes} storage bytes, ${result.apps.length} app(s).`);
+    console.log('  Start it with a token you supply: TGG_ADMIN_TOKEN=… node server/cli.mjs serve --data <target> --port <port>');
     return;
   }
 

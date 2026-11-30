@@ -151,11 +151,13 @@ rules.
 
 ```bash
 sudo -u tgg env TGG_DATA_DIR=/srv/tgg/data node server/cli.mjs backup
-# or POST /api/v1/storage/backup from the panel
+# or POST /api/v1/backups from the panel ("Back up everything")
 ```
 
-Backups are storage-only at this milestone. Also back up `/srv/tgg/data/apps.json`
-and the deployment directories if you need to restore applications, and keep a
+A full backup contains the configuration, project registry, deployment
+snapshots, storage index, objects and upload metadata. `admin.token` is excluded
+and must be kept separately. Verify and inventory with `backup-verify` and
+`backups`; restore only into a new directory outside `/srv/tgg/data`. Keep a
 copy of the admin token in your password manager.
 
 ## Updates

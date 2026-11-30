@@ -225,11 +225,21 @@
           <div class="row" style="margin-bottom:10px">
             <input id="storage-filter" placeholder="Filter by key prefix" style="flex:1;min-width:180px">
             <button class="ghost" id="storage-reload">Load</button>
-            <button class="ghost" id="backup">Back up storage</button>
+            <button class="ghost" id="backup">Back up everything</button>
           </div>
           <div class="scroll"><table>
             <thead><tr><th>Key</th><th>Type</th><th>Size</th><th>SHA-256</th><th></th></tr></thead>
             <tbody id="assets-table"></tbody>
+          </table></div>
+        </section>
+        <section class="panel">
+          <div class="row" style="justify-content:space-between">
+            <div><h3>Full backups</h3><p class="sub">Registry, deployments, configuration, storage objects and upload metadata. The admin token is excluded.</p></div>
+            <button class="ghost" id="backups-reload">Refresh</button>
+          </div>
+          <div class="scroll"><table>
+            <thead><tr><th>Backup</th><th>Created</th><th>Files</th><th>Size</th><th>Apps</th><th></th></tr></thead>
+            <tbody id="backups-table"></tbody>
           </table></div>
         </section>
       </div>
@@ -359,7 +369,7 @@
         };
         $('page-title').textContent = titles[tab][0];
         $('page-sub').textContent = titles[tab][1];
-        if (tab === 'storage') loadStorage().catch(() => {});
+        if (tab === 'storage') { loadStorage().catch(() => {}); loadBackups().catch(() => {}); }
         if (tab === 'logs') loadLogs().catch(() => {});
         if (tab === 'applications' || tab === 'deployments') loadApps().catch(() => {});
         if (tab === 'settings') renderSettings();
@@ -544,6 +554,43 @@
         } catch (error) { toast(error.message, true); }
       }
 
+      async function loadBackups() {
+        const data = await api('/api/v1/backups');
+        const body = $('backups-table');
+        body.replaceChildren();
+        data.backups.forEach((backup) => {
+          const tr = document.createElement('tr');
+          const action = document.createElement('td');
+          const verify = document.createElement('button');
+          verify.className = 'ghost'; verify.textContent = 'Verify';
+          verify.addEventListener('click', async () => {
+            try {
+              let result;
+              try { result = await api('/api/v1/backups/verify', { method: 'POST', body: { source: backup.id } }); }
+              catch (error) { result = error.report || { ok: false, error: error.message }; }
+              toast(result.ok ? `${backup.id} passed verification.` : `${backup.id} failed verification.`, !result.ok);
+            } catch (error) { toast(error.message, true); }
+          });
+          action.append(verify);
+          const warnings = (backup.warnings?.missingDeployments?.length || 0) + (backup.warnings?.missingObjects?.length || 0);
+          tr.append(
+            cell(backup.id, 'mono'),
+            cell(new Date(backup.createdAt).toLocaleString()),
+            cell(backup.files),
+            cell(bytes(backup.bytes)),
+            cell(`${backup.apps} / ${backup.deployments} deploys${warnings ? ` · ${warnings} warning(s)` : ''}`),
+            action,
+          );
+          body.append(tr);
+        });
+        if (!data.backups.length) {
+          const tr = document.createElement('tr');
+          tr.append(cell('No full backups yet.', 'muted'));
+          tr.lastChild.colSpan = 6;
+          body.append(tr);
+        }
+      }
+
       async function loadStorage() {
         const prefix = $('storage-filter')?.value || '';
         const data = await api('/api/v1/storage' + (prefix ? '?prefix=' + encodeURIComponent(prefix) : ''));
@@ -695,11 +742,13 @@
         } catch (error) { $('upload-progress').textContent = ''; toast(error.message, true); }
       });
       $('storage-reload').addEventListener('click', () => loadStorage().catch((error) => toast(error.message, true)));
+      $('backups-reload').addEventListener('click', () => loadBackups().catch((error) => toast(error.message, true)));
       $('logs-reload').addEventListener('click', () => loadLogs().catch((error) => toast(error.message, true)));
       $('backup').addEventListener('click', async () => {
         try {
-          const result = await api('/api/v1/storage/backup', { method: 'POST', body: {} });
-          toast(`Backup written to ${result.destination}.`);
+          const result = await api('/api/v1/backups', { method: 'POST', body: {} });
+          toast(`Full backup written to ${result.destination} (${result.manifest.files.length} files).`);
+          await loadBackups();
         } catch (error) { toast(error.message, true); }
       });
 
