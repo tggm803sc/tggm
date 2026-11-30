@@ -33,7 +33,11 @@ defect register.
       leg walked through `findPath`, with the authored loop as the fallback. Measured
       headlessly through `createTraffic()` over the real graph: 14 pedestrians / 10
       beats, all `routeSource: 'graph'`, bodies within 1.03 m of their polyline (the
-      separation push), `navGraph: null` reports `'authored'`. Also cut the collinear
+      separation push), `navGraph: null` reports `'authored'`. Full-cycle check: 300 s
+      at 60 Hz at hours 12, 16 and 21 covers every one of the 10 beats on a walking
+      schedule — 0.00 s stalled while walking, 1.46–7.52 laps each, 0 backwards
+      steps; the only still figures are inside authored `work`/`idle` windows.
+      Also cut the collinear
       road guard: measured with and without it, the graph is identical (353 nodes /
       533 edges / 9,303.4 m, road 148), because the avenue lanes meet at T-junctions
       rather than lying over one another.

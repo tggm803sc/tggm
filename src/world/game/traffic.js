@@ -102,13 +102,10 @@ export function createTraffic({
   const avatarPool = CHARACTERS.filter((character) => character.id !== 'maya-osei' && character.id !== 'zara-kade');
   routes.forEach((route, routeIndex) => {
     // The crowd walks the navigation graph where it can answer and the authored
-    // loop where it cannot — the same contract the venue walkers follow.
-    const walkRoute = pedestrianWalkRoute({ route, graph: navGraph }) || {
-      id: route.id,
-      source: 'authored',
-      points: route.points,
-      length: 0,
-    };
+    // loop where it cannot — the same contract the venue walkers follow. A beat
+    // with no points has nothing to walk and is skipped.
+    const walkRoute = pedestrianWalkRoute({ route, graph: navGraph });
+    if (!walkRoute) return;
     const walked = { ...route, points: walkRoute.points };
     const count = Math.max(1, Math.round((route.count || 1) * Math.max(0.5, density)));
     for (let i = 0; i < count; i += 1) {

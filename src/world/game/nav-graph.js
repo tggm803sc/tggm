@@ -397,11 +397,8 @@ export function graphBeatRoute(graph, { id, points = [] } = {}) {
   // The loop closes implicitly, so a return to the start node is dropped rather
   // than listed as a zero-length final step.
   const first = walked[0];
-  while (walked.length > 1) {
-    const last = walked[walked.length - 1];
-    if (last.x === first.x && last.z === first.z) walked.pop();
-    else break;
-  }
+  const last = walked[walked.length - 1];
+  if (walked.length > 1 && last.x === first.x && last.z === first.z) walked.pop();
   if (walked.length < 3) return null;
   let length = 0;
   for (let i = 0; i < walked.length; i += 1) {
@@ -410,7 +407,7 @@ export function graphBeatRoute(graph, { id, points = [] } = {}) {
     length += Math.hypot(b.x - a.x, b.z - a.z);
   }
   if (length < 1) return null;
-  return { id: `${id}:graph`, source: 'graph', points: walked, length: Math.round(length * 100) / 100 };
+  return { id, source: 'graph', points: walked, length: Math.round(length * 100) / 100 };
 }
 
 /** Nearest node to a point, optionally restricted to nodes that touch a layer. */
