@@ -99,7 +99,7 @@ async function main() {
   const badJointRelease = await request('POST', '/v1/flow/coordination/release-joint-lock', {
     resource: 'tgg-world:joint-provider-contract',
     agent_id: 'joint-contract-agent',
-    fence_token: 'correct-l2-token-but-wrong-l1-token',
+    fence_token: joint.data.locks.tgg_flow_project_lock.fence_token,
     l1_fence_token: 'wrong-l1-token',
   });
   assert(badJointRelease.status === 409 && badJointRelease.data.error === 'l1_fencing_token_required_or_mismatch',
@@ -109,7 +109,7 @@ async function main() {
   const goodJointRelease = await request('POST', '/v1/flow/coordination/release-joint-lock', {
     resource: 'tgg-world:joint-provider-contract',
     agent_id: 'joint-contract-agent',
-    fence_token: joint.data.locks.tgg_flow_project_lock.lock_id,
+    fence_token: joint.data.locks.tgg_flow_project_lock.fence_token,
     l1_fence_token: joint.data.locks.external_mutex.fence_token,
   });
   assert(goodJointRelease.status === 200 && goodJointRelease.data.ok === true,
