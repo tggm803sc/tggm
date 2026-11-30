@@ -363,12 +363,13 @@ export async function createTggServer({
     logs.add(level, message, data);
   };
 
-  // A previous process may have crashed mid-deploy, mid-rollback or mid-backup.
-  // Both recoveries skip themselves when a live process holds the data lock.
+  // A previous process may have crashed mid-deploy, mid-rollback, mid-retention
+  // cleanup or mid-backup. Both recoveries skip themselves when a live process
+  // holds the data lock.
   try {
     const deployRecovery = await deploy.recover({ waitMs: 0 });
     const backupRecovery = await recoverBackups({ dataDir, waitMs: 0 });
-    const operations = [...(deployRecovery.deploy || []), ...(deployRecovery.rollback || [])];
+    const operations = [...(deployRecovery.deploy || []), ...(deployRecovery.rollback || []), ...(deployRecovery.retention || [])];
     if (operations.length) record('warn', 'recovered interrupted operation', { operations });
     const backups = [...backupRecovery.completed, ...backupRecovery.discarded];
     if (backups.length) record('warn', 'recovered interrupted backup', { backups });

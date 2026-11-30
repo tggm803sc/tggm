@@ -1,5 +1,5 @@
 /**
- * Crash-recovery journals for deploy, rollback and backup.
+ * Crash-recovery journals for deploy, rollback, retention and backup.
  *
  * Each test writes the journal a killed operation would leave behind, then runs
  * the recovery path a fresh process uses and checks the on-disk result. The
@@ -177,6 +177,90 @@ test('a rollback whose deployment disappeared is discarded without moving curren
   assert.equal(fresh.getApp('recovery-app').current, 'v2');
 });
 
+test('an interrupted retention cleanup restores a snapshot the registry still owns', async () => {
+  const dataDir = await tempDir();
+  await makeApp(dataDir);
+  const appRoot = join(dataDir, 'apps', 'recovery-app');
+  const directory = join(appRoot, 'deployments', 'v1');
+  const trash = join(appRoot, 'trash', 'v1-interrupted');
+  await fs.mkdir(join(appRoot, 'trash'), { recursive: true });
+  await fs.rename(directory, trash);
+  const journalFile = join(appRoot, 'retention.json');
+  await fs.writeFile(journalFile, JSON.stringify({
+    version: 1,
+    appId: 'recovery-app',
+    createdAt: new Date().toISOString(),
+    status: 'staged',
+    retain: 1,
+    current: 'v2',
+    remove: [{ version: 'v1', directory, trash, bytes: 18 }],
+  }));
+
+  const fresh = await new DeploymentEngine({ dataDir }).init();
+  const report = await fresh.recover();
+  assert.deepEqual(report.retention.map((entry) => entry.action), ['restored']);
+  assert.equal(await fs.stat(join(directory, 'index.html')).then(() => true, () => false), true);
+  assert.equal(await fs.stat(trash).then(() => true, () => false), false);
+  assert.equal(await fs.stat(journalFile).then(() => true, () => false), false);
+  assert.ok(fresh.deployments('recovery-app').some((entry) => entry.version === 'v1'));
+});
+
+test('a committed retention cleanup finishes deleting its quarantine on the next recovery', async () => {
+  const dataDir = await tempDir();
+  const engine = await makeApp(dataDir);
+  const appRoot = join(dataDir, 'apps', 'recovery-app');
+  const app = engine.getApp('recovery-app');
+  app.deployments = app.deployments.filter((entry) => entry.version !== 'v1');
+  await engine.save();
+  const directory = join(appRoot, 'deployments', 'v1');
+  const trash = join(appRoot, 'trash', 'v1-interrupted');
+  await fs.mkdir(join(appRoot, 'trash'), { recursive: true });
+  await fs.rename(directory, trash);
+  const journalFile = join(appRoot, 'retention.json');
+  await fs.writeFile(journalFile, JSON.stringify({
+    version: 1,
+    appId: 'recovery-app',
+    createdAt: new Date().toISOString(),
+    status: 'staged',
+    retain: 1,
+    current: 'v2',
+    remove: [{ version: 'v1', directory, trash, bytes: 18 }],
+  }));
+
+  const fresh = await new DeploymentEngine({ dataDir }).init();
+  const report = await fresh.recover();
+  assert.deepEqual(report.retention.map((entry) => entry.action), ['completed']);
+  assert.equal(await fs.stat(trash).then(() => true, () => false), false);
+  assert.equal(await fs.stat(directory).then(() => true, () => false), false);
+  assert.equal(await fs.stat(journalFile).then(() => true, () => false), false);
+});
+
+test('a retention journal that escapes its app is reported and blocks another cleanup', async () => {
+  const dataDir = await tempDir();
+  await makeApp(dataDir);
+  const appRoot = join(dataDir, 'apps', 'recovery-app');
+  const outside = join(dataDir, 'outside');
+  await fs.mkdir(outside, { recursive: true });
+  await fs.writeFile(join(outside, 'index.html'), 'not a deployment');
+  const journalFile = join(appRoot, 'retention.json');
+  await fs.writeFile(journalFile, JSON.stringify({
+    version: 1,
+    appId: 'recovery-app',
+    createdAt: new Date().toISOString(),
+    status: 'staged',
+    retain: 1,
+    current: 'v2',
+    remove: [{ version: 'v1', directory: outside, trash: join(dataDir, 'outside-trash'), bytes: 24 }],
+  }));
+
+  const fresh = await new DeploymentEngine({ dataDir }).init();
+  const report = await fresh.recover();
+  assert.equal(report.retention[0].action, 'conflict');
+  assert.equal(await fs.stat(join(outside, 'index.html')).then(() => true, () => false), true);
+  assert.equal(await fs.stat(journalFile).then(() => true, () => false), true);
+  await assert.rejects(() => fresh.retention('recovery-app', { retain: 1, apply: true }), /manual recovery/);
+});
+
 test('recovery is skipped while a live process holds the data lock', async () => {
   const dataDir = await tempDir();
   await makeApp(dataDir);
@@ -255,19 +339,22 @@ test('a backup that crashed mid-copy leaves no partial directory or phantom back
   assert.deepEqual(await listBackups(root), []);
 });
 
-test('deploy and rollback journals are excluded from a backup', async () => {
+test('deploy, rollback and retention journals are excluded from a backup', async () => {
   const dataDir = await tempDir();
   await makeApp(dataDir);
   const appRoot = join(dataDir, 'apps', 'recovery-app');
   await fs.writeFile(join(appRoot, 'deploy.json'), JSON.stringify({ schema: 1, appId: 'recovery-app', deployment: 'v1' }));
   await fs.writeFile(join(appRoot, 'rollback.json'), JSON.stringify({ schema: 1, appId: 'recovery-app', deployment: 'v1' }));
+  await fs.writeFile(join(appRoot, 'retention.json'), JSON.stringify({ version: 1, appId: 'recovery-app', remove: [] }));
 
   const backup = await createFullBackup({ dataDir, retain: 10 });
   const paths = backup.manifest.files.map((file) => file.path);
   assert.equal(paths.some((path) => path.endsWith('/deploy.json')), false);
   assert.equal(paths.some((path) => path.endsWith('/rollback.json')), false);
+  assert.equal(paths.some((path) => path.endsWith('/retention.json')), false);
   assert.ok(backup.manifest.excluded.some((entry) => entry.includes('deploy.json')));
   assert.ok(backup.manifest.excluded.some((entry) => entry.includes('rollback.json')));
+  assert.ok(backup.manifest.excluded.some((entry) => entry.includes('retention.json')));
   assert.equal(backup.verification.ok, true);
 });
 

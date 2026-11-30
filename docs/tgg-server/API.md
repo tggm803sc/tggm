@@ -197,10 +197,12 @@ snapshots. Do not run a full backup concurrently with an applied cleanup.
 
 Retention is deliberately explicit; deployment and rollback never prune
 history automatically. Interrupted cleanup leaves a `retention.json` journal;
-the next applied retention restores a staged snapshot while the registry still
-references it, or finishes deleting one the registry no longer owns. Unregistered
-directories are reported as `orphanDirectories` and are never removed by this
-operation.
+the next start, the next mutation or the next applied retention finishes it: a
+staged snapshot the registry still references is restored, and one the registry
+no longer owns is deleted from its deployment and quarantine paths. A journal
+whose paths escape its app is reported as a conflict, keeps its journal and
+blocks further cleanup until an operator resolves it. Unregistered directories
+are reported as `orphanDirectories` and are never removed by this operation.
 
 ### `POST /api/v1/apps/<id>/deployments/<version>/protection` — admin
 
@@ -251,13 +253,15 @@ of a backup.
 
 ### Interrupted operations
 
-Deploy, rollback and full backup write a journal before changing state:
-`apps/<id>/deploy.json`, `apps/<id>/rollback.json` and
-`backups/.journal.json`. At startup and before any mutation the server finishes
-them, holding the same lock: a deploy whose snapshot was fully copied is
-registered and made current, an interrupted rollback is applied (or discarded
-when its snapshot is gone), and a backup whose copy completed is verified and
-pruned while a partial copy is removed. Journals are excluded from backups.
+Deploy, rollback, retention cleanup and full backup write a journal before
+changing state: `apps/<id>/deploy.json`, `apps/<id>/rollback.json`,
+`apps/<id>/retention.json` and `backups/.journal.json`. At startup and before
+any mutation the server finishes them, holding the same lock: a deploy whose
+snapshot was fully copied is registered and made current, an interrupted
+rollback is applied (or discarded when its snapshot is gone), a retention
+cleanup restores snapshots the registry still owns or finishes deleting the
+ones it does not, and a backup whose copy completed is verified and pruned
+while a partial copy is removed. Journals are excluded from backups.
 Recovery skips itself while a live process holds the lock, so a running
 operation is never mistaken for a crash. `GET /api/v1/status` reports the last
 recovery under `recovery`, and the server log records each action.

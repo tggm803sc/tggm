@@ -168,9 +168,9 @@ export class DeploymentEngine {
   }
 
   /**
-   * Finish interrupted deploy and rollback operations. Safe to call from a
-   * startup path and before every mutation; a live lock holder makes it skip
-   * rather than touch another process's work in progress.
+   * Finish interrupted deploy, rollback and retention operations. Safe to call
+   * from a startup path and before every mutation; a live lock holder makes it
+   * skip rather than touch another process's work in progress.
    */
   async recover({ waitMs = 0 } = {}) {
     try {
@@ -179,7 +179,7 @@ export class DeploymentEngine {
       return report;
     } catch (error) {
       if (error.code !== LOCK_BUSY) throw error;
-      const skipped = { deploy: [], rollback: [], skipped: error.message };
+      const skipped = { deploy: [], rollback: [], retention: [], skipped: error.message };
       this.recovery = skipped;
       return skipped;
     }
@@ -187,7 +187,7 @@ export class DeploymentEngine {
 
   async recoverLocked() {
     await this.refresh({ force: true });
-    const report = { deploy: [], rollback: [] };
+    const report = { deploy: [], rollback: [], retention: [] };
     const entries = await fs.readdir(this.appsDir, { withFileTypes: true }).catch((error) => {
       if (error.code === 'ENOENT') return [];
       throw error;
@@ -196,6 +196,7 @@ export class DeploymentEngine {
       if (!entry.isDirectory() || !APP_ID.test(entry.name)) continue;
       report.deploy.push(...await this.recoverDeploy(entry.name));
       report.rollback.push(...await this.recoverRollback(entry.name));
+      report.retention.push(...await this.recoverRetention(entry.name));
     }
     this.recovery = report;
     return report;
@@ -285,6 +286,31 @@ export class DeploymentEngine {
     await this.save();
     await fs.rm(file, { force: true });
     return [{ appId, operation: 'rollback', action: 'completed', deployment: journal.deployment }];
+  }
+
+  /**
+   * A retention journal is written before any snapshot is quarantined, so a
+   * crash leaves the cleanup half done. Recovery finishes it on the same
+   * ownership test a later retention run uses: snapshots the registry still
+   * references are moved back, and snapshots it no longer owns are deleted.
+   * Without a registry record there is no evidence of ownership, so the journal
+   * is left for an operator rather than deleting data on a guess.
+   */
+  async recoverRetention(appId) {
+    const file = join(this.appsDir, appId, RETENTION_JOURNAL);
+    if (!await fs.stat(file).catch(() => null)) return [];
+    const app = this.getApp(appId);
+    if (!app) return [{ appId, operation: 'retention', action: 'skipped', reason: 'app is not registered' }];
+    const result = await this.retentionRecovery(appId, app, { apply: true });
+    if (result.conflicts.length) {
+      return [{ appId, operation: 'retention', action: 'conflict', reason: result.conflicts }];
+    }
+    return [{
+      appId,
+      operation: 'retention',
+      action: result.restored ? 'restored' : 'completed',
+      cleaned: result.cleaned,
+    }];
   }
 
   async save() {
@@ -386,7 +412,6 @@ export class DeploymentEngine {
       // that no registry record points at.
       const journal = {
         schema: 1,
-        operation: 'deploy',
         appId,
         deployment: nextVersion,
         entry,
@@ -395,9 +420,6 @@ export class DeploymentEngine {
         manifest: appManifest || null,
         ...(Array.isArray(inventory) ? { inventory } : {}),
         staging,
-        target,
-        previous: app.current || null,
-        status: 'staged',
         createdAt: new Date().toISOString(),
       };
       await writeJsonAtomic(journalFile, journal);

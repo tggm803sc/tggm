@@ -79,10 +79,11 @@ async function loadToken(dir, { create = true } = {}) {
 async function openStores(dir) {
   const storage = await new LocalStorage({ dataDir: dir, quotaBytes: Number(process.env.TGG_QUOTA_BYTES) || 10 * 1024 ** 3 }).init();
   const deploy = await new DeploymentEngine({ dataDir: dir }).init();
-  // Finish a deploy or rollback a previous process left half done. Skipped when
-  // the server holds the data lock, because that operation is not interrupted.
+  // Finish a deploy, rollback or retention cleanup a previous process left
+  // half done. Skipped when the server holds the data lock, because that
+  // operation is not interrupted.
   const recovery = await deploy.recover({ waitMs: 0 }).catch((error) => ({ error: error.message }));
-  const actions = [...(recovery.deploy || []), ...(recovery.rollback || [])];
+  const actions = [...(recovery.deploy || []), ...(recovery.rollback || []), ...(recovery.retention || [])];
   if (actions.length) {
     console.log(`Recovered interrupted operation: ${actions.map((entry) => `${entry.operation} ${entry.appId} ${entry.action}`).join(', ')}`);
   }
@@ -371,6 +372,8 @@ async function main() {
     const locks = await deploy.lockStatus();
     const held = locks.locks.map((entry) => `${entry.operation} (pid ${entry.pid}, ${entry.live ? 'held' : 'stale'})`);
     console.log(`Lock: ${held.join(', ') || 'free'}`);
+    const stuck = (deploy.recovery?.retention || []).filter((entry) => entry.action === 'conflict' || entry.action === 'skipped');
+    if (stuck.length) console.log(`Retention needs attention: ${stuck.map((entry) => `${entry.appId} (${entry.action})`).join(', ')}`);
     return;
   }
 

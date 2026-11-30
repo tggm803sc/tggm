@@ -270,11 +270,13 @@ exercised in this pass.
   `TGG_LOCK_BUSY` after `TGG_LOCK_WAIT_MS` (default 30 s). Only a provably dead
   owner (same host, missing pid) is recovered automatically; a lock recorded on
   another host must be removed by an operator who verified that host.
-- Deploy, rollback and full backup write a journal before changing state
-  (`apps/<id>/deploy.json`, `apps/<id>/rollback.json`,
-  `backups/.journal.json`). The server finishes them at start and before any
-  mutation: a fully copied deployment is registered, an interrupted rollback is
-  applied (or discarded if its snapshot is gone), and a completed backup is
+- Deploy, rollback, retention cleanup and full backup write a journal before
+  changing state (`apps/<id>/deploy.json`, `apps/<id>/rollback.json`,
+  `apps/<id>/retention.json`, `backups/.journal.json`). The server finishes
+  them at start and before any mutation: a fully copied deployment is
+  registered, an interrupted rollback is applied (or discarded if its snapshot
+  is gone), an interrupted cleanup restores snapshots the registry still owns or
+  finishes deleting the ones it no longer does, and a completed backup is
   verified and pruned while a partial copy is removed. Journals are never
   included in a backup.
 - The strict two-origin profile is implemented and tested with separate Host
