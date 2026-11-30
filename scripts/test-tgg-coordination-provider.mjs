@@ -5,6 +5,7 @@ import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { LeaseStore } from '../tgg-coordination/lease-store.mjs';
+import { TggCoordinationClient } from '../tgg-coordination/client.mjs';
 
 const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'tgg-coordination-'));
 const file = path.join(dir, 'state.json');
@@ -61,11 +62,15 @@ try {
   assert.equal(ready, true, 'provider HTTP server must start');
   assert.equal((await fetch(base + '/v1/leases')).status, 401, 'provider must reject unauthenticated requests');
   const headers = { authorization: 'Bearer ' + secret, 'content-type': 'application/json' };
-  const httpRace = await Promise.all(Array.from({ length: 20 }, (_, i) => fetch(base + '/v1/leases/acquire', {
-    method: 'POST', headers, body: JSON.stringify({ resource: 'remote:shared', owner: 'remote-' + i, ttl_ms: 5000 }),
-  }).then(async response => ({ status: response.status, body: await response.json() }))));
-  assert.equal(httpRace.filter(x => x.body.ok).length, 1, 'HTTP clients must serialize through the authority');
-  assert.equal(httpRace.filter(x => x.status === 409).length, 19);
+  const client = new TggCoordinationClient({ baseUrl: base, token: secret });
+  assert.equal((await client.capabilities()).ok, true);
+  const httpRace = await Promise.all(Array.from({ length: 20 }, (_, i) => client.acquire({ resource: 'remote:shared', owner: 'remote-' + i, ttl_ms: 5000 })));
+  assert.equal(httpRace.filter(x => x.ok).length, 1, 'HTTP clients must serialize through the authority');
+  assert.equal(httpRace.filter(x => x.http_status === 409).length, 19);
+  const httpWinner = httpRace.find(x => x.ok).lease;
+  assert.equal((await client.status('remote:shared')).lease.lease_id, httpWinner.lease_id);
+  assert.equal((await client.renew({ resource: httpWinner.resource, owner: httpWinner.owner, lease_id: httpWinner.lease_id, fencing_token: httpWinner.fencing_token, ttl_ms: 6000 })).ok, true);
+  assert.equal((await client.release({ resource: httpWinner.resource, owner: httpWinner.owner, lease_id: httpWinner.lease_id, fencing_token: httpWinner.fencing_token })).ok, true);
   console.log('TGG Coordination provider passed: concurrent lease exclusion, authenticated HTTP, ownership, fencing, renew/release, persistence, idempotency.');
 } finally {
   if (child && child.exitCode === null) { child.kill('SIGTERM'); await new Promise(resolve => child.once('exit', resolve)); }
