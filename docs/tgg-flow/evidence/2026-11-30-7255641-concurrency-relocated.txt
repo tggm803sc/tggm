@@ -1,0 +1,42 @@
+# Kilo Phase 4.8 concurrency harness — absolute paths relocated
+
+commit: 72556411741adcf30a590843cbbbae93aef3428f
+relocated only: STORE_ROOT -> /tmp/k48-conc3, import path -> <tree>/tgg-flow/workflow-store.mjs
+no assertion changed
+exit: 0
+
+========== PHASE 4.8: CONCURRENCY TEST HARNESS (F15) ==========
+TGG FLOW server healthy on port 10062
+
+--- IT-01: Competing lock acquisition (two processes) ---
+  ok: IT-01: Exactly one process acquired the lock
+  ok: IT-01: At least one process acquired the lock
+
+--- IT-02: Empty lock file recovery ---
+  ok: IT-02: Empty lock file acquired without infinite loop
+
+--- IT-03: Concurrent duplicate task creation ---
+  ok: IT-03: Execution created for duplicate test
+  ok: IT-03: Both processes created task responses
+  ok: IT-03: Exactly one task created for duplicate key
+  ok: IT-03: Both processes see the same task id
+
+--- IT-04: Competing agents ---
+  ok: IT-04: Agent A acquired lock
+  ok: IT-04: Agent B blocked by held lock
+  ok: IT-04: Agent B can acquire after release
+
+--- IT-05: Joint lock acquisition and release ---
+  ok: IT-05: Joint lock refused when L1 unverifiable (honest)
+
+--- IT-06: Worker termination and task recovery ---
+  ok: IT-06: Task created for recovery test
+  ok: IT-06: Task is running after simulated worker claim
+  ok: IT-06: Task recovered to pending after worker termination (persisted state)
+
+--- IT-07: Honest execution states ---
+  ok: IT-07: Execute endpoint responds
+  ok: IT-07: auto_executed=true only when tasks actually completed
+  ok: IT-07: Honest state returned (not just auto_executed)
+
+========== RESULTS: 17 passed, 0 failed ==========
