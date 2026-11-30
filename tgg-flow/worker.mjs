@@ -128,9 +128,6 @@ async function processPendingTasks() {
 async function processStuckTasks() {
   const cutoff = new Date(Date.now() - STUCK_TASK_MS).toISOString();
   const tasks = await store.listTasks({ status: 'running', limit: 100 });
-  const onlineAgentIds = new Set(
-    (await store.listAgents({ status: 'online' })).map((a) => a.id)
-  );
 
   for (const task of tasks) {
     try {
@@ -138,9 +135,14 @@ async function processStuckTasks() {
       if (claimedAt >= cutoff) continue;
 
       const agentId = task.assigned_agent;
-      const agentOnline = agentId ? onlineAgentIds.has(agentId) : false;
+      // F13: "online" is not proof of life. Agents can remain marked online
+      // after their heartbeat stops; use the same heartbeat-aware liveness
+      // check as lock/lease recovery and fail closed for unknown holders.
+      const liveness = agentId
+        ? await store.verifyHolderLiveness(agentId)
+        : { status: 'dead', reason: 'no_assigned_agent' };
 
-      if (!agentOnline) {
+      if (liveness.status === 'dead') {
         await store.updateTask(task.id, {
           status: 'pending',
           assigned_agent: null,
