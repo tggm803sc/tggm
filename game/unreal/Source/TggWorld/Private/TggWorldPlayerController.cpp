@@ -1,6 +1,7 @@
 #include "TggWorldPlayerController.h"
 
 #include "TggPlayerCreationWidget.h"
+#include "TggWorldPlayerCharacter.h"
 #include "Blueprint/UserWidget.h"
 
 void ATggWorldPlayerController::BeginPlay()
@@ -21,6 +22,10 @@ void ATggWorldPlayerController::BeginPlay()
 
 void ATggWorldPlayerController::OnPlayerProfileCommitted()
 {
+    if (ATggWorldPlayerCharacter* Player = Cast<ATggWorldPlayerCharacter>(GetPawn()))
+    {
+        Player->RefreshPlayerProfile();
+    }
     if (PlayerCreationWidget)
     {
         PlayerCreationWidget->RemoveFromParent();
