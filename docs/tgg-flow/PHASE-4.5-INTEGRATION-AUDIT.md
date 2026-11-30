@@ -345,3 +345,44 @@ rounds stay meaningful.
 Core 6/11 with 12 extended checks passing mostly is still a **NO-GO** for Phase 5:
 the five core failures are the bypass itself (F10–F13), and a green contention
 primitive does not demonstrate coordinated execution.
+
+### Probe revision 3 — redundancy cut, TTL and fencing cases
+
+Removed as redundant: the reverse-order "probe released its L2 lock" self-check
+(the final leak check covers it) and the "control run produced a plan" check (its
+`task_count` is already a condition of core check 9, and now appears in that
+check's detail). Core checks 2 and 3 were made distinct — process-level liveness
+versus store-level liveness — instead of asserting the same fact twice. The eleven
+core names are unchanged.
+
+Added, with a separate process per role:
+
+- **Live-holder TTL expiry.** A child holds an L2 lease with a 1.2 s TTL and stays
+  alive; a second child requests the same resource after the stored `expires_at`.
+  Result: the challenger got `200` and the lock was reassigned while the original
+  holder's process was alive (`holderAlive: true`). F4 reproduced across
+  processes: the lease is a timer, not ownership.
+- **Stale writer after fencing.** With another process owning the resource, the
+  displaced holder PATCHed a task and attempted a release. The release was refused
+  (`409 lock_not_owner`, new owner intact), but the task mutation was **accepted**
+  (`200`) and the stored task became `completed`.
+
+**F17 (High) — protected task mutations are not fenced.** `PATCH
+/v1/flow/tasks/:id` succeeds for an agent that holds no project lock and whose
+`lock_id` is stale, so a writer fenced by a newer holder can still commit state.
+`lock_id` is stored on the lock but never verified on writes; release is the only
+path that checks ownership.
+
+**F16 root cause, now observed.** Under two-process contention one acquire
+returned `500` with `ENOENT ... journal/txn-<id>.json`. `WorkflowStore.init()`
+runs `journal.recover()` on **every** store call, with no once-only guard, so one
+request's recovery moves or removes another request's in-flight transaction file.
+It fired in 1 of 3 twelve-round runs (and once earlier), matching the
+intermittency. Recovery should run once per process, or under the journal's own
+lock, and must ignore live transactions.
+
+Results at `6d91bd8`, three runs: core **6/11 every time**; extended **11/15** when
+the journal race did not fire, **8/15** when it did (that run loses
+exactly-one-winner, loser identity and no-server-error). The variance is the
+defect, not harness noise: rounds are barrier-synchronised and the only concurrent
+actors are the two agents.
