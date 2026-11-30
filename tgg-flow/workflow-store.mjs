@@ -304,9 +304,22 @@ class FlowStore {
         throw error;
       }
       if (!idem.created) {
-        try { await fs.rm(path.join(TASKS, id + '.json')); } catch {}
-        const existing = idem.record?.task_id ? await this.getTask(idem.record.task_id) : null;
-        if (!existing) throw new Error('idempotency_task_missing');
+        const existingId = idem.record?.task_id || null;
+        let existing = existingId ? await this.getTask(existingId) : null;
+        // A competing creator can publish the idempotency record immediately
+        // after its durable task write. Retry briefly before treating a missing
+        // target as corruption; never delete our file until the winner is found.
+        for (let attempt = 0; !existing && existingId && attempt < 20; attempt++) {
+          await new Promise((resolve) => setTimeout(resolve, 10));
+          existing = await this.getTask(existingId);
+        }
+        if (!existing) {
+          if (existingId === id) return task;
+          throw new Error('idempotency_task_missing');
+        }
+        if (existingId !== id) {
+          try { await fs.rm(path.join(TASKS, id + '.json')); } catch {}
+        }
         return { ...existing, _idem_duplicate: true };
       }
     }
