@@ -148,6 +148,8 @@ try {
   assert(workerExit.code === 0, 'worker recovery cycle completes');
   const recovered = await store.getTask(staleTask.id);
   assert(recovered.status === 'pending' && recovered.assigned_agent === null, 'F13: stale heartbeat recovers task even when agent status says online');
+  const staleAssignments = await store.listTasks({ assigned_agent: staleAgent, limit: 100 });
+  assert(staleAssignments.length === 0, 'F13: worker never dispatches new work to an online-but-stale agent');
 
   console.log('TGG FLOW hardening regressions passed.');
 } finally {
