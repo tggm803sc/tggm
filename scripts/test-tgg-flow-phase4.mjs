@@ -133,11 +133,22 @@ async function main() {
   assert(rel1.ok === true && rel1.data.ok === true, 'Release lock by owner');
 
   // 1f. Release lock by non-owner fails
+  // Re-acquire first so the lock exists, then attempt non-owner release.
+  await req('/v1/flow/locks/acquire', {
+    method: 'POST',
+    body: { resource: 'tgg-world:world-1', agent_id: 'kilo-agent-1', reason: 're-acquire before non-owner release test' }
+  });
   const rel2 = await req('/v1/flow/locks/release', {
     method: 'POST',
     body: { resource: 'tgg-world:world-1', agent_id: 'freebuff-agent-1' }
   });
-  assert(rel2.ok === true && rel2.data.ok === false && rel2.data.error === 'lock_not_owner', 'Release by non-owner rejected');
+  // Server returns HTTP 409 with { ok: false, error: 'lock_not_owner' }
+  assert(rel2.status === 409 && rel2.data.ok === false && rel2.data.error === 'lock_not_owner', 'Release by non-owner rejected');
+  // Clean up: release by owner
+  await req('/v1/flow/locks/release', {
+    method: 'POST',
+    body: { resource: 'tgg-world:world-1', agent_id: 'kilo-agent-1' }
+  });
 
   // 1g. After release, another agent can acquire
   const lock3 = await req('/v1/flow/locks/acquire', {
@@ -151,8 +162,11 @@ async function main() {
    * ======================================================================== */
 
   // Register agents first (needed for task dispatch)
-  await req('/v1/flow/agents', { method: 'POST', body: { name: 'Kilo Code', agent_type: 'kilo', capabilities: ['coding', 'review'], project_id: 'tgg-world' } });
-  await req('/v1/flow/agents', { method: 'POST', body: { name: 'FreeBuff', agent_type: 'freebuff', capabilities: ['build', 'compile'], project_id: 'tgg-world' } });
+  const agentKilo = await req('/v1/flow/agents', { method: 'POST', body: { name: 'Kilo Code', agent_type: 'kilo', capabilities: ['coding', 'review'], project_id: 'tgg-world' } });
+  const agentFreeBuff = await req('/v1/flow/agents', { method: 'POST', body: { name: 'FreeBuff', agent_type: 'freebuff', capabilities: ['build', 'compile'], project_id: 'tgg-world' } });
+  assert(agentKilo.ok === true && agentFreeBuff.ok === true, 'Register Kilo and FreeBuff agents');
+  const kiloAgentId = agentKilo.data.agent.id;
+  const freebuffAgentId = agentFreeBuff.data.agent.id;
 
   // Create execution
   const exec = await req('/v1/flow/executions', {
@@ -308,33 +322,33 @@ async function main() {
   // 6a. Grant permission
   const permGrant = await req('/v1/flow/permissions/grant', {
     method: 'POST',
-    body: { agent_id: 'kilo-agent-1', resource: 'tgg-world:world-1', action: 'execute', effect: 'allow', project_id: 'tgg-world' }
+    body: { agent_id: kiloAgentId, resource: 'tgg-world:world-1', action: 'execute', effect: 'allow', project_id: 'tgg-world' }
   });
   assert(permGrant.ok === true && permGrant.data.ok === true, 'Grant agent permission');
 
   // 6b. Check permission -> allowed
   const permCheckAllow = await req('/v1/flow/permissions/check', {
     method: 'POST',
-    body: { agent_id: 'kilo-agent-1', resource: 'tgg-world:world-1', action: 'execute' }
+    body: { agent_id: kiloAgentId, resource: 'tgg-world:world-1', action: 'execute' }
   });
   assert(permCheckAllow.ok === true && permCheckAllow.data.allowed === true, 'Check permission: allowed');
 
   // 6c. Deny permission
   const permDeny = await req('/v1/flow/permissions/grant', {
     method: 'POST',
-    body: { agent_id: 'freebuff-agent-1', resource: 'tgg-world:world-1', action: 'execute', effect: 'deny', project_id: 'tgg-world' }
+    body: { agent_id: freebuffAgentId, resource: 'tgg-world:world-1', action: 'execute', effect: 'deny', project_id: 'tgg-world' }
   });
   assert(permDeny.ok === true && permDeny.data.ok === true, 'Grant deny permission');
 
   // 6d. Check permission -> denied
   const permCheckDeny = await req('/v1/flow/permissions/check', {
     method: 'POST',
-    body: { agent_id: 'freebuff-agent-1', resource: 'tgg-world:world-1', action: 'execute' }
+    body: { agent_id: freebuffAgentId, resource: 'tgg-world:world-1', action: 'execute' }
   });
   assert(permCheckDeny.ok === true && permCheckDeny.data.allowed === false, 'Check permission: denied');
 
   // 6e. List permissions
-  const permList = await req('/v1/flow/permissions?agent_id=kilo-agent-1');
+  const permList = await req('/v1/flow/permissions?agent_id=' + encodeURIComponent(kiloAgentId));
   assert(permList.ok === true && Array.isArray(permList.data.permissions), 'List permissions');
 
   // 6f. Revoke permission
