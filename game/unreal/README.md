@@ -21,17 +21,20 @@ source is linked as a project module rather than copied or forked.
 
 ## What is not yet present
 
-- No authored map, player mesh, vehicle mesh, animation, audio, or UMG asset
+- No authored .umap, final player mesh, vehicle mesh, animation, audio, or UMG asset
   files are claimed by this scaffold.
-- The default map is Unreal's engine entry map until Harbor Row is authored.
+- The game mode currently spawns a code-generated Harbor Row graybox (roads,
+  warehouse masses, HQ, Studio 808 and The Vault landmark volumes) and a basic
+  third-person capsule/cylinder/sphere placeholder player with camera and keyboard/gamepad movement.
+- This is a blockout, not the final GTA-style world art, vehicle gameplay, avatar customization or story mission.
 - The module sources remain UNCOMPILED until an Unreal 5.4 build runner is
   available. The static CI check validates project structure only; it is not a
   substitute for UnrealBuildTool or Android packaging.
 
 ## Next Unreal content milestone
 
-1. Create the Harbor Row blockout map and player spawn.
-2. Add the TGG player character, camera, movement and avatar customization.
+1. Compile this source on a real Unreal 5.4 runner and fix any UBT/compiler issues.
+2. Replace the runtime graybox with a saved Harbor Row map and optimized modular assets.
 3. Add the coupe vehicle and the HQ to Studio 808 mission handoff.
-4. Build the title / Create Player UMG flow and connect the career profile.
+4. Replace the placeholder player with the TGG avatar and connect Create Player career data.
 5. Package a development build for Android and Windows after the engine compile gate passes.
