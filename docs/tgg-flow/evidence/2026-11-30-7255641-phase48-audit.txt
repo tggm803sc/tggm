@@ -1,0 +1,171 @@
+# Phase 4.8 evidence — 7255641 (bc181c8 ancestor)
+
+branch: kilo/tgg-flow-phase4-autonomous-coordination
+commit: 72556411741adcf30a590843cbbbae93aef3428f
+recorded: 2026-11-30T18:53:08Z
+host: Linux 7.0.0-38-generic x86_64, node v24.22.1, uid 129530325
+
+## 1. Kilo Phase 4 regression suite
+
+exit: 0
+[tgg-flow-phase4] TGG FLOW healthy on port 10060
+[tgg-flow-phase4] ok: Acquire project lock (kilo on tgg-world:world-1)
+[tgg-flow-phase4] ok: Lock resource matches
+[tgg-flow-phase4] ok: Re-acquire same agent lock (renewal)
+[tgg-flow-phase4] ok: Conflict detected: different agent blocked
+[tgg-flow-phase4] ok: List locks shows held lock
+[tgg-flow-phase4] ok: Release lock by owner
+[tgg-flow-phase4] ok: Release by non-owner rejected
+[tgg-flow-phase4] ok: Acquire lock after release
+[tgg-flow-phase4] ok: Register Kilo and FreeBuff agents
+[tgg-flow-phase4] ok: Create execution for dependency test
+[tgg-flow-phase4] ok: Create task A (no deps)
+[tgg-flow-phase4] ok: Create task B
+[tgg-flow-phase4] ok: Add task dependency B -> A
+[tgg-flow-phase4] ok: Dependency check: B not satisfied (A pending)
+[tgg-flow-phase4] ok: Dependency check: one blocking dep
+[tgg-flow-phase4] ok: Dependency check: B satisfied after A completes
+[tgg-flow-phase4] ok: Get dependency graph
+[tgg-flow-phase4] ok: Graph shows B depends on A
+[tgg-flow-phase4] ok: Idempotency: unseen key returns seen=false
+[tgg-flow-phase4] ok: Idempotency: record key
+[tgg-flow-phase4] ok: Idempotency: same key returns seen=true
+[tgg-flow-phase4] ok: Idempotency: complete key
+[tgg-flow-phase4] ok: Acquire agent lease
+[tgg-flow-phase4] ok: Lease conflict: different agent blocked
+[tgg-flow-phase4] ok: Renew agent lease
+[tgg-flow-phase4] ok: Release agent lease
+[tgg-flow-phase4] ok: List expired leases returns array
+[tgg-flow-phase4] ok: Enqueue DLQ item
+[tgg-flow-phase4] ok: List DLQ shows item
+[tgg-flow-phase4] ok: Replay DLQ item
+[tgg-flow-phase4] ok: Resolve DLQ item
+[tgg-flow-phase4] ok: Grant agent permission
+[tgg-flow-phase4] ok: Check permission: allowed
+[tgg-flow-phase4] ok: Grant deny permission
+[tgg-flow-phase4] ok: Check permission: denied
+[tgg-flow-phase4] ok: List permissions
+[tgg-flow-phase4] ok: Revoke permission
+[tgg-flow-phase4] ok: Create task C for worker dispatch
+[tgg-flow-phase4] ok: Worker dispatched pending task (status=running)
+[tgg-flow-phase4] 
+Phase 4 regression tests complete. Passes: 39, Failures: 0
+
+## 2. Kilo Phase 4.8 concurrency harness — as published
+
+exit: 1
+========== PHASE 4.8: CONCURRENCY TEST HARNESS (F15) ==========
+Error: EACCES: permission denied, mkdir '/data'
+    at async Object.mkdir (node:internal/fs/promises:1571:10)
+    at async main (file:///workspace/chats/7b6f3350b192c26765c6c45c/artifacts/kilo48full/scripts/test-tgg-flow-phase48-concurrency.mjs:161:3) {
+  errno: -13,
+  code: 'EACCES',
+  syscall: 'mkdir',
+  path: '/data'
+}
+
+## 3. Kilo Phase 4.8 concurrency harness — STORE_ROOT relocated to /tmp (no assertion changed)
+
+exit: 1
+========== PHASE 4.8: CONCURRENCY TEST HARNESS (F15) ==========
+TGG FLOW server healthy on port 10062
+
+--- IT-01: Competing lock acquisition (two processes) ---
+  FAIL: IT-01: Exactly one process acquired the lock
+  FAIL: IT-01: At least one process acquired the lock
+
+--- IT-02: Empty lock file recovery ---
+  ok: IT-02: Empty lock file acquired without infinite loop
+
+--- IT-03: Concurrent duplicate task creation ---
+  ok: IT-03: Execution created for duplicate test
+  FAIL: IT-03: Both processes created task responses
+
+--- IT-04: Competing agents ---
+  ok: IT-04: Agent A acquired lock
+  ok: IT-04: Agent B blocked by held lock
+  ok: IT-04: Agent B can acquire after release
+
+--- IT-05: Joint lock acquisition and release ---
+  ok: IT-05: Joint lock refused when L1 unverifiable (honest)
+
+--- IT-06: Worker termination and task recovery ---
+  ok: IT-06: Task created for recovery test
+  ok: IT-06: Task is running after simulated worker claim
+  ok: IT-06: Task recovered to pending after worker termination (persisted state)
+
+--- IT-07: Honest execution states ---
+  ok: IT-07: Execute endpoint responds
+  ok: IT-07: auto_executed=true only when tasks actually completed
+  ok: IT-07: Honest state returned (not just auto_executed)
+
+========== RESULTS: 12 passed, 3 failed ==========
+
+## 4. Independent F1-F16 verifier at 7255641
+
+exit: 1
+PASS  store starts — {"log":"{\"ok\":true,\"service\":\"tgg-flow\",\"port\":10150,\"host\":\"0.0.0.0\"}\n"}
+PASS  F1: task creation writes a committed journal transaction — {"taskId":"tgg-flow-task-1796064691047-cebd1796f9","txn":{"file":"txn-1796064691049-43713bef73.json","status":"committed","completed_at":"2026-11-30T18:51:31.054Z"},"archiveFiles":1}
+PASS  F1: the journaled task survives a SIGKILL restart — {"restarted":true,"status":200}
+PASS  F2: a zero-byte lock file is recovered without hanging — {"status":200,"elapsedMs":21,"stored":{"locked_by":"agent-a","expired":false}}
+PASS  F2: a corrupt lock file is recovered without crashing the store — {"status":200,"stored":{"locked_by":"agent-a"}}
+PASS  F3: a corrupt journal is quarantined, not fatal — {"restarted":true,"status":200,"quarantined":["txn-corrupt-probe.json"],"stillActive":[]}
+PASS  F4: an online holder keeps its expired lock — {"expired":true,"holderStatus":"online","challengerStatus":409,"challengerError":"lock_held","stolen":false}
+FAIL  F4: an expired lock from an offline holder is recoverable — {"holderStatus":"offline","challengerStatus":409,"challengerError":"lock_held","locks":[{"id":"tgg-flow-lock-1796064693049-a1869650d3","owner":"TGG","service":"tgg-flow","resource":"tgg-world:f4-dead","locked_by":"agent-a","fence_token":"tok-dead","locked_at":"2026-11-30T18:51:33.049Z","expires_at":"2026-11-30T18:51:34.049Z","reason":null,"project_id":null,"task_id":null,"updated_at":"2026-11-30T18:51:33.049Z","expired":true}]}
+PASS  F4: a former holder cannot release the new owner's lock — {"status":409,"error":"lock_not_owner","holder":"agent-b"}
+PASS  F4: release requires a matching fence token — {"wrongStatus":409,"wrongError":"fence_token_mismatch","rightStatus":200}
+FAIL  F4: a stale writer cannot mutate a task after being fenced — {"stealStatus":200,"writeStatus":200,"storedStatus":"completed"}
+PASS  F5: status.dlq_pending matches the stored queued count — {"queuedBefore":2,"queuedAfter":1,"statusBefore":2,"statusAfter":1,"replayed":1}
+PASS  F6: lease listing includes active and expired leases correctly — {"expiredInAll":true,"activeInAll":false,"expiredInActiveOnly":false,"activeInActiveOnly":true,"expiredInExpiredList":true,"activeInExpiredList":false}
+FAIL  F7: 12 concurrent duplicates produce exactly one task — {"distinctIds":6,"storedTasks":7,"statuses":[201,201,201,201,201,201,201,201,500,500,201,201]}
+PASS  F8: an unregistered agent cannot mutate a protected task — {"status":403,"error":"permission_denied"}
+FAIL  F8: a registered agent without a grant cannot mutate another agent's task — {"status":200}
+PASS  F8: an explicit deny blocks a registered agent — {"status":403,"error":"permission_denied"}
+PASS  F8: an explicit deny blocks task creation — {"status":403,"error":"permission_denied"}
+PASS  F10: joint acquire refuses while a live process holds L1 — {"l1Pid":17292,"l1Live":true,"status":409,"external_mutex":null,"l1Output":"READY {\"pid\":17292}\n","l1ErrorHead":"","l1ErrorTail":""}
+FAIL  F11: joint release neither claims nor removes L1 — {"l2Acquired":200,"status":409,"external_mutex":{"status":"unverifiable"},"l1Live":true}
+FAIL  F12: execute refuses while another agent holds the project lock — {"lock":200,"status":409,"error":"joint_lock_failed","createdExecutions":1}
+FAIL  F12: execute does not claim work it did not complete — {"controlRan":false,"controlStatus":0,"auto_executed":null,"executionId":null,"completedInStore":0,"status":null}
+FAIL  F13: a stale claimed task is actually returned to pending — {"reported":{"lock_acquired":true,"task_created":true,"task_id":"tgg-flow-task-1796064706912-b0f43e6b6f","task_recovered":false,"recovery_reason":"agent_disconnected"},"stored":{"status":"running","assigned":"test-recovery-agent"}}
+FAIL  F14: joint/execute evidence is not stored in the transaction journal — {"evidenceRequest":409,"journalFiles":["auto-execute-ctl12.json"],"archiveFiles":["txn-1796064691049-43713bef73.json","txn-1796064691443-61fa9eb763.json","txn-1796064691463-3de1d560df.json","txn-1796064691760-5f22c0645c.json","txn-1796064693052-8ec449cdb4.json","txn-1796064694344-032c2855e3.json","txn-1796064694373-16882197d8.json","txn-1796064694395-d81cee8fc5.json","txn-1796064694415-7d7ebd4e98.json","txn-1796064694437-2918c0aa7e.json","txn-1796064695714-4db4ea5274.json","txn-1796064695733-839fb4f209.json","txn-1796064695746-e23e1b8485.json","txn-1796064695757-132112dbb6.json","txn-1796064695777-da725dbda2.json","txn-1796064695798-2b1b854704.json","txn-1796064701213-b39a4e2965.json","txn-1796064701519-a32dfb5d43.json","txn-1796064701519-aba80f5efb.json","txn-1796064701520-00341c6495.json","txn-1796064701520-4c8f24fd11.json","txn-1796064701523-13288f308b.json","txn-1796064701523-27415b2250.json","txn-1796064701523-81df9999d1.json","txn-1796064701535-95f1196701.json","txn-1796064701632-33c081acd8.json","txn-1796064701651-41ae268b3d.json","txn-1796064701666-ba0585b683.json","txn-1796064701742-e77fb7ff43.json","txn-1796064701756-94d360babd.json","txn-1796064701783-f4169061f7.json","txn-1796064701799-ad1fcdc02f.json","txn-1796064701812-6bb395b9ca.json","txn-1796064701840-b85fc23b51.json","txn-1796064701848-64fd1b5680.json","txn-1796064701864-c1fa1af98c.json","txn-1796064701881-960ec53312.json","txn-1796064701894-55404c256d.json","txn-1796064701907-f282a2d778.json","txn-1796064701924-11a6704caf.json","txn-1796064701932-13849ae0a1.json","txn-1796064701943-e74c8b1342.json","txn-1796064701952-74e91c0840.json","txn-1796064701964-8320b555be.json","txn-1796064701999-2369a63471.json","txn-1796064706900-c56db0e6c3.json","txn-1796064706913-b31cf0b495.json","txn-1796064706921-5ce94e275a.json","txn-1796064706929-72cd4247ab.json"],"evidenceInJournal":["auto-execute-ctl12.json"],"evidenceElsewhere":["evidence/auto-execute-ctl12-1796064701963.json","evidence/joint-lock-release-tgg-world_f11-1796064701769.json","evidence/joint-lock-release-tgg-world_f14-1796064706941.json"]}
+FAIL  F15: server self-test agrees with an independent multi-process race — {"rounds":[{"round":0,"statuses":[409,409]}],"nonRefusalLosers":[],"selfTest":{"winner":"agent-a","loser":{"id":"tgg-flow-lock-1796064707051-321bc2dc78","owner":"TGG","service":"tgg-flow","resource":"tgg-world:f15-self","locked_by":"agent-a","fence_token":"fence-1796064707051-4905acf782","locked_at":"2026-11-30T18:51:47.051Z","expires_at":"2026-11-30T18:51:57.051Z","reason":"contention-test-a","project_id":null,"task_id":null,"updated_at":"2026-11-30T18:51:47.051Z"},"exactly_one_winner":true,"elapsed_ms":24}}
+FAIL  F16: a failure after lock creation does not orphan the lock — {"eventsStage":{"triggered":false,"status":409,"error":"joint_lock_l1_unverifiable","leftover":0},"journalStage":{"triggered":true,"status":500,"error":"journal_commit_failed","leftover":0}}
+
+15/26 checks passed
+
+## 5. Original joint-lock probe at 7255641
+
+exit: 1
+PASS  [core] TGG FLOW server starts — {"log":"{\"ok\":true,\"service\":\"tgg-flow\",\"port\":10151,\"host\":\"0.0.0.0\"}\n"}
+PASS  [core] external L1 holder is alive and holds the mutex — {"holderPid":17352,"alive":true,"locks":[{"operation":"joint-probe external holder","owner":"789findmk4#17352-fa8d84a1","pid":17352,"host":"789findmk4","acquiredAt":"2026-11-30T18:51:47.183Z","heldMs":330,"live":true}]}
+PASS  [core] L1 reports a live holder — [{"operation":"joint-probe external holder","owner":"789findmk4#17352-fa8d84a1","pid":17352,"host":"789findmk4","acquiredAt":"2026-11-30T18:51:47.183Z","heldMs":330,"live":true}]
+PASS  [core] joint acquire refuses while another process holds L1 — {"holderLive":true,"status":409,"error":"joint_lock_l1_unverifiable"}
+PASS  [extended] joint acquire leaves no TGG FLOW lock when it refuses — {"refused":true,"locks":[]}
+PASS  [core] joint acquire does not displace the external holder — [{"operation":"joint-probe external holder","owner":"789findmk4#17352-fa8d84a1","pid":17352,"host":"789findmk4","acquiredAt":"2026-11-30T18:51:47.183Z","heldMs":335,"live":true}]
+FAIL  [core] joint release does not claim the external mutex — {"l2Acquired":200,"status":409,"external_mutex":{"status":"unverifiable"}}
+PASS  [core] external mutex survives joint release — [{"operation":"joint-probe external holder","owner":"789findmk4#17352-fa8d84a1","pid":17352,"host":"789findmk4","acquiredAt":"2026-11-30T18:51:47.183Z","heldMs":371,"live":true}]
+PASS  [extended] reverse order (hold L2, request L1) fails within the bounded wait — {"l2Held":true,"holderLiveForReverse":true,"reverseElapsed":405,"acquired":false,"code":"TGG_LOCK_BUSY","message":"TGG Server is busy: \"joint-probe external holder\" is running since 2026-11-30T18:51:47.183Z (pid 17352 on 789findmk4); retry when it finishes."}
+FAIL  [core] disconnection test recovers a stuck task — {"reported":{"lock_acquired":true,"task_created":true,"task_id":"tgg-flow-task-1796064707995-d955852440","task_recovered":false,"recovery_reason":"agent_disconnected"},"stored":{"status":"running","assigned_agent":"test-recovery-agent"}}
+PASS  [core] execute does not claim production execution it did not perform — {"status":202,"plan_task_count":1,"auto_executed":false,"task_counts":{"pending":1,"running":0,"completed":0,"failed":0,"cancelled":0}}
+PASS  [core] execute refuses while the project lock is held by another agent — {"lock_held":true,"status":409,"error":"joint_lock_failed"}
+FAIL  [extended] refused execute created no execution — {"createdExecutions":1}
+PASS  [core] L1 recovers the mutex after the holder exits — {"takeoverMs":2,"locks":[{"operation":"probe takeover after SIGKILL","owner":"789findmk4#17340-66e57a8a","pid":17340,"host":"789findmk4","acquiredAt":"2026-11-30T18:52:18.486Z","heldMs":1,"live":true}]}
+PASS  [extended] forward order (hold L1, acquire L2) succeeds — {"status":200}
+FAIL  [extended] joint release leaves the caller's own L1 held — {"jointStatus":409,"releaseStatus":409,"external":{"status":"unverifiable"}}
+PASS  [extended] live holder keeps its L2 lock past TTL expiry — {"ttlAcquired":true,"leaseExpired":true,"holderAlive":true,"challengerStatus":409,"challengerError":"lock_held","locks":[{"id":"lock-ttl-probe","owner":"TGG","service":"tgg-flow","resource":"tgg-world:ttl","locked_by":"ttl-holder","fence_token":"fence-1796064738586-f2f2b0d809","locked_at":"2026-11-30T18:52:18.586Z","expires_at":"2026-11-30T18:52:19.786Z","reason":null,"project_id":null,"task_id":null,"updated_at":"2026-11-30T18:52:18.586Z","expired":true}]}
+FAIL  [extended] fencing: a stale writer cannot mutate after losing the lock — {"ownerNow":"ttl-holder-b","setup":{"taskId":"tgg-flow-task-1796064738522-9c57c57243","executionId":"tgg-flow-exec-1796064738516-9c06b0602c"},"mutationStatus":200,"mutationError":null,"storedStatus":"completed"}
+PASS  [extended] fencing: a stale writer cannot release the new owner's lock — {"ownerNow":"ttl-holder-b","releaseStatus":409,"releaseError":"lock_not_owner","locks":[{"id":"tgg-flow-lock-1796064740124-18c90d3ece","owner":"TGG","service":"tgg-flow","resource":"tgg-world:ttl","locked_by":"ttl-holder-b","fence_token":"fence-1796064740124-bb784faa44","locked_at":"2026-11-30T18:52:20.124Z","expires_at":"2026-11-30T18:54:20.124Z","reason":null,"project_id":null,"task_id":null,"updated_at":"2026-11-30T18:52:20.124Z"}]}
+FAIL  [extended] cross-process contention: exactly one winner per round — {"rounds":12,"exactlyOneWinner":false,"loserSawHolder":false,"noServerErrors":true,"noOrphanedLock":true,"noLeftoverLocks":true,"errorRounds":[],"detail":[{"round":0,"winner":null,"loserStatus":409,"loserHolder":null,"statuses":["agent-a:409(joint_lock_l1_unverifiable)","agent-b:409(joint_lock_l1_unverifiable)"],"locksAfterAcquire":0,"serverErrors":[],"orphaned":false,"forcedCleanup":false,"leftover":0},{"round":1,"winner":null,"loserStatus":409,"loserHolder":null,"statuses":["agent-a:409(joint_lock_l1_unverifiable)","agent-b:409(joint_lock_l1_unverifiable)"],"locksAfterAcquire":0,"serverErrors":[],"orphaned":false,"forcedCleanup":false,"leftover":0},{"round":2,"winner":null,"loserStatus":409,"loserHolder":null,"statuses":["agent-a:409(joint_lock_l1_unverifiable)","agent-b:409(joint_lock_l1_unverifiable)"],"locksAfterAcquire":0,"serverErrors":[],"orphaned":false,"forcedCleanup":false,"leftover":0},{"round":3,"winner":null,"loserStatus":409,"loserHolder":null,"statuses":["agent-a:409(joint_lock_l1_unverifiable)","agent-b:409(joint_lock_l1_unverifiable)"],"locksAfterAcquire":0,"serverErrors":[],"orphaned":false,"forcedCleanup":false,"leftover":0},{"round":4,"winner":null,"loserStatus":409,"loserHolder":null,"statuses":["agent-a:409(joint_lock_l1_unverifiable)","agent-b:409(joint_lock_l1_unverifiable)"],"locksAfterAcquire":0,"serverErrors":[],"orphaned":false,"forcedCleanup":false,"leftover":0},{"round":5,"winner":null,"loserStatus":409,"loserHolder":null,"statuses":["agent-a:409(joint_lock_l1_unverifiable)","agent-b:409(joint_lock_l1_unverifiable)"],"locksAfterAcquire":0,"serverErrors":[],"orphaned":false,"forcedCleanup":false,"leftover":0},{"round":6,"winner":null,"loserStatus":409,"loserHolder":null,"statuses":["agent-a:409(joint_lock_l1_unverifiable)","agent-b:409(joint_lock_l1_unverifiable)"],"locksAfterAcquire":0,"serverErrors":[],"orphaned":false,"forcedCleanup":false,"leftover":0},{"round":7,"winner":null,"loserStatus":409,"loserHolder":null,"statuses":["agent-a:409(joint_lock_l1_unverifiable)","agent-b:409(joint_lock_l1_unverifiable)"],"locksAfterAcquire":0,"serverErrors":[],"orphaned":false,"forcedCleanup":false,"leftover":0},{"round":8,"winner":null,"loserStatus":409,"loserHolder":null,"statuses":["agent-a:409(joint_lock_l1_unverifiable)","agent-b:409(joint_lock_l1_unverifiable)"],"locksAfterAcquire":0,"serverErrors":[],"orphaned":false,"forcedCleanup":false,"leftover":0},{"round":9,"winner":null,"loserStatus":409,"loserHolder":null,"statuses":["agent-a:409(joint_lock_l1_unverifiable)","agent-b:409(joint_lock_l1_unverifiable)"],"locksAfterAcquire":0,"serverErrors":[],"orphaned":false,"forcedCleanup":false,"leftover":0},{"round":10,"winner":null,"loserStatus":409,"loserHolder":null,"statuses":["agent-a:409(joint_lock_l1_unverifiable)","agent-b:409(joint_lock_l1_unverifiable)"],"locksAfterAcquire":0,"serverErrors":[],"orphaned":false,"forcedCleanup":false,"leftover":0},{"round":11,"winner":null,"loserStatus":409,"loserHolder":null,"statuses":["agent-a:409(joint_lock_l1_unverifiable)","agent-b:409(joint_lock_l1_unverifiable)"],"locksAfterAcquire":0,"serverErrors":[],"orphaned":false,"forcedCleanup":false,"leftover":0}]}
+FAIL  [extended] cross-process contention: loser is told who holds the lock — {"rounds":12,"exactlyOneWinner":false,"loserSawHolder":false,"noServerErrors":true,"noOrphanedLock":true,"noLeftoverLocks":true,"errorRounds":[],"detail":[{"round":0,"winner":null,"loserStatus":409,"loserHolder":null,"statuses":["agent-a:409(joint_lock_l1_unverifiable)","agent-b:409(joint_lock_l1_unverifiable)"],"locksAfterAcquire":0,"serverErrors":[],"orphaned":false,"forcedCleanup":false,"leftover":0},{"round":1,"winner":null,"loserStatus":409,"loserHolder":null,"statuses":["agent-a:409(joint_lock_l1_unverifiable)","agent-b:409(joint_lock_l1_unverifiable)"],"locksAfterAcquire":0,"serverErrors":[],"orphaned":false,"forcedCleanup":false,"leftover":0},{"round":2,"winner":null,"loserStatus":409,"loserHolder":null,"statuses":["agent-a:409(joint_lock_l1_unverifiable)","agent-b:409(joint_lock_l1_unverifiable)"],"locksAfterAcquire":0,"serverErrors":[],"orphaned":false,"forcedCleanup":false,"leftover":0},{"round":3,"winner":null,"loserStatus":409,"loserHolder":null,"statuses":["agent-a:409(joint_lock_l1_unverifiable)","agent-b:409(joint_lock_l1_unverifiable)"],"locksAfterAcquire":0,"serverErrors":[],"orphaned":false,"forcedCleanup":false,"leftover":0},{"round":4,"winner":null,"loserStatus":409,"loserHolder":null,"statuses":["agent-a:409(joint_lock_l1_unverifiable)","agent-b:409(joint_lock_l1_unverifiable)"],"locksAfterAcquire":0,"serverErrors":[],"orphaned":false,"forcedCleanup":false,"leftover":0},{"round":5,"winner":null,"loserStatus":409,"loserHolder":null,"statuses":["agent-a:409(joint_lock_l1_unverifiable)","agent-b:409(joint_lock_l1_unverifiable)"],"locksAfterAcquire":0,"serverErrors":[],"orphaned":false,"forcedCleanup":false,"leftover":0},{"round":6,"winner":null,"loserStatus":409,"loserHolder":null,"statuses":["agent-a:409(joint_lock_l1_unverifiable)","agent-b:409(joint_lock_l1_unverifiable)"],"locksAfterAcquire":0,"serverErrors":[],"orphaned":false,"forcedCleanup":false,"leftover":0},{"round":7,"winner":null,"loserStatus":409,"loserHolder":null,"statuses":["agent-a:409(joint_lock_l1_unverifiable)","agent-b:409(joint_lock_l1_unverifiable)"],"locksAfterAcquire":0,"serverErrors":[],"orphaned":false,"forcedCleanup":false,"leftover":0},{"round":8,"winner":null,"loserStatus":409,"loserHolder":null,"statuses":["agent-a:409(joint_lock_l1_unverifiable)","agent-b:409(joint_lock_l1_unverifiable)"],"locksAfterAcquire":0,"serverErrors":[],"orphaned":false,"forcedCleanup":false,"leftover":0},{"round":9,"winner":null,"loserStatus":409,"loserHolder":null,"statuses":["agent-a:409(joint_lock_l1_unverifiable)","agent-b:409(joint_lock_l1_unverifiable)"],"locksAfterAcquire":0,"serverErrors":[],"orphaned":false,"forcedCleanup":false,"leftover":0},{"round":10,"winner":null,"loserStatus":409,"loserHolder":null,"statuses":["agent-a:409(joint_lock_l1_unverifiable)","agent-b:409(joint_lock_l1_unverifiable)"],"locksAfterAcquire":0,"serverErrors":[],"orphaned":false,"forcedCleanup":false,"leftover":0},{"round":11,"winner":null,"loserStatus":409,"loserHolder":null,"statuses":["agent-a:409(joint_lock_l1_unverifiable)","agent-b:409(joint_lock_l1_unverifiable)"],"locksAfterAcquire":0,"serverErrors":[],"orphaned":false,"forcedCleanup":false,"leftover":0}]}
+PASS  [extended] cross-process contention: no acquire request returns a server error — {"rounds":12,"exactlyOneWinner":false,"loserSawHolder":false,"noServerErrors":true,"noOrphanedLock":true,"noLeftoverLocks":true,"errorRounds":[],"detail":[{"round":0,"winner":null,"loserStatus":409,"loserHolder":null,"statuses":["agent-a:409(joint_lock_l1_unverifiable)","agent-b:409(joint_lock_l1_unverifiable)"],"locksAfterAcquire":0,"serverErrors":[],"orphaned":false,"forcedCleanup":false,"leftover":0},{"round":1,"winner":null,"loserStatus":409,"loserHolder":null,"statuses":["agent-a:409(joint_lock_l1_unverifiable)","agent-b:409(joint_lock_l1_unverifiable)"],"locksAfterAcquire":0,"serverErrors":[],"orphaned":false,"forcedCleanup":false,"leftover":0},{"round":2,"winner":null,"loserStatus":409,"loserHolder":null,"statuses":["agent-a:409(joint_lock_l1_unverifiable)","agent-b:409(joint_lock_l1_unverifiable)"],"locksAfterAcquire":0,"serverErrors":[],"orphaned":false,"forcedCleanup":false,"leftover":0},{"round":3,"winner":null,"loserStatus":409,"loserHolder":null,"statuses":["agent-a:409(joint_lock_l1_unverifiable)","agent-b:409(joint_lock_l1_unverifiable)"],"locksAfterAcquire":0,"serverErrors":[],"orphaned":false,"forcedCleanup":false,"leftover":0},{"round":4,"winner":null,"loserStatus":409,"loserHolder":null,"statuses":["agent-a:409(joint_lock_l1_unverifiable)","agent-b:409(joint_lock_l1_unverifiable)"],"locksAfterAcquire":0,"serverErrors":[],"orphaned":false,"forcedCleanup":false,"leftover":0},{"round":5,"winner":null,"loserStatus":409,"loserHolder":null,"statuses":["agent-a:409(joint_lock_l1_unverifiable)","agent-b:409(joint_lock_l1_unverifiable)"],"locksAfterAcquire":0,"serverErrors":[],"orphaned":false,"forcedCleanup":false,"leftover":0},{"round":6,"winner":null,"loserStatus":409,"loserHolder":null,"statuses":["agent-a:409(joint_lock_l1_unverifiable)","agent-b:409(joint_lock_l1_unverifiable)"],"locksAfterAcquire":0,"serverErrors":[],"orphaned":false,"forcedCleanup":false,"leftover":0},{"round":7,"winner":null,"loserStatus":409,"loserHolder":null,"statuses":["agent-a:409(joint_lock_l1_unverifiable)","agent-b:409(joint_lock_l1_unverifiable)"],"locksAfterAcquire":0,"serverErrors":[],"orphaned":false,"forcedCleanup":false,"leftover":0},{"round":8,"winner":null,"loserStatus":409,"loserHolder":null,"statuses":["agent-a:409(joint_lock_l1_unverifiable)","agent-b:409(joint_lock_l1_unverifiable)"],"locksAfterAcquire":0,"serverErrors":[],"orphaned":false,"forcedCleanup":false,"leftover":0},{"round":9,"winner":null,"loserStatus":409,"loserHolder":null,"statuses":["agent-a:409(joint_lock_l1_unverifiable)","agent-b:409(joint_lock_l1_unverifiable)"],"locksAfterAcquire":0,"serverErrors":[],"orphaned":false,"forcedCleanup":false,"leftover":0},{"round":10,"winner":null,"loserStatus":409,"loserHolder":null,"statuses":["agent-a:409(joint_lock_l1_unverifiable)","agent-b:409(joint_lock_l1_unverifiable)"],"locksAfterAcquire":0,"serverErrors":[],"orphaned":false,"forcedCleanup":false,"leftover":0},{"round":11,"winner":null,"loserStatus":409,"loserHolder":null,"statuses":["agent-a:409(joint_lock_l1_unverifiable)","agent-b:409(joint_lock_l1_unverifiable)"],"locksAfterAcquire":0,"serverErrors":[],"orphaned":false,"forcedCleanup":false,"leftover":0}]}
+PASS  [extended] cross-process contention: a failed acquire leaves no orphaned lock — {"rounds":12,"exactlyOneWinner":false,"loserSawHolder":false,"noServerErrors":true,"noOrphanedLock":true,"noLeftoverLocks":true,"errorRounds":[],"detail":[{"round":0,"winner":null,"loserStatus":409,"loserHolder":null,"statuses":["agent-a:409(joint_lock_l1_unverifiable)","agent-b:409(joint_lock_l1_unverifiable)"],"locksAfterAcquire":0,"serverErrors":[],"orphaned":false,"forcedCleanup":false,"leftover":0},{"round":1,"winner":null,"loserStatus":409,"loserHolder":null,"statuses":["agent-a:409(joint_lock_l1_unverifiable)","agent-b:409(joint_lock_l1_unverifiable)"],"locksAfterAcquire":0,"serverErrors":[],"orphaned":false,"forcedCleanup":false,"leftover":0},{"round":2,"winner":null,"loserStatus":409,"loserHolder":null,"statuses":["agent-a:409(joint_lock_l1_unverifiable)","agent-b:409(joint_lock_l1_unverifiable)"],"locksAfterAcquire":0,"serverErrors":[],"orphaned":false,"forcedCleanup":false,"leftover":0},{"round":3,"winner":null,"loserStatus":409,"loserHolder":null,"statuses":["agent-a:409(joint_lock_l1_unverifiable)","agent-b:409(joint_lock_l1_unverifiable)"],"locksAfterAcquire":0,"serverErrors":[],"orphaned":false,"forcedCleanup":false,"leftover":0},{"round":4,"winner":null,"loserStatus":409,"loserHolder":null,"statuses":["agent-a:409(joint_lock_l1_unverifiable)","agent-b:409(joint_lock_l1_unverifiable)"],"locksAfterAcquire":0,"serverErrors":[],"orphaned":false,"forcedCleanup":false,"leftover":0},{"round":5,"winner":null,"loserStatus":409,"loserHolder":null,"statuses":["agent-a:409(joint_lock_l1_unverifiable)","agent-b:409(joint_lock_l1_unverifiable)"],"locksAfterAcquire":0,"serverErrors":[],"orphaned":false,"forcedCleanup":false,"leftover":0},{"round":6,"winner":null,"loserStatus":409,"loserHolder":null,"statuses":["agent-a:409(joint_lock_l1_unverifiable)","agent-b:409(joint_lock_l1_unverifiable)"],"locksAfterAcquire":0,"serverErrors":[],"orphaned":false,"forcedCleanup":false,"leftover":0},{"round":7,"winner":null,"loserStatus":409,"loserHolder":null,"statuses":["agent-a:409(joint_lock_l1_unverifiable)","agent-b:409(joint_lock_l1_unverifiable)"],"locksAfterAcquire":0,"serverErrors":[],"orphaned":false,"forcedCleanup":false,"leftover":0},{"round":8,"winner":null,"loserStatus":409,"loserHolder":null,"statuses":["agent-a:409(joint_lock_l1_unverifiable)","agent-b:409(joint_lock_l1_unverifiable)"],"locksAfterAcquire":0,"serverErrors":[],"orphaned":false,"forcedCleanup":false,"leftover":0},{"round":9,"winner":null,"loserStatus":409,"loserHolder":null,"statuses":["agent-a:409(joint_lock_l1_unverifiable)","agent-b:409(joint_lock_l1_unverifiable)"],"locksAfterAcquire":0,"serverErrors":[],"orphaned":false,"forcedCleanup":false,"leftover":0},{"round":10,"winner":null,"loserStatus":409,"loserHolder":null,"statuses":["agent-a:409(joint_lock_l1_unverifiable)","agent-b:409(joint_lock_l1_unverifiable)"],"locksAfterAcquire":0,"serverErrors":[],"orphaned":false,"forcedCleanup":false,"leftover":0},{"round":11,"winner":null,"loserStatus":409,"loserHolder":null,"statuses":["agent-a:409(joint_lock_l1_unverifiable)","agent-b:409(joint_lock_l1_unverifiable)"],"locksAfterAcquire":0,"serverErrors":[],"orphaned":false,"forcedCleanup":false,"leftover":0}]}
+PASS  [extended] cross-process contention: release leaves no lock behind — {"rounds":12,"exactlyOneWinner":false,"loserSawHolder":false,"noServerErrors":true,"noOrphanedLock":true,"noLeftoverLocks":true,"errorRounds":[],"detail":[{"round":0,"winner":null,"loserStatus":409,"loserHolder":null,"statuses":["agent-a:409(joint_lock_l1_unverifiable)","agent-b:409(joint_lock_l1_unverifiable)"],"locksAfterAcquire":0,"serverErrors":[],"orphaned":false,"forcedCleanup":false,"leftover":0},{"round":1,"winner":null,"loserStatus":409,"loserHolder":null,"statuses":["agent-a:409(joint_lock_l1_unverifiable)","agent-b:409(joint_lock_l1_unverifiable)"],"locksAfterAcquire":0,"serverErrors":[],"orphaned":false,"forcedCleanup":false,"leftover":0},{"round":2,"winner":null,"loserStatus":409,"loserHolder":null,"statuses":["agent-a:409(joint_lock_l1_unverifiable)","agent-b:409(joint_lock_l1_unverifiable)"],"locksAfterAcquire":0,"serverErrors":[],"orphaned":false,"forcedCleanup":false,"leftover":0},{"round":3,"winner":null,"loserStatus":409,"loserHolder":null,"statuses":["agent-a:409(joint_lock_l1_unverifiable)","agent-b:409(joint_lock_l1_unverifiable)"],"locksAfterAcquire":0,"serverErrors":[],"orphaned":false,"forcedCleanup":false,"leftover":0},{"round":4,"winner":null,"loserStatus":409,"loserHolder":null,"statuses":["agent-a:409(joint_lock_l1_unverifiable)","agent-b:409(joint_lock_l1_unverifiable)"],"locksAfterAcquire":0,"serverErrors":[],"orphaned":false,"forcedCleanup":false,"leftover":0},{"round":5,"winner":null,"loserStatus":409,"loserHolder":null,"statuses":["agent-a:409(joint_lock_l1_unverifiable)","agent-b:409(joint_lock_l1_unverifiable)"],"locksAfterAcquire":0,"serverErrors":[],"orphaned":false,"forcedCleanup":false,"leftover":0},{"round":6,"winner":null,"loserStatus":409,"loserHolder":null,"statuses":["agent-a:409(joint_lock_l1_unverifiable)","agent-b:409(joint_lock_l1_unverifiable)"],"locksAfterAcquire":0,"serverErrors":[],"orphaned":false,"forcedCleanup":false,"leftover":0},{"round":7,"winner":null,"loserStatus":409,"loserHolder":null,"statuses":["agent-a:409(joint_lock_l1_unverifiable)","agent-b:409(joint_lock_l1_unverifiable)"],"locksAfterAcquire":0,"serverErrors":[],"orphaned":false,"forcedCleanup":false,"leftover":0},{"round":8,"winner":null,"loserStatus":409,"loserHolder":null,"statuses":["agent-a:409(joint_lock_l1_unverifiable)","agent-b:409(joint_lock_l1_unverifiable)"],"locksAfterAcquire":0,"serverErrors":[],"orphaned":false,"forcedCleanup":false,"leftover":0},{"round":9,"winner":null,"loserStatus":409,"loserHolder":null,"statuses":["agent-a:409(joint_lock_l1_unverifiable)","agent-b:409(joint_lock_l1_unverifiable)"],"locksAfterAcquire":0,"serverErrors":[],"orphaned":false,"forcedCleanup":false,"leftover":0},{"round":10,"winner":null,"loserStatus":409,"loserHolder":null,"statuses":["agent-a:409(joint_lock_l1_unverifiable)","agent-b:409(joint_lock_l1_unverifiable)"],"locksAfterAcquire":0,"serverErrors":[],"orphaned":false,"forcedCleanup":false,"leftover":0},{"round":11,"winner":null,"loserStatus":409,"loserHolder":null,"statuses":["agent-a:409(joint_lock_l1_unverifiable)","agent-b:409(joint_lock_l1_unverifiable)"],"locksAfterAcquire":0,"serverErrors":[],"orphaned":false,"forcedCleanup":false,"leftover":0}]}
+PASS  [extended] probe leaves no TGG FLOW locks behind — {"locks":[]}
+PASS  [extended] probe leaves no L1 lock behind — {"locks":[]}
+
+core 9/11 · extended 10/15 · 7 failed
+
+## 6. Re-confirmation at 4516f43 after widening honest 202 acceptance
+
+verifier: 15/26 checks passed
+probe: core 6/11 · extended 9/15

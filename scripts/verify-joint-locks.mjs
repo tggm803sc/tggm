@@ -302,7 +302,8 @@ process.stdout.write('RESULT ' + JSON.stringify({ status: response.status, json:
       payload: { instruction: 'Probe control: plan only', project_id: controlProject, created_by: 'probe-agent' },
     });
     const controlCounts = control.json?.status?.task_counts || {};
-    const planMade = control.status === 201 && Number(control.json?.plan?.task_count) > 0;
+    // 202 is an honest acceptance: the plan exists and nothing was executed.
+    const planMade = [200, 201, 202].includes(control.status) && Number(control.json?.plan?.task_count) > 0;
     const claimedExecution = control.json?.auto_executed === true;
     const executedEvidence = Number(controlCounts.completed) > 0;
     check('execute does not claim production execution it did not perform',

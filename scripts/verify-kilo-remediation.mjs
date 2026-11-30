@@ -506,7 +506,7 @@ process.stdout.write('RESULT ' + JSON.stringify({ status: response.status, json:
     const controlExecutionId = f12Control.json?.execution?.id || f12Control.json?.execution_id || null;
     const controlTasks = controlExecutionId ? await http(`/v1/flow/tasks?execution_id=${controlExecutionId}`) : { json: {} };
     const controlCompleted = (controlTasks.json?.tasks || []).filter((t) => t.status === 'completed').length;
-    const controlRan = f12Control.status === 201 && Number(f12Control.json?.plan?.task_count) > 0;
+    const controlRan = [200, 201, 202].includes(f12Control.status) && Number(f12Control.json?.plan?.task_count) > 0;
     check('F12: execute does not claim work it did not complete',
       controlRan && (f12Control.json?.auto_executed !== true || controlCompleted > 0),
       {
