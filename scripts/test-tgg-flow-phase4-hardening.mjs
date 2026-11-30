@@ -61,6 +61,20 @@ try {
     .filter(task => task.task_name.startsWith('parallel-idempotent-task-'));
   assert(matchingTasks.length === 1, 'no duplicate task files remain after concurrent idempotent creation');
 
+  const mergeTask = await store.createTask({
+    execution_id: execution.id,
+    task_name: 'concurrent-field-merge',
+    task_type: 'agent',
+    task_reference: 'future-worker',
+    project_id: projectId,
+  });
+  await Promise.all([
+    store.updateTask(mergeTask.id, { output: { left_update: true } }),
+    store.updateTask(mergeTask.id, { metadata: { right_update: true } }),
+  ]);
+  const merged = await store.getTask(mergeTask.id);
+  assert(merged.output?.left_update === true && merged.metadata?.right_update === true, 'F4: concurrent task updates preserve both independent fields');
+
   const deniedAgent = 'hardening-denied-agent';
   await store.registerAgent({
     id: deniedAgent,
