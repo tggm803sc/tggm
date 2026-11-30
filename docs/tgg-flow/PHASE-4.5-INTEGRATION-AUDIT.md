@@ -223,6 +223,9 @@ so nobody assumes otherwise.
 6. Regressions on both branches, then browser checks where panels change, then a
    written certification with counts.
 
+The formal clauses, ownership table and integration test matrix are in
+[`LOCK-OWNERSHIP-CONTRACT.md`](./LOCK-OWNERSHIP-CONTRACT.md).
+
 ## Certification status
 
 | Claim | Status |
