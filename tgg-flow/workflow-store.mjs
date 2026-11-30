@@ -68,23 +68,34 @@ class FlowStore {
   constructor({ root } = {}) {
     this.root = root || ROOT;
     this.journal = new TransactionJournal({ root: this.root });
+    this._initPromise = null;
   }
 
   async init() {
-    await this.journal.init();
-    await this.journal.recover();
-    await fs.mkdir(WORKFLOWS, { recursive: true });
-    await fs.mkdir(EXECUTIONS, { recursive: true });
-    await fs.mkdir(TASKS, { recursive: true });
-    await fs.mkdir(AGENTS, { recursive: true });
-    await fs.mkdir(EVENTS, { recursive: true });
-    await fs.mkdir(DEFINITIONS, { recursive: true });
-    await fs.mkdir(LOCKS, { recursive: true });
-    await fs.mkdir(IDEMPOTENCY, { recursive: true });
-    await fs.mkdir(DLQ, { recursive: true });
-    await fs.mkdir(PERMISSIONS, { recursive: true });
-    await fs.mkdir(LEASES, { recursive: true });
-    await fs.mkdir(JOURNAL, { recursive: true });
+    // Methods call init defensively. Share one in-flight recovery/initialization
+    // promise so parallel requests on the same store never race journal recovery.
+    if (!this._initPromise) {
+      this._initPromise = (async () => {
+        await this.journal.init();
+        await this.journal.recover();
+        await fs.mkdir(WORKFLOWS, { recursive: true });
+        await fs.mkdir(EXECUTIONS, { recursive: true });
+        await fs.mkdir(TASKS, { recursive: true });
+        await fs.mkdir(AGENTS, { recursive: true });
+        await fs.mkdir(EVENTS, { recursive: true });
+        await fs.mkdir(DEFINITIONS, { recursive: true });
+        await fs.mkdir(LOCKS, { recursive: true });
+        await fs.mkdir(IDEMPOTENCY, { recursive: true });
+        await fs.mkdir(DLQ, { recursive: true });
+        await fs.mkdir(PERMISSIONS, { recursive: true });
+        await fs.mkdir(LEASES, { recursive: true });
+        await fs.mkdir(JOURNAL, { recursive: true });
+      })().catch((error) => {
+        this._initPromise = null;
+        throw error;
+      });
+    }
+    return this._initPromise;
   }
 
   /* ---- Workflow Definitions ---- */
