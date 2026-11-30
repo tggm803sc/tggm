@@ -12,7 +12,8 @@ class TGGWORLD_API ATggWorldPlayerCharacter : public ACharacter
 public:
     ATggWorldPlayerCharacter();
 protected:
-    virtual void BeginPlay() override;
+    virtual void PossessedBy(AController* NewController) override;
+    virtual void OnRep_Controller() override;
     virtual void SetupPlayerInputComponent(UInputComponent* PlayerInputComponent) override;
 
     UPROPERTY(VisibleInstanceOnly, BlueprintReadOnly, Category="TGG|Career")
@@ -23,6 +24,7 @@ protected:
     FString Background = TEXT("independent");
     UPROPERTY(VisibleInstanceOnly, BlueprintReadOnly, Category="TGG|Career")
     FString AvatarStyle = TEXT("streetwear");
+    void LoadLocalPlayerProfile();
     void MoveForward(float Value);
     void MoveRight(float Value);
     void Turn(float Value);
