@@ -12,7 +12,17 @@ class TGGWORLD_API ATggWorldPlayerCharacter : public ACharacter
 public:
     ATggWorldPlayerCharacter();
 protected:
+    virtual void BeginPlay() override;
     virtual void SetupPlayerInputComponent(UInputComponent* PlayerInputComponent) override;
+
+    UPROPERTY(VisibleInstanceOnly, BlueprintReadOnly, Category="TGG|Career")
+    FString PlayerName = TEXT("The Getta");
+    UPROPERTY(VisibleInstanceOnly, BlueprintReadOnly, Category="TGG|Career")
+    FString Career = TEXT("artist");
+    UPROPERTY(VisibleInstanceOnly, BlueprintReadOnly, Category="TGG|Career")
+    FString Background = TEXT("independent");
+    UPROPERTY(VisibleInstanceOnly, BlueprintReadOnly, Category="TGG|Career")
+    FString AvatarStyle = TEXT("streetwear");
     void MoveForward(float Value);
     void MoveRight(float Value);
     void Turn(float Value);
