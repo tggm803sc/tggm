@@ -55,6 +55,11 @@ void ATggWorldPlayerCharacter::OnRep_Controller()
     LoadLocalPlayerProfile();
 }
 
+void ATggWorldPlayerCharacter::RefreshPlayerProfile()
+{
+    LoadLocalPlayerProfile();
+}
+
 void ATggWorldPlayerCharacter::LoadLocalPlayerProfile()
 {
     if (!IsLocallyControlled()) return;
