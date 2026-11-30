@@ -63,13 +63,13 @@ class FreeBuffMutexClient {
     }
   }
 
-  async acquire({ resource, reason, ttlMs } = {}) {
+  async acquire({ resource, reason, ttlMs, agentId } = {}) {
     if (!this.baseUrl) return { ok: false, error: 'freebuff_mutex_provider_not_configured' };
     try {
       const res = await fetch(this.baseUrl + '/v1/mutex/acquire', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ resource, reason, ttl_ms: ttlMs }),
+        body: JSON.stringify({ resource, reason, agent_id: agentId, ttl_ms: ttlMs }),
         signal: AbortSignal.timeout(5000),
       });
       const data = await res.json().catch(() => ({}));
@@ -746,41 +746,36 @@ async function handle(req, res) {
       const ttlMs = Math.max(1000, Number(input.ttl_ms || 300000));
       const now = Date.now();
 
-      // Step 0: Verify FreeBuff's installation mutex (L1) before touching L2.
-      // L1 must be verifiable — never fabricate acquired_via_reconcile.
+      // Step 0: acquire FreeBuff-owned L1; a status read alone is not a lock.
+      const l1Acquire = await freeBuffMutex.acquire({ resource, reason, ttlMs, agentId });
+      if (!l1Acquire.ok) {
+        return send(res, 409, {
+          ok: false,
+          error: 'joint_lock_l1_unavailable',
+          resource,
+          reason: l1Acquire.error,
+          protocol_step: 'external_mutex_acquire',
+          recommendation: 'connect_and_certify_the_real_freebuff_mutex_provider',
+        });
+      }
       const l1Status = await freeBuffMutex.verify();
-      if (!l1Status.verified) {
+      if (!l1Status.verified || l1Status.status !== 'held' ||
+          l1Status.holder !== agentId || l1Status.fence_token !== l1Acquire.fence_token) {
+        await freeBuffMutex.release({ fence_token: l1Acquire.fence_token }).catch(() => {});
         return send(res, 409, {
           ok: false,
           error: 'joint_lock_l1_unverifiable',
           resource,
-          reason: l1Status.reason,
-          protocol_step: 'external_mutex_verify',
-          recommendation: 'ensure_freebuff_mutex_is_published_and_reachable',
-        });
-      }
-
-      // If L1 is held by another live process, refuse acquisition.
-      if (l1Status.status === 'held' && l1Status.holder && l1Status.holder !== agentId) {
-        return send(res, 409, {
-          ok: false,
-          error: 'joint_lock_contended_l1',
-          resource,
-          held_by: l1Status.holder,
-          fence_token: l1Status.fence_token || null,
-          expires_at: l1Status.expires_at || null,
-          protocol_step: 'external_mutex_contended',
-          recommendation: 'wait_for_external_mutex_release',
+          reason: l1Status.reason || 'freebuff_mutex_acquire_not_confirmed',
+          protocol_step: 'external_mutex_verify_acquired_lease',
         });
       }
 
       // Step 1: Reconcile — check TGG FLOW lock state before acquiring L2.
       const existingLock = await store.getLock(resource);
       if (existingLock && existingLock.locked_by !== agentId && new Date(existingLock.expires_at).getTime() > now) {
-        // L1 was verified free but L2 is held — release L1 if we acquired it, then refuse.
-        if (l1Status.status === 'free' && l1Status.source !== 'http') {
-          // Cannot release L1 we didn't acquire; note it.
-        }
+        // L2 contention must release the L1 lease acquired above.
+        await freeBuffMutex.release({ fence_token: l1Acquire.fence_token }).catch(() => {});
         return send(res, 409, {
           ok: false,
           error: 'joint_lock_contended_l2',
@@ -804,10 +799,8 @@ async function handle(req, res) {
       });
 
       if (!lockResult.ok) {
-        // L2 failed — if we had acquired L1, release it.
-        if (l1Status.status === 'free' && l1Status.source === 'http') {
-          await freeBuffMutex.release({ fence_token: l1Status.fence_token }).catch(() => {});
-        }
+        // L2 failed — release the exact L1 lease acquired above.
+        await freeBuffMutex.release({ fence_token: l1Acquire.fence_token }).catch(() => {});
         return send(res, 409, {
           ok: false,
           error: lockResult.error,
@@ -831,7 +824,7 @@ async function handle(req, res) {
         reason,
         protocol: 'joint_lock_v1',
         step: 'both_acquired',
-        l1: { status: l1Status.status, holder: l1Status.holder, source: l1Status.source, fence_token: l1Status.fence_token || null },
+        l1: { status: l1Status.status, holder: l1Status.holder, source: l1Status.source, fence_token: l1Acquire.fence_token },
         l2: { status: 'acquired', lock_id: lockResult.lock.id },
         lock_order: ['external_mutex', 'tgg_flow_project_lock'],
       };
@@ -839,7 +832,8 @@ async function handle(req, res) {
         await writeEvidenceFile(evidenceFile, evidence);
       } catch {
         // Evidence write failed — release L2 to avoid stranded state.
-        await store.releaseLock(resource, agentId).catch(() => {});
+        await store.releaseLock(resource, agentId, lockResult.lock.fence_token).catch(() => {});
+        await freeBuffMutex.release({ fence_token: l1Acquire.fence_token }).catch(() => {});
         return send(res, 500, {
           ok: false,
           error: 'evidence_write_failed',
@@ -874,7 +868,7 @@ async function handle(req, res) {
         expires_at: lockResult.lock.expires_at,
         protocol: 'joint_lock_v1',
         locks: {
-          external_mutex: { status: l1Status.status, holder: l1Status.holder, source: l1Status.source, fence_token: l1Status.fence_token || null },
+          external_mutex: { status: l1Status.status, holder: l1Status.holder, source: l1Status.source, fence_token: l1Acquire.fence_token },
           tgg_flow_project_lock: { status: 'acquired', lock_id: lockResult.lock.id },
         },
         evidence_id: evidenceId,
