@@ -24,7 +24,7 @@ const checks = [
   ['Source/TggWorld/Private/TggWorldPlayerCharacter.cpp', ['CameraBoom', 'MoveForward', 'MoveRight', 'BlockoutBody', 'LoadGameFromSlot', 'AvatarStyle']],
   ['Source/TggWorld/Private/TggWorldBlockout.cpp', ['Ground_HarborRow', 'Landmark_TGG_HQ', 'Landmark_Studio808', 'Landmark_TheVault']],
   ['Source/TggWorld/Private/TggWorldGameMode.cpp', ['DefaultPawnClass', 'PlayerControllerClass', 'InitGame(', 'SpawnActor<ATggWorldBlockout>', 'SpawnActor<APlayerStart>']],
-  ['Source/TggWorld/Private/TggPlayerCreationWidget.cpp', ['ConstructWidget', 'CareerSelect', 'SaveGameToSlot', 'OnProfileCommitted.Broadcast']],
+  ['Source/TggWorld/Private/TggPlayerCreationWidget.cpp', ['ConstructWidget', 'Recording Artist', 'Event Promoter', 'Independent grind', 'Streetwear', 'SaveGameToSlot', 'OnProfileCommitted.Broadcast']],
   ['Source/TggWorld/Private/TggWorldPlayerController.cpp', ['CreateWidget', 'AddToViewport', 'SetInputMode', 'OnPlayerProfileCommitted']],
   ['Source/TggWorld/Public/TggPlayerProfileSaveGame.h', ['PlayerName', 'Career', 'Background', 'AvatarStyle']],
   ['Config/DefaultInput.ini', ['AxisName="MoveForward"', 'AxisName="MoveRight"', 'AxisName="Turn"']]
