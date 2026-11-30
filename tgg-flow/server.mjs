@@ -900,13 +900,16 @@ async function handle(req, res) {
         l2Result = { status: 'not_owner', held_by: lock.locked_by };
       }
 
-      // Verify FreeBuff mutex (L1) release status.
-      const l1Status = await freeBuffMutex.verify();
-      let l1Result = { status: l1Status.verified ? l1Status.status : 'unverifiable' };
-      if (l1Status.verified && l1Status.status === 'held' && l1Status.holder === agentId) {
-        // Attempt to release L1 through FreeBuff's interface.
-        const releaseResult = await freeBuffMutex.release({ fence_token: l1Status.fence_token || null });
-        l1Result = releaseResult.ok ? { status: 'released', source: l1Status.source } : { status: 'release_failed', error: releaseResult.error };
+      // Never release L1 while this caller may still hold L2. Releasing
+      // in reverse order is mandatory; a failed L2 release keeps L1 fenced.
+      let l1Result = { status: 'blocked_by_l2_release_failure' };
+      if (l2Result.status === 'released' || l2Result.status === 'not_held') {
+        const l1Status = await freeBuffMutex.verify();
+        l1Result = { status: l1Status.verified ? l1Status.status : 'unverifiable' };
+        if (l1Status.verified && l1Status.status === 'held' && l1Status.holder === agentId) {
+          const releaseResult = await freeBuffMutex.release({ fence_token: l1Status.fence_token || null });
+          l1Result = releaseResult.ok ? { status: 'released', source: l1Status.source } : { status: 'release_failed', error: releaseResult.error };
+        }
       }
 
       // Record release evidence in separate evidence storage (F14).
