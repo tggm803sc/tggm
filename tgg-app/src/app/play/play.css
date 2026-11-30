@@ -438,3 +438,19 @@
 .tgg-profile-focus { margin:11px 0 0; color:var(--tgg-lime); font-size:12px; line-height:1.5; }
 .tgg-profile-status { margin:5px 0 0; min-height:1em; color:var(--tgg-dim); font-size:11px; line-height:1.45; }
 @media(max-width:560px) { .tgg-profile-grid { grid-template-columns:1fr; gap:9px; } .tgg-player-create { padding:12px; } }
+
+.tgg-player-status {
+  max-width: 44vw;
+  overflow: hidden;
+  color: var(--tgg-lime);
+  font-size: 10px;
+  letter-spacing: .1em;
+  text-align: right;
+  text-overflow: ellipsis;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+@media(max-width:520px) {
+  .tgg-statusbar { flex-wrap: wrap; }
+  .tgg-player-status { order: 3; max-width: 100%; width: 100%; text-align: left; }
+}
