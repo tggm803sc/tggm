@@ -88,3 +88,9 @@ export function initPlayerCareerSetup(doc = document, storage = window.localStor
     if (note) note.textContent = `Profile saved on this device · ${labels.career[saved.profile.career]}`;
   }, true);
 }
+
+if (typeof document !== 'undefined' && typeof window !== 'undefined') {
+  let storage = null;
+  try { storage = window.localStorage; } catch { /* profile remains editable but cannot persist */ }
+  initPlayerCareerSetup(document, storage);
+}
