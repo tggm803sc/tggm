@@ -200,6 +200,9 @@ async function main() {
   const emptyLockFile = path.join(STORE_ROOT, 'locks', 'tgg-world:empty-lock.json');
   await fs.mkdir(path.dirname(emptyLockFile), { recursive: true });
   await fs.writeFile(emptyLockFile, '', 'utf8');
+  // Simulate a crash-left empty file older than the lock creation grace window.
+  const staleEmptyTime = new Date(Date.now() - 5000);
+  await fs.utimes(emptyLockFile, staleEmptyTime, staleEmptyTime);
   const r2b = await req('POST', '/v1/flow/locks/acquire', {
     resource: 'tgg-world:empty-lock',
     agent_id: 'recovery-agent',
