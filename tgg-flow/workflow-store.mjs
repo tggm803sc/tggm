@@ -759,8 +759,8 @@ class FlowStore {
           return { ok: false, error: 'lock_held', lock: current };
         }
 
+        const recoveryTempFile = lockFile + '.tmp-' + process.pid + '-' + newId('recovery-tmp');
         try {
-          const h = await fs.open(lockFile, 'wx', 0o600);
           lock = {
             id: lockId,
             owner: 'TGG',
@@ -777,9 +777,17 @@ class FlowStore {
             recovered_from: existing.locked_by,
             recovery_fence: fenceToken,
           };
-          await h.writeFile(JSON.stringify(lock, null, 2) + '\n', 'utf8');
-          await h.sync();
-          await h.close();
+          // Publish the fully written recovery record atomically. Never expose
+          // an empty lock file while another contender is racing to take over.
+          const h = await fs.open(recoveryTempFile, 'wx', 0o600);
+          try {
+            await h.writeFile(JSON.stringify(lock, null, 2) + '\n', 'utf8');
+            await h.sync();
+          } finally {
+            await h.close();
+          }
+          await fs.link(recoveryTempFile, lockFile);
+          await fs.rm(recoveryTempFile, { force: true });
 
           const txn = this.journal.begin();
           this.journal.write(txn, lockFile, lock);
@@ -801,6 +809,7 @@ class FlowStore {
 
           return { ok: true, lock, acquired: true, stolen: true, recovered: true };
         } catch (stealError) {
+          await fs.rm(recoveryTempFile, { force: true }).catch(() => {});
           if (String(stealError.code) !== 'EEXIST') throw stealError;
           const current = await this.getLock(resource);
           return { ok: false, error: 'lock_held', lock: current || existing };
