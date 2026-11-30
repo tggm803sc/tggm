@@ -25,5 +25,6 @@ assert.match(sql, /result jsonb NOT NULL/);
 assert.match(sql, /GENERATED ALWAYS AS IDENTITY/);
 assert.match(plan, /shared PostgreSQL adapter is implemented/i);
 assert.match(plan, /ephemeral PostgreSQL 16/i);
-assert.match(plan, /two independent Node provider processes/i);
+assert.match(plan, /two-process test on one CI host/i);
+assert.match(plan, /high_availability: false/i);
 console.log('TGG Coordination PostgreSQL schema contract passed (static only; no live database was exercised)');
