@@ -14,7 +14,7 @@ code. Codes used: `TGG_UNAUTHENTICATED` (401), `TGG_FORBIDDEN` (403),
 `TGG_QUOTA_EXCEEDED` / `ENOSPC` (507), `TGG_UPLOAD_TOO_LARGE` /
 `TGG_BODY_TOO_LARGE` (413), `TGG_DIGEST_MISMATCH` / `TGG_SIZE_MISMATCH` (422),
 `TGG_BACKUP_INVALID` / `TGG_DEPLOY_MANIFEST` / `TGG_ZIP_INVALID` (422),
-`TGG_RESTORE_TARGET` (409), `TGG_DISK_SPACE` (507), `TGG_HOST_UNKNOWN`
+`TGG_RESTORE_TARGET` (409), `TGG_LOCK_BUSY` (409), `TGG_DISK_SPACE` (507), `TGG_HOST_UNKNOWN`
 (421), `TGG_CONTROL_PLANE` / `TGG_ORIGIN_FORBIDDEN` (403), `TGG_APP_PLANE`
 (404).
 
@@ -92,7 +92,8 @@ change `TGG_ADMIN_TOKEN` and restart to rotate it.
   "disk": { "freeBytes": 0, "totalBytes": 0 },
   "storage": { "bytes": 0, "objects": 0, "files": 0, "quotaBytes": 0, "remainingBytes": 0 },
   "apps": 1, "deployments": 1, "backups": 2, "lastBackup": { "id": "tgg-server-backup-…", "createdAt": "…", "files": 90, "bytes": 64000000 },
-  "requests": 42, "errors": 0, "storageFallbacks": 3, "logEntries": 12
+  "requests": 42, "errors": 0, "storageFallbacks": 3, "logEntries": 12,
+  "locks": { "directory": "/data/.locks", "hostname": "host", "pid": 4242, "owner": "host#4242-ab12cd34", "locks": [] }
 }
 ```
 
@@ -227,6 +228,25 @@ whether or not it is pinned. Returns 200 `{ deployment }`.
 - Retention is opt-in and current/protected snapshots are always kept. Applied
   cleanup quarantines each snapshot before changing the registry, records a
   journal for recovery, and reports bytes actually reclaimed.
+
+## Cross-process operations
+
+Deploy, rollback, retention (preview and apply), protection changes, app
+creation, full backup and restore take one durable lock on the data directory
+(`<data>/.locks/global`). The lock is shared by every process using that data
+directory, so a CLI cleanup cannot delete a snapshot the running server is
+rolling back to, and a backup cannot copy a deployment that retention is moving.
+
+A request waits up to `TGG_LOCK_WAIT_MS` (default 30000) and then fails with 409
+`TGG_LOCK_BUSY`. The body carries `details.holder` with the operation, pid, host,
+start time and age. `GET /api/v1/status` reports the current lock under `locks`.
+
+A lock is recovered automatically only when its owner is provably gone: same
+host and a pid that no longer exists, or metadata that never appeared after 30
+seconds. An expired timestamp alone never steals a live lock. A lock recorded on
+another host is never stolen; an operator who has verified that host is gone may
+remove `<data>/.locks/global` while no operation is running. `<data>/.locks` is
+not part of a backup.
 
 ## Storage
 

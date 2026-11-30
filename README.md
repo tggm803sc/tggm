@@ -15,7 +15,7 @@ npm install
 npm run dev          # http://localhost:5173
 npm run build        # production bundle in dist/
 npm run preview      # serve the production build at http://localhost:3000
-npm test             # 1,520 regression checks across the studios, Forge, Engineering contracts and Pulse, agency, registry, consent, identity library, TGG World and TGG Server
+npm test             # 1,529 regression checks across the studios, Forge, Engineering contracts and Pulse, agency, registry, consent, identity library, TGG World and TGG Server
 ```
 
 Requirements: a modern browser with WebGL 2. Camera, microphone and WebM recording support vary by browser. No backend is required.

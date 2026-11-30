@@ -12,6 +12,8 @@ import { randomUUID } from 'node:crypto';
 import { promises as fs } from 'node:fs';
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 
+import { DurableLocks, LOCK_RESOURCE } from './lock.mjs';
+
 const APP_ID = /^[a-z0-9][a-z0-9-]{1,63}$/;
 const VERSION_ID = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$/;
 const MAX_FILES = 5000;
@@ -92,32 +94,80 @@ async function directoryStats(directory) {
 }
 
 export class DeploymentEngine {
-  constructor({ dataDir } = {}) {
+  constructor({ dataDir, locks = null, lockWaitMs = Number(process.env.TGG_LOCK_WAIT_MS) || 30_000 } = {}) {
     if (!dataDir) throw new Error('DeploymentEngine needs a dataDir.');
     this.dataDir = dataDir;
     this.appsDir = join(dataDir, 'apps');
     this.registryFile = join(dataDir, 'apps.json');
     this.registry = { version: 1, apps: {} };
-    this.locks = new Map();
+    this.registryStamp = null;
+    this.queue = Promise.resolve();
+    this.durable = locks || new DurableLocks({ dataDir, waitMs: lockWaitMs });
   }
 
-  /** Serialise mutations for one app; a second deployment waits, then sees the first. */
+  /**
+   * Serialise registry mutations inside this process. Different apps share
+   * `apps.json`, so a per-app queue would still lose a concurrent write. The
+   * cross-process half of the same rule lives in DurableLocks.
+   */
   serial(key, task) {
-    const previous = this.locks.get(key) || Promise.resolve();
-    const run = previous.then(task, task);
-    this.locks.set(key, run.then(() => undefined, () => undefined));
+    const run = this.queue.then(task, task);
+    this.queue = run.then(() => undefined, () => undefined);
     return run;
   }
 
   async init() {
     await fs.mkdir(this.appsDir, { recursive: true });
+    await this.loadRegistry();
+    return this;
+  }
+
+  async loadRegistry() {
     this.registry = await readJson(this.registryFile, { version: 1, apps: {} });
     if (!this.registry.apps) this.registry.apps = {};
-    return this;
+    const stat = await fs.stat(this.registryFile).catch(() => null);
+    this.registryStamp = stat ? `${stat.mtimeMs}:${stat.size}` : null;
+    return this.registry;
+  }
+
+  /**
+   * The registry is shared with every other process on this data directory. A
+   * CLI cleanup, protection change or deployment must be visible here before
+   * this process writes, or it would resurrect a snapshot that is already gone.
+   */
+  async refresh({ force = false } = {}) {
+    const stat = await fs.stat(this.registryFile).catch(() => null);
+    if (!stat) return false;
+    const stamp = `${stat.mtimeMs}:${stat.size}`;
+    if (!force && stamp === this.registryStamp) return false;
+    await this.loadRegistry();
+    return true;
+  }
+
+  /** Reload for a read route; queued so it cannot clobber an in-flight write. */
+  async sync() {
+    return this.serial('sync', () => this.refresh());
+  }
+
+  async lockStatus() {
+    return this.durable.status();
+  }
+
+  /**
+   * One cross-process operation: take the durable data lock, enter the process
+   * queue, then force a registry reload inside the critical section.
+   */
+  async withOperation(operation, task) {
+    return this.durable.withLock({ resource: LOCK_RESOURCE, operation }, () => this.serial('operation', async () => {
+      await this.refresh({ force: true });
+      return task();
+    }));
   }
 
   async save() {
     await writeJsonAtomic(this.registryFile, this.registry);
+    const stat = await fs.stat(this.registryFile).catch(() => null);
+    this.registryStamp = stat ? `${stat.mtimeMs}:${stat.size}` : null;
   }
 
   listApps() {
@@ -136,7 +186,7 @@ export class DeploymentEngine {
   }
 
   async createApp(options) {
-    return this.serial('registry', () => this.createAppUnlocked(options));
+    return this.withOperation(`create app ${options.id}`, () => this.createAppUnlocked(options));
   }
 
   async createAppUnlocked({ id, name }) {
@@ -180,7 +230,7 @@ export class DeploymentEngine {
    * partial snapshot and leaves the registry (and the old deployment) alone.
    */
   async deploy(options) {
-    return this.serial(`app:${options.appId}`, () => this.deployUnlocked(options));
+    return this.withOperation(`deploy ${options.appId}`, () => this.deployUnlocked(options));
   }
 
   async deployUnlocked({ appId, directory, version = null, manifest = null, inventory = null }) {
@@ -230,7 +280,7 @@ export class DeploymentEngine {
   }
 
   async rollback(appId, version) {
-    return this.serial(`app:${appId}`, () => this.rollbackUnlocked(appId, version));
+    return this.withOperation(`rollback ${appId} ${version}`, () => this.rollbackUnlocked(appId, version));
   }
 
   async rollbackUnlocked(appId, version) {
@@ -255,7 +305,10 @@ export class DeploymentEngine {
    * that the registry still references.
    */
   async retention(appId, { retain = RETENTION_DEFAULT, apply = false, protect = [] } = {}) {
-    return this.serial(`app:${appId}`, () => this.retentionUnlocked(appId, { retain, apply, protect }));
+    return this.withOperation(
+      `retention ${appId}${apply ? ' apply' : ' preview'}`,
+      () => this.retentionUnlocked(appId, { retain, apply, protect }),
+    );
   }
 
   async retentionUnlocked(appId, { retain, apply, protect }) {
@@ -549,7 +602,7 @@ export class DeploymentEngine {
 
   /** Persistently protect a deployment from retention. */
   async setProtected(appId, version, protectedValue = true) {
-    return this.serial(`app:${appId}`, async () => {
+    return this.withOperation(`protect ${appId} ${version}`, async () => {
       const app = this.getApp(appId);
       if (!app) {
         const error = new Error(`Unknown app "${appId}".`);

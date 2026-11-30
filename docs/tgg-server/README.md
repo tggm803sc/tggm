@@ -263,9 +263,15 @@ exercised in this pass.
   The panel uses a direct streaming PUT.
 - Deployment retention is explicit and per app; there is no automatic pruning
   policy or background collector. Retention removes snapshots and their registry
-  records, not storage objects. Cross-process deployment locking is not
-  implemented yet: the deployment lock is in-process, and an applied cleanup
-  must not run concurrently with another server process's deploy or backup.
+  records, not storage objects.
+- Deploy, rollback, retention, protection, app creation, full backup and restore
+  share one durable data-directory lock (`<data>/.locks/global`), so a CLI
+  cleanup cannot race a running server. Contention returns 409
+  `TGG_LOCK_BUSY` after `TGG_LOCK_WAIT_MS` (default 30 s). Only a provably dead
+  owner (same host, missing pid) is recovered automatically; a lock recorded on
+  another host must be removed by an operator who verified that host. Deploy,
+  rollback and backup still have no crash-recovery journal of their own
+  (retention does).
 - The strict two-origin profile is implemented and tested with separate Host
   headers and origins, but the live preview exposes only one public hostname.
   Public DNS/TLS routing for two origins remains an external deployment step.
@@ -274,8 +280,8 @@ exercised in this pass.
 
 ## Next milestone
 
-1. Add cross-process deployment locks and a crash-recovery journal for deploy,
-   rollback and backup operations (retention has its own recovery journal).
+1. Add crash-recovery journals for deploy, rollback and backup operations
+   (cross-process locking and the retention journal are in place).
 2. Add a TLS/reverse-proxy installation profile with two public origins and a
    verified external health check, without exposing the panel.
 3. Add per-project asset access policies and signed URLs.

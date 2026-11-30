@@ -19,6 +19,7 @@ import { createReadStream, promises as fs } from 'node:fs';
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 
 import { DeploymentEngine } from './deploy.mjs';
+import { DurableLocks, LOCK_RESOURCE } from './lock.mjs';
 import { LocalStorage } from './storage.mjs';
 
 export const BACKUP_FORMAT = 'tgg-server-backup';
@@ -28,8 +29,7 @@ const CONFIG_FORMAT = 'tgg-server-config';
 const BACKUP_DIRECTORY = 'backups';
 const PARTIAL_PREFIX = '.partial-';
 const RETENTION_DEFAULT = 5;
-const LOCK_FILE = '.backup.lock';
-const LOCK_STALE_MS = 24 * 60 * 60 * 1000;
+const LOCK_WAIT_MS = 30_000;
 
 const readJson = async (file, fallback = null) => {
   try {
@@ -252,40 +252,6 @@ export async function verifyBackup(source) {
   };
 }
 
-async function acquireBackupLock(root) {
-  const lock = join(root, LOCK_FILE);
-  try {
-    await fs.writeFile(lock, JSON.stringify({ pid: process.pid, createdAt: new Date().toISOString() }), { flag: 'wx', mode: 0o600 });
-  } catch (error) {
-    if (error.code === 'EEXIST') {
-      let stale = false;
-      const stat = await fs.stat(lock).catch(() => null);
-      if (!stat) stale = true;
-      else if (Date.now() - stat.mtimeMs > LOCK_STALE_MS) stale = true;
-      else {
-        let info = null;
-        try { info = JSON.parse(await fs.readFile(lock, 'utf8')); } catch { /* unreadable lock stays authoritative */ }
-        if (Number.isInteger(info?.pid) && info.pid > 0) {
-          try {
-            process.kill(info.pid, 0);
-          } catch (killError) {
-            if (killError.code === 'ESRCH') stale = true;
-          }
-        }
-      }
-      if (stale) {
-        await fs.rm(lock, { force: true });
-        return acquireBackupLock(root);
-      }
-      const busy = new Error('Another backup is already running for this destination.');
-      busy.code = 'TGG_BACKUP_BUSY';
-      throw busy;
-    }
-    throw error;
-  }
-  return async () => { await fs.rm(lock, { force: true }); };
-}
-
 async function prune(root, retain) {
   if (!Number.isInteger(retain) || retain < 1) return [];
   const backups = await listBackups(root);
@@ -304,12 +270,16 @@ export async function createFullBackup({
   dataDir,
   destinationRoot = join(dataDir, BACKUP_DIRECTORY),
   retain = RETENTION_DEFAULT,
+  lockWaitMs = Number(process.env.TGG_LOCK_WAIT_MS) || LOCK_WAIT_MS,
 } = {}) {
   if (!dataDir) throw new Error('createFullBackup needs a dataDir.');
   const source = resolve(dataDir);
   const root = resolve(destinationRoot);
   await fs.mkdir(root, { recursive: true });
-  const unlock = await acquireBackupLock(root);
+  // The same lock that serialises deployments: a backup must not read a
+  // registry or snapshot directory that a cleanup is moving or deleting.
+  const locks = new DurableLocks({ dataDir: source, waitMs: lockWaitMs });
+  const lock = await locks.acquire({ resource: LOCK_RESOURCE, operation: 'backup' });
   try {
     const entries = [];
     const addFile = async (relativePath, { required = false } = {}) => {
@@ -404,15 +374,27 @@ export async function createFullBackup({
       throw error;
     }
   } finally {
-    await unlock();
+    await locks.release(lock);
   }
 }
 
 /**
  * Restore a verified backup into a brand-new directory. The live directory is
  * never a valid target, and an existing target is refused rather than merged.
+ * A restore against an installation holds that installation's data lock so it
+ * cannot overlap a deployment or cleanup.
  */
-export async function restoreFullBackup({ source, target, liveDir = null } = {}) {
+export async function restoreFullBackup(options = {}) {
+  const live = options.liveDir ? resolve(options.liveDir) : null;
+  if (!live) return restoreFullBackupUnlocked(options);
+  const locks = new DurableLocks({
+    dataDir: live,
+    waitMs: options.lockWaitMs ?? (Number(process.env.TGG_LOCK_WAIT_MS) || LOCK_WAIT_MS),
+  });
+  return locks.withLock({ resource: LOCK_RESOURCE, operation: 'restore' }, () => restoreFullBackupUnlocked(options));
+}
+
+async function restoreFullBackupUnlocked({ source, target, liveDir = null } = {}) {
   if (!source || !target) throw new Error('restoreFullBackup needs a source and a target.');
   const backup = resolve(source);
   const destination = resolve(target);

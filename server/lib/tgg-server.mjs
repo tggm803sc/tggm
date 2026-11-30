@@ -99,6 +99,7 @@ function statusFor(error) {
     case 'TGG_OFFSET_MISMATCH': return 409;
     case 'TGG_BACKUP_INVALID': return 422;
     case 'TGG_BACKUP_BUSY': return 409;
+    case 'TGG_LOCK_BUSY': return 409;
     case 'TGG_RESTORE_TARGET': return 409;
     case 'TGG_ZIP_INVALID':
     case 'TGG_DEPLOY_MANIFEST': return 422;
@@ -432,7 +433,7 @@ export async function createTggServer({
       sendJson(res, 200, {
         service: SERVER_NAME,
         version: SERVER_VERSION,
-        capabilities: ['static-hosting', 'asset-delivery', 'deployments', 'rollback', 'retention', 'resumable-uploads', 'full-backups', 'restore-preview', 'range-requests'],
+        capabilities: ['static-hosting', 'asset-delivery', 'deployments', 'rollback', 'retention', 'cross-process-locks', 'resumable-uploads', 'full-backups', 'restore-preview', 'range-requests'],
         listen: { host, port: server.address()?.port ?? port },
         planes: strictPlanes ? { control: strictControlOrigin, application: strictAppOrigin } : null,
       });
@@ -467,6 +468,7 @@ export async function createTggServer({
       } catch {
         disk = null;
       }
+      await deploy.sync();
       const apps = deploy.listApps();
       const backups = await listBackups(join(dataDir, BACKUP_DIRECTORY));
       sendJson(res, 200, {
@@ -488,6 +490,7 @@ export async function createTggServer({
         errors: counters.errors,
         storageFallbacks: counters.storageFallbacks,
         logEntries: logs.size,
+        locks: await deploy.lockStatus(),
       });
       return;
     }
@@ -500,6 +503,8 @@ export async function createTggServer({
 
     if (pathname === '/api/v1/apps' && method === 'GET') {
       auth.require(req, 'viewer');
+      // Another process may have deployed or cleaned up since this one loaded.
+      await deploy.sync();
       sendJson(res, 200, { apps: deploy.listApps() });
       return;
     }
@@ -517,6 +522,7 @@ export async function createTggServer({
     if (appMatch) {
       const appId = appMatch[1];
       const rest = appMatch[2] || '';
+      await deploy.sync();
       if (!deploy.getApp(appId)) throw httpError(404, `Unknown app "${appId}".`);
       if (rest === '' && method === 'GET') {
         auth.require(req, 'viewer');

@@ -10,7 +10,7 @@
 import assert from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';
 import { promises as fs } from 'node:fs';
-import { tmpdir } from 'node:os';
+import os, { tmpdir } from 'node:os';
 import http from 'node:http';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
@@ -24,6 +24,7 @@ import {
 } from '../server/lib/backup.mjs';
 import { createAuth } from '../server/lib/auth.mjs';
 import { DeploymentEngine } from '../server/lib/deploy.mjs';
+import { DurableLocks } from '../server/lib/lock.mjs';
 import { LocalStorage } from '../server/lib/storage.mjs';
 import { createTggServer, parseRange } from '../server/lib/tgg-server.mjs';
 import { crc32 } from '../server/lib/zip.mjs';
@@ -404,23 +405,38 @@ test('an app receives heavy assets from storage at its own URL base path', async
   assert.equal(status.json.storageFallbacks, before + 2, 'the full and ranged fallback requests both reached storage');
 });
 
-test('a full backup refuses a destination already held by another backup', async () => {
+test('a full backup refuses a data directory already held by another operation', async () => {
   const destination = await fs.mkdtemp(join(tmpdir(), 'tgg-backup-lock-'));
-  await fs.writeFile(join(destination, '.backup.lock'), JSON.stringify({ pid: 1, createdAt: new Date().toISOString() }));
-  await assert.rejects(
-    createFullBackup({ dataDir, destinationRoot: destination }),
-    (error) => error.code === 'TGG_BACKUP_BUSY',
-  );
-  await fs.rm(destination, { recursive: true, force: true });
+  const locks = new DurableLocks({ dataDir });
+  const held = await locks.acquire({ operation: 'deploy demo' });
+  try {
+    await assert.rejects(
+      createFullBackup({ dataDir, destinationRoot: destination, lockWaitMs: 100 }),
+      (error) => error.code === 'TGG_LOCK_BUSY' && error.details.holder.pid === process.pid,
+    );
+  } finally {
+    await locks.release(held);
+    await fs.rm(destination, { recursive: true, force: true });
+  }
 });
 
 test('a stale backup lock left by a dead process is recovered', async () => {
   const destination = await fs.mkdtemp(join(tmpdir(), 'tgg-backup-stale-'));
-  const lock = join(destination, '.backup.lock');
-  await fs.writeFile(lock, JSON.stringify({ pid: 99999999, createdAt: new Date(0).toISOString() }));
-  const backup = await createFullBackup({ dataDir, destinationRoot: destination, retain: 10 });
+  const lockDir = join(dataDir, '.locks', 'global');
+  await fs.mkdir(lockDir, { recursive: true });
+  await fs.writeFile(join(lockDir, 'meta.json'), JSON.stringify({
+    token: 'stale-token',
+    resource: 'global',
+    operation: 'backup',
+    owner: 'dead-process',
+    pid: 99999999,
+    host: os.hostname(),
+    acquiredAt: new Date(0).toISOString(),
+    expiresAt: new Date(0).toISOString(),
+  }));
+  const backup = await createFullBackup({ dataDir, destinationRoot: destination, retain: 10, lockWaitMs: 1000 });
   assert.equal(backup.verification.ok, true);
-  assert.equal(await fs.stat(lock).then(() => true, () => false), false);
+  assert.equal(await fs.stat(lockDir).then(() => true, () => false), false);
   await fs.rm(destination, { recursive: true, force: true });
 });
 

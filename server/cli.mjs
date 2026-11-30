@@ -358,6 +358,9 @@ async function main() {
     console.log(`Data: ${dir}`);
     console.log(`Apps: ${deploy.listApps().map((app) => `${app.id}@${app.current || 'not deployed'}`).join(', ') || 'none'}`);
     console.log(`Storage: ${usage.files} files, ${usage.objects} objects, ${usage.bytes}/${usage.quotaBytes} bytes.`);
+    const locks = await deploy.lockStatus();
+    const held = locks.locks.map((entry) => `${entry.operation} (pid ${entry.pid}, ${entry.live ? 'held' : 'stale'})`);
+    console.log(`Lock: ${held.join(', ') || 'free'}`);
     return;
   }
 
