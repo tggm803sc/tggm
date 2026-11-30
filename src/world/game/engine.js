@@ -119,6 +119,8 @@ export const QUALITY_PROFILES = {
   },
 };
 
+import { createPerformanceBudget } from './performance-budget.js';
+
 /** Legacy ids remain aliases so old saves and display profiles keep working. */
 export const PERFORMANCE_PROFILES = {
   ...QUALITY_PROFILES,
@@ -296,6 +298,10 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
   let adaptiveScale = 1;
   let slowSamples = 0;
   let fastSamples = 0;
+  // The adaptive path's budget: the scene's first measured window is the
+  // baseline, and the session supplies the actor and mixer counts it drives.
+  let budgetBaseline = null;
+  let budgetCounts = () => ({ mixers: 0, actors: 0 });
   const clock = new THREE.Clock();
 
   function resize() {
@@ -393,6 +399,7 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
     adaptiveScale = 1;
     slowSamples = 0;
     fastSamples = 0;
+    budgetBaseline = null;
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, settings.pixelRatio));
     renderer.shadowMap.enabled = settings.shadows;
     renderer.shadowMap.needsUpdate = true;
@@ -452,6 +459,58 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
   let sampleFrames = 0;
   let sampleStart = 0;
 
+  const MIN_ADAPTIVE_SCALE = 0.6;
+  const ADAPTIVE_STEP = 0.2;
+
+  /**
+   * Apply one adaptive scale to resolution, draw distance, fog and fog-tuned
+   * far plane. Draw distance is the lever that removes draws; resolution only
+   * makes them cheaper.
+   */
+  function applyAdaptiveScale(scale) {
+    adaptiveScale = Math.round(Math.max(MIN_ADAPTIVE_SCALE, Math.min(1, scale)) * 100) / 100;
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, settings.pixelRatio * adaptiveScale));
+    const far = settings.drawDistance * adaptiveScale * (TIME_OF_DAY[activeTimeOfDay]?.fogScale || 1) * (weatherState?.fog || 1);
+    scene.fog.far = far;
+    scene.fog.near = far * 0.42;
+    camera.far = settings.drawDistance * adaptiveScale + 80;
+    camera.updateProjectionMatrix();
+    renderer.setSize(container.clientWidth, Math.max(container.clientHeight, 1), false);
+    return adaptiveScale;
+  }
+
+  function readCounts() {
+    try {
+      const counts = budgetCounts() || {};
+      return { mixers: Number(counts.mixers) || 0, actors: Number(counts.actors) || 0 };
+    } catch {
+      return { mixers: 0, actors: 0 };
+    }
+  }
+
+  /** The live renderer counters plus the session's actor and mixer counts. */
+  function measuredBudget() {
+    const info = renderer.info;
+    return {
+      drawCalls: info.render.calls,
+      triangles: info.render.triangles,
+      textures: info.memory.textures,
+      ...readCounts(),
+    };
+  }
+
+  /** The budget for this window, against the scene's first measured window. */
+  function currentBudget() {
+    const measured = measuredBudget();
+    if (!budgetBaseline && measured.drawCalls > 0) budgetBaseline = { ...measured };
+    return createPerformanceBudget({
+      profile: settings.id,
+      measured,
+      baseline: budgetBaseline,
+      fps: stats.fps,
+    });
+  }
+
   function loop(now) {
     if (!running) return;
     frame = requestAnimationFrame(loop);
@@ -488,32 +547,29 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
       // Two consecutive slow samples lower resolution and draw distance. A
       // profile change resets the floor, so this never compounds silently.
       const quality = adaptiveQuality({ fps: stats.fps, pixelRatio: settings.pixelRatio, drawDistance: settings.drawDistance });
-      if (quality.scale < adaptiveScale) {
+      // The same window feeds the budget. A frame can hold its frame rate and
+      // still be over the scene's measured draw calls or triangles — a spawn
+      // leak, a LOD that never switched — and that steps down too, one notch at
+      // a time, since draw distance is what actually removes draws.
+      const budget = currentBudget();
+      const overBudget = budget.over.length > 0;
+      const target = Math.min(
+        quality.scale,
+        overBudget ? Math.max(MIN_ADAPTIVE_SCALE, Math.round((adaptiveScale - ADAPTIVE_STEP) * 100) / 100) : 1,
+      );
+      if (target < adaptiveScale) {
         slowSamples += 1;
         if (slowSamples >= 2) {
-          adaptiveScale = quality.scale;
           slowSamples = 0;
-          renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, quality.pixelRatio));
-          const far = quality.drawDistance * (TIME_OF_DAY[activeTimeOfDay]?.fogScale || 1) * (weatherState?.fog || 1);
-          scene.fog.far = far;
-          scene.fog.near = far * 0.42;
-          camera.far = quality.drawDistance + 80;
-          camera.updateProjectionMatrix();
-          renderer.setSize(container.clientWidth, Math.max(container.clientHeight, 1), false);
+          applyAdaptiveScale(target);
         }
-      } else if (quality.scale > adaptiveScale) {
+      } else if (target > adaptiveScale) {
         slowSamples = 0;
         fastSamples += 1;
         // Eight good half-second windows restore the profile ceiling.
         if (fastSamples >= 8) {
-          adaptiveScale = 1;
           fastSamples = 0;
-          renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, settings.pixelRatio));
-          const far = settings.drawDistance * (TIME_OF_DAY[activeTimeOfDay]?.fogScale || 1) * (weatherState?.fog || 1);
-          scene.fog.far = far;
-          scene.fog.near = far * 0.42;
-          camera.far = settings.drawDistance + 80;
-          camera.updateProjectionMatrix();
+          applyAdaptiveScale(1);
         }
       } else {
         slowSamples = 0;
@@ -547,6 +603,18 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
     },
     get adaptiveScale() {
       return adaptiveScale;
+    },
+    /** Measured budget: draw calls, triangles, textures, mixers and actors. */
+    get budget() {
+      return currentBudget();
+    },
+    /** The session supplies the actor and mixer counts it actually drives. */
+    setBudgetCounts(source) {
+      budgetCounts = typeof source === 'function' ? source : () => ({ mixers: 0, actors: 0 });
+    },
+    /** A new scene or profile has a new baseline. */
+    resetBudget() {
+      budgetBaseline = null;
     },
     /**
      * Everything the acceptance run needs to prove a profile is real: what was

@@ -9,18 +9,50 @@
 import * as THREE from 'three';
 
 import { createSession } from '../../src/world/game/session.js';
+import { createPerformanceBudget } from '../../src/world/game/performance-budget.js';
 
 /** A renderer-free engine: everything the scene builders and camera touch. */
 export function stubEngine(dom, { profile = 'mobile' } = {}) {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color('#0a0d14');
   scene.fog = new THREE.Fog('#0a0d14', 20, 200);
+  // The engine's measured counters, as the real one reports them. Nothing is
+  // rendered headlessly, so they stay at zero — the budget still has to carry
+  // them, and the session still has to register its real actor counts.
+  const renderInfo = { calls: 0, triangles: 0, textures: 0, geometries: 0, programs: 0 };
+  let budgetCounts = () => ({ mixers: 0, actors: 0 });
   return {
     scene,
     camera: new THREE.PerspectiveCamera(60, 16 / 9, 0.1, 400),
     profile,
     settings: { shadows: false, drawDistance: 120, propDensity: 0.2, reducedMotion: true },
     renderer: { domElement: dom.createElement('div') },
+    renderInfo,
+    get adaptiveScale() {
+      return 1;
+    },
+    get stats() {
+      return { fps: 0, frameMs: 0, drawCalls: 0, triangles: 0 };
+    },
+    get budget() {
+      const counts = budgetCounts() || {};
+      return createPerformanceBudget({
+        profile,
+        measured: {
+          drawCalls: renderInfo.calls,
+          triangles: renderInfo.triangles,
+          textures: renderInfo.textures,
+          mixers: Number(counts.mixers) || 0,
+          actors: Number(counts.actors) || 0,
+        },
+        baseline: null,
+        fps: 0,
+      });
+    },
+    setBudgetCounts(source) {
+      budgetCounts = typeof source === 'function' ? source : () => ({ mixers: 0, actors: 0 });
+    },
+    resetBudget() {},
     applyWeather() {},
     applyHour() {},
     applyProfile() {

@@ -229,6 +229,10 @@ export function createDistrictCast({ root, spots = castSpots(VENUES), profile = 
     get loaded() {
       return walkers.length + hosts.length;
     },
+    /** How many AnimationMixer instances the cast is actually driving. */
+    get mixers() {
+      return [...walkers, ...hosts].filter((entry) => entry.mixer).length;
+    },
     get ready() {
       return ready;
     },

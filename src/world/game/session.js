@@ -324,6 +324,23 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   let cityHour = ((Number(save?.world?.hour ?? 23) % 24) + 24) % 24;
   let cityDay = Number(save?.world?.day ?? 1) || 1;
   let districtCast = null;
+
+  /**
+   * The budget's actor and mixer counts, read from the systems that drive them
+   * (the player figure, the district cast, the traffic crowd and the scene's NPC
+   * hosts) instead of estimated from the scene graph.
+   */
+  const budgetCounts = () => ({
+    mixers:
+      (playerFigure?.mixer ? 1 : 0) +
+      (districtCast?.mixers || 0) +
+      npcs.filter((npc) => npc.mixer).length,
+    actors:
+      (playerFigure ? 1 : 0) +
+      (districtCast?.loaded || 0) +
+      (traffic?.count?.peds || 0) +
+      npcs.length,
+  });
   let studioShowcase = null;
   // Delivered assets mounted for inspection only: one container per asset id,
   // never part of a mission, never written to a save, and disposed like the
@@ -1030,6 +1047,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         hour: cityHour,
       });
     }
+    // A new scene is a new baseline: the adaptive path measures this one.
+    engine.setBudgetCounts?.(budgetCounts);
+    engine.resetBudget?.();
   }
 
   function spawnVan(position, typeId = activeVehicleType) {
@@ -5732,7 +5752,17 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         byMaterial.get(key).meshes += 1;
       });
       const materials = [...byMaterial.values()].sort((a, b) => b.meshes - a.meshes).slice(0, 8);
-      return { meshes, batched, groups: counts, materials, calls: engine.renderInfo?.calls ?? 0 };
+      return {
+        meshes,
+        batched,
+        groups: counts,
+        materials,
+        // The same renderer counters the performance budget carries, so the two
+        // reports can be compared field for field.
+        calls: engine.renderInfo?.calls ?? 0,
+        triangles: engine.renderInfo?.triangles ?? 0,
+        textures: engine.renderInfo?.textures ?? 0,
+      };
     },
     /**
      * QA hook: what is actually under a screen point. Used to identify a
@@ -5987,6 +6017,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
           rainAmbience: audio.rainLevel ?? 0,
         },
         perf: engine.stats,
+        // Measured against the scene's first window: draw calls, triangles,
+        // textures, mixers and actors, with the counters that tripped.
+        budget: engine.budget,
         // QA: lens mesh count and every lens colour, so a phase change can be
         // checked against the materials the renderer is actually using.
         signalLenses: (sceneInfo?.traffic?.signals || []).map((head) => {
