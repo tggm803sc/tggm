@@ -9,6 +9,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { DISTRICT_BUILDINGS } from '../src/world/data/district.js';
+import { measureAll, measureRooftops } from '../scripts/rooftop-lod-measure.mjs';
 import { roofBillboardBox } from '../src/world/game/city.js';
 import {
   planRooftops,
@@ -168,6 +169,35 @@ test('roof plant never intersects a rooftop billboard', () => {
         });
     });
   });
+});
+
+test('the mobile roof layer costs a handful of draw calls, so it needs no proxy tier', () => {
+  // Measured with the district's own static merge, not estimated from unit
+  // counts: 28 source meshes fold into 9 draw calls carrying 672 triangles.
+  // A proxy tier could only remove those 9 calls and 672 triangles, which is
+  // less than one storefront's worth of geometry — not worth a second art set.
+  const mobile = measureRooftops('mobile-low');
+  assert.equal(mobile.profile, 'mobile');
+  assert.equal(mobile.plan.buildings, 7);
+  assert.equal(mobile.plan.total, 14);
+  assert.equal(mobile.sourceMeshes, 28);
+  assert.ok(mobile.drawCalls <= 12, `mobile draw calls regressed to ${mobile.drawCalls}`);
+  assert.ok(mobile.triangles <= 1200, `mobile triangles regressed to ${mobile.triangles}`);
+  assert.ok(mobile.batchMaterials <= 3, `mobile batches use ${mobile.batchMaterials} materials`);
+  // The merge must still be doing its job: fewer draw calls than source meshes.
+  assert.ok(mobile.drawCalls < mobile.sourceMeshes, 'the static merge collapses the layer');
+});
+
+test('every smaller profile costs strictly less than the one above it', () => {
+  const rows = measureAll();
+  rows.forEach((row, index) => {
+    if (index === 0) return;
+    assert.ok(row.triangles < rows[index - 1].triangles, `${row.profile} must carry fewer triangles than ${rows[index - 1].profile}`);
+    assert.ok(row.drawCalls <= rows[index - 1].drawCalls, `${row.profile} must not draw more batches than ${rows[index - 1].profile}`);
+  });
+  const pc = rows.find((row) => row.profile === 'pc');
+  const mobile = rows.find((row) => row.profile === 'mobile');
+  assert.ok(mobile.triangles < pc.triangles / 10, 'mobile carries under a tenth of the pc geometry');
 });
 
 test('the built layer reports the same counts it was planned from', () => {

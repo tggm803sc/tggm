@@ -70,11 +70,21 @@ defect register.
       the one site whose deletion loses code and nothing else; TGG Monopoly,
       TGG Suno Preview and Reel Studio — Project Hub each own D1 databases.
       Resume when a slot exists.
-- [ ] **Rooftop plant proxy LOD decision.** The mobile roof layer is now visible
-      (7 roofs / 14 units). Decide whether plant needs its own proxy LOD, and if
-      yes add it to `rooftop-kit.js` with a budget row per profile.
-      Done when: either a measured reason not to (draw calls / triangles of the
-      layer at `mobile-low`) or a proxy tier with a browser capture.
+- [x] **Rooftop plant proxy LOD decision.** No proxy tier: measured, the layer is
+      too cheap to be worth a second art set. `scripts/rooftop-lod-measure.mjs`
+      builds each profile's layer from the real footprints and runs the city's own
+      `mergeStaticProps` over it, so the numbers are post-merge draw calls, not
+      unit counts. At `mobile-low`: 7 roofs / 14 units / 28 source meshes folding
+      into **9 draw calls carrying 672 triangles** in 3 batches (75 triangles per
+      call); `pc-low` 12 / 1,768, `medium` 16 / 4,704, `pc` 20 / 8,972, `ultra`
+      20 / 11,252. A mobile proxy could remove at most those 9 calls and 672
+      triangles — less than one storefront — so the decision is to keep the
+      budgeted plan and add no tier. Guarded by `test/rooftop.test.js` (11/11):
+      mobile must stay ≤ 12 calls / 1,200 triangles / 3 materials, the merge must
+      still collapse more meshes than it leaves, and every smaller profile must
+      cost strictly less than the one above it.
+      Still open for a future profile: a browser capture of the layer, which the
+      blocked preview cannot provide.
 - [ ] **Population pressure scenario.** More candidate residents than the cap,
       certified in the browser, so mobile caps are observed rather than inferred.
       Done when: `debugPopulation()` at `mobile-low` reports residents at the cap
@@ -117,5 +127,6 @@ defect register.
 | 2026-11-29 | `db09929` | Venue walkers routed through `findPath` with frontage fallback (4/4 on graph); forecourt moved to the near kerb so it no longer crosses Studio Row (road edges 150 → 148); 15 tests. |
 | 2026-11-30 | `399aab8` | Pedestrian crowd routed through `graphBeatRoute()` with the authored loop as fallback (14/14 on graph, `'authored'` without a graph); collinear road guard cut after measuring the graph identical with and without it; 17 tests. |
 | 2026-11-30 | `42ced5d` | Full pedestrian cycle certified over three 300 s runs (10/10 beats, 0.00 s Walk-state stalls, 1.46–7.52 laps, monotonic distance); dead fallback object and split route identity removed. |
+| 2026-11-30 | `HEAD` | Rooftop plant proxy LOD measured, no tier added: mobile-low 9 draw calls / 672 triangles after the district merge (pc 20 / 8,972); `scripts/rooftop-lod-measure.mjs` and 2 rooftop tests. |
 | 2026-11-30 | `acce2d2` | `movement:check` imported by the suite: the script is importable and `test/movement-check.test.js` asserts the same tolerances on 20 s / 15 s headless runs across hours 12, 16 and 21 (4 tests); 1,473 tests, diagnostic PASS, build exit 0. |
 | 2026-11-30 | `a6f37f2` | Traffic routed on the graph's road layer (`graphLaneRoute`, `DRIVABLE_LAYERS`, per-car/per-lane source, authored-lane fallback, 19 nav tests); `movement:check` kept as the reusable 300 s diagnostic with stated tolerances; load-in anchor moved out of the avenue's lane after the check caught the nightly queue; 1,469 tests, build exit 0. |
