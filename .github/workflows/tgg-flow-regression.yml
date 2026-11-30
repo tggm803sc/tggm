@@ -49,6 +49,7 @@ jobs:
           node --check scripts/test-tgg-flow-coordination-e2e.mjs
           node --check tgg-providers/directory.mjs
           node --check scripts/test-tgg-provider-directory.mjs
+          node --check scripts/test-tgg-coordination-postgres-schema.mjs
           bash -n tgg-ci/run-canonical-check.sh
 
       - name: TGG provider directory regression
