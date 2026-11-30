@@ -33,6 +33,8 @@ function parseArgs(argv) {
     if (a === '--with-verifier') out.withVerifier = true;
     else if (a === '--with-probe') out.withProbe = true;
     else if (a === '--with-objective') out.withObjective = true;
+    else if (a === '--baseline-diff') out.baselineDiff = true;
+    else if (a === '--baseline') out.baselinePath = argv[++i];
     else if (a === '--with-kilo-suite') out.withKiloSuite = true;
     else if (a === '--json') out.json = true;
     else if (a === '--flow-dir') out.flowDir = argv[++i];
@@ -66,6 +68,24 @@ async function commitOf(dir, fallback) {
 function scoreOf(text, pattern) {
   const m = text.match(pattern);
   return m ? m[0] : null;
+}
+
+async function previousCertification(outDir, currentPath) {
+  try {
+    const files = (await fs.readdir(outDir)).filter((f) => /^certification-.*\.txt$/.test(f)).sort();
+    const prior = files.map((f) => path.join(outDir, f)).filter((p) => p !== currentPath).pop();
+    return prior || null;
+  } catch { return null; }
+}
+
+// Parses the "  <category> <STATUS> <detail>" lines from a prior run.
+function parseStages(text) {
+  const out = {};
+  for (const line of text.split('\n')) {
+    const m = line.match(/^\s{2}(\S+)\s+(PASS|FAIL|BLOCKED|SKIP|NOT RUN)\s+(.+)$/);
+    if (m && m[1] !== '=>') out[m[1]] = { status: m[2], detail: m[3].trim() };
+  }
+  return out;
 }
 
 async function main() {
@@ -226,9 +246,39 @@ async function main() {
   const failed = stages.filter((s) => s.status === 'FAIL').length;
   const blocked = stages.filter((s) => s.status === 'BLOCKED').length;
   say('=== SUMMARY ===');
-  for (const s of stages) say(`  ${s.category.padEnd(16)} ${s.status.padEnd(9)} ${s.detail}`);
+  for (const s of stages) say(`  ${s.category.padEnd(18)}  ${s.status.padEnd(9)} ${s.detail}`);
   say(`  failures=${failed} blocked=${blocked}`);
   say(`  Phase 5: ${failed === 0 && blocked === 0 ? 'ELIGIBLE (still requires one real shared objective)' : 'NO-GO'}`);
+
+  // --- Baseline diff against the previous certification run --------------
+  let baseline = null;
+  if (opts.baselineDiff) {
+    say('=== BASELINE DIFF ===');
+    const priorPath = opts.baselinePath ? path.resolve(opts.baselinePath) : await previousCertification(outDir, evidencePath);
+    if (!priorPath) {
+      say('  no previous certification run in ' + outDir);
+    } else {
+      const before = parseStages(await fs.readFile(priorPath, 'utf8'));
+      const after = Object.fromEntries(stages.map((s) => [s.category, { status: s.status, detail: s.detail }]));
+      const changed = [];
+      for (const key of new Set([...Object.keys(before), ...Object.keys(after)])) {
+        const b = before[key];
+        const a = after[key];
+        const was = b?.status || 'ABSENT';
+        const now = a?.status || 'ABSENT';
+        if (was !== now) {
+          changed.push(`${key}: ${was} -> ${now}`);
+        } else if (a && b && b.detail !== a.detail) {
+          changed.push(`${key}: ${now} (${b.detail} -> ${a.detail})`);
+        }
+      }
+      baseline = { path: priorPath, changed };
+      say('  previous: ' + path.basename(priorPath));
+      if (changed.length === 0) say('  no category changed (same statuses)');
+      else for (const c of changed) say('  ' + c);
+    }
+    say('');
+  }
 
   const evidence = [
     '# TGG FLOW independent certification run',
@@ -248,7 +298,7 @@ async function main() {
   await fs.writeFile(evidencePath, evidence);
 
   if (opts.json) {
-    process.stdout.write(JSON.stringify({ commit, evidencePath, stages, failures: failed, blocked }, null, 2) + '\n');
+    process.stdout.write(JSON.stringify({ commit, evidencePath, stages, failures: failed, blocked, baseline }, null, 2) + '\n');
   }
   process.stdout.write(`evidence written: ${evidencePath}\n`);
   if (failed > 0) return 1;

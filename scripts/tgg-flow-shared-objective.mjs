@@ -165,8 +165,8 @@ async function main() {
                 : 'real mutex acquired');
 
     // --- S5: FreeBuff protected mutation ------------------------------------
-    record('S5', 'FreeBuff performs a protected mutation under L1',
-      l1Blocked ? 'BLOCKED' : 'FAIL', l1Blocked ? 'requires S4' : 'harness has no production mutation to perform');
+    record('S5', 'FreeBuff performs a protected mutation under L1', 'BLOCKED',
+      l1Blocked ? 'requires S4' : 'harness does not implement a production mutation');
 
     // --- S6: separate-process execution + persistence ------------------------
     let executorOut = null;
@@ -203,9 +203,12 @@ async function main() {
     // --- S8: release L2 and confirm both layers are free ---------------------
     const rel = await call('POST', '/v1/flow/locks/release', { resource, agent_id: 'kilo-planner' });
     const locksLeft = await locksFor(resource);
-    record('S8', 'L2 released; L1 release reported honestly',
-      rel.status === 200 && locksLeft.length === 0 ? (l1Blocked ? 'BLOCKED' : 'PASS') : 'FAIL',
-      `release=${rel.status} locks_left=${locksLeft.length} l1_release=${l1Blocked ? 'unavailable (no L1 held)' : 'pending'}`);
+    record('S8', 'project lock L2 released',
+      rel.status === 200 && locksLeft.length === 0 ? 'PASS' : 'FAIL',
+      `release=${rel.status} locks_left=${locksLeft.length}`);
+    record('S8b', 'installation mutex L1 released',
+      l1Blocked ? 'BLOCKED' : 'FAIL',
+      l1Blocked ? 'no L1 was held; release cannot be exercised' : 'real L1 release is not implemented in this harness');
 
     // --- S9: restart and durability -----------------------------------------
     const beforeKill = planTasks.length >= 2 ? (await readDisk('tasks')).find((t) => t.id === planTasks[1].id) : null;

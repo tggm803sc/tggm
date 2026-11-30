@@ -41,32 +41,14 @@ function cleanResource(resource) {
 }
 
 // ---------------------------------------------------------------------------
-// Provider: unavailable (default, honest)
+// Providers that refuse: `unavailable` (default) and `real` (not connected yet).
+// Neither may ever report ownership.
 // ---------------------------------------------------------------------------
-function unavailableProvider({ reason = 'freebuff_installation_mutex_not_published' } = {}) {
+function refusingProvider({ kind, production, reason }) {
   const refuse = () => ({ ok: false, state: 'unavailable', code: L1_CODES.UNAVAILABLE, reason, retryable: true });
   return {
-    kind: 'unavailable',
-    production: false,
-    async acquire() { return refuse(); },
-    async verify() { return { ...refuse(), verified: false }; },
-    async release() { return refuse(); },
-    async status() {
-      return { ok: false, state: 'unavailable', code: L1_CODES.UNAVAILABLE, reason,
-        lock: null, conflicts: [], verification: { verified: false, reason } };
-    },
-  };
-}
-
-// ---------------------------------------------------------------------------
-// Provider: real (not implemented; refuses rather than pretending)
-// ---------------------------------------------------------------------------
-function realProvider() {
-  const reason = 'real_provider_not_implemented';
-  const refuse = () => ({ ok: false, state: 'unavailable', code: L1_CODES.UNAVAILABLE, reason, retryable: true });
-  return {
-    kind: 'real',
-    production: true,
+    kind,
+    production,
     async acquire() { return refuse(); },
     async verify() { return { ...refuse(), verified: false }; },
     async release() { return refuse(); },
@@ -198,9 +180,9 @@ export async function createL1Adapter(options = {}) {
     }
     provider = await testDoubleProvider({ root });
   } else if (providerKind === 'real') {
-    provider = realProvider();
+    provider = refusingProvider({ kind: 'real', production: true, reason: 'real_provider_not_implemented' });
   } else if (providerKind === 'unavailable') {
-    provider = unavailableProvider();
+    provider = refusingProvider({ kind: 'unavailable', production: false, reason: 'freebuff_installation_mutex_not_published' });
   } else {
     throw new Error('unknown L1 provider: ' + providerKind);
   }
@@ -253,7 +235,8 @@ async function countLines(file) {
 // Returns machine-readable results; never claims production integration.
 // ---------------------------------------------------------------------------
 export async function selfCheckL1Contract({ root } = {}) {
-  const base = root || process.env.TGG_CERT_TMP || path.join(os.tmpdir(), 'tgg-l1-selfcheck-' + process.pid);
+  const parent = root || process.env.TGG_CERT_TMP || os.tmpdir();
+  const base = path.join(parent, 'l1-selfcheck-' + process.pid + '-' + crypto.randomBytes(3).toString('hex'));
   await fs.rm(base, { recursive: true, force: true });
   const adapter = await createL1Adapter({ provider: 'test-double', allowTestDouble: true, root: base });
   const resource = 'freebuff:install:/selfcheck';
@@ -369,7 +352,7 @@ process.stdout.write(JSON.stringify({ ok: result.ok, code: result.code || null,
 if (import.meta.url === `file://${process.argv[1]}`) {
   const command = process.argv[2] || 'status';
   if (command === 'race') {
-    const result = await checkConcurrentAcquire({ routes: undefined });
+    const result = await checkConcurrentAcquire({});
     process.stdout.write(JSON.stringify(result, null, 2) + '\n');
     process.exit(result.exactlyOneWinnerPerRound ? 0 : 1);
   }

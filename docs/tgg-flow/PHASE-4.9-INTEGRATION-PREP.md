@@ -60,8 +60,18 @@ per-assertion output and the four-category summary. Exit codes: `0` all
 required categories pass, `1` any failure, `2` any blocked category.
 
 Optional: `--kilo-dir <tree> --with-kilo-suite` runs Kilo's own suite and keeps
-it in category A (never joint evidence). `--tmp <dir>` overrides the temp root;
-`--json` prints a machine-readable summary.
+it in category A (never joint evidence). `--with-objective` adds the executable
+shared-objective harness as `D-local-objective`. `--tmp <dir>` overrides the temp
+root; `--json` prints a machine-readable summary.
+
+`--baseline-diff` compares this run with the previous `certification-*.txt` in
+the output directory (or `--baseline <file>`), printing status and score
+transitions per category so each Kilo commit is measured against the last:
+
+```
+B-independent: FAIL (15/26 checks passed, 11 failing -> 16/26 checks passed, 10 failing)
+D-local-objective: FAIL (passed=9 failed=2 blocked=3 -> passed=11 failed=1 blocked=3)
+```
 
 Observed run at `7255641`:
 
