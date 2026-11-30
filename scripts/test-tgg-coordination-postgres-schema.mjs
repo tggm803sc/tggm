@@ -24,6 +24,6 @@ assert.match(sql, /fingerprint char\(64\) NOT NULL/);
 assert.match(sql, /result jsonb NOT NULL/);
 assert.match(sql, /GENERATED ALWAYS AS IDENTITY/);
 assert.match(plan, /shared PostgreSQL adapter is implemented/i);
-assert.match(plan, /real PostgreSQL instance/i);
+assert.match(plan, /ephemeral PostgreSQL 16/i);
 assert.match(plan, /two independent provider processes/i);
 console.log('TGG Coordination PostgreSQL schema contract passed (static only; no live database was exercised)');
