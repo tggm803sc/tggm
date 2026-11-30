@@ -70,6 +70,11 @@ agent wedges its project until an operator deletes the file by hand.
 5. Observed `409 lock_held`, lock still `locked_by: agent-a`, `expired: true`,
    forever. With the holder online the same `409` is correct; offline it is a wedge.
 
+**Regression evidence:** at `6d91bd8` the steal path worked, so an offline
+holder's expired lock *was* recoverable (that check passed). `4516f43` made
+takeover impossible for every holder while making live-holder protection pass.
+The fix is to gate takeover on liveness, not to disable it.
+
 **Fix:** delete/rename the expired file before the `wx` attempt, or open `wx` after
 `fs.rm` under a compare step keyed by `lock_id`; gate takeover on the holder's
 agent status or a stale heartbeat, so a live holder is still never displaced.

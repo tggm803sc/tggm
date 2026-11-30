@@ -34,7 +34,7 @@ TGG_FLOW_DIR=<tree>/tgg-flow node scripts/verify-joint-locks.mjs        # joint 
 | F7 atomic idempotency | **FAIL** | 12 concurrent identical submissions → 7 distinct task ids, 11 stored tasks, 6 responses `500` |
 | F8 permission enforcement | **PARTIAL** | Unregistered caller `403`; explicit deny `403` (task + create). A registered agent with no grant mutated another agent's task (`200`) — default allow, no ownership scoping (F20) |
 
-Score for F1–F8: **14/18**. The full verifier, now covering F1–F16, scores **15/27**.
+Score for F1–F8: **14/18**. The full verifier, now covering F1–F16, scores **15/26**.
 
 ### Corrections made to my own checks
 
@@ -85,8 +85,8 @@ contention rounds with one winner and correct loser identity, no leaked locks.
 F10–F16 are now reproduced by the verifier itself, with fault injection rather
 than only by the joint probe: a real L1 holder child for F10/F11, a held project
 lock and a persisted task-count cross-check for F12, the recovery endpoint plus a
-fresh task read for F13, a journal-directory scan for F14, a six-round two-process
-race compared against the server's own self-test for F15, and a read-only
+fresh task read for F13, a journal-directory scan for F14, one barrier-synchronised two-process
+round compared against the server's own self-test for F15, and a read-only
 `events/` / `journal/` injection for F16.
 
 F13 is deterministic, not flaky: `test-recovery` sets `claimed_at` ten minutes in
@@ -95,6 +95,52 @@ from the **pre-update** object, so the cutoff can never be met.
 
 Raw output for this commit:
 `docs/tgg-flow/evidence/2026-11-30-4516f43-raw-probe-and-verifier.txt`.
+
+### Differential against `6d91bd8`
+
+The same verifier run against the pre-remediation commit scores **5/26**; 12 of 26
+checks change result — 11 in the fixed direction, one in the wrong direction:
+
+| Check | `6d91bd8` | `4516f43` |
+| --- | --- | --- |
+| F1 committed journal transaction | FAIL | **PASS** |
+| F2 zero-byte lock recovers | FAIL | **PASS** |
+| F2 corrupt lock recovers | FAIL | **PASS** |
+| F3 corrupt journal quarantined | FAIL | **PASS** |
+| F4 online holder keeps its lock | FAIL | **PASS** |
+| F4 offline holder's lock recoverable | **PASS** | **FAIL** |
+| F4 fence-token mismatch rejected | FAIL | **PASS** |
+| F5 DLQ count correct | FAIL | **PASS** |
+| F6 lease listing (active + expired) | FAIL | **PASS** |
+| F8 unregistered caller blocked | FAIL | **PASS** |
+| F8 explicit deny blocks task | FAIL | **PASS** |
+| F8 explicit deny blocks creation | FAIL | **PASS** |
+
+**F18 is a regression, not just an omission.** At `6d91bd8` compare-and-steal
+worked, so an offline holder's expired lock could be taken over; `4516f43` made
+takeover impossible for every holder, live or dead, while making live-holder
+protection pass. The fix has to gate takeover on liveness, not disable it.
+
+Full raw comparison:
+`docs/tgg-flow/evidence/2026-11-30-6d91bd8-vs-4516f43-verifier-differential.txt`.
+
+### Simplifications after review
+
+- Removed the second F10 check ("never claims an L1 it cannot verify" with L1
+  free): the held case already proves the endpoint claims an L1 it never took.
+- F15 runs one barrier-synchronised round instead of six; six duplicated the
+  joint probe's contention block.
+- F3 restarts the server after the fault and removes the injected file, so a
+  store killed by a previous fault cannot silently turn later checks into
+  measurements of a dead server — this was masking F4–F16 at `6d91bd8`.
+- F12's truthfulness check now requires the control run to have produced a plan;
+  a failed control previously passed vacuously.
+- F14 generates its own evidence and requires that evidence to exist outside the
+  journal; "no evidence at all" previously passed.
+- F16 requires the injected fault to actually trigger (`>= 500`); a request that
+  simply succeeded proved nothing about orphan handling.
+- F6 creates an active lease as well, which is what makes it fail at `6d91bd8`
+  (the old listing returned only expired leases).
 
 ## New defects for Kilo
 
