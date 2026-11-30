@@ -4,7 +4,7 @@ import { useEffect, useState, useCallback } from 'react';
 
 const API = '/api/flow';
 
-function fetchJson(path: string, init?: RequestInit) {
+function fetchJson(path: string, init?: Omit<RequestInit, 'body'> & { body?: unknown }) {
   return fetch(`${API}${path}`, {
     ...init,
     headers: { 'content-type': 'application/json', ...(init?.headers || {}) },
@@ -51,7 +51,7 @@ export default function FlowCommandCenter() {
   const [locks, setLocks] = useState<any[]>([]);
   const [dlq, setDlq] = useState<any[]>([]);
   const [projectStatus, setProjectStatus] = useState<any>(null);
-  [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(true);
   const [newDefName, setNewDefName] = useState('');
   const [newAgentName, setNewAgentName] = useState('');
   const [newAgentType, setNewAgentType] = useState('kilo');
