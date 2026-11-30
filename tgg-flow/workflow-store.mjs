@@ -326,6 +326,25 @@ class FlowStore {
     return agent;
   }
 
+  /* Register an agent only if one with the same name+type does not already exist.
+   * Returns the existing or newly-registered agent.
+   */
+  async registerAgentIfMissing(input) {
+    await this.init();
+    const existing = await this.findAgentByNameType(input.name, input.agent_type);
+    if (existing) return existing;
+    return this.registerAgent(input);
+  }
+
+  async findAgentByNameType(name, agentType) {
+    await this.init();
+    const agents = await this.listAgents();
+    for (const agent of agents) {
+      if (agent.name === name && agent.agent_type === agentType) return agent;
+    }
+    return null;
+  }
+
   async getAgent(id) {
     id = cleanId(id, 'agent_id');
     return readJson(path.join(AGENTS, id + '.json'));

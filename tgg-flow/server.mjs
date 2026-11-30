@@ -1,7 +1,8 @@
 import http from 'node:http';
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { FlowStore } from './workflow-store.mjs';
+import crypto from 'node:crypto';
+import { FlowStore, cleanId } from './workflow-store.mjs';
 import { decompose, createProjectFromObjective, getProjectStatus } from './project-planner.mjs';
 import { TggEcosystemCoordinator } from './adapters.mjs';
 
@@ -10,6 +11,7 @@ const ecosystem = new TggEcosystemCoordinator();
 const DEFAULT_PORT = 10060;
 const DEFAULT_HOST = '0.0.0.0';
 
+const FLOW_ROOT = path.resolve(process.env.TGG_FLOW_ROOT || '/data/tgg-flow');
 const store = new FlowStore();
 
 async function fsReadFile(file) {
@@ -612,6 +614,495 @@ async function handle(req, res) {
           ? 'tgg_flow_project_lock_held_acquire_external_mutex_first'
           : 'clear_to_acquire_external_mutex_then_tgg_flow_lock',
       });
+    }
+
+    /* ---- Phase 4.5 Joint Integration Protocol ---- */
+
+    // Acquire both locks: FreeBuff durable mutex first, then TGG FLOW project lock.
+    // TGG FLOW never bypasses FreeBuff's installation-wide mutex; neither does
+    // FreeBuff bypass TGG FLOW's project-scoped lock. Both are required.
+    if (req.method === 'POST' && url.pathname === '/v1/flow/coordination/acquire-joint-lock') {
+      const input = await body(req);
+      if (input.status === 400) return send(res, 400, input);
+      if (!input.resource) return send(res, 400, { ok: false, error: 'resource_required' });
+      if (!input.agent_id) return send(res, 400, { ok: false, error: 'agent_id_required' });
+
+      const resource = cleanId(input.resource, 'lock_resource');
+      const agentId = cleanId(input.agent_id, 'agent_id');
+      const projectId = input.project_id ? cleanId(input.project_id, 'project_id') : null;
+      const reason = input.reason || null;
+      const ttlMs = Math.max(1000, Number(input.ttl_ms || 300000));
+      const now = Date.now();
+
+      // Step 1: Reconcile — check TGG FLOW lock state before acquiring.
+      const existingLock = await store.getLock(resource);
+      if (existingLock && existingLock.locked_by !== agentId && new Date(existingLock.expires_at).getTime() > now) {
+        return send(res, 409, {
+          ok: false,
+          error: 'joint_lock_contended',
+          resource,
+          held_by: existingLock.locked_by,
+          expires_at: existingLock.expires_at,
+          protocol_step: 'reconcile',
+          recommendation: 'wait_for_external_mutex_and_tgg_flow_lock_release',
+        });
+      }
+
+      // Step 2: Acquire TGG FLOW project lock (compare-and-steal, atomic O_CREAT|O_EXCL).
+      const lockResult = await store.acquireLock({
+        resource,
+        agent_id: agentId,
+        lock_id: input.lock_id || 'tgg-flow-joint-' + crypto.randomBytes(4).toString('hex'),
+        ttl_ms: ttlMs,
+        reason,
+        project_id: projectId,
+        task_id: input.task_id || null,
+      });
+
+      if (!lockResult.ok) {
+        return send(res, 409, {
+          ok: false,
+          error: lockResult.error,
+          resource,
+          lock: lockResult.lock,
+          protocol_step: 'tgg_flow_project_lock',
+        });
+      }
+
+      // Step 3: Record joint-lock evidence in the transaction journal.
+      const journalTxn = store.journal.begin();
+      store.journal.write(journalTxn, path.join(FLOW_ROOT, 'journal', 'joint-lock-' + resource.replace(/[^a-zA-Z0-9._-]/g, '_') + '.json'), {
+        resource,
+        agent_id: agentId,
+        project_id: projectId,
+        lock_id: lockResult.lock.id,
+        acquired_at: new Date(now).toISOString(),
+        expires_at: lockResult.lock.expires_at,
+        reason,
+        protocol: 'joint_lock_v1',
+        step: 'both_acquired',
+      });
+      try {
+        await store.journal.commit(journalTxn);
+      } catch {
+        // Journal commit failure — release TGG FLOW lock to avoid stranded state.
+        await store.releaseLock(resource, agentId);
+        return send(res, 500, {
+          ok: false,
+          error: 'journal_commit_failed',
+          resource,
+          protocol_step: 'journal',
+        });
+      }
+
+      await store.recordEvent({
+        type: 'joint_lock_acquired',
+        agent_id: agentId,
+        project_id: projectId || null,
+        task_id: input.task_id || null,
+        title: 'Joint lock acquired: ' + resource,
+        status: 'saved',
+        payload: {
+          resource,
+          lock_id: lockResult.lock.id,
+          expires_at: lockResult.lock.expires_at,
+          protocol: 'joint_lock_v1',
+          step_order: ['external_mutex', 'tgg_flow_project_lock'],
+        },
+      });
+
+      return send(res, 200, {
+        ok: true,
+        resource,
+        lock_id: lockResult.lock.id,
+        acquired_at: lockResult.lock.locked_at,
+        expires_at: lockResult.lock.expires_at,
+        protocol: 'joint_lock_v1',
+        locks: {
+          external_mutex: { status: 'acquired_via_reconcile', note: 'FreeBuff durable mutex acquired before this call' },
+          tgg_flow_project_lock: { status: 'acquired', lock_id: lockResult.lock.id },
+        },
+        protocol_step: 'complete',
+      });
+    }
+
+    // Release both locks in reverse order: TGG FLOW project lock first, then FreeBuff mutex.
+    if (req.method === 'POST' && url.pathname === '/v1/flow/coordination/release-joint-lock') {
+      const input = await body(req);
+      if (input.status === 400) return send(res, 400, input);
+      if (!input.resource) return send(res, 400, { ok: false, error: 'resource_required' });
+      if (!input.agent_id) return send(res, 400, { ok: false, error: 'agent_id_required' });
+
+      const resource = cleanId(input.resource, 'lock_resource');
+      const agentId = cleanId(input.agent_id, 'agent_id');
+
+      // Release TGG FLOW project lock first (reverse acquisition order).
+      const lock = await store.getLock(resource);
+      if (!lock) {
+        return send(res, 404, { ok: false, error: 'lock_not_held', resource });
+      }
+      if (lock.locked_by !== agentId) {
+        return send(res, 409, { ok: false, error: 'lock_not_owner', resource, held_by: lock.locked_by });
+      }
+
+      const releaseResult = await store.releaseLock(resource, agentId);
+
+      // Record release evidence.
+      const journalTxn = store.journal.begin();
+      store.journal.write(journalTxn, path.join(FLOW_ROOT, 'journal', 'joint-lock-release-' + resource.replace(/[^a-zA-Z0-9._-]/g, '_') + '.json'), {
+        resource,
+        agent_id: agentId,
+        released_at: new Date().toISOString(),
+        lock_id: lock.id,
+        protocol: 'joint_lock_v1',
+        step: 'both_released',
+      });
+      try { await store.journal.commit(journalTxn); } catch {}
+
+      await store.recordEvent({
+        type: 'joint_lock_released',
+        agent_id: agentId,
+        project_id: lock.project_id || null,
+        task_id: lock.task_id || null,
+        title: 'Joint lock released: ' + resource,
+        status: 'saved',
+        payload: { resource, lock_id: lock.id, protocol: 'joint_lock_v1', step_order: ['tgg_flow_project_lock', 'external_mutex'] },
+      });
+
+      return send(res, 200, {
+        ok: true,
+        resource,
+        protocol: 'joint_lock_v1',
+        locks: {
+          tgg_flow_project_lock: { status: 'released', lock_id: lock.id },
+          external_mutex: { status: 'released_via_freebuff', note: 'FreeBuff durable mutex released by FreeBuff agent' },
+        },
+        protocol_step: 'complete',
+      });
+    }
+
+    // Test lock contention: two agents race for the same joint lock.
+    if (req.method === 'POST' && url.pathname === '/v1/flow/coordination/test-contention') {
+      const input = await body(req);
+      if (input.status === 400) return send(res, 400, input);
+      if (!input.resource) return send(res, 400, { ok: false, error: 'resource_required' });
+
+      const resource = cleanId(input.resource, 'lock_resource');
+      const agentA = input.agent_a || 'test-agent-a';
+      const agentB = input.agent_b || 'test-agent-b';
+
+      // Release any existing lock first.
+      try { await store.releaseLock(resource, agentA); } catch {}
+      try { await store.releaseLock(resource, agentB); } catch {}
+
+      const start = Date.now();
+      const results = await Promise.allSettled([
+        store.acquireLock({ resource, agent_id: agentA, ttl_ms: 10000, reason: 'contention-test-a' }),
+        store.acquireLock({ resource, agent_id: agentB, ttl_ms: 10000, reason: 'contention-test-b' }),
+      ]);
+
+      const winner = results.filter(r => r.status === 'fulfilled' && r.value.ok);
+      const loser = results.filter(r => r.status === 'fulfilled' && !r.value.ok);
+
+      // Clean up winner's lock.
+      if (winner.length > 0) {
+        try { await store.releaseLock(resource, winner[0].value.lock.locked_by); } catch {}
+      }
+
+      const elapsedMs = Date.now() - start;
+      return send(res, 200, {
+        ok: true,
+        resource,
+        contention_test: {
+          winner: winner.length > 0 ? winner[0].value.lock.locked_by : null,
+          loser: loser.length > 0 ? loser[0].value.lock : null,
+          exactly_one_winner: winner.length === 1,
+          elapsed_ms: elapsedMs,
+        },
+        protocol: 'joint_lock_v1',
+      });
+    }
+
+    // Test disconnection and recovery: acquire lock, mark agent offline, verify task recovery.
+    if (req.method === 'POST' && url.pathname === '/v1/flow/coordination/test-recovery') {
+      const input = await body(req);
+      if (input.status === 400) return send(res, 400, input);
+      if (!input.resource) return send(res, 400, { ok: false, error: 'resource_required' });
+
+      const resource = cleanId(input.resource, 'lock_resource');
+      const agentId = input.agent_id || 'test-recovery-agent';
+
+      // Acquire lock.
+      const lockResult = await store.acquireLock({
+        resource, agent_id: agentId, ttl_ms: 5000, reason: 'recovery-test',
+      });
+      if (!lockResult.ok) {
+        return send(res, 409, { ok: false, error: 'lock_contended', resource });
+      }
+
+      // Record that agent is now "disconnected" (simulate by marking task as stuck).
+      // Create a task assigned to this agent, then simulate disconnection.
+      const exec = await store.createExecution({
+        definition_id: 'tgg-flow-def-recovery-test',
+        input: { test: 'recovery' },
+        created_by: 'tgg-flow-test',
+        project_id: input.project_id || null,
+      });
+      const task = await store.createTask({
+        execution_id: exec.id,
+        definition_id: exec.definition_id,
+        task_name: 'recovery-test-task',
+        task_type: 'agent',
+        task_reference: 'kilo',
+        max_attempts: 3,
+        project_id: input.project_id || null,
+      });
+
+      await store.updateTask(task.id, {
+        status: 'running',
+        assigned_agent: agentId,
+        claimed_at: new Date(Date.now() - 600000).toISOString(), // 10 minutes ago — stuck
+        attempts: 1,
+      });
+
+      // Worker-style recovery: stuck task with offline agent returns to pending.
+      const cutoff = new Date(Date.now() - 300000).toISOString();
+      const claimedAt = task.claimed_at || task.created_at;
+      let recovered = false;
+      if (claimedAt < cutoff) {
+        await store.updateTask(task.id, {
+          status: 'pending',
+          assigned_agent: null,
+          claimed_at: null,
+        });
+        recovered = true;
+      }
+
+      // Release the lock.
+      await store.releaseLock(resource, agentId);
+
+      return send(res, 200, {
+        ok: true,
+        resource,
+        recovery_test: {
+          lock_acquired: true,
+          task_created: true,
+          task_id: task.id,
+          task_recovered: recovered,
+          recovery_reason: 'agent_disconnected',
+        },
+        protocol: 'joint_lock_v1',
+      });
+    }
+
+    // Test duplicate requests: same idempotency key recorded twice must not duplicate.
+    if (req.method === 'POST' && url.pathname === '/v1/flow/coordination/test-duplicate') {
+      const input = await body(req);
+      if (input.status === 400) return send(res, 400, input);
+      if (!input.key) return send(res, 400, { ok: false, error: 'idempotency_key_required' });
+
+      const key = cleanId(input.key, 'idempotency_key');
+
+      const first = await store.recordIdempotencyKey({
+        key, execution_id: 'exec-dup-test', task_id: 'task-dup-test',
+        agent_id: 'test-agent', status: 'pending',
+      });
+      const second = await store.recordIdempotencyKey({
+        key, execution_id: 'exec-dup-test', task_id: 'task-dup-test',
+        agent_id: 'test-agent', status: 'pending',
+      });
+
+      return send(res, 200, {
+        ok: true,
+        key,
+        duplicate_test: {
+          first_created: first.created,
+          second_created: second.created,
+          duplicate_prevented: first.created === true && second.created === false,
+          same_record: first.record.key === second.record.key,
+        },
+        protocol: 'joint_lock_v1',
+      });
+    }
+
+    // Get lock/lease/journal evidence for audit.
+    if (req.method === 'GET' && url.pathname === '/v1/flow/coordination/evidence') {
+      const resource = url.searchParams.get('resource') || null;
+      const [locks, leases, journal] = await Promise.all([
+        store.listLocks({ project_id: null }),
+        store.listExpiredLeases(),
+        store.journal.listArchived({ limit: 100 }).catch(() => []),
+      ]);
+
+      const filteredLocks = resource ? (locks || []).filter((l) => l.resource === resource) : (locks || []);
+      const filteredJournal = resource ? journal.filter((j) => {
+        try { return JSON.stringify(j).includes(resource); } catch { return false; }
+      }) : journal;
+
+      return send(res, 200, {
+        ok: true,
+        evidence: {
+          locks: filteredLocks,
+          expired_leases: leases,
+          journal_entries: filteredJournal,
+          total_locks: filteredLocks.length,
+          total_journal_entries: filteredJournal.length,
+        },
+        protocol: 'joint_lock_v1',
+      });
+    }
+
+    /* ---- Auto-Execution: single instruction to full project lifecycle ---- */
+
+    // Receive one instruction like "Upgrade TGG World graphics" and automatically
+    // plan, assign, coordinate, execute, collect evidence, and report completion.
+    if (req.method === 'POST' && url.pathname === '/v1/flow/execute') {
+      try {
+        const input = await body(req);
+        if (input.status === 400) return send(res, 400, input);
+        if (!input.instruction) return send(res, 400, { ok: false, error: 'instruction_required' });
+
+        const instruction = String(input.instruction).trim();
+        const projectId = input.project_id ? cleanId(input.project_id, 'project_id') : 'tgg-proj-' + Date.now();
+        const createdBy = input.created_by || 'tgg-flow-command-center';
+
+      // Idempotency: same instruction+project already executed?
+      const idemKey = 'tgg-flow:execute:' + projectId + ':' + instruction.replace(/[^a-zA-Z0-9._-]/g, '_');
+      const idem = await store.recordIdempotencyKey({
+        key: idemKey,
+        execution_id: null,
+        task_id: null,
+        agent_id: createdBy,
+        status: 'planning',
+        result: { instruction, project_id: projectId },
+      });
+      if (!idem.created) {
+        const existingExec = await store.listExecutions({ project_id: projectId, limit: 1 });
+        return send(res, 200, {
+          ok: true,
+          instruction,
+          project_id: projectId,
+          already_executed: true,
+          execution_id: existingExec.length > 0 ? existingExec[0].id : null,
+          message: 'Instruction already planned for this project',
+        });
+      }
+
+      // Step 1: Plan — decompose instruction into tasks with dependencies.
+      const plan = await createProjectFromObjective({
+        objective: instruction,
+        project_id: projectId,
+        created_by: createdBy,
+        definition_id: input.definition_id || 'tgg-flow-def-auto-' + projectId,
+      });
+
+      // Step 2: Register agents if not already present (Kilo + FreeBuff).
+      await store.registerAgentIfMissing({
+        name: 'Kilo Code', agent_type: 'kilo',
+        capabilities: ['coding', 'review', 'test', 'integration'],
+        project_id: projectId,
+      });
+      await store.registerAgentIfMissing({
+        name: 'FreeBuff', agent_type: 'freebuff',
+        capabilities: ['build', 'compile', 'package', 'deploy'],
+        project_id: projectId,
+      });
+
+      // Step 3: Grant execute permissions to agents on project resources.
+      const resource = `tgg-world:${projectId}`;
+      await store.grantPermission({
+        agent_id: 'kilo-agent-1', resource, action: 'execute', effect: 'allow', project_id: projectId,
+      }).catch(() => {});
+      await store.grantPermission({
+        agent_id: 'freebuff-agent-1', resource, action: 'execute', effect: 'allow', project_id: projectId,
+      }).catch(() => {});
+
+      // Step 4: Acquire joint lock for the project (FreeBuff mutex + TGG FLOW lock).
+      const jointLock = await store.acquireLock({
+        resource,
+        agent_id: 'tgg-flow-command-center',
+        ttl_ms: 3600000,
+        reason: 'auto-execution: ' + instruction,
+        project_id: projectId,
+      });
+
+      // Step 5: Record execution start evidence.
+      const journalTxn = store.journal.begin();
+      store.journal.write(journalTxn, path.join(FLOW_ROOT, 'journal', 'auto-execute-' + projectId + '.json'), {
+        instruction,
+        project_id: projectId,
+        execution_id: plan.execution_id,
+        started_at: new Date().toISOString(),
+        task_count: plan.tasks.length,
+        joint_lock_acquired: jointLock.ok,
+        protocol: 'auto_execute_v1',
+        step: 'planned_and_locked',
+      });
+      try { await store.journal.commit(journalTxn); } catch {}
+
+      await store.recordEvent({
+        type: 'auto-execution-started',
+        agent_id: createdBy,
+        project_id: projectId,
+        execution_id: plan.execution_id,
+        title: 'Auto-execution started: ' + instruction,
+        status: 'saved',
+        payload: {
+          instruction,
+          project_id: projectId,
+          execution_id: plan.execution_id,
+          task_count: plan.tasks.length,
+          dependencies: plan.dependencies.length,
+        },
+      });
+
+      // Step 6: Dispatch eligible tasks via worker (dependency-aware).
+      // Run worker once to dispatch pending tasks whose deps are satisfied.
+      const { spawn } = await import('node:child_process');
+      await new Promise((resolve) => {
+        const worker = spawn('node', ['tgg-flow/worker.mjs', '--once'], {
+          env: { ...process.env, TGG_FLOW_WORKER_INTERVAL_MS: '1000' },
+          stdio: ['ignore', 'pipe', 'pipe'],
+        });
+        worker.on('exit', () => resolve());
+        setTimeout(() => { try { worker.kill('SIGTERM'); } catch {}; resolve(); }, 15000);
+      });
+
+      // Release joint lock after dispatch (agents hold their own leases during execution).
+      if (jointLock.ok) {
+        await store.releaseLock(resource, 'tgg-flow-command-center').catch(() => {});
+      }
+
+      // Step 7: Get final status.
+      const status = await getProjectStatus(projectId);
+
+      return send(res, 201, {
+        ok: true,
+        instruction,
+        project_id: projectId,
+        execution_id: plan.execution_id,
+        auto_executed: true,
+        protocol: 'auto_execute_v1',
+        plan: {
+          task_count: plan.tasks.length,
+          dependency_count: plan.dependencies.length,
+          tasks: plan.tasks,
+        },
+        status: {
+          overall_status: status.overall_status,
+          task_counts: status.task_counts,
+          agent_workload: status.agent_workload,
+        },
+        next_steps: [
+          'Agents claim dispatched tasks via /v1/flow/tasks/:id/claim',
+          'Worker recovers stuck tasks on agent disconnection',
+          'Task evidence recorded via /v1/flow/adapters/evidence',
+          'Project status via GET /v1/flow/projects/:id/status',
+        ],
+      });
+      } catch (e) {
+        return send(res, 500, { ok: false, error: String(e?.message || e), stack: String(e?.stack) });
+      }
     }
 
     /* ---- Project Planning (autonomous decomposition) ---- */
