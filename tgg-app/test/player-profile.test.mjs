@@ -60,3 +60,20 @@ test('corrupt and blocked storage degrade safely', () => {
   assert.equal(loadPlayerProfile({ getItem() { throw new Error('blocked'); } }).status, 'unavailable');
   assert.equal(savePlayerProfile(null, DEFAULT_PLAYER_PROFILE).reason, 'storage_unavailable');
 });
+
+test('career briefing follows the saved career and background', async () => {
+  const { getCareerBriefing } = await import('../src/lib/play/player-profile.js');
+  const profile = {
+    ...DEFAULT_PLAYER_PROFILE,
+    career: 'actor-filmmaker',
+    background: 'film-school',
+    avatarStyle: 'cinematic',
+  };
+  const briefing = getCareerBriefing(profile);
+  assert.equal(briefing.career.label, 'Actor / Filmmaker');
+  assert.equal(briefing.contact, 'Maya Cross');
+  assert.match(briefing.firstMove, /scene reel/i);
+  assert.match(briefing.background, /craft/i);
+  assert.equal(briefing.avatarStyle.label, 'Cinematic');
+  assert.equal(getCareerBriefing({ ...profile, career: 'unknown' }), null);
+});
