@@ -87,3 +87,4 @@ defect register.
 | 2026-11-29 | `b9953f3` | Kerbside `PAVEMENT_LINKS` joined the pavements (17 walkable components → 2); projection maths collapsed into `projectOnEdge`/`landingOn`; 10 tests. |
 | 2026-11-29 | `b9d834a` | Collinear pavement merged (236 m shared, length no longer double-counted); Studio 808 forecourt link (1 walkable component); 12 tests. |
 | 2026-11-29 | `db09929` | Venue walkers routed through `findPath` with frontage fallback (4/4 on graph); forecourt moved to the near kerb so it no longer crosses Studio Row (road edges 150 → 148); 15 tests. |
+| 2026-11-30 | `399aab8` | Pedestrian crowd routed through `graphBeatRoute()` with the authored loop as fallback (14/14 on graph, `'authored'` without a graph); collinear road guard cut after measuring the graph identical with and without it; 17 tests. |
