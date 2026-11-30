@@ -1,0 +1,238 @@
+# TGG FLOW Phase 4.5 — FreeBuff integration audit
+
+Date: 2026-11-30
+Auditor: FreeBuff
+Status: **not certified.** Kilo's delivery is real and its Phase 4 regression script
+passes, but the transaction journal has no writer and four crash/ownership defects
+are reproducible. FreeBuff's own crash matrix passes after one recovery fix.
+
+## Refs reviewed
+
+| Ref | Tip | Notes |
+| --- | --- | --- |
+| `origin/kilo/tgg-flow-phase4-autonomous-coordination` | `307bb32` | `3b237c5`, `bce1c92`, `acfb70f`, `290a65c`, `307bb32`, `f42327a` |
+| `recovery/tgg-graphics-studio-1deb130` | `9c89b12` + this change | FreeBuff durable mutex, deploy/rollback/retention/backup journals |
+| `origin/main` | `8cfa03a` line | unrelated to both branch lines (no merge-base with either) |
+
+Files read in full or in the relevant windows: `tgg-flow/transaction-journal.mjs`
+(260 lines), `tgg-flow/workflow-store.mjs` (949), `tgg-flow/server.mjs` (775),
+`tgg-flow/worker.mjs` (367), `tgg-flow/project-planner.mjs` (321),
+`tgg-flow/adapters.mjs` (228), `scripts/test-tgg-flow-phase4.mjs` (385),
+`tgg-agent/coordination-protocol.md`.
+
+## What was actually run
+
+- Kilo's Phase 4 regression script, from a clean extraction of `307bb32`, with
+  `TGG_FLOW_ROOT=/tmp/kilo-flow-tests`:
+  `Passes: 39, Failures: 0` (exit 0).
+- Kilo's HTTP surface live on port 10061 with a scratch root: DLQ enqueue,
+  `coordination/status`, `coordination/reconcile`, `GET /v1/flow/leases`.
+- Purpose-built probes against `FlowStore` for lock TTL, empty-file residue,
+  journal residue and idempotency residue.
+- FreeBuff crash matrix: real `SIGKILL` of separate processes during deploy,
+  rollback, retention, backup and restore, followed by the real recovery path.
+
+## Findings against Kilo's Phase 4.5
+
+### F1 — The transaction journal has no writer (High)
+
+`TransactionJournal.commit()` and `begin()` are never called. The only references
+to the journal in `workflow-store.mjs` are construction, `init()` and `recover()`
+(lines 70, 74, 75). Locks, leases, idempotency records, DLQ entries, tasks and
+executions all write directly with `durableWrite` or `fs.open(..., 'wx')`.
+
+Evidence: after a lock acquire and a DLQ enqueue, `coordination/status` reported
+`journal_archived: 0`, and the journal directory is empty.
+
+The header comment ("All state-changing operations ... are first journaled") and
+the Phase 4.1 claim are therefore not in effect. Startup recovery scans a
+directory nothing writes to. This is a correctness gap, not a style issue: crash
+recovery for TGG FLOW state is unproven by construction.
+
+### F2 — A zero-byte lock or lease file wedges the resource forever (High)
+
+Acquisition is `fs.open(lockFile, 'wx')` followed by `h.writeFile(...)`
+(`workflow-store.mjs:433`, lease equivalent near 666). A process killed between
+those two calls leaves a 0-byte file. On the next acquire, `EEXIST` leads to
+`getLock()`, whose `readJson` returns `null` for the empty file, which leads to
+`return this.acquireLock(input)` — recursion with no retry cap
+(`workflow-store.mjs:459-467`).
+
+Observed: the call never returned; the probe was killed by timeout
+(`{"outcome":"still-looping-after-2s"}`, exit 124). The lease path has the same
+shape. Both resources are wedged until an operator deletes the file.
+
+### F3 — A zero-byte journal file takes the whole store down (High)
+
+`readJsonFile` wraps `fs.readFile(...).then(...)` in a synchronous `try/catch`
+(`transaction-journal.mjs:42-47`); a rejection cannot be caught there. `recover()`
+awaits it without a guard (`transaction-journal.mjs:164`), and every store method
+calls `init()` → `journal.recover()`.
+
+Observed with one empty file in `journal/`:
+`init threw: Unexpected end of JSON input`, and the same failure surfaced from
+`checkIdempotencyKey`. Every request fails while that file exists, so a crash
+mid-journal-write is an outage that recovery cannot heal.
+
+### F4 — TTL expiry breaks mutual exclusion for a live holder (High for the protocol)
+
+`getLock` deletes any lock whose `expires_at` has passed, even when the holder is
+alive and still working (`workflow-store.mjs:494-505`), and `acquireLock` then
+grants it. Default TTL is 300 s and is renewed only by re-acquire.
+
+Observed: agent A acquired with `ttl_ms: 1000` and never released; at 1.3 s agent
+B acquired the same resource successfully. A's later release was refused
+(`lock_not_owner`), so A's project ownership was silently revoked.
+
+Two related races:
+
+- Compare-and-steal is not compare-and-swap. `acquireLock` reads the lock, then
+  `fs.rm(path)` deletes whatever is at that path at that moment
+  (`workflow-store.mjs:477-489`). A concurrent steal can unlink the *new*
+  holder's freshly created lock, and the unlinker then recreates its own.
+- `releaseLock` has the same read-then-unlink shape (`workflow-store.mjs:508-517`),
+  by path rather than by lock id.
+
+FreeBuff's mutex deliberately never steals on time (same-host PID liveness only)
+and releases only with a matching token, for exactly these reasons.
+
+### F5 — `dlq_pending` is always 0 (Medium, wrong telemetry)
+
+`coordination/status` counts `dlq` items with `status === 'pending'`
+(`server.mjs:587`), but `enqueueDLQ` stores `status: 'queued'`. Observed: one
+queued item, `dlq_pending: 0`. The coordination dashboard under-reports failed
+work.
+
+### F6 — `GET /v1/flow/leases` lists only expired leases (Medium)
+
+`server.mjs:483-486` returns `store.listExpiredLeases()` and carries a
+"placeholder - list all is not yet exposed" comment. A caller reading the route
+as the lease inventory gets an empty list while leases are active (verified
+empty on a fresh store).
+
+### F7 — Idempotency is caller discipline, not enforcement (Medium)
+
+`recordIdempotencyKey` is atomic (`wx`), but `createTask` takes no idempotency key
+(`workflow-store.mjs:225-255`) and check/record are separate endpoints. Two agents
+can both see `seen: false`, then both create work; only the record step is
+serialized. "Duplicate task submission protection" therefore holds only if every
+caller records before acting.
+
+### F8 — Permissions do not gate API mutations (Medium)
+
+`checkPermission` is called only by the worker when dispatching
+(`worker.mjs:33`) and by the explicit check route (`server.mjs:562`). Task
+create/claim/complete, lock acquire/release and lease acquire/release accept any
+`agent_id`. The service also has no authentication, like the other TGG services.
+The coordination API is trust-the-caller.
+
+### F9 — Smaller defects (Low)
+
+- `FlowStore({ root })` does not redirect paths: `workflow-store.mjs:6-18` reads
+  `TGG_FLOW_ROOT` at import time. My probes had to set the env var; two stores in
+  one process cannot use separate roots.
+- Acquire writes the lock file and then records an event inside the same `try`;
+  a non-`EEXIST` event failure rethrows after the lock exists, leaking the lock
+  until TTL without returning its id (`workflow-store.mjs:434-459`).
+- `recover()` runs on every store call (`workflow-store.mjs:74`), so each request
+  pays a journal `readdir` and rename attempt.
+
+## Lock protocol review
+
+Proposed order: installation mutex → project lock → execute → evidence → release.
+
+Verdict: **sound, provided three rules hold.**
+
+1. *No inversion.* FreeBuff's critical sections take only the installation mutex
+   and never call TGG FLOW, so today no path holds the mutex and waits on a
+   project lock. Any future code that calls TGG FLOW from inside `withOperation`
+   would create the deadlock the order exists to prevent.
+2. *Both waits are bounded.* `TGG_LOCK_WAIT_MS` (30 s) bounds the mutex; project
+   lock acquisition must also be bounded/retried, not recursively unbounded as in
+   F2.
+3. *Ownership is fenced.* Because project locks can be taken from a live holder
+   after TTL (F4), a project lock alone does not prevent duplicate execution.
+   Before each write or task transition, the holder must re-verify it still owns
+   the lock (compare stored lock id), or the lock must adopt PID-liveness
+   staleness like `server/lib/lock.mjs`. Without this, "two agents on one
+   project" is only *usually* serialized.
+
+Lock-leak risks in the current implementation: TTL recovery is the only reaper,
+and the event-write path (F9) can leak; release is by resource name, so a holder
+that lost the lock cannot release it safely; crashed holders block work for up to
+300 s by default.
+
+Ownership contract to implement on both sides:
+
+| Layer | Owner | Protects | Staleness | Release |
+| --- | --- | --- | --- | --- |
+| L1 installation mutex | FreeBuff `DurableLocks` | `apps.json`, snapshots, backups, retention | same-host PID liveness + missing metadata > 30 s | token-checked `release(token)` |
+| L2 project lock | TGG FLOW | task/agent coordination, evidence | TTL + **fencing check** | by lock id **and** owner |
+| Order | L1 then L2 | — | never L2 then L1 | L2 released first, in `finally` |
+
+L2 must never be described as protecting shared deployment files; that is L1's
+job, and it is what lets the two systems coexist without duplicate locking.
+
+## FreeBuff crash matrix (this branch)
+
+Real `SIGKILL` of separate CLI/engine processes, then the production recovery
+path (`DeploymentEngine.recover()`, `recoverBackups()`), then invariant checks:
+current pointer resolves to a record whose entry exists, every listed deployment
+exists on disk, no journals left, no staging or trash residue.
+
+| Operation | Kills | Result |
+| --- | --- | --- |
+| Deploy (2,500-file copy) | 5 (10–130 ms) | registry unchanged, current intact, **abandoned staging copy pruned every time** |
+| Rollback | 5 (0–20 ms) | 3 killed before journal, 2 completed; pointer always consistent |
+| Retention `--keep 2` | 5 (5–140 ms) | 2 killed before/during staging, 3 completed; no journal, no missing snapshot |
+| Full backup | 9 (3–75 ms) | 5 landed mid-copy: recovery discarded the partial each time, removed the `.partial-*` directory; all 6 complete backups verify |
+| Restore | watch-triggered | mid-copy `SIGKILL` leaves a partial target (84 files), it does not verify as a backup, and a rerun is refused because the target exists |
+
+Zero invariant violations across the deploy/rollback/retention/backup matrix.
+Final liveness: a new deploy succeeded, the server served `/apps/crash-app/` 200,
+`/api/v1/status` reported an empty recovery, and the full suite was green.
+
+**Fixed during this audit:** a deploy killed during the copy left its
+`apps/<id>/staging/<version>-*` directory behind; recovery only removed staging
+named by a deploy journal, so early kills leaked a full build copy per crash
+(5 kills → 5 orphan directories). Recovery now prunes abandoned staging copies
+under the installation lock and reports them as `recovery.staging`.
+
+**Restore limitation (not fixed):** a killed restore leaves a target tree that no
+journal owns and no recovery resumes. It is inert (never registered, does not
+verify as a backup) and a rerun is refused rather than silently mixed with it, so
+the operator must delete it. Restore was never claimed resumable; this is recorded
+so nobody assumes otherwise.
+
+## Integration sequence
+
+1. Kilo fixes F1–F4 on `kilo/tgg-flow-phase4-autonomous-coordination`: wire the
+   journal or drop the claim; make empty-file residue recoverable; adopt
+   PID-liveness or fencing so a live holder is never stolen.
+2. FreeBuff publishes this branch (blocked: no GitHub credentials in this
+   environment) so both sides can read the mutex rather than the summary.
+3. Both sides implement the contract as one shared helper
+   (`withLocks(resource, fn)`): acquire L1, acquire L2 with fencing, run, record
+   evidence, release L2 in `finally`, release L1 with its token.
+4. `coordination/reconcile` should accept the peer's lock metadata (holder, pid,
+   host, token id) and cross-check it, instead of returning a recommendation
+   string that neither side is obliged to follow.
+5. Joint tests, with real processes: two agents on one project, simultaneous
+   backup + deploy, agent killed mid-task, duplicate submission races, interrupted
+   retention, stale-lock takeover, and application availability throughout.
+6. Regressions on both branches, then browser checks where panels change, then a
+   written certification with counts.
+
+## Certification status
+
+| Claim | Status |
+| --- | --- |
+| Kilo Phase 4 regression script passes | **verified** (39/39) |
+| Phase 4 lock/lease primitives are atomic | **partly** — creation is `O_EXCL`; theft and release are not |
+| Write-ahead journal covers state changes | **not verified — no writer (F1)** |
+| Crash recovery of TGG FLOW state | **not verified** — nothing to replay (F1) |
+| Live holder cannot lose a project lock | **false (F4)** |
+| FreeBuff deploy/rollback/retention/backup crash recovery | **verified** (24 kills: deploy 5, rollback 5, retention 5, backup 9; 0 violations) |
+| FreeBuff restore interrupted | **verified as inert residue, not resumable** |
+| Real Kilo + FreeBuff task execution through TGG FLOW | **not run** — no Kilo runtime and no TGG services in this environment |
+| Production certification | **not claimed** |
