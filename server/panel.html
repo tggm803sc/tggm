@@ -184,6 +184,12 @@
             <label class="field">Version (optional)<input name="version" placeholder="auto"></label>
             <button class="primary" type="submit">Deploy</button>
           </form>
+          <form id="zip-deploy-form" class="form-grid" style="margin-top:12px">
+            <label class="field">Application ZIP<input name="file" type="file" accept=".zip,application/zip" required></label>
+            <label class="field">Version (optional)<input name="version" placeholder="auto"></label>
+            <button class="primary" type="submit">Upload ZIP</button>
+          </form>
+          <p id="zip-progress" class="sub"></p>
           <div class="deploy-detail">
             <div class="scroll"><table>
               <thead><tr><th>Version</th><th>Created</th><th>Files</th><th>Bytes</th><th>Status</th><th></th></tr></thead>
@@ -519,6 +525,8 @@
         $('app-detail-sub').textContent = `Current: ${app.current || 'not deployed'} · ${app.deployments.length} snapshots · health ${app.health.ok ? 'ok' : (app.health.reason || 'unknown')}`;
         $('deploy-form').elements.directory.value = '';
         $('deploy-form').elements.version.value = '';
+        $('zip-deploy-form').reset();
+        $('zip-progress').textContent = '';
         const body = $('deployments-table');
         body.replaceChildren();
         app.deployments.forEach((deployment) => {
@@ -705,6 +713,43 @@
           toast('Application created.'); event.target.reset(); await loadApps(); await loadStatus();
         } catch (error) { toast(error.message, true); }
       });
+      $('zip-deploy-form').addEventListener('submit', (event) => {
+        event.preventDefault();
+        if (!state.selectedApp) return;
+        const form = new FormData(event.target);
+        const file = form.get('file');
+        const version = String(form.get('version') || '').trim();
+        if (!file || !file.size) { toast('Choose a ZIP archive.', true); return; }
+        const progress = $('zip-progress');
+        progress.textContent = `Uploading ${bytes(file.size)}…`;
+        const xhr = new XMLHttpRequest();
+        xhr.open('POST', `/api/v1/apps/${state.selectedApp}/deploy/zip${version ? `?version=${encodeURIComponent(version)}` : ''}`);
+        xhr.setRequestHeader('authorization', `Bearer ${state.token}`);
+        xhr.setRequestHeader('content-type', 'application/zip');
+        xhr.upload.addEventListener('progress', (update) => {
+          if (update.lengthComputable) progress.textContent = `Uploading ${bytes(update.loaded)} / ${bytes(update.total)}…`;
+        });
+        xhr.addEventListener('load', async () => {
+          let data = null;
+          try { data = JSON.parse(xhr.responseText || '{}'); } catch { data = null; }
+          if (xhr.status < 200 || xhr.status >= 300) {
+            progress.textContent = data?.error || `Upload failed (${xhr.status}).`;
+            toast(data?.error || 'ZIP deployment failed.', true);
+            return;
+          }
+          const deployment = data.deployment;
+          progress.textContent = `Activated ${deployment.version}: ${deployment.files} files, ${bytes(deployment.bytes)}${data.warnings?.length ? ` · ${data.warnings.length} warning(s)` : ''}.`;
+          toast(`Deployed ${deployment.version}.`);
+          event.target.reset();
+          await loadApps(); await showApp(state.selectedApp); await loadStatus();
+        });
+        xhr.addEventListener('error', () => {
+          progress.textContent = '';
+          toast('ZIP upload failed before the server answered.', true);
+        });
+        xhr.send(file);
+      });
+
       $('deploy-form').addEventListener('submit', async (event) => {
         event.preventDefault();
         if (!state.selectedApp) return;

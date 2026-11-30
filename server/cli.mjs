@@ -29,6 +29,7 @@ import {
   verifyBackup,
 } from './lib/backup.mjs';
 import { DeploymentEngine } from './lib/deploy.mjs';
+import { deployZip } from './lib/deploy-zip.mjs';
 import { LocalStorage } from './lib/storage.mjs';
 import { createTggServer, mimeType } from './lib/tgg-server.mjs';
 
@@ -86,6 +87,7 @@ function usage() {
   node server/cli.mjs token
   node server/cli.mjs app-create <id> [--name "Display name"]
   node server/cli.mjs deploy <app-id> <build-directory> [--version name]
+  node server/cli.mjs deploy-zip <app-id> <archive.zip> [--version name]
   node server/cli.mjs asset-put <storage-key> <file>
   node server/cli.mjs assets [prefix]
   node server/cli.mjs backup [--dest <dir>] [--retain 5]
@@ -215,6 +217,24 @@ async function main() {
     const { deploy } = await openStores(dir);
     const result = await deploy.deploy({ appId, directory: resolve(directory), version: flags.version || null });
     console.log(`Deployed ${appId} ${result.version}: ${result.files} files, ${result.bytes} bytes, entry ${result.entry}.`);
+    return;
+  }
+
+  if (command === 'deploy-zip') {
+    const [appId, archive] = positional.slice(1);
+    if (!appId || !archive) throw new Error('Usage: deploy-zip <app-id> <archive.zip> [--version name]');
+    const { deploy, storage } = await openStores(dir);
+    const result = await deployZip({
+      deploy,
+      storage,
+      dataDir: dir,
+      appId,
+      archive: resolve(archive),
+      version: flags.version || null,
+    });
+    console.log(`Deployed ${appId} ${result.deployment.version}: ${result.deployment.files} files, ${result.deployment.bytes} bytes, entry ${result.entry}.`);
+    console.log(`Archive: ${result.inspection.files} files, ${result.inspection.uncompressedBytes} expanded bytes.`);
+    if (result.warnings.length) console.log(`Warnings: ${result.warnings.length} unresolved HTML reference(s).`);
     return;
   }
 

@@ -10,10 +10,13 @@
  * file falls back to storage key `<app-id>/<path>`, which is how a small
  * application deployment carries a large asset set outside its bundle.
  */
-import { createReadStream, promises as fs } from 'node:fs';
+import { randomUUID } from 'node:crypto';
+import { createReadStream, createWriteStream, promises as fs } from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
-import { extname, isAbsolute, join, relative, resolve } from 'node:path';
+import { dirname, extname, isAbsolute, join, relative, resolve } from 'node:path';
+import { pipeline } from 'node:stream/promises';
+import { Transform } from 'node:stream';
 
 import {
   BACKUP_DIRECTORY,
@@ -25,6 +28,7 @@ import {
 } from './backup.mjs';
 import { createAuth } from './auth.mjs';
 import { DeploymentEngine } from './deploy.mjs';
+import { deployZip, inspectDeploymentZip, ZIP_LIMITS } from './deploy-zip.mjs';
 import { LocalStorage, normalizeStorageKey } from './storage.mjs';
 
 const SERVER_NAME = 'TGG Server';
@@ -94,7 +98,12 @@ function statusFor(error) {
     case 'TGG_APP_EXISTS': return 409;
     case 'TGG_OFFSET_MISMATCH': return 409;
     case 'TGG_BACKUP_INVALID': return 422;
+    case 'TGG_BACKUP_BUSY': return 409;
     case 'TGG_RESTORE_TARGET': return 409;
+    case 'TGG_ZIP_INVALID':
+    case 'TGG_DEPLOY_MANIFEST': return 422;
+    case 'TGG_DEPLOY_UNKNOWN_APP': return 404;
+    case 'TGG_DISK_SPACE': return 507;
     case 'TGG_BODY_TOO_LARGE': return 413;
     case 'TGG_QUOTA_EXCEEDED': return 507;
     case 'TGG_UPLOAD_TOO_LARGE': return 413;
@@ -114,6 +123,30 @@ async function readBody(req, limit = API_LIMIT) {
     chunks.push(chunk);
   }
   return Buffer.concat(chunks);
+}
+
+async function receiveArchive(req, file, limit = ZIP_LIMITS.maxArchiveBytes) {
+  const declared = Number(req.headers['content-length'] || 0);
+  if (declared > limit) throw httpError(413, `Archive exceeds ${limit} bytes.`, 'TGG_BODY_TOO_LARGE');
+  await fs.mkdir(dirname(file), { recursive: true });
+  let bytes = 0;
+  const meter = new Transform({
+    transform(chunk, _encoding, callback) {
+      bytes += chunk.length;
+      if (bytes > limit) {
+        callback(httpError(413, `Archive exceeds ${limit} bytes.`, 'TGG_BODY_TOO_LARGE'));
+        return;
+      }
+      callback(null, chunk);
+    },
+  });
+  try {
+    await pipeline(req, meter, createWriteStream(file, { flags: 'wx', mode: 0o600 }));
+  } catch (error) {
+    await fs.rm(file, { force: true });
+    throw error;
+  }
+  return bytes;
 }
 
 async function readJson(req, limit = API_LIMIT) {
@@ -409,6 +442,38 @@ export async function createTggServer({
         sendJson(res, 200, { deployments: deploy.deployments(appId), current: deploy.getApp(appId).current });
         return;
       }
+      if (rest === 'deploy/zip' && method === 'POST') {
+        auth.requireWrite(req, 'admin');
+        const type = (req.headers['content-type'] || '').split(';')[0].trim().toLowerCase();
+        if (!['application/zip', 'application/x-zip-compressed', 'application/octet-stream'].includes(type)) {
+          throw httpError(415, 'ZIP uploads must use application/zip.');
+        }
+        const temp = join(dataDir, 'staging', `upload-${randomUUID()}.zip`);
+        await fs.mkdir(dirname(temp), { recursive: true });
+        try {
+          const bytes = await receiveArchive(req, temp);
+          if (!bytes) throw httpError(422, 'The ZIP archive is empty.', 'TGG_ZIP_INVALID');
+          const inspectOnly = url.searchParams.get('inspect') === '1';
+          const result = inspectOnly
+            ? await inspectDeploymentZip({ dataDir, appId, archive: temp, storage })
+            : await deployZip({
+              deploy,
+              storage,
+              dataDir,
+              appId,
+              archive: temp,
+              version: url.searchParams.get('version') || null,
+            });
+          record('info', inspectOnly ? 'zip inspected' : 'zip deployment', {
+            app: appId, bytes, version: result.deployment?.version || null, files: result.inventory.length,
+          });
+          sendJson(res, inspectOnly ? 200 : 201, result);
+          return;
+        } finally {
+          await fs.rm(temp, { force: true });
+        }
+      }
+
       if (rest === 'deploy' && method === 'POST') {
         auth.requireWrite(req, 'admin');
         const body = await readJson(req);

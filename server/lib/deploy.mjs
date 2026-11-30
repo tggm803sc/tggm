@@ -72,6 +72,15 @@ export class DeploymentEngine {
     this.appsDir = join(dataDir, 'apps');
     this.registryFile = join(dataDir, 'apps.json');
     this.registry = { version: 1, apps: {} };
+    this.locks = new Map();
+  }
+
+  /** Serialise mutations for one app; a second deployment waits, then sees the first. */
+  serial(key, task) {
+    const previous = this.locks.get(key) || Promise.resolve();
+    const run = previous.then(task, task);
+    this.locks.set(key, run.then(() => undefined, () => undefined));
+    return run;
   }
 
   async init() {
@@ -100,7 +109,11 @@ export class DeploymentEngine {
     return this.registry.apps[id] || null;
   }
 
-  async createApp({ id, name }) {
+  async createApp(options) {
+    return this.serial('registry', () => this.createAppUnlocked(options));
+  }
+
+  async createAppUnlocked({ id, name }) {
     if (!APP_ID.test(id || '')) throw new Error('An app id must be 2-64 lowercase letters, digits or dashes.');
     if (this.registry.apps[id]) {
       const error = new Error(`App "${id}" already exists.`);
@@ -140,7 +153,11 @@ export class DeploymentEngine {
    * Copy and validate a build, then switch `current`. Any failure removes the
    * partial snapshot and leaves the registry (and the old deployment) alone.
    */
-  async deploy({ appId, directory, version = null, manifest = null }) {
+  async deploy(options) {
+    return this.serial(`app:${options.appId}`, () => this.deployUnlocked(options));
+  }
+
+  async deployUnlocked({ appId, directory, version = null, manifest = null, inventory = null }) {
     const app = this.getApp(appId);
     if (!app) throw new Error(`Unknown app "${appId}".`);
     if (typeof directory !== 'string' || !directory.trim()) throw new Error('A build directory is required.');
@@ -172,6 +189,7 @@ export class DeploymentEngine {
         files: budget.files,
         bytes: budget.bytes,
         manifest: appManifest || null,
+        ...(Array.isArray(inventory) ? { inventory } : {}),
         status: 'ready',
       };
       app.deployments.push(record);
@@ -186,6 +204,10 @@ export class DeploymentEngine {
   }
 
   async rollback(appId, version) {
+    return this.serial(`app:${appId}`, () => this.rollbackUnlocked(appId, version));
+  }
+
+  async rollbackUnlocked(appId, version) {
     const app = this.getApp(appId);
     if (!app) throw new Error(`Unknown app "${appId}".`);
     const record = app.deployments.find((entry) => entry.version === version);

@@ -13,7 +13,8 @@ code. Codes used: `TGG_UNAUTHENTICATED` (401), `TGG_FORBIDDEN` (403),
 `TGG_RATE_LIMITED` (429), `TGG_APP_EXISTS` (409), `TGG_OFFSET_MISMATCH` (409),
 `TGG_QUOTA_EXCEEDED` / `ENOSPC` (507), `TGG_UPLOAD_TOO_LARGE` /
 `TGG_BODY_TOO_LARGE` (413), `TGG_DIGEST_MISMATCH` / `TGG_SIZE_MISMATCH` (422),
-`TGG_BACKUP_INVALID` (422), `TGG_RESTORE_TARGET` (409).
+`TGG_BACKUP_INVALID` / `TGG_DEPLOY_MANIFEST` / `TGG_ZIP_INVALID` (422),
+`TGG_RESTORE_TARGET` (409), `TGG_DISK_SPACE` (507).
 
 ## Public
 
@@ -98,7 +99,30 @@ Returns 201 `{ app }`; 409 if it exists.
 absent); `manifest` overrides `tgg.app.json` in the build. The server copies the
 build, validates its entry, then atomically switches `current`. A failure leaves
 the previous deployment untouched. Limits: 5,000 files, 512 MiB, no symlinks.
-Returns 201 `{ deployment }`.
+Returns 201 `{ deployment }`. Directory deploys and ZIP deploys share the same
+per-app deployment lock, so concurrent mutations serialize.
+
+### `POST /api/v1/apps/<id>/deploy/zip` — admin, raw ZIP
+
+Query parameters: `version=<name>` and `inspect=1`. The body is
+`application/zip` (also `application/x-zip-compressed` or
+`application/octet-stream`). The archive is bounded at 256 MiB and validated
+before extraction: one disk, no encryption, stored or deflate only, no traversal
+or absolute paths, no backslashes, no symlinks or special files, no duplicate
+(case-insensitive) paths, no ZIP64, per-file/total limits, compression-ratio
+limit, local-header/name checks and CRC validation.
+
+`inspect=1` extracts into private staging only and returns 200
+`{ inspection, manifest, entry, inventory, warnings, activated: false }` without
+touching the registry. A normal upload extracts, checks the entry, warns about
+missing relative HTML assets, then asks the existing deployment engine to make
+an immutable snapshot and switch `current` atomically. Returns 201
+`{ deployment, inspection, manifest, inventory, warnings }`.
+
+A malformed or dangerous archive returns 422 and cannot activate; the current
+deployment is untouched. ZIP staging is always removed. Deployment inventory
+(path, size, SHA-256) is stored with the deployment record and therefore travels
+with backup/restore and rollback.
 
 ### `POST /api/v1/apps/<id>/rollback` — admin
 
@@ -108,6 +132,20 @@ Returns 201 `{ deployment }`.
 
 Switches `current` to an existing, complete snapshot. Returns 200
 `{ deployment }`.
+
+## Deployment safety
+
+- ZIP inspection and extraction happen in `<data>/staging`; that directory is
+  never part of an active snapshot and is removed on success or failure.
+- Validation (archive structure, entry point, manifest, asset warnings) happens
+  before the deployment engine is called.
+- Disk space is checked before extraction with a 16 MiB safety margin.
+- Each app has an in-process deployment lock; the immutable snapshot and
+  registry pointer switch remain the atomic unit.
+- A failed archive, failed entry check or failed copy leaves the current
+  deployment and registry untouched.
+- Deployment inventory is retained in `apps.json`, so backup/restore and
+  rollback preserve the file hashes that activated the build.
 
 ## Storage
 

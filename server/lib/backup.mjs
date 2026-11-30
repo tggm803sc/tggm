@@ -28,6 +28,7 @@ const CONFIG_FORMAT = 'tgg-server-config';
 const BACKUP_DIRECTORY = 'backups';
 const PARTIAL_PREFIX = '.partial-';
 const RETENTION_DEFAULT = 5;
+const LOCK_FILE = '.backup.lock';
 
 const readJson = async (file, fallback = null) => {
   try {
@@ -250,6 +251,21 @@ export async function verifyBackup(source) {
   };
 }
 
+async function acquireBackupLock(root) {
+  const lock = join(root, LOCK_FILE);
+  try {
+    await fs.writeFile(lock, JSON.stringify({ pid: process.pid, createdAt: new Date().toISOString() }), { flag: 'wx', mode: 0o600 });
+  } catch (error) {
+    if (error.code === 'EEXIST') {
+      const busy = new Error('Another backup is already running for this destination.');
+      busy.code = 'TGG_BACKUP_BUSY';
+      throw busy;
+    }
+    throw error;
+  }
+  return async () => { await fs.rm(lock, { force: true }); };
+}
+
 async function prune(root, retain) {
   if (!Number.isInteger(retain) || retain < 1) return [];
   const backups = await listBackups(root);
@@ -273,89 +289,93 @@ export async function createFullBackup({
   const source = resolve(dataDir);
   const root = resolve(destinationRoot);
   await fs.mkdir(root, { recursive: true });
-
-  const entries = [];
-  const addFile = async (relativePath, { required = false } = {}) => {
-    const absolute = join(source, relativePath);
-    const stat = await fs.lstat(absolute).catch(() => null);
-    if (!stat?.isFile()) {
-      if (required) throw new Error(`Backup source is missing ${relativePath}.`);
-      return;
-    }
-    entries.push({ absolute, relative: safeRelative(relativePath) });
-  };
-  const addTree = async (relativePath, options = {}) => {
-    const absolute = join(source, relativePath);
-    const deeply = await walk(absolute, options);
-    for (const file of deeply) entries.push({ absolute: file.absolute, relative: safeRelative(`${relativePath}/${file.relative}`) });
-  };
-
-  await addFile('config.json');
-  await addFile('apps.json', { required: true });
-  await addTree('apps', { skip: (relativePath) => relativePath.split('/').includes('staging') });
-  await addFile('storage/index.json', { required: true });
-  await addTree('storage/objects');
-  await addTree('storage/uploads', { skip: (relativePath) => relativePath.endsWith('.tmp') });
-
-  const unique = [...new Map(entries.map((entry) => [entry.relative, entry])).values()]
-    .sort((a, b) => a.relative.localeCompare(b.relative));
-
-  const id = `tgg-server-backup-${new Date().toISOString().replace(/[:.]/g, '-')}-${randomUUID().slice(0, 6)}`;
-  const partial = join(root, `${PARTIAL_PREFIX}${id}`);
-  const target = join(root, id);
+  const unlock = await acquireBackupLock(root);
   try {
-    await fs.mkdir(partial, { recursive: true });
-    const files = [];
-    let bytes = 0;
-    for (const entry of unique) {
-      const destination = join(partial, entry.relative);
-      if (!isInside(partial, destination)) throw new Error(`Backup path "${entry.relative}" escapes its destination.`);
-      await fs.mkdir(dirname(destination), { recursive: true });
-      const digest = await hashFile(entry.absolute);
-      await fs.copyFile(entry.absolute, destination);
-      files.push({ path: entry.relative, size: digest.size, sha256: digest.sha256 });
-      bytes += digest.size;
-    }
+    const entries = [];
+    const addFile = async (relativePath, { required = false } = {}) => {
+      const absolute = join(source, relativePath);
+      const stat = await fs.lstat(absolute).catch(() => null);
+      if (!stat?.isFile()) {
+        if (required) throw new Error(`Backup source is missing ${relativePath}.`);
+        return;
+      }
+      entries.push({ absolute, relative: safeRelative(relativePath) });
+    };
+    const addTree = async (relativePath, options = {}) => {
+      const absolute = join(source, relativePath);
+      const deeply = await walk(absolute, options);
+      for (const file of deeply) entries.push({ absolute: file.absolute, relative: safeRelative(`${relativePath}/${file.relative}`) });
+    };
 
-    const registry = await readJson(join(source, 'apps.json'), { version: 1, apps: {} });
-    const index = await readJson(join(source, 'storage/index.json'), { version: 1, files: {} });
-    const missingDeployments = missingFromRegistry(registry, files);
-    const missingObjects = missingFromIndex(index, files);
-    const counts = {
-      ...summarizeRegistry(registry),
-      storageFiles: Object.keys(index.files || {}).length,
-      storageObjects: new Set(Object.values(index.files || {}).map((entry) => entry.sha256)).size,
-    };
-    const manifest = {
-      format: BACKUP_FORMAT,
-      version: BACKUP_VERSION,
-      id,
-      createdAt: new Date().toISOString(),
-      bytes,
-      files: files.length,
-      counts,
-      warnings: { missingDeployments, missingObjects },
-      included: ['config.json', 'apps.json', 'apps/<id>/deployments', 'storage/index.json', 'storage/objects', 'storage/uploads'],
-      excluded: ['admin.token', 'backups', 'apps/<id>/staging'],
-      indexSha256: files.find((file) => file.path === 'storage/index.json')?.sha256 || null,
-      files,
-    };
-    await writeJsonAtomic(join(partial, 'manifest.json'), manifest);
-    const verification = await verifyBackup(partial);
-    if (!verification.ok) {
-      throw new Error(`Backup verification failed: ${JSON.stringify({
-        missingFiles: verification.missingFiles,
-        hashMismatches: verification.hashMismatches,
-        missingDeployments: verification.missingDeployments,
-        missingObjects: verification.missingObjects,
-      })}`);
+    await addFile('config.json');
+    await addFile('apps.json', { required: true });
+    await addTree('apps', { skip: (relativePath) => relativePath.split('/').includes('staging') });
+    await addFile('storage/index.json', { required: true });
+    await addTree('storage/objects');
+    await addTree('storage/uploads', { skip: (relativePath) => relativePath.endsWith('.tmp') });
+
+    const unique = [...new Map(entries.map((entry) => [entry.relative, entry])).values()]
+      .sort((a, b) => a.relative.localeCompare(b.relative));
+
+    const id = `tgg-server-backup-${new Date().toISOString().replace(/[:.]/g, '-')}-${randomUUID().slice(0, 6)}`;
+    const partial = join(root, `${PARTIAL_PREFIX}${id}`);
+    const target = join(root, id);
+    try {
+      await fs.mkdir(partial, { recursive: true });
+      const files = [];
+      let bytes = 0;
+      for (const entry of unique) {
+        const destination = join(partial, entry.relative);
+        if (!isInside(partial, destination)) throw new Error(`Backup path "${entry.relative}" escapes its destination.`);
+        await fs.mkdir(dirname(destination), { recursive: true });
+        const digest = await hashFile(entry.absolute);
+        await fs.copyFile(entry.absolute, destination);
+        files.push({ path: entry.relative, size: digest.size, sha256: digest.sha256 });
+        bytes += digest.size;
+      }
+
+      const registry = await readJson(join(source, 'apps.json'), { version: 1, apps: {} });
+      const index = await readJson(join(source, 'storage/index.json'), { version: 1, files: {} });
+      const missingDeployments = missingFromRegistry(registry, files);
+      const missingObjects = missingFromIndex(index, files);
+      const counts = {
+        ...summarizeRegistry(registry),
+        storageFiles: Object.keys(index.files || {}).length,
+        storageObjects: new Set(Object.values(index.files || {}).map((entry) => entry.sha256)).size,
+      };
+      const manifest = {
+        format: BACKUP_FORMAT,
+        version: BACKUP_VERSION,
+        id,
+        createdAt: new Date().toISOString(),
+        bytes,
+        files: files.length,
+        counts,
+        warnings: { missingDeployments, missingObjects },
+        included: ['config.json', 'apps.json', 'apps/<id>/deployments', 'storage/index.json', 'storage/objects', 'storage/uploads'],
+        excluded: ['admin.token', 'backups', 'apps/<id>/staging'],
+        indexSha256: files.find((file) => file.path === 'storage/index.json')?.sha256 || null,
+        files,
+      };
+      await writeJsonAtomic(join(partial, 'manifest.json'), manifest);
+      const verification = await verifyBackup(partial);
+      if (!verification.ok) {
+        throw new Error(`Backup verification failed: ${JSON.stringify({
+          missingFiles: verification.missingFiles,
+          hashMismatches: verification.hashMismatches,
+          missingDeployments: verification.missingDeployments,
+          missingObjects: verification.missingObjects,
+        })}`);
+      }
+      await fs.rename(partial, target);
+      const removed = await prune(root, retain);
+      return { destination: target, manifest, verification, removed, warnings: manifest.warnings };
+    } catch (error) {
+      await fs.rm(partial, { recursive: true, force: true });
+      throw error;
     }
-    await fs.rename(partial, target);
-    const removed = await prune(root, retain);
-    return { destination: target, manifest, verification, removed, warnings: manifest.warnings };
-  } catch (error) {
-    await fs.rm(partial, { recursive: true, force: true });
-    throw error;
+  } finally {
+    await unlock();
   }
 }
 

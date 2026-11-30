@@ -13,6 +13,7 @@ import { promises as fs } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
+import { deflateRawSync } from 'node:zlib';
 
 import {
   createFullBackup,
@@ -21,8 +22,10 @@ import {
   verifyBackup,
 } from '../server/lib/backup.mjs';
 import { createAuth } from '../server/lib/auth.mjs';
+import { DeploymentEngine } from '../server/lib/deploy.mjs';
 import { LocalStorage } from '../server/lib/storage.mjs';
 import { createTggServer, parseRange } from '../server/lib/tgg-server.mjs';
+import { crc32 } from '../server/lib/zip.mjs';
 
 const TOKEN = 'test-admin-token-that-is-long-enough';
 const VIEWER_TOKEN = 'test-viewer-token-that-is-long-enough';
@@ -58,6 +61,53 @@ async function api(path, { method = 'GET', body, auth = TOKEN, headers = {} } = 
   let json = null;
   try { json = text ? JSON.parse(text) : null; } catch { json = null; }
   return { status: response.status, headers: response.headers, text, json };
+}
+
+function makeZip(entries) {
+  const locals = [];
+  const centrals = [];
+  let offset = 0;
+  for (const entry of entries) {
+    const name = Buffer.from(entry.name, 'utf8');
+    const data = Buffer.from(entry.data || '');
+    const method = entry.method ?? 8;
+    const compressed = method === 8 && data.length ? deflateRawSync(data) : data;
+    const crc = entry.crcOverride ?? crc32(data);
+    const mode = entry.mode ?? 0o100644;
+    const local = Buffer.alloc(30);
+    local.writeUInt32LE(0x04034b50, 0);
+    local.writeUInt16LE(20, 4);
+    local.writeUInt16LE(0, 6);
+    local.writeUInt16LE(method, 8);
+    local.writeUInt32LE(crc, 14);
+    local.writeUInt32LE(compressed.length, 18);
+    local.writeUInt32LE(data.length, 22);
+    local.writeUInt16LE(name.length, 26);
+    locals.push(local, name, compressed);
+
+    const central = Buffer.alloc(46);
+    central.writeUInt32LE(0x02014b50, 0);
+    central.writeUInt16LE(0x0314, 4);
+    central.writeUInt16LE(20, 6);
+    central.writeUInt16LE(0, 8);
+    central.writeUInt16LE(method, 10);
+    central.writeUInt32LE(crc, 16);
+    central.writeUInt32LE(compressed.length, 20);
+    central.writeUInt32LE(data.length, 24);
+    central.writeUInt16LE(name.length, 28);
+    central.writeUInt32LE((mode << 16) >>> 0, 38);
+    central.writeUInt32LE(offset, 42);
+    centrals.push(central, name);
+    offset += local.length + name.length + compressed.length;
+  }
+  const central = Buffer.concat(centrals);
+  const eocd = Buffer.alloc(22);
+  eocd.writeUInt32LE(0x06054b50, 0);
+  eocd.writeUInt16LE(entries.length, 8);
+  eocd.writeUInt16LE(entries.length, 10);
+  eocd.writeUInt32LE(central.length, 12);
+  eocd.writeUInt32LE(offset, 16);
+  return Buffer.concat([...locals, central, eocd]);
 }
 
 async function makeBuild(name, html) {
@@ -351,6 +401,16 @@ test('an app receives heavy assets from storage at its own URL base path', async
   assert.equal(status.json.storageFallbacks, before + 2, 'the full and ranged fallback requests both reached storage');
 });
 
+test('a full backup refuses a destination already held by another backup', async () => {
+  const destination = await fs.mkdtemp(join(tmpdir(), 'tgg-backup-lock-'));
+  await fs.writeFile(join(destination, '.backup.lock'), JSON.stringify({ pid: 1, createdAt: new Date().toISOString() }));
+  await assert.rejects(
+    createFullBackup({ dataDir, destinationRoot: destination }),
+    (error) => error.code === 'TGG_BACKUP_BUSY',
+  );
+  await fs.rm(destination, { recursive: true, force: true });
+});
+
 test('a full backup restores the registry, deployments and storage into a separate directory', async () => {
   const backup = await createFullBackup({ dataDir, retain: 10 });
   assert.ok(backup.manifest.files.length > 0);
@@ -430,6 +490,92 @@ test('backup inventory, API verification and retention report real state', async
   await createFullBackup({ dataDir, retain: 1 });
   const after = await listBackups(join(dataDir, 'backups'));
   assert.equal(after.length, 1, `retention kept one of ${before + 1} full backups`);
+});
+
+test('ZIP deployment validates, stages, activates and preserves rollback and backup history', async () => {
+  assert.equal((await api('/api/v1/apps', { method: 'POST', body: { id: 'zip-app', name: 'ZIP App' } })).status, 201);
+  const baseline = await makeBuild('zip-baseline', '<h1>baseline</h1>');
+  assert.equal((await api('/api/v1/apps/zip-app/deploy', { method: 'POST', body: { directory: baseline, version: 'v1' } })).status, 201);
+
+  const archive = makeZip([
+    { name: 'world.html', data: '<h1>zip world</h1><script src="./assets/app.js"></script>' },
+    { name: 'assets/app.js', data: 'console.log("zip");' },
+    { name: 'tgg.app.json', data: JSON.stringify({ entry: 'world.html', cache: { immutable: ['assets/'] } }) },
+  ]);
+  const upload = (body, query = '') => fetch(`${base}/api/v1/apps/zip-app/deploy/zip${query}`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${TOKEN}`, 'content-type': 'application/zip' },
+    body,
+  });
+
+  const inspected = await upload(archive, '?inspect=1');
+  const inspectedText = await inspected.text();
+  assert.equal(inspected.status, 200, inspectedText);
+  const inspection = JSON.parse(inspectedText);
+  assert.equal(inspection.activated, false);
+  assert.equal(inspection.inventory.length, 3);
+  assert.equal(inspection.entry, 'world.html');
+  assert.equal((await api('/api/v1/apps/zip-app')).json.app.current, 'v1', 'inspection does not activate');
+
+  const deployed = await upload(archive, '?version=zip-v1');
+  const deployedText = await deployed.text();
+  assert.equal(deployed.status, 201, deployedText);
+  const result = JSON.parse(deployedText);
+  assert.equal(result.deployment.version, 'zip-v1');
+  assert.equal(result.deployment.inventory.length, 3);
+  assert.equal((await fetch(base + '/apps/zip-app/world.html')).status, 200);
+  assert.equal(await (await fetch(base + '/apps/zip-app/world.html')).text(), '<h1>zip world</h1><script src="./assets/app.js"></script>');
+  assert.equal((await fetch(base + '/apps/zip-app/assets/app.js')).status, 200);
+
+  assert.equal((await api('/api/v1/apps/zip-app/rollback', { method: 'POST', body: { version: 'v1' } })).status, 200);
+  assert.equal(await (await fetch(base + '/apps/zip-app/')).text(), '<h1>baseline</h1>');
+
+  const backup = await createFullBackup({ dataDir, retain: 10 });
+  assert.ok(backup.manifest.files.some((file) => file.path === 'apps/zip-app/deployments/zip-v1/world.html'));
+  assert.ok(backup.manifest.files.some((file) => file.path === 'apps/zip-app/deployments/v1/index.html'));
+});
+
+test('dangerous ZIP archives are rejected without changing the active deployment', async () => {
+  const current = (await api('/api/v1/apps/zip-app')).json.app.current;
+  const upload = (body) => fetch(base + '/api/v1/apps/zip-app/deploy/zip', {
+    method: 'POST',
+    headers: { authorization: `Bearer ${TOKEN}`, 'content-type': 'application/zip' },
+    body,
+  });
+  const attacks = [
+    ['traversal', makeZip([{ name: '../escape.txt', data: 'outside' }])],
+    ['absolute path', makeZip([{ name: '/absolute.txt', data: 'outside' }])],
+    ['symlink', makeZip([{ name: 'link', data: 'target', mode: 0o120777 }])],
+    ['duplicate path', makeZip([{ name: 'same.txt', data: 'one' }, { name: 'same.txt', data: 'two' }])],
+    ['bad CRC', makeZip([{ name: 'bad.txt', data: 'payload', crcOverride: 0 }])],
+    ['truncated archive', makeZip([{ name: 'index.html', data: '<h1>x</h1>' }]).subarray(0, -7)],
+    ['missing entry', makeZip([{ name: 'tgg.app.json', data: JSON.stringify({ entry: 'missing.html' }) }])],
+    ['empty body', Buffer.alloc(0)],
+  ];
+  for (const [name, body] of attacks) {
+    const response = await upload(body);
+    assert.equal(response.status, 422, name);
+  }
+  assert.equal((await api('/api/v1/apps/zip-app')).json.app.current, current, 'failed archives never activate');
+  assert.equal(await (await fetch(base + '/apps/zip-app/')).text(), '<h1>baseline</h1>');
+  assert.equal((await fs.stat(join(dataDir, 'escape.txt')).catch(() => null)), null, 'traversal did not escape staging');
+});
+
+test('concurrent deployments for one app serialize without losing history', async () => {
+  const dir = await fs.mkdtemp(join(tmpdir(), 'tgg-lock-test-'));
+  const engine = await new DeploymentEngine({ dataDir: dir }).init();
+  await engine.createApp({ id: 'locked-app', name: 'Locked app' });
+  const first = await makeBuild('lock-first', '<h1>first</h1>');
+  const second = await makeBuild('lock-second', '<h1>second</h1>');
+  await Promise.all([
+    engine.deploy({ appId: 'locked-app', directory: first, version: 'one' }),
+    engine.deploy({ appId: 'locked-app', directory: second, version: 'two' }),
+  ]);
+  const deployments = engine.deployments('locked-app');
+  assert.equal(deployments.length, 2);
+  assert.equal(engine.getApp('locked-app').current, 'two');
+  assert.deepEqual(deployments.map((deployment) => deployment.version).sort(), ['one', 'two']);
+  await fs.rm(dir, { recursive: true, force: true });
 });
 
 test('a viewer token can read but cannot write or administer', async () => {
