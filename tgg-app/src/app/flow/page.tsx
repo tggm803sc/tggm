@@ -13,15 +13,16 @@ function fetchJson(path: string, init?: RequestInit) {
 }
 
 type StatusColor = {
-  running: '#9ec5ff';
-  completed: '#83e3a1';
-  failed: '#ff9a9a';
-  cancelled: '#c7c7c7';
-  pending: '#ffd166';
-  online: '#83e3a1';
-  offline: '#ff9a9a';
-  degraded: '#ffd166';
-  disconnected: '#c7c7c7';
+  running: string;
+  completed: string;
+  failed: string;
+  cancelled: string;
+  pending: string;
+  online: string;
+  offline: string;
+  degraded: string;
+  disconnected: string;
+  locked: string;
 };
 
 function statusColor(key: string) {
@@ -35,6 +36,7 @@ function statusColor(key: string) {
     offline: '#ff9a9a',
     degraded: '#ffd166',
     disconnected: '#c7c7c7',
+    locked: '#ff9a9a',
   };
   return map[key as keyof StatusColor] ?? '#91a0b6';
 }
@@ -46,20 +48,27 @@ export default function FlowCommandCenter() {
   const [agents, setAgents] = useState<any[]>([]);
   const [tasks, setTasks] = useState<any[]>([]);
   const [events, setEvents] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [locks, setLocks] = useState<any[]>([]);
+  const [dlq, setDlq] = useState<any[]>([]);
+  const [projectStatus, setProjectStatus] = useState<any>(null);
+  [loading, setLoading] = useState(true);
   const [newDefName, setNewDefName] = useState('');
   const [newAgentName, setNewAgentName] = useState('');
   const [newAgentType, setNewAgentType] = useState('kilo');
+  const [newProjectObjective, setNewProjectObjective] = useState('');
+  const [newProjectId, setNewProjectId] = useState('');
 
   const load = useCallback(async () => {
     try {
-      const [h, d, e, a, t, ev] = await Promise.all([
+      const [h, d, e, a, t, ev, l, dlqItems] = await Promise.all([
         fetchJson('/health'),
         fetchJson('/definitions'),
         fetchJson('/executions'),
         fetchJson('/agents'),
         fetchJson('/tasks'),
         fetchJson('/events'),
+        fetchJson('/locks'),
+        fetchJson('/dlq?status=queued'),
       ]);
       setHealth(h);
       setDefinitions(d.definitions || []);
@@ -67,6 +76,8 @@ export default function FlowCommandCenter() {
       setAgents(a.agents || []);
       setTasks(t.tasks || []);
       setEvents(ev.events || []);
+      setLocks(l.locks || []);
+      setDlq(dlqItems.items || []);
     } catch {
       // tgg-flow may not be running yet
     } finally {
@@ -105,11 +116,18 @@ export default function FlowCommandCenter() {
     await load();
   };
 
-  const createExecution = async (defId: string) => {
-    await fetchJson('/executions', {
+  const createProject = async () => {
+    if (!newProjectObjective) return;
+    await fetchJson('/projects', {
       method: 'POST',
-      body: { definition_id: defId, created_by: 'tgg-flow-command-center' },
+      body: {
+        objective: newProjectObjective,
+        project_id: newProjectId || undefined,
+        created_by: 'tgg-flow-command-center',
+      },
     });
+    setNewProjectObjective('');
+    setNewProjectId('');
     await load();
   };
 
@@ -129,13 +147,38 @@ export default function FlowCommandCenter() {
     await load();
   };
 
-  const retryExecution = async (execId: string) => {
-    await fetchJson(`/executions/${encodeURIComponent(execId)}`, {
-      method: 'PATCH',
-      body: { status: 'running' },
+  const replayDlq = async (dlqId: string) => {
+    await fetchJson(`/dlq/${encodeURIComponent(dlqId)}/replay`, { method: 'POST' });
+    await load();
+  };
+
+  const resolveDlq = async (dlqId: string) => {
+    await fetchJson(`/dlq/${encodeURIComponent(dlqId)}/resolve`, {
+      method: 'POST',
+      body: { note: 'resolved from command center' },
     });
     await load();
   };
+
+  const releaseLock = async (resource: string, agentId: string) => {
+    await fetchJson('/locks', {
+      method: 'POST',
+      body: { resource, agent_id: agentId },
+    });
+    await load();
+  };
+
+  const getProjectStatus = async (projectId: string) => {
+    const status = await fetchJson(`/projects/${encodeURIComponent(projectId)}/status`);
+    setProjectStatus(status);
+  };
+
+  const completionTasks = tasks.filter((t: any) => t.status === 'completed');
+  const failedTasks = tasks.filter((t: any) => t.status === 'failed');
+  const pendingTasks = tasks.filter((t: any) => t.status === 'pending');
+  const runningTasks = tasks.filter((t: any) => t.status === 'running');
+  const activeLocks = locks.filter((l: any) => l.resource);
+  const queuedDlq = dlq.filter((d: any) => d.status === 'queued');
 
   return (
     <div style={{ margin: 0, fontFamily: 'system-ui, sans-serif', background: '#090b10', color: '#f5f7fb', minHeight: '100vh' }}>
@@ -143,7 +186,7 @@ export default function FlowCommandCenter() {
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
           <div style={{ width: 8, height: 8, background: health?.ok ? '#83e3a1' : '#ff9a9a', borderRadius: '50%', animation: health?.ok ? 'pulse 2s infinite' : 'none' }}></div>
           <h1 style={{ margin: 0, fontSize: 20 }}>TGG FLOW Command Center</h1>
-          <span style={{ fontSize: 12, opacity: 0.6 }}>Orchestration Backend</span>
+          <span style={{ fontSize: 12, opacity: 0.6 }}>Autonomous Coordination Backend</span>
         </div>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           <a href="/.well-known/tgg-flow.json" style={{ color: '#9ec5ff', fontSize: 12, border: '1px solid #34405a', padding: '4px 10px', borderRadius: 6 }}>Discovery</a>
@@ -153,8 +196,9 @@ export default function FlowCommandCenter() {
       </header>
 
       <div style={{ maxWidth: 1400, margin: '0 auto', padding: '24px 28px' }}>
-        {!loading && health && (
+        {!loading && health ? (
           <>
+            {/* Service Status Cards */}
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(200px,1fr))', gap: 12, marginBottom: 24 }}>
               <div style={{ border: '1px solid #263047', background: '#111824', borderRadius: 12, padding: 16 }}>
                 <div style={{ fontSize: 11, opacity: 0.6, textTransform: 'uppercase', letterSpacing: 0.05 }}>Service Status</div>
@@ -181,21 +225,80 @@ export default function FlowCommandCenter() {
               </div>
             </div>
 
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(300px,1fr))', gap: 16, marginBottom: 24 }}>
-              {/* Register Agent Card */}
+            {/* Conflict Alerts Banner */}
+            {activeLocks.length > 0 && (
+              <div style={{ background: '#7a1f1f', border: '1px solid #9e2a2a', borderRadius: 8, padding: 12, marginBottom: 16, display: 'flex', alignItems: 'center', gap: 10 }}>
+                <div style={{ fontSize: 11, opacity: 0.9, textTransform: 'uppercase', letterSpacing: 0.05 }}>⚠ Conflict Alerts</div>
+                <div style={{ flex: 1, fontSize: 13, opacity: 0.9 }}>
+                  {activeLocks.length} active project lock{(activeLocks.length > 1 ? 's' : '')}.{' '}
+                  <span style={{ opacity: 0.8 }}>{activeLocks.map((l: any) => l.resource + ' (' + l.locked_by + ')').join(', ')}</span>
+                </div>
+                {activeLocks.map((lock: any) => (
+                  <button
+                    key={lock.resource}
+                    onClick={() => releaseLock(lock.resource, lock.locked_by)}
+                    style={{ padding: '6px 12px', background: 'rgba(255,255,255,0.1)', border: '1px solid rgba(255,255,255,0.3)', borderRadius: 6, color: '#fff', fontSize: 11, cursor: 'pointer' }}
+                  >
+                    Release
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {/* Dead-Letter Queue Alerts */}
+            {queuedDlq.length > 0 && (
+              <div style={{ background: '#5c3d1f', border: '1px solid #8a5a1f', borderRadius: 8, padding: 12, marginBottom: 16, display: 'flex', alignItems: 'center', gap: 10 }}>
+                <div style={{ fontSize: 11, opacity: 0.9, textTransform: 'uppercase', letterSpacing: 0.05 }}>⚠ Dead-Letter Queue</div>
+                <div style={{ flex: 1, fontSize: 13, opacity: 0.9 }}>
+                  {queuedDlq.length} item{(queuedDlq.length > 1 ? 's' : '')} awaiting recovery
+                </div>
+                {queuedDlq.map((item: any) => (
+                  <button
+                    key={item.id}
+                    onClick={() => replayDlq(item.id)}
+                    style={{ padding: '6px 12px', background: 'rgba(255,255,255,0.1)', border: '1px solid rgba(255,255,255,0.3)', borderRadius: 6, color: '#fff', fontSize: 11, cursor: 'pointer', marginRight: 6 }}
+                  >
+                    Replay
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {/* Quick Action Cards */}
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(260px,1fr))', gap: 12, marginBottom: 24 }}>
               <div style={{ border: '1px solid #263047', background: '#111824', borderRadius: 12, padding: 16 }}>
-                <h2 style={{ fontSize: 14, margin: 0 0 12px 0, opacity: 0.8, textTransform: 'uppercase', letterSpacing: 0.05 }}>Register Agent</h2>
-                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 12 }}>
+                <h2 style={{ fontSize: 13, margin: 0 0 10px 0, opacity: 0.8, textTransform: 'uppercase', letterSpacing: 0.05 }}>Create Project from Objective</h2>
+                <div style={{ display: 'flex', gap: 8, flexDirection: 'column' }}>
+                  <input
+                    value={newProjectObjective}
+                    onChange={(e) => setNewProjectObjective(e.target.value)}
+                    placeholder="Objective (e.g. build and deploy tgg-world)"
+                    style={{ padding: '8px 12px', background: '#0b1018', border: '1px solid #34405a', borderRadius: 8, color: '#fff', fontSize: 12, marginBottom: 8 }}
+                  />
+                  <input
+                    value={newProjectId}
+                    onChange={(e) => setNewProjectId(e.target.value)}
+                    placeholder="Project ID (optional)"
+                    style={{ padding: '8px 12px', background: '#0b1018', border: '1px solid #34405a', borderRadius: 8, color: '#fff', fontSize: 12, marginBottom: 8 }}
+                  />
+                  <button onClick={createProject} style={{ padding: '8px 16px', background: '#1c6df2', border: 'none', borderRadius: 8, color: '#fff', fontWeight: 700, cursor: 'pointer' }}>
+                    Create Project
+                  </button>
+                </div>
+              </div>
+              <div style={{ border: '1px solid #263047', background: '#111824', borderRadius: 12, padding: 16 }}>
+                <h2 style={{ fontSize: 13, margin: 0 0 10px 0, opacity: 0.8, textTransform: 'uppercase', letterSpacing: 0.05 }}>Register Agent</h2>
+                <div style={{ display: 'flex', gap: 8, flexDirection: 'column' }}>
                   <input
                     value={newAgentName}
                     onChange={(e) => setNewAgentName(e.target.value)}
-                    placeholder="Agent name (e.g. Kilo Code)"
-                    style={{ flex: 1, padding: '8px 12px', background: '#0b1018', border: '1px solid #34405a', borderRadius: 8, color: '#fff', fontSize: 13 }}
+                    placeholder="Agent name"
+                    style={{ padding: '8px 12px', background: '#0b1018', border: '1px solid #34405a', borderRadius: 8, color: '#fff', fontSize: 12, marginBottom: 8 }}
                   />
                   <select
                     value={newAgentType}
                     onChange={(e) => setNewAgentType(e.target.value)}
-                    style={{ padding: '8px 12px', background: '#0b1018', border: '1px solid #34405a', borderRadius: 8, color: '#fff', fontSize: 13 }}
+                    style={{ padding: '8px 12px', background: '#0b1018', border: '1px solid #34405a', borderRadius: 8, color: '#fff', fontSize: 12, marginBottom: 8 }}
                   >
                     <option value="kilo">Kilo Code</option>
                     <option value="freebuff">FreeBuff</option>
@@ -210,28 +313,56 @@ export default function FlowCommandCenter() {
                   </button>
                 </div>
               </div>
-
-              {/* Create Definition Card */}
-              <div style={{ border: '1px solid #263047', background: '#111824', borderRadius: 12, padding: 16 }}>
-                <h2 style={{ fontSize: 14, margin: 0 0 12px 0, opacity: 0.8, textTransform: 'uppercase', letterSpacing: 0.05 }}>Create Workflow Definition</h2>
-                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 12 }}>
-                  <input
-                    value={newDefName}
-                    onChange={(e) => setNewDefName(e.target.value)}
-                    placeholder="Definition name"
-                    style={{ flex: 1, padding: '8px 12px', background: '#0b1018', border: '1px solid #34405a', borderRadius: 8, color: '#fff', fontSize: 13 }}
-                  />
-                  <button onClick={createDefinition} style={{ padding: '8px 16px', background: '#1c6df2', border: 'none', borderRadius: 8, color: '#fff', fontWeight: 700, cursor: 'pointer' }}>
-                    Create
-                  </button>
-                </div>
-              </div>
             </div>
 
-            {/* Agents Panel */}
+            {/* Project Status Panel */}
+            {projectStatus && (
+              <div style={{ border: '1px solid #263047', background: '#111824', borderRadius: 12, padding: 16, marginBottom: 24 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+                  <h2 style={{ fontSize: 14, margin: 0, opacity: 0.8, textTransform: 'uppercase', letterSpacing: 0.05 }}>Project: {projectStatus.project_id}</h2>
+                  <span
+                    style={{
+                      fontSize: 11,
+                      padding: '2px 8px',
+                      borderRadius: 4,
+                      background: projectStatus.overall_status === 'completed' ? 'rgba(131,227,161,0.2)' : projectStatus.overall_status === 'failed' ? 'rgba(255,154,154,0.2)' : 'rgba(158,211,255,0.2)',
+                      color: projectStatus.overall_status === 'completed' ? '#83e3a1' : projectStatus.overall_status === 'failed' ? '#ff9a9a' : '#9ec5ff',
+                    }}
+                  >
+                    {projectStatus.overall_status}
+                  </span>
+                </div>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(120px,1fr))', gap: 12, marginBottom: 12 }}>
+                  <div style={{ border: '1px solid #263047', background: '#0b1018', borderRadius: 8, padding: 10 }}>
+                    <div style={{ fontSize: 10, opacity: 0.6 }}>Pending</div>
+                    <div style={{ fontSize: 18, fontWeight: 700, color: '#ffd166' }}>{projectStatus.task_counts?.pending || 0}</div>
+                  </div>
+                  <div style={{ border: '1px solid #263047', background: '#0b1018', borderRadius: 8, padding: 10 }}>
+                    <div style={{ fontSize: 10, opacity: 0.6 }}>Running</div>
+                    <div style={{ fontSize: 18, fontWeight: 700, color: '#9ec5ff' }}>{projectStatus.task_counts?.running || 0}</div>
+                  </div>
+                  <div style={{ border: '1px solid #263047', background: '#0b1018', borderRadius: 8, padding: 10 }}>
+                    <div style={{ fontSize: 10, opacity: 0.6 }}>Completed</div>
+                    <div style={{ fontSize: 18, fontWeight: 700, color: '#83e3a1' }}>{projectStatus.task_counts?.completed || 0}</div>
+                  </div>
+                  <div style={{ border: '1px solid #263047', background: '#0b1018', borderRadius: 8, padding: 10 }}>
+                    <div style={{ fontSize: 10, opacity: 0.6 }}>Failed</div>
+                    <div style={{ fontSize: 18, fontWeight: 700, color: '#ff9a9a' }}>{projectStatus.task_counts?.failed || 0}</div>
+                  </div>
+                </div>
+                <button
+                  onClick={() => getProjectStatus(projectStatus.project_id)}
+                  style={{ padding: '6px 12px', background: 'transparent', border: '1px solid #34405a', borderRadius: 6, color: '#9ec5ff', fontSize: 11, cursor: 'pointer' }}
+                >
+                  Refresh Status
+                </button>
+              </div>
+            )}
+
+            {/* Agents Panel with Workload */}
             <div style={{ border: '1px solid #263047', background: '#111824', borderRadius: 12, padding: 16, marginBottom: 24 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
-                <h2 style={{ fontSize: 14, margin: 0, opacity: 0.8, textTransform: 'uppercase', letterSpacing: 0.05 }}>Agent Registry</h2>
+                <h2 style={{ fontSize: 14, margin: 0, opacity: 0.8, textTransform: 'uppercase', letterSpacing: 0.05 }}>Agent Workload</h2>
                 <span style={{ fontSize: 11, opacity: 0.5 }}>{agents.length} registered</span>
               </div>
               <div style={{ overflowX: 'auto' }}>
@@ -241,13 +372,14 @@ export default function FlowCommandCenter() {
                       <th style={{ padding: '8px 12px', opacity: 0.6 }}>Name</th>
                       <th style={{ padding: '8px 12px', opacity: 0.6 }}>Type</th>
                       <th style={{ padding: '8px 12px', opacity: 0.6 }}>Status</th>
-                      <th style={{ padding: '8px 12px', opacity: 0.6 }}>Capabilities</th>
+                      <th style={{ padding: '8px 12px', opacity: 0.6 }}>Current Jobs</th>
                       <th style={{ padding: '8px 12px', opacity: 0.6 }}>Completed</th>
                       <th style={{ padding: '8px 12px', opacity: 0.6 }}>Failed</th>
+                      <th style={{ padding: '8px 12px', opacity: 0.6 }}>Capabilities</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {agents.map((agent) => (
+                    {agents.map((agent: any) => (
                       <tr key={agent.id} style={{ borderBottom: '1px solid #1a2335' }}>
                         <td style={{ padding: '8px 12px' }}>{agent.name}</td>
                         <td style={{ padding: '8px 12px', opacity: 0.8 }}>{agent.agent_type}</td>
@@ -255,69 +387,21 @@ export default function FlowCommandCenter() {
                           <span style={{ display: 'inline-block', width: 8, height: 8, background: statusColor(agent.status), borderRadius: '50%', marginRight: 6 }}></span>
                           {agent.status}
                         </td>
-                        <td style={{ padding: '8px 12px', opacity: 0.8 }}>{(agent.capabilities || []).join(', ') || '—'}</td>
+                        <td style={{ padding: '8px 12px' }}>{agent.current_jobs || 0}</td>
                         <td style={{ padding: '8px 12px' }}>{agent.completed_jobs || 0}</td>
                         <td style={{ padding: '8px 12px' }}>{agent.failed_jobs || 0}</td>
+                        <td style={{ padding: '8px 12px', opacity: 0.8 }}>{(agent.capabilities || []).join(', ') || '—'}</td>
                       </tr>
                     ))}
                     {!agents.length && (
-                      <tr><td colSpan={6} style={{ padding: '20px', opacity: 0.5, textAlign: 'center' }}>No agents registered yet.</td></tr>
+                      <tr><td colSpan={7} style={{ padding: '20px', opacity: 0.5, textAlign: 'center' }}>No agents registered yet.</td></tr>
                     )}
                   </tbody>
                 </table>
               </div>
             </div>
 
-            {/* Executions Panel */}
-            <div style={{ border: '1px solid #263047', background: '#111824', borderRadius: 12, padding: 16, marginBottom: 24 }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
-                <h2 style={{ fontSize: 14, margin: 0, opacity: 0.8, textTransform: 'uppercase', letterSpacing: 0.05 }}>Workflow Executions</h2>
-                <span style={{ fontSize: 11, opacity: 0.5 }}>{executions.length} total</span>
-              </div>
-              <div style={{ overflowX: 'auto' }}>
-                <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
-                  <thead>
-                    <tr style={{ borderBottom: '1px solid #263047', textAlign: 'left' }}>
-                      <th style={{ padding: '8px 12px', opacity: 0.6 }}>ID</th>
-                      <th style={{ padding: '8px 12px', opacity: 0.6 }}>Definition</th>
-                      <th style={{ padding: '8px 12px', opacity: 0.6 }}>Status</th>
-                      <th style={{ padding: '8px 12px', opacity: 0.6 }}>Created By</th>
-                      <th style={{ padding: '8px 12px', opacity: 0.6 }}>Started</th>
-                      <th style={{ padding: '8px 12px', opacity: 0.6 }}>Actions</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {executions.map((exec) => (
-                      <tr key={exec.id} style={{ borderBottom: '1px solid #1a2335' }}>
-                        <td style={{ padding: '8px 12px', fontFamily: 'ui-monospace,monospace', fontSize: 11 }}>{exec.id}</td>
-                        <td style={{ padding: '8px 12px', opacity: 0.8 }}>{exec.definition_id}</td>
-                        <td style={{ padding: '8px 12px' }}>
-                          <span style={{ display: 'inline-block', width: 8, height: 8, background: statusColor(exec.status), borderRadius: '50%', marginRight: 6 }}></span>
-                          {exec.status}
-                        </td>
-                        <td style={{ padding: '8px 12px', opacity: 0.8 }}>{exec.created_by || '—'}</td>
-                        <td style={{ padding: '8px 12px', opacity: 0.8 }}>{exec.started_at ? new Date(exec.started_at).toLocaleString() : '—'}</td>
-                        <td style={{ padding: '8px 12px' }}>
-                          {exec.status === 'failed' || exec.status === 'cancelled' ? (
-                            <button onClick={() => retryExecution(exec.id)} style={{ padding: '4px 10px', background: '#1c6df2', border: 'none', borderRadius: 6, color: '#fff', fontSize: 11, fontWeight: 700, cursor: 'pointer' }}>Retry</button>
-                          ) : (
-                            <span style={{ opacity: 0.5, fontSize: 11 }}>{exec.status === 'running' ? 'Active' : '—'}</span>
-                          )}
-                          {exec.status === 'running' && (
-                            <button onClick={() => fetchJson(`/executions/${encodeURIComponent(exec.id)}`, { method: 'PATCH', body: { status: 'completed' } }).then(load)} style={{ padding: '4px 10px', background: '#83e3a1', border: 'none', borderRadius: 6, color: '#000', fontSize: 11, fontWeight: 700, cursor: 'pointer', marginLeft: 6 }}>Complete</button>
-                          )}
-                        </td>
-                      </tr>
-                    ))}
-                    {!executions.length && (
-                      <tr><td colSpan={6} style={{ padding: '20px', opacity: 0.5, textAlign: 'center' }}>No executions yet. Create a definition, then start an execution.</td></tr>
-                    )}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-
-            {/* Tasks Panel */}
+            {/* Task Queue with Dependencies */}
             <div style={{ border: '1px solid #263047', background: '#111824', borderRadius: 12, padding: 16, marginBottom: 24 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
                 <h2 style={{ fontSize: 14, margin: 0, opacity: 0.8, textTransform: 'uppercase', letterSpacing: 0.05 }}>Task Queue</h2>
@@ -331,12 +415,13 @@ export default function FlowCommandCenter() {
                       <th style={{ padding: '8px 12px', opacity: 0.6 }}>Type</th>
                       <th style={{ padding: '8px 12px', opacity: 0.6 }}>Status</th>
                       <th style={{ padding: '8px 12px', opacity: 0.6 }}>Agent</th>
+                      <th style={{ padding: '8px 12px', opacity: 0.6 }}>Depends On</th>
                       <th style={{ padding: '8px 12px', opacity: 0.6 }}>Attempts</th>
                       <th style={{ padding: '8px 12px', opacity: 0.6 }}>Actions</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {tasks.map((task) => (
+                    {tasks.map((task: any) => (
                       <tr key={task.id} style={{ borderBottom: '1px solid #1a2335' }}>
                         <td style={{ padding: '8px 12px', fontSize: 12 }}>{task.task_name}</td>
                         <td style={{ padding: '8px 12px', opacity: 0.8 }}>{task.task_type}</td>
@@ -345,6 +430,7 @@ export default function FlowCommandCenter() {
                           {task.status}
                         </td>
                         <td style={{ padding: '8px 12px', opacity: 0.8 }}>{task.assigned_agent || '—'}</td>
+                        <td style={{ padding: '8px 12px', opacity: 0.8, fontSize: 11 }}>{(task.depends_on || []).length > 0 ? (task.depends_on as string[]).join(', ') : '—'}</td>
                         <td style={{ padding: '8px 12px' }}>{task.attempts || 0}</td>
                         <td style={{ padding: '8px 12px' }}>
                           {task.status === 'pending' && agents.length > 0 ? (
@@ -353,7 +439,7 @@ export default function FlowCommandCenter() {
                               style={{ padding: '4px 8px', background: '#0b1018', border: '1px solid #34405a', borderRadius: 6, color: '#fff', fontSize: 11 }}
                             >
                               <option value="">Claim to…</option>
-                              {agents.map((agent) => (
+                              {agents.map((agent: any) => (
                                 <option key={agent.id} value={agent.id}>{agent.name} ({agent.agent_type})</option>
                               ))}
                             </select>
@@ -366,7 +452,47 @@ export default function FlowCommandCenter() {
                       </tr>
                     ))}
                     {!tasks.length && (
-                      <tr><td colSpan={6} style={{ padding: '20px', opacity: 0.5, textAlign: 'center' }}>No tasks yet.</td></tr>
+                      <tr><td colSpan={7} style={{ padding: '20px', opacity: 0.5, textAlign: 'center' }}>No tasks yet.</td></tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            {/* Dead-Letter Queue */}
+            <div style={{ border: '1px solid #263047', background: '#111824', borderRadius: 12, padding: 16, marginBottom: 24 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+                <h2 style={{ fontSize: 14, margin: 0, opacity: 0.8, textTransform: 'uppercase', letterSpacing: 0.05 }}>Dead-Letter Queue</h2>
+                <span style={{ fontSize: 11, opacity: 0.5 }}>{dlq.length} items</span>
+              </div>
+              <div style={{ overflowX: 'auto' }}>
+                <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
+                  <thead>
+                    <tr style={{ borderBottom: '1px solid #263047', textAlign: 'left' }}>
+                      <th style={{ padding: '8px 12px', opacity: 0.6 }}>Type</th>
+                      <th style={{ padding: '8px 12px', opacity: 0.6 }}>Reason</th>
+                      <th style={{ padding: '8px 12px', opacity: 0.6 }}>Attempts</th>
+                      <th style={{ padding: '8px 12px', opacity: 0.6 }}>Status</th>
+                      <th style={{ padding: '8px 12px', opacity: 0.6 }}>Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {dlq.map((item: any) => (
+                      <tr key={item.id} style={{ borderBottom: '1px solid #1a2335' }}>
+                        <td style={{ padding: '8px 12px', opacity: 0.8 }}>{item.type}</td>
+                        <td style={{ padding: '8px 12px', fontSize: 11 }}>{item.reason}</td>
+                        <td style={{ padding: '8px 12px' }}>{item.attempts || 0} / {item.max_attempts || 0}</td>
+                        <td style={{ padding: '8px 12px' }}>{item.status}</td>
+                        <td style={{ padding: '8px 12px' }}>
+                          {item.status === 'queued' && (
+                            <button onClick={() => replayDlq(item.id)} style={{ padding: '4px 10px', background: '#1c6df2', border: 'none', borderRadius: 6, color: '#fff', fontSize: 11, cursor: 'pointer', marginRight: 6 }}>Replay</button>
+                          )}
+                          <button onClick={() => resolveDlq(item.id)} style={{ padding: '4px 10px', background: '#83e3a1', border: 'none', borderRadius: 6, color: '#000', fontSize: 11, cursor: 'pointer' }}>Resolve</button>
+                        </td>
+                      </tr>
+                    ))}
+                    {!dlq.length && (
+                      <tr><td colSpan={5} style={{ padding: '20px', opacity: 0.5, textAlign: 'center' }}>No dead-letter items.</td></tr>
                     )}
                   </tbody>
                 </table>
@@ -377,7 +503,7 @@ export default function FlowCommandCenter() {
             <div style={{ border: '1px solid #263047', background: '#111824', borderRadius: 12, padding: 16 }}>
               <h2 style={{ fontSize: 14, margin: 0 0 12px 0, opacity: 0.8, textTransform: 'uppercase', letterSpacing: 0.05 }}>Event Timeline</h2>
               <div style={{ maxHeight: 300, overflowY: 'auto' }}>
-                {events.slice(0, 20).reverse().map((event) => (
+                {events.slice(0, 30).reverse().map((event: any) => (
                   <div key={event.id} style={{ padding: '8px 12px', borderBottom: '1px solid #1a2335', fontSize: 12 }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 2 }}>
                       <span style={{ fontWeight: 700, color: '#9ec5ff' }}>{event.title}</span>
@@ -391,7 +517,6 @@ export default function FlowCommandCenter() {
                 )}
               </div>
             </div>
-
           </>
         )}
         {loading && (

@@ -2,6 +2,10 @@ import http from 'node:http';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { FlowStore } from './workflow-store.mjs';
+import { decompose, createProjectFromObjective, getProjectStatus } from './project-planner.mjs';
+import { TggEcosystemCoordinator } from './adapters.mjs';
+
+const ecosystem = new TggEcosystemCoordinator();
 
 const DEFAULT_PORT = 10060;
 const DEFAULT_HOST = '0.0.0.0';
@@ -79,6 +83,8 @@ async function handle(req, res) {
           'agent-leases',
           'dead-letter-queue',
           'agent-permissions',
+          'project-planning',
+          'ecosystem-adapters',
         ],
         integrates_with: ['tgg-source', 'tgg-projects', 'tgg-higgsfield', 'tgg-agent'],
         external_connection_required: 'none (uses existing TGG service APIs)',
@@ -96,6 +102,14 @@ async function handle(req, res) {
           leases: '/v1/flow/leases',
           dlq: '/v1/flow/dlq',
           permissions: '/v1/flow/permissions',
+          projects: '/v1/flow/projects',
+          decompose: '/v1/flow/decompose',
+          adapters: {
+            source: '/v1/flow/adapters/source',
+            projects: '/v1/flow/adapters/projects',
+            evidence: '/v1/flow/adapters/evidence',
+            snapshot: '/v1/flow/adapters/snapshot',
+          },
         },
       });
     }
@@ -554,6 +568,86 @@ async function handle(req, res) {
       const resource = url.searchParams.get('resource') || null;
       const perms = await store.listPermissions({ agent_id, resource });
       return send(res, 200, { ok: true, permissions: perms });
+    }
+
+    /* ---- Project Planning (autonomous decomposition) ---- */
+    if (req.method === 'POST' && url.pathname === '/v1/flow/projects') {
+      const input = await body(req);
+      if (input.status === 400) return send(res, 400, input);
+      if (!input.objective) return send(res, 400, { ok: false, error: 'objective_required' });
+      try {
+        const project = await createProjectFromObjective(input);
+        return send(res, 201, { ok: true, project });
+      } catch (e) {
+        return send(res, 400, { ok: false, error: String(e.message || e) });
+      }
+    }
+
+    const projectStatus = url.pathname.match(/^\/v1\/flow\/projects\/([^/]+)\/status$/);
+    if (req.method === 'GET' && projectStatus) {
+      try {
+        const status = await getProjectStatus(decodeURIComponent(projectStatus[1]));
+        return send(res, 200, { ok: true, ...status });
+      } catch (e) {
+        return send(res, 400, { ok: false, error: String(e.message || e) });
+      }
+    }
+
+    if (req.method === 'GET' && url.pathname === '/v1/flow/decompose') {
+      const objective = url.searchParams.get('objective') || '';
+      if (!objective) return send(res, 400, { ok: false, error: 'objective_required' });
+      const plan = decompose(objective, null);
+      return send(res, 200, { ok: true, objective, ...plan });
+    }
+
+    /* ---- TGG Ecosystem Adapters ---- */
+    if (req.method === 'POST' && url.pathname === '/v1/flow/adapters/source/check-run') {
+      const input = await body(req);
+      if (input.status === 400) return send(res, 400, input);
+      if (!input.owner) return send(res, 400, { ok: false, error: 'owner_required' });
+      if (!input.repo) return send(res, 400, { ok: false, error: 'repo_required' });
+      try {
+        const result = await ecosystem.source.reportCheckRun(input.owner, input.repo, input);
+        return send(res, result.ok ? 200 : result.status, result.data);
+      } catch (e) {
+        return send(res, 500, { ok: false, error: String(e.message || e) });
+      }
+    }
+
+    if (req.method === 'POST' && url.pathname === '/v1/flow/adapters/projects/artifact') {
+      const input = await body(req);
+      if (input.status === 400) return send(res, 400, input);
+      if (!input.project_id) return send(res, 400, { ok: false, error: 'project_id_required' });
+      try {
+        const result = await ecosystem.projects.saveArtifact(input.project_id, input);
+        return send(res, result.ok ? 200 : result.status, result.data);
+      } catch (e) {
+        return send(res, 500, { ok: false, error: String(e.message || e) });
+      }
+    }
+
+    if (req.method === 'POST' && url.pathname === '/v1/flow/adapters/evidence') {
+      const input = await body(req);
+      if (input.status === 400) return send(res, 400, input);
+      if (!input.task_id) return send(res, 400, { ok: false, error: 'task_id_required' });
+      try {
+        const result = await ecosystem.recordTaskEvidence(input);
+        return send(res, 200, { ok: true, evidence: result });
+      } catch (e) {
+        return send(res, 500, { ok: false, error: String(e.message || e) });
+      }
+    }
+
+    if (req.method === 'POST' && url.pathname === '/v1/flow/adapters/snapshot') {
+      const input = await body(req);
+      if (input.status === 400) return send(res, 400, input);
+      if (!input.project_id) return send(res, 400, { ok: false, error: 'project_id_required' });
+      try {
+        const result = await ecosystem.recordProjectSnapshot(input);
+        return send(res, 200, { ok: true, snapshot: result });
+      } catch (e) {
+        return send(res, 500, { ok: false, error: String(e.message || e) });
+      }
     }
 
     /* ---- Root UI ---- */

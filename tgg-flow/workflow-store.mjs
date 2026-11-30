@@ -175,7 +175,7 @@ class FlowStore {
     return readJson(path.join(EXECUTIONS, id + '.json'));
   }
 
-  async listExecutions({ status = null, definition_id = null, limit = 100 } = {}) {
+  async listExecutions({ status = null, definition_id = null, project_id = null, limit = 100 } = {}) {
     await this.init();
     const max = Math.max(1, Math.min(500, Number(limit) || 100));
     const files = (await fs.readdir(EXECUTIONS)).filter((x) => x.endsWith('.json')).sort().reverse();
@@ -186,6 +186,7 @@ class FlowStore {
       if (!exec) continue;
       if (status && exec.status !== status) continue;
       if (definition_id && exec.definition_id !== definition_id) continue;
+      if (project_id && exec.project_id !== project_id) continue;
       out.push(exec);
     }
     return out;
@@ -521,7 +522,7 @@ class FlowStore {
 
   async getTaskDependencyGraph(executionId) {
     await this.init();
-    const tasks = await this.listTasks({ execution_id, limit: 1000 });
+    const tasks = await this.listTasks({ execution_id: executionId, limit: 1000 });
     const byId = new Map();
     for (const t of tasks) byId.set(t.id, t);
     const graph = [];
