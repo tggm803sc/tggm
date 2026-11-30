@@ -39,6 +39,7 @@ jobs:
           node --check scripts/test-tgg-flow-phase48-concurrency.mjs
           node --check scripts/test-tgg-flow-phase49-f18.mjs
           node --check scripts/test-tgg-flow-d1-refusal.mjs
+          node --check scripts/test-tgg-flow-phase4-hardening.mjs
 
       - name: Phase 4 coordination regression
         env:
@@ -57,3 +58,6 @@ jobs:
 
       - name: D1 refusal and retry regression
         run: node scripts/test-tgg-flow-d1-refusal.mjs
+
+      - name: Phase 4 hardening regressions
+        run: node scripts/test-tgg-flow-phase4-hardening.mjs
