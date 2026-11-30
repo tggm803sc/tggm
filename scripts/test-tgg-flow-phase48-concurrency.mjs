@@ -278,7 +278,7 @@ async function main() {
     reason: 'joint-lock-test',
     ttl_ms: 300000,
   });
-  ct(j1.status === 409 && j1.data.ok === false && j1.data.error === 'joint_lock_l1_unverifiable', 'IT-05: Joint lock refused when L1 unverifiable (honest)');
+  ct(j1.status === 409 && j1.data.ok === false && j1.data.error === 'joint_lock_l1_unavailable', 'IT-05: Joint lock refused when L1 unverifiable (honest)');
   await req('POST', '/v1/flow/agents', { id: 'joint-agent-1', name: 'Joint Agent 1', agent_type: 'kilo', capabilities: ['coding'], project_id: 'joint-project' });
   await req('POST', '/v1/flow/permissions/grant', { agent_id: 'joint-agent-1', resource: 'tgg-world:joint-5', action: 'manage', effect: 'allow', project_id: 'joint-project' });
 
