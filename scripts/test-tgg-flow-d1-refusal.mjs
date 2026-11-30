@@ -88,6 +88,26 @@ async function main() {
   server.stderr.on('data', chunk => { stderr += chunk.toString(); });
   assert(await waitForHealth(), 'TGG FLOW starts with an isolated temporary store');
 
+  // The L2 lock layer enforces registered-agent permissions; prepare the
+  // contract-test principal explicitly instead of bypassing that production gate.
+  const jointAgent = await request('POST', '/v1/flow/agents', {
+    id: 'joint-contract-agent',
+    name: 'Joint Contract Agent',
+    agent_type: 'future-worker',
+    capabilities: ['coordination'],
+    project_id: PROJECT,
+  });
+  assert(jointAgent.status === 201, 'joint-lock contract agent registers');
+  const jointPermission = await request('POST', '/v1/flow/permissions/grant', {
+    agent_id: 'joint-contract-agent',
+    resource: 'tgg-world:joint-provider-contract',
+    action: 'manage',
+    effect: 'allow',
+    project_id: PROJECT,
+  });
+  assert(jointPermission.status === 201 || jointPermission.status === 200,
+    'joint-lock contract agent receives manage permission');
+
   // Successful explicit joint-lock handshake against the contract-test provider.
   const joint = await request('POST', '/v1/flow/coordination/acquire-joint-lock', {
     resource: 'tgg-world:joint-provider-contract',
