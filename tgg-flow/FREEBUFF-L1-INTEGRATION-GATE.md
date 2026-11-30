@@ -57,3 +57,17 @@ A production provider must guarantee:
 ## Promotion rule
 
 Keep PR #40 draft and do not deploy or describe TGG FLOW as production-certified until the actual FreeBuff provider is connected, the contract is confirmed by its implementation, and the end-to-end tests pass against that real provider.
+
+
+## TGG-owned provider option (added 2026-11-30)
+
+TGG now has a separate first-party coordination provider in `tgg-coordination/` and an explicit TGG FLOW L1 adapter in `tgg-flow/tgg-coordination-mutex.mjs`.
+
+Provider selection is explicit:
+- If `TGG_COORDINATION_URL` is set, FLOW selects the TGG Coordination provider and requires `TGG_COORDINATION_TOKEN`.
+- Otherwise FLOW retains the optional FreeBuff provider selected by `FREEBUFF_MUTEX_URL`.
+- There is no fallback from a configured TGG provider to FreeBuff or local L2. Provider errors fail closed.
+
+TGG Coordination supports multiple HTTP clients against one active authority process, durable local state, fencing, TTL, owner-bound release, and idempotency. The current JSON storage adapter is single-authority only; it is not a multi-host HA database and must not be horizontally replicated. The new provider regression test covers concurrent HTTP requests, authentication, and the TGG FLOW adapter mapping.
+
+This is a working first-party development provider, not yet production-certified. A real deployment must configure a protected TGG host, TLS/reverse proxy, generated internal service credential, durable volume, monitoring, backup/recovery, and prove two independent devices can contend against the same live authority. The existing FreeBuff-specific gate remains blocked until FreeBuff itself is separately verified. Neither provider is claimed to be live-connected in production by this repository change.
