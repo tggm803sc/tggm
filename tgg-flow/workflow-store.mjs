@@ -611,10 +611,11 @@ class FlowStore {
     }
 
     /*
-     * Atomic compare-and-steal acquisition using O_CREAT | O_EXCL.
-     * fs.open(path, 'wx') creates the file only if it does not already
-     * exist, which is the standard cross-process mutex primitive. This
-     * eliminates the TOCTOU race between read-then-write.
+     * Atomic compare-and-steal acquisition by hard-link publication.
+     * The complete lock is written and fsynced to a unique temporary file
+     * before fs.link(temp, lockFile) publishes it. Creating the target link
+     * is atomic and fails with EEXIST when another process wins. Contenders
+     * never observe a partially written lock record.
      *
      * F2: If the file exists but is empty/corrupt (stale from a crash
      * during creation), getLock returns { expired: true } instead of
