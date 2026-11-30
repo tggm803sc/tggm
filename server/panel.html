@@ -71,7 +71,28 @@
     .meter > i { display: block; height: 100%; background: linear-gradient(90deg, var(--accent), #4b9bd6); width: 0; }
     .split { display: grid; grid-template-columns: 1.1fr .9fr; gap: 16px; }
     @media (max-width: 900px) { .shell { grid-template-columns: 1fr; } aside { position: static; height: auto; } .foot { position: static; margin-top: 20px; } .split { grid-template-columns: 1fr; } }
-    @media (max-width: 560px) { .cards { grid-template-columns: 1fr; } main { padding-left: 16px; padding-right: 16px; } header.page h2 { font-size: 23px; } }
+    @media (max-width: 560px) {
+      .cards { grid-template-columns: 1fr; }
+      main { padding-left: 16px; padding-right: 16px; }
+      header.page h2 { font-size: 23px; }
+      /* Deployment history becomes readable cards instead of a clipped table. */
+      .mobile-deployments { display: block; width: 100%; }
+      .mobile-deployments thead { display: none; }
+      .mobile-deployments tbody { display: grid; gap: 8px; }
+      .mobile-deployments tr { display: grid; grid-template-columns: 1fr auto; gap: 4px 10px; border: 1px solid var(--line); border-radius: 10px; padding: 10px; }
+      .mobile-deployments td { display: block; width: 100%; border: 0; padding: 2px 0; min-width: 0; overflow-wrap: anywhere; }
+      #deployments-table td:nth-child(1), #all-deployments td:nth-child(1),
+      #deployments-table td:nth-child(2), #all-deployments td:nth-child(2) { grid-column: 1 / -1; }
+      #deployments-table td:nth-child(3), #deployments-table td:nth-child(4),
+      #all-deployments td:nth-child(4), #all-deployments td:nth-child(5) { color: var(--muted); font-size: 12px; }
+      #deployments-table td:nth-child(3)::before { content: 'Files '; }
+      #deployments-table td:nth-child(4)::before { content: 'Size '; }
+      #all-deployments td:nth-child(4)::before { content: 'Files '; }
+      #all-deployments td:nth-child(5)::before { content: 'Size '; }
+      #deployments-table td:nth-child(5), #all-deployments td:nth-child(3),
+      #deployments-table td:nth-child(6), #all-deployments td:nth-child(6) { grid-column: 1 / -1; }
+      #deployments-table td:nth-child(6) button, #all-deployments td:nth-child(6) button { width: 100%; }
+    }
     .toast { position: fixed; right: 18px; bottom: 18px; background: #10201d; border: 1px solid #255c50; color: var(--text); padding: 12px 15px; border-radius: 10px; max-width: 420px; z-index: 40; box-shadow: 0 16px 40px rgba(0,0,0,.5); display: none; }
     .toast.show { display: block; }
     .toast.error { border-color: #5c2530; background: #211015; }
@@ -191,7 +212,7 @@
           </form>
           <p id="zip-progress" class="sub"></p>
           <div class="deploy-detail">
-            <div class="scroll"><table>
+            <div class="scroll"><table class="mobile-deployments">
               <thead><tr><th>Version</th><th>Created</th><th>Files</th><th>Bytes</th><th>Status</th><th></th></tr></thead>
               <tbody id="deployments-table"></tbody>
             </table></div>
@@ -203,7 +224,7 @@
         <section class="panel">
           <h3>All deployments</h3>
           <p class="sub">Snapshots are immutable. Rollback switches the current pointer without rebuilding.</p>
-          <div class="scroll"><table>
+          <div class="scroll"><table class="mobile-deployments">
             <thead><tr><th>Application</th><th>Version</th><th>Created</th><th>Files</th><th>Bytes</th><th></th></tr></thead>
             <tbody id="all-deployments"></tbody>
           </table></div>
@@ -279,7 +300,7 @@
 
   <script>
     (function () {
-      const state = { status: null, apps: [], selectedApp: null, tab: 'overview', timer: null, token: null };
+      const state = { status: null, apps: [], selectedApp: null, tab: 'overview', timer: null, token: null, zipUploading: false };
       const $ = (id) => document.getElementById(id);
       const bytes = (value) => {
         if (value == null || !Number.isFinite(Number(value))) return 'Unavailable';
@@ -715,12 +736,21 @@
       });
       $('zip-deploy-form').addEventListener('submit', (event) => {
         event.preventDefault();
-        if (!state.selectedApp) return;
+        if (!state.selectedApp || state.zipUploading) return;
         const form = new FormData(event.target);
         const file = form.get('file');
         const version = String(form.get('version') || '').trim();
         if (!file || !file.size) { toast('Choose a ZIP archive.', true); return; }
         const progress = $('zip-progress');
+        if (file.size > 256 * 1024 * 1024) {
+          progress.textContent = 'Archive exceeds the 256 MiB deployment limit.';
+          toast('Archive exceeds the 256 MiB deployment limit.', true);
+          return;
+        }
+        const submit = event.target.querySelector('button[type="submit"]');
+        state.zipUploading = true;
+        submit.disabled = true;
+        const finish = () => { state.zipUploading = false; submit.disabled = false; };
         progress.textContent = `Uploading ${bytes(file.size)}…`;
         const xhr = new XMLHttpRequest();
         xhr.open('POST', `/api/v1/apps/${state.selectedApp}/deploy/zip${version ? `?version=${encodeURIComponent(version)}` : ''}`);
@@ -730,6 +760,7 @@
           if (update.lengthComputable) progress.textContent = `Uploading ${bytes(update.loaded)} / ${bytes(update.total)}…`;
         });
         xhr.addEventListener('load', async () => {
+          finish();
           let data = null;
           try { data = JSON.parse(xhr.responseText || '{}'); } catch { data = null; }
           if (xhr.status < 200 || xhr.status >= 300) {
@@ -738,14 +769,22 @@
             return;
           }
           const deployment = data.deployment;
-          progress.textContent = `Activated ${deployment.version}: ${deployment.files} files, ${bytes(deployment.bytes)}${data.warnings?.length ? ` · ${data.warnings.length} warning(s)` : ''}.`;
+          const message = `Activated ${deployment.version}: ${deployment.files} files, ${bytes(deployment.bytes)}${data.warnings?.length ? ` · ${data.warnings.length} warning(s)` : ''}.`;
+          progress.textContent = message;
           toast(`Deployed ${deployment.version}.`);
           event.target.reset();
           await loadApps(); await showApp(state.selectedApp); await loadStatus();
+          progress.textContent = message;
         });
         xhr.addEventListener('error', () => {
+          finish();
           progress.textContent = '';
           toast('ZIP upload failed before the server answered.', true);
+        });
+        xhr.addEventListener('abort', () => {
+          finish();
+          progress.textContent = '';
+          toast('ZIP upload was cancelled.', true);
         });
         xhr.send(file);
       });

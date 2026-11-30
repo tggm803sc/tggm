@@ -161,7 +161,11 @@ async function readJson(req, limit = API_LIMIT) {
 
 function sendJson(res, status, value) {
   const body = Buffer.from(JSON.stringify(value));
-  res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'content-length': body.length });
+  res.writeHead(status, {
+    'content-type': 'application/json; charset=utf-8',
+    'content-length': body.length,
+    'cache-control': 'no-store',
+  });
   res.end(body);
 }
 
@@ -195,6 +199,29 @@ function baseHeaders() {
     'referrer-policy': 'no-referrer',
     'x-tgg-server': SERVER_VERSION,
   };
+}
+
+/** Normalise a configured control/app host; a bare hostname or full URL is accepted. */
+function normalizeHostValue(value, label) {
+  if (!value) return null;
+  const raw = String(value).trim();
+  if (!raw) return null;
+  try {
+    return new URL(raw.includes('://') ? raw : `http://${raw}`).host.toLowerCase();
+  } catch {
+    throw new Error(`${label} must be a hostname, host:port or URL.`);
+  }
+}
+
+function normalizeOriginValue(value, label) {
+  if (!value) return null;
+  try {
+    const url = new URL(String(value).trim());
+    if (!['http:', 'https:'].includes(url.protocol)) throw new Error('unsupported protocol');
+    return url.origin;
+  } catch {
+    throw new Error(`${label} must be an http(s) origin.`);
+  }
 }
 
 function createLogStore(limit = 500) {
@@ -296,8 +323,26 @@ export async function createTggServer({
   quotaBytes = 10 * 1024 ** 3,
   logLimit = 500,
   panelFile = new URL('../panel.html', import.meta.url),
+  controlHost = null,
+  appHost = null,
+  controlOrigin = null,
+  appOrigin = null,
 } = {}) {
   if (!adminToken) throw new Error('createTggServer needs an adminToken.');
+  const strictControlHost = normalizeHostValue(controlHost, 'controlHost');
+  const strictAppHost = normalizeHostValue(appHost, 'appHost');
+  if (Boolean(strictControlHost) !== Boolean(strictAppHost)) {
+    throw new Error('controlHost and appHost must be configured together.');
+  }
+  if (strictControlHost && strictControlHost === strictAppHost) {
+    throw new Error('controlHost and appHost must be different origins.');
+  }
+  const strictPlanes = Boolean(strictControlHost && strictAppHost);
+  const strictControlOrigin = strictPlanes ? normalizeOriginValue(controlOrigin || `http://${strictControlHost}`, 'controlOrigin') : null;
+  const strictAppOrigin = strictPlanes ? normalizeOriginValue(appOrigin || `http://${strictAppHost}`, 'appOrigin') : null;
+  if (strictPlanes && strictControlOrigin === strictAppOrigin) {
+    throw new Error('controlOrigin and appOrigin must be different origins.');
+  }
   await fs.mkdir(dataDir, { recursive: true });
   const storage = await new LocalStorage({ dataDir, quotaBytes }).init();
   const deploy = await new DeploymentEngine({ dataDir }).init();
@@ -332,6 +377,46 @@ export async function createTggServer({
     const method = req.method || 'GET';
     const ip = req.socket.remoteAddress || 'unknown';
 
+    if (strictPlanes) {
+      const requestHost = String(req.headers.host || '').trim().toLowerCase();
+      const plane = requestHost === strictControlHost ? 'control' : requestHost === strictAppHost ? 'app' : null;
+      if (!plane) throw httpError(421, 'Unknown host.', 'TGG_HOST_UNKNOWN');
+      const managementPath = pathname === '/' || pathname === '/admin' || pathname === '/admin/' || pathname.startsWith('/api/');
+      const applicationPath = pathname.startsWith('/apps/') || pathname.startsWith('/assets/');
+      if (plane === 'app' && managementPath) throw httpError(404, 'Not found.', 'TGG_APP_PLANE');
+      if (plane === 'control' && applicationPath) {
+        throw httpError(403, 'Hosted applications are served from the application origin.', 'TGG_CONTROL_PLANE');
+      }
+
+      // Origin separation is enforced on the server, not delegated to CORS.
+      // Browser management calls must come from the control origin; a hosted
+      // application origin never receives management API access.
+      if (pathname.startsWith('/api/')) {
+        const origin = req.headers.origin;
+        if (origin && origin !== strictControlOrigin) {
+          throw httpError(403, 'Management requests must originate from the control plane.', 'TGG_ORIGIN_FORBIDDEN');
+        }
+        if (origin === strictControlOrigin) {
+          res.setHeader('access-control-allow-origin', strictControlOrigin);
+          res.setHeader('access-control-allow-credentials', 'false');
+          res.setHeader('vary', 'Origin');
+        }
+        if (method === 'OPTIONS') {
+          if (origin !== strictControlOrigin) throw httpError(403, 'Management preflight must originate from the control plane.', 'TGG_ORIGIN_FORBIDDEN');
+          res.writeHead(204, {
+            ...baseHeaders(),
+            'access-control-allow-origin': strictControlOrigin,
+            'access-control-allow-methods': 'GET, POST, PUT, PATCH, DELETE, HEAD, OPTIONS',
+            'access-control-allow-headers': 'authorization, content-type, x-tgg-offset, x-tgg-type',
+            'access-control-max-age': '600',
+            vary: 'Origin',
+          });
+          res.end();
+          return;
+        }
+      }
+    }
+
     if (pathname === '/health' || pathname === '/api/v1/health') {
       sendJson(res, 200, { ok: true, service: SERVER_NAME, version: SERVER_VERSION, uptimeSeconds: Math.round((Date.now() - counters.startedAt) / 1000) });
       return;
@@ -343,6 +428,7 @@ export async function createTggServer({
         version: SERVER_VERSION,
         capabilities: ['static-hosting', 'asset-delivery', 'deployments', 'rollback', 'resumable-uploads', 'full-backups', 'restore-preview', 'range-requests'],
         listen: { host, port: server.address()?.port ?? port },
+        planes: strictPlanes ? { control: strictControlOrigin, application: strictAppOrigin } : null,
       });
       return;
     }
@@ -692,7 +778,8 @@ export async function createTggServer({
         ...baseHeaders(),
         'content-type': 'text/html; charset=utf-8',
         'cache-control': 'no-store',
-        'content-security-policy': "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'",
+        'content-security-policy': "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; object-src 'none'",
+        'x-frame-options': 'DENY',
       });
       res.end(panel);
       return;
@@ -745,6 +832,11 @@ export async function createTggServer({
     dataDir,
     host,
     port: actualPort,
+    controlHost: strictControlHost,
+    appHost: strictAppHost,
+    controlOrigin: strictControlOrigin,
+    appOrigin: strictAppOrigin,
+    strictPlanes,
     url: `http://${host.includes(':') ? `[${host}]` : host}:${actualPort}`,
     storage,
     deploy,

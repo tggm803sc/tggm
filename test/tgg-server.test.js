@@ -11,6 +11,7 @@ import assert from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';
 import { promises as fs } from 'node:fs';
 import { tmpdir } from 'node:os';
+import http from 'node:http';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
 import { deflateRawSync } from 'node:zlib';
@@ -317,6 +318,8 @@ test('status, logs, panel and backups expose measured state, not invented state'
   assert.equal(panel.status, 200);
   assert.match(panel.headers.get('content-type'), /text\/html/);
   assert.match(panel.headers.get('content-security-policy'), /default-src/);
+  assert.match(panel.headers.get('content-security-policy'), /frame-ancestors 'none'/);
+  assert.equal(panel.headers.get('x-frame-options'), 'DENY');
   assert.match(await panel.text(), /TGG Server/);
 
   const backup = await api('/api/v1/storage/backup', { method: 'POST', body: {} });
@@ -629,6 +632,101 @@ test('cookies cannot authenticate any management request', async () => {
     body: JSON.stringify({ id: 'cookie-write', name: 'Cookie Write' }),
   });
   assert.equal(allowed.status, 201, 'the Bearer token authorises the same write');
+});
+
+test('strict control/app planes reject unknown hosts and cross-origin management', async (t) => {
+  const planeDir = await fs.mkdtemp(join(tmpdir(), 'tgg-plane-test-'));
+  const planeServer = await createTggServer({
+    dataDir: planeDir,
+    adminToken: TOKEN,
+    host: '127.0.0.1',
+    port: 0,
+    controlHost: 'control.test',
+    appHost: 'apps.test',
+    controlOrigin: 'http://control.test',
+    appOrigin: 'http://apps.test',
+  });
+  t.after(async () => {
+    await planeServer.close();
+    await fs.rm(planeDir, { recursive: true, force: true });
+  });
+  const request = (pathname, { host = 'control.test', headers = {}, method = 'GET', body } = {}) => new Promise((resolve, reject) => {
+    const payload = body == null ? null : Buffer.from(body);
+    const req = http.request({
+      hostname: '127.0.0.1', port: planeServer.port, path: pathname, method,
+      agent: false,
+      headers: {
+        host,
+        connection: 'close',
+        ...(payload ? { 'content-length': payload.length } : {}),
+        ...headers,
+      },
+    }, (res) => {
+      const chunks = [];
+      res.on('data', (chunk) => chunks.push(chunk));
+      res.on('end', () => {
+        const text = Buffer.concat(chunks).toString('utf8');
+        let json = null;
+        try { json = JSON.parse(text || 'null'); } catch { json = null; }
+        resolve({ status: res.statusCode, headers: res.headers, text, json });
+      });
+    });
+    req.on('error', reject);
+    req.end(payload || undefined);
+  });
+  const admin = { authorization: `Bearer ${TOKEN}`, 'content-type': 'application/json' };
+  const build = await makeBuild('plane-app', '<h1>plane app</h1>');
+
+  assert.equal((await request('/api/v1/apps', {
+    method: 'POST', headers: admin, body: JSON.stringify({ id: 'plane-app', name: 'Plane App' }),
+  })).status, 201);
+  assert.equal((await request('/api/v1/apps/plane-app/deploy', {
+    method: 'POST', headers: admin, body: JSON.stringify({ directory: build, version: 'v1' }),
+  })).status, 201);
+
+  assert.equal((await request('/admin')).status, 200, 'panel lives on the control host');
+  assert.equal((await request('/admin', { host: 'apps.test' })).status, 404, 'panel is not on the app host');
+  assert.equal((await request('/apps/plane-app/')).status, 403, 'control host does not serve hosted apps');
+  assert.equal((await request('/apps/plane-app/', { host: 'apps.test' })).status, 200);
+  assert.equal((await request('/api/v1/status', { host: 'apps.test' })).status, 404, 'app host cannot reach management API');
+  assert.equal((await request('/api/v1/status')).status, 401, 'control API still requires Bearer auth');
+  assert.equal((await request('/api/v1/status', { headers: { authorization: `Bearer ${TOKEN}` } })).status, 200);
+  assert.equal((await request('/health', { host: 'apps.test' })).status, 200);
+  assert.equal((await request('/api/v1/health', { host: 'apps.test' })).status, 404);
+  assert.equal((await request('/health', { host: 'unknown.test' })).status, 421, 'unknown Host is refused');
+
+  const appOrigin = await request('/api/v1/status', {
+    headers: { authorization: `Bearer ${TOKEN}`, origin: 'http://apps.test' },
+  });
+  assert.equal(appOrigin.status, 403, 'application origin cannot call management API');
+  assert.equal(appOrigin.headers['access-control-allow-origin'], undefined);
+  assert.equal((await request('/api/v1/auth/login', {
+    method: 'POST',
+    headers: { origin: 'http://control.test', 'content-type': 'application/json' },
+    body: JSON.stringify({ token: TOKEN }),
+  })).status, 200, 'control origin can sign in');
+  const controlOrigin = await request('/api/v1/status', {
+    headers: { authorization: `Bearer ${TOKEN}`, origin: 'http://control.test' },
+  });
+  assert.equal(controlOrigin.status, 200);
+  assert.equal(controlOrigin.headers['access-control-allow-origin'], 'http://control.test');
+  assert.equal(controlOrigin.headers['access-control-allow-credentials'], 'false');
+  assert.equal((await request('/api/v1/auth/login', {
+    method: 'POST',
+    headers: { origin: 'http://apps.test', 'content-type': 'application/json' },
+    body: JSON.stringify({ token: TOKEN }),
+  })).status, 403, 'application origin cannot log in to the control plane');
+
+  const preflight = await request('/api/v1/status', {
+    method: 'OPTIONS', headers: { origin: 'http://control.test' },
+  });
+  assert.equal(preflight.status, 204);
+  assert.match(preflight.headers['access-control-allow-methods'], /GET/);
+  assert.equal((await request('/api/v1/status', {
+    method: 'OPTIONS', headers: { origin: 'http://apps.test' },
+  })).status, 403);
+
+  await fs.rm(build, { recursive: true, force: true });
 });
 
 test('range parsing is strict and the server shuts down cleanly', async () => {

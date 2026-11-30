@@ -147,6 +147,25 @@ server to the internet requires a reachable host, a port path, DNS and TLS; this
 document does not do that for you, and the installer never changes firewall
 rules.
 
+### Strict control/app origins
+
+To exercise the built-in plane separation, give the proxy two public names and
+preserve the incoming `Host` header:
+
+```ini
+Environment=TGG_CONTROL_HOST=panel.example.com
+Environment=TGG_APP_HOST=apps.example.com
+Environment=TGG_CONTROL_ORIGIN=https://panel.example.com
+Environment=TGG_APP_ORIGIN=https://apps.example.com
+```
+
+The control name routes `/admin` and `/api/`; the application name routes
+`/apps/` and `/assets/`. Both are backed by the same loopback listener, and the
+server rejects an unknown `Host` with 421. Configure DNS and separate TLS
+certificates for both names; a single name cannot demonstrate origin isolation.
+The preview host used in this repository is intentionally a single-origin
+development profile.
+
 ## Backups
 
 ```bash

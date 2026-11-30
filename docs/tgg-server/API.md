@@ -4,9 +4,9 @@ Base URL: `http://127.0.0.1:8787` by default. All management routes are under
 `/api/v1`. Requests and responses are JSON unless noted.
 
 Authentication is `Authorization: Bearer <token>` with `TGG_ADMIN_TOKEN` (admin)
-or `TGG_VIEWER_TOKEN` (read-only). There is no cookie session: applications are
-hosted on the same origin, so an ambient browser credential would be attached to
-requests made by any hosted page. The panel keeps the token in memory.
+or `TGG_VIEWER_TOKEN` (read-only). There is no cookie session: a hosted page must
+never be able to borrow an ambient credential. The panel keeps the token in
+memory and sends it as a Bearer header.
 
 Errors are `{ "error": "message", "code": "TGG_CODE" | null }` with a status
 code. Codes used: `TGG_UNAUTHENTICATED` (401), `TGG_FORBIDDEN` (403),
@@ -14,17 +14,54 @@ code. Codes used: `TGG_UNAUTHENTICATED` (401), `TGG_FORBIDDEN` (403),
 `TGG_QUOTA_EXCEEDED` / `ENOSPC` (507), `TGG_UPLOAD_TOO_LARGE` /
 `TGG_BODY_TOO_LARGE` (413), `TGG_DIGEST_MISMATCH` / `TGG_SIZE_MISMATCH` (422),
 `TGG_BACKUP_INVALID` / `TGG_DEPLOY_MANIFEST` / `TGG_ZIP_INVALID` (422),
-`TGG_RESTORE_TARGET` (409), `TGG_DISK_SPACE` (507).
+`TGG_RESTORE_TARGET` (409), `TGG_DISK_SPACE` (507), `TGG_HOST_UNKNOWN`
+(421), `TGG_CONTROL_PLANE` / `TGG_ORIGIN_FORBIDDEN` (403), `TGG_APP_PLANE`
+(404).
+
+## Control plane and application plane
+
+By default the server remains single-origin for local compatibility. Configure
+both hosts to enable strict separation:
+
+```bash
+node server/cli.mjs serve \
+  --control-host panel.example.com --app-host apps.example.com \
+  --control-origin https://panel.example.com --app-origin https://apps.example.com
+```
+
+| Plane | Host | Routes |
+| --- | --- | --- |
+| Control | `control-host` | `/admin`, `/api/` |
+| Application | `app-host` | `/apps/`, `/assets/` |
+| Both | either configured host | `/health` only |
+
+Unknown Host headers receive 421. A control-host request for `/apps/` or
+`/assets/` receives 403; an application-host request for `/admin` or `/api/`
+receives 404. For management `/api/` requests, a non-control `Origin` receives
+403 before authentication; an allowed control `Origin` receives strict CORS
+headers. `OPTIONS` preflight is accepted only from the control origin. The
+application host never exposes management routes, so it cannot use the panel's
+Bearer credential even when the app is served by the same process.
+
+The panel adds CSP `frame-ancestors 'none'`, `base-uri 'self'`, `form-action
+'self'` and `object-src 'none'`, plus `X-Frame-Options: DENY`. API responses are
+`Cache-Control: no-store`.
+
+This strict mode is exercised with automated Host/Origin tests. Public
+production separation still requires two DNS names and TLS certificates routed
+to the same listener; a single public preview hostname does not advertise this
+profile.
 
 ## Public
 
 | Method | Path | Purpose |
 | --- | --- | --- |
-| GET | `/api/v1/health` | Liveness: `{ ok, service, version, uptimeSeconds }` |
-| GET | `/api/v1/info` | Name, version, capabilities and listen address |
-| GET | `/admin` | Control panel HTML (no data before login) |
-| GET/HEAD | `/apps/<id>/<path>` | Hosted application, deployment first then storage fallback |
-| GET/HEAD | `/assets/<key>` | Stored asset, with Range and ETag support |
+| GET | `/api/v1/health` | Liveness: `{ ok, service, version, uptimeSeconds }`; control host in strict mode |
+| GET | `/api/v1/info` | Name, version, capabilities, listen address and configured planes |
+| GET | `/admin` | Control panel HTML (no data before login; control host only) |
+| GET | `/health` | Public liveness on either configured plane |
+| GET/HEAD | `/apps/<id>/<path>` | Hosted application, deployment first then storage fallback; application host only in strict mode |
+| GET/HEAD | `/assets/<key>` | Stored asset, with Range and ETag support; application host only in strict mode |
 
 ## Authentication
 
@@ -141,7 +178,9 @@ Switches `current` to an existing, complete snapshot. Returns 200
   before the deployment engine is called.
 - Disk space is checked before extraction with a 16 MiB safety margin.
 - Each app has an in-process deployment lock; the immutable snapshot and
-  registry pointer switch remain the atomic unit.
+  registry pointer switch remain the atomic unit. In strict plane mode Host and
+  Origin checks run before authentication, and the application host has no
+  management routes.
 - A failed archive, failed entry check or failed copy leaves the current
   deployment and registry untouched.
 - Deployment inventory is retained in `apps.json`, so backup/restore and

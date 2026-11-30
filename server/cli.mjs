@@ -84,6 +84,8 @@ function usage() {
   console.log(`TGG Server ${process.env.npm_package_version || ''}
 
   node server/cli.mjs serve [--host 127.0.0.1] [--port 8787] [--data .tgg-server]
+    [--control-host panel.example.com --app-host apps.example.com]
+    [--control-origin https://panel.example.com --app-origin https://apps.example.com]
   node server/cli.mjs token
   node server/cli.mjs app-create <id> [--name "Display name"]
   node server/cli.mjs deploy <app-id> <build-directory> [--version name]
@@ -97,7 +99,12 @@ function usage() {
   node server/cli.mjs living-city [--dist dist] [--app living-city] [--skip-assets]
   node server/cli.mjs status
 
-Environment: TGG_ADMIN_TOKEN, TGG_VIEWER_TOKEN, TGG_DATA_DIR, TGG_QUOTA_BYTES.
+Environment: TGG_ADMIN_TOKEN, TGG_VIEWER_TOKEN, TGG_DATA_DIR, TGG_QUOTA_BYTES,
+  TGG_CONTROL_HOST, TGG_APP_HOST, TGG_CONTROL_ORIGIN, TGG_APP_ORIGIN.
+
+Strict plane separation is enabled only when both hosts are supplied. The
+control host serves /admin and /api; the application host serves /apps and
+/assets; unknown hosts are rejected.
 
 Defaults: loopback only, 10 GiB storage quota, no public access.`);
 }
@@ -184,9 +191,20 @@ async function main() {
     const host = flags.host || process.env.TGG_HOST || '127.0.0.1';
     const port = Number(flags.port || process.env.TGG_PORT || 8787);
     const quotaBytes = Number(flags.quota || process.env.TGG_QUOTA_BYTES) || 10 * 1024 ** 3;
-    const server = await createTggServer({ dataDir: dir, adminToken: token, viewerToken: process.env.TGG_VIEWER_TOKEN || null, host, port, quotaBytes });
+    const controlHost = flags['control-host'] || process.env.TGG_CONTROL_HOST || null;
+    const appHost = flags['app-host'] || flags['apps-host'] || process.env.TGG_APP_HOST || process.env.TGG_APPS_HOST || null;
+    const controlOrigin = flags['control-origin'] || process.env.TGG_CONTROL_ORIGIN || null;
+    const appOrigin = flags['app-origin'] || flags['apps-origin'] || process.env.TGG_APP_ORIGIN || process.env.TGG_APPS_ORIGIN || null;
+    const server = await createTggServer({
+      dataDir: dir, adminToken: token, viewerToken: process.env.TGG_VIEWER_TOKEN || null,
+      host, port, quotaBytes, controlHost, appHost, controlOrigin, appOrigin,
+    });
     console.log(`TGG Server listening on ${server.url}`);
     console.log(`Control panel: ${server.url}/admin`);
+    if (server.strictPlanes) {
+      console.log(`Control plane: ${server.controlOrigin}`);
+      console.log(`Application plane: ${server.appOrigin}`);
+    }
     console.log(`Data directory: ${dir}`);
     console.log(`Admin token: ${source}`);
     if (!/^(127\.0\.0\.1|localhost|::1)$/.test(host)) {

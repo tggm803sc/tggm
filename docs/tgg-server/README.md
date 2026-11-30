@@ -41,6 +41,11 @@ node server/cli.mjs token
 node server/cli.mjs serve
 #    TGG Server listening on http://127.0.0.1:8787
 #    Control panel: http://127.0.0.1:8787/admin
+
+# Optional: strict control-plane / application-plane separation.
+node server/cli.mjs serve \
+  --control-host panel.example.com --app-host apps.example.com \
+  --control-origin https://panel.example.com --app-origin https://apps.example.com
 ```
 
 Open the panel, sign in with the token, create an application and deploy a build
@@ -81,6 +86,10 @@ Environment variables:
 | `TGG_HOST` | `127.0.0.1` | Bind address. Non-loopback prints a security warning |
 | `TGG_PORT` | `8787` | HTTP port |
 | `TGG_QUOTA_BYTES` | `10737418240` (10 GiB) | Hard storage quota |
+| `TGG_CONTROL_HOST` | unset | Control host, e.g. `panel.example.com`; enables strict plane mode with `TGG_APP_HOST` |
+| `TGG_APP_HOST` | unset | Application host, e.g. `apps.example.com` |
+| `TGG_CONTROL_ORIGIN` | derived from control host | Full http(s) control origin used for Origin/CORS checks |
+| `TGG_APP_ORIGIN` | derived from app host | Full http(s) application origin |
 
 ## Data layout
 
@@ -154,11 +163,19 @@ and is not the disaster-recovery path.
 - Login attempts are limited to 5 per minute per address.
 - Deployment and storage writes require an administrator token. Read-only
   status/logs can use a viewer token.
-- Hosted applications share this origin. Bearer-only auth stops them from
-  borrowing an authenticated request; do not host untrusted apps on the
-  management origin until application origins are separated.
-- A hosted page can still read its own files and call public endpoints; origin
-  isolation for applications remains future work.
+- **Plane separation:** when both hosts are configured, the control host serves
+  only `/admin` and `/api/`; the application host serves only `/apps/` and
+  `/assets/`; unknown Host headers receive 421. Management `/api/` requests
+  carrying a foreign `Origin` receive 403, and cross-origin preflight is allowed
+  only from the configured control origin. This is enforced server-side, not by
+  CORS alone.
+- Without both hosts configured, the server remains in its single-origin local
+  mode for compatibility. The public preview in this repository uses one
+  hostname, so it does not advertise plane separation. Production separation
+  requires two DNS names and TLS certificates (or a reverse proxy that routes
+  two origins to this single listener) plus the four host/origin settings above.
+- A hosted page can still read its own files and call public application
+  endpoints; in strict mode it has no route to `/api/` or `/admin`.
 - JSON bodies are limited to 1 MiB; chunks to 32 MiB; deployments to 5,000 files
   and 512 MiB; symlinks in a build are refused.
 - Assets under `/assets/` and `/apps/` are public to anyone who can reach the
@@ -237,9 +254,9 @@ exercised in this pass.
   The panel uses a direct streaming PUT.
 - Old deployments are retained; there is no deployment retention or garbage
   collection yet, even though full backups have retention.
-- The control plane and hosted applications still share one origin. Bearer
-  authentication and app-path containment are enforced, but DNS/TLS origin
-  isolation and a separate control-plane host are not implemented or verified.
+- The strict two-origin profile is implemented and tested with separate Host
+  headers and origins, but the live preview exposes only one public hostname.
+  Public DNS/TLS routing for two origins remains an external deployment step.
 - Public reachability, TLS and multi-user roles beyond admin/viewer are not
   verified.
 
@@ -247,8 +264,8 @@ exercised in this pass.
 
 1. Add deployment retention/garbage collection and cross-process deployment
    locks (the current lock is in-process).
-2. Add a TLS/reverse-proxy installation profile with a verified external health
-   check, without exposing the panel.
+2. Add a TLS/reverse-proxy installation profile with two public origins and a
+   verified external health check, without exposing the panel.
 3. Add per-project asset access policies and signed URLs.
 4. Split storage behind a formal backend interface and add a second backend only
    when there is hardware to test it on.
