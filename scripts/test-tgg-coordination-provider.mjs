@@ -6,6 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { LeaseStore } from '../tgg-coordination/lease-store.mjs';
 import { TggCoordinationClient } from '../tgg-coordination/client.mjs';
+import { TggCoordinationMutexClient } from '../tgg-flow/tgg-coordination-mutex.mjs';
 
 const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'tgg-coordination-'));
 const file = path.join(dir, 'state.json');
@@ -71,6 +72,12 @@ try {
   assert.equal((await client.status('remote:shared')).lease.lease_id, httpWinner.lease_id);
   assert.equal((await client.renew({ resource: httpWinner.resource, owner: httpWinner.owner, lease_id: httpWinner.lease_id, fencing_token: httpWinner.fencing_token, ttl_ms: 6000 })).ok, true);
   assert.equal((await client.release({ resource: httpWinner.resource, owner: httpWinner.owner, lease_id: httpWinner.lease_id, fencing_token: httpWinner.fencing_token })).ok, true);
+  const flowL1 = new TggCoordinationMutexClient({ baseUrl: base, token: secret });
+  const flowLease = await flowL1.acquire({ resource: 'tgg-flow:project:adapter-test', owner: 'flow-agent', agentId: 'flow-agent', ttlMs: 5000 });
+  assert.equal(flowLease.ok, true, 'TGG FLOW adapter must acquire a TGG provider lease');
+  const flowStatus = await flowL1.verify({ resource: 'tgg-flow:project:adapter-test', owner: 'flow-agent' });
+  assert.equal(flowStatus.verified && flowStatus.status === 'held' && flowStatus.fence_token === flowLease.fence_token, true);
+  assert.equal((await flowL1.release({ resource: 'tgg-flow:project:adapter-test', owner: 'flow-agent', fence_token: flowLease.fence_token })).ok, true);
   console.log('TGG Coordination provider passed: concurrent lease exclusion, authenticated HTTP, ownership, fencing, renew/release, persistence, idempotency.');
 } finally {
   if (child && child.exitCode === null) { child.kill('SIGTERM'); await new Promise(resolve => child.once('exit', resolve)); }
