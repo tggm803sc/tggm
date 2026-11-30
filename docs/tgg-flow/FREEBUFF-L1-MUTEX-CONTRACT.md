@@ -151,7 +151,11 @@ when the real mutex cannot be reached. Callers must treat it as BLOCKED.
   - `test-double`: a local file lock for exercising the contract's own
     acquire/verify/release/fencing logic. It is explicitly **not** the
     production mutex; it refuses to run unless `TGG_L1_ALLOW_TEST_DOUBLE=1`, and
-    its status reports `provider.production: false`.
+    its status reports `provider.production: false`. Acquisition is serialized
+    by an exclusive guard file (with a stale-guard timeout), so the
+    read/decide/write sequence cannot let two contenders both win.
+    `node scripts/tgg-flow-l1-adapter.mjs race` runs three barrier-synchronised
+    two-process rounds and requires exactly one winner in each.
   - `real`: reserved for the published FreeBuff installation mutex. Not
     implemented here; requesting it returns `L1_UNAVAILABLE` with
     `reason: "real_provider_not_implemented"`.

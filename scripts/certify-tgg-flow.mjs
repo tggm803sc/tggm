@@ -22,16 +22,17 @@ import { spawn } from 'node:child_process';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { createL1Adapter, selfCheckL1Contract } from './tgg-flow-l1-adapter.mjs';
+import { createL1Adapter, selfCheckL1Contract, checkConcurrentAcquire } from './tgg-flow-l1-adapter.mjs';
 
 const ROOT_DIR = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
 
 function parseArgs(argv) {
-  const out = { withVerifier: false, withProbe: false, withKiloSuite: false, json: false };
+  const out = { withVerifier: false, withProbe: false, withObjective: false, withKiloSuite: false, json: false };
   for (let i = 0; i < argv.length; i += 1) {
     const a = argv[i];
     if (a === '--with-verifier') out.withVerifier = true;
     else if (a === '--with-probe') out.withProbe = true;
+    else if (a === '--with-objective') out.withObjective = true;
     else if (a === '--with-kilo-suite') out.withKiloSuite = true;
     else if (a === '--json') out.json = true;
     else if (a === '--flow-dir') out.flowDir = argv[++i];
@@ -103,10 +104,13 @@ async function main() {
   say('--- L1 contract self-check (test double, not integration) ---');
   const l1 = await selfCheckL1Contract({ root: path.join(tmpRoot, 'l1-selfcheck') });
   for (const c of l1.checks) say(`  ${c.ok ? 'PASS' : 'FAIL'}  ${c.name}`);
-  const l1Result = l1.failed === 0 ? 'PASS' : 'FAIL';
-  say(`  => ${l1Result}  (${l1.passed}/${l1.checks.length})  provider=test-double production=false`);
+  const race = await checkConcurrentAcquire({ root: path.join(tmpRoot, 'l1-race'), rounds: 3 });
+  for (const r of race.detail) say(`  ${r.winners === 1 ? 'PASS' : 'FAIL'}  two-process race round ${r.round}: winners=${r.winners} ${JSON.stringify(r.statuses)}`);
+  const l1Result = l1.failed === 0 && race.exactlyOneWinnerPerRound ? 'PASS' : 'FAIL';
+  say(`  => ${l1Result}  (${l1.passed}/${l1.checks.length} contract, race ${race.rounds - race.failedRounds}/${race.rounds} rounds)  provider=test-double production=false`);
   say('');
-  stages.push({ category: 'L1-contract', status: l1Result, detail: `${l1.passed}/${l1.checks.length} contract assertions, test-double only` });
+  stages.push({ category: 'L1-contract', status: l1Result,
+    detail: `${l1.passed}/${l1.checks.length} contract assertions + ${race.rounds - race.failedRounds}/${race.rounds} two-process race rounds, test-double only` });
 
   // --- A. Kilo-only suites --------------------------------------------------
   let aStatus = 'NOT RUN';
@@ -181,6 +185,31 @@ async function main() {
   }
   say('');
   stages.push({ category: 'C-joint-lock', status: cStatus, detail: cDetail });
+
+  // --- E. Shared-objective harness (local steps; production L1 steps BLOCKED)
+  let eStatus = 'SKIP';
+  let eDetail = 'not requested';
+  if (opts.withObjective) {
+    if (!flowDir) {
+      eStatus = 'BLOCKED'; eDetail = 'no --flow-dir';
+      say('--- D-local. Shared-objective harness ---');
+      say('  BLOCKED: no --flow-dir');
+    } else {
+      say('--- D-local. Shared-objective harness ---');
+      const e = await run(process.execPath, ['scripts/tgg-flow-shared-objective.mjs',
+        '--flow-dir', flowDir, '--commit', commit, '--out', outDir], { timeoutMs: 240000 });
+      const summary = scoreOf(e.stdout, /passed=\d+ failed=\d+ blocked=\d+/);
+      eStatus = e.code === 0 ? 'PASS' : (e.code === 2 ? 'BLOCKED' : 'FAIL');
+      eDetail = summary || `exit=${e.code}`;
+      say(`  ${eStatus}  ${eDetail}`);
+      await fs.writeFile(path.join(tmpRoot, 'objective.log'), e.stdout + e.stderr);
+    }
+  } else {
+    say('--- D-local. Shared-objective harness ---');
+    say('  SKIP (add --with-objective --flow-dir <tree>/tgg-flow)');
+  }
+  say('');
+  stages.push({ category: 'D-local-objective', status: eStatus, detail: eDetail });
 
   // --- D. Real L1 + L2 shared execution ------------------------------------
   const adapter = await createL1Adapter({ provider: process.env.TGG_L1_PROVIDER || 'unavailable', root: path.join(tmpRoot, 'l1') });

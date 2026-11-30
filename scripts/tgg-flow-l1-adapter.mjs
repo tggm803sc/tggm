@@ -12,6 +12,7 @@
 // This module never calls TGG FLOW. The critical section is local by design.
 
 import crypto from 'node:crypto';
+import { spawn } from 'node:child_process';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -85,6 +86,29 @@ async function testDoubleProvider({ root }) {
   // Resource names contain ':' and '/' (e.g. freebuff:install:/opt/x); hash them
   // into a flat filename so the lock cannot escape or need nested directories.
   const fileFor = (resource) => path.join(dir, crypto.createHash('sha256').update(String(resource)).digest('hex').slice(0, 40) + '.json');
+  const guardFor = (resource) => path.join(dir, '.guard-' + crypto.createHash('sha256').update(String(resource)).digest('hex').slice(0, 16));
+
+  // Acquisition must be atomic across processes. A write-then-rename lets two
+  // contenders both rename over an empty slot and both believe they won, so
+  // the read/decide/write sequence runs under an exclusive guard file.
+  const takeGuard = async (resource, timeoutMs = 3000) => {
+    const guard = guardFor(resource);
+    const started = Date.now();
+    for (;;) {
+      try {
+        await fs.writeFile(guard, String(process.pid), { flag: 'wx' });
+        return guard;
+      } catch (e) {
+        if (e.code !== 'EEXIST') throw e;
+        try {
+          const st = await fs.stat(guard);
+          if (Date.now() - st.mtimeMs > 5000) { await fs.rm(guard, { force: true }); continue; }
+        } catch {}
+        if (Date.now() - started > timeoutMs) throw new Error('l1_guard_timeout');
+        await new Promise((r) => setTimeout(r, 2 + Math.random() * 5));
+      }
+    }
+  };
   const read = async (resource) => {
     try { return JSON.parse(await fs.readFile(fileFor(resource), 'utf8')); } catch { return null; }
   };
@@ -96,31 +120,25 @@ async function testDoubleProvider({ root }) {
       const name = cleanResource(resource);
       if (!name || !owner) return invalid('resource_and_owner_required');
       const ttl = Math.max(MIN_TTL_MS, Number(ttl_ms) || DEFAULT_TTL_MS);
-      const file = fileFor(resource);
-      const existing = await read(resource);
-      if (existing) {
-        const expired = Date.parse(existing.expires_at) <= Date.now();
-        if (!expired) {
+      const guard = await takeGuard(resource);
+      try {
+        const existing = await read(resource);
+        if (existing && Date.parse(existing.expires_at) > Date.now()) {
           return { ok: false, state: 'held', code: L1_CODES.BUSY, retryable: true,
             holder: { owner: existing.owner, expires_at: existing.expires_at } };
         }
+        const lock = {
+          resource, owner,
+          token: 'l1-' + crypto.randomBytes(12).toString('hex'),
+          generation: (existing?.generation || 0) + 1,
+          acquired_at: nowIso(),
+          expires_at: new Date(Date.now() + ttl).toISOString(),
+        };
+        await fs.writeFile(fileFor(resource), JSON.stringify(lock));
+        return { ok: true, state: 'acquired', lock };
+      } finally {
+        await fs.rm(guard, { force: true });
       }
-      const lock = {
-        resource, owner,
-        token: 'l1-' + crypto.randomBytes(12).toString('hex'),
-        generation: (existing?.generation || 0) + 1,
-        acquired_at: nowIso(),
-        expires_at: new Date(Date.now() + ttl).toISOString(),
-      };
-      const tmp = `${file}.tmp-${process.pid}-${crypto.randomBytes(4).toString('hex')}`;
-      await fs.writeFile(tmp, JSON.stringify(lock));
-      try {
-        await fs.rename(tmp, file); // atomic replace of an expired lock
-      } catch (e) {
-        await fs.rm(tmp, { force: true });
-        return { ok: false, state: 'held', code: L1_CODES.BUSY, retryable: true, reason: String(e.message || e) };
-      }
-      return { ok: true, state: 'acquired', lock };
     },
     async verify({ resource, token }) {
       const existing = await read(resource);
@@ -289,9 +307,72 @@ export async function selfCheckL1Contract({ root } = {}) {
   };
 }
 
+// ---------------------------------------------------------------------------
+// Two-process acquisition race: exactly one winner, across real OS processes.
+// ---------------------------------------------------------------------------
+export async function checkConcurrentAcquire({ root, rounds = 3 } = {}) {
+  const base = root || path.join(os.tmpdir(), 'tgg-l1-race-' + process.pid);
+  await fs.rm(base, { recursive: true, force: true });
+  await fs.mkdir(base, { recursive: true });
+  const adapterUrl = new URL(import.meta.url).href;
+  const childFile = path.join(base, 'race-child.mjs');
+  await fs.writeFile(childFile, `
+import fs from 'node:fs/promises';
+import { createL1Adapter } from ${JSON.stringify(adapterUrl)};
+const [root, resource, owner, goFile] = process.argv.slice(2);
+const adapter = await createL1Adapter({ provider: 'test-double', allowTestDouble: true, root });
+for (;;) {
+  if (await fs.access(goFile).then(() => true, () => false)) break;
+  await new Promise((r) => setTimeout(r, 2));
+}
+const result = await adapter.acquire({ resource, owner, ttl_ms: 5000 });
+process.stdout.write(JSON.stringify({ ok: result.ok, code: result.code || null,
+  owner: result.lock?.owner || null, generation: result.lock?.generation ?? null }));
+`);
+
+  const runChild = (resource, owner, goFile) => new Promise((resolve) => {
+    const child = spawn(process.execPath, [childFile, base, resource, owner, goFile], { stdio: ['ignore', 'pipe', 'pipe'] });
+    let out = '', err = '';
+    child.stdout.on('data', (d) => { out += d; });
+    child.stderr.on('data', (d) => { err += d; });
+    child.on('close', (code) => {
+      try { resolve({ ...JSON.parse(out.trim()), exit: code }); }
+      catch { resolve({ ok: false, parseError: true, exit: code, stderr: err.slice(0, 400) }); }
+    });
+  });
+
+  const results = [];
+  for (let round = 0; round < rounds; round += 1) {
+    const goFile = path.join(base, `go-${round}`);
+    const resource = 'freebuff:install:/race-' + round;
+    const a = runChild(resource, 'proc-a', goFile);
+    const b = runChild(resource, 'proc-b', goFile);
+    await new Promise((r) => setTimeout(r, 400));
+    await fs.writeFile(goFile, 'go');
+    const [ra, rb] = await Promise.all([a, b]);
+    const winners = [ra, rb].filter((r) => r.ok === true);
+    results.push({ round, statuses: [ra, rb].map((r) => ({ ok: r.ok, code: r.code || null, owner: r.owner || null, exit: r.exit })),
+      winners: winners.length });
+  }
+  const failed = results.filter((r) => r.winners !== 1).length;
+  return {
+    check: 'two-process acquire race',
+    rounds,
+    exactlyOneWinnerPerRound: failed === 0,
+    failedRounds: failed,
+    detail: results,
+    note: 'test-double only; not production mutex integration',
+  };
+}
+
 // CLI: `node scripts/tgg-flow-l1-adapter.mjs status` or `selfcheck`
 if (import.meta.url === `file://${process.argv[1]}`) {
   const command = process.argv[2] || 'status';
+  if (command === 'race') {
+    const result = await checkConcurrentAcquire({ routes: undefined });
+    process.stdout.write(JSON.stringify(result, null, 2) + '\n');
+    process.exit(result.exactlyOneWinnerPerRound ? 0 : 1);
+  }
   if (command === 'selfcheck') {
     const result = await selfCheckL1Contract({});
     process.stdout.write(JSON.stringify(result, null, 2) + '\n');

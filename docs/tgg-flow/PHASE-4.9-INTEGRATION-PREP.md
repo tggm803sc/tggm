@@ -10,7 +10,7 @@ real L1 integration; the installation-mutex branch is still unpublished.
 | L1 contract (acquire/verify/release/status, fencing, ordering) | `docs/tgg-flow/FREEBUFF-L1-MUTEX-CONTRACT.md` | DONE |
 | L1 adapter + machine-readable status | `scripts/tgg-flow-l1-adapter.mjs` | DONE; test-double verified |
 | Repeatable certification command | `scripts/certify-tgg-flow.mjs` | DONE |
-| Shared-objective end-to-end test | this document, section 4 | SKETCH — blocked at L1 |
+| Shared-objective end-to-end test | `scripts/tgg-flow-shared-objective.mjs` | DONE for local steps; production-L1 steps BLOCKED |
 
 ## 1. Adapter usage
 
@@ -85,7 +85,39 @@ Phase 5: NO-GO
    transaction journal.
 5. Every protected write carries the token/generation it was authorized under.
 
-## 4. Shared-objective harness (sketch)
+## 4. Shared-objective harness (implemented)
+
+```bash
+node scripts/tgg-flow-shared-objective.mjs \
+  --flow-dir artifacts/kilo48full/tgg-flow --commit 7255641
+```
+
+Observed at `7255641` (exit 1: two real defects, three blocked steps):
+
+```
+PASS    S0  server starts on a temporary root
+PASS    S1  objective submitted and decomposed into tasks      execute=202 executions=1 tasks=2
+PASS    S2  dependency blocks until its predecessor completes  before=false after=true
+PASS    S3  project lock L2 acquired by the planner
+BLOCKED S4  FreeBuff acquires its real installation mutex      provider=unavailable code=L1_UNAVAILABLE
+BLOCKED S5  FreeBuff performs a protected mutation under L1
+PASS    S6  a separate process executes the task; output on disk
+PASS    S7  evidence recorded against the correct task id
+BLOCKED S8  L2 released; L1 release reported honestly         release=200 locks_left=0
+PASS    S9  SIGKILL + restart preserves task state
+PASS    S10 filesystem audit: 0 locks, 0 running, 0 orphan executions, 0 tmp files
+FAIL    S11 D1: refused execute creates no execution           status=409 executions_before=0 after=1
+FAIL    S12 D2/F18: dead owner's expired lock recoverable      takeover=409 token_rotated=false
+PASS    S13 a live owner is never displaced                    challenger=409 lock_held
+```
+
+The executor is a separate OS process; every assertion after S6 re-reads state
+from disk rather than from the API's own summary. S4, S5 and S8 stay BLOCKED on
+the real installation mutex and are never simulated.
+
+The original design is retained below for reference.
+
+## 4b. Shared-objective harness (original sketch)
 
 Target scenario, one script, separate processes, temp storage:
 
