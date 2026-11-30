@@ -34,7 +34,7 @@ TGG_FLOW_DIR=<tree>/tgg-flow node scripts/verify-joint-locks.mjs        # joint 
 | F7 atomic idempotency | **FAIL** | 12 concurrent identical submissions → 7 distinct task ids, 11 stored tasks, 6 responses `500` |
 | F8 permission enforcement | **PARTIAL** | Unregistered caller `403`; explicit deny `403` (task + create). A registered agent with no grant mutated another agent's task (`200`) — default allow, no ownership scoping (F20) |
 
-Score: **14/18** targeted checks.
+Score for F1–F8: **14/18**. The full verifier, now covering F1–F16, scores **15/27**.
 
 ### Corrections made to my own checks
 
@@ -81,6 +81,20 @@ F12, and the unfenced stale write (F17).
 Extended checks that pass now: reverse order bounded at ~420 ms, forward order,
 recoverable L1 after SIGKILL, joint release leaving the caller's own L1, 12/12
 contention rounds with one winner and correct loser identity, no leaked locks.
+
+F10–F16 are now reproduced by the verifier itself, with fault injection rather
+than only by the joint probe: a real L1 holder child for F10/F11, a held project
+lock and a persisted task-count cross-check for F12, the recovery endpoint plus a
+fresh task read for F13, a journal-directory scan for F14, a six-round two-process
+race compared against the server's own self-test for F15, and a read-only
+`events/` / `journal/` injection for F16.
+
+F13 is deterministic, not flaky: `test-recovery` sets `claimed_at` ten minutes in
+the past through `updateTask`, then reads `task.claimed_at || task.created_at`
+from the **pre-update** object, so the cutoff can never be met.
+
+Raw output for this commit:
+`docs/tgg-flow/evidence/2026-11-30-4516f43-raw-probe-and-verifier.txt`.
 
 ## New defects for Kilo
 

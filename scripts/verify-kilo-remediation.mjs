@@ -14,6 +14,8 @@ import { promises as fs } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
+import { DurableLocks } from '../server/lib/lock.mjs';
+
 const FLOW_DIR = resolve(process.env.TGG_FLOW_DIR || '');
 const PORT = Number(process.env.TGG_FLOW_PORT || (13000 + Math.floor(Math.random() * 900)));
 const BASE = `http://127.0.0.1:${PORT}`;
@@ -54,6 +56,19 @@ async function main() {
   const flowRoot = join(scratch, 'flow');
   const posterFile = join(scratch, 'poster.mjs');
   const goFile = join(scratch, 'go');
+  const l1File = join(scratch, 'l1holder.mjs');
+  const l1Data = join(scratch, 'l1data');
+  const contentionGo = join(scratch, 'contention-go');
+  await fs.mkdir(l1Data, { recursive: true });
+  await fs.writeFile(l1File, `
+import { DurableLocks } from ${JSON.stringify(resolve('server/lib/lock.mjs'))};
+const locks = new DurableLocks({ dataDir: ${JSON.stringify(l1Data)} });
+const held = await locks.acquire({ operation: 'remediation-verifier L1 holder' });
+console.log('READY ' + JSON.stringify({ pid: process.pid }));
+const stop = async () => { await locks.release(held).catch(() => {}); process.exit(0); };
+process.on('SIGTERM', stop);
+setInterval(() => {}, 1000);
+`);
   await fs.writeFile(posterFile, `
 const [port, path, payloadJson, goFile] = process.argv.slice(2);
 const fs = await import('node:fs/promises');
@@ -94,7 +109,7 @@ process.stdout.write('RESULT ' + JSON.stringify({ status: response.status, json:
 
     // Register the agents every check will use. F8 denies unregistered callers,
     // so registering is a prerequisite for testing anything else.
-    const agents = ['supervisor', 'agent-a', 'agent-b', 'agent-c', 'stranger'];
+    const agents = ['supervisor', 'agent-a', 'agent-b', 'agent-c', 'stranger', 'test-recovery-agent'];
     for (const id of agents) {
       await http('/v1/flow/agents', { method: 'POST', payload: { id, name: id, agent_type: 'kilo', capabilities: ['test'] } });
     }
@@ -384,6 +399,184 @@ process.stdout.write('RESULT ' + JSON.stringify({ status: response.status, json:
     });
     check('F8: an explicit deny blocks task creation',
       deniedCreate.status === 403, { status: deniedCreate.status, error: deniedCreate.json?.error });
+    /* ---- F10/F11: the joint endpoints against a real L1 ---- */
+    const l1Holder = spawn(process.execPath, [l1File], { stdio: ['ignore', 'pipe', 'pipe'] });
+    let l1Pid = null;
+    let l1Err = '';
+    let l1Out = '';
+    l1Holder.stdout.on('data', (c) => {
+      l1Out += c.toString();
+      const match = l1Out.match(/READY (\{.*\})/);
+      if (match && !l1Pid) { try { l1Pid = JSON.parse(match[1]).pid; } catch { /* partial */ } }
+    });
+    l1Holder.stderr.on('data', (c) => { l1Err += c.toString(); });
+    const l1Exit = new Promise((r) => l1Holder.on('exit', () => r(true)));
+    for (let i = 0; i < 100 && !l1Pid; i += 1) await sleep(50);
+    const l1Status = async () => (await new DurableLocks({ dataDir: l1Data }).status()).locks || [];
+    const l1Live = async () => (await l1Status()).some((l) => l.pid === l1Pid && l.live);
+
+    const jointHeld = await http('/v1/flow/coordination/acquire-joint-lock', {
+      method: 'POST', payload: { resource: 'tgg-world:f10', agent_id: 'agent-a' },
+    });
+    const heldClaim = jointHeld.json?.locks?.external_mutex?.status;
+    check('F10: joint acquire refuses while a live process holds L1',
+      Boolean(l1Pid) && await l1Live() && jointHeld.status === 409 && !String(heldClaim || '').startsWith('acquired'),
+      { l1Pid, l1Live: await l1Live(), status: jointHeld.status, external_mutex: jointHeld.json?.locks?.external_mutex ?? null, l1Output: l1Out.slice(-200), l1ErrorHead: l1Err.slice(0, 500), l1ErrorTail: l1Err.slice(-120) });
+
+    const l2ForRelease = await http('/v1/flow/locks/acquire', {
+      method: 'POST', payload: { resource: 'tgg-world:f11', agent_id: 'agent-a', ttl_ms: 60000 },
+    });
+    const jointRelease = await http('/v1/flow/coordination/release-joint-lock', {
+      method: 'POST', payload: { resource: 'tgg-world:f11', agent_id: 'agent-a' },
+    });
+    const releaseClaim = jointRelease.json?.locks?.external_mutex?.status;
+    check('F11: joint release neither claims nor removes L1',
+      l2ForRelease.status === 200 && jointRelease.status === 200 &&
+      !String(releaseClaim || '').startsWith('released') && await l1Live(),
+      { l2Acquired: l2ForRelease.status, status: jointRelease.status, external_mutex: jointRelease.json?.locks?.external_mutex ?? null, l1Live: await l1Live() });
+
+    // Even with L1 free the endpoint cannot verify it, so it must not claim it.
+    l1Holder.kill('SIGKILL');
+    await l1Exit;
+    const jointFree = await http('/v1/flow/coordination/acquire-joint-lock', {
+      method: 'POST', payload: { resource: 'tgg-world:f10-free', agent_id: 'agent-a' },
+    });
+    const freeClaim = jointFree.json?.locks?.external_mutex?.status;
+    check('F10: joint acquire never claims an L1 it cannot verify',
+      !String(freeClaim || '').startsWith('acquired'),
+      { status: jointFree.status, external_mutex: jointFree.json?.locks?.external_mutex ?? null });
+    await http('/v1/flow/coordination/release-joint-lock', { method: 'POST', payload: { resource: 'tgg-world:f10-free', agent_id: 'agent-a' } });
+
+    /* ---- F12: execute respects locks and reports only real completion ---- */
+    const f12Project = 'p12';
+    const f12Lock = await http('/v1/flow/locks/acquire', {
+      method: 'POST', payload: { resource: `tgg-world:${f12Project}`, agent_id: 'agent-a', ttl_ms: 120000 },
+    });
+    const f12Before = await http('/v1/flow/executions?limit=1000');
+    const f12Execute = await http('/v1/flow/execute', {
+      method: 'POST', payload: { instruction: 'F12 contention', project_id: f12Project, created_by: 'agent-b' },
+    });
+    const f12After = await http('/v1/flow/executions?limit=1000');
+    const f12Created = (f12After.json?.executions || []).filter((e) => e.project_id === f12Project).length
+      - (f12Before.json?.executions || []).filter((e) => e.project_id === f12Project).length;
+    check('F12: execute refuses while another agent holds the project lock',
+      f12Lock.status === 200 && f12Execute.status === 409 && f12Created === 0,
+      { lock: f12Lock.status, status: f12Execute.status, error: f12Execute.json?.error ?? null, createdExecutions: f12Created });
+    await http('/v1/flow/locks/release', { method: 'POST', payload: { resource: `tgg-world:${f12Project}`, agent_id: 'agent-a' } });
+
+    const f12Control = await http('/v1/flow/execute', {
+      method: 'POST', payload: { instruction: 'F12 control', project_id: 'ctl12', created_by: 'agent-a' },
+    });
+    const controlExecutionId = f12Control.json?.execution?.id || f12Control.json?.execution_id || null;
+    const controlTasks = controlExecutionId ? await http(`/v1/flow/tasks?execution_id=${controlExecutionId}`) : { json: {} };
+    const controlCompleted = (controlTasks.json?.tasks || []).filter((t) => t.status === 'completed').length;
+    check('F12: execute does not claim work it did not complete',
+      f12Control.json?.auto_executed !== true || controlCompleted > 0,
+      {
+        auto_executed: f12Control.json?.auto_executed ?? null,
+        executionId: controlExecutionId,
+        completedInStore: controlCompleted,
+        status: f12Control.json?.status?.task_counts ?? null,
+      });
+
+    /* ---- F13: stale task + disconnection recovery ---- */
+    const recoveryRun = await http('/v1/flow/coordination/test-recovery', {
+      method: 'POST', payload: { resource: 'tgg-world:f13', project_id: 'f13' },
+    });
+    const recoveryTaskId = recoveryRun.json?.recovery_test?.task_id || recoveryRun.json?.task_id || null;
+    const recoveryStored = recoveryTaskId ? await http(`/v1/flow/tasks/${recoveryTaskId}`) : { json: {} };
+    check('F13: a stale claimed task is actually returned to pending',
+      recoveryRun.json?.recovery_test?.task_recovered === true &&
+      recoveryStored.json?.task?.status === 'pending' &&
+      !recoveryStored.json?.task?.assigned_agent,
+      {
+        reported: recoveryRun.json?.recovery_test ?? recoveryRun.json ?? null,
+        stored: { status: recoveryStored.json?.task?.status ?? null, assigned: recoveryStored.json?.task?.assigned_agent ?? null },
+      });
+
+    /* ---- F14: evidence separated from transaction journals ---- */
+    const journalFiles = await fs.readdir(join(flowRoot, 'journal')).catch(() => []);
+    const archiveFiles = await fs.readdir(join(flowRoot, 'journal-archive')).catch(() => []);
+    const evidenceInJournal = [...journalFiles, ...archiveFiles].filter((f) => /joint-lock|auto-execute/.test(f));
+    check('F14: joint/execute evidence is not stored in the transaction journal',
+      evidenceInJournal.length === 0,
+      { journalFiles, archiveFiles, evidenceInJournal });
+
+    /* ---- F15: independent multi-process contention corroborates the self-test ---- */
+    const rounds = [];
+    for (let round = 0; round < 6; round += 1) {
+      const resource = `tgg-world:f15-${round}`;
+      await fs.rm(contentionGo, { force: true });
+      const run = (agentId) => {
+        const child = spawn(process.execPath, [
+          posterFile, String(PORT), '/v1/flow/coordination/acquire-joint-lock',
+          JSON.stringify({ resource, agent_id: agentId }), contentionGo,
+        ], { stdio: ['ignore', 'pipe', 'ignore'] });
+        let out = '';
+        let armedResolve;
+        const armed = new Promise((r) => { armedResolve = r; });
+        child.stdout.on('data', (c) => { out += c.toString(); if (out.includes('ARMED')) armedResolve(true); });
+        const done = new Promise((r) => child.on('exit', () => {
+          const match = out.match(/RESULT (\{.*\})/);
+          r({ agentId, result: match ? JSON.parse(match[1]) : null });
+        }));
+        return { armed, done };
+      };
+      const a = run('agent-a');
+      const b = run('agent-b');
+      await Promise.all([a.armed, b.armed]);
+      await fs.writeFile(contentionGo, 'go');
+      const [ra, rb] = await Promise.all([a.done, b.done]);
+      const statuses = [ra.result?.status, rb.result?.status].sort();
+      rounds.push({ round, statuses });
+      const winner = [ra, rb].find((r) => r.result?.status === 200);
+      if (winner) {
+        await http('/v1/flow/coordination/release-joint-lock', {
+          method: 'POST', payload: { resource, agent_id: winner.agentId },
+        });
+      }
+    }
+    // F15 scores one winner per round. A 500 in the other slot is F16's defect
+    // (journal-recovery race) and is reported there, not double-counted here.
+    const independentOk = rounds.every((r) => r.statuses.filter((st) => st === 200).length === 1);
+    const nonRefusalLosers = rounds.filter((r) => r.statuses.filter((st) => st !== 200 && st !== 409).length > 0);
+    const selfTest = await http('/v1/flow/coordination/test-contention', {
+      method: 'POST', payload: { resource: 'tgg-world:f15-self', agent_a: 'agent-a', agent_b: 'agent-b' },
+    });
+    check('F15: server self-test agrees with an independent multi-process race',
+      independentOk && selfTest.json?.contention_test?.exactly_one_winner === true,
+      { rounds, nonRefusalLosers, selfTest: selfTest.json?.contention_test ?? null });
+
+    /* ---- F16: injected failure after acquisition must not orphan the lock ---- */
+    const eventsDir = join(flowRoot, 'events');
+    await fs.mkdir(eventsDir, { recursive: true });
+    await fs.chmod(eventsDir, 0o500);
+    const orphanAttempt = await http('/v1/flow/locks/acquire', {
+      method: 'POST', payload: { resource: 'tgg-world:f16-events', agent_id: 'agent-a', ttl_ms: 60000 },
+    });
+    await fs.chmod(eventsDir, 0o700);
+    let orphanLocks = (await http('/v1/flow/locks')).json?.locks || [];
+    const orphanAfterEvents = orphanLocks.filter((l) => l.resource === 'tgg-world:f16-events');
+    await http('/v1/flow/locks/release', { method: 'POST', payload: { resource: 'tgg-world:f16-events', agent_id: 'agent-a' } });
+
+    const journalDirF16 = join(flowRoot, 'journal');
+    await fs.chmod(journalDirF16, 0o500);
+    const journalFailAttempt = await http('/v1/flow/locks/acquire', {
+      method: 'POST', payload: { resource: 'tgg-world:f16-journal', agent_id: 'agent-a', ttl_ms: 60000 },
+    });
+    await fs.chmod(journalDirF16, 0o700);
+    orphanLocks = (await http('/v1/flow/locks')).json?.locks || [];
+    const orphanAfterJournal = orphanLocks.filter((l) => l.resource === 'tgg-world:f16-journal');
+    await http('/v1/flow/locks/release', { method: 'POST', payload: { resource: 'tgg-world:f16-journal', agent_id: 'agent-a' } });
+
+    check('F16: a failure after lock creation does not orphan the lock',
+      orphanAfterEvents.length === 0 && orphanAfterJournal.length === 0,
+      {
+        eventsStage: { status: orphanAttempt.status, error: orphanAttempt.json?.error ?? null, leftover: orphanAfterEvents.length },
+        journalStage: { status: journalFailAttempt.status, error: journalFailAttempt.json?.error ?? null, leftover: orphanAfterJournal.length },
+      });
+
+    try { l1Holder.kill('SIGKILL'); } catch { /* gone */ }
   } finally {
     await stopServer().catch(() => {});
     await fs.rm(scratch, { recursive: true, force: true }).catch(() => {});
