@@ -31,119 +31,73 @@ const store = new FlowStore();
  * L1 cannot be verified — never fabricate `acquired_via_reconcile`.
  */
 class FreeBuffMutexClient {
-  constructor({ dataDir, baseUrl } = {}) {
-    this.dataDir = dataDir || path.join(FLOW_ROOT, 'freebuff-mutex');
-    this.metaFile = path.join(this.dataDir, 'meta.json');
+  constructor({ baseUrl } = {}) {
+    // This URL is an integration setting, not proof that FreeBuff is connected.
+    // The provider must implement and independently certify the v1 mutex API.
     this.baseUrl = baseUrl || process.env.FREEBUFF_MUTEX_URL || null;
   }
 
-  /*
-   * Verify FreeBuff's installation mutex status.
-   * Returns { verified: true, holder, fence_token, status, expires_at }
-   * or { verified: false, reason }.
-   */
   async verify() {
-    // Try file-based metadata first (local deployment).
+    if (!this.baseUrl) return { verified: false, reason: 'freebuff_mutex_provider_not_configured' };
     try {
-      const stat = await fs.stat(this.metaFile);
-      if (stat.size > 0) {
-        const raw = await fs.readFile(this.metaFile, 'utf8');
-        const meta = JSON.parse(raw);
-        const now = Date.now();
-        if (meta.status === 'held' && meta.expires_at && new Date(meta.expires_at).getTime() > now) {
-          return {
-            verified: true,
-            holder: meta.holder || null,
-            fence_token: meta.fence_token || null,
-            status: 'held',
-            expires_at: meta.expires_at,
-            source: 'file',
-          };
-        }
-        if (meta.status === 'free') {
-          return { verified: true, holder: null, fence_token: null, status: 'free', source: 'file' };
-        }
+      const res = await fetch(this.baseUrl + '/v1/mutex/status', { signal: AbortSignal.timeout(3000) });
+      if (!res.ok) return { verified: false, reason: 'freebuff_mutex_status_unavailable' };
+      const meta = await res.json();
+      const expiresAt = meta.expires_at ? new Date(meta.expires_at).getTime() : 0;
+      if (meta.status === 'held' && meta.holder && meta.fence_token && expiresAt > Date.now()) {
+        return {
+          verified: true,
+          holder: meta.holder,
+          fence_token: meta.fence_token,
+          status: 'held',
+          expires_at: meta.expires_at,
+          source: 'http',
+        };
       }
+      if (meta.status === 'free') {
+        return { verified: true, holder: null, fence_token: null, status: 'free', source: 'http' };
+      }
+      return { verified: false, reason: 'freebuff_mutex_status_invalid' };
     } catch {
-      // File not available — try HTTP endpoint.
+      return { verified: false, reason: 'freebuff_mutex_status_unreachable' };
     }
-
-    // Try HTTP endpoint (remote FreeBuff deployment).
-    if (this.baseUrl) {
-      try {
-        const res = await fetch(this.baseUrl + '/v1/mutex/status', { signal: AbortSignal.timeout(3000) });
-        if (res.ok) {
-          const meta = await res.json();
-          const now = Date.now();
-          if (meta.status === 'held' && meta.expires_at && new Date(meta.expires_at).getTime() > now) {
-            return {
-              verified: true,
-              holder: meta.holder || null,
-              fence_token: meta.fence_token || null,
-              status: 'held',
-              expires_at: meta.expires_at,
-              source: 'http',
-            };
-          }
-          if (meta.status === 'free') {
-            return { verified: true, holder: null, fence_token: null, status: 'free', source: 'http' };
-          }
-        }
-      } catch {
-        // Endpoint unreachable — L1 unverifiable.
-      }
-    }
-
-    return { verified: false, reason: 'freebuff_mutex_unverifiable' };
   }
 
-  /*
-   * Request FreeBuff to acquire L1. Returns { ok: true, fence_token } or
-   * { ok: false, error }. This is a delegation — FreeBuff performs the
-   * actual acquisition and returns its fence token.
-   */
   async acquire({ resource, reason, ttlMs } = {}) {
-    if (this.baseUrl) {
-      try {
-        const res = await fetch(this.baseUrl + '/v1/mutex/acquire', {
-          method: 'POST',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ resource, reason, ttl_ms: ttlMs }),
-          signal: AbortSignal.timeout(5000),
-        });
-        if (res.ok) {
-          const data = await res.json();
-          if (data.ok && data.fence_token) return { ok: true, fence_token: data.fence_token, source: 'http' };
-        }
-        return { ok: false, error: 'freebuff_mutex_acquire_failed', source: 'http' };
-      } catch {
-        return { ok: false, error: 'freebuff_mutex_acquire_unreachable', source: 'http' };
+    if (!this.baseUrl) return { ok: false, error: 'freebuff_mutex_provider_not_configured' };
+    try {
+      const res = await fetch(this.baseUrl + '/v1/mutex/acquire', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ resource, reason, ttl_ms: ttlMs }),
+        signal: AbortSignal.timeout(5000),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.ok === true && typeof data.fence_token === 'string' && data.fence_token.length > 0) {
+        return { ok: true, fence_token: data.fence_token, holder: data.holder || null, source: 'http' };
       }
+      return { ok: false, error: 'freebuff_mutex_acquire_failed', source: 'http' };
+    } catch {
+      return { ok: false, error: 'freebuff_mutex_acquire_unreachable', source: 'http' };
     }
-    // File-based: cannot acquire remotely; caller must coordinate out-of-band.
-    return { ok: false, error: 'freebuff_mutex_no_acquire_interface' };
   }
 
-  /*
-   * Request FreeBuff to release L1 using its fence token.
-   */
   async release({ fence_token } = {}) {
     if (!fence_token) return { ok: false, error: 'fence_token_required' };
-    if (this.baseUrl) {
-      try {
-        const res = await fetch(this.baseUrl + '/v1/mutex/release', {
-          method: 'POST',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ fence_token }),
-          signal: AbortSignal.timeout(5000),
-        });
-        if (res.ok) return { ok: true, source: 'http' };
-        return { ok: false, error: 'freebuff_mutex_release_failed', source: 'http' };
-      } catch {
-        return { ok: false, error: 'freebuff_mutex_release_unreachable', source: 'http' };
-      }
+    if (!this.baseUrl) return { ok: false, error: 'freebuff_mutex_provider_not_configured' };
+    try {
+      const res = await fetch(this.baseUrl + '/v1/mutex/release', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ fence_token }),
+        signal: AbortSignal.timeout(5000),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.ok === true) return { ok: true, source: 'http' };
+      return { ok: false, error: 'freebuff_mutex_release_failed', source: 'http' };
+    } catch {
+      return { ok: false, error: 'freebuff_mutex_release_unreachable', source: 'http' };
     }
-    return { ok: false, error: 'freebuff_mutex_no_release_interface' };
   }
 }
 
