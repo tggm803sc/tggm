@@ -484,6 +484,19 @@ class FlowStore {
 
   /* ---- Project Locks (conflict prevention) ---- */
 
+  async verifyHolderLiveness(agentId) {
+    if (!agentId) return { status: "unknown", reason: "no_holder" };
+    const agent = await this.getAgent(agentId);
+    if (!agent) return { status: "unknown", reason: "agent_not_registered" };
+    const isOffline = agent.status === "offline" || agent.status === "disconnected" || agent.status === "degraded";
+    if (isOffline) return { status: "dead", reason: "agent_status_" + agent.status };
+    if (agent.last_heartbeat) {
+      const heartbeatAge = Date.now() - new Date(agent.last_heartbeat).getTime();
+      if (heartbeatAge > 300000) return { status: "dead", reason: "heartbeat_stale" };
+    }
+    return { status: "live", reason: "agent_online" };
+  }
+
   async acquireLock(input) {
     await this.init();
     const resource = cleanId(input.resource, 'lock_resource');
@@ -601,11 +614,38 @@ class FlowStore {
         return { ok: true, lock: next, reacquired: true };
       }
 
-      // F4: Different agent holds the lock.
+      // F18: Different agent holds an expired lock.
       if (existing.expired) {
-        // Lock is expired — attempt atomic compare-and-steal.
-        // Try wx directly: if the file was deleted by another stealer,
-        // wx succeeds. If EEXIST, someone else won — read and retry.
+        const liveness = await this.verifyHolderLiveness(existing.locked_by);
+
+        if (liveness.status === 'live') {
+          return { ok: false, error: 'lock_held', lock: existing, liveness: liveness.status };
+        }
+
+        if (liveness.status === 'unknown') {
+          return { ok: false, error: 'lock_holder_unknown', lock: existing, liveness: liveness.status, reason: liveness.reason };
+        }
+
+        // Holder is provably dead - attempt atomic compare-and-steal.
+        const reRead = await this.getLock(resource);
+        if (!reRead || reRead.stale) {
+          try { await fs.rm(lockFile); } catch {}
+          return this.acquireLock(input);
+        }
+        if (reRead.locked_by !== existing.locked_by || reRead.fence_token !== existing.fence_token) {
+          return { ok: false, error: 'lock_held', lock: reRead, liveness: 'changed' };
+        }
+
+        try {
+          await fs.rm(lockFile);
+        } catch {
+          const current = await this.getLock(resource);
+          if (!current || current.stale) {
+            return this.acquireLock(input);
+          }
+          return { ok: false, error: 'lock_held', lock: current };
+        }
+
         try {
           const h = await fs.open(lockFile, 'wx', 0o600);
           lock = {
@@ -621,12 +661,13 @@ class FlowStore {
             project_id: input.project_id || null,
             task_id: input.task_id || null,
             updated_at: new Date(now).toISOString(),
+            recovered_from: existing.locked_by,
+            recovery_fence: fenceToken,
           };
           await h.writeFile(JSON.stringify(lock, null, 2) + '\n', 'utf8');
           await h.sync();
           await h.close();
 
-          // F1: Journal the steal.
           const txn = this.journal.begin();
           this.journal.write(txn, lockFile, lock);
           try { await this.journal.commit(txn); } catch {
@@ -635,26 +676,27 @@ class FlowStore {
           }
 
           await this.recordEvent({
-            type: 'project-lock-stolen',
+            type: 'project-lock-recovered',
             agent_id: input.agent_id,
             previous_agent: existing.locked_by,
             project_id: input.project_id || null,
             task_id: input.task_id || null,
-            title: 'Project lock stolen (expired): ' + resource,
+            title: 'Project lock recovered (dead holder): ' + resource,
             status: 'saved',
-            payload: { resource, lock_id: lockId, previous_lock_id: existing.id, fence_token: fenceToken },
+            payload: { resource, lock_id: lockId, previous_lock_id: existing.id, fence_token: fenceToken, recovered_from: existing.locked_by },
           });
 
-          return { ok: true, lock, acquired: true, stolen: true };
+          return { ok: true, lock, acquired: true, stolen: true, recovered: true };
         } catch (stealError) {
-          if (String(stealError?.code) !== 'EEXIST') throw stealError;
-          // Someone else stole it first — read current state and return conflict.
+          if (String(stealError.code) !== 'EEXIST') throw stealError;
           const current = await this.getLock(resource);
           return { ok: false, error: 'lock_held', lock: current || existing };
         }
       }
 
       // Lock is held by a different agent and not expired.
+      return { ok: false, error: 'lock_held', lock: existing };
+
       return { ok: false, error: 'lock_held', lock: existing };
     }
   }
@@ -964,8 +1006,38 @@ class FlowStore {
         return { ok: true, lease: next, renewed: true };
       }
 
-      // F4: Different agent holds the lease.
+      // F18: Different agent holds an expired lease.
       if (existing.expired) {
+        const liveness = await this.verifyHolderLiveness(existing.agent_id);
+
+        if (liveness.status === 'live') {
+          return { ok: false, error: 'lease_held', lease: existing, liveness: liveness.status };
+        }
+
+        if (liveness.status === 'unknown') {
+          return { ok: false, error: 'lease_holder_unknown', lease: existing, liveness: liveness.status, reason: liveness.reason };
+        }
+
+        // Holder is provably dead - attempt atomic compare-and-steal.
+        const reRead = await this.getLease(resource);
+        if (!reRead || reRead.stale) {
+          try { await fs.rm(leaseFile); } catch {}
+          return this.acquireLease(input);
+        }
+        if (reRead.agent_id !== existing.agent_id || reRead.fence_token !== existing.fence_token) {
+          return { ok: false, error: 'lease_held', lease: reRead, liveness: 'changed' };
+        }
+
+        try {
+          await fs.rm(leaseFile);
+        } catch {
+          const current = await this.getLease(resource);
+          if (!current || current.stale) {
+            return this.acquireLease(input);
+          }
+          return { ok: false, error: 'lease_held', lease: current };
+        }
+
         try {
           const h = await fs.open(leaseFile, 'wx', 0o600);
           lease = {
@@ -981,12 +1053,13 @@ class FlowStore {
             task_id: input.task_id || null,
             project_id: input.project_id || null,
             updated_at: new Date(now).toISOString(),
+            recovered_from: existing.agent_id,
+            recovery_fence: fenceToken,
           };
           await h.writeFile(JSON.stringify(lease, null, 2) + '\n', 'utf8');
           await h.sync();
           await h.close();
 
-          // F1: Journal the steal.
           const txn = this.journal.begin();
           this.journal.write(txn, leaseFile, lease);
           try { await this.journal.commit(txn); } catch {
@@ -995,25 +1068,26 @@ class FlowStore {
           }
 
           await this.recordEvent({
-            type: 'agent-lease-stolen',
+            type: 'agent-lease-recovered',
             agent_id: agentId,
             previous_agent: existing.agent_id,
             project_id: input.project_id || null,
             task_id: input.task_id || null,
-            title: 'Agent lease stolen (expired): ' + resource,
+            title: 'Agent lease recovered (dead holder): ' + resource,
             status: 'saved',
             payload: { resource, lease_id: lease.id, previous_lease_id: existing.id, fence_token: fenceToken },
           });
 
-          return { ok: true, lease, acquired: true, stolen: true };
+          return { ok: true, lease, acquired: true, stolen: true, recovered: true };
         } catch (stealError) {
-          if (String(stealError?.code) !== 'EEXIST') throw stealError;
+          if (String(stealError.code) !== 'EEXIST') throw stealError;
           const current = await this.getLease(resource);
           return { ok: false, error: 'lease_held', lease: current || existing };
         }
       }
 
       return { ok: false, error: 'lease_held', lease: existing };
+
     }
   }
 
