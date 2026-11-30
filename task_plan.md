@@ -62,14 +62,23 @@ defect register.
       lane `'graph'`, no stall over tolerance, every walker lapping, anchors 3.5 m
       clear and the authored fallback moving; `npm run movement:check` still
       **PASS**, exit 0 after the refactor; `npm test` 1,473 passed, 0 failed.
-- [ ] **Publish the Sites preview (blocked on the account).** The build and the
-      Workers path are ready (`freebuff-sites-build/manifest.json`, workerd serves
-      every page and the 13 MB GLB), but the account holds 10 saved sites and
-      6 published, so `sites_create` is refused. Surveyed 2026-11-30: only
-      **TGG Suno** (`5ce4452c…`) has no bindings in either environment, so it is
-      the one site whose deletion loses code and nothing else; TGG Monopoly,
-      TGG Suno Preview and Reel Studio — Project Hub each own D1 databases.
-      Resume when a slot exists.
+- [ ] **Publish the Sites preview (blocked by the platform upload budget).**
+      The account slot is free and the site exists — **TGG World — Living City**
+      `4f8b2c1e-9a3d-4e5f-8b7c-1d2e3f4a5b6c`, preview host
+      `tgg-world-living-city-zymq5w-preview.freebuff.site` — but `sites_deploy`
+      refuses the build. For a non-OpenNext Worker the bundler allows **10 MiB for
+      the worker modules plus every static asset combined** (`remaining` in
+      `common/src/sites/local-files.ts`, decremented per file, assets walked in
+      name order); the FAQ's "single asset under 9,512,842 bytes" is only the
+      per-file half. This build is **65.5 MiB**: 40.0 GLB, 14.7 JPG, 4.4 HDR,
+      4.25 JS, 0.31 CSS. Four attempts were rejected during validation, so no
+      operation ever reached the environment (`activity.operations: []`) and
+      nothing is deployed or published. Shrinking the 13 MB avatar to 4.7 MB
+      changed nothing and was reverted — the tree is canonical again.
+      Needs a decision only the owner can make: (a) move the heavy assets to R2
+      behind a Worker route, which also needs a way to seed the bucket (the
+      deploy cannot carry 58 MB); (b) publish a deliberately slim subset that
+      fits in 10 MiB; (c) host the full app elsewhere.
 - [x] **Rooftop plant proxy LOD decision.** No proxy tier: measured, the layer is
       too cheap to be worth a second art set. `scripts/rooftop-lod-measure.mjs`
       builds each profile's layer from the real footprints and runs the city's own
