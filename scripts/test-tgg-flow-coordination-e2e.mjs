@@ -86,8 +86,8 @@ try {
   const released = await releasedResponse.json();
   assert.equal(releasedResponse.status, 200, JSON.stringify(released));
   assert.equal(released.ok, true);
-  assert.equal(released.l1.status, 'released');
-  assert.equal(released.l2.status, 'released');
+  assert.equal(released.locks.external_mutex.status, 'released');
+  assert.equal(released.locks.tgg_flow_project_lock.status, 'released');
 
   const status = await fetch(coordinationUrl + '/v1/leases/' + encodeURIComponent(resource) + '/status', {
     headers: { authorization: 'Bearer ' + secret },
