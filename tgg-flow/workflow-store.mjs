@@ -69,6 +69,7 @@ class FlowStore {
     this.root = root || ROOT;
     this.journal = new TransactionJournal({ root: this.root });
     this._initPromise = null;
+    this._taskMutationQueues = new Map();
   }
 
   async init() {
@@ -340,8 +341,28 @@ class FlowStore {
     return out;
   }
 
+  async withTaskMutation(id, operation) {
+    const previous = this._taskMutationQueues.get(id) || Promise.resolve();
+    let release;
+    const current = new Promise((resolve) => { release = resolve; });
+    const tail = previous.then(() => current);
+    this._taskMutationQueues.set(id, tail);
+    await previous;
+    try {
+      return await operation();
+    } finally {
+      release();
+      if (this._taskMutationQueues.get(id) === tail) this._taskMutationQueues.delete(id);
+    }
+  }
+
   async updateTask(id, input) {
     await this.init();
+    id = cleanId(id, 'task_id');
+    return this.withTaskMutation(id, () => this.updateTaskUnlocked(id, input));
+  }
+
+  async updateTaskUnlocked(id, input) {
     const task = await this.getTask(id);
     if (!task) throw new Error('task_not_found');
 
@@ -374,17 +395,19 @@ class FlowStore {
 
   async claimTask(id, agentId) {
     await this.init();
-    const task = await this.getTask(id);
-    if (!task) throw new Error('task_not_found');
-    if (task.status !== 'pending') throw new Error('task_not_pending');
-    if (task.assigned_agent && task.assigned_agent !== agentId) throw new Error('task_assigned_elsewhere');
-    // F8: A claim is an execution mutation. Carry the acting agent into
-    // updateTask so its permission gate cannot be bypassed by this wrapper.
-    return this.updateTask(id, {
-      status: 'running',
-      assigned_agent: agentId,
-      agent_id: agentId,
-      claimed_at: new Date().toISOString(),
+    id = cleanId(id, 'task_id');
+    return this.withTaskMutation(id, async () => {
+      const task = await this.getTask(id);
+      if (!task) throw new Error('task_not_found');
+      if (task.status !== 'pending') throw new Error('task_not_pending');
+      if (task.assigned_agent && task.assigned_agent !== agentId) throw new Error('task_assigned_elsewhere');
+      // F8: The claim state check and permission-gated write share one mutation lock.
+      return this.updateTaskUnlocked(id, {
+        status: 'running',
+        assigned_agent: agentId,
+        agent_id: agentId,
+        claimed_at: new Date().toISOString(),
+      });
     });
   }
 
