@@ -28,13 +28,15 @@ async function getEligibleAgents(task) {
   const caps = new Set((task.metadata && task.metadata.required_capabilities || []).map(String));
 
   const eligible = [];
+  const resource = task.project_id ? `tgg-world:${task.project_id}` : (task.execution_id || 'tgg-flow:global');
   for (const agent of agents) {
-    // Permission check: agent must have execute permission on the task resource
-    const perm = await store.checkPermission(
-      agent.id,
-      task.execution_id || 'tgg-flow:global',
-      'execute'
-    );
+    // Online status alone is not proof of life; stale heartbeats are excluded.
+    const liveness = await store.verifyHolderLiveness(agent.id);
+    if (liveness.status !== 'live') continue;
+
+    // Permission must be checked against the same project resource enforced
+    // by createTask/updateTask/claimTask, not the unrelated execution ID.
+    const perm = await store.checkPermission(agent.id, resource, 'execute');
     if (!perm.allowed) continue;
 
     const typeMatch = agent.agent_type && ref.includes(agent.agent_type.toLowerCase());
@@ -73,12 +75,14 @@ async function processPendingTasks() {
       eligible.sort((a, b) => (a.current_jobs || 0) - (b.current_jobs || 0));
       const chosen = eligible[0];
 
-      await store.updateTask(task.id, {
+      const updated = await store.updateTask(task.id, {
         status: 'running',
         assigned_agent: chosen.id,
+        agent_id: chosen.id,
         claimed_at: new Date().toISOString(),
         attempts: (task.attempts || 0) + 1,
       });
+      if (updated?.ok === false) throw new Error(updated.error || 'task_dispatch_permission_denied');
 
       await store.recordIdempotencyKey({
         key: idemKey,
