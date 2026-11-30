@@ -36,5 +36,5 @@ source is linked as a project module rather than copied or forked.
 1. Compile this source on a real Unreal 5.4 runner and fix any UBT/compiler issues.
 2. Replace the runtime graybox with a saved Harbor Row map and optimized modular assets.
 3. Add the coupe vehicle and the HQ to Studio 808 mission handoff.
-4. Replace the placeholder player with the TGG avatar and connect Create Player career data.
+4. Replace the placeholder player with the TGG avatar and carry the saved career profile into the player character and mission system.
 5. Package a development build for Android and Windows after the engine compile gate passes.
