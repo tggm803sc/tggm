@@ -740,7 +740,21 @@ class FlowStore {
           return { ok: false, error: 'lock_holder_unknown', lock: existing, liveness: liveness.status, reason: liveness.reason };
         }
 
-        // Holder is provably dead - attempt atomic compare-and-steal.
+        // Serialize compare-and-steal with release and other recovery attempts.
+        // A crashed guard fails closed rather than risking deletion of a new lease.
+        const recoveryGuardFile = lockFile + '.mutation.guard';
+        let recoveryGuard;
+        try {
+          recoveryGuard = await fs.open(recoveryGuardFile, 'wx', 0o600);
+          await recoveryGuard.writeFile(JSON.stringify({ pid: process.pid, operation: 'recover', at: new Date().toISOString() }) + '\n');
+          await recoveryGuard.sync();
+        } catch (guardError) {
+          await recoveryGuard?.close().catch(() => {});
+          if (String(guardError?.code) === 'EEXIST') return { ok: false, error: 'lock_mutation_in_progress' };
+          throw guardError;
+        }
+
+        try {
         const reRead = await this.getLock(resource);
         if (!reRead || reRead.stale) {
           try { await fs.rm(lockFile); } catch {}
@@ -815,6 +829,10 @@ class FlowStore {
           const current = await this.getLock(resource);
           return { ok: false, error: 'lock_held', lock: current || existing };
         }
+        } finally {
+          await recoveryGuard.close().catch(() => {});
+          await fs.rm(recoveryGuardFile, { force: true }).catch(() => {});
+        }
       }
 
       // Lock is held by a different agent and not expired.
@@ -861,37 +879,50 @@ class FlowStore {
   async releaseLock(resource, agentId, fenceToken) {
     await this.init();
     resource = cleanId(resource, 'lock_resource');
-    const lock = await this.getLock(resource);
-    if (!lock) return { ok: false, error: 'lock_not_held' };
-    if (lock.stale) return { ok: false, error: 'lock_not_held' };
-    if (agentId && lock.locked_by !== agentId) {
-      return { ok: false, error: 'lock_not_owner' };
-    }
-    // F4: A release without the exact fencing token is never authorized.
-    if (!fenceToken) return { ok: false, error: 'fence_token_required', lock };
-    if (lock.fence_token && fenceToken !== lock.fence_token) {
-      return { ok: false, error: 'fence_token_mismatch', lock };
-    }
+    if (!fenceToken) return { ok: false, error: 'fence_token_required' };
+
+    // Serialize destructive release against another release/recovery operation.
+    // A crashed guard fails closed; it must be inspected and cleared deliberately.
+    const guardFile = path.join(this.paths.locks, resource + '.mutation.guard');
+    let guard;
     try {
-      await fs.rm(path.join(this.paths.locks, resource + '.json'));
-    } catch {}
-    // F1: Journal the lock release.
-    const txn = this.journal.begin();
-    this.journal.write(txn, path.join(this.paths.locks, resource + '.json'), null);
-    this.journal.delete(txn, path.join(this.paths.locks, resource + '.json'));
-    try { await this.journal.commit(txn); } catch {
-      // Journal commit failed — log but don't fail the release.
+      guard = await fs.open(guardFile, 'wx', 0o600);
+      await guard.writeFile(JSON.stringify({ pid: process.pid, operation: 'release', at: new Date().toISOString() }) + '\n');
+      await guard.sync();
+    } catch (error) {
+      await guard?.close().catch(() => {});
+      if (String(error?.code) === 'EEXIST') return { ok: false, error: 'lock_mutation_in_progress' };
+      throw error;
     }
-    await this.recordEvent({
-      type: 'project-lock-released',
-      agent_id: lock.locked_by,
-      project_id: lock.project_id || null,
-      task_id: lock.task_id || null,
-      title: 'Project lock released: ' + resource,
-      status: 'saved',
-      payload: { resource, lock_id: lock.id, fence_token: lock.fence_token },
-    });
-    return { ok: true };
+
+    try {
+      const lock = await this.getLock(resource);
+      if (!lock || lock.stale) return { ok: false, error: 'lock_not_held' };
+      if (lock.initializing) return { ok: false, error: 'lock_initializing' };
+      if (agentId && lock.locked_by !== agentId) return { ok: false, error: 'lock_not_owner' };
+      if (!lock.fence_token || fenceToken !== lock.fence_token) {
+        return { ok: false, error: 'fence_token_mismatch', lock };
+      }
+
+      await fs.rm(path.join(this.paths.locks, resource + '.json'));
+      const txn = this.journal.begin();
+      this.journal.write(txn, path.join(this.paths.locks, resource + '.json'), null);
+      this.journal.delete(txn, path.join(this.paths.locks, resource + '.json'));
+      try { await this.journal.commit(txn); } catch {}
+      await this.recordEvent({
+        type: 'project-lock-released',
+        agent_id: lock.locked_by,
+        project_id: lock.project_id || null,
+        task_id: lock.task_id || null,
+        title: 'Project lock released: ' + resource,
+        status: 'saved',
+        payload: { resource, lock_id: lock.id, fence_token: lock.fence_token },
+      });
+      return { ok: true };
+    } finally {
+      await guard.close().catch(() => {});
+      await fs.rm(guardFile, { force: true }).catch(() => {});
+    }
   }
 
   async listLocks({ project_id = null, agent_id = null } = {}) {
