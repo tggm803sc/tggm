@@ -54,10 +54,12 @@ void UTggPlayerCreationWidget::BuildInterface()
     AddLabel(TEXT("Title"), TEXT("TGG WORLD  /  CREATE YOUR PLAYER"), FLinearColor(0.78f, 1.0f, 0.0f));
     AddLabel(TEXT("Subtitle"), TEXT("Choose your identity. Your career begins in Cordell."), FLinearColor::White);
 
+    AddLabel(TEXT("PlayerNameLabel"), TEXT("PLAYER NAME"), FLinearColor(0.65f, 0.72f, 0.8f));
     PlayerNameInput = WidgetTree->ConstructWidget<UEditableTextBox>(UEditableTextBox::StaticClass(), TEXT("PlayerName"));
     PlayerNameInput->SetHintText(FText::FromString(TEXT("Player name")));
     Stack->AddChildToVerticalBox(PlayerNameInput)->SetPadding(FMargin(0.0f, 4.0f, 0.0f, 8.0f));
 
+    AddLabel(TEXT("CareerLabel"), TEXT("CAREER PATH"), FLinearColor(0.65f, 0.72f, 0.8f));
     CareerSelect = WidgetTree->ConstructWidget<UComboBoxString>(UComboBoxString::StaticClass(), TEXT("CareerSelect"));
     CareerSelect->AddOption(TEXT("artist"));
     CareerSelect->AddOption(TEXT("producer"));
@@ -69,6 +71,7 @@ void UTggPlayerCreationWidget::BuildInterface()
     CareerSelect->SetSelectedOption(TEXT("artist"));
     Stack->AddChildToVerticalBox(CareerSelect)->SetPadding(FMargin(0.0f, 4.0f, 0.0f, 8.0f));
 
+    AddLabel(TEXT("BackgroundLabel"), TEXT("BACKGROUND"), FLinearColor(0.65f, 0.72f, 0.8f));
     BackgroundSelect = WidgetTree->ConstructWidget<UComboBoxString>(UComboBoxString::StaticClass(), TEXT("BackgroundSelect"));
     BackgroundSelect->AddOption(TEXT("independent"));
     BackgroundSelect->AddOption(TEXT("local-scene"));
@@ -78,6 +81,7 @@ void UTggPlayerCreationWidget::BuildInterface()
     BackgroundSelect->SetSelectedOption(TEXT("independent"));
     Stack->AddChildToVerticalBox(BackgroundSelect)->SetPadding(FMargin(0.0f, 4.0f, 0.0f, 8.0f));
 
+    AddLabel(TEXT("AvatarStyleLabel"), TEXT("AVATAR LOOK"), FLinearColor(0.65f, 0.72f, 0.8f));
     AvatarStyleSelect = WidgetTree->ConstructWidget<UComboBoxString>(UComboBoxString::StaticClass(), TEXT("AvatarStyleSelect"));
     AvatarStyleSelect->AddOption(TEXT("streetwear"));
     AvatarStyleSelect->AddOption(TEXT("studio"));
