@@ -1192,28 +1192,6 @@ async function handle(req, res) {
         const createdBy = input.created_by || 'tgg-flow-command-center';
         const waitMs = Math.max(5000, Number(input.wait_ms || 30000)); // how long to wait for completion
 
-        // Idempotency: same instruction+project already executed?
-        const idemKey = 'tgg-flow:execute:' + projectId + ':' + instruction.replace(/[^a-zA-Z0-9._-]/g, '_');
-        const idem = await store.recordIdempotencyKey({
-          key: idemKey,
-          execution_id: null,
-          task_id: null,
-          agent_id: createdBy,
-          status: 'planning',
-          result: { instruction, project_id: projectId },
-        });
-        if (!idem.created) {
-          const existingExec = await store.listExecutions({ project_id: projectId, limit: 1 });
-          return send(res, 200, {
-            ok: true,
-            instruction,
-            project_id: projectId,
-            already_executed: true,
-            execution_id: existingExec.length > 0 ? existingExec[0].id : null,
-            message: 'Instruction already planned for this project',
-          });
-        }
-
         // Step 1: Register agents if not already present (Kilo + FreeBuff).
         const kiloAgent = await store.registerAgentIfMissing({
           id: 'kilo-agent-1',
@@ -1273,6 +1251,31 @@ async function handle(req, res) {
             lock: jointLock.lock,
             instruction,
             project_id: projectId,
+          });
+        }
+
+        // Idempotency is recorded only after the joint lock is acquired.
+        // A refused request must leave no execution OR idempotency record, so a
+        // legitimate retry after contention can proceed.
+        const idemKey = 'tgg-flow:execute:' + projectId + ':' + instruction.replace(/[^a-zA-Z0-9._-]/g, '_');
+        const idem = await store.recordIdempotencyKey({
+          key: idemKey,
+          execution_id: null,
+          task_id: null,
+          agent_id: createdBy,
+          status: 'planning',
+          result: { instruction, project_id: projectId },
+        });
+        if (!idem.created) {
+          await store.releaseLock(resource, 'tgg-flow-command-center', jointLock.lock.fence_token);
+          const existingExec = await store.listExecutions({ project_id: projectId, limit: 1 });
+          return send(res, 200, {
+            ok: true,
+            instruction,
+            project_id: projectId,
+            already_executed: true,
+            execution_id: existingExec.length > 0 ? existingExec[0].id : null,
+            message: 'Instruction already planned for this project',
           });
         }
 
