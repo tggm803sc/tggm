@@ -6,7 +6,7 @@
  * must never be stolen, unknown holders must not be stolen automatically.
  */
 
-import { FlowStore } from '/workspace/app/tgg-flow/workflow-store.mjs';
+import { FlowStore } from '../tgg-flow/workflow-store.mjs';
 
 const ROOT = process.env.TGG_FLOW_ROOT || '/data/tgg-flow-f18-test';
 let pass = 0, fail = 0;
