@@ -19,7 +19,7 @@ void ATggWorldGameMode::InitGame(const FString& MapName, const FString& Options,
     SpawnParameters.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
     GetWorld()->SpawnActor<APlayerStart>(
         APlayerStart::StaticClass(),
-        FTransform(FRotator(0.0f, 90.0f, 0.0f), FVector(0.0f, -42000.0f, 1500.0f)),
+        FTransform(FRotator(0.0f, 90.0f, 0.0f), FVector(0.0f, -42000.0f, 120.0f)),
         SpawnParameters
     );
 }
