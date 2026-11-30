@@ -452,7 +452,7 @@ process.stdout.write('RESULT ' + JSON.stringify({ status: response.status, json:
     const taskNow = taskAfter.json?.task || {};
 
     check('fencing: a stale writer cannot mutate after losing the lock',
-      Boolean(stale) && [403, 409].includes(stale.mutation?.status) && taskNow.status !== 'completed',
+      Boolean(stale) && ownerNow === 'ttl-holder-b' && [403, 409].includes(stale.mutation?.status) && taskNow.status !== 'completed',
       { ownerNow, setup: fenceSetup, mutationStatus: stale?.mutation?.status ?? null, mutationError: stale?.mutation?.json?.error ?? null, storedStatus: taskNow.status }, 'extended');
     check('fencing: a stale writer cannot release the new owner\'s lock',
       Boolean(stale) && [403, 409].includes(stale.release?.status) && ownerNow === 'ttl-holder-b' && (await flowLocks(ttlResource))[0]?.locked_by === 'ttl-holder-b',

@@ -170,3 +170,42 @@ Full reproduction steps for F16–F20 are in `docs/tgg-flow/KILO-DEFECT-BRIEF.md
 F4 and F8 are partial; F7 is not fixed; F10–F16 are all still open, including the
 joint-lock bypass, the false execution report and the unfenced writes. No
 cross-agent execution exists to certify, so integration remains uncertified.
+
+
+## Kilo's own test counts at `4516f43`
+
+Kilo reports "29 remediation tests" and "39 regression tests" at this commit.
+Only the second number is reproducible.
+
+- **39 regression tests: real.** `scripts/test-tgg-flow-phase4.mjs` contains 39
+  `assert(...)` sites and reports `Passes: 39, Failures: 0`, exit 0, when run
+  against a scratch `TGG_FLOW_ROOT`. The 40th `assert(` match in the source is
+  the helper's own definition.
+- **29 remediation tests: not in the repository.** No file or path in the
+  `4516f43` tree mentions remediation; `test-tgg-flow-phase4.mjs` is the only
+  TGG FLOW test script. The commit adds 9 lines to that suite — agent
+  registration and permission grants for the F8 cases — and no assertion.
+  The "29" therefore describes something not committed here and cannot be
+  verified or reproduced.
+
+The suite passing also tells us little about F1–F8: it is the Phase 4 feature
+suite, and it passed at `6d91bd8` as well, before any of the reported defects
+were fixed.
+
+### Tightening the harness
+
+Three checks could still pass without their fault firing; all three now require
+the fault to be observable:
+
+| Check | Was | Now also requires |
+| --- | --- | --- |
+| F2 empty/corrupt lock | `acquire` returned 200 | the resource is listed with `locked_by: agent-a`, so the stale file was replaced |
+| F4 online holder | `acquire` 200, agent online, challenger 409 | `Date.now() >= expires_at`, so expiry had actually elapsed |
+| Probe: stale writer | mutation rejected | `ownerNow === 'ttl-holder-b'`, so a new owner existed to be stale against |
+
+Scores are unchanged by the tightening — `15/26` at `4516f43`, `5/26` at
+`6d91bd8`, probe `6/11` core and `9/15` extended — which confirms the previous
+differential was not resting on vacuous passes.
+
+Raw output:
+`docs/tgg-flow/evidence/2026-11-30-4516f43-kilo-suite-and-tightened-harness.txt`.

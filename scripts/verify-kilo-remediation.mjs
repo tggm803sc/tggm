@@ -157,15 +157,26 @@ process.stdout.write('RESULT ' + JSON.stringify({ status: response.status, json:
       method: 'POST', payload: { resource: 'tgg-world:f2-empty', agent_id: 'agent-a', ttl_ms: 60000 },
     });
     const emptyElapsed = Date.now() - emptyStart;
+    // The stale file must actually have been replaced by the new holder's lock,
+    // otherwise a 200 from an unrelated path would count as recovery.
+    const f2Locks = (await http('/v1/flow/locks')).json?.locks || [];
+    const f2Empty = f2Locks.find((l) => l.resource === 'tgg-world:f2-empty');
     check('F2: a zero-byte lock file is recovered without hanging',
-      emptyAcquire.status === 200 && Boolean(emptyAcquire.json?.lock?.id) && emptyElapsed < 5000,
-      { status: emptyAcquire.status, elapsedMs: emptyElapsed, error: emptyAcquire.json?.error });
+      emptyAcquire.status === 200 && f2Empty?.locked_by === 'agent-a' && f2Empty?.expired !== true && emptyElapsed < 5000,
+      {
+        status: emptyAcquire.status,
+        elapsedMs: emptyElapsed,
+        error: emptyAcquire.json?.error,
+        stored: f2Empty ? { locked_by: f2Empty.locked_by, expired: f2Empty.expired ?? false } : null,
+      });
     await fs.writeFile(join(flowRoot, 'locks', 'tgg-world:f2-corrupt.json'), '{"locked_by":');
     const corruptAcquire = await http('/v1/flow/locks/acquire', {
       method: 'POST', payload: { resource: 'tgg-world:f2-corrupt', agent_id: 'agent-a', ttl_ms: 60000 },
     });
+    const f2Corrupt = ((await http('/v1/flow/locks')).json?.locks || []).find((l) => l.resource === 'tgg-world:f2-corrupt');
     check('F2: a corrupt lock file is recovered without crashing the store',
-      corruptAcquire.status === 200, { status: corruptAcquire.status, error: corruptAcquire.json?.error });
+      corruptAcquire.status === 200 && f2Corrupt?.locked_by === 'agent-a',
+      { status: corruptAcquire.status, error: corruptAcquire.json?.error, stored: f2Corrupt ? { locked_by: f2Corrupt.locked_by } : null });
 
     /* ---- F3: corrupt journal quarantine ---- */
     const journalDir = join(flowRoot, 'journal');
@@ -206,12 +217,14 @@ process.stdout.write('RESULT ' + JSON.stringify({ status: response.status, json:
     const liveExpires = Date.parse(acquireLive.json?.lock?.expires_at || '');
     while (Number.isFinite(liveExpires) && Date.now() < liveExpires + 250) await sleep(50);
     const agentA = await http('/v1/flow/agents/agent-a');
+    const liveExpired = Number.isFinite(liveExpires) && Date.now() >= liveExpires;
     const stealLive = await http('/v1/flow/locks/acquire', {
       method: 'POST', payload: { resource: 'tgg-world:f4-live', agent_id: 'agent-b', ttl_ms: 60000 },
     });
     check('F4: an online holder keeps its expired lock',
-      acquireLive.status === 200 && agentA.json?.agent?.status === 'online' && stealLive.status === 409,
+      acquireLive.status === 200 && liveExpired && agentA.json?.agent?.status === 'online' && stealLive.status === 409,
       {
+        expired: liveExpired,
         holderStatus: agentA.json?.agent?.status ?? null,
         challengerStatus: stealLive.status,
         challengerError: stealLive.json?.error ?? null,
