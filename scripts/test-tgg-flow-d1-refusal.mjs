@@ -19,6 +19,7 @@ let server;
 let mutexProvider;
 let mutexState = { status: 'free', holder: null, fence_token: null, expires_at: null };
 let mutexSequence = 0;
+let mutexStatusUnavailable = false;
 
 function assert(condition, message) {
   if (!condition) throw new Error('FAIL: ' + message);
@@ -55,7 +56,10 @@ async function main() {
       res.writeHead(status, { 'content-type': 'application/json' });
       res.end(JSON.stringify(value));
     };
-    if (req.method === 'GET' && req.url === '/v1/mutex/status') return send(200, mutexState);
+    if (req.method === 'GET' && req.url === '/v1/mutex/status') {
+      if (mutexStatusUnavailable) return send(503, { ok: false, error: 'status_unavailable' });
+      return send(200, mutexState);
+    }
     if (req.method === 'POST' && (req.url === '/v1/mutex/acquire' || req.url === '/v1/mutex/release')) {
       const chunks = [];
       for await (const chunk of req) chunks.push(chunk);
@@ -116,6 +120,21 @@ async function main() {
     ttl_ms: 60000,
   });
   assert(joint.status === 200 && joint.data.ok === true, 'joint acquisition obtains L1 then L2');
+  mutexStatusUnavailable = true;
+  const unverifiableRelease = await request('POST', '/v1/flow/coordination/release-joint-lock', {
+    resource: 'tgg-world:joint-provider-contract',
+    agent_id: 'joint-contract-agent',
+    fence_token: joint.data.locks.tgg_flow_project_lock.fence_token,
+    l1_fence_token: joint.data.locks.external_mutex.fence_token,
+  });
+  mutexStatusUnavailable = false;
+  assert(unverifiableRelease.status === 409 && unverifiableRelease.data.error === 'l1_status_unverifiable',
+    'joint release fails closed when L1 status cannot be verified');
+  const locksAfterUnverifiable = await request('GET', '/v1/flow/locks');
+  assert((locksAfterUnverifiable.data.locks || []).some(lock =>
+    lock.resource === 'tgg-world:joint-provider-contract' && lock.locked_by === 'joint-contract-agent'),
+    'unverifiable L1 status leaves the L2 lock untouched');
+
   const badJointRelease = await request('POST', '/v1/flow/coordination/release-joint-lock', {
     resource: 'tgg-world:joint-provider-contract',
     agent_id: 'joint-contract-agent',
