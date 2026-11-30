@@ -44,6 +44,16 @@ await build({
 // The career transfer panel is a second, tiny entry: it only needs storage, so it
 // still works if the renderer fails to start.
 await build({
+  entryPoints: [resolve(here, 'src/player-career.js')],
+  bundle: true,
+  minify: true,
+  format: 'esm',
+  target: 'es2020',
+  outfile: resolve(out, 'player-career.js'),
+  legalComments: 'none',
+});
+
+await build({
   entryPoints: [resolve(here, 'src/career-panel.js')],
   bundle: true,
   minify: true,
@@ -70,7 +80,7 @@ const withApiBase = apiBase
 // path can overwrite that key with a corrupt payload.
 const withPwa = withApiBase
   .replace('</head>', '    <link rel="manifest" href="./manifest.webmanifest" />\n  </head>')
-  .replace('    <script type="module" src="./game.js"></script>', '    <script type="module" src="./career.js"></script>\n    <script type="module" src="./game.js"></script>')
+  .replace('    <script type="module" src="./game.js"></script>', '    <script type="module" src="./player-career.js"></script>\n    <script type="module" src="./career.js"></script>\n    <script type="module" src="./game.js"></script>')
   .replace(
     '</body>',
     [
