@@ -281,3 +281,6 @@ exercised in this pass.
 3. Add per-project asset access policies and signed URLs.
 4. Split storage behind a formal backend interface and add a second backend only
    when there is hardware to test it on.
+5. Bridge this hosting plane to TGG Source, TGG Projects and TGG Higgsfield.
+   The audit, identity contract, security findings and ordered milestones are in
+   [ECOSYSTEM-BRIDGE.md](ECOSYSTEM-BRIDGE.md). No bridge code is written yet.
