@@ -82,3 +82,5 @@ GitHub Actions provisions an ephemeral PostgreSQL 16 service, applies the migrat
 ## Production boundary
 
 Shared PostgreSQL mode is implemented and CI-tested, but **high availability is not certified**. A shared database is necessary, not sufficient. Production promotion still requires TLS, authenticated service identity and token rotation, database backup/restore drills, outage/rollback testing, monitoring, a deployed multi-host test, and failover certification. The service intentionally continues to report `high_availability: false`.
+
+The same Compose topology now also starts a TGG FLOW container with a persistent `/data/tgg-flow` volume. TGG FLOW is configured with `TGG_COORDINATION_URL=http://tgg-coordination:10070` and the same internal bearer token, so its L1 lock path uses the TGG-owned provider. Both services stay on the private `tgg_backend` network; TGG FLOW is reachable to peer containers as `http://tgg-flow:10060`. The CI build job builds both service images, while the integration workflow tests the two-process PostgreSQL backend and the FLOW-to-provider protocol.
