@@ -19,7 +19,12 @@ const checks = [
   ['Source/TggWorld/TggWorld.Build.cs', ['class TggWorld : ModuleRules', '"MultiplayerFramework"', '"EnhancedInput"']],
   ['Source/TggWorld/Private/TggWorld.cpp', ['IMPLEMENT_PRIMARY_GAME_MODULE', 'TggWorld']],
   ['Source/MultiplayerFramework/Private/MultiplayerFramework.cpp', ['IMPLEMENT_MODULE', 'MultiplayerFramework']],
-  ['Config/DefaultEngine.ini', ['PackageName=tgg.world', 'MinSDKVersion=29', 'TargetSDKVersion=34', 'bSupportsVulkan=True', 'bBuildForES31=True']],
+  ['Config/DefaultEngine.ini', ['GlobalDefaultGameMode=/Script/TggWorld.TggWorldGameMode', 'PackageName=tgg.world', 'MinSDKVersion=29', 'TargetSDKVersion=34', 'bSupportsVulkan=True', 'bBuildForES31=True']],
+  ['Source/TggWorld/Public/TggWorldPlayerCharacter.h', ['ATggWorldPlayerCharacter', 'FollowCamera', 'SetupPlayerInputComponent']],
+  ['Source/TggWorld/Private/TggWorldPlayerCharacter.cpp', ['CameraBoom', 'MoveForward', 'MoveRight', 'BlockoutBody']],
+  ['Source/TggWorld/Private/TggWorldBlockout.cpp', ['Ground_HarborRow', 'Landmark_TGG_HQ', 'Landmark_Studio808', 'Landmark_TheVault']],
+  ['Source/TggWorld/Private/TggWorldGameMode.cpp', ['DefaultPawnClass', 'SpawnActor<ATggWorldBlockout>', 'SpawnActor<APlayerStart>']],
+  ['Config/DefaultInput.ini', ['AxisName="MoveForward"', 'AxisName="MoveRight"', 'AxisName="Turn"']]
 ];
 for (const [file, needles] of checks) {
   try {
