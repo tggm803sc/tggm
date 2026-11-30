@@ -92,3 +92,4 @@ defect register.
 | 2026-11-29 | `b9d834a` | Collinear pavement merged (236 m shared, length no longer double-counted); Studio 808 forecourt link (1 walkable component); 12 tests. |
 | 2026-11-29 | `db09929` | Venue walkers routed through `findPath` with frontage fallback (4/4 on graph); forecourt moved to the near kerb so it no longer crosses Studio Row (road edges 150 → 148); 15 tests. |
 | 2026-11-30 | `399aab8` | Pedestrian crowd routed through `graphBeatRoute()` with the authored loop as fallback (14/14 on graph, `'authored'` without a graph); collinear road guard cut after measuring the graph identical with and without it; 17 tests. |
+| 2026-11-30 | `42ced5d` | Full pedestrian cycle certified over three 300 s runs (10/10 beats, 0.00 s Walk-state stalls, 1.46–7.52 laps, monotonic distance); dead fallback object and split route identity removed. |
