@@ -135,6 +135,10 @@ async function main() {
   });
   ct(fenceLock.ok === true, 'T4: Lock acquired for fence test');
 
+  // Every release path must prove possession of the current fence token.
+  const tokenlessRelease = await store.releaseLock('tgg-world:f18-fence-lock', 'fence-agent');
+  ct(tokenlessRelease.ok === false && tokenlessRelease.error === 'fence_token_required', 'T4: Tokenless release rejected');
+
   // Try release with wrong fence token
   const wrongRelease = await store.releaseLock('tgg-world:f18-fence-lock', 'fence-agent', 'wrong-fence-token');
   ct(wrongRelease.ok === false && wrongRelease.error === 'fence_token_mismatch', 'T4: Wrong fence token rejected');
