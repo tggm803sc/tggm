@@ -4,18 +4,6 @@ import crypto from 'node:crypto';
 import { TransactionJournal, readJsonFile } from './transaction-journal.mjs';
 
 const ROOT = path.resolve(process.env.TGG_FLOW_ROOT || '/data/tgg-flow');
-const WORKFLOWS = path.join(ROOT, 'workflows');
-const EXECUTIONS = path.join(ROOT, 'executions');
-const TASKS = path.join(ROOT, 'tasks');
-const AGENTS = path.join(ROOT, 'agents');
-const EVENTS = path.join(ROOT, 'events');
-const DEFINITIONS = path.join(ROOT, 'definitions');
-const LOCKS = path.join(ROOT, 'locks');
-const IDEMPOTENCY = path.join(ROOT, 'idempotency');
-const DLQ = path.join(ROOT, 'dlq');
-const PERMISSIONS = path.join(ROOT, 'permissions');
-const LEASES = path.join(ROOT, 'leases');
-const JOURNAL = path.join(ROOT, 'journal');
 
 async function durableWrite(file, value) {
   await fs.mkdir(path.dirname(file), { recursive: true });
@@ -67,6 +55,19 @@ function newId(prefix) {
 class FlowStore {
   constructor({ root } = {}) {
     this.root = root || ROOT;
+    this.paths = {};
+    this.paths.workflows = path.join(this.root, 'workflows');
+    this.paths.executions = path.join(this.root, 'executions');
+    this.paths.tasks = path.join(this.root, 'tasks');
+    this.paths.agents = path.join(this.root, 'agents');
+    this.paths.events = path.join(this.root, 'events');
+    this.paths.definitions = path.join(this.root, 'definitions');
+    this.paths.locks = path.join(this.root, 'locks');
+    this.paths.idempotency = path.join(this.root, 'idempotency');
+    this.paths.dlq = path.join(this.root, 'dlq');
+    this.paths.permissions = path.join(this.root, 'permissions');
+    this.paths.leases = path.join(this.root, 'leases');
+    this.paths.journal = path.join(this.root, 'journal');
     this.journal = new TransactionJournal({ root: this.root });
     this._initPromise = null;
     this._taskMutationQueues = new Map();
@@ -80,18 +81,18 @@ class FlowStore {
       this._initPromise = (async () => {
         await this.journal.init();
         await this.journal.recover();
-        await fs.mkdir(WORKFLOWS, { recursive: true });
-        await fs.mkdir(EXECUTIONS, { recursive: true });
-        await fs.mkdir(TASKS, { recursive: true });
-        await fs.mkdir(AGENTS, { recursive: true });
-        await fs.mkdir(EVENTS, { recursive: true });
-        await fs.mkdir(DEFINITIONS, { recursive: true });
-        await fs.mkdir(LOCKS, { recursive: true });
-        await fs.mkdir(IDEMPOTENCY, { recursive: true });
-        await fs.mkdir(DLQ, { recursive: true });
-        await fs.mkdir(PERMISSIONS, { recursive: true });
-        await fs.mkdir(LEASES, { recursive: true });
-        await fs.mkdir(JOURNAL, { recursive: true });
+        await fs.mkdir(this.paths.workflows, { recursive: true });
+        await fs.mkdir(this.paths.executions, { recursive: true });
+        await fs.mkdir(this.paths.tasks, { recursive: true });
+        await fs.mkdir(this.paths.agents, { recursive: true });
+        await fs.mkdir(this.paths.events, { recursive: true });
+        await fs.mkdir(this.paths.definitions, { recursive: true });
+        await fs.mkdir(this.paths.locks, { recursive: true });
+        await fs.mkdir(this.paths.idempotency, { recursive: true });
+        await fs.mkdir(this.paths.dlq, { recursive: true });
+        await fs.mkdir(this.paths.permissions, { recursive: true });
+        await fs.mkdir(this.paths.leases, { recursive: true });
+        await fs.mkdir(this.paths.journal, { recursive: true });
       })().catch((error) => {
         this._initPromise = null;
         throw error;
@@ -119,21 +120,21 @@ class FlowStore {
       updated_at: new Date().toISOString(),
       status: input.status || 'active',
     };
-    await durableWrite(path.join(DEFINITIONS, id + '.json'), def);
+    await durableWrite(path.join(this.paths.definitions, id + '.json'), def);
     return def;
   }
 
   async getDefinition(id) {
     id = cleanId(id, 'definition_id');
-    return readJson(path.join(DEFINITIONS, id + '.json'));
+    return readJson(path.join(this.paths.definitions, id + '.json'));
   }
 
   async listDefinitions() {
     await this.init();
-    const files = (await fs.readdir(DEFINITIONS)).filter((x) => x.endsWith('.json')).sort().reverse();
+    const files = (await fs.readdir(this.paths.definitions)).filter((x) => x.endsWith('.json')).sort().reverse();
     const out = [];
     for (const file of files) {
-      const def = await readJson(path.join(DEFINITIONS, file));
+      const def = await readJson(path.join(this.paths.definitions, file));
       if (def) out.push(def);
     }
     return out;
@@ -144,14 +145,14 @@ class FlowStore {
     const def = await this.getDefinition(id);
     if (!def) throw new Error('definition_not_found');
     const next = { ...def, ...input, id, updated_at: new Date().toISOString() };
-    await durableWrite(path.join(DEFINITIONS, id + '.json'), next);
+    await durableWrite(path.join(this.paths.definitions, id + '.json'), next);
     return next;
   }
 
   async deleteDefinition(id) {
     await this.init();
     id = cleanId(id, 'definition_id');
-    const file = path.join(DEFINITIONS, id + '.json');
+    const file = path.join(this.paths.definitions, id + '.json');
     try {
       await fs.rm(file);
       return { ok: true };
@@ -185,23 +186,23 @@ class FlowStore {
       metadata: input.metadata || {},
       checkpoint: input.checkpoint || null,
     };
-    await durableWrite(path.join(EXECUTIONS, id + '.json'), exec);
+    await durableWrite(path.join(this.paths.executions, id + '.json'), exec);
     return exec;
   }
 
   async getExecution(id) {
     id = cleanId(id, 'execution_id');
-    return readJson(path.join(EXECUTIONS, id + '.json'));
+    return readJson(path.join(this.paths.executions, id + '.json'));
   }
 
   async listExecutions({ status = null, definition_id = null, project_id = null, limit = 100 } = {}) {
     await this.init();
     const max = Math.max(1, Math.min(500, Number(limit) || 100));
-    const files = (await fs.readdir(EXECUTIONS)).filter((x) => x.endsWith('.json')).sort().reverse();
+    const files = (await fs.readdir(this.paths.executions)).filter((x) => x.endsWith('.json')).sort().reverse();
     const out = [];
     for (const file of files) {
       if (out.length >= max) break;
-      const exec = await readJson(path.join(EXECUTIONS, file));
+      const exec = await readJson(path.join(this.paths.executions, file));
       if (!exec) continue;
       if (status && exec.status !== status) continue;
       if (definition_id && exec.definition_id !== definition_id) continue;
@@ -219,7 +220,7 @@ class FlowStore {
     if (input.status === 'completed' || input.status === 'failed' || input.status === 'cancelled') {
       if (!exec.completed_at) next.completed_at = new Date().toISOString();
     }
-    await durableWrite(path.join(EXECUTIONS, id + '.json'), next);
+    await durableWrite(path.join(this.paths.executions, id + '.json'), next);
     return next;
   }
 
@@ -305,7 +306,7 @@ class FlowStore {
       project_id: input.project_id || null,
       metadata: input.metadata || {},
     };
-    await durableWrite(path.join(TASKS, id + '.json'), task);
+    await durableWrite(path.join(this.paths.tasks, id + '.json'), task);
 
     // F7: Record idempotency after the task file exists. If another
     // process won the same key, remove this losing duplicate and return
@@ -323,7 +324,7 @@ class FlowStore {
           result: { task_id: id, task_name: input.task_name },
         });
       } catch (error) {
-        try { await fs.rm(path.join(TASKS, id + '.json')); } catch {}
+        try { await fs.rm(path.join(this.paths.tasks, id + '.json')); } catch {}
         throw error;
       }
       if (!idem.created) {
@@ -341,7 +342,7 @@ class FlowStore {
           throw new Error('idempotency_task_missing');
         }
         if (existingId !== id) {
-          try { await fs.rm(path.join(TASKS, id + '.json')); } catch {}
+          try { await fs.rm(path.join(this.paths.tasks, id + '.json')); } catch {}
         }
         return { ...existing, _idem_duplicate: true };
       }
@@ -349,7 +350,7 @@ class FlowStore {
 
     // F1: Journal the task creation.
     const txn = this.journal.begin();
-    this.journal.write(txn, path.join(TASKS, id + '.json'), task);
+    this.journal.write(txn, path.join(this.paths.tasks, id + '.json'), task);
     try { await this.journal.commit(txn); } catch {}
 
     return task;
@@ -357,17 +358,17 @@ class FlowStore {
 
   async getTask(id) {
     id = cleanId(id, 'task_id');
-    return readJson(path.join(TASKS, id + '.json'));
+    return readJson(path.join(this.paths.tasks, id + '.json'));
   }
 
   async listTasks({ execution_id = null, status = null, assigned_agent = null, limit = 100 } = {}) {
     await this.init();
     const max = Math.max(1, Math.min(500, Number(limit) || 100));
-    const files = (await fs.readdir(TASKS)).filter((x) => x.endsWith('.json')).sort().reverse();
+    const files = (await fs.readdir(this.paths.tasks)).filter((x) => x.endsWith('.json')).sort().reverse();
     const out = [];
     for (const file of files) {
       if (out.length >= max) break;
-      const task = await readJson(path.join(TASKS, file));
+      const task = await readJson(path.join(this.paths.tasks, file));
       if (!task) continue;
       if (execution_id && task.execution_id !== execution_id) continue;
       if (status && task.status !== status) continue;
@@ -419,11 +420,11 @@ class FlowStore {
       if (!task.completed_at) next.completed_at = new Date().toISOString();
     }
     if (input.status === 'running') next.attempts = (task.attempts || 0) + 1;
-    await durableWrite(path.join(TASKS, id + '.json'), next);
+    await durableWrite(path.join(this.paths.tasks, id + '.json'), next);
 
     // F1: Journal the task update.
     const txn = this.journal.begin();
-    this.journal.write(txn, path.join(TASKS, id + '.json'), next);
+    this.journal.write(txn, path.join(this.paths.tasks, id + '.json'), next);
     try { await this.journal.commit(txn); } catch {}
 
     return next;
@@ -471,7 +472,7 @@ class FlowStore {
       project_id: input.project_id || null,
       metadata: input.metadata || {},
     };
-    await durableWrite(path.join(AGENTS, id + '.json'), agent);
+    await durableWrite(path.join(this.paths.agents, id + '.json'), agent);
     return agent;
   }
 
@@ -496,15 +497,15 @@ class FlowStore {
 
   async getAgent(id) {
     id = cleanId(id, 'agent_id');
-    return readJson(path.join(AGENTS, id + '.json'));
+    return readJson(path.join(this.paths.agents, id + '.json'));
   }
 
   async listAgents({ status = null, agent_type = null } = {}) {
     await this.init();
-    const files = (await fs.readdir(AGENTS)).filter((x) => x.endsWith('.json')).sort();
+    const files = (await fs.readdir(this.paths.agents)).filter((x) => x.endsWith('.json')).sort();
     const out = [];
     for (const file of files) {
-      const agent = await readJson(path.join(AGENTS, file));
+      const agent = await readJson(path.join(this.paths.agents, file));
       if (!agent) continue;
       if (status && agent.status !== status) continue;
       if (agent_type && agent.agent_type !== agent_type) continue;
@@ -518,7 +519,7 @@ class FlowStore {
     const agent = await this.getAgent(id);
     if (!agent) throw new Error('agent_not_found');
     const next = { ...agent, ...input, id, updated_at: new Date().toISOString() };
-    await durableWrite(path.join(AGENTS, id + '.json'), next);
+    await durableWrite(path.join(this.paths.agents, id + '.json'), next);
     return next;
   }
 
@@ -555,18 +556,18 @@ class FlowStore {
       payload: input.payload || {},
       created_at: new Date().toISOString(),
     };
-    await durableWrite(path.join(EVENTS, id + '.json'), event);
+    await durableWrite(path.join(this.paths.events, id + '.json'), event);
     return event;
   }
 
   async listEvents({ execution_id = null, task_id = null, agent_id = null, type = null, limit = 100 } = {}) {
     await this.init();
     const max = Math.max(1, Math.min(500, Number(limit) || 100));
-    const files = (await fs.readdir(EVENTS)).filter((x) => x.endsWith('.json')).sort().reverse();
+    const files = (await fs.readdir(this.paths.events)).filter((x) => x.endsWith('.json')).sort().reverse();
     const out = [];
     for (const file of files) {
       if (out.length >= max) break;
-      const event = await readJson(path.join(EVENTS, file));
+      const event = await readJson(path.join(this.paths.events, file));
       if (!event) continue;
       if (execution_id && event.execution_id !== execution_id) continue;
       if (task_id && event.task_id !== task_id) continue;
@@ -598,7 +599,7 @@ class FlowStore {
     const lockId = cleanId(input.lock_id || newId('tgg-flow-lock'), 'lock_id');
     const ttlMs = Math.max(1000, Number(input.ttl_ms || 300000));
     const now = Date.now();
-    const lockFile = path.join(LOCKS, resource + '.json');
+    const lockFile = path.join(this.paths.locks, resource + '.json');
     const fenceToken = input.fence_token || newId('fence');
 
     // F8: Permission gate — agent must have 'manage' on the lock resource.
@@ -799,7 +800,7 @@ class FlowStore {
   async getLock(resource) {
     await this.init();
     resource = cleanId(resource, 'lock_resource');
-    const lockFile = path.join(LOCKS, resource + '.json');
+    const lockFile = path.join(this.paths.locks, resource + '.json');
     let stat;
     try {
       stat = await fs.stat(lockFile);
@@ -833,12 +834,12 @@ class FlowStore {
       return { ok: false, error: 'fence_token_mismatch', lock };
     }
     try {
-      await fs.rm(path.join(LOCKS, resource + '.json'));
+      await fs.rm(path.join(this.paths.locks, resource + '.json'));
     } catch {}
     // F1: Journal the lock release.
     const txn = this.journal.begin();
-    this.journal.write(txn, path.join(LOCKS, resource + '.json'), null);
-    this.journal.delete(txn, path.join(LOCKS, resource + '.json'));
+    this.journal.write(txn, path.join(this.paths.locks, resource + '.json'), null);
+    this.journal.delete(txn, path.join(this.paths.locks, resource + '.json'));
     try { await this.journal.commit(txn); } catch {
       // Journal commit failed — log but don't fail the release.
     }
@@ -857,10 +858,10 @@ class FlowStore {
   async listLocks({ project_id = null, agent_id = null } = {}) {
     await this.init();
     const now = Date.now();
-    const files = (await fs.readdir(LOCKS)).filter((x) => x.endsWith('.json')).sort();
+    const files = (await fs.readdir(this.paths.locks)).filter((x) => x.endsWith('.json')).sort();
     const out = [];
     for (const file of files) {
-      const lock = await readJson(path.join(LOCKS, file));
+      const lock = await readJson(path.join(this.paths.locks, file));
       if (!lock) continue; // empty/corrupt file — skip (F2/F3: don't crash)
       if (lock.expires_at && new Date(lock.expires_at).getTime() <= now) {
         // F4: Mark expired but don't delete — a live holder may still be working.
@@ -923,11 +924,11 @@ class FlowStore {
   async checkIdempotencyKey(key) {
     await this.init();
     key = cleanId(key, 'idempotency_key');
-    const record = await readJson(path.join(IDEMPOTENCY, key + '.json'));
+    const record = await readJson(path.join(this.paths.idempotency, key + '.json'));
     if (!record) return { seen: false };
     const ttlMs = Number(record.ttl_ms || 86400000); // default 24h
     if (new Date(record.created_at).getTime() + ttlMs <= Date.now()) {
-      try { await fs.rm(path.join(IDEMPOTENCY, key + '.json')); } catch {}
+      try { await fs.rm(path.join(this.paths.idempotency, key + '.json')); } catch {}
       return { seen: false };
     }
     return { seen: true, record };
@@ -938,7 +939,7 @@ class FlowStore {
     const key = cleanId(input.key, 'idempotency_key');
     const ttlMs = Math.max(60000, Number(input.ttl_ms || 86400000));
     const now = Date.now();
-    const idemFile = path.join(IDEMPOTENCY, key + '.json');
+    const idemFile = path.join(this.paths.idempotency, key + '.json');
 
     /*
      * Atomic idempotency key recording using O_CREAT | O_EXCL.
@@ -987,14 +988,14 @@ class FlowStore {
   async completeIdempotencyKey(key, result, status) {
     await this.init();
     key = cleanId(key, 'idempotency_key');
-    const record = await readJson(path.join(IDEMPOTENCY, key + '.json'));
+    const record = await readJson(path.join(this.paths.idempotency, key + '.json'));
     if (!record) return null;
     const next = { ...record, result, status, updated_at: new Date().toISOString() };
-    await durableWrite(path.join(IDEMPOTENCY, key + '.json'), next);
+    await durableWrite(path.join(this.paths.idempotency, key + '.json'), next);
 
     // F1: Journal the idempotency key completion.
     const txn = this.journal.begin();
-    this.journal.write(txn, path.join(IDEMPOTENCY, key + '.json'), next);
+    this.journal.write(txn, path.join(this.paths.idempotency, key + '.json'), next);
     try { await this.journal.commit(txn); } catch {}
 
     return next;
@@ -1008,7 +1009,7 @@ class FlowStore {
     const resource = cleanId(input.resource, 'lease_resource');
     const ttlMs = Math.max(5000, Number(input.ttl_ms || 300000));
     const now = Date.now();
-    const leaseFile = path.join(LEASES, resource + '.json');
+    const leaseFile = path.join(this.paths.leases, resource + '.json');
     const fenceToken = input.fence_token || newId('fence');
 
     // F8: Permission gate — agent must have 'manage' on the lease resource.
@@ -1189,7 +1190,7 @@ class FlowStore {
   async getLease(resource) {
     await this.init();
     resource = cleanId(resource, 'lease_resource');
-    const leaseFile = path.join(LEASES, resource + '.json');
+    const leaseFile = path.join(this.paths.leases, resource + '.json');
     let stat;
     try {
       stat = await fs.stat(leaseFile);
@@ -1210,10 +1211,10 @@ class FlowStore {
   async listLeases({ include_expired = true } = {}) {
     await this.init();
     const now = Date.now();
-    const files = (await fs.readdir(LEASES)).filter((x) => x.endsWith('.json')).sort();
+    const files = (await fs.readdir(this.paths.leases)).filter((x) => x.endsWith('.json')).sort();
     const out = [];
     for (const file of files) {
-      const lease = await readJson(path.join(LEASES, file));
+      const lease = await readJson(path.join(this.paths.leases, file));
       if (!lease) continue; // F2/F3: skip empty/corrupt files
       const isExpired = lease.expires_at && new Date(lease.expires_at).getTime() <= now;
       if (isExpired && !include_expired) continue;
@@ -1235,10 +1236,10 @@ class FlowStore {
     if (fenceToken && lease.fence_token && fenceToken !== lease.fence_token) {
       return { ok: false, error: 'fence_token_mismatch', lease };
     }
-    try { await fs.rm(path.join(LEASES, resource + '.json')); } catch {}
+    try { await fs.rm(path.join(this.paths.leases, resource + '.json')); } catch {}
     // F1: Journal the lease release.
     const txn = this.journal.begin();
-    this.journal.delete(txn, path.join(LEASES, resource + '.json'));
+    this.journal.delete(txn, path.join(this.paths.leases, resource + '.json'));
     try { await this.journal.commit(txn); } catch {}
     await this.recordEvent({
       type: 'agent-lease-released',
@@ -1255,10 +1256,10 @@ class FlowStore {
   async listExpiredLeases() {
     await this.init();
     const now = Date.now();
-    const files = (await fs.readdir(LEASES)).filter((x) => x.endsWith('.json')).sort();
+    const files = (await fs.readdir(this.paths.leases)).filter((x) => x.endsWith('.json')).sort();
     const expired = [];
     for (const file of files) {
-      const lease = await readJson(path.join(LEASES, file));
+      const lease = await readJson(path.join(this.paths.leases, file));
       if (!lease) continue;
       if (lease.expires_at && new Date(lease.expires_at).getTime() <= now) {
         expired.push(lease);
@@ -1291,11 +1292,11 @@ class FlowStore {
       resolved_at: null,
       resolution_note: null,
     };
-    await durableWrite(path.join(DLQ, id + '.json'), item);
+    await durableWrite(path.join(this.paths.dlq, id + '.json'), item);
 
-    // F1: Journal the DLQ enqueue.
+    // F1: Journal the this.paths.dlq enqueue.
     const txn = this.journal.begin();
-    this.journal.write(txn, path.join(DLQ, id + '.json'), item);
+    this.journal.write(txn, path.join(this.paths.dlq, id + '.json'), item);
     try { await this.journal.commit(txn); } catch {}
 
     await this.recordEvent({
@@ -1315,11 +1316,11 @@ class FlowStore {
   async listDLQ({ status = null, project_id = null, agent_id = null, limit = 100 } = {}) {
     await this.init();
     const max = Math.max(1, Math.min(500, Number(limit) || 100));
-    const files = (await fs.readdir(DLQ)).filter((x) => x.endsWith('.json')).sort().reverse();
+    const files = (await fs.readdir(this.paths.dlq)).filter((x) => x.endsWith('.json')).sort().reverse();
     const out = [];
     for (const file of files) {
       if (out.length >= max) break;
-      const item = await readJson(path.join(DLQ, file));
+      const item = await readJson(path.join(this.paths.dlq, file));
       if (!item) continue;
       if (status && item.status !== status) continue;
       if (project_id && item.project_id !== project_id) continue;
@@ -1331,15 +1332,15 @@ class FlowStore {
 
   async replayDLQItem(dlqId) {
     await this.init();
-    const item = await readJson(path.join(DLQ, dlqId + '.json'));
+    const item = await readJson(path.join(this.paths.dlq, dlqId + '.json'));
     if (!item) throw new Error('dlq_item_not_found');
     if (item.status !== 'queued') throw new Error('dlq_item_not_queued');
     const next = { ...item, status: 'replayed', replayed_at: new Date().toISOString() };
-    await durableWrite(path.join(DLQ, dlqId + '.json'), next);
+    await durableWrite(path.join(this.paths.dlq, dlqId + '.json'), next);
 
-    // F1: Journal the DLQ replay.
+    // F1: Journal the this.paths.dlq replay.
     const txn = this.journal.begin();
-    this.journal.write(txn, path.join(DLQ, dlqId + '.json'), next);
+    this.journal.write(txn, path.join(this.paths.dlq, dlqId + '.json'), next);
     try { await this.journal.commit(txn); } catch {}
 
     await this.recordEvent({
@@ -1357,14 +1358,14 @@ class FlowStore {
 
   async resolveDLQItem(dlqId, note) {
     await this.init();
-    const item = await readJson(path.join(DLQ, dlqId + '.json'));
+    const item = await readJson(path.join(this.paths.dlq, dlqId + '.json'));
     if (!item) throw new Error('dlq_item_not_found');
     const next = { ...item, status: 'resolved', resolved_at: new Date().toISOString(), resolution_note: note || null };
-    await durableWrite(path.join(DLQ, dlqId + '.json'), next);
+    await durableWrite(path.join(this.paths.dlq, dlqId + '.json'), next);
 
-    // F1: Journal the DLQ resolve.
+    // F1: Journal the this.paths.dlq resolve.
     const txn = this.journal.begin();
-    this.journal.write(txn, path.join(DLQ, dlqId + '.json'), next);
+    this.journal.write(txn, path.join(this.paths.dlq, dlqId + '.json'), next);
     try { await this.journal.commit(txn); } catch {}
 
     return next;
@@ -1395,11 +1396,11 @@ class FlowStore {
       project_id: input.project_id || null,
       condition: input.condition || null,
     };
-    await durableWrite(path.join(PERMISSIONS, id + '.json'), perm);
+    await durableWrite(path.join(this.paths.permissions, id + '.json'), perm);
 
     // F1: Journal the permission grant.
     const txn = this.journal.begin();
-    this.journal.write(txn, path.join(PERMISSIONS, id + '.json'), perm);
+    this.journal.write(txn, path.join(this.paths.permissions, id + '.json'), perm);
     try { await this.journal.commit(txn); } catch {}
 
     return perm;
@@ -1414,7 +1415,7 @@ class FlowStore {
         return { ok: false, error: 'permission_denied', reason: perm.reason };
       }
     }
-    const file = path.join(PERMISSIONS, permId + '.json');
+    const file = path.join(this.paths.permissions, permId + '.json');
     try {
       await fs.rm(file);
 
@@ -1434,11 +1435,11 @@ class FlowStore {
     const agent = await this.getAgent(agentId);
     if (!agent) return { allowed: false, reason: 'agent_not_found' };
     const now = new Date();
-    const files = (await fs.readdir(PERMISSIONS)).filter((x) => x.endsWith('.json')).sort();
+    const files = (await fs.readdir(this.paths.permissions)).filter((x) => x.endsWith('.json')).sort();
     let explicitAllow = false;
     let explicitDeny = false;
     for (const file of files) {
-      const perm = await readJson(path.join(PERMISSIONS, file));
+      const perm = await readJson(path.join(this.paths.permissions, file));
       if (!perm) continue;
       if (perm.agent_id !== agentId) continue;
       if (perm.resource !== resource) continue;
@@ -1456,10 +1457,10 @@ class FlowStore {
 
   async listPermissions({ agent_id = null, resource = null } = {}) {
     await this.init();
-    const files = (await fs.readdir(PERMISSIONS)).filter((x) => x.endsWith('.json')).sort();
+    const files = (await fs.readdir(this.paths.permissions)).filter((x) => x.endsWith('.json')).sort();
     const out = [];
     for (const file of files) {
-      const perm = await readJson(path.join(PERMISSIONS, file));
+      const perm = await readJson(path.join(this.paths.permissions, file));
       if (!perm) continue;
       if (agent_id && perm.agent_id !== agent_id) continue;
       if (resource && perm.resource !== resource) continue;
