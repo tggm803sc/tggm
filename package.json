@@ -47,6 +47,8 @@
     "check:tgg-flow-openapi": "node scripts/validate-tgg-flow-openapi.mjs",
     "tgg:coordination": "node tgg-coordination/server.mjs",
     "check:tgg-coordination": "node --check tgg-coordination/lease-store.mjs && node --check tgg-coordination/server.mjs && node --check tgg-coordination/client.mjs && node scripts/test-tgg-coordination-provider.mjs && node scripts/test-tgg-flow-coordination-e2e.mjs && node scripts/test-tgg-coordination-postgres-schema.mjs && node --check tgg-coordination/postgres-store.mjs && node --check tgg-coordination/migrate.mjs && node scripts/test-tgg-coordination-postgres-e2e.mjs && bash -n deployment/postgres-init/10-tgg-coordination-role.sh",
-    "check:tgg-providers": "node --check tgg-providers/directory.mjs && node scripts/test-tgg-provider-directory.mjs"
+    "check:tgg-providers": "node --check tgg-providers/directory.mjs && node scripts/test-tgg-provider-directory.mjs && npm run check:tgg-local-secrets",
+    "tgg:secrets:bootstrap": "node scripts/bootstrap-tgg-local-secrets.mjs",
+    "check:tgg-local-secrets": "node --check scripts/bootstrap-tgg-local-secrets.mjs && node --check scripts/test-tgg-local-secrets.mjs && node scripts/test-tgg-local-secrets.mjs"
   }
 }
