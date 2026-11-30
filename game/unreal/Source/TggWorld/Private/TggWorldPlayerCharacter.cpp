@@ -43,9 +43,20 @@ ATggWorldPlayerCharacter::ATggWorldPlayerCharacter()
     if (SphereMesh.Succeeded()) BlockoutHead->SetStaticMesh(SphereMesh.Object);
 }
 
-void ATggWorldPlayerCharacter::BeginPlay()
+void ATggWorldPlayerCharacter::PossessedBy(AController* NewController)
 {
-    Super::BeginPlay();
+    Super::PossessedBy(NewController);
+    LoadLocalPlayerProfile();
+}
+
+void ATggWorldPlayerCharacter::OnRep_Controller()
+{
+    Super::OnRep_Controller();
+    LoadLocalPlayerProfile();
+}
+
+void ATggWorldPlayerCharacter::LoadLocalPlayerProfile()
+{
     if (!IsLocallyControlled()) return;
 
     UTggPlayerProfileSaveGame* Save = Cast<UTggPlayerProfileSaveGame>(
