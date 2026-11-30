@@ -73,13 +73,16 @@ export function initPlayerCareerSetup(doc = document, storage = window.localStor
   }
   const note = doc.getElementById('playerCareerStatus');
   const preview = doc.getElementById('playerCareerPreview');
+  const identity = doc.getElementById('playerIdentity');
   const readForm = () => Object.fromEntries(fields.map((key) => [key, form.elements.namedItem(key)?.value ?? '']));
   const updatePreview = () => {
     const checked = validatePlayerCareer(readForm());
-    if (!preview) return;
-    preview.textContent = checked.ok
-      ? `${checked.profile.displayName} · ${labels.career[checked.profile.career]} · ${labels.background[checked.profile.background]} · ${labels.avatarStyle[checked.profile.avatarStyle]}`
-      : 'Enter a name and choose your career path';
+    if (preview) {
+      preview.textContent = checked.ok
+        ? `${checked.profile.displayName} · ${labels.career[checked.profile.career]} · ${labels.background[checked.profile.background]} · ${labels.avatarStyle[checked.profile.avatarStyle]}`
+        : 'Enter a name and choose your career path';
+    }
+    if (identity && checked.ok) identity.textContent = `${checked.profile.displayName} · ${labels.career[checked.profile.career]}`;
   };
   form.addEventListener('input', updatePreview);
   form.addEventListener('change', updatePreview);
