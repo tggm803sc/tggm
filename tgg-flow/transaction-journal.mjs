@@ -22,6 +22,7 @@ import crypto from 'node:crypto';
 
 const JOURNAL_DIR_NAME = 'journal';
 const ARCHIVE_DIR_NAME = 'journal-archive';
+const QUARANTINE_DIR_NAME = 'journal-quarantine';
 
 function newTxnId() {
   return 'txn-' + Date.now() + '-' + crypto.randomBytes(5).toString('hex');
@@ -39,11 +40,24 @@ function durableWriteFile(file, value) {
   });
 }
 
-function readJsonFile(file) {
+/*
+ * Read a JSON file and return a discriminated result:
+ * { status: 'missing' } — file does not exist
+ * { status: 'valid', data: <parsed> } — valid JSON
+ * { status: 'corrupt', error: <message> } — file exists but is unparseable
+ */
+async function readJsonFile(file) {
+  let data;
   try {
-    return fs.readFile(file, 'utf8').then((data) => JSON.parse(data));
-  } catch {
-    return null;
+    data = await fs.readFile(file, 'utf8');
+  } catch (error) {
+    if (String(error?.code) === 'ENOENT') return { status: 'missing' };
+    return { status: 'corrupt', error: String(error?.message || error) };
+  }
+  try {
+    return { status: 'valid', data: JSON.parse(data) };
+  } catch (error) {
+    return { status: 'corrupt', error: String(error?.message || error) };
   }
 }
 
@@ -55,11 +69,13 @@ class TransactionJournal {
     this.root = root || '/data/tgg-flow';
     this.journalDir = journalDir || path.join(this.root, JOURNAL_DIR_NAME);
     this.archiveDir = path.join(this.root, ARCHIVE_DIR_NAME);
+    this.quarantineDir = path.join(this.root, QUARANTINE_DIR_NAME);
   }
 
   async init() {
     await fs.mkdir(this.journalDir, { recursive: true });
     await fs.mkdir(this.archiveDir, { recursive: true });
+    await fs.mkdir(this.quarantineDir, { recursive: true });
   }
 
   /*
@@ -161,9 +177,21 @@ class TransactionJournal {
 
     const files = (await fs.readdir(this.journalDir)).filter((x) => x.endsWith('.json')).sort();
     for (const file of files) {
-      const txn = await readJsonFile(path.join(this.journalDir, file));
-      if (!txn) continue;
+      const result = await readJsonFile(path.join(this.journalDir, file));
+      if (result.status === 'missing') continue;
 
+      // Corrupt journal file: quarantine it instead of silently skipping.
+      if (result.status === 'corrupt') {
+        report.errors.push({ txn: file, error: 'corrupt_journal_file: ' + result.error });
+        try {
+          await fs.rename(path.join(this.journalDir, file), path.join(this.quarantineDir, file));
+        } catch (moveError) {
+          report.errors.push({ txn: file, error: 'quarantine_failed: ' + String(moveError?.message || moveError) });
+        }
+        continue;
+      }
+
+      const txn = result.data;
       report.recovered++;
 
       if (txn.status === 'committed') {
@@ -251,8 +279,8 @@ class TransactionJournal {
     const out = [];
     for (const file of files) {
       if (out.length >= max) break;
-      const txn = await readJsonFile(path.join(this.archiveDir, file));
-      if (txn) out.push(txn);
+      const result = await readJsonFile(path.join(this.archiveDir, file));
+      if (result.status === 'valid') out.push(result.data);
     }
     return out;
   }

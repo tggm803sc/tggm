@@ -95,6 +95,15 @@ async function main() {
   }
   log('TGG FLOW healthy on port ' + FLOW_PORT);
 
+  /* Register agents needed for F8 permission-gated lock/lease tests. */
+  await req('/v1/flow/agents', { method: 'POST', body: { id: 'kilo-agent-1', name: 'Kilo Code', agent_type: 'kilo', capabilities: ['coding', 'review'], project_id: 'tgg-world' } });
+  await req('/v1/flow/agents', { method: 'POST', body: { id: 'freebuff-agent-1', name: 'FreeBuff', agent_type: 'freebuff', capabilities: ['build', 'compile'], project_id: 'tgg-world' } });
+  // Grant manage permission on lock/lease resources to both agents (F8: permission gate)
+  await req('/v1/flow/permissions/grant', { method: 'POST', body: { agent_id: 'kilo-agent-1', resource: 'tgg-world:world-1', action: 'manage', effect: 'allow', project_id: 'tgg-world' } });
+  await req('/v1/flow/permissions/grant', { method: 'POST', body: { agent_id: 'freebuff-agent-1', resource: 'tgg-world:world-1', action: 'manage', effect: 'allow', project_id: 'tgg-world' } });
+  await req('/v1/flow/permissions/grant', { method: 'POST', body: { agent_id: 'kilo-agent-1', resource: 'tgg-world:world-1:build', action: 'manage', effect: 'allow', project_id: 'tgg-world' } });
+  await req('/v1/flow/permissions/grant', { method: 'POST', body: { agent_id: 'freebuff-agent-1', resource: 'tgg-world:world-1:build', action: 'manage', effect: 'allow', project_id: 'tgg-world' } });
+
   /* ========================================================================
    * 1. PROJECT LOCKS
    * ======================================================================== */

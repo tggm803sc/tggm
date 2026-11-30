@@ -222,6 +222,8 @@ async function handle(req, res) {
       if (!input.execution_id) return send(res, 400, { ok: false, error: 'execution_id_required' });
       if (!input.task_name) return send(res, 400, { ok: false, error: 'task_name_required' });
       const task = await store.createTask(input);
+      // F8: Permission denial from createTask.
+      if (task.ok === false) return send(res, 403, task);
       await store.recordEvent({
         type: 'task-created',
         execution_id: input.execution_id,
@@ -245,6 +247,8 @@ async function handle(req, res) {
       if (input.status === 400) return send(res, 400, input);
       try {
         const task = await store.updateTask(decodeURIComponent(taskItem[1]), input);
+        // F8: Permission denial from updateTask.
+        if (task.ok === false) return send(res, 403, task);
         await store.recordEvent({
           type: 'task-updated',
           execution_id: task.execution_id,
@@ -391,7 +395,7 @@ async function handle(req, res) {
       const input = await body(req);
       if (input.status === 400) return send(res, 400, input);
       if (!input.resource) return send(res, 400, { ok: false, error: 'lock_resource_required' });
-      const result = await store.releaseLock(input.resource, input.agent_id || null);
+      const result = await store.releaseLock(input.resource, input.agent_id || null, input.fence_token || null);
       return send(res, result.ok ? 200 : 409, result);
     }
 
@@ -478,12 +482,13 @@ async function handle(req, res) {
       const input = await body(req);
       if (input.status === 400) return send(res, 400, input);
       if (!input.resource) return send(res, 400, { ok: false, error: 'lease_resource_required' });
-      const result = await store.releaseLease(input.resource, input.agent_id || null);
+      const result = await store.releaseLease(input.resource, input.agent_id || null, input.fence_token || null);
       return send(res, result.ok ? 200 : 409, result);
     }
 
     if (req.method === 'GET' && url.pathname === '/v1/flow/leases') {
-      const leases = await store.listExpiredLeases(); // placeholder - list all is not yet exposed
+      const includeExpired = url.searchParams.get('include_expired') !== 'false';
+      const leases = await store.listLeases({ include_expired: includeExpired });
       return send(res, 200, { ok: true, leases });
     }
 
@@ -587,7 +592,7 @@ async function handle(req, res) {
         coordination: {
           locks_held: (locks || []).length,
           locks_expired: expiredLocks.length,
-          dlq_pending: (dlq || []).filter((i) => i.status === 'pending').length,
+          dlq_pending: (dlq || []).filter((i) => i.status === 'queued').length,
           agents_registered: (agents || []).length,
           journal_archived: journal.length,
         },

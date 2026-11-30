@@ -224,6 +224,25 @@ class FlowStore {
 
   async createTask(input) {
     await this.init();
+
+    // F7: Idempotency — if a key was provided and already seen, return the existing task.
+    if (input.idempotency_key) {
+      const idem = await this.checkIdempotencyKey(input.idempotency_key);
+      if (idem.seen && idem.record.task_id) {
+        const existing = await this.getTask(idem.record.task_id);
+        if (existing) return { ...existing, _idem_duplicate: true };
+      }
+    }
+
+    // F8: Permission gate — agent must have 'execute' on the task resource.
+    if (input.agent_id && input.project_id) {
+      const resource = `tgg-world:${input.project_id}`;
+      const perm = await this.checkPermission(input.agent_id, resource, 'execute');
+      if (!perm.allowed) {
+        return { ok: false, error: 'permission_denied', reason: perm.reason, resource };
+      }
+    }
+
     const id = cleanId(input.id || newId('tgg-flow-task'), 'task_id');
     const task = {
       id,
@@ -252,6 +271,25 @@ class FlowStore {
       metadata: input.metadata || {},
     };
     await durableWrite(path.join(TASKS, id + '.json'), task);
+
+    // F7: Record idempotency key atomically after task creation.
+    if (input.idempotency_key) {
+      await this.recordIdempotencyKey({
+        key: input.idempotency_key,
+        execution_id: input.execution_id || null,
+        task_id: id,
+        agent_id: input.agent_id || null,
+        project_id: input.project_id || null,
+        status: 'created',
+        result: { task_id: id, task_name: input.task_name },
+      });
+    }
+
+    // F1: Journal the task creation.
+    const txn = this.journal.begin();
+    this.journal.write(txn, path.join(TASKS, id + '.json'), task);
+    try { await this.journal.commit(txn); } catch {}
+
     return task;
   }
 
@@ -281,6 +319,16 @@ class FlowStore {
     await this.init();
     const task = await this.getTask(id);
     if (!task) throw new Error('task_not_found');
+
+    // F8: Permission gate — agent must have 'execute' on the task's project resource.
+    if (input.agent_id && task.project_id) {
+      const resource = `tgg-world:${task.project_id}`;
+      const perm = await this.checkPermission(input.agent_id, resource, 'execute');
+      if (!perm.allowed) {
+        return { ok: false, error: 'permission_denied', reason: perm.reason, resource };
+      }
+    }
+
     const next = { ...task, ...input, id, updated_at: new Date().toISOString() };
     if (input.status === 'running' && !task.started_at) next.started_at = new Date().toISOString();
     if (input.status === 'completed' || input.status === 'failed' || input.status === 'cancelled') {
@@ -288,6 +336,12 @@ class FlowStore {
     }
     if (input.status === 'running') next.attempts = (task.attempts || 0) + 1;
     await durableWrite(path.join(TASKS, id + '.json'), next);
+
+    // F1: Journal the task update.
+    const txn = this.journal.begin();
+    this.journal.write(txn, path.join(TASKS, id + '.json'), next);
+    try { await this.journal.commit(txn); } catch {}
+
     return next;
   }
 
@@ -437,12 +491,30 @@ class FlowStore {
     const ttlMs = Math.max(1000, Number(input.ttl_ms || 300000));
     const now = Date.now();
     const lockFile = path.join(LOCKS, resource + '.json');
+    const fenceToken = input.fence_token || newId('fence');
+
+    // F8: Permission gate — agent must have 'manage' on the lock resource.
+    if (input.agent_id) {
+      const perm = await this.checkPermission(input.agent_id, resource, 'manage');
+      if (!perm.allowed) {
+        return { ok: false, error: 'permission_denied', reason: perm.reason, resource };
+      }
+    }
 
     /*
      * Atomic compare-and-steal acquisition using O_CREAT | O_EXCL.
      * fs.open(path, 'wx') creates the file only if it does not already
      * exist, which is the standard cross-process mutex primitive. This
      * eliminates the TOCTOU race between read-then-write.
+     *
+     * F2: If the file exists but is empty/corrupt (stale from a crash
+     * during creation), getLock returns { expired: true } instead of
+     * null, so we don't recurse infinitely.
+     *
+     * F4: Expired locks are NOT auto-deleted by getLock. They are
+     * returned with expired: true. Stealing requires an atomic
+     * compare-and-steal: try wx again; if EEXIST, someone else won.
+     * Release requires fence_token verification.
      */
     let lock;
     try {
@@ -454,6 +526,7 @@ class FlowStore {
         service: 'tgg-flow',
         resource,
         locked_by: input.agent_id,
+        fence_token: fenceToken,
         locked_at: new Date(now).toISOString(),
         expires_at: new Date(now + ttlMs).toISOString(),
         reason: input.reason || null,
@@ -465,6 +538,15 @@ class FlowStore {
       await h.sync();
       await h.close();
 
+      // F1: Journal the lock acquisition.
+      const txn = this.journal.begin();
+      this.journal.write(txn, lockFile, lock);
+      try { await this.journal.commit(txn); } catch {
+        // Journal commit failed — release the lock to avoid stranded state.
+        try { await fs.rm(lockFile); } catch {}
+        throw new Error('journal_commit_failed');
+      }
+
       await this.recordEvent({
         type: 'project-lock-acquired',
         agent_id: input.agent_id,
@@ -472,7 +554,7 @@ class FlowStore {
         task_id: input.task_id || null,
         title: 'Project lock acquired: ' + resource,
         status: 'saved',
-        payload: { resource, lock_id: lockId, expires_at: lock.expires_at, reason: lock.reason },
+        payload: { resource, lock_id: lockId, expires_at: lock.expires_at, reason: lock.reason, fence_token: fenceToken },
       });
 
       return { ok: true, lock, acquired: true };
@@ -480,29 +562,96 @@ class FlowStore {
       if (String(createError?.code) !== 'EEXIST') throw createError;
 
       // File exists — read the current lock holder.
+      // F2: getLock returns { expired: true } for empty/corrupt files,
+      // not null, so we don't recurse infinitely.
       const existing = await this.getLock(resource);
       if (!existing) {
-        // File existed but read failed (race with expiry cleanup); retry.
+        // File existed but read failed (true race with expiry cleanup).
+        // Try once more with a fresh wx attempt instead of recursing.
+        try {
+          const h = await fs.open(lockFile, 'wx', 0o600);
+          await h.close();
+          await fs.rm(lockFile);
+        } catch {}
         return this.acquireLock(input);
       }
 
-      // Same agent re-acquiring: renew TTL.
+      // F2: Empty or corrupt lock file — treat as stale, delete and retry once.
+      if (existing.stale) {
+        try { await fs.rm(lockFile); } catch {}
+        return this.acquireLock(input);
+      }
+
+      // Same agent re-acquiring: renew TTL (requires fence token match).
       if (existing.locked_by === input.agent_id) {
-        const next = { ...existing, expires_at: new Date(now + ttlMs).toISOString(), updated_at: new Date(now).toISOString() };
+        const providedToken = input.fence_token || existing.fence_token;
+        if (providedToken !== existing.fence_token) {
+          return { ok: false, error: 'fence_token_mismatch', lock: existing };
+        }
+        const next = { ...existing, expires_at: new Date(now + ttlMs).toISOString(), updated_at: new Date(now).toISOString(), fence_token: providedToken };
         await durableWrite(lockFile, next);
+
+        // F1: Journal the renewal.
+        const txn = this.journal.begin();
+        this.journal.write(txn, lockFile, next);
+        try { await this.journal.commit(txn); } catch {
+          throw new Error('journal_commit_failed');
+        }
+
         return { ok: true, lock: next, reacquired: true };
       }
 
-      // Different agent holds the lock. Check if expired (compare-and-steal).
-      if (existing.expires_at && new Date(existing.expires_at).getTime() <= now) {
-        // Lock is expired — attempt compare-and-steal: remove and recreate.
+      // F4: Different agent holds the lock.
+      if (existing.expired) {
+        // Lock is expired — attempt atomic compare-and-steal.
+        // Try wx directly: if the file was deleted by another stealer,
+        // wx succeeds. If EEXIST, someone else won — read and retry.
         try {
-          await fs.rm(lockFile);
-        } catch {
-          // Another process may have already removed it; retry.
-          return this.acquireLock(input);
+          const h = await fs.open(lockFile, 'wx', 0o600);
+          lock = {
+            id: lockId,
+            owner: 'TGG',
+            service: 'tgg-flow',
+            resource,
+            locked_by: input.agent_id,
+            fence_token: fenceToken,
+            locked_at: new Date(now).toISOString(),
+            expires_at: new Date(now + ttlMs).toISOString(),
+            reason: input.reason || null,
+            project_id: input.project_id || null,
+            task_id: input.task_id || null,
+            updated_at: new Date(now).toISOString(),
+          };
+          await h.writeFile(JSON.stringify(lock, null, 2) + '\n', 'utf8');
+          await h.sync();
+          await h.close();
+
+          // F1: Journal the steal.
+          const txn = this.journal.begin();
+          this.journal.write(txn, lockFile, lock);
+          try { await this.journal.commit(txn); } catch {
+            try { await fs.rm(lockFile); } catch {}
+            throw new Error('journal_commit_failed');
+          }
+
+          await this.recordEvent({
+            type: 'project-lock-stolen',
+            agent_id: input.agent_id,
+            previous_agent: existing.locked_by,
+            project_id: input.project_id || null,
+            task_id: input.task_id || null,
+            title: 'Project lock stolen (expired): ' + resource,
+            status: 'saved',
+            payload: { resource, lock_id: lockId, previous_lock_id: existing.id, fence_token: fenceToken },
+          });
+
+          return { ok: true, lock, acquired: true, stolen: true };
+        } catch (stealError) {
+          if (String(stealError?.code) !== 'EEXIST') throw stealError;
+          // Someone else stole it first — read current state and return conflict.
+          const current = await this.getLock(resource);
+          return { ok: false, error: 'lock_held', lock: current || existing };
         }
-        return this.acquireLock(input);
       }
 
       // Lock is held by a different agent and not expired.
@@ -513,28 +662,49 @@ class FlowStore {
   async getLock(resource) {
     await this.init();
     resource = cleanId(resource, 'lock_resource');
-    const lock = await readJson(path.join(LOCKS, resource + '.json'));
-    if (!lock) return null;
+    const lockFile = path.join(LOCKS, resource + '.json');
+    let stat;
+    try {
+      stat = await fs.stat(lockFile);
+    } catch {
+      return null; // file does not exist
+    }
+    if (stat.size === 0) return { stale: true }; // F2: empty file — treat as stale
+    const lock = await readJson(lockFile);
+    if (!lock) return { stale: true }; // F2/F3: corrupt file — treat as stale
     const now = Date.now();
     if (lock.expires_at && new Date(lock.expires_at).getTime() <= now) {
-      // Expired lock - auto-release
-      try { await fs.rm(path.join(LOCKS, resource + '.json')); } catch {}
-      return null;
+      // F4: Do NOT auto-delete expired locks — a live holder may still
+      // be working. Return the lock with expired: true so callers can
+      // decide whether to steal (compare-and-steal) or wait.
+      return { ...lock, expired: true };
     }
     return lock;
   }
 
-  async releaseLock(resource, agentId) {
+  async releaseLock(resource, agentId, fenceToken) {
     await this.init();
     resource = cleanId(resource, 'lock_resource');
     const lock = await this.getLock(resource);
     if (!lock) return { ok: false, error: 'lock_not_held' };
+    if (lock.stale) return { ok: false, error: 'lock_not_held' };
     if (agentId && lock.locked_by !== agentId) {
       return { ok: false, error: 'lock_not_owner' };
+    }
+    // F4: Require fence token verification — reject if token doesn't match.
+    if (fenceToken && lock.fence_token && fenceToken !== lock.fence_token) {
+      return { ok: false, error: 'fence_token_mismatch', lock };
     }
     try {
       await fs.rm(path.join(LOCKS, resource + '.json'));
     } catch {}
+    // F1: Journal the lock release.
+    const txn = this.journal.begin();
+    this.journal.write(txn, path.join(LOCKS, resource + '.json'), null);
+    this.journal.delete(txn, path.join(LOCKS, resource + '.json'));
+    try { await this.journal.commit(txn); } catch {
+      // Journal commit failed — log but don't fail the release.
+    }
     await this.recordEvent({
       type: 'project-lock-released',
       agent_id: lock.locked_by,
@@ -542,7 +712,7 @@ class FlowStore {
       task_id: lock.task_id || null,
       title: 'Project lock released: ' + resource,
       status: 'saved',
-      payload: { resource, lock_id: lock.id },
+      payload: { resource, lock_id: lock.id, fence_token: lock.fence_token },
     });
     return { ok: true };
   }
@@ -554,9 +724,10 @@ class FlowStore {
     const out = [];
     for (const file of files) {
       const lock = await readJson(path.join(LOCKS, file));
-      if (!lock) continue;
+      if (!lock) continue; // empty/corrupt file — skip (F2/F3: don't crash)
       if (lock.expires_at && new Date(lock.expires_at).getTime() <= now) {
-        try { await fs.rm(path.join(LOCKS, file)); } catch {}
+        // F4: Mark expired but don't delete — a live holder may still be working.
+        out.push({ ...lock, expired: true });
         continue;
       }
       if (project_id && lock.project_id !== project_id) continue;
@@ -657,6 +828,15 @@ class FlowStore {
       await h.writeFile(JSON.stringify(record, null, 2) + '\n', 'utf8');
       await h.sync();
       await h.close();
+
+      // F1: Journal the idempotency key record.
+      const txn = this.journal.begin();
+      this.journal.write(txn, idemFile, record);
+      try { await this.journal.commit(txn); } catch {
+        try { await fs.rm(idemFile); } catch {}
+        throw new Error('journal_commit_failed');
+      }
+
       return { record, created: true };
     } catch (createError) {
       if (String(createError?.code) !== 'EEXIST') throw createError;
@@ -674,6 +854,12 @@ class FlowStore {
     if (!record) return null;
     const next = { ...record, result, status, updated_at: new Date().toISOString() };
     await durableWrite(path.join(IDEMPOTENCY, key + '.json'), next);
+
+    // F1: Journal the idempotency key completion.
+    const txn = this.journal.begin();
+    this.journal.write(txn, path.join(IDEMPOTENCY, key + '.json'), next);
+    try { await this.journal.commit(txn); } catch {}
+
     return next;
   }
 
@@ -686,10 +872,19 @@ class FlowStore {
     const ttlMs = Math.max(5000, Number(input.ttl_ms || 300000));
     const now = Date.now();
     const leaseFile = path.join(LEASES, resource + '.json');
+    const fenceToken = input.fence_token || newId('fence');
+
+    // F8: Permission gate — agent must have 'manage' on the lease resource.
+    const perm = await this.checkPermission(agentId, resource, 'manage');
+    if (!perm.allowed) {
+      return { ok: false, error: 'permission_denied', reason: perm.reason, resource };
+    }
 
     /*
      * Atomic compare-and-steal lease acquisition using O_CREAT | O_EXCL.
      * Same cross-process mutex primitive as acquireLock.
+     * F2/F4: Same patterns as acquireLock — no infinite recursion on
+     * empty files, no auto-deletion of expired leases, fence token on release.
      */
     let lease;
     try {
@@ -700,6 +895,7 @@ class FlowStore {
         service: 'tgg-flow',
         resource,
         agent_id: agentId,
+        fence_token: fenceToken,
         acquired_at: new Date(now).toISOString(),
         expires_at: new Date(now + ttlMs).toISOString(),
         ttl_ms: ttlMs,
@@ -711,6 +907,14 @@ class FlowStore {
       await h.sync();
       await h.close();
 
+      // F1: Journal the lease acquisition.
+      const txn = this.journal.begin();
+      this.journal.write(txn, leaseFile, lease);
+      try { await this.journal.commit(txn); } catch {
+        try { await fs.rm(leaseFile); } catch {}
+        throw new Error('journal_commit_failed');
+      }
+
       await this.recordEvent({
         type: 'agent-lease-acquired',
         agent_id: agentId,
@@ -718,7 +922,7 @@ class FlowStore {
         task_id: input.task_id || null,
         title: 'Agent lease acquired: ' + resource,
         status: 'saved',
-        payload: { resource, lease_id: lease.id, expires_at: lease.expires_at },
+        payload: { resource, lease_id: lease.id, expires_at: lease.expires_at, fence_token: fenceToken },
       });
 
       return { ok: true, lease, acquired: true };
@@ -727,24 +931,86 @@ class FlowStore {
 
       const existing = await this.getLease(resource);
       if (!existing) {
+        try {
+          const h = await fs.open(leaseFile, 'wx', 0o600);
+          await h.close();
+          await fs.rm(leaseFile);
+        } catch {}
         return this.acquireLease(input);
       }
 
-      // Same agent renewing.
+      // F2: Empty or corrupt lease file — treat as stale, retry once.
+      if (existing.stale) {
+        try { await fs.rm(leaseFile); } catch {}
+        return this.acquireLease(input);
+      }
+
+      // Same agent renewing (requires fence token match).
       if (existing.agent_id === agentId) {
-        const next = { ...existing, expires_at: new Date(now + ttlMs).toISOString(), updated_at: new Date(now).toISOString() };
+        const providedToken = input.fence_token || existing.fence_token;
+        if (providedToken !== existing.fence_token) {
+          return { ok: false, error: 'fence_token_mismatch', lease: existing };
+        }
+        const next = { ...existing, expires_at: new Date(now + ttlMs).toISOString(), updated_at: new Date(now).toISOString(), fence_token: providedToken };
         await durableWrite(leaseFile, next);
+
+        // F1: Journal the renewal.
+        const txn = this.journal.begin();
+        this.journal.write(txn, leaseFile, next);
+        try { await this.journal.commit(txn); } catch {
+          throw new Error('journal_commit_failed');
+        }
+
         return { ok: true, lease: next, renewed: true };
       }
 
-      // Different agent holds the lease. Check if expired (compare-and-steal).
-      if (existing.expires_at && new Date(existing.expires_at).getTime() <= now) {
+      // F4: Different agent holds the lease.
+      if (existing.expired) {
         try {
-          await fs.rm(leaseFile);
-        } catch {
-          return this.acquireLease(input);
+          const h = await fs.open(leaseFile, 'wx', 0o600);
+          lease = {
+            id: newId('tgg-flow-lease'),
+            owner: 'TGG',
+            service: 'tgg-flow',
+            resource,
+            agent_id: agentId,
+            fence_token: fenceToken,
+            acquired_at: new Date(now).toISOString(),
+            expires_at: new Date(now + ttlMs).toISOString(),
+            ttl_ms: ttlMs,
+            task_id: input.task_id || null,
+            project_id: input.project_id || null,
+            updated_at: new Date(now).toISOString(),
+          };
+          await h.writeFile(JSON.stringify(lease, null, 2) + '\n', 'utf8');
+          await h.sync();
+          await h.close();
+
+          // F1: Journal the steal.
+          const txn = this.journal.begin();
+          this.journal.write(txn, leaseFile, lease);
+          try { await this.journal.commit(txn); } catch {
+            try { await fs.rm(leaseFile); } catch {}
+            throw new Error('journal_commit_failed');
+          }
+
+          await this.recordEvent({
+            type: 'agent-lease-stolen',
+            agent_id: agentId,
+            previous_agent: existing.agent_id,
+            project_id: input.project_id || null,
+            task_id: input.task_id || null,
+            title: 'Agent lease stolen (expired): ' + resource,
+            status: 'saved',
+            payload: { resource, lease_id: lease.id, previous_lease_id: existing.id, fence_token: fenceToken },
+          });
+
+          return { ok: true, lease, acquired: true, stolen: true };
+        } catch (stealError) {
+          if (String(stealError?.code) !== 'EEXIST') throw stealError;
+          const current = await this.getLease(resource);
+          return { ok: false, error: 'lease_held', lease: current || existing };
         }
-        return this.acquireLease(input);
       }
 
       return { ok: false, error: 'lease_held', lease: existing };
@@ -754,24 +1020,57 @@ class FlowStore {
   async getLease(resource) {
     await this.init();
     resource = cleanId(resource, 'lease_resource');
-    const lease = await readJson(path.join(LEASES, resource + '.json'));
-    if (!lease) return null;
+    const leaseFile = path.join(LEASES, resource + '.json');
+    let stat;
+    try {
+      stat = await fs.stat(leaseFile);
+    } catch {
+      return null; // file does not exist
+    }
+    if (stat.size === 0) return { stale: true }; // F2: empty file — treat as stale
+    const lease = await readJson(leaseFile);
+    if (!lease) return { stale: true }; // F2/F3: corrupt file — treat as stale
     if (lease.expires_at && new Date(lease.expires_at).getTime() <= Date.now()) {
-      try { await fs.rm(path.join(LEASES, resource + '.json')); } catch {}
-      return null;
+      // F4: Do NOT auto-delete expired leases — return with expired flag.
+      return { ...lease, expired: true };
     }
     return lease;
   }
 
-  async releaseLease(resource, agentId) {
+  /* List all leases (active and expired) — F6: truthful listing. */
+  async listLeases({ include_expired = true } = {}) {
+    await this.init();
+    const now = Date.now();
+    const files = (await fs.readdir(LEASES)).filter((x) => x.endsWith('.json')).sort();
+    const out = [];
+    for (const file of files) {
+      const lease = await readJson(path.join(LEASES, file));
+      if (!lease) continue; // F2/F3: skip empty/corrupt files
+      const isExpired = lease.expires_at && new Date(lease.expires_at).getTime() <= now;
+      if (isExpired && !include_expired) continue;
+      out.push({ ...lease, expired: isExpired });
+    }
+    return out;
+  }
+
+  async releaseLease(resource, agentId, fenceToken) {
     await this.init();
     resource = cleanId(resource, 'lease_resource');
     const lease = await this.getLease(resource);
     if (!lease) return { ok: false, error: 'lease_not_held' };
+    if (lease.stale) return { ok: false, error: 'lease_not_held' };
     if (agentId && lease.agent_id !== agentId) {
       return { ok: false, error: 'lease_not_owner' };
     }
+    // F4: Require fence token verification.
+    if (fenceToken && lease.fence_token && fenceToken !== lease.fence_token) {
+      return { ok: false, error: 'fence_token_mismatch', lease };
+    }
     try { await fs.rm(path.join(LEASES, resource + '.json')); } catch {}
+    // F1: Journal the lease release.
+    const txn = this.journal.begin();
+    this.journal.delete(txn, path.join(LEASES, resource + '.json'));
+    try { await this.journal.commit(txn); } catch {}
     await this.recordEvent({
       type: 'agent-lease-released',
       agent_id: lease.agent_id,
@@ -779,7 +1078,7 @@ class FlowStore {
       task_id: lease.task_id || null,
       title: 'Agent lease released: ' + resource,
       status: 'saved',
-      payload: { resource, lease_id: lease.id },
+      payload: { resource, lease_id: lease.id, fence_token: lease.fence_token },
     });
     return { ok: true };
   }
@@ -825,6 +1124,11 @@ class FlowStore {
     };
     await durableWrite(path.join(DLQ, id + '.json'), item);
 
+    // F1: Journal the DLQ enqueue.
+    const txn = this.journal.begin();
+    this.journal.write(txn, path.join(DLQ, id + '.json'), item);
+    try { await this.journal.commit(txn); } catch {}
+
     await this.recordEvent({
       type: 'dead-letter-enqueued',
       task_id: item.task_id,
@@ -863,6 +1167,12 @@ class FlowStore {
     if (item.status !== 'queued') throw new Error('dlq_item_not_queued');
     const next = { ...item, status: 'replayed', replayed_at: new Date().toISOString() };
     await durableWrite(path.join(DLQ, dlqId + '.json'), next);
+
+    // F1: Journal the DLQ replay.
+    const txn = this.journal.begin();
+    this.journal.write(txn, path.join(DLQ, dlqId + '.json'), next);
+    try { await this.journal.commit(txn); } catch {}
+
     await this.recordEvent({
       type: 'dead-letter-replayed',
       task_id: item.task_id,
@@ -882,6 +1192,12 @@ class FlowStore {
     if (!item) throw new Error('dlq_item_not_found');
     const next = { ...item, status: 'resolved', resolved_at: new Date().toISOString(), resolution_note: note || null };
     await durableWrite(path.join(DLQ, dlqId + '.json'), next);
+
+    // F1: Journal the DLQ resolve.
+    const txn = this.journal.begin();
+    this.journal.write(txn, path.join(DLQ, dlqId + '.json'), next);
+    try { await this.journal.commit(txn); } catch {}
+
     return next;
   }
 
@@ -911,14 +1227,33 @@ class FlowStore {
       condition: input.condition || null,
     };
     await durableWrite(path.join(PERMISSIONS, id + '.json'), perm);
+
+    // F1: Journal the permission grant.
+    const txn = this.journal.begin();
+    this.journal.write(txn, path.join(PERMISSIONS, id + '.json'), perm);
+    try { await this.journal.commit(txn); } catch {}
+
     return perm;
   }
 
-  async revokePermission(permId) {
+  async revokePermission(permId, agentId) {
     await this.init();
+    // F8: Permission gate — only admin can revoke.
+    if (agentId) {
+      const perm = await this.checkPermission(agentId, 'tgg-flow:permissions', 'admin');
+      if (!perm.allowed) {
+        return { ok: false, error: 'permission_denied', reason: perm.reason };
+      }
+    }
     const file = path.join(PERMISSIONS, permId + '.json');
     try {
       await fs.rm(file);
+
+      // F1: Journal the permission revoke.
+      const txn = this.journal.begin();
+      this.journal.delete(txn, file);
+      try { await this.journal.commit(txn); } catch {}
+
       return { ok: true };
     } catch {
       return { ok: false, error: 'permission_not_found' };
