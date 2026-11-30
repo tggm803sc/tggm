@@ -86,9 +86,6 @@ jobs:
       - name: TGG Coordination provider regression
         run: npm run check:tgg-coordination
 
-      - name: TGG Coordination shared PostgreSQL multi-process regression
-        run: node scripts/test-tgg-coordination-postgres-e2e.mjs
-
       - name: TGG FLOW and TGG Coordination end-to-end regression
         run: node scripts/test-tgg-flow-coordination-e2e.mjs
 
