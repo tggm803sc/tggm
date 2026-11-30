@@ -40,6 +40,8 @@ jobs:
           node --check scripts/test-tgg-flow-phase49-f18.mjs
           node --check scripts/test-tgg-flow-d1-refusal.mjs
           node --check scripts/test-tgg-flow-phase4-hardening.mjs
+          node --check scripts/validate-tgg-flow-openapi.mjs
+          bash -n tgg-ci/run-canonical-check.sh
 
       - name: OpenAPI lock contract validation
         run: npm run check:tgg-flow-openapi
