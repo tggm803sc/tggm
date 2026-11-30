@@ -272,17 +272,31 @@ class FlowStore {
     };
     await durableWrite(path.join(TASKS, id + '.json'), task);
 
-    // F7: Record idempotency key atomically after task creation.
+    // F7: Record idempotency after the task file exists. If another
+    // process won the same key, remove this losing duplicate and return
+    // the already-persisted winner instead of leaking a second task.
     if (input.idempotency_key) {
-      await this.recordIdempotencyKey({
-        key: input.idempotency_key,
-        execution_id: input.execution_id || null,
-        task_id: id,
-        agent_id: input.agent_id || null,
-        project_id: input.project_id || null,
-        status: 'created',
-        result: { task_id: id, task_name: input.task_name },
-      });
+      let idem;
+      try {
+        idem = await this.recordIdempotencyKey({
+          key: input.idempotency_key,
+          execution_id: input.execution_id || null,
+          task_id: id,
+          agent_id: input.agent_id || null,
+          project_id: input.project_id || null,
+          status: 'created',
+          result: { task_id: id, task_name: input.task_name },
+        });
+      } catch (error) {
+        try { await fs.rm(path.join(TASKS, id + '.json')); } catch {}
+        throw error;
+      }
+      if (!idem.created) {
+        try { await fs.rm(path.join(TASKS, id + '.json')); } catch {}
+        const existing = idem.record?.task_id ? await this.getTask(idem.record.task_id) : null;
+        if (!existing) throw new Error('idempotency_task_missing');
+        return { ...existing, _idem_duplicate: true };
+      }
     }
 
     // F1: Journal the task creation.
@@ -329,7 +343,9 @@ class FlowStore {
       }
     }
 
-    const next = { ...task, ...input, id, updated_at: new Date().toISOString() };
+    const persistedInput = { ...input };
+    delete persistedInput.agent_id;
+    const next = { ...task, ...persistedInput, id, updated_at: new Date().toISOString() };
     if (input.status === 'running' && !task.started_at) next.started_at = new Date().toISOString();
     if (input.status === 'completed' || input.status === 'failed' || input.status === 'cancelled') {
       if (!task.completed_at) next.completed_at = new Date().toISOString();
@@ -351,7 +367,14 @@ class FlowStore {
     if (!task) throw new Error('task_not_found');
     if (task.status !== 'pending') throw new Error('task_not_pending');
     if (task.assigned_agent && task.assigned_agent !== agentId) throw new Error('task_assigned_elsewhere');
-    return this.updateTask(id, { status: 'running', assigned_agent: agentId, claimed_at: new Date().toISOString() });
+    // F8: A claim is an execution mutation. Carry the acting agent into
+    // updateTask so its permission gate cannot be bypassed by this wrapper.
+    return this.updateTask(id, {
+      status: 'running',
+      assigned_agent: agentId,
+      agent_id: agentId,
+      claimed_at: new Date().toISOString(),
+    });
   }
 
   /* ---- Agent Registry ---- */
