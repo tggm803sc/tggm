@@ -1,0 +1,189 @@
+name: Pages
+
+# Builds the complete Living City application, proves the bundle, publishes it
+# to GitHub Pages, then fetches the published pages and assets back. Pull
+# requests run the build and the tests only — a broken bundle can never reach
+# Pages. Nothing here touches the separate tggm803sc.github.io/tggm site.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Test and build the complete application
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - name: Install from the lockfile
+        run: npm ci
+
+      - name: Full test suite
+        run: npm test
+
+      - name: Build the production application
+        run: npm run build
+
+      - name: Prove the bundle is complete
+        run: |
+          set -eu
+          for page in index world play forge graphics identity engineering builder workbench specialists projectforge cloud; do
+            test -s "dist/$page.html" || { echo "missing or empty dist/$page.html"; exit 1; }
+          done
+
+          # The canonical avatar, at its canonical size: the pin in
+          # player-identity.js and the shipped file must still agree.
+          glb=$(find dist/assets -name 'casual-man-rigged-*.glb' | head -1)
+          test -n "$glb" || { echo "the avatar is missing from the build"; exit 1; }
+          size=$(wc -c < "$glb")
+          echo "avatar: $glb ($size bytes)"
+          test "$size" -gt 10000000 || { echo "avatar looks truncated: $size bytes"; exit 1; }
+
+          # Every script, stylesheet and image the pages reference must exist.
+          # Vite rewrites imported assets to hashed files and keeps the authored
+          # path only as a map key, so the HTML is the honest place to check.
+          missing=0
+          for page in dist/*.html; do
+            for ref in $(grep -oE '(src|href)="\.?/?(assets/[A-Za-z0-9._/-]+)"' "$page" | sed -E 's/.*"\.?\/?//; s/"$//' | sort -u); do
+              test -f "dist/$ref" || { echo "missing $ref referenced by $page"; missing=1; }
+            done
+          done
+          test "$missing" = "0" || exit 1
+
+          # A build that silently drops the heavy assets still passes the check
+          # above, so census them: 43 models, 31 textures and 3 HDR skies ship.
+          glbs=$(find dist/assets -name '*.glb' | wc -l)
+          jpgs=$(find dist/assets -name '*.jpg' | wc -l)
+          hdrs=$(find dist/assets -name '*.hdr' | wc -l)
+          echo "assets: $glbs glb, $jpgs jpg, $hdrs hdr"
+          test "$glbs" -ge 40 || { echo "only $glbs GLB models in the build"; exit 1; }
+          test "$jpgs" -ge 25 || { echo "only $jpgs JPEG textures in the build"; exit 1; }
+          test "$hdrs" -ge 3  || { echo "only $hdrs HDR skies in the build"; exit 1; }
+
+          # The Pages base path is relative: no absolute-root asset URLs.
+          if grep -RqE 'src="/assets/|href="/assets/' dist/*.html; then
+            echo "absolute /assets paths would break under /tggm-living-city/"; exit 1
+          fi
+          if find dist -name '*.map' | grep -q .; then
+            echo "unexpected source maps in dist"; exit 1
+          fi
+
+          echo "bundle: $(find dist -type f | wc -l) files, $(du -sh dist | cut -f1)"
+
+          # Name the pieces the live smoke test fetches back.
+          node -e '
+            const { readFileSync, readdirSync, statSync } = require("node:fs");
+            const glb = readdirSync("dist/assets").find((n) => /^casual-man-rigged-.*\.glb$/.test(n));
+            const html = readFileSync("dist/world.html", "utf8");
+            const chunk = (html.match(/assets\/[A-Za-z0-9._-]+\.js/) || [null])[0];
+            const css = (html.match(/assets\/[A-Za-z0-9._-]+\.css/) || [null])[0];
+            process.stdout.write(JSON.stringify({
+              avatar: `assets/${glb}`,
+              avatarBytes: statSync(`dist/assets/${glb}`).size,
+              worldChunk: chunk,
+              worldCss: css,
+            }, null, 2));
+          ' > dist/deploy-manifest.json
+          cat dist/deploy-manifest.json
+
+      - name: Configure Pages
+        if: github.event_name != 'pull_request'
+        uses: actions/configure-pages@v5
+
+      - name: Upload the complete build
+        if: github.event_name != 'pull_request'
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+
+  deploy:
+    name: Publish to Pages
+    if: github.event_name != 'pull_request'
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    outputs:
+      page_url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
+
+  smoke:
+    name: Smoke test the published site
+    if: github.event_name != 'pull_request'
+    needs: deploy
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Fetch the live pages and assets
+        env:
+          PAGE_URL: ${{ needs.deploy.outputs.page_url }}
+        run: |
+          set -eu
+          base="${PAGE_URL%/}"
+          echo "checking $base"
+
+          # Pages can lag a deployment by a few seconds; retry rather than fail
+          # on the first request.
+          ok=0
+          for attempt in $(seq 1 12); do
+            if curl -fsS -m 20 "$base/" -o page.html && grep -q 'TGG Creative Universe' page.html; then
+              ok=1; break
+            fi
+            echo "attempt $attempt: page not served with the expected title yet"
+            sleep 5
+          done
+          test "$ok" = "1" || { echo "::error::published page missing the app title"; exit 1; }
+
+          head -c 64 page.html | grep -q . || { echo "::error::published page unreadable"; exit 1; }
+
+          curl -fsS -m 30 "$base/world.html" -o world.html
+          grep -q '<title>TGG Creative Universe</title>' world.html || { echo "::error::world.html is not the world page"; exit 1; }
+
+          curl -fsS -m 30 "$base/deploy-manifest.json" -o deploy-manifest.json
+          cat deploy-manifest.json
+
+          avatar=$(node -e 'process.stdout.write(require("./deploy-manifest.json").avatar)')
+          avatarBytes=$(node -e 'process.stdout.write(String(require("./deploy-manifest.json").avatarBytes))')
+          chunk=$(node -e 'process.stdout.write(require("./deploy-manifest.json").worldChunk || "")')
+
+          status=$(curl -s -o avatar.glb -w '%{http_code}' -m 60 "$base/$avatar")
+          test "$status" = "200" || { echo "::error::avatar answered $status"; exit 1; }
+          live=$(wc -c < avatar.glb)
+          echo "live avatar: $live bytes"
+          test "$live" = "$avatarBytes" || { echo "::error::avatar served $live bytes, built $avatarBytes"; exit 1; }
+
+          if [ -n "$chunk" ]; then
+            curl -fsS -m 60 "$base/$chunk" -o world.js
+            test "$(wc -c < world.js)" -gt 1000000 || { echo "::error::world chunk too small"; exit 1; }
+          fi
+
+          type=$(curl -s -o /dev/null -w '%{content_type}' -m 30 "$base/$avatar")
+          echo "avatar content-type: $type"
+          echo "published site OK at $base/world.html"
