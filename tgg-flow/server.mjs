@@ -1242,7 +1242,7 @@ async function handle(req, res) {
         });
 
         if (!jointLock.ok) {
-          // D1: No execution record created. Release idempotency key so retry can attempt again.
+          // D1: Refusal occurs before planning and before creating an idempotency record.
           return send(res, 409, {
             ok: false,
             error: 'joint_lock_failed',
