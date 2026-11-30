@@ -1,50 +1,74 @@
 import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
 import fs from 'node:fs/promises';
+import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { LeaseStore } from '../tgg-coordination/lease-store.mjs';
 
 const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'tgg-coordination-'));
 const file = path.join(dir, 'state.json');
+let child;
+let listener;
+async function freePort() {
+  listener = net.createServer();
+  await new Promise((resolve, reject) => listener.listen(0, '127.0.0.1', error => error ? reject(error) : resolve()));
+  const port = listener.address().port;
+  await new Promise(resolve => listener.close(resolve));
+  listener = null;
+  return port;
+}
 try {
   const store = new LeaseStore({ file });
   await store.init();
-
   const race = await Promise.all(Array.from({ length: 24 }, (_, i) => store.acquire({ resource: 'project:alpha', owner: 'worker-' + i, ttl_ms: 5000 })));
   assert.equal(race.filter(x => x.ok).length, 1, 'only one concurrent caller may acquire a resource');
   const winner = race.find(x => x.ok).lease;
   assert.equal((await store.status('project:alpha')).status, 'held');
-
-  const wrongOwner = await store.release({ resource: winner.resource, owner: 'intruder', lease_id: winner.lease_id, fencing_token: winner.fencing_token });
-  assert.equal(wrongOwner.error, 'lease_not_owned');
-  const wrongFence = await store.renew({ resource: winner.resource, owner: winner.owner, lease_id: winner.lease_id, fencing_token: winner.fencing_token + 1, ttl_ms: 5000 });
-  assert.equal(wrongFence.error, 'lease_not_owned_or_expired');
-
-  const renewed = await store.renew({ resource: winner.resource, owner: winner.owner, lease_id: winner.lease_id, fencing_token: winner.fencing_token, ttl_ms: 6000 });
-  assert.equal(renewed.ok, true);
-  const released = await store.release({ resource: winner.resource, owner: winner.owner, lease_id: winner.lease_id, fencing_token: winner.fencing_token });
-  assert.equal(released.ok, true);
+  assert.equal((await store.release({ resource: winner.resource, owner: 'intruder', lease_id: winner.lease_id, fencing_token: winner.fencing_token })).error, 'lease_not_owned');
+  assert.equal((await store.renew({ resource: winner.resource, owner: winner.owner, lease_id: winner.lease_id, fencing_token: winner.fencing_token + 1, ttl_ms: 5000 })).error, 'lease_not_owned_or_expired');
+  assert.equal((await store.renew({ resource: winner.resource, owner: winner.owner, lease_id: winner.lease_id, fencing_token: winner.fencing_token, ttl_ms: 6000 })).ok, true);
+  assert.equal((await store.release({ resource: winner.resource, owner: winner.owner, lease_id: winner.lease_id, fencing_token: winner.fencing_token })).ok, true);
   assert.equal((await store.release({ resource: winner.resource, owner: winner.owner, lease_id: winner.lease_id, fencing_token: winner.fencing_token })).already_released, true);
-
   const next = await store.acquire({ resource: 'project:alpha', owner: 'worker-next', ttl_ms: 5000 });
-  assert.equal(next.ok, true);
-  assert.equal(next.lease.fencing_token, winner.fencing_token + 1, 'fencing token must increase monotonically');
-  const stale = await store.release({ resource: 'project:alpha', owner: winner.owner, lease_id: winner.lease_id, fencing_token: winner.fencing_token });
-  assert.equal(stale.error, 'lease_not_owned');
-
+  assert.equal(next.lease.fencing_token, winner.fencing_token + 1);
+  assert.equal((await store.release({ resource: 'project:alpha', owner: winner.owner, lease_id: winner.lease_id, fencing_token: winner.fencing_token })).error, 'lease_not_owned');
   const restarted = new LeaseStore({ file });
   await restarted.init();
-  const third = await restarted.acquire({ resource: 'project:beta', owner: 'worker-restart', ttl_ms: 5000 });
-  assert.equal(third.ok, true, 'state must survive store restart');
   assert.equal((await restarted.status('project:alpha')).lease.owner, 'worker-next');
-
   const idem = await restarted.acquire({ resource: 'idem:resource', owner: 'idem-worker', ttl_ms: 5000, idempotency_key: 'request-1' });
-  const idemReplay = await restarted.acquire({ resource: 'idem:resource', owner: 'idem-worker', ttl_ms: 5000, idempotency_key: 'request-1' });
-  assert.deepEqual(idemReplay, idem);
-  const reused = await restarted.acquire({ resource: 'idem:resource', owner: 'other', ttl_ms: 5000, idempotency_key: 'request-1' });
-  assert.equal(reused.error, 'idempotency_key_reused');
+  assert.deepEqual(await restarted.acquire({ resource: 'idem:resource', owner: 'idem-worker', ttl_ms: 5000, idempotency_key: 'request-1' }), idem);
+  assert.equal((await restarted.acquire({ resource: 'idem:resource', owner: 'other', ttl_ms: 5000, idempotency_key: 'request-1' })).error, 'idempotency_key_reused');
 
-  console.log('TGG Coordination provider tests passed: concurrency, ownership, fencing, renew, release, persistence, idempotency.');
+  // Exercise the real HTTP provider from independent client requests.
+  const port = await freePort();
+  const secret = 'tgg-test-secret-' + 'x'.repeat(48);
+  child = spawn(process.execPath, ['tgg-coordination/server.mjs'], {
+    cwd: process.cwd(),
+    env: { ...process.env, TGG_COORDINATION_TOKEN: secret, TGG_COORDINATION_STATE: path.join(dir, 'http-state.json'), TGG_COORDINATION_HOST: '127.0.0.1', TGG_COORDINATION_PORT: String(port) },
+    stdio: 'ignore',
+  });
+  const base = 'http://127.0.0.1:' + port;
+  let ready = false;
+  for (let i = 0; i < 80; i++) {
+    if (child.exitCode !== null) throw new Error('provider_process_exited_early');
+    try {
+      const health = await fetch(base + '/health');
+      if (health.ok) { ready = true; break; }
+    } catch {}
+    await new Promise(resolve => setTimeout(resolve, 50));
+  }
+  assert.equal(ready, true, 'provider HTTP server must start');
+  assert.equal((await fetch(base + '/v1/leases')).status, 401, 'provider must reject unauthenticated requests');
+  const headers = { authorization: 'Bearer ' + secret, 'content-type': 'application/json' };
+  const httpRace = await Promise.all(Array.from({ length: 20 }, (_, i) => fetch(base + '/v1/leases/acquire', {
+    method: 'POST', headers, body: JSON.stringify({ resource: 'remote:shared', owner: 'remote-' + i, ttl_ms: 5000 }),
+  }).then(async response => ({ status: response.status, body: await response.json() }))));
+  assert.equal(httpRace.filter(x => x.body.ok).length, 1, 'HTTP clients must serialize through the authority');
+  assert.equal(httpRace.filter(x => x.status === 409).length, 19);
+  console.log('TGG Coordination provider passed: concurrent lease exclusion, authenticated HTTP, ownership, fencing, renew/release, persistence, idempotency.');
 } finally {
+  if (child && child.exitCode === null) { child.kill('SIGTERM'); await new Promise(resolve => child.once('exit', resolve)); }
+  if (listener) await new Promise(resolve => listener.close(resolve));
   await fs.rm(dir, { recursive: true, force: true });
 }
