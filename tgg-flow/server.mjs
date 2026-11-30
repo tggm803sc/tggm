@@ -887,9 +887,19 @@ async function handle(req, res) {
       const resource = cleanId(input.resource, 'lock_resource');
       const agentId = cleanId(input.agent_id, 'agent_id');
 
-      // Read current TGG FLOW lock state.
+      // Preflight both owners and fencing tokens before mutating either layer.
+      // A bad L1 token must not partially release L2 and strand the L1 lease.
       const lock = await store.getLock(resource);
       const l2Held = !!lock && lock.locked_by === agentId;
+      const l1StatusBeforeRelease = await freeBuffMutex.verify();
+      if (l2Held && (!input.fence_token || input.fence_token !== lock.fence_token)) {
+        return send(res, 409, { ok: false, error: 'l2_fencing_token_required_or_mismatch', protocol_step: 'preflight' });
+      }
+      if (l1StatusBeforeRelease.verified && l1StatusBeforeRelease.status === 'held' &&
+          l1StatusBeforeRelease.holder === agentId &&
+          (!input.l1_fence_token || input.l1_fence_token !== l1StatusBeforeRelease.fence_token)) {
+        return send(res, 409, { ok: false, error: 'l1_fencing_token_required_or_mismatch', protocol_step: 'preflight' });
+      }
 
       // Release TGG FLOW project lock (L2) first — reverse acquisition order.
       let l2Result = { status: 'not_held' };
@@ -904,7 +914,7 @@ async function handle(req, res) {
       // in reverse order is mandatory; a failed L2 release keeps L1 fenced.
       let l1Result = { status: 'blocked_by_l2_release_failure' };
       if (l2Result.status === 'released' || l2Result.status === 'not_held') {
-        const l1Status = await freeBuffMutex.verify();
+        const l1Status = l1StatusBeforeRelease;
         l1Result = { status: l1Status.verified ? l1Status.status : 'unverifiable' };
         if (l1Status.verified && l1Status.status === 'held' && l1Status.holder === agentId) {
           if (!input.l1_fence_token || input.l1_fence_token !== l1Status.fence_token) {
