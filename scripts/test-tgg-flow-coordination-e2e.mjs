@@ -14,12 +14,13 @@ async function freePort() {
   await new Promise(resolve => listener.close(resolve));
   return port;
 }
-async function waitFor(url, child) {
+async function waitFor(url, child, expectedService) {
   for (let i = 0; i < 100; i++) {
     if (child.exitCode !== null) throw new Error('service_process_exited_early');
     try {
       const response = await fetch(url);
-      if (response.ok) return;
+      const data = await response.json().catch(() => ({}));
+      if (response.ok && data.service === expectedService) return data;
     } catch {}
     await new Promise(resolve => setTimeout(resolve, 50));
   }
@@ -32,7 +33,8 @@ async function stop(child) {
 }
 try {
   const coordinationPort = await freePort();
-  const flowPort = await freePort();
+  let flowPort = await freePort();
+  while (flowPort === coordinationPort) flowPort = await freePort();
   const secret = 'tgg-flow-e2e-' + 'z'.repeat(48);
   const coordinationUrl = 'http://127.0.0.1:' + coordinationPort;
   const flowUrl = 'http://127.0.0.1:' + flowPort;
@@ -44,7 +46,7 @@ try {
     stdio: 'ignore',
   });
   children.push(coordination);
-  await waitFor(coordinationUrl + '/health', coordination);
+  await waitFor(coordinationUrl + '/health', coordination, 'tgg-coordination');
 
   const flow = spawn(process.execPath, ['tgg-flow/server.mjs'], {
     cwd: process.cwd(),
@@ -58,7 +60,7 @@ try {
     stdio: 'ignore',
   });
   children.push(flow);
-  await waitFor(flowUrl + '/health', flow);
+  await waitFor(flowUrl + '/health', flow, 'tgg-flow');
 
   const resource = 'integration:joint-lock';
   const agentId = 'integration-agent';
@@ -66,7 +68,8 @@ try {
     method: 'POST', headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ id: agentId, name: 'TGG Coordination Integration Agent', agent_type: 'test', capabilities: ['coordination'] }),
   });
-  assert.equal(registered.status, 201, 'integration agent must register before permissions are granted');
+  const registeredData = await registered.json();
+  assert.equal(registered.status, 201, 'integration agent must register before permissions are granted: ' + JSON.stringify(registeredData));
   const permission = await fetch(flowUrl + '/v1/flow/permissions/grant', {
     method: 'POST', headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ agent_id: agentId, resource, action: 'manage', effect: 'allow' }),
