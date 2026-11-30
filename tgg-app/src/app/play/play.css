@@ -419,3 +419,22 @@
 @media (prefers-reduced-motion: reduce) {
   .tgg-btn, .tgg-drive-fill { transition: none; }
 }
+
+/* Player creation: title-screen identity and seven-path career selector. */
+.tgg-player-create {
+  border: 1px solid rgba(199,255,0,.22);
+  border-radius: 16px;
+  padding: 15px;
+  background: linear-gradient(145deg, rgba(199,255,0,.055), rgba(20,24,30,.96) 48%);
+}
+.tgg-player-create-head { display:flex; justify-content:space-between; align-items:center; gap:12px; margin-bottom:13px; }
+.tgg-player-create-head .tgg-kicker { margin:0 0 4px; font-size:9px; letter-spacing:.2em; }
+.tgg-player-create-head h2 { margin:0; font-size:18px; letter-spacing:-.02em; }
+.tgg-avatar-token { display:grid; place-items:center; width:48px; height:48px; flex:0 0 48px; border:1px solid rgba(199,255,0,.5); border-radius:14px; color:var(--tgg-lime); background:linear-gradient(145deg,rgba(199,255,0,.16),#111820); font-size:11px; font-weight:900; letter-spacing:.12em; }
+.tgg-profile-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
+.tgg-profile-field { display:grid; gap:6px; min-width:0; color:var(--tgg-dim); font-size:10px; font-weight:750; letter-spacing:.12em; text-transform:uppercase; }
+.tgg-profile-field input,.tgg-profile-field select { width:100%; min-width:0; min-height:46px; padding:0 11px; border:1px solid rgba(255,255,255,.16); border-radius:10px; outline:none; background:#10151b; color:var(--tgg-text); font:inherit; font-size:13px; font-weight:500; letter-spacing:normal; text-transform:none; touch-action:manipulation; }
+.tgg-profile-field input:focus,.tgg-profile-field select:focus { border-color:var(--tgg-lime); box-shadow:0 0 0 2px rgba(199,255,0,.1); }
+.tgg-profile-focus { margin:11px 0 0; color:var(--tgg-lime); font-size:12px; line-height:1.5; }
+.tgg-profile-status { margin:5px 0 0; min-height:1em; color:var(--tgg-dim); font-size:11px; line-height:1.45; }
+@media(max-width:560px) { .tgg-profile-grid { grid-template-columns:1fr; gap:9px; } .tgg-player-create { padding:12px; } }
