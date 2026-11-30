@@ -77,6 +77,6 @@ if (!token || token.length < 32) {
 }
 await store.init();
 server.listen(port, host, () => {
-  console.log(JSON.stringify({ owner: 'TGG', service: 'tgg-coordination', host, port, storage: 'single-authority-durable-json', ha: false }));
+  console.log(JSON.stringify({ owner: 'TGG', service: 'tgg-coordination', host, port, storage_mode: store.storageMode || 'single-authority-durable-json', shared_storage: store.storageMode === 'postgresql-shared-transactional', high_availability: false }));
 });
 server.on('error', error => { console.error('tgg-coordination-server-error', error.message); process.exitCode = 1; });
