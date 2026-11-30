@@ -118,12 +118,12 @@ Then: `http://127.0.0.1:10060/health`, `/.well-known/tgg-flow.json`, `/openapi.j
 
 TGG FLOW uses two distinct lock layers when joint coordination is enabled:
 
-1. **L1 external mutex** — configured through `FREEBUFF_MUTEX_URL`; the adapter expects the candidate API described in [FREEBUFF-L1-INTEGRATION-GATE.md](./FREEBUFF-L1-INTEGRATION-GATE.md).
+1. **L1 external mutex** — select the first-party TGG Coordination provider with `TGG_COORDINATION_URL` and `TGG_COORDINATION_TOKEN`, or explicitly select the candidate FreeBuff integration with `FREEBUFF_MUTEX_URL`. TGG Coordination failures do not fall back to FreeBuff or local L2-only locking.
 2. **L2 TGG FLOW project lock** — acquired only after L1 has been acquired and verified.
 
 Project-lock release requires the exact L2 `fence_token`. Joint release requires both `fence_token` and `l1_fence_token`, and it fails closed if L1 status cannot be verified. A failed L2 release never triggers L1 release.
 
-**Integration status:** the TGG FLOW adapter and mock-provider contract tests are implemented, but a real FreeBuff-owned provider and its API contract are not yet connected or independently verified. The candidate endpoints in the integration gate are not claims about existing FreeBuff endpoints. Keep PR #40 draft and do not deploy this integration as production-certified until the real provider passes the gate.
+**Integration status:** the first-party TGG Coordination provider is connected and CI-tested, including shared PostgreSQL transactions across two independent provider processes on one CI host. Physical multi-host/failover certification remains open. A real FreeBuff-owned provider and its API contract are not yet connected or independently verified; the candidate endpoints in the integration gate are not claims about existing FreeBuff endpoints. Keep PR #40 draft until production gates pass.
 
 ## Security Boundary
 
@@ -142,3 +142,8 @@ work across them.
 Kilo Code and FreeBuff register as agents in TGG FLOW and receive tasks through
 the task claim API. Task results are written back to TGG FLOW, and checkpoints
 and events are recorded in TGG FLOW's durable storage.
+
+
+## Compose deployment
+
+The repository Compose topology includes `tgg-flow` and `tgg-coordination` on the private `tgg_backend` network. TGG FLOW receives `TGG_COORDINATION_URL=http://tgg-coordination:10070` and the shared internal service token; its durable workflow/evidence files use the `tgg_flow_data` volume. Peer containers can reach TGG FLOW at `http://tgg-flow:10060`. The service images are built by the TGG Framework Build Automation workflow.
