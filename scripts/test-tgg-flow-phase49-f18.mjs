@@ -146,11 +146,7 @@ async function main() {
   ct(wrongRelease.ok === false && wrongRelease.error === 'fence_token_mismatch', 'T4: Wrong fence token rejected');
 
   // A competing release/recovery mutation guard must prevent deletion.
-  const mutationGuard = path.join(store.paths.locks, 'tgg-world_f18-fence-lock.mutation.guard');
-  // Resource filenames are derived from cleanId; locate the actual lock filename.
-  const lockFiles = (await fs.readdir(store.paths.locks)).filter(name => name.endsWith('.json'));
-  const fenceFile = lockFiles.find(name => name.includes('f18-fence-lock'));
-  const guardPath = path.join(store.paths.locks, fenceFile + '.mutation.guard');
+  const guardPath = path.join(store.paths.locks, 'tgg-world:f18-fence-lock.mutation.guard');
   await fs.writeFile(guardPath, JSON.stringify({ pid: process.pid, operation: 'test' }));
   const guardedRelease = await store.releaseLock('tgg-world:f18-fence-lock', 'fence-agent', fenceLock.lock.fence_token);
   ct(guardedRelease.ok === false && guardedRelease.error === 'lock_mutation_in_progress', 'T4: Concurrent mutation guard blocks release');
