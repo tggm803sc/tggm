@@ -275,9 +275,9 @@ only. Gate: `POST /v1/save-manifests` → `/verify` returns a complete ledger.
 existing `/v1/jobs`; worker identity is recorded in the job envelope. No second
 job store. Gate: a job created via Agent is visible and retryable via Higgsfield.
 
-**M8 — hosting hardening (FreeBuff).** Cross-process deploy/rollback/backup locks
-and crash journals, plus a reverse-proxy profile with two origins. This is the
-existing TGG Server backlog and stays on the hosting side.
+**M8 — hosting hardening (FreeBuff).** A reverse-proxy profile with two origins.
+Cross-process locks and deploy/rollback/backup crash journals are already in
+place; this remains on the hosting side.
 
 ## 9. Test strategy
 

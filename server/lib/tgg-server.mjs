@@ -22,6 +22,7 @@ import {
   BACKUP_DIRECTORY,
   createFullBackup,
   listBackups,
+  recoverBackups,
   restoreFullBackup,
   verifyBackup,
   writeServerConfig,
@@ -362,6 +363,24 @@ export async function createTggServer({
     logs.add(level, message, data);
   };
 
+  // A previous process may have crashed mid-deploy, mid-rollback or mid-backup.
+  // Both recoveries skip themselves when a live process holds the data lock.
+  try {
+    const deployRecovery = await deploy.recover({ waitMs: 0 });
+    const backupRecovery = await recoverBackups({ dataDir, waitMs: 0 });
+    const operations = [...(deployRecovery.deploy || []), ...(deployRecovery.rollback || [])];
+    if (operations.length) record('warn', 'recovered interrupted operation', { operations });
+    const backups = [...backupRecovery.completed, ...backupRecovery.discarded];
+    if (backups.length) record('warn', 'recovered interrupted backup', { backups });
+    if (deployRecovery.skipped || backupRecovery.skipped) {
+      record('info', 'recovery skipped: another process holds the data lock', {
+        deploy: deployRecovery.skipped || null, backup: backupRecovery.skipped || null,
+      });
+    }
+  } catch (error) {
+    record('warn', 'startup recovery failed', { error: error.message });
+  }
+
   const appManifest = (appId) => {
     const app = deploy.getApp(appId);
     if (!app?.current) return null;
@@ -491,6 +510,7 @@ export async function createTggServer({
         storageFallbacks: counters.storageFallbacks,
         logEntries: logs.size,
         locks: await deploy.lockStatus(),
+        recovery: deploy.recovery,
       });
       return;
     }

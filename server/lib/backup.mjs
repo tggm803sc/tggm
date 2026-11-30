@@ -19,7 +19,7 @@ import { createReadStream, promises as fs } from 'node:fs';
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 
 import { DeploymentEngine } from './deploy.mjs';
-import { DurableLocks, LOCK_RESOURCE } from './lock.mjs';
+import { DurableLocks, LOCK_BUSY } from './lock.mjs';
 import { LocalStorage } from './storage.mjs';
 
 export const BACKUP_FORMAT = 'tgg-server-backup';
@@ -28,6 +28,7 @@ export const BACKUP_VERSION = 2;
 const CONFIG_FORMAT = 'tgg-server-config';
 const BACKUP_DIRECTORY = 'backups';
 const PARTIAL_PREFIX = '.partial-';
+const JOURNAL_FILE = '.journal.json';
 const RETENTION_DEFAULT = 5;
 const LOCK_WAIT_MS = 30_000;
 
@@ -252,6 +253,88 @@ export async function verifyBackup(source) {
   };
 }
 
+/**
+ * A backup journal is written before the copy and removed after pruning. A
+ * crash leaves either a partial directory with no target (discarded) or a
+ * complete target whose final steps are finished here. Partial directories
+ * without a journal are debris from older crashes and are always removed.
+ */
+async function recoverBackupRoot(root) {
+  const journalFile = join(root, JOURNAL_FILE);
+  const journal = await readJson(journalFile, null);
+  const report = { completed: [], discarded: [], removedPartials: [], conflicts: [] };
+  let keepJournal = false;
+
+  const entries = await fs.readdir(root, { withFileTypes: true }).catch((error) => {
+    if (error.code === 'ENOENT') return [];
+    throw error;
+  });
+  const partials = entries
+    .filter((entry) => entry.isDirectory() && entry.name.startsWith(PARTIAL_PREFIX))
+    .map((entry) => join(root, entry.name));
+
+  if (journal) {
+    const id = typeof journal.id === 'string' ? journal.id : null;
+    // The journal records absolute paths; resolve keeps that, and a relative
+    // value is still anchored to the backups root before validation.
+    const target = id ? resolve(root, id) : null;
+    const partial = typeof journal.partial === 'string' ? resolve(root, journal.partial) : null;
+    const valid = journal.schema === 1 && Boolean(id) && id.startsWith('tgg-server-backup-')
+      && target && dirname(target) === root
+      && (!partial || dirname(partial) === root);
+    if (!valid) {
+      report.conflicts.push({ reason: 'invalid backup journal' });
+      keepJournal = true;
+    } else {
+      const targetStat = await fs.lstat(target).catch(() => null);
+      if (targetStat?.isDirectory() && !targetStat.isSymbolicLink()) {
+        const verification = await verifyBackup(target);
+        if (!verification.ok) {
+          report.conflicts.push({ id, reason: 'journal target failed verification' });
+          keepJournal = true;
+        } else {
+          const removed = await prune(root, Number(journal.retain) || RETENTION_DEFAULT);
+          report.completed.push({ id, path: target, removed });
+        }
+      } else if (journal.status === 'committed') {
+        report.conflicts.push({ id, reason: 'committed backup target is missing' });
+        keepJournal = true;
+      } else {
+        report.discarded.push({ id, reason: 'backup never completed; partial copy removed' });
+      }
+    }
+  }
+
+  for (const partial of partials) {
+    await fs.rm(partial, { recursive: true, force: true });
+    report.removedPartials.push(partial);
+  }
+  if (journal && !keepJournal) await fs.rm(journalFile, { force: true });
+  return report;
+}
+
+/** Finish interrupted backups for one installation, if no operation holds it. */
+export async function recoverBackups({
+  dataDir,
+  destinationRoot = join(dataDir, BACKUP_DIRECTORY),
+  waitMs = 0,
+  lockWaitMs,
+} = {}) {
+  if (!dataDir) throw new Error('recoverBackups needs a dataDir.');
+  const root = resolve(destinationRoot);
+  await fs.mkdir(root, { recursive: true });
+  const locks = new DurableLocks({
+    dataDir: resolve(dataDir),
+    waitMs: lockWaitMs ?? (Number(process.env.TGG_LOCK_WAIT_MS) || LOCK_WAIT_MS),
+  });
+  try {
+    return await locks.withLock({ operation: 'backup recovery', waitMs }, () => recoverBackupRoot(root));
+  } catch (error) {
+    if (error.code !== LOCK_BUSY) throw error;
+    return { skipped: error.message, completed: [], discarded: [], removedPartials: [], conflicts: [] };
+  }
+}
+
 async function prune(root, retain) {
   if (!Number.isInteger(retain) || retain < 1) return [];
   const backups = await listBackups(root);
@@ -279,8 +362,9 @@ export async function createFullBackup({
   // The same lock that serialises deployments: a backup must not read a
   // registry or snapshot directory that a cleanup is moving or deleting.
   const locks = new DurableLocks({ dataDir: source, waitMs: lockWaitMs });
-  const lock = await locks.acquire({ resource: LOCK_RESOURCE, operation: 'backup' });
+  const lock = await locks.acquire({ operation: 'backup' });
   try {
+    const recovery = await recoverBackupRoot(root);
     const entries = [];
     const addFile = async (relativePath, { required = false } = {}) => {
       const absolute = join(source, relativePath);
@@ -306,7 +390,8 @@ export async function createFullBackup({
         // transient; a deployment version may legitimately be named "trash".
         return segments[1] === 'staging'
           || segments[1] === 'trash'
-          || (segments.length === 2 && segments[1] === 'retention.json');
+          || (segments.length === 2
+            && ['retention.json', 'deploy.json', 'rollback.json'].includes(segments[1]));
       },
     });
     await addFile('storage/index.json', { required: true });
@@ -319,7 +404,18 @@ export async function createFullBackup({
     const id = `tgg-server-backup-${new Date().toISOString().replace(/[:.]/g, '-')}-${randomUUID().slice(0, 6)}`;
     const partial = join(root, `${PARTIAL_PREFIX}${id}`);
     const target = join(root, id);
+    const journalFile = join(root, JOURNAL_FILE);
+    const journal = {
+      schema: 1,
+      id,
+      partial,
+      target,
+      retain,
+      status: 'copying',
+      createdAt: new Date().toISOString(),
+    };
     try {
+      await writeJsonAtomic(journalFile, journal);
       await fs.mkdir(partial, { recursive: true });
       const files = [];
       let bytes = 0;
@@ -352,7 +448,10 @@ export async function createFullBackup({
         counts,
         warnings: { missingDeployments, missingObjects },
         included: ['config.json', 'apps.json', 'apps/<id>/deployments', 'storage/index.json', 'storage/objects', 'storage/uploads'],
-        excluded: ['admin.token', 'backups', 'apps/<id>/staging', 'apps/<id>/trash', 'apps/<id>/retention.json'],
+        excluded: [
+          'admin.token', 'backups', 'apps/<id>/staging', 'apps/<id>/trash',
+          'apps/<id>/retention.json', 'apps/<id>/deploy.json', 'apps/<id>/rollback.json',
+        ],
         indexSha256: files.find((file) => file.path === 'storage/index.json')?.sha256 || null,
         files,
       };
@@ -367,10 +466,15 @@ export async function createFullBackup({
         })}`);
       }
       await fs.rename(partial, target);
+      journal.status = 'committed';
+      await writeJsonAtomic(journalFile, journal);
       const removed = await prune(root, retain);
-      return { destination: target, manifest, verification, removed, warnings: manifest.warnings };
+      await fs.rm(journalFile, { force: true });
+      return { destination: target, manifest, verification, removed, warnings: manifest.warnings, recovery };
     } catch (error) {
       await fs.rm(partial, { recursive: true, force: true });
+      // The failure is reported, so the journal is not needed for a later start.
+      await fs.rm(journalFile, { force: true }).catch(() => {});
       throw error;
     }
   } finally {
@@ -391,7 +495,7 @@ export async function restoreFullBackup(options = {}) {
     dataDir: live,
     waitMs: options.lockWaitMs ?? (Number(process.env.TGG_LOCK_WAIT_MS) || LOCK_WAIT_MS),
   });
-  return locks.withLock({ resource: LOCK_RESOURCE, operation: 'restore' }, () => restoreFullBackupUnlocked(options));
+  return locks.withLock({ operation: 'restore' }, () => restoreFullBackupUnlocked(options));
 }
 
 async function restoreFullBackupUnlocked({ source, target, liveDir = null } = {}) {

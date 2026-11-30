@@ -79,6 +79,13 @@ async function loadToken(dir, { create = true } = {}) {
 async function openStores(dir) {
   const storage = await new LocalStorage({ dataDir: dir, quotaBytes: Number(process.env.TGG_QUOTA_BYTES) || 10 * 1024 ** 3 }).init();
   const deploy = await new DeploymentEngine({ dataDir: dir }).init();
+  // Finish a deploy or rollback a previous process left half done. Skipped when
+  // the server holds the data lock, because that operation is not interrupted.
+  const recovery = await deploy.recover({ waitMs: 0 }).catch((error) => ({ error: error.message }));
+  const actions = [...(recovery.deploy || []), ...(recovery.rollback || [])];
+  if (actions.length) {
+    console.log(`Recovered interrupted operation: ${actions.map((entry) => `${entry.operation} ${entry.appId} ${entry.action}`).join(', ')}`);
+  }
   return { storage, deploy };
 }
 
@@ -315,6 +322,9 @@ async function main() {
     console.log(`  ${result.manifest.files.length} files, ${result.manifest.bytes} bytes`);
     console.log(`  ${result.manifest.counts.apps} app(s), ${result.manifest.counts.deployments} deployment(s), ${result.manifest.counts.storageObjects} storage object(s)`);
     console.log('  admin.token is excluded; keep the token in its separate secret store.');
+    const recovered = [...result.recovery.completed, ...result.recovery.discarded].map((entry) => entry.id);
+    if (recovered.length) console.log(`  Recovered interrupted backup: ${recovered.join(', ')}`);
+    if (result.recovery.removedPartials.length) console.log(`  Removed ${result.recovery.removedPartials.length} partial backup director(ies).`);
     if (result.warnings.missingDeployments.length || result.warnings.missingObjects.length) {
       console.log(`  WARNING: ${result.warnings.missingDeployments.length} missing deployment(s), ${result.warnings.missingObjects.length} missing object(s).`);
     }

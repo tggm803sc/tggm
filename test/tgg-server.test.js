@@ -422,7 +422,7 @@ test('a full backup refuses a data directory already held by another operation',
 
 test('a stale backup lock left by a dead process is recovered', async () => {
   const destination = await fs.mkdtemp(join(tmpdir(), 'tgg-backup-stale-'));
-  const lockDir = join(dataDir, '.locks', 'global');
+  const lockDir = join(dataDir, '.locks', 'data');
   await fs.mkdir(lockDir, { recursive: true });
   await fs.writeFile(join(lockDir, 'meta.json'), JSON.stringify({
     token: 'stale-token',

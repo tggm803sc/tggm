@@ -12,7 +12,7 @@ import { randomUUID } from 'node:crypto';
 import { promises as fs } from 'node:fs';
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 
-import { DurableLocks, LOCK_RESOURCE } from './lock.mjs';
+import { DurableLocks, LOCK_BUSY } from './lock.mjs';
 
 const APP_ID = /^[a-z0-9][a-z0-9-]{1,63}$/;
 const VERSION_ID = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$/;
@@ -21,6 +21,8 @@ const MAX_BYTES = 512 * 1024 * 1024;
 const RETENTION_DEFAULT = 5;
 const RETENTION_MAX = 1000;
 const RETENTION_JOURNAL = 'retention.json';
+const DEPLOY_JOURNAL = 'deploy.json';
+const ROLLBACK_JOURNAL = 'rollback.json';
 
 const readJson = async (file, fallback) => {
   try {
@@ -102,6 +104,7 @@ export class DeploymentEngine {
     this.registry = { version: 1, apps: {} };
     this.registryStamp = null;
     this.queue = Promise.resolve();
+    this.recovery = null;
     this.durable = locks || new DurableLocks({ dataDir, waitMs: lockWaitMs });
   }
 
@@ -154,14 +157,134 @@ export class DeploymentEngine {
   }
 
   /**
-   * One cross-process operation: take the durable data lock, enter the process
-   * queue, then force a registry reload inside the critical section.
+   * One cross-process operation: take the durable data lock, finish anything a
+   * crashed process left half done, then run the mutation on a fresh registry.
    */
   async withOperation(operation, task) {
-    return this.durable.withLock({ resource: LOCK_RESOURCE, operation }, () => this.serial('operation', async () => {
-      await this.refresh({ force: true });
+    return this.durable.withLock({ operation }, () => this.serial('operation', async () => {
+      await this.recoverLocked();
       return task();
     }));
+  }
+
+  /**
+   * Finish interrupted deploy and rollback operations. Safe to call from a
+   * startup path and before every mutation; a live lock holder makes it skip
+   * rather than touch another process's work in progress.
+   */
+  async recover({ waitMs = 0 } = {}) {
+    try {
+      const report = await this.durable.withLock({ operation: 'recovery', waitMs }, () => this.serial('recovery', () => this.recoverLocked()));
+      this.recovery = report;
+      return report;
+    } catch (error) {
+      if (error.code !== LOCK_BUSY) throw error;
+      const skipped = { deploy: [], rollback: [], skipped: error.message };
+      this.recovery = skipped;
+      return skipped;
+    }
+  }
+
+  async recoverLocked() {
+    await this.refresh({ force: true });
+    const report = { deploy: [], rollback: [] };
+    const entries = await fs.readdir(this.appsDir, { withFileTypes: true }).catch((error) => {
+      if (error.code === 'ENOENT') return [];
+      throw error;
+    });
+    for (const entry of entries) {
+      if (!entry.isDirectory() || !APP_ID.test(entry.name)) continue;
+      report.deploy.push(...await this.recoverDeploy(entry.name));
+      report.rollback.push(...await this.recoverRollback(entry.name));
+    }
+    this.recovery = report;
+    return report;
+  }
+
+  /**
+   * A deploy journal is written before the snapshot is renamed into place and
+   * removed after the registry save. Recovery therefore either registers a
+   * snapshot that was fully copied, or discards a copy that never activated.
+   */
+  async recoverDeploy(appId) {
+    const file = join(this.appsDir, appId, DEPLOY_JOURNAL);
+    const journal = await readJson(file, null);
+    if (!journal) return [];
+    const action = async (name, extra = {}) => {
+      await fs.rm(file, { force: true });
+      return [{ appId, operation: 'deploy', action: name, ...extra }];
+    };
+    if (journal.appId !== appId || journal.schema !== 1
+      || typeof journal.deployment !== 'string' || !VERSION_ID.test(journal.deployment)) {
+      return action('discarded', { reason: 'invalid deploy journal' });
+    }
+    const app = this.getApp(appId);
+    if (!app) return action('discarded', { reason: 'unknown app' });
+    const deploymentsRoot = join(this.appsDir, appId, 'deployments');
+    const target = join(deploymentsRoot, journal.deployment);
+    if (dirname(target) !== deploymentsRoot) return action('discarded', { reason: 'snapshot path is outside the deployment directory' });
+    if (app.deployments.some((deployment) => deployment.version === journal.deployment)) {
+      return action('completed', { deployment: journal.deployment, reason: 'registry already recorded it' });
+    }
+    const stat = await fs.lstat(target).catch(() => null);
+    if (!stat?.isDirectory() || stat.isSymbolicLink()) {
+      if (typeof journal.staging === 'string' && dirname(journal.staging) === join(this.appsDir, appId, 'staging')) {
+        await fs.rm(journal.staging, { recursive: true, force: true }).catch(() => {});
+      }
+      return action('discarded', { reason: 'snapshot was never activated' });
+    }
+    const entry = typeof journal.entry === 'string' && journal.entry ? journal.entry : 'index.html';
+    const entryFile = join(target, entry);
+    if (!isInside(target, entryFile)) return action('discarded', { reason: 'journal entry escapes the snapshot' });
+    const entryStat = await fs.stat(entryFile).catch(() => null);
+    if (!entryStat?.isFile()) {
+      return [{ appId, operation: 'deploy', action: 'conflict', deployment: journal.deployment, reason: 'snapshot entry is missing' }];
+    }
+    app.deployments.push({
+      version: journal.deployment,
+      createdAt: journal.createdAt || new Date().toISOString(),
+      entry,
+      files: Number(journal.files) || 0,
+      bytes: Number(journal.bytes) || 0,
+      manifest: journal.manifest ?? null,
+      ...(Array.isArray(journal.inventory) ? { inventory: journal.inventory } : {}),
+      status: 'ready',
+      recovered: true,
+    });
+    app.current = journal.deployment;
+    app.updatedAt = new Date().toISOString();
+    await this.save();
+    await fs.rm(file, { force: true });
+    return [{ appId, operation: 'deploy', action: 'completed', deployment: journal.deployment }];
+  }
+
+  /** A rollback only changes the current pointer, so recovery completes it. */
+  async recoverRollback(appId) {
+    const file = join(this.appsDir, appId, ROLLBACK_JOURNAL);
+    const journal = await readJson(file, null);
+    if (!journal) return [];
+    const action = async (name, extra = {}) => {
+      await fs.rm(file, { force: true });
+      return [{ appId, operation: 'rollback', action: name, ...extra }];
+    };
+    if (journal.appId !== appId || journal.schema !== 1
+      || typeof journal.deployment !== 'string' || !VERSION_ID.test(journal.deployment)) {
+      return action('discarded', { reason: 'invalid rollback journal' });
+    }
+    const app = this.getApp(appId);
+    if (!app) return action('discarded', { reason: 'unknown app' });
+    if (app.current === journal.deployment) return action('completed', { deployment: journal.deployment });
+    const record = app.deployments.find((deployment) => deployment.version === journal.deployment);
+    if (!record) return action('discarded', { reason: 'deployment no longer exists' });
+    const entryStat = await fs.stat(join(this.deploymentDir(appId, journal.deployment), record.entry)).catch(() => null);
+    if (!entryStat?.isFile()) {
+      return [{ appId, operation: 'rollback', action: 'conflict', deployment: journal.deployment, reason: 'snapshot entry is missing' }];
+    }
+    app.current = journal.deployment;
+    app.updatedAt = new Date().toISOString();
+    await this.save();
+    await fs.rm(file, { force: true });
+    return [{ appId, operation: 'rollback', action: 'completed', deployment: journal.deployment }];
   }
 
   async save() {
@@ -248,6 +371,8 @@ export class DeploymentEngine {
 
     const staging = join(this.appsDir, appId, 'staging', `${nextVersion}-${randomUUID().slice(0, 6)}`);
     const target = this.deploymentDir(appId, nextVersion);
+    const journalFile = join(this.appsDir, appId, DEPLOY_JOURNAL);
+    let renamed = false;
     try {
       await fs.mkdir(join(this.appsDir, appId, 'deployments'), { recursive: true });
       const budget = await copyTree(source, staging);
@@ -257,10 +382,30 @@ export class DeploymentEngine {
       if (!isInside(staging, entryFile)) throw new Error('The manifest entry escapes the deployment root.');
       const entryStat = await fs.stat(entryFile).catch(() => null);
       if (!entryStat?.isFile()) throw new Error(`The deployment entry "${entry}" is missing.`);
+      // Written before the rename so a crash cannot leave an activated snapshot
+      // that no registry record points at.
+      const journal = {
+        schema: 1,
+        operation: 'deploy',
+        appId,
+        deployment: nextVersion,
+        entry,
+        files: budget.files,
+        bytes: budget.bytes,
+        manifest: appManifest || null,
+        ...(Array.isArray(inventory) ? { inventory } : {}),
+        staging,
+        target,
+        previous: app.current || null,
+        status: 'staged',
+        createdAt: new Date().toISOString(),
+      };
+      await writeJsonAtomic(journalFile, journal);
+      renamed = true;
       await fs.rename(staging, target);
       const record = {
         version: nextVersion,
-        createdAt: new Date().toISOString(),
+        createdAt: journal.createdAt,
         entry,
         files: budget.files,
         bytes: budget.bytes,
@@ -272,9 +417,13 @@ export class DeploymentEngine {
       app.current = nextVersion;
       app.updatedAt = record.createdAt;
       await this.save();
+      await fs.rm(journalFile, { force: true });
       return record;
     } catch (error) {
       await fs.rm(staging, { recursive: true, force: true });
+      // Before the rename nothing activated and the journal is noise; after it,
+      // the snapshot is complete, so the next start registers it.
+      if (!renamed) await fs.rm(journalFile, { force: true });
       throw error;
     }
   }
@@ -291,9 +440,20 @@ export class DeploymentEngine {
     const dir = this.deploymentDir(appId, version);
     const entryStat = await fs.stat(join(dir, record.entry)).catch(() => null);
     if (!entryStat?.isFile()) throw new Error(`Deployment "${version}" is no longer complete on disk.`);
+    const journalFile = join(this.appsDir, appId, ROLLBACK_JOURNAL);
+    await writeJsonAtomic(journalFile, {
+      schema: 1,
+      operation: 'rollback',
+      appId,
+      deployment: version,
+      previous: app.current || null,
+      status: 'pending',
+      createdAt: new Date().toISOString(),
+    });
     app.current = version;
     app.updatedAt = new Date().toISOString();
     await this.save();
+    await fs.rm(journalFile, { force: true });
     return { ...record, current: true };
   }
 

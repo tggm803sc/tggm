@@ -93,7 +93,8 @@ change `TGG_ADMIN_TOKEN` and restart to rotate it.
   "storage": { "bytes": 0, "objects": 0, "files": 0, "quotaBytes": 0, "remainingBytes": 0 },
   "apps": 1, "deployments": 1, "backups": 2, "lastBackup": { "id": "tgg-server-backup-…", "createdAt": "…", "files": 90, "bytes": 64000000 },
   "requests": 42, "errors": 0, "storageFallbacks": 3, "logEntries": 12,
-  "locks": { "directory": "/data/.locks", "hostname": "host", "pid": 4242, "owner": "host#4242-ab12cd34", "locks": [] }
+  "locks": { "directory": "/data/.locks", "hostname": "host", "pid": 4242, "owner": "host#4242-ab12cd34", "locks": [] },
+  "recovery": { "deploy": [], "rollback": [] }
 }
 ```
 
@@ -217,10 +218,10 @@ whether or not it is pinned. Returns 200 `{ deployment }`.
 - Validation (archive structure, entry point, manifest, asset warnings) happens
   before the deployment engine is called.
 - Disk space is checked before extraction with a 16 MiB safety margin.
-- Each app has an in-process deployment lock; the immutable snapshot and
-  registry pointer switch remain the atomic unit. In strict plane mode Host and
-  Origin checks run before authentication, and the application host has no
-  management routes.
+- Every mutation takes the durable data-directory lock, so the immutable
+  snapshot and registry pointer switch remain one atomic unit across processes.
+  In strict plane mode Host and Origin checks run before authentication, and
+  the application host has no management routes.
 - A failed archive, failed entry check or failed copy leaves the current
   deployment and registry untouched.
 - Deployment inventory is retained in `apps.json`, so backup/restore and
@@ -233,7 +234,7 @@ whether or not it is pinned. Returns 200 `{ deployment }`.
 
 Deploy, rollback, retention (preview and apply), protection changes, app
 creation, full backup and restore take one durable lock on the data directory
-(`<data>/.locks/global`). The lock is shared by every process using that data
+(`<data>/.locks/data`). The lock is shared by every process using that data
 directory, so a CLI cleanup cannot delete a snapshot the running server is
 rolling back to, and a backup cannot copy a deployment that retention is moving.
 
@@ -243,10 +244,23 @@ start time and age. `GET /api/v1/status` reports the current lock under `locks`.
 
 A lock is recovered automatically only when its owner is provably gone: same
 host and a pid that no longer exists, or metadata that never appeared after 30
-seconds. An expired timestamp alone never steals a live lock. A lock recorded on
-another host is never stolen; an operator who has verified that host is gone may
-remove `<data>/.locks/global` while no operation is running. `<data>/.locks` is
-not part of a backup.
+seconds. No timestamp alone ever steals a live lock. A lock recorded on another
+host is never stolen; an operator who has verified that host is gone may remove
+`<data>/.locks/data` while no operation is running. `<data>/.locks` is not part
+of a backup.
+
+### Interrupted operations
+
+Deploy, rollback and full backup write a journal before changing state:
+`apps/<id>/deploy.json`, `apps/<id>/rollback.json` and
+`backups/.journal.json`. At startup and before any mutation the server finishes
+them, holding the same lock: a deploy whose snapshot was fully copied is
+registered and made current, an interrupted rollback is applied (or discarded
+when its snapshot is gone), and a backup whose copy completed is verified and
+pruned while a partial copy is removed. Journals are excluded from backups.
+Recovery skips itself while a live process holds the lock, so a running
+operation is never mistaken for a crash. `GET /api/v1/status` reports the last
+recovery under `recovery`, and the server log records each action.
 
 ## Storage
 

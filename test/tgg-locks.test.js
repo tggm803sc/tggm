@@ -83,7 +83,7 @@ test('a lock is exclusive and reports who holds it', async () => {
 
 test('an expired timestamp does not steal a lock whose owner is alive', async () => {
   const dataDir = await tempDir();
-  const lockDir = join(dataDir, '.locks', 'global');
+  const lockDir = join(dataDir, '.locks', 'data');
   await fs.mkdir(lockDir, { recursive: true });
   await fs.writeFile(join(lockDir, 'meta.json'), JSON.stringify({
     token: 'live-but-expired',
@@ -105,7 +105,7 @@ test('an expired timestamp does not steal a lock whose owner is alive', async ()
 
 test('a lock owned by a dead process is recovered', async () => {
   const dataDir = await tempDir();
-  const lockDir = join(dataDir, '.locks', 'global');
+  const lockDir = join(dataDir, '.locks', 'data');
   await fs.mkdir(lockDir, { recursive: true });
   await fs.writeFile(join(lockDir, 'meta.json'), JSON.stringify({
     token: 'dead-owner',
@@ -126,7 +126,7 @@ test('a lock owned by a dead process is recovered', async () => {
 
 test('metadata that never appeared is honoured briefly and then recovered', async () => {
   const dataDir = await tempDir();
-  const lockDir = join(dataDir, '.locks', 'global');
+  const lockDir = join(dataDir, '.locks', 'data');
   await fs.mkdir(lockDir, { recursive: true });
   const locks = new DurableLocks({ dataDir });
 
@@ -140,7 +140,7 @@ test('metadata that never appeared is honoured briefly and then recovered', asyn
 
 test('a lock from another host is never stolen automatically', async () => {
   const dataDir = await tempDir();
-  const lockDir = join(dataDir, '.locks', 'global');
+  const lockDir = join(dataDir, '.locks', 'data');
   await fs.mkdir(lockDir, { recursive: true });
   await fs.writeFile(join(lockDir, 'meta.json'), JSON.stringify({
     token: 'other-host',

@@ -265,13 +265,18 @@ exercised in this pass.
   policy or background collector. Retention removes snapshots and their registry
   records, not storage objects.
 - Deploy, rollback, retention, protection, app creation, full backup and restore
-  share one durable data-directory lock (`<data>/.locks/global`), so a CLI
+  share one durable data-directory lock (`<data>/.locks/data`), so a CLI
   cleanup cannot race a running server. Contention returns 409
   `TGG_LOCK_BUSY` after `TGG_LOCK_WAIT_MS` (default 30 s). Only a provably dead
   owner (same host, missing pid) is recovered automatically; a lock recorded on
-  another host must be removed by an operator who verified that host. Deploy,
-  rollback and backup still have no crash-recovery journal of their own
-  (retention does).
+  another host must be removed by an operator who verified that host.
+- Deploy, rollback and full backup write a journal before changing state
+  (`apps/<id>/deploy.json`, `apps/<id>/rollback.json`,
+  `backups/.journal.json`). The server finishes them at start and before any
+  mutation: a fully copied deployment is registered, an interrupted rollback is
+  applied (or discarded if its snapshot is gone), and a completed backup is
+  verified and pruned while a partial copy is removed. Journals are never
+  included in a backup.
 - The strict two-origin profile is implemented and tested with separate Host
   headers and origins, but the live preview exposes only one public hostname.
   Public DNS/TLS routing for two origins remains an external deployment step.
@@ -280,13 +285,11 @@ exercised in this pass.
 
 ## Next milestone
 
-1. Add crash-recovery journals for deploy, rollback and backup operations
-   (cross-process locking and the retention journal are in place).
-2. Add a TLS/reverse-proxy installation profile with two public origins and a
+1. Add a TLS/reverse-proxy installation profile with two public origins and a
    verified external health check, without exposing the panel.
-3. Add per-project asset access policies and signed URLs.
-4. Split storage behind a formal backend interface and add a second backend only
+2. Add per-project asset access policies and signed URLs.
+3. Split storage behind a formal backend interface and add a second backend only
    when there is hardware to test it on.
-5. Bridge this hosting plane to TGG Source, TGG Projects and TGG Higgsfield.
+4. Bridge this hosting plane to TGG Source, TGG Projects and TGG Higgsfield.
    The audit, identity contract, security findings and ordered milestones are in
    [ECOSYSTEM-BRIDGE.md](ECOSYSTEM-BRIDGE.md). No bridge code is written yet.
