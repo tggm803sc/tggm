@@ -438,12 +438,14 @@ class FlowStore {
       if (task.status !== 'pending') throw new Error('task_not_pending');
       if (task.assigned_agent && task.assigned_agent !== agentId) throw new Error('task_assigned_elsewhere');
       // F8: The claim state check and permission-gated write share one mutation lock.
-      return this.updateTaskUnlocked(id, {
+      const result = await this.updateTaskUnlocked(id, {
         status: 'running',
         assigned_agent: agentId,
         agent_id: agentId,
         claimed_at: new Date().toISOString(),
       });
+      if (result?.ok === false) throw new Error(result.error || 'task_claim_failed');
+      return result;
     });
   }
 
