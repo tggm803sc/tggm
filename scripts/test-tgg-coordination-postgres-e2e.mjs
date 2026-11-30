@@ -83,6 +83,18 @@ try {
   assert.equal(observed.data.status, 'held');
   assert.equal(observed.data.lease.lease_id, lease.lease_id);
 
+  const rejectedRenew = await request(bases[otherIndex], '/v1/leases/' + encodeURIComponent(resource) + '/renew', {
+    method: 'POST',
+    body: { owner: 'impostor', lease_id: lease.lease_id, fencing_token: lease.fencing_token, ttl_ms: 60000 },
+  });
+  assert.equal(rejectedRenew.status, 409, 'renewal must remain owner-bound');
+  const renewed = await request(bases[otherIndex], '/v1/leases/' + encodeURIComponent(resource) + '/renew', {
+    method: 'POST',
+    body: { owner: lease.owner, lease_id: lease.lease_id, fencing_token: lease.fencing_token, ttl_ms: 60000 },
+  });
+  assert.equal(renewed.status, 200);
+  assert.equal(renewed.data.lease.ttl_ms, 60000);
+
   const released = await request(bases[otherIndex], '/v1/leases/' + encodeURIComponent(resource) + '/release', {
     method: 'POST',
     body: { owner: lease.owner, lease_id: lease.lease_id, fencing_token: lease.fencing_token },
