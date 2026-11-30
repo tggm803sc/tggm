@@ -696,7 +696,13 @@ class FlowStore {
         return this.acquireLock(input);
       }
 
-      // F2: Empty or corrupt lock file — treat as stale, delete and retry once.
+      // A recently created empty/corrupt file may belong to an older process
+      // still publishing a lock. Never steal it inside the creation grace window.
+      if (existing.initializing) {
+        return { ok: false, error: 'lock_initializing', retry_after_ms: existing.retry_after_ms || 1000 };
+      }
+
+      // F2: Empty or corrupt lock file — recover only after its grace window.
       if (existing.stale) {
         try { await fs.rm(lockFile); } catch {}
         return this.acquireLock(input);
@@ -818,10 +824,21 @@ class FlowStore {
     } catch {
       return null; // file does not exist
     }
-    if (stat.size === 0) return { stale: true }; // F2: empty file — treat as stale
-    const lock = await readJson(lockFile);
-    if (!lock) return { stale: true }; // F2/F3: corrupt file — treat as stale
     const now = Date.now();
+    const ageMs = Math.max(0, now - stat.mtimeMs);
+    const creationGraceMs = 2000;
+    const initializing = ageMs < creationGraceMs;
+    if (stat.size === 0) {
+      return initializing
+        ? { stale: false, initializing: true, retry_after_ms: creationGraceMs - ageMs }
+        : { stale: true };
+    }
+    const lock = await readJson(lockFile);
+    if (!lock) {
+      return initializing
+        ? { stale: false, initializing: true, retry_after_ms: creationGraceMs - ageMs }
+        : { stale: true };
+    }
     if (lock.expires_at && new Date(lock.expires_at).getTime() <= now) {
       // F4: Do NOT auto-delete expired locks — a live holder may still
       // be working. Return the lock with expired: true so callers can
