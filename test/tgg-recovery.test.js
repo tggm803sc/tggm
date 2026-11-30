@@ -261,6 +261,21 @@ test('a retention journal that escapes its app is reported and blocks another cl
   await assert.rejects(() => fresh.retention('recovery-app', { retain: 1, apply: true }), /manual recovery/);
 });
 
+test('a retention journal with no registry record is reported and left alone', async () => {
+  const dataDir = await tempDir();
+  const appRoot = join(dataDir, 'apps', 'unregistered-app');
+  await fs.mkdir(join(appRoot, 'deployments', 'v1'), { recursive: true });
+  const journalFile = join(appRoot, 'retention.json');
+  await fs.writeFile(journalFile, JSON.stringify({
+    version: 1, appId: 'unregistered-app', status: 'staged', remove: [],
+  }));
+
+  const report = await new DeploymentEngine({ dataDir }).init().then((fresh) => fresh.recover());
+  assert.deepEqual(report.retention.map((entry) => entry.action), ['skipped']);
+  assert.equal(await fs.stat(journalFile).then(() => true, () => false), true);
+  assert.equal(await fs.stat(join(appRoot, 'deployments', 'v1')).then(() => true, () => false), true);
+});
+
 test('recovery is skipped while a live process holds the data lock', async () => {
   const dataDir = await tempDir();
   await makeApp(dataDir);

@@ -84,9 +84,11 @@ async function openStores(dir) {
   // operation is not interrupted.
   const recovery = await deploy.recover({ waitMs: 0 }).catch((error) => ({ error: error.message }));
   const actions = [...(recovery.deploy || []), ...(recovery.rollback || []), ...(recovery.retention || [])];
-  if (actions.length) {
-    console.log(`Recovered interrupted operation: ${actions.map((entry) => `${entry.operation} ${entry.appId} ${entry.action}`).join(', ')}`);
-  }
+  const label = (entry) => `${entry.operation} ${entry.appId} ${entry.action}`;
+  const settled = actions.filter((entry) => entry.action !== 'conflict' && entry.action !== 'skipped');
+  const unresolved = actions.filter((entry) => entry.action === 'conflict' || entry.action === 'skipped');
+  if (settled.length) console.log(`Recovered interrupted operation: ${settled.map(label).join(', ')}`);
+  if (unresolved.length) console.log(`Recovery left work behind: ${unresolved.map(label).join(', ')}`);
   return { storage, deploy };
 }
 
@@ -283,7 +285,6 @@ async function main() {
     if (result.remove.length) console.log(`Remove: ${result.remove.map((item) => `${item.version} (${item.bytes} bytes)`).join(', ')}`);
     if (result.unavailable.length) console.log(`Skipped incomplete records: ${result.unavailable.map((item) => item.version).join(', ')}`);
     if (result.orphanDirectories.length) console.log(`Unregistered directories: ${result.orphanDirectories.map((item) => item.version).join(', ')} (not deleted).`);
-    if (result.recovery) console.log(`Recovery: ${result.recovery.status}, cleaned ${result.recovery.cleaned.length} path(s).`);
     if (result.failed?.length) console.log(`Failed: ${result.failed.map((item) => `${item.version}: ${item.error}`).join('; ')}`);
     if (!result.applied && result.remove.length) console.log('Dry run only. Re-run with --apply to delete these snapshots.');
     return;
@@ -372,8 +373,6 @@ async function main() {
     const locks = await deploy.lockStatus();
     const held = locks.locks.map((entry) => `${entry.operation} (pid ${entry.pid}, ${entry.live ? 'held' : 'stale'})`);
     console.log(`Lock: ${held.join(', ') || 'free'}`);
-    const stuck = (deploy.recovery?.retention || []).filter((entry) => entry.action === 'conflict' || entry.action === 'skipped');
-    if (stuck.length) console.log(`Retention needs attention: ${stuck.map((entry) => `${entry.appId} (${entry.action})`).join(', ')}`);
     return;
   }
 

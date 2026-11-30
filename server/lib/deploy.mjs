@@ -297,13 +297,16 @@ export class DeploymentEngine {
    * is left for an operator rather than deleting data on a guess.
    */
   async recoverRetention(appId) {
-    const file = join(this.appsDir, appId, RETENTION_JOURNAL);
-    if (!await fs.stat(file).catch(() => null)) return [];
     const app = this.getApp(appId);
-    if (!app) return [{ appId, operation: 'retention', action: 'skipped', reason: 'app is not registered' }];
-    const result = await this.retentionRecovery(appId, app, { apply: true });
+    if (!app) {
+      const file = join(this.appsDir, appId, RETENTION_JOURNAL);
+      if (!await fs.stat(file).catch(() => null)) return [];
+      return [{ appId, operation: 'retention', action: 'skipped', reason: 'app is not registered' }];
+    }
+    const result = await this.retentionRecovery(appId, app);
+    if (!result.journal) return [];
     if (result.conflicts.length) {
-      return [{ appId, operation: 'retention', action: 'conflict', reason: result.conflicts }];
+      return [{ appId, operation: 'retention', action: 'conflict', conflicts: result.conflicts }];
     }
     return [{
       appId,
@@ -529,7 +532,9 @@ export class DeploymentEngine {
 
     const appRoot = join(this.appsDir, appId);
     const journalFile = join(appRoot, RETENTION_JOURNAL);
-    const recovery = await this.retentionRecovery(appId, app, { apply: Boolean(apply) });
+    // Recovery finished any healthy journal before this ran, so a journal still
+    // on disk cannot be resolved safely. A new cleanup must not overwrite it.
+    const recovery = await this.retentionRecovery(appId, app);
     if (recovery.conflicts.length) {
       const error = new Error('Retention needs manual recovery before another cleanup can run.');
       error.code = 'TGG_RETENTION_RECOVERY_REQUIRED';
@@ -595,11 +600,6 @@ export class DeploymentEngine {
       unavailable,
       orphanDirectories,
       reclaimedBytes: remove.reduce((total, item) => total + item.bytes, 0),
-      recovery: recovery.journal ? {
-        status: recovery.journal.status,
-        cleaned: recovery.cleaned,
-        conflicts: recovery.conflicts,
-      } : null,
       applied: false,
     };
 
@@ -695,8 +695,12 @@ export class DeploymentEngine {
     };
   }
 
-  /** Finish or roll back a previously interrupted retention journal. */
-  async retentionRecovery(appId, app, { apply }) {
+  /**
+   * Finish a retention journal: snapshots the registry still owns return to
+   * their deployment path, snapshots it no longer owns are deleted from both
+   * paths. Only conflicts leave the journal behind.
+   */
+  async retentionRecovery(appId, app) {
     const appRoot = join(this.appsDir, appId);
     const journalFile = join(appRoot, RETENTION_JOURNAL);
     const journal = await readJson(journalFile, null);
@@ -733,10 +737,6 @@ export class DeploymentEngine {
         })),
       };
     }
-    if (!apply) {
-      return { journal, cleaned: [], conflicts: [], wouldRestore: !committed };
-    }
-
     const cleaned = [];
     if (!committed) {
       // The registry still owns these snapshots: put quarantined data back.

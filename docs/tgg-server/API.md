@@ -186,8 +186,8 @@ this request. Set `apply: true` to execute the preview. An execution stages each
 candidate in `<data>/apps/<id>/trash` before removing its registry record, so a
 failed rename or registry write restores the staged snapshots. The current
 snapshot is never removed. Returns 200 with `keep`, `remove`, `unavailable`,
-`orphanDirectories`, `reclaimedBytes`, `recovery`, and, when applied, `removed`
-and `failed`.
+`orphanDirectories`, `reclaimedBytes`, and, when applied, `removed` and
+`failed`.
 
 A retained snapshot is removed from both the registry and the filesystem.
 Storage objects are not touched by deployment retention; they remain available
