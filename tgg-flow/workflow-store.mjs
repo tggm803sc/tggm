@@ -742,7 +742,7 @@ class FlowStore {
 
         // Serialize compare-and-steal with release and other recovery attempts.
         // A crashed guard fails closed rather than risking deletion of a new lease.
-        const recoveryGuardFile = lockFile + '.mutation.guard';
+        const recoveryGuardFile = path.join(this.paths.locks, resource + '.mutation.guard');
         let recoveryGuard;
         try {
           recoveryGuard = await fs.open(recoveryGuardFile, 'wx', 0o600);
