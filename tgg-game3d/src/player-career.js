@@ -18,15 +18,23 @@ export function validatePlayerCareer(value) {
 }
 
 export function loadPlayerCareer(storage) {
+  let raw;
   try {
-    const raw = storage?.getItem(PLAYER_PROFILE_KEY);
-    if (!raw) return { profile: defaultPlayerCareer(), status: 'empty' };
-    const parsed = JSON.parse(raw);
-    const checked = validatePlayerCareer(parsed);
-    return checked.ok ? { profile: checked.profile, status: 'ok' } : { profile: defaultPlayerCareer(), status: 'invalid' };
+    raw = storage?.getItem(PLAYER_PROFILE_KEY);
   } catch {
     return { profile: defaultPlayerCareer(), status: 'unavailable' };
   }
+  if (!raw) return { profile: defaultPlayerCareer(), status: 'empty' };
+  let parsed;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return { profile: defaultPlayerCareer(), status: 'invalid' };
+  }
+  const checked = validatePlayerCareer(parsed);
+  return checked.ok
+    ? { profile: checked.profile, status: 'ok' }
+    : { profile: defaultPlayerCareer(), status: 'invalid' };
 }
 
 export function savePlayerCareer(storage, value) {
