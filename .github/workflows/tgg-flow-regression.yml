@@ -1,0 +1,59 @@
+name: TGG FLOW Regression
+
+on:
+  push:
+    branches:
+      - kilo/tgg-flow-phase4-autonomous-coordination
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tgg-flow-regression-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  regression:
+    name: TGG FLOW syntax and regression suite
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Syntax checks
+        run: |
+          node --check tgg-flow/workflow-store.mjs
+          node --check tgg-flow/server.mjs
+          node --check tgg-flow/worker.mjs
+          node --check scripts/test-tgg-flow-phase4.mjs
+          node --check scripts/test-tgg-flow-phase48-concurrency.mjs
+          node --check scripts/test-tgg-flow-phase49-f18.mjs
+          node --check scripts/test-tgg-flow-d1-refusal.mjs
+
+      - name: Phase 4 coordination regression
+        env:
+          TGG_FLOW_ROOT: ${{ runner.temp }}/tgg-flow-phase4
+        run: node scripts/test-tgg-flow-phase4.mjs
+
+      - name: Phase 4.8 multi-process concurrency regression
+        env:
+          TGG_FLOW_ROOT: ${{ runner.temp }}/tgg-flow-phase48
+        run: node scripts/test-tgg-flow-phase48-concurrency.mjs
+
+      - name: Phase 4.9 lock recovery regression
+        env:
+          TGG_FLOW_ROOT: ${{ runner.temp }}/tgg-flow-phase49
+        run: node scripts/test-tgg-flow-phase49-f18.mjs
+
+      - name: D1 refusal and retry regression
+        run: node scripts/test-tgg-flow-d1-refusal.mjs
