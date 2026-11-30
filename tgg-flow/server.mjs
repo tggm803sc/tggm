@@ -501,7 +501,15 @@ async function handle(req, res) {
       const input = await body(req);
       if (input.status === 400) return send(res, 400, input);
       if (!input.resource) return send(res, 400, { ok: false, error: 'lock_resource_required' });
-      const result = await store.releaseLock(input.resource, input.agent_id || null, input.fence_token || null);
+      const currentLock = await store.getLock(input.resource);
+      if (!currentLock) return send(res, 409, { ok: false, error: 'lock_not_held' });
+      if (input.agent_id && currentLock.locked_by !== input.agent_id) {
+        return send(res, 409, { ok: false, error: 'lock_not_owner' });
+      }
+      if (!input.fence_token) {
+        return send(res, 400, { ok: false, error: 'fence_token_required' });
+      }
+      const result = await store.releaseLock(input.resource, input.agent_id || null, input.fence_token);
       return send(res, result.ok ? 200 : 409, result);
     }
 
