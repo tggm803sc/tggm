@@ -139,24 +139,29 @@ async function main() {
     method: 'POST',
     body: { resource: 'tgg-world:world-1', agent_id: 'kilo-agent-1' }
   });
-  assert(rel1.ok === true && rel1.data.ok === true, 'Release lock by owner');
+  assert(rel1.status === 400 && rel1.data.error === 'fence_token_required', 'Release without fencing token rejected');
+  const rel1b = await req('/v1/flow/locks/release', {
+    method: 'POST',
+    body: { resource: 'tgg-world:world-1', agent_id: 'kilo-agent-1', fence_token: lock1b.data.lock.fence_token }
+  });
+  assert(rel1b.ok === true && rel1b.data.ok === true, 'Release lock by owner with exact fencing token');
 
   // 1f. Release lock by non-owner fails
   // Re-acquire first so the lock exists, then attempt non-owner release.
-  await req('/v1/flow/locks/acquire', {
+  const lock1c = await req('/v1/flow/locks/acquire', {
     method: 'POST',
     body: { resource: 'tgg-world:world-1', agent_id: 'kilo-agent-1', reason: 're-acquire before non-owner release test' }
   });
   const rel2 = await req('/v1/flow/locks/release', {
     method: 'POST',
-    body: { resource: 'tgg-world:world-1', agent_id: 'freebuff-agent-1' }
+    body: { resource: 'tgg-world:world-1', agent_id: 'freebuff-agent-1', fence_token: lock1c.data.lock.fence_token }
   });
   // Server returns HTTP 409 with { ok: false, error: 'lock_not_owner' }
   assert(rel2.status === 409 && rel2.data.ok === false && rel2.data.error === 'lock_not_owner', 'Release by non-owner rejected');
   // Clean up: release by owner
   await req('/v1/flow/locks/release', {
     method: 'POST',
-    body: { resource: 'tgg-world:world-1', agent_id: 'kilo-agent-1' }
+    body: { resource: 'tgg-world:world-1', agent_id: 'kilo-agent-1', fence_token: lock1c.data.lock.fence_token }
   });
 
   // 1g. After release, another agent can acquire
