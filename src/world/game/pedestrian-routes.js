@@ -12,7 +12,7 @@
  */
 import { FRONTAGE_LANE } from '../data/district.js';
 import { routeLength } from '../npc-ai.js';
-import { graphLoopRoute } from './nav-graph.js';
+import { graphBeatRoute, graphLoopRoute } from './nav-graph.js';
 import { hash01 } from './pedestrian-population.js';
 import { forwardGap } from './pedestrian-behaviour.js';
 
@@ -114,6 +114,26 @@ export function venueWalkRoute({ venueId, entrance, building, graph = null } = {
     graphLoopRoute(graph, { id: `${venueId}:graph`, entrance, from: frontage.points[0], to: frontage.points[1] }) ||
     frontage
   );
+}
+
+/**
+ * The route a pedestrian beat actually walks.
+ *
+ * The navigation graph is asked first, so the crowd follows the pavement network
+ * — round the corner, down the kerb — instead of the authored waypoint loop. The
+ * authored loop is returned unchanged when the graph cannot answer every leg,
+ * because a beat left with no route is a crowd standing still in the street.
+ */
+export function pedestrianWalkRoute({ route = null, graph = null } = {}) {
+  if (!route?.points?.length) return null;
+  const authored = {
+    id: route.id,
+    source: 'authored',
+    points: route.points,
+    length: routeLength(route.points),
+  };
+  if (!graph) return authored;
+  return graphBeatRoute(graph, { id: route.id, points: route.points }) || authored;
 }
 
 /**

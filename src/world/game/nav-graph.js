@@ -140,11 +140,6 @@ export function buildNavigationGraph({
             splitListFor(j).push({ segment: second.index, point: hit });
             return;
           }
-          // Only pavements are merged this way. Two traffic lanes sharing one
-          // stretch of asphalt is a lane design, not a duplicate edge — vehicles
-          // keep their own lane — and splitting it would add nodes that never
-          // join anything.
-          if (polylines[i].layer !== 'sidewalk' || polylines[j].layer !== 'sidewalk') return;
           const overlap = collinearOverlap(first.a, first.b, second.a, second.b);
           if (!overlap) return;
           overlap.onFirst.forEach((point) => splitListFor(i).push({ segment: first.index, point }));
@@ -373,6 +368,49 @@ export function graphLoopRoute(graph, { id, entrance, from, to } = {}) {
     stops.push({ id: 'door-return', label: `${id} · door, far side`, along: length - doorAlong });
   }
   return { id, source: 'graph', points: loop, length, stops, nodes: spine, doorNode: door.node.id };
+}
+
+/**
+ * A pedestrian beat walked on the graph.
+ *
+ * The authored beats are closed loops of pavement points. Each waypoint is
+ * snapped to the graph and every leg — including the closing leg — is walked on
+ * real pavement, so the crowd turns a corner with the kerb instead of cutting
+ * across the block. Returns null when any leg cannot be walked, which is the
+ * caller's cue to keep the authored loop.
+ */
+export function graphBeatRoute(graph, { id, points = [] } = {}) {
+  if (!graph || !id || points.length < 2) return null;
+  const snapped = points.map((point) => nearestNode(graph, point, { layers: WALKABLE_LAYERS }));
+  if (snapped.some((entry) => !entry)) return null;
+  const walked = [];
+  for (let i = 0; i < snapped.length; i += 1) {
+    const leg = findPath(graph, snapped[i].node.id, snapped[(i + 1) % snapped.length].node.id);
+    if (!leg) return null;
+    leg.nodes.forEach((nodeId) => {
+      const node = graph.nodes[nodeId];
+      const last = walked[walked.length - 1];
+      if (last && last.x === node.x && last.z === node.z) return;
+      walked.push({ x: node.x, z: node.z });
+    });
+  }
+  // The loop closes implicitly, so a return to the start node is dropped rather
+  // than listed as a zero-length final step.
+  const first = walked[0];
+  while (walked.length > 1) {
+    const last = walked[walked.length - 1];
+    if (last.x === first.x && last.z === first.z) walked.pop();
+    else break;
+  }
+  if (walked.length < 3) return null;
+  let length = 0;
+  for (let i = 0; i < walked.length; i += 1) {
+    const a = walked[i];
+    const b = walked[(i + 1) % walked.length];
+    length += Math.hypot(b.x - a.x, b.z - a.z);
+  }
+  if (length < 1) return null;
+  return { id: `${id}:graph`, source: 'graph', points: walked, length: Math.round(length * 100) / 100 };
 }
 
 /** Nearest node to a point, optionally restricted to nodes that touch a layer. */

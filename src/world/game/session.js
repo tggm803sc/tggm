@@ -1021,6 +1021,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         scene: engine.scene,
         lanes: sceneInfo.traffic.lanes,
         routes: sceneInfo.traffic.routes,
+        // The pavement graph the venue walkers already use, so the crowd walks
+        // the same network instead of its authored waypoint loops.
+        navGraph: sceneInfo.navGraph || null,
         intersections: sceneInfo.traffic.intersections || [],
         signalHeads: sceneInfo.traffic.signals || [],
         density: sceneInfo.traffic.density ?? engine.settings.propDensity,
@@ -5962,6 +5965,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         violations,
         signals: traffic?.signalSnapshot?.() || null,
         vehicles: traffic?.vehicleSnapshot?.(8) || null,
+        pedestrians: traffic?.snapshot?.() || null,
         hour: Number(cityHour.toFixed(2)),
         day: cityDay,
         timeOfDay: engine.timeOfDay,

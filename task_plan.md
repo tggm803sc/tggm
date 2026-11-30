@@ -28,12 +28,20 @@ defect register.
 - [x] **Navigation graph — venue walkers on it.** `graphLoopRoute()` + `venueWalkRoute()`;
       4/4 walkers at `pc-high` report `routeSource: 'graph'`, positions 0.000 m off
       their route polyline, distance advancing; authored frontage is the fallback.
-- [ ] **Navigation graph — pedestrians and traffic on it.** The crowd still walks
-      its authored loops and traffic still follows its lanes. Next: give the
-      pedestrian population the same adapter (destination → `findPath` → route),
-      then lane-aware traffic, keeping pavement and road layers separate.
-      Done when both report a graph source in QA and no figure is stuck for a
-      full route cycle.
+- [x] **Navigation graph — pedestrian crowd on it.** `graphBeatRoute()` +
+      `pedestrianWalkRoute()`; every beat's authored waypoints are snapped and each
+      leg walked through `findPath`, with the authored loop as the fallback. Measured
+      headlessly through `createTraffic()` over the real graph: 14 pedestrians / 10
+      beats, all `routeSource: 'graph'`, bodies within 1.03 m of their polyline (the
+      separation push), `navGraph: null` reports `'authored'`. Also cut the collinear
+      road guard: measured with and without it, the graph is identical (353 nodes /
+      533 edges / 9,303.4 m, road 148), because the avenue lanes meet at T-junctions
+      rather than lying over one another.
+- [ ] **Navigation graph — traffic on it.** Cars still follow `TRAFFIC_LANES`
+      through `traffic-ai.js`. Next: give vehicles the same adapter on the road
+      layer, keeping pavements and carriageways separate.
+      Done when traffic reports a graph source in QA and no vehicle is stuck for a
+      full lane cycle.
 - [ ] **Rooftop plant proxy LOD decision.** The mobile roof layer is now visible
       (7 roofs / 14 units). Decide whether plant needs its own proxy LOD, and if
       yes add it to `rooftop-kit.js` with a budget row per profile.

@@ -10,6 +10,7 @@ import { animateAvatar, box, castAvatarConfig, makeAvatar, material, mergeGroupB
 import { CHARACTERS } from '../data/cast.js';
 import { citizenSnapshot, createCitizen, initialRouteDistance, planConversations, stepCitizen } from '../npc-ai.js';
 import { createTrafficAI } from '../traffic-ai.js';
+import { pedestrianWalkRoute } from './pedestrian-routes.js';
 
 function makeCar(color, { taxi = false } = {}) {
   const group = new THREE.Group();
@@ -76,6 +77,7 @@ export function createTraffic({
   scene,
   lanes = [],
   routes = [],
+  navGraph = null,
   density = 1,
   hour = 21,
   intersections = [],
@@ -99,6 +101,15 @@ export function createTraffic({
 
   const avatarPool = CHARACTERS.filter((character) => character.id !== 'maya-osei' && character.id !== 'zara-kade');
   routes.forEach((route, routeIndex) => {
+    // The crowd walks the navigation graph where it can answer and the authored
+    // loop where it cannot — the same contract the venue walkers follow.
+    const walkRoute = pedestrianWalkRoute({ route, graph: navGraph }) || {
+      id: route.id,
+      source: 'authored',
+      points: route.points,
+      length: 0,
+    };
+    const walked = { ...route, points: walkRoute.points };
     const count = Math.max(1, Math.round((route.count || 1) * Math.max(0.5, density)));
     for (let i = 0; i < count; i += 1) {
       const character = avatarPool[(routeIndex * 2 + i) % avatarPool.length] || CHARACTERS[0];
@@ -106,9 +117,9 @@ export function createTraffic({
         id: `${route.id}-${i}`,
         name: CIVILIAN_NAMES[(routeIndex * 3 + i) % CIVILIAN_NAMES.length],
         role: route.label || character.role || 'Local',
-        route: route.points,
+        route: walked.points,
         speed: (route.speed || 1.2) * (0.92 + i * 0.06),
-        distance: initialRouteDistance(route, hour, i),
+        distance: initialRouteDistance(walked, hour, i),
         schedule: route.schedule || [],
         barks: route.barks || [],
         anchor: route.place || null,
@@ -116,7 +127,7 @@ export function createTraffic({
       });
       const mesh = makeAvatar(castAvatarConfig(character), { scale: 0.96, simple: true });
       root.add(mesh);
-      peds.push({ citizen, mesh, phase: routeIndex * 1.7 + i });
+      peds.push({ citizen, mesh, phase: routeIndex * 1.7 + i, route: walkRoute });
     }
   });
 
@@ -233,7 +244,14 @@ export function createTraffic({
       return ai.obstacleBoxes();
     },
     snapshot() {
-      return peds.map((ped) => citizenSnapshot(ped.citizen));
+      // Each pedestrian reports which route it walks, so QA can tell a graph
+      // walk from an authored fallback without reading the scene.
+      return peds.map((ped) => ({
+        ...citizenSnapshot(ped.citizen),
+        route: ped.route.id,
+        routeSource: ped.route.source,
+        routeLength: Number(ped.route.length.toFixed(2)),
+      }));
     },
   };
 }

@@ -25,7 +25,12 @@ import {
   PED_ROUTES,
   TRAFFIC_LANES,
 } from '../src/world/data/district.js';
-import { frontageRoute, venueFrontageRoutes, venueWalkRoute } from '../src/world/game/pedestrian-routes.js';
+import {
+  frontageRoute,
+  pedestrianWalkRoute,
+  venueFrontageRoutes,
+  venueWalkRoute,
+} from '../src/world/game/pedestrian-routes.js';
 
 const venues = DISTRICT_LANDMARKS.filter((landmark) => landmark.entrance);
 const footpaths = [
@@ -228,6 +233,43 @@ test('a walker falls back to the authored frontage when the graph cannot answer'
   assert.equal(noAnswer.id, frontage.id);
   assert.equal(noAnswer.source, undefined, 'a fallback never claims to be a graph path');
   assert.deepEqual(noAnswer.points, frontage.points);
+});
+
+test('the pedestrian crowd walks graph pavement, not its authored loop', () => {
+  const layersByPair = new Map();
+  graph.edges.forEach((edge) => {
+    const key = edge.a < edge.b ? `${edge.a}:${edge.b}` : `${edge.b}:${edge.a}`;
+    if (!layersByPair.has(key)) layersByPair.set(key, []);
+    layersByPair.get(key).push(edge.layer);
+  });
+  const idAt = new Map(graph.nodes.map((node) => [`${node.x}:${node.z}`, node.id]));
+  PED_ROUTES.forEach((beat) => {
+    const walked = pedestrianWalkRoute({ route: beat, graph });
+    assert.equal(walked.source, 'graph', `${beat.id} walks the graph`);
+    assert.ok(walked.length > 0, `${beat.id} keeps a length`);
+    for (let i = 0; i < walked.points.length; i += 1) {
+      const a = walked.points[i];
+      const b = walked.points[(i + 1) % walked.points.length];
+      const first = idAt.get(`${a.x}:${a.z}`);
+      const second = idAt.get(`${b.x}:${b.z}`);
+      assert.ok(first != null && second != null, `${beat.id} point ${i} is a graph node`);
+      const key = first < second ? `${first}:${second}` : `${second}:${first}`;
+      const layers = layersByPair.get(key);
+      assert.ok(layers, `${beat.id} step ${i} follows a graph edge`);
+      assert.ok(layers.every((layer) => layer !== 'road'), `${beat.id} never walks a carriageway`);
+    }
+  });
+});
+
+test('a pedestrian beat falls back to its authored loop when the graph cannot answer', () => {
+  const beat = PED_ROUTES[0];
+  const expected = beat.points.map((point) => ({ ...point }));
+  const withoutGraph = pedestrianWalkRoute({ route: beat, graph: null });
+  const noAnswer = pedestrianWalkRoute({ route: beat, graph: buildNavigationGraph({}) });
+  assert.equal(withoutGraph.source, 'authored');
+  assert.equal(noAnswer.source, 'authored', 'an empty graph never claims to be a path');
+  assert.deepEqual(withoutGraph.points, expected);
+  assert.deepEqual(noAnswer.points, expected);
 });
 
 test('the forecourt link does not cross a carriageway', () => {

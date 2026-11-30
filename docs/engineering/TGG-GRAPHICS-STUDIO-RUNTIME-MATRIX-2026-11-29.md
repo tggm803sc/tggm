@@ -161,7 +161,7 @@ The build's world chunk moved from 1,288.83 kB to 1,288.46 kB (gzip 412.58 →
 | Pavements did not join each other | content gap | fixed in this checkpoint | world/data | 17 walkable components before the kerbside links, 2 after: one 304-node network plus Studio 808's isolated forecourt. |
 | Studio 808 was past the kerb | content gap | fixed in this checkpoint | world/data | Its frontage ran at z −117.8 and the Studio Row south pavement at z −106.2, an 11.6 m gap past the 6 m door connector. `FORECOURT_LINKS` now runs that path; the door is 8.8 m from the kerb and the whole pavement network is one component. |
 | The forecourt link crossed the carriageway | defect | fixed in this checkpoint | world/data | The Studio 808 forecourt was drawn to the *far* kerb (z −85.8), so it ran across Studio Row's both lanes — which is why the road edge count went 148 → 150 with no lane edited. It now starts at the south kerb (z −106.2); road edges are back to 148 and a test fails if any road edge is split at the forecourt line. |
-| Pedestrians and traffic do not use the graph | gap | open | world/game | Venue walkers now route through `findPath`; the crowd still walks its authored loops and traffic still follows its lanes. Next: same adapter for the pedestrian population, then lane-aware traffic. |
+| Pedestrians and traffic do not use the graph | gap | crowd fixed in this checkpoint, traffic open | world/game | The pedestrian crowd now walks `graphBeatRoute()` through `pedestrianWalkRoute()` with its authored loop as the fallback: 14/14 pedestrians report `routeSource: 'graph'` in a headless `createTraffic()` run over the real graph, and `'authored'` when no graph is supplied. Traffic still follows its lanes; lane-aware routing is the remaining half. |
 
 No defect monopolises this batch. D-1 stays contained by policy.
 
@@ -172,10 +172,12 @@ No defect monopolises this batch. D-1 stays contained by policy.
 | Focused suites (glob includes `pedestrian-rig`) | `node --test test/pedestrian-*.test.js test/population.test.js test/world-district-events.test.js` | **39/39 pass** (0.24 s) |
 | Rooftop plan | `node --test test/rooftop.test.js` | **9/9 pass** (0.19 s) — budget identity, billboard clearance added |
 | Sign reading | `node --test test/sign-reading.test.js` | **6/6 pass** — all three producers read on both faces at 0/±π/2/π, `back: false` yields one face, shopfront batch reads on both frontages |
-| Navigation graph | `node --test test/nav-graph.test.js` | **15/15 pass** — every source present by route id, lane traversal on the road layer, shared junctions, door claims verified against real pavement distance, beat→door walk, a door bridging two pavements, the two avenue kerbs walkable from each other, overlapping pavement drawn once, the Studio 808 forecourt reaching its door, the forecourt not crossing a carriageway, a walker route following only graph edges, the authored-frontage fallback, kerbside links joining the beats into one network, layer-restricted lookups, connectivity reported |
-| Full suite | `npm test` | **1,465 passed, 0 failed** (exit 0) |
-| Build | `npm run build` | exit 0 (5.76 s) |
-| World chunk | `dist/assets/main-DvPxIUXi.js` | 1,302.95 kB (gzip 418.69 kB) |
+| Navigation graph | `node --test test/nav-graph.test.js` | **17/17 pass** — every source present by route id, lane traversal on the road layer, shared junctions, door claims verified against real pavement distance, beat→door walk, a door bridging two pavements, the two avenue kerbs walkable from each other, overlapping pavement drawn once, the Studio 808 forecourt reaching its door, the forecourt not crossing a carriageway, a walker route following only graph edges, the authored-frontage fallback, kerbside links joining the beats into one network, every pedestrian beat walked on graph edges and never on a carriageway, the authored-loop fallback, layer-restricted lookups, connectivity reported |
+| Full suite | `npm test` | **1,467 passed, 0 failed** (exit 0) |
+| Build | `npm run build` | exit 0 (5.70 s) |
+| World chunk | `dist/assets/main-U64fhK0G.js` | 1,304.03 kB (gzip 419.10 kB) |
+| Pedestrian crowd on the graph | headless `createTraffic()` over the real graph, 1 s of 60 Hz steps | 14 pedestrians across 10 beats, all `routeSource: 'graph'` (neon 201.6 m, current 201.6 m, meridian 109.6 m, vault 209.6 m, studio-row 76 m, diner 44 m, crown 46 m, 8th 112 m, depot 207.6 m, harborline 157.6 m); every body stays within 1.03 m of its own polyline, which is the pedestrian separation push, not a detour; `navGraph: null` reports `'authored'` |
+| Browser | cloud browser, `world.html#debug`, local Vite | **blocked this checkpoint**: the stale `pv-*.freebuff.site` preview proxy answers 502 `container_unreachable` and the current `*.agent37.app` host asks for sign-in, so the pedestrian read was taken headlessly instead of in the tab |
 | Navigation graph in the browser | `debugNavGraph()` at `pc-high` | 353 nodes / 533 edges / 9,303.4 m, road 148, **1 component**, largest walkable 309, 0 isolated, 17/17 doors; across the avenue 40 m of kerb; Studio 808 kerb→door 8.8 m |
 | Venue walkers on the graph | `debugCast()` at `pc-high` | 4/4 walkers `routeSource: 'graph'` (75.2 / 83.2 / 79.2 / 119.2 m, 5 graph nodes each); positions 0.000 m off their route polyline at three samples; distance advancing, stops rotating; capture `artifacts/rooftops/walker-graph-route.png` shows the Meridian Festival walker and host on the venue pavement |
 | Browser | cloud browser, `world.html#debug`, local Vite | cast ready, routes advancing, LOD both directions, `sceneName: "district"`, rooftop layer 187 units at `pc-high` (`profile: "pc"`) and 14 at `mobile-low` (`profile: "mobile"`); three roof captures inspected; blade rear captured before and after the `board()` fix from the street |
@@ -267,8 +269,19 @@ five systems that happen to run in the same scene:
    `corner-a → door → corner-b → door-return`. Rate in the captured tab was
    ~0.1 m/s because it renders at a couple of frames a second; that is the capture
    environment, not the walk speed.
-   Pedestrians and traffic still follow their authored loops. Next: move the crowd
-   onto the graph the same way, then traffic on its own layer.
+   Pedestrians and traffic: the crowd walks the graph too. `graphBeatRoute()` snaps
+   each authored waypoint of a beat and walks every leg — including the closing one
+   — through `findPath`, dropping a return to the start node so the loop closes
+   implicitly; `pedestrianWalkRoute()` returns the authored loop when any leg cannot
+   be walked. At 22:00 all 14 pedestrians across the 10 beats report
+   `routeSource: 'graph'`, and `navGraph: null` reports `'authored'`. The guard that
+   skipped collinear merging for roads was cut in the same pass: it was added on the
+   belief that collinear splitting caused the 148 → 150 road edge count, but the
+   forecourt crossing did. Measured both ways, the district graph is identical —
+   353 nodes / 533 edges / 9,303.4 m, road 148 — because the avenue lanes meet at
+   T-junctions (the outer U-turn is split where the inner lane's corner lands on it)
+   rather than lying collinearly over one another.
+   Traffic still follows its lanes. Next: lane-aware traffic on its own layer.
 3. **Population pressure.** A scenario with more candidate residents than the
    profile cap, certified in the browser, so mobile caps are observed rather than
    inferred.
