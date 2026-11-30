@@ -157,35 +157,65 @@ process.stdout.write('RESULT ' + JSON.stringify({ status: response.status, json:
       statusAfterCorrupt.status === 200 && quarantined.includes('txn-corrupt-probe.json') && !stillActive.includes('txn-corrupt-probe.json'),
       { status: statusAfterCorrupt.status, quarantined, stillActive });
 
-    /* ---- F4: live-holder expiry, fencing tokens, stale writes ---- */
-    const acquireA = await http('/v1/flow/locks/acquire', {
-      method: 'POST', payload: { resource: 'tgg-world:f4', agent_id: 'agent-a', ttl_ms: 900, fence_token: 'tok-a' },
+    /* ---- F4: live vs dead holder, fencing tokens, stale writes ---- */
+    // C6: a lock may never be taken from a holder whose process is provably
+    // alive, and a dead holder's lock must not wedge the resource forever.
+    // These are two distinct cases and are tested separately.
+
+    // Case A — the holder is alive and online.
+    const acquireLive = await http('/v1/flow/locks/acquire', {
+      method: 'POST', payload: { resource: 'tgg-world:f4-live', agent_id: 'agent-a', ttl_ms: 900, fence_token: 'tok-live' },
     });
-    const expiresAt = Date.parse(acquireA.json?.lock?.expires_at || '');
-    while (Number.isFinite(expiresAt) && Date.now() < expiresAt + 250) await sleep(50);
+    await http('/v1/flow/agents/agent-a/heartbeat', { method: 'POST', payload: {} });
+    const liveExpires = Date.parse(acquireLive.json?.lock?.expires_at || '');
+    while (Number.isFinite(liveExpires) && Date.now() < liveExpires + 250) await sleep(50);
     const agentA = await http('/v1/flow/agents/agent-a');
-    const steal = await http('/v1/flow/locks/acquire', {
-      method: 'POST', payload: { resource: 'tgg-world:f4', agent_id: 'agent-b', ttl_ms: 60000 },
+    const stealLive = await http('/v1/flow/locks/acquire', {
+      method: 'POST', payload: { resource: 'tgg-world:f4-live', agent_id: 'agent-b', ttl_ms: 60000 },
     });
-    check('F4: an agent that is still online keeps its lock past TTL',
-      acquireA.status === 200 && agentA.json?.agent?.status === 'online' && steal.status === 409,
-      { holderStatus: agentA.json?.agent?.status, challengerStatus: steal.status, challengerError: steal.json?.error, stolen: steal.json?.stolen === true });
+    check('F4: an online holder keeps its expired lock',
+      acquireLive.status === 200 && agentA.json?.agent?.status === 'online' && stealLive.status === 409,
+      {
+        holderStatus: agentA.json?.agent?.status ?? null,
+        challengerStatus: stealLive.status,
+        challengerError: stealLive.json?.error ?? null,
+        stolen: stealLive.json?.stolen === true,
+      });
 
-    // Kilo's acquire path documents compare-and-steal for an expired lock. If
-    // takeover is impossible, a crashed holder wedges the project forever.
-    check('F4: an expired lock can be taken over instead of wedging the project',
-      steal.status === 200, { status: steal.status, error: steal.json?.error });
+    // Case B — the holder is dead (offline). Expiry must make the lock
+    // recoverable; otherwise nothing ever removes the expired file and the
+    // project is wedged until an operator deletes it by hand.
+    const acquireDead = await http('/v1/flow/locks/acquire', {
+      method: 'POST', payload: { resource: 'tgg-world:f4-dead', agent_id: 'agent-a', ttl_ms: 900, fence_token: 'tok-dead' },
+    });
+    const deadExpires = Date.parse(acquireDead.json?.lock?.expires_at || '');
+    while (Number.isFinite(deadExpires) && Date.now() < deadExpires + 250) await sleep(50);
+    await http('/v1/flow/agents/agent-a', { method: 'PATCH', payload: { status: 'offline' } });
+    const stealDead = await http('/v1/flow/locks/acquire', {
+      method: 'POST', payload: { resource: 'tgg-world:f4-dead', agent_id: 'agent-b', ttl_ms: 60000 },
+    });
+    check('F4: an expired lock from an offline holder is recoverable',
+      acquireDead.status === 200 && stealDead.status === 200,
+      {
+        holderStatus: 'offline',
+        challengerStatus: stealDead.status,
+        challengerError: stealDead.json?.error ?? null,
+        locks: await http('/v1/flow/locks').then((r) => (r.json?.locks || []).filter((l) => l.resource === 'tgg-world:f4-dead')),
+      });
+    await http('/v1/flow/agents/agent-a', { method: 'PATCH', payload: { status: 'online' } });
 
-    // Ensure a genuine new owner exists (as a working takeover would), then
-    // confirm the former holder cannot release it.
-    if (steal.status !== 200) {
-      await fs.rm(join(flowRoot, 'locks', 'tgg-world:f4.json'), { force: true });
-      await http('/v1/flow/locks/acquire', { method: 'POST', payload: { resource: 'tgg-world:f4', agent_id: 'agent-b', ttl_ms: 60000 } });
+    // The former holder must not release the new owner's lock. If takeover was
+    // impossible, force the displacement the check is about so it still tests
+    // release ownership rather than the dead-lock path already scored above.
+    const deadResource = 'tgg-world:f4-dead';
+    if (stealDead.status !== 200) {
+      await fs.rm(join(flowRoot, 'locks', deadResource + '.json'), { force: true });
+      await http('/v1/flow/locks/acquire', { method: 'POST', payload: { resource: deadResource, agent_id: 'agent-b', ttl_ms: 60000 } });
     }
     const releaseByA = await http('/v1/flow/locks/release', {
-      method: 'POST', payload: { resource: 'tgg-world:f4', agent_id: 'agent-a', fence_token: 'tok-a' },
+      method: 'POST', payload: { resource: deadResource, agent_id: 'agent-a', fence_token: 'tok-dead' },
     });
-    const stillBOwned = (await http('/v1/flow/locks')).json?.locks?.find((l) => l.resource === 'tgg-world:f4');
+    const stillBOwned = (await http('/v1/flow/locks')).json?.locks?.find((l) => l.resource === deadResource);
     check('F4: a former holder cannot release the new owner\'s lock',
       releaseByA.status !== 200 && stillBOwned?.locked_by === 'agent-b',
       { status: releaseByA.status, error: releaseByA.json?.error, holder: stillBOwned?.locked_by ?? null });

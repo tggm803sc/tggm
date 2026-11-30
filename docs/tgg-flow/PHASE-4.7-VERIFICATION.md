@@ -28,7 +28,7 @@ TGG_FLOW_DIR=<tree>/tgg-flow node scripts/verify-joint-locks.mjs        # joint 
 | F1 journal writes | **PASS** | Task creation produced a `committed` txn in `journal-archive/` whose operation targets the task file; task survived a SIGKILL restart (`200`, same id) |
 | F2 empty/corrupt lock files | **PASS** | Zero-byte lock recovered in 24–34 ms (`200`); invalid-JSON lock recovered (`200`); no hang, no crash |
 | F3 corrupt journal quarantine | **PASS** | Corrupt txn moved to `journal-quarantine/`, removed from `journal/`, status endpoint still `200` |
-| F4 fencing / ownership | **PARTIAL** | Live online holder kept its lock (challenger `409`); fence-token mismatch rejected (`409 fence_token_mismatch`); former holder could not release the new owner's lock (`409 lock_not_owner`). But expired-lock takeover is impossible (F18) and stale writes are accepted (F17) |
+| F4 fencing / ownership | **PARTIAL** | Cases are now tested separately: an **online** holder keeps its expired lock (challenger `409`); fence-token mismatch rejected (`409 fence_token_mismatch`); a former holder cannot release the new owner's lock (`409 lock_not_owner`). But an **offline** holder's expired lock is never recoverable (F18), and stale writes are accepted (F17) |
 | F5 DLQ counts | **PASS** | `status.dlq_pending` 2 → 1 matched stored queued items; replayed item counted once |
 | F6 lease listing | **PASS** | After a 5 s clamped TTL: listed as `expired:true`; excluded by `include_expired=false`; present in `/leases/expired` |
 | F7 atomic idempotency | **FAIL** | 12 concurrent identical submissions → 7 distinct task ids, 11 stored tasks, 6 responses `500` |
@@ -38,10 +38,13 @@ Score: **14/18** targeted checks.
 
 ### Corrections made to my own checks
 
-Two initial failures were harness errors, not Kilo defects, and were fixed before
-reporting: `acquireLease` clamps the TTL to 5 s (the 800 ms lease had not
-expired), and the "displaced holder" case assumed a takeover that the code never
-performs. Both checks now observe the real state.
+Three initial failures were harness errors, not Kilo defects, and were fixed
+before reporting: `acquireLease` clamps the TTL to 5 s (the 800 ms lease had not
+expired); the "displaced holder" case assumed a takeover that the code never
+performs; and one check demanded that a *live* agent's expired lock be stolen,
+which C6 forbids. F4 now has distinct cases — an online holder must keep its lock,
+an offline holder's lock must become recoverable — so the two requirements are
+scored separately instead of contradicting each other.
 
 ### A false pass the probe nearly reported
 
@@ -98,6 +101,8 @@ still check-then-create plus a post-write key record.
 **F20 (Medium) — F8 defaults to allow.** `checkPermission` returns `default_allow`
 for any registered agent; registration is self-service. Only explicit denies and
 unregistered callers are blocked, so any agent can mutate any project's tasks.
+
+Full reproduction steps for F16–F20 are in `docs/tgg-flow/KILO-DEFECT-BRIEF.md`.
 
 ## Verdict
 
