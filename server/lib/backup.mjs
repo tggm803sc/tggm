@@ -332,7 +332,11 @@ export async function createFullBackup({
     await addTree('apps', {
       skip: (relativePath) => {
         const segments = relativePath.split('/');
-        return segments.includes('staging') || segments.includes('trash') || segments.at(-1) === 'retention.json';
+        // Only the app-level staging/trash directories and journal are
+        // transient; a deployment version may legitimately be named "trash".
+        return segments[1] === 'staging'
+          || segments[1] === 'trash'
+          || (segments.length === 2 && segments[1] === 'retention.json');
       },
     });
     await addFile('storage/index.json', { required: true });
