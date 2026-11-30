@@ -18,6 +18,7 @@ const checks = [
   ['Source/TggWorldEditor.Target.cs', ['TargetType.Editor', '"TggWorld"', '"MultiplayerFramework"']],
   ['Source/TggWorld/TggWorld.Build.cs', ['class TggWorld : ModuleRules', '"MultiplayerFramework"', '"EnhancedInput"']],
   ['Source/TggWorld/Private/TggWorld.cpp', ['IMPLEMENT_PRIMARY_GAME_MODULE', 'TggWorld']],
+  ['Source/MultiplayerFramework/MultiplayerFramework.Build.cs', ['class MultiplayerFramework : ModuleRules', '"AIModule"', '"NavigationSystem"', '"NetCore"']],
   ['Source/MultiplayerFramework/Private/MultiplayerFramework.cpp', ['IMPLEMENT_MODULE', 'MultiplayerFramework']],
   ['Config/DefaultEngine.ini', ['GlobalDefaultGameMode=/Script/TggWorld.TggWorldGameMode', 'PackageName=tgg.world', 'MinSDKVersion=29', 'TargetSDKVersion=34', 'bSupportsVulkan=True', 'bBuildForES31=True']],
   ['Source/TggWorld/Public/TggWorldPlayerCharacter.h', ['ATggWorldPlayerCharacter', 'FollowCamera', 'SetupPlayerInputComponent']],
