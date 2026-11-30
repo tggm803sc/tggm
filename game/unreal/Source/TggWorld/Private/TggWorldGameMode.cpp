@@ -8,9 +8,9 @@ ATggWorldGameMode::ATggWorldGameMode()
 {
     DefaultPawnClass = ATggWorldPlayerCharacter::StaticClass();
 }
-void ATggWorldGameMode::BeginPlay()
+void ATggWorldGameMode::InitGame(const FString& MapName, const FString& Options, FString& ErrorMessage)
 {
-    Super::BeginPlay();
+    Super::InitGame(MapName, Options, ErrorMessage);
     if (!GetWorld()) return;
     GetWorld()->SpawnActor<ATggWorldBlockout>();
     FActorSpawnParameters SpawnParameters;
