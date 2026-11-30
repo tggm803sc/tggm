@@ -87,3 +87,32 @@ export function savePlayerProfile(storage, value) {
     return { ok: false, reason: 'storage_unavailable' };
   }
 }
+
+export const CAREER_BRIEFINGS = Object.freeze({
+  artist: { contact: 'Nia Vale', firstMove: 'Bring one original hook to Studio 808 and build a demo around it.', advantage: 'Performance instincts', pressure: 'Make the first record memorable without giving away ownership.' },
+  producer: { contact: 'Nia Vale', firstMove: 'Build a five-track session and earn a clean master handoff.', advantage: 'Studio craft', pressure: 'Get the sound right while keeping every split documented.' },
+  dj: { contact: 'Jett Meridian', firstMove: 'Prepare a signature set and prove you can move a room.', advantage: 'Crowd control', pressure: 'Turn one packed night into repeat bookings.' },
+  'actor-filmmaker': { contact: 'Maya Cross', firstMove: 'Build a short scene reel and secure your first production meeting.', advantage: 'Visual storytelling', pressure: 'Make the work stand out before the budget arrives.' },
+  'content-creator': { contact: 'Sol Reyes', firstMove: 'Capture a launch-day story and publish a consistent first series.', advantage: 'Audience connection', pressure: 'Grow without losing control of your creative identity.' },
+  'entertainment-entrepreneur': { contact: 'Tariq Stone', firstMove: 'Set up a small creative venture and negotiate your first partnership.', advantage: 'Business instincts', pressure: 'Protect the deal while keeping the team moving.' },
+  'event-promoter': { contact: 'Dante Brooks', firstMove: 'Book a small showcase, confirm the venue, and build the guest list.', advantage: 'Network building', pressure: 'Fill the room and make sure the talent gets paid.' },
+});
+
+export const BACKGROUND_BRIEFINGS = Object.freeze({
+  independent: 'You built your own lane. Resources are tight, but nobody owns your next move.',
+  'local-scene': 'People know your face around Harbor Row. Your network can open doors if you show up.',
+  'music-family': 'You grew up around the work. The standards are high and the expectations are higher.',
+  'film-school': 'You know the craft and the kit. Now you need real-world credits and collaborators.',
+  'self-made': 'You learned by doing. Your story is proof that momentum can come from anywhere.',
+});
+
+export function getCareerBriefing(profile) {
+  const checked = validatePlayerProfile(profile);
+  if (!checked.ok) return null;
+  return {
+    career: CAREER_OPTIONS.find((item) => item.value === checked.profile.career),
+    background: BACKGROUND_BRIEFINGS[checked.profile.background],
+    avatarStyle: AVATAR_STYLE_OPTIONS.find((item) => item.value === checked.profile.avatarStyle),
+    ...CAREER_BRIEFINGS[checked.profile.career],
+  };
+}
