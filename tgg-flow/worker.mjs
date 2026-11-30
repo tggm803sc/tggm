@@ -142,7 +142,7 @@ async function processStuckTasks() {
         ? await store.verifyHolderLiveness(agentId)
         : { status: 'dead', reason: 'no_assigned_agent' };
 
-      if (liveness.status === 'dead') {
+      if (liveness.status === 'dead' || (liveness.status === 'unknown' && liveness.reason === 'agent_not_registered')) {
         await store.updateTask(task.id, {
           status: 'pending',
           assigned_agent: null,
