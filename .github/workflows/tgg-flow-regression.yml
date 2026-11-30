@@ -59,6 +59,7 @@ jobs:
           node --check tgg-flow/server.mjs
           node --check tgg-flow/tgg-coordination-mutex.mjs
           node --check tgg-flow/worker.mjs
+          node --check tgg-flow/compose-smoke.mjs
           node --check scripts/test-tgg-flow-phase4.mjs
           node --check scripts/test-tgg-flow-phase48-concurrency.mjs
           node --check scripts/test-tgg-flow-phase49-f18.mjs
