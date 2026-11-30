@@ -53,7 +53,11 @@ jobs:
           TGG_COORDINATION_TOKEN: ci-only-coordination-service-token-0123456789abcdef
           DATABASE_URL: postgresql://tgg:ci-only-not-secret@postgres:5432/tgg
         run: |
-          docker compose -f deployment/DockerComposeTopology.yml up -d --wait postgres tgg-coordination tgg-flow
+          docker compose -f deployment/DockerComposeTopology.yml up -d --wait --wait-timeout 90 postgres tgg-coordination tgg-flow || {
+            docker compose -f deployment/DockerComposeTopology.yml ps
+            docker compose -f deployment/DockerComposeTopology.yml logs --no-color
+            exit 1
+          }
           docker compose -f deployment/DockerComposeTopology.yml exec -T tgg-flow node tgg-flow/compose-smoke.mjs
       - name: Stop Compose smoke stack
         if: always()
