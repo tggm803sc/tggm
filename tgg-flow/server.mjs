@@ -1006,9 +1006,12 @@ async function handle(req, res) {
       const agentA = input.agent_a || 'test-agent-a';
       const agentB = input.agent_b || 'test-agent-b';
 
-      // Release any existing lock first.
-      try { await store.releaseLock(resource, agentA); } catch {}
-      try { await store.releaseLock(resource, agentB); } catch {}
+      // Release only a pre-existing lock owned by one of the test agents,
+      // using the exact fencing token from the current persisted record.
+      const preexisting = await store.getLock(resource);
+      if (preexisting && [agentA, agentB].includes(preexisting.locked_by)) {
+        await store.releaseLock(resource, preexisting.locked_by, preexisting.fence_token).catch(() => {});
+      }
 
       const start = Date.now();
       const results = await Promise.allSettled([
@@ -1021,7 +1024,7 @@ async function handle(req, res) {
 
       // Clean up winner's lock.
       if (winner.length > 0) {
-        try { await store.releaseLock(resource, winner[0].value.lock.locked_by); } catch {}
+        try { await store.releaseLock(resource, winner[0].value.lock.locked_by, winner[0].value.lock.fence_token); } catch {}
       }
 
       const elapsedMs = Date.now() - start;
@@ -1094,7 +1097,7 @@ async function handle(req, res) {
       }
 
       // Release the lock.
-      await store.releaseLock(resource, agentId);
+      await store.releaseLock(resource, agentId, lockResult.lock.fence_token);
 
       return send(res, 200, {
         ok: true,
