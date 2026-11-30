@@ -1,0 +1,107 @@
+# Phase 4.7 remediation — independent verification
+
+**Kilo commit tested:** `4516f43030178240d7930dd238eaeae6bf577419`
+(`fix(tgg-flow): Phase 4.7 audit remediation F1-F8`, 2026-11-30 18:13:26 +0000)
+
+**Branch:** `kilo/tgg-flow-phase4-autonomous-coordination`
+
+**Remote hash check:** `git rev-parse origin/kilo/tgg-flow-phase4-autonomous-coordination`
+returned the same full hash; `6d91bd8` is an ancestor, so this is a linear
+successor of the previously audited tip, not a rewrite.
+
+**Method:** `git archive` of the exact commit into a scratch tree (Kilo's branch
+was not modified), a scratch TGG FLOW root, and real child processes. No result
+is taken from an operation's own success report: journal archives, task records,
+lock stores and quarantine directories are read directly.
+
+Commands:
+
+```
+TGG_FLOW_DIR=<tree>/tgg-flow node scripts/verify-kilo-remediation.mjs   # F1–F8
+TGG_FLOW_DIR=<tree>/tgg-flow node scripts/verify-joint-locks.mjs        # joint probe
+```
+
+## F1–F8 results
+
+| Finding | Verdict | Evidence |
+| --- | --- | --- |
+| F1 journal writes | **PASS** | Task creation produced a `committed` txn in `journal-archive/` whose operation targets the task file; task survived a SIGKILL restart (`200`, same id) |
+| F2 empty/corrupt lock files | **PASS** | Zero-byte lock recovered in 24–34 ms (`200`); invalid-JSON lock recovered (`200`); no hang, no crash |
+| F3 corrupt journal quarantine | **PASS** | Corrupt txn moved to `journal-quarantine/`, removed from `journal/`, status endpoint still `200` |
+| F4 fencing / ownership | **PARTIAL** | Live online holder kept its lock (challenger `409`); fence-token mismatch rejected (`409 fence_token_mismatch`); former holder could not release the new owner's lock (`409 lock_not_owner`). But expired-lock takeover is impossible (F18) and stale writes are accepted (F17) |
+| F5 DLQ counts | **PASS** | `status.dlq_pending` 2 → 1 matched stored queued items; replayed item counted once |
+| F6 lease listing | **PASS** | After a 5 s clamped TTL: listed as `expired:true`; excluded by `include_expired=false`; present in `/leases/expired` |
+| F7 atomic idempotency | **FAIL** | 12 concurrent identical submissions → 7 distinct task ids, 11 stored tasks, 6 responses `500` |
+| F8 permission enforcement | **PARTIAL** | Unregistered caller `403`; explicit deny `403` (task + create). A registered agent with no grant mutated another agent's task (`200`) — default allow, no ownership scoping (F20) |
+
+Score: **14/18** targeted checks.
+
+### Corrections made to my own checks
+
+Two initial failures were harness errors, not Kilo defects, and were fixed before
+reporting: `acquireLease` clamps the TTL to 5 s (the 800 ms lease had not
+expired), and the "displaced holder" case assumed a takeover that the code never
+performs. Both checks now observe the real state.
+
+### A false pass the probe nearly reported
+
+With unregistered probe agents, `acquire-joint-lock` returned `409
+permission_denied`, which a naive reading scores as "joint acquire refuses while
+another process holds L1". After registering the agents (required by F8), the
+same call returns `200` with `external_mutex.status: "acquired_via_reconcile"`.
+The 409 was the permission gate, not joint locking. Core result is therefore
+**6/11**, unchanged from `6d91bd8`.
+
+## F10–F16 recheck
+
+| Finding | Verdict | Evidence |
+| --- | --- | --- |
+| F10 real L1 acquisition | **FAIL** | With a live separate process holding L1: `200`, `acquired_via_reconcile`, note "FreeBuff durable mutex acquired before this call" |
+| F11 honest release | **FAIL** | Release removes only L2 and returns `external_mutex: released_via_freebuff`; L1 stayed held |
+| F12 execution respects locks | **FAIL** | While `agent-a` held the project lock, execute returned `201`, `auto_executed: true`, 1 pending / 0 running / 0 completed, and created an execution record |
+| F13 real recovery | **FAIL** | `task_recovered:false`; stored task still `running`, still assigned |
+| F14 evidence separated | **FAIL** | Joint-lock, joint-lock-release and auto-execute evidence are still written under `journal/` |
+| F15 genuine multi-process tests | **FAIL** | `test-contention` remains single-process; execute spawns `node tgg-flow/worker.mjs` relative to the server's cwd |
+| F16 no orphaned locks | **FAIL** | Reproduced: `500` with `ENOENT ... journal/txn-*.json` under two-process contention. `WorkflowStore.init()` still runs `journal.recover()` on every call with no once-only guard |
+
+## Joint probe at `4516f43`
+
+```
+core 6/11 · extended 12/15     (three runs: 12/15, 12/15, 9/15)
+```
+
+The 9/15 run is the F16 journal-recovery race firing (winner count, loser
+identity, server-error check). Core failures are F10–F13; extended failures are
+the refusal-leak consequence of F10, the execute-created-execution consequence of
+F12, and the unfenced stale write (F17).
+
+Extended checks that pass now: reverse order bounded at ~420 ms, forward order,
+recoverable L1 after SIGKILL, joint release leaving the caller's own L1, 12/12
+contention rounds with one winner and correct loser identity, no leaked locks.
+
+## New defects for Kilo
+
+**F17 (High) — writes are not fenced.** `PATCH /v1/flow/tasks/:id` accepts a stale
+`fence_token` from an agent that no longer holds the lock; the task was stored as
+`completed`. `lock_id`/`fence_token` are verified only on release.
+
+**F18 (High) — an expired L2 lock can never be taken over.** The compare-and-steal
+path opens the lock file with `wx` while that file still exists, so it always hits
+`EEXIST` and returns `lock_held`. `stolen: true` is unreachable. A crashed agent's
+project lock wedges the project until someone deletes the file by hand. The
+"live holder keeps its lock" pass is therefore accidental, not designed.
+
+**F19 (High) — F7's duplicate race also produces 500s.** 12 concurrent identical
+submissions yielded 7 task ids, 11 stored tasks and 6 server errors; idempotency is
+still check-then-create plus a post-write key record.
+
+**F20 (Medium) — F8 defaults to allow.** `checkPermission` returns `default_allow`
+for any registered agent; registration is self-service. Only explicit denies and
+unregistered callers are blocked, so any agent can mutate any project's tasks.
+
+## Verdict
+
+**NO-GO for Phase 5.** F1, F2, F3, F5 and F6 are genuinely fixed and verified.
+F4 and F8 are partial; F7 is not fixed; F10–F16 are all still open, including the
+joint-lock bypass, the false execution report and the unfenced writes. No
+cross-agent execution exists to certify, so integration remains uncertified.

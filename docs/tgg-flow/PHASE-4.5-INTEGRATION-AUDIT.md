@@ -386,3 +386,21 @@ the journal race did not fire, **8/15** when it did (that run loses
 exactly-one-winner, loser identity and no-server-error). The variance is the
 defect, not harness noise: rounds are barrier-synchronised and the only concurrent
 actors are the two agents.
+
+## Phase 4.7 remediation audit (`4516f43`)
+
+Verified independently against `4516f43030178240d7930dd238eaeae6bf577419`
+(remote hash confirmed, direct successor of `6d91bd8`). Full finding-by-finding
+record: `docs/tgg-flow/PHASE-4.7-VERIFICATION.md`; harness:
+`scripts/verify-kilo-remediation.mjs`.
+
+Summary: F1, F2, F3, F5 and F6 pass; F4 and F8 are partial; F7 fails; F10–F16 all
+remain open. Joint probe: core **6/11** (unchanged), extended **12/15** (9/15 when
+the journal-recovery race fires). New defects: F17 (unfenced task writes), F18
+(expired L2 locks can never be taken over), F19 (duplicate race also returns
+500s), F20 (permissions default to allow). Phase 5 remains blocked.
+
+One false pass was caught in this round: with unregistered probe agents,
+`acquire-joint-lock` returns `409 permission_denied`, which looks like a correct
+refusal. After registration it returns `200` with a claimed L1 acquisition, so
+F10 is intact.

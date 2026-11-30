@@ -1,0 +1,369 @@
+#!/usr/bin/env node
+/**
+ * Independent verification of Kilo's F1–F8 remediation claims.
+ *
+ *   TGG_FLOW_DIR=/path/to/kilo/tgg-flow node scripts/verify-kilo-remediation.mjs
+ *
+ * Every check observes persisted state or a second endpoint; none accepts an
+ * operation's own success report. Faults are injected (empty lock file, corrupt
+ * journal, SIGKILL restart, 12-process duplicate race) rather than simulated.
+ * Exits 1 if any check fails.
+ */
+import { spawn } from 'node:child_process';
+import { promises as fs } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+
+const FLOW_DIR = resolve(process.env.TGG_FLOW_DIR || '');
+const PORT = Number(process.env.TGG_FLOW_PORT || (13000 + Math.floor(Math.random() * 900)));
+const BASE = `http://127.0.0.1:${PORT}`;
+const results = [];
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const check = (name, pass, detail) => {
+  results.push({ name, pass });
+  process.stdout.write(`${pass ? 'PASS' : 'FAIL'}  ${name}${detail ? ` — ${JSON.stringify(detail)}` : ''}\n`);
+  return pass;
+};
+
+async function http(path, { method = 'GET', payload } = {}) {
+  const response = await fetch(BASE + path, {
+    method,
+    headers: payload ? { 'content-type': 'application/json' } : undefined,
+    body: payload ? JSON.stringify(payload) : undefined,
+  });
+  return { status: response.status, json: await response.json().catch(() => ({})) };
+}
+
+async function waitForHealth(retries = 80) {
+  for (let i = 0; i < retries; i += 1) {
+    try {
+      if ((await fetch(`${BASE}/health`, { signal: AbortSignal.timeout(1000) })).ok) return true;
+    } catch { /* not up */ }
+    await sleep(250);
+  }
+  return false;
+}
+
+async function main() {
+  if (!FLOW_DIR || !await fs.stat(join(FLOW_DIR, 'server.mjs')).then(() => true, () => false)) {
+    process.stderr.write("TGG_FLOW_DIR must point at Kilo's tgg-flow directory.\n");
+    process.exit(2);
+  }
+  const scratch = await fs.mkdtemp(join(tmpdir(), 'tgg-remed-'));
+  const flowRoot = join(scratch, 'flow');
+  const posterFile = join(scratch, 'poster.mjs');
+  const goFile = join(scratch, 'go');
+  await fs.writeFile(posterFile, `
+const [port, path, payloadJson, goFile] = process.argv.slice(2);
+const fs = await import('node:fs/promises');
+process.stdout.write('ARMED\\n');
+for (;;) {
+  if (await fs.access(goFile).then(() => true, () => false)) break;
+  await new Promise((r) => setTimeout(r, 2));
+}
+const response = await fetch('http://127.0.0.1:' + port + path, {
+  method: 'POST',
+  headers: { 'content-type': 'application/json' },
+  body: payloadJson,
+});
+process.stdout.write('RESULT ' + JSON.stringify({ status: response.status, json: await response.json().catch(() => ({})) }) + '\\n');
+`);
+
+  let server = null;
+  let serverLog = '';
+  const startServer = async () => {
+    server = spawn(process.execPath, ['server.mjs'], {
+      cwd: FLOW_DIR,
+      env: { ...process.env, TGG_FLOW_ROOT: flowRoot, TGG_FLOW_PORT: String(PORT) },
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    server.stdout.on('data', (c) => { serverLog += c.toString(); });
+    server.stderr.on('data', (c) => { serverLog += c.toString(); });
+    return waitForHealth();
+  };
+  const stopServer = async () => {
+    if (!server) return;
+    const exit = new Promise((r) => server.on('exit', r));
+    server.kill('SIGKILL');
+    await exit;
+  };
+
+  try {
+    if (!check('store starts', await startServer(), { log: serverLog.slice(-200) })) return;
+
+    // Register the agents every check will use. F8 denies unregistered callers,
+    // so registering is a prerequisite for testing anything else.
+    const agents = ['supervisor', 'agent-a', 'agent-b', 'agent-c', 'stranger'];
+    for (const id of agents) {
+      await http('/v1/flow/agents', { method: 'POST', payload: { id, name: id, agent_type: 'kilo', capabilities: ['test'] } });
+    }
+
+    /* ---- F1: mutations commit a journal transaction ---- */
+    const exec = await http('/v1/flow/executions', { method: 'POST', payload: { definition_id: 'remed-def', project_id: 'f1' } });
+    const executionId = exec.json?.execution?.id;
+    const taskRes = await http('/v1/flow/tasks', {
+      method: 'POST',
+      payload: { execution_id: executionId, task_name: 'F1 journal proof', project_id: 'f1', agent_id: 'supervisor' },
+    });
+    const f1TaskId = taskRes.json?.task?.id;
+    await sleep(100);
+    const archiveDir = join(flowRoot, 'journal-archive');
+    const archived = await fs.readdir(archiveDir).catch(() => []);
+    let f1Txn = null;
+    for (const file of archived.filter((f) => f.endsWith('.json'))) {
+      const txn = await fs.readFile(join(archiveDir, file), 'utf8').then(JSON.parse).catch(() => null);
+      if (txn?.status === 'committed' && (txn.operations || []).some((op) => String(op.file || '').includes(f1TaskId || 'no-task'))) {
+        f1Txn = { file, status: txn.status, completed_at: txn.completed_at };
+        break;
+      }
+    }
+    await stopServer();
+    const restarted = await startServer();
+    const afterRestart = f1TaskId ? await http(`/v1/flow/tasks/${f1TaskId}`) : { status: 0, json: {} };
+    check('F1: task creation writes a committed journal transaction',
+      Boolean(f1TaskId) && Boolean(f1Txn), { taskId: f1TaskId, txn: f1Txn, archiveFiles: archived.length });
+    check('F1: the journaled task survives a SIGKILL restart',
+      restarted && afterRestart.status === 200 && afterRestart.json?.task?.id === f1TaskId,
+      { restarted, status: afterRestart.status });
+
+    /* ---- F2: empty and corrupt lock files ---- */
+    await fs.mkdir(join(flowRoot, 'locks'), { recursive: true });
+    await fs.writeFile(join(flowRoot, 'locks', 'tgg-world:f2-empty.json'), '');
+    const emptyStart = Date.now();
+    const emptyAcquire = await http('/v1/flow/locks/acquire', {
+      method: 'POST', payload: { resource: 'tgg-world:f2-empty', agent_id: 'agent-a', ttl_ms: 60000 },
+    });
+    const emptyElapsed = Date.now() - emptyStart;
+    check('F2: a zero-byte lock file is recovered without hanging',
+      emptyAcquire.status === 200 && Boolean(emptyAcquire.json?.lock?.id) && emptyElapsed < 5000,
+      { status: emptyAcquire.status, elapsedMs: emptyElapsed, error: emptyAcquire.json?.error });
+    await fs.writeFile(join(flowRoot, 'locks', 'tgg-world:f2-corrupt.json'), '{"locked_by":');
+    const corruptAcquire = await http('/v1/flow/locks/acquire', {
+      method: 'POST', payload: { resource: 'tgg-world:f2-corrupt', agent_id: 'agent-a', ttl_ms: 60000 },
+    });
+    check('F2: a corrupt lock file is recovered without crashing the store',
+      corruptAcquire.status === 200, { status: corruptAcquire.status, error: corruptAcquire.json?.error });
+
+    /* ---- F3: corrupt journal quarantine ---- */
+    const journalDir = join(flowRoot, 'journal');
+    const quarantineDir = join(flowRoot, 'journal-quarantine');
+    await fs.mkdir(journalDir, { recursive: true });
+    await fs.writeFile(join(journalDir, 'txn-corrupt-probe.json'), '{"status":');
+    const statusAfterCorrupt = await http('/v1/flow/coordination/status');
+    const quarantined = await fs.readdir(quarantineDir).catch(() => []);
+    const stillActive = await fs.readdir(journalDir).catch(() => []);
+    check('F3: a corrupt journal is quarantined, not fatal',
+      statusAfterCorrupt.status === 200 && quarantined.includes('txn-corrupt-probe.json') && !stillActive.includes('txn-corrupt-probe.json'),
+      { status: statusAfterCorrupt.status, quarantined, stillActive });
+
+    /* ---- F4: live-holder expiry, fencing tokens, stale writes ---- */
+    const acquireA = await http('/v1/flow/locks/acquire', {
+      method: 'POST', payload: { resource: 'tgg-world:f4', agent_id: 'agent-a', ttl_ms: 900, fence_token: 'tok-a' },
+    });
+    const expiresAt = Date.parse(acquireA.json?.lock?.expires_at || '');
+    while (Number.isFinite(expiresAt) && Date.now() < expiresAt + 250) await sleep(50);
+    const agentA = await http('/v1/flow/agents/agent-a');
+    const steal = await http('/v1/flow/locks/acquire', {
+      method: 'POST', payload: { resource: 'tgg-world:f4', agent_id: 'agent-b', ttl_ms: 60000 },
+    });
+    check('F4: an agent that is still online keeps its lock past TTL',
+      acquireA.status === 200 && agentA.json?.agent?.status === 'online' && steal.status === 409,
+      { holderStatus: agentA.json?.agent?.status, challengerStatus: steal.status, challengerError: steal.json?.error, stolen: steal.json?.stolen === true });
+
+    // Kilo's acquire path documents compare-and-steal for an expired lock. If
+    // takeover is impossible, a crashed holder wedges the project forever.
+    check('F4: an expired lock can be taken over instead of wedging the project',
+      steal.status === 200, { status: steal.status, error: steal.json?.error });
+
+    // Ensure a genuine new owner exists (as a working takeover would), then
+    // confirm the former holder cannot release it.
+    if (steal.status !== 200) {
+      await fs.rm(join(flowRoot, 'locks', 'tgg-world:f4.json'), { force: true });
+      await http('/v1/flow/locks/acquire', { method: 'POST', payload: { resource: 'tgg-world:f4', agent_id: 'agent-b', ttl_ms: 60000 } });
+    }
+    const releaseByA = await http('/v1/flow/locks/release', {
+      method: 'POST', payload: { resource: 'tgg-world:f4', agent_id: 'agent-a', fence_token: 'tok-a' },
+    });
+    const stillBOwned = (await http('/v1/flow/locks')).json?.locks?.find((l) => l.resource === 'tgg-world:f4');
+    check('F4: a former holder cannot release the new owner\'s lock',
+      releaseByA.status !== 200 && stillBOwned?.locked_by === 'agent-b',
+      { status: releaseByA.status, error: releaseByA.json?.error, holder: stillBOwned?.locked_by ?? null });
+
+    const fenceAcquire = await http('/v1/flow/locks/acquire', {
+      method: 'POST', payload: { resource: 'tgg-world:f4-fence', agent_id: 'agent-c', ttl_ms: 60000, fence_token: 'tok-c' },
+    });
+    const wrongToken = await http('/v1/flow/locks/release', {
+      method: 'POST', payload: { resource: 'tgg-world:f4-fence', agent_id: 'agent-c', fence_token: 'tok-WRONG' },
+    });
+    const rightToken = await http('/v1/flow/locks/release', {
+      method: 'POST', payload: { resource: 'tgg-world:f4-fence', agent_id: 'agent-c', fence_token: 'tok-c' },
+    });
+    check('F4: release requires a matching fence token',
+      fenceAcquire.status === 200 && wrongToken.status === 409 && wrongToken.json?.error === 'fence_token_mismatch' && rightToken.status === 200,
+      { wrongStatus: wrongToken.status, wrongError: wrongToken.json?.error, rightStatus: rightToken.status });
+
+    // Stale writer: A holds a lock, B steals it after expiry, A then writes with
+    // the token it still believes in. The write must be rejected.
+    const staleAcquire = await http('/v1/flow/locks/acquire', {
+      method: 'POST', payload: { resource: 'tgg-world:f4b', agent_id: 'agent-a', ttl_ms: 900, fence_token: 'tok-stale' },
+    });
+    const staleExec = await http('/v1/flow/executions', { method: 'POST', payload: { definition_id: 'remed-def', project_id: 'f4b' } });
+    const staleTask = await http('/v1/flow/tasks', {
+      method: 'POST',
+      payload: { execution_id: staleExec.json?.execution?.id, task_name: 'F4 stale write', project_id: 'f4b', agent_id: 'supervisor' },
+    });
+    const staleTaskId = staleTask.json?.task?.id;
+    const staleExpires = Date.parse(staleAcquire.json?.lock?.expires_at || '');
+    while (Number.isFinite(staleExpires) && Date.now() < staleExpires + 250) await sleep(50);
+    let stealB = await http('/v1/flow/locks/acquire', {
+      method: 'POST', payload: { resource: 'tgg-world:f4b', agent_id: 'agent-b', ttl_ms: 60000, fence_token: 'tok-new' },
+    });
+    if (stealB.status !== 200) {
+      // Takeover is broken, so force the displacement A is being fenced against.
+      await fs.rm(join(flowRoot, 'locks', 'tgg-world:f4b.json'), { force: true });
+      stealB = await http('/v1/flow/locks/acquire', {
+        method: 'POST', payload: { resource: 'tgg-world:f4b', agent_id: 'agent-b', ttl_ms: 60000, fence_token: 'tok-new' },
+      });
+    }
+    const staleWrite = staleTaskId
+      ? await http(`/v1/flow/tasks/${staleTaskId}`, {
+        method: 'PATCH',
+        payload: { agent_id: 'agent-a', status: 'completed', output: 'stale', fence_token: 'tok-stale' },
+      })
+      : { status: 0, json: {} };
+    const staleStored = staleTaskId ? await http(`/v1/flow/tasks/${staleTaskId}`) : { json: {} };
+    check('F4: a stale writer cannot mutate a task after being fenced',
+      Boolean(staleTaskId) && stealB.status === 200 && [403, 409].includes(staleWrite.status) && staleStored.json?.task?.status !== 'completed',
+      { stealStatus: stealB.status, writeStatus: staleWrite.status, storedStatus: staleStored.json?.task?.status, error: staleWrite.json?.error });
+
+    /* ---- F5: DLQ counts match stored statuses ---- */
+    const dlq1 = await http('/v1/flow/dlq', { method: 'POST', payload: { type: 'task', reason: 'probe_one' } });
+    const dlq2 = await http('/v1/flow/dlq', { method: 'POST', payload: { type: 'task', reason: 'probe_two' } });
+    const beforeStatus = await http('/v1/flow/coordination/status');
+    const queuedBefore = await http('/v1/flow/dlq?status=queued');
+    await http(`/v1/flow/dlq/${dlq1.json?.item?.id}/replay`, { method: 'POST', payload: {} });
+    const afterStatus = await http('/v1/flow/coordination/status');
+    const queuedAfter = await http('/v1/flow/dlq?status=queued');
+    const replayed = await http('/v1/flow/dlq?status=replayed');
+    check('F5: status.dlq_pending matches the stored queued count',
+      dlq1.status === 201 && dlq2.status === 201 &&
+      beforeStatus.json?.coordination?.dlq_pending === (queuedBefore.json?.items || []).length &&
+      afterStatus.json?.coordination?.dlq_pending === (queuedAfter.json?.items || []).length &&
+      afterStatus.json?.coordination?.dlq_pending === beforeStatus.json?.coordination?.dlq_pending - 1 &&
+      (replayed.json?.items || []).length === 1,
+      {
+        queuedBefore: (queuedBefore.json?.items || []).length,
+        queuedAfter: (queuedAfter.json?.items || []).length,
+        statusBefore: beforeStatus.json?.coordination?.dlq_pending,
+        statusAfter: afterStatus.json?.coordination?.dlq_pending,
+        replayed: (replayed.json?.items || []).length,
+      });
+
+    /* ---- F6: lease listing ---- */
+    const lease = await http('/v1/flow/leases/acquire', {
+      // acquireLease clamps the TTL to a 5 s minimum, so the wait must exceed it.
+      method: 'POST', payload: { resource: 'lease:f6', agent_id: 'agent-a', ttl_ms: 5000 },
+    });
+    await sleep(5400);
+    const allLeases = await http('/v1/flow/leases');
+    const activeOnly = await http('/v1/flow/leases?include_expired=false');
+    const expiredOnly = await http('/v1/flow/leases/expired');
+    const findLease = (list) => (list || []).find((l) => l.resource === 'lease:f6');
+    check('F6: lease listing includes active and expired leases correctly',
+      lease.status === 200 &&
+      findLease(allLeases.json?.leases)?.expired === true &&
+      !findLease(activeOnly.json?.leases) &&
+      Boolean(findLease(expiredOnly.json?.expired)),
+      {
+        all: findLease(allLeases.json?.leases)?.expired ?? null,
+        activeOnly: Boolean(findLease(activeOnly.json?.leases)),
+        expiredList: Boolean(findLease(expiredOnly.json?.expired)),
+      });
+
+    /* ---- F7: concurrent duplicate task creation ---- */
+    await fs.rm(goFile, { force: true });
+    const dupRun = (n) => {
+      const child = spawn(process.execPath, [
+        posterFile, String(PORT), '/v1/flow/tasks',
+        JSON.stringify({
+          execution_id: executionId,
+          task_name: 'F7 duplicate',
+          project_id: 'f7',
+          agent_id: 'supervisor',
+          idempotency_key: 'f7-duplicate-key',
+        }),
+        goFile,
+      ], { stdio: ['ignore', 'pipe', 'ignore'] });
+      let out = '';
+      let armedResolve;
+      const armed = new Promise((r) => { armedResolve = r; });
+      child.stdout.on('data', (c) => { out += c.toString(); if (out.includes('ARMED')) armedResolve(true); });
+      const done = new Promise((r) => child.on('exit', () => {
+        const match = out.match(/RESULT (\{.*\})/);
+        r({ n, result: match ? JSON.parse(match[1]) : null });
+      }));
+      return { armed, done };
+    };
+    const contenders = Array.from({ length: 12 }, (_, i) => dupRun(i));
+    await Promise.all(contenders.map((c) => c.armed));
+    await fs.writeFile(goFile, 'go');
+    const dupResults = await Promise.all(contenders.map((c) => c.done));
+    const createdIds = [...new Set(dupResults
+      .filter((r) => r.result?.status === 201)
+      .map((r) => r.result?.json?.task?.id)
+      .filter(Boolean))];
+    const storedDup = await http(`/v1/flow/tasks?execution_id=${executionId}`);
+    const storedDupCount = (storedDup.json?.tasks || []).filter((t) => t.task_name === 'F7 duplicate').length;
+    check('F7: 12 concurrent duplicates produce exactly one task',
+      createdIds.length === 1 && storedDupCount === 1,
+      { distinctIds: createdIds.length, storedTasks: storedDupCount, statuses: dupResults.map((r) => r.result?.status) });
+
+    /* ---- F8: permission enforcement ---- */
+    const f8Exec = await http('/v1/flow/executions', { method: 'POST', payload: { definition_id: 'remed-def', project_id: 'f8' } });
+    const f8Task = await http('/v1/flow/tasks', {
+      method: 'POST',
+      payload: { execution_id: f8Exec.json?.execution?.id, task_name: 'F8 protected', project_id: 'f8', agent_id: 'supervisor' },
+    });
+    const f8TaskId = f8Task.json?.task?.id;
+    const unregisteredPatch = f8TaskId
+      ? await http(`/v1/flow/tasks/${f8TaskId}`, { method: 'PATCH', payload: { agent_id: 'ghost-agent', status: 'completed' } })
+      : { status: 0, json: {} };
+    check('F8: an unregistered agent cannot mutate a protected task',
+      unregisteredPatch.status === 403, { status: unregisteredPatch.status, error: unregisteredPatch.json?.error });
+
+    const strangerPatch = f8TaskId
+      ? await http(`/v1/flow/tasks/${f8TaskId}`, { method: 'PATCH', payload: { agent_id: 'stranger', status: 'running' } })
+      : { status: 0, json: {} };
+    check('F8: a registered agent without a grant cannot mutate another agent\'s task',
+      strangerPatch.status === 403, { status: strangerPatch.status, error: strangerPatch.json?.error });
+
+    await http('/v1/flow/permissions/grant', {
+      method: 'POST',
+      payload: { agent_id: 'agent-b', resource: 'tgg-world:f8', action: 'execute', effect: 'deny' },
+    });
+    const deniedPatch = f8TaskId
+      ? await http(`/v1/flow/tasks/${f8TaskId}`, { method: 'PATCH', payload: { agent_id: 'agent-b', status: 'cancelled' } })
+      : { status: 0, json: {} };
+    check('F8: an explicit deny blocks a registered agent',
+      deniedPatch.status === 403, { status: deniedPatch.status, error: deniedPatch.json?.error });
+
+    const deniedCreate = await http('/v1/flow/tasks', {
+      method: 'POST',
+      payload: { execution_id: f8Exec.json?.execution?.id, task_name: 'F8 denied create', project_id: 'f8', agent_id: 'agent-b' },
+    });
+    check('F8: an explicit deny blocks task creation',
+      deniedCreate.status === 403, { status: deniedCreate.status, error: deniedCreate.json?.error });
+  } finally {
+    await stopServer().catch(() => {});
+    await fs.rm(scratch, { recursive: true, force: true }).catch(() => {});
+  }
+}
+
+main()
+  .catch((error) => { check('verifier completed', false, { error: String(error?.message || error) }); })
+  .finally(() => {
+    const passed = results.filter((r) => r.pass).length;
+    process.stdout.write(`\n${passed}/${results.length} checks passed\n`);
+    process.exit(results.every((r) => r.pass) ? 0 : 1);
+  });

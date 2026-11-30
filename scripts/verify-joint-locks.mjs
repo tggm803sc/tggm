@@ -207,6 +207,12 @@ process.stdout.write('RESULT ' + JSON.stringify({ status: response.status, json:
 
   try {
     if (!check('TGG FLOW server starts', await waitForHealth(), { log: serverLog.slice(-300) })) return;
+    // Kilo 4516f43 enforces agent permissions (F8): unregistered callers are
+    // denied. Registration is a prerequisite for every later call, not a way to
+    // bypass an assertion.
+    for (const id of ['freebuff-agent', 'agent-a', 'agent-b', 'probe-agent', 'ttl-holder', 'ttl-holder-b', 'test-recovery-agent']) {
+      await http('/v1/flow/agents', { method: 'POST', payload: { id, name: id, agent_type: 'kilo', capabilities: ['joint-probe'] } });
+    }
     for (let i = 0; i < 50 && !holderPid; i += 1) await sleep(100);
 
     const initial = await lockStatus(dataDir);
@@ -239,14 +245,19 @@ process.stdout.write('RESULT ' + JSON.stringify({ status: response.status, json:
       processAlive(holderPid) && heldBy(afterAcquire, holderPid) && afterAcquire.length === 1, afterAcquire);
 
     // --- Core: joint release must not claim L1 -----------------------------
+    const releaseL2 = await http('/v1/flow/locks/acquire', {
+      method: 'POST',
+      payload: { resource: 'tgg-world:joint1', agent_id: 'freebuff-agent', ttl_ms: 60000 },
+    });
     const release = await http('/v1/flow/coordination/release-joint-lock', {
       method: 'POST',
       payload: { resource: 'tgg-world:joint1', agent_id: 'freebuff-agent' },
     });
     const releaseClaim = release.json?.locks?.external_mutex?.status;
     const claimsRelease = typeof releaseClaim === 'string' && releaseClaim.startsWith('released');
-    check('joint release does not claim the external mutex', release.status === 200 && !claimsRelease,
-      { status: release.status, external_mutex: release.json?.locks?.external_mutex });
+    check('joint release does not claim the external mutex',
+      releaseL2.status === 200 && release.status === 200 && !claimsRelease,
+      { l2Acquired: releaseL2.status, status: release.status, external_mutex: release.json?.locks?.external_mutex });
     const afterRelease = await lockStatus(dataDir);
     check('external mutex survives joint release',
       processAlive(holderPid) && heldBy(afterRelease, holderPid) && afterRelease.length === 1, afterRelease);
@@ -377,7 +388,7 @@ process.stdout.write('RESULT ' + JSON.stringify({ status: response.status, json:
       if (!executionId) return { error: `execution:${exec.status}` };
       const createdTask = await http('/v1/flow/tasks', {
         method: 'POST',
-        payload: { execution_id: executionId, task_name: 'fence probe task', assigned_agent: 'ttl-holder', task_type: 'probe' },
+        payload: { execution_id: executionId, task_name: 'fence probe task', project_id: 'probe-fence', assigned_agent: 'ttl-holder', task_type: 'probe' },
       });
       const id = createdTask.json?.task?.id;
       return id ? { taskId: id, executionId } : { error: `task:${createdTask.status}` };

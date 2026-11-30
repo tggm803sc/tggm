@@ -177,6 +177,9 @@ in `coordination/status` for IT-01 and IT-08 to be decidable; T2 must be
 non-empty for IT-10 to mean anything; IT-03 needs an attempt counter that survives
 the kill. Where a test cannot distinguish "never ran" from "passed", it fails.
 
+Phase 4.7 note (`4516f43`): the eleven core checks still score 6/11, so IT-01 and
+IT-08 remain uncertified; see `docs/tgg-flow/PHASE-4.7-VERIFICATION.md`.
+
 Probe coverage note (revision 3): `scripts/verify-joint-locks.mjs` keeps the eleven
 core checks by name and reports extended checks separately; every failure exits
 non-zero. IT-01's exclusion property and IT-08's ordering property are now
