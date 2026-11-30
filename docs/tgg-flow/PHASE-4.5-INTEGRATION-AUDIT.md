@@ -239,3 +239,50 @@ The formal clauses, ownership table and integration test matrix are in
 | FreeBuff restore interrupted | **verified as inert residue, not resumable** |
 | Real Kilo + FreeBuff task execution through TGG FLOW | **not run** — no Kilo runtime and no TGG services in this environment |
 | Production certification | **not claimed** |
+
+
+## Addendum — `6d91bd8` (joint-lock endpoints, auto-execute)
+
+Probe: `scripts/verify-joint-locks.mjs`, run against this tip with the real FreeBuff
+mutex held by a separate live process. Result: **6/11 checks pass, 5 fail.**
+Kilo's Phase 4 script still passes 39/39 at this tip.
+
+**F10 (Critical) — `acquire-joint-lock` never acquires or verifies L1.** With another
+live process holding `<data>/.locks/data`, it returned `200` and
+`locks.external_mutex.status: "acquired_via_reconcile"`. Any agent can hold a
+"joint" lock while the installation mutex is held elsewhere. This is the bypass the
+protocol exists to prevent, asserted by the response itself.
+
+**F11 (High) — `release-joint-lock` claims an L1 release it does not perform.** It
+removes only the TGG FLOW lock and returns
+`external_mutex.status: "released_via_freebuff"`. The probe confirmed L1 was still
+held after the call; a caller that trusts the response leaks the mutex.
+
+**F12 (High) — `/v1/flow/execute` ignores project-lock contention and overstates
+execution.** With `agent-a` holding `tgg-world:exec1`, `agent-b`'s execute returned
+`201` with `auto_executed: true` and a plan of 3 tasks (0 running, 0 completed). It
+also spawns `node tgg-flow/worker.mjs` relative to the server's working directory,
+and grants permissions to hardcoded `kilo-agent-1`/`freebuff-agent-1` while
+`registerAgentIfMissing` creates generated agent ids, so those grants are inert and
+their failures are swallowed by `.catch(() => {})`.
+
+**F13 (High) — `coordination/test-recovery` can never report recovery.** It reads
+`task.claimed_at` from the pre-update object, so the value falls back to
+`created_at` (now) and is never older than the cutoff. `task_recovered` was `false`
+on every run; the endpoint returns 200 regardless, so "disconnection recovery" is
+untested rather than passing.
+
+**F14 (Medium) — journal evidence is written inside the journal directory.** The
+joint-lock and execute paths journal a file under `journal/`; `recover()` treats
+every `*.json` there as a transaction, and these have no `status`, so they are
+neither archived nor removed and are counted as recovered on every init. Task,
+lock and lease state remain unjournaled (F1 stands).
+
+**F15 (Low) — the new self-tests are single-process sequential checks.**
+`test-contention` starts two acquisitions in one process and `test-duplicate` calls
+`record` twice; neither can detect the empty-file wedge (F2) or the check-then-create
+race (F7).
+
+L1 behaviour verified in the same run: the joint endpoints never displaced the real
+holder, the holder survived `release-joint-lock`, and our mutex was recoverable once
+the holder exited.
