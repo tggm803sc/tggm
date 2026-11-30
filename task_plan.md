@@ -52,11 +52,24 @@ defect register.
       the centre) with the avenue queued behind them all night; anchor moved to the
       kerb at (16, −85.8), and the check now refuses any anchor within 3.5 m of a
       lane centre.
-- [ ] **Movement diagnostic in CI habit.** `npm run movement:check` is the
+- [x] **Movement diagnostic in CI habit.** `npm run movement:check` is the
       reusable 300 s headless check (crowd + traffic, stated tolerances in
-      `scripts/movement-cycle-check.mjs`). Next: run it before every movement
-      checkpoint and record its PASS line in the matrix, so a stall or a stray
-      anchor cannot land unannounced.
+      `scripts/movement-cycle-check.mjs`), and it now also runs on every
+      `npm test`: the script exports `buildGraph`, `run`, `checkAnchors` and
+      `checkFallback`, and `test/movement-check.test.js` drives them over 20 s and
+      two 15 s spans at hours 12, 16 and 21. Done: `node --test
+      test/movement-check.test.js` **4/4 pass** (1.94 s) with every walker, car and
+      lane `'graph'`, no stall over tolerance, every walker lapping, anchors 3.5 m
+      clear and the authored fallback moving; `npm run movement:check` still
+      **PASS**, exit 0 after the refactor; `npm test` 1,473 passed, 0 failed.
+- [ ] **Publish the Sites preview (blocked on the account).** The build and the
+      Workers path are ready (`freebuff-sites-build/manifest.json`, workerd serves
+      every page and the 13 MB GLB), but the account holds 10 saved sites and
+      6 published, so `sites_create` is refused. Surveyed 2026-11-30: only
+      **TGG Suno** (`5ce4452c…`) has no bindings in either environment, so it is
+      the one site whose deletion loses code and nothing else; TGG Monopoly,
+      TGG Suno Preview and Reel Studio — Project Hub each own D1 databases.
+      Resume when a slot exists.
 - [ ] **Rooftop plant proxy LOD decision.** The mobile roof layer is now visible
       (7 roofs / 14 units). Decide whether plant needs its own proxy LOD, and if
       yes add it to `rooftop-kit.js` with a budget row per profile.
@@ -104,4 +117,5 @@ defect register.
 | 2026-11-29 | `db09929` | Venue walkers routed through `findPath` with frontage fallback (4/4 on graph); forecourt moved to the near kerb so it no longer crosses Studio Row (road edges 150 → 148); 15 tests. |
 | 2026-11-30 | `399aab8` | Pedestrian crowd routed through `graphBeatRoute()` with the authored loop as fallback (14/14 on graph, `'authored'` without a graph); collinear road guard cut after measuring the graph identical with and without it; 17 tests. |
 | 2026-11-30 | `42ced5d` | Full pedestrian cycle certified over three 300 s runs (10/10 beats, 0.00 s Walk-state stalls, 1.46–7.52 laps, monotonic distance); dead fallback object and split route identity removed. |
+| 2026-11-30 | `HEAD` | `movement:check` imported by the suite: the script is importable and `test/movement-check.test.js` asserts the same tolerances on 20 s / 15 s headless runs across hours 12, 16 and 21 (4 tests); 1,473 tests, diagnostic PASS, build exit 0. |
 | 2026-11-30 | `a6f37f2` | Traffic routed on the graph's road layer (`graphLaneRoute`, `DRIVABLE_LAYERS`, per-car/per-lane source, authored-lane fallback, 19 nav tests); `movement:check` kept as the reusable 300 s diagnostic with stated tolerances; load-in anchor moved out of the avenue's lane after the check caught the nightly queue; 1,469 tests, build exit 0. |

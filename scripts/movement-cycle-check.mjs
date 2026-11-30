@@ -21,6 +21,7 @@
  * Exit status is 0 only when every tolerance below holds.
  */
 import * as THREE from 'three';
+import { pathToFileURL } from 'node:url';
 import { createTraffic } from '../src/world/game/traffic.js';
 import { buildNavigationGraph } from '../src/world/game/nav-graph.js';
 import { venueFrontageRoutes } from '../src/world/game/pedestrian-routes.js';
@@ -104,7 +105,7 @@ function gapToLoop(points, point) {
   return best;
 }
 
-function buildGraph() {
+export function buildGraph() {
   return buildNavigationGraph({
     sidewalks: PED_ROUTES,
     footpaths: [
@@ -151,7 +152,7 @@ function emptyVehicle(car) {
   };
 }
 
-function run({ graph, hour, seconds }) {
+export function run({ graph, hour, seconds }) {
   const traffic = createTraffic({
     scene: new THREE.Scene(),
     lanes: TRAFFIC_LANES,
@@ -273,7 +274,7 @@ function run({ graph, hour, seconds }) {
  * avenue queued behind them until the shift ended. This is the check that would
  * have caught it without waiting for a lap count to fall short.
  */
-function checkAnchors() {
+export function checkAnchors() {
   const failures = [];
   PED_ROUTES.forEach((route) => {
     const anchors = [
@@ -293,7 +294,7 @@ function checkAnchors() {
 }
 
 /** The fallback is only real if it fires: no graph must still move the crowd. */
-function checkFallback(graph) {
+export function checkFallback(graph) {
   const traffic = createTraffic({
     scene: new THREE.Scene(),
     lanes: TRAFFIC_LANES,
@@ -320,7 +321,7 @@ function checkFallback(graph) {
   return { pedestrians: traffic.peds.length, failures };
 }
 
-function report(result) {
+export function report(result) {
   const line = (cells, widths) => cells.map((cell, index) => String(cell).padEnd(widths[index])).join(' ');
   console.log(`\n== hour ${result.hour} · ${result.seconds} s · ${result.count.peds} pedestrians · ${result.count.cars} vehicles · ${result.lanes.length} lanes ==`);
   console.log(line(['pedestrian', 'source', 'route', 'travelled', 'laps', 'walk', 'hold', 'stall', 'offRoute'], [26, 8, 7, 10, 6, 5, 5, 6, 8]));
@@ -336,41 +337,46 @@ function report(result) {
   ], [20, 18, 8, 7, 10, 6, 8, 6, 8])));
 }
 
-const options = parseArgs(process.argv.slice(2));
-const graph = buildGraph();
-const results = options.hours.map((hour) => run({ graph, hour, seconds: options.seconds }));
-const fallback = checkFallback(graph);
-const anchorFailures = checkAnchors();
-const failures = [...results.flatMap((result) => result.failures), ...fallback.failures, ...anchorFailures];
+function main() {
+  const options = parseArgs(process.argv.slice(2));
+  const graph = buildGraph();
+  const results = options.hours.map((hour) => run({ graph, hour, seconds: options.seconds }));
+  const fallback = checkFallback(graph);
+  const anchorFailures = checkAnchors();
+  const failures = [...results.flatMap((result) => result.failures), ...fallback.failures, ...anchorFailures];
 
-if (options.json) {
-  console.log(JSON.stringify({
-    tolerances: {
-      pedestrianRoute: PEDESTRIAN_ROUTE_TOLERANCE,
-      pedestrianStall: PEDESTRIAN_STALL_TOLERANCE,
-      vehicleRoute: VEHICLE_ROUTE_TOLERANCE,
-      vehicleStall: VEHICLE_STALL_TOLERANCE,
-      routeShape: ROUTE_SHAPE_TOLERANCE,
-      anchorClearance: ANCHOR_CARRIAGEWAY_CLEARANCE,
-    },
-    results,
-    fallback,
-    anchors: { failures: anchorFailures, clearance: ANCHOR_CARRIAGEWAY_CLEARANCE },
-    failures,
-  }, null, 2));
-} else {
-  console.log(`Tolerances: walking body ≤ ${PEDESTRIAN_ROUTE_TOLERANCE} m off its route, ≤ ${PEDESTRIAN_STALL_TOLERANCE} s still while walking;`);
-  console.log(`            vehicle ≤ ${VEHICLE_ROUTE_TOLERANCE} m off its lane, ≤ ${VEHICLE_STALL_TOLERANCE} s still without waiting;`);
-  console.log(`            routed lane within ${ROUTE_SHAPE_TOLERANCE} m of the authored lane;`);
-  console.log(`            every loiter anchor ≥ ${ANCHOR_CARRIAGEWAY_CLEARANCE} m from a lane centre.`);
-  results.forEach(report);
-  console.log(`\nFallback without a graph: ${fallback.pedestrians} pedestrians on authored loops, ${fallback.failures.length} problems.`);
-  if (failures.length) {
-    console.log(`\nFAIL (${failures.length})`);
-    failures.forEach((failure) => console.log(`  - ${failure}`));
+  if (options.json) {
+    console.log(JSON.stringify({
+      tolerances: {
+        pedestrianRoute: PEDESTRIAN_ROUTE_TOLERANCE,
+        pedestrianStall: PEDESTRIAN_STALL_TOLERANCE,
+        vehicleRoute: VEHICLE_ROUTE_TOLERANCE,
+        vehicleStall: VEHICLE_STALL_TOLERANCE,
+        routeShape: ROUTE_SHAPE_TOLERANCE,
+        anchorClearance: ANCHOR_CARRIAGEWAY_CLEARANCE,
+      },
+      results,
+      fallback,
+      anchors: { failures: anchorFailures, clearance: ANCHOR_CARRIAGEWAY_CLEARANCE },
+      failures,
+    }, null, 2));
   } else {
-    console.log('\nPASS');
+    console.log(`Tolerances: walking body ≤ ${PEDESTRIAN_ROUTE_TOLERANCE} m off its route, ≤ ${PEDESTRIAN_STALL_TOLERANCE} s still while walking;`);
+    console.log(`            vehicle ≤ ${VEHICLE_ROUTE_TOLERANCE} m off its lane, ≤ ${VEHICLE_STALL_TOLERANCE} s still without waiting;`);
+    console.log(`            routed lane within ${ROUTE_SHAPE_TOLERANCE} m of the authored lane;`);
+    console.log(`            every loiter anchor ≥ ${ANCHOR_CARRIAGEWAY_CLEARANCE} m from a lane centre.`);
+    results.forEach(report);
+    console.log(`\nFallback without a graph: ${fallback.pedestrians} pedestrians on authored loops, ${fallback.failures.length} problems.`);
+    if (failures.length) {
+      console.log(`\nFAIL (${failures.length})`);
+      failures.forEach((failure) => console.log(`  - ${failure}`));
+    } else {
+      console.log('\nPASS');
+    }
   }
+
+  process.exitCode = failures.length ? 1 : 0;
 }
 
-process.exitCode = failures.length ? 1 : 0;
+// Run as a command, but stay importable so the test suite can call the pieces.
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) main();
