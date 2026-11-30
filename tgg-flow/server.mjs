@@ -757,7 +757,7 @@ async function handle(req, res) {
       const ttlMs = Math.max(1000, Number(input.ttl_ms || 300000));
       const now = Date.now();
 
-      // Step 0: acquire FreeBuff-owned L1; a status read alone is not a lock.
+      // Step 0: acquire the configured external L1 provider; a status read alone is not a lock.
       const l1Acquire = await l1Mutex.acquire({ resource, reason, ttlMs, agentId });
       if (!l1Acquire.ok) {
         return send(res, 409, {
@@ -766,7 +766,7 @@ async function handle(req, res) {
           resource,
           reason: l1Acquire.error,
           protocol_step: 'external_mutex_acquire',
-          recommendation: 'connect_and_certify_the_real_freebuff_mutex_provider',
+          recommendation: 'configure_and_certify_the_selected_l1_provider',
         });
       }
       const l1Status = await l1Mutex.verify({ resource, owner: agentId });
@@ -887,7 +887,7 @@ async function handle(req, res) {
       });
     }
 
-    // Release both locks in reverse order: TGG FLOW project lock first, then FreeBuff mutex.
+    // Release both locks in reverse order: TGG FLOW project lock first, then the configured L1 provider.
     // Track which layer actually owns each lock; release only locks owned by the caller.
     if (req.method === 'POST' && url.pathname === '/v1/flow/coordination/release-joint-lock') {
       const input = await body(req);
