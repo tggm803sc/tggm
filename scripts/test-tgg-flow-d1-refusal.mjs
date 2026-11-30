@@ -88,6 +88,34 @@ async function main() {
   server.stderr.on('data', chunk => { stderr += chunk.toString(); });
   assert(await waitForHealth(), 'TGG FLOW starts with an isolated temporary store');
 
+  // Successful explicit joint-lock handshake against the contract-test provider.
+  const joint = await request('POST', '/v1/flow/coordination/acquire-joint-lock', {
+    resource: 'tgg-world:joint-provider-contract',
+    agent_id: 'joint-contract-agent',
+    reason: 'joint provider contract regression',
+    ttl_ms: 60000,
+  });
+  assert(joint.status === 200 && joint.data.ok === true, 'joint acquisition obtains L1 then L2');
+  const badJointRelease = await request('POST', '/v1/flow/coordination/release-joint-lock', {
+    resource: 'tgg-world:joint-provider-contract',
+    agent_id: 'joint-contract-agent',
+    fence_token: 'correct-l2-token-but-wrong-l1-token',
+    l1_fence_token: 'wrong-l1-token',
+  });
+  assert(badJointRelease.status === 409 && badJointRelease.data.error === 'l1_fencing_token_required_or_mismatch',
+    'joint release rejects an invalid L1 fencing token before releasing either layer');
+  assert(mutexState.status === 'held' && mutexState.holder === 'joint-contract-agent',
+    'invalid joint release leaves the L1 lease held');
+  const goodJointRelease = await request('POST', '/v1/flow/coordination/release-joint-lock', {
+    resource: 'tgg-world:joint-provider-contract',
+    agent_id: 'joint-contract-agent',
+    fence_token: joint.data.locks.tgg_flow_project_lock.lock_id,
+    l1_fence_token: joint.data.locks.external_mutex.fence_token,
+  });
+  assert(goodJointRelease.status === 200 && goodJointRelease.data.ok === true,
+    'joint release succeeds with the provider L1 fencing token');
+  assert(mutexState.status === 'free', 'joint release frees the contract-test provider lease');
+
   const registered = await request('POST', '/v1/flow/agents', {
     id: 'd1-lock-holder',
     name: 'D1 Lock Holder',
