@@ -7,7 +7,7 @@ const MIN_TTL_MS = 1_000;
 
 function clean(value, label) {
   const result = String(value ?? '').trim();
-  if (!/^[A-Za-z0-9._:@/-]{1,160}$/.test(result)) throw new Error('invalid_' + label);
+  if (!/^[A-Za-z0-9._:@/-]{1,160}$/.test(result) || ['__proto__', 'constructor', 'prototype'].includes(result)) throw new Error('invalid_' + label);
   return result;
 }
 
@@ -54,9 +54,11 @@ export class LeaseStore {
     await fs.mkdir(path.dirname(this.file), { recursive: true });
     try {
       this.state = JSON.parse(await fs.readFile(this.file, 'utf8'));
-      if (this.state?.version !== 1 || !this.state.counters || !this.state.leases) throw new Error('invalid_state');
+      if (this.state?.version !== 1 || !this.state.counters || typeof this.state.counters !== 'object' || Array.isArray(this.state.counters) || !this.state.leases || typeof this.state.leases !== 'object' || Array.isArray(this.state.leases)) throw new Error('invalid_state');
+      for (const value of Object.values(this.state.counters)) if (!Number.isSafeInteger(value) || value < 0) throw new Error('invalid_state');
       this.state.idempotency ||= {};
       this.state.audit ||= [];
+      if (typeof this.state.idempotency !== 'object' || Array.isArray(this.state.idempotency) || !Array.isArray(this.state.audit)) throw new Error('invalid_state');
     } catch (error) {
       if (error.code !== 'ENOENT') throw new Error('coordination_state_corrupt');
       this.state = initialState();
