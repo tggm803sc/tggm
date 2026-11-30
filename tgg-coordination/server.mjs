@@ -1,4 +1,5 @@
 import http from 'node:http';
+import { timingSafeEqual } from 'node:crypto';
 import { LeaseStore } from './lease-store.mjs';
 
 const host = process.env.TGG_COORDINATION_HOST || '127.0.0.1';
@@ -11,10 +12,7 @@ function authorized(req) {
   const header = req.headers.authorization || '';
   const expected = Buffer.from('Bearer ' + token);
   const supplied = Buffer.from(header);
-  return Boolean(token) && expected.length === supplied.length && (awaitSafeEqual(supplied, expected));
-}
-function awaitSafeEqual(a, b) {
-  return (await import('node:crypto')).timingSafeEqual(a, b);
+  return Boolean(token) && expected.length === supplied.length && timingSafeEqual(supplied, expected);
 }
 function send(res, status, value) {
   res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-tgg-owner': 'TGG', 'x-tgg-service': 'tgg-coordination' });
