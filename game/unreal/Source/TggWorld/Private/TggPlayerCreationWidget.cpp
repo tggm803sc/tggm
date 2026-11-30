@@ -16,6 +16,63 @@
 namespace
 {
     const FString PlayerProfileSlot = TEXT("TGG_Player_Profile");
+
+    FString CareerLabel(const FString& Id)
+    {
+        if (Id == TEXT("artist")) return TEXT("Recording Artist");
+        if (Id == TEXT("producer")) return TEXT("Music Producer");
+        if (Id == TEXT("dj")) return TEXT("DJ / Performer");
+        if (Id == TEXT("actor-filmmaker")) return TEXT("Actor / Filmmaker");
+        if (Id == TEXT("content-creator")) return TEXT("Content Creator");
+        if (Id == TEXT("entertainment-entrepreneur")) return TEXT("Entertainment Entrepreneur");
+        if (Id == TEXT("event-promoter")) return TEXT("Event Promoter");
+        return TEXT("Recording Artist");
+    }
+
+    FString CareerId(const FString& Label)
+    {
+        if (Label == TEXT("Music Producer")) return TEXT("producer");
+        if (Label == TEXT("DJ / Performer")) return TEXT("dj");
+        if (Label == TEXT("Actor / Filmmaker")) return TEXT("actor-filmmaker");
+        if (Label == TEXT("Content Creator")) return TEXT("content-creator");
+        if (Label == TEXT("Entertainment Entrepreneur")) return TEXT("entertainment-entrepreneur");
+        if (Label == TEXT("Event Promoter")) return TEXT("event-promoter");
+        return TEXT("artist");
+    }
+
+    FString BackgroundLabel(const FString& Id)
+    {
+        if (Id == TEXT("local-scene")) return TEXT("Local scene connections");
+        if (Id == TEXT("music-family")) return TEXT("Music family");
+        if (Id == TEXT("film-school")) return TEXT("Film school");
+        if (Id == TEXT("self-made")) return TEXT("Self-made creator");
+        return TEXT("Independent grind");
+    }
+
+    FString BackgroundId(const FString& Label)
+    {
+        if (Label == TEXT("Local scene connections")) return TEXT("local-scene");
+        if (Label == TEXT("Music family")) return TEXT("music-family");
+        if (Label == TEXT("Film school")) return TEXT("film-school");
+        if (Label == TEXT("Self-made creator")) return TEXT("self-made");
+        return TEXT("independent");
+    }
+
+    FString AvatarStyleLabel(const FString& Id)
+    {
+        if (Id == TEXT("studio")) return TEXT("Studio creative");
+        if (Id == TEXT("executive")) return TEXT("Executive");
+        if (Id == TEXT("cinematic")) return TEXT("Cinematic");
+        return TEXT("Streetwear");
+    }
+
+    FString AvatarStyleId(const FString& Label)
+    {
+        if (Label == TEXT("Studio creative")) return TEXT("studio");
+        if (Label == TEXT("Executive")) return TEXT("executive");
+        if (Label == TEXT("Cinematic")) return TEXT("cinematic");
+        return TEXT("streetwear");
+    }
 }
 
 void UTggPlayerCreationWidget::NativeConstruct()
@@ -61,33 +118,33 @@ void UTggPlayerCreationWidget::BuildInterface()
 
     AddLabel(TEXT("CareerLabel"), TEXT("CAREER PATH"), FLinearColor(0.65f, 0.72f, 0.8f));
     CareerSelect = WidgetTree->ConstructWidget<UComboBoxString>(UComboBoxString::StaticClass(), TEXT("CareerSelect"));
-    CareerSelect->AddOption(TEXT("artist"));
-    CareerSelect->AddOption(TEXT("producer"));
-    CareerSelect->AddOption(TEXT("dj"));
-    CareerSelect->AddOption(TEXT("actor-filmmaker"));
-    CareerSelect->AddOption(TEXT("content-creator"));
-    CareerSelect->AddOption(TEXT("entertainment-entrepreneur"));
-    CareerSelect->AddOption(TEXT("event-promoter"));
-    CareerSelect->SetSelectedOption(TEXT("artist"));
+    CareerSelect->AddOption(TEXT("Recording Artist"));
+    CareerSelect->AddOption(TEXT("Music Producer"));
+    CareerSelect->AddOption(TEXT("DJ / Performer"));
+    CareerSelect->AddOption(TEXT("Actor / Filmmaker"));
+    CareerSelect->AddOption(TEXT("Content Creator"));
+    CareerSelect->AddOption(TEXT("Entertainment Entrepreneur"));
+    CareerSelect->AddOption(TEXT("Event Promoter"));
+    CareerSelect->SetSelectedOption(TEXT("Recording Artist"));
     Stack->AddChildToVerticalBox(CareerSelect)->SetPadding(FMargin(0.0f, 4.0f, 0.0f, 8.0f));
 
     AddLabel(TEXT("BackgroundLabel"), TEXT("BACKGROUND"), FLinearColor(0.65f, 0.72f, 0.8f));
     BackgroundSelect = WidgetTree->ConstructWidget<UComboBoxString>(UComboBoxString::StaticClass(), TEXT("BackgroundSelect"));
-    BackgroundSelect->AddOption(TEXT("independent"));
-    BackgroundSelect->AddOption(TEXT("local-scene"));
-    BackgroundSelect->AddOption(TEXT("music-family"));
-    BackgroundSelect->AddOption(TEXT("film-school"));
-    BackgroundSelect->AddOption(TEXT("self-made"));
-    BackgroundSelect->SetSelectedOption(TEXT("independent"));
+    BackgroundSelect->AddOption(TEXT("Independent grind"));
+    BackgroundSelect->AddOption(TEXT("Local scene connections"));
+    BackgroundSelect->AddOption(TEXT("Music family"));
+    BackgroundSelect->AddOption(TEXT("Film school"));
+    BackgroundSelect->AddOption(TEXT("Self-made creator"));
+    BackgroundSelect->SetSelectedOption(TEXT("Independent grind"));
     Stack->AddChildToVerticalBox(BackgroundSelect)->SetPadding(FMargin(0.0f, 4.0f, 0.0f, 8.0f));
 
     AddLabel(TEXT("AvatarStyleLabel"), TEXT("AVATAR LOOK"), FLinearColor(0.65f, 0.72f, 0.8f));
     AvatarStyleSelect = WidgetTree->ConstructWidget<UComboBoxString>(UComboBoxString::StaticClass(), TEXT("AvatarStyleSelect"));
-    AvatarStyleSelect->AddOption(TEXT("streetwear"));
-    AvatarStyleSelect->AddOption(TEXT("studio"));
-    AvatarStyleSelect->AddOption(TEXT("executive"));
-    AvatarStyleSelect->AddOption(TEXT("cinematic"));
-    AvatarStyleSelect->SetSelectedOption(TEXT("streetwear"));
+    AvatarStyleSelect->AddOption(TEXT("Streetwear"));
+    AvatarStyleSelect->AddOption(TEXT("Studio creative"));
+    AvatarStyleSelect->AddOption(TEXT("Executive"));
+    AvatarStyleSelect->AddOption(TEXT("Cinematic"));
+    AvatarStyleSelect->SetSelectedOption(TEXT("Streetwear"));
     Stack->AddChildToVerticalBox(AvatarStyleSelect)->SetPadding(FMargin(0.0f, 4.0f, 0.0f, 8.0f));
 
     StatusText = AddLabel(TEXT("Status"), TEXT("Profile saves to this device."), FLinearColor(0.65f, 0.72f, 0.8f));
@@ -106,9 +163,9 @@ void UTggPlayerCreationWidget::LoadExistingProfile()
         UGameplayStatics::LoadGameFromSlot(PlayerProfileSlot, 0));
     if (!Save) return;
     PlayerNameInput->SetText(FText::FromString(Save->PlayerName));
-    CareerSelect->SetSelectedOption(Save->Career);
-    BackgroundSelect->SetSelectedOption(Save->Background);
-    AvatarStyleSelect->SetSelectedOption(Save->AvatarStyle);
+    CareerSelect->SetSelectedOption(CareerLabel(Save->Career));
+    BackgroundSelect->SetSelectedOption(BackgroundLabel(Save->Background));
+    AvatarStyleSelect->SetSelectedOption(AvatarStyleLabel(Save->AvatarStyle));
 }
 
 void UTggPlayerCreationWidget::CommitProfile()
@@ -129,9 +186,9 @@ void UTggPlayerCreationWidget::CommitProfile()
     }
 
     Save->PlayerName = PlayerName.Left(24);
-    Save->Career = CareerSelect->GetSelectedOption();
-    Save->Background = BackgroundSelect->GetSelectedOption();
-    Save->AvatarStyle = AvatarStyleSelect->GetSelectedOption();
+    Save->Career = CareerId(CareerSelect->GetSelectedOption());
+    Save->Background = BackgroundId(BackgroundSelect->GetSelectedOption());
+    Save->AvatarStyle = AvatarStyleId(AvatarStyleSelect->GetSelectedOption());
     if (!UGameplayStatics::SaveGameToSlot(Save, PlayerProfileSlot, 0))
     {
         StatusText->SetText(FText::FromString(TEXT("Profile save failed. Try again.")));
