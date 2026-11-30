@@ -48,7 +48,7 @@ async function req(method, urlPath, body) {
 
 async function startServer() {
   serverChild = spawn('node', ['tgg-flow/server.mjs'], {
-    env: { ...process.env, TGG_FLOW_PORT: String(PORT), TGG_FLOW_ROOT: STORE_ROOT },
+    env: { ...process.env, FREEBUFF_MUTEX_URL: '', TGG_FLOW_PORT: String(PORT), TGG_FLOW_ROOT: STORE_ROOT },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   serverChild.unref();
@@ -269,6 +269,9 @@ async function main() {
    * IT-05: Joint lock L1/L2 acquisition and release (F10/F11)
    * ======================================================================== */
   console.log('\n--- IT-05: Joint lock acquisition and release ---');
+  // A same-named metadata file inside TGG FLOW storage is not FreeBuff-owned proof.
+  await fs.mkdir(path.join(STORE_ROOT, 'freebuff-mutex'), { recursive: true });
+  await fs.writeFile(path.join(STORE_ROOT, 'freebuff-mutex', 'meta.json'), JSON.stringify({ status: 'free' }));
   const j1 = await req('POST', '/v1/flow/coordination/acquire-joint-lock', {
     resource: 'tgg-world:joint-5',
     agent_id: 'joint-agent-1',
