@@ -1,12 +1,14 @@
 #include "TggWorldGameMode.h"
 #include "TggWorldBlockout.h"
 #include "TggWorldPlayerCharacter.h"
+#include "TggWorldPlayerController.h"
 #include "Engine/World.h"
 #include "GameFramework/PlayerStart.h"
 
 ATggWorldGameMode::ATggWorldGameMode()
 {
     DefaultPawnClass = ATggWorldPlayerCharacter::StaticClass();
+    PlayerControllerClass = ATggWorldPlayerController::StaticClass();
 }
 void ATggWorldGameMode::InitGame(const FString& MapName, const FString& Options, FString& ErrorMessage)
 {
