@@ -329,9 +329,12 @@ async function main() {
     project_id: 'honest-project',
     wait_ms: 5000,
   });
-  ct(exec7.ok === true || exec7.status === 202, 'IT-07: Execute endpoint responds');
-  ct(exec7.data.auto_executed !== true || exec7.data.state === 'completed', 'IT-07: auto_executed=true only when tasks actually completed');
-  ct(['planned', 'locked', 'dispatched', 'running', 'completed', 'failed', 'in_progress', 'no_tasks'].includes(exec7.data.state), 'IT-07: Honest state returned (not just auto_executed)');
+  ct(exec7.status === 409 && exec7.data.error === 'joint_lock_failed' &&
+    exec7.data.reason === 'joint_lock_l1_unavailable',
+    'IT-07: Auto-execution refuses without a real FreeBuff L1 provider');
+  const executions7 = await req('GET', '/v1/flow/executions');
+  ct(!(executions7.data.executions || []).some(item => item.project_id === 'honest-project'),
+    'IT-07: L1 refusal creates no execution record');
 
   /* ========================================================================
    * RESULTS
