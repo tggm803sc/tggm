@@ -86,9 +86,9 @@ async function main() {
   });
   assert(refused.status === 409 && refused.data.error === 'joint_lock_failed', 'execution is refused while another owner holds the lock');
 
-  const executionsAfterRefusal = await request('GET', '/v1/flow/executions?project_id=' + encodeURIComponent(PROJECT));
+  const executionsAfterRefusal = await request('GET', '/v1/flow/executions');
   assert(executionsAfterRefusal.status === 200, 'execution listing is readable after refusal');
-  assert((executionsAfterRefusal.data.executions || []).length === 0, 'refusal creates no execution record');
+  assert(!(executionsAfterRefusal.data.executions || []).some(item => item.project_id === PROJECT), 'refusal creates no execution record');
 
   const idemAfterRefusal = await request('POST', '/v1/flow/idempotency/check', { key: IDEM_KEY });
   assert(idemAfterRefusal.status === 200 && idemAfterRefusal.data.seen === false, 'refusal creates no idempotency record');
