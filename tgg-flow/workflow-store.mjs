@@ -829,8 +829,9 @@ class FlowStore {
     if (agentId && lock.locked_by !== agentId) {
       return { ok: false, error: 'lock_not_owner' };
     }
-    // F4: Require fence token verification — reject if token doesn't match.
-    if (fenceToken && lock.fence_token && fenceToken !== lock.fence_token) {
+    // F4: A release without the exact fencing token is never authorized.
+    if (!fenceToken) return { ok: false, error: 'fence_token_required', lock };
+    if (lock.fence_token && fenceToken !== lock.fence_token) {
       return { ok: false, error: 'fence_token_mismatch', lock };
     }
     try {
