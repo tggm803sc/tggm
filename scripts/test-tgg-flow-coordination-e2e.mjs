@@ -62,6 +62,11 @@ try {
 
   const resource = 'integration:joint-lock';
   const agentId = 'integration-agent';
+  const registered = await fetch(flowUrl + '/v1/flow/agents', {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ id: agentId, name: 'TGG Coordination Integration Agent', agent_type: 'test', capabilities: ['coordination'] }),
+  });
+  assert.equal(registered.status, 201, 'integration agent must register before permissions are granted');
   const permission = await fetch(flowUrl + '/v1/flow/permissions/grant', {
     method: 'POST', headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ agent_id: agentId, resource, action: 'manage', effect: 'allow' }),
