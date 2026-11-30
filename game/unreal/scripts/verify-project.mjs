@@ -21,7 +21,7 @@ const checks = [
   ['Source/MultiplayerFramework/Private/MultiplayerFramework.cpp', ['IMPLEMENT_MODULE', 'MultiplayerFramework']],
   ['Config/DefaultEngine.ini', ['GlobalDefaultGameMode=/Script/TggWorld.TggWorldGameMode', 'PackageName=tgg.world', 'MinSDKVersion=29', 'TargetSDKVersion=34', 'bSupportsVulkan=True', 'bBuildForES31=True']],
   ['Source/TggWorld/Public/TggWorldPlayerCharacter.h', ['ATggWorldPlayerCharacter', 'FollowCamera', 'SetupPlayerInputComponent']],
-  ['Source/TggWorld/Private/TggWorldPlayerCharacter.cpp', ['CameraBoom', 'MoveForward', 'MoveRight', 'BlockoutBody']],
+  ['Source/TggWorld/Private/TggWorldPlayerCharacter.cpp', ['CameraBoom', 'MoveForward', 'MoveRight', 'BlockoutBody', 'LoadGameFromSlot', 'AvatarStyle']],
   ['Source/TggWorld/Private/TggWorldBlockout.cpp', ['Ground_HarborRow', 'Landmark_TGG_HQ', 'Landmark_Studio808', 'Landmark_TheVault']],
   ['Source/TggWorld/Private/TggWorldGameMode.cpp', ['DefaultPawnClass', 'PlayerControllerClass', 'InitGame(', 'SpawnActor<ATggWorldBlockout>', 'SpawnActor<APlayerStart>']],
   ['Source/TggWorld/Private/TggPlayerCreationWidget.cpp', ['ConstructWidget', 'CareerSelect', 'SaveGameToSlot', 'OnProfileCommitted.Broadcast']],
