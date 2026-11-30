@@ -62,6 +62,11 @@ try {
 
   const resource = 'integration:joint-lock';
   const agentId = 'integration-agent';
+  const permission = await fetch(flowUrl + '/v1/flow/permissions/grant', {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ agent_id: agentId, resource, action: 'manage', effect: 'allow' }),
+  });
+  assert.equal(permission.status, 201, 'integration agent must receive explicit L2 manage permission');
   const acquiredResponse = await fetch(flowUrl + '/v1/flow/coordination/acquire-joint-lock', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
