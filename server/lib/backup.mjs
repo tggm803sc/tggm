@@ -29,6 +29,7 @@ const BACKUP_DIRECTORY = 'backups';
 const PARTIAL_PREFIX = '.partial-';
 const RETENTION_DEFAULT = 5;
 const LOCK_FILE = '.backup.lock';
+const LOCK_STALE_MS = 24 * 60 * 60 * 1000;
 
 const readJson = async (file, fallback = null) => {
   try {
@@ -257,6 +258,25 @@ async function acquireBackupLock(root) {
     await fs.writeFile(lock, JSON.stringify({ pid: process.pid, createdAt: new Date().toISOString() }), { flag: 'wx', mode: 0o600 });
   } catch (error) {
     if (error.code === 'EEXIST') {
+      let stale = false;
+      const stat = await fs.stat(lock).catch(() => null);
+      if (!stat) stale = true;
+      else if (Date.now() - stat.mtimeMs > LOCK_STALE_MS) stale = true;
+      else {
+        let info = null;
+        try { info = JSON.parse(await fs.readFile(lock, 'utf8')); } catch { /* unreadable lock stays authoritative */ }
+        if (Number.isInteger(info?.pid) && info.pid > 0) {
+          try {
+            process.kill(info.pid, 0);
+          } catch (killError) {
+            if (killError.code === 'ESRCH') stale = true;
+          }
+        }
+      }
+      if (stale) {
+        await fs.rm(lock, { force: true });
+        return acquireBackupLock(root);
+      }
       const busy = new Error('Another backup is already running for this destination.');
       busy.code = 'TGG_BACKUP_BUSY';
       throw busy;

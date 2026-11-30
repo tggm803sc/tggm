@@ -411,6 +411,16 @@ test('a full backup refuses a destination already held by another backup', async
   await fs.rm(destination, { recursive: true, force: true });
 });
 
+test('a stale backup lock left by a dead process is recovered', async () => {
+  const destination = await fs.mkdtemp(join(tmpdir(), 'tgg-backup-stale-'));
+  const lock = join(destination, '.backup.lock');
+  await fs.writeFile(lock, JSON.stringify({ pid: 99999999, createdAt: new Date(0).toISOString() }));
+  const backup = await createFullBackup({ dataDir, destinationRoot: destination, retain: 10 });
+  assert.equal(backup.verification.ok, true);
+  assert.equal(await fs.stat(lock).then(() => true, () => false), false);
+  await fs.rm(destination, { recursive: true, force: true });
+});
+
 test('a full backup restores the registry, deployments and storage into a separate directory', async () => {
   const backup = await createFullBackup({ dataDir, retain: 10 });
   assert.ok(backup.manifest.files.length > 0);
