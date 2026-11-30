@@ -22,7 +22,16 @@ import {
   planDistrict,
   sampleByDensity,
 } from '../src/world/data/district-config.js';
-import { DISTRICT_BUILDINGS, RETAIL_UNITS, STREET_TREES, SIDEWALK_STALLS } from '../src/world/data/district.js';
+import {
+  DISTRICT_BUILDINGS,
+  DISTRICT_LANDMARKS,
+  DISTRICT_NPCS,
+  RETAIL_UNITS,
+  STREET_TREES,
+  SIDEWALK_STALLS,
+  buildDistrictMap,
+  districtColliders,
+} from '../src/world/data/district.js';
 
 const authoredStorefronts = DISTRICT_BUILDINGS.filter((building) => building.storefront).length;
 
@@ -62,6 +71,32 @@ test('a second district is built from config alone, with a different building mi
   const glass = harborline.buildings.filter((building) => building.style === 'glass');
   assert.equal(glass.length, 3);
   assert.ok(glass.every((building) => building.height > 25), 'the glass towers carry the dock skyline');
+});
+
+test('the plan owns the world: landmarks, NPCs, colliders and the map', () => {
+  const midtown = planDistrict(MIDTOWN_DISTRICT);
+  const harborline = planDistrict(HARBORLINE_DISTRICT);
+
+  // Midtown plans the authored world back, unchanged.
+  assert.deepEqual(midtown.landmarks, DISTRICT_LANDMARKS);
+  assert.deepEqual(midtown.npcs, DISTRICT_NPCS);
+  assert.deepEqual(midtown.map, buildDistrictMap());
+  assert.deepEqual(midtown.colliders, districtColliders());
+  assert.deepEqual(midtown.features, { studioRow: true, streetLife: true, events: true, signage: true });
+
+  // Harborline plans only its own nine buildings and seven landmark doors.
+  assert.equal(harborline.landmarks.length, 7);
+  assert.equal(harborline.map.district, 'Harborline Docks');
+  assert.equal(harborline.map.buildings.length, 9);
+  assert.equal(harborline.map.zones.length, 0);
+  assert.equal(harborline.npcs.length, 3);
+  assert.equal(harborline.colliders.some((collider) => collider.tag === 'neon-room'), false);
+  assert.equal(harborline.colliders.some((collider) => collider.tag === 'lot-wall'), false);
+  assert.deepEqual(harborline.features, { studioRow: false, streetLife: false, events: false, signage: false });
+  const landmarkNames = new Set(harborline.landmarks.map((landmark) => landmark.name));
+  harborline.map.markers.forEach((marker) => {
+    assert.ok(landmarkNames.has(marker.label), `${marker.label} is a marker without a landmark`);
+  });
 });
 
 test('storefront density, furniture and lighting all come from the config', () => {

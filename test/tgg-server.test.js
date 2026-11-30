@@ -1,0 +1,398 @@
+/**
+ * TGG Server milestone 1.
+ *
+ * These tests exercise the real HTTP server, the real filesystem store and the
+ * real deployment engine on a temporary data directory. They cover the promises
+ * the platform makes: authenticated management, immutable deployments with
+ * rollback, range delivery, SHA-256 uploads, quota refusal, app isolation,
+ * storage fallback for large assets, backups and graceful shutdown.
+ */
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { promises as fs } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { after, before, test } from 'node:test';
+
+import { createAuth } from '../server/lib/auth.mjs';
+import { LocalStorage } from '../server/lib/storage.mjs';
+import { createTggServer, parseRange } from '../server/lib/tgg-server.mjs';
+
+const TOKEN = 'test-admin-token-that-is-long-enough';
+const VIEWER_TOKEN = 'test-viewer-token-that-is-long-enough';
+const sha256 = (buffer) => createHash('sha256').update(buffer).digest('hex');
+
+let dataDir;
+let server;
+let base;
+
+before(async () => {
+  dataDir = await fs.mkdtemp(join(tmpdir(), 'tgg-server-test-'));
+  server = await createTggServer({ dataDir, adminToken: TOKEN, viewerToken: VIEWER_TOKEN, port: 0 });
+  base = server.url;
+});
+
+after(async () => {
+  if (server) await server.close();
+  await fs.rm(dataDir, { recursive: true, force: true });
+});
+
+async function api(path, { method = 'GET', body, auth = TOKEN, headers = {} } = {}) {
+  const response = await fetch(base + path, {
+    method,
+    headers: {
+      ...(body !== undefined ? { 'content-type': 'application/json' } : {}),
+      ...(auth ? { authorization: `Bearer ${auth}` } : {}),
+      ...headers,
+    },
+    body: body !== undefined ? JSON.stringify(body) : undefined,
+    redirect: 'manual',
+  });
+  const text = await response.text();
+  let json = null;
+  try { json = text ? JSON.parse(text) : null; } catch { json = null; }
+  return { status: response.status, headers: response.headers, text, json };
+}
+
+async function makeBuild(name, html) {
+  const dir = join(dataDir, '..', `tgg-build-${name}-${Date.now()}-${Math.random().toString(36).slice(2)}`);
+  await fs.mkdir(join(dir, 'assets'), { recursive: true });
+  await fs.writeFile(join(dir, 'index.html'), html);
+  await fs.writeFile(join(dir, 'assets', 'app.js'), `console.log(${JSON.stringify(name)});`);
+  await fs.writeFile(join(dir, 'tgg.app.json'), JSON.stringify({ entry: 'index.html', cache: { immutable: ['assets/'] } }));
+  return dir;
+}
+
+test('health is public, management is not, and login never sets an ambient cookie', async () => {
+  const health = await api('/api/v1/health', { auth: null });
+  assert.equal(health.status, 200);
+  assert.equal(health.json.ok, true);
+
+  const blocked = await api('/api/v1/status', { auth: null });
+  assert.equal(blocked.status, 401);
+
+  const refused = await fetch(base + '/api/v1/auth/login', {
+    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ token: 'wrong-token-wrong-token' }),
+  });
+  assert.equal(refused.status, 401);
+
+  const login = await fetch(base + '/api/v1/auth/login', {
+    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ token: TOKEN }),
+  });
+  assert.equal(login.status, 200);
+  assert.equal(login.headers.get('set-cookie'), null, 'the API never issues an ambient browser credential');
+  assert.equal((await login.json()).role, 'admin');
+
+  const status = await fetch(base + '/api/v1/status', { headers: { authorization: `Bearer ${TOKEN}` } });
+  assert.equal(status.status, 200);
+  const statusBody = await status.json();
+  assert.equal(typeof statusBody.storage.bytes, 'number');
+  assert.ok(statusBody.requests >= 3);
+
+  const logout = await fetch(base + '/api/v1/auth/logout', { method: 'POST', headers: { authorization: `Bearer ${TOKEN}` } });
+  assert.equal(logout.status, 200);
+  const stillAuthorised = await fetch(base + '/api/v1/status', { headers: { authorization: `Bearer ${TOKEN}` } });
+  assert.equal(stillAuthorised.status, 200, 'a static Bearer token is rotated at the server, not revoked by a route');
+});
+
+test('applications deploy, serve, isolate and roll back without losing the old build', async () => {
+  assert.equal((await api('/api/v1/apps', { method: 'POST', body: { id: 'demo', name: 'Demo' } })).status, 201);
+  assert.equal((await api('/api/v1/apps', { method: 'POST', body: { id: 'other', name: 'Other' } })).status, 201);
+  assert.equal((await api('/api/v1/apps', { method: 'POST', body: { id: 'demo' } })).status, 409);
+
+  const first = await makeBuild('first', '<h1>first build</h1>');
+  const second = await makeBuild('second', '<h1>second build</h1>');
+  const deployOne = await api('/api/v1/apps/demo/deploy', { method: 'POST', body: { directory: first, version: 'v1' } });
+  assert.equal(deployOne.status, 201, deployOne.text);
+  assert.equal(deployOne.json.deployment.version, 'v1');
+
+  const rootRedirect = await fetch(base + '/apps/demo', { redirect: 'manual' });
+  assert.equal(rootRedirect.status, 308);
+  assert.equal(rootRedirect.headers.get('location'), '/apps/demo/');
+
+  const served = await fetch(base + '/apps/demo/');
+  assert.equal(served.status, 200);
+  assert.match(await served.text(), /first build/);
+  assert.equal(served.headers.get('cache-control'), 'no-cache');
+  const asset = await fetch(base + '/apps/demo/assets/app.js');
+  assert.equal(asset.status, 200);
+  assert.match(asset.headers.get('content-type'), /javascript/);
+  assert.match(asset.headers.get('cache-control'), /immutable/);
+  const assetRange = await fetch(base + '/apps/demo/assets/app.js', { headers: { range: 'bytes=0-5' } });
+  assert.equal(assetRange.status, 206);
+  assert.equal((await assetRange.arrayBuffer()).byteLength, 6);
+
+  assert.equal((await api('/api/v1/apps/other/deploy', { method: 'POST', body: { directory: second, version: 'v1' } })).status, 201);
+  assert.match(await (await fetch(base + '/apps/other/')).text(), /second build/);
+  assert.match(await (await fetch(base + '/apps/demo/')).text(), /first build/, 'apps do not share a root');
+
+  assert.equal((await api('/api/v1/apps/demo/deploy', { method: 'POST', body: { directory: second, version: 'v2' } })).status, 201);
+  assert.match(await (await fetch(base + '/apps/demo/')).text(), /second build/);
+  const deployments = await api('/api/v1/apps/demo/deployments');
+  assert.equal(deployments.json.deployments.length, 2);
+
+  const rollback = await api('/api/v1/apps/demo/rollback', { method: 'POST', body: { version: 'v1' } });
+  assert.equal(rollback.status, 200);
+  assert.match(await (await fetch(base + '/apps/demo/')).text(), /first build/);
+  assert.equal((await fs.stat(join(dataDir, 'apps', 'demo', 'deployments', 'v2', 'index.html'))).isFile(), true);
+
+  const failed = await api('/api/v1/apps/demo/deploy', { method: 'POST', body: { directory: join(dataDir, 'missing-build'), version: 'v3' } });
+  assert.notEqual(failed.status, 201);
+  assert.match(await (await fetch(base + '/apps/demo/')).text(), /first build/, 'a failed deploy changes nothing');
+
+  const traversal = await fetch(base + '/apps/demo/%2e%2e%2fsecret.txt');
+  assert.ok([400, 404].includes(traversal.status));
+  assert.equal((await fetch(base + '/apps/demo/assets/missing.js')).status, 404);
+});
+
+test('storage serves real assets with ETags and byte ranges, and fills deployment gaps', async () => {
+  const payload = Buffer.alloc(2048);
+  for (let index = 0; index < payload.length; index += 1) payload[index] = index % 251;
+
+  const put = await fetch(base + '/api/v1/storage/assets/demo/assets/video.bin', {
+    method: 'PUT', headers: { authorization: `Bearer ${TOKEN}`, 'content-type': 'application/octet-stream' }, body: payload,
+  });
+  assert.equal(put.status, 201);
+  const stored = await put.json();
+  assert.equal(stored.asset.size, payload.length);
+  assert.equal(stored.asset.sha256, sha256(payload));
+
+  const full = await fetch(base + '/assets/demo/assets/video.bin');
+  assert.equal(full.status, 200);
+  assert.equal(full.headers.get('content-type'), 'application/octet-stream');
+  assert.equal(Number(full.headers.get('content-length')), payload.length);
+  assert.equal(Buffer.from(await full.arrayBuffer()).equals(payload), true);
+
+  const ranged = await fetch(base + '/assets/demo/assets/video.bin', { headers: { range: 'bytes=10-19' } });
+  assert.equal(ranged.status, 206);
+  assert.equal(ranged.headers.get('content-range'), `bytes 10-19/${payload.length}`);
+  assert.equal(Buffer.from(await ranged.arrayBuffer()).equals(payload.subarray(10, 20)), true);
+
+  const head = await fetch(base + '/assets/demo/assets/video.bin', { method: 'HEAD' });
+  assert.equal(head.status, 200);
+  assert.equal(Number(head.headers.get('content-length')), payload.length);
+  assert.equal((await head.arrayBuffer()).byteLength, 0);
+
+  const cached = await fetch(base + '/assets/demo/assets/video.bin', { headers: { 'if-none-match': full.headers.get('etag') } });
+  assert.equal(cached.status, 304);
+
+  const badRange = await fetch(base + '/assets/demo/assets/video.bin', { headers: { range: 'bytes=99999-' } });
+  assert.equal(badRange.status, 416);
+
+  // The deployment has no video.bin; the app path falls back to storage.
+  const fallback = await fetch(base + '/apps/demo/assets/video.bin');
+  assert.equal(fallback.status, 200);
+  assert.equal(Buffer.from(await fallback.arrayBuffer()).equals(payload), true);
+
+  const rangeOnFallback = await fetch(base + '/apps/demo/assets/video.bin', { headers: { range: 'bytes=0-4' } });
+  assert.equal(rangeOnFallback.status, 206);
+  assert.equal((await rangeOnFallback.arrayBuffer()).byteLength, 5);
+
+  const verify = await api('/api/v1/storage/verify/demo/assets/video.bin', { method: 'POST' });
+  assert.equal(verify.status, 200);
+  assert.equal(verify.json.ok, true);
+
+  assert.equal((await api('/api/v1/storage/assets/demo/assets/video.bin', { method: 'DELETE' })).status, 200);
+  assert.equal((await fetch(base + '/apps/demo/assets/video.bin')).status, 404);
+});
+
+test('chunked uploads verify SHA-256, refuse gaps and never publish a corrupt file', async () => {
+  const payload = Buffer.alloc(900 * 1024);
+  for (let index = 0; index < payload.length; index += 1) payload[index] = (index * 31) % 256;
+  const chunks = [payload.subarray(0, 300 * 1024), payload.subarray(300 * 1024, 600 * 1024), payload.subarray(600 * 1024)];
+
+  const created = await api('/api/v1/uploads', {
+    method: 'POST',
+    body: { key: 'demo/assets/chunked.bin', size: payload.length, sha256: sha256(payload), type: 'application/octet-stream' },
+  });
+  assert.equal(created.status, 201, created.text);
+  const id = created.json.upload.id;
+
+  const send = (chunk, offset) => fetch(`${base}/api/v1/uploads/${id}`, {
+    method: 'PATCH',
+    headers: { authorization: `Bearer ${TOKEN}`, 'content-type': 'application/octet-stream', 'x-tgg-offset': String(offset) },
+    body: chunk,
+  });
+
+  assert.equal((await send(chunks[0], 0)).status, 200);
+  const gap = await send(chunks[1], 999);
+  assert.equal(gap.status, 409);
+  assert.equal((await send(chunks[1], chunks[0].length)).status, 200);
+  assert.equal((await send(chunks[2], chunks[0].length + chunks[1].length)).status, 200);
+
+  const completed = await api(`/api/v1/uploads/${id}/complete`, { method: 'POST' });
+  assert.equal(completed.status, 201, completed.text);
+  assert.equal(completed.json.asset.sha256, sha256(payload));
+  const delivered = await fetch(base + '/assets/demo/assets/chunked.bin');
+  assert.equal(Buffer.from(await delivered.arrayBuffer()).equals(payload), true);
+
+  const corrupt = Buffer.from('this is not what the digest promised');
+  const bad = await api('/api/v1/uploads', {
+    method: 'POST',
+    body: { key: 'demo/assets/corrupt.bin', size: corrupt.length, sha256: sha256('something else'), type: 'application/octet-stream' },
+  });
+  assert.equal(bad.status, 201);
+  const badId = bad.json.upload.id;
+  await fetch(`${base}/api/v1/uploads/${badId}`, {
+    method: 'PATCH',
+    headers: { authorization: `Bearer ${TOKEN}`, 'x-tgg-offset': '0' },
+    body: corrupt,
+  });
+  const refused = await api(`/api/v1/uploads/${badId}/complete`, { method: 'POST' });
+  assert.equal(refused.status, 422);
+  assert.equal((await fetch(base + '/assets/demo/assets/corrupt.bin')).status, 404);
+});
+
+test('status, logs, panel and backups expose measured state, not invented state', async () => {
+  const status = await api('/api/v1/status');
+  assert.equal(status.status, 200);
+  assert.ok(status.json.requests > 0);
+  assert.ok(status.json.storage.bytes > 0);
+  assert.equal(status.json.apps, 2);
+  assert.equal(typeof status.json.system.freeMemoryBytes, 'number');
+  assert.equal(typeof status.json.process.rssBytes, 'number');
+
+  const logs = await api('/api/v1/logs?limit=20');
+  assert.equal(logs.status, 200);
+  assert.ok(logs.json.entries.some((entry) => entry.message === 'deployment'));
+  assert.ok(logs.json.entries.every((entry) => typeof entry.at === 'string'));
+
+  const panel = await fetch(base + '/admin');
+  assert.equal(panel.status, 200);
+  assert.match(panel.headers.get('content-type'), /text\/html/);
+  assert.match(panel.headers.get('content-security-policy'), /default-src/);
+  assert.match(await panel.text(), /TGG Server/);
+
+  const backup = await api('/api/v1/storage/backup', { method: 'POST', body: {} });
+  assert.equal(backup.status, 201, backup.text);
+  const manifest = JSON.parse(await fs.readFile(join(backup.json.destination, 'manifest.json'), 'utf8'));
+  assert.ok(manifest.bytes > 0);
+  assert.match(manifest.indexSha256, /^[a-f0-9]{64}$/);
+  assert.equal((await fs.stat(join(backup.json.destination, 'objects'))).isDirectory(), true);
+});
+
+test('quota is enforced and backups restore into a fresh store', async () => {
+  const smallDir = await fs.mkdtemp(join(tmpdir(), 'tgg-quota-test-'));
+  const small = await new LocalStorage({ dataDir: smallDir, quotaBytes: 100 }).init();
+  await assert.rejects(
+    small.put('big.bin', Buffer.alloc(200), { type: 'application/octet-stream' }),
+    /quota/i,
+  );
+  assert.deepEqual(small.list(), []);
+
+  const stored = await small.put('ok.txt', Buffer.from('fits'), { type: 'text/plain' });
+  assert.equal(stored.size, 4);
+
+  // Two concurrent writes must not both pass the same quota window.
+  const concurrentDir = await fs.mkdtemp(join(tmpdir(), 'tgg-quota-race-test-'));
+  const raced = await new LocalStorage({ dataDir: concurrentDir, quotaBytes: 100 }).init();
+  const writes = await Promise.allSettled([
+    raced.put('one.bin', Buffer.alloc(80, 1)),
+    raced.put('two.bin', Buffer.alloc(80, 2)),
+  ]);
+  assert.equal(writes.filter((write) => write.status === 'fulfilled').length, 1, 'exactly one concurrent write fits');
+  assert.ok((await raced.usage()).bytes <= 100, 'committed bytes stay within the quota');
+  await fs.rm(concurrentDir, { recursive: true, force: true });
+  const backup = await small.backup(join(smallDir, 'backups'));
+  assert.equal(backup.manifest.files, 1);
+
+  const restoredDir = await fs.mkdtemp(join(tmpdir(), 'tgg-restore-test-'));
+  const restored = await new LocalStorage({ dataDir: restoredDir, quotaBytes: 100 }).init();
+  await restored.restore(backup.destination);
+  assert.equal((await restored.read('ok.txt')).entry.sha256, stored.sha256);
+
+  await fs.rm(smallDir, { recursive: true, force: true });
+  await fs.rm(restoredDir, { recursive: true, force: true });
+});
+
+test('an app receives heavy assets from storage at its own URL base path', async () => {
+  assert.equal((await api('/api/v1/apps', { method: 'POST', body: { id: 'asset-base', name: 'Asset Base' } })).status, 201);
+  const build = await makeBuild('asset-base', '<h1>asset base</h1>');
+  assert.equal((await api('/api/v1/apps/asset-base/deploy', { method: 'POST', body: { directory: build, version: 'v1' } })).status, 201);
+
+  // The build carries code only. The avatar lives in storage at exactly the URL
+  // path the application requests, which is what the Living City split uses.
+  const avatar = Buffer.from('canonical-avatar-bytes');
+  const before = (await api('/api/v1/status')).json.storageFallbacks;
+  const stored = await fetch(base + '/api/v1/storage/assets/asset-base/assets/canonical-avatar.glb', {
+    method: 'PUT', headers: { authorization: `Bearer ${TOKEN}` }, body: avatar,
+  });
+  assert.equal(stored.status, 201);
+  assert.equal((await fs.stat(join(dataDir, 'apps', 'asset-base', 'deployments', 'v1', 'assets', 'canonical-avatar.glb')).catch(() => null)), null, 'the heavy file is not in the deployment');
+
+  const rootRedirect = await fetch(base + '/apps/asset-base', { redirect: 'manual' });
+  assert.equal(rootRedirect.status, 308);
+  assert.equal(rootRedirect.headers.get('location'), '/apps/asset-base/');
+
+  const fallback = await fetch(base + '/apps/asset-base/assets/canonical-avatar.glb');
+  assert.equal(fallback.status, 200);
+  assert.equal(fallback.headers.get('x-tgg-source'), 'storage', 'the request reached the storage fallback');
+  assert.equal(fallback.headers.get('content-type'), 'model/gltf-binary');
+  assert.equal(Buffer.from(await fallback.arrayBuffer()).equals(avatar), true);
+
+  const ranged = await fetch(base + '/apps/asset-base/assets/canonical-avatar.glb', { headers: { range: 'bytes=2-5' } });
+  assert.equal(ranged.status, 206);
+  assert.equal(Buffer.from(await ranged.arrayBuffer()).equals(avatar.subarray(2, 6)), true);
+
+  const code = await fetch(base + '/apps/asset-base/assets/app.js');
+  assert.equal(code.status, 200);
+  assert.equal(code.headers.get('x-tgg-source'), 'deployment');
+  const status = await api('/api/v1/status');
+  assert.equal(status.json.storageFallbacks, before + 2, 'the full and ranged fallback requests both reached storage');
+});
+
+test('a viewer token can read but cannot write or administer', async () => {
+  const status = await api('/api/v1/status', { auth: VIEWER_TOKEN });
+  assert.equal(status.status, 200);
+  const write = await api('/api/v1/apps', { method: 'POST', auth: VIEWER_TOKEN, body: { id: 'viewer-write', name: 'Viewer' } });
+  assert.equal(write.status, 403);
+  const upload = await fetch(base + '/api/v1/storage/assets/viewer.bin', {
+    method: 'PUT', headers: { authorization: `Bearer ${VIEWER_TOKEN}` }, body: Buffer.from('no'),
+  });
+  assert.equal(upload.status, 403);
+});
+
+test('login is rate limited per address', () => {
+  let clock = 0;
+  const auth = createAuth({ adminToken: TOKEN, loginLimit: 2, loginWindowMs: 1000, now: () => clock });
+  assert.equal(auth.login('wrong-token-wrong-token', '10.0.0.1'), null);
+  assert.equal(auth.login('wrong-token-wrong-token', '10.0.0.1'), null);
+  assert.throws(() => auth.login(TOKEN, '10.0.0.1'), (error) => error.code === 'TGG_RATE_LIMITED');
+  clock = 1001;
+  assert.equal(auth.login('wrong-token-wrong-token', '10.0.0.1'), null, 'the window expires');
+});
+
+test('cookies cannot authenticate any management request', async () => {
+  const refused = await fetch(base + '/api/v1/apps', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', cookie: 'tgg_session=forged-session' },
+    body: JSON.stringify({ id: 'cookie-write', name: 'Cookie Write' }),
+  });
+  assert.equal(refused.status, 401);
+  assert.match((await refused.json()).error, /Bearer token/);
+
+  const read = await fetch(base + '/api/v1/status', { headers: { cookie: 'tgg_session=forged-session' } });
+  assert.equal(read.status, 401, 'a hosted app cannot borrow a read session either');
+
+  const allowed = await fetch(base + '/api/v1/apps', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', cookie: 'tgg_session=forged-session', authorization: `Bearer ${TOKEN}` },
+    body: JSON.stringify({ id: 'cookie-write', name: 'Cookie Write' }),
+  });
+  assert.equal(allowed.status, 201, 'the Bearer token authorises the same write');
+});
+
+test('range parsing is strict and the server shuts down cleanly', async () => {
+  assert.deepEqual(parseRange('bytes=0-9', 100), { start: 0, end: 9 });
+  assert.deepEqual(parseRange('bytes=90-', 100), { start: 90, end: 99 });
+  assert.deepEqual(parseRange('bytes=-10', 100), { start: 90, end: 99 });
+  assert.deepEqual(parseRange('bytes=0-0,5-6', 100), { invalid: true });
+  assert.deepEqual(parseRange('bytes=100-', 100), { invalid: true });
+
+  await server.close();
+  await assert.rejects(fetch(base + '/api/v1/health'));
+  await assert.rejects(fetch(base + '/api/v1/auth/login', {
+    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ token: TOKEN }),
+  }));
+  server = null;
+});

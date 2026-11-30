@@ -40,7 +40,6 @@ import {
   DISTRICT_LANDMARKS,
   FORECOURT_LINKS,
   PAVEMENT_LINKS,
-  DISTRICT_NPCS,
   DISTRICT_ROADS,
   DISTRICT_SPAWN,
   DISTRICT_TRIGGERS,
@@ -55,8 +54,7 @@ import {
   PED_ROUTES,
   SIDEWALK_WIDTH,
   TRAFFIC_LANES,
-  buildDistrictMap,
-  districtColliders,
+  pointInCollider,
 } from '../data/district.js';
 import { MIDTOWN_DISTRICT, planDistrict } from '../data/district-config.js';
 
@@ -846,7 +844,7 @@ function orientStorefrontSigns(group, building) {
   group.updateMatrixWorld(true);
 }
 
-function buildingMesh(building, { withPracticals = true, signs = null, units = [] } = {}) {
+function buildingMesh(building, { withPracticals = true, signs = null, units = [], signage = true } = {}) {
   const group = new THREE.Group();
   const palette = WALL_STYLES[building.style] || WALL_STYLES.brick;
 
@@ -943,7 +941,7 @@ function buildingMesh(building, { withPracticals = true, signs = null, units = [
   // north approach the free-roam spawn faces). One face only, with a metal back:
   // a two-sided plane turned 180° shows its rear lettering mirrored, and a roof
   // sign's back is sheet metal, not a second advertisement.
-  const board = ROOF_BILLBOARDS[building.id];
+  const board = signage ? ROOF_BILLBOARDS[building.id] : null;
   if (signs && board) {
     const frameMat = material('#20262d', { metalness: 0.5, roughness: 0.5 });
     const y = building.height + BILLBOARD_LIFT;
@@ -1328,7 +1326,28 @@ export function buildDistrict({
   // storefronts, furniture and lighting. Midtown's preset is the authored bank.
   const plan = planDistrict(district);
   const buildings = plan.buildings;
+  const landmarks = plan.landmarks;
+  const npcs = plan.npcs;
   const poolTint = plan.lighting.poolTint;
+  // Spawns and mission anchors are the authored ones where they still make
+  // sense; a district built from another preset gets safe substitutes rather
+  // than Midtown coordinates that now sit inside a different footprint.
+  const safeSpawn = (preferred) => (pointInCollider(preferred, plan.colliders) ? DISTRICT_FREE_ROAM_SPAWN : preferred);
+  const spawn = safeSpawn(DISTRICT_SPAWN);
+  const freeRoamSpawn = safeSpawn(DISTRICT_FREE_ROAM_SPAWN);
+  const vanSpawn = safeSpawn(DISTRICT_VAN_SPAWN);
+  const firstLandmark = landmarks.find((landmark) => landmark.entrance) || null;
+  const authoredTriggerLandmark = landmarks.find(
+    (landmark) => landmark.entrance
+      && Math.hypot(landmark.entrance.x - DISTRICT_TRIGGERS.venue.x, landmark.entrance.z - DISTRICT_TRIGGERS.venue.z) < 8,
+  );
+  const triggers = authoredTriggerLandmark || !firstLandmark
+    ? DISTRICT_TRIGGERS
+    : {
+      venue: { x: firstLandmark.entrance.x, z: firstLandmark.entrance.z, radius: 9 },
+      booth: { x: firstLandmark.entrance.x + 2.4, z: firstLandmark.entrance.z + 2.4, radius: 2.6 },
+      soundcheck: { x: firstLandmark.entrance.x + 2.4, z: firstLandmark.entrance.z + 2.4, radius: 3.2 },
+    };
   const density = settings.propDensity ?? 1;
   const withPracticals = (settings.dynamicLights ?? 0) > 0;
   // Every practical light is a per-fragment cost on every lit material, so the
@@ -1437,7 +1456,7 @@ export function buildDistrict({
       root.add(paySign);
       return;
     }
-    root.add(buildingMesh(building, { withPracticals, signs, units: plan.retail[building.id] || [] }));
+    root.add(buildingMesh(building, { withPracticals, signs, units: plan.retail[building.id] || [], signage: plan.features.signage }));
   });
 
   // Street furniture and lighting.
@@ -1445,8 +1464,9 @@ export function buildDistrict({
     root.add(streetlight(lamp, withPracticals && index < Math.min(2, lightBudget)));
   });
 
-  // Blade signs along the avenue: readable landmarks and extra practical glow.
-  NEON_SIGNS.forEach((entry, index) => {
+  // Blade signs along the avenue: authored Midtown place names. A district
+  // whose config switches signage off must not inherit them at fixed points.
+  if (plan.features.signage) NEON_SIGNS.forEach((entry, index) => {
     const board = signs.board(entry.title, entry.subtitle, { width: entry.width, height: entry.height, color: entry.color, background: '#080b10' });
     board.position.set(entry.x, 6.8, entry.z);
     board.rotation.y = entry.rotation;
@@ -1545,10 +1565,10 @@ export function buildDistrict({
 
   // Landmark objective anchors.
   const venueRing = objectiveRing(5.5);
-  venueRing.position.set(DISTRICT_TRIGGERS.venue.x, 0, DISTRICT_TRIGGERS.venue.z);
+  venueRing.position.set(triggers.venue.x, 0, triggers.venue.z);
   root.add(venueRing);
   const boothRing = objectiveRing(1.6);
-  boothRing.position.set(DISTRICT_TRIGGERS.booth.x, 0, DISTRICT_TRIGGERS.booth.z);
+  boothRing.position.set(triggers.booth.x, 0, triggers.booth.z);
   root.add(boothRing);
 
   // A few parked extras in the lot for scale.
@@ -1628,42 +1648,49 @@ export function buildDistrict({
   });
   mergeAdditiveGlow(root);
 
-  // Studio Row 2026: the visual acceptance street. Added after the static
-  // batch so its glass, interiors, practicals and animated shop tubes stay
-  // authored objects instead of being folded into one merged mesh.
-  const studioStreet = buildStudioRow2026({
-    settings: {
-      propDensity: density,
-      dynamicLights: settings.dynamicLights ?? 0,
-      anisotropy: settings.anisotropy ?? 4,
-      detail: settings.detail || 'high',
-    },
-  });
-  // Batch the street's static dressing (railings, frames, furniture) by
-  // material before it joins the district. Textured roads, glass, signs and
-  // additive pools stay separate, as do the two practicals.
-  // Parked cars keep their own group (the street exposes them as `cars`), so
-  // the street batch steps around them; each car batches its own parts.
-  mergeStaticProps(studioStreet.group, { chunkSize: 160, skip: studioStreet.cars || [] });
-  root.add(studioStreet.group);
+  // Studio Row 2026 and Studio 808's frontage are authored Midtown streets,
+  // not district furniture: another preset can switch them off rather than
+  // carry a copied block of Midtown into its layout.
+  let studioStreet = null;
+  let studioRow = null;
+  if (plan.features.studioRow) {
+    // Studio Row 2026: the visual acceptance street. Added after the static
+    // batch so its glass, interiors, practicals and animated shop tubes stay
+    // authored objects instead of being folded into one merged mesh.
+    studioStreet = buildStudioRow2026({
+      settings: {
+        propDensity: density,
+        dynamicLights: settings.dynamicLights ?? 0,
+        anisotropy: settings.anisotropy ?? 4,
+        detail: settings.detail || 'high',
+      },
+    });
+    // Batch the street's static dressing (railings, frames, furniture) by
+    // material before it joins the district. Textured roads, glass, signs and
+    // additive pools stay separate, as do the two practicals.
+    // Parked cars keep their own group (the street exposes them as `cars`), so
+    // the street batch steps around them; each car batches its own parts.
+    mergeStaticProps(studioStreet.group, { chunkSize: 160, skip: studioStreet.cars || [] });
+    root.add(studioStreet.group);
 
-  // Studio 808's own frontage: the door the Act 1 crate is carried to, the
-  // label office beside it and the two late shops that finish the row. Its
-  // glass, emissive signage and bulbs are animated by material, not by node, so
-  // the static merge can fold the rest into per-material batches.
-  // One profile mapping for the whole runtime: the same chain the loader picks.
-  const studioRowQuality = chainForQuality(quality) === 'android' ? 'android' : 'pc';
-  const studioRow = buildStudioRowFrontage({
-    quality: studioRowQuality,
-    settings: {
-      propDensity: density,
-      dynamicLights: settings.dynamicLights ?? 0,
-      anisotropy: settings.anisotropy ?? 4,
-      detail: settings.detail || (studioRowQuality === 'android' ? 'medium' : 'high'),
-    },
-  });
-  mergeStaticProps(studioRow.group, { chunkSize: 160, skip: studioRow.cars || [] });
-  root.add(studioRow.group);
+    // Studio 808's own frontage: the door the Act 1 crate is carried to, the
+    // label office beside it and the two late shops that finish the row. Its
+    // glass, emissive signage and bulbs are animated by material, not by node, so
+    // the static merge can fold the rest into per-material batches.
+    // One profile mapping for the whole runtime: the same chain the loader picks.
+    const studioRowQuality = chainForQuality(quality) === 'android' ? 'android' : 'pc';
+    studioRow = buildStudioRowFrontage({
+      quality: studioRowQuality,
+      settings: {
+        propDensity: density,
+        dynamicLights: settings.dynamicLights ?? 0,
+        anisotropy: settings.anisotropy ?? 4,
+        detail: settings.detail || (studioRowQuality === 'android' ? 'medium' : 'high'),
+      },
+    });
+    mergeStaticProps(studioRow.group, { chunkSize: 160, skip: studioRow.cars || [] });
+    root.add(studioRow.group);
+  }
 
   // THE CROWN is authored after the static merge: its crown fins, marquee bulbs
   // and sweeping searchlights are animated every frame, so they must stay
@@ -1681,11 +1708,11 @@ export function buildDistrict({
     const hourKey = Math.round(hour * 100) / 100;
     if (hourKey !== litHour) {
       litHour = hourKey;
-      studioStreet.setLighting?.(hour);
-      studioRow.setLighting?.(hour);
+      studioStreet?.setLighting?.(hour);
+      studioRow?.setLighting?.(hour);
     }
-    if (!reducedMotion) studioStreet.animate(1 / 60);
-    if (!reducedMotion) studioRow.animate(1 / 60);
+    if (!reducedMotion) studioStreet?.animate(1 / 60);
+    if (!reducedMotion) studioRow?.animate(1 / 60);
     const breathe = reducedMotion ? 1 : 0.94 + Math.sin(time * 1.5) * 0.06;
     if (shopfronts.material) shopfronts.material.emissiveIntensity = 0.5 * breathe;
     signs.materials.forEach((mat) => mat.color.setScalar(reducedMotion ? 1 : 0.98 + Math.sin(time * 0.9) * 0.02));
@@ -1728,15 +1755,16 @@ export function buildDistrict({
   }
 
   function setEvents(nextEvents = []) {
-    const plan = planEventDressing(nextEvents);
-    const key = plan.map((entry) => `${entry.venueId}|${entry.label}`).join(';');
+    if (!plan.features.events) return;
+    const eventPlan = planEventDressing(nextEvents);
+    const key = eventPlan.map((entry) => `${entry.venueId}|${entry.label}`).join(';');
     if (key === eventKey) return;
     eventKey = key;
     eventLayer.children.slice().forEach((child) => {
       eventLayer.remove(child);
       disposeEventChild(child);
     });
-    plan.forEach((entry, index) => {
+    eventPlan.forEach((entry, index) => {
       const board = signs.board(entry.venueName, entry.label, {
         width: 8.6,
         height: 1.9,
@@ -1770,11 +1798,13 @@ export function buildDistrict({
 
   // Street life: who is on the pavement at this hour, in this weather, at this
   // profile's budget. Rebuilt only when the hour, weather or profile changes.
-  const streetLife = buildStreetLifeLayer({
-    parent: root,
-    plan: streetLifeAt({ hour, day, weather, quality }),
-    withPracticals,
-  });
+  const streetLife = plan.features.streetLife
+    ? buildStreetLifeLayer({
+      parent: root,
+      plan: streetLifeAt({ hour, day, weather, quality }),
+      withPracticals,
+    })
+    : null;
   function setStreetLife({
     hour: nextHour = hour,
     day: nextDay = day,
@@ -1786,6 +1816,7 @@ export function buildDistrict({
     weather = nextWeather;
     quality = nextQuality;
     // Rebuilt only when the signature changes, so a 2 Hz clock tick is cheap.
+    if (!streetLife) return [];
     return streetLife.setPlan(streetLifeAt({ hour, day, weather, quality }));
   }
 
@@ -1798,27 +1829,27 @@ export function buildDistrict({
     // The frontages the district cast already walks, so a venue's pavement is in
     // the graph even where no pedestrian beat covers it.
     footpaths: [
-      ...venueFrontageRoutes({ landmarks: DISTRICT_LANDMARKS, buildings }),
+      ...venueFrontageRoutes({ landmarks, buildings }),
       ...PAVEMENT_LINKS,
       ...FORECOURT_LINKS,
     ],
     lanes: TRAFFIC_LANES,
-    venues: DISTRICT_LANDMARKS.filter((landmark) => landmark.entrance),
+    venues: landmarks.filter((landmark) => landmark.entrance),
   });
 
   return {
     root,
-    colliders: [...districtColliders(), ...studioStreet.colliders, ...studioRow.colliders],
+    colliders: [...plan.colliders, ...(studioStreet?.colliders || []), ...(studioRow?.colliders || [])],
     street2026: studioStreet,
     studioRow,
     roads,
-    npcs: DISTRICT_NPCS,
-    landmarks: DISTRICT_LANDMARKS,
+    npcs,
+    landmarks,
     rings: { venue: venueRing, booth: boothRing },
-    spawn: DISTRICT_SPAWN,
-    freeRoamSpawn: DISTRICT_FREE_ROAM_SPAWN,
-    vanSpawn: DISTRICT_VAN_SPAWN,
-    triggers: DISTRICT_TRIGGERS,
+    spawn,
+    freeRoamSpawn,
+    vanSpawn,
+    triggers,
     bounds: DISTRICT_BOUNDS,
     nav: navStats(navGraph),
     navGraph,
@@ -1829,7 +1860,7 @@ export function buildDistrict({
       intersections: INTERSECTIONS,
       density: Math.max(0.4, Math.min(1, density)),
     },
-    map: buildDistrictMap(),
+    map: plan.map,
     // What the config built, so QA can read the mix without walking the scene.
     district: { id: plan.id, name: plan.name, ...plan.stats },
     // QA reads the plan, not the merged meshes: the static batch owns geometry.

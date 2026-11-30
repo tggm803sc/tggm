@@ -723,9 +723,14 @@ export function collidersFromBuildings(buildings = DISTRICT_BUILDINGS) {
  * through counters and trunks. The pedestrian routes are laid out to leave a
  * clear lane on the kerb side.
  */
-export function collidersFromStreetFurniture() {
+export function collidersFromStreetFurniture({
+  arcadeRuns = ARCADE_RUNS,
+  stalls = SIDEWALK_STALLS,
+  trees = STREET_TREES,
+  arcades = true,
+} = {}) {
   const boxes = [];
-  ARCADE_RUNS.forEach((run) => {
+  (arcades ? arcadeRuns : []).forEach((run) => {
     const length = run.endZ - run.startZ;
     const bays = Math.max(1, Math.floor(length / ARCADE_BAY_TARGET));
     const bayLength = length / bays;
@@ -744,10 +749,10 @@ export function collidersFromStreetFurniture() {
       tag: 'arcade-wall',
     });
   });
-  SIDEWALK_STALLS.forEach((stall, index) => {
+  stalls.forEach((stall, index) => {
     boxes.push({ minX: stall.x - 1.0, maxX: stall.x + 1.0, minZ: stall.z - 1.75, maxZ: stall.z + 1.75, tag: `stall-${index}` });
   });
-  STREET_TREES.forEach((tree, index) => {
+  trees.forEach((tree, index) => {
     boxes.push({ minX: tree.x - 0.9, maxX: tree.x + 0.9, minZ: tree.z - 0.9, maxZ: tree.z + 0.9, tag: `tree-${index}` });
   });
   return boxes;
@@ -762,13 +767,21 @@ export function collidersFromCars(cars = PARKED_CARS) {
   });
 }
 
-export function districtColliders() {
+export function districtColliders({
+  buildings = DISTRICT_BUILDINGS,
+  cars = PARKED_CARS,
+  arcadeRuns = ARCADE_RUNS,
+  stalls = SIDEWALK_STALLS,
+  trees = STREET_TREES,
+  arcades = true,
+  lotWall = buildings.some((building) => building.style === 'lot'),
+} = {}) {
   return [
-    ...collidersFromBuildings(),
-    ...collidersFromCars(),
-    ...collidersFromStreetFurniture(),
+    ...collidersFromBuildings(buildings),
+    ...collidersFromCars(cars),
+    ...collidersFromStreetFurniture({ arcadeRuns, stalls, trees, arcades }),
     // Low walls around the park-and-ride so the van cannot cut the corner.
-    { minX: 22, maxX: 58, minZ: -143, maxZ: -141.5, tag: 'lot-wall' },
+    ...(lotWall ? [{ minX: 22, maxX: 58, minZ: -143, maxZ: -141.5, tag: 'lot-wall' }] : []),
   ];
 }
 
@@ -830,29 +843,39 @@ export function nearestLandmark(point, landmarks = DISTRICT_LANDMARKS) {
   return best ? { landmark: best, distance: bestDistance } : null;
 }
 
-/** Map payload for the HUD minimap and the phone. */
-export function buildDistrictMap() {
+/**
+ * Map payload for the HUD minimap and the phone, over the buildings, landmarks
+ * and name the caller actually built. The authored Midtown call is unchanged.
+ */
+export function buildDistrictMap({
+  buildings = DISTRICT_BUILDINGS,
+  landmarks = DISTRICT_LANDMARKS,
+  name = DISTRICT_NAME,
+  zones = null,
+} = {}) {
   return {
     roads: DISTRICT_ROADS.map((road) => ({ x: road.x, z: road.z, w: road.w, d: road.d, label: road.name })),
-    buildings: DISTRICT_BUILDINGS.filter((b) => b.style !== 'lot').map((b) => ({
+    buildings: buildings.filter((b) => b.style !== 'lot').map((b) => ({
       x: b.x,
       z: b.z,
       w: b.w,
       d: b.d,
       label: b.landmarkId ? b.name : '',
     })),
-    markers: DISTRICT_LANDMARKS.map((landmark) => ({
+    markers: landmarks.map((landmark) => ({
       x: landmark.entrance.x,
       z: landmark.entrance.z,
       label: landmark.name,
       kind: landmark.kind,
       color: landmark.marker,
     })),
-    zones: [
+    // Authored zones only survive where their landmark was built; a district
+    // built from another preset does not carry Midtown's shop zones.
+    zones: zones || [
       { x: 40, z: -32, r: 6, label: 'Neon Room' },
       { x: -40, z: -32, r: 6, label: 'The Current' },
-    ],
-    district: DISTRICT_NAME,
+    ].filter((zone) => landmarks.some((landmark) => landmark.name.includes(zone.label))),
+    district: name,
   };
 }
 

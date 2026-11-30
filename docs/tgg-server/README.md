@@ -1,0 +1,211 @@
+# TGG Server
+
+TGG Server is the first-party local hosting layer for TGG projects: a Node HTTP
+runtime, a content-addressed local asset store, immutable deployment snapshots
+with rollback, an authenticated management API and a control panel.
+
+It is deliberately small and portable. It runs on a laptop, a Linux box or a
+small home server with no cloud account, no paid API key and no third-party
+site builder. It does **not** claim unlimited storage, bandwidth or public
+reachability: the storage quota, the filesystem and the network path are real
+constraints and are reported as such.
+
+Milestone 1 is complete: TGG World — Living City is deployed through the server
+with its code (4.88 MB) and 80 heavy assets (60.9 MB) separated. The reduced
+Sites preview remains a separate environment until the full build is verified
+end to end.
+
+## What exists
+
+| Component | Where | What it does |
+| --- | --- | --- |
+| Runtime | `server/lib/tgg-server.mjs` | Hosts static builds, routes APIs, serves assets and the panel; graceful shutdown |
+| Storage | `server/lib/storage.mjs` | Local filesystem backend, SHA-256 objects, quota, versions, chunked uploads, backups |
+| Deploy | `server/lib/deploy.mjs` | Project registry, immutable snapshots, atomic `current`, rollback, path containment |
+| Security | `server/lib/auth.mjs` | Bearer token auth, constant-time comparison, login rate limiting |
+| Panel | `server/panel.html` | Overview, apps, deployments, storage, logs, settings |
+| CLI | `server/cli.mjs` | Serve, token, app/deploy/asset operations, Living City import |
+| Tests | `test/tgg-server.test.js` | HTTP, storage, deployment, rollback, range, uploads, quota, backup, security, shutdown |
+
+## Quick start
+
+Requirements: Node.js 18 or newer. The server itself has no npm dependencies;
+the game build needs the project's normal `npm ci` and `npm run build`.
+
+```bash
+# 1. Create an admin token (stored with mode 600 in the data directory).
+node server/cli.mjs token
+
+# 2. Start on loopback.
+node server/cli.mjs serve
+#    TGG Server listening on http://127.0.0.1:8787
+#    Control panel: http://127.0.0.1:8787/admin
+```
+
+Open the panel, sign in with the token, create an application and deploy a build
+directory that exists on the same machine:
+
+```bash
+node server/cli.mjs app-create living-city --name "TGG World — Living City"
+node server/cli.mjs deploy living-city ./dist
+```
+
+Or import Living City with its assets split out:
+
+```bash
+npm run build
+node server/cli.mjs living-city --dist dist
+```
+
+The application is then at `http://127.0.0.1:8787/apps/living-city/world.html`.
+Heavy files are requested through the same path and fall back to storage keys
+such as `living-city/assets/world/.../lod1.glb`.
+
+Environment variables:
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `TGG_ADMIN_TOKEN` | generated in `<data>/admin.token` | Administrator credential; at least 16 characters |
+| `TGG_VIEWER_TOKEN` | unset | Optional read-only credential for status/logs/app lists |
+| `TGG_DATA_DIR` | `.tgg-server` | Registry, deployments, storage objects, backups, token |
+| `TGG_HOST` | `127.0.0.1` | Bind address. Non-loopback prints a security warning |
+| `TGG_PORT` | `8787` | HTTP port |
+| `TGG_QUOTA_BYTES` | `10737418240` (10 GiB) | Hard storage quota |
+
+## Data layout
+
+```
+.tgg-server/
+  admin.token              generated admin token, mode 600
+  apps.json                project registry and deployment history
+  apps/<id>/deployments/   immutable build copies, one directory per version
+  storage/objects/         content-addressed blobs, <sha256>.blob
+  storage/index.json       key -> sha256, size, MIME type, version history
+  storage/uploads/         chunked upload parts and session metadata
+  backups/                 verified storage backups with manifest.json
+```
+
+Keys are logical (`living-city/assets/model.glb`), not filesystem paths. A key
+is rejected if it contains `..`, an empty segment, a backslash or a control
+character. Deployment paths are resolved inside the snapshot and refused if they
+escape it.
+
+## How asset fallback works
+
+A deployment is code only. When a request to `/apps/<id>/<path>` has no file in
+the current snapshot, the server looks up storage key `<id>/<path>` and serves
+that object. This is what lets Living City keep a 4.88 MB code deployment while
+its 60.9 MB of GLB, HDR, image and audio files live in TGG Storage.
+
+The same objects are also available at `/assets/<key>` (for example
+`/assets/living-city/assets/world/...`). Both routes support `Content-Type`,
+`Content-Length`, `ETag`, `If-None-Match`, `Accept-Ranges` and single byte ranges.
+Large files are streamed; they are never loaded whole into memory.
+
+## Backups
+
+`POST /api/v1/storage/backup` (or the panel button) writes a copy of
+`storage/objects`, `storage/index.json` and a manifest containing the index
+SHA-256 to `.tgg-server/backups/`. `POST /api/v1/storage/restore` verifies the
+manifest before merging the objects and index back. Backups are storage-only at
+this milestone: deployment snapshots and `apps.json` are not included yet.
+
+## Security defaults
+
+- Binds to loopback. There is no automatic port forwarding, UPnP or firewall
+  change.
+- No default password. Without an admin token the API refuses management calls.
+- Bearer-only management API: no cookie, no localStorage/sessionStorage token.
+  Constant-time comparison; the panel holds the token in memory.
+- Login attempts are limited to 5 per minute per address.
+- Deployment and storage writes require an administrator token. Read-only
+  status/logs can use a viewer token.
+- Hosted applications share this origin. Bearer-only auth stops them from
+  borrowing an authenticated request; do not host untrusted apps on the
+  management origin until application origins are separated.
+- A hosted page can still read its own files and call public endpoints; origin
+  isolation for applications remains future work.
+- JSON bodies are limited to 1 MiB; chunks to 32 MiB; deployments to 5,000 files
+  and 512 MiB; symlinks in a build are refused.
+- Assets under `/assets/` and `/apps/` are public to anyone who can reach the
+  server. Put TLS and, if needed, access control in front before exposing apps.
+- The panel is served over the same origin but contains no data until the API
+  authenticates. Do not expose `/admin` or `/api/` directly to the internet.
+
+See [INSTALL.md](INSTALL.md) for systemd, reverse proxy and Android management,
+and [API.md](API.md) for every endpoint.
+
+## Measured Living City result
+
+On 2026-11-30, importing the current `dist/`:
+
+```
+Deployed living-city v-20261130104330-aded0c: 65 code files (4883889 bytes)
+Stored 80 heavy assets (60.9 MiB) under living-city/.
+```
+
+The deployment directory contains no `.glb`, `.hdr` or image files. Despite
+that, the browser requested and received:
+
+- `/apps/living-city/assets/casual-man-rigged-CvErv8cs.glb` — 200, 13,051,272
+  bytes, `model/gltf-binary`, `X-TGG-Source: storage`
+- `/apps/living-city/assets/sky_night_1k-D5014Be6.hdr` — 200, 1,745,432 bytes
+
+That is the base-path contract: the application URL path after the app id is the
+storage key. A direct Byte-Range check returned 206 for the same GLB, a matching
+ETag returned 304, HEAD returned 200, and `storageFallbacks` counted the hits.
+
+### Browser certification
+
+The full build was loaded through TGG Server in a real Chromium session on
+2026-11-30 (not the reduced Sites bundle):
+
+- WebGL 2 context and two canvases; no failed asset request in the world page.
+- Canonical rigged avatar loaded from storage (13.05 MB); night HDR loaded
+  (1.75 MB).
+- Career creation (appearance, Harborline background, Music Artist) completed;
+  Free Roam started at Gate 9 with the mission HUD.
+- Keyboard walking advanced the mission timer; the phone opened and the Map view
+  rendered Midtown waypoints.
+- PC viewport 1280×720 and phone viewport 412×915 both rendered; phone showed
+  the touch stick, BRAKE/ACT and phone controls.
+- A fresh panel login at 1280×800 showed the real app, 3 deployments, 58.0 MiB
+  storage and live memory/load; at 412×915 it reflowed to one column with no
+  horizontal overflow.
+
+Harborline as a playable district is certified by its end-to-end build test, not
+by a browser selector: the shipped game has no UI for choosing the second preset.
+
+Full-mission completion, driving the van and entering every venue were not
+exercised in this pass.
+
+## Limitations
+
+- Local host only by default. HTTPS, domains and remote access are configuration
+  work for a reverse proxy, not features this milestone ships.
+- Deployment input is an extracted build directory. ZIP archives, Git URLs and
+  remote builders are not accepted yet; extract or clone on the host first.
+- Roles are global admin and viewer. Per-project permissions, a secrets manager
+  and an immutable audit trail are not implemented; the runtime log is not an
+  audit ledger.
+- No CDN, distributed storage, clustering, container runtime or process
+  supervisor inside the server.
+- Metrics are current readings (uptime, request/error counters, memory, load,
+  disk, storage); there is no historical time-series database. Counters reset on
+  restart.
+- The log endpoint is an in-memory ring buffer; stdout is the durable stream.
+- Backups cover storage, not deployments.
+- The panel's chunked upload UI is not built; chunked upload is an API feature.
+  The panel uses a direct streaming PUT.
+- Old deployments are retained; there is no retention or garbage collection yet.
+- Public reachability, TLS and multi-user roles beyond admin/viewer are not
+  verified.
+
+## Next milestone
+
+1. Add deployment and registry snapshots to backup/restore, plus retention.
+2. Add a TLS/reverse-proxy installation profile with a verified external health
+   check, without exposing the panel.
+3. Add per-project asset access policies and signed URLs.
+4. Split storage behind a formal backend interface and add a second backend only
+   when there is hardware to test it on.

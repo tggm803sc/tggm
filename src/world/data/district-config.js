@@ -12,10 +12,15 @@
  */
 import {
   DISTRICT_BUILDINGS,
+  DISTRICT_LANDMARKS,
+  DISTRICT_NPCS,
+  PARKED_CARS,
   RETAIL_UNITS,
   STREET_TREES,
   STREETLIGHTS,
   SIDEWALK_STALLS,
+  buildDistrictMap,
+  districtColliders,
 } from './district.js';
 
 /** Kerbside furniture sites. The plan samples these by the config's factors. */
@@ -63,6 +68,8 @@ export const MIDTOWN_DISTRICT = Object.freeze({
   /** Landmarks always keep their street-level shop: a venue needs its door. */
   keepLandmarkStorefronts: true,
   heightScale: 1,
+  /** Authored dressing that only makes sense with the Midtown footprints. */
+  features: Object.freeze({ studioRow: true, streetLife: true, events: true, signage: true }),
   furniture: Object.freeze({
     stalls: 1,
     trees: 1,
@@ -98,6 +105,7 @@ export const HARBORLINE_DISTRICT = Object.freeze({
   storefrontDensity: 0.5,
   keepLandmarkStorefronts: true,
   heightScale: 1.4,
+  features: Object.freeze({ studioRow: false, streetLife: false, events: false, signage: false }),
   furniture: Object.freeze({
     stalls: 0.4,
     trees: 0.3,
@@ -142,6 +150,7 @@ function normalizeDistrictConfig(config = {}) {
   }
   const furniture = { ...MIDTOWN_DISTRICT.furniture, ...(source.furniture || {}) };
   const lighting = { ...MIDTOWN_DISTRICT.lighting, ...(source.lighting || {}) };
+  const features = { ...MIDTOWN_DISTRICT.features, ...(source.features || {}) };
   const storefrontDensity = source.storefrontDensity ?? MIDTOWN_DISTRICT.storefrontDensity;
   if (!isUnit(storefrontDensity)) {
     throw new RangeError(`${source.id}.storefrontDensity must be between 0 and 1.`);
@@ -167,6 +176,11 @@ function normalizeDistrictConfig(config = {}) {
   if (!['warm', 'cool', 'neutral'].includes(lighting.character)) {
     throw new RangeError(`${source.id}.lighting.character must be warm, cool or neutral.`);
   }
+  FEATURE_FLAGS.forEach((field) => {
+    if (typeof features[field] !== 'boolean') {
+      throw new TypeError(`${source.id}.features.${field} must be true or false.`);
+    }
+  });
   return {
     id: source.id,
     name: typeof source.name === 'string' && source.name ? source.name : source.id,
@@ -174,12 +188,14 @@ function normalizeDistrictConfig(config = {}) {
     storefrontDensity,
     keepLandmarkStorefronts: source.keepLandmarkStorefronts !== false,
     heightScale,
+    features,
     furniture,
     lighting,
   };
 }
 
 const FURNITURE_FACTORS = ['stalls', 'trees', 'benches', 'planters', 'hydrants', 'bins'];
+const FEATURE_FLAGS = ['studioRow', 'streetLife', 'events', 'signage'];
 
 /**
  * Keep exactly `density` of a list, spread through it deterministically: the
@@ -279,6 +295,24 @@ export function planDistrict(config = MIDTOWN_DISTRICT, {
     (_, index) => index % preset.lighting.streetlightEvery === 0,
   );
 
+  // The world follows the plan, not the Midtown constants: only landmarks whose
+  // place was built, only NPCs whose workplace was built, colliders from the
+  // planned footprints and furniture, and a map over the same buildings.
+  const landmarkIds = new Set(plannedBuildings.map((building) => building.landmarkId).filter(Boolean));
+  const landmarks = DISTRICT_LANDMARKS.filter((landmark) => landmarkIds.has(landmark.id));
+  const workplaceIds = new Set(
+    plannedBuildings.flatMap((building) => [building.id, building.landmarkId]).filter(Boolean),
+  );
+  const npcs = DISTRICT_NPCS.filter((npc) => workplaceIds.has(npc.workplace));
+  const colliders = districtColliders({
+    buildings: plannedBuildings,
+    cars: PARKED_CARS,
+    arcades: preset.furniture.arcades,
+    stalls: furniture.stalls,
+    trees: furniture.trees,
+  });
+  const map = buildDistrictMap({ buildings: plannedBuildings, landmarks, name: preset.name });
+
   const mix = {};
   plannedBuildings.forEach((building) => {
     if (building.style === 'lot') return;
@@ -290,8 +324,13 @@ export function planDistrict(config = MIDTOWN_DISTRICT, {
     name: preset.name,
     buildings: plannedBuildings,
     retail: plannedRetail,
+    features: preset.features,
     furniture,
     lighting: { ...preset.lighting, streetlights: lights },
+    landmarks,
+    npcs,
+    colliders,
+    map,
     stats: {
       buildings: plannedBuildings.length,
       storefronts: storefronts.length,
@@ -301,6 +340,9 @@ export function planDistrict(config = MIDTOWN_DISTRICT, {
       streetlights: lights.length,
       practicals: preset.lighting.practicals,
       character: preset.lighting.character,
+      landmarks: landmarks.length,
+      npcs: npcs.length,
+      colliders: colliders.length,
     },
   };
 }

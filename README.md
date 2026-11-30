@@ -15,10 +15,24 @@ npm install
 npm run dev          # http://localhost:5173
 npm run build        # production bundle in dist/
 npm run preview      # serve the production build at http://localhost:3000
-npm test             # 1102 regression checks across the studios, Forge, Engineering contracts and Pulse, agency, registry, consent, identity library and TGG World
+npm test             # 1,510 regression checks across the studios, Forge, Engineering contracts and Pulse, agency, registry, consent, identity library, TGG World and TGG Server
 ```
 
 Requirements: a modern browser with WebGL 2. Camera, microphone and WebM recording support vary by browser. No backend is required.
+
+## TGG Server (first-party hosting)
+
+`server/` is the first milestone of TGG's own hosting layer: a local HTTP runtime, content-addressed asset storage, immutable deployments with rollback, an authenticated management API and a responsive control panel. It hosts static and Three.js applications and keeps large assets outside the application bundle. TGG World — Living City is imported with 65 code files (4.88 MB) and 80 assets (60.9 MB) stored separately.
+
+```bash
+npm run server          # loopback only: http://127.0.0.1:8787/admin
+npm run server:token    # print or create the admin token
+npm run server:living-city -- --dist dist
+```
+
+The full game has been loaded in a real browser through the server: WebGL 2, the 13 MB canonical avatar and 1.75 MB HDR came from TGG Storage while the deployment contained no heavy files, and PC (1280×720) and phone (412×915) layouts rendered. The management API is Bearer-only; no ambient cookie can be borrowed by a hosted app.
+
+The server has no npm dependencies of its own and does not claim unlimited capacity or public reachability. See [docs/tgg-server/README.md](docs/tgg-server/README.md), [INSTALL.md](docs/tgg-server/INSTALL.md) and [API.md](docs/tgg-server/API.md).
 
 `npm test` runs the Node regression suite for save/load, undo/redo, real GLB file round-trips, material texture persistence, render profiles, shared hub/studio wiring and the Forge ledger, gameplay and validation modules; it needs no browser or WebGL.
 

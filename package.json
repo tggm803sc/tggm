@@ -16,7 +16,11 @@
     "world:qa:fixtures": "node scripts/make-qa-failure-fixtures.mjs",
     "world:qa:uri-texture": "node scripts/make-qa-uri-texture.mjs",
     "world:unpack": "node scripts/world-import.mjs artifacts/handoff/tgg.studio-monolith-1.0.0.tggworld.json --unpack public/assets/world && node scripts/world-import.mjs artifacts/handoff/tgg.studio-monolith-1.0.1.tggworld.json --unpack public/assets/world && node scripts/world-import.mjs artifacts/handoff/tgg.textured-block-1.0.1.tggworld.json --unpack public/assets/world",
-    "movement:check": "node scripts/movement-cycle-check.mjs"
+    "movement:check": "node scripts/movement-cycle-check.mjs",
+    "server": "node server/cli.mjs serve",
+    "server:token": "node server/cli.mjs token",
+    "server:status": "node server/cli.mjs status",
+    "server:living-city": "node server/cli.mjs living-city"
   },
   "dependencies": {
     "three": "0.160.0"

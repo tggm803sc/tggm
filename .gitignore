@@ -14,3 +14,5 @@ builder-workspaces/
 docs/LEDGER.md
 /freebuff-sites-build/
 /freebuff-sites-lite/
+# TGG Server runtime data: local deployments, uploaded assets and backups.
+/.tgg-server/

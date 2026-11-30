@@ -1,0 +1,254 @@
+#!/usr/bin/env node
+/**
+ * TGG Server command line.
+ *
+ *   tgg serve                 start the server (loopback by default)
+ *   tgg token                 create or show the admin token
+ *   tgg app-create <id>       register an application
+ *   tgg deploy <id> <dir>     snapshot a build and make it current
+ *   tgg asset-put <key> <f>   store one asset
+ *   tgg assets [prefix]       list stored assets
+ *   tgg backup                copy storage metadata and objects
+ *   tgg living-city [--dist]  deploy Living City code and upload its packs
+ *
+ * Everything uses the same storage and deployment classes as the HTTP server;
+ * this is a local operator tool, not a second implementation.
+ */
+import { randomBytes } from 'node:crypto';
+import { existsSync, promises as fs } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { basename, extname, join, relative, resolve } from 'node:path';
+
+import { DeploymentEngine } from './lib/deploy.mjs';
+import { LocalStorage } from './lib/storage.mjs';
+import { createTggServer, mimeType } from './lib/tgg-server.mjs';
+
+const HEAVY = new Set(['.glb', '.gltf', '.bin', '.hdr', '.exr', '.ktx2', '.jpg', '.jpeg', '.png', '.webp', '.avif', '.mp4', '.webm', '.mp3', '.ogg', '.wav', '.zip']);
+
+function parse(argv) {
+  const positional = [];
+  const flags = {};
+  for (let index = 0; index < argv.length; index += 1) {
+    const value = argv[index];
+    if (value.startsWith('--')) {
+      const key = value.slice(2);
+      const next = argv[index + 1];
+      if (next && !next.startsWith('--')) {
+        flags[key] = next;
+        index += 1;
+      } else {
+        flags[key] = true;
+      }
+    } else {
+      positional.push(value);
+    }
+  }
+  return { positional, flags };
+}
+
+const dataDir = (flags) => resolve(flags.data || process.env.TGG_DATA_DIR || '.tgg-server');
+const tokenPath = (dir) => join(dir, 'admin.token');
+
+async function loadToken(dir, { create = true } = {}) {
+  if (process.env.TGG_ADMIN_TOKEN) return { token: process.env.TGG_ADMIN_TOKEN, source: 'TGG_ADMIN_TOKEN' };
+  try {
+    const token = (await fs.readFile(tokenPath(dir), 'utf8')).trim();
+    if (token) return { token, source: tokenPath(dir) };
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error;
+  }
+  if (!create) return null;
+  const token = randomBytes(24).toString('base64url');
+  await fs.mkdir(dir, { recursive: true });
+  await fs.writeFile(tokenPath(dir), `${token}\n`, { mode: 0o600 });
+  return { token, source: `${tokenPath(dir)} (new)` };
+}
+
+async function openStores(dir) {
+  const storage = await new LocalStorage({ dataDir: dir, quotaBytes: Number(process.env.TGG_QUOTA_BYTES) || 10 * 1024 ** 3 }).init();
+  const deploy = await new DeploymentEngine({ dataDir: dir }).init();
+  return { storage, deploy };
+}
+
+function usage() {
+  console.log(`TGG Server ${process.env.npm_package_version || ''}
+
+  node server/cli.mjs serve [--host 127.0.0.1] [--port 8787] [--data .tgg-server]
+  node server/cli.mjs token
+  node server/cli.mjs app-create <id> [--name "Display name"]
+  node server/cli.mjs deploy <app-id> <build-directory> [--version name]
+  node server/cli.mjs asset-put <storage-key> <file>
+  node server/cli.mjs assets [prefix]
+  node server/cli.mjs backup
+  node server/cli.mjs living-city [--dist dist] [--app living-city] [--skip-assets]
+  node server/cli.mjs status
+
+Environment: TGG_ADMIN_TOKEN, TGG_VIEWER_TOKEN, TGG_DATA_DIR, TGG_QUOTA_BYTES.
+
+Defaults: loopback only, 10 GiB storage quota, no public access.`);
+}
+
+async function walk(dir) {
+  const files = [];
+  for (const entry of await fs.readdir(dir, { withFileTypes: true })) {
+    if (entry.name === '.git' || entry.name === 'node_modules') continue;
+    const file = join(dir, entry.name);
+    if (entry.isDirectory()) files.push(...await walk(file));
+    else if (entry.isFile()) files.push(file);
+  }
+  return files;
+}
+
+async function livingCity(flags) {
+  const dir = dataDir(flags);
+  const { storage, deploy } = await openStores(dir);
+  const dist = resolve(flags.dist || 'dist');
+  if (!existsSync(dist)) throw new Error(`No build at ${dist}. Run "npm run build" first.`);
+  const appId = flags.app || 'living-city';
+  if (!deploy.getApp(appId)) await deploy.createApp({ id: appId, name: 'TGG World — Living City' });
+
+  const staging = await fs.mkdtemp(join(tmpdir(), 'tgg-living-city-'));
+  const files = await walk(dist);
+  let codeFiles = 0;
+  for (const file of files) {
+    const rel = relative(dist, file);
+    if (HEAVY.has(extname(file).toLowerCase())) continue;
+    const target = join(staging, rel);
+    await fs.mkdir(join(target, '..'), { recursive: true });
+    await fs.copyFile(file, target);
+    codeFiles += 1;
+  }
+  const entry = existsSync(join(dist, 'world.html')) ? 'world.html' : 'index.html';
+  const manifest = {
+    name: 'TGG World — Living City',
+    entry,
+    assets: { fallback: true, base: `/apps/${appId}/assets/` },
+    cache: { immutable: ['assets/'] },
+  };
+  await fs.writeFile(join(staging, 'tgg.app.json'), JSON.stringify(manifest, null, 2));
+  const deployment = await deploy.deploy({ appId, directory: staging, manifest });
+  await fs.rm(staging, { recursive: true, force: true });
+  console.log(`Deployed ${appId} ${deployment.version}: ${codeFiles} code files (${deployment.bytes} bytes).`);
+
+  if (flags['skip-assets']) {
+    console.log('Skipped heavy assets (--skip-assets). The full game will request them from storage when present.');
+    return { appId, deployment, assets: 0 };
+  }
+  let assets = 0;
+  let bytes = 0;
+  for (const file of files) {
+    if (!HEAVY.has(extname(file).toLowerCase())) continue;
+    const rel = relative(dist, file).split('\\').join('/');
+    const key = `${appId}/${rel}`;
+    const stored = await storage.putFile(key, file, { type: mimeType(file) });
+    assets += 1;
+    bytes += stored.size;
+    if (assets % 25 === 0) console.log(`  uploaded ${assets} assets (${(bytes / 1024 ** 2).toFixed(1)} MiB)`);
+  }
+  console.log(`Stored ${assets} heavy assets (${(bytes / 1024 ** 2).toFixed(1)} MiB) under ${appId}/. Application: http://<host>:<port>/apps/${appId}/${entry}`);
+  return { appId, deployment, assets, bytes };
+}
+
+async function main() {
+  const { positional, flags } = parse(process.argv.slice(2));
+  const command = positional[0] || 'serve';
+  const dir = dataDir(flags);
+
+  if (command === 'help' || flags.help) {
+    usage();
+    return;
+  }
+
+  if (command === 'token') {
+    const { token, source } = await loadToken(dir);
+    console.log(`Admin token (${source}):\n${token}`);
+    return;
+  }
+
+  if (command === 'serve') {
+    const { token, source } = await loadToken(dir);
+    const host = flags.host || process.env.TGG_HOST || '127.0.0.1';
+    const port = Number(flags.port || process.env.TGG_PORT || 8787);
+    const quotaBytes = Number(flags.quota || process.env.TGG_QUOTA_BYTES) || 10 * 1024 ** 3;
+    const server = await createTggServer({ dataDir: dir, adminToken: token, viewerToken: process.env.TGG_VIEWER_TOKEN || null, host, port, quotaBytes });
+    console.log(`TGG Server listening on ${server.url}`);
+    console.log(`Control panel: ${server.url}/admin`);
+    console.log(`Data directory: ${dir}`);
+    console.log(`Admin token: ${source}`);
+    if (!/^(127\.0\.0\.1|localhost|::1)$/.test(host)) {
+      console.log('WARNING: this host is not loopback. Put TLS and authentication in front before exposing it; the panel is not a public service.');
+    }
+    const stop = async () => {
+      console.log('\nStopping TGG Server…');
+      await server.close();
+      process.exit(0);
+    };
+    process.on('SIGINT', stop);
+    process.on('SIGTERM', stop);
+    return;
+  }
+
+  if (command === 'app-create') {
+    const id = positional[1];
+    if (!id) throw new Error('Usage: app-create <id> [--name "Display name"]');
+    const { deploy } = await openStores(dir);
+    const app = await deploy.createApp({ id, name: flags.name || id });
+    console.log(`Created ${app.id} (${app.name}).`);
+    return;
+  }
+
+  if (command === 'deploy') {
+    const [appId, directory] = positional.slice(1);
+    if (!appId || !directory) throw new Error('Usage: deploy <app-id> <build-directory> [--version name]');
+    const { deploy } = await openStores(dir);
+    const result = await deploy.deploy({ appId, directory: resolve(directory), version: flags.version || null });
+    console.log(`Deployed ${appId} ${result.version}: ${result.files} files, ${result.bytes} bytes, entry ${result.entry}.`);
+    return;
+  }
+
+  if (command === 'asset-put') {
+    const [key, file] = positional.slice(1);
+    if (!key || !file) throw new Error('Usage: asset-put <storage-key> <file>');
+    const { storage } = await openStores(dir);
+    const entry = await storage.putFile(key, resolve(file), { type: mimeType(file) });
+    console.log(`Stored ${entry.key}: ${entry.size} bytes, sha256 ${entry.sha256}.`);
+    return;
+  }
+
+  if (command === 'assets') {
+    const { storage } = await openStores(dir);
+    const files = storage.list(positional[1] || '');
+    files.forEach((file) => console.log(`${String(file.size).padStart(12)}  ${file.sha256.slice(0, 12)}  ${file.key}`));
+    console.log(`${files.length} files, ${(await storage.usage()).bytes} bytes.`);
+    return;
+  }
+
+  if (command === 'backup') {
+    const { storage } = await openStores(dir);
+    const result = await storage.backup(join(dir, 'backups'));
+    console.log(`Backup: ${result.destination} (${result.manifest.bytes} bytes, ${result.manifest.objects} objects).`);
+    return;
+  }
+
+  if (command === 'status') {
+    const { storage, deploy } = await openStores(dir);
+    const usage = await storage.usage();
+    console.log(`Data: ${dir}`);
+    console.log(`Apps: ${deploy.listApps().map((app) => `${app.id}@${app.current || 'not deployed'}`).join(', ') || 'none'}`);
+    console.log(`Storage: ${usage.files} files, ${usage.objects} objects, ${usage.bytes}/${usage.quotaBytes} bytes.`);
+    return;
+  }
+
+  if (command === 'living-city') {
+    await livingCity(flags);
+    return;
+  }
+
+  usage();
+  process.exitCode = 1;
+}
+
+main().catch((error) => {
+  console.error(`TGG Server: ${error.message}`);
+  process.exitCode = 1;
+});
