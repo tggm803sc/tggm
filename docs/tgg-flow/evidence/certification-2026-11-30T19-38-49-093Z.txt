@@ -1,0 +1,62 @@
+# TGG FLOW independent certification run
+recorded: 2026-11-30T19:39:49.008Z
+commit: ba04f0be15c7f5e6898f8be9c7bed04f5847c0f3
+host: Linux 7.0.0-38-generic, node v24.22.1, uid 129530325
+temp root: /tmp/tgg-cert-OmiJ7c
+
+=== TGG FLOW independent certification ===
+commit: ba04f0be15c7f5e6898f8be9c7bed04f5847c0f3
+flow dir: /workspace/chats/7b6f3350b192c26765c6c45c/artifacts/kilo49full/tgg-flow
+kilo dir: (not set)
+temp root: /tmp/tgg-cert-OmiJ7c
+evidence: /workspace/chats/7b6f3350b192c26765c6c45c/docs/tgg-flow/evidence/certification-2026-11-30T19-38-49-093Z.txt
+
+--- L1 contract self-check (test double, not integration) ---
+  PASS  acquire succeeds on a free mutex
+  PASS  second acquire is refused with L1_BUSY while a live owner exists
+  PASS  verify accepts the current token
+  PASS  verify rejects a superseded token
+  PASS  release with a stale token changes nothing
+  PASS  status reports holder, generation and a machine-readable state
+  PASS  owner release succeeds
+  PASS  status is free after release
+  PASS  default provider refuses with L1_UNAVAILABLE and never claims ownership
+  PASS  two-process race round 0: winners=1 [{"ok":false,"code":"L1_BUSY","owner":null,"exit":0},{"ok":true,"code":null,"owner":"proc-b","exit":0}]
+  PASS  two-process race round 1: winners=1 [{"ok":false,"code":"L1_BUSY","owner":null,"exit":0},{"ok":true,"code":null,"owner":"proc-b","exit":0}]
+  PASS  two-process race round 2: winners=1 [{"ok":false,"code":"L1_BUSY","owner":null,"exit":0},{"ok":true,"code":null,"owner":"proc-b","exit":0}]
+  => PASS  (9/9 contract, race 3/3 rounds)  provider=test-double production=false
+
+--- A. Kilo-only suites ---
+  NOT RUN (add --kilo-dir <tree> --with-kilo-suite)
+
+--- B. Independent F1-F16 verifier ---
+  FAIL  16/26 checks passed, 10 failing  exit=1
+
+--- C. Joint-lock probe ---
+  FAIL  core 9/11 · extended 10/15  exit=1
+
+--- D-local. Shared-objective harness ---
+  FAIL  passed=11 failed=1 blocked=3
+
+--- D. Real FreeBuff L1 + L2 shared execution ---
+  BLOCKED: provider=unavailable production=false state=unavailable
+  reason: the FreeBuff installation mutex is not published/implemented; no shared objective can be certified
+
+=== SUMMARY ===
+  L1-contract         PASS      9/9 contract assertions + 3/3 two-process race rounds, test-double only
+  A-kilol-only        NOT RUN   Kilo Phase 4 suite; never treated as joint certification
+  B-independent       FAIL      16/26 checks passed, 10 failing
+  C-joint-lock        FAIL      core 9/11 · extended 10/15
+  D-local-objective   FAIL      passed=11 failed=1 blocked=3
+  D-real-joint        BLOCKED   provider=unavailable, production=false
+  failures=3 blocked=1
+  Phase 5: NO-GO
+=== BASELINE DIFF ===
+  previous: certification-2026-11-30T19-37-02-230Z.txt
+  no category changed (same statuses)
+
+
+raw logs:
+  verifier: /tmp/tgg-cert-OmiJ7c/verifier.log
+  probe: /tmp/tgg-cert-OmiJ7c/probe.log
+  kilo suite: /tmp/tgg-cert-OmiJ7c/kilo-suite.log

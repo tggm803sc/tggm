@@ -78,10 +78,15 @@ async function previousCertification(outDir, currentPath) {
   } catch { return null; }
 }
 
-// Parses the "  <category> <STATUS> <detail>" lines from a prior run.
+// Parses the summary block of a prior run. Restricting to that block keeps
+// this run's own "BASELINE DIFF" lines (which also start with a category and a
+// status) from being mistaken for categories.
 function parseStages(text) {
   const out = {};
-  for (const line of text.split('\n')) {
+  const start = text.indexOf('=== SUMMARY ===');
+  const end = text.indexOf('=== BASELINE DIFF', start === -1 ? 0 : start);
+  const block = start === -1 ? text : text.slice(start, end === -1 ? undefined : end);
+  for (const line of block.split('\n')) {
     const m = line.match(/^\s{2}(\S+)\s+(PASS|FAIL|BLOCKED|SKIP|NOT RUN)\s+(.+)$/);
     if (m && m[1] !== '=>') out[m[1]] = { status: m[2], detail: m[3].trim() };
   }
