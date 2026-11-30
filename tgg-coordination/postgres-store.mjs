@@ -216,11 +216,11 @@ export class PostgresLeaseStore {
       await this.lockResource(client, resource);
       const updated = await client.query(
         `UPDATE tgg_coordination_leases
-         SET expires_at = clock_timestamp() + ($6::int * interval '1 millisecond'), ttl_ms = $6
+         SET expires_at = clock_timestamp() + ($5::int * interval '1 millisecond'), ttl_ms = $5
          WHERE resource = $1 AND owner = $2 AND lease_id = $3::uuid
            AND fencing_token = $4 AND status = 'held' AND expires_at > clock_timestamp()
          RETURNING *`,
-        [resource, owner, lease_id, token, ttl, ttl],
+        [resource, owner, lease_id, token, ttl],
       );
       if (!updated.rowCount) {
         const result = { ok: false, status: 409, error: 'lease_not_owned_or_expired' };
