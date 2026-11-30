@@ -73,6 +73,12 @@ async function handle(req, res) {
           'human-approval-gates',
           'execution-history',
           'audit-logs',
+          'project-locks',
+          'task-dependencies',
+          'idempotency-keys',
+          'agent-leases',
+          'dead-letter-queue',
+          'agent-permissions',
         ],
         integrates_with: ['tgg-source', 'tgg-projects', 'tgg-higgsfield', 'tgg-agent'],
         external_connection_required: 'none (uses existing TGG service APIs)',
@@ -84,6 +90,12 @@ async function handle(req, res) {
           tasks: '/v1/flow/tasks',
           agents: '/v1/flow/agents',
           events: '/v1/flow/events',
+          locks: '/v1/flow/locks',
+          dependencies: '/v1/flow/tasks/:id/dependencies',
+          idempotency: '/v1/flow/idempotency',
+          leases: '/v1/flow/leases',
+          dlq: '/v1/flow/dlq',
+          permissions: '/v1/flow/permissions',
         },
       });
     }
@@ -346,6 +358,202 @@ async function handle(req, res) {
       } catch (e) {
         return send(res, 404, { ok: false, error: String(e.message || e) });
       }
+    }
+
+    /* ---- Project Locks ---- */
+    const lockResource = url.pathname.match(/^\/v1\/flow\/locks\/([^/]+)$/);
+    if (req.method === 'POST' && url.pathname === '/v1/flow/locks/acquire') {
+      const input = await body(req);
+      if (input.status === 400) return send(res, 400, input);
+      if (!input.resource) return send(res, 400, { ok: false, error: 'lock_resource_required' });
+      if (!input.agent_id) return send(res, 400, { ok: false, error: 'lock_agent_id_required' });
+      const result = await store.acquireLock(input);
+      return send(res, result.ok ? 200 : 409, result);
+    }
+
+    if (req.method === 'POST' && url.pathname === '/v1/flow/locks/release') {
+      const input = await body(req);
+      if (input.status === 400) return send(res, 400, input);
+      if (!input.resource) return send(res, 400, { ok: false, error: 'lock_resource_required' });
+      const result = await store.releaseLock(input.resource, input.agent_id || null);
+      return send(res, result.ok ? 200 : 409, result);
+    }
+
+    if (req.method === 'GET' && url.pathname === '/v1/flow/locks') {
+      const project_id = url.searchParams.get('project_id') || null;
+      const agent_id = url.searchParams.get('agent_id') || null;
+      const locks = await store.listLocks({ project_id, agent_id });
+      return send(res, 200, { ok: true, locks });
+    }
+
+    /* ---- Task Dependencies ---- */
+    const taskDeps = url.pathname.match(/^\/v1\/flow\/tasks\/([^/]+)\/dependencies$/);
+    if (req.method === 'POST' && taskDeps) {
+      const input = await body(req);
+      if (input.status === 400) return send(res, 400, input);
+      if (!input.depends_on) return send(res, 400, { ok: false, error: 'depends_on_required' });
+      try {
+        const task = await store.addTaskDependency(decodeURIComponent(taskDeps[1]), input.depends_on);
+        await store.recordEvent({
+          type: 'task-dependency-added',
+          execution_id: task.execution_id,
+          task_id: task.id,
+          title: 'Task dependency added: ' + input.depends_on,
+          status: 'saved',
+          payload: { task_id: task.id, depends_on: input.depends_on },
+        });
+        return send(res, 200, { ok: true, task });
+      } catch (e) {
+        return send(res, 404, { ok: false, error: String(e.message || e) });
+      }
+    }
+
+    const execDeps = url.pathname.match(/^\/v1\/flow\/executions\/([^/]+)\/dependencies$/);
+    if (req.method === 'GET' && execDeps) {
+      const graph = await store.getTaskDependencyGraph(decodeURIComponent(execDeps[1]));
+      return send(res, 200, { ok: true, graph });
+    }
+
+    const taskDepCheck = url.pathname.match(/^\/v1\/flow\/tasks\/([^/]+)\/dependencies\/check$/);
+    if (req.method === 'GET' && taskDepCheck) {
+      const task = await store.getTask(decodeURIComponent(taskDepCheck[1]));
+      if (!task) return send(res, 404, { ok: false, error: 'task_not_found' });
+      const result = await store.checkDependenciesSatisfied(task);
+      return send(res, 200, { ok: true, task_id: task.id, ...result });
+    }
+
+    /* ---- Idempotency Keys ---- */
+    if (req.method === 'POST' && url.pathname === '/v1/flow/idempotency/check') {
+      const input = await body(req);
+      if (input.status === 400) return send(res, 400, input);
+      if (!input.key) return send(res, 400, { ok: false, error: 'idempotency_key_required' });
+      const result = await store.checkIdempotencyKey(input.key);
+      return send(res, 200, { ok: true, ...result });
+    }
+
+    if (req.method === 'POST' && url.pathname === '/v1/flow/idempotency/record') {
+      const input = await body(req);
+      if (input.status === 400) return send(res, 400, input);
+      if (!input.key) return send(res, 400, { ok: false, error: 'idempotency_key_required' });
+      const record = await store.recordIdempotencyKey(input);
+      return send(res, 201, { ok: true, record });
+    }
+
+    const idemComplete = url.pathname.match(/^\/v1\/flow\/idempotency\/([^/]+)\/complete$/);
+    if (req.method === 'POST' && idemComplete) {
+      const input = await body(req);
+      if (input.status === 400) return send(res, 400, input);
+      const record = await store.completeIdempotencyKey(decodeURIComponent(idemComplete[1]), input.result || null, input.status || 'completed');
+      if (!record) return send(res, 404, { ok: false, error: 'idempotency_key_not_found' });
+      return send(res, 200, { ok: true, record });
+    }
+
+    /* ---- Agent Leases ---- */
+    if (req.method === 'POST' && url.pathname === '/v1/flow/leases/acquire') {
+      const input = await body(req);
+      if (input.status === 400) return send(res, 400, input);
+      if (!input.agent_id) return send(res, 400, { ok: false, error: 'lease_agent_id_required' });
+      if (!input.resource) return send(res, 400, { ok: false, error: 'lease_resource_required' });
+      const result = await store.acquireLease(input);
+      return send(res, result.ok ? 200 : 409, result);
+    }
+
+    if (req.method === 'POST' && url.pathname === '/v1/flow/leases/release') {
+      const input = await body(req);
+      if (input.status === 400) return send(res, 400, input);
+      if (!input.resource) return send(res, 400, { ok: false, error: 'lease_resource_required' });
+      const result = await store.releaseLease(input.resource, input.agent_id || null);
+      return send(res, result.ok ? 200 : 409, result);
+    }
+
+    if (req.method === 'GET' && url.pathname === '/v1/flow/leases') {
+      const leases = await store.listExpiredLeases(); // placeholder - list all is not yet exposed
+      return send(res, 200, { ok: true, leases });
+    }
+
+    if (req.method === 'GET' && url.pathname === '/v1/flow/leases/expired') {
+      const expired = await store.listExpiredLeases();
+      return send(res, 200, { ok: true, expired });
+    }
+
+    /* ---- Dead-Letter Queue ---- */
+    if (req.method === 'POST' && url.pathname === '/v1/flow/dlq') {
+      const input = await body(req);
+      if (input.status === 400) return send(res, 400, input);
+      if (!input.type) return send(res, 400, { ok: false, error: 'dlq_type_required' });
+      const item = await store.enqueueDLQ(input);
+      return send(res, 201, { ok: true, item });
+    }
+
+    if (req.method === 'GET' && url.pathname === '/v1/flow/dlq') {
+      const status = url.searchParams.get('status') || null;
+      const project_id = url.searchParams.get('project_id') || null;
+      const agent_id = url.searchParams.get('agent_id') || null;
+      const limit = url.searchParams.get('limit') || '100';
+      const items = await store.listDLQ({ status, project_id, agent_id, limit });
+      return send(res, 200, { ok: true, items });
+    }
+
+    const dlqReplay = url.pathname.match(/^\/v1\/flow\/dlq\/([^/]+)\/replay$/);
+    if (req.method === 'POST' && dlqReplay) {
+      try {
+        const item = await store.replayDLQItem(decodeURIComponent(dlqReplay[1]));
+        return send(res, 200, { ok: true, item });
+      } catch (e) {
+        return send(res, 400, { ok: false, error: String(e.message || e) });
+      }
+    }
+
+    const dlqResolve = url.pathname.match(/^\/v1\/flow\/dlq\/([^/]+)\/resolve$/);
+    if (req.method === 'POST' && dlqResolve) {
+      const input = await body(req);
+      if (input.status === 400) return send(res, 400, input);
+      try {
+        const item = await store.resolveDLQItem(decodeURIComponent(dlqResolve[1]), input.note || null);
+        return send(res, 200, { ok: true, item });
+      } catch (e) {
+        return send(res, 404, { ok: false, error: String(e.message || e) });
+      }
+    }
+
+    /* ---- Agent Permissions ---- */
+    if (req.method === 'POST' && url.pathname === '/v1/flow/permissions/grant') {
+      const input = await body(req);
+      if (input.status === 400) return send(res, 400, input);
+      if (!input.agent_id) return send(res, 400, { ok: false, error: 'agent_id_required' });
+      if (!input.resource) return send(res, 400, { ok: false, error: 'permission_resource_required' });
+      if (!input.action) return send(res, 400, { ok: false, error: 'permission_action_required' });
+      try {
+        const perm = await store.grantPermission(input);
+        return send(res, 201, { ok: true, permission: perm });
+      } catch (e) {
+        return send(res, 404, { ok: false, error: String(e.message || e) });
+      }
+    }
+
+    if (req.method === 'POST' && url.pathname === '/v1/flow/permissions/revoke') {
+      const input = await body(req);
+      if (input.status === 400) return send(res, 400, input);
+      if (!input.id) return send(res, 400, { ok: false, error: 'permission_id_required' });
+      const result = await store.revokePermission(input.id);
+      return send(res, result.ok ? 200 : 404, result);
+    }
+
+    if (req.method === 'POST' && url.pathname === '/v1/flow/permissions/check') {
+      const input = await body(req);
+      if (input.status === 400) return send(res, 400, input);
+      if (!input.agent_id) return send(res, 400, { ok: false, error: 'agent_id_required' });
+      if (!input.resource) return send(res, 400, { ok: false, error: 'permission_resource_required' });
+      if (!input.action) return send(res, 400, { ok: false, error: 'permission_action_required' });
+      const result = await store.checkPermission(input.agent_id, input.resource, input.action);
+      return send(res, 200, { ok: true, ...result });
+    }
+
+    if (req.method === 'GET' && url.pathname === '/v1/flow/permissions') {
+      const agent_id = url.searchParams.get('agent_id') || null;
+      const resource = url.searchParams.get('resource') || null;
+      const perms = await store.listPermissions({ agent_id, resource });
+      return send(res, 200, { ok: true, permissions: perms });
     }
 
     /* ---- Root UI ---- */
