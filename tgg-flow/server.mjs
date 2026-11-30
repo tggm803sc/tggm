@@ -1267,7 +1267,19 @@ async function handle(req, res) {
           result: { instruction, project_id: projectId },
         });
         if (!idem.created) {
-          await store.releaseLock(resource, 'tgg-flow-command-center', jointLock.lock.fence_token);
+          const releasedDuplicateL2 = await store.releaseLock(
+            resource, 'tgg-flow-command-center', jointLock.lock.fence_token
+          ).catch(() => ({ ok: false }));
+          if (!releasedDuplicateL2.ok) {
+            // Keep L1 held if L2 cannot be released; never invert the lock order.
+            return send(res, 409, {
+              ok: false,
+              error: 'joint_lock_release_incomplete',
+              reason: 'l2_release_failed',
+              resource,
+              project_id: projectId,
+            });
+          }
           await freeBuffMutex.release({ fence_token: jointL1Acquire.fence_token }).catch(() => {});
           const existingExec = await store.listExecutions({ project_id: projectId, limit: 1 });
           return send(res, 200, {
