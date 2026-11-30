@@ -907,8 +907,12 @@ async function handle(req, res) {
         const l1Status = await freeBuffMutex.verify();
         l1Result = { status: l1Status.verified ? l1Status.status : 'unverifiable' };
         if (l1Status.verified && l1Status.status === 'held' && l1Status.holder === agentId) {
-          const releaseResult = await freeBuffMutex.release({ fence_token: l1Status.fence_token || null });
-          l1Result = releaseResult.ok ? { status: 'released', source: l1Status.source } : { status: 'release_failed', error: releaseResult.error };
+          if (!input.l1_fence_token || input.l1_fence_token !== l1Status.fence_token) {
+            l1Result = { status: 'release_denied', error: 'l1_fencing_token_required_or_mismatch' };
+          } else {
+            const releaseResult = await freeBuffMutex.release({ fence_token: input.l1_fence_token });
+            l1Result = releaseResult.ok ? { status: 'released', source: l1Status.source } : { status: 'release_failed', error: releaseResult.error };
+          }
         }
       }
 
