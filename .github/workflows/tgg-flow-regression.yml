@@ -47,7 +47,12 @@ jobs:
           node --check tgg-coordination/client.mjs
           node --check scripts/test-tgg-coordination-provider.mjs
           node --check scripts/test-tgg-flow-coordination-e2e.mjs
+          node --check tgg-providers/directory.mjs
+          node --check scripts/test-tgg-provider-directory.mjs
           bash -n tgg-ci/run-canonical-check.sh
+
+      - name: TGG provider directory regression
+        run: npm run check:tgg-providers
 
       - name: OpenAPI lock contract validation
         run: npm run check:tgg-flow-openapi
