@@ -35,7 +35,6 @@ import {
   WALL_STYLES,
 } from './midtown-art.js';
 import {
-  DISTRICT_BUILDINGS,
   DISTRICT_BOUNDS,
   DISTRICT_FREE_ROAM_SPAWN,
   DISTRICT_LANDMARKS,
@@ -54,15 +53,12 @@ import {
   NEON_SIGNS,
   PARKED_CARS,
   PED_ROUTES,
-  RETAIL_UNITS,
-  SIDEWALK_STALLS,
-  STREET_TREES,
   SIDEWALK_WIDTH,
-  STREETLIGHTS,
   TRAFFIC_LANES,
   buildDistrictMap,
   districtColliders,
 } from '../data/district.js';
+import { MIDTOWN_DISTRICT, planDistrict } from '../data/district-config.js';
 
 import { buildNavigationGraph, navStats } from './nav-graph.js';
 import { venueFrontageRoutes } from './pedestrian-routes.js';
@@ -1324,15 +1320,21 @@ export function buildDistrict({
   day = 1,
   weather = null,
   quality = 'pc',
+  district = MIDTOWN_DISTRICT,
 } = {}) {
   const root = new THREE.Group();
   root.name = 'scene-district';
+  // One builder for every district: the config decides the building mix,
+  // storefronts, furniture and lighting. Midtown's preset is the authored bank.
+  const plan = planDistrict(district);
+  const buildings = plan.buildings;
+  const poolTint = plan.lighting.poolTint;
   const density = settings.propDensity ?? 1;
   const withPracticals = (settings.dynamicLights ?? 0) > 0;
   // Every practical light is a per-fragment cost on every lit material, so the
   // district budgets them once and lets emissive signs, cones and wet-road
   // pools carry the rest of the glow. Mobile profiles pass 0-2.
-  const lightBudget = Math.min(6, settings.dynamicLights ?? 4);
+  const lightBudget = Math.min(plan.lighting.practicals, settings.dynamicLights ?? 4);
   const signs = createSignStudio({ atlases: 2, cols: 8, rows: 16, tileW: 256, tileH: 64 });
 
   root.add(skyDome());
@@ -1348,7 +1350,7 @@ export function buildDistrict({
     roads.push(plane.material);
     root.add(plane);
   });
-  DISTRICT_BUILDINGS.filter((b) => b.style !== 'lot').forEach((building) => {
+  buildings.filter((b) => b.style !== 'lot').forEach((building) => {
     root.add(sidewalk(building.w + SIDEWALK_WIDTH * 2, building.d + SIDEWALK_WIDTH * 2, building.x, building.z));
   });
   // Sidewalk strips along both carriageways of the avenue and cross streets.
@@ -1399,20 +1401,20 @@ export function buildDistrict({
 
   // Building shells and lit shop interiors are atlas batches: one material for
   // all facades and one for every storefront, rather than one draw call each.
-  const facades = buildFacadeBatches(DISTRICT_BUILDINGS);
+  const facades = buildFacadeBatches(buildings);
   facades.meshes.forEach((mesh) => root.add(mesh));
-  const shopfronts = buildShopfrontBatch(DISTRICT_BUILDINGS);
+  const shopfronts = buildShopfrontBatch(buildings);
   if (shopfronts.mesh) root.add(shopfronts.mesh);
 
   // Rooftop/HVAC layer: planned from the real footprints and budgeted per
   // profile. Added before the static merge, which folds its 397 source meshes
   // into a handful of per-material batches (no rooftop material survives in the
   // scene's top material buckets).
-  const rooftops = createRooftops({ buildings: DISTRICT_BUILDINGS, profile: quality });
+  const rooftops = createRooftops({ buildings, profile: quality });
   root.add(rooftops.group);
 
   // Buildings, colliders and landmark dressing.
-  DISTRICT_BUILDINGS.forEach((building) => {
+  buildings.forEach((building) => {
     if (building.custom === 'crown') return;
     if (building.style === 'lot') {
       // Park-and-ride: marked bays and low kerbs, no building.
@@ -1435,11 +1437,11 @@ export function buildDistrict({
       root.add(paySign);
       return;
     }
-    root.add(buildingMesh(building, { withPracticals, signs, units: RETAIL_UNITS[building.id] || [] }));
+    root.add(buildingMesh(building, { withPracticals, signs, units: plan.retail[building.id] || [] }));
   });
 
   // Street furniture and lighting.
-  STREETLIGHTS.forEach((lamp, index) => {
+  plan.lighting.streetlights.forEach((lamp, index) => {
     root.add(streetlight(lamp, withPracticals && index < Math.min(2, lightBudget)));
   });
 
@@ -1475,18 +1477,12 @@ export function buildDistrict({
   const propDetail = settings.detail || 'high';
   PARKED_CARS.forEach((car) => root.add(kitParkedCar({ ...car, detail: propDetail, name: 'midtown-parked-car' })));
   if (density >= 0.5) {
-    [
-      [-16, -52, Math.PI / 2], [16, -46, -Math.PI / 2], [-16, 18, Math.PI / 2],
-      [16, 30, -Math.PI / 2], [-16, 100, Math.PI / 2], [16, 118, -Math.PI / 2],
-    ].forEach(([x, z, rotation]) => root.add(bench(x, z, rotation)));
-    [
-      [-16, -70], [16, -64], [-16, 44], [16, 52], [-16, 120], [16, 130],
-    ].forEach(([x, z]) => root.add(planter(x, z)));
-    root.add(hydrant(15.5, -38));
-    root.add(hydrant(-15.5, 78));
+    plan.furniture.benches.forEach(({ x, z, rotation }) => root.add(bench(x, z, rotation)));
+    plan.furniture.planters.forEach(({ x, z }) => root.add(planter(x, z)));
+    plan.furniture.hydrants.forEach(({ x, z }) => root.add(hydrant(x, z)));
     if (signs) root.add(busShelter(-19, -26, Math.PI / 2, signs));
     // Bins.
-    [[-15.8, -60], [15.8, 8], [-15.8, 92]].forEach(([x, z]) => {
+    plan.furniture.bins.forEach(({ x, z }) => {
       root.add(box(0.7, 1.1, 0.7, material('#2f4a3c', { metalness: 0.3 }), [x, 0.55, z]));
     });
   }
@@ -1573,14 +1569,14 @@ export function buildDistrict({
   if (festoons.bulbMesh) root.add(festoons.bulbMesh);
 
   const poolEntries = [];
-  DISTRICT_BUILDINGS.forEach((building) => {
+  buildings.forEach((building) => {
     if (!building.storefront || building.style === 'lot' || building.custom) return;
     const palette = WALL_STYLES[building.style] || WALL_STYLES.brick;
-    poolEntries.push({ x: building.x - building.w * 0.2, z: building.z + building.d / 2 + 2.4, size: 9, color: palette.lit });
-    poolEntries.push({ x: building.x + building.w * 0.2, z: building.z - building.d / 2 - 2.4, size: 9, color: palette.lit });
+    poolEntries.push({ x: building.x - building.w * 0.2, z: building.z + building.d / 2 + 2.4, size: 9, color: poolTint || palette.lit });
+    poolEntries.push({ x: building.x + building.w * 0.2, z: building.z - building.d / 2 - 2.4, size: 9, color: poolTint || palette.lit });
   });
-  poolEntries.push({ x: 0, z: -82, size: 20, color: '#ff8fb4' });
-  poolEntries.push({ x: 0, z: -92, size: 14, color: '#ffd7a2' });
+  poolEntries.push({ x: 0, z: -82, size: 20, color: poolTint || '#ff8fb4' });
+  poolEntries.push({ x: 0, z: -92, size: 14, color: poolTint || '#ffd7a2' });
   const pools = lightPools(poolEntries);
   if (pools) {
     pools.name = 'light-pools';
@@ -1597,17 +1593,21 @@ export function buildDistrict({
   // Kerb life: a lit arcade, market pitches, street trees, parklets and
   // wayfinding. The arcade is what closes the gap between the road and the
   // set-back building line.
-  ARCADE_RUNS.forEach((run) => root.add(streetArcade(run.side, run.startZ, run.endZ, signs, run.seed)));
-  SIDEWALK_STALLS.forEach((stall) => root.add(marketStall(stall, signs)));
+  if (plan.furniture.arcades) {
+    ARCADE_RUNS.forEach((run) => root.add(streetArcade(run.side, run.startZ, run.endZ, signs, run.seed)));
+  }
+  plan.furniture.stalls.forEach((stall) => root.add(marketStall(stall, signs)));
   const treeDetail = settings.detail || 'high';
   if (density >= 0.35) {
-    STREET_TREES.forEach((tree, index) => {
+    plan.furniture.trees.forEach((tree, index) => {
       root.add(kitStreetTree(tree.x, tree.z, index * 2.1, { detail: treeDetail }));
     });
   }
   if (density >= 0.5) {
-    root.add(parklet(-19.5, 40, Math.PI / 2));
-    root.add(parklet(19.5, 34, -Math.PI / 2));
+    if (plan.furniture.parklets) {
+      root.add(parklet(-19.5, 40, Math.PI / 2));
+      root.add(parklet(19.5, 34, -Math.PI / 2));
+    }
     root.add(wayfindingTotem(-13.4, -90, signs));
     root.add(wayfindingTotem(13.4, -90, signs));
   }
@@ -1668,7 +1668,7 @@ export function buildDistrict({
   // THE CROWN is authored after the static merge: its crown fins, marquee bulbs
   // and sweeping searchlights are animated every frame, so they must stay
   // separate meshes rather than disappear into a batch.
-  const crownBuilding = DISTRICT_BUILDINGS.find((building) => building.custom === 'crown');
+  const crownBuilding = buildings.find((building) => building.custom === 'crown');
   const crown = crownBuilding ? buildCrownExterior(crownBuilding, { withPracticals }) : null;
   if (crown) root.add(crown.group);
 
@@ -1798,7 +1798,7 @@ export function buildDistrict({
     // The frontages the district cast already walks, so a venue's pavement is in
     // the graph even where no pedestrian beat covers it.
     footpaths: [
-      ...venueFrontageRoutes({ landmarks: DISTRICT_LANDMARKS, buildings: DISTRICT_BUILDINGS }),
+      ...venueFrontageRoutes({ landmarks: DISTRICT_LANDMARKS, buildings }),
       ...PAVEMENT_LINKS,
       ...FORECOURT_LINKS,
     ],
@@ -1830,6 +1830,8 @@ export function buildDistrict({
       density: Math.max(0.4, Math.min(1, density)),
     },
     map: buildDistrictMap(),
+    // What the config built, so QA can read the mix without walking the scene.
+    district: { id: plan.id, name: plan.name, ...plan.stats },
     // QA reads the plan, not the merged meshes: the static batch owns geometry.
     rooftops: rooftops.stats,
     setEvents,
