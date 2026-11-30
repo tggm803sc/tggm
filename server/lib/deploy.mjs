@@ -10,12 +10,15 @@
  */
 import { randomUUID } from 'node:crypto';
 import { promises as fs } from 'node:fs';
-import { isAbsolute, join, relative, resolve } from 'node:path';
+import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 
 const APP_ID = /^[a-z0-9][a-z0-9-]{1,63}$/;
 const VERSION_ID = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$/;
 const MAX_FILES = 5000;
 const MAX_BYTES = 512 * 1024 * 1024;
+const RETENTION_DEFAULT = 5;
+const RETENTION_MAX = 1000;
+const RETENTION_JOURNAL = 'retention.json';
 
 const readJson = async (file, fallback) => {
   try {
@@ -63,6 +66,29 @@ async function copyTree(source, destination, budget = { files: 0, bytes: 0 }) {
     await fs.copyFile(from, to);
   }
   return budget;
+}
+
+/** Measure a deployment directory without following symlinks. */
+async function directoryStats(directory) {
+  const entries = await fs.readdir(directory, { withFileTypes: true });
+  let files = 0;
+  let bytes = 0;
+  for (const entry of entries) {
+    const file = join(directory, entry.name);
+    if (entry.isSymbolicLink()) throw new Error('A deployment contains a symlink.');
+    if (entry.isDirectory()) {
+      const nested = await directoryStats(file);
+      files += nested.files;
+      bytes += nested.bytes;
+    } else if (entry.isFile()) {
+      const stat = await fs.stat(file);
+      files += 1;
+      bytes += stat.size;
+    } else {
+      throw new Error('A deployment contains a special file.');
+    }
+  }
+  return { files, bytes };
 }
 
 export class DeploymentEngine {
@@ -221,6 +247,329 @@ export class DeploymentEngine {
     return { ...record, current: true };
   }
 
+  /**
+   * Plan or apply retention for one app. Retention is opt-in: a dry run is the
+   * default, and applying it removes only registry records that are neither
+   * current, protected, nor among the newest `retain` snapshots. Directories are
+   * moved to a quarantine first, then deleted, so a crash cannot remove data
+   * that the registry still references.
+   */
+  async retention(appId, { retain = RETENTION_DEFAULT, apply = false, protect = [] } = {}) {
+    return this.serial(`app:${appId}`, () => this.retentionUnlocked(appId, { retain, apply, protect }));
+  }
+
+  async retentionUnlocked(appId, { retain, apply, protect }) {
+    const app = this.getApp(appId);
+    if (!app) {
+      const error = new Error(`Unknown app "${appId}".`);
+      error.code = 'TGG_APP_UNKNOWN';
+      throw error;
+    }
+    const keepCount = Number(retain);
+    if (!Number.isInteger(keepCount) || keepCount < 1 || keepCount > RETENTION_MAX) {
+      const error = new Error(`retain must be an integer from 1 to ${RETENTION_MAX}.`);
+      error.code = 'TGG_RETENTION_INVALID';
+      throw error;
+    }
+    if (!Array.isArray(protect)) {
+      const error = new Error('protect must be an array of deployment versions.');
+      error.code = 'TGG_RETENTION_INVALID';
+      throw error;
+    }
+    const explicitProtect = new Set();
+    for (const version of protect) {
+      try {
+        this.validateVersion(version);
+      } catch (error) {
+        error.code = 'TGG_RETENTION_INVALID';
+        throw error;
+      }
+      if (!app.deployments.some((deployment) => deployment.version === version)) {
+        const error = new Error(`App "${appId}" has no deployment "${version}" to protect.`);
+        error.code = 'TGG_RETENTION_INVALID';
+        throw error;
+      }
+      explicitProtect.add(version);
+    }
+
+    const appRoot = join(this.appsDir, appId);
+    const journalFile = join(appRoot, RETENTION_JOURNAL);
+    const recovery = await this.retentionRecovery(appId, app, { apply: Boolean(apply) });
+    if (recovery.conflicts.length) {
+      const error = new Error('Retention needs manual recovery before another cleanup can run.');
+      error.code = 'TGG_RETENTION_RECOVERY_REQUIRED';
+      error.details = recovery;
+      throw error;
+    }
+
+    // `deploy` appends to this array, so the tail is the authoritative newest
+    // history even if the host clock moves backwards or two deploys share a time.
+    const keep = new Set(app.deployments.slice(-keepCount).map((deployment) => deployment.version));
+    const protectedVersions = new Set(explicitProtect);
+    if (app.current) keep.add(app.current);
+    for (const deployment of app.deployments) {
+      if (deployment.protected) protectedVersions.add(deployment.version);
+    }
+    for (const version of protectedVersions) keep.add(version);
+
+    const candidates = app.deployments.filter((deployment) => !keep.has(deployment.version));
+    const deploymentsRoot = join(appRoot, 'deployments');
+    const known = new Set(app.deployments.map((deployment) => deployment.version));
+    const orphanDirectories = [];
+    const deploymentEntries = await fs.readdir(deploymentsRoot, { withFileTypes: true }).catch((error) => {
+      if (error.code === 'ENOENT') return [];
+      throw error;
+    });
+    for (const entry of deploymentEntries) {
+      if (!entry.isDirectory() || known.has(entry.name)) continue;
+      const directory = join(deploymentsRoot, entry.name);
+      const stats = await directoryStats(directory).catch(() => null);
+      orphanDirectories.push({ version: entry.name, bytes: stats?.bytes ?? null, files: stats?.files ?? null });
+    }
+
+    const remove = [];
+    const unavailable = [];
+    for (const deployment of candidates) {
+      const directory = this.deploymentDir(appId, deployment.version);
+      const stat = await fs.lstat(directory).catch(() => null);
+      if (!stat?.isDirectory() || stat.isSymbolicLink()) {
+        unavailable.push({ version: deployment.version, reason: 'snapshot directory is missing or not a directory' });
+        continue;
+      }
+      try {
+        const stats = await directoryStats(directory);
+        remove.push({
+          version: deployment.version,
+          directory,
+          bytes: stats.bytes,
+          files: stats.files,
+        });
+      } catch (error) {
+        unavailable.push({ version: deployment.version, reason: error.message });
+      }
+    }
+
+    const plan = {
+      appId,
+      retain: keepCount,
+      current: app.current || null,
+      keep: [...keep],
+      protected: [...protectedVersions],
+      candidates: candidates.map((deployment) => deployment.version),
+      remove: remove.map(({ version, bytes, files }) => ({ version, bytes, files })),
+      unavailable,
+      orphanDirectories,
+      reclaimedBytes: remove.reduce((total, item) => total + item.bytes, 0),
+      recovery: recovery.journal ? {
+        status: recovery.journal.status,
+        cleaned: recovery.cleaned,
+        conflicts: recovery.conflicts,
+      } : null,
+      applied: false,
+    };
+
+    if (!apply || remove.length === 0) return plan;
+
+    const trashRoot = join(appRoot, 'trash');
+    const operation = {
+      version: 1,
+      appId,
+      createdAt: new Date().toISOString(),
+      status: 'staged',
+      retain: keepCount,
+      current: app.current || null,
+      remove: remove.map((item) => ({
+        version: item.version,
+        directory: item.directory,
+        trash: join(trashRoot, `${item.version}-${randomUUID().slice(0, 8)}`),
+        bytes: item.bytes,
+      })),
+    };
+    await fs.mkdir(appRoot, { recursive: true });
+    await fs.mkdir(trashRoot, { recursive: true });
+    await writeJsonAtomic(journalFile, operation);
+
+    // Move every candidate to quarantine before touching the registry. If any
+    // rename fails, put the already moved snapshots back and leave the registry
+    // exactly as it was.
+    const staged = [];
+    const restoreStaged = async () => {
+      const failures = [];
+      for (const item of staged.reverse()) {
+        try {
+          await fs.rename(item.trash, item.directory);
+        } catch (error) {
+          failures.push({ version: item.version, error: error.message });
+        }
+      }
+      return failures;
+    };
+    for (const item of operation.remove) {
+      try {
+        await fs.rename(item.directory, item.trash);
+        staged.push(item);
+      } catch (error) {
+        const restoreFailures = await restoreStaged();
+        if (restoreFailures.length === 0) await fs.rm(journalFile, { force: true });
+        const failure = new Error(`Could not quarantine deployment "${item.version}": ${error.message}`);
+        failure.code = 'TGG_RETENTION_FAILED';
+        failure.details = { version: item.version, restoreFailures };
+        throw failure;
+      }
+    }
+
+    const removeSet = new Set(remove.map((item) => item.version));
+    app.deployments = app.deployments.filter((deployment) => !removeSet.has(deployment.version));
+    app.updatedAt = new Date().toISOString();
+    try {
+      await this.save();
+    } catch (error) {
+      const restoreFailures = await restoreStaged();
+      if (restoreFailures.length === 0) await fs.rm(journalFile, { force: true });
+      error.restoreFailures = restoreFailures;
+      throw error;
+    }
+    operation.status = 'committed';
+    try { await writeJsonAtomic(journalFile, operation); } catch { /* recovery treats absent records as committed */ }
+
+    const removed = [];
+    const failed = [];
+    for (const item of operation.remove) {
+      try {
+        await fs.rm(item.trash, { recursive: true, force: true });
+        removed.push({ version: item.version, bytes: item.bytes });
+      } catch (error) {
+        failed.push({ version: item.version, error: error.message, trash: item.trash });
+      }
+    }
+    if (failed.length) {
+      operation.failures = failed;
+      operation.updatedAt = new Date().toISOString();
+      await writeJsonAtomic(journalFile, operation);
+    } else {
+      await fs.rm(journalFile, { force: true });
+      await fs.rmdir(trashRoot).catch(() => {});
+    }
+
+    return {
+      ...plan,
+      applied: true,
+      removed,
+      failed,
+      reclaimedBytes: removed.reduce((total, item) => total + item.bytes, 0),
+    };
+  }
+
+  /** Finish or roll back a previously interrupted retention journal. */
+  async retentionRecovery(appId, app, { apply }) {
+    const appRoot = join(this.appsDir, appId);
+    const journalFile = join(appRoot, RETENTION_JOURNAL);
+    const journal = await readJson(journalFile, null);
+    if (!journal) return { journal: null, cleaned: [], conflicts: [] };
+    if (journal.appId !== appId || !Array.isArray(journal.remove)) {
+      return { journal, cleaned: [], conflicts: [{ reason: 'invalid retention journal' }] };
+    }
+    const deploymentsRoot = join(appRoot, 'deployments');
+    const trashRoot = join(appRoot, 'trash');
+    const records = new Set(app.deployments.map((deployment) => deployment.version));
+    const present = journal.remove.filter((item) => records.has(item.version));
+    const conflicts = [];
+    for (const item of journal.remove) {
+      if (typeof item?.version !== 'string' || typeof item?.directory !== 'string' || typeof item?.trash !== 'string') {
+        conflicts.push({ reason: 'invalid retention journal entry' });
+        continue;
+      }
+      if (dirname(item.directory) !== deploymentsRoot || basename(item.directory) !== item.version) {
+        conflicts.push({ version: item.version, reason: 'snapshot path is outside the deployment directory' });
+      }
+      if (dirname(item.trash) !== trashRoot) {
+        conflicts.push({ version: item.version, reason: 'quarantine path is outside the trash directory' });
+      }
+    }
+    if (conflicts.length) return { journal, cleaned: [], conflicts };
+
+    // A registry save may have committed even if the journal still says
+    // `staged`. If any record is gone, treat the operation as committed.
+    const committed = present.length === 0;
+    if (journal.status === 'committed' && present.length > 0) {
+      return {
+        journal, cleaned: [], conflicts: present.map((item) => ({
+          version: item.version, reason: 'still referenced by the registry',
+        })),
+      };
+    }
+    if (!apply) {
+      return { journal, cleaned: [], conflicts: [], wouldRestore: !committed };
+    }
+
+    const cleaned = [];
+    if (!committed) {
+      // The registry still owns these snapshots: put quarantined data back.
+      for (const item of journal.remove) {
+        const directoryExists = await fs.lstat(item.directory).catch(() => null);
+        if (directoryExists) {
+          if (!directoryExists.isDirectory() || directoryExists.isSymbolicLink()) {
+            conflicts.push({ version: item.version, reason: 'deployment path is not a real directory' });
+          }
+          continue;
+        }
+        const trashExists = await fs.lstat(item.trash).catch(() => null);
+        if (!trashExists) {
+          conflicts.push({ version: item.version, reason: 'snapshot is missing from both deployment and quarantine' });
+          continue;
+        }
+        if (!trashExists.isDirectory() || trashExists.isSymbolicLink()) {
+          conflicts.push({ version: item.version, reason: 'refusing to restore a symlink or special file' });
+          continue;
+        }
+        await fs.rename(item.trash, item.directory);
+        cleaned.push(item.directory);
+      }
+    } else {
+      // The registry no longer owns these snapshots: remove both possible paths.
+      for (const item of journal.remove) {
+        for (const target of [item.directory, item.trash]) {
+          const stat = await fs.lstat(target).catch(() => null);
+          if (!stat) continue;
+          if (stat.isSymbolicLink()) {
+            conflicts.push({ version: item.version, reason: 'refusing to delete a symlink' });
+            continue;
+          }
+          await fs.rm(target, { recursive: true, force: true });
+          cleaned.push(target);
+        }
+      }
+    }
+    if (conflicts.length === 0) {
+      await fs.rm(journalFile, { force: true });
+      await fs.rmdir(trashRoot).catch(() => {});
+    }
+    return { journal, cleaned, conflicts, restored: !committed };
+  }
+
+  /** Persistently protect a deployment from retention. */
+  async setProtected(appId, version, protectedValue = true) {
+    return this.serial(`app:${appId}`, async () => {
+      const app = this.getApp(appId);
+      if (!app) {
+        const error = new Error(`Unknown app "${appId}".`);
+        error.code = 'TGG_APP_UNKNOWN';
+        throw error;
+      }
+      const record = app.deployments.find((deployment) => deployment.version === version);
+      if (!record) {
+        const error = new Error(`App "${appId}" has no deployment "${version}".`);
+        error.code = 'TGG_DEPLOY_UNKNOWN';
+        throw error;
+      }
+      if (protectedValue) record.protected = true;
+      else delete record.protected;
+      app.updatedAt = new Date().toISOString();
+      await this.save();
+      return { ...record, protected: Boolean(record.protected) };
+    });
+  }
+
   async health(appId) {
     const app = this.getApp(appId);
     if (!app?.current) return { ok: false, reason: 'no deployment' };
@@ -276,4 +625,4 @@ export class DeploymentEngine {
   }
 }
 
-export { APP_ID, MAX_FILES };
+export { APP_ID, MAX_FILES, RETENTION_DEFAULT };

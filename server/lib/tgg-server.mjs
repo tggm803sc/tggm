@@ -102,7 +102,13 @@ function statusFor(error) {
     case 'TGG_RESTORE_TARGET': return 409;
     case 'TGG_ZIP_INVALID':
     case 'TGG_DEPLOY_MANIFEST': return 422;
-    case 'TGG_DEPLOY_UNKNOWN_APP': return 404;
+    case 'TGG_DEPLOY_UNKNOWN_APP':
+    case 'TGG_DEPLOY_UNKNOWN': return 404;
+    case 'TGG_APP_UNKNOWN': return 404;
+    case 'TGG_RETENTION_INVALID':
+    case 'TGG_DEPLOY_PROTECTION': return 422;
+    case 'TGG_RETENTION_RECOVERY_REQUIRED': return 409;
+    case 'TGG_RETENTION_FAILED': return 500;
     case 'TGG_DISK_SPACE': return 507;
     case 'TGG_BODY_TOO_LARGE': return 413;
     case 'TGG_QUOTA_EXCEEDED': return 507;
@@ -426,7 +432,7 @@ export async function createTggServer({
       sendJson(res, 200, {
         service: SERVER_NAME,
         version: SERVER_VERSION,
-        capabilities: ['static-hosting', 'asset-delivery', 'deployments', 'rollback', 'resumable-uploads', 'full-backups', 'restore-preview', 'range-requests'],
+        capabilities: ['static-hosting', 'asset-delivery', 'deployments', 'rollback', 'retention', 'resumable-uploads', 'full-backups', 'restore-preview', 'range-requests'],
         listen: { host, port: server.address()?.port ?? port },
         planes: strictPlanes ? { control: strictControlOrigin, application: strictAppOrigin } : null,
       });
@@ -579,6 +585,35 @@ export async function createTggServer({
         const result = await deploy.rollback(appId, body.version);
         record('warn', 'rollback', { app: appId, version: body.version });
         sendJson(res, 200, { deployment: result });
+        return;
+      }
+      const protectionMatch = /^deployments\/([a-zA-Z0-9][a-zA-Z0-9._-]{0,127})\/protection$/.exec(rest);
+      if (protectionMatch && method === 'POST') {
+        auth.requireWrite(req, 'admin');
+        const body = await readJson(req);
+        if (typeof body.protected !== 'boolean') {
+          throw httpError(422, 'protected must be true or false.', 'TGG_DEPLOY_PROTECTION');
+        }
+        const result = await deploy.setProtected(appId, protectionMatch[1], body.protected);
+        record('warn', 'deployment protection changed', {
+          app: appId, version: protectionMatch[1], protected: result.protected,
+        });
+        sendJson(res, 200, { deployment: result });
+        return;
+      }
+      if (rest === 'retention' && method === 'POST') {
+        auth.requireWrite(req, 'admin');
+        const body = await readJson(req);
+        const apply = body.apply === true;
+        const result = await deploy.retention(appId, {
+          retain: body.retain ?? 5,
+          apply,
+          protect: body.protect ?? [],
+        });
+        record(apply ? 'warn' : 'info', apply ? 'deployment retention' : 'deployment retention preview', {
+          app: appId, retain: result.retain, remove: result.remove.length, bytes: result.reclaimedBytes,
+        });
+        sendJson(res, 200, result);
         return;
       }
       throw httpError(404, 'Unknown app endpoint.');
@@ -799,7 +834,9 @@ export async function createTggServer({
       if (status >= 500) counters.errors += 1;
       record(status >= 500 ? 'error' : 'warn', error.message, { path: url.pathname, status });
       if (!res.headersSent) {
-        if (url.pathname.startsWith('/api/')) sendJson(res, status, { error: error.message, code: error.code || null });
+        if (url.pathname.startsWith('/api/')) sendJson(res, status, {
+          error: error.message, code: error.code || null, ...(error.details ? { details: error.details } : {}),
+        });
         else {
           res.writeHead(status, { ...baseHeaders(), 'content-type': 'text/plain; charset=utf-8' });
           res.end(error.message);

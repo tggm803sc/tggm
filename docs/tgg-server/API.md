@@ -170,6 +170,45 @@ with backup/restore and rollback.
 Switches `current` to an existing, complete snapshot. Returns 200
 `{ deployment }`.
 
+### `POST /api/v1/apps/<id>/retention` — admin
+
+```json
+{ "retain": 5, "apply": false, "protect": ["v2"] }
+```
+
+The default is a preview: it returns the snapshots that would go and the bytes
+that would be reclaimed, without touching the registry or disk. `retain` keeps
+the newest N snapshots in addition to the current snapshot and every snapshot
+with a persistent `protected` flag; `protect` can add versions to that set for
+this request. Set `apply: true` to execute the preview. An execution stages each
+candidate in `<data>/apps/<id>/trash` before removing its registry record, so a
+failed rename or registry write restores the staged snapshots. The current
+snapshot is never removed. Returns 200 with `keep`, `remove`, `unavailable`,
+`orphanDirectories`, `reclaimedBytes`, `recovery`, and, when applied, `removed`
+and `failed`.
+
+A retained snapshot is removed from both the registry and the filesystem.
+Storage objects are not touched by deployment retention; they remain available
+to other deployments and are managed by storage APIs. Existing full backups are
+unaffected, and a backup made after cleanup contains only the retained
+snapshots. Do not run a full backup concurrently with an applied cleanup.
+
+Retention is deliberately explicit; deployment and rollback never prune
+history automatically. Interrupted cleanup leaves a `retention.json` journal;
+the next applied retention restores a staged snapshot while the registry still
+references it, or finishes deleting one the registry no longer owns. Unregistered
+directories are reported as `orphanDirectories` and are never removed by this
+operation.
+
+### `POST /api/v1/apps/<id>/deployments/<version>/protection` — admin
+
+```json
+{ "protected": true }
+```
+
+Pins or unpins a snapshot from retention. The current snapshot is always kept
+whether or not it is pinned. Returns 200 `{ deployment }`.
+
 ## Deployment safety
 
 - ZIP inspection and extraction happen in `<data>/staging`; that directory is
@@ -185,6 +224,9 @@ Switches `current` to an existing, complete snapshot. Returns 200
   deployment and registry untouched.
 - Deployment inventory is retained in `apps.json`, so backup/restore and
   rollback preserve the file hashes that activated the build.
+- Retention is opt-in and current/protected snapshots are always kept. Applied
+  cleanup quarantines each snapshot before changing the registry, records a
+  journal for recovery, and reports bytes actually reclaimed.
 
 ## Storage
 

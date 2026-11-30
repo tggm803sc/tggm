@@ -21,12 +21,12 @@ end to end.
 | --- | --- | --- |
 | Runtime | `server/lib/tgg-server.mjs` | Hosts static builds, routes APIs, serves assets and the panel; graceful shutdown |
 | Storage | `server/lib/storage.mjs` | Local filesystem backend, SHA-256 objects, quota, versions, chunked uploads, backups |
-| Deploy | `server/lib/deploy.mjs` | Project registry, immutable snapshots, atomic `current`, rollback, per-app locks, path containment |
+| Deploy | `server/lib/deploy.mjs` | Project registry, immutable snapshots, atomic `current`, rollback, explicit retention/quarantine, per-app locks, path containment |
 | ZIP | `server/lib/zip.mjs`, `server/lib/deploy-zip.mjs` | Strict ZIP validation, safe extraction, staging, manifest/inventory and activation |
 | Security | `server/lib/auth.mjs` | Bearer token auth, constant-time comparison, login rate limiting |
 | Panel | `server/panel.html` | Overview, apps, deployments, storage, logs, settings |
 | CLI | `server/cli.mjs` | Serve, token, app/deploy/asset operations, Living City import |
-| Tests | `test/tgg-server.test.js` | HTTP, storage, deployment, ZIP safety, rollback, range, uploads, quota, backup/recovery, security, shutdown |
+| Tests | `test/tgg-server.test.js` | HTTP, storage, deployment, ZIP safety, rollback, retention/recovery, range, uploads, quota, backup/recovery, security, shutdown |
 
 ## Quick start
 
@@ -71,6 +71,15 @@ node server/cli.mjs deploy-zip living-city ./living-city.zip --version v2
 
 The archive is validated before extraction; malformed or dangerous archives are
 rejected without touching the active deployment.
+
+Retention is previewed first and only deletes on `--apply`. The newest N
+snapshots, the current snapshot and pinned snapshots are kept:
+
+```bash
+node server/cli.mjs retention living-city --keep 5
+node server/cli.mjs retention living-city --keep 5 --protect v2 --apply
+node server/cli.mjs protect living-city v2 --off
+```
 
 The application is then at `http://127.0.0.1:8787/apps/living-city/world.html`.
 Heavy files are requested through the same path and fall back to storage keys
@@ -252,8 +261,11 @@ exercised in this pass.
   restore preview/diff or a progress UI; those are CLI/API operations.
 - The panel's chunked upload UI is not built; chunked upload is an API feature.
   The panel uses a direct streaming PUT.
-- Old deployments are retained; there is no deployment retention or garbage
-  collection yet, even though full backups have retention.
+- Deployment retention is explicit and per app; there is no automatic pruning
+  policy or background collector. Retention removes snapshots and their registry
+  records, not storage objects. Cross-process deployment locking is not
+  implemented yet: the deployment lock is in-process, and an applied cleanup
+  must not run concurrently with another server process's deploy or backup.
 - The strict two-origin profile is implemented and tested with separate Host
   headers and origins, but the live preview exposes only one public hostname.
   Public DNS/TLS routing for two origins remains an external deployment step.
@@ -262,8 +274,8 @@ exercised in this pass.
 
 ## Next milestone
 
-1. Add deployment retention/garbage collection and cross-process deployment
-   locks (the current lock is in-process).
+1. Add cross-process deployment locks and a crash-recovery journal for deploy,
+   rollback and backup operations (retention has its own recovery journal).
 2. Add a TLS/reverse-proxy installation profile with two public origins and a
    verified external health check, without exposing the panel.
 3. Add per-project asset access policies and signed URLs.

@@ -211,6 +211,13 @@
             <button class="primary" type="submit">Upload ZIP</button>
           </form>
           <p id="zip-progress" class="sub"></p>
+          <form id="retention-form" class="form-grid" style="margin-top:12px">
+            <label class="field">Keep newest<input name="retain" type="number" min="1" max="1000" value="5" required></label>
+            <label class="field">Protect versions<input name="protect" placeholder="v1,v2"></label>
+            <button class="ghost" type="submit">Preview cleanup</button>
+            <button class="ghost" id="retention-apply" type="button">Apply cleanup</button>
+          </form>
+          <p id="retention-result" class="sub"></p>
           <div class="deploy-detail">
             <div class="scroll"><table class="mobile-deployments">
               <thead><tr><th>Version</th><th>Created</th><th>Files</th><th>Bytes</th><th>Status</th><th></th></tr></thead>
@@ -548,11 +555,19 @@
         $('deploy-form').elements.version.value = '';
         $('zip-deploy-form').reset();
         $('zip-progress').textContent = '';
+        $('retention-form').reset();
+        $('retention-result').textContent = '';
         const body = $('deployments-table');
         body.replaceChildren();
         app.deployments.forEach((deployment) => {
           const tr = document.createElement('tr');
-          tr.append(cell(deployment.version, 'mono'), cell(when(deployment.createdAt)), cell(deployment.files), cell(bytes(deployment.bytes)), cell(deployment.status));
+          tr.append(
+            cell(deployment.version, 'mono'),
+            cell(when(deployment.createdAt)),
+            cell(deployment.files),
+            cell(bytes(deployment.bytes)),
+            cell(deployment.protected ? `${deployment.status} · protected` : deployment.status),
+          );
           const action = document.createElement('td');
           if (app.current !== deployment.version) {
             const rollback = document.createElement('button');
@@ -563,6 +578,13 @@
             const badge = document.createElement('span'); badge.className = 'badge live'; badge.textContent = 'current';
             action.append(badge);
           }
+          if (app.current !== deployment.version) {
+            const protect = document.createElement('button');
+            protect.className = 'ghost';
+            protect.textContent = deployment.protected ? 'Unprotect' : 'Protect';
+            protect.addEventListener('click', () => setProtection(app.id, deployment.version, !deployment.protected));
+            action.append(protect);
+          }
           tr.append(action); body.append(tr);
         });
         if (!app.deployments.length) {
@@ -572,6 +594,51 @@
           body.append(tr);
         }
         document.querySelector('#view-applications .panel:last-child').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      }
+
+      async function setProtection(appId, version, protectedValue) {
+        try {
+          await api(`/api/v1/apps/${appId}/deployments/${encodeURIComponent(version)}/protection`, {
+            method: 'POST', body: { protected: protectedValue },
+          });
+          toast(`${protectedValue ? 'Protected' : 'Unprotected'} ${version}.`);
+          await loadApps(); await showApp(appId);
+        } catch (error) { toast(error.message, true); }
+      }
+
+      function retentionRequest(apply) {
+        if (!state.selectedApp) return;
+        const form = $('retention-form');
+        const retain = Number(new FormData(form).get('retain'));
+        const protect = String(new FormData(form).get('protect') || '')
+          .split(',').map((value) => value.trim()).filter(Boolean);
+        const result = $('retention-result');
+        const applyButton = $('retention-apply');
+        applyButton.disabled = true;
+        api(`/api/v1/apps/${state.selectedApp}/retention`, {
+          method: 'POST',
+          body: { retain, protect, apply: false },
+        }).then(async (preview) => {
+          const summary = `${preview.remove.length} snapshot(s), ${bytes(preview.reclaimedBytes)}; current ${preview.current || '(none)'} kept.`;
+          if (!apply) {
+            result.textContent = `${summary}${preview.unavailable.length ? ` ${preview.unavailable.length} incomplete record(s) skipped.` : ''}`;
+            return;
+          }
+          if (!preview.remove.length) {
+            result.textContent = `${summary} Nothing to remove.`;
+            return;
+          }
+          if (!confirm(`Permanently remove ${preview.remove.length} old snapshot(s) from ${state.selectedApp}? Current and protected snapshots are kept.`)) return;
+          const applied = await api(`/api/v1/apps/${state.selectedApp}/retention`, {
+            method: 'POST',
+            body: { retain, protect, apply: true },
+          });
+          const message = `Removed ${applied.removed.length} snapshot(s), reclaimed ${bytes(applied.reclaimedBytes)}${applied.failed.length ? `; ${applied.failed.length} failed` : ''}.`;
+          toast(message);
+          await loadApps(); await showApp(state.selectedApp); await loadStatus();
+          $('retention-result').textContent = message;
+        }).catch((error) => { result.textContent = error.message; toast(error.message, true); })
+          .finally(() => { applyButton.disabled = false; });
       }
 
       async function rollbackTo(appId, version) {
@@ -788,6 +855,12 @@
         });
         xhr.send(file);
       });
+
+      $('retention-form').addEventListener('submit', (event) => {
+        event.preventDefault();
+        retentionRequest(false);
+      });
+      $('retention-apply').addEventListener('click', () => retentionRequest(true));
 
       $('deploy-form').addEventListener('submit', async (event) => {
         event.preventDefault();

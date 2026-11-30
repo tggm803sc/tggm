@@ -729,6 +729,111 @@ test('strict control/app planes reject unknown hosts and cross-origin management
   await fs.rm(build, { recursive: true, force: true });
 });
 
+test('retention previews, protects the current snapshot, and deletes only old snapshots', async () => {
+  await api('/api/v1/apps', { method: 'POST', body: { id: 'retention-app', name: 'Retention App' } });
+  for (const version of ['r1', 'r2', 'r3', 'r4']) {
+    const build = await makeBuild(`retention-${version}`, `<h1>${version}</h1>`);
+    const deployed = await api('/api/v1/apps/retention-app/deploy', {
+      method: 'POST', body: { directory: build, version },
+    });
+    assert.equal(deployed.status, 201);
+    await fs.rm(build, { recursive: true, force: true });
+  }
+  assert.equal((await api('/api/v1/apps/retention-app/rollback', {
+    method: 'POST', body: { version: 'r1' },
+  })).status, 200);
+  assert.equal((await api('/api/v1/apps/retention-app/deployments/r2/protection', {
+    method: 'POST', body: { protected: true },
+  })).json.deployment.protected, true);
+
+  const preview = await api('/api/v1/apps/retention-app/retention', {
+    method: 'POST', body: { retain: 1, apply: false },
+  });
+  assert.equal(preview.status, 200);
+  assert.equal(preview.json.applied, false);
+  assert.equal(preview.json.current, 'r1');
+  assert.deepEqual([...preview.json.keep].sort(), ['r1', 'r2', 'r4']);
+  assert.deepEqual(preview.json.remove.map((item) => item.version), ['r3']);
+  assert.notEqual(await fs.stat(join(dataDir, 'apps', 'retention-app', 'deployments', 'r3')).catch(() => null), null, 'a preview does not delete');
+  assert.equal((await api('/api/v1/apps/retention-app')).json.app.deployments.length, 4);
+
+  const applied = await api('/api/v1/apps/retention-app/retention', {
+    method: 'POST', body: { retain: 1, apply: true },
+  });
+  assert.equal(applied.status, 200);
+  assert.equal(applied.json.applied, true);
+  assert.deepEqual(applied.json.removed.map((item) => item.version), ['r3']);
+  assert.equal(applied.json.failed.length, 0);
+  assert.equal(await fs.stat(join(dataDir, 'apps', 'retention-app', 'deployments', 'r3')).catch(() => null), null);
+  assert.equal(await (await fetch(base + '/apps/retention-app/')).text(), '<h1>r1</h1>', 'current survives cleanup');
+  const detail = (await api('/api/v1/apps/retention-app')).json.app;
+  assert.equal(detail.current, 'r1');
+  assert.deepEqual(detail.deployments.map((item) => item.version).sort(), ['r1', 'r2', 'r4']);
+  assert.equal(detail.deployments.find((item) => item.version === 'r2').protected, true);
+
+  const invalid = await api('/api/v1/apps/retention-app/retention', {
+    method: 'POST', body: { retain: 0, apply: false },
+  });
+  assert.equal(invalid.status, 422);
+  const viewer = await api('/api/v1/apps/retention-app/retention', {
+    method: 'POST', auth: VIEWER_TOKEN, body: { retain: 1, apply: true },
+  });
+  assert.equal(viewer.status, 403);
+
+  const destination = await fs.mkdtemp(join(tmpdir(), 'tgg-retention-backup-'));
+  const backup = await createFullBackup({ dataDir, destinationRoot: destination, retain: 10 });
+  assert.equal(backup.verification.ok, true);
+  assert.ok(backup.manifest.files.some((file) => file.path === 'apps/retention-app/deployments/r1/index.html'));
+  assert.equal(backup.manifest.files.some((file) => file.path.startsWith('apps/retention-app/deployments/r3/')), false);
+  await fs.rm(destination, { recursive: true, force: true });
+});
+
+test('retention recovery restores a staged snapshot and finishes a committed cleanup', async (t) => {
+  const dir = await fs.mkdtemp(join(tmpdir(), 'tgg-retention-recovery-'));
+  t.after(async () => { await fs.rm(dir, { recursive: true, force: true }); });
+  const engine = await new DeploymentEngine({ dataDir: dir }).init();
+  await engine.createApp({ id: 'recovery-app', name: 'Recovery App' });
+  for (const version of ['r1', 'r2']) {
+    const build = await makeBuild(`recovery-${version}`, `<h1>${version}</h1>`);
+    await engine.deploy({ appId: 'recovery-app', directory: build, version });
+    await fs.rm(build, { recursive: true, force: true });
+  }
+  const appRoot = join(dir, 'apps', 'recovery-app');
+  const deploymentsRoot = join(appRoot, 'deployments');
+  const trashRoot = join(appRoot, 'trash');
+  const journalFile = join(appRoot, 'retention.json');
+  await fs.mkdir(trashRoot, { recursive: true });
+
+  const stagedTrash = join(trashRoot, 'r1-staged');
+  await fs.rename(join(deploymentsRoot, 'r1'), stagedTrash);
+  await fs.writeFile(journalFile, JSON.stringify({
+    version: 1,
+    appId: 'recovery-app',
+    status: 'staged',
+    remove: [{ version: 'r1', directory: join(deploymentsRoot, 'r1'), trash: stagedTrash, bytes: 1 }],
+  }));
+  await engine.retention('recovery-app', { retain: 5, apply: true });
+  assert.notEqual(await fs.stat(join(deploymentsRoot, 'r1')).catch(() => null), null, 'staged snapshot is restored while the registry still owns it');
+  assert.equal(await fs.stat(journalFile).catch(() => null), null, 'the recovered journal is removed');
+
+  await fs.mkdir(trashRoot, { recursive: true });
+  const committedTrash = join(trashRoot, 'r1-committed');
+  await fs.rename(join(deploymentsRoot, 'r1'), committedTrash);
+  const app = engine.getApp('recovery-app');
+  app.deployments = app.deployments.filter((deployment) => deployment.version !== 'r1');
+  await engine.save();
+  await fs.writeFile(journalFile, JSON.stringify({
+    version: 1,
+    appId: 'recovery-app',
+    status: 'committed',
+    remove: [{ version: 'r1', directory: join(deploymentsRoot, 'r1'), trash: committedTrash, bytes: 1 }],
+  }));
+  await engine.retention('recovery-app', { retain: 5, apply: true });
+  assert.equal(await fs.stat(committedTrash).catch(() => null), null, 'committed quarantine data is removed');
+  assert.equal(await fs.stat(journalFile).catch(() => null), null);
+  assert.equal(engine.getApp('recovery-app').current, 'r2', 'the current pointer is untouched');
+});
+
 test('range parsing is strict and the server shuts down cleanly', async () => {
   assert.deepEqual(parseRange('bytes=0-9', 100), { start: 0, end: 9 });
   assert.deepEqual(parseRange('bytes=90-', 100), { start: 90, end: 99 });

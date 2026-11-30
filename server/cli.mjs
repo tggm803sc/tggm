@@ -6,6 +6,8 @@
  *   tgg token                 create or show the admin token
  *   tgg app-create <id>       register an application
  *   tgg deploy <id> <dir>     snapshot a build and make it current
+ *   tgg retention <id>        preview or apply old-deployment cleanup
+ *   tgg protect <id> <ver>    pin or unpin a deployment from cleanup
  *   tgg asset-put <key> <f>   store one asset
  *   tgg assets [prefix]       list stored assets
  *   tgg backup                verified backup of the whole installation
@@ -90,6 +92,8 @@ function usage() {
   node server/cli.mjs app-create <id> [--name "Display name"]
   node server/cli.mjs deploy <app-id> <build-directory> [--version name]
   node server/cli.mjs deploy-zip <app-id> <archive.zip> [--version name]
+  node server/cli.mjs retention <app-id> [--keep 5] [--protect v1,v2] [--apply]
+  node server/cli.mjs protect <app-id> <version> [--off]
   node server/cli.mjs asset-put <storage-key> <file>
   node server/cli.mjs assets [prefix]
   node server/cli.mjs backup [--dest <dir>] [--retain 5]
@@ -253,6 +257,36 @@ async function main() {
     console.log(`Deployed ${appId} ${result.deployment.version}: ${result.deployment.files} files, ${result.deployment.bytes} bytes, entry ${result.entry}.`);
     console.log(`Archive: ${result.inspection.files} files, ${result.inspection.uncompressedBytes} expanded bytes.`);
     if (result.warnings.length) console.log(`Warnings: ${result.warnings.length} unresolved HTML reference(s).`);
+    return;
+  }
+
+  if (command === 'retention') {
+    const appId = positional[1];
+    if (!appId) throw new Error('Usage: retention <app-id> [--keep 5] [--protect v1,v2] [--apply]');
+    const { deploy } = await openStores(dir);
+    const protect = String(flags.protect || '').split(',').map((value) => value.trim()).filter(Boolean);
+    const result = await deploy.retention(appId, {
+      retain: Number(flags.keep || 5),
+      apply: Boolean(flags.apply),
+      protect,
+    });
+    console.log(`${result.applied ? 'Applied' : 'Preview'} retention for ${appId}: keep ${result.keep.length}, remove ${result.remove.length}, reclaim ${result.reclaimedBytes} bytes.`);
+    console.log(`Current: ${result.current || '(none)'}; protected: ${result.protected.join(', ') || '(none)'}.`);
+    if (result.remove.length) console.log(`Remove: ${result.remove.map((item) => `${item.version} (${item.bytes} bytes)`).join(', ')}`);
+    if (result.unavailable.length) console.log(`Skipped incomplete records: ${result.unavailable.map((item) => item.version).join(', ')}`);
+    if (result.orphanDirectories.length) console.log(`Unregistered directories: ${result.orphanDirectories.map((item) => item.version).join(', ')} (not deleted).`);
+    if (result.recovery) console.log(`Recovery: ${result.recovery.status}, cleaned ${result.recovery.cleaned.length} path(s).`);
+    if (result.failed?.length) console.log(`Failed: ${result.failed.map((item) => `${item.version}: ${item.error}`).join('; ')}`);
+    if (!result.applied && result.remove.length) console.log('Dry run only. Re-run with --apply to delete these snapshots.');
+    return;
+  }
+
+  if (command === 'protect') {
+    const [appId, version] = positional.slice(1);
+    if (!appId || !version) throw new Error('Usage: protect <app-id> <version> [--off]');
+    const { deploy } = await openStores(dir);
+    const result = await deploy.setProtected(appId, version, !flags.off);
+    console.log(`${result.protected ? 'Protected' : 'Unprotected'} ${appId} ${version}.`);
     return;
   }
 

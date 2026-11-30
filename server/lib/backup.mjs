@@ -329,7 +329,12 @@ export async function createFullBackup({
 
     await addFile('config.json');
     await addFile('apps.json', { required: true });
-    await addTree('apps', { skip: (relativePath) => relativePath.split('/').includes('staging') });
+    await addTree('apps', {
+      skip: (relativePath) => {
+        const segments = relativePath.split('/');
+        return segments.includes('staging') || segments.includes('trash') || segments.at(-1) === 'retention.json';
+      },
+    });
     await addFile('storage/index.json', { required: true });
     await addTree('storage/objects');
     await addTree('storage/uploads', { skip: (relativePath) => relativePath.endsWith('.tmp') });
@@ -373,7 +378,7 @@ export async function createFullBackup({
         counts,
         warnings: { missingDeployments, missingObjects },
         included: ['config.json', 'apps.json', 'apps/<id>/deployments', 'storage/index.json', 'storage/objects', 'storage/uploads'],
-        excluded: ['admin.token', 'backups', 'apps/<id>/staging'],
+        excluded: ['admin.token', 'backups', 'apps/<id>/staging', 'apps/<id>/trash', 'apps/<id>/retention.json'],
         indexSha256: files.find((file) => file.path === 'storage/index.json')?.sha256 || null,
         files,
       };
