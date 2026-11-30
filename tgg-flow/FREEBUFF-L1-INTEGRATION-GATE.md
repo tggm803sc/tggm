@@ -15,6 +15,14 @@ This document distinguishes the TGG FLOW adapter contract from a real FreeBuff i
 
 TGG FLOW no longer treats a local file under its own data directory as authoritative FreeBuff state. Without a configured and reachable provider, L1 is reported as unverifiable and joint-lock acquisition must fail closed.
 
+## Local L2 mutation serialization
+
+TGG FLOW serializes destructive local L2 operations (release, expired-lock recovery, and stale/corrupt-record cleanup) with a per-resource mutation guard at `locks/<resource>.mutation.guard`. The guard is created exclusively and held across the compare/re-read and mutation sequence. A competing mutation fails closed with `lock_mutation_in_progress`; it must retry rather than remove or replace the current lease.
+
+A process crash can leave a guard behind. This intentionally favors lock safety over automatic availability: inspect the guard owner/time and the corresponding lock record before removing a stale guard. Do not blindly delete guards while a TGG FLOW process may still be mutating that resource. The automated suite verifies that a held mutation guard prevents a valid-token release and leaves the lock intact.
+
+This local guard is a TGG FLOW L2 filesystem coordination mechanism. It is not the FreeBuff L1 provider and does not establish cross-device coordination by itself.
+
 ## Candidate provider contract — not yet confirmed against FreeBuff
 
 The existing adapter code expects a provider base URL with:
