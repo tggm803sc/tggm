@@ -5,6 +5,7 @@ import crypto from 'node:crypto';
 import { FlowStore, cleanId } from './workflow-store.mjs';
 import { decompose, createProjectFromObjective, getProjectStatus } from './project-planner.mjs';
 import { TggEcosystemCoordinator } from './adapters.mjs';
+import { TggCoordinationMutexClient } from './tgg-coordination-mutex.mjs';
 
 const ecosystem = new TggEcosystemCoordinator();
 
@@ -101,7 +102,9 @@ class FreeBuffMutexClient {
   }
 }
 
-const freeBuffMutex = new FreeBuffMutexClient();
+const l1Mutex = process.env.TGG_COORDINATION_URL
+  ? new TggCoordinationMutexClient()
+  : new FreeBuffMutexClient();
 
 async function writeEvidenceFile(file, value) {
   await fs.mkdir(path.dirname(file), { recursive: true });
@@ -755,7 +758,7 @@ async function handle(req, res) {
       const now = Date.now();
 
       // Step 0: acquire FreeBuff-owned L1; a status read alone is not a lock.
-      const l1Acquire = await freeBuffMutex.acquire({ resource, reason, ttlMs, agentId });
+      const l1Acquire = await l1Mutex.acquire({ resource, reason, ttlMs, agentId });
       if (!l1Acquire.ok) {
         return send(res, 409, {
           ok: false,
@@ -766,10 +769,10 @@ async function handle(req, res) {
           recommendation: 'connect_and_certify_the_real_freebuff_mutex_provider',
         });
       }
-      const l1Status = await freeBuffMutex.verify();
+      const l1Status = await l1Mutex.verify({ resource, owner: agentId });
       if (!l1Status.verified || l1Status.status !== 'held' ||
           l1Status.holder !== agentId || l1Status.fence_token !== l1Acquire.fence_token) {
-        await freeBuffMutex.release({ fence_token: l1Acquire.fence_token }).catch(() => {});
+        await l1Mutex.release({ resource, owner: agentId, fence_token: l1Acquire.fence_token }).catch(() => {});
         return send(res, 409, {
           ok: false,
           error: 'joint_lock_l1_unverifiable',
@@ -783,7 +786,7 @@ async function handle(req, res) {
       const existingLock = await store.getLock(resource);
       if (existingLock && existingLock.locked_by !== agentId && new Date(existingLock.expires_at).getTime() > now) {
         // L2 contention must release the L1 lease acquired above.
-        await freeBuffMutex.release({ fence_token: l1Acquire.fence_token }).catch(() => {});
+        await l1Mutex.release({ resource, owner: agentId, fence_token: l1Acquire.fence_token }).catch(() => {});
         return send(res, 409, {
           ok: false,
           error: 'joint_lock_contended_l2',
@@ -808,7 +811,7 @@ async function handle(req, res) {
 
       if (!lockResult.ok) {
         // L2 failed — release the exact L1 lease acquired above.
-        await freeBuffMutex.release({ fence_token: l1Acquire.fence_token }).catch(() => {});
+        await l1Mutex.release({ resource, owner: agentId, fence_token: l1Acquire.fence_token }).catch(() => {});
         return send(res, 409, {
           ok: false,
           error: lockResult.error,
@@ -841,7 +844,7 @@ async function handle(req, res) {
       } catch {
         // Evidence write failed — release L2 to avoid stranded state.
         await store.releaseLock(resource, agentId, lockResult.lock.fence_token).catch(() => {});
-        await freeBuffMutex.release({ fence_token: l1Acquire.fence_token }).catch(() => {});
+        await l1Mutex.release({ resource, owner: agentId, fence_token: l1Acquire.fence_token }).catch(() => {});
         return send(res, 500, {
           ok: false,
           error: 'evidence_write_failed',
@@ -899,7 +902,7 @@ async function handle(req, res) {
       // A bad L1 token must not partially release L2 and strand the L1 lease.
       const lock = await store.getLock(resource);
       const l2Held = !!lock && lock.locked_by === agentId;
-      const l1StatusBeforeRelease = await freeBuffMutex.verify();
+      const l1StatusBeforeRelease = await l1Mutex.verify({ resource, owner: agentId });
       if (!l1StatusBeforeRelease.verified) {
         return send(res, 409, {
           ok: false,
@@ -946,7 +949,7 @@ async function handle(req, res) {
           if (!input.l1_fence_token || input.l1_fence_token !== l1Status.fence_token) {
             l1Result = { status: 'release_denied', error: 'l1_fencing_token_required_or_mismatch' };
           } else {
-            const releaseResult = await freeBuffMutex.release({ fence_token: input.l1_fence_token });
+            const releaseResult = await l1Mutex.release({ resource, owner: agentId, fence_token: input.l1_fence_token });
             l1Result = releaseResult.ok ? { status: 'released', source: l1Status.source } : { status: 'release_failed', error: releaseResult.error };
           }
         }
@@ -1230,7 +1233,7 @@ async function handle(req, res) {
         }).catch(() => {});
         // Auto-execution must use the same real L1 -> L2 protocol as the
         // explicit joint-lock endpoint. Never label an L2-only lease as joint.
-        const jointL1Acquire = await freeBuffMutex.acquire({
+        const jointL1Acquire = await l1Mutex.acquire({
           resource,
           reason: 'auto-execution: ' + instruction,
           ttlMs: 3600000,
@@ -1247,11 +1250,11 @@ async function handle(req, res) {
             project_id: projectId,
           });
         }
-        const jointL1Status = await freeBuffMutex.verify();
+        const jointL1Status = await l1Mutex.verify({ resource, owner: 'tgg-flow-command-center' });
         if (!jointL1Status.verified || jointL1Status.status !== 'held' ||
             jointL1Status.holder !== 'tgg-flow-command-center' ||
             jointL1Status.fence_token !== jointL1Acquire.fence_token) {
-          await freeBuffMutex.release({ fence_token: jointL1Acquire.fence_token }).catch(() => {});
+          await l1Mutex.release({ resource, owner: 'tgg-flow-command-center', fence_token: jointL1Acquire.fence_token }).catch(() => {});
           return send(res, 409, {
             ok: false,
             error: 'joint_lock_failed',
@@ -1270,7 +1273,7 @@ async function handle(req, res) {
         });
 
         if (!jointLock.ok) {
-          await freeBuffMutex.release({ fence_token: jointL1Acquire.fence_token }).catch(() => {});
+          await l1Mutex.release({ resource, owner: 'tgg-flow-command-center', fence_token: jointL1Acquire.fence_token }).catch(() => {});
           // D1: Refusal occurs before planning and before creating an idempotency record.
           return send(res, 409, {
             ok: false,
@@ -1309,7 +1312,7 @@ async function handle(req, res) {
               project_id: projectId,
             });
           }
-          await freeBuffMutex.release({ fence_token: jointL1Acquire.fence_token }).catch(() => {});
+          await l1Mutex.release({ resource, owner: 'tgg-flow-command-center', fence_token: jointL1Acquire.fence_token }).catch(() => {});
           const existingExec = await store.listExecutions({ project_id: projectId, limit: 1 });
           return send(res, 200, {
             ok: true,
@@ -1392,7 +1395,7 @@ async function handle(req, res) {
         if (jointLock.ok) {
           const releasedL2 = await store.releaseLock(resource, 'tgg-flow-command-center', jointLock.lock.fence_token).catch(() => ({ ok: false }));
           if (releasedL2.ok) {
-            await freeBuffMutex.release({ fence_token: jointL1Acquire.fence_token }).catch(() => {});
+            await l1Mutex.release({ resource, owner: 'tgg-flow-command-center', fence_token: jointL1Acquire.fence_token }).catch(() => {});
           }
         }
 
