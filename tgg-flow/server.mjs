@@ -1182,6 +1182,39 @@ async function handle(req, res) {
         await store.grantPermission({
           agent_id: 'tgg-flow-command-center', resource, action: 'manage', effect: 'allow', project_id: projectId,
         }).catch(() => {});
+        // Auto-execution must use the same real L1 -> L2 protocol as the
+        // explicit joint-lock endpoint. Never label an L2-only lease as joint.
+        const jointL1Acquire = await freeBuffMutex.acquire({
+          resource,
+          reason: 'auto-execution: ' + instruction,
+          ttlMs: 3600000,
+          agentId: 'tgg-flow-command-center',
+        });
+        if (!jointL1Acquire.ok) {
+          return send(res, 409, {
+            ok: false,
+            error: 'joint_lock_failed',
+            reason: 'joint_lock_l1_unavailable',
+            provider_error: jointL1Acquire.error,
+            resource,
+            instruction,
+            project_id: projectId,
+          });
+        }
+        const jointL1Status = await freeBuffMutex.verify();
+        if (!jointL1Status.verified || jointL1Status.status !== 'held' ||
+            jointL1Status.holder !== 'tgg-flow-command-center' ||
+            jointL1Status.fence_token !== jointL1Acquire.fence_token) {
+          await freeBuffMutex.release({ fence_token: jointL1Acquire.fence_token }).catch(() => {});
+          return send(res, 409, {
+            ok: false,
+            error: 'joint_lock_failed',
+            reason: 'joint_lock_l1_unverifiable',
+            resource,
+            instruction,
+            project_id: projectId,
+          });
+        }
         const jointLock = await store.acquireLock({
           resource,
           agent_id: 'tgg-flow-command-center',
@@ -1191,6 +1224,7 @@ async function handle(req, res) {
         });
 
         if (!jointLock.ok) {
+          await freeBuffMutex.release({ fence_token: jointL1Acquire.fence_token }).catch(() => {});
           // D1: Refusal occurs before planning and before creating an idempotency record.
           return send(res, 409, {
             ok: false,
@@ -1217,6 +1251,7 @@ async function handle(req, res) {
         });
         if (!idem.created) {
           await store.releaseLock(resource, 'tgg-flow-command-center', jointLock.lock.fence_token);
+          await freeBuffMutex.release({ fence_token: jointL1Acquire.fence_token }).catch(() => {});
           const existingExec = await store.listExecutions({ project_id: projectId, limit: 1 });
           return send(res, 200, {
             ok: true,
@@ -1297,7 +1332,10 @@ async function handle(req, res) {
 
         // Release joint lock after dispatch (agents hold their own leases during execution).
         if (jointLock.ok) {
-          await store.releaseLock(resource, 'tgg-flow-command-center').catch(() => {});
+          const releasedL2 = await store.releaseLock(resource, 'tgg-flow-command-center', jointLock.lock.fence_token).catch(() => ({ ok: false }));
+          if (releasedL2.ok) {
+            await freeBuffMutex.release({ fence_token: jointL1Acquire.fence_token }).catch(() => {});
+          }
         }
 
         // Step 7: Wait for tasks to complete (or timeout).
