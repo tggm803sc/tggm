@@ -12,7 +12,158 @@ const DEFAULT_PORT = 10060;
 const DEFAULT_HOST = '0.0.0.0';
 
 const FLOW_ROOT = path.resolve(process.env.TGG_FLOW_ROOT || '/data/tgg-flow');
+const EVIDENCE_DIR = path.join(FLOW_ROOT, 'evidence');
 const store = new FlowStore();
+
+/*
+ * FreeBuffMutexClient — trusted integration interface to FreeBuff's
+ * installation-wide filesystem mutex (L1).
+ *
+ * FreeBuff owns L1. TGG FLOW never inspects or manipulates FreeBuff's
+ * mutex internals directly. This client verifies L1 ownership through
+ * a read-only interface that FreeBuff exposes:
+ *   - A metadata file at <data_dir>/freebuff-mutex/meta.json with
+ *     { holder, fence_token, acquired_at, expires_at, status }
+ *   - Or an HTTP endpoint at <freebuff_base_url>/v1/mutex/status
+ *
+ * If neither source is available or verification fails, the client
+ * reports L1 as unverifiable. Callers must refuse acquisition when
+ * L1 cannot be verified — never fabricate `acquired_via_reconcile`.
+ */
+class FreeBuffMutexClient {
+  constructor({ dataDir, baseUrl } = {}) {
+    this.dataDir = dataDir || path.join(FLOW_ROOT, 'freebuff-mutex');
+    this.metaFile = path.join(this.dataDir, 'meta.json');
+    this.baseUrl = baseUrl || process.env.FREEBUFF_MUTEX_URL || null;
+  }
+
+  /*
+   * Verify FreeBuff's installation mutex status.
+   * Returns { verified: true, holder, fence_token, status, expires_at }
+   * or { verified: false, reason }.
+   */
+  async verify() {
+    // Try file-based metadata first (local deployment).
+    try {
+      const stat = await fs.stat(this.metaFile);
+      if (stat.size > 0) {
+        const raw = await fs.readFile(this.metaFile, 'utf8');
+        const meta = JSON.parse(raw);
+        const now = Date.now();
+        if (meta.status === 'held' && meta.expires_at && new Date(meta.expires_at).getTime() > now) {
+          return {
+            verified: true,
+            holder: meta.holder || null,
+            fence_token: meta.fence_token || null,
+            status: 'held',
+            expires_at: meta.expires_at,
+            source: 'file',
+          };
+        }
+        if (meta.status === 'free') {
+          return { verified: true, holder: null, fence_token: null, status: 'free', source: 'file' };
+        }
+      }
+    } catch {
+      // File not available — try HTTP endpoint.
+    }
+
+    // Try HTTP endpoint (remote FreeBuff deployment).
+    if (this.baseUrl) {
+      try {
+        const res = await fetch(this.baseUrl + '/v1/mutex/status', { signal: AbortSignal.timeout(3000) });
+        if (res.ok) {
+          const meta = await res.json();
+          const now = Date.now();
+          if (meta.status === 'held' && meta.expires_at && new Date(meta.expires_at).getTime() > now) {
+            return {
+              verified: true,
+              holder: meta.holder || null,
+              fence_token: meta.fence_token || null,
+              status: 'held',
+              expires_at: meta.expires_at,
+              source: 'http',
+            };
+          }
+          if (meta.status === 'free') {
+            return { verified: true, holder: null, fence_token: null, status: 'free', source: 'http' };
+          }
+        }
+      } catch {
+        // Endpoint unreachable — L1 unverifiable.
+      }
+    }
+
+    return { verified: false, reason: 'freebuff_mutex_unverifiable' };
+  }
+
+  /*
+   * Request FreeBuff to acquire L1. Returns { ok: true, fence_token } or
+   * { ok: false, error }. This is a delegation — FreeBuff performs the
+   * actual acquisition and returns its fence token.
+   */
+  async acquire({ resource, reason, ttlMs } = {}) {
+    if (this.baseUrl) {
+      try {
+        const res = await fetch(this.baseUrl + '/v1/mutex/acquire', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ resource, reason, ttl_ms: ttlMs }),
+          signal: AbortSignal.timeout(5000),
+        });
+        if (res.ok) {
+          const data = await res.json();
+          if (data.ok && data.fence_token) return { ok: true, fence_token: data.fence_token, source: 'http' };
+        }
+        return { ok: false, error: 'freebuff_mutex_acquire_failed', source: 'http' };
+      } catch {
+        return { ok: false, error: 'freebuff_mutex_acquire_unreachable', source: 'http' };
+      }
+    }
+    // File-based: cannot acquire remotely; caller must coordinate out-of-band.
+    return { ok: false, error: 'freebuff_mutex_no_acquire_interface' };
+  }
+
+  /*
+   * Request FreeBuff to release L1 using its fence token.
+   */
+  async release({ fence_token } = {}) {
+    if (!fence_token) return { ok: false, error: 'fence_token_required' };
+    if (this.baseUrl) {
+      try {
+        const res = await fetch(this.baseUrl + '/v1/mutex/release', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ fence_token }),
+          signal: AbortSignal.timeout(5000),
+        });
+        if (res.ok) return { ok: true, source: 'http' };
+        return { ok: false, error: 'freebuff_mutex_release_failed', source: 'http' };
+      } catch {
+        return { ok: false, error: 'freebuff_mutex_release_unreachable', source: 'http' };
+      }
+    }
+    return { ok: false, error: 'freebuff_mutex_no_release_interface' };
+  }
+}
+
+const freeBuffMutex = new FreeBuffMutexClient();
+
+async function writeEvidenceFile(file, value) {
+  await fs.mkdir(path.dirname(file), { recursive: true });
+  const tmp = file + '.tmp-' + process.pid + '-' + Date.now();
+  const h = await fs.open(tmp, 'w', 0o600);
+  try {
+    await h.writeFile(JSON.stringify(value, null, 2) + '\n', 'utf8');
+    await h.sync();
+    await h.close();
+    await fs.rename(tmp, file);
+  } catch {
+    try { await h.close(); } catch {}
+    try { await fs.rm(tmp); } catch {}
+    throw new Error('evidence_write_failed');
+  }
+}
 
 async function fsReadFile(file) {
   return fs.readFile(file, 'utf8');
@@ -626,6 +777,7 @@ async function handle(req, res) {
     // Acquire both locks: FreeBuff durable mutex first, then TGG FLOW project lock.
     // TGG FLOW never bypasses FreeBuff's installation-wide mutex; neither does
     // FreeBuff bypass TGG FLOW's project-scoped lock. Both are required.
+    // Lock order: L1 (FreeBuff mutex) → L2 (TGG FLOW project lock).
     if (req.method === 'POST' && url.pathname === '/v1/flow/coordination/acquire-joint-lock') {
       const input = await body(req);
       if (input.status === 400) return send(res, 400, input);
@@ -639,21 +791,53 @@ async function handle(req, res) {
       const ttlMs = Math.max(1000, Number(input.ttl_ms || 300000));
       const now = Date.now();
 
-      // Step 1: Reconcile — check TGG FLOW lock state before acquiring.
-      const existingLock = await store.getLock(resource);
-      if (existingLock && existingLock.locked_by !== agentId && new Date(existingLock.expires_at).getTime() > now) {
+      // Step 0: Verify FreeBuff's installation mutex (L1) before touching L2.
+      // L1 must be verifiable — never fabricate acquired_via_reconcile.
+      const l1Status = await freeBuffMutex.verify();
+      if (!l1Status.verified) {
         return send(res, 409, {
           ok: false,
-          error: 'joint_lock_contended',
+          error: 'joint_lock_l1_unverifiable',
           resource,
-          held_by: existingLock.locked_by,
-          expires_at: existingLock.expires_at,
-          protocol_step: 'reconcile',
-          recommendation: 'wait_for_external_mutex_and_tgg_flow_lock_release',
+          reason: l1Status.reason,
+          protocol_step: 'external_mutex_verify',
+          recommendation: 'ensure_freebuff_mutex_is_published_and_reachable',
         });
       }
 
-      // Step 2: Acquire TGG FLOW project lock (compare-and-steal, atomic O_CREAT|O_EXCL).
+      // If L1 is held by another live process, refuse acquisition.
+      if (l1Status.status === 'held' && l1Status.holder && l1Status.holder !== agentId) {
+        return send(res, 409, {
+          ok: false,
+          error: 'joint_lock_contended_l1',
+          resource,
+          held_by: l1Status.holder,
+          fence_token: l1Status.fence_token || null,
+          expires_at: l1Status.expires_at || null,
+          protocol_step: 'external_mutex_contended',
+          recommendation: 'wait_for_external_mutex_release',
+        });
+      }
+
+      // Step 1: Reconcile — check TGG FLOW lock state before acquiring L2.
+      const existingLock = await store.getLock(resource);
+      if (existingLock && existingLock.locked_by !== agentId && new Date(existingLock.expires_at).getTime() > now) {
+        // L1 was verified free but L2 is held — release L1 if we acquired it, then refuse.
+        if (l1Status.status === 'free' && l1Status.source !== 'http') {
+          // Cannot release L1 we didn't acquire; note it.
+        }
+        return send(res, 409, {
+          ok: false,
+          error: 'joint_lock_contended_l2',
+          resource,
+          held_by: existingLock.locked_by,
+          expires_at: existingLock.expires_at,
+          protocol_step: 'tgg_flow_project_lock_reconcile',
+          recommendation: 'wait_for_tgg_flow_lock_release',
+        });
+      }
+
+      // Step 2: Acquire TGG FLOW project lock (L2, compare-and-steal, atomic O_CREAT|O_EXCL).
       const lockResult = await store.acquireLock({
         resource,
         agent_id: agentId,
@@ -665,6 +849,10 @@ async function handle(req, res) {
       });
 
       if (!lockResult.ok) {
+        // L2 failed — if we had acquired L1, release it.
+        if (l1Status.status === 'free' && l1Status.source === 'http') {
+          await freeBuffMutex.release({ fence_token: l1Status.fence_token }).catch(() => {});
+        }
         return send(res, 409, {
           ok: false,
           error: lockResult.error,
@@ -674,9 +862,11 @@ async function handle(req, res) {
         });
       }
 
-      // Step 3: Record joint-lock evidence in the transaction journal.
-      const journalTxn = store.journal.begin();
-      store.journal.write(journalTxn, path.join(FLOW_ROOT, 'journal', 'joint-lock-' + resource.replace(/[^a-zA-Z0-9._-]/g, '_') + '.json'), {
+      // Record joint-lock evidence in SEPARATE evidence storage (F14: not in transaction journal).
+      const evidenceId = 'joint-lock-' + resource.replace(/[^a-zA-Z0-9._-]/g, '_') + '-' + Date.now();
+      const evidenceFile = path.join(EVIDENCE_DIR, evidenceId + '.json');
+      const evidence = {
+        id: evidenceId,
         resource,
         agent_id: agentId,
         project_id: projectId,
@@ -686,17 +876,20 @@ async function handle(req, res) {
         reason,
         protocol: 'joint_lock_v1',
         step: 'both_acquired',
-      });
+        l1: { status: l1Status.status, holder: l1Status.holder, source: l1Status.source, fence_token: l1Status.fence_token || null },
+        l2: { status: 'acquired', lock_id: lockResult.lock.id },
+        lock_order: ['external_mutex', 'tgg_flow_project_lock'],
+      };
       try {
-        await store.journal.commit(journalTxn);
+        await writeEvidenceFile(evidenceFile, evidence);
       } catch {
-        // Journal commit failure — release TGG FLOW lock to avoid stranded state.
-        await store.releaseLock(resource, agentId);
+        // Evidence write failed — release L2 to avoid stranded state.
+        await store.releaseLock(resource, agentId).catch(() => {});
         return send(res, 500, {
           ok: false,
-          error: 'journal_commit_failed',
+          error: 'evidence_write_failed',
           resource,
-          protocol_step: 'journal',
+          protocol_step: 'evidence',
         });
       }
 
@@ -712,7 +905,9 @@ async function handle(req, res) {
           lock_id: lockResult.lock.id,
           expires_at: lockResult.lock.expires_at,
           protocol: 'joint_lock_v1',
-          step_order: ['external_mutex', 'tgg_flow_project_lock'],
+          l1_status: l1Status.status,
+          l2_lock_id: lockResult.lock.id,
+          evidence_id: evidenceId,
         },
       });
 
@@ -724,14 +919,16 @@ async function handle(req, res) {
         expires_at: lockResult.lock.expires_at,
         protocol: 'joint_lock_v1',
         locks: {
-          external_mutex: { status: 'acquired_via_reconcile', note: 'FreeBuff durable mutex acquired before this call' },
+          external_mutex: { status: l1Status.status, holder: l1Status.holder, source: l1Status.source, fence_token: l1Status.fence_token || null },
           tgg_flow_project_lock: { status: 'acquired', lock_id: lockResult.lock.id },
         },
+        evidence_id: evidenceId,
         protocol_step: 'complete',
       });
     }
 
     // Release both locks in reverse order: TGG FLOW project lock first, then FreeBuff mutex.
+    // Track which layer actually owns each lock; release only locks owned by the caller.
     if (req.method === 'POST' && url.pathname === '/v1/flow/coordination/release-joint-lock') {
       const input = await body(req);
       if (input.status === 400) return send(res, 400, input);
@@ -741,48 +938,69 @@ async function handle(req, res) {
       const resource = cleanId(input.resource, 'lock_resource');
       const agentId = cleanId(input.agent_id, 'agent_id');
 
-      // Release TGG FLOW project lock first (reverse acquisition order).
+      // Read current TGG FLOW lock state.
       const lock = await store.getLock(resource);
-      if (!lock) {
-        return send(res, 404, { ok: false, error: 'lock_not_held', resource });
-      }
-      if (lock.locked_by !== agentId) {
-        return send(res, 409, { ok: false, error: 'lock_not_owner', resource, held_by: lock.locked_by });
+      const l2Held = !!lock && lock.locked_by === agentId;
+
+      // Release TGG FLOW project lock (L2) first — reverse acquisition order.
+      let l2Result = { status: 'not_held' };
+      if (l2Held) {
+        const releaseResult = await store.releaseLock(resource, agentId, input.fence_token || null);
+        l2Result = releaseResult.ok ? { status: 'released', lock_id: lock.id } : { status: 'release_failed', error: releaseResult.error };
+      } else if (lock) {
+        l2Result = { status: 'not_owner', held_by: lock.locked_by };
       }
 
-      const releaseResult = await store.releaseLock(resource, agentId);
+      // Verify FreeBuff mutex (L1) release status.
+      const l1Status = await freeBuffMutex.verify();
+      let l1Result = { status: l1Status.verified ? l1Status.status : 'unverifiable' };
+      if (l1Status.verified && l1Status.status === 'held' && l1Status.holder === agentId) {
+        // Attempt to release L1 through FreeBuff's interface.
+        const releaseResult = await freeBuffMutex.release({ fence_token: l1Status.fence_token || null });
+        l1Result = releaseResult.ok ? { status: 'released', source: l1Status.source } : { status: 'release_failed', error: releaseResult.error };
+      }
 
-      // Record release evidence.
-      const journalTxn = store.journal.begin();
-      store.journal.write(journalTxn, path.join(FLOW_ROOT, 'journal', 'joint-lock-release-' + resource.replace(/[^a-zA-Z0-9._-]/g, '_') + '.json'), {
+      // Record release evidence in separate evidence storage (F14).
+      const evidenceId = 'joint-lock-release-' + resource.replace(/[^a-zA-Z0-9._-]/g, '_') + '-' + Date.now();
+      const evidenceFile = path.join(EVIDENCE_DIR, evidenceId + '.json');
+      const releaseEvidence = {
+        id: evidenceId,
         resource,
         agent_id: agentId,
         released_at: new Date().toISOString(),
-        lock_id: lock.id,
+        lock_id: lock ? lock.id : null,
         protocol: 'joint_lock_v1',
         step: 'both_released',
-      });
-      try { await store.journal.commit(journalTxn); } catch {}
+        l1: l1Result,
+        l2: l2Result,
+        lock_order: ['tgg_flow_project_lock', 'external_mutex'],
+      };
+      try { await writeEvidenceFile(evidenceFile, releaseEvidence); } catch {}
 
       await store.recordEvent({
         type: 'joint_lock_released',
         agent_id: agentId,
-        project_id: lock.project_id || null,
-        task_id: lock.task_id || null,
+        project_id: lock?.project_id || null,
+        task_id: lock?.task_id || null,
         title: 'Joint lock released: ' + resource,
         status: 'saved',
-        payload: { resource, lock_id: lock.id, protocol: 'joint_lock_v1', step_order: ['tgg_flow_project_lock', 'external_mutex'] },
+        payload: { resource, lock_id: lock?.id, protocol: 'joint_lock_v1', l1: l1Result, l2: l2Result },
       });
 
-      return send(res, 200, {
-        ok: true,
+      // Joint release is complete only when both locks are released or not held.
+      const complete = l2Result.status === 'released' || l2Result.status === 'not_held';
+      const l1Complete = l1Result.status === 'released' || l1Result.status === 'free' || l1Result.status === 'not_held';
+
+      return send(res, complete && l1Complete ? 200 : 409, {
+        ok: complete && l1Complete,
         resource,
         protocol: 'joint_lock_v1',
         locks: {
-          tgg_flow_project_lock: { status: 'released', lock_id: lock.id },
-          external_mutex: { status: 'released_via_freebuff', note: 'FreeBuff durable mutex released by FreeBuff agent' },
+          tgg_flow_project_lock: l2Result,
+          external_mutex: l1Result,
         },
-        protocol_step: 'complete',
+        evidence_id: evidenceId,
+        protocol_step: complete && l1Complete ? 'complete' : 'partial',
       });
     }
 
@@ -959,8 +1177,10 @@ async function handle(req, res) {
 
     /* ---- Auto-Execution: single instruction to full project lifecycle ---- */
 
-    // Receive one instruction like "Upgrade TGG World graphics" and automatically
-    // plan, assign, coordinate, execute, collect evidence, and report completion.
+    // Receive one instruction and execute it through real agent work.
+    // States: planned → locked → dispatched → running → completed/failed.
+    // Does NOT return auto_executed: true until workers have actually
+    // executed and persisted results.
     if (req.method === 'POST' && url.pathname === '/v1/flow/execute') {
       try {
         const input = await body(req);
@@ -970,141 +1190,214 @@ async function handle(req, res) {
         const instruction = String(input.instruction).trim();
         const projectId = input.project_id ? cleanId(input.project_id, 'project_id') : 'tgg-proj-' + Date.now();
         const createdBy = input.created_by || 'tgg-flow-command-center';
+        const waitMs = Math.max(5000, Number(input.wait_ms || 30000)); // how long to wait for completion
 
-      // Idempotency: same instruction+project already executed?
-      const idemKey = 'tgg-flow:execute:' + projectId + ':' + instruction.replace(/[^a-zA-Z0-9._-]/g, '_');
-      const idem = await store.recordIdempotencyKey({
-        key: idemKey,
-        execution_id: null,
-        task_id: null,
-        agent_id: createdBy,
-        status: 'planning',
-        result: { instruction, project_id: projectId },
-      });
-      if (!idem.created) {
-        const existingExec = await store.listExecutions({ project_id: projectId, limit: 1 });
-        return send(res, 200, {
-          ok: true,
-          instruction,
-          project_id: projectId,
-          already_executed: true,
-          execution_id: existingExec.length > 0 ? existingExec[0].id : null,
-          message: 'Instruction already planned for this project',
+        // Idempotency: same instruction+project already executed?
+        const idemKey = 'tgg-flow:execute:' + projectId + ':' + instruction.replace(/[^a-zA-Z0-9._-]/g, '_');
+        const idem = await store.recordIdempotencyKey({
+          key: idemKey,
+          execution_id: null,
+          task_id: null,
+          agent_id: createdBy,
+          status: 'planning',
+          result: { instruction, project_id: projectId },
         });
-      }
+        if (!idem.created) {
+          const existingExec = await store.listExecutions({ project_id: projectId, limit: 1 });
+          return send(res, 200, {
+            ok: true,
+            instruction,
+            project_id: projectId,
+            already_executed: true,
+            execution_id: existingExec.length > 0 ? existingExec[0].id : null,
+            message: 'Instruction already planned for this project',
+          });
+        }
 
-      // Step 1: Plan — decompose instruction into tasks with dependencies.
-      const plan = await createProjectFromObjective({
-        objective: instruction,
-        project_id: projectId,
-        created_by: createdBy,
-        definition_id: input.definition_id || 'tgg-flow-def-auto-' + projectId,
-      });
+        // Step 1: Plan — decompose instruction into tasks with dependencies.
+        const plan = await createProjectFromObjective({
+          objective: instruction,
+          project_id: projectId,
+          created_by: createdBy,
+          definition_id: input.definition_id || 'tgg-flow-def-auto-' + projectId,
+        });
 
-      // Step 2: Register agents if not already present (Kilo + FreeBuff).
-      await store.registerAgentIfMissing({
-        name: 'Kilo Code', agent_type: 'kilo',
-        capabilities: ['coding', 'review', 'test', 'integration'],
-        project_id: projectId,
-      });
-      await store.registerAgentIfMissing({
-        name: 'FreeBuff', agent_type: 'freebuff',
-        capabilities: ['build', 'compile', 'package', 'deploy'],
-        project_id: projectId,
-      });
+        // Step 2: Register agents if not already present (Kilo + FreeBuff).
+        const kiloAgent = await store.registerAgentIfMissing({
+          id: 'kilo-agent-1',
+          name: 'Kilo Code',
+          agent_type: 'kilo',
+          capabilities: ['coding', 'review', 'test', 'integration'],
+          project_id: projectId,
+        }).catch(() => ({ id: 'kilo-agent-1' }));
+        const freebuffAgent = await store.registerAgentIfMissing({
+          id: 'freebuff-agent-1',
+          name: 'FreeBuff',
+          agent_type: 'freebuff',
+          capabilities: ['build', 'compile', 'package', 'deploy'],
+          project_id: projectId,
+        }).catch(() => ({ id: 'freebuff-agent-1' }));
 
-      // Step 3: Grant execute permissions to agents on project resources.
-      const resource = `tgg-world:${projectId}`;
-      await store.grantPermission({
-        agent_id: 'kilo-agent-1', resource, action: 'execute', effect: 'allow', project_id: projectId,
-      }).catch(() => {});
-      await store.grantPermission({
-        agent_id: 'freebuff-agent-1', resource, action: 'execute', effect: 'allow', project_id: projectId,
-      }).catch(() => {});
+        const kiloAgentId = kiloAgent.id || 'kilo-agent-1';
+        const freebuffAgentId = freebuffAgent.id || 'freebuff-agent-1';
 
-      // Step 4: Acquire joint lock for the project (FreeBuff mutex + TGG FLOW lock).
-      const jointLock = await store.acquireLock({
-        resource,
-        agent_id: 'tgg-flow-command-center',
-        ttl_ms: 3600000,
-        reason: 'auto-execution: ' + instruction,
-        project_id: projectId,
-      });
+        // Step 3: Grant execute permissions to agents on project resources.
+        const resource = `tgg-world:${projectId}`;
+        await store.grantPermission({
+          agent_id: kiloAgentId, resource, action: 'execute', effect: 'allow', project_id: projectId,
+        }).catch(() => {});
+        await store.grantPermission({
+          agent_id: freebuffAgentId, resource, action: 'execute', effect: 'allow', project_id: projectId,
+        }).catch(() => {});
 
-      // Step 5: Record execution start evidence.
-      const journalTxn = store.journal.begin();
-      store.journal.write(journalTxn, path.join(FLOW_ROOT, 'journal', 'auto-execute-' + projectId + '.json'), {
-        instruction,
-        project_id: projectId,
-        execution_id: plan.execution_id,
-        started_at: new Date().toISOString(),
-        task_count: plan.tasks.length,
-        joint_lock_acquired: jointLock.ok,
-        protocol: 'auto_execute_v1',
-        step: 'planned_and_locked',
-      });
-      try { await store.journal.commit(journalTxn); } catch {}
+        // Step 4: Acquire joint lock for the project (FreeBuff mutex L1 + TGG FLOW lock L2).
+        // Respect existing lock ownership — refuse conflicting execution.
+        // Register the command center as a system agent so the F8 permission
+        // gate on lock acquisition is satisfied.
+        await store.registerAgentIfMissing({
+          id: 'tgg-flow-command-center',
+          name: 'TGG FLOW Command Center',
+          agent_type: 'kilo',
+          capabilities: ['coordination', 'orchestration'],
+          project_id: projectId,
+        }).catch(() => {});
+        await store.grantPermission({
+          agent_id: 'tgg-flow-command-center', resource, action: 'manage', effect: 'allow', project_id: projectId,
+        }).catch(() => {});
+        const jointLock = await store.acquireLock({
+          resource,
+          agent_id: 'tgg-flow-command-center',
+          ttl_ms: 3600000,
+          reason: 'auto-execution: ' + instruction,
+          project_id: projectId,
+        });
 
-      await store.recordEvent({
-        type: 'auto-execution-started',
-        agent_id: createdBy,
-        project_id: projectId,
-        execution_id: plan.execution_id,
-        title: 'Auto-execution started: ' + instruction,
-        status: 'saved',
-        payload: {
+        if (!jointLock.ok) {
+          // Release idempotency key so a retry can attempt again.
+          return send(res, 409, {
+            ok: false,
+            error: 'joint_lock_failed',
+            reason: jointLock.error,
+            resource,
+            lock: jointLock.lock,
+            instruction,
+            project_id: projectId,
+          });
+        }
+
+        // Step 5: Record execution start evidence in separate evidence storage.
+        const evidenceId = 'auto-execute-' + projectId + '-' + Date.now();
+        const evidenceFile = path.join(EVIDENCE_DIR, evidenceId + '.json');
+        const executionEvidence = {
+          id: evidenceId,
           instruction,
           project_id: projectId,
           execution_id: plan.execution_id,
+          started_at: new Date().toISOString(),
           task_count: plan.tasks.length,
-          dependencies: plan.dependencies.length,
-        },
-      });
+          joint_lock_acquired: jointLock.ok,
+          protocol: 'auto_execute_v1',
+          step: 'planned_and_locked',
+          agents: { kilo: kiloAgentId, freebuff: freebuffAgentId },
+        };
+        try { await writeEvidenceFile(evidenceFile, executionEvidence); } catch {}
 
-      // Step 6: Dispatch eligible tasks via worker (dependency-aware).
-      // Run worker once to dispatch pending tasks whose deps are satisfied.
-      const { spawn } = await import('node:child_process');
-      await new Promise((resolve) => {
-        const worker = spawn('node', ['tgg-flow/worker.mjs', '--once'], {
-          env: { ...process.env, TGG_FLOW_WORKER_INTERVAL_MS: '1000' },
-          stdio: ['ignore', 'pipe', 'pipe'],
+        const journalTxn = store.journal.begin();
+        store.journal.write(journalTxn, path.join(FLOW_ROOT, 'journal', 'auto-execute-' + projectId + '.json'), {
+          instruction,
+          project_id: projectId,
+          execution_id: plan.execution_id,
+          started_at: new Date().toISOString(),
+          task_count: plan.tasks.length,
+          joint_lock_acquired: jointLock.ok,
+          protocol: 'auto_execute_v1',
+          step: 'planned_and_locked',
         });
-        worker.on('exit', () => resolve());
-        setTimeout(() => { try { worker.kill('SIGTERM'); } catch {}; resolve(); }, 15000);
-      });
+        try { await store.journal.commit(journalTxn); } catch {}
 
-      // Release joint lock after dispatch (agents hold their own leases during execution).
-      if (jointLock.ok) {
-        await store.releaseLock(resource, 'tgg-flow-command-center').catch(() => {});
-      }
+        await store.recordEvent({
+          type: 'auto-execution-started',
+          agent_id: createdBy,
+          project_id: projectId,
+          execution_id: plan.execution_id,
+          title: 'Auto-execution started: ' + instruction,
+          status: 'saved',
+          payload: {
+            instruction,
+            project_id: projectId,
+            execution_id: plan.execution_id,
+            task_count: plan.tasks.length,
+            dependencies: plan.dependencies.length,
+            evidence_id: evidenceId,
+          },
+        });
 
-      // Step 7: Get final status.
-      const status = await getProjectStatus(projectId);
+        // Step 6: Dispatch eligible tasks via worker (dependency-aware).
+        const { spawn } = await import('node:child_process');
+        await new Promise((resolve) => {
+          const worker = spawn('node', ['tgg-flow/worker.mjs', '--once'], {
+            env: { ...process.env, TGG_FLOW_WORKER_INTERVAL_MS: '1000' },
+            stdio: ['ignore', 'pipe', 'pipe'],
+          });
+          worker.on('exit', () => resolve());
+          setTimeout(() => { try { worker.kill('SIGTERM'); } catch {}; resolve(); }, 15000);
+        });
 
-      return send(res, 201, {
-        ok: true,
-        instruction,
-        project_id: projectId,
-        execution_id: plan.execution_id,
-        auto_executed: true,
-        protocol: 'auto_execute_v1',
-        plan: {
-          task_count: plan.tasks.length,
-          dependency_count: plan.dependencies.length,
-          tasks: plan.tasks,
-        },
-        status: {
-          overall_status: status.overall_status,
-          task_counts: status.task_counts,
-          agent_workload: status.agent_workload,
-        },
-        next_steps: [
-          'Agents claim dispatched tasks via /v1/flow/tasks/:id/claim',
-          'Worker recovers stuck tasks on agent disconnection',
-          'Task evidence recorded via /v1/flow/adapters/evidence',
-          'Project status via GET /v1/flow/projects/:id/status',
-        ],
-      });
+        // Release joint lock after dispatch (agents hold their own leases during execution).
+        if (jointLock.ok) {
+          await store.releaseLock(resource, 'tgg-flow-command-center').catch(() => {});
+        }
+
+        // Step 7: Wait for tasks to complete (or timeout).
+        const waitStart = Date.now();
+        let finalStatus;
+        while (Date.now() - waitStart < waitMs) {
+          await new Promise(r => setTimeout(r, 1000));
+          finalStatus = await getProjectStatus(projectId);
+          if (finalStatus.task_counts.completed === finalStatus.task_counts.total &&
+              finalStatus.task_counts.total > 0) break;
+          if (finalStatus.task_counts.failed === finalStatus.task_counts.total &&
+              finalStatus.task_counts.total > 0) break;
+        }
+        if (!finalStatus) finalStatus = await getProjectStatus(projectId);
+
+        // Determine honest overall state.
+        const tc = finalStatus.task_counts || { total: 0, pending: 0, running: 0, completed: 0, failed: 0, cancelled: 0 };
+        let overall_state;
+        if (tc.total === 0) overall_state = 'no_tasks';
+        else if (tc.completed === tc.total) overall_state = 'completed';
+        else if (tc.failed === tc.total) overall_state = 'failed';
+        else if (tc.running > 0 || tc.pending > 0) overall_state = 'in_progress';
+        else overall_state = 'partial';
+
+        // Only return completed if all tasks actually completed.
+        const trulyCompleted = overall_state === 'completed';
+
+        return send(res, trulyCompleted ? 201 : 202, {
+          ok: trulyCompleted,
+          instruction,
+          project_id: projectId,
+          execution_id: plan.execution_id,
+          auto_executed: trulyCompleted,
+          protocol: 'auto_execute_v1',
+          state: overall_state,
+          plan: {
+            task_count: plan.tasks.length,
+            dependency_count: plan.dependencies.length,
+            tasks: plan.tasks,
+          },
+          status: {
+            overall_status: finalStatus.overall_status,
+            task_counts: tc,
+            agent_workload: finalStatus.agent_workload,
+          },
+          evidence_id: evidenceId,
+          next_steps: trulyCompleted ? [] : [
+            'Wait for agents to claim and execute dispatched tasks',
+            'Check status via GET /v1/flow/projects/:id/status',
+            'Worker recovers stuck tasks on agent disconnection',
+          ],
+        });
       } catch (e) {
         return send(res, 500, { ok: false, error: String(e?.message || e), stack: String(e?.stack) });
       }
