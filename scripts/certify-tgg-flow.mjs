@@ -83,7 +83,9 @@ async function main() {
 
   const flowDir = opts.flowDir ? path.resolve(opts.flowDir) : (process.env.TGG_FLOW_DIR ? path.resolve(process.env.TGG_FLOW_DIR) : null);
   const kiloDir = opts.kiloDir ? path.resolve(opts.kiloDir) : null;
-  const commit = await commitOf(kiloDir || flowDir, opts.commit);
+  // An explicit --commit wins: the tree under test is often extracted inside
+  // this repository, so `git -C <tree>` would report the auditor's HEAD instead.
+  const commit = opts.commit || await commitOf(kiloDir || flowDir);
 
   const stages = [];
   const lines = [];
