@@ -43,7 +43,7 @@
     "tgg:flow": "node tgg-flow/server.mjs",
     "tgg:flow:worker": "node tgg-flow/worker.mjs",
     "tgg:flow:worker:once": "node tgg-flow/worker.mjs --once",
-    "check:tgg-flow": "node --check tgg-flow/workflow-store.mjs && node --check tgg-flow/server.mjs && node --check tgg-flow/tgg-coordination-mutex.mjs && node --check tgg-flow/worker.mjs && npm run check:tgg-coordination",
+    "check:tgg-flow": "node --check tgg-flow/workflow-store.mjs && node --check tgg-flow/server.mjs && node --check tgg-flow/tgg-coordination-mutex.mjs && node --check tgg-flow/worker.mjs && node --check tgg-flow/compose-smoke.mjs && npm run check:tgg-coordination",
     "check:tgg-flow-openapi": "node scripts/validate-tgg-flow-openapi.mjs",
     "tgg:coordination": "node tgg-coordination/server.mjs",
     "check:tgg-coordination": "node --check tgg-coordination/lease-store.mjs && node --check tgg-coordination/server.mjs && node --check tgg-coordination/client.mjs && node scripts/test-tgg-coordination-provider.mjs && node scripts/test-tgg-flow-coordination-e2e.mjs && node scripts/test-tgg-coordination-postgres-schema.mjs && node --check tgg-coordination/postgres-store.mjs && node --check tgg-coordination/migrate.mjs && node scripts/test-tgg-coordination-postgres-e2e.mjs && bash -n deployment/postgres-init/10-tgg-coordination-role.sh",
