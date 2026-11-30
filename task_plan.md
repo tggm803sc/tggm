@@ -114,11 +114,33 @@ defect register.
       8/8, `test/world-budget.test.js` 3/3 (budget exposed on a booted session,
       render counters equal to the audit), suite **1,486 passed / 0 failed**,
       `npm run build` exit 0, `node scripts/verify-pages-bundle.mjs` PASS.
-- [ ] **District variation.** Reusable district configuration for building mix,
-      storefront density, furniture and lighting character, so a second district
-      is a configuration rather than a copied block.
-      Done when: a second district builds from config alone and a test asserts two
-      configurations produce different building mixes from the same builder.
+- [x] **Absolute per-profile ceilings.** Done: `BUDGET_CEILINGS` in
+      `src/world/game/performance-budget.js` caps draw calls and triangles for all
+      four shipped profiles (legacy ids share the shipped profile's ceiling),
+      anchored on the measured frames rather than invented: `pc-high` 867 calls /
+      516,897 triangles, `mobile` 718 / 250,682, leaving ~1.6× call and 3.5×
+      triangle headroom so only a spawn leak or an unbudgeted layer trips it. A
+      field is over when it drifted 1.25× above the scene baseline **or** crossed
+      the ceiling, so a scene that is born heavy now reads `over` on its first
+      window instead of `warming`; `budgetPressure()` names the harder limit.
+      Evidence: `test/performance-budget.test.js` 12/12 (born-heavy first window,
+      per-profile and alias resolution, explicit ceiling, at-limit allowed,
+      baseline drift still trips).
+- [x] **District variation.** Done: `src/world/data/district-config.js` plans a
+      district from a preset — building mix (style → count over the authored
+      bank), storefront density (landmarks keep the door their venue needs),
+      furniture factors (stalls, trees, benches, planters, hydrants, bins,
+      arcades, parklets), height scale and lighting character (practical budget,
+      streetlight cadence, festoon spans, pool tint). `buildDistrict()` now
+      consumes that plan for its facades, shopfronts, rooftops, buildings, kerb
+      furniture, light pools and practical budget. The Midtown preset plans
+      `DISTRICT_BUILDINGS` unchanged, so the shipped district did not move;
+      `HARBORLINE_DISTRICT` is a second district from config alone: 9 footprints
+      (3 glass / 3 warehouse / 2 deco / 1 bank), half the non-landmark
+      storefronts lit, sparse kerb, cool lighting. Evidence:
+      `test/district-config.test.js` 6/6 (two configs, one builder, different
+      mixes; Midtown reproduces the authored bank; broken configs throw), suite
+      **1,496 passed / 0 failed**, `npm run build` exit 0.
 - [ ] **Proxy LOD appearance as pixels** (open, low). Capture a tier-1 pedestrian
       frame before changing proxy art.
       Done when: `artifacts/rooftops/cast-lod1.png` exists and is inspected.
@@ -151,4 +173,5 @@ defect register.
 | 2026-11-30 | `acce2d2` | `movement:check` imported by the suite: the script is importable and `test/movement-check.test.js` asserts the same tolerances on 20 s / 15 s headless runs across hours 12, 16 and 21 (4 tests); 1,473 tests, diagnostic PASS, build exit 0. |
 | 2026-11-30 | `c28004f` | The Pages proof and the live smoke test moved into `scripts/verify-pages-bundle.mjs` and `scripts/smoke-pages.mjs` so both run locally; the workflow dropped to two jobs with serialized deployments, and the avatar is now checked against its pin by size and SHA-256 rather than a "larger than 10 MB" guess. |
 | 2026-11-30 | `17e8b25` | Performance budget measured from real counters (draw calls, triangles, textures, mixers, actors) and read by the adaptive path; `debugState().budget`; `debugRenderAudit()` returns the same counters; 11 new tests, 1,486 total. |
+| 2026-11-30 | `800343f` | Absolute per-profile draw-call and triangle ceilings on the budget (born-heavy scenes read over on the first window); district variation as a preset (`district-config.js`) consumed by `buildDistrict()`; Midtown plans unchanged, Harborline from config alone; 1,496 tests, build exit 0. |
 | 2026-11-30 | `a6f37f2` | Traffic routed on the graph's road layer (`graphLaneRoute`, `DRIVABLE_LAYERS`, per-car/per-lane source, authored-lane fallback, 19 nav tests); `movement:check` kept as the reusable 300 s diagnostic with stated tolerances; load-in anchor moved out of the avenue's lane after the check caught the nightly queue; 1,469 tests, build exit 0. |
