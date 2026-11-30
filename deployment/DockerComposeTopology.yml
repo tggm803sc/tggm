@@ -37,6 +37,29 @@ services:
       retries: 10
     networks: [tgg_backend]
 
+  tgg-flow:
+    build:
+      context: ..
+      dockerfile: tgg-flow/Dockerfile
+    restart: unless-stopped
+    environment:
+      TGG_FLOW_ROOT: /data/tgg-flow
+      TGG_FLOW_HOST: 0.0.0.0
+      TGG_FLOW_PORT: 10060
+      TGG_COORDINATION_URL: http://tgg-coordination:10070
+      TGG_COORDINATION_TOKEN: ${TGG_COORDINATION_TOKEN:?TGG_COORDINATION_TOKEN is required}
+    volumes:
+      - tgg_flow_data:/data/tgg-flow
+    depends_on:
+      tgg-coordination:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:10060/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks: [tgg_backend]
+
   web:
     build:
       context: ../tgg-app
@@ -53,6 +76,7 @@ services:
 
 volumes:
   tgg_postgres_data:
+  tgg_flow_data:
 
 networks:
   tgg_backend:
