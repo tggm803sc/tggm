@@ -1,15 +1,106 @@
 {
   "openapi": "3.0.3",
-  "info": { "title": "TGG Coordination Provider API", "version": "1.0.0", "description": "TGG-owned lease coordination provider. Initial backend supports one active authority process with durable local state; not an HA multi-host database." },
-  "servers": [{ "url": "http://127.0.0.1:10070" }],
-  "security": [{ "bearerAuth": [] }],
-  "paths": {
-    "/health": { "get": { "security": [], "responses": { "200": { "description": "Health status" } } } },
-    "/v1/leases": { "get": { "responses": { "200": { "description": "Provider capabilities" } } } },
-    "/v1/leases/acquire": { "post": { "summary": "Atomically acquire a resource lease", "responses": { "200": { "description": "Lease acquired" }, "409": { "description": "Already held" } } } },
-    "/v1/leases/{resource}/status": { "get": { "summary": "Read authoritative lease status", "parameters": [{ "name": "resource", "in": "path", "required": true, "schema": { "type": "string" } }], "responses": { "200": { "description": "Lease status" } } } },
-    "/v1/leases/{resource}/renew": { "post": { "summary": "Renew owner-bound lease", "responses": { "200": { "description": "Lease renewed" }, "409": { "description": "Lease not owned or expired" } } } },
-    "/v1/leases/{resource}/release": { "post": { "summary": "Release owner-bound lease", "responses": { "200": { "description": "Lease released" }, "409": { "description": "Lease not owned" } } } }
+  "info": {
+    "title": "TGG Coordination Provider API",
+    "version": "1.0.0",
+    "description": "TGG-owned lease coordination provider. Supports single-authority durable JSON and shared transactional PostgreSQL modes. Shared storage is tested across processes; production HA and failover are not certified."
   },
-  "components": { "securitySchemes": { "bearerAuth": { "type": "http", "scheme": "bearer" } } }
+  "servers": [
+    {
+      "url": "http://127.0.0.1:10070"
+    }
+  ],
+  "security": [
+    {
+      "bearerAuth": []
+    }
+  ],
+  "paths": {
+    "/health": {
+      "get": {
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Health status"
+          }
+        }
+      }
+    },
+    "/v1/leases": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "Provider capabilities"
+          }
+        }
+      }
+    },
+    "/v1/leases/acquire": {
+      "post": {
+        "summary": "Atomically acquire a resource lease",
+        "responses": {
+          "200": {
+            "description": "Lease acquired"
+          },
+          "409": {
+            "description": "Already held"
+          }
+        }
+      }
+    },
+    "/v1/leases/{resource}/status": {
+      "get": {
+        "summary": "Read authoritative lease status",
+        "parameters": [
+          {
+            "name": "resource",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Lease status"
+          }
+        }
+      }
+    },
+    "/v1/leases/{resource}/renew": {
+      "post": {
+        "summary": "Renew owner-bound lease",
+        "responses": {
+          "200": {
+            "description": "Lease renewed"
+          },
+          "409": {
+            "description": "Lease not owned or expired"
+          }
+        }
+      }
+    },
+    "/v1/leases/{resource}/release": {
+      "post": {
+        "summary": "Release owner-bound lease",
+        "responses": {
+          "200": {
+            "description": "Lease released"
+          },
+          "409": {
+            "description": "Lease not owned"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer"
+      }
+    }
+  }
 }
