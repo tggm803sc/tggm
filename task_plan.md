@@ -100,11 +100,20 @@ defect register.
       certified in the browser, so mobile caps are observed rather than inferred.
       Done when: `debugPopulation()` at `mobile-low` reports residents at the cap
       with a non-zero `capped` count, captured in the browser.
-- [ ] **Performance budget object.** One measured budget (draw calls, triangles,
-      textures, mixers, actors) consumed by the adaptive-quality path, every field
-      from a real counter.
-      Done when: `debugState()` exposes the budget object and the adaptive path
-      reads it; the numbers match `debugRenderAudit()`.
+- [x] **Performance budget object.** Done: `src/world/game/performance-budget.js`
+      is a pure model holding five counters read from the systems that own them —
+      draw calls and triangles from `renderer.info.render`, textures from
+      `renderer.info.memory`, mixers from `districtCast.mixers` plus the player
+      figure and the NPC figures, actors from the player, the authored cast, the
+      traffic crowd and the NPC hosts. The scene's first measured window is the
+      baseline; 1.25× drift on draw calls or triangles, or a frame rate under
+      45 fps, makes the window `over`. The adaptive path reads that object: two
+      consecutive over-budget windows step draw distance and resolution down one
+      notch (floor 0.6), eight clean windows restore the profile ceiling. `debugState().budget` reports it and `debugRenderAudit()` now returns the same
+      draw calls, triangles and textures. Evidence: `test/performance-budget.test.js`
+      8/8, `test/world-budget.test.js` 3/3 (budget exposed on a booted session,
+      render counters equal to the audit), suite **1,486 passed / 0 failed**,
+      `npm run build` exit 0, `node scripts/verify-pages-bundle.mjs` PASS.
 - [ ] **District variation.** Reusable district configuration for building mix,
       storefront density, furniture and lighting character, so a second district
       is a configuration rather than a copied block.
@@ -140,4 +149,6 @@ defect register.
 | 2026-11-30 | `42ced5d` | Full pedestrian cycle certified over three 300 s runs (10/10 beats, 0.00 s Walk-state stalls, 1.46–7.52 laps, monotonic distance); dead fallback object and split route identity removed. |
 | 2026-11-30 | `b24e8fc` | Rooftop plant proxy LOD measured, no tier added: mobile-low 9 draw calls / 672 triangles after the district merge (pc 20 / 8,972); `scripts/rooftop-lod-measure.mjs` and 2 rooftop tests. |
 | 2026-11-30 | `acce2d2` | `movement:check` imported by the suite: the script is importable and `test/movement-check.test.js` asserts the same tolerances on 20 s / 15 s headless runs across hours 12, 16 and 21 (4 tests); 1,473 tests, diagnostic PASS, build exit 0. |
+| 2026-11-30 | `c28004f` | The Pages proof and the live smoke test moved into `scripts/verify-pages-bundle.mjs` and `scripts/smoke-pages.mjs` so both run locally; the workflow dropped to two jobs with serialized deployments, and the avatar is now checked against its pin by size and SHA-256 rather than a "larger than 10 MB" guess. |
+| 2026-11-30 | `17e8b25` | Performance budget measured from real counters (draw calls, triangles, textures, mixers, actors) and read by the adaptive path; `debugState().budget`; `debugRenderAudit()` returns the same counters; 11 new tests, 1,486 total. |
 | 2026-11-30 | `a6f37f2` | Traffic routed on the graph's road layer (`graphLaneRoute`, `DRIVABLE_LAYERS`, per-car/per-lane source, authored-lane fallback, 19 nav tests); `movement:check` kept as the reusable 300 s diagnostic with stated tolerances; load-in anchor moved out of the avenue's lane after the check caught the nightly queue; 1,469 tests, build exit 0. |
