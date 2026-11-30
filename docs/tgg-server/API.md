@@ -261,7 +261,9 @@ snapshot was fully copied is registered and made current, an interrupted
 rollback is applied (or discarded when its snapshot is gone), a retention
 cleanup restores snapshots the registry still owns or finishes deleting the
 ones it does not, and a backup whose copy completed is verified and pruned
-while a partial copy is removed. Journals are excluded from backups.
+while a partial copy is removed. A deployment copy abandoned by a process
+killed mid-copy is removed too, and reported under `recovery.staging`. Journals
+are excluded from backups.
 Recovery skips itself while a live process holds the lock, so a running
 operation is never mistaken for a crash. `GET /api/v1/status` reports the last
 recovery under `recovery`, and the server log records each action.

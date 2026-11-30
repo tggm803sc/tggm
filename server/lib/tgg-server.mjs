@@ -371,6 +371,9 @@ export async function createTggServer({
     const backupRecovery = await recoverBackups({ dataDir, waitMs: 0 });
     const operations = [...(deployRecovery.deploy || []), ...(deployRecovery.rollback || []), ...(deployRecovery.retention || [])];
     if (operations.length) record('warn', 'recovered interrupted operation', { operations });
+    if (deployRecovery.staging?.length) {
+      record('warn', 'removed abandoned deployment staging copies', { staging: deployRecovery.staging });
+    }
     const backups = [...backupRecovery.completed, ...backupRecovery.discarded];
     if (backups.length) record('warn', 'recovered interrupted backup', { backups });
     if (deployRecovery.skipped || backupRecovery.skipped) {

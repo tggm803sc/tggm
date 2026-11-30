@@ -261,6 +261,22 @@ test('a retention journal that escapes its app is reported and blocks another cl
   await assert.rejects(() => fresh.retention('recovery-app', { retain: 1, apply: true }), /manual recovery/);
 });
 
+test('a deploy killed during the copy leaves no staging copy after recovery', async () => {
+  const dataDir = await tempDir();
+  await makeApp(dataDir);
+  const staging = join(dataDir, 'apps', 'recovery-app', 'staging');
+  for (const name of ['v3-abcd', 'v4-ef01']) {
+    await fs.mkdir(join(staging, name), { recursive: true });
+    await fs.writeFile(join(staging, name, 'index.html'), 'half copied');
+  }
+
+  const fresh = await new DeploymentEngine({ dataDir }).init();
+  const report = await fresh.recover();
+  assert.deepEqual(report.staging, [{ appId: 'recovery-app', removed: 2 }]);
+  assert.deepEqual(await fs.readdir(staging), []);
+  assert.equal(fresh.getApp('recovery-app').current, 'v2', 'no registry change from pruning a copy');
+});
+
 test('a retention journal with no registry record is reported and left alone', async () => {
   const dataDir = await tempDir();
   const appRoot = join(dataDir, 'apps', 'unregistered-app');

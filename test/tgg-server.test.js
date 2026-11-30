@@ -602,8 +602,14 @@ test('concurrent deployments for one app serialize without losing history', asyn
   ]);
   const deployments = engine.deployments('locked-app');
   assert.equal(deployments.length, 2);
-  assert.equal(engine.getApp('locked-app').current, 'two');
   assert.deepEqual(deployments.map((deployment) => deployment.version).sort(), ['one', 'two']);
+  // Two concurrent deploys have no defined winner: whichever the lock admits
+  // last becomes current. What must hold is that both survive and that the
+  // pointer names one of them.
+  assert.ok(['one', 'two'].includes(engine.getApp('locked-app').current));
+  const current = engine.getApp('locked-app').current;
+  const expectedBody = current === 'one' ? '<h1>first</h1>' : '<h1>second</h1>';
+  assert.equal(await fs.readFile(join(engine.deploymentDir('locked-app', current), 'index.html'), 'utf8'), expectedBody);
   await fs.rm(dir, { recursive: true, force: true });
 });
 

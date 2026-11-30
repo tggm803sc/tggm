@@ -277,8 +277,9 @@ exercised in this pass.
   registered, an interrupted rollback is applied (or discarded if its snapshot
   is gone), an interrupted cleanup restores snapshots the registry still owns or
   finishes deleting the ones it no longer does, and a completed backup is
-  verified and pruned while a partial copy is removed. Journals are never
-  included in a backup.
+  verified and pruned while a partial copy is removed. A staging copy
+  abandoned by a process killed mid-copy is removed and reported under
+  `recovery.staging`. Journals are never included in a backup.
 - The strict two-origin profile is implemented and tested with separate Host
   headers and origins, but the live preview exposes only one public hostname.
   Public DNS/TLS routing for two origins remains an external deployment step.

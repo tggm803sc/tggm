@@ -179,7 +179,7 @@ export class DeploymentEngine {
       return report;
     } catch (error) {
       if (error.code !== LOCK_BUSY) throw error;
-      const skipped = { deploy: [], rollback: [], retention: [], skipped: error.message };
+      const skipped = { deploy: [], rollback: [], retention: [], staging: [], skipped: error.message };
       this.recovery = skipped;
       return skipped;
     }
@@ -187,7 +187,7 @@ export class DeploymentEngine {
 
   async recoverLocked() {
     await this.refresh({ force: true });
-    const report = { deploy: [], rollback: [], retention: [] };
+    const report = { deploy: [], rollback: [], retention: [], staging: [] };
     const entries = await fs.readdir(this.appsDir, { withFileTypes: true }).catch((error) => {
       if (error.code === 'ENOENT') return [];
       throw error;
@@ -197,6 +197,8 @@ export class DeploymentEngine {
       report.deploy.push(...await this.recoverDeploy(entry.name));
       report.rollback.push(...await this.recoverRollback(entry.name));
       report.retention.push(...await this.recoverRetention(entry.name));
+      const pruned = await this.clearStaging(entry.name);
+      if (pruned) report.staging.push({ appId: entry.name, removed: pruned });
     }
     this.recovery = report;
     return report;
@@ -314,6 +316,19 @@ export class DeploymentEngine {
       action: result.restored ? 'restored' : 'completed',
       cleaned: result.cleaned,
     }];
+  }
+
+  /**
+   * A process killed during the copy leaves its staging copy behind. Recovery
+   * holds the data lock, so no deploy can be running: every remaining entry
+   * under an app's staging directory is abandoned build output, never a
+   * registered or served snapshot.
+   */
+  async clearStaging(appId) {
+    const staging = join(this.appsDir, appId, 'staging');
+    const entries = await fs.readdir(staging, { withFileTypes: true }).catch(() => []);
+    for (const entry of entries) await fs.rm(join(staging, entry.name), { recursive: true, force: true });
+    return entries.length;
   }
 
   async save() {
