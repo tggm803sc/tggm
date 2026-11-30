@@ -29,6 +29,10 @@ jobs:
         working-directory: tgg-app
         run: npm install --no-audit --no-fund
 
+      - name: Run app unit tests
+        working-directory: tgg-app
+        run: npm test
+
       - name: Generate Prisma client
         working-directory: tgg-app
         run: npx prisma generate
