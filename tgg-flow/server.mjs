@@ -1214,15 +1214,7 @@ async function handle(req, res) {
           });
         }
 
-        // Step 1: Plan — decompose instruction into tasks with dependencies.
-        const plan = await createProjectFromObjective({
-          objective: instruction,
-          project_id: projectId,
-          created_by: createdBy,
-          definition_id: input.definition_id || 'tgg-flow-def-auto-' + projectId,
-        });
-
-        // Step 2: Register agents if not already present (Kilo + FreeBuff).
+        // Step 1: Register agents if not already present (Kilo + FreeBuff).
         const kiloAgent = await store.registerAgentIfMissing({
           id: 'kilo-agent-1',
           name: 'Kilo Code',
@@ -1241,7 +1233,7 @@ async function handle(req, res) {
         const kiloAgentId = kiloAgent.id || 'kilo-agent-1';
         const freebuffAgentId = freebuffAgent.id || 'freebuff-agent-1';
 
-        // Step 3: Grant execute permissions to agents on project resources.
+        // Step 2: Grant execute permissions to agents on project resources.
         const resource = `tgg-world:${projectId}`;
         await store.grantPermission({
           agent_id: kiloAgentId, resource, action: 'execute', effect: 'allow', project_id: projectId,
@@ -1250,8 +1242,7 @@ async function handle(req, res) {
           agent_id: freebuffAgentId, resource, action: 'execute', effect: 'allow', project_id: projectId,
         }).catch(() => {});
 
-        // Step 4: Acquire joint lock for the project (FreeBuff mutex L1 + TGG FLOW lock L2).
-        // Respect existing lock ownership — refuse conflicting execution.
+        // Step 3: Acquire joint lock BEFORE planning (D1 fix: no execution record on refusal).
         // Register the command center as a system agent so the F8 permission
         // gate on lock acquisition is satisfied.
         await store.registerAgentIfMissing({
@@ -1273,7 +1264,7 @@ async function handle(req, res) {
         });
 
         if (!jointLock.ok) {
-          // Release idempotency key so a retry can attempt again.
+          // D1: No execution record created. Release idempotency key so retry can attempt again.
           return send(res, 409, {
             ok: false,
             error: 'joint_lock_failed',
@@ -1284,6 +1275,15 @@ async function handle(req, res) {
             project_id: projectId,
           });
         }
+
+        // Step 4: Plan — decompose instruction into tasks with dependencies.
+        // Only reached if lock acquired — no orphaned execution on refusal.
+        const plan = await createProjectFromObjective({
+          objective: instruction,
+          project_id: projectId,
+          created_by: createdBy,
+          definition_id: input.definition_id || 'tgg-flow-def-auto-' + projectId,
+        });
 
         // Step 5: Record execution start evidence in separate evidence storage.
         const evidenceId = 'auto-execute-' + projectId + '-' + Date.now();

@@ -22,7 +22,7 @@ import path from 'node:path';
 
 const PORT = 10062;
 const BASE = 'http://127.0.0.1:' + PORT;
-const STORE_ROOT = '/data/tgg-flow-phase48-test';
+const STORE_ROOT = process.env.TGG_FLOW_ROOT || '/data/tgg-flow-phase48-test';
 
 let pass = 0;
 let fail = 0;

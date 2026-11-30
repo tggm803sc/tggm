@@ -8,7 +8,7 @@
 
 import { FlowStore } from '/workspace/app/tgg-flow/workflow-store.mjs';
 
-const ROOT = '/data/tgg-flow-f18-test';
+const ROOT = process.env.TGG_FLOW_ROOT || '/data/tgg-flow-f18-test';
 let pass = 0, fail = 0;
 
 function ct(cond, msg) {
