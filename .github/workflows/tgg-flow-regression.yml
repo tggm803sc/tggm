@@ -34,6 +34,7 @@ jobs:
         run: |
           node --check tgg-flow/workflow-store.mjs
           node --check tgg-flow/server.mjs
+          node --check tgg-flow/tgg-coordination-mutex.mjs
           node --check tgg-flow/worker.mjs
           node --check scripts/test-tgg-flow-phase4.mjs
           node --check scripts/test-tgg-flow-phase48-concurrency.mjs
