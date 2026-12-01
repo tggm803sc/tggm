@@ -160,6 +160,7 @@ export async function transitionTask(id,input){
   const next=String(input.status||'');
   if(!TASK_STATES.has(next)||!TRANSITIONS[task.status]?.has(next))throw new Error('invalid_task_state_transition');
   if(task.approval.required&&!task.approval.approved&&next==='running')throw new Error('task_approval_required');
+  if(next==='running'&&!task.claimed_by)throw new Error('task_claim_required');
   if(next==='succeeded'&&(!Array.isArray(input.evidence)||input.evidence.length===0))throw new Error('success_evidence_required');
   task.status=next;task.updated_at=new Date().toISOString();
   if(next!=='running'){task.claimed_by=null;task.claimed_at=null;task.lease_expires_at=null;}
