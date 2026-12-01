@@ -23,7 +23,7 @@ TGG_WORKSPACE_ROOT="$(dirname "$PWD")" TGG_DEPLOY_DATA="$PWD/deployment/tgg-depl
 5. Start only the TGG Deploy service:
 
 ```bash
-docker compose --env-file deployment/tgg-deploy.env -f deployment/DockerComposeTopology.yml up -d --build tgg-deploy
+docker compose --env-file deployment/tgg-deploy.env -f deployment/TGGDeployCompose.yml up -d --build
 ```
 
 The service is bound to host loopback at port 8788. Put a trusted TLS reverse proxy in front of it; do not publish port 8788 directly to the internet. Configure the Hub build with `VITE_TGG_DEPLOY_URL=https://your-tgg-deploy-host.example`.
