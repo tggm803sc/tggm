@@ -244,6 +244,14 @@ export async function loadGLBBuffer(input, { THREE, GLTFLoader } = {}) {
   if (!buffer) throw new GLBError('loadGLBBuffer expects an ArrayBuffer or typed array');
   const check = validateGLB(buffer);
   if (!check.ok) throw new GLBError(`uploaded GLB failed validation: ${check.errors.join('; ')}`);
+  const { json } = parseGLB(buffer);
+  const externalUris = [
+    ...(json.buffers ?? []).map((entry) => entry.uri),
+    ...(json.images ?? []).map((entry) => entry.uri),
+  ].filter((uri) => uri && !/^data:/i.test(uri));
+  if (externalUris.length) {
+    throw new GLBError('local GLB imports must embed buffers and images; external resource URIs are not allowed');
+  }
   const three = THREE ?? (await import('three'));
   const loaderModule =
     GLTFLoader ?? (await import('three/examples/jsm/loaders/GLTFLoader.js')).GLTFLoader;
