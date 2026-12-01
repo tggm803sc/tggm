@@ -18,12 +18,15 @@ Leave `TGG_DEPLOY_DOMAIN` and `TGG_DEPLOY_PUBLIC_URL` empty. The service is avai
 
 ## Public HTTPS mode with TGG Edge
 
-1. Set `TGG_DEPLOY_DOMAIN` to a DNS name such as `deploy.your-domain.example`.
-2. Point its A/AAAA records at the TGG host.
-3. Allow inbound TCP ports 80 and 443 (plus UDP 443 for HTTP/3).
-4. Set `TGG_DEPLOY_CORS_ORIGINS` to the exact HTTPS origin of TGG Hub, e.g. `https://hub.your-domain.example`.
-5. Leave `TGG_DEPLOY_PUBLIC_URL` empty to derive `https://TGG_DEPLOY_DOMAIN`, or set it explicitly.
-6. Run the bootstrap script. It starts the optional `public-edge` Compose profile.
+1. Set `TGG_DEPLOY_DOMAIN` to the primary deployment hostname, such as `deploy.your-domain.example`.
+2. Set `TGG_DEPLOY_DOMAINS` to every hostname served by TGG Edge, comma-separated, such as `deploy.your-domain.example,hub.your-domain.example,world.your-domain.example`.
+3. Point each hostname's A/AAAA records at the TGG host.
+4. Allow inbound TCP ports 80 and 443 (plus UDP 443 for HTTP/3).
+5. Set `TGG_DEPLOY_HOST_MAP` to a JSON hostname-to-project map, e.g. `{"hub.your-domain.example":"tgg-os","world.your-domain.example":"tgg-world"}`.
+6. Set `TGG_DEPLOY_CORS_ORIGINS` to the exact HTTPS origin of TGG Hub, e.g. `https://hub.your-domain.example`.
+7. Leave `TGG_DEPLOY_PUBLIC_URL` empty to derive `https://TGG_DEPLOY_DOMAIN`, or set it explicitly.
+8. Optionally set `TGG_ACME_EMAIL` for certificate notices.
+9. Run the bootstrap script. It starts the optional `public-edge` Compose profile.
 
 TGG Edge is TGG's HTTPS ingress service built on Caddy. Its entrypoint validates the configured hostnames and generates one site block per hostname, obtains and renews certificates automatically, and proxies to the private TGG Deploy container. The deploy service remains on a private Docker network and loopback-only host port. Do not expose port 8788 publicly. The browser Hub only reads status/release history; it never receives the deploy token or performs privileged mutations.
 
