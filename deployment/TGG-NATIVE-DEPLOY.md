@@ -40,7 +40,7 @@ docker compose --env-file deployment/tgg-deploy.env -f deployment/TGGDeployCompo
 docker compose --env-file deployment/tgg-deploy.env -f deployment/TGGDeployCompose.yml logs -f
 ```
 
-Persistent release data is in `deployment/tgg-deploy-data`; the host env file and artifacts are ignored by Git. Back it up before host replacement.
+Persistent release data is in `deployment/tgg-deploy-data`; the host env file and artifacts are ignored by Git. Create a verified snapshot before host replacement with `npm run tgg:deploy:backup -- --output /path/to/tgg-deploy-backup`, verify it with `npm run tgg:deploy:backup:verify -- --source /path/to/tgg-deploy-backup`, and restore to a new data directory with `npm run tgg:deploy:restore -- --source /path/to/tgg-deploy-backup --destination /path/to/restored-data`. Restore never overwrites an existing data directory.
 
 ## Current boundary
 
