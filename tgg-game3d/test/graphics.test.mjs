@@ -23,6 +23,7 @@ import { AssetLibrary, DEFAULT_MANIFEST } from '../src/graphics/assets.js';
 import { percentile, summariseFrames } from '../src/graphics/perf.js';
 import { diffPixels } from '../src/graphics/compare.js';
 import { PHOTO_VIEWS, resolveView, viewIds } from '../src/graphics/presets.js';
+import { createGraphicsStudio } from '../src/graphics/studio.js';
 
 // --- helpers ---------------------------------------------------------------
 
@@ -280,4 +281,44 @@ test('resolved views are concrete camera setups', () => {
 
   assert.throws(() => resolveView('nope'), /unknown photo view/);
   assert.throws(() => resolveView('vehicle', {}), /needs a car/);
+});
+
+
+test('authored GLBs load into the existing scene and can be unloaded safely', async () => {
+  const added = [];
+  const removed = [];
+  const scene = { add: (object) => added.push(object), remove: (object) => removed.push(object) };
+  const loadedScene = { geometry: { disposed: false, dispose() { this.disposed = true; } } };
+  const studio = createGraphicsStudio({
+    scene,
+    assetLoader: async (url) => ({ scene: loadedScene, report: { summary: '1 mesh · 12 tris · 1 materials' }, url }),
+  });
+
+  assert.equal(studio.capabilities.runtimeGlbLoading, true);
+  const result = await studio.loadAsset('character.player-avatar');
+  assert.equal(result.scene, loadedScene);
+  assert.deepEqual(added, [loadedScene]);
+  assert.equal(studio.manifest().assets.find((asset) => asset.id === 'character.player-avatar').status, 'in-game');
+  assert.equal(studio.validateAssets().ok, true);
+
+  assert.equal(studio.unloadAsset('character.player-avatar'), true);
+  assert.deepEqual(removed, [loadedScene]);
+  assert.equal(loadedScene.geometry.disposed, true);
+  assert.equal(studio.manifest().assets.find((asset) => asset.id === 'character.player-avatar').status, 'declared');
+  assert.equal(studio.unloadAsset('character.player-avatar'), false);
+});
+
+test('authored asset loading refuses unknown ids and unsafe URLs before loading', async () => {
+  let calls = 0;
+  const studio = createGraphicsStudio({
+    scene: { add() {}, remove() {} },
+    assetLoader: async () => { calls += 1; return { scene: {} }; },
+    manifest: { ...DEFAULT_MANIFEST, assets: [
+      ...DEFAULT_MANIFEST.assets,
+      { id: 'bad.external', kind: 'prop', title: 'Unsafe', source: 'glb', url: 'https://example.invalid/model.glb', status: 'declared', budget: { triangles: 10 } },
+    ] },
+  });
+  await assert.rejects(studio.loadAsset('missing.asset'), /unknown asset/);
+  await assert.rejects(studio.loadAsset('bad.external'), /safe relative path/);
+  assert.equal(calls, 0);
 });
