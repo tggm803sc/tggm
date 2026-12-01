@@ -2,13 +2,14 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import {spawn} from 'node:child_process';
+import {fileURLToPath} from 'node:url';
 import {getTransfer,downloadTransfer} from './client.mjs';
 
 const BASE_URL=String(process.env.TGG_CONNECT_URL||'').trim();
 const TOKEN=String(process.env.TGG_CONNECT_TOKEN||'').trim();
 const ADAPTER=String(process.env.TGG_CONNECT_WORKER_ADAPTER||'').trim();
 const POLL_MS=Math.max(500,Math.min(30000,Number(process.env.TGG_CONNECT_POLL_MS)||2500));
-const GIT_BRIDGE=path.join(path.dirname(new URL(import.meta.url).pathname),'git-bridge.mjs');
+const GIT_BRIDGE=path.join(path.dirname(fileURLToPath(import.meta.url)),'git-bridge.mjs');
 let stopped=false;
 
 if(!BASE_URL||!TOKEN||!ADAPTER)throw new Error('TGG_CONNECT_URL_TOKEN_AND_WORKER_ADAPTER_required');
@@ -103,13 +104,13 @@ async function poll(){
       const result=await execute(claimed);
       await api('/v1/tasks/'+task.task_id+'/status',{
         method:'POST',headers:{'content-type':'application/json'},
-        body:JSON.stringify({status:'succeeded',outputs:result.outputs,evidence:result.evidence})
+        body:JSON.stringify({status:'succeeded',claim_id:claimed.claim_id,outputs:result.outputs,evidence:result.evidence})
       });
       process.stdout.write('TGG CONNECT task succeeded: '+task.task_id+'\n');
     }catch(error){
       await api('/v1/tasks/'+task.task_id+'/status',{
         method:'POST',headers:{'content-type':'application/json'},
-        body:JSON.stringify({status:'failed',error:String(error.message||error).slice(0,1000)})
+        body:JSON.stringify({status:'failed',claim_id:claimed.claim_id,error:String(error.message||error).slice(0,1000)})
       }).catch(()=>{});
       process.stderr.write('TGG CONNECT task failed: '+task.task_id+' — '+String(error.message||error)+'\n');
     }
