@@ -9,7 +9,8 @@
       "workingDirectory": "tgg-os",
       "installCommand": [
         "npm",
-        "ci"
+        "ci",
+        "--include=dev"
       ],
       "buildCommand": [
         "npm",
@@ -21,6 +22,11 @@
       "description": "TGG OS and the TGG Hub front door",
       "environmentAllowlist": [
         "VITE_TGG_DEPLOY_URL"
+      ],
+      "testCommand": [
+        "npm",
+        "run",
+        "typecheck"
       ]
     },
     "tgg-world": {

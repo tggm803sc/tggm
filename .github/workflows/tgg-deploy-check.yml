@@ -25,6 +25,12 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: tggm803sc/tgg-os
+          ref: main
+          path: tgg-os
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
@@ -34,10 +40,17 @@ jobs:
         run: npm run tgg:deploy:status
       - name: Verify safe plan-first preflight
         run: npm run tgg:deploy:preflight
+      - name: Build, typecheck and publish TGG Hub / TGG OS candidate
+        env:
+          TGG_WORKSPACE_ROOT: ${{ github.workspace }}
+          TGG_DEPLOY_DATA: ${{ runner.temp }}/tgg-deploy-data
+        run: |
+          npm run tgg:deploy:build -- tgg-os
+          test -s "$TGG_DEPLOY_DATA/projects/tgg-os/current.json"
       - name: Build, test and publish TGG World Act I candidate
         env:
           TGG_WORKSPACE_ROOT: ${{ github.workspace }}
-          TGG_DEPLOY_DATA: ${{ runner.temp }}/tgg-world-deploy-data
+          TGG_DEPLOY_DATA: ${{ runner.temp }}/tgg-deploy-data
         run: |
           npm run tgg:deploy:build -- tgg-world
           test -s "$TGG_DEPLOY_DATA/projects/tgg-world/current.json"
