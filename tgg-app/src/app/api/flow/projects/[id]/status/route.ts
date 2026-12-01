@@ -14,7 +14,8 @@ async function proxy(pathname: string, init?: RequestInit) {
 
 export async function GET(
   req: Request,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
-  return proxy(`/v1/flow/projects/${encodeURIComponent(params.id)}/status`);
+  const { id } = await params;
+  return proxy(`/v1/flow/projects/${encodeURIComponent(id)}/status`);
 }
