@@ -7,7 +7,7 @@ TGG Graphics Studio is the production and verification layer for the browser gam
 - Asset manifest that distinguishes assets actually present in the current runtime from reserved, not-yet-built GLB assets.
 - GLB container parser, structural validator and mesh-cost measurement. It rejects malformed containers and extensions for which the runtime has no decoder.
 - Runtime GLB loading into the existing game scene, with concurrent-load deduplication, manifest state, safe unload and GPU-resource disposal.
-- Local browser GLB import into reserved character/vehicle slots. Imports are size/type checked, structurally validated, limited to embedded resources, and checked against per-slot triangle, draw-call, material, texture and image budgets before attachment.
+- Local browser GLB import into reserved character/vehicle slots. Imports are size/type checked, structurally validated, limited to embedded resources, and checked against per-slot triangle, draw-call, material, texture and image budgets before attachment. Embedded PNG/JPEG/WebP bufferView dimensions are inspected; images over 4096px on either axis or 16 megapixels are rejected.
 - Quality profiles and conservative device detection for low, medium, high and ultra.
 - Frame-time percentiles, draw-call/triangle/texture/geometry counters and budgets, including per-profile live texture-count limits.
 - Fixed photo-view definitions, screenshot capture and pixel-diff helpers.
@@ -36,4 +36,4 @@ Run from tgg-game3d/:
     npm test
     npm run build
 
-The graphics unit suite validates GLB parsing/rejection, embedded-only local import, per-slot geometry/material/texture/image budgets, asset-manifest integrity, quality profiles, device selection, draw-call/triangle/texture-count performance budgets, photo-view resolution and pixel-diff behavior. Real-device FPS, mobile GPU cost, authored-asset appearance and visual baseline acceptance still require device/browser evidence.
+The graphics unit suite validates GLB parsing/rejection, embedded-only local import, per-slot geometry/material/texture/image budgets and embedded image-dimension limits, asset-manifest integrity, quality profiles, device selection, draw-call/triangle/texture-count performance budgets, photo-view resolution and pixel-diff behavior. Real-device FPS, mobile GPU cost, authored-asset appearance and visual baseline acceptance still require device/browser evidence.
