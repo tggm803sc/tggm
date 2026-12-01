@@ -14,7 +14,7 @@ async function request(baseUrl,token,pathname,options={}){
   }
   return response;
 }
-export async function uploadFile({baseUrl,token,filePath,source,destination,onProgress=()=>{}}){
+export async function uploadFile({baseUrl,token,filePath,source,destination,transferId=null,onProgress=()=>{}}){
   if(!baseUrl||!token||!filePath)throw new Error('baseUrl_token_and_filePath_required');
   const stat=await fs.stat(filePath);
   if(!stat.isFile()||stat.size<1)throw new Error('artifact_must_be_a_nonempty_file');
@@ -34,7 +34,7 @@ export async function uploadFile({baseUrl,token,filePath,source,destination,onPr
       await request(baseUrl,token,'/v1/transfers/'+transfer.id+'/chunks/'+index,{
         method:'PUT',headers:{'content-type':'application/octet-stream','content-length':String(length)},body:buffer
       });
-      onProgress({id:transfer.id,uploaded:transfer.received.length+index+1,total:transfer.chunks});
+      uploaded++;\n      onProgress({id:transfer.id,uploaded,total:transfer.chunks});
     }
   }finally{await handle.close();}
   const completed=await request(baseUrl,token,'/v1/transfers/'+transfer.id+'/finalize',{method:'POST'});
