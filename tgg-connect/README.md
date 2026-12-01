@@ -59,11 +59,19 @@ Built-in adapter identities include TGG Relay, TGG Source, TGG Projects, FreeBuf
 - `POST /v1/tasks/:id/status` — enforce task-state transitions and store outputs/evidence.
 - `GET /v1/tasks` and `GET /v1/tasks/:id` — inspect the durable task ledger.
 
-The task API is a durable queue and audit ledger; it does not execute arbitrary remote commands. Adapter workers and live platform connectors are the next integration milestone.
+The task API is a durable queue and audit ledger; it does not execute arbitrary remote commands. The Docker service and optional TGG Edge HTTPS route are included; a public host, DNS records and adapter-side secret installation still need to be configured. Adapter workers and live TGG Source/Projects service connectors are the next integration milestone.
+
+## Deployment
+
+The coordinated Docker stack includes a hardened `tgg-connect` container on the private TGG network and a loopback-only host port at `127.0.0.1:10050`. Set `TGG_CONNECT_DOMAIN` to a dedicated HTTPS hostname and include it in `TGG_DEPLOY_DOMAINS` to route that hostname through TGG Edge to port 10050. The bootstrap generates a master token in the protected `deployment/tgg-deploy.env` file. The FreeBuff and Kilo adapters must receive separate scoped tokens. Public routing is not active until a real host, DNS and HTTPS edge are configured.
 
 ## Cross-workspace CLI
 
 The `tgg-connect/cli.mjs` command supports adapter credential creation/revocation, upload, download, status and adapter discovery. Set `TGG_CONNECT_URL` and `TGG_CONNECT_TOKEN` in each workspace's protected environment. See [FreeBuff/Kilo quickstart](./ADAPTER-QUICKSTART.md). The local launcher endpoint is loopback-only and cannot be reached by isolated cloud workspaces.
+
+## Verified backups
+
+The platform backup script quiesces the CONNECT container when it is running, snapshots `deployment/tgg-connect-data`, and writes a SHA-256 manifest. Verify with `node tgg-connect/backup.mjs verify <backup-root>` and restore to a new, non-existing directory with `node tgg-connect/backup.mjs restore <backup-root> <new-data-directory>`.
 
 ## Node client
 
