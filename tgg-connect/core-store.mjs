@@ -15,6 +15,7 @@ const TRANSITIONS={
 };
 let ROOT,ADAPTERS,TASKS,INDEX,AUDIT;
 let createQueue=Promise.resolve();
+const taskLocks=new Map();
 const builtins=[
   {schema:'tgg.connect.adapter.v1',adapter_id:'tgg-relay',display_name:'TGG Artifact Relay',version:'1.0.0',runtime:'node',capabilities:['artifact.upload','artifact.download','artifact.verify'],auth_modes:['tgg-connect-token'],scopes:['artifact:*'],limits:{max_artifact_bytes:4294967296},status:'active',built_in:true},
   {schema:'tgg.connect.adapter.v1',adapter_id:'tgg-source',display_name:'TGG Source',version:'1.0.0',runtime:'http',capabilities:['git.clone','git.fetch','git.push','git.bundle'],auth_modes:['tgg-source-token'],scopes:['repository:*'],limits:{},status:'external',built_in:true},
@@ -26,6 +27,11 @@ const builtins=[
 ];
 const read=async(file,fallback)=>{try{return JSON.parse(await fs.readFile(file,'utf8'));}catch(e){if(e.code==='ENOENT')return fallback;throw e;}};
 const write=async(file,data)=>{const tmp=file+'.tmp';await fs.writeFile(tmp,JSON.stringify(data,null,2),{mode:0o600});await fs.rename(tmp,file);};
+async function withTaskLock(id,fn){
+  const previous=taskLocks.get(id)||Promise.resolve();let release;
+  const current=new Promise(resolve=>{release=resolve;});taskLocks.set(id,current);await previous;
+  try{return await fn();}finally{release();if(taskLocks.get(id)===current)taskLocks.delete(id);}
+}
 async function audit(event){await fs.appendFile(AUDIT,JSON.stringify({event_id:crypto.randomUUID(),at:new Date().toISOString(),...event})+'\n',{mode:0o600});}
 export async function initCoreStore(dataRoot){
   ROOT=path.join(dataRoot,'core');ADAPTERS=path.join(ROOT,'adapters.json');TASKS=path.join(ROOT,'tasks');INDEX=path.join(ROOT,'idempotency.json');AUDIT=path.join(ROOT,'audit.jsonl');
@@ -90,6 +96,10 @@ async function createTaskUnlocked(input){
     updated_at:new Date().toISOString(),
     outputs:{},
     evidence:[],
+    attempts:0,
+    claimed_by:null,
+    claimed_at:null,
+    lease_expires_at:null,
     error:null
   };
   const file=path.join(TASKS,task.task_id+'.json');
@@ -104,12 +114,37 @@ export async function getTask(id){
   try{return JSON.parse(await fs.readFile(path.join(TASKS,id+'.json'),'utf8'));}
   catch(e){if(e.code==='ENOENT')throw new Error('task_not_found');throw e;}
 }
-export async function listTasks(limit=50){
+export async function listTasks(limit=50,status=null){
   const requested=limit===null||limit===undefined?50:Number(limit);
   const count=Math.max(1,Math.min(100,Number.isFinite(requested)?requested:50));
-  const names=(await fs.readdir(TASKS)).filter(name=>name.endsWith('.json')).sort().reverse().slice(0,count);
-  const items=[];for(const name of names)items.push(JSON.parse(await fs.readFile(path.join(TASKS,name),'utf8')));
-  return items;
+  const names=(await fs.readdir(TASKS)).filter(name=>name.endsWith('.json'));
+  const items=[];
+  for(const name of names){
+    const file=path.join(TASKS,name),task=JSON.parse(await fs.readFile(file,'utf8'));
+    if(task.status==='running'&&task.lease_expires_at&&Date.parse(task.lease_expires_at)<=Date.now()){
+      task.status='queued';task.claimed_by=null;task.claimed_at=null;task.lease_expires_at=null;task.updated_at=new Date().toISOString();
+      await write(file,task);await audit({type:'task.lease_expired',task_id:task.task_id});
+    }
+    if(!status||task.status===status)items.push(task);
+  }
+  return items.sort((a,b)=>Date.parse(b.created_at)-Date.parse(a.created_at)).slice(0,count);
+}
+export async function claimTask(id,adapterId,leaseMs=10*60*1000){
+  return withTaskLock(id,async()=>{
+    const task=await getTask(id);
+    if(task.target_adapter!==adapterId)throw new Error('adapter_task_scope_forbidden');
+    if(task.status==='running'&&task.lease_expires_at&&Date.parse(task.lease_expires_at)<=Date.now()){
+      task.status='queued';task.claimed_by=null;task.claimed_at=null;task.lease_expires_at=null;
+    }
+    if(task.status!=='queued')throw new Error('task_not_claimable');
+    if(task.approval.required&&!task.approval.approved)throw new Error('task_approval_required');
+    const now=Date.now();
+    task.status='running';task.claimed_by=adapterId;task.claimed_at=new Date(now).toISOString();
+    task.lease_expires_at=new Date(now+leaseMs).toISOString();task.attempts=(task.attempts||0)+1;task.updated_at=new Date(now).toISOString();
+    await write(path.join(TASKS,id+'.json'),task);
+    await audit({type:'task.claimed',task_id:id,adapter_id:adapterId,attempt:task.attempts});
+    return task;
+  });
 }
 export async function approveTask(id,actor){
   const task=await getTask(id);
@@ -127,6 +162,7 @@ export async function transitionTask(id,input){
   if(task.approval.required&&!task.approval.approved&&next==='running')throw new Error('task_approval_required');
   if(next==='succeeded'&&(!Array.isArray(input.evidence)||input.evidence.length===0))throw new Error('success_evidence_required');
   task.status=next;task.updated_at=new Date().toISOString();
+  if(next!=='running'){task.claimed_by=null;task.claimed_at=null;task.lease_expires_at=null;}
   if(input.outputs&&typeof input.outputs==='object')task.outputs=input.outputs;
   if(Array.isArray(input.evidence))task.evidence=input.evidence;
   task.error=input.error??(next==='failed'?task.error:null);
