@@ -13,11 +13,15 @@ for(const route of ['/health','/v1/adapters','/v1/tasks','/v1/transfers','/v1/tr
 assert.equal(taskSchema.properties.schema.const,'tgg.connect.task.v1');
 assert.ok(registry.projects.some(project=>project.id==='tgg-connect'));
 assert.ok(pkg.scripts['check:tgg-connect']);
+assert.ok(pkg.scripts['tgg:connect:cli']);
 const server=await fs.readFile('tgg-connect/server.mjs','utf8');
 const credentials=await fs.readFile('tgg-connect/credential-store.mjs','utf8');
+const cli=await fs.readFile('tgg-connect/cli.mjs','utf8');
 assert.match(server,/TGG_CONNECT_HOST\|\|'127\.0\.0\.1'/);
 assert.match(server,/TGG_CONNECT_TOKEN_required_minimum_32_characters/);
 assert.match(server,/artifact_integrity_check_failed/);
 assert.match(credentials,/token_hash/);
 assert.match(credentials,/hasScope/);
+assert.match(cli,/TGG_CONNECT_URL/);
+assert.match(cli,/credential-create/);
 console.log('TGG CONNECT contract: PASS (OpenAPI, task schema, project registry, scoped credentials, secure relay defaults)');
