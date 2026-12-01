@@ -16,3 +16,5 @@ docs/LEDGER.md
 /freebuff-sites-lite/
 # TGG Server runtime data: local deployments, uploaded assets and backups.
 /.tgg-server/
+artifacts/handoff/seed-token.txt
+tools/tgg-browser/.runtime/

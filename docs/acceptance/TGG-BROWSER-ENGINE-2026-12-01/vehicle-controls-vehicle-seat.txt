@@ -1,0 +1,33 @@
+{
+  "mode": "vehicle",
+  "seat": "driver",
+  "seated": true,
+  "entering": false,
+  "exiting": false,
+  "entryProgress": null,
+  "canDrive": true,
+  "speed": 0,
+  "x": 4,
+  "z": -26.5,
+  "heading": 3.14,
+  "vehicle": {
+    "id": "cargo-van",
+    "name": "Meridian Cargo Van",
+    "style": "cargo van",
+    "meshName": "cargo-van",
+    "seats": 2,
+    "doors": 2,
+    "radius": 1.45,
+    "seat": {
+      "id": "driver",
+      "label": "Driver",
+      "x": -0.55,
+      "y": 0.14,
+      "z": 1.18
+    },
+    "hasContacts": true,
+    "hasGrips": true,
+    "meshCount": 166,
+    "inScene": true
+  }
+}

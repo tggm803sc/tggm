@@ -20,12 +20,16 @@
     "server": "node server/cli.mjs serve",
     "server:token": "node server/cli.mjs token",
     "server:status": "node server/cli.mjs status",
-    "server:living-city": "node server/cli.mjs living-city"
+    "server:living-city": "node server/cli.mjs living-city",
+    "browser": "node tools/tgg-browser/run.mjs",
+    "browser:living-city": "node tools/tgg-browser/run.mjs --suite living-city",
+    "sites:bundle": "node scripts/build-sites-bundle.mjs"
   },
   "dependencies": {
     "three": "0.160.0"
   },
   "devDependencies": {
+    "playwright": "^1.56.1",
     "vite": "^5.4.10"
   }
 }

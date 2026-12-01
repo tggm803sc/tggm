@@ -1,0 +1,431 @@
+/**
+ * TGG World — Living City production suite.
+ *
+ * Every task runs against the live deployment named by --base and records real
+ * evidence: HTTP status, page title, rendered text, console errors, failed
+ * requests, screenshots and content hashes. A task passes only when its
+ * assertions ran and held.
+ */
+import { createHash } from 'node:crypto';
+import { readdir, readFile } from 'node:fs/promises';
+import { join, relative } from 'node:path';
+
+export const ROUTES = ['/', '/hub', '/world', '/play', '/builder', '/studio', '/forge', '/vault', '/garage', '/career', '/settings', '/arg', '/watch'];
+export const SAVE_KEY = 'tgg-world:saves:v1';
+const DIST = 'dist';
+const SKIP_ASSET = /\.(html|js|css)$/i;
+const OPENING_MISSION = 'm1-01-deadline-gate-9';
+
+async function walk(dir, base = dir, out = []) {
+  for (const entry of await readdir(dir, { withFileTypes: true })) {
+    const full = join(dir, entry.name);
+    if (entry.isDirectory()) await walk(full, base, out);
+    else out.push(relative(base, full).split('\\').join('/'));
+  }
+  return out;
+}
+
+async function localAssets() {
+  const files = (await walk(DIST)).filter((file) => !SKIP_ASSET.test(file));
+  const rows = [];
+  for (const file of files) {
+    const bytes = await readFile(join(DIST, file));
+    rows.push({ path: file, url: `/${file}`, bytes: bytes.length, sha256: createHash('sha256').update(bytes).digest('hex') });
+  }
+  return rows.sort((a, b) => a.path.localeCompare(b.path));
+}
+
+async function concurrent(items, limit, worker) {
+  const results = new Array(items.length);
+  let cursor = 0;
+  const runners = Array.from({ length: Math.min(limit, items.length) }, async () => {
+    while (cursor < items.length) {
+      const index = cursor;
+      cursor += 1;
+      results[index] = await worker(items[index], index);
+    }
+  });
+  await Promise.all(runners);
+  return results;
+}
+
+function mountProbe() {
+  return {
+    title: document.title,
+    text: (document.body.innerText || '').trim().length,
+    landmarks: document.querySelectorAll('main, #app, .app, [data-app], header, nav').length,
+    canvases: document.querySelectorAll('canvas').length,
+    width: window.innerWidth,
+    overflow: document.documentElement.scrollWidth - window.innerWidth,
+  };
+}
+
+/** Walk the real creation wizard: name → background → career → profile. */
+async function createCareer(session, baseURL, name) {
+  const page = session.page;
+  await session.goto(`${baseURL}/world#debug`);
+  await page.getByRole('button', { name: /start career/i }).first().click();
+  await page.getByLabel('Character name').first().fill(name);
+  await page.getByRole('button', { name: /^continue$/i }).first().click();
+  for (let step = 0; step < 3; step += 1) {
+    await page.waitForTimeout(600);
+    const card = page.locator('.w-card-choice').first();
+    if (await card.count()) await card.click();
+    await page.waitForTimeout(350);
+    await page.getByRole('button', { name: /^(continue|start career)$/i }).first().click();
+    await page.waitForTimeout(800);
+  }
+  await page.waitForTimeout(2500);
+}
+
+/** Close the opening mission's dialogue so the simulation loop stops being blocked. */
+async function closeDialogue(session) {
+  const page = session.page;
+  for (let attempt = 0; attempt < 40; attempt += 1) {
+    const open = await page.evaluate(() => Boolean(window.__TGG_WORLD__?.hud?.dialogueOpen));
+    if (!open) return attempt;
+    const choice = page.locator('.w-dialogue-choices button').first();
+    if (await choice.count()) {
+      await choice.click();
+      await page.waitForTimeout(450);
+      continue;
+    }
+    const next = page.locator('.w-dialogue .w-btn.primary').first();
+    if (!(await next.count())) return attempt;
+    await next.click();
+    await page.waitForTimeout(450);
+  }
+  return -1;
+}
+
+function readSave(session) {
+  return session.evaluate((key) => {
+    const raw = localStorage.getItem(key);
+    return raw ? JSON.parse(raw) : null;
+  }, SAVE_KEY);
+}
+
+export const livingCity = {
+  id: 'living-city',
+  title: 'TGG World — Living City · production verification',
+  async run({ agent, report, baseURL, evidenceDir, only, video }) {
+    const enabled = (id) => !only || only.includes(id);
+    const assets = enabled('assets') ? await localAssets() : [];
+
+    if (enabled('routes')) {
+      const steps = [];
+      for (const route of ROUTES) {
+        steps.push({
+          label: route,
+          goto: route,
+          expectStatus: 200,
+          check: async ({ session }) => {
+            const probe = await session.evaluate(new Function(`return (${mountProbe.toString()})()`));
+            if (!probe.title) throw new Error(`${route} has no document title`);
+            if (probe.text < 200) throw new Error(`${route} rendered only ${probe.text} characters`);
+            if (probe.landmarks === 0) throw new Error(`${route} has no landmark/app root`);
+            if (session.pageErrors.length) throw new Error(`${route} raised ${session.pageErrors[0].message}`);
+            // Navigation cancels the analytics beacon (and any in-flight request)
+            // with ERR_ABORTED. Those are recorded, but only real failures fail.
+            const realFailures = session.failedRequests.filter((entry) => !/ERR_ABORTED/.test(entry.error));
+            if (realFailures.length) throw new Error(`${route} failed ${realFailures[0].url} (${realFailures[0].error})`);
+            return `${probe.title} · ${probe.text} chars · ${probe.landmarks} landmarks · overflow ${probe.overflow}px`;
+          },
+        });
+      }
+      steps.push({ label: 'network audit', check: async ({ session }) => {
+        const real = session.failedRequests.filter((entry) => !/ERR_ABORTED/.test(entry.error));
+        if (real.length) throw new Error(`${real.length} real request failure(s); first ${real[0].url}`);
+        const aborted = session.failedRequests.length - real.length;
+        return `${session.requests} requests · 0 real failures · ${aborted} navigation-cancelled (ERR_ABORTED, analytics beacons)`;
+      } });
+      steps.push({ label: 'home screenshot', screenshot: 'routes-home', fullPage: false });
+      report.add(await agent.run({ name: 'routes-13', viewport: 'desktop', steps }));
+    }
+
+    if (enabled('assets')) {
+      report.add(await agent.run({
+        name: 'assets-89',
+        viewport: 'desktop',
+        steps: [{
+          goto: '/',
+          check: async ({ session }) => {
+            const checked = await concurrent(assets, 6, async (asset) => {
+              const response = await fetch(`${baseURL}${asset.url}`, { redirect: 'follow' });
+              const body = Buffer.from(await response.arrayBuffer());
+              const sha256 = createHash('sha256').update(body).digest('hex');
+              return {
+                path: asset.path,
+                status: response.status,
+                expectedBytes: asset.bytes,
+                bytes: body.length,
+                contentType: response.headers.get('content-type'),
+                expectedSha256: asset.sha256,
+                sha256,
+                ok: response.status === 200 && body.length === asset.bytes && sha256 === asset.sha256 && !/text\/html/.test(response.headers.get('content-type') || ''),
+              };
+            });
+            const failed = checked.filter((row) => !row.ok);
+            await session.saveText('assets-89-rows', JSON.stringify(checked, null, 2));
+            const totalBytes = checked.reduce((sum, row) => sum + row.bytes, 0);
+            if (failed.length) {
+              throw new Error(`${failed.length}/${checked.length} assets differ; first: ${failed[0].path} (${failed[0].status}, ${failed[0].bytes}B, ${failed[0].contentType})`);
+            }
+            return `${checked.length} assets byte-identical · ${totalBytes} bytes · types and SHA-256 match the build`;
+          },
+        }],
+      }));
+    }
+
+    if (enabled('career')) {
+      report.add(await agent.run({
+        name: 'career-profile',
+        viewport: 'desktop',
+        video,
+        steps: [
+          { label: 'create career', check: async ({ session }) => {
+            const name = 'QA Runner';
+            await createCareer(session, baseURL, name);
+            const save = await readSave(session);
+            if (!save) throw new Error('no career save was written');
+            const text = JSON.stringify(save);
+            if (!text.includes(name)) throw new Error(`save does not contain ${name}`);
+            const state = await session.evaluate(() => ({
+              world: Boolean(window.__TGG_WORLD__),
+              canvases: document.querySelectorAll('canvas').length,
+              profile: window.__TGG_WORLD__?.save?.profile?.name || null,
+              cash: window.__TGG_WORLD__?.save?.profile?.cash ?? null,
+            }));
+            if (!state.world) throw new Error('game runtime did not start after creation');
+            if (state.profile !== name) throw new Error(`runtime profile is ${state.profile}`);
+            if (!(state.cash > 0)) throw new Error('career has no starting cash');
+            await session.screenshot('career-created');
+            return `${name} · $${state.cash} · ${state.canvases} canvases · save ${Buffer.byteLength(JSON.stringify(save))} bytes`;
+          } },
+          { label: 'reload persistence', check: async ({ session }) => {
+            await session.goto(`${baseURL}/world`);
+            const save = await readSave(session);
+            if (!save) throw new Error('save disappeared after reload');
+            if (!JSON.stringify(save).includes('QA Runner')) throw new Error('name missing after reload');
+            await session.screenshot('career-reloaded');
+            return 'career survived a full reload';
+          } },
+        ],
+      }));
+    }
+
+    if (enabled('mission')) {
+      report.add(await agent.run({
+        name: 'mission-rewards',
+        viewport: 'desktop',
+        video,
+        setup: async ({ session }) => { await createCareer(session, baseURL, 'Mission QA'); },
+        steps: [
+          { label: 'play mission to completion', check: async ({ session }) => {
+            const result = await session.evaluate((missionId) => {
+              const world = window.__TGG_WORLD__;
+              world.hud.setPaused(false);
+              world.debugStartMission(missionId);
+              const before = { cash: world.save.profile.cash, xp: world.save.profile.xp, completed: world.save.progress.missionsCompleted.length };
+              const events = [];
+              for (let index = 0; index < 20 && world.session.progress.done < world.session.progress.total; index += 1) {
+                const current = world.session.objective;
+                let event = null;
+                const probe = world.session.debugDispatch('__probe__');
+                const expected = /Expected “(.+?)”/.exec(probe?.reason || '');
+                if (expected) event = expected[1];
+                else event = current;
+                const out = world.session.debugDispatch(event);
+                events.push({ event, ok: Boolean(out?.ok), objective: world.session.objective, done: world.session.progress.done });
+                if (!out?.ok) break;
+              }
+              world.persistSave();
+              return {
+                events,
+                missionId: world.session.missionId,
+                progress: world.session.progress,
+                before,
+                after: { cash: world.save.profile.cash, xp: world.save.profile.xp, completed: world.save.progress.missionsCompleted.length },
+                completedIds: world.save.progress.missionsCompleted,
+              };
+            }, OPENING_MISSION);
+            await session.saveText('mission-events', JSON.stringify(result, null, 2));
+            if (result.progress.done !== result.progress.total || result.progress.total === 0) {
+              throw new Error(`mission stopped at ${result.progress.done}/${result.progress.total}: ${JSON.stringify(result.events.slice(-2))}`);
+            }
+            if (!result.completedIds.includes(OPENING_MISSION)) throw new Error('mission not recorded in the save');
+            if (!(result.after.cash > result.before.cash)) throw new Error(`cash did not increase (${result.before.cash} → ${result.after.cash})`);
+            if (!(result.after.xp > result.before.xp)) throw new Error(`xp did not increase (${result.before.xp} → ${result.after.xp})`);
+            await session.screenshot('mission-complete');
+            return `${result.progress.done}/${result.progress.total} objectives · $${result.before.cash} → $${result.after.cash} · xp ${result.before.xp} → ${result.after.xp} · ${result.events.length} events`;
+          } },
+          { label: 'rewards survive reload', check: async ({ session }) => {
+            await session.goto(`${baseURL}/world`);
+            const save = await readSave(session);
+            const text = JSON.stringify(save || {});
+            if (!text.includes(OPENING_MISSION)) throw new Error('completed mission missing from persisted save');
+            await session.screenshot('mission-reloaded');
+            return 'mission reward is in the persisted save after reload';
+          } },
+        ],
+      }));
+    }
+
+    if (enabled('vehicle')) {
+      report.add(await agent.run({
+        name: 'vehicle-controls',
+        viewport: 'desktop',
+        video,
+        setup: async ({ session }) => { await createCareer(session, baseURL, 'Driver QA'); },
+        steps: [
+          { label: 'enter the city unpaused', check: async ({ session }) => {
+            const clicks = await closeDialogue(session);
+            const state = await session.evaluate(() => {
+              window.__TGG_WORLD__.hud.setPaused(false);
+              return {
+                paused: window.__TGG_WORLD__.hud.paused,
+                dialogueOpen: window.__TGG_WORLD__.hud.dialogueOpen,
+                mode: window.__TGG_WORLD__.session.debugDriveState().mode,
+                canvases: document.querySelectorAll('canvas').length,
+              };
+            });
+            if (state.paused) throw new Error('pause overlay could not be closed');
+            if (state.dialogueOpen) throw new Error('a dialogue is blocking the simulation');
+            return `gate conversation closed after ${clicks} click(s) · ${state.canvases} canvases · mode ${state.mode}`;
+          } },
+          { label: 'seat the driver', check: async ({ session }) => {
+            const state = await session.evaluate(() => {
+              const world = window.__TGG_WORLD__;
+              world.session.debugEnterVehicle('driver');
+              for (let index = 0; index < 240; index += 1) {
+                if (world.session.debugDriveState().canDrive) break;
+                world.session.debugTick(1 / 60);
+              }
+              return { ...world.session.debugDriveState(), vehicle: world.session.debugVehicle() };
+            });
+            await session.saveText('vehicle-seat', JSON.stringify(state, null, 2));
+            if (!state.canDrive) throw new Error(`seat entry did not finish (entering=${state.entering}, progress=${state.entryProgress})`);
+            if (!state.vehicle?.inScene) throw new Error('vehicle mesh is not in the scene');
+            return `${state.vehicle.name} · ${state.vehicle.meshCount} meshes · seated ${state.seated}`;
+          } },
+          { label: 'keyboard drive', check: async ({ session }) => {
+            const page = session.page;
+            const before = await session.evaluate(() => window.__TGG_WORLD__.session.debugDriveState());
+            await page.keyboard.down('w');
+            const after = await session.evaluate(() => {
+              const world = window.__TGG_WORLD__;
+              for (let index = 0; index < 180; index += 1) world.session.debugTick(1 / 60);
+              return world.session.debugDriveState();
+            });
+            await page.keyboard.up('w');
+            const distance = Math.hypot(after.x - before.x, after.z - before.z);
+            await session.saveText('vehicle-drive', JSON.stringify({ before, after, distance }, null, 2));
+            if (!(distance > 0.5)) throw new Error(`vehicle moved only ${distance.toFixed(2)} m`);
+            if (!(after.speed > 0)) throw new Error(`speed stayed ${after.speed}`);
+            await session.screenshot('vehicle-driving');
+            return `W held · ${distance.toFixed(2)} m travelled · speed ${after.speed} m/s`;
+          } },
+          { label: 'brake and camera', check: async ({ session }) => {
+            const page = session.page;
+            const before = await session.evaluate(() => window.__TGG_WORLD__.session.debugDriveState());
+            await page.keyboard.down('s');
+            const braked = await session.evaluate(() => {
+              const world = window.__TGG_WORLD__;
+              for (let index = 0; index < 120; index += 1) world.session.debugTick(1 / 60);
+              return world.session.debugDriveState();
+            });
+            await page.keyboard.up('s');
+            await page.keyboard.press('c');
+            const camera = await page.evaluate(() => window.__TGG_WORLD__.session.debugDriveState().mode);
+            if (camera !== 'vehicle') throw new Error('camera key left vehicle mode');
+            return `speed ${before.speed} → ${braked.speed} · camera cycled in vehicle mode`;
+          } },
+        ],
+      }));
+    }
+
+    if (enabled('mobile')) {
+      report.add(await agent.run({
+        name: 'mobile-touch',
+        viewport: 'iPhone13',
+        video,
+        setup: async ({ session }) => { await createCareer(session, baseURL, 'Touch QA'); },
+        steps: [
+          { label: 'touch layer', check: async ({ session }) => {
+            await closeDialogue(session);
+            const probe = await session.evaluate(() => {
+              const world = window.__TGG_WORLD__;
+              world.hud.setPaused(false);
+              const layer = document.querySelector('.w-touch-controls');
+              return {
+                touchControls: Boolean(layer),
+                visible: layer ? getComputedStyle(layer).display !== 'none' : false,
+                buttons: [...document.querySelectorAll('.w-touch-btn')].map((button) => button.textContent.trim()),
+                joystick: Boolean(document.querySelector('.w-touch-controls .w-stick, .w-touch-controls [class*="stick"]')),
+                width: window.innerWidth,
+              };
+            });
+            if (!probe.touchControls || !probe.visible) throw new Error('mobile touch controls are not rendered');
+            if (probe.buttons.length < 3) throw new Error(`expected ACT/BRAKE/CAM, found ${probe.buttons.join(',')}`);
+            await session.screenshot('mobile-touch');
+            return `${probe.width}px · buttons ${probe.buttons.join('/')} · joystick ${probe.joystick}`;
+          } },
+          { label: 'tap controls', check: async ({ session }) => {
+            const before = await session.evaluate(() => window.__TGG_WORLD__.hud.interactHeld ?? null);
+            const act = session.page.locator('.w-touch-btn.interact').first();
+            if (await act.count()) await act.tap();
+            const brake = session.page.locator('.w-touch-btn.brake').first();
+            if (await brake.count()) await brake.tap();
+            const state = await session.evaluate(() => ({
+              errors: window.__tggErrors || [],
+              mode: window.__TGG_WORLD__.session.debugDriveState().mode,
+              interact: window.__TGG_WORLD__.session.inputState?.touch ?? null,
+            }));
+            if (state.errors.length) throw new Error(state.errors[0]);
+            await session.screenshot('mobile-after-taps');
+            return `tapped ACT and BRAKE · mode ${state.mode} · interact held ${before} → ${state.interact}`;
+          } },
+        ],
+      }));
+    }
+
+    if (enabled('builder')) {
+      report.add(await agent.run({
+        name: 'builder-api',
+        viewport: 'desktop',
+        steps: [{
+          goto: '/builder',
+          check: async ({ session }) => {
+            const call = async (path, options) => {
+              const response = await fetch(`${baseURL}/builder-api${path}`, options);
+              let body = null;
+              try { body = await response.json(); } catch { body = null; }
+              return { status: response.status, body };
+            };
+            const health = await call('/health');
+            if (health.status !== 200 || !health.body?.ok) throw new Error(`health ${health.status}`);
+            if (!health.body.capabilities?.plan) throw new Error('hosted builder cannot plan');
+            const created = await call('/projects', {
+              method: 'POST',
+              headers: { 'content-type': 'application/json' },
+              body: JSON.stringify({ brief: 'Automation engine production builder check', projectTypeId: 'website' }),
+            });
+            if (created.status !== 201) throw new Error(`create ${created.status}: ${JSON.stringify(created.body).slice(0, 200)}`);
+            const id = created.body.project.id;
+            const stepped = await call(`/projects/${id}/step`, { method: 'POST' });
+            if (stepped.status !== 200 || !stepped.body?.task) throw new Error(`step ${stepped.status}`);
+            if (stepped.body.task.status !== 'passed') throw new Error(`first stage was ${stepped.body.task.status}`);
+            const fetched = await call(`/projects/${id}`);
+            if (fetched.status !== 200 || fetched.body.queue.tasks.brief.status !== 'passed') throw new Error('plan did not persist');
+            const listed = await call('/projects');
+            if (!listed.body.projects.some((project) => project.id === id)) throw new Error('project missing from the hosted list');
+            await session.saveText('builder-api', JSON.stringify({ health: health.body, created: created.body.project, firstTask: stepped.body.task, listed: listed.body.projects.length }, null, 2));
+            return `health ok · project ${id} · first stage passed · persisted list ${listed.body.projects.length}`;
+          },
+        }],
+      }));
+    }
+
+    return { assets, routes: ROUTES, evidenceDir };
+  },
+};

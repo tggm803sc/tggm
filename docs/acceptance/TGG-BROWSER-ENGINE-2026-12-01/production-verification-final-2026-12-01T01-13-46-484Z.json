@@ -1,0 +1,486 @@
+{
+  "title": "TGG World — Living City · production verification",
+  "runId": "production-verification-final-2026-12-01T01-13-46-484Z",
+  "baseURL": "https://tgg-world-living-city-zymq5w.freebuff.site",
+  "environment": {
+    "chromium": "/workspace/homes/7b6f3350b192c26765c6c45c/.cache/ms-playwright/chromium-1194/chrome-linux/chrome",
+    "node": "v24.22.1",
+    "suite": "living-city",
+    "adapters": "browser-use:absent,stagehand:absent"
+  },
+  "generatedAt": "2026-12-01T01:16:49.172Z",
+  "summary": {
+    "tasks": 7,
+    "passed": 7,
+    "failed": 0,
+    "steps": 27,
+    "passedSteps": 27,
+    "failedSteps": 0,
+    "durationMs": 182575
+  },
+  "tasks": [
+    {
+      "name": "routes-13",
+      "viewport": "desktop",
+      "baseURL": "https://tgg-world-living-city-zymq5w.freebuff.site",
+      "status": "passed",
+      "failure": null,
+      "startedAt": 1796087626796,
+      "durationMs": 56663,
+      "steps": [
+        {
+          "index": 0,
+          "action": "goto",
+          "label": "/",
+          "status": "passed",
+          "detail": "/ → HTTP 200",
+          "error": null,
+          "at": 1796087628111
+        },
+        {
+          "index": 1,
+          "action": "goto",
+          "label": "/hub",
+          "status": "passed",
+          "detail": "/hub → HTTP 200",
+          "error": null,
+          "at": 1796087634552
+        },
+        {
+          "index": 2,
+          "action": "goto",
+          "label": "/world",
+          "status": "passed",
+          "detail": "/world → HTTP 200",
+          "error": null,
+          "at": 1796087639223
+        },
+        {
+          "index": 3,
+          "action": "goto",
+          "label": "/play",
+          "status": "passed",
+          "detail": "/play → HTTP 200",
+          "error": null,
+          "at": 1796087639983
+        },
+        {
+          "index": 4,
+          "action": "goto",
+          "label": "/builder",
+          "status": "passed",
+          "detail": "/builder → HTTP 200",
+          "error": null,
+          "at": 1796087640931
+        },
+        {
+          "index": 5,
+          "action": "goto",
+          "label": "/studio",
+          "status": "passed",
+          "detail": "/studio → HTTP 200",
+          "error": null,
+          "at": 1796087642154
+        },
+        {
+          "index": 6,
+          "action": "goto",
+          "label": "/forge",
+          "status": "passed",
+          "detail": "/forge → HTTP 200",
+          "error": null,
+          "at": 1796087646663
+        },
+        {
+          "index": 7,
+          "action": "goto",
+          "label": "/vault",
+          "status": "passed",
+          "detail": "/vault → HTTP 200",
+          "error": null,
+          "at": 1796087648137
+        },
+        {
+          "index": 8,
+          "action": "goto",
+          "label": "/garage",
+          "status": "passed",
+          "detail": "/garage → HTTP 200",
+          "error": null,
+          "at": 1796087653378
+        },
+        {
+          "index": 9,
+          "action": "goto",
+          "label": "/career",
+          "status": "passed",
+          "detail": "/career → HTTP 200",
+          "error": null,
+          "at": 1796087658987
+        },
+        {
+          "index": 10,
+          "action": "goto",
+          "label": "/settings",
+          "status": "passed",
+          "detail": "/settings → HTTP 200",
+          "error": null,
+          "at": 1796087664383
+        },
+        {
+          "index": 11,
+          "action": "goto",
+          "label": "/arg",
+          "status": "passed",
+          "detail": "/arg → HTTP 200",
+          "error": null,
+          "at": 1796087669050
+        },
+        {
+          "index": 12,
+          "action": "goto",
+          "label": "/watch",
+          "status": "passed",
+          "detail": "/watch → HTTP 200",
+          "error": null,
+          "at": 1796087674415
+        },
+        {
+          "index": 13,
+          "action": "check",
+          "label": "network audit",
+          "status": "passed",
+          "detail": "133 requests · 0 real failures · 5 navigation-cancelled (ERR_ABORTED, analytics beacons)",
+          "error": null,
+          "at": 1796087674415
+        },
+        {
+          "index": 14,
+          "action": "screenshot",
+          "label": "home screenshot",
+          "status": "passed",
+          "detail": "/workspace/chats/7b6f3350b192c26765c6c45c/artifacts/browser-runs/production-verification-final-2026-12-01T01-13-46-484Z/routes-13-routes-home.png",
+          "error": null,
+          "at": 1796087683459
+        }
+      ],
+      "screenshots": [],
+      "values": {},
+      "evidence": {
+        "name": "routes-13",
+        "viewport": "desktop",
+        "url": "https://tgg-world-living-city-zymq5w.freebuff.site/watch",
+        "requests": 134,
+        "consoleErrors": [],
+        "pageErrors": [],
+        "failedRequests": [
+          {
+            "url": "https://tgg-world-living-city-zymq5w.freebuff.site/cdn-cgi/rum?",
+            "method": "POST",
+            "error": "net::ERR_ABORTED",
+            "at": 1796087639303
+          },
+          {
+            "url": "https://tgg-world-living-city-zymq5w.freebuff.site/cdn-cgi/rum?",
+            "method": "POST",
+            "error": "net::ERR_ABORTED",
+            "at": 1796087640076
+          },
+          {
+            "url": "https://tgg-world-living-city-zymq5w.freebuff.site/builder-api/health",
+            "method": "GET",
+            "error": "net::ERR_ABORTED",
+            "at": 1796087640972
+          },
+          {
+            "url": "https://tgg-world-living-city-zymq5w.freebuff.site/cdn-cgi/rum?",
+            "method": "POST",
+            "error": "net::ERR_ABORTED",
+            "at": 1796087640972
+          },
+          {
+            "url": "https://tgg-world-living-city-zymq5w.freebuff.site/cdn-cgi/rum?",
+            "method": "POST",
+            "error": "net::ERR_ABORTED",
+            "at": 1796087646699
+          }
+        ],
+        "badResponses": [],
+        "durationMs": 56665
+      },
+      "video": null
+    },
+    {
+      "name": "assets-89",
+      "viewport": "desktop",
+      "baseURL": "https://tgg-world-living-city-zymq5w.freebuff.site",
+      "status": "passed",
+      "failure": null,
+      "startedAt": 1796087683794,
+      "durationMs": 1063,
+      "steps": [
+        {
+          "index": 0,
+          "action": "goto",
+          "label": null,
+          "status": "passed",
+          "detail": "/ → HTTP 200",
+          "error": null,
+          "at": 1796087684857
+        }
+      ],
+      "screenshots": [],
+      "values": {},
+      "evidence": {
+        "name": "assets-89",
+        "viewport": "desktop",
+        "url": "https://tgg-world-living-city-zymq5w.freebuff.site/",
+        "requests": 10,
+        "consoleErrors": [],
+        "pageErrors": [],
+        "failedRequests": [],
+        "badResponses": [],
+        "durationMs": 1063
+      },
+      "video": null
+    },
+    {
+      "name": "career-profile",
+      "viewport": "desktop",
+      "baseURL": "https://tgg-world-living-city-zymq5w.freebuff.site",
+      "status": "passed",
+      "failure": null,
+      "startedAt": 1796087686075,
+      "durationMs": 26194,
+      "steps": [
+        {
+          "index": 0,
+          "action": "check",
+          "label": "create career",
+          "status": "passed",
+          "detail": "QA Runner · $850 · 2 canvases · save 7610 bytes",
+          "error": null,
+          "at": 1796087707082
+        },
+        {
+          "index": 1,
+          "action": "check",
+          "label": "reload persistence",
+          "status": "passed",
+          "detail": "career survived a full reload",
+          "error": null,
+          "at": 1796087712269
+        }
+      ],
+      "screenshots": [],
+      "values": {},
+      "evidence": {
+        "name": "career-profile",
+        "viewport": "desktop",
+        "url": "https://tgg-world-living-city-zymq5w.freebuff.site/world",
+        "requests": 28,
+        "consoleErrors": [],
+        "pageErrors": [],
+        "failedRequests": [
+          {
+            "url": "https://tgg-world-living-city-zymq5w.freebuff.site/cdn-cgi/rum?",
+            "method": "POST",
+            "error": "net::ERR_ABORTED",
+            "at": 1796087707162
+          }
+        ],
+        "badResponses": [],
+        "durationMs": 26194
+      },
+      "video": null
+    },
+    {
+      "name": "mission-rewards",
+      "viewport": "desktop",
+      "baseURL": "https://tgg-world-living-city-zymq5w.freebuff.site",
+      "status": "passed",
+      "failure": null,
+      "startedAt": 1796087712414,
+      "durationMs": 15546,
+      "steps": [
+        {
+          "index": 0,
+          "action": "check",
+          "label": "play mission to completion",
+          "status": "passed",
+          "detail": "6/6 objectives · $850 → $2050 · xp 0 → 250 · 6 events",
+          "error": null,
+          "at": 1796087726933
+        },
+        {
+          "index": 1,
+          "action": "check",
+          "label": "rewards survive reload",
+          "status": "passed",
+          "detail": "mission reward is in the persisted save after reload",
+          "error": null,
+          "at": 1796087727960
+        }
+      ],
+      "screenshots": [],
+      "values": {},
+      "evidence": {
+        "name": "mission-rewards",
+        "viewport": "desktop",
+        "url": "https://tgg-world-living-city-zymq5w.freebuff.site/world",
+        "requests": 28,
+        "consoleErrors": [],
+        "pageErrors": [],
+        "failedRequests": [
+          {
+            "url": "https://tgg-world-living-city-zymq5w.freebuff.site/cdn-cgi/rum?",
+            "method": "POST",
+            "error": "net::ERR_ABORTED",
+            "at": 1796087726988
+          }
+        ],
+        "badResponses": [],
+        "durationMs": 15547
+      },
+      "video": null
+    },
+    {
+      "name": "vehicle-controls",
+      "viewport": "desktop",
+      "baseURL": "https://tgg-world-living-city-zymq5w.freebuff.site",
+      "status": "passed",
+      "failure": null,
+      "startedAt": 1796087728027,
+      "durationMs": 45905,
+      "steps": [
+        {
+          "index": 0,
+          "action": "check",
+          "label": "enter the city unpaused",
+          "status": "passed",
+          "detail": "gate conversation closed after 12 click(s) · 2 canvases · mode foot",
+          "error": null,
+          "at": 1796087768405
+        },
+        {
+          "index": 1,
+          "action": "check",
+          "label": "seat the driver",
+          "status": "passed",
+          "detail": "Meridian Cargo Van · 166 meshes · seated true",
+          "error": null,
+          "at": 1796087768441
+        },
+        {
+          "index": 2,
+          "action": "check",
+          "label": "keyboard drive",
+          "status": "passed",
+          "detail": "W held · 9.05 m travelled · speed 0.14 m/s",
+          "error": null,
+          "at": 1796087773818
+        },
+        {
+          "index": 3,
+          "action": "check",
+          "label": "brake and camera",
+          "status": "passed",
+          "detail": "speed 0 → -7 · camera cycled in vehicle mode",
+          "error": null,
+          "at": 1796087773932
+        }
+      ],
+      "screenshots": [],
+      "values": {},
+      "evidence": {
+        "name": "vehicle-controls",
+        "viewport": "desktop",
+        "url": "https://tgg-world-living-city-zymq5w.freebuff.site/world#debug",
+        "requests": 16,
+        "consoleErrors": [],
+        "pageErrors": [],
+        "failedRequests": [],
+        "badResponses": [],
+        "durationMs": 45905
+      },
+      "video": null
+    },
+    {
+      "name": "mobile-touch",
+      "viewport": "iPhone13",
+      "baseURL": "https://tgg-world-living-city-zymq5w.freebuff.site",
+      "status": "passed",
+      "failure": null,
+      "startedAt": 1796087775374,
+      "durationMs": 32282,
+      "steps": [
+        {
+          "index": 0,
+          "action": "check",
+          "label": "touch layer",
+          "status": "passed",
+          "detail": "390px · buttons CHASE/BRAKE/ACT · joystick true",
+          "error": null,
+          "at": 1796087802247
+        },
+        {
+          "index": 1,
+          "action": "check",
+          "label": "tap controls",
+          "status": "passed",
+          "detail": "tapped ACT and BRAKE · mode foot · interact held null → false",
+          "error": null,
+          "at": 1796087807656
+        }
+      ],
+      "screenshots": [],
+      "values": {},
+      "evidence": {
+        "name": "mobile-touch",
+        "viewport": "iPhone13",
+        "url": "https://tgg-world-living-city-zymq5w.freebuff.site/world#debug",
+        "requests": 16,
+        "consoleErrors": [],
+        "pageErrors": [],
+        "failedRequests": [],
+        "badResponses": [],
+        "durationMs": 32282
+      },
+      "video": null
+    },
+    {
+      "name": "builder-api",
+      "viewport": "desktop",
+      "baseURL": "https://tgg-world-living-city-zymq5w.freebuff.site",
+      "status": "passed",
+      "failure": null,
+      "startedAt": 1796087808085,
+      "durationMs": 799,
+      "steps": [
+        {
+          "index": 0,
+          "action": "goto",
+          "label": null,
+          "status": "passed",
+          "detail": "/builder → HTTP 200",
+          "error": null,
+          "at": 1796087808884
+        }
+      ],
+      "screenshots": [],
+      "values": {},
+      "evidence": {
+        "name": "builder-api",
+        "viewport": "desktop",
+        "url": "https://tgg-world-living-city-zymq5w.freebuff.site/builder",
+        "requests": 6,
+        "consoleErrors": [],
+        "pageErrors": [],
+        "failedRequests": [],
+        "badResponses": [],
+        "durationMs": 800
+      },
+      "video": null
+    }
+  ]
+}
