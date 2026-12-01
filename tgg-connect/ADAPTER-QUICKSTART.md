@@ -17,7 +17,7 @@ export TGG_CONNECT_URL="https://connect.your-tgg-domain.example"
 export TGG_CONNECT_TOKEN="<master-token-from-the-TGG-host-secret-store>"
 
 node tgg-connect/cli.mjs credential-create freebuff --scopes artifacts:read,artifacts:write --projects tgg-world
-node tgg-connect/cli.mjs credential-create kilo --scopes artifacts:read,artifacts:write --projects tgg-world
+node tgg-connect/cli.mjs credential-create kilo --scopes artifacts:read,artifacts:write,tasks:read,tasks:write --projects tgg-world
 ```
 
 The command returns each bearer token once. Deliver each token only to its matching workspace through that platform's protected secret mechanism. Do not paste either token into source code, GitHub commits, chat logs or ordinary task payloads. If a token is exposed, revoke it and issue a replacement:
@@ -51,7 +51,41 @@ sha256sum /artifacts/tgg-HEAD.bundle
 
 The client verifies the download against the relay's SHA-256 response header before publishing the local file.
 
-## 4. Import through the safe Git bridge
+## 4. Run the Kilo adapter worker
+
+On Kilo, install the Kilo-scoped credential as a protected environment secret, then start the worker:
+
+```bash
+export TGG_CONNECT_WORKER_ADAPTER="kilo"
+export TGG_CONNECT_ALLOWED_REPOS="/workspace/tggm-living-city"
+npm run tgg:connect:worker
+```
+
+The worker polls only Kilo-targeted tasks, claims them with an exclusive lease, renews the lease for long jobs, and records evidence. It supports artifact verification, Git bundle verification, and fast-forward-only local bundle import. It does not execute arbitrary shell commands or push automatically.
+
+## 5. Queue verification or an approved import
+
+Use the FreeBuff-uploaded transfer ID to queue verification:
+
+```bash
+node tgg-connect/cli.mjs task-create git.bundle.verify kilo --project tgg-world --transfer <transfer-id>
+```
+
+For an import, create the task with the exact repository, source branch and a new destination branch:
+
+```bash
+node tgg-connect/cli.mjs task-create git.bundle.import kilo --project tgg-world --transfer <transfer-id> --repo /workspace/tggm-living-city --source-branch feat/tgg-world-freight-run --target-branch integration/tgg-world-chapter7
+```
+
+The import task is blocked until an operator approves it. Review the repository and branch destination, then approve from the trusted TGG host with the master credential:
+
+```bash
+node tgg-connect/cli.mjs task-approve <task-id>
+```
+
+The worker imports the verified bundle into the allowlisted repository and records the commit SHA. It never pushes; review and push remain explicit steps.
+
+## 6. Direct Git bridge alternative
 
 In Kilo, verify the expected checksum and inspect the advertised refs:
 
