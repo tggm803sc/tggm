@@ -18,23 +18,30 @@ function safeEnvironment() {
   return env;
 }
 
+export function resolveBuildCommand(command, { platform = process.platform, npmExecPath = process.env.npm_execpath, nodePath = process.execPath } = {}) {
+  let [executable, ...args] = command;
+  if (platform === 'win32' && executable === 'npm') {
+    if (!npmExecPath) throw new Error('On Windows, run TGG Deploy through npm so npm_execpath is available');
+    args = [npmExecPath, ...args];
+    executable = nodePath;
+  }
+  return { executable, args };
+}
+
 function runStep(command, cwd, timeoutMs) {
   if (!Array.isArray(command) || !command.length || command.some((x) => typeof x !== 'string')) {
     throw new Error('Build commands must be non-empty argument arrays');
   }
   return new Promise((resolve, reject) => {
-    let [executable, ...args] = command;
-    if (process.platform === 'win32' && executable === 'npm') {
-      if (!process.env.npm_execpath) return reject(new Error('On Windows, run TGG Deploy through npm so npm_execpath is available'));
-      args = [process.env.npm_execpath, ...args];
-      executable = process.execPath;
-    }
-    const child = spawn(executable, args, { cwd, env: safeEnvironment(), shell: false, windowsHide: true });
+    let resolved;
+    try { resolved = resolveBuildCommand(command); }
+    catch (error) { return reject(error); }
+    const child = spawn(resolved.executable, resolved.args, { cwd, env: safeEnvironment(), shell: false, windowsHide: true });
     let stdout = '', stderr = '', settled = false;
     const cap = (current, chunk) => (current + chunk.toString()).slice(-20000);
     const timer = setTimeout(() => {
       child.kill('SIGTERM');
-      if (!settled) { settled = true; reject(new Error('Build step timed out: ' + executable)); }
+      if (!settled) { settled = true; reject(new Error('Build step timed out: ' + resolved.executable)); }
     }, timeoutMs);
     child.stdout.on('data', (chunk) => { stdout = cap(stdout, chunk); });
     child.stderr.on('data', (chunk) => { stderr = cap(stderr, chunk); });
@@ -46,7 +53,7 @@ function runStep(command, cwd, timeoutMs) {
       clearTimeout(timer);
       if (settled) return;
       settled = true;
-      if (code !== 0) return reject(new Error(`Build step failed (${code}): ${executable}\n${stderr || stdout}`));
+      if (code !== 0) return reject(new Error(`Build step failed (${code}): ${resolved.executable}\n${stderr || stdout}`));
       resolve({ command, exitCode: code, stdout, stderr });
     });
   });
