@@ -7,7 +7,7 @@ function inside(root, candidate) {
   return rel === '' || (!rel.startsWith('..' + path.sep) && rel !== '..' && !path.isAbsolute(rel));
 }
 
-function safeEnvironment() {
+function safeEnvironment(allowed = []) {
   const env = {};
   for (const key of ['PATH','HOME','USERPROFILE','SYSTEMROOT','WINDIR','TEMP','TMP']) {
     if (process.env[key]) env[key] = process.env[key];
@@ -15,6 +15,7 @@ function safeEnvironment() {
   env.CI = 'true';
   env.NODE_ENV = 'production';
   env.npm_config_audit = 'false';
+  for (const key of allowed) if (/^[A-Z0-9_]+$/.test(key) && process.env[key] !== undefined) env[key] = process.env[key];
   return env;
 }
 
@@ -28,7 +29,7 @@ export function resolveBuildCommand(command, { platform = process.platform, npmE
   return { executable, args };
 }
 
-function runStep(command, cwd, timeoutMs) {
+function runStep(command, cwd, timeoutMs, environmentAllowlist = []) {
   if (!Array.isArray(command) || !command.length || command.some((x) => typeof x !== 'string')) {
     throw new Error('Build commands must be non-empty argument arrays');
   }
@@ -36,7 +37,7 @@ function runStep(command, cwd, timeoutMs) {
     let resolved;
     try { resolved = resolveBuildCommand(command); }
     catch (error) { return reject(error); }
-    const child = spawn(resolved.executable, resolved.args, { cwd, env: safeEnvironment(), shell: false, windowsHide: true });
+    const child = spawn(resolved.executable, resolved.args, { cwd, env: safeEnvironment(environmentAllowlist), shell: false, windowsHide: true });
     let stdout = '', stderr = '', settled = false;
     const cap = (current, chunk) => (current + chunk.toString()).slice(-20000);
     const timer = setTimeout(() => {
@@ -72,9 +73,11 @@ export async function buildProject({ projectId, workspaceRoot = process.env.TGG_
   const stat = await fs.stat(cwd);
   if (!stat.isDirectory()) throw new Error('Project working directory is not a directory');
   const timeoutMs = Math.min(Math.max(Number(project.timeoutMs || 900000), 1000), 3600000);
+  const environmentAllowlist = project.environmentAllowlist || [];
+  if (!Array.isArray(environmentAllowlist) || environmentAllowlist.some((key) => typeof key !== 'string' || !/^[A-Z0-9_]+$/.test(key))) throw new Error('Project environmentAllowlist must contain valid environment variable names');
   const steps = [];
-  if (project.installCommand) steps.push(await runStep(project.installCommand, cwd, timeoutMs));
-  steps.push(await runStep(project.buildCommand, cwd, timeoutMs));
+  if (project.installCommand) steps.push(await runStep(project.installCommand, cwd, timeoutMs, environmentAllowlist));
+  steps.push(await runStep(project.buildCommand, cwd, timeoutMs, environmentAllowlist));
   const artifactStat = await fs.stat(artifact);
   if (!artifactStat.isDirectory()) throw new Error('Configured build artifact directory does not exist');
   const result = await runtime.deploy({ artifactPath: artifact, project: projectId, expectedSha256: project.expectedSha256 });

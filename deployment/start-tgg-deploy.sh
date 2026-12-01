@@ -56,6 +56,15 @@ print('TGG Deploy host environment prepared; token stored locally.')
 PY
 export TGG_WORKSPACE_ROOT
 export TGG_DEPLOY_DATA="$DATA_DIR"
+TGG_DEPLOY_PUBLIC_URL="$(python3 - "$ENV_FILE" <<'PY'
+import sys
+for line in open(sys.argv[1], encoding='utf-8'):
+    if line.startswith('TGG_DEPLOY_PUBLIC_URL='):
+        print(line.split('=', 1)[1].strip())
+        break
+PY
+)"
+export VITE_TGG_DEPLOY_URL="$TGG_DEPLOY_PUBLIC_URL"
 cd "$ROOT"
 echo "[1/4] Building and publishing TGG OS through TGG Deploy..."
 npm run tgg:deploy:build -- tgg-os
