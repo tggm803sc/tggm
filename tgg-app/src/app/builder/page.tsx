@@ -43,6 +43,7 @@ export default function WebsiteBuilderPage() {
   const [cloudBusy, setCloudBusy] = useState(false);
   const [cloudDirty, setCloudDirty] = useState(false);
   const [cloudRevisions, setCloudRevisions] = useState<{revision:number;createdAt:string}[]>([]);
+  const [publishHistory, setPublishHistory] = useState<{revision:number;releaseId:string;artifactSha256:string;status:string;createdAt:string}[]>([]);
 
   useEffect(() => {
     try {
@@ -74,6 +75,15 @@ export default function WebsiteBuilderPage() {
       const data = await response.json();
       if (response.ok) setCloudRevisions(data.revisions ?? []);
     } catch { setCloudRevisions([]); }
+  };
+
+  const refreshPublishHistory = async (projectId = cloudProjectId) => {
+    if (!projectId) { setPublishHistory([]); return; }
+    try {
+      const response = await fetch(`/api/websites/${encodeURIComponent(projectId)}/publish`, { credentials: "same-origin", cache: "no-store" });
+      const data = await response.json();
+      if (response.ok) setPublishHistory(data.publishes ?? []);
+    } catch { setPublishHistory([]); }
   };
 
   const restoreRevision = async (sourceRevision: number) => {
@@ -154,7 +164,7 @@ export default function WebsiteBuilderPage() {
       const response = await fetch("/api/websites/" + encodeURIComponent(cloudProjectId) + "/publish", { method: "POST", credentials: "same-origin", cache: "no-store" });
       const data = await response.json();
       if (!response.ok) { setCloudStatus(data.message || data.error || "TGG Deploy publishing failed."); return; }
-      setCloudStatus("Published release " + data.release.releaseId + " to " + data.deployProject + ".");
+      await refreshPublishHistory();\n      setCloudStatus("Published release " + data.release.releaseId + " to " + data.deployProject + ".");
     } catch { setCloudStatus("TGG Deploy could not be reached. Your saved project remains unchanged."); }
     finally { setCloudBusy(false); }
   };
@@ -206,7 +216,7 @@ export default function WebsiteBuilderPage() {
         <div><div style={{ color: "#c7ff00", letterSpacing: 3, fontSize: 11, fontWeight: 900 }}>TGG CREATOR OS / WEB</div><h1 style={{ margin: "5px 0", fontSize: 27 }}>TGG Website Builder</h1><div style={{ color: "#94a3b8", fontSize: 13 }}>Build, preview, save and export TGG websites.</div></div>
         <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
           <a href="/" style={buttonStyle}>TGG Hub</a>
-          <select aria-label="Cloud website project" value={cloudProjectId} onChange={(event) => { setCloudProjectId(event.target.value); setCloudRevision(0); setCloudRevisions([]); setCloudDirty(false); }} style={{ ...buttonStyle, maxWidth: 190 }}>
+          <select aria-label="Cloud website project" value={cloudProjectId} onChange={(event) => { setCloudProjectId(event.target.value); setCloudRevision(0); setCloudRevisions([]); setPublishHistory([]); setCloudDirty(false); }} style={{ ...buttonStyle, maxWidth: 190 }}>
             <option value="">New cloud project</option>
             {cloudProjects.map((item) => <option key={item.id} value={item.id}>{item.name} · r{item.revision}</option>)}
           </select>
@@ -237,6 +247,18 @@ export default function WebsiteBuilderPage() {
           </div>
           <button onClick={() => addSection("footer")} style={{ ...buttonStyle, width: "100%", marginTop: 7 }}>+ Footer</button>
           <button onClick={removeSection} disabled={project.sections.length === 1} style={{ ...buttonStyle, width: "100%", marginTop: 7, opacity: project.sections.length === 1 ? .4 : 1 }}>Delete selected</button>
+          {cloudProjectId && <div style={{ marginTop: 22 }}>
+            <div style={eyebrowStyle}>PUBLISHED RELEASES</div>
+            <button onClick={() => void refreshPublishHistory()} disabled={cloudBusy} style={{ ...buttonStyle, width: "100%", marginBottom: 8 }}>Refresh releases</button>
+            <div style={{ display: "grid", gap: 6, maxHeight: 180, overflowY: "auto" }}>
+              {publishHistory.map((item) => <div key={item.releaseId} style={{ border: "1px solid #283446", borderRadius: 8, padding: 8 }}>
+                <div style={{ display: "flex", justifyContent: "space-between", gap: 8, fontSize: 11, color: "#d7e0ec" }}><span>Revision {item.revision}</span><span>{item.status}</span></div>
+                <code style={{ display: "block", marginTop: 5, fontSize: 10, color: "#91a0b3", overflowWrap: "anywhere" }}>{item.releaseId}</code>
+                <span style={{ display: "block", marginTop: 4, fontSize: 10, color: "#77869a" }}>{new Date(item.createdAt).toLocaleString()} · SHA-256 {item.artifactSha256.slice(0, 12)}…</span>
+              </div>)}
+              {!publishHistory.length && <span style={{ fontSize: 11, color: "#8795a8" }}>No TGG Deploy releases recorded yet.</span>}
+            </div>
+          </div>}
           {cloudProjectId && <div style={{ marginTop: 22 }}>
             <div style={eyebrowStyle}>CLOUD REVISION HISTORY</div>
             <button onClick={() => void refreshHistory()} disabled={cloudBusy} style={{ ...buttonStyle, width: "100%", marginBottom: 8 }}>Refresh history</button>
