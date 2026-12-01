@@ -51,6 +51,8 @@ jobs:
           TGG_DEPLOY_CORS_ORIGINS: https://hub.example.test
           TGG_DEPLOY_DOMAIN: deploy.example.test
         run: docker compose --env-file deployment/tgg-deploy.env.example -f deployment/TGGDeployCompose.yml --profile public-edge config --quiet
+      - name: Validate generated TGG Edge config with multiple hostnames
+        run: docker run --rm -e TGG_EDGE_VALIDATE_ONLY=1 -e TGG_DEPLOY_DOMAINS='hub.example.test,world.example.test' -e TGG_ACME_EMAIL=ops@example.test -v "$PWD/deployment/TGGEdgeEntrypoint.sh:/usr/local/bin/tgg-edge-entrypoint.sh:ro" caddy:2-alpine /bin/sh /usr/local/bin/tgg-edge-entrypoint.sh
       - name: Validate Linux host bootstrap syntax
         run: bash -n deployment/start-tgg-deploy.sh
       - name: Build TGG Native Deploy container

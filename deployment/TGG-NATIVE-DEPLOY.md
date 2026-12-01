@@ -25,7 +25,7 @@ Leave `TGG_DEPLOY_DOMAIN` and `TGG_DEPLOY_PUBLIC_URL` empty. The service is avai
 5. Leave `TGG_DEPLOY_PUBLIC_URL` empty to derive `https://TGG_DEPLOY_DOMAIN`, or set it explicitly.
 6. Run the bootstrap script. It starts the optional `public-edge` Compose profile.
 
-TGG Edge is TGG's HTTPS ingress configuration built on Caddy. It obtains and renews certificates automatically and proxies to the private TGG Deploy container. The deploy service remains on a private Docker network and loopback-only host port. Do not expose port 8788 publicly. The browser Hub only reads status/release history; it never receives the deploy token or performs privileged mutations.
+TGG Edge is TGG's HTTPS ingress service built on Caddy. Its entrypoint validates the configured hostnames and generates one site block per hostname, obtains and renews certificates automatically, and proxies to the private TGG Deploy container. The deploy service remains on a private Docker network and loopback-only host port. Do not expose port 8788 publicly. The browser Hub only reads status/release history; it never receives the deploy token or performs privileged mutations.
 
 ## Manual operations
 
@@ -42,3 +42,7 @@ Persistent release data is in `deployment/tgg-deploy-data`; the host env file an
 ## Current boundary
 
 The runtime, image, Compose topology and host bootstrap scripts are source-controlled and CI-validated. This does not mean a TGG host, DNS record or public HTTPS endpoint is already provisioned. Public activation requires a Docker host with a domain pointed to it.
+
+## Multi-project routing
+
+Each project has an independent release store, active pointer and rollback history. The default project is `tgg-os`. Configure `TGG_DEPLOY_HOST_MAP` as JSON to map each public hostname to a project id, e.g. `{"hub.example.com":"tgg-os","world.example.com":"tgg-world"}`. Include every hostname in `TGG_DEPLOY_DOMAINS` so TGG Edge provisions HTTPS for them. Unknown hostnames use `TGG_DEPLOY_DEFAULT_PROJECT`. Existing single-project data is read through a compatibility fallback and remains rollback-capable.
