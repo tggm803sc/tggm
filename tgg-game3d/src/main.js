@@ -7,6 +7,7 @@ import { Traffic } from './traffic.js';
 import { Signals } from './signals.js';
 import { setupMinimap, drawMinimap } from './hud.js';
 import { EngineAudio } from './audio.js';
+import { createGraphicsStudio } from './graphics/studio.js';
 import {
   SAVE_KEY,
   BACKUP_KEY,
@@ -53,6 +54,22 @@ renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.3;
 document.getElementById('scene').appendChild(renderer.domElement);
+
+const graphicsStudio = createGraphicsStudio({
+  renderer,
+  scene,
+  camera,
+  quality: smallScreen ? 'low' : 'high',
+  storage: window.localStorage,
+  applyQuality(name) {
+    const ratios = { low: 1, medium: 1.35, high: 1.75, ultra: 2 };
+    const pixelRatio = Math.min(window.devicePixelRatio || 1, ratios[name] ?? ratios.medium);
+    renderer.setPixelRatio(pixelRatio);
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    return { profile: name, pixelRatio: renderer.getPixelRatio() };
+  },
+});
+
 
 scene.add(new THREE.HemisphereLight(0x33486b, 0x06080b, 1.2));
 const moon = new THREE.DirectionalLight(0xa7c2ff, 1.7);
@@ -720,6 +737,9 @@ if (window.location.hash === '#debug') {
     progress,
     progressStatus: () => progressStatus,
     adaptQuality,
+    graphicsStudio,
+    graphicsReport: () => graphicsStudio.report(),
+    graphicsAssets: () => graphicsStudio.manifest(),
     paused: () => paused,
     quality: () => ({ ratio: renderer.getPixelRatio(), max: maxPixelRatio }),
     cloud: () => ({
@@ -759,6 +779,7 @@ function frame() {
   }
 
   updateHud(dt, elapsed);
+  graphicsStudio.tick(performance.now());
   renderer.render(scene, camera);
 }
 
