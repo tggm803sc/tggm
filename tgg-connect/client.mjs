@@ -25,7 +25,7 @@ export async function getTransfer({baseUrl,token,id}){
   const response=await request(baseUrl,token,'/v1/transfers/'+encodeURIComponent(id));
   return (await response.json()).transfer;
 }
-export async function uploadFile({baseUrl,token,filePath,source,destination,transferId=null,onProgress=()=>{}}){
+export async function uploadFile({baseUrl,token,filePath,source,destination,projectId=null,transferId=null,onProgress=()=>{}}){
   if(!baseUrl||!token||!filePath)throw new Error('baseUrl_token_and_filePath_required');
   const stat=await fs.stat(filePath);
   if(!stat.isFile()||stat.size<1)throw new Error('artifact_must_be_a_nonempty_file');
@@ -38,7 +38,7 @@ export async function uploadFile({baseUrl,token,filePath,source,destination,tran
   }else{
     const init=await request(baseUrl,token,'/v1/transfers',{
       method:'POST',headers:{'content-type':'application/json'},
-      body:JSON.stringify({filename:path.basename(filePath),size:stat.size,sha256,source,destination})
+      body:JSON.stringify({filename:path.basename(filePath),size:stat.size,sha256,source,destination,project_id:projectId||undefined})
     });
     ({transfer}=await init.json());
   }
