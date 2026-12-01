@@ -1,1 +1,70 @@
-import test from 'node:test';import assert from 'node:assert/strict';import fs from 'node:fs/promises';import os from 'node:os';import path from 'node:path';import {createDeployRuntime,hashArtifact} from '../runtime.mjs';async function fx(){const root=await fs.mkdtemp(path.join(os.tmpdir(),'tgg-deploy-'));const a=path.join(root,'a'),b=path.join(root,'b');await fs.mkdir(a);await fs.mkdir(b);await fs.writeFile(path.join(a,'index.html'),'one');await fs.writeFile(path.join(b,'index.html'),'two');return{root,a,b,rt:createDeployRuntime({root:path.join(root,'data')})};}test('publishes a digest-verified immutable release',async()=>{const f=await fx();try{const h=await hashArtifact(f.a),r=await f.rt.deploy({artifactPath:f.a,expectedSha256:h.sha256});assert.equal(r.release.artifactSha256,h.sha256);assert.equal(await fs.readFile(path.join(await f.rt.site(),'index.html'),'utf8'),'one');await assert.rejects(()=>f.rt.rollback(),/No valid previous release/i);}finally{await fs.rm(f.root,{recursive:true,force:true});}});test('rejects digest mismatch without promotion',async()=>{const f=await fx();try{await assert.rejects(()=>f.rt.deploy({artifactPath:f.a,expectedSha256:'0'.repeat(64)}),/digest mismatch/i);assert.equal((await f.rt.status()).current,null);}finally{await fs.rm(f.root,{recursive:true,force:true});}});test('rolls back only to a byte-verified previous release',async()=>{const f=await fx();try{const first=await f.rt.deploy({artifactPath:f.a});await f.rt.deploy({artifactPath:f.b});const r=await f.rt.rollback();assert.equal(r.current.releaseId,first.release.releaseId);assert.equal(await fs.readFile(path.join(await f.rt.site(),'index.html'),'utf8'),'one');}finally{await fs.rm(f.root,{recursive:true,force:true});}});test('rejects symbolic links',async()=>{const f=await fx();try{await fs.symlink(path.join(f.a,'index.html'),path.join(f.a,'bad'));await assert.rejects(()=>hashArtifact(f.a),/symbolic links/i);}finally{await fs.rm(f.root,{recursive:true,force:true});}});
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { createDeployRuntime, hashArtifact } from '../runtime.mjs';
+
+async function fixture() {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'tgg-deploy-'));
+  const first = path.join(root, 'first');
+  const second = path.join(root, 'second');
+  await fs.mkdir(first); await fs.mkdir(second);
+  await fs.writeFile(path.join(first, 'index.html'), 'release one');
+  await fs.writeFile(path.join(second, 'index.html'), 'release two');
+  return { root, first, second, runtime: createDeployRuntime({ root: path.join(root, 'data') }) };
+}
+
+test('publishes an immutable digest-verified release', async () => {
+  const f = await fixture();
+  try {
+    const digest = await hashArtifact(f.first);
+    const result = await f.runtime.deploy({ artifactPath: f.first, project: 'tgg-hub', expectedSha256: digest.sha256 });
+    assert.equal(result.ok, true);
+    assert.equal(result.release.artifactSha256, digest.sha256);
+    assert.equal(await fs.readFile(path.join(await f.runtime.site(), 'index.html'), 'utf8'), 'release one');
+    assert.equal((await f.runtime.status()).releaseCount, 1);
+  } finally { await fs.rm(f.root, { recursive: true, force: true }); }
+});
+
+test('rejects digest mismatch without promoting an artifact', async () => {
+  const f = await fixture();
+  try {
+    await assert.rejects(() => f.runtime.deploy({ artifactPath: f.first, expectedSha256: '0'.repeat(64) }), /digest mismatch/i);
+    assert.equal((await f.runtime.status()).current, null);
+  } finally { await fs.rm(f.root, { recursive: true, force: true }); }
+});
+
+test('rolls back to the previous release only after re-verifying its bytes', async () => {
+  const f = await fixture();
+  try {
+    const first = await f.runtime.deploy({ artifactPath: f.first });
+    await f.runtime.deploy({ artifactPath: f.second });
+    const result = await f.runtime.rollback();
+    assert.equal(result.current.releaseId, first.release.releaseId);
+    assert.equal(result.current.state, 'ROLLED_BACK');
+    assert.equal(await fs.readFile(path.join(await f.runtime.site(), 'index.html'), 'utf8'), 'release one');
+  } finally { await fs.rm(f.root, { recursive: true, force: true }); }
+});
+
+test('rejects symbolic links in release artifacts', async () => {
+  const f = await fixture();
+  try {
+    await fs.symlink(path.join(f.first, 'index.html'), path.join(f.first, 'linked.html'));
+    await assert.rejects(() => hashArtifact(f.first), /symbolic links/i);
+  } finally { await fs.rm(f.root, { recursive: true, force: true }); }
+});
+
+test('reports a committed release if the audit journal is unavailable', async () => {
+  const f = await fixture();
+  try {
+    await fs.mkdir(path.join(f.root, 'data', 'journal.jsonl'), { recursive: true });
+    const result = await f.runtime.deploy({ artifactPath: f.first });
+    assert.equal(result.ok, true);
+    assert.equal(result.warning, 'RELEASE_ACTIVE_BUT_AUDIT_JOURNAL_WRITE_FAILED');
+    const status = await f.runtime.status();
+    assert.equal(status.current.releaseId, result.release.releaseId);
+    assert.equal(status.auditJournalStatus, 'UNAVAILABLE');
+    assert.equal((await f.runtime.list()).length, 1);
+  } finally { await fs.rm(f.root, { recursive: true, force: true }); }
+});
