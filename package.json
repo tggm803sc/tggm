@@ -21,6 +21,8 @@
     "server:token": "node server/cli.mjs token",
     "server:status": "node server/cli.mjs status",
     "server:living-city": "node server/cli.mjs living-city",
+    "forge:serve": "node platform/forge/server.mjs",
+    "forge:test": "node --test platform/forge/test/*.test.js",
     "browser": "node tools/tgg-browser/run.mjs",
     "browser:living-city": "node tools/tgg-browser/run.mjs --suite living-city",
     "sites:bundle": "node scripts/build-sites-bundle.mjs",
