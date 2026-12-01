@@ -40,6 +40,16 @@ jobs:
       - name: Confirm Kubernetes manifest exists
         run: test -s deployment/k8s-deployment.yml
 
+      - name: Validate dedicated TGG Deploy Compose
+        env:
+          TGG_DEPLOY_TOKEN: ci-only-not-secret
+          TGG_DEPLOY_CORS_ORIGINS: http://localhost:3002
+        run: docker compose -f deployment/TGGDeployCompose.yml config --quiet
+      - name: Validate Linux host bootstrap syntax
+        run: bash -n deployment/start-tgg-deploy.sh
+      - name: Build TGG Native Deploy container
+        run: docker build -f tgg-deploy/Dockerfile -t tgg-native-deploy:ci .
+
   deploy-control-plane:
     runs-on: ubuntu-latest
     timeout-minutes: 10
