@@ -1,4 +1,6 @@
 import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
 import crypto from 'node:crypto';
 import {createReadStream} from 'node:fs';
 import {spawn} from 'node:child_process';
@@ -18,6 +20,14 @@ async function sha256(file){
   for await(const chunk of createReadStream(file))hash.update(chunk);
   return hash.digest('hex');
 }
+async function verifyBundle(bundle,cwd=null){
+  if(cwd)return run('git',['bundle','verify',bundle],cwd);
+  const temp=await fs.mkdtemp(path.join(os.tmpdir(),'tgg-connect-bundle-'));
+  try{
+    await run('git',['init','--bare',temp],process.cwd());
+    return await run('git',['bundle','verify',bundle],temp);
+  }finally{await fs.rm(temp,{recursive:true,force:true});}
+}
 function usage(){
   process.stderr.write('Usage:\n  node tgg-connect/git-bridge.mjs inspect <bundle>\n  node tgg-connect/git-bridge.mjs verify <bundle> <expected-sha256>\n  node tgg-connect/git-bridge.mjs import <bundle> <target-repo> <source-branch> <target-branch> <expected-sha256>\n  node tgg-connect/git-bridge.mjs push <target-repo> <remote> <branch>\n');
   process.exit(2);
@@ -31,14 +41,14 @@ if(command==='inspect'||command==='verify'){
   const actual=await sha256(bundle);
   if(command==='verify'&&actual!==String(expected).toLowerCase())throw new Error('bundle_sha256_mismatch: '+actual);
   const refs=await run('git',['bundle','list-heads',bundle],process.cwd());
-  await run('git',['bundle','verify',bundle],process.cwd());
+  await verifyBundle(bundle);
   process.stdout.write(JSON.stringify({ok:true,bundle,sha256:actual,refs:refs.stdout.split('\n').filter(Boolean)},null,2)+'\n');
 }else if(command==='import'){
   const [bundle,repo,sourceBranch,targetBranch,expected]=args;
   if(!bundle||!repo||!sourceBranch||!targetBranch||!expected)usage();
   const actual=await sha256(bundle);
   if(actual!==String(expected).toLowerCase())throw new Error('bundle_sha256_mismatch: '+actual);
-  await run('git',['bundle','verify',bundle],repo);
+  await verifyBundle(bundle,repo);
   const advertised=await run('git',['bundle','list-heads',bundle],repo);
   await run('git',['check-ref-format','--branch',sourceBranch],repo);
   await run('git',['check-ref-format','--branch',targetBranch],repo);
