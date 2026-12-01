@@ -1,0 +1,35 @@
+services:
+  tgg-deploy:
+    build:
+      context: ..
+      dockerfile: tgg-deploy/Dockerfile
+    restart: unless-stopped
+    user: "${TGG_DEPLOY_UID:-1000}:${TGG_DEPLOY_GID:-1000}"
+    read_only: true
+    init: true
+    pids_limit: 128
+    mem_limit: 512m
+    cpus: 1.0
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+    environment:
+      NODE_ENV: production
+      TGG_DEPLOY_BIND: 0.0.0.0
+      TGG_DEPLOY_PORT: "8788"
+      TGG_DEPLOY_DATA: /var/lib/tgg-deploy
+      TGG_DEPLOY_ARTIFACT_ROOT: /workspace/artifacts
+      TGG_DEPLOY_TOKEN: ${TGG_DEPLOY_TOKEN:?TGG_DEPLOY_TOKEN is required}
+      TGG_DEPLOY_ALLOW_REMOTE: "1"
+      TGG_DEPLOY_CORS_ORIGINS: ${TGG_DEPLOY_CORS_ORIGINS:-http://localhost:3002}
+    volumes:
+      - ./tgg-deploy-data:/var/lib/tgg-deploy
+      - ./tgg-deploy-artifacts:/workspace/artifacts:ro
+    ports:
+      - "127.0.0.1:${TGG_DEPLOY_HOST_PORT:-8788}:8788"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8788/v1/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
