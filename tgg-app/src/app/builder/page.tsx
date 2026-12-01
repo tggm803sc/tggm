@@ -82,6 +82,7 @@ export default function WebsiteBuilderPage() {
   };
 
   const saveCloudProject = async () => {
+    if (cloudProjectId && cloudRevision < 1) { setCloudStatus("Load the selected cloud project before saving changes."); return; }
     setCloudBusy(true);
     try {
       const payload = cloudProjectId ? { ...project, revision: cloudRevision } : project;
@@ -100,8 +101,8 @@ export default function WebsiteBuilderPage() {
       }
       if (!cloudProjectId) setCloudProjectId(data.project.id);
       setCloudRevision(data.project.revision);
-      setCloudStatus(`Saved securely to TGG Cloud · revision ${data.project.revision}.`);
       await refreshCloudProjects();
+      setCloudStatus(`Saved securely to TGG Cloud · revision ${data.project.revision}.`);
     } catch { setCloudStatus("Cloud save failed. Your local project is unchanged."); }
     finally { setCloudBusy(false); }
   };
