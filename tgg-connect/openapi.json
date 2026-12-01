@@ -446,6 +446,46 @@
           }
         }
       }
+    },
+    "/v1/tasks/{taskId}/heartbeat": {
+      "post": {
+        "summary": "Renew an active worker lease",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/TaskId"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "claim_id"
+                ],
+                "properties": {
+                  "claim_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "adapter_id": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Worker lease extended"
+          },
+          "409": {
+            "description": "Claim is stale or expired"
+          }
+        }
+      }
     }
   },
   "components": {
