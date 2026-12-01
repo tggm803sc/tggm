@@ -5,6 +5,19 @@ import os from 'node:os';
 import path from 'node:path';
 import { createServer } from 'node:net';
 import { spawn } from 'node:child_process';
+import http from 'node:http';
+
+async function requestWithHost(port, hostname) {
+  return new Promise((resolve, reject) => {
+    const request = http.request({ hostname: '127.0.0.1', port, path: '/', headers: { host: hostname } }, (response) => {
+      const chunks = [];
+      response.on('data', (chunk) => chunks.push(chunk));
+      response.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')));
+    });
+    request.on('error', reject);
+    request.end();
+  });
+}
 
 async function freePort() {
   const server = createServer();
@@ -69,10 +82,10 @@ test('TGG Deploy serves health and applies an exact CORS origin allowlist', asyn
     assert.equal(deployOs.status, 201);
     const deployWorld = await fetch(endpoint + '/v1/deploy', { method: 'POST', headers: { authorization: 'Bearer test-only-token', 'content-type': 'application/json' }, body: JSON.stringify({ artifactPath: 'world', project: 'tgg-world' }) });
     assert.equal(deployWorld.status, 201);
-    const hubPage = await fetch(endpoint + '/', { headers: { host: 'hub.tgg.example' } });
-    const worldPage = await fetch(endpoint + '/', { headers: { host: 'world.tgg.example' } });
-    assert.match(await hubPage.text(), /TGG OS/);
-    assert.match(await worldPage.text(), /TGG World/);
+    const hubPage = await requestWithHost(port, 'hub.tgg.example');
+    const worldPage = await requestWithHost(port, 'world.tgg.example');
+    assert.match(hubPage, /TGG OS/);
+    assert.match(worldPage, /TGG World/);
     const projects = await fetch(endpoint + '/v1/projects');
     assert.deepEqual((await projects.json()).projects.map((item) => item.project), ['tgg-os', 'tgg-world']);
     const worldStatus = await fetch(endpoint + '/v1/status?project=tgg-world');
