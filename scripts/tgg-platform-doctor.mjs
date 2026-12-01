@@ -47,8 +47,8 @@ if (live) {
     deploy: (process.env.TGG_DEPLOY_URL || 'http://127.0.0.1:8788').replace(/\/$/,''),
     connect: (process.env.TGG_CONNECT_URL || 'http://127.0.0.1:10050').replace(/\/$/,'')
   };
-  const get = async (url) => {
-    const response = await fetch(url,{signal:AbortSignal.timeout(4000),headers:{accept:'application/json'}});
+  const get = async (url,extraHeaders={}) => {
+    const response = await fetch(url,{signal:AbortSignal.timeout(4000),headers:{accept:'application/json',...extraHeaders}});
     const data = await response.json().catch(()=>({}));
     if (!response.ok) throw new Error('HTTP '+response.status);
     return data;
@@ -61,6 +61,13 @@ if (live) {
       check('live '+service+' health', false, String(error?.message||error));
     }
   }
+  try {
+    const data=await get(endpoints.connect+'/v1/adapters',{authorization:'Bearer '+String(process.env.TGG_CONNECT_TOKEN||'')});
+    const sourceAdapter=data.adapters?.find(item=>item.adapter_id==='tgg-source');
+    const projectsAdapter=data.adapters?.find(item=>item.adapter_id==='tgg-projects');
+    check('CONNECT native Source adapter active',sourceAdapter?.status==='active',sourceAdapter?.status||'missing adapter');
+    check('CONNECT native Projects adapter active',projectsAdapter?.status==='active',projectsAdapter?.status||'missing adapter');
+  } catch(error) { check('CONNECT native adapter health',false,String(error?.message||error)); }
   try {
     const data=await get(endpoints.projects+'/v1/projects');
     check('live Projects registry API', data.ok===true && Array.isArray(data.projects), 'projects='+(data.projects?.length??0));
