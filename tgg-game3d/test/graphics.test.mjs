@@ -78,6 +78,7 @@ test('quality profiles all carry a budget and a detail level', () => {
     assert.equal(profile.name, name);
     assert.ok(profile.maxDrawCalls > 0, `${name} has no draw-call budget`);
     assert.ok(profile.maxTriangles > 0, `${name} has no triangle budget`);
+    assert.ok(profile.maxTextures > 0, `${name} has no texture-count budget`);
     assert.ok(['core', 'standard', 'full'].includes(profile.detail), `${name} has a bad detail level`);
     assert.ok(profile.envSize >= 128, `${name} environment map is unusably small`);
   }
@@ -97,6 +98,7 @@ test('quality ordering increases cost, never decreases it', () => {
   for (let i = 1; i < order.length; i += 1) {
     assert.ok(order[i].pixelRatio >= order[i - 1].pixelRatio);
     assert.ok(order[i].maxTriangles >= order[i - 1].maxTriangles);
+    assert.ok(order[i].maxTextures >= order[i - 1].maxTextures);
     assert.ok(order[i].shadowMap >= order[i - 1].shadowMap);
   }
 });
@@ -108,10 +110,12 @@ test('device detection sends weak hardware to low, not to ultra', () => {
   assert.equal(detectDevice({ width: 1280, dpr: 1, hardwareConcurrency: 4, deviceMemory: 4 }), 'medium');
 });
 
-test('budgetReport names the metric that went over', () => {
-  const report = budgetReport({ drawCalls: 10, triangles: 999999 }, 'low');
+test('budgetReport names draw-call, triangle and texture-count overruns', () => {
+  const report = budgetReport({ drawCalls: 10, triangles: 999999, textures: 13 }, 'low');
   assert.equal(report.ok, false);
-  assert.deepEqual(report.over.map((entry) => entry.metric), ['triangles']);
+  assert.deepEqual(report.over.map((entry) => entry.metric), ['triangles', 'textures']);
+  assert.equal(budgetReport({ drawCalls: 10, triangles: 10, textures: 12 }, 'low').ok, true);
+  // Older integrations without renderer texture counters remain compatible.
   assert.equal(budgetReport({ drawCalls: 10, triangles: 10 }, 'low').ok, true);
 });
 
