@@ -18,7 +18,7 @@ Windows PowerShell:
 .\\deployment\\start-tgg-deploy.ps1
 \`\`\`
 
-The scripts create the persistent directories and private env file, generate a deployment token locally when needed, build and publish TGG OS, validate the isolated Compose file, start the TGG Deploy service, and wait for its health endpoint. The token is not printed. Set the actual TGG Hub HTTPS origin in \`deployment/tgg-deploy.env\` before connecting the browser.
+The scripts create the persistent directories and private env file, generate a deployment token locally when needed, build and publish TGG OS, validate the isolated Compose file, start the TGG Deploy service, and wait for its health endpoint. The token is not printed. Set TGG_DEPLOY_PUBLIC_URL to the TGG Deploy HTTPS reverse-proxy URL and TGG_DEPLOY_CORS_ORIGINS to the exact TGG Hub origin in \`deployment/tgg-deploy.env\` before connecting the browser.
 
 ## Manual setup
 
