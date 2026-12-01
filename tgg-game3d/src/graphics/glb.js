@@ -1,9 +1,8 @@
 // GLB (glTF Binary) inspection and validation.
 //
-// The game ships procedural geometry today, so no GLB is loaded at runtime yet.
-// This module is what makes the authored-asset path safe to open: a model can be
-// checked for structure, cost and unsupported extensions *before* it reaches a
-// renderer, in Node, with no WebGL context.
+// The game retains its procedural baseline while authored GLBs are introduced
+// through a validated runtime path. A model is checked for structure, cost and
+// unsupported extensions before it reaches the renderer, with no WebGL required.
 //
 // It deliberately parses the container itself instead of trusting a loader: a
 // malformed file that reaches three's GLTFLoader fails deep inside a promise, and
