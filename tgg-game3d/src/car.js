@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { makeGlassMaterial, makePaintMaterial } from './graphics/materials.js';
 
 export class Car {
   constructor(canOccupy) {
@@ -20,23 +21,13 @@ export class Car {
   }
 
   build() {
-    const bodyMaterial = new THREE.MeshStandardMaterial({
-      color: 0xb0122a,
-      metalness: 0.72,
-      roughness: 0.3,
-    });
+    const bodyMaterial = makePaintMaterial(0xb0122a, { clearcoat: 0.85 });
     const trimMaterial = new THREE.MeshStandardMaterial({
       color: 0x0a0d12,
       metalness: 0.55,
       roughness: 0.45,
     });
-    const glassMaterial = new THREE.MeshStandardMaterial({
-      color: 0x0a1620,
-      metalness: 0.9,
-      roughness: 0.12,
-      transparent: true,
-      opacity: 0.88,
-    });
+    const glassMaterial = makeGlassMaterial({ tint: 0x0a1620, opacity: 0.88 });
     const headMaterial = new THREE.MeshStandardMaterial({
       color: 0xffffff,
       emissive: 0xfff0c4,

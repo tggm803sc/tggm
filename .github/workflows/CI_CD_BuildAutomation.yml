@@ -23,9 +23,40 @@ jobs:
       - name: Generate Prisma client
         working-directory: tgg-app
         run: npx prisma generate
+      - name: Validate Prisma schema
+        working-directory: tgg-app
+        env:
+          DATABASE_URL: postgresql://tgg:ci-only@localhost:5432/tgg
+        run: npx prisma validate
       - name: TypeScript check
         working-directory: tgg-app
         run: npm run check
+      - name: Run app unit tests
+        working-directory: tgg-app
+        run: npm test
+      - name: Build TGG App
+        working-directory: tgg-app
+        env:
+          DATABASE_URL: postgresql://tgg:ci-only@localhost:5432/tgg
+        run: npm run build
+
+  living-city-check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install Living City dependencies
+        working-directory: tgg-living-city
+        run: npm ci --include=dev
+      - name: Test Living City source and build contract
+        working-directory: tgg-living-city
+        run: npm test
+      - name: Build Living City production artifact
+        working-directory: tgg-living-city
+        run: npm run build
 
   container-config:
     runs-on: ubuntu-latest
@@ -35,7 +66,91 @@ jobs:
       - name: Validate Docker Compose topology
         env:
           POSTGRES_PASSWORD: ci-only-not-secret
+          TGG_COORDINATION_DB_PASSWORD: ci-only-coordination-db-password
+          TGG_COORDINATION_TOKEN: ci-only-coordination-service-token-0123456789abcdef
           DATABASE_URL: postgresql://tgg:ci-only-not-secret@postgres:5432/tgg
+          TGG_DEPLOY_TOKEN: ci-only-not-secret
         run: docker compose -f deployment/DockerComposeTopology.yml config --quiet
+      - name: Build TGG Coordination and TGG FLOW service images
+        env:
+          POSTGRES_PASSWORD: ci-only-not-secret
+          TGG_DEPLOY_TOKEN: ci-only-not-secret
+          TGG_COORDINATION_DB_PASSWORD: ci-only-coordination-db-password
+          TGG_COORDINATION_TOKEN: ci-only-coordination-service-token-0123456789abcdef
+          DATABASE_URL: postgresql://tgg:ci-only-not-secret@postgres:5432/tgg
+        run: docker compose -f deployment/DockerComposeTopology.yml build tgg-coordination tgg-flow
+      - name: Compose runtime smoke — PostgreSQL, TGG Coordination, and TGG FLOW
+        env:
+          POSTGRES_PASSWORD: ci-only-not-secret
+          TGG_DEPLOY_TOKEN: ci-only-not-secret
+          TGG_COORDINATION_DB_PASSWORD: ci-only-coordination-db-password
+          TGG_COORDINATION_TOKEN: ci-only-coordination-service-token-0123456789abcdef
+          DATABASE_URL: postgresql://tgg:ci-only-not-secret@postgres:5432/tgg
+        run: |
+          docker compose -f deployment/DockerComposeTopology.yml up -d --wait --wait-timeout 90 postgres tgg-coordination tgg-flow || {
+            docker compose -f deployment/DockerComposeTopology.yml ps
+            docker compose -f deployment/DockerComposeTopology.yml logs --no-color
+            exit 1
+          }
+          docker compose -f deployment/DockerComposeTopology.yml exec -T tgg-flow node tgg-flow/compose-smoke.mjs
+      - name: Stop Compose smoke stack
+        if: always()
+        env:
+          POSTGRES_PASSWORD: ci-only-not-secret
+          TGG_DEPLOY_TOKEN: ci-only-not-secret
+          TGG_COORDINATION_DB_PASSWORD: ci-only-coordination-db-password
+          TGG_COORDINATION_TOKEN: ci-only-coordination-service-token-0123456789abcdef
+          DATABASE_URL: postgresql://tgg:ci-only-not-secret@postgres:5432/tgg
+        run: docker compose -f deployment/DockerComposeTopology.yml down --volumes --remove-orphans
       - name: Confirm Kubernetes manifest exists
         run: test -s deployment/k8s-deployment.yml
+
+      - name: Validate dedicated TGG Deploy Compose
+        env:
+          TGG_DEPLOY_TOKEN: ci-only-not-secret
+          TGG_DEPLOY_CORS_ORIGINS: http://localhost:3002
+        run: docker compose -f deployment/TGGDeployCompose.yml config --quiet
+      - name: Validate optional TGG Edge public HTTPS profile
+        env:
+          TGG_DEPLOY_TOKEN: ci-only-not-secret
+          TGG_DEPLOY_CORS_ORIGINS: https://hub.example.test
+          TGG_DEPLOY_DOMAIN: deploy.example.test
+          TGG_DEPLOY_DOMAINS: deploy.example.test,hub.example.test,world.example.test
+          TGG_DEPLOY_HOST_MAP: '{"hub.example.test":"tgg-os","world.example.test":"tgg-world"}'
+          TGG_ACME_EMAIL: ops@example.test
+        run: |
+          config="$(docker compose --env-file deployment/tgg-deploy.env.example -f deployment/TGGDeployCompose.yml --profile public-edge config)"
+          printf '%s\n' "$config"
+          printf '%s' "$config" | grep -F 'TGG_DEPLOY_DOMAINS: deploy.example.test,hub.example.test,world.example.test'
+          printf '%s' "$config" | grep -F 'TGG_ACME_EMAIL: ops@example.test'
+          printf '%s' "$config" | grep -F 'TGG_DEPLOY_HOST_MAP:'
+          printf '%s' "$config" | grep -F 'hub.example.test'
+          printf '%s' "$config" | grep -F 'world.example.test'
+      - name: Validate TGG public host routing and CORS contract
+        run: |
+          python3 deployment/validate-tgg-public-config.py --domains 'deploy.example.test,hub.example.test,world.example.test' --host-map '{"hub.example.test":"tgg-os","world.example.test":"tgg-world"}' --cors-origins 'https://hub.example.test'
+          if python3 deployment/validate-tgg-public-config.py --domains 'hub.example.test,world.example.test' --host-map '{"hub.example.test":"tgg-os","world.example.test":"tgg-world"}' --cors-origins 'http://localhost:3002'; then
+            echo 'Invalid public CORS origin unexpectedly passed preflight' >&2
+            exit 1
+          fi
+      - name: Validate generated TGG Edge config with multiple hostnames
+        run: docker run --rm -e TGG_EDGE_VALIDATE_ONLY=1 -e TGG_DEPLOY_DOMAINS='hub.example.test,world.example.test' -e TGG_ACME_EMAIL=ops@example.test -v "$PWD/deployment/TGGEdgeEntrypoint.sh:/usr/local/bin/tgg-edge-entrypoint.sh:ro" caddy:2-alpine /bin/sh /usr/local/bin/tgg-edge-entrypoint.sh
+      - name: Validate Linux host bootstrap and backup scripts
+        run: bash -n deployment/start-tgg-deploy.sh deployment/backup-tgg-deploy.sh
+      - name: Build TGG Native Deploy container
+        run: docker build -f tgg-deploy/Dockerfile -t tgg-native-deploy:ci .
+
+  deploy-control-plane:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Verify TGG Deploy implementation
+        run: npm run check:tgg-deploy
+      - name: Report deployment status
+        run: npm run tgg:deploy:status
+      - name: Enforce plan-first safety contract
+        run: npm run tgg:deploy:preflight

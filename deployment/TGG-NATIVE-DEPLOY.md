@@ -1,0 +1,73 @@
+# TGG Native Deploy — self-hosted deployment platform
+
+TGG Deploy publishes TGG applications from a TGG-owned host. It uses immutable SHA-256-verified releases, persistent local storage, an atomic active-release pointer, health/status APIs and verified rollback. It does not require Oracle or GitHub Actions to serve built releases.
+
+## One-command host setup
+
+The bootstrap script checks for Git and automatically clones the public TGG OS repository into a sibling folder when it is missing. If you already have a TGG OS checkout there, it leaves it untouched. Then run:
+
+Linux/macOS: `bash deployment/start-tgg-deploy.sh`
+
+Windows PowerShell: `.\deployment\start-tgg-deploy.ps1`
+
+The bootstrap scripts prepare persistent storage, generate a strong token locally, build TGG OS and test/build/publish the browser-based TGG World Act I through the allowlisted project runner, validate Compose, start TGG Native Deploy and wait for its health endpoint.
+
+## Private/local mode
+
+Leave `TGG_DEPLOY_DOMAIN` and `TGG_DEPLOY_PUBLIC_URL` empty. The service is available only on host loopback at `127.0.0.1:8788`; the bootstrap builds TGG Hub with `http://localhost:8788` so its live status connection works immediately. The default local host map serves TGG OS at `http://localhost:8788` and TGG World Act I at `http://tgg-world.localhost:8788`.
+
+## Public HTTPS mode with TGG Edge
+
+1. Set `TGG_DEPLOY_DOMAIN` to the primary deployment hostname, such as `deploy.your-domain.example`.
+2. Set `TGG_DEPLOY_DOMAINS` to every hostname served by TGG Edge, comma-separated, such as `deploy.your-domain.example,hub.your-domain.example,world.your-domain.example`.
+3. Point each hostname's A/AAAA records at the TGG host.
+4. Allow inbound TCP ports 80 and 443 (plus UDP 443 for HTTP/3).
+5. Set `TGG_DEPLOY_HOST_MAP` to a JSON hostname-to-project map, e.g. `{"hub.your-domain.example":"tgg-os","world.your-domain.example":"tgg-world"}`.
+6. Set `TGG_DEPLOY_CORS_ORIGINS` to the exact HTTPS origin of TGG Hub, e.g. `https://hub.your-domain.example`.
+7. Leave `TGG_DEPLOY_PUBLIC_URL` empty to derive `https://TGG_DEPLOY_DOMAIN`, or set it explicitly.
+8. Optionally set `TGG_ACME_EMAIL` for certificate notices.
+9. Run the bootstrap script. It starts the optional `public-edge` Compose profile.
+
+TGG Edge is TGG's HTTPS ingress service built on Caddy. Its entrypoint validates the configured hostnames and generates one site block per hostname, obtains and renews certificates automatically, and proxies to the private TGG Deploy container. The deploy service remains on a private Docker network and loopback-only host port. Do not expose port 8788 publicly. The browser Hub only reads status/release history; it never receives the deploy token or performs privileged mutations.
+
+## Manual operations
+
+```bash
+curl http://127.0.0.1:8788/v1/health
+curl http://127.0.0.1:8788/v1/status
+docker compose --env-file deployment/tgg-deploy.env -f deployment/TGGDeployCompose.yml up -d --build tgg-deploy
+docker compose --env-file deployment/tgg-deploy.env -f deployment/TGGDeployCompose.yml --profile public-edge up -d --build
+docker compose --env-file deployment/tgg-deploy.env -f deployment/TGGDeployCompose.yml logs -f
+```
+
+Persistent release data is in `deployment/tgg-deploy-data`; the host env file and artifacts are ignored by Git. Create a verified snapshot before host replacement with `npm run tgg:deploy:backup -- --output /path/to/tgg-deploy-backup`, verify it with `npm run tgg:deploy:backup:verify -- --source /path/to/tgg-deploy-backup`, and restore to a new data directory with `npm run tgg:deploy:restore -- --source /path/to/tgg-deploy-backup --destination /path/to/restored-data`. Restore never overwrites an existing data directory.
+
+## Current boundary
+
+The runtime, image, Compose topology and host bootstrap scripts are source-controlled and CI-validated. This does not mean a TGG host, DNS record or public HTTPS endpoint is already provisioned. Public activation requires a Docker host with a domain pointed to it.
+
+## Multi-project routing
+
+Each project has an independent release store, active pointer and rollback history. The default project is `tgg-os`. Configure `TGG_DEPLOY_HOST_MAP` as JSON to map each public hostname to a project id, e.g. `{"hub.example.com":"tgg-os","world.example.com":"tgg-world"}`. Include every hostname in `TGG_DEPLOY_DOMAINS` so TGG Edge provisions HTTPS for them. Unknown hostnames use `TGG_DEPLOY_DEFAULT_PROJECT`. Existing single-project data is read through a compatibility fallback and remains rollback-capable.
+
+## Registered TGG World target
+
+The deployment allowlist includes `tgg-world`, the browser-based TGG World Act I project in `tgg-game3d`. The pipeline runs its dependency install, game tests and production build before publishing an isolated release. This is the browser game target and does not replace or merge with the separate Unreal TGG World project. Map a hostname such as `world.your-domain.example` to `tgg-world` in `TGG_DEPLOY_HOST_MAP` to serve it through TGG Edge.
+
+## Scheduled backups (Linux systemd)
+
+Run a one-time verified snapshot at any time:
+
+```bash
+bash deployment/backup-tgg-deploy.sh
+```
+
+For automatic daily snapshots, install the supplied systemd user-unit templates. Copy `deployment/tgg-deploy-backup@.service` and `deployment/tgg-deploy-backup@.timer` into `~/.config/systemd/user/`, then replace the `%h/tggm` paths in the service with the actual TGG repository path if it is different. Enable with:
+
+```bash
+systemctl --user daemon-reload
+systemctl --user enable --now tgg-deploy-backup@$(id -un).timer
+systemctl --user list-timers tgg-deploy-backup@$(id -un).timer
+```
+
+Backups default to `deployment/tgg-deploy-backups`; set `TGG_DEPLOY_BACKUP_ROOT` in the host env file to place them on a separate mounted disk. Copy verified snapshots off-host for disaster recovery. The scheduler does not delete older backups automatically.
