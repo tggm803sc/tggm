@@ -58,10 +58,15 @@ PY
 DOMAIN="$(read_env TGG_DEPLOY_DOMAIN)"
 DOMAINS="$(read_env TGG_DEPLOY_DOMAINS)"
 PUBLIC_URL="$(read_env TGG_DEPLOY_PUBLIC_URL)"
-CONNECT_DOMAIN="$(read_env TGG_CONNECT_DOMAIN)"
+CONNECT_DOMAIN="$(read_env TGG_CONNECT_DOMAIN | tr '[:upper:]' '[:lower:]')"
+CONFIGURED_DEPLOY_DOMAIN="$(read_env TGG_DEPLOY_DOMAIN | xargs)"
 if [[ -z "$DOMAINS" ]]; then DOMAINS="$DOMAIN"; fi
 if [[ -z "$DOMAIN" && -n "$DOMAINS" ]]; then DOMAIN="${DOMAINS%%,*}"; fi
 DOMAIN="$(printf '%s' "$DOMAIN" | xargs)"
+if [[ -n "$CONNECT_DOMAIN" && ( -z "$CONFIGURED_DEPLOY_DOMAIN" || "$DOMAIN" == "$CONNECT_DOMAIN" ) ]]; then
+  echo "Set a separate TGG_DEPLOY_DOMAIN and include TGG_CONNECT_DOMAIN in TGG_DEPLOY_DOMAINS." >&2
+  exit 1
+fi
 if [[ -z "$PUBLIC_URL" && -n "$DOMAIN" ]]; then PUBLIC_URL="https://$DOMAIN"; fi
 HOST_MAP="$(read_env TGG_DEPLOY_HOST_MAP)"
 CORS_ORIGINS="$(read_env TGG_DEPLOY_CORS_ORIGINS)"
