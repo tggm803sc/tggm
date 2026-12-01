@@ -14,7 +14,7 @@ const DATA=path.resolve(process.env.TGG_CONNECT_DATA||path.join(process.env.HOME
 const CHUNK_SIZE=4*1024*1024;
 const MAX_CHUNK=8*1024*1024;
 const MAX_FILE=4*1024*1024*1024;
-const ID=/^[0-9a-f-]{36}$/i;
+const ID=/^[0-9a-f-]{36}$/i;\nconst transferLocks=new Map();
 
 if(!TOKEN||TOKEN.length<32)throw new Error('TGG_CONNECT_TOKEN_required_minimum_32_characters');
 if(!Number.isInteger(PORT)||PORT<1||PORT>65535)throw new Error('invalid_TGG_CONNECT_PORT');
@@ -37,7 +37,7 @@ const transferDir=id=>path.join(TRANSFERS,id);
 const metadataPath=id=>path.join(transferDir(id),'metadata.json');
 const objectPath=id=>path.join(OBJECTS,id+'.blob');
 
-async function readJson(req,max=64*1024){
+async function withTransferLock(id,fn){\n  const previous=transferLocks.get(id)||Promise.resolve();\n  let release;const current=new Promise(resolve=>{release=resolve;});\n  transferLocks.set(id,current);\n  await previous;\n  try{return await fn();}\n  finally{release();if(transferLocks.get(id)===current)transferLocks.delete(id);}\n}\nasync function readJson(req,max=64*1024){
   const parts=[];let size=0;
   for await(const part of req){size+=part.length;if(size>max)throw new Error('request_body_too_large');parts.push(part);}
   if(!size)return {};
