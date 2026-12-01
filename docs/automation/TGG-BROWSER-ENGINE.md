@@ -75,7 +75,7 @@ Target: `https://tgg-world-living-city-zymq5w.freebuff.site` (Sites production).
 | Task | What it actually does |
 |---|---|
 | `routes-13` | Loads all 13 routes in Chromium, asserts HTTP 200, title, rendered text, landmarks, no page errors/failed requests |
-| `assets-89` | Hashes every dist asset, fetches all 89 from production in parallel, compares bytes and SHA-256, rejects HTML fallbacks |
+| `assets-95` | Hashes every dist asset, fetches all 95 from production in parallel, compares bytes and SHA-256, rejects HTML fallbacks |
 | `career-profile` | Walks the real avatar wizard (name → background → career → profile), asserts the career save and the runtime profile, reloads and re-reads `tgg-world:saves:v1` |
 | `mission-rewards` | Starts mission 1.1 through the app's `#debug` hook, drives the mission state machine by its own expected events, asserts objectives 6/6, cash and XP increase, mission recorded, reward persisted across reload |
 | `vehicle-controls` | Closes the real gate conversation by clicking through 13 lines/choices, un-pauses, seats the driver, advances the 0.9 s entry animation, holds **W** and measures metres travelled and speed, brakes with **S**, cycles the camera with **C** |
@@ -130,4 +130,6 @@ node tools/tgg-browser/bootstrap.mjs --check   # browser, libraries, fonts, text
 node tools/tgg-browser/run.mjs --label production-verification
 ```
 
-The 2026-12-01 run passed **8/8 tasks and 31/31 steps** in 270.8 s.
+The 2026-12-01 run passed **8/8 tasks and 31/31 steps** in 258.8 s, with the
+route and Builder steps asserting page content and live API responses rather
+than only recording a navigation.

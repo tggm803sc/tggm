@@ -137,7 +137,7 @@ export const livingCity = {
 
     if (enabled('assets')) {
       report.add(await agent.run({
-        name: 'assets-89',
+        name: `assets-${assets.length}`,
         viewport: 'desktop',
         steps: [{
           goto: '/',
@@ -158,7 +158,7 @@ export const livingCity = {
               };
             });
             const failed = checked.filter((row) => !row.ok);
-            await session.saveText('assets-89-rows', JSON.stringify(checked, null, 2));
+            await session.saveText('asset-rows', JSON.stringify(checked, null, 2));
             const totalBytes = checked.reduce((sum, row) => sum + row.bytes, 0);
             if (failed.length) {
               throw new Error(`${failed.length}/${checked.length} assets differ; first: ${failed[0].path} (${failed[0].status}, ${failed[0].bytes}B, ${failed[0].contentType})`);

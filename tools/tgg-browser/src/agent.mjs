@@ -99,13 +99,29 @@ export class TggBrowserAgent {
     return result;
   }
 
-  async #execute(step, { session, values }) {
+  /** A step's assertion runs after its action; `goto` used to swallow it. */
+  async #check(step, context) {
+    const fn = step.check;
+    if (typeof fn !== 'function') throw new StepFailure('assert step needs a check function');
+    const verdict = await fn({ session: context.session, values: context.values, page: context.session.page, agent: this });
+    if (verdict === false || verdict == null) throw new StepFailure(step.assert || 'assertion failed');
+    if (typeof verdict === 'object') {
+      if (verdict.ok === false) throw new StepFailure(verdict.detail || step.assert || 'assertion failed');
+      return verdict.detail ?? step.assert ?? 'assertion passed';
+    }
+    return typeof verdict === 'string' ? verdict : step.assert || 'assertion passed';
+  }
+
+  async #execute(step, context) {
+    const { session, values } = context;
     if ('goto' in step) {
       const result = await session.goto(this.url(step.goto));
       if (step.expectStatus != null && result.status !== step.expectStatus) {
         throw new StepFailure(`expected HTTP ${step.expectStatus}, got ${result.status} for ${step.goto}`);
       }
-      return `${step.goto} → HTTP ${result.status ?? 'n/a'}`;
+      const navigation = `${step.goto} → HTTP ${result.status ?? 'n/a'}`;
+      if (!step.check && !('assert' in step)) return navigation;
+      return `${navigation} · ${await this.#check(step, context)}`;
     }
     if ('click' in step) {
       await session.click(step.click);
@@ -154,15 +170,7 @@ export class TggBrowserAgent {
       return JSON.stringify(value).slice(0, 800);
     }
     if ('assert' in step || 'check' in step) {
-      const fn = step.check;
-      if (typeof fn !== 'function') throw new StepFailure('assert step needs a check function');
-      const verdict = await fn({ session, values, page: session.page, agent: this });
-      if (verdict === false || verdict == null) throw new StepFailure(step.assert || 'assertion failed');
-      if (typeof verdict === 'object') {
-        if (verdict.ok === false) throw new StepFailure(verdict.detail || step.assert || 'assertion failed');
-        return verdict.detail ?? step.assert ?? 'assertion passed';
-      }
-      return typeof verdict === 'string' ? verdict : step.assert || 'assertion passed';
+      return this.#check(step, context);
     }
     if (typeof step.run === 'function') {
       const value = await step.run({ session, values, page: session.page, agent: this });

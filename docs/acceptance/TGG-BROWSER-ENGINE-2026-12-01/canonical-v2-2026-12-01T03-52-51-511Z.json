@@ -1,6 +1,6 @@
 {
   "title": "TGG World — Living City · production verification",
-  "runId": "final-acceptance-2026-12-01T03-35-00-768Z",
+  "runId": "canonical-v2-2026-12-01T03-52-51-511Z",
   "baseURL": "https://tgg-world-living-city-zymq5w.freebuff.site",
   "environment": {
     "chromium": "/workspace/homes/7b6f3350b192c26765c6c45c/.cache/ms-playwright/chromium-1194/chrome-linux/chrome",
@@ -8,7 +8,7 @@
     "suite": "living-city",
     "adapters": "browser-use:absent,stagehand:absent"
   },
-  "generatedAt": "2026-12-01T03:39:31.677Z",
+  "generatedAt": "2026-12-01T03:57:10.479Z",
   "summary": {
     "tasks": 8,
     "passed": 8,
@@ -16,7 +16,7 @@
     "steps": 31,
     "passedSteps": 31,
     "failedSteps": 0,
-    "durationMs": 270769
+    "durationMs": 258826
   },
   "tasks": [
     {
@@ -25,143 +25,143 @@
       "baseURL": "https://tgg-world-living-city-zymq5w.freebuff.site",
       "status": "passed",
       "failure": null,
-      "startedAt": 1796096101139,
-      "durationMs": 83510,
+      "startedAt": 1796097171901,
+      "durationMs": 74779,
       "steps": [
         {
           "index": 0,
           "action": "goto",
           "label": "/",
           "status": "passed",
-          "detail": "/ → HTTP 200",
+          "detail": "/ → HTTP 200 · TGG Creative Universe · 3911 chars · 6 landmarks · overflow 0px",
           "error": null,
-          "at": 1796096102936
+          "at": 1796097176754
         },
         {
           "index": 1,
           "action": "goto",
           "label": "/hub",
           "status": "passed",
-          "detail": "/hub → HTTP 200",
+          "detail": "/hub → HTTP 200 · TGG Creative Universe · 3911 chars · 6 landmarks · overflow 0px",
           "error": null,
-          "at": 1796096112704
+          "at": 1796097182542
         },
         {
           "index": 2,
           "action": "goto",
           "label": "/world",
           "status": "passed",
-          "detail": "/world → HTTP 200",
+          "detail": "/world → HTTP 200 · TGG World · 2708 chars · 2 landmarks · overflow 0px",
           "error": null,
-          "at": 1796096119115
+          "at": 1796097185124
         },
         {
           "index": 3,
           "action": "goto",
           "label": "/play",
           "status": "passed",
-          "detail": "/play → HTTP 200",
+          "detail": "/play → HTTP 200 · TGG World — Full Screen · 2708 chars · 2 landmarks · overflow 0px",
           "error": null,
-          "at": 1796096120197
+          "at": 1796097186131
         },
         {
           "index": 4,
           "action": "goto",
           "label": "/builder",
           "status": "passed",
-          "detail": "/builder → HTTP 200",
+          "detail": "/builder → HTTP 200 · TGG Auto Builder — 3D / 4D creation engine · 3584 chars · 3 landmarks · overflow 0px",
           "error": null,
-          "at": 1796096121869
+          "at": 1796097186638
         },
         {
           "index": 5,
           "action": "goto",
           "label": "/studio",
           "status": "passed",
-          "detail": "/studio → HTTP 200",
+          "detail": "/studio → HTTP 200 · TGG Creative Universe · 3911 chars · 6 landmarks · overflow 0px",
           "error": null,
-          "at": 1796096123583
+          "at": 1796097190382
         },
         {
           "index": 6,
           "action": "goto",
           "label": "/forge",
           "status": "passed",
-          "detail": "/forge → HTTP 200",
+          "detail": "/forge → HTTP 200 · TGG 3D Forge · Creative Universe · 2756 chars · 2 landmarks · overflow 0px",
           "error": null,
-          "at": 1796096130197
+          "at": 1796097192272
         },
         {
           "index": 7,
           "action": "goto",
           "label": "/vault",
           "status": "passed",
-          "detail": "/vault → HTTP 200",
+          "detail": "/vault → HTTP 200 · TGG Creative Universe · 3911 chars · 6 landmarks · overflow 0px",
           "error": null,
-          "at": 1796096132802
+          "at": 1796097196384
         },
         {
           "index": 8,
           "action": "goto",
           "label": "/garage",
           "status": "passed",
-          "detail": "/garage → HTTP 200",
+          "detail": "/garage → HTTP 200 · TGG Creative Universe · 3911 chars · 6 landmarks · overflow 0px",
           "error": null,
-          "at": 1796096141370
+          "at": 1796097202622
         },
         {
           "index": 9,
           "action": "goto",
           "label": "/career",
           "status": "passed",
-          "detail": "/career → HTTP 200",
+          "detail": "/career → HTTP 200 · TGG Creative Universe · 3911 chars · 6 landmarks · overflow 0px",
           "error": null,
-          "at": 1796096149366
+          "at": 1796097213228
         },
         {
           "index": 10,
           "action": "goto",
           "label": "/settings",
           "status": "passed",
-          "detail": "/settings → HTTP 200",
+          "detail": "/settings → HTTP 200 · TGG Creative Universe · 3911 chars · 6 landmarks · overflow 0px",
           "error": null,
-          "at": 1796096156255
+          "at": 1796097223087
         },
         {
           "index": 11,
           "action": "goto",
           "label": "/arg",
           "status": "passed",
-          "detail": "/arg → HTTP 200",
+          "detail": "/arg → HTTP 200 · TGG Creative Universe · 3911 chars · 6 landmarks · overflow 0px",
           "error": null,
-          "at": 1796096163472
+          "at": 1796097230671
         },
         {
           "index": 12,
           "action": "goto",
           "label": "/watch",
           "status": "passed",
-          "detail": "/watch → HTTP 200",
+          "detail": "/watch → HTTP 200 · TGG Creative Universe · 3911 chars · 6 landmarks · overflow 0px",
           "error": null,
-          "at": 1796096173798
+          "at": 1796097240804
         },
         {
           "index": 13,
           "action": "check",
           "label": "network audit",
           "status": "passed",
-          "detail": "133 requests · 0 real failures · 5 navigation-cancelled (ERR_ABORTED, analytics beacons)",
+          "detail": "151 requests · 0 real failures · 19 navigation-cancelled (ERR_ABORTED, analytics beacons)",
           "error": null,
-          "at": 1796096173799
+          "at": 1796097240805
         },
         {
           "index": 14,
           "action": "screenshot",
           "label": "home screenshot",
           "status": "passed",
-          "detail": "/workspace/chats/7b6f3350b192c26765c6c45c/artifacts/browser-runs/final-acceptance-2026-12-01T03-35-00-768Z/routes-13-routes-home.png",
+          "detail": "/workspace/chats/7b6f3350b192c26765c6c45c/artifacts/browser-runs/canonical-v2-2026-12-01T03-52-51-511Z/routes-13-routes-home.png",
           "error": null,
-          "at": 1796096184649
+          "at": 1796097246680
         }
       ],
       "screenshots": [],
@@ -170,7 +170,7 @@
         "name": "routes-13",
         "viewport": "desktop",
         "url": "https://tgg-world-living-city-zymq5w.freebuff.site/watch",
-        "requests": 134,
+        "requests": 151,
         "consoleErrors": [],
         "pageErrors": [],
         "failedRequests": [
@@ -178,61 +178,145 @@
             "url": "https://tgg-world-living-city-zymq5w.freebuff.site/cdn-cgi/rum?",
             "method": "POST",
             "error": "net::ERR_ABORTED",
-            "at": 1796096119232
+            "at": 1796097176838
           },
           {
             "url": "https://tgg-world-living-city-zymq5w.freebuff.site/cdn-cgi/rum?",
             "method": "POST",
             "error": "net::ERR_ABORTED",
-            "at": 1796096120322
+            "at": 1796097176838
           },
           {
-            "url": "https://tgg-world-living-city-zymq5w.freebuff.site/builder-api/health",
+            "url": "https://tgg-world-living-city-zymq5w.freebuff.site/cdn-cgi/rum?",
+            "method": "POST",
+            "error": "net::ERR_ABORTED",
+            "at": 1796097182629
+          },
+          {
+            "url": "https://tgg-world-living-city-zymq5w.freebuff.site/cdn-cgi/rum?",
+            "method": "POST",
+            "error": "net::ERR_ABORTED",
+            "at": 1796097182629
+          },
+          {
+            "url": "https://tgg-world-living-city-zymq5w.freebuff.site/cdn-cgi/rum?",
+            "method": "POST",
+            "error": "net::ERR_ABORTED",
+            "at": 1796097185166
+          },
+          {
+            "url": "https://tgg-world-living-city-zymq5w.freebuff.site/cdn-cgi/rum?",
+            "method": "POST",
+            "error": "net::ERR_ABORTED",
+            "at": 1796097186179
+          },
+          {
+            "url": "https://tgg-world-living-city-zymq5w.freebuff.site/builder-api/projects",
             "method": "GET",
             "error": "net::ERR_ABORTED",
-            "at": 1796096121912
+            "at": 1796097186676
           },
           {
             "url": "https://tgg-world-living-city-zymq5w.freebuff.site/cdn-cgi/rum?",
             "method": "POST",
             "error": "net::ERR_ABORTED",
-            "at": 1796096121912
+            "at": 1796097186676
           },
           {
             "url": "https://tgg-world-living-city-zymq5w.freebuff.site/cdn-cgi/rum?",
             "method": "POST",
             "error": "net::ERR_ABORTED",
-            "at": 1796096130254
+            "at": 1796097190503
+          },
+          {
+            "url": "https://tgg-world-living-city-zymq5w.freebuff.site/cdn-cgi/rum?",
+            "method": "POST",
+            "error": "net::ERR_ABORTED",
+            "at": 1796097190503
+          },
+          {
+            "url": "https://tgg-world-living-city-zymq5w.freebuff.site/cdn-cgi/rum?",
+            "method": "POST",
+            "error": "net::ERR_ABORTED",
+            "at": 1796097192316
+          },
+          {
+            "url": "https://tgg-world-living-city-zymq5w.freebuff.site/cdn-cgi/rum?",
+            "method": "POST",
+            "error": "net::ERR_ABORTED",
+            "at": 1796097196457
+          },
+          {
+            "url": "https://tgg-world-living-city-zymq5w.freebuff.site/cdn-cgi/rum?",
+            "method": "POST",
+            "error": "net::ERR_ABORTED",
+            "at": 1796097196457
+          },
+          {
+            "url": "https://tgg-world-living-city-zymq5w.freebuff.site/cdn-cgi/rum?",
+            "method": "POST",
+            "error": "net::ERR_ABORTED",
+            "at": 1796097206022
+          },
+          {
+            "url": "https://tgg-world-living-city-zymq5w.freebuff.site/cdn-cgi/rum?",
+            "method": "POST",
+            "error": "net::ERR_ABORTED",
+            "at": 1796097216792
+          },
+          {
+            "url": "https://tgg-world-living-city-zymq5w.freebuff.site/cdn-cgi/rum?",
+            "method": "POST",
+            "error": "net::ERR_ABORTED",
+            "at": 1796097223156
+          },
+          {
+            "url": "https://tgg-world-living-city-zymq5w.freebuff.site/cdn-cgi/rum?",
+            "method": "POST",
+            "error": "net::ERR_ABORTED",
+            "at": 1796097223156
+          },
+          {
+            "url": "https://tgg-world-living-city-zymq5w.freebuff.site/cdn-cgi/rum?",
+            "method": "POST",
+            "error": "net::ERR_ABORTED",
+            "at": 1796097233825
+          },
+          {
+            "url": "https://tgg-world-living-city-zymq5w.freebuff.site/cdn-cgi/rum?",
+            "method": "POST",
+            "error": "net::ERR_ABORTED",
+            "at": 1796097233825
           }
         ],
         "badResponses": [],
-        "durationMs": 83511
+        "durationMs": 74780
       },
       "video": null
     },
     {
-      "name": "assets-89",
+      "name": "assets-95",
       "viewport": "desktop",
       "baseURL": "https://tgg-world-living-city-zymq5w.freebuff.site",
       "status": "passed",
       "failure": null,
-      "startedAt": 1796096185069,
-      "durationMs": 1323,
+      "startedAt": 1796097247062,
+      "durationMs": 3049,
       "steps": [
         {
           "index": 0,
           "action": "goto",
           "label": null,
           "status": "passed",
-          "detail": "/ → HTTP 200",
+          "detail": "/ → HTTP 200 · 95 assets byte-identical · 63879420 bytes · types and SHA-256 match the build",
           "error": null,
-          "at": 1796096186392
+          "at": 1796097250111
         }
       ],
       "screenshots": [],
       "values": {},
       "evidence": {
-        "name": "assets-89",
+        "name": "assets-95",
         "viewport": "desktop",
         "url": "https://tgg-world-living-city-zymq5w.freebuff.site/",
         "requests": 10,
@@ -240,7 +324,7 @@
         "pageErrors": [],
         "failedRequests": [],
         "badResponses": [],
-        "durationMs": 1324
+        "durationMs": 3049
       },
       "video": null
     },
@@ -250,8 +334,8 @@
       "baseURL": "https://tgg-world-living-city-zymq5w.freebuff.site",
       "status": "passed",
       "failure": null,
-      "startedAt": 1796096188050,
-      "durationMs": 23656,
+      "startedAt": 1796097250825,
+      "durationMs": 22669,
       "steps": [
         {
           "index": 0,
@@ -260,7 +344,7 @@
           "status": "passed",
           "detail": "QA Runner · $850 · 2 canvases · save 7610 bytes",
           "error": null,
-          "at": 1796096207235
+          "at": 1796097269086
         },
         {
           "index": 1,
@@ -269,7 +353,7 @@
           "status": "passed",
           "detail": "career survived a full reload",
           "error": null,
-          "at": 1796096211706
+          "at": 1796097273493
         }
       ],
       "screenshots": [],
@@ -286,11 +370,11 @@
             "url": "https://tgg-world-living-city-zymq5w.freebuff.site/cdn-cgi/rum?",
             "method": "POST",
             "error": "net::ERR_ABORTED",
-            "at": 1796096207277
+            "at": 1796097269135
           }
         ],
         "badResponses": [],
-        "durationMs": 23657
+        "durationMs": 22669
       },
       "video": null
     },
@@ -300,8 +384,8 @@
       "baseURL": "https://tgg-world-living-city-zymq5w.freebuff.site",
       "status": "passed",
       "failure": null,
-      "startedAt": 1796096211793,
-      "durationMs": 25477,
+      "startedAt": 1796097273585,
+      "durationMs": 23349,
       "steps": [
         {
           "index": 0,
@@ -310,7 +394,7 @@
           "status": "passed",
           "detail": "6/6 objectives · $850 → $2050 · xp 0 → 250 · 6 events",
           "error": null,
-          "at": 1796096231817
+          "at": 1796097292153
         },
         {
           "index": 1,
@@ -319,7 +403,7 @@
           "status": "passed",
           "detail": "mission reward is in the persisted save after reload",
           "error": null,
-          "at": 1796096237270
+          "at": 1796097296933
         }
       ],
       "screenshots": [],
@@ -336,11 +420,11 @@
             "url": "https://tgg-world-living-city-zymq5w.freebuff.site/cdn-cgi/rum?",
             "method": "POST",
             "error": "net::ERR_ABORTED",
-            "at": 1796096231886
+            "at": 1796097292205
           }
         ],
         "badResponses": [],
-        "durationMs": 25477
+        "durationMs": 23349
       },
       "video": null
     },
@@ -350,8 +434,8 @@
       "baseURL": "https://tgg-world-living-city-zymq5w.freebuff.site",
       "status": "passed",
       "failure": null,
-      "startedAt": 1796096237383,
-      "durationMs": 51594,
+      "startedAt": 1796097297048,
+      "durationMs": 51036,
       "steps": [
         {
           "index": 0,
@@ -360,7 +444,7 @@
           "status": "passed",
           "detail": "gate conversation closed after 12 click(s) · 2 canvases · mode foot",
           "error": null,
-          "at": 1796096283137
+          "at": 1796097342658
         },
         {
           "index": 1,
@@ -369,7 +453,7 @@
           "status": "passed",
           "detail": "Meridian Cargo Van · 166 meshes · seated true",
           "error": null,
-          "at": 1796096283233
+          "at": 1796097342731
         },
         {
           "index": 2,
@@ -378,7 +462,7 @@
           "status": "passed",
           "detail": "W held · 9.05 m travelled · speed 0.14 m/s",
           "error": null,
-          "at": 1796096288875
+          "at": 1796097347968
         },
         {
           "index": 3,
@@ -387,7 +471,7 @@
           "status": "passed",
           "detail": "speed 0 → -7 · camera cycled in vehicle mode",
           "error": null,
-          "at": 1796096288977
+          "at": 1796097348084
         }
       ],
       "screenshots": [],
@@ -401,7 +485,7 @@
         "pageErrors": [],
         "failedRequests": [],
         "badResponses": [],
-        "durationMs": 51595
+        "durationMs": 51037
       },
       "video": null
     },
@@ -411,8 +495,8 @@
       "baseURL": "https://tgg-world-living-city-zymq5w.freebuff.site",
       "status": "passed",
       "failure": null,
-      "startedAt": 1796096290701,
-      "durationMs": 28596,
+      "startedAt": 1796097349517,
+      "durationMs": 31550,
       "steps": [
         {
           "index": 0,
@@ -421,7 +505,7 @@
           "status": "passed",
           "detail": "390px · buttons CHASE/BRAKE/ACT · joystick true",
           "error": null,
-          "at": 1796096314826
+          "at": 1796097374447
         },
         {
           "index": 1,
@@ -430,7 +514,7 @@
           "status": "passed",
           "detail": "tapped ACT and BRAKE · mode foot · interact held null → false",
           "error": null,
-          "at": 1796096319297
+          "at": 1796097381067
         }
       ],
       "screenshots": [],
@@ -444,7 +528,7 @@
         "pageErrors": [],
         "failedRequests": [],
         "badResponses": [],
-        "durationMs": 28597
+        "durationMs": 31551
       },
       "video": null
     },
@@ -454,8 +538,8 @@
       "baseURL": "https://tgg-world-living-city-zymq5w.freebuff.site",
       "status": "passed",
       "failure": null,
-      "startedAt": 1796096319780,
-      "durationMs": 46482,
+      "startedAt": 1796097381550,
+      "durationMs": 42821,
       "steps": [
         {
           "index": 0,
@@ -464,7 +548,7 @@
           "status": "passed",
           "detail": "dialogue true → true · UI visible · game alive on m1-01-deadline-gate-9",
           "error": null,
-          "at": 1796096337079
+          "at": 1796097395542
         },
         {
           "index": 1,
@@ -473,16 +557,16 @@
           "status": "passed",
           "detail": "6 lines · objective 0 → 1/6 via dialogue-complete",
           "error": null,
-          "at": 1796096356973
+          "at": 1796097414456
         },
         {
           "index": 2,
           "action": "check",
           "label": "simulation ticks after dialogue",
           "status": "passed",
-          "detail": "W · 7.06 m in 120 ticks · clock 0.117 → 2.117 · mode foot",
+          "detail": "W · 7.23 m in 120 ticks · clock 0.117 → 2.117 · mode foot",
           "error": null,
-          "at": 1796096366174
+          "at": 1796097424239
         },
         {
           "index": 3,
@@ -491,7 +575,7 @@
           "status": "passed",
           "detail": "seated true · mode vehicle · canDrive",
           "error": null,
-          "at": 1796096366262
+          "at": 1796097424371
         }
       ],
       "screenshots": [],
@@ -500,12 +584,12 @@
         "name": "regressions",
         "viewport": "desktop",
         "url": "https://tgg-world-living-city-zymq5w.freebuff.site/world#debug",
-        "requests": 45,
+        "requests": 46,
         "consoleErrors": [],
         "pageErrors": [],
         "failedRequests": [],
         "badResponses": [],
-        "durationMs": 46483
+        "durationMs": 42822
       },
       "video": null
     },
@@ -515,17 +599,17 @@
       "baseURL": "https://tgg-world-living-city-zymq5w.freebuff.site",
       "status": "passed",
       "failure": null,
-      "startedAt": 1796096370610,
-      "durationMs": 879,
+      "startedAt": 1796097427701,
+      "durationMs": 2647,
       "steps": [
         {
           "index": 0,
           "action": "goto",
           "label": null,
           "status": "passed",
-          "detail": "/builder → HTTP 200",
+          "detail": "/builder → HTTP 200 · health ok · project automation-engine-production-build-a665de · first stage passed · persisted list 5",
           "error": null,
-          "at": 1796096371489
+          "at": 1796097430348
         }
       ],
       "screenshots": [],
@@ -534,12 +618,12 @@
         "name": "builder-api",
         "viewport": "desktop",
         "url": "https://tgg-world-living-city-zymq5w.freebuff.site/builder",
-        "requests": 6,
+        "requests": 8,
         "consoleErrors": [],
         "pageErrors": [],
         "failedRequests": [],
         "badResponses": [],
-        "durationMs": 880
+        "durationMs": 2648
       },
       "video": null
     }
