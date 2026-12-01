@@ -36,7 +36,18 @@ Set `TGG_CONNECT_HOST=127.0.0.1` explicitly for local use. Do not expose the rel
 4. The sender calls `POST /v1/transfers/:id/finalize`. The relay assembles the artifact, verifies its exact size and SHA-256, and atomically publishes it.
 5. The receiver checks `GET /v1/transfers/:id` and downloads `GET /v1/transfers/:id/download`.
 
-Transfer metadata and chunks survive process restarts. A failed or interrupted upload can continue using the same transfer ID. The relay does not execute uploaded files.
+Transfer metadata and chunks survive process restarts. A failed or interrupted upload can continue using the same transfer ID. The relay does not execute uploaded files. Reuse the same transfer ID in the client `uploadFile({transferId})` option to continue an interrupted upload; the client checks size and SHA-256 before resuming.
+
+## Adapter registry and task routing
+
+- `GET /v1/adapters` — list built-in and registered adapters.
+- `POST /v1/adapters` — register a manifest conforming to `tgg.connect.adapter.v1`.
+- `POST /v1/tasks` — create an idempotent task envelope. Tasks requiring approval enter `blocked`; others enter `queued`.
+- `POST /v1/tasks/:id/approve` — record an operator approval and release a blocked task to `queued`.
+- `POST /v1/tasks/:id/status` — enforce task-state transitions and store outputs/evidence.
+- `GET /v1/tasks` and `GET /v1/tasks/:id` — inspect the durable task ledger.
+
+The initial task API is a durable queue and audit ledger; it does not execute arbitrary remote commands. Adapter workers are the next integration milestone.
 
 ## Node client
 
