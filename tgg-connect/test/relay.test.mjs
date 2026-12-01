@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import net from 'node:net';\nimport crypto from 'node:crypto';
+import net from 'node:net';
+import crypto from 'node:crypto';
 import {spawn} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
 import {uploadFile,downloadTransfer,getTransfer} from '../client.mjs';
@@ -25,7 +26,7 @@ async function waitFor(url,child){
   throw new Error('relay_start_timeout');
 }
 
-test('TGG CONNECT relay uploads, resumes, verifies and downloads a multi-chunk artifact',async()=>{
+test('TGG CONNECT relay resumes, verifies and downloads a multi-chunk artifact and gates tasks',async()=>{
   const temp=await fs.mkdtemp(path.join(os.tmpdir(),'tgg-connect-test-'));
   const port=await freePort();
   const token='tgg-connect-test-token-'.padEnd(48,'x');
@@ -41,7 +42,20 @@ test('TGG CONNECT relay uploads, resumes, verifies and downloads a multi-chunk a
     const destination=path.join(temp,'received.bundle');
     const bytes=Buffer.alloc(4*1024*1024+333,0x5a);
     await fs.writeFile(source,bytes);
-    const sha256=crypto.createHash('sha256').update(bytes).digest('hex');\n    const init=await fetch(baseUrl+'/v1/transfers',{method:'POST',headers:{authorization:'Bearer '+token,'content-type':'application/json'},body:JSON.stringify({filename:'source.bundle',size:bytes.length,sha256,source:'test-sender',destination:'test-receiver'})});\n    const partial=(await init.json()).transfer;\n    const firstChunk=bytes.subarray(0,partial.chunk_size);\n    const first=await fetch(baseUrl+'/v1/transfers/'+partial.id+'/chunks/0',{method:'PUT',headers:{authorization:'Bearer '+token,'content-type':'application/octet-stream'},body:firstChunk});\n    assert.equal(first.status,200);\n    const transfer=await uploadFile({baseUrl,token,filePath:source,transferId:partial.id,source:'test-sender',destination:'test-receiver'});
+    const sha256=crypto.createHash('sha256').update(bytes).digest('hex');
+    const init=await fetch(baseUrl+'/v1/transfers',{
+      method:'POST',
+      headers:{authorization:'Bearer '+token,'content-type':'application/json'},
+      body:JSON.stringify({filename:'source.bundle',size:bytes.length,sha256,source:'test-sender',destination:'test-receiver'})
+    });
+    assert.equal(init.status,201);
+    const partial=(await init.json()).transfer;
+    const firstChunk=bytes.subarray(0,partial.chunk_size);
+    const first=await fetch(baseUrl+'/v1/transfers/'+partial.id+'/chunks/0',{
+      method:'PUT',headers:{authorization:'Bearer '+token,'content-type':'application/octet-stream'},body:firstChunk
+    });
+    assert.equal(first.status,200);
+    const transfer=await uploadFile({baseUrl,token,filePath:source,transferId:partial.id,source:'test-sender',destination:'test-receiver'});
     assert.equal(transfer.status,'complete');
     assert.equal(transfer.size,bytes.length);
     const status=await getTransfer({baseUrl,token,id:transfer.id});
@@ -49,28 +63,46 @@ test('TGG CONNECT relay uploads, resumes, verifies and downloads a multi-chunk a
     const downloaded=await downloadTransfer({baseUrl,token,id:transfer.id,destinationPath:destination,expectedSha256:transfer.sha256});
     assert.equal(downloaded.bytes,bytes.length);
     assert.deepEqual(await fs.readFile(destination),bytes);
+
     const adapterResponse=await fetch(baseUrl+'/v1/adapters',{headers:{authorization:'Bearer '+token}});
     assert.equal(adapterResponse.status,200);
-    const adapters=(await adapterResponse.json()).adapters;
-    assert.ok(adapters.some(item=>item.adapter_id==='tgg-relay'&&item.status==='active'));
+    assert.ok((await adapterResponse.json()).adapters.some(item=>item.adapter_id==='tgg-relay'&&item.status==='active'));
     const taskId=crypto.randomUUID();
-    const taskInput={schema:'tgg.connect.task.v1',task_id:taskId,created_at:new Date().toISOString(),requested_by:'integration-test',project_id:'tgg-connect-test',operation:'artifact.verify',target_adapter:'tgg-relay',inputs:{transfer_id:transfer.id},approval:{required:true,policy:'test-approval'},idempotency_key:'relay-verify-'+transfer.id};
-    const created=await fetch(baseUrl+'/v1/tasks',{method:'POST',headers:{authorization:'Bearer '+token,'content-type':'application/json'},body:JSON.stringify(taskInput)});
+    const taskInput={
+      schema:'tgg.connect.task.v1',task_id:taskId,created_at:new Date().toISOString(),
+      requested_by:'integration-test',project_id:'tgg-connect-test',operation:'artifact.verify',
+      target_adapter:'tgg-relay',inputs:{transfer_id:transfer.id},
+      approval:{required:true,policy:'test-approval'},idempotency_key:'relay-verify-'+transfer.id
+    };
+    const created=await fetch(baseUrl+'/v1/tasks',{
+      method:'POST',headers:{authorization:'Bearer '+token,'content-type':'application/json'},body:JSON.stringify(taskInput)
+    });
     assert.equal(created.status,201);
     assert.equal((await created.json()).task.status,'blocked');
-    const approved=await fetch(baseUrl+'/v1/tasks/'+taskId+'/approve',{method:'POST',headers:{authorization:'Bearer '+token,'content-type':'application/json'},body:JSON.stringify({actor:'test-operator'})});
+    const approved=await fetch(baseUrl+'/v1/tasks/'+taskId+'/approve',{
+      method:'POST',headers:{authorization:'Bearer '+token,'content-type':'application/json'},body:JSON.stringify({actor:'test-operator'})
+    });
     assert.equal(approved.status,200);
     assert.equal((await approved.json()).task.status,'queued');
-    const running=await fetch(baseUrl+'/v1/tasks/'+taskId+'/status',{method:'POST',headers:{authorization:'Bearer '+token,'content-type':'application/json'},body:JSON.stringify({status:'running'})});
+    const running=await fetch(baseUrl+'/v1/tasks/'+taskId+'/status',{
+      method:'POST',headers:{authorization:'Bearer '+token,'content-type':'application/json'},body:JSON.stringify({status:'running'})
+    });
     assert.equal(running.status,200);
-    const succeeded=await fetch(baseUrl+'/v1/tasks/'+taskId+'/status',{method:'POST',headers:{authorization:'Bearer '+token,'content-type':'application/json'},body:JSON.stringify({status:'succeeded',outputs:{verified:true},evidence:[{sha256:transfer.sha256}]})});
+    const succeeded=await fetch(baseUrl+'/v1/tasks/'+taskId+'/status',{
+      method:'POST',headers:{authorization:'Bearer '+token,'content-type':'application/json'},
+      body:JSON.stringify({status:'succeeded',outputs:{verified:true},evidence:[{sha256:transfer.sha256}]})
+    });
     assert.equal(succeeded.status,200);
     assert.equal((await succeeded.json()).task.status,'succeeded');
     const denied=await fetch(baseUrl+'/v1/adapters');
     assert.equal(denied.status,401);
   }finally{
     child.kill('SIGTERM');
-    await new Promise(resolve=>child.once('exit',resolve).unref?.()).catch(()=>{});
+    await new Promise(resolve=>{
+      if(child.exitCode!==null)return resolve();
+      const timer=setTimeout(resolve,1500);timer.unref();
+      child.once('exit',()=>{clearTimeout(timer);resolve();});
+    });
     await fs.rm(temp,{recursive:true,force:true});
   }
 });
