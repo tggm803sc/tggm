@@ -63,7 +63,7 @@ export function createDeployServer({
   if (!projectByHost || typeof projectByHost !== 'object' || Array.isArray(projectByHost)) throw new Error('TGG_DEPLOY_HOST_MAP must be a JSON object');
   const projectForRequest = (req) => {
     const hostHeader = String(req.headers.host || '').toLowerCase();
-    const hostname = hostHeader.startsWith('[') ? hostHeader.slice(1, hostHeader.indexOf(']')) : hostHeader.replace(/:\\d+$/, '');
+    const hostname = hostHeader.startsWith('[') ? hostHeader.slice(1, hostHeader.indexOf(']')) : hostHeader.split(':')[0];
     return projectByHost[hostname] || defaultProject;
   };
   const remote = !['127.0.0.1', '::1', 'localhost'].includes(host);
