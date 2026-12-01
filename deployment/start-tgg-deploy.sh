@@ -21,6 +21,7 @@ fi
 [[ -f "$TGG_OS/package.json" ]] || { echo "TGG OS checkout is incomplete at $TGG_OS" >&2; exit 1; }
 
 mkdir -p "$DATA_DIR" "$ARTIFACT_DIR" "$CONNECT_DATA_DIR"
+chmod 700 "$CONNECT_DATA_DIR"
 if [[ ! -f "$ENV_FILE" ]]; then
   cp "$ROOT/deployment/tgg-deploy.env.example" "$ENV_FILE"
   chmod 600 "$ENV_FILE"
