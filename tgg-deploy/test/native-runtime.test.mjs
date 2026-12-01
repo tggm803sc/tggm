@@ -62,7 +62,9 @@ test('reports a committed release if the audit journal is unavailable', async ()
     const result = await f.runtime.deploy({ artifactPath: f.first });
     assert.equal(result.ok, true);
     assert.equal(result.warning, 'RELEASE_ACTIVE_BUT_AUDIT_JOURNAL_WRITE_FAILED');
-    assert.equal((await f.runtime.status()).current.releaseId, result.release.releaseId);
+    const status = await f.runtime.status();
+    assert.equal(status.current.releaseId, result.release.releaseId);
+    assert.equal(status.auditJournalStatus, 'UNAVAILABLE');
     assert.equal((await f.runtime.list()).length, 1);
   } finally { await fs.rm(f.root, { recursive: true, force: true }); }
 });
