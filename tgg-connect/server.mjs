@@ -201,7 +201,7 @@ const server=http.createServer((req,res)=>{
   route(req,res).catch(error=>{
     if(!res.headersSent){
       const message=String(error.message||error);
-      const status=/not_found/.test(message)?404:/auth/.test(message)?401:/incomplete|conflict|not_uploading|not_complete|integrity|not_registered|awaiting_approval|state_transition/.test(message)?409:/approval_required/.test(message)?403:/invalid|mismatch|too_large|must_not_contain|request_body/.test(message)?400:500;
+      const status=/not_found/.test(message)?404:/auth/.test(message)?401:/incomplete|conflict|not_uploading|not_complete|integrity|not_registered|awaiting_approval|state_transition/.test(message)?409:/approval_required|approval_required_by_policy/.test(message)?403:/invalid|mismatch|too_large|must_not_contain|request_body|credential_reference|secret_values/.test(message)?400:500;
       json(res,status,{ok:false,error:message});
     }else res.destroy(error);
   });
