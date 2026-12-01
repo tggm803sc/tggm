@@ -44,12 +44,14 @@ jobs:
         env:
           TGG_DEPLOY_TOKEN: ci-only-not-secret
           TGG_CONNECT_TOKEN: ci-only-connect-secret
+          TGG_SOURCE_GIT_TOKEN: ci-only-source-secret
           TGG_DEPLOY_CORS_ORIGINS: http://localhost:3002
         run: docker compose -f deployment/TGGDeployCompose.yml config --quiet
       - name: Validate optional TGG Edge public HTTPS profile
         env:
           TGG_DEPLOY_TOKEN: ci-only-not-secret
           TGG_CONNECT_TOKEN: ci-only-connect-secret
+          TGG_SOURCE_GIT_TOKEN: ci-only-source-secret
           TGG_CONNECT_DOMAIN: connect.example.test
           TGG_DEPLOY_CORS_ORIGINS: https://hub.example.test
           TGG_DEPLOY_DOMAIN: deploy.example.test
@@ -83,6 +85,10 @@ jobs:
         run: bash -n deployment/start-tgg-deploy.sh deployment/backup-tgg-deploy.sh
       - name: Build TGG Native Deploy container
         run: docker build -f tgg-deploy/Dockerfile -t tgg-native-deploy:ci .
+      - name: Build TGG Projects container
+        run: docker build -f tgg-projects/Dockerfile -t tgg-projects:ci .
+      - name: Build TGG Source container
+        run: docker build -f tgg-source/Dockerfile -t tgg-source:ci .
       - name: Build TGG CONNECT container
         run: docker build -f tgg-connect/Dockerfile -t tgg-connect:ci .
 
