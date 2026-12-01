@@ -151,6 +151,17 @@ export async function claimTask(id,adapterId,leaseMs=10*60*1000){
     return task;
   });
 }
+export async function heartbeatTask(id,adapterId,claimId,leaseMs=10*60*1000){
+  return withTaskLock(id,async()=>{
+    const task=await getTask(id);
+    if(task.status!=='running'||task.claimed_by!==adapterId||task.claim_id!==claimId)throw new Error('task_claim_mismatch');
+    if(Date.parse(task.lease_expires_at)<=Date.now())throw new Error('task_lease_expired');
+    task.lease_expires_at=new Date(Date.now()+leaseMs).toISOString();
+    task.updated_at=new Date().toISOString();
+    await write(path.join(TASKS,id+'.json'),task);
+    return task;
+  });
+}
 export async function approveTask(id,actor){
   const task=await getTask(id);
   if(task.status!=='blocked'||task.approval.approved)throw new Error('task_not_awaiting_approval');
@@ -167,6 +178,7 @@ export async function transitionTask(id,input){
   if(task.approval.required&&!task.approval.approved&&next==='running')throw new Error('task_approval_required');
   if(next==='running'&&!task.claimed_by)throw new Error('task_claim_required');
   if(task.status==='running'&&input.claim_id!==task.claim_id)throw new Error('task_claim_mismatch');
+  if(task.status==='running'&&Date.parse(task.lease_expires_at)<=Date.now())throw new Error('task_lease_expired');
   if(next==='succeeded'&&(!Array.isArray(input.evidence)||input.evidence.length===0))throw new Error('success_evidence_required');
   task.status=next;task.updated_at=new Date().toISOString();
   if(next!=='running'){task.claimed_by=null;task.claim_id=null;task.claimed_at=null;task.lease_expires_at=null;}
