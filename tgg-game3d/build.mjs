@@ -53,6 +53,18 @@ await build({
   legalComments: 'none',
 });
 
+// Player identity is its own small bundle so profile creation still works
+// even if the WebGL renderer fails during startup.
+await build({
+  entryPoints: [resolve(here, 'src/profile-panel.js')],
+  bundle: true,
+  minify: true,
+  format: 'esm',
+  target: 'es2020',
+  outfile: resolve(out, 'profile.js'),
+  legalComments: 'none',
+});
+
 // TGG_API_BASE points the static build at a hosted career API. Unset means no
 // meta tag at all, which the game reads as same-origin only.
 const apiBase = (process.env.TGG_API_BASE ?? '').trim();
@@ -70,7 +82,7 @@ const withApiBase = apiBase
 // path can overwrite that key with a corrupt payload.
 const withPwa = withApiBase
   .replace('</head>', '    <link rel="manifest" href="./manifest.webmanifest" />\n  </head>')
-  .replace('    <script type="module" src="./game.js"></script>', '    <script type="module" src="./career.js"></script>\n    <script type="module" src="./game.js"></script>')
+  .replace('    <script type="module" src="./game.js"></script>', '    <script type="module" src="./career.js"></script>\n    <script type="module" src="./profile.js"></script>\n    <script type="module" src="./game.js"></script>')
   .replace(
     '</body>',
     [
