@@ -38,6 +38,7 @@ check('TGG OS deploy target enabled', deployProjects?.projects?.['tgg-os']?.enab
 check('TGG World browser target enabled', deployProjects?.projects?.['tgg-world']?.enabled === true);
 check('TGG World remains separate browser target', /separate from the Unreal TGG World/i.test(deployProjects?.projects?.['tgg-world']?.description||''));
 check('TGG Source declared primary code host', projects?.primary_code_host === 'tgg-source');
+check('TGG CONNECT registered in Projects', Boolean(projects?.projects?.some(x=>x.id==='tgg-connect')));
 
 if (live) {
   const endpoints = {
