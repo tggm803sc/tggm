@@ -41,12 +41,13 @@ export function createGraphicsStudio(context) {
   };
 
   const profile = () => resolveProfile(state.quality);
-  setAnisotropy(profile().anisotropy);
+  const anisotropyLimit = () => Math.min(profile().anisotropy, renderer?.capabilities?.getMaxAnisotropy?.() ?? profile().anisotropy);
+  setAnisotropy(anisotropyLimit());
 
   function setQuality(name) {
     const resolved = resolveProfile(name);
     state.quality = resolved.name;
-    setAnisotropy(resolved.anisotropy);
+    setAnisotropy(Math.min(resolved.anisotropy, renderer?.capabilities?.getMaxAnisotropy?.() ?? resolved.anisotropy));
     const applied = applyQuality ? applyQuality(resolved.name) : null;
     saveSettings?.(resolved.name);
     return { profile: resolved, applied };
