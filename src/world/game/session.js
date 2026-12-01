@@ -107,7 +107,7 @@ import { GATE9_CALL, decideGate9 } from '../gate9-call.js';
 import { characterById, CHARACTERS } from '../data/cast.js';
 import { INTERIOR_POINTS, day4Beat, day4Choice, day4Completion, day4Mission, isDay4Mission } from '../day4-missions.js';
 import { FREIGHT_MISSION_ID, freightCompletion } from '../cargo-freight.js';
-import { MAYA_INTRO_MISSION_ID, MAYA_TAKE_MISSION_ID, mayaInvitation } from '../maya-story.js';
+import { MAYA_INTRO_MISSION_ID, MAYA_TAKE_MISSION_ID, mayaCompletion, mayaInvitation } from '../maya-story.js';
 import { roadSurface, weatherAt, weatherNotice, weatherSummary } from '../weather.js';
 import { displayLabel, engineProfileFor, normalizeDisplayProfile } from '../display.js';
 import { payVenueActivity, planVenueActivity } from '../venue-activity-run.js';
@@ -3264,6 +3264,19 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         onPrimary: () => callbacks.onExit?.(),
         secondaryLabel: 'Replay the run',
         onSecondary: () => start(currentMissionId),
+      };
+    }
+    if (currentMissionId === MAYA_INTRO_MISSION_ID || currentMissionId === MAYA_TAKE_MISSION_ID) {
+      // Chapter 7 keeps its own card: it names the agreement the player made.
+      const finished = mayaCompletion(currentMissionId, save);
+      const intro = currentMissionId === MAYA_INTRO_MISSION_ID;
+      variants[currentMissionId] = {
+        subtitle: finished.subtitle,
+        rows: finished.rows,
+        primaryLabel: intro ? 'Start First Take' : 'Back to the studio floor',
+        onPrimary: intro ? () => callbacks.onContinueStory?.(MAYA_TAKE_MISSION_ID) : () => callbacks.onExit?.(),
+        secondaryLabel: intro ? 'Back to the main menu' : 'Replay the session',
+        onSecondary: intro ? () => callbacks.onExit?.() : () => start(currentMissionId),
       };
     }
     const variant = variants[currentMissionId] || {

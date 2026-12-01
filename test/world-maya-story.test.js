@@ -9,6 +9,7 @@ import {
   MAYA_STORY_MISSIONS,
   MAYA_TERMS,
   mayaCompletion,
+  mayaInvitation,
   mayaTerms,
   mayaTermsRecord,
   mayaUnlocked,
@@ -80,6 +81,32 @@ test('the two missions chain: the intro needs freight, the take needs the intro'
 
   const both = saveWith([FREIGHT_MISSION_ID, MAYA_INTRO_MISSION_ID]);
   assert.equal(missionAvailable(both, missionById(MAYA_TAKE_MISSION_ID), MISSIONS).available, true);
+});
+
+test("Maya's invitation is in the shape the dialogue overlay plays", () => {
+  // The overlay reads `line` off each line and `options` off the branch. A
+  // script in another shape opens the box with no words in it, which is not a
+  // conversation the player can get through.
+  const invitation = mayaInvitation();
+  assert.ok(invitation.lines.length >= 2);
+  invitation.lines.forEach((line) => {
+    assert.equal(typeof line.speakerId, 'string');
+    assert.ok(line.speakerId.length > 0, 'every line names its speaker');
+    assert.ok(typeof line.line === 'string' && line.line.length > 20, 'every line carries words to render');
+    assert.equal(line.text, undefined, 'the overlay reads `line`, not `text`');
+  });
+  assert.ok(Array.isArray(invitation.branch?.options), 'the branch carries `options`');
+  assert.deepEqual(
+    invitation.branch.options.map((option) => option.id),
+    MAYA_TERMS.map((terms) => terms.choiceId),
+  );
+  invitation.branch.options.forEach((option) => {
+    assert.ok(option.label, 'a choice has a label');
+    assert.ok(typeof option.response === 'string' && option.response.length > 10, 'a choice has a response');
+  });
+  // The challenge the overlay sends has to be one the mission accepts.
+  const branches = MAYA_STORY_MISSIONS[0].branches;
+  invitation.branch.options.forEach((option) => assert.ok(branches.includes(option.id)));
 });
 
 test('the terms are recorded once, survive a reload, and never touch the completion list', () => {

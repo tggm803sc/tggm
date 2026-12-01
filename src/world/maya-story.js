@@ -155,26 +155,35 @@ export function recordMayaTerms(save, choiceId) {
 /**
  * Maya's invitation, as the room plays it. The console dialogue in
  * `sc-studio-01` is the session that follows; this is the decision before it.
+ *
+ * The shape is the one `hud.playDialogue` reads — lines carry `speakerId` and
+ * `line`, and the branch carries `options` with a `response` per choice — so
+ * the overlay renders the words and the artist/producer pick lands.
  */
 export function mayaInvitation() {
   return {
     lines: [
       {
-        speaker: 'maya-osei',
-        text: 'You drove the crate across the city and it is standing on my floor. That buys you one answer, not a favour.',
+        speakerId: 'maya-osei',
+        line: 'You drove the crate across the city and it is standing on my floor. That buys you one answer, not a favour.',
       },
       {
-        speaker: 'maya-osei',
-        text: 'The session is running. Nobody is playing it. Before you touch the desk I need to know whose record this is.',
+        speakerId: 'maya-osei',
+        line: 'The session is running. Nobody is playing it. Before you touch the desk I need to know whose record this is.',
       },
       {
-        speaker: 'maya-osei',
-        text: 'Artist or producer. Say it now and I will hold you to it.',
+        speakerId: 'maya-osei',
+        line: 'Artist or producer. Say it now and I will hold you to it.',
       },
     ],
     branch: {
       id: 'maya-terms',
-      choices: MAYA_TERMS.map((terms) => ({ id: terms.choiceId, label: terms.label, line: terms.line })),
+      prompt: 'Whose record is this?',
+      options: MAYA_TERMS.map((terms) => ({
+        id: terms.choiceId,
+        label: terms.label,
+        response: terms.line,
+      })),
     },
   };
 }
