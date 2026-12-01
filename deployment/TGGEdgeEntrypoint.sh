@@ -8,7 +8,7 @@ if [ -z "$raw" ]; then
   exit 1
 fi
 if [ -n "$connect_host" ]; then
-  if ! printf '%s' "$connect_host" | grep -Eq '^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$'; then
+  if ! printf '%s' "$connect_host" | grep -Eq '^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$'; then
     echo "Invalid TGG CONNECT hostname: $connect_host" >&2
     exit 1
   fi
@@ -37,7 +37,7 @@ set +f
 count=0
 for candidate in "$@"; do
   host="$(printf '%s' "$candidate" | tr -d '[:space:]' | tr '[:upper:]' '[:lower:]')"
-  if ! printf '%s' "$host" | grep -Eq '^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$'; then
+  if ! printf '%s' "$host" | grep -Eq '^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$'; then
     echo "Invalid TGG Edge hostname: $host" >&2
     exit 1
   fi
