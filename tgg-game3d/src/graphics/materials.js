@@ -1,4 +1,8 @@
 import * as THREE from 'three';
+import { createSeededRandom } from '../random.js';
+
+// Stable material noise keeps visual baselines comparable across reloads.
+const materialRandom = createSeededRandom(0x54474731);
 
 // Procedural PBR material library.
 //
@@ -81,7 +85,7 @@ function paverHeight({ tiles = 8, size = 512, grout = 4 } = {}) {
   const cell = size / tiles;
   for (let y = 0; y < tiles; y += 1) {
     for (let x = 0; x < tiles; x += 1) {
-      const shade = 190 + Math.round(Math.random() * 40);
+      const shade = 190 + Math.round(materialRandom() * 40);
       context.fillStyle = `rgb(${shade},${shade},${shade})`;
       context.fillRect(x * cell + grout / 2, y * cell + grout / 2, cell - grout, cell - grout);
     }
@@ -97,18 +101,18 @@ function paverColor({ tiles = 8, size = 512, grout = 4, base = [92, 96, 104] } =
   const cell = size / tiles;
   for (let y = 0; y < tiles; y += 1) {
     for (let x = 0; x < tiles; x += 1) {
-      const variance = (Math.random() - 0.5) * 26;
+      const variance = (materialRandom() - 0.5) * 26;
       const [r, g, b] = base.map((channel) => Math.max(0, Math.min(255, channel + variance)));
       context.fillStyle = `rgb(${r},${g},${b})`;
       context.fillRect(x * cell + grout / 2, y * cell + grout / 2, cell - grout, cell - grout);
       // Wear: a few darker speckles per tile stops the grid reading as a texture tile.
       for (let i = 0; i < 8; i += 1) {
-        context.fillStyle = `rgba(0,0,0,${0.02 + Math.random() * 0.05})`;
+        context.fillStyle = `rgba(0,0,0,${0.02 + materialRandom() * 0.05})`;
         context.fillRect(
-          x * cell + grout + Math.random() * (cell - grout * 2),
-          y * cell + grout + Math.random() * (cell - grout * 2),
-          2 + Math.random() * 8,
-          2 + Math.random() * 8,
+          x * cell + grout + materialRandom() * (cell - grout * 2),
+          y * cell + grout + materialRandom() * (cell - grout * 2),
+          2 + materialRandom() * 8,
+          2 + materialRandom() * 8,
         );
       }
     }
@@ -122,9 +126,9 @@ function concreteColor({ size = 512, base = [148, 146, 140] } = {}) {
   context.fillStyle = `rgb(${base.join(',')})`;
   context.fillRect(0, 0, size, size);
   for (let i = 0; i < 5200; i += 1) {
-    const tone = Math.random() > 0.5 ? 255 : 0;
-    context.fillStyle = `rgba(${tone},${tone},${tone},${0.02 + Math.random() * 0.05})`;
-    context.fillRect(Math.random() * size, Math.random() * size, 1 + Math.random() * 3, 1 + Math.random() * 3);
+    const tone = materialRandom() > 0.5 ? 255 : 0;
+    context.fillStyle = `rgba(${tone},${tone},${tone},${0.02 + materialRandom() * 0.05})`;
+    context.fillRect(materialRandom() * size, materialRandom() * size, 1 + materialRandom() * 3, 1 + materialRandom() * 3);
   }
   // Form-work lines and a damp streak at the bottom.
   context.strokeStyle = 'rgba(0,0,0,0.12)';
@@ -149,20 +153,20 @@ function asphaltPatchColor({ size = 256 } = {}) {
   context.fillStyle = '#191c20';
   context.fillRect(0, 0, size, size);
   for (let i = 0; i < 4200; i += 1) {
-    const tone = 40 + Math.round(Math.random() * 60);
-    context.fillStyle = `rgba(${tone},${tone + 2},${tone + 5},${0.25 + Math.random() * 0.5})`;
-    context.fillRect(Math.random() * size, Math.random() * size, 1 + Math.random() * 2.4, 1 + Math.random() * 2.4);
+    const tone = 40 + Math.round(materialRandom() * 60);
+    context.fillStyle = `rgba(${tone},${tone + 2},${tone + 5},${0.25 + materialRandom() * 0.5})`;
+    context.fillRect(materialRandom() * size, materialRandom() * size, 1 + materialRandom() * 2.4, 1 + materialRandom() * 2.4);
   }
   // A hairline crack, so a repair patch reads as used road.
   context.strokeStyle = 'rgba(0,0,0,0.55)';
   context.lineWidth = 1.6;
   context.beginPath();
-  let x = Math.random() * size;
+  let x = materialRandom() * size;
   let y = 0;
   context.moveTo(x, y);
   while (y < size) {
-    x += (Math.random() - 0.5) * 16;
-    y += 12 + Math.random() * 18;
+    x += (materialRandom() - 0.5) * 16;
+    y += 12 + materialRandom() * 18;
     context.lineTo(x, y);
   }
   context.stroke();
