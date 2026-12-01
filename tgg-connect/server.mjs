@@ -85,6 +85,12 @@ async function readChunk(req,expected){
 async function route(req,res){
   const url=new URL(req.url,'http://127.0.0.1');
   if(req.method==='GET'&&url.pathname==='/health')return json(res,200,{ok:true,service:'tgg-connect',owner:'TGG',auth_required:true,host:HOST,port:PORT});
+  if(req.method==='GET'&&url.pathname==='/openapi.json')return json(res,200,JSON.parse(await fs.readFile(new URL('./openapi.json',import.meta.url),'utf8')));
+  if(req.method==='GET'&&url.pathname==='/.well-known/tgg-connect.json')return json(res,200,{
+    ok:true,owner:'TGG',service:'tgg-connect',version:'1.0.0',
+    capabilities:['adapter.registry','task.queue','task.approval','artifact.upload','artifact.download','artifact.sha256','git.bundle.verify','git.bundle.import','git.push.explicit'],
+    openapi:'/openapi.json',health:'/health',auth:'bearer-token'
+  });
   if(!authorized(req))return json(res,401,{ok:false,error:'connect_auth_required'},{'www-authenticate':'Bearer realm="TGG CONNECT"'});
 
   if(req.method==='GET'&&url.pathname==='/v1/adapters')return json(res,200,{ok:true,adapters:await listAdapters()});
