@@ -60,6 +60,8 @@ fi
 
 if [ "${TGG_EDGE_PRINT_CONFIG:-0}" = "1" ]; then cat "$config"; exit 0; fi
 
+if [ "${TGG_EDGE_PRINT_CONFIG:-0}" = "1" ]; then cat "$config"; exit 0; fi
+
 if [ "${TGG_EDGE_VALIDATE_ONLY:-0}" = "1" ]; then
   exec caddy validate --config "$config" --adapter caddyfile
 fi
