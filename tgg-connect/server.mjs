@@ -11,6 +11,8 @@ const HOST=String(process.env.TGG_CONNECT_HOST||'127.0.0.1');
 const PORT=Number(process.env.TGG_CONNECT_PORT||10050);
 const TOKEN=String(process.env.TGG_CONNECT_TOKEN||'');
 const DATA=path.resolve(process.env.TGG_CONNECT_DATA||path.join(process.env.HOME||process.cwd(),'.tgg','connect'));
+const SOURCE_URL=String(process.env.TGG_SOURCE_URL||'http://127.0.0.1:10030').replace(/\/$/,'');
+const PROJECTS_URL=String(process.env.TGG_PROJECTS_URL||'http://127.0.0.1:10020').replace(/\/$/,'');
 const CHUNK_SIZE=4*1024*1024;
 const MAX_CHUNK=8*1024*1024;
 const MAX_FILE=4*1024*1024*1024;
@@ -69,6 +71,13 @@ async function saveTransfer(meta){
   await fs.writeFile(tmp,JSON.stringify(meta,null,2),{mode:0o600});
   await fs.rename(tmp,file);
 }
+async function serviceHealth(baseUrl){
+  try{
+    const response=await fetch(baseUrl+'/health',{signal:AbortSignal.timeout(1200)});
+    const data=await response.json().catch(()=>({}));
+    return {ok:response.ok&&data.ok!==false,url:baseUrl,service:data.service||data.app||null};
+  }catch(error){return {ok:false,url:baseUrl,error:String(error.message||error)};}
+}
 async function principalFor(req){
   const header=String(req.headers.authorization||'');
   const token=header.startsWith('Bearer ')?header.slice(7):'';
@@ -119,7 +128,13 @@ async function route(req,res){
 
   if(req.method==='GET'&&url.pathname==='/v1/adapters'){
     requireScope(principal,'registry:read');
-    return json(res,200,{ok:true,adapters:await listAdapters()});
+    const [adapters,source,projects]=await Promise.all([listAdapters(),serviceHealth(SOURCE_URL),serviceHealth(PROJECTS_URL)]);
+    const connected=adapters.map(adapter=>{
+      if(adapter.adapter_id==='tgg-source')return {...adapter,status:source.ok?'active':'offline',connected:source.ok,health:source};
+      if(adapter.adapter_id==='tgg-projects')return {...adapter,status:projects.ok?'active':'offline',connected:projects.ok,health:projects};
+      return adapter;
+    });
+    return json(res,200,{ok:true,adapters:connected,services:{source,projects}});
   }
   if(req.method==='POST'&&url.pathname==='/v1/adapters'){
     requireMaster(principal);
