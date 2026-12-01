@@ -38,6 +38,12 @@ test('TGG CONNECT relay resumes, verifies and downloads a multi-chunk artifact a
   let stderr='';child.stderr.on('data',chunk=>stderr+=chunk);
   try{
     await waitFor(baseUrl,child).catch(error=>{throw new Error(error.message+' '+stderr);});
+    const manifest=await fetch(baseUrl+'/.well-known/tgg-connect.json');
+    assert.equal(manifest.status,200);
+    assert.equal((await manifest.json()).service,'tgg-connect');
+    const openapi=await fetch(baseUrl+'/openapi.json');
+    assert.equal(openapi.status,200);
+    assert.ok((await openapi.json()).paths['/v1/transfers']);
     const source=path.join(temp,'source.bundle');
     const destination=path.join(temp,'received.bundle');
     const bytes=Buffer.alloc(4*1024*1024+333,0x5a);
@@ -67,6 +73,11 @@ test('TGG CONNECT relay resumes, verifies and downloads a multi-chunk artifact a
     const adapterResponse=await fetch(baseUrl+'/v1/adapters',{headers:{authorization:'Bearer '+token}});
     assert.equal(adapterResponse.status,200);
     assert.ok((await adapterResponse.json()).adapters.some(item=>item.adapter_id==='tgg-relay'&&item.status==='active'));
+    const registered=await fetch(baseUrl+'/v1/adapters',{
+      method:'POST',headers:{authorization:'Bearer '+token,'content-type':'application/json'},
+      body:JSON.stringify({schema:'tgg.connect.adapter.v1',adapter_id:'freebuff',display_name:'FreeBuff Adapter',version:'0.1.0',runtime:'user-mediated',capabilities:['artifact.export'],auth_modes:['user-mediated'],scopes:['workspace:export'],limits:{max_artifact_bytes:10000000}})
+    });
+    assert.equal(registered.status,201);
     const taskId=crypto.randomUUID();
     const taskInput={
       schema:'tgg.connect.task.v1',task_id:taskId,created_at:new Date().toISOString(),
