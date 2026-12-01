@@ -20,6 +20,13 @@ const services = [
     discovery: '/.well-known/tgg-higgsfield.json',
     openapi: '/openapi.json',
   },
+  {
+    name: 'TGG FLOW',
+    role: 'Workflow orchestration engine',
+    url: process.env.TGG_FLOW_URL ?? 'http://127.0.0.1:10060',
+    discovery: '/.well-known/tgg-flow.json',
+    openapi: '/openapi.json',
+  },
 ];
 
 const trim = (value: string) => value.replace(/\/$/, '');
