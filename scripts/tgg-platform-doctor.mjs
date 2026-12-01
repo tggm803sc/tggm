@@ -25,6 +25,7 @@ for (const file of [
   'tgg-connect/Dockerfile','tgg-connect/server.mjs','tgg-connect/backup.mjs','tgg-connect/core-store.mjs','tgg-connect/credential-store.mjs','tgg-connect/client.mjs','tgg-connect/cli.mjs','tgg-connect/worker.mjs','tgg-connect/git-bridge.mjs','tgg-connect/openapi.json','tgg-connect/ADAPTER-QUICKSTART.md',
   'tgg-projects/Dockerfile','tgg-projects/server.mjs','tgg-projects/state-store.mjs','tgg-projects/openapi.json',
   'tgg-ci/README.md','.github/workflows/tgg-deploy-check.yml',
+  'tgg-living-city/package.json','tgg-living-city/build.mjs','tgg-living-city/src/index.html',
   'deployment/start-tgg-deploy.sh','deployment/start-tgg-deploy.ps1',
   'deployment/start-tgg-platform-termux.sh','deployment/start-tgg-platform.ps1',
   'scripts/tgg-platform-start.mjs','scripts/tgg-platform-doctor.mjs'
@@ -34,6 +35,8 @@ for (const script of ['check:tgg-source','check:tgg-projects','check:tgg-connect
   check('npm script: '+script, Boolean(pkg?.scripts?.[script]));
 }
 check('TGG World registered in Projects', Boolean(projects?.projects?.some(x=>x.id==='tgg-world')));
+check('TGG Living City deploy target enabled', deployProjects?.projects?.['tgg-living-city']?.enabled === true);
+check('TGG Living City is separate from Unreal and Graphics Studio', /separate from Unreal TGG World and TGG Graphics Studio/i.test(deployProjects?.projects?.['tgg-living-city']?.description||''));
 check('TGG OS deploy target enabled', deployProjects?.projects?.['tgg-os']?.enabled === true);
 check('TGG World browser target enabled', deployProjects?.projects?.['tgg-world']?.enabled === true);
 check('TGG World remains separate browser target', /separate from the Unreal TGG World/i.test(deployProjects?.projects?.['tgg-world']?.description||''));
