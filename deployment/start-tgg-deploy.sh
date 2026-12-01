@@ -59,6 +59,12 @@ if [[ -z "$DOMAINS" ]]; then DOMAINS="$DOMAIN"; fi
 if [[ -z "$DOMAIN" && -n "$DOMAINS" ]]; then DOMAIN="${DOMAINS%%,*}"; fi
 DOMAIN="$(printf '%s' "$DOMAIN" | xargs)"
 if [[ -z "$PUBLIC_URL" && -n "$DOMAIN" ]]; then PUBLIC_URL="https://$DOMAIN"; fi
+HOST_MAP="$(read_env TGG_DEPLOY_HOST_MAP)"
+CORS_ORIGINS="$(read_env TGG_DEPLOY_CORS_ORIGINS)"
+if [[ -n "$DOMAINS" ]]; then
+  echo "Validating TGG public host routing, HTTPS origins and DNS..."
+  python3 "$ROOT/deployment/validate-tgg-public-config.py" --domains "$DOMAINS" --host-map "$HOST_MAP" --cors-origins "$CORS_ORIGINS" --check-dns
+fi
 export TGG_WORKSPACE_ROOT
 export TGG_DEPLOY_DATA="$DATA_DIR"
 export VITE_TGG_DEPLOY_URL="$PUBLIC_URL"
