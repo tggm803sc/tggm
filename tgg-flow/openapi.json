@@ -1,0 +1,765 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "TGG FLOW API",
+    "description": "TGG Agent, Workflow & Execution Orchestration Engine API",
+    "version": "flow-engine-v1",
+    "contact": {
+      "name": "TGG",
+      "url": "https://tgg.example.com"
+    }
+  },
+  "servers": [
+    {
+      "url": "http://127.0.0.1:10060",
+      "description": "Local TGG FLOW control plane"
+    }
+  ],
+  "paths": {
+    "/health": {
+      "get": {
+        "summary": "TGG FLOW health check",
+        "responses": {
+          "200": {
+            "description": "Service is healthy"
+          }
+        }
+      }
+    },
+    "/.well-known/tgg-flow.json": {
+      "get": {
+        "summary": "TGG FLOW discovery manifest",
+        "responses": {
+          "200": {
+            "description": "Service manifest"
+          }
+        }
+      }
+    },
+    "/v1/flow/definitions": {
+      "get": {
+        "summary": "List workflow definitions",
+        "responses": {
+          "200": {
+            "description": "List of definitions"
+          }
+        }
+      },
+      "post": {
+        "summary": "Create a workflow definition",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WorkflowDefinition"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Definition created"
+          }
+        }
+      }
+    },
+    "/v1/flow/definitions/{id}": {
+      "get": {
+        "summary": "Get a workflow definition",
+        "responses": {
+          "200": {
+            "description": "Definition"
+          }
+        }
+      },
+      "patch": {
+        "summary": "Update a workflow definition",
+        "responses": {
+          "200": {
+            "description": "Updated definition"
+          }
+        }
+      },
+      "delete": {
+        "summary": "Delete a workflow definition",
+        "responses": {
+          "200": {
+            "description": "Deleted"
+          }
+        }
+      }
+    },
+    "/v1/flow/executions": {
+      "get": {
+        "summary": "List workflow executions",
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "definition_id",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "List of executions"
+          }
+        }
+      },
+      "post": {
+        "summary": "Create a workflow execution",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WorkflowExecution"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Execution created"
+          }
+        }
+      }
+    },
+    "/v1/flow/executions/{id}": {
+      "get": {
+        "summary": "Get a workflow execution",
+        "responses": {
+          "200": {
+            "description": "Execution"
+          }
+        }
+      },
+      "patch": {
+        "summary": "Update a workflow execution",
+        "responses": {
+          "200": {
+            "description": "Updated execution"
+          }
+        }
+      }
+    },
+    "/v1/flow/executions/{id}/checkpoints": {
+      "post": {
+        "summary": "Create a checkpoint on an execution",
+        "responses": {
+          "201": {
+            "description": "Checkpoint created"
+          }
+        }
+      }
+    },
+    "/v1/flow/tasks": {
+      "get": {
+        "summary": "List tasks",
+        "parameters": [
+          {
+            "name": "execution_id",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "assigned_agent",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "List of tasks"
+          }
+        }
+      },
+      "post": {
+        "summary": "Create a task",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Task"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Task created"
+          }
+        }
+      }
+    },
+    "/v1/flow/tasks/{id}": {
+      "get": {
+        "summary": "Get a task",
+        "responses": {
+          "200": {
+            "description": "Task"
+          }
+        }
+      },
+      "patch": {
+        "summary": "Update a task",
+        "responses": {
+          "200": {
+            "description": "Updated task"
+          }
+        }
+      }
+    },
+    "/v1/flow/tasks/{id}/claim": {
+      "post": {
+        "summary": "Claim a task for an agent",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "agent_id": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "agent_id"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Task claimed"
+          }
+        }
+      }
+    },
+    "/v1/flow/agents": {
+      "get": {
+        "summary": "List registered agents",
+        "responses": {
+          "200": {
+            "description": "List of agents"
+          }
+        }
+      },
+      "post": {
+        "summary": "Register an agent",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Agent"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Agent registered"
+          }
+        }
+      }
+    },
+    "/v1/flow/agents/{id}": {
+      "get": {
+        "summary": "Get an agent",
+        "responses": {
+          "200": {
+            "description": "Agent"
+          }
+        }
+      },
+      "patch": {
+        "summary": "Update an agent",
+        "responses": {
+          "200": {
+            "description": "Updated agent"
+          }
+        }
+      }
+    },
+    "/v1/flow/agents/{id}/heartbeat": {
+      "post": {
+        "summary": "Agent heartbeat",
+        "responses": {
+          "200": {
+            "description": "Heartbeat recorded"
+          }
+        }
+      }
+    },
+    "/v1/flow/events": {
+      "get": {
+        "summary": "List events",
+        "responses": {
+          "200": {
+            "description": "List of events"
+          }
+        }
+      },
+      "post": {
+        "summary": "Record an event",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FlowEvent"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Event recorded"
+          }
+        }
+      }
+    },
+    "/v1/flow/locks": {
+      "get": {
+        "summary": "List project locks",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "agent_id",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Current project locks"
+          }
+        }
+      }
+    },
+    "/v1/flow/locks/acquire": {
+      "post": {
+        "summary": "Acquire a TGG FLOW project lock",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProjectLockAcquire"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Lock acquired or renewed; response includes fencing token"
+          },
+          "409": {
+            "description": "Lock held or permission denied"
+          }
+        }
+      }
+    },
+    "/v1/flow/locks/release": {
+      "post": {
+        "summary": "Release an owned project lock",
+        "description": "Requires the exact fencing token returned by acquisition. Tokenless release is rejected.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProjectLockRelease"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Lock released"
+          },
+          "400": {
+            "description": "Missing fencing token"
+          },
+          "409": {
+            "description": "Not owner, lock absent, or fencing token mismatch"
+          }
+        }
+      }
+    },
+    "/v1/flow/coordination/acquire-joint-lock": {
+      "post": {
+        "summary": "Acquire external L1 and TGG FLOW L2 locks",
+        "description": "Acquires and verifies external L1 before acquiring TGG FLOW L2. Fails closed when L1 cannot be verified. The FreeBuff provider API remains a separately gated integration.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/JointLockAcquire"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Both locks acquired; response includes both fencing tokens"
+          },
+          "409": {
+            "description": "L1 unavailable/unverifiable or L2 contention"
+          }
+        }
+      }
+    },
+    "/v1/flow/coordination/release-joint-lock": {
+      "post": {
+        "summary": "Release a joint L1/L2 lock",
+        "description": "Preflights L1 status, ownership, and both fencing tokens before releasing L2 then L1. Fails closed if L1 status is unverifiable.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/JointLockRelease"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Both locks released or confirmed not held"
+          },
+          "409": {
+            "description": "Unverifiable L1, owner mismatch, invalid fencing token, or partial release"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "WorkflowDefinition": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "tasks"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer"
+          },
+          "tasks": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "input_schema": {
+            "type": "object"
+          },
+          "output_schema": {
+            "type": "object"
+          },
+          "status": {
+            "type": "string"
+          }
+        }
+      },
+      "WorkflowExecution": {
+        "type": "object",
+        "required": [
+          "definition_id"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "definition_id": {
+            "type": "string"
+          },
+          "input": {
+            "type": "object"
+          },
+          "created_by": {
+            "type": "string"
+          },
+          "project_id": {
+            "type": "string"
+          },
+          "metadata": {
+            "type": "object"
+          }
+        }
+      },
+      "Task": {
+        "type": "object",
+        "required": [
+          "execution_id",
+          "task_name",
+          "task_type"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "execution_id": {
+            "type": "string"
+          },
+          "task_name": {
+            "type": "string"
+          },
+          "task_type": {
+            "type": "string",
+            "enum": [
+              "service",
+              "agent",
+              "human",
+              "delay",
+              "event"
+            ]
+          },
+          "task_reference": {
+            "type": "string"
+          },
+          "input": {
+            "type": "object"
+          },
+          "max_attempts": {
+            "type": "integer"
+          },
+          "retry_policy": {
+            "type": "object"
+          },
+          "assigned_agent": {
+            "type": "string"
+          },
+          "project_id": {
+            "type": "string"
+          },
+          "metadata": {
+            "type": "object"
+          }
+        }
+      },
+      "Agent": {
+        "type": "object",
+        "required": [
+          "name",
+          "agent_type"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "agent_type": {
+            "type": "string"
+          },
+          "capabilities": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "endpoint": {
+            "type": "string"
+          },
+          "project_id": {
+            "type": "string"
+          },
+          "metadata": {
+            "type": "object"
+          }
+        }
+      },
+      "FlowEvent": {
+        "type": "object",
+        "required": [
+          "type"
+        ],
+        "properties": {
+          "type": {
+            "type": "string"
+          },
+          "execution_id": {
+            "type": "string"
+          },
+          "task_id": {
+            "type": "string"
+          },
+          "agent_id": {
+            "type": "string"
+          },
+          "project_id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "payload": {
+            "type": "object"
+          }
+        }
+      },
+      "ProjectLockAcquire": {
+        "type": "object",
+        "required": [
+          "resource",
+          "agent_id"
+        ],
+        "properties": {
+          "resource": {
+            "type": "string"
+          },
+          "agent_id": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "project_id": {
+            "type": "string"
+          },
+          "task_id": {
+            "type": "string"
+          },
+          "ttl_ms": {
+            "type": "integer",
+            "minimum": 1000
+          }
+        }
+      },
+      "ProjectLockRelease": {
+        "type": "object",
+        "required": [
+          "resource",
+          "agent_id",
+          "fence_token"
+        ],
+        "properties": {
+          "resource": {
+            "type": "string"
+          },
+          "agent_id": {
+            "type": "string"
+          },
+          "fence_token": {
+            "type": "string"
+          }
+        }
+      },
+      "JointLockAcquire": {
+        "type": "object",
+        "required": [
+          "resource",
+          "agent_id"
+        ],
+        "properties": {
+          "resource": {
+            "type": "string"
+          },
+          "agent_id": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "project_id": {
+            "type": "string"
+          },
+          "task_id": {
+            "type": "string"
+          },
+          "ttl_ms": {
+            "type": "integer",
+            "minimum": 1000
+          }
+        }
+      },
+      "JointLockRelease": {
+        "type": "object",
+        "required": [
+          "resource",
+          "agent_id",
+          "fence_token",
+          "l1_fence_token"
+        ],
+        "properties": {
+          "resource": {
+            "type": "string"
+          },
+          "agent_id": {
+            "type": "string"
+          },
+          "fence_token": {
+            "type": "string"
+          },
+          "l1_fence_token": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}

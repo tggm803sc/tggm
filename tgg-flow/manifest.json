@@ -1,0 +1,33 @@
+{
+  "owner": "TGG",
+  "service": "tgg-flow",
+  "name": "TGG FLOW",
+  "version": "flow-engine-v1",
+  "description": "TGG Agent, Workflow & Execution Orchestration Engine - durable workflow execution, task orchestration, agent coordination, retry/recovery, checkpoints, and event system",
+  "status": "active-foundation",
+  "openapi": "/openapi.json",
+  "health": "/health",
+  "manifest": "/.well-known/tgg-flow.json",
+  "integrates_with": ["tgg-source", "tgg-projects", "tgg-higgsfield", "tgg-agent"],
+  "capabilities": [
+    "workflow-definitions",
+    "workflow-executions",
+    "durable-task-storage",
+    "agent-registry",
+    "task-execution",
+    "retry-policies",
+    "failure-recovery",
+    "checkpoints",
+    "event-system",
+    "scheduling",
+    "human-approval-gates",
+    "execution-history",
+    "audit-logs"
+  ],
+  "default_port": 10060,
+  "storage": "file-based (/data/tgg-flow), consistent with TGG Source, TGG Projects, TGG Higgsfield",
+  "external_connection_required": "none (uses existing TGG service APIs)",
+  "no_external_dependencies": true,
+  "no_gemini_runtime": true,
+  "note": "Phase 1 foundation. TGG FLOW is the orchestration backbone for the TGG ecosystem. Kilo Code and FreeBuff register as agents and receive tasks through TGG FLOW."
+}
