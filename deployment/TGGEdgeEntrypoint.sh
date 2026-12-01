@@ -1,7 +1,8 @@
 #!/bin/sh
 set -eu
 
-raw="${TGG_DEPLOY_DOMAINS:-${TGG_DEPLOY_DOMAIN:-}}"
+raw="\${TGG_DEPLOY_DOMAINS:-\${TGG_DEPLOY_DOMAIN:-}}"
+connect_host="$(printf '%s' "\${TGG_CONNECT_DOMAIN:-}" | tr -d '[:space:]' | tr '[:upper:]' '[:lower:]')"
 if [ -z "$raw" ]; then
   echo "TGG_DEPLOY_DOMAINS must contain at least one public hostname" >&2
   exit 1
@@ -33,6 +34,8 @@ for candidate in "$@"; do
     echo "Invalid TGG Edge hostname: $host" >&2
     exit 1
   fi
+  upstream="tgg-deploy:8788"
+  if [ -n "$connect_host" ] && [ "$host" = "$connect_host" ]; then upstream="tgg-connect:10050"; fi
   {
     printf "%s {\n" "$host"
     printf "  encode zstd gzip\n"
@@ -42,7 +45,7 @@ for candidate in "$@"; do
     printf "    Referrer-Policy \"strict-origin-when-cross-origin\"\n"
     printf "    -Server\n"
     printf "  }\n"
-    printf "  reverse_proxy tgg-deploy:8788\n"
+    printf "  reverse_proxy %s\n" "$upstream"
     printf "}\n\n"
   } >> "$config"
   count=$((count + 1))
