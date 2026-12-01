@@ -1,4 +1,5 @@
-import { NextResponse } from 'next/server';
+import { NextRequest, NextResponse } from 'next/server';
+import { requireFlowPlayer } from '@/lib/flow/auth';
 
 const FLOW_URL = process.env.TGG_FLOW_URL ?? 'http://127.0.0.1:10060';
 
@@ -15,7 +16,9 @@ async function proxy(pathname: string, init?: RequestInit) {
   return NextResponse.json(data, { status: res.ok ? 200 : res.status });
 }
 
-export async function GET(req: Request) {
+export async function GET(req: NextRequest) {
+  const authError = await requireFlowPlayer(req);
+  if (authError) return authError;
   const { searchParams } = new URL(req.url);
   const status = searchParams.get('status') || undefined;
   const definition_id = searchParams.get('definition_id') || undefined;
@@ -27,7 +30,9 @@ export async function GET(req: Request) {
   return proxy(`/v1/flow/executions${qs.toString() ? '?' + qs.toString() : ''}`);
 }
 
-export async function POST(req: Request) {
+export async function POST(req: NextRequest) {
+  const authError = await requireFlowPlayer(req);
+  if (authError) return authError;
   const body = await req.json();
   return proxy('/v1/flow/executions', { method: 'POST', body });
 }
