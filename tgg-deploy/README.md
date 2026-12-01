@@ -17,3 +17,15 @@ GET /v1/health, /v1/status, /v1/releases; POST /v1/deploy and /v1/rollback.
 Set TGG_DEPLOY_TOKEN and TGG_DEPLOY_ALLOW_REMOTE=1 for remote binding; terminate TLS at a trusted reverse proxy and keep the app port private. Never expose the process directly to the public internet.
 
 Symlinks and special files are rejected. Release bytes are re-hashed after copy. Current pointer updates are atomic. Rollback verifies the old release. This first version is a self-hosted filesystem target; it does not yet orchestrate builds, multi-host replication, containers or public TLS. It does not imply that a TGG host is already running.
+
+## Multi-project hosting
+
+TGG Deploy stores releases and rollback pointers independently per project. The default project is `tgg-os`; `GET /v1/projects` lists project deployment states. `GET /v1/status?project=tgg-world` and `GET /v1/releases?project=tgg-world` query a specific project.
+
+The HTTP Host header selects the static site using the JSON `TGG_DEPLOY_HOST_MAP`. Example:
+
+```json
+{"hub.example.com":"tgg-os","world.example.com":"tgg-world"}
+```
+
+The corresponding hostnames must be included in the Caddy `TGG_DEPLOY_DOMAINS` list. Unmapped hosts serve the configured default project. Only add a project to the build allowlist after its trusted checkout and build command are available.

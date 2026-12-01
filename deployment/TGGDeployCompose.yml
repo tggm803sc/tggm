@@ -22,8 +22,6 @@ services:
       TGG_DEPLOY_TOKEN: ${TGG_DEPLOY_TOKEN:?TGG_DEPLOY_TOKEN is required}
       TGG_DEPLOY_ALLOW_REMOTE: "1"
       TGG_DEPLOY_CORS_ORIGINS: ${TGG_DEPLOY_CORS_ORIGINS:-http://localhost:3002}
-      TGG_DEPLOY_DEFAULT_PROJECT: ${TGG_DEPLOY_DEFAULT_PROJECT:-tgg-os}
-      TGG_DEPLOY_HOST_MAP: ${TGG_DEPLOY_HOST_MAP:-}
     volumes:
       - ./tgg-deploy-data:/var/lib/tgg-deploy
       - ./tgg-deploy-artifacts:/workspace/artifacts:ro
@@ -43,7 +41,6 @@ services:
     restart: unless-stopped
     environment:
       TGG_DEPLOY_DOMAIN: ${TGG_DEPLOY_DOMAIN:-}
-      TGG_DEPLOY_DOMAINS: ${TGG_DEPLOY_DOMAINS:-${TGG_DEPLOY_DOMAIN:-}}
     ports:
       - "80:80"
       - "443:443"
