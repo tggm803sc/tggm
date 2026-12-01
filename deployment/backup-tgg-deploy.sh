@@ -32,6 +32,7 @@ if [[ "$BACKUP_ROOT" != /* ]]; then BACKUP_ROOT="$ROOT/$BACKUP_ROOT"; fi
 STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
 DEST="$BACKUP_ROOT/tgg-deploy-$STAMP"
 mkdir -p "$BACKUP_ROOT"
+chmod 700 "$BACKUP_ROOT"
 CONNECT_WAS_RUNNING=0
 if [[ -f "$ENV_FILE" ]] && command -v docker >/dev/null 2>&1 && docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" ps --status running -q tgg-connect 2>/dev/null | grep -q .; then
   docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" stop tgg-connect >/dev/null
@@ -47,6 +48,6 @@ npm run tgg:deploy:backup -- --data "$DATA_DIR" --output "$DEST"
 npm run tgg:deploy:backup:verify -- --source "$DEST"
 mkdir -p "$DEST/tgg-connect"
 if [[ -d "$CONNECT_DATA_DIR" ]]; then cp -a "$CONNECT_DATA_DIR/." "$DEST/tgg-connect/"; fi
-( cd "$DEST/tgg-connect" && find . -type f -print0 | sort -z | xargs -0 -r sha256sum ) > "$DEST/TGG_CONNECT_SHA256SUMS"
-( cd "$DEST/tgg-connect" && sha256sum -c ../TGG_CONNECT_SHA256SUMS )
+node "$ROOT/tgg-connect/backup.mjs" manifest "$DEST/tgg-connect" "$DEST/TGG_CONNECT_BACKUP.json"
+node "$ROOT/tgg-connect/backup.mjs" verify "$DEST"
 echo "TGG Deploy and TGG CONNECT data backup verified: $DEST"
