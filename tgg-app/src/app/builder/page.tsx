@@ -215,7 +215,7 @@ export default function WebsiteBuilderPage() {
   return (
     <main style={{ minHeight: "100vh", background: "#080b11", color: "#f5f7fb", padding: "22px clamp(14px,3vw,34px)", fontFamily: "system-ui,sans-serif" }}>
       <header style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 14, maxWidth: 1600, margin: "0 auto 22px" }}>
-        <div><div style={{ color: "#c7ff00", letterSpacing: 3, fontSize: 11, fontWeight: 900 }}>TGG CREATOR OS / WEB</div><h1 style={{ margin: "5px 0", fontSize: 27 }}>TGG Website Builder</h1><div style={{ color: "#94a3b8", fontSize: 13 }}>Build, preview, save and export TGG websites.</div></div>
+        <div><div style={{ color: "#c7ff00", letterSpacing: 3, fontSize: 11, fontWeight: 900 }}>TGG CREATOR OS / WEB</div><h1 style={{ margin: "5px 0", fontSize: 27 }}>TGG Website Builder</h1><div style={{ color: "#94a3b8", fontSize: 13 }}>Build, preview, save and export TGG websites.</div>\n          <a href="https://raw.githubusercontent.com/tggm803sc/tggm/feat/tgg-website-builder-core/tgg-living-city/website-builder-project.json" target="_blank" rel="noreferrer" style={{ color: "#c7ff00", fontSize: 12, display: "inline-block", marginTop: 8 }}>Download Living City homepage project JSON ↗</a></div>
         <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
           <a href="/" style={buttonStyle}>TGG Hub</a>
           <select aria-label="Cloud website project" value={cloudProjectId} onChange={(event) => { setCloudProjectId(event.target.value); setCloudRevision(0); setCloudRevisions([]); setPublishHistory([]); setCloudDirty(false); }} style={{ ...buttonStyle, maxWidth: 190 }}>
