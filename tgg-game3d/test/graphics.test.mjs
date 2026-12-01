@@ -393,6 +393,26 @@ test('local GLB uploads validate before attaching and can be unloaded', async ()
   assert.equal(studio.manifest().assets.find((asset) => asset.id === 'character.player-avatar').status, 'declared');
 });
 
+
+test('local GLB import enforces the reserved slot triangle and draw-call budgets', async () => {
+  const added = [];
+  const studio = createGraphicsStudio({
+    scene: { add: (object) => added.push(object) },
+    assetBufferLoader: async () => ({
+      scene: {},
+      report: {
+        ok: true,
+        summary: 'over budget',
+        stats: { triangles: 45001, drawCallsEstimate: 1 },
+      },
+    }),
+  });
+  const file = { name: 'avatar.glb', size: 16, arrayBuffer: async () => new ArrayBuffer(16) };
+  await assert.rejects(studio.loadAssetFile('character.player-avatar', file), /over its 45000 triangle slot budget/);
+  assert.deepEqual(added, []);
+  assert.equal(studio.manifest().assets.find((asset) => asset.id === 'character.player-avatar').status, 'declared');
+});
+
 test('local GLB upload rejects non-GLB and oversized files before reading them', async () => {
   let reads = 0;
   const studio = createGraphicsStudio({ scene: { add() {} }, assetBufferLoader: async () => { throw new Error('must not run'); } });
