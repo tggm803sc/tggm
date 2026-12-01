@@ -41,7 +41,7 @@ function runStep(command, cwd, timeoutMs) {
     const cap = (current, chunk) => (current + chunk.toString()).slice(-20000);
     const timer = setTimeout(() => {
       child.kill('SIGTERM');
-      if (!settled) { settled = true; reject(new Error('Build step timed out: ' + executable)); }
+      if (!settled) { settled = true; reject(new Error('Build step timed out: ' + resolved.executable)); }
     }, timeoutMs);
     child.stdout.on('data', (chunk) => { stdout = cap(stdout, chunk); });
     child.stderr.on('data', (chunk) => { stderr = cap(stderr, chunk); });
@@ -53,7 +53,7 @@ function runStep(command, cwd, timeoutMs) {
       clearTimeout(timer);
       if (settled) return;
       settled = true;
-      if (code !== 0) return reject(new Error(`Build step failed (${code}): ${executable}\n${stderr || stdout}`));
+      if (code !== 0) return reject(new Error(`Build step failed (${code}): ${resolved.executable}\n${stderr || stdout}`));
       resolve({ command, exitCode: code, stdout, stderr });
     });
   });
