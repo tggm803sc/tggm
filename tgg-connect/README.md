@@ -1,0 +1,81 @@
+# TGG CONNECT
+
+TGG CONNECT is the integration and transfer layer for the TGG ecosystem. It extends the existing TGG Source, TGG Projects, TGG Deploy and TGG Hub services; it does not replace them or create a second project registry.
+
+## First release: core + relay + Git bridge
+
+- **Adapter contract** — a consistent capability, health, identity and task envelope for FreeBuff, Kilo, GitHub, Google AI Studio, TGG services, Android and Windows adapters.
+- **Artifact relay** — authenticated, chunked, resumable-by-chunk transfer with SHA-256 verification and atomic publication.
+- **Git bridge** — inspect and verify Git bundles, import branches without force-updating existing refs, and push only through an explicitly selected remote.
+- **Control-plane boundary** — TGG Hub remains the front door; TGG Projects remains the durable project/checkpoint ledger; TGG Source remains the canonical Git service.
+
+## Run the local relay
+
+Node.js 20 or newer is recommended. The relay intentionally binds to loopback by default and refuses to start without a secret.
+
+```bash
+export TGG_CONNECT_TOKEN="$(openssl rand -hex 32)"
+export TGG_CONNECT_DATA="$HOME/.tgg/connect"
+node tgg-connect/server.mjs
+```
+
+Defaults:
+- API: `http://127.0.0.1:10050`
+- data: `~/.tgg/connect`
+- maximum artifact: 4 GiB
+- chunk size: 4 MiB
+- maximum chunk request: 8 MiB
+
+Set `TGG_CONNECT_HOST=127.0.0.1` explicitly for local use. Do not expose the relay publicly until it is placed behind the TGG identity gateway, TLS termination, rate limits and per-project authorization. A shared bearer token is a bootstrap trust boundary, not multi-user authorization.
+
+## Transfer flow
+
+1. The sender calls `POST /v1/transfers` with filename, byte size, SHA-256 and source/destination labels.
+2. The relay returns a transfer ID, chunk size and chunk count.
+3. The sender uploads each binary chunk to `PUT /v1/transfers/:id/chunks/:index`. Re-uploading an identical chunk is idempotent; conflicting content is rejected.
+4. The sender calls `POST /v1/transfers/:id/finalize`. The relay assembles the artifact, verifies its exact size and SHA-256, and atomically publishes it.
+5. The receiver checks `GET /v1/transfers/:id` and downloads `GET /v1/transfers/:id/download`.
+
+Transfer metadata and chunks survive process restarts. A failed or interrupted upload can continue using the same transfer ID. The relay does not execute uploaded files.
+
+## Node client
+
+```js
+import {uploadFile} from './tgg-connect/client.mjs';
+
+const result = await uploadFile({
+  baseUrl: 'http://127.0.0.1:10050',
+  token: process.env.TGG_CONNECT_TOKEN,
+  filePath: '/path/to/tgg-HEAD.bundle',
+  source: 'freebuff',
+  destination: 'kilo'
+});
+console.log(result.id, result.sha256);
+```
+
+## Git bundle bridge
+
+```bash
+# Inspect advertised refs
+node tgg-connect/git-bridge.mjs inspect /path/to/repository.bundle
+
+# Verify bundle structure and expected SHA-256
+node tgg-connect/git-bridge.mjs verify /path/to/repository.bundle <expected-sha256>
+
+# Import one advertised branch into a local repository.
+# The import creates the branch if absent or advances it only when fast-forward.
+node tgg-connect/git-bridge.mjs import /path/to/repository.bundle /path/to/target-repo source-branch target-branch <expected-sha256>
+
+# Push explicitly through an already configured Git remote and credential helper.
+node tgg-connect/git-bridge.mjs push /path/to/target-repo origin target-branch
+```
+
+The bridge never force-pushes, never merges unrelated histories, never prints credentials, and never pushes implicitly during import. Review the imported commit and run the target repository's tests before publishing.
+
+## Adapter envelope
+
+See [adapter protocol](./ADAPTER-PROTOCOL.md) and [protocol schema](./adapter-envelope.schema.json). Adapters must declare capabilities, health, supported operations, project scope and credential mode. Credentials are references to a secure local secret store; they must never be embedded in task payloads or committed files.
+
+## Current boundaries
+
+This first batch is a real local relay and Git bundle utility, not yet a hosted global transfer service. FreeBuff, Kilo and other isolated platforms still need an adapter or an upload/download endpoint to participate. TGG CONNECT cannot bypass platform permissions or magically read another workspace. The next milestones are adapter registration, project-scoped authorization, webhook/task routing, TGG Source/Projects integration, Windows/Termux installers, and end-to-end certification.
