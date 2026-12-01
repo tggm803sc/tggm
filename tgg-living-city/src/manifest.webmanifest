@@ -1,0 +1,10 @@
+{
+  "name": "TGG Living City",
+  "short_name": "Living City",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#090d13",
+  "theme_color": "#090d13",
+  "description": "TGG entertainment-industry life and career experience.",
+  "icons": []
+}
