@@ -101,6 +101,9 @@ await cp(resolve(here, 'style.css'), resolve(out, 'style.css'));
 await cp(resolve(here, 'manifest.webmanifest'), resolve(out, 'manifest.webmanifest'));
 await cp(resolve(here, 'icon.svg'), resolve(out, 'icon.svg'));
 await cp(resolve(here, 'icon-maskable.svg'), resolve(out, 'icon-maskable.svg'));
+await cp(resolve(here, 'graphics-studio.html'), resolve(out, 'graphics-studio.html'));
+await cp(resolve(here, 'graphics-studio.css'), resolve(out, 'graphics-studio.css'));
+await cp(resolve(here, 'graphics-studio.js'), resolve(out, 'graphics-studio.js'));
 
 // A new version per build: the worker changes, so the browser installs it and
 // the old cache is deleted instead of being served forever.

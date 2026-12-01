@@ -17,6 +17,10 @@ The game exposes the studio through its existing #debug diagnostic hook as windo
 
 The existing adaptive pixel-ratio controller remains in place. The studio can report and request profile changes through its debug facade, but the current runtime only applies the pixel-ratio part of a profile.
 
+## User-facing workspace
+
+The production build also publishes /graphics-studio.html. It embeds the current game as a live preview and connects to the same renderer diagnostics. It provides low/medium/high/ultra profile selection, live FPS and GPU-counter reporting, manifest validation, and local screenshot-baseline save/compare controls. The page is included in the offline shell and the Pages smoke test checks that its HTML, script and stylesheet are deployed.
+
 ## Honest current limits
 
 The current mainline runtime does not yet ship dynamic shadow mapping, environment-map reflections, runtime GLB loading, or authored GLB models. The validator and manifest prepare that pipeline; they are not evidence that those features or assets are already live. The PBR factory is available and used for the coupe paint/glass, while full normal/roughness/AO surface integration remains a follow-up.
