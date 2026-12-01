@@ -58,13 +58,16 @@ $env:VITE_TGG_DEPLOY_URL = $PublicUrl
 
 Push-Location $Root
 try {
-  Write-Host "[1/4] Building and publishing TGG OS through TGG Deploy..."
+  Write-Host "[1/5] Building and publishing TGG OS through TGG Deploy..."
   npm run tgg:deploy:build -- tgg-os
   if ($LASTEXITCODE -ne 0) { throw "TGG OS build/deploy failed with exit code $LASTEXITCODE" }
-  Write-Host "[2/4] Validating TGG Deploy container configuration..."
+  Write-Host "[2/5] Testing, building and publishing TGG World Act I..."
+  npm run tgg:deploy:build -- tgg-world
+  if ($LASTEXITCODE -ne 0) { throw "TGG World build/deploy failed with exit code $LASTEXITCODE" }
+  Write-Host "[3/5] Validating TGG Deploy container configuration...
   docker compose --env-file $EnvFile -f $Compose config --quiet
   if ($LASTEXITCODE -ne 0) { throw "Docker Compose validation failed" }
-  Write-Host "[3/4] Building and starting TGG Deploy..."
+  Write-Host "[4/5] Building and starting TGG Deploy..."
   if ($Domains) {
     Write-Host "Public HTTPS edge enabled for $Domains. Confirm DNS and ports 80/443 first."
     docker compose --env-file $EnvFile -f $Compose --profile public-edge up -d --build
@@ -73,7 +76,7 @@ try {
     docker compose --env-file $EnvFile -f $Compose up -d --build tgg-deploy
   }
   if ($LASTEXITCODE -ne 0) { throw "TGG Deploy container startup failed" }
-  Write-Host "[4/4] Waiting for the local health endpoint..."
+  Write-Host "[5/5] Waiting for the local health endpoint..."
   $Healthy = $false
   for ($Attempt = 0; $Attempt -lt 30; $Attempt++) {
     try { $Health = Invoke-RestMethod -Uri "http://127.0.0.1:8788/v1/health" -TimeoutSec 3; if ($Health.ok) { $Healthy = $true; break } } catch {}

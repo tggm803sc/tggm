@@ -10,7 +10,7 @@ Linux/macOS: `bash deployment/start-tgg-deploy.sh`
 
 Windows PowerShell: `.\deployment\start-tgg-deploy.ps1`
 
-The bootstrap scripts prepare persistent storage, generate a strong token locally, build TGG OS through the allowlisted project runner, validate Compose, start the TGG Native Deploy container and wait for its health endpoint.
+The bootstrap scripts prepare persistent storage, generate a strong token locally, build TGG OS and test/build/publish the browser-based TGG World Act I through the allowlisted project runner, validate Compose, start TGG Native Deploy and wait for its health endpoint.
 
 ## Private/local mode
 
