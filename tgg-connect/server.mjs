@@ -4,7 +4,7 @@ import {createReadStream} from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import {pipeline} from 'node:stream/promises';
-import {initCoreStore,listAdapters,registerAdapter,createTask,getTask,listTasks,approveTask,claimTask,transitionTask} from './core-store.mjs';
+import {initCoreStore,listAdapters,registerAdapter,createTask,getTask,listTasks,approveTask,claimTask,heartbeatTask,transitionTask} from './core-store.mjs';
 import {initCredentialStore,createCredential,listCredentials,revokeCredential,authenticateToken,hasScope} from './credential-store.mjs';
 
 const HOST=String(process.env.TGG_CONNECT_HOST||'127.0.0.1');
@@ -169,6 +169,13 @@ async function route(req,res){
       if(principal.kind!=='master'&&input.adapter_id&&input.adapter_id!==principal.adapter_id)throw new Error('adapter_task_scope_forbidden');
       return json(res,200,{ok:true,task:await claimTask(taskId,adapterId)});
     }
+    if(req.method==='POST'&&action==='heartbeat'){
+      const input=await readJson(req);
+      requireScope(principal,'tasks:write',task.project_id);
+      const adapterId=principal.kind==='master'?String(input.adapter_id||task.target_adapter):principal.adapter_id;
+      if(principal.kind!=='master'&&(task.target_adapter!==principal.adapter_id||task.claimed_by!==principal.adapter_id))throw new Error('adapter_task_scope_forbidden');
+      return json(res,200,{ok:true,task:await heartbeatTask(taskId,adapterId,input.claim_id)});
+    }
     if(req.method==='POST'&&action==='approve'){
       requireScope(principal,'tasks:approve',task.project_id);
       const input=await readJson(req);
@@ -274,7 +281,7 @@ const server=http.createServer((req,res)=>{
   route(req,res).catch(error=>{
     if(!res.headersSent){
       const message=String(error.message||error);
-      const status=/not_found/.test(message)?404:/auth/.test(message)?401:/scope_forbidden|adapter_task_scope_forbidden|master_credential_required|approval_required|approval_required_by_policy|task_approval_required/.test(message)?403:/incomplete|conflict|not_uploading|not_complete|integrity|not_registered|awaiting_approval|state_transition|success_evidence_required|built_in_adapter_cannot_be_overridden|task_claim_mismatch|task_not_claimable|task_claim_required|adapter_capability_not_supported/.test(message)?409:/invalid|mismatch|too_large|must_not_contain|request_body|credential_reference|secret_values/.test(message)?400:500;
+      const status=/not_found/.test(message)?404:/auth/.test(message)?401:/scope_forbidden|adapter_task_scope_forbidden|master_credential_required|approval_required|approval_required_by_policy|task_approval_required/.test(message)?403:/incomplete|conflict|not_uploading|not_complete|integrity|not_registered|awaiting_approval|state_transition|success_evidence_required|built_in_adapter_cannot_be_overridden|task_claim_mismatch|task_not_claimable|task_claim_required|task_lease_expired|adapter_capability_not_supported/.test(message)?409:/invalid|mismatch|too_large|must_not_contain|request_body|credential_reference|secret_values/.test(message)?400:500;
       json(res,status,{ok:false,error:message});
     }else res.destroy(error);
   });
