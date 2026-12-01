@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { createSeededRandom } from './random.js';
+import { Rain } from './rain.js';
 import { createCity, HALF } from './city.js';
 import { Car } from './car.js';
 import { Traffic } from './traffic.js';
@@ -89,6 +90,10 @@ scene.add(
 
 const city = createCity();
 scene.add(city.group);
+// Light rain and wet asphalt establish the neon-noir night mood without
+// changing vehicle physics, traffic logic, or mission timing.
+city.setWetness(0.42);
+const rain = new Rain(scene, { count: smallScreen ? 220 : 650, seed: 861309 });
 
 function canOccupy(x, z) {
   if (Math.abs(x) > HALF - 10 || Math.abs(z) > HALF - 10) return false;
@@ -732,6 +737,7 @@ function frame() {
   const dt = paused ? 0 : Math.min(raw, 0.05);
   elapsed += dt;
   adaptQuality(dt);
+  rain.update(dt, car.pos);
 
   const bumped = traffic.update(dt, car.pos, elapsed);
   signals.update(elapsed);  if (bumped && running && elapsed - lastBump > 2.5) {
