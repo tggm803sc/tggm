@@ -284,7 +284,7 @@ function airCargoHall({ density = 1, withPracticals = true } = {}) {
       group.add(flood, flood.target);
     });
   }
-  return { group, dock };
+  return { group };
 }
 
 function freighter({ withPracticals = true } = {}) {

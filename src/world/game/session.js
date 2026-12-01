@@ -3922,7 +3922,10 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     }
 
     if (step === 'cf-load-cargo') {
-      const nearCrate = distance(vanState, { x: -53.5, z: 53 }) < 7.2;
+      // The shed publishes the crate as the `pickup` trigger; the literal is only
+      // a fallback for a scene that has no trigger table.
+      const crate = sceneInfo.triggers?.pickup || { x: -53.5, z: 53, radius: 7.2 };
+      const nearCrate = distance(vanState, crate) < 7.2;
       if (!nearCrate) {
         setPrompt('Park at cargo shed bay 2, beside crate 808');
         holdProgress = 0;
