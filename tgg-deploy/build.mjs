@@ -23,7 +23,12 @@ function runStep(command, cwd, timeoutMs) {
     throw new Error('Build commands must be non-empty argument arrays');
   }
   return new Promise((resolve, reject) => {
-    const [executable, ...args] = command;
+    let [executable, ...args] = command;
+    if (process.platform === 'win32' && executable === 'npm') {
+      if (!process.env.npm_execpath) return reject(new Error('On Windows, run TGG Deploy through npm so npm_execpath is available'));
+      args = [process.env.npm_execpath, ...args];
+      executable = process.execPath;
+    }
     const child = spawn(executable, args, { cwd, env: safeEnvironment(), shell: false, windowsHide: true });
     let stdout = '', stderr = '', settled = false;
     const cap = (current, chunk) => (current + chunk.toString()).slice(-20000);
