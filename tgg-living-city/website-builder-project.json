@@ -1,0 +1,46 @@
+{
+  "schema": "tgg.website-project.v1",
+  "project": {
+    "name": "TGG Living City — Official Site",
+    "slug": "living-city",
+    "accent": "#c7ff00",
+    "background": "#080d13",
+    "sections": [
+      {
+        "id": "hero",
+        "kind": "hero",
+        "title": "YOUR CITY. YOUR STORY.",
+        "body": "Build your name, shape your career, and make your mark in a living entertainment world. Explore the districts, choose your path, and take on your first city missions.",
+        "action": "EXPLORE LIVING CITY"
+      },
+      {
+        "id": "districts",
+        "kind": "feature",
+        "title": "FOUR DISTRICTS. ONE CITY.",
+        "body": "Downtown is the center of the action. The Arts District is where creative careers take shape. The Industrial Quarter keeps the city moving. The Waterfront gives the city room to breathe.",
+        "action": "VIEW THE CITY MAP"
+      },
+      {
+        "id": "careers",
+        "kind": "feature",
+        "title": "MAKE THE INDUSTRY YOURS.",
+        "body": "Choose from seven entertainment-industry paths: recording artist, music producer, DJ, actor or filmmaker, content creator, entertainment entrepreneur, and event promoter.",
+        "action": "CHOOSE YOUR CAREER"
+      },
+      {
+        "id": "missions",
+        "kind": "cta",
+        "title": "YOUR NEXT MOVE STARTS HERE.",
+        "body": "Build your profile, complete your first missions, earn cash and reputation, and start writing your own city story.",
+        "action": "ENTER LIVING CITY"
+      },
+      {
+        "id": "footer",
+        "kind": "footer",
+        "title": "TRU GO GETTA · TGG LIVING CITY",
+        "body": "An original TGG browser experience. Your local player save stays on this device.",
+        "action": ""
+      }
+    ]
+  }
+}
