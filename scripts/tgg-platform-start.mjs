@@ -76,12 +76,14 @@ async function main(){
     sourceToken=(await fs.readFile(tokenFile,'utf8').catch(()=>'' )).trim();
     if(!sourceToken){sourceToken=crypto.randomBytes(32).toString('hex');await fs.writeFile(tokenFile,sourceToken,{mode:0o600});}
   }
+  await fs.chmod(tokenFile,0o600).catch(()=>{});
   const connectTokenFile=path.join(DATA,'connect-token');
   let connectToken=process.env.TGG_CONNECT_TOKEN;
   if(!connectToken){
     connectToken=(await fs.readFile(connectTokenFile,'utf8').catch(()=>'' )).trim();
     if(!connectToken){connectToken=crypto.randomBytes(32).toString('hex');await fs.writeFile(connectTokenFile,connectToken,{mode:0o600});}
   }
+  await fs.chmod(connectTokenFile,0o600).catch(()=>{});
   if(connectToken.length<32)throw new Error('TGG_CONNECT_TOKEN must contain at least 32 characters');
   const base={...envBase,TGG_SOURCE_GIT_TOKEN:sourceToken,TGG_CONNECT_TOKEN:connectToken};
   for(const service of services){
