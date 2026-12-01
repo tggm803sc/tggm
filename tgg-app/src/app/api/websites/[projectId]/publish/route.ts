@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
@@ -37,8 +37,9 @@ export async function POST(request: NextRequest, context: Context) {
     await mkdir(stagingRoot, { recursive: true });
     const staging = await mkdtemp(path.join(stagingRoot, project.id + "-r" + project.revision + "-"));
     try {
+      await chmod(staging, 0o755);
       const html = Buffer.from(renderWebsiteHtml(parsed.value), "utf8");
-      await writeFile(path.join(staging, "index.html"), html, { flag: "wx", mode: 0o640 });
+      await writeFile(path.join(staging, "index.html"), html, { flag: "wx", mode: 0o644 });
       const digest = createHash("sha256")
         .update("index.html").update("\0")
         .update(String(html.length)).update("\0")
