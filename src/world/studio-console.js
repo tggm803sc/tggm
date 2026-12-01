@@ -167,6 +167,24 @@ export function importLine({ name, durationSeconds, sampleRate, channels } = {})
   return `${name || 'Import'} · ${formatClock(durationSeconds)} · ${Math.round((Number(sampleRate) || 0) / 100) / 10} kHz · ${channels === 1 ? 'mono' : 'stereo'}`;
 }
 
+/**
+ * One line per stage of the record path, and the verdict the console shows.
+ * Pure so the self-test's own reporting can be tested without a browser.
+ */
+export function selfTestSummary(lines = []) {
+  const passed = lines.filter((line) => line.ok).length;
+  const total = lines.length;
+  const failed = lines.filter((line) => !line.ok);
+  return {
+    ok: total > 0 && failed.length === 0,
+    passed,
+    total,
+    text: failed.length
+      ? `Self-test failed at ${failed.map((line) => line.label).join(', ')}`
+      : `Self-test passed · ${passed}/${total} stages · synthetic mic, real MediaRecorder`,
+  };
+}
+
 /** The session record a bounce saves: no payout, so it cannot be farmed. */
 export function studioSessionRecord({ title, bpm = 92, peaks = [], chain = {}, recorded = false, durationSeconds = 0, at = Date.now() } = {}) {
   const preset = presetById(chain?.presetId);

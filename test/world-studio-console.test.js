@@ -14,6 +14,7 @@ import {
   peakSignature,
   presetById,
   sessionNotes,
+  selfTestSummary,
   sessionTitle,
   studioSessionRecord,
 } from '../src/world/studio-console.js';
@@ -135,4 +136,13 @@ test('every preset does what its name promises through the real chain', () => {
   }
   assert.ok(clampChain(presetById('glue')).comp < clampChain(presetById('air')).comp, 'Glue squeezes harder than Air');
   assert.equal(clampChain(presetById('dry')).comp, 0, 'Dry does not move the threshold');
+});
+
+test('the self-test verdict only passes when every stage did', () => {
+  const all = [{ ok: true, label: 'capture' }, { ok: true, label: 'decode' }];
+  assert.deepEqual(selfTestSummary(all), { ok: true, passed: 2, total: 2, text: 'Self-test passed · 2/2 stages · synthetic mic, real MediaRecorder' });
+  const partial = [{ ok: true, label: 'capture' }, { ok: false, label: 'decode' }];
+  assert.equal(selfTestSummary(partial).ok, false);
+  assert.equal(selfTestSummary(partial).text, 'Self-test failed at decode');
+  assert.equal(selfTestSummary([]).ok, false, 'an empty run is not a pass');
 });

@@ -23,6 +23,7 @@ import {
   formatClock,
   importLine,
   presetById,
+  selfTestSummary,
   studioSessionRecord,
 } from '../studio-console.js';
 
@@ -104,7 +105,7 @@ function drawLane(canvas, peaks, { played = 0, color = '#d9c7a2' } = {}) {
   ctx.stroke();
 }
 
-export function mountStudioConsole({ root, initial = {}, onSave = null } = {}) {
+export function mountStudioConsole({ root, initial = {}, onSave = null, capture = null, selfTest = false } = {}) {
   return new Promise((resolve) => {
     const overlay = h('div', {
       class: 'w-overlay w-console',
@@ -161,6 +162,13 @@ export function mountStudioConsole({ root, initial = {}, onSave = null } = {}) {
     const meterFill = h('span', { class: 'w-console-meter-fill' });
     const meter = h('div', { class: 'w-console-meter', 'aria-hidden': 'true' }, meterFill);
     const bounceBtn = h('button', { class: 'w-btn', type: 'button', text: 'Bounce mix', onclick: () => bounce() });
+    const selfTestBtn = h('button', {
+      class: 'w-btn',
+      type: 'button',
+      text: 'Self-test recording',
+      title: 'Runs the record path with a synthetic device instead of the microphone',
+      onclick: () => runSelfTest(),
+    });
 
     // ------------------------------------------------------------- rack ----
     const presetRow = h('div', { class: 'w-console-presets', role: 'group', 'aria-label': 'Vocal chain preset' });
@@ -180,6 +188,13 @@ export function mountStudioConsole({ root, initial = {}, onSave = null } = {}) {
       meterRaf: 0,
       saving: false,
       bounced: null,
+      // The record path's dependencies, injectable so a self-test can run it
+      // without a microphone and an acceptance run can drive it headlessly.
+      capture: typeof capture === 'function' ? capture : null,
+      autoStopMs: 0,
+      recordResolve: null,
+      codec: null,
+      lastSelfTest: null,
     };
 
     // ------------------------------------------------------------ audio ----
@@ -190,6 +205,7 @@ export function mountStudioConsole({ root, initial = {}, onSave = null } = {}) {
     let micStream = null;
     let recorder = null;
     let micAnalyser = null;
+    let recordDone = null;
 
     function ensureAudio() {
       const Context = audioContextClass();
@@ -402,22 +418,65 @@ export function mountStudioConsole({ root, initial = {}, onSave = null } = {}) {
     }
 
     // ---------------------------------------------------------- recording --
+    /**
+     * A fake device: the console's own oscillator through a
+     * MediaStreamDestination. It is a real MediaStream, so MediaRecorder,
+     * the blob, the decode and the lane are the same code a microphone uses —
+     * only the source differs.
+     */
+    function syntheticMicStream(context) {
+      const destination = context.createMediaStreamDestination();
+      const carrier = context.createOscillator();
+      carrier.type = 'sawtooth';
+      carrier.frequency.value = 174.6;
+      const tremolo = context.createOscillator();
+      tremolo.frequency.value = 4.5;
+      const depth = context.createGain();
+      depth.gain.value = 0.05;
+      const envelope = context.createGain();
+      envelope.gain.value = 0.09;
+      tremolo.connect(depth);
+      depth.connect(envelope.gain);
+      carrier.connect(envelope);
+      envelope.connect(destination);
+      carrier.start();
+      tremolo.start();
+      return destination.stream;
+    }
+
+    /** The injected capture, or the machine's microphone; null means neither. */
+    async function acquireMic() {
+      if (state.capture) return state.capture(ctx);
+      const media = typeof navigator !== 'undefined' ? navigator.mediaDevices : null;
+      if (!media?.getUserMedia) return null;
+      return media.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: false } });
+    }
+
     async function toggleRecord() {
       if (state.recording) {
         stopRecording();
         return;
       }
+      await startRecording();
+    }
+
+    async function startRecording() {
+      if (state.recording || !ensureAudio()) return false;
       const media = typeof navigator !== 'undefined' ? navigator.mediaDevices : null;
-      if (!media?.getUserMedia) {
+      if (!state.capture && !media?.getUserMedia) {
         status.textContent = 'No microphone API here — open the console in a current browser to record.';
-        return;
+        return false;
       }
-      if (!ensureAudio()) return;
       try {
-        micStream = await media.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: false } });
+        micStream = await acquireMic();
       } catch {
-        status.textContent = 'Microphone permission was declined, so the take cannot start.';
-        return;
+        micStream = null;
+      }
+      if (!micStream) {
+        status.textContent = state.capture
+          ? 'The injected capture device produced no stream.'
+          : 'Microphone permission was declined, so the take cannot start.';
+        return false;
       }
       const source = ctx.createMediaStreamSource(micStream);
       micAnalyser = ctx.createAnalyser();
@@ -434,8 +493,18 @@ export function mountStudioConsole({ root, initial = {}, onSave = null } = {}) {
       if (!recorder) {
         status.textContent = 'This browser cannot encode a recording (MediaRecorder missing).';
         releaseMic();
-        return;
+        return false;
       }
+      recordDone = new Promise((resolve) => {
+        state.recordResolve = resolve;
+      });
+      const codecReady = new Promise((resolve) => {
+        // The negotiated codec is only readable once the recorder is running.
+        recorder.addEventListener('start', () => {
+          state.codec = recorder.mimeType || null;
+          resolve();
+        }, { once: true });
+      });
       recorder.addEventListener('dataavailable', (event) => {
         if (event.data?.size) chunks.push(event.data);
       });
@@ -444,6 +513,7 @@ export function mountStudioConsole({ root, initial = {}, onSave = null } = {}) {
         const blob = new Blob(chunks, { type: chunks[0]?.type || 'audio/webm' });
         if (!blob.size) {
           status.textContent = 'The take came back empty — check the microphone and try again.';
+          state.recordResolve?.();
           return;
         }
         status.textContent = 'Finishing the take…';
@@ -455,21 +525,32 @@ export function mountStudioConsole({ root, initial = {}, onSave = null } = {}) {
             for (let index = 0; index < data.length; index += 1) mono[index] += data[index] / buffer.numberOfChannels;
           }
           state.vocal = { buffer, blob, peaks: decodePeaks(mono, LANE_BUCKETS), name: 'Vocal take' };
-          vocalLine.textContent = `Vocal take · ${formatClock(buffer.duration)} · ${state.chain.presetId} chain`;
+          vocalLine.textContent = `Vocal take · ${formatClock(buffer.duration)} · ${state.presetId} chain`;
           paintAll(0);
           status.textContent = 'Take recorded. It plays through the rack — try the presets.';
           saveBtn.disabled = false;
         } catch {
           status.textContent = 'The take recorded but could not be decoded back into the session.';
+        } finally {
+          state.recordResolve?.();
+          state.recordResolve = null;
         }
       });
       recorder.start();
+      // Wait a beat for the recorder to settle so the take reports the codec it
+      // actually negotiated, not the browser's default guess.
+      await Promise.race([codecReady, new Promise((resolve) => setTimeout(resolve, 600))]);
       state.recording = true;
       recordBtn.textContent = '■ Stop recording';
       recordBtn.classList.add('recording');
-      status.textContent = 'Recording. The meter shows the room, not the mix.';
+      status.textContent = state.capture ? 'Recording from the injected device.' : 'Recording. The meter shows the room, not the mix.';
       meterLoop();
-      if (!state.playing) playTransport();
+      // Cutting a first take with no beat loaded has nothing to play along to;
+      // starting the transport would only replace the recording status with
+      // "nothing to play".
+      if (!state.playing && (state.beat || state.vocal)) playTransport();
+      if (state.autoStopMs) setTimeout(() => stopRecording(), state.autoStopMs);
+      return true;
     }
 
     function releaseMic() {
@@ -508,7 +589,7 @@ export function mountStudioConsole({ root, initial = {}, onSave = null } = {}) {
     }
 
     // ------------------------------------------------------------- bounce --
-    async function bounce() {
+    async function bounce({ quiet = false } = {}) {
       if (!state.beat && !state.vocal) {
         status.textContent = 'There is nothing to bounce yet.';
         return;
@@ -586,14 +667,67 @@ export function mountStudioConsole({ root, initial = {}, onSave = null } = {}) {
         const blob = new Blob([wav], { type: 'audio/wav' });
         const name = `${(titleInput.value || 'studio-808-session').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'session'}.wav`;
         const url = URL.createObjectURL(blob);
-        state.bounced = { url, name, bytes: blob.size, durationSeconds: rendered.duration, peaks: decodePeaks(left, 64) };
+        state.bounced = { url, name, bytes: blob.size, durationSeconds: rendered.duration, peaks: decodePeaks(left, 64), channels: rendered.numberOfChannels };
         const link = h('a', { class: 'w-console-download', href: url, download: name, text: `Download ${name}` });
         downloadHost.innerHTML = '';
         downloadHost.appendChild(link);
-        status.textContent = `Bounced ${formatClock(rendered.duration)} · ${(blob.size / 1048576).toFixed(1)} MB WAV. Download it, or save the session.`;
+        if (!quiet) status.textContent = `Bounced ${formatClock(rendered.duration)} · ${(blob.size / 1048576).toFixed(1)} MB WAV. Download it, or save the session.`;
+        return state.bounced;
       } catch {
         status.textContent = 'The bounce failed. Try a shorter beat or reload the console.';
+        return null;
       }
+    }
+
+    // ------------------------------------------------------------ self-test --
+    /**
+     * Exercise the whole record path with a synthetic device: capture stream,
+     * MediaRecorder, the encoded blob, decodeAudioData, the vocal lane, the
+     * transport through the live chain and an offline bounce that includes the
+     * take. What it cannot test is the machine's own microphone permission,
+     * device and codec — that needs real hardware.
+     */
+    async function runSelfTest() {
+      const lines = [];
+      const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+      const check = (ok, label, detail = '') => {
+        lines.push({ ok: !!ok, label, detail });
+        return !!ok;
+      };
+      const wasCapture = state.capture;
+      const wasAuto = state.autoStopMs;
+      state.capture = (context) => syntheticMicStream(context);
+      state.autoStopMs = 1500;
+      try {
+        check(!!ensureAudio(), 'audio graph', ctx ? `${ctx.sampleRate} Hz` : 'Web Audio unavailable');
+        const started = await startRecording();
+        check(started && state.recording, 'capture stream → MediaRecorder', state.codec || recorder?.mimeType || 'browser default codec');
+        if (recordDone) await Promise.race([recordDone, wait(15000)]);
+        const took = !!state.vocal;
+        check(took, 'chunks → decodeAudioData', took ? `${state.vocal.buffer.duration.toFixed(2)}s take` : 'no take decoded');
+        const loud = state.vocal ? state.vocal.peaks.filter((peak) => peak > 0.01).length : 0;
+        check(loud > 0, 'take → vocal lane', `${loud} loud buckets of ${state.vocal?.peaks.length || 0}`);
+        if (took) {
+          applyChain();
+          playTransport();
+          await wait(900);
+          const advanced = state.playing && state.offset > 0;
+          stopTransport();
+          check(advanced, 'lane → transport through the chain', `${formatClock(advanced ? 0.9 : 0)} played`);
+          const bounced = await bounce({ quiet: true });
+          check(!!bounced && bounced.bytes > 1000, 'chain → offline WAV bounce', bounced ? `${(bounced.bytes / 1024).toFixed(0)} kB · ${bounced.channels} ch` : 'no bounce');
+        }
+      } finally {
+        if (state.recording) stopRecording();
+        state.capture = wasCapture;
+        state.autoStopMs = wasAuto;
+      }
+      const summary = selfTestSummary(lines);
+      overlay.dataset.selftest = summary.ok ? 'pass' : 'fail';
+      overlay.dataset.selftestReport = JSON.stringify(lines);
+      status.textContent = summary.text;
+      state.lastSelfTest = { ...summary, lines };
+      return state.lastSelfTest;
     }
 
     // --------------------------------------------------------------- save --
@@ -724,7 +858,7 @@ export function mountStudioConsole({ root, initial = {}, onSave = null } = {}) {
             sliderRow,
           ),
         ),
-        h('div', { class: 'w-console-foot' }, status, downloadHost, h('span', { class: 'w-console-spacer' }), bounceBtn, saveBtn),
+        h('div', { class: 'w-console-foot' }, status, downloadHost, h('span', { class: 'w-console-spacer' }), selfTestBtn, bounceBtn, saveBtn),
         h('p', {
           class: 'w-console-hint',
           text: 'Your files stay in this tab. Import a beat, record a take, shape it, bounce a WAV — nothing is uploaded.',
@@ -748,6 +882,7 @@ export function mountStudioConsole({ root, initial = {}, onSave = null } = {}) {
 
     function teardown() {
       window.removeEventListener('keydown', onKey, true);
+      if (typeof window !== 'undefined' && window.__STUDIO_CONSOLE__ === consoleHandle) delete window.__STUDIO_CONSOLE__;
       stopTransport();
       if (state.recording) stopRecording();
       releaseMic();
@@ -766,5 +901,19 @@ export function mountStudioConsole({ root, initial = {}, onSave = null } = {}) {
     paintAll(0);
     root.appendChild(overlay);
     status.textContent = 'Import a beat or a song to start. WAV, MP3, M4A, OGG and FLAC all decode.';
+    // Handles for an acceptance run: the self-test can be driven and read from
+    // the page without clicking, and the console removes them on close.
+    const consoleHandle = {
+      runSelfTest,
+      get report() {
+        return state.lastSelfTest;
+      },
+      get state() {
+        return state;
+      },
+    };
+    overlay.__selfTest = runSelfTest;
+    if (typeof window !== 'undefined') window.__STUDIO_CONSOLE__ = consoleHandle;
+    if (selfTest) setTimeout(() => runSelfTest(), 350);
   });
 }

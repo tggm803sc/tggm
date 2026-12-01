@@ -1133,6 +1133,12 @@ function startGame(missionId, options = {}) {
     // a late chapter can be played without a finished Act 4; everything else
     // (scene, beats, decisions, rewards, save) is the normal path.
     ...(location.hash === '#debug' ? {
+      // Opens the studio console with the synthetic-device self-test queued,
+      // so the record path can be proven where no microphone exists.
+      debugStudioConsole: (options = {}) => {
+        RUNTIME.session?.openStudioConsole(options);
+        return true;
+      },
       debugStartMission: (id) => {
         // In a live game this is the same path the phone uses to switch
         // missions; startGame() is the menu entry point and rebuilds the whole
