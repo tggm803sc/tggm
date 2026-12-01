@@ -74,7 +74,10 @@ async function createTaskUnlocked(input){
   const inspect=(value)=>{if(Array.isArray(value)){for(const item of value)inspect(item);return;}if(value&&typeof value==='object'){for(const [key,item] of Object.entries(value)){if(/^(authorization|access[_-]?token|refresh[_-]?token|api[_-]?key|password|private[_-]?key)$/i.test(key))throw new Error('secret_values_must_use_credential_refs');inspect(item);}}};
   inspect(input.inputs);
   if(!UUID.test(input.task_id)||!ID.test(input.target_adapter))throw new Error('invalid_task_identifier');
-  if(! (await listAdapters()).some(item=>item.adapter_id===input.target_adapter))throw new Error('target_adapter_not_registered');
+  const adapters=await listAdapters();
+  const targetAdapter=adapters.find(item=>item.adapter_id===input.target_adapter);
+  if(!targetAdapter)throw new Error('target_adapter_not_registered');
+  if(!targetAdapter.capabilities.includes(input.operation))throw new Error('adapter_capability_not_supported');
   const index=await read(INDEX,{});
   const indexKey=input.project_id+':'+input.idempotency_key;
   if(index[indexKey])return await getTask(index[indexKey]);
