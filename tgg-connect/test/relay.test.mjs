@@ -1,0 +1,59 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import net from 'node:net';
+import {spawn} from 'node:child_process';
+import {fileURLToPath} from 'node:url';
+import {uploadFile,downloadTransfer,getTransfer} from '../client.mjs';
+
+const ROOT=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
+async function freePort(){
+  const server=net.createServer();
+  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+  const port=server.address().port;
+  await new Promise(resolve=>server.close(resolve));
+  return port;
+}
+async function waitFor(url,child){
+  for(let attempt=0;attempt<80;attempt++){
+    if(child.exitCode!==null)throw new Error('relay_exited_before_ready');
+    try{const response=await fetch(url+'/health');if(response.ok)return;}catch{}
+    await new Promise(resolve=>setTimeout(resolve,100));
+  }
+  throw new Error('relay_start_timeout');
+}
+
+test('TGG CONNECT relay uploads, resumes, verifies and downloads a multi-chunk artifact',async()=>{
+  const temp=await fs.mkdtemp(path.join(os.tmpdir(),'tgg-connect-test-'));
+  const port=await freePort();
+  const token='tgg-connect-test-token-'.padEnd(48,'x');
+  const baseUrl='http://127.0.0.1:'+port;
+  const child=spawn(process.execPath,[path.join(ROOT,'server.mjs')],{
+    env:{...process.env,TGG_CONNECT_HOST:'127.0.0.1',TGG_CONNECT_PORT:String(port),TGG_CONNECT_TOKEN:token,TGG_CONNECT_DATA:path.join(temp,'relay-data')},
+    stdio:['ignore','pipe','pipe']
+  });
+  let stderr='';child.stderr.on('data',chunk=>stderr+=chunk);
+  try{
+    await waitFor(baseUrl,child).catch(error=>{throw new Error(error.message+' '+stderr);});
+    const source=path.join(temp,'source.bundle');
+    const destination=path.join(temp,'received.bundle');
+    const bytes=Buffer.alloc(4*1024*1024+333,0x5a);
+    await fs.writeFile(source,bytes);
+    const transfer=await uploadFile({baseUrl,token,filePath:source,source:'test-sender',destination:'test-receiver'});
+    assert.equal(transfer.status,'complete');
+    assert.equal(transfer.size,bytes.length);
+    const status=await getTransfer({baseUrl,token,id:transfer.id});
+    assert.equal(status.status,'complete');
+    const downloaded=await downloadTransfer({baseUrl,token,id:transfer.id,destinationPath:destination,expectedSha256:transfer.sha256});
+    assert.equal(downloaded.bytes,bytes.length);
+    assert.deepEqual(await fs.readFile(destination),bytes);
+    const denied=await fetch(baseUrl+'/v1/adapters');
+    assert.equal(denied.status,401);
+  }finally{
+    child.kill('SIGTERM');
+    await new Promise(resolve=>child.once('exit',resolve).unref?.()).catch(()=>{});
+    await fs.rm(temp,{recursive:true,force:true});
+  }
+});
