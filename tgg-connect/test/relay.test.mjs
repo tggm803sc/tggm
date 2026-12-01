@@ -130,18 +130,19 @@ test('TGG CONNECT relay resumes, verifies and downloads a multi-chunk artifact a
       method:'POST',headers:{authorization:'Bearer '+token,'content-type':'application/json'},body:JSON.stringify({adapter_id:'tgg-relay'})
     });
     assert.equal(claimed.status,200);
-    assert.equal((await claimed.json()).task.claimed_by,'tgg-relay');
+    const claimedTask=(await claimed.json()).task;
+    assert.equal(claimedTask.claimed_by,'tgg-relay');
     const duplicateClaim=await fetch(baseUrl+'/v1/tasks/'+taskId+'/claim',{
       method:'POST',headers:{authorization:'Bearer '+token,'content-type':'application/json'},body:JSON.stringify({adapter_id:'tgg-relay'})
     });
     assert.equal(duplicateClaim.status,409);
     const noEvidence=await fetch(baseUrl+'/v1/tasks/'+taskId+'/status',{
-      method:'POST',headers:{authorization:'Bearer '+token,'content-type':'application/json'},body:JSON.stringify({status:'succeeded'})
+      method:'POST',headers:{authorization:'Bearer '+token,'content-type':'application/json'},body:JSON.stringify({status:'succeeded',claim_id:claimedTask.claim_id})
     });
     assert.equal(noEvidence.status,409);
     const succeeded=await fetch(baseUrl+'/v1/tasks/'+taskId+'/status',{
       method:'POST',headers:{authorization:'Bearer '+token,'content-type':'application/json'},
-      body:JSON.stringify({status:'succeeded',outputs:{verified:true},evidence:[{sha256:transfer.sha256}]})
+      body:JSON.stringify({status:'succeeded',claim_id:claimedTask.claim_id,outputs:{verified:true},evidence:[{sha256:transfer.sha256}]})
     });
     assert.equal(succeeded.status,200);
     assert.equal((await succeeded.json()).task.status,'succeeded');
