@@ -14,6 +14,7 @@ const TRANSITIONS={
   cancelled:new Set()
 };
 let ROOT,ADAPTERS,TASKS,INDEX,AUDIT;
+let createQueue=Promise.resolve();
 const builtins=[
   {schema:'tgg.connect.adapter.v1',adapter_id:'tgg-relay',display_name:'TGG Artifact Relay',version:'1.0.0',runtime:'node',capabilities:['artifact.upload','artifact.download','artifact.verify'],auth_modes:['tgg-connect-token'],scopes:['artifact:*'],limits:{max_artifact_bytes:4294967296},status:'active',built_in:true},
   {schema:'tgg.connect.adapter.v1',adapter_id:'tgg-source',display_name:'TGG Source',version:'1.0.0',runtime:'http',capabilities:['git.clone','git.fetch','git.push','git.bundle'],auth_modes:['tgg-source-token'],scopes:['repository:*'],limits:{},status:'external',built_in:true},
@@ -49,10 +50,25 @@ export async function registerAdapter(input){
   return manifest;
 }
 export async function createTask(input){
+  const previous=createQueue;let release;
+  createQueue=new Promise(resolve=>{release=resolve;});
+  await previous;
+  try{return await createTaskUnlocked(input);}
+  finally{release();}
+}
+async function createTaskUnlocked(input){
   if(!input||input.schema!=='tgg.connect.task.v1'||!UUID.test(String(input.task_id||'')))throw new Error('invalid_task_envelope');
   for(const key of ['created_at','requested_by','project_id','operation','target_adapter','idempotency_key'])if(typeof input[key]!=='string'||!input[key].trim())throw new Error('task_'+key+'_required');
+  if(!ID.test(input.project_id)||!ID.test(input.target_adapter)||!/^[a-z][a-z0-9._-]{1,99}$/.test(input.operation))throw new Error('invalid_task_scope_or_operation');
+  if(input.idempotency_key.length>200||input.requested_by.length>160||!Number.isFinite(Date.parse(input.created_at)))throw new Error('invalid_task_metadata');
   if(!input.inputs||typeof input.inputs!=='object'||Array.isArray(input.inputs))throw new Error('task_inputs_must_be_object');
-  if(!input.approval||typeof input.approval.required!=='boolean'||typeof input.approval.policy!=='string')throw new Error('task_approval_policy_required');
+  if(!input.approval||typeof input.approval.required!=='boolean'||typeof input.approval.policy!=='string'||!input.approval.policy.trim())throw new Error('task_approval_policy_required');
+  const sensitive=/(push|merge|deploy|publish|delete|permission|credential|release|restore|import|export)/i.test(input.operation);
+  if(sensitive&&!input.approval.required)throw new Error('approval_required_by_policy');
+  const credentialRefs=Array.isArray(input.credential_refs)?input.credential_refs:[];
+  if(credentialRefs.some(ref=>typeof ref!=='string'||! /^(secret|oauth):\/\/[A-Za-z0-9._/-]{1,220}$/.test(ref)))throw new Error('invalid_credential_reference');
+  const inspect=(value)=>{if(Array.isArray(value)){for(const item of value)inspect(item);return;}if(value&&typeof value==='object'){for(const [key,item] of Object.entries(value)){if(/^(authorization|access[_-]?token|refresh[_-]?token|api[_-]?key|password|private[_-]?key)$/i.test(key))throw new Error('secret_values_must_use_credential_refs');inspect(item);}}};
+  inspect(input.inputs);
   if(!UUID.test(input.task_id)||!ID.test(input.target_adapter))throw new Error('invalid_task_identifier');
   if(! (await listAdapters()).some(item=>item.adapter_id===input.target_adapter))throw new Error('target_adapter_not_registered');
   const index=await read(INDEX,{});
@@ -60,7 +76,7 @@ export async function createTask(input){
   if(index[indexKey])return await getTask(index[indexKey]);
   const task={
     ...input,
-    credential_refs:Array.isArray(input.credential_refs)?input.credential_refs:[],
+    credential_refs:credentialRefs,
     status:input.approval.required?'blocked':'queued',
     approval:{...input.approval,approved:false,approved_by:null,approved_at:null},
     created_at:input.created_at||new Date().toISOString(),
@@ -102,6 +118,7 @@ export async function transitionTask(id,input){
   const next=String(input.status||'');
   if(!TASK_STATES.has(next)||!TRANSITIONS[task.status]?.has(next))throw new Error('invalid_task_state_transition');
   if(task.approval.required&&!task.approval.approved&&next==='running')throw new Error('task_approval_required');
+  if(next==='succeeded'&&(!Array.isArray(input.evidence)||input.evidence.length===0))throw new Error('success_evidence_required');
   task.status=next;task.updated_at=new Date().toISOString();
   if(input.outputs&&typeof input.outputs==='object')task.outputs=input.outputs;
   if(Array.isArray(input.evidence))task.evidence=input.evidence;
