@@ -108,6 +108,17 @@ import { characterById, CHARACTERS } from '../data/cast.js';
 import { INTERIOR_POINTS, day4Beat, day4Choice, day4Completion, day4Mission, isDay4Mission } from '../day4-missions.js';
 import { FREIGHT_MISSION_ID, freightCompletion } from '../cargo-freight.js';
 import { MAYA_INTRO_MISSION_ID, MAYA_TAKE_MISSION_ID, mayaCompletion, mayaInvitation } from '../maya-story.js';
+import {
+  CHAPTER_EIGHT_ARTIST_MISSION,
+  CHAPTER_EIGHT_PRODUCER_MISSION,
+  artistBillScript,
+  artistPosterScript,
+  chapterEightCompletion,
+  isChapterEightMission,
+  producerBriefScript,
+  producerCreditScript,
+  producerVerdictScript,
+} from '../chapter-eight.js';
 import { roadSurface, weatherAt, weatherNotice, weatherSummary } from '../weather.js';
 import { displayLabel, engineProfileFor, normalizeDisplayProfile } from '../display.js';
 import { payVenueActivity, planVenueActivity } from '../venue-activity-run.js';
@@ -720,6 +731,20 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   }
 
   /**
+   * A story mission that stages this room books it too.
+   *
+   * The Neon Room closes at five; a midnight set told at nine in the morning
+   * would have no host, no bills and nobody to answer to. The room's own host
+   * stays on the floor for the mission rather than the mission's giver moving
+   * in, so the person the player talks to is the person the room already has.
+   */
+  function stagedMission(venue = sceneInfo?.venue) {
+    if (!venue) return null;
+    const def = missionById(currentMissionId);
+    return def?.implementation?.venue === venue.id ? def : null;
+  }
+
+  /**
    * The person hosting the room right now. A booked mission supplies its own
    * host, so the NPC at the host point and the dialogue share a name.
    */
@@ -749,7 +774,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     const venue = sceneInfo?.venue;
     if (!venue) return;
     const host = roomHost(venue);
-    const open = isVenueOpen(venue, cityHour) || Boolean(bookedMission(venue));
+    const open = isVenueOpen(venue, cityHour) || Boolean(bookedMission(venue)) || Boolean(stagedMission(venue));
     const current = npcs.find((npc) => npc.data.id === host.id);
     if (!open && current) {
       engine.scene.remove(current.mesh);
@@ -2383,6 +2408,13 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       if (interactPressed) leaveVenue();
       return;
     }
+    // Chapter 8's artist path runs the Neon Room's stage ring and Nia's bill.
+    // The room's own activity ring pays a venue fee; this is the mission, so it
+    // takes the frame first and leaves the ring free afterwards.
+    if (isChapterEightMission(currentMissionId) && run?.status === 'active') {
+      runChapterEightVenueObjectives(venue);
+      return;
+    }
     if (distance(player, venue.activity) <= venue.activity.radius) {
       // An unnamed second single is finished but not closed: the console is
       // where the name belongs, and it asks every time the player comes back.
@@ -2901,7 +2933,13 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     }
     if (currentMissionId === 'm1-03-play-it-for-the-city') return 'Midtown';
     if (currentMissionId === FREIGHT_MISSION_ID) return 'Meridian Air Cargo';
-    if (currentMissionId === MAYA_INTRO_MISSION_ID || currentMissionId === MAYA_TAKE_MISSION_ID) return 'Studio 808';
+    if (currentMissionId === CHAPTER_EIGHT_ARTIST_MISSION) return 'The Neon Room';
+    if (
+      currentMissionId === MAYA_INTRO_MISSION_ID ||
+      currentMissionId === MAYA_TAKE_MISSION_ID ||
+      currentMissionId === CHAPTER_EIGHT_PRODUCER_MISSION
+    )
+      return 'Studio 808';
     if (currentMissionId === 'm1-02-the-room') return 'Studio Row';
     return 'The Runway';
   }
@@ -3279,11 +3317,26 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         onSecondary: intro ? () => callbacks.onExit?.() : () => start(currentMissionId),
       };
     }
+    if (isChapterEightMission(currentMissionId)) {
+      const finished = chapterEightCompletion(currentMissionId, save);
+      variants[currentMissionId] = {
+        subtitle: finished.subtitle,
+        rows: finished.rows,
+        primaryLabel: 'Back to the main menu',
+        onPrimary: () => callbacks.onExit?.(),
+        secondaryLabel: 'Replay the chapter',
+        onSecondary: () => start(currentMissionId),
+      };
+    }
     const variant = variants[currentMissionId] || {
       rows: [],
       primaryLabel: 'Continue',
       onPrimary: () => callbacks.onExit?.(),
     };
+    // The phone is the chapter's other surface: a finished mission writes its
+    // thread before the card is read, so closing the card and opening Messages
+    // shows the same beat.
+    syncPhone();
     hud.showComplete({
       title: mission?.title || 'Mission complete',
       subtitle: variant.subtitle,
@@ -4521,6 +4574,11 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     const stepId = currentStep(run)?.objectiveId;
     const step = STUDIO_STEP_ALIASES[stepId] || stepId;
     if (!step) return;
+    // Chapter 8's producer path cuts somebody else's side on this console.
+    if (isChapterEightMission(currentMissionId)) {
+      runChapterEightStudioObjectives();
+      return;
+    }
     if (step === 'enter-studio') {
       if (player.z > sceneInfo.spawn.z + 2.2) {
         dispatch({ type: 'enter-studio' });
@@ -4580,6 +4638,116 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         : 'Open the console and program the eight-bar loop.',
       7,
     );
+  }
+
+  // -------------------------------------------- chapter 8 — name on it ---
+
+  let chapterEightTalkBusy = false;
+  let chapterEightBriefed = false;
+
+  /**
+   * One Chapter 8 conversation. The bill and Otis's verdict are lines; the
+   * poster and the producer line are decisions, and a decision the player
+   * closes without answering leaves the beat open rather than guessing.
+   */
+  async function runChapterEightTalk(step) {
+    if (chapterEightTalkBusy || hud.dialogueOpen || !run) return;
+    const script =
+      step === 'm8-read-the-bill'
+        ? artistBillScript()
+        : step === 'm8-answer-the-room'
+          ? artistPosterScript()
+          : step === 'm8-otis-listens'
+            ? producerVerdictScript()
+            : producerCreditScript();
+    chapterEightTalkBusy = true;
+    const activeRun = run;
+    const activeScene = currentSceneId;
+    try {
+      const choice = await hud.playDialogue({ lines: script.lines, branch: script.branch, speakerFor: speakerName });
+      if (!stillLive(activeRun, activeScene)) return;
+      if (script.branch) {
+        if (!choice) return;
+        dispatch({ type: 'choose', choiceId: choice });
+        const updated = callbacks.onChapterEightChoice?.({ missionId: currentMissionId, choiceId: choice });
+        if (updated) {
+          save = updated;
+          hud.setSave(save);
+        }
+      }
+      dispatch({ type: 'dialogue-complete' });
+      syncPhone();
+    } finally {
+      chapterEightTalkBusy = false;
+    }
+  }
+
+  /** The producer's beats: the console, then Maya at the desk. */
+  function runChapterEightStudioObjectives() {
+    const step = currentStep(run)?.objectiveId;
+    if (!step) return;
+    if (step === 'm8-cut-the-side') {
+      const consolePoint = sceneInfo.console;
+      if (distance(player, consolePoint) <= consolePoint.radius) {
+        setPrompt(chapterEightBriefed ? 'Press E to cut the side' : 'Press E to hear the session');
+        if (interactPressed) void startChapterEightSide();
+      } else {
+        setPrompt('The console is where the side gets cut');
+      }
+      return;
+    }
+    const maya = nearestNpc(3.4);
+    if (maya && distance(player, maya.data.position) < 3.4) {
+      setPrompt(step === 'm8-sign-the-line' ? 'Press E to sign the producer line' : 'Press E to hear what Otis said');
+      if (interactPressed) void runChapterEightTalk(step);
+    } else {
+      setPrompt(null);
+    }
+  }
+
+  /** Maya's brief comes before the take, and only once per session. */
+  async function startChapterEightSide() {
+    if (chapterEightTalkBusy || hud.dialogueOpen) return;
+    if (chapterEightBriefed) {
+      openSequencer();
+      return;
+    }
+    chapterEightTalkBusy = true;
+    const activeRun = run;
+    const activeScene = currentSceneId;
+    try {
+      await hud.playDialogue({ lines: producerBriefScript().lines, speakerFor: speakerName });
+      if (!stillLive(activeRun, activeScene)) return;
+      chapterEightBriefed = true;
+      openSequencer();
+    } finally {
+      chapterEightTalkBusy = false;
+    }
+  }
+
+  /** The artist's beats: the stage ring, then Nia and the poster. */
+  function runChapterEightVenueObjectives(venue) {
+    const step = currentStep(run)?.objectiveId;
+    if (!step) return;
+    if (step === 'm8-hold-the-room') {
+      if (distance(player, venue.activity) <= venue.activity.radius) {
+        setPrompt('Press E to play the midnight set');
+        // The set is the mission's beat, not the room's nightly fee: the console
+        // still records the release, and `onSaved` dispatches the objective
+        // instead of settling the venue a second time.
+        if (interactPressed) openSequencer({ live: true, venue, onSaved: () => dispatch({ type: 'set-complete' }) });
+      } else {
+        setPrompt('The stage ring is where the set runs');
+      }
+      return;
+    }
+    const nia = nearestNpc(3.4);
+    if (nia && distance(player, nia.data.position) < 3.4) {
+      setPrompt(step === 'm8-answer-the-room' ? 'Press E to answer for the poster' : 'Press E to hear the bill');
+      if (interactPressed) void runChapterEightTalk(step);
+    } else {
+      setPrompt(null);
+    }
   }
 
   function openSequencer({ live = false, venue = null, onSaved = null } = {}) {
@@ -4742,7 +4910,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     else if (
       currentMissionId === 'm1-02-the-room' ||
       currentMissionId === MAYA_INTRO_MISSION_ID ||
-      currentMissionId === MAYA_TAKE_MISSION_ID
+      currentMissionId === MAYA_TAKE_MISSION_ID ||
+      currentMissionId === CHAPTER_EIGHT_PRODUCER_MISSION
     ) studioObjectives(delta);
     else if (!currentMissionId && currentSceneId === 'scene-district') districtObjectives(delta);
     else if (currentMissionId === 'm1-03-play-it-for-the-city') districtObjectives(delta);

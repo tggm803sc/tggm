@@ -15,6 +15,7 @@ import { LORE } from '../src/world/data/bible.js';
 import { GENERATORS } from '../src/world/generators.js';
 import { buildAutoRoute } from '../src/world/auto-route.js';
 import { missionRows } from '../src/world/phone.js';
+import { recordMayaTerms } from '../src/world/maya-story.js';
 import { applyMissionResult, createCareerSave, loadSave, writeSave } from '../src/world/save.js';
 import { createPlayerProfile, defaultAvatarConfig } from '../src/world/avatar-config.js';
 import {
@@ -98,9 +99,13 @@ test('the mainline opens one mission at a time through the producer career room 
   // the other six are asserted closed below.
   // 4.4 is optional and sits outside the spine: it opens from the festival and
   // never gates 4.5, so the single-chain assertion covers the spine without it.
+  // Chapter 8 is a second pair of alternatives inside one chapter: like the
+  // career rooms, this walk follows the door the save opened and asserts the
+  // other one stays shut.
   const mainline = MISSIONS.filter(
     (mission) =>
       mission.chapterId !== 'ch-a4-04' &&
+      mission.id !== 'm8-01-the-set-that-sticks' &&
       (!mission.requires?.careerId || mission.requires.careerId === 'producer'),
   );
   mainline.forEach((mission, index) => {
@@ -121,8 +126,17 @@ test('the mainline opens one mission at a time through the producer career room 
       assert.equal(missionAvailable(save, next).available, false, `${next.id} stays closed`);
     }
     save = complete(save, mission.id);
+    // The invitation in The Room is the choice Chapter 8 is built on. This walk
+    // answers it as the producer, which is the door it then follows.
+    if (mission.id === 'm7-01-the-room-answers') save = recordMayaTerms(save, 'terms-producer');
   });
   assert.equal(mainline.every((mission) => missionAvailable(save, mission).available), true);
+
+  // The artist's chapter 8 door never opens on the producer's agreement, even
+  // with both Chapter 7 missions complete.
+  const artistDoor = missionAvailable(save, missionById('m8-01-the-set-that-sticks'));
+  assert.equal(artistDoor.available, false);
+  assert.equal(save.progress.missionsCompleted.includes('m8-02-the-credit'), true);
 
   // The optional Flats chapter is open from the festival and still unplayed in
   // a spine-only run; it was never required to reach the Act 4.5 ending.

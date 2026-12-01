@@ -22,6 +22,15 @@ export const MISSION_EVENTS = {
   'm7-build-loop': 'loop-built',
   'm7-play-for-maya': 'loop-played',
   'm7-save-session': 'session-saved',
+  // Chapter 8, the work done under Chapter 7's agreement
+  // (src/world/chapter-eight.js). The artist plays the room's stage ring; the
+  // producer cuts at the same console Chapter 7 used.
+  'm8-read-the-bill': 'dialogue-complete',
+  'm8-hold-the-room': 'set-complete',
+  'm8-answer-the-room': 'dialogue-complete',
+  'm8-cut-the-side': 'loop-built',
+  'm8-otis-listens': 'dialogue-complete',
+  'm8-sign-the-line': 'dialogue-complete',
   // Chapter 6 freight run (src/world/cargo-freight.js).
   'cf-collect-van': 'enter-vehicle',
   'cf-load-cargo': 'cargo-loaded',

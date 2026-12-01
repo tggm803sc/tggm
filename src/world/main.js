@@ -119,6 +119,8 @@ const RUNTIME = {
 };
 
 import { recordMayaTerms } from './maya-story.js';
+import { CHAPTER_EIGHT_DECISIONS, recordChapterEightChoice } from './chapter-eight.js';
+import { syncMayaThread } from './maya-phone.js';
 
 function withStoryFlags(save, flags) {
   if (!save) return save;
@@ -302,6 +304,9 @@ function startGame(missionId, options = {}) {
     reducedMotion: !!RUNTIME.save.settings?.reducedMotion,
   });
   RUNTIME.save = ensurePhone(RUNTIME.save);
+  // Maya's thread is read off the save, not fired once: a reload, a replay or a
+  // hand-broken phone block restores exactly the messages the missions earned.
+  RUNTIME.save = syncMayaThread(RUNTIME.save);
   applyAccessibility();
   const audio = createAudio({ enabled: RUNTIME.save.settings?.sound !== false });
   RUNTIME.hud = hud;
@@ -336,8 +341,12 @@ function startGame(missionId, options = {}) {
             body: `Paid $${Math.round(rewards?.cash || 0)} · +${rewards?.reputation || 0} rep · +${rewards?.xp || 0} XP`,
             section: 'missions',
           });
+          // The thread reads the clear that was just written, so a finished
+          // chapter leaves its message waiting in the phone.
+          RUNTIME.save = syncMayaThread(RUNTIME.save);
           persistSave();
           hud.setSave(RUNTIME.save);
+          hud.refreshPhone();
         }
         return RUNTIME.save;
       },
@@ -386,6 +395,27 @@ function startGame(missionId, options = {}) {
         // Chapter 7's invitation. The flag is the agreement, not a key: the
         // chapter is opened by the saved completion list, never by this.
         RUNTIME.save = recordMayaTerms(RUNTIME.save, choiceId);
+        RUNTIME.save = syncMayaThread(RUNTIME.save);
+        persistSave();
+        hud.setSave(RUNTIME.save);
+        hud.refreshPhone();
+        return RUNTIME.save;
+      },
+      onChapterEightChoice: ({ choiceId }) => {
+        // The poster and the producer line are the chapter's consequences. The
+        // completion and pay are still the mission runtime's; this only records
+        // the answer, and the same answer again changes nothing.
+        const choice = CHAPTER_EIGHT_DECISIONS.find((entry) => entry.id === choiceId) || null;
+        RUNTIME.save = recordChapterEightChoice(RUNTIME.save, choiceId);
+        if (choice) {
+          RUNTIME.save = pushAlert(RUNTIME.save, {
+            kind: 'mission',
+            title: `Name on It · ${choice.label}`,
+            body: choice.line,
+            section: 'missions',
+          });
+        }
+        RUNTIME.save = syncMayaThread(RUNTIME.save);
         persistSave();
         hud.setSave(RUNTIME.save);
         hud.refreshPhone();
