@@ -5,7 +5,6 @@ After=network-online.target
 
 [Service]
 Type=oneshot
-User=%i
 WorkingDirectory=%h/tggm
 ExecStart=%h/tggm/deployment/backup-tgg-deploy.sh
 Nice=10
