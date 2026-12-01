@@ -84,13 +84,13 @@ export function createDeployServer({
         try { requestPath = decodeURIComponent(url.pathname); }
         catch { return sendJson(res, 400, { ok: false, error: 'INVALID_PATH' }); }
         // Project-scoped paths allow independent Website Builder sites on one TGG host.
-        const sitePath = /^\\/sites\\/([a-z0-9][a-z0-9._-]{0,63})(?:\\/(.*))?$/.exec(requestPath);
+        const sitePath = /^\/sites\/([a-z0-9][a-z0-9._-]{0,63})(?:\/(.*))?$/.exec(requestPath);
         let relative;
         if (sitePath) {
           project = sitePath[1];
           relative = sitePath[2] || 'index.html';
         } else {
-          relative = requestPath.replace(/^\\/+/, '') || 'index.html';
+          relative = requestPath.replace(/^\/+/, '') || 'index.html';
         }
         const site = await runtime.site(project);
         if (!site) return sendJson(res, 503, { ok: false, error: 'NO_RELEASE', message: 'No TGG release has been deployed for this project yet' });
