@@ -53,7 +53,11 @@ $Domains = if ($DomainsLine) { $DomainsLine -replace '^TGG_DEPLOY_DOMAINS=', '' 
 if (-not $Domains) { $Domains = $Domain }
 if (-not $Domain -and $Domains) { $Domain = ($Domains -split ',')[0].Trim() }
 $PublicUrl = if ($PublicLine) { $PublicLine -replace '^TGG_DEPLOY_PUBLIC_URL=', '' } else { '' }
-if (-not $PublicUrl -and $Domain) { $PublicUrl = "https://$Domain" }
+$HostPortLine = $Lines | Where-Object { $_ -match '^TGG_DEPLOY_HOST_PORT=' } | Select-Object -First 1
+$HostPort = if ($HostPortLine) { $HostPortLine -replace '^TGG_DEPLOY_HOST_PORT=', '' } else { '8788' }
+if (-not $PublicUrl) {
+  if ($Domain) { $PublicUrl = "https://$Domain" } else { $PublicUrl = "http://localhost:$HostPort" }
+}
 $env:VITE_TGG_DEPLOY_URL = $PublicUrl
 
 Push-Location $Root
@@ -61,6 +65,7 @@ try {
   Write-Host "[1/5] Building and publishing TGG OS through TGG Deploy..."
   npm run tgg:deploy:build -- tgg-os
   if ($LASTEXITCODE -ne 0) { throw "TGG OS build/deploy failed with exit code $LASTEXITCODE" }
+  $env:TGG_WORKSPACE_ROOT = $Root
   Write-Host "[2/5] Testing, building and publishing TGG World Act I..."
   npm run tgg:deploy:build -- tgg-world
   if ($LASTEXITCODE -ne 0) { throw "TGG World build/deploy failed with exit code $LASTEXITCODE" }

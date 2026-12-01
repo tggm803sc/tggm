@@ -55,22 +55,27 @@ PY
 DOMAIN="$(read_env TGG_DEPLOY_DOMAIN)"
 DOMAINS="$(read_env TGG_DEPLOY_DOMAINS)"
 PUBLIC_URL="$(read_env TGG_DEPLOY_PUBLIC_URL)"
+HOST_PORT="$(read_env TGG_DEPLOY_HOST_PORT)"
+if [[ -z "$HOST_PORT" ]]; then HOST_PORT=8788; fi
 if [[ -z "$DOMAINS" ]]; then DOMAINS="$DOMAIN"; fi
 if [[ -z "$DOMAIN" && -n "$DOMAINS" ]]; then DOMAIN="${DOMAINS%%,*}"; fi
 DOMAIN="$(printf '%s' "$DOMAIN" | xargs)"
-if [[ -z "$PUBLIC_URL" && -n "$DOMAIN" ]]; then PUBLIC_URL="https://$DOMAIN"; fi
+if [[ -z "$PUBLIC_URL" ]]; then
+  if [[ -n "$DOMAIN" ]]; then PUBLIC_URL="https://$DOMAIN"; else PUBLIC_URL="http://localhost:$HOST_PORT"; fi
+fi
 HOST_MAP="$(read_env TGG_DEPLOY_HOST_MAP)"
 CORS_ORIGINS="$(read_env TGG_DEPLOY_CORS_ORIGINS)"
 if [[ -n "$DOMAINS" ]]; then
   echo "Validating TGG public host routing, HTTPS origins and DNS..."
   python3 "$ROOT/deployment/validate-tgg-public-config.py" --domains "$DOMAINS" --host-map "$HOST_MAP" --cors-origins "$CORS_ORIGINS" --check-dns
 fi
-export TGG_WORKSPACE_ROOT
+export TGG_WORKSPACE_ROOT="$WORKSPACE_ROOT"
 export TGG_DEPLOY_DATA="$DATA_DIR"
 export VITE_TGG_DEPLOY_URL="$PUBLIC_URL"
 cd "$ROOT"
 echo "[1/5] Building and publishing TGG OS through TGG Deploy..."
 npm run tgg:deploy:build -- tgg-os
+export TGG_WORKSPACE_ROOT="$ROOT"
 echo "[2/5] Testing, building and publishing TGG World Act I..."
 npm run tgg:deploy:build -- tgg-world
 echo "[3/5] Validating TGG Deploy container configuration..."
