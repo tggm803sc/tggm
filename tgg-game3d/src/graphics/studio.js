@@ -105,7 +105,15 @@ export function createGraphicsStudio(context) {
     if (asset.source !== 'glb' || !asset.url) return Promise.reject(new Error(`${id} is not a declared GLB asset`));
     if (loadedAssets.has(id)) return Promise.resolve(loadedAssets.get(id).result);
     if (pendingAssets.has(id)) return pendingAssets.get(id);
-    if (/^(?:[a-z]+:|\\/\\/)|(?:^|\\/)\\.\\.(?:\\/|$)/i.test(asset.url)) {
+    const url = String(asset.url);
+    let decodedUrl;
+    try {
+      decodedUrl = decodeURIComponent(url);
+    } catch {
+      return Promise.reject(new Error('authored asset URL must be a safe relative path'));
+    }
+    if (/^[a-z][a-z0-9+.-]*:/i.test(url) || url.startsWith('/') || url.includes('\\\\') ||
+      decodedUrl.includes('\\\\') || decodedUrl.split('/').includes('..')) {
       return Promise.reject(new Error('authored asset URL must be a safe relative path'));
     }
     const pending = (async () => {
