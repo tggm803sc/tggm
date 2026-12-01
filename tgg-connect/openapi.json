@@ -93,6 +93,21 @@
               "minimum": 1,
               "maximum": 100
             }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "queued",
+                "running",
+                "succeeded",
+                "failed",
+                "blocked",
+                "cancelled"
+              ]
+            }
           }
         ],
         "responses": {
@@ -393,6 +408,41 @@
           },
           "404": {
             "description": "Credential not found"
+          }
+        }
+      }
+    },
+    "/v1/tasks/{taskId}/claim": {
+      "post": {
+        "summary": "Atomically claim a queued task for its declared adapter",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/TaskId"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "adapter_id": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Task claimed with worker lease"
+          },
+          "403": {
+            "description": "Adapter is outside task scope"
+          },
+          "409": {
+            "description": "Task is already claimed or not ready"
           }
         }
       }
