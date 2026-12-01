@@ -1,4 +1,5 @@
 import { createAssetLibrary, DEFAULT_MANIFEST } from './assets.js';
+import { setAnisotropy } from './materials.js';
 import { budgetReport, detectDevice, qualityNames, resolveProfile } from './quality.js';
 import { createPerfMonitor, formatSample } from './perf.js';
 import { captureCanvas, compareWithBaseline, createBaselineStore, DEFAULT_CAPTURE_WIDTH } from './compare.js';
@@ -40,10 +41,12 @@ export function createGraphicsStudio(context) {
   };
 
   const profile = () => resolveProfile(state.quality);
+  setAnisotropy(profile().anisotropy);
 
   function setQuality(name) {
     const resolved = resolveProfile(name);
     state.quality = resolved.name;
+    setAnisotropy(resolved.anisotropy);
     const applied = applyQuality ? applyQuality(resolved.name) : null;
     saveSettings?.(resolved.name);
     return { profile: resolved, applied };
