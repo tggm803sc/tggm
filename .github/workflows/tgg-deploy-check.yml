@@ -124,6 +124,7 @@ jobs:
       - name: Verify TGG OS, World and Living City releases are live
         env:
           TGG_DEPLOY_URL: http://127.0.0.1:8788
+          TGG_CONNECT_TOKEN: ci-only-connect-token-0123456789abcdef0123456789abcdef
         run: |
           node --input-type=module <<'NODE'
           const base = process.env.TGG_DEPLOY_URL;
