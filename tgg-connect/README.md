@@ -48,7 +48,7 @@ The master token can create and revoke adapter credentials:
 
 Supported scopes: `registry:read`, `tasks:read`, `tasks:write`, `tasks:approve`, `artifacts:read`, and `artifacts:write`. Credentials expire after 30 days by default and may be configured up to one year. An adapter credential cannot read another adapter's tasks or access projects outside its allowlist.
 
-Built-in adapter identities include TGG Relay, TGG Source, TGG Projects, FreeBuff, Kilo, GitHub and Google AI Studio. FreeBuff/Kilo/GitHub/AI Studio currently report `external`; identity registration does not claim their workspaces or accounts are already connected.
+Built-in adapter identities include TGG Relay, TGG Source, TGG Projects, FreeBuff, Kilo, GitHub and Google AI Studio. CONNECT actively probes the private TGG Source and TGG Projects health endpoints and reports them as `active` or `offline`. FreeBuff/Kilo/GitHub/AI Studio currently report `external`; identity registration does not claim their workspaces or accounts are already connected.
 
 ## Adapter registry and task routing
 
@@ -65,7 +65,7 @@ The task API is a durable queue and audit ledger with exclusive worker claims, e
 
 ## Deployment
 
-The coordinated Docker stack includes a hardened `tgg-connect` container on the private TGG network and a loopback-only host port at `127.0.0.1:10050`. Set `TGG_CONNECT_DOMAIN` to a dedicated HTTPS hostname and include it in `TGG_DEPLOY_DOMAINS` to route that hostname through TGG Edge to port 10050. The bootstrap generates a master token in the protected `deployment/tgg-deploy.env` file. The FreeBuff and Kilo adapters must receive separate scoped tokens. Public routing is not active until a real host, DNS and HTTPS edge are configured.
+The coordinated Docker stack includes hardened TGG Projects, TGG Source and TGG CONNECT containers on a private TGG network. Projects and Source remain internal services with loopback-only host ports at `127.0.0.1:10020` and `127.0.0.1:10030`; CONNECT is on `127.0.0.1:10050`. Set `TGG_CONNECT_DOMAIN` to a dedicated HTTPS hostname and include it in `TGG_DEPLOY_DOMAINS` to route that hostname through TGG Edge to port 10050. The bootstrap generates a master token in the protected `deployment/tgg-deploy.env` file. The FreeBuff and Kilo adapters must receive separate scoped tokens. Public routing is not active until a real host, DNS and HTTPS edge are configured.
 
 ## Cross-workspace CLI
 
@@ -73,7 +73,7 @@ The `tgg-connect/cli.mjs` command supports adapter credential creation/revocatio
 
 ## Verified backups
 
-The platform backup script quiesces the CONNECT container when it is running, snapshots `deployment/tgg-connect-data`, and writes a SHA-256 manifest. Verify with `node tgg-connect/backup.mjs verify <backup-root>` and restore to a new, non-existing directory with `node tgg-connect/backup.mjs restore <backup-root> <new-data-directory>`.
+The platform backup script quiesces CONNECT, Source and Projects when running, snapshots their persistent data directories, and writes a separate SHA-256 manifest for each service. Verify with `node tgg-connect/backup.mjs verify <backup-root>` and restore to a new, non-existing directory with `node tgg-connect/backup.mjs restore <backup-root> <new-data-directory>`.
 
 ## Node client
 
