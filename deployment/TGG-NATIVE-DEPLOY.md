@@ -42,3 +42,15 @@ Persistent release data is in `deployment/tgg-deploy-data`; the host env file an
 ## Current boundary
 
 The runtime, image, Compose topology and host bootstrap scripts are source-controlled and CI-validated. This does not mean a TGG host, DNS record or public HTTPS endpoint is already provisioned. Public activation requires a Docker host with a domain pointed to it.
+
+## Multi-project routing
+
+TGG Deploy keeps a separate active release and rollback history for each project. The default project is `tgg-os`. Register additional buildable projects in `tgg-deploy/projects.json` only when their trusted worktree and build command are available.
+
+For public host routing, set `TGG_DEPLOY_DOMAINS` to a comma-separated list of hostnames covered by TGG Edge certificates. Set `TGG_DEPLOY_HOST_MAP` to a JSON object mapping each hostname to a project id, for example:
+
+```json
+{"hub.your-domain.example":"tgg-os","world.your-domain.example":"tgg-world"}
+```
+
+Requests arriving on a mapped hostname serve that project's active release. Unknown hostnames use `TGG_DEPLOY_DEFAULT_PROJECT`. Each project's release store and rollback pointer are isolated.

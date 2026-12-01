@@ -54,9 +54,18 @@ export function createDeployServer({
   token = process.env.TGG_DEPLOY_TOKEN || '',
   artifactRoot = process.env.TGG_DEPLOY_ARTIFACT_ROOT || 'dist',
   corsOrigins = process.env.TGG_DEPLOY_CORS_ORIGINS || '',
+  defaultProject = process.env.TGG_DEPLOY_DEFAULT_PROJECT || 'tgg-os',
+  hostMap = process.env.TGG_DEPLOY_HOST_MAP || '{}',
 } = {}) {
   const root = path.resolve(artifactRoot);
   const allowedOrigins = new Set(corsOrigins.split(',').map((value) => value.trim()).filter(Boolean));
+  const projectByHost = typeof hostMap === 'string' ? JSON.parse(hostMap || '{}') : hostMap;
+  if (!projectByHost || typeof projectByHost !== 'object' || Array.isArray(projectByHost)) throw new Error('TGG_DEPLOY_HOST_MAP must be a JSON object');
+  const projectForRequest = (req) => {
+    const hostHeader = String(req.headers.host || '').toLowerCase();
+    const hostname = hostHeader.startsWith('[') ? hostHeader.slice(1, hostHeader.indexOf(']')) : hostHeader.replace(/:\\d+$/, '');
+    return projectByHost[hostname] || defaultProject;
+  };
   const remote = !['127.0.0.1', '::1', 'localhost'].includes(host);
   if (remote && (!token || process.env.TGG_DEPLOY_ALLOW_REMOTE !== '1')) {
     throw new Error('Remote binding requires TGG_DEPLOY_TOKEN and TGG_DEPLOY_ALLOW_REMOTE=1');
@@ -81,11 +90,14 @@ export function createDeployServer({
       if (req.method === 'GET' && url.pathname === '/v1/health') {
         return sendJson(res, 200, { ok: true, authority: 'TGG', service: 'TGG Native Deploy', at: new Date().toISOString() });
       }
+      if (req.method === 'GET' && url.pathname === '/v1/projects') {
+        return sendJson(res, 200, { projects: await runtime.listProjects(), defaultProject });
+      }
       if (req.method === 'GET' && url.pathname === '/v1/status') {
-        return sendJson(res, 200, await runtime.status());
+        return sendJson(res, 200, await runtime.status(url.searchParams.get('project') || defaultProject));
       }
       if (req.method === 'GET' && url.pathname === '/v1/releases') {
-        return sendJson(res, 200, { releases: await runtime.list() });
+        return sendJson(res, 200, { releases: await runtime.list(url.searchParams.get('project') || defaultProject) });
       }
       if (req.method === 'POST' && ['/v1/deploy', '/v1/rollback'].includes(url.pathname)) {
         if (token ? req.headers.authorization !== 'Bearer ' + token : remote) {
@@ -93,7 +105,7 @@ export function createDeployServer({
         }
         const input = await readJsonBody(req);
         if (url.pathname === '/v1/rollback') {
-          return sendJson(res, 200, await runtime.rollback({ releaseId: input.releaseId }));
+          return sendJson(res, 200, await runtime.rollback({ project: input.project || defaultProject, releaseId: input.releaseId }));
         }
         const artifactPath = path.resolve(root, String(input.artifactPath || '.'));
         if (!isInside(root, artifactPath)) {
@@ -102,12 +114,12 @@ export function createDeployServer({
         return sendJson(res, 201, await runtime.deploy({
           artifactPath,
           expectedSha256: input.expectedSha256,
-          project: input.project,
+          project: input.project || defaultProject,
           label: input.label,
         }));
       }
       if (req.method === 'GET' || req.method === 'HEAD') {
-        const site = await runtime.site();
+        const site = await runtime.site(projectForRequest(req));
         if (!site) return sendJson(res, 503, { ok: false, error: 'NO_RELEASE', message: 'No TGG release has been deployed yet' });
         let relative;
         try { relative = decodeURIComponent(url.pathname).replace(/^\/+/, '') || 'index.html'; }
