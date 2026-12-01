@@ -165,7 +165,8 @@ export default function WebsiteBuilderPage() {
       const response = await fetch("/api/websites/" + encodeURIComponent(cloudProjectId) + "/publish", { method: "POST", credentials: "same-origin", cache: "no-store" });
       const data = await response.json();
       if (!response.ok) { setCloudStatus(data.message || data.error || "TGG Deploy publishing failed."); return; }
-      await refreshPublishHistory();\n      setCloudStatus("Published release " + data.release.releaseId + " to " + data.deployProject + ".");
+      await refreshPublishHistory();
+      setCloudStatus("Published release " + data.release.releaseId + " at " + data.publicPath + ".");
     } catch { setCloudStatus("TGG Deploy could not be reached. Your saved project remains unchanged."); }
     finally { setCloudBusy(false); }
   };
