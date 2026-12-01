@@ -22,7 +22,7 @@ test('publishes an immutable digest-verified release', async () => {
     const result = await f.runtime.deploy({ artifactPath: f.first, project: 'tgg-hub', expectedSha256: digest.sha256 });
     assert.equal(result.ok, true);
     assert.equal(result.release.artifactSha256, digest.sha256);
-    assert.equal(await fs.readFile(path.join(await f.runtime.site(), 'index.html'), 'utf8'), 'release one');
+    assert.equal(await fs.readFile(path.join(await f.runtime.site('tgg-hub'), 'index.html'), 'utf8'), 'release one');
     assert.equal((await f.runtime.status()).releaseCount, 1);
   } finally { await fs.rm(f.root, { recursive: true, force: true }); }
 });
