@@ -41,6 +41,7 @@ export default function WebsiteBuilderPage() {
   const [cloudRevision, setCloudRevision] = useState(0);
   const [cloudStatus, setCloudStatus] = useState("Checking TGG cloud…");
   const [cloudBusy, setCloudBusy] = useState(false);
+  const [cloudRevisions, setCloudRevisions] = useState<{revision:number;createdAt:string}[]>([]);
 
   useEffect(() => {
     try {
@@ -65,6 +66,41 @@ export default function WebsiteBuilderPage() {
     } catch { setCloudStatus("Offline — local save and export are still available."); }
   };
 
+  const refreshHistory = async (projectId = cloudProjectId) => {
+    if (!projectId) { setCloudRevisions([]); return; }
+    try {
+      const response = await fetch(`/api/websites/${encodeURIComponent(projectId)}/revisions`, { credentials: "same-origin", cache: "no-store" });
+      const data = await response.json();
+      if (response.ok) setCloudRevisions(data.revisions ?? []);
+    } catch { setCloudRevisions([]); }
+  };
+
+  const restoreRevision = async (sourceRevision: number) => {
+    if (!cloudProjectId || cloudRevision < 1) return;
+    setCloudBusy(true);
+    try {
+      const response = await fetch(`/api/websites/${encodeURIComponent(cloudProjectId)}/revisions`, {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ sourceRevision, expectedRevision: cloudRevision }),
+      });
+      const data = await response.json();
+      if (!response.ok) {
+        setCloudStatus(response.status === 409 ? "Revision conflict — reload the latest project before restoring." : (data.error ?? "Restore failed."));
+        return;
+      }
+      setProject(data.project.document);
+      setSelected(data.project.document.sections[0]?.id ?? "hero");
+      setCloudRevision(data.project.revision);
+      setSaved(false);
+      await refreshCloudProjects();
+      await refreshHistory();
+      setCloudStatus(`Restored revision ${sourceRevision} as new revision ${data.project.revision}.`);
+    } catch { setCloudStatus("Restore failed. The current project was not changed locally."); }
+    finally { setCloudBusy(false); }
+  };
+
   const loadCloudProject = async () => {
     if (!cloudProjectId) return;
     setCloudBusy(true);
@@ -76,6 +112,7 @@ export default function WebsiteBuilderPage() {
       setSelected(data.project.document.sections[0]?.id ?? "hero");
       setCloudRevision(data.project.revision);
       setCloudStatus(`Loaded cloud revision ${data.project.revision}.`);
+      await refreshHistory(cloudProjectId);
       setSaved(false);
     } catch (error) { setCloudStatus(error instanceof Error ? error.message : "Cloud load failed."); }
     finally { setCloudBusy(false); }
@@ -102,6 +139,7 @@ export default function WebsiteBuilderPage() {
       if (!cloudProjectId) setCloudProjectId(data.project.id);
       setCloudRevision(data.project.revision);
       await refreshCloudProjects();
+      await refreshHistory(data.project.id);
       setCloudStatus(`Saved securely to TGG Cloud · revision ${data.project.revision}.`);
     } catch { setCloudStatus("Cloud save failed. Your local project is unchanged."); }
     finally { setCloudBusy(false); }
@@ -167,7 +205,9 @@ export default function WebsiteBuilderPage() {
         </div>
       </header>
 
-      <div role="status" aria-live="polite" style={{ maxWidth: 1600, margin: "0 auto 12px", color: "#a5b3c6", fontSize: 12 }}>{cloudStatus}</div>
+      <div role="status" aria-live="polite" style={{ maxWidth: 1600, margin: "0 auto 12px", color: "#a5b3c6", fontSize: 12, display: "flex", gap: 12, flexWrap: "wrap", alignItems: "center" }}>
+        <span>{cloudStatus}</span><a href="/api/auth/steam" style={{ color: "#c7ff00" }}>Sign in with Steam for cloud projects</a>
+      </div>
       <div style={{ maxWidth: 1600, margin: "0 auto", display: "grid", gridTemplateColumns: "minmax(230px,270px) minmax(280px,390px) minmax(0,1fr)", gap: 14, alignItems: "start" }} className="builder-grid">
         <aside style={panelStyle}>
           <div style={eyebrowStyle}>SITE PROJECT</div>
@@ -181,6 +221,17 @@ export default function WebsiteBuilderPage() {
           </div>
           <button onClick={() => addSection("footer")} style={{ ...buttonStyle, width: "100%", marginTop: 7 }}>+ Footer</button>
           <button onClick={removeSection} disabled={project.sections.length === 1} style={{ ...buttonStyle, width: "100%", marginTop: 7, opacity: project.sections.length === 1 ? .4 : 1 }}>Delete selected</button>
+          {cloudProjectId && <div style={{ marginTop: 22 }}>
+            <div style={eyebrowStyle}>CLOUD REVISION HISTORY</div>
+            <button onClick={() => void refreshHistory()} disabled={cloudBusy} style={{ ...buttonStyle, width: "100%", marginBottom: 8 }}>Refresh history</button>
+            <div style={{ display: "grid", gap: 6, maxHeight: 220, overflowY: "auto" }}>
+              {cloudRevisions.map((item) => <div key={item.revision} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, border: "1px solid #283446", borderRadius: 8, padding: 8 }}>
+                <span style={{ fontSize: 11, color: "#cbd5e1" }}>r{item.revision} · {new Date(item.createdAt).toLocaleDateString()}</span>
+                <button onClick={() => void restoreRevision(item.revision)} disabled={cloudBusy || item.revision === cloudRevision} style={{ ...buttonStyle, padding: "6px 8px", opacity: item.revision === cloudRevision ? .45 : 1 }}>Restore</button>
+              </div>)}
+              {!cloudRevisions.length && <span style={{ fontSize: 11, color: "#8795a8" }}>Load a cloud project to view its saved revisions.</span>}
+            </div>
+          </div>}
         </aside>
 
         <section style={panelStyle}>
