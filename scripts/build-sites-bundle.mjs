@@ -9,23 +9,15 @@
  */
 import { cp, mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
-import { join, relative } from 'node:path';
+import { join } from 'node:path';
 import { spawn } from 'node:child_process';
+import { walk } from '../tools/tgg-browser/src/fs.mjs';
 
 const args = process.argv.slice(2);
 const outIndex = args.indexOf('--out');
 const OUT = outIndex >= 0 ? args[outIndex + 1] : 'artifacts/handoff/sites-prod';
 const DIST = 'dist';
 const LIMIT = 10 * 1024 * 1024;
-
-async function walk(dir, base = dir, out = []) {
-  for (const entry of await readdir(dir, { withFileTypes: true })) {
-    const full = join(dir, entry.name);
-    if (entry.isDirectory()) await walk(full, base, out);
-    else out.push(relative(base, full));
-  }
-  return out;
-}
 
 if (!existsSync(DIST)) throw new Error('dist/ is missing — run npm run build first.');
 

@@ -7,23 +7,15 @@
  * assertions ran and held.
  */
 import { createHash } from 'node:crypto';
-import { readdir, readFile } from 'node:fs/promises';
-import { join, relative } from 'node:path';
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { walk } from '../src/fs.mjs';
 
 export const ROUTES = ['/', '/hub', '/world', '/play', '/builder', '/studio', '/forge', '/vault', '/garage', '/career', '/settings', '/arg', '/watch'];
 export const SAVE_KEY = 'tgg-world:saves:v1';
 const DIST = 'dist';
 const SKIP_ASSET = /\.(html|js|css)$/i;
 const OPENING_MISSION = 'm1-01-deadline-gate-9';
-
-async function walk(dir, base = dir, out = []) {
-  for (const entry of await readdir(dir, { withFileTypes: true })) {
-    const full = join(dir, entry.name);
-    if (entry.isDirectory()) await walk(full, base, out);
-    else out.push(relative(base, full).split('\\').join('/'));
-  }
-  return out;
-}
 
 async function localAssets() {
   const files = (await walk(DIST)).filter((file) => !SKIP_ASSET.test(file));

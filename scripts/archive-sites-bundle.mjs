@@ -12,10 +12,11 @@
  *
  *   node scripts/archive-sites-bundle.mjs [--out artifacts/rollback/<label>]
  */
-import { copyFile, mkdir, readFile, readdir, stat, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, readFile, stat, writeFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
-import { join, relative } from 'node:path';
+import { join } from 'node:path';
+import { walk } from '../tools/tgg-browser/src/fs.mjs';
 
 const args = process.argv.slice(2);
 const flag = (name) => {
@@ -27,15 +28,6 @@ const BUNDLE = 'artifacts/handoff/sites-prod';
 const OUT = flag('--out') || `artifacts/rollback/${new Date().toISOString().replace(/[:.]/g, '-')}`;
 const BASE = (flag('--base') || 'https://tgg-world-living-city-zymq5w.freebuff.site').replace(/\/$/, '');
 const LEDGER = 'bundle.sha256.json';
-
-async function walk(dir, base = dir, out = []) {
-  for (const entry of await readdir(dir, { withFileTypes: true })) {
-    const full = join(dir, entry.name);
-    if (entry.isDirectory()) await walk(full, base, out);
-    else out.push(relative(base, full).split('\\').join('/'));
-  }
-  return out;
-}
 
 const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex');
 

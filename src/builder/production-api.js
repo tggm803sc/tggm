@@ -103,6 +103,22 @@ function planningResult(meta, task) {
   return 'Task acknowledged.';
 }
 
+/** One verdict per stage, shared by /step and /run so they cannot drift. */
+function executeTask(meta, task) {
+  if (EXECUTOR_TASKS.has(task.id)) {
+    return {
+      status: 'blocked',
+      output: `BLOCKED: "${task.title}" needs the local execution server (node builder-server.mjs). The hosted runtime plans and stores projects but cannot run npm, a browser or git.`,
+      error: 'Requires the local executor.',
+    };
+  }
+  if (PLANNING_TASKS.has(task.id)) {
+    const output = planningResult(meta, task);
+    return { status: task.id === 'review' && !/independent/.test(output) ? 'failed' : 'passed', output };
+  }
+  return { status: 'blocked', output: `BLOCKED: "${task.title}" is not available in the hosted runtime.`, error: 'Hosted runtime limitation.' };
+}
+
 export async function handleBuilderApi(request, env, url) {
   const path = url.pathname;
   if (!path.startsWith('/builder-api')) return null;
@@ -190,19 +206,7 @@ export async function handleBuilderApi(request, env, url) {
     const started = startTask(meta.queue, task.id);
     if (!started.ok) return json(409, { ok: false, error: started.message, queue: meta.queue });
     meta.queue = started.queue;
-    let result;
-    if (EXECUTOR_TASKS.has(task.id)) {
-      result = {
-        status: 'blocked',
-        output: `BLOCKED: "${task.title}" needs the local execution server (node builder-server.mjs). The hosted runtime plans and stores projects but cannot run npm, a browser or git.`,
-        error: 'Requires the local executor.',
-      };
-    } else if (PLANNING_TASKS.has(task.id)) {
-      const output = planningResult(meta, task);
-      result = { status: task.id === 'review' && !/independent/.test(output) ? 'failed' : 'passed', output };
-    } else {
-      result = { status: 'blocked', output: `BLOCKED: "${task.title}" is not available in the hosted runtime.`, error: 'Hosted runtime limitation.' };
-    }
+    const result = executeTask(meta, task);
     meta.queue = finishTask(meta.queue, task.id, result).queue;
     meta.status = meta.queue.status;
     await saveProject(env, meta);
@@ -217,9 +221,7 @@ export async function handleBuilderApi(request, env, url) {
       const started = startTask(meta.queue, task.id);
       if (!started.ok) break;
       meta.queue = started.queue;
-      const result = EXECUTOR_TASKS.has(task.id)
-        ? { status: 'blocked', output: `BLOCKED: "${task.title}" needs the local execution server.`, error: 'Requires the local executor.' }
-        : { status: 'passed', output: planningResult(meta, task) };
+      const result = executeTask(meta, task);
       meta.queue = finishTask(meta.queue, task.id, result).queue;
       steps += 1;
       if (result.status !== 'passed') break;
