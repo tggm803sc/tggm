@@ -14,7 +14,7 @@ The bootstrap scripts prepare persistent storage, generate a strong token locall
 
 ## Private/local mode
 
-Leave `TGG_DEPLOY_DOMAIN` and `TGG_DEPLOY_PUBLIC_URL` empty. The service is available only on host loopback at `127.0.0.1:8788`.
+Leave `TGG_DEPLOY_DOMAIN` and `TGG_DEPLOY_PUBLIC_URL` empty. The service is available only on host loopback at `127.0.0.1:8788`; the bootstrap builds TGG Hub with `http://localhost:8788` so its live status connection works immediately. The default local host map serves TGG OS at `http://localhost:8788` and TGG World Act I at `http://tgg-world.localhost:8788`.
 
 ## Public HTTPS mode with TGG Edge
 
