@@ -644,34 +644,6 @@ function updateHud(dt, time) {
 
 snapCamera();
 
-// Dev hook for automated checks only; inert unless the URL ends in #debug.
-if (window.location.hash === '#debug') {
-  window.__tgg = {
-    car,
-    traffic,
-    signals,
-    stops,
-    state,
-    restart,
-    formatTime,
-    saveKey: SAVE_KEY,
-    renderer,
-    scene,
-    camera,
-    progress,
-    progressStatus: () => progressStatus,
-    adaptQuality,
-    paused: () => paused,
-    quality: () => ({ ratio: renderer.getPixelRatio(), max: maxPixelRatio }),
-    cloud: () => ({
-      ...cloudNote,
-      revision: cloudRevision,
-      enabled: cloud.enabled,
-      base: cloud.base,
-    }),
-  };
-}
-
 const clock = new THREE.Clock();
 
 // A backgrounded tab must not bank run time, hold a key down, or keep the
@@ -722,6 +694,34 @@ function adaptQuality(dt) {
     renderer.setPixelRatio(Math.min(maxPixelRatio, ratio + 0.15));
     fastFrames = 0;
   }
+}
+
+// Dev hook for automated checks only; inert unless the URL ends in #debug.
+if (window.location.hash === '#debug') {
+  window.__tgg = {
+    car,
+    traffic,
+    signals,
+    stops,
+    state,
+    restart,
+    formatTime,
+    saveKey: SAVE_KEY,
+    renderer,
+    scene,
+    camera,
+    progress,
+    progressStatus: () => progressStatus,
+    adaptQuality,
+    paused: () => paused,
+    quality: () => ({ ratio: renderer.getPixelRatio(), max: maxPixelRatio }),
+    cloud: () => ({
+      ...cloudNote,
+      revision: cloudRevision,
+      enabled: cloud.enabled,
+      base: cloud.base,
+    }),
+  };
 }
 
 function frame() {
