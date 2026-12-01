@@ -9,16 +9,18 @@ const [openapi,taskSchema,registry,pkg]=await Promise.all([
   read('package.json')
 ]);
 assert.equal(openapi.openapi,'3.1.0');
-for(const route of ['/health','/v1/adapters','/v1/tasks','/v1/transfers','/v1/transfers/{transferId}/chunks/{index}','/v1/transfers/{transferId}/finalize','/v1/transfers/{transferId}/download'])assert.ok(openapi.paths[route],'missing OpenAPI route '+route);
+for(const route of ['/health','/v1/adapters','/v1/tasks','/v1/tasks/{taskId}/claim','/v1/transfers','/v1/transfers/{transferId}/chunks/{index}','/v1/transfers/{transferId}/finalize','/v1/transfers/{transferId}/download'])assert.ok(openapi.paths[route],'missing OpenAPI route '+route);
 assert.equal(taskSchema.properties.schema.const,'tgg.connect.task.v1');
 assert.ok(registry.projects.some(project=>project.id==='tgg-connect'));
 assert.ok(pkg.scripts['check:tgg-connect']);
 assert.ok(pkg.scripts['tgg:connect:cli']);
+assert.ok(pkg.scripts['tgg:connect:worker']);
 const server=await fs.readFile('tgg-connect/server.mjs','utf8');
 const credentials=await fs.readFile('tgg-connect/credential-store.mjs','utf8');
 const core=await fs.readFile('tgg-connect/core-store.mjs','utf8');
 const backup=await fs.readFile('tgg-connect/backup.mjs','utf8');
 const cli=await fs.readFile('tgg-connect/cli.mjs','utf8');
+const worker=await fs.readFile('tgg-connect/worker.mjs','utf8');
 const compose=await fs.readFile('deployment/TGGDeployCompose.yml','utf8');
 const edge=await fs.readFile('deployment/TGGEdgeEntrypoint.sh','utf8');
 assert.match(server,/TGG_CONNECT_HOST\|\|'127\.0\.0\.1'/);
@@ -31,6 +33,8 @@ assert.match(core,/adapter_capability_not_supported/);
 assert.match(backup,/backup_integrity_mismatch/);
 assert.match(cli,/TGG_CONNECT_URL/);
 assert.match(cli,/credential-create/);
+assert.match(worker,/TGG_CONNECT_WORKER_ADAPTER/);
+assert.match(worker,/repository_outside_worker_allowlist/);
 assert.match(cli,/TGG_CONNECT_TOKEN_FILE/);
 assert.ok(compose.includes('dockerfile: tgg-connect/Dockerfile'));
 assert.match(compose,/TGG_CONNECT_TOKEN/);
