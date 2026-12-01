@@ -3,13 +3,13 @@ services:
     image: postgres:16-alpine
     restart: unless-stopped
     environment:
-      POSTGRES_DB: \${POSTGRES_DB:-tgg}
-      POSTGRES_USER: \${POSTGRES_USER:-tgg}
-      POSTGRES_PASSWORD: \${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
+      POSTGRES_DB: ${POSTGRES_DB:-tgg}
+      POSTGRES_USER: ${POSTGRES_USER:-tgg}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
     volumes:
       - tgg_postgres_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U \${POSTGRES_USER:-tgg} -d \${POSTGRES_DB:-tgg}"]
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-tgg} -d ${POSTGRES_DB:-tgg}"]
       interval: 10s
       timeout: 5s
       retries: 10
@@ -20,10 +20,10 @@ services:
       context: ../tgg-app
     restart: unless-stopped
     environment:
-      DATABASE_URL: \${DATABASE_URL:?DATABASE_URL is required}
+      DATABASE_URL: ${DATABASE_URL:?DATABASE_URL is required}
       NODE_ENV: production
       TGG_DEPLOY_URL: http://tgg-deploy:8788
-      TGG_DEPLOY_TOKEN: \${TGG_DEPLOY_TOKEN:?TGG_DEPLOY_TOKEN is required}
+      TGG_DEPLOY_TOKEN: ${TGG_DEPLOY_TOKEN:?TGG_DEPLOY_TOKEN is required}
       TGG_WEBSITE_ARTIFACT_ROOT: /var/lib/tgg-deploy-artifacts
     volumes:
       - tgg_deploy_artifacts:/var/lib/tgg-deploy-artifacts
@@ -37,7 +37,7 @@ services:
 volumes:
   tgg_postgres_data:
   tgg_deploy_artifacts:
-    name: \${TGG_DEPLOY_ARTIFACTS_VOLUME:-tgg-deploy-artifacts}
+    name: ${TGG_DEPLOY_ARTIFACTS_VOLUME:-tgg-deploy-artifacts}
 
 networks:
   tgg_backend:
