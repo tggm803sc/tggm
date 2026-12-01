@@ -4,7 +4,7 @@ import {createReadStream} from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import {pipeline} from 'node:stream/promises';
-import {initCoreStore,listAdapters,registerAdapter,createTask,getTask,listTasks,approveTask,transitionTask} from './core-store.mjs';
+import {initCoreStore,listAdapters,registerAdapter,createTask,getTask,listTasks,approveTask,claimTask,transitionTask} from './core-store.mjs';
 import {initCredentialStore,createCredential,listCredentials,revokeCredential,authenticateToken,hasScope} from './credential-store.mjs';
 
 const HOST=String(process.env.TGG_CONNECT_HOST||'127.0.0.1');
@@ -143,7 +143,7 @@ async function route(req,res){
 
   if(req.method==='GET'&&url.pathname==='/v1/tasks'){
     requireScope(principal,'tasks:read');
-    const all=await listTasks(url.searchParams.get('limit'));
+    const all=await listTasks(url.searchParams.get('limit'),url.searchParams.get('status'));
     const tasks=all.filter(task=>hasScope(principal,'tasks:read',task.project_id)&&(principal.kind==='master'||task.target_adapter===principal.adapter_id));
     return json(res,200,{ok:true,tasks});
   }
@@ -162,6 +162,13 @@ async function route(req,res){
       if(principal.kind!=='master'&&task.target_adapter!==principal.adapter_id)throw new Error('adapter_task_scope_forbidden');
       return json(res,200,{ok:true,task});
     }
+    if(req.method==='POST'&&action==='claim'){
+      const input=await readJson(req);
+      requireScope(principal,'tasks:write',task.project_id);
+      const adapterId=principal.kind==='master'?String(input.adapter_id||''):principal.adapter_id;
+      if(principal.kind!=='master'&&input.adapter_id&&input.adapter_id!==principal.adapter_id)throw new Error('adapter_task_scope_forbidden');
+      return json(res,200,{ok:true,task:await claimTask(taskId,adapterId)});
+    }
     if(req.method==='POST'&&action==='approve'){
       requireScope(principal,'tasks:approve',task.project_id);
       const input=await readJson(req);
@@ -169,7 +176,7 @@ async function route(req,res){
     }
     if(req.method==='POST'&&action==='status'){
       requireScope(principal,'tasks:write',task.project_id);
-      if(principal.kind!=='master'&&task.target_adapter!==principal.adapter_id)throw new Error('adapter_task_scope_forbidden');
+      if(principal.kind!=='master'&&(task.target_adapter!==principal.adapter_id||task.claimed_by!==principal.adapter_id))throw new Error('adapter_task_scope_forbidden');
       return json(res,200,{ok:true,task:await transitionTask(taskId,await readJson(req))});
     }
   }
