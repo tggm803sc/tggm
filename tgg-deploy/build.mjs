@@ -1,0 +1,70 @@
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import { spawn } from 'node:child_process';
+
+function inside(root, candidate) {
+  const rel = path.relative(root, candidate);
+  return rel === '' || (!rel.startsWith('..' + path.sep) && rel !== '..' && !path.isAbsolute(rel));
+}
+
+function safeEnvironment() {
+  const env = {};
+  for (const key of ['PATH','HOME','USERPROFILE','SYSTEMROOT','WINDIR','TEMP','TMP']) {
+    if (process.env[key]) env[key] = process.env[key];
+  }
+  env.CI = 'true';
+  env.NODE_ENV = 'production';
+  env.npm_config_audit = 'false';
+  return env;
+}
+
+function runStep(command, cwd, timeoutMs) {
+  if (!Array.isArray(command) || !command.length || command.some((x) => typeof x !== 'string')) {
+    throw new Error('Build commands must be non-empty argument arrays');
+  }
+  return new Promise((resolve, reject) => {
+    const [executable, ...args] = command;
+    const child = spawn(executable, args, { cwd, env: safeEnvironment(), shell: false, windowsHide: true });
+    let stdout = '', stderr = '', settled = false;
+    const cap = (current, chunk) => (current + chunk.toString()).slice(-20000);
+    const timer = setTimeout(() => {
+      child.kill('SIGTERM');
+      if (!settled) { settled = true; reject(new Error('Build step timed out: ' + executable)); }
+    }, timeoutMs);
+    child.stdout.on('data', (chunk) => { stdout = cap(stdout, chunk); });
+    child.stderr.on('data', (chunk) => { stderr = cap(stderr, chunk); });
+    child.on('error', (error) => {
+      clearTimeout(timer);
+      if (!settled) { settled = true; reject(error); }
+    });
+    child.on('close', (code) => {
+      clearTimeout(timer);
+      if (settled) return;
+      settled = true;
+      if (code !== 0) return reject(new Error(`Build step failed (${code}): ${executable}\n${stderr || stdout}`));
+      resolve({ command, exitCode: code, stdout, stderr });
+    });
+  });
+}
+
+export async function buildProject({ projectId, workspaceRoot = process.env.TGG_WORKSPACE_ROOT || path.resolve(process.cwd(), '..'), configPath = path.join(process.cwd(), 'tgg-deploy', 'projects.json'), projectsConfig, runtime } = {}) {
+  if (!runtime) throw new Error('A TGG Deploy runtime is required');
+  if (!/^[a-z0-9][a-z0-9._-]{0,63}$/i.test(projectId || '')) throw new Error('Invalid project id');
+  const workspace = path.resolve(workspaceRoot);
+  const config = projectsConfig || JSON.parse(await fs.readFile(configPath, 'utf8'));
+  const project = config.projects?.[projectId];
+  if (!project || project.enabled !== true) throw new Error('Project is not registered and enabled in TGG Deploy');
+  const cwd = path.resolve(workspace, project.workingDirectory);
+  const artifact = path.resolve(workspace, project.artifactDirectory);
+  if (!inside(workspace, cwd) || !inside(workspace, artifact)) throw new Error('Project paths must remain inside TGG_WORKSPACE_ROOT');
+  const stat = await fs.stat(cwd);
+  if (!stat.isDirectory()) throw new Error('Project working directory is not a directory');
+  const timeoutMs = Math.min(Math.max(Number(project.timeoutMs || 900000), 1000), 3600000);
+  const steps = [];
+  if (project.installCommand) steps.push(await runStep(project.installCommand, cwd, timeoutMs));
+  steps.push(await runStep(project.buildCommand, cwd, timeoutMs));
+  const artifactStat = await fs.stat(artifact);
+  if (!artifactStat.isDirectory()) throw new Error('Configured build artifact directory does not exist');
+  const result = await runtime.deploy({ artifactPath: artifact, project: projectId, expectedSha256: project.expectedSha256 });
+  return { ok: true, project: projectId, buildSteps: steps.map((s) => ({ command: s.command, exitCode: s.exitCode })), deployment: result.release };
+}
