@@ -120,25 +120,36 @@ function primitiveTriangles(json, primitive) {
 
 export function measureGLB(json) {
   const meshes = json.meshes ?? [];
-  let triangles = 0;
-  let primitives = 0;
-  for (const mesh of meshes) {
-    for (const primitive of mesh.primitives ?? []) {
-      triangles += primitiveTriangles(json, primitive);
-      primitives += 1;
+  const primitiveCounts = meshes.map((mesh) => (mesh.primitives ?? []).length);
+  const trianglesPerMesh = meshes.map((mesh) =>
+    (mesh.primitives ?? []).reduce((sum, primitive) => sum + primitiveTriangles(json, primitive), 0));
+  const primitives = primitiveCounts.reduce((sum, count) => sum + count, 0);
+  const uniqueMeshTriangles = trianglesPerMesh.reduce((sum, count) => sum + count, 0);
+  const nodes = json.nodes ?? [];
+  // A mesh referenced by several nodes is rendered several times. Budget the
+  // scene instances, not only the unique mesh definitions in the GLB.
+  const hasMeshInstances = nodes.some((node) => Number.isInteger(node.mesh));
+  let triangles = uniqueMeshTriangles;
+  let drawCallsEstimate = primitives;
+  if (hasMeshInstances) {
+    triangles = 0;
+    drawCallsEstimate = 0;
+    for (const node of nodes) {
+      if (!Number.isInteger(node.mesh) || !meshes[node.mesh]) continue;
+      triangles += trianglesPerMesh[node.mesh];
+      drawCallsEstimate += primitiveCounts[node.mesh];
     }
   }
   return {
     meshes: meshes.length,
     primitives,
     triangles,
-    nodes: (json.nodes ?? []).length,
+    nodes: nodes.length,
     materials: (json.materials ?? []).length,
     images: (json.images ?? []).length,
     textures: (json.textures ?? []).length,
     animations: (json.animations ?? []).length,
-    // Each primitive is at least one draw call; repeated nodes multiply it.
-    drawCallsEstimate: primitives,
+    drawCallsEstimate,
   };
 }
 
