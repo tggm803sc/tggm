@@ -68,3 +68,35 @@ test('reports a committed release if the audit journal is unavailable', async ()
     assert.equal((await f.runtime.list()).length, 1);
   } finally { await fs.rm(f.root, { recursive: true, force: true }); }
 });
+
+test('preserves and can roll back to a pre-migration single-project release', async () => {
+  const f = await fixture();
+  try {
+    const legacyId = 'tgg-os-legacy-2026';
+    const legacyDir = path.join(f.root, 'data', 'releases', legacyId);
+    await fs.mkdir(path.join(legacyDir, 'site'), { recursive: true });
+    await fs.writeFile(path.join(legacyDir, 'site', 'index.html'), 'legacy TGG OS');
+    const legacyDigest = await hashArtifact(path.join(legacyDir, 'site'));
+    await fs.writeFile(path.join(legacyDir, 'release.json'), JSON.stringify({
+      schema: 'tgg.deploy.release.v1',
+      authority: 'TGG',
+      project: 'tgg-os',
+      releaseId: legacyId,
+      artifactSha256: legacyDigest.sha256,
+      createdAt: '2026-01-01T00:00:00.000Z',
+      state: 'READY'
+    }));
+    await fs.writeFile(path.join(f.root, 'data', 'current.json'), JSON.stringify({
+      project: 'tgg-os',
+      releaseId: legacyId,
+      artifactSha256: legacyDigest.sha256,
+      previousReleaseId: null,
+      state: 'READY'
+    }));
+    assert.equal(await fs.readFile(path.join(await f.runtime.site('tgg-os'), 'index.html'), 'utf8'), 'legacy TGG OS');
+    await f.runtime.deploy({ artifactPath: f.first, project: 'tgg-os' });
+    const rollback = await f.runtime.rollback({ project: 'tgg-os' });
+    assert.equal(rollback.current.releaseId, legacyId);
+    assert.equal(await fs.readFile(path.join(await f.runtime.site('tgg-os'), 'index.html'), 'utf8'), 'legacy TGG OS');
+  } finally { await fs.rm(f.root, { recursive: true, force: true }); }
+});
