@@ -1,0 +1,113 @@
+name: TGG FLOW Regression
+
+on:
+  push:
+    branches:
+      - kilo/tgg-flow-phase4-autonomous-coordination
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tgg-flow-regression-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  regression:
+    name: TGG FLOW syntax and regression suite
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      TGG_COORDINATION_TEST_DATABASE_URL: postgresql://tggcoord:tggcoord@127.0.0.1:5432/tggcoord_test
+      TGG_COORDINATION_DATABASE_URL: postgresql://tggcoord:tggcoord@127.0.0.1:5432/tggcoord_test
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: tggcoord
+          POSTGRES_PASSWORD: tggcoord
+          POSTGRES_DB: tggcoord_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U tggcoord -d tggcoord_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install TGG Coordination PostgreSQL driver
+        run: npm --prefix tgg-coordination install --no-audit --no-fund
+
+      - name: Apply TGG Coordination PostgreSQL schema
+        run: npm --prefix tgg-coordination run migrate
+
+      - name: Syntax checks
+        run: |
+          node --check tgg-flow/workflow-store.mjs
+          node --check tgg-flow/server.mjs
+          node --check tgg-flow/tgg-coordination-mutex.mjs
+          node --check tgg-flow/worker.mjs
+          node --check tgg-flow/compose-smoke.mjs
+          node --check scripts/test-tgg-flow-phase4.mjs
+          node --check scripts/test-tgg-flow-phase48-concurrency.mjs
+          node --check scripts/test-tgg-flow-phase49-f18.mjs
+          node --check scripts/test-tgg-flow-d1-refusal.mjs
+          node --check scripts/test-tgg-flow-phase4-hardening.mjs
+          node --check scripts/validate-tgg-flow-openapi.mjs
+          node --check tgg-coordination/lease-store.mjs
+          node --check tgg-coordination/server.mjs
+          node --check tgg-coordination/client.mjs
+          node --check tgg-coordination/postgres-store.mjs
+          node --check tgg-coordination/migrate.mjs
+          node --check scripts/test-tgg-coordination-provider.mjs
+          node --check scripts/test-tgg-flow-coordination-e2e.mjs
+          node --check tgg-providers/directory.mjs
+          node --check scripts/test-tgg-provider-directory.mjs
+          node --check scripts/test-tgg-coordination-postgres-schema.mjs
+          node --check scripts/test-tgg-coordination-postgres-e2e.mjs
+          bash -n tgg-ci/run-canonical-check.sh
+
+      - name: TGG provider directory regression
+        run: npm run check:tgg-providers
+
+      - name: OpenAPI lock contract validation
+        run: npm run check:tgg-flow-openapi
+
+      - name: TGG Coordination provider regression
+        run: npm run check:tgg-coordination
+
+      - name: TGG FLOW and TGG Coordination end-to-end regression
+        run: node scripts/test-tgg-flow-coordination-e2e.mjs
+
+      - name: Phase 4 coordination regression
+        env:
+          TGG_FLOW_ROOT: ${{ runner.temp }}/tgg-flow-phase4
+        run: node scripts/test-tgg-flow-phase4.mjs
+
+      - name: Phase 4.8 multi-process concurrency regression
+        env:
+          TGG_FLOW_ROOT: ${{ runner.temp }}/tgg-flow-phase48
+        run: node scripts/test-tgg-flow-phase48-concurrency.mjs
+
+      - name: Phase 4.9 lock recovery regression
+        env:
+          TGG_FLOW_ROOT: ${{ runner.temp }}/tgg-flow-phase49
+        run: node scripts/test-tgg-flow-phase49-f18.mjs
+
+      - name: D1 refusal and retry regression
+        run: node scripts/test-tgg-flow-d1-refusal.mjs
+
+      - name: Phase 4 hardening regressions
+        run: node scripts/test-tgg-flow-phase4-hardening.mjs
