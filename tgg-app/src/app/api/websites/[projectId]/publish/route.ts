@@ -101,6 +101,7 @@ export async function POST(request: NextRequest, context: Context) {
           warning: "release_active_audit_record_failed",
           release: result.release,
           deployProject,
+          publicPath: "/sites/" + deployProject + "/",
         }, { status: 201, headers });
       }
       return NextResponse.json({ ok: true, release: result.release, deployProject, publicPath: "/sites/" + deployProject + "/" }, { status: 201, headers });
