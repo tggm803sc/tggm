@@ -78,10 +78,11 @@ async function main(){
   const base={...envBase,TGG_SOURCE_GIT_TOKEN:sourceToken};
   for(const service of services) await startService({...service,env:{...service.env,...(service.name==='source'?{TGG_SOURCE_GIT_TOKEN:sourceToken}:{})}});
   const buildEnv={...base,TGG_DEPLOY_DATA:path.join(DATA,'deploy'),TGG_DEPLOY_ARTIFACT_ROOT:path.join(DATA,'artifacts'),VITE_TGG_DEPLOY_URL:'http://127.0.0.1:8788'};
-  console.log('Building and publishing TGG OS / TGG Hub and browser TGG World as separate releases...');
+  console.log('Building and publishing TGG OS / Hub, browser TGG World and TGG Living City as separate releases...');
   await Promise.all([
     new Promise((resolve,reject)=>{const child=spawn(process.execPath,['tgg-deploy/cli.mjs','build','tgg-os'],{cwd:ROOT,env:buildEnv,stdio:'inherit',windowsHide:true});child.on('error',reject);child.on('exit',code=>code===0?resolve():reject(new Error('TGG OS build failed: '+code)));}),
-    new Promise((resolve,reject)=>{const child=spawn(process.execPath,['tgg-deploy/cli.mjs','build','tgg-world'],{cwd:ROOT,env:buildEnv,stdio:'inherit',windowsHide:true});child.on('error',reject);child.on('exit',code=>code===0?resolve():reject(new Error('TGG World browser build failed: '+code)));})
+    new Promise((resolve,reject)=>{const child=spawn(process.execPath,['tgg-deploy/cli.mjs','build','tgg-world'],{cwd:ROOT,env:buildEnv,stdio:'inherit',windowsHide:true});child.on('error',reject);child.on('exit',code=>code===0?resolve():reject(new Error('TGG World browser build failed: '+code)));}),
+    new Promise((resolve,reject)=>{const child=spawn(process.execPath,['tgg-deploy/cli.mjs','build','tgg-living-city'],{cwd:ROOT,env:buildEnv,stdio:'inherit',windowsHide:true});child.on('error',reject);child.on('exit',code=>code===0?resolve():reject(new Error('TGG Living City build failed: '+code)));})
   ]);
   console.log('Running TGG platform live certification...');
   run(process.execPath,['scripts/tgg-platform-doctor.mjs','--require-live'],{cwd:ROOT,env:{...buildEnv,TGG_PROJECTS_URL:'http://127.0.0.1:10020',TGG_SOURCE_URL:'http://127.0.0.1:10030',TGG_DEPLOY_URL:'http://127.0.0.1:8788'}});
@@ -89,7 +90,8 @@ async function main(){
   console.log('  TGG Hub / TGG OS: http://127.0.0.1:8788');
   console.log('  TGG Source:       http://127.0.0.1:10030');
   console.log('  TGG Projects:     http://127.0.0.1:10020');
-  console.log('  TGG World release: registered separately as tgg-world (Host route required)');
+  console.log('  TGG World release: registered separately as tgg-world (project path /sites/tgg-world/)');
+  console.log('  TGG Living City:    registered separately as tgg-living-city (project path /sites/tgg-living-city/)');
   console.log('  Source Git push token stored privately at: '+tokenFile);
   console.log('  Logs: '+LOGS);
   console.log('  Stop services: node scripts/tgg-platform-start.mjs --stop');
