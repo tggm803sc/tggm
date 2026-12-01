@@ -36,6 +36,11 @@ export default function WebsiteBuilderPage() {
   const [selected, setSelected] = useState("hero");
   const [saved, setSaved] = useState(false);
   const [tab, setTab] = useState<"design" | "content">("content");
+  const [cloudProjects, setCloudProjects] = useState<{id:string;name:string;slug:string;revision:number}[]>([]);
+  const [cloudProjectId, setCloudProjectId] = useState("");
+  const [cloudRevision, setCloudRevision] = useState(0);
+  const [cloudStatus, setCloudStatus] = useState("Checking TGG cloud…");
+  const [cloudBusy, setCloudBusy] = useState(false);
 
   useEffect(() => {
     try {
@@ -45,9 +50,61 @@ export default function WebsiteBuilderPage() {
         if (parsed && Array.isArray(parsed.sections) && parsed.sections.length) setProject(parsed);
       }
     } catch { /* Keep the safe starter project if local data is invalid. */ }
+    void refreshCloudProjects();
   }, []);
 
   const active = project.sections.find((section) => section.id === selected) ?? project.sections[0];
+
+  const refreshCloudProjects = async () => {
+    try {
+      const response = await fetch("/api/websites", { credentials: "same-origin", cache: "no-store" });
+      const data = await response.json();
+      if (!response.ok) { setCloudStatus(response.status === 401 ? "Sign in with Steam to use TGG Cloud." : "TGG Cloud is unavailable."); return; }
+      setCloudProjects(data.projects ?? []);
+      setCloudStatus((data.projects?.length ?? 0) ? "TGG Cloud connected." : "No cloud projects yet. Save this project to create one.");
+    } catch { setCloudStatus("Offline — local save and export are still available."); }
+  };
+
+  const loadCloudProject = async () => {
+    if (!cloudProjectId) return;
+    setCloudBusy(true);
+    try {
+      const response = await fetch(`/api/websites/${encodeURIComponent(cloudProjectId)}`, { credentials: "same-origin", cache: "no-store" });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error ?? "Could not load cloud project");
+      setProject(data.project.document);
+      setSelected(data.project.document.sections[0]?.id ?? "hero");
+      setCloudRevision(data.project.revision);
+      setCloudStatus(`Loaded cloud revision ${data.project.revision}.`);
+      setSaved(false);
+    } catch (error) { setCloudStatus(error instanceof Error ? error.message : "Cloud load failed."); }
+    finally { setCloudBusy(false); }
+  };
+
+  const saveCloudProject = async () => {
+    setCloudBusy(true);
+    try {
+      const payload = cloudProjectId ? { ...project, revision: cloudRevision } : project;
+      const response = await fetch(cloudProjectId ? `/api/websites/${encodeURIComponent(cloudProjectId)}` : "/api/websites", {
+        method: cloudProjectId ? "PUT" : "POST",
+        credentials: "same-origin",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const data = await response.json();
+      if (!response.ok) {
+        if (response.status === 409) setCloudStatus("Revision conflict — reload the latest cloud project before saving.");
+        else if (response.status === 401) setCloudStatus("Sign in with Steam to save to TGG Cloud.");
+        else setCloudStatus(data.error ?? "Cloud save failed.");
+        return;
+      }
+      if (!cloudProjectId) setCloudProjectId(data.project.id);
+      setCloudRevision(data.project.revision);
+      setCloudStatus(`Saved securely to TGG Cloud · revision ${data.project.revision}.`);
+      await refreshCloudProjects();
+    } catch { setCloudStatus("Cloud save failed. Your local project is unchanged."); }
+    finally { setCloudBusy(false); }
+  };
   const preview = useMemo(() => renderDocument(project), [project]);
   const updateProject = (patch: Partial<SiteProject>) => { setProject((current) => ({ ...current, ...patch })); setSaved(false); };
   const updateSection = (patch: Partial<BuilderSection>) => {
@@ -95,13 +152,21 @@ export default function WebsiteBuilderPage() {
         <div><div style={{ color: "#c7ff00", letterSpacing: 3, fontSize: 11, fontWeight: 900 }}>TGG CREATOR OS / WEB</div><h1 style={{ margin: "5px 0", fontSize: 27 }}>TGG Website Builder</h1><div style={{ color: "#94a3b8", fontSize: 13 }}>Build, preview, save and export TGG websites.</div></div>
         <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
           <a href="/" style={buttonStyle}>TGG Hub</a>
+          <select aria-label="Cloud website project" value={cloudProjectId} onChange={(event) => setCloudProjectId(event.target.value)} style={{ ...buttonStyle, maxWidth: 190 }}>
+            <option value="">New cloud project</option>
+            {cloudProjects.map((item) => <option key={item.id} value={item.id}>{item.name} · r{item.revision}</option>)}
+          </select>
+          <button onClick={() => void loadCloudProject()} disabled={!cloudProjectId || cloudBusy} style={buttonStyle}>Load cloud</button>
+          <button onClick={() => void refreshCloudProjects()} disabled={cloudBusy} style={buttonStyle}>Refresh cloud</button>
           <label style={buttonStyle}>Import JSON<input type="file" accept="application/json,.json" onChange={(event) => void importProject(event.target.files?.[0])} hidden /></label>
-          <button onClick={save} style={{ ...buttonStyle, borderColor: saved ? "#477c36" : "#46556a" }}>{saved ? "Saved on this device" : "Save project"}</button>
+          <button onClick={save} style={{ ...buttonStyle, borderColor: saved ? "#477c36" : "#46556a" }}>{saved ? "Saved on this device" : "Save locally"}</button>
+          <button onClick={() => void saveCloudProject()} disabled={cloudBusy} style={{ ...buttonStyle, background: "#c7ff00", color: "#10150a", borderColor: "#c7ff00", opacity: cloudBusy ? .6 : 1 }}>{cloudBusy ? "Working…" : "Save to TGG Cloud"}</button>
           <button onClick={exportProject} style={buttonStyle}>Export project</button>
           <button onClick={exportHtml} style={{ ...buttonStyle, background: "#c7ff00", color: "#10150a", borderColor: "#c7ff00", fontWeight: 900 }}>Export HTML</button>
         </div>
       </header>
 
+      <div role="status" aria-live="polite" style={{ maxWidth: 1600, margin: "0 auto 12px", color: "#a5b3c6", fontSize: 12 }}>{cloudStatus}</div>
       <div style={{ maxWidth: 1600, margin: "0 auto", display: "grid", gridTemplateColumns: "minmax(230px,270px) minmax(280px,390px) minmax(0,1fr)", gap: 14, alignItems: "start" }} className="builder-grid">
         <aside style={panelStyle}>
           <div style={eyebrowStyle}>SITE PROJECT</div>
