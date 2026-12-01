@@ -51,6 +51,29 @@
       "timeoutMs": 900000,
       "description": "TGG World Act I browser game; separate from the Unreal TGG World project",
       "environmentAllowlist": []
+    },
+    "tgg-living-city": {
+      "enabled": true,
+      "repository": "tggm803sc/tggm",
+      "workingDirectory": "tgg-living-city",
+      "installCommand": [
+        "npm",
+        "ci",
+        "--include=dev"
+      ],
+      "testCommand": [
+        "npm",
+        "test"
+      ],
+      "buildCommand": [
+        "npm",
+        "run",
+        "build"
+      ],
+      "artifactDirectory": "tgg-living-city/dist",
+      "timeoutMs": 300000,
+      "description": "TGG-owned multi-page Living City browser experience; separate from Unreal TGG World and TGG Graphics Studio",
+      "environmentAllowlist": []
     }
   }
 }
