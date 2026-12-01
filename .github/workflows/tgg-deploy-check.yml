@@ -5,6 +5,11 @@ on:
     branches: [main]
     paths:
       - "tgg-deploy/**"
+      - "tgg-source/**"
+      - "tgg-projects/**"
+      - "tgg-ci/**"
+      - "scripts/tgg-platform-*.mjs"
+      - "deployment/start-tgg-platform-*"
       - "tgg-game3d/**"
       - "package.json"
       - ".github/workflows/tgg-deploy-check.yml"
@@ -12,6 +17,11 @@ on:
     branches: [main]
     paths:
       - "tgg-deploy/**"
+      - "tgg-source/**"
+      - "tgg-projects/**"
+      - "tgg-ci/**"
+      - "scripts/tgg-platform-*.mjs"
+      - "deployment/start-tgg-platform-*"
       - "package.json"
       - ".github/workflows/tgg-deploy-check.yml"
   workflow_dispatch:
@@ -20,6 +30,21 @@ permissions:
   contents: read
 
 jobs:
+  platform-contract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Verify TGG Source and Projects contracts
+        run: |
+          npm run check:tgg-source
+          npm run check:tgg-projects
+      - name: Verify coordinated TGG platform launcher and registry
+        run: npm run check:tgg-platform
+
   deploy-contract:
     runs-on: ubuntu-latest
     timeout-minutes: 10
