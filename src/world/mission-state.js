@@ -15,6 +15,13 @@ export const MISSION_EVENTS = {
   'sl-setup-market': 'enter-vehicle',
   'sl-vendor-terms': 'arrive-pickup',
   'sl-close-market': 'route-complete',
+  // Chapter 7, Maya's room (src/world/maya-story.js). The ids are unique to the
+  // chapter; the studio handler maps them onto the room's own beats.
+  'm7-enter-studio': 'enter-studio',
+  'm7-meet-maya': 'dialogue-complete',
+  'm7-build-loop': 'loop-built',
+  'm7-play-for-maya': 'loop-played',
+  'm7-save-session': 'session-saved',
   // Chapter 6 freight run (src/world/cargo-freight.js).
   'cf-collect-van': 'enter-vehicle',
   'cf-load-cargo': 'cargo-loaded',

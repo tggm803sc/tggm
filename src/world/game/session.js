@@ -107,6 +107,7 @@ import { GATE9_CALL, decideGate9 } from '../gate9-call.js';
 import { characterById, CHARACTERS } from '../data/cast.js';
 import { INTERIOR_POINTS, day4Beat, day4Choice, day4Completion, day4Mission, isDay4Mission } from '../day4-missions.js';
 import { FREIGHT_MISSION_ID, freightCompletion } from '../cargo-freight.js';
+import { MAYA_INTRO_MISSION_ID, MAYA_TAKE_MISSION_ID, mayaInvitation } from '../maya-story.js';
 import { roadSurface, weatherAt, weatherNotice, weatherSummary } from '../weather.js';
 import { displayLabel, engineProfileFor, normalizeDisplayProfile } from '../display.js';
 import { payVenueActivity, planVenueActivity } from '../venue-activity-run.js';
@@ -2900,6 +2901,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     }
     if (currentMissionId === 'm1-03-play-it-for-the-city') return 'Midtown';
     if (currentMissionId === FREIGHT_MISSION_ID) return 'Meridian Air Cargo';
+    if (currentMissionId === MAYA_INTRO_MISSION_ID || currentMissionId === MAYA_TAKE_MISSION_ID) return 'Studio 808';
     if (currentMissionId === 'm1-02-the-room') return 'Studio Row';
     return 'The Runway';
   }
@@ -4492,8 +4494,19 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     });
   }
 
+  // Chapter 7 gives its objectives chapter-unique ids; the room's beats are the
+  // same ones Act 1 uses, so the handler only needs the names translated.
+  const STUDIO_STEP_ALIASES = {
+    'm7-enter-studio': 'enter-studio',
+    'm7-meet-maya': 'meet-maya',
+    'm7-build-loop': 'build-loop',
+    'm7-play-for-maya': 'play-for-maya',
+    'm7-save-session': 'save-session',
+  };
+
   function studioObjectives() {
-    const step = currentStep(run)?.objectiveId;
+    const stepId = currentStep(run)?.objectiveId;
+    const step = STUDIO_STEP_ALIASES[stepId] || stepId;
     if (!step) return;
     if (step === 'enter-studio') {
       if (player.z > sceneInfo.spawn.z + 2.2) {
@@ -4530,18 +4543,30 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   async function talkToMaya() {
     if (studioDialogueShown || !run) return;
     studioDialogueShown = true;
-    const scene = sceneById('sc-studio-01');
+    // Chapter 7 opens with Maya's terms, not with the Act 1 session briefing.
+    const intro = currentMissionId === MAYA_INTRO_MISSION_ID;
+    const scene = intro ? null : sceneById('sc-studio-01');
+    const script = intro
+      ? mayaInvitation()
+      : { lines: scene.dialogue.map((line) => ({ ...line })), branch: scene.branches?.[0] || null };
     const activeRun = run;
     const activeScene = currentSceneId;
     const choice = await hud.playDialogue({
-      lines: scene.dialogue.map((line) => ({ ...line })),
-      branch: scene.branches?.[0] || null,
+      lines: script.lines,
+      branch: script.branch,
       speakerFor: speakerName,
     });
     if (!stillLive(activeRun, activeScene)) return;
     if (choice) dispatch({ type: 'choose', choiceId: choice });
+    // The terms are a story flag the save keeps; the runtime gate never reads it.
+    if (intro && choice) callbacks.onMayaTerms?.(choice);
     dispatch({ type: 'dialogue-complete' });
-    hud.showTutorial('Open the console and program the eight-bar loop.', 7);
+    hud.showTutorial(
+      intro
+        ? 'Maya sets the tape running. The room is yours when you are ready to play it.'
+        : 'Open the console and program the eight-bar loop.',
+      7,
+    );
   }
 
   function openSequencer({ live = false, venue = null, onSaved = null } = {}) {
@@ -4701,7 +4726,11 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       if (isDay4Mission(currentMissionId)) day4InteriorObjectives(delta);
       else interiorObjectives(delta);
     } else if (isDay4Mission(currentMissionId)) day4DistrictObjectives(delta);
-    else if (currentMissionId === 'm1-02-the-room') studioObjectives(delta);
+    else if (
+      currentMissionId === 'm1-02-the-room' ||
+      currentMissionId === MAYA_INTRO_MISSION_ID ||
+      currentMissionId === MAYA_TAKE_MISSION_ID
+    ) studioObjectives(delta);
     else if (!currentMissionId && currentSceneId === 'scene-district') districtObjectives(delta);
     else if (currentMissionId === 'm1-03-play-it-for-the-city') districtObjectives(delta);
     else if (currentMissionId === FREIGHT_MISSION_ID) freightRunObjectives(delta);

@@ -118,6 +118,8 @@ const RUNTIME = {
   staleWarned: false,
 };
 
+import { recordMayaTerms } from './maya-story.js';
+
 function withStoryFlags(save, flags) {
   if (!save) return save;
   return {
@@ -378,6 +380,15 @@ function startGame(missionId, options = {}) {
           persistSave();
           hud.setSave(RUNTIME.save);
         }
+        return RUNTIME.save;
+      },
+      onMayaTerms: (choiceId) => {
+        // Chapter 7's invitation. The flag is the agreement, not a key: the
+        // chapter is opened by the saved completion list, never by this.
+        RUNTIME.save = recordMayaTerms(RUNTIME.save, choiceId);
+        persistSave();
+        hud.setSave(RUNTIME.save);
+        hud.refreshPhone();
         return RUNTIME.save;
       },
       onVenue: ({ venueId, state, cash = 0, reputation = 0, xp = 0 }) => {

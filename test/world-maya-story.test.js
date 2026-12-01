@@ -1,0 +1,142 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+
+import {
+  MAYA_CHAPTER,
+  MAYA_CHAPTER_ID,
+  MAYA_INTRO_MISSION_ID,
+  MAYA_TAKE_MISSION_ID,
+  MAYA_STORY_MISSIONS,
+  MAYA_TERMS,
+  mayaCompletion,
+  mayaTerms,
+  mayaTermsRecord,
+  mayaUnlocked,
+  recordMayaTerms,
+} from '../src/world/maya-story.js';
+import { FREIGHT_MISSION_ID } from '../src/world/cargo-freight.js';
+import { CHAPTERS, MISSIONS, missionById } from '../src/world/data/story.js';
+import { missionAvailable, missionPrerequisites } from '../src/world/progression.js';
+import { MISSION_EVENTS, createMissionRun, dispatchMissionEvent } from '../src/world/mission-state.js';
+
+/** A career save whose only meaningful content is the completion list. */
+function saveWith(completed = [], { flags = {}, world = true } = {}) {
+  return {
+    format: 'tgg-world-save',
+    version: 1,
+    profile: { id: 'maya-qa', name: 'Maya QA', careerId: 'artist', districtId: 'runway' },
+    progress: { missionsCompleted: [...completed], missionsUnlocked: [], chapterId: 'ch7-studio' },
+    ...(world ? { world: { story: { flags: { ...flags } } } } : {}),
+  };
+}
+
+test('the chapter is registered with Maya and her two missions, in order', () => {
+  assert.ok(CHAPTERS.some((chapter) => chapter.id === MAYA_CHAPTER_ID), 'Chapter 7 is in the story');
+  assert.equal(MAYA_CHAPTER.number, 7);
+  assert.deepEqual(MAYA_CHAPTER.missionIds, [MAYA_INTRO_MISSION_ID, MAYA_TAKE_MISSION_ID]);
+  assert.deepEqual(
+    MAYA_STORY_MISSIONS.map((mission) => mission.id),
+    [MAYA_INTRO_MISSION_ID, MAYA_TAKE_MISSION_ID],
+  );
+  assert.equal(missionById(MAYA_INTRO_MISSION_ID).giverId, 'maya-osei');
+  assert.equal(missionById(MAYA_INTRO_MISSION_ID).playableSceneId, 'scene-studio');
+  assert.equal(missionById(MAYA_TAKE_MISSION_ID).playableSceneId, 'scene-studio');
+});
+
+test('Maya stays locked until the freight run is in the saved completion list', () => {
+  const mission = missionById(MAYA_INTRO_MISSION_ID);
+  const before = missionAvailable(saveWith([]), mission, MISSIONS);
+  assert.equal(before.available, false, 'a new career cannot open the room');
+  assert.match(before.reason, /Freight Run/i);
+
+  const after = missionAvailable(saveWith([FREIGHT_MISSION_ID]), mission, MISSIONS);
+  assert.equal(after.available, true, 'the completed freight run opens the room');
+  assert.equal(mayaUnlocked(saveWith([FREIGHT_MISSION_ID])), true);
+  assert.equal(mayaUnlocked(saveWith([])), false);
+});
+
+test('a forged story flag cannot open the chapter', () => {
+  const forged = saveWith([], { flags: { 'maya-terms-artist': true, 'maya-invited': true } });
+  assert.equal(mayaUnlocked(forged), false);
+  assert.equal(missionAvailable(forged, missionById(MAYA_INTRO_MISSION_ID), MISSIONS).available, false);
+  // The terms are readable, but they unlock nothing.
+  assert.equal(mayaTerms(forged), 'artist');
+});
+
+test('a save without a world or story block still loads and stays locked', () => {
+  const bare = saveWith([], { world: false });
+  assert.equal(mayaUnlocked(bare), false);
+  assert.equal(mayaTerms(bare), null);
+  assert.equal(missionAvailable(bare, missionById(MAYA_INTRO_MISSION_ID), MISSIONS).available, false);
+});
+
+test('the two missions chain: the intro needs freight, the take needs the intro', () => {
+  assert.deepEqual(missionPrerequisites(missionById(MAYA_INTRO_MISSION_ID), MISSIONS), [FREIGHT_MISSION_ID]);
+  assert.deepEqual(missionPrerequisites(missionById(MAYA_TAKE_MISSION_ID), MISSIONS), [MAYA_INTRO_MISSION_ID]);
+
+  const onlyFreight = saveWith([FREIGHT_MISSION_ID]);
+  assert.equal(missionAvailable(onlyFreight, missionById(MAYA_INTRO_MISSION_ID), MISSIONS).available, true);
+  assert.equal(missionAvailable(onlyFreight, missionById(MAYA_TAKE_MISSION_ID), MISSIONS).available, false);
+
+  const both = saveWith([FREIGHT_MISSION_ID, MAYA_INTRO_MISSION_ID]);
+  assert.equal(missionAvailable(both, missionById(MAYA_TAKE_MISSION_ID), MISSIONS).available, true);
+});
+
+test('the terms are recorded once, survive a reload, and never touch the completion list', () => {
+  const start = saveWith([FREIGHT_MISSION_ID]);
+  const chosen = recordMayaTerms(start, 'terms-artist');
+  assert.equal(chosen.world.story.flags[MAYA_TERMS[0].flag], true);
+  assert.equal(mayaTerms(chosen), 'artist');
+  assert.deepEqual(chosen.progress.missionsCompleted, start.progress.missionsCompleted, 'terms are not a completion');
+
+  // A replay that answers the same way is a no-op.
+  assert.equal(recordMayaTerms(chosen, 'terms-artist'), chosen);
+  // The reload path is JSON, so the flag has to survive it.
+  assert.equal(mayaTerms(JSON.parse(JSON.stringify(chosen))), 'artist');
+  // An unknown choice is refused rather than inventing a third agreement.
+  assert.equal(recordMayaTerms(chosen, 'terms-nobody'), chosen);
+  assert.equal(mayaTerms(recordMayaTerms(start, 'terms-producer')), 'producer');
+});
+
+test('switching terms keeps exactly one agreement in the save', () => {
+  const first = recordMayaTerms(saveWith([FREIGHT_MISSION_ID]), 'terms-artist');
+  const second = {
+    ...first,
+    world: { story: { flags: { ...first.world.story.flags, [MAYA_TERMS[1].flag]: true } } },
+  };
+  const flags = second.world.story.flags;
+  assert.equal(mayaTerms(second), 'artist', 'the first agreement wins while both are set');
+  assert.equal(Object.keys(flags).filter((flag) => /^maya-terms-/.test(flag)).length, 2);
+  assert.equal(mayaTermsRecord(second).choiceId, 'terms-artist');
+});
+
+test('every Chapter 7 objective is dispatchable by the mission engine', () => {
+  // Chapter-unique ids, so the continuity check stays clean; each maps to the
+  // room beat that actually plays it.
+  const events = {
+    'm7-enter-studio': 'enter-studio',
+    'm7-meet-maya': 'dialogue-complete',
+    'm7-build-loop': 'loop-built',
+    'm7-play-for-maya': 'loop-played',
+    'm7-save-session': 'session-saved',
+  };
+  for (const mission of MAYA_STORY_MISSIONS) {
+    let run = createMissionRun({ missionId: mission.id, now: 1 }).run;
+    for (const objective of mission.objectives) {
+      assert.equal(MISSION_EVENTS[objective.id], events[objective.id], `${objective.id} maps to its event`);
+      run = dispatchMissionEvent(run, { type: events[objective.id] }).run;
+      assert.notEqual(run.currentObjectiveId, objective.id, `${objective.id} advanced`);
+    }
+    assert.equal(run.status, 'complete', `${mission.id} can be finished by the real events`);
+  }
+});
+
+test('the completion card states the terms and promises no unlock', () => {
+  const chosen = recordMayaTerms(saveWith([FREIGHT_MISSION_ID]), 'terms-producer');
+  const intro = mayaCompletion(MAYA_INTRO_MISSION_ID, chosen);
+  assert.match(intro.subtitle, /run the desk/i, 'the card quotes the agreement that was made');
+  assert.ok(intro.rows.some((row) => /producer/i.test(row)), 'the row names the terms');
+  const take = mayaCompletion(MAYA_TAKE_MISSION_ID, chosen);
+  assert.match(take.subtitle, /Eight bars saved/);
+  assert.equal(/unlock/i.test(JSON.stringify(intro) + JSON.stringify(take)), false, 'no card promises an unlock');
+});

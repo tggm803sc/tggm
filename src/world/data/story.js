@@ -7,6 +7,7 @@
 import { ACT4_CHAPTERS, ACT4_STORY_MISSIONS } from '../act4-missions.js';
 import { STREET_LIFE_CHAPTER, STREET_LIFE_STORY_MISSIONS } from '../street-missions.js';
 import { CARGO_FREIGHT_CHAPTER, CARGO_FREIGHT_STORY_MISSIONS } from '../cargo-freight.js';
+import { MAYA_CHAPTER, MAYA_STORY_MISSIONS } from '../maya-story.js';
 
 export const CHAPTERS = [
   {
@@ -45,6 +46,7 @@ export const CHAPTERS = [
   ...ACT4_CHAPTERS,
   STREET_LIFE_CHAPTER,
   CARGO_FREIGHT_CHAPTER,
+  MAYA_CHAPTER,
 ];
 
 const OBJECTIVE = (id, label, type, detail = '') => ({ id, label, type, detail });
@@ -411,6 +413,7 @@ export const MISSIONS = [
   ...ACT4_STORY_MISSIONS,
   ...STREET_LIFE_STORY_MISSIONS,
   ...CARGO_FREIGHT_STORY_MISSIONS,
+  ...MAYA_STORY_MISSIONS,
 ];
 
 /**
