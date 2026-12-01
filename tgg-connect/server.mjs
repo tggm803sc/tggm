@@ -5,6 +5,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import {pipeline} from 'node:stream/promises';
 import {initCoreStore,listAdapters,registerAdapter,createTask,getTask,listTasks,approveTask,transitionTask} from './core-store.mjs';
+import {initCredentialStore,createCredential,listCredentials,revokeCredential,authenticateToken,hasScope} from './credential-store.mjs';
 
 const HOST=String(process.env.TGG_CONNECT_HOST||'127.0.0.1');
 const PORT=Number(process.env.TGG_CONNECT_PORT||10050);
@@ -23,6 +24,7 @@ if(!Number.isInteger(PORT)||PORT<1||PORT>65535)throw new Error('invalid_TGG_CONN
 await fs.mkdir(TRANSFERS,{recursive:true,mode:0o700});
 await fs.mkdir(OBJECTS,{recursive:true,mode:0o700});
 await initCoreStore(DATA);
+await initCredentialStore(DATA);
 
 const json=(res,status,data,headers={})=>{
   res.writeHead(status,{'content-type':'application/json; charset=utf-8','cache-control':'no-store','x-content-type-options':'nosniff',...headers});
@@ -63,10 +65,16 @@ async function saveTransfer(meta){
   await fs.writeFile(tmp,JSON.stringify(meta,null,2),{mode:0o600});
   await fs.rename(tmp,file);
 }
-function authorized(req){
+async function principalFor(req){
   const header=String(req.headers.authorization||'');
-  const supplied=header.startsWith('Bearer ')?header.slice(7):'';
-  return supplied.length===TOKEN.length&&crypto.timingSafeEqual(Buffer.from(supplied),Buffer.from(TOKEN));
+  const token=header.startsWith('Bearer ')?header.slice(7):'';
+  return authenticateToken(token,TOKEN);
+}
+function requireScope(principal,scope,projectId=null){
+  if(!hasScope(principal,scope,projectId))throw new Error('scope_forbidden');
+}
+function requireMaster(principal){
+  if(principal?.kind!=='master')throw new Error('master_credential_required');
 }
 function expectedChunkBytes(meta,index){
   return Math.max(0,Math.min(meta.chunk_size,meta.size-index*meta.chunk_size));
@@ -88,38 +96,82 @@ async function route(req,res){
   if(req.method==='GET'&&url.pathname==='/openapi.json')return json(res,200,JSON.parse(await fs.readFile(new URL('./openapi.json',import.meta.url),'utf8')));
   if(req.method==='GET'&&url.pathname==='/.well-known/tgg-connect.json')return json(res,200,{
     ok:true,owner:'TGG',service:'tgg-connect',version:'1.0.0',
-    capabilities:['adapter.registry','task.queue','task.approval','artifact.upload','artifact.download','artifact.sha256','git.bundle.verify','git.bundle.import','git.push.explicit'],
-    openapi:'/openapi.json',health:'/health',auth:'bearer-token'
+    capabilities:['adapter.registry','adapter.credentials','scoped.authorization','task.queue','task.approval','artifact.upload','artifact.download','artifact.sha256','git.bundle.verify','git.bundle.import','git.push.explicit'],
+    openapi:'/openapi.json',health:'/health',auth:'master-and-scoped-adapter-bearer-tokens'
   });
-  if(!authorized(req))return json(res,401,{ok:false,error:'connect_auth_required'},{'www-authenticate':'Bearer realm="TGG CONNECT"'});
+  const principal=await principalFor(req);
+  if(!principal)return json(res,401,{ok:false,error:'connect_auth_required'},{'www-authenticate':'Bearer realm="TGG CONNECT"'});
 
-  if(req.method==='GET'&&url.pathname==='/v1/adapters')return json(res,200,{ok:true,adapters:await listAdapters()});
-  if(req.method==='POST'&&url.pathname==='/v1/adapters')return json(res,201,{ok:true,adapter:await registerAdapter(await readJson(req))});
-  if(req.method==='GET'&&url.pathname==='/v1/tasks')return json(res,200,{ok:true,tasks:await listTasks(url.searchParams.get('limit'))});
-  if(req.method==='POST'&&url.pathname==='/v1/tasks')return json(res,201,{ok:true,task:await createTask(await readJson(req))});
+  if(req.method==='GET'&&url.pathname==='/v1/adapters'){
+    requireScope(principal,'registry:read');
+    return json(res,200,{ok:true,adapters:await listAdapters()});
+  }
+  if(req.method==='POST'&&url.pathname==='/v1/adapters'){
+    requireMaster(principal);
+    return json(res,201,{ok:true,adapter:await registerAdapter(await readJson(req))});
+  }
 
+  if(url.pathname==='/v1/credentials'&&req.method==='GET'){
+    requireMaster(principal);
+    return json(res,200,{ok:true,credentials:await listCredentials()});
+  }
+  if(url.pathname==='/v1/credentials'&&req.method==='POST'){
+    requireMaster(principal);
+    const result=await createCredential(await readJson(req),await listAdapters());
+    return json(res,201,{ok:true,...result});
+  }
+  const credentialMatch=url.pathname.match(/^\/v1\/credentials\/([0-9a-f-]{36})$/i);
+  if(credentialMatch&&req.method==='DELETE'){
+    requireMaster(principal);
+    return json(res,200,{ok:true,credential:await revokeCredential(credentialMatch[1])});
+  }
+
+  if(req.method==='GET'&&url.pathname==='/v1/tasks'){
+    requireScope(principal,'tasks:read');
+    const all=await listTasks(url.searchParams.get('limit'));
+    const tasks=all.filter(task=>hasScope(principal,'tasks:read',task.project_id)&&(principal.kind==='master'||task.target_adapter===principal.adapter_id));
+    return json(res,200,{ok:true,tasks});
+  }
+  if(req.method==='POST'&&url.pathname==='/v1/tasks'){
+    const input=await readJson(req);
+    requireScope(principal,'tasks:write',input.project_id);
+    if(principal.kind!=='master'&&input.target_adapter!==principal.adapter_id)throw new Error('adapter_task_scope_forbidden');
+    return json(res,201,{ok:true,task:await createTask(input)});
+  }
   const taskParts=url.pathname.split('/').filter(Boolean);
   if(taskParts[0]==='v1'&&taskParts[1]==='tasks'&&ID.test(taskParts[2]||'')){
     const taskId=taskParts[2],action=taskParts[3]||'';
-    if(req.method==='GET'&&!action)return json(res,200,{ok:true,task:await getTask(taskId)});
-    if(req.method==='POST'&&action==='approve'){
-      const input=await readJson(req);
-      return json(res,200,{ok:true,task:await approveTask(taskId,input.actor)});
+    const task=await getTask(taskId);
+    if(req.method==='GET'&&!action){
+      requireScope(principal,'tasks:read',task.project_id);
+      if(principal.kind!=='master'&&task.target_adapter!==principal.adapter_id)throw new Error('adapter_task_scope_forbidden');
+      return json(res,200,{ok:true,task});
     }
-    if(req.method==='POST'&&action==='status')return json(res,200,{ok:true,task:await transitionTask(taskId,await readJson(req))});
+    if(req.method==='POST'&&action==='approve'){
+      requireScope(principal,'tasks:approve',task.project_id);
+      const input=await readJson(req);
+      return json(res,200,{ok:true,task:await approveTask(taskId,input.actor||principal.adapter_id)});
+    }
+    if(req.method==='POST'&&action==='status'){
+      requireScope(principal,'tasks:write',task.project_id);
+      if(principal.kind!=='master'&&task.target_adapter!==principal.adapter_id)throw new Error('adapter_task_scope_forbidden');
+      return json(res,200,{ok:true,task:await transitionTask(taskId,await readJson(req))});
+    }
   }
 
   if(req.method==='POST'&&url.pathname==='/v1/transfers'){
     const input=await readJson(req);
+    const projectId=String(input.project_id||'tgg-shared');
+    requireScope(principal,'artifacts:write',projectId);
     const size=Number(input.size),sha256=String(input.sha256||'').toLowerCase();
     if(!Number.isSafeInteger(size)||size<1||size>MAX_FILE)throw new Error('invalid_artifact_size');
     if(!/^[a-f0-9]{64}$/.test(sha256))throw new Error('invalid_sha256');
     const id=crypto.randomUUID(),dir=transferDir(id);
     await fs.mkdir(path.join(dir,'chunks'),{recursive:true,mode:0o700});
     const meta={
-      schema:'tgg.connect.transfer.v1',id,filename:safeFilename(input.filename),size,sha256,
+      schema:'tgg.connect.transfer.v1',id,project_id:projectId,filename:safeFilename(input.filename),size,sha256,
       chunk_size:CHUNK_SIZE,chunks:Math.ceil(size/CHUNK_SIZE),received:[],
-      source:safeLabel(input.source),destination:safeLabel(input.destination),
+      source:safeLabel(input.source||principal.adapter_id),destination:safeLabel(input.destination),
       status:'uploading',created_at:new Date().toISOString(),completed_at:null
     };
     await saveTransfer(meta);
@@ -130,9 +182,12 @@ async function route(req,res){
   if(!match)return json(res,404,{ok:false,error:'route_not_found'});
   const [,id,indexText,action]=match;
   const meta=await loadTransfer(id);
-  if(req.method==='GET'&&!indexText&&!action)return json(res,200,{ok:true,transfer:meta});
-
+  if(req.method==='GET'&&!indexText&&!action){
+    requireScope(principal,'artifacts:read',meta.project_id);
+    return json(res,200,{ok:true,transfer:meta});
+  }
   if(req.method==='PUT'&&indexText!==undefined){
+    requireScope(principal,'artifacts:write',meta.project_id);
     return withTransferLock(id,async()=>{
       const current=await loadTransfer(id);
       if(current.status!=='uploading')throw new Error('transfer_not_uploading');
@@ -155,8 +210,8 @@ async function route(req,res){
       return json(res,200,{ok:true,id,index,received:current.received.length,total:current.chunks});
     });
   }
-
   if(req.method==='POST'&&action==='finalize'){
+    requireScope(principal,'artifacts:write',meta.project_id);
     return withTransferLock(id,async()=>{
       const current=await loadTransfer(id);
       if(current.status==='complete')return json(res,200,{ok:true,transfer:current});
@@ -169,34 +224,23 @@ async function route(req,res){
           const chunkPath=path.join(transferDir(id),'chunks',String(index).padStart(8,'0')+'.part');
           const chunk=await fs.readFile(chunkPath);
           if(chunk.length!==expectedChunkBytes(current,index))throw new Error('stored_chunk_size_mismatch');
-          hash.update(chunk);total+=chunk.length;
-          await handle.writeFile(chunk);
+          hash.update(chunk);total+=chunk.length;await handle.writeFile(chunk);
         }
         await handle.sync();
-      }catch(error){
-        await fs.rm(tmp,{force:true});
-        throw error;
-      }finally{await handle.close();}
+      }catch(error){await fs.rm(tmp,{force:true});throw error;}
+      finally{await handle.close();}
       const actual=hash.digest('hex');
-      if(total!==current.size||actual!==current.sha256){
-        await fs.rm(tmp,{force:true});
-        throw new Error('artifact_integrity_check_failed');
-      }
+      if(total!==current.size||actual!==current.sha256){await fs.rm(tmp,{force:true});throw new Error('artifact_integrity_check_failed');}
       await fs.rename(tmp,objectPath(id));
       current.status='complete';current.completed_at=new Date().toISOString();current.received_bytes=total;
       await saveTransfer(current);
       return json(res,200,{ok:true,transfer:current});
     });
   }
-
   if(req.method==='GET'&&action==='download'){
+    requireScope(principal,'artifacts:read',meta.project_id);
     if(meta.status!=='complete')throw new Error('transfer_not_complete');
-    res.writeHead(200,{
-      'content-type':'application/octet-stream',
-      'content-length':String(meta.size),
-      'content-disposition':'attachment; filename="'+meta.filename+'"',
-      'cache-control':'no-store','x-tgg-sha256':meta.sha256,'x-content-type-options':'nosniff'
-    });
+    res.writeHead(200,{'content-type':'application/octet-stream','content-length':String(meta.size),'content-disposition':'attachment; filename="'+meta.filename+'"','cache-control':'no-store','x-tgg-sha256':meta.sha256,'x-content-type-options':'nosniff'});
     await pipeline(createReadStream(objectPath(id)),res);
     return;
   }
@@ -207,7 +251,7 @@ const server=http.createServer((req,res)=>{
   route(req,res).catch(error=>{
     if(!res.headersSent){
       const message=String(error.message||error);
-      const status=/not_found/.test(message)?404:/auth/.test(message)?401:/incomplete|conflict|not_uploading|not_complete|integrity|not_registered|awaiting_approval|state_transition|success_evidence_required|built_in_adapter_cannot_be_overridden/.test(message)?409:/approval_required|approval_required_by_policy/.test(message)?403:/invalid|mismatch|too_large|must_not_contain|request_body|credential_reference|secret_values/.test(message)?400:500;
+      const status=/not_found/.test(message)?404:/auth/.test(message)?401:/scope_forbidden|adapter_task_scope_forbidden|master_credential_required|approval_required|approval_required_by_policy/.test(message)?403:/incomplete|conflict|not_uploading|not_complete|integrity|not_registered|awaiting_approval|state_transition|success_evidence_required|built_in_adapter_cannot_be_overridden/.test(message)?409:/invalid|mismatch|too_large|must_not_contain|request_body|credential_reference|secret_values/.test(message)?400:500;
       json(res,status,{ok:false,error:message});
     }else res.destroy(error);
   });
