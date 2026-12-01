@@ -53,3 +53,21 @@ Each project has an independent release store, active pointer and rollback histo
 ## Registered TGG World target
 
 The deployment allowlist includes `tgg-world`, the browser-based TGG World Act I project in `tgg-game3d`. The pipeline runs its dependency install, game tests and production build before publishing an isolated release. This is the browser game target and does not replace or merge with the separate Unreal TGG World project. Map a hostname such as `world.your-domain.example` to `tgg-world` in `TGG_DEPLOY_HOST_MAP` to serve it through TGG Edge.
+
+## Scheduled backups (Linux systemd)
+
+Run a one-time verified snapshot at any time:
+
+```bash
+bash deployment/backup-tgg-deploy.sh
+```
+
+For automatic daily snapshots, install the supplied systemd user-unit templates. Copy `deployment/tgg-deploy-backup@.service` and `deployment/tgg-deploy-backup@.timer` into `~/.config/systemd/user/`, then replace the `%h/tggm` paths in the service with the actual TGG repository path if it is different. Enable with:
+
+```bash
+systemctl --user daemon-reload
+systemctl --user enable --now tgg-deploy-backup@$(id -un).timer
+systemctl --user list-timers tgg-deploy-backup@$(id -un).timer
+```
+
+Backups default to `deployment/tgg-deploy-backups`; set `TGG_DEPLOY_BACKUP_ROOT` in the host env file to place them on a separate mounted disk. Copy verified snapshots off-host for disaster recovery. The scheduler does not delete older backups automatically.
