@@ -175,6 +175,21 @@ export function mountStudioConsole({ root, initial = {}, onSave = null, selfTest
       fileInput,
     );
     const recordBtn = h('button', { class: 'w-btn', type: 'button', text: '● Record vocal', 'aria-label': 'Record a vocal take', onclick: () => toggleRecord() });
+    const monitorBtn = h('button', {
+      class: 'w-btn w-console-toggle',
+      type: 'button',
+      text: 'Monitor off',
+      'aria-pressed': 'false',
+      title: 'Hear the mic through the chain while you record — use headphones',
+      onclick: () => toggleMonitor(),
+    });
+    const checkBtn = h('button', {
+      class: 'w-btn',
+      type: 'button',
+      text: 'Check mic',
+      title: 'Open the microphone and watch the meter for four seconds',
+      onclick: () => checkMic(),
+    });
     const meterFill = h('span', { class: 'w-console-meter-fill' });
     const meter = h('div', { class: 'w-console-meter', 'aria-hidden': 'true' }, meterFill);
     const bounceBtn = h('button', { class: 'w-btn', type: 'button', text: 'Bounce mix', onclick: () => bounce() });
@@ -217,6 +232,9 @@ export function mountStudioConsole({ root, initial = {}, onSave = null, selfTest
       bounced: null,
       // Resolves the open take when the player presses Stop.
       stopTake: null,
+      monitor: false,
+      checking: false,
+      peakSeen: 0,
       lastSelfTest: null,
     };
 
@@ -225,7 +243,6 @@ export function mountStudioConsole({ root, initial = {}, onSave = null, selfTest
     let graph = null;
     let beatSource = null;
     let vocalSource = null;
-    let micStream = null;
     let recorder = null;
 
     function ensureAudio() {
@@ -250,42 +267,58 @@ export function mountStudioConsole({ root, initial = {}, onSave = null, selfTest
         beatBus.gain.value = 0.85;
         beatBus.connect(master);
 
-        const vocalBus = ctx.createGain();
-        const low = ctx.createBiquadFilter();
-        low.type = 'lowshelf';
-        low.frequency.value = 180;
-        const high = ctx.createBiquadFilter();
-        high.type = 'highshelf';
-        high.frequency.value = 6000;
-        const comp = ctx.createDynamicsCompressor();
-        comp.knee.value = 12;
-        comp.ratio.value = 4;
-        comp.attack.value = 0.006;
-        comp.release.value = 0.18;
-        const dry = ctx.createGain();
-        const wet = ctx.createGain();
-        const convolver = ctx.createConvolver();
-        convolver.buffer = roomImpulse(ctx);
-        vocalBus.connect(low);
-        low.connect(high);
-        high.connect(comp);
-        comp.connect(dry);
-        comp.connect(convolver);
-        convolver.connect(wet);
-        dry.connect(master);
-        wet.connect(master);
-        graph = { master, beatBus, vocalBus, low, high, comp, dry, wet };
+        const vocal = buildVocalChain(ctx, state.chain);
+        vocal.dry.connect(master);
+        vocal.wet.connect(master);
+        graph = { master, beatBus, ...vocal };
         applyChain();
       }
       if (ctx.state === 'suspended') ctx.resume();
       return ctx;
     }
 
+    /**
+     * The vocal chain: trim, both shelves, the compressor, then a dry/room
+     * split. Live and offline are built from this one function so a bounce can
+     * never drift from what the player hears.
+     */
+    function buildVocalChain(context, chain) {
+      const bus = context.createGain();
+      bus.gain.value = dbToGain(chain.gainDb);
+      const low = context.createBiquadFilter();
+      low.type = 'lowshelf';
+      low.frequency.value = 180;
+      low.gain.value = chain.lowDb;
+      const high = context.createBiquadFilter();
+      high.type = 'highshelf';
+      high.frequency.value = 6000;
+      high.gain.value = chain.highDb;
+      const comp = context.createDynamicsCompressor();
+      comp.knee.value = 12;
+      comp.ratio.value = 4;
+      comp.attack.value = 0.006;
+      comp.release.value = 0.18;
+      comp.threshold.value = chain.comp;
+      const dry = context.createGain();
+      dry.gain.value = 1 - chain.verb * 0.5;
+      const wet = context.createGain();
+      wet.gain.value = chain.verb;
+      const convolver = context.createConvolver();
+      convolver.buffer = roomImpulse(context);
+      bus.connect(low);
+      low.connect(high);
+      high.connect(comp);
+      comp.connect(dry);
+      comp.connect(convolver);
+      convolver.connect(wet);
+      return { bus, low, high, comp, dry, wet };
+    }
+
     /** Write the rack into the live graph — this is what makes it real time. */
     function applyChain() {
       if (!graph) return;
       const now = ctx.currentTime;
-      graph.vocalBus.gain.setTargetAtTime(dbToGain(state.chain.gainDb), now, 0.02);
+      graph.bus.gain.setTargetAtTime(dbToGain(state.chain.gainDb), now, 0.02);
       graph.low.gain.setTargetAtTime(state.chain.lowDb, now, 0.02);
       graph.high.gain.setTargetAtTime(state.chain.highDb, now, 0.02);
       graph.comp.threshold.setTargetAtTime(state.chain.comp, now, 0.02);
@@ -324,7 +357,7 @@ export function mountStudioConsole({ root, initial = {}, onSave = null, selfTest
         vocalSource = ctx.createBufferSource();
         vocalSource.buffer = state.vocal.buffer;
         vocalSource.loop = state.loop;
-        vocalSource.connect(graph.vocalBus);
+        vocalSource.connect(graph.bus);
         vocalSource.start(startAt, Math.min(offset, Math.max(0, state.vocal.buffer.duration - 0.01)));
       }
       state.playing = true;
@@ -437,6 +470,151 @@ export function mountStudioConsole({ root, initial = {}, onSave = null, selfTest
       }
     }
 
+    // ---------------------------------------------------------- microphone --
+    /**
+     * One microphone, opened when something needs it and handed back when
+     * nothing does. The meter always watches it; the monitor toggle also routes
+     * it through the vocal bus, which is the only reason it stays open after a
+     * take.
+     */
+    let mic = null;
+
+    async function openMic() {
+      if (!ensureAudio()) throw new Error('no-audio');
+      if (mic) return mic;
+      const media = typeof navigator !== 'undefined' ? navigator.mediaDevices : null;
+      if (!media?.getUserMedia) throw new Error('no-api');
+      const stream = await media.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: false } });
+      const source = ctx.createMediaStreamSource(stream);
+      const analyser = ctx.createAnalyser();
+      analyser.fftSize = 1024;
+      source.connect(analyser);
+      mic = { stream, source, analyser };
+      startMeter(analyser);
+      applyMonitor();
+      return mic;
+    }
+
+    function closeMic() {
+      if (!mic) return;
+      stopMeter();
+      try {
+        mic.source.disconnect();
+      } catch {
+        // Already disconnected.
+      }
+      mic.stream.getTracks().forEach((track) => track.stop());
+      mic = null;
+    }
+
+    /** The monitor is a second destination for the same source: the chain. */
+    function applyMonitor() {
+      if (!mic || !graph) return;
+      try {
+        mic.source.disconnect(graph.bus);
+      } catch {
+        // Not connected yet.
+      }
+      if (state.monitor) mic.source.connect(graph.bus);
+    }
+
+    function startMeter(analyser) {
+      stopMeter();
+      const data = new Uint8Array(analyser.fftSize);
+      const step = () => {
+        analyser.getByteTimeDomainData(data);
+        let peak = 0;
+        for (let index = 0; index < data.length; index += 1) {
+          peak = Math.max(peak, Math.abs(data[index] - 128) / 128);
+        }
+        state.peakSeen = Math.max(state.peakSeen, peak);
+        meterFill.style.width = `${Math.round(Math.min(1, peak * 1.6) * 100)}%`;
+        state.meterRaf = requestAnimationFrame(step);
+      };
+      state.meterRaf = requestAnimationFrame(step);
+    }
+
+    /** Hand the device back only when nothing is watching or hearing it. */
+    function releaseMicIfIdle() {
+      if (!state.monitor && !state.recording && !state.checking) closeMic();
+    }
+
+    function stopMeter() {
+      if (state.meterRaf) cancelAnimationFrame(state.meterRaf);
+      state.meterRaf = 0;
+      meterFill.style.width = '0%';
+    }
+
+    /** Say what actually went wrong, so the button can be tried again. */
+    function micErrorText(error) {
+      const name = error?.name || '';
+      if (name === 'NotAllowedError' || name === 'SecurityError') {
+        return 'Microphone blocked. Allow this site to use the microphone, then try again.';
+      }
+      if (name === 'NotFoundError' || name === 'DevicesNotFoundError') {
+        return 'No microphone found. Plug one in, then try again.';
+      }
+      if (name === 'NotReadableError' || name === 'TrackStartError') {
+        return 'The microphone is busy in another app. Close it, then try again.';
+      }
+      if (error?.message === 'no-api') return 'This browser has no microphone API. Open the console in a current browser to record.';
+      if (error?.message === 'no-audio') return 'Web Audio is unavailable, so nothing can be recorded or played here.';
+      return 'The take could not be decoded back into the session. Try again.';
+    }
+
+    function setMonitorButton() {
+      monitorBtn.setAttribute('aria-pressed', String(state.monitor));
+      monitorBtn.textContent = state.monitor ? 'Monitor on' : 'Monitor off';
+      monitorBtn.classList.toggle('on', state.monitor);
+    }
+
+    /** Hear yourself: the mic through the same chain the take will use. */
+    async function toggleMonitor() {
+      state.monitor = !state.monitor;
+      setMonitorButton();
+      if (!state.monitor) {
+        applyMonitor();
+        status.textContent = 'Monitoring off.';
+        releaseMicIfIdle();
+        return;
+      }
+      try {
+        await openMic();
+        status.textContent = 'Monitoring through the chain — wear headphones or the mic will feed back.';
+      } catch (error) {
+        state.monitor = false;
+        setMonitorButton();
+        status.textContent = micErrorText(error);
+      }
+    }
+
+    /** Four seconds of meter, so the mic is confirmed before a take is cut. */
+    async function checkMic() {
+      if (state.checking) return;
+      state.checking = true;
+      checkBtn.textContent = 'Listening…';
+      try {
+        await openMic();
+        state.peakSeen = 0;
+        status.textContent = 'Listening for four seconds — say something into the mic.';
+        setTimeout(() => {
+          if (!state.checking) return;
+          state.checking = false;
+          checkBtn.textContent = 'Check mic';
+          const peak = state.peakSeen;
+          const device = mic?.stream.getAudioTracks()[0]?.label || 'default input';
+          status.textContent = peak > 0.02
+            ? `Mic works · peak ${Math.round(peak * 100)}% · ${device}`
+            : 'No signal. Check the input device, then press Check mic again.';
+          releaseMicIfIdle();
+        }, 4000);
+      } catch (error) {
+        state.checking = false;
+        checkBtn.textContent = 'Check mic';
+        status.textContent = micErrorText(error);
+      }
+    }
+
     // ---------------------------------------------------------- recording --
     /**
      * A fake device for the self-test: the console's own oscillator through a
@@ -463,56 +641,22 @@ export function mountStudioConsole({ root, initial = {}, onSave = null, selfTest
       return destination.stream;
     }
 
-    /** The machine's microphone. The browser asks for permission here. */
-    async function requestMicrophone() {
-      const media = typeof navigator !== 'undefined' ? navigator.mediaDevices : null;
-      if (!media?.getUserMedia) throw new Error('no-api');
-      return media.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: false } });
-    }
-
-    /** Say what actually went wrong, so the button can be tried again. */
-    function micErrorText(error) {
-      const name = error?.name || '';
-      if (name === 'NotAllowedError' || name === 'SecurityError') {
-        return 'Microphone blocked. Allow this site to use the microphone, then press Record again.';
-      }
-      if (name === 'NotFoundError' || name === 'DevicesNotFoundError') {
-        return 'No microphone found. Plug one in, then press Record again.';
-      }
-      if (name === 'NotReadableError' || name === 'TrackStartError') {
-        return 'The microphone is busy in another app. Close it, then press Record again.';
-      }
-      if (error?.message === 'no-api') return 'This browser has no microphone API. Open the console in a current browser to record.';
-      if (error?.message === 'no-recorder') return 'This browser cannot encode a recording (MediaRecorder missing).';
-      if (error?.message === 'no-audio') return 'Web Audio is unavailable, so nothing can be recorded or played here.';
-      return 'The take could not be decoded back into the session. Press Record and try again.';
-    }
-
     /**
      * One take: stream in, MediaRecorder, encoded blob, decoded buffer.
      *
-     * This is the only record path — the Record button calls it with the
-     * microphone, the self-test calls it with a synthetic device — and the only
-     * difference between them is the stream factory. `durationMs` turns the
-     * take into a fixed pass instead of waiting for the stop button.
+     * This is the only record path — the Record button passes the microphone,
+     * the self-test passes a synthetic device — and the only difference between
+     * them is the stream factory. `durationMs` turns the take into a fixed pass
+     * instead of waiting for the stop button. The caller owns the stream.
      */
     async function recordTake({ getStream, durationMs = 0 }) {
       if (!ensureAudio()) throw new Error('no-audio');
-      const stream = await getStream(ctx);
+      const stream = await getStream();
       if (!stream) throw new Error('no-stream');
-      micStream = stream;
-      const source = ctx.createMediaStreamSource(stream);
-      const analyser = ctx.createAnalyser();
-      analyser.fftSize = 1024;
-      source.connect(analyser);
-      meterLoop(analyser);
-      // Monitoring is deliberately off: the microphone is not connected to the
-      // master bus, so an open mic cannot feed back through the speakers.
       const chunks = [];
       try {
         recorder = new MediaRecorder(stream);
       } catch {
-        releaseMic();
         throw new Error('no-recorder');
       }
       let codec = null;
@@ -525,7 +669,6 @@ export function mountStudioConsole({ root, initial = {}, onSave = null, selfTest
       });
       const finished = new Promise((resolve, reject) => {
         recorder.addEventListener('stop', async () => {
-          releaseMic();
           try {
             const blob = new Blob(chunks, { type: chunks[0]?.type || 'audio/webm' });
             if (!blob.size) {
@@ -567,33 +710,6 @@ export function mountStudioConsole({ root, initial = {}, onSave = null, selfTest
       state.stopTake?.();
     }
 
-    /** Stop the meter and hand the device back to the operating system. */
-    function releaseMic() {
-      if (state.meterRaf) cancelAnimationFrame(state.meterRaf);
-      state.meterRaf = 0;
-      meterFill.style.width = '0%';
-      if (micStream) {
-        micStream.getTracks().forEach((track) => track.stop());
-        micStream = null;
-      }
-    }
-
-    /** Input level while the take runs; the mix is not in this meter. */
-    function meterLoop(analyser) {
-      if (!analyser) return;
-      const data = new Uint8Array(analyser.fftSize);
-      const step = () => {
-        analyser.getByteTimeDomainData(data);
-        let peak = 0;
-        for (let index = 0; index < data.length; index += 1) {
-          peak = Math.max(peak, Math.abs(data[index] - 128) / 128);
-        }
-        meterFill.style.width = `${Math.round(Math.min(1, peak * 1.6) * 100)}%`;
-        state.meterRaf = requestAnimationFrame(step);
-      };
-      state.meterRaf = requestAnimationFrame(step);
-    }
-
     /** Put a decoded take in the lane and let it be bounced and kept. */
     function applyTake(take) {
       state.vocal = take;
@@ -611,11 +727,19 @@ export function mountStudioConsole({ root, initial = {}, onSave = null, selfTest
         return;
       }
       if (takePromise) return;
+      try {
+        await openMic();
+      } catch (error) {
+        status.textContent = micErrorText(error);
+        return;
+      }
       state.recording = true;
       recordBtn.textContent = '■ Stop recording';
       recordBtn.classList.add('recording');
-      status.textContent = 'Recording. Say something — the meter shows the room, not the mix.';
-      takePromise = recordTake({ getStream: requestMicrophone })
+      status.textContent = state.monitor
+        ? 'Recording with monitor on — wear headphones.'
+        : 'Recording. Say something — the meter shows the room, not the mix.';
+      takePromise = recordTake({ getStream: async () => (await openMic()).stream })
         .then((take) => {
           if (!take) {
             status.textContent = 'The take came back empty. Press Record and try again.';
@@ -634,6 +758,7 @@ export function mountStudioConsole({ root, initial = {}, onSave = null, selfTest
           state.recording = false;
           recordBtn.textContent = '● Record vocal';
           recordBtn.classList.remove('recording');
+          releaseMicIfIdle();
         });
       const take = await takePromise;
       // Play the take back so the player hears what was captured.
@@ -671,36 +796,9 @@ export function mountStudioConsole({ root, initial = {}, onSave = null, selfTest
         beatBus.gain.value = 0.85;
         beatBus.connect(master);
 
-        const vocalBus = offline.createGain();
-        vocalBus.gain.value = dbToGain(state.chain.gainDb);
-        const low = offline.createBiquadFilter();
-        low.type = 'lowshelf';
-        low.frequency.value = 180;
-        low.gain.value = state.chain.lowDb;
-        const high = offline.createBiquadFilter();
-        high.type = 'highshelf';
-        high.frequency.value = 6000;
-        high.gain.value = state.chain.highDb;
-        const comp = offline.createDynamicsCompressor();
-        comp.threshold.value = state.chain.comp;
-        comp.knee.value = 12;
-        comp.ratio.value = 4;
-        comp.attack.value = 0.006;
-        comp.release.value = 0.18;
-        const dry = offline.createGain();
-        dry.gain.value = 1 - state.chain.verb * 0.5;
-        const wet = offline.createGain();
-        wet.gain.value = state.chain.verb;
-        const convolver = offline.createConvolver();
-        convolver.buffer = roomImpulse(offline);
-        vocalBus.connect(low);
-        low.connect(high);
-        high.connect(comp);
-        comp.connect(dry);
-        comp.connect(convolver);
-        convolver.connect(wet);
-        dry.connect(master);
-        wet.connect(master);
+        const vocal = buildVocalChain(offline, state.chain);
+        vocal.dry.connect(master);
+        vocal.wet.connect(master);
 
         if (state.beat) {
           const source = offline.createBufferSource();
@@ -711,7 +809,7 @@ export function mountStudioConsole({ root, initial = {}, onSave = null, selfTest
         if (state.vocal) {
           const source = offline.createBufferSource();
           source.buffer = state.vocal.buffer;
-          source.connect(vocalBus);
+          source.connect(vocal.bus);
           source.start(0);
         }
 
@@ -751,7 +849,13 @@ export function mountStudioConsole({ root, initial = {}, onSave = null, selfTest
       };
       try {
         check(!!ensureAudio(), 'audio graph', ctx ? `${ctx.sampleRate} Hz` : 'Web Audio unavailable');
-        const take = await recordTake({ getStream: (context) => syntheticMicStream(context), durationMs: 1200 });
+        const synthetic = syntheticMicStream(ctx);
+        let take = null;
+        try {
+          take = await recordTake({ getStream: async () => synthetic, durationMs: 1200 });
+        } finally {
+          synthetic.getTracks().forEach((track) => track.stop());
+        }
         check(!!take, 'stream → MediaRecorder → decode', take ? `${take.buffer.duration.toFixed(2)}s · ${take.codec || 'browser default codec'}` : 'no take');
         if (take) {
           applyTake(take);
@@ -891,8 +995,17 @@ export function mountStudioConsole({ root, initial = {}, onSave = null, selfTest
             h(
               'section',
               { class: 'w-console-lane' },
-              h('div', { class: 'w-console-lane-head' }, h('strong', { text: 'VOCAL' }), vocalLine, h('span', { class: 'w-console-spacer' }), meter, recordBtn),
+              h(
+              'div',
+              { class: 'w-console-lane-head' },
+              h('strong', { text: 'VOCAL' }),
+              vocalLine,
+              monitorBtn,
+              checkBtn,
+              recordBtn,
+            ),
               vocalCanvas,
+              meter,
             ),
           ),
           h(
@@ -930,7 +1043,7 @@ export function mountStudioConsole({ root, initial = {}, onSave = null, selfTest
       if (typeof window !== 'undefined' && window.__STUDIO_CONSOLE__ === consoleHandle) delete window.__STUDIO_CONSOLE__;
       stopTransport();
       stopTake();
-      releaseMic();
+      closeMic();
       if (state.bounced?.url) URL.revokeObjectURL(state.bounced.url);
       overlay.remove();
     }
