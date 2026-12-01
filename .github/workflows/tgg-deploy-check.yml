@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - "tgg-deploy/**"
+      - "tgg-game3d/**"
       - "package.json"
       - ".github/workflows/tgg-deploy-check.yml"
   push:
