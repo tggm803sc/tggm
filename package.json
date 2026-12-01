@@ -43,6 +43,7 @@
     "tgg:deploy:serve": "node tgg-deploy/server.mjs",
     "tgg:deploy:publish": "node tgg-deploy/cli.mjs deploy",
     "tgg:deploy:rollback": "node tgg-deploy/cli.mjs rollback",
-    "tgg:deploy:releases": "node tgg-deploy/cli.mjs releases"
+    "tgg:deploy:releases": "node tgg-deploy/cli.mjs releases",
+    "tgg:deploy:build": "node tgg-deploy/cli.mjs build"
   }
 }
