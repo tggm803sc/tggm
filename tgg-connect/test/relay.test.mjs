@@ -84,10 +84,20 @@ test('TGG CONNECT relay resumes, verifies and downloads a multi-chunk artifact a
     });
     assert.equal(approved.status,200);
     assert.equal((await approved.json()).task.status,'queued');
+    const unsafeTask={...taskInput,task_id:crypto.randomUUID(),operation:'git.push',approval:{required:false,policy:'unsafe-test'},idempotency_key:'unsafe-push-'+transfer.id};
+    const unsafe=await fetch(baseUrl+'/v1/tasks',{method:'POST',headers:{authorization:'Bearer '+token,'content-type':'application/json'},body:JSON.stringify(unsafeTask)});
+    assert.equal(unsafe.status,403);
+    const secretTask={...taskInput,task_id:crypto.randomUUID(),inputs:{api_key:'must-not-be-stored'},idempotency_key:'secret-input-'+transfer.id};
+    const secret=await fetch(baseUrl+'/v1/tasks',{method:'POST',headers:{authorization:'Bearer '+token,'content-type':'application/json'},body:JSON.stringify(secretTask)});
+    assert.equal(secret.status,400);
     const running=await fetch(baseUrl+'/v1/tasks/'+taskId+'/status',{
       method:'POST',headers:{authorization:'Bearer '+token,'content-type':'application/json'},body:JSON.stringify({status:'running'})
     });
     assert.equal(running.status,200);
+    const noEvidence=await fetch(baseUrl+'/v1/tasks/'+taskId+'/status',{
+      method:'POST',headers:{authorization:'Bearer '+token,'content-type':'application/json'},body:JSON.stringify({status:'succeeded'})
+    });
+    assert.equal(noEvidence.status,409);
     const succeeded=await fetch(baseUrl+'/v1/tasks/'+taskId+'/status',{
       method:'POST',headers:{authorization:'Bearer '+token,'content-type':'application/json'},
       body:JSON.stringify({status:'succeeded',outputs:{verified:true},evidence:[{sha256:transfer.sha256}]})
