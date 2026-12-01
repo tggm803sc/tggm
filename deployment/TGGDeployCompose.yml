@@ -37,6 +37,39 @@ services:
       retries: 5
       start_period: 10s
 
+  tgg-connect:
+    build:
+      context: ..
+      dockerfile: tgg-connect/Dockerfile
+    restart: unless-stopped
+    user: "${TGG_CONNECT_UID:-1000}:${TGG_CONNECT_GID:-1000}"
+    read_only: true
+    init: true
+    pids_limit: 128
+    mem_limit: 512m
+    cpus: 1.0
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+    environment:
+      NODE_ENV: production
+      TGG_CONNECT_HOST: 0.0.0.0
+      TGG_CONNECT_PORT: "10050"
+      TGG_CONNECT_DATA: /var/lib/tgg-connect
+      TGG_CONNECT_TOKEN: ${TGG_CONNECT_TOKEN:?TGG_CONNECT_TOKEN is required}
+    volumes:
+      - ./tgg-connect-data:/var/lib/tgg-connect
+    ports:
+      - "127.0.0.1:${TGG_CONNECT_HOST_PORT:-10050}:10050"
+    expose: ["10050"]
+    networks: [tgg_deploy_net]
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:10050/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
   tgg-edge:
     image: caddy:2-alpine
     profiles: ["public-edge"]
@@ -44,6 +77,7 @@ services:
     environment:
       TGG_DEPLOY_DOMAIN: ${TGG_DEPLOY_DOMAIN:-}
       TGG_DEPLOY_DOMAINS: ${TGG_DEPLOY_DOMAINS:-}
+      TGG_CONNECT_DOMAIN: ${TGG_CONNECT_DOMAIN:-}
       TGG_ACME_EMAIL: ${TGG_ACME_EMAIL:-}
     ports:
       - "80:80"
@@ -57,6 +91,8 @@ services:
     networks: [tgg_deploy_net]
     depends_on:
       tgg-deploy:
+        condition: service_healthy
+      tgg-connect:
         condition: service_healthy
 
 volumes:
