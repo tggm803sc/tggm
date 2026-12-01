@@ -20,6 +20,10 @@ model TggPlayer {
   deliveries TggDelivery[]
   clanLinks  TggClanMember[]
   vaultLogs  TggVaultLedger[]
+  worldSave  TggWorldSave?
+  worldRuns  TggWorldRun[]
+  websiteProjects TggWebsiteProject[]
+  websiteEdits TggWebsiteRevision[]
 }
 
 model TggTelemetryEvent {
@@ -109,6 +113,45 @@ model TggVaultAccount {
   incoming TggVaultLedger[] @relation("VaultTo")
 }
 
+// One row per player: the authoritative server-side TGG World career save.
+// `revision` is the optimistic-concurrency counter the browser must echo back,
+// so a stale tab cannot overwrite a newer run. `version` is the client save
+// schema version, kept so future migrations know what they are reading.
+model TggWorldSave {
+  id        String   @id @default(cuid())
+  playerId  String   @unique
+  version   Int      @default(2)
+  revision  Int      @default(1)
+  bestRunMs Float?
+  runs      Int      @default(0)
+  career    Json     @default("{}")
+  deviceId  String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  player  TggPlayer    @relation(fields: [playerId], references: [id], onDelete: Cascade)
+  runLogs TggWorldRun[]
+
+  @@index([updatedAt])
+}
+
+// Individual completed runs. `id` is supplied by the client so a retried POST
+// is idempotent instead of double-counting a run.
+model TggWorldRun {
+  id        String   @id
+  saveId    String
+  playerId  String
+  totalMs   Float
+  legs      Json
+  deviceId  String?
+  createdAt DateTime @default(now())
+
+  save   TggWorldSave @relation(fields: [saveId], references: [id], onDelete: Cascade)
+  player TggPlayer    @relation(fields: [playerId], references: [id], onDelete: Cascade)
+
+  @@index([playerId, createdAt])
+}
+
 model TggVaultLedger {
   id          String   @id @default(cuid())
   transferId  String   @unique
@@ -125,4 +168,47 @@ model TggVaultLedger {
 
   @@index([fromAccount, createdAt])
   @@index([toAccount, createdAt])
+}
+
+
+model TggWebsiteProject {
+  id        String   @id @default(cuid())
+  ownerId   String
+  slug      String
+  name      String
+  revision  Int      @default(1)
+  document  Json
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  owner     TggPlayer @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  revisions TggWebsiteRevision[]
+  publishes TggWebsitePublish[]
+  @@unique([ownerId, slug])
+  @@index([ownerId, updatedAt])
+}
+
+model TggWebsiteRevision {
+  id        String   @id @default(cuid())
+  projectId String
+  editorId  String
+  revision  Int
+  document  Json
+  createdAt DateTime @default(now())
+  project TggWebsiteProject @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  editor TggPlayer @relation(fields: [editorId], references: [id], onDelete: Cascade)
+  @@unique([projectId, revision])
+  @@index([projectId, createdAt])
+}
+
+model TggWebsitePublish {
+  id             String   @id @default(cuid())
+  projectId      String
+  revision       Int
+  releaseId      String   @unique
+  artifactSha256 String
+  status         String   @default("PUBLISHED")
+  createdAt      DateTime @default(now())
+  project        TggWebsiteProject @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([projectId, createdAt])
 }

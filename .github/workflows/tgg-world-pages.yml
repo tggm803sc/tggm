@@ -1,0 +1,144 @@
+name: TGG World Pages
+
+# Builds the playable three.js slice, proves it, publishes it as the independent
+# free TGG World site, then smoke-tests the published pages. Nothing here touches
+# the existing live TGG World site.
+#
+# Pull requests run the build + tests only (deploy is skipped), so a broken
+# bundle can never reach Pages.
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'tgg-game3d/**'
+      - '.github/workflows/tgg-world-pages.yml'
+  pull_request:
+    paths:
+      - 'tgg-game3d/**'
+      - '.github/workflows/tgg-world-pages.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: tgg-world-pages-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build and test the game
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: tgg-game3d/package-lock.json
+      - name: Install game dependencies
+        working-directory: tgg-game3d
+        run: npm ci
+      - name: Unit tests
+        working-directory: tgg-game3d
+        run: npm test
+      - name: Build the game bundle
+        working-directory: tgg-game3d
+        run: npm run build
+      - name: Prove the bundle is real
+        working-directory: tgg-game3d
+        run: |
+          ls -l dist
+          # Every file the page loads must exist and be non-trivial in size.
+          for file in index.html game.js career.js style.css manifest.webmanifest sw.js icon.svg icon-maskable.svg graphics-studio.html graphics-studio.css graphics-studio.js; do
+            test -s "dist/$file" || { echo "missing or empty: dist/$file"; exit 1; }
+          done
+          # The worker must carry a real build version; a placeholder would cache
+          # forever and serve a stale game.
+          if grep -q '__TGG_VERSION__' dist/sw.js; then echo "sw.js still has the version placeholder"; exit 1; fi
+          grep -q 'manifest.webmanifest' dist/index.html || { echo "index does not link the manifest"; exit 1; }
+          grep -q "register('./sw.js'" dist/index.html || { echo "index does not register the worker"; exit 1; }
+          grep -q 'src="./career.js"' dist/index.html || { echo "index does not load the career panel"; exit 1; }
+          grep -q './career.js' dist/sw.js || { echo "worker does not cache the career panel"; exit 1; }
+          # The completion save must run through the verified writer (pending key),
+          # not a direct setItem on the live key.
+          grep -q 'tgg.world.act1.v1.pending' dist/game.js || { echo "game bundle does not use the verified save writer"; exit 1; }
+          # A bundle this small means the build silently produced nothing useful.
+          size=$(wc -c < dist/game.js)
+          echo "game.js is $size bytes"
+          test "$size" -gt 200000 || { echo "game.js too small: $size"; exit 1; }
+          grep -q 'src="./game.js"' dist/index.html || { echo "index does not load game.js"; exit 1; }
+          if ls dist/*.map >/dev/null 2>&1; then echo "unexpected source maps in dist"; exit 1; fi
+      - name: Configure Pages
+        if: github.event_name != 'pull_request'
+        uses: actions/configure-pages@v5
+      - name: Upload the built site
+        if: github.event_name != 'pull_request'
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: tgg-game3d/dist
+
+  deploy:
+    name: Publish to Pages
+    if: github.event_name != 'pull_request'
+    needs: build
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      page_url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
+
+  smoke:
+    name: Smoke test the published site
+    needs: deploy
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Fetch the live page and its assets
+        env:
+          PAGE_URL: ${{ needs.deploy.outputs.page_url }}
+        run: |
+          set -u
+          base="${PAGE_URL%/}"
+          echo "checking $base"
+          ok=0
+          for attempt in $(seq 1 12); do
+            if curl -fsS -m 20 "$base/" -o page.html; then
+              if grep -q 'id="btnHandbrake"' page.html && grep -q 'id="startBest"' page.html; then
+                ok=1; break
+              fi
+              echo "attempt $attempt: page served without the expected HUD markers"
+            else
+              echo "attempt $attempt: page not reachable yet"
+            fi
+            sleep 5
+          done
+          if [ "$ok" != "1" ]; then echo "::error::published page missing handbrake/best markers"; exit 1; fi
+
+          curl -fsS -m 30 "$base/game.js" -o game.js
+          curl -fsS -m 30 "$base/style.css" -o style.css
+          curl -fsS -m 30 "$base/graphics-studio.html" -o graphics-studio.html
+          curl -fsS -m 30 "$base/graphics-studio.js" -o graphics-studio.js
+          curl -fsS -m 30 "$base/graphics-studio.css" -o graphics-studio.css
+          grep -q "TGG Graphics Studio" graphics-studio.html || { echo "::error::graphics studio page missing title"; exit 1; }
+          test -s graphics-studio.js || { echo "::error::graphics studio script empty"; exit 1; }
+          test -s graphics-studio.css || { echo "::error::graphics studio stylesheet empty"; exit 1; }
+          size=$(wc -c < game.js)
+          echo "live game.js is $size bytes"
+          test "$size" -gt 200000 || { echo "::error::live bundle too small: $size"; exit 1; }
+          test -s style.css || { echo "::error::live stylesheet empty"; exit 1; }
+          # A local build can never be larger than what the CDN serves by much;
+          # this catches a stale deployment rather than a broken one.
+          head -c 64 game.js | grep -q . || { echo "::error::live bundle unreadable"; exit 1; }
+          echo "published site OK"

@@ -6,10 +6,55 @@ services:
       POSTGRES_DB: ${POSTGRES_DB:-tgg}
       POSTGRES_USER: ${POSTGRES_USER:-tgg}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
+      TGG_COORDINATION_DB_PASSWORD: ${TGG_COORDINATION_DB_PASSWORD:?TGG_COORDINATION_DB_PASSWORD is required}
     volumes:
       - tgg_postgres_data:/var/lib/postgresql/data
+      - ./postgres-init/10-tgg-coordination-role.sh:/docker-entrypoint-initdb.d/10-tgg-coordination-role.sh:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-tgg} -d ${POSTGRES_DB:-tgg}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks: [tgg_backend]
+
+  tgg-coordination:
+    build:
+      context: ..
+      dockerfile: tgg-coordination/Dockerfile
+    restart: unless-stopped
+    environment:
+      TGG_COORDINATION_DATABASE_URL: postgresql://tgg_coordination:${TGG_COORDINATION_DB_PASSWORD:?TGG_COORDINATION_DB_PASSWORD is required}@postgres:5432/tgg_coordination
+      TGG_COORDINATION_TOKEN: ${TGG_COORDINATION_TOKEN:?TGG_COORDINATION_TOKEN is required}
+      TGG_COORDINATION_HOST: 0.0.0.0
+      TGG_COORDINATION_PORT: 10070
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:10070/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks: [tgg_backend]
+
+  tgg-flow:
+    build:
+      context: ..
+      dockerfile: tgg-flow/Dockerfile
+    restart: unless-stopped
+    environment:
+      TGG_FLOW_ROOT: /data/tgg-flow
+      TGG_FLOW_HOST: 0.0.0.0
+      TGG_FLOW_PORT: 10060
+      TGG_COORDINATION_URL: http://tgg-coordination:10070
+      TGG_COORDINATION_TOKEN: ${TGG_COORDINATION_TOKEN:?TGG_COORDINATION_TOKEN is required}
+    volumes:
+      - tgg_flow_data:/data/tgg-flow
+    depends_on:
+      tgg-coordination:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:10060/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
       interval: 10s
       timeout: 5s
       retries: 10
@@ -22,17 +67,28 @@ services:
     environment:
       DATABASE_URL: ${DATABASE_URL:?DATABASE_URL is required}
       NODE_ENV: production
+      TGG_DEPLOY_URL: http://tgg-deploy:8788
+      TGG_DEPLOY_TOKEN: ${TGG_DEPLOY_TOKEN:?TGG_DEPLOY_TOKEN is required}
+      TGG_WEBSITE_ARTIFACT_ROOT: /var/lib/tgg-deploy-artifacts
+    volumes:
+      - tgg_deploy_artifacts:/var/lib/tgg-deploy-artifacts
     depends_on:
       postgres:
         condition: service_healthy
     ports:
       - "3000:3000"
-    networks: [tgg_backend, tgg_edge]
+    networks: [tgg_backend, tgg_edge, tgg_deploy_net]
 
 volumes:
   tgg_postgres_data:
+  tgg_flow_data:
+  tgg_deploy_artifacts:
+    name: ${TGG_DEPLOY_ARTIFACTS_VOLUME:-tgg-deploy-artifacts}
 
 networks:
   tgg_backend:
     internal: true
   tgg_edge:
+  tgg_deploy_net:
+    name: tgg-deploy-net
+    external: true

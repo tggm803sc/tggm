@@ -20,6 +20,13 @@ const services = [
     discovery: '/.well-known/tgg-higgsfield.json',
     openapi: '/openapi.json',
   },
+  {
+    name: 'TGG FLOW',
+    role: 'Workflow orchestration engine',
+    url: process.env.TGG_FLOW_URL ?? 'http://127.0.0.1:10060',
+    discovery: '/.well-known/tgg-flow.json',
+    openapi: '/openapi.json',
+  },
 ];
 
 const trim = (value: string) => value.replace(/\/$/, '');
@@ -33,19 +40,18 @@ export default function Home() {
         TGG-owned source control, sealed project saving, game services, creative generation and production tooling.
       </p>
 
-      <section
-        style={{
-          marginTop: 24,
-          padding: 18,
-          border: '1px solid #263047',
-          borderRadius: 16,
-          background: '#0d1420',
-        }}
-      >
+      <section style={{ marginTop: 24, padding: 18, border: '1px solid #263047', borderRadius: 16, background: '#0d1420' }}>
         <strong>Canonical workflow</strong>
         <p style={{ marginBottom: 0, opacity: 0.75 }}>
           TGG Source → TGG Projects → TGG CI → TGG Runtime / Game. GitHub is legacy bootstrap/import only.
         </p>
+      </section>
+
+      <section style={{ marginTop: 24, padding: 22, border: '1px solid #52652a', borderRadius: 16, background: 'linear-gradient(120deg,#182315,#101722)' }}>
+        <p style={{ color: '#c7ff00', letterSpacing: 2, fontSize: 11, fontWeight: 900, margin: 0 }}>NEW / TGG CREATOR OS</p>
+        <h2 style={{ margin: '8px 0' }}>TGG Website Builder</h2>
+        <p style={{ opacity: 0.8, maxWidth: 700 }}>Create responsive TGG websites, edit page sections, preview changes live, save a local project, and export project JSON or standalone HTML.</p>
+        <a href="/builder" style={{ display: 'inline-block', marginTop: 8, padding: '12px 18px', borderRadius: 9, background: '#c7ff00', color: '#10150a', fontWeight: 900, textDecoration: 'none' }}>OPEN WEBSITE BUILDER</a>
       </section>
 
       <section style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(260px,1fr))', gap: 16, marginTop: 32 }}>
@@ -66,7 +72,8 @@ export default function Home() {
         })}
       </section>
 
-      <section style={{ marginTop: 32 }}>
+      <section style={{ marginTop: 32, display: 'flex', gap: 18, flexWrap: 'wrap' }}>
+        <a href="/play" style={{ color: '#C7FF00' }}>TGG World — Act I playable slice</a>
         <a href="/api/apps" style={{ color: '#9ec5ff' }}>TGG App service discovery JSON</a>
       </section>
     </main>
