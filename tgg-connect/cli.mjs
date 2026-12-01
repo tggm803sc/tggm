@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import path from 'node:path';
 import fs from 'node:fs/promises';
+import crypto from 'node:crypto';
 import {uploadFile,downloadTransfer,getTransfer} from './client.mjs';
 
 const args=process.argv.slice(2);
@@ -26,6 +27,9 @@ function usage(){
     '  upload <file> [--project tgg-world] [--source freebuff] [--destination kilo] [--resume transfer-id]',
     '  download <transfer-id> <output-file>',
     '  status <transfer-id>',
+    '  task-create <operation> <adapter-id> --project tgg-world --transfer <id> [--repo path] [--source-branch branch] [--target-branch branch]',
+    '  task-status <task-id>',
+    '  task-approve <task-id>',
     '  adapters',
     '  credential-create <adapter-id> --scopes artifacts:read,artifacts:write --projects tgg-world',
     '  credential-revoke <credential-id>',
@@ -60,6 +64,36 @@ if(command==='upload'){
 }else if(command==='status'){
   const id=args.shift();if(!id)usage();
   process.stdout.write(JSON.stringify({ok:true,transfer:await getTransfer({baseUrl,token,id})},null,2)+'\n');
+}else if(command==='task-create'){
+  const operation=args.shift(),target_adapter=args.shift();
+  if(!operation||!target_adapter)usage();
+  const project_id=option('project','tgg-shared');
+  const transfer_id=option('transfer',null);
+  const repo_path=option('repo',null);
+  const source_branch=option('source-branch',null);
+  const target_branch=option('target-branch',null);
+  const idempotency_key=option('idempotency',crypto.randomUUID());
+  const sensitive=/(push|merge|deploy|publish|delete|permission|credential|release|restore|import|export)/i.test(operation);
+  const inputs={};
+  if(transfer_id)inputs.transfer_id=transfer_id;
+  if(repo_path)inputs.repo_path=path.resolve(repo_path);
+  if(source_branch)inputs.source_branch=source_branch;
+  if(target_branch)inputs.target_branch=target_branch;
+  if(!transfer_id)throw new Error('--transfer is required for current worker operations');
+  const result=await api('/v1/tasks',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({
+    schema:'tgg.connect.task.v1',task_id:crypto.randomUUID(),created_at:new Date().toISOString(),
+    requested_by:option('requested-by','tgg-connect-cli'),project_id,operation,target_adapter,inputs,
+    approval:{required:sensitive,policy:sensitive?'manual-operator-approval':'non-mutating-operation'},
+    idempotency_key,credential_refs:[]
+  })});
+  process.stdout.write(JSON.stringify({ok:true,task:result.task},null,2)+'\n');
+}else if(command==='task-status'){
+  const id=args.shift();if(!id)usage();
+  process.stdout.write(JSON.stringify(await api('/v1/tasks/'+encodeURIComponent(id)),null,2)+'\n');
+}else if(command==='task-approve'){
+  const id=args.shift();if(!id)usage();
+  const actor=option('actor','tgg-connect-operator');
+  process.stdout.write(JSON.stringify(await api('/v1/tasks/'+encodeURIComponent(id)+'/approve',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({actor})}),null,2)+'\n');
 }else if(command==='adapters'){
   process.stdout.write(JSON.stringify(await api('/v1/adapters'),null,2)+'\n');
 }else if(command==='credential-create'){
