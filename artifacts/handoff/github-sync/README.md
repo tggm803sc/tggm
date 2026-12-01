@@ -374,3 +374,55 @@ path; Chapter 8 should get the same guard.
   definition, silent at runtime.
 
 Full suite green, build clean.
+
+## Update 2026-12-01 — Chapter 8 replays played to their cards, zips at `75e9cc3`
+
+Both Chapter 8 missions were replayed through the real UI on the 3003 dev server
+(`#debug` for the teleport/start hooks only; every beat, dialogue, choice and
+card below is the normal handler).
+
+**m8-02 The Credit** — the save already held `producer-fee` *and*
+`producer-points` from before the guard. Replay: console brief → pads → "Play it
+for Maya" ("Maya nods…") → "Save session" → Otis's verdict → producer line.
+Clicking **Share the credit with Maya** left `producer-credit-shared` as the only
+producer flag and the card read "The side is finished and Otis played it cold.
+Shared credit: Maya's name on the line, and Otis in the room when it plays.",
+row "Share the credit with Maya". Both earlier doors were cleared.
+
+**m8-01 The Set That Sticks** — this save's agreement was `maya-terms-producer`,
+so the artist door was closed and the poster could not have been answered. It was
+reopened through the game's own terms dialogue: replaying 7.1 and choosing
+"Take the session as the artist" writes `maya-terms-artist`. (That leaves both
+terms flags in the save — `recordMayaTerms` is still first-answer-wins per flag,
+a Chapter 7 wart this commit does not touch; `chapterEightPath` reads artist
+first, so the artist chapter opens.) Then 8.1: bill → midnight set ("Play to the
+room", "Close the set") → poster. The save held `artist-bill-support`; clicking
+**Demand the headline and close the night** left `artist-bill-headline` alone and
+the card read "The Neon Room stayed past one. Headline: your name on top, Nia
+underneath, and a poster that will cost something later.", row "Demand the
+headline and close the night". Cash stayed 6762 (replay pays nothing).
+
+Evidence: `artifacts/ch8-producer-replay-card.png`,
+`artifacts/ch8-artist-replay-card.png`.
+
+### Packages rebuilt at `75e9cc3`
+
+| Archive | Size | sha256 |
+| --- | --- | --- |
+| `tgg-world-75e9cc3.zip` | 389,293,591 B (372M) | `b3485da4ef365398be04bee38814b6fd184bd0167320a8e93cd4066d2c831121` |
+| `tgg-world-source-75e9cc3.zip` | 117,248,826 B (112M) | `c81aac4daf6709119a8cda4e152af7b01c6a7fd6650092c685e8f5bb7f987e4d` |
+
+Both exclude `node_modules`, `dist`, every `.git`, and the archives themselves;
+the source archive also leaves out `artifacts/`, `.github/`, `tools/`,
+`builder-server.mjs` and `.gitignore`. This build also drops `*.bundle` and the
+nested `artifacts/handoff/living-city-export` repo from the full archive: they are
+redundant copies of history (447M) and pushed the archive to 695M.
+
+Checks run: `unzip -t` clean on both; extracting the **full** archive and running
+`git diff --name-only 75e9cc3` reports **0** changed files; the **source**
+archive differs in exactly its 18 excluded files and nothing else; extracting the
+source archive and running `npm run build` exits 0 with the same
+`dist/assets/main-Dl7aVhDa.js` as this workspace. The `f1ee213` pair was deleted.
+
+No code changed in this step, so no new engine commit: the tree is still
+`75e9cc3`.
