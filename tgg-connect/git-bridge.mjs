@@ -56,6 +56,7 @@ if(command==='inspect'||command==='verify'){
 }else if(command==='push'){
   const [repo,remote,branch]=args;
   if(!repo||!remote||!branch)usage();
-  await run('git',['check-ref-format','--branch',branch],repo);\n  await run('git',['push',remote,'refs/heads/'+branch+':refs/heads/'+branch],repo);
+  await run('git',['check-ref-format','--branch',branch],repo);
+  await run('git',['push',remote,'refs/heads/'+branch+':refs/heads/'+branch],repo);
   process.stdout.write(JSON.stringify({ok:true,repo,remote,branch,pushed:true,force:false},null,2)+'\n');
 }else usage();
