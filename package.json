@@ -14,7 +14,7 @@
     "tgg:activation:dry-run": "bash tgg-activation/tgg-production-activation-runbook.sh dry-run",
     "tgg:activation:verify-proof": "bash tgg-activation/validate-returned-r232-proof.sh",
     "tgg:ci": "bash tgg-ci/run-canonical-check.sh",
-    "check": "npm run check:tgg-canonical && npm run check:tgg-source && npm run check:tgg-projects && npm run check:tgg-higgsfield && npm run check:tgg-app && npm run check:tgg-world && npm run check:tgg-activation && npm run check:tgg-oci && npm run check:tgg-oci-bridge && npm run check:tgg-oci-finalizer && npm run check:tgg-pre-r232-reconciler && npm run check:tgg-pre-r232-bridge && npm run check:tgg-live-checkpoint && npm run check:tgg-oci-plan-verifier",
+    "check": "npm run check:tgg-deploy && npm run check:tgg-canonical && npm run check:tgg-source && npm run check:tgg-projects && npm run check:tgg-higgsfield && npm run check:tgg-app && npm run check:tgg-world && npm run check:tgg-activation && npm run check:tgg-oci && npm run check:tgg-oci-bridge && npm run check:tgg-oci-finalizer && npm run check:tgg-pre-r232-reconciler && npm run check:tgg-pre-r232-bridge && npm run check:tgg-live-checkpoint && npm run check:tgg-oci-plan-verifier",
     "tgg:projects:check": "npm run check:tgg-projects",
     "check:tgg-canonical": "node scripts/tgg-canonical-gate.mjs",
     "check:tgg-live-readiness": "bash tgg-ci/check-live-readiness.sh",
@@ -36,6 +36,9 @@
     "tgg:source:bootstrap": "node scripts/tgg-source-bootstrap-canonical.mjs",
     "tgg:takeover": "npm run check:tgg-source && npm run check:tgg-projects && npm run check:tgg-higgsfield && npm run tgg:source:bootstrap",
     "tgg:higgsfield:worker": "node tgg-higgsfield/worker.mjs",
-    "tgg:higgsfield:worker:once": "node tgg-higgsfield/worker.mjs --once"
+    "tgg:higgsfield:worker:once": "node tgg-higgsfield/worker.mjs --once",
+    "tgg:deploy:status": "node tgg-deploy/status.mjs",
+    "tgg:deploy:preflight": "node tgg-deploy/preflight.mjs",
+    "check:tgg-deploy": "node --check tgg-deploy/state.mjs && node --check tgg-deploy/status.mjs && node --check tgg-deploy/preflight.mjs && node --test tgg-deploy/test/"
   }
 }
