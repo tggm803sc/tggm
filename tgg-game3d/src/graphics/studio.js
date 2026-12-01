@@ -50,14 +50,25 @@ export function createGraphicsStudio(context) {
     if (!stats) return;
     const triangleLimit = asset.budget?.triangles;
     const drawCallLimit = asset.budget?.drawCalls;
+    const materialLimit = asset.budget?.materials;
+    const textureLimit = asset.budget?.textures;
+    const imageLimit = asset.budget?.images;
     if (Number.isFinite(triangleLimit) && stats.triangles > triangleLimit) {
       throw new Error(`${asset.id} has ${stats.triangles} triangles, over its ${triangleLimit} triangle slot budget`);
     }
     if (Number.isFinite(drawCallLimit) && stats.drawCallsEstimate > drawCallLimit) {
       throw new Error(`${asset.id} has an estimated ${stats.drawCallsEstimate} draw calls, over its ${drawCallLimit} draw-call slot budget`);
     }
+    if (Number.isFinite(materialLimit) && stats.materials > materialLimit) {
+      throw new Error(`${asset.id} has ${stats.materials} materials, over its ${materialLimit} material slot budget`);
+    }
+    if (Number.isFinite(textureLimit) && stats.textures > textureLimit) {
+      throw new Error(`${asset.id} has ${stats.textures} textures, over its ${textureLimit} texture slot budget`);
+    }
+    if (Number.isFinite(imageLimit) && stats.images > imageLimit) {
+      throw new Error(`${asset.id} has ${stats.images} images, over its ${imageLimit} image slot budget`);
+    }
   }
-
 
   const profile = () => resolveProfile(state.quality);
   const anisotropyLimit = () => Math.min(profile().anisotropy, renderer?.capabilities?.getMaxAnisotropy?.() ?? profile().anisotropy);
