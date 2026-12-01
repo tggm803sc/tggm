@@ -50,7 +50,11 @@ $Utf8 = [System.Text.UTF8Encoding]::new($false)
 $env:TGG_WORKSPACE_ROOT = $WorkspaceRoot
 $env:TGG_DEPLOY_DATA = $DataDir
 $DeployUrlLine = $Lines | Where-Object { $_ -match '^TGG_DEPLOY_PUBLIC_URL=' } | Select-Object -First 1
-if ($DeployUrlLine) { $env:VITE_TGG_DEPLOY_URL = ($DeployUrlLine -replace '^TGG_DEPLOY_PUBLIC_URL=', '') }
+$DomainLine = $Lines | Where-Object { $_ -match '^TGG_DEPLOY_DOMAIN=' } | Select-Object -First 1
+$Domain = if ($DomainLine) { $DomainLine -replace '^TGG_DEPLOY_DOMAIN=', '' } else { '' }
+$PublicUrl = if ($DeployUrlLine) { $DeployUrlLine -replace '^TGG_DEPLOY_PUBLIC_URL=', '' } else { '' }
+if (-not $PublicUrl -and $Domain) { $PublicUrl = "https://$Domain" }
+$env:VITE_TGG_DEPLOY_URL = $PublicUrl
 Push-Location $Root
 try {
   Write-Host "[1/4] Building and publishing TGG OS through TGG Deploy..."
@@ -62,7 +66,13 @@ try {
   if ($LASTEXITCODE -ne 0) { throw "Docker Compose validation failed" }
 
   Write-Host "[3/4] Building and starting TGG Native Deploy..."
-  docker compose --env-file $EnvFile -f $Compose up -d --build
+  if ($Domain) {
+    Write-Host "Public HTTPS edge enabled for $Domain. Confirm DNS and ports 80/443 first."
+    docker compose --env-file $EnvFile -f $Compose --profile public-edge up -d --build
+  } else {
+    Write-Host "No TGG_DEPLOY_DOMAIN set; starting private loopback-only mode."
+    docker compose --env-file $EnvFile -f $Compose up -d --build tgg-deploy
+  }
   if ($LASTEXITCODE -ne 0) { throw "TGG Deploy container startup failed" }
 
   Write-Host "[4/4] Waiting for the local health endpoint..."
@@ -79,7 +89,7 @@ try {
     throw "TGG Deploy did not pass its health check"
   }
   Write-Host "TGG Native Deploy is healthy at http://127.0.0.1:8788"
-  Write-Host "Set VITE_TGG_DEPLOY_URL in the TGG Hub build to the HTTPS reverse-proxy URL."
+  if ($Domain) { Write-Host "HTTPS endpoint: https://$Domain" }
 } finally {
   Pop-Location
 }

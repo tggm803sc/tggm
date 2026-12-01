@@ -27,9 +27,37 @@ services:
       - ./tgg-deploy-artifacts:/workspace/artifacts:ro
     ports:
       - "127.0.0.1:${TGG_DEPLOY_HOST_PORT:-8788}:8788"
+    networks: [tgg_deploy_net]
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8788/v1/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
       interval: 15s
       timeout: 5s
       retries: 5
       start_period: 10s
+
+  tgg-edge:
+    image: caddy:2-alpine
+    profiles: ["public-edge"]
+    restart: unless-stopped
+    environment:
+      TGG_DEPLOY_DOMAIN: ${TGG_DEPLOY_DOMAIN:-}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./TGGDeployCaddyfile:/etc/caddy/Caddyfile:ro
+      - tgg_caddy_data:/data
+      - tgg_caddy_config:/config
+    networks: [tgg_deploy_net]
+    depends_on:
+      tgg-deploy:
+        condition: service_healthy
+
+volumes:
+  tgg_caddy_data:
+  tgg_caddy_config:
+
+networks:
+  tgg_deploy_net:
+    driver: bridge
