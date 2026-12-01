@@ -46,3 +46,7 @@ The runtime, image, Compose topology and host bootstrap scripts are source-contr
 ## Multi-project routing
 
 Each project has an independent release store, active pointer and rollback history. The default project is `tgg-os`. Configure `TGG_DEPLOY_HOST_MAP` as JSON to map each public hostname to a project id, e.g. `{"hub.example.com":"tgg-os","world.example.com":"tgg-world"}`. Include every hostname in `TGG_DEPLOY_DOMAINS` so TGG Edge provisions HTTPS for them. Unknown hostnames use `TGG_DEPLOY_DEFAULT_PROJECT`. Existing single-project data is read through a compatibility fallback and remains rollback-capable.
+
+## Registered TGG World target
+
+The deployment allowlist includes `tgg-world`, the browser-based TGG World Act I project in `tgg-game3d`. The pipeline runs its dependency install, game tests and production build before publishing an isolated release. This is the browser game target and does not replace or merge with the separate Unreal TGG World project. Map a hostname such as `world.your-domain.example` to `tgg-world` in `TGG_DEPLOY_HOST_MAP` to serve it through TGG Edge.
