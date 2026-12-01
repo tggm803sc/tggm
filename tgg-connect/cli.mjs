@@ -16,7 +16,7 @@ function option(name,fallback=null){
 function usage(){
   process.stderr.write([
     'TGG CONNECT CLI',
-    '  upload <file> [--project tgg-world] [--source freebuff] [--destination kilo]',
+    '  upload <file> [--project tgg-world] [--source freebuff] [--destination kilo] [--resume transfer-id]',
     '  download <transfer-id> <output-file>',
     '  status <transfer-id>',
     '  adapters',
@@ -43,7 +43,8 @@ if(command==='upload'){
   const projectId=option('project','tgg-shared');
   const source=option('source','tgg-connect-cli');
   const destination=option('destination','');
-  const result=await uploadFile({baseUrl,token,filePath:path.resolve(file),projectId,source,destination,onProgress:event=>process.stderr.write('Uploaded '+event.uploaded+'/'+event.total+' chunks\n')});
+  const transferId=option('resume',null);
+  const result=await uploadFile({baseUrl,token,filePath:path.resolve(file),projectId,source,destination,transferId,onProgress:event=>process.stderr.write('Uploaded '+event.uploaded+'/'+event.total+' chunks\n')});
   process.stdout.write(JSON.stringify({ok:true,transfer:result},null,2)+'\n');
 }else if(command==='download'){
   const id=args.shift(),output=args.shift();if(!id||!output)usage();
