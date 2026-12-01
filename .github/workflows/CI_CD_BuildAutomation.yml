@@ -39,3 +39,18 @@ jobs:
         run: docker compose -f deployment/DockerComposeTopology.yml config --quiet
       - name: Confirm Kubernetes manifest exists
         run: test -s deployment/k8s-deployment.yml
+
+  deploy-control-plane:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Verify TGG Deploy implementation
+        run: npm run check:tgg-deploy
+      - name: Report deployment status
+        run: npm run tgg:deploy:status
+      - name: Enforce plan-first safety contract
+        run: npm run tgg:deploy:preflight
