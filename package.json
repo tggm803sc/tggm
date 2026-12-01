@@ -14,7 +14,7 @@
     "tgg:activation:dry-run": "bash tgg-activation/tgg-production-activation-runbook.sh dry-run",
     "tgg:activation:verify-proof": "bash tgg-activation/validate-returned-r232-proof.sh",
     "tgg:ci": "bash tgg-ci/run-canonical-check.sh",
-    "check": "npm run check:tgg-deploy && npm run check:tgg-canonical && npm run check:tgg-source && npm run check:tgg-projects && npm run check:tgg-higgsfield && npm run check:tgg-app && npm run check:tgg-world && npm run check:tgg-activation && npm run check:tgg-oci && npm run check:tgg-oci-bridge && npm run check:tgg-oci-finalizer && npm run check:tgg-pre-r232-reconciler && npm run check:tgg-pre-r232-bridge && npm run check:tgg-live-checkpoint && npm run check:tgg-oci-plan-verifier",
+    "check": "npm run check:tgg-deploy && npm run check:tgg-platform && npm run check:tgg-canonical && npm run check:tgg-source && npm run check:tgg-projects && npm run check:tgg-higgsfield && npm run check:tgg-app && npm run check:tgg-world && npm run check:tgg-activation && npm run check:tgg-oci && npm run check:tgg-oci-bridge && npm run check:tgg-oci-finalizer && npm run check:tgg-pre-r232-reconciler && npm run check:tgg-pre-r232-bridge && npm run check:tgg-live-checkpoint && npm run check:tgg-oci-plan-verifier",
     "tgg:projects:check": "npm run check:tgg-projects",
     "check:tgg-canonical": "node scripts/tgg-canonical-gate.mjs",
     "check:tgg-live-readiness": "bash tgg-ci/check-live-readiness.sh",
@@ -47,6 +47,10 @@
     "tgg:deploy:build": "node tgg-deploy/cli.mjs build",
     "tgg:deploy:backup": "node tgg-deploy/backup-cli.mjs create",
     "tgg:deploy:backup:verify": "node tgg-deploy/backup-cli.mjs verify",
-    "tgg:deploy:restore": "node tgg-deploy/backup-cli.mjs restore"
+    "tgg:deploy:restore": "node tgg-deploy/backup-cli.mjs restore",
+    "check:tgg-platform": "node --check scripts/tgg-platform-doctor.mjs && node --check scripts/tgg-platform-start.mjs && bash -n deployment/start-tgg-platform-termux.sh && node scripts/tgg-platform-doctor.mjs",
+    "tgg:platform:doctor": "node scripts/tgg-platform-doctor.mjs",
+    "tgg:platform:start": "node scripts/tgg-platform-start.mjs",
+    "tgg:platform:stop": "node scripts/tgg-platform-start.mjs --stop"
   }
 }
