@@ -33,7 +33,7 @@ In the FreeBuff workspace, set its adapter-specific token:
 ```bash
 export TGG_CONNECT_URL="https://connect.your-tgg-domain.example"
 export TGG_CONNECT_TOKEN="<FREEBUFF-SCOPED-TOKEN>"
-node tgg-connect/cli.mjs upload /path/to/tgg-HEAD.bundle --project tgg-world --source freebuff --destination kilo
+node tgg-connect/cli.mjs upload artifacts/handoff/github-sync/tgg-HEAD.bundle --project tgg-world --source freebuff --destination kilo
 ```
 
 Save the returned transfer ID and SHA-256 in the handoff record. The relay resumes interrupted uploads when the same transfer ID is supplied through the Node client API.
@@ -74,7 +74,7 @@ node tgg-connect/cli.mjs task-create git.bundle.verify kilo --project tgg-world 
 For an import, create the task with the exact repository, source branch and a new destination branch:
 
 ```bash
-node tgg-connect/cli.mjs task-create git.bundle.import kilo --project tgg-world --transfer <transfer-id> --repo /workspace/tggm-living-city --source-branch feat/tgg-world-freight-run --target-branch integration/tgg-world-chapter7
+node tgg-connect/cli.mjs task-create git.bundle.import kilo --project tgg-world --transfer <transfer-id> --repo <path-to-tggm-living-city> --source-branch feat/tgg-world-freight-run --target-branch <new-branch-from-INTEGRATION-PLAN>
 ```
 
 The import task is blocked until an operator approves it. Review the repository and branch destination, then approve from the trusted TGG host with the master credential:
@@ -83,7 +83,7 @@ The import task is blocked until an operator approves it. Review the repository 
 node tgg-connect/cli.mjs task-approve <task-id>
 ```
 
-The worker imports the verified bundle into the allowlisted repository and records the commit SHA. It never pushes; review and push remain explicit steps.
+Replace the repository path and target branch with the exact values from the destination repository's INTEGRATION-PLAN.md. The worker imports the verified bundle into the allowlisted repository and records the commit SHA. It never pushes; review and push remain explicit steps.
 
 ## 6. Direct Git bridge alternative
 
