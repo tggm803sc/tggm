@@ -45,6 +45,20 @@ export function createGraphicsStudio(context) {
   const loadedAssets = new Map();
   const pendingAssets = new Map();
 
+  function assertAssetBudget(asset, report) {
+    const stats = report?.stats;
+    if (!stats) return;
+    const triangleLimit = asset.budget?.triangles;
+    const drawCallLimit = asset.budget?.drawCalls;
+    if (Number.isFinite(triangleLimit) && stats.triangles > triangleLimit) {
+      throw new Error(`${asset.id} has ${stats.triangles} triangles, over its ${triangleLimit} triangle slot budget`);
+    }
+    if (Number.isFinite(drawCallLimit) && stats.drawCallsEstimate > drawCallLimit) {
+      throw new Error(`${asset.id} has an estimated ${stats.drawCallsEstimate} draw calls, over its ${drawCallLimit} draw-call slot budget`);
+    }
+  }
+
+
   const profile = () => resolveProfile(state.quality);
   const anisotropyLimit = () => Math.min(profile().anisotropy, renderer?.capabilities?.getMaxAnisotropy?.() ?? profile().anisotropy);
   setAnisotropy(anisotropyLimit());
@@ -121,6 +135,7 @@ export function createGraphicsStudio(context) {
     const pending = (async () => {
       const result = await assetLoader(asset.url);
       if (!result?.scene) throw new Error(`${id} loader returned no scene`);
+      assertAssetBudget(asset, result.report);
       scene.add(result.scene);
       loadedAssets.set(id, { result, asset });
       assets.register({ ...asset, status: 'in-game', module: 'runtime GLB loader', report: result.report?.summary ?? null });
@@ -152,6 +167,7 @@ export function createGraphicsStudio(context) {
       const result = await assetBufferLoader(buffer);
       if (!result?.scene) throw new Error(`${id} importer returned no scene`);
       if (result.report && !result.report.ok) throw new Error(`${id} failed GLB validation`);
+      assertAssetBudget(asset, result.report);
       scene.add(result.scene);
       loadedAssets.set(id, { result, asset, source: 'upload', fileName: file.name ?? 'uploaded.glb' });
       assets.register({ ...asset, status: 'in-game', module: 'local GLB import', report: result.report?.summary ?? null });
