@@ -81,8 +81,8 @@ jobs:
           generated="$(docker run --rm -e TGG_EDGE_PRINT_CONFIG=1 -e TGG_CONNECT_DOMAIN='connect.example.test' -e TGG_DEPLOY_DOMAINS='hub.example.test,world.example.test,connect.example.test' -v "$PWD/deployment/TGGEdgeEntrypoint.sh:/usr/local/bin/tgg-edge-entrypoint.sh:ro" caddy:2-alpine /bin/sh /usr/local/bin/tgg-edge-entrypoint.sh)"
           printf '%s\n' "$generated" | grep -F 'reverse_proxy tgg-connect:10050'
           printf '%s\n' "$generated" | grep -F 'reverse_proxy tgg-deploy:8788'
-      - name: Validate Linux host bootstrap and backup scripts
-        run: bash -n deployment/start-tgg-deploy.sh deployment/backup-tgg-deploy.sh
+      - name: Validate Linux host bootstrap, edge entrypoint and backup scripts
+        run: sh -n deployment/TGGEdgeEntrypoint.sh && bash -n deployment/start-tgg-deploy.sh deployment/backup-tgg-deploy.sh
       - name: Build TGG Native Deploy container
         run: docker build -f tgg-deploy/Dockerfile -t tgg-native-deploy:ci .
       - name: Build TGG Projects container
