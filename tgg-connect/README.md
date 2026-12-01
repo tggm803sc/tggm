@@ -89,4 +89,4 @@ See [adapter protocol](./ADAPTER-PROTOCOL.md) and [protocol schema](./adapter-en
 
 ## Current boundaries
 
-This first batch is a real local relay and Git bundle utility, not yet a hosted global transfer service. FreeBuff, Kilo and other isolated platforms still need an adapter or an upload/download endpoint to participate. TGG CONNECT cannot bypass platform permissions or magically read another workspace. The next milestones are adapter registration, project-scoped authorization, webhook/task routing, TGG Source/Projects integration, Windows/Termux installers, and end-to-end certification.
+This first batch is a real local relay and Git bundle utility, not yet a hosted global transfer service. FreeBuff, Kilo and other isolated platforms still need an adapter or an upload/download endpoint to participate. TGG CONNECT cannot bypass platform permissions or magically read another workspace. The next milestones are live TGG Source/Projects service adapters, project-scoped authorization, webhook/task workers, Windows/Termux companion adapters, retention controls, and end-to-end cross-workspace certification.
