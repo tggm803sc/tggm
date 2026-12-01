@@ -61,6 +61,7 @@ if (-not $Domains) { $Domains = $Domain }
 if (-not $Domain -and $Domains) { $Domain = ($Domains -split ',')[0].Trim() }
 $DomainList = @($Domains -split ',' | ForEach-Object { $_.Trim().ToLowerInvariant() })
 if ($ConnectDomain -and $DomainList -notcontains $ConnectDomain.Trim().ToLowerInvariant()) { throw "TGG_CONNECT_DOMAIN must also appear in TGG_DEPLOY_DOMAINS" }
+if ($ConnectDomain -and (-not $Domain -or $Domain.Trim().ToLowerInvariant() -eq $ConnectDomain.Trim().ToLowerInvariant())) { throw "Set a separate TGG_DEPLOY_DOMAIN for TGG Deploy and TGG_CONNECT_DOMAIN for the API." }
 $PublicUrl = if ($PublicLine) { $PublicLine -replace '^TGG_DEPLOY_PUBLIC_URL=', '' } else { '' }
 if (-not $PublicUrl -and $Domain) { $PublicUrl = "https://$Domain" }
 $env:VITE_TGG_DEPLOY_URL = $PublicUrl
