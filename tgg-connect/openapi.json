@@ -347,6 +347,55 @@
           }
         }
       }
+    },
+    "/v1/credentials": {
+      "get": {
+        "summary": "List credential metadata (master only)",
+        "responses": {
+          "200": {
+            "description": "Credentials without token hashes or secret values"
+          }
+        }
+      },
+      "post": {
+        "summary": "Create a scoped adapter credential (master only)",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CredentialCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Credential metadata and one-time bearer token"
+          },
+          "400": {
+            "description": "Invalid scopes, project or expiry"
+          }
+        }
+      }
+    },
+    "/v1/credentials/{credentialId}": {
+      "delete": {
+        "summary": "Revoke an adapter credential (master only)",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/CredentialId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Credential revoked"
+          },
+          "404": {
+            "description": "Credential not found"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -368,6 +417,15 @@
       },
       "TransferId": {
         "name": "transferId",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "string",
+          "format": "uuid"
+        }
+      },
+      "CredentialId": {
+        "name": "credentialId",
         "in": "path",
         "required": true,
         "schema": {
@@ -457,6 +515,44 @@
           },
           "destination": {
             "type": "string"
+          }
+        }
+      },
+      "CredentialCreate": {
+        "type": "object",
+        "required": [
+          "adapter_id",
+          "scopes",
+          "projects"
+        ],
+        "properties": {
+          "adapter_id": {
+            "type": "string"
+          },
+          "scopes": {
+            "type": "array",
+            "items": {
+              "enum": [
+                "registry:read",
+                "tasks:read",
+                "tasks:write",
+                "tasks:approve",
+                "artifacts:read",
+                "artifacts:write"
+              ]
+            },
+            "minItems": 1
+          },
+          "projects": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time"
           }
         }
       }
