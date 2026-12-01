@@ -4,6 +4,7 @@ import { budgetReport, detectDevice, qualityNames, resolveProfile } from './qual
 import { createPerfMonitor, formatSample } from './perf.js';
 import { captureCanvas, compareWithBaseline, createBaselineStore, DEFAULT_CAPTURE_WIDTH } from './compare.js';
 import { LIGHTING_PRESETS, PHOTO_VIEWS, resolveView } from './presets.js';
+import { loadGLB } from './glb.js';
 
 // TGG Graphics Studio: the face the game, the tests and any future tool talk to.
 //
@@ -29,6 +30,7 @@ export function createGraphicsStudio(context) {
     storage = globalThis.localStorage,
     loadMs = 0,
     manifest = DEFAULT_MANIFEST,
+    assetLoader = loadGLB,
   } = context;
 
   const assets = createAssetLibrary(manifest);
@@ -39,6 +41,7 @@ export function createGraphicsStudio(context) {
     photo: null,
     lastCapture: null,
   };
+  const loadedAssets = new Map();
 
   const profile = () => resolveProfile(state.quality);
   const anisotropyLimit = () => Math.min(profile().anisotropy, renderer?.capabilities?.getMaxAnisotropy?.() ?? profile().anisotropy);
@@ -92,6 +95,53 @@ export function createGraphicsStudio(context) {
     return { view, ok: true, ...diff };
   }
 
+  // Authored GLBs are validated before parsing, then attached to the existing
+  // game scene. The studio never creates a second renderer or scene.
+  async function loadAsset(id) {
+    if (!scene?.add) throw new Error('the studio has no scene to receive authored assets');
+    const asset = assets.get(id);
+    if (!asset) throw new Error(`unknown asset: ${id}`);
+    if (asset.source !== 'glb' || !asset.url) throw new Error(`${id} is not a declared GLB asset`);
+    if (loadedAssets.has(id)) return loadedAssets.get(id).result;
+    if (/^(?:[a-z]+:|\/\/)|(?:^|\/)\.\.(?:\/|$)/i.test(asset.url)) {
+      throw new Error('authored asset URL must be a safe relative path');
+    }
+    const result = await assetLoader(asset.url);
+    if (!result?.scene) throw new Error(`${id} loader returned no scene`);
+    scene.add(result.scene);
+    loadedAssets.set(id, { result, asset });
+    assets.register({ ...asset, status: 'in-game', module: 'runtime GLB loader', report: result.report?.summary ?? null });
+    return result;
+  }
+
+  function unloadAsset(id) {
+    const loaded = loadedAssets.get(id);
+    if (!loaded) return false;
+    scene?.remove?.(loaded.result.scene);
+    const root = loaded.result.scene;
+    const objects = [];
+    if (root?.traverse) root.traverse((object) => objects.push(object));
+    else if (root) objects.push(root);
+    for (const object of objects) {
+      object.geometry?.dispose?.();
+      const materials = Array.isArray(object.material) ? object.material : [object.material];
+      for (const material of materials) {
+        if (!material) continue;
+        for (const value of Object.values(material)) value?.isTexture && value.dispose?.();
+        material.dispose?.();
+      }
+    }
+    const { module: _module, report: _report, ...reserved } = loaded.asset;
+    assets.register({ ...reserved, status: 'declared' });
+    loadedAssets.delete(id);
+    return true;
+  }
+
+  function unloadAllAssets() {
+    for (const id of [...loadedAssets.keys()]) unloadAsset(id);
+    return true;
+  }
+
   function report() {
     const sample = perf.sample(renderer);
     const limits = budgetReport(sample, state.quality);
@@ -102,11 +152,12 @@ export function createGraphicsStudio(context) {
       budget: limits,
       summary: formatSample(sample),
       assets: assets.export().counts,
+      loadedAuthoredAssets: [...loadedAssets.keys()],
       photo: state.photo?.id ?? null,
     };
   }
 
-  const capabilities = Object.freeze({ assetManifest: true, glbValidation: true, frameSampling: true, screenshotComparison: true, proceduralPbrFactory: true, runtimeGlbLoading: false, dynamicShadows: false, environmentMapReflections: false, authoredGlbAssetsInGame: false });
+  const capabilities = Object.freeze({ assetManifest: true, glbValidation: true, frameSampling: true, screenshotComparison: true, proceduralPbrFactory: true, runtimeGlbLoading: true, dynamicShadows: false, environmentMapReflections: false, authoredGlbAssetsInGame: false });
 
   return {
     capabilities,
@@ -127,6 +178,9 @@ export function createGraphicsStudio(context) {
     assets,
     manifest: () => assets.export(),
     validateAssets: () => assets.validate(),
+    loadAsset,
+    unloadAsset,
+    unloadAllAssets,
 
     // Performance
     perf,
