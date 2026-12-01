@@ -236,6 +236,35 @@ export function addRelease(save, release) {
   };
 }
 
+/**
+ * Bank a bounced console session against the save.
+ *
+ * A session is a log entry, not a release: no cash, reputation or XP, so it
+ * cannot be farmed, and the same take under the same name replaces its row
+ * instead of stacking duplicates.
+ */
+export function addStudioSession(save, session) {
+  if (!save || !session) return { ok: false, message: 'No session.' };
+  const record = {
+    ...session,
+    id: session.id || `session-${Date.now().toString(36)}`,
+    status: 'session',
+    createdAt: session.createdAt || Date.now(),
+  };
+  const existing = (save.releases || []).find(
+    (entry) => entry.status === 'session' && entry.title === record.title && entry.signature === record.signature,
+  );
+  const releases = existing
+    ? save.releases.map((entry) => (entry.id === existing.id ? { ...record, id: existing.id } : entry))
+    : [...(save.releases || []), record];
+  return {
+    ok: true,
+    save: { ...save, releases, modified: Date.now() },
+    record: existing ? { ...record, id: existing.id } : record,
+    replaced: !!existing,
+  };
+}
+
 export function careerSummary(save) {
   if (!save) return null;
   const level = levelForXp(save.profile?.xp || 0);

@@ -146,9 +146,3 @@ export function syncMayaThread(save, at = Date.now()) {
     modified: Date.now(),
   };
 }
-
-/** Read back the thread the phone would show, for the HUD and for tests. */
-export function mayaThread(save) {
-  const phone = readPhone(save);
-  return phone.threads.find((thread) => thread.contactId === MAYA_CONTACT_ID) || null;
-}

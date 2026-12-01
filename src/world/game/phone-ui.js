@@ -107,7 +107,7 @@ export function renderPhoneBody({ section, data, act, nav, state }) {
   } else if (section === 'bookings') {
     body.appendChild(renderBookings({ data, act, nav }));
   } else if (section === 'records') {
-    body.appendChild(renderRecords({ data }));
+    body.appendChild(renderRecords({ data, act }));
   } else if (section === 'profile') {
     body.appendChild(renderProfile({ data, act }));
   } else if (section === 'garage') {
@@ -1239,16 +1239,21 @@ function renderBookings({ data, act, nav }) {
 
 // -------------------------------------------------------------- records ---
 
-function renderRecords({ data }) {
+function renderRecords({ data, act }) {
   const board = data.records;
   const wrap = h('div', { class: 'w-records' });
+  const studioBtn = h(
+    'div',
+    { class: 'w-phone-actions w-records-studio' },
+    h('button', { class: 'w-btn primary', type: 'button', text: 'Open the studio console', onclick: () => act?.('studioConsole') }),
+  );
   if (!board) {
-    wrap.append(sectionHead('Records', 'Masters, releases and settled royalties'));
+    wrap.append(sectionHead('Records', 'Masters, releases and settled royalties'), studioBtn);
     wrap.appendChild(emptyNote('The folder has not been read yet. Open the phone again in a moment.'));
     return wrap;
   }
   const totals = board.totals || {};
-  wrap.append(sectionHead('Records', 'Masters, releases and settled royalties'));
+  wrap.append(sectionHead('Records', 'Masters, releases and settled royalties'), studioBtn);
   wrap.appendChild(
     h(
       'div',

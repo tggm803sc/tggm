@@ -13,8 +13,7 @@ import {
   artistPosterScript,
   chapterEightCompletion,
   chapterEightDecision,
-  chapterEightMissionFor,
-  chapterEightNext,
+  chapterEightPath,
   isChapterEightMission,
   producerBriefScript,
   producerCreditScript,
@@ -71,10 +70,10 @@ test('each Chapter 8 door opens only for the agreement actually saved', () => {
   assert.equal(missionAvailable(noTerms, producer, MISSIONS).available, false);
 });
 
-test('chapterEightMissionFor reads the saved agreement, not the profile career', () => {
-  assert.equal(chapterEightMissionFor(ARTIST).id, CHAPTER_EIGHT_ARTIST_MISSION);
-  assert.equal(chapterEightMissionFor(PRODUCER).id, CHAPTER_EIGHT_PRODUCER_MISSION);
-  assert.equal(chapterEightMissionFor(saveWith([], {})), null);
+test('the saved agreement decides which chapter 8 door exists, not the profile career', () => {
+  assert.equal(chapterEightPath(ARTIST), 'artist');
+  assert.equal(chapterEightPath(PRODUCER), 'producer');
+  assert.equal(chapterEightPath(saveWith([], {})), null);
   assert.equal(isChapterEightMission(CHAPTER_EIGHT_ARTIST_MISSION), true);
   assert.equal(isChapterEightMission('m7-01-the-room-answers'), false);
 });
@@ -144,14 +143,9 @@ test('the completion card names the decision and promises no unlock', () => {
   assert.ok(bare.subtitle.length > 20 && bare.rows.length === 3);
 });
 
-test('chapterEightNext names the open mission and nothing after it', () => {
-  assert.equal(chapterEightNext(ARTIST).id, CHAPTER_EIGHT_ARTIST_MISSION);
+test('each path offers exactly three answers and the chapter closes on both', () => {
   const doneArtist = saveWith([MAYA_TAKE_MISSION_ID, CHAPTER_EIGHT_ARTIST_MISSION], { 'maya-terms-artist': true });
-  // The producer door is shut for an artist, so the next row is the producer
-  // mission only when the save qualifies for it.
-  assert.equal(chapterEightNext(doneArtist)?.id, CHAPTER_EIGHT_PRODUCER_MISSION);
-  const doneBoth = saveWith([MAYA_TAKE_MISSION_ID, CHAPTER_EIGHT_ARTIST_MISSION, CHAPTER_EIGHT_PRODUCER_MISSION], {});
-  assert.equal(chapterEightNext(doneBoth), null);
+  assert.equal(missionAvailable(doneArtist, missionById(CHAPTER_EIGHT_PRODUCER_MISSION), MISSIONS).available, false, 'an artist cannot walk into the producer side');
   assert.deepEqual(ARTIST_BILL_CHOICES.map((c) => c.id), ['artist-bill-support', 'artist-bill-split', 'artist-bill-headline']);
   assert.deepEqual(PRODUCER_CREDIT_CHOICES.map((c) => c.id), ['producer-fee', 'producer-points', 'producer-credit-shared']);
 });

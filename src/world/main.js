@@ -9,7 +9,7 @@ import './world.css';
 import { app, loadPrefs } from '../core/state.js';
 import { bootstrapWorldProject } from './bootstrap.js';
 import { saveWorldProject, worldSummary } from './schema.js';
-import { addRelease, applyMissionResult, careerSummary, createCareerSave, deleteSave, loadSave, writeSave } from './save.js';
+import { addRelease, addStudioSession, applyMissionResult, careerSummary, createCareerSave, deleteSave, loadSave, writeSave } from './save.js';
 import {
   clearAlerts,
   ensurePhone,
@@ -1060,6 +1060,15 @@ function startGame(missionId, options = {}) {
           hud.setSave(RUNTIME.save);
           hud.refreshPhone();
         }
+      },
+      onStudioSession: (record) => {
+        const result = addStudioSession(RUNTIME.save, record);
+        if (!result.ok) return false;
+        RUNTIME.save = result.save;
+        persistSave();
+        hud.setSave(RUNTIME.save);
+        hud.refreshPhone();
+        return true;
       },
       onContinueStory: (nextMission) => startGame(nextMission),
       onExit: showMenu,

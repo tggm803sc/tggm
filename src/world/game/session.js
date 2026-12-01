@@ -41,6 +41,7 @@ import {
   studioBookingOptions,
   studioBookingPrompt,
 } from '../studio-booking.js';
+import { mountStudioConsole } from './studio-console-ui.js';
 import { mountStudioTake } from './studio-take-ui.js';
 import { qualifiesForLabel, scoreTake } from '../studio-recording.js';
 import { NORTHSIDE_LABEL, labelPrompt, passLabelDeal, readLabelDeal, signLabelDeal, unlockLabelOffer } from '../label-deal.js';
@@ -289,6 +290,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   let dragging = false;
   let lastPointer = { x: 0, y: 0 };
   let sequencerOpen = false;
+  let studioConsoleOpen = false;
   let recordingOpen = false;
   let circuitShow = null;
   let crownShow = null;
@@ -2797,7 +2799,32 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
    * Phone actions that need live session state happen here; everything else is
    * the save layer's job through `callbacks.onPhone`.
    */
+  /**
+   * TGG Studio: import a beat, record over it, shape the chain, bounce a WAV.
+   * It is free play, reachable from the phone at any hour, and it writes a
+   * session record rather than a release payout — so there is nothing to farm.
+   */
+  async function openStudioConsole() {
+    if (studioConsoleOpen) return;
+    studioConsoleOpen = true;
+    try {
+      await mountStudioConsole({
+        root: hud.overlayRoot || container,
+        initial: { title: '', bpm: save?.releases?.at(-1)?.bpm || 92 },
+        onSave: (record) => callbacks.onStudioSession?.(record) !== false,
+      });
+    } finally {
+      studioConsoleOpen = false;
+      syncPhone();
+    }
+  }
+
   function phoneAction(action, payload = {}) {
+    if (action === 'studioConsole') {
+      hud.togglePhone(false);
+      openStudioConsole();
+      return;
+    }
     // Booking actions bind to the live city clock, not the last persisted hour.
     if (
       action === 'acceptBooking' ||
@@ -5084,6 +5111,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     restart,
     destroy,
     phoneAction,
+    openStudioConsole,
     navigateTo,
     tapInteract,
     syncPhone,

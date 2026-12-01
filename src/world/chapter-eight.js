@@ -13,7 +13,7 @@
  * console in Studio 808, the stage ring at the Neon Room, and the people
  * standing in them.
  */
-import { MAYA_INTRO_MISSION_ID, MAYA_TAKE_MISSION_ID } from './maya-story.js';
+import { MAYA_TAKE_MISSION_ID } from './maya-story.js';
 
 export const CHAPTER_EIGHT_ID = 'ch8-name-on-it';
 export const CHAPTER_EIGHT_ARTIST_MISSION = 'm8-01-the-set-that-sticks';
@@ -169,14 +169,6 @@ export function chapterEightPath(save) {
   const terms = save?.world?.story?.flags || {};
   if (terms['maya-terms-artist']) return 'artist';
   if (terms['maya-terms-producer']) return 'producer';
-  return null;
-}
-
-/** The mission that belongs to the agreement the save already holds. */
-export function chapterEightMissionFor(save) {
-  const path = chapterEightPath(save);
-  if (path === 'artist') return CHAPTER_EIGHT_MISSIONS[0];
-  if (path === 'producer') return CHAPTER_EIGHT_MISSIONS[1];
   return null;
 }
 
@@ -337,14 +329,3 @@ export function chapterEightCompletion(missionId, save) {
   };
 }
 
-/** The next chapter the save can actually start, or null. */
-export function chapterEightNext(save) {
-  const done = new Set(Array.isArray(save?.progress?.missionsCompleted) ? save.progress.missionsCompleted : []);
-  for (const mission of CHAPTER_EIGHT_MISSIONS) {
-    if (!done.has(mission.id)) return mission;
-  }
-  return null;
-}
-
-/** Missions that Chapter 7 opens, for the catalogue and for tests. */
-export const CHAPTER_EIGHT_ENTRY = MAYA_INTRO_MISSION_ID;
