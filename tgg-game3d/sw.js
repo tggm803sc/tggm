@@ -18,6 +18,9 @@ const SHELL = [
   './manifest.webmanifest',
   './icon.svg',
   './icon-maskable.svg',
+  './graphics-studio.html',
+  './graphics-studio.css',
+  './graphics-studio.js',
 ];
 
 self.addEventListener('install', (event) => {

@@ -63,6 +63,18 @@ await build({
   legalComments: 'none',
 });
 
+// Player identity is its own small bundle so profile creation still works
+// even if the WebGL renderer fails during startup.
+await build({
+  entryPoints: [resolve(here, 'src/profile-panel.js')],
+  bundle: true,
+  minify: true,
+  format: 'esm',
+  target: 'es2020',
+  outfile: resolve(out, 'profile.js'),
+  legalComments: 'none',
+});
+
 // TGG_API_BASE points the static build at a hosted career API. Unset means no
 // meta tag at all, which the game reads as same-origin only.
 const apiBase = (process.env.TGG_API_BASE ?? '').trim();
@@ -80,7 +92,7 @@ const withApiBase = apiBase
 // path can overwrite that key with a corrupt payload.
 const withPwa = withApiBase
   .replace('</head>', '    <link rel="manifest" href="./manifest.webmanifest" />\n  </head>')
-  .replace('    <script type="module" src="./game.js"></script>', '    <script type="module" src="./player-career.js"></script>\n    <script type="module" src="./career.js"></script>\n    <script type="module" src="./game.js"></script>')
+  .replace('    <script type="module" src="./game.js"></script>', '    <script type="module" src="./player-career.js"></script>\n    <script type="module" src="./career.js"></script>\n    <script type="module" src="./profile.js"></script>\n    <script type="module" src="./game.js"></script>')
   .replace(
     '</body>',
     [
@@ -99,6 +111,9 @@ await cp(resolve(here, 'style.css'), resolve(out, 'style.css'));
 await cp(resolve(here, 'manifest.webmanifest'), resolve(out, 'manifest.webmanifest'));
 await cp(resolve(here, 'icon.svg'), resolve(out, 'icon.svg'));
 await cp(resolve(here, 'icon-maskable.svg'), resolve(out, 'icon-maskable.svg'));
+await cp(resolve(here, 'graphics-studio.html'), resolve(out, 'graphics-studio.html'));
+await cp(resolve(here, 'graphics-studio.css'), resolve(out, 'graphics-studio.css'));
+await cp(resolve(here, 'graphics-studio.js'), resolve(out, 'graphics-studio.js'));
 
 // A new version per build: the worker changes, so the browser installs it and
 // the old cache is deleted instead of being served forever.
