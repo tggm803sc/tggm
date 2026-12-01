@@ -234,6 +234,42 @@ test('an empty model is a warning, because it renders nothing', () => {
   assert.match(check.warnings.join(' '), /no triangles/);
 });
 
+
+test('embedded PNG dimensions are inspected and oversized textures are rejected', () => {
+  const png = Buffer.alloc(24);
+  Buffer.from([0x89,0x50,0x4e,0x47,0x0d,0x0a,0x1a,0x0a]).copy(png, 0);
+  png.writeUInt32BE(5000, 16);
+  png.writeUInt32BE(1024, 20);
+  const json = {
+    asset: { version: '2.0' },
+    buffers: [{ byteLength: 24 }],
+    bufferViews: [{ buffer: 0, byteOffset: 0, byteLength: 24 }],
+    images: [{ bufferView: 0, mimeType: 'image/png' }],
+    meshes: [],
+  };
+  const check = validateGLB(makeGLB(json, { bin: 24 }));
+  assert.equal(check.ok, false);
+  assert.match(check.errors.join(' '), /dimension limit/);
+  assert.deepEqual(check.stats.imageDimensions[0], { width: 5000, height: 1024, format: 'png' });
+});
+
+test('embedded PNG images within the texture limits remain valid', () => {
+  const png = Buffer.alloc(24);
+  Buffer.from([0x89,0x50,0x4e,0x47,0x0d,0x0a,0x1a,0x0a]).copy(png, 0);
+  png.writeUInt32BE(2048, 16);
+  png.writeUInt32BE(2048, 20);
+  const json = {
+    asset: { version: '2.0' },
+    buffers: [{ byteLength: 24 }],
+    bufferViews: [{ buffer: 0, byteOffset: 0, byteLength: 24 }],
+    images: [{ bufferView: 0, mimeType: 'image/png' }],
+    meshes: [],
+  };
+  const check = validateGLB(makeGLB(json, { bin: 24 }));
+  assert.equal(check.ok, true, check.errors.join('; '));
+  assert.equal(check.stats.knownImages, 1);
+});
+
 // --- assets ----------------------------------------------------------------
 
 test('the shipped manifest is valid and separates built from declared', () => {
