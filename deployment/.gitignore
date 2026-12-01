@@ -1,0 +1,4 @@
+tgg-deploy.env
+tgg-deploy-data/
+tgg-deploy-artifacts/
+tgg-deploy-backups/

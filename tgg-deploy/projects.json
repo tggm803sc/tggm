@@ -1,0 +1,79 @@
+{
+  "schema": "tgg.deploy.projects.v1",
+  "authority": "TGG",
+  "workspaceRootEnv": "TGG_WORKSPACE_ROOT",
+  "projects": {
+    "tgg-os": {
+      "enabled": true,
+      "repository": "tggm803sc/tgg-os",
+      "workingDirectory": "tgg-os",
+      "installCommand": [
+        "npm",
+        "ci",
+        "--include=dev"
+      ],
+      "buildCommand": [
+        "npm",
+        "run",
+        "build"
+      ],
+      "artifactDirectory": "tgg-os/dist",
+      "timeoutMs": 900000,
+      "description": "TGG OS and the TGG Hub front door",
+      "environmentAllowlist": [
+        "VITE_TGG_DEPLOY_URL"
+      ],
+      "testCommand": [
+        "npm",
+        "run",
+        "typecheck"
+      ]
+    },
+    "tgg-world": {
+      "enabled": true,
+      "repository": "tggm803sc/tggm",
+      "workingDirectory": "tgg-game3d",
+      "installCommand": [
+        "npm",
+        "ci",
+        "--include=dev"
+      ],
+      "testCommand": [
+        "node",
+        "--test"
+      ],
+      "buildCommand": [
+        "npm",
+        "run",
+        "build"
+      ],
+      "artifactDirectory": "tgg-game3d/dist",
+      "timeoutMs": 900000,
+      "description": "TGG World Act I browser game; separate from the Unreal TGG World project",
+      "environmentAllowlist": []
+    },
+    "tgg-living-city": {
+      "enabled": true,
+      "repository": "tggm803sc/tggm",
+      "workingDirectory": "tgg-living-city",
+      "installCommand": [
+        "npm",
+        "ci",
+        "--include=dev"
+      ],
+      "testCommand": [
+        "npm",
+        "test"
+      ],
+      "buildCommand": [
+        "npm",
+        "run",
+        "build"
+      ],
+      "artifactDirectory": "tgg-living-city/dist",
+      "timeoutMs": 300000,
+      "description": "TGG-owned multi-page Living City browser experience; separate from Unreal TGG World and TGG Graphics Studio",
+      "environmentAllowlist": []
+    }
+  }
+}

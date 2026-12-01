@@ -87,6 +87,20 @@
       "status": "active-next-prisma-game-control",
       "path": "tgg-app",
       "purpose": "TGG-owned Next.js application layer with Prisma telemetry, Steam media support, Unreal input config, TGG Source/Projects/Higgsfield bridges, and secure environment-based service secrets"
+    },
+    {
+      "id": "tgg-kilo",
+      "name": "Kilo Code TGG Agent",
+      "status": "active-integration-foundation",
+      "path": "tgg-agent",
+      "build": "agent-foundation-v1",
+      "assigned_agent": "kilo-code",
+      "job_status": "idle",
+      "integrates_with": ["tgg-source","tgg-projects","tgg-higgsfield"],
+      "purpose": "Kilo Code agent integration layer for the TGG development ecosystem. Builds on TGG Source (code host), TGG Projects (registry/snapshots/assets/events), and TGG Higgsfield (job foundation) without duplicating them. Coordinates Kilo Code agent work: TGG Source branches/commits/check-runs, TGG Higgsfield build/creative jobs, TGG Projects checkpoints/assets/events, and agent health/status reporting.",
+      "capabilities": ["agent-registration","source-branch","source-commit","check-run","higgsfield-job","job-status","checkpoint","agent-health"],
+      "external_connection_required": "none (uses existing TGG Source/Projects/Higgsfield HTTP APIs)",
+      "note": "Phase 1 foundation. Kilo Code itself is the agent runtime; this layer exposes TGG ecosystem operations to Kilo Code agents through existing supported TGG service APIs only."
     }
   ],
   "canonical_save_target": "tgg-projects",

@@ -1,10 +1,13 @@
 import * as THREE from 'three';
+import { createSeededRandom } from './random.js';
+import { Rain } from './rain.js';
 import { createCity, HALF } from './city.js';
 import { Car } from './car.js';
 import { Traffic } from './traffic.js';
 import { Signals } from './signals.js';
 import { setupMinimap, drawMinimap } from './hud.js';
 import { EngineAudio } from './audio.js';
+import { createGraphicsStudio } from './graphics/studio.js';
 import {
   SAVE_KEY,
   BACKUP_KEY,
@@ -52,17 +55,34 @@ renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.3;
 document.getElementById('scene').appendChild(renderer.domElement);
 
+const graphicsStudio = createGraphicsStudio({
+  renderer,
+  scene,
+  camera,
+  quality: smallScreen ? 'low' : 'high',
+  storage: window.localStorage,
+  applyQuality(name) {
+    const ratios = { low: 1, medium: 1.35, high: 1.75, ultra: 2 };
+    const pixelRatio = Math.min(window.devicePixelRatio || 1, ratios[name] ?? ratios.medium);
+    renderer.setPixelRatio(pixelRatio);
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    return { profile: name, pixelRatio: renderer.getPixelRatio() };
+  },
+});
+
+
 scene.add(new THREE.HemisphereLight(0x33486b, 0x06080b, 1.2));
 const moon = new THREE.DirectionalLight(0xa7c2ff, 1.7);
 moon.position.set(-140, 240, 110);
 scene.add(moon);
 
-// Stars above the fog.
+// Stars above the fog: stable across reloads and independent of traffic simulation.
+const skyRandom = createSeededRandom(861308);
 const starPositions = [];
 for (let i = 0; i < 700; i += 1) {
   const radius = 900;
-  const theta = Math.random() * Math.PI * 2;
-  const phi = Math.acos(0.15 + Math.random() * 0.85);
+  const theta = skyRandom() * Math.PI * 2;
+  const phi = Math.acos(0.15 + skyRandom() * 0.85);
   starPositions.push(
     Math.sin(phi) * Math.cos(theta) * radius,
     Math.cos(phi) * radius,
@@ -87,6 +107,10 @@ scene.add(
 
 const city = createCity();
 scene.add(city.group);
+// Light rain and wet asphalt establish the neon-noir night mood without
+// changing vehicle physics, traffic logic, or mission timing.
+city.setWetness(0.42);
+const rain = new Rain(scene, { count: smallScreen ? 220 : 650, seed: 861309 });
 
 function canOccupy(x, z) {
   if (Math.abs(x) > HALF - 10 || Math.abs(z) > HALF - 10) return false;
@@ -644,34 +668,6 @@ function updateHud(dt, time) {
 
 snapCamera();
 
-// Dev hook for automated checks only; inert unless the URL ends in #debug.
-if (window.location.hash === '#debug') {
-  window.__tgg = {
-    car,
-    traffic,
-    signals,
-    stops,
-    state,
-    restart,
-    formatTime,
-    saveKey: SAVE_KEY,
-    renderer,
-    scene,
-    camera,
-    progress,
-    progressStatus: () => progressStatus,
-    adaptQuality,
-    paused: () => paused,
-    quality: () => ({ ratio: renderer.getPixelRatio(), max: maxPixelRatio }),
-    cloud: () => ({
-      ...cloudNote,
-      revision: cloudRevision,
-      enabled: cloud.enabled,
-      base: cloud.base,
-    }),
-  };
-}
-
 const clock = new THREE.Clock();
 
 // A backgrounded tab must not bank run time, hold a key down, or keep the
@@ -724,12 +720,44 @@ function adaptQuality(dt) {
   }
 }
 
+// Dev hook for automated checks only; inert unless the URL ends in #debug.
+if (window.location.hash === '#debug') {
+  window.__tgg = {
+    car,
+    traffic,
+    signals,
+    stops,
+    state,
+    restart,
+    formatTime,
+    saveKey: SAVE_KEY,
+    renderer,
+    scene,
+    camera,
+    progress,
+    progressStatus: () => progressStatus,
+    adaptQuality,
+    graphicsStudio,
+    graphicsReport: () => graphicsStudio.report(),
+    graphicsAssets: () => graphicsStudio.manifest(),
+    paused: () => paused,
+    quality: () => ({ ratio: renderer.getPixelRatio(), max: maxPixelRatio }),
+    cloud: () => ({
+      ...cloudNote,
+      revision: cloudRevision,
+      enabled: cloud.enabled,
+      base: cloud.base,
+    }),
+  };
+}
+
 function frame() {
   requestAnimationFrame(frame);
   const raw = clock.getDelta();
   const dt = paused ? 0 : Math.min(raw, 0.05);
   elapsed += dt;
   adaptQuality(dt);
+  rain.update(dt, car.pos);
 
   const bumped = traffic.update(dt, car.pos, elapsed);
   signals.update(elapsed);  if (bumped && running && elapsed - lastBump > 2.5) {
@@ -751,6 +779,7 @@ function frame() {
   }
 
   updateHud(dt, elapsed);
+  graphicsStudio.tick(performance.now());
   renderer.render(scene, camera);
 }
 
