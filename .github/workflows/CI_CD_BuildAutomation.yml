@@ -74,6 +74,11 @@ jobs:
           fi
       - name: Validate generated TGG Edge config with multiple hostnames
         run: docker run --rm -e TGG_EDGE_VALIDATE_ONLY=1 -e TGG_CONNECT_DOMAIN='connect.example.test' -e TGG_DEPLOY_DOMAINS='hub.example.test,world.example.test,connect.example.test' -e TGG_ACME_EMAIL=ops@example.test -v "$PWD/deployment/TGGEdgeEntrypoint.sh:/usr/local/bin/tgg-edge-entrypoint.sh:ro" caddy:2-alpine /bin/sh /usr/local/bin/tgg-edge-entrypoint.sh
+      - name: Assert TGG CONNECT hostname routes to its private service
+        run: |
+          generated="$(docker run --rm -e TGG_EDGE_PRINT_CONFIG=1 -e TGG_CONNECT_DOMAIN='connect.example.test' -e TGG_DEPLOY_DOMAINS='hub.example.test,world.example.test,connect.example.test' -v "$PWD/deployment/TGGEdgeEntrypoint.sh:/usr/local/bin/tgg-edge-entrypoint.sh:ro" caddy:2-alpine /bin/sh /usr/local/bin/tgg-edge-entrypoint.sh)"
+          printf '%s\n' "$generated" | grep -F 'reverse_proxy tgg-connect:10050'
+          printf '%s\n' "$generated" | grep -F 'reverse_proxy tgg-deploy:8788'
       - name: Validate Linux host bootstrap and backup scripts
         run: bash -n deployment/start-tgg-deploy.sh deployment/backup-tgg-deploy.sh
       - name: Build TGG Native Deploy container
