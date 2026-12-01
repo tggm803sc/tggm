@@ -24,10 +24,15 @@ The authenticated project API uses the existing Steam-verified httpOnly `tgg_pla
 - TGG Deploy serves project-scoped sites at `/sites/<deploy-project>/`. This path is relative to the configured TGG Deploy host; a public hostname, DNS, TLS and production host are not provisioned by this change.
 - TGG Deploy remains the immutable-release, checksum-verification and rollback authority.
 
-## Living City source intake and deployment boundary
+## Living City production source
 
-Do not register or publish the Living City production site from the starter layout. A Library copy named `tgg_world_living_city_game_portal_launcher.html` is a visual launcher/marketing mockup, not the full game source: it links to separate `world.html`, `hub.html`, `builder.html`, `forge.html`, and `graphics.html` pages that are not bundled in that file, and it contains illustrative status/telemetry values.
+A new original TGG-owned source project now lives at `tgg-living-city/` and is registered independently as `tgg-living-city` in `tgg-deploy/projects.json`. It does not claim to recover or reproduce the unavailable FreeBuff source archive.
 
-Separate archived standalone runtime HTML files are not proof of the complete `39344af` source snapshot or its build dependencies. The full source archive and matching source tree must be imported and checksum-verified before creating a dedicated Living City build target. Preserve the existing FreeBuff site until the replacement passes real desktop/mobile browser smoke tests and verified rollback.
+- Five real pages: city dashboard, district map, seven career paths, mission board, and player profile.
+- Working local-first gameplay loop: career selection, mission prerequisites, cash/reputation/XP rewards, levels, profile editing and browser save.
+- Responsive mobile/desktop UI, accessible controls, reduced-motion support, PWA manifest and offline service worker.
+- No third-party runtime dependency, external image/font CDN, runtime AI key or backend service requirement.
+- `website-builder-project.json` is an importable TGG Website Builder companion for the editable homepage. Import it from `/builder`; the multi-page runtime source remains in `tgg-living-city/src/`.
+- CI installs, tests and builds the independent production artifact to `tgg-living-city/dist/`.
 
-No production database migration, TGG Deploy host activation, DNS/TLS configuration, or FreeBuff publish has been performed by this PR. CI validates source and test contracts only.
+The browser save is device-local, not cloud or multiplayer. Server-authoritative identity, cloud saves, online economy, moderation, multiplayer and production analytics are not simulated. The target is registered but has not yet been deployed to a real TGG host. Preserve the existing FreeBuff site until a real TGG release passes desktop/Android browser checks and rollback verification. Unreal TGG World and TGG Graphics Studio remain separate.
