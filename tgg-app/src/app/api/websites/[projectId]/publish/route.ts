@@ -12,6 +12,28 @@ export const runtime = "nodejs";
 const headers = { "cache-control": "no-store" };
 type Context = { params: Promise<{ projectId: string }> };
 
+export async function GET(request: NextRequest, context: Context) {
+  const player = await requirePlayer(request);
+  if (!player) return NextResponse.json({ error: "unauthenticated" }, { status: 401, headers });
+  const { projectId } = await context.params;
+  try {
+    const owned = await db.tggWebsiteProject.findFirst({
+      where: { id: projectId, ownerId: player.id },
+      select: { id: true },
+    });
+    if (!owned) return NextResponse.json({ error: "not_found" }, { status: 404, headers });
+    const publishes = await db.tggWebsitePublish.findMany({
+      where: { projectId },
+      orderBy: { createdAt: "desc" },
+      take: 30,
+      select: { revision: true, releaseId: true, artifactSha256: true, status: true, createdAt: true },
+    });
+    return NextResponse.json({ ok: true, publishes }, { headers });
+  } catch {
+    return NextResponse.json({ error: "database_unavailable" }, { status: 503, headers });
+  }
+}
+
 export async function POST(request: NextRequest, context: Context) {
   const player = await requirePlayer(request);
   if (!player) return NextResponse.json({ error: "unauthenticated" }, { status: 401, headers });
