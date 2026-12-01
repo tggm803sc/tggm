@@ -2,7 +2,17 @@
 
 This runs TGG Native Deploy on a TGG-controlled Docker host. It does not require Oracle or GitHub Actions to serve already-built artifacts.
 
-## Prepare the host
+## One-command host setup
+
+After placing the TGG OS checkout beside the TGG repository, run:
+
+\`\`\`bash
+bash deployment/start-tgg-deploy.sh
+\`\`\`
+
+The script creates a private host env file, generates a deployment token locally if needed, sets container UID/GID, builds and publishes TGG OS, validates the isolated Compose configuration, starts the service, and waits for the health endpoint. It never prints the generated token. Set the actual Hub origin in \`deployment/tgg-deploy.env\` before connecting the browser.
+
+## Manual host setup
 
 1. Clone the TGG repository and TGG OS as sibling folders under one workspace root.
 2. From the TGG repository root, create the persistent directories:
