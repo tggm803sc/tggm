@@ -9,6 +9,8 @@ $Compose = Join-Path $PSScriptRoot "TGGDeployCompose.yml"
 $DataDir = Join-Path $PSScriptRoot "tgg-deploy-data"
 $Artifacts = Join-Path $PSScriptRoot "tgg-deploy-artifacts"
 $ConnectData = Join-Path $PSScriptRoot "tgg-connect-data"
+$SourceData = Join-Path $PSScriptRoot "tgg-source-data"
+$ProjectsData = Join-Path $PSScriptRoot "tgg-projects-data"
 
 foreach ($Command in @("node", "npm", "docker", "git")) {
   if (-not (Get-Command $Command -ErrorAction SilentlyContinue)) { throw "Missing required command: $Command" }
@@ -21,7 +23,7 @@ if (-not (Test-Path $TggOs -PathType Container)) {
 }
 if (-not (Test-Path (Join-Path $TggOs "package.json") -PathType Leaf)) { throw "TGG OS checkout is incomplete at $TggOs." }
 
-New-Item -ItemType Directory -Force -Path $DataDir, $Artifacts, $ConnectData | Out-Null
+New-Item -ItemType Directory -Force -Path $DataDir, $Artifacts, $ConnectData, $SourceData, $ProjectsData | Out-Null
 if (-not (Test-Path $EnvFile)) { Copy-Item $Example $EnvFile }
 $Lines = [System.Collections.Generic.List[string]]::new()
 $Lines.AddRange([string[]](Get-Content $EnvFile))
@@ -33,13 +35,17 @@ $ConnectBytes = New-Object byte[] 32
 $RandomGenerator = [System.Security.Cryptography.RandomNumberGenerator]::Create()
 try { $RandomGenerator.GetBytes($ConnectBytes) } finally { $RandomGenerator.Dispose() }
 $ConnectToken = ([BitConverter]::ToString($ConnectBytes)).Replace("-", "").ToLowerInvariant()
-$Updates = @{ "TGG_DEPLOY_TOKEN" = $DeployToken; "TGG_CONNECT_TOKEN" = $ConnectToken; "TGG_DEPLOY_UID" = "1000"; "TGG_DEPLOY_GID" = "1000"; "TGG_CONNECT_UID" = "1000"; "TGG_CONNECT_GID" = "1000" }
+$SourceBytes = New-Object byte[] 32
+$RandomGenerator = [System.Security.Cryptography.RandomNumberGenerator]::Create()
+try { $RandomGenerator.GetBytes($SourceBytes) } finally { $RandomGenerator.Dispose() }
+$SourceToken = ([BitConverter]::ToString($SourceBytes)).Replace("-", "").ToLowerInvariant()
+$Updates = @{ "TGG_DEPLOY_TOKEN" = $DeployToken; "TGG_CONNECT_TOKEN" = $ConnectToken; "TGG_SOURCE_GIT_TOKEN" = $SourceToken; "TGG_DEPLOY_UID" = "1000"; "TGG_DEPLOY_GID" = "1000"; "TGG_CONNECT_UID" = "1000"; "TGG_CONNECT_GID" = "1000"; "TGG_SOURCE_UID" = "1000"; "TGG_SOURCE_GID" = "1000"; "TGG_PROJECTS_UID" = "1000"; "TGG_PROJECTS_GID" = "1000" }
 $Seen = @{}
 for ($i = 0; $i -lt $Lines.Count; $i++) {
   if ($Lines[$i] -match '^([A-Z0-9_]+)=(.*)$') {
     $Key = $Matches[1]
     if ($Updates.ContainsKey($Key)) {
-      if (($Key -eq "TGG_DEPLOY_TOKEN" -or $Key -eq "TGG_CONNECT_TOKEN") -and $Matches[2] -and $Matches[2] -notlike "replace-with-*") { $Updates[$Key] = $Matches[2] }
+      if (($Key -eq "TGG_DEPLOY_TOKEN" -or $Key -eq "TGG_CONNECT_TOKEN" -or $Key -eq "TGG_SOURCE_GIT_TOKEN") -and $Matches[2] -and $Matches[2] -notlike "replace-with-*") { $Updates[$Key] = $Matches[2] }
       $Lines[$i] = "$Key=$($Updates[$Key])"
       $Seen[$Key] = $true
     }
@@ -83,18 +89,20 @@ try {
     docker compose --env-file $EnvFile -f $Compose --profile public-edge up -d --build
   } else {
     Write-Host "No TGG_DEPLOY_DOMAIN set; starting private loopback-only mode."
-    docker compose --env-file $EnvFile -f $Compose up -d --build tgg-deploy tgg-connect
+    docker compose --env-file $EnvFile -f $Compose up -d --build tgg-deploy tgg-projects tgg-source tgg-connect
   }
   if ($LASTEXITCODE -ne 0) { throw "TGG Deploy container startup failed" }
   Write-Host "[5/5] Waiting for the local health endpoint..."
   $Healthy = $false
   for ($Attempt = 0; $Attempt -lt 30; $Attempt++) {
-    try { $Health = Invoke-RestMethod -Uri "http://127.0.0.1:8788/v1/health" -TimeoutSec 3; $ConnectHealth = Invoke-RestMethod -Uri "http://127.0.0.1:10050/health" -TimeoutSec 3; if ($Health.ok -and $ConnectHealth.ok) { $Healthy = $true; break } } catch {}
+    try { $Health = Invoke-RestMethod -Uri "http://127.0.0.1:8788/v1/health" -TimeoutSec 3; $ConnectHealth = Invoke-RestMethod -Uri "http://127.0.0.1:10050/health" -TimeoutSec 3; $SourceHealth = Invoke-RestMethod -Uri "http://127.0.0.1:10030/health" -TimeoutSec 3; $ProjectsHealth = Invoke-RestMethod -Uri "http://127.0.0.1:10020/health" -TimeoutSec 3; if ($Health.ok -and $ConnectHealth.ok -and $SourceHealth.ok -and $ProjectsHealth.ok) { $Healthy = $true; break } } catch {}
     Start-Sleep -Seconds 2
   }
   if (-not $Healthy) { docker compose --env-file $EnvFile -f $Compose logs --tail=80 tgg-deploy; throw "TGG Deploy did not pass its health check" }
   Write-Host "TGG Native Deploy is healthy at http://127.0.0.1:8788"
   Write-Host "TGG CONNECT is healthy at http://127.0.0.1:10050"
+  Write-Host "TGG Projects is healthy at http://127.0.0.1:10020"
+  Write-Host "TGG Source is healthy at http://127.0.0.1:10030"
   if ($Domain) { Write-Host "HTTPS endpoint: https://$Domain" }
   Write-Host "Persistent release storage: $DataDir"
 } finally { Pop-Location }
