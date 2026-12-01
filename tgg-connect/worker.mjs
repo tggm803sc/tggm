@@ -1,0 +1,136 @@
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import {spawn} from 'node:child_process';
+import {fileURLToPath} from 'node:url';
+import {getTransfer,downloadTransfer} from './client.mjs';
+
+const BASE_URL=String(process.env.TGG_CONNECT_URL||'').trim();
+const TOKEN=String(process.env.TGG_CONNECT_TOKEN||'').trim();
+const ADAPTER=String(process.env.TGG_CONNECT_WORKER_ADAPTER||'').trim();
+const POLL_MS=Math.max(500,Math.min(30000,Number(process.env.TGG_CONNECT_POLL_MS)||2500));
+const GIT_BRIDGE=path.join(path.dirname(fileURLToPath(import.meta.url)),'git-bridge.mjs');
+let stopped=false;
+
+if(!BASE_URL||!TOKEN||!ADAPTER)throw new Error('TGG_CONNECT_URL_TOKEN_AND_WORKER_ADAPTER_required');
+
+async function api(route,options={}){
+  const response=await fetch(new URL(route,BASE_URL),{
+    ...options,headers:{authorization:'Bearer '+TOKEN,...(options.headers||{})}
+  });
+  const data=await response.json().catch(()=>({}));
+  if(!response.ok)throw new Error(data.error||'connect_http_'+response.status);
+  return data;
+}
+function run(command,args,cwd){
+  return new Promise((resolve,reject)=>{
+    const child=spawn(command,args,{cwd,stdio:['ignore','pipe','pipe']});
+    let stdout='',stderr='';
+    child.stdout.on('data',chunk=>stdout+=chunk);
+    child.stderr.on('data',chunk=>stderr+=chunk);
+    child.on('error',reject);
+    child.on('close',code=>code===0?resolve(stdout.trim()):reject(new Error((stderr||stdout||command+' failed').trim())));
+  });
+}
+async function getBundle(task,tempDir){
+  const transferId=String(task.inputs.transfer_id||'');
+  if(!transferId)throw new Error('task_transfer_id_required');
+  const transfer=await getTransfer({baseUrl:BASE_URL,token:TOKEN,id:transferId});
+  if(transfer.status!=='complete')throw new Error('task_artifact_not_complete');
+  const local=path.join(tempDir,path.basename(transfer.filename||'artifact.bundle'));
+  const result=await downloadTransfer({baseUrl:BASE_URL,token:TOKEN,id:transferId,destinationPath:local,expectedSha256:transfer.sha256});
+  return {transfer,path:local,download:result};
+}
+async function allowedRepository(inputPath){
+  const configured=String(process.env.TGG_CONNECT_ALLOWED_REPOS||'').split(',').map(value=>value.trim()).filter(Boolean);
+  if(!configured.length)throw new Error('TGG_CONNECT_ALLOWED_REPOS_not_configured');
+  const repo=await fs.realpath(inputPath);
+  const roots=await Promise.all(configured.map(value=>fs.realpath(value)));
+  if(!roots.some(root=>repo===root||repo.startsWith(root+path.sep)))throw new Error('repository_outside_worker_allowlist');
+  const stat=await fs.stat(repo);
+  if(!stat.isDirectory())throw new Error('repository_path_not_directory');
+  await run('git',['rev-parse','--git-dir'],repo);
+  return repo;
+}
+async function execute(task){
+  const tempDir=await fs.mkdtemp(path.join(os.tmpdir(),'tgg-connect-worker-'));
+  try{
+    const {transfer,path:bundlePath,download}=await getBundle(task,tempDir);
+    if(task.operation==='artifact.verify'){
+      return {
+        outputs:{verified:true,transfer_id:transfer.id,filename:transfer.filename,bytes:download.bytes,sha256:download.sha256},
+        evidence:[{type:'artifact.sha256',transfer_id:transfer.id,sha256:download.sha256,bytes:download.bytes}]
+      };
+    }
+    if(task.operation==='git.bundle.verify'){
+      const stdout=await run(process.execPath,[GIT_BRIDGE,'verify',bundlePath,transfer.sha256],process.cwd());
+      const report=JSON.parse(stdout);
+      return {
+        outputs:{verified:true,transfer_id:transfer.id,sha256:report.sha256,refs:report.refs},
+        evidence:[{type:'git.bundle.verified',transfer_id:transfer.id,sha256:report.sha256,refs:report.refs}]
+      };
+    }
+    if(task.operation==='git.bundle.import'){
+      const repo=await allowedRepository(String(task.inputs.repo_path||''));
+      const sourceBranch=String(task.inputs.source_branch||'');
+      const targetBranch=String(task.inputs.target_branch||'');
+      const stdout=await run(process.execPath,[GIT_BRIDGE,'import',bundlePath,repo,sourceBranch,targetBranch,transfer.sha256],process.cwd());
+      const report=JSON.parse(stdout);
+      return {
+        outputs:{imported:true,repository:repo,source_branch:sourceBranch,target_branch:targetBranch,commit:report.commit,sha256:report.sha256,pushed:false},
+        evidence:[{type:'git.branch.imported',commit:report.commit,sha256:report.sha256,fast_forward_only:true}]
+      };
+    }
+    throw new Error('unsupported_worker_operation: '+task.operation);
+  }finally{
+    await fs.rm(tempDir,{recursive:true,force:true});
+  }
+}
+async function poll(){
+  const result=await api('/v1/tasks?status=queued&limit=100');
+  for(const task of result.tasks||[]){
+    if(stopped)break;
+    let claimed;
+    try{
+      const response=await api('/v1/tasks/'+task.task_id+'/claim',{
+        method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({adapter_id:ADAPTER})
+      });
+      claimed=response.task;
+    }catch(error){
+      if(/not_claimable|scope_forbidden/.test(error.message))continue;
+      throw error;
+    }
+    let heartbeatError=null;
+    const heartbeat=setInterval(()=>{
+      api('/v1/tasks/'+task.task_id+'/heartbeat',{
+        method:'POST',headers:{'content-type':'application/json'},
+        body:JSON.stringify({claim_id:claimed.claim_id})
+      }).catch(error=>{heartbeatError=error;});
+    },120000);
+    heartbeat.unref?.();
+    try{
+      const result=await execute(claimed);
+      if(heartbeatError)throw heartbeatError;
+      await api('/v1/tasks/'+task.task_id+'/status',{
+        method:'POST',headers:{'content-type':'application/json'},
+        body:JSON.stringify({status:'succeeded',claim_id:claimed.claim_id,outputs:result.outputs,evidence:result.evidence})
+      });
+      process.stdout.write('TGG CONNECT task succeeded: '+task.task_id+'\n');
+    }catch(error){
+      await api('/v1/tasks/'+task.task_id+'/status',{
+        method:'POST',headers:{'content-type':'application/json'},
+        body:JSON.stringify({status:'failed',claim_id:claimed.claim_id,error:String(error.message||error).slice(0,1000)})
+      }).catch(()=>{});
+      process.stderr.write('TGG CONNECT task failed: '+task.task_id+' — '+String(error.message||error)+'\n');
+    }finally{clearInterval(heartbeat);}
+  }
+}
+const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+process.once('SIGINT',()=>{stopped=true;});
+process.once('SIGTERM',()=>{stopped=true;});
+process.stdout.write('TGG CONNECT worker online: '+ADAPTER+'\n');
+while(!stopped){
+  try{await poll();}catch(error){process.stderr.write('TGG CONNECT worker poll error: '+String(error.message||error)+'\n');}
+  if(!stopped)await delay(POLL_MS);
+}
+process.stdout.write('TGG CONNECT worker stopped: '+ADAPTER+'\n');

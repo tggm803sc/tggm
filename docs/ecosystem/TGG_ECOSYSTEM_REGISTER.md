@@ -36,6 +36,7 @@ infrastructure and the Unreal source drop.
   - `tgg-game3d` — three.js Act I city slice (car, traffic, signals, HUD,
     progress save). Has `test/progress.test.mjs` and `build.mjs`.
   - `tgg-source`, `tgg-projects` — repo hosting and project services (Node).
+  - `tgg-connect` — universal adapter registry, approval-gated task ledger, authenticated artifact relay and Git bundle bridge (Node).
   - `tgg-higgsfield` — creative generation job bridge and worker.
   - `tgg-ci`, `tgg-activation` — gates, reconcilers and activation runbooks.
   - `infra/oci` — Terraform for the Oracle Cloud control/game hosts.

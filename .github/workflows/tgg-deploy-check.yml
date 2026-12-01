@@ -7,6 +7,12 @@ on:
       - "tgg-deploy/**"
       - "tgg-source/**"
       - "tgg-projects/**"
+      - "tgg-connect/**"
+      - "deployment/TGGDeployCompose.yml"
+      - "deployment/TGGEdgeEntrypoint.sh"
+      - "deployment/start-tgg-deploy.*"
+      - "deployment/backup-tgg-deploy.sh"
+      - "deployment/tgg-deploy.env.example"
       - "tgg-ci/**"
       - "scripts/tgg-platform-*.mjs"
       - "deployment/start-tgg-platform-*"
@@ -20,6 +26,12 @@ on:
       - "tgg-deploy/**"
       - "tgg-source/**"
       - "tgg-projects/**"
+      - "tgg-connect/**"
+      - "deployment/TGGDeployCompose.yml"
+      - "deployment/TGGEdgeEntrypoint.sh"
+      - "deployment/start-tgg-deploy.*"
+      - "deployment/backup-tgg-deploy.sh"
+      - "deployment/tgg-deploy.env.example"
       - "tgg-ci/**"
       - "scripts/tgg-platform-*.mjs"
       - "deployment/start-tgg-platform-*"
@@ -43,6 +55,7 @@ jobs:
         run: |
           npm run check:tgg-source
           npm run check:tgg-projects
+          npm run check:tgg-connect
       - name: Verify coordinated TGG platform launcher and registry
         run: npm run check:tgg-platform
 
@@ -102,14 +115,16 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
-      - name: Start TGG Source, Projects, Deploy and publish Hub / World
+      - name: Start TGG Source, Projects, CONNECT, Deploy and publish Hub / World / Living City
         env:
           TGG_WORKSPACE_ROOT: ${{ github.workspace }}
           TGG_PLATFORM_DATA: ${{ runner.temp }}/tgg-platform
+          TGG_CONNECT_TOKEN: ci-only-connect-token-0123456789abcdef0123456789abcdef
         run: npm run tgg:platform:start
       - name: Verify TGG OS, World and Living City releases are live
         env:
           TGG_DEPLOY_URL: http://127.0.0.1:8788
+          TGG_CONNECT_TOKEN: ci-only-connect-token-0123456789abcdef0123456789abcdef
         run: |
           node --input-type=module <<'NODE'
           const base = process.env.TGG_DEPLOY_URL;
@@ -135,6 +150,19 @@ jobs:
             }
             console.log(project + ': ' + status.current.releaseId + ' SHA-256 ' + status.current.artifactSha256 + ' · project path verified');
           }
+          const connectBase = process.env.TGG_CONNECT_URL || 'http://127.0.0.1:10050';
+          const connectHealth = await fetch(connectBase + '/health');
+          if (!connectHealth.ok) throw new Error('TGG CONNECT health returned ' + connectHealth.status);
+          const adapterResponse = await fetch(connectBase + '/v1/adapters', {
+            headers: { authorization: 'Bearer ' + process.env.TGG_CONNECT_TOKEN }
+          });
+          if (!adapterResponse.ok) throw new Error('TGG CONNECT adapter registry returned ' + adapterResponse.status);
+          const adapterData = await adapterResponse.json();
+          for (const adapterId of ['tgg-source', 'tgg-projects']) {
+            const adapter = adapterData.adapters?.find(item => item.adapter_id === adapterId);
+            if (adapter?.status !== 'active') throw new Error('TGG CONNECT adapter not active: ' + adapterId);
+          }
+          console.log('TGG CONNECT: healthy; Source and Projects adapters active');
           NODE
       - name: Stop local TGG services
         if: always()
