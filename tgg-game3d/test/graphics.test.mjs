@@ -411,7 +411,7 @@ test('local GLB uploads validate before attaching and can be unloaded', async ()
 
 test('local GLB import enforces the reserved slot triangle and draw-call budgets', async () => {
   const added = [];
-  let stats = { triangles: 45001, drawCallsEstimate: 1 };
+  let stats = { triangles: 45001, drawCallsEstimate: 1, materials: 0, textures: 0, images: 0 };
   const studio = createGraphicsStudio({
     scene: { add: (object) => added.push(object) },
     assetBufferLoader: async () => ({
@@ -421,8 +421,14 @@ test('local GLB import enforces the reserved slot triangle and draw-call budgets
   });
   const file = { name: 'avatar.glb', size: 16, arrayBuffer: async () => new ArrayBuffer(16) };
   await assert.rejects(studio.loadAssetFile('character.player-avatar', file), /over its 45000 triangle slot budget/);
-  stats = { triangles: 1000, drawCallsEstimate: 13 };
+  stats = { triangles: 1000, drawCallsEstimate: 13, materials: 0, textures: 0, images: 0 };
   await assert.rejects(studio.loadAssetFile('character.player-avatar', file), /over its 12 draw-call slot budget/);
+  stats = { triangles: 1000, drawCallsEstimate: 1, materials: 9, textures: 0, images: 0 };
+  await assert.rejects(studio.loadAssetFile('character.player-avatar', file), /over its 8 material slot budget/);
+  stats = { triangles: 1000, drawCallsEstimate: 1, materials: 1, textures: 9, images: 0 };
+  await assert.rejects(studio.loadAssetFile('character.player-avatar', file), /over its 8 texture slot budget/);
+  stats = { triangles: 1000, drawCallsEstimate: 1, materials: 1, textures: 1, images: 9 };
+  await assert.rejects(studio.loadAssetFile('character.player-avatar', file), /over its 8 image slot budget/);
   assert.deepEqual(added, []);
   assert.equal(studio.manifest().assets.find((asset) => asset.id === 'character.player-avatar').status, 'declared');
 });
