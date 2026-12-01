@@ -35,6 +35,7 @@ export async function listAdapters(){
 }
 export async function registerAdapter(input){
   if(!input||input.schema!=='tgg.connect.adapter.v1'||!ID.test(String(input.adapter_id||'')))throw new Error('invalid_adapter_manifest');
+  if(builtins.some(item=>item.adapter_id===input.adapter_id))throw new Error('built_in_adapter_cannot_be_overridden');
   for(const key of ['display_name','version','runtime'])if(typeof input[key]!=='string'||!input[key].trim())throw new Error('adapter_'+key+'_required');
   if(!Array.isArray(input.capabilities)||!input.capabilities.length||input.capabilities.some(x=>typeof x!=='string'||!x.trim()))throw new Error('adapter_capabilities_required');
   if(!Array.isArray(input.auth_modes)||!Array.isArray(input.scopes)||!input.limits||typeof input.limits!=='object')throw new Error('invalid_adapter_contract');
@@ -81,7 +82,9 @@ export async function getTask(id){
   catch(e){if(e.code==='ENOENT')throw new Error('task_not_found');throw e;}
 }
 export async function listTasks(limit=50){
-  const names=(await fs.readdir(TASKS)).filter(name=>name.endsWith('.json')).sort().reverse().slice(0,Math.max(1,Math.min(100,Number(limit)||50)));
+  const requested=limit===null||limit===undefined?50:Number(limit);
+  const count=Math.max(1,Math.min(100,Number.isFinite(requested)?requested:50));
+  const names=(await fs.readdir(TASKS)).filter(name=>name.endsWith('.json')).sort().reverse().slice(0,count);
   const items=[];for(const name of names)items.push(JSON.parse(await fs.readFile(path.join(TASKS,name),'utf8')));
   return items;
 }
