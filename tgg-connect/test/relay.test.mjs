@@ -76,6 +76,8 @@ test('TGG CONNECT relay resumes, verifies and downloads a multi-chunk artifact a
     assert.ok(adapterList.some(item=>item.adapter_id==='tgg-relay'&&item.status==='active'));
     assert.ok(adapterList.some(item=>item.adapter_id==='freebuff'&&item.status==='external'));
     assert.ok(adapterList.some(item=>item.adapter_id==='kilo'&&item.status==='external'));
+    assert.ok(adapterList.some(item=>item.adapter_id==='tgg-source'&&item.status==='offline'));
+    assert.ok(adapterList.some(item=>item.adapter_id==='tgg-projects'&&item.status==='offline'));
     const issued=await fetch(baseUrl+'/v1/credentials',{
       method:'POST',headers:{authorization:'Bearer '+token,'content-type':'application/json'},
       body:JSON.stringify({adapter_id:'freebuff',scopes:['artifacts:read','artifacts:write'],projects:['tgg-connect-test']})
