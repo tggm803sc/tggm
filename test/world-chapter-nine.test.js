@@ -27,6 +27,7 @@ import {
 import { MAYA_TAKE_MISSION_ID } from '../src/world/maya-story.js';
 import { CHAPTERS, MISSIONS, missionById } from '../src/world/data/story.js';
 import { missionAvailable, missionPrerequisites } from '../src/world/progression.js';
+import { MISSION_EVENTS } from '../src/world/mission-state.js';
 
 function saveWith(completed = [], flags = {}) {
   return {
@@ -53,6 +54,11 @@ test('Chapter 9 is registered after Chapter 8 with both career missions', () => 
     assert.ok(mission.rewards.cash > 0 && mission.rewards.xp > 0);
     assert.ok(mission.objectives.length === 3);
     assert.ok(isChapterNineMission(mission.id));
+    // A beat with no event can never complete: the room would stand still with
+    // the player inside it. Every objective needs a dispatch it answers.
+    for (const objective of mission.objectives) {
+      assert.ok(MISSION_EVENTS[objective.id], `${objective.id} needs a mission event`);
+    }
   }
   assert.equal(isChapterNineMission(CHAPTER_EIGHT_ARTIST_MISSION), false);
 });

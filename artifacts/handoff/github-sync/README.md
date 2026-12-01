@@ -328,3 +328,30 @@ Midtown rap, independent, 100% — appeared in `world.music` as a released maste
 with `eligibleFrom` the next day; both `m9-01` and `m9-02` start with their three
 objectives and the right room prompt. Unit tests cover the release (8) and the
 chapter (6), and the full suite is green.
+
+## Update 2026-12-01 — the console beat actually runs
+
+Two defects found by playing the chapters rather than reading them:
+
+1. Chapter 9's six objectives had no `MISSION_EVENTS` entries, so the first
+   beat of both missions could never complete — the mission would stand still
+   with the player in the room. Mapped now, with a test that every Chapter 9
+   objective answers an event.
+2. The studio-console beat was dead: the refactor renamed the helper at its call
+   site to `startChapterStudioSide` but the function definition itself was never
+   replaced, so every E press threw a `ReferenceError` that the render loop
+   swallowed — no dialogue, no sequencer, no console. A silent no-op patch. The
+   generic `startChapterStudioSide(step, brief)` now exists, uses the shared
+   `chapterTalkBusy` / `chapterBriefed` state, and serves both Chapter 8's and
+   Chapter 9's producer missions.
+
+Replayed to their completion cards in the browser: m9-01 (headline set, poster
+branch, +900/+18/+380), m9-02 (house record, Voss's call, Crown desk recorded),
+m8-02 (console cut, Otis's verdict, producer line) and m8-01 (bill, midnight
+set, poster). The console release still paid $34 on the next city day.
+
+Known gap, pre-existing and not fixed: `recordChapterEightChoice` does not stop a
+second Chapter 8 decision on the same path, so a replayed chapter can hold two
+`artist-bill-*` / `producer-*` flags and the completion card shows the first one
+found rather than the door just chosen. Chapter 9 already enforces one door per
+path; Chapter 8 should get the same guard.

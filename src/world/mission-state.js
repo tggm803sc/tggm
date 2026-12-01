@@ -31,6 +31,14 @@ export const MISSION_EVENTS = {
   'm8-cut-the-side': 'loop-built',
   'm8-otis-listens': 'dialogue-complete',
   'm8-sign-the-line': 'dialogue-complete',
+  // Chapter 9, the chapter after the name (src/world/chapter-nine.js). Same two
+  // rooms again: the headline is a set, the house record is a console take.
+  'm9-read-the-offer': 'dialogue-complete',
+  'm9-hold-the-headline': 'set-complete',
+  'm9-sign-the-door': 'dialogue-complete',
+  'm9-cut-the-house': 'loop-built',
+  'm9-hear-crown': 'dialogue-complete',
+  'm9-take-the-desk': 'dialogue-complete',
   // Chapter 6 freight run (src/world/cargo-freight.js).
   'cf-collect-van': 'enter-vehicle',
   'cf-load-cargo': 'cargo-loaded',

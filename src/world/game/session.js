@@ -4810,20 +4810,21 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     }
   }
 
-  /** Maya's brief comes before the take, and only once per session. */
-  async function startChapterEightSide() {
-    if (chapterEightTalkBusy || hud.dialogueOpen) return;
-    if (chapterEightBriefed) {
+  /** The studio brief comes before the take, and only once per session. */
+  async function startChapterStudioSide(step, brief) {
+    if (chapterTalkBusy || hud.dialogueOpen) return;
+    if (chapterBriefed.has(step)) {
+      // A second visit goes straight to the console: the brief is a beat, not a toll.
       openSequencer();
       return;
     }
-    chapterEightTalkBusy = true;
+    chapterTalkBusy = true;
     const activeRun = run;
     const activeScene = currentSceneId;
     try {
-      await hud.playDialogue({ lines: producerBriefScript().lines, speakerFor: speakerName });
+      await hud.playDialogue({ lines: brief.script().lines, speakerFor: speakerName });
       if (!stillLive(activeRun, activeScene)) return;
-      chapterEightBriefed = true;
+      chapterBriefed.add(step);
       openSequencer();
     } finally {
       chapterTalkBusy = false;
