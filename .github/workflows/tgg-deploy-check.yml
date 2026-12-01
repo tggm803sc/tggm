@@ -127,6 +127,12 @@ jobs:
             if (!page.ok) throw new Error(project + ' project path returned ' + page.status);
             const html = await page.text();
             if (!marker.test(html)) throw new Error(project + ' served page did not contain its expected identity marker');
+            if (project === 'tgg-living-city') {
+              const manifest = await fetch(base + '/sites/' + project + '/manifest.webmanifest');
+              if (!manifest.ok || !(manifest.headers.get('content-type') || '').includes('application/manifest+json')) throw new Error('Living City PWA manifest MIME contract failed');
+              const worker = await fetch(base + '/sites/' + project + '/sw.js');
+              if (!worker.ok || !(worker.headers.get('content-type') || '').includes('javascript')) throw new Error('Living City service worker JavaScript MIME contract failed');
+            }
             console.log(project + ': ' + status.current.releaseId + ' SHA-256 ' + status.current.artifactSha256 + ' · project path verified');
           }
           NODE
