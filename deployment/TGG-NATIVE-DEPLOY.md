@@ -14,6 +14,9 @@ The bootstrap scripts prepare persistent storage, generate private TGG Deploy, S
 
 ## Private/local mode
 
+Choose either the Node-based local TGG platform launcher or the Docker host stack on a given machine, not both at once; they intentionally use the same loopback ports.
+
+
 Leave `TGG_DEPLOY_DOMAIN`, `TGG_DEPLOY_DOMAINS` and `TGG_DEPLOY_PUBLIC_URL` empty. TGG Deploy is available on `127.0.0.1:8788`, TGG Projects on `127.0.0.1:10020`, TGG Source on `127.0.0.1:10030`, and TGG CONNECT on `127.0.0.1:10050`; only Deploy and the optional CONNECT hostname are routed through TGG Edge. Source and Projects remain private.
 
 ## Public HTTPS mode with TGG Edge
