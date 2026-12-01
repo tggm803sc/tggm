@@ -39,6 +39,6 @@
     "tgg:higgsfield:worker:once": "node tgg-higgsfield/worker.mjs --once",
     "tgg:deploy:status": "node tgg-deploy/status.mjs",
     "tgg:deploy:preflight": "node tgg-deploy/preflight.mjs",
-    "check:tgg-deploy": "node --check tgg-deploy/state.mjs && node --check tgg-deploy/status.mjs && node --check tgg-deploy/preflight.mjs && node --test tgg-deploy/test/"
+    "check:tgg-deploy": "node --check tgg-deploy/state.mjs && node --check tgg-deploy/status.mjs && node --check tgg-deploy/preflight.mjs && node --test tgg-deploy/test/deploy.test.mjs"
   }
 }
