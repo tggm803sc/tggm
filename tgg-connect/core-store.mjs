@@ -163,6 +163,7 @@ export async function heartbeatTask(id,adapterId,claimId,leaseMs=10*60*1000){
   });
 }
 export async function approveTask(id,actor){
+  return withTaskLock(id,async()=>{
   const task=await getTask(id);
   if(task.status!=='blocked'||task.approval.approved)throw new Error('task_not_awaiting_approval');
   task.approval={...task.approval,approved:true,approved_by:String(actor||'authorized-user').slice(0,160),approved_at:new Date().toISOString()};
@@ -170,8 +171,10 @@ export async function approveTask(id,actor){
   await write(path.join(TASKS,id+'.json'),task);
   await audit({type:'task.approved',task_id:id,actor:task.approval.approved_by});
   return task;
+  });
 }
 export async function transitionTask(id,input){
+  return withTaskLock(id,async()=>{
   const task=await getTask(id);
   const next=String(input.status||'');
   if(!TASK_STATES.has(next)||!TRANSITIONS[task.status]?.has(next))throw new Error('invalid_task_state_transition');
@@ -188,4 +191,5 @@ export async function transitionTask(id,input){
   await write(path.join(TASKS,id+'.json'),task);
   await audit({type:'task.status_changed',task_id:id,status:next});
   return task;
+  });
 }
