@@ -100,8 +100,17 @@ async function poll(){
       if(/not_claimable|scope_forbidden/.test(error.message))continue;
       throw error;
     }
+    let heartbeatError=null;
+    const heartbeat=setInterval(()=>{
+      api('/v1/tasks/'+task.task_id+'/heartbeat',{
+        method:'POST',headers:{'content-type':'application/json'},
+        body:JSON.stringify({claim_id:claimed.claim_id})
+      }).catch(error=>{heartbeatError=error;});
+    },120000);
+    heartbeat.unref?.();
     try{
       const result=await execute(claimed);
+      if(heartbeatError)throw heartbeatError;
       await api('/v1/tasks/'+task.task_id+'/status',{
         method:'POST',headers:{'content-type':'application/json'},
         body:JSON.stringify({status:'succeeded',claim_id:claimed.claim_id,outputs:result.outputs,evidence:result.evidence})
@@ -113,7 +122,7 @@ async function poll(){
         body:JSON.stringify({status:'failed',claim_id:claimed.claim_id,error:String(error.message||error).slice(0,1000)})
       }).catch(()=>{});
       process.stderr.write('TGG CONNECT task failed: '+task.task_id+' — '+String(error.message||error)+'\n');
-    }
+    }finally{clearInterval(heartbeat);}
   }
 }
 const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
