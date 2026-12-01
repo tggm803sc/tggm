@@ -265,7 +265,7 @@ test('embedded PNG images within the texture limits remain valid', () => {
     images: [{ bufferView: 0, mimeType: 'image/png' }],
     meshes: [],
   };
-  const check = validateGLB(makeGLB(json, { bin: 24 }));
+  const check = validateGLB(makeGLB(json, { bin: png }));
   assert.equal(check.ok, true, check.errors.join('; '));
   assert.equal(check.stats.knownImages, 1);
 });
