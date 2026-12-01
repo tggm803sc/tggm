@@ -345,9 +345,13 @@ test('authored asset loading refuses unknown ids and unsafe URLs before loading'
     manifest: { ...DEFAULT_MANIFEST, assets: [
       ...DEFAULT_MANIFEST.assets,
       { id: 'bad.external', kind: 'prop', title: 'Unsafe', source: 'glb', url: 'https://example.invalid/model.glb', status: 'declared', budget: { triangles: 10 } },
+      { id: 'bad.traversal', kind: 'prop', title: 'Traversal', source: 'glb', url: 'assets/%2e%2e/private.glb', status: 'declared', budget: { triangles: 10 } },
+      { id: 'bad.backslash', kind: 'prop', title: 'Backslash', source: 'glb', url: 'assets\\private.glb', status: 'declared', budget: { triangles: 10 } },
     ] },
   });
   await assert.rejects(studio.loadAsset('missing.asset'), /unknown asset/);
   await assert.rejects(studio.loadAsset('bad.external'), /safe relative path/);
+  await assert.rejects(studio.loadAsset('bad.traversal'), /safe relative path/);
+  await assert.rejects(studio.loadAsset('bad.backslash'), /safe relative path/);
   assert.equal(calls, 0);
 });
