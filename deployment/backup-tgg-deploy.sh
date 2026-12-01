@@ -3,6 +3,8 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 ENV_FILE="$ROOT/deployment/tgg-deploy.env"
 DATA_DIR="$ROOT/deployment/tgg-deploy-data"
+CONNECT_DATA_DIR="$ROOT/deployment/tgg-connect-data"
+COMPOSE_FILE="$ROOT/deployment/TGGDeployCompose.yml"
 read_env() {
   python3 - "$ENV_FILE" "$1" <<'PY'
 import sys
@@ -30,8 +32,21 @@ if [[ "$BACKUP_ROOT" != /* ]]; then BACKUP_ROOT="$ROOT/$BACKUP_ROOT"; fi
 STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
 DEST="$BACKUP_ROOT/tgg-deploy-$STAMP"
 mkdir -p "$BACKUP_ROOT"
+CONNECT_WAS_RUNNING=0
+if [[ -f "$ENV_FILE" ]] && command -v docker >/dev/null 2>&1 && docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" ps --status running -q tgg-connect 2>/dev/null | grep -q .; then
+  docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" stop tgg-connect >/dev/null
+  CONNECT_WAS_RUNNING=1
+fi
+restart_connect() {
+  if [[ "$CONNECT_WAS_RUNNING" -eq 1 ]]; then docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" start tgg-connect >/dev/null || true; fi
+}
+trap restart_connect EXIT
 cd "$ROOT"
 echo "Creating verified TGG Deploy backup: $DEST"
 npm run tgg:deploy:backup -- --data "$DATA_DIR" --output "$DEST"
 npm run tgg:deploy:backup:verify -- --source "$DEST"
-echo "Backup verified: $DEST"
+mkdir -p "$DEST/tgg-connect"
+if [[ -d "$CONNECT_DATA_DIR" ]]; then cp -a "$CONNECT_DATA_DIR/." "$DEST/tgg-connect/"; fi
+( cd "$DEST/tgg-connect" && find . -type f -print0 | sort -z | xargs -0 -r sha256sum ) > "$DEST/TGG_CONNECT_SHA256SUMS"
+( cd "$DEST/tgg-connect" && sha256sum -c ../TGG_CONNECT_SHA256SUMS )
+echo "TGG Deploy and TGG CONNECT data backup verified: $DEST"
