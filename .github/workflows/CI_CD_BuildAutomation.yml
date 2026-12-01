@@ -74,6 +74,7 @@ jobs:
       - name: Build TGG Coordination and TGG FLOW service images
         env:
           POSTGRES_PASSWORD: ci-only-not-secret
+          TGG_DEPLOY_TOKEN: ci-only-not-secret
           TGG_COORDINATION_DB_PASSWORD: ci-only-coordination-db-password
           TGG_COORDINATION_TOKEN: ci-only-coordination-service-token-0123456789abcdef
           DATABASE_URL: postgresql://tgg:ci-only-not-secret@postgres:5432/tgg
@@ -81,6 +82,7 @@ jobs:
       - name: Compose runtime smoke — PostgreSQL, TGG Coordination, and TGG FLOW
         env:
           POSTGRES_PASSWORD: ci-only-not-secret
+          TGG_DEPLOY_TOKEN: ci-only-not-secret
           TGG_COORDINATION_DB_PASSWORD: ci-only-coordination-db-password
           TGG_COORDINATION_TOKEN: ci-only-coordination-service-token-0123456789abcdef
           DATABASE_URL: postgresql://tgg:ci-only-not-secret@postgres:5432/tgg
@@ -95,6 +97,7 @@ jobs:
         if: always()
         env:
           POSTGRES_PASSWORD: ci-only-not-secret
+          TGG_DEPLOY_TOKEN: ci-only-not-secret
           TGG_COORDINATION_DB_PASSWORD: ci-only-coordination-db-password
           TGG_COORDINATION_TOKEN: ci-only-coordination-service-token-0123456789abcdef
           DATABASE_URL: postgresql://tgg:ci-only-not-secret@postgres:5432/tgg
