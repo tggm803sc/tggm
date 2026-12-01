@@ -8,7 +8,8 @@ if [ -z "$raw" ]; then
   exit 1
 fi
 if [ -n "$connect_host" ]; then
-  if ! printf '%s' "$connect_host" | grep -Eq '^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+
+  case ",$raw," in *",$connect_host,"*) ;; *) echo "TGG_CONNECT_DOMAIN must also appear in TGG_DEPLOY_DOMAINS" >&2; exit 1 ;; esac
+fi
 config=/etc/caddy/Caddyfile
 : > "$config"
 
