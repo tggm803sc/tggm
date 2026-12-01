@@ -59,6 +59,10 @@ Each project has an independent release store, active pointer and rollback histo
 
 The deployment allowlist includes `tgg-world`, the browser-based TGG World Act I project in `tgg-game3d`. The pipeline runs its dependency install, game tests and production build before publishing an isolated release. This is the browser game target and does not replace or merge with the separate Unreal TGG World project. Map a hostname such as `world.your-domain.example` to `tgg-world` in `TGG_DEPLOY_HOST_MAP` to serve it through TGG Edge.
 
+## Registered TGG Living City target
+
+The current TGG Deploy allowlist also includes `tgg-living-city` as a separate browser-based production target. The unified local platform launcher and deployment CI build, test and publish it independently from TGG World Act I. It remains separate from the Unreal TGG World project and from TGG Graphics Studio.
+
 ## Scheduled backups (Linux systemd)
 
 Run a one-time verified snapshot at any time:
