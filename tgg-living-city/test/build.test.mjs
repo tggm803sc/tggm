@@ -16,5 +16,5 @@ test("Living City production build emits all five real pages and shared runtime"
   }
   const app = await readFile(path.join(root, "dist/assets/js/app.js"), "utf8");
   assert.match(app, /localStorage/);
-  assert.match(app, /completeMission/);
+  assert.match(app, /completeMission/);\n  assert.match(app, /missions\\[index-1\\]\\.id/);\n  assert.match(app, /Set your player name in Profile before starting/);
 });
