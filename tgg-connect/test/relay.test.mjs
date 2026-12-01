@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import net from 'node:net';
+import net from 'node:net';\nimport crypto from 'node:crypto';
 import {spawn} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
 import {uploadFile,downloadTransfer,getTransfer} from '../client.mjs';
@@ -41,7 +41,7 @@ test('TGG CONNECT relay uploads, resumes, verifies and downloads a multi-chunk a
     const destination=path.join(temp,'received.bundle');
     const bytes=Buffer.alloc(4*1024*1024+333,0x5a);
     await fs.writeFile(source,bytes);
-    const partial=await uploadFile({baseUrl,token,filePath:source,source:'test-sender',destination:'test-receiver',onProgress:()=>{}});\n    const transfer=await uploadFile({baseUrl,token,filePath:source,transferId:partial.id,source:'test-sender',destination:'test-receiver'});
+    const sha256=crypto.createHash('sha256').update(bytes).digest('hex');\n    const init=await fetch(baseUrl+'/v1/transfers',{method:'POST',headers:{authorization:'Bearer '+token,'content-type':'application/json'},body:JSON.stringify({filename:'source.bundle',size:bytes.length,sha256,source:'test-sender',destination:'test-receiver'})});\n    const partial=(await init.json()).transfer;\n    const firstChunk=bytes.subarray(0,partial.chunk_size);\n    const first=await fetch(baseUrl+'/v1/transfers/'+partial.id+'/chunks/0',{method:'PUT',headers:{authorization:'Bearer '+token,'content-type':'application/octet-stream'},body:firstChunk});\n    assert.equal(first.status,200);\n    const transfer=await uploadFile({baseUrl,token,filePath:source,transferId:partial.id,source:'test-sender',destination:'test-receiver'});
     assert.equal(transfer.status,'complete');
     assert.equal(transfer.size,bytes.length);
     const status=await getTransfer({baseUrl,token,id:transfer.id});
