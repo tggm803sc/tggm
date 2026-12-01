@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#090d14">
+  <title>TGG Graphics Studio</title>
+  <link rel="stylesheet" href="./graphics-studio.css">
+</head>
+<body>
+  <header class="topbar">
+    <div><p class="eyebrow">TRU GO GETTA · PRODUCTION TOOLS</p><h1>TGG Graphics Studio</h1></div>
+    <span id="connection" class="status" role="status">Connecting to TGG World…</span>
+  </header>
+  <main class="workspace">
+    <section class="viewport" aria-label="Live TGG World preview">
+      <iframe id="game" src="./index.html#debug" title="TGG World live preview"></iframe>
+      <div class="viewport-label">LIVE GAME PREVIEW · CURRENT MAINLINE</div>
+    </section>
+    <aside class="controls">
+      <section class="panel">
+        <h2>Render profile</h2>
+        <label for="quality">Graphics quality</label>
+        <select id="quality">
+          <option value="low">Low · mobile safe</option>
+          <option value="medium">Medium · balanced</option>
+          <option value="high">High · PC</option>
+          <option value="ultra">Ultra · high-end PC</option>
+        </select>
+        <p class="hint">The profile adjusts the live renderer's pixel-ratio cap. The game's adaptive quality controller remains active.</p>
+      </section>
+      <section class="panel">
+        <h2>Performance</h2>
+        <div id="metrics" class="metrics">Waiting for renderer…</div>
+        <pre id="report" class="data" aria-live="polite"></pre>
+      </section>
+      <section class="panel">
+        <div class="panel-heading"><h2>Asset manifest</h2><span id="asset-count" class="count">—</span></div>
+        <p id="asset-validation" class="hint">Checking manifest…</p>
+        <ul id="assets" class="assets"></ul>
+      </section>
+      <section class="panel actions">
+        <h2>Visual QA</h2>
+        <button id="save-baseline" type="button">Save current frame baseline</button>
+        <button id="compare" type="button" class="secondary">Compare with baseline</button>
+        <p id="qa-status" class="hint" role="status">Baselines are stored locally in this browser.</p>
+      </section>
+      <footer>Browser Three.js production tools · Unreal TGG World remains a separate project.</footer>
+    </aside>
+  </main>
+  <script type="module" src="./graphics-studio.js"></script>
+</body>
+</html>

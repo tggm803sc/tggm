@@ -55,7 +55,7 @@ jobs:
         run: |
           ls -l dist
           # Every file the page loads must exist and be non-trivial in size.
-          for file in index.html game.js career.js style.css manifest.webmanifest sw.js icon.svg icon-maskable.svg; do
+          for file in index.html game.js career.js style.css manifest.webmanifest sw.js icon.svg icon-maskable.svg graphics-studio.html graphics-studio.css graphics-studio.js; do
             test -s "dist/$file" || { echo "missing or empty: dist/$file"; exit 1; }
           done
           # The worker must carry a real build version; a placeholder would cache
@@ -128,6 +128,12 @@ jobs:
 
           curl -fsS -m 30 "$base/game.js" -o game.js
           curl -fsS -m 30 "$base/style.css" -o style.css
+          curl -fsS -m 30 "$base/graphics-studio.html" -o graphics-studio.html
+          curl -fsS -m 30 "$base/graphics-studio.js" -o graphics-studio.js
+          curl -fsS -m 30 "$base/graphics-studio.css" -o graphics-studio.css
+          grep -q "TGG Graphics Studio" graphics-studio.html || { echo "::error::graphics studio page missing title"; exit 1; }
+          test -s graphics-studio.js || { echo "::error::graphics studio script empty"; exit 1; }
+          test -s graphics-studio.css || { echo "::error::graphics studio stylesheet empty"; exit 1; }
           size=$(wc -c < game.js)
           echo "live game.js is $size bytes"
           test "$size" -gt 200000 || { echo "::error::live bundle too small: $size"; exit 1; }
