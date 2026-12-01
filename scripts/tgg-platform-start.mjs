@@ -15,7 +15,7 @@ const envBase={...process.env,TGG_WORKSPACE_ROOT:WORKSPACE};
 const services=[
   {name:'projects',file:'tgg-projects/server.mjs',port:10020,health:'http://127.0.0.1:10020/health',env:{TGG_PROJECTS_HOST:'127.0.0.1',TGG_PROJECTS_PORT:'10020',TGG_PROJECTS_ROOT:path.join(DATA,'projects'),TGG_SOURCE_URL:'http://127.0.0.1:10030'}},
   {name:'source',file:'tgg-source/server.mjs',port:10030,health:'http://127.0.0.1:10030/health',env:{TGG_SOURCE_HOST:'127.0.0.1',TGG_SOURCE_PORT:'10030',TGG_SOURCE_ROOT:path.join(DATA,'source'),TGG_PROJECTS_URL:'http://127.0.0.1:10020'}},
-  {name:'connect',file:'tgg-connect/server.mjs',port:10050,health:'http://127.0.0.1:10050/health',env:{TGG_CONNECT_HOST:'127.0.0.1',TGG_CONNECT_PORT:'10050',TGG_CONNECT_DATA:path.join(DATA,'connect')}},
+  {name:'connect',file:'tgg-connect/server.mjs',port:10050,health:'http://127.0.0.1:10050/health',env:{TGG_CONNECT_HOST:'127.0.0.1',TGG_CONNECT_PORT:'10050',TGG_CONNECT_DATA:path.join(DATA,'connect'),TGG_SOURCE_URL:'http://127.0.0.1:10030',TGG_PROJECTS_URL:'http://127.0.0.1:10020'}},
   {name:'deploy',file:'tgg-deploy/server.mjs',port:8788,health:'http://127.0.0.1:8788/v1/health',env:{TGG_DEPLOY_BIND:'127.0.0.1',TGG_DEPLOY_PORT:'8788',TGG_DEPLOY_DATA:path.join(DATA,'deploy'),TGG_DEPLOY_ARTIFACT_ROOT:path.join(DATA,'artifacts'),TGG_DEPLOY_DEFAULT_PROJECT:'tgg-os'}}
 ];
 
