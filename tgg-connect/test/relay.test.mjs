@@ -72,12 +72,37 @@ test('TGG CONNECT relay resumes, verifies and downloads a multi-chunk artifact a
 
     const adapterResponse=await fetch(baseUrl+'/v1/adapters',{headers:{authorization:'Bearer '+token}});
     assert.equal(adapterResponse.status,200);
-    assert.ok((await adapterResponse.json()).adapters.some(item=>item.adapter_id==='tgg-relay'&&item.status==='active'));
-    const registered=await fetch(baseUrl+'/v1/adapters',{
+    const adapterList=(await adapterResponse.json()).adapters;
+    assert.ok(adapterList.some(item=>item.adapter_id==='tgg-relay'&&item.status==='active'));
+    assert.ok(adapterList.some(item=>item.adapter_id==='freebuff'&&item.status==='external'));
+    assert.ok(adapterList.some(item=>item.adapter_id==='kilo'&&item.status==='external'));
+    const issued=await fetch(baseUrl+'/v1/credentials',{
       method:'POST',headers:{authorization:'Bearer '+token,'content-type':'application/json'},
-      body:JSON.stringify({schema:'tgg.connect.adapter.v1',adapter_id:'freebuff',display_name:'FreeBuff Adapter',version:'0.1.0',runtime:'user-mediated',capabilities:['artifact.export'],auth_modes:['user-mediated'],scopes:['workspace:export'],limits:{max_artifact_bytes:10000000}})
+      body:JSON.stringify({adapter_id:'freebuff',scopes:['artifacts:read','artifacts:write'],projects:['tgg-connect-test']})
     });
-    assert.equal(registered.status,201);
+    assert.equal(issued.status,201);
+    const credential=(await issued.json());
+    const adapterToken=credential.token;
+    assert.ok(adapterToken.startsWith('tgc_'));
+    assert.equal(credential.credential.adapter_id,'freebuff');
+    assert.equal('token_hash' in credential.credential,false);
+    const scopedRegistry=await fetch(baseUrl+'/v1/adapters',{headers:{authorization:'Bearer '+adapterToken}});
+    assert.equal(scopedRegistry.status,403);
+    const scopedSource=path.join(temp,'scoped-artifact.bin');
+    await fs.writeFile(scopedSource,Buffer.from('scoped FreeBuff transfer'));
+    const scopedTransfer=await uploadFile({baseUrl,token:adapterToken,filePath:scopedSource,projectId:'tgg-connect-test',source:'freebuff',destination:'kilo'});
+    assert.equal(scopedTransfer.status,'complete');
+    const outOfScope=await fetch(baseUrl+'/v1/transfers',{
+      method:'POST',headers:{authorization:'Bearer '+adapterToken,'content-type':'application/json'},
+      body:JSON.stringify({filename:'blocked.bin',size:1,sha256:crypto.createHash('sha256').update('x').digest('hex'),project_id:'other-project'})
+    });
+    assert.equal(outOfScope.status,403);
+    const scopedStatus=await getTransfer({baseUrl,token:adapterToken,id:scopedTransfer.id});
+    assert.equal(scopedStatus.project_id,'tgg-connect-test');
+    const revoked=await fetch(baseUrl+'/v1/credentials/'+credential.credential.id,{method:'DELETE',headers:{authorization:'Bearer '+token}});
+    assert.equal(revoked.status,200);
+    const revokedAccess=await fetch(baseUrl+'/v1/transfers/'+scopedTransfer.id,{headers:{authorization:'Bearer '+adapterToken}});
+    assert.equal(revokedAccess.status,401);
     const taskId=crypto.randomUUID();
     const taskInput={
       schema:'tgg.connect.task.v1',task_id:taskId,created_at:new Date().toISOString(),
