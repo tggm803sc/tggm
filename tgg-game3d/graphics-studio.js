@@ -6,6 +6,11 @@ const reportPanel = document.querySelector('#report');
 const assetCount = document.querySelector('#asset-count');
 const assetValidation = document.querySelector('#asset-validation');
 const assetList = document.querySelector('#assets');
+const assetSlot = document.querySelector('#asset-slot');
+const glbFile = document.querySelector('#glb-file');
+const importStatus = document.querySelector('#import-status');
+const importButton = document.querySelector('#import-glb');
+const unloadButton = document.querySelector('#unload-glb');
 const qaStatus = document.querySelector('#qa-status');
 
 function getStudio() {
@@ -46,6 +51,19 @@ function refresh() {
     assetValidation.textContent = validation.ok
       ? 'Manifest valid · live and reserved assets are distinguished.'
       : `Manifest issues: ${validation.problems.join('; ')}`;
+    const glbAssets = manifest.assets.filter((asset) => asset.source === 'glb');
+    const selectedSlot = assetSlot.value;
+    assetSlot.replaceChildren();
+    for (const asset of glbAssets) {
+      const option = document.createElement('option');
+      option.value = asset.id;
+      option.textContent = `${asset.title} — ${asset.status}`;
+      assetSlot.append(option);
+    }
+    if (glbAssets.some((asset) => asset.id === selectedSlot)) assetSlot.value = selectedSlot;
+    const selectedAsset = glbAssets.find((asset) => asset.id === assetSlot.value);
+    importButton.disabled = !selectedAsset || selectedAsset.status === 'in-game';
+    unloadButton.disabled = !selectedAsset || selectedAsset.status !== 'in-game';
     assetList.replaceChildren();
     for (const asset of manifest.assets) {
       const item = document.createElement('li');
@@ -94,6 +112,46 @@ document.querySelector('#compare').addEventListener('click', async () => {
     qaStatus.textContent = `Comparison failed: ${error?.message ?? error}`;
   }
 });
+
+
+importButton.addEventListener('click', async () => {
+  const studio = getStudio();
+  const file = glbFile.files?.[0];
+  const id = assetSlot.value;
+  if (!studio || !id || !file) {
+    importStatus.textContent = 'Choose a reserved asset slot and a .glb file first.';
+    return;
+  }
+  importButton.disabled = true;
+  importStatus.textContent = 'Reading and validating GLB locally…';
+  try {
+    const result = await studio.loadAssetFile(id, file);
+    const report = result.report;
+    importStatus.textContent = report
+      ? `Imported ${file.name}: ${report.summary}. ${report.warnings?.join('; ') ?? ''}`
+      : `Imported ${file.name} into the live scene.`;
+    glbFile.value = '';
+    refresh();
+  } catch (error) {
+    importStatus.textContent = `Import refused: ${error?.message ?? error}`;
+    refresh();
+  }
+});
+
+unloadButton.addEventListener('click', () => {
+  const studio = getStudio();
+  const id = assetSlot.value;
+  if (!studio || !id) return;
+  try {
+    const unloaded = studio.unloadAsset(id);
+    importStatus.textContent = unloaded ? 'Selected authored asset unloaded and its resources disposed.' : 'Selected asset is not loaded.';
+    refresh();
+  } catch (error) {
+    importStatus.textContent = `Unload failed: ${error?.message ?? error}`;
+  }
+});
+
+assetSlot.addEventListener('change', refresh);
 
 frame.addEventListener('load', refresh);
 window.setInterval(refresh, 1000);
