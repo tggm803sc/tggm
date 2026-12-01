@@ -41,6 +41,7 @@ export default function WebsiteBuilderPage() {
   const [cloudRevision, setCloudRevision] = useState(0);
   const [cloudStatus, setCloudStatus] = useState("Checking TGG cloud…");
   const [cloudBusy, setCloudBusy] = useState(false);
+  const [cloudDirty, setCloudDirty] = useState(false);
   const [cloudRevisions, setCloudRevisions] = useState<{revision:number;createdAt:string}[]>([]);
 
   useEffect(() => {
@@ -114,6 +115,7 @@ export default function WebsiteBuilderPage() {
       setCloudStatus(`Loaded cloud revision ${data.project.revision}.`);
       await refreshHistory(cloudProjectId);
       setSaved(false);
+      setCloudDirty(false);
     } catch (error) { setCloudStatus(error instanceof Error ? error.message : "Cloud load failed."); }
     finally { setCloudBusy(false); }
   };
@@ -138,17 +140,30 @@ export default function WebsiteBuilderPage() {
       }
       if (!cloudProjectId) setCloudProjectId(data.project.id);
       setCloudRevision(data.project.revision);
+      setCloudDirty(false);
       await refreshCloudProjects();
       await refreshHistory(data.project.id);
       setCloudStatus(`Saved securely to TGG Cloud · revision ${data.project.revision}.`);
     } catch { setCloudStatus("Cloud save failed. Your local project is unchanged."); }
     finally { setCloudBusy(false); }
   };
+  const publishCloudProject = async () => {
+    if (!cloudProjectId || cloudRevision < 1 || cloudDirty) { setCloudStatus("Save your latest changes to TGG Cloud before publishing."); return; }
+    setCloudBusy(true);
+    try {
+      const response = await fetch("/api/websites/" + encodeURIComponent(cloudProjectId) + "/publish", { method: "POST", credentials: "same-origin", cache: "no-store" });
+      const data = await response.json();
+      if (!response.ok) { setCloudStatus(data.message || data.error || "TGG Deploy publishing failed."); return; }
+      setCloudStatus("Published release " + data.release.releaseId + " to " + data.deployProject + ".");
+    } catch { setCloudStatus("TGG Deploy could not be reached. Your saved project remains unchanged."); }
+    finally { setCloudBusy(false); }
+  };
   const preview = useMemo(() => renderDocument(project), [project]);
-  const updateProject = (patch: Partial<SiteProject>) => { setProject((current) => ({ ...current, ...patch })); setSaved(false); };
+  const updateProject = (patch: Partial<SiteProject>) => { setProject((current) => ({ ...current, ...patch })); setSaved(false); setCloudDirty(true); };
   const updateSection = (patch: Partial<BuilderSection>) => {
     setProject((current) => ({ ...current, sections: current.sections.map((section) => section.id === selected ? { ...section, ...patch } : section) }));
     setSaved(false);
+    setCloudDirty(true);
   };
   const save = () => {
     try { window.localStorage.setItem(STORAGE_KEY, JSON.stringify(project)); setSaved(true); }
@@ -168,12 +183,12 @@ export default function WebsiteBuilderPage() {
     const id = `${kind}-${Date.now()}`;
     const section: BuilderSection = { id, kind, title: kind === "cta" ? "YOUR NEXT MOVE" : kind === "footer" ? "TGG WORLD" : "NEW SECTION", body: "Add your content here.", action: kind === "footer" ? "" : "LEARN MORE" };
     setProject((current) => ({ ...current, sections: [...current.sections, section] }));
-    setSelected(id); setSaved(false);
+    setSelected(id); setSaved(false); setCloudDirty(true);
   };
   const removeSection = () => {
     if (!active || project.sections.length === 1) return;
     const next = project.sections.filter((section) => section.id !== selected);
-    setProject((current) => ({ ...current, sections: next })); setSelected(next[0].id); setSaved(false);
+    setProject((current) => ({ ...current, sections: next })); setSelected(next[0].id); setSaved(false); setCloudDirty(true);
   };
   const importProject = async (file?: File) => {
     if (!file) return;
@@ -181,7 +196,7 @@ export default function WebsiteBuilderPage() {
       const parsed = JSON.parse(await file.text());
       const incoming = parsed.project ?? parsed;
       if (!incoming || !Array.isArray(incoming.sections) || !incoming.name) throw new Error("Invalid TGG website project");
-      setProject(incoming as SiteProject); setSelected(incoming.sections[0]?.id ?? "hero"); setSaved(false);
+      setProject(incoming as SiteProject); setSelected(incoming.sections[0]?.id ?? "hero"); setSaved(false); setCloudDirty(true);
     } catch (error) { window.alert(error instanceof Error ? error.message : "Could not import project"); }
   };
 
@@ -191,7 +206,7 @@ export default function WebsiteBuilderPage() {
         <div><div style={{ color: "#c7ff00", letterSpacing: 3, fontSize: 11, fontWeight: 900 }}>TGG CREATOR OS / WEB</div><h1 style={{ margin: "5px 0", fontSize: 27 }}>TGG Website Builder</h1><div style={{ color: "#94a3b8", fontSize: 13 }}>Build, preview, save and export TGG websites.</div></div>
         <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
           <a href="/" style={buttonStyle}>TGG Hub</a>
-          <select aria-label="Cloud website project" value={cloudProjectId} onChange={(event) => setCloudProjectId(event.target.value)} style={{ ...buttonStyle, maxWidth: 190 }}>
+          <select aria-label="Cloud website project" value={cloudProjectId} onChange={(event) => { setCloudProjectId(event.target.value); setCloudRevision(0); setCloudRevisions([]); setCloudDirty(false); }} style={{ ...buttonStyle, maxWidth: 190 }}>
             <option value="">New cloud project</option>
             {cloudProjects.map((item) => <option key={item.id} value={item.id}>{item.name} · r{item.revision}</option>)}
           </select>
@@ -200,6 +215,7 @@ export default function WebsiteBuilderPage() {
           <label style={buttonStyle}>Import JSON<input type="file" accept="application/json,.json" onChange={(event) => void importProject(event.target.files?.[0])} hidden /></label>
           <button onClick={save} style={{ ...buttonStyle, borderColor: saved ? "#477c36" : "#46556a" }}>{saved ? "Saved on this device" : "Save locally"}</button>
           <button onClick={() => void saveCloudProject()} disabled={cloudBusy} style={{ ...buttonStyle, background: "#c7ff00", color: "#10150a", borderColor: "#c7ff00", opacity: cloudBusy ? .6 : 1 }}>{cloudBusy ? "Working…" : "Save to TGG Cloud"}</button>
+          <button onClick={() => void publishCloudProject()} disabled={cloudBusy || !cloudProjectId || cloudRevision < 1 || cloudDirty} style={{ ...buttonStyle, borderColor: "#c7ff00", color: "#c7ff00", opacity: cloudBusy || !cloudProjectId || cloudRevision < 1 || cloudDirty ? .45 : 1 }}>Publish saved revision</button>
           <button onClick={exportProject} style={buttonStyle}>Export project</button>
           <button onClick={exportHtml} style={{ ...buttonStyle, background: "#c7ff00", color: "#10150a", borderColor: "#c7ff00", fontWeight: 900 }}>Export HTML</button>
         </div>
