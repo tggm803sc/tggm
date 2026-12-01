@@ -1,4 +1,5 @@
-import { NextResponse } from 'next/server';
+import { NextRequest, NextResponse } from 'next/server';
+import { requireFlowPlayer } from '@/lib/flow/auth';
 
 const FLOW_URL = process.env.TGG_FLOW_URL ?? 'http://127.0.0.1:10060';
 
@@ -13,9 +14,11 @@ async function proxy(pathname: string, init?: RequestInit) {
 }
 
 export async function GET(
-  req: Request,
+  req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  const authError = await requireFlowPlayer(req);
+  if (authError) return authError;
   const { id } = await params;
   return proxy(`/v1/flow/projects/${encodeURIComponent(id)}/status`);
 }
