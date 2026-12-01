@@ -7,6 +7,7 @@ on:
       - "tgg-deploy/**"
       - "tgg-source/**"
       - "tgg-projects/**"
+      - "tgg-connect/**"
       - "tgg-ci/**"
       - "scripts/tgg-platform-*.mjs"
       - "deployment/start-tgg-platform-*"
@@ -42,6 +43,7 @@ jobs:
         run: |
           npm run check:tgg-source
           npm run check:tgg-projects
+          npm run check:tgg-connect
       - name: Verify coordinated TGG platform launcher and registry
         run: npm run check:tgg-platform
 
