@@ -100,3 +100,29 @@ test('preserves and can roll back to a pre-migration single-project release', as
     assert.equal(await fs.readFile(path.join(await f.runtime.site('tgg-os'), 'index.html'), 'utf8'), 'legacy TGG OS');
   } finally { await fs.rm(f.root, { recursive: true, force: true }); }
 });
+
+test('isolates active releases between TGG projects', async () => {
+  const f = await fixture();
+  try {
+    const osRelease = await f.runtime.deploy({ artifactPath: f.first, project: 'tgg-os' });
+    const worldRelease = await f.runtime.deploy({ artifactPath: f.second, project: 'tgg-world' });
+    assert.equal(await fs.readFile(path.join(await f.runtime.site('tgg-os'), 'index.html'), 'utf8'), 'release one');
+    assert.equal(await fs.readFile(path.join(await f.runtime.site('tgg-world'), 'index.html'), 'utf8'), 'release two');
+    assert.equal((await f.runtime.status('tgg-os')).current.releaseId, osRelease.release.releaseId);
+    assert.equal((await f.runtime.status('tgg-world')).current.releaseId, worldRelease.release.releaseId);
+    assert.deepEqual((await f.runtime.listProjects()).map((item) => item.project), ['tgg-os', 'tgg-world']);
+  } finally { await fs.rm(f.root, { recursive: true, force: true }); }
+});
+
+test('rolls back one project without changing another project', async () => {
+  const f = await fixture();
+  try {
+    const osRelease = await f.runtime.deploy({ artifactPath: f.first, project: 'tgg-os' });
+    const worldFirst = await f.runtime.deploy({ artifactPath: f.first, project: 'tgg-world' });
+    await f.runtime.deploy({ artifactPath: f.second, project: 'tgg-world' });
+    const rollback = await f.runtime.rollback({ project: 'tgg-world' });
+    assert.equal(rollback.current.releaseId, worldFirst.release.releaseId);
+    assert.equal((await f.runtime.status('tgg-os')).current.releaseId, osRelease.release.releaseId);
+    assert.equal(await fs.readFile(path.join(await f.runtime.site('tgg-os'), 'index.html'), 'utf8'), 'release one');
+  } finally { await fs.rm(f.root, { recursive: true, force: true }); }
+});

@@ -1,6 +1,5 @@
 $ErrorActionPreference = "Stop"
 Set-StrictMode -Version Latest
-
 $Root = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
 $WorkspaceRoot = Split-Path $Root -Parent
 $TggOs = Join-Path $WorkspaceRoot "tgg-os"
@@ -9,50 +8,37 @@ $Example = Join-Path $PSScriptRoot "tgg-deploy.env.example"
 $Compose = Join-Path $PSScriptRoot "TGGDeployCompose.yml"
 $DataDir = Join-Path $PSScriptRoot "tgg-deploy-data"
 $Artifacts = Join-Path $PSScriptRoot "tgg-deploy-artifacts"
-
-foreach ($Command in @("node", "npm", "docker")) {
-  if (-not (Get-Command $Command -ErrorAction SilentlyContinue)) { throw "Missing required command: $Command" }
-}
+foreach ($Command in @("node", "npm", "docker")) { if (-not (Get-Command $Command -ErrorAction SilentlyContinue)) { throw "Missing required command: $Command" } }
 docker compose version | Out-Null
-if (-not (Test-Path $TggOs -PathType Container)) {
-  throw "TGG OS worktree not found at $TggOs. Place the trusted tgg-os checkout beside the tggm repository."
-}
+if (-not (Test-Path $TggOs -PathType Container)) { throw "TGG OS worktree not found at $TggOs." }
 New-Item -ItemType Directory -Force -Path $DataDir, $Artifacts | Out-Null
 if (-not (Test-Path $EnvFile)) { Copy-Item $Example $EnvFile }
-
 $Lines = [System.Collections.Generic.List[string]]::new()
 $Lines.AddRange([string[]](Get-Content $EnvFile))
 $Token = [Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(32)).ToLowerInvariant()
-$Updates = @{
-  "TGG_DEPLOY_TOKEN" = $Token
-  "TGG_DEPLOY_UID" = "1000"
-  "TGG_DEPLOY_GID" = "1000"
-}
+$Updates = @{ "TGG_DEPLOY_TOKEN" = $Token; "TGG_DEPLOY_UID" = "1000"; "TGG_DEPLOY_GID" = "1000" }
 $Seen = @{}
 for ($i = 0; $i -lt $Lines.Count; $i++) {
   if ($Lines[$i] -match '^([A-Z0-9_]+)=(.*)$') {
     $Key = $Matches[1]
     if ($Updates.ContainsKey($Key)) {
-      if ($Key -eq "TGG_DEPLOY_TOKEN" -and $Matches[2] -and $Matches[2] -notlike "replace-with-*") {
-        $Updates[$Key] = $Matches[2]
-      }
-      $Lines[$i] = "$Key=$($Updates[$Key])"
-      $Seen[$Key] = $true
+      if ($Key -eq "TGG_DEPLOY_TOKEN" -and $Matches[2] -and $Matches[2] -notlike "replace-with-*") { $Updates[$Key] = $Matches[2] }
+      $Lines[$i] = "$Key=$($Updates[$Key])"; $Seen[$Key] = $true
     }
   }
 }
-foreach ($Key in $Updates.Keys) {
-  if (-not $Seen.ContainsKey($Key)) { $Lines.Add("$Key=$($Updates[$Key])") }
-}
-$Utf8 = [System.Text.UTF8Encoding]::new($false)
-[System.IO.File]::WriteAllLines($EnvFile, $Lines, $Utf8)
-
+foreach ($Key in $Updates.Keys) { if (-not $Seen.ContainsKey($Key)) { $Lines.Add("$Key=$($Updates[$Key])") } }
+[System.IO.File]::WriteAllLines($EnvFile, $Lines, [System.Text.UTF8Encoding]::new($false))
 $env:TGG_WORKSPACE_ROOT = $WorkspaceRoot
 $env:TGG_DEPLOY_DATA = $DataDir
-$DeployUrlLine = $Lines | Where-Object { $_ -match '^TGG_DEPLOY_PUBLIC_URL=' } | Select-Object -First 1
 $DomainLine = $Lines | Where-Object { $_ -match '^TGG_DEPLOY_DOMAIN=' } | Select-Object -First 1
+$DomainsLine = $Lines | Where-Object { $_ -match '^TGG_DEPLOY_DOMAINS=' } | Select-Object -First 1
+$PublicLine = $Lines | Where-Object { $_ -match '^TGG_DEPLOY_PUBLIC_URL=' } | Select-Object -First 1
 $Domain = if ($DomainLine) { $DomainLine -replace '^TGG_DEPLOY_DOMAIN=', '' } else { '' }
-$PublicUrl = if ($DeployUrlLine) { $DeployUrlLine -replace '^TGG_DEPLOY_PUBLIC_URL=', '' } else { '' }
+$Domains = if ($DomainsLine) { $DomainsLine -replace '^TGG_DEPLOY_DOMAINS=', '' } else { '' }
+if (-not $Domains) { $Domains = $Domain }
+if (-not $Domain -and $Domains) { $Domain = ($Domains -split ',')[0].Trim() }
+$PublicUrl = if ($PublicLine) { $PublicLine -replace '^TGG_DEPLOY_PUBLIC_URL=', '' } else { '' }
 if (-not $PublicUrl -and $Domain) { $PublicUrl = "https://$Domain" }
 $env:VITE_TGG_DEPLOY_URL = $PublicUrl
 Push-Location $Root
@@ -60,36 +46,26 @@ try {
   Write-Host "[1/4] Building and publishing TGG OS through TGG Deploy..."
   npm run tgg:deploy:build -- tgg-os
   if ($LASTEXITCODE -ne 0) { throw "TGG OS build/deploy failed with exit code $LASTEXITCODE" }
-
   Write-Host "[2/4] Validating TGG Deploy container configuration..."
   docker compose --env-file $EnvFile -f $Compose config --quiet
   if ($LASTEXITCODE -ne 0) { throw "Docker Compose validation failed" }
-
-  Write-Host "[3/4] Building and starting TGG Native Deploy..."
-  if ($Domain) {
-    Write-Host "Public HTTPS edge enabled for $Domain. Confirm DNS and ports 80/443 first."
+  Write-Host "[3/4] Building and starting TGG Deploy..."
+  if ($Domains) {
+    Write-Host "Public HTTPS edge enabled for $Domains. Confirm DNS and ports 80/443 first."
     docker compose --env-file $EnvFile -f $Compose --profile public-edge up -d --build
   } else {
     Write-Host "No TGG_DEPLOY_DOMAIN set; starting private loopback-only mode."
     docker compose --env-file $EnvFile -f $Compose up -d --build tgg-deploy
   }
   if ($LASTEXITCODE -ne 0) { throw "TGG Deploy container startup failed" }
-
   Write-Host "[4/4] Waiting for the local health endpoint..."
   $Healthy = $false
   for ($Attempt = 0; $Attempt -lt 30; $Attempt++) {
-    try {
-      $Health = Invoke-RestMethod -Uri "http://127.0.0.1:8788/v1/health" -TimeoutSec 3
-      if ($Health.ok) { $Healthy = $true; break }
-    } catch {}
+    try { $Health = Invoke-RestMethod -Uri "http://127.0.0.1:8788/v1/health" -TimeoutSec 3; if ($Health.ok) { $Healthy = $true; break } } catch {}
     Start-Sleep -Seconds 2
   }
-  if (-not $Healthy) {
-    docker compose --env-file $EnvFile -f $Compose logs --tail=80 tgg-deploy
-    throw "TGG Deploy did not pass its health check"
-  }
+  if (-not $Healthy) { docker compose --env-file $EnvFile -f $Compose logs --tail=80 tgg-deploy; throw "TGG Deploy did not pass its health check" }
   Write-Host "TGG Native Deploy is healthy at http://127.0.0.1:8788"
   if ($Domain) { Write-Host "HTTPS endpoint: https://$Domain" }
-} finally {
-  Pop-Location
-}
+  Write-Host "Persistent release storage: $DataDir"
+} finally { Pop-Location }

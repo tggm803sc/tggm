@@ -29,3 +29,7 @@ The HTTP Host header selects the static site using the JSON `TGG_DEPLOY_HOST_MAP
 ```
 
 The corresponding hostnames must be included in the Caddy `TGG_DEPLOY_DOMAINS` list. Unmapped hosts serve the configured default project. Only add a project to the build allowlist after its trusted checkout and build command are available.
+
+## Multi-project hosting
+
+Each project has an independent release store and rollback pointer. The default project is `tgg-os`; `GET /v1/projects` lists project states. Use `GET /v1/status?project=tgg-world` and `GET /v1/releases?project=tgg-world` for project-specific state. The HTTP Host header selects the static site using `TGG_DEPLOY_HOST_MAP` (JSON hostname-to-project mapping). Legacy single-project release data remains readable and rollback-capable.
