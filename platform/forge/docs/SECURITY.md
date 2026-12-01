@@ -2,15 +2,20 @@
 
 ## Authentication
 
-- Every FORGE API call carries the caller's own engine access token
-  (`Authorization: Bearer <token>` or `X-TGG-Token`).
-- The server resolves the token to an engine user (`GET /user`) and acts **as
-  that user** for the rest of the request. There is no shared super-token on the
-  request path, so FORGE cannot exceed the engine's permissions.
-- The optional `FORGE_SERVICE_TOKEN` is used only by the health probe.
-- The browser keeps the token in `sessionStorage`, never in a cookie, so there is
-  no ambient authority and therefore no CSRF surface. Closing the tab clears it.
-- Tokens are never written to the audit log or to any response.
+- Users sign in at FORGE with their engine username and password
+  (`POST /auth/login`). The password is used once, for the token exchange, and
+  is never stored, logged or returned.
+- The exchange mints a real engine token for that user. It is held in server
+  memory against an opaque session id; the browser receives only the id in an
+  `HttpOnly; SameSite=Lax` cookie (`Secure` behind TLS).
+- Every API call runs with that user's own token, so FORGE cannot exceed the
+  engine's permissions. There is no shared super-token on the request path; the
+  optional `FORGE_SERVICE_TOKEN` is used only by the health probe.
+- Scripted clients may still authenticate with `Authorization: Bearer <token>`
+  or `X-TGG-Token`; both are resolved to the same identity.
+- Five failed sign-ins from one address block that address for five minutes
+  (`429`). Sessions expire after 12 hours and are dropped on sign-out.
+- Tokens and passwords are never written to the audit log or to any response.
 
 ## Authorization
 

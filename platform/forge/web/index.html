@@ -20,13 +20,15 @@
     <nav class="tabbar" id="tabbar" aria-label="Primary"></nav>
     <main id="view" class="view"><p class="muted">Loading TGG FORGE…</p></main>
     <dialog id="auth-dialog">
-      <form method="dialog" id="auth-form">
-        <h2>Connect your TGG FORGE account</h2>
-        <p class="muted">Paste a Forgejo access token. It is kept in this tab's session storage and sent only to this FORGE server.</p>
-        <input id="token-input" type="password" autocomplete="off" placeholder="access token" />
+      <form id="auth-form">
+        <h2>Sign in to TGG FORGE</h2>
+        <p class="muted">Use your FORGE username and password. They are exchanged once for a session, and the password is never stored.</p>
+        <label class="field">Username<input name="username" autocomplete="username" required /></label>
+        <label class="field">Password<input name="password" type="password" autocomplete="current-password" required /></label>
+        <p id="login-error" class="error" role="alert"></p>
         <div class="row">
-          <button value="cancel" class="ghost" type="submit">Cancel</button>
-          <button value="save" class="primary" type="submit">Connect</button>
+          <button type="button" class="ghost" id="auth-cancel">Cancel</button>
+          <button type="submit" class="primary">Sign in</button>
         </div>
       </form>
     </dialog>

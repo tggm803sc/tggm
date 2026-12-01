@@ -36,9 +36,12 @@ FORGE_SERVICE_TOKEN=<admin token> \
 npm run forge:serve            # http://127.0.0.1:3400
 ```
 
-Sign in from the header with a Forgejo access token. The token is stored in the
-tab's `sessionStorage` and sent per request; the server never mixes users'
-permissions because every call is made with the caller's own token.
+Sign in from the header with your FORGE username and password. The server
+exchanges them once for an engine token, keeps that token in memory against an
+opaque session id, and returns an HttpOnly cookie. The password is never stored
+or logged, and every API call still runs with that user's own token, so FORGE
+cannot exceed the engine's permissions. Scripted clients may keep using
+`Authorization: Bearer <token>`.
 
 ## Verify it
 
@@ -67,6 +70,8 @@ authorization, and branch protection.
 | Accounts, teams, permissions, audit | engine accounts + TGG audit log |
 | Import / export / migration | `git` plumbing: mirror import and full-ref bundle export |
 | Android-first UI | responsive client, bottom navigation on phones, sidebar layout on desktop |
+| Sign-in | username + password -> server-side session cookie; bearer tokens still work for scripts |
+| Operations | systemd units, Caddy TLS example, act_runner config, verified daily backup with retention |
 
 ## Not built yet
 

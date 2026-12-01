@@ -126,6 +126,10 @@ dialog h2 { margin-top: 0; font-size: 17px; }
 }
 .toast.show { opacity: 1; }
 
+.field { display: block; margin: 10px 0; font-size: 12px; color: var(--muted); }
+.field input { margin-top: 4px; }
+.error { color: var(--red); min-height: 18px; margin: 4px 0 8px; font-size: 13px; }
+
 @media (min-width: 860px) {
   .tabbar {
     position: sticky; top: 57px; bottom: auto; border-bottom: 1px solid var(--line);

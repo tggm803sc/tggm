@@ -196,16 +196,20 @@ export class ForgejoEngine {
     return this.api('POST', '/user/repos', { token, body });
   }
 
-  createUser(token, body) {
-    return this.api('POST', '/admin/users', { token, body });
-  }
-
-  migrate(token, body) {
-    return this.api('POST', '/repos/migrate', { token, body });
-  }
-
-  createToken(userToken, name) {
-    return this.api('POST', `/users/${encodeURIComponent(name)}/tokens`, { token: userToken });
+  // Sign-in: exchange a username and password for an engine token. The password
+  // is used once, for this request, and is never stored.
+  async mintToken(username, password, name = 'forge-session') {
+    const response = await fetch(`${this.baseUrl}/api/v1/users/${encodeURIComponent(username)}/tokens`, {
+      method: 'POST',
+      headers: {
+        authorization: `Basic ${Buffer.from(`${username}:${password}`).toString('base64')}`,
+        'content-type': 'application/json',
+        accept: 'application/json',
+      },
+      body: JSON.stringify({ name, scopes: ['all'] }),
+    });
+    const data = await response.json().catch(() => null);
+    return { status: response.status, ok: response.ok, data };
   }
 }
 

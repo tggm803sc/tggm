@@ -12,6 +12,7 @@ import fsp from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
+import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { ForgejoEngine, EngineError } from './engine.mjs';
 
@@ -28,6 +29,91 @@ const config = {
 };
 
 const engine = new ForgejoEngine({ baseUrl: config.engineUrl, serviceToken: config.serviceToken });
+
+// ------------------------------------------------------------- sessions ---
+//
+// Users sign in with their engine username and password. The server exchanges
+// them, once, for an engine token and keeps that token in memory against an
+// opaque session id in an HttpOnly cookie. The password is never stored, never
+// logged and never leaves this request.
+
+const SESSION_TTL_MS = 12 * 60 * 60 * 1000;
+const sessions = new Map(); // sid -> { token, user, expires }
+const loginAttempts = new Map(); // ip -> { failures, blockedUntil }
+
+function parseCookies(req) {
+  const map = new Map();
+  for (const part of String(req.headers.cookie || '').split(';')) {
+    const index = part.indexOf('=');
+    if (index > 0) map.set(part.slice(0, index).trim(), part.slice(index + 1).trim());
+  }
+  return map;
+}
+
+function sessionFor(req) {
+  const sid = parseCookies(req).get('tgg_forge_session');
+  if (!sid) return null;
+  const hit = sessions.get(sid);
+  if (!hit) return null;
+  if (hit.expires < Date.now()) {
+    sessions.delete(sid);
+    return null;
+  }
+  return { sid, ...hit };
+}
+
+function sessionCookie(req, sid, maxAgeSeconds) {
+  const secure = req.headers['x-forwarded-proto'] === 'https' || Boolean(req.socket.encrypted);
+  return `tgg_forge_session=${sid}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAgeSeconds}${secure ? '; Secure' : ''}`;
+}
+
+function clientIp(req) {
+  return String(req.headers['x-forwarded-for'] || '').split(',')[0].trim() || req.socket.remoteAddress || 'unknown';
+}
+
+async function resolveUser(req) {
+  const token = bearer(req);
+  if (token) return { token, user: await identity(token) };
+  const session = sessionFor(req);
+  return session ? { token: session.token, user: session.user } : { token: null, user: null };
+}
+
+async function authLogin(req, res) {
+  const ip = clientIp(req);
+  const attempt = loginAttempts.get(ip);
+  if (attempt && attempt.blockedUntil > Date.now()) {
+    return sendJson(res, 429, { message: 'too many failed sign-ins; try again in a few minutes' });
+  }
+  const input = await body(req);
+  const username = String(input.username || '').trim();
+  const password = String(input.password || '');
+  if (!username || !password) return sendJson(res, 400, { message: 'username and password are required' });
+
+  const started = Date.now();
+  const minted = await engine.mintToken(username, password, `forge-session-${started}`);
+  if (!minted.ok || !minted.data?.sha1) {
+    const failures = (attempt?.failures || 0) + 1;
+    loginAttempts.set(ip, { failures, blockedUntil: failures >= 5 ? Date.now() + 5 * 60 * 1000 : 0 });
+    await audit({ user: username, method: 'POST', path: '/auth/login', status: 401, ms: Date.now() - started });
+    return sendJson(res, 401, { message: 'invalid username or password' });
+  }
+
+  const me = await engine.whoami(minted.data.sha1);
+  if (me.status !== 200 || !me.data) return sendJson(res, 502, { message: 'engine rejected the new session' });
+  const user = { login: me.data.login, id: me.data.id, admin: Boolean(me.data.is_admin), email: me.data.email || null, avatar: me.data.avatar_url || null };
+  const sid = crypto.randomUUID();
+  sessions.set(sid, { token: minted.data.sha1, user, expires: Date.now() + SESSION_TTL_MS });
+  loginAttempts.delete(ip);
+  await audit({ user: user.login, method: 'POST', path: '/auth/login', status: 200, ms: Date.now() - started });
+  return sendJson(res, 200, { user }, { 'set-cookie': sessionCookie(req, sid, Math.floor(SESSION_TTL_MS / 1000)) });
+}
+
+async function authLogout(req, res) {
+  const sid = parseCookies(req).get('tgg_forge_session');
+  if (sid) sessions.delete(sid);
+  await audit({ user: 'session', method: 'POST', path: '/auth/logout', status: 200, ms: 0 });
+  return sendJson(res, 200, { signedOut: true }, { 'set-cookie': sessionCookie(req, '', 0) });
+}
 
 // ---------------------------------------------------------------- audit ---
 
@@ -469,13 +555,16 @@ async function handle(req, res) {
   const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
   const pathname = decodeURIComponent(url.pathname);
 
+  if (pathname === '/auth/login' && req.method === 'POST') return authLogin(req, res).catch((err) => sendJson(res, 400, { message: err?.message || 'sign-in failed' }));
+  if (pathname === '/auth/logout' && req.method === 'POST') return authLogout(req, res);
   if (!pathname.startsWith('/api/')) return serveStatic(pathname, res);
 
-  const token = bearer(req);
+  let token = null;
   let user = null;
   try {
-    user = await identity(token);
+    ({ token, user } = await resolveUser(req));
   } catch {
+    token = null;
     user = null;
   }
 

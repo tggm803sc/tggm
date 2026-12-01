@@ -1,7 +1,6 @@
 // TGG FORGE — browser client. Talks only to the FORGE server in front of us.
 
 const state = {
-  token: sessionStorage.getItem('tgg-forge-token') || '',
   user: null,
   engine: null,
 };
@@ -21,9 +20,8 @@ function toast(message, ms = 2600) {
 
 async function api(path, { method = 'GET', body } = {}) {
   const headers = { accept: 'application/json' };
-  if (state.token) headers.authorization = `Bearer ${state.token}`;
   if (body !== undefined) headers['content-type'] = 'application/json';
-  const res = await fetch(path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+  const res = await fetch(path, { method, headers, credentials: 'same-origin', body: body === undefined ? undefined : JSON.stringify(body) });
   const text = await res.text();
   let data;
   try { data = text ? JSON.parse(text) : {}; } catch { data = { message: text }; }
@@ -52,33 +50,41 @@ async function boot() {
   } catch {
     document.getElementById('engine-chip').textContent = 'engine down';
   }
-  if (state.token) {
-    try {
-      state.user = (await api('/api/me')).user;
-    } catch { state.user = null; }
+  try {
+    state.user = (await api('/api/me')).user;
+  } catch {
+    state.user = null;
   }
   const account = document.getElementById('account');
   account.textContent = state.user ? state.user.login : 'Sign in';
-  account.onclick = () => {
+  account.onclick = async () => {
     if (state.user) {
-      sessionStorage.removeItem('tgg-forge-token');
-      state.token = '';
+      await api('/auth/logout', { method: 'POST' }).catch(() => {});
       location.reload();
       return;
     }
-    document.getElementById('token-input').value = '';
+    document.getElementById('login-error').textContent = '';
+    document.getElementById('auth-form').reset();
     document.getElementById('auth-dialog').showModal();
   };
   render();
 }
 
-document.getElementById('auth-form').addEventListener('submit', (event) => {
-  if (event.submitter?.value === 'save') {
-    const token = document.getElementById('token-input').value.trim();
-    if (token) {
-      sessionStorage.setItem('tgg-forge-token', token);
-      location.reload();
-    }
+document.getElementById('auth-cancel').addEventListener('click', () => document.getElementById('auth-dialog').close());
+
+document.getElementById('auth-form').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const form = event.target;
+  const error = document.getElementById('login-error');
+  const button = form.querySelector('button[type="submit"]');
+  error.textContent = '';
+  button.disabled = true;
+  try {
+    await api('/auth/login', { method: 'POST', body: { username: form.username.value, password: form.password.value } });
+    location.reload();
+  } catch (err) {
+    error.textContent = err.message;
+    button.disabled = false;
   }
 });
 
@@ -130,7 +136,6 @@ async function reposView() {
 // ------------------------------------------------------------------- repo ---
 
 async function repoView(owner, name, tab, rest) {
-  const base = `${owner}/${name}`;
   const { repo, branches, latest } = await api(`/api/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}`);
   renderTabs('repos');
   const tabs = ['code', 'commits', 'pulls', 'issues', 'actions', 'releases', 'settings'];
@@ -152,26 +157,20 @@ async function repoView(owner, name, tab, rest) {
   else if (tab === 'settings') body = await settingsTab(owner, name, branches);
   else body = '<div class="card muted">Unknown tab.</div>';
   view.innerHTML = `<div class="card">${header}</div>${body}`;
-  void base;
 }
 
 async function codeTab(owner, name, path) {
-  if (!path) {
-    const { entries } = await api(`/api/repos/${owner}/${name}/tree`);
-    return `<div class="card"><h3>Files</h3><table class="files">${entries
-      .sort((a, b) => (a.type === b.type ? a.name.localeCompare(b.name) : a.type === 'dir' ? -1 : 1))
-      .map((entry) => `<tr>
-        <td><a href="${entry.type === 'dir' ? `#/r/${owner}/${name}/code/${esc(entry.path)}` : `#/blob/${owner}/${name}/${esc(entry.path)}`}">${entry.type === 'dir' ? '📁' : '📄'} ${esc(entry.name)}</a></td>
-        <td class="right">${entry.type === 'file' ? `${entry.size} B` : ''}</td>
-      </tr>`).join('')}</table></div>`;
-  }
-  const { entries } = await api(`/api/repos/${owner}/${name}/tree?path=${encodeURIComponent(path)}`);
-  const up = path.split('/').slice(0, -1).join('/');
-  return `<div class="card">
-    <div class="row"><h3 style="margin:0">${esc(path)}</h3><span class="spacer"></span>${up !== path ? `<a href="#/r/${owner}/${name}/code/${esc(up)}">Up</a>` : `<a href="#/r/${owner}/${name}/code">Root</a>`}</div>
-    <table class="files">${entries.sort((a, b) => (a.type === b.type ? a.name.localeCompare(b.name) : a.type === 'dir' ? -1 : 1)).map((entry) => `<tr>
+  const query = path ? `?path=${encodeURIComponent(path)}` : '';
+  const { entries } = await api(`/api/repos/${owner}/${name}/tree${query}`);
+  const rows = entries
+    .sort((a, b) => (a.type === b.type ? a.name.localeCompare(b.name) : a.type === 'dir' ? -1 : 1))
+    .map((entry) => `<tr>
       <td><a href="${entry.type === 'dir' ? `#/r/${owner}/${name}/code/${esc(entry.path)}` : `#/blob/${owner}/${name}/${esc(entry.path)}`}">${entry.type === 'dir' ? '📁' : '📄'} ${esc(entry.name)}</a></td>
-      <td class="right">${entry.type === 'file' ? `${entry.size} B` : ''}</td></tr>`).join('')}</table></div>`;
+      <td class="right">${entry.type === 'file' ? `${entry.size} B` : ''}</td></tr>`).join('');
+  const up = path.split('/').slice(0, -1).join('/');
+  const nav = path ? `<a href="#/r/${owner}/${name}/code/${esc(up)}">Up</a>` : '';
+  return `<div class="card"><div class="row"><h3 style="margin:0">${esc(path || 'Files')}</h3><span class="spacer"></span>${nav}</div>
+    <table class="files">${rows}</table></div>`;
 }
 
 async function blobView(owner, name, path) {

@@ -106,7 +106,7 @@ before(async () => {
     headers: { authorization: `Basic ${basic}`, 'content-type': 'application/json' },
     body: JSON.stringify({ name: `suite-${suffix}`, scopes: ['all'] }),
   }).then(async (r) => ({ status: r.status, data: await r.json().catch(() => null) }));
-  second = { login, token: tokenRes.data?.sha1 || null };
+  second = { login, password, token: tokenRes.data?.sha1 || null };
   assert.ok(second.token, `second user token creation failed: ${tokenRes.status} ${JSON.stringify(tokenRes.data)}`);
 });
 
@@ -328,4 +328,41 @@ test('protects a branch from direct pushes', async () => {
   assert.equal(protection.status, 201, JSON.stringify(protection.data));
   const protections = await api(`/api/repos/${admin.login}/${REPO}/protections`);
   assert.equal(protections.data.protections.find((p) => p.branch === 'main').approvals, 1);
+});
+
+test('signs in with a username and password and keeps the session server-side', async () => {
+  const login = await fetch(`${BASE}/auth/login`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ username: second.login, password: second.password }),
+  });
+  assert.equal(login.status, 200, await login.text());
+  const cookie = (login.headers.get('set-cookie') || '').split(';')[0];
+  assert.match(cookie, /^tgg_forge_session=[0-9a-f-]{36}$/);
+
+  const me = await fetch(`${BASE}/api/me`, { headers: { cookie } });
+  assert.equal((await me.json()).user.login, second.login);
+
+  // The session acts as that user, so the engine still refuses the write.
+  const write = await fetch(`${BASE}/api/repos/${admin.login}/${REPO}/blob`, {
+    method: 'PUT',
+    headers: { cookie, 'content-type': 'application/json' },
+    body: JSON.stringify({ path: 'README.md', content: 'via session', message: 'session write' }),
+  });
+  assert.ok(write.status >= 400, `session must not exceed its user, got ${write.status}`);
+
+  const out = await fetch(`${BASE}/auth/logout`, { method: 'POST', headers: { cookie } });
+  assert.equal(out.status, 200);
+  const after = await fetch(`${BASE}/api/me`, { headers: { cookie } });
+  assert.equal((await after.json()).user, null);
+});
+
+test('refuses a wrong password without revealing which part was wrong', async () => {
+  const res = await fetch(`${BASE}/auth/login`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ username: second.login, password: 'not-the-password' }),
+  });
+  assert.equal(res.status, 401);
+  assert.equal((await res.json()).message, 'invalid username or password');
 });

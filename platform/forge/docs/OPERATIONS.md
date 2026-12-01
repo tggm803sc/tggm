@@ -3,11 +3,20 @@
 ## 1. Whole-platform backup (engine)
 
 ```bash
-forgejo dump --config /srv/tgg-forge/app.ini --file /backups/tgg-forge-$(date +%F).zip --type tar.gz
+node platform/forge/scripts/backup.mjs --forgejo /usr/local/bin/forgejo \
+  --config /etc/tgg-forge/app.ini --out /backups/tgg-forge --keep 7
 ```
 
 `dump` archives the database (users, teams, PRs, issues, releases, tokens) and
-every repository under `[repository] ROOT`. Keep it off the host.
+every repository under `[repository] ROOT`. The script writes a manifest with
+measured bytes, sha256 and entry count, reports success only when `tar -tzf`
+lists cleanly, and prunes older archives. `tgg-forge-backup.timer` runs it daily.
+
+Re-check any archive without restoring it:
+
+```bash
+node platform/forge/scripts/backup.mjs --verify /backups/tgg-forge/<archive>.tar.gz
+```
 
 ## 2. Whole-platform restore
 
