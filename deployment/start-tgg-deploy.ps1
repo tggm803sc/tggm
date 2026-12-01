@@ -64,7 +64,7 @@ try {
   Write-Host "[2/5] Testing, building and publishing TGG World Act I..."
   npm run tgg:deploy:build -- tgg-world
   if ($LASTEXITCODE -ne 0) { throw "TGG World build/deploy failed with exit code $LASTEXITCODE" }
-  Write-Host "[3/5] Validating TGG Deploy container configuration...
+  Write-Host "[3/5] Validating TGG Deploy container configuration..."
   docker compose --env-file $EnvFile -f $Compose config --quiet
   if ($LASTEXITCODE -ne 0) { throw "Docker Compose validation failed" }
   Write-Host "[4/5] Building and starting TGG Deploy..."

@@ -67,7 +67,7 @@ echo "[1/5] Building and publishing TGG OS through TGG Deploy..."
 npm run tgg:deploy:build -- tgg-os
 echo "[2/5] Testing, building and publishing TGG World Act I..."
 npm run tgg:deploy:build -- tgg-world
-echo "[3/5] Validating TGG Deploy container configuration...
+echo "[3/5] Validating TGG Deploy container configuration..."
 docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" config --quiet
 echo "[4/5] Building and starting TGG Deploy..."
 if [[ -n "$DOMAINS" ]]; then
