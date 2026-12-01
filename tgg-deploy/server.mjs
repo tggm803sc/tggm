@@ -7,7 +7,7 @@ import { createDeployRuntime } from './runtime.mjs';
 const MIME = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
   '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
-  '.json': 'application/json; charset=utf-8', '.svg': 'image/svg+xml',
+  '.json': 'application/json; charset=utf-8', '.webmanifest': 'application/manifest+json; charset=utf-8', '.svg': 'image/svg+xml',
   '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg',
   '.webp': 'image/webp', '.ico': 'image/x-icon', '.woff2': 'font/woff2',
 };
@@ -79,11 +79,21 @@ export function createDeployServer({
         return sendJson(res, 201, await runtime.deploy({ artifactPath, expectedSha256: input.expectedSha256, project, label: input.label }));
       }
       if (req.method === 'GET' || req.method === 'HEAD') {
-        const site = await runtime.site(projectForRequest(req));
-        if (!site) return sendJson(res, 503, { ok: false, error: 'NO_RELEASE', message: 'No TGG release has been deployed yet' });
-        let relative;
-        try { relative = decodeURIComponent(url.pathname).replace(/^\/+/, '') || 'index.html'; }
+        let project = projectForRequest(req);
+        let requestPath;
+        try { requestPath = decodeURIComponent(url.pathname); }
         catch { return sendJson(res, 400, { ok: false, error: 'INVALID_PATH' }); }
+        // Project-scoped paths allow independent Website Builder sites on one TGG host.
+        const sitePath = /^\/sites\/([a-z0-9][a-z0-9._-]{0,63})(?:\/(.*))?$/.exec(requestPath);
+        let relative;
+        if (sitePath) {
+          project = sitePath[1];
+          relative = sitePath[2] || 'index.html';
+        } else {
+          relative = requestPath.replace(/^\/+/, '') || 'index.html';
+        }
+        const site = await runtime.site(project);
+        if (!site) return sendJson(res, 503, { ok: false, error: 'NO_RELEASE', message: 'No TGG release has been deployed for this project yet' });
         if (relative.split('/').includes('..')) return sendJson(res, 400, { ok: false, error: 'INVALID_PATH' });
         let file = path.resolve(site, relative);
         if (!isInside(site, file) || file === site) file = path.join(site, 'index.html');

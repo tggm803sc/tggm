@@ -7,9 +7,9 @@ import { createServer } from 'node:net';
 import { spawn } from 'node:child_process';
 import http from 'node:http';
 
-async function requestWithHost(port, hostname) {
+async function requestWithHost(port, hostname, requestPath = '/') {
   return new Promise((resolve, reject) => {
-    const request = http.request({ hostname: '127.0.0.1', port, path: '/', headers: { host: hostname } }, (response) => {
+    const request = http.request({ hostname: '127.0.0.1', port, path: requestPath, headers: { host: hostname } }, (response) => {
       const chunks = [];
       response.on('data', (chunk) => chunks.push(chunk));
       response.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')));
@@ -33,8 +33,10 @@ test('TGG Deploy serves health and applies an exact CORS origin allowlist', asyn
   const artifactRoot = path.join(root, 'artifacts');
   await fs.mkdir(path.join(artifactRoot, 'os'), { recursive: true });
   await fs.mkdir(path.join(artifactRoot, 'world'), { recursive: true });
+  await fs.mkdir(path.join(artifactRoot, 'website'), { recursive: true });
   await fs.writeFile(path.join(artifactRoot, 'os', 'index.html'), '<h1>TGG OS</h1>');
   await fs.writeFile(path.join(artifactRoot, 'world', 'index.html'), '<h1>TGG World</h1>');
+  await fs.writeFile(path.join(artifactRoot, 'website', 'index.html'), '<h1>TGG Website Builder site</h1>');
   const child = spawn(process.execPath, ['tgg-deploy/server.mjs'], {
     cwd: process.cwd(),
     env: {
@@ -82,12 +84,18 @@ test('TGG Deploy serves health and applies an exact CORS origin allowlist', asyn
     assert.equal(deployOs.status, 201);
     const deployWorld = await fetch(endpoint + '/v1/deploy', { method: 'POST', headers: { authorization: 'Bearer test-only-token', 'content-type': 'application/json' }, body: JSON.stringify({ artifactPath: 'world', project: 'tgg-world' }) });
     assert.equal(deployWorld.status, 201);
+    const deployWebsite = await fetch(endpoint + '/v1/deploy', { method: 'POST', headers: { authorization: 'Bearer test-only-token', 'content-type': 'application/json' }, body: JSON.stringify({ artifactPath: 'website', project: 'tgg-site-demo' }) });
+    assert.equal(deployWebsite.status, 201);
+    const websitePage = await requestWithHost(port, 'deploy.tgg.example', '/sites/tgg-site-demo/');
+    assert.match(websitePage, /TGG Website Builder site/);
+    const websiteAssetTraversal = await requestWithHost(port, 'deploy.tgg.example', '/sites/tgg-site-demo/%2F..%2Fsecret');
+    assert.doesNotMatch(websiteAssetTraversal, /TGG World/);
     const hubPage = await requestWithHost(port, 'hub.tgg.example');
     const worldPage = await requestWithHost(port, 'world.tgg.example');
     assert.match(hubPage, /TGG OS/);
     assert.match(worldPage, /TGG World/);
     const projects = await fetch(endpoint + '/v1/projects');
-    assert.deepEqual((await projects.json()).projects.map((item) => item.project), ['tgg-os', 'tgg-world']);
+    assert.deepEqual((await projects.json()).projects.map((item) => item.project), ['tgg-os', 'tgg-site-demo', 'tgg-world']);
     const worldStatus = await fetch(endpoint + '/v1/status?project=tgg-world');
     assert.equal((await worldStatus.json()).current.project, 'tgg-world');
   } finally {

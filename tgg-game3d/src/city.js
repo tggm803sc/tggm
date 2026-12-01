@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { createSeededRandom } from './random.js';
+import { makePaverMaterial } from './graphics/materials.js';
 
 export const PITCH = 78;
 export const BLOCK = 60;
@@ -176,11 +177,11 @@ export function createCity() {
   group.add(ground);
 
   // Raised sidewalks, so the blocks read as solid curbs.
-  const slabs = new THREE.InstancedMesh(
-    new THREE.BoxGeometry(BLOCK, 0.5, BLOCK),
-    new THREE.MeshStandardMaterial({ color: 0x1a2029, roughness: 0.92, metalness: 0.04 }),
-    BLOCKS.length,
-  );
+  const sidewalkGeometry = new THREE.BoxGeometry(BLOCK, 0.5, BLOCK);
+  // AO uses the glTF-style second UV channel; copy the box UVs for this tiled material.
+  sidewalkGeometry.setAttribute('uv1', sidewalkGeometry.attributes.uv);
+  const sidewalkMaterial = makePaverMaterial({ repeat: 2, tiles: 8 });
+  const slabs = new THREE.InstancedMesh(sidewalkGeometry, sidewalkMaterial, BLOCKS.length);
   const matrix = new THREE.Matrix4();
   BLOCKS.forEach((block, index) => {
     matrix.makeTranslation(block.x, 0.25, block.z);
