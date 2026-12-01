@@ -4,7 +4,7 @@ import { budgetReport, detectDevice, qualityNames, resolveProfile } from './qual
 import { createPerfMonitor, formatSample } from './perf.js';
 import { captureCanvas, compareWithBaseline, createBaselineStore, DEFAULT_CAPTURE_WIDTH } from './compare.js';
 import { LIGHTING_PRESETS, PHOTO_VIEWS, resolveView } from './presets.js';
-import { loadGLB } from './glb.js';
+import { GLB_LIMITS, loadGLB, loadGLBBuffer } from './glb.js';
 
 // TGG Graphics Studio: the face the game, the tests and any future tool talk to.
 //
@@ -31,6 +31,7 @@ export function createGraphicsStudio(context) {
     loadMs = 0,
     manifest = DEFAULT_MANIFEST,
     assetLoader = loadGLB,
+    assetBufferLoader = loadGLBBuffer,
   } = context;
 
   const assets = createAssetLibrary(manifest);
@@ -133,6 +134,37 @@ export function createGraphicsStudio(context) {
     return pending;
   }
 
+
+  // Local uploads are read in memory, validated against the same GLB budgets,
+  // then attached to the same scene. Nothing is uploaded to a server.
+  function loadAssetFile(id, file) {
+    if (!scene?.add) return Promise.reject(new Error('the studio has no scene to receive authored assets'));
+    const asset = assets.get(id);
+    if (!asset) return Promise.reject(new Error(`unknown asset: ${id}`));
+    if (asset.source !== 'glb') return Promise.reject(new Error(`${id} is not a GLB asset slot`));
+    if (!file || typeof file.arrayBuffer !== 'function') return Promise.reject(new Error('choose a valid GLB file'));
+    if (file.name && !/\.glb$/i.test(file.name)) return Promise.reject(new Error('choose a .glb file'));
+    if (file.size > GLB_LIMITS.bytes) return Promise.reject(new Error(`file exceeds the ${GLB_LIMITS.bytes} byte upload limit`));
+    if (loadedAssets.has(id)) return Promise.reject(new Error(`${id} is already loaded; unload it before replacing it`));
+    if (pendingAssets.has(id)) return pendingAssets.get(id);
+    const pending = (async () => {
+      const buffer = await file.arrayBuffer();
+      const result = await assetBufferLoader(buffer);
+      if (!result?.scene) throw new Error(`${id} importer returned no scene`);
+      if (result.report && !result.report.ok) throw new Error(`${id} failed GLB validation`);
+      scene.add(result.scene);
+      loadedAssets.set(id, { result, asset, source: 'upload', fileName: file.name ?? 'uploaded.glb' });
+      assets.register({ ...asset, status: 'in-game', module: 'local GLB import', report: result.report?.summary ?? null });
+      return result;
+    })();
+    pendingAssets.set(id, pending);
+    pending.then(
+      () => { if (pendingAssets.get(id) === pending) pendingAssets.delete(id); },
+      () => { if (pendingAssets.get(id) === pending) pendingAssets.delete(id); },
+    );
+    return pending;
+  }
+
   function unloadAsset(id) {
     const loaded = loadedAssets.get(id);
     if (!loaded) return false;
@@ -199,6 +231,7 @@ export function createGraphicsStudio(context) {
     manifest: () => assets.export(),
     validateAssets: () => assets.validate(),
     loadAsset,
+    loadAssetFile,
     unloadAsset,
     unloadAllAssets,
 
