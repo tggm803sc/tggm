@@ -25,13 +25,14 @@ task runner, the evidence capture and the report.
 ## Run
 
 ```bash
+node tools/tgg-browser/bootstrap.mjs   # Chromium + libraries + fonts, once per machine
 node tools/tgg-browser/run.mjs \
   --base https://tgg-world-living-city-zymq5w.freebuff.site \
   --suite living-city \
   --evidence artifacts/browser-runs
 ```
 
-Common options: `--only routes,assets,career,mission,vehicle,mobile,builder`,
+Common options: `--only routes,assets,career,mission,vehicle,mobile,regressions,builder`,
 `--label <name>`, `--video`, `--headful`.
 
 Exit code is `0` only when every executed task passed. The run writes

@@ -389,6 +389,102 @@ export const livingCity = {
       }));
     }
 
+    if (enabled('regressions')) {
+      // The bug this guards: start() cancels the Gate 9 call, its promise
+      // resolves null, and the old handler treated that as "deferred" and tore
+      // the live game down while the destroyed HUD still reported dialogueOpen.
+      report.add(await agent.run({
+        name: 'regressions',
+        viewport: 'desktop',
+        setup: async ({ session }) => { await createCareer(session, baseURL, 'Regression QA'); },
+        steps: [
+          { label: 'mission start mid-dialogue', check: async ({ session }) => {
+            const result = await session.evaluate(async (missionId) => {
+              const before = {
+                dialogueOpen: window.__TGG_WORLD__.hud.dialogueOpen,
+                overlayVisible: !document.querySelector('.w-dialogue')?.hidden,
+              };
+              window.__TGG_WORLD__.debugStartMission(missionId);
+              // The old teardown ran in the cancelled promise's microtask.
+              await new Promise((resolve) => setTimeout(resolve, 500));
+              const world = window.__TGG_WORLD__;
+              const overlay = document.querySelector('.w-dialogue');
+              return {
+                before,
+                alive: Boolean(document.querySelector('.w-game')),
+                playing: document.body.classList.contains('world-playing'),
+                missionId: world?.session?.debugState?.missionId ?? null,
+                dialogueOpen: Boolean(world?.hud?.dialogueOpen),
+                overlayVisible: overlay ? !overlay.hidden : false,
+                progress: world?.session?.progress ?? null,
+              };
+            }, OPENING_MISSION);
+            if (!result.alive || !result.playing) throw new Error('switching missions mid-dialogue tore the game down');
+            if (result.missionId !== OPENING_MISSION) throw new Error(`session is on ${result.missionId}`);
+            if (result.dialogueOpen !== result.overlayVisible) {
+              throw new Error(`dialogue state and UI disagree (open=${result.dialogueOpen}, visible=${result.overlayVisible})`);
+            }
+            return `dialogue ${result.before.dialogueOpen} → ${result.dialogueOpen} · UI ${result.overlayVisible ? 'visible' : 'hidden'} · game alive on ${result.missionId}`;
+          } },
+          { label: 'dialogue completion advances the mission', check: async ({ session }) => {
+            const before = await session.evaluate(() => ({ ...window.__TGG_WORLD__.session.progress }));
+            const clicks = await closeDialogue(session);
+            await session.page.waitForTimeout(600);
+            const result = await session.evaluate(() => {
+              const world = window.__TGG_WORLD__;
+              return {
+                after: { ...world.session.progress },
+                dialogueOpen: world.hud.dialogueOpen,
+                overlayVisible: !document.querySelector('.w-dialogue')?.hidden,
+              };
+            });
+            if (result.dialogueOpen || result.overlayVisible) throw new Error('dialogue stayed open after completion');
+            if (!(result.after.done > before.done)) {
+              throw new Error(`closing the dialogue did not advance the objective (${before.done} → ${result.after.done})`);
+            }
+            return `${clicks} lines · objective ${before.done} → ${result.after.done}/${result.after.total} via dialogue-complete`;
+          } },
+          { label: 'simulation ticks after dialogue', check: async ({ session }) => {
+            const page = session.page;
+            await session.evaluate(() => window.__TGG_WORLD__.debugStartMission('free-roam'));
+            await page.waitForTimeout(400);
+            const before = await session.evaluate(() => {
+              window.__TGG_WORLD__.hud.setPaused(false);
+              return { position: window.__TGG_WORLD__.session.debugPosition, dialogue: window.__TGG_WORLD__.hud.dialogueOpen };
+            });
+            await page.keyboard.down('w');
+            const after = await session.evaluate(() => {
+              const world = window.__TGG_WORLD__;
+              const first = world.session.debugTick(1 / 60);
+              for (let index = 0; index < 119; index += 1) world.session.debugTick(1 / 60);
+              const last = world.session.debugTick(1 / 60);
+              return { position: world.session.debugPosition, first, last };
+            });
+            await page.keyboard.up('w');
+            const distance = Math.hypot(after.position.x - before.position.x, after.position.z - before.position.z);
+            if (before.dialogue) throw new Error('free roam started blocked by a dialogue');
+            if (!(after.last.elapsed > after.first.elapsed)) throw new Error('the tick clock did not advance');
+            if (!(distance > 0.2)) throw new Error(`simulation did not tick (moved ${distance.toFixed(2)} m)`);
+            return `W · ${distance.toFixed(2)} m in 120 ticks · clock ${after.first.elapsed} → ${after.last.elapsed} · mode ${after.position.mode}`;
+          } },
+          { label: 'vehicle entry after mission switch', check: async ({ session }) => {
+            const state = await session.evaluate(() => {
+              const world = window.__TGG_WORLD__;
+              world.session.debugEnterVehicle('driver');
+              for (let index = 0; index < 240; index += 1) {
+                if (world.session.debugDriveState().canDrive) break;
+                world.session.debugTick(1 / 60);
+              }
+              return { drive: world.session.debugDriveState(), dialogue: world.hud.dialogueOpen };
+            });
+            if (state.dialogue) throw new Error('dialogue reopened during vehicle entry');
+            if (!state.drive.canDrive) throw new Error(`vehicle entry stopped at ${JSON.stringify(state.drive)}`);
+            return `seated ${state.drive.seated} · mode ${state.drive.mode} · canDrive`;
+          } },
+        ],
+      }));
+    }
+
     if (enabled('builder')) {
       report.add(await agent.run({
         name: 'builder-api',

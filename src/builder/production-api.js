@@ -229,6 +229,16 @@ export async function handleBuilderApi(request, env, url) {
     return json(200, { ok: true, project: summary(meta), queue: meta.queue, steps, message: `Advanced ${steps} stage(s).` });
   }
 
+  // The summary advertises these URLs, so they must answer honestly instead of
+  // falling through to a 404: both need the local executor's workspace.
+  if (rest === 'export' || rest.startsWith('preview/') || rest === 'preview') {
+    return json(501, {
+      ok: false,
+      error: 'Not available in the hosted runtime.',
+      detail: 'Preview and export read generated workspace files, which only builder-server.mjs owns. The plan and queue are available at the project URL.',
+    });
+  }
+
   if (rest === 'files' && request.method === 'GET') {
     return json(200, { ok: true, files: Object.entries(meta.plan.files || {}).map(([file, owner]) => ({ path: file, owner, generated: false })) });
   }

@@ -80,6 +80,7 @@ Target: `https://tgg-world-living-city-zymq5w.freebuff.site` (Sites production).
 | `mission-rewards` | Starts mission 1.1 through the app's `#debug` hook, drives the mission state machine by its own expected events, asserts objectives 6/6, cash and XP increase, mission recorded, reward persisted across reload |
 | `vehicle-controls` | Closes the real gate conversation by clicking through 13 lines/choices, un-pauses, seats the driver, advances the 0.9 s entry animation, holds **W** and measures metres travelled and speed, brakes with **S**, cycles the camera with **C** |
 | `mobile-touch` | iPhone 13 emulation, closes the gate conversation, asserts the touch layer and ACT/BRAKE/CAM buttons, taps ACT and BRAKE |
+| `regressions` | Switches mission while the Gate 9 call is open, asserts the game survives and the dialogue flag matches the overlay, closes the intro and asserts the objective advanced via `dialogue-complete`, then ticks the walking simulation and seats the driver |
 | `builder-api` | Calls the production `/builder-api` health/create/step/get/list and asserts the plan persisted in R2 |
 
 Assets are served from the site's R2 bucket by the Worker (see the deployment
@@ -101,7 +102,9 @@ uploaded and the 60.9 MB release package lives in R2 byte-for-byte.
   planning stages; execution stages return `blocked` with the reason.
 
 Projects are stored in R2 (`builder/projects/<id>.json`, `builder/index.json`).
-Unreadable records are skipped by the list instead of breaking it.
+Unreadable records are skipped by the list instead of breaking it. The
+preview and export URLs advertised by a project summary return an explicit
+`501` (they need workspace files), so no advertised route is a hidden 404.
 
 What is **not** implemented in production, by design: `npm test`, `npm run
 build`, browser checks, packaging and git commits. A Worker has no filesystem or
@@ -123,7 +126,8 @@ child processes; claiming otherwise would be a lie. The local executor remains
 ## Reproduce
 
 ```bash
+node tools/tgg-browser/bootstrap.mjs --check   # browser, libraries, fonts, text render
 node tools/tgg-browser/run.mjs --label production-verification
 ```
 
-The 2026-12-01 run passed **7/7 tasks and 27/27 steps** in 182.6 s.
+The 2026-12-01 run passed **8/8 tasks and 31/31 steps** in 270.8 s.

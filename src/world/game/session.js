@@ -4650,6 +4650,11 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       speakerFor: speakerName,
     });
     if (destroyed || currentSceneId !== activeScene) return;
+    // A cancelled call is not an answer. `start()` cancels the open dialogue
+    // when the player switches missions (the #debug hook does this), and the
+    // pending promise then resolves null; treating that as "deferred" would
+    // tear the live game down after the new scene had already loaded.
+    if (choice == null) return;
     const decided = decideGate9(save, choice);
     if (!decided.ok) {
       // Dismissed, or answered in another tab: never overwrite a decision.
