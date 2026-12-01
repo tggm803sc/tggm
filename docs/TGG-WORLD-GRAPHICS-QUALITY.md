@@ -37,3 +37,11 @@ Cordell stays neon-noir, but the city should read as a lived-in entertainment ca
 ## Verification boundary
 
 Run `npm test` and `npm run build` from `tgg-game3d`. Browser visuals still require an actual browser/device review; unit tests do not certify visual quality, GPU performance or Unreal rendering.
+
+
+## Ambient simulation determinism — Pass 02
+
+- Traffic cars and pedestrians now use their own seeded generator (`861307`), including junction turn decisions during play.
+- The star field uses a separate seeded generator (`861308`), so sky generation cannot change traffic behavior.
+- City geometry/material generation retains its own generator (`861306`). These independent streams prevent adding a new decorative random effect from silently changing vehicle or pedestrian spawns.
+- This guarantees repeatable procedural setup and random decision sequences for a given simulation step sequence; it does **not** make physics frame-rate-independent or network multiplayer deterministic.

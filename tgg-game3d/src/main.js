@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { createSeededRandom } from './random.js';
 import { createCity, HALF } from './city.js';
 import { Car } from './car.js';
 import { Traffic } from './traffic.js';
@@ -57,12 +58,13 @@ const moon = new THREE.DirectionalLight(0xa7c2ff, 1.7);
 moon.position.set(-140, 240, 110);
 scene.add(moon);
 
-// Stars above the fog.
+// Stars above the fog: stable across reloads and independent of traffic simulation.
+const skyRandom = createSeededRandom(861308);
 const starPositions = [];
 for (let i = 0; i < 700; i += 1) {
   const radius = 900;
-  const theta = Math.random() * Math.PI * 2;
-  const phi = Math.acos(0.15 + Math.random() * 0.85);
+  const theta = skyRandom() * Math.PI * 2;
+  const phi = Math.acos(0.15 + skyRandom() * 0.85);
   starPositions.push(
     Math.sin(phi) * Math.cos(theta) * radius,
     Math.cos(phi) * radius,
