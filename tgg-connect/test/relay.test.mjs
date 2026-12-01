@@ -41,7 +41,7 @@ test('TGG CONNECT relay uploads, resumes, verifies and downloads a multi-chunk a
     const destination=path.join(temp,'received.bundle');
     const bytes=Buffer.alloc(4*1024*1024+333,0x5a);
     await fs.writeFile(source,bytes);
-    const transfer=await uploadFile({baseUrl,token,filePath:source,source:'test-sender',destination:'test-receiver'});
+    const partial=await uploadFile({baseUrl,token,filePath:source,source:'test-sender',destination:'test-receiver',onProgress:()=>{}});\n    const transfer=await uploadFile({baseUrl,token,filePath:source,transferId:partial.id,source:'test-sender',destination:'test-receiver'});
     assert.equal(transfer.status,'complete');
     assert.equal(transfer.size,bytes.length);
     const status=await getTransfer({baseUrl,token,id:transfer.id});
