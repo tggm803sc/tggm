@@ -26,7 +26,7 @@ Defaults:
 - chunk size: 4 MiB
 - maximum chunk request: 8 MiB
 
-Set `TGG_CONNECT_HOST=127.0.0.1` explicitly for local use. Do not expose the relay publicly until it is placed behind the TGG identity gateway, TLS termination, rate limits and per-project authorization. A shared bearer token is a bootstrap trust boundary, not multi-user authorization.
+Set `TGG_CONNECT_HOST=127.0.0.1` explicitly for local use. The launcher-generated token is the local master credential. Create separate scoped adapter credentials for FreeBuff, Kilo and other workers; the relay stores only token hashes and checks project scope on every task and artifact operation. Do not expose the relay publicly until TGG Edge TLS, rate limits and the public identity gateway are enabled.
 
 ## Transfer flow
 
@@ -38,6 +38,18 @@ Set `TGG_CONNECT_HOST=127.0.0.1` explicitly for local use. Do not expose the rel
 
 Transfer metadata and chunks survive process restarts. A failed or interrupted upload can continue using the same transfer ID. The relay does not execute uploaded files. Reuse the same transfer ID in the client `uploadFile({transferId})` option to continue an interrupted upload; the client checks size and SHA-256 before resuming.
 
+## Scoped adapter credentials
+
+The master token can create and revoke adapter credentials:
+
+- `POST /v1/credentials` — create a token for a registered adapter, with explicit scopes and project IDs. The bearer token is returned once.
+- `GET /v1/credentials` — list metadata only; token hashes and bearer values are never returned.
+- `DELETE /v1/credentials/:id` — revoke a token immediately.
+
+Supported scopes: `registry:read`, `tasks:read`, `tasks:write`, `tasks:approve`, `artifacts:read`, and `artifacts:write`. Credentials expire after 30 days by default and may be configured up to one year. An adapter credential cannot read another adapter's tasks or access projects outside its allowlist.
+
+Built-in adapter identities include TGG Relay, TGG Source, TGG Projects, FreeBuff, Kilo, GitHub and Google AI Studio. FreeBuff/Kilo/GitHub/AI Studio currently report `external`; identity registration does not claim their workspaces or accounts are already connected.
+
 ## Adapter registry and task routing
 
 - `GET /v1/adapters` — list built-in and registered adapters.
@@ -47,7 +59,7 @@ Transfer metadata and chunks survive process restarts. A failed or interrupted u
 - `POST /v1/tasks/:id/status` — enforce task-state transitions and store outputs/evidence.
 - `GET /v1/tasks` and `GET /v1/tasks/:id` — inspect the durable task ledger.
 
-The initial task API is a durable queue and audit ledger; it does not execute arbitrary remote commands. Adapter workers are the next integration milestone.
+The task API is a durable queue and audit ledger; it does not execute arbitrary remote commands. Adapter workers and live platform connectors are the next integration milestone.
 
 ## Node client
 
