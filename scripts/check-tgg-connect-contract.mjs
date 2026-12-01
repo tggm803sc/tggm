@@ -26,7 +26,7 @@ assert.match(credentials,/token_hash/);
 assert.match(credentials,/hasScope/);
 assert.match(cli,/TGG_CONNECT_URL/);
 assert.match(cli,/credential-create/);
-assert.match(compose,/dockerfile: tgg-connect\\/Dockerfile/);
+assert.ok(compose.includes('dockerfile: tgg-connect/Dockerfile'));
 assert.match(compose,/TGG_CONNECT_TOKEN/);
 assert.match(edge,/tgg-connect:10050/);
 console.log('TGG CONNECT contract: PASS (OpenAPI, task schema, project registry, scoped credentials, secure relay defaults)');
