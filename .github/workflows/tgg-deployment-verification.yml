@@ -46,6 +46,21 @@ jobs:
           }
           Write-Host "TGG Deploy PowerShell syntax PASS"
 
+      - name: Validate coordinated Windows platform launcher syntax
+        shell: pwsh
+        run: |
+          $tokens = $null
+          $errors = $null
+          [System.Management.Automation.Language.Parser]::ParseFile(
+            (Resolve-Path "deployment/start-tgg-platform.ps1"),
+            [ref]$tokens,
+            [ref]$errors
+          ) | Out-Null
+          if ($errors.Count -gt 0) {
+            $errors | Format-List | Out-String | Write-Error
+          }
+          Write-Host "TGG Platform PowerShell syntax PASS"
+
       - name: SetupWorkspace succeeds
         shell: cmd
         run: deployment\SetupWorkspace.bat
@@ -94,3 +109,18 @@ jobs:
           Write-Host "SmokeTestNetwork negative-path PASS"
           exit 0
           $global:LASTEXITCODE = 0
+
+  android-termux-shell:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Validate Termux bootstrap and platform launcher
+        run: |
+          bash -n deployment/start-tgg-platform-termux.sh
+          node --check scripts/tgg-platform-start.mjs
+          node --check scripts/tgg-platform-doctor.mjs
+          npm run check:tgg-platform
