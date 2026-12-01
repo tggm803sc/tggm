@@ -22,6 +22,8 @@ model TggPlayer {
   vaultLogs  TggVaultLedger[]
   worldSave  TggWorldSave?
   worldRuns  TggWorldRun[]
+  websiteProjects TggWebsiteProject[]
+  websiteEdits TggWebsiteRevision[]
 }
 
 model TggTelemetryEvent {
@@ -166,4 +168,47 @@ model TggVaultLedger {
 
   @@index([fromAccount, createdAt])
   @@index([toAccount, createdAt])
+}
+
+
+model TggWebsiteProject {
+  id        String   @id @default(cuid())
+  ownerId   String
+  slug      String
+  name      String
+  revision  Int      @default(1)
+  document  Json
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  owner     TggPlayer @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  revisions TggWebsiteRevision[]
+  publishes TggWebsitePublish[]
+  @@unique([ownerId, slug])
+  @@index([ownerId, updatedAt])
+}
+
+model TggWebsiteRevision {
+  id        String   @id @default(cuid())
+  projectId String
+  editorId  String
+  revision  Int
+  document  Json
+  createdAt DateTime @default(now())
+  project TggWebsiteProject @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  editor TggPlayer @relation(fields: [editorId], references: [id], onDelete: Cascade)
+  @@unique([projectId, revision])
+  @@index([projectId, createdAt])
+}
+
+model TggWebsitePublish {
+  id             String   @id @default(cuid())
+  projectId      String
+  revision       Int
+  releaseId      String   @unique
+  artifactSha256 String
+  status         String   @default("PUBLISHED")
+  createdAt      DateTime @default(now())
+  project        TggWebsiteProject @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([projectId, createdAt])
 }

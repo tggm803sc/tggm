@@ -26,7 +26,7 @@ services:
       TGG_DEPLOY_HOST_MAP: ${TGG_DEPLOY_HOST_MAP:-}
     volumes:
       - ./tgg-deploy-data:/var/lib/tgg-deploy
-      - ./tgg-deploy-artifacts:/workspace/artifacts:ro
+      - tgg_deploy_artifacts:/workspace/artifacts:ro
     ports:
       - "127.0.0.1:${TGG_DEPLOY_HOST_PORT:-8788}:8788"
     networks: [tgg_deploy_net]
@@ -60,9 +60,12 @@ services:
         condition: service_healthy
 
 volumes:
+  tgg_deploy_artifacts:
+    name: ${TGG_DEPLOY_ARTIFACTS_VOLUME:-tgg-deploy-artifacts}
   tgg_caddy_data:
   tgg_caddy_config:
 
 networks:
   tgg_deploy_net:
+    name: tgg-deploy-net
     driver: bridge

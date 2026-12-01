@@ -22,17 +22,27 @@ services:
     environment:
       DATABASE_URL: ${DATABASE_URL:?DATABASE_URL is required}
       NODE_ENV: production
+      TGG_DEPLOY_URL: http://tgg-deploy:8788
+      TGG_DEPLOY_TOKEN: ${TGG_DEPLOY_TOKEN:?TGG_DEPLOY_TOKEN is required}
+      TGG_WEBSITE_ARTIFACT_ROOT: /var/lib/tgg-deploy-artifacts
+    volumes:
+      - tgg_deploy_artifacts:/var/lib/tgg-deploy-artifacts
     depends_on:
       postgres:
         condition: service_healthy
     ports:
       - "3000:3000"
-    networks: [tgg_backend, tgg_edge]
+    networks: [tgg_backend, tgg_edge, tgg_deploy_net]
 
 volumes:
   tgg_postgres_data:
+  tgg_deploy_artifacts:
+    name: ${TGG_DEPLOY_ARTIFACTS_VOLUME:-tgg-deploy-artifacts}
 
 networks:
   tgg_backend:
     internal: true
   tgg_edge:
+  tgg_deploy_net:
+    name: tgg-deploy-net
+    external: true
