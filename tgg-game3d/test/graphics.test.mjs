@@ -133,6 +133,17 @@ test('a well-formed GLB parses and is measured', () => {
   assert.match(check.summary, /30 tris/);
 });
 
+
+test('GLB budgets count repeated mesh instances in the scene', () => {
+  const repeated = {
+    ...minimalJson,
+    nodes: [{ mesh: 0 }, { mesh: 0 }, { mesh: 0 }],
+  };
+  const stats = measureGLB(repeated);
+  assert.equal(stats.triangles, 90);
+  assert.equal(stats.drawCallsEstimate, 3);
+});
+
 test('a GLB that is not a GLB is refused, not half-read', () => {
   const bad = validateGLB(Buffer.alloc(64));
   assert.equal(bad.ok, false);
