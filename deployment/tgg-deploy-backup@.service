@@ -1,0 +1,13 @@
+[Unit]
+Description=TGG Native Deploy verified backup
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=%i
+WorkingDirectory=%h/tggm
+ExecStart=%h/tggm/deployment/backup-tgg-deploy.sh
+Nice=10
+IOSchedulingClass=best-effort
+IOSchedulingPriority=7
