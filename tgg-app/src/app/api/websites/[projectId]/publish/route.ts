@@ -103,7 +103,7 @@ export async function POST(request: NextRequest, context: Context) {
           deployProject,
         }, { status: 201, headers });
       }
-      return NextResponse.json({ ok: true, release: result.release, deployProject }, { status: 201, headers });
+      return NextResponse.json({ ok: true, release: result.release, deployProject, publicPath: "/sites/" + deployProject + "/" }, { status: 201, headers });
     } finally {
       await rm(staging, { recursive: true, force: true });
     }
