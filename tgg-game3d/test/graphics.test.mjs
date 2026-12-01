@@ -308,6 +308,35 @@ test('authored GLBs load into the existing scene and can be unloaded safely', as
   assert.equal(studio.unloadAsset('character.player-avatar'), false);
 });
 
+
+test('concurrent requests for one authored GLB share a single load', async () => {
+  let calls = 0;
+  const added = [];
+  let finish;
+  const scene = { add: (object) => added.push(object) };
+  const loadedScene = {};
+  const studio = createGraphicsStudio({
+    scene,
+    assetLoader: async () => {
+      calls += 1;
+      await new Promise((resolve) => { finish = resolve; });
+      return { scene: loadedScene };
+    },
+  });
+
+  const first = studio.loadAsset('character.player-avatar');
+  const second = studio.loadAsset('character.player-avatar');
+  assert.deepEqual(studio.report().pendingAuthoredAssets, ['character.player-avatar']);
+  await Promise.resolve();
+  assert.equal(calls, 1);
+  finish();
+  const [a, b] = await Promise.all([first, second]);
+  assert.equal(a, b);
+  assert.deepEqual(added, [loadedScene]);
+  assert.deepEqual(studio.report().loadedAuthoredAssets, ['character.player-avatar']);
+  assert.deepEqual(studio.report().pendingAuthoredAssets, []);
+});
+
 test('authored asset loading refuses unknown ids and unsafe URLs before loading', async () => {
   let calls = 0;
   const studio = createGraphicsStudio({
