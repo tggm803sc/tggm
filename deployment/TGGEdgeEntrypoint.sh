@@ -22,9 +22,9 @@ email="${TGG_ACME_EMAIL:-}"
 if [ -n "$email" ]; then
   case "$email" in *[!A-Za-z0-9@._+-]*) echo "Invalid TGG_ACME_EMAIL characters" >&2; exit 1 ;; esac
   {
-    printf "{\\n"
-    printf "  email %s\\n" "$email"
-    printf "}\\n\\n"
+    printf '{\n'
+    printf '  email %s\n' "$email"
+    printf '}\n\n'
   } >> "$config"
 fi
 
@@ -44,16 +44,16 @@ for candidate in "$@"; do
   upstream="tgg-deploy:8788"
   if [ -n "$connect_host" ] && [ "$host" = "$connect_host" ]; then upstream="tgg-connect:10050"; fi
   {
-    printf "%s {\\n" "$host"
-    printf "  encode zstd gzip\\n"
-    printf "  header {\\n"
-    printf "    Strict-Transport-Security \\"max-age=31536000; includeSubDomains\\"\\n"
-    printf "    X-Content-Type-Options \\"nosniff\\"\\n"
-    printf "    Referrer-Policy \\"strict-origin-when-cross-origin\\"\\n"
-    printf "    -Server\\n"
-    printf "  }\\n"
-    printf "  reverse_proxy %s\\n" "$upstream"
-    printf "}\\n\\n"
+    printf '%s {\n' "$host"
+    printf '  encode zstd gzip\n'
+    printf '  header {\n'
+    printf '    Strict-Transport-Security "max-age=31536000; includeSubDomains"\n'
+    printf '    X-Content-Type-Options "nosniff"\n'
+    printf '    Referrer-Policy "strict-origin-when-cross-origin"\n'
+    printf '    -Server\n'
+    printf '  }\n'
+    printf '  reverse_proxy %s\n' "$upstream"
+    printf '}\n\n'
   } >> "$config"
   count=$((count + 1))
 done
