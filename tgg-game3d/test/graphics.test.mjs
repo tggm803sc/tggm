@@ -270,6 +270,46 @@ test('embedded PNG images within the texture limits remain valid', () => {
   assert.equal(check.stats.knownImages, 1);
 });
 
+
+test('embedded JPEG dimensions are inspected from a frame header', () => {
+  const jpeg = Buffer.alloc(21);
+  jpeg[0] = 0xff; jpeg[1] = 0xd8;
+  jpeg[2] = 0xff; jpeg[3] = 0xc0;
+  jpeg[4] = 0x00; jpeg[5] = 0x11;
+  jpeg[6] = 0x08;
+  jpeg[7] = 0x08; jpeg[8] = 0x00; // height 2048
+  jpeg[9] = 0x10; jpeg[10] = 0x00; // width 4096
+  const json = {
+    asset: { version: '2.0' },
+    buffers: [{ byteLength: jpeg.length }],
+    bufferViews: [{ buffer: 0, byteOffset: 0, byteLength: jpeg.length }],
+    images: [{ bufferView: 0, mimeType: 'image/jpeg' }],
+    meshes: [],
+  };
+  const check = validateGLB(makeGLB(json, { bin: jpeg }));
+  assert.equal(check.ok, true, check.errors.join('; '));
+  assert.deepEqual(check.stats.imageDimensions[0], { width: 4096, height: 2048, format: 'jpeg' });
+});
+
+test('embedded WebP VP8X dimensions are inspected', () => {
+  const webp = Buffer.alloc(30);
+  webp.write('RIFF', 0, 'ascii');
+  webp.write('WEBP', 8, 'ascii');
+  webp.write('VP8X', 12, 'ascii');
+  webp[24] = 0xff; webp[25] = 0x0f; webp[26] = 0x00; // width 4096
+  webp[27] = 0xff; webp[28] = 0x07; webp[29] = 0x00; // height 2048
+  const json = {
+    asset: { version: '2.0' },
+    buffers: [{ byteLength: webp.length }],
+    bufferViews: [{ buffer: 0, byteOffset: 0, byteLength: webp.length }],
+    images: [{ bufferView: 0, mimeType: 'image/webp' }],
+    meshes: [],
+  };
+  const check = validateGLB(makeGLB(json, { bin: webp }));
+  assert.equal(check.ok, true, check.errors.join('; '));
+  assert.deepEqual(check.stats.imageDimensions[0], { width: 4096, height: 2048, format: 'webp' });
+});
+
 // --- assets ----------------------------------------------------------------
 
 test('the shipped manifest is valid and separates built from declared', () => {
