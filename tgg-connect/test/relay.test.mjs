@@ -136,6 +136,11 @@ test('TGG CONNECT relay resumes, verifies and downloads a multi-chunk artifact a
       method:'POST',headers:{authorization:'Bearer '+token,'content-type':'application/json'},body:JSON.stringify({adapter_id:'tgg-relay'})
     });
     assert.equal(duplicateClaim.status,409);
+    const staleClaim=await fetch(baseUrl+'/v1/tasks/'+taskId+'/status',{
+      method:'POST',headers:{authorization:'Bearer '+token,'content-type':'application/json'},
+      body:JSON.stringify({status:'succeeded',claim_id:'00000000-0000-4000-8000-000000000000',evidence:[{sha256:transfer.sha256}]})
+    });
+    assert.equal(staleClaim.status,409);
     const noEvidence=await fetch(baseUrl+'/v1/tasks/'+taskId+'/status',{
       method:'POST',headers:{authorization:'Bearer '+token,'content-type':'application/json'},body:JSON.stringify({status:'succeeded',claim_id:claimedTask.claim_id})
     });
