@@ -53,6 +53,6 @@
     "tgg:platform:start": "node scripts/tgg-platform-start.mjs",
     "tgg:platform:stop": "node scripts/tgg-platform-start.mjs --stop",
     "tgg:connect:relay": "node tgg-connect/server.mjs",
-    "check:tgg-connect": "node --check tgg-connect/server.mjs && node --check tgg-connect/client.mjs && node --check tgg-connect/core-store.mjs && node --check tgg-connect/git-bridge.mjs && node scripts/check-tgg-connect-contract.mjs && node --test tgg-connect/test/relay.test.mjs tgg-connect/test/git-bridge.test.mjs"
+    "check:tgg-connect": "node --check tgg-connect/server.mjs && node --check tgg-connect/client.mjs && node --check tgg-connect/core-store.mjs && node --check tgg-connect/credential-store.mjs && node --check tgg-connect/git-bridge.mjs && node scripts/check-tgg-connect-contract.mjs && node --test tgg-connect/test/relay.test.mjs tgg-connect/test/git-bridge.test.mjs"
   }
 }
