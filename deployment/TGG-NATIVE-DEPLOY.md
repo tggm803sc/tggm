@@ -1,6 +1,6 @@
 # TGG Native Deploy — self-hosted deployment platform
 
-TGG Deploy publishes TGG applications from a TGG-owned host. It uses immutable SHA-256-verified releases, persistent local storage, an atomic active-release pointer, health/status APIs and verified rollback. The same stack now includes TGG CONNECT as a separately authenticated adapter/task/artifact service. It does not require Oracle or GitHub Actions to serve built releases.
+TGG Deploy publishes TGG applications from a TGG-owned host. It uses immutable SHA-256-verified releases, persistent local storage, an atomic active-release pointer, health/status APIs and verified rollback. The same stack includes private TGG Projects and TGG Source services plus TGG CONNECT as the authenticated adapter/task/artifact service. It does not require Oracle or GitHub Actions to serve built releases.
 
 ## One-command host setup
 
@@ -14,7 +14,7 @@ The bootstrap scripts prepare persistent storage, generate a strong token locall
 
 ## Private/local mode
 
-Leave `TGG_DEPLOY_DOMAIN`, `TGG_DEPLOY_DOMAINS` and `TGG_DEPLOY_PUBLIC_URL` empty. TGG Deploy is available on `127.0.0.1:8788` and TGG CONNECT on `127.0.0.1:10050`; neither is exposed publicly.
+Leave `TGG_DEPLOY_DOMAIN`, `TGG_DEPLOY_DOMAINS` and `TGG_DEPLOY_PUBLIC_URL` empty. TGG Deploy is available on `127.0.0.1:8788`, TGG Projects on `127.0.0.1:10020`, TGG Source on `127.0.0.1:10030`, and TGG CONNECT on `127.0.0.1:10050`; only Deploy and the optional CONNECT hostname are routed through TGG Edge. Source and Projects remain private.
 
 ## Public HTTPS mode with TGG Edge
 
@@ -42,7 +42,7 @@ docker compose --env-file deployment/tgg-deploy.env -f deployment/TGGDeployCompo
 docker compose --env-file deployment/tgg-deploy.env -f deployment/TGGDeployCompose.yml logs -f
 ```
 
-Persistent release data is in `deployment/tgg-deploy-data`; CONNECT credentials, task records, transfers and artifacts are in `deployment/tgg-connect-data`. The host env file and data directories are ignored by Git. The bootstrap generates a CONNECT master token into the protected env file; use it only on the trusted host to issue per-adapter credentials with `node tgg-connect/cli.mjs credential-create`. Give FreeBuff and Kilo separate scoped tokens, never the master token. Create a verified snapshot before host replacement with `bash deployment/backup-tgg-deploy.sh`. This quiesces CONNECT while copying its persistent data and writes `TGG_CONNECT_BACKUP.json` inside the backup. Verify CONNECT data with `node tgg-connect/backup.mjs verify /path/to/tgg-deploy-backup`; restore it to a new, non-existing directory with `node tgg-connect/backup.mjs restore /path/to/tgg-deploy-backup /path/to/new-connect-data`. Restore never overwrites an existing data directory. TGG Deploy's release data can be restored separately with `npm run tgg:deploy:restore -- --source /path/to/tgg-deploy-backup --destination /path/to/restored-data`.
+Persistent release data is in `deployment/tgg-deploy-data`; TGG Projects state is in `deployment/tgg-projects-data`, TGG Source Git repositories and exports are in `deployment/tgg-source-data`, and CONNECT credentials, task records, transfers and artifacts are in `deployment/tgg-connect-data`. The host env file and data directories are ignored by Git. The bootstrap generates a CONNECT master token into the protected env file; use it only on the trusted host to issue per-adapter credentials with `node tgg-connect/cli.mjs credential-create`. Give FreeBuff and Kilo separate scoped tokens, never the master token. Create a verified snapshot before host replacement with `bash deployment/backup-tgg-deploy.sh`. This quiesces CONNECT, Source and Projects while copying their persistent data and writes separate service SHA-256 manifests inside the backup. Verify CONNECT data with `node tgg-connect/backup.mjs verify /path/to/tgg-deploy-backup tgg-connect TGG_CONNECT_BACKUP.json`; restore each service to a new, non-existing directory with `node tgg-connect/backup.mjs restore /path/to/tgg-deploy-backup /path/to/new-connect-data tgg-connect TGG_CONNECT_BACKUP.json` (use `tgg-source`/`TGG_SOURCE_BACKUP.json` or `tgg-projects`/`TGG_PROJECTS_BACKUP.json` for the other services). Restore never overwrites an existing data directory. TGG Deploy's release data can be restored separately with `npm run tgg:deploy:restore -- --source /path/to/tgg-deploy-backup --destination /path/to/restored-data`.
 
 ## Current boundary
 
