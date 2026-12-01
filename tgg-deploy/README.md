@@ -33,3 +33,15 @@ The corresponding hostnames must be included in the Caddy `TGG_DEPLOY_DOMAINS` l
 ## Multi-project hosting
 
 Each project has an independent release store and rollback pointer. The default project is `tgg-os`; `GET /v1/projects` lists project states. Use `GET /v1/status?project=tgg-world` and `GET /v1/releases?project=tgg-world` for project-specific state. The HTTP Host header selects the static site using `TGG_DEPLOY_HOST_MAP` (JSON hostname-to-project mapping). Legacy single-project release data remains readable and rollback-capable.
+
+## Verified backup and restore
+
+Create a portable filesystem snapshot of every project release, active pointer and audit journal:
+
+```bash
+npm run tgg:deploy:backup -- --output ./tgg-deploy-backup
+npm run tgg:deploy:backup:verify -- --source ./tgg-deploy-backup
+npm run tgg:deploy:restore -- --source ./tgg-deploy-backup --destination ./tgg-deploy-restored
+```
+
+Restore always targets a new path and refuses to overwrite existing live data. The backup manifest records each file's size and SHA-256 digest; verification checks every file before restore and verifies the copied destination again. Point `TGG_DEPLOY_DATA` at the restored directory only after you have reviewed the restore result. Store backups outside the live data directory and copy them off-host for disaster recovery.
