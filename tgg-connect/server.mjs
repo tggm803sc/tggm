@@ -15,6 +15,10 @@ const CHUNK_SIZE=4*1024*1024;
 const MAX_CHUNK=8*1024*1024;
 const MAX_FILE=4*1024*1024*1024;
 const ID=/^[0-9a-f-]{36}$/i;
+const PROJECT_ID=/^[a-z][a-z0-9._-]{1,79}$/;
+const RATE_LIMIT=1200;
+const RATE_WINDOW_MS=60_000;
+const rateLimits=new Map();
 const TRANSFERS=path.join(DATA,'transfers');
 const OBJECTS=path.join(DATA,'objects');
 const transferLocks=new Map();
@@ -73,6 +77,16 @@ async function principalFor(req){
 function requireScope(principal,scope,projectId=null){
   if(!hasScope(principal,scope,projectId))throw new Error('scope_forbidden');
 }
+function withinRateLimit(req){
+  const now=Date.now();
+  const bearer=String(req.headers.authorization||'').replace(/^Bearer /,'');
+  const key=crypto.createHash('sha256').update(bearer+'|'+String(req.socket.remoteAddress||'unknown')).digest('hex');
+  let state=rateLimits.get(key);
+  if(!state||now-state.started>=RATE_WINDOW_MS){state={started:now,count:0};rateLimits.set(key,state);}
+  state.count++;
+  if(rateLimits.size>10000){for(const [entry,value] of rateLimits)if(now-value.started>=RATE_WINDOW_MS)rateLimits.delete(entry);}
+  return state.count<=RATE_LIMIT;
+}
 function requireMaster(principal){
   if(principal?.kind!=='master')throw new Error('master_credential_required');
 }
@@ -93,6 +107,7 @@ async function readChunk(req,expected){
 async function route(req,res){
   const url=new URL(req.url,'http://127.0.0.1');
   if(req.method==='GET'&&url.pathname==='/health')return json(res,200,{ok:true,service:'tgg-connect',owner:'TGG',auth_required:true,host:HOST,port:PORT});
+  if(!withinRateLimit(req))return json(res,429,{ok:false,error:'rate_limit_exceeded'},{'retry-after':'60'});
   if(req.method==='GET'&&url.pathname==='/openapi.json')return json(res,200,JSON.parse(await fs.readFile(new URL('./openapi.json',import.meta.url),'utf8')));
   if(req.method==='GET'&&url.pathname==='/.well-known/tgg-connect.json')return json(res,200,{
     ok:true,owner:'TGG',service:'tgg-connect',version:'1.0.0',
@@ -162,6 +177,7 @@ async function route(req,res){
   if(req.method==='POST'&&url.pathname==='/v1/transfers'){
     const input=await readJson(req);
     const projectId=String(input.project_id||'tgg-shared');
+    if(!PROJECT_ID.test(projectId))throw new Error('invalid_project_id');
     requireScope(principal,'artifacts:write',projectId);
     const size=Number(input.size),sha256=String(input.sha256||'').toLowerCase();
     if(!Number.isSafeInteger(size)||size<1||size>MAX_FILE)throw new Error('invalid_artifact_size');
