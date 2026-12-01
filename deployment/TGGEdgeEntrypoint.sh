@@ -21,9 +21,11 @@ if [ -n "$email" ]; then
 fi
 
 old_ifs="$IFS"
+set -f
 IFS=','
 set -- $raw
 IFS="$old_ifs"
+set +f
 count=0
 for candidate in "$@"; do
   host="$(printf '%s' "$candidate" | tr -d '[:space:]' | tr '[:upper:]' '[:lower:]')"
