@@ -4,7 +4,7 @@ TGG Deploy publishes TGG applications from a TGG-owned host. It uses immutable S
 
 ## One-command host setup
 
-Place the TGG repository and TGG OS checkout in sibling folders, then run:
+The bootstrap script checks for Git and automatically clones the public TGG OS repository into a sibling folder when it is missing. If you already have a TGG OS checkout there, it leaves it untouched. Then run:
 
 Linux/macOS: `bash deployment/start-tgg-deploy.sh`
 

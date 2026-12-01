@@ -6,11 +6,24 @@ ENV_FILE="$ROOT/deployment/tgg-deploy.env"
 COMPOSE_FILE="$ROOT/deployment/TGGDeployCompose.yml"
 DATA_DIR="$ROOT/deployment/tgg-deploy-data"
 ARTIFACT_DIR="$ROOT/deployment/tgg-deploy-artifacts"
-for command in node npm docker curl python3; do command -v "$command" >/dev/null 2>&1 || { echo "Missing required command: $command" >&2; exit 1; }; done
+
+for command in node npm docker curl python3 git; do
+  command -v "$command" >/dev/null 2>&1 || { echo "Missing required command: $command" >&2; exit 1; }
+done
 docker compose version >/dev/null 2>&1 || { echo "Docker Compose v2 is required" >&2; exit 1; }
-[[ -d "$WORKSPACE_ROOT/tgg-os" ]] || { echo "TGG OS worktree not found at $WORKSPACE_ROOT/tgg-os" >&2; exit 1; }
+
+TGG_OS="$WORKSPACE_ROOT/tgg-os"
+if [[ ! -d "$TGG_OS" ]]; then
+  echo "TGG OS checkout not found; cloning the official TGG OS repository..."
+  git clone --depth 1 --branch main https://github.com/tggm803sc/tgg-os.git "$TGG_OS"
+fi
+[[ -f "$TGG_OS/package.json" ]] || { echo "TGG OS checkout is incomplete at $TGG_OS" >&2; exit 1; }
+
 mkdir -p "$DATA_DIR" "$ARTIFACT_DIR"
-if [[ ! -f "$ENV_FILE" ]]; then cp "$ROOT/deployment/tgg-deploy.env.example" "$ENV_FILE"; chmod 600 "$ENV_FILE"; fi
+if [[ ! -f "$ENV_FILE" ]]; then
+  cp "$ROOT/deployment/tgg-deploy.env.example" "$ENV_FILE"
+  chmod 600 "$ENV_FILE"
+fi
 python3 - "$ENV_FILE" "$(id -u)" "$(id -g)" <<'PY'
 import pathlib, secrets, sys
 p=pathlib.Path(sys.argv[1]); uid,gid=sys.argv[2:4]; lines=p.read_text().splitlines(); values={}
@@ -31,7 +44,8 @@ for k,v in values.items():
 p.write_text('\n'.join(out)+'\n'); p.chmod(0o600)
 print('TGG Deploy host environment prepared; token stored locally.')
 PY
-read_env() { python3 - "$ENV_FILE" "$1" <<'PY'
+read_env() {
+  python3 - "$ENV_FILE" "$1" <<'PY'
 import sys
 key=sys.argv[2]
 for line in open(sys.argv[1],encoding='utf-8'):
