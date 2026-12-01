@@ -46,7 +46,7 @@ In the Kilo workspace:
 export TGG_CONNECT_URL="https://connect.your-tgg-domain.example"
 export TGG_CONNECT_TOKEN="<KILO-SCOPED-TOKEN>"
 node tgg-connect/cli.mjs download <transfer-id> /artifacts/tgg-HEAD.bundle
-sha256sum /artifacts/tgg-HEAD.bundle
+echo "c84909fa59f4c6d8e8a853bc242514f7b33434b081cb3c4dfe0536d257c1031c  /artifacts/tgg-HEAD.bundle" | sha256sum -c -
 ```
 
 The client verifies the download against the relay's SHA-256 response header before publishing the local file.
@@ -74,7 +74,7 @@ node tgg-connect/cli.mjs task-create git.bundle.verify kilo --project tgg-world 
 For an import, create the task with the exact repository, source branch and a new destination branch:
 
 ```bash
-node tgg-connect/cli.mjs task-create git.bundle.import kilo --project tgg-world --transfer <transfer-id> --repo <path-to-tggm-living-city> --source-branch feat/tgg-world-freight-run --target-branch <new-branch-from-INTEGRATION-PLAN>
+node tgg-connect/cli.mjs task-create git.bundle.import kilo --project tgg-world --transfer <transfer-id> --repo "<path-to-tggm-living-city>" --source-branch feat/tgg-world-freight-run --target-branch "<new-branch-from-INTEGRATION-PLAN>"
 ```
 
 The import task is blocked until an operator approves it. Review the repository and branch destination, then approve from the trusted TGG host with the master credential:
