@@ -11,6 +11,7 @@ on:
       - "scripts/tgg-platform-*.mjs"
       - "deployment/start-tgg-platform-*"
       - "tgg-game3d/**"
+      - "tgg-living-city/**"
       - "package.json"
       - ".github/workflows/tgg-deploy-check.yml"
   push:
@@ -79,6 +80,13 @@ jobs:
         run: |
           npm run tgg:deploy:build -- tgg-world
           test -s "$TGG_DEPLOY_DATA/projects/tgg-world/current.json"
+      - name: Build, test and publish TGG Living City candidate
+        env:
+          TGG_WORKSPACE_ROOT: ${{ github.workspace }}
+          TGG_DEPLOY_DATA: ${{ runner.temp }}/tgg-deploy-data
+        run: |
+          npm run tgg:deploy:build -- tgg-living-city
+          test -s "$TGG_DEPLOY_DATA/projects/tgg-living-city/current.json"
 
   platform-live-smoke:
     runs-on: ubuntu-latest
