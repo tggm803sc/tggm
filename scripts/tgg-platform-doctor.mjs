@@ -22,7 +22,7 @@ catch (error) { check('TGG Deploy project allowlist JSON', false, String(error))
 
 for (const file of [
   'tgg-source/server.mjs','tgg-source/repo-store.mjs','tgg-source/openapi.json',
-  'tgg-connect/server.mjs','tgg-connect/core-store.mjs','tgg-connect/credential-store.mjs','tgg-connect/client.mjs','tgg-connect/cli.mjs','tgg-connect/git-bridge.mjs','tgg-connect/openapi.json','tgg-connect/ADAPTER-QUICKSTART.md',
+  'tgg-connect/Dockerfile','tgg-connect/server.mjs','tgg-connect/core-store.mjs','tgg-connect/credential-store.mjs','tgg-connect/client.mjs','tgg-connect/cli.mjs','tgg-connect/git-bridge.mjs','tgg-connect/openapi.json','tgg-connect/ADAPTER-QUICKSTART.md',
   'tgg-projects/server.mjs','tgg-projects/state-store.mjs','tgg-projects/openapi.json',
   'tgg-ci/README.md','.github/workflows/tgg-deploy-check.yml',
   'deployment/start-tgg-deploy.sh','deployment/start-tgg-deploy.ps1',
