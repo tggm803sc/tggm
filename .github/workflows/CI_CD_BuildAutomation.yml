@@ -26,6 +26,37 @@ jobs:
       - name: TypeScript check
         working-directory: tgg-app
         run: npm run check
+      - name: Validate Prisma schema
+        working-directory: tgg-app
+        env:
+          DATABASE_URL: postgresql://tgg:ci-only@localhost:5432/tgg
+        run: npx prisma validate
+      - name: Run app unit tests
+        working-directory: tgg-app
+        run: npm test
+      - name: Build TGG App
+        working-directory: tgg-app
+        env:
+          DATABASE_URL: postgresql://tgg:ci-only@localhost:5432/tgg
+        run: npm run build
+
+  living-city-check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install Living City dependencies
+        working-directory: tgg-living-city
+        run: npm ci --include=dev
+      - name: Test Living City source and build contract
+        working-directory: tgg-living-city
+        run: npm test
+      - name: Build Living City production artifact
+        working-directory: tgg-living-city
+        run: npm run build
 
   container-config:
     runs-on: ubuntu-latest
