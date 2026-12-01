@@ -283,7 +283,7 @@ export function makeMetalTrimMaterial({ color = 0x14181d } = {}) {
 // Applies the anisotropy the quality profile allows to every texture created here.
 export function setAnisotropy(limit) {
   for (const texture of registry) {
-    texture.anisotropy = Math.min(texture.anisotropy || 1, limit);
+    texture.anisotropy = Math.max(1, Number(limit) || 1);
     texture.needsUpdate = true;
   }
 }
