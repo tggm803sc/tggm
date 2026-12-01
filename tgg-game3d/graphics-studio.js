@@ -39,8 +39,8 @@ function refresh() {
     metrics.textContent = [
       `FPS: ${f.fps} · p95 frame: ${f.p95} ms`,
       `Draw calls: ${report.sample.drawCalls} · triangles: ${report.sample.triangles.toLocaleString()}`,
-      `Pixel ratio: ${report.sample.pixelRatio} · textures: ${report.sample.textures}`,
-      `Budget: ${report.budget.ok ? 'within profile' : 'over budget'}`,
+      `Pixel ratio: ${report.sample.pixelRatio} · textures: ${report.sample.textures}/${report.profile.maxTextures}`,
+      `Budget: ${report.budget.ok ? 'within profile' : `over: ${report.budget.over.map((item) => item.metric).join(', ')}`}`, 
     ].join('\n');
     reportPanel.textContent = JSON.stringify({
       profile: report.profile,
