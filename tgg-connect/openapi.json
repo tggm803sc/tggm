@@ -6,151 +6,458 @@
     "description": "TGG-owned adapter registry, approval-gated task ledger and verified artifact relay."
   },
   "servers": [
-    { "url": "http://127.0.0.1:10050", "description": "Local loopback relay; never expose directly to the public internet." }
+    {
+      "url": "http://127.0.0.1:10050",
+      "description": "Local loopback relay; do not expose directly to the public internet."
+    }
   ],
-  "security": [{ "BearerAuth": [] }],
+  "security": [
+    {
+      "BearerAuth": []
+    }
+  ],
   "paths": {
     "/health": {
       "get": {
         "security": [],
         "summary": "Relay health",
-        "responses": { "200": { "description": "Healthy" } }
+        "responses": {
+          "200": {
+            "description": "Healthy"
+          }
+        }
       }
     },
     "/.well-known/tgg-connect.json": {
       "get": {
         "security": [],
         "summary": "TGG CONNECT service manifest",
-        "responses": { "200": { "description": "Service capabilities" } }
+        "responses": {
+          "200": {
+            "description": "Service capabilities"
+          }
+        }
       }
     },
     "/openapi.json": {
       "get": {
         "security": [],
         "summary": "OpenAPI document",
-        "responses": { "200": { "description": "OpenAPI 3.1 document" } }
+        "responses": {
+          "200": {
+            "description": "OpenAPI 3.1 document"
+          }
+        }
       }
     },
     "/v1/adapters": {
       "get": {
         "summary": "List registered adapters",
-        "responses": { "200": { "description": "Adapter registry" } }
+        "responses": {
+          "200": {
+            "description": "Adapter registry"
+          }
+        }
       },
       "post": {
         "summary": "Register an adapter manifest",
-        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AdapterManifest" } } } },
-        "responses": { "201": { "description": "Adapter registered" }, "400": { "description": "Invalid manifest" } }
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdapterManifest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Adapter registered"
+          },
+          "400": {
+            "description": "Invalid manifest"
+          }
+        }
       }
     },
     "/v1/tasks": {
       "get": {
         "summary": "List recent tasks",
-        "parameters": [{ "name": "limit", "in": "query", "schema": { "type": "integer", "minimum": 1, "maximum": 100 } }],
-        "responses": { "200": { "description": "Task ledger" } }
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Task ledger"
+          }
+        }
       },
       "post": {
         "summary": "Create an idempotent task",
-        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/TaskEnvelope" } } } },
-        "responses": { "201": { "description": "Task created or existing idempotent task returned" }, "403": { "description": "Approval policy violation" } }
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TaskEnvelope"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Task created or existing idempotent task returned"
+          },
+          "403": {
+            "description": "Approval policy violation"
+          }
+        }
       }
     },
     "/v1/tasks/{taskId}": {
       "get": {
         "summary": "Read task status and evidence",
-        "parameters": [{ "$ref": "#/components/parameters/TaskId" }],
-        "responses": { "200": { "description": "Task detail" }, "404": { "description": "Task not found" } }
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/TaskId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Task detail"
+          },
+          "404": {
+            "description": "Task not found"
+          }
+        }
       }
     },
     "/v1/tasks/{taskId}/approve": {
       "post": {
         "summary": "Approve a blocked task",
-        "parameters": [{ "$ref": "#/components/parameters/TaskId" }],
-        "requestBody": { "content": { "application/json": { "schema": { "type": "object", "properties": { "actor": { "type": "string" } } } } },
-        "responses": { "200": { "description": "Task queued" }, "409": { "description": "Task is not awaiting approval" } }
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/TaskId"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "actor": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Task queued"
+          },
+          "409": {
+            "description": "Task is not awaiting approval"
+          }
+        }
       }
     },
     "/v1/tasks/{taskId}/status": {
       "post": {
         "summary": "Advance task state and attach evidence",
-        "parameters": [{ "$ref": "#/components/parameters/TaskId" }],
-        "requestBody": { "required": true, "content": { "application/json": { "schema": { "type": "object", "required": ["status"], "properties": { "status": { "enum": ["queued", "running", "succeeded", "failed", "blocked", "cancelled"] }, "outputs": { "type": "object" }, "evidence": { "type": "array", "items": { "type": "object" } }, "error": { "type": ["string", "null"] } } } } },
-        "responses": { "200": { "description": "Task updated" }, "409": { "description": "Invalid state transition or missing success evidence" } }
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/TaskId"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "status"
+                ],
+                "properties": {
+                  "status": {
+                    "enum": [
+                      "queued",
+                      "running",
+                      "succeeded",
+                      "failed",
+                      "blocked",
+                      "cancelled"
+                    ]
+                  },
+                  "outputs": {
+                    "type": "object"
+                  },
+                  "evidence": {
+                    "type": "array",
+                    "items": {
+                      "type": "object"
+                    }
+                  },
+                  "error": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Task updated"
+          },
+          "409": {
+            "description": "Invalid state transition or missing success evidence"
+          }
+        }
       }
     },
     "/v1/transfers": {
       "post": {
         "summary": "Create a chunked artifact transfer",
-        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/TransferInit" } } },
-        "responses": { "201": { "description": "Transfer created" }, "400": { "description": "Invalid size or SHA-256" } }
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TransferInit"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Transfer created"
+          },
+          "400": {
+            "description": "Invalid size or SHA-256"
+          }
+        }
       }
     },
     "/v1/transfers/{transferId}": {
       "get": {
         "summary": "Read transfer status",
-        "parameters": [{ "$ref": "#/components/parameters/TransferId" }],
-        "responses": { "200": { "description": "Transfer metadata" } }
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/TransferId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Transfer metadata"
+          }
+        }
       }
     },
     "/v1/transfers/{transferId}/chunks/{index}": {
       "put": {
         "summary": "Upload one binary chunk",
         "parameters": [
-          { "$ref": "#/components/parameters/TransferId" },
-          { "name": "index", "in": "path", "required": true, "schema": { "type": "integer", "minimum": 0 } }
+          {
+            "$ref": "#/components/parameters/TransferId"
+          },
+          {
+            "name": "index",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
         ],
-        "requestBody": { "required": true, "content": { "application/octet-stream": { "schema": { "type": "string", "format": "binary" } } },
-        "responses": { "200": { "description": "Chunk accepted" }, "409": { "description": "Conflicting chunk or transfer closed" } }
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Chunk accepted"
+          },
+          "409": {
+            "description": "Conflicting chunk or transfer closed"
+          }
+        }
       }
     },
     "/v1/transfers/{transferId}/finalize": {
       "post": {
         "summary": "Verify and publish complete artifact",
-        "parameters": [{ "$ref": "#/components/parameters/TransferId" }],
-        "responses": { "200": { "description": "Artifact verified and published" }, "409": { "description": "Incomplete or invalid artifact" } }
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/TransferId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Artifact verified and published"
+          },
+          "409": {
+            "description": "Incomplete or invalid artifact"
+          }
+        }
       }
     },
     "/v1/transfers/{transferId}/download": {
       "get": {
         "summary": "Download verified artifact",
-        "parameters": [{ "$ref": "#/components/parameters/TransferId" }],
-        "responses": { "200": { "description": "Binary artifact with X-TGG-SHA256 header", "content": { "application/octet-stream": { "schema": { "type": "string", "format": "binary" } } } } }
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/TransferId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Binary artifact with X-TGG-SHA256 header",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          }
+        }
       }
     }
   },
   "components": {
     "securitySchemes": {
-      "BearerAuth": { "type": "http", "scheme": "bearer" }
+      "BearerAuth": {
+        "type": "http",
+        "scheme": "bearer"
+      }
     },
     "parameters": {
-      "TaskId": { "name": "taskId", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } },
-      "TransferId": { "name": "transferId", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+      "TaskId": {
+        "name": "taskId",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "string",
+          "format": "uuid"
+        }
+      },
+      "TransferId": {
+        "name": "transferId",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "string",
+          "format": "uuid"
+        }
+      }
     },
     "schemas": {
       "AdapterManifest": {
         "type": "object",
-        "required": ["schema", "adapter_id", "display_name", "version", "runtime", "capabilities", "auth_modes", "scopes", "limits"],
+        "required": [
+          "schema",
+          "adapter_id",
+          "display_name",
+          "version",
+          "runtime",
+          "capabilities",
+          "auth_modes",
+          "scopes",
+          "limits"
+        ],
         "properties": {
-          "schema": { "const": "tgg.connect.adapter.v1" },
-          "adapter_id": { "type": "string", "pattern": "^[a-z][a-z0-9._-]{1,79}$" },
-          "display_name": { "type": "string" },
-          "version": { "type": "string" },
-          "runtime": { "type": "string" },
-          "capabilities": { "type": "array", "items": { "type": "string" } },
-          "auth_modes": { "type": "array", "items": { "type": "string" } },
-          "scopes": { "type": "array", "items": { "type": "string" } },
-          "limits": { "type": "object" }
+          "schema": {
+            "const": "tgg.connect.adapter.v1"
+          },
+          "adapter_id": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9._-]{1,79}$"
+          },
+          "display_name": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          },
+          "runtime": {
+            "type": "string"
+          },
+          "capabilities": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "auth_modes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "scopes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "limits": {
+            "type": "object"
+          }
         }
       },
-      "TaskEnvelope": { "$ref": "./adapter-envelope.schema.json" },
+      "TaskEnvelope": {
+        "$ref": "./adapter-envelope.schema.json"
+      },
       "TransferInit": {
         "type": "object",
-        "required": ["size", "sha256"],
+        "required": [
+          "size",
+          "sha256"
+        ],
         "properties": {
-          "filename": { "type": "string" },
-          "size": { "type": "integer", "minimum": 1, "maximum": 4294967296 },
-          "sha256": { "type": "string", "pattern": "^[a-fA-F0-9]{64}$" },
-          "source": { "type": "string" },
-          "destination": { "type": "string" }
+          "filename": {
+            "type": "string"
+          },
+          "size": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 4294967296
+          },
+          "sha256": {
+            "type": "string",
+            "pattern": "^[a-fA-F0-9]{64}$"
+          },
+          "source": {
+            "type": "string"
+          },
+          "destination": {
+            "type": "string"
+          }
         }
       }
     }
