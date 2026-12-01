@@ -19,6 +19,8 @@ export const GLB_LIMITS = {
   materials: 24,
   images: 16,
   drawCalls: 40,
+  maxImageDimension: 4096,
+  maxImagePixels: 16 * 1024 * 1024,
 };
 
 // Extensions the runtime can honour, either natively in three.js or because the
@@ -152,6 +154,50 @@ export function measureGLB(json) {
   };
 }
 
+
+function imageDimensions(bytes) {
+  if (!bytes || bytes.length < 12) return null;
+  const u8 = (i) => bytes[i];
+  const ascii = (i, value) => value.split('').every((char, offset) => u8(i + offset) === char.charCodeAt(0));
+  if (ascii(0, '\x89PNG\r\n\x1a\n') && bytes.length >= 24) {
+    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    return { width: view.getUint32(16, false), height: view.getUint32(20, false), format: 'png' };
+  }
+  if (ascii(0, 'RIFF') && ascii(8, 'WEBP')) {
+    if (ascii(12, 'VP8X') && bytes.length >= 30) {
+      return { width: 1 + u8(24) + (u8(25) << 8) + (u8(26) << 16), height: 1 + u8(27) + (u8(28) << 8) + (u8(29) << 16), format: 'webp' };
+    }
+    return null;
+  }
+  if (u8(0) !== 0xff || u8(1) !== 0xd8) return null;
+  let offset = 2;
+  while (offset + 4 <= bytes.length) {
+    if (u8(offset) !== 0xff) { offset += 1; continue; }
+    const marker = u8(offset + 1);
+    offset += 2;
+    if (marker === 0xd8 || marker === 0xd9 || (marker >= 0xd0 && marker <= 0xd7)) continue;
+    if (offset + 2 > bytes.length) break;
+    const length = (u8(offset) << 8) | u8(offset + 1);
+    if (length < 2 || offset + length > bytes.length) break;
+    if ([0xc0,0xc1,0xc2,0xc3,0xc5,0xc6,0xc7,0xc9,0xca,0xcb,0xcd,0xce,0xcf].includes(marker) && length >= 7) {
+      return { height: (u8(offset + 3) << 8) | u8(offset + 4), width: (u8(offset + 5) << 8) | u8(offset + 6), format: 'jpeg' };
+    }
+    offset += length;
+  }
+  return null;
+}
+
+function inspectEmbeddedImages(json, bin) {
+  return (json.images ?? []).map((image) => {
+    const view = Number.isInteger(image.bufferView) ? json.bufferViews?.[image.bufferView] : null;
+    if (!view || !bin) return null;
+    const start = view.byteOffset ?? 0;
+    const end = start + view.byteLength;
+    if (start < 0 || end > bin.byteLength || end < start) return null;
+    return imageDimensions(bin.subarray(start, end));
+  });
+}
+
 // Full check. Never throws for bad content: callers get errors and warnings, so a
 // studio report can show every problem in a file at once instead of one at a time.
 export function validateGLB(input, limits = GLB_LIMITS) {
@@ -186,6 +232,23 @@ export function validateGLB(input, limits = GLB_LIMITS) {
     }
 
     stats = measureGLB(json);
+    const imageInfo = inspectEmbeddedImages(json, bin);
+    stats.imageDimensions = imageInfo;
+    stats.knownImages = imageInfo.filter(Boolean).length;
+    for (const dimensions of imageInfo) {
+      if (!dimensions) continue;
+      const pixels = dimensions.width * dimensions.height;
+      if (!Number.isSafeInteger(pixels) || dimensions.width <= 0 || dimensions.height <= 0) {
+        errors.push('an embedded image has invalid dimensions');
+      } else if (dimensions.width > limits.maxImageDimension || dimensions.height > limits.maxImageDimension) {
+        errors.push(`an embedded image is ${dimensions.width}x${dimensions.height}, over the ${limits.maxImageDimension}px dimension limit`);
+      } else if (pixels > limits.maxImagePixels) {
+        errors.push(`an embedded image has ${pixels} pixels, over the ${limits.maxImagePixels} pixel budget`);
+      }
+    }
+    if (stats.images > stats.knownImages) {
+      warnings.push(`${stats.images - stats.knownImages} image(s) have dimensions that could not be inspected from an embedded PNG/JPEG/WebP bufferView`);
+    }
 
     if (bytes > limits.bytes) errors.push(`file is ${bytes} bytes, over the ${limits.bytes} byte budget`);
     if (stats.triangles > limits.triangles) {
