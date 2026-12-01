@@ -1,37 +1,15 @@
-# TGG Deploy
-
-TGG Deploy is the TGG-owned deployment control plane. It coordinates source snapshots, validation, infrastructure planning, provisioning, host configuration, live certification, promotion and recovery.
-
-## Current implementation
-
-- Reads the canonical TGG production-readiness record and OCI source/validation/apply contracts.
-- Exposes a machine-readable status report.
-- Verifies safety invariants before infrastructure planning.
-- Keeps planning separate from Apply and production promotion.
-- Does not store credentials, print secrets, or mutate cloud infrastructure.
+# TGG Native Deploy
+TGG-owned self-hosted deployment runtime. It publishes immutable releases into a local filesystem store, verifies SHA-256 digests, atomically switches the active release, serves the current release, and rolls back only after verifying prior bytes.
 
 ## Commands
+`npm run check:tgg-deploy`
+`npm run tgg:deploy:status`
+`npm run tgg:deploy:serve` (loopback only by default, port 8788)
+`npm run tgg:deploy:publish -- ./dist --project tgg-hub`
+`npm run tgg:deploy:rollback`
 
-```bash
-npm run tgg:deploy:status
-npm run tgg:deploy:preflight
-npm run check:tgg-deploy
-```
+## API
+GET /v1/health, /v1/status, /v1/releases; POST /v1/deploy and /v1/rollback.
+Set TGG_DEPLOY_TOKEN and TGG_DEPLOY_ALLOW_REMOTE=1 for remote binding; terminate TLS at a trusted reverse proxy and keep the app port private. Never expose the process directly to the public internet.
 
-The preflight result `PLAN_READY_NOT_APPLIED` means the checked-in deployment contracts are safe to take to a plan review. It does not mean a cloud stack exists or that production is deployed.
-
-## Deployment stages
-
-1. Source snapshot — pin repository, branch and candidate SHA.
-2. Validate — tests, build, Terraform validation and artifact checks.
-3. Plan — generate and review infrastructure changes without mutation.
-4. Apply — explicit operator-approved provisioning.
-5. Configure — secure Host Agent token, DNS and HTTPS.
-6. Verify — live health, browser smoke, worker health and same-SHA evidence.
-7. Promote — sealed release, approval and verified rollback point.
-
-## Current external boundary
-
-The checked-in OCI Terraform stack has passed validation. Terraform Plan is blocked in GitHub Actions because OCI API credentials are absent; the OCI Resource Manager plan-first path is available. OCI Apply has not been run. Host Agent token and HTTPS are not configured. Live readiness and production promotion remain blocked.
-
-Do not bypass the plan-first runbook or promote from a static preflight.
+Symlinks and special files are rejected. Release bytes are re-hashed after copy. Current pointer updates are atomic. Rollback verifies the old release. This first version is a self-hosted filesystem target; it does not yet orchestrate builds, multi-host replication, containers or public TLS. It does not imply that a TGG host is already running.

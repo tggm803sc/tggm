@@ -39,6 +39,10 @@
     "tgg:higgsfield:worker:once": "node tgg-higgsfield/worker.mjs --once",
     "tgg:deploy:status": "node tgg-deploy/status.mjs",
     "tgg:deploy:preflight": "node tgg-deploy/preflight.mjs",
-    "check:tgg-deploy": "node --check tgg-deploy/state.mjs && node --check tgg-deploy/status.mjs && node --check tgg-deploy/preflight.mjs && node --test tgg-deploy/test/deploy.test.mjs"
+    "check:tgg-deploy": "node --check tgg-deploy/runtime.mjs && node --check tgg-deploy/server.mjs && node --check tgg-deploy/cli.mjs && node --check tgg-deploy/state.mjs && node --check tgg-deploy/status.mjs && node --check tgg-deploy/preflight.mjs && node --test tgg-deploy/test/deploy.test.mjs tgg-deploy/test/native-runtime.test.mjs",
+    "tgg:deploy:serve": "node tgg-deploy/server.mjs",
+    "tgg:deploy:publish": "node tgg-deploy/cli.mjs deploy",
+    "tgg:deploy:rollback": "node tgg-deploy/cli.mjs rollback",
+    "tgg:deploy:releases": "node tgg-deploy/cli.mjs releases"
   }
 }

@@ -1,41 +1,11 @@
 {
-  "schema": "tgg.deploy.pipeline.v1",
-  "authority": "TGG",
-  "controlPlane": "TGG Deploy",
-  "sourceOfTruth": "tgg-projects/production-readiness.json",
-  "targets": [
-    {
-      "id": "tgg-control-node",
-      "adapter": "oci-resource-manager",
-      "source": "infra/oci",
-      "statusSource": "infra/oci/source-state.json",
-      "applyPolicy": "plan-first-manual-approval",
-      "paidGameNodeDefault": false
-    },
-    {
-      "id": "tgg-project-apps",
-      "adapter": "tgg-host-agent",
-      "statusSource": "tgg-projects/production-readiness.json",
-      "requiresSameShaProof": true
-    }
-  ],
-  "stages": [
-    { "id": "source", "label": "Source snapshot", "requires": ["canonical-repository", "pinned-commit"] },
-    { "id": "validate", "label": "Build and validate", "requires": ["typecheck", "tests", "terraform-validate"] },
-    { "id": "plan", "label": "Infrastructure plan", "requires": ["admin-cidr", "reviewed-plan"], "mutates": false },
-    { "id": "apply", "label": "Provision control node", "requires": ["explicit-operator-approval"], "mutates": true },
-    { "id": "configure", "label": "Configure host and HTTPS", "requires": ["host-agent-token", "https-finalization"] },
-    { "id": "verify", "label": "Live certification", "requires": ["health", "browser-smoke", "worker-health", "same-sha-proof"] },
-    { "id": "promote", "label": "Production promotion", "requires": ["sealed-release", "approval", "rollback-point"], "mutates": true }
-  ],
-  "safety": {
-    "defaultMode": "observe-and-plan",
-    "automaticApply": false,
-    "automaticProductionPromotion": false,
-    "publicHostAgentPort": false,
-    "paidGameNodeDefault": false,
-    "secretsInRepository": false,
-    "requireHttpsForRemoteAgent": true,
-    "requireVerifiedRollbackPoint": true
-  }
+ "schema":"tgg.deploy.pipeline.v2","authority":"TGG","controlPlane":"TGG Deploy","defaultProvider":"tgg-native",
+ "sourceOfTruth":"tgg-projects/production-readiness.json",
+ "targets":[
+  {"id":"tgg-native-site","adapter":"tgg-native-filesystem","runtime":"tgg-deploy/runtime.mjs","applyPolicy":"digest-verified-atomic-promotion","requiresExternalCloudCredentials":false},
+  {"id":"tgg-control-node-oci","adapter":"oci-resource-manager","source":"infra/oci","applyPolicy":"plan-first-manual-approval","optional":true,"paidGameNodeDefault":false},
+  {"id":"tgg-project-apps","adapter":"tgg-host-agent","requiresSameShaProof":true}
+ ],
+ "stages":[{"id":"source","requires":["canonical-repository","pinned-commit"]},{"id":"validate","requires":["typecheck","tests","artifact-digest"]},{"id":"publish","requires":["release-store","digest-match"],"mutates":true},{"id":"verify","requires":["health","browser-smoke","same-sha-proof"]},{"id":"rollback","requires":["verified-prior-release"],"mutates":true}],
+ "safety":{"defaultMode":"observe-and-verify","automaticCloudApply":false,"automaticProductionPromotion":false,"remoteDeployRequiresBearerToken":true,"remoteDeployRequiresTlsProxy":true,"requireVerifiedRollbackPoint":true,"rejectArtifactSymlinks":true}
 }
