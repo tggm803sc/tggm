@@ -36,14 +36,17 @@ async function verify(backupRoot){
   const root=path.resolve(backupRoot);
   const data=JSON.parse(await fs.readFile(path.join(root,'TGG_CONNECT_BACKUP.json'),'utf8'));
   if(data.schema!=='tgg.connect.backup.v1'||!Array.isArray(data.files))throw new Error('invalid_connect_backup_manifest');
+  const listed=data.files.map(entry=>entry.path);
+  if(new Set(listed).size!==listed.length)throw new Error('duplicate_backup_manifest_path');
   for(const entry of data.files){
     if(typeof entry.path!=='string'||path.isAbsolute(entry.path)||entry.path.split(/[\\/]/).includes('..'))throw new Error('unsafe_backup_manifest_path');
     const full=path.join(root,'tgg-connect',entry.path);
     const result=await hashFile(full);
     if(result.bytes!==entry.bytes||result.sha256!==entry.sha256)throw new Error('backup_integrity_mismatch: '+entry.path);
   }
-  const actual=await walk(path.join(root,'tgg-connect'));
-  if(actual.length!==data.files.length)throw new Error('backup_file_count_mismatch');
+  const actual=(await walk(path.join(root,'tgg-connect'))).map(item=>item.split(path.sep).join('/')).sort();
+  const expected=[...listed].sort();
+  if(JSON.stringify(actual)!==JSON.stringify(expected))throw new Error('backup_file_set_mismatch');
   return {ok:true,files:data.files.length,created_at:data.created_at};
 }
 async function restore(backupRoot,destination){
