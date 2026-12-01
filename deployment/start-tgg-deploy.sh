@@ -88,9 +88,11 @@ echo "[1/5] Building and publishing TGG OS through TGG Deploy..."
 npm run tgg:deploy:build -- tgg-os
 echo "[2/5] Testing, building and publishing TGG World Act I..."
 npm run tgg:deploy:build -- tgg-world
-echo "[3/5] Validating TGG Deploy container configuration..."
+echo "[3/6] Testing, building and publishing TGG Living City..."
+npm run tgg:deploy:build -- tgg-living-city
+echo "[4/6] Validating TGG Deploy container configuration..."
 docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" config --quiet
-echo "[4/5] Building and starting TGG Deploy..."
+echo "[5/6] Building and starting TGG Deploy..."
 if [[ -n "$DOMAINS" ]]; then
   echo "Public HTTPS edge enabled for $DOMAINS. Confirm DNS and ports 80/443 first."
   docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" --profile public-edge up -d --build
@@ -98,7 +100,7 @@ else
   echo "No TGG_DEPLOY_DOMAIN set; starting private loopback-only mode."
   docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" up -d --build tgg-deploy tgg-projects tgg-source tgg-connect
 fi
-echo "[5/5] Waiting for the local health endpoint..."
+echo "[6/6] Waiting for the local health endpoints..."
 for attempt in $(seq 1 30); do
   if curl --fail --silent http://127.0.0.1:8788/v1/health >/dev/null && curl --fail --silent http://127.0.0.1:10020/health >/dev/null && curl --fail --silent http://127.0.0.1:10030/health >/dev/null && curl --fail --silent http://127.0.0.1:10050/health >/dev/null; then
     echo "TGG Native Deploy is healthy at http://127.0.0.1:8788"
