@@ -112,8 +112,9 @@ export function createGraphicsStudio(context) {
     } catch {
       return Promise.reject(new Error('authored asset URL must be a safe relative path'));
     }
-    if (/^[a-z][a-z0-9+.-]*:/i.test(url) || url.startsWith('/') || url.includes('\\\\') ||
-      decodedUrl.includes('\\\\') || decodedUrl.split('/').includes('..')) {
+    const hasBackslash = (value) => value.includes(String.fromCharCode(92));
+    if (/^[a-z][a-z0-9+.-]*:/i.test(url) || url.startsWith('/') || hasBackslash(url) ||
+      hasBackslash(decodedUrl) || decodedUrl.split('/').includes('..')) {
       return Promise.reject(new Error('authored asset URL must be a safe relative path'));
     }
     const pending = (async () => {
