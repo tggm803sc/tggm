@@ -45,6 +45,12 @@ jobs:
           TGG_DEPLOY_TOKEN: ci-only-not-secret
           TGG_DEPLOY_CORS_ORIGINS: http://localhost:3002
         run: docker compose -f deployment/TGGDeployCompose.yml config --quiet
+      - name: Validate optional TGG Edge public HTTPS profile
+        env:
+          TGG_DEPLOY_TOKEN: ci-only-not-secret
+          TGG_DEPLOY_CORS_ORIGINS: https://hub.example.test
+          TGG_DEPLOY_DOMAIN: deploy.example.test
+        run: docker compose --env-file deployment/tgg-deploy.env.example -f deployment/TGGDeployCompose.yml --profile public-edge config --quiet
       - name: Validate Linux host bootstrap syntax
         run: bash -n deployment/start-tgg-deploy.sh
       - name: Build TGG Native Deploy container

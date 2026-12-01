@@ -1,57 +1,44 @@
-# TGG Native Deploy — self-hosted container
+# TGG Native Deploy — self-hosted deployment platform
 
-This runs TGG Native Deploy on a TGG-controlled Docker host. It does not require Oracle or GitHub Actions to serve already-built artifacts.
+TGG Deploy publishes TGG applications from a TGG-owned host. It uses immutable SHA-256-verified releases, persistent local storage, an atomic active-release pointer, health/status APIs and verified rollback. It does not require Oracle or GitHub Actions to serve built releases.
 
-## One-command setup
+## One-command host setup
 
-After placing the TGG OS checkout beside the TGG repository, run the matching host script:
+Place the TGG repository and TGG OS checkout in sibling folders, then run:
 
-Linux/macOS:
+Linux/macOS: `bash deployment/start-tgg-deploy.sh`
 
-\`\`\`bash
-bash deployment/start-tgg-deploy.sh
-\`\`\`
+Windows PowerShell: `.\deployment\start-tgg-deploy.ps1`
 
-Windows PowerShell:
+The bootstrap scripts prepare persistent storage, generate a strong token locally, build TGG OS through the allowlisted project runner, validate Compose, start the TGG Native Deploy container and wait for its health endpoint.
 
-\`\`\`powershell
-.\\deployment\\start-tgg-deploy.ps1
-\`\`\`
+## Private/local mode
 
-The scripts create the persistent directories and private env file, generate a deployment token locally when needed, build and publish TGG OS, validate the isolated Compose file, start the TGG Deploy service, and wait for its health endpoint. The token is not printed. Set TGG_DEPLOY_PUBLIC_URL to the TGG Deploy HTTPS reverse-proxy URL and TGG_DEPLOY_CORS_ORIGINS to the exact TGG Hub origin in \`deployment/tgg-deploy.env\` before connecting the browser.
+Leave `TGG_DEPLOY_DOMAIN` and `TGG_DEPLOY_PUBLIC_URL` empty. The service is available only on host loopback at `127.0.0.1:8788`.
 
-## Manual setup
+## Public HTTPS mode with TGG Edge
 
-1. Clone the TGG repository and TGG OS as sibling folders under one workspace root.
-2. From the TGG repository root, create the persistent directories:
+1. Set `TGG_DEPLOY_DOMAIN` to a DNS name such as `deploy.your-domain.example`.
+2. Point its A/AAAA records at the TGG host.
+3. Allow inbound TCP ports 80 and 443 (plus UDP 443 for HTTP/3).
+4. Set `TGG_DEPLOY_CORS_ORIGINS` to the exact HTTPS origin of TGG Hub, e.g. `https://hub.your-domain.example`.
+5. Leave `TGG_DEPLOY_PUBLIC_URL` empty to derive `https://TGG_DEPLOY_DOMAIN`, or set it explicitly.
+6. Run the bootstrap script. It starts the optional `public-edge` Compose profile.
 
-```bash
-mkdir -p deployment/tgg-deploy-data deployment/tgg-deploy-artifacts
-cp deployment/tgg-deploy.env.example deployment/tgg-deploy.env
-openssl rand -hex 32
-```
+TGG Edge is TGG's HTTPS ingress configuration built on Caddy. It obtains and renews certificates automatically and proxies to the private TGG Deploy container. The deploy service remains on a private Docker network and loopback-only host port. Do not expose port 8788 publicly. The browser Hub only reads status/release history; it never receives the deploy token or performs privileged mutations.
 
-3. Set TGG_DEPLOY_UID and TGG_DEPLOY_GID to the host user's numeric IDs (`id -u` and `id -g`). Put the generated random value into `TGG_DEPLOY_TOKEN` in `deployment/tgg-deploy.env`. Set `TGG_DEPLOY_CORS_ORIGINS` to the exact HTTPS origin serving TGG Hub. Do not commit the env file.
-4. Build TGG OS and publish to the same release store the container serves:
-
-```bash
-TGG_WORKSPACE_ROOT="$(dirname "$PWD")" TGG_DEPLOY_DATA="$PWD/deployment/tgg-deploy-data" npm run tgg:deploy:build -- tgg-os
-```
-
-5. Start only the TGG Deploy service:
-
-```bash
-docker compose --env-file deployment/tgg-deploy.env -f deployment/TGGDeployCompose.yml up -d --build
-```
-
-The service is bound to host loopback at port 8788. Put a trusted TLS reverse proxy in front of it; do not publish port 8788 directly to the internet. Configure the Hub build with `VITE_TGG_DEPLOY_URL=https://your-tgg-deploy-host.example`.
-
-## Operations
+## Manual operations
 
 ```bash
 curl http://127.0.0.1:8788/v1/health
 curl http://127.0.0.1:8788/v1/status
-docker compose --env-file deployment/tgg-deploy.env -f deployment/TGGDeployCompose.yml logs -f tgg-deploy
+docker compose --env-file deployment/tgg-deploy.env -f deployment/TGGDeployCompose.yml up -d --build tgg-deploy
+docker compose --env-file deployment/tgg-deploy.env -f deployment/TGGDeployCompose.yml --profile public-edge up -d --build
+docker compose --env-file deployment/tgg-deploy.env -f deployment/TGGDeployCompose.yml logs -f
 ```
 
-The bind-mounted `deployment/tgg-deploy-data` directory holds immutable releases, the current pointer and journal. Back it up before host replacement. This container config is checked into source; it is not proof that a TGG host has been provisioned or started.
+Persistent release data is in `deployment/tgg-deploy-data`; the host env file and artifacts are ignored by Git. Back it up before host replacement.
+
+## Current boundary
+
+The runtime, image, Compose topology and host bootstrap scripts are source-controlled and CI-validated. This does not mean a TGG host, DNS record or public HTTPS endpoint is already provisioned. Public activation requires a Docker host with a domain pointed to it.

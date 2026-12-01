@@ -71,7 +71,13 @@ npm run tgg:deploy:build -- tgg-os
 echo "[2/4] Validating the dedicated TGG Deploy container configuration..."
 docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" config --quiet
 echo "[3/4] Building and starting the TGG-owned deployment service..."
-docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" up -d --build
+if [[ -n "$TGG_DEPLOY_DOMAIN" ]]; then
+  echo "Public HTTPS edge enabled for $TGG_DEPLOY_DOMAIN. Confirm DNS and ports 80/443 first."
+  docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" --profile public-edge up -d --build
+else
+  echo "No TGG_DEPLOY_DOMAIN set; starting private loopback-only mode."
+  docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" up -d --build tgg-deploy
+fi
 echo "[4/4] Waiting for the local health endpoint..."
 for attempt in $(seq 1 30); do
   if curl --fail --silent http://127.0.0.1:8788/v1/health >/dev/null; then
