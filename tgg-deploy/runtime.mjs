@@ -87,11 +87,11 @@ export function createDeployRuntime({ root = process.env.TGG_DEPLOY_DATA || path
   }
 
   async function status() {
-    const [current, events, releaseList] = await Promise.all([
-      readJson(currentFile),
-      readEvents(),
-      list(),
-    ]);
+    const [current, releaseList] = await Promise.all([readJson(currentFile), list()]);
+    let events = [];
+    let auditJournalStatus = 'OK';
+    try { events = await readEvents(); }
+    catch { auditJournalStatus = 'UNAVAILABLE'; }
     return {
       schema: 'tgg.deploy.runtime-status.v1',
       authority: 'TGG',
@@ -100,6 +100,7 @@ export function createDeployRuntime({ root = process.env.TGG_DEPLOY_DATA || path
       current,
       releaseCount: releaseList.length,
       lastEvent: events.at(-1) || null,
+      auditJournalStatus,
     };
   }
 
