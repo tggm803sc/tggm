@@ -17,17 +17,19 @@ async function proxy(pathname: string, init?: RequestInit) {
 
 export async function GET(
   req: Request,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
-  return proxy(`/v1/flow/executions/${encodeURIComponent(params.id)}`);
+  const { id } = await params;
+  return proxy(`/v1/flow/executions/${encodeURIComponent(id)}`);
 }
 
 export async function PATCH(
   req: Request,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
+  const { id } = await params;
   const body = await req.json();
-  return proxy(`/v1/flow/executions/${encodeURIComponent(params.id)}`, {
+  return proxy(`/v1/flow/executions/${encodeURIComponent(id)}`, {
     method: 'PATCH',
     body,
   });
