@@ -49,6 +49,7 @@ jobs:
         env:
           POSTGRES_PASSWORD: ci-only-not-secret
           DATABASE_URL: postgresql://tgg:ci-only-not-secret@postgres:5432/tgg
+          TGG_DEPLOY_TOKEN: ci-only-not-secret
         run: docker compose -f deployment/DockerComposeTopology.yml config --quiet
       - name: Confirm Kubernetes manifest exists
         run: test -s deployment/k8s-deployment.yml
