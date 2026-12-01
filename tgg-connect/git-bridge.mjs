@@ -1,5 +1,6 @@
 import fs from 'node:fs/promises';
 import crypto from 'node:crypto';
+import {createReadStream} from 'node:fs';
 import {spawn} from 'node:child_process';
 
 function run(command,args,cwd){
@@ -13,8 +14,9 @@ function run(command,args,cwd){
   });
 }
 async function sha256(file){
-  const data=await fs.readFile(file);
-  return crypto.createHash('sha256').update(data).digest('hex');
+  const hash=crypto.createHash('sha256');
+  for await(const chunk of createReadStream(file))hash.update(chunk);
+  return hash.digest('hex');
 }
 function usage(){
   process.stderr.write('Usage:\n  node tgg-connect/git-bridge.mjs inspect <bundle>\n  node tgg-connect/git-bridge.mjs verify <bundle> <expected-sha256>\n  node tgg-connect/git-bridge.mjs import <bundle> <target-repo> <source-branch> <target-branch> <expected-sha256>\n  node tgg-connect/git-bridge.mjs push <target-repo> <remote> <branch>\n');
@@ -38,11 +40,13 @@ if(command==='inspect'||command==='verify'){
   if(actual!==String(expected).toLowerCase())throw new Error('bundle_sha256_mismatch: '+actual);
   await run('git',['bundle','verify',bundle],repo);
   const advertised=await run('git',['bundle','list-heads',bundle],repo);
+  await run('git',['check-ref-format','--branch',sourceBranch],repo);
+  await run('git',['check-ref-format','--branch',targetBranch],repo);
   const refLine=advertised.stdout.split('\n').find(line=>line.endsWith('refs/heads/'+sourceBranch));
   if(!refLine)throw new Error('source_branch_not_in_bundle');
   const commit=refLine.split(/\s+/)[0];
   const importRef='refs/tgg-connect/import/'+targetBranch;
-  await run('git',['fetch',bundle,'+'+commit+':'+importRef],repo);
+  await run('git',['fetch',bundle,'+refs/heads/'+sourceBranch+':'+importRef],repo);
   const current=await run('git',['rev-parse','--verify','refs/heads/'+targetBranch],repo).catch(()=>null);
   if(current){
     await run('git',['merge-base','--is-ancestor',current.stdout,commit],repo);
@@ -52,6 +56,6 @@ if(command==='inspect'||command==='verify'){
 }else if(command==='push'){
   const [repo,remote,branch]=args;
   if(!repo||!remote||!branch)usage();
-  await run('git',['push',remote,'refs/heads/'+branch+':refs/heads/'+branch],repo);
+  await run('git',['check-ref-format','--branch',branch],repo);\n  await run('git',['push',remote,'refs/heads/'+branch+':refs/heads/'+branch],repo);
   process.stdout.write(JSON.stringify({ok:true,repo,remote,branch,pushed:true,force:false},null,2)+'\n');
 }else usage();
