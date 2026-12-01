@@ -11,10 +11,12 @@ const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 
 test("Living City production build emits all five real pages and shared runtime", async () => {
   await exec(process.execPath, ["build.mjs"], { cwd: root });
-  for (const file of ["index.html", "world.html", "careers.html", "missions.html", "profile.html", "assets/css/city.css", "assets/js/app.js", "manifest.webmanifest", "sw.js"]) {
+  for (const file of ["index.html", "world.html", "careers.html", "missions.html", "profile.html", "assets/css/city.css", "assets/js/app.js", "assets/icon.svg", "manifest.webmanifest", "sw.js"]) {
     assert.equal((await stat(path.join(root, "dist", file))).isFile(), true, file + " must be emitted");
   }
   const app = await readFile(path.join(root, "dist/assets/js/app.js"), "utf8");
   assert.match(app, /localStorage/);
-  assert.match(app, /completeMission/);\n  assert.match(app, /missions\\[index-1\\]\\.id/);\n  assert.match(app, /Set your player name in Profile before starting/);
+  assert.match(app, /completeMission/);
+  assert.match(app, /missions\[index-1\]\.id/);
+  assert.match(app, /Set your player name in Profile before starting/);
 });
