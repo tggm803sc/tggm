@@ -30,7 +30,7 @@ import { createGraphicsStudio } from '../src/graphics/studio.js';
 function makeGLB(json, { bin = 0, version = 2, magic = 0x46546c67, declaredLength = null } = {}) {
   const jsonText = JSON.stringify(json);
   const jsonBytes = Buffer.from(jsonText.padEnd(Math.ceil(jsonText.length / 4) * 4, ' '), 'utf8');
-  const binBytes = Buffer.alloc(Math.ceil(bin / 4) * 4);
+  const binBytes = typeof bin === 'number' ? Buffer.alloc(Math.ceil(bin / 4) * 4) : Buffer.from(bin);
   const size = 12 + 8 + jsonBytes.length + (binBytes.length ? 8 + binBytes.length : 0);
   const buffer = Buffer.alloc(size);
   buffer.writeUInt32LE(magic, 0);
@@ -247,7 +247,7 @@ test('embedded PNG dimensions are inspected and oversized textures are rejected'
     images: [{ bufferView: 0, mimeType: 'image/png' }],
     meshes: [],
   };
-  const check = validateGLB(makeGLB(json, { bin: 24 }));
+  const check = validateGLB(makeGLB(json, { bin: png }));
   assert.equal(check.ok, false);
   assert.match(check.errors.join(' '), /dimension limit/);
   assert.deepEqual(check.stats.imageDimensions[0], { width: 5000, height: 1024, format: 'png' });
