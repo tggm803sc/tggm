@@ -5540,12 +5540,29 @@ body[data-world-display="tv"] .w-hud {
   border-radius: 8px;
 }
 
+.w-console-import {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  overflow: hidden;
+}
+
+/* The input fills the label so a click is a real click on the file control;
+   the label is what a player sees. */
 .w-console-file {
   position: absolute;
-  width: 1px;
-  height: 1px;
+  inset: 0;
+  width: 100%;
+  height: 100%;
   opacity: 0;
-  pointer-events: none;
+  cursor: pointer;
+}
+
+.w-console-lane-canvas.drop {
+  outline: 2px dashed rgba(240, 163, 94, 0.8);
+  outline-offset: -2px;
 }
 
 .w-console-meter {

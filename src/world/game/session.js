@@ -2804,14 +2804,13 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
    * It is free play, reachable from the phone at any hour, and it writes a
    * session record rather than a release payout — so there is nothing to farm.
    */
-  async function openStudioConsole({ selfTest = false, capture = null } = {}) {
+  async function openStudioConsole({ selfTest = false } = {}) {
     if (studioConsoleOpen) return;
     studioConsoleOpen = true;
     try {
       await mountStudioConsole({
         root: hud.overlayRoot || container,
         initial: { title: '', bpm: save?.releases?.at(-1)?.bpm || 92 },
-        capture,
         selfTest,
         onSave: (record) => callbacks.onStudioSession?.(record) !== false,
       });
