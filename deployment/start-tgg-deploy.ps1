@@ -53,6 +53,11 @@ for ($i = 0; $i -lt $Lines.Count; $i++) {
 }
 foreach ($Key in $Updates.Keys) { if (-not $Seen.ContainsKey($Key)) { $Lines.Add("$Key=$($Updates[$Key])") } }
 [System.IO.File]::WriteAllLines($EnvFile, $Lines, [System.Text.UTF8Encoding]::new($false))
+try {
+  $CurrentUser = [System.Security.Principal.WindowsIdentity]::GetCurrent().Name
+  & icacls.exe $EnvFile /inheritance:r /grant:r "$($CurrentUser):(F)" | Out-Null
+  if ($LASTEXITCODE -ne 0) { Write-Warning "Could not restrict env-file ACL; protect deployment/tgg-deploy.env manually." }
+} catch { Write-Warning "Could not set env-file ACL: $_" }
 
 $env:TGG_WORKSPACE_ROOT = $WorkspaceRoot
 $env:TGG_DEPLOY_DATA = $DataDir
