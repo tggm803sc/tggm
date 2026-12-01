@@ -56,10 +56,12 @@ Built-in adapter identities include TGG Relay, TGG Source, TGG Projects, FreeBuf
 - `POST /v1/adapters` — register a manifest conforming to `tgg.connect.adapter.v1`.
 - `POST /v1/tasks` — create an idempotent task envelope. Tasks requiring approval enter `blocked`; others enter `queued`.
 - `POST /v1/tasks/:id/approve` — record an operator approval and release a blocked task to `queued`.
-- `POST /v1/tasks/:id/status` — enforce task-state transitions and store outputs/evidence.
+- `POST /v1/tasks/:id/claim` — atomically claim a queued task for its declared adapter and issue a unique lease ID.
+- `POST /v1/tasks/:id/heartbeat` — renew the worker lease during long-running jobs.
+- `POST /v1/tasks/:id/status` — enforce lease-bound task-state transitions and store outputs/evidence.
 - `GET /v1/tasks` and `GET /v1/tasks/:id` — inspect the durable task ledger.
 
-The task API is a durable queue and audit ledger; it does not execute arbitrary remote commands. The Docker service and optional TGG Edge HTTPS route are included; a public host, DNS records and adapter-side secret installation still need to be configured. Adapter workers and live TGG Source/Projects service connectors are the next integration milestone.
+The task API is a durable queue and audit ledger with exclusive worker claims, expiring leases, heartbeat renewal and evidence-gated completion. The allowlisted worker supports artifact verification and safe Git bundle verification/import; it does not execute arbitrary remote commands. Run it with `npm run tgg:connect:worker` after setting `TGG_CONNECT_URL`, a scoped `TGG_CONNECT_TOKEN`, and `TGG_CONNECT_WORKER_ADAPTER`. The Docker service and optional TGG Edge HTTPS route are included; a public host, DNS records and adapter-side secret installation still need to be configured. Adapter workers and live TGG Source/Projects service connectors are the next integration milestone.
 
 ## Deployment
 
