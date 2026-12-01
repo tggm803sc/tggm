@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 const root = path.dirname(fileURLToPath(import.meta.url));
 const source = path.join(root, "src");
 const output = path.join(root, "dist");
-const required = ["index.html", "world.html", "careers.html", "missions.html", "profile.html", "assets/css/city.css", "assets/js/app.js", "manifest.webmanifest", "sw.js"];
+const required = ["index.html", "world.html", "careers.html", "missions.html", "profile.html", "assets/css/city.css", "assets/js/app.js", "manifest.webmanifest", "assets/icon.svg", "sw.js"];
 for (const file of required) {
   const full = path.join(source, file);
   const info = await stat(full).catch(() => null);
