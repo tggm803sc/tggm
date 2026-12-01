@@ -43,6 +43,8 @@ services:
     restart: unless-stopped
     environment:
       TGG_DEPLOY_DOMAIN: ${TGG_DEPLOY_DOMAIN:-}
+      TGG_DEPLOY_DOMAINS: ${TGG_DEPLOY_DOMAINS:-}
+      TGG_ACME_EMAIL: ${TGG_ACME_EMAIL:-}
     ports:
       - "80:80"
       - "443:443"
