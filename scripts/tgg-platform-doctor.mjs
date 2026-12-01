@@ -26,7 +26,8 @@ for (const file of [
   'tgg-ci/README.md','.github/workflows/tgg-deploy-check.yml',
   'deployment/start-tgg-deploy.sh','deployment/start-tgg-deploy.ps1',
   'deployment/start-tgg-platform-termux.sh','deployment/start-tgg-platform.ps1',
-  'scripts/tgg-platform-start.mjs','scripts/tgg-platform-doctor.mjs'
+  'scripts/tgg-platform-start.mjs','scripts/tgg-platform-doctor.mjs',
+  'tgg-living-city/package.json','tgg-living-city/build.mjs','tgg-living-city/src/index.html'
 ]) check('required file: '+file, await exists(file));
 
 for (const script of ['check:tgg-source','check:tgg-projects','check:tgg-deploy','check:tgg-platform','tgg:platform:start','tgg:platform:doctor']) {
@@ -34,7 +35,7 @@ for (const script of ['check:tgg-source','check:tgg-projects','check:tgg-deploy'
 }
 check('TGG World registered in Projects', Boolean(projects?.projects?.some(x=>x.id==='tgg-world')));
 check('TGG OS deploy target enabled', deployProjects?.projects?.['tgg-os']?.enabled === true);
-check('TGG World browser target enabled', deployProjects?.projects?.['tgg-world']?.enabled === true);
+check('TGG World browser target enabled', deployProjects?.projects?.['tgg-world']?.enabled === true);\ncheck('TGG Living City deploy target enabled', deployProjects?.projects?.['tgg-living-city']?.enabled === true);\ncheck('TGG Living City is separate from Unreal and Graphics Studio', /separate from Unreal TGG World and TGG Graphics Studio/i.test(deployProjects?.projects?.['tgg-living-city']?.description||''));
 check('TGG World remains separate browser target', /separate from the Unreal TGG World/i.test(deployProjects?.projects?.['tgg-world']?.description||''));
 check('TGG Source declared primary code host', projects?.primary_code_host === 'tgg-source');
 
