@@ -7,6 +7,8 @@ COMPOSE_FILE="$ROOT/deployment/TGGDeployCompose.yml"
 DATA_DIR="$ROOT/deployment/tgg-deploy-data"
 ARTIFACT_DIR="$ROOT/deployment/tgg-deploy-artifacts"
 CONNECT_DATA_DIR="$ROOT/deployment/tgg-connect-data"
+SOURCE_DATA_DIR="$ROOT/deployment/tgg-source-data"
+PROJECTS_DATA_DIR="$ROOT/deployment/tgg-projects-data"
 
 for command in node npm docker curl python3 git; do
   command -v "$command" >/dev/null 2>&1 || { echo "Missing required command: $command" >&2; exit 1; }
@@ -20,8 +22,8 @@ if [[ ! -d "$TGG_OS" ]]; then
 fi
 [[ -f "$TGG_OS/package.json" ]] || { echo "TGG OS checkout is incomplete at $TGG_OS" >&2; exit 1; }
 
-mkdir -p "$DATA_DIR" "$ARTIFACT_DIR" "$CONNECT_DATA_DIR"
-chmod 700 "$CONNECT_DATA_DIR"
+mkdir -p "$DATA_DIR" "$ARTIFACT_DIR" "$CONNECT_DATA_DIR" "$SOURCE_DATA_DIR" "$PROJECTS_DATA_DIR"
+chmod 700 "$CONNECT_DATA_DIR" "$SOURCE_DATA_DIR" "$PROJECTS_DATA_DIR"
 if [[ ! -f "$ENV_FILE" ]]; then
   cp "$ROOT/deployment/tgg-deploy.env.example" "$ENV_FILE"
   chmod 600 "$ENV_FILE"
@@ -34,8 +36,11 @@ for line in lines:
         k,v=line.split('=',1); values[k]=v
 if not values.get('TGG_DEPLOY_TOKEN') or values['TGG_DEPLOY_TOKEN'].startswith('replace-with-'): values['TGG_DEPLOY_TOKEN']=secrets.token_hex(32)
 if not values.get('TGG_CONNECT_TOKEN') or values['TGG_CONNECT_TOKEN'].startswith('replace-with-'): values['TGG_CONNECT_TOKEN']=secrets.token_hex(32)
+if not values.get('TGG_SOURCE_GIT_TOKEN') or values['TGG_SOURCE_GIT_TOKEN'].startswith('replace-with-'): values['TGG_SOURCE_GIT_TOKEN']=secrets.token_hex(32)
 values['TGG_DEPLOY_UID']=uid; values['TGG_DEPLOY_GID']=gid
 values['TGG_CONNECT_UID']=uid; values['TGG_CONNECT_GID']=gid
+values['TGG_SOURCE_UID']=uid; values['TGG_SOURCE_GID']=gid
+values['TGG_PROJECTS_UID']=uid; values['TGG_PROJECTS_GID']=gid
 out=[]; seen=set()
 for line in lines:
     if '=' in line and not line.lstrip().startswith('#'):
@@ -91,18 +96,20 @@ if [[ -n "$DOMAINS" ]]; then
   docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" --profile public-edge up -d --build
 else
   echo "No TGG_DEPLOY_DOMAIN set; starting private loopback-only mode."
-  docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" up -d --build tgg-deploy tgg-connect
+  docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" up -d --build tgg-deploy tgg-projects tgg-source tgg-connect
 fi
 echo "[5/5] Waiting for the local health endpoint..."
 for attempt in $(seq 1 30); do
-  if curl --fail --silent http://127.0.0.1:8788/v1/health >/dev/null && curl --fail --silent http://127.0.0.1:10050/health >/dev/null; then
+  if curl --fail --silent http://127.0.0.1:8788/v1/health >/dev/null && curl --fail --silent http://127.0.0.1:10020/health >/dev/null && curl --fail --silent http://127.0.0.1:10030/health >/dev/null && curl --fail --silent http://127.0.0.1:10050/health >/dev/null; then
     echo "TGG Native Deploy is healthy at http://127.0.0.1:8788"
     echo "TGG CONNECT is healthy at http://127.0.0.1:10050"
+    echo "TGG Projects is healthy at http://127.0.0.1:10020"
+    echo "TGG Source is healthy at http://127.0.0.1:10030"
     if [[ -n "$DOMAIN" ]]; then echo "HTTPS endpoint: https://$DOMAIN"; fi
     echo "Persistent releases: $DATA_DIR"; exit 0
   fi
   sleep 2
 done
 echo "TGG Deploy or TGG CONNECT container did not pass its health check." >&2
-docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" logs --tail=80 tgg-deploy tgg-connect >&2 || true
+docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" logs --tail=80 tgg-deploy tgg-projects tgg-source tgg-connect >&2 || true
 exit 1
