@@ -22,6 +22,7 @@ catch (error) { check('TGG Deploy project allowlist JSON', false, String(error))
 
 for (const file of [
   'tgg-source/server.mjs','tgg-source/repo-store.mjs','tgg-source/openapi.json',
+  'tgg-connect/server.mjs','tgg-connect/core-store.mjs','tgg-connect/client.mjs','tgg-connect/git-bridge.mjs',
   'tgg-projects/server.mjs','tgg-projects/state-store.mjs','tgg-projects/openapi.json',
   'tgg-ci/README.md','.github/workflows/tgg-deploy-check.yml',
   'deployment/start-tgg-deploy.sh','deployment/start-tgg-deploy.ps1',
@@ -29,7 +30,7 @@ for (const file of [
   'scripts/tgg-platform-start.mjs','scripts/tgg-platform-doctor.mjs'
 ]) check('required file: '+file, await exists(file));
 
-for (const script of ['check:tgg-source','check:tgg-projects','check:tgg-deploy','check:tgg-platform','tgg:platform:start','tgg:platform:doctor']) {
+for (const script of ['check:tgg-source','check:tgg-projects','check:tgg-connect','check:tgg-deploy','check:tgg-platform','tgg:platform:start','tgg:platform:doctor','tgg:connect:relay']) {
   check('npm script: '+script, Boolean(pkg?.scripts?.[script]));
 }
 check('TGG World registered in Projects', Boolean(projects?.projects?.some(x=>x.id==='tgg-world')));
@@ -42,7 +43,8 @@ if (live) {
   const endpoints = {
     projects: (process.env.TGG_PROJECTS_URL || 'http://127.0.0.1:10020').replace(/\/$/,''),
     source: (process.env.TGG_SOURCE_URL || 'http://127.0.0.1:10030').replace(/\/$/,''),
-    deploy: (process.env.TGG_DEPLOY_URL || 'http://127.0.0.1:8788').replace(/\/$/,'')
+    deploy: (process.env.TGG_DEPLOY_URL || 'http://127.0.0.1:8788').replace(/\/$/,''),
+    connect: (process.env.TGG_CONNECT_URL || 'http://127.0.0.1:10050').replace(/\/$/,'')
   };
   const get = async (url) => {
     const response = await fetch(url,{signal:AbortSignal.timeout(4000),headers:{accept:'application/json'}});
