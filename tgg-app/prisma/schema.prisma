@@ -182,6 +182,7 @@ model TggWebsiteProject {
   updatedAt DateTime @updatedAt
   owner     TggPlayer @relation(fields: [ownerId], references: [id], onDelete: Cascade)
   revisions TggWebsiteRevision[]
+  publishes TggWebsitePublish[]
   @@unique([ownerId, slug])
   @@index([ownerId, updatedAt])
 }
@@ -196,5 +197,18 @@ model TggWebsiteRevision {
   project TggWebsiteProject @relation(fields: [projectId], references: [id], onDelete: Cascade)
   editor TggPlayer @relation(fields: [editorId], references: [id], onDelete: Cascade)
   @@unique([projectId, revision])
+  @@index([projectId, createdAt])
+}
+
+model TggWebsitePublish {
+  id             String   @id @default(cuid())
+  projectId      String
+  revision       Int
+  releaseId      String   @unique
+  artifactSha256 String
+  status         String   @default("PUBLISHED")
+  createdAt      DateTime @default(now())
+  project        TggWebsiteProject @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
   @@index([projectId, createdAt])
 }
