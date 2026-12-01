@@ -29,7 +29,8 @@
       "workingDirectory": "tgg-game3d",
       "installCommand": [
         "npm",
-        "ci"
+        "ci",
+        "--include=dev"
       ],
       "testCommand": [
         "npm",
