@@ -232,3 +232,22 @@ export async function loadGLB(url, { THREE, GLTFLoader } = {}) {
   const gltf = await loader.parseAsync(buffer, url.slice(0, url.lastIndexOf('/') + 1));
   return { scene: gltf.scene, animations: gltf.animations ?? [], report: check, three };
 }
+
+// Loads an in-memory GLB selected by the user. GLB embeds its binary and images,
+// so the parser receives an empty resource base and never fetches sibling files.
+export async function loadGLBBuffer(input, { THREE, GLTFLoader } = {}) {
+  const buffer = input instanceof ArrayBuffer
+    ? input
+    : ArrayBuffer.isView(input)
+      ? input.buffer.slice(input.byteOffset, input.byteOffset + input.byteLength)
+      : null;
+  if (!buffer) throw new GLBError('loadGLBBuffer expects an ArrayBuffer or typed array');
+  const check = validateGLB(buffer);
+  if (!check.ok) throw new GLBError(`uploaded GLB failed validation: ${check.errors.join('; ')}`);
+  const three = THREE ?? (await import('three'));
+  const loaderModule =
+    GLTFLoader ?? (await import('three/examples/jsm/loaders/GLTFLoader.js')).GLTFLoader;
+  const loader = new loaderModule();
+  const gltf = await loader.parseAsync(buffer, '');
+  return { scene: gltf.scene, animations: gltf.animations ?? [], report: check, three };
+}
