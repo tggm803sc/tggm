@@ -34,7 +34,7 @@ services:
       context: ..
       dockerfile: tgg-deploy/Dockerfile
     restart: unless-stopped
-    user: "1000:1000"
+    user: "${TGG_DEPLOY_UID:-1000}:${TGG_DEPLOY_GID:-1000}"
     read_only: true
     init: true
     pids_limit: 128

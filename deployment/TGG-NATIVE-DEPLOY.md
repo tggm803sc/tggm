@@ -13,7 +13,7 @@ cp deployment/tgg-deploy.env.example deployment/tgg-deploy.env
 openssl rand -hex 32
 ```
 
-3. Put the generated random value into `TGG_DEPLOY_TOKEN` in `deployment/tgg-deploy.env`. Set `TGG_DEPLOY_CORS_ORIGINS` to the exact HTTPS origin serving TGG Hub. Do not commit the env file.
+3. Set TGG_DEPLOY_UID and TGG_DEPLOY_GID to the host user's numeric IDs (`id -u` and `id -g`). Put the generated random value into `TGG_DEPLOY_TOKEN` in `deployment/tgg-deploy.env`. Set `TGG_DEPLOY_CORS_ORIGINS` to the exact HTTPS origin serving TGG Hub. Do not commit the env file.
 4. Build TGG OS and publish to the same release store the container serves:
 
 ```bash
