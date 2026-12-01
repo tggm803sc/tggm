@@ -132,6 +132,10 @@ test('TGG CONNECT relay resumes, verifies and downloads a multi-chunk artifact a
     assert.equal(claimed.status,200);
     const claimedTask=(await claimed.json()).task;
     assert.equal(claimedTask.claimed_by,'tgg-relay');
+    const heartbeat=await fetch(baseUrl+'/v1/tasks/'+taskId+'/heartbeat',{
+      method:'POST',headers:{authorization:'Bearer '+token,'content-type':'application/json'},body:JSON.stringify({claim_id:claimedTask.claim_id})
+    });
+    assert.equal(heartbeat.status,200);
     const duplicateClaim=await fetch(baseUrl+'/v1/tasks/'+taskId+'/claim',{
       method:'POST',headers:{authorization:'Bearer '+token,'content-type':'application/json'},body:JSON.stringify({adapter_id:'tgg-relay'})
     });
