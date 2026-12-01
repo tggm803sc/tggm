@@ -45,3 +45,11 @@ Run `npm test` and `npm run build` from `tgg-game3d`. Browser visuals still requ
 - The star field uses a separate seeded generator (`861308`), so sky generation cannot change traffic behavior.
 - City geometry/material generation retains its own generator (`861306`). These independent streams prevent adding a new decorative random effect from silently changing vehicle or pedestrian spawns.
 - This guarantees repeatable procedural setup and random decision sequences for a given simulation step sequence; it does **not** make physics frame-rate-independent or network multiplayer deterministic.
+
+
+## Wet-night atmosphere — Pass 03
+
+- The road plane now exposes a bounded wetness control that lowers roughness and adds restrained metalness; the current Act I night profile starts at 42% wetness.
+- A lightweight rain streak field follows the player, using 220 streaks on small screens and 650 on larger screens. It is a single line-segment draw, not hundreds of individual meshes.
+- Rain positions use their own deterministic seed (`861309`) and recycle above the player, so the effect stays local and bounded instead of simulating particles across the entire city.
+- Rain is visual only in this pass: it does not change tire grip, braking distance, traffic behavior, mission timing, or audio. Those gameplay effects require a separate tuned handling/QA pass.

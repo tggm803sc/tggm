@@ -166,10 +166,12 @@ export function createCity() {
   const random = createSeededRandom(861306);
   const group = new THREE.Group();
 
-  const ground = new THREE.Mesh(
-    new THREE.PlaneGeometry(WORLD, WORLD),
-    new THREE.MeshStandardMaterial({ map: makeGroundTexture(random), roughness: 1, metalness: 0 }),
-  );
+  const groundMaterial = new THREE.MeshStandardMaterial({
+    map: makeGroundTexture(random),
+    roughness: 1,
+    metalness: 0,
+  });
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(WORLD, WORLD), groundMaterial);
   ground.rotation.x = -Math.PI / 2;
   group.add(ground);
 
@@ -365,5 +367,12 @@ export function createCity() {
   pools.instanceMatrix.needsUpdate = true;
   group.add(pools);
 
-  return { group, blocks: BLOCKS, landmarks: LANDMARKS };
+  function setWetness(amount = 0) {
+    const level = THREE.MathUtils.clamp(Number(amount) || 0, 0, 1);
+    groundMaterial.roughness = THREE.MathUtils.lerp(1, 0.28, level);
+    groundMaterial.metalness = THREE.MathUtils.lerp(0, 0.16, level);
+    groundMaterial.needsUpdate = true;
+  }
+
+  return { group, blocks: BLOCKS, landmarks: LANDMARKS, setWetness };
 }
