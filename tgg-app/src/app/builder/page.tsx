@@ -124,6 +124,7 @@ export default function WebsiteBuilderPage() {
       setCloudRevision(data.project.revision);
       setCloudStatus(`Loaded cloud revision ${data.project.revision}.`);
       await refreshHistory(cloudProjectId);
+      await refreshPublishHistory(cloudProjectId);
       setSaved(false);
       setCloudDirty(false);
     } catch (error) { setCloudStatus(error instanceof Error ? error.message : "Cloud load failed."); }
