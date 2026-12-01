@@ -19,3 +19,7 @@ This is a working identity/profile selection and local persistence foundation. T
 ## Build
 
 The profile panel is a separate small bundle so the player can still select/save their profile if WebGL renderer startup fails. It loads before the game entry and validates/saves the profile in the capture phase before the Start button handler begins the driving session.
+
+## Cargo van vehicle asset
+
+The browser runtime now has a dedicated low-poly/PBR-style TGG cargo van mesh class in `src/cargo-van.js`. It reuses the existing tested driving and collision physics through the `Car` base class while owning a distinct enclosed cargo body, cab glazing, cargo-door seams, side accent stripe, four wheels and headlights. It is a vehicle asset foundation only: it is not yet spawned into the live scene, player-swappable, or tied to cargo loading/mission triggers.
