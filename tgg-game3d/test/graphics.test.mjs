@@ -337,6 +337,43 @@ test('concurrent requests for one authored GLB share a single load', async () =>
   assert.deepEqual(studio.report().pendingAuthoredAssets, []);
 });
 
+
+test('local GLB uploads validate before attaching and can be unloaded', async () => {
+  const added = [];
+  const removed = [];
+  let receivedBytes = 0;
+  const scene = { add: (object) => added.push(object), remove: (object) => removed.push(object) };
+  const loadedScene = {};
+  const studio = createGraphicsStudio({
+    scene,
+    assetBufferLoader: async (buffer) => {
+      receivedBytes = buffer.byteLength;
+      return { scene: loadedScene, report: { ok: true, summary: '1 mesh · 12 tris · 1 materials' } };
+    },
+  });
+  const bytes = new Uint8Array([1, 2, 3, 4]);
+  const file = { name: 'avatar.glb', size: bytes.byteLength, arrayBuffer: async () => bytes.buffer };
+
+  const result = await studio.loadAssetFile('character.player-avatar', file);
+  assert.equal(result.scene, loadedScene);
+  assert.equal(receivedBytes, 4);
+  assert.deepEqual(added, [loadedScene]);
+  assert.equal(studio.manifest().assets.find((asset) => asset.id === 'character.player-avatar').status, 'in-game');
+  assert.equal(studio.unloadAsset('character.player-avatar'), true);
+  assert.deepEqual(removed, [loadedScene]);
+  assert.equal(studio.manifest().assets.find((asset) => asset.id === 'character.player-avatar').status, 'declared');
+});
+
+test('local GLB upload rejects non-GLB and oversized files before reading them', async () => {
+  let reads = 0;
+  const studio = createGraphicsStudio({ scene: { add() {} }, assetBufferLoader: async () => { throw new Error('must not run'); } });
+  const badExtension = { name: 'avatar.obj', size: 10, async arrayBuffer() { reads += 1; return new ArrayBuffer(10); } };
+  const oversized = { name: 'avatar.glb', size: GLB_LIMITS.bytes + 1, async arrayBuffer() { reads += 1; return new ArrayBuffer(1); } };
+  await assert.rejects(studio.loadAssetFile('character.player-avatar', badExtension), /\.glb file/);
+  await assert.rejects(studio.loadAssetFile('character.player-avatar', oversized), /upload limit/);
+  assert.equal(reads, 0);
+});
+
 test('authored asset loading refuses unknown ids and unsafe URLs before loading', async () => {
   let calls = 0;
   const studio = createGraphicsStudio({
