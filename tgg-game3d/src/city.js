@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { createSeededRandom } from './random.js';
 
 export const PITCH = 78;
 export const BLOCK = 60;
@@ -24,12 +25,6 @@ export const LANDMARKS = {
   hq: { x: 0, z: 0, name: 'TGG HQ', color: 0xff3048 },
 };
 
-let seed = 861306;
-function random() {
-  seed = (seed * 1664525 + 1013904223) >>> 0;
-  return seed / 4294967296;
-}
-
 function px(v) {
   return ((v + HALF) / WORLD) * 2048;
 }
@@ -38,7 +33,7 @@ function units(v) {
   return (v / WORLD) * 2048;
 }
 
-function makeGroundTexture() {
+function makeGroundTexture(random) {
   const canvas = document.createElement('canvas');
   canvas.width = 2048;
   canvas.height = 2048;
@@ -48,8 +43,8 @@ function makeGroundTexture() {
   ctx.fillRect(0, 0, 2048, 2048);
 
   for (let i = 0; i < 14000; i += 1) {
-    ctx.fillStyle = `rgba(255,255,255,${0.008 + Math.random() * 0.022})`;
-    ctx.fillRect(Math.random() * 2048, Math.random() * 2048, 1.7, 1.7);
+    ctx.fillStyle = `rgba(255,255,255,${0.008 + random() * 0.022})`;
+    ctx.fillRect(random() * 2048, random() * 2048, 1.7, 1.7);
   }
 
   // Lane dashes, skipped across intersections.
@@ -94,7 +89,7 @@ function makeGroundTexture() {
   return texture;
 }
 
-function makeWindowTexture() {
+function makeWindowTexture(random) {
   const canvas = document.createElement('canvas');
   canvas.width = 64;
   canvas.height = 128;
@@ -111,12 +106,12 @@ function makeWindowTexture() {
 
   for (let r = 0; r < rows; r += 1) {
     for (let c = 0; c < cols; c += 1) {
-      const roll = Math.random();
+      const roll = random();
       let color = '#0a1017';
       if (roll < 0.4) color = '#ffcf8a';
       else if (roll < 0.48) color = '#c7ff00';
       else if (roll < 0.56) color = '#8fd3ff';
-      ctx.globalAlpha = color === '#0a1017' ? 1 : 0.5 + Math.random() * 0.5;
+      ctx.globalAlpha = color === '#0a1017' ? 1 : 0.5 + random() * 0.5;
       ctx.fillStyle = color;
       ctx.fillRect(gapX + c * (cellW + gapX), gapY + r * (cellH + gapY), cellW, cellH);
     }
@@ -168,11 +163,12 @@ function makeSignTexture(label, color) {
 }
 
 export function createCity() {
+  const random = createSeededRandom(861306);
   const group = new THREE.Group();
 
   const ground = new THREE.Mesh(
     new THREE.PlaneGeometry(WORLD, WORLD),
-    new THREE.MeshStandardMaterial({ map: makeGroundTexture(), roughness: 1, metalness: 0 }),
+    new THREE.MeshStandardMaterial({ map: makeGroundTexture(random), roughness: 1, metalness: 0 }),
   );
   ground.rotation.x = -Math.PI / 2;
   group.add(ground);
@@ -219,7 +215,7 @@ export function createCity() {
     }
   }
 
-  const windowTexture = makeWindowTexture();
+  const windowTexture = makeWindowTexture(random);
   const buildingMesh = new THREE.InstancedMesh(
     new THREE.BoxGeometry(1, 1, 1),
     new THREE.MeshStandardMaterial({
@@ -232,6 +228,7 @@ export function createCity() {
     }),
     buildings.length,
   );
+  const facadeTint = new THREE.Color();
   buildings.forEach((building, index) => {
     matrix.compose(
       new THREE.Vector3(building.x, 0.5 + building.h / 2, building.z),
@@ -239,8 +236,12 @@ export function createCity() {
       new THREE.Vector3(building.w, building.h, building.d),
     );
     buildingMesh.setMatrixAt(index, matrix);
+    // Restrained cool/warm facade variation without adding draw calls.
+    facadeTint.setHSL(0.57 + random() * 0.09, 0.12 + random() * 0.12, 0.78 + random() * 0.14);
+    buildingMesh.setColorAt(index, facadeTint);
   });
   buildingMesh.instanceMatrix.needsUpdate = true;
+  if (buildingMesh.instanceColor) buildingMesh.instanceColor.needsUpdate = true;
   group.add(buildingMesh);
 
   // Rooftop neon rims on a third of the towers.
