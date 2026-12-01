@@ -199,12 +199,23 @@ export function recordChapterEightChoice(save, choiceId) {
   const choicePath = ARTIST_BILL_CHOICES.includes(choice) ? 'artist' : 'producer';
   if (path !== choicePath) return save;
   const flags = save.world?.story?.flags || {};
-  if (flags[choice.flag]) return save;
+  if (flags[choice.flag] && !ARTIST_BILL_CHOICES.concat(PRODUCER_CREDIT_CHOICES).some((entry) => entry !== choice && flags[entry.flag])) {
+    // The same answer again is a no-op, not a rewrite.
+    return save;
+  }
+  // A replay is allowed to change its mind, but it cannot hold two doors on one
+  // path: the later answer is the one the chapter keeps, so the completion card
+  // reads the decision the player just made. Chapter 9 already works this way.
+  const next = { ...flags };
+  for (const entry of choicePath === 'artist' ? ARTIST_BILL_CHOICES : PRODUCER_CREDIT_CHOICES) {
+    delete next[entry.flag];
+  }
+  next[choice.flag] = true;
   return {
     ...save,
     world: {
       ...(save.world || {}),
-      story: { ...(save.world?.story || {}), flags: { ...flags, [choice.flag]: true } },
+      story: { ...(save.world?.story || {}), flags: next },
     },
   };
 }

@@ -128,6 +128,11 @@ import {
   producerVerdictScript,
 } from '../chapter-eight.js';
 import {
+  CHAPTER_PERFORM_STEPS,
+  CHAPTER_STUDIO_BRIEFS,
+  CHAPTER_TALK_STEPS,
+} from '../chapter-rooms.js';
+import {
   CHAPTER_NINE_ARTIST_MISSION,
   CHAPTER_NINE_PRODUCER_MISSION,
   artistDoorScript as chapterNineDoorScript,
@@ -4724,31 +4729,6 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   function isStoryChapterMission(missionId) {
     return isChapterEightMission(missionId) || isChapterNineMission(missionId);
   }
-
-  const CHAPTER_TALK_STEPS = {
-    'm8-read-the-bill': { script: artistBillScript, prompt: 'Press E to hear the bill' },
-    'm8-answer-the-room': { script: artistPosterScript, prompt: 'Press E to answer for the poster' },
-    'm8-otis-listens': { script: producerVerdictScript, prompt: 'Press E to hear what Otis said' },
-    'm8-sign-the-line': { script: producerCreditScript, prompt: 'Press E to sign the producer line' },
-    'm9-read-the-offer': { script: chapterNineOfferScript, prompt: 'Press E to read the festival offer' },
-    'm9-sign-the-door': { script: chapterNineDoorScript, prompt: 'Press E to choose the poster' },
-    'm9-hear-crown': { script: chapterNineCallScript, prompt: 'Press E to take Voss’s call' },
-    'm9-take-the-desk': { script: chapterNineOfferBranch, prompt: 'Press E to answer the offer' },
-  };
-
-  const CHAPTER_STUDIO_BRIEFS = {
-    'm8-cut-the-side': { script: producerBriefScript, prompt: 'Press E to cut the side', idle: 'The console is where the side gets cut' },
-    'm9-cut-the-house': {
-      script: producerHouseBriefScript,
-      prompt: 'Press E to cut the house record',
-      idle: 'The console is where the house record gets cut',
-    },
-  };
-
-  const CHAPTER_PERFORM_STEPS = {
-    'm8-hold-the-room': { prompt: 'Press E to play the midnight set', idle: 'The stage ring is where the set runs' },
-    'm9-hold-the-headline': { prompt: 'Press E to play the headline set', idle: 'The stage ring is where the headline set runs' },
-  };
 
   let chapterTalkBusy = false;
   const chapterBriefed = new Set();

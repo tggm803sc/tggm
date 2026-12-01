@@ -114,14 +114,25 @@ test('the branch the overlay sends is one the mission accepts', () => {
   }
 });
 
-test('a decision is recorded once, keeps the first answer and never completes a mission', () => {
+test('a decision is recorded once, keeps one door per path and never completes a mission', () => {
   const chosen = recordChapterEightChoice(ARTIST, 'artist-bill-split');
   assert.equal(chosen.world.story.flags['artist-bill-split'], true);
   assert.equal(chapterEightDecision(chosen, CHAPTER_EIGHT_ARTIST_MISSION).id, 'artist-bill-split');
   assert.deepEqual(chosen.progress.missionsCompleted, ARTIST.progress.missionsCompleted, 'a decision is not a completion');
   assert.equal(recordChapterEightChoice(chosen, 'artist-bill-split'), chosen, 'same answer is a no-op');
+  // A replay may change its mind. The later door replaces the earlier one, so a
+  // save can never hold two answers to the same question.
   const second = recordChapterEightChoice(chosen, 'artist-bill-headline');
-  assert.equal(chapterEightDecision(second, CHAPTER_EIGHT_ARTIST_MISSION).id, 'artist-bill-split', 'the first answer is kept');
+  assert.equal(chapterEightDecision(second, CHAPTER_EIGHT_ARTIST_MISSION).id, 'artist-bill-headline', 'the latest answer is the one kept');
+  assert.equal(second.world.story.flags['artist-bill-split'], undefined, 'the old door is cleared');
+  assert.equal(
+    Object.keys(second.world.story.flags).filter((flag) => flag.startsWith('artist-bill-')).length,
+    1,
+    'one artist door at a time',
+  );
+  const artistCard = chapterEightCompletion(CHAPTER_EIGHT_ARTIST_MISSION, second);
+  assert.match(artistCard.subtitle, /headline/i, 'the card names the door just chosen');
+  assert.ok(artistCard.rows.some((row) => /headline/i.test(row)));
   assert.equal(recordChapterEightChoice(chosen, 'not-a-choice'), chosen, 'an unknown answer is refused');
   const producer = recordChapterEightChoice(PRODUCER, 'producer-points');
   assert.equal(chapterEightDecision(producer, CHAPTER_EIGHT_PRODUCER_MISSION).id, 'producer-points');

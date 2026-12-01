@@ -355,3 +355,22 @@ second Chapter 8 decision on the same path, so a replayed chapter can hold two
 `artist-bill-*` / `producer-*` flags and the completion card shows the first one
 found rather than the door just chosen. Chapter 9 already enforces one door per
 path; Chapter 8 should get the same guard.
+
+## Update 2026-12-01 — one Chapter 8 door per path, and beats that cannot vanish
+
+- `recordChapterEightChoice` now replaces the earlier answer on the same path
+  instead of adding a second flag. A replayed chapter holds exactly one
+  `artist-bill-*` or `producer-*` decision, and the completion card reads the
+  door just chosen. Repeating the same answer is still a no-op, and the wrong
+  path is still refused.
+- The chapter room beats moved out of `session.js` into `src/world/chapter-rooms.js`
+  as data (`CHAPTER_TALK_STEPS`, `CHAPTER_STUDIO_BRIEFS`, `CHAPTER_PERFORM_STEPS`,
+  resolved by `chapterRoomHandler(beat)`). A test now walks every Chapter 8 and 9
+  beat, checks it resolves to a handler whose script returns lines, that each beat
+  answers a `MISSION_EVENTS` entry, and that every objective has a beat to open it.
+- A second test reads `session.js` and fails if the session calls a
+  `startChapter*` / `runChapter*` function it never defines, which is the exact
+  shape of the console regression: renamed at the call site, missing at the
+  definition, silent at runtime.
+
+Full suite green, build clean.
