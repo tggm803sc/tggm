@@ -42,6 +42,7 @@ export function createGraphicsStudio(context) {
     lastCapture: null,
   };
   const loadedAssets = new Map();
+  const pendingAssets = new Map();
 
   const profile = () => resolveProfile(state.quality);
   const anisotropyLimit = () => Math.min(profile().anisotropy, renderer?.capabilities?.getMaxAnisotropy?.() ?? profile().anisotropy);
@@ -97,21 +98,30 @@ export function createGraphicsStudio(context) {
 
   // Authored GLBs are validated before parsing, then attached to the existing
   // game scene. The studio never creates a second renderer or scene.
-  async function loadAsset(id) {
-    if (!scene?.add) throw new Error('the studio has no scene to receive authored assets');
+  function loadAsset(id) {
+    if (!scene?.add) return Promise.reject(new Error('the studio has no scene to receive authored assets'));
     const asset = assets.get(id);
-    if (!asset) throw new Error(`unknown asset: ${id}`);
-    if (asset.source !== 'glb' || !asset.url) throw new Error(`${id} is not a declared GLB asset`);
-    if (loadedAssets.has(id)) return loadedAssets.get(id).result;
-    if (/^(?:[a-z]+:|\/\/)|(?:^|\/)\.\.(?:\/|$)/i.test(asset.url)) {
-      throw new Error('authored asset URL must be a safe relative path');
+    if (!asset) return Promise.reject(new Error(`unknown asset: ${id}`));
+    if (asset.source !== 'glb' || !asset.url) return Promise.reject(new Error(`${id} is not a declared GLB asset`));
+    if (loadedAssets.has(id)) return Promise.resolve(loadedAssets.get(id).result);
+    if (pendingAssets.has(id)) return pendingAssets.get(id);
+    if (/^(?:[a-z]+:|\\/\\/)|(?:^|\\/)\\.\\.(?:\\/|$)/i.test(asset.url)) {
+      return Promise.reject(new Error('authored asset URL must be a safe relative path'));
     }
-    const result = await assetLoader(asset.url);
-    if (!result?.scene) throw new Error(`${id} loader returned no scene`);
-    scene.add(result.scene);
-    loadedAssets.set(id, { result, asset });
-    assets.register({ ...asset, status: 'in-game', module: 'runtime GLB loader', report: result.report?.summary ?? null });
-    return result;
+    const pending = (async () => {
+      const result = await assetLoader(asset.url);
+      if (!result?.scene) throw new Error(`${id} loader returned no scene`);
+      scene.add(result.scene);
+      loadedAssets.set(id, { result, asset });
+      assets.register({ ...asset, status: 'in-game', module: 'runtime GLB loader', report: result.report?.summary ?? null });
+      return result;
+    })();
+    pendingAssets.set(id, pending);
+    pending.then(
+      () => { if (pendingAssets.get(id) === pending) pendingAssets.delete(id); },
+      () => { if (pendingAssets.get(id) === pending) pendingAssets.delete(id); },
+    );
+    return pending;
   }
 
   function unloadAsset(id) {
@@ -153,6 +163,7 @@ export function createGraphicsStudio(context) {
       summary: formatSample(sample),
       assets: assets.export().counts,
       loadedAuthoredAssets: [...loadedAssets.keys()],
+      pendingAuthoredAssets: [...pendingAssets.keys()],
       photo: state.photo?.id ?? null,
     };
   }
