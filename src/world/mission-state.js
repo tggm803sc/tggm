@@ -15,6 +15,11 @@ export const MISSION_EVENTS = {
   'sl-setup-market': 'enter-vehicle',
   'sl-vendor-terms': 'arrive-pickup',
   'sl-close-market': 'route-complete',
+  // Chapter 6 freight run (src/world/cargo-freight.js).
+  'cf-collect-van': 'enter-vehicle',
+  'cf-load-cargo': 'cargo-loaded',
+  'cf-deliver-airport': 'arrive-delivery',
+  'cf-return-van': 'route-complete',
   'meet-tariq': 'dialogue-complete',
   'reach-van': 'enter-vehicle',
   'drive-cargo': 'arrive-pickup',

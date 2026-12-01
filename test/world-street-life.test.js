@@ -143,10 +143,11 @@ test('chapter 5 is registered without moving an existing prerequisite', () => {
     CHAPTERS.reduce((total, chapter) => total + chapter.missionIds.length, 0),
     MISSIONS.length,
   );
-  assert.deepEqual(
-    orderedMissions(MISSIONS).slice(-2).map((mission) => mission.id),
-    NEW_IDS,
-  );
+  // The street missions stay adjacent and in order. Later chapters append
+  // after them, so this asserts contiguity rather than "last in the list".
+  const orderedIds = orderedMissions(MISSIONS).map((mission) => mission.id);
+  const streetStart = orderedIds.indexOf(NEW_IDS[0]);
+  assert.deepEqual(orderedIds.slice(streetStart, streetStart + 2), NEW_IDS);
   // Act 4 still starts from the signature — appending Chapter 5 moved nothing.
   assert.deepEqual(
     missionPrerequisites(missionById('m4-01-the-price-of-a-name'), MISSIONS),

@@ -333,7 +333,7 @@ test('structural playtest proves the mission is implementable and says what it c
   assert.equal(report.humanPlaytest, false);
   assert.ok(report.limitation.includes('does not validate'));
   // Every playable mission is listed, including the beat-driven expansion.
-  assert.equal(report.implementedMissions.length, 42);
+  assert.equal(report.implementedMissions.length, 43);
   ['m1-01-deadline-gate-9', 'm1-02-the-room', 'm1-03-play-it-for-the-city', 'm1-04-first-drop', 'm2-01-crown-offer', 'm2-02-the-vault-set', 'm2-03-harborline-money', 'm2-04-flats-invite', 'm2-05-depot-session', 'm3-01-the-split', 'm3-02-live-at-the-current', 'm3-03-meridian-sound', 'm3-04-signature', 'm4-01-the-price-of-a-name', 'm4-02-the-better-version', 'm4-03-the-letter', 'm4-02-the-second-page', 'm4-05-the-four-folders', 'm4-06-the-thursday', 'm4-07-the-room-rate', 'm4-08-three-minutes', 'm4-09-the-block', 'm5-01-block-walk', 'm5-02-night-market'].forEach((id) => {
     assert.ok(report.implementedMissions.includes(id), `${id} is implemented`);
   });

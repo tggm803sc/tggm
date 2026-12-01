@@ -16,6 +16,7 @@ import { ACT4_LONG_STRAIGHT_PLAYABLE_MISSIONS } from './act4-long-straight.js';
 import { ACT4_OFFER_PLAYABLE_MISSIONS, endingRecord } from './act4-offer.js';
 import { ACT4_ROOMS_PLAYABLE_MISSIONS } from './act4-rooms.js';
 import { STREET_LIFE_PLAYABLE_MISSIONS } from './street-missions.js';
+import { CARGO_FREIGHT_PLAYABLE_MISSIONS } from './cargo-freight.js';
 
 const LINE = (speakerId, line) => ({ speakerId, line });
 
@@ -742,6 +743,8 @@ export const DAY4_MISSIONS = [
   ...ACT4_OFFER_PLAYABLE_MISSIONS,
   // 5.1–5.2 the block: street missions on the same beats and decision store.
   ...STREET_LIFE_PLAYABLE_MISSIONS,
+  // 6.1 the freight run: the cargo van, the counter, the air-cargo hall and the return.
+  ...CARGO_FREIGHT_PLAYABLE_MISSIONS,
 ];
 
 const BY_ID = new Map(DAY4_MISSIONS.map((mission) => [mission.id, mission]));
