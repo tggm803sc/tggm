@@ -1,8 +1,8 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import crypto from 'node:crypto';
+import crypto from 'node:crypto';\nimport {createReadStream,createWriteStream} from 'node:fs';\nimport {Readable,Transform} from 'node:stream';\nimport {pipeline} from 'node:stream/promises';
 
-const CHUNK_SIZE=4*1024*1024;
+async function hashFile(filePath){\n  const hash=crypto.createHash('sha256');\n  for await(const chunk of createReadStream(filePath))hash.update(chunk);\n  return hash.digest('hex');\n}
 async function request(baseUrl,token,pathname,options={}){
   const response=await fetch(new URL(pathname,baseUrl),{
     ...options,
@@ -18,7 +18,7 @@ export async function uploadFile({baseUrl,token,filePath,source,destination,onPr
   if(!baseUrl||!token||!filePath)throw new Error('baseUrl_token_and_filePath_required');
   const stat=await fs.stat(filePath);
   if(!stat.isFile()||stat.size<1)throw new Error('artifact_must_be_a_nonempty_file');
-  const sha256=crypto.createHash('sha256').update(await fs.readFile(filePath)).digest('hex');
+  const sha256=await hashFile(filePath);
   const init=await request(baseUrl,token,'/v1/transfers',{
     method:'POST',headers:{'content-type':'application/json'},
     body:JSON.stringify({filename:path.basename(filePath),size:stat.size,sha256,source,destination})
@@ -34,7 +34,7 @@ export async function uploadFile({baseUrl,token,filePath,source,destination,onPr
       await request(baseUrl,token,'/v1/transfers/'+transfer.id+'/chunks/'+index,{
         method:'PUT',headers:{'content-type':'application/octet-stream','content-length':String(length)},body:buffer
       });
-      onProgress({id:transfer.id,uploaded:index+1,total:transfer.chunks});
+      onProgress({id:transfer.id,uploaded:transfer.received.length+index+1,total:transfer.chunks});
     }
   }finally{await handle.close();}
   const completed=await request(baseUrl,token,'/v1/transfers/'+transfer.id+'/finalize',{method:'POST'});
