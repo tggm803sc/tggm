@@ -236,6 +236,7 @@ before(async () => {
 });
 
 after(async () => {
+  if (!DELIVERED_PRESENT) return;
   delete globalThis.document;
   await new Promise((resolve) => server.close(resolve));
   await rm(workspace, { recursive: true, force: true });
