@@ -1,6 +1,6 @@
 # TGG Native Deploy — self-hosted deployment platform
 
-TGG Deploy publishes TGG applications from a TGG-owned host. It uses immutable SHA-256-verified releases, persistent local storage, an atomic active-release pointer, health/status APIs and verified rollback. It does not require Oracle or GitHub Actions to serve built releases.
+TGG Deploy publishes TGG applications from a TGG-owned host. It uses immutable SHA-256-verified releases, persistent local storage, an atomic active-release pointer, health/status APIs and verified rollback. The same stack now includes TGG CONNECT as a separately authenticated adapter/task/artifact service. It does not require Oracle or GitHub Actions to serve built releases.
 
 ## One-command host setup
 
@@ -19,16 +19,17 @@ Leave `TGG_DEPLOY_DOMAIN` and `TGG_DEPLOY_PUBLIC_URL` empty. The service is avai
 ## Public HTTPS mode with TGG Edge
 
 1. Set `TGG_DEPLOY_DOMAIN` to the primary deployment hostname, such as `deploy.your-domain.example`.
-2. Set `TGG_DEPLOY_DOMAINS` to every hostname served by TGG Edge, comma-separated, such as `deploy.your-domain.example,hub.your-domain.example,world.your-domain.example`.
-3. Point each hostname's A/AAAA records at the TGG host.
-4. Allow inbound TCP ports 80 and 443 (plus UDP 443 for HTTP/3).
-5. Set `TGG_DEPLOY_HOST_MAP` to a JSON hostname-to-project map, e.g. `{"hub.your-domain.example":"tgg-os","world.your-domain.example":"tgg-world"}`.
-6. Set `TGG_DEPLOY_CORS_ORIGINS` to the exact HTTPS origin of TGG Hub, e.g. `https://hub.your-domain.example`.
-7. Leave `TGG_DEPLOY_PUBLIC_URL` empty to derive `https://TGG_DEPLOY_DOMAIN`, or set it explicitly.
-8. Optionally set `TGG_ACME_EMAIL` for certificate notices.
-9. Run the bootstrap script. It starts the optional `public-edge` Compose profile.
+2. Set `TGG_DEPLOY_DOMAINS` to every hostname served by TGG Edge, comma-separated, such as `deploy.your-domain.example,hub.your-domain.example,world.your-domain.example,connect.your-domain.example`.
+3. Set `TGG_CONNECT_DOMAIN` to the dedicated API hostname (for example `connect.your-domain.example`) and include it in `TGG_DEPLOY_DOMAINS`. Leave it empty to keep CONNECT local-only.
+4. Point each hostname's A/AAAA records at the TGG host.
+5. Allow inbound TCP ports 80 and 443 (plus UDP 443 for HTTP/3).
+6. Set `TGG_DEPLOY_HOST_MAP` to a JSON hostname-to-project map, e.g. `{"hub.your-domain.example":"tgg-os","world.your-domain.example":"tgg-world"}`.
+7. Set `TGG_DEPLOY_CORS_ORIGINS` to the exact HTTPS origin of TGG Hub, e.g. `https://hub.your-domain.example`.
+8. Leave `TGG_DEPLOY_PUBLIC_URL` empty to derive `https://TGG_DEPLOY_DOMAIN`, or set it explicitly.
+9. Optionally set `TGG_ACME_EMAIL` for certificate notices.
+10. Run the bootstrap script. It starts the optional `public-edge` Compose profile.
 
-TGG Edge is TGG's HTTPS ingress service built on Caddy. Its entrypoint validates the configured hostnames and generates one site block per hostname, obtains and renews certificates automatically, and proxies to the private TGG Deploy container. The deploy service remains on a private Docker network and loopback-only host port. Do not expose port 8788 publicly. The browser Hub only reads status/release history; it never receives the deploy token or performs privileged mutations.
+TGG Edge is TGG's HTTPS ingress service built on Caddy. Its entrypoint validates the configured hostnames and generates one site block per hostname, obtains and renews certificates automatically, and routes the dedicated CONNECT hostname to the private `tgg-connect:10050` service; other configured hostnames route to TGG Deploy. The CONNECT service is also bound to host loopback at `127.0.0.1:10050` for local administration. Do not expose ports 8788 or 10050 directly. The browser Hub only reads status/release history; it never receives the deploy or CONNECT master token.
 
 ## Manual operations
 
@@ -40,7 +41,7 @@ docker compose --env-file deployment/tgg-deploy.env -f deployment/TGGDeployCompo
 docker compose --env-file deployment/tgg-deploy.env -f deployment/TGGDeployCompose.yml logs -f
 ```
 
-Persistent release data is in `deployment/tgg-deploy-data`; the host env file and artifacts are ignored by Git. Create a verified snapshot before host replacement with `npm run tgg:deploy:backup -- --output /path/to/tgg-deploy-backup`, verify it with `npm run tgg:deploy:backup:verify -- --source /path/to/tgg-deploy-backup`, and restore to a new data directory with `npm run tgg:deploy:restore -- --source /path/to/tgg-deploy-backup --destination /path/to/restored-data`. Restore never overwrites an existing data directory.
+Persistent release data is in `deployment/tgg-deploy-data`; CONNECT credentials, transfers and artifacts are in `deployment/tgg-connect-data`. The host env file and data directories are ignored by Git. The bootstrap generates a CONNECT master token into the protected env file; use it only on the trusted host to issue per-adapter credentials with `node tgg-connect/cli.mjs credential-create`. Give FreeBuff and Kilo separate scoped tokens, never the master token. Create a verified snapshot before host replacement with `npm run tgg:deploy:backup -- --output /path/to/tgg-deploy-backup`, verify it with `npm run tgg:deploy:backup:verify -- --source /path/to/tgg-deploy-backup`, and restore to a new data directory with `npm run tgg:deploy:restore -- --source /path/to/tgg-deploy-backup --destination /path/to/restored-data`. Restore never overwrites an existing data directory.
 
 ## Current boundary
 
