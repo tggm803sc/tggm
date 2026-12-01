@@ -5,6 +5,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import {pipeline} from 'node:stream/promises';
 import {fileURLToPath} from 'node:url';
+import {initCoreStore,listAdapters,registerAdapter,createTask,getTask,listTasks,approveTask,transitionTask} from './core-store.mjs';
 
 const ROOT=path.dirname(fileURLToPath(import.meta.url));
 const HOST=String(process.env.TGG_CONNECT_HOST||'127.0.0.1');
@@ -14,7 +15,8 @@ const DATA=path.resolve(process.env.TGG_CONNECT_DATA||path.join(process.env.HOME
 const CHUNK_SIZE=4*1024*1024;
 const MAX_CHUNK=8*1024*1024;
 const MAX_FILE=4*1024*1024*1024;
-const ID=/^[0-9a-f-]{36}$/i;\nconst transferLocks=new Map();
+const ID=/^[0-9a-f-]{36}$/i;
+const transferLocks=new Map();
 
 if(!TOKEN||TOKEN.length<32)throw new Error('TGG_CONNECT_TOKEN_required_minimum_32_characters');
 if(!Number.isInteger(PORT)||PORT<1||PORT>65535)throw new Error('invalid_TGG_CONNECT_PORT');
@@ -23,6 +25,7 @@ const TRANSFERS=path.join(DATA,'transfers');
 const OBJECTS=path.join(DATA,'objects');
 await fs.mkdir(TRANSFERS,{recursive:true,mode:0o700});
 await fs.mkdir(OBJECTS,{recursive:true,mode:0o700});
+await initCoreStore(DATA);
 
 const json=(res,status,data,headers={})=>{
   res.writeHead(status,{'content-type':'application/json; charset=utf-8','cache-control':'no-store','x-content-type-options':'nosniff',...headers});
@@ -37,7 +40,14 @@ const transferDir=id=>path.join(TRANSFERS,id);
 const metadataPath=id=>path.join(transferDir(id),'metadata.json');
 const objectPath=id=>path.join(OBJECTS,id+'.blob');
 
-async function withTransferLock(id,fn){\n  const previous=transferLocks.get(id)||Promise.resolve();\n  let release;const current=new Promise(resolve=>{release=resolve;});\n  transferLocks.set(id,current);\n  await previous;\n  try{return await fn();}\n  finally{release();if(transferLocks.get(id)===current)transferLocks.delete(id);}\n}\nasync function readJson(req,max=64*1024){
+async function withTransferLock(id,fn){
+  const previous=transferLocks.get(id)||Promise.resolve();
+  let release;const current=new Promise(resolve=>{release=resolve;});
+  transferLocks.set(id,current);
+  await previous;
+  try{return await fn();}
+  finally{release();if(transferLocks.get(id)===current)transferLocks.delete(id);}
+}\nasync function readJson(req,max=64*1024){
   const parts=[];let size=0;
   for await(const part of req){size+=part.length;if(size>max)throw new Error('request_body_too_large');parts.push(part);}
   if(!size)return {};
@@ -78,6 +88,21 @@ async function route(req,res){
   if(req.method==='GET'&&url.pathname==='/health')return json(res,200,{ok:true,service:'tgg-connect-relay',owner:'TGG',auth_required:true,host:HOST,port:PORT});
   if(!authorized(req))return json(res,401,{ok:false,error:'connect_auth_required'},{'www-authenticate':'Bearer realm="TGG CONNECT"'});
 
+  if(req.method==='GET'&&url.pathname==='/v1/adapters')return json(res,200,{ok:true,adapters:await listAdapters()});
+  if(req.method==='POST'&&url.pathname==='/v1/adapters')return json(res,201,{ok:true,adapter:await registerAdapter(await readJson(req))});
+  if(req.method==='GET'&&url.pathname==='/v1/tasks')return json(res,200,{ok:true,tasks:await listTasks(url.searchParams.get('limit'))});
+  if(req.method==='POST'&&url.pathname==='/v1/tasks')return json(res,201,{ok:true,task:await createTask(await readJson(req))});
+  const taskParts=url.pathname.split('/').filter(Boolean);
+  if(taskParts[0]==='v1'&&taskParts[1]==='tasks'&&ID.test(taskParts[2]||'')){
+    const taskId=taskParts[2],action=taskParts[3]||'';
+    if(req.method==='GET'&&!action)return json(res,200,{ok:true,task:await getTask(taskId)});
+    if(req.method==='POST'&&action==='approve'){
+      const input=await readJson(req);
+      return json(res,200,{ok:true,task:await approveTask(taskId,input.actor)});
+    }
+    if(req.method==='POST'&&action==='status')return json(res,200,{ok:true,task:await transitionTask(taskId,await readJson(req))});
+  }
+
   if(req.method==='POST'&&url.pathname==='/v1/transfers'){
     const input=await readJson(req);
     const size=Number(input.size);
@@ -98,14 +123,7 @@ async function route(req,res){
   }
 
   const match=url.pathname.match(/^\/v1\/transfers\/([0-9a-f-]{36})(?:\/chunks\/(\d+)|\/(finalize|download))?$/i);
-  if(!match){
-    if(req.method==='GET'&&url.pathname==='/v1/adapters')return json(res,200,{ok:true,adapters:[
-      {adapter_id:'tgg-relay',status:'active',capabilities:['artifact.upload','artifact.download','artifact.verify']},
-      {adapter_id:'tgg-source',status:'external',capabilities:['git.clone','git.fetch','git.push','git.bundle']},
-      {adapter_id:'tgg-projects',status:'external',capabilities:['project.registry','project.snapshot','project.asset']}
-    ]});
-    return json(res,404,{ok:false,error:'route_not_found'});
-  }
+  if(!match)return json(res,404,{ok:false,error:'route_not_found'});
   const [,id,indexText,action]=match;
   const meta=await loadTransfer(id);
 
@@ -163,7 +181,7 @@ async function route(req,res){
 
 const server=http.createServer((req,res)=>{
   route(req,res).catch(error=>{
-    if(!res.headersSent)json(res,/not_found/.test(error.message)?404:/auth/.test(error.message)?401:/incomplete|conflict|not_uploading|integrity/.test(error.message)?409:/invalid|mismatch|too_large/.test(error.message)?400:500,{ok:false,error:String(error.message||error)});
+    if(!res.headersSent)json(res,/not_found/.test(error.message)?404:/auth/.test(error.message)?401:/incomplete|conflict|not_uploading|not_complete|integrity|not_registered|awaiting_approval|state_transition/.test(error.message)?409:/approval_required/.test(error.message)?403:/invalid|mismatch|too_large|must_not_contain|request_body/.test(error.message)?400:500,{ok:false,error:String(error.message||error)});
     else res.destroy(error);
   });
 });
