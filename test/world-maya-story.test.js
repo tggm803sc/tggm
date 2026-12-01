@@ -16,6 +16,7 @@ import {
   recordMayaTerms,
 } from '../src/world/maya-story.js';
 import { FREIGHT_MISSION_ID } from '../src/world/cargo-freight.js';
+import { chapterEightPath } from '../src/world/chapter-eight.js';
 import { CHAPTERS, MISSIONS, missionById } from '../src/world/data/story.js';
 import { missionAvailable, missionPrerequisites } from '../src/world/progression.js';
 import { MISSION_EVENTS, createMissionRun, dispatchMissionEvent } from '../src/world/mission-state.js';
@@ -112,7 +113,7 @@ test("Maya's invitation is in the shape the dialogue overlay plays", () => {
 test('the terms are recorded once, survive a reload, and never touch the completion list', () => {
   const start = saveWith([FREIGHT_MISSION_ID]);
   const chosen = recordMayaTerms(start, 'terms-artist');
-  assert.equal(chosen.world.story.flags[MAYA_TERMS[0].flag], true);
+  assert.equal(chosen.world.story.flags[MAYA_TERMS[0].id], true);
   assert.equal(mayaTerms(chosen), 'artist');
   assert.deepEqual(chosen.progress.missionsCompleted, start.progress.missionsCompleted, 'terms are not a completion');
 
@@ -125,16 +126,35 @@ test('the terms are recorded once, survive a reload, and never touch the complet
   assert.equal(mayaTerms(recordMayaTerms(start, 'terms-producer')), 'producer');
 });
 
-test('switching terms keeps exactly one agreement in the save', () => {
-  const first = recordMayaTerms(saveWith([FREIGHT_MISSION_ID]), 'terms-artist');
-  const second = {
-    ...first,
-    world: { story: { flags: { ...first.world.story.flags, [MAYA_TERMS[1].flag]: true } } },
+const termsFlags = (save) =>
+  Object.keys(save.world.story.flags).filter((flag) => /^maya-terms-/.test(flag)).length;
+
+test('replaying the terms replaces the earlier agreement, never holds two', () => {
+  const artist = recordMayaTerms(saveWith([FREIGHT_MISSION_ID]), 'terms-artist');
+
+  // 7.1 replayed as the other role: the door just chosen is the one the save
+  // walks through, so Chapter 8 cannot read the stale agreement.
+  const producer = recordMayaTerms(artist, 'terms-producer');
+  assert.equal(mayaTerms(producer), 'producer');
+  assert.equal(producer.world.story.flags[MAYA_TERMS[1].id], true);
+  assert.equal(producer.world.story.flags[MAYA_TERMS[0].id], undefined, 'the old agreement is cleared');
+  assert.equal(termsFlags(producer), 1, 'one door at a time');
+  assert.equal(chapterEightPath(producer), 'producer', 'Chapter 8 follows the latest answer');
+
+  const back = recordMayaTerms(producer, 'terms-artist');
+  assert.equal(mayaTerms(back), 'artist');
+  assert.equal(mayaTermsRecord(back).choiceId, 'terms-artist');
+  assert.equal(termsFlags(back), 1, 'still one door');
+  assert.equal(chapterEightPath(back), 'artist');
+
+  // A save that already holds both — hand-edited, or older than the guard — is
+  // repaired by the next answer instead of leaving the path ambiguous.
+  const both = {
+    ...artist,
+    world: { story: { flags: { ...artist.world.story.flags, [MAYA_TERMS[1].id]: true } } },
   };
-  const flags = second.world.story.flags;
-  assert.equal(mayaTerms(second), 'artist', 'the first agreement wins while both are set');
-  assert.equal(Object.keys(flags).filter((flag) => /^maya-terms-/.test(flag)).length, 2);
-  assert.equal(mayaTermsRecord(second).choiceId, 'terms-artist');
+  assert.equal(termsFlags(both), 2);
+  assert.equal(termsFlags(recordMayaTerms(both, 'terms-producer')), 1);
 });
 
 test('every Chapter 7 objective is dispatchable by the mission engine', () => {

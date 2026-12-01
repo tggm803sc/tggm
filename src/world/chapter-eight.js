@@ -13,7 +13,7 @@
  * console in Studio 808, the stage ring at the Neon Room, and the people
  * standing in them.
  */
-import { MAYA_TAKE_MISSION_ID } from './maya-story.js';
+import { MAYA_TAKE_MISSION_ID, mayaTerms } from './maya-story.js';
 
 export const CHAPTER_EIGHT_ID = 'ch8-name-on-it';
 export const CHAPTER_EIGHT_ARTIST_MISSION = 'm8-01-the-set-that-sticks';
@@ -25,7 +25,6 @@ const OBJECTIVE = (id, label, type, detail = '') => ({ id, label, type, detail }
 export const ARTIST_BILL_CHOICES = [
   {
     id: 'artist-bill-support',
-    flag: 'artist-bill-support',
     label: 'Open for Nia, take the support slot',
     response:
       'Zara writes your name under Nia’s and underlines it. It is a real room and a real cheque, and it is still her night.',
@@ -33,7 +32,6 @@ export const ARTIST_BILL_CHOICES = [
   },
   {
     id: 'artist-bill-split',
-    flag: 'artist-bill-split',
     label: 'Split the bill and share the encore',
     response:
       'Nia is already walking back out. The room gets two names and neither of them owns the night.',
@@ -41,7 +39,6 @@ export const ARTIST_BILL_CHOICES = [
   },
   {
     id: 'artist-bill-headline',
-    flag: 'artist-bill-headline',
     label: 'Demand the headline and close the night',
     response:
       'Zara takes her name off the top and puts yours there. Nia watches her do it and does not blink.',
@@ -53,7 +50,6 @@ export const ARTIST_BILL_CHOICES = [
 export const PRODUCER_CREDIT_CHOICES = [
   {
     id: 'producer-fee',
-    flag: 'producer-fee',
     label: 'Take the flat fee',
     response:
       'The invoice clears before the coffee. Voss notes, to somebody else, that you are affordable.',
@@ -61,7 +57,6 @@ export const PRODUCER_CREDIT_CHOICES = [
   },
   {
     id: 'producer-points',
-    flag: 'producer-points',
     label: 'Take two points',
     response:
       'Two points is a position in the record. The artist’s team stops returning your calls by Friday.',
@@ -69,7 +64,6 @@ export const PRODUCER_CREDIT_CHOICES = [
   },
   {
     id: 'producer-credit-shared',
-    flag: 'producer-credit-shared',
     label: 'Share the credit with Maya',
     response:
       'Maya reads her name next to yours and does not say thank you. She also does not cross it out.',
@@ -164,53 +158,64 @@ export const CHAPTER_EIGHT_MISSIONS = [
   },
 ];
 
+/** The answers each door asks for. A choice's id is the flag it writes. */
+const ANSWERS = {
+  artist: ARTIST_BILL_CHOICES,
+  producer: PRODUCER_CREDIT_CHOICES,
+};
+
+/** Which door each mission belongs to. */
+const PATH_OF_MISSION = {
+  [CHAPTER_EIGHT_ARTIST_MISSION]: 'artist',
+  [CHAPTER_EIGHT_PRODUCER_MISSION]: 'producer',
+};
+
 /** 'artist' | 'producer' | null — the agreement Chapter 7 stored. */
 export function chapterEightPath(save) {
-  const terms = save?.world?.story?.flags || {};
-  if (terms['maya-terms-artist']) return 'artist';
-  if (terms['maya-terms-producer']) return 'producer';
-  return null;
+  return mayaTerms(save);
 }
 
 export function isChapterEightMission(missionId) {
   return CHAPTER_EIGHT_MISSIONS.some((mission) => mission.id === missionId);
 }
 
+/** Which door a decision id answers, or null for an id nobody wrote. */
+function pathOfChoice(choiceId) {
+  const path = Object.keys(ANSWERS).find((door) => ANSWERS[door].some((choice) => choice.id === choiceId));
+  return path || null;
+}
+
 /** The decision that was taken on this chapter's last beat, or null. */
 export function chapterEightDecision(save, missionId) {
-  const choices = missionId === CHAPTER_EIGHT_ARTIST_MISSION ? ARTIST_BILL_CHOICES : PRODUCER_CREDIT_CHOICES;
+  const path = PATH_OF_MISSION[missionId];
+  if (!path) return null;
   const flags = save?.world?.story?.flags || {};
-  return choices.find((choice) => flags[choice.flag]) || null;
+  return ANSWERS[path].find((choice) => flags[choice.id]) || null;
 }
 
 /**
  * Record the poster or the producer line.
  *
- * Idempotent like the Chapter 7 terms: the first answer is the one the save
- * keeps, an unknown id is refused, and the mission list is untouched — the work
- * is completed by the mission runtime, not by this flag.
+ * One door per path: a replay may change its mind, and the later answer is the
+ * one the chapter keeps, so the completion card reads the decision the player
+ * just made. The same answer again is a no-op, an unknown id is refused, and
+ * the mission list is untouched — the work is completed by the mission runtime,
+ * not by this flag.
  */
 export function recordChapterEightChoice(save, choiceId) {
-  const choice = CHAPTER_EIGHT_DECISIONS.find((entry) => entry.id === choiceId);
-  if (!save || !choice) return save;
+  const path = pathOfChoice(choiceId);
+  if (!save || !path) return save;
   // An artist's poster cannot be answered on the producer's path: the chapter
   // the save is walking decides which decision exists at all.
-  const path = chapterEightPath(save);
-  const choicePath = ARTIST_BILL_CHOICES.includes(choice) ? 'artist' : 'producer';
-  if (path !== choicePath) return save;
+  if (chapterEightPath(save) !== path) return save;
+  const answers = ANSWERS[path];
+  const choice = answers.find((entry) => entry.id === choiceId);
   const flags = save.world?.story?.flags || {};
-  if (flags[choice.flag] && !ARTIST_BILL_CHOICES.concat(PRODUCER_CREDIT_CHOICES).some((entry) => entry !== choice && flags[entry.flag])) {
-    // The same answer again is a no-op, not a rewrite.
-    return save;
-  }
-  // A replay is allowed to change its mind, but it cannot hold two doors on one
-  // path: the later answer is the one the chapter keeps, so the completion card
-  // reads the decision the player just made. Chapter 9 already works this way.
+  // The same answer again is a no-op, not a rewrite.
+  if (flags[choice.id] && !answers.some((entry) => entry.id !== choice.id && flags[entry.id])) return save;
   const next = { ...flags };
-  for (const entry of choicePath === 'artist' ? ARTIST_BILL_CHOICES : PRODUCER_CREDIT_CHOICES) {
-    delete next[entry.flag];
-  }
-  next[choice.flag] = true;
+  for (const entry of answers) delete next[entry.id];
+  next[choice.id] = true;
   return {
     ...save,
     world: {

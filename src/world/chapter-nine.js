@@ -12,7 +12,11 @@
  * the wrong door but never an unearned one. The beats are the rooms the game
  * already has: the Neon Room's stage ring and Studio 808's console.
  */
-import { CHAPTER_EIGHT_ARTIST_MISSION, CHAPTER_EIGHT_PRODUCER_MISSION } from './chapter-eight.js';
+import {
+  CHAPTER_EIGHT_ARTIST_MISSION,
+  CHAPTER_EIGHT_PRODUCER_MISSION,
+  chapterEightPath,
+} from './chapter-eight.js';
 
 export const CHAPTER_NINE_ID = 'ch9-the-headline';
 export const CHAPTER_NINE_ARTIST_MISSION = 'm9-01-the-headline';
@@ -163,10 +167,7 @@ export const CHAPTER_NINE_MISSIONS = [
 
 /** 'artist' | 'producer' | null — inherited from the Chapter 8 agreement. */
 export function chapterNinePath(save) {
-  const flags = save?.world?.story?.flags || {};
-  if (flags['maya-terms-artist']) return 'artist';
-  if (flags['maya-terms-producer']) return 'producer';
-  return null;
+  return chapterEightPath(save);
 }
 
 export function isChapterNineMission(missionId) {

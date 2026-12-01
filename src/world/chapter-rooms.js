@@ -3,8 +3,9 @@
  *
  * Chapters 8 and 9 both run on the same two rooms: the Neon Room's stage ring
  * and Studio 808's console. This module owns the map from a mission beat to the
- * room handler that plays it, so the session can stay about the room and a test
- * can prove every beat resolves to something that exists.
+ * room handler that plays it. The session reads these tables for the prompts it
+ * shows; `chapterRoomHandler` is the one resolver a test can walk every beat
+ * through, so a beat with no room fails loudly instead of stalling in play.
  *
  * A beat with no entry is a mission that stands still with the player inside it,
  * which is exactly the failure this table exists to make impossible: the handler

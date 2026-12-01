@@ -25,14 +25,12 @@ export const MAYA_TERMS = [
     choiceId: 'terms-artist',
     label: 'Take the session as the artist',
     line: 'You keep the master and the name on it. Maya keeps the room and the right to say no.',
-    flag: 'maya-terms-artist',
   },
   {
     id: 'maya-terms-producer',
     choiceId: 'terms-producer',
     label: 'Take the session as the producer',
     line: 'You run the desk and hand her the finished record. The credit is hers; the call is yours.',
-    flag: 'maya-terms-producer',
   },
 ];
 
@@ -119,35 +117,39 @@ export function mayaUnlocked(save) {
 /** 'artist' | 'producer' | null, from the flag the invitation wrote. */
 export function mayaTerms(save) {
   const flags = storyFlags(save);
-  const found = MAYA_TERMS.find((terms) => flags[terms.flag]);
+  const found = MAYA_TERMS.find((terms) => flags[terms.id]);
   return found ? found.id.replace('maya-terms-', '') : null;
 }
 
 /** The invitation terms that were actually chosen, or null. */
 export function mayaTermsRecord(save) {
   const flags = storyFlags(save);
-  return MAYA_TERMS.find((terms) => flags[terms.flag]) || null;
+  return MAYA_TERMS.find((terms) => flags[terms.id]) || null;
 }
 
 /**
  * Record the terms Maya and the player agreed on.
  *
- * Idempotent: choosing again (a replay) keeps the same flag. An unknown choice
- * is refused rather than inventing a third agreement, and the save's mission
- * list is never touched — this is a story flag, not a completion.
+ * One door at a time: the later answer replaces the earlier one, so a replay
+ * that changes its mind cannot leave both agreements in the save and let the
+ * chapter path read a stale one. The same answer again is a no-op; an unknown
+ * choice is refused rather than inventing a third agreement; the save's
+ * mission list is never touched — this is a story flag, not a completion.
  */
 export function recordMayaTerms(save, choiceId) {
   const terms = MAYA_TERMS.find((entry) => entry.choiceId === choiceId);
   if (!save || !terms) return save;
-  if (storyFlags(save)[terms.flag]) return save;
+  const flags = storyFlags(save);
+  const otherAgreement = MAYA_TERMS.some((entry) => entry !== terms && flags[entry.id]);
+  if (flags[terms.id] && !otherAgreement) return save;
+  const next = { ...flags };
+  for (const entry of MAYA_TERMS) delete next[entry.id];
+  next[terms.id] = true;
   return {
     ...save,
     world: {
       ...(save.world || {}),
-      story: {
-        ...(save.world?.story || {}),
-        flags: { ...storyFlags(save), [terms.flag]: true },
-      },
+      story: { ...(save.world?.story || {}), flags: next },
     },
   };
 }

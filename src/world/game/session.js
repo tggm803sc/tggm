@@ -4779,6 +4779,14 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       }
       return;
     }
+    runChapterTalkBeat(step);
+  }
+
+  /**
+   * A conversation beat, played at whoever is standing within earshot. The
+   * studio and the venue both end on one, so it lives in one place.
+   */
+  function runChapterTalkBeat(step) {
     const talk = CHAPTER_TALK_STEPS[step];
     if (!talk) return;
     const host = nearestNpc(3.4);
@@ -4828,15 +4836,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       }
       return;
     }
-    const talk = CHAPTER_TALK_STEPS[step];
-    if (!talk) return;
-    const host = nearestNpc(3.4);
-    if (host && distance(player, host.data.position) < 3.4) {
-      setPrompt(talk.prompt);
-      if (interactPressed) void runChapterTalk(step);
-    } else {
-      setPrompt(null);
-    }
+    runChapterTalkBeat(step);
   }
 
   function openSequencer({ live = false, venue = null, onSaved = null } = {}) {
