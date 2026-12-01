@@ -98,6 +98,7 @@ async function createTaskUnlocked(input){
     evidence:[],
     attempts:0,
     claimed_by:null,
+    claim_id:null,
     claimed_at:null,
     lease_expires_at:null,
     error:null
@@ -122,7 +123,7 @@ export async function listTasks(limit=50,status=null){
   for(const name of names){
     const file=path.join(TASKS,name),task=JSON.parse(await fs.readFile(file,'utf8'));
     if(task.status==='running'&&task.lease_expires_at&&Date.parse(task.lease_expires_at)<=Date.now()){
-      task.status='queued';task.claimed_by=null;task.claimed_at=null;task.lease_expires_at=null;task.updated_at=new Date().toISOString();
+      task.status='queued';task.claimed_by=null;task.claim_id=null;task.claimed_at=null;task.lease_expires_at=null;task.updated_at=new Date().toISOString();
       await write(file,task);await audit({type:'task.lease_expired',task_id:task.task_id});
     }
     if(!status||task.status===status)items.push(task);
@@ -134,12 +135,12 @@ export async function claimTask(id,adapterId,leaseMs=10*60*1000){
     const task=await getTask(id);
     if(task.target_adapter!==adapterId)throw new Error('adapter_task_scope_forbidden');
     if(task.status==='running'&&task.lease_expires_at&&Date.parse(task.lease_expires_at)<=Date.now()){
-      task.status='queued';task.claimed_by=null;task.claimed_at=null;task.lease_expires_at=null;
+      task.status='queued';task.claimed_by=null;task.claim_id=null;task.claimed_at=null;task.lease_expires_at=null;
     }
     if(task.status!=='queued')throw new Error('task_not_claimable');
     if(task.approval.required&&!task.approval.approved)throw new Error('task_approval_required');
     const now=Date.now();
-    task.status='running';task.claimed_by=adapterId;task.claimed_at=new Date(now).toISOString();
+    task.status='running';task.claimed_by=adapterId;task.claim_id=crypto.randomUUID();task.claimed_at=new Date(now).toISOString();
     task.lease_expires_at=new Date(now+leaseMs).toISOString();task.attempts=(task.attempts||0)+1;task.updated_at=new Date(now).toISOString();
     await write(path.join(TASKS,id+'.json'),task);
     await audit({type:'task.claimed',task_id:id,adapter_id:adapterId,attempt:task.attempts});
@@ -161,9 +162,10 @@ export async function transitionTask(id,input){
   if(!TASK_STATES.has(next)||!TRANSITIONS[task.status]?.has(next))throw new Error('invalid_task_state_transition');
   if(task.approval.required&&!task.approval.approved&&next==='running')throw new Error('task_approval_required');
   if(next==='running'&&!task.claimed_by)throw new Error('task_claim_required');
+  if(task.status==='running'&&input.claim_id!==task.claim_id)throw new Error('task_claim_mismatch');
   if(next==='succeeded'&&(!Array.isArray(input.evidence)||input.evidence.length===0))throw new Error('success_evidence_required');
   task.status=next;task.updated_at=new Date().toISOString();
-  if(next!=='running'){task.claimed_by=null;task.claimed_at=null;task.lease_expires_at=null;}
+  if(next!=='running'){task.claimed_by=null;task.claim_id=null;task.claimed_at=null;task.lease_expires_at=null;}
   if(input.outputs&&typeof input.outputs==='object')task.outputs=input.outputs;
   if(Array.isArray(input.evidence))task.evidence=input.evidence;
   task.error=input.error??(next==='failed'?task.error:null);
