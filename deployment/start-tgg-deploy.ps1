@@ -65,6 +65,7 @@ try {
   Write-Host "[1/5] Building and publishing TGG OS through TGG Deploy..."
   npm run tgg:deploy:build -- tgg-os
   if ($LASTEXITCODE -ne 0) { throw "TGG OS build/deploy failed with exit code $LASTEXITCODE" }
+  $env:TGG_WORKSPACE_ROOT = $Root
   Write-Host "[2/5] Testing, building and publishing TGG World Act I..."
   npm run tgg:deploy:build -- tgg-world
   if ($LASTEXITCODE -ne 0) { throw "TGG World build/deploy failed with exit code $LASTEXITCODE" }
