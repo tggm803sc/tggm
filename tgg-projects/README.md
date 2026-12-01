@@ -2,14 +2,14 @@
 
 TGG Projects is the TGG-owned project registry, durable checkpoint ledger and unified project dashboard.
 
-It tracks TGG Source, TRU GO GETTA WORLD, TGG Runtime, TGG Cloud, TGG CI, TGG Creator OS, TGG Game Studio, TGG VFX, TGG Avatar Maker, TGG Recording Studio, TGG Higgsfield and TGG App.
+It tracks TGG Source, TGG CONNECT, TRU GO GETTA WORLD, TGG Runtime, TGG Cloud, TGG CI, TGG Creator OS, TGG Game Studio, TGG VFX, TGG Avatar Maker, TGG Recording Studio, TGG Higgsfield and TGG App.
 
 ## Capabilities
 - canonical project registry
 - durable snapshots, assets and source-service events
 - sealed Save Everything manifests and latest-save pointers
 - SHA-256 verification for saved repository bundles
-- Source, Higgsfield and CI dashboard bridges
+- Source, CONNECT, Higgsfield and CI dashboard bridges
 
 Default port: `10020`; default data root: `/data/tgg-projects`.
 

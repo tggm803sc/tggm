@@ -21,34 +21,37 @@ try { deployProjects = await readJson('tgg-deploy/projects.json'); check('TGG De
 catch (error) { check('TGG Deploy project allowlist JSON', false, String(error)); }
 
 for (const file of [
-  'tgg-source/server.mjs','tgg-source/repo-store.mjs','tgg-source/openapi.json',
-  'tgg-projects/server.mjs','tgg-projects/state-store.mjs','tgg-projects/openapi.json',
+  'tgg-source/Dockerfile','tgg-source/server.mjs','tgg-source/repo-store.mjs','tgg-source/openapi.json',
+  'tgg-connect/Dockerfile','tgg-connect/server.mjs','tgg-connect/backup.mjs','tgg-connect/core-store.mjs','tgg-connect/credential-store.mjs','tgg-connect/client.mjs','tgg-connect/cli.mjs','tgg-connect/worker.mjs','tgg-connect/git-bridge.mjs','tgg-connect/openapi.json','tgg-connect/ADAPTER-QUICKSTART.md',
+  'tgg-projects/Dockerfile','tgg-projects/server.mjs','tgg-projects/state-store.mjs','tgg-projects/openapi.json',
   'tgg-ci/README.md','.github/workflows/tgg-deploy-check.yml',
+  'tgg-living-city/package.json','tgg-living-city/build.mjs','tgg-living-city/src/index.html',
   'deployment/start-tgg-deploy.sh','deployment/start-tgg-deploy.ps1',
   'deployment/start-tgg-platform-termux.sh','deployment/start-tgg-platform.ps1',
-  'scripts/tgg-platform-start.mjs','scripts/tgg-platform-doctor.mjs',
-  'tgg-living-city/package.json','tgg-living-city/build.mjs','tgg-living-city/src/index.html'
+  'scripts/tgg-platform-start.mjs','scripts/tgg-platform-doctor.mjs'
 ]) check('required file: '+file, await exists(file));
 
-for (const script of ['check:tgg-source','check:tgg-projects','check:tgg-deploy','check:tgg-platform','tgg:platform:start','tgg:platform:doctor']) {
+for (const script of ['check:tgg-source','check:tgg-projects','check:tgg-connect','check:tgg-deploy','check:tgg-platform','tgg:platform:start','tgg:platform:doctor','tgg:connect:relay','tgg:connect:cli','tgg:connect:worker','tgg:connect:backup:verify']) {
   check('npm script: '+script, Boolean(pkg?.scripts?.[script]));
 }
 check('TGG World registered in Projects', Boolean(projects?.projects?.some(x=>x.id==='tgg-world')));
-check('TGG OS deploy target enabled', deployProjects?.projects?.['tgg-os']?.enabled === true);
-check('TGG World browser target enabled', deployProjects?.projects?.['tgg-world']?.enabled === true);
 check('TGG Living City deploy target enabled', deployProjects?.projects?.['tgg-living-city']?.enabled === true);
 check('TGG Living City is separate from Unreal and Graphics Studio', /separate from Unreal TGG World and TGG Graphics Studio/i.test(deployProjects?.projects?.['tgg-living-city']?.description||''));
+check('TGG OS deploy target enabled', deployProjects?.projects?.['tgg-os']?.enabled === true);
+check('TGG World browser target enabled', deployProjects?.projects?.['tgg-world']?.enabled === true);
 check('TGG World remains separate browser target', /separate from the Unreal TGG World/i.test(deployProjects?.projects?.['tgg-world']?.description||''));
 check('TGG Source declared primary code host', projects?.primary_code_host === 'tgg-source');
+check('TGG CONNECT registered in Projects', Boolean(projects?.projects?.some(x=>x.id==='tgg-connect')));
 
 if (live) {
   const endpoints = {
     projects: (process.env.TGG_PROJECTS_URL || 'http://127.0.0.1:10020').replace(/\/$/,''),
     source: (process.env.TGG_SOURCE_URL || 'http://127.0.0.1:10030').replace(/\/$/,''),
-    deploy: (process.env.TGG_DEPLOY_URL || 'http://127.0.0.1:8788').replace(/\/$/,'')
+    deploy: (process.env.TGG_DEPLOY_URL || 'http://127.0.0.1:8788').replace(/\/$/,''),
+    connect: (process.env.TGG_CONNECT_URL || 'http://127.0.0.1:10050').replace(/\/$/,'')
   };
-  const get = async (url) => {
-    const response = await fetch(url,{signal:AbortSignal.timeout(4000),headers:{accept:'application/json'}});
+  const get = async (url,extraHeaders={}) => {
+    const response = await fetch(url,{signal:AbortSignal.timeout(4000),headers:{accept:'application/json',...extraHeaders}});
     const data = await response.json().catch(()=>({}));
     if (!response.ok) throw new Error('HTTP '+response.status);
     return data;
@@ -61,6 +64,13 @@ if (live) {
       check('live '+service+' health', false, String(error?.message||error));
     }
   }
+  try {
+    const data=await get(endpoints.connect+'/v1/adapters',{authorization:'Bearer '+String(process.env.TGG_CONNECT_TOKEN||'')});
+    const sourceAdapter=data.adapters?.find(item=>item.adapter_id==='tgg-source');
+    const projectsAdapter=data.adapters?.find(item=>item.adapter_id==='tgg-projects');
+    check('CONNECT native Source adapter active',sourceAdapter?.status==='active',sourceAdapter?.status||'missing adapter');
+    check('CONNECT native Projects adapter active',projectsAdapter?.status==='active',projectsAdapter?.status||'missing adapter');
+  } catch(error) { check('CONNECT native adapter health',false,String(error?.message||error)); }
   try {
     const data=await get(endpoints.projects+'/v1/projects');
     check('live Projects registry API', data.ok===true && Array.isArray(data.projects), 'projects='+(data.projects?.length??0));
