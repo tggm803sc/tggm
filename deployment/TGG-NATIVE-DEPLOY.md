@@ -10,7 +10,7 @@ Linux/macOS: `bash deployment/start-tgg-deploy.sh`
 
 Windows PowerShell: `.\deployment\start-tgg-deploy.ps1`
 
-The bootstrap scripts prepare persistent storage, generate a strong token locally, build TGG OS and test/build/publish the browser-based TGG World Act I through the allowlisted project runner, validate Compose, start TGG Native Deploy and wait for its health endpoint.
+The bootstrap scripts prepare persistent storage, generate private TGG Deploy, Source and CONNECT secrets, build the TGG OS / Hub and browser-based TGG World Act I releases, validate Compose, start TGG Projects, TGG Source, TGG CONNECT and TGG Deploy, then wait for all four health endpoints.
 
 ## Private/local mode
 
@@ -29,7 +29,7 @@ Leave `TGG_DEPLOY_DOMAIN`, `TGG_DEPLOY_DOMAINS` and `TGG_DEPLOY_PUBLIC_URL` empt
 9. Optionally set `TGG_ACME_EMAIL` for certificate notices.
 10. Run the bootstrap script. It starts the optional `public-edge` Compose profile.
 
-TGG Edge is TGG's HTTPS ingress service built on Caddy. Its entrypoint validates the configured hostnames and generates one site block per hostname, obtains and renews certificates automatically, and routes the dedicated CONNECT hostname to the private `tgg-connect:10050` service; other configured hostnames route to TGG Deploy. The CONNECT service is also bound to host loopback at `127.0.0.1:10050` for local administration. Do not expose ports 8788 or 10050 directly. The browser Hub only reads status/release history; it never receives the deploy or CONNECT master token.
+TGG Edge is TGG's HTTPS ingress service built on Caddy. Its entrypoint validates the configured hostnames and generates one site block per hostname, obtains and renews certificates automatically, and routes the dedicated CONNECT hostname to the private `tgg-connect:10050` service; other configured hostnames route to TGG Deploy. The CONNECT service is also bound to host loopback at `127.0.0.1:10050` for local administration. Do not expose ports 8788, 10020, 10030 or 10050 directly. The browser Hub only reads status/release history; it never receives the deploy or CONNECT master token.
 
 ## Manual operations
 
@@ -37,12 +37,12 @@ TGG Edge is TGG's HTTPS ingress service built on Caddy. Its entrypoint validates
 curl http://127.0.0.1:8788/v1/health
 curl http://127.0.0.1:8788/v1/status
 curl http://127.0.0.1:10050/health
-docker compose --env-file deployment/tgg-deploy.env -f deployment/TGGDeployCompose.yml up -d --build tgg-deploy tgg-connect
+docker compose --env-file deployment/tgg-deploy.env -f deployment/TGGDeployCompose.yml up -d --build tgg-deploy tgg-projects tgg-source tgg-connect
 docker compose --env-file deployment/tgg-deploy.env -f deployment/TGGDeployCompose.yml --profile public-edge up -d --build
 docker compose --env-file deployment/tgg-deploy.env -f deployment/TGGDeployCompose.yml logs -f
 ```
 
-Persistent release data is in `deployment/tgg-deploy-data`; TGG Projects state is in `deployment/tgg-projects-data`, TGG Source Git repositories and exports are in `deployment/tgg-source-data`, and CONNECT credentials, task records, transfers and artifacts are in `deployment/tgg-connect-data`. The host env file and data directories are ignored by Git. The bootstrap generates a CONNECT master token into the protected env file; use it only on the trusted host to issue per-adapter credentials with `node tgg-connect/cli.mjs credential-create`. Give FreeBuff and Kilo separate scoped tokens, never the master token. Create a verified snapshot before host replacement with `bash deployment/backup-tgg-deploy.sh`. This quiesces CONNECT, Source and Projects while copying their persistent data and writes separate service SHA-256 manifests inside the backup. Verify CONNECT data with `node tgg-connect/backup.mjs verify /path/to/tgg-deploy-backup tgg-connect TGG_CONNECT_BACKUP.json`; restore each service to a new, non-existing directory with `node tgg-connect/backup.mjs restore /path/to/tgg-deploy-backup /path/to/new-connect-data tgg-connect TGG_CONNECT_BACKUP.json` (use `tgg-source`/`TGG_SOURCE_BACKUP.json` or `tgg-projects`/`TGG_PROJECTS_BACKUP.json` for the other services). Restore never overwrites an existing data directory. TGG Deploy's release data can be restored separately with `npm run tgg:deploy:restore -- --source /path/to/tgg-deploy-backup --destination /path/to/restored-data`.
+Persistent release data is in `deployment/tgg-deploy-data`; TGG Projects state is in `deployment/tgg-projects-data`, TGG Source Git repositories and exports are in `deployment/tgg-source-data`, and CONNECT credentials, task records, transfers and artifacts are in `deployment/tgg-connect-data`. The host env file and data directories are ignored by Git. The bootstrap generates a CONNECT master token and a separate Source Git token into the protected env file; keep both on the trusted host and use the CONNECT master token only on the trusted host to issue per-adapter credentials with `node tgg-connect/cli.mjs credential-create`. Give FreeBuff and Kilo separate scoped tokens, never the master token. Create a verified snapshot before host replacement with `bash deployment/backup-tgg-deploy.sh`. This quiesces CONNECT, Source and Projects while copying their persistent data and writes separate service SHA-256 manifests inside the backup. Verify CONNECT data with `node tgg-connect/backup.mjs verify /path/to/tgg-deploy-backup tgg-connect TGG_CONNECT_BACKUP.json`; restore each service to a new, non-existing directory with `node tgg-connect/backup.mjs restore /path/to/tgg-deploy-backup /path/to/new-connect-data tgg-connect TGG_CONNECT_BACKUP.json` (use `tgg-source`/`TGG_SOURCE_BACKUP.json` or `tgg-projects`/`TGG_PROJECTS_BACKUP.json` for the other services). Restore never overwrites an existing data directory. TGG Deploy's release data can be restored separately with `npm run tgg:deploy:restore -- --source /path/to/tgg-deploy-backup --destination /path/to/restored-data`.
 
 ## Current boundary
 
