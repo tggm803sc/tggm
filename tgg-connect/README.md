@@ -61,6 +61,10 @@ Built-in adapter identities include TGG Relay, TGG Source, TGG Projects, FreeBuf
 
 The task API is a durable queue and audit ledger; it does not execute arbitrary remote commands. Adapter workers and live platform connectors are the next integration milestone.
 
+## Cross-workspace CLI
+
+The `tgg-connect/cli.mjs` command supports adapter credential creation/revocation, upload, download, status and adapter discovery. Set `TGG_CONNECT_URL` and `TGG_CONNECT_TOKEN` in each workspace's protected environment. See [FreeBuff/Kilo quickstart](./ADAPTER-QUICKSTART.md). The local launcher endpoint is loopback-only and cannot be reached by isolated cloud workspaces.
+
 ## Node client
 
 ```js
@@ -101,4 +105,4 @@ See [adapter protocol](./ADAPTER-PROTOCOL.md) and [protocol schema](./adapter-en
 
 ## Current boundaries
 
-This first batch is a real local relay and Git bundle utility, not yet a hosted global transfer service. FreeBuff, Kilo and other isolated platforms still need an adapter or an upload/download endpoint to participate. TGG CONNECT cannot bypass platform permissions or magically read another workspace. The next milestones are live TGG Source/Projects service adapters, project-scoped authorization, webhook/task workers, Windows/Termux companion adapters, retention controls, and end-to-end cross-workspace certification.
+This batch includes a local relay, scoped adapter credentials, project isolation, a cross-workspace CLI and the Git bundle bridge. FreeBuff and Kilo identities are registered, but their isolated workspaces are not yet connected: they need a reachable HTTPS TGG CONNECT host and their own scoped credentials. TGG CONNECT cannot bypass platform permissions or magically read another workspace. Next milestones are the hosted TGG Edge route, live TGG Source/Projects service adapters, webhook/task workers, Windows/Termux companion adapters, retention controls, and end-to-end cross-workspace certification.
