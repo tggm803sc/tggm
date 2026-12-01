@@ -48,12 +48,16 @@ $env:TGG_DEPLOY_DATA = $DataDir
 $DomainLine = $Lines | Where-Object { $_ -match '^TGG_DEPLOY_DOMAIN=' } | Select-Object -First 1
 $DomainsLine = $Lines | Where-Object { $_ -match '^TGG_DEPLOY_DOMAINS=' } | Select-Object -First 1
 $PublicLine = $Lines | Where-Object { $_ -match '^TGG_DEPLOY_PUBLIC_URL=' } | Select-Object -First 1
+$HostPortLine = $Lines | Where-Object { $_ -match '^TGG_DEPLOY_HOST_PORT=' } | Select-Object -First 1
 $Domain = if ($DomainLine) { $DomainLine -replace '^TGG_DEPLOY_DOMAIN=', '' } else { '' }
 $Domains = if ($DomainsLine) { $DomainsLine -replace '^TGG_DEPLOY_DOMAINS=', '' } else { '' }
 if (-not $Domains) { $Domains = $Domain }
 if (-not $Domain -and $Domains) { $Domain = ($Domains -split ',')[0].Trim() }
 $PublicUrl = if ($PublicLine) { $PublicLine -replace '^TGG_DEPLOY_PUBLIC_URL=', '' } else { '' }
-if (-not $PublicUrl -and $Domain) { $PublicUrl = "https://$Domain" }
+$HostPort = if ($HostPortLine) { $HostPortLine -replace '^TGG_DEPLOY_HOST_PORT=', '' } else { '8788' }
+if (-not $PublicUrl) {
+  if ($Domain) { $PublicUrl = "https://$Domain" } else { $PublicUrl = "http://localhost:$HostPort" }
+}
 $env:VITE_TGG_DEPLOY_URL = $PublicUrl
 
 Push-Location $Root

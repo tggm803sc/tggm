@@ -55,10 +55,14 @@ PY
 DOMAIN="$(read_env TGG_DEPLOY_DOMAIN)"
 DOMAINS="$(read_env TGG_DEPLOY_DOMAINS)"
 PUBLIC_URL="$(read_env TGG_DEPLOY_PUBLIC_URL)"
+HOST_PORT="$(read_env TGG_DEPLOY_HOST_PORT)"
+if [[ -z "$HOST_PORT" ]]; then HOST_PORT=8788; fi
 if [[ -z "$DOMAINS" ]]; then DOMAINS="$DOMAIN"; fi
 if [[ -z "$DOMAIN" && -n "$DOMAINS" ]]; then DOMAIN="${DOMAINS%%,*}"; fi
 DOMAIN="$(printf '%s' "$DOMAIN" | xargs)"
-if [[ -z "$PUBLIC_URL" && -n "$DOMAIN" ]]; then PUBLIC_URL="https://$DOMAIN"; fi
+if [[ -z "$PUBLIC_URL" ]]; then
+  if [[ -n "$DOMAIN" ]]; then PUBLIC_URL="https://$DOMAIN"; else PUBLIC_URL="http://localhost:$HOST_PORT"; fi
+fi
 export TGG_WORKSPACE_ROOT
 export TGG_DEPLOY_DATA="$DATA_DIR"
 export VITE_TGG_DEPLOY_URL="$PUBLIC_URL"
