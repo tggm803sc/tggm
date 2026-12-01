@@ -49,6 +49,8 @@ $Utf8 = [System.Text.UTF8Encoding]::new($false)
 
 $env:TGG_WORKSPACE_ROOT = $WorkspaceRoot
 $env:TGG_DEPLOY_DATA = $DataDir
+$DeployUrlLine = $Lines | Where-Object { $_ -match '^TGG_DEPLOY_PUBLIC_URL=' } | Select-Object -First 1
+if ($DeployUrlLine) { $env:VITE_TGG_DEPLOY_URL = ($DeployUrlLine -replace '^TGG_DEPLOY_PUBLIC_URL=', '') }
 Push-Location $Root
 try {
   Write-Host "[1/4] Building and publishing TGG OS through TGG Deploy..."

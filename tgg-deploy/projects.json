@@ -7,11 +7,21 @@
       "enabled": true,
       "repository": "tggm803sc/tgg-os",
       "workingDirectory": "tgg-os",
-      "installCommand": ["npm", "ci"],
-      "buildCommand": ["npm", "run", "build"],
+      "installCommand": [
+        "npm",
+        "ci"
+      ],
+      "buildCommand": [
+        "npm",
+        "run",
+        "build"
+      ],
       "artifactDirectory": "tgg-os/dist",
       "timeoutMs": 900000,
-      "description": "TGG OS and the TGG Hub front door"
+      "description": "TGG OS and the TGG Hub front door",
+      "environmentAllowlist": [
+        "VITE_TGG_DEPLOY_URL"
+      ]
     }
   }
 }
