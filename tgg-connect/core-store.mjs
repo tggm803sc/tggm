@@ -121,11 +121,15 @@ export async function listTasks(limit=50,status=null){
   const names=(await fs.readdir(TASKS)).filter(name=>name.endsWith('.json'));
   const items=[];
   for(const name of names){
-    const file=path.join(TASKS,name),task=JSON.parse(await fs.readFile(file,'utf8'));
-    if(task.status==='running'&&task.lease_expires_at&&Date.parse(task.lease_expires_at)<=Date.now()){
-      task.status='queued';task.claimed_by=null;task.claim_id=null;task.claimed_at=null;task.lease_expires_at=null;task.updated_at=new Date().toISOString();
-      await write(file,task);await audit({type:'task.lease_expired',task_id:task.task_id});
-    }
+    const id=name.slice(0,-5);
+    const task=await withTaskLock(id,async()=>{
+      const file=path.join(TASKS,name),current=JSON.parse(await fs.readFile(file,'utf8'));
+      if(current.status==='running'&&current.lease_expires_at&&Date.parse(current.lease_expires_at)<=Date.now()){
+        current.status='queued';current.claimed_by=null;current.claim_id=null;current.claimed_at=null;current.lease_expires_at=null;current.updated_at=new Date().toISOString();
+        await write(file,current);await audit({type:'task.lease_expired',task_id:current.task_id});
+      }
+      return current;
+    });
     if(!status||task.status===status)items.push(task);
   }
   return items.sort((a,b)=>Date.parse(b.created_at)-Date.parse(a.created_at)).slice(0,count);
