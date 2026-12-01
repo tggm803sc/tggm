@@ -66,8 +66,8 @@ try {
   if ($LASTEXITCODE -ne 0) { throw "Docker Compose validation failed" }
 
   Write-Host "[3/4] Building and starting TGG Native Deploy..."
-  if ($Domain) {
-    Write-Host "Public HTTPS edge enabled for $Domain. Confirm DNS and ports 80/443 first."
+  if ($Domains) {
+    Write-Host "Public HTTPS edge enabled for $Domains. Confirm DNS and ports 80/443 first."
     docker compose --env-file $EnvFile -f $Compose --profile public-edge up -d --build
   } else {
     Write-Host "No TGG_DEPLOY_DOMAIN set; starting private loopback-only mode."

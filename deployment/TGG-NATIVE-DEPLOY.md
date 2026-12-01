@@ -54,3 +54,11 @@ For public host routing, set `TGG_DEPLOY_DOMAINS` to a comma-separated list of h
 ```
 
 Requests arriving on a mapped hostname serve that project's active release. Unknown hostnames use `TGG_DEPLOY_DEFAULT_PROJECT`. Each project's release store and rollback pointer are isolated.
+
+For multiple TGG apps, set `TGG_DEPLOY_DOMAINS` to a comma-separated list of hostnames covered by TGG Edge certificates and `TGG_DEPLOY_HOST_MAP` to a JSON object such as:
+
+```json
+{"hub.your-domain.example":"tgg-os","world.your-domain.example":"tgg-world"}
+```
+
+The default host maps to `TGG_DEPLOY_DEFAULT_PROJECT` (normally `tgg-os`). Each project's active release and rollback history is isolated.

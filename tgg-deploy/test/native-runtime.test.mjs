@@ -58,7 +58,7 @@ test('rejects symbolic links in release artifacts', async () => {
 test('reports a committed release if the audit journal is unavailable', async () => {
   const f = await fixture();
   try {
-    await fs.mkdir(path.join(f.root, 'data', 'journal.jsonl'), { recursive: true });
+    await fs.mkdir(path.join(f.root, 'data', 'projects', 'tgg-os', 'journal.jsonl'), { recursive: true });
     const result = await f.runtime.deploy({ artifactPath: f.first });
     assert.equal(result.ok, true);
     assert.equal(result.warning, 'RELEASE_ACTIVE_BUT_AUDIT_JOURNAL_WRITE_FAILED');
