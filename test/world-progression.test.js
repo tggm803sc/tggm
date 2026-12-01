@@ -106,6 +106,7 @@ test('the mainline opens one mission at a time through the producer career room 
     (mission) =>
       mission.chapterId !== 'ch-a4-04' &&
       mission.id !== 'm8-01-the-set-that-sticks' &&
+      mission.id !== 'm9-01-the-headline' &&
       (!mission.requires?.careerId || mission.requires.careerId === 'producer'),
   );
   mainline.forEach((mission, index) => {

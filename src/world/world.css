@@ -5662,6 +5662,90 @@ body[data-world-display="tv"] .w-hud {
   color: rgba(246, 239, 226, 0.8);
 }
 
+.w-console-release {
+  border: 1px solid rgba(240, 163, 94, 0.34);
+  border-radius: 12px;
+  background: rgba(240, 163, 94, 0.06);
+  padding: 10px 12px 12px;
+  display: grid;
+  gap: 8px;
+}
+
+.w-console-release[hidden] {
+  display: none;
+}
+
+.w-console-release-field,
+.w-console-release-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.w-console-release-field > span,
+.w-console-release-row > span {
+  flex: 0 0 82px;
+  font-size: 10px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: rgba(246, 239, 226, 0.5);
+}
+
+.w-console-release-field .w-console-title-input {
+  flex: 1 1 220px;
+}
+
+.w-console-chips {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.w-console-chip {
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.03);
+  color: rgba(246, 239, 226, 0.74);
+  font: inherit;
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  padding: 5px 11px;
+  cursor: pointer;
+  transition: border-color 120ms ease, color 120ms ease, background 120ms ease;
+}
+
+.w-console-chip:hover:not(:disabled) {
+  border-color: rgba(240, 163, 94, 0.55);
+  color: #f6efe2;
+}
+
+.w-console-chip.on {
+  border-color: rgba(240, 163, 94, 0.9);
+  background: rgba(240, 163, 94, 0.16);
+  color: #ffd9b0;
+}
+
+.w-console-chip:disabled {
+  cursor: default;
+  opacity: 0.66;
+}
+
+.w-console-release-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.w-console-release-line {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: rgba(246, 239, 226, 0.66);
+}
+
 .w-console-foot {
   display: flex;
   align-items: center;

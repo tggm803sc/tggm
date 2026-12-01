@@ -105,7 +105,7 @@ function drawLane(canvas, peaks, { played = 0, color = '#d9c7a2' } = {}) {
   ctx.stroke();
 }
 
-export function mountStudioConsole({ root, initial = {}, onSave = null, selfTest = false } = {}) {
+export function mountStudioConsole({ root, initial = {}, selfTest = false, release = null, onRelease = null } = {}) {
   return new Promise((resolve) => {
     const overlay = h('div', {
       class: 'w-overlay w-console',
@@ -122,7 +122,7 @@ export function mountStudioConsole({ root, initial = {}, onSave = null, selfTest
       placeholder: 'Name the session',
       'aria-label': 'Session name',
     });
-    const saveBtn = h('button', { class: 'w-btn primary', type: 'button', text: 'Save session', onclick: () => saveSession() });
+    const releaseBtn = h('button', { class: 'w-btn primary', type: 'button', text: 'Release…', onclick: () => openRelease() });
     const closeBtn = h('button', {
       class: 'w-icon-btn',
       type: 'button',
@@ -461,7 +461,7 @@ export function mountStudioConsole({ root, initial = {}, onSave = null, selfTest
         status.textContent = 'Beat loaded. Press play, or record over it.';
         bounceBtn.disabled = false;
         // A beat-only session is still a session: it can be named and kept.
-        saveBtn.disabled = false;
+        releaseBtn.disabled = false;
         if (!titleInput.value.trim()) titleInput.value = file.name.replace(/\.[a-z0-9]+$/i, '').slice(0, 48);
       } catch (error) {
         status.textContent = `Could not decode ${file.name}. Try a WAV, MP3, M4A or OGG file.`;
@@ -716,7 +716,7 @@ export function mountStudioConsole({ root, initial = {}, onSave = null, selfTest
       vocalLine.textContent = `Vocal take · ${formatClock(take.buffer.duration)} · ${state.presetId} chain`;
       paintAll(0);
       bounceBtn.disabled = false;
-      saveBtn.disabled = false;
+      releaseBtn.disabled = false;
     }
 
     let takePromise = null;
@@ -880,28 +880,70 @@ export function mountStudioConsole({ root, initial = {}, onSave = null, selfTest
       return state.lastSelfTest;
     }
 
-    // --------------------------------------------------------------- save --
-    function saveSession() {
-      if (state.saving) return;
+    // ------------------------------------------------------------- release --
+    // The desk is built further down, next to the sheet it fills; nothing here
+    // may touch those bindings before they exist.
+    function openRelease() {
+      if (releaseState.done || !channels.length) return;
       if (!state.beat && !state.vocal) {
-        status.textContent = 'A session needs a beat or a take before it can be saved.';
+        status.textContent = 'A record needs a beat or a take before it can be released.';
+        return;
+      }
+      releaseSheet.hidden = false;
+      if (!releaseTitle.value.trim()) releaseTitle.value = titleInput.value.trim() || 'Untitled bounce';
+      const picked = genres.find((genre) => genre.id === releaseState.genre) || genres[0];
+      releasedLine(picked);
+      paintChips();
+      releaseTitle.focus();
+      releaseTitle.select();
+    }
+
+    function releasedLine(picked) {
+      const path = channels.find((channel) => channel.id === releaseState.channel);
+      releaseLine.textContent = [picked?.line, path?.line].filter(Boolean).join(' ');
+    }
+
+    function confirmRelease() {
+      if (releaseState.done) return;
+      if (!state.beat && !state.vocal) {
+        releaseLine.textContent = 'Nothing is loaded to release.';
         return;
       }
       const record = studioSessionRecord({
-        title: titleInput.value,
+        title: releaseTitle.value || titleInput.value,
         bpm: Number(bpmInput.value) || initial.bpm || 92,
         peaks: state.vocal?.peaks || state.beat?.peaks || [],
         chain: { presetId: state.presetId || 'dry', ...state.chain },
         recorded: !!state.vocal,
         durationSeconds: duration(),
       });
-      const saved = onSave ? onSave(record) : null;
-      status.textContent = saved === false
-        ? 'The session could not be written to the save.'
-        : `Saved “${record.title}” to your Sessions (${record.notes}).`;
-      saveBtn.textContent = 'Saved ✓';
-      saveBtn.disabled = true;
-      state.saving = true;
+      const payload = {
+        title: record.title,
+        bpm: record.bpm,
+        signature: record.signature,
+        genre: releaseState.genre,
+        channel: releaseState.channel,
+        recorded: record.recorded,
+        durationSeconds: record.durationSeconds,
+        chain: record.chain,
+        notes: record.notes,
+      };
+      const result = onRelease ? onRelease(payload) : null;
+      if (!result || result.ok === false) {
+        releaseLine.textContent = result?.reason || 'The release could not be written to the save.';
+        return;
+      }
+      releaseState.done = true;
+      titleInput.value = payload.title;
+      releaseLine.textContent = result.line || `“${payload.title}” is out. It earns from the next night.`;
+      releaseConfirm.disabled = true;
+      releaseConfirm.textContent = 'Released ✓';
+      releaseBtn.textContent = 'Released ✓';
+      releaseBtn.disabled = true;
+      [...genreRow.children, ...pathRow.children].forEach((node) => {
+        node.disabled = true;
+      });
+      status.textContent = `${releaseLine.textContent} Royalties settle when the city day turns.`;
     }
 
     // -------------------------------------------------------------- rack ---
@@ -965,6 +1007,85 @@ export function mountStudioConsole({ root, initial = {}, onSave = null, selfTest
 
     const downloadHost = h('div', { class: 'w-console-download-host' });
 
+    // ------------------------------------------------------------ release ---
+    // A bounce is a record waiting for three decisions: a title, a genre and who
+    // holds the master. The console asks for them once, then hands the release to
+    // the same portfolio every other record lives in.
+    const genres = Array.isArray(release?.genres) ? release.genres : [];
+    const channels = Array.isArray(release?.channels) ? release.channels : [];
+    const releaseState = { genre: genres[0]?.id || null, channel: channels[0]?.id || 'independent', done: false };
+    const releaseTitle = h('input', {
+      class: 'w-console-title-input',
+      type: 'text',
+      maxlength: '48',
+      value: '',
+      placeholder: 'Name the record',
+      'aria-label': 'Release title',
+    });
+    const genreRow = h('div', { class: 'w-console-chips', role: 'group', 'aria-label': 'Genre' });
+    const pathRow = h('div', { class: 'w-console-chips', role: 'group', 'aria-label': 'Royalty path' });
+    const releaseLine = h('p', { class: 'w-console-release-line', 'aria-live': 'polite', text: '' });
+    const releaseConfirm = h('button', { class: 'w-btn primary', type: 'button', text: 'Release it', onclick: () => confirmRelease() });
+
+    function paintChips() {
+      [...genreRow.children].forEach((node) => {
+        const on = node.dataset.genre === releaseState.genre;
+        node.classList.toggle('on', on);
+        node.setAttribute('aria-pressed', String(on));
+      });
+      [...pathRow.children].forEach((node) => {
+        const on = node.dataset.channel === releaseState.channel;
+        node.classList.toggle('on', on);
+        node.setAttribute('aria-pressed', String(on));
+      });
+    }
+
+    genres.forEach((genre) => {
+      genreRow.appendChild(
+        h('button', {
+          class: 'w-console-chip',
+          type: 'button',
+          text: genre.label,
+          title: genre.line || '',
+          'data-genre': genre.id,
+          'aria-pressed': 'false',
+          onclick: () => {
+            if (releaseState.done) return;
+            releaseState.genre = genre.id;
+            paintChips();
+            if (!releaseState.done) releaseLine.textContent = genre.line || '';
+          },
+        }),
+      );
+    });
+    channels.forEach((channel) => {
+      pathRow.appendChild(
+        h('button', {
+          class: 'w-console-chip',
+          type: 'button',
+          'data-channel': channel.id,
+          'aria-pressed': 'false',
+          text: channel.label,
+          title: channel.line || '',
+          onclick: () => {
+            if (releaseState.done) return;
+            releaseState.channel = channel.id;
+            paintChips();
+            releaseLine.textContent = channel.line || '';
+          },
+        }),
+      );
+    });
+    const releaseSheet = h(
+      'section',
+      { class: 'w-console-release', hidden: true, 'aria-label': 'Release this bounce' },
+      h('div', { class: 'w-console-rack-head' }, h('strong', { text: 'RELEASE' }), h('span', { class: 'w-kicker', text: 'to the city' })),
+      h('label', { class: 'w-console-release-field' }, h('span', { text: 'Title' }), releaseTitle),
+      h('div', { class: 'w-console-release-row' }, h('span', { text: 'Genre' }), genreRow),
+      h('div', { class: 'w-console-release-row' }, h('span', { text: 'Royalty path' }), pathRow),
+      h('div', { class: 'w-console-release-actions' }, releaseLine, releaseConfirm),
+    );
+
     overlay.append(
       h(
         'div',
@@ -1016,10 +1137,11 @@ export function mountStudioConsole({ root, initial = {}, onSave = null, selfTest
             sliderRow,
           ),
         ),
-        h('div', { class: 'w-console-foot' }, status, downloadHost, h('span', { class: 'w-console-spacer' }), selfTestBtn, bounceBtn, saveBtn),
+        releaseSheet,
+        h('div', { class: 'w-console-foot' }, status, downloadHost, h('span', { class: 'w-console-spacer' }), selfTestBtn, bounceBtn, releaseBtn),
         h('p', {
           class: 'w-console-hint',
-          text: 'Your files stay in this tab. Import a beat, record a take, shape it, bounce a WAV — nothing is uploaded.',
+          text: 'Your files stay in this tab. Import a beat, record a take, shape it, bounce a WAV — nothing is uploaded. Release it and it joins your catalog, with royalties settled each night.',
         }),
       ),
     );
@@ -1054,7 +1176,7 @@ export function mountStudioConsole({ root, initial = {}, onSave = null, selfTest
     }
 
     bounceBtn.disabled = true;
-    saveBtn.disabled = true;
+    releaseBtn.disabled = true;
     paintAll(0);
     root.appendChild(overlay);
     status.textContent = 'Import a beat or a song to start. WAV, MP3, M4A, OGG and FLAC all decode.';
@@ -1062,6 +1184,9 @@ export function mountStudioConsole({ root, initial = {}, onSave = null, selfTest
     // the page without clicking, and the console removes them on close.
     const consoleHandle = {
       runSelfTest,
+      openRelease,
+      confirmRelease,
+      release: () => ({ ...releaseState }),
       get report() {
         return state.lastSelfTest;
       },

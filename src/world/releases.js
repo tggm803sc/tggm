@@ -34,6 +34,23 @@ const TRACK_TITLES = [
 
 export const LEDGER_LIMIT = 60;
 
+/**
+ * The console's genres. Reach is what makes the choice a decision rather than a
+ * label: a genre the city is buying today earns more per night, and the player
+ * cannot change it after the release.
+ */
+export const CONSOLE_GENRES = [
+  { id: 'neon-soul', label: 'Neon soul', reach: 1.08, line: 'Strings, a room mic and a chorus that arrives late.' },
+  { id: 'midtown-rap', label: 'Midtown rap', reach: 1.12, line: 'The sound of the block that books you.' },
+  { id: 'slow-rnb', label: 'Slow R&B', reach: 1, line: 'Late, low and unhurried.' },
+  { id: 'warehouse', label: 'Warehouse', reach: 0.92, line: 'Built for a room with no chairs.' },
+  { id: 'afro-fusion', label: 'Afro-fusion', reach: 1.05, line: 'Polyrhythm, live bass, a city that dances.' },
+];
+
+export function genreById(id) {
+  return CONSOLE_GENRES.find((genre) => genre.id === id) || null;
+}
+
 /** A first record has to move this far before Northside writes a second offer. */
 export const FOLLOWUP_MIN_DAYS = 2;
 export const FOLLOWUP_MIN_GROSS = 150;
@@ -53,6 +70,7 @@ function normalizeTrack(raw) {
     master: track.master === 'northside' ? 'northside' : 'player',
     release,
     promo: track.promo && typeof track.promo === 'object' ? { ...track.promo } : null,
+    genre: track.genre && typeof track.genre === 'object' ? { ...track.genre } : null,
     revenue: {
       gross: Number(track.revenue?.gross) || 0,
       paid: Number(track.revenue?.paid) || 0,
@@ -171,6 +189,83 @@ export function addSessionTrack(save, { result, day = null, hour = null, at = Da
   };
 }
 
+/**
+ * Turn a bounced console session into a real release.
+ *
+ * One call creates the master and releases it, because a bounce with a title, a
+ * genre and a royalty path is already a finished record. Nothing is paid here:
+ * the record earns through `settleReleaseDay` like every other release, so a
+ * replayed bounce cannot mint cash. The bounce signature is the key, so the
+ * same take cannot be released twice.
+ */
+export function publishConsoleMaster(
+  save,
+  { title = '', genre = null, channel = 'independent', signature = null, day = 1, hour = null, at = Date.now() } = {},
+) {
+  if (!save) return { ok: false, reason: 'No save.' };
+  const picked = genreById(genre) || CONSOLE_GENRES[0];
+  if (!RELEASE_CHANNELS.has(channel)) return { ok: false, reason: 'That is not a release this city knows.' };
+  const key = `console-${signature || 'untitled'}`;
+  const music = readMusic(save);
+  if (signature && music.tracks.some((track) => track.sessionId === key)) {
+    return { ok: false, duplicate: true, reason: 'That take is already out.' };
+  }
+  const label = readLabelDeal(save);
+  if (channel === 'northside' && label.status !== 'signed') {
+    return { ok: false, reason: 'Northside releases need a signed deal.' };
+  }
+  const followUp = label.followUp?.status === 'offer' ? label.followUp : null;
+  const rate = channel === 'northside' ? (followUp?.rate ?? label.terms.royaltyPct) : 100;
+  const count = music.count + 1;
+  const cleanTitle = String(title || '').replace(/\s+/g, ' ').trim().slice(0, 48) || trackTitle(count - 1);
+  const track = {
+    id: `master-${String(count).padStart(3, '0')}`,
+    sessionId: key,
+    title: cleanTitle,
+    genre: { id: picked.id, label: picked.label },
+    beatLabel: 'Console bounce',
+    mixLabel: `${picked.label} · ${channel === 'northside' ? 'Northside' : 'independent'}`,
+    grade: 'A',
+    gradeLabel: 'Console master',
+    percent: 100,
+    accuracy: 100,
+    quality: 2,
+    recordedDay: Number(day) || 1,
+    recordedHour: Number(hour) || null,
+    recordedAt: at,
+    master: channel === 'northside' ? 'northside' : 'player',
+    status: 'released',
+    release: {
+      channel,
+      day: Number(day) || 1,
+      hour: Number(hour) || null,
+      at,
+      rate,
+      ownership: channel === 'northside' ? 'northside' : 'player',
+      eligibleFrom: (Number(day) || 1) + 1,
+    },
+    promo: null,
+    revenue: { gross: 0, paid: 0, days: 0 },
+    history: [{ kind: 'released', channel, day: Number(day) || 1, rate, at }],
+  };
+  return {
+    ok: true,
+    track,
+    rate,
+    channel,
+    save: withMusic(
+      save,
+      {
+        tracks: [...music.tracks, track],
+        count,
+        history: [...music.history, { kind: 'released', trackId: track.id, title: track.title, channel, day: Number(day) || 1, at }].slice(-8),
+      },
+      at,
+    ),
+    line: `“${track.title}” is out — ${picked.label}, ${channel === 'northside' ? `Northside at ${rate}%` : 'independent, master in your name'}.`,
+  };
+}
+
 /** The newest unreleased master waiting for a release decision. */
 export function releaseDesk(save) {
   const music = readMusic(save);
@@ -266,6 +361,7 @@ export function dailyGross(track, { day = 1, following = 0 } = {}) {
   if (Number(day) <= Number(track.release.day)) return 0;
   const quality = Math.max(1, Math.min(3, Number(track.quality) || 1));
   const reach = track.release.channel === 'northside' ? 1 : 0.58;
+  const genreReach = genreById(track.genre?.id)?.reach ?? 1;
   // A campaign buys reach for its own window. A legacy push (no `until`) is
   // still honoured, so older saves keep the reach they paid for.
   const promoActive = !!track.promo && (track.promo.until == null || Number(day) <= Number(track.promo.until));
@@ -273,7 +369,7 @@ export function dailyGross(track, { day = 1, following = 0 } = {}) {
   const base = 34 + quality * 16 + Math.min(160, Math.max(0, following)) * 0.28;
   const age = Math.max(0, Number(day) - Number(track.release.day));
   const taper = Math.max(0.5, 1 - age * 0.05);
-  return Math.round(base * reach * promo * taper * dayWave(`${track.id}:${Number(day)}`));
+  return Math.round(base * reach * genreReach * promo * taper * dayWave(`${track.id}:${Number(day)}`));
 }
 
 /**
@@ -292,6 +388,7 @@ export function recordBoard(save) {
       audience: Math.max(0, Number(track.audience) || 0),
       beatLabel: track.beatLabel,
       mixLabel: track.mixLabel,
+      genre: track.genre?.label || '',
       recordedDay: track.recordedDay,
       masterLabel: track.master === 'northside' ? 'Northside' : 'You',
       status: track.status,

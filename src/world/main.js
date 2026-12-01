@@ -9,7 +9,7 @@ import './world.css';
 import { app, loadPrefs } from '../core/state.js';
 import { bootstrapWorldProject } from './bootstrap.js';
 import { saveWorldProject, worldSummary } from './schema.js';
-import { addRelease, addStudioSession, applyMissionResult, careerSummary, createCareerSave, deleteSave, loadSave, writeSave } from './save.js';
+import { addRelease, applyMissionResult, careerSummary, createCareerSave, deleteSave, loadSave, writeSave } from './save.js';
 import {
   clearAlerts,
   ensurePhone,
@@ -120,6 +120,8 @@ const RUNTIME = {
 
 import { recordMayaTerms } from './maya-story.js';
 import { CHAPTER_EIGHT_DECISIONS, recordChapterEightChoice } from './chapter-eight.js';
+import { CHAPTER_NINE_DECISIONS, recordChapterNineChoice } from './chapter-nine.js';
+import { publishConsoleMaster } from './releases.js';
 import { syncMayaThread } from './maya-phone.js';
 
 function withStoryFlags(save, flags) {
@@ -401,16 +403,21 @@ function startGame(missionId, options = {}) {
         hud.refreshPhone();
         return RUNTIME.save;
       },
-      onChapterEightChoice: ({ choiceId }) => {
-        // The poster and the producer line are the chapter's consequences. The
-        // completion and pay are still the mission runtime's; this only records
-        // the answer, and the same answer again changes nothing.
-        const choice = CHAPTER_EIGHT_DECISIONS.find((entry) => entry.id === choiceId) || null;
-        RUNTIME.save = recordChapterEightChoice(RUNTIME.save, choiceId);
+      onChapterChoice: ({ missionId, choiceId }) => {
+        // The poster, the producer line, the festival door and the desk are the
+        // chapters' consequences. Completion and pay stay with the mission
+        // runtime; this only records the answer, and answering again changes
+        // nothing.
+        const ninth = typeof missionId === 'string' && missionId.startsWith('m9-');
+        const decisions = ninth ? CHAPTER_NINE_DECISIONS : CHAPTER_EIGHT_DECISIONS;
+        const choice = decisions.find((entry) => entry.id === choiceId) || null;
+        RUNTIME.save = ninth
+          ? recordChapterNineChoice(RUNTIME.save, choiceId)
+          : recordChapterEightChoice(RUNTIME.save, choiceId);
         if (choice) {
           RUNTIME.save = pushAlert(RUNTIME.save, {
             kind: 'mission',
-            title: `Name on It · ${choice.label}`,
+            title: `${ninth ? 'The Headline' : 'Name on It'} · ${choice.label}`,
             body: choice.line,
             section: 'missions',
           });
@@ -1061,14 +1068,25 @@ function startGame(missionId, options = {}) {
           hud.refreshPhone();
         }
       },
-      onStudioSession: (record) => {
-        const result = addStudioSession(RUNTIME.save, record);
-        if (!result.ok) return false;
+      onStudioRelease: (payload) => {
+        // A bounced console session is a record: it joins the same portfolio and
+        // the same royalty ledger as everything else, and pays nothing until the
+        // city day turns.
+        const result = publishConsoleMaster(RUNTIME.save, {
+          title: payload?.title,
+          genre: payload?.genre,
+          channel: payload?.channel,
+          signature: payload?.signature,
+          day: RUNTIME.save?.world?.day ?? 1,
+          hour: RUNTIME.save?.world?.hour ?? null,
+        });
+        if (!result.ok) return { ok: false, reason: result.reason };
         RUNTIME.save = result.save;
         persistSave();
         hud.setSave(RUNTIME.save);
         hud.refreshPhone();
-        return true;
+        hud.showToast(result.line, 5);
+        return { ok: true, line: result.line, track: result.track };
       },
       onContinueStory: (nextMission) => startGame(nextMission),
       onExit: showMenu,
