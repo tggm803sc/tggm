@@ -1,7 +1,7 @@
 #!/bin/sh
 set -eu
 
-raw="${TGG_DEPLOY_DOMAINS:-${TGG_DEPLOY_DOMAIN:-}}"
+raw="$(printf '%s' "${TGG_DEPLOY_DOMAINS:-${TGG_DEPLOY_DOMAIN:-}}" | tr '[:upper:]' '[:lower:]')"
 connect_host="$(printf '%s' "${TGG_CONNECT_DOMAIN:-}" | tr -d '[:space:]' | tr '[:upper:]' '[:lower:]')"
 if [ -z "$raw" ]; then
   echo "TGG_DEPLOY_DOMAINS must contain at least one public hostname" >&2
