@@ -35,7 +35,9 @@ for (const script of ['check:tgg-source','check:tgg-projects','check:tgg-deploy'
 }
 check('TGG World registered in Projects', Boolean(projects?.projects?.some(x=>x.id==='tgg-world')));
 check('TGG OS deploy target enabled', deployProjects?.projects?.['tgg-os']?.enabled === true);
-check('TGG World browser target enabled', deployProjects?.projects?.['tgg-world']?.enabled === true);\ncheck('TGG Living City deploy target enabled', deployProjects?.projects?.['tgg-living-city']?.enabled === true);\ncheck('TGG Living City is separate from Unreal and Graphics Studio', /separate from Unreal TGG World and TGG Graphics Studio/i.test(deployProjects?.projects?.['tgg-living-city']?.description||''));
+check('TGG World browser target enabled', deployProjects?.projects?.['tgg-world']?.enabled === true);
+check('TGG Living City deploy target enabled', deployProjects?.projects?.['tgg-living-city']?.enabled === true);
+check('TGG Living City is separate from Unreal and Graphics Studio', /separate from Unreal TGG World and TGG Graphics Studio/i.test(deployProjects?.projects?.['tgg-living-city']?.description||''));
 check('TGG World remains separate browser target', /separate from the Unreal TGG World/i.test(deployProjects?.projects?.['tgg-world']?.description||''));
 check('TGG Source declared primary code host', projects?.primary_code_host === 'tgg-source');
 
