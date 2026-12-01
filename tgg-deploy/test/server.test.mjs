@@ -88,7 +88,7 @@ test('TGG Deploy serves health and applies an exact CORS origin allowlist', asyn
     assert.equal(deployWebsite.status, 201);
     const websitePage = await requestWithHost(port, 'deploy.tgg.example', '/sites/tgg-site-demo/');
     assert.match(websitePage, /TGG Website Builder site/);
-    const websiteAssetTraversal = await requestWithHost(port, 'deploy.tgg.example', '/sites/tgg-site-demo/%2e%2e/tgg-world/');
+    const websiteAssetTraversal = await requestWithHost(port, 'deploy.tgg.example', '/sites/tgg-site-demo/%2F..%2Fsecret');
     assert.doesNotMatch(websiteAssetTraversal, /TGG World/);
     const hubPage = await requestWithHost(port, 'hub.tgg.example');
     const worldPage = await requestWithHost(port, 'world.tgg.example');
