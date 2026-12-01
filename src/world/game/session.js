@@ -106,6 +106,7 @@ import { GATE9_MISSION_ID, gate9State, startMission } from '../progression.js';
 import { GATE9_CALL, decideGate9 } from '../gate9-call.js';
 import { characterById, CHARACTERS } from '../data/cast.js';
 import { INTERIOR_POINTS, day4Beat, day4Choice, day4Completion, day4Mission, isDay4Mission } from '../day4-missions.js';
+import { FREIGHT_MISSION_ID, freightCompletion } from '../cargo-freight.js';
 import { roadSurface, weatherAt, weatherNotice, weatherSummary } from '../weather.js';
 import { displayLabel, engineProfileFor, normalizeDisplayProfile } from '../display.js';
 import { payVenueActivity, planVenueActivity } from '../venue-activity-run.js';
@@ -2497,6 +2498,10 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     'load-cargo': 'pickup',
     'deliver-studio': 'delivery',
     'unload-cargo': 'delivery',
+    'cf-collect-van': 'curb',
+    'cf-load-cargo': 'pickup',
+    'cf-deliver-airport': 'hall',
+    'cf-return-van': 'curb',
   };
 
   function objectivePoint() {
@@ -2853,9 +2858,11 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     }
     const step = currentStep(run)?.objectiveId;
     const rings = sceneInfo.rings;
-    if (rings.pickup) rings.pickup.visible = ['drive-cargo', 'load-cargo'].includes(step);
+    if (rings.pickup) rings.pickup.visible = ['drive-cargo', 'load-cargo', 'cf-load-cargo'].includes(step);
     if (rings.delivery) rings.delivery.visible = ['deliver-studio', 'unload-cargo'].includes(step);
-    if (rings.crate) rings.crate.visible = step === 'load-cargo';
+    if (rings.crate) rings.crate.visible = ['load-cargo', 'cf-load-cargo'].includes(step);
+    if (rings.hall) rings.hall.visible = step === 'cf-deliver-airport';
+    if (rings.curb) rings.curb.visible = ['cf-collect-van', 'cf-return-van'].includes(step);
     if (rings.venue) rings.venue.visible = ['reach-neon-room', 'meet-zara-kade'].includes(step);
     if (rings.booth) rings.booth.visible = ['check-booth', 'play-live-set'].includes(step);
   }
@@ -2892,6 +2899,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       return venue ? venue.name : 'Midtown';
     }
     if (currentMissionId === 'm1-03-play-it-for-the-city') return 'Midtown';
+    if (currentMissionId === FREIGHT_MISSION_ID) return 'Meridian Air Cargo';
     if (currentMissionId === 'm1-02-the-room') return 'Studio Row';
     return 'The Runway';
   }
@@ -2918,6 +2926,10 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       'load-cargo': sceneInfo.triggers.pickup,
       'deliver-studio': sceneInfo.triggers.delivery,
       'unload-cargo': sceneInfo.triggers.delivery,
+      'cf-collect-van': sceneInfo.triggers.curb,
+      'cf-load-cargo': sceneInfo.triggers.pickup,
+      'cf-deliver-airport': sceneInfo.triggers.hall,
+      'cf-return-van': sceneInfo.triggers.curb,
     };
     return targets[step] || null;
   }
@@ -3238,6 +3250,17 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         primaryLabel: 'Back to the main menu',
         onPrimary: () => callbacks.onExit?.(),
         secondaryLabel: 'Replay mission',
+        onSecondary: () => start(currentMissionId),
+      };
+    }
+    if (currentMissionId === FREIGHT_MISSION_ID) {
+      const finishedFreight = freightCompletion();
+      variants[currentMissionId] = {
+        subtitle: finishedFreight.subtitle,
+        rows: finishedFreight.rows,
+        primaryLabel: 'Back to the main menu',
+        onPrimary: () => callbacks.onExit?.(),
+        secondaryLabel: 'Replay the run',
         onSecondary: () => start(currentMissionId),
       };
     }
@@ -3856,6 +3879,97 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       hud.setPrompt(text, progress ?? null);
     } else {
       hud.setPrompt(text, progress ?? null);
+    }
+  }
+
+  /**
+   * Chapter 6: the airport freight run.
+   *
+   * Same van, crate and triggers the Act I delivery uses, so loading is a real
+   * hold at shed two rather than a button, and dock four and curb three are real
+   * places on this apron. Progress advances only through `dispatch()`, so an
+   * event the mission is not expecting changes nothing.
+   */
+  function freightRunObjectives(delta) {
+    const step = currentStep(run)?.objectiveId;
+    if (!step) return;
+
+    if (step === 'cf-collect-van') {
+      if (mode === 'vehicle') {
+        dispatch({ type: 'enter-vehicle' });
+        return;
+      }
+      if (vanState && distance(player, vanState) <= 4.4) {
+        setPrompt('Press E to take the cargo van');
+        if (interactPressed) {
+          enterVehicle();
+          cameraDistance = 5.8;
+          dispatch({ type: 'enter-vehicle' });
+          hud.showTutorial('Crate 808 is at shed two, bay two. Park beside it and hold to load.', 7);
+        }
+      } else {
+        setPrompt('The cargo van is parked at curb three');
+      }
+      return;
+    }
+
+    // Every remaining leg is driven: keep the body with the van.
+    if (mode === 'vehicle' && distance(player, vanState) > 3) {
+      player.x = vanState.x;
+      player.z = vanState.z;
+      player.heading = vanState.heading;
+      footYaw = player.heading;
+    }
+
+    if (step === 'cf-load-cargo') {
+      const nearCrate = distance(vanState, { x: -53.5, z: 53 }) < 7.2;
+      if (!nearCrate) {
+        setPrompt('Park at cargo shed bay 2, beside crate 808');
+        holdProgress = 0;
+        return;
+      }
+      if (Math.abs(vanState.speed) > 2.5) {
+        setPrompt('Stop the cargo van to load the crate');
+        holdProgress = 0;
+        return;
+      }
+      setPrompt('Hold E to load crate 808', holdProgress);
+      if (interactHeld) {
+        holdProgress += delta / HOLD_SECONDS;
+        audio.engineSpeed(0, true);
+        if (holdProgress >= 1) {
+          holdProgress = 0;
+          audio.cargoLatch();
+          if (sceneInfo.crate) sceneInfo.crate.visible = false;
+          dispatch({ type: 'cargo-loaded' });
+          hud.showTutorial('Crate loaded. The air-cargo hall is dock four, east of the terminal.', 7);
+        }
+      } else {
+        holdProgress = Math.max(0, holdProgress - delta * 1.4);
+      }
+      return;
+    }
+
+    if (step === 'cf-deliver-airport') {
+      const target = sceneInfo.triggers?.hall;
+      if (!target) return;
+      const arrived = withinRadius(vanState, target, target.radius);
+      setPrompt(arrived ? null : `Drive to the air-cargo hall, dock four · ${Math.round(distance(vanState, target))} m`);
+      if (!arrived) return;
+      dispatch({ type: 'arrive-delivery' });
+      audio.blip(620, 0.12, 'triangle', 0.12);
+      hud.showTutorial('Freight signed in at dock four. Bring the empty van back to curb three.', 7);
+      return;
+    }
+
+    if (step === 'cf-return-van') {
+      const target = sceneInfo.triggers?.curb;
+      if (!target) return;
+      const arrived = withinRadius(vanState, target, target.radius);
+      setPrompt(arrived ? null : `Return the van to curb three · ${Math.round(distance(vanState, target))} m`);
+      if (!arrived) return;
+      dispatch({ type: 'route-complete' });
+      audio.blip(760, 0.12, 'triangle', 0.12);
     }
   }
 
@@ -4587,6 +4701,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     else if (currentMissionId === 'm1-02-the-room') studioObjectives(delta);
     else if (!currentMissionId && currentSceneId === 'scene-district') districtObjectives(delta);
     else if (currentMissionId === 'm1-03-play-it-for-the-city') districtObjectives(delta);
+    else if (currentMissionId === FREIGHT_MISSION_ID) freightRunObjectives(delta);
     else airportObjectives(delta);
     traffic?.update(delta, {
       hour: cityHour,

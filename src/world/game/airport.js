@@ -233,6 +233,117 @@ function cargoShed({ density, withPracticals = true }) {
   return { group, crate };
 }
 
+function airCargoHall({ density = 1, withPracticals = true } = {}) {
+  const group = new THREE.Group();
+  group.name = 'air-cargo-hall';
+  const wall = material('#39424b', { roughness: 0.85, metalness: 0.15 });
+  const trim = material('#20262d', { metalness: 0.4 });
+  const steel = material('#5c6873', { metalness: 0.5 });
+  const concrete = material('#2a3038', { roughness: 0.95 });
+
+  // Shell and parapet.
+  group.add(box(26, 11, 22, wall, [0, 5.5, 0]));
+  group.add(box(27, 0.7, 23, trim, [0, 11.2, 0]));
+
+  // Dock four: canopy, two roll-up doors, levellers and buffers on the apron face.
+  const dock = new THREE.Group();
+  dock.name = 'freight-dock';
+  dock.add(box(3, 7.4, 22, trim, [-13.4, 4.2, 0]));
+  [-5.4, 5.4].forEach((z) => {
+    dock.add(box(0.35, 5.6, 6.4, steel, [-15.2, 2.9, z]));
+    dock.add(box(0.5, 0.4, 6.8, new THREE.MeshBasicMaterial({ color: '#f0a35e' }), [-15.3, 6.2, z]));
+    dock.add(box(3.2, 0.28, 4.6, concrete, [-17.2, 0.16, z]));
+    dock.add(box(2.6, 0.5, 0.5, steel, [-17.6, 0.65, z - 2.6]));
+  });
+  group.add(dock);
+
+  const sign = signBoard('MERIDIAN AIR CARGO', 'FREIGHT HALL · DOCK 4 · 24 HOURS', { width: 13, height: 3, color: '#f0a35e' });
+  sign.position.set(-15.4, 8.8, 0);
+  sign.rotation.y = -Math.PI / 2;
+  group.add(sign);
+
+  // Freight staging on the apron.
+  const staging = [
+    [-20, -9, 0.2, '#3f5a4a'],
+    [-22.4, -2, -0.1, '#6a4a3c'],
+    [-19.4, 4.2, 0.28, '#3a4d66'],
+    [-22.8, 9.4, 0.06, '#4a3f5a'],
+  ];
+  staging.slice(0, Math.max(2, Math.round(staging.length * density))).forEach(([x, z, r, color]) => {
+    group.add(container(x, z, r, color));
+  });
+  if (withPracticals) {
+    [-9, 9].forEach((z) => {
+      const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.16, 13, 8), trim);
+      mast.position.set(-16.5, 6.5, z);
+      group.add(mast);
+      group.add(box(1.5, 0.4, 0.8, new THREE.MeshBasicMaterial({ color: '#fff1d0' }), [-16.5, 13, z]));
+      const flood = new THREE.SpotLight('#fff1d0', 800, 42, Math.PI / 4, 0.55, 2);
+      flood.position.set(-16.5, 13, z);
+      flood.target.position.set(-26, 0, z);
+      group.add(flood, flood.target);
+    });
+  }
+  return { group, dock };
+}
+
+function freighter({ withPracticals = true } = {}) {
+  const group = new THREE.Group();
+  group.name = 'freighter';
+  const skin = material('#c9ced6', { roughness: 0.45, metalness: 0.35 });
+  const dark = material('#3a4149', { metalness: 0.6 });
+  const belly = material('#8b939d', { roughness: 0.6, metalness: 0.3 });
+
+  // Hull along x: nose west, tail east.
+  const fuselage = new THREE.Mesh(new THREE.CylinderGeometry(2.8, 2.8, 30, 20), skin);
+  fuselage.rotation.z = Math.PI / 2;
+  fuselage.position.set(0, 4.6, 0);
+  group.add(fuselage);
+  const nose = new THREE.Mesh(new THREE.SphereGeometry(2.8, 18, 12, 0, Math.PI * 2, 0, Math.PI / 2), skin);
+  nose.rotation.z = -Math.PI / 2;
+  nose.position.set(-15, 4.6, 0);
+  group.add(nose);
+  const tailCone = new THREE.Mesh(new THREE.ConeGeometry(2.8, 6, 18), skin);
+  tailCone.rotation.z = -Math.PI / 2;
+  tailCone.position.set(18, 5.4, 0);
+  group.add(tailCone);
+
+  // Nose cargo door open, ramp down onto the apron.
+  const ramp = box(9.5, 0.3, 5.4, belly, [-19.4, 2.1, 0]);
+  ramp.rotation.z = 0.22;
+  group.add(ramp);
+  group.add(box(0.4, 4.6, 5.6, dark, [-15.6, 3.4, 0]));
+
+  // Wing with winglets, and four engines.
+  group.add(box(8.6, 0.55, 27, skin, [0.6, 4.4, 0]));
+  [-13.5, 13.5].forEach((z) => group.add(box(4.4, 0.45, 1.4, skin, [1.2, 4.9, z])));
+  [-8.4, -4.2, 4.2, 8.4].forEach((z) => {
+    const engine = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 1.05, 3.4, 14), dark);
+    engine.rotation.z = Math.PI / 2;
+    engine.position.set(-1.4, 3.5, z);
+    group.add(engine);
+  });
+
+  // Fin, stabiliser and gear.
+  const fin = box(4.6, 6.4, 0.5, skin, [15.4, 8.2, 0]);
+  fin.rotation.z = -0.24;
+  group.add(fin);
+  group.add(box(3.2, 0.4, 12, skin, [16.6, 6.6, 0]));
+  [[-9, 0], [7, 7.4], [7, -7.4]].forEach(([x, z]) => {
+    group.add(box(0.28, 2.6, 0.28, dark, [x, 1.4, z]));
+    const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.62, 0.42, 12), material('#101216'));
+    wheel.rotation.x = Math.PI / 2;
+    wheel.position.set(x, 0.6, z);
+    group.add(wheel);
+  });
+  if (withPracticals) {
+    const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.24, 8, 8), new THREE.MeshBasicMaterial({ color: '#7cf6c9' }));
+    beacon.position.set(15.4, 11.6, 0);
+    group.add(beacon);
+  }
+  return { group };
+}
+
 function studioExterior({ withPracticals = true } = {}) {
   const group = new THREE.Group();
   const brick = material('#4a2f2a', { roughness: 0.9 });
@@ -356,6 +467,17 @@ export function buildAirport({ settings = { propDensity: 1 } } = {}) {
   addCollider(colliders, -58, 74, 6.1, 2.6, 'container');
   addCollider(colliders, -66, 76, 6.1, 2.6, 'container');
 
+  // Meridian air-cargo hall, dock four, and the freighter it loads.
+  const hall = airCargoHall({ density, withPracticals: (settings.dynamicLights ?? 4) > 0 });
+  hall.group.position.set(50, 0, 8);
+  root.add(hall.group);
+  addCollider(colliders, 50, 8, 27, 23, 'air-cargo-hall');
+  const cargoPlane = freighter({ withPracticals: (settings.dynamicLights ?? 4) > 0 });
+  cargoPlane.group.position.set(58, 0, 46);
+  cargoPlane.group.rotation.y = 0.15;
+  root.add(cargoPlane.group);
+  addCollider(colliders, 58, 46, 9, 32, 'freighter');
+
   // River and bridge to Studio Row.
   const water = new THREE.Mesh(
     new THREE.PlaneGeometry(26, 120),
@@ -420,6 +542,12 @@ export function buildAirport({ settings = { propDensity: 1 } } = {}) {
   const crateRing = objectiveRing(2.2);
   crateRing.position.set(-53.5, 0, 53);
   root.add(crateRing);
+  const hallRing = objectiveRing(5.5);
+  hallRing.position.set(32, 0, 8);
+  root.add(hallRing);
+  const curbRing = objectiveRing(4);
+  curbRing.position.set(4, 0, -26.5);
+  root.add(curbRing);
 
   const npcs = [
     {
@@ -441,12 +569,14 @@ export function buildAirport({ settings = { propDensity: 1 } } = {}) {
     colliders,
     npcs,
     crate: cargo.crate,
-    rings: { pickup: pickupRing, delivery: deliveryRing, crate: crateRing },
+    rings: { pickup: pickupRing, delivery: deliveryRing, crate: crateRing, hall: hallRing, curb: curbRing },
     spawn: { x: 14, z: -4, heading: Math.PI },
     vanSpawn: { x: 4, z: -26.5, heading: Math.PI },
     triggers: {
       pickup: { x: -54, z: 48, radius: 7.5 },
       delivery: { x: 104, z: 90, radius: 8 },
+      hall: { x: 32, z: 8, radius: 8 },
+      curb: { x: 4, z: -26.5, radius: 6 },
     },
     bounds: { minX: -150, maxX: 165, minZ: -130, maxZ: 130 },
     map: {
@@ -461,12 +591,14 @@ export function buildAirport({ settings = { propDensity: 1 } } = {}) {
         { x: -73, z: 58, w: 30, d: 24, label: 'Cargo' },
         { x: 120, z: 96, w: 28, d: 22, label: 'Studio 808' },
         { x: -24, z: 96, w: 30, d: 20, label: 'Hangar' },
+        { x: 50, z: 8, w: 26, d: 22, label: 'Air cargo' },
         { x: 46, z: -58, w: 7, d: 7, label: 'Tower' },
       ],
       water: { x: 82, z: 60, w: 26, d: 120 },
       zones: [
         { x: -54, z: 48, r: 6, label: 'Cargo' },
         { x: 104, z: 90, r: 6, label: 'Studio' },
+        { x: 32, z: 8, r: 6, label: 'Freight dock' },
       ],
     },
   };
