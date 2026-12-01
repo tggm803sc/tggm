@@ -4,6 +4,8 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 ENV_FILE="$ROOT/deployment/tgg-deploy.env"
 DATA_DIR="$ROOT/deployment/tgg-deploy-data"
 CONNECT_DATA_DIR="$ROOT/deployment/tgg-connect-data"
+SOURCE_DATA_DIR="$ROOT/deployment/tgg-source-data"
+PROJECTS_DATA_DIR="$ROOT/deployment/tgg-projects-data"
 COMPOSE_FILE="$ROOT/deployment/TGGDeployCompose.yml"
 read_env() {
   python3 - "$ENV_FILE" "$1" <<'PY'
@@ -33,22 +35,36 @@ STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
 DEST="$BACKUP_ROOT/tgg-deploy-$STAMP"
 mkdir -p "$BACKUP_ROOT"
 chmod 700 "$BACKUP_ROOT"
-CONNECT_WAS_RUNNING=0
-if [[ -f "$ENV_FILE" ]] && command -v docker >/dev/null 2>&1 && docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" ps --status running -q tgg-connect 2>/dev/null | grep -q .; then
-  docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" stop tgg-connect >/dev/null
-  CONNECT_WAS_RUNNING=1
+RUNNING_SERVICES=()
+if [[ -f "$ENV_FILE" ]] && command -v docker >/dev/null 2>&1; then
+  for service in tgg-connect tgg-source tgg-projects; do
+    if docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" ps --status running -q "$service" 2>/dev/null | grep -q .; then RUNNING_SERVICES+=("$service"); fi
+  done
+  if [[ "${#RUNNING_SERVICES[@]}" -gt 0 ]]; then
+    docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" stop tgg-connect tgg-source tgg-projects >/dev/null
+  fi
 fi
-restart_connect() {
-  if [[ "$CONNECT_WAS_RUNNING" -eq 1 ]]; then docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" start tgg-connect >/dev/null || true; fi
+restart_platform() {
+  for service in tgg-projects tgg-source tgg-connect; do
+    if [[ " ${RUNNING_SERVICES[*]} " == *" $service "* ]]; then
+      docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" start "$service" >/dev/null || true
+    fi
+  done
 }
-trap restart_connect EXIT
+trap restart_platform EXIT
 cd "$ROOT"
 echo "Creating verified TGG Deploy backup: $DEST"
 npm run tgg:deploy:backup -- --data "$DATA_DIR" --output "$DEST"
 npm run tgg:deploy:backup:verify -- --source "$DEST"
-mkdir -p "$DEST/tgg-connect"
-chmod 700 "$DEST" "$DEST/tgg-connect"
-if [[ -d "$CONNECT_DATA_DIR" ]]; then cp -a "$CONNECT_DATA_DIR/." "$DEST/tgg-connect/"; fi
-node "$ROOT/tgg-connect/backup.mjs" manifest "$DEST/tgg-connect" "$DEST/TGG_CONNECT_BACKUP.json"
-node "$ROOT/tgg-connect/backup.mjs" verify "$DEST"
-echo "TGG Deploy and TGG CONNECT data backup verified: $DEST"
+for service in tgg-connect tgg-source tgg-projects; do mkdir -p "$DEST/$service"; chmod 700 "$DEST/$service"; done
+chmod 700 "$DEST"
+[[ ! -d "$CONNECT_DATA_DIR" ]] || cp -a "$CONNECT_DATA_DIR/." "$DEST/tgg-connect/"
+[[ ! -d "$SOURCE_DATA_DIR" ]] || cp -a "$SOURCE_DATA_DIR/." "$DEST/tgg-source/"
+[[ ! -d "$PROJECTS_DATA_DIR" ]] || cp -a "$PROJECTS_DATA_DIR/." "$DEST/tgg-projects/"
+for service in tgg-connect tgg-source tgg-projects; do
+  manifest_name="${service//-/_}"
+  manifest_name="${manifest_name^^}_BACKUP.json"
+  node "$ROOT/tgg-connect/backup.mjs" manifest "$DEST/$service" "$DEST/$manifest_name"
+  node "$ROOT/tgg-connect/backup.mjs" verify "$DEST" "$service" "$manifest_name"
+done
+echo "TGG Deploy, Source, Projects and CONNECT data backups verified: $DEST"
