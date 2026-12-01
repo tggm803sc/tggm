@@ -45,8 +45,9 @@ services:
       - "80:80"
       - "443:443"
       - "443:443/udp"
+    entrypoint: ["/bin/sh", "/usr/local/bin/tgg-edge-entrypoint.sh"]
     volumes:
-      - ./TGGDeployCaddyfile:/etc/caddy/Caddyfile:ro
+      - ./TGGEdgeEntrypoint.sh:/usr/local/bin/tgg-edge-entrypoint.sh:ro
       - tgg_caddy_data:/data
       - tgg_caddy_config:/config
     networks: [tgg_deploy_net]
