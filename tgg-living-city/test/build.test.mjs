@@ -18,5 +18,5 @@ test("Living City production build emits all five real pages and shared runtime"
   assert.match(app, /localStorage/);
   assert.match(app, /completeMission/);
   assert.match(app, /missions\[index-1\]\.id/);
-  assert.match(app, /Set your player name in Profile before starting/);
+  assert.match(app, /Set your player name in Profile before starting/);\n  assert.match(app, /EXPORT PLAYER SAVE/);\n  assert.match(app, /IMPORT PLAYER SAVE/);
 });
