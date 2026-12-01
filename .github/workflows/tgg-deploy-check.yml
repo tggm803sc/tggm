@@ -20,6 +20,7 @@ on:
       - "tgg-deploy/**"
       - "tgg-source/**"
       - "tgg-projects/**"
+      - "tgg-connect/**"
       - "tgg-ci/**"
       - "scripts/tgg-platform-*.mjs"
       - "deployment/start-tgg-platform-*"
@@ -96,7 +97,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
-      - name: Start TGG Source, Projects, Deploy and publish Hub / World
+      - name: Start TGG Projects, Source, CONNECT, Deploy and publish Hub / World
         env:
           TGG_WORKSPACE_ROOT: ${{ github.workspace }}
           TGG_PLATFORM_DATA: ${{ runner.temp }}/tgg-platform
