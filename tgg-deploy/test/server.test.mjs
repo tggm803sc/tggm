@@ -95,7 +95,7 @@ test('TGG Deploy serves health and applies an exact CORS origin allowlist', asyn
     assert.match(hubPage, /TGG OS/);
     assert.match(worldPage, /TGG World/);
     const projects = await fetch(endpoint + '/v1/projects');
-    assert.deepEqual((await projects.json()).projects.map((item) => item.project), ['tgg-os', 'tgg-world']);
+    assert.deepEqual((await projects.json()).projects.map((item) => item.project), ['tgg-os', 'tgg-site-demo', 'tgg-world']);
     const worldStatus = await fetch(endpoint + '/v1/status?project=tgg-world');
     assert.equal((await worldStatus.json()).current.project, 'tgg-world');
   } finally {
