@@ -1,11 +1,18 @@
 #!/usr/bin/env node
 import path from 'node:path';
+import fs from 'node:fs/promises';
 import {uploadFile,downloadTransfer,getTransfer} from './client.mjs';
 
 const args=process.argv.slice(2);
 const command=args.shift();
 const baseUrl=String(process.env.TGG_CONNECT_URL||'').trim();
-const token=String(process.env.TGG_CONNECT_TOKEN||'').trim();
+let token=String(process.env.TGG_CONNECT_TOKEN||'').trim();
+if(!token&&process.env.TGG_CONNECT_TOKEN_FILE)token=(await fs.readFile(process.env.TGG_CONNECT_TOKEN_FILE,'utf8')).trim();
+if(!token&&process.env.TGG_CONNECT_ENV_FILE){
+  const envText=await fs.readFile(process.env.TGG_CONNECT_ENV_FILE,'utf8');
+  const match=envText.match(/^TGG_CONNECT_TOKEN=(.*)$/m);
+  if(match)token=match[1].trim();
+}
 function option(name,fallback=null){
   const index=args.indexOf('--'+name);
   if(index<0)return fallback;
@@ -22,7 +29,7 @@ function usage(){
     '  adapters',
     '  credential-create <adapter-id> --scopes artifacts:read,artifacts:write --projects tgg-world',
     '  credential-revoke <credential-id>',
-    'Environment: TGG_CONNECT_URL and TGG_CONNECT_TOKEN',
+    'Environment: TGG_CONNECT_URL and TGG_CONNECT_TOKEN, TGG_CONNECT_TOKEN_FILE or TGG_CONNECT_ENV_FILE',
     ''
   ].join('\n'));
   process.exit(2);
