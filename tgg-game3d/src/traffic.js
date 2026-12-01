@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { BLOCKS, HALF, ROAD_LINES } from './city.js';
 import { signalState } from './signals.js';
+import { createSeededRandom } from './random.js';
 
 // Cars keep to the right of the centreline and turn at junctions.
 const LANE = 4.3;
@@ -40,7 +41,8 @@ function makeDummy() {
 }
 
 export class Traffic {
-  constructor() {
+  constructor(seed = 861307) {
+    this.random = createSeededRandom(seed);
     this.group = new THREE.Group();
     this.group.name = 'traffic';
     this.cars = [];
@@ -111,21 +113,21 @@ export class Traffic {
 
     const color = new THREE.Color();
     for (let i = 0; i < CAR_COUNT; i += 1) {
-      const axis = Math.random() < 0.5 ? 'x' : 'z';
-      const dir = Math.random() < 0.5 ? 1 : -1;
-      const road = ROAD_LINES[Math.floor(Math.random() * ROAD_LINES.length)];
+      const axis = this.random() < 0.5 ? 'x' : 'z';
+      const dir = this.random() < 0.5 ? 1 : -1;
+      const road = ROAD_LINES[Math.floor(this.random() * ROAD_LINES.length)];
       const lane = axis === 'z' ? road - dir * LANE : road + dir * LANE;
 
       // Keep the spawn junction clear so the run never starts in a collision.
-      let s = -HALF + 30 + Math.random() * (HALF * 2 - 60);
+      let s = -HALF + 30 + this.random() * (HALF * 2 - 60);
       for (let guard = 0; guard < 12; guard += 1) {
         const x = axis === 'z' ? lane : s;
         const z = axis === 'z' ? s : lane;
         if (Math.hypot(x - 39, z - 39) > 34) break;
-        s = -HALF + 30 + Math.random() * (HALF * 2 - 60);
+        s = -HALF + 30 + this.random() * (HALF * 2 - 60);
       }
 
-      const base = 8.5 + Math.random() * 5;
+      const base = 8.5 + this.random() * 5;
       this.cars.push({ axis, dir, lane, s, speed: base * 0.7, base, turnReady: true });
       color.setHex(CAR_COLORS[i % CAR_COLORS.length]);
       this.carBody.setColorAt(i, color);
@@ -162,11 +164,11 @@ export class Traffic {
     const color = new THREE.Color();
     for (let i = 0; i < PED_COUNT; i += 1) {
       this.peds.push({
-        block: BLOCKS[Math.floor(Math.random() * BLOCKS.length)],
-        p: Math.random() * 4,
-        speed: 1.1 + Math.random() * 0.9,
-        dir: Math.random() < 0.5 ? 1 : -1,
-        phase: Math.random() * Math.PI * 2,
+        block: BLOCKS[Math.floor(this.random() * BLOCKS.length)],
+        p: this.random() * 4,
+        speed: 1.1 + this.random() * 0.9,
+        dir: this.random() < 0.5 ? 1 : -1,
+        phase: this.random() * Math.PI * 2,
       });
       color.setHex(PED_COLORS[i % PED_COLORS.length]);
       this.pedBody.setColorAt(i, color);
@@ -223,9 +225,9 @@ export class Traffic {
       const crossing = nearestRoad(previousS);
       if (car.turnReady && Math.abs(previousS - crossing) < 2) {
         car.turnReady = false;
-        if (Math.random() < 0.4) {
+        if (this.random() < 0.4) {
           const nextAxis = car.axis === 'x' ? 'z' : 'x';
-          const nextDir = Math.random() < 0.5 ? 1 : -1;
+          const nextDir = this.random() < 0.5 ? 1 : -1;
           const oldLane = car.lane;
           car.axis = nextAxis;
           car.dir = nextDir;
