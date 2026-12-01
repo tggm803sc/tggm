@@ -33,3 +33,10 @@ jobs:
         run: npm run tgg:deploy:status
       - name: Verify safe plan-first preflight
         run: npm run tgg:deploy:preflight
+      - name: Build, test and publish TGG World Act I candidate
+        env:
+          TGG_WORKSPACE_ROOT: ${{ github.workspace }}
+          TGG_DEPLOY_DATA: ${{ runner.temp }}/tgg-world-deploy-data
+        run: |
+          npm run tgg:deploy:build -- tgg-world
+          test -s "$TGG_DEPLOY_DATA/projects/tgg-world/current.json"

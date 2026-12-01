@@ -22,6 +22,29 @@
       "environmentAllowlist": [
         "VITE_TGG_DEPLOY_URL"
       ]
+    },
+    "tgg-world": {
+      "enabled": true,
+      "repository": "tggm803sc/tggm",
+      "workingDirectory": "tgg-game3d",
+      "installCommand": [
+        "npm",
+        "ci",
+        "--include=dev"
+      ],
+      "testCommand": [
+        "npm",
+        "test"
+      ],
+      "buildCommand": [
+        "npm",
+        "run",
+        "build"
+      ],
+      "artifactDirectory": "tgg-game3d/dist",
+      "timeoutMs": 900000,
+      "description": "TGG World Act I browser game; separate from the Unreal TGG World project",
+      "environmentAllowlist": []
     }
   }
 }

@@ -77,6 +77,7 @@ export async function buildProject({ projectId, workspaceRoot = process.env.TGG_
   if (!Array.isArray(environmentAllowlist) || environmentAllowlist.some((key) => typeof key !== 'string' || !/^[A-Z0-9_]+$/.test(key))) throw new Error('Project environmentAllowlist must contain valid environment variable names');
   const steps = [];
   if (project.installCommand) steps.push(await runStep(project.installCommand, cwd, timeoutMs, environmentAllowlist));
+  if (project.testCommand) steps.push(await runStep(project.testCommand, cwd, timeoutMs, environmentAllowlist));
   steps.push(await runStep(project.buildCommand, cwd, timeoutMs, environmentAllowlist));
   const artifactStat = await fs.stat(artifact);
   if (!artifactStat.isDirectory()) throw new Error('Configured build artifact directory does not exist');
