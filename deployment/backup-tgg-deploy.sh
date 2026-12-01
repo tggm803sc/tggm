@@ -47,6 +47,7 @@ echo "Creating verified TGG Deploy backup: $DEST"
 npm run tgg:deploy:backup -- --data "$DATA_DIR" --output "$DEST"
 npm run tgg:deploy:backup:verify -- --source "$DEST"
 mkdir -p "$DEST/tgg-connect"
+chmod 700 "$DEST" "$DEST/tgg-connect"
 if [[ -d "$CONNECT_DATA_DIR" ]]; then cp -a "$CONNECT_DATA_DIR/." "$DEST/tgg-connect/"; fi
 node "$ROOT/tgg-connect/backup.mjs" manifest "$DEST/tgg-connect" "$DEST/TGG_CONNECT_BACKUP.json"
 node "$ROOT/tgg-connect/backup.mjs" verify "$DEST"
