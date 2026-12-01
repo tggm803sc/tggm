@@ -14,7 +14,7 @@ The bootstrap scripts prepare persistent storage, generate a strong token locall
 
 ## Private/local mode
 
-Leave `TGG_DEPLOY_DOMAIN` and `TGG_DEPLOY_PUBLIC_URL` empty. The service is available only on host loopback at `127.0.0.1:8788`.
+Leave `TGG_DEPLOY_DOMAIN`, `TGG_DEPLOY_DOMAINS` and `TGG_DEPLOY_PUBLIC_URL` empty. TGG Deploy is available on `127.0.0.1:8788` and TGG CONNECT on `127.0.0.1:10050`; neither is exposed publicly.
 
 ## Public HTTPS mode with TGG Edge
 
@@ -36,7 +36,8 @@ TGG Edge is TGG's HTTPS ingress service built on Caddy. Its entrypoint validates
 ```bash
 curl http://127.0.0.1:8788/v1/health
 curl http://127.0.0.1:8788/v1/status
-docker compose --env-file deployment/tgg-deploy.env -f deployment/TGGDeployCompose.yml up -d --build tgg-deploy
+curl http://127.0.0.1:10050/health
+docker compose --env-file deployment/tgg-deploy.env -f deployment/TGGDeployCompose.yml up -d --build tgg-deploy tgg-connect
 docker compose --env-file deployment/tgg-deploy.env -f deployment/TGGDeployCompose.yml --profile public-edge up -d --build
 docker compose --env-file deployment/tgg-deploy.env -f deployment/TGGDeployCompose.yml logs -f
 ```
