@@ -9,7 +9,7 @@ const [openapi,taskSchema,registry,pkg]=await Promise.all([
   read('package.json')
 ]);
 assert.equal(openapi.openapi,'3.1.0');
-for(const route of ['/health','/v1/adapters','/v1/tasks','/v1/tasks/{taskId}/claim','/v1/transfers','/v1/transfers/{transferId}/chunks/{index}','/v1/transfers/{transferId}/finalize','/v1/transfers/{transferId}/download'])assert.ok(openapi.paths[route],'missing OpenAPI route '+route);
+for(const route of ['/health','/v1/adapters','/v1/tasks','/v1/tasks/{taskId}/claim','/v1/tasks/{taskId}/heartbeat','/v1/transfers','/v1/transfers/{transferId}/chunks/{index}','/v1/transfers/{transferId}/finalize','/v1/transfers/{transferId}/download'])assert.ok(openapi.paths[route],'missing OpenAPI route '+route);
 assert.equal(taskSchema.properties.schema.const,'tgg.connect.task.v1');
 assert.ok(registry.projects.some(project=>project.id==='tgg-connect'));
 assert.ok(pkg.scripts['check:tgg-connect']);
