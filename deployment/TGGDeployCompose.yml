@@ -26,12 +26,122 @@ services:
       TGG_DEPLOY_HOST_MAP: ${TGG_DEPLOY_HOST_MAP:-}
     volumes:
       - ./tgg-deploy-data:/var/lib/tgg-deploy
-      - tgg_deploy_artifacts:/workspace/artifacts:ro
+      - ./tgg-deploy-artifacts:/workspace/artifacts:ro
     ports:
       - "127.0.0.1:${TGG_DEPLOY_HOST_PORT:-8788}:8788"
     networks: [tgg_deploy_net]
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8788/v1/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  tgg-projects:
+    build:
+      context: ..
+      dockerfile: tgg-projects/Dockerfile
+    restart: unless-stopped
+    user: "${TGG_PROJECTS_UID:-1000}:${TGG_PROJECTS_GID:-1000}"
+    read_only: true
+    init: true
+    pids_limit: 128
+    mem_limit: 512m
+    cpus: 1.0
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+    environment:
+      NODE_ENV: production
+      TGG_PROJECTS_HOST: 0.0.0.0
+      TGG_PROJECTS_PORT: "10020"
+      TGG_PROJECTS_ROOT: /var/lib/tgg-projects
+      TGG_SOURCE_URL: http://tgg-source:10030
+    volumes:
+      - ./tgg-projects-data:/var/lib/tgg-projects
+    ports:
+      - "127.0.0.1:${TGG_PROJECTS_HOST_PORT:-10020}:10020"
+    expose: ["10020"]
+    networks: [tgg_deploy_net]
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:10020/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  tgg-source:
+    build:
+      context: ..
+      dockerfile: tgg-source/Dockerfile
+    restart: unless-stopped
+    user: "${TGG_SOURCE_UID:-1000}:${TGG_SOURCE_GID:-1000}"
+    read_only: true
+    init: true
+    pids_limit: 256
+    mem_limit: 1g
+    cpus: 2.0
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+    environment:
+      NODE_ENV: production
+      TGG_SOURCE_HOST: 0.0.0.0
+      TGG_SOURCE_PORT: "10030"
+      TGG_SOURCE_ROOT: /var/lib/tgg-source
+      TGG_SOURCE_GIT_TOKEN: ${TGG_SOURCE_GIT_TOKEN:?TGG_SOURCE_GIT_TOKEN is required}
+      TGG_PROJECTS_URL: http://tgg-projects:10020
+    volumes:
+      - ./tgg-source-data:/var/lib/tgg-source
+    ports:
+      - "127.0.0.1:${TGG_SOURCE_HOST_PORT:-10030}:10030"
+    expose: ["10030"]
+    networks: [tgg_deploy_net]
+    depends_on:
+      tgg-projects:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:10030/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+  tgg-connect:
+    build:
+      context: ..
+      dockerfile: tgg-connect/Dockerfile
+    restart: unless-stopped
+    user: "${TGG_CONNECT_UID:-1000}:${TGG_CONNECT_GID:-1000}"
+    read_only: true
+    init: true
+    pids_limit: 128
+    mem_limit: 512m
+    cpus: 1.0
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+    environment:
+      NODE_ENV: production
+      TGG_CONNECT_HOST: 0.0.0.0
+      TGG_CONNECT_PORT: "10050"
+      TGG_CONNECT_DATA: /var/lib/tgg-connect
+      TGG_SOURCE_URL: http://tgg-source:10030
+      TGG_PROJECTS_URL: http://tgg-projects:10020
+      TGG_CONNECT_TOKEN: ${TGG_CONNECT_TOKEN:?TGG_CONNECT_TOKEN is required}
+    volumes:
+      - ./tgg-connect-data:/var/lib/tgg-connect
+    ports:
+      - "127.0.0.1:${TGG_CONNECT_HOST_PORT:-10050}:10050"
+    expose: ["10050"]
+    networks: [tgg_deploy_net]
+    depends_on:
+      tgg-source:
+        condition: service_healthy
+      tgg-projects:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:10050/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
       interval: 15s
       timeout: 5s
       retries: 5
@@ -44,6 +154,7 @@ services:
     environment:
       TGG_DEPLOY_DOMAIN: ${TGG_DEPLOY_DOMAIN:-}
       TGG_DEPLOY_DOMAINS: ${TGG_DEPLOY_DOMAINS:-}
+      TGG_CONNECT_DOMAIN: ${TGG_CONNECT_DOMAIN:-}
       TGG_ACME_EMAIL: ${TGG_ACME_EMAIL:-}
     ports:
       - "80:80"
@@ -58,14 +169,13 @@ services:
     depends_on:
       tgg-deploy:
         condition: service_healthy
+      tgg-connect:
+        condition: service_healthy
 
 volumes:
-  tgg_deploy_artifacts:
-    name: ${TGG_DEPLOY_ARTIFACTS_VOLUME:-tgg-deploy-artifacts}
   tgg_caddy_data:
   tgg_caddy_config:
 
 networks:
   tgg_deploy_net:
-    name: tgg-deploy-net
     driver: bridge
