@@ -26,7 +26,6 @@ import type { Environment, SandboxState, Snapshot } from './types.js';
 
 const FORMAT_VERSION = 1;
 const LOCK_TIMEOUT_MS = 10_000;
-const STALE_LOCK_MS = 60_000;
 
 interface Envelope<T> {
   formatVersion: number;
@@ -157,7 +156,7 @@ export class DiskProvider implements SandboxProvider {
           }
           assertPrivateMode(info.mode, 'storage lock');
           const lock = JSON.parse(await readFile(this.lockPath, 'utf8')) as { pid?: unknown; ownerToken?: unknown };
-          if (!Number.isSafeInteger(lock.pid) || (lock.pid as number) <= 0 || typeof lock.ownerToken !== 'string') {
+          if (typeof lock.pid !== 'number' || !Number.isSafeInteger(lock.pid) || lock.pid <= 0 || typeof lock.ownerToken !== 'string') {
             throw new SandboxError('PROVIDER_ERROR', 'storage lock metadata is invalid; refusing automatic reclamation');
           }
           try {
