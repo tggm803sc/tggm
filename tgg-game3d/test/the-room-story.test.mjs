@@ -16,7 +16,6 @@ import {
   THE_ROOM,
   THE_ROOM_BEATS,
   completeRoomBeat,
-  roomAssignment,
   theRoomScene,
 } from '../src/the-room-story.js';
 import {
@@ -124,17 +123,13 @@ test('the full Maya and Dante beat chain records through the shared save writer'
   const release = releaseTake(take, { title: 'Room mix' });
 
   let progress = read(store);
-  const steps = [
-    ['meet-maya', {}],
-    ['assignments', { assignment: roomAssignment(createStudioSession()) }],
-  ];
 
   // The assignment beat must be refused while the console checks are unmet.
   const early = completeRoomBeat(store, 'assignments', { progress });
   assert.equal(early.changed, false);
   assert.equal(early.reason, 'out-of-order');
 
-  let result = completeRoomBeat(store, steps[0][0], { progress });
+  let result = completeRoomBeat(store, 'meet-maya', { progress });
   assert.equal(result.changed, true);
   assert.equal(result.scene.stage, 'maya-assignments');
   progress = read(store);
@@ -231,5 +226,4 @@ test('the assignment view reflects the live studio session', () => {
   session = program(session, 'keys', [2, 6, 10]);
   session = setLeadTrack(session, 'drums').session;
   assert.equal(assignmentChecklist(session).complete, true);
-  assert.equal(roomAssignment(session).complete, true);
 });

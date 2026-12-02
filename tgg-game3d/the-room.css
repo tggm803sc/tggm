@@ -32,7 +32,7 @@ body{overflow-x:hidden}
 .toast.show{opacity:1;transform:translate(-50%,0)}
 
 .room{position:relative;z-index:2;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-areas:"beat cast" "console console";gap:16px;padding:18px 14px calc(26px + var(--safe-b));align-items:start;max-width:1320px;margin:0 auto}
-.beat{grid-area:beat}
+.beat{grid-area:beat;min-width:0}
 .cast{grid-area:cast;align-self:stretch;align-content:start}
 .console{grid-area:console}
 
@@ -61,7 +61,6 @@ body{overflow-x:hidden}
 
 .console{padding:16px;display:flex;flex-direction:column;gap:14px;min-width:0}
 .console>*{min-width:0}
-.beat{min-width:0}
 .console-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
 .console-head .eyebrow{margin:0}
 .tempo{display:flex;align-items:center;gap:8px}

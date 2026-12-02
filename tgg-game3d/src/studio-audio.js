@@ -49,20 +49,5 @@ export function createStudioAudio() {
     return true;
   }
 
-  function playChord(when = 0) {
-    const ctx = ensure();
-    if (!ctx) return false;
-    play('keys', when);
-    play('keys', when);
-    return true;
-  }
-
-  function close() {
-    if (!context) return;
-    const closing = context;
-    context = null;
-    closing.close().catch(() => {});
-  }
-
-  return { ensure, play, playChord, close };
+  return { ensure, play };
 }

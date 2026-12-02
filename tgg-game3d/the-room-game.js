@@ -11,7 +11,6 @@ import {
   recordTake,
   releaseTake,
   reviewTake,
-  sessionScore,
   setLeadTrack,
   setTempo,
   stepDurationMs,
@@ -25,19 +24,17 @@ const storage = (() => {
   try { return window.localStorage; } catch { return null; }
 })();
 
-const loadStatus = (() => {
-  try { return parseProgress(storage?.getItem(SAVE_KEY) ?? null).status; } catch { return 'unavailable'; }
+const loaded = (() => {
+  try { return parseProgress(storage?.getItem(SAVE_KEY) ?? null); } catch { return { status: 'unavailable', progress: null }; }
 })();
-let progress = (() => {
-  try { return parseProgress(storage?.getItem(SAVE_KEY) ?? null).progress; } catch { return null; }
-})();
+let progress = loaded.progress;
+let lastSaveStatus = loaded.status;
 let scene = theRoomScene(progress);
 let session = createStudioSession();
 let take = null;
 let review = null;
 let playTimer = null;
 let playStep = 0;
-let lastSaveStatus = loadStatus;
 let releasedSummary = '';
 
 const audio = createStudioAudio();
@@ -121,21 +118,22 @@ function buildGrid() {
 }
 
 function renderGrid() {
+  const stats = new Map(trackStats(session).map((item) => [item.id, item]));
+  const locked = !scene.unlocked || lastSaveStatus === 'newer';
   for (const track of STUDIO_TRACKS) {
     const row = grid.querySelector(`.track[data-track="${track.id}"]`);
     if (!row) continue;
-    const stats = trackStats(session).find((item) => item.id === track.id);
     row.querySelectorAll('.step').forEach((button, index) => {
       const on = Boolean(session.steps[track.id][index]);
       button.classList.toggle('on', on);
       button.setAttribute('aria-pressed', String(on));
       button.classList.toggle('playing', on && playTimer !== null && index === playStep);
-      button.disabled = !scene.unlocked || lastSaveStatus === 'newer';
+      button.disabled = locked;
     });
     const lead = row.querySelector('.lead');
     lead.setAttribute('aria-pressed', String(session.leadTrack === track.id));
-    lead.disabled = !scene.unlocked || lastSaveStatus === 'newer';
-    lead.title = stats?.active ? `Make ${track.label.toLowerCase()} the lead` : 'Program a step first';
+    lead.disabled = locked;
+    lead.title = stats.get(track.id)?.active ? `Make ${track.label.toLowerCase()} the lead` : 'Program a step first';
   }
   tempoOut.textContent = session.tempo === null ? 'SET BPM' : `${session.tempo} BPM`;
   bpmLabel.textContent = session.tempo === null ? '— BPM' : `${session.tempo} BPM`;
@@ -230,6 +228,10 @@ function render() {
   }
 }
 
+// Only statuses a save operation can report may move the HUD badge; a refused
+// beat returns the scene status, which must not overwrite READ ONLY / SESSION ONLY.
+const SAVE_STATUSES = new Set(['saved', 'ok', 'newer', 'unavailable', 'corrupt', 'invalid-story-order', 'locked']);
+
 function applyResult(result) {
   if (result.changed) {
     progress = result.progress;
@@ -238,7 +240,7 @@ function applyResult(result) {
     render();
     return true;
   }
-  lastSaveStatus = result.status ?? lastSaveStatus;
+  if (SAVE_STATUSES.has(result.status)) lastSaveStatus = result.status;
   showToast(REFUSAL_COPY[result.reason] ?? 'That action is not available yet');
   render();
   return false;
@@ -246,20 +248,21 @@ function applyResult(result) {
 
 function complete(beatId, context = {}) {
   const result = completeRoomBeat(storage, beatId, { progress, ...context });
-  if (result.changed) showToast(`${THE_ROOM_BEATS.find((beat) => beat.id === beatId)?.title ?? 'Beat'} recorded`);
+  if (result.changed) {
+    const title = THE_ROOM_BEATS.find((beat) => beat.id === beatId)?.title ?? 'Beat';
+    showToast(beatId === 'release' ? 'Record released' : `${title} recorded`);
+  }
   return applyResult(result);
 }
 
 function changeTempo(delta) {
   const base = session.tempo ?? Math.round((TEMPO_RANGE.min + TEMPO_RANGE.max) / 2);
   const result = setTempo(session, base + delta);
-  if (!result.changed && result.reason === 'unchanged') return;
-  if (result.changed) {
-    session = result.session;
-    showToast(`Tempo ${session.tempo} BPM`);
-    renderGrid();
-    renderChecklist();
-  }
+  if (!result.changed) return;
+  session = result.session;
+  showToast(`Tempo ${session.tempo} BPM`);
+  renderGrid();
+  renderChecklist();
 }
 
 function stopPlayback() {
@@ -267,29 +270,39 @@ function stopPlayback() {
   playTimer = null;
   btnPlay.textContent = 'PLAY';
   btnPlay.setAttribute('aria-pressed', 'false');
+  for (const button of grid.querySelectorAll('.step.playing')) button.classList.remove('playing');
+}
+
+function silence() {
+  return !STUDIO_TRACKS.some((track) => session.steps[track.id].some(Boolean));
 }
 
 function startPlayback() {
   if (playTimer !== null) return;
+  if (silence()) {
+    showToast('Program a step before playing');
+    return;
+  }
   audio.ensure();
   btnPlay.textContent = 'STOP';
   btnPlay.setAttribute('aria-pressed', 'true');
   playStep = 0;
   const tick = () => {
-    const stats = trackStats(session);
+    if (silence()) {
+      stopPlayback();
+      return;
+    }
     for (const track of STUDIO_TRACKS) {
-      const on = session.steps[track.id][playStep];
-      if (on) audio.play(track.id);
+      if (session.steps[track.id][playStep]) audio.play(track.id);
     }
     const current = playStep;
     playStep = (playStep + 1) % STEP_COUNT;
-    grid.querySelectorAll(`.step.playing`).forEach((button) => button.classList.remove('playing'));
-    grid.querySelectorAll('.step').forEach((button) => {
+    for (const button of grid.querySelectorAll('.step.playing')) button.classList.remove('playing');
+    for (const button of grid.querySelectorAll('.step')) {
       if (Number(button.dataset.step) === current && button.classList.contains('on')) {
         button.classList.add('playing');
       }
-    });
-    if (stats.every((stat) => !stat.active)) stopPlayback();
+    }
   };
   tick();
   playTimer = setInterval(tick, Math.max(60, stepDurationMs(session.tempo ?? 92)));
@@ -311,7 +324,6 @@ function captureTake() {
     return null;
   }
   take = result.take;
-  review = reviewTake(take);
   showToast(`Take captured · ${take.score}/100`);
   renderChecklist();
   return take;
@@ -332,9 +344,7 @@ function openReview() {
 }
 
 function openRelease() {
-  if (!review?.approved) {
-    review = take ? reviewTake(take) : null;
-  }
+  review = take ? reviewTake(take) : null;
   if (!review?.approved) {
     showToast('An approved take is required before release');
     return;
@@ -349,19 +359,10 @@ function doRelease() {
     showToast('An approved take is required before release');
     return;
   }
-  const done = scene.beat?.id === 'release'
-    ? completeRoomBeat(storage, 'release', { progress, release: result })
-    : { changed: false, reason: 'already-complete', status: lastSaveStatus, scene };
-  if (done.changed) {
-    progress = done.progress;
-    scene = done.scene;
-    lastSaveStatus = done.status ?? 'saved';
-  }
   releasePanel.classList.add('hidden');
+  complete('release', { release: result });
   const release = result.release;
   releasedSummary = `“${release.title}” · ${release.tempo} BPM · score ${release.score}/100. Recording, review and release are each recorded in the campaign journal.`;
-  releaseSummary.textContent = releasedSummary;
-  completePanel.classList.remove('hidden');
   render();
 }
 
@@ -408,8 +409,9 @@ el('tempoDown').addEventListener('click', () => changeTempo(-4));
 el('tempoUp').addEventListener('click', () => changeTempo(4));
 btnPlay.addEventListener('click', () => (playTimer === null ? startPlayback() : stopPlayback()));
 btnRecord.addEventListener('click', () => {
-  if (captureTake() && scene.beat?.id === 'record') complete('record', { take });
-  else if (take && (scene.stage === 'review' || scene.stage === 'release')) openReview();
+  if (!captureTake()) return;
+  if (scene.beat?.id === 'record') complete('record', { take });
+  else if (scene.stage === 'review' || scene.stage === 'release') openReview();
 });
 btnClear.addEventListener('click', () => {
   stopPlayback();
@@ -433,14 +435,11 @@ el('btnTakeAgain').addEventListener('click', () => reviewPanel.classList.add('hi
 el('btnRelease').addEventListener('click', doRelease);
 el('btnReleaseBack').addEventListener('click', () => releasePanel.classList.add('hidden'));
 
-if (loadStatus === 'newer') {
+if (lastSaveStatus === 'newer') {
   showToast('This save belongs to a newer build · The Room is read only');
-} else if (loadStatus === 'corrupt') {
+} else if (lastSaveStatus === 'corrupt') {
   showToast('The campaign save could not be read safely');
 }
 
 buildGrid();
 render();
-if (scene.unlocked) {
-  completePanel.classList.add('hidden');
-}

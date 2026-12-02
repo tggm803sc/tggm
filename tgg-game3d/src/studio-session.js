@@ -88,7 +88,6 @@ export function trackStats(session) {
       steps,
       active: steps > 0,
       isLead: session?.leadTrack === track.id,
-      stepsMask: row,
     };
   });
 }

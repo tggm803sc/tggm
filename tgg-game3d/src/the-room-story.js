@@ -17,16 +17,12 @@ import {
   parseMayaStoryProgress,
   saveMayaStoryEvent,
 } from './maya-story-progress.js';
-import { assignmentChecklist, TAKE_PASS_SCORE } from './studio-session.js';
+import { TAKE_PASS_SCORE } from './studio-session.js';
 
 export const THE_ROOM = Object.freeze({
-  id: 'the-room',
-  title: 'The Room',
-  studio: 'Studio 808',
   act: 'Act III — Building a Name',
   // Verbatim from the Story Bible's Act III section.
   summary: 'Maya and Dante enter the developing story. Local begins building a reputation and a real career through the entertainment world.',
-  sequence: 'After the airport cargo prerequisite, Local has conversations and assignments with Maya, meets Dante, records through the Studio 808 sequencer, passes review and only then releases.',
   dialogueStatus: 'not-approved',
   dialoguePolicy: 'No character lines are authored in this build. Only confirmed roles and the approved beat order are used.',
 });
@@ -114,7 +110,7 @@ export const THE_ROOM_BEATS = Object.freeze([
 
 const BEATS_BY_ID = new Map(THE_ROOM_BEATS.map((beat) => [beat.id, beat]));
 
-export function roomBeat(beatId) {
+function roomBeat(beatId) {
   return BEATS_BY_ID.get(beatId) ?? null;
 }
 
@@ -241,9 +237,4 @@ export function completeRoomBeat(storage, beatId, context = {}) {
     progress: save.progress,
     scene: theRoomScene(save.progress),
   };
-}
-
-/** Assignment view for the console: the Bible's three checks plus studio state. */
-export function roomAssignment(session) {
-  return assignmentChecklist(session);
 }
