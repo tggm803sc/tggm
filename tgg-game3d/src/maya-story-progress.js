@@ -110,7 +110,10 @@ export function saveMayaStoryEvent(storage, event) {
 
     const current = parseMayaStoryProgress(parsed.progress);
     if (current.status === 'locked') return { status: 'locked', changed: false };
-    if (current.status === 'corrupt') return { status: 'corrupt', changed: false };
+    if (current.status === 'corrupt') {
+      try { storage.setItem(BACKUP_KEY, raw); } catch { /* best-effort preservation */ }
+      return { status: 'corrupt', changed: false };
+    }
     if (current.completedEvents.includes(event)) {
       return { status: 'already-complete', changed: false, state: current };
     }
