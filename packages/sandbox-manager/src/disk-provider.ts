@@ -302,7 +302,12 @@ export class DiskProvider implements SandboxProvider {
     return this.withLock(async () => this.readRecord('states', environmentId, 'state'));
   }
   async writeState(state: SandboxState): Promise<void> {
-    await this.withLock(async () => this.writeRecord('states', state.environmentId, 'state', state));
+    await this.withLock(async () => {
+      // Do not silently overwrite a damaged existing record; callers must
+      // explicitly recover or remove it after inspecting the corruption.
+      await this.readRecord('states', state.environmentId, 'state');
+      await this.writeRecord('states', state.environmentId, 'state', state);
+    });
   }
   async deleteState(environmentId: string): Promise<void> {
     await this.withLock(async () => {
