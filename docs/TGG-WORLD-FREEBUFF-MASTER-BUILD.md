@@ -41,6 +41,10 @@ Work in large, coordinated end-to-end batches. Before editing, inspect the curre
 
 For every milestone, report: changed files, player-visible behavior, tests/build evidence, deployment evidence, remaining blockers and what is still only a design target. Never claim a feature is playable, rendered, deployed or tested on a phone unless the relevant verification actually happened.
 
+## Canonical narrative authority
+
+`docs/TGG-WORLD-STORY-BIBLE.md` is the master source of truth for the five-act campaign, Local, Tariq, Maya, Dante, and the seven careers. The older three-act `TGG-WORLD-DESIGN-BIBLE.md` is a technical/history reference and must not override that narrative order.
+
 ## Current implementation status
 
 The airport freight state machine remains in `tgg-game3d/src/cargo-mission.js`. Draft PR #86 adds the first separate browser campaign route around it:
