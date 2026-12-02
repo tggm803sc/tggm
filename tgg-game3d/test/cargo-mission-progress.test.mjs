@@ -1,8 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  CARGO_MISSION_SAVE_KEY,
-  CARGO_MISSION_BACKUP_KEY,
+  SAVE_KEY,
+  BACKUP_KEY,
+  defaultProgress,
+  parseProgress,
+} from '../src/progress.js';
+import {
+  AIRPORT_CARGO_JOURNAL_EVENTS,
   loadCargoMissionProgress,
   parseCargoMissionProgress,
   saveCargoMissionProgress,
@@ -27,58 +32,91 @@ function completedState() {
   return state;
 }
 
-test('cargo mission progress uses a dedicated save key and round-trips valid stages', () => {
-  const storage = store();
-  let state = createCargoMissionState();
-  state = advanceCargoMission(state, 'van-collected').state;
-  assert.equal(saveCargoMissionProgress(storage, state), 'saved');
-  assert.ok(storage.getItem(CARGO_MISSION_SAVE_KEY));
-  assert.equal(loadCargoMissionProgress(storage).state.stage, 'load-cargo');
-  assert.equal(loadCargoMissionProgress(storage).status, 'ok');
+test('cargo mission milestones are stored in the existing save-v2 journal key', () => {
+  const existing = {
+    ...defaultProgress(),
+    best: 31.5,
+    runs: 4,
+    lastRun: 35,
+    ui: { lastScreen: 6 },
+    journal: { completed: ['studio-808:mastered'] },
+  };
+  const storage = store({ [SAVE_KEY]: JSON.stringify(existing) });
+  const loaded = loadCargoMissionProgress(storage);
+  assert.equal(loaded.status, 'ok');
+  let state = advanceCargoMission(loaded.state, 'van-collected').state;
+  const saved = saveCargoMissionProgress(storage, loaded.progress, state);
+  assert.equal(saved.status, 'saved');
+  const raw = storage.getItem(SAVE_KEY);
+  const parsed = parseProgress(raw).progress;
+  assert.equal(parsed.best, 31.5);
+  assert.equal(parsed.runs, 4);
+  assert.equal(parsed.lastRun, 35);
+  assert.equal(parsed.ui.lastScreen, 6);
+  assert.deepEqual(parsed.journal.completed, [
+    'studio-808:mastered',
+    AIRPORT_CARGO_JOURNAL_EVENTS['van-collected'],
+  ]);
+  assert.equal(storage.values.has('tgg.world.aircargo.v1'), false);
 });
 
-test('completed mission round-trips the Maya unlock only from the valid event chain', () => {
-  const raw = serializeCargoMissionProgress(completedState());
+test('the existing journal reconstructs cargo stage and Maya unlock from ordered entries', () => {
+  const progress = {
+    ...defaultProgress(),
+    journal: {
+      completed: Object.values(AIRPORT_CARGO_JOURNAL_EVENTS),
+    },
+  };
+  const raw = serializeCargoMissionProgress(defaultProgress(), completedState());
   const parsed = parseCargoMissionProgress(raw);
   assert.equal(parsed.status, 'ok');
   assert.equal(parsed.state.stage, 'complete');
   assert.equal(parsed.state.mayaUnlocked, true);
+  assert.deepEqual(parsed.progress.journal.completed, Object.values(AIRPORT_CARGO_JOURNAL_EVENTS));
 });
 
-test('forged unlocks and out-of-order saved events fail closed', () => {
-  const forged = JSON.stringify({
-    schemaVersion: 1, stage: 'complete', completedEvents: [], mayaUnlocked: true,
-  });
-  assert.equal(parseCargoMissionProgress(forged).status, 'corrupt');
-  const skipped = JSON.stringify({
-    schemaVersion: 1, stage: 'return-van', completedEvents: ['cargo-delivered'], mayaUnlocked: false,
-  });
-  assert.equal(parseCargoMissionProgress(skipped).status, 'corrupt');
+test('forged unlocks and out-of-order journal entries fail closed and preserve unrelated history', () => {
+  const forged = {
+    ...defaultProgress(),
+    journal: { completed: ['airport-cargo:van-returned'] },
+  };
+  const parsed = parseCargoMissionProgress(JSON.stringify(forged));
+  assert.equal(parsed.status, 'corrupt');
+  assert.equal(parsed.state.stage, 'collect-van');
+  assert.deepEqual(parsed.progress.journal.completed, []);
+
+  const unrelated = {
+    ...defaultProgress(),
+    journal: { completed: ['act-one:studio', 'airport-cargo:cargo-delivered'] },
+  };
+  const skipped = parseCargoMissionProgress(JSON.stringify(unrelated));
+  assert.equal(skipped.status, 'corrupt');
+  assert.deepEqual(skipped.progress.journal.completed, ['act-one:studio']);
 });
 
-test('corrupt progress is backed up before a fresh mission is offered', () => {
-  const storage = store({ [CARGO_MISSION_SAVE_KEY]: '{broken' });
+test('corrupt save-v2 payload is backed up through the existing recovery key', () => {
+  const storage = store({ [SAVE_KEY]: '{broken' });
   const loaded = loadCargoMissionProgress(storage);
   assert.equal(loaded.status, 'corrupt');
   assert.equal(loaded.state.stage, 'collect-van');
-  assert.equal(storage.getItem(CARGO_MISSION_BACKUP_KEY), '{broken');
+  assert.equal(storage.getItem(BACKUP_KEY), '{broken');
 });
 
-test('newer progress is read-only and is never overwritten', () => {
-  const raw = JSON.stringify({ schemaVersion: 2, stage: 'future-stage' });
-  const storage = store({ [CARGO_MISSION_SAVE_KEY]: raw });
+test('newer save-v2 data remains read-only and is never overwritten', () => {
+  const raw = JSON.stringify({ version: 3, best: 20, runs: 2, journal: { completed: [] } });
+  const storage = store({ [SAVE_KEY]: raw });
   const loaded = loadCargoMissionProgress(storage);
   assert.equal(loaded.status, 'newer');
-  assert.equal(loaded.writable, false);
-  assert.equal(saveCargoMissionProgress(storage, loaded.state, { writable: loaded.writable }), 'read-only');
-  assert.equal(storage.getItem(CARGO_MISSION_SAVE_KEY), raw);
+  const result = saveCargoMissionProgress(storage, loaded.progress, loaded.state, { writable: false });
+  assert.equal(result.status, 'newer');
+  assert.equal(storage.getItem(SAVE_KEY), raw);
 });
 
-test('invalid state cannot be serialized and blocked storage is non-fatal', () => {
-  assert.throws(() => serializeCargoMissionProgress({
+test('invalid cargo state cannot be serialized and blocked storage is non-fatal', () => {
+  assert.throws(() => serializeCargoMissionProgress(defaultProgress(), {
     stage: 'complete', completedEvents: [], mayaUnlocked: true,
   }), /invalid/);
   const blocked = { getItem() { throw new Error('blocked'); }, setItem() { throw new Error('blocked'); } };
   assert.equal(loadCargoMissionProgress(blocked).status, 'unavailable');
-  assert.equal(saveCargoMissionProgress(blocked, createCargoMissionState()), 'unavailable');
+  assert.equal(saveCargoMissionProgress(blocked, defaultProgress(), createCargoMissionState()).status, 'unavailable');
 });
