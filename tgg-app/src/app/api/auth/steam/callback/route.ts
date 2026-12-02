@@ -11,7 +11,7 @@ export async function GET(request: NextRequest) {
   }
 
   const claimedId = request.nextUrl.searchParams.get('openid.claimed_id') ?? '';
-  const match = claimedId.match(/\\/id\\/(\\d+)$/);
+  const match = claimedId.match(/\/id\/(\d+)$/);
   if (!match) return NextResponse.json({ error: 'invalid_steam_identity' }, { status: 400 });
 
   const verify = new URLSearchParams(request.nextUrl.searchParams);
