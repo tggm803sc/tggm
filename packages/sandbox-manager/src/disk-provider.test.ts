@@ -122,16 +122,17 @@ describe('DiskProvider', () => {
     await expect(provider.readState('env-1')).rejects.toMatchObject({ code: 'PROVIDER_ERROR' });
   });
 
-  it('recovers an abandoned stale lock after a provider restart', async () => {
+  it('fails closed on a dead-owner lock instead of reclaiming it by age', async () => {
     const root = await tempRoot();
     const provider = new DiskProvider(root);
     await provider.listEnvironments();
     const lock = path.join(root, '.tgg-forge.lock');
-    await writeFile(lock, JSON.stringify({ pid: -1, createdAt: 1 }));
+    await writeFile(lock, JSON.stringify({ pid: 2147483647, ownerToken: 'abandoned-owner', createdAt: 1 }));
     await chmod(lock, 0o600);
     const stale = new Date(Date.now() - 120_000);
     await utimes(lock, stale, stale);
-    expect(await provider.listEnvironments()).toEqual([]);
+    await expect(provider.listEnvironments()).rejects.toMatchObject({ code: 'PROVIDER_ERROR' });
+    expect(JSON.parse(await readFile(lock, 'utf8')).ownerToken).toBe('abandoned-owner');
   });
 
   it('does not expose previously opted-in secrets through a default provider', async () => {
