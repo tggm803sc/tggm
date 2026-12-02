@@ -88,11 +88,11 @@ test('a stored save maps back to local seconds', () => {
 test('merge keeps the better best, more runs and the local last run', () => {
   assert.deepEqual(
     mergeProgress({ best: 9.5, runs: 1, lastRun: 9.5 }, { best: 7, runs: 4, lastRun: 8 }),
-    { version: 2, best: 7, runs: 4, lastRun: 9.5 },
+    { version: 2, best: 7, runs: 4, lastRun: 9.5, ui: { lastScreen: 1 }, journal: { completed: [] } },
   );
   assert.deepEqual(
     mergeProgress({ best: null, runs: 0, lastRun: null }, { best: 7, runs: 4, lastRun: 8 }),
-    { version: 2, best: 7, runs: 4, lastRun: 8 },
+    { version: 2, best: 7, runs: 4, lastRun: 8, ui: { lastScreen: 1 }, journal: { completed: [] } },
   );
 });
 
