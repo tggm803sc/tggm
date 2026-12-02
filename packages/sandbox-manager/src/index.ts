@@ -11,12 +11,16 @@
 
 import { SandboxManager } from './manager.js';
 import { InMemoryProvider } from './provider.js';
+import { homedir } from 'node:os';
+import path from 'node:path';
+import { DiskProvider } from './disk-provider.js';
 
 export * from './types.js';
 export * from './errors.js';
 export * from './checksum.js';
 export * from './secrets.js';
 export * from './provider.js';
+export * from './disk-provider.js';
 export { SandboxManager, diffFiles } from './manager.js';
 export type { CreateEnvironmentInput } from './manager.js';
 
@@ -25,7 +29,21 @@ export type { CreateEnvironmentInput } from './manager.js';
  * legacy free-function API below. For isolated state, construct your own
  * {@link SandboxManager} with your own {@link SandboxProvider}.
  */
-export const defaultManager = new SandboxManager(new InMemoryProvider());
+export const defaultManager = new SandboxManager(
+  process.env.TGG_FORGE_HOME
+    ? new DiskProvider(process.env.TGG_FORGE_HOME)
+    : new DiskProvider(path.join(homedir(), '.tgg-forge'))
+);
+
+/** Construct an isolated manager backed by durable local disk storage. */
+export function createPersistentManager(directory: string): SandboxManager {
+  return new SandboxManager(new DiskProvider(directory));
+}
+
+/** Construct an isolated in-memory manager for tests and ephemeral tasks. */
+export function createInMemoryManager(): SandboxManager {
+  return new SandboxManager(new InMemoryProvider());
+}
 
 // ---------------------------------------------------------------------------
 // Legacy free-function API (delegates to `defaultManager`).
