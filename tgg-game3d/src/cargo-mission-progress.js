@@ -2,6 +2,7 @@ import {
   SAVE_KEY,
   BACKUP_KEY,
   appendJournalCompletion,
+  hasJournalCompletion,
   parseProgress,
   serializeProgress,
 } from './progress.js';
@@ -152,4 +153,9 @@ export function saveCargoMissionProgress(storage, progress, state, { writable = 
   } catch {
     return { status: 'unavailable', progress };
   }
+}
+
+/** Shared campaign gate for the existing Maya story flow. */
+export function isMayaStoryUnlocked(progress) {
+  return hasJournalCompletion(progress, MAYA_STORY_UNLOCK_ID);
 }
