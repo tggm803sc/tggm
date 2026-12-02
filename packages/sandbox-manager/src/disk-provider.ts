@@ -140,10 +140,11 @@ export class DiskProvider implements SandboxProvider {
     assertPrivateMode(rootInfo.mode, 'storage root');
     const started = Date.now();
     let handle: Awaited<ReturnType<typeof open>> | undefined;
+    const ownerToken = randomUUID();
     while (!handle) {
       try {
         handle = await open(this.lockPath, 'wx', 0o600);
-        await handle.writeFile(JSON.stringify({ pid: process.pid, createdAt: Date.now() }));
+        await handle.writeFile(JSON.stringify({ pid: process.pid, ownerToken, createdAt: Date.now() }));
         await handle.sync();
       } catch (error) {
         if (!error || typeof error !== 'object' || !('code' in error) || error.code !== 'EEXIST') {
@@ -155,12 +156,26 @@ export class DiskProvider implements SandboxProvider {
             throw new SandboxError('PROVIDER_ERROR', 'storage lock must be a regular file');
           }
           assertPrivateMode(info.mode, 'storage lock');
-          if (Date.now() - info.mtimeMs > STALE_LOCK_MS) {
-            await unlink(this.lockPath).catch(() => undefined);
-            continue;
+          const lock = JSON.parse(await readFile(this.lockPath, 'utf8')) as { pid?: unknown; ownerToken?: unknown };
+          if (!Number.isSafeInteger(lock.pid) || (lock.pid as number) <= 0 || typeof lock.ownerToken !== 'string') {
+            throw new SandboxError('PROVIDER_ERROR', 'storage lock metadata is invalid; refusing automatic reclamation');
+          }
+          try {
+            process.kill(lock.pid as number, 0);
+          } catch (livenessError) {
+            if (livenessError && typeof livenessError === 'object' && 'code' in livenessError && livenessError.code === 'ESRCH') {
+              throw new SandboxError(
+                'PROVIDER_ERROR',
+                'stale TGG FORGE lock detected; automatic reclamation is disabled to prevent lock-owner races. Verify no operation is active, then remove the lock manually.',
+              );
+            }
+            if (!(livenessError && typeof livenessError === 'object' && 'code' in livenessError && livenessError.code === 'EPERM')) {
+              throw livenessError;
+            }
           }
         } catch (statError) {
           if (missing(statError)) continue;
+          if (statError instanceof SandboxError) throw statError;
           throw asProviderError('inspect storage lock', statError);
         }
         if (Date.now() - started >= LOCK_TIMEOUT_MS) {
@@ -176,7 +191,17 @@ export class DiskProvider implements SandboxProvider {
       throw asProviderError('disk provider operation', error);
     } finally {
       await handle.close().catch(() => undefined);
-      await unlink(this.lockPath).catch(() => undefined);
+      // Only the process that created this lock may remove it. Never unlink a
+      // replacement lock belonging to another process.
+      try {
+        const current = JSON.parse(await readFile(this.lockPath, 'utf8')) as { ownerToken?: unknown };
+        if (current.ownerToken === ownerToken) await unlink(this.lockPath);
+      } catch (cleanupError) {
+        if (!missing(cleanupError)) {
+          // Cleanup is best-effort; a leftover lock is safer than deleting
+          // another owner's lock after an unexpected filesystem race.
+        }
+      }
     }
   }
 
