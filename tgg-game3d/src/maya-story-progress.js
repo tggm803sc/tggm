@@ -1,6 +1,6 @@
-import { BACKUP_KEY, SAVE_KEY, appendJournalCompletion, parseProgress } from './progress.js';
+import { BACKUP_KEY, SAVE_KEY, appendJournalCompletion, parseProgress, serializeProgress } from './progress.js';
 import { writeProgressVerified } from './save-status.js';
-import { isMayaStoryUnlocked } from './cargo-mission-progress.js';
+import { parseCargoMissionProgress } from './cargo-mission-progress.js';
 
 export const MAYA_STORY_JOURNAL_EVENTS = Object.freeze({
   'maya-met': 'maya:met',
