@@ -103,3 +103,26 @@ export function totalSize(files: Record<string, string>): number {
   }
   return total;
 }
+
+/**
+ * Canonical serialisation of the full snapshot payload whose integrity is
+ * bound by {@link snapshotIntegrityChecksum}. This payload includes the
+ * snapshot id, environment, state version, metadata and files — exactly the
+ * fields covered by the integrity checksum. The encoding is the same
+ * length-prefixed format used by the checksum, so `size` can be set to the
+ * UTF-8 byte length of this payload.
+ */
+export function canonicalSnapshotPayload(input: SnapshotIntegrityInput): string {
+  return lengthPrefixed([
+    `v${input.stateVersion}`,
+    input.id,
+    input.environmentId,
+    stableStringify(input.metadata),
+    canonicalize(input.files),
+  ]);
+}
+
+/** UTF-8 byte length of the canonical snapshot payload. */
+export function snapshotPayloadSize(input: SnapshotIntegrityInput): number {
+  return Buffer.byteLength(canonicalSnapshotPayload(input), 'utf8');
+}

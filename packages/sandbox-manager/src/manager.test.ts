@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { SandboxManager, diffFiles } from './manager.js';
 import { InMemoryProvider } from './provider.js';
 import { SandboxError } from './errors.js';
-import { checksumFiles, snapshotIntegrityChecksum } from './checksum.js';
+import { checksumFiles, snapshotIntegrityChecksum, snapshotPayloadSize } from './checksum.js';
 import { STATE_VERSION, type SandboxState } from './types.js';
 
 function makeManager(): SandboxManager {
@@ -63,7 +63,16 @@ describe('SandboxManager', () => {
           files: { 'a.ts': 'a', 'b.ts': 'b' },
         })
       );
-      expect(s.size).toBe(2);
+      // Size is the UTF-8 byte length of the canonical snapshot payload
+      // (version, id, environment, metadata, files), not just file contents.
+      const expectedSize = snapshotPayloadSize({
+        id: s.id,
+        environmentId: e.id,
+        stateVersion: STATE_VERSION,
+        metadata: {},
+        files: { 'a.ts': 'a', 'b.ts': 'b' },
+      });
+      expect(s.size).toBe(expectedSize);
       expect(s.excluded).toEqual(['.env']);
       expect(s.stateVersion).toBe(STATE_VERSION);
     });
@@ -225,6 +234,52 @@ describe('SandboxManager', () => {
         code: 'CHECKSUM_MISMATCH',
       });
     });
+
+    it('rejects snapshot state with mismatched environmentId (fix 1)', async () => {
+      const m = makeManager();
+      const e1 = await m.createEnvironment({ name: 'a', files: { 'a.ts': 'a' } });
+      const e2 = await m.createEnvironment({ name: 'b', files: { 'b.ts': 'b' } });
+      const s = await m.createSnapshot(e1.id, 's1');
+      const provider = getProvider(m);
+      // Tamper only the stored state's environmentId, leaving snapshot record/checksum intact
+      const st = await provider.getSnapshotState(s.id);
+      st!.environmentId = e2.id;
+      await (provider as unknown as { snapshots: Map<string, unknown> }).snapshots.set(s.id, {
+        snapshot: s,
+        state: st,
+      });
+      await expect(m.restoreSnapshot(e1.id, s.id)).rejects.toMatchObject({
+        code: 'CHECKSUM_MISMATCH',
+      });
+    });
+
+    it('fails closed when live state has mismatched environmentId (fix 4)', async () => {
+      const m = makeManager();
+      const e = await m.createEnvironment({ name: 'dev', files: { 'a.ts': 'a' } });
+      const s = await m.createSnapshot(e.id, 's1');
+      const provider = getProvider(m);
+      // Tamper the live state's environmentId
+      const cur = await provider.readState(e.id);
+      cur!.environmentId = 'other-env';
+      await provider.writeState(cur!);
+      await expect(m.restoreSnapshot(e.id, s.id)).rejects.toMatchObject({
+        code: 'VERSION_MISMATCH',
+      });
+    });
+
+    it('fails closed when live state has unsupported version (fix 4)', async () => {
+      const m = makeManager();
+      const e = await m.createEnvironment({ name: 'dev', files: { 'a.ts': 'a' } });
+      const s = await m.createSnapshot(e.id, 's1');
+      const provider = getProvider(m);
+      // Tamper the live state's version
+      const cur = await provider.readState(e.id);
+      cur!.version = 999;
+      await provider.writeState(cur!);
+      await expect(m.restoreSnapshot(e.id, s.id)).rejects.toMatchObject({
+        code: 'VERSION_MISMATCH',
+      });
+    });
   });
 
   describe('cloneEnvironment', () => {
@@ -366,6 +421,52 @@ describe('SandboxManager', () => {
       expect(d.hasDrift).toBe(false);
       expect(d.changes).toEqual([]);
     });
+
+    it('fails closed when snapshot state has mismatched environmentId (fix 1)', async () => {
+      const m = makeManager();
+      const e1 = await m.createEnvironment({ name: 'a', files: { 'a.ts': 'a' } });
+      const e2 = await m.createEnvironment({ name: 'b', files: { 'b.ts': 'b' } });
+      const s = await m.createSnapshot(e1.id, 's1');
+      const provider = getProvider(m);
+      // Tamper only the stored state's environmentId
+      const st = await provider.getSnapshotState(s.id);
+      st!.environmentId = e2.id;
+      await (provider as unknown as { snapshots: Map<string, unknown> }).snapshots.set(s.id, {
+        snapshot: s,
+        state: st,
+      });
+      await expect(m.detectDrift(e1.id, s.id)).rejects.toMatchObject({
+        code: 'CHECKSUM_MISMATCH',
+      });
+    });
+
+    it('fails closed when live state has mismatched environmentId (fix 4)', async () => {
+      const m = makeManager();
+      const e = await m.createEnvironment({ name: 'dev', files: { 'a.ts': 'a' } });
+      const s = await m.createSnapshot(e.id, 's1');
+      const provider = getProvider(m);
+      // Tamper the live state's environmentId
+      const cur = await provider.readState(e.id);
+      cur!.environmentId = 'other-env';
+      await provider.writeState(cur!);
+      await expect(m.detectDrift(e.id, s.id)).rejects.toMatchObject({
+        code: 'VERSION_MISMATCH',
+      });
+    });
+
+    it('fails closed when live state has unsupported version (fix 4)', async () => {
+      const m = makeManager();
+      const e = await m.createEnvironment({ name: 'dev', files: { 'a.ts': 'a' } });
+      const s = await m.createSnapshot(e.id, 's1');
+      const provider = getProvider(m);
+      // Tamper the live state's version
+      const cur = await provider.readState(e.id);
+      cur!.version = 999;
+      await provider.writeState(cur!);
+      await expect(m.detectDrift(e.id, s.id)).rejects.toMatchObject({
+        code: 'VERSION_MISMATCH',
+      });
+    });
   });
 
   describe('listSnapshots', () => {
@@ -401,6 +502,119 @@ describe('SandboxManager', () => {
         expect(e).toBeInstanceOf(SandboxError);
         expect((e as SandboxError).code).toBe('NOT_FOUND');
       }
+    });
+  });
+
+  describe('partial failure handling (fault injection)', () => {
+    it('createEnvironment rolls back on writeState failure', async () => {
+      const provider = new InMemoryProvider();
+      const m = new SandboxManager(provider);
+      // Make writeState fail
+      provider.writeState = async () => {
+        throw new SandboxError('PROVIDER_ERROR', 'simulated writeState failure');
+      };
+      await expect(m.createEnvironment({ name: 'dev' })).rejects.toMatchObject({
+        code: 'PARTIAL_FAILURE',
+      });
+      // Environment should be rolled back
+      expect(await provider.getEnvironment('dev')).toBeUndefined();
+    });
+
+    it('createEnvironment throws PARTIAL_FAILURE if rollback also fails', async () => {
+      const provider = new InMemoryProvider();
+      const m = new SandboxManager(provider);
+      provider.writeState = async () => {
+        throw new SandboxError('PROVIDER_ERROR', 'simulated writeState failure');
+      };
+      provider.deleteEnvironment = async () => {
+        throw new SandboxError('PROVIDER_ERROR', 'simulated deleteEnvironment failure');
+      };
+      await expect(m.createEnvironment({ name: 'dev' })).rejects.toMatchObject({
+        code: 'PARTIAL_FAILURE',
+        detail: expect.objectContaining({ rollbackError: expect.any(Error) }),
+      });
+    });
+
+    it('createSnapshot rolls back on updateEnvironment failure', async () => {
+      const m = makeManager();
+      const e = await m.createEnvironment({ name: 'dev', files: { 'a.ts': 'a' } });
+      const provider = getProvider(m);
+      // Make updateEnvironment fail
+      provider.updateEnvironment = async () => {
+        throw new SandboxError('PROVIDER_ERROR', 'simulated updateEnvironment failure');
+      };
+      await expect(m.createSnapshot(e.id, 'snap')).rejects.toMatchObject({
+        code: 'PARTIAL_FAILURE',
+      });
+      // Snapshot should be rolled back
+      expect(await provider.getSnapshot('snap')).toBeUndefined();
+    });
+
+    it('createSnapshot throws PARTIAL_FAILURE if rollback also fails', async () => {
+      const m = makeManager();
+      const e = await m.createEnvironment({ name: 'dev', files: { 'a.ts': 'a' } });
+      const provider = getProvider(m);
+      provider.updateEnvironment = async () => {
+        throw new SandboxError('PROVIDER_ERROR', 'simulated updateEnvironment failure');
+      };
+      provider.deleteSnapshot = async () => {
+        throw new SandboxError('PROVIDER_ERROR', 'simulated deleteSnapshot failure');
+      };
+      await expect(m.createSnapshot(e.id, 'snap')).rejects.toMatchObject({
+        code: 'PARTIAL_FAILURE',
+        detail: expect.objectContaining({ rollbackError: expect.any(Error) }),
+      });
+    });
+
+    it('restoreSnapshot rolls back on updateEnvironment failure', async () => {
+      const m = makeManager();
+      const e = await m.createEnvironment({ name: 'dev', files: { 'a.ts': 'original' } });
+      const s = await m.createSnapshot(e.id, 'snap');
+      // Mutate live state
+      const provider = getProvider(m);
+      const cur = await provider.readState(e.id);
+      cur!.files['a.ts'] = 'mutated';
+      await provider.writeState(cur!);
+      // Make updateEnvironment fail
+      provider.updateEnvironment = async () => {
+        throw new SandboxError('PROVIDER_ERROR', 'simulated updateEnvironment failure');
+      };
+      await expect(m.restoreSnapshot(e.id, s.id)).rejects.toMatchObject({
+        code: 'PARTIAL_FAILURE',
+      });
+      // State should be rolled back to mutated (pre-restore) state
+      const after = await provider.readState(e.id);
+      expect(after!.files['a.ts']).toBe('mutated');
+    });
+
+    it('restoreSnapshot throws PARTIAL_FAILURE if rollback also fails', async () => {
+      const m = makeManager();
+      const e = await m.createEnvironment({ name: 'dev', files: { 'a.ts': 'original' } });
+      const s = await m.createSnapshot(e.id, 'snap');
+      const provider = getProvider(m);
+      // Mutate live state
+      const cur = await provider.readState(e.id);
+      cur!.files['a.ts'] = 'mutated';
+      await provider.writeState(cur!);
+      // Make updateEnvironment fail
+      provider.updateEnvironment = async () => {
+        throw new SandboxError('PROVIDER_ERROR', 'simulated updateEnvironment failure');
+      };
+      // Make writeState fail ONLY during rollback (after the first successful writeState)
+      let writeStateCallCount = 0;
+      const originalWriteState = provider.writeState.bind(provider);
+      provider.writeState = async (state: any) => {
+        writeStateCallCount++;
+        if (writeStateCallCount === 2) {
+          // Second call is the rollback - make it fail
+          throw new SandboxError('PROVIDER_ERROR', 'simulated writeState failure during rollback');
+        }
+        return originalWriteState(state);
+      };
+      await expect(m.restoreSnapshot(e.id, s.id)).rejects.toMatchObject({
+        code: 'PARTIAL_FAILURE',
+        detail: expect.objectContaining({ rollbackError: expect.any(Error) }),
+      });
     });
   });
 });

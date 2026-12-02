@@ -15,14 +15,17 @@ export interface SandboxProvider {
   createEnvironment(env: Environment): Promise<void>;
   getEnvironment(id: string): Promise<Environment | undefined>;
   updateEnvironment(env: Environment): Promise<void>;
+  deleteEnvironment?(id: string): Promise<void>;
   listEnvironments(): Promise<Environment[]>;
 
   readState(environmentId: string): Promise<SandboxState | undefined>;
   writeState(state: SandboxState): Promise<void>;
+  deleteState?(environmentId: string): Promise<void>;
 
   saveSnapshot(snapshot: Snapshot, state: SandboxState): Promise<void>;
   getSnapshot(id: string): Promise<Snapshot | undefined>;
   getSnapshotState(id: string): Promise<SandboxState | undefined>;
+  deleteSnapshot?(id: string): Promise<void>;
   listSnapshots(environmentId?: string): Promise<Snapshot[]>;
 }
 
@@ -58,6 +61,14 @@ export class InMemoryProvider implements SandboxProvider {
     this.environments.set(env.id, env);
   }
 
+  async deleteEnvironment(id: string): Promise<void> {
+    if (!this.environments.has(id)) {
+      throw new SandboxError('NOT_FOUND', `environment not found: ${id}`);
+    }
+    this.environments.delete(id);
+    this.states.delete(id);
+  }
+
   async listEnvironments(): Promise<Environment[]> {
     return [...this.environments.values()];
   }
@@ -68,6 +79,13 @@ export class InMemoryProvider implements SandboxProvider {
 
   async writeState(state: SandboxState): Promise<void> {
     this.states.set(state.environmentId, state);
+  }
+
+  async deleteState(environmentId: string): Promise<void> {
+    if (!this.states.has(environmentId)) {
+      throw new SandboxError('NOT_FOUND', `state not found: ${environmentId}`);
+    }
+    this.states.delete(environmentId);
   }
 
   async saveSnapshot(snapshot: Snapshot, state: SandboxState): Promise<void> {
@@ -83,6 +101,13 @@ export class InMemoryProvider implements SandboxProvider {
 
   async getSnapshotState(id: string): Promise<SandboxState | undefined> {
     return this.snapshots.get(id)?.state;
+  }
+
+  async deleteSnapshot(id: string): Promise<void> {
+    if (!this.snapshots.has(id)) {
+      throw new SandboxError('NOT_FOUND', `snapshot not found: ${id}`);
+    }
+    this.snapshots.delete(id);
   }
 
   async listSnapshots(environmentId?: string): Promise<Snapshot[]> {

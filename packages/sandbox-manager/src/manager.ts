@@ -7,7 +7,7 @@
  * {@link SandboxError}s on failure.
  */
 
-import { checksumFiles, snapshotIntegrityChecksum, totalSize } from './checksum.js';
+import { checksumFiles, snapshotIntegrityChecksum, totalSize, snapshotPayloadSize } from './checksum.js';
 import { SandboxError } from './errors.js';
 import type { SandboxProvider } from './provider.js';
 import { filterSecrets, isSecretPath } from './secrets.js';
@@ -57,6 +57,9 @@ export class SandboxManager {
 
   /**
    * Create a new environment with an initial (non-secret) state.
+   * If state write fails after environment creation, the environment is
+   * deleted to avoid a partial mutation. If rollback also fails, a
+   * PARTIAL_FAILURE error is thrown with details of both operations.
    */
   async createEnvironment(input: CreateEnvironmentInput): Promise<Environment> {
     if (!input.name || !input.name.trim()) {
@@ -87,13 +90,34 @@ export class SandboxManager {
     env.checksum = checksumFiles(included);
 
     await this.provider.createEnvironment(env);
-    await this.provider.writeState(state);
+    try {
+      await this.provider.writeState(state);
+    } catch (writeErr) {
+      // Rollback: delete the environment to avoid partial state.
+      try {
+        await this.provider.deleteEnvironment?.(id);
+      } catch (rollbackErr) {
+        throw new SandboxError(
+          'PARTIAL_FAILURE',
+          `createEnvironment: writeState failed and rollback (deleteEnvironment) also failed`,
+          { writeError: writeErr, rollbackError: rollbackErr }
+        );
+      }
+      throw new SandboxError(
+        'PARTIAL_FAILURE',
+        `createEnvironment: writeState failed, environment rolled back`,
+        { writeError: writeErr }
+      );
+    }
     return env;
   }
 
   /**
    * Capture a checksummed snapshot of an environment's current non-secret
    * state. Secrets are excluded by default.
+   * If environment update fails after snapshot save, the snapshot is
+   * deleted to avoid a partial mutation. If rollback also fails, a
+   * PARTIAL_FAILURE error is thrown with details of both operations.
    */
   async createSnapshot(
     environmentId: string,
@@ -117,20 +141,22 @@ export class SandboxManager {
       name,
       createdAt: new Date(),
       environmentId,
-      size: totalSize(included),
+      size: 0, // will be set after integrity input is constructed
       // Integrity checksum binds identity, version, metadata and content.
       checksum: '',
       fileCount: Object.keys(included).length,
       excluded,
       stateVersion: state.version,
     };
-    snapshot.checksum = snapshotIntegrityChecksum({
+    const integrityInput = {
       id: snapshot.id,
       environmentId,
       stateVersion: state.version,
       metadata: state.metadata,
       files: included,
-    });
+    };
+    snapshot.checksum = snapshotIntegrityChecksum(integrityInput);
+    snapshot.size = snapshotPayloadSize(integrityInput);
 
     const snapshotState: SandboxState = {
       version: state.version,
@@ -144,7 +170,25 @@ export class SandboxManager {
     env.snapshotId = snapshot.id;
     env.checksum = checksumFiles(included);
     env.updatedAt = new Date();
-    await this.provider.updateEnvironment(env);
+    try {
+      await this.provider.updateEnvironment(env);
+    } catch (updateErr) {
+      // Rollback: delete the snapshot to avoid partial state.
+      try {
+        await this.provider.deleteSnapshot?.(snapshot.id);
+      } catch (rollbackErr) {
+        throw new SandboxError(
+          'PARTIAL_FAILURE',
+          `createSnapshot: updateEnvironment failed and rollback (deleteSnapshot) also failed`,
+          { updateError: updateErr, rollbackError: rollbackErr }
+        );
+      }
+      throw new SandboxError(
+        'PARTIAL_FAILURE',
+        `createSnapshot: updateEnvironment failed, snapshot rolled back`,
+        { updateError: updateErr }
+      );
+    }
 
     return snapshot;
   }
@@ -153,6 +197,9 @@ export class SandboxManager {
    * Restore an environment's state from a snapshot. The snapshot's checksum is
    * re-verified before any state is written, so a tampered snapshot fails
    * closed. Secret files in the live environment are left untouched.
+   * If environment update fails after state write, the previous state is
+   * restored. If rollback also fails, a PARTIAL_FAILURE error is thrown with
+   * details of both operations.
    */
   async restoreSnapshot(environmentId: string, snapshotId: string): Promise<Environment> {
     const env = await this.requireEnvironment(environmentId);
@@ -172,6 +219,17 @@ export class SandboxManager {
       throw new SandboxError('NOT_FOUND', `state for snapshot not found: ${snapshotId}`);
     }
     assertStateVersion(snapshotState, `restoreSnapshot(${snapshotId})`);
+
+    // Bind stored state identity: the snapshot state must belong to the same
+    // environment as the snapshot record. A mismatch indicates tampering or
+    // corruption and fails closed with CHECKSUM_MISMATCH.
+    if (snapshotState.environmentId !== snapshot.environmentId) {
+      throw new SandboxError(
+        'CHECKSUM_MISMATCH',
+        `snapshot ${snapshotId} state environmentId does not match its record`,
+        { record: snapshot.environmentId, state: snapshotState.environmentId }
+      );
+    }
 
     // Verify integrity before mutating anything. The checksum binds snapshot
     // identity, owning environment, state version, metadata and content, so any
@@ -198,7 +256,20 @@ export class SandboxManager {
       );
     }
 
+    // Capture current state for potential rollback.
+    const previousState = await this.provider.readState(environmentId);
+
     const current = await this.provider.readState(environmentId);
+    // Validate live state ownership and version before using it.
+    if (current) {
+      if (current.environmentId !== environmentId) {
+        throw new SandboxError(
+          'VERSION_MISMATCH',
+          `live state environmentId (${current.environmentId}) does not match requested environment (${environmentId})`
+        );
+      }
+      assertStateVersion(current, `restoreSnapshot(${environmentId}) live state`);
+    }
     const restoredFiles: Record<string, string> = { ...snapshotState.files };
     if (current) {
       // Preserve secret files that were never part of the snapshot.
@@ -218,7 +289,29 @@ export class SandboxManager {
     env.snapshotId = snapshot.id;
     env.checksum = checksumFiles(snapshotState.files);
     env.updatedAt = new Date();
-    await this.provider.updateEnvironment(env);
+    try {
+      await this.provider.updateEnvironment(env);
+    } catch (updateErr) {
+      // Rollback: restore previous state.
+      try {
+        if (previousState) {
+          await this.provider.writeState(previousState);
+        } else {
+          await this.provider.deleteState?.(environmentId);
+        }
+      } catch (rollbackErr) {
+        throw new SandboxError(
+          'PARTIAL_FAILURE',
+          `restoreSnapshot: updateEnvironment failed and rollback (writeState) also failed`,
+          { updateError: updateErr, rollbackError: rollbackErr }
+        );
+      }
+      throw new SandboxError(
+        'PARTIAL_FAILURE',
+        `restoreSnapshot: updateEnvironment failed, state rolled back`,
+        { updateError: updateErr }
+      );
+    }
 
     return env;
   }
@@ -295,6 +388,17 @@ export class SandboxManager {
     }
     assertStateVersion(snapshotState, `detectDrift(${targetId})`);
 
+    // Bind stored state identity: the snapshot state must belong to the same
+    // environment as the snapshot record. A mismatch indicates tampering or
+    // corruption and fails closed.
+    if (snapshotState.environmentId !== snapshot.environmentId) {
+      throw new SandboxError(
+        'CHECKSUM_MISMATCH',
+        `snapshot ${targetId} state environmentId does not match its record`,
+        { record: snapshot.environmentId, state: snapshotState.environmentId }
+      );
+    }
+
     const currentState = await this.provider.readState(environmentId);
     // Fail closed: a missing live state is an error, never silently treated as
     // empty (which would mask drift, especially against an empty baseline).
@@ -304,6 +408,14 @@ export class SandboxManager {
         `live state not found for environment: ${environmentId}`
       );
     }
+    // Validate live state ownership and version before using it.
+    if (currentState.environmentId !== environmentId) {
+      throw new SandboxError(
+        'VERSION_MISMATCH',
+        `live state environmentId (${currentState.environmentId}) does not match requested environment (${environmentId})`
+      );
+    }
+    assertStateVersion(currentState, `detectDrift(${environmentId}) live state`);
     // Ignore secret files when comparing for drift.
     const currentFiles = filterSecrets(currentState.files).included;
     const snapshotFiles = snapshotState.files;

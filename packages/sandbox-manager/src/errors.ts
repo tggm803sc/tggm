@@ -12,7 +12,8 @@ export type SandboxErrorCode =
   | 'CHECKSUM_MISMATCH'
   | 'VERSION_MISMATCH'
   | 'INVALID_ARGUMENT'
-  | 'PROVIDER_ERROR';
+  | 'PROVIDER_ERROR'
+  | 'PARTIAL_FAILURE';
 
 export class SandboxError extends Error {
   readonly code: SandboxErrorCode;

@@ -7,6 +7,8 @@ import {
   stableStringify,
   snapshotIntegrityChecksum,
   totalSize,
+  canonicalSnapshotPayload,
+  snapshotPayloadSize,
 } from './checksum.js';
 
 describe('checksums', () => {
@@ -143,6 +145,71 @@ describe('checksums', () => {
       expect(snapshotIntegrityChecksum({ ...base, environmentId: 'env-2' })).not.toBe(
         snapshotIntegrityChecksum(base)
       );
+    });
+  });
+
+  describe('canonicalSnapshotPayload / snapshotPayloadSize', () => {
+    const base = {
+      id: 'snap-1',
+      environmentId: 'env-1',
+      stateVersion: 1,
+      metadata: { k: 'v' },
+      files: { 'a.ts': 'a' },
+    };
+
+    it('produces deterministic payload', () => {
+      expect(canonicalSnapshotPayload(base)).toBe(canonicalSnapshotPayload({ ...base }));
+    });
+
+    it('size matches UTF-8 byte length of canonical payload', () => {
+      const payload = canonicalSnapshotPayload(base);
+      expect(snapshotPayloadSize(base)).toBe(Buffer.byteLength(payload, 'utf8'));
+    });
+
+    it('size changes when id changes (different length)', () => {
+      expect(snapshotPayloadSize({ ...base, id: 'snap-22' })).not.toBe(snapshotPayloadSize(base));
+    });
+
+    it('size changes when environmentId changes (different length)', () => {
+      expect(snapshotPayloadSize({ ...base, environmentId: 'env-22' })).not.toBe(snapshotPayloadSize(base));
+    });
+
+    it('size changes when stateVersion changes (different digit count)', () => {
+      expect(snapshotPayloadSize({ ...base, stateVersion: 10 })).not.toBe(snapshotPayloadSize(base));
+    });
+
+    it('size changes when metadata changes', () => {
+      expect(snapshotPayloadSize({ ...base, metadata: { k: 'w', extra: 'data' } })).not.toBe(snapshotPayloadSize(base));
+    });
+
+    it('size changes when files change', () => {
+      expect(snapshotPayloadSize({ ...base, files: { 'a.ts': 'b', 'extra.ts': 'content' } })).not.toBe(snapshotPayloadSize(base));
+    });
+
+    it('handles empty files and metadata', () => {
+      const empty = { ...base, files: {}, metadata: {} };
+      const payload = canonicalSnapshotPayload(empty);
+      expect(snapshotPayloadSize(empty)).toBe(Buffer.byteLength(payload, 'utf8'));
+      expect(payload.length).toBeGreaterThan(0);
+    });
+
+    it('handles Unicode content in files and metadata', () => {
+      const unicode = {
+        ...base,
+        files: { '读取.txt': '内容', 'emoji': '🎉' },
+        metadata: { description: '测试 🚀' },
+      };
+      const payload = canonicalSnapshotPayload(unicode);
+      expect(snapshotPayloadSize(unicode)).toBe(Buffer.byteLength(payload, 'utf8'));
+    });
+
+    it('handles nested metadata objects', () => {
+      const nested = {
+        ...base,
+        metadata: { outer: { inner: { deep: 'value' }, arr: [1, 2, 3] } },
+      };
+      const payload = canonicalSnapshotPayload(nested);
+      expect(snapshotPayloadSize(nested)).toBe(Buffer.byteLength(payload, 'utf8'));
     });
   });
 });
