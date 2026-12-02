@@ -14,6 +14,7 @@ import {
   serializeCargoMissionProgress,
 } from '../src/cargo-mission-progress.js';
 import { advanceCargoMission, createCargoMissionState } from '../src/cargo-mission.js';
+import { PENDING_KEY } from '../src/save-status.js';
 
 function store(initial = {}) {
   const values = new Map(Object.entries(initial));
@@ -53,6 +54,7 @@ test('cargo mission milestones are stored in the existing save-v2 journal key', 
   assert.equal(parsed.best, 31.5);
   assert.equal(parsed.runs, 4);
   assert.equal(parsed.lastRun, 35);
+  assert.equal(storage.getItem(PENDING_KEY), null);
   assert.equal(parsed.ui.lastScreen, 6);
   assert.deepEqual(parsed.journal.completed, [
     'studio-808:mastered',
