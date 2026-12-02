@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { canCargoVanOccupy, CARGO_VAN_NAVIGATION } from '../src/airport-cargo-navigation.js';
+import { canCargoVanOccupy, canCargoVanOccupyWithTraffic, CARGO_VAN_NAVIGATION } from '../src/airport-cargo-navigation.js';
 
 test('cargo van can use city streets, the access spur and airport apron', () => {
   assert.equal(canCargoVanOccupy(39, 39), true);
@@ -29,4 +29,12 @@ test('the access spur connects continuously to the airport apron boundary', () =
   assert.equal(canCargoVanOccupy(357, -120), true);
   assert.equal(canCargoVanOccupy(358, -120), true);
   assert.equal(canCargoVanOccupy(359, -120), true);
+});
+
+test('cargo van stops short of live traffic vehicles while keeping open lanes usable', () => {
+  assert.equal(canCargoVanOccupyWithTraffic(40, 40, [{ x: 42, z: 40 }]), false);
+  assert.equal(canCargoVanOccupyWithTraffic(40, 40, [{ x: 50, z: 40 }]), true);
+  assert.equal(canCargoVanOccupyWithTraffic(0, 0, [{ x: 50, z: 40 }]), false);
+  assert.equal(canCargoVanOccupyWithTraffic(40, 40, 'invalid'), false);
+  assert.equal(canCargoVanOccupyWithTraffic(40, 40, [], -1), false);
 });
