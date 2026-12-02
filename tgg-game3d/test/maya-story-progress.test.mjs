@@ -73,7 +73,7 @@ test('corrupt Maya journal order fails closed instead of skipping story beats', 
   assert.equal(result.reason, 'invalid-story-order');
 });
 
-test('Maya story progression preserves the player career and unrelated journal entries', () => {
+test('Maya story progression does not force a career choice or drop unrelated journal entries', () => {
   const progress = {
     ...unlockedProgress(),
     career: 'DJ',
