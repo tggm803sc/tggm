@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { requireFlowPlayer } from '@/lib/flow/auth';
+import { requireFlowOperator } from '@/lib/flow/auth';
 
 const FLOW_URL = process.env.TGG_FLOW_URL ?? 'http://127.0.0.1:10060';
 
@@ -20,7 +20,7 @@ export async function GET(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const authError = await requireFlowPlayer(req);
+  const authError = await requireFlowOperator(req);
   if (authError) return authError;
   const { id } = await params;
   return proxy(`/v1/flow/agents/${encodeURIComponent(id)}`);
@@ -30,7 +30,7 @@ export async function PATCH(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const authError = await requireFlowPlayer(req);
+  const authError = await requireFlowOperator(req);
   if (authError) return authError;
   const { id } = await params;
   const body = await req.json();
@@ -44,7 +44,7 @@ export async function POST(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const authError = await requireFlowPlayer(req);
+  const authError = await requireFlowOperator(req);
   if (authError) return authError;
   const { id } = await params;
   const body = await req.json();

@@ -127,6 +127,9 @@ Project-lock release requires the exact L2 `fence_token`. Joint release requires
 
 ## Security Boundary
 
+- The TGG App proxy requires both a valid httpOnly player session and explicit operator allowlisting through server-side `TGG_FLOW_OPERATOR_PLAYER_IDS` (comma-separated TGG player record IDs).
+- Missing or empty operator configuration denies access with HTTP 403; a signed-in player is not automatically an operator.
+- Keep this allowlist in the TGG App runtime secret/configuration layer. Never expose it to browser code or commit real player IDs.
 - No secrets are logged.
 - No shell execution is exposed through any endpoint.
 - No administrative endpoints are exposed to hosted applications.
