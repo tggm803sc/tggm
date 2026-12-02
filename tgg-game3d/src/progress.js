@@ -6,7 +6,7 @@
 export const SAVE_KEY = 'tgg.world.act1.v1';
 export const BACKUP_KEY = 'tgg.world.act1.v1.corrupt';
 export const SAVE_VERSION = 2;
-export const JOURNAL_LIMIT = 4096;
+export const JOURNAL_LIMIT = 1024;
 export const SCREEN_COUNT = 12;
 
 function positiveNumber(value) {
