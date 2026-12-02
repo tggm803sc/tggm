@@ -169,7 +169,10 @@ test('a good backup survives the boot path overwriting the backup key', () => {
 
   const result = recoverFromBackup(storeWith);
   assert.equal(result.ok, true);
-  assert.deepEqual(JSON.parse(storeWith.getItem(SAVE_KEY)), { version: 2, best: 5, runs: 3, lastRun: 5 });
+  assert.deepEqual(JSON.parse(storeWith.getItem(SAVE_KEY)), {
+    version: 2, best: 5, runs: 3, lastRun: 5,
+    ui: { lastScreen: 1 }, journal: { completed: [] },
+  });
 });
 
 test('a corrupt backup never replaces a good snapshot', () => {
