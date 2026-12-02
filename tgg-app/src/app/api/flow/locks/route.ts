@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { requireFlowOperator } from '@/lib/flow/auth';
 
 const FLOW_URL = process.env.TGG_FLOW_URL ?? 'http://127.0.0.1:10060';
 
@@ -13,6 +14,8 @@ async function proxy(pathname: string, init?: RequestInit) {
 }
 
 export async function GET(req: Request) {
+  const authError = await requireFlowOperator(req);
+  if (authError) return authError;
   const { searchParams } = new URL(req.url);
   const project_id = searchParams.get('project_id') || undefined;
   const agent_id = searchParams.get('agent_id') || undefined;
@@ -23,6 +26,8 @@ export async function GET(req: Request) {
 }
 
 export async function POST(req: Request) {
+  const authError = await requireFlowOperator(req);
+  if (authError) return authError;
   const body = await req.json();
   return proxy('/v1/flow/locks/acquire', { method: 'POST', body });
 }
