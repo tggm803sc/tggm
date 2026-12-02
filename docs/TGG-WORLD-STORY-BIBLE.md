@@ -45,9 +45,13 @@ Local returns home, reconnects with the city, and establishes the starting point
 
 **Act I exit condition:** the opening is complete and Tariq's cargo opportunity is available.
 
+### Act II mission foundation — Deadline at Gate 9
+
+The airport cargo mission is the first major opportunity and must be completed before the Maya storyline is accessible. Its cargo-van pickup, freight loading, airport handoff, and required return are ordered mission beats, not optional checklist decorations.
+
 ### Act II — First Opportunity
 
-Tariq offers the airport cargo job. Local takes the cargo van, completes the airport freight run, and returns the van as required. This is the first substantial job and the bridge from returning home to entering the wider entertainment world.
+Tariq offers the airport cargo job. The first major mission is **Deadline at Gate 9**: Local takes the cargo van, completes the airport freight run, and returns the van as required. This is the first substantial job and the bridge from returning home to entering the wider entertainment world.
 
 **Required mission order:**
 1. Meet Tariq and receive the cargo offer.
@@ -63,11 +67,13 @@ Tariq offers the airport cargo job. Local takes the cargo van, completes the air
 
 ### Act III — Building a Name
 
-Maya and Dante enter the developing story. Local begins building a reputation and a real career through the entertainment world.
+Maya and Dante enter the developing story. Local begins building a reputation and a real career through the entertainment world. The next named story foundation is **The Room**, the Maya / Studio 808 production mission.
 
 The act expands into the approved career activities: music production, recording, auditions, performances, content creation, business opportunities, and rivalries. The seven career paths remain available; choosing one must not erase the others.
 
-**Implementation rule:** Maya and Dante's exact roles, histories, relationships, dialogue, and mission beats must be sourced from approved character/story material. Do not invent those details to fill a missing scene.
+**Approved music-story sequence:** after the airport cargo prerequisite, Local has conversations and assignments with Maya; Local then meets Dante as part of the music-career path; the player records through the Studio 808 sequencer; the work goes through review; only then does it proceed to release. Recording, review, and release are separate progression states.
+
+**Implementation rule:** Maya and Dante's exact occupations, histories, relationships, dialogue, and the detailed objectives inside The Room must be sourced from approved character/story material. Do not invent those details to fill a missing scene. The seven careers remain open; the music path must not be forced on players who choose another career.
 
 ### Act IV — Rise
 
