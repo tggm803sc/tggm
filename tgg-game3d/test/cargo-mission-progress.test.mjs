@@ -160,6 +160,7 @@ test('Maya unlock marker cannot exist before the full airport return chain', () 
   const parsed = parseCargoMissionProgress(JSON.stringify(forged));
   assert.equal(parsed.status, 'corrupt');
   assert.equal(parsed.state.mayaUnlocked, false);
+  assert.equal(isMayaStoryUnlocked(forged), false);
 });
 
 test('the shared journal gate exposes Maya only after a valid completed cargo chain', () => {
