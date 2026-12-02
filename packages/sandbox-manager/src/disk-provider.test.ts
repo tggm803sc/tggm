@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { chmod, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
+import { chmod, mkdtemp, rm, symlink, utimes, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { DiskProvider } from './disk-provider.js';
@@ -85,11 +85,12 @@ describe('DiskProvider', () => {
     await expect(provider.writeState(state('env-1', { a: 'x' }))).rejects.toMatchObject({ code: 'PROVIDER_ERROR' });
   });
 
-  it('serializes concurrent writes and preserves a readable final record', async () => {
-    const provider = new DiskProvider(await tempRoot());
+  it('serializes concurrent writes from separate provider instances', async () => {
+    const root = await tempRoot();
     await Promise.all(Array.from({ length: 20 }, (_, i) =>
-      provider.writeState(state('env-1', { value: String(i) }))
+      new DiskProvider(root).writeState(state('env-1', { value: String(i) }))
     ));
+    const provider = new DiskProvider(root);
     const stored = await provider.readState('env-1');
     expect(['0', '1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12', '13', '14', '15', '16', '17', '18', '19'])
       .toContain(stored?.files.value);
@@ -107,6 +108,29 @@ describe('DiskProvider', () => {
     const restarted = new DiskProvider(root);
     expect((await restarted.readState(created.id))?.files['.env']).toBeUndefined();
     expect((await restarted.getSnapshotState(snap.id))?.files['.env']).toBeUndefined();
+  });
+
+  it('rejects symlinked record files', async () => {
+    const root = await tempRoot();
+    const outside = await tempRoot();
+    const provider = new DiskProvider(root);
+    await provider.writeState(state('env-1', { safe: 'value' }));
+    const outsideFile = path.join(outside, 'outside.json');
+    await writeFile(outsideFile, 'sensitive external data');
+    await rm(path.join(root, 'states', 'env-1.json'));
+    await symlink(outsideFile, path.join(root, 'states', 'env-1.json'), 'file');
+    await expect(provider.readState('env-1')).rejects.toMatchObject({ code: 'PROVIDER_ERROR' });
+  });
+
+  it('recovers an abandoned stale lock after a provider restart', async () => {
+    const root = await tempRoot();
+    const provider = new DiskProvider(root);
+    await provider.listEnvironments();
+    const lock = path.join(root, '.tgg-forge.lock');
+    await writeFile(lock, JSON.stringify({ pid: -1, createdAt: 1 }));
+    const stale = new Date(Date.now() - 120_000);
+    await utimes(lock, stale, stale);
+    expect(await provider.listEnvironments()).toEqual([]);
   });
 
   it('supports explicit secret persistence opt-in', async () => {
