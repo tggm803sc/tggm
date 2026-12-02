@@ -27,4 +27,4 @@ Every package ships tests. Build is TypeScript strict.
 
 Phase 1 foundation: complete (5 packages, 2 apps, 66 tests).
 
-Sandbox Manager (issue #87): real implementation on `feat/tgg-forge-sandbox-manager-real` — deterministic SHA-256 checksums, versioned state contracts, in-memory provider, secret exclusion by default, typed failures, 42 dedicated tests. Known limitation: `InMemoryProvider` is process-memory only (no persistence, no cloud/production adapter).
+Sandbox Manager (issue #87): real implementation on `feat/tgg-forge-sandbox-manager-real` — deterministic SHA-256 checksums over a collision-safe length-prefixed encoding, versioned state contracts, in-memory provider, secret exclusion by default (snapshots, clones and drift), snapshot integrity checksums binding identity/version/metadata/content, drift that fails closed on missing live state, typed failures, 62 dedicated tests. Known limitation: `InMemoryProvider` is process-memory only (no persistence, no cloud/production adapter).

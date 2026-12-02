@@ -2,11 +2,15 @@ import { describe, it, expect } from 'vitest';
 import { SandboxManager, diffFiles } from './manager.js';
 import { InMemoryProvider } from './provider.js';
 import { SandboxError } from './errors.js';
-import { checksumFiles } from './checksum.js';
+import { checksumFiles, snapshotIntegrityChecksum } from './checksum.js';
 import { STATE_VERSION, type SandboxState } from './types.js';
 
 function makeManager(): SandboxManager {
   return new SandboxManager(new InMemoryProvider());
+}
+
+function getProvider(m: SandboxManager): InMemoryProvider {
+  return (m as unknown as { provider: InMemoryProvider }).provider;
 }
 
 describe('SandboxManager', () => {
@@ -49,19 +53,37 @@ describe('SandboxManager', () => {
       expect(s.id).toMatch(/^snap-/);
       expect(s.environmentId).toBe(e.id);
       expect(s.fileCount).toBe(2);
-      expect(s.checksum).toBe(checksumFiles({ 'a.ts': 'a', 'b.ts': 'b' }));
+      // Integrity checksum binds identity, version, metadata and content.
+      expect(s.checksum).toBe(
+        snapshotIntegrityChecksum({
+          id: s.id,
+          environmentId: e.id,
+          stateVersion: STATE_VERSION,
+          metadata: {},
+          files: { 'a.ts': 'a', 'b.ts': 'b' },
+        })
+      );
       expect(s.size).toBe(2);
       expect(s.excluded).toEqual(['.env']);
       expect(s.stateVersion).toBe(STATE_VERSION);
     });
 
-    it('produces identical checksums for identical content', async () => {
+    it('binds snapshot identity into the checksum (fix 4)', async () => {
       const m = makeManager();
-      const e1 = await m.createEnvironment({ name: 'a', files: { 'x': '1' } });
-      const e2 = await m.createEnvironment({ name: 'b', files: { 'x': '1' } });
-      const s1 = await m.createSnapshot(e1.id, 's1');
-      const s2 = await m.createSnapshot(e2.id, 's2');
-      expect(s1.checksum).toBe(s2.checksum);
+      const e = await m.createEnvironment({ name: 'a', files: { x: '1' } });
+      const s1 = await m.createSnapshot(e.id, 's1');
+      const s2 = await m.createSnapshot(e.id, 's2');
+      // Same content, different identity -> different integrity checksums.
+      expect(s1.checksum).not.toBe(s2.checksum);
+      expect(s1.checksum).toBe(
+        snapshotIntegrityChecksum({
+          id: s1.id,
+          environmentId: e.id,
+          stateVersion: STATE_VERSION,
+          metadata: {},
+          files: { x: '1' },
+        })
+      );
     });
 
     it('can include secrets when explicitly requested', async () => {
@@ -157,6 +179,52 @@ describe('SandboxManager', () => {
       const e = await m.createEnvironment({ name: 'dev' });
       await expect(m.restoreSnapshot(e.id, 'nope')).rejects.toMatchObject({ code: 'NOT_FOUND' });
     });
+
+    it('detects metadata tampering via bound integrity checksum (fix 4)', async () => {
+      const m = makeManager();
+      const e = await m.createEnvironment({ name: 'dev', files: { 'a.ts': 'a' } });
+      const s = await m.createSnapshot(e.id, 's1');
+      const provider = getProvider(m);
+      const st = await provider.getSnapshotState(s.id);
+      st!.metadata = { injected: true };
+      await (provider as unknown as { snapshots: Map<string, unknown> }).snapshots.set(s.id, {
+        snapshot: s,
+        state: st,
+      });
+      await expect(m.restoreSnapshot(e.id, s.id)).rejects.toMatchObject({
+        code: 'CHECKSUM_MISMATCH',
+      });
+    });
+
+    it('detects snapshot identity tampering via bound integrity checksum (fix 4)', async () => {
+      const m = makeManager();
+      const e = await m.createEnvironment({ name: 'dev', files: { 'a.ts': 'a' } });
+      const s = await m.createSnapshot(e.id, 's1');
+      const provider = getProvider(m);
+      const tampered = { ...s, id: 'snap-forged' };
+      await (provider as unknown as { snapshots: Map<string, unknown> }).snapshots.set(s.id, {
+        snapshot: tampered,
+        state: await provider.getSnapshotState(s.id),
+      });
+      await expect(m.restoreSnapshot(e.id, s.id)).rejects.toMatchObject({
+        code: 'CHECKSUM_MISMATCH',
+      });
+    });
+
+    it('detects state-version tampering via bound integrity checksum (fix 4)', async () => {
+      const m = makeManager();
+      const e = await m.createEnvironment({ name: 'dev', files: { 'a.ts': 'a' } });
+      const s = await m.createSnapshot(e.id, 's1');
+      const provider = getProvider(m);
+      const tampered = { ...s, stateVersion: 2 };
+      await (provider as unknown as { snapshots: Map<string, unknown> }).snapshots.set(s.id, {
+        snapshot: tampered,
+        state: await provider.getSnapshotState(s.id),
+      });
+      await expect(m.restoreSnapshot(e.id, s.id)).rejects.toMatchObject({
+        code: 'CHECKSUM_MISMATCH',
+      });
+    });
   });
 
   describe('cloneEnvironment', () => {
@@ -174,6 +242,33 @@ describe('SandboxManager', () => {
       st!.files['a.ts'] = 'changed';
       await provider.writeState(st!);
       expect((await provider.readState(src.id))!.files).toEqual({ 'a.ts': 'a' });
+    });
+
+    it('excludes secret files from cloned state by default (fix 1)', async () => {
+      const m = makeManager();
+      const src = await m.createEnvironment({
+        name: 'src',
+        files: { 'a.ts': 'a', '.env': 'SECRET=1', 'cert.pem': 'KEY' },
+      });
+      const clone = await m.cloneEnvironment(src.id, 'clone');
+      const provider = getProvider(m);
+      const st = await provider.readState(clone.id);
+      // Cloned state must not contain any secret files.
+      expect(st!.files).toEqual({ 'a.ts': 'a' });
+      expect(clone.checksum).toBe(checksumFiles({ 'a.ts': 'a' }));
+      // The source keeps its secrets untouched.
+      const srcState = await provider.readState(src.id);
+      expect(srcState!.files['.env']).toBe('SECRET=1');
+      expect(srcState!.files['cert.pem']).toBe('KEY');
+    });
+
+    it('copies secret files when includeSecrets is true', async () => {
+      const m = makeManager();
+      const src = await m.createEnvironment({ name: 'src', files: { 'a.ts': 'a', '.env': 'X=1' } });
+      const clone = await m.cloneEnvironment(src.id, 'clone', { includeSecrets: true });
+      const st = await getProvider(m).readState(clone.id);
+      expect(st!.files['.env']).toBe('X=1');
+      expect(st!.files['a.ts']).toBe('a');
     });
 
     it('requires a name', async () => {
@@ -250,6 +345,26 @@ describe('SandboxManager', () => {
       const m = makeManager();
       const e = await m.createEnvironment({ name: 'dev' });
       await expect(m.detectDrift(e.id)).rejects.toMatchObject({ code: 'NOT_FOUND' });
+    });
+
+    it('fails closed when live state is missing, even with an empty baseline (fix 3)', async () => {
+      const m = makeManager();
+      // Empty baseline: snapshot of an environment with zero files.
+      const e = await m.createEnvironment({ name: 'dev' });
+      const s = await m.createSnapshot(e.id, 'empty');
+      // Remove the live state entirely.
+      await (getProvider(m) as unknown as { states: Map<string, unknown> }).states.delete(e.id);
+      // Must fail closed rather than reporting "no drift" against an empty baseline.
+      await expect(m.detectDrift(e.id, s.id)).rejects.toMatchObject({ code: 'NOT_FOUND' });
+    });
+
+    it('reports no drift for an empty baseline vs present empty live state', async () => {
+      const m = makeManager();
+      const e = await m.createEnvironment({ name: 'dev' });
+      const s = await m.createSnapshot(e.id, 'empty');
+      const d = await m.detectDrift(e.id, s.id);
+      expect(d.hasDrift).toBe(false);
+      expect(d.changes).toEqual([]);
     });
   });
 

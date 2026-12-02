@@ -7,13 +7,14 @@
  * {@link SandboxError}s on failure.
  */
 
-import { checksumFiles, totalSize } from './checksum.js';
+import { checksumFiles, snapshotIntegrityChecksum, totalSize } from './checksum.js';
 import { SandboxError } from './errors.js';
 import type { SandboxProvider } from './provider.js';
 import { filterSecrets, isSecretPath } from './secrets.js';
 import {
   STATE_VERSION,
   SUPPORTED_STATE_VERSIONS,
+  type CloneEnvironmentOptions,
   type CreateSnapshotOptions,
   type DriftChange,
   type DriftReport,
@@ -110,7 +111,6 @@ export class SandboxManager {
     assertStateVersion(state, `createSnapshot(${environmentId})`);
 
     const { included, excluded } = filterSecrets(state.files, options.includeSecrets ?? false);
-    const checksum = checksumFiles(included);
 
     const snapshot: Snapshot = {
       id: newId('snap'),
@@ -118,11 +118,19 @@ export class SandboxManager {
       createdAt: new Date(),
       environmentId,
       size: totalSize(included),
-      checksum,
+      // Integrity checksum binds identity, version, metadata and content.
+      checksum: '',
       fileCount: Object.keys(included).length,
       excluded,
       stateVersion: state.version,
     };
+    snapshot.checksum = snapshotIntegrityChecksum({
+      id: snapshot.id,
+      environmentId,
+      stateVersion: state.version,
+      metadata: state.metadata,
+      files: included,
+    });
 
     const snapshotState: SandboxState = {
       version: state.version,
@@ -134,7 +142,7 @@ export class SandboxManager {
     await this.provider.saveSnapshot(snapshot, snapshotState);
 
     env.snapshotId = snapshot.id;
-    env.checksum = checksum;
+    env.checksum = checksumFiles(included);
     env.updatedAt = new Date();
     await this.provider.updateEnvironment(env);
 
@@ -165,8 +173,23 @@ export class SandboxManager {
     }
     assertStateVersion(snapshotState, `restoreSnapshot(${snapshotId})`);
 
-    // Verify integrity before mutating anything.
-    const recomputed = checksumFiles(snapshotState.files);
+    // Verify integrity before mutating anything. The checksum binds snapshot
+    // identity, owning environment, state version, metadata and content, so any
+    // tampering (including metadata/version edits) fails closed.
+    if (snapshotState.version !== snapshot.stateVersion) {
+      throw new SandboxError(
+        'CHECKSUM_MISMATCH',
+        `snapshot ${snapshotId} state version does not match its record`,
+        { record: snapshot.stateVersion, state: snapshotState.version }
+      );
+    }
+    const recomputed = snapshotIntegrityChecksum({
+      id: snapshot.id,
+      environmentId: snapshot.environmentId,
+      stateVersion: snapshot.stateVersion,
+      metadata: snapshotState.metadata,
+      files: snapshotState.files,
+    });
     if (recomputed !== snapshot.checksum) {
       throw new SandboxError(
         'CHECKSUM_MISMATCH',
@@ -201,9 +224,14 @@ export class SandboxManager {
   }
 
   /**
-   * Clone an environment (and its current non-secret state) into a new one.
+   * Clone an environment into a new one. Secret files are excluded from the
+   * cloned state by default (pass `{ includeSecrets: true }` to copy them).
    */
-  async cloneEnvironment(sourceEnvironmentId: string, newName: string): Promise<Environment> {
+  async cloneEnvironment(
+    sourceEnvironmentId: string,
+    newName: string,
+    options: CloneEnvironmentOptions = {}
+  ): Promise<Environment> {
     if (!newName || !newName.trim()) {
       throw new SandboxError('INVALID_ARGUMENT', 'clone name is required');
     }
@@ -215,7 +243,7 @@ export class SandboxManager {
     assertStateVersion(sourceState, `cloneEnvironment(${sourceEnvironmentId})`);
 
     const now = new Date();
-    const { included } = filterSecrets(sourceState.files);
+    const { included } = filterSecrets(sourceState.files, options.includeSecrets ?? false);
     const clone: Environment = {
       id: newId('env'),
       name: newName,
@@ -229,7 +257,8 @@ export class SandboxManager {
     const clonedState: SandboxState = {
       version: STATE_VERSION,
       environmentId: clone.id,
-      files: { ...sourceState.files },
+      // Only the (secret-free by default) included files are cloned.
+      files: { ...included },
       metadata: { ...sourceState.metadata },
     };
 
@@ -267,8 +296,16 @@ export class SandboxManager {
     assertStateVersion(snapshotState, `detectDrift(${targetId})`);
 
     const currentState = await this.provider.readState(environmentId);
+    // Fail closed: a missing live state is an error, never silently treated as
+    // empty (which would mask drift, especially against an empty baseline).
+    if (!currentState) {
+      throw new SandboxError(
+        'NOT_FOUND',
+        `live state not found for environment: ${environmentId}`
+      );
+    }
     // Ignore secret files when comparing for drift.
-    const currentFiles = filterSecrets(currentState?.files ?? {}).included;
+    const currentFiles = filterSecrets(currentState.files).included;
     const snapshotFiles = snapshotState.files;
 
     const changes = diffFiles(snapshotFiles, currentFiles);
@@ -280,7 +317,8 @@ export class SandboxManager {
       hasDrift: changes.length > 0,
       changes,
       currentChecksum,
-      snapshotChecksum: snapshot.checksum,
+      // Content checksum of the snapshot's files, comparable to currentChecksum.
+      snapshotChecksum: checksumFiles(snapshotFiles),
     };
   }
 

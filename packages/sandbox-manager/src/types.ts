@@ -34,7 +34,11 @@ export interface Snapshot {
   environmentId: string;
   /** Total byte length of all included file contents. */
   size: number;
-  /** Deterministic SHA-256 (hex) over the included files. */
+  /**
+   * Integrity checksum binding snapshot identity (`id`), owning environment,
+   * state-contract version, metadata and included file content. Verified on
+   * restore; any tampering yields `CHECKSUM_MISMATCH`.
+   */
   checksum: string;
   /** Number of files included in the snapshot. */
   fileCount: number;
@@ -78,6 +82,15 @@ export interface CreateSnapshotOptions {
    * Include files that match secret patterns. Defaults to `false` — secrets
    * are excluded by default and the excluded paths are reported on the
    * returned snapshot.
+   */
+  includeSecrets?: boolean;
+}
+
+/** Options accepted by {@link SandboxManager.cloneEnvironment}. */
+export interface CloneEnvironmentOptions {
+  /**
+   * Copy files that match secret patterns into the clone. Defaults to `false`
+   * — secrets are excluded from the cloned state by default.
    */
   includeSecrets?: boolean;
 }
