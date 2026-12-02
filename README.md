@@ -8,7 +8,7 @@ The unified TGG development, sandbox management, CI/CD, release automation and A
 
 | Package | Purpose | Status |
 |---|---|---|
-| `@tgg/sandbox-manager` | Snapshots, restore, clone, drift detection | Implemented + tested |
+| `@tgg/sandbox-manager` | Snapshots, restore, clone, drift detection, durable local disk provider | Implemented + tested |
 | `@tgg/fastlane` | Parallel CI jobs, caching, test reports | Implemented + tested |
 | `@tgg/merge-intelligence` | Dependency graphs, conflict detection, merge strategy | Implemented + tested |
 | `@tgg/release-guard` | Approvals, audit trail, verified rollback, separation of duties | Implemented + tested |
@@ -38,6 +38,10 @@ npm install
 npm run build
 npm run test
 ```
+
+## Sandbox storage
+
+The CLI stores sandbox environments, live state, and snapshots under `~/.tgg-forge` by default. Set `TGG_FORGE_HOME` to choose another local directory. Secret-pattern files are excluded from persistent live state by default; enabling `DiskProvider` secret persistence is an explicit opt-in. Use `tgg-forge ... --memory` for process-only storage. Disk checksums detect accidental corruption, not malicious changes by an actor who can rewrite the storage directory. The local adapter does not provide encryption-at-rest, backups, cloud replication, or multi-host locking.
 
 ## License
 
