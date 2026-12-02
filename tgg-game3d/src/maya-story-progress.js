@@ -1,4 +1,5 @@
-import { appendJournalCompletion } from './progress.js';
+import { BACKUP_KEY, SAVE_KEY, appendJournalCompletion, parseProgress } from './progress.js';
+import { writeProgressVerified } from './save-status.js';
 import { isMayaStoryUnlocked } from './cargo-mission-progress.js';
 
 export const MAYA_STORY_JOURNAL_EVENTS = Object.freeze({
@@ -77,4 +78,48 @@ export function advanceMayaStory(progress, event) {
     progress: nextProgress,
     state: parseMayaStoryProgress(nextProgress),
   };
+}
+
+/**
+ * Persist one Maya story beat against the latest local save. Retries are
+ * idempotent, newer schemas remain read-only, and all writes use the shared
+ * verified save-v2 writer.
+ */
+export function saveMayaStoryEvent(storage, event) {
+  if (
+    !storage
+    || typeof storage.getItem !== 'function'
+    || typeof storage.setItem !== 'function'
+    || typeof storage.removeItem !== 'function'
+  ) return { status: 'unavailable', changed: false };
+
+  try {
+    const raw = storage.getItem(SAVE_KEY);
+    const parsed = parseProgress(raw);
+    if (parsed.status === 'newer') return { status: 'newer', changed: false };
+    if (parsed.status === 'corrupt') {
+      if (raw !== null) {
+        try { storage.setItem(BACKUP_KEY, raw); } catch { /* best-effort preservation */ }
+      }
+      return { status: 'corrupt', changed: false };
+    }
+
+    const current = parseMayaStoryProgress(parsed.progress);
+    if (current.status === 'locked') return { status: 'locked', changed: false };
+    if (current.status === 'corrupt') return { status: 'corrupt', changed: false };
+    if (current.completedEvents.includes(event)) {
+      return { status: 'already-complete', changed: false, state: current };
+    }
+
+    const result = advanceMayaStory(parsed.progress, event);
+    if (!result.changed) {
+      return { status: result.reason, changed: false, state: result.state };
+    }
+    const verified = writeProgressVerified(storage, result.progress);
+    return verified.ok
+      ? { status: 'saved', changed: true, state: result.state, progress: result.progress }
+      : { status: 'unavailable', changed: false, state: current };
+  } catch {
+    return { status: 'unavailable', changed: false };
+  }
 }
