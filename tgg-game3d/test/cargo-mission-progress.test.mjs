@@ -13,6 +13,7 @@ import {
   parseCargoMissionProgress,
   saveCargoMissionProgress,
   serializeCargoMissionProgress,
+  isMayaStoryUnlocked,
 } from '../src/cargo-mission-progress.js';
 import { advanceCargoMission, createCargoMissionState } from '../src/cargo-mission.js';
 import { PENDING_KEY } from '../src/save-status.js';
@@ -159,4 +160,13 @@ test('Maya unlock marker cannot exist before the full airport return chain', () 
   const parsed = parseCargoMissionProgress(JSON.stringify(forged));
   assert.equal(parsed.status, 'corrupt');
   assert.equal(parsed.state.mayaUnlocked, false);
+});
+
+test('the shared journal gate exposes Maya only after a valid completed cargo chain', () => {
+  const locked = defaultProgress();
+  assert.equal(isMayaStoryUnlocked(locked), false);
+  const unlocked = parseCargoMissionProgress(
+    serializeCargoMissionProgress(defaultProgress(), completedState()),
+  );
+  assert.equal(isMayaStoryUnlocked(unlocked.progress), true);
 });
