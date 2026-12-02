@@ -1,4 +1,8 @@
 import * as THREE from 'three';
+import { createCity } from './src/city.js';
+import { Traffic } from './src/traffic.js';
+import { Signals } from './src/signals.js';
+import { Rain } from './src/rain.js';
 import { canCargoVanOccupy } from './src/airport-cargo-navigation.js';
 import { createAirportCargoMissionRuntime } from './src/airport-cargo-mission-runtime.js';
 import { AIRPORT_CARGO_INTRO_BEATS, RETURN_TO_CITY_TAGLINE } from './src/cargo-story-intro.js';
@@ -8,7 +12,9 @@ scene.background = new THREE.Color(0x080d14);
 scene.fog = new THREE.FogExp2(0x080d14, 0.0015);
 const camera = new THREE.PerspectiveCamera(62, innerWidth / innerHeight, 0.2, 1100);
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 1.35));
+const smallScreen = Math.min(innerWidth, innerHeight) < 620;
+const maxPixelRatio = smallScreen ? 1.15 : 1.5;
+renderer.setPixelRatio(Math.min(devicePixelRatio || 1, maxPixelRatio));
 renderer.setSize(innerWidth, innerHeight);
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.2;
@@ -18,12 +24,31 @@ const sun = new THREE.DirectionalLight(0xd8e7ff, 2.1);
 sun.position.set(-90, 180, 80);
 scene.add(sun);
 
+// Reuse the same city, traffic, pedestrians, signals and rain systems as the
+// main TGG World route so the airport job begins in a living city, not an empty
+// test arena.
+const city = createCity();
+city.setWetness(0.42);
+scene.add(city.group);
+const traffic = new Traffic(861307);
+const signals = new Signals();
+const rain = new Rain(scene, { count: smallScreen ? 160 : 420, seed: 861309 });
+scene.add(traffic.group, signals.group);
+traffic.update(0, { x: 39, z: 39 }, 0);
+
+function canVanOccupy(x, z) {
+  if (!canCargoVanOccupy(x, z)) return false;
+  return !traffic.positions.some((position) => (
+    Math.hypot(x - position.x, z - position.z) < 4.6
+  ));
+}
+
 const storage = (() => {
   try { return window.localStorage; } catch { return null; }
 })();
 const runtime = createAirportCargoMissionRuntime({
   scene,
-  canOccupy: canCargoVanOccupy,
+  canOccupy: canVanOccupy,
   hq: { x: 39, z: 39 },
   hqRadius: 15,
   storage,
@@ -46,6 +71,7 @@ const storyTagline = document.querySelector('.tagline');
 let storyBeatIndex = 0;
 let running = false;
 let toastTime = 0;
+let worldTime = 0;
 
 const waypoint = new THREE.Group();
 const waypointBeamMaterial = new THREE.MeshBasicMaterial({
@@ -160,7 +186,7 @@ addEventListener('resize', () => {
   camera.aspect = innerWidth / innerHeight;
   camera.updateProjectionMatrix();
   renderer.setSize(innerWidth, innerHeight);
-  renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 1.35));
+  renderer.setPixelRatio(Math.min(devicePixelRatio || 1, maxPixelRatio));
 });
 
 const clock = new THREE.Clock();
@@ -169,6 +195,10 @@ const desired = new THREE.Vector3();
 function frame() {
   requestAnimationFrame(frame);
   const dt = Math.min(clock.getDelta(), 0.05);
+  worldTime += dt;
+  signals.update(worldTime);
+  traffic.update(dt, van.pos, worldTime);
+  rain.update(dt, van.pos);
   if (running) {
     van.update(dt, input);
     const target = targetForStage(runtime.snapshot().state.stage);
