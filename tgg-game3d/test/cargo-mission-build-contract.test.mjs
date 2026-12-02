@@ -39,6 +39,8 @@ test('airport cargo milestones reuse save-v2 journal instead of a parallel save 
   assert.match(progress, /export const SAVE_VERSION = 2/);
   assert.match(progress, /journal: \{ completed: \[\] \}/);
   assert.match(cargoProgress, /appendJournalCompletion/);
+  assert.match(cargoProgress, /writeProgressVerified/);
+  assert.doesNotMatch(cargoProgress, /storage\.setItem\(SAVE_KEY/);
   assert.match(cargoProgress, /SAVE_KEY/);
   assert.doesNotMatch(cargoProgress, /tgg\.world\.aircargo\.v1/);
   assert.match(main, /mergeLatestSaveBeforeWrite/);
