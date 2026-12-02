@@ -19,7 +19,7 @@ scene.add(sun);
 
 function canOccupy(x, z) {
   const inCity = Math.abs(x) <= HALF - 10 && Math.abs(z) <= HALF - 10;
-  const inAirportCorridor = x >= 260 && x <= 358 && z >= -132 && z <= -108;
+  const inAirportCorridor = x >= 266 && x <= 358 && z >= -132 && z <= -108;
   const inAirportApron = x >= 358 && x <= 590 && z >= -224 && z <= -16;
   if (!inCity && !inAirportCorridor && !inAirportApron) return false;
   if (inCity) {
@@ -49,10 +49,35 @@ const stage = document.getElementById('stage');
 const status = document.getElementById('status');
 const speed = document.getElementById('speed');
 const toast = document.getElementById('toast');
+const distance = document.getElementById('distance');
 const startOverlay = document.getElementById('start');
 const completeOverlay = document.getElementById('complete');
 let running = false;
 let toastTime = 0;
+
+const waypoint = new THREE.Group();
+const waypointBeamMaterial = new THREE.MeshBasicMaterial({
+  color: 0xc7ff00, transparent: true, opacity: 0.18,
+  blending: THREE.AdditiveBlending, depthWrite: false,
+});
+const waypointRingMaterial = new THREE.MeshBasicMaterial({
+  color: 0xc7ff00, transparent: true, opacity: 0.72,
+  blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide,
+});
+const waypointBeam = new THREE.Mesh(new THREE.CylinderGeometry(1.8, 3, 34, 16, 1, true), waypointBeamMaterial);
+waypointBeam.position.y = 17;
+const waypointRing = new THREE.Mesh(new THREE.RingGeometry(5.4, 7.2, 40), waypointRingMaterial);
+waypointRing.rotation.x = -Math.PI / 2;
+waypointRing.position.y = 0.12;
+waypoint.add(waypointBeam, waypointRing);
+scene.add(waypoint);
+
+function targetForStage(currentStage) {
+  if (currentStage === 'collect-van' || currentStage === 'return-van') return { x: 39, z: 39 };
+  if (currentStage === 'load-cargo') return { x: 410, z: -120 };
+  if (currentStage === 'deliver-to-airport') return { x: 535, z: -120 };
+  return null;
+}
 
 function showToast(message) {
   toast.textContent = message;
@@ -64,6 +89,9 @@ function syncHud() {
   objective.textContent = view.objective;
   stage.textContent = view.state.stage.toUpperCase().replaceAll('-', ' ');
   status.textContent = view.state.stage === 'complete' ? 'MAYA STORY UNLOCKED' : 'SALT FLATS · FREIGHT ROUTE';
+  const target = targetForStage(view.state.stage);
+  waypoint.visible = Boolean(target);
+  if (target) waypoint.position.set(target.x, 0, target.z);
 }
 function begin() {
   startOverlay.classList.add('hidden');
@@ -120,6 +148,9 @@ function frame() {
   const dt = Math.min(clock.getDelta(), 0.05);
   if (running) {
     van.update(dt, input);
+    const target = targetForStage(runtime.snapshot().state.stage);
+    if (target) distance.textContent = `${Math.round(Math.hypot(target.x - van.pos.x, target.z - van.pos.z))} M`;
+    else distance.textContent = 'ROUTE CLEAR';
     const result = runtime.updateInteraction();
     if (result.changed) {
       showToast(result.objective);
