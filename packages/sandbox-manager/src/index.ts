@@ -3,10 +3,8 @@
  *
  * Real, working sandbox lifecycle: snapshots, restore, clone and drift
  * detection with deterministic SHA-256 checksums, versioned state contracts,
- * secret exclusion by default, an in-memory provider, and typed failures.
- *
- * The only adapter shipped in this build is {@link InMemoryProvider}. No cloud
- * or production adapter is provided or claimed.
+ * secret exclusion by default, durable local disk storage, and typed failures.
+ * The disk adapter is local-only; no cloud adapter is provided or claimed.
  */
 
 import { SandboxManager } from './manager.js';
@@ -25,9 +23,9 @@ export { SandboxManager, diffFiles } from './manager.js';
 export type { CreateEnvironmentInput } from './manager.js';
 
 /**
- * A process-wide default manager backed by the in-memory provider. Used by the
- * legacy free-function API below. For isolated state, construct your own
- * {@link SandboxManager} with your own {@link SandboxProvider}.
+ * A process-wide default manager backed by durable local disk storage. Used by
+ * the legacy free-function API below. Set TGG_FORGE_HOME to change its location.
+ * Use createInMemoryManager() for tests and explicitly ephemeral work.
  */
 export const defaultManager = new SandboxManager(
   process.env.TGG_FORGE_HOME
