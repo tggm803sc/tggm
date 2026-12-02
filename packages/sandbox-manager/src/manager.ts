@@ -356,7 +356,24 @@ export class SandboxManager {
     };
 
     await this.provider.createEnvironment(clone);
-    await this.provider.writeState(clonedState);
+    try {
+      await this.provider.writeState(clonedState);
+    } catch (writeErr) {
+      try {
+        await this.provider.deleteEnvironment(clone.id);
+      } catch (rollbackErr) {
+        throw new SandboxError(
+          'PARTIAL_FAILURE',
+          'cloneEnvironment: writeState failed and rollback (deleteEnvironment) also failed',
+          { writeError: writeErr, rollbackError: rollbackErr }
+        );
+      }
+      throw new SandboxError(
+        'PARTIAL_FAILURE',
+        'cloneEnvironment: writeState failed, cloned environment rolled back',
+        { writeError: writeErr }
+      );
+    }
     return clone;
   }
 
