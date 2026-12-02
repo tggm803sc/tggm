@@ -104,14 +104,16 @@
         "sprite"
       ],
       "category": "game-asset",
-      "provider_model": "autosprite",
+      "provider_model": null,
       "defaults": {
         "frame_count": 25,
         "frame_size": 256,
         "remove_bg": "default",
         "video_tier": "turbo"
       },
-      "prompt_suffix": "clean readable game animation, consistent character identity, production-ready sprite motion"
+      "prompt_suffix": "clean readable game animation, consistent character identity, production-ready sprite motion; route through the TGG-owned local sprite pipeline",
+      "provider_route": "TGG_LOCAL_SPRITE_PIPELINE",
+      "provider_status": "NO_LIVE_PROVIDER_MODEL"
     },
     {
       "id": "tgg-3d-object",
