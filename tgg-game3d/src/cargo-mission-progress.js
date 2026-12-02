@@ -127,12 +127,12 @@ export function saveCargoMissionProgress(storage, progress, state, { writable = 
   ) return { status: 'unavailable', progress };
   try {
     const latestRaw = storage.getItem(SAVE_KEY);
-    const latest = parseProgress(latestRaw);
+    const latest = parseCargoMissionProgress(latestRaw);
     if (latest.status === 'newer') return { status: 'newer', progress };
     if (latest.status === 'corrupt' && latestRaw !== null) {
       try { storage.setItem(BACKUP_KEY, latestRaw); } catch { /* best-effort recovery */ }
     }
-    const merged = mergeProgress(progress, latest.progress);
+    const merged = mergeProgress(progress, latest.progress ?? parseProgress(latestRaw).progress);
     const serialized = serializeCargoMissionProgress(merged, state);
     storage.setItem(SAVE_KEY, serialized);
     return { status: 'saved', progress: parseProgress(serialized).progress };
