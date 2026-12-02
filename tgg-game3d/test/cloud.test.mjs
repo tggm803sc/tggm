@@ -260,9 +260,12 @@ test('cloud run-record merges preserve local journal and UI restore state', () =
     ui: { lastScreen: 6 },
     journal: { completed: ['act-one:studio', 'airport-cargo:cargo-loaded'] },
   };
-  const merged = mergeProgress(local, { version: 2, best: 7, runs: 4, lastRun: 8 });
+  const merged = mergeProgress(local, {
+    version: 2, best: 7, runs: 4, lastRun: 8,
+    ui: { lastScreen: 3 }, journal: { completed: ['act-one:vault'] },
+  });
   assert.deepEqual(merged.ui, { lastScreen: 6 });
-  assert.deepEqual(merged.journal, { completed: ['act-one:studio', 'airport-cargo:cargo-loaded'] });
+  assert.deepEqual(merged.journal, { completed: ['act-one:vault', 'act-one:studio', 'airport-cargo:cargo-loaded'] });
   assert.equal(merged.best, 7);
   assert.equal(merged.runs, 4);
 });
