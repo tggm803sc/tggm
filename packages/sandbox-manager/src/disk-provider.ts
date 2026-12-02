@@ -86,6 +86,10 @@ export class DiskProvider implements SandboxProvider {
     }
     const manifestPath = path.join(this.root, 'format.json');
     try {
+      const manifestInfo = await lstat(manifestPath);
+      if (manifestInfo.isSymbolicLink() || !manifestInfo.isFile()) {
+        throw new SandboxError('PROVIDER_ERROR', 'storage format manifest must be a regular file');
+      }
       const raw = await readFile(manifestPath, 'utf8');
       const manifest = JSON.parse(raw) as { formatVersion?: unknown };
       if (manifest.formatVersion !== FORMAT_VERSION) {
@@ -118,7 +122,7 @@ export class DiskProvider implements SandboxProvider {
       throw new SandboxError('PROVIDER_ERROR', 'storage root must be a real directory, not a symlink');
     }
     const started = Date.now();
-    let handle;
+    let handle: Awaited<ReturnType<typeof open>> | undefined;
     while (!handle) {
       try {
         handle = await open(this.lockPath, 'wx', 0o600);
