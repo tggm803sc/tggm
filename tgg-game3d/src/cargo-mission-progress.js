@@ -42,7 +42,9 @@ function withoutCargoJournalEntries(progress) {
     ...progress,
     journal: {
       completed: (progress?.journal?.completed ?? [])
-        .filter((id) => typeof id !== 'string' || !id.startsWith(AIRPORT_CARGO_JOURNAL_PREFIX)),
+        .filter((id) => typeof id !== 'string' || (
+          !id.startsWith(AIRPORT_CARGO_JOURNAL_PREFIX) && id !== MAYA_STORY_UNLOCK_ID
+        )),
     },
   };
 }
@@ -93,6 +95,10 @@ export function serializeCargoMissionProgress(progress, state) {
   ) {
     throw new TypeError('Refusing to serialize invalid cargo mission progress');
   }
+  if (
+    next?.journal?.completed?.includes(MAYA_STORY_UNLOCK_ID)
+    && state.stage !== 'complete'
+  ) throw new TypeError('Refusing to preserve an early Maya unlock marker');
   for (const event of state.completedEvents) {
     const journalId = AIRPORT_CARGO_JOURNAL_EVENTS[event];
     if (journalId) next = appendJournalCompletion(next, journalId);
