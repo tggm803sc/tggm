@@ -37,11 +37,11 @@ const status = document.getElementById('status');
 const speed = document.getElementById('speed');
 const toast = document.getElementById('toast');
 const distance = document.getElementById('distance');
-const introOverlay = document.getElementById('story-intro');
+const introOverlay = document.getElementById('storyIntro');
 const introTitle = document.getElementById('intro-title');
 const introDescription = document.getElementById('intro-description');
 const introStep = document.getElementById('intro-step');
-const introNext = document.getElementById('intro-next');
+const introNext = document.getElementById('storyNext');
 const startOverlay = document.getElementById('start');
 let introIndex = 0;
 const completeOverlay = document.getElementById('complete');
@@ -145,14 +145,17 @@ function renderIntro() {
     ? "ACCEPT TARIQ'S OFFER"
     : 'CONTINUE';
 }
+function finishStoryIntro() {
+  introOverlay.classList.add('hidden');
+  startOverlay.classList.remove('hidden');
+}
 introNext.addEventListener('click', () => {
   if (introIndex < AIRPORT_CARGO_INTRO_BEATS.length - 1) {
     introIndex += 1;
     renderIntro();
     return;
   }
-  introOverlay.classList.add('hidden');
-  startOverlay.classList.remove('hidden');
+  finishStoryIntro();
 });
 document.getElementById('begin').addEventListener('click', begin);
 document.getElementById('storyNext').addEventListener('click', advanceStoryIntro);
