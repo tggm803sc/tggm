@@ -7,19 +7,16 @@ import {
   createCargoMissionState,
 } from './cargo-mission.js';
 import { interactWithCargoMission } from './cargo-mission-interactions.js';
-import {
-  loadCargoMissionProgress,
-  saveCargoMissionProgress,
-} from './cargo-mission-progress.js';
+import { defaultProgress } from './progress.js';
+import { loadCargoMissionProgress, saveCargoMissionProgress } from './cargo-mission-progress.js';
 
 const DEFAULT_HQ = Object.freeze({ x: 0, z: 0 });
 const DEFAULT_HQ_RADIUS = 12;
 
 /**
- * Compose the airport environment, cargo van and campaign state machine.
- *
- * Progress uses its own versioned storage key; the timed coupe demo's save is
- * never read or written here. Resumes from the last completed mission checkpoint.
+ * Compose the airport environment, cargo van and existing save-v2 mission
+ * journal. Cargo milestones append to journal.completed; Act I run records,
+ * UI restore state and existing mission history remain in the same save.
  */
 export function createAirportCargoMissionRuntime({
   scene,
@@ -42,9 +39,9 @@ export function createAirportCargoMissionRuntime({
   const van = new CargoVan(canOccupy);
   const loaded = loadCargoMissionProgress(storage);
   let state = loaded.state;
+  let progress = loaded.progress ?? defaultProgress();
   let saveStatus = loaded.status;
   const readOnly = loaded.status === 'newer';
-  const writable = !readOnly;
   const hqPoint = new THREE.Vector3(hq.x, 0, hq.z);
   let disposed = false;
 
@@ -59,9 +56,10 @@ export function createAirportCargoMissionRuntime({
   scene.add(environment.group, van.group);
 
   function persist() {
-    if (readOnly) return 'newer';
-    // Storage failure is session-only, not a newer-schema lockout.
-    saveStatus = saveCargoMissionProgress(storage, state, { writable: true });
+    if (readOnly) return saveStatus;
+    const result = saveCargoMissionProgress(storage, progress, state, { writable: true });
+    saveStatus = result.status;
+    progress = result.progress ?? progress;
     return saveStatus;
   }
 
@@ -71,7 +69,7 @@ export function createAirportCargoMissionRuntime({
       objective: cargoMissionObjective(state),
       vanPosition: Object.freeze({ x: van.pos.x, z: van.pos.z }),
       saveStatus,
-      writable,
+      writable: !readOnly,
     });
   }
 
@@ -102,15 +100,6 @@ export function createAirportCargoMissionRuntime({
     return { ...result, objective: cargoMissionObjective(state), saveStatus };
   }
 
-  function reset() {
-    if (disposed) return { changed: false, reason: 'disposed' };
-    if (readOnly) return { changed: false, reason: 'read-only', saveStatus };
-    state = createCargoMissionState();
-    van.reset(hq.x, hq.z, Math.PI);
-    persist();
-    return { changed: true, state: structuredClone(state), saveStatus };
-  }
-
   function dispose() {
     if (disposed) return;
     disposed = true;
@@ -131,7 +120,6 @@ export function createAirportCargoMissionRuntime({
     snapshot,
     collectVan,
     updateInteraction,
-    reset,
     dispose,
   });
 }
