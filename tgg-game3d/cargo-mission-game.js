@@ -3,7 +3,7 @@ import { createCity } from './src/city.js';
 import { Traffic } from './src/traffic.js';
 import { Signals } from './src/signals.js';
 import { Rain } from './src/rain.js';
-import { canCargoVanOccupy } from './src/airport-cargo-navigation.js';
+import { canCargoVanOccupyWithTraffic } from './src/airport-cargo-navigation.js';
 import { createAirportCargoMissionRuntime } from './src/airport-cargo-mission-runtime.js';
 import { AIRPORT_CARGO_INTRO_BEATS, RETURN_TO_CITY_TAGLINE } from './src/cargo-story-intro.js';
 
@@ -36,19 +36,12 @@ const rain = new Rain(scene, { count: smallScreen ? 160 : 420, seed: 861309 });
 scene.add(traffic.group, signals.group);
 traffic.update(0, { x: 39, z: 39 }, 0);
 
-function canVanOccupy(x, z) {
-  if (!canCargoVanOccupy(x, z)) return false;
-  return !traffic.positions.some((position) => (
-    Math.hypot(x - position.x, z - position.z) < 4.6
-  ));
-}
-
 const storage = (() => {
   try { return window.localStorage; } catch { return null; }
 })();
 const runtime = createAirportCargoMissionRuntime({
   scene,
-  canOccupy: canVanOccupy,
+  canOccupy: (x, z) => canCargoVanOccupyWithTraffic(x, z, traffic.positions),
   hq: { x: 39, z: 39 },
   hqRadius: 15,
   storage,
