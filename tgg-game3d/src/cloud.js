@@ -78,7 +78,7 @@ export function mergeProgress(local, remote) {
     best,
     runs: Math.max(Number(mine.runs) || 0, Number(theirs.runs) || 0),
     lastRun: mine.lastRun ?? theirs.lastRun ?? null,
-    ui: mine.ui ?? theirs.ui ?? { lastScreen: 1 },
+    ui: theirs.ui ?? mine.ui ?? { lastScreen: 1 },
     journal: {
       completed: [...new Set([
         ...(Array.isArray(theirs.journal?.completed) ? theirs.journal.completed : []),
