@@ -42,7 +42,7 @@ export const VEHICLE_CONFIGS = Object.freeze({
     driverLean: 0.06,
     entry: Object.freeze({ fromX: -2.15, duration: 0.42 }),
     exit: Object.freeze({ x: -2.6, duration: 0.38 }),
-    collision: Object.freeze({ radius: 1.45 }),
+    collision: Object.freeze({ radius: 1.45, halfWidth: 1.15, halfLength: 1.3 }),
     camera: Object.freeze({
       minBoom: 1.55,
       chase: Object.freeze({
@@ -96,10 +96,11 @@ export const VEHICLE_CONFIGS = Object.freeze({
         lookDistance: 26,
         fov: 76,
       }),
-      // Mounted on the rear doors looking back: the reversing view. Long aim
-      // distance keeps the road behind the van usable while reversing.
+      // Mounted just inside the rear doors looking back: the reversing view.
+      // The lens sits inboard of the 2.45 m body so it can never be outside the
+      // rear bumper when the van backs up to a wall.
       rear: Object.freeze({
-        position: Object.freeze({ x: 0, y: 1.72, z: -2.66 }),
+        position: Object.freeze({ x: 0, y: 1.72, z: -2.42 }),
         heightPitch: 0.45,
         yawScale: 0.6,
         pitchScale: 0.5,
@@ -201,7 +202,7 @@ export const VEHICLE_CONFIGS = Object.freeze({
     }),
     entry: Object.freeze({ fromX: -1.85, duration: 0.4 }),
     exit: Object.freeze({ x: -2.15, duration: 0.36 }),
-    collision: Object.freeze({ radius: 1.18 }),
+    collision: Object.freeze({ radius: 1.18, halfWidth: 0.94, halfLength: 1.49 }),
     camera: Object.freeze({
       minBoom: 1.55,
       chase: Object.freeze({
@@ -252,7 +253,7 @@ export const VEHICLE_CONFIGS = Object.freeze({
         fov: 74,
       }),
       rear: Object.freeze({
-        position: Object.freeze({ x: 0, y: 1.24, z: -2.55 }),
+        position: Object.freeze({ x: 0, y: 1.24, z: -2.4 }),
         heightPitch: 0.45,
         yawScale: 0.6,
         pitchScale: 0.5,

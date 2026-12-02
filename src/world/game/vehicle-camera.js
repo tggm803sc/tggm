@@ -255,16 +255,22 @@ const MIN_EXTERNAL_BOOM = 1.55;
  */
 export function resolveVehicleCamera(options = {}, colliders = [], { minBoom = MIN_EXTERNAL_BOOM } = {}) {
   const posed = vehicleCameraPose(options);
-  // The hood and reversing lenses are bolted to the body: a wall in front of
-  // the aim point must not drag the lens forward off its mount, so they keep
-  // their authored position and report no boom collision.
-  if (posed.mode === 'hood' || posed.mode === 'rear') {
+  // The hood and reversing lenses are bolted to the body, and the cockpit eye
+  // is already inside the cab: none of them hangs from a boom that a wall could
+  // shorten.
+  //
+  // The cockpit case is not cosmetic. Its collision anchor is the look-ahead
+  // point four metres down the road, so resolving it against the scene pulled
+  // the eye *forward* onto that point the moment the point entered a wall — the
+  // driver's view jumped out through the windshield as the van approached a
+  // building. An interior camera is never resolved against the world.
+  if (posed.mode === 'hood' || posed.mode === 'rear' || posed.mode === 'cockpit') {
     const mountedBoom = Math.hypot(posed.position.x - posed.target.x, posed.position.z - posed.target.z);
     return { ...posed, collided: false, fraction: 1, fallback: null, boom: Number(mountedBoom.toFixed(2)) };
   }
   const resolved = resolveCameraCollision(posed.target, posed.position, colliders);
   const boom = Math.hypot(resolved.x - posed.target.x, resolved.z - posed.target.z);
-  if (posed.mode !== 'cockpit' && resolved.collided && boom < minBoom) {
+  if (resolved.collided && boom < minBoom) {
     // One flat pose object: callers read mode/fov/position/target directly.
     return {
       ...vehicleCameraPose({ ...options, mode: 'cockpit' }),

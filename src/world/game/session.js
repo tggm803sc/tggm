@@ -107,7 +107,7 @@ import { hostGreeting } from '../relationships.js';
 import { avatarOutfitId } from '../avatar-config.js';
 import { mountSequencer } from './sequencer.js';
 import { ringPrompt } from './venue-prompt.js';
-import { createVehicleState, resolveObstacles, speedKmh, stepVehicle, withinRadius, clampToBounds } from '../driving.js';
+import { createVehicleState, resolveObstacles, resolveVehicleFootprint, speedKmh, stepVehicle, withinRadius, clampToBounds } from '../driving.js';
 import { createMissionRun, currentStep, dispatchMissionEvent, objectiveProgress } from '../mission-state.js';
 import { missionById, sceneById, MISSIONS } from '../data/story.js';
 import { GATE9_MISSION_ID, gate9State, startMission } from '../progression.js';
@@ -3681,9 +3681,14 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       delta,
       wornSpec,
     );
-    // Traffic is solid to the cargo van as well as to the player on foot.
+    // Traffic is solid to the cargo van as well as to the player on foot, and
+    // the van collides with its whole body: a centre-only circle let the nose
+    // bury itself a metre inside a wall before the centre registered it.
     const trafficBoxes = traffic?.obstacleBoxes?.() || [];
-    const resolved = resolveObstacles(next, [...sceneInfo.colliders, ...trafficBoxes], config.collision.radius);
+    const resolved = resolveVehicleFootprint(next, [...sceneInfo.colliders, ...trafficBoxes], {
+      radius: config.collision.halfWidth ?? config.collision.radius,
+      halfLength: config.collision.halfLength ?? 1.3,
+    });
     // A hard hit at speed is real damage, not just a stop. Rate-limit it so one
     // wall scrape cannot shred the whole body in a single second.
     if (resolved.impact >= 4 && collisionCooldown <= 0) {
@@ -5547,6 +5552,37 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       cycleVehicleCamera();
       updateCamera(1 / 60, true);
       return vehicleCameraInfo();
+    },
+    /**
+     * QA hook: the frame the renderer is actually showing.
+     *
+     * The config knows where a lens is *meant* to sit; only the live transform
+     * knows where smoothing put it. A boom that trails the van through a wall at
+     * speed is invisible in the authored pose, so acceptance runs read these
+     * numbers instead of trusting the profile.
+     */
+    debugVehicleCameraFrame() {
+      const camera = engine.camera;
+      if (!camera) return null;
+      const position = camera.position.clone();
+      const colliders = sceneInfo?.colliders || [];
+      // A camera inside a box is a lens through geometry: report which box so a
+      // failure names the building instead of only a coordinate.
+      const inside = colliders.find((box) => position.x > box.minX && position.x < box.maxX
+        && position.z > box.minZ && position.z < box.maxZ) || null;
+      const round = (value) => Math.round(value * 100) / 100;
+      return {
+        mode: vehicleCamera,
+        info: vehicleCameraInfo(),
+        speed: round(vanState.speed),
+        van: { x: round(vanState.x), z: round(vanState.z), heading: round(vanState.heading) },
+        camera: { x: round(position.x), y: round(position.y), z: round(position.z) },
+        target: { x: round(cameraTarget.x), y: round(cameraTarget.y), z: round(cameraTarget.z) },
+        boom: round(Math.hypot(position.x - cameraTarget.x, position.z - cameraTarget.z)),
+        fov: round(camera.fov),
+        near: camera.near,
+        inside: inside ? { tag: inside.tag || null, minX: inside.minX, maxX: inside.maxX, minZ: inside.minZ, maxZ: inside.maxZ } : null,
+      };
     },
     /** QA hook: walk straight into a venue without the drive. */
     debugEnterVenue(venueId) {

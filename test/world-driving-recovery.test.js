@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { createVehicleState, resolveObstacles, stepVehicle, VAN_SPEC } from '../src/world/driving.js';
+import { createVehicleState, resolveObstacles, resolveVehicleFootprint, stepVehicle, VAN_SPEC } from '../src/world/driving.js';
+import { VEHICLE_TYPES, vehicleConfig } from '../src/world/game/vehicle-config.js';
 
 /** A wall east of the van, as the district buildings are. */
 const WALL = [{ minX: 23, maxX: 57, minZ: -84, maxZ: -38, tag: 'neon-room' }];
@@ -57,6 +58,41 @@ test('brakes stop without reversing and low-speed steering is nimble', () => {
   const slow = stepVehicle(createVehicleState({ speed: 2 }), { steer: 1 }, 1 / 60);
   const fast = stepVehicle(createVehicleState({ speed: 22 }), { steer: 1 }, 1 / 60);
   assert.ok(Math.abs(slow.steer) > Math.abs(fast.steer), 'the wheel turns further at parking speed');
+});
+
+test('the van meets a wall with its bumper, not a circle round its centre', () => {
+  const body = vehicleConfig(VEHICLE_TYPES.CARGO_VAN).collision;
+  const wall = [{ minX: 23, maxX: 57, minZ: -84, maxZ: -38 }];
+  // Drive east into the wall face for ten seconds of simulation time.
+  let van = createVehicleState({ x: 14, z: -60, heading: Math.PI / 2, speed: 0 });
+  for (let i = 0; i < 600; i += 1) {
+    van = resolveVehicleFootprint(stepVehicle(van, { throttle: 1 }, 1 / 60), wall, body);
+  }
+  const nose = van.x + body.halfLength + body.halfWidth;
+  assert.ok(nose <= 23.01, `the front bumper stopped at the wall face (nose ${nose.toFixed(2)})`);
+  assert.ok(nose > 22.5, `the van stayed pressed against the wall (nose ${nose.toFixed(2)})`);
+
+  // Reversing into a wall behind the van stops it on the rear bumper.
+  const behind = [{ minX: -57, maxX: -23, minZ: -84, maxZ: -38 }];
+  let reversed = createVehicleState({ x: -14, z: -60, heading: Math.PI / 2, speed: 0 });
+  for (let i = 0; i < 600; i += 1) {
+    reversed = resolveVehicleFootprint(stepVehicle(reversed, { throttle: -1 }, 1 / 60), behind, body);
+  }
+  const tail = reversed.x - body.halfLength - body.halfWidth;
+  assert.ok(tail >= -23.01, `the rear bumper stopped at the wall face (tail ${tail.toFixed(2)})`);
+});
+
+test('each vehicle resolves with its own body, not one shared shape', () => {
+  const van = vehicleConfig(VEHICLE_TYPES.CARGO_VAN);
+  const sedan = vehicleConfig(VEHICLE_TYPES.PERFORMANCE_SEDAN);
+  // The capsule covers the authored body exactly: 2 * (halfWidth + halfLength)
+  // is the length, and 2 * halfWidth is the width.
+  for (const [config, expected] of [[van, { length: 4.9, width: 2.3 }], [sedan, { length: 4.86, width: 1.88 }]]) {
+    const body = config.collision;
+    assert.ok(Math.abs(2 * (body.halfWidth + body.halfLength) - expected.length) < 0.02, `${config.shortName} capsule matches its length`);
+    assert.ok(Math.abs(2 * body.halfWidth - expected.width) < 0.02, `${config.shortName} capsule matches its width`);
+  }
+  assert.ok(sedan.collision.halfWidth < van.collision.halfWidth, 'the sedan is narrower than the van');
 });
 
 test('collision resolution reports the speed lost as impact', () => {

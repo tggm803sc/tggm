@@ -70,7 +70,8 @@ test('close, far, hood and rear read as four different frames', () => {
   assert.equal(hood.hideBody, false, 'the body stays visible from the hood');
 
   const rear = vehicleCameraPose({ mode: 'rear', van });
-  assert.ok(Math.abs(rear.position.z - (van.z - 2.66)) < 0.01, 'rear camera is on the rear doors');
+  assert.ok(Math.abs(rear.position.z - (van.z - 2.42)) < 0.01, 'rear camera is on the rear doors');
+  assert.ok(rear.position.z > van.z - 2.45, 'the reversing lens stays inside the rear bumper');
   assert.ok(rear.target.z < rear.position.z - 20, 'rear camera looks backwards');
   assert.notEqual(rear.position.z, hood.position.z);
   assert.equal(rear.hideBody, false);
@@ -94,6 +95,20 @@ test('body-mounted cameras keep their mount when a wall blocks the aim', () => {
     assert.equal(resolved.position.x, plain.position.x, `${mode} stays on its mount`);
     assert.equal(resolved.position.z, plain.position.z, `${mode} does not slide through the wall`);
   }
+});
+
+test('the cockpit eye never leaves the cab when a wall is ahead', () => {
+  const posed = vehicleCameraPose({ mode: 'cockpit', van });
+  // A building four metres ahead of the bumper sits exactly on the cockpit's
+  // look-ahead point. Resolving the eye against it used to drag the camera
+  // forward onto that point, out through the windshield.
+  const wall = [{ minX: van.x - 6, maxX: van.x + 6, minZ: van.z + 4, maxZ: van.z + 9 }];
+  const resolved = resolveVehicleCamera({ mode: 'cockpit', van }, wall);
+  assert.equal(resolved.collided, false, 'the interior camera reports no boom collision');
+  assert.equal(resolved.fallback, null, 'the interior camera never falls back');
+  assert.equal(resolved.position.x, posed.position.x, 'the eye stays on the driver');
+  assert.equal(resolved.position.z, posed.position.z, 'the eye does not slide down the road');
+  assert.equal(resolved.hideBody, true, 'the body is still hidden from inside the cab');
 });
 
 test('vehicle camera poses rotate with the van heading', () => {

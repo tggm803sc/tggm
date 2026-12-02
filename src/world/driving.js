@@ -152,3 +152,38 @@ export function resolveObstacles(state, boxes, radius = 1.3) {
   }
   return { ...state, x, z, speed, impact };
 }
+
+/**
+ * Resolve the whole vehicle body, not just its centre.
+ *
+ * A single circle cannot describe a 4.9 m van. With a 1.45 m radius the centre
+ * stops 1.45 m from a wall, so the nose finishes a metre inside the building:
+ * the body shows through the facade and the hood, cockpit and reversing lenses
+ * sit inside geometry. Three circles along the body axis — nose, centre and
+ * tail — with the half-width radius cover the footprint exactly, so the front
+ * bumper is what meets the wall.
+ *
+ * The probe offsets and radius come from the vehicle definition, so a shorter
+ * or wider vehicle keeps its own shape instead of inheriting the van's.
+ */
+export function resolveVehicleFootprint(state, boxes, { radius = 1.15, halfLength = 1.3 } = {}) {
+  const sin = Math.sin(state.heading || 0);
+  const cos = Math.cos(state.heading || 0);
+  let x = state.x;
+  let z = state.z;
+  let speed = state.speed;
+  let impact = 0;
+  // Nose first: a head-on hit is reported against the bumper that touched it.
+  for (const offset of [halfLength, 0, -halfLength]) {
+    const probeX = x + sin * offset;
+    const probeZ = z + cos * offset;
+    const resolved = resolveObstacles({ ...state, x: probeX, z: probeZ, speed }, boxes, radius);
+    x += resolved.x - probeX;
+    z += resolved.z - probeZ;
+    if (resolved.speed !== speed) {
+      impact = Math.max(impact, Math.abs(speed) - Math.abs(resolved.speed));
+      speed = resolved.speed;
+    }
+  }
+  return { ...state, x, z, speed, impact };
+}
