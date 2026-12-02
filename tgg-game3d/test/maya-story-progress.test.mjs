@@ -140,3 +140,16 @@ test('Maya story writer backs up a corrupt save but does not overwrite it', () =
 test('Maya story writer reports unavailable storage honestly', () => {
   assert.equal(saveMayaStoryEvent(null, 'maya-met').status, 'unavailable');
 });
+
+test('a forged Maya unlock marker without the completed airport chain fails closed', () => {
+  const forged = {
+    ...defaultProgress(),
+    journal: { completed: [MAYA_STORY_UNLOCK_ID] },
+  };
+  assert.equal(parseMayaStoryProgress(forged).status, 'corrupt');
+  const raw = serializeProgress(forged);
+  const store = memoryStore({ [SAVE_KEY]: raw });
+  assert.equal(saveMayaStoryEvent(store, 'maya-met').status, 'corrupt');
+  assert.equal(store.getItem(SAVE_KEY), raw);
+  assert.equal(store.getItem(BACKUP_KEY), raw);
+});
