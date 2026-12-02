@@ -263,7 +263,7 @@ describe('SandboxManager', () => {
       cur!.environmentId = 'other-env';
       await provider.writeState(cur!);
       await expect(m.restoreSnapshot(e.id, s.id)).rejects.toMatchObject({
-        code: 'VERSION_MISMATCH',
+        code: 'STATE_OWNERSHIP_MISMATCH',
       });
     });
 
@@ -450,7 +450,7 @@ describe('SandboxManager', () => {
       cur!.environmentId = 'other-env';
       await provider.writeState(cur!);
       await expect(m.detectDrift(e.id, s.id)).rejects.toMatchObject({
-        code: 'VERSION_MISMATCH',
+        code: 'STATE_OWNERSHIP_MISMATCH',
       });
     });
 
@@ -465,6 +465,16 @@ describe('SandboxManager', () => {
       await provider.writeState(cur!);
       await expect(m.detectDrift(e.id, s.id)).rejects.toMatchObject({
         code: 'VERSION_MISMATCH',
+      });
+    });
+
+    it('rejects snapshot from another environment (cross-environment drift not allowed)', async () => {
+      const m = makeManager();
+      const e1 = await m.createEnvironment({ name: 'a', files: { 'a.ts': 'a' } });
+      const e2 = await m.createEnvironment({ name: 'b', files: { 'b.ts': 'b' } });
+      const s = await m.createSnapshot(e1.id, 's1');
+      await expect(m.detectDrift(e2.id, s.id)).rejects.toMatchObject({
+        code: 'INVALID_ARGUMENT',
       });
     });
   });
@@ -513,11 +523,19 @@ describe('SandboxManager', () => {
       provider.writeState = async () => {
         throw new SandboxError('PROVIDER_ERROR', 'simulated writeState failure');
       };
-      await expect(m.createEnvironment({ name: 'dev' })).rejects.toMatchObject({
+      const result = m.createEnvironment({ name: 'dev' });
+      await expect(result).rejects.toMatchObject({
         code: 'PARTIAL_FAILURE',
       });
-      // Environment should be rolled back
-      expect(await provider.getEnvironment('dev')).toBeUndefined();
+      // Environment should be rolled back - get the generated ID from the rejected promise
+      try {
+        await result;
+      } catch (e) {
+        // The environment ID is generated, not the name. We can't easily get it here,
+        // but we can verify no environments exist.
+        const envs = await provider.listEnvironments();
+        expect(envs).toHaveLength(0);
+      }
     });
 
     it('createEnvironment throws PARTIAL_FAILURE if rollback also fails', async () => {
@@ -543,11 +561,13 @@ describe('SandboxManager', () => {
       provider.updateEnvironment = async () => {
         throw new SandboxError('PROVIDER_ERROR', 'simulated updateEnvironment failure');
       };
-      await expect(m.createSnapshot(e.id, 'snap')).rejects.toMatchObject({
+      const result = m.createSnapshot(e.id, 'snap');
+      await expect(result).rejects.toMatchObject({
         code: 'PARTIAL_FAILURE',
       });
-      // Snapshot should be rolled back
-      expect(await provider.getSnapshot('snap')).toBeUndefined();
+      // Snapshot should be rolled back - verify no snapshots exist for this environment
+      const snaps = await provider.listSnapshots(e.id);
+      expect(snaps).toHaveLength(0);
     });
 
     it('createSnapshot throws PARTIAL_FAILURE if rollback also fails', async () => {

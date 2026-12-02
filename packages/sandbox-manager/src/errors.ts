@@ -13,7 +13,8 @@ export type SandboxErrorCode =
   | 'VERSION_MISMATCH'
   | 'INVALID_ARGUMENT'
   | 'PROVIDER_ERROR'
-  | 'PARTIAL_FAILURE';
+  | 'PARTIAL_FAILURE'
+  | 'STATE_OWNERSHIP_MISMATCH';
 
 export class SandboxError extends Error {
   readonly code: SandboxErrorCode;

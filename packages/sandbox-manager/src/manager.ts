@@ -95,7 +95,7 @@ export class SandboxManager {
     } catch (writeErr) {
       // Rollback: delete the environment to avoid partial state.
       try {
-        await this.provider.deleteEnvironment?.(id);
+        await this.provider.deleteEnvironment(id);
       } catch (rollbackErr) {
         throw new SandboxError(
           'PARTIAL_FAILURE',
@@ -175,7 +175,7 @@ export class SandboxManager {
     } catch (updateErr) {
       // Rollback: delete the snapshot to avoid partial state.
       try {
-        await this.provider.deleteSnapshot?.(snapshot.id);
+        await this.provider.deleteSnapshot(snapshot.id);
       } catch (rollbackErr) {
         throw new SandboxError(
           'PARTIAL_FAILURE',
@@ -264,7 +264,7 @@ export class SandboxManager {
     if (current) {
       if (current.environmentId !== environmentId) {
         throw new SandboxError(
-          'VERSION_MISMATCH',
+          'STATE_OWNERSHIP_MISMATCH',
           `live state environmentId (${current.environmentId}) does not match requested environment (${environmentId})`
         );
       }
@@ -297,12 +297,12 @@ export class SandboxManager {
         if (previousState) {
           await this.provider.writeState(previousState);
         } else {
-          await this.provider.deleteState?.(environmentId);
+          await this.provider.deleteState(environmentId);
         }
       } catch (rollbackErr) {
         throw new SandboxError(
           'PARTIAL_FAILURE',
-          `restoreSnapshot: updateEnvironment failed and rollback (writeState) also failed`,
+          `restoreSnapshot: updateEnvironment failed and rollback (writeState/deleteState) also failed`,
           { updateError: updateErr, rollbackError: rollbackErr }
         );
       }
@@ -364,6 +364,8 @@ export class SandboxManager {
    * Detect drift between an environment's current state and a snapshot.
    * When `snapshotId` is omitted the environment's most recent snapshot is
    * used. Secret files are ignored in the comparison.
+   * The snapshot must belong to the requested environment; cross-environment
+   * drift detection is not supported and fails with INVALID_ARGUMENT.
    */
   async detectDrift(environmentId: string, snapshotId?: string): Promise<DriftReport> {
     await this.requireEnvironment(environmentId);
@@ -381,6 +383,13 @@ export class SandboxManager {
     const snapshot = await this.provider.getSnapshot(targetId);
     if (!snapshot) {
       throw new SandboxError('NOT_FOUND', `snapshot not found: ${targetId}`);
+    }
+    // Snapshot must belong to the requested environment.
+    if (snapshot.environmentId !== environmentId) {
+      throw new SandboxError(
+        'INVALID_ARGUMENT',
+        `snapshot ${targetId} belongs to ${snapshot.environmentId}, not ${environmentId}`
+      );
     }
     const snapshotState = await this.provider.getSnapshotState(targetId);
     if (!snapshotState) {
@@ -411,7 +420,7 @@ export class SandboxManager {
     // Validate live state ownership and version before using it.
     if (currentState.environmentId !== environmentId) {
       throw new SandboxError(
-        'VERSION_MISMATCH',
+        'STATE_OWNERSHIP_MISMATCH',
         `live state environmentId (${currentState.environmentId}) does not match requested environment (${environmentId})`
       );
     }

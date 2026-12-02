@@ -15,17 +15,17 @@ export interface SandboxProvider {
   createEnvironment(env: Environment): Promise<void>;
   getEnvironment(id: string): Promise<Environment | undefined>;
   updateEnvironment(env: Environment): Promise<void>;
-  deleteEnvironment?(id: string): Promise<void>;
+  deleteEnvironment(id: string): Promise<void>;
   listEnvironments(): Promise<Environment[]>;
 
   readState(environmentId: string): Promise<SandboxState | undefined>;
   writeState(state: SandboxState): Promise<void>;
-  deleteState?(environmentId: string): Promise<void>;
+  deleteState(environmentId: string): Promise<void>;
 
   saveSnapshot(snapshot: Snapshot, state: SandboxState): Promise<void>;
   getSnapshot(id: string): Promise<Snapshot | undefined>;
   getSnapshotState(id: string): Promise<SandboxState | undefined>;
-  deleteSnapshot?(id: string): Promise<void>;
+  deleteSnapshot(id: string): Promise<void>;
   listSnapshots(environmentId?: string): Promise<Snapshot[]>;
 }
 
