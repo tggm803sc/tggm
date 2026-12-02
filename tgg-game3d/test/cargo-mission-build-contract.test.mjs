@@ -45,3 +45,12 @@ test('airport cargo milestones reuse save-v2 journal instead of a parallel save 
   assert.doesNotMatch(cargoProgress, /tgg\.world\.aircargo\.v1/);
   assert.match(main, /mergeLatestSaveBeforeWrite/);
 });
+
+test('fresh cargo campaign presents the Local return-to-city intro before the mission briefing', async () => {
+  const html = await source('cargo-mission.html');
+  const game = await source('cargo-mission-game.js');
+  assert.match(html, /id="storyIntro"/);
+  assert.match(html, /id="storyNext"/);
+  assert.match(game, /AIRPORT_CARGO_INTRO_BEATS/);
+  assert.match(game, /finishStoryIntro/);
+});
