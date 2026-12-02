@@ -43,7 +43,8 @@ export function createAirportCargoMissionRuntime({
   const loaded = loadCargoMissionProgress(storage);
   let state = loaded.state;
   let saveStatus = loaded.status;
-  const writable = loaded.writable;
+  const readOnly = loaded.status === 'newer';
+  const writable = !readOnly;
   const hqPoint = new THREE.Vector3(hq.x, 0, hq.z);
   let disposed = false;
 
@@ -58,7 +59,7 @@ export function createAirportCargoMissionRuntime({
   scene.add(environment.group, van.group);
 
   function persist() {
-    if (!writable && saveStatus !== 'unavailable') return saveStatus;
+    if (readOnly) return 'newer';
     // Storage failure is session-only, not a newer-schema lockout.
     saveStatus = saveCargoMissionProgress(storage, state, { writable: true });
     return saveStatus;
@@ -103,9 +104,7 @@ export function createAirportCargoMissionRuntime({
 
   function reset() {
     if (disposed) return { changed: false, reason: 'disposed' };
-    if (!writable && saveStatus !== 'unavailable') {
-      return { changed: false, reason: 'read-only', saveStatus };
-    }
+    if (readOnly) return { changed: false, reason: 'read-only', saveStatus };
     state = createCargoMissionState();
     van.reset(hq.x, hq.z, Math.PI);
     persist();
