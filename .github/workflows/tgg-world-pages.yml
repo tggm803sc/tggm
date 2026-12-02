@@ -55,7 +55,7 @@ jobs:
         run: |
           ls -l dist
           # Every file the page loads must exist and be non-trivial in size.
-          for file in index.html game.js career.js style.css manifest.webmanifest sw.js icon.svg icon-maskable.svg graphics-studio.html graphics-studio.css graphics-studio.js; do
+          for file in index.html game.js career.js style.css manifest.webmanifest sw.js icon.svg icon-maskable.svg graphics-studio.html graphics-studio.css graphics-studio.js cargo-mission.html cargo-mission.css cargo-mission-game.js the-room.html the-room.css the-room-game.js; do
             test -s "dist/$file" || { echo "missing or empty: dist/$file"; exit 1; }
           done
           # The worker must carry a real build version; a placeholder would cache
@@ -65,6 +65,17 @@ jobs:
           grep -q "register('./sw.js'" dist/index.html || { echo "index does not register the worker"; exit 1; }
           grep -q 'src="./career.js"' dist/index.html || { echo "index does not load the career panel"; exit 1; }
           grep -q './career.js' dist/sw.js || { echo "worker does not cache the career panel"; exit 1; }
+          # Both campaign routes must be reachable from the launch card and
+          # cached offline, not just present in dist.
+          grep -q 'cargo-mission.html' dist/index.html || { echo "index does not link the cargo route"; exit 1; }
+          grep -q 'the-room.html' dist/index.html || { echo "index does not link The Room"; exit 1; }
+          grep -q './cargo-mission-game.js' dist/sw.js || { echo "worker does not cache the cargo route"; exit 1; }
+          grep -q './the-room-game.js' dist/sw.js || { echo "worker does not cache The Room"; exit 1; }
+          # The Room must ship the shared airport gate and the ordered story
+          # events; a bundle without them would open Maya's story too early.
+          grep -q 'airport-cargo-required' dist/the-room-game.js || { echo "The Room bundle is missing the airport gate"; exit 1; }
+          grep -q 'maya:release-complete' dist/the-room-game.js || { echo "The Room bundle is missing the release story event"; exit 1; }
+          grep -q 'maya:story-unlocked' dist/the-room-game.js || { echo "The Room bundle is not wired to the shared campaign save"; exit 1; }
           # The completion save must run through the verified writer (pending key),
           # not a direct setItem on the live key.
           grep -q 'tgg.world.act1.v1.pending' dist/game.js || { echo "game bundle does not use the verified save writer"; exit 1; }
