@@ -143,10 +143,14 @@ Until a deliberate story-bible revision resolves each conflict:
 
 The Salt Flats airport cargo work in PR #86 implements the first opportunity route as a separate browser campaign preview. The current route includes the return-to-city beat sequence, cargo van, freight pickup, handoff, HQ return, shared save journal, and a Maya unlock marker.
 
+**The Room (Act III)** is now a separate playable browser route, `the-room.html`. It is gated by the same shared save gate as the cargo route, so it cannot be entered or advanced before the complete airport cargo chain and van return are recorded. Inside the route the approved order is enforced beat by beat: conversation with Maya, the three studio assignment checks, meeting Dante, recording through the Studio 808 sequencer, mix review, then release. Each beat writes its `maya:*` journal event through the shared verified save-v2 writer; a beat whose studio precondition is unmet is refused, and a forged or out-of-order marker fails closed.
+
+The route ships **no character dialogue**. Maya and Dante appear as cast cards carrying only their confirmed roles from section 5. No occupation, history, relationship, voice, appearance or line has been invented to fill a scene. The Studio 808 console is real gameplay — four tracks, sixteen steps, tempo, arrangement check, take score, review checks and a release record — but it is a browser production toy, not a rendered studio interior, and the take itself is not persisted.
+
 It does **not** yet implement:
 - A rendered bus arrival / walk-off / old-face cinematic with final character assets and approved dialogue.
-- Maya's actual introduction or her studio / review / release storyline as playable scenes; only the ordered progression contract exists.
-- Dante's introduction and related missions.
+- Approved Maya/Dante dialogue, voice, animation or a rendered Studio 808 interior; the route presents only confirmed roles and objectives.
+- A persisted take, released-record catalog or career-wide music economy.
 - All seven full career gameplay loops.
 - Acts IV–V, final conflicts, endings, or the complete post-story world.
 - Unreal build parity or physical-device certification.
