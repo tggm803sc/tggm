@@ -2,6 +2,7 @@
 
 **Authority:** Canonical narrative source of truth for the one official TGG World game. Every mission, character, location, cinematic, career progression beat, and ending must connect to this document.
 **Status:** Master narrative canon and implementation order. A canon entry is not a claim that its gameplay, art, dialogue, voice, animation, or cinematic is already implemented.
+**Data companion:** `game/world/story-canon-v1.json` mirrors the approved five-act order, mission dependencies, character references, career list, and implementation status for tooling and regression checks.
 **Scope:** TGG World only. World Lab, TGG Graphics Studio, editor tools, and other prototypes are separate products and must not be mistaken for the game.
 **Supersedes:** Earlier three-act continuation drafts and conflicting player-name assumptions in older design documents. Keep those documents as technical/history references until individually reconciled; do not let them silently override this Story Bible.
 
