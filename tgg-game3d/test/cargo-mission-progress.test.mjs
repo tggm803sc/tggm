@@ -8,6 +8,7 @@ import {
 } from '../src/progress.js';
 import {
   AIRPORT_CARGO_JOURNAL_EVENTS,
+  MAYA_STORY_UNLOCK_ID,
   loadCargoMissionProgress,
   parseCargoMissionProgress,
   saveCargoMissionProgress,
@@ -75,7 +76,10 @@ test('the existing journal reconstructs cargo stage and Maya unlock from ordered
   assert.equal(parsed.status, 'ok');
   assert.equal(parsed.state.stage, 'complete');
   assert.equal(parsed.state.mayaUnlocked, true);
-  assert.deepEqual(parsed.progress.journal.completed, Object.values(AIRPORT_CARGO_JOURNAL_EVENTS));
+  assert.deepEqual(parsed.progress.journal.completed, [
+    ...Object.values(AIRPORT_CARGO_JOURNAL_EVENTS),
+    MAYA_STORY_UNLOCK_ID,
+  ]);
 });
 
 test('forged unlocks and out-of-order journal entries fail closed and preserve unrelated history', () => {
@@ -145,4 +149,14 @@ test('repairing a corrupt cargo journal does not reintroduce its invalid events 
     'act-one:studio',
     'airport-cargo:van-collected',
   ]);
+});
+
+test('Maya unlock marker cannot exist before the full airport return chain', () => {
+  const forged = {
+    ...defaultProgress(),
+    journal: { completed: [MAYA_STORY_UNLOCK_ID] },
+  };
+  const parsed = parseCargoMissionProgress(JSON.stringify(forged));
+  assert.equal(parsed.status, 'corrupt');
+  assert.equal(parsed.state.mayaUnlocked, false);
 });
