@@ -12,7 +12,7 @@ tgg-forge/
 
 ## Packages
 
-- **@tgg/sandbox-manager** — environment lifecycle: snapshot, restore, clone, drift detection.
+- **@tgg/sandbox-manager** — real environment lifecycle: snapshots, restore, clone and drift detection with deterministic SHA-256 checksums, versioned state contracts (`STATE_VERSION`), secret exclusion by default, an in-memory provider, and typed `SandboxError` failures. The only adapter shipped is `InMemoryProvider` (non-persistent); no cloud/production adapter is claimed.
 - **@tgg/fastlane** — CI/CD execution: job queue, parallel execution, cache, test reports.
 - **@tgg/merge-intelligence** — dependency graph, impact analysis, conflict detection, merge strategy.
 - **@tgg/release-guard** — release lifecycle with approvals, audit trail, separation of duties, rollback.
@@ -25,4 +25,6 @@ Every package ships tests. Build is TypeScript strict.
 
 ## Status
 
-Phase 1 foundation: complete (5 packages, 2 apps, 29 tests).
+Phase 1 foundation: complete (5 packages, 2 apps, 66 tests).
+
+Sandbox Manager (issue #87): real implementation on `feat/tgg-forge-sandbox-manager-real` — deterministic SHA-256 checksums, versioned state contracts, in-memory provider, secret exclusion by default, typed failures, 42 dedicated tests. Known limitation: `InMemoryProvider` is process-memory only (no persistence, no cloud/production adapter).

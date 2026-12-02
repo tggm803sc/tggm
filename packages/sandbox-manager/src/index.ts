@@ -1,85 +1,69 @@
 /**
- * TGG Sandbox Manager
- * One-click environment refresh, snapshots, cloning, reset and recovery.
+ * TGG Sandbox Manager — public API.
+ *
+ * Real, working sandbox lifecycle: snapshots, restore, clone and drift
+ * detection with deterministic SHA-256 checksums, versioned state contracts,
+ * secret exclusion by default, an in-memory provider, and typed failures.
+ *
+ * The only adapter shipped in this build is {@link InMemoryProvider}. No cloud
+ * or production adapter is provided or claimed.
  */
 
-export interface Snapshot {
-  id: string;
-  name: string;
-  createdAt: Date;
-  environmentId: string;
-  size: number;
-  checksum: string;
+import { SandboxManager } from './manager.js';
+import { InMemoryProvider } from './provider.js';
+
+export * from './types.js';
+export * from './errors.js';
+export * from './checksum.js';
+export * from './secrets.js';
+export * from './provider.js';
+export { SandboxManager, diffFiles } from './manager.js';
+export type { CreateEnvironmentInput } from './manager.js';
+
+/**
+ * A process-wide default manager backed by the in-memory provider. Used by the
+ * legacy free-function API below. For isolated state, construct your own
+ * {@link SandboxManager} with your own {@link SandboxProvider}.
+ */
+export const defaultManager = new SandboxManager(new InMemoryProvider());
+
+// ---------------------------------------------------------------------------
+// Legacy free-function API (delegates to `defaultManager`).
+// Kept so existing consumers keep working while the class API is the
+// recommended entry point.
+// ---------------------------------------------------------------------------
+
+export function createEnvironment(
+  input: Parameters<SandboxManager['createEnvironment']>[0]
+): ReturnType<SandboxManager['createEnvironment']> {
+  return defaultManager.createEnvironment(input);
 }
 
-export interface Environment {
-  id: string;
-  name: string;
-  type: 'development' | 'staging' | 'production';
-  status: 'active' | 'paused' | 'archived';
-  snapshotId?: string;
-  createdAt: Date;
-  updatedAt: Date;
-}
-
-function newId(prefix: string): string {
-  return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
-}
-
-export async function createSnapshot(
+export function createSnapshot(
   environmentId: string,
-  name: string
-): Promise<Snapshot> {
-  const snapshot: Snapshot = {
-    id: newId('snap'),
-    name,
-    createdAt: new Date(),
-    environmentId,
-    size: 0,
-    checksum: '',
-  };
-  console.log(`[sandbox-manager] Created snapshot: ${snapshot.id}`);
-  return snapshot;
+  name: string,
+  options?: Parameters<SandboxManager['createSnapshot']>[2]
+): ReturnType<SandboxManager['createSnapshot']> {
+  return defaultManager.createSnapshot(environmentId, name, options);
 }
 
-export async function restoreSnapshot(
+export function restoreSnapshot(
   environmentId: string,
   snapshotId: string
-): Promise<Environment> {
-  console.log(
-    `[sandbox-manager] Restoring environment ${environmentId} from snapshot ${snapshotId}`
-  );
-  return {
-    id: environmentId,
-    name: `Restored ${environmentId}`,
-    type: 'development',
-    status: 'active',
-    snapshotId,
-    createdAt: new Date(),
-    updatedAt: new Date(),
-  };
+): ReturnType<SandboxManager['restoreSnapshot']> {
+  return defaultManager.restoreSnapshot(environmentId, snapshotId);
 }
 
-export async function cloneEnvironment(
+export function cloneEnvironment(
   sourceEnvironmentId: string,
   newName: string
-): Promise<Environment> {
-  console.log(
-    `[sandbox-manager] Cloning environment ${sourceEnvironmentId} as ${newName}`
-  );
-  return {
-    id: newId('env'),
-    name: newName,
-    type: 'development',
-    status: 'active',
-    createdAt: new Date(),
-    updatedAt: new Date(),
-  };
+): ReturnType<SandboxManager['cloneEnvironment']> {
+  return defaultManager.cloneEnvironment(sourceEnvironmentId, newName);
 }
 
-export async function detectDrift(
-  environmentId: string
-): Promise<{ hasDrift: boolean; changes: string[] }> {
-  console.log(`[sandbox-manager] Checking drift for environment ${environmentId}`);
-  return { hasDrift: false, changes: [] };
+export function detectDrift(
+  environmentId: string,
+  snapshotId?: string
+): ReturnType<SandboxManager['detectDrift']> {
+  return defaultManager.detectDrift(environmentId, snapshotId);
 }

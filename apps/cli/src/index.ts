@@ -3,7 +3,7 @@
  * TGG FORGE CLI
  */
 
-import { createSnapshot, restoreSnapshot } from '@tgg/sandbox-manager';
+import { createEnvironment, createSnapshot, restoreSnapshot, detectDrift } from '@tgg/sandbox-manager';
 import { submitJob, executeJobs } from '@tgg/fastlane';
 import { createRelease, requestApproval, approve, markDeployed } from '@tgg/release-guard';
 import { createTask, nextSafeTask, registerAgent } from '@tgg/orchestrator';
@@ -19,8 +19,10 @@ Usage:
   tgg-forge <command> [options]
 
 Commands:
+  env create <name> [files-json]
   snapshot create <env-id> <name>
   snapshot restore <env-id> <snap-id>
+  snapshot drift <env-id> [snap-id]
   job run <name1> <name2> ...
   release new <project> <version> <creator>
   release approve <release-id> <approver>
@@ -31,14 +33,25 @@ Commands:
 
 async function main() {
   switch (command) {
+    case 'env': {
+      if (args[1] === 'create') {
+        const files = args[3] ? JSON.parse(args[3]) : {};
+        const e = await createEnvironment({ name: args[2], files });
+        console.log(`Environment created: ${e.id}`);
+      } else printHelp();
+      break;
+    }
     case 'snapshot': {
       const sub = args[1];
       if (sub === 'create') {
         const s = await createSnapshot(args[2], args[3]);
-        console.log(`Snapshot created: ${s.id}`);
+        console.log(`Snapshot created: ${s.id} (${s.fileCount} files, ${s.checksum.slice(0, 12)}…)`);
       } else if (sub === 'restore') {
         const e = await restoreSnapshot(args[2], args[3]);
         console.log(`Environment restored: ${e.id}`);
+      } else if (sub === 'drift') {
+        const d = await detectDrift(args[2], args[3]);
+        console.log(`Drift: ${d.hasDrift ? 'YES' : 'no'} (${d.changes.length} change(s))`);
       } else printHelp();
       break;
     }
