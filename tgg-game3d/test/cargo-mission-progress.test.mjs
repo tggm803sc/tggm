@@ -120,3 +120,26 @@ test('invalid cargo state cannot be serialized and blocked storage is non-fatal'
   assert.equal(loadCargoMissionProgress(blocked).status, 'unavailable');
   assert.equal(saveCargoMissionProgress(blocked, defaultProgress(), createCargoMissionState()).status, 'unavailable');
 });
+
+test('repairing a corrupt cargo journal does not reintroduce its invalid events on save', () => {
+  const raw = JSON.stringify({
+    ...defaultProgress(),
+    best: 28,
+    runs: 3,
+    journal: { completed: ['act-one:studio', 'airport-cargo:van-returned'] },
+  });
+  const storage = store({ [SAVE_KEY]: raw });
+  const loaded = loadCargoMissionProgress(storage);
+  assert.equal(loaded.status, 'corrupt');
+  const state = advanceCargoMission(loaded.state, 'van-collected').state;
+  const saved = saveCargoMissionProgress(storage, loaded.progress, state);
+  assert.equal(saved.status, 'saved');
+  const roundTrip = loadCargoMissionProgress(storage);
+  assert.equal(roundTrip.status, 'ok');
+  assert.equal(roundTrip.state.stage, 'load-cargo');
+  assert.equal(roundTrip.progress.best, 28);
+  assert.deepEqual(roundTrip.progress.journal.completed, [
+    'act-one:studio',
+    'airport-cargo:van-collected',
+  ]);
+});
