@@ -54,3 +54,16 @@ test('fresh cargo campaign presents the Local return-to-city intro before the mi
   assert.match(game, /AIRPORT_CARGO_INTRO_BEATS/);
   assert.match(game, /finishStoryIntro/);
 });
+
+test('airport cargo route reuses the living city, traffic, signals and rain systems', async () => {
+  const game = await source('cargo-mission-game.js');
+  assert.match(game, /createCity\(\)/);
+  assert.match(game, /city\.setWetness\(0\.42\)/);
+  assert.match(game, /new Traffic\(/);
+  assert.match(game, /new Signals\(/);
+  assert.match(game, /new Rain\(/);
+  assert.match(game, /traffic\.update\(dt, van\.pos, worldTime\)/);
+  assert.match(game, /signals\.update\(worldTime\)/);
+  assert.match(game, /rain\.update\(dt, van\.pos\)/);
+  assert.match(game, /function canVanOccupy/);
+});
