@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { canCargoVanOccupy } from './src/airport-cargo-navigation.js';
 import { createAirportCargoMissionRuntime } from './src/airport-cargo-mission-runtime.js';
+import { AIRPORT_CARGO_INTRO_BEATS } from './src/cargo-story-intro.js';
 import { AIRPORT_CARGO_INTRO_BEATS, RETURN_TO_CITY_TAGLINE } from './src/cargo-story-intro.js';
 
 const scene = new THREE.Scene();
@@ -36,7 +37,13 @@ const status = document.getElementById('status');
 const speed = document.getElementById('speed');
 const toast = document.getElementById('toast');
 const distance = document.getElementById('distance');
+const introOverlay = document.getElementById('story-intro');
+const introTitle = document.getElementById('intro-title');
+const introDescription = document.getElementById('intro-description');
+const introStep = document.getElementById('intro-step');
+const introNext = document.getElementById('intro-next');
 const startOverlay = document.getElementById('start');
+let introIndex = 0;
 const completeOverlay = document.getElementById('complete');
 const storyIntro = document.getElementById('storyIntro');
 const storyBeatTitle = document.getElementById('storyBeatTitle');
@@ -129,6 +136,24 @@ function begin() {
   running = true;
   syncHud();
 }
+function renderIntro() {
+  const beat = AIRPORT_CARGO_INTRO_BEATS[introIndex];
+  introTitle.textContent = beat.title;
+  introDescription.textContent = beat.description;
+  introStep.textContent = `${String(introIndex + 1).padStart(2, '0')} / ${String(AIRPORT_CARGO_INTRO_BEATS.length).padStart(2, '0')}`;
+  introNext.textContent = introIndex === AIRPORT_CARGO_INTRO_BEATS.length - 1
+    ? "ACCEPT TARIQ'S OFFER"
+    : 'CONTINUE';
+}
+introNext.addEventListener('click', () => {
+  if (introIndex < AIRPORT_CARGO_INTRO_BEATS.length - 1) {
+    introIndex += 1;
+    renderIntro();
+    return;
+  }
+  introOverlay.classList.add('hidden');
+  startOverlay.classList.remove('hidden');
+});
 document.getElementById('begin').addEventListener('click', begin);
 document.getElementById('storyNext').addEventListener('click', advanceStoryIntro);
 document.getElementById('storySkip').addEventListener('click', finishStoryIntro);
