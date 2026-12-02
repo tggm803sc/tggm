@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { createAirportCargoMissionRuntime } from '../src/airport-cargo-mission-runtime.js';
+import { CARGO_MISSION_SAVE_KEY } from '../src/cargo-mission-progress.js';
+import { SAVE_KEY } from '../src/progress.js';
 
 function makeScene() {
   const children = new Set();
@@ -60,4 +62,58 @@ test('runtime rejects invalid scene and HQ configuration', () => {
   assert.throws(() => createAirportCargoMissionRuntime({
     scene: makeScene(), hqRadius: 0,
   }), /positive/);
+});
+
+test('cargo mission resumes from its own versioned checkpoint without touching Act I saves', () => {
+  const values = new Map();
+  const storage = {
+    getItem(key) { return values.has(key) ? values.get(key) : null; },
+    setItem(key, value) { values.set(key, String(value)); },
+  };
+  assert.notEqual(CARGO_MISSION_SAVE_KEY, SAVE_KEY);
+  const firstScene = makeScene();
+  const first = createAirportCargoMissionRuntime({
+    scene: firstScene, canOccupy: () => true, hq: { x: 39, z: 39 }, storage,
+  });
+  first.collectVan();
+  first.van.reset(410, -120, 0);
+  first.updateInteraction();
+  assert.equal(first.snapshot().state.stage, 'deliver-to-airport');
+  const saved = values.get(CARGO_MISSION_SAVE_KEY);
+  first.dispose();
+
+  const resumedScene = makeScene();
+  const resumed = createAirportCargoMissionRuntime({
+    scene: resumedScene, canOccupy: () => true, hq: { x: 39, z: 39 }, storage,
+  });
+  assert.equal(resumed.snapshot().state.stage, 'deliver-to-airport');
+  assert.deepEqual(
+    { x: resumed.van.pos.x, z: resumed.van.pos.z },
+    { x: 410, z: -120 },
+  );
+  assert.equal(values.get(CARGO_MISSION_SAVE_KEY), saved);
+  const reset = resumed.reset();
+  assert.equal(reset.changed, true);
+  assert.equal(resumed.snapshot().state.stage, 'collect-van');
+  assert.deepEqual(
+    { x: resumed.van.pos.x, z: resumed.van.pos.z },
+    { x: 39, z: 39 },
+  );
+  resumed.dispose();
+});
+
+test('runtime never resets or overwrites a cargo save from a newer schema', () => {
+  const raw = JSON.stringify({ schemaVersion: 2, stage: 'future' });
+  const values = new Map([[CARGO_MISSION_SAVE_KEY, raw]]);
+  const storage = {
+    getItem(key) { return values.has(key) ? values.get(key) : null; },
+    setItem(key, value) { values.set(key, String(value)); },
+  };
+  const runtime = createAirportCargoMissionRuntime({
+    scene: makeScene(), storage, hq: { x: 39, z: 39 },
+  });
+  assert.equal(runtime.snapshot().saveStatus, 'newer');
+  assert.equal(runtime.reset().reason, 'read-only');
+  assert.equal(values.get(CARGO_MISSION_SAVE_KEY), raw);
+  runtime.dispose();
 });
