@@ -42,7 +42,7 @@ test('Maya progression follows conversation, assignments, Dante, recording, revi
   }
   assert.deepEqual(
     progress.journal.completed.filter((id) => id.startsWith('maya:')),
-    Object.values(MAYA_STORY_JOURNAL_EVENTS),
+    [MAYA_STORY_UNLOCK_ID, ...Object.values(MAYA_STORY_JOURNAL_EVENTS)],
   );
 });
 
