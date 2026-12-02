@@ -157,5 +157,11 @@ export function saveCargoMissionProgress(storage, progress, state, { writable = 
 
 /** Shared campaign gate for the existing Maya story flow. */
 export function isMayaStoryUnlocked(progress) {
-  return hasJournalCompletion(progress, MAYA_STORY_UNLOCK_ID);
+  const state = replayJournal(progress);
+  return Boolean(
+    state
+    && state.stage === 'complete'
+    && state.mayaUnlocked
+    && hasJournalCompletion(progress, MAYA_STORY_UNLOCK_ID)
+  );
 }
