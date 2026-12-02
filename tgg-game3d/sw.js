@@ -20,6 +20,9 @@ const SHELL = [
   './graphics-studio.html',
   './graphics-studio.css',
   './graphics-studio.js',
+  './cargo-mission.html',
+  './cargo-mission.css',
+  './cargo-mission-game.js',
 ];
 
 self.addEventListener('install', (event) => {
@@ -60,7 +63,7 @@ self.addEventListener('fetch', (event) => {
   // back to the cached shell.
   if (request.mode === 'navigate') {
     event.respondWith(
-      fetch(request).catch(() => caches.match('./index.html').then((hit) => hit ?? caches.match('./'))),
+      fetch(request).catch(() => caches.match(request).then((hit) => hit ?? caches.match('./index.html').then((fallback) => fallback ?? caches.match('./')))),
     );
     return;
   }
