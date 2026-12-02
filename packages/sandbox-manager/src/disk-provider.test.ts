@@ -1,0 +1,122 @@
+import { afterEach, describe, expect, it } from 'vitest';
+import { mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { DiskProvider } from './disk-provider.js';
+import { SandboxError } from './errors.js';
+import { SandboxManager } from './manager.js';
+import { STATE_VERSION, type Environment, type SandboxState, type Snapshot } from './types.js';
+
+const roots: string[] = [];
+async function tempRoot(): Promise<string> {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'tgg-forge-disk-'));
+  roots.push(root);
+  return root;
+}
+function env(id: string): Environment {
+  const now = new Date();
+  return { id, name: id, type: 'development', status: 'active', createdAt: now, updatedAt: now };
+}
+function state(environmentId: string, files: Record<string, string>): SandboxState {
+  return { version: STATE_VERSION, environmentId, files, metadata: { suite: 'disk-test' } };
+}
+function snapshot(id: string, environmentId: string): Snapshot {
+  return {
+    id, name: id, createdAt: new Date(), environmentId, size: 0, checksum: 'test',
+    fileCount: 0, excluded: [], stateVersion: STATE_VERSION,
+  };
+}
+afterEach(async () => {
+  await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
+});
+
+describe('DiskProvider', () => {
+  it('recovers environments, live state, and snapshots after provider restart', async () => {
+    const root = await tempRoot();
+    const first = new DiskProvider(root);
+    await first.createEnvironment(env('env-1'));
+    await first.writeState(state('env-1', { 'src/main.ts': 'export {}' }));
+    await first.saveSnapshot(snapshot('snap-1', 'env-1'), state('env-1', { 'src/main.ts': 'export {}' }));
+
+    const restarted = new DiskProvider(root);
+    expect((await restarted.getEnvironment('env-1'))?.createdAt).toBeInstanceOf(Date);
+    expect((await restarted.readState('env-1'))?.files['src/main.ts']).toBe('export {}');
+    expect((await restarted.getSnapshot('snap-1'))?.createdAt).toBeInstanceOf(Date);
+    expect((await restarted.getSnapshotState('snap-1'))?.metadata.suite).toBe('disk-test');
+    expect(await restarted.listSnapshots('env-1')).toHaveLength(1);
+  });
+
+  it('detects a modified record instead of returning corrupted state', async () => {
+    const root = await tempRoot();
+    const provider = new DiskProvider(root);
+    await provider.writeState(state('env-1', { a: 'original' }));
+    await writeFile(path.join(root, 'states', 'env-1.json'), '{"formatVersion":1,"kind":"state","checksum":"bad","payload":{}}');
+    await expect(provider.readState('env-1')).rejects.toMatchObject({ code: 'CHECKSUM_MISMATCH' });
+  });
+
+  it('fails closed on an unsupported storage format version', async () => {
+    const root = await tempRoot();
+    const provider = new DiskProvider(root);
+    await provider.listEnvironments();
+    await writeFile(path.join(root, 'format.json'), JSON.stringify({ formatVersion: 999 }));
+    await expect(provider.listEnvironments()).rejects.toMatchObject({ code: 'VERSION_MISMATCH' });
+  });
+
+  it('rejects traversal and unsafe record identifiers', async () => {
+    const provider = new DiskProvider(await tempRoot());
+    await expect(provider.readState('../outside')).rejects.toMatchObject({ code: 'INVALID_ARGUMENT' });
+    await expect(provider.getSnapshot('a/b')).rejects.toMatchObject({ code: 'INVALID_ARGUMENT' });
+  });
+
+  it('rejects a symlinked managed storage directory', async () => {
+    const root = await tempRoot();
+    const outside = await tempRoot();
+    const provider = new DiskProvider(root);
+    await provider.listEnvironments();
+    await rm(path.join(root, 'states'), { recursive: true, force: true });
+    await symlink(outside, path.join(root, 'states'), 'dir');
+    await expect(provider.writeState(state('env-1', { a: 'x' }))).rejects.toMatchObject({ code: 'PROVIDER_ERROR' });
+  });
+
+  it('serializes concurrent writes and preserves a readable final record', async () => {
+    const provider = new DiskProvider(await tempRoot());
+    await Promise.all(Array.from({ length: 20 }, (_, i) =>
+      provider.writeState(state('env-1', { value: String(i) }))
+    ));
+    const stored = await provider.readState('env-1');
+    expect(['0', '1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12', '13', '14', '15', '16', '17', '18', '19'])
+      .toContain(stored?.files.value);
+  });
+
+  it('keeps secret files out of snapshots by default while retaining live state', async () => {
+    const root = await tempRoot();
+    const manager = new SandboxManager(new DiskProvider(root));
+    const created = await manager.createEnvironment({
+      id: 'env-secret',
+      name: 'secret test',
+      files: { '.env': 'TOKEN=do-not-copy', 'src/app.ts': 'safe' },
+    });
+    const snap = await manager.createSnapshot(created.id, 'baseline');
+    const restarted = new DiskProvider(root);
+    expect((await restarted.readState(created.id))?.files['.env']).toBe('TOKEN=do-not-copy');
+    expect((await restarted.getSnapshotState(snap.id))?.files['.env']).toBeUndefined();
+    expect((await restarted.getSnapshot(snap.id))?.excluded).toContain('.env');
+  });
+
+  it('ignores abandoned temporary files left by an interrupted write', async () => {
+    const root = await tempRoot();
+    const provider = new DiskProvider(root);
+    await provider.createEnvironment(env('env-1'));
+    await writeFile(path.join(root, 'environments', '.env-1.abandoned.tmp'), 'partial');
+    expect(await provider.listEnvironments()).toHaveLength(1);
+  });
+
+  it('rejects duplicate environment and snapshot identifiers', async () => {
+    const provider = new DiskProvider(await tempRoot());
+    await provider.createEnvironment(env('env-1'));
+    await expect(provider.createEnvironment(env('env-1'))).rejects.toMatchObject({ code: 'ALREADY_EXISTS' });
+    await provider.saveSnapshot(snapshot('snap-1', 'env-1'), state('env-1', {}));
+    await expect(provider.saveSnapshot(snapshot('snap-1', 'env-1'), state('env-1', {})))
+      .rejects.toMatchObject({ code: 'ALREADY_EXISTS' });
+  });
+});
