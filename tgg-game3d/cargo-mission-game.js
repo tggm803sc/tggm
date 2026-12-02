@@ -98,23 +98,7 @@ function begin() {
   running = true;
   syncHud();
 }
-function reset() {
-  const result = runtime.reset();
-  if (!result.changed) {
-    showToast(result.reason === 'read-only'
-      ? 'Newer cargo save is read-only · replay is disabled'
-      : 'Cargo mission could not be reset');
-    return;
-  }
-  running = false;
-  Object.assign(input, { throttle: false, brake: false, left: false, right: false, handbrake: false });
-  completeOverlay.classList.add('hidden');
-  startOverlay.classList.remove('hidden');
-  syncHud();
-}
-
 document.getElementById('begin').addEventListener('click', begin);
-document.getElementById('again').addEventListener('click', reset);
 for (const button of document.querySelectorAll('[data-control]')) {
   const key = button.dataset.control;
   const on = (event) => { event.preventDefault(); input[key] = true; button.setPointerCapture?.(event.pointerId); };
