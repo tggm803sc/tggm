@@ -1,0 +1,147 @@
+# TGG WORLD — OFFICIAL STORY BIBLE
+
+**Authority:** Canonical narrative source of truth for the one official TGG World game. Every mission, character, location, cinematic, career progression beat, and ending must connect to this document.
+**Status:** Master narrative canon and implementation order. A canon entry is not a claim that its gameplay, art, dialogue, voice, animation, or cinematic is already implemented.
+**Scope:** TGG World only. World Lab, TGG Graphics Studio, editor tools, and other prototypes are separate products and must not be mistaken for the game.
+**Supersedes:** Earlier three-act continuation drafts and conflicting player-name assumptions in older design documents. Keep those documents as technical/history references until individually reconciled; do not let them silently override this Story Bible.
+
+---
+
+## 1. Core identity
+
+TGG World is one open-world entertainment-industry life and career simulator. The player returns to a familiar city, rebuilds their place in it, discovers opportunities, develops a career, creates a name, and decides what their success means.
+
+The game combines:
+- A grounded, believable open city and connected districts.
+- A personal life and career progression loop.
+- Driving, exploration, jobs, venues, studios, businesses, events, and relationships.
+- Seven career paths that can grow independently and intersect.
+- A continuing main story with meaningful choices and multiple endings.
+- An open world that remains playable after the main story.
+
+The intended experience is a realistic, premium GTA / 2K / Sims-style entertainment-industry world, not a racing game with a music menu and not a collection of disconnected prototypes.
+
+## 2. Protagonist and opening canon
+
+**Protagonist:** Local.
+
+Local returns home. The opening must establish that the city is familiar but has changed while Local was away. Do not replace Local with an invented protagonist name or silently treat the old “The Getta” placeholder as the approved player identity.
+
+### Opening sequence — fixed order
+
+1. **The bus arrives.** The bus pulls in and its doors open.
+2. **Local steps onto the curb.** The player arrives on foot; the game gives the player a moment to take in the surroundings.
+3. **The familiar street has changed.** Recognizable places remain, but businesses, buildings, people, and the atmosphere show that time has passed.
+4. **An old face passes.** Someone from Local's past crosses the scene without stopping. The beat should create recognition and curiosity, not explain the whole backstory.
+5. **Tariq approaches.** Tariq recognizes Local and offers the first opportunity: an airport cargo run.
+
+Keep this sequence in this order. The opening should be playable and cinematic, not only a paragraph of exposition. Dialogue, actor identity, exact location dressing, and camera blocking must be approved before being treated as final.
+
+## 3. Five-act campaign — canonical order
+
+### Act I — New Beginning
+
+Local returns home, reconnects with the city, and establishes the starting point for a new life. The player learns the basic world controls, explores the neighborhood, and reaches the first opportunity.
+
+**Act I exit condition:** the opening is complete and Tariq's cargo opportunity is available.
+
+### Act II — First Opportunity
+
+Tariq offers the airport cargo job. Local takes the cargo van, completes the airport freight run, and returns the van as required. This is the first substantial job and the bridge from returning home to entering the wider entertainment world.
+
+**Required mission order:**
+1. Meet Tariq and receive the cargo offer.
+2. Collect the assigned cargo van.
+3. Drive to the airport cargo terminal.
+4. Load / collect the freight.
+5. Deliver the freight to the air-cargo handoff.
+6. Return the van to the designated TGG location.
+7. Complete the job and unlock the next story gate.
+8. Continue to Studio 808 and the next approved story beat.
+
+**Hard dependency:** the airport cargo mission and van return must happen before Maya's story begins. Do not bypass this gate through a direct Maya link, debug route, or alternate mission entry.
+
+### Act III — Building a Name
+
+Maya and Dante enter the developing story. Local begins building a reputation and a real career through the entertainment world.
+
+The act expands into the approved career activities: music production, recording, auditions, performances, content creation, business opportunities, and rivalries. The seven career paths remain available; choosing one must not erase the others.
+
+**Implementation rule:** Maya and Dante's exact roles, histories, relationships, dialogue, and mission beats must be sourced from approved character/story material. Do not invent those details to fill a missing scene.
+
+### Act IV — Rise
+
+Local's work begins to create wider recognition and opportunity. The player can grow fame and income, build businesses, acquire properties, produce and promote events, expand crews and relationships, and make choices that affect the world.
+
+Street racing and vehicle culture can expand here as supporting activities. They must not take over the main entertainment-industry identity or displace the seven careers.
+
+### Act V — Legacy
+
+The player faces the final major conflicts and decides what they leave behind. The campaign should support meaningful milestones, consequential choices, multiple endings, and a post-story open world where careers, businesses, events, relationships, and exploration continue.
+
+Do not collapse the endings into one until the approved outcome branches have been written and reviewed.
+
+## 4. Seven career paths — persistent choices
+
+1. Music Artist
+2. Music Producer
+3. DJ
+4. Actor / Filmmaker
+5. Content Creator
+6. Entertainment Entrepreneur
+7. Event Promoter / Event Manager
+
+Career choice is a starting direction, not a permanent lock. Careers may overlap, support each other, and open different opportunities. Main-story progress and career progress should remain distinct but connected.
+
+## 5. Character canon
+
+- **Local:** protagonist returning home; the player controls Local.
+- **Tariq:** approaches Local after the return-to-city opening and offers the first airport cargo opportunity.
+- **Maya:** a key character introduced only after the airport cargo / van-return prerequisite.
+- **Dante:** a key character in the Building a Name phase alongside Maya.
+
+This section deliberately records only confirmed roles. Do not infer family ties, romance, rivalry, occupations, voice, appearance, or backstory without approved source material.
+
+## 6. Mission, save, and unlock rules
+
+- Story Bible order is authoritative; mission IDs and UI routes must respect it.
+- The airport cargo job is a prerequisite for Maya's story, not optional side content.
+- The cargo van must be returned to complete the prerequisite.
+- The existing save-v2 journal marker `maya:story-unlocked` represents the gate only. It does not mean Maya's story missions, scenes, or studio/review/release arc are implemented.
+- A gate must be checked by the same shared campaign state wherever Maya can be reached.
+- Mission completion must be persisted safely and idempotently; never grant progression from a decorative button alone.
+- Preserve existing Act I run records, saves, and unrelated progress when adding story milestones.
+- A mission must not require a verb, system, interior, character interaction, or cinematic that does not exist in the shipped build. Mark it as planned until its dependencies are implemented.
+
+## 7. World and production boundaries
+
+- TGG World is the game.
+- TGG Graphics Studio is a separate browser-based graphics/production tool.
+- World Lab is a separate development and world-authoring tool.
+- The Unreal TGG World project and browser TGG World build remain distinct implementations of the same approved game identity; do not merge their project boundaries or claim parity without evidence.
+- Keep PC and mobile in scope. Mobile controls and performance need their own validation; desktop success does not certify a phone build.
+- Realistic world quality, enterable interiors, believable traffic/pedestrians, weather, lighting, animation, audio, and responsive NPC behavior are production goals, not completed features until verified.
+
+## 8. Canon conflicts to reconcile
+
+Older repository documents contain a three-act campaign, a different player-name placeholder (“The Getta”), and a generic “Local” open-mic opponent in the draft Acts I–III script. Those references conflict with this five-act canon where Local is the protagonist.
+
+Until a deliberate story-bible revision resolves each conflict:
+- Treat this document's five-act order and Local protagonist identity as authoritative.
+- Do not silently rename the protagonist or reuse the protagonist label for an unrelated NPC.
+- Treat the old three-act campaign tables and unapproved script passages as legacy drafts.
+- Audit mission IDs, character references, dialogue labels, launch links, and story gates before promoting old draft material into the official campaign.
+
+## 9. Current implementation checkpoint
+
+The Salt Flats airport cargo work in PR #86 implements the first opportunity route as a separate browser campaign preview. The current route includes the return-to-city beat sequence, cargo van, freight pickup, handoff, HQ return, shared save journal, and a Maya unlock marker.
+
+It does **not** yet implement:
+- A rendered bus arrival / walk-off / old-face cinematic with final character assets and approved dialogue.
+- Maya's actual introduction or her studio / review / release storyline.
+- Dante's introduction and related missions.
+- All seven full career gameplay loops.
+- Acts IV–V, final conflicts, endings, or the complete post-story world.
+- Unreal build parity or physical-device certification.
+
+Keep implementation status honest and update this section only when source, tests, and release evidence support the change.
