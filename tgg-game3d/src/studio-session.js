@@ -226,7 +226,6 @@ export function releaseTake(take, { title = '', now = null } = {}) {
   return {
     ok: true,
     release: {
-      id: 'the-room-release',
       title: cleaned || 'The Room — Take 1',
       tempo: take.tempo,
       leadTrack: take.leadTrack,

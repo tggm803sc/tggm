@@ -145,12 +145,12 @@ The Salt Flats airport cargo work in PR #86 implements the first opportunity rou
 
 **The Room (Act III)** is now a separate playable browser route, `the-room.html`. It is gated by the same shared save gate as the cargo route, so it cannot be entered or advanced before the complete airport cargo chain and van return are recorded. Inside the route the approved order is enforced beat by beat: conversation with Maya, the three studio assignment checks, meeting Dante, recording through the Studio 808 sequencer, mix review, then release. Each beat writes its `maya:*` journal event through the shared verified save-v2 writer; a beat whose studio precondition is unmet is refused, and a forged or out-of-order marker fails closed.
 
-The route ships **no character dialogue**. Maya and Dante appear as cast cards carrying only their confirmed roles from section 5. No occupation, history, relationship, voice, appearance or line has been invented to fill a scene. The Studio 808 console is real gameplay — four tracks, sixteen steps, tempo, arrangement check, take score, review checks and a release record — but it is a browser production toy, not a rendered studio interior. The released take is stored in the campaign save (`studio.releases` in save-v2) so it survives a reload; the in-progress step grid is not persisted.
+The route ships **no character dialogue**. Maya and Dante appear as cast cards and as figures in the room carrying only their confirmed roles from section 5. No occupation, history, relationship, voice, appearance or line has been invented to fill a scene. The Studio 808 console is real gameplay — four tracks, sixteen steps, tempo, arrangement check, take score, review checks and a release record — and the live room is a playable panel with three working surfaces (the take console, the live booth and the door) whose lighting, occupants and availability follow the story stage. It is still a browser production toy drawn in CSS, not a rendered 3D studio interior. The released take is stored in the campaign save (`studio.release` in save-v2, one record) so it survives a reload; the in-progress step grid is not persisted.
 
 It does **not** yet implement:
 - A rendered bus arrival / walk-off / old-face cinematic with final character assets and approved dialogue.
 - Approved Maya/Dante dialogue, voice, animation or a rendered Studio 808 interior; the route presents only confirmed roles and objectives.
-- A released-record catalog beyond the latest take per record id, or a career-wide music economy.
+- A released-record catalog (Studio 808 keeps one record) or a career-wide music economy.
 - All seven full career gameplay loops.
 - Acts IV–V, final conflicts, endings, or the complete post-story world.
 - Unreal build parity or physical-device certification.

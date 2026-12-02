@@ -18,9 +18,7 @@ import {
   saveMayaStoryEvent,
 } from './maya-story-progress.js';
 import { TAKE_PASS_SCORE } from './studio-session.js';
-import { appendStudioRelease, studioRelease } from './progress.js';
-
-export const ROOM_RELEASE_ID = 'the-room-release';
+import { setStudioRelease } from './progress.js';
 
 export const THE_ROOM = Object.freeze({
   act: 'Act III — Building a Name',
@@ -115,11 +113,6 @@ const BEATS_BY_ID = new Map(THE_ROOM_BEATS.map((beat) => [beat.id, beat]));
 
 function roomBeat(beatId) {
   return BEATS_BY_ID.get(beatId) ?? null;
-}
-
-/** The released take already stored on this save, or null. */
-export function roomRelease(progress) {
-  return studioRelease(progress, ROOM_RELEASE_ID);
 }
 
 /**
@@ -229,7 +222,7 @@ export function completeRoomBeat(storage, beatId, context = {}) {
   // The released take is written with the release beat, not after it, so the
   // record and the progression event share one verified save write.
   const extend = beat.id === 'release' && context.release?.release
-    ? (next) => appendStudioRelease(next, { ...context.release.release, id: ROOM_RELEASE_ID })
+    ? (next) => setStudioRelease(next, context.release.release)
     : null;
   const save = saveMayaStoryEvent(storage, beat.event, { extend });
   if (save.status === 'locked') {

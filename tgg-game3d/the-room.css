@@ -31,7 +31,7 @@ body{overflow-x:hidden}
 .toast{position:fixed;z-index:9;top:22%;left:50%;transform:translate(-50%,-8px);opacity:0;padding:11px 18px;border:1px solid #c7ff0080;border-radius:999px;background:#080c12e8;font-size:12px;max-width:88vw;text-align:center;transition:.2s;pointer-events:none}
 .toast.show{opacity:1;transform:translate(-50%,0)}
 
-.room{position:relative;z-index:2;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-areas:"beat cast" "console console";gap:16px;padding:18px 14px calc(26px + var(--safe-b));align-items:start;max-width:1320px;margin:0 auto}
+.room{position:relative;z-index:2;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-areas:"beat cast" "room room" "console console";gap:16px;padding:18px 14px calc(26px + var(--safe-b));align-items:start;max-width:1320px;margin:0 auto}
 .beat{grid-area:beat;min-width:0}
 .cast{grid-area:cast;align-self:stretch;align-content:start}
 .console{grid-area:console}
@@ -112,7 +112,7 @@ body{overflow-x:hidden}
 .field input:focus-visible{outline:2px solid var(--lime);outline-offset:2px}
 
 @media(max-width:900px){
-  .room{grid-template-columns:minmax(0,1fr);grid-template-areas:"beat" "cast" "console"}
+  .room{grid-template-columns:minmax(0,1fr);grid-template-areas:"beat" "cast" "room" "console"}
   .beat h1{font-size:clamp(28px,7vw,38px)}
 }
 @media(max-width:560px){
@@ -124,4 +124,33 @@ body{overflow-x:hidden}
   .status b{font-size:13px}
   .room{padding:12px 8px calc(22px + var(--safe-b));gap:12px}
   .cast{grid-template-columns:1fr}
+}
+
+/* --- Studio 808 interior ------------------------------------------------- */
+.interior{grid-area:room;display:grid;gap:12px;padding:14px;border:1px solid #ffffff1c;border-radius:16px;background:linear-gradient(165deg,#161d27f2,#080d13f2);min-width:0}
+.interior-head{display:flex;align-items:baseline;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.interior-head .eyebrow{margin:0}
+.interior-caption{font-size:11px;color:#8b97a4;letter-spacing:.02em}
+.stage{position:relative;height:clamp(140px,24vw,190px);border-radius:12px;overflow:hidden;border:1px solid #ffffff14;background:linear-gradient(180deg,#0c131b,#060a0f)}
+.stage-glow{position:absolute;inset:0;background:radial-gradient(70% 90% at 50% 8%,#c7ff0026 0%,transparent 62%);opacity:0;transition:opacity .4s}
+.interior[data-lighting="session"] .stage-glow,.interior[data-lighting="record"] .stage-glow{opacity:1}
+.interior[data-lighting="record"] .stage-glow{background:radial-gradient(70% 90% at 50% 8%,#ff5fa82e 0%,transparent 62%)}
+.glass{position:absolute;top:14%;right:7%;width:42%;height:56%;border:1px solid #ffffff1f;border-radius:10px;background:linear-gradient(160deg,#1b2430cc,#0a1017cc);box-shadow:0 0 60px #4fd8ff12 inset}
+.glass::after{content:"LIVE";position:absolute;right:6px;bottom:5px;font-size:8px;letter-spacing:.22em;color:#4fd8ffaa}
+.deck{position:absolute;left:6%;right:6%;bottom:0;height:26%;border-radius:8px 8px 0 0;background:linear-gradient(180deg,#18212c,#0b1119);border:1px solid #ffffff12;border-bottom:0}
+.figure{position:absolute;bottom:calc(26% - 4px);left:12%;width:38px;height:64px;border-radius:16px 16px 8px 8px;background:linear-gradient(180deg,#2e3948,#151c25);display:grid;place-items:end center;padding-bottom:5px;font-size:7px;letter-spacing:.14em;color:#9aa6b4;box-shadow:0 6px 18px #0008}
+.figure span{transform:translateY(-2px)}
+.figure-dante{left:calc(12% + 48px)}
+.figure[hidden]{display:none}
+.surfaces{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.surface{min-height:56px;padding:10px 12px;border-radius:10px;border:1px solid #ffffff26;background:#0d141c;color:var(--ink);text-align:left;cursor:pointer;font-family:inherit}
+.surface b{display:block;font-size:10px;letter-spacing:.16em}
+.surface small{display:block;margin-top:4px;font-size:10px;line-height:1.4;color:#7d8896;letter-spacing:0}
+.surface:not([disabled]):hover{border-color:#c7ff0066}
+.surface:not([disabled]) small{color:#94a0ad}
+.surface[disabled]{cursor:not-allowed;opacity:.55}
+.surface:focus-visible{outline:2px solid var(--lime);outline-offset:3px}
+@media(max-width:560px){
+  .surfaces{grid-template-columns:1fr}
+  .figure-dante{left:calc(12% + 44px)}
 }

@@ -10,8 +10,7 @@ import {
   appendJournalCompletion,
   hasJournalCompletion,
   JOURNAL_LIMIT,
-  STUDIO_RELEASE_LIMIT,
-  appendStudioRelease,
+  setStudioRelease,
   exportCareer,
   importCareer,
   normalizeStudio,
@@ -41,7 +40,7 @@ test('a current-version save loads as ok', () => {
   assert.equal(status, 'ok');
   assert.deepEqual(progress, {
     version: SAVE_VERSION, best: 30, runs: 2, lastRun: 33,
-    ui: { lastScreen: 1 }, journal: { completed: [] }, studio: { releases: [] },
+    ui: { lastScreen: 1 }, journal: { completed: [] },
   });
 });
 
@@ -114,7 +113,6 @@ test('serialize then parse round-trips current progress', () => {
   const progress = {
     version: SAVE_VERSION, best: 12.34, runs: 7, lastRun: 19,
     ui: { lastScreen: 6 }, journal: { completed: ['airport-cargo:van-collected'] },
-    studio: { releases: [] },
   };
   const { progress: loaded, status } = parseProgress(serializeProgress(progress));
   assert.equal(status, 'ok');
@@ -204,9 +202,9 @@ test('career import merges mission history without replacing local UI restore st
   ]);
 });
 
-test('a released studio take round-trips through the save and drops junk', () => {
+
+test('the released take is stored once and survives a round-trip', () => {
   const release = {
-    id: 'the-room-release',
     title: '  Room mix  ',
     tempo: 92.6,
     leadTrack: 'keys',
@@ -215,42 +213,33 @@ test('a released studio take round-trips through the save and drops junk', () =>
     totalSteps: 11,
     releasedAt: '2026-12-02T12:00:00.000Z',
   };
-  const dirty = {
-    ...defaultProgress(),
-    studio: { releases: [release, { id: '', title: 'no id' }, { id: 'x', title: '   ' }, 'nope', null] },
-  };
-  const parsed = parseProgress(serializeProgress(dirty)).progress;
-  assert.deepEqual(parsed.studio.releases, [{ ...release, title: 'Room mix', tempo: 93 }]);
-  assert.equal(studioRelease(parsed, 'the-room-release').title, 'Room mix');
-  assert.equal(studioRelease(parsed, 'missing'), null);
+  const withTake = setStudioRelease({ ...defaultProgress(), journal: { completed: ['act-one:studio'] } }, release);
+  assert.deepEqual(withTake.studio.release, { ...release, title: 'Room mix', tempo: 93 });
+
+  const loaded = parseProgress(serializeProgress(withTake)).progress;
+  assert.deepEqual(studioRelease(loaded), withTake.studio.release);
+  assert.deepEqual(loaded.journal, withTake.journal, 'story progress is untouched');
+  assert.deepEqual(studioRelease(mergeRunProgress(withTake, 12)), withTake.studio.release);
+  assert.deepEqual(studioRelease(importCareer(exportCareer(withTake)).progress), withTake.studio.release);
 });
 
-test('re-releasing a record replaces it and the list stays capped', () => {
-  const base = { id: 'the-room-release', title: 'Room mix', tempo: 92, score: 88 };
-  let progress = appendStudioRelease(defaultProgress(), base);
-  progress = appendStudioRelease(progress, { ...base, title: 'Room mix v2', score: 95 });
-  assert.equal(progress.studio.releases.length, 1);
-  assert.equal(progress.studio.releases[0].title, 'Room mix v2');
-
-  for (let index = 0; index < STUDIO_RELEASE_LIMIT + 4; index += 1) {
-    progress = appendStudioRelease(progress, { id: `record-${index}`, title: `Take ${index}` });
-  }
-  assert.equal(progress.studio.releases.length, STUDIO_RELEASE_LIMIT);
-  assert.equal(progress.studio.releases.at(-1).id, `record-${STUDIO_RELEASE_LIMIT + 3}`);
-  assert.equal(normalizeStudio({ releases: 'nope' }).releases.length, 0);
+test('a save without a release keeps the pre-studio byte layout', () => {
+  const plain = defaultProgress();
+  assert.equal(Object.hasOwn(plain, 'studio'), false);
+  assert.equal(
+    serializeProgress(plain),
+    JSON.stringify({ version: SAVE_VERSION, best: null, runs: 0, lastRun: null, ui: { lastScreen: 1 }, journal: { completed: [] } }),
+  );
+  assert.equal(Object.hasOwn(parseProgress(serializeProgress(plain)).progress, 'studio'), false);
 });
 
-test('run records, journal appends and career files keep the released take', () => {
-  const withTake = appendStudioRelease(defaultProgress(), {
-    id: 'the-room-release',
-    title: 'Room mix',
-    tempo: 92,
-    score: 88,
-  });
-  assert.equal(mergeRunProgress(withTake, 12).studio.releases.length, 1);
-  assert.equal(appendJournalCompletion(withTake, 'act-one:studio').studio.releases.length, 1);
-  assert.equal(importCareer(exportCareer(withTake)).progress.studio.releases[0].title, 'Room mix');
-  // The career already on the device wins a record id clash.
-  const imported = importCareer(exportCareer({ ...withTake, studio: { releases: [{ ...withTake.studio.releases[0], title: 'Older file' }] } }), { current: withTake });
-  assert.equal(imported.progress.studio.releases[0].title, 'Room mix');
+test('junk releases are dropped and a re-release replaces the record', () => {
+  const junk = parseProgress(JSON.stringify({ version: SAVE_VERSION, studio: { release: { title: '   ' } } })).progress;
+  assert.equal(studioRelease(junk), null);
+  assert.equal(Object.hasOwn(junk, 'studio'), false);
+
+  let progress = setStudioRelease(defaultProgress(), { title: 'Take 1', tempo: 92, score: 70 });
+  progress = setStudioRelease(progress, { title: 'Take 2', tempo: 96, score: 90 });
+  assert.equal(studioRelease(progress).title, 'Take 2');
+  assert.equal(Object.hasOwn(progress.studio, 'releases'), false);
 });

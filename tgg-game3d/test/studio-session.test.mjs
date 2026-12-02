@@ -160,14 +160,14 @@ test('review approves a real arrangement and rejects a thin or overstacked take'
   assert.equal(reviewTake(null).approved, false);
 });
 
-test('release refuses an unapproved take and names the record', () => {
+test('release refuses an unapproved take and returns the one record', () => {
   const take = recordTake(readySession()).take;
   assert.equal(releaseTake({ ...take, tracksUsed: 1 }).ok, false);
   assert.equal(releaseTake(take).release.title, 'The Room — Take 1');
   const released = releaseTake(take, { title: '  Room mix  ', now: '2026-12-02T00:00:00.000Z' });
   assert.equal(released.ok, true);
   assert.equal(released.release.title, 'Room mix');
-  assert.equal(released.release.id, 'the-room-release');
+  assert.equal(Object.hasOwn(released.release, 'id'), false, 'Studio 808 releases one record, so it needs no id');
   assert.equal(released.release.releasedAt, '2026-12-02T00:00:00.000Z');
 });
 

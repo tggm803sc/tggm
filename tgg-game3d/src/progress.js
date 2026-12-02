@@ -8,7 +8,6 @@ export const BACKUP_KEY = 'tgg.world.act1.v1.corrupt';
 export const SAVE_VERSION = 2;
 export const JOURNAL_LIMIT = 1024;
 export const SCREEN_COUNT = 12;
-export const STUDIO_RELEASE_LIMIT = 12;
 
 function positiveNumber(value) {
   return typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : null;
@@ -38,19 +37,18 @@ function studioInteger(value, max) {
 }
 
 /**
- * One released Studio 808 take. Only the numbers the review already produced
- * are stored; the step grid itself stays in the session and is never persisted.
+ * The released Studio 808 take. Studio 808 releases one record, so the save
+ * holds one: only the numbers the review already produced are stored, and the
+ * step grid itself stays in the session and is never persisted.
  */
 function normalizeRelease(value) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
-  const id = studioText(value.id, 64);
   const title = studioText(value.title, 60);
-  if (!id || !title) return null;
+  if (!title) return null;
   const tempo = typeof value.tempo === 'number' && Number.isFinite(value.tempo)
     ? Math.min(240, Math.max(40, Math.round(value.tempo)))
     : null;
   return {
-    id,
     title,
     tempo,
     leadTrack: studioText(value.leadTrack, 16),
@@ -61,15 +59,8 @@ function normalizeRelease(value) {
   };
 }
 
-/** Latest release per record id, oldest first, capped at the release limit. */
 export function normalizeStudio(value) {
-  const source = value && typeof value === 'object' && Array.isArray(value.releases) ? value.releases : [];
-  const byId = new Map();
-  for (const item of source) {
-    const release = normalizeRelease(item);
-    if (release) byId.set(release.id, release);
-  }
-  return { releases: [...byId.values()].slice(-STUDIO_RELEASE_LIMIT) };
+  return { release: normalizeRelease(value && typeof value === 'object' ? value.release : null) };
 }
 
 function normalizeUi(value) {
@@ -87,8 +78,13 @@ export function defaultProgress() {
     lastRun: null,
     ui: { lastScreen: 1 },
     journal: { completed: [] },
-    studio: { releases: [] },
   };
+}
+
+/** A save carries `studio` only once a take has been released. */
+function withStudio(progress, studio) {
+  if (!studio.release) return progress;
+  return { ...progress, studio };
 }
 
 export function parseProgress(raw) {
@@ -115,37 +111,33 @@ export function parseProgress(raw) {
     lastRun: positiveNumber(data.lastRun),
     ui: normalizeUi(data.ui),
     journal: normalizeJournal(data.journal),
-    studio: normalizeStudio(data.studio),
   };
 
-  if (version > SAVE_VERSION) return { progress, status: 'newer' };
-  return { progress, status: version === SAVE_VERSION ? 'ok' : 'migrated' };
+  const saved = withStudio(progress, normalizeStudio(data.studio));
+  if (version > SAVE_VERSION) return { progress: saved, status: 'newer' };
+  return { progress: saved, status: version === SAVE_VERSION ? 'ok' : 'migrated' };
 }
 
 export function serializeProgress(progress) {
-  return JSON.stringify({
+  return JSON.stringify(withStudio({
     version: SAVE_VERSION,
     best: positiveNumber(progress?.best),
     runs: countNumber(progress?.runs),
     lastRun: positiveNumber(progress?.lastRun),
     ui: normalizeUi(progress?.ui),
     journal: normalizeJournal(progress?.journal),
-    studio: normalizeStudio(progress?.studio),
-  });
+  }, normalizeStudio(progress?.studio)));
 }
 
-/** Record a released take on save-v2. A re-release of the same record replaces it. */
-export function appendStudioRelease(progress, release) {
+/** Record the released take. Studio 808 releases one record, so this replaces it. */
+export function setStudioRelease(progress, release) {
   const base = progress && typeof progress === 'object' ? progress : defaultProgress();
-  const next = normalizeRelease(release);
-  if (!next) return { ...base, studio: normalizeStudio(base.studio) };
-  const kept = normalizeStudio(base.studio).releases.filter((item) => item.id !== next.id);
-  return { ...base, studio: normalizeStudio({ releases: [...kept, next] }) };
+  return withStudio(base, normalizeStudio({ release }));
 }
 
-/** The stored take for one record id, or null. */
-export function studioRelease(progress, id) {
-  return normalizeStudio(progress?.studio).releases.find((item) => item.id === id) ?? null;
+/** The released take stored on this save, or null. */
+export function studioRelease(progress) {
+  return normalizeStudio(progress?.studio).release;
 }
 
 export function appendJournalCompletion(progress, missionId) {
@@ -182,7 +174,7 @@ export function mergeRunProgress(progress, runTime) {
     lastRun: time === null ? positiveNumber(base.lastRun) : time,
     ui: normalizeUi(base.ui),
     journal: normalizeJournal(base.journal),
-    studio: normalizeStudio(base.studio),
+    ...(studioRelease(base) ? { studio: base.studio } : {}),
   };
 }
 
@@ -202,7 +194,7 @@ export function exportCareer(progress, exportedAt = new Date().toISOString()) {
         lastRun: positiveNumber(progress?.lastRun),
         ui: normalizeUi(progress?.ui),
         journal: normalizeJournal(progress?.journal),
-        studio: normalizeStudio(progress?.studio),
+        ...(studioRelease(progress) ? { studio: { release: studioRelease(progress) } } : {}),
       },
     },
     null,
@@ -243,8 +235,7 @@ export function importCareer(text, options = {}) {
   const incoming = parsed.progress;
   if (
     incoming.best === null && incoming.runs === 0 && incoming.lastRun === null
-    && incoming.journal.completed.length === 0
-    && incoming.studio.releases.length === 0
+    && incoming.journal.completed.length === 0 && !studioRelease(incoming)
   ) return { status: 'empty' };
   if (!merge || !current) return { status: 'ok', progress: incoming };
 
@@ -268,15 +259,20 @@ export function importCareer(text, options = {}) {
           ...incoming.journal.completed,
         ],
       }),
-      // The career already on this device wins a record id clash.
-      studio: normalizeStudio({
-        releases: [
-          ...normalizeStudio(incoming.studio).releases,
-          ...normalizeStudio(current.studio).releases,
-        ],
-      }),
+      // Keep whichever career has the later release; a tie keeps this device's.
+      ...(studioRelease(current) || studioRelease(incoming)
+        ? { studio: normalizeStudio({ release: laterRelease(current, incoming) }) }
+        : {}),
     },
   };
+}
+
+function laterRelease(current, incoming) {
+  const mine = studioRelease(current);
+  const theirs = studioRelease(incoming);
+  if (!mine) return theirs;
+  if (!theirs) return mine;
+  return (theirs.releasedAt ?? '') > (mine.releasedAt ?? '') ? theirs : mine;
 }
 
 export function formatTime(seconds) {

@@ -83,7 +83,25 @@ test('the machine-readable canon marks The Room playable and keeps its event ord
 
 test('a reload shows the released take that is stored in the save', async () => {
   const game = await source('the-room-game.js');
-  assert.match(game, /roomRelease/);
-  assert.match(game, /let releasedSummary = takeSummary\(roomRelease\(progress\)\)/);
+  assert.match(game, /studioRelease/);
+  assert.match(game, /let releasedSummary = takeSummary\(studioRelease\(progress\)\)/);
   assert.doesNotMatch(game, /the take itself is not stored/);
+});
+
+test('the interior ships as real surfaces wired to the gated operations', async () => {
+  const html = await source('the-room.html');
+  for (const id of ['interior', 'interiorCaption', 'surfaces', 'figMaya', 'figDante']) {
+    assert.match(html, new RegExp(`id="${id}"`), `missing #${id}`);
+  }
+  assert.match(html, /STUDIO 808 · LIVE ROOM/);
+
+  const game = await source('the-room-game.js');
+  assert.match(game, /from '\.\/src\/studio-interior\.js'/);
+  assert.match(game, /studioInterior\(/);
+  // The booth records through the same capture + gated beat as the console.
+  assert.match(game, /dataset\.surface === 'booth' && captureTake\(\)\) complete\('record', \{ take \}\)/);
+
+  const css = await source('the-room.css');
+  assert.match(css, /\.interior\{grid-area:room/);
+  assert.match(css, /\.surface\{min-height:56px/);
 });

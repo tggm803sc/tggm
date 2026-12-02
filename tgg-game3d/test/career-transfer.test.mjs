@@ -68,7 +68,7 @@ test('importing a better career merges it and keeps the previous one as backup',
   const result = importStoredCareer(store, incoming);
   assert.equal(result.status, 'ok');
   assert.equal(result.changed, true);
-  assert.deepEqual(JSON.parse(store.getItem(SAVE_KEY)), { version: 2, best: 5, runs: 6, lastRun: 6, ui: { lastScreen: 1 }, journal: { completed: [] }, studio: { releases: [] } });
+  assert.deepEqual(JSON.parse(store.getItem(SAVE_KEY)), { version: 2, best: 5, runs: 6, lastRun: 6, ui: { lastScreen: 1 }, journal: { completed: [] } });
   assert.equal(store.getItem(BACKUP_KEY), local);
   assert.match(result.message, /previous career kept as backup/);
 });
@@ -86,7 +86,7 @@ test('a career that only adds a newer last run still merges', () => {
   const store = memoryStore({ [SAVE_KEY]: JSON.stringify({ version: 2, best: 4, runs: 9, lastRun: 4 }) });
   const result = importStoredCareer(store, exportCareer({ best: 12, runs: 1, lastRun: 6 }));
   assert.equal(result.changed, true);
-  assert.deepEqual(JSON.parse(store.getItem(SAVE_KEY)), { version: 2, best: 4, runs: 9, lastRun: 6, ui: { lastScreen: 1 }, journal: { completed: [] }, studio: { releases: [] } });
+  assert.deepEqual(JSON.parse(store.getItem(SAVE_KEY)), { version: 2, best: 4, runs: 9, lastRun: 6, ui: { lastScreen: 1 }, journal: { completed: [] } });
 });
 
 test('a malformed file never touches the stored career', () => {

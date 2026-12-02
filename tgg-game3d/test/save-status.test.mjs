@@ -63,7 +63,7 @@ test('corrupt data with a valid backup offers recovery, and recovery restores it
   assert.match(result.message, /Backup restored/);
   assert.deepEqual(JSON.parse(storeWith.getItem(SAVE_KEY)), {
     version: 2, best: 5, runs: 3, lastRun: 5,
-    ui: { lastScreen: 1 }, journal: { completed: [] }, studio: { releases: [] },
+    ui: { lastScreen: 1 }, journal: { completed: [] },
   });
   // the unreadable payload is kept, not discarded
   assert.equal(storeWith.getItem(RECOVERED_KEY), '{not json');
@@ -132,7 +132,7 @@ test('a verified write lands in both keys and leaves no pending file', () => {
   assert.equal(result.ok, true);
   assert.deepEqual(JSON.parse(storeWith.getItem(SAVE_KEY)), {
     version: 2, best: 4, runs: 4, lastRun: 4,
-    ui: { lastScreen: 1 }, journal: { completed: [] }, studio: { releases: [] },
+    ui: { lastScreen: 1 }, journal: { completed: [] },
   });
   assert.equal(storeWith.getItem(PENDING_KEY), null);
 });
@@ -171,7 +171,7 @@ test('a good backup survives the boot path overwriting the backup key', () => {
   assert.equal(result.ok, true);
   assert.deepEqual(JSON.parse(storeWith.getItem(SAVE_KEY)), {
     version: 2, best: 5, runs: 3, lastRun: 5,
-    ui: { lastScreen: 1 }, journal: { completed: [] }, studio: { releases: [] },
+    ui: { lastScreen: 1 }, journal: { completed: [] },
   });
 });
 
@@ -214,7 +214,6 @@ test('verified save writes preserve the existing mission journal and UI state', 
     version: 2, best: 5, runs: 3, lastRun: 5,
     ui: { lastScreen: 8 },
     journal: { completed: ['studio-808:mastered', 'airport-cargo:van-collected'] },
-    studio: { releases: [] },
   };
   const storeWith = store({ [SAVE_KEY]: JSON.stringify(existing) });
   const result = writeProgressVerified(storeWith, existing);

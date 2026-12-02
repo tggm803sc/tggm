@@ -1,4 +1,4 @@
-import { SAVE_KEY, parseProgress } from './src/progress.js';
+import { SAVE_KEY, parseProgress, studioRelease } from './src/progress.js';
 import {
   STUDIO_TRACKS,
   STEP_COUNT,
@@ -21,10 +21,10 @@ import {
   THE_ROOM,
   THE_ROOM_BEATS,
   completeRoomBeat,
-  roomRelease,
   theRoomScene,
 } from './src/the-room-story.js';
 import { createStudioAudio } from './src/studio-audio.js';
+import { studioInterior } from './src/studio-interior.js';
 
 const storage = (() => {
   try { return window.localStorage; } catch { return null; }
@@ -41,7 +41,7 @@ let take = null;
 let review = null;
 let playTimer = null;
 let playStep = 0;
-let releasedSummary = takeSummary(roomRelease(progress));
+let releasedSummary = takeSummary(studioRelease(progress));
 
 const audio = createStudioAudio();
 
@@ -77,6 +77,11 @@ const releasePanel = el('releasePanel');
 const releaseName = el('releaseName');
 const completePanel = el('completePanel');
 const releaseSummary = el('releaseSummary');
+const interiorEl = el('interior');
+const interiorCaption = el('interiorCaption');
+const surfacesEl = el('surfaces');
+const figMaya = el('figMaya');
+const figDante = el('figDante');
 
 let toastTimer = null;
 function showToast(message) {
@@ -214,6 +219,21 @@ function renderBeat() {
     .join('');
 }
 
+function renderInterior() {
+  const room = studioInterior({
+    unlocked: scene.unlocked && lastSaveStatus !== 'newer',
+    stage: scene.stage,
+    session,
+    hasTake: Boolean(take) || Boolean(studioRelease(progress)),
+  });
+  interiorEl.dataset.lighting = room.lighting;
+  interiorCaption.textContent = room.caption;
+  figMaya.hidden = !room.cast.find((item) => item.id === 'maya')?.present;
+  figDante.hidden = !room.cast.find((item) => item.id === 'dante')?.present;
+  surfacesEl.innerHTML = room.surfaces.map((surface) => `
+    <button class="surface" type="button" data-surface="${surface.id}"${surface.enabled ? '' : ' disabled'}>\n      <b>${surface.label}</b><small>${surface.hint}</small>\n    </button>`).join('');
+}
+
 function render() {
   objective.textContent = scene.objective;
   stageLabel.textContent = `THE ROOM · ${scene.progressLabel}`;
@@ -222,6 +242,7 @@ function render() {
   renderCast();
   renderGrid();
   renderChecklist();
+  renderInterior();
   const locked = !scene.unlocked;
   gate.classList.toggle('hidden', !locked);
   if (locked) {
@@ -257,11 +278,17 @@ function applyResult(result) {
   return false;
 }
 
+// Beats that capture something already announce themselves; the rest get a
+// plain confirmation instead of reading "Record the take recorded".
+const BEAT_DONE_COPY = { record: null, review: 'Review approved', release: 'Record released' };
+
 function complete(beatId, context = {}) {
   const result = completeRoomBeat(storage, beatId, { progress, ...context });
   if (result.changed) {
-    const title = THE_ROOM_BEATS.find((beat) => beat.id === beatId)?.title ?? 'Beat';
-    showToast(beatId === 'release' ? 'Record released' : `${title} recorded`);
+    const copy = beatId in BEAT_DONE_COPY
+      ? BEAT_DONE_COPY[beatId]
+      : `${THE_ROOM_BEATS.find((beat) => beat.id === beatId)?.title ?? 'Beat'} recorded`;
+    if (copy) showToast(copy);
   }
   return applyResult(result);
 }
@@ -441,6 +468,22 @@ el('btnApprove').addEventListener('click', () => {
   }
   openRelease();
 });
+surfacesEl.addEventListener('click', (event) => {
+  const surface = event.target.closest('[data-surface]');
+  if (!surface || surface.disabled) return;
+  if (surface.dataset.surface === 'console') {
+    document.querySelector('.console')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    showToast('Take console');
+    return;
+  }
+  if (surface.dataset.surface === 'door') {
+    window.location.href = './index.html';
+    return;
+  }
+  // The booth records through exactly the path the beat panel uses.
+  if (surface.dataset.surface === 'booth' && captureTake()) complete('record', { take });
+});
+
 el('btnTakeAgain').addEventListener('click', () => reviewPanel.classList.add('hidden'));
 el('btnRelease').addEventListener('click', doRelease);
 el('btnReleaseBack').addEventListener('click', () => releasePanel.classList.add('hidden'));
