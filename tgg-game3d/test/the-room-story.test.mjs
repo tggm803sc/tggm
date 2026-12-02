@@ -193,7 +193,7 @@ test('the full Maya and Dante beat chain records through the shared save writer'
   assert.equal(saved.runs, 0, 'story progress does not touch run records');
 
   // The released take is stored with the release beat, not after it.
-  assert.deepEqual(saved.studio.release, {
+  assert.deepEqual(saved.studio, {
     title: 'Room mix',
     tempo: take.tempo,
     leadTrack: 'keys',

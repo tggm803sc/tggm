@@ -41,7 +41,7 @@ function studioInteger(value, max) {
  * holds one: only the numbers the review already produced are stored, and the
  * step grid itself stays in the session and is never persisted.
  */
-function normalizeRelease(value) {
+export function normalizeRelease(value) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
   const title = studioText(value.title, 60);
   if (!title) return null;
@@ -59,9 +59,6 @@ function normalizeRelease(value) {
   };
 }
 
-export function normalizeStudio(value) {
-  return { release: normalizeRelease(value && typeof value === 'object' ? value.release : null) };
-}
 
 function normalizeUi(value) {
   const lastScreen = Number.isInteger(value?.lastScreen)
@@ -81,10 +78,10 @@ export function defaultProgress() {
   };
 }
 
-/** A save carries `studio` only once a take has been released. */
-function withStudio(progress, studio) {
-  if (!studio.release) return progress;
-  return { ...progress, studio };
+/** A save carries `studio` only once a take has been released; it is the record. */
+function withStudio(progress, release) {
+  if (!release) return progress;
+  return { ...progress, studio: release };
 }
 
 export function parseProgress(raw) {
@@ -113,7 +110,7 @@ export function parseProgress(raw) {
     journal: normalizeJournal(data.journal),
   };
 
-  const saved = withStudio(progress, normalizeStudio(data.studio));
+  const saved = withStudio(progress, normalizeRelease(data.studio));
   if (version > SAVE_VERSION) return { progress: saved, status: 'newer' };
   return { progress: saved, status: version === SAVE_VERSION ? 'ok' : 'migrated' };
 }
@@ -126,18 +123,18 @@ export function serializeProgress(progress) {
     lastRun: positiveNumber(progress?.lastRun),
     ui: normalizeUi(progress?.ui),
     journal: normalizeJournal(progress?.journal),
-  }, normalizeStudio(progress?.studio)));
+  }, normalizeRelease(progress?.studio)));
 }
 
 /** Record the released take. Studio 808 releases one record, so this replaces it. */
 export function setStudioRelease(progress, release) {
   const base = progress && typeof progress === 'object' ? progress : defaultProgress();
-  return withStudio(base, normalizeStudio({ release }));
+  return withStudio(base, normalizeRelease(release));
 }
 
 /** The released take stored on this save, or null. */
 export function studioRelease(progress) {
-  return normalizeStudio(progress?.studio).release;
+  return normalizeRelease(progress?.studio);
 }
 
 export function appendJournalCompletion(progress, missionId) {
@@ -194,7 +191,7 @@ export function exportCareer(progress, exportedAt = new Date().toISOString()) {
         lastRun: positiveNumber(progress?.lastRun),
         ui: normalizeUi(progress?.ui),
         journal: normalizeJournal(progress?.journal),
-        ...(studioRelease(progress) ? { studio: { release: studioRelease(progress) } } : {}),
+        ...(studioRelease(progress) ? { studio: studioRelease(progress) } : {}),
       },
     },
     null,
@@ -239,6 +236,8 @@ export function importCareer(text, options = {}) {
   ) return { status: 'empty' };
   if (!merge || !current) return { status: 'ok', progress: incoming };
 
+  const release = laterRelease(current, incoming);
+
   const best =
     current.best === null || current.best === undefined
       ? incoming.best
@@ -260,9 +259,7 @@ export function importCareer(text, options = {}) {
         ],
       }),
       // Keep whichever career has the later release; a tie keeps this device's.
-      ...(studioRelease(current) || studioRelease(incoming)
-        ? { studio: normalizeStudio({ release: laterRelease(current, incoming) }) }
-        : {}),
+      ...(release ? { studio: release } : {}),
     },
   };
 }

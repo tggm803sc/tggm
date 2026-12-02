@@ -13,7 +13,6 @@ import {
   setStudioRelease,
   exportCareer,
   importCareer,
-  normalizeStudio,
   studioRelease,
 } from '../src/progress.js';
 
@@ -214,13 +213,13 @@ test('the released take is stored once and survives a round-trip', () => {
     releasedAt: '2026-12-02T12:00:00.000Z',
   };
   const withTake = setStudioRelease({ ...defaultProgress(), journal: { completed: ['act-one:studio'] } }, release);
-  assert.deepEqual(withTake.studio.release, { ...release, title: 'Room mix', tempo: 93 });
+  assert.deepEqual(withTake.studio, { ...release, title: 'Room mix', tempo: 93 });
 
   const loaded = parseProgress(serializeProgress(withTake)).progress;
-  assert.deepEqual(studioRelease(loaded), withTake.studio.release);
+  assert.deepEqual(studioRelease(loaded), withTake.studio);
   assert.deepEqual(loaded.journal, withTake.journal, 'story progress is untouched');
-  assert.deepEqual(studioRelease(mergeRunProgress(withTake, 12)), withTake.studio.release);
-  assert.deepEqual(studioRelease(importCareer(exportCareer(withTake)).progress), withTake.studio.release);
+  assert.deepEqual(studioRelease(mergeRunProgress(withTake, 12)), withTake.studio);
+  assert.deepEqual(studioRelease(importCareer(exportCareer(withTake)).progress), withTake.studio);
 });
 
 test('a save without a release keeps the pre-studio byte layout', () => {
@@ -241,5 +240,5 @@ test('junk releases are dropped and a re-release replaces the record', () => {
   let progress = setStudioRelease(defaultProgress(), { title: 'Take 1', tempo: 92, score: 70 });
   progress = setStudioRelease(progress, { title: 'Take 2', tempo: 96, score: 90 });
   assert.equal(studioRelease(progress).title, 'Take 2');
-  assert.equal(Object.hasOwn(progress.studio, 'releases'), false);
+  assert.equal(Object.hasOwn(progress.studio, 'release'), false, 'the record is not nested');
 });

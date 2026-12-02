@@ -88,20 +88,25 @@ test('a reload shows the released take that is stored in the save', async () => 
   assert.doesNotMatch(game, /the take itself is not stored/);
 });
 
-test('the interior ships as real surfaces wired to the gated operations', async () => {
+
+test('the live room shows state and owns no duplicate controls', async () => {
   const html = await source('the-room.html');
-  for (const id of ['interior', 'interiorCaption', 'surfaces', 'figMaya', 'figDante']) {
+  for (const id of ['interior', 'interiorCaption', 'figMaya', 'figDante']) {
     assert.match(html, new RegExp(`id="${id}"`), `missing #${id}`);
   }
   assert.match(html, /STUDIO 808 · LIVE ROOM/);
+  // The room must not re-implement recording or leaving.
+  assert.doesNotMatch(html, /id="surfaces"/);
+  assert.match(html, /class="back" href="\.\/index\.html"/);
+  assert.match(html, /id="btnRecord"/);
 
   const game = await source('the-room-game.js');
   assert.match(game, /from '\.\/src\/studio-interior\.js'/);
   assert.match(game, /studioInterior\(/);
-  // The booth records through the same capture + gated beat as the console.
-  assert.match(game, /dataset\.surface === 'booth' && captureTake\(\)\) complete\('record', \{ take \}\)/);
+  assert.doesNotMatch(game, /data-surface/);
+  assert.doesNotMatch(game, /addEventListener\('click', \(event\) => \{\n  const surface/);
 
   const css = await source('the-room.css');
   assert.match(css, /\.interior\{grid-area:room/);
-  assert.match(css, /\.surface\{min-height:56px/);
+  assert.doesNotMatch(css, /\.surface\{/);
 });

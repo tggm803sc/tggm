@@ -79,7 +79,6 @@ const completePanel = el('completePanel');
 const releaseSummary = el('releaseSummary');
 const interiorEl = el('interior');
 const interiorCaption = el('interiorCaption');
-const surfacesEl = el('surfaces');
 const figMaya = el('figMaya');
 const figDante = el('figDante');
 
@@ -223,15 +222,12 @@ function renderInterior() {
   const room = studioInterior({
     unlocked: scene.unlocked && lastSaveStatus !== 'newer',
     stage: scene.stage,
-    session,
     hasTake: Boolean(take) || Boolean(studioRelease(progress)),
   });
   interiorEl.dataset.lighting = room.lighting;
   interiorCaption.textContent = room.caption;
   figMaya.hidden = !room.cast.find((item) => item.id === 'maya')?.present;
   figDante.hidden = !room.cast.find((item) => item.id === 'dante')?.present;
-  surfacesEl.innerHTML = room.surfaces.map((surface) => `
-    <button class="surface" type="button" data-surface="${surface.id}"${surface.enabled ? '' : ' disabled'}>\n      <b>${surface.label}</b><small>${surface.hint}</small>\n    </button>`).join('');
 }
 
 function render() {
@@ -468,22 +464,6 @@ el('btnApprove').addEventListener('click', () => {
   }
   openRelease();
 });
-surfacesEl.addEventListener('click', (event) => {
-  const surface = event.target.closest('[data-surface]');
-  if (!surface || surface.disabled) return;
-  if (surface.dataset.surface === 'console') {
-    document.querySelector('.console')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    showToast('Take console');
-    return;
-  }
-  if (surface.dataset.surface === 'door') {
-    window.location.href = './index.html';
-    return;
-  }
-  // The booth records through exactly the path the beat panel uses.
-  if (surface.dataset.surface === 'booth' && captureTake()) complete('record', { take });
-});
-
 el('btnTakeAgain').addEventListener('click', () => reviewPanel.classList.add('hidden'));
 el('btnRelease').addEventListener('click', doRelease);
 el('btnReleaseBack').addEventListener('click', () => releasePanel.classList.add('hidden'));

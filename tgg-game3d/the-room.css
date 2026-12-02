@@ -142,15 +142,6 @@ body{overflow-x:hidden}
 .figure span{transform:translateY(-2px)}
 .figure-dante{left:calc(12% + 48px)}
 .figure[hidden]{display:none}
-.surfaces{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
-.surface{min-height:56px;padding:10px 12px;border-radius:10px;border:1px solid #ffffff26;background:#0d141c;color:var(--ink);text-align:left;cursor:pointer;font-family:inherit}
-.surface b{display:block;font-size:10px;letter-spacing:.16em}
-.surface small{display:block;margin-top:4px;font-size:10px;line-height:1.4;color:#7d8896;letter-spacing:0}
-.surface:not([disabled]):hover{border-color:#c7ff0066}
-.surface:not([disabled]) small{color:#94a0ad}
-.surface[disabled]{cursor:not-allowed;opacity:.55}
-.surface:focus-visible{outline:2px solid var(--lime);outline-offset:3px}
 @media(max-width:560px){
-  .surfaces{grid-template-columns:1fr}
   .figure-dante{left:calc(12% + 44px)}
 }
