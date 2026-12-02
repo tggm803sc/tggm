@@ -196,7 +196,7 @@ export function importCareer(text, options = {}) {
       best,
       runs: Math.max(countNumber(current.runs), incoming.runs),
       lastRun: incoming.lastRun ?? current.lastRun ?? null,
-      ui: normalizeUi(incoming.ui),
+      ui: normalizeUi(current.ui ?? incoming.ui),
       journal: normalizeJournal({
         completed: [
           ...normalizeJournal(current.journal).completed,
