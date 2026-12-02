@@ -61,6 +61,7 @@ test('corrupt Maya journal order fails closed instead of skipping story beats', 
     ...unlockedProgress(),
     journal: {
       completed: [
+        ...Object.values(AIRPORT_CARGO_JOURNAL_EVENTS),
         MAYA_STORY_UNLOCK_ID,
         MAYA_STORY_JOURNAL_EVENTS['maya-met'],
         MAYA_STORY_JOURNAL_EVENTS['dante-met'],
@@ -78,14 +79,15 @@ test('Maya story progression does not force a career choice or drop unrelated jo
     ...unlockedProgress(),
     career: 'DJ',
     journal: {
-      completed: [MAYA_STORY_UNLOCK_ID, 'act-one:studio'],
+      completed: ['act-one:studio', ...Object.values(AIRPORT_CARGO_JOURNAL_EVENTS), MAYA_STORY_UNLOCK_ID],
     },
   };
   const result = advanceMayaStory(progress, 'maya-met');
   assert.equal(result.progress.career, 'DJ');
   assert.deepEqual(result.progress.journal.completed, [
-    MAYA_STORY_UNLOCK_ID,
     'act-one:studio',
+    ...Object.values(AIRPORT_CARGO_JOURNAL_EVENTS),
+    MAYA_STORY_UNLOCK_ID,
     MAYA_STORY_JOURNAL_EVENTS['maya-met'],
   ]);
 });
