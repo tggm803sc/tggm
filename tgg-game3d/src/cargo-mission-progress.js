@@ -1,13 +1,29 @@
 import {
-  advanceCargoMission,
-  createCargoMissionState,
-} from './cargo-mission.js';
+  SAVE_KEY,
+  BACKUP_KEY,
+  appendJournalCompletion,
+  parseProgress,
+  serializeProgress,
+} from './progress.js';
+import { advanceCargoMission, createCargoMissionState } from './cargo-mission.js';
 
-export const CARGO_MISSION_SAVE_KEY = 'tgg.world.aircargo.v1';
-export const CARGO_MISSION_BACKUP_KEY = 'tgg.world.aircargo.backup.v1';
-export const CARGO_MISSION_SAVE_VERSION = 1;
+export const AIRPORT_CARGO_JOURNAL_PREFIX = 'airport-cargo:';
+export const AIRPORT_CARGO_JOURNAL_EVENTS = Object.freeze({
+  'van-collected': `${AIRPORT_CARGO_JOURNAL_PREFIX}van-collected`,
+  'cargo-loaded': `${AIRPORT_CARGO_JOURNAL_PREFIX}cargo-loaded`,
+  'cargo-delivered': `${AIRPORT_CARGO_JOURNAL_PREFIX}cargo-delivered`,
+  'van-returned': `${AIRPORT_CARGO_JOURNAL_PREFIX}van-returned`,
+});
 
-function replayEvents(events) {
+const EVENT_BY_JOURNAL_ID = Object.freeze(
+  Object.fromEntries(Object.entries(AIRPORT_CARGO_JOURNAL_EVENTS).map(([event, id]) => [id, event])),
+);
+
+function replayJournal(progress) {
+  const entries = progress?.journal?.completed ?? [];
+  const events = entries
+    .filter((id) => Object.hasOwn(EVENT_BY_JOURNAL_ID, id))
+    .map((id) => EVENT_BY_JOURNAL_ID[id]);
   let state = createCargoMissionState();
   for (const event of events) {
     const result = advanceCargoMission(state, event);
@@ -18,84 +34,74 @@ function replayEvents(events) {
 }
 
 export function parseCargoMissionProgress(raw) {
-  if (raw === null || raw === undefined || raw === '') {
-    return { state: createCargoMissionState(), status: 'empty', writable: true };
+  const parsed = parseProgress(raw);
+  if (parsed.status === 'corrupt') {
+    return { state: createCargoMissionState(), progress: parsed.progress, status: 'corrupt', writable: true };
   }
-
-  let payload;
-  try {
-    payload = JSON.parse(raw);
-  } catch {
-    return { state: createCargoMissionState(), status: 'corrupt', writable: true };
+  const state = replayJournal(parsed.progress);
+  if (!state) {
+    return { state: createCargoMissionState(), progress: parsed.progress, status: 'corrupt', writable: true };
   }
-
-  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
-    return { state: createCargoMissionState(), status: 'corrupt', writable: true };
-  }
-  const version = Number(payload.schemaVersion ?? payload.version);
-  if (Number.isInteger(version) && version > CARGO_MISSION_SAVE_VERSION) {
-    return { state: createCargoMissionState(), status: 'newer', writable: false };
-  }
-  if (version !== CARGO_MISSION_SAVE_VERSION || !Array.isArray(payload.completedEvents)) {
-    return { state: createCargoMissionState(), status: 'corrupt', writable: true };
-  }
-
-  const state = replayEvents(payload.completedEvents);
-  if (
-    !state
-    || payload.stage !== state.stage
-    || Boolean(payload.mayaUnlocked) !== state.mayaUnlocked
-  ) {
-    return { state: createCargoMissionState(), status: 'corrupt', writable: true };
-  }
-  return { state, status: 'ok', writable: true };
+  return {
+    state,
+    progress: parsed.progress,
+    status: parsed.status,
+    writable: parsed.status !== 'newer',
+  };
 }
 
-export function serializeCargoMissionProgress(state) {
-  const rebuilt = replayEvents(state?.completedEvents ?? []);
+export function serializeCargoMissionProgress(progress, state) {
+  let next = progress;
+  const rebuilt = replayJournal({
+    journal: {
+      completed: Object.entries(AIRPORT_CARGO_JOURNAL_EVENTS)
+        .filter(([event]) => state?.completedEvents?.includes(event))
+        .map(([, id]) => id),
+    },
+  });
   if (
     !rebuilt
-    || state?.stage !== rebuilt.stage
-    || Boolean(state?.mayaUnlocked) !== rebuilt.mayaUnlocked
+    || rebuilt.stage !== state?.stage
+    || rebuilt.mayaUnlocked !== Boolean(state?.mayaUnlocked)
   ) {
     throw new TypeError('Refusing to serialize invalid cargo mission progress');
   }
-  return JSON.stringify({
-    schemaVersion: CARGO_MISSION_SAVE_VERSION,
-    stage: rebuilt.stage,
-    completedEvents: rebuilt.completedEvents,
-    mayaUnlocked: rebuilt.mayaUnlocked,
-  });
+  for (const event of state.completedEvents) {
+    const journalId = AIRPORT_CARGO_JOURNAL_EVENTS[event];
+    if (journalId) next = appendJournalCompletion(next, journalId);
+  }
+  return serializeProgress(next);
 }
 
 export function loadCargoMissionProgress(storage) {
   if (!storage || typeof storage.getItem !== 'function') {
-    return { state: createCargoMissionState(), status: 'unavailable', writable: false };
+    return { state: createCargoMissionState(), progress: null, status: 'unavailable', writable: false };
   }
   let raw;
   try {
-    raw = storage.getItem(CARGO_MISSION_SAVE_KEY);
+    raw = storage.getItem(SAVE_KEY);
   } catch {
-    return { state: createCargoMissionState(), status: 'unavailable', writable: false };
+    return { state: createCargoMissionState(), progress: null, status: 'unavailable', writable: false };
   }
-  const parsed = parseCargoMissionProgress(raw);
-  if (parsed.status === 'corrupt' && raw !== null) {
+  const loaded = parseCargoMissionProgress(raw);
+  if (loaded.status === 'corrupt' && raw !== null) {
     try {
-      storage.setItem(CARGO_MISSION_BACKUP_KEY, raw);
+      storage.setItem(BACKUP_KEY, raw);
     } catch {
-      // Preserve the playable fresh mission even when the backup cannot be written.
+      // Keep the mission playable if the existing save backup cannot be written.
     }
   }
-  return parsed;
+  return loaded;
 }
 
-export function saveCargoMissionProgress(storage, state, { writable = true } = {}) {
-  if (!writable) return 'read-only';
-  if (!storage || typeof storage.setItem !== 'function') return 'unavailable';
+export function saveCargoMissionProgress(storage, progress, state, { writable = true } = {}) {
+  if (!writable) return { status: 'newer', progress };
+  if (!storage || typeof storage.setItem !== 'function') return { status: 'unavailable', progress };
   try {
-    storage.setItem(CARGO_MISSION_SAVE_KEY, serializeCargoMissionProgress(state));
-    return 'saved';
+    const serialized = serializeCargoMissionProgress(progress, state);
+    storage.setItem(SAVE_KEY, serialized);
+    return { status: 'saved', progress: parseProgress(serialized).progress };
   } catch {
-    return 'unavailable';
+    return { status: 'unavailable', progress };
   }
 }
