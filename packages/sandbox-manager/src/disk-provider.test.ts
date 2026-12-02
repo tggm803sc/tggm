@@ -88,7 +88,7 @@ describe('DiskProvider', () => {
       .toContain(stored?.files.value);
   });
 
-  it('keeps secret files out of snapshots by default while retaining live state', async () => {
+  it('excludes secret files from persistent live state by default', async () => {
     const root = await tempRoot();
     const manager = new SandboxManager(new DiskProvider(root));
     const created = await manager.createEnvironment({
@@ -98,9 +98,14 @@ describe('DiskProvider', () => {
     });
     const snap = await manager.createSnapshot(created.id, 'baseline');
     const restarted = new DiskProvider(root);
-    expect((await restarted.readState(created.id))?.files['.env']).toBe('TOKEN=do-not-copy');
+    expect((await restarted.readState(created.id))?.files['.env']).toBeUndefined();
     expect((await restarted.getSnapshotState(snap.id))?.files['.env']).toBeUndefined();
-    expect((await restarted.getSnapshot(snap.id))?.excluded).toContain('.env');
+  });
+
+  it('supports explicit secret persistence opt-in', async () => {
+    const provider = new DiskProvider(await tempRoot(), { includeSecrets: true });
+    await provider.writeState(state('env-opt-in', { '.env': 'TOKEN=explicit-opt-in' }));
+    expect((await provider.readState('env-opt-in'))?.files['.env']).toBe('TOKEN=explicit-opt-in');
   });
 
   it('ignores abandoned temporary files left by an interrupted write', async () => {
