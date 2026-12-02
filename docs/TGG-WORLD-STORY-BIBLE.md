@@ -144,7 +144,7 @@ The Salt Flats airport cargo work in PR #86 implements the first opportunity rou
 
 It does **not** yet implement:
 - A rendered bus arrival / walk-off / old-face cinematic with final character assets and approved dialogue.
-- Maya's actual introduction or her studio / review / release storyline.
+- Maya's actual introduction or her studio / review / release storyline as playable scenes; only the ordered progression contract exists.
 - Dante's introduction and related missions.
 - All seven full career gameplay loops.
 - Acts IV–V, final conflicts, endings, or the complete post-story world.
