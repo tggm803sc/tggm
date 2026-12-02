@@ -34,7 +34,11 @@ function completedIds(progress) {
  */
 export function parseMayaStoryProgress(progress) {
   const ids = completedIds(progress);
-  if (!isMayaStoryUnlocked(progress)) {
+  const cargo = parseCargoMissionProgress(serializeProgress(progress));
+  if (cargo.status === 'corrupt') {
+    return { status: 'corrupt', stage: 'locked', completedEvents: [] };
+  }
+  if (!cargo.state.mayaUnlocked) {
     return {
       status: ids.length === 0 ? 'locked' : 'corrupt',
       stage: 'locked',
