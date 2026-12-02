@@ -70,7 +70,7 @@ test('newer progress is read-only and is never overwritten', () => {
   const loaded = loadCargoMissionProgress(storage);
   assert.equal(loaded.status, 'newer');
   assert.equal(loaded.writable, false);
-  assert.equal(saveCargoMissionProgress(storage, loaded.state), 'saved');
+  assert.equal(saveCargoMissionProgress(storage, loaded.state, { writable: loaded.writable }), 'read-only');
   assert.equal(storage.getItem(CARGO_MISSION_SAVE_KEY), raw);
 });
 
