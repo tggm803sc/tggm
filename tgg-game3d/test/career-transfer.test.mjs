@@ -137,3 +137,40 @@ test('a valid file is not applied when the browser refuses to write it', () => {
   assert.equal(result.tone, 'error');
   assert.match(result.message, /refused to save/);
 });
+
+test('career import merges airport mission journal entries through the verified writer', () => {
+  const local = {
+    version: 2, best: 8, runs: 2, lastRun: 8,
+    ui: { lastScreen: 4 },
+    journal: { completed: ['act-one:studio'] },
+  };
+  const store = memoryStore({ [SAVE_KEY]: JSON.stringify(local) });
+  const incoming = exportCareer({
+    version: 2, best: 9, runs: 1, lastRun: 9,
+    ui: { lastScreen: 2 },
+    journal: { completed: ['airport-cargo:van-collected', 'airport-cargo:van-returned'] },
+  });
+  const result = importStoredCareer(store, incoming);
+  assert.equal(result.changed, true);
+  const saved = JSON.parse(store.getItem(SAVE_KEY));
+  assert.deepEqual(saved.journal.completed, [
+    'act-one:studio',
+    'airport-cargo:van-collected',
+    'airport-cargo:van-returned',
+  ]);
+  assert.equal(saved.ui.lastScreen, 4);
+  assert.equal(store.getItem(PENDING_KEY), null);
+});
+
+test('a journal-only career is not incorrectly labelled empty on export', () => {
+  const store = memoryStore({
+    [SAVE_KEY]: JSON.stringify({
+      version: 2, best: null, runs: 0, lastRun: null,
+      ui: { lastScreen: 1 },
+      journal: { completed: ['airport-cargo:van-returned'] },
+    }),
+  });
+  const exported = exportStoredCareer(store);
+  assert.equal(exported.status, 'ok');
+  assert.equal(exported.empty, false);
+});
