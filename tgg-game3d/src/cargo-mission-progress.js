@@ -10,6 +10,7 @@ import { mergeProgress } from './cloud.js';
 import { writeProgressVerified } from './save-status.js';
 
 export const AIRPORT_CARGO_JOURNAL_PREFIX = 'airport-cargo:';
+export const MAYA_STORY_UNLOCK_ID = 'maya:story-unlocked';
 export const AIRPORT_CARGO_JOURNAL_EVENTS = Object.freeze({
   'van-collected': `${AIRPORT_CARGO_JOURNAL_PREFIX}van-collected`,
   'cargo-loaded': `${AIRPORT_CARGO_JOURNAL_PREFIX}cargo-loaded`,
@@ -32,6 +33,7 @@ function replayJournal(progress) {
     if (!result.changed) return null;
     state = result.state;
   }
+  if (entries.includes(MAYA_STORY_UNLOCK_ID) && state.stage !== 'complete') return null;
   return state;
 }
 
@@ -95,6 +97,7 @@ export function serializeCargoMissionProgress(progress, state) {
     const journalId = AIRPORT_CARGO_JOURNAL_EVENTS[event];
     if (journalId) next = appendJournalCompletion(next, journalId);
   }
+  if (state.mayaUnlocked) next = appendJournalCompletion(next, MAYA_STORY_UNLOCK_ID);
   return serializeProgress(next);
 }
 
