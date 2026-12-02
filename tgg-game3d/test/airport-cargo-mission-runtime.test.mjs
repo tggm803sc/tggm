@@ -97,7 +97,7 @@ test('cargo mission resumes from the existing save-v2 journal without touching A
 });
 
 test('runtime never resets or overwrites a cargo save from a newer schema', () => {
-  const raw = JSON.stringify({ schemaVersion: 2, stage: 'future' });
+  const raw = JSON.stringify({ version: 3, best: 20, runs: 2, lastRun: 20, journal: { completed: [] } });
   const values = new Map([[SAVE_KEY, raw]]);
   const storage = {
     getItem(key) { return values.has(key) ? values.get(key) : null; },
