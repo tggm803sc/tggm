@@ -253,3 +253,16 @@ test('only transport failures are retried, and backoff is capped', () => {
   assert.equal(isRetryable('ok'), false);
   assert.deepEqual([0, 1, 2, 3, 99, -5].map(retryDelay), [2000, 8000, 30000, 30000, 30000, 2000]);
 });
+
+test('cloud run-record merges preserve local journal and UI restore state', () => {
+  const local = {
+    version: 2, best: 9.5, runs: 1, lastRun: 9.5,
+    ui: { lastScreen: 6 },
+    journal: { completed: ['act-one:studio', 'airport-cargo:cargo-loaded'] },
+  };
+  const merged = mergeProgress(local, { version: 2, best: 7, runs: 4, lastRun: 8 });
+  assert.deepEqual(merged.ui, { lastScreen: 6 });
+  assert.deepEqual(merged.journal, { completed: ['act-one:studio', 'airport-cargo:cargo-loaded'] });
+  assert.equal(merged.best, 7);
+  assert.equal(merged.runs, 4);
+});
