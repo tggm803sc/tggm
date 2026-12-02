@@ -326,6 +326,24 @@ describe('SandboxManager', () => {
       expect(st!.files['a.ts']).toBe('a');
     });
 
+    it('rolls back the new environment when clone state persistence fails', async () => {
+      class FailingSecondWriteProvider extends InMemoryProvider {
+        private writes = 0;
+        override async writeState(state: SandboxState): Promise<void> {
+          this.writes += 1;
+          if (this.writes === 2) throw new Error('simulated disk full');
+          await super.writeState(state);
+        }
+      }
+      const provider = new FailingSecondWriteProvider();
+      const manager = new SandboxManager(provider);
+      const source = await manager.createEnvironment({ name: 'source', files: { 'a.ts': 'a' } });
+      await expect(manager.cloneEnvironment(source.id, 'clone')).rejects.toMatchObject({
+        code: 'PARTIAL_FAILURE',
+      });
+      expect((await provider.listEnvironments()).map((environment) => environment.id)).toEqual([source.id]);
+    });
+
     it('requires a name', async () => {
       const m = makeManager();
       const src = await m.createEnvironment({ name: 'src' });
