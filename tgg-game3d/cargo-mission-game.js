@@ -17,11 +17,15 @@ const sun = new THREE.DirectionalLight(0xd8e7ff, 2.1);
 sun.position.set(-90, 180, 80);
 scene.add(sun);
 
+const storage = (() => {
+  try { return window.localStorage; } catch { return null; }
+})();
 const runtime = createAirportCargoMissionRuntime({
   scene,
   canOccupy: canCargoVanOccupy,
   hq: { x: 39, z: 39 },
   hqRadius: 15,
+  storage,
 });
 const van = runtime.van;
 const input = { throttle: false, brake: false, left: false, right: false, handbrake: false };
@@ -69,23 +73,44 @@ function syncHud() {
   const view = runtime.snapshot();
   objective.textContent = view.objective;
   stage.textContent = view.state.stage.toUpperCase().replaceAll('-', ' ');
-  status.textContent = view.state.stage === 'complete' ? 'MAYA STORY UNLOCKED' : 'SALT FLATS · FREIGHT ROUTE';
+  const saveLabel = view.saveStatus === 'saved' || view.saveStatus === 'ok'
+    ? ' · SAVE OK'
+    : view.saveStatus === 'newer'
+      ? ' · READ ONLY'
+      : view.saveStatus === 'unavailable'
+        ? ' · SESSION ONLY'
+        : '';
+  status.textContent = (view.state.stage === 'complete' ? 'MAYA STORY UNLOCKED' : 'SALT FLATS · FREIGHT ROUTE') + saveLabel;
   const target = targetForStage(view.state.stage);
   waypoint.visible = Boolean(target);
   if (target) waypoint.position.set(target.x, 0, target.z);
 }
 function begin() {
+  if (runtime.snapshot().state.stage === 'complete') return;
   startOverlay.classList.add('hidden');
-  const result = runtime.collectVan();
+  const result = runtime.snapshot().state.stage === 'collect-van'
+    ? runtime.collectVan()
+    : { changed: false, saveStatus: runtime.snapshot().saveStatus };
   if (result.changed) showToast('Cargo van collected · follow the route to Salt Flats');
+  else if (result.saveStatus === 'unavailable') showToast('Session-only progress · device storage is unavailable');
+  else if (runtime.snapshot().saveStatus === 'corrupt') showToast('Unreadable cargo save backed up · fresh shift started');
+  else showToast('Cargo shift resumed · follow the waypoint');
   running = true;
   syncHud();
 }
 function reset() {
-  van.reset(39, 39, Math.PI);
+  const result = runtime.reset();
+  if (!result.changed) {
+    showToast(result.reason === 'read-only'
+      ? 'Newer cargo save is read-only · replay is disabled'
+      : 'Cargo mission could not be reset');
+    return;
+  }
+  running = false;
   Object.assign(input, { throttle: false, brake: false, left: false, right: false, handbrake: false });
-  runtime.dispose();
-  location.reload();
+  completeOverlay.classList.add('hidden');
+  startOverlay.classList.remove('hidden');
+  syncHud();
 }
 
 document.getElementById('begin').addEventListener('click', begin);
@@ -155,4 +180,12 @@ function frame() {
   renderer.render(scene, camera);
 }
 syncHud();
+if (runtime.snapshot().state.stage === 'complete') {
+  startOverlay.classList.add('hidden');
+  completeOverlay.classList.remove('hidden');
+} else if (runtime.snapshot().saveStatus === 'newer') {
+  showToast('Cargo progress belongs to a newer build · read-only mode');
+} else if (runtime.snapshot().saveStatus === 'corrupt') {
+  showToast('Unreadable cargo save backed up · fresh shift started');
+}
 requestAnimationFrame(frame);
