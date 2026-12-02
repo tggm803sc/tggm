@@ -1,0 +1,21 @@
+import { NextResponse } from 'next/server';
+import { requirePlayer } from '@/lib/world/auth';
+import { isFlowOperatorAllowed } from './auth-policy';
+
+/** Require a signed-in player AND explicit operator allowlisting for FLOW administration. */
+export async function requireFlowOperator(request: Request): Promise<NextResponse | null> {
+  const player = await requirePlayer(request);
+  if (!player) {
+    return NextResponse.json(
+      { error: 'unauthenticated' },
+      { status: 401, headers: { 'cache-control': 'no-store' } },
+    );
+  }
+  if (!isFlowOperatorAllowed(player.id)) {
+    return NextResponse.json(
+      { error: 'forbidden' },
+      { status: 403, headers: { 'cache-control': 'no-store' } },
+    );
+  }
+  return null;
+}
