@@ -1,3 +1,5 @@
+import { JOURNAL_LIMIT } from './progress.js';
+
 // Optional server-side career sync for TGG World.
 //
 // The device save in localStorage is always the source of truth for play: this
@@ -76,6 +78,13 @@ export function mergeProgress(local, remote) {
     best,
     runs: Math.max(Number(mine.runs) || 0, Number(theirs.runs) || 0),
     lastRun: mine.lastRun ?? theirs.lastRun ?? null,
+    ui: theirs.ui ?? mine.ui ?? { lastScreen: 1 },
+    journal: {
+      completed: [...new Set([
+        ...(Array.isArray(theirs.journal?.completed) ? theirs.journal.completed : []),
+        ...(Array.isArray(mine.journal?.completed) ? mine.journal.completed : []),
+      ].filter((id) => typeof id === 'string' && id.trim().length > 0 && id.length <= 128))].slice(-JOURNAL_LIMIT),
+    },
   };
 }
 

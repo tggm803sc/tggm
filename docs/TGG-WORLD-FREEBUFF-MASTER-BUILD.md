@@ -41,6 +41,24 @@ Work in large, coordinated end-to-end batches. Before editing, inspect the curre
 
 For every milestone, report: changed files, player-visible behavior, tests/build evidence, deployment evidence, remaining blockers and what is still only a design target. Never claim a feature is playable, rendered, deployed or tested on a phone unless the relevant verification actually happened.
 
-## Current foundation
+## Canonical narrative authority
 
-`tgg-game3d/src/cargo-mission.js` is the renderer-independent state-machine foundation for the airport freight sequence. Its tests prove the required order and Maya gate. It is not yet connected to the live scene, van model, cargo props, airport environment, mission HUD or profile save. Those integrations are the next implementation work; do not describe this foundation alone as a playable mission.
+`docs/TGG-WORLD-STORY-BIBLE.md` is the master source of truth for the five-act campaign, Local, Tariq, Maya, Dante, and the seven careers. The older three-act `TGG-WORLD-DESIGN-BIBLE.md` is a technical/history reference and must not override that narrative order.
+
+## Current implementation status
+
+The airport freight state machine remains in `tgg-game3d/src/cargo-mission.js`. Draft PR #86 adds the first separate browser campaign route around it:
+
+- `cargo-mission.html` is a separate Salt Flats mission route linked from the existing TGG World launch screen; the timed coupe demo remains intact.
+- `src/cargo-van.js` supplies the dedicated delivery vehicle using the existing vehicle controller.
+- `src/airport-cargo-environment.js` builds the air-cargo hall, freight staging, apron and static freighter scenery.
+- `src/cargo-mission-interactions.js` and `src/airport-cargo-mission-runtime.js` enforce the van-only pickup, freight handoff and HQ-return sequence.
+- `src/airport-cargo-navigation.js` constrains driving to city streets, the access spur and apron, with city / airport structure collision bounds.
+- `src/cargo-mission-progress.js` extends the existing save-v2 `journal.completed` list with ordered `airport-cargo:*` milestones and writes `maya:story-unlocked` only after the van-return event completes and exports `isMayaStoryUnlocked(progress)` for the existing story gate.
+- `src/maya-story-progress.js` defines the ordered Maya / The Room progression (Maya conversation → assignments → Dante → recording → review → release) and persists each accepted milestone through the shared verified save-v2 writer. It is a tested progression contract, not playable scenes or a studio UI.
+- `docs/TGG-WORLD-STORY-BIBLE.md` is the official five-act story authority for Local, Tariq, Maya, Dante and all seven careers. The legacy three-act design bible now defers to it. It uses the existing `tgg.world.act1.v1` key, backup path and verified writer; run records, UI restore state and unrelated journal entries are preserved. The main Act I writer and cloud merge union journal entries to prevent cross-tab loss. Newer-schema saves remain read-only, and the van resumes from the last completed checkpoint. No second cargo save key is created.
+- The route has mobile touch and keyboard controls, objective / distance HUD and a route waypoint. It now reuses the main TGG city renderer, wet-street material, traffic, pedestrians, signals and rain, with lower mobile pixel-ratio and rain-count profiles. The fresh mission path opens with the approved Local return-to-city beats (bus door, curb, changed familiar street, old face, Tariq's cargo offer) before the cargo briefing. The build script bundles it and the service worker includes it in the offline shell.
+
+**Verification at PR head `28c6e2c0ddf0`:** 189 game tests passed, zero failed; production build and bundle-presence checks passed (cargo mission bundle: 559,280 bytes, including the living-city simulation). TGG FLOW regression, platform live-smoke, platform contract, deployment contract, deploy-control-plane, TGG App, container runtime and Living City checks all passed. Pages publish and published-site smoke were intentionally skipped because the PR remains draft. The PR is still draft, so its Pages publish and published-site smoke checks are skipped. The route has not yet received browser visual review, mobile-device performance testing or physical-device certification. The return-to-city intro is a text-led beat sequence, not a rendered bus / character cutscene.
+
+**Still outstanding:** visual QA of the complete route, real-device navigation / collision validation, and playable Maya/Dante scenes and the actual Studio 808 recording / review / release runtime; only their ordered save-v2 progression contract is in place. The current completion event unlocks the gate only; it does not claim that Maya's story content is implemented. The freighter remains static scenery, not a flight simulation.

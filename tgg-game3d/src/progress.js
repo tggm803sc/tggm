@@ -1,12 +1,13 @@
-// Save data for TGG World Act I.
-//
-// This is DEVICE-LOCAL progress (localStorage in the player's browser), not a
-// server-side career. Every reader here is total: bad, partial or older data
-// degrades to a playable default instead of throwing during boot.
+// Engine-neutral, device-local TGG World save v2.
+// Act I run records, UI restore state and the append-only mission journal share
+// one versioned document. The airport campaign extends this save; it does not
+// create a parallel save key or reinterpret the existing Act I records.
 
 export const SAVE_KEY = 'tgg.world.act1.v1';
 export const BACKUP_KEY = 'tgg.world.act1.v1.corrupt';
 export const SAVE_VERSION = 2;
+export const JOURNAL_LIMIT = 1024;
+export const SCREEN_COUNT = 12;
 
 function positiveNumber(value) {
   return typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : null;
@@ -16,15 +17,34 @@ function countNumber(value) {
   return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? Math.floor(value) : 0;
 }
 
-export function defaultProgress() {
-  return { version: SAVE_VERSION, best: null, runs: 0, lastRun: null };
+function normalizeJournal(value) {
+  const source = value && typeof value === 'object' && Array.isArray(value.completed)
+    ? value.completed
+    : [];
+  const completed = [...new Set(source
+    .filter((id) => typeof id === 'string' && id.trim().length > 0 && id.length <= 128)
+    .map((id) => id.trim()))];
+  return { completed: completed.slice(-JOURNAL_LIMIT) };
 }
 
-/**
- * Read a stored payload.
- * status: empty | ok | migrated | corrupt | newer | unavailable
- * `newer` means the save came from a future build: read it, never overwrite it.
- */
+function normalizeUi(value) {
+  const lastScreen = Number.isInteger(value?.lastScreen)
+    ? Math.min(SCREEN_COUNT, Math.max(1, value.lastScreen))
+    : 1;
+  return { lastScreen };
+}
+
+export function defaultProgress() {
+  return {
+    version: SAVE_VERSION,
+    best: null,
+    runs: 0,
+    lastRun: null,
+    ui: { lastScreen: 1 },
+    journal: { completed: [] },
+  };
+}
+
 export function parseProgress(raw) {
   if (typeof raw !== 'string' || raw.trim() === '') {
     return { progress: defaultProgress(), status: 'empty' };
@@ -47,6 +67,8 @@ export function parseProgress(raw) {
     best: positiveNumber(data.best),
     runs: countNumber(data.runs),
     lastRun: positiveNumber(data.lastRun),
+    ui: normalizeUi(data.ui),
+    journal: normalizeJournal(data.journal),
   };
 
   if (version > SAVE_VERSION) return { progress, status: 'newer' };
@@ -59,10 +81,32 @@ export function serializeProgress(progress) {
     best: positiveNumber(progress?.best),
     runs: countNumber(progress?.runs),
     lastRun: positiveNumber(progress?.lastRun),
+    ui: normalizeUi(progress?.ui),
+    journal: normalizeJournal(progress?.journal),
   });
 }
 
-/** Fold a finished run into stored progress. Invalid times still count a run. */
+export function appendJournalCompletion(progress, missionId) {
+  if (typeof missionId !== 'string' || missionId.trim().length === 0 || missionId.length > 128) {
+    return {
+      ...(progress && typeof progress === 'object' ? progress : defaultProgress()),
+      journal: normalizeJournal(progress?.journal),
+    };
+  }
+  const base = progress && typeof progress === 'object' ? progress : defaultProgress();
+  const journal = normalizeJournal(base.journal);
+  if (journal.completed.includes(missionId.trim())) return { ...base, journal };
+  return {
+    ...base,
+    journal: normalizeJournal({ completed: [...journal.completed, missionId.trim()] }),
+  };
+}
+
+export function hasJournalCompletion(progress, missionId) {
+  return normalizeJournal(progress?.journal).completed.includes(missionId);
+}
+
+/** Fold a finished run into save v2 without dropping UI or journal state. */
 export function mergeRunProgress(progress, runTime) {
   const base = progress && typeof progress === 'object' ? progress : defaultProgress();
   const time = positiveNumber(runTime);
@@ -74,16 +118,11 @@ export function mergeRunProgress(progress, runTime) {
     best,
     runs,
     lastRun: time === null ? positiveNumber(base.lastRun) : time,
+    ui: normalizeUi(base.ui),
+    journal: normalizeJournal(base.journal),
   };
 }
 
-/**
- * A portable copy of the career.
- *
- * With no career server there is no cross-device sync, so the honest offline
- * substitute is a file the player owns: this envelope names the game and the
- * format so an import can refuse anything that is not a TGG World career.
- */
 export const CAREER_FILE_KIND = 'tgg-world-career';
 export const CAREER_FILE_FORMAT = 1;
 
@@ -98,6 +137,8 @@ export function exportCareer(progress, exportedAt = new Date().toISOString()) {
         best: positiveNumber(progress?.best),
         runs: countNumber(progress?.runs),
         lastRun: positiveNumber(progress?.lastRun),
+        ui: normalizeUi(progress?.ui),
+        journal: normalizeJournal(progress?.journal),
       },
     },
     null,
@@ -105,12 +146,6 @@ export function exportCareer(progress, exportedAt = new Date().toISOString()) {
   )}\n`;
 }
 
-/**
- * Reads an exported career back.
- * status: ok | empty | invalid | newer
- * With `merge` (the default) the import can only improve a career: the faster
- * best, the larger run count and the incoming last run win.
- */
 export function importCareer(text, options = {}) {
   const current = options.current && typeof options.current === 'object' ? options.current : null;
   const merge = options.merge !== false;
@@ -131,8 +166,6 @@ export function importCareer(text, options = {}) {
   if (!save || typeof save !== 'object' || Array.isArray(save)) {
     return { status: 'invalid', reason: 'missing_save' };
   }
-  // A hand-edited file must be rejected for what it says, not quietly turned
-  // into an empty career by the tolerant reader below.
   const notANumber = (value) => value !== undefined && value !== null && typeof value !== 'number';
   if (notANumber(save.best) || notANumber(save.runs) || notANumber(save.lastRun)) {
     return { status: 'invalid', reason: 'invalid_save' };
@@ -144,9 +177,10 @@ export function importCareer(text, options = {}) {
   if (parsed.status === 'empty') return { status: 'empty' };
 
   const incoming = parsed.progress;
-  if (incoming.best === null && incoming.runs === 0 && incoming.lastRun === null) {
-    return { status: 'empty' };
-  }
+  if (
+    incoming.best === null && incoming.runs === 0 && incoming.lastRun === null
+    && incoming.journal.completed.length === 0
+  ) return { status: 'empty' };
   if (!merge || !current) return { status: 'ok', progress: incoming };
 
   const best =
@@ -162,6 +196,13 @@ export function importCareer(text, options = {}) {
       best,
       runs: Math.max(countNumber(current.runs), incoming.runs),
       lastRun: incoming.lastRun ?? current.lastRun ?? null,
+      ui: normalizeUi(current.ui ?? incoming.ui),
+      journal: normalizeJournal({
+        completed: [
+          ...normalizeJournal(current.journal).completed,
+          ...incoming.journal.completed,
+        ],
+      }),
     },
   };
 }

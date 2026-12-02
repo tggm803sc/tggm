@@ -65,6 +65,18 @@ await build({
   legalComments: 'none',
 });
 
+// The Salt Flats cargo campaign is a separate route and bundle. Keeping it
+// independent prevents its mission state from changing the timed coupe demo.
+await build({
+  entryPoints: [resolve(here, 'cargo-mission-game.js')],
+  bundle: true,
+  minify: true,
+  format: 'esm',
+  target: 'es2020',
+  outfile: resolve(out, 'cargo-mission-game.js'),
+  legalComments: 'none',
+});
+
 // TGG_API_BASE points the static build at a hosted career API. Unset means no
 // meta tag at all, which the game reads as same-origin only.
 const apiBase = (process.env.TGG_API_BASE ?? '').trim();
@@ -104,6 +116,8 @@ await cp(resolve(here, 'icon-maskable.svg'), resolve(out, 'icon-maskable.svg'));
 await cp(resolve(here, 'graphics-studio.html'), resolve(out, 'graphics-studio.html'));
 await cp(resolve(here, 'graphics-studio.css'), resolve(out, 'graphics-studio.css'));
 await cp(resolve(here, 'graphics-studio.js'), resolve(out, 'graphics-studio.js'));
+await cp(resolve(here, 'cargo-mission.html'), resolve(out, 'cargo-mission.html'));
+await cp(resolve(here, 'cargo-mission.css'), resolve(out, 'cargo-mission.css'));
 
 // A new version per build: the worker changes, so the browser installs it and
 // the old cache is deleted instead of being served forever.

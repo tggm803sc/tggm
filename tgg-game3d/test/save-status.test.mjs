@@ -61,7 +61,10 @@ test('corrupt data with a valid backup offers recovery, and recovery restores it
   const result = recoverFromBackup(storeWith);
   assert.equal(result.ok, true);
   assert.match(result.message, /Backup restored/);
-  assert.deepEqual(JSON.parse(storeWith.getItem(SAVE_KEY)), { version: 2, best: 5, runs: 3, lastRun: 5 });
+  assert.deepEqual(JSON.parse(storeWith.getItem(SAVE_KEY)), {
+    version: 2, best: 5, runs: 3, lastRun: 5,
+    ui: { lastScreen: 1 }, journal: { completed: [] },
+  });
   // the unreadable payload is kept, not discarded
   assert.equal(storeWith.getItem(RECOVERED_KEY), '{not json');
   assert.equal(storeWith.getItem(BACKUP_KEY), good);
@@ -127,7 +130,10 @@ test('a verified write lands in both keys and leaves no pending file', () => {
   const storeWith = store({ [SAVE_KEY]: good });
   const result = writeProgressVerified(storeWith, { best: 4, runs: 4, lastRun: 4 });
   assert.equal(result.ok, true);
-  assert.deepEqual(JSON.parse(storeWith.getItem(SAVE_KEY)), { version: 2, best: 4, runs: 4, lastRun: 4 });
+  assert.deepEqual(JSON.parse(storeWith.getItem(SAVE_KEY)), {
+    version: 2, best: 4, runs: 4, lastRun: 4,
+    ui: { lastScreen: 1 }, journal: { completed: [] },
+  });
   assert.equal(storeWith.getItem(PENDING_KEY), null);
 });
 
@@ -163,7 +169,10 @@ test('a good backup survives the boot path overwriting the backup key', () => {
 
   const result = recoverFromBackup(storeWith);
   assert.equal(result.ok, true);
-  assert.deepEqual(JSON.parse(storeWith.getItem(SAVE_KEY)), { version: 2, best: 5, runs: 3, lastRun: 5 });
+  assert.deepEqual(JSON.parse(storeWith.getItem(SAVE_KEY)), {
+    version: 2, best: 5, runs: 3, lastRun: 5,
+    ui: { lastScreen: 1 }, journal: { completed: [] },
+  });
 });
 
 test('a corrupt backup never replaces a good snapshot', () => {
@@ -198,4 +207,16 @@ test('a write that the store silently drops is reported, not trusted', () => {
   const result = writeProgressVerified(lying, { best: 3, runs: 2, lastRun: 3 });
   assert.equal(result.ok, false);
   assert.match(result.message, /could not be verified/);
+});
+
+test('verified save writes preserve the existing mission journal and UI state', () => {
+  const existing = {
+    version: 2, best: 5, runs: 3, lastRun: 5,
+    ui: { lastScreen: 8 },
+    journal: { completed: ['studio-808:mastered', 'airport-cargo:van-collected'] },
+  };
+  const storeWith = store({ [SAVE_KEY]: JSON.stringify(existing) });
+  const result = writeProgressVerified(storeWith, existing);
+  assert.equal(result.ok, true);
+  assert.deepEqual(JSON.parse(storeWith.getItem(SAVE_KEY)), existing);
 });

@@ -88,11 +88,11 @@ test('a stored save maps back to local seconds', () => {
 test('merge keeps the better best, more runs and the local last run', () => {
   assert.deepEqual(
     mergeProgress({ best: 9.5, runs: 1, lastRun: 9.5 }, { best: 7, runs: 4, lastRun: 8 }),
-    { version: 2, best: 7, runs: 4, lastRun: 9.5 },
+    { version: 2, best: 7, runs: 4, lastRun: 9.5, ui: { lastScreen: 1 }, journal: { completed: [] } },
   );
   assert.deepEqual(
     mergeProgress({ best: null, runs: 0, lastRun: null }, { best: 7, runs: 4, lastRun: 8 }),
-    { version: 2, best: 7, runs: 4, lastRun: 8 },
+    { version: 2, best: 7, runs: 4, lastRun: 8, ui: { lastScreen: 1 }, journal: { completed: [] } },
   );
 });
 
@@ -252,4 +252,20 @@ test('only transport failures are retried, and backoff is capped', () => {
   assert.equal(isRetryable('signed-out'), false);
   assert.equal(isRetryable('ok'), false);
   assert.deepEqual([0, 1, 2, 3, 99, -5].map(retryDelay), [2000, 8000, 30000, 30000, 30000, 2000]);
+});
+
+test('cloud run-record merges preserve local journal and UI restore state', () => {
+  const local = {
+    version: 2, best: 9.5, runs: 1, lastRun: 9.5,
+    ui: { lastScreen: 6 },
+    journal: { completed: ['act-one:studio', 'airport-cargo:cargo-loaded'] },
+  };
+  const merged = mergeProgress(local, {
+    version: 2, best: 7, runs: 4, lastRun: 8,
+    ui: { lastScreen: 3 }, journal: { completed: ['act-one:vault'] },
+  });
+  assert.deepEqual(merged.ui, { lastScreen: 3 });
+  assert.deepEqual(merged.journal, { completed: ['act-one:vault', 'act-one:studio', 'airport-cargo:cargo-loaded'] });
+  assert.equal(merged.best, 7);
+  assert.equal(merged.runs, 4);
 });

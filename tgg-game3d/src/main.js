@@ -234,11 +234,37 @@ function loadProgress() {
   if (progressStatus === 'newer') progressWritable = false;
 }
 
+function mergeLatestSaveBeforeWrite() {
+  try {
+    const latestRaw = window.localStorage.getItem(SAVE_KEY);
+    const latest = parseProgress(latestRaw);
+    if (latest.status === 'newer') {
+      progressWritable = false;
+      progressStatus = 'newer';
+      return false;
+    }
+    if (latest.status === 'corrupt' && latestRaw !== null) {
+      try { window.localStorage.setItem(BACKUP_KEY, latestRaw); } catch { /* best-effort recovery */ }
+    }
+    // Merge append-only journal entries before a run-record write so a second
+    // tab cannot erase cargo milestones completed while this tab was open.
+    Object.assign(progress, mergeProgress(progress, latest.progress));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 function writeProgress() {
   if (!progressWritable) {
     return progressStatus === 'newer'
       ? 'not overwritten · save is from a newer build'
       : 'not saved · storage unavailable';
+  }
+  if (!mergeLatestSaveBeforeWrite()) {
+    return progressStatus === 'newer'
+      ? 'not overwritten · save is from a newer build'
+      : 'not saved · storage blocked or unreadable';
   }
   try {
     window.localStorage.setItem(SAVE_KEY, serializeProgress(progress));

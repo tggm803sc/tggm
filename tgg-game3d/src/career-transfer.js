@@ -11,8 +11,8 @@ import {
   exportCareer,
   importCareer,
   parseProgress,
-  serializeProgress,
 } from './progress.js';
+import { writeProgressVerified } from './save-status.js';
 
 /** A short, sortable, human file name. No spaces, no slashes, no colons. */
 export function careerFileName(progress, now = new Date()) {
@@ -96,8 +96,7 @@ export function writeStoredCareer(storage, progress, options = {}) {
         store.setItem(BACKUP_KEY, previous);
       }
     }
-    store.setItem(SAVE_KEY, serializeProgress(progress));
-    return true;
+    return writeProgressVerified(store, progress).ok;
   } catch {
     return false;
   }
@@ -111,7 +110,8 @@ export function exportStoredCareer(storage, now = new Date()) {
     status: 'ok',
     text: exportCareer(progress, now.toISOString()),
     filename: careerFileName(progress, now),
-    empty: progress.best === null && progress.runs === 0 && progress.lastRun === null,
+    empty: progress.best === null && progress.runs === 0 && progress.lastRun === null
+      && progress.journal.completed.length === 0,
   };
 }
 
@@ -150,7 +150,11 @@ export function importStoredCareer(storage, text, options = {}) {
   const before = current.progress;
   const after = result.progress;
   const changed =
-    before.best !== after.best || before.runs !== after.runs || before.lastRun !== after.lastRun;
+    before.best !== after.best
+    || before.runs !== after.runs
+    || before.lastRun !== after.lastRun
+    || before.ui.lastScreen !== after.ui.lastScreen
+    || JSON.stringify(before.journal.completed) !== JSON.stringify(after.journal.completed);
 
   if (!changed) {
     return {

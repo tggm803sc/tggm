@@ -9,6 +9,7 @@ import {
   writeStoredCareer,
 } from '../src/career-transfer.js';
 import { BACKUP_KEY, SAVE_KEY, exportCareer } from '../src/progress.js';
+import { PENDING_KEY } from '../src/save-status.js';
 
 function memoryStore(initial = {}) {
   const data = new Map(Object.entries(initial));
@@ -67,7 +68,7 @@ test('importing a better career merges it and keeps the previous one as backup',
   const result = importStoredCareer(store, incoming);
   assert.equal(result.status, 'ok');
   assert.equal(result.changed, true);
-  assert.deepEqual(JSON.parse(store.getItem(SAVE_KEY)), { version: 2, best: 5, runs: 6, lastRun: 6 });
+  assert.deepEqual(JSON.parse(store.getItem(SAVE_KEY)), { version: 2, best: 5, runs: 6, lastRun: 6, ui: { lastScreen: 1 }, journal: { completed: [] } });
   assert.equal(store.getItem(BACKUP_KEY), local);
   assert.match(result.message, /previous career kept as backup/);
 });
@@ -85,7 +86,7 @@ test('a career that only adds a newer last run still merges', () => {
   const store = memoryStore({ [SAVE_KEY]: JSON.stringify({ version: 2, best: 4, runs: 9, lastRun: 4 }) });
   const result = importStoredCareer(store, exportCareer({ best: 12, runs: 1, lastRun: 6 }));
   assert.equal(result.changed, true);
-  assert.deepEqual(JSON.parse(store.getItem(SAVE_KEY)), { version: 2, best: 4, runs: 9, lastRun: 6 });
+  assert.deepEqual(JSON.parse(store.getItem(SAVE_KEY)), { version: 2, best: 4, runs: 9, lastRun: 6, ui: { lastScreen: 1 }, journal: { completed: [] } });
 });
 
 test('a malformed file never touches the stored career', () => {
@@ -136,4 +137,41 @@ test('a valid file is not applied when the browser refuses to write it', () => {
   assert.equal(result.changed, false);
   assert.equal(result.tone, 'error');
   assert.match(result.message, /refused to save/);
+});
+
+test('career import merges airport mission journal entries through the verified writer', () => {
+  const local = {
+    version: 2, best: 8, runs: 2, lastRun: 8,
+    ui: { lastScreen: 4 },
+    journal: { completed: ['act-one:studio'] },
+  };
+  const store = memoryStore({ [SAVE_KEY]: JSON.stringify(local) });
+  const incoming = exportCareer({
+    version: 2, best: 9, runs: 1, lastRun: 9,
+    ui: { lastScreen: 2 },
+    journal: { completed: ['airport-cargo:van-collected', 'airport-cargo:van-returned'] },
+  });
+  const result = importStoredCareer(store, incoming);
+  assert.equal(result.changed, true);
+  const saved = JSON.parse(store.getItem(SAVE_KEY));
+  assert.deepEqual(saved.journal.completed, [
+    'act-one:studio',
+    'airport-cargo:van-collected',
+    'airport-cargo:van-returned',
+  ]);
+  assert.equal(saved.ui.lastScreen, 4);
+  assert.equal(store.getItem(PENDING_KEY), null);
+});
+
+test('a journal-only career is not incorrectly labelled empty on export', () => {
+  const store = memoryStore({
+    [SAVE_KEY]: JSON.stringify({
+      version: 2, best: null, runs: 0, lastRun: null,
+      ui: { lastScreen: 1 },
+      journal: { completed: ['airport-cargo:van-returned'] },
+    }),
+  });
+  const exported = exportStoredCareer(store);
+  assert.equal(exported.status, 'ok');
+  assert.equal(exported.empty, false);
 });

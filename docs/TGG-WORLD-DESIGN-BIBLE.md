@@ -1,6 +1,6 @@
 # TGG WORLD — Design Bible V1 (Continuation)
 
-**Status:** Design continuation. This document extends the existing screen and campaign canon; it is not a claim that any of it is implemented, playable, rendered or live.
+**Status:** Legacy design continuation. Use [TGG-WORLD-STORY-BIBLE.md](TGG-WORLD-STORY-BIBLE.md) as the authoritative narrative source. The three-act outline and “The Getta” protagonist placeholder in this document are superseded where they conflict with the five-act Local canon. This document remains a technical/world-design reference; it is not a claim that any design is implemented, playable, rendered or live.
 **Predecessors:** [12-Screen UI Engineering Handoff](TGG-WORLD-12-SCREEN-UI-HANDOFF.md) (screen contract, story-state canon, telemetry honesty rules), [TGG Migration](../TGG-MIGRATION.md) (branch and release identity), [Save Policy](TGG-SAVE-POLICY.md).
 **Data companion:** [`game/world/world-design-v1.json`](../game/world/world-design-v1.json) — districts, crews, characters, missions, ranks, economy targets, vehicles, music and cypher rules in machine-readable form.
 **Campaign script:** [`docs/TGG-WORLD-SCRIPT-ACTS-I-III.md`](TGG-WORLD-SCRIPT-ACTS-I-III.md) — dialogue and radio copy keyed to every mission id (writing draft, unrecorded).
@@ -12,6 +12,8 @@ All economy figures, population counts, latency, royalty and player-count values
 ---
 
 ## 1. Where this design picks up
+
+> **Narrative authority:** The official five-act story order, Local protagonist identity, Tariq's airport-cargo offer, and Maya/Dante prerequisites are defined in [TGG-WORLD-STORY-BIBLE.md](TGG-WORLD-STORY-BIBLE.md). Treat conflicting story text below as legacy draft material until reconciled.
 
 The 12-screen handoff defines *how the player sees the world*: a `TGG Tactical Telemetry` overlay on a Three.js/Unreal viewport, with a phone, mission center, garage, sequencer, vault, cypher, multiplayer, pause and recovery surfaces. It deliberately stops at the interface contract and pins one canonical story state:
 
