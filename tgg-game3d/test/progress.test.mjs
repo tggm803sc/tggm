@@ -10,6 +10,8 @@ import {
   appendJournalCompletion,
   hasJournalCompletion,
   JOURNAL_LIMIT,
+  exportCareer,
+  importCareer,
 } from '../src/progress.js';
 
 test('empty or missing payload is reported as empty, not an error', () => {
@@ -150,4 +152,30 @@ test('journal and UI state are bounded and normalized on load', () => {
   assert.equal(parsed.progress.journal.completed.length, JOURNAL_LIMIT);
   assert.equal(parsed.progress.journal.completed.includes('alpha'), false);
   assert.equal(parsed.progress.journal.completed.at(-1), `mission-${JOURNAL_LIMIT + 3}`);
+});
+
+test('career export and import preserve mission journal and last screen', () => {
+  const current = {
+    ...defaultProgress(),
+    best: 18,
+    runs: 2,
+    lastRun: 19,
+    ui: { lastScreen: 7 },
+    journal: { completed: ['act-one:studio', 'airport-cargo:van-returned'] },
+  };
+  const exported = exportCareer(current, '2026-12-02T00:00:00.000Z');
+  const imported = importCareer(exported, { current: defaultProgress() });
+  assert.equal(imported.status, 'ok');
+  assert.equal(imported.progress.best, 18);
+  assert.equal(imported.progress.ui.lastScreen, 7);
+  assert.deepEqual(imported.progress.journal.completed, current.journal.completed);
+});
+
+test('v1 saves migrate into save-v2 without losing existing run records', () => {
+  const parsed = parseProgress(JSON.stringify({ version: 1, best: 22, runs: 5, lastRun: 24 }));
+  assert.equal(parsed.status, 'migrated');
+  assert.equal(parsed.progress.version, SAVE_VERSION);
+  assert.equal(parsed.progress.best, 22);
+  assert.equal(parsed.progress.runs, 5);
+  assert.deepEqual(parsed.progress.journal.completed, []);
 });
