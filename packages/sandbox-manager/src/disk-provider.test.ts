@@ -134,6 +134,20 @@ describe('DiskProvider', () => {
     expect(await provider.listEnvironments()).toEqual([]);
   });
 
+  it('does not expose previously opted-in secrets through a default provider', async () => {
+    const root = await tempRoot();
+    const optedIn = new DiskProvider(root, { includeSecrets: true });
+    const secretState = state('env-opted-in', { '.env': 'TOKEN=private', 'src/app.ts': 'safe' });
+    await optedIn.writeState(secretState);
+    await optedIn.saveSnapshot(snapshot('snap-secret', 'env-opted-in'), secretState);
+
+    const defaultProvider = new DiskProvider(root);
+    expect((await defaultProvider.readState('env-opted-in'))?.files['.env']).toBeUndefined();
+    await expect(defaultProvider.getSnapshotState('snap-secret')).rejects.toMatchObject({ code: 'PROVIDER_ERROR' });
+    await expect(defaultProvider.saveSnapshot(snapshot('snap-rejected', 'env-opted-in'), secretState))
+      .rejects.toMatchObject({ code: 'INVALID_ARGUMENT' });
+  });
+
   it('supports explicit secret persistence opt-in', async () => {
     const provider = new DiskProvider(await tempRoot(), { includeSecrets: true });
     await provider.writeState(state('env-opt-in', { '.env': 'TOKEN=explicit-opt-in' }));
