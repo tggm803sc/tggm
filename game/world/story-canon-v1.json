@@ -1,0 +1,127 @@
+{
+  "schema": "tgg.world.story-canon.v1",
+  "authority": "docs/TGG-WORLD-STORY-BIBLE.md",
+  "protagonist": "Local",
+  "openingTagline": "Home wasn't waiting on them. They're the one who's been missing.",
+  "careerPaths": [
+    "Music Artist",
+    "Music Producer",
+    "DJ",
+    "Actor / Filmmaker",
+    "Content Creator",
+    "Entertainment Entrepreneur",
+    "Event Promoter / Event Manager"
+  ],
+  "characters": [
+    { "id": "local", "name": "Local", "role": "protagonist", "canon": "confirmed" },
+    { "id": "tariq", "name": "Tariq", "role": "first-opportunity-contact", "canon": "confirmed" },
+    { "id": "maya", "name": "Maya", "role": "key-story-character", "canon": "confirmed" },
+    { "id": "dante", "name": "Dante", "role": "key-story-character", "canon": "confirmed" }
+  ],
+  "acts": [
+    {
+      "id": "act-i",
+      "title": "New Beginning",
+      "status": "canonical",
+      "missions": [
+        {
+          "id": "return-to-city",
+          "title": "Return to the City",
+          "status": "text-beat-sequence-implemented",
+          "beats": [
+            "bus-arrives",
+            "local-steps-onto-curb",
+            "familiar-street-has-changed",
+            "old-face-passes",
+            "tariq-approaches"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "act-ii",
+      "title": "First Opportunity",
+      "status": "canonical",
+      "missions": [
+        {
+          "id": "deadline-at-gate-9",
+          "title": "Deadline at Gate 9",
+          "status": "playable-browser-preview",
+          "contact": "tariq",
+          "requiredOrder": [
+            "van-collected",
+            "cargo-loaded",
+            "cargo-delivered",
+            "van-returned"
+          ],
+          "journalEvents": [
+            "airport-cargo:van-collected",
+            "airport-cargo:cargo-loaded",
+            "airport-cargo:cargo-delivered",
+            "airport-cargo:van-returned"
+          ],
+          "unlocks": ["maya-story"]
+        }
+      ]
+    },
+    {
+      "id": "act-iii",
+      "title": "Building a Name",
+      "status": "progression-contract-only",
+      "missions": [
+        {
+          "id": "the-room",
+          "title": "The Room",
+          "status": "progression-contract-only",
+          "characterOrder": ["maya", "dante"],
+          "requiredOrder": [
+            "maya-met",
+            "maya-assignments-complete",
+            "dante-met",
+            "recording-complete",
+            "review-approved",
+            "release-complete"
+          ],
+          "journalEvents": [
+            "maya:met",
+            "maya:assignments-complete",
+            "maya:dante-met",
+            "maya:recording-complete",
+            "maya:review-approved",
+            "maya:release-complete"
+          ],
+          "careerLock": false,
+          "detailsStatus": "character-roles-dialogue-and-scene-details-not-yet-approved"
+        }
+      ]
+    },
+    {
+      "id": "act-iv",
+      "title": "Rise",
+      "status": "planned",
+      "themes": ["recognition", "businesses", "properties", "events", "crews", "choices", "supporting-vehicle-culture"]
+    },
+    {
+      "id": "act-v",
+      "title": "Legacy",
+      "status": "planned",
+      "themes": ["milestones", "final-conflicts", "multiple-endings", "post-story-open-world"]
+    }
+  ],
+  "gates": [
+    {
+      "id": "maya-story",
+      "requires": ["airport-cargo:van-collected", "airport-cargo:cargo-loaded", "airport-cargo:cargo-delivered", "airport-cargo:van-returned"],
+      "marker": "maya:story-unlocked",
+      "validation": "full-ordered-airport-journal-chain"
+    }
+  ],
+  "rules": {
+    "racingIsSupportingActivity": true,
+    "careerChoiceIsPermanentLock": false,
+    "mayaStoryBeforeAirportReturn": false,
+    "unapprovedCharacterDetailsMayBeInvented": false,
+    "worldLabIsSeparateFromGame": true,
+    "graphicsStudioIsSeparateFromGame": true
+  }
+}
