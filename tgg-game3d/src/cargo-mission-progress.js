@@ -89,7 +89,8 @@ export function loadCargoMissionProgress(storage) {
   return parsed;
 }
 
-export function saveCargoMissionProgress(storage, state) {
+export function saveCargoMissionProgress(storage, state, { writable = true } = {}) {
+  if (!writable) return 'read-only';
   if (!storage || typeof storage.setItem !== 'function') return 'unavailable';
   try {
     storage.setItem(CARGO_MISSION_SAVE_KEY, serializeCargoMissionProgress(state));
