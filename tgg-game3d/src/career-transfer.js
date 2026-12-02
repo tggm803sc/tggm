@@ -11,7 +11,6 @@ import {
   exportCareer,
   importCareer,
   parseProgress,
-  serializeProgress,
 } from './progress.js';
 import { writeProgressVerified } from './save-status.js';
 
