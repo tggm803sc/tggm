@@ -58,7 +58,12 @@ export function createAirportCargoMissionRuntime({
   scene.add(environment.group, van.group);
 
   function persist() {
-    saveStatus = saveCargoMissionProgress(storage, state, { writable });
+    if (!writable && saveStatus !== 'unavailable') {
+      saveStatus = 'read-only';
+      return saveStatus;
+    }
+    // Storage failure is session-only, not a newer-schema lockout.
+    saveStatus = saveCargoMissionProgress(storage, state, { writable: true });
     return saveStatus;
   }
 
