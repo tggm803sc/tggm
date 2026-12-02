@@ -1,0 +1,146 @@
+import * as THREE from 'three';
+import { HALF, BLOCKS } from './city.js';
+import { createAirportCargoMissionRuntime } from './airport-cargo-mission-runtime.js';
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x080d14);
+scene.fog = new THREE.FogExp2(0x080d14, 0.0015);
+const camera = new THREE.PerspectiveCamera(62, innerWidth / innerHeight, 0.2, 1100);
+const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 1.35));
+renderer.setSize(innerWidth, innerHeight);
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.2;
+document.getElementById('scene').appendChild(renderer.domElement);
+scene.add(new THREE.HemisphereLight(0x819ab4, 0x18212b, 1.5));
+const sun = new THREE.DirectionalLight(0xd8e7ff, 2.1);
+sun.position.set(-90, 180, 80);
+scene.add(sun);
+
+function canOccupy(x, z) {
+  const inCity = Math.abs(x) <= HALF - 10 && Math.abs(z) <= HALF - 10;
+  const inAirportCorridor = x >= 260 && x <= 358 && z >= -132 && z <= -108;
+  const inAirportApron = x >= 358 && x <= 590 && z >= -224 && z <= -16;
+  if (!inCity && !inAirportCorridor && !inAirportApron) return false;
+  if (inCity) {
+    for (const block of BLOCKS) {
+      if (Math.abs(x - block.x) < block.half + 1.4 && Math.abs(z - block.z) < block.half + 1.4) return false;
+    }
+  }
+  // Keep the van outside the warehouse and freighter footprint.
+  const solids = [
+    { minX: 382, maxX: 490, minZ: -199, maxZ: -137 },
+    { minX: 492, maxX: 590, minZ: -88, maxZ: -72 },
+    { minX: 530, maxX: 562, minZ: -114, maxZ: -46 },
+  ];
+  return !solids.some((b) => x >= b.minX && x <= b.maxX && z >= b.minZ && z <= b.maxZ);
+}
+
+const runtime = createAirportCargoMissionRuntime({
+  scene,
+  canOccupy,
+  hq: { x: 39, z: 39 },
+  hqRadius: 15,
+});
+const van = runtime.van;
+const input = { throttle: false, brake: false, left: false, right: false, handbrake: false };
+const objective = document.getElementById('objective');
+const stage = document.getElementById('stage');
+const status = document.getElementById('status');
+const speed = document.getElementById('speed');
+const toast = document.getElementById('toast');
+const startOverlay = document.getElementById('start');
+const completeOverlay = document.getElementById('complete');
+let running = false;
+let toastTime = 0;
+
+function showToast(message) {
+  toast.textContent = message;
+  toast.classList.add('show');
+  toastTime = 2.8;
+}
+function syncHud() {
+  const view = runtime.snapshot();
+  objective.textContent = view.objective;
+  stage.textContent = view.state.stage.toUpperCase().replaceAll('-', ' ');
+  status.textContent = view.state.stage === 'complete' ? 'MAYA STORY UNLOCKED' : 'SALT FLATS · FREIGHT ROUTE';
+}
+function begin() {
+  startOverlay.classList.add('hidden');
+  const result = runtime.collectVan();
+  if (result.changed) showToast('Cargo van collected · follow the route to Salt Flats');
+  running = true;
+  syncHud();
+}
+function reset() {
+  van.reset(39, 39, Math.PI);
+  Object.assign(input, { throttle: false, brake: false, left: false, right: false, handbrake: false });
+  runtime.dispose();
+  location.reload();
+}
+
+document.getElementById('begin').addEventListener('click', begin);
+document.getElementById('again').addEventListener('click', reset);
+for (const button of document.querySelectorAll('[data-control]')) {
+  const key = button.dataset.control;
+  const on = (event) => { event.preventDefault(); input[key] = true; button.setPointerCapture?.(event.pointerId); };
+  const off = (event) => { event.preventDefault(); input[key] = false; };
+  button.addEventListener('pointerdown', on);
+  button.addEventListener('pointerup', off);
+  button.addEventListener('pointercancel', off);
+  button.addEventListener('pointerleave', off);
+}
+addEventListener('keydown', (event) => {
+  const key = event.key.toLowerCase();
+  if (key === 'w' || key === 'arrowup') input.throttle = true;
+  if (key === 's' || key === 'arrowdown') input.brake = true;
+  if (key === 'a' || key === 'arrowleft') input.left = true;
+  if (key === 'd' || key === 'arrowright') input.right = true;
+});
+addEventListener('keyup', (event) => {
+  const key = event.key.toLowerCase();
+  if (key === 'w' || key === 'arrowup') input.throttle = false;
+  if (key === 's' || key === 'arrowdown') input.brake = false;
+  if (key === 'a' || key === 'arrowleft') input.left = false;
+  if (key === 'd' || key === 'arrowright') input.right = false;
+});
+addEventListener('blur', () => Object.assign(input, { throttle: false, brake: false, left: false, right: false }));
+addEventListener('resize', () => {
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+  renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 1.35));
+});
+
+const clock = new THREE.Clock();
+const look = new THREE.Vector3();
+const desired = new THREE.Vector3();
+function frame() {
+  requestAnimationFrame(frame);
+  const dt = Math.min(clock.getDelta(), 0.05);
+  if (running) {
+    van.update(dt, input);
+    const result = runtime.updateInteraction();
+    if (result.changed) {
+      showToast(result.objective);
+      syncHud();
+      if (result.state.stage === 'complete') {
+        running = false;
+        completeOverlay.classList.remove('hidden');
+      }
+    }
+    speed.textContent = `${Math.round(Math.abs(van.speed) * 3.6)} KM/H`;
+  }
+  const forward = van.forward;
+  desired.set(van.pos.x - forward.x * 12, 6.5, van.pos.z - forward.z * 12);
+  camera.position.lerp(desired, 1 - Math.exp(-5 * dt));
+  look.set(van.pos.x + forward.x * 8, 1.3, van.pos.z + forward.z * 8);
+  camera.lookAt(look);
+  if (toastTime > 0) {
+    toastTime -= dt;
+    if (toastTime <= 0) toast.classList.remove('show');
+  }
+  renderer.render(scene, camera);
+}
+syncHud();
+requestAnimationFrame(frame);
