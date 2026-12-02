@@ -117,3 +117,13 @@ test('runtime never resets or overwrites a cargo save from a newer schema', () =
   assert.equal(values.get(CARGO_MISSION_SAVE_KEY), raw);
   runtime.dispose();
 });
+
+test('session-only cargo progress can still be replayed when storage is unavailable', () => {
+  const runtime = createAirportCargoMissionRuntime({ scene: makeScene() });
+  assert.equal(runtime.snapshot().saveStatus, 'unavailable');
+  runtime.collectVan();
+  const reset = runtime.reset();
+  assert.equal(reset.changed, true);
+  assert.equal(runtime.snapshot().state.stage, 'collect-van');
+  runtime.dispose();
+});
