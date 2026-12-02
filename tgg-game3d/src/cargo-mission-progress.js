@@ -7,6 +7,7 @@ import {
 } from './progress.js';
 import { advanceCargoMission, createCargoMissionState } from './cargo-mission.js';
 import { mergeProgress } from './cloud.js';
+import { writeProgressVerified } from './save-status.js';
 
 export const AIRPORT_CARGO_JOURNAL_PREFIX = 'airport-cargo:';
 export const AIRPORT_CARGO_JOURNAL_EVENTS = Object.freeze({
@@ -134,8 +135,11 @@ export function saveCargoMissionProgress(storage, progress, state, { writable = 
     }
     const merged = mergeProgress(progress, latest.progress ?? parseProgress(latestRaw).progress);
     const serialized = serializeCargoMissionProgress(merged, state);
-    storage.setItem(SAVE_KEY, serialized);
-    return { status: 'saved', progress: parseProgress(serialized).progress };
+    const nextProgress = parseProgress(serialized).progress;
+    const verified = writeProgressVerified(storage, nextProgress);
+    return verified.ok
+      ? { status: 'saved', progress: nextProgress }
+      : { status: 'unavailable', progress };
   } catch {
     return { status: 'unavailable', progress };
   }
