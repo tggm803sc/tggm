@@ -9,6 +9,7 @@ import {
   writeStoredCareer,
 } from '../src/career-transfer.js';
 import { BACKUP_KEY, SAVE_KEY, exportCareer } from '../src/progress.js';
+import { PENDING_KEY } from '../src/save-status.js';
 
 function memoryStore(initial = {}) {
   const data = new Map(Object.entries(initial));
