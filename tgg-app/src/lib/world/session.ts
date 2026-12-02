@@ -15,7 +15,7 @@ export function createPlayerSessionToken(
   nowSeconds = Math.floor(Date.now() / 1000),
   secret = sessionSecret(),
 ): string | null {
-  if (!secret || !playerId || playerId.length > 64 || !Number.isSafeInteger(nowSeconds) || nowSeconds <= 0) {
+  if (!secret || Buffer.byteLength(secret, 'utf8') < 32 || !playerId || playerId.length > 64 || !Number.isSafeInteger(nowSeconds) || nowSeconds <= 0) {
     return null;
   }
   const encodedId = Buffer.from(playerId, 'utf8').toString('base64url');
@@ -30,7 +30,7 @@ export function verifyPlayerSessionToken(
   nowSeconds = Math.floor(Date.now() / 1000),
   secret = sessionSecret(),
 ): string | null {
-  if (!secret || !token || token.length > 512 || !Number.isSafeInteger(nowSeconds)) return null;
+  if (!secret || Buffer.byteLength(secret, 'utf8') < 32 || !token || token.length > 512 || !Number.isSafeInteger(nowSeconds)) return null;
   const parts = token.split('.');
   if (parts.length !== 4 || parts[0] !== SESSION_VERSION) return null;
   const [, encodedId, issuedAtText, suppliedSignature] = parts;
