@@ -9,14 +9,12 @@
  */
 import { createHash, randomUUID } from 'node:crypto';
 import {
-  close,
   mkdir,
   open,
   readFile,
   readdir,
   rename,
   rm,
-  stat,
   lstat,
   unlink,
 } from 'node:fs/promises';
@@ -115,6 +113,10 @@ export class DiskProvider implements SandboxProvider {
 
   private async withLock<T>(operation: () => Promise<T>): Promise<T> {
     await mkdir(this.root, { recursive: true, mode: 0o700 });
+    const rootInfo = await lstat(this.root);
+    if (!rootInfo.isDirectory() || rootInfo.isSymbolicLink()) {
+      throw new SandboxError('PROVIDER_ERROR', 'storage root must be a real directory, not a symlink');
+    }
     const started = Date.now();
     let handle;
     while (!handle) {
@@ -127,7 +129,10 @@ export class DiskProvider implements SandboxProvider {
           throw asProviderError('acquire storage lock', error);
         }
         try {
-          const info = await stat(this.lockPath);
+          const info = await lstat(this.lockPath);
+          if (info.isSymbolicLink() || !info.isFile()) {
+            throw new SandboxError('PROVIDER_ERROR', 'storage lock must be a regular file');
+          }
           if (Date.now() - info.mtimeMs > STALE_LOCK_MS) {
             await unlink(this.lockPath).catch(() => undefined);
             continue;
@@ -165,6 +170,10 @@ export class DiskProvider implements SandboxProvider {
     const file = this.file(kind, id);
     let raw: string;
     try {
+      const info = await lstat(file);
+      if (info.isSymbolicLink() || !info.isFile()) {
+        throw new SandboxError('PROVIDER_ERROR', 'refusing to read a non-regular storage record');
+      }
       raw = await readFile(file, 'utf8');
     } catch (error) {
       if (missing(error)) return undefined;
