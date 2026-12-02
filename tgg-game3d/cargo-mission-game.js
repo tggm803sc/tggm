@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { canCargoVanOccupy } from './src/airport-cargo-navigation.js';
 import { createAirportCargoMissionRuntime } from './src/airport-cargo-mission-runtime.js';
+import { AIRPORT_CARGO_INTRO_BEATS, RETURN_TO_CITY_TAGLINE } from './src/cargo-story-intro.js';
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x080d14);
@@ -37,6 +38,12 @@ const toast = document.getElementById('toast');
 const distance = document.getElementById('distance');
 const startOverlay = document.getElementById('start');
 const completeOverlay = document.getElementById('complete');
+const storyIntro = document.getElementById('storyIntro');
+const storyBeatTitle = document.getElementById('storyBeatTitle');
+const storyBeatDescription = document.getElementById('storyBeatDescription');
+const storyStep = document.getElementById('storyStep');
+const storyTagline = document.querySelector('.tagline');
+let storyBeatIndex = 0;
 let running = false;
 let toastTime = 0;
 
@@ -85,6 +92,30 @@ function syncHud() {
   waypoint.visible = Boolean(target);
   if (target) waypoint.position.set(target.x, 0, target.z);
 }
+function renderStoryBeat() {
+  const beat = AIRPORT_CARGO_INTRO_BEATS[storyBeatIndex];
+  storyBeatTitle.textContent = beat.title;
+  storyBeatDescription.textContent = beat.description;
+  storyTagline.textContent = RETURN_TO_CITY_TAGLINE;
+  storyStep.textContent = `RETURN TO CITY · ${storyBeatIndex + 1} / ${AIRPORT_CARGO_INTRO_BEATS.length}`;
+  document.getElementById('storyNext').textContent =
+    storyBeatIndex === AIRPORT_CARGO_INTRO_BEATS.length - 1 ? 'VIEW THE CARGO JOB' : 'CONTINUE';
+}
+
+function finishStoryIntro() {
+  storyIntro.classList.add('hidden');
+  startOverlay.classList.remove('hidden');
+}
+
+function advanceStoryIntro() {
+  if (storyBeatIndex < AIRPORT_CARGO_INTRO_BEATS.length - 1) {
+    storyBeatIndex += 1;
+    renderStoryBeat();
+  } else {
+    finishStoryIntro();
+  }
+}
+
 function begin() {
   if (runtime.snapshot().state.stage === 'complete') return;
   startOverlay.classList.add('hidden');
@@ -99,6 +130,8 @@ function begin() {
   syncHud();
 }
 document.getElementById('begin').addEventListener('click', begin);
+document.getElementById('storyNext').addEventListener('click', advanceStoryIntro);
+document.getElementById('storySkip').addEventListener('click', finishStoryIntro);
 for (const button of document.querySelectorAll('[data-control]')) {
   const key = button.dataset.control;
   const on = (event) => { event.preventDefault(); input[key] = true; button.setPointerCapture?.(event.pointerId); };
@@ -164,10 +197,20 @@ function frame() {
   renderer.render(scene, camera);
 }
 syncHud();
-if (runtime.snapshot().state.stage === 'complete') {
+const initialStage = runtime.snapshot().state.stage;
+if (initialStage === 'complete') {
+  storyIntro.classList.add('hidden');
   startOverlay.classList.add('hidden');
   completeOverlay.classList.remove('hidden');
-} else if (runtime.snapshot().saveStatus === 'newer') {
+} else if (initialStage === 'collect-van') {
+  startOverlay.classList.add('hidden');
+  storyIntro.classList.remove('hidden');
+  renderStoryBeat();
+} else {
+  storyIntro.classList.add('hidden');
+  startOverlay.classList.remove('hidden');
+}
+if (runtime.snapshot().saveStatus === 'newer') {
   showToast('Cargo progress belongs to a newer build · read-only mode');
 } else if (runtime.snapshot().saveStatus === 'corrupt') {
   showToast('Unreadable cargo save backed up · fresh shift started');
