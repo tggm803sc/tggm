@@ -106,7 +106,7 @@ test('Maya story event persists through the verified save-v2 writer and retry is
   const store = memoryStore({
     [SAVE_KEY]: serializeProgress({
       ...unlockedProgress(),
-      journal: { completed: [MAYA_STORY_UNLOCK_ID, 'act-one:studio'] },
+      journal: { completed: ['act-one:studio', ...Object.values(AIRPORT_CARGO_JOURNAL_EVENTS), MAYA_STORY_UNLOCK_ID] },
     }),
   });
   const first = saveMayaStoryEvent(store, 'maya-met');
@@ -114,8 +114,9 @@ test('Maya story event persists through the verified save-v2 writer and retry is
   assert.equal(first.changed, true);
   const saved = parseProgress(store.getItem(SAVE_KEY)).progress;
   assert.deepEqual(saved.journal.completed, [
-    MAYA_STORY_UNLOCK_ID,
     'act-one:studio',
+    ...Object.values(AIRPORT_CARGO_JOURNAL_EVENTS),
+    MAYA_STORY_UNLOCK_ID,
     MAYA_STORY_JOURNAL_EVENTS['maya-met'],
   ]);
   assert.equal(store.getItem(PENDING_KEY), null);
