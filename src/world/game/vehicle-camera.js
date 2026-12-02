@@ -1,12 +1,20 @@
 /**
  * Vehicle camera system for TGG World.
  *
- * Four presentation modes share one pure pose solver:
+ * Eight presentation modes share one pure pose solver:
  *
- *   chase      over the driver's left shoulder, framed past the cargo box at the cab
- *   driver     outside the driver's window, framed on the seated player
- *   cockpit    the driver's eye, looking through the windshield
- *   cinematic  a low front-quarter angle for optional showcase shots
+ *   chase        over the driver's left shoulder, framed past the cargo box at the cab
+ *   chase-close  the same shoulder line pulled tight and low for traffic
+ *   chase-far    the same boom pulled back, up and behind to read the street
+ *   hood         mounted over the nose, aimed down the road, body in frame
+ *   driver       outside the driver's window, framed on the seated player
+ *   cockpit      the driver's eye, looking through the windshield
+ *   cinematic    a low front-quarter angle for optional showcase shots
+ *   rear         mounted on the rear doors looking back, for reversing
+ *
+ * `chase`, `driver`, `cockpit` and `cinematic` keep their authored 2.4 poses;
+ * the close/far/hood/rear additions read their own `vehicle-config` profiles so
+ * a new vehicle is still a config change rather than a camera change.
  *
  * The solver is deliberately separate from the session so the acceptance tests
  * can prove the camera is outside the van, at the driver, or inside the cab
@@ -22,10 +30,22 @@ const DEFAULT_CAMERA = vehicleConfig(VEHICLE_TYPES.CARGO_VAN).camera;
 
 export const VEHICLE_CAMERA_MODES = Object.freeze([
   Object.freeze({ id: 'chase', label: 'Chase', short: 'CHASE' }),
+  Object.freeze({ id: 'chase-close', label: 'Close chase', short: 'CLOSE' }),
+  Object.freeze({ id: 'chase-far', label: 'Far chase', short: 'FAR' }),
+  Object.freeze({ id: 'hood', label: 'Hood', short: 'HOOD' }),
   Object.freeze({ id: 'driver', label: 'Driver side', short: 'DRIVER' }),
   Object.freeze({ id: 'cockpit', label: 'Cockpit', short: 'COCKPIT' }),
   Object.freeze({ id: 'cinematic', label: 'Cinematic', short: 'CINEMA' }),
+  Object.freeze({ id: 'rear', label: 'Rear view', short: 'REAR' }),
 ]);
+
+// The close and far chases reuse the classic chase boom, so one solver branch
+// serves all three frame distances.
+const CHASE_PROFILE_KEYS = Object.freeze({
+  chase: 'chase',
+  'chase-close': 'chaseClose',
+  'chase-far': 'chaseFar',
+});
 
 export const VEHICLE_CAMERA_IDS = Object.freeze(VEHICLE_CAMERA_MODES.map((entry) => entry.id));
 
@@ -111,22 +131,45 @@ export function vehicleCameraPose({
     const drift = reducedMotion ? 0 : Math.sin((Number(time) || 0) * 0.12) * pose.drift;
     localPosition = { x: pose.position.x + drift, y: pose.position.y + pitch * pose.heightPitch, z: pose.position.z };
     localTarget = { x: pose.target.x, y: pose.target.y, z: pose.target.z };
+  } else if (selected.id === 'hood' || selected.id === 'rear') {
+    // A body-mounted lens looks along the vehicle axis — forward for the hood,
+    // backward for the reversing view. Dragging yaws the mount and tilts it
+    // around the neutral eye line, so the view turns without leaving the body.
+    const pose = selected.id === 'hood' ? camera.hood : camera.rear;
+    const along = selected.id === 'hood' ? 1 : -1;
+    const lookYaw = orbitYaw * (pose.yawScale ?? 0.6);
+    const lookPitch = (pitch - 0.22) * (pose.pitchScale ?? 0.5);
+    localPosition = {
+      x: pose.position.x,
+      y: pose.position.y + pitch * pose.heightPitch,
+      z: pose.position.z,
+    };
+    localTarget = {
+      x: pose.position.x + Math.sin(lookYaw) * pose.lookDistance * along,
+      y: pose.position.y + Math.sin(lookPitch) * pose.lookDistance,
+      z: pose.position.z + Math.cos(lookYaw) * pose.lookDistance * along,
+    };
   } else {
     // Chase seats the camera behind the vehicle's own shoulder line. The van
     // uses its driver-side boom; the sedan config moves it to the centre line.
-    const pose = camera.chase;
-    const chaseDistance = Math.min(pose.zoomClamp.max, Math.max(pose.zoomClamp.min, pose.position.z + zoom * pose.zoomZ));
+    const pose = camera[CHASE_PROFILE_KEYS[selected.id] || 'chase'] || camera.chase;
+    // Only the classic chase takes the shared zoom distance; close and far
+    // carry their framing in the authored boom so switching is predictable.
+    const chaseDistance = selected.id === 'chase'
+      ? Math.min(pose.zoomClamp.max, Math.max(pose.zoomClamp.min, pose.position.z + zoom * pose.zoomZ))
+      : pose.position.z;
     localPosition = orbitLocal({ x: pose.position.x, y: pose.position.y + pitch * pose.heightPitch, z: chaseDistance }, orbitYaw);
-    localTarget = { x: pose.target.x, y: pose.target.y + Math.max(0, pitch - 0.22) * pose.targetLift, z: pose.target.z };
+    localTarget = { x: pose.target.x, y: pose.target.y + Math.max(0, pitch - 0.22) * (pose.targetLift ?? 1), z: pose.target.z };
   }
 
   const position = localToWorld(van, localPosition);
   const target = localToWorld(van, localTarget);
-  const fov = selected.id === 'cockpit'
-    ? camera.cockpit.fov
-    : selected.id === 'cinematic'
-      ? camera.cinematic.fov
-      : selected.id === 'driver' ? camera.driver.fov : camera.chase.fov;
+  // Every mode carries its own lens in the vehicle profile; an older profile
+  // without the new keys falls back to the classic chase lens.
+  const poseKey = CHASE_PROFILE_KEYS[selected.id]
+    || ({ hood: 'hood', rear: 'rear', driver: 'driver', cockpit: 'cockpit', cinematic: 'cinematic' })[selected.id]
+    || 'chase';
+  const fov = camera[poseKey]?.fov ?? camera.chase.fov;
   return {
     mode: selected.id,
     position: new THREE.Vector3(position.x, Math.max(0.45, position.y), position.z),
@@ -212,6 +255,13 @@ const MIN_EXTERNAL_BOOM = 1.55;
  */
 export function resolveVehicleCamera(options = {}, colliders = [], { minBoom = MIN_EXTERNAL_BOOM } = {}) {
   const posed = vehicleCameraPose(options);
+  // The hood and reversing lenses are bolted to the body: a wall in front of
+  // the aim point must not drag the lens forward off its mount, so they keep
+  // their authored position and report no boom collision.
+  if (posed.mode === 'hood' || posed.mode === 'rear') {
+    const mountedBoom = Math.hypot(posed.position.x - posed.target.x, posed.position.z - posed.target.z);
+    return { ...posed, collided: false, fraction: 1, fallback: null, boom: Number(mountedBoom.toFixed(2)) };
+  }
   const resolved = resolveCameraCollision(posed.target, posed.position, colliders);
   const boom = Math.hypot(resolved.x - posed.target.x, resolved.z - posed.target.z);
   if (posed.mode !== 'cockpit' && resolved.collided && boom < minBoom) {

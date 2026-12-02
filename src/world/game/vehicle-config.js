@@ -54,6 +54,22 @@ export const VEHICLE_CONFIGS = Object.freeze({
         targetLift: 1.2,
         fov: 58,
       }),
+      // Tighter chase for threading traffic: closer, lower and further forward
+      // so the cab fills more of the frame and the near lane reads clearly.
+      chaseClose: Object.freeze({
+        position: Object.freeze({ x: -3.25, y: 2.06, z: 1.55 }),
+        heightPitch: 0.9,
+        target: Object.freeze({ x: -0.55, y: 1.35, z: 2.2 }),
+        fov: 62,
+      }),
+      // Pulled-back chase for reading the street ahead: further out, higher and
+      // behind the cab, so the van sits small and the road dominates.
+      chaseFar: Object.freeze({
+        position: Object.freeze({ x: -5.9, y: 3.35, z: -1.7 }),
+        heightPitch: 1.5,
+        target: Object.freeze({ x: -0.4, y: 1.3, z: 3.4 }),
+        fov: 50,
+      }),
       driver: Object.freeze({
         position: Object.freeze({ x: -4.4, y: 1.72, z: 1.35 }),
         target: Object.freeze({ x: -0.55, y: 1.36, z: 1.28 }),
@@ -69,6 +85,26 @@ export const VEHICLE_CONFIGS = Object.freeze({
         pitchScale: 0.5,
         lookDistance: 4,
         fov: 72,
+      }),
+      // Mounted over the nose, aimed down the road. The body stays visible so
+      // the front of the van frames the bottom of the shot.
+      hood: Object.freeze({
+        position: Object.freeze({ x: -0.55, y: 1.58, z: 2.32 }),
+        heightPitch: 0.45,
+        yawScale: 0.6,
+        pitchScale: 0.5,
+        lookDistance: 26,
+        fov: 76,
+      }),
+      // Mounted on the rear doors looking back: the reversing view. Long aim
+      // distance keeps the road behind the van usable while reversing.
+      rear: Object.freeze({
+        position: Object.freeze({ x: 0, y: 1.72, z: -2.66 }),
+        heightPitch: 0.45,
+        yawScale: 0.6,
+        pitchScale: 0.5,
+        lookDistance: 26,
+        fov: 74,
       }),
       // The passenger rides at the same eye height on the other side of the
       // cab. The van has no hinged doors, so seat access is still a slide.
@@ -177,6 +213,20 @@ export const VEHICLE_CONFIGS = Object.freeze({
         targetLift: 0.9,
         fov: 55,
       }),
+      // Same close/far framing as the van, authored against the GT's lower roof
+      // and shorter nose.
+      chaseClose: Object.freeze({
+        position: Object.freeze({ x: -2.55, y: 1.36, z: 1.05 }),
+        heightPitch: 0.7,
+        target: Object.freeze({ x: -0.38, y: 0.86, z: 1.8 }),
+        fov: 58,
+      }),
+      chaseFar: Object.freeze({
+        position: Object.freeze({ x: -4.6, y: 2.45, z: -1.6 }),
+        heightPitch: 1.3,
+        target: Object.freeze({ x: -0.15, y: 0.8, z: 2.9 }),
+        fov: 48,
+      }),
       driver: Object.freeze({
         position: Object.freeze({ x: -3.2, y: 1.28, z: 0.55 }),
         target: Object.freeze({ x: -0.38, y: 0.92, z: 0.26 }),
@@ -192,6 +242,22 @@ export const VEHICLE_CONFIGS = Object.freeze({
         pitchScale: 0.45,
         lookDistance: 4,
         fov: 70,
+      }),
+      hood: Object.freeze({
+        position: Object.freeze({ x: -0.3, y: 1.16, z: 1.95 }),
+        heightPitch: 0.45,
+        yawScale: 0.6,
+        pitchScale: 0.5,
+        lookDistance: 24,
+        fov: 74,
+      }),
+      rear: Object.freeze({
+        position: Object.freeze({ x: 0, y: 1.24, z: -2.55 }),
+        heightPitch: 0.45,
+        yawScale: 0.6,
+        pitchScale: 0.5,
+        lookDistance: 24,
+        fov: 72,
       }),
       // One cockpit pose per passenger seat. The eye sits above its own seat so
       // a rear passenger sees the cabin and the road ahead, not the driver's

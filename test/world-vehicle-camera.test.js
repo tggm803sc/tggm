@@ -11,8 +11,17 @@ import {
 
 const van = { x: 10, z: -5, heading: 0 };
 
-test('the four vehicle camera modes have honest distinct poses', () => {
-  assert.deepEqual(VEHICLE_CAMERA_IDS, ['chase', 'driver', 'cockpit', 'cinematic']);
+test('every vehicle camera mode has an honest distinct pose', () => {
+  assert.deepEqual(VEHICLE_CAMERA_IDS, [
+    'chase',
+    'chase-close',
+    'chase-far',
+    'hood',
+    'driver',
+    'cockpit',
+    'cinematic',
+    'rear',
+  ]);
   assert.equal(vehicleCameraMode('nope').id, 'chase');
 
   const chase = vehicleCameraPose({ mode: 'chase', van });
@@ -37,6 +46,54 @@ test('the four vehicle camera modes have honest distinct poses', () => {
   assert.ok(cinematic.position.z > van.z + 3, 'cinematic camera is in front of the van');
   assert.ok(cinematic.position.x > van.x + 2, 'cinematic camera is off the passenger quarter');
   assert.notEqual(cinematic.position.z, chase.position.z);
+});
+
+test('close, far, hood and rear read as four different frames', () => {
+  const close = vehicleCameraPose({ mode: 'chase-close', van });
+  const far = vehicleCameraPose({ mode: 'chase-far', van });
+  // The close chase sits nearer the body and lower than the far chase; both
+  // still frame the cab rather than the rear doors.
+  assert.ok(close.position.x > far.position.x + 1, 'close chase is closer in than the far chase');
+  assert.ok(close.position.y < far.position.y, 'close chase sits lower than the far chase');
+  assert.ok(far.position.z < van.z, 'far chase sits behind the cab, not beside it');
+  for (const pose of [close, far]) {
+    assert.ok(pose.target.x < van.x, 'both chases frame the driver side of the cab');
+    assert.ok(pose.target.z > van.z + 1, 'both chases look at the cab, not the rear doors');
+    assert.equal(pose.hideBody, false);
+  }
+  assert.ok(far.fov < close.fov, 'the far chase uses a tighter lens than the close chase');
+
+  const hood = vehicleCameraPose({ mode: 'hood', van });
+  assert.ok(Math.abs(hood.position.z - (van.z + 2.32)) < 0.01, 'hood camera is over the nose');
+  assert.ok(hood.position.y > 1.4 && hood.position.y < 2.2, 'hood camera sits just above the bonnet');
+  assert.ok(hood.target.z > hood.position.z + 20, 'hood camera aims down the road ahead');
+  assert.equal(hood.hideBody, false, 'the body stays visible from the hood');
+
+  const rear = vehicleCameraPose({ mode: 'rear', van });
+  assert.ok(Math.abs(rear.position.z - (van.z - 2.66)) < 0.01, 'rear camera is on the rear doors');
+  assert.ok(rear.target.z < rear.position.z - 20, 'rear camera looks backwards');
+  assert.notEqual(rear.position.z, hood.position.z);
+  assert.equal(rear.hideBody, false);
+
+  // Dragging turns the mounted lens without moving it off the body.
+  const rearTurned = vehicleCameraPose({ mode: 'rear', van, orbitYaw: 0.4 });
+  assert.equal(rearTurned.position.x, rear.position.x, 'the rear lens stays bolted to the doors');
+  assert.notEqual(rearTurned.target.x, rear.target.x, 'dragging glances the rear view to the side');
+});
+
+test('body-mounted cameras keep their mount when a wall blocks the aim', () => {
+  const posed = vehicleCameraPose({ mode: 'hood', van });
+  // A wall one metre in front of the van: a boom camera would be pulled in, but
+  // the hood lens is bolted to the nose and must stay there.
+  const wall = [{ minX: van.x - 2, maxX: van.x + 2, minZ: van.z + 3.2, maxZ: van.z + 4.6 }];
+  for (const mode of ['hood', 'rear']) {
+    const resolved = resolveVehicleCamera({ mode, van }, wall);
+    const plain = vehicleCameraPose({ mode, van });
+    assert.equal(resolved.collided, false, `${mode} reports no boom collision`);
+    assert.equal(resolved.fallback, null, `${mode} never falls back into the cab`);
+    assert.equal(resolved.position.x, plain.position.x, `${mode} stays on its mount`);
+    assert.equal(resolved.position.z, plain.position.z, `${mode} does not slide through the wall`);
+  }
 });
 
 test('vehicle camera poses rotate with the van heading', () => {
