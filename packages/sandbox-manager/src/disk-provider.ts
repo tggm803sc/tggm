@@ -319,7 +319,11 @@ export class DiskProvider implements SandboxProvider {
   }
 
   async readState(environmentId: string): Promise<SandboxState | undefined> {
-    return this.withLock(async () => this.readRecord('states', environmentId, 'state'));
+    return this.withLock(async () => {
+      const state = await this.readRecord<SandboxState>('states', environmentId, 'state');
+      if (!state || this.includeSecrets) return state;
+      return { ...state, files: filterSecrets(state.files).included };
+    });
   }
   async writeState(state: SandboxState): Promise<void> {
     await this.withLock(async () => {
@@ -344,6 +348,9 @@ export class DiskProvider implements SandboxProvider {
 
   async saveSnapshot(snapshot: Snapshot, state: SandboxState): Promise<void> {
     await this.withLock(async () => {
+      if (!this.includeSecrets && filterSecrets(state.files).excluded.length > 0) {
+        throw new SandboxError('INVALID_ARGUMENT', 'snapshot contains secret files; enable includeSecrets explicitly to persist them');
+      }
       const payload: SnapshotPayload = {
         snapshot: { ...snapshot, createdAt: snapshot.createdAt.toISOString() },
         state,
@@ -358,7 +365,13 @@ export class DiskProvider implements SandboxProvider {
     });
   }
   async getSnapshotState(id: string): Promise<SandboxState | undefined> {
-    return this.withLock(async () => (await this.readRecord<SnapshotPayload>('snapshots', id, 'snapshot'))?.state);
+    return this.withLock(async () => {
+      const state = (await this.readRecord<SnapshotPayload>('snapshots', id, 'snapshot'))?.state;
+      if (state && !this.includeSecrets && filterSecrets(state.files).excluded.length > 0) {
+        throw new SandboxError('PROVIDER_ERROR', 'snapshot contains secret files; reopen the provider with includeSecrets enabled');
+      }
+      return state;
+    });
   }
   async deleteSnapshot(id: string): Promise<void> {
     await this.withLock(async () => {
