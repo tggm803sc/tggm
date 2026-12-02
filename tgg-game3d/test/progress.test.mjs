@@ -164,7 +164,7 @@ test('career export and import preserve mission journal and last screen', () => 
     journal: { completed: ['act-one:studio', 'airport-cargo:van-returned'] },
   };
   const exported = exportCareer(current, '2026-12-02T00:00:00.000Z');
-  const imported = importCareer(exported, { current: defaultProgress() });
+  const imported = importCareer(exported);
   assert.equal(imported.status, 'ok');
   assert.equal(imported.progress.best, 18);
   assert.equal(imported.progress.ui.lastScreen, 7);
@@ -178,4 +178,23 @@ test('v1 saves migrate into save-v2 without losing existing run records', () => 
   assert.equal(parsed.progress.best, 22);
   assert.equal(parsed.progress.runs, 5);
   assert.deepEqual(parsed.progress.journal.completed, []);
+});
+
+test('career import merges mission history without replacing local UI restore state', () => {
+  const current = {
+    ...defaultProgress(),
+    ui: { lastScreen: 9 },
+    journal: { completed: ['act-one:studio'] },
+  };
+  const incoming = exportCareer({
+    ...defaultProgress(),
+    ui: { lastScreen: 3 },
+    journal: { completed: ['airport-cargo:van-returned'] },
+  });
+  const result = importCareer(incoming, { current });
+  assert.equal(result.progress.ui.lastScreen, 9);
+  assert.deepEqual(result.progress.journal.completed, [
+    'act-one:studio',
+    'airport-cargo:van-returned',
+  ]);
 });
