@@ -6,6 +6,7 @@ import {
   serializeProgress,
 } from './progress.js';
 import { advanceCargoMission, createCargoMissionState } from './cargo-mission.js';
+import { mergeProgress } from './cloud.js';
 
 export const AIRPORT_CARGO_JOURNAL_PREFIX = 'airport-cargo:';
 export const AIRPORT_CARGO_JOURNAL_EVENTS = Object.freeze({
@@ -119,9 +120,20 @@ export function loadCargoMissionProgress(storage) {
 
 export function saveCargoMissionProgress(storage, progress, state, { writable = true } = {}) {
   if (!writable) return { status: 'newer', progress };
-  if (!storage || typeof storage.setItem !== 'function') return { status: 'unavailable', progress };
+  if (
+    !storage
+    || typeof storage.getItem !== 'function'
+    || typeof storage.setItem !== 'function'
+  ) return { status: 'unavailable', progress };
   try {
-    const serialized = serializeCargoMissionProgress(progress, state);
+    const latestRaw = storage.getItem(SAVE_KEY);
+    const latest = parseProgress(latestRaw);
+    if (latest.status === 'newer') return { status: 'newer', progress };
+    if (latest.status === 'corrupt' && latestRaw !== null) {
+      try { storage.setItem(BACKUP_KEY, latestRaw); } catch { /* best-effort recovery */ }
+    }
+    const merged = mergeProgress(progress, latest.progress);
+    const serialized = serializeCargoMissionProgress(merged, state);
     storage.setItem(SAVE_KEY, serialized);
     return { status: 'saved', progress: parseProgress(serialized).progress };
   } catch {
