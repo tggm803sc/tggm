@@ -65,5 +65,5 @@ test('airport cargo route reuses the living city, traffic, signals and rain syst
   assert.match(game, /traffic\.update\(dt, van\.pos, worldTime\)/);
   assert.match(game, /signals\.update\(worldTime\)/);
   assert.match(game, /rain\.update\(dt, van\.pos\)/);
-  assert.match(game, /function canVanOccupy/);
+  assert.match(game, /canCargoVanOccupyWithTraffic/);
 });
