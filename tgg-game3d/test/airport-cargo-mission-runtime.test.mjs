@@ -68,6 +68,7 @@ test('cargo mission resumes from the existing save-v2 journal without touching A
   const storage = {
     getItem(key) { return values.has(key) ? values.get(key) : null; },
     setItem(key, value) { values.set(key, String(value)); },
+    removeItem(key) { values.delete(key); },
   };
   const firstScene = makeScene();
   const first = createAirportCargoMissionRuntime({
