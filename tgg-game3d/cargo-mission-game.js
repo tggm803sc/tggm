@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { HALF, BLOCKS } from './src/city.js';
+import { canCargoVanOccupy } from './src/airport-cargo-navigation.js';
 import { createAirportCargoMissionRuntime } from './src/airport-cargo-mission-runtime.js';
 
 const scene = new THREE.Scene();
@@ -17,28 +17,9 @@ const sun = new THREE.DirectionalLight(0xd8e7ff, 2.1);
 sun.position.set(-90, 180, 80);
 scene.add(sun);
 
-function canOccupy(x, z) {
-  const inCity = Math.abs(x) <= HALF - 10 && Math.abs(z) <= HALF - 10;
-  const inAirportCorridor = x >= 266 && x <= 358 && z >= -132 && z <= -108;
-  const inAirportApron = x >= 358 && x <= 590 && z >= -224 && z <= -16;
-  if (!inCity && !inAirportCorridor && !inAirportApron) return false;
-  if (inCity) {
-    for (const block of BLOCKS) {
-      if (Math.abs(x - block.x) < block.half + 1.4 && Math.abs(z - block.z) < block.half + 1.4) return false;
-    }
-  }
-  // Keep the van outside the warehouse and freighter footprint.
-  const solids = [
-    { minX: 382, maxX: 490, minZ: -199, maxZ: -137 },
-    { minX: 492, maxX: 590, minZ: -88, maxZ: -72 },
-    { minX: 530, maxX: 562, minZ: -114, maxZ: -46 },
-  ];
-  return !solids.some((b) => x >= b.minX && x <= b.maxX && z >= b.minZ && z <= b.maxZ);
-}
-
 const runtime = createAirportCargoMissionRuntime({
   scene,
-  canOccupy,
+  canOccupy: canCargoVanOccupy,
   hq: { x: 39, z: 39 },
   hqRadius: 15,
 });
