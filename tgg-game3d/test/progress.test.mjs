@@ -10,8 +10,12 @@ import {
   appendJournalCompletion,
   hasJournalCompletion,
   JOURNAL_LIMIT,
+  STUDIO_RELEASE_LIMIT,
+  appendStudioRelease,
   exportCareer,
   importCareer,
+  normalizeStudio,
+  studioRelease,
 } from '../src/progress.js';
 
 test('empty or missing payload is reported as empty, not an error', () => {
@@ -37,7 +41,7 @@ test('a current-version save loads as ok', () => {
   assert.equal(status, 'ok');
   assert.deepEqual(progress, {
     version: SAVE_VERSION, best: 30, runs: 2, lastRun: 33,
-    ui: { lastScreen: 1 }, journal: { completed: [] },
+    ui: { lastScreen: 1 }, journal: { completed: [] }, studio: { releases: [] },
   });
 });
 
@@ -110,6 +114,7 @@ test('serialize then parse round-trips current progress', () => {
   const progress = {
     version: SAVE_VERSION, best: 12.34, runs: 7, lastRun: 19,
     ui: { lastScreen: 6 }, journal: { completed: ['airport-cargo:van-collected'] },
+    studio: { releases: [] },
   };
   const { progress: loaded, status } = parseProgress(serializeProgress(progress));
   assert.equal(status, 'ok');
@@ -197,4 +202,55 @@ test('career import merges mission history without replacing local UI restore st
     'act-one:studio',
     'airport-cargo:van-returned',
   ]);
+});
+
+test('a released studio take round-trips through the save and drops junk', () => {
+  const release = {
+    id: 'the-room-release',
+    title: '  Room mix  ',
+    tempo: 92.6,
+    leadTrack: 'keys',
+    score: 88,
+    tracksUsed: 3,
+    totalSteps: 11,
+    releasedAt: '2026-12-02T12:00:00.000Z',
+  };
+  const dirty = {
+    ...defaultProgress(),
+    studio: { releases: [release, { id: '', title: 'no id' }, { id: 'x', title: '   ' }, 'nope', null] },
+  };
+  const parsed = parseProgress(serializeProgress(dirty)).progress;
+  assert.deepEqual(parsed.studio.releases, [{ ...release, title: 'Room mix', tempo: 93 }]);
+  assert.equal(studioRelease(parsed, 'the-room-release').title, 'Room mix');
+  assert.equal(studioRelease(parsed, 'missing'), null);
+});
+
+test('re-releasing a record replaces it and the list stays capped', () => {
+  const base = { id: 'the-room-release', title: 'Room mix', tempo: 92, score: 88 };
+  let progress = appendStudioRelease(defaultProgress(), base);
+  progress = appendStudioRelease(progress, { ...base, title: 'Room mix v2', score: 95 });
+  assert.equal(progress.studio.releases.length, 1);
+  assert.equal(progress.studio.releases[0].title, 'Room mix v2');
+
+  for (let index = 0; index < STUDIO_RELEASE_LIMIT + 4; index += 1) {
+    progress = appendStudioRelease(progress, { id: `record-${index}`, title: `Take ${index}` });
+  }
+  assert.equal(progress.studio.releases.length, STUDIO_RELEASE_LIMIT);
+  assert.equal(progress.studio.releases.at(-1).id, `record-${STUDIO_RELEASE_LIMIT + 3}`);
+  assert.equal(normalizeStudio({ releases: 'nope' }).releases.length, 0);
+});
+
+test('run records, journal appends and career files keep the released take', () => {
+  const withTake = appendStudioRelease(defaultProgress(), {
+    id: 'the-room-release',
+    title: 'Room mix',
+    tempo: 92,
+    score: 88,
+  });
+  assert.equal(mergeRunProgress(withTake, 12).studio.releases.length, 1);
+  assert.equal(appendJournalCompletion(withTake, 'act-one:studio').studio.releases.length, 1);
+  assert.equal(importCareer(exportCareer(withTake)).progress.studio.releases[0].title, 'Room mix');
+  // The career already on the device wins a record id clash.
+  const imported = importCareer(exportCareer({ ...withTake, studio: { releases: [{ ...withTake.studio.releases[0], title: 'Older file' }] } }), { current: withTake });
+  assert.equal(imported.progress.studio.releases[0].title, 'Room mix');
 });

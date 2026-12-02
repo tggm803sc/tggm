@@ -80,3 +80,10 @@ test('the machine-readable canon marks The Room playable and keeps its event ord
   ]);
   assert.equal(room.careerLock, false);
 });
+
+test('a reload shows the released take that is stored in the save', async () => {
+  const game = await source('the-room-game.js');
+  assert.match(game, /roomRelease/);
+  assert.match(game, /let releasedSummary = takeSummary\(roomRelease\(progress\)\)/);
+  assert.doesNotMatch(game, /the take itself is not stored/);
+});

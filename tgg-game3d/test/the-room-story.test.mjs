@@ -16,6 +16,7 @@ import {
   THE_ROOM,
   THE_ROOM_BEATS,
   completeRoomBeat,
+  roomRelease,
   theRoomScene,
 } from '../src/the-room-story.js';
 import {
@@ -190,6 +191,18 @@ test('the full Maya and Dante beat chain records through the shared save writer'
   );
   assert.ok(saved.journal.completed.includes('act-one:studio'), 'unrelated journal entries survive');
   assert.equal(saved.runs, 0, 'story progress does not touch run records');
+
+  // The released take is stored with the release beat, not after it.
+  assert.deepEqual(saved.studio.releases, [{
+    id: 'the-room-release',
+    title: 'Room mix',
+    tempo: take.tempo,
+    leadTrack: 'keys',
+    score: release.release.score,
+    tracksUsed: take.tracksUsed,
+    totalSteps: take.totalSteps,
+    releasedAt: null,
+  }]);
 });
 
 test('beats cannot be skipped or repeated once their event is saved', () => {
@@ -226,4 +239,38 @@ test('the assignment view reflects the live studio session', () => {
   session = program(session, 'keys', [2, 6, 10]);
   session = setLeadTrack(session, 'drums').session;
   assert.equal(assignmentChecklist(session).complete, true);
+});
+
+test('the released take survives a reload and is written only with the release beat', () => {
+  const take = readyTake();
+  const release = releaseTake(take, { title: 'Room mix', now: '2026-12-02T12:00:00.000Z' });
+  const atRelease = cargoUnlockedProgress(Object.values(MAYA_STORY_JOURNAL_EVENTS).slice(0, 5));
+  const store = storeWith(atRelease);
+  const progress = read(store);
+  assert.equal(theRoomScene(progress).stage, 'release');
+
+  // A refused release writes neither the journal event nor the take.
+  const refused = completeRoomBeat(store, 'release', { progress, release: { ok: false } });
+  assert.equal(refused.changed, false);
+  assert.deepEqual(read(store).studio.releases, []);
+
+  const done = completeRoomBeat(store, 'release', { progress, release });
+  assert.equal(done.changed, true);
+  assert.equal(done.progress.studio.releases.length, 1, 'the take lands in the same write as the beat');
+
+  // A fresh boot parses the stored payload; the take is still there.
+  const reloaded = read(store);
+  assert.equal(reloaded.studio.releases.length, 1);
+  assert.deepEqual(roomRelease(reloaded), {
+    id: 'the-room-release',
+    title: 'Room mix',
+    tempo: take.tempo,
+    leadTrack: 'keys',
+    score: release.release.score,
+    tracksUsed: take.tracksUsed,
+    totalSteps: take.totalSteps,
+    releasedAt: '2026-12-02T12:00:00.000Z',
+  });
+  assert.equal(theRoomScene(reloaded).status, 'complete');
+  assert.equal(roomRelease(defaultProgress()), null);
 });

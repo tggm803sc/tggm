@@ -17,7 +17,13 @@ import {
   toggleStep,
   trackStats,
 } from './src/studio-session.js';
-import { THE_ROOM, THE_ROOM_BEATS, completeRoomBeat, theRoomScene } from './src/the-room-story.js';
+import {
+  THE_ROOM,
+  THE_ROOM_BEATS,
+  completeRoomBeat,
+  roomRelease,
+  theRoomScene,
+} from './src/the-room-story.js';
 import { createStudioAudio } from './src/studio-audio.js';
 
 const storage = (() => {
@@ -35,7 +41,7 @@ let take = null;
 let review = null;
 let playTimer = null;
 let playStep = 0;
-let releasedSummary = '';
+let releasedSummary = takeSummary(roomRelease(progress));
 
 const audio = createStudioAudio();
 
@@ -78,6 +84,11 @@ function showToast(message) {
   toast.classList.add('show');
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => toast.classList.remove('show'), 3200);
+}
+
+function takeSummary(release) {
+  if (!release) return '';
+  return `“${release.title}” · ${release.tempo} BPM · score ${release.score}/100 · released ${release.releasedAt?.slice(0, 10) ?? 'on this save'}. The released take is stored in the campaign save.`;
 }
 
 const REFUSAL_COPY = {
@@ -221,7 +232,7 @@ function render() {
   }
   if (scene.status === 'complete') {
     releaseSummary.textContent = releasedSummary
-      || 'The Room is complete on this save. Recording, review and release are each recorded in the campaign journal; the take itself is not stored in the save.';
+      || 'The Room is complete on this save, but this save has no stored take — the release is still recorded in the campaign journal.';
     completePanel.classList.remove('hidden');
   } else {
     completePanel.classList.add('hidden');
@@ -361,8 +372,7 @@ function doRelease() {
   }
   releasePanel.classList.add('hidden');
   complete('release', { release: result });
-  const release = result.release;
-  releasedSummary = `“${release.title}” · ${release.tempo} BPM · score ${release.score}/100. Recording, review and release are each recorded in the campaign journal.`;
+  releasedSummary = takeSummary(result.release);
   render();
 }
 

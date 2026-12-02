@@ -88,8 +88,11 @@ export function advanceMayaStory(progress, event) {
  * Persist one Maya story beat against the latest local save. Retries are
  * idempotent, newer schemas remain read-only, and all writes use the shared
  * verified save-v2 writer.
+ *
+ * `extend` folds extra save state into the same verified write, so a beat and
+ * the record it produces can never land as two separate documents.
  */
-export function saveMayaStoryEvent(storage, event) {
+export function saveMayaStoryEvent(storage, event, { extend = null } = {}) {
   if (
     !storage
     || typeof storage.getItem !== 'function'
@@ -122,9 +125,10 @@ export function saveMayaStoryEvent(storage, event) {
     if (!result.changed) {
       return { status: result.reason, changed: false, state: result.state };
     }
-    const verified = writeProgressVerified(storage, result.progress);
+    const next = typeof extend === 'function' ? extend(result.progress) : result.progress;
+    const verified = writeProgressVerified(storage, next);
     return verified.ok
-      ? { status: 'saved', changed: true, state: result.state, progress: result.progress }
+      ? { status: 'saved', changed: true, state: result.state, progress: next }
       : { status: 'unavailable', changed: false, state: current };
   } catch {
     return { status: 'unavailable', changed: false };
