@@ -21,6 +21,7 @@ import {
 import path from 'node:path';
 import { SandboxError } from './errors.js';
 import type { SandboxProvider } from './provider.js';
+import { filterSecrets } from './secrets.js';
 import type { Environment, SandboxState, Snapshot } from './types.js';
 
 const FORMAT_VERSION = 1;
@@ -58,16 +59,23 @@ function asProviderError(operation: string, error: unknown): SandboxError {
 }
 
 /** Persistent provider. The storage directory must be private to its owner. */
+export interface DiskProviderOptions {
+  /** Persist secret-pattern files only when explicitly enabled. Defaults false. */
+  includeSecrets?: boolean;
+}
+
 export class DiskProvider implements SandboxProvider {
   readonly root: string;
   private readonly lockPath: string;
+  private readonly includeSecrets: boolean;
 
-  constructor(rootDirectory: string) {
+  constructor(rootDirectory: string, options: DiskProviderOptions = {}) {
     if (!rootDirectory || !rootDirectory.trim()) {
       throw new SandboxError('INVALID_ARGUMENT', 'storage directory is required');
     }
     this.root = path.resolve(rootDirectory);
     this.lockPath = path.join(this.root, '.tgg-forge.lock');
+    this.includeSecrets = options.includeSecrets ?? false;
   }
 
   private async ensureLayout(): Promise<void> {
@@ -306,7 +314,10 @@ export class DiskProvider implements SandboxProvider {
       // Do not silently overwrite a damaged existing record; callers must
       // explicitly recover or remove it after inspecting the corruption.
       await this.readRecord('states', state.environmentId, 'state');
-      await this.writeRecord('states', state.environmentId, 'state', state);
+      const persistedState = this.includeSecrets
+        ? state
+        : { ...state, files: filterSecrets(state.files).included };
+      await this.writeRecord('states', state.environmentId, 'state', persistedState);
     });
   }
   async deleteState(environmentId: string): Promise<void> {
