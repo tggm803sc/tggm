@@ -33,6 +33,9 @@ test('Story Bible preserves the seven careers and the airport-before-Maya depend
   assert.match(bible, /Maya's story begins\./);
   assert.match(bible, /airport cargo mission and van return must happen before Maya's story begins/);
   assert.match(bible, /Tariq approaches/);
+  assert.match(bible, /Deadline at Gate 9/);
+  assert.match(bible, /The Room/);
+  assert.match(bible, /review; only then does it proceed to release/);
   assert.match(bible, /Protagonist:\*\* Local/);
 });
 
