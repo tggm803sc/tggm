@@ -48,6 +48,11 @@ function safeId(id: string): string {
   }
   return id;
 }
+function assertPrivateMode(mode: number, label: string): void {
+  if (process.platform !== 'win32' && (mode & 0o077) !== 0) {
+    throw new SandboxError('PROVIDER_ERROR', `${label} permissions expose storage to group/other users`);
+  }
+}
 function missing(error: unknown): boolean {
   return !!error && typeof error === 'object' && 'code' in error && error.code === 'ENOENT';
 }
@@ -84,6 +89,7 @@ export class DiskProvider implements SandboxProvider {
     if (!rootStat.isDirectory() || rootStat.isSymbolicLink()) {
       throw new SandboxError('PROVIDER_ERROR', 'storage root must be a real directory, not a symlink');
     }
+    assertPrivateMode(rootStat.mode, 'storage root');
     for (const name of ['environments', 'states', 'snapshots']) {
       const dir = path.join(this.root, name);
       await mkdir(dir, { recursive: true, mode: 0o700 });
@@ -91,6 +97,7 @@ export class DiskProvider implements SandboxProvider {
       if (!info.isDirectory() || info.isSymbolicLink()) {
         throw new SandboxError('PROVIDER_ERROR', `storage path ${name} must be a real directory`);
       }
+      assertPrivateMode(info.mode, `storage path ${name}`);
     }
     const manifestPath = path.join(this.root, 'format.json');
     try {
@@ -98,6 +105,7 @@ export class DiskProvider implements SandboxProvider {
       if (manifestInfo.isSymbolicLink() || !manifestInfo.isFile()) {
         throw new SandboxError('PROVIDER_ERROR', 'storage format manifest must be a regular file');
       }
+      assertPrivateMode(manifestInfo.mode, 'storage format manifest');
       const raw = await readFile(manifestPath, 'utf8');
       const manifest = JSON.parse(raw) as { formatVersion?: unknown };
       if (manifest.formatVersion !== FORMAT_VERSION) {
@@ -129,6 +137,7 @@ export class DiskProvider implements SandboxProvider {
     if (!rootInfo.isDirectory() || rootInfo.isSymbolicLink()) {
       throw new SandboxError('PROVIDER_ERROR', 'storage root must be a real directory, not a symlink');
     }
+    assertPrivateMode(rootInfo.mode, 'storage root');
     const started = Date.now();
     let handle: Awaited<ReturnType<typeof open>> | undefined;
     while (!handle) {
@@ -145,6 +154,7 @@ export class DiskProvider implements SandboxProvider {
           if (info.isSymbolicLink() || !info.isFile()) {
             throw new SandboxError('PROVIDER_ERROR', 'storage lock must be a regular file');
           }
+          assertPrivateMode(info.mode, 'storage lock');
           if (Date.now() - info.mtimeMs > STALE_LOCK_MS) {
             await unlink(this.lockPath).catch(() => undefined);
             continue;
@@ -186,6 +196,7 @@ export class DiskProvider implements SandboxProvider {
       if (info.isSymbolicLink() || !info.isFile()) {
         throw new SandboxError('PROVIDER_ERROR', 'refusing to read a non-regular storage record');
       }
+      assertPrivateMode(info.mode, 'storage record');
       raw = await readFile(file, 'utf8');
     } catch (error) {
       if (missing(error)) return undefined;
@@ -225,6 +236,7 @@ export class DiskProvider implements SandboxProvider {
     if (existing?.isSymbolicLink() || existing && !existing.isFile()) {
       throw new SandboxError('PROVIDER_ERROR', 'refusing to replace a non-regular storage record');
     }
+    if (existing) assertPrivateMode(existing.mode, 'storage record');
     if (exclusive && existing) {
       throw new SandboxError('ALREADY_EXISTS', `${recordKind} already exists: ${safeId(id)}`);
     }
