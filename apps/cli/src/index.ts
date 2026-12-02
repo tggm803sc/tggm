@@ -3,20 +3,31 @@
  * TGG FORGE CLI
  */
 
-import { createEnvironment, createSnapshot, restoreSnapshot, detectDrift } from '@tgg/sandbox-manager';
+import { createInMemoryManager, createPersistentManager } from '@tgg/sandbox-manager';
+import { homedir } from 'node:os';
+import path from 'node:path';
 import { submitJob, executeJobs } from '@tgg/fastlane';
 import { createRelease, requestApproval, approve, markDeployed } from '@tgg/release-guard';
 import { createTask, nextSafeTask, registerAgent } from '@tgg/orchestrator';
 
-const args = process.argv.slice(2);
+const rawArgs = process.argv.slice(2);
+const memoryMode = rawArgs.includes('--memory');
+const args = rawArgs.filter((arg) => arg !== '--memory');
 const command = args[0];
+const manager = memoryMode
+  ? createInMemoryManager()
+  : createPersistentManager(process.env.TGG_FORGE_HOME ?? path.join(homedir(), '.tgg-forge'));
 
 function printHelp() {
   console.log(`
 TGG FORGE CLI v0.1.0
 
 Usage:
-  tgg-forge <command> [options]
+  tgg-forge <command> [options] [--memory]
+
+Storage:
+  Default: durable local disk at ~/.tgg-forge (or TGG_FORGE_HOME)
+  --memory: use temporary in-memory storage for this process
 
 Commands:
   env create <name> [files-json]
@@ -36,7 +47,7 @@ async function main() {
     case 'env': {
       if (args[1] === 'create') {
         const files = args[3] ? JSON.parse(args[3]) : {};
-        const e = await createEnvironment({ name: args[2], files });
+        const e = await manager.createEnvironment({ name: args[2], files });
         console.log(`Environment created: ${e.id}`);
       } else printHelp();
       break;
@@ -44,13 +55,13 @@ async function main() {
     case 'snapshot': {
       const sub = args[1];
       if (sub === 'create') {
-        const s = await createSnapshot(args[2], args[3]);
+        const s = await manager.createSnapshot(args[2], args[3]);
         console.log(`Snapshot created: ${s.id} (${s.fileCount} files, ${s.checksum.slice(0, 12)}…)`);
       } else if (sub === 'restore') {
-        const e = await restoreSnapshot(args[2], args[3]);
+        const e = await manager.restoreSnapshot(args[2], args[3]);
         console.log(`Environment restored: ${e.id}`);
       } else if (sub === 'drift') {
-        const d = await detectDrift(args[2], args[3]);
+        const d = await manager.detectDrift(args[2], args[3]);
         console.log(`Drift: ${d.hasDrift ? 'YES' : 'no'} (${d.changes.length} change(s))`);
       } else printHelp();
       break;
