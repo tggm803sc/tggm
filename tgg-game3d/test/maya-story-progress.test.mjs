@@ -1,11 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { defaultProgress } from '../src/progress.js';
+import { BACKUP_KEY, SAVE_KEY, defaultProgress, parseProgress, serializeProgress } from '../src/progress.js';
+import { PENDING_KEY } from '../src/save-status.js';
 import { MAYA_STORY_UNLOCK_ID } from '../src/cargo-mission-progress.js';
 import {
   MAYA_STORY_JOURNAL_EVENTS,
   advanceMayaStory,
   parseMayaStoryProgress,
+  saveMayaStoryEvent,
 } from '../src/maya-story-progress.js';
 
 function unlockedProgress() {
@@ -86,4 +88,55 @@ test('Maya story progression preserves the player career and unrelated journal e
     'act-one:studio',
     MAYA_STORY_JOURNAL_EVENTS['maya-met'],
   ]);
+});
+
+function memoryStore(initial = {}) {
+  const values = new Map(Object.entries(initial));
+  return {
+    values,
+    getItem(key) { return values.has(key) ? values.get(key) : null; },
+    setItem(key, value) { values.set(key, String(value)); },
+    removeItem(key) { values.delete(key); },
+  };
+}
+
+test('Maya story event persists through the verified save-v2 writer and retry is idempotent', () => {
+  const store = memoryStore({
+    [SAVE_KEY]: serializeProgress({
+      ...unlockedProgress(),
+      journal: { completed: [MAYA_STORY_UNLOCK_ID, 'act-one:studio'] },
+    }),
+  });
+  const first = saveMayaStoryEvent(store, 'maya-met');
+  assert.equal(first.status, 'saved');
+  assert.equal(first.changed, true);
+  const saved = parseProgress(store.getItem(SAVE_KEY)).progress;
+  assert.deepEqual(saved.journal.completed, [
+    MAYA_STORY_UNLOCK_ID,
+    'act-one:studio',
+    MAYA_STORY_JOURNAL_EVENTS['maya-met'],
+  ]);
+  assert.equal(store.getItem(PENDING_KEY), null);
+  const retry = saveMayaStoryEvent(store, 'maya-met');
+  assert.equal(retry.status, 'already-complete');
+  assert.equal(retry.changed, false);
+});
+
+test('Maya story writer leaves newer save schemas untouched', () => {
+  const raw = JSON.stringify({ version: 3, best: 12, runs: 4, lastRun: 12 });
+  const store = memoryStore({ [SAVE_KEY]: raw });
+  assert.equal(saveMayaStoryEvent(store, 'maya-met').status, 'newer');
+  assert.equal(store.getItem(SAVE_KEY), raw);
+});
+
+test('Maya story writer backs up a corrupt save but does not overwrite it', () => {
+  const raw = '{broken-save';
+  const store = memoryStore({ [SAVE_KEY]: raw });
+  assert.equal(saveMayaStoryEvent(store, 'maya-met').status, 'corrupt');
+  assert.equal(store.getItem(BACKUP_KEY), raw);
+  assert.equal(store.getItem(SAVE_KEY), raw);
+});
+
+test('Maya story writer reports unavailable storage honestly', () => {
+  assert.equal(saveMayaStoryEvent(null, 'maya-met').status, 'unavailable');
 });
