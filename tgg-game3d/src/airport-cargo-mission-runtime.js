@@ -101,7 +101,9 @@ export function createAirportCargoMissionRuntime({
 
   function reset() {
     if (disposed) return { changed: false, reason: 'disposed' };
-    if (!writable) return { changed: false, reason: 'read-only', saveStatus };
+    if (!writable && saveStatus !== 'unavailable') {
+      return { changed: false, reason: 'read-only', saveStatus };
+    }
     state = createCargoMissionState();
     van.reset(hq.x, hq.z, Math.PI);
     persist();
