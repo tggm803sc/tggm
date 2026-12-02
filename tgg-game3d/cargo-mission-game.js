@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { HALF, BLOCKS } from './city.js';
-import { createAirportCargoMissionRuntime } from './airport-cargo-mission-runtime.js';
+import { HALF, BLOCKS } from './src/city.js';
+import { createAirportCargoMissionRuntime } from './src/airport-cargo-mission-runtime.js';
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x080d14);
