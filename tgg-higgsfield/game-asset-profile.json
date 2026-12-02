@@ -1,9 +1,9 @@
 {
-  "schema": "tgg.higgsfield.game-asset-profile.v4",
+  "schema": "tgg.higgsfield.game-asset-profile.v6",
   "owner": "TGG",
   "service": "tgg-higgsfield",
   "project": "tgg-world",
-  "verifiedOn": "2026-09-26",
+  "verifiedOn": "2026-12-01",
   "accountConnection": "VERIFIED",
   "accountIdentityPersisted": false,
   "preferredRoutes": {
@@ -12,8 +12,7 @@
     "consistent_character_identity": "soul_cast",
     "environment_concept_image": "soul_location",
     "high_resolution_concept_image": "nano_banana_pro",
-    "sprite_animation": "autosprite",
-    "cinematic_video": "cinematic_studio_3_0",
+    "cinematic_video": "cinematic_studio_video_4_0",
     "cinematic_motion": "kling3_0",
     "fast_cinematic_motion": "kling2_6",
     "multimodal_video": "seedance_2_5",
@@ -21,16 +20,16 @@
     "human_body_3d": "sam_3_3d_body",
     "object_3d": "sam_3_3d",
     "character_or_prop_3d": "meshy_v7_image_to_3d",
-    "multi_view_3d": "multi_image_to_3d",
+    "multi_view_3d": "tripo_h3_1_multiview_to_3d",
     "alternate_image_to_3d": "tripo_h3_1_image_to_3d",
-    "remesh_retopology": "meshy_v5_remesh",
     "rig_and_animation": "3d_rigging",
     "precision_concept_image": "flux_2",
     "reference_edit_image": "seedream_v5_pro",
     "brand_vector_asset": "recraft_v4_1",
     "marketing_image": "marketing_studio_image",
     "marketing_video": "marketing_studio_video",
-    "reliable_motion": "seedance1_5"
+    "reliable_motion": "seedance_2_5",
+    "controlled_cinematic_video": "cinematic_studio_video_v2"
   },
   "fallbacks": {
     "realistic_character_image": [
@@ -46,8 +45,7 @@
     ],
     "cinematic_motion": [
       "kling2_6",
-      "seedance_2_5",
-      "seedance1_5"
+      "seedance_2_5"
     ],
     "character_or_prop_3d": [
       "meshy_v7_image_to_3d",
@@ -90,15 +88,62 @@
     "productionGenerationClaim": false
   },
   "liveRouteVerification": {
-    "status": "PASS",
-    "verifiedOn": "2026-09-26",
-    "cinematicVideo": "cinematic_studio_3_0",
-    "environmentImage": "soul_location",
-    "singleImage3d": "meshy_v7_image_to_3d",
-    "multiView3d": "multi_image_to_3d",
-    "object3d": "sam_3_3d",
-    "rigging3d": "3d_rigging",
+    "status": "PASS_REFRESHED_V5",
+    "verifiedOn": "2026-12-01",
+    "source": "authenticated Higgsfield models_list and models_search; read-only",
+    "liveModelCount": 153,
+    "reconfirmedModels": [
+      "soul_2",
+      "soul_cinematic",
+      "soul_cast",
+      "soul_location",
+      "nano_banana_pro",
+      "cinematic_studio_2_5",
+      "cinematic_studio_video_4_0",
+      "cinematic_studio_3_0",
+      "cinematic_studio_video_v2",
+      "marketing_studio_video",
+      "kling3_0",
+      "kling2_6",
+      "seedance_2_5",
+      "grok_video_v15",
+      "sam_3_3d_body",
+      "sam_3_3d",
+      "meshy_v7_image_to_3d",
+      "tripo_h3_1_multiview_to_3d",
+      "tripo_h3_1_image_to_3d",
+      "3d_rigging",
+      "flux_2",
+      "seedream_v5_pro",
+      "recraft_v4_1",
+      "marketing_studio_image",
+      "image_to_3d",
+      "multi_image_to_3d",
+      "seed_audio",
+      "sonilo_music",
+      "mirelo_text_to_audio",
+      "inworld_text_to_speech"
+    ],
+    "unavailablePriorModels": [
+      "autosprite",
+      "meshy_v5_remesh",
+      "seedance1_5"
+    ],
+    "priorVerifiedRoutesPreserved": true,
     "accountIdentityPersisted": false,
-    "providerCredentialsPersisted": false
+    "providerCredentialsPersisted": false,
+    "productionGenerationClaim": false
+  },
+  "unavailableRoutes": {
+    "sprite_animation": {
+      "status": "NO_LIVE_PROVIDER_MODEL",
+      "previous_model": "autosprite",
+      "fallback": "TGG_LOCAL_SPRITE_PIPELINE"
+    },
+    "remesh_retopology": {
+      "status": "NO_LIVE_PROVIDER_MODEL",
+      "previous_model": "meshy_v5_remesh",
+      "fallback": "MANUAL_OR_ALTERNATE_3D_TOOL_REQUIRED"
+    }
   }
 }

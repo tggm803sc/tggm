@@ -3,7 +3,7 @@
   "owner": "TGG",
   "service": "tgg-higgsfield",
   "verified_source": "connected-higgsfield-model-catalog",
-  "verified_on": "2026-09-26",
+  "verified_on": "2026-12-01",
   "runtime_note": "Catalog is verified from the connected Higgsfield account. The repository worker still renders through tgg-creative-engine unless a provider bridge is configured at runtime.",
   "modes": {
     "image": [
@@ -26,11 +26,6 @@
         "id": "soul_location",
         "name": "Soul Location",
         "use": "game environments and locations"
-      },
-      {
-        "id": "autosprite",
-        "name": "AutoSprite Animation",
-        "use": "game-ready sprite sheets from character images"
       },
       {
         "id": "nano_banana_pro",
@@ -65,6 +60,11 @@
     ],
     "video": [
       {
+        "id": "cinematic_studio_video_4_0",
+        "name": "Cinema Studio 4.0",
+        "use": "cinema-grade game cinematics, trailers and controlled camera/lighting sequences"
+      },
+      {
         "id": "cinematic_studio_3_0",
         "name": "Cinema Studio Video 3.0",
         "use": "cinema-grade game cinematics and trailers"
@@ -98,11 +98,6 @@
         "id": "kling2_6",
         "name": "Kling 2.6 Video",
         "use": "cinematic motion with advanced physics"
-      },
-      {
-        "id": "seedance1_5",
-        "name": "Seedance 1.5 Pro",
-        "use": "reliable image-to-video motion with optional audio"
       }
     ],
     "audio": [
@@ -149,11 +144,6 @@
         "use": "textured/PBR/riggable/animated GLB generation"
       },
       {
-        "id": "meshy_v5_remesh",
-        "name": "Meshy 5 Remesh",
-        "use": "retopology and remesh of existing 3D assets"
-      },
-      {
         "id": "3d_rigging",
         "name": "3D Rigging",
         "use": "skeleton and animation pass for generated GLB characters"
@@ -179,8 +169,7 @@
     "avatar_image": "soul_2",
     "cinematic_image": "cinematic_studio_2_5",
     "environment_image": "nano_banana_pro",
-    "sprite": "autosprite",
-    "cinematic_video": "cinematic_studio_video_v2",
+    "cinematic_video": "cinematic_studio_video_4_0",
     "voice": "inworld_text_to_speech",
     "sfx": "mirelo_text_to_audio",
     "music": "sonilo_music",
@@ -188,28 +177,26 @@
     "character_3d": "meshy_v7_image_to_3d",
     "cinematic_motion": "kling3_0",
     "character_body_3d": "sam_3_3d_body",
-    "remesh_3d": "meshy_v5_remesh",
     "rig_3d": "3d_rigging",
     "precision_concept_image": "flux_2",
     "reference_edit_image": "seedream_v5_pro",
     "brand_vector_asset": "recraft_v4_1",
     "marketing_image": "marketing_studio_image",
     "marketing_video": "marketing_studio_video",
-    "reliable_motion": "seedance1_5",
-    "multi_view_3d": "multi_image_to_3d"
+    "reliable_motion": "seedance_2_5",
+    "multi_view_3d": "tripo_h3_1_multiview_to_3d"
   },
   "game_asset_profile": {
-    "schema": "tgg.higgsfield.game-asset-profile.v4",
-    "verified_source": "connected-higgsfield-account-live-recommendation-and-search",
-    "verified_on": "2026-09-26",
+    "schema": "tgg.higgsfield.game-asset-profile.v6",
+    "verified_source": "authenticated-higgsfield-live-model-catalog-refresh-v5",
+    "verified_on": "2026-12-01",
     "preferred_routes": {
       "realistic_character_image": "soul_2",
       "cinematic_character_image": "soul_cinematic",
       "consistent_character_identity": "soul_cast",
       "environment_concept_image": "soul_location",
       "high_resolution_concept_image": "nano_banana_pro",
-      "sprite_animation": "autosprite",
-      "cinematic_video": "cinematic_studio_3_0",
+      "cinematic_video": "cinematic_studio_video_4_0",
       "cinematic_motion": "kling3_0",
       "fast_cinematic_motion": "kling2_6",
       "multimodal_video": "seedance_2_5",
@@ -217,10 +204,16 @@
       "human_body_3d": "sam_3_3d_body",
       "object_3d": "sam_3_3d",
       "character_or_prop_3d": "meshy_v7_image_to_3d",
-      "multi_view_3d": "multi_image_to_3d",
+      "multi_view_3d": "tripo_h3_1_multiview_to_3d",
       "alternate_image_to_3d": "tripo_h3_1_image_to_3d",
-      "remesh_retopology": "meshy_v5_remesh",
-      "rig_and_animation": "3d_rigging"
+      "rig_and_animation": "3d_rigging",
+      "precision_concept_image": "flux_2",
+      "reference_edit_image": "seedream_v5_pro",
+      "brand_vector_asset": "recraft_v4_1",
+      "marketing_image": "marketing_studio_image",
+      "marketing_video": "marketing_studio_video",
+      "reliable_motion": "seedance_2_5",
+      "controlled_cinematic_video": "cinematic_studio_video_v2"
     },
     "fallbacks": {
       "realistic_character_image": [
@@ -251,23 +244,63 @@
       "canonical_character_pose": "a-pose",
       "recommended_target_polycount": 30000,
       "import_state": "GENERATED_ASSET_MUST_BE_VALIDATED_BEFORE_UNREAL_PRODUCTION_USE"
+    },
+    "unavailable_routes": {
+      "sprite_animation": {
+        "status": "NO_LIVE_PROVIDER_MODEL",
+        "previous_model": "autosprite",
+        "fallback": "TGG_LOCAL_SPRITE_PIPELINE"
+      },
+      "remesh_retopology": {
+        "status": "NO_LIVE_PROVIDER_MODEL",
+        "previous_model": "meshy_v5_remesh",
+        "fallback": "MANUAL_OR_ALTERNATE_3D_TOOL_REQUIRED"
+      }
     }
   },
   "asset_ingest_contract": "tgg-higgsfield/asset-ingest.schema.json",
   "asset_ingest_helper": "tgg-higgsfield/asset-ingest.mjs",
   "live_route_refresh": {
-    "status": "PASS",
-    "verified_on": "2026-09-26",
-    "verified_models": [
-      "cinematic_studio_3_0",
+    "status": "PASS_REFRESHED_V5",
+    "verified_on": "2026-12-01",
+    "refresh_version": 5,
+    "source": "authenticated-higgsfield-models-list-and-models-search-read-only",
+    "live_model_count": 153,
+    "reconfirmed_models": [
+      "soul_2",
+      "soul_cinematic",
+      "soul_cast",
       "soul_location",
-      "meshy_v7_image_to_3d",
-      "multi_image_to_3d",
+      "nano_banana_pro",
+      "cinematic_studio_video_4_0",
+      "kling3_0",
+      "kling2_6",
+      "seedance_2_5",
+      "grok_video_v15",
+      "sam_3_3d_body",
       "sam_3_3d",
-      "3d_rigging"
+      "meshy_v7_image_to_3d",
+      "tripo_h3_1_multiview_to_3d",
+      "tripo_h3_1_image_to_3d",
+      "3d_rigging",
+      "flux_2",
+      "seedream_v5_pro",
+      "recraft_v4_1",
+      "marketing_studio_image",
+      "marketing_studio_video",
+      "cinematic_studio_video_v2",
+      "cinematic_studio_2_5",
+      "image_to_3d"
+    ],
+    "prior_verified_routes_preserved": true,
+    "unavailable_prior_models": [
+      "autosprite",
+      "meshy_v5_remesh",
+      "seedance1_5"
     ],
     "account_identity_persisted": false,
     "provider_credentials_persisted": false,
     "production_generation_claim": false
-  }
+  },
+  "live_catalog_model_count": 153
 }
