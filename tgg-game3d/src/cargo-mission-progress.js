@@ -33,14 +33,37 @@ function replayJournal(progress) {
   return state;
 }
 
+function withoutCargoJournalEntries(progress) {
+  return {
+    ...progress,
+    journal: {
+      completed: (progress?.journal?.completed ?? [])
+        .filter((id) => typeof id !== 'string' || !id.startsWith(AIRPORT_CARGO_JOURNAL_PREFIX)),
+    },
+  };
+}
+
 export function parseCargoMissionProgress(raw) {
   const parsed = parseProgress(raw);
+  if (parsed.status === 'newer') {
+    return {
+      state: createCargoMissionState(),
+      progress: parsed.progress,
+      status: 'newer',
+      writable: false,
+    };
+  }
   if (parsed.status === 'corrupt') {
     return { state: createCargoMissionState(), progress: parsed.progress, status: 'corrupt', writable: true };
   }
   const state = replayJournal(parsed.progress);
   if (!state) {
-    return { state: createCargoMissionState(), progress: parsed.progress, status: 'corrupt', writable: true };
+    return {
+      state: createCargoMissionState(),
+      progress: withoutCargoJournalEntries(parsed.progress),
+      status: 'corrupt',
+      writable: true,
+    };
   }
   return {
     state,
