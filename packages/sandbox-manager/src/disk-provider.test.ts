@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
+import { chmod, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { DiskProvider } from './disk-provider.js';
@@ -66,6 +66,13 @@ describe('DiskProvider', () => {
     const provider = new DiskProvider(await tempRoot());
     await expect(provider.readState('../outside')).rejects.toMatchObject({ code: 'INVALID_ARGUMENT' });
     await expect(provider.getSnapshot('a/b')).rejects.toMatchObject({ code: 'INVALID_ARGUMENT' });
+  });
+
+  it('rejects storage roots with group or other permissions on POSIX', async () => {
+    if (process.platform === 'win32') return;
+    const root = await tempRoot();
+    await chmod(root, 0o755);
+    await expect(new DiskProvider(root).listEnvironments()).rejects.toMatchObject({ code: 'PROVIDER_ERROR' });
   });
 
   it('rejects a symlinked managed storage directory', async () => {
