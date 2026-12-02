@@ -11,7 +11,7 @@ import { SandboxManager } from './manager.js';
 import { InMemoryProvider } from './provider.js';
 import { homedir } from 'node:os';
 import path from 'node:path';
-import { DiskProvider } from './disk-provider.js';
+import { DiskProvider, type DiskProviderOptions } from './disk-provider.js';
 
 export * from './types.js';
 export * from './errors.js';
@@ -34,8 +34,8 @@ export const defaultManager = new SandboxManager(
 );
 
 /** Construct an isolated manager backed by durable local disk storage. */
-export function createPersistentManager(directory: string): SandboxManager {
-  return new SandboxManager(new DiskProvider(directory));
+export function createPersistentManager(directory: string, options?: DiskProviderOptions): SandboxManager {
+  return new SandboxManager(new DiskProvider(directory, options));
 }
 
 /** Construct an isolated in-memory manager for tests and ephemeral tasks. */
