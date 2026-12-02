@@ -128,6 +128,7 @@ describe('DiskProvider', () => {
     await provider.listEnvironments();
     const lock = path.join(root, '.tgg-forge.lock');
     await writeFile(lock, JSON.stringify({ pid: -1, createdAt: 1 }));
+    await chmod(lock, 0o600);
     const stale = new Date(Date.now() - 120_000);
     await utimes(lock, stale, stale);
     expect(await provider.listEnvironments()).toEqual([]);
