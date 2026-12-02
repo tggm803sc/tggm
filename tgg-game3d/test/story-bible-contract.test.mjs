@@ -44,3 +44,28 @@ test('legacy design bible points back to the official narrative authority', asyn
   assert.match(legacy, /TGG-WORLD-STORY-BIBLE\.md/);
   assert.match(legacy, /superseded/);
 });
+
+test('machine-readable story canon matches the Story Bible mission gates and career list', async () => {
+  const canon = JSON.parse(await read('game/world/story-canon-v1.json'));
+  assert.equal(canon.schema, 'tgg.world.story-canon.v1');
+  assert.equal(canon.protagonist, 'Local');
+  assert.equal(canon.acts.length, 5);
+  assert.deepEqual(canon.careerPaths, [
+    'Music Artist',
+    'Music Producer',
+    'DJ',
+    'Actor / Filmmaker',
+    'Content Creator',
+    'Entertainment Entrepreneur',
+    'Event Promoter / Event Manager',
+  ]);
+  const gate = canon.gates.find((item) => item.id === 'maya-story');
+  assert.deepEqual(gate.requires, [
+    'airport-cargo:van-collected',
+    'airport-cargo:cargo-loaded',
+    'airport-cargo:cargo-delivered',
+    'airport-cargo:van-returned',
+  ]);
+  assert.equal(canon.rules.mayaStoryBeforeAirportReturn, false);
+  assert.equal(canon.rules.careerChoiceIsPermanentLock, false);
+});
