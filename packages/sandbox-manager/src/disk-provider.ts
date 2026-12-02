@@ -1,0 +1,340 @@
+/**
+ * Durable local filesystem adapter for TGG Sandbox Manager.
+ *
+ * Storage format v1 uses one checksummed JSON envelope per environment,
+ * live-state record, and snapshot. Writes use same-directory temporary files,
+ * fsync, and atomic rename. A process-shared exclusive lock serializes
+ * mutations across CLI invocations. Corrupt records and unsupported formats
+ * fail closed; they are never silently replaced.
+ */
+import { createHash, randomUUID } from 'node:crypto';
+import {
+  close,
+  mkdir,
+  open,
+  readFile,
+  readdir,
+  rename,
+  rm,
+  stat,
+  lstat,
+  unlink,
+} from 'node:fs/promises';
+import path from 'node:path';
+import { SandboxError } from './errors.js';
+import type { SandboxProvider } from './provider.js';
+import type { Environment, SandboxState, Snapshot } from './types.js';
+
+const FORMAT_VERSION = 1;
+const LOCK_TIMEOUT_MS = 10_000;
+const STALE_LOCK_MS = 60_000;
+
+interface Envelope<T> {
+  formatVersion: number;
+  kind: 'environment' | 'state' | 'snapshot';
+  checksum: string;
+  payload: T;
+}
+interface SnapshotPayload {
+  snapshot: Omit<Snapshot, 'createdAt'> & { createdAt: string };
+  state: SandboxState;
+}
+
+function digest(value: unknown): string {
+  return createHash('sha256').update(JSON.stringify(value), 'utf8').digest('hex');
+}
+function safeId(id: string): string {
+  if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/.test(id) || id === '.' || id === '..') {
+    throw new SandboxError('INVALID_ARGUMENT', 'unsafe storage identifier');
+  }
+  return id;
+}
+function missing(error: unknown): boolean {
+  return !!error && typeof error === 'object' && 'code' in error && error.code === 'ENOENT';
+}
+function asProviderError(operation: string, error: unknown): SandboxError {
+  if (error instanceof SandboxError) return error;
+  return new SandboxError('PROVIDER_ERROR', `${operation} failed`, {
+    cause: error instanceof Error ? error.message : String(error),
+  });
+}
+
+/** Persistent provider. The storage directory must be private to its owner. */
+export class DiskProvider implements SandboxProvider {
+  readonly root: string;
+  private readonly lockPath: string;
+
+  constructor(rootDirectory: string) {
+    if (!rootDirectory || !rootDirectory.trim()) {
+      throw new SandboxError('INVALID_ARGUMENT', 'storage directory is required');
+    }
+    this.root = path.resolve(rootDirectory);
+    this.lockPath = path.join(this.root, '.tgg-forge.lock');
+  }
+
+  private async ensureLayout(): Promise<void> {
+    await mkdir(this.root, { recursive: true, mode: 0o700 });
+    const rootStat = await lstat(this.root);
+    if (!rootStat.isDirectory() || rootStat.isSymbolicLink()) {
+      throw new SandboxError('PROVIDER_ERROR', 'storage root must be a real directory, not a symlink');
+    }
+    for (const name of ['environments', 'states', 'snapshots']) {
+      const dir = path.join(this.root, name);
+      await mkdir(dir, { recursive: true, mode: 0o700 });
+      const info = await lstat(dir);
+      if (!info.isDirectory() || info.isSymbolicLink()) {
+        throw new SandboxError('PROVIDER_ERROR', `storage path ${name} must be a real directory`);
+      }
+    }
+    const manifestPath = path.join(this.root, 'format.json');
+    try {
+      const raw = await readFile(manifestPath, 'utf8');
+      const manifest = JSON.parse(raw) as { formatVersion?: unknown };
+      if (manifest.formatVersion !== FORMAT_VERSION) {
+        throw new SandboxError('VERSION_MISMATCH', 'unsupported TGG FORGE disk format version', {
+          found: manifest.formatVersion,
+          supported: FORMAT_VERSION,
+        });
+      }
+    } catch (error) {
+      if (!missing(error)) throw error;
+      const handle = await open(manifestPath, 'wx', 0o600).catch(async (e: unknown) => {
+        if (!e || typeof e !== 'object' || !('code' in e) || e.code !== 'EEXIST') throw e;
+        return undefined;
+      });
+      if (handle) {
+        try {
+          await handle.writeFile(JSON.stringify({ formatVersion: FORMAT_VERSION }) + '\n', 'utf8');
+          await handle.sync();
+        } finally {
+          await handle.close();
+        }
+      }
+    }
+  }
+
+  private async withLock<T>(operation: () => Promise<T>): Promise<T> {
+    await mkdir(this.root, { recursive: true, mode: 0o700 });
+    const started = Date.now();
+    let handle;
+    while (!handle) {
+      try {
+        handle = await open(this.lockPath, 'wx', 0o600);
+        await handle.writeFile(JSON.stringify({ pid: process.pid, createdAt: Date.now() }));
+        await handle.sync();
+      } catch (error) {
+        if (!error || typeof error !== 'object' || !('code' in error) || error.code !== 'EEXIST') {
+          throw asProviderError('acquire storage lock', error);
+        }
+        try {
+          const info = await stat(this.lockPath);
+          if (Date.now() - info.mtimeMs > STALE_LOCK_MS) {
+            await unlink(this.lockPath).catch(() => undefined);
+            continue;
+          }
+        } catch (statError) {
+          if (missing(statError)) continue;
+          throw asProviderError('inspect storage lock', statError);
+        }
+        if (Date.now() - started >= LOCK_TIMEOUT_MS) {
+          throw new SandboxError('PROVIDER_ERROR', 'timed out waiting for TGG FORGE storage lock');
+        }
+        await new Promise((resolve) => setTimeout(resolve, 40));
+      }
+    }
+    try {
+      await this.ensureLayout();
+      return await operation();
+    } catch (error) {
+      throw asProviderError('disk provider operation', error);
+    } finally {
+      await handle.close().catch(() => undefined);
+      await unlink(this.lockPath).catch(() => undefined);
+    }
+  }
+
+  private file(kind: 'environments' | 'states' | 'snapshots', id: string): string {
+    return path.join(this.root, kind, `${safeId(id)}.json`);
+  }
+
+  private async readRecord<T>(
+    kind: 'environments' | 'states' | 'snapshots',
+    id: string,
+    expectedKind: Envelope<T>['kind'],
+  ): Promise<T | undefined> {
+    const file = this.file(kind, id);
+    let raw: string;
+    try {
+      raw = await readFile(file, 'utf8');
+    } catch (error) {
+      if (missing(error)) return undefined;
+      throw error;
+    }
+    let envelope: Envelope<T>;
+    try {
+      envelope = JSON.parse(raw) as Envelope<T>;
+    } catch {
+      throw new SandboxError('CHECKSUM_MISMATCH', `corrupt ${expectedKind} record: ${safeId(id)}`);
+    }
+    if (
+      envelope.formatVersion !== FORMAT_VERSION ||
+      envelope.kind !== expectedKind ||
+      !envelope.payload ||
+      typeof envelope.checksum !== 'string' ||
+      digest(envelope.payload) !== envelope.checksum
+    ) {
+      throw new SandboxError('CHECKSUM_MISMATCH', `integrity check failed for ${expectedKind}: ${safeId(id)}`);
+    }
+    return envelope.payload;
+  }
+
+  private async writeRecord<T>(
+    kind: 'environments' | 'states' | 'snapshots',
+    id: string,
+    recordKind: Envelope<T>['kind'],
+    payload: T,
+    exclusive = false,
+  ): Promise<void> {
+    const destination = this.file(kind, id);
+    const dir = path.dirname(destination);
+    const existing = await lstat(destination).catch((error: unknown) => {
+      if (missing(error)) return undefined;
+      throw error;
+    });
+    if (existing?.isSymbolicLink() || existing && !existing.isFile()) {
+      throw new SandboxError('PROVIDER_ERROR', 'refusing to replace a non-regular storage record');
+    }
+    if (exclusive && existing) {
+      throw new SandboxError('ALREADY_EXISTS', `${recordKind} already exists: ${safeId(id)}`);
+    }
+    const envelope: Envelope<T> = {
+      formatVersion: FORMAT_VERSION,
+      kind: recordKind,
+      checksum: digest(payload),
+      payload,
+    };
+    const temp = path.join(dir, `.${safeId(id)}.${randomUUID()}.tmp`);
+    const handle = await open(temp, 'wx', 0o600);
+    try {
+      await handle.writeFile(JSON.stringify(envelope) + '\n', 'utf8');
+      await handle.sync();
+    } finally {
+      await handle.close();
+    }
+    try {
+      if (exclusive) {
+        // The provider-wide lock makes the preceding existence check exclusive
+        // across cooperating TGG FORGE processes.
+        if (await lstat(destination).then(() => true).catch((e: unknown) => {
+          if (missing(e)) return false;
+          throw e;
+        })) throw new SandboxError('ALREADY_EXISTS', `${recordKind} already exists: ${safeId(id)}`);
+      }
+      await rename(temp, destination);
+      const dirHandle = await open(dir, 'r');
+      try { await dirHandle.sync(); } finally { await dirHandle.close(); }
+    } catch (error) {
+      await rm(temp, { force: true }).catch(() => undefined);
+      throw error;
+    }
+  }
+
+  private async listRecords<T>(
+    kind: 'environments' | 'states' | 'snapshots',
+    recordKind: Envelope<T>['kind'],
+  ): Promise<T[]> {
+    const names = (await readdir(path.join(this.root, kind))).filter((name) => name.endsWith('.json')).sort();
+    const values: T[] = [];
+    for (const name of names) {
+      const id = name.slice(0, -5);
+      const value = await this.readRecord<T>(kind, id, recordKind);
+      if (value !== undefined) values.push(value);
+    }
+    return values;
+  }
+
+  async createEnvironment(env: Environment): Promise<void> {
+    await this.withLock(async () => this.writeRecord('environments', env.id, 'environment', env, true));
+  }
+  async getEnvironment(id: string): Promise<Environment | undefined> {
+    return this.withLock(async () => {
+      const value = await this.readRecord<Environment>('environments', id, 'environment');
+      return value ? { ...value, createdAt: new Date(value.createdAt), updatedAt: new Date(value.updatedAt) } : undefined;
+    });
+  }
+  async updateEnvironment(env: Environment): Promise<void> {
+    await this.withLock(async () => {
+      if (!await this.readRecord('environments', env.id, 'environment')) {
+        throw new SandboxError('NOT_FOUND', `environment not found: ${safeId(env.id)}`);
+      }
+      await this.writeRecord('environments', env.id, 'environment', env);
+    });
+  }
+  async deleteEnvironment(id: string): Promise<void> {
+    await this.withLock(async () => {
+      const file = this.file('environments', id);
+      if (!await this.readRecord('environments', id, 'environment')) {
+        throw new SandboxError('NOT_FOUND', `environment not found: ${safeId(id)}`);
+      }
+      await unlink(file);
+      await unlink(this.file('states', id)).catch((error: unknown) => { if (!missing(error)) throw error; });
+    });
+  }
+  async listEnvironments(): Promise<Environment[]> {
+    return this.withLock(async () => (await this.listRecords<Environment>('environments', 'environment'))
+      .map((e) => ({ ...e, createdAt: new Date(e.createdAt), updatedAt: new Date(e.updatedAt) })));
+  }
+
+  async readState(environmentId: string): Promise<SandboxState | undefined> {
+    return this.withLock(async () => this.readRecord('states', environmentId, 'state'));
+  }
+  async writeState(state: SandboxState): Promise<void> {
+    await this.withLock(async () => this.writeRecord('states', state.environmentId, 'state', state));
+  }
+  async deleteState(environmentId: string): Promise<void> {
+    await this.withLock(async () => {
+      const file = this.file('states', environmentId);
+      if (!await this.readRecord('states', environmentId, 'state')) {
+        throw new SandboxError('NOT_FOUND', `state not found: ${safeId(environmentId)}`);
+      }
+      await unlink(file);
+    });
+  }
+
+  async saveSnapshot(snapshot: Snapshot, state: SandboxState): Promise<void> {
+    await this.withLock(async () => {
+      const payload: SnapshotPayload = {
+        snapshot: { ...snapshot, createdAt: snapshot.createdAt.toISOString() },
+        state,
+      };
+      await this.writeRecord('snapshots', snapshot.id, 'snapshot', payload, true);
+    });
+  }
+  async getSnapshot(id: string): Promise<Snapshot | undefined> {
+    return this.withLock(async () => {
+      const value = await this.readRecord<SnapshotPayload>('snapshots', id, 'snapshot');
+      return value ? { ...value.snapshot, createdAt: new Date(value.snapshot.createdAt) } : undefined;
+    });
+  }
+  async getSnapshotState(id: string): Promise<SandboxState | undefined> {
+    return this.withLock(async () => (await this.readRecord<SnapshotPayload>('snapshots', id, 'snapshot'))?.state);
+  }
+  async deleteSnapshot(id: string): Promise<void> {
+    await this.withLock(async () => {
+      const file = this.file('snapshots', id);
+      if (!await this.readRecord('snapshots', id, 'snapshot')) {
+        throw new SandboxError('NOT_FOUND', `snapshot not found: ${safeId(id)}`);
+      }
+      await unlink(file);
+    });
+  }
+  async listSnapshots(environmentId?: string): Promise<Snapshot[]> {
+    return this.withLock(async () => {
+      const records = await this.listRecords<SnapshotPayload>('snapshots', 'snapshot');
+      return records
+        .filter((r) => !environmentId || r.snapshot.environmentId === environmentId)
+        .map((r) => ({ ...r.snapshot, createdAt: new Date(r.snapshot.createdAt) }))
+        .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
+    });
+  }
+}
