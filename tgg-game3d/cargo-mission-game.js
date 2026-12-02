@@ -2,7 +2,6 @@ import * as THREE from 'three';
 import { canCargoVanOccupy } from './src/airport-cargo-navigation.js';
 import { createAirportCargoMissionRuntime } from './src/airport-cargo-mission-runtime.js';
 import { AIRPORT_CARGO_INTRO_BEATS } from './src/cargo-story-intro.js';
-import { AIRPORT_CARGO_INTRO_BEATS, RETURN_TO_CITY_TAGLINE } from './src/cargo-story-intro.js';
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x080d14);
