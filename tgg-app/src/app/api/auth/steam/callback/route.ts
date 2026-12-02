@@ -11,8 +11,10 @@ export async function GET(request: NextRequest) {
   }
 
   const claimedId = request.nextUrl.searchParams.get('openid.claimed_id') ?? '';
-  const match = claimedId.match(/\/id\/(\d+)$/);
-  if (!match) return NextResponse.json({ error: 'invalid_steam_identity' }, { status: 400 });
+  const steamId = claimedId.split('/').at(-1) ?? '';
+  if (!claimedId.includes('/id/') || !/^\d+$/.test(steamId)) {
+    return NextResponse.json({ error: 'invalid_steam_identity' }, { status: 400 });
+  }
 
   const verify = new URLSearchParams(request.nextUrl.searchParams);
   verify.set('openid.mode', 'check_authentication');
@@ -27,9 +29,9 @@ export async function GET(request: NextRequest) {
   }
 
   const player = await db.tggPlayer.upsert({
-    where: { steamId: match[1] },
+    where: { steamId },
     update: {},
-    create: { steamId: match[1] },
+    create: { steamId },
   });
   const token = createPlayerSessionToken(player.id);
   if (!token) {
