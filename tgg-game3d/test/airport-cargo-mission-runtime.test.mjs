@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { createAirportCargoMissionRuntime } from '../src/airport-cargo-mission-runtime.js';
 import { SAVE_KEY, parseProgress } from '../src/progress.js';
+import { MAYA_STORY_UNLOCK_ID } from '../src/cargo-mission-progress.js';
 
 function makeScene() {
   const children = new Set();
@@ -121,5 +122,28 @@ test('session-only cargo progress remains playable when storage is unavailable',
   runtime.van.reset(410, -120, 0);
   assert.equal(runtime.updateInteraction().state.stage, 'deliver-to-airport');
   assert.equal(runtime.snapshot().saveStatus, 'unavailable');
+  runtime.dispose();
+});
+
+test('completed airport return writes the Maya unlock marker to the shared journal', () => {
+  const values = new Map();
+  const storage = {
+    getItem(key) { return values.has(key) ? values.get(key) : null; },
+    setItem(key, value) { values.set(key, String(value)); },
+    removeItem(key) { values.delete(key); },
+  };
+  const runtime = createAirportCargoMissionRuntime({
+    scene: makeScene(), storage, canOccupy: () => true, hq: { x: 39, z: 39 },
+  });
+  runtime.collectVan();
+  runtime.van.reset(410, -120, 0);
+  runtime.updateInteraction();
+  runtime.van.reset(535, -120, 0);
+  runtime.updateInteraction();
+  runtime.van.reset(39, 39, 0);
+  const completed = runtime.updateInteraction();
+  assert.equal(completed.state.mayaUnlocked, true);
+  const saved = parseProgress(values.get(SAVE_KEY)).progress;
+  assert.ok(saved.journal.completed.includes(MAYA_STORY_UNLOCK_ID));
   runtime.dispose();
 });
