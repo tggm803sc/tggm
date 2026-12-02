@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { BACKUP_KEY, SAVE_KEY, defaultProgress, parseProgress, serializeProgress } from '../src/progress.js';
 import { PENDING_KEY } from '../src/save-status.js';
-import { MAYA_STORY_UNLOCK_ID } from '../src/cargo-mission-progress.js';
+import { AIRPORT_CARGO_JOURNAL_EVENTS, MAYA_STORY_UNLOCK_ID } from '../src/cargo-mission-progress.js';
 import {
   MAYA_STORY_JOURNAL_EVENTS,
   advanceMayaStory,
@@ -13,7 +13,7 @@ import {
 function unlockedProgress() {
   return {
     ...defaultProgress(),
-    journal: { completed: [MAYA_STORY_UNLOCK_ID] },
+    journal: { completed: [...Object.values(AIRPORT_CARGO_JOURNAL_EVENTS), MAYA_STORY_UNLOCK_ID] },
   };
 }
 
