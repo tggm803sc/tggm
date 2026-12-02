@@ -37,3 +37,14 @@ export function canCargoVanOccupy(x, z) {
     && z >= bounds.minZ && z <= bounds.maxZ
   ));
 }
+
+/** Add a simple clearance check against the current traffic vehicle positions. */
+export function canCargoVanOccupyWithTraffic(x, z, trafficPositions = [], clearance = 4.6) {
+  if (!canCargoVanOccupy(x, z) || !Array.isArray(trafficPositions)) return false;
+  if (!Number.isFinite(clearance) || clearance < 0) return false;
+  return !trafficPositions.some((position) => (
+    Number.isFinite(position?.x)
+    && Number.isFinite(position?.z)
+    && Math.hypot(x - position.x, z - position.z) < clearance
+  ));
+}
