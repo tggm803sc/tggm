@@ -1,0 +1,52 @@
+import { describe, it, expect } from 'vitest';
+import { buildDependencyGraph, computeImpact, detectConflicts, recommendMerge } from './index.js';
+
+const components = [
+  { id: 'core', name: 'Core', repository: 'tggm', dependencies: [] },
+  { id: 'world', name: 'World', repository: 'tggm', dependencies: ['core'] },
+  { id: 'ui', name: 'UI', repository: 'tggm', dependencies: ['world'] },
+];
+
+describe('Merge Intelligence', () => {
+  it('builds a dependency graph', () => {
+    const g = buildDependencyGraph(components);
+    expect(g.get('world')).toEqual(new Set(['core']));
+  });
+
+  it('computes transitive impact', () => {
+    expect(computeImpact('core', components)).toEqual(
+      expect.arrayContaining(['core', 'world', 'ui'])
+    );
+    expect(computeImpact('ui', components)).toEqual(['ui']);
+  });
+
+  it('detects same-file conflicts', () => {
+    const ours = [{ id: 'a', componentId: 'core', author: 'kilo', files: ['x.ts'], additions: 1, deletions: 0 }];
+    const theirs = [{ id: 'b', componentId: 'core', author: 'freebuff', files: ['x.ts'], additions: 1, deletions: 1 }];
+    const c = detectConflicts(ours, theirs);
+    expect(c).toHaveLength(1);
+    expect(c[0].severity).toBe('high');
+  });
+
+  it('no conflict for disjoint files', () => {
+    const ours = [{ id: 'a', componentId: 'core', author: 'kilo', files: ['a.ts'], additions: 1, deletions: 0 }];
+    const theirs = [{ id: 'b', componentId: 'core', author: 'freebuff', files: ['b.ts'], additions: 1, deletions: 0 }];
+    expect(detectConflicts(ours, theirs)).toHaveLength(0);
+  });
+
+  it('recommends manual on conflict', () => {
+    const ours = [{ id: 'a', componentId: 'core', author: 'kilo', files: ['x.ts'], additions: 1, deletions: 0 }];
+    const theirs = [{ id: 'b', componentId: 'core', author: 'freebuff', files: ['x.ts'], additions: 1, deletions: 0 }];
+    const r = recommendMerge(ours, theirs, components);
+    expect(r.safe).toBe(false);
+    expect(r.strategy).toBe('manual');
+  });
+
+  it('recommends rebase on cross-component impact', () => {
+    const ours = [{ id: 'a', componentId: 'core', author: 'kilo', files: ['a.ts'], additions: 1, deletions: 0 }];
+    const theirs = [{ id: 'b', componentId: 'ui', author: 'freebuff', files: ['b.ts'], additions: 1, deletions: 0 }];
+    const r = recommendMerge(ours, theirs, components);
+    expect(r.safe).toBe(true);
+    expect(r.strategy).toBe('rebase');
+  });
+});

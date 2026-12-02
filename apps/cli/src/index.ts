@@ -1,0 +1,85 @@
+#!/usr/bin/env node
+/**
+ * TGG FORGE CLI
+ */
+
+import { createSnapshot, restoreSnapshot } from '@tgg/sandbox-manager';
+import { submitJob, executeJobs } from '@tgg/fastlane';
+import { createRelease, requestApproval, approve, markDeployed } from '@tgg/release-guard';
+import { createTask, nextSafeTask, registerAgent } from '@tgg/orchestrator';
+
+const args = process.argv.slice(2);
+const command = args[0];
+
+function printHelp() {
+  console.log(`
+TGG FORGE CLI v0.1.0
+
+Usage:
+  tgg-forge <command> [options]
+
+Commands:
+  snapshot create <env-id> <name>
+  snapshot restore <env-id> <snap-id>
+  job run <name1> <name2> ...
+  release new <project> <version> <creator>
+  release approve <release-id> <approver>
+  task next <repo> <capability>
+  help
+`);
+}
+
+async function main() {
+  switch (command) {
+    case 'snapshot': {
+      const sub = args[1];
+      if (sub === 'create') {
+        const s = await createSnapshot(args[2], args[3]);
+        console.log(`Snapshot created: ${s.id}`);
+      } else if (sub === 'restore') {
+        const e = await restoreSnapshot(args[2], args[3]);
+        console.log(`Environment restored: ${e.id}`);
+      } else printHelp();
+      break;
+    }
+    case 'job': {
+      if (args[1] === 'run') {
+        const names = args.slice(2);
+        const jobs = await Promise.all(names.map((n) => submitJob(n)));
+        const r = await executeJobs(jobs);
+        console.log(`Completed ${r.length} jobs`);
+      } else printHelp();
+      break;
+    }
+    case 'release': {
+      if (args[1] === 'new') {
+        const r = createRelease(args[2], args[3], args[4]);
+        requestApproval(r, args[4]);
+        console.log(`Release created: ${r.id} (${r.status})`);
+      } else printHelp();
+      break;
+    }
+    case 'task': {
+      if (args[1] === 'next') {
+        const agent = registerAgent({ id: 'kilo', role: 'engineering', capabilities: [args[3]], status: 'online' });
+        const t = createTask('next-task', args[2], [args[3]]);
+        const next = nextSafeTask([t], [agent]);
+        console.log(next ? `Next task: ${next.id}` : 'No safe task');
+      } else printHelp();
+      break;
+    }
+    case 'help':
+    case undefined:
+      printHelp();
+      break;
+    default:
+      console.error(`Unknown command: ${command}`);
+      printHelp();
+      process.exit(1);
+  }
+}
+
+main().catch((e) => {
+  console.error('Error:', e.message);
+  process.exit(1);
+});
