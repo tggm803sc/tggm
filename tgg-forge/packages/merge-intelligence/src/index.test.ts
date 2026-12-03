@@ -46,6 +46,40 @@ describe('Merge Intelligence', () => {
     expect(c[0].severity).toBe('high');
   });
 
+  it('detects delete-modify conflicts from explicit Git operation metadata', () => {
+    const ours = [{
+      id: 'delete-a', componentId: 'core', author: 'kilo', files: ['src/a.ts'],
+      fileChanges: [{ path: 'src/a.ts', operation: 'delete' as const }], additions: 0, deletions: 10,
+    }];
+    const theirs = [{
+      id: 'modify-a', componentId: 'core', author: 'freebuff', files: ['src/a.ts'],
+      fileChanges: [{ path: 'src/a.ts', operation: 'modify' as const }], additions: 3, deletions: 1,
+    }];
+    expect(detectConflicts(ours, theirs).map((conflict) => conflict.type)).toEqual(['delete-modify']);
+  });
+
+  it('detects rename collisions against edits to the old path', () => {
+    const ours = [{
+      id: 'rename-a', componentId: 'core', author: 'kilo', files: ['src/new.ts'],
+      fileChanges: [{ path: 'src/new.ts', previousPath: 'src/old.ts', operation: 'rename' as const }],
+      additions: 1, deletions: 1,
+    }];
+    const theirs = [{
+      id: 'edit-old', componentId: 'core', author: 'freebuff', files: ['src/old.ts'],
+      additions: 2, deletions: 0,
+    }];
+    expect(detectConflicts(ours, theirs).map((conflict) => conflict.type)).toContain('rename');
+  });
+
+  it('requires previousPath for explicit renames', () => {
+    const changes = [{
+      id: 'bad-rename', componentId: 'core', author: 'kilo', files: ['src/new.ts'],
+      fileChanges: [{ path: 'src/new.ts', operation: 'rename' as const }],
+      additions: 1, deletions: 1,
+    }];
+    expect(() => detectConflicts(changes, [])).toThrow(/requires previousPath/);
+  });
+
   it('no conflict for disjoint files', () => {
     const ours = [{ id: 'a', componentId: 'core', author: 'kilo', files: ['a.ts'], additions: 1, deletions: 0 }];
     const theirs = [{ id: 'b', componentId: 'core', author: 'freebuff', files: ['b.ts'], additions: 1, deletions: 0 }];
