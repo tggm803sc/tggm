@@ -12,6 +12,8 @@ import type { Environment, SandboxState, Snapshot } from './types.js';
 
 /** Storage contract the manager is written against. */
 export interface SandboxProvider {
+  /** Optional multi-record transaction support for durable providers. */
+  transaction?<T>(operation: () => Promise<T>): Promise<T>;
   createEnvironment(env: Environment): Promise<void>;
   getEnvironment(id: string): Promise<Environment | undefined>;
   updateEnvironment(env: Environment): Promise<void>;
