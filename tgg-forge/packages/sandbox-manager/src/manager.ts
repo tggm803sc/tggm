@@ -93,7 +93,7 @@ export class SandboxManager {
     // Checksum covers the non-secret, snapshot-able content only.
     env.checksum = checksumFiles(included);
 
-await this.inTransaction(async () => {
+    await this.inTransaction(async () => {
     await this.provider.createEnvironment(env);
     try {
       await this.provider.writeState(state);
@@ -115,7 +115,7 @@ await this.inTransaction(async () => {
       );
     }
 
-});
+    });
     return env;
   }
 
@@ -172,7 +172,7 @@ await this.inTransaction(async () => {
       metadata: { ...state.metadata },
     };
 
-await this.inTransaction(async () => {
+    await this.inTransaction(async () => {
     await this.provider.saveSnapshot(snapshot, snapshotState);
 
     env.snapshotId = snapshot.id;
@@ -199,7 +199,7 @@ await this.inTransaction(async () => {
     }
 
 
-});
+    });
     return snapshot;
   }
 
@@ -294,7 +294,7 @@ await this.inTransaction(async () => {
       files: restoredFiles,
       metadata: { ...snapshotState.metadata },
     };
-await this.inTransaction(async () => {
+    await this.inTransaction(async () => {
     await this.provider.writeState(restoredState);
 
     env.snapshotId = snapshot.id;
@@ -325,7 +325,7 @@ await this.inTransaction(async () => {
     }
 
 
-});
+    });
     return env;
   }
 
@@ -368,7 +368,7 @@ await this.inTransaction(async () => {
       metadata: { ...sourceState.metadata },
     };
 
-await this.inTransaction(async () => {
+    await this.inTransaction(async () => {
     await this.provider.createEnvironment(clone);
     try {
       await this.provider.writeState(clonedState);
@@ -389,7 +389,7 @@ await this.inTransaction(async () => {
       );
     }
 
-});
+    });
     return clone;
   }
 
