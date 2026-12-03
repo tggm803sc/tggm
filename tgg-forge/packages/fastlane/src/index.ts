@@ -15,7 +15,12 @@ export interface Job {
   error?: string;
 }
 
-export type JobRunner = (job: Readonly<Job>) => Promise<void>;
+export type JobRunner = (job: Readonly<Job>, signal?: AbortSignal) => Promise<void>;
+
+export interface ExecuteOptions {
+  /** Maximum wall-clock time per job. Timeout aborts the runner signal. */
+  timeoutMs?: number;
+}
 
 export interface CacheAdapter {
   get<T>(key: string): Promise<T | null>;
@@ -42,6 +47,7 @@ function newId(prefix: string): string {
 }
 
 export async function submitJob(name: string, priority = 0): Promise<Job> {
+  if (!name.trim()) throw new Error('job name is required');
   const job: Job = {
     id: newId('job'),
     name,
@@ -53,16 +59,32 @@ export async function submitJob(name: string, priority = 0): Promise<Job> {
   return job;
 }
 
-async function executeJob(job: Job, runner: JobRunner): Promise<Job> {
+async function executeJob(job: Job, runner: JobRunner, timeoutMs?: number): Promise<Job> {
   job.status = 'running';
   job.startedAt = new Date();
+  const controller = new AbortController();
+  let timeout: ReturnType<typeof setTimeout> | undefined;
   try {
-    await runner(job);
+    const execution = runner(job, controller.signal);
+    if (timeoutMs === undefined) {
+      await execution;
+    } else {
+      await Promise.race([
+        execution,
+        new Promise<never>((_, reject) => {
+          timeout = setTimeout(() => {
+            controller.abort();
+            reject(new Error(`job timed out after ${timeoutMs}ms`));
+          }, timeoutMs);
+        }),
+      ]);
+    }
     job.status = 'completed';
   } catch (error) {
     job.status = 'failed';
     job.error = error instanceof Error ? error.message : String(error);
   } finally {
+    if (timeout) clearTimeout(timeout);
     job.completedAt = new Date();
     job.duration = job.completedAt.getTime() - job.startedAt.getTime();
   }
@@ -72,10 +94,14 @@ async function executeJob(job: Job, runner: JobRunner): Promise<Job> {
 export async function executeJobs(
   jobs: Job[],
   maxConcurrency = 4,
-  runner?: JobRunner
+  runner?: JobRunner,
+  options: ExecuteOptions = {},
 ): Promise<Job[]> {
   if (!Number.isInteger(maxConcurrency) || maxConcurrency < 1) {
     throw new RangeError('maxConcurrency must be a positive integer');
+  }
+  if (options.timeoutMs !== undefined && (!Number.isInteger(options.timeoutMs) || options.timeoutMs < 1)) {
+    throw new RangeError('timeoutMs must be a positive integer');
   }
   if (!runner) {
     throw new Error('Fastlane runner is not configured; refusing to report simulated job success');
@@ -84,7 +110,7 @@ export async function executeJobs(
   const results: Job[] = [];
   for (let i = 0; i < jobs.length; i += maxConcurrency) {
     const batch = jobs.slice(i, i + maxConcurrency);
-    results.push(...(await Promise.all(batch.map((job) => executeJob(job, runner)))));
+    results.push(...(await Promise.all(batch.map((job) => executeJob(job, runner, options.timeoutMs))));
   }
   return results;
 }
