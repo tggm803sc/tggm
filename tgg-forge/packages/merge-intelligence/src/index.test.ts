@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { buildDependencyGraph, computeImpact, detectConflicts, recommendMerge } from './index.js';
+import { buildDependencyGraph, computeImpact, detectConflicts, recommendMerge, validateDependencyGraph } from './index.js';
 
 const components = [
   { id: 'core', name: 'Core', repository: 'tggm', dependencies: [] },
@@ -11,6 +11,24 @@ describe('Merge Intelligence', () => {
   it('builds a dependency graph', () => {
     const g = buildDependencyGraph(components);
     expect(g.get('world')).toEqual(new Set(['core']));
+  });
+
+  it('validates unknown dependencies and dependency cycles', () => {
+    expect(validateDependencyGraph([
+      { id: 'a', name: 'A', repository: 'tggm', dependencies: ['missing'] },
+    ])).toEqual(expect.arrayContaining([expect.stringContaining('unknown dependency')]));
+    expect(validateDependencyGraph([
+      { id: 'a', name: 'A', repository: 'tggm', dependencies: ['b'] },
+      { id: 'b', name: 'B', repository: 'tggm', dependencies: ['a'] },
+    ])).toEqual(expect.arrayContaining([expect.stringContaining('dependency cycle')]));
+  });
+
+  it('refuses a merge when the component dependency graph is invalid', () => {
+    const invalid = [{ id: 'core', name: 'Core', repository: 'tggm', dependencies: ['missing'] }];
+    const result = recommendMerge([], [], invalid);
+    expect(result.safe).toBe(false);
+    expect(result.strategy).toBe('manual');
+    expect(result.conflicts[0].type).toBe('dependency');
   });
 
   it('computes transitive impact', () => {
