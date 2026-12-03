@@ -26,14 +26,16 @@ describe('createTrustedProcessRunner', () => {
     ])).toThrow(/duplicate trusted command/);
   });
 
-  it('rejects invalid paths and environment keys before launch', () => {
-    expect(() => createTrustedProcessRunner([{
+  it('rejects invalid paths and environment keys before launch', async () => {
+    const badPath = createTrustedProcessRunner([{
       id: 'bad', executable: 'node', args: [], cwd: process.cwd(),
-    }])).not.toThrow();
-    expect(() => createTrustedProcessRunner([{
+    }]);
+    await expect(badPath(await submitJob('bad'))).rejects.toThrow(/absolute executable/);
+    const badEnv = createTrustedProcessRunner([{
       id: 'bad-env', executable: process.execPath, args: [], cwd: process.cwd(),
       env: { 'BAD=KEY': 'value' },
-    }])).not.toThrow();
+    }]);
+    await expect(badEnv(await submitJob('bad-env'))).rejects.toThrow(/invalid trusted command environment/);
   });
 
   it('reports non-zero exit codes and bounds captured output', async () => {
