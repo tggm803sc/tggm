@@ -7,12 +7,13 @@ import {
   parseProgress,
   serializeProgress,
   studioRelease,
+  studioSession,
 } from '../src/progress.js';
 import {
   AIRPORT_CARGO_JOURNAL_EVENTS,
   MAYA_STORY_UNLOCK_ID,
 } from '../src/cargo-mission-progress.js';
-import { MAYA_STORY_JOURNAL_EVENTS } from '../src/maya-story-progress.js';
+import { MAYA_STORY_JOURNAL_EVENTS, saveMayaStudioSession } from '../src/maya-story-progress.js';
 import {
   THE_ROOM,
   THE_ROOM_BEATS,
@@ -270,4 +271,41 @@ test('the released take survives a reload and is written only with the release b
   });
   assert.equal(theRoomScene(reloaded).status, 'complete');
   assert.equal(studioRelease(defaultProgress()), null);
+});
+
+
+test('Studio 808 arrangement autosave is gated and resumes from the shared campaign save', () => {
+  const lockedStore = memoryStore();
+  const arrangement = {
+    tempo: 96,
+    leadTrack: 'keys',
+    steps: {
+      drums: Array.from({ length: 16 }, (_, index) => index % 4 === 0),
+      bass: Array.from({ length: 16 }, (_, index) => index % 3 === 0),
+      keys: Array.from({ length: 16 }, (_, index) => index % 5 === 0),
+      vocal: Array.from({ length: 16 }, () => false),
+    },
+    updatedAt: '2026-12-03T04:00:00.000Z',
+  };
+
+  const refused = saveMayaStudioSession(lockedStore, arrangement);
+  assert.equal(refused.status, 'locked');
+  assert.equal(lockedStore.getItem(SAVE_KEY), null, 'locked story cannot write a studio snapshot');
+
+  const unlockedStore = storeWith(cargoUnlockedProgress(['act-one:studio']));
+  const saved = saveMayaStudioSession(unlockedStore, arrangement);
+  assert.equal(saved.status, 'saved');
+  assert.equal(saved.changed, true);
+  assert.deepEqual(studioSession(read(unlockedStore)), arrangement);
+  assert.ok(read(unlockedStore).journal.completed.includes('act-one:studio'));
+
+  // Reloading the save is enough to rebuild the arrangement; no second key is used.
+  const rebooted = parseProgress(unlockedStore.getItem(SAVE_KEY)).progress;
+  assert.deepEqual(studioSession(rebooted), arrangement);
+
+  const newerStore = memoryStore({
+    [SAVE_KEY]: JSON.stringify({ version: 999, studioSession: arrangement }),
+  });
+  assert.equal(saveMayaStudioSession(newerStore, arrangement).status, 'newer');
+  assert.equal(JSON.parse(newerStore.getItem(SAVE_KEY)).version, 999);
 });
