@@ -120,3 +120,18 @@ test('Studio 808 playback follows live tempo changes and stops when the route is
   assert.match(game, /document\.visibilityState === 'hidden'/);
   assert.match(game, /window\.addEventListener\('pagehide', stopPlayback\)/);
 });
+
+
+test('Studio 808 restores and autosaves its arrangement through the shared campaign save', async () => {
+  const game = await source('the-room-game.js');
+  const save = await source('src/maya-story-progress.js');
+  const progress = await source('src/progress.js');
+  assert.match(game, /studioSession\(progress\) \?\? createStudioSession\(\)/);
+  assert.match(game, /saveMayaStudioSession\(storage, snapshot\)/);
+  assert.match(game, /persistSession\(\);/);
+  assert.match(save, /export function saveMayaStudioSession/);
+  assert.match(save, /writeProgressVerified\(storage, next\)/);
+  assert.match(progress, /export function normalizeStudioSession/);
+  assert.match(progress, /export function setStudioSession/);
+  assert.match(progress, /payload\.studioSession = session/);
+});
