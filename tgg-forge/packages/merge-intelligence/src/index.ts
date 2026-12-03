@@ -43,6 +43,41 @@ export function buildDependencyGraph(
   return g;
 }
 
+/** Returns structural dependency errors (unknown nodes, duplicate IDs and cycles). */
+export function validateDependencyGraph(components: Component[]): string[] {
+  const errors: string[] = [];
+  const ids = new Set<string>();
+  for (const component of components) {
+    if (!component.id.trim()) errors.push('component id must not be empty');
+    if (ids.has(component.id)) errors.push(`duplicate component id: ${component.id}`);
+    ids.add(component.id);
+  }
+  const graph = buildDependencyGraph(components);
+  for (const [id, dependencies] of graph) {
+    for (const dependency of dependencies) {
+      if (!ids.has(dependency)) errors.push(`unknown dependency ${dependency} referenced by ${id}`);
+    }
+  }
+
+  const visiting = new Set<string>();
+  const visited = new Set<string>();
+  const visit = (id: string): void => {
+    if (visited.has(id)) return;
+    if (visiting.has(id)) {
+      errors.push(`dependency cycle detected at ${id}`);
+      return;
+    }
+    visiting.add(id);
+    for (const dependency of graph.get(id) ?? []) {
+      if (graph.has(dependency)) visit(dependency);
+    }
+    visiting.delete(id);
+    visited.add(id);
+  };
+  for (const id of graph.keys()) visit(id);
+  return [...new Set(errors)];
+}
+
 export function computeImpact(componentId: string, components: Component[]): string[] {
   const graph = buildDependencyGraph(components);
   const impacted = new Set<string>([componentId]);
@@ -116,6 +151,14 @@ export function recommendMerge(
   components: Component[]
 ): MergeRecommendation {
   const conflicts = detectConflicts(ours, theirs);
+  const graphErrors = validateDependencyGraph(components);
+  if (graphErrors.length > 0) {
+    conflicts.push({
+      file: 'component-dependency-graph',
+      type: 'dependency',
+      severity: 'high',
+    });
+  }
   const impacted = new Set<string>();
   for (const c of [...ours, ...theirs]) {
     for (const id of computeImpact(c.componentId, components)) impacted.add(id);
@@ -126,7 +169,9 @@ export function recommendMerge(
       strategy: 'manual',
       conflicts,
       impactedComponents: [...impacted],
-      message: `${conflicts.length} conflict(s) require manual resolution`,
+      message: graphErrors.length > 0
+        ? `Invalid dependency graph: ${graphErrors.join('; ')}`
+        : `${conflicts.length} conflict(s) require manual resolution`,
     };
   }
   if (impacted.size > 1) {
