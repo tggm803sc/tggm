@@ -38,6 +38,11 @@ spec:
                   key: TGG_FLOW_OPERATOR_PLAYER_IDS
             - name: TGG_VIDEO_AI_INTERNAL_URL
               value: "http://tgg-video-ai:10050"
+            - name: TGG_VIDEO_AI_INTERNAL_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: tgg-video-ai-secrets
+                  key: TGG_VIDEO_AI_INTERNAL_TOKEN
           readinessProbe:
             httpGet:
               path: /api/health
@@ -109,6 +114,11 @@ spec:
               value: "0.0.0.0"
             - name: TGG_VIDEO_AI_PORT
               value: "10050"
+            - name: TGG_VIDEO_AI_INTERNAL_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: tgg-video-ai-secrets
+                  key: TGG_VIDEO_AI_INTERNAL_TOKEN
             - name: TGG_VIDEO_AI_ROOT
               value: "/data/tgg-video-ai"
             - name: TGG_VIDEO_AI_OUTPUT_DIR
