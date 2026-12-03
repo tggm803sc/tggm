@@ -167,6 +167,22 @@ function imageDimensions(bytes) {
     if (ascii(12, 'VP8X') && bytes.length >= 30) {
       return { width: 1 + u8(24) + (u8(25) << 8) + (u8(26) << 16), height: 1 + u8(27) + (u8(28) << 8) + (u8(29) << 16), format: 'webp' };
     }
+    if (ascii(12, 'VP8 ') && bytes.length >= 30 &&
+        u8(23) === 0x9d && u8(24) === 0x01 && u8(25) === 0x2a) {
+      return {
+        width: ((u8(27) & 0x3f) << 8) | u8(26),
+        height: ((u8(29) & 0x3f) << 8) | u8(28),
+        format: 'webp',
+      };
+    }
+    if (ascii(12, 'VP8L') && bytes.length >= 25 && u8(20) === 0x2f) {
+      const b1 = u8(21), b2 = u8(22), b3 = u8(23), b4 = u8(24);
+      return {
+        width: 1 + b1 + ((b2 & 0x3f) << 8),
+        height: 1 + ((b2 >> 6) & 0x03) + (b3 << 2) + ((b4 & 0x0f) << 10),
+        format: 'webp',
+      };
+    }
     return null;
   }
   if (u8(0) !== 0xff || u8(1) !== 0xd8) return null;
