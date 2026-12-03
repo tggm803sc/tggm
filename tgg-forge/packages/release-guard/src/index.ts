@@ -1,0 +1,119 @@
+/**
+ * TGG Release Guard
+ * Deployment pipelines, approvals, audit records, verified rollback.
+ */
+
+export type ReleaseStatus =
+  | 'draft'
+  | 'pending-approval'
+  | 'approved'
+  | 'deploying'
+  | 'deployed'
+  | 'failed'
+  | 'rolled-back';
+
+export interface Approval {
+  id: string;
+  releaseId: string;
+  approver: string;
+  role: 'releaser' | 'reviewer' | 'admin';
+  decision: 'approved' | 'rejected';
+  at: Date;
+  note?: string;
+}
+
+export interface AuditEntry {
+  id: string;
+  releaseId: string;
+  action: string;
+  actor: string;
+  at: Date;
+  metadata?: Record<string, unknown>;
+}
+
+export interface Release {
+  id: string;
+  version: string;
+  project: string;
+  status: ReleaseStatus;
+  createdAt: Date;
+  createdBy: string;
+  approvals: Approval[];
+  audit: AuditEntry[];
+  rollbackTo?: string;
+}
+
+function newId(prefix: string): string {
+  return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
+}
+
+function record(r: Release, action: string, actor: string, metadata?: Record<string, unknown>): void {
+  r.audit.push({ id: newId('aud'), releaseId: r.id, action, actor, at: new Date(), metadata });
+}
+
+export function createRelease(project: string, version: string, createdBy: string): Release {
+  const r: Release = {
+    id: newId('rel'),
+    version,
+    project,
+    status: 'draft',
+    createdAt: new Date(),
+    createdBy,
+    approvals: [],
+    audit: [],
+  };
+  record(r, 'release-created', createdBy);
+  return r;
+}
+
+export function requestApproval(r: Release, actor: string): Release {
+  if (r.status !== 'draft') throw new Error('only draft releases can request approval');
+  r.status = 'pending-approval';
+  record(r, 'approval-requested', actor);
+  return r;
+}
+
+export function approve(
+  r: Release,
+  approver: string,
+  role: Approval['role'],
+  decision: Approval['decision'],
+  note?: string
+): Release {
+  if (r.status !== 'pending-approval') throw new Error('release is not pending approval');
+  if (approver === r.createdBy && role !== 'admin') {
+    throw new Error('separation of duties: creator cannot approve own release');
+  }
+  r.approvals.push({ id: newId('appr'), releaseId: r.id, approver, role, decision, at: new Date(), note });
+  record(r, `approval-${decision}`, approver, { role, note });
+  r.status = r.approvals.some((a) => a.decision === 'rejected') ? 'draft' : 'approved';
+  return r;
+}
+
+export function markDeployed(r: Release, actor: string): Release {
+  if (r.status !== 'approved') throw new Error('only approved releases can be deployed');
+  r.status = 'deployed';
+  record(r, 'deployed', actor, { version: r.version });
+  return r;
+}
+
+export function rollback(r: Release, targetReleaseId: string, actor: string): Release {
+  if (r.status !== 'deployed' && r.status !== 'failed') {
+    throw new Error('only deployed or failed releases can be rolled back');
+  }
+  r.status = 'rolled-back';
+  r.rollbackTo = targetReleaseId;
+  record(r, 'rolled-back', actor, { targetReleaseId });
+  return r;
+}
+
+export function summarize(r: Release) {
+  return {
+    id: r.id,
+    version: r.version,
+    project: r.project,
+    status: r.status,
+    approvalCount: r.approvals.length,
+    auditCount: r.audit.length,
+  };
+}

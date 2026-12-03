@@ -1,0 +1,54 @@
+import { describe, it, expect } from 'vitest';
+import { createTask, registerAgent, detectDuplicates, assignTask, nextSafeTask } from './index.js';
+
+const kilo = registerAgent({ id: 'kilo', role: 'engineering', capabilities: ['coding', 'review'], status: 'online' });
+const freebuff = registerAgent({ id: 'freebuff', role: 'build', capabilities: ['build', 'compile'], status: 'online' });
+
+describe('Orchestrator', () => {
+  it('detects same repo+title duplicates', () => {
+    const a = createTask('Fix bug', 'tggm', ['coding']);
+    const b = createTask('fix BUG', 'tggm', ['coding']);
+    expect(detectDuplicates([a, b])).toHaveLength(1);
+  });
+
+  it('ignores done tasks in duplicate detection', () => {
+    const a = createTask('Fix bug', 'tggm', ['coding']);
+    a.status = 'done';
+    const b = createTask('Fix bug', 'tggm', ['coding']);
+    expect(detectDuplicates([a, b])).toHaveLength(0);
+  });
+
+  it('assigns to a capable online agent', () => {
+    const t = createTask('Write code', 'tggm', ['coding']);
+    const a = assignTask(t, [kilo, freebuff]);
+    expect(a).not.toBeNull();
+    expect(a!.agentId).toBe('kilo');
+  });
+
+  it('returns null when no agent matches', () => {
+    expect(assignTask(createTask('Deploy', 'tggm', ['deploy']), [kilo, freebuff])).toBeNull();
+  });
+
+  it('does not assign tasks with unmet dependencies', () => {
+    expect(assignTask(createTask('Dependent', 'tggm', ['coding'], ['task-x']), [kilo])).toBeNull();
+  });
+
+  it('picks an open, capable, dependency-free task', () => {
+    const t = createTask('Write code', 'tggm', ['coding']);
+    const next = nextSafeTask([t], [kilo, freebuff]);
+    expect(next).not.toBeNull();
+    expect(next!.id).toBe(t.id);
+  });
+
+  it('skips tasks with unmet dependencies', () => {
+    const dep = createTask('Dep', 'tggm', ['coding']);
+    const t = createTask('Dependent', 'tggm', ['coding'], [dep.id]);
+    expect(nextSafeTask([t], [kilo])).toBeNull();
+  });
+
+  it('skips duplicates', () => {
+    const a = createTask('Fix bug', 'tggm', ['coding']);
+    const b = createTask('Fix bug', 'tggm', ['coding']);
+    expect(nextSafeTask([a, b], [kilo])).toBeNull();
+  });
+});

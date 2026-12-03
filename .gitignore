@@ -1,2 +1,10 @@
 # Local-only generated service credentials
 .env.tgg.local
+
+# TGG FORGE / nested workspace build output
+**/node_modules/
+**/dist/
+**/coverage/
+*.log
+.env
+.env.local
