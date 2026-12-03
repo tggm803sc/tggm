@@ -38,16 +38,16 @@ test('rejects untrusted identity hosts and non-HTTPS identity URLs', () => {
   assert.equal(readVerifiedSteamId(response({
     'openid.claimed_id': 'http://steamcommunity.com/openid/id/76561198000000000',
     'openid.identity': 'http://steamcommunity.com/openid/id/76561198000000000',
-  }), callback, state), null);
+  }), callback, state, now), null);
 });
 
 test('rejects identity mismatch and missing signed fields', () => {
   assert.equal(readVerifiedSteamId(response({
     'openid.identity': 'https://steamcommunity.com/openid/id/76561198000000001',
-  }), callback, state), null);
+  }), callback, state, now), null);
   assert.equal(readVerifiedSteamId(response({
     'openid.signed': 'claimed_id,identity,return_to,response_nonce',
-  }), callback, state), null);
+  }), callback, state, now), null);
 });
 
 test('rejects stale and future Steam response nonces', () => {
@@ -62,5 +62,5 @@ test('rejects stale and future Steam response nonces', () => {
 test('rejects a non-Steam OpenID endpoint', () => {
   assert.equal(readVerifiedSteamId(response({
     'openid.op_endpoint': 'https://evil.example/openid/login',
-  }), callback, state), null);
+  }), callback, state, now), null);
 });
