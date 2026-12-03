@@ -253,6 +253,35 @@ async function assertDriveSurface(page, route, selectors) {
   return found;
 }
 
+/**
+ * Beat 2's assignment through beat 4, driven entirely by taps: a tempo change, a
+ * real three-track arrangement, a lead track, the checklist that judges it, and
+ * the three beat advances after it. Both phone passes drive the session through
+ * here, so the 390 and 320 walks cannot drift apart.
+ */
+async function playArrangement(page) {
+  await page.click('#tempoUp');
+  for (const [track, steps] of [['drums', [0, 2, 4, 6, 8, 10]], ['bass', [0, 3, 6, 9, 12]], ['keys', [1, 5, 9, 13]]]) {
+    for (const step of steps) {
+      await page.click(`.track[data-track="${track}"] .step[data-step="${step}"]`);
+    }
+  }
+  await page.click('.track[data-track="drums"] .lead');
+  const checklist = await page.evaluate(() => [...document.querySelectorAll('#checklist li')].map((item) => ({ done: item.classList.contains('done'), label: item.textContent.trim() })));
+  record(checklist.length === 3 && checklist.every((item) => item.done), 'beat 2: all three assignment checks clear', checklist.map((item) => `${item.done ? 'ok' : 'no'} ${item.label}`).join(' | '));
+  await page.click('#beatAction');
+  await beatStage(page, '2 / 6');
+  // Beat 3 — Dante.
+  await page.click('#beatAction');
+  await beatStage(page, '3 / 6');
+  record(await page.isVisible('#figDante'), 'beat 3: Dante joins the room');
+
+  // Beat 4 — RECORD TAKE has to be armed by the arrangement, not by the advance.
+  record(!(await page.isDisabled('#btnRecord')), 'beat 4: RECORD TAKE is enabled by the arrangement');
+  await page.click('#beatAction');
+  await beatStage(page, '4 / 6');
+}
+
 async function beatStage(page, expected) {
   await page.waitForFunction(
     (want) => document.getElementById('stage')?.textContent?.includes(want),
@@ -350,29 +379,8 @@ async function main() {
     await beatStage(page, '1 / 6');
     record(await page.isVisible('#figMaya'), 'beat 1: Maya stands in the live room');
 
-    // Beat 2 — the assignment needs a tempo, a real three-track arrangement and
-    // a lead track; each one is a real operation on the session.
-    await page.click('#tempoUp');
-    for (const [track, steps] of [['drums', [0, 2, 4, 6, 8, 10]], ['bass', [0, 3, 6, 9, 12]], ['keys', [1, 5, 9, 13]]]) {
-      for (const step of steps) {
-        await page.click(`.track[data-track="${track}"] .step[data-step="${step}"]`);
-      }
-    }
-    await page.click('.track[data-track="drums"] .lead');
-    const checklist = await page.evaluate(() => [...document.querySelectorAll('#checklist li')].map((item) => ({ done: item.classList.contains('done'), label: item.textContent.trim() })));
-    record(checklist.length === 3 && checklist.every((item) => item.done), 'beat 2: all three assignment checks clear', checklist.map((item) => `${item.done ? 'ok' : 'no'} ${item.label}`).join(' | '));
-    await page.click('#beatAction');
-    await beatStage(page, '2 / 6');
-
-    // Beat 3 — Dante.
-    await page.click('#beatAction');
-    await beatStage(page, '3 / 6');
-    record(await page.isVisible('#figDante'), 'beat 3: Dante joins the room');
-
-    // Beat 4 — record the take through the story button.
-    record(!(await page.isDisabled('#btnRecord')), 'beat 4: RECORD TAKE is enabled by the arrangement');
-    await page.click('#beatAction');
-    await beatStage(page, '4 / 6');
+    // Beats 2-4 — the assignment, then the advances it unlocks.
+    await playArrangement(page);
 
     // Beat 5 — review, then release.
     await page.click('#beatAction');
@@ -463,20 +471,8 @@ async function main() {
       'room 320: MEET MAYA opens the beat and Maya is on screen',
     );
 
-    // Beats 2-4 — the same arrangement the 390 pass builds, on a 320px console.
-    await page.click('#tempoUp');
-    for (const [track, steps] of [['drums', [0, 2, 4, 6, 8, 10]], ['bass', [0, 3, 6, 9, 12]], ['keys', [1, 5, 9, 13]]]) {
-      for (const step of steps) {
-        await page.click(`.track[data-track="${track}"] .step[data-step="${step}"]`);
-      }
-    }
-    await page.click('.track[data-track="drums"] .lead');
-    await page.click('#beatAction');
-    await beatStage(page, '2 / 6');
-    await page.click('#beatAction');
-    await beatStage(page, '3 / 6');
-    await page.click('#beatAction');
-    await beatStage(page, '4 / 6');
+    // Beats 2-4 — the same arrangement walk the 390 pass drives, on a 320px console.
+    await playArrangement(page);
 
     // Beat 5 — the mix review panel has to fit a 320px phone.
     await page.click('#beatAction');
@@ -501,6 +497,14 @@ async function main() {
     await page.click('#btnRelease');
     await page.waitForSelector('#completePanel:not(.hidden)');
     await beatStage(page, '6 / 6');
+    // The last of the four panels: it has to fit 320px like the others, and its
+    // RETURN link is a tap target on the narrowest phone.
+    const completeNarrow = await assertPhoneLayout(page, 'room 320 completion');
+    record(
+      Boolean(completeNarrow.panel) && completeNarrow.panel.w <= completeNarrow.viewport,
+      'room 320 completion: the completion panel fits the phone',
+      `panel ${completeNarrow.panel?.w}px in ${completeNarrow.viewport}px`,
+    );
     const narrowSummary = (await page.textContent('#releaseSummary')).trim();
     record(
       /score \d+\/100/.test(narrowSummary),
