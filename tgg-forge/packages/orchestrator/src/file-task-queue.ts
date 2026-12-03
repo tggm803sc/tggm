@@ -29,6 +29,14 @@ function isMissing(error: unknown): boolean {
   return !!error && typeof error === 'object' && 'code' in error && error.code === 'ENOENT';
 }
 
+async function syncDirectory(directory: string): Promise<void> {
+  // Windows does not expose directory fsync through Node; file data is still
+  // fsynced before atomic rename, while POSIX also flushes directory metadata.
+  if (process.platform === 'win32') return;
+  const handle = await open(directory, 'r');
+  try { await handle.sync(); } finally { await handle.close(); }
+}
+
 export class FileTaskQueueStore {
   readonly root: string;
   private readonly file: string;
@@ -96,8 +104,7 @@ export class FileTaskQueueStore {
       try { await handle.writeFile(JSON.stringify(envelope) + '\n', 'utf8'); await handle.sync(); }
       finally { await handle.close(); }
       await rename(temp, this.file);
-      const directory = await open(this.root, 'r');
-      try { await directory.sync(); } finally { await directory.close(); }
+      await syncDirectory(this.root);
     } catch (error) {
       await rm(temp, { force: true }).catch(() => undefined);
       throw error;
