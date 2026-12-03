@@ -29,7 +29,6 @@ const FORMAT_VERSION = 1;
 const LOCK_TIMEOUT_MS = 10_000;
 const JOURNAL_VERSION = 1;
 const MANAGED_DIRS = ['environments', 'states', 'snapshots'] as const;
-type ManagedDir = typeof MANAGED_DIRS[number];
 interface JournalEntry { path: string; content: string; }
 interface TransactionJournal { version: number; entries: JournalEntry[]; }
 interface JournalEnvelope { version: number; checksum: string; payload: TransactionJournal; }
@@ -297,7 +296,12 @@ export class DiskProvider implements SandboxProvider {
 
   private async recoverTransactionJournal(): Promise<boolean> {
     let raw: string;
-    try { raw = await readFile(this.journalPath, 'utf8'); }
+    try {
+      const info = await lstat(this.journalPath);
+      if (info.isSymbolicLink() || !info.isFile()) throw new SandboxError('PROVIDER_ERROR', 'transaction journal must be a regular file');
+      assertPrivateMode(info.mode, 'transaction journal');
+      raw = await readFile(this.journalPath, 'utf8');
+    }
     catch (error) { if (missing(error)) return false; throw error; }
     let envelope: JournalEnvelope;
     try { envelope = JSON.parse(raw) as JournalEnvelope; }
