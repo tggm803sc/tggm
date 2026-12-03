@@ -19,6 +19,14 @@ function missing(error: unknown): boolean {
   return !!error && typeof error === 'object' && 'code' in error && error.code === 'ENOENT';
 }
 
+async function syncDirectory(directory: string): Promise<void> {
+  // Windows does not support fsync on directory handles (EPERM). File data is
+  // still fsynced before atomic rename; POSIX additionally flushes directory metadata.
+  if (process.platform === 'win32') return;
+  const handle = await open(directory, 'r');
+  try { await handle.sync(); } finally { await handle.close(); }
+}
+
 export class FileCacheAdapter implements CacheAdapter {
   readonly root: string;
 
@@ -102,8 +110,7 @@ export class FileCacheAdapter implements CacheAdapter {
         throw new Error('refusing to replace a non-regular cache entry');
       }
       await rename(temp, file);
-      const dir = await open(this.root, 'r');
-      try { await dir.sync(); } finally { await dir.close(); }
+      await syncDirectory(this.root);
     } catch (error) {
       await rm(temp, { force: true }).catch(() => undefined);
       throw error;
