@@ -118,7 +118,10 @@ function build() {
       ? 'Existing profile loaded on this device.'
       : 'New profile · choose your path to begin.';
   section.append(heading, intro, grid, careerFocus, status);
-  card.insertBefore(section, startButton);
+  // The button can sit inside the short-phone dock, so anchor on that wrapper.
+  const anchor = startButton.closest('.cta-dock') ?? startButton;
+  if (anchor.parentNode === card) card.insertBefore(section, anchor);
+  else card.append(section);
 
   const updateCareerFocus = () => {
     careerFocus.textContent = CAREER_OPTIONS.find((item) => item.id === career.value)?.focus ?? '';

@@ -591,9 +591,9 @@ body {
    overlay instead of 92vh of it, which alone puts the button 6px inside the card
    at 664px; the tighter padding widens that to 10px. Nothing changes size: every
    control keeps its 44px floor and taller phones keep the 92vh card.
-   A 320x568 phone is not fixed by this and still needs the card scrolled: its
-   narrower column wraps the copy far enough that the button sits ~160px under
-   the edge, which spacing cannot recover. */
+   A 320x568 phone cannot be fixed by spacing at all: the narrower column wraps
+   the copy far enough that the button sits ~160px under the edge, so the dock
+   below pins it to the card's bottom while everything above it scrolls. */
 @media (max-height: 720px) {
   .overlay {
     padding: 8px;
@@ -602,5 +602,17 @@ body {
   .card {
     max-height: 100%;
     padding: 16px;
+  }
+
+  /* Docked, not shrunk: the button keeps its 44px height and full width, and the
+     gradient hides the profile block sliding underneath it. */
+  .cta-dock {
+    position: sticky;
+    /* Into the card's own 16px padding, so no copy peeks around the button. */
+    bottom: -16px;
+    z-index: 1;
+    margin-top: 16px;
+    padding: 16px 0;
+    background: rgba(9, 12, 16, 0.98);
   }
 }

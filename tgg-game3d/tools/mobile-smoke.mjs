@@ -10,7 +10,8 @@
 //
 // All three routes are covered, each in the state a player actually meets it:
 //   the-room.html        the gate, then MEET MAYA → RELEASE
-//   index.html           the start card, then the coupe's drive surface
+//   index.html           the start card, then the coupe's drive surface, and
+//                        again at 320x568 where the card cannot fit the CTA
 //   cargo-mission.html   the story intro, the job card, then the van's HUD
 // The 3D routes get there in software WebGL, so a route that fails to boot shows
 // up as a missing canvas rather than a silently green layout.
@@ -266,8 +267,8 @@ async function main() {
   const worldErrors = [];
   const cargoErrors = [];
 
-  const openPage = async (seed, bucket = roomErrors) => {
-    const context = await browser.newContext({ ...DEVICE });
+  const openPage = async (seed, bucket = roomErrors, viewport = null) => {
+    const context = await browser.newContext({ ...DEVICE, ...(viewport ? { viewport } : {}) });
     if (seed) {
       await context.addInitScript(
         ([key, value]) => {
@@ -485,6 +486,45 @@ async function main() {
       !(await page.isVisible('#start')) && Number(running.speed) >= 0,
       'world: Start the engine dismisses the card and leaves the HUD live',
       `card hidden · speed ${running.speed} · ${running.distance} to ${running.objective}`,
+    );
+    await context.close();
+  }
+
+  // --- index.html at 320x568: the narrowest phone the CTA has to survive ----
+  heading('index.html · the coupe (320x568)');
+  {
+    const { context, page } = await openPage(null, worldErrors, { width: 320, height: 568 });
+    await page.goto(`${origin}/index.html`);
+    await page.waitForSelector('#start');
+    await assertPhoneLayout(page, 'world start 320');
+    // The stack above the button is ~160px taller than this card, so the CTA has
+    // to be docked to the card's bottom edge to be reachable at all.
+    const docked = await page.evaluate(() => {
+      const card = document.querySelector('#start .card');
+      const box = card.getBoundingClientRect();
+      const button = document.getElementById('btnStart').getBoundingClientRect();
+      return {
+        card: `y${Math.round(box.top)}..${Math.round(box.bottom)}`,
+        button: `y${Math.round(button.top)}..${Math.round(button.bottom)}`,
+        width: Math.round(button.width),
+        height: Math.round(button.height),
+        inside: button.top >= box.top - 1 && button.bottom <= box.bottom + 1,
+        onScreen: button.top >= 0 && button.bottom <= window.innerHeight,
+        scrolls: Math.round(card.scrollHeight - card.clientHeight),
+      };
+    });
+    record(
+      docked.inside && docked.onScreen && docked.height >= TOUCH_MIN && docked.width >= TOUCH_MIN,
+      'world start (320x568): the start button is docked on screen without scrolling',
+      `button ${docked.button} ${docked.width}x${docked.height} vs card ${docked.card} · ${docked.scrolls}px still scrolls`,
+    );
+    await page.click('#btnStart');
+    await page.waitForSelector('#start.hidden', { state: 'attached' });
+    const narrow = await readHud(page);
+    record(
+      !(await page.isVisible('#start')) && Number(narrow.speed) >= 0,
+      'world start (320x568): the docked button starts the drive',
+      `card hidden · speed ${narrow.speed} · ${narrow.distance} to ${narrow.objective}`,
     );
     await context.close();
   }
