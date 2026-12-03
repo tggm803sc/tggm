@@ -43,7 +43,10 @@ describe('JwtReleaseAuthenticator', () => {
 
   it('rejects tampered signatures and malformed credentials', async () => {
     const signed = token(baseClaims());
-    const tampered = signed.slice(0, -1) + (signed.endsWith('A') ? 'B' : 'A');
+    const parts = signed.split('.');
+    const signature = parts[2]!;
+    parts[2] = (signature.startsWith('A') ? 'B' : 'A') + signature.slice(1);
+    const tampered = parts.join('.');
     await expect(authenticator.authenticate(tampered)).rejects.toThrow(/signature/);
     await expect(authenticator.authenticate('not-a-jwt')).rejects.toThrow(/three segments/);
   });
