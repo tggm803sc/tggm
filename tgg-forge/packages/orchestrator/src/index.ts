@@ -144,3 +144,4 @@ export function nextSafeTask(tasks: Task[], agents: Agent[]): Task | null {
 
 export * from './file-claim-store.js';
 export * from './file-task-queue.js';
+export * from './postgres-claim-store.js';
