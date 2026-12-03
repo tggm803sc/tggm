@@ -1,12 +1,13 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { randomUUID } from 'node:crypto';
 
 const DEFAULT_ROOT=path.resolve(process.env.TGG_VIDEO_AI_ROOT||'/data/tgg-video-ai');
 const SAFE=/^[A-Za-z0-9._-]+$/;
 
 function safe(value,label){
   const out=String(value||'');
-  if(!SAFE.test(out))throw new Error(`invalid_${label}`);
+  if(!out || out==='.' || out==='..' || !SAFE.test(out))throw new Error(`invalid_${label}`);
   return out;
 }
 async function syncDir(dir){
@@ -18,12 +19,25 @@ async function syncDir(dir){
 async function durableWrite(file,value){
   const dir=path.dirname(file);
   await fs.mkdir(dir,{recursive:true});
-  const tmp=`${file}.tmp-${process.pid}-${Date.now()}`;
-  const handle=await fs.open(tmp,'w',0o600);
-  try{await handle.writeFile(JSON.stringify(value,null,2)+'\n','utf8');await handle.sync();}
-  finally{await handle.close();}
-  await fs.rename(tmp,file);
-  await syncDir(dir);
+  const tmp=`${file}.tmp-${process.pid}-${randomUUID()}`;
+  let handle;
+  try{
+    handle=await fs.open(tmp,'wx',0o600);
+    await handle.writeFile(JSON.stringify(value,null,2)+'\n','utf8');
+    await handle.sync();
+  }catch(error){
+    await handle?.close().catch(()=>{});
+    await fs.rm(tmp,{force:true}).catch(()=>{});
+    throw error;
+  }
+  await handle.close();
+  try{
+    await fs.rename(tmp,file);
+    await syncDir(dir);
+  }catch(error){
+    await fs.rm(tmp,{force:true}).catch(()=>{});
+    throw error;
+  }
 }
 
 export function createStore({root=DEFAULT_ROOT}={}){
