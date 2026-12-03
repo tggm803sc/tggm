@@ -161,8 +161,9 @@ export function parseGitNameStatus(output: string): FileChange[] {
       continue;
     }
     if (status.startsWith('C')) {
+      const sourcePath = tokens[index++];
       const path = tokens[index++];
-      if (!path) throw new Error('truncated Git copy record');
+      if (!sourcePath || !path) throw new Error('truncated Git copy record');
       changes.push({ path, operation: 'add' });
       continue;
     }
