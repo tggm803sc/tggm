@@ -5,7 +5,7 @@
  * local persistence adapter, not an authenticated identity or multi-host DB.
  */
 import { createHash, randomUUID } from 'node:crypto';
-import { mkdir, open, readFile, readdir, rename, rm, lstat } from 'node:fs/promises';
+import { mkdir, open, readFile, readdir, rename, rm, lstat, unlink } from 'node:fs/promises';
 import path from 'node:path';
 import type { Release } from './index.js';
 
@@ -19,6 +19,8 @@ export interface ReleaseStore {
   save(release: Release): Promise<void>;
   get(id: string): Promise<Release | null>;
   list(project?: string): Promise<Release[]>;
+  /** Optional atomic local read/modify/write transition. */
+  update?(id: string, mutate: (release: Release) => Release | Promise<Release>): Promise<Release>;
 }
 
 function missing(error: unknown): boolean {
@@ -65,10 +67,12 @@ function hydrate(payload: unknown, expectedId: string): Release {
 
 export class FileReleaseStore implements ReleaseStore {
   readonly root: string;
+  private readonly lockFile: string;
 
   constructor(rootDirectory: string) {
     if (!rootDirectory.trim()) throw new Error('release storage directory is required');
     this.root = path.resolve(rootDirectory);
+    this.lockFile = path.join(this.root, '.release-store.lock');
   }
 
   private async ensureRoot(): Promise<void> {
@@ -78,6 +82,50 @@ export class FileReleaseStore implements ReleaseStore {
     if (process.platform !== 'win32' && (info.mode & 0o077) !== 0) {
       throw new Error('release storage root permissions expose records to group/other users');
     }
+  }
+
+  private async withLock<T>(operation: () => Promise<T>): Promise<T> {
+    await this.ensureRoot();
+    const ownerToken = randomUUID();
+    const startedAt = Date.now();
+    let handle: Awaited<ReturnType<typeof open>> | undefined;
+    while (!handle) {
+      try {
+        handle = await open(this.lockFile, 'wx', 0o600);
+      } catch (error) {
+        if (!(error && typeof error === 'object' && 'code' in error && error.code === 'EEXIST')) throw error;
+        if (Date.now() - startedAt >= 5_000) {
+          throw new Error('timed out waiting for Release Guard store lock; stale locks require operator review');
+        }
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      }
+    }
+    try {
+      await handle.writeFile(JSON.stringify({ version: 1, ownerToken, pid: process.pid, createdAt: new Date().toISOString() }) + '\\n', 'utf8');
+      await handle.sync();
+      return await operation();
+    } finally {
+      await handle.close().catch(() => undefined);
+      try {
+        const lock = JSON.parse(await readFile(this.lockFile, 'utf8')) as { ownerToken?: unknown };
+        if (lock.ownerToken === ownerToken) await unlink(this.lockFile);
+      } catch (error) {
+        if (!missing(error)) {
+          // Keep uncertain lock state rather than risk deleting another writer's lock.
+        }
+      }
+    }
+  }
+
+  async update(id: string, mutate: (release: Release) => Release | Promise<Release>): Promise<Release> {
+    return this.withLock(async () => {
+      const current = await this.get(id);
+      if (!current) throw new Error(`release not found: ${id}`);
+      const next = await mutate(current);
+      if (next.id !== id) throw new Error('release transition cannot change the release identifier');
+      await this.save(next);
+      return next;
+    });
   }
 
   private file(id: string): string {
