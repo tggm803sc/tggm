@@ -58,14 +58,21 @@ test('the shared config keeps every 2.4 van value and gives the sedan its own', 
   assert.equal(van.exit.x, -2.6);
   assert.deepEqual(van.camera.cockpit.eye, { x: -0.55, y: 1.64, z: 1.22 });
   assert.equal(van.camera.cockpit.fov, 72);
-  assert.equal(van.camera.chase.fov, 58);
+  // PR #105 replaced the driver-side boom with a centred rear-follow camera;
+  // the authored 2.4 numbers live here so they cannot drift silently.
+  assert.equal(van.camera.chase.fov, 72);
+  assert.equal(van.camera.chase.position.x, 0, 'the default chase is centred behind the van');
 
   assert.equal(sedan.seats.length, 4, 'the sedan has four usable seats');
   assert.equal(sedan.driverSeat.z, 0.26);
   assert.ok(sedan.dimensions.height < van.dimensions.height, 'the sedan is lower than the van');
   assert.notEqual(sedan.paint, van.paint);
   assert.notEqual(sedan.camera.cockpit.fov, van.camera.cockpit.fov);
-  assert.notEqual(sedan.camera.chase.position.z, van.camera.chase.position.z);
+  assert.notEqual(
+    sedan.camera.chase.position.y,
+    van.camera.chase.position.y,
+    'the lower GT gets its own chase height even though both sit the same distance back',
+  );
   assert.ok(sedan.tuning.maxSpeed > van.tuning.maxSpeed, 'the sedan is quicker');
   assert.ok(sedan.collision.radius < van.collision.radius, 'the sedan is a smaller collision body');
   assert.throws(() => buildVehicle('panel-van'), /Unknown vehicle type/);
@@ -163,10 +170,14 @@ test('the sedan has its own camera profile, not the van poses', () => {
   const parked = { x: 10, z: -5, heading: 0 };
 
   const chase = vehicleCameraPose({ mode: 'chase', van: parked, profile: sedan.camera, distance: 7.2 });
-  assert.equal(chase.fov, 55);
-  assert.ok(chase.position.z < parked.z - 5, 'the sedan chase sits directly behind the car');
+  assert.equal(chase.fov, 72, 'the GT shares the wide road-reading chase lens');
+  assert.ok(chase.position.z < parked.z - 6, 'the sedan chase sits directly behind the car');
   assert.ok(Math.abs(chase.position.x - parked.x) < 0.01, 'the sedan chase is centred');
-  assert.ok(chase.target.z > parked.z + 2, 'it looks down the road past the car');
+  assert.ok(chase.target.z > parked.z + 4, 'it looks down the road past the car');
+  assert.ok(
+    chase.position.y < van.camera.chase.position.y,
+    'the GT chase rides lower than the van chase because the car is lower',
+  );
 
   const cockpit = vehicleCameraPose({ mode: 'cockpit', van: parked, profile: sedan.camera });
   assert.equal(cockpit.fov, 70);
@@ -176,8 +187,9 @@ test('the sedan has its own camera profile, not the van poses', () => {
   assert.equal(cockpit.hideBody, true);
 
   const vanChase = vehicleCameraPose({ mode: 'chase', van: parked });
-  assert.equal(vanChase.fov, 58);
-  assert.ok(vanChase.position.x < parked.x - 4, 'the default camera is still the van profile');
+  assert.equal(vanChase.fov, 72);
+  assert.ok(Math.abs(vanChase.position.x - parked.x) < 0.01, 'the default camera is still the van profile');
+  assert.ok(vanChase.position.y > chase.position.y, 'and it still sits higher than the GT');
 });
 
 test('the sedan drives, brakes, reverses and exits through the shared session', () => {

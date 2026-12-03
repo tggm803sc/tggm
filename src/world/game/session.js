@@ -92,6 +92,7 @@ import {
 } from '../phone.js';
 import { DISTRICT_BOUNDS } from '../data/district.js';
 import { animateAvatar, animateVanControls, castAvatarConfig, makeAvatar } from './meshes.js';
+import { updateVehicleLighting } from './vehicle-lighting.js';
 import { buildVehicle, disposeVehicle } from './vehicle-factory.js';
 import { VEHICLE_TYPES, driverSeatFor, isVehicleType, vehicleConfig } from './vehicle-config.js';
 import { buildStudioCharacter, updateStudioFace } from './character-2026.js';
@@ -3820,6 +3821,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         throttle: Math.max(0, input.y),
         brake: brakeAmount,
         speed: vanState.speed,
+        dt: delta,
       });
     }
     instrumentState.speed = vanState.speed;
@@ -3828,8 +3830,19 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     instrumentState.direction = driverState?.direction || driveDirection({ speed: vanState.speed, throttle: input.y });
     instrumentState.engine = dry || wrecked ? 'stalled' : 'running';
     vanMesh?.userData?.updateInstruments?.(vanMesh, instrumentState);
-    const headlight = vanMesh.userData.headlight;
-    if (headlight) headlight.intensity = engine.settings.shadows ? (brakeAmount > 0.05 ? 1200 : 900) : 450;
+    // One lighting update per frame for the active vehicle — driver, passenger
+    // or standing beside it — so headlights, brake lamps, beam cone and road
+    // pool keep running when the driver's seat is empty. `dynamicLights: 0`
+    // (mobile-low) keeps the geometry beam and drops the per-fragment light.
+    updateVehicleLighting(vanMesh, {
+      dt: delta,
+      brake: brakeAmount,
+      speed: vanState.speed,
+      engineOn: !(dry || wrecked),
+      shadows: engine.settings.shadows,
+      dynamicLights: engine.settings.dynamicLights,
+      detail: engine.settings.detail,
+    });
     audio.engineSpeed(vanState.speed, true);
     // Bank the tank in 20 m steps instead of persisting every frame.
     if (vanDistance >= 20) {

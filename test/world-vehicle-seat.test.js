@@ -193,8 +193,12 @@ test('entering after a real pointer drag resets the orbit and the cockpit looks 
 
   session.debugSetVehicleCamera('chase');
   const chase = session.debugState.camera;
-  assert.ok(chase.x < session.debugState.van.x - 3, 'chase starts on the known driver-side boom');
-  assert.ok(chase.target.z > session.debugState.van.z + 1, 'chase looks at the cab');
+  // PR #105's chase is a centred rear-follow boom, not the old driver-side one.
+  assert.ok(Math.abs(chase.x - session.debugState.van.x) < 0.35, 'chase is centred behind the van');
+  assert.ok(chase.z < session.debugState.van.z - 6, 'chase sits behind the rear bumper');
+  assert.ok(chase.y > 3.5, 'chase is raised enough to read the lane ahead');
+  assert.ok(chase.target.z > session.debugState.van.z + 4, 'chase aims down the road ahead');
+  assert.equal(chase.fov, 72, 'the widened chase lens survives entering the vehicle');
 });
 
 test('the driver hands reach the wheel rim with the procedural fallback', () => {

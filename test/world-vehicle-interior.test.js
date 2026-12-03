@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 
 import { installDom } from './fixtures/headless-dom.js';
 import { animateVanControls, makeVan, updateVanInstruments } from '../src/world/game/meshes.js';
+import { updateVehicleLighting } from '../src/world/game/vehicle-lighting.js';
 
 const dom = installDom();
 after(() => dom.restore());
@@ -36,6 +37,31 @@ test('the cargo van has a usable cab, controls, mirrors and lights', () => {
   assert.equal(controls.gearLever.rotation.z, 0.14, 'the lever sits forward in drive');
   animateVanControls(van, { steer: 0, throttle: 0, brake: 0, speed: -1 });
   assert.equal(controls.gearLever.rotation.z, -0.28, 'the lever sits back while reversing');
+});
+
+test('the session frame owns the brake ramp, so the lamps run outside the driver seat', () => {
+  const van = makeVan();
+  const lamp = van.userData.lights.brakeMaterial;
+
+  // A frame delta makes the controls presentation skip the lamp: the session's
+  // one per-frame update owns it, seated or not.
+  animateVanControls(van, { brake: 1, dt: 0.016, speed: 4 });
+  assert.equal(lamp.color.getHexString(), 'd8453a', 'the controls call leaves the lamp to the frame');
+
+  updateVehicleLighting(van, { dt: 0.02, brake: 1, speed: 4, engineOn: true, shadows: true, dynamicLights: 5, detail: 'high' });
+  const ramping = lamp.color.getHexString();
+  assert.notEqual(ramping, 'd8453a', 'the lamp starts to light');
+  assert.notEqual(ramping, 'ff7b6d', 'and does not jump straight to full');
+
+  updateVehicleLighting(van, { dt: 1, brake: 1, speed: 4, engineOn: true, shadows: true, dynamicLights: 5, detail: 'high' });
+  assert.equal(lamp.color.getHexString(), 'ff7b6d', 'a held pedal reaches full brightness');
+
+  const lighting = van.userData.lighting;
+  assert.ok(lighting.decal, 'the contact shadow decal is attached');
+  assert.ok(lighting.decal.material.opacity > 0, 'and is drawn');
+  updateVehicleLighting(van, { dt: 0.02, brake: 0, engineOn: false, shadows: true, dynamicLights: 5 });
+  assert.equal(van.userData.headlight.intensity, 0, 'a stalled engine drops the headlight');
+  assert.equal(lighting.decal.material.opacity > 0, true, 'the contact shadow stays: it is not a lamp');
 });
 
 test('the cockpit cluster reads real speed, fuel, drive direction, engine and brake state', () => {

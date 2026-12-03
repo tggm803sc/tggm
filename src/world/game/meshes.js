@@ -9,6 +9,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { resolveAvatarPalette } from '../avatar-config.js';
 import { buildVanCockpit, updateVanInstruments } from './van-cockpit.js';
+import { attachVehicleLighting, updateVehicleLighting } from './vehicle-lighting.js';
 
 const cache = new Map();
 
@@ -77,7 +78,10 @@ export function signBoard(text, sub, { width = 8, height = 2.4, color = '#f0a35e
 export function roadMarking(width, length, position, rotationY = 0) {
   const mark = new THREE.Mesh(
     new THREE.PlaneGeometry(width, length),
-    new THREE.MeshStandardMaterial({ color: '#d8d2bf', roughness: 0.9, emissive: '#2a2418', emissiveIntensity: 0.25 }),
+    // Lane paint carries a little night lift so a dark street still reads as a
+    // street. Additive light is avoided here: the paint is under the beam, not
+    // a lamp of its own.
+    new THREE.MeshStandardMaterial({ color: '#d8d2bf', roughness: 0.9, emissive: '#3a3122', emissiveIntensity: 0.42 }),
   );
   mark.rotation.x = -Math.PI / 2;
   mark.rotation.z = rotationY;
@@ -226,6 +230,9 @@ export function makeVan() {
   group.userData.wheelGrips = cockpit.wheelGrips;
   group.userData.pedalContacts = cockpit.pedalContacts;
   group.userData.lights = { headlight, headlightLamps, brakeLights, brakeMaterial: tailMat };
+  // Beam cone, road pool and contact shadow. The lens is at 0.94 m, the body is
+  // 2.3 m wide and 4.9 m long; the module takes those numbers, not a vehicle id.
+  attachVehicleLighting(group, { width: 2.3, length: 4.9, lampY: 0.94, brakeRest: '#d8453a', brakeLit: '#ff7b6d' });
   return group;
 }
 
@@ -234,7 +241,7 @@ export function makeVan() {
  * deliberately a small presentation layer: no geometry, materials or event
  * listeners are created per frame.
  */
-export function animateVanControls(van, { steer = 0, throttle = 0, brake = 0, speed = 0 } = {}) {
+export function animateVanControls(van, { steer = 0, throttle = 0, brake = 0, speed = 0, dt = 0, lighting = null } = {}) {
   const controls = van?.userData?.controls;
   if (!controls) return false;
   const clampedSteer = Math.max(-1, Math.min(1, Number(steer) || 0));
@@ -244,8 +251,20 @@ export function animateVanControls(van, { steer = 0, throttle = 0, brake = 0, sp
   // The lever sits forward in drive, back in reverse; it does not animate while
   // coasting at a steady speed.
   controls.gearLever.rotation.z = Number(speed) < -0.2 ? -0.28 : 0.14;
-  const brakeMaterial = van.userData.lights?.brakeMaterial;
-  if (brakeMaterial) brakeMaterial.color.set(Number(brake) > 0.05 ? '#ff7b6d' : '#d8453a');
+  // One call drives the wheel, the pedals and the lamps. With a frame delta the
+  // brake lamp ramps; without one (a direct call from a test or the garage) it
+  // answers immediately.
+  // A caller that supplies a frame delta (the session) owns the per-frame lamp
+  // update, so the lamps keep running when the driver seat is empty. A direct
+  // call with no delta answers immediately.
+  if (!(Number(dt) > 0)) {
+    updateVehicleLighting(van, {
+      dt,
+      brake: Number(brake) || 0,
+      speed: Number(speed) || 0,
+      ...(lighting || {}),
+    });
+  }
   return true;
 }
 

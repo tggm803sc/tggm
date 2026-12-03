@@ -16,6 +16,7 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { buildSedanCockpit, updateSedanInstruments } from './sedan-cockpit.js';
 import { vehicleConfig, VEHICLE_TYPES } from './vehicle-config.js';
 import { material, box } from './meshes.js';
+import { attachVehicleLighting, updateVehicleLighting } from './vehicle-lighting.js';
 
 const config = vehicleConfig(VEHICLE_TYPES.PERFORMANCE_SEDAN);
 
@@ -267,7 +268,17 @@ export function makeSedan() {
   // place that knows both surfaces.
   const updateInstruments = (vehicle, state = {}) => {
     updateSedanInstruments(vehicle, state);
-    tailMat.color.set(Number(state.brake) > 0.05 ? '#ff5a4f' : '#c4242c');
+    // The cluster and the exterior light bar answer the same state. With a
+    // frame delta the session owns the lamp ramp (so it keeps running outside
+    // the driver seat); a direct call with no delta answers immediately.
+    if (!(Number(state.dt) > 0)) {
+      updateVehicleLighting(vehicle, {
+        dt: 0,
+        brake: state.brake ?? 0,
+        speed: state.speed ?? 0,
+        ...(state.lighting || {}),
+      });
+    }
     return true;
   };
 
@@ -285,6 +296,8 @@ export function makeSedan() {
   group.userData.wheelGrips = cockpit.wheelGrips;
   group.userData.pedalContacts = cockpit.pedalContacts;
   group.userData.lights = { headlight, headlightLamps, brakeLights, brakeMaterial: tailMat };
+  // The GT sits 1.88 m wide and 4.86 m long with its lamps at 0.82 m.
+  attachVehicleLighting(group, { width: 1.88, length: 4.86, lampY: 0.82, brakeRest: '#c4242c', brakeLit: '#ff5a4f' });
   group.userData.seatCushions = cockpit.group.userData.seatCushions;
   group.userData.seatCount = config.seats.length;
   group.userData.doorCount = 4;
