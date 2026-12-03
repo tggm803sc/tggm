@@ -69,9 +69,16 @@ export function detectDuplicates(tasks: Task[]): Array<[Task, Task]> {
   return dupes;
 }
 
-export function assignTask(task: Task, agents: Agent[]): Assignment | null {
+export function assignTask(
+  task: Task,
+  agents: Agent[],
+  completedTaskIds: ReadonlySet<string> = new Set()
+): Assignment | null {
   if (task.status !== 'open') return null;
-  if (task.dependsOn.length > 0) return null;
+  // Dependencies are satisfied when every referenced task is complete.
+  // Callers without a completion set remain conservative and cannot assign
+  // dependent work accidentally.
+  if (!task.dependsOn.every((dependencyId) => completedTaskIds.has(dependencyId))) return null;
 
   const candidates = agents.filter(
     (a) =>
@@ -101,7 +108,7 @@ export function nextSafeTask(tasks: Task[], agents: Agent[]): Task | null {
     if (t.status !== 'open') return false;
     if (dupeIds.has(t.id)) return false;
     if (!t.dependsOn.every((d) => doneIds.has(d))) return false;
-    return assignTask(t, agents) !== null;
+    return assignTask(t, agents, doneIds) !== null;
   });
 
   return candidates[0] ?? null;
