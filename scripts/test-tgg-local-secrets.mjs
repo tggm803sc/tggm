@@ -29,7 +29,7 @@ try {
   assert.equal(values.TGG_PLAYER_SESSION_SECRET.length, 96);
   assert.equal(values.TGG_VIDEO_AI_INTERNAL_TOKEN.length, 96);
   assert.match(values.DATABASE_URL, new RegExp('postgresql://tgg:' + values.POSTGRES_PASSWORD + '@postgres:5432/tgg'));
-  assert.equal(new Set([values.POSTGRES_PASSWORD, values.TGG_COORDINATION_DB_PASSWORD, values.TGG_COORDINATION_TOKEN, values.TGG_PLAYER_SESSION_SECRET, values.TGG_VIDEO_AI_INTERNAL_TOKEN]).size, 3);
+  assert.equal(new Set([values.POSTGRES_PASSWORD, values.TGG_COORDINATION_DB_PASSWORD, values.TGG_COORDINATION_TOKEN, values.TGG_PLAYER_SESSION_SECRET, values.TGG_VIDEO_AI_INTERNAL_TOKEN]).size, 5);
   if (process.platform !== 'win32') assert.equal(statSync(output).mode & 0o777, 0o600);
   const second = run();
   assert.notEqual(second.status, 0, 'must refuse to overwrite existing secrets');
