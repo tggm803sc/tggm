@@ -145,12 +145,12 @@ function changePaths(change: Change): Map<string, FileChange['operation']> {
  */
 export function parseGitNameStatus(output: string): FileChange[] {
   if (!output) return [];
-  const tokens = output.split('\\0');
+  const tokens = output.split('\0');
   if (tokens[tokens.length - 1] === '') tokens.pop();
   const changes: FileChange[] = [];
   for (let index = 0; index < tokens.length;) {
     const status = tokens[index++];
-    if (!status || !/^(?:[AMDT]|R\\d{1,3}|C\\d{1,3})$/.test(status)) {
+    if (!status || !/^(?:[AMDT]|R\d{1,3}|C\d{1,3})$/.test(status)) {
       throw new Error(`unsupported Git name-status token: ${status}`);
     }
     if (status.startsWith('R')) {
