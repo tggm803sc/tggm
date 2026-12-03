@@ -93,7 +93,8 @@ export class SandboxManager {
     // Checksum covers the non-secret, snapshot-able content only.
     env.checksum = checksumFiles(included);
 
-await this.inTransaction(async () => {\n    await this.provider.createEnvironment(env);
+await this.inTransaction(async () => {
+    await this.provider.createEnvironment(env);
     try {
       await this.provider.writeState(state);
     } catch (writeErr) {
@@ -113,7 +114,9 @@ await this.inTransaction(async () => {\n    await this.provider.createEnvironmen
         { writeError: writeErr }
       );
     }
-\n});\n    return env;
+
+});
+    return env;
   }
 
   /**
@@ -169,7 +172,8 @@ await this.inTransaction(async () => {\n    await this.provider.createEnvironmen
       metadata: { ...state.metadata },
     };
 
-await this.inTransaction(async () => {\n    await this.provider.saveSnapshot(snapshot, snapshotState);
+await this.inTransaction(async () => {
+    await this.provider.saveSnapshot(snapshot, snapshotState);
 
     env.snapshotId = snapshot.id;
     env.checksum = checksumFiles(included);
@@ -194,7 +198,9 @@ await this.inTransaction(async () => {\n    await this.provider.saveSnapshot(sna
       );
     }
 
-\n});\n    return snapshot;
+
+});
+    return snapshot;
   }
 
   /**
@@ -288,7 +294,8 @@ await this.inTransaction(async () => {\n    await this.provider.saveSnapshot(sna
       files: restoredFiles,
       metadata: { ...snapshotState.metadata },
     };
-await this.inTransaction(async () => {\n    await this.provider.writeState(restoredState);
+await this.inTransaction(async () => {
+    await this.provider.writeState(restoredState);
 
     env.snapshotId = snapshot.id;
     env.checksum = checksumFiles(snapshotState.files);
@@ -317,7 +324,9 @@ await this.inTransaction(async () => {\n    await this.provider.writeState(resto
       );
     }
 
-\n});\n    return env;
+
+});
+    return env;
   }
 
   /**
@@ -359,7 +368,8 @@ await this.inTransaction(async () => {\n    await this.provider.writeState(resto
       metadata: { ...sourceState.metadata },
     };
 
-await this.inTransaction(async () => {\n    await this.provider.createEnvironment(clone);
+await this.inTransaction(async () => {
+    await this.provider.createEnvironment(clone);
     try {
       await this.provider.writeState(clonedState);
     } catch (writeErr) {
@@ -378,7 +388,9 @@ await this.inTransaction(async () => {\n    await this.provider.createEnvironmen
         { writeError: writeErr }
       );
     }
-\n});\n    return clone;
+
+});
+    return clone;
   }
 
   /**
