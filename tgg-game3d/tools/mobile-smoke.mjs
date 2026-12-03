@@ -462,6 +462,51 @@ async function main() {
       await page.isVisible('#figMaya'),
       'room 320: MEET MAYA opens the beat and Maya is on screen',
     );
+
+    // Beats 2-4 — the same arrangement the 390 pass builds, on a 320px console.
+    await page.click('#tempoUp');
+    for (const [track, steps] of [['drums', [0, 2, 4, 6, 8, 10]], ['bass', [0, 3, 6, 9, 12]], ['keys', [1, 5, 9, 13]]]) {
+      for (const step of steps) {
+        await page.click(`.track[data-track="${track}"] .step[data-step="${step}"]`);
+      }
+    }
+    await page.click('.track[data-track="drums"] .lead');
+    await page.click('#beatAction');
+    await beatStage(page, '2 / 6');
+    await page.click('#beatAction');
+    await beatStage(page, '3 / 6');
+    await page.click('#beatAction');
+    await beatStage(page, '4 / 6');
+
+    // Beat 5 — the mix review panel has to fit a 320px phone.
+    await page.click('#beatAction');
+    await page.waitForSelector('#reviewPanel:not(.hidden)');
+    const reviewNarrow = await assertPhoneLayout(page, 'room 320 review');
+    const narrowScore = (await page.textContent('#reviewScore')).trim();
+    record(
+      Boolean(reviewNarrow.panel) && reviewNarrow.panel.w <= reviewNarrow.viewport,
+      'room 320 review: the mix review panel fits the phone',
+      `panel ${reviewNarrow.panel?.w}px in ${reviewNarrow.viewport}px · score ${narrowScore}/100`,
+    );
+
+    // The release panel, then the completion panel that names the record.
+    await page.click('#btnApprove');
+    await page.waitForSelector('#releasePanel:not(.hidden)');
+    const releaseNarrow = await assertPhoneLayout(page, 'room 320 release');
+    record(
+      Boolean(releaseNarrow.panel) && releaseNarrow.panel.w <= releaseNarrow.viewport,
+      'room 320 release: the release panel fits the phone',
+      `panel ${releaseNarrow.panel?.w}px in ${releaseNarrow.viewport}px`,
+    );
+    await page.click('#btnRelease');
+    await page.waitForSelector('#completePanel:not(.hidden)');
+    await beatStage(page, '6 / 6');
+    const narrowSummary = (await page.textContent('#releaseSummary')).trim();
+    record(
+      /score \d+\/100/.test(narrowSummary),
+      'room 320 release: the completion panel names the released record',
+      narrowSummary.slice(0, 96),
+    );
     await context.close();
   }
 
@@ -544,6 +589,24 @@ async function main() {
       docked.inside && docked.onScreen && docked.height >= TOUCH_MIN && docked.width >= TOUCH_MIN,
       'world start (320x568): the start button is docked on screen without scrolling',
       `button ${docked.button} ${docked.width}x${docked.height} vs card ${docked.card} · ${docked.scrolls}px still scrolls`,
+    );
+    // The dock height lives in one custom property. This fails if the dock's own
+    // box and the card's scroll padding ever stop agreeing.
+    const dockTokens = await page.evaluate(() => {
+      const card = document.querySelector('#start .card');
+      const dock = document.querySelector('.cta-dock');
+      const cardStyle = getComputedStyle(card);
+      return {
+        dockHeight: Math.round(dock.getBoundingClientRect().height),
+        scrollPadding: parseFloat(cardStyle.scrollPaddingBottom),
+        clear: parseFloat(cardStyle.getPropertyValue('--dock-clear')),
+      };
+    });
+    record(
+      Number.isFinite(dockTokens.clear)
+        && dockTokens.scrollPadding === dockTokens.dockHeight + dockTokens.clear,
+      'world start (320x568): the card scrolls clear of the dock it actually renders',
+      `dock ${dockTokens.dockHeight}px + clear ${dockTokens.clear}px = scroll padding ${dockTokens.scrollPadding}px`,
     );
     // The dock covers the bottom of the scrollport, so every field has to be able
     // to reach a focused state that is not underneath it.

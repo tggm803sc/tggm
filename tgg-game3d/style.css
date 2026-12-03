@@ -595,29 +595,37 @@ body {
    the copy far enough that the button sits ~160px under the edge, so the dock
    below pins it to the card's bottom while everything above it scrolls. */
 @media (max-height: 720px) {
-  .overlay {
-    padding: 8px;
-  }
-
+  /* One dock height, one place. --dock-h is the button plus its air; the card's
+     scroll padding and the dock's own box are both derived from it, so the two
+     cannot drift apart, and the phone check compares the rendered numbers. */
   .card {
+    --dock-gap: 16px;
+    --dock-h: calc(var(--touch) + 2 * var(--dock-gap)); /* 76px */
+    --dock-clear: 20px;
+
     max-height: 100%;
     padding: 16px;
     /* The dock floats over the bottom of the scrollport, and the browser's own
        focus scroll stops at the scrollport edge it can see — so a field focused
-       under the button used to stay hidden behind it. 96px is the 76px dock plus
-       a gap, which makes the browser scroll the field clear of the button. */
-    scroll-padding-bottom: 96px;
+       under the button used to stay hidden behind it. This is what makes it
+       scroll the field clear of the dock. */
+    scroll-padding-bottom: calc(var(--dock-h) + var(--dock-clear)); /* 96px */
+  }
+
+  .overlay {
+    padding: 8px;
   }
 
   /* Docked, not shrunk: the button keeps its 44px height and full width, and the
-     gradient hides the profile block sliding underneath it. */
+     opaque band hides the profile block sliding underneath it. */
   .cta-dock {
     position: sticky;
     /* Into the card's own 16px padding, so no copy peeks around the button. */
-    bottom: -16px;
+    bottom: calc(-1 * var(--dock-gap));
     z-index: 1;
-    margin-top: 16px;
-    padding: 16px 0;
+    margin-top: var(--dock-gap);
+    padding: var(--dock-gap) 0;
+    min-height: var(--dock-h);
     background: rgba(9, 12, 16, 0.98);
   }
 }
