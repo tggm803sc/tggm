@@ -145,3 +145,4 @@ export function generateTestReport(
 }
 
 export { FileCacheAdapter } from './file-cache.js';
+export { createTrustedProcessRunner, type TrustedProcessCommand, type TrustedProcessRunnerOptions } from './trusted-process-runner.js';
