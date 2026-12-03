@@ -68,7 +68,7 @@ test('a save from a newer build is readable but flagged', () => {
 
 test('invalid fields fall back without losing the valid ones', () => {
   const { progress, status } = parseProgress(
-    JSON.stringify({ version: 2, best: -5, runs: 'many', lastRun: Number.POSITIVE_INFINITY }),
+    JSON.stringify({ version: SAVE_VERSION, best: -5, runs: 'many', lastRun: Number.POSITIVE_INFINITY }),
   );
   assert.equal(status, 'ok');
   assert.equal(progress.best, null);
@@ -175,7 +175,7 @@ test('career export and import preserve mission journal and last screen', () => 
   assert.deepEqual(imported.progress.journal.completed, current.journal.completed);
 });
 
-test('v1 saves migrate into save-v2 without losing existing run records', () => {
+test('legacy saves migrate into the current save version without losing existing run records', () => {
   const parsed = parseProgress(JSON.stringify({ version: 1, best: 22, runs: 5, lastRun: 24 }));
   assert.equal(parsed.status, 'migrated');
   assert.equal(parsed.progress.version, SAVE_VERSION);
@@ -284,4 +284,21 @@ test('invalid Studio 808 snapshots are discarded without poisoning campaign save
   assert.equal(parsed.status, 'ok');
   assert.equal(studioSession(parsed.progress), null);
   assert.equal(parsed.progress.runs, 2);
+});
+
+
+test('save-v2 clients migrate safely to the new Studio session schema version', () => {
+  const legacy = {
+    version: 2,
+    best: 19,
+    runs: 4,
+    lastRun: 20,
+    journal: { completed: ['airport-cargo:van-returned'] },
+  };
+  const parsed = parseProgress(JSON.stringify(legacy));
+  assert.equal(parsed.status, 'migrated');
+  assert.equal(parsed.progress.version, SAVE_VERSION);
+  assert.equal(parsed.progress.best, 19);
+  assert.equal(parsed.progress.runs, 4);
+  assert.deepEqual(parsed.progress.journal, legacy.journal);
 });
