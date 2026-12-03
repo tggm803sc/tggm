@@ -95,12 +95,6 @@ function measure(page) {
     };
     const visible = (el) => el.getClientRects().length > 0;
     const inventory = [...document.querySelectorAll('button, a[href], input')].filter(visible).map(describe);
-    // The controls the six beats are actually played with. Everything else is
-    // reported in the inventory so a small target is visible without failing the
-    // build for a link that is not part of phone sequencing.
-    const coreSelectors = ['#beatAction', '.tempo button', '.transport button', '.step', '.overlay:not(.hidden) .primary'];
-    const core = coreSelectors
-      .flatMap((selector) => [...document.querySelectorAll(selector)].filter(visible).map(describe));
     const smallest = (list) => list.reduce((min, item) => (!min || item.w * item.h < min.w * min.h ? item : min), null);
     const wrap = document.querySelector('.grid-wrap');
     const steps = [...document.querySelectorAll('.grid .step')];
@@ -110,7 +104,6 @@ function measure(page) {
       pageWidth: doc.scrollWidth,
       viewport: doc.clientWidth,
       windowWidth: window.innerWidth,
-      core,
       inventory,
       underTouch: inventory.filter((item) => item.w < 44 || item.h < 44),
       wrap: wrap ? { client: wrap.clientWidth, scroll: wrap.scrollWidth } : null,
@@ -128,25 +121,16 @@ async function assertPhoneLayout(page, scene) {
     `${scene}: the page does not scroll sideways`,
     `page ${layout.pageWidth}px in a ${layout.viewport}px viewport`,
   );
-  const small = layout.core.filter((item) => item.w < TOUCH_MIN || item.h < TOUCH_MIN);
-  const min = smallestOf(layout.core);
+  // Every visible control, including links and text fields, is a tap target.
+  const small = layout.underTouch;
+  const min = smallestOf(layout.inventory);
   record(
     small.length === 0,
-    `${scene}: every sequencing control is at least ${TOUCH_MIN}x${TOUCH_MIN}`,
+    `${scene}: every control is at least ${TOUCH_MIN}x${TOUCH_MIN}`,
     small.length > 0
       ? small.map((item) => `${item.label} ${item.w}x${item.h}`).join(', ')
-      : `${layout.core.length} controls, smallest ${min?.label} ${min?.w}x${min?.h}`,
+      : `${layout.inventory.length} controls, smallest ${min?.label} ${min?.w}x${min?.h}`,
   );
-  // Measured, not asserted: anything else under the 44px target is printed so a
-  // shrinking control shows up in the log without failing the build for links
-  // that are not part of phone sequencing.
-  if (layout.underTouch.length > 0) {
-    const listed = layout.underTouch
-      .slice(0, 6)
-      .map((item) => `${item.label} ${item.w}x${item.h}`)
-      .join(', ');
-    console.log(`  note  ${scene}: ${layout.underTouch.length} control(s) under ${TOUCH_MIN}px · ${listed}`);
-  }
   return layout;
 }
 
