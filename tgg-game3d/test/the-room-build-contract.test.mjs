@@ -110,3 +110,13 @@ test('the live room shows state and owns no duplicate controls', async () => {
   assert.match(css, /\.interior\{grid-area:room/);
   assert.doesNotMatch(css, /\.surface\{/);
 });
+
+
+test('Studio 808 playback follows live tempo changes and stops when the route is hidden or left', async () => {
+  const game = await source('the-room-game.js');
+  assert.match(game, /let playbackTick = null/);
+  assert.match(game, /clearInterval\(playTimer\);[\s\S]*?setInterval\(playbackTick, Math\.max\(60, stepDurationMs\(session\.tempo\)\)\)/);
+  assert.match(game, /document\.addEventListener\('visibilitychange'/);
+  assert.match(game, /document\.visibilityState === 'hidden'/);
+  assert.match(game, /window\.addEventListener\('pagehide', stopPlayback\)/);
+});
