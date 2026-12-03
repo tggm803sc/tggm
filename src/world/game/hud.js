@@ -8,6 +8,7 @@ import { h } from '../../ui/dom.js';
 import { TRACKS } from './sequencer.js';
 import { ICONS, PHONE_TABS, clockLabel, renderPhoneBody } from './phone-ui.js';
 import { createFullscreenButton } from '../ui/fullscreen-button.js';
+import { enterFullscreen, isFullscreen, toggleFullscreen } from '../fullscreen.js';
 
 const fmtMoney = (value) => `$${Math.max(0, Math.round(value)).toLocaleString('en-US')}`;
 
@@ -99,7 +100,16 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
     phoneBadge,
   );
   const pauseBtn = h('button', { class: 'w-round-btn', type: 'button', title: 'Pause (Escape)', 'aria-label': 'Pause', text: '⏸', onclick: () => setPaused(true) });
-  const hudButtons = h('div', { class: 'w-hud-buttons' }, phoneBtn, pauseBtn);
+  const drivingViewBtn = h('button', {
+    class: 'w-round-btn w-driving-view-btn',
+    type: 'button',
+    text: 'FULL VIEW',
+    title: 'Expand the driving camera and hide the HUD',
+    'aria-label': 'Enter full-screen driving camera view',
+    'aria-pressed': 'false',
+    onclick: () => setDrivingView(!drivingView),
+  });
+  const hudButtons = h('div', { class: 'w-hud-buttons' }, drivingViewBtn, phoneBtn, pauseBtn);
 
   // Touch controls.
   const stickKnob = h('span', { class: 'w-stick-knob' });
@@ -211,6 +221,37 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
   let dialogueResolve = null;
   let dialogueChoice = null;
   let dialogueBranch = null;
+
+  let drivingView = false;
+
+  function setDrivingView(value, { syncFullscreen = true } = {}) {
+    const next = !!value;
+    if (next === drivingView) return drivingView;
+    drivingView = next;
+    root.classList.toggle('w-driving-view', drivingView);
+    drivingViewBtn.textContent = drivingView ? 'EXIT VIEW' : 'FULL VIEW';
+    drivingViewBtn.setAttribute('aria-pressed', drivingView ? 'true' : 'false');
+    drivingViewBtn.setAttribute('aria-label', drivingView ? 'Exit full-screen driving camera view' : 'Enter full-screen driving camera view');
+    if (syncFullscreen) {
+      if (drivingView && !isFullscreen()) {
+        // The CSS camera view remains available if the browser blocks fullscreen.
+        enterFullscreen(document.documentElement).then((result) => {
+          if (!result.ok && drivingView) showToast('Full camera view is active. Browser full screen was blocked.', 3.5);
+        });
+      } else if (!drivingView && isFullscreen()) {
+        toggleFullscreen(document.documentElement);
+      }
+    }
+    return drivingView;
+  }
+
+  function onFullscreenChange() {
+    // Escape / browser chrome exits both the browser fullscreen and the
+    // immersive HUD state, so the player is never trapped in a hidden HUD.
+    if (!isFullscreen() && drivingView) setDrivingView(false, { syncFullscreen: false });
+  }
+  document.addEventListener('fullscreenchange', onFullscreenChange);
+  document.addEventListener('webkitfullscreenchange', onFullscreenChange);
 
   function call(name, payload) {
     state.handlers[name]?.(payload);
@@ -876,6 +917,9 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
     },
     destroy() {
       fullscreenButton.destroy?.();
+      document.removeEventListener('fullscreenchange', onFullscreenChange);
+      document.removeEventListener('webkitfullscreenchange', onFullscreenChange);
+      root.classList.remove('w-driving-view');
       window.removeEventListener('keydown', onKey);
       hud.remove();
       overlayHost.remove();
