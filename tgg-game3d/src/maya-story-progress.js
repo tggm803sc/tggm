@@ -1,4 +1,4 @@
-import { BACKUP_KEY, SAVE_KEY, appendJournalCompletion, parseProgress, serializeProgress } from './progress.js';
+import { BACKUP_KEY, SAVE_KEY, appendJournalCompletion, parseProgress, serializeProgress, setStudioSession } from './progress.js';
 import { writeProgressVerified } from './save-status.js';
 import { parseCargoMissionProgress } from './cargo-mission-progress.js';
 
@@ -130,6 +130,46 @@ export function saveMayaStoryEvent(storage, event, { extend = null } = {}) {
     return verified.ok
       ? { status: 'saved', changed: true, state: result.state, progress: next }
       : { status: 'unavailable', changed: false, state: current };
+  } catch {
+    return { status: 'unavailable', changed: false };
+  }
+}
+
+
+/**
+ * Persist the in-progress Studio 808 arrangement without advancing the story.
+ * The same save-v2 gate and verified writer protect it; locked, corrupt and
+ * newer-schema saves are never overwritten.
+ */
+export function saveMayaStudioSession(storage, session) {
+  if (
+    !storage
+    || typeof storage.getItem !== 'function'
+    || typeof storage.setItem !== 'function'
+    || typeof storage.removeItem !== 'function'
+  ) return { status: 'unavailable', changed: false };
+
+  try {
+    const raw = storage.getItem(SAVE_KEY);
+    const parsed = parseProgress(raw);
+    if (parsed.status === 'newer') return { status: 'newer', changed: false };
+    if (parsed.status === 'corrupt') {
+      if (raw !== null) {
+        try { storage.setItem(BACKUP_KEY, raw); } catch { /* best-effort preservation */ }
+      }
+      return { status: 'corrupt', changed: false };
+    }
+
+    const story = parseMayaStoryProgress(parsed.progress);
+    if (story.status === 'locked') return { status: 'locked', changed: false };
+    if (story.status === 'corrupt') return { status: 'corrupt', changed: false };
+
+    const next = setStudioSession(parsed.progress, session);
+    if (!next.studioSession) return { status: 'invalid-session', changed: false };
+    const verified = writeProgressVerified(storage, next);
+    return verified.ok
+      ? { status: 'saved', changed: true, progress: next }
+      : { status: 'unavailable', changed: false };
   } catch {
     return { status: 'unavailable', changed: false };
   }
