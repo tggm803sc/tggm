@@ -87,6 +87,11 @@ jobs:
           test "$size" -gt 200000 || { echo "game.js too small: $size"; exit 1; }
           grep -q 'src="./game.js"' dist/index.html || { echo "index does not load game.js"; exit 1; }
           if ls dist/*.map >/dev/null 2>&1; then echo "unexpected source maps in dist"; exit 1; fi
+      - name: Phone smoke check (390px)
+        working-directory: tgg-game3d
+        run: |
+          npx playwright install --with-deps chromium
+          npm run test:mobile
       - name: Configure Pages
         if: github.event_name != 'pull_request'
         uses: actions/configure-pages@v5

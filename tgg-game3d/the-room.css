@@ -116,7 +116,7 @@ body{overflow-x:hidden}
   .beat h1{font-size:clamp(28px,7vw,38px)}
 }
 @media(max-width:560px){
-  .hud{left:8px;right:8px;gap:6px;padding-inline:8px}
+  .hud{gap:6px;padding-inline:8px}
   .back{font-size:9px;margin-top:12px}
   .mission{min-width:0;max-width:58vw;padding:8px}
   .status{padding:8px}
