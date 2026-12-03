@@ -440,10 +440,34 @@ async function main() {
     }, SAVE_KEY);
     record(Boolean(stored?.studio?.title), 'release: the record is in the save-v2 document', stored?.studio?.title ?? 'no studio record');
 
-    // A phone reload must not lose the record.
+    // A phone reload must not lose the record. The reloaded page has no memory of
+    // the session, so the panel can only come back from the save: it has to name
+    // the same take, and the save must still hold that exact release.
+    const savedBeforeReload = stored?.studio ?? null;
     await page.reload();
     await page.waitForSelector('#completePanel:not(.hidden)');
-    record(true, 'reload: the released record survives a phone reload');
+    await beatStage(page, '6 / 6');
+    const reloadedVisible = await page.isVisible('#completePanel');
+    const reloadedSummary = (await page.textContent('#releaseSummary')).trim();
+    const reloaded = await page.evaluate((key) => {
+      try { return JSON.parse(window.localStorage.getItem(key) ?? 'null'); } catch { return null; }
+    }, SAVE_KEY);
+    const reloadedRelease = reloaded?.studio ?? null;
+    const namesRecord = Boolean(savedBeforeReload)
+      && reloadedSummary.includes(savedBeforeReload.title)
+      && reloadedSummary.includes(`score ${savedBeforeReload.score}/100`);
+    record(
+      reloadedVisible
+        && Boolean(savedBeforeReload?.title)
+        && namesRecord
+        && reloadedRelease?.title === savedBeforeReload.title
+        && reloadedRelease?.score === savedBeforeReload.score
+        && reloadedRelease?.releasedAt === savedBeforeReload.releasedAt,
+      'reload: the released record survives a phone reload',
+      reloadedRelease
+        ? `“${reloadedRelease.title}” · score ${reloadedRelease.score}/100 · summary ${namesRecord ? 'names it' : 'lost it'}`
+        : 'no studio release in the reloaded save',
+    );
     await context.close();
   }
 
