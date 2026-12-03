@@ -289,15 +289,23 @@ export function resolveVehicleCamera(options = {}, colliders = [], { minBoom = M
     const backX = posed.position.x - posed.target.x;
     const backZ = posed.position.z - posed.target.z;
     const backLength = Math.hypot(backX, backZ) || 1;
-    const keep = Math.min(minBoom, backLength) * 0.35;
-    const position = new THREE.Vector3(
-      posed.target.x + (backX / backLength) * keep,
-      Math.max(3.6, posed.position.y + 0.9),
-      posed.target.z + (backZ / backLength) * keep,
-    );
+    // Lifting alone cleared the wall but left the lens pressed against it (a
+    // grey slab) or staring at the roof. The useful answer in an alley is the
+    // same one a driver uses: get above the obstruction and keep looking down
+    // the road. The lens moves above and just behind the vehicle, and the aim
+    // point moves several metres ahead of it, so the wall is beside the frame
+    // and the road is in it.
+    const heading = Number(options.van?.heading) || 0;
+    const fx = Math.sin(heading);
+    const fz = Math.cos(heading);
+    const base = options.van || posed.target;
+    const lift = Math.max(4.2, posed.position.y + 1.4);
+    const position = new THREE.Vector3(base.x - fx * 2.4, lift, base.z - fz * 2.4);
+    const aim = new THREE.Vector3(base.x + fx * 7.5, 0.9, base.z + fz * 7.5);
     return {
       ...posed,
       position,
+      target: aim,
       collided: true,
       fraction: Number(resolved.fraction.toFixed(2)),
       fallback: 'raised',

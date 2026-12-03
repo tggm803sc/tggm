@@ -6,7 +6,7 @@
  * so the runtime cannot skip an objective.
  */
 import * as THREE from 'three';
-import { createEngine } from './engine.js';
+import { createEngine, QUALITY_PROFILES } from './engine.js';
 import { createWeatherFx } from './weather-fx.js';
 import { buildAirport } from './airport.js';
 import { buildStudio } from './studio.js';
@@ -3731,54 +3731,11 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     // The driving layer runs after the mixer's seated sample and before the
     // next render. It turns the wheel, moves the feet, reaches for the wheel and
     // glances at the mirrors; animateVanControls owns the physical controls.
-    let entryBlend = 1;
-    if (seatEntry && playerMesh) {
-      seatEntry.elapsed += delta;
-      const raw = Math.min(1, seatEntry.elapsed / seatEntry.duration);
-      const eased = raw * raw * (3 - 2 * raw);
-      playerMesh.position.set(
-        seatEntry.from.x + (seatEntry.to.x - seatEntry.from.x) * eased,
-        seatEntry.from.y + (seatEntry.to.y - seatEntry.from.y) * eased,
-        seatEntry.from.z + (seatEntry.to.z - seatEntry.from.z) * eased,
-      );
-      playerMesh.rotation.y = -seatEntry.side * 0.55 * (1 - eased);
-      entryBlend = eased;
-      if (raw >= 1) {
-        playerMesh.position.set(seatEntry.to.x, seatEntry.to.y, seatEntry.to.z);
-        playerMesh.rotation.set(0, 0, 0);
-        // The body is inside; close the door it came through.
-        closeVehicleDoor(vanMesh, seatEntry.door);
-        seatEntry = null;
-      }
-    } else if (seatExit && playerMesh) {
-      seatExit.elapsed += delta;
-      const raw = Math.min(1, seatExit.elapsed / seatExit.duration);
-      const eased = raw * raw * (3 - 2 * raw);
-      playerMesh.position.set(
-        seatExit.from.x + (seatExit.to.x - seatExit.from.x) * eased,
-        seatExit.from.y + (seatExit.to.y - seatExit.from.y) * eased,
-        seatExit.from.z + (seatExit.to.z - seatExit.from.z) * eased,
-      );
-      playerMesh.rotation.y = -seatExit.side * 0.55 * eased;
-      entryBlend = 1 - eased;
-      if (raw >= 1) {
-        playerMesh.position.set(seatExit.to.x, seatExit.to.y, seatExit.to.z);
-        playerMesh.rotation.set(0, -seatExit.side * 0.55, 0);
-        instrumentState.speed = 0;
-        instrumentState.fuel = Number(activeVehicle?.fuel) || 0;
-        instrumentState.brake = 0;
-        instrumentState.direction = 'N';
-        instrumentState.engine = 'off';
-        vanMesh?.userData?.updateInstruments?.(vanMesh, instrumentState);
-        finishExit();
-        return;
-      }
-    } else if (playerSeated && playerMesh) {
-      // Keep the small driving lean once the door slide has finished. A rear
-      // passenger sits square in the seat.
-      playerMesh.position.z = currentSeat().z
-        + (playerSeatId === 'driver' ? config.driverLean : 0);
-    }
+    // The door slide is shared with the paused path: a conversation can open
+    // mid-entry, and the animation is the only thing that ends it.
+    const seatTransition = advanceSeatTransition(delta);
+    const entryBlend = seatTransition.entryBlend;
+    if (seatTransition.finished) return;
     if (playerSeated && occupantFit) {
       const fitConfig = currentVehicleConfig().seatFit;
       occupantFit.applyPose({
@@ -4293,6 +4250,72 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   function resetVehicleOrbit() {
     orbitYaw = 0;
     orbitPitch = 0.22;
+  }
+
+  /**
+   * Door-slide presentation, deliberately separate from simulation.
+   *
+   * A conversation, phone call, pause menu or mission card pauses the world by
+   * returning early from the tick. That is right for physics and input, but the
+   * seat transition also lives in that loop, so pausing mid-entry left
+   * `seatEntry.elapsed` frozen at 0 and `canDrive` false for as long as the
+   * dialogue stayed up — the van became undrivable until the mission restarted.
+   * This runs under the pause instead; the vehicle, the input and the clock stay
+   * exactly where the dialogue left them.
+   */
+  function advanceSeatTransition(delta) {
+    let entryBlend = 1;
+    if (seatEntry && playerMesh) {
+      seatEntry.elapsed += delta;
+      const raw = Math.min(1, seatEntry.elapsed / seatEntry.duration);
+      const eased = raw * raw * (3 - 2 * raw);
+      playerMesh.position.set(
+        seatEntry.from.x + (seatEntry.to.x - seatEntry.from.x) * eased,
+        seatEntry.from.y + (seatEntry.to.y - seatEntry.from.y) * eased,
+        seatEntry.from.z + (seatEntry.to.z - seatEntry.from.z) * eased,
+      );
+      playerMesh.rotation.y = -seatEntry.side * 0.55 * (1 - eased);
+      entryBlend = eased;
+      if (raw >= 1) {
+        playerMesh.position.set(seatEntry.to.x, seatEntry.to.y, seatEntry.to.z);
+        playerMesh.rotation.set(0, 0, 0);
+        // The body is inside; close the door it came through.
+        closeVehicleDoor(vanMesh, seatEntry.door);
+        seatEntry = null;
+      }
+    } else if (seatExit && playerMesh) {
+      seatExit.elapsed += delta;
+      const raw = Math.min(1, seatExit.elapsed / seatExit.duration);
+      const eased = raw * raw * (3 - 2 * raw);
+      playerMesh.position.set(
+        seatExit.from.x + (seatExit.to.x - seatExit.from.x) * eased,
+        seatExit.from.y + (seatExit.to.y - seatExit.from.y) * eased,
+        seatExit.from.z + (seatExit.to.z - seatExit.from.z) * eased,
+      );
+      playerMesh.rotation.y = -seatExit.side * 0.55 * eased;
+      entryBlend = 1 - eased;
+      if (raw >= 1) {
+        playerMesh.position.set(seatExit.to.x, seatExit.to.y, seatExit.to.z);
+        playerMesh.rotation.set(0, -seatExit.side * 0.55, 0);
+        const garage = garageVehicles(save);
+        const record = garage.find((entry) => entry.id === activeVehicleType)
+          || garage.find((entry) => entry.id === activeVehicleId(save));
+        instrumentState.speed = 0;
+        instrumentState.fuel = Number(record?.fuel) || 0;
+        instrumentState.brake = 0;
+        instrumentState.direction = 'N';
+        instrumentState.engine = 'off';
+        vanMesh?.userData?.updateInstruments?.(vanMesh, instrumentState);
+        finishExit();
+        return { entryBlend: 0, finished: true };
+      }
+    } else if (playerSeated && playerMesh) {
+      // Keep the small driving lean once the door slide has finished. A rear
+      // passenger sits square in the seat.
+      playerMesh.position.z = currentSeat().z
+        + (playerSeatId === 'driver' ? currentVehicleConfig().driverLean : 0);
+    }
+    return { entryBlend, finished: false };
   }
 
   function enterVehicle(seatId = 'driver') {
@@ -4979,6 +5002,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       districtCast.animate(engineElapsed);
     }
     if (blocked) {
+      // Presentation-only life continues under a dialogue: the door slide has
+      // to finish, or the player stays mid-entry with the van undrivable.
+      if (seatEntry || seatExit) advanceSeatTransition(delta);
       updateCamera(delta);
       return;
     }
@@ -5230,7 +5256,12 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     },
     applyDisplayProfile(profileId, { silent = false } = {}) {
       const next = normalizeDisplayProfile(profileId);
-      const applied = engine.applyProfile?.(engineProfileFor(next, save?.settings?.profile));
+      // Quality ids (`mobile-low`, `pc-high`, …) are renderer profiles, not
+      // display profiles. They used to normalise to `auto`, so asking for
+      // mobile-low and pc-high both applied the same thing and the comparison
+      // was between two identical frames.
+      const quality = QUALITY_PROFILES[profileId] ? profileId : null;
+      const applied = engine.applyProfile?.(quality || engineProfileFor(next, save?.settings?.profile));
       if (!silent) hud.showToast(`Display: ${displayLabel(next)} · ${applied?.id || engine.profile}.`, 3);
       return applied?.id || engine.profile;
     },
@@ -5378,6 +5409,11 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         role: playerFigure?.role || null,
         camera: vehicleCamera,
       };
+    },
+    /** QA hook: step out on the kerb side, including mid-conversation. */
+    debugExitVehicle() {
+      const exited = exitVehicle();
+      return { exited, ...this.debugDriveState() };
     },
     /** QA hook: the active vehicle's configuration and live mesh contract. */
     debugVehicle() {

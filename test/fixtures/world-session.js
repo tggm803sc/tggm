@@ -55,8 +55,13 @@ export function stubEngine(dom, { profile = 'mobile' } = {}) {
     resetBudget() {},
     applyWeather() {},
     applyHour() {},
-    applyProfile() {
-      return { id: profile };
+    // Records what the session asked for: a display-profile request that
+    // normalises away to `auto` used to reach the renderer as the same id
+    // every time, which is exactly the bug this capture catches.
+    appliedProfiles: [],
+    applyProfile(next) {
+      if (next) this.appliedProfiles.push(next);
+      return { id: next || profile };
     },
     disposeScene() {},
     stop() {},

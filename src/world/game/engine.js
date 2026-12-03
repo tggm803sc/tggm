@@ -33,6 +33,7 @@ export const QUALITY_PROFILES = {
     label: 'Mobile · Performance',
     mobile: true,
     pixelRatio: 1,
+    renderScale: 0.7,
     shadows: false,
     shadowMapSize: 512,
     drawDistance: 90,
@@ -58,6 +59,7 @@ export const QUALITY_PROFILES = {
     label: 'Mobile · Balanced',
     mobile: true,
     pixelRatio: 1.5,
+    renderScale: 0.85,
     shadows: true,
     shadowMapSize: 1024,
     drawDistance: 125,
@@ -79,6 +81,7 @@ export const QUALITY_PROFILES = {
     id: 'pc-high',
     label: 'PC · High',
     pixelRatio: 2,
+    renderScale: 1,
     shadows: true,
     shadowMapSize: 2048,
     drawDistance: 220,
@@ -100,6 +103,7 @@ export const QUALITY_PROFILES = {
     id: 'pc-ultra',
     label: 'PC · Ultra',
     pixelRatio: 2,
+    renderScale: 1,
     shadows: true,
     shadowMapSize: 4096,
     drawDistance: 300,
@@ -136,6 +140,22 @@ export function resolveQualityProfile(id) {
   if (id === 'mobile' || id === 'performance' || id === 'auto') return null;
   if (id === 'pc' || id === 'tv') return PERFORMANCE_PROFILES[id];
   return QUALITY_PROFILES['pc-high'];
+}
+
+/**
+ * Device pixels per CSS pixel for a profile.
+ *
+ * `pixelRatio` is a ceiling so a dense panel is not supersampled past it;
+ * `renderScale` is the only term that can go below native, which is what makes
+ * Mobile Low cheaper than PC High on the same screen instead of pretending to
+ * be. Kept pure so the number the renderer receives is directly testable.
+ */
+export function effectivePixelRatio({ native = 1, pixelRatio = 1, renderScale = 1, scale = 1 } = {}) {
+  const profileScale = Number(renderScale) > 0 ? Number(renderScale) : 1;
+  const device = Number(native) > 0 ? Number(native) : 1;
+  const ceiling = Number(pixelRatio) > 0 ? Number(pixelRatio) : 1;
+  const adaptive = Number(scale) > 0 ? Number(scale) : 1;
+  return Math.max(0.5, Math.min(device, ceiling) * profileScale * adaptive);
 }
 
 /**
@@ -180,7 +200,21 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
     powerPreference: 'high-performance',
     alpha: false,
   });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, settings.pixelRatio));
+  /**
+   * Device pixels per CSS pixel. `pixelRatio` caps supersampling on a dense
+   * panel; `renderScale` is the only lever that can render *below* native, which
+   * is what keeps a 390 px portrait phone above 30 fps. Both are real numbers
+   * the graphics readout reports, not a label.
+   */
+  function pixelRatioFor(scale = 1) {
+    return effectivePixelRatio({
+      native: typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1,
+      pixelRatio: settings.pixelRatio,
+      renderScale: settings.renderScale,
+      scale,
+    });
+  }
+  renderer.setPixelRatio(pixelRatioFor());
   renderer.setSize(container.clientWidth, container.clientHeight);
   // Three r155+ uses physical light units; these intensities are candela.
   const hemi = new THREE.HemisphereLight('#8ea4c6', '#241d18', 1.15);
@@ -319,7 +353,7 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
       camera.fov = 58;
     }
     camera.updateProjectionMatrix();
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, settings.pixelRatio));
+    renderer.setPixelRatio(pixelRatioFor(adaptiveScale));
     renderer.setSize(width, height);
     composer?.setSize(width, height);
   }
@@ -400,7 +434,7 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
     slowSamples = 0;
     fastSamples = 0;
     budgetBaseline = null;
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, settings.pixelRatio));
+    renderer.setPixelRatio(pixelRatioFor());
     renderer.shadowMap.enabled = settings.shadows;
     renderer.shadowMap.needsUpdate = true;
     moon.shadow.mapSize.set(settings.shadowMapSize, settings.shadowMapSize);
@@ -420,6 +454,11 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
     applyTimeOfDay(activeTimeOfDay);
     camera.far = settings.drawDistance + 80;
     camera.updateProjectionMatrix();
+    // Draw distance is only honest if the air ends with it; otherwise a 90 m
+    // profile still renders the whole district through clear fog.
+    const fogFar = Math.min(scene.fog.far, settings.drawDistance * (weatherState?.fog || 1));
+    scene.fog.far = fogFar;
+    scene.fog.near = fogFar * 0.42;
     resize();
     frameInterval = settings.frameRate >= 60 ? 0 : 1 / settings.frameRate;
     return { id: activeProfile, settings };
@@ -469,7 +508,7 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
    */
   function applyAdaptiveScale(scale) {
     adaptiveScale = Math.round(Math.max(MIN_ADAPTIVE_SCALE, Math.min(1, scale)) * 100) / 100;
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, settings.pixelRatio * adaptiveScale));
+    renderer.setPixelRatio(pixelRatioFor(adaptiveScale));
     const far = settings.drawDistance * adaptiveScale * (TIME_OF_DAY[activeTimeOfDay]?.fogScale || 1) * (weatherState?.fog || 1);
     scene.fog.far = far;
     scene.fog.near = far * 0.42;
@@ -635,6 +674,8 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
         label: settings.label,
         requested: profile,
         pixelRatio: renderer.getPixelRatio(),
+        renderScale: settings.renderScale,
+        nativePixelRatio: typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1,
         shadows: renderer.shadowMap.enabled,
         shadowMapSize: settings.shadowMapSize,
         drawDistance: settings.drawDistance,

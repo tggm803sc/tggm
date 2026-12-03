@@ -133,7 +133,7 @@ export function attachVehicleLighting(group, { width = 2.3, length = 4.9, lampY 
   // A tight red pool on the asphalt behind the bumper. Normal blending, not
   // additive: an additive quad blooms into a white sheet under the post pass.
   const spill = new THREE.Mesh(
-    new THREE.PlaneGeometry(width * 1.9, 4.6).rotateX(-Math.PI / 2),
+    new THREE.PlaneGeometry(width * 1.8, 3.6).rotateX(-Math.PI / 2),
     new THREE.MeshBasicMaterial({
       map: brakeSpillTexture(),
       transparent: true,
@@ -143,7 +143,7 @@ export function attachVehicleLighting(group, { width = 2.3, length = 4.9, lampY 
     }),
   );
   spill.name = 'brake-spill';
-  spill.position.set(0, 0.055, -(length / 2 + 1.6));
+  spill.position.set(0, 0.055, -(length / 2 + 1.25));
   spill.renderOrder = 2;
 
   group.add(decal, spill);
@@ -178,7 +178,7 @@ export function updateVehicleLighting(mesh, { dt = 0, brake = 0, reverse = null,
   }
   if (lighting.tail) lighting.tail.color.lerpColors(lighting.rest, lighting.lit, lighting.brake);
   if (lighting.spill) {
-    const ceiling = detail === 'low' ? 0.1 : 0.14;
+    const ceiling = detail === 'low' ? 0.07 : 0.1;
     lighting.spill.material.opacity = Math.round(lighting.brake * ceiling * 1000) / 1000;
   }
   // Reversing is its own state: white lamps, no red wash. A vehicle that is

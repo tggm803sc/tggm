@@ -202,10 +202,15 @@ export function makeVan() {
   });
   // Reverse lamps sit inboard of the tail lamps and only light when the van is
   // backing up; the material is shared so one write drives both.
-  const reverseMat = new THREE.MeshBasicMaterial({ color: '#2b3038' });
+  // Unlit and untone-mapped so "on" is the authored white: inside the tone
+  // curve a small lamp on a dark road washed out to grey.
+  const reverseMat = new THREE.MeshBasicMaterial({ color: '#2b3038', toneMapped: false });
   const reverseLamps = [];
-  [0.86, -0.86].forEach((x) => {
-    const lamp = box(0.26, 0.12, 0.06, reverseMat, [x, 0.8, -2.47]);
+  // Inboard of the tail lamps and proud of the panel behind them: the first
+  // placement sat inside the tail lamp boxes and z-fought with them, which read
+  // as pink lamps rather than white ones.
+  [0.56, -0.56].forEach((x) => {
+    const lamp = box(0.24, 0.1, 0.05, reverseMat, [x, 0.68, -2.56]);
     group.add(lamp);
     reverseLamps.push(lamp);
   });
