@@ -309,7 +309,7 @@ export class DiskProvider implements SandboxProvider {
     try { envelope = JSON.parse(raw) as JournalEnvelope; }
     catch { throw new SandboxError('PROVIDER_ERROR', 'transaction journal is corrupt JSON; storage is locked for manual recovery'); }
     const payload = envelope?.payload;
-    if (envelope.version !== JOURNAL_VERSION || !payload || payload.version !== JOURNAL_VERSION ||
+    if (!envelope || envelope.version !== JOURNAL_VERSION || !payload || payload.version !== JOURNAL_VERSION ||
         !Array.isArray(payload.entries) || envelope.checksum !== digest(payload)) {
       throw new SandboxError('PROVIDER_ERROR', 'transaction journal integrity check failed; storage is locked for manual recovery');
     }
