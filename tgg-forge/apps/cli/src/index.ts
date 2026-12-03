@@ -8,7 +8,7 @@ import { homedir } from 'node:os';
 import path from 'node:path';
 import { submitJob, executeJobs } from '@tgg/fastlane';
 import { FileReleaseStore, ReleaseGuardService } from '@tgg/release-guard';
-import { createTask, nextSafeTask, registerAgent } from '@tgg/orchestrator';
+import { createTask, claimNextSafeTask, registerAgent, FileTaskClaimStore } from '@tgg/orchestrator';
 
 const rawArgs = process.argv.slice(2);
 const memoryMode = rawArgs.includes('--memory');
@@ -42,7 +42,7 @@ Commands:
   release new <project> <version> <creator>
   release approve <release-id> <approver> [reviewer|releaser|admin]
   release list [project]
-  task next <repo> <capability>
+  task next <repo> <capability> [task-id]
   help
 `);
 }
@@ -113,8 +113,13 @@ async function main() {
       if (args[1] === 'next') {
         const agent = registerAgent({ id: 'kilo', role: 'engineering', capabilities: [args[3]], status: 'online' });
         const task = createTask('next-task', args[2], [args[3]]);
-        const next = nextSafeTask([task], [agent]);
-        console.log(next ? `Next task: ${next.id}` : 'No safe task');
+        if (args[4]) task.id = args[4];
+        const next = await claimNextSafeTask(
+          [task],
+          [agent],
+          new FileTaskClaimStore(path.join(forgeHome, 'task-claims')),
+        );
+        console.log(next ? `Claimed task: ${next.id} -> ${next.assignedTo}` : 'No safe task available (or task already claimed)');
       } else printHelp();
       break;
     }
