@@ -1,6 +1,7 @@
 /**
  * Async Release Guard facade that persists every lifecycle transition.
- * The actor strings supplied here are audit labels, not authenticated identity.
+ * Actor strings are audit labels; authenticated identity is provided by the
+ * separate authenticated service adapter.
  */
 import {
   createRelease,
@@ -23,49 +24,45 @@ export class ReleaseGuardService {
     return release;
   }
 
+  private async transition(id: string, mutate: (release: Release) => Release | Promise<Release>): Promise<Release> {
+    if (this.store.update) return this.store.update(id, mutate);
+    const release = await this.requireRelease(id);
+    const updated = await mutate(release);
+    await this.store.save(updated);
+    return updated;
+  }
+
   async create(project: string, version: string, creator: string): Promise<Release> {
     const release = createRelease(project, version, creator);
     await this.store.save(release);
     return release;
   }
 
-  async requestApproval(id: string, actor: string): Promise<Release> {
-    const release = await this.requireRelease(id);
-    requestApproval(release, actor);
-    await this.store.save(release);
-    return release;
+  requestApproval(id: string, actor: string): Promise<Release> {
+    return this.transition(id, (release) => requestApproval(release, actor));
   }
 
-  async approve(
+  approve(
     id: string,
     approver: string,
     role: Approval['role'],
     decision: Approval['decision'],
     note?: string,
   ): Promise<Release> {
-    const release = await this.requireRelease(id);
-    approve(release, approver, role, decision, note);
-    await this.store.save(release);
-    return release;
+    return this.transition(id, (release) => approve(release, approver, role, decision, note));
   }
 
-  async markDeployed(id: string, actor: string): Promise<Release> {
-    const release = await this.requireRelease(id);
-    markDeployed(release, actor);
-    await this.store.save(release);
-    return release;
+  markDeployed(id: string, actor: string): Promise<Release> {
+    return this.transition(id, (release) => markDeployed(release, actor));
   }
 
-  async rollback(
+  rollback(
     id: string,
     targetReleaseId: string,
     actor: string,
     adapter: RollbackAdapter,
   ): Promise<Release> {
-    const release = await this.requireRelease(id);
-    await rollbackWithVerification(release, targetReleaseId, actor, adapter);
-    await this.store.save(release);
-    return release;
+    return this.transition(id, (release) => rollbackWithVerification(release, targetReleaseId, actor, adapter));
   }
 
   list(project?: string): Promise<Release[]> {
