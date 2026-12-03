@@ -128,6 +128,7 @@ export function createTrustedProcessRunner(
 
       const onAbort = (): void => terminateTree(child, killGraceMs);
       signal?.addEventListener('abort', onAbort, { once: true });
+      if (signal?.aborted) onAbort();
 
       child.once('error', (error) => { spawnError = error; });
       child.once('close', (code, closeSignal) => {
