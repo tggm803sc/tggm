@@ -79,7 +79,7 @@ export async function executeJobs(
   const results: Job[] = [];
   for (let i = 0; i < jobs.length; i += maxConcurrency) {
     const batch = jobs.slice(i, i + maxConcurrency);
-    results.push(...(await Promise.all(batch.map((job) => executeJob(job, runner))));
+    results.push(...(await Promise.all(batch.map((job) => executeJob(job, runner)))));
   }
   return results;
 }
