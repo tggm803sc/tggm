@@ -21,7 +21,7 @@ npm run verify
 | Fastlane | Bounded scheduling, injectable runner, allowlisted no-shell process runner, fixed executable/argv/cwd/env, bounded output, timeout/abort signaling, POSIX process-group cancellation tests, bounded Windows taskkill process-tree cancellation fallback, durable local TTL cache, CLI `--trusted-config` wiring | Windows/Android target-host process-tree cancellation validation; shared cache only if multi-host builds are required |
 | Merge Intelligence | Normalized path conflicts, rejects absolute paths, validates Git similarity scores, Git NUL-delimited parser, rename/copy/delete metadata, dependency validation, and real Git repository diff integration | Broader end-to-end graph/merge scenarios; remain advisory, never auto-merge |
 | Release Guard | Separation-of-duties policy, durable local checksummed store, serialized single-host lifecycle transitions, authenticated-service adapter boundary, verified rollback adapter contract | Connect a real host identity provider and authorization policy; shared multi-host store and real deployment/rollback adapters |
-| Orchestrator | Dependency-aware task selection, atomic local claim ledger, hashed task IDs, fail-closed claim validation, durable checksummed task definitions, serialized single-host updates, and PostgreSQL unique-constraint multi-host claim adapter with migration | Apply/connect the shared DB migration; add claim leases/recovery and multi-agent production tests |
+| Orchestrator | Dependency-aware task selection, atomic local claim ledger, hashed task IDs, fail-closed claim validation, durable checksummed task definitions, serialized single-host updates, and PostgreSQL unique-constraint multi-host claims with expiring leases, owner-checked renew/release, and migration | Provision/connect shared DB, apply migration, and complete multi-agent production validation |
 
 ## Latest exact-head verification
 
@@ -31,8 +31,9 @@ npm run verify
 - PostgreSQL shared task-claim and Release Guard store adapters passed TGG FORGE CI **run #47022953290 (#146)** on source head `33fe80b16b25af1329edce23b386a37412d12051`.
 - RS256 JWT authentication and verified two-phase deployment lifecycle passed TGG FORGE CI **run #47023276192 (#161)** on source head `3cb845a989ccb4d96e730ed7c03c73fea088e4ff`.
 - Bounded Windows taskkill fallback hardening passed TGG FORGE CI **run #47023422858 (#165)** on source head `59e2f87e9e45306a05daca7e9093411194281ab4`.
+- PostgreSQL claim lease expiry, renewal, and owner-checked release passed TGG FORGE CI **run #47023586227 (#172)** on source head `b14bca0b4a7c274d9806a03d40a4ff136daf8ba6`.
 - All seven workspace build targets passed.
-- **195 tests passed** across the five workspaces: Fastlane 21, Merge Intelligence 20, Orchestrator 22, Release Guard 22, Sandbox Manager 110.
+- **197 tests passed** across the five workspaces: Fastlane 21, Merge Intelligence 20, Orchestrator 24, Release Guard 22, Sandbox Manager 110.
 - npm audit: **0 vulnerabilities**.
 - Fastlane process-runner tests include real child-process execution and POSIX process-group cancellation.
 - Merge Intelligence integration tests execute a real Git repository diff in CI.
@@ -41,6 +42,7 @@ npm run verify
 - Run #146 verifies PostgreSQL task claim uniqueness and Release Guard row-lock/commit/rollback behavior using adapter contract tests; it does not claim a live production database was provisioned or migrated.
 - Run #161 verifies JWT signature/issuer/audience/expiry/role checks and the two-phase deployment success/failure lifecycle. A real OIDC provider and deployment host still need configuration.
 - Run #165 verifies the bounded Windows process-tree termination fallback compiles with the full workspace; actual Windows and Android execution still requires target-host validation.
+- Run #172 verifies active-lease exclusivity, expiry recovery, owner-only renewal, and owner-only release in the PostgreSQL claim adapter.
 
 ## Safety boundaries
 
@@ -58,7 +60,7 @@ npm run verify
 - [x] Trusted command allowlist is wired into CLI; process-tree cancellation still needs Windows/Android target-host validation.
 - [x] Merge Intelligence has real Git-diff integration coverage.
 - [ ] Release Guard has a configured real OIDC issuer/key, a provisioned shared PostgreSQL database with migration applied, and real deployment/rollback adapters; the JWT, DB, and verified deployment boundaries are implemented and tested.
-- [ ] Orchestrator's PostgreSQL atomic-claim adapter is connected to a provisioned shared database; adapter and migration are implemented, while leases/recovery remain outstanding.
+- [ ] Orchestrator's PostgreSQL leased-claim adapter is connected to a provisioned shared database and multi-agent production validation is complete; adapter, lease expiry, renewal/release, and migration are implemented.
 - [ ] Windows and Android checks pass on supported target environments.
 - [ ] Cross-package regression, security review, and release-owner approval are complete.
 
