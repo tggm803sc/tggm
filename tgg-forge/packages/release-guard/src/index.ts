@@ -154,5 +154,6 @@ export function summarize(r: Release) {
 
 // Durable local persistence and lifecycle facade.
 export * from './store.js';
+export * from './postgres-store.js';
 export * from './service.js';
 export * from './authenticated-service.js';
