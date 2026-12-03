@@ -61,6 +61,14 @@ function assertPrivateMode(mode: number, label: string): void {
 function missing(error: unknown): boolean {
   return !!error && typeof error === 'object' && 'code' in error && error.code === 'ENOENT';
 }
+
+async function syncDirectory(directory: string): Promise<void> {
+  // Windows does not expose directory fsync through Node; file data is still
+  // fsynced before atomic rename, while POSIX also flushes directory metadata.
+  if (process.platform === 'win32') return;
+  const handle = await open(directory, 'r');
+  try { await handle.sync(); } finally { await handle.close(); }
+}
 function asProviderError(operation: string, error: unknown): SandboxError {
   if (error instanceof SandboxError) return error;
   return new SandboxError('PROVIDER_ERROR', `${operation} failed`, {
@@ -288,8 +296,7 @@ export class DiskProvider implements SandboxProvider {
     }
     try {
       await rename(temp, this.journalPath);
-      const rootHandle = await open(this.root, 'r');
-      try { await rootHandle.sync(); } finally { await rootHandle.close(); }
+      await syncDirectory(this.root);
     } catch (error) {
       await rm(temp, { force: true }).catch(() => undefined);
       throw error;
@@ -344,12 +351,10 @@ export class DiskProvider implements SandboxProvider {
       await rename(temp, destination);
     }
     for (const name of MANAGED_DIRS) {
-      const dirHandle = await open(path.join(this.root, name), 'r');
-      try { await dirHandle.sync(); } finally { await dirHandle.close(); }
+      await syncDirectory(path.join(this.root, name));
     }
     await unlink(this.journalPath);
-    const rootHandle = await open(this.root, 'r');
-    try { await rootHandle.sync(); } finally { await rootHandle.close(); }
+    await syncDirectory(this.root);
     return true;
   }
 
@@ -363,8 +368,7 @@ export class DiskProvider implements SandboxProvider {
         try {
           const result = await operation();
           await unlink(this.journalPath);
-          const rootHandle = await open(this.root, 'r');
-          try { await rootHandle.sync(); } finally { await rootHandle.close(); }
+          await syncDirectory(this.root);
           return result;
         } catch (error) {
           await this.recoverTransactionJournal();
@@ -458,8 +462,7 @@ export class DiskProvider implements SandboxProvider {
         })) throw new SandboxError('ALREADY_EXISTS', `${recordKind} already exists: ${safeId(id)}`);
       }
       await rename(temp, destination);
-      const dirHandle = await open(dir, 'r');
-      try { await dirHandle.sync(); } finally { await dirHandle.close(); }
+      await syncDirectory(dir);
     } catch (error) {
       // Also remove a partial temp file if writeFile or fsync fails before the
       // rename phase begins. Leaving it behind wastes space after interruptions.
