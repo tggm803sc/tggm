@@ -31,6 +31,34 @@ export interface Assignment {
   reason: string;
 }
 
+/**
+ * Backing stores must implement claim atomically (for example with a database
+ * compare-and-set or unique constraint). A process-local Map is not a
+ * distributed claim coordinator.
+ */
+export interface TaskClaimStore {
+  claim(taskId: string, agentId: AgentId): Promise<boolean>;
+}
+
+/** Select and atomically claim one safe task; returns null on a lost race. */
+export async function claimNextSafeTask(
+  tasks: Task[],
+  agents: Agent[],
+  store: TaskClaimStore,
+): Promise<Task | null> {
+  const task = nextSafeTask(tasks, agents);
+  if (!task) return null;
+  const assignment = assignTask(
+    task,
+    agents,
+    new Set(tasks.filter((candidate) => candidate.status === 'done').map((candidate) => candidate.id)),
+  );
+  if (!assignment || !(await store.claim(task.id, assignment.agentId))) return null;
+  task.status = 'assigned';
+  task.assignedTo = assignment.agentId;
+  return task;
+}
+
 function newId(prefix: string): string {
   return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
 }
