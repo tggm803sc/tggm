@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
 import { PLAYER_COOKIE } from '@/lib/world/auth';
 import { createPlayerSessionToken, PLAYER_SESSION_MAX_AGE_SECONDS } from '@/lib/world/session';
+import { readVerifiedSteamId } from '@/lib/world/steam-openid';
 
 export async function GET(request: NextRequest) {
   const expectedState = request.cookies.get('tgg_steam_state')?.value;
@@ -10,11 +11,10 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: 'invalid_state' }, { status: 401 });
   }
 
-  const claimedId = request.nextUrl.searchParams.get('openid.claimed_id') ?? '';
-  const steamId = claimedId.split('/').at(-1) ?? '';
-  if (!claimedId.includes('/id/') || !/^\d+$/.test(steamId)) {
-    return NextResponse.json({ error: 'invalid_steam_identity' }, { status: 400 });
-  }
+  const callbackUrl = process.env.STEAM_OPENID_CALLBACK_URL;
+  if (!callbackUrl) return NextResponse.json({ error: 'steam_not_configured' }, { status: 503 });
+  const steamId = readVerifiedSteamId(request.nextUrl.searchParams, callbackUrl, expectedState);
+  if (!steamId) return NextResponse.json({ error: 'invalid_steam_identity' }, { status: 400 });
 
   const verify = new URLSearchParams(request.nextUrl.searchParams);
   verify.set('openid.mode', 'check_authentication');
