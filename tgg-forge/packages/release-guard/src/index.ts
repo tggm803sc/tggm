@@ -151,3 +151,7 @@ export function summarize(r: Release) {
     auditCount: r.audit.length,
   };
 }
+
+// Durable local persistence and lifecycle facade.
+export * from './store.js';
+export * from './service.js';
