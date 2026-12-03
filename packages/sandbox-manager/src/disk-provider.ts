@@ -147,6 +147,33 @@ export class DiskProvider implements SandboxProvider {
         await handle.sync();
       } catch (error) {
         if (!error || typeof error !== 'object' || !('code' in error) || error.code !== 'EEXIST') {
+          // open('wx') may have succeeded before writeFile/sync failed. Close
+          // that descriptor and remove only the exact inode we created, so a
+          // failed acquisition cannot strand a permanent lock or unlink a
+          // replacement owner's lock.
+          if (handle) {
+            const createdHandle = handle;
+            handle = undefined;
+            const createdInfo = await createdHandle.stat().catch(() => undefined);
+            await createdHandle.close().catch(() => undefined);
+            if (createdInfo) {
+              const currentInfo = await lstat(this.lockPath).catch((statError: unknown) => {
+                if (missing(statError)) return undefined;
+                throw statError;
+              });
+              if (
+                currentInfo &&
+                currentInfo.isFile() &&
+                !currentInfo.isSymbolicLink() &&
+                currentInfo.dev === createdInfo.dev &&
+                currentInfo.ino === createdInfo.ino
+              ) {
+                await unlink(this.lockPath).catch((cleanupError: unknown) => {
+                  if (!missing(cleanupError)) throw cleanupError;
+                });
+              }
+            }
+          }
           throw asProviderError('acquire storage lock', error);
         }
         try {
