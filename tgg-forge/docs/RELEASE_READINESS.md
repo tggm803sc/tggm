@@ -33,6 +33,7 @@ npm run verify
 - Bounded Windows taskkill fallback hardening passed TGG FORGE CI **run #47023422858 (#165)** on source head `59e2f87e9e45306a05daca7e9093411194281ab4`.
 - PostgreSQL claim lease expiry, renewal, and owner-checked release passed TGG FORGE CI **run #47023586227 (#172)** on source head `b14bca0b4a7c274d9806a03d40a4ff136daf8ba6`.
 - The Windows Fastlane process-tree job passed TGG FORGE CI **run #47023840886 (#179)** on source head `3551509eafd8d5fa1488ca4b4355700fe80f1560`; it ran 21 tests successfully and skipped the POSIX-only process-group test.
+- Windows full-workspace build plus Fastlane process-tree verification passed TGG FORGE CI **run #47023994179 (#183)** on source head `ee3ce17cf3467d654f6390fc32ea394e99f3e4f6`; all seven workspace builds passed and the Windows Fastlane suite passed 21 tests (one POSIX-only test skipped).
 - All seven workspace build targets passed.
 - **197 tests passed** across the five workspaces: Fastlane 21, Merge Intelligence 20, Orchestrator 24, Release Guard 22, Sandbox Manager 110.
 - npm audit: **0 vulnerabilities**.
@@ -42,7 +43,7 @@ npm run verify
 - Run #135 additionally verifies transaction rollback, durable journal replay after simulated interruption, corrupt-journal fail-closed behavior, and manager create/snapshot/restore/clone transaction integration.
 - Run #146 verifies PostgreSQL task claim uniqueness and Release Guard row-lock/commit/rollback behavior using adapter contract tests; it does not claim a live production database was provisioned or migrated.
 - Run #161 verifies JWT signature/issuer/audience/expiry/role checks and the two-phase deployment success/failure lifecycle. A real OIDC provider and deployment host still need configuration.
-- Run #165 verifies the bounded Windows process-tree termination fallback compiles with the full workspace. Run #179 then exercised the Windows taskkill tree termination and Windows-safe cache path on a real windows-latest runner; Android execution remains outstanding.
+- Run #165 verifies the bounded Windows process-tree termination fallback compiles with the full workspace. Run #179 exercised Windows taskkill tree termination and Windows-safe cache behavior on windows-latest. Run #183 additionally built all seven TGG FORGE workspaces on Windows and reran the Windows process-tree test; Android execution remains outstanding.
 - Run #172 verifies active-lease exclusivity, expiry recovery, owner-only renewal, and owner-only release in the PostgreSQL claim adapter.
 
 ## Safety boundaries
@@ -62,7 +63,7 @@ npm run verify
 - [x] Merge Intelligence has real Git-diff integration coverage.
 - [ ] Release Guard has a configured real OIDC issuer/key, a provisioned shared PostgreSQL database with migration applied, and real deployment/rollback adapters; the JWT, DB, and verified deployment boundaries are implemented and tested.
 - [ ] Orchestrator's PostgreSQL leased-claim adapter is connected to a provisioned shared database and multi-agent production validation is complete; adapter, lease expiry, renewal/release, and migration are implemented.
-- [ ] Android target-host checks and the remaining Windows storage-provider checks pass; the Fastlane Windows process-tree gate is now green.
+- [ ] Android target-host checks and remaining Windows storage-provider runtime checks pass; all seven Windows workspace builds and the Fastlane Windows process-tree gate are green.
 - [ ] Cross-package regression, security review, and release-owner approval are complete.
 
 ## Current review lane
