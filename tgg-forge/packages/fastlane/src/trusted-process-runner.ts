@@ -55,13 +55,26 @@ function terminateTree(child: ChildProcess, graceMs: number): void {
   if (!child.pid || child.exitCode !== null || child.killed) return;
   if (process.platform === 'win32') {
     // taskkill is invoked directly with fixed arguments and shell:false.
+    // A bounded fallback still terminates the root process if taskkill is
+    // missing, denied, or unexpectedly stalls.
     const root = process.env.SystemRoot ?? 'C:\\Windows';
     const killer = spawn(path.join(root, 'System32', 'taskkill.exe'), ['/PID', String(child.pid), '/T', '/F'], {
       shell: false,
       windowsHide: true,
       stdio: 'ignore',
     });
-    killer.on('error', () => child.kill());
+    const fallback = (): void => {
+      clearTimeout(fallbackTimer);
+      if (child.exitCode === null && !child.killed) child.kill();
+    };
+    const fallbackTimer = setTimeout(fallback, Math.max(graceMs, 1_000));
+    fallbackTimer.unref?.();
+    killer.once('error', fallback);
+    killer.once('close', (code) => {
+      if (code !== 0) fallback();
+      else clearTimeout(fallbackTimer);
+    });
+    child.once('close', () => clearTimeout(fallbackTimer));
     return;
   }
   try { process.kill(-child.pid, 'SIGTERM'); } catch { child.kill('SIGTERM'); }
