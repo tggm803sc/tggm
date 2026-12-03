@@ -29,7 +29,9 @@ body{overflow-x:hidden}
 .status{text-align:right}
 .status b{display:block;font-size:16px;margin-top:5px;color:var(--lime);font-variant-numeric:tabular-nums}
 
-.toast{position:fixed;z-index:9;top:22%;left:50%;transform:translate(-50%,-8px);opacity:0;padding:11px 18px;border:1px solid #c7ff0080;border-radius:999px;background:#080c12e8;font-size:12px;max-width:88vw;text-align:center;transition:.2s;pointer-events:none}
+/* Anchored to the top edge, not 22% down: the panels are vertically centred, so
+   a toast in the middle of the screen landed on their headings. */
+.toast{position:fixed;z-index:9;top:calc(10px + var(--safe-t));left:50%;transform:translate(-50%,-8px);opacity:0;padding:11px 18px;border:1px solid #c7ff0080;border-radius:999px;background:#080c12e8;font-size:12px;max-width:88vw;text-align:center;transition:.2s;pointer-events:none}
 .toast.show{opacity:1;transform:translate(-50%,0)}
 
 .room{position:relative;z-index:2;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-areas:"beat cast" "room room" "console console";gap:16px;padding:18px 14px calc(26px + var(--safe-b));align-items:start;max-width:1320px;margin:0 auto}

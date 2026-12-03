@@ -274,6 +274,35 @@ async function main() {
       'review: the mix review panel fits the phone',
       `panel ${reviewLayout.panel?.w}px in ${reviewLayout.viewport}px`,
     );
+    // A toast must never sit on the panel it is announcing. The panel is centred,
+    // so this is a real risk: force a toast on and measure the two boxes.
+    const toastVsPanel = await page.evaluate(() => {
+      const toast = document.getElementById('toast');
+      const panel = document.querySelector('.overlay:not(.hidden) .panel');
+      toast.textContent = 'Take captured · 75/100';
+      toast.classList.add('show');
+      const toastBox = toast.getBoundingClientRect();
+      const panelBox = panel.getBoundingClientRect();
+      const overlap = !(
+        toastBox.bottom <= panelBox.top + 0.5
+        || toastBox.top >= panelBox.bottom - 0.5
+        || toastBox.right <= panelBox.left + 0.5
+        || toastBox.left >= panelBox.right - 0.5
+      );
+      const result = {
+        overlap,
+        toast: `${Math.round(toastBox.width)}x${Math.round(toastBox.height)} at y${Math.round(toastBox.top)}`,
+        panelTop: Math.round(panelBox.top),
+      };
+      toast.classList.remove('show');
+      toast.textContent = '';
+      return result;
+    });
+    record(
+      !toastVsPanel.overlap,
+      'review: a toast does not cover the open panel',
+      `toast ${toastVsPanel.toast}, panel starts y${toastVsPanel.panelTop}`,
+    );
     await page.click('#btnApprove');
     await page.waitForSelector('#releasePanel:not(.hidden)');
     const releaseLayout = await assertPhoneLayout(page, 'release');
