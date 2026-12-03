@@ -62,8 +62,8 @@ export function normalizeStudioSession(value) {
 
 /**
  * The released Studio 808 take. Studio 808 releases one record, so the save
- * holds one: only the numbers the review already produced are stored, and the
- * step grid itself stays in the session and is never persisted.
+ * holds one release summary; the in-progress arrangement is stored separately
+ * as a bounded, normalized `studioSession` so it can be resumed after reload.
  */
 export function normalizeRelease(value) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
