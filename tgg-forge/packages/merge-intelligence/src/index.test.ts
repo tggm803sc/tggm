@@ -121,4 +121,11 @@ describe('Merge Intelligence', () => {
     expect(() => detectConflicts(ours, [])).toThrow(/escapes repository root/);
   });
 
+
+  it('rejects absolute POSIX and Windows paths instead of normalizing them into repository-relative paths', () => {
+    const absolutePosix = [{ id: 'a', componentId: 'core', author: 'kilo', files: ['/etc/passwd'], additions: 1, deletions: 0 }];
+    const absoluteWindows = [{ id: 'b', componentId: 'core', author: 'kilo', files: ['C:\\\\outside\\\\secret.ts'], additions: 1, deletions: 0 }];
+    expect(() => detectConflicts(absolutePosix, [])).toThrow(/absolute path/);
+    expect(() => detectConflicts(absoluteWindows, [])).toThrow(/absolute path/);
+  });
 });
