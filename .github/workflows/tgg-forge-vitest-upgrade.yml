@@ -7,7 +7,7 @@ on:
       - '.github/workflows/tgg-forge-vitest-upgrade.yml'
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   upgrade:
@@ -45,3 +45,15 @@ jobs:
             tgg-forge/package-lock.json
           if-no-files-found: error
           retention-days: 7
+      - name: Commit the tested dependency upgrade
+        if: success() && github.ref == 'refs/heads/feat/tgg-forge-reliability-hardening'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add tgg-forge/package.json tgg-forge/package-lock.json
+          if ! git diff --cached --quiet; then
+            git commit -m "fix(tgg-forge): upgrade vulnerable Vitest toolchain"
+            git push origin HEAD:feat/tgg-forge-reliability-hardening
+          else
+            echo "Tested dependency manifests already match the branch."
+          fi
