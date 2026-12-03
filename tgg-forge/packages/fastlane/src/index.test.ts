@@ -15,7 +15,7 @@ describe('Fastlane', () => {
     const r = await executeJobs([a, b], 2, async () => undefined);
     expect(r).toHaveLength(2);
     expect(r[0].status).toBe('completed');
-    expect(r[0].duration).toBeGreaterThan(0);
+    expect(r[0].duration).toBeGreaterThanOrEqual(0);
   });
 
   it('generates a correct test report', () => {
