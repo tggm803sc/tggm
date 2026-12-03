@@ -67,12 +67,14 @@
     {
       "id": "act-iii",
       "title": "Building a Name",
-      "status": "progression-contract-only",
+      "status": "playable-browser-preview",
       "missions": [
         {
           "id": "the-room",
           "title": "The Room",
-          "status": "progression-contract-only",
+          "status": "playable-browser-preview",
+          "route": "the-room.html",
+          "studio": "Studio 808",
           "characterOrder": ["maya", "dante"],
           "requiredOrder": [
             "maya-met",
@@ -91,7 +93,16 @@
             "maya:release-complete"
           ],
           "careerLock": false,
-          "detailsStatus": "character-roles-dialogue-and-scene-details-not-yet-approved"
+          "detailsStatus": "character-roles-dialogue-and-scene-details-not-yet-approved",
+          "dialogueStatus": "not-approved",
+          "implemented": [
+            "maya-conversation-beat",
+            "studio-assignment-checks",
+            "dante-conversation-beat",
+            "studio-808-sequencer-take",
+            "mix-review",
+            "release"
+          ]
         }
       ]
     },

@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#0a0c10" />
+  <title>TGG World — The Room · Studio 808</title>
+  <link rel="stylesheet" href="./the-room.css" />
+</head>
+<body>
+  <div class="room-backdrop" aria-hidden="true">
+    <div class="booth"></div>
+    <div class="desk"></div>
+    <div class="neon">808</div>
+    <div class="floor"></div>
+  </div>
+
+  <header class="hud">
+    <a class="back" href="./index.html">← TGG WORLD</a>
+    <section class="mission">
+      <span class="eyebrow">TGG WORLD · ACT III · STUDIO 808</span>
+      <strong id="objective">Meet Maya at Studio 808</strong>
+      <span id="stage">THE ROOM · 0 / 6</span>
+    </section>
+    <div class="status">
+      <span id="status">THE ROOM</span>
+      <b id="bpm">— BPM</b>
+    </div>
+  </header>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <main class="room">
+    <section class="beat" id="beatPanel" aria-labelledby="beatTitle">
+      <p class="eyebrow" id="beatAct">THE ROOM · STORY BEAT</p>
+      <h1 id="beatTitle">The Room</h1>
+      <p id="beatCanon" class="canon"></p>
+      <div class="beat-steps" id="beatSteps" aria-hidden="true"></div>
+      <button id="beatAction" class="primary" type="button">Meet Maya</button>
+      <p class="policy">Character dialogue is not approved for this build. Beats use the Story Bible's confirmed roles and approved order only.</p>
+    </section>
+
+    <section class="cast" aria-label="Cast">
+      <article class="cast-card" id="cardMaya">
+        <span class="role">KEY CHARACTER</span>
+        <h2>Maya</h2>
+        <p class="cast-note" id="mayaState">Introduced only after the cargo van returns.</p>
+      </article>
+      <article class="cast-card" id="cardDante">
+        <span class="role">KEY CHARACTER</span>
+        <h2>Dante</h2>
+        <p class="cast-note" id="danteState">Enters in the Building a Name phase, alongside Maya.</p>
+      </article>
+    </section>
+
+    <section class="interior" id="interior" aria-label="Studio 808 interior" data-lighting="off">
+      <div class="interior-head">
+        <span class="eyebrow">STUDIO 808 · LIVE ROOM</span>
+        <span class="interior-caption" id="interiorCaption">The room is dark.</span>
+      </div>
+      <div class="stage" role="img" aria-label="The live room, the booth and the take desk">
+        <div class="stage-glow" aria-hidden="true"></div>
+        <div class="glass" aria-hidden="true"></div>
+        <div class="deck" aria-hidden="true"></div>
+        <div class="figure" id="figMaya" hidden><span>MAYA</span></div>
+        <div class="figure figure-dante" id="figDante" hidden><span>DANTE</span></div>
+      </div>
+    </section>
+
+    <section class="console" aria-label="Studio 808 sequencer">
+      <div class="console-head">
+        <span class="eyebrow">STUDIO 808 · TAKE CONSOLE</span>
+        <div class="tempo" role="group" aria-label="Session tempo">
+          <button id="tempoDown" type="button" aria-label="Slower">−</button>
+          <output id="tempoOut" for="tempoDown tempoUp">SET BPM</output>
+          <button id="tempoUp" type="button" aria-label="Faster">+</button>
+        </div>
+      </div>
+
+      <div class="grid-wrap">
+        <div class="grid-head" id="gridHead" aria-hidden="true"></div>
+        <div class="grid" id="grid" role="grid" aria-label="16 step arrangement"></div>
+      </div>
+
+      <div class="console-foot">
+        <ul class="checklist" id="checklist" aria-label="Assignment checks"></ul>
+        <div class="transport">
+          <button id="btnPlay" type="button" class="ghost">PLAY</button>
+          <button id="btnClear" type="button" class="ghost">CLEAR</button>
+          <button id="btnRecord" type="button" class="record">RECORD TAKE</button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <section id="gate" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="gateTitle">
+    <div class="panel">
+      <p class="eyebrow">STORY GATE</p>
+      <h1 id="gateTitle">The Room is locked</h1>
+      <p id="gateBody">Maya's story opens only after the airport cargo run and the van return are recorded in the campaign save.</p>
+      <a class="primary link" href="./cargo-mission.html">GO TO SALT FLATS AIR CARGO</a>
+      <a class="back-link" href="./index.html">Back to TGG World</a>
+    </div>
+  </section>
+
+  <section id="reviewPanel" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="reviewTitle">
+    <div class="panel">
+      <p class="eyebrow">MIX REVIEW</p>
+      <h1 id="reviewTitle">Review the take</h1>
+      <p class="review-score"><b id="reviewScore">0</b> / 100</p>
+      <ul class="review-checks" id="reviewChecks"></ul>
+      <button id="btnApprove" class="primary" type="button">APPROVE REVIEW</button>
+      <button id="btnTakeAgain" class="secondary" type="button">BACK TO THE CONSOLE</button>
+    </div>
+  </section>
+
+  <section id="releasePanel" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="releaseTitle">
+    <div class="panel">
+      <p class="eyebrow">RELEASE</p>
+      <h1 id="releaseTitle">Release the record</h1>
+      <p>The approved take leaves the room only after review. Name the record, then release it.</p>
+      <label class="field">Record title
+        <input id="releaseName" type="text" maxlength="60" value="The Room — Take 1" autocomplete="off" />
+      </label>
+      <button id="btnRelease" class="primary" type="button">RELEASE RECORD</button>
+      <button id="btnReleaseBack" class="secondary" type="button">BACK TO THE CONSOLE</button>
+    </div>
+  </section>
+
+  <section id="completePanel" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="completeTitle">
+    <div class="panel">
+      <p class="eyebrow">ACT III · THE ROOM COMPLETE</p>
+      <h1 id="completeTitle">Released.</h1>
+      <p id="releaseSummary"></p>
+      <a class="primary link" href="./index.html">RETURN TO TGG WORLD</a>
+      <a class="back-link" href="./cargo-mission.html">Replay the Salt Flats cargo run</a>
+    </div>
+  </section>
+
+  <script type="module" src="./the-room-game.js"></script>
+</body>
+</html>

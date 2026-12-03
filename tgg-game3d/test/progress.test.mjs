@@ -10,8 +10,12 @@ import {
   appendJournalCompletion,
   hasJournalCompletion,
   JOURNAL_LIMIT,
+  setStudioRelease,
   exportCareer,
   importCareer,
+  studioRelease,
+  studioSession,
+  setStudioSession,
 } from '../src/progress.js';
 
 test('empty or missing payload is reported as empty, not an error', () => {
@@ -64,7 +68,7 @@ test('a save from a newer build is readable but flagged', () => {
 
 test('invalid fields fall back without losing the valid ones', () => {
   const { progress, status } = parseProgress(
-    JSON.stringify({ version: 2, best: -5, runs: 'many', lastRun: Number.POSITIVE_INFINITY }),
+    JSON.stringify({ version: SAVE_VERSION, best: -5, runs: 'many', lastRun: Number.POSITIVE_INFINITY }),
   );
   assert.equal(status, 'ok');
   assert.equal(progress.best, null);
@@ -171,7 +175,7 @@ test('career export and import preserve mission journal and last screen', () => 
   assert.deepEqual(imported.progress.journal.completed, current.journal.completed);
 });
 
-test('v1 saves migrate into save-v2 without losing existing run records', () => {
+test('legacy saves migrate into the current save version without losing existing run records', () => {
   const parsed = parseProgress(JSON.stringify({ version: 1, best: 22, runs: 5, lastRun: 24 }));
   assert.equal(parsed.status, 'migrated');
   assert.equal(parsed.progress.version, SAVE_VERSION);
@@ -197,4 +201,104 @@ test('career import merges mission history without replacing local UI restore st
     'act-one:studio',
     'airport-cargo:van-returned',
   ]);
+});
+
+
+test('the released take is stored once and survives a round-trip', () => {
+  const release = {
+    title: '  Room mix  ',
+    tempo: 92.6,
+    leadTrack: 'keys',
+    score: 88,
+    tracksUsed: 3,
+    totalSteps: 11,
+    releasedAt: '2026-12-02T12:00:00.000Z',
+  };
+  const withTake = setStudioRelease({ ...defaultProgress(), journal: { completed: ['act-one:studio'] } }, release);
+  assert.deepEqual(withTake.studio, { ...release, title: 'Room mix', tempo: 93 });
+
+  const loaded = parseProgress(serializeProgress(withTake)).progress;
+  assert.deepEqual(studioRelease(loaded), withTake.studio);
+  assert.deepEqual(loaded.journal, withTake.journal, 'story progress is untouched');
+  assert.deepEqual(studioRelease(mergeRunProgress(withTake, 12)), withTake.studio);
+  assert.deepEqual(studioRelease(importCareer(exportCareer(withTake)).progress), withTake.studio);
+});
+
+test('a save without a release keeps the pre-studio byte layout', () => {
+  const plain = defaultProgress();
+  assert.equal(Object.hasOwn(plain, 'studio'), false);
+  assert.equal(
+    serializeProgress(plain),
+    JSON.stringify({ version: SAVE_VERSION, best: null, runs: 0, lastRun: null, ui: { lastScreen: 1 }, journal: { completed: [] } }),
+  );
+  assert.equal(Object.hasOwn(parseProgress(serializeProgress(plain)).progress, 'studio'), false);
+});
+
+test('junk releases are dropped and a re-release replaces the record', () => {
+  const junk = parseProgress(JSON.stringify({ version: SAVE_VERSION, studio: { release: { title: '   ' } } })).progress;
+  assert.equal(studioRelease(junk), null);
+  assert.equal(Object.hasOwn(junk, 'studio'), false);
+
+  let progress = setStudioRelease(defaultProgress(), { title: 'Take 1', tempo: 92, score: 70 });
+  progress = setStudioRelease(progress, { title: 'Take 2', tempo: 96, score: 90 });
+  assert.equal(studioRelease(progress).title, 'Take 2');
+  assert.equal(Object.hasOwn(progress.studio, 'release'), false, 'the record is not nested');
+});
+
+
+test('Studio 808 arrangement is normalized, bounded and survives save and career transfer', () => {
+  const steps = Object.fromEntries(['drums', 'bass', 'keys', 'vocal'].map((id) => [
+    id,
+    Array.from({ length: 16 }, (_, index) => index % 4 === 0),
+  ]));
+  const arrangement = {
+    tempo: 96,
+    leadTrack: 'keys',
+    steps,
+    updatedAt: '2026-12-03T04:00:00.000Z',
+  };
+  const saved = setStudioSession(defaultProgress(), arrangement);
+  assert.deepEqual(studioSession(saved), arrangement);
+
+  const loaded = parseProgress(serializeProgress(saved)).progress;
+  assert.deepEqual(studioSession(loaded), arrangement);
+  assert.deepEqual(studioSession(mergeRunProgress(loaded, 12)), arrangement);
+  assert.deepEqual(studioSession(importCareer(exportCareer(loaded)).progress), arrangement);
+
+  const merged = importCareer(exportCareer({
+    ...defaultProgress(),
+    studioSession: { ...arrangement, updatedAt: '2026-12-03T04:01:00.000Z', tempo: 100 },
+  }), { current: loaded });
+  assert.equal(studioSession(merged.progress).tempo, 100);
+  assert.deepEqual(loaded.journal, merged.progress.journal);
+});
+
+test('invalid Studio 808 snapshots are discarded without poisoning campaign saves', () => {
+  const malformed = {
+    tempo: 900,
+    leadTrack: 'unknown',
+    steps: { drums: [true], bass: [], keys: [], vocal: [] },
+  };
+  const raw = JSON.stringify({ version: SAVE_VERSION, runs: 2, studioSession: malformed });
+  const parsed = parseProgress(raw);
+  assert.equal(parsed.status, 'ok');
+  assert.equal(studioSession(parsed.progress), null);
+  assert.equal(parsed.progress.runs, 2);
+});
+
+
+test('save-v2 clients migrate safely to the new Studio session schema version', () => {
+  const legacy = {
+    version: 2,
+    best: 19,
+    runs: 4,
+    lastRun: 20,
+    journal: { completed: ['airport-cargo:van-returned'] },
+  };
+  const parsed = parseProgress(JSON.stringify(legacy));
+  assert.equal(parsed.status, 'migrated');
+  assert.equal(parsed.progress.version, SAVE_VERSION);
+  assert.equal(parsed.progress.best, 19);
+  assert.equal(parsed.progress.runs, 4);
+  assert.deepEqual(parsed.progress.journal, legacy.journal);
 });

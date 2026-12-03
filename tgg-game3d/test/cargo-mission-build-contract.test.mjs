@@ -32,11 +32,11 @@ test('offline shell precaches the cargo campaign and preserves route navigation'
   assert.match(worker, /caches\.match\(request\)/);
 });
 
-test('airport cargo milestones reuse save-v2 journal instead of a parallel save key', async () => {
+test('airport cargo milestones reuse save-v3 journal instead of a parallel save key', async () => {
   const progress = await source('src/progress.js');
   const cargoProgress = await source('src/cargo-mission-progress.js');
   const main = await source('src/main.js');
-  assert.match(progress, /export const SAVE_VERSION = 2/);
+  assert.match(progress, /export const SAVE_VERSION = 3/);
   assert.match(progress, /journal: \{ completed: \[\] \}/);
   assert.match(cargoProgress, /appendJournalCompletion/);
   assert.match(cargoProgress, /writeProgressVerified/);

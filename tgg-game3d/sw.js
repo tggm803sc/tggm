@@ -13,6 +13,7 @@ const SHELL = [
   './index.html',
   './game.js',
   './career.js',
+  './profile.js',
   './style.css',
   './manifest.webmanifest',
   './icon.svg',
@@ -23,6 +24,9 @@ const SHELL = [
   './cargo-mission.html',
   './cargo-mission.css',
   './cargo-mission-game.js',
+  './the-room.html',
+  './the-room.css',
+  './the-room-game.js',
 ];
 
 self.addEventListener('install', (event) => {

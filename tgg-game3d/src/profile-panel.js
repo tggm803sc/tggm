@@ -50,8 +50,11 @@ function build() {
 
   const loaded = loadPlayerProfile(safeStorage());
   savedProfile = loaded.status === 'ok' ? loaded.profile : null;
+  const identity = document.getElementById('playerIdentity');
+  const careerLabel = (value) => CAREER_OPTIONS.find((item) => item.id === value)?.label ?? 'Career';
+  if (identity && savedProfile) identity.textContent = `${savedProfile.alias} · ${careerLabel(savedProfile.career)}`;
   const defaults = savedProfile ?? {
-    alias: '',
+    alias: 'Local',
     career: 'artist',
     background: 'independent',
     avatar: 'streetwear',
@@ -68,6 +71,11 @@ function build() {
   intro.textContent = 'Choose your identity and starting lane. Your profile is saved separately from the original Act I driving record.';
   const grid = document.createElement('div');
   grid.setAttribute('style', STYLE.grid);
+
+  const careerFocus = document.createElement('p');
+  careerFocus.id = 'playerCareerFocus';
+  careerFocus.setAttribute('style', 'margin:10px 0 0;color:#c7ff00;font-size:12px;line-height:1.5');
+
 
   const alias = document.createElement('input');
   alias.id = 'playerAlias';
@@ -109,8 +117,17 @@ function build() {
     : savedProfile
       ? 'Existing profile loaded on this device.'
       : 'New profile · choose your path to begin.';
-  section.append(heading, intro, grid, status);
-  card.insertBefore(section, startButton);
+  section.append(heading, intro, grid, careerFocus, status);
+  // The button can sit inside the short-phone dock, so anchor on that wrapper.
+  const anchor = startButton.closest('.cta-dock') ?? startButton;
+  if (anchor.parentNode === card) card.insertBefore(section, anchor);
+  else card.append(section);
+
+  const updateCareerFocus = () => {
+    careerFocus.textContent = CAREER_OPTIONS.find((item) => item.id === career.value)?.focus ?? '';
+  };
+  career.addEventListener('change', updateCareerFocus);
+  updateCareerFocus();
 
   controls = { alias, career, background, avatar };
   startButton.addEventListener('click', (event) => {
@@ -140,6 +157,7 @@ function build() {
       return;
     }
     savedProfile = saved.profile;
+    if (identity) identity.textContent = `${saved.profile.alias} · ${careerLabel(saved.profile.career)}`;
     status.textContent = `Profile saved · ${saved.profile.alias} · ${saved.profile.career}`;
     status.style.color = '#c7ff00';
   }, true);
