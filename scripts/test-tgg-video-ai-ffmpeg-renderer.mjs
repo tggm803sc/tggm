@@ -7,14 +7,17 @@ import {spawnSync} from 'node:child_process';
 import {createEditPlan} from '../tgg-video-ai/director-brain.mjs';
 import {applyEditPlan} from '../tgg-video-ai/timeline-adapter.mjs';
 import {createRenderManifest,createRenderJob,verifyRenderOutput} from '../tgg-video-ai/render-brain.mjs';
-import {executeFfmpegRender} from '../tgg-video-ai/ffmpeg-executor.mjs';
+import {executeFfmpegRender,resolveUploadedAssetUri} from '../tgg-video-ai/ffmpeg-executor.mjs';
 
 function make(bin,args){
   const r=spawnSync(bin,args,{encoding:'utf8'});
   assert.equal(r.status,0,r.stderr);
 }
 const root=await fs.mkdtemp(path.join(os.tmpdir(),'tgg-video-ai-real-render-'));
-const a=path.join(root,'a.mp4'),b=path.join(root,'b.mp4'),music=path.join(root,'music.m4a');
+process.env.TGG_VIDEO_AI_ROOT=root;
+const uploads=path.join(root,'uploads');
+await fs.mkdir(uploads,{recursive:true});
+const a=path.join(uploads,'a.mp4'),b=path.join(uploads,'b.mp4'),music=path.join(uploads,'music.m4a');
 make('ffmpeg',['-y','-f','lavfi','-i','color=c=red:s=320x180:d=1:r=24','-c:v','libx264','-pix_fmt','yuv420p',a]);
 make('ffmpeg',['-y','-f','lavfi','-i','color=c=blue:s=320x180:d=1:r=24','-c:v','libx264','-pix_fmt','yuv420p',b]);
 make('ffmpeg',['-y','-f','lavfi','-i','sine=frequency=440:duration=2','-c:a','aac',music]);
@@ -34,7 +37,15 @@ const assets=[
 ];
 const manifest=createRenderManifest({timeline,assets,preset:{width:320,height:180,fps:24,container:'mp4',codec:'h264'}});
 assert.equal(manifest.payload.assets.some(x=>x.id==='music'),true);
-const evidence=await executeFfmpegRender({manifest,outputDir:root});
+const outside=path.join(root,'outside.txt');
+await fs.writeFile(outside,'not an uploaded asset');
+await assert.rejects(resolveUploadedAssetUri({uri:outside}),/render_asset_path_outside_upload_root/);
+await assert.rejects(resolveUploadedAssetUri({uri:'https://127.0.0.1/private'}),/render_asset_uri_unsupported/);
+const linked=path.join(uploads,'outside-link');
+await fs.symlink(outside,linked);
+await assert.rejects(resolveUploadedAssetUri({uri:linked}),/render_asset_path_outside_upload_root/);
+assert.equal(await resolveUploadedAssetUri({uri:a}),a);
+const evidence=await executeFfmpegRender({manifest,outputDir:path.join(root,'outputs')});
 const job=createRenderJob({manifest});
 const output=verifyRenderOutput({job,manifest,evidence});
 assert.equal(output.mimeType,'video/mp4');
