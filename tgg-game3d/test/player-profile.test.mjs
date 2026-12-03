@@ -32,7 +32,7 @@ test('creates a normalized profile for all seven career paths', () => {
     assert.equal(result.ok, true);
     assert.equal(result.profile.alias, 'Player One');
     assert.equal(result.profile.career, career);
-    assert.equal(result.profile.version, 1);
+    assert.equal(result.profile.version, 2);
   }
 });
 

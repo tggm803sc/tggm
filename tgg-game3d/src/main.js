@@ -30,6 +30,8 @@ import {
   isRetryable,
   retryDelay,
 } from './cloud.js';
+import { loadPlayerProfile, savePlayerProfile } from './player-profile.js';
+import { openAvatarCreator } from './avatar-creator-screen.js';
 
 const SPAWN = { x: 39, z: 39, heading: Math.PI };
 
@@ -562,6 +564,16 @@ function restart() {
   snapCamera();
 }
 
+function updateStartScreenProfile(profile) {
+  const startBestText = document.getElementById('startBest');
+  if (startBestText && profile) {
+    const avatarStyle = profile.avatarData?.clothing?.top
+      ? `Custom character (${profile.avatarData.clothing.top})`
+      : profile.avatar || 'Custom';
+    startBestText.textContent = `${profile.alias} · ${profile.career} · ${avatarStyle} · ${profile.updatedAt ? new Date(profile.updatedAt).toLocaleDateString() : 'Just now'}`;
+  }
+}
+
 function start() {
   audio.start();
   overlayStart.classList.add('hidden');
@@ -599,6 +611,20 @@ bindHold(document.getElementById('btnRight'), 'right');
 bindHold(document.getElementById('btnHandbrake'), 'handbrake');
 
 document.getElementById('btnStart').addEventListener('click', start);
+
+// Avatar creator button
+const btnAvatar = document.getElementById('btnAvatar');
+if (btnAvatar) {
+  btnAvatar.addEventListener('click', async () => {
+    const profileResult = loadPlayerProfile(window.localStorage);
+    const existingProfile = profileResult.status === 'ok' ? profileResult.profile : null;
+
+    const updatedProfile = await openAvatarCreator(existingProfile);
+    if (updatedProfile) {
+      updateStartScreenProfile(updatedProfile);
+    }
+  });
+}
 document.getElementById('btnAgain').addEventListener('click', restart);
 document.getElementById('btnRestart').addEventListener('click', restart);
 

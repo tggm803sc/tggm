@@ -1,6 +1,9 @@
 // Versioned player identity save, intentionally separate from the legacy Act I run record.
-export const PROFILE_KEY = 'tgg.world.profile.v1';
-export const PROFILE_VERSION = 1;
+// Extended with next-gen avatar creator support (v2).
+import { validateAvatar, createDefaultAvatar, serializeAvatar, deserializeAvatar, AVATAR_VERSION } from './avatar-data.js';
+
+export const PROFILE_KEY = 'tgg.world.profile.v2';
+export const PROFILE_VERSION = 2;
 
 export const CAREER_OPTIONS = Object.freeze([
   { id: 'artist', label: 'Recording Artist' },
@@ -21,6 +24,7 @@ export const BACKGROUND_OPTIONS = Object.freeze([
   { id: 'business', label: 'Business — ready to build a company' },
 ]);
 
+// Legacy avatar styles (kept for backward compatibility)
 export const AVATAR_OPTIONS = Object.freeze([
   { id: 'streetwear', label: 'Streetwear' },
   { id: 'studio', label: 'Studio casual' },
@@ -39,10 +43,10 @@ export function createPlayerProfile(input = {}) {
 
   const career = includesId(CAREER_OPTIONS, input.career) ? input.career : null;
   const background = includesId(BACKGROUND_OPTIONS, input.background) ? input.background : null;
-  const avatar = includesId(AVATAR_OPTIONS, input.avatar) ? input.avatar : null;
+  const avatarStyle = includesId(AVATAR_OPTIONS, input.avatar) ? input.avatar : null;
   if (!career) errors.push('Choose a career.');
   if (!background) errors.push('Choose a background.');
-  if (!avatar) errors.push('Choose an avatar style.');
+  if (!avatarStyle) errors.push('Choose an avatar style.');
 
   if (errors.length) return { ok: false, errors };
 
@@ -50,6 +54,12 @@ export function createPlayerProfile(input = {}) {
   const createdAt = typeof input.createdAt === 'string' && !Number.isNaN(Date.parse(input.createdAt))
     ? input.createdAt
     : new Date(0).toISOString();
+
+  // Include detailed avatar data if provided
+  const avatarData = input.avatarData && validateAvatar(input.avatarData)
+    ? input.avatarData
+    : createDefaultAvatar();
+
   return {
     ok: true,
     profile: {
@@ -58,7 +68,8 @@ export function createPlayerProfile(input = {}) {
       alias,
       career,
       background,
-      avatar,
+      avatar: avatarStyle, // Legacy avatar style for backward compat
+      avatarData, // Detailed avatar customization
       createdAt,
       updatedAt: typeof input.updatedAt === 'string' && !Number.isNaN(Date.parse(input.updatedAt))
         ? input.updatedAt
@@ -77,8 +88,38 @@ export function parsePlayerProfile(raw) {
   }
   if (!data || typeof data !== 'object' || Array.isArray(data)) return { status: 'corrupt', profile: null };
   if (Number.isFinite(data.version) && data.version > PROFILE_VERSION) return { status: 'newer', profile: null };
+
+  // Handle legacy v1 profiles
+  if (data.version === 1) {
+    return migrateLegacyProfile(data);
+  }
+
   const result = createPlayerProfile(data);
   return result.ok ? { status: 'ok', profile: result.profile } : { status: 'corrupt', profile: null };
+}
+
+function migrateLegacyProfile(data) {
+  // Migrate v1 profile to v2 with default avatar
+  const baseAvatar = createDefaultAvatar();
+  const migrated = {
+    ...data,
+    version: PROFILE_VERSION,
+    avatarData: {
+      ...baseAvatar,
+      clothing: getLegacyAvatarClothing(data.avatar),
+    },
+  };
+  return { status: 'ok', profile: migrated };
+}
+
+function getLegacyAvatarClothing(legacyAvatar) {
+  const mapping = {
+    'streetwear': { top: 'hoodie', topColor: 'black', bottom: 'joggers', bottomColor: 'gray', shoes: 'sneakers', shoesColor: 'white', outerwear: 'bomber', outerwearColor: 'black', accessories: ['cap', 'backpack'] },
+    'studio': { top: 'tshirt', topColor: 'white', bottom: 'jeans', bottomColor: 'medium-blue', shoes: 'sneakers', shoesColor: 'white', outerwear: 'denim-jacket', outerwearColor: 'medium-blue', accessories: ['headphones'] },
+    'executive': { top: 'buttonup', topColor: 'white', bottom: 'dress-pants', bottomColor: 'black', shoes: 'dress-shoes', shoesColor: 'black', outerwear: 'blazer', outerwearColor: 'navy', accessories: ['watch', 'glasses'] },
+    'creative': { top: 'graphic-tee', topColor: 'black', bottom: 'jeans', bottomColor: 'dark-blue', shoes: 'high-tops', shoesColor: 'black', outerwear: 'leather-jacket', outerwearColor: 'black', accessories: ['necklace', 'sunglasses'] },
+  };
+  return mapping[legacyAvatar] || mapping['streetwear'];
 }
 
 export function serializePlayerProfile(profile) {
@@ -106,4 +147,42 @@ export function savePlayerProfile(storage, profile) {
   } catch {
     return { status: 'unavailable' };
   }
+}
+
+// Avatar-specific functions
+export function loadAvatarData(storage) {
+  const result = loadPlayerProfile(storage);
+  if (result.status === 'ok' && result.profile?.avatarData) {
+    return { status: 'ok', avatarData: result.profile.avatarData };
+  }
+  return { status: 'empty', avatarData: createDefaultAvatar() };
+}
+
+export function saveAvatarData(storage, avatarData) {
+  const result = loadPlayerProfile(storage);
+  if (result.status !== 'ok' || !result.profile) {
+    return { status: 'unavailable' };
+  }
+  const updatedProfile = {
+    ...result.profile,
+    avatarData: { ...avatarData, metadata: { ...avatarData.metadata, updatedAt: new Date().toISOString() } },
+    updatedAt: new Date().toISOString(),
+  };
+  return savePlayerProfile(storage, updatedProfile);
+}
+
+export function updateAvatarFromCreator(storage, creatorAvatarData) {
+  const result = loadPlayerProfile(storage);
+  if (result.status !== 'ok' || !result.profile) {
+    return { status: 'unavailable' };
+  }
+
+  // Merge creator data with existing profile
+  const updatedProfile = {
+    ...result.profile,
+    avatarData: creatorAvatarData,
+    updatedAt: new Date().toISOString(),
+  };
+
+  return savePlayerProfile(storage, updatedProfile);
 }
