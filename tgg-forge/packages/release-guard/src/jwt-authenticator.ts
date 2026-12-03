@@ -28,7 +28,10 @@ export class JwtReleaseAuthenticator implements ReleaseAuthenticator<string> {
 
   constructor(private readonly options: JwtReleaseAuthenticatorOptions) {
     if (!options.issuer.trim() || !options.audience.trim()) throw new Error('JWT issuer and audience are required');
-    this.publicKey = createPublicKey(options.publicKey);
+    const suppliedKey = options.publicKey as KeyObject;
+    this.publicKey = typeof suppliedKey === 'object' && suppliedKey !== null && suppliedKey.type === 'public'
+      ? suppliedKey
+      : createPublicKey(options.publicKey);
     this.roleClaim = options.roleClaim ?? 'roles';
     this.tolerance = Math.max(0, Math.min(300, options.clockToleranceSeconds ?? 30));
   }
