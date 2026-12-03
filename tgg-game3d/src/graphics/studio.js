@@ -47,7 +47,7 @@ export function createGraphicsStudio(context) {
 
   function assertAssetBudget(asset, report) {
     const stats = report?.stats;
-    if (!stats) return;
+    if (!stats) throw new Error(`${asset.id} loader returned no validation statistics`);
     const triangleLimit = asset.budget?.triangles;
     const drawCallLimit = asset.budget?.drawCalls;
     const materialLimit = asset.budget?.materials;
@@ -146,6 +146,7 @@ export function createGraphicsStudio(context) {
     const pending = (async () => {
       const result = await assetLoader(asset.url);
       if (!result?.scene) throw new Error(`${id} loader returned no scene`);
+      if (!result.report?.ok || !result.report.stats) throw new Error(`${id} failed GLB validation`);
       assertAssetBudget(asset, result.report);
       scene.add(result.scene);
       loadedAssets.set(id, { result, asset });
@@ -177,7 +178,7 @@ export function createGraphicsStudio(context) {
       const buffer = await file.arrayBuffer();
       const result = await assetBufferLoader(buffer);
       if (!result?.scene) throw new Error(`${id} importer returned no scene`);
-      if (result.report && !result.report.ok) throw new Error(`${id} failed GLB validation`);
+      if (!result.report?.ok || !result.report.stats) throw new Error(`${id} failed GLB validation`);
       assertAssetBudget(asset, result.report);
       scene.add(result.scene);
       loadedAssets.set(id, { result, asset, source: 'upload', fileName: file.name ?? 'uploaded.glb' });
