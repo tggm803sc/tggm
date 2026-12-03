@@ -571,7 +571,7 @@ body {
 
 
 /* Dedicated Salt Flats cargo campaign entry in the Act I launch card. */
-.campaign-link{display:block;margin:12px auto 0;text-align:center;color:#c7ff00;text-decoration:none;font-size:10px;font-weight:800;letter-spacing:.12em;padding:10px;border:1px solid rgba(199,255,0,.24);border-radius:999px;background:rgba(199,255,0,.06)}
+.campaign-link{display:flex;align-items:center;justify-content:center;min-height:44px;margin:12px auto 0;text-align:center;color:#c7ff00;text-decoration:none;font-size:10px;font-weight:800;letter-spacing:.12em;padding:10px;border:1px solid rgba(199,255,0,.24);border-radius:999px;background:rgba(199,255,0,.06)}
 .campaign-link:focus-visible{outline:2px solid #c7ff00;outline-offset:3px}
 
 

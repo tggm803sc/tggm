@@ -484,7 +484,7 @@ async function main() {
       'cargo: the HUD names the stop and the freight route',
       `"${before.objective}" · "${before.status}" · ${before.distance}`,
     );
-    const introLayout = await assertPhoneLayout(page, 'cargo intro');
+    await assertPhoneLayout(page, 'cargo intro');
     record(
       (await page.textContent('#storyStep')).includes('RETURN TO CITY · 1 /'),
       'cargo: the story intro opens on its first beat',
@@ -494,7 +494,6 @@ async function main() {
     await page.click('#storySkip');
     await page.waitForSelector('#start:not(.hidden)');
     await assertPhoneLayout(page, 'cargo start');
-    record(true, 'cargo: skipping the intro reveals the job card', introLayout.panel ? `intro panel ${introLayout.panel.w}x${introLayout.panel.h}` : 'no intro panel');
 
     await page.click('#begin');
     await page.waitForSelector('#start.hidden', { state: 'attached' });
