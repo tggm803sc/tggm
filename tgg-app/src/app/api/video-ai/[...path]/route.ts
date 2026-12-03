@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { requireFlowOperator } from '@/lib/flow/auth';
 
+const INTERNAL_TOKEN = () => process.env.TGG_VIDEO_AI_INTERNAL_TOKEN ?? '';
 const INTERNAL_BASE = () =>
   (process.env.TGG_VIDEO_AI_INTERNAL_URL ?? 'http://video-ai:10050').replace(/\/+$/, '');
 const REQUEST_HEADERS = ['accept','content-type','range','x-tgg-asset-name','x-tgg-asset-type','x-tgg-duration-ms'];
@@ -9,10 +10,15 @@ const RESPONSE_HEADERS = ['accept-ranges','content-disposition','content-length'
 async function proxy(request: Request): Promise<Response> {
   const denied = await requireFlowOperator(request);
   if (denied) return denied;
+  const token = INTERNAL_TOKEN();
+  if (Buffer.byteLength(token, 'utf8') < 32) {
+    return NextResponse.json({ ok: false, error: 'video_ai_internal_auth_not_configured' }, { status: 503, headers: { 'cache-control': 'no-store' } });
+  }
   const incoming = new URL(request.url);
   const path = incoming.pathname.replace(/^\/api\/video-ai(?=\/|$)/, '') || '/';
   const target = new URL(path + incoming.search, INTERNAL_BASE() + '/');
   const headers = new Headers();
+  headers.set('authorization', `Bearer ${token}`);
   for (const name of REQUEST_HEADERS) {
     const value = request.headers.get(name);
     if (value) headers.set(name, value);
