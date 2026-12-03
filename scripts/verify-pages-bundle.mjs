@@ -17,9 +17,14 @@ import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
+import { censusReport, countExtensions, walkFiles } from './lib/asset-census.mjs';
+
 const DIST = 'dist';
 const PAGES = ['index', 'world', 'play', 'forge', 'graphics', 'identity', 'engineering', 'builder', 'workbench', 'specialists', 'projectforge', 'cloud'];
-const CENSUS = { '.glb': 40, '.jpg': 25, '.hdr': 3 };
+// The census used to be `{ '.glb': 40 }`, measured on a machine whose ignored
+// `public/assets/world/` held generated delivery packs. See asset-census.mjs:
+// the expectation now comes from the committed inventory and the source tree.
+const FLOORS = JSON.parse(readFileSync('scripts/lib/asset-floors.json', 'utf8'));
 
 const failures = [];
 const fail = (message) => failures.push(message);
@@ -76,11 +81,15 @@ const bundle = listFiles(DIST);
 const totalBytes = bundle.reduce((sum, file) => sum + file.size, 0);
 
 // 4. Census: a build that silently drops the heavy assets still passes 1-3.
-const census = Object.entries(CENSUS).map(([ext, minimum]) => {
-  const count = bundle.filter((file) => file.path.endsWith(ext)).length;
-  if (count < minimum) fail(`only ${count} ${ext} files in the build, expected at least ${minimum}`);
-  return `${count} ${ext.slice(1).toUpperCase()}`;
+const currencyOf = (files) => countExtensions(files);
+const sources = currencyOf([...walkFiles('src'), ...walkFiles('public')]);
+const census = censusReport({
+  floors: FLOORS,
+  sources,
+  bundle: currencyOf(bundle.map((file) => file.path)),
 });
+census.problems.forEach(fail);
+const censusLabel = census.rows.map((row) => `${row.shipped} ${row.ext.slice(1).toUpperCase()}`);
 
 // 5. No source maps anywhere in the bundle.
 const maps = bundle.filter((file) => file.path.endsWith('.map'));
@@ -105,7 +114,7 @@ const manifest = {
 if (!manifest.worldChunk) fail('world.html references no script chunk');
 writeFileSync(join(DIST, 'deploy-manifest.json'), `${JSON.stringify(manifest, null, 2)}\n`);
 
-console.log(`bundle: ${bundle.length} files, ${mb(totalBytes)} (${census.join(', ')})`);
+console.log(`bundle: ${bundle.length} files, ${mb(totalBytes)} (${censusLabel.join(', ')})`);
 if (manifest.avatar) console.log(`avatar: ${manifest.avatar} ${mb(manifest.avatarBytes)} — matches the pin`);
 if (failures.length) {
   console.error(`\nFAIL (${failures.length})`);
