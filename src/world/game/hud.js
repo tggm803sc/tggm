@@ -101,7 +101,7 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
   );
   const pauseBtn = h('button', { class: 'w-round-btn', type: 'button', title: 'Pause (Escape)', 'aria-label': 'Pause', text: '⏸', onclick: () => setPaused(true) });
   const drivingViewBtn = h('button', {
-    class: 'w-round-btn w-driving-view-btn',
+    class: 'w-round-btn w-driving-view-btn hidden',
     type: 'button',
     text: 'FULL VIEW',
     title: 'Expand the driving camera and hide the HUD',
@@ -910,6 +910,8 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
     /** Show the mobile camera control only while the player owns a vehicle. */
     setVehicleCamera({ active = false, mode = 'chase', label = 'Chase', short = 'CHASE' } = {}) {
       cameraBtn.classList.toggle('hidden', !active);
+      drivingViewBtn.classList.toggle('hidden', !active);
+      if (!active && drivingView) setDrivingView(false);
       cameraBtn.dataset.mode = mode;
       cameraBtn.textContent = short || 'CAM';
       cameraBtn.title = `${label} camera · C / CAM to change`;
