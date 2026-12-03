@@ -61,7 +61,7 @@ export function parseMayaStoryProgress(progress) {
 }
 
 /**
- * Append one valid next story beat to save-v2. Persistence must still go through
+ * Append one valid next story beat to save-v3. Persistence must still go through
  * the shared verified save writer when this contract is connected to a runtime.
  */
 export function advanceMayaStory(progress, event) {
@@ -87,7 +87,7 @@ export function advanceMayaStory(progress, event) {
 /**
  * Persist one Maya story beat against the latest local save. Retries are
  * idempotent, newer schemas remain read-only, and all writes use the shared
- * verified save-v2 writer.
+ * verified save-v3 writer.
  *
  * `extend` folds extra save state into the same verified write, so a beat and
  * the record it produces can never land as two separate documents.
@@ -138,7 +138,7 @@ export function saveMayaStoryEvent(storage, event, { extend = null } = {}) {
 
 /**
  * Persist the in-progress Studio 808 arrangement without advancing the story.
- * The same save-v2 gate and verified writer protect it; locked, corrupt and
+ * The same save-v3 gate and verified writer protect it; locked, corrupt and
  * newer-schema saves are never overwritten.
  */
 export function saveMayaStudioSession(storage, session) {
