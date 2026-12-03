@@ -49,3 +49,12 @@ jobs:
       - name: Verify Windows process-tree cancellation
         run: npm --workspace @tgg/fastlane test
         working-directory: tgg-forge
+      - name: Verify Orchestrator persistence on Windows
+        run: npm --workspace @tgg/orchestrator test
+        working-directory: tgg-forge
+      - name: Verify Release Guard persistence on Windows
+        run: npm --workspace @tgg/release-guard test
+        working-directory: tgg-forge
+      - name: Verify Sandbox Manager persistence on Windows
+        run: npm --workspace @tgg/sandbox-manager test
+        working-directory: tgg-forge
