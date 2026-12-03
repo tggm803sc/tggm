@@ -81,8 +81,8 @@ export function approve(
   note?: string
 ): Release {
   if (r.status !== 'pending-approval') throw new Error('release is not pending approval');
-  if (approver === r.createdBy && role !== 'admin') {
-    throw new Error('separation of duties: creator cannot approve own release');
+  if (approver === r.createdBy) {
+    throw new Error('separation of duties: release creator cannot approve their own release');
   }
   r.approvals.push({ id: newId('appr'), releaseId: r.id, approver, role, decision, at: new Date(), note });
   record(r, `approval-${decision}`, approver, { role, note });
