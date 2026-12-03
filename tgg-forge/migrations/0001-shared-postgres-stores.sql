@@ -3,8 +3,11 @@
 CREATE TABLE IF NOT EXISTS tgg_forge_task_claims (
   task_id TEXT PRIMARY KEY,
   agent_id TEXT NOT NULL,
-  claimed_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+  claimed_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  lease_until TIMESTAMPTZ NOT NULL DEFAULT (NOW() + INTERVAL '30 seconds')
 );
+ALTER TABLE tgg_forge_task_claims
+  ADD COLUMN IF NOT EXISTS lease_until TIMESTAMPTZ NOT NULL DEFAULT (NOW() + INTERVAL '30 seconds');
 CREATE INDEX IF NOT EXISTS tgg_forge_task_claims_agent_idx
   ON tgg_forge_task_claims (agent_id, claimed_at);
 
