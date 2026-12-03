@@ -86,7 +86,7 @@ test('the cockpit state and cluster path also runs on the desktop quality profil
   session.destroy();
 });
 
-test('the wall-side driver view falls back to the cockpit instead of the seated body', () => {
+test('the wall-side driver view rises over the wall instead of falling into the seated body', () => {
   const { session } = createHeadlessSession({ dom, save: careerSave() });
   session.start('free-roam');
   // The Neon Room wall runs along x=22.7 at z=-60. Facing west puts the
@@ -96,9 +96,11 @@ test('the wall-side driver view falls back to the cockpit instead of the seated 
   for (let frame = 0; frame < 32; frame += 1) session.debugTick(1 / 60);
   const driver = session.debugSetVehicleCamera('driver');
   assert.equal(driver.mode, 'driver');
-  assert.equal(driver.collision.fallback, 'cockpit', 'a blocked external boom falls back to the cab');
-  assert.equal(session.debugState.bodyVisible, false, 'the body is hidden rather than clipping the camera');
-  assert.equal(session.debugState.camera.fov, 72, 'the fallback uses the cockpit lens');
+  assert.equal(driver.collision.fallback, 'raised', 'a blocked external boom lifts over the wall');
+  assert.equal(driver.mode, 'driver', 'the selected mode survives the lift');
+  assert.equal(session.debugState.bodyVisible, true, 'the body stays visible from an outside lens');
+  assert.ok(session.debugState.camera.y >= 3.5, 'the lens clears the 2.3 m roof instead of entering the cab');
+  assert.equal(session.debugState.camera.fov, 54, 'the fallback keeps the driver-side lens');
   assert.equal(session.debugState.camera.orbit.yaw, 0, 'the authored orbit reset is unchanged');
   assert.equal(session.debugState.camera.orbit.pitch, 0.22);
 

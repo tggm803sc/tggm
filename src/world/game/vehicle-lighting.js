@@ -71,6 +71,25 @@ export function contactShadowOpacity({ detail = 'high' } = {}) {
 }
 
 let shadowTexture = null;
+let spillTexture = null;
+
+/** Red wash thrown behind the vehicle by the brake lamps. */
+function brakeSpillTexture() {
+  if (spillTexture) return spillTexture;
+  const canvas = document.createElement('canvas');
+  canvas.width = 128;
+  canvas.height = 128;
+  const ctx = canvas.getContext('2d');
+  const gradient = ctx.createRadialGradient(64, 64, 6, 64, 64, 62);
+  gradient.addColorStop(0, 'rgba(255,64,48,0.85)');
+  gradient.addColorStop(0.55, 'rgba(255,52,40,0.3)');
+  gradient.addColorStop(1, 'rgba(255,52,40,0)');
+  ctx.fillStyle = gradient;
+  ctx.fillRect(0, 0, 128, 128);
+  spillTexture = new THREE.CanvasTexture(canvas);
+  spillTexture.colorSpace = THREE.SRGBColorSpace;
+  return spillTexture;
+}
 
 /** Soft black ellipse for the body's contact shadow. */
 function contactShadowTexture() {
@@ -111,12 +130,31 @@ export function attachVehicleLighting(group, { width = 2.3, length = 4.9, lampY 
   decal.position.set(0, 0.045, 0);
   decal.renderOrder = 1;
 
-  group.add(decal);
+  // A tight red pool on the asphalt behind the bumper. Normal blending, not
+  // additive: an additive quad blooms into a white sheet under the post pass.
+  const spill = new THREE.Mesh(
+    new THREE.PlaneGeometry(width * 1.9, 4.6).rotateX(-Math.PI / 2),
+    new THREE.MeshBasicMaterial({
+      map: brakeSpillTexture(),
+      transparent: true,
+      opacity: 0,
+      depthWrite: false,
+      toneMapped: false,
+    }),
+  );
+  spill.name = 'brake-spill';
+  spill.position.set(0, 0.055, -(length / 2 + 1.6));
+  spill.renderOrder = 2;
+
+  group.add(decal, spill);
 
   const tail = group.userData?.lights?.brakeMaterial || null;
+  const reverse = group.userData?.lights?.reverseMaterial || null;
   group.userData.lighting = {
     decal,
+    spill,
     tail,
+    reverse,
     rest: new THREE.Color(brakeRest),
     lit: new THREE.Color(brakeLit),
     brake: 0,
@@ -128,7 +166,7 @@ export function attachVehicleLighting(group, { width = 2.3, length = 4.9, lampY 
  * Per-frame update. Returns the smoothed brake value so a test or the HUD can
  * read the same number the lamps show.
  */
-export function updateVehicleLighting(mesh, { dt = 0, brake = 0, engineOn = true, shadows = true, dynamicLights = 5, detail = 'high', speed = 0 } = {}) {
+export function updateVehicleLighting(mesh, { dt = 0, brake = 0, reverse = null, engineOn = true, shadows = true, dynamicLights = 5, detail = 'high', speed = 0 } = {}) {
   const lighting = mesh?.userData?.lighting;
   if (!lighting) return null;
 
@@ -139,6 +177,15 @@ export function updateVehicleLighting(mesh, { dt = 0, brake = 0, engineOn = true
     headlight.intensity = headlightIntensity({ shadows, dynamicLights }, { braking: lighting.brake > 0.05, engineOn });
   }
   if (lighting.tail) lighting.tail.color.lerpColors(lighting.rest, lighting.lit, lighting.brake);
+  if (lighting.spill) {
+    const ceiling = detail === 'low' ? 0.1 : 0.14;
+    lighting.spill.material.opacity = Math.round(lighting.brake * ceiling * 1000) / 1000;
+  }
+  // Reversing is its own state: white lamps, no red wash. A vehicle that is
+  // both braking and reversing (a hill start) still reads as reversing because
+  // the gear, not the pedal, is what a following driver needs to see.
+  const backing = reverse == null ? Number(speed) < -0.2 : !!reverse;
+  if (lighting.reverse) lighting.reverse.color.set(backing ? '#f2f7ff' : '#2b3038');
 
   lighting.decal.material.opacity = contactShadowOpacity({ detail });
   return lighting.brake;

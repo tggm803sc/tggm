@@ -196,7 +196,7 @@ test('entering after a real pointer drag resets the orbit and the cockpit looks 
   // PR #105's chase is a centred rear-follow boom, not the old driver-side one.
   assert.ok(Math.abs(chase.x - session.debugState.van.x) < 0.35, 'chase is centred behind the van');
   assert.ok(chase.z < session.debugState.van.z - 6, 'chase sits behind the rear bumper');
-  assert.ok(chase.y > 3.5, 'chase is raised enough to read the lane ahead');
+  assert.ok(chase.y > 2.4 && chase.y < 3.6, 'chase rides just above the cab line');
   assert.ok(chase.target.z > session.debugState.van.z + 4, 'chase aims down the road ahead');
   assert.equal(chase.fov, 72, 'the widened chase lens survives entering the vehicle');
 });

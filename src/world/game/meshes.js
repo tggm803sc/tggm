@@ -200,6 +200,15 @@ export function makeVan() {
     group.add(tail);
     brakeLights.push(tail);
   });
+  // Reverse lamps sit inboard of the tail lamps and only light when the van is
+  // backing up; the material is shared so one write drives both.
+  const reverseMat = new THREE.MeshBasicMaterial({ color: '#2b3038' });
+  const reverseLamps = [];
+  [0.86, -0.86].forEach((x) => {
+    const lamp = box(0.26, 0.12, 0.06, reverseMat, [x, 0.8, -2.47]);
+    group.add(lamp);
+    reverseLamps.push(lamp);
+  });
   const headlight = new THREE.SpotLight('#ffe7c2', 0, 55, Math.PI / 5.2, 0.5, 1.7);
   headlight.position.set(0, 1.4, 2.4);
   headlight.target.position.set(0, 0, 22);
@@ -229,7 +238,7 @@ export function makeVan() {
   group.userData.cockpitHands = cockpit.cockpitHands;
   group.userData.wheelGrips = cockpit.wheelGrips;
   group.userData.pedalContacts = cockpit.pedalContacts;
-  group.userData.lights = { headlight, headlightLamps, brakeLights, brakeMaterial: tailMat };
+  group.userData.lights = { headlight, headlightLamps, brakeLights, brakeMaterial: tailMat, reverseLamps, reverseMaterial: reverseMat };
   // Beam cone, road pool and contact shadow. The lens is at 0.94 m, the body is
   // 2.3 m wide and 4.9 m long; the module takes those numbers, not a vehicle id.
   attachVehicleLighting(group, { width: 2.3, length: 4.9, lampY: 0.94, brakeRest: '#d8453a', brakeLit: '#ff7b6d' });

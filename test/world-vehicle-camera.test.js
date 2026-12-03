@@ -26,8 +26,11 @@ test('every vehicle camera mode has an honest distinct pose', () => {
 
   const chase = vehicleCameraPose({ mode: 'chase', van });
   assert.ok(Math.abs(chase.position.x - van.x) < 0.01, 'chase is centred behind the vehicle');
-  assert.ok(chase.position.z < van.z - 7, 'chase sits behind the rear bumper, not beside the cab');
-  assert.ok(chase.position.y > 4, 'chase is raised enough to read the road and intersections');
+  assert.ok(chase.position.z < van.z - 6, 'chase sits behind the rear bumper, not beside the cab');
+  assert.ok(
+    chase.position.y > 2.4 && chase.position.y < 3.6,
+    'chase rides just above the cab line so the road, not the roof, fills the frame',
+  );
   assert.ok(chase.target.z > van.z + 4, 'chase aims down the road ahead of the cab');
   assert.ok(chase.fov >= 70, 'the default driving view uses a wide road-reading lens');
   assert.equal(chase.hideBody, false);
@@ -148,7 +151,7 @@ test('collision pulls the boom in front of a wall and leaves a clear line alone'
   assert.equal(clear.y, 4);
 });
 
-test('a wall-side driver camera falls back to the cockpit instead of entering the body', () => {
+test('a wall closer than the boom raises the camera instead of swallowing the view', () => {
   const clear = resolveVehicleCamera({ mode: 'driver', van }, []);
   assert.equal(clear.mode, 'driver');
   assert.equal(clear.fallback, null);
@@ -158,12 +161,41 @@ test('a wall-side driver camera falls back to the cockpit instead of entering th
   const wall = [{ minX: van.x - 1.35, maxX: van.x - 0.9, minZ: van.z - 1, maxZ: van.z + 3 }];
   const tight = resolveVehicleCamera({ mode: 'driver', van }, wall);
   assert.equal(tight.collided, true);
-  assert.equal(tight.fallback, 'cockpit');
-  assert.equal(tight.mode, 'cockpit');
-  assert.equal(tight.hideBody, true, 'the body is hidden instead of clipping the lens');
-  assert.ok(tight.boom < 1.55, 'the external boom was too short to keep the driver visible');
-  assert.ok(tight.position.x > van.x - 1, 'the fallback is inside the cab, not buried in the door');
-  assert.ok(tight.target.z > tight.position.z + 3, 'the cockpit fallback still looks through the windshield');
+  assert.equal(tight.fallback, 'raised', 'the camera rises over the wall');
+  assert.equal(tight.mode, 'driver', 'the selected mode is kept');
+  assert.equal(tight.hideBody, false, 'the body stays visible from outside');
+  assert.ok(tight.position.y >= 3.6, 'the lens clears the obstruction instead of dropping into the cab');
+  assert.ok(tight.position.y > 2.3, 'it is above the 2.3 m cargo roof, so the body cannot fill the frame');
+  assert.ok(tight.target.z > tight.position.z - 1, 'the aim stays ahead of the lens, not behind it');
+});
+
+test('speed extends the chase aim point without moving the camera', () => {
+  const parked = vehicleCameraPose({ mode: 'chase', van, speed: 0 });
+  const rolling = vehicleCameraPose({ mode: 'chase', van, speed: 13 });
+  const fast = vehicleCameraPose({ mode: 'chase', van, speed: 26 });
+  assert.equal(rolling.position.z, parked.position.z, 'look-ahead never moves the lens');
+  assert.ok(rolling.target.z > parked.target.z, 'half speed looks further than rest');
+  assert.ok(fast.target.z > rolling.target.z, 'full speed looks furthest');
+  assert.ok(
+    fast.target.z - parked.target.z <= 2.6 + 1e-6,
+    'the authored look-ahead is the ceiling',
+  );
+  assert.equal(
+    vehicleCameraPose({ mode: 'chase', van, speed: 200 }).target.z,
+    fast.target.z,
+    'beyond top speed the aim point is clamped',
+  );
+
+  const close = vehicleCameraPose({ mode: 'chase-close', van, speed: 26 });
+  const closeParked = vehicleCameraPose({ mode: 'chase-close', van, speed: 0 });
+  const far = vehicleCameraPose({ mode: 'chase-far', van, speed: 26 });
+  const farParked = vehicleCameraPose({ mode: 'chase-far', van, speed: 0 });
+  assert.ok(close.target.z > closeParked.target.z, 'the close chase also looks ahead');
+  assert.ok(far.target.z > farParked.target.z, 'and so does the far chase');
+  assert.ok(
+    close.target.z - closeParked.target.z < fast.target.z - parked.target.z,
+    'the tighter the chase, the shorter its look-ahead',
+  );
 });
 
 test('chase orbit keeps the camera outside and the target on the cab', () => {

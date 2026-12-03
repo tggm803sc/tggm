@@ -3959,6 +3959,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         orbitYaw,
         orbitPitch,
         distance: cameraDistance,
+        speed: vanState.speed,
         reducedMotion,
         profile: vehicleProfile,
       }, sceneInfo?.colliders || [], { minBoom: vehicleProfile.minBoom });

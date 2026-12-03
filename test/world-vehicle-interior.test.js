@@ -62,6 +62,17 @@ test('the session frame owns the brake ramp, so the lamps run outside the driver
   updateVehicleLighting(van, { dt: 0.02, brake: 0, engineOn: false, shadows: true, dynamicLights: 5 });
   assert.equal(van.userData.headlight.intensity, 0, 'a stalled engine drops the headlight');
   assert.equal(lighting.decal.material.opacity > 0, true, 'the contact shadow stays: it is not a lamp');
+
+  // Reverse and brake are visibly different states.
+  const lights = van.userData.lights;
+  assert.equal(lights.reverseLamps.length, 2, 'two reverse lamps are part of the body');
+  updateVehicleLighting(van, { dt: 0.2, brake: 0, speed: -2, engineOn: true, shadows: true, dynamicLights: 5 });
+  assert.equal(lights.reverseMaterial.color.getHexString(), 'f2f7ff', 'backing up lights the reverse lamps');
+  assert.equal(lighting.spill.material.opacity, 0, 'and leaves the road unlit red');
+  updateVehicleLighting(van, { dt: 0.2, brake: 1, speed: 0, engineOn: true, shadows: true, dynamicLights: 5 });
+  assert.equal(lights.reverseMaterial.color.getHexString(), '2b3038', 'stopping clears them');
+  assert.ok(lighting.spill.material.opacity > 0, 'braking throws a red pool on the road');
+  assert.ok(lighting.spill.material.opacity <= 0.14, 'and it stays under the bloom threshold');
 });
 
 test('the cockpit cluster reads real speed, fuel, drive direction, engine and brake state', () => {

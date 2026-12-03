@@ -46,14 +46,17 @@ export const VEHICLE_CONFIGS = Object.freeze({
     camera: Object.freeze({
       minBoom: 1.55,
       chase: Object.freeze({
-        // A true rear-follow camera: centred behind the vehicle, high enough
-        // to read the lane and intersections, with the aim point well ahead.
-        position: Object.freeze({ x: 0, y: 4.4, z: -7.2 }),
+        // A rear-follow camera low enough to read the road surface, not the
+        // cargo roof: the lens sits just above the cab line and the aim point
+        // is well ahead. `lookAhead` is the metres of forward target travel the
+        // solver adds at full speed.
+        position: Object.freeze({ x: 0, y: 2.85, z: -7.0 }),
         zoomZ: -0.25,
-        zoomClamp: Object.freeze({ min: -10, max: -7.2 }),
-        heightPitch: 0.7,
-        target: Object.freeze({ x: 0, y: 1.22, z: 5.2 }),
+        zoomClamp: Object.freeze({ min: -10, max: -7.0 }),
+        heightPitch: 0.55,
+        target: Object.freeze({ x: 0, y: 1.18, z: 6.2 }),
         targetLift: 1.1,
+        lookAhead: 2.6,
         fov: 72,
       }),
       // Tighter chase for threading traffic: closer, lower and further forward
@@ -61,9 +64,10 @@ export const VEHICLE_CONFIGS = Object.freeze({
       chaseClose: Object.freeze({
         // Close follow stays behind the bumper; it no longer rides beside the
         // driver door where the vehicle blocks the road view.
-        position: Object.freeze({ x: 0, y: 3.05, z: -4.6 }),
-        heightPitch: 0.65,
-        target: Object.freeze({ x: 0, y: 1.18, z: 4.1 }),
+        position: Object.freeze({ x: 0, y: 2.35, z: -4.9 }),
+        heightPitch: 0.5,
+        target: Object.freeze({ x: 0, y: 1.14, z: 4.8 }),
+        lookAhead: 1.6,
         fov: 76,
       }),
       // Pulled-back chase for reading the street ahead: further out, higher and
@@ -71,9 +75,10 @@ export const VEHICLE_CONFIGS = Object.freeze({
       chaseFar: Object.freeze({
         // Elevated city-read camera: centred, well back and aimed down the
         // street so traffic, junctions and upcoming landmarks stay visible.
-        position: Object.freeze({ x: 0, y: 6.1, z: -11.5 }),
-        heightPitch: 0.55,
-        target: Object.freeze({ x: 0, y: 1.25, z: 7 }),
+        position: Object.freeze({ x: 0, y: 4.0, z: -10.6 }),
+        heightPitch: 0.5,
+        target: Object.freeze({ x: 0, y: 1.2, z: 7.6 }),
+        lookAhead: 1.2,
         fov: 68,
       }),
       driver: Object.freeze({
@@ -212,27 +217,31 @@ export const VEHICLE_CONFIGS = Object.freeze({
     camera: Object.freeze({
       minBoom: 1.55,
       chase: Object.freeze({
-        // The GT uses the same rear-centred composition as the cargo van.
-        position: Object.freeze({ x: 0, y: 2.85, z: -7.2 }),
+        // The GT uses the same rear-centred composition as the cargo van, at
+        // the height of a low fastback rather than a cargo box.
+        position: Object.freeze({ x: 0, y: 2.05, z: -6.9 }),
         zoomZ: -0.25,
-        zoomClamp: Object.freeze({ min: -10, max: -7.2 }),
-        heightPitch: 0.7,
-        target: Object.freeze({ x: 0, y: 0.88, z: 5.2 }),
+        zoomClamp: Object.freeze({ min: -10, max: -6.9 }),
+        heightPitch: 0.55,
+        target: Object.freeze({ x: 0, y: 0.86, z: 6.0 }),
         targetLift: 0.9,
+        lookAhead: 2.6,
         fov: 72,
       }),
       // Same close/far framing as the van, authored against the GT's lower roof
       // and shorter nose.
       chaseClose: Object.freeze({
-        position: Object.freeze({ x: 0, y: 2.05, z: -4.6 }),
-        heightPitch: 0.6,
-        target: Object.freeze({ x: 0, y: 0.82, z: 3.8 }),
+        position: Object.freeze({ x: 0, y: 1.75, z: -4.9 }),
+        heightPitch: 0.5,
+        target: Object.freeze({ x: 0, y: 0.82, z: 4.6 }),
+        lookAhead: 1.6,
         fov: 76,
       }),
       chaseFar: Object.freeze({
-        position: Object.freeze({ x: 0, y: 4.55, z: -11 }),
-        heightPitch: 0.55,
-        target: Object.freeze({ x: 0, y: 0.86, z: 6.7 }),
+        position: Object.freeze({ x: 0, y: 3.1, z: -10.2 }),
+        heightPitch: 0.5,
+        target: Object.freeze({ x: 0, y: 0.9, z: 7.4 }),
+        lookAhead: 1.2,
         fov: 68,
       }),
       driver: Object.freeze({

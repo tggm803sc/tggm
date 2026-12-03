@@ -224,6 +224,16 @@ export function makeSedan() {
   spoiler.position.set(0, 0.91, -2.3);
   group.add(spoiler);
 
+  // Two reverse lamps under the light bar. Like the tail bar they are a single
+  // material, so the lighting update turns both with one write.
+  const reverseMat = new THREE.MeshBasicMaterial({ color: '#2b3038', toneMapped: false });
+  const reverseLamps = [];
+  [-0.42, 0.42].forEach((x) => {
+    const lamp = new THREE.Mesh(new RoundedBoxGeometry(0.28, 0.06, 0.04, 2, 0.015), reverseMat);
+    lamp.position.set(x, 0.76, -2.405);
+    group.add(lamp);
+    reverseLamps.push(lamp);
+  });
   const headlight = new THREE.SpotLight('#eaf4ff', 0, 62, Math.PI / 5.2, 0.5, 1.7);
   headlight.position.set(0, 0.82, 2.34);
   headlight.target.position.set(0, 0, 24);
@@ -295,7 +305,7 @@ export function makeSedan() {
   group.userData.cockpitHands = cockpit.cockpitHands;
   group.userData.wheelGrips = cockpit.wheelGrips;
   group.userData.pedalContacts = cockpit.pedalContacts;
-  group.userData.lights = { headlight, headlightLamps, brakeLights, brakeMaterial: tailMat };
+  group.userData.lights = { headlight, headlightLamps, brakeLights, brakeMaterial: tailMat, reverseLamps, reverseMaterial: reverseMat };
   // The GT sits 1.88 m wide and 4.86 m long with its lamps at 0.82 m.
   attachVehicleLighting(group, { width: 1.88, length: 4.86, lampY: 0.82, brakeRest: '#c4242c', brakeLit: '#ff5a4f' });
   group.userData.seatCushions = cockpit.group.userData.seatCushions;

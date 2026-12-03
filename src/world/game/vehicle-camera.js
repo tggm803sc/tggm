@@ -95,6 +95,7 @@ export function vehicleCameraPose({
   orbitYaw = 0,
   orbitPitch = 0.22,
   distance = 7.2,
+  speed = 0,
   reducedMotion = false,
   profile = DEFAULT_CAMERA,
 } = {}) {
@@ -159,7 +160,16 @@ export function vehicleCameraPose({
       ? Math.min(pose.zoomClamp.max, Math.max(pose.zoomClamp.min, pose.position.z + zoom * pose.zoomZ))
       : pose.position.z;
     localPosition = orbitLocal({ x: pose.position.x, y: pose.position.y + pitch * pose.heightPitch, z: chaseDistance }, orbitYaw);
-    localTarget = { x: pose.target.x, y: pose.target.y + Math.max(0, pitch - 0.22) * (pose.targetLift ?? 1), z: pose.target.z };
+    // Speed look-ahead: at 26 m/s the chase aims `lookAhead` metres further
+    // down the road, so a fast van sees the next junction instead of watching
+    // the bonnet. It is clamped at the authored speed and never moves the
+    // camera itself, only where it looks.
+    const travel = Math.min(1, Math.max(0, Number(speed) || 0) / 26) * (pose.lookAhead ?? 0);
+    localTarget = {
+      x: pose.target.x,
+      y: pose.target.y + Math.max(0, pitch - 0.22) * (pose.targetLift ?? 1),
+      z: pose.target.z + travel,
+    };
   }
 
   const position = localToWorld(van, localPosition);
@@ -271,13 +281,27 @@ export function resolveVehicleCamera(options = {}, colliders = [], { minBoom = M
   const resolved = resolveCameraCollision(posed.target, posed.position, colliders);
   const boom = Math.hypot(resolved.x - posed.target.x, resolved.z - posed.target.z);
   if (resolved.collided && boom < minBoom) {
-    // One flat pose object: callers read mode/fov/position/target directly.
+    // A wall closer than the minimum boom used to drop the camera into the
+    // cockpit, which reads as the vehicle swallowing the view. Instead the
+    // camera rises over the obstruction and keeps looking down the road: it
+    // stays outside the body, never crosses the wall, and the driver can still
+    // see where they are going in a garage or an alley.
+    const backX = posed.position.x - posed.target.x;
+    const backZ = posed.position.z - posed.target.z;
+    const backLength = Math.hypot(backX, backZ) || 1;
+    const keep = Math.min(minBoom, backLength) * 0.35;
+    const position = new THREE.Vector3(
+      posed.target.x + (backX / backLength) * keep,
+      Math.max(3.6, posed.position.y + 0.9),
+      posed.target.z + (backZ / backLength) * keep,
+    );
     return {
-      ...vehicleCameraPose({ ...options, mode: 'cockpit' }),
+      ...posed,
+      position,
       collided: true,
       fraction: Number(resolved.fraction.toFixed(2)),
-      fallback: 'cockpit',
-      boom: Number(boom.toFixed(2)),
+      fallback: 'raised',
+      boom: Number(Math.hypot(position.x - posed.target.x, position.z - posed.target.z).toFixed(2)),
     };
   }
   return {
