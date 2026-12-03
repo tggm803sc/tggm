@@ -10,11 +10,20 @@ export interface Component {
   dependencies: string[];
 }
 
+export interface FileChange {
+  path: string;
+  operation: 'add' | 'modify' | 'delete' | 'rename';
+  /** Required for rename; identifies the previous repository path. */
+  previousPath?: string;
+}
+
 export interface Change {
   id: string;
   componentId: string;
   author: string;
   files: string[];
+  /** Optional Git-aware operation metadata; legacy files default to modify. */
+  fileChanges?: FileChange[];
   additions: number;
   deletions: number;
 }
@@ -115,30 +124,48 @@ function normalizeRepoPath(file: string): string {
   return parts.join('/');
 }
 
-export function detectConflicts(ours: Change[], theirs: Change[]): Conflict[] {
-  const conflicts: Conflict[] = [];
-  const theirsByFile = new Map<string, Change[]>();
-  for (const change of theirs) {
-    for (const file of change.files) {
-      const normalized = normalizeRepoPath(file);
-      const matches = theirsByFile.get(normalized) ?? [];
-      matches.push(change);
-      theirsByFile.set(normalized, matches);
+function changePaths(change: Change): Map<string, FileChange['operation']> {
+  const paths = new Map<string, FileChange['operation']>();
+  for (const file of change.files) paths.set(normalizeRepoPath(file), 'modify');
+  for (const fileChange of change.fileChanges ?? []) {
+    const file = normalizeRepoPath(fileChange.path);
+    paths.set(file, fileChange.operation);
+    if (fileChange.operation === 'rename') {
+      if (!fileChange.previousPath) throw new Error(`rename metadata for ${file} requires previousPath`);
+      paths.set(normalizeRepoPath(fileChange.previousPath), 'rename');
     }
   }
+  return paths;
+}
+
+export function detectConflicts(ours: Change[], theirs: Change[]): Conflict[] {
+  const conflicts: Conflict[] = [];
+  const seen = new Set<string>();
   for (const oursChange of ours) {
-    for (const file of oursChange.files) {
-      const normalized = normalizeRepoPath(file);
-      for (const theirsChange of theirsByFile.get(normalized) ?? []) {
-        if (theirsChange.id !== oursChange.id) {
-          conflicts.push({
-            file: normalized,
-            type: 'content',
-            ours: oursChange,
-            theirs: theirsChange,
-            severity: 'high',
-          });
-        }
+    const oursPaths = changePaths(oursChange);
+    for (const theirsChange of theirs) {
+      if (oursChange.id === theirsChange.id) continue;
+      const theirsPaths = changePaths(theirsChange);
+      for (const [file, oursOperation] of oursPaths) {
+        const theirsOperation = theirsPaths.get(file);
+        if (!theirsOperation) continue;
+        const type: Conflict['type'] =
+          (oursOperation === 'delete' && theirsOperation !== 'delete') ||
+          (theirsOperation === 'delete' && oursOperation !== 'delete')
+            ? 'delete-modify'
+            : oursOperation === 'rename' || theirsOperation === 'rename'
+              ? 'rename'
+              : 'content';
+        const key = `${type}:${file}:${oursChange.id}:${theirsChange.id}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        conflicts.push({
+          file,
+          type,
+          ours: oursChange,
+          theirs: theirsChange,
+          severity: 'high',
+        });
       }
     }
   }
