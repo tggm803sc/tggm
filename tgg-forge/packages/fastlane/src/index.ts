@@ -17,6 +17,11 @@ export interface Job {
 
 export type JobRunner = (job: Readonly<Job>) => Promise<void>;
 
+export interface CacheAdapter {
+  get<T>(key: string): Promise<T | null>;
+  set<T>(key: string, value: T, ttlSeconds: number): Promise<void>;
+}
+
 export interface TestReport {
   jobId: string;
   total: number;
@@ -84,13 +89,22 @@ export async function executeJobs(
   return results;
 }
 
-export async function getCached<T>(key: string): Promise<T | null> {
-  console.log(`[fastlane] Cache lookup: ${key}`);
-  return null;
+export async function getCached<T>(key: string, adapter?: CacheAdapter): Promise<T | null> {
+  if (!adapter) throw new Error('Fastlane cache adapter is not configured');
+  return adapter.get<T>(key);
 }
 
-export async function setCache<T>(key: string, value: T, ttlSeconds = 3600): Promise<void> {
-  console.log(`[fastlane] Cache set: ${key} (TTL ${ttlSeconds}s)`);
+export async function setCache<T>(
+  key: string,
+  value: T,
+  ttlSeconds = 3600,
+  adapter?: CacheAdapter
+): Promise<void> {
+  if (!Number.isInteger(ttlSeconds) || ttlSeconds < 1) {
+    throw new RangeError('cache TTL must be a positive integer');
+  }
+  if (!adapter) throw new Error('Fastlane cache adapter is not configured');
+  await adapter.set(key, value, ttlSeconds);
 }
 
 export function generateTestReport(
