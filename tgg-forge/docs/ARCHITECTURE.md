@@ -25,6 +25,6 @@ Every package ships tests. Build is TypeScript strict.
 
 ## Status
 
-Phase 1 foundation and local disk persistence: implemented; exact-head workspace CI currently verifies 106 tests.
+Phase 1 foundation and local disk persistence: implemented. CI evidence is commit-specific; check the TGG FORGE CI run for the exact branch head before treating a change set as verified.
 
 Sandbox Manager (issue #87): real implementation on `feat/tgg-forge-sandbox-manager-real` — deterministic SHA-256 checksums over a collision-safe length-prefixed encoding, versioned state contracts, in-memory provider, secret exclusion by default (snapshots, clones and drift), snapshot integrity checksums binding identity/version/metadata/content, drift that fails closed on missing live state, typed failures, 62 dedicated tests. Known limitations: the local disk adapter does not yet provide a multi-record transaction journal, encryption-at-rest, backups, or distributed/network-filesystem locking. A process crash between manager-level writes may leave partial state; abandoned temporary record files now cause fail-closed startup/operation and require operator inspection, but no automated journal replay exists. Checksums detect accidental corruption but are not authenticated against an attacker with write access. Physical Windows/Android validation remains outstanding.
