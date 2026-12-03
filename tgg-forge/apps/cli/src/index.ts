@@ -17,7 +17,7 @@ if (trustedConfigIndex >= 0 && (!rawArgs[trustedConfigIndex + 1] || rawArgs[trus
   throw new Error('--trusted-config requires a file path');
 }
 const trustedConfigPath = trustedConfigIndex >= 0 ? rawArgs[trustedConfigIndex + 1] : undefined;
-const args = rawArgs.filter((arg, index) => arg !== '--memory' && index !== trustedConfigIndex && index !== trustedConfigIndex + 1);
+const args = rawArgs.filter((arg, index) => arg !== '--memory' && !(trustedConfigIndex >= 0 && (index === trustedConfigIndex || index === trustedConfigIndex + 1)));
 const command = args[0];
 const forgeHome = process.env.TGG_FORGE_HOME ?? path.join(homedir(), '.tgg-forge');
 const manager = memoryMode
