@@ -72,6 +72,11 @@ function build() {
   const grid = document.createElement('div');
   grid.setAttribute('style', STYLE.grid);
 
+  const careerFocus = document.createElement('p');
+  careerFocus.id = 'playerCareerFocus';
+  careerFocus.setAttribute('style', 'margin:10px 0 0;color:#c7ff00;font-size:12px;line-height:1.5');
+
+
   const alias = document.createElement('input');
   alias.id = 'playerAlias';
   alias.type = 'text';
@@ -112,8 +117,14 @@ function build() {
     : savedProfile
       ? 'Existing profile loaded on this device.'
       : 'New profile · choose your path to begin.';
-  section.append(heading, intro, grid, status);
+  section.append(heading, intro, grid, careerFocus, status);
   card.insertBefore(section, startButton);
+
+  const updateCareerFocus = () => {
+    careerFocus.textContent = CAREER_OPTIONS.find((item) => item.id === career.value)?.focus ?? '';
+  };
+  career.addEventListener('change', updateCareerFocus);
+  updateCareerFocus();
 
   controls = { alias, career, background, avatar };
   startButton.addEventListener('click', (event) => {
