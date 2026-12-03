@@ -19,8 +19,8 @@ jobs:
           node-version: 20
           cache: npm
           cache-dependency-path: tgg-forge/package-lock.json
-      - name: Regenerate lockfile for patched Vitest 4.1.12 and Vite 6.4.4
-        run: npm install --package-lock-only --save-dev vitest@4.1.12 vite@6.4.4
+      - name: Regenerate lockfile for patched Vitest 4.1.12 and Vite 6.4.5
+        run: npm install --package-lock-only --save-dev vitest@4.1.12 vite@6.4.5
         working-directory: tgg-forge
       - name: Install the regenerated lockfile from scratch
         run: npm ci
