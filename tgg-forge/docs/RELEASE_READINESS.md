@@ -29,14 +29,16 @@ npm run verify
 - Follow-up TGG FORGE CI **run #47021746318 (push)** passed on implementation commit `938b84cf97ac9935a59c2c9563ca9a1cff0196fe`.
 - Sandbox transaction journal implementation and manager integration passed TGG FORGE CI **run #47022701764 (#135)** on source head `2b6161a7429a73743b4c8d160d05e87b5b18e32d`.
 - PostgreSQL shared task-claim and Release Guard store adapters passed TGG FORGE CI **run #47022953290 (#146)** on source head `33fe80b16b25af1329edce23b386a37412d12051`.
+- RS256 JWT authentication and verified two-phase deployment lifecycle passed TGG FORGE CI **run #47023276192 (#161)** on source head `3cb845a989ccb4d96e730ed7c03c73fea088e4ff`.
 - All seven workspace build targets passed.
-- **188 tests passed** across the five workspaces: Fastlane 21, Merge Intelligence 20, Orchestrator 22, Release Guard 15, Sandbox Manager 110.
+- **195 tests passed** across the five workspaces: Fastlane 21, Merge Intelligence 20, Orchestrator 22, Release Guard 22, Sandbox Manager 110.
 - npm audit: **0 vulnerabilities**.
 - Fastlane process-runner tests include real child-process execution and POSIX process-group cancellation.
 - Merge Intelligence integration tests execute a real Git repository diff in CI.
 - The follow-up run verifies CLI trusted-config wiring, local queue concurrency, serialized Release Guard transitions, and merge-path/parser edge cases.
 - Run #135 additionally verifies transaction rollback, durable journal replay after simulated interruption, corrupt-journal fail-closed behavior, and manager create/snapshot/restore/clone transaction integration.
 - Run #146 verifies PostgreSQL task claim uniqueness and Release Guard row-lock/commit/rollback behavior using adapter contract tests; it does not claim a live production database was provisioned or migrated.
+- Run #161 verifies JWT signature/issuer/audience/expiry/role checks and the two-phase deployment success/failure lifecycle. A real OIDC provider and deployment host still need configuration.
 
 ## Safety boundaries
 
@@ -53,7 +55,7 @@ npm run verify
 - [x] Sandbox transaction journal rollback, crash replay, corrupt-journal rejection, and manager integration tests pass; broader crash-stage fault injection remains a hardening follow-up.
 - [x] Trusted command allowlist is wired into CLI; process-tree cancellation still needs Windows/Android target-host validation.
 - [x] Merge Intelligence has real Git-diff integration coverage.
-- [ ] Release Guard is connected to a real host identity provider and production shared PostgreSQL database; adapter and migration are implemented, and real deployment/rollback adapters remain outstanding.
+- [ ] Release Guard has a configured real OIDC issuer/key, a provisioned shared PostgreSQL database with migration applied, and real deployment/rollback adapters; the JWT, DB, and verified deployment boundaries are implemented and tested.
 - [ ] Orchestrator's PostgreSQL atomic-claim adapter is connected to a provisioned shared database; adapter and migration are implemented, while leases/recovery remain outstanding.
 - [ ] Windows and Android checks pass on supported target environments.
 - [ ] Cross-package regression, security review, and release-owner approval are complete.
