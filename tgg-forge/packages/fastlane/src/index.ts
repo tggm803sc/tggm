@@ -73,8 +73,8 @@ async function executeJob(job: Job, runner: JobRunner, timeoutMs?: number): Prom
         execution,
         new Promise<never>((_, reject) => {
           timeout = setTimeout(() => {
-            controller.abort();
             reject(new Error(`job timed out after ${timeoutMs}ms`));
+            controller.abort();
           }, timeoutMs);
         }),
       ]);
