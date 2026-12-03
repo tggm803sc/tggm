@@ -28,7 +28,7 @@ jobs:
       - name: Report remaining dependency audit findings
         run: |
           npm audit --json > /tmp/tgg-forge-upgrade-audit.json || true
-          node -e 'const fs=require("fs"); const report=JSON.parse(fs.readFileSync("/tmp/tgg-forge-upgrade-audit.json","utf8")); console.log(JSON.stringify(report.metadata?.vulnerabilities,null,2));'
+          node -e 'const fs=require("fs"); const report=JSON.parse(fs.readFileSync("/tmp/tgg-forge-upgrade-audit.json","utf8")); const findings=Object.entries(report.vulnerabilities || {}).map(([name,v]) => ({name,severity:v.severity,range:v.range,via:(v.via || []).map(x => typeof x === "string" ? x : ({title:x.title,url:x.url,range:x.range})),fixAvailable:v.fixAvailable})); console.log(JSON.stringify({summary:report.metadata?.vulnerabilities,findings},null,2));'
         working-directory: tgg-forge
       - name: Build all FORGE packages and apps
         run: npm run build
