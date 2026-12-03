@@ -27,6 +27,13 @@ const services = [
     discovery: '/.well-known/tgg-flow.json',
     openapi: '/openapi.json',
   },
+  {
+    name: 'TGG Video AI',
+    role: 'Video analysis · AI edit · verified FFmpeg render',
+    url: '/video-ai',
+    discovery: '/.well-known/tgg-video-ai.json',
+    openapi: '/openapi.json',
+  },
 ];
 
 const trim = (value: string) => value.replace(/\/$/, '');
@@ -73,6 +80,7 @@ export default function Home() {
       </section>
 
       <section style={{ marginTop: 32, display: 'flex', gap: 18, flexWrap: 'wrap' }}>
+        <a href="/video-studio" style={{ color: '#9ec5ff', fontWeight: 700 }}>Open TGG Video Studio</a>
         <a href="/play" style={{ color: '#C7FF00' }}>TGG World — Act I playable slice</a>
         <a href="/api/apps" style={{ color: '#9ec5ff' }}>TGG App service discovery JSON</a>
       </section>
