@@ -22,7 +22,7 @@ tgg-forge/
 
 TGG Source + TGG Projects are the canonical TGG project control plane; GitHub is the bootstrap/import and review lane. Kilo and FreeBuff work on separate branches. No fabricated results. Keep TGG World Unreal separate from browser-based TGG Graphics Studio.
 
-Every package ships tests. TypeScript strict mode is used.
+Every package ships tests. TypeScript strict mode is used. Run `npm ci && npm run verify` from `tgg-forge/` for the single consolidated build, test, and blocking high-severity dependency-audit gate. See [RELEASE_READINESS.md](./RELEASE_READINESS.md) for the single promotion checklist.
 
 ## Status
 
@@ -35,7 +35,7 @@ Phase 1 foundation and local persistence adapters are implemented. CI evidence i
 3. Validate rename/delete inference against real Git diffs and add integration-level graph tests.
 4. Add authenticated identity/authorization and concurrency-safe shared Release Guard storage; integrate real deployment and rollback adapters.
 5. Supply a concrete shared atomic task-claim backend and multi-agent concurrency tests.
-6. Complete dependency audit review, exact-head CI, Windows/Android validation, and cross-package integration/regression/security certification.
+6. Complete exact-head consolidated CI, Windows/Android validation, and cross-package integration/regression/security certification.
 
 CLI release create/approve/list commands use the durable local Release Guard service. CLI task assignment uses the local atomic claim ledger. CLI job execution remains intentionally unavailable until an authorized trusted runner is injected; it fails closed rather than simulating success. The `--memory` option applies to Sandbox Manager only; Release Guard and task claims remain under `TGG_FORGE_HOME`.
 
