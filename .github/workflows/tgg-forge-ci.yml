@@ -43,6 +43,9 @@ jobs:
       - name: Install TGG FORGE workspace
         run: npm ci
         working-directory: tgg-forge
+      - name: Build all TGG FORGE workspaces on Windows
+        run: npm run build
+        working-directory: tgg-forge
       - name: Verify Windows process-tree cancellation
         run: npm --workspace @tgg/fastlane test
         working-directory: tgg-forge
