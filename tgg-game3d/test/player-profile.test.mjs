@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   PROFILE_KEY,
+  CAREER_OPTIONS,
   createPlayerProfile,
   loadPlayerProfile,
   parsePlayerProfile,
@@ -85,7 +86,6 @@ test('invalid profiles never reach storage', () => {
 
 
 test('all seven career options provide a clear non-story gameplay focus', () => {
-  const { CAREER_OPTIONS } = requireCareerOptionsForTest;
   assert.equal(CAREER_OPTIONS.length, 7);
   for (const career of CAREER_OPTIONS) {
     assert.ok(career.focus.length > 20, career.id);
