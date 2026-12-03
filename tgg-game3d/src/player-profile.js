@@ -6,10 +6,10 @@ export const CAREER_OPTIONS = Object.freeze([
   { id: 'artist', label: 'Recording Artist' },
   { id: 'producer', label: 'Music Producer' },
   { id: 'dj', label: 'DJ' },
-  { id: 'filmmaker', label: 'Actor / Filmmaker' },
-  { id: 'creator', label: 'Content Creator' },
-  { id: 'entrepreneur', label: 'Entertainment Entrepreneur' },
-  { id: 'promoter', label: 'Event Promoter' },
+  { id: 'actor-filmmaker', label: 'Actor / Filmmaker' },
+  { id: 'content-creator', label: 'Content Creator' },
+  { id: 'entertainment-entrepreneur', label: 'Entertainment Entrepreneur' },
+  { id: 'event-promoter', label: 'Event Promoter' },
 ]);
 
 export const BACKGROUND_OPTIONS = Object.freeze([
@@ -28,6 +28,13 @@ export const AVATAR_OPTIONS = Object.freeze([
   { id: 'creative', label: 'Creative' },
 ]);
 
+const CAREER_ALIASES = Object.freeze({
+  filmmaker: 'actor-filmmaker',
+  creator: 'content-creator',
+  entrepreneur: 'entertainment-entrepreneur',
+  promoter: 'event-promoter',
+});
+
 const includesId = (items, value) => items.some((item) => item.id === value);
 
 export function createPlayerProfile(input = {}) {
@@ -37,10 +44,12 @@ export function createPlayerProfile(input = {}) {
   else if (alias.length > 24) errors.push('Player name must be 24 characters or fewer.');
   else if (!/^[\p{L}\p{N} _'-]+$/u.test(alias)) errors.push('Use letters, numbers, spaces, apostrophes or hyphens in the player name.');
 
-  const career = includesId(CAREER_OPTIONS, input.career) ? input.career : null;
+  const rawCareer = typeof input.career === 'string' ? input.career : '';
+  const career = CAREER_ALIASES[rawCareer] ?? rawCareer;
+  const validCareer = includesId(CAREER_OPTIONS, career) ? career : null;
   const background = includesId(BACKGROUND_OPTIONS, input.background) ? input.background : null;
   const avatar = includesId(AVATAR_OPTIONS, input.avatar) ? input.avatar : null;
-  if (!career) errors.push('Choose a career.');
+  if (!validCareer) errors.push('Choose a career.');
   if (!background) errors.push('Choose a background.');
   if (!avatar) errors.push('Choose an avatar style.');
 
@@ -56,7 +65,7 @@ export function createPlayerProfile(input = {}) {
       version: PROFILE_VERSION,
       id,
       alias,
-      career,
+      career: validCareer,
       background,
       avatar,
       createdAt,
@@ -89,11 +98,19 @@ export function serializePlayerProfile(profile) {
 
 export function loadPlayerProfile(storage) {
   if (!storage || typeof storage.getItem !== 'function') return { status: 'unavailable', profile: null };
+  let raw;
   try {
-    return parsePlayerProfile(storage.getItem(PROFILE_KEY));
+    raw = storage.getItem(PROFILE_KEY);
   } catch {
     return { status: 'unavailable', profile: null };
   }
+  const parsed = parsePlayerProfile(raw);
+  if (parsed.status === 'ok' && raw !== JSON.stringify(parsed.profile)) {
+    // Migrate the four pre-canonical career IDs without discarding the saved
+    // identity or touching the separate Act I mission record.
+    try { storage.setItem(PROFILE_KEY, JSON.stringify(parsed.profile)); } catch {}
+  }
+  return parsed;
 }
 
 export function savePlayerProfile(storage, profile) {
