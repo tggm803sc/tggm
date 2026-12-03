@@ -143,3 +143,5 @@ export function generateTestReport(
   const duration = results.reduce((s, r) => s + r.duration, 0);
   return { jobId, total: results.length, passed, failed, skipped, duration, results };
 }
+
+export { FileCacheAdapter } from './file-cache.js';
