@@ -10,6 +10,7 @@ export function readVerifiedSteamId(
   params: URLSearchParams,
   callbackUrl: string,
   expectedState: string,
+  nowSeconds = Math.floor(Date.now() / 1000),
 ): string | null {
   if (params.get('openid.ns') !== OPENID_NAMESPACE || params.get('openid.mode') !== 'id_res') return null;
   const signed = new Set((params.get('openid.signed') ?? '').split(','));
@@ -17,6 +18,11 @@ export function readVerifiedSteamId(
     if (!signed.has(field)) return null;
   }
   if (params.get('openid.op_endpoint') !== STEAM_OPENID_ENDPOINT) return null;
+  const nonce = params.get('openid.response_nonce') ?? '';
+  const nonceMatch = nonce.match(/^(\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z).+$/);
+  if (!nonceMatch) return null;
+  const nonceSeconds = Date.parse(nonceMatch[1]) / 1000;
+  if (!Number.isFinite(nonceSeconds) || nonceSeconds < nowSeconds - 5 * 60 || nonceSeconds > nowSeconds + 60) return null;
 
   const claimedId = params.get('openid.claimed_id') ?? '';
   if (params.get('openid.identity') !== claimedId) return null;
