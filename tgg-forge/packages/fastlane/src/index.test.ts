@@ -30,6 +30,7 @@ describe('Fastlane', () => {
     expect(rep.skipped).toBe(1);
     expect(rep.duration).toBe(300);
   });
+
   it('fails closed when no real runner is configured', async () => {
     const job = await submitJob('must-not-simulate');
     await expect(executeJobs([job])).rejects.toThrow(/runner is not configured/);
@@ -45,15 +46,26 @@ describe('Fastlane', () => {
     expect(results[0].error).toContain('code 1');
   });
 
-  it('rejects invalid concurrency', async () => {
+  it('rejects invalid concurrency and timeout', async () => {
     await expect(executeJobs([], 0, async () => undefined)).rejects.toThrow(/positive integer/);
+    await expect(executeJobs([], 1, async () => undefined, { timeoutMs: 0 })).rejects.toThrow(/timeoutMs/);
+  });
+
+  it('aborts and marks timed-out jobs failed', async () => {
+    const job = await submitJob('slow-job');
+    let aborted = false;
+    const results = await executeJobs([job], 1, (_job, signal) => new Promise<void>((_resolve, reject) => {
+      signal?.addEventListener('abort', () => { aborted = true; reject(new Error('aborted')); }, { once: true });
+    }), { timeoutMs: 5 });
+    expect(results[0].status).toBe('failed');
+    expect(results[0].error).toMatch(/timed out/);
+    expect(aborted).toBe(true);
   });
 
   it('requires a real cache adapter instead of silently pretending to cache', async () => {
-    await expect(import('./index.js').then(({ getCached }) => getCached('missing')))
-      .rejects.toThrow(/cache adapter is not configured/);
-    await expect(import('./index.js').then(({ setCache }) => setCache('key', 'value')))
-      .rejects.toThrow(/cache adapter is not configured/);
+    const { getCached, setCache } = await import('./index.js');
+    await expect(getCached('missing')).rejects.toThrow(/cache adapter is not configured/);
+    await expect(setCache('key', 'value')).rejects.toThrow(/cache adapter is not configured/);
   });
 
   it('delegates cache reads and writes to the injected adapter', async () => {
@@ -70,5 +82,4 @@ describe('Fastlane', () => {
     await setCache('build:key', { hash: 'abc' }, 60, adapter);
     expect(await getCached<{ hash: string }>('build:key', adapter)).toEqual({ hash: 'abc' });
   });
-
 });
