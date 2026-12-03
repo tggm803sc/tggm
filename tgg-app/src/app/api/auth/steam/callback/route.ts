@@ -18,13 +18,20 @@ export async function GET(request: NextRequest) {
 
   const verify = new URLSearchParams(request.nextUrl.searchParams);
   verify.set('openid.mode', 'check_authentication');
-  const verification = await fetch('https://steamcommunity.com/openid/login', {
-    method: 'POST',
-    headers: { 'content-type': 'application/x-www-form-urlencoded' },
-    body: verify.toString(),
-    cache: 'no-store',
-  });
-  if (!(await verification.text()).includes('is_valid:true')) {
+  let verification: Response;
+  try {
+    verification = await fetch('https://steamcommunity.com/openid/login', {
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body: verify.toString(),
+      cache: 'no-store',
+      signal: AbortSignal.timeout(10_000),
+    });
+  } catch {
+    return NextResponse.json({ error: 'steam_verification_unavailable' }, { status: 502 });
+  }
+  const verificationBody = await verification.text();
+  if (!verification.ok || !/(?:^|\\r?\\n)is_valid:true(?:\\r?\\n|$)/.test(verificationBody)) {
     return NextResponse.json({ error: 'steam_verification_failed' }, { status: 401 });
   }
 
