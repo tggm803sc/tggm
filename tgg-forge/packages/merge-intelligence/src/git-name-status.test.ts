@@ -9,7 +9,7 @@ describe('parseGitNameStatus', () => {
       'D', 'src/deleted.ts',
       'R100', 'src/old.ts', 'src/renamed.ts',
       'C100', 'src/copied.ts',
-    ].join('\\0') + '\\0';
+    ].join('\0') + '\0';
     expect(parseGitNameStatus(output)).toEqual([
       { path: 'src/new.ts', operation: 'add' },
       { path: 'src/changed.ts', operation: 'modify' },
@@ -20,8 +20,8 @@ describe('parseGitNameStatus', () => {
   });
 
   it('rejects unsupported and truncated Git records', () => {
-    expect(() => parseGitNameStatus('X\\0file.ts\\0')).toThrow(/unsupported/);
-    expect(() => parseGitNameStatus('R100\\0old.ts\\0')).toThrow(/truncated/);
+    expect(() => parseGitNameStatus('X\0file.ts\0')).toThrow(/unsupported/);
+    expect(() => parseGitNameStatus('R100\0old.ts\0')).toThrow(/truncated/);
   });
 
   it('accepts empty output', () => {
