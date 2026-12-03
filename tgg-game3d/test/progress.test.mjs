@@ -14,6 +14,8 @@ import {
   exportCareer,
   importCareer,
   studioRelease,
+  studioSession,
+  setStudioSession,
 } from '../src/progress.js';
 
 test('empty or missing payload is reported as empty, not an error', () => {
@@ -241,4 +243,45 @@ test('junk releases are dropped and a re-release replaces the record', () => {
   progress = setStudioRelease(progress, { title: 'Take 2', tempo: 96, score: 90 });
   assert.equal(studioRelease(progress).title, 'Take 2');
   assert.equal(Object.hasOwn(progress.studio, 'release'), false, 'the record is not nested');
+});
+
+
+test('Studio 808 arrangement is normalized, bounded and survives save and career transfer', () => {
+  const steps = Object.fromEntries(['drums', 'bass', 'keys', 'vocal'].map((id) => [
+    id,
+    Array.from({ length: 16 }, (_, index) => index % 4 === 0),
+  ]));
+  const arrangement = {
+    tempo: 96,
+    leadTrack: 'keys',
+    steps,
+    updatedAt: '2026-12-03T04:00:00.000Z',
+  };
+  const saved = setStudioSession(defaultProgress(), arrangement);
+  assert.deepEqual(studioSession(saved), arrangement);
+
+  const loaded = parseProgress(serializeProgress(saved)).progress;
+  assert.deepEqual(studioSession(loaded), arrangement);
+  assert.deepEqual(studioSession(mergeRunProgress(loaded, 12)), arrangement);
+  assert.deepEqual(studioSession(importCareer(exportCareer(loaded)).progress), arrangement);
+
+  const merged = importCareer(exportCareer({
+    ...defaultProgress(),
+    studioSession: { ...arrangement, updatedAt: '2026-12-03T04:01:00.000Z', tempo: 100 },
+  }), { current: loaded });
+  assert.equal(studioSession(merged.progress).tempo, 100);
+  assert.deepEqual(loaded.journal, merged.progress.journal);
+});
+
+test('invalid Studio 808 snapshots are discarded without poisoning campaign saves', () => {
+  const malformed = {
+    tempo: 900,
+    leadTrack: 'unknown',
+    steps: { drums: [true], bass: [], keys: [], vocal: [] },
+  };
+  const raw = JSON.stringify({ version: SAVE_VERSION, runs: 2, studioSession: malformed });
+  const parsed = parseProgress(raw);
+  assert.equal(parsed.status, 'ok');
+  assert.equal(studioSession(parsed.progress), null);
+  assert.equal(parsed.progress.runs, 2);
 });
