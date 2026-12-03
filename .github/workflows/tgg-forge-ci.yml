@@ -29,3 +29,20 @@ jobs:
       - name: Verify every package, app and dependency
         run: npm run verify
         working-directory: tgg-forge
+
+  verify-windows-process-tree:
+    name: Windows Fastlane process-tree gate
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: tgg-forge/package-lock.json
+      - name: Install TGG FORGE workspace
+        run: npm ci
+        working-directory: tgg-forge
+      - name: Verify Windows process-tree cancellation
+        run: npm --workspace @tgg/fastlane test
+        working-directory: tgg-forge
