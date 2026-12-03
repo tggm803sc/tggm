@@ -1,4 +1,4 @@
-import { SAVE_KEY, parseProgress, studioRelease } from './src/progress.js';
+import { SAVE_KEY, parseProgress, studioRelease, studioSession } from './src/progress.js';
 import {
   STUDIO_TRACKS,
   STEP_COUNT,
@@ -23,6 +23,7 @@ import {
   completeRoomBeat,
   theRoomScene,
 } from './src/the-room-story.js';
+import { saveMayaStudioSession } from './src/maya-story-progress.js';
 import { createStudioAudio } from './src/studio-audio.js';
 import { studioInterior } from './src/studio-interior.js';
 
@@ -36,7 +37,7 @@ const loaded = (() => {
 let progress = loaded.progress;
 let lastSaveStatus = loaded.status;
 let scene = theRoomScene(progress);
-let session = createStudioSession();
+let session = studioSession(progress) ?? createStudioSession();
 let take = null;
 let review = null;
 let playTimer = null;
@@ -112,6 +113,29 @@ const REFUSAL_COPY = {
   'invalid-story-order': 'The saved story order is unreadable',
   'unknown-beat': 'Unknown story beat',
 };
+
+function persistSession() {
+  if (!scene.unlocked || lastSaveStatus === 'newer') return false;
+  const snapshot = { ...session, updatedAt: new Date().toISOString() };
+  const result = saveMayaStudioSession(storage, snapshot);
+  if (result.changed) {
+    progress = result.progress;
+    session = studioSession(progress) ?? snapshot;
+    lastSaveStatus = result.status;
+    statusLabel.textContent = saveLabel();
+    return true;
+  }
+  if (['newer', 'unavailable', 'corrupt', 'locked'].includes(result.status)) {
+    lastSaveStatus = result.status;
+    render();
+    showToast(result.status === 'unavailable'
+      ? 'Session is only in memory · storage is unavailable'
+      : result.status === 'newer'
+        ? 'This save belongs to a newer build · read only'
+        : 'Arrangement was not saved · campaign save needs recovery');
+  }
+  return false;
+}
 
 function saveLabel() {
   if (lastSaveStatus === 'newer') return 'READ ONLY';
@@ -303,6 +327,7 @@ function changeTempo(delta) {
   showToast(`Tempo ${session.tempo} BPM`);
   renderGrid();
   renderChecklist();
+  persistSession();
 }
 
 function stopPlayback() {
@@ -432,6 +457,7 @@ grid.addEventListener('click', (event) => {
       showToast(`${lead.dataset.lead.toUpperCase()} is the lead`);
       renderGrid();
       renderChecklist();
+      persistSession();
     }
     return;
   }
@@ -443,6 +469,7 @@ grid.addEventListener('click', (event) => {
     session = result.session;
     renderGrid();
     renderChecklist();
+    persistSession();
   }
 });
 
@@ -464,6 +491,7 @@ btnClear.addEventListener('click', () => {
   showToast('Arrangement cleared');
   renderGrid();
   renderChecklist();
+  persistSession();
 });
 el('btnApprove').addEventListener('click', () => {
   reviewPanel.classList.add('hidden');
