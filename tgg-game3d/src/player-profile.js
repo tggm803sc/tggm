@@ -3,13 +3,13 @@ export const PROFILE_KEY = 'tgg.world.profile.v1';
 export const PROFILE_VERSION = 1;
 
 export const CAREER_OPTIONS = Object.freeze([
-  { id: 'artist', label: 'Recording Artist' },
-  { id: 'producer', label: 'Music Producer' },
-  { id: 'dj', label: 'DJ' },
-  { id: 'actor-filmmaker', label: 'Actor / Filmmaker' },
-  { id: 'content-creator', label: 'Content Creator' },
-  { id: 'entertainment-entrepreneur', label: 'Entertainment Entrepreneur' },
-  { id: 'event-promoter', label: 'Event Promoter' },
+  { id: 'artist', label: 'Recording Artist', focus: 'Develop an original sound, record music, perform and release tracks.' },
+  { id: 'producer', label: 'Music Producer', focus: 'Build arrangements, record collaborators, mix and deliver masters.' },
+  { id: 'dj', label: 'DJ', focus: 'Curate sets, perform live, grow a following and earn bookings.' },
+  { id: 'actor-filmmaker', label: 'Actor / Filmmaker', focus: 'Audition, perform, direct, shoot and finish screen projects.' },
+  { id: 'content-creator', label: 'Content Creator', focus: 'Create original series, publish consistently and grow an audience.' },
+  { id: 'entertainment-entrepreneur', label: 'Entertainment Entrepreneur', focus: 'Build an entertainment business, negotiate partnerships and protect ownership.' },
+  { id: 'event-promoter', label: 'Event Promoter', focus: 'Book talent, organize events, manage venues and settle shows.' },
 ]);
 
 export const BACKGROUND_OPTIONS = Object.freeze([
