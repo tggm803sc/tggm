@@ -55,4 +55,12 @@ describe('Release Guard', () => {
     expect(s.approvalCount).toBe(1);
     expect(s.auditCount).toBeGreaterThanOrEqual(3);
   });
+  it('does not let the release creator approve their own release, even as admin', () => {
+    const r = createRelease('tgg-world', '1.0.0', 'owner');
+    requestApproval(r, 'owner');
+    expect(() => approve(r, 'owner', 'admin', 'approved')).toThrow(/creator cannot approve/);
+    expect(r.status).toBe('pending-approval');
+    expect(r.approvals).toHaveLength(0);
+  });
+
 });
