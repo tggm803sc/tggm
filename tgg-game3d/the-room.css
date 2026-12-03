@@ -26,6 +26,9 @@ body{overflow-x:hidden}
 .eyebrow{display:block;color:var(--lime);font-size:9px;letter-spacing:.2em;margin:0 0 5px}
 .mission strong{display:block;font-size:clamp(13px,2.4vw,18px);line-height:1.25}
 .mission span:last-child,.status span{display:block;color:var(--muted);font-size:9px;letter-spacing:.1em;margin-top:5px}
+/* Career progress sits under the stage line and wraps inside the HUD instead of
+   widening it past a 320px phone. */
+.mission span.career-status{color:#c7ff00b8;font-size:8px;line-height:1.4;letter-spacing:.06em;white-space:normal;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
 .status{text-align:right}
 .status b{display:block;font-size:16px;margin-top:5px;color:var(--lime);font-variant-numeric:tabular-nums}
 
@@ -147,4 +150,47 @@ body{overflow-x:hidden}
 .figure[hidden]{display:none}
 @media(max-width:560px){
   .figure-dante{left:calc(12% + 44px)}
+}
+
+/* Phones: two-row HUD, so "← TGG WORLD" keeps its own line and the BPM card
+   stays on one line instead of stacking a dash above it. */
+@media (max-width: 600px) {
+  .hud {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: "back back" "mission status";
+    gap: 6px 8px;
+  }
+  .back {
+    grid-area: back;
+    justify-self: start;
+    min-height: 44px;
+    margin: 0;
+    font-size: 9px;
+  }
+  .mission {
+    grid-area: mission;
+    min-width: 0;
+    max-width: none;
+    padding: 8px 10px;
+  }
+  .status {
+    grid-area: status;
+    min-width: 84px;
+    max-width: 110px;
+  }
+  .status b {
+    white-space: nowrap;
+  }
+  .toast {
+    top: auto;
+    bottom: calc(16px + var(--safe-b));
+  }
+  /* The transport (PLAY / CLEAR / RECORD TAKE) lives at the bottom of the page,
+     exactly where the toast sits. The lane below reserves the toast's own height
+     so the end of the scroll leaves the transport above the notification instead
+     of underneath it. */
+  .room {
+    padding-bottom: calc(96px + var(--safe-b));
+  }
 }

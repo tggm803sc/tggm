@@ -92,6 +92,12 @@ jobs:
         run: |
           npx playwright install --with-deps chromium
           npm run test:mobile
+      # Finishing a run is the one path that writes the run record and its career
+      # award, so it runs on every PR instead of only by hand. The browser is
+      # already installed by the step above.
+      - name: Act I run completion check
+        working-directory: tgg-game3d
+        run: npm run test:act1
       - name: Configure Pages
         if: github.event_name != 'pull_request'
         uses: actions/configure-pages@v5

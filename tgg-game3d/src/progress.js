@@ -3,6 +3,13 @@
 // one versioned document. The airport campaign extends this save; it does not
 // create a parallel save key or reinterpret the existing Act I records.
 
+import {
+  careerProgressionSnapshot,
+  hasCareerProgress,
+  mergeCareerProgression,
+  normalizeCareerProgression,
+} from './career-progression.js';
+
 export const SAVE_KEY = 'tgg.world.act1.v1';
 export const BACKUP_KEY = 'tgg.world.act1.v1.corrupt';
 export const SAVE_VERSION = 3;
@@ -108,6 +115,35 @@ function withStudio(progress, release) {
   return { ...progress, studio: release };
 }
 
+/**
+ * The seven career lanes, readable even on a save that never earned XP. Junk
+ * entries normalize to the empty lanes instead of poisoning the save.
+ */
+export function careerProgression(progress) {
+  return normalizeCareerProgression(progress?.career);
+}
+
+/** Write a career map onto a save, keeping every other field untouched. */
+export function setCareerProgression(progress, value) {
+  const base = progress && typeof progress === 'object' ? progress : defaultProgress();
+  return { ...base, career: normalizeCareerProgression(value) };
+}
+
+/** Adds `career` to a save document only when a career actually earned it. */
+function withCareer(progress, value) {
+  if (!hasCareerProgress(value)) return progress;
+  return { ...progress, career: normalizeCareerProgression(value) };
+}
+
+/**
+ * The same field for a document that is about to be written. Level is derived
+ * from XP and deliberately left out, so only XP is ever authoritative on disk.
+ */
+function withSavedCareer(progress, value) {
+  if (!hasCareerProgress(value)) return progress;
+  return { ...progress, career: careerProgressionSnapshot(value) };
+}
+
 export function parseProgress(raw) {
   if (typeof raw !== 'string' || raw.trim() === '') {
     return { progress: defaultProgress(), status: 'empty' };
@@ -137,8 +173,9 @@ export function parseProgress(raw) {
   const saved = withStudio(progress, normalizeRelease(data.studio));
   const savedSession = normalizeStudioSession(data.studioSession);
   if (savedSession) saved.studioSession = savedSession;
-  if (version > SAVE_VERSION) return { progress: saved, status: 'newer' };
-  return { progress: saved, status: version === SAVE_VERSION ? 'ok' : 'migrated' };
+  const savedCareer = withCareer(saved, data.career);
+  if (version > SAVE_VERSION) return { progress: savedCareer, status: 'newer' };
+  return { progress: savedCareer, status: version === SAVE_VERSION ? 'ok' : 'migrated' };
 }
 
 export function serializeProgress(progress) {
@@ -152,7 +189,7 @@ export function serializeProgress(progress) {
   }, normalizeRelease(progress?.studio));
   const session = normalizeStudioSession(progress?.studioSession);
   if (session) payload.studioSession = session;
-  return JSON.stringify(payload);
+  return JSON.stringify(withSavedCareer(payload, progress?.career));
 }
 
 /** Record the released take. Studio 808 releases one record, so this replaces it. */
@@ -215,6 +252,7 @@ export function mergeRunProgress(progress, runTime) {
     journal: normalizeJournal(base.journal),
     ...(studioRelease(base) ? { studio: base.studio } : {}),
     ...(studioSession(base) ? { studioSession: studioSession(base) } : {}),
+    ...(hasCareerProgress(base.career) ? { career: normalizeCareerProgression(base.career) } : {}),
   };
 }
 
@@ -236,6 +274,7 @@ export function exportCareer(progress, exportedAt = new Date().toISOString()) {
         journal: normalizeJournal(progress?.journal),
         ...(studioRelease(progress) ? { studio: studioRelease(progress) } : {}),
         ...(studioSession(progress) ? { studioSession: studioSession(progress) } : {}),
+        ...(hasCareerProgress(progress?.career) ? { career: careerProgressionSnapshot(progress.career) } : {}),
       },
     },
     null,
@@ -277,11 +316,13 @@ export function importCareer(text, options = {}) {
   if (
     incoming.best === null && incoming.runs === 0 && incoming.lastRun === null
     && incoming.journal.completed.length === 0 && !studioRelease(incoming) && !studioSession(incoming)
+    && !hasCareerProgress(incoming.career)
   ) return { status: 'empty' };
   if (!merge || !current) return { status: 'ok', progress: incoming };
 
   const release = laterRelease(current, incoming);
   const savedSession = laterStudioSession(current, incoming);
+  const mergedCareer = mergeCareerProgression(current.career, incoming.career);
 
   const best =
     current.best === null || current.best === undefined
@@ -306,6 +347,7 @@ export function importCareer(text, options = {}) {
       // Keep whichever career has the later release; a tie keeps this device's.
       ...(release ? { studio: release } : {}),
       ...(savedSession ? { studioSession: savedSession } : {}),
+      ...(hasCareerProgress(mergedCareer) ? { career: mergedCareer } : {}),
     },
   };
 }

@@ -9,6 +9,7 @@ import {
 import { advanceCargoMission, createCargoMissionState } from './cargo-mission.js';
 import { mergeProgress } from './cloud.js';
 import { writeProgressVerified } from './save-status.js';
+import { awardCareerEvent } from './career-progression.js';
 
 export const AIRPORT_CARGO_JOURNAL_PREFIX = 'airport-cargo:';
 export const MAYA_STORY_UNLOCK_ID = 'maya:story-unlocked';
@@ -129,7 +130,30 @@ export function loadCargoMissionProgress(storage) {
   return loaded;
 }
 
-export function saveCargoMissionProgress(storage, progress, state, { writable = true } = {}) {
+/**
+ * Award every cargo beat the selected career has not banked yet. Replaying the
+ * same run only re-reads milestones the save already holds, so it pays nothing.
+ */
+function awardCargoCareer(value, state, careerId) {
+  let progression = value?.career;
+  let next = value;
+  const rewards = [];
+  let changed = false;
+  if (!careerId) return { progress: next, rewards, changed };
+  for (const event of state?.completedEvents ?? []) {
+    const journalId = AIRPORT_CARGO_JOURNAL_EVENTS[event];
+    if (!journalId) continue;
+    const result = awardCareerEvent(progression, careerId, journalId);
+    if (!result.changed) continue;
+    progression = result.progression;
+    next = { ...next, career: progression };
+    rewards.push(result.reward);
+    changed = true;
+  }
+  return { progress: next, rewards, changed };
+}
+
+export function saveCargoMissionProgress(storage, progress, state, { writable = true, careerId = null } = {}) {
   if (!writable) return { status: 'newer', progress };
   if (
     !storage
@@ -145,10 +169,11 @@ export function saveCargoMissionProgress(storage, progress, state, { writable = 
     }
     const merged = mergeProgress(progress, latest.progress ?? parseProgress(latestRaw).progress);
     const serialized = serializeCargoMissionProgress(merged, state);
-    const nextProgress = parseProgress(serialized).progress;
-    const verified = writeProgressVerified(storage, nextProgress);
+    const parsedNext = parseProgress(serialized).progress;
+    const awarded = awardCargoCareer(parsedNext, state, careerId);
+    const verified = writeProgressVerified(storage, awarded.progress);
     return verified.ok
-      ? { status: 'saved', progress: nextProgress }
+      ? { status: 'saved', progress: awarded.progress, rewards: awarded.rewards }
       : { status: 'unavailable', progress };
   } catch {
     return { status: 'unavailable', progress };

@@ -24,6 +24,7 @@ import {
   theRoomScene,
 } from './src/the-room-story.js';
 import { saveMayaStudioSession } from './src/maya-story-progress.js';
+import { careerHud, careerLabelFor, readSelectedCareer } from './src/career-save.js';
 import { createStudioAudio } from './src/studio-audio.js';
 import { studioInterior } from './src/studio-interior.js';
 
@@ -52,6 +53,7 @@ const objective = el('objective');
 const stageLabel = el('stage');
 const statusLabel = el('status');
 const bpmLabel = el('bpm');
+const careerStatus = el('careerStatus');
 const toast = el('toast');
 const beatTitle = el('beatTitle');
 const beatCanon = el('beatCanon');
@@ -259,6 +261,7 @@ function render() {
   objective.textContent = scene.objective;
   stageLabel.textContent = `THE ROOM · ${scene.progressLabel}`;
   statusLabel.textContent = saveLabel();
+  if (careerStatus) careerStatus.textContent = careerHud(storage).text;
   renderBeat();
   renderCast();
   renderGrid();
@@ -303,13 +306,27 @@ function applyResult(result) {
 // plain confirmation instead of reading "Record the take recorded".
 const BEAT_DONE_COPY = { record: null, review: 'Review approved', release: 'Record released' };
 
+// A career reward is the more useful confirmation, so it replaces the plain
+// "Beat recorded" line while the progress bar redraws underneath.
+function rewardCopy(reward) {
+  const label = careerLabelFor(reward.careerId);
+  return reward.leveledUp
+    ? `${label} level ${reward.levelAfter} · +${reward.xpAwarded} XP`
+    : `+${reward.xpAwarded} XP · +${reward.reputationAwarded} REP · ${label}`;
+}
+
 function complete(beatId, context = {}) {
-  const result = completeRoomBeat(storage, beatId, { progress, ...context });
+  const result = completeRoomBeat(storage, beatId, {
+    progress,
+    careerId: readSelectedCareer(storage),
+    ...context,
+  });
   if (result.changed) {
     const copy = beatId in BEAT_DONE_COPY
       ? BEAT_DONE_COPY[beatId]
       : `${THE_ROOM_BEATS.find((beat) => beat.id === beatId)?.title ?? 'Beat'} recorded`;
-    if (copy) showToast(copy);
+    if (result.reward) showToast(rewardCopy(result.reward));
+    else if (copy) showToast(copy);
   }
   return applyResult(result);
 }

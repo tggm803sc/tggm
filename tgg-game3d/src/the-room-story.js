@@ -224,7 +224,10 @@ export function completeRoomBeat(storage, beatId, context = {}) {
   const extend = beat.id === 'release' && context.release?.release
     ? (next) => setStudioRelease(next, context.release.release)
     : null;
-  const save = saveMayaStoryEvent(storage, beat.event, { extend });
+  const save = saveMayaStoryEvent(storage, beat.event, {
+    extend,
+    careerId: typeof context.careerId === 'string' ? context.careerId : null,
+  });
   if (save.status === 'locked') {
     return { changed: false, reason: 'airport-cargo-required', status: save.status, scene };
   }
@@ -242,5 +245,6 @@ export function completeRoomBeat(storage, beatId, context = {}) {
     status: save.status,
     progress: save.progress,
     scene: theRoomScene(save.progress),
+    reward: save.reward ?? null,
   };
 }

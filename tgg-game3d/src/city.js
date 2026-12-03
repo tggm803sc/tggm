@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { createSeededRandom } from './random.js';
 import { makePaverMaterial } from './graphics/materials.js';
+import { createLandmarkEntrance, makeSignTexture } from './landmarks.js';
 
 export const PITCH = 78;
 export const BLOCK = 60;
@@ -49,7 +50,7 @@ function makeGroundTexture(random) {
   }
 
   // Lane dashes, skipped across intersections.
-  ctx.fillStyle = 'rgba(206,216,230,0.78)';
+  ctx.fillStyle = 'rgba(214,224,238,0.92)';
   const dash = units(3.4);
   const gap = units(4.6);
   const width = Math.max(3, units(0.58));
@@ -141,34 +142,21 @@ function makeGlowTexture() {
   return texture;
 }
 
-function makeSignTexture(label, color) {
-  const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 128;
-  const ctx = canvas.getContext('2d');
-  ctx.font = 'bold 62px ui-sans-serif, system-ui, sans-serif';
-  ctx.textBaseline = 'middle';
-  ctx.fillStyle = color;
-  const text = label.toUpperCase();
-  const letters = Array.from(text);
-  const widths = letters.map((letter) => ctx.measureText(letter).width + 5);
-  const total = widths.reduce((sum, w) => sum + w, 0);
-  let x = (512 - total) / 2;
-  letters.forEach((letter, index) => {
-    ctx.fillText(letter, x, 66);
-    x += widths[index];
-  });
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  return texture;
-}
-
-export function createCity() {
+export function createCity({ detail } = {}) {
+  // Street-level landmark detail is the one part of the city that is pure
+  // overdraw, so a phone (or a low profile) gets the core assembly and a desktop
+  // gets the uplit one. Both keep the signs, doors and arrival pools.
+  const landmarkDetail = detail
+    ?? (typeof window !== 'undefined' && Math.min(window.innerWidth, window.innerHeight) < 620 ? 'core' : 'full');
   const random = createSeededRandom(861306);
   const group = new THREE.Group();
 
   const groundMaterial = new THREE.MeshStandardMaterial({
     map: makeGroundTexture(random),
+    // A small emissive lift keeps the asphalt readable at night without
+    // washing the buildings out; the map still supplies all the surface detail.
+    emissive: 0x111a24,
+    emissiveIntensity: 0.85,
     roughness: 1,
     metalness: 0,
   });
@@ -300,6 +288,8 @@ export function createCity() {
     edges.position.copy(tower.position);
     group.add(edges);
 
+    group.add(createLandmarkEntrance(landmark, { detail: landmarkDetail }));
+
     const signColor = `#${new THREE.Color(landmark.color).getHexString()}`;
     const signTexture = makeSignTexture(landmark.name, signColor);
     for (const side of [1, -1]) {
@@ -354,7 +344,7 @@ export function createCity() {
       map: makeGlowTexture(),
       color: 0xff9d5c,
       transparent: true,
-      opacity: 0.16,
+      opacity: 0.26,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
       toneMapped: false,
@@ -370,10 +360,10 @@ export function createCity() {
 
   function setWetness(amount = 0) {
     const level = THREE.MathUtils.clamp(Number(amount) || 0, 0, 1);
-    groundMaterial.roughness = THREE.MathUtils.lerp(1, 0.28, level);
-    groundMaterial.metalness = THREE.MathUtils.lerp(0, 0.16, level);
+    groundMaterial.roughness = THREE.MathUtils.lerp(1, 0.2, level);
+    groundMaterial.metalness = THREE.MathUtils.lerp(0, 0.2, level);
     groundMaterial.needsUpdate = true;
   }
 
-  return { group, blocks: BLOCKS, landmarks: LANDMARKS, setWetness };
+  return { group, blocks: BLOCKS, landmarks: LANDMARKS, detail: landmarkDetail, setWetness };
 }

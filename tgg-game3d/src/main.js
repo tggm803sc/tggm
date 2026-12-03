@@ -1,8 +1,11 @@
 import * as THREE from 'three';
+import { careerHud, readSelectedCareer } from './career-save.js';
+import { awardCareerEvent } from './career-progression.js';
 import { createSeededRandom } from './random.js';
 import { Rain } from './rain.js';
 import { createCity, HALF } from './city.js';
 import { Car } from './car.js';
+import { addHeadlights } from './headlights.js';
 import { Traffic } from './traffic.js';
 import { Signals } from './signals.js';
 import { setupMinimap, drawMinimap } from './hud.js';
@@ -127,6 +130,8 @@ function canOccupy(x, z) {
 
 const car = new Car(canOccupy);
 scene.add(car.group);
+// Lit road ahead of the coupe: the beams are the only dynamic light in the scene.
+addHeadlights(car.group, { reach: 50 });
 
 const traffic = new Traffic();
 scene.add(traffic.group);
@@ -196,6 +201,7 @@ const bestText = document.getElementById('bestTime');
 const stageProgressText = document.getElementById('stageProgress');
 const runSummaryText = document.getElementById('runSummary');
 const startBestText = document.getElementById('startBest');
+const careerStatusText = document.getElementById('careerStatus');
 
 const state = { stage: 0, complete: false, runTime: 0, best: null, runs: 0, legs: [] };
 let running = false;
@@ -435,6 +441,7 @@ function reflectProgress() {
   runSummaryText.textContent = state.complete
     ? `Run ${formatTime(state.runTime)}${splits ? ` (${splits})` : ''} · ${lastSaved}`
     : '';
+  if (careerStatusText) careerStatusText.textContent = careerHud(window.localStorage).text;
 }
 
 reflectProgress();
@@ -448,7 +455,11 @@ marker.position.copy(stops[0].pos);
 const camPosition = new THREE.Vector3();
 const camLook = new THREE.Vector3();
 
-const CAM = { distance: 11.6, height: 5.4, ahead: 10, lookY: 1.5 };
+// Higher and further back than the old chase rig: it sees over the coupe's roof
+// and down the road instead of filling the frame with the car's tail.
+const CAM = { distance: 12.8, height: 6.6, ahead: 16, lookY: 2 };
+const FOV_BASE = 62;
+const FOV_SPEED = 8;
 
 function snapCamera() {
   const forward = car.forward;
@@ -479,7 +490,7 @@ function updateCamera(dt) {
   camLook.z += (car.pos.z + forward.z * CAM.ahead - camLook.z) * (1 - Math.exp(-7 * dt));
   camera.position.copy(camPosition);
   camera.lookAt(camLook);
-  camera.fov = 62 + Math.min(9, Math.abs(car.speed) * 0.24);
+  camera.fov = FOV_BASE + Math.min(FOV_SPEED, Math.abs(car.speed) * 0.2);
   camera.updateProjectionMatrix();
 }
 
@@ -507,8 +518,19 @@ function advanceStage() {
   legMark = state.runTime;
   const previousBest = progress.best;
   const merged = mergeRunProgress(progress, state.runTime);
+  let careerReward = null;
   if (progressWritable) {
     Object.assign(progress, merged);
+    // The same verified write carries the run record and its career reward, and
+    // the milestone ID keeps a replayed run from paying twice.
+    const careerId = readSelectedCareer(window.localStorage);
+    if (careerId) {
+      const award = awardCareerEvent(progress.career, careerId, 'act1:run-complete');
+      if (award.changed) {
+        progress.career = award.progression;
+        careerReward = award.reward;
+      }
+    }
     lastSaved = writeProgress();
   } else {
     // A save from a newer build stays authoritative: report, never adopt it.
@@ -523,7 +545,10 @@ function advanceStage() {
     (previousBest === null || state.runTime <= previousBest);
   reflectProgress();
   overlayComplete.classList.remove('hidden');
-  showToast(isBest ? `New best run · ${lastSaved}` : `Run logged · ${lastSaved}`);
+  showToast(
+    (isBest ? `New best run · ${lastSaved}` : `Run logged · ${lastSaved}`)
+    + (careerReward ? ` · +${careerReward.xpAwarded} XP` : ''),
+  );
   // Local write already happened; the server copy is best-effort and never
   // delays the completion card or the next run.
   syncRunToCloud();
@@ -571,6 +596,9 @@ function start() {
   legMark = 0;
   if (progressStatus === 'corrupt') showToast('Unreadable save kept aside · starting fresh');
   if (progressStatus === 'newer') showToast('Save is from a newer build · read-only');
+  // The start card is also where the profile is saved, so the HUD has to pick up
+  // the chosen career before the first frame of the drive.
+  reflectProgress();
   const target = stops[0].pos;
   const distance = Math.round(Math.hypot(target.x - car.pos.x, target.z - car.pos.z));
   showToast(`Studio 808 · ${distance} m`);

@@ -3,6 +3,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { BLOCKS, HALF, ROAD_LINES } from './city.js';
 import { signalState } from './signals.js';
 import { createSeededRandom } from './random.js';
+import { contactShadowTexture, lampGlowTexture } from './vehicle-detail.js';
 
 // Cars keep to the right of the centreline and turn at junctions.
 const LANE = 4.3;
@@ -111,6 +112,55 @@ export class Traffic {
       CAR_COUNT,
     );
 
+    // One instanced decal for the whole fleet: every car gets a contact shadow at
+    // the cost of a single draw call, and the lamp blooms add two more for all 16.
+    const shadowGeometry = new THREE.PlaneGeometry(3.4, 5.6);
+    shadowGeometry.rotateX(-Math.PI / 2);
+    this.carShadow = new THREE.InstancedMesh(
+      shadowGeometry,
+      new THREE.MeshBasicMaterial({
+        color: 0x000000,
+        alphaMap: contactShadowTexture(),
+        transparent: true,
+        opacity: 0.5,
+        depthWrite: false,
+        toneMapped: false,
+      }),
+      CAR_COUNT,
+    );
+
+    const headGlowGeometry = new THREE.PlaneGeometry(3.2, 1.6);
+    headGlowGeometry.translate(0, 0.76, 2.24);
+    this.carHeadGlow = new THREE.InstancedMesh(
+      headGlowGeometry,
+      new THREE.MeshBasicMaterial({
+        map: lampGlowTexture(),
+        color: 0xfff1cd,
+        transparent: true,
+        opacity: 0.28,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        toneMapped: false,
+      }),
+      CAR_COUNT,
+    );
+    const tailGlowGeometry = new THREE.PlaneGeometry(3, 1.3);
+    tailGlowGeometry.rotateY(Math.PI);
+    tailGlowGeometry.translate(0, 0.77, -2.24);
+    this.carTailGlow = new THREE.InstancedMesh(
+      tailGlowGeometry,
+      new THREE.MeshBasicMaterial({
+        map: lampGlowTexture(),
+        color: 0xff3048,
+        transparent: true,
+        opacity: 0.34,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        toneMapped: false,
+      }),
+      CAR_COUNT,
+    );
+
     const color = new THREE.Color();
     for (let i = 0; i < CAR_COUNT; i += 1) {
       const axis = this.random() < 0.5 ? 'x' : 'z';
@@ -140,6 +190,9 @@ export class Traffic {
       this.carHead,
       this.carTail,
       this.carWheels,
+      this.carShadow,
+      this.carHeadGlow,
+      this.carTailGlow,
     );
   }
 
@@ -255,6 +308,12 @@ export class Traffic {
       this.carHead.setMatrixAt(i, dummy.matrix);
       this.carTail.setMatrixAt(i, dummy.matrix);
       this.carWheels.setMatrixAt(i, dummy.matrix);
+      this.carHeadGlow.setMatrixAt(i, dummy.matrix);
+      this.carTailGlow.setMatrixAt(i, dummy.matrix);
+      // The shadow rides a hair above the road so it never z-fights the asphalt.
+      dummy.position.y = 0.02;
+      dummy.updateMatrix();
+      this.carShadow.setMatrixAt(i, dummy.matrix);
 
       this.positions[i] = { x, z };
 
@@ -270,6 +329,9 @@ export class Traffic {
     this.carHead.instanceMatrix.needsUpdate = true;
     this.carTail.instanceMatrix.needsUpdate = true;
     this.carWheels.instanceMatrix.needsUpdate = true;
+    this.carShadow.instanceMatrix.needsUpdate = true;
+    this.carHeadGlow.instanceMatrix.needsUpdate = true;
+    this.carTailGlow.instanceMatrix.needsUpdate = true;
 
     for (let i = 0; i < this.peds.length; i += 1) {
       const ped = this.peds[i];

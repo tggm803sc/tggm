@@ -1,4 +1,5 @@
-import { JOURNAL_LIMIT } from './progress.js';
+import { JOURNAL_LIMIT, studioRelease, studioSession } from './progress.js';
+import { hasCareerProgress, mergeCareerProgression } from './career-progression.js';
 
 // Optional server-side career sync for TGG World.
 //
@@ -60,9 +61,28 @@ export function saveToProgress(save) {
   };
 }
 
+/** The later released take, so a save merge cannot drop a finished record. */
+function laterRelease(mine, theirs) {
+  const a = studioRelease(mine);
+  const b = studioRelease(theirs);
+  if (!a) return b;
+  if (!b) return a;
+  return (b.releasedAt ?? '') > (a.releasedAt ?? '') ? b : a;
+}
+
+/** The later in-progress arrangement, on the same rule as the release. */
+function laterSession(mine, theirs) {
+  const a = studioSession(mine);
+  const b = studioSession(theirs);
+  if (!a) return b;
+  if (!b) return a;
+  return (b.updatedAt ?? '') > (a.updatedAt ?? '') ? b : a;
+}
+
 /**
  * Two devices both played: keep the faster best, the larger run count, and the
- * most recent local run. Never lets a merge make a player's record worse.
+ * most recent local run. Career and Studio 808 state ride along, so a merge can
+ * never make a player's record worse — or erase the record they released.
  */
 export function mergeProgress(local, remote) {
   const mine = local ?? {};
@@ -73,6 +93,8 @@ export function mergeProgress(local, remote) {
       : theirs.best === null || theirs.best === undefined
         ? mine.best
         : Math.min(mine.best, theirs.best);
+  const release = laterRelease(mine, theirs);
+  const session = laterSession(mine, theirs);
   return {
     version: 2,
     best,
@@ -85,6 +107,15 @@ export function mergeProgress(local, remote) {
         ...(Array.isArray(mine.journal?.completed) ? mine.journal.completed : []),
       ].filter((id) => typeof id === 'string' && id.trim().length > 0 && id.length <= 128))].slice(-JOURNAL_LIMIT),
     },
+    // A cargo save or a courier run merges through here, so the released Studio
+    // 808 take has to survive: it is the record those routes never touch.
+    ...(release ? { studio: release } : {}),
+    ...(session ? { studioSession: session } : {}),
+    // Career XP and reputation only ever move forward, so a save merge keeps the
+    // higher lane values rather than whichever document was read last.
+    ...(hasCareerProgress(mine.career) || hasCareerProgress(theirs.career)
+      ? { career: mergeCareerProgression(mine.career, theirs.career) }
+      : {}),
   };
 }
 

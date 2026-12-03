@@ -1,6 +1,7 @@
 import { BACKUP_KEY, SAVE_KEY, appendJournalCompletion, parseProgress, serializeProgress, setStudioSession } from './progress.js';
 import { writeProgressVerified } from './save-status.js';
 import { parseCargoMissionProgress } from './cargo-mission-progress.js';
+import { awardCareerEvent } from './career-progression.js';
 
 export const MAYA_STORY_JOURNAL_EVENTS = Object.freeze({
   'maya-met': 'maya:met',
@@ -90,9 +91,11 @@ export function advanceMayaStory(progress, event) {
  * verified save-v3 writer.
  *
  * `extend` folds extra save state into the same verified write, so a beat and
- * the record it produces can never land as two separate documents.
+ * the record it produces can never land as two separate documents. `careerId`
+ * folds the selected career's milestone reward into that same write, so a beat
+ * and its XP cannot land separately either.
  */
-export function saveMayaStoryEvent(storage, event, { extend = null } = {}) {
+export function saveMayaStoryEvent(storage, event, { extend = null, careerId = null } = {}) {
   if (
     !storage
     || typeof storage.getItem !== 'function'
@@ -125,10 +128,22 @@ export function saveMayaStoryEvent(storage, event, { extend = null } = {}) {
     if (!result.changed) {
       return { status: result.reason, changed: false, state: result.state };
     }
-    const next = typeof extend === 'function' ? extend(result.progress) : result.progress;
+    // The award is idempotent by milestone ID: a repeated beat is already
+    // refused above, and a merge from another device cannot pay twice either.
+    const awarded = careerId
+      ? awardCareerEvent(result.progress.career, careerId, MAYA_STORY_JOURNAL_EVENTS[event])
+      : null;
+    let next = awarded?.changed ? { ...result.progress, career: awarded.progression } : result.progress;
+    if (typeof extend === 'function') next = extend(next);
     const verified = writeProgressVerified(storage, next);
     return verified.ok
-      ? { status: 'saved', changed: true, state: result.state, progress: next }
+      ? {
+        status: 'saved',
+        changed: true,
+        state: result.state,
+        progress: next,
+        reward: awarded?.changed ? awarded.reward : null,
+      }
       : { status: 'unavailable', changed: false, state: current };
   } catch {
     return { status: 'unavailable', changed: false };
