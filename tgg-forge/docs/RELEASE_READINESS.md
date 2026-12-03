@@ -17,7 +17,7 @@ npm run verify
 
 | System | Implemented foundation | Remaining promotion gate |
 |---|---|---|
-| Sandbox Manager | Durable local checksummed records, atomic per-record writes, process lock, path/symlink checks, secret filtering, snapshots/restore/clone/drift | Multi-record transaction journal and crash replay/fault injection remain open; backup/encryption strategy and Windows/Android validation |
+| Sandbox Manager | Durable local checksummed records, atomic per-record writes, process lock, path/symlink checks, secret filtering, snapshots/restore/clone/drift, checksummed before-image transaction journal, idempotent startup rollback/replay, and journaled manager create/snapshot/restore/clone flows | Broader crash-stage fault injection, backup/encryption strategy, and Windows/Android validation |
 | Fastlane | Bounded scheduling, injectable runner, allowlisted no-shell process runner, fixed executable/argv/cwd/env, bounded output, timeout/abort signaling, POSIX process-group cancellation tests, durable local TTL cache, CLI `--trusted-config` wiring | Windows/Android process-tree cancellation validation; shared cache only if multi-host builds are required |
 | Merge Intelligence | Normalized path conflicts, rejects absolute paths, validates Git similarity scores, Git NUL-delimited parser, rename/copy/delete metadata, dependency validation, and real Git repository diff integration | Broader end-to-end graph/merge scenarios; remain advisory, never auto-merge |
 | Release Guard | Separation-of-duties policy, durable local checksummed store, serialized single-host lifecycle transitions, authenticated-service adapter boundary, verified rollback adapter contract | Connect a real host identity provider and authorization policy; shared multi-host store and real deployment/rollback adapters |
@@ -26,13 +26,15 @@ npm run verify
 ## Latest exact-head verification
 
 - TGG FORGE CI **run #94 (push)** passed on PR #102 head `d6ebceb9acbf8e0820ac6e849dc417db7c028cef`; merge commit `0916552f83b20d1a3eef492072d00f18ac122ad5` also passed its CI run.
-- Follow-up TGG FORGE CI **run #47021746318 (push)** passed on PR #103 head `938b84cf97ac9935a59c2c9563ca9a1cff0196fe`.
+- Follow-up TGG FORGE CI **run #47021746318 (push)** passed on implementation commit `938b84cf97ac9935a59c2c9563ca9a1cff0196fe`.
+- Sandbox transaction journal implementation and manager integration passed TGG FORGE CI **run #47022701764 (#135)** on exact source head `2b6161a7429a73743b4c8d160d05e87b5b18e32d`.
 - All seven workspace build targets passed.
-- **180 tests passed** across the five workspaces: Fastlane 21, Merge Intelligence 20, Orchestrator 20, Release Guard 13, Sandbox Manager 106.
+- **184 tests passed** across the five workspaces: Fastlane 21, Merge Intelligence 20, Orchestrator 20, Release Guard 13, Sandbox Manager 110.
 - npm audit: **0 vulnerabilities**.
 - Fastlane process-runner tests include real child-process execution and POSIX process-group cancellation.
 - Merge Intelligence integration tests execute a real Git repository diff in CI.
 - The follow-up run verifies CLI trusted-config wiring, local queue concurrency, serialized Release Guard transitions, and merge-path/parser edge cases.
+- Run #135 additionally verifies transaction rollback, durable journal replay after simulated interruption, corrupt-journal fail-closed behavior, and manager create/snapshot/restore/clone transaction integration.
 
 ## Safety boundaries
 
@@ -46,7 +48,7 @@ npm run verify
 ## Promotion checklist
 
 - [x] Latest implementation head has successful push and pull-request CI runs (runs #78 and #79).
-- [ ] Sandbox transaction journal and crash-recovery tests pass.
+- [x] Sandbox transaction journal rollback, crash replay, corrupt-journal rejection, and manager integration tests pass; broader crash-stage fault injection remains a hardening follow-up.
 - [x] Trusted command allowlist is wired into CLI; process-tree cancellation still needs Windows/Android target-host validation.
 - [x] Merge Intelligence has real Git-diff integration coverage.
 - [ ] Release Guard is connected to a real host identity provider, shared multi-host storage, and verified deployment adapters.
