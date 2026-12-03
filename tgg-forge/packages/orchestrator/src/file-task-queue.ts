@@ -107,14 +107,18 @@ export class FileTaskQueueStore {
   private async withWriterLock<T>(operation: () => Promise<T>): Promise<T> {
     await this.ensureRoot();
     const ownerToken = randomUUID();
-    let handle: Awaited<ReturnType<typeof open>>;
-    try {
-      handle = await open(this.lockFile, 'wx', 0o600);
-    } catch (error) {
-      if (error && typeof error === 'object' && 'code' in error && error.code === 'EEXIST') {
-        throw new Error('task queue is locked by another writer; retry after that writer exits (stale locks require operator review)');
+    let handle: Awaited<ReturnType<typeof open>> | undefined;
+    const startedAt = Date.now();
+    while (!handle) {
+      try {
+        handle = await open(this.lockFile, 'wx', 0o600);
+      } catch (error) {
+        if (!(error && typeof error === 'object' && 'code' in error && error.code === 'EEXIST')) throw error;
+        if (Date.now() - startedAt >= 5_000) {
+          throw new Error('timed out waiting for task queue writer lock; stale locks require operator review');
+        }
+        await new Promise((resolve) => setTimeout(resolve, 20));
       }
-      throw error;
     }
     try {
       await handle.writeFile(JSON.stringify({ version: 1, ownerToken, pid: process.pid, createdAt: new Date().toISOString() }) + '\\n', 'utf8');
