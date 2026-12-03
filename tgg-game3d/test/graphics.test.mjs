@@ -310,6 +310,49 @@ test('embedded WebP VP8X dimensions are inspected', () => {
   assert.deepEqual(check.stats.imageDimensions[0], { width: 4096, height: 2048, format: 'webp' });
 });
 
+test('embedded WebP VP8 lossy dimensions are inspected', () => {
+  const webp = Buffer.alloc(30);
+  webp.write('RIFF', 0, 'ascii');
+  webp.write('WEBP', 8, 'ascii');
+  webp.write('VP8 ', 12, 'ascii');
+  webp[23] = 0x9d; webp[24] = 0x01; webp[25] = 0x2a;
+  webp.writeUInt16LE(640, 26);
+  webp.writeUInt16LE(480, 28);
+  const json = {
+    asset: { version: '2.0' },
+    buffers: [{ byteLength: webp.length }],
+    bufferViews: [{ buffer: 0, byteOffset: 0, byteLength: webp.length }],
+    images: [{ bufferView: 0, mimeType: 'image/webp' }],
+    meshes: [],
+  };
+  const check = validateGLB(makeGLB(json, { bin: webp }));
+  assert.deepEqual(check.stats.imageDimensions[0], { width: 640, height: 480, format: 'webp' });
+});
+
+test('embedded WebP VP8L lossless dimensions are inspected', () => {
+  const webp = Buffer.alloc(25);
+  webp.write('RIFF', 0, 'ascii');
+  webp.write('WEBP', 8, 'ascii');
+  webp.write('VP8L', 12, 'ascii');
+  webp[20] = 0x2f;
+  // Width 2048 and height 1024, each stored minus one in the VP8L bit fields.
+  const widthMinusOne = 2047;
+  const heightMinusOne = 1023;
+  webp[21] = widthMinusOne & 0xff;
+  webp[22] = ((widthMinusOne >> 8) & 0x3f) | ((heightMinusOne & 0x03) << 6);
+  webp[23] = (heightMinusOne >> 2) & 0xff;
+  webp[24] = (heightMinusOne >> 10) & 0x0f;
+  const json = {
+    asset: { version: '2.0' },
+    buffers: [{ byteLength: webp.length }],
+    bufferViews: [{ buffer: 0, byteOffset: 0, byteLength: webp.length }],
+    images: [{ bufferView: 0, mimeType: 'image/webp' }],
+    meshes: [],
+  };
+  const check = validateGLB(makeGLB(json, { bin: webp }));
+  assert.deepEqual(check.stats.imageDimensions[0], { width: 2048, height: 1024, format: 'webp' });
+});
+
 // --- assets ----------------------------------------------------------------
 
 test('the shipped manifest is valid and separates built from declared', () => {
