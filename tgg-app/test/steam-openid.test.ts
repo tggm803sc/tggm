@@ -5,6 +5,8 @@ import { readVerifiedSteamId } from '../src/lib/world/steam-openid.ts';
 const callback = 'https://tgg.example/api/auth/steam/callback';
 const state = 'state-token-123';
 
+const now = Date.parse('2026-12-02T23:00:30Z') / 1000;
+
 function response(overrides: Record<string, string> = {}) {
   return new URLSearchParams({
     'openid.ns': 'http://specs.openid.net/auth/2.0',
@@ -20,7 +22,7 @@ function response(overrides: Record<string, string> = {}) {
 }
 
 test('accepts a Steam identity bound to the exact signed TGG callback', () => {
-  assert.equal(readVerifiedSteamId(response(), callback, state), '76561198000000000');
+  assert.equal(readVerifiedSteamId(response(), callback, state, now), '76561198000000000');
 });
 
 test('rejects a response issued for another callback or state', () => {
@@ -32,7 +34,7 @@ test('rejects untrusted identity hosts and non-HTTPS identity URLs', () => {
   assert.equal(readVerifiedSteamId(response({
     'openid.claimed_id': 'https://evil.example/openid/id/76561198000000000',
     'openid.identity': 'https://evil.example/openid/id/76561198000000000',
-  }), callback, state), null);
+  }), callback, state, now), null);
   assert.equal(readVerifiedSteamId(response({
     'openid.claimed_id': 'http://steamcommunity.com/openid/id/76561198000000000',
     'openid.identity': 'http://steamcommunity.com/openid/id/76561198000000000',
@@ -46,6 +48,15 @@ test('rejects identity mismatch and missing signed fields', () => {
   assert.equal(readVerifiedSteamId(response({
     'openid.signed': 'claimed_id,identity,return_to,response_nonce',
   }), callback, state), null);
+});
+
+test('rejects stale and future Steam response nonces', () => {
+  assert.equal(readVerifiedSteamId(response({
+    'openid.response_nonce': '2026-12-02T22:50:00Zold',
+  }), callback, state, now), null);
+  assert.equal(readVerifiedSteamId(response({
+    'openid.response_nonce': '2026-12-02T23:02:00Zfuture',
+  }), callback, state, now), null);
 });
 
 test('rejects a non-Steam OpenID endpoint', () => {
