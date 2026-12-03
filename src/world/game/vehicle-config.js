@@ -46,29 +46,35 @@ export const VEHICLE_CONFIGS = Object.freeze({
     camera: Object.freeze({
       minBoom: 1.55,
       chase: Object.freeze({
-        position: Object.freeze({ x: -4.6, y: 2.55, z: 0.9 }),
-        zoomZ: -0.1,
-        zoomClamp: Object.freeze({ min: -0.1, max: 0.2 }),
-        heightPitch: 1.2,
-        target: Object.freeze({ x: -0.55, y: 1.38, z: 1.52 }),
-        targetLift: 1.2,
-        fov: 58,
+        // A true rear-follow camera: centred behind the vehicle, high enough
+        // to read the lane and intersections, with the aim point well ahead.
+        position: Object.freeze({ x: 0, y: 4.4, z: -7.2 }),
+        zoomZ: -0.25,
+        zoomClamp: Object.freeze({ min: -10, max: -7.2 }),
+        heightPitch: 0.7,
+        target: Object.freeze({ x: 0, y: 1.22, z: 5.2 }),
+        targetLift: 1.1,
+        fov: 72,
       }),
       // Tighter chase for threading traffic: closer, lower and further forward
       // so the cab fills more of the frame and the near lane reads clearly.
       chaseClose: Object.freeze({
-        position: Object.freeze({ x: -3.25, y: 2.06, z: 1.55 }),
-        heightPitch: 0.9,
-        target: Object.freeze({ x: -0.55, y: 1.35, z: 2.2 }),
-        fov: 62,
+        // Close follow stays behind the bumper; it no longer rides beside the
+        // driver door where the vehicle blocks the road view.
+        position: Object.freeze({ x: 0, y: 3.05, z: -4.6 }),
+        heightPitch: 0.65,
+        target: Object.freeze({ x: 0, y: 1.18, z: 4.1 }),
+        fov: 76,
       }),
       // Pulled-back chase for reading the street ahead: further out, higher and
       // behind the cab, so the van sits small and the road dominates.
       chaseFar: Object.freeze({
-        position: Object.freeze({ x: -5.9, y: 3.35, z: -1.7 }),
-        heightPitch: 1.5,
-        target: Object.freeze({ x: -0.4, y: 1.3, z: 3.4 }),
-        fov: 50,
+        // Elevated city-read camera: centred, well back and aimed down the
+        // street so traffic, junctions and upcoming landmarks stay visible.
+        position: Object.freeze({ x: 0, y: 6.1, z: -11.5 }),
+        heightPitch: 0.55,
+        target: Object.freeze({ x: 0, y: 1.25, z: 7 }),
+        fov: 68,
       }),
       driver: Object.freeze({
         position: Object.freeze({ x: -4.4, y: 1.72, z: 1.35 }),
@@ -206,27 +212,28 @@ export const VEHICLE_CONFIGS = Object.freeze({
     camera: Object.freeze({
       minBoom: 1.55,
       chase: Object.freeze({
-        position: Object.freeze({ x: 0, y: 1.78, z: 0 }),
-        zoomZ: -1,
-        zoomClamp: Object.freeze({ min: -8, max: -3.6 }),
-        heightPitch: 0.85,
-        target: Object.freeze({ x: 0, y: 0.82, z: 3.2 }),
+        // The GT uses the same rear-centred composition as the cargo van.
+        position: Object.freeze({ x: 0, y: 2.85, z: -7.2 }),
+        zoomZ: -0.25,
+        zoomClamp: Object.freeze({ min: -10, max: -7.2 }),
+        heightPitch: 0.7,
+        target: Object.freeze({ x: 0, y: 0.88, z: 5.2 }),
         targetLift: 0.9,
-        fov: 55,
+        fov: 72,
       }),
       // Same close/far framing as the van, authored against the GT's lower roof
       // and shorter nose.
       chaseClose: Object.freeze({
-        position: Object.freeze({ x: -2.55, y: 1.36, z: 1.05 }),
-        heightPitch: 0.7,
-        target: Object.freeze({ x: -0.38, y: 0.86, z: 1.8 }),
-        fov: 58,
+        position: Object.freeze({ x: 0, y: 2.05, z: -4.6 }),
+        heightPitch: 0.6,
+        target: Object.freeze({ x: 0, y: 0.82, z: 3.8 }),
+        fov: 76,
       }),
       chaseFar: Object.freeze({
-        position: Object.freeze({ x: -4.6, y: 2.45, z: -1.6 }),
-        heightPitch: 1.3,
-        target: Object.freeze({ x: -0.15, y: 0.8, z: 2.9 }),
-        fov: 48,
+        position: Object.freeze({ x: 0, y: 4.55, z: -11 }),
+        heightPitch: 0.55,
+        target: Object.freeze({ x: 0, y: 0.86, z: 6.7 }),
+        fov: 68,
       }),
       driver: Object.freeze({
         position: Object.freeze({ x: -3.2, y: 1.28, z: 0.55 }),

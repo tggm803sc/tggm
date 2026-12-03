@@ -25,10 +25,11 @@ test('every vehicle camera mode has an honest distinct pose', () => {
   assert.equal(vehicleCameraMode('nope').id, 'chase');
 
   const chase = vehicleCameraPose({ mode: 'chase', van });
-  assert.ok(chase.position.x < van.x - 3, 'chase sits on the driver side of the van');
-  assert.ok(chase.position.z < van.z + 1.5, 'chase sits beside the cab rather than in front of it');
-  assert.ok(chase.position.y > 2.7, 'chase is raised above the driver');
-  assert.ok(chase.target.z > van.z + 1, 'chase looks at the cab, not the rear doors');
+  assert.ok(Math.abs(chase.position.x - van.x) < 0.01, 'chase is centred behind the vehicle');
+  assert.ok(chase.position.z < van.z - 7, 'chase sits behind the rear bumper, not beside the cab');
+  assert.ok(chase.position.y > 4, 'chase is raised enough to read the road and intersections');
+  assert.ok(chase.target.z > van.z + 4, 'chase aims down the road ahead of the cab');
+  assert.ok(chase.fov >= 70, 'the default driving view uses a wide road-reading lens');
   assert.equal(chase.hideBody, false);
 
   const driver = vehicleCameraPose({ mode: 'driver', van });
@@ -53,15 +54,17 @@ test('close, far, hood and rear read as four different frames', () => {
   const far = vehicleCameraPose({ mode: 'chase-far', van });
   // The close chase sits nearer the body and lower than the far chase; both
   // still frame the cab rather than the rear doors.
-  assert.ok(close.position.x > far.position.x + 1, 'close chase is closer in than the far chase');
+  assert.ok(Math.abs(close.position.x - van.x) < 0.01, 'close chase stays centred behind the van');
+  assert.ok(Math.abs(far.position.x - van.x) < 0.01, 'far chase stays centred behind the van');
+  assert.ok(close.position.z > far.position.z + 5, 'close chase is nearer than the far chase');
   assert.ok(close.position.y < far.position.y, 'close chase sits lower than the far chase');
-  assert.ok(far.position.z < van.z, 'far chase sits behind the cab, not beside it');
+  assert.ok(far.position.z < van.z - 10, 'far chase gives a broad view from well behind the vehicle');
   for (const pose of [close, far]) {
-    assert.ok(pose.target.x < van.x, 'both chases frame the driver side of the cab');
-    assert.ok(pose.target.z > van.z + 1, 'both chases look at the cab, not the rear doors');
+    assert.ok(Math.abs(pose.target.x - van.x) < 0.01, 'both chases aim along the road centreline');
+    assert.ok(pose.target.z > van.z + 3, 'both chases aim ahead of the cab');
     assert.equal(pose.hideBody, false);
   }
-  assert.ok(far.fov < close.fov, 'the far chase uses a tighter lens than the close chase');
+  assert.ok(close.fov > 70 && far.fov > 60, 'both follow views retain a wide road-reading lens');
 
   const hood = vehicleCameraPose({ mode: 'hood', van });
   assert.ok(Math.abs(hood.position.z - (van.z + 2.32)) < 0.01, 'hood camera is over the nose');
