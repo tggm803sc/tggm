@@ -8,7 +8,7 @@ import {
   readStoredCareer,
   writeStoredCareer,
 } from '../src/career-transfer.js';
-import { BACKUP_KEY, SAVE_KEY, exportCareer } from '../src/progress.js';
+import { BACKUP_KEY, SAVE_KEY, SAVE_VERSION, exportCareer } from '../src/progress.js';
 import { PENDING_KEY } from '../src/save-status.js';
 
 function memoryStore(initial = {}) {
