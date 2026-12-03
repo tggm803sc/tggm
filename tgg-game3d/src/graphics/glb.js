@@ -317,6 +317,14 @@ export async function loadGLB(url, { THREE, GLTFLoader } = {}) {
   const buffer = await response.arrayBuffer();
   const check = validateGLB(buffer);
   if (!check.ok) throw new GLBError(`${url} failed validation: ${check.errors.join('; ')}`);
+  const { json } = parseGLB(buffer);
+  const externalUris = [
+    ...(json.buffers ?? []).map((entry) => entry.uri),
+    ...(json.images ?? []).map((entry) => entry.uri),
+  ].filter((uri) => uri && !/^data:/i.test(uri));
+  if (externalUris.length) {
+    throw new GLBError('runtime GLB assets must embed buffers and images; external resource URIs are not allowed');
+  }
   const loader = new loaderModule();
   const gltf = await loader.parseAsync(buffer, url.slice(0, url.lastIndexOf('/') + 1));
   return { scene: gltf.scene, animations: gltf.animations ?? [], report: check, three };
