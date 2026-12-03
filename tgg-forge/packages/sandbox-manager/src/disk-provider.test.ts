@@ -163,7 +163,7 @@ describe('DiskProvider', () => {
       await provider.createEnvironment(env('env-atomic'));
       await provider.writeState(state('env-atomic', { value: 'partial' }));
       throw new Error('simulated process failure');
-    })).rejects.toThrow('simulated process failure');
+    })).rejects.toMatchObject({ code: 'PROVIDER_ERROR' });
     expect(await provider.getEnvironment('env-atomic')).toBeUndefined();
     expect(await provider.readState('env-atomic')).toBeUndefined();
     expect(await readFile(path.join(root, '.tgg-forge.transaction.json')).catch(() => '')).toBe('');
