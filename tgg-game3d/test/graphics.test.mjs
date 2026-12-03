@@ -18,7 +18,7 @@ import {
   qualityNames,
   resolveProfile,
 } from '../src/graphics/quality.js';
-import { GLB_LIMITS, loadGLBBuffer, measureGLB, parseGLB, validateGLB } from '../src/graphics/glb.js';
+import { GLB_LIMITS, loadGLB, loadGLBBuffer, measureGLB, parseGLB, validateGLB } from '../src/graphics/glb.js';
 import { AssetLibrary, DEFAULT_MANIFEST } from '../src/graphics/assets.js';
 import { percentile, summariseFrames } from '../src/graphics/perf.js';
 import { diffPixels } from '../src/graphics/compare.js';
@@ -189,6 +189,25 @@ test('local GLB buffer loading parses embedded assets without external fetches',
     /external resource URIs are not allowed/,
   );
   assert.equal(loaderCalls, 0);
+});
+
+test('runtime GLB loading rejects external resource URIs before invoking the loader', async () => {
+  const originalFetch = globalThis.fetch;
+  let loaderCalls = 0;
+  class MustNotLoad {
+    async parseAsync() { loaderCalls += 1; return { scene: {} }; }
+  }
+  const external = { ...minimalJson, images: [{ uri: 'https://example.invalid/texture.png' }] };
+  globalThis.fetch = async () => new Response(makeGLB(external, { bin: 16 }));
+  try {
+    await assert.rejects(
+      loadGLB('assets/untrusted.glb', { THREE: {}, GLTFLoader: MustNotLoad }),
+      /external resource URIs are not allowed/,
+    );
+    assert.equal(loaderCalls, 0);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
 });
 
 test('a GLB with no JSON chunk is refused', () => {
