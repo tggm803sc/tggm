@@ -586,11 +586,14 @@ body {
 }
 
 /* Short phones. iPhone 12 Safari gives 664px of visible height, and the profile
-   block that profile-panel.js injects above the CTA is 325px on its own, which
-   put START THE ENGINE 31px below the card's scroll edge. Give the card the
-   whole screen and pull the stack above the button in by ~20px, so the button
-   lands inside the card with room to spare. Nothing changes size: every control
-   keeps its 44px floor, and taller phones keep the 92vh card untouched. */
+   block profile-panel.js injects above the CTA is 325px on its own, which put
+   START THE ENGINE 31px below the card's scroll edge. The card takes the whole
+   overlay instead of 92vh of it, which alone puts the button 6px inside the card
+   at 664px; the tighter padding widens that to 10px. Nothing changes size: every
+   control keeps its 44px floor and taller phones keep the 92vh card.
+   A 320x568 phone is not fixed by this and still needs the card scrolled: its
+   narrower column wraps the copy far enough that the button sits ~160px under
+   the edge, which spacing cannot recover. */
 @media (max-height: 720px) {
   .overlay {
     padding: 8px;
@@ -599,13 +602,5 @@ body {
   .card {
     max-height: 100%;
     padding: 16px;
-  }
-
-  .lede {
-    margin-bottom: 12px;
-  }
-
-  .split {
-    margin-bottom: 12px;
   }
 }
