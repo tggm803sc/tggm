@@ -17,13 +17,22 @@ function run(bin,args,{timeoutMs=120000}={}){
     });
   });
 }
-function assetUri(asset){
+export async function resolveUploadedAssetUri(asset){
   const raw=String(asset?.uri||'').trim();
   if(!raw)throw new Error('render_asset_uri_missing:'+(asset?.id||'unknown'));
-  if(path.isAbsolute(raw))return raw;
-  if(raw.startsWith('file://'))return fileURLToPath(raw);
-  if(raw.startsWith('https://'))return raw;
-  throw new Error('render_asset_uri_unsupported:'+asset.id);
+  let candidate;
+  if(raw.startsWith('file://'))candidate=fileURLToPath(raw);
+  else if(path.isAbsolute(raw))candidate=raw;
+  else throw new Error('render_asset_uri_unsupported:'+(asset?.id||'unknown'));
+
+  const uploadRoot=path.resolve(process.env.TGG_VIDEO_AI_ROOT||'/data/tgg-video-ai','uploads');
+  const realRoot=await fs.realpath(uploadRoot);
+  const realCandidate=await fs.realpath(candidate);
+  const prefix=realRoot.endsWith(path.sep)?realRoot:realRoot+path.sep;
+  if(!realCandidate.startsWith(prefix))throw new Error('render_asset_path_outside_upload_root');
+  const info=await fs.stat(realCandidate);
+  if(!info.isFile())throw new Error('render_asset_not_a_file');
+  return realCandidate;
 }
 function seconds(ms){return (Math.max(0,Number(ms)||0)/1000).toFixed(3);}
 function videoCodec(codec){return codec==='h265'?'libx265':'libx264';}
@@ -62,7 +71,7 @@ export async function executeFfmpegRender({manifest,outputDir,ffmpeg='ffmpeg',ff
     const asset=assetMap.get(clip.sourceAssetId);
     if(!asset)throw new Error('render_asset_missing:'+clip.sourceAssetId);
     const durationMs=Number(clip.durationMs)||Math.max(0,(Number(clip.endMs)||0)-(Number(clip.startMs)||0));
-    args.push('-ss',seconds(clip.startMs),'-t',seconds(durationMs),'-i',assetUri(asset));
+    args.push('-ss',seconds(clip.startMs),'-t',seconds(durationMs),'-i',await resolveUploadedAssetUri(asset));
     filters.push('['+i+':v:0]scale='+width+':'+height+':force_original_aspect_ratio=decrease,pad='+width+':'+height+':(ow-iw)/2:(oh-ih)/2,setsar=1,fps='+fps+',setpts=PTS-STARTPTS[v'+i+']');
   }
 
