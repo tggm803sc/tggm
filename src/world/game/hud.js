@@ -229,6 +229,7 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
     if (next === drivingView) return drivingView;
     drivingView = next;
     root.classList.toggle('w-driving-view', drivingView);
+    state.handlers.drivingView?.(drivingView);
     drivingViewBtn.textContent = drivingView ? 'EXIT VIEW' : 'FULL VIEW';
     drivingViewBtn.setAttribute('aria-pressed', drivingView ? 'true' : 'false');
     drivingViewBtn.setAttribute('aria-label', drivingView ? 'Exit full-screen driving camera view' : 'Enter full-screen driving camera view');
