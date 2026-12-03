@@ -101,7 +101,7 @@ export class DiskProvider implements SandboxProvider {
       // the atomic rename. Never silently ignore those leftovers: they are not
       // committed records, but they signal an interrupted write requiring
       // operator inspection before normal use resumes.
-      const abandonedTemps = (await readdir(dir)).filter((entry) => /^\\..+\\.[0-9a-f-]{36}\\.tmp$/i.test(entry));
+      const abandonedTemps = (await readdir(dir)).filter((entry) => /^\..+\.[0-9a-f-]{36}\.tmp$/i.test(entry));
       if (abandonedTemps.length > 0) {
         throw new SandboxError(
           'PROVIDER_ERROR',
