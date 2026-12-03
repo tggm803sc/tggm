@@ -4,6 +4,7 @@
 // create a parallel save key or reinterpret the existing Act I records.
 
 import {
+  careerProgressionSnapshot,
   hasCareerProgress,
   mergeCareerProgression,
   normalizeCareerProgression,
@@ -134,6 +135,15 @@ function withCareer(progress, value) {
   return { ...progress, career: normalizeCareerProgression(value) };
 }
 
+/**
+ * The same field for a document that is about to be written. Level is derived
+ * from XP and deliberately left out, so only XP is ever authoritative on disk.
+ */
+function withSavedCareer(progress, value) {
+  if (!hasCareerProgress(value)) return progress;
+  return { ...progress, career: careerProgressionSnapshot(value) };
+}
+
 export function parseProgress(raw) {
   if (typeof raw !== 'string' || raw.trim() === '') {
     return { progress: defaultProgress(), status: 'empty' };
@@ -179,7 +189,7 @@ export function serializeProgress(progress) {
   }, normalizeRelease(progress?.studio));
   const session = normalizeStudioSession(progress?.studioSession);
   if (session) payload.studioSession = session;
-  return JSON.stringify(withCareer(payload, progress?.career));
+  return JSON.stringify(withSavedCareer(payload, progress?.career));
 }
 
 /** Record the released take. Studio 808 releases one record, so this replaces it. */
@@ -264,7 +274,7 @@ export function exportCareer(progress, exportedAt = new Date().toISOString()) {
         journal: normalizeJournal(progress?.journal),
         ...(studioRelease(progress) ? { studio: studioRelease(progress) } : {}),
         ...(studioSession(progress) ? { studioSession: studioSession(progress) } : {}),
-        ...(hasCareerProgress(progress?.career) ? { career: normalizeCareerProgression(progress.career) } : {}),
+        ...(hasCareerProgress(progress?.career) ? { career: careerProgressionSnapshot(progress.career) } : {}),
       },
     },
     null,

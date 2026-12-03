@@ -215,6 +215,24 @@ export function awardCareerEvent(value, careerId, eventId) {
   return result.changed ? { ...result, milestone } : result;
 }
 
+/**
+ * The persisted shape: earned XP, reputation and milestone IDs only. Level is
+ * derived from XP on read, so it is never written to a save — a stale or
+ * hand-edited level can then never disagree with the XP it belongs to.
+ */
+export function careerProgressionSnapshot(value) {
+  const normalized = normalizeCareerProgression(value);
+  const snapshot = {};
+  for (const [id, entry] of Object.entries(normalized)) {
+    snapshot[id] = {
+      xp: entry.xp,
+      reputation: entry.reputation,
+      completedMilestones: [...entry.completedMilestones],
+    };
+  }
+  return snapshot;
+}
+
 /** Every career's own milestones, in the order they can be earned. */
 export function careerMilestones(careerId) {
   return Object.freeze(

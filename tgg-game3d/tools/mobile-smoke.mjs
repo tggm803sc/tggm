@@ -835,7 +835,10 @@ async function main() {
     const { context, page } = await openPage(null, worldErrors, { width: 1280, height: 900 }, profileSeed('artist'));
     await page.goto(`${origin}/index.html`);
     await page.waitForSelector('#start');
-    await page.click('#btnStart');
+    // The start button does not navigate; the phone passes already prove the
+    // real tap, so the desktop layout check is not held up by Playwright's
+    // post-click navigation wait.
+    await page.click('#btnStart', { noWaitAfter: true });
     await page.waitForSelector('#start.hidden', { state: 'attached' });
     const desktopCareer = await readCareerHud(page);
     record(

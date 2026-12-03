@@ -33,6 +33,7 @@ import { saveMayaStoryEvent } from '../src/maya-story-progress.js';
 import { saveCargoMissionProgress } from '../src/cargo-mission-progress.js';
 import { advanceCargoMission, createCargoMissionState } from '../src/cargo-mission.js';
 import { importStoredCareer, exportStoredCareer } from '../src/career-transfer.js';
+import { mergeProgress } from '../src/cloud.js';
 
 const CAREER_IDS = CAREER_OPTIONS.map(({ id }) => id);
 
@@ -235,7 +236,8 @@ test('the released take and its career reward land in one verified document', ()
   assert.equal(document.studio.title, release.title);
   assert.equal(document.career.producer.xp, 300);
   assert.equal(document.career.producer.reputation, 24);
-  assert.equal(document.career.producer.level, 3);
+  assert.equal(Object.hasOwn(document.career.producer, 'level'), false, 'level is derived, never stored');
+  assert.equal(parseProgress(disk.getItem(SAVE_KEY)).progress.career.producer.level, 3);
 });
 
 test('career export, import and merge never lower a record', () => {
@@ -253,7 +255,7 @@ test('career export, import and merge never lower a record', () => {
   const file = exportCareer(theirs, '2026-12-03T10:00:00.000Z');
   const payload = JSON.parse(file);
   assert.equal(payload.save.career.artist.xp, 90);
-  assert.equal(payload.save.career.artist.level, 1);
+  assert.equal(Object.hasOwn(payload.save.career.artist, 'level'), false, 'the export stores XP, not the derived level');
 
   const merged = importCareer(file, { current: mine });
   assert.equal(merged.status, 'ok');
@@ -302,6 +304,83 @@ test('a career-only import file is written to the device, not reported as unchan
   const exported = exportStoredCareer(careerDisk, new Date('2026-12-03T00:00:00.000Z'));
   assert.equal(exported.status, 'ok');
   assert.equal(exported.empty, false, 'a career with earned XP is not an empty export');
+});
+
+test('a cargo save after a release keeps the Studio 808 record', () => {
+  const disk = store();
+  const release = {
+    title: 'The Room — Take 1',
+    tempo: 98,
+    leadTrack: 'keys',
+    score: 75,
+    tracksUsed: 3,
+    totalSteps: 11,
+    releasedAt: '2026-12-03T09:00:00.000Z',
+  };
+  const session = {
+    tempo: 98,
+    leadTrack: 'keys',
+    steps: Object.fromEntries(['drums', 'bass', 'keys', 'vocal'].map((id) => [
+      id,
+      Array.from({ length: 16 }, (_, index) => index % 4 === 0),
+    ])),
+    updatedAt: '2026-12-03T09:01:00.000Z',
+  };
+  // Ordering that matters: The Room released a take first, so the record is on
+  // the device before the cargo route settles anything.
+  const released = parseProgress(serializeProgress(setCareerProgression({
+    ...defaultProgress(),
+    best: 61.2,
+    runs: 1,
+    studio: release,
+    studioSession: session,
+  }, {
+    ...emptyCareerProgression(),
+    artist: { xp: 260, reputation: 30, level: 1, completedMilestones: ['artist:maya:release-complete'] },
+  }))).progress;
+  writeProgressVerified(disk, released);
+
+  const saved = saveCargoMissionProgress(disk, released, cargoStateThrough(), { careerId: 'event-promoter' });
+  assert.equal(saved.status, 'saved');
+  const document = JSON.parse(disk.getItem(SAVE_KEY));
+  assert.equal(document.studio?.title, release.title, 'the released record survives the cargo save');
+  assert.equal(document.studio?.score, 75);
+  assert.equal(document.studioSession?.tempo, 98);
+  assert.ok(document.journal.completed.includes('airport-cargo:van-returned'));
+  assert.equal(document.career.artist.xp, 260, 'the Room career lane survives too');
+  assert.equal(document.career['event-promoter'].xp, 290, 'the cargo lane still earns');
+
+  // The generic merge that run records and cloud saves use has the same duty.
+  const merged = mergeProgress(released, { ...defaultProgress(), best: 62, runs: 2 });
+  assert.equal(merged.studio?.title, release.title);
+  assert.equal(merged.studioSession?.tempo, 98);
+  assert.equal(merged.best, 61.2, 'the better run time still wins');
+});
+
+test('the derived career level is never written to a save or an export', () => {
+  const withCareer = setCareerProgression(defaultProgress(), {
+    ...emptyCareerProgression(),
+    dj: { xp: 290, reputation: 26, level: 1, completedMilestones: ['dj:maya:release-complete'] },
+  });
+  const document = JSON.parse(serializeProgress(withCareer));
+  assert.deepEqual(document.career.dj, {
+    xp: 290,
+    reputation: 26,
+    completedMilestones: ['dj:maya:release-complete'],
+  });
+  assert.equal(Object.hasOwn(document.career.dj, 'level'), false);
+  assert.equal(parseProgress(JSON.stringify(document)).progress.career.dj.level, 3, 'level is derived on read');
+
+  const exported = JSON.parse(exportCareer(withCareer));
+  assert.equal(Object.hasOwn(exported.save.career.dj, 'level'), false);
+  assert.equal(importCareer(JSON.stringify(exported)).progress.career.dj.level, 3);
+
+  // A hand-edited level cannot contradict the XP it belongs to.
+  const edited = parseProgress(JSON.stringify({
+    version: SAVE_VERSION,
+    career: { dj: { xp: 900, reputation: 0, level: 1 } },
+  })).progress;
+  assert.equal(edited.career.dj.level, 5);
 });
 
 test('run merges and cloud-style merges keep earned progression', () => {
