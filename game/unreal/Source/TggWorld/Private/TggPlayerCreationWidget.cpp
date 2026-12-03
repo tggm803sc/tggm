@@ -114,7 +114,7 @@ void UTggPlayerCreationWidget::BuildInterface()
     AddLabel(TEXT("PlayerNameLabel"), TEXT("PLAYER NAME"), FLinearColor(0.65f, 0.72f, 0.8f));
     PlayerNameInput = WidgetTree->ConstructWidget<UEditableTextBox>(UEditableTextBox::StaticClass(), TEXT("PlayerName"));
     PlayerNameInput->SetHintText(FText::FromString(TEXT("Player name")));
-    PlayerNameInput->SetText(FText::FromString(TEXT("The Getta")));
+    PlayerNameInput->SetText(FText::FromString(TEXT("Local")));
     Stack->AddChildToVerticalBox(PlayerNameInput)->SetPadding(FMargin(0.0f, 4.0f, 0.0f, 8.0f));
 
     AddLabel(TEXT("CareerLabel"), TEXT("CAREER PATH"), FLinearColor(0.65f, 0.72f, 0.8f));
