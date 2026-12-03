@@ -27,6 +27,14 @@ function missing(error: unknown): boolean {
   return !!error && typeof error === 'object' && 'code' in error && error.code === 'ENOENT';
 }
 
+async function syncDirectory(directory: string): Promise<void> {
+  // Windows does not expose directory fsync through Node; file data is still
+  // fsynced before atomic rename, while POSIX also flushes directory metadata.
+  if (process.platform === 'win32') return;
+  const handle = await open(directory, 'r');
+  try { await handle.sync(); } finally { await handle.close(); }
+}
+
 function safeId(id: string): string {
   if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/.test(id) || id === '.' || id === '..') {
     throw new Error('unsafe release identifier');
@@ -155,8 +163,7 @@ export class FileReleaseStore implements ReleaseStore {
         await handle.close();
       }
       await rename(temp, file);
-      const dir = await open(this.root, 'r');
-      try { await dir.sync(); } finally { await dir.close(); }
+      await syncDirectory(this.root);
     } catch (error) {
       await rm(temp, { force: true }).catch(() => undefined);
       throw error;
