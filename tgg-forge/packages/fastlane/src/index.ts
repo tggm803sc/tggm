@@ -12,7 +12,10 @@ export interface Job {
   startedAt?: Date;
   completedAt?: Date;
   duration?: number;
+  error?: string;
 }
+
+export type JobRunner = (job: Readonly<Job>) => Promise<void>;
 
 export interface TestReport {
   jobId: string;
@@ -45,26 +48,38 @@ export async function submitJob(name: string, priority = 0): Promise<Job> {
   return job;
 }
 
-async function executeJob(job: Job): Promise<Job> {
+async function executeJob(job: Job, runner: JobRunner): Promise<Job> {
   job.status = 'running';
   job.startedAt = new Date();
-  console.log(`[fastlane] Running job: ${job.id}`);
-  await new Promise((r) => setTimeout(r, 50));
-  job.status = 'completed';
-  job.completedAt = new Date();
-  job.duration = job.completedAt.getTime() - job.startedAt.getTime();
+  try {
+    await runner(job);
+    job.status = 'completed';
+  } catch (error) {
+    job.status = 'failed';
+    job.error = error instanceof Error ? error.message : String(error);
+  } finally {
+    job.completedAt = new Date();
+    job.duration = job.completedAt.getTime() - job.startedAt.getTime();
+  }
   return job;
 }
 
 export async function executeJobs(
   jobs: Job[],
-  maxConcurrency = 4
+  maxConcurrency = 4,
+  runner?: JobRunner
 ): Promise<Job[]> {
+  if (!Number.isInteger(maxConcurrency) || maxConcurrency < 1) {
+    throw new RangeError('maxConcurrency must be a positive integer');
+  }
+  if (!runner) {
+    throw new Error('Fastlane runner is not configured; refusing to report simulated job success');
+  }
   console.log(`[fastlane] Executing ${jobs.length} jobs (concurrency ${maxConcurrency})`);
   const results: Job[] = [];
   for (let i = 0; i < jobs.length; i += maxConcurrency) {
     const batch = jobs.slice(i, i + maxConcurrency);
-    results.push(...(await Promise.all(batch.map(executeJob))));
+    results.push(...(await Promise.all(batch.map((job) => executeJob(job, runner))));
   }
   return results;
 }
