@@ -321,6 +321,51 @@ async function beatStage(page, expected) {
   );
 }
 
+/**
+ * Start an Act I courier run on a page already sitting on the start card.
+ *
+ * The page is not navigated: the caller has booted it on purpose, so its own
+ * in-memory save is whatever it read at that moment.
+ */
+async function startAct1Run(page) {
+  await page.waitForFunction(() => Boolean(window.__tgg?.stops?.length), null, { timeout: 15000 });
+  const stops = await page.evaluate(() => window.__tgg.stops.length);
+  await page.bringToFront();
+  await page.click('#btnStart', { noWaitAfter: true });
+  await page.waitForSelector('#start.hidden', { state: 'attached' });
+  return stops;
+}
+
+/**
+ * Drive both legs and land on the completion card.
+ *
+ * The arrivals, the leg splits, the completion card and the verified save write
+ * all run in the page. Only the placement between stops goes through the route's
+ * own `#debug` hook: steering a physics car across a living city is not
+ * deterministic headless, and this check is about the run record and its write,
+ * not about driving feel.
+ */
+async function finishAct1Run(page, stops) {
+  for (let index = 0; index < stops; index += 1) {
+    await page.waitForFunction(
+      (want) => window.__tgg.state.stage === want && !window.__tgg.state.complete,
+      index,
+    );
+    await page.evaluate((want) => {
+      const tgg = window.__tgg;
+      const stop = tgg.stops[want].pos;
+      tgg.car.pos.set(stop.x, 0, stop.z);
+      tgg.car.speed = 0;
+    }, index);
+    await page.waitForFunction(
+      (want) => window.__tgg.state.complete || window.__tgg.state.stage > want,
+      index,
+      { timeout: 10000 },
+    );
+  }
+  await page.waitForSelector('#complete:not(.hidden)');
+}
+
 async function main() {
   const { server, origin } = await serveDist();
   const browser = await chromium.launch({ args: ['--no-sandbox'] });
@@ -402,6 +447,20 @@ async function main() {
     await page.goto(`${origin}/the-room.html`);
     await page.waitForSelector('#gate.hidden', { state: 'attached' });
     await beatStage(page, '0 / 6');
+    // A second tab on the same phone, opened *before* the release. Its in-memory
+    // save therefore predates the record — the state a player really holds when
+    // the game sat in another tab while the take was released. This tab finishes
+    // the Act I run later, and its write merges the save it read at boot.
+    const runTab = await context.newPage();
+    runTab.setDefaultTimeout(15000);
+    runTab.on('console', (message) => {
+      if (message.type() !== 'error') return;
+      if (OPTIONAL_SERVER.test(message.location?.()?.url ?? '')) return;
+      worldErrors.push(message.text());
+    });
+    runTab.on('pageerror', (error) => worldErrors.push(String(error)));
+    await runTab.goto(`${origin}/index.html#debug`);
+    await runTab.waitForSelector('#start');
     const unlockedLayout = await assertPhoneLayout(page, 'unlocked');
     assertSequencer(unlockedLayout, 'unlocked');
     record(
@@ -569,6 +628,68 @@ async function main() {
         && cargoReloadCareer.text === 'MUSIC PRODUCER · LVL 4 · 700 XP · 52 REP',
       'cargo on the released save: a reload still shows the career lane',
       cargoReloadCareer ? cargoReloadCareer.text : 'no career line',
+    );
+
+    // The literal ordering — release a take and then let the cargo route write —
+    // cannot be produced from this UI. The Room's gate opens only on a finished
+    // cargo chain, and `begin()` on the cargo route returns immediately once that
+    // shift is complete, so no cargo write can ever follow a release. What a
+    // player can do after a release is drive Act I, and that route settles through
+    // the same `mergeProgress` path the cargo save uses. So this is the reachable
+    // post-release write: finish a full run on the released save, then reload both
+    // routes and require the take and the career lane to still be there.
+    heading('a save written from a tab that opened before the release (390px)');
+    const runStops = await startAct1Run(runTab);
+    await finishAct1Run(runTab, runStops);
+    const runHud = await readHud(runTab);
+    const runStage = (await runTab.textContent('#stageProgress')).trim();
+    const runSummary = (await runTab.textContent('#runSummary')).trim();
+    record(
+      runStops === 2 && /^Act I complete · 2 stops · 2 checkpoints$/.test(runStage)
+        && /^Run \d+:\d{2}\.\d \(1: /.test(runSummary),
+      'act 1: both arrivals reach the completion card',
+      `${runStage} · ${runSummary.slice(0, 72)}`,
+    );
+    const afterRun = await runTab.evaluate((key) => {
+      try { return JSON.parse(window.localStorage.getItem(key) ?? 'null'); } catch { return null; }
+    }, SAVE_KEY);
+    record(
+      afterRun?.runs === 2
+        && Number.isFinite(afterRun?.best) && afterRun.best > 0
+        && afterRun?.lastRun === afterRun.best,
+      'act 1: the finished run is one save write with the run record',
+      `runs ${afterRun?.runs} · best ${afterRun?.best} · last ${afterRun?.lastRun} · ${runHud.status}`,
+    );
+    record(
+      Boolean(savedBeforeReload)
+        && afterRun?.studio?.title === savedBeforeReload.title
+        && afterRun?.studio?.releasedAt === savedBeforeReload.releasedAt
+        && afterRun?.career?.producer?.xp === 700
+        && afterRun?.career?.producer?.reputation === 52,
+      'act 1 write on the released save: the take and the career lane survive',
+      `${afterRun?.studio?.title ?? 'release gone'} · ${afterRun?.career?.producer?.xp ?? 'career gone'} XP`,
+    );
+
+    // A fresh document can only restore the run from the save this write left.
+    await runTab.goto(`${origin}/index.html`);
+    await runTab.waitForSelector('#start');
+    const bestLine = (await runTab.textContent('#startBest')).trim();
+    record(
+      /Best run /.test(bestLine) && /2 completed/.test(bestLine),
+      'act 1: a reload restores the completed run from the save',
+      bestLine,
+    );
+    await page.goto(`${origin}/the-room.html`);
+    await page.waitForSelector('#completePanel:not(.hidden)');
+    const runReloadSummary = (await page.textContent('#releaseSummary')).trim();
+    const runReloadCareer = await readCareerHud(page);
+    record(
+      Boolean(savedBeforeReload)
+        && runReloadSummary.includes(savedBeforeReload.title)
+        && runReloadSummary.includes(`score ${savedBeforeReload.score}/100`)
+        && runReloadCareer?.text === 'MUSIC PRODUCER · LVL 4 · 700 XP · 52 REP',
+      'act 1 write on the released save: a reload still shows the take and the career',
+      `${runReloadSummary.slice(0, 64)} · ${runReloadCareer?.text ?? 'no career line'}`,
     );
     await context.close();
   }
