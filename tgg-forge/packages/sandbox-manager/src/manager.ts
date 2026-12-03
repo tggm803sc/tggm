@@ -55,6 +55,10 @@ export interface CreateEnvironmentInput {
 export class SandboxManager {
   constructor(private readonly provider: SandboxProvider) {}
 
+  private inTransaction<T>(operation: () => Promise<T>): Promise<T> {
+    return this.provider.transaction ? this.provider.transaction(operation) : operation();
+  }
+
   /**
    * Create a new environment with an initial (non-secret) state.
    * If state write fails after environment creation, the environment is
@@ -89,7 +93,7 @@ export class SandboxManager {
     // Checksum covers the non-secret, snapshot-able content only.
     env.checksum = checksumFiles(included);
 
-    await this.provider.createEnvironment(env);
+await this.inTransaction(async () => {\n    await this.provider.createEnvironment(env);
     try {
       await this.provider.writeState(state);
     } catch (writeErr) {
@@ -109,7 +113,7 @@ export class SandboxManager {
         { writeError: writeErr }
       );
     }
-    return env;
+\n});\n    return env;
   }
 
   /**
@@ -165,7 +169,7 @@ export class SandboxManager {
       metadata: { ...state.metadata },
     };
 
-    await this.provider.saveSnapshot(snapshot, snapshotState);
+await this.inTransaction(async () => {\n    await this.provider.saveSnapshot(snapshot, snapshotState);
 
     env.snapshotId = snapshot.id;
     env.checksum = checksumFiles(included);
@@ -190,7 +194,7 @@ export class SandboxManager {
       );
     }
 
-    return snapshot;
+\n});\n    return snapshot;
   }
 
   /**
@@ -284,7 +288,7 @@ export class SandboxManager {
       files: restoredFiles,
       metadata: { ...snapshotState.metadata },
     };
-    await this.provider.writeState(restoredState);
+await this.inTransaction(async () => {\n    await this.provider.writeState(restoredState);
 
     env.snapshotId = snapshot.id;
     env.checksum = checksumFiles(snapshotState.files);
@@ -313,7 +317,7 @@ export class SandboxManager {
       );
     }
 
-    return env;
+\n});\n    return env;
   }
 
   /**
@@ -355,7 +359,7 @@ export class SandboxManager {
       metadata: { ...sourceState.metadata },
     };
 
-    await this.provider.createEnvironment(clone);
+await this.inTransaction(async () => {\n    await this.provider.createEnvironment(clone);
     try {
       await this.provider.writeState(clonedState);
     } catch (writeErr) {
@@ -374,7 +378,7 @@ export class SandboxManager {
         { writeError: writeErr }
       );
     }
-    return clone;
+\n});\n    return clone;
   }
 
   /**
