@@ -7,13 +7,14 @@ on:
       - 'tgg-forge/**'
       - '.github/workflows/tgg-forge-ci.yml'
   pull_request:
-    branches: [main]
+    branches: [main, 'feat/**']
     paths:
       - 'tgg-forge/**'
       - '.github/workflows/tgg-forge-ci.yml'
 
 jobs:
-  build:
+  verify:
+    name: Consolidated build, test and security gate
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -25,14 +26,6 @@ jobs:
       - name: Install TGG FORGE workspace
         run: npm ci
         working-directory: tgg-forge
-      - name: Report dependency audit (non-blocking triage output)
-        run: |
-          npm audit --json > /tmp/tgg-forge-npm-audit.json || true
-          node -e 'const fs=require("fs"); const report=JSON.parse(fs.readFileSync("/tmp/tgg-forge-npm-audit.json","utf8")); const findings=Object.entries(report.vulnerabilities || {}).map(([name,v]) => ({name,severity:v.severity,range:v.range,via:(v.via || []).map(x => typeof x === "string" ? x : ({title:x.title,url:x.url,range:x.range})),fixAvailable:v.fixAvailable})); console.log(JSON.stringify({summary:report.metadata?.vulnerabilities,findings},null,2));'
-        working-directory: tgg-forge
-      - name: Build all FORGE packages and apps
-        run: npm run build
-        working-directory: tgg-forge
-      - name: Run all FORGE tests
-        run: npm test
+      - name: Verify every package, app and dependency
+        run: npm run verify
         working-directory: tgg-forge
