@@ -13,6 +13,7 @@ const SHELL = [
   './index.html',
   './game.js',
   './career.js',
+  './profile.js',
   './style.css',
   './manifest.webmanifest',
   './icon.svg',
