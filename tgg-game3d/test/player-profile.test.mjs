@@ -82,3 +82,12 @@ test('invalid profiles never reach storage', () => {
   assert.equal(savePlayerProfile(storage, { ...valid, career: 'hacker' }).status, 'invalid');
   assert.equal(writes, 0);
 });
+
+
+test('all seven career options provide a clear non-story gameplay focus', () => {
+  const { CAREER_OPTIONS } = requireCareerOptionsForTest;
+  assert.equal(CAREER_OPTIONS.length, 7);
+  for (const career of CAREER_OPTIONS) {
+    assert.ok(career.focus.length > 20, career.id);
+  }
+});
