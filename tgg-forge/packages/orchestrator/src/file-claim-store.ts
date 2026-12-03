@@ -62,7 +62,7 @@ export class FileTaskClaimStore implements TaskClaimStore {
     // observe a partially written JSON file.
     const handle = await open(temp, 'wx', 0o600);
     try {
-      await handle.writeFile(JSON.stringify(record) + '\\n', 'utf8');
+      await handle.writeFile(JSON.stringify(record) + '\n', 'utf8');
       await handle.sync();
     } finally {
       await handle.close();
@@ -94,4 +94,5 @@ export class FileTaskClaimStore implements TaskClaimStore {
         if (!missing(cleanupError)) throw cleanupError;
       });
     }
-  }}
+  }
+}
