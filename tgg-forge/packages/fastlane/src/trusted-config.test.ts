@@ -34,4 +34,12 @@ describe('trusted process config', () => {
     await chmod(file, 0o644);
     await expect(loadTrustedProcessRunner(file)).rejects.toThrow(/owner-only/);
   });
+
+  it('rejects unknown runner options rather than silently accepting policy drift', async () => {
+    const dir = await root();
+    const file = path.join(dir, 'commands.json');
+    await writeFile(file, JSON.stringify({ version: 1, commands: [], options: { shell: true } }));
+    await chmod(file, 0o600);
+    await expect(loadTrustedProcessRunner(file)).rejects.toThrow(/options contain unknown keys/);
+  });
 });
