@@ -192,6 +192,24 @@ describe('DiskProvider', () => {
     expect((await restarted.readState('env-replay'))?.files.value).toBe('before');
   });
 
+  it('runs manager create, snapshot, restore, and clone flows through journaled transactions', async () => {
+    const root = await tempRoot();
+    const provider = new DiskProvider(root);
+    const manager = new SandboxManager(provider);
+    const created = await manager.createEnvironment({
+      id: 'env-manager-transaction',
+      name: 'manager transaction',
+      files: { 'src/app.ts': 'before' },
+    });
+    const saved = await manager.createSnapshot(created.id, 'baseline');
+    await provider.writeState(state(created.id, { 'src/app.ts': 'after' }));
+    await manager.restoreSnapshot(created.id, saved.id);
+    expect((await provider.readState(created.id))?.files['src/app.ts']).toBe('before');
+    const clone = await manager.cloneEnvironment(created.id, 'transaction clone');
+    expect((await provider.readState(clone.id))?.files['src/app.ts']).toBe('before');
+    expect(await readFile(path.join(root, '.tgg-forge.transaction.json')).catch(() => '')).toBe('');
+  });
+
   it('fails closed when a transaction journal is corrupt', async () => {
     const root = await tempRoot();
     await new DiskProvider(root).listEnvironments();
