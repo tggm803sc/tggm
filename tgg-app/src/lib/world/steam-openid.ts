@@ -19,7 +19,7 @@ export function readVerifiedSteamId(
   }
   if (params.get('openid.op_endpoint') !== STEAM_OPENID_ENDPOINT) return null;
   const nonce = params.get('openid.response_nonce') ?? '';
-  const nonceMatch = nonce.match(/^(\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z).+$/);
+  const nonceMatch = nonce.match(/^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z).+$/);
   if (!nonceMatch) return null;
   const nonceSeconds = Date.parse(nonceMatch[1]) / 1000;
   if (!Number.isFinite(nonceSeconds) || nonceSeconds < nowSeconds - 5 * 60 || nonceSeconds > nowSeconds + 60) return null;
