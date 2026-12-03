@@ -138,7 +138,7 @@ export class DiskProvider implements SandboxProvider {
       }
     }
     const recovered = await this.recoverTransactionJournal();
-    const abandonedJournalTemps = (await readdir(this.root)).filter((entry) => /^\\.tgg-forge\\.transaction\\.[0-9a-f-]{36}\\.tmp$/i.test(entry));
+    const abandonedJournalTemps = (await readdir(this.root)).filter((entry) => /^\.tgg-forge\.transaction\.[0-9a-f-]{36}\.tmp$/i.test(entry));
     await Promise.all(abandonedJournalTemps.map((entry) => rm(path.join(this.root, entry), { force: true })));
     for (const name of MANAGED_DIRS) {
       const dir = path.join(this.root, name);
