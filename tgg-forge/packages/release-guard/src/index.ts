@@ -43,6 +43,14 @@ export interface Release {
   rollbackTo?: string;
 }
 
+export interface RollbackResult {
+  verified: boolean;
+  deploymentId?: string;
+}
+
+/** Adapter must perform the actual deployment rollback and verify its result. */
+export type RollbackAdapter = (targetReleaseId: string) => Promise<RollbackResult>;
+
 function newId(prefix: string): string {
   return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
 }
@@ -104,6 +112,32 @@ export function rollback(r: Release, targetReleaseId: string, actor: string): Re
   r.status = 'rolled-back';
   r.rollbackTo = targetReleaseId;
   record(r, 'rolled-back', actor, { targetReleaseId });
+  return r;
+}
+
+/**
+ * Execute and verify a real rollback before recording the release as rolled
+ * back. A failed/unverified adapter result leaves the release unchanged.
+ */
+export async function rollbackWithVerification(
+  r: Release,
+  targetReleaseId: string,
+  actor: string,
+  adapter: RollbackAdapter,
+): Promise<Release> {
+  if (r.status !== 'deployed' && r.status !== 'failed') {
+    throw new Error('only deployed or failed releases can be rolled back');
+  }
+  if (!targetReleaseId.trim()) throw new Error('rollback target release id is required');
+  const result = await adapter(targetReleaseId);
+  if (!result.verified) throw new Error('rollback adapter did not verify the target deployment');
+  r.status = 'rolled-back';
+  r.rollbackTo = targetReleaseId;
+  record(r, 'rolled-back', actor, {
+    targetReleaseId,
+    verified: true,
+    deploymentId: result.deploymentId,
+  });
   return r;
 }
 
