@@ -49,7 +49,7 @@ function makeGroundTexture(random) {
   }
 
   // Lane dashes, skipped across intersections.
-  ctx.fillStyle = 'rgba(206,216,230,0.78)';
+  ctx.fillStyle = 'rgba(214,224,238,0.92)';
   const dash = units(3.4);
   const gap = units(4.6);
   const width = Math.max(3, units(0.58));
@@ -169,6 +169,10 @@ export function createCity() {
 
   const groundMaterial = new THREE.MeshStandardMaterial({
     map: makeGroundTexture(random),
+    // A small emissive lift keeps the asphalt readable at night without
+    // washing the buildings out; the map still supplies all the surface detail.
+    emissive: 0x111a24,
+    emissiveIntensity: 0.85,
     roughness: 1,
     metalness: 0,
   });
@@ -354,7 +358,7 @@ export function createCity() {
       map: makeGlowTexture(),
       color: 0xff9d5c,
       transparent: true,
-      opacity: 0.16,
+      opacity: 0.26,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
       toneMapped: false,
@@ -370,8 +374,8 @@ export function createCity() {
 
   function setWetness(amount = 0) {
     const level = THREE.MathUtils.clamp(Number(amount) || 0, 0, 1);
-    groundMaterial.roughness = THREE.MathUtils.lerp(1, 0.28, level);
-    groundMaterial.metalness = THREE.MathUtils.lerp(0, 0.16, level);
+    groundMaterial.roughness = THREE.MathUtils.lerp(1, 0.2, level);
+    groundMaterial.metalness = THREE.MathUtils.lerp(0, 0.2, level);
     groundMaterial.needsUpdate = true;
   }
 

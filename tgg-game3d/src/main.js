@@ -5,6 +5,7 @@ import { createSeededRandom } from './random.js';
 import { Rain } from './rain.js';
 import { createCity, HALF } from './city.js';
 import { Car } from './car.js';
+import { addHeadlights } from './headlights.js';
 import { Traffic } from './traffic.js';
 import { Signals } from './signals.js';
 import { setupMinimap, drawMinimap } from './hud.js';
@@ -129,6 +130,8 @@ function canOccupy(x, z) {
 
 const car = new Car(canOccupy);
 scene.add(car.group);
+// Lit road ahead of the coupe: the beams are the only dynamic light in the scene.
+addHeadlights(car.group, { reach: 50 });
 
 const traffic = new Traffic();
 scene.add(traffic.group);
@@ -452,7 +455,11 @@ marker.position.copy(stops[0].pos);
 const camPosition = new THREE.Vector3();
 const camLook = new THREE.Vector3();
 
-const CAM = { distance: 11.6, height: 5.4, ahead: 10, lookY: 1.5 };
+// Higher and further back than the old chase rig: it sees over the coupe's roof
+// and down the road instead of filling the frame with the car's tail.
+const CAM = { distance: 12.8, height: 6.6, ahead: 16, lookY: 2 };
+const FOV_BASE = 62;
+const FOV_SPEED = 8;
 
 function snapCamera() {
   const forward = car.forward;
@@ -483,7 +490,7 @@ function updateCamera(dt) {
   camLook.z += (car.pos.z + forward.z * CAM.ahead - camLook.z) * (1 - Math.exp(-7 * dt));
   camera.position.copy(camPosition);
   camera.lookAt(camLook);
-  camera.fov = 62 + Math.min(9, Math.abs(car.speed) * 0.24);
+  camera.fov = FOV_BASE + Math.min(FOV_SPEED, Math.abs(car.speed) * 0.2);
   camera.updateProjectionMatrix();
 }
 

@@ -217,6 +217,97 @@ async function readCareerHud(page) {
   });
 }
 
+/** Two boxes must not share pixels; a touching edge is not an overlap. */
+async function assertNoOverlap(page, selectorA, selectorB, label) {
+  const result = await page.evaluate(([a, b]) => {
+    const box = (selector) => {
+      const element = document.querySelector(selector);
+      if (!element) return null;
+      const rect = element.getBoundingClientRect();
+      if (rect.width < 1 || rect.height < 1) return null;
+      return { left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom };
+    };
+    const A = box(a);
+    const B = box(b);
+    if (!A || !B) return { present: false, overlaps: false };
+    const overlaps = A.left < B.right - 0.5
+      && A.right > B.left + 0.5
+      && A.top < B.bottom - 0.5
+      && A.bottom > B.top + 0.5;
+    const shape = (r) => `${Math.round(r.left)}..${Math.round(r.right)} x ${Math.round(r.top)}..${Math.round(r.bottom)}`;
+    return { present: true, overlaps, a: shape(A), b: shape(B) };
+  }, [selectorA, selectorB]);
+  record(
+    result.present && !result.overlaps,
+    label,
+    result.present ? `${selectorA} ${result.a} | ${selectorB} ${result.b}` : `missing ${selectorA} or ${selectorB}`,
+  );
+}
+
+/** Force the real toast on screen and check what it lands on. */
+async function assertToastClear(page, blockers, label) {
+  const result = await page.evaluate((selectors) => {
+    const toast = document.getElementById('toast');
+    if (!toast) return { present: false };
+    const previousText = toast.textContent;
+    const wasShown = toast.classList.contains('show');
+    toast.textContent = 'Checkpoint logged · career updated';
+    toast.classList.add('show');
+    const t = toast.getBoundingClientRect();
+    const hits = [];
+    for (const selector of selectors) {
+      const element = document.querySelector(selector);
+      if (!element) continue;
+      const r = element.getBoundingClientRect();
+      if (r.width < 1 || r.height < 1) continue;
+      if (r.left < t.right && r.right > t.left && r.top < t.bottom && r.bottom > t.top) {
+        hits.push(selector);
+      }
+    }
+    toast.classList.toggle('show', wasShown);
+    toast.textContent = previousText;
+    return {
+      present: true,
+      hits,
+      onScreen: t.left >= -1 && t.right <= window.innerWidth + 1 && t.top >= -1 && t.bottom <= window.innerHeight + 1,
+      box: `${Math.round(t.left)}..${Math.round(t.right)} x ${Math.round(t.top)}..${Math.round(t.bottom)}`,
+    };
+  }, blockers);
+  record(
+    result.present && Boolean(result.onScreen) && result.hits.length === 0,
+    label,
+    result.present
+      ? `${result.hits.length > 0 ? result.hits.join(', ') : 'nothing under it'} · toast ${result.box}`
+      : 'no toast element',
+  );
+}
+
+/** A select has to show its whole selected label: measured text vs its content box. */
+async function assertSelectFits(page, ids, scene) {
+  const rows = await page.evaluate((list) => list.map((id) => {
+    const element = document.getElementById(id);
+    if (!element) return { id, missing: true };
+    const style = getComputedStyle(element);
+    const canvas = document.createElement('canvas');
+    const context = canvas.getContext('2d');
+    context.font = `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+    const label = element.options[element.selectedIndex]?.textContent?.trim() ?? '';
+    const arrow = 18; // the native drop-down chevron
+    const room = element.clientWidth
+      - parseFloat(style.paddingLeft)
+      - parseFloat(style.paddingRight)
+      - arrow;
+    return { id, label, text: Math.round(context.measureText(label).width), room: Math.round(room) };
+  }), ids);
+  for (const row of rows) {
+    record(
+      !row.missing && row.text <= row.room + 1,
+      `${scene}: ${row.id} shows its whole selected label`,
+      row.missing ? 'no such select' : `"${row.label}" ${row.text}px in ${row.room}px`,
+    );
+  }
+}
+
 /** The HUD readouts both 3D routes share, as text. */
 function readHud(page) {
   return page.evaluate(() => {
@@ -462,6 +553,9 @@ async function main() {
     await runTab.goto(`${origin}/index.html#debug`);
     await runTab.waitForSelector('#start');
     const unlockedLayout = await assertPhoneLayout(page, 'unlocked');
+    await assertNoOverlap(page, '.hud .back', '.hud .mission', 'room 390: the brand link clears the mission panel');
+    await assertNoOverlap(page, '.hud .mission', '.hud .status', 'room 390: the mission and BPM cards do not collide');
+    await assertToastClear(page, ['.hud .status', '.hud .mission'], 'room 390: a notification does not cover the HUD cards');
     assertSequencer(unlockedLayout, 'unlocked');
     record(
       await page.getAttribute('#interior', 'data-lighting') === 'session',
@@ -711,6 +805,9 @@ async function main() {
     await beatStage(page, '0 / 6');
     const roomNarrow = await assertPhoneLayout(page, 'room 320');
     assertSequencer(roomNarrow, 'room 320');
+    await assertNoOverlap(page, '.hud .back', '.hud .mission', 'room 320: the brand link clears the mission panel');
+    await assertNoOverlap(page, '.hud .mission', '.hud .status', 'room 320: the mission and BPM cards do not collide');
+    await assertToastClear(page, ['.hud .status', '.hud .mission'], 'room 320: a notification does not cover the HUD cards');
     await page.click('#beatAction');
     await beatStage(page, '1 / 6');
     record(
@@ -779,6 +876,7 @@ async function main() {
     await page.waitForSelector('#start');
     await assertScene(page, 'world');
     await assertPhoneLayout(page, 'world start');
+    await assertSelectFits(page, ['playerCareer', 'playerBackground', 'playerAvatar'], 'world start');
     // The card scrolls, so a control can sit below its edge and still measure 44:
     // the primary action has to be inside the visible box, not below the fold.
     const startFit = await page.evaluate(() => {
@@ -814,6 +912,8 @@ async function main() {
     await page.waitForSelector('#start.hidden', { state: 'attached' });
     await assertDriveSurface(page, 'world', DRIVE_CONTROLS.world);
     await assertPhoneLayout(page, 'world driving');
+    await assertNoOverlap(page, '.hud-top .mission', '.map-wrap', 'world 390: the mission panel clears the minimap');
+    await assertToastClear(page, ['#careerStatus'], 'world 390: a notification does not cover the career line');
     const running = await readHud(page);
     record(
       !(await page.isVisible('#start')) && Number(running.speed) >= 0,
@@ -838,6 +938,7 @@ async function main() {
     await page.goto(`${origin}/index.html`);
     await page.waitForSelector('#start');
     await assertPhoneLayout(page, 'world start 320');
+    await assertSelectFits(page, ['playerCareer', 'playerBackground', 'playerAvatar'], 'world start 320');
     // The stack above the button is ~160px taller than this card, so the CTA has
     // to be docked to the card's bottom edge to be reachable at all.
     const docked = await page.evaluate(() => {
@@ -917,6 +1018,8 @@ async function main() {
       'world start (320x568): the docked button starts the drive',
       `card hidden · speed ${narrow.speed} · ${narrow.distance} to ${narrow.objective}`,
     );
+    await assertNoOverlap(page, '.hud-top .mission', '.map-wrap', 'world 320: the mission panel clears the minimap');
+    await assertToastClear(page, ['#careerStatus'], 'world 320: a notification does not cover the career line');
     const narrowCareer = await readCareerHud(page);
     record(
       Boolean(narrowCareer)
@@ -960,6 +1063,9 @@ async function main() {
     await page.waitForSelector('#start.hidden', { state: 'attached' });
     await assertDriveSurface(page, 'cargo', DRIVE_CONTROLS.cargo);
     await assertPhoneLayout(page, 'cargo driving');
+    await assertNoOverlap(page, '.hud .back', '.hud .mission', 'cargo 390: the brand link clears the mission panel');
+    await assertNoOverlap(page, '.hud .mission', '.hud .status', 'cargo 390: the objective and speed cards do not collide');
+    await assertToastClear(page, ['#careerStatus', '.hud .status'], 'cargo 390: a notification does not cover the career line');
     const after = await readHud(page);
     record(
       after.objective !== before.objective && /\d/.test(after.speed),
@@ -992,6 +1098,9 @@ async function main() {
     await page.waitForSelector('#start.hidden', { state: 'attached' });
     await assertDriveSurface(page, 'cargo', DRIVE_CONTROLS.cargo);
     await assertPhoneLayout(page, 'cargo 320 driving');
+    await assertNoOverlap(page, '.hud .back', '.hud .mission', 'cargo 320: the brand link clears the mission panel');
+    await assertNoOverlap(page, '.hud .mission', '.hud .status', 'cargo 320: the objective and speed cards do not collide');
+    await assertToastClear(page, ['#careerStatus', '.hud .status'], 'cargo 320: a notification does not cover the career line');
     const drivingNarrow = await readHud(page);
     record(
       drivingNarrow.distance !== beforeDrive.distance && /\d/.test(drivingNarrow.speed),
@@ -1007,11 +1116,19 @@ async function main() {
     const { context, page } = await openPage(null, worldErrors, { width: 1280, height: 900 }, profileSeed('artist'));
     await page.goto(`${origin}/index.html`);
     await page.waitForSelector('#start');
+    await assertSelectFits(page, ['playerCareer', 'playerBackground', 'playerAvatar'], 'world desktop');
     // The start button does not navigate; the phone passes already prove the
     // real tap, so the desktop layout check is not held up by Playwright's
     // post-click navigation wait.
     await page.click('#btnStart', { noWaitAfter: true });
-    await page.waitForSelector('#start.hidden', { state: 'attached' });
+    // Software WebGL renders this 1280x900 city at a few frames a second, and the
+    // page's protocol round-trip queues behind them; the class lands long before
+    // the check can see it. Give that wait real headroom instead of a tight one.
+    await page.waitForFunction(
+      () => document.getElementById('start')?.classList.contains('hidden'),
+      null,
+      { timeout: 30000 },
+    );
     const desktopCareer = await readCareerHud(page);
     record(
       Boolean(desktopCareer)

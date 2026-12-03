@@ -15,3 +15,42 @@
 .secondary:focus-visible,.primary:focus-visible{outline:2px solid var(--lime);outline-offset:3px}
 
 .intro-progress{display:flex;justify-content:space-between;gap:12px;margin-top:20px;padding-top:12px;border-top:1px solid #ffffff20;color:var(--muted);font-size:9px;letter-spacing:.16em;font-variant-numeric:tabular-nums}
+
+/* Phones: the brand link gets its own row, so the mission panel can never paint
+   over it; the speed card stays one line. Notifications move below the panels. */
+@media (max-width: 600px) {
+  .hud {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: "back back" "mission status";
+    gap: 6px 8px;
+  }
+  .back {
+    grid-area: back;
+    justify-self: start;
+    min-height: 44px;
+    margin: 0;
+    font-size: 9px;
+  }
+  .mission {
+    grid-area: mission;
+    min-width: 0;
+    max-width: none;
+    padding: 8px 10px;
+  }
+  .status {
+    grid-area: status;
+    min-width: 84px;
+    max-width: 110px;
+  }
+  .status b {
+    white-space: nowrap;
+  }
+  .mission strong {
+    overflow-wrap: anywhere;
+  }
+  .toast {
+    top: auto;
+    bottom: calc(104px + var(--safe-b));
+  }
+}

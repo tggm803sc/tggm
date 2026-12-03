@@ -3,6 +3,7 @@ import { createCity } from './src/city.js';
 import { Traffic } from './src/traffic.js';
 import { Signals } from './src/signals.js';
 import { Rain } from './src/rain.js';
+import { addHeadlights } from './src/headlights.js';
 import { canCargoVanOccupyWithTraffic } from './src/airport-cargo-navigation.js';
 import { createAirportCargoMissionRuntime } from './src/airport-cargo-mission-runtime.js';
 import { AIRPORT_CARGO_INTRO_BEATS, RETURN_TO_CITY_TAGLINE } from './src/cargo-story-intro.js';
@@ -47,6 +48,7 @@ const runtime = createAirportCargoMissionRuntime({
   storage,
 });
 const van = runtime.van;
+addHeadlights(van.group, { reach: 46 });
 const input = { throttle: false, brake: false, left: false, right: false, handbrake: false };
 const objective = document.getElementById('objective');
 const stage = document.getElementById('stage');
@@ -211,9 +213,9 @@ function frame() {
     speed.textContent = `${Math.round(Math.abs(van.speed) * 3.6)} KM/H`;
   }
   const forward = van.forward;
-  desired.set(van.pos.x - forward.x * 12, 6.5, van.pos.z - forward.z * 12);
+  desired.set(van.pos.x - forward.x * 13, 7.1, van.pos.z - forward.z * 13);
   camera.position.lerp(desired, 1 - Math.exp(-5 * dt));
-  look.set(van.pos.x + forward.x * 8, 1.3, van.pos.z + forward.z * 8);
+  look.set(van.pos.x + forward.x * 12, 1.75, van.pos.z + forward.z * 12);
   camera.lookAt(look);
   if (toastTime > 0) {
     toastTime -= dt;

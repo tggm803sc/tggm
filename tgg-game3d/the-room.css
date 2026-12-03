@@ -151,3 +151,39 @@ body{overflow-x:hidden}
 @media(max-width:560px){
   .figure-dante{left:calc(12% + 44px)}
 }
+
+/* Phones: two-row HUD, so "← TGG WORLD" keeps its own line and the BPM card
+   stays on one line instead of stacking a dash above it. */
+@media (max-width: 600px) {
+  .hud {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: "back back" "mission status";
+    gap: 6px 8px;
+  }
+  .back {
+    grid-area: back;
+    justify-self: start;
+    min-height: 44px;
+    margin: 0;
+    font-size: 9px;
+  }
+  .mission {
+    grid-area: mission;
+    min-width: 0;
+    max-width: none;
+    padding: 8px 10px;
+  }
+  .status {
+    grid-area: status;
+    min-width: 84px;
+    max-width: 110px;
+  }
+  .status b {
+    white-space: nowrap;
+  }
+  .toast {
+    top: auto;
+    bottom: calc(16px + var(--safe-b));
+  }
+}

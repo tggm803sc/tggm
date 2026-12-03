@@ -610,7 +610,7 @@ body {
    A 320x568 phone cannot be fixed by spacing at all: the narrower column wraps
    the copy far enough that the button sits ~160px under the edge, so the dock
    below pins it to the card's bottom while everything above it scrolls. */
-@media (max-height: 720px) {
+@media (max-height: 720px), (max-height: 900px) and (max-width: 600px) {
   /* One dock height, one place. --dock-h is the button plus its air; the card's
      scroll padding and the dock's own box are both derived from it, so the two
      cannot drift apart, and the phone check compares the rendered numbers. */
@@ -643,5 +643,21 @@ body {
     padding: var(--dock-gap) 0;
     min-height: var(--dock-h);
     background: rgba(9, 12, 16, 0.98);
+  }
+}
+
+/* Phones: put the notification under the controls instead of over the mission
+   panel — the career line lives in that panel and a toast used to sit on it. */
+@media (max-width: 600px) {
+  .toast {
+    top: auto;
+    bottom: calc(116px + var(--safe-b));
+  }
+}
+
+/* 320x568 has the speedometer higher up the screen; clear it. */
+@media (max-width: 520px) and (orientation: portrait) {
+  .toast {
+    bottom: calc(212px + var(--safe-b));
   }
 }
