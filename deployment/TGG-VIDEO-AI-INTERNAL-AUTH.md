@@ -6,13 +6,20 @@ The Video AI service is private behind the TGG App same-origin proxy. The proxy 
 
 Generate at least 32 random bytes. Do not commit the value, paste it into source files, or place it in a public issue.
 
-For Docker Compose, add this to the private deployment `.env` file:
+The TGG local secret bootstrap now generates this token and the Steam player-session signing key automatically, alongside the database and coordination credentials:
 
 ```sh
-TGG_VIDEO_AI_INTERNAL_TOKEN="$(openssl rand -hex 32)"
+node scripts/bootstrap-tgg-local-secrets.mjs
 ```
 
-The same environment value is injected into the `web` and `video-ai` services. Restart both services after changing it.
+It writes `.env.tgg.local` with mode `0600`, refuses to overwrite an existing file, and never prints secret values. Use that file as the Compose environment file:
+
+```sh
+docker compose --env-file .env.tgg.local -f deployment/DockerComposeTopology.yml config
+docker compose --env-file .env.tgg.local -f deployment/DockerComposeTopology.yml up -d --build web video-ai
+```
+
+The same generated token is injected into the `web` and `video-ai` services. The bootstrap does not create vendor API keys. Keep `.env.tgg.local` private.
 
 ## Kubernetes
 
