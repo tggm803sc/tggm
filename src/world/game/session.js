@@ -3952,10 +3952,12 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       if (vanMesh?.userData?.cockpitHands) {
         vanMesh.userData.cockpitHands.visible = resolved.hideBody && playerSeatId === 'driver';
       }
-      const smooth = immediate ? 1 : Math.min(1, delta * (resolved.hideBody ? 16 : 7));
+      // Driving needs a responsive follow rig: a slow chase camera trails the
+      // vehicle through turns and makes the road disappear off the frame.
+      const smooth = immediate ? 1 : Math.min(1, delta * (resolved.hideBody ? 20 : 12));
       cameraTransition = immediate ? 1 : Math.min(1, cameraTransition + delta * 2.4);
       cameraPosition.lerp(desired, smooth);
-      cameraTarget.lerp(targetPoint, Math.min(1, delta * 10));
+      cameraTarget.lerp(targetPoint, Math.min(1, delta * 14));
       if (immediate) {
         cameraPosition.copy(desired);
         cameraTarget.copy(targetPoint);
