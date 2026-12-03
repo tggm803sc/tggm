@@ -82,7 +82,7 @@ export async function executeFfmpegRender({manifest,outputDir,ffmpeg='ffmpeg',ff
     const asset=assetMap.get(audioItem.sourceAssetId);
     if(!asset)throw new Error('render_asset_missing:'+audioItem.sourceAssetId);
     audioInputIndex=clips.length;
-    args.push('-ss',seconds(audioItem.startMs),'-t',seconds((audioItem.endMs??expectedMs)-(audioItem.startMs||0)),'-i',assetUri(asset));
+    args.push('-ss',seconds(audioItem.startMs),'-t',seconds((audioItem.endMs??expectedMs)-(audioItem.startMs||0)),'-i',await resolveUploadedAssetUri(asset));
   }
 
   args.push('-filter_complex',filters.join(';'),'-map','[vout]');
