@@ -10,8 +10,9 @@
 //
 // All three routes are covered, each in the state a player actually meets it:
 //   the-room.html        the gate, then MEET MAYA → RELEASE
-//   index.html           the start card, then the coupe's drive surface, and
-//                        again at 320x568 where the card cannot fit the CTA
+//   index.html           the start card, then the coupe's drive surface
+// All three routes run again at 320x568, the narrowest phone we hold, where the
+// start card cannot fit its CTA and the docked button covers the scrollport.
 //   cargo-mission.html   the story intro, the job card, then the van's HUD
 // The 3D routes get there in software WebGL, so a route that fails to boot shows
 // up as a missing canvas rather than a silently green layout.
@@ -438,6 +439,32 @@ async function main() {
     await context.close();
   }
 
+  // --- the-room.html at 320x568: Studio 808 on the narrowest phone ----------
+  heading('the-room.html · Studio 808 (320x568)');
+  {
+    const seed = {
+      version: 2,
+      best: null,
+      runs: 1,
+      lastRun: 61.2,
+      ui: { lastScreen: 1 },
+      journal: { completed: CARGO_UNLOCKED_JOURNAL },
+    };
+    const { context, page } = await openPage(seed, roomErrors, { width: 320, height: 568 });
+    await page.goto(`${origin}/the-room.html`);
+    await page.waitForSelector('#gate.hidden', { state: 'attached' });
+    await beatStage(page, '0 / 6');
+    const roomNarrow = await assertPhoneLayout(page, 'room 320');
+    assertSequencer(roomNarrow, 'room 320');
+    await page.click('#beatAction');
+    await beatStage(page, '1 / 6');
+    record(
+      await page.isVisible('#figMaya'),
+      'room 320: MEET MAYA opens the beat and Maya is on screen',
+    );
+    await context.close();
+  }
+
   // --- index.html: the coupe's drive surface at 390px -----------------------
   heading('index.html · the coupe (390px)');
   {
@@ -518,6 +545,38 @@ async function main() {
       'world start (320x568): the start button is docked on screen without scrolling',
       `button ${docked.button} ${docked.width}x${docked.height} vs card ${docked.card} · ${docked.scrolls}px still scrolls`,
     );
+    // The dock covers the bottom of the scrollport, so every field has to be able
+    // to reach a focused state that is not underneath it.
+    const focusFits = await page.evaluate(async () => {
+      const card = document.querySelector('#start .card');
+      const dock = document.querySelector('.cta-dock');
+      const rows = [];
+      for (const selector of ['#playerAlias', '#playerCareer', '#playerBackground', '#playerAvatar']) {
+        const field = document.querySelector(selector);
+        if (!field) continue;
+        card.scrollTop = 0;
+        await new Promise((done) => requestAnimationFrame(done));
+        // Park the field under the button, the way a scroll would leave it.
+        card.scrollTop += field.getBoundingClientRect().top - (dock.getBoundingClientRect().top + 6);
+        await new Promise((done) => requestAnimationFrame(done));
+        field.focus();
+        await new Promise((done) => setTimeout(done, 80));
+        const box = field.getBoundingClientRect();
+        const dockBox = dock.getBoundingClientRect();
+        rows.push({
+          selector,
+          clear: box.bottom <= dockBox.top + 1 && box.top >= card.getBoundingClientRect().top - 1,
+        });
+      }
+      document.activeElement?.blur();
+      card.scrollTop = 0;
+      return rows;
+    });
+    record(
+      focusFits.length === 4 && focusFits.every((row) => row.clear),
+      'world start (320x568): a focused profile field is not left behind the dock',
+      focusFits.map((row) => `${row.selector} ${row.clear ? 'clear' : 'HIDDEN'}`).join(', '),
+    );
     await page.click('#btnStart');
     await page.waitForSelector('#start.hidden', { state: 'attached' });
     const narrow = await readHud(page);
@@ -562,6 +621,30 @@ async function main() {
       after.objective !== before.objective && /\d/.test(after.speed),
       'cargo: collecting the van advances the HUD',
       `"${before.objective}" → "${after.objective}" · ${after.speed}`,
+    );
+    await context.close();
+  }
+
+  // --- cargo-mission.html at 320x568: the van on the narrowest phone --------
+  heading('cargo-mission.html · the cargo HUD (320x568)');
+  {
+    const { context, page } = await openPage(null, cargoErrors, { width: 320, height: 568 });
+    await page.goto(`${origin}/cargo-mission.html`);
+    await page.waitForSelector('#storyIntro:not(.hidden)');
+    await assertPhoneLayout(page, 'cargo 320 intro');
+    await page.click('#storySkip');
+    await page.waitForSelector('#start:not(.hidden)');
+    const beforeDrive = await readHud(page);
+    await assertPhoneLayout(page, 'cargo 320 start');
+    await page.click('#begin');
+    await page.waitForSelector('#start.hidden', { state: 'attached' });
+    await assertDriveSurface(page, 'cargo', DRIVE_CONTROLS.cargo);
+    await assertPhoneLayout(page, 'cargo 320 driving');
+    const drivingNarrow = await readHud(page);
+    record(
+      drivingNarrow.distance !== beforeDrive.distance && /\d/.test(drivingNarrow.speed),
+      'cargo 320: START CARGO SHIFT reaches the van and its HUD',
+      `${beforeDrive.distance} → ${drivingNarrow.distance} · speed ${drivingNarrow.speed}`,
     );
     await context.close();
   }

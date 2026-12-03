@@ -602,6 +602,11 @@ body {
   .card {
     max-height: 100%;
     padding: 16px;
+    /* The dock floats over the bottom of the scrollport, and the browser's own
+       focus scroll stops at the scrollport edge it can see — so a field focused
+       under the button used to stay hidden behind it. 96px is the 76px dock plus
+       a gap, which makes the browser scroll the field clear of the button. */
+    scroll-padding-bottom: 96px;
   }
 
   /* Docked, not shrunk: the button keeps its 44px height and full width, and the
