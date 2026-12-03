@@ -3,6 +3,7 @@
  * Actor strings are audit labels; authenticated identity is provided by the
  * separate authenticated service adapter.
  */
+import { randomUUID } from 'node:crypto';
 import {
   createRelease,
   requestApproval,
@@ -12,6 +13,7 @@ import {
   type Approval,
   type Release,
   type RollbackAdapter,
+  type DeploymentAdapter,
 } from './index.js';
 import type { ReleaseStore } from './store.js';
 
@@ -50,6 +52,48 @@ export class ReleaseGuardService {
     note?: string,
   ): Promise<Release> {
     return this.transition(id, (release) => approve(release, approver, role, decision, note));
+  }
+
+
+  /**
+   * Two-phase deployment: persist the deploying state, call the host adapter
+   * without holding a database row lock, then persist verified success/failure.
+   */
+  async deploy(id: string, actor: string, adapter: DeploymentAdapter): Promise<Release> {
+    const deploying = await this.transition(id, (release) => {
+      if (release.status !== 'approved') throw new Error('only approved releases can be deployed');
+      release.status = 'deploying';
+      release.audit.push({
+        id: `aud-${randomUUID()}`, releaseId: release.id, action: 'deployment-started',
+        actor, at: new Date(),
+      });
+      return release;
+    });
+    try {
+      const result = await adapter(deploying);
+      if (!result || result.verified !== true) throw new Error('deployment adapter did not verify the deployed release');
+      return await this.transition(id, (release) => {
+        if (release.status !== 'deploying') throw new Error('release left deploying state before verification completed');
+        release.status = 'deployed';
+        release.audit.push({
+          id: `aud-${randomUUID()}`, releaseId: release.id, action: 'deployed',
+          actor, at: new Date(), metadata: { verified: true, deploymentId: result.deploymentId },
+        });
+        return release;
+      });
+    } catch (error) {
+      await this.transition(id, (release) => {
+        if (release.status === 'deploying') {
+          release.status = 'failed';
+          release.audit.push({
+            id: `aud-${randomUUID()}`, releaseId: release.id, action: 'deployment-failed',
+            actor, at: new Date(), metadata: { error: error instanceof Error ? error.message : String(error) },
+          });
+        }
+        return release;
+      }).catch(() => undefined);
+      throw error;
+    }
   }
 
   markDeployed(id: string, actor: string): Promise<Release> {
