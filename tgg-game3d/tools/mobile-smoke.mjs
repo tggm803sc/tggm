@@ -282,6 +282,63 @@ async function assertToastClear(page, blockers, label) {
   );
 }
 
+/**
+ * Force the toast on at the settled end of a scrolling page.
+ *
+ * The Room is a long page whose console — the sequencer grid and the PLAY /
+ * CLEAR / RECORD transport — is the last thing on it. A fixed toast at the
+ * bottom therefore lands on the transport unless the page reserves a lane under
+ * the console, so this measures the toast where a player actually ends up: the
+ * bottom of the page, scrolled as far as it goes.
+ */
+async function assertToastClearAtPageEnd(page, blockers, label) {
+  const result = await page.evaluate(async (selectors) => {
+    const toast = document.getElementById('toast');
+    if (!toast) return { present: false };
+    const previous = {
+      text: toast.textContent,
+      shown: toast.classList.contains('show'),
+      x: window.scrollX,
+      y: window.scrollY,
+    };
+    const settle = () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+    window.scrollTo(0, document.documentElement.scrollHeight);
+    await settle();
+    toast.textContent = 'Checkpoint logged · career updated';
+    toast.classList.add('show');
+    await settle();
+    const t = toast.getBoundingClientRect();
+    const hits = [];
+    for (const selector of selectors) {
+      const element = document.querySelector(selector);
+      if (!element) continue;
+      const r = element.getBoundingClientRect();
+      if (r.width < 1 || r.height < 1) continue;
+      if (r.left < t.right && r.right > t.left && r.top < t.bottom && r.bottom > t.top) {
+        hits.push(selector);
+      }
+    }
+    const atEnd = Math.abs(window.scrollY + window.innerHeight - document.documentElement.scrollHeight) <= 2;
+    toast.classList.toggle('show', previous.shown);
+    toast.textContent = previous.text;
+    window.scrollTo(previous.x, previous.y);
+    return {
+      present: true,
+      hits,
+      atEnd,
+      onScreen: t.left >= -1 && t.right <= window.innerWidth + 1 && t.top >= -1 && t.bottom <= window.innerHeight + 1,
+      box: `${Math.round(t.left)}..${Math.round(t.right)} x ${Math.round(t.top)}..${Math.round(t.bottom)}`,
+    };
+  }, blockers);
+  record(
+    result.present && Boolean(result.atEnd) && Boolean(result.onScreen) && result.hits.length === 0,
+    label,
+    result.present
+      ? `${result.hits.length > 0 ? result.hits.join(', ') : 'nothing under it'} · toast ${result.box}${result.atEnd ? '' : ' · page did not reach its end'}`
+      : 'no toast element',
+  );
+}
+
 /** A select has to show its whole selected label: measured text vs its content box. */
 async function assertSelectFits(page, ids, scene) {
   const rows = await page.evaluate((list) => list.map((id) => {
@@ -556,6 +613,7 @@ async function main() {
     await assertNoOverlap(page, '.hud .back', '.hud .mission', 'room 390: the brand link clears the mission panel');
     await assertNoOverlap(page, '.hud .mission', '.hud .status', 'room 390: the mission and BPM cards do not collide');
     await assertToastClear(page, ['.hud .status', '.hud .mission'], 'room 390: a notification does not cover the HUD cards');
+    await assertToastClearAtPageEnd(page, ['.console', '.grid-wrap', '.console-foot'], 'room 390: a notification does not cover the console at the end of the page');
     assertSequencer(unlockedLayout, 'unlocked');
     record(
       await page.getAttribute('#interior', 'data-lighting') === 'session',
@@ -808,6 +866,7 @@ async function main() {
     await assertNoOverlap(page, '.hud .back', '.hud .mission', 'room 320: the brand link clears the mission panel');
     await assertNoOverlap(page, '.hud .mission', '.hud .status', 'room 320: the mission and BPM cards do not collide');
     await assertToastClear(page, ['.hud .status', '.hud .mission'], 'room 320: a notification does not cover the HUD cards');
+    await assertToastClearAtPageEnd(page, ['.console', '.grid-wrap', '.console-foot'], 'room 320: a notification does not cover the console at the end of the page');
     await page.click('#beatAction');
     await beatStage(page, '1 / 6');
     record(
@@ -872,7 +931,9 @@ async function main() {
   heading('index.html · the coupe (390px)');
   {
     const { context, page } = await openPage(null, worldErrors);
-    await page.goto(`${origin}/index.html`);
+    // #debug only exposes the live scene on window.__tgg; it changes nothing in
+    // the game, and the night-detail checks read the scene it exposes.
+    await page.goto(`${origin}/index.html#debug`);
     await page.waitForSelector('#start');
     await assertScene(page, 'world');
     await assertPhoneLayout(page, 'world start');
@@ -927,6 +988,102 @@ async function main() {
         && worldCareer.text === 'RECORDING ARTIST · LVL 1 · 0 XP · 0 REP',
       'world: the HUD shows the career the profile saved',
       worldCareer ? worldCareer.text : 'no career line',
+    );
+    // The night batch, as the scene actually built it: the coupe is grounded and
+    // lit, the fleet has contact shadows, and every landmark has an entrance.
+    const nightDetail = await page.evaluate(() => {
+      const tgg = window.__tgg;
+      const landmarks = [];
+      tgg?.scene?.traverse?.((node) => {
+        if (node.name?.startsWith('landmark:')) landmarks.push(node.name);
+      });
+      return {
+        shadow: Boolean(tgg?.car?.contactShadow?.userData?.contactShadow),
+        signals: Boolean(tgg?.car?.signals?.brakeLamps?.length === 2),
+        trafficShadow: Boolean(tgg?.traffic?.carShadow),
+        trafficGlow: Boolean(tgg?.traffic?.carHeadGlow && tgg?.traffic?.carTailGlow),
+        landmarks,
+      };
+    });
+    record(
+      nightDetail.shadow && nightDetail.signals,
+      'world: the coupe is grounded by a contact shadow and has rear signal lamps',
+      `contact shadow ${nightDetail.shadow ? 'on' : 'MISSING'} · brake/reverse lamps ${nightDetail.signals ? 'on' : 'MISSING'}`,
+    );
+    record(
+      nightDetail.trafficShadow && nightDetail.trafficGlow,
+      'world: the traffic fleet carries contact shadows and lamp glow',
+      `shadow ${nightDetail.trafficShadow ? 'on' : 'MISSING'} · head/tail glow ${nightDetail.trafficGlow ? 'on' : 'MISSING'}`,
+    );
+    const wanted = ['landmark:Studio 808', 'landmark:The Vault', 'landmark:TGG HQ'];
+    record(
+      wanted.every((name) => nightDetail.landmarks.includes(name)),
+      'world: all three landmarks have a street-level lit entrance',
+      nightDetail.landmarks.join(', ') || 'no landmark groups in the scene',
+    );
+    await context.close();
+  }
+
+  // --- index.html at 390x844: the docked CTA on a tall phone ----------------
+  heading('index.html · the coupe (390x844)');
+  {
+    const { context, page } = await openPage(null, worldErrors, { width: 390, height: 844 });
+    await page.goto(`${origin}/index.html`);
+    await page.waitForSelector('#start');
+    await assertSelectFits(page, ['playerCareer', 'playerBackground', 'playerAvatar'], 'world start (390x844)');
+    // The profile block is taller than the card at this size too, so the CTA has
+    // to be docked to the card's bottom edge rather than waiting below the fold.
+    const dock = await page.evaluate(() => {
+      const card = document.querySelector('#start .card');
+      const dockElement = document.querySelector('.cta-dock');
+      const button = document.getElementById('btnStart');
+      const cardBox = card.getBoundingClientRect();
+      const dockBox = dockElement.getBoundingClientRect();
+      const buttonBox = button.getBoundingClientRect();
+      const hit = document.elementFromPoint(
+        buttonBox.left + buttonBox.width / 2,
+        buttonBox.top + buttonBox.height / 2,
+      );
+      return {
+        position: getComputedStyle(dockElement).position,
+        card: `y${Math.round(cardBox.top)}..${Math.round(cardBox.bottom)}`,
+        dock: `y${Math.round(dockBox.top)}..${Math.round(dockBox.bottom)}`,
+        button: `y${Math.round(buttonBox.top)}..${Math.round(buttonBox.bottom)}`,
+        width: Math.round(buttonBox.width),
+        height: Math.round(buttonBox.height),
+        insideDock: buttonBox.top >= dockBox.top - 1 && buttonBox.bottom <= dockBox.bottom + 1,
+        insideCard: buttonBox.top >= cardBox.top - 1 && buttonBox.bottom <= cardBox.bottom + 1,
+        onScreen: buttonBox.top >= 0 && buttonBox.bottom <= window.innerHeight,
+        unobstructed: hit === button || button.contains(hit),
+        scrollTop: Math.round(card.scrollTop),
+      };
+    });
+    record(
+      dock.position === 'sticky',
+      'world start (390x844): the start button is docked to the card, not scrolled with it',
+      `${dock.position} dock ${dock.dock}`,
+    );
+    record(
+      dock.insideDock && dock.insideCard && dock.onScreen && dock.scrollTop === 0,
+      'world start (390x844): the start button is visible on the first paint, without scrolling',
+      `button ${dock.button} in dock ${dock.dock}, card ${dock.card} · scrolled ${dock.scrollTop}px`,
+    );
+    record(
+      dock.unobstructed && dock.width >= TOUCH_MIN && dock.height >= TOUCH_MIN,
+      'world start (390x844): nothing covers the docked start button',
+      `${dock.width}x${dock.height} · ${dock.unobstructed ? 'topmost at its centre' : 'covered at its centre'}`,
+    );
+    await page.click('#btnStart', { noWaitAfter: true });
+    await page.waitForFunction(
+      () => document.getElementById('start')?.classList.contains('hidden'),
+      null,
+      { timeout: 20000 },
+    );
+    const tall = await readHud(page);
+    record(
+      !(await page.isVisible('#start')) && Number(tall.speed) >= 0,
+      'world start (390x844): the docked button starts the drive',
+      `card hidden · speed ${tall.speed} · ${tall.distance} to ${tall.objective}`,
     );
     await context.close();
   }

@@ -186,4 +186,11 @@ body{overflow-x:hidden}
     top: auto;
     bottom: calc(16px + var(--safe-b));
   }
+  /* The transport (PLAY / CLEAR / RECORD TAKE) lives at the bottom of the page,
+     exactly where the toast sits. The lane below reserves the toast's own height
+     so the end of the scroll leaves the transport above the notification instead
+     of underneath it. */
+  .room {
+    padding-bottom: calc(96px + var(--safe-b));
+  }
 }

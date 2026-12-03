@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { makeGlassMaterial, makePaintMaterial } from './graphics/materials.js';
+import { addContactShadow, addLampBloom, addRearSignals } from './vehicle-detail.js';
 
 export class Car {
   constructor(canOccupy) {
@@ -71,11 +72,18 @@ export class Car {
     }
     add(new THREE.BoxGeometry(1.6, 0.07, 0.34), trimMaterial, 0, 1.3, -2.02);
 
-    // Lights.
+    // Lights. The lamp faces carry a small additive bloom so the coupe reads as a
+    // lit object from a distance, not just a bright body panel.
     for (const side of [-1, 1]) {
       add(new THREE.BoxGeometry(0.44, 0.13, 0.06), headMaterial, side * 0.6, 0.72, 2.16);
+      addLampBloom(this.group, { x: side * 0.6, y: 0.72, z: 2.22, size: 1, opacity: 0.55 });
+      addLampBloom(this.group, { x: side * 0.62, y: 0.74, z: -2.24, size: 0.9, opacity: 0.22, color: 0xff3048, facing: -1 });
     }
     add(new THREE.BoxGeometry(1.62, 0.1, 0.06), this.tailMaterial, 0, 0.74, -2.16);
+    // Brake and reverse lamps with their own glow, and the shadow that grounds the
+    // whole body on the road.
+    this.signals = addRearSignals(this.group, { y: 0.75, z: -2.2, spread: 0.62, size: 1.15 });
+    this.contactShadow = addContactShadow(this.group, { width: 3.1, length: 5.9, opacity: 0.6 });
 
     // Wheels: axis baked along X, so rotation.x spins the tread.
     const wheelGeometry = new THREE.CylinderGeometry(0.38, 0.38, 0.3, 16);
@@ -211,5 +219,8 @@ export class Car {
     for (const pivot of this.frontPivots) pivot.rotation.y = this.steer * 0.42;
 
     this.tailMaterial.emissiveIntensity = input.brake || handbrake ? 4.6 : 1.5;
+    // Reversing lights the white lamps and a cool pool behind the car; braking
+    // floods the red ones. Both are smoothed in dt so a tap does not strobe.
+    this.signals?.update(dt, { braking: Boolean(input.brake) || handbrake, reversing: this.speed < -0.15 });
   }
 }
