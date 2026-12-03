@@ -8,7 +8,7 @@ describe('parseGitNameStatus', () => {
       'M', 'src/changed.ts',
       'D', 'src/deleted.ts',
       'R100', 'src/old.ts', 'src/renamed.ts',
-      'C100', 'src/copied.ts',
+      'C100', 'src/source.ts', 'src/copied.ts',
     ].join('\0') + '\0';
     expect(parseGitNameStatus(output)).toEqual([
       { path: 'src/new.ts', operation: 'add' },
