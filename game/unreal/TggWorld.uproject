@@ -1,0 +1,10 @@
+{
+  "FileVersion": 3,
+  "EngineAssociation": "5.4",
+  "Category": "Games",
+  "Description": "TGG World — entertainment-industry life and career simulator",
+  "Modules": [
+    { "Name": "TggWorld", "Type": "Runtime", "LoadingPhase": "Default" },
+    { "Name": "MultiplayerFramework", "Type": "Runtime", "LoadingPhase": "Default" }
+  ]
+}
