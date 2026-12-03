@@ -49,4 +49,26 @@ describe('Fastlane', () => {
     await expect(executeJobs([], 0, async () => undefined)).rejects.toThrow(/positive integer/);
   });
 
+  it('requires a real cache adapter instead of silently pretending to cache', async () => {
+    await expect(import('./index.js').then(({ getCached }) => getCached('missing')))
+      .rejects.toThrow(/cache adapter is not configured/);
+    await expect(import('./index.js').then(({ setCache }) => setCache('key', 'value')))
+      .rejects.toThrow(/cache adapter is not configured/);
+  });
+
+  it('delegates cache reads and writes to the injected adapter', async () => {
+    const values = new Map<string, unknown>();
+    const adapter = {
+      async get<T>(key: string): Promise<T | null> {
+        return (values.get(key) as T | undefined) ?? null;
+      },
+      async set<T>(key: string, value: T): Promise<void> {
+        values.set(key, value);
+      },
+    };
+    const { getCached, setCache } = await import('./index.js');
+    await setCache('build:key', { hash: 'abc' }, 60, adapter);
+    expect(await getCached<{ hash: string }>('build:key', adapter)).toEqual({ hash: 'abc' });
+  });
+
 });
