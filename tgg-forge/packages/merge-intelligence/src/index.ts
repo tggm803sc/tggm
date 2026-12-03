@@ -63,15 +63,47 @@ export function computeImpact(componentId: string, components: Component[]): str
   return [...impacted];
 }
 
+function normalizeRepoPath(file: string): string {
+  // Git paths use forward slashes. Normalize equivalent ./ and repeated
+  // separators without lowercasing: case sensitivity is repository-dependent.
+  const parts: string[] = [];
+  for (const part of file.replace(/\\/g, '/').split('/')) {
+    if (!part || part === '.') continue;
+    if (part === '..') {
+      if (parts.length === 0) throw new Error(`path escapes repository root: ${file}`);
+      parts.pop();
+    } else {
+      parts.push(part);
+    }
+  }
+  if (parts.length === 0) throw new Error('change file path must identify a file');
+  return parts.join('/');
+}
+
 export function detectConflicts(ours: Change[], theirs: Change[]): Conflict[] {
   const conflicts: Conflict[] = [];
-  const theirsByFile = new Map<string, Change>();
-  for (const t of theirs) for (const f of t.files) theirsByFile.set(f, t);
-  for (const o of ours) {
-    for (const f of o.files) {
-      const t = theirsByFile.get(f);
-      if (t && t.id !== o.id) {
-        conflicts.push({ file: f, type: 'content', ours: o, theirs: t, severity: 'high' });
+  const theirsByFile = new Map<string, Change[]>();
+  for (const change of theirs) {
+    for (const file of change.files) {
+      const normalized = normalizeRepoPath(file);
+      const matches = theirsByFile.get(normalized) ?? [];
+      matches.push(change);
+      theirsByFile.set(normalized, matches);
+    }
+  }
+  for (const oursChange of ours) {
+    for (const file of oursChange.files) {
+      const normalized = normalizeRepoPath(file);
+      for (const theirsChange of theirsByFile.get(normalized) ?? []) {
+        if (theirsChange.id !== oursChange.id) {
+          conflicts.push({
+            file: normalized,
+            type: 'content',
+            ours: oursChange,
+            theirs: theirsChange,
+            severity: 'high',
+          });
+        }
       }
     }
   }
