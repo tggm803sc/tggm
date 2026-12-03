@@ -1,4 +1,5 @@
 import http from 'node:http';
+import { hasInternalTokenConfigured, isInternalRequestAuthorized } from './auth.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import {createStore} from './store.mjs';
@@ -15,11 +16,11 @@ const MAX_UPLOAD_BYTES=Math.max(1024*1024,Number(process.env.TGG_VIDEO_AI_MAX_UP
 const ALLOWED_ORIGINS=new Set(String(process.env.TGG_VIDEO_AI_ALLOWED_ORIGINS||'https://tgg-video-studio-ai-editor.olandusgood.chatgpt.site').split(',').map(x=>x.trim()).filter(Boolean));
 function cors(req){
   const origin=String(req.headers.origin||'');
-  return origin&&ALLOWED_ORIGINS.has(origin)?{'access-control-allow-origin':origin,'vary':'Origin','access-control-allow-methods':'GET,POST,PUT,OPTIONS','access-control-allow-headers':'content-type,x-tgg-asset-name,x-tgg-asset-type,x-tgg-duration-ms'}:{};
+  return origin&&ALLOWED_ORIGINS.has(origin)?{'access-control-allow-origin':origin,'vary':'Origin','access-control-allow-methods':'GET,POST,PUT,OPTIONS','access-control-allow-headers':'authorization,content-type,x-tgg-asset-name,x-tgg-asset-type,x-tgg-duration-ms'}:{};
 }
 function safeId(value,label){
   const v=String(value||'');
-  if(!/^[A-Za-z0-9._-]+$/.test(v))throw new Error('invalid_'+label);
+  if(!v || v==='.' || v==='..' || !/^[A-Za-z0-9_-][A-Za-z0-9._-]*$/.test(v))throw new Error('invalid_'+label);
   return v;
 }
 const store=createStore();
@@ -34,6 +35,8 @@ http.createServer(async(req,res)=>{try{
  const ch=cors(req);
  if(req.method==='OPTIONS'){res.writeHead(204,ch);return res.end();}
  const url=new URL(req.url,'http://localhost');
+ if(!hasInternalTokenConfigured())return send(res,503,{ok:false,error:'internal_auth_not_configured'},ch);
+ if(!isInternalRequestAuthorized(req.headers.authorization))return send(res,401,{ok:false,error:'unauthorized'},ch);
  if(req.method==='GET'&&url.pathname==='/'){res.writeHead(302,{'location':'/video-studio','cache-control':'no-store','x-tgg-owner':'TGG','x-tgg-service':'tgg-video-ai',...ch});return res.end();}
  if(req.method==='GET'&&url.pathname==='/.well-known/tgg-video-ai.json'){
    return send(res,200,{
