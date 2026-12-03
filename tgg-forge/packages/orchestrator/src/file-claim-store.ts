@@ -6,7 +6,7 @@
  * network-shared filesystems.
  */
 import { createHash } from 'node:crypto';
-import { mkdir, open, lstat, readFile } from 'node:fs/promises';
+import { mkdir, open, lstat, readFile, link, unlink } from 'node:fs/promises';
 import path from 'node:path';
 import type { AgentId, TaskClaimStore } from './index.js';
 
@@ -49,9 +49,30 @@ export class FileTaskClaimStore implements TaskClaimStore {
     if (!taskId.trim() || !String(agentId).trim()) throw new Error('task and agent identifiers are required');
     await this.ensureRoot();
     const file = this.file(taskId);
-    let handle: Awaited<ReturnType<typeof open>> | undefined;
+    const temp = path.join(this.root, `.claim-${createHash('sha256').update(taskId + String(agentId) + process.pid + Date.now()).digest('hex')}.tmp`);
+    const record: ClaimRecord = {
+      version: 1,
+      taskId,
+      agentId,
+      createdAt: new Date().toISOString(),
+    };
+
+    // Write and fsync a complete temporary record first. A hard link publishes
+    // it atomically without replacing an existing claim, so contenders never
+    // observe a partially written JSON file.
+    const handle = await open(temp, 'wx', 0o600);
     try {
-      handle = await open(file, 'wx', 0o600);
+      await handle.writeFile(JSON.stringify(record) + '\\n', 'utf8');
+      await handle.sync();
+    } finally {
+      await handle.close();
+    }
+
+    try {
+      await link(temp, file);
+      const directory = await open(this.root, 'r');
+      try { await directory.sync(); } finally { await directory.close(); }
+      return true;
     } catch (error) {
       if (!error || typeof error !== 'object' || !('code' in error) || error.code !== 'EEXIST') throw error;
       const info = await lstat(file);
@@ -61,43 +82,16 @@ export class FileTaskClaimStore implements TaskClaimStore {
       if (process.platform !== 'win32' && (info.mode & 0o077) !== 0) {
         throw new Error('existing task claim permissions expose data to group/other users');
       }
-      const record = JSON.parse(await readFile(file, 'utf8')) as Partial<ClaimRecord>;
-      if (record.version !== 1 || record.taskId !== taskId ||
-          typeof record.agentId !== 'string' || typeof record.createdAt !== 'string' ||
-          Number.isNaN(Date.parse(record.createdAt))) {
+      const existing = JSON.parse(await readFile(file, 'utf8')) as Partial<ClaimRecord>;
+      if (existing.version !== 1 || existing.taskId !== taskId ||
+          typeof existing.agentId !== 'string' || typeof existing.createdAt !== 'string' ||
+          Number.isNaN(Date.parse(existing.createdAt))) {
         throw new Error('existing task claim is corrupt or does not match its key');
       }
       return false;
-    }
-
-    try {
-      const record: ClaimRecord = {
-        version: 1,
-        taskId,
-        agentId,
-        createdAt: new Date().toISOString(),
-      };
-      await handle.writeFile(JSON.stringify(record) + '\\n', 'utf8');
-      await handle.sync();
-      return true;
-    } catch (error) {
-      const createdInfo = await handle.stat().catch(() => undefined);
-      await handle.close().catch(() => undefined);
-      handle = undefined;
-      if (createdInfo) {
-        const current = await lstat(file).catch((statError: unknown) => {
-          if (missing(statError)) return undefined;
-          throw statError;
-        });
-        if (current && current.isFile() && !current.isSymbolicLink() &&
-            current.dev === createdInfo.dev && current.ino === createdInfo.ino) {
-          const { unlink } = await import('node:fs/promises');
-          await unlink(file);
-        }
-      }
-      throw error;
     } finally {
-      await handle?.close();
+      await unlink(temp).catch((cleanupError: unknown) => {
+        if (!missing(cleanupError)) throw cleanupError;
+      });
     }
-  }
-}
+  }}
