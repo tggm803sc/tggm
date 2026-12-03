@@ -21,20 +21,22 @@ npm run verify
 | Fastlane | Bounded scheduling, injectable runner, allowlisted no-shell process runner, fixed executable/argv/cwd/env, bounded output, timeout/abort signaling, POSIX process-group cancellation tests, durable local TTL cache, CLI `--trusted-config` wiring | Windows/Android process-tree cancellation validation; shared cache only if multi-host builds are required |
 | Merge Intelligence | Normalized path conflicts, rejects absolute paths, validates Git similarity scores, Git NUL-delimited parser, rename/copy/delete metadata, dependency validation, and real Git repository diff integration | Broader end-to-end graph/merge scenarios; remain advisory, never auto-merge |
 | Release Guard | Separation-of-duties policy, durable local checksummed store, serialized single-host lifecycle transitions, authenticated-service adapter boundary, verified rollback adapter contract | Connect a real host identity provider and authorization policy; shared multi-host store and real deployment/rollback adapters |
-| Orchestrator | Dependency-aware task selection, atomic local claim ledger, hashed task IDs, fail-closed claim validation, durable checksummed task definitions, serialized single-host read/modify/write updates | Shared multi-host claim backend and multi-agent recovery tests |
+| Orchestrator | Dependency-aware task selection, atomic local claim ledger, hashed task IDs, fail-closed claim validation, durable checksummed task definitions, serialized single-host updates, and PostgreSQL unique-constraint multi-host claim adapter with migration | Apply/connect the shared DB migration; add claim leases/recovery and multi-agent production tests |
 
 ## Latest exact-head verification
 
 - TGG FORGE CI **run #94 (push)** passed on PR #102 head `d6ebceb9acbf8e0820ac6e849dc417db7c028cef`; merge commit `0916552f83b20d1a3eef492072d00f18ac122ad5` also passed its CI run.
 - Follow-up TGG FORGE CI **run #47021746318 (push)** passed on implementation commit `938b84cf97ac9935a59c2c9563ca9a1cff0196fe`.
-- Sandbox transaction journal implementation and manager integration passed TGG FORGE CI **run #47022701764 (#135)** on exact source head `2b6161a7429a73743b4c8d160d05e87b5b18e32d`.
+- Sandbox transaction journal implementation and manager integration passed TGG FORGE CI **run #47022701764 (#135)** on source head `2b6161a7429a73743b4c8d160d05e87b5b18e32d`.
+- PostgreSQL shared task-claim and Release Guard store adapters passed TGG FORGE CI **run #47022953290 (#146)** on source head `33fe80b16b25af1329edce23b386a37412d12051`.
 - All seven workspace build targets passed.
-- **184 tests passed** across the five workspaces: Fastlane 21, Merge Intelligence 20, Orchestrator 20, Release Guard 13, Sandbox Manager 110.
+- **188 tests passed** across the five workspaces: Fastlane 21, Merge Intelligence 20, Orchestrator 22, Release Guard 15, Sandbox Manager 110.
 - npm audit: **0 vulnerabilities**.
 - Fastlane process-runner tests include real child-process execution and POSIX process-group cancellation.
 - Merge Intelligence integration tests execute a real Git repository diff in CI.
 - The follow-up run verifies CLI trusted-config wiring, local queue concurrency, serialized Release Guard transitions, and merge-path/parser edge cases.
 - Run #135 additionally verifies transaction rollback, durable journal replay after simulated interruption, corrupt-journal fail-closed behavior, and manager create/snapshot/restore/clone transaction integration.
+- Run #146 verifies PostgreSQL task claim uniqueness and Release Guard row-lock/commit/rollback behavior using adapter contract tests; it does not claim a live production database was provisioned or migrated.
 
 ## Safety boundaries
 
@@ -51,8 +53,8 @@ npm run verify
 - [x] Sandbox transaction journal rollback, crash replay, corrupt-journal rejection, and manager integration tests pass; broader crash-stage fault injection remains a hardening follow-up.
 - [x] Trusted command allowlist is wired into CLI; process-tree cancellation still needs Windows/Android target-host validation.
 - [x] Merge Intelligence has real Git-diff integration coverage.
-- [ ] Release Guard is connected to a real host identity provider, shared multi-host storage, and verified deployment adapters.
-- [ ] Orchestrator has a shared multi-host atomic-claim backend; durable single-host task definitions and updates are implemented.
+- [ ] Release Guard is connected to a real host identity provider and production shared PostgreSQL database; adapter and migration are implemented, and real deployment/rollback adapters remain outstanding.
+- [ ] Orchestrator's PostgreSQL atomic-claim adapter is connected to a provisioned shared database; adapter and migration are implemented, while leases/recovery remain outstanding.
 - [ ] Windows and Android checks pass on supported target environments.
 - [ ] Cross-package regression, security review, and release-owner approval are complete.
 
