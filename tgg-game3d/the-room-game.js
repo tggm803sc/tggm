@@ -40,6 +40,7 @@ let session = createStudioSession();
 let take = null;
 let review = null;
 let playTimer = null;
+let playbackTick = null;
 let playStep = 0;
 let releasedSummary = takeSummary(studioRelease(progress));
 
@@ -294,6 +295,11 @@ function changeTempo(delta) {
   const result = setTempo(session, base + delta);
   if (!result.changed) return;
   session = result.session;
+  // Keep a running preview locked to the newly selected tempo.
+  if (playTimer !== null && playbackTick) {
+    clearInterval(playTimer);
+    playTimer = setInterval(playbackTick, Math.max(60, stepDurationMs(session.tempo)));
+  }
   showToast(`Tempo ${session.tempo} BPM`);
   renderGrid();
   renderChecklist();
@@ -302,6 +308,7 @@ function changeTempo(delta) {
 function stopPlayback() {
   if (playTimer !== null) clearInterval(playTimer);
   playTimer = null;
+  playbackTick = null;
   btnPlay.textContent = 'PLAY';
   btnPlay.setAttribute('aria-pressed', 'false');
   for (const button of grid.querySelectorAll('.step.playing')) button.classList.remove('playing');
@@ -338,8 +345,9 @@ function startPlayback() {
       }
     }
   };
+  playbackTick = tick;
   tick();
-  playTimer = setInterval(tick, Math.max(60, stepDurationMs(session.tempo ?? 92)));
+  playTimer = setInterval(playbackTick, Math.max(60, stepDurationMs(session.tempo ?? 92)));
 }
 
 function captureTake() {
@@ -473,6 +481,13 @@ if (lastSaveStatus === 'newer') {
 } else if (lastSaveStatus === 'corrupt') {
   showToast('The campaign save could not be read safely');
 }
+
+// Stop the preview when the player backgrounds or leaves the route. This avoids
+// hidden audio continuing on mobile and releases the interval promptly.
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden') stopPlayback();
+});
+window.addEventListener('pagehide', stopPlayback);
 
 buildGrid();
 render();
