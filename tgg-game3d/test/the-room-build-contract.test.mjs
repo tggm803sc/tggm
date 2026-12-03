@@ -135,3 +135,16 @@ test('Studio 808 restores and autosaves its arrangement through the shared campa
   assert.match(progress, /export function setStudioSession/);
   assert.match(progress, /payload\.studioSession = session/);
 });
+
+
+test('the launch screen uses one canonical Local player profile creator', async () => {
+  const html = await source('index.html');
+  const build = await source('build.mjs');
+  const profile = await source('src/profile-panel.js');
+  assert.match(html, /id="playerIdentity"/);
+  assert.match(build, /src\/profile-panel\.js/);
+  assert.match(build, /src="\.\/profile\.js"/);
+  assert.match(profile, /alias: 'Local'/);
+  assert.match(profile, /identity\.textContent/);
+  assert.doesNotMatch(html, /id="playerCareerForm"/);
+});
