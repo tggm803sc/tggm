@@ -298,14 +298,14 @@ export class DiskProvider implements SandboxProvider {
       payload,
     };
     const temp = path.join(dir, `.${safeId(id)}.${randomUUID()}.tmp`);
-    const handle = await open(temp, 'wx', 0o600);
     try {
-      await handle.writeFile(JSON.stringify(envelope) + '\n', 'utf8');
-      await handle.sync();
-    } finally {
-      await handle.close();
-    }
-    try {
+      const handle = await open(temp, 'wx', 0o600);
+      try {
+        await handle.writeFile(JSON.stringify(envelope) + '\n', 'utf8');
+        await handle.sync();
+      } finally {
+        await handle.close();
+      }
       if (exclusive) {
         // The provider-wide lock makes the preceding existence check exclusive
         // across cooperating TGG FORGE processes.
@@ -318,6 +318,8 @@ export class DiskProvider implements SandboxProvider {
       const dirHandle = await open(dir, 'r');
       try { await dirHandle.sync(); } finally { await dirHandle.close(); }
     } catch (error) {
+      // Also remove a partial temp file if writeFile or fsync fails before the
+      // rename phase begins. Leaving it behind wastes space after interruptions.
       await rm(temp, { force: true }).catch(() => undefined);
       throw error;
     }
