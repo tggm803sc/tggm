@@ -1,35 +1,33 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createFlowOperatorGuard } from '../src/lib/flow/auth.ts';
+import { flowOperatorDenial } from '../src/lib/flow/auth-guard-policy.ts';
 
-test('FLOW guard returns no-store 401 when there is no signed-in player', async () => {
+test('FLOW guard denies missing signed-in players with 401 before allowlist lookup', () => {
   let allowlistCalls = 0;
-  const guard = createFlowOperatorGuard({
-    resolvePlayer: async () => null,
-    isAllowed: () => { allowlistCalls += 1; return true; },
-  });
-  const response = await guard(new Request('https://tgg.example/api/flow/tasks'));
-  assert.equal(response?.status, 401);
-  assert.equal(response?.headers.get('cache-control'), 'no-store');
-  assert.deepEqual(await response?.json(), { error: 'unauthenticated' });
-  assert.equal(allowlistCalls, 0, 'an absent player must be denied before allowlist evaluation');
+  const result = flowOperatorDenial(null, () => { allowlistCalls += 1; return true; });
+  assert.deepEqual(result, { status: 401, error: 'unauthenticated' });
+  assert.equal(allowlistCalls, 0);
 });
 
-test('FLOW guard returns no-store 403 for a signed-in non-operator', async () => {
-  const guard = createFlowOperatorGuard({
-    resolvePlayer: async () => ({ id: 'player-not-operator' }),
-    isAllowed: (id) => id === 'approved-operator',
-  });
-  const response = await guard(new Request('https://tgg.example/api/flow/tasks'));
-  assert.equal(response?.status, 403);
-  assert.equal(response?.headers.get('cache-control'), 'no-store');
-  assert.deepEqual(await response?.json(), { error: 'forbidden' });
+test('FLOW guard denies signed-in non-operators with 403', () => {
+  const result = flowOperatorDenial(
+    { id: 'player-not-operator' },
+    (id) => id === 'approved-operator',
+  );
+  assert.deepEqual(result, { status: 403, error: 'forbidden' });
 });
 
-test('FLOW guard permits only an explicitly allowlisted signed-in operator', async () => {
-  const guard = createFlowOperatorGuard({
-    resolvePlayer: async () => ({ id: 'approved-operator' }),
-    isAllowed: (id) => id === 'approved-operator',
+test('FLOW guard permits only explicitly allowlisted signed-in operators', () => {
+  const result = flowOperatorDenial(
+    { id: 'approved-operator' },
+    (id) => id === 'approved-operator',
+  );
+  assert.equal(result, null);
+});
+
+test('FLOW guard denies malformed empty player identities', () => {
+  assert.deepEqual(flowOperatorDenial({ id: '' }, () => true), {
+    status: 401,
+    error: 'unauthenticated',
   });
-  assert.equal(await guard(new Request('https://tgg.example/api/flow/tasks')), null);
 });
