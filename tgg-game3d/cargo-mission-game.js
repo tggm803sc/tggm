@@ -51,6 +51,7 @@ const input = { throttle: false, brake: false, left: false, right: false, handbr
 const objective = document.getElementById('objective');
 const stage = document.getElementById('stage');
 const status = document.getElementById('status');
+const careerStatus = document.getElementById('careerStatus');
 const speed = document.getElementById('speed');
 const toast = document.getElementById('toast');
 const distance = document.getElementById('distance');
@@ -107,6 +108,7 @@ function syncHud() {
         ? ' · SESSION ONLY'
         : '';
   status.textContent = (view.state.stage === 'complete' ? 'MAYA STORY UNLOCKED' : 'SALT FLATS · FREIGHT ROUTE') + saveLabel;
+  if (careerStatus) careerStatus.textContent = view.career.text;
   const target = targetForStage(view.state.stage);
   waypoint.visible = Boolean(target);
   if (target) waypoint.position.set(target.x, 0, target.z);

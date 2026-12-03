@@ -26,6 +26,9 @@ body{overflow-x:hidden}
 .eyebrow{display:block;color:var(--lime);font-size:9px;letter-spacing:.2em;margin:0 0 5px}
 .mission strong{display:block;font-size:clamp(13px,2.4vw,18px);line-height:1.25}
 .mission span:last-child,.status span{display:block;color:var(--muted);font-size:9px;letter-spacing:.1em;margin-top:5px}
+/* Career progress sits under the stage line and wraps inside the HUD instead of
+   widening it past a 320px phone. */
+.mission span.career-status{color:#c7ff00b8;font-size:8px;line-height:1.4;letter-spacing:.06em;white-space:normal;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
 .status{text-align:right}
 .status b{display:block;font-size:16px;margin-top:5px;color:var(--lime);font-variant-numeric:tabular-nums}
 

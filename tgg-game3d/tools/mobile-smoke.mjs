@@ -34,6 +34,19 @@ const DIST = resolve(ROOT, 'dist');
 const DEVICE = devices['iPhone 12']; // 390x844 CSS px, DPR 3, touch, mobile UA.
 const TOUCH_MIN = 44; // WCAG 2.5.5 / the repo's own --touch token.
 const SAVE_KEY = 'tgg.world.act1.v1';
+const PROFILE_KEY = 'tgg.world.profile.v1';
+
+// A local profile is what makes a career lane earn; without one the HUD says so.
+const profileSeed = (career) => JSON.stringify({
+  version: 1,
+  id: 'local-player',
+  alias: 'Local',
+  career,
+  background: 'independent',
+  avatar: 'streetwear',
+  createdAt: '2026-12-03T00:00:00.000Z',
+  updatedAt: '2026-12-03T00:00:00.000Z',
+});
 
 // The controls a drive surface cannot do without. Each must be on screen and at
 // least TOUCH_MIN in both directions once the overlay is dismissed.
@@ -186,6 +199,24 @@ function assertSequencer(layout, scene) {
   );
 }
 
+/** The career line and whether it stays inside its HUD panel and the viewport. */
+async function readCareerHud(page) {
+  return page.evaluate(() => {
+    const line = document.getElementById('careerStatus');
+    if (!line) return null;
+    const rect = line.getBoundingClientRect();
+    const panel = line.closest('.mission')?.getBoundingClientRect() ?? null;
+    return {
+      text: line.textContent.trim(),
+      w: Math.round(rect.width),
+      h: Math.round(rect.height),
+      lines: Math.max(1, Math.round(rect.height / (parseFloat(getComputedStyle(line).lineHeight) || 14))),
+      insidePanel: panel ? rect.left >= panel.left - 1 && rect.right <= panel.right + 1 : false,
+      onScreen: rect.left >= -1 && rect.right <= window.innerWidth + 1 && rect.top >= -1,
+    };
+  });
+}
+
 /** The HUD readouts both 3D routes share, as text. */
 function readHud(page) {
   return page.evaluate(() => {
@@ -297,17 +328,22 @@ async function main() {
   const worldErrors = [];
   const cargoErrors = [];
 
-  const openPage = async (seed, bucket = roomErrors, viewport = null) => {
+  const openPage = async (seed, bucket = roomErrors, viewport = null, profile = null) => {
     const context = await browser.newContext({ ...DEVICE, ...(viewport ? { viewport } : {}) });
-    if (seed) {
+    const seeded = [];
+    if (seed) seeded.push([SAVE_KEY, JSON.stringify(seed)]);
+    if (profile) seeded.push([PROFILE_KEY, profile]);
+    if (seeded.length > 0) {
       await context.addInitScript(
-        ([key, value]) => {
+        (entries) => {
           // Seed the first load only: a reload has to read whatever the run saved.
           try {
-            if (!window.localStorage.getItem(key)) window.localStorage.setItem(key, value);
+            for (const [key, value] of entries) {
+              if (!window.localStorage.getItem(key)) window.localStorage.setItem(key, value);
+            }
           } catch { /* storage blocked */ }
         },
-        [SAVE_KEY, JSON.stringify(seed)],
+        seeded,
       );
     }
     const page = await context.newPage();
@@ -362,7 +398,7 @@ async function main() {
       ui: { lastScreen: 1 },
       journal: { completed: CARGO_UNLOCKED_JOURNAL },
     };
-    const { context, page } = await openPage(seed);
+    const { context, page } = await openPage(seed, roomErrors, null, profileSeed('producer'));
     await page.goto(`${origin}/the-room.html`);
     await page.waitForSelector('#gate.hidden', { state: 'attached' });
     await beatStage(page, '0 / 6');
@@ -372,6 +408,14 @@ async function main() {
       await page.getAttribute('#interior', 'data-lighting') === 'session',
       'unlocked: the live room lights the desk',
       await page.getAttribute('#interior', 'data-lighting'),
+    );
+    const careerStart = await readCareerHud(page);
+    record(
+      Boolean(careerStart)
+        && careerStart.insidePanel
+        && careerStart.text === 'MUSIC PRODUCER · LVL 1 · 0 XP · 0 REP',
+      'unlocked: the HUD starts the selected career at level 1',
+      careerStart ? careerStart.text : 'no career line',
     );
 
     // Beat 1 — Maya.
@@ -440,10 +484,41 @@ async function main() {
     }, SAVE_KEY);
     record(Boolean(stored?.studio?.title), 'release: the record is in the save-v2 document', stored?.studio?.title ?? 'no studio record');
 
-    // A phone reload must not lose the record.
+    // A phone reload must not lose the record. The reloaded page has no memory of
+    // the session, so the panel can only come back from the save: it has to name
+    // the same take, and the save must still hold that exact release.
+    const savedBeforeReload = stored?.studio ?? null;
     await page.reload();
     await page.waitForSelector('#completePanel:not(.hidden)');
-    record(true, 'reload: the released record survives a phone reload');
+    await beatStage(page, '6 / 6');
+    const reloadedVisible = await page.isVisible('#completePanel');
+    const reloadedSummary = (await page.textContent('#releaseSummary')).trim();
+    const reloaded = await page.evaluate((key) => {
+      try { return JSON.parse(window.localStorage.getItem(key) ?? 'null'); } catch { return null; }
+    }, SAVE_KEY);
+    const reloadedRelease = reloaded?.studio ?? null;
+    const namesRecord = Boolean(savedBeforeReload)
+      && reloadedSummary.includes(savedBeforeReload.title)
+      && reloadedSummary.includes(`score ${savedBeforeReload.score}/100`);
+    record(
+      reloadedVisible
+        && Boolean(savedBeforeReload?.title)
+        && namesRecord
+        && reloadedRelease?.title === savedBeforeReload.title
+        && reloadedRelease?.score === savedBeforeReload.score
+        && reloadedRelease?.releasedAt === savedBeforeReload.releasedAt,
+      'reload: the released record survives a phone reload',
+      reloadedRelease
+        ? `“${reloadedRelease.title}” · score ${reloadedRelease.score}/100 · summary ${namesRecord ? 'names it' : 'lost it'}`
+        : 'no studio release in the reloaded save',
+    );
+    const careerReloaded = await readCareerHud(page);
+    record(
+      Boolean(careerReloaded)
+        && careerReloaded.text === 'MUSIC PRODUCER · LVL 4 · 700 XP · 52 REP',
+      'career: the Room awards XP in play and the level survives the reload',
+      careerReloaded ? careerReloaded.text : 'no career line',
+    );
     await context.close();
   }
 
@@ -458,7 +533,7 @@ async function main() {
       ui: { lastScreen: 1 },
       journal: { completed: CARGO_UNLOCKED_JOURNAL },
     };
-    const { context, page } = await openPage(seed, roomErrors, { width: 320, height: 568 });
+    const { context, page } = await openPage(seed, roomErrors, { width: 320, height: 568 }, profileSeed('producer'));
     await page.goto(`${origin}/the-room.html`);
     await page.waitForSelector('#gate.hidden', { state: 'attached' });
     await beatStage(page, '0 / 6');
@@ -511,6 +586,16 @@ async function main() {
       'room 320 release: the completion panel names the released record',
       narrowSummary.slice(0, 96),
     );
+    const narrowCareer = await readCareerHud(page);
+    record(
+      Boolean(narrowCareer)
+        && narrowCareer.onScreen
+        && /MUSIC PRODUCER · LVL 4 · 700 XP/.test(narrowCareer.text),
+      'room 320: the career HUD fits the phone and shows the earned level',
+      narrowCareer
+        ? `${narrowCareer.text} · ${narrowCareer.lines} line${narrowCareer.lines === 1 ? '' : 's'} in ${narrowCareer.w}px`
+        : 'no career line',
+    );
     await context.close();
   }
 
@@ -562,6 +647,14 @@ async function main() {
       !(await page.isVisible('#start')) && Number(running.speed) >= 0,
       'world: Start the engine dismisses the card and leaves the HUD live',
       `card hidden · speed ${running.speed} · ${running.distance} to ${running.objective}`,
+    );
+    const worldCareer = await readCareerHud(page);
+    record(
+      Boolean(worldCareer)
+        && worldCareer.insidePanel
+        && worldCareer.text === 'RECORDING ARTIST · LVL 1 · 0 XP · 0 REP',
+      'world: the HUD shows the career the profile saved',
+      worldCareer ? worldCareer.text : 'no career line',
     );
     await context.close();
   }
@@ -652,13 +745,25 @@ async function main() {
       'world start (320x568): the docked button starts the drive',
       `card hidden · speed ${narrow.speed} · ${narrow.distance} to ${narrow.objective}`,
     );
+    const narrowCareer = await readCareerHud(page);
+    record(
+      Boolean(narrowCareer)
+        && narrowCareer.onScreen
+        && narrowCareer.insidePanel
+        && narrowCareer.lines <= 2
+        && /RECORDING ARTIST · LVL 1/.test(narrowCareer.text),
+      'world start (320x568): the career line wraps inside the HUD, not off the phone',
+      narrowCareer
+        ? `${narrowCareer.text} · ${narrowCareer.lines} line${narrowCareer.lines === 1 ? '' : 's'} in ${narrowCareer.w}px`
+        : 'no career line',
+    );
     await context.close();
   }
 
   // --- cargo-mission.html: the van and its HUD at 390px ---------------------
   heading('cargo-mission.html · the cargo HUD (390px)');
   {
-    const { context, page } = await openPage(null, cargoErrors);
+    const { context, page } = await openPage(null, cargoErrors, null, profileSeed('event-promoter'));
     await page.goto(`${origin}/cargo-mission.html`);
     await page.waitForSelector('#storyIntro:not(.hidden)');
     await assertScene(page, 'cargo');
@@ -689,13 +794,21 @@ async function main() {
       'cargo: collecting the van advances the HUD',
       `"${before.objective}" → "${after.objective}" · ${after.speed}`,
     );
+    const cargoCareer = await readCareerHud(page);
+    record(
+      Boolean(cargoCareer)
+        && cargoCareer.insidePanel
+        && cargoCareer.text === 'EVENT PROMOTER · LVL 1 · 0 XP · 0 REP',
+      'cargo: the HUD shows the selected career lane',
+      cargoCareer ? cargoCareer.text : 'no career line',
+    );
     await context.close();
   }
 
   // --- cargo-mission.html at 320x568: the van on the narrowest phone --------
   heading('cargo-mission.html · the cargo HUD (320x568)');
   {
-    const { context, page } = await openPage(null, cargoErrors, { width: 320, height: 568 });
+    const { context, page } =     await openPage(null, cargoErrors, { width: 320, height: 568 }, profileSeed('event-promoter'));
     await page.goto(`${origin}/cargo-mission.html`);
     await page.waitForSelector('#storyIntro:not(.hidden)');
     await assertPhoneLayout(page, 'cargo 320 intro');
@@ -712,6 +825,37 @@ async function main() {
       drivingNarrow.distance !== beforeDrive.distance && /\d/.test(drivingNarrow.speed),
       'cargo 320: START CARGO SHIFT reaches the van and its HUD',
       `${beforeDrive.distance} → ${drivingNarrow.distance} · speed ${drivingNarrow.speed}`,
+    );
+    await context.close();
+  }
+
+  // --- index.html at 1280x900: the same HUD on a desktop viewport -----------
+  heading('index.html · the career HUD (1280x900 desktop)');
+  {
+    const { context, page } = await openPage(null, worldErrors, { width: 1280, height: 900 }, profileSeed('artist'));
+    await page.goto(`${origin}/index.html`);
+    await page.waitForSelector('#start');
+    await page.click('#btnStart');
+    await page.waitForSelector('#start.hidden', { state: 'attached' });
+    const desktopCareer = await readCareerHud(page);
+    record(
+      Boolean(desktopCareer)
+        && desktopCareer.onScreen
+        && desktopCareer.insidePanel
+        && desktopCareer.lines === 1,
+      'world desktop: the career line sits on one line inside the HUD',
+      desktopCareer
+        ? `${desktopCareer.text} · ${desktopCareer.w}x${desktopCareer.h}`
+        : 'no career line',
+    );
+    const desktopLayout = await page.evaluate(() => ({
+      pageWidth: document.documentElement.scrollWidth,
+      viewport: document.documentElement.clientWidth,
+    }));
+    record(
+      desktopLayout.pageWidth <= desktopLayout.viewport + 1,
+      'world desktop: the HUD and career line do not scroll the page sideways',
+      `page ${desktopLayout.pageWidth}px in ${desktopLayout.viewport}px`,
     );
     await context.close();
   }

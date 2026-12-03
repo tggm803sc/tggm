@@ -1,4 +1,5 @@
 import { JOURNAL_LIMIT } from './progress.js';
+import { hasCareerProgress, mergeCareerProgression } from './career-progression.js';
 
 // Optional server-side career sync for TGG World.
 //
@@ -85,6 +86,11 @@ export function mergeProgress(local, remote) {
         ...(Array.isArray(mine.journal?.completed) ? mine.journal.completed : []),
       ].filter((id) => typeof id === 'string' && id.trim().length > 0 && id.length <= 128))].slice(-JOURNAL_LIMIT),
     },
+    // Career XP and reputation only ever move forward, so a save merge keeps the
+    // higher lane values rather than whichever document was read last.
+    ...(hasCareerProgress(mine.career) || hasCareerProgress(theirs.career)
+      ? { career: mergeCareerProgression(mine.career, theirs.career) }
+      : {}),
   };
 }
 

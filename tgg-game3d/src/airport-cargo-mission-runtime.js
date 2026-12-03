@@ -9,6 +9,7 @@ import {
 import { interactWithCargoMission } from './cargo-mission-interactions.js';
 import { defaultProgress } from './progress.js';
 import { loadCargoMissionProgress, saveCargoMissionProgress } from './cargo-mission-progress.js';
+import { careerHud, readSelectedCareer } from './career-save.js';
 
 const DEFAULT_HQ = Object.freeze({ x: 0, z: 0 });
 const DEFAULT_HQ_RADIUS = 12;
@@ -57,7 +58,10 @@ export function createAirportCargoMissionRuntime({
 
   function persist() {
     if (readOnly) return saveStatus;
-    const result = saveCargoMissionProgress(storage, progress, state, { writable: true });
+    const result = saveCargoMissionProgress(storage, progress, state, {
+      writable: true,
+      careerId: readSelectedCareer(storage),
+    });
     saveStatus = result.status;
     progress = result.progress ?? progress;
     return saveStatus;
@@ -70,6 +74,7 @@ export function createAirportCargoMissionRuntime({
       vanPosition: Object.freeze({ x: van.pos.x, z: van.pos.z }),
       saveStatus,
       writable: !readOnly,
+      career: careerHud(storage),
     });
   }
 

@@ -7,6 +7,8 @@ import {
   loadPlayerProfile,
   savePlayerProfile,
 } from './player-profile.js';
+import { careerProgressSummary, nextCareerMilestone } from './career-progression.js';
+import { SAVE_KEY, careerProgression, parseProgress } from './progress.js';
 
 const STYLE = {
   section: 'margin:16px 0;padding:14px;border:1px solid rgba(199,255,0,.24);border-radius:16px;background:rgba(9,13,18,.72)',
@@ -76,6 +78,11 @@ function build() {
   careerFocus.id = 'playerCareerFocus';
   careerFocus.setAttribute('style', 'margin:10px 0 0;color:#c7ff00;font-size:12px;line-height:1.5');
 
+  // The saved career level, XP and reputation, read from save v3. This is the
+  // profile view of the same numbers the in-game HUD shows.
+  const careerProgress = document.createElement('p');
+  careerProgress.id = 'playerCareerProgress';
+  careerProgress.setAttribute('style', 'margin:8px 0 0;color:#aeb8c5;font-size:12px;line-height:1.5');
 
   const alias = document.createElement('input');
   alias.id = 'playerAlias';
@@ -117,14 +124,29 @@ function build() {
     : savedProfile
       ? 'Existing profile loaded on this device.'
       : 'New profile · choose your path to begin.';
-  section.append(heading, intro, grid, careerFocus, status);
+  section.append(heading, intro, grid, careerFocus, careerProgress, status);
   // The button can sit inside the short-phone dock, so anchor on that wrapper.
   const anchor = startButton.closest('.cta-dock') ?? startButton;
   if (anchor.parentNode === card) card.insertBefore(section, anchor);
   else card.append(section);
 
+  const updateCareerProgress = () => {
+    const stored = parseProgress(safeStorage()?.getItem(SAVE_KEY) ?? null);
+    const progression = careerProgression(stored.progress);
+    const summary = careerProgressSummary(progression, career.value);
+    if (!summary) {
+      careerProgress.textContent = '';
+      return;
+    }
+    const next = nextCareerMilestone(progression, career.value);
+    const threshold = summary.nextLevelXp === null
+      ? 'max level'
+      : `${summary.xp}/${summary.nextLevelXp} XP to level ${summary.level + 1}`;
+    careerProgress.textContent = `LEVEL ${summary.level} · ${threshold} · ${summary.reputation} REP · ${summary.milestoneCount}/${summary.milestoneTotal} milestones${next ? ` · next: ${next.label}` : ' · all recorded'}`;
+  };
   const updateCareerFocus = () => {
     careerFocus.textContent = CAREER_OPTIONS.find((item) => item.id === career.value)?.focus ?? '';
+    updateCareerProgress();
   };
   career.addEventListener('change', updateCareerFocus);
   updateCareerFocus();
@@ -157,6 +179,7 @@ function build() {
       return;
     }
     savedProfile = saved.profile;
+    updateCareerProgress();
     if (identity) identity.textContent = `${saved.profile.alias} · ${careerLabel(saved.profile.career)}`;
     status.textContent = `Profile saved · ${saved.profile.alias} · ${saved.profile.career}`;
     status.style.color = '#c7ff00';
