@@ -4,9 +4,16 @@
 // A stylesheet can promise a 44px cell, but only a browser can prove the take
 // console fits a 390px phone, that the sixteen steps scroll inside their own
 // wrap instead of scrolling the page sideways, and that a take can be walked
-// from MEET MAYA to RELEASE with a thumb. This drives the built route from
+// from MEET MAYA to RELEASE with a thumb. This drives the built routes from
 // dist/ in headless Chromium at 390x844 with touch enabled, and fails on a
 // console error, a sideways page scroll, or a control below its minimum size.
+//
+// All three routes are covered, each in the state a player actually meets it:
+//   the-room.html        the gate, then MEET MAYA → RELEASE
+//   index.html           the start card, then the coupe's drive surface
+//   cargo-mission.html   the story intro, the job card, then the van's HUD
+// The 3D routes get there in software WebGL, so a route that fails to boot shows
+// up as a missing canvas rather than a silently green layout.
 //
 // Run: npm run build && npm run test:mobile
 //
@@ -25,6 +32,30 @@ const DIST = resolve(ROOT, 'dist');
 const DEVICE = devices['iPhone 12']; // 390x844 CSS px, DPR 3, touch, mobile UA.
 const TOUCH_MIN = 44; // WCAG 2.5.5 / the repo's own --touch token.
 const SAVE_KEY = 'tgg.world.act1.v1';
+
+// The controls a drive surface cannot do without. Each must be on screen and at
+// least TOUCH_MIN in both directions once the overlay is dismissed.
+// The career sync in src/cloud.js is optional and only answered by the TGG app at
+// /game/. On Pages there is no handler, the route is designed to degrade to the
+// local save, and the 404 that produces is not a defect — so it is excluded here
+// and the fallback is asserted instead. Any other 4xx/5xx still fails the run.
+const OPTIONAL_SERVER = /\/api\/world\/(save|runs)$/;
+
+const DRIVE_CONTROLS = {
+  world: {
+    gas: '#btnGas',
+    brake: '#btnBrake',
+    handbrake: '#btnHandbrake',
+    left: '#btnLeft',
+    right: '#btnRight',
+  },
+  cargo: {
+    gas: '[data-control="throttle"]',
+    brake: '[data-control="brake"]',
+    left: '[data-control="left"]',
+    right: '[data-control="right"]',
+  },
+};
 
 // The journal an airport cargo run leaves behind. Written by the route itself in
 // play; seeded here so the phone pass can start at MEET MAYA.
@@ -153,6 +184,73 @@ function assertSequencer(layout, scene) {
   );
 }
 
+/** The HUD readouts both 3D routes share, as text. */
+function readHud(page) {
+  return page.evaluate(() => {
+    const text = (id) => document.getElementById(id)?.textContent?.trim() ?? '';
+    return {
+      objective: text('objective'),
+      stage: text('stage'),
+      status: text('status'),
+      distance: text('distance'),
+      speed: text('speed'),
+    };
+  });
+}
+
+/** A route is only measurable if its scene actually painted. */
+async function assertScene(page, route) {
+  const canvas = await page.evaluate(() => {
+    const node = document.querySelector('#scene canvas');
+    if (!node) return null;
+    const rect = node.getBoundingClientRect();
+    return { w: Math.round(rect.width), h: Math.round(rect.height) };
+  });
+  record(
+    Boolean(canvas) && canvas.w > 0 && canvas.h > 0,
+    `${route}: the 3D scene paints on the phone`,
+    canvas ? `canvas ${canvas.w}x${canvas.h}` : 'no canvas in #scene',
+  );
+  return canvas;
+}
+
+/** Every named control exists, is visible, and clears the touch floor. */
+async function assertDriveSurface(page, route, selectors) {
+  const found = await page.evaluate((map) => {
+    const out = {};
+    for (const [name, selector] of Object.entries(map)) {
+      const element = document.querySelector(selector);
+      if (!element) {
+        out[name] = null;
+        continue;
+      }
+      const rect = element.getBoundingClientRect();
+      out[name] = {
+        visible: element.getClientRects().length > 0,
+        w: Math.round(rect.width),
+        h: Math.round(rect.height),
+      };
+    }
+    return out;
+  }, selectors);
+  const missing = Object.entries(found).filter(([, box]) => !box || !box.visible).map(([name]) => name);
+  const present = Object.entries(found).filter(([, box]) => box && box.visible);
+  record(
+    missing.length === 0,
+    `${route}: the drive surface has every control on screen`,
+    missing.length > 0 ? `missing ${missing.join(', ')}` : present.map(([name]) => name).join(', '),
+  );
+  const small = present.filter(([, box]) => box.w < TOUCH_MIN || box.h < TOUCH_MIN);
+  record(
+    missing.length === 0 && small.length === 0,
+    `${route}: every drive control is at least ${TOUCH_MIN}x${TOUCH_MIN}`,
+    small.length > 0
+      ? small.map(([name, box]) => `${name} ${box.w}x${box.h}`).join(', ')
+      : present.map(([name, box]) => `${name} ${box.w}x${box.h}`).join(', '),
+  );
+  return found;
+}
+
 async function beatStage(page, expected) {
   await page.waitForFunction(
     (want) => document.getElementById('stage')?.textContent?.includes(want),
@@ -164,9 +262,11 @@ async function beatStage(page, expected) {
 async function main() {
   const { server, origin } = await serveDist();
   const browser = await chromium.launch({ args: ['--no-sandbox'] });
-  const errors = [];
+  const roomErrors = [];
+  const worldErrors = [];
+  const cargoErrors = [];
 
-  const openPage = async (seed) => {
+  const openPage = async (seed, bucket = roomErrors) => {
     const context = await browser.newContext({ ...DEVICE });
     if (seed) {
       await context.addInitScript(
@@ -182,14 +282,23 @@ async function main() {
     const page = await context.newPage();
     page.setDefaultTimeout(15000);
     page.on('console', (message) => {
-      if (message.type() === 'error') errors.push(message.text());
+      if (message.type() !== 'error') return;
+      if (OPTIONAL_SERVER.test(message.location?.()?.url ?? '')) return;
+      bucket.push(message.text());
     });
-    page.on('pageerror', (error) => errors.push(String(error)));
+    page.on('pageerror', (error) => bucket.push(String(error)));
+    // A missing file is a page error too, but the console only says "404": keep
+    // the path so the failure line names the resource.
+    page.on('response', (response) => {
+      if (response.status() < 400) return;
+      if (OPTIONAL_SERVER.test(response.url())) return;
+      bucket.push(`${response.status()} ${new URL(response.url()).pathname}`);
+    });
     return { context, page };
   };
 
   console.log(`Studio 808 · phone smoke · ${DEVICE.viewport.width}x${DEVICE.viewport.height} @${DEVICE.deviceScaleFactor}x · chromium ${browser.version()}`);
-  console.log(`route ${origin}/the-room.html`);
+  console.log(`routes ${origin}/index.html · /cargo-mission.html · /the-room.html`);
 
   // --- a save that has not cleared the airport cargo gate --------------------
   heading('a fresh save (the story gate holds)');
@@ -328,8 +437,82 @@ async function main() {
     await context.close();
   }
 
+  // --- index.html: the coupe's drive surface at 390px -----------------------
+  heading('index.html · the coupe (390px)');
+  {
+    const { context, page } = await openPage(null, worldErrors);
+    await page.goto(`${origin}/index.html`);
+    await page.waitForSelector('#start');
+    await assertScene(page, 'world');
+    await assertPhoneLayout(page, 'world start');
+    const parked = await readHud(page);
+    const localSave = (await page.textContent('#startBest')).trim();
+    record(
+      /no completed run|best/i.test(localSave),
+      'world: the device save loads with no career API behind it',
+      localSave,
+    );
+    record(
+      parked.objective.includes('Studio 808') && /^\d+$/.test(parked.speed),
+      'world: the HUD starts parked with the first stop named',
+      `objective "${parked.objective}" · speed ${parked.speed}`,
+    );
+
+    await page.click('#btnStart');
+    await page.waitForSelector('#start.hidden', { state: 'attached' });
+    await assertDriveSurface(page, 'world', DRIVE_CONTROLS.world);
+    await assertPhoneLayout(page, 'world driving');
+    const running = await readHud(page);
+    record(
+      !(await page.isVisible('#start')) && Number(running.speed) >= 0,
+      'world: Start the engine dismisses the card and leaves the HUD live',
+      `card hidden · speed ${running.speed} · ${running.distance} to ${running.objective}`,
+    );
+    await context.close();
+  }
+
+  // --- cargo-mission.html: the van and its HUD at 390px ---------------------
+  heading('cargo-mission.html · the cargo HUD (390px)');
+  {
+    const { context, page } = await openPage(null, cargoErrors);
+    await page.goto(`${origin}/cargo-mission.html`);
+    await page.waitForSelector('#storyIntro:not(.hidden)');
+    await assertScene(page, 'cargo');
+    const before = await readHud(page);
+    record(
+      before.objective.length > 0 && /SALT FLATS/.test(before.status),
+      'cargo: the HUD names the stop and the freight route',
+      `"${before.objective}" · "${before.status}" · ${before.distance}`,
+    );
+    const introLayout = await assertPhoneLayout(page, 'cargo intro');
+    record(
+      (await page.textContent('#storyStep')).includes('RETURN TO CITY · 1 /'),
+      'cargo: the story intro opens on its first beat',
+      (await page.textContent('#storyStep')).trim(),
+    );
+
+    await page.click('#storySkip');
+    await page.waitForSelector('#start:not(.hidden)');
+    await assertPhoneLayout(page, 'cargo start');
+    record(true, 'cargo: skipping the intro reveals the job card', introLayout.panel ? `intro panel ${introLayout.panel.w}x${introLayout.panel.h}` : 'no intro panel');
+
+    await page.click('#begin');
+    await page.waitForSelector('#start.hidden', { state: 'attached' });
+    await assertDriveSurface(page, 'cargo', DRIVE_CONTROLS.cargo);
+    await assertPhoneLayout(page, 'cargo driving');
+    const after = await readHud(page);
+    record(
+      after.objective !== before.objective && /\d/.test(after.speed),
+      'cargo: collecting the van advances the HUD',
+      `"${before.objective}" → "${after.objective}" · ${after.speed}`,
+    );
+    await context.close();
+  }
+
   heading('console');
-  record(errors.length === 0, 'the route logs no console or page errors', errors.slice(0, 3).join(' | ') || 'clean');
+  for (const [route, bucket] of [['the-room', roomErrors], ['index', worldErrors], ['cargo-mission', cargoErrors]]) {
+    record(bucket.length === 0, `${route}: the route logs no console or page errors`, bucket.slice(0, 3).join(' | ') || 'clean');
+  }
 
   await browser.close();
   server.close();
