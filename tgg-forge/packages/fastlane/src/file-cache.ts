@@ -89,7 +89,7 @@ export class FileCacheAdapter implements CacheAdapter {
     try {
       const handle = await open(temp, 'wx', 0o600);
       try {
-        await handle.writeFile(serialized + '\\n', 'utf8');
+        await handle.writeFile(serialized + '\n', 'utf8');
         await handle.sync();
       } finally {
         await handle.close();
