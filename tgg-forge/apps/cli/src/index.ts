@@ -7,16 +7,20 @@ import { createInMemoryManager, createPersistentManager } from '@tgg/sandbox-man
 import { homedir } from 'node:os';
 import path from 'node:path';
 import { submitJob, executeJobs } from '@tgg/fastlane';
-import { createRelease, requestApproval, approve, markDeployed } from '@tgg/release-guard';
-import { createTask, nextSafeTask, registerAgent } from '@tgg/orchestrator';
+import { FileReleaseStore, ReleaseGuardService } from '@tgg/release-guard';
+import { createTask, claimNextSafeTask, registerAgent, FileTaskClaimStore } from '@tgg/orchestrator';
 
 const rawArgs = process.argv.slice(2);
 const memoryMode = rawArgs.includes('--memory');
 const args = rawArgs.filter((arg) => arg !== '--memory');
 const command = args[0];
+const forgeHome = process.env.TGG_FORGE_HOME ?? path.join(homedir(), '.tgg-forge');
 const manager = memoryMode
   ? createInMemoryManager()
-  : createPersistentManager(process.env.TGG_FORGE_HOME ?? path.join(homedir(), '.tgg-forge'));
+  : createPersistentManager(forgeHome);
+const releaseGuard = new ReleaseGuardService(
+  new FileReleaseStore(path.join(forgeHome, 'releases')),
+);
 
 function printHelp() {
   console.log(`
@@ -27,17 +31,18 @@ Usage:
 
 Storage:
   Default: durable local disk at ~/.tgg-forge (or TGG_FORGE_HOME)
-  --memory: use temporary in-memory storage for this process
+  --memory: use temporary in-memory sandbox storage for this process
 
 Commands:
   env create <name> [files-json]
   snapshot create <env-id> <name>
   snapshot restore <env-id> <snap-id>
   snapshot drift <env-id> [snap-id]
-  job run <name1> <name2> ...
+  job run <name1> <name2> ...   (requires a trusted runner; none is configured by default)
   release new <project> <version> <creator>
-  release approve <release-id> <approver>
-  task next <repo> <capability>
+  release approve <release-id> <approver> [reviewer|releaser|admin]
+  release list [project]
+  task next <repo> <capability> [task-id]
   help
 `);
 }
@@ -69,26 +74,52 @@ async function main() {
     case 'job': {
       if (args[1] === 'run') {
         const names = args.slice(2);
-        const jobs = await Promise.all(names.map((n) => submitJob(n)));
-        const r = await executeJobs(jobs);
-        console.log(`Completed ${r.length} jobs`);
+        if (names.length === 0) throw new Error('at least one job name is required');
+        const jobs = await Promise.all(names.map((name) => submitJob(name)));
+        // No shell/process runner is bundled. executeJobs deliberately fails
+        // closed until the caller injects an authorized trusted runner.
+        await executeJobs(jobs);
       } else printHelp();
       break;
     }
     case 'release': {
       if (args[1] === 'new') {
-        const r = createRelease(args[2], args[3], args[4]);
-        requestApproval(r, args[4]);
-        console.log(`Release created: ${r.id} (${r.status})`);
+        if (!args[2] || !args[3] || !args[4]) {
+          throw new Error('usage: release new <project> <version> <creator>');
+        }
+        const release = await releaseGuard.create(args[2], args[3], args[4]);
+        await releaseGuard.requestApproval(release.id, args[4]);
+        console.log(`Release created and persisted: ${release.id} (${release.status})`);
+      } else if (args[1] === 'approve') {
+        if (!args[2] || !args[3]) {
+          throw new Error('usage: release approve <release-id> <approver> [reviewer|releaser|admin]');
+        }
+        const role = (args[4] ?? 'reviewer') as 'reviewer' | 'releaser' | 'admin';
+        if (!['reviewer', 'releaser', 'admin'].includes(role)) {
+          throw new Error('role must be reviewer, releaser, or admin');
+        }
+        const release = await releaseGuard.approve(args[2], args[3], role, 'approved');
+        console.log(`Release approval recorded: ${release.id} (${release.status})`);
+      } else if (args[1] === 'list') {
+        const releases = await releaseGuard.list(args[2]);
+        for (const release of releases) {
+          console.log(`${release.id}  ${release.project}@${release.version}  ${release.status}`);
+        }
+        if (releases.length === 0) console.log('No releases found');
       } else printHelp();
       break;
     }
     case 'task': {
       if (args[1] === 'next') {
         const agent = registerAgent({ id: 'kilo', role: 'engineering', capabilities: [args[3]], status: 'online' });
-        const t = createTask('next-task', args[2], [args[3]]);
-        const next = nextSafeTask([t], [agent]);
-        console.log(next ? `Next task: ${next.id}` : 'No safe task');
+        const task = createTask('next-task', args[2], [args[3]]);
+        if (args[4]) task.id = args[4];
+        const next = await claimNextSafeTask(
+          [task],
+          [agent],
+          new FileTaskClaimStore(path.join(forgeHome, 'task-claims')),
+        );
+        console.log(next ? `Claimed task: ${next.id} -> ${next.assignedTo}` : 'No safe task available (or task already claimed)');
       } else printHelp();
       break;
     }
@@ -103,7 +134,7 @@ async function main() {
   }
 }
 
-main().catch((e) => {
-  console.error('Error:', e.message);
+main().catch((error: unknown) => {
+  console.error('Error:', error instanceof Error ? error.message : String(error));
   process.exit(1);
 });

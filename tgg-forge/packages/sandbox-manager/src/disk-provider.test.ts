@@ -155,12 +155,12 @@ describe('DiskProvider', () => {
     expect((await provider.readState('env-opt-in'))?.files['.env']).toBe('TOKEN=explicit-opt-in');
   });
 
-  it('ignores abandoned temporary files left by an interrupted write', async () => {
+  it('fails closed on abandoned temporary files left by an interrupted write', async () => {
     const root = await tempRoot();
     const provider = new DiskProvider(root);
     await provider.createEnvironment(env('env-1'));
-    await writeFile(path.join(root, 'environments', '.env-1.abandoned.tmp'), 'partial');
-    expect(await provider.listEnvironments()).toHaveLength(1);
+    await writeFile(path.join(root, 'environments', '.env-1.123e4567-e89b-12d3-a456-426614174000.tmp'), 'partial');
+    await expect(provider.listEnvironments()).rejects.toMatchObject({ code: 'PROVIDER_ERROR' });
   });
 
   it('rejects duplicate environment and snapshot identifiers', async () => {

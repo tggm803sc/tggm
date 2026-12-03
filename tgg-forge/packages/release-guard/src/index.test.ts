@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { createRelease, requestApproval, approve, markDeployed, rollback, summarize } from './index.js';
+import { createRelease, requestApproval, approve, markDeployed, rollback, rollbackWithVerification, summarize } from './index.js';
 
 describe('Release Guard', () => {
   it('creates a draft release with an audit entry', () => {
@@ -47,6 +47,26 @@ describe('Release Guard', () => {
     expect(r.rollbackTo).toBe('rel-prev');
   });
 
+  it('records rollback only after the adapter verifies deployment rollback', async () => {
+    const r = createRelease('tgg-world', '1.0.0', 'owner');
+    requestApproval(r, 'owner');
+    approve(r, 'reviewer', 'reviewer', 'approved');
+    markDeployed(r, 'reviewer');
+    await expect(rollbackWithVerification(r, 'rel-prev', 'operator', async () => ({ verified: false })))
+      .rejects.toThrow(/did not verify/);
+    expect(r.status).toBe('deployed');
+    await rollbackWithVerification(r, 'rel-prev', 'operator', async () => ({
+      verified: true,
+      deploymentId: 'deployment-previous',
+    }));
+    expect(r.status).toBe('rolled-back');
+    expect(r.audit.at(-1)?.metadata).toMatchObject({
+      targetReleaseId: 'rel-prev',
+      verified: true,
+      deploymentId: 'deployment-previous',
+    });
+  });
+
   it('summarizes a release', () => {
     const r = createRelease('tgg-world', '1.0.0', 'kilo');
     requestApproval(r, 'kilo');
@@ -55,4 +75,12 @@ describe('Release Guard', () => {
     expect(s.approvalCount).toBe(1);
     expect(s.auditCount).toBeGreaterThanOrEqual(3);
   });
+  it('does not let the release creator approve their own release, even as admin', () => {
+    const r = createRelease('tgg-world', '1.0.0', 'owner');
+    requestApproval(r, 'owner');
+    expect(() => approve(r, 'owner', 'admin', 'approved')).toThrow(/creator cannot approve/);
+    expect(r.status).toBe('pending-approval');
+    expect(r.approvals).toHaveLength(0);
+  });
+
 });

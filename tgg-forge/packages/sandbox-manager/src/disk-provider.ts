@@ -97,6 +97,18 @@ export class DiskProvider implements SandboxProvider {
         throw new SandboxError('PROVIDER_ERROR', `storage path ${name} must be a real directory`);
       }
       assertPrivateMode(info.mode, `storage path ${name}`);
+      // A process can die after writing/fsyncing a temporary record but before
+      // the atomic rename. Never silently ignore those leftovers: they are not
+      // committed records, but they signal an interrupted write requiring
+      // operator inspection before normal use resumes.
+      const abandonedTemps = (await readdir(dir)).filter((entry) => /^\..+\.[0-9a-f-]{36}\.tmp$/i.test(entry));
+      if (abandonedTemps.length > 0) {
+        throw new SandboxError(
+          'PROVIDER_ERROR',
+          `interrupted storage writes detected in ${name}; inspect and remove only confirmed orphan temp files: ${abandonedTemps.join(', ')}`,
+          { directory: name, files: abandonedTemps },
+        );
+      }
     }
     const manifestPath = path.join(this.root, 'format.json');
     try {

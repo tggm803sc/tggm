@@ -31,6 +31,34 @@ export interface Assignment {
   reason: string;
 }
 
+/**
+ * Backing stores must implement claim atomically (for example with a database
+ * compare-and-set or unique constraint). A process-local Map is not a
+ * distributed claim coordinator.
+ */
+export interface TaskClaimStore {
+  claim(taskId: string, agentId: AgentId): Promise<boolean>;
+}
+
+/** Select and atomically claim one safe task; returns null on a lost race. */
+export async function claimNextSafeTask(
+  tasks: Task[],
+  agents: Agent[],
+  store: TaskClaimStore,
+): Promise<Task | null> {
+  const task = nextSafeTask(tasks, agents);
+  if (!task) return null;
+  const assignment = assignTask(
+    task,
+    agents,
+    new Set(tasks.filter((candidate) => candidate.status === 'done').map((candidate) => candidate.id)),
+  );
+  if (!assignment || !(await store.claim(task.id, assignment.agentId))) return null;
+  task.status = 'assigned';
+  task.assignedTo = assignment.agentId;
+  return task;
+}
+
 function newId(prefix: string): string {
   return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
 }
@@ -69,9 +97,16 @@ export function detectDuplicates(tasks: Task[]): Array<[Task, Task]> {
   return dupes;
 }
 
-export function assignTask(task: Task, agents: Agent[]): Assignment | null {
+export function assignTask(
+  task: Task,
+  agents: Agent[],
+  completedTaskIds: ReadonlySet<string> = new Set()
+): Assignment | null {
   if (task.status !== 'open') return null;
-  if (task.dependsOn.length > 0) return null;
+  // Dependencies are satisfied when every referenced task is complete.
+  // Callers without a completion set remain conservative and cannot assign
+  // dependent work accidentally.
+  if (!task.dependsOn.every((dependencyId) => completedTaskIds.has(dependencyId))) return null;
 
   const candidates = agents.filter(
     (a) =>
@@ -101,8 +136,11 @@ export function nextSafeTask(tasks: Task[], agents: Agent[]): Task | null {
     if (t.status !== 'open') return false;
     if (dupeIds.has(t.id)) return false;
     if (!t.dependsOn.every((d) => doneIds.has(d))) return false;
-    return assignTask(t, agents) !== null;
+    return assignTask(t, agents, doneIds) !== null;
   });
 
   return candidates[0] ?? null;
 }
+
+export * from './file-claim-store.js';
+export * from './file-task-queue.js';

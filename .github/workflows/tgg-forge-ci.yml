@@ -7,13 +7,14 @@ on:
       - 'tgg-forge/**'
       - '.github/workflows/tgg-forge-ci.yml'
   pull_request:
-    branches: [main]
+    branches: [main, 'feat/**']
     paths:
       - 'tgg-forge/**'
       - '.github/workflows/tgg-forge-ci.yml'
 
 jobs:
-  build:
+  verify:
+    name: Consolidated build, test and security gate
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -25,9 +26,6 @@ jobs:
       - name: Install TGG FORGE workspace
         run: npm ci
         working-directory: tgg-forge
-      - name: Build all FORGE packages and apps
-        run: npm run build
-        working-directory: tgg-forge
-      - name: Run all FORGE tests
-        run: npm test
+      - name: Verify every package, app and dependency
+        run: npm run verify
         working-directory: tgg-forge
