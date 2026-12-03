@@ -9,7 +9,7 @@ class TGGWORLD_API UTggPlayerProfileSaveGame : public USaveGame
     GENERATED_BODY()
 public:
     UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="TGG|Career")
-    FString PlayerName = TEXT("The Getta");
+    FString PlayerName = TEXT("Local");
     UPROPERTY(VisibleAnywhere, BlueprintReadWrite, Category="TGG|Career")
     FString Career = TEXT("artist");
     UPROPERTY(VisibleAnywhere, BlueprintReadWrite, Category="TGG|Career")
