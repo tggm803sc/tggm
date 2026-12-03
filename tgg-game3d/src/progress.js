@@ -1,11 +1,11 @@
-// Engine-neutral, device-local TGG World save v2.
+// Engine-neutral, device-local TGG World save v3.
 // Act I run records, UI restore state and the append-only mission journal share
 // one versioned document. The airport campaign extends this save; it does not
 // create a parallel save key or reinterpret the existing Act I records.
 
 export const SAVE_KEY = 'tgg.world.act1.v1';
 export const BACKUP_KEY = 'tgg.world.act1.v1.corrupt';
-export const SAVE_VERSION = 2;
+export const SAVE_VERSION = 3;
 export const JOURNAL_LIMIT = 1024;
 export const SCREEN_COUNT = 12;
 
@@ -199,7 +199,7 @@ export function hasJournalCompletion(progress, missionId) {
   return normalizeJournal(progress?.journal).completed.includes(missionId);
 }
 
-/** Fold a finished run into save v2 without dropping UI or journal state. */
+/** Fold a finished run into save v3 without dropping UI or journal state. */
 export function mergeRunProgress(progress, runTime) {
   const base = progress && typeof progress === 'object' ? progress : defaultProgress();
   const time = positiveNumber(runTime);
