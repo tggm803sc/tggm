@@ -86,7 +86,9 @@ function serveDist() {
 
 /** Everything the checks need to know about the rendered phone layout. */
 function measure(page) {
-  return page.evaluate(() => {
+  // The 44px floor is passed in from TOUCH_MIN; the page script only compares, so
+  // the threshold has a single definition for the assertions and the measurement.
+  return page.evaluate((touchMin) => {
     const doc = document.documentElement;
     const describe = (el) => {
       const rect = el.getBoundingClientRect();
@@ -95,7 +97,6 @@ function measure(page) {
     };
     const visible = (el) => el.getClientRects().length > 0;
     const inventory = [...document.querySelectorAll('button, a[href], input')].filter(visible).map(describe);
-    const smallest = (list) => list.reduce((min, item) => (!min || item.w * item.h < min.w * min.h ? item : min), null);
     const wrap = document.querySelector('.grid-wrap');
     const steps = [...document.querySelectorAll('.grid .step')];
     const first = steps[0]?.getBoundingClientRect();
@@ -105,13 +106,13 @@ function measure(page) {
       viewport: doc.clientWidth,
       windowWidth: window.innerWidth,
       inventory,
-      underTouch: inventory.filter((item) => item.w < 44 || item.h < 44),
+      underTouch: inventory.filter((item) => item.w < touchMin || item.h < touchMin),
       wrap: wrap ? { client: wrap.clientWidth, scroll: wrap.scrollWidth } : null,
       stepCount: steps.length,
       stepSize: first ? { w: Math.round(first.width), h: Math.round(first.height) } : null,
       panel: panel ? { w: Math.round(panel.width), h: Math.round(panel.height) } : null,
     };
-  });
+  }, TOUCH_MIN);
 }
 
 async function assertPhoneLayout(page, scene) {

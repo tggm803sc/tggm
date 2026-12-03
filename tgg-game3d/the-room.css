@@ -20,7 +20,7 @@ body{overflow-x:hidden}
 .room-backdrop .neon{position:absolute;top:16%;left:8%;font:700 clamp(48px,11vw,140px)/1 Georgia,serif;color:#ff5fa8;text-shadow:0 0 18px #ff5fa8cc,0 0 60px #ff5fa866;opacity:.85;letter-spacing:.06em}
 
 .hud{position:relative;z-index:3;display:flex;align-items:flex-start;gap:12px;justify-content:space-between;padding:calc(12px + var(--safe-t)) 14px 0}
-.back,.back-link{display:inline-flex;align-items:center;justify-content:center;min-height:var(--touch);color:var(--lime);text-decoration:none;font-size:11px;letter-spacing:.12em;font-weight:800}
+.back,.back-link{display:inline-flex;align-items:center;justify-content:center;min-height:var(--touch);color:var(--lime);text-decoration:none;font-size:11px;letter-spacing:.12em;font-weight:800;white-space:nowrap}
 .mission,.status{background:var(--panel);border:1px solid #ffffff20;border-radius:10px;padding:10px 13px;backdrop-filter:blur(10px)}
 .mission{min-width:min(52vw,420px);border-left:2px solid var(--lime)}
 .eyebrow{display:block;color:var(--lime);font-size:9px;letter-spacing:.2em;margin:0 0 5px}
