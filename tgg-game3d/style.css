@@ -584,3 +584,28 @@ body {
   letter-spacing: .06em;
   text-transform: uppercase;
 }
+
+/* Short phones. iPhone 12 Safari gives 664px of visible height, and the profile
+   block that profile-panel.js injects above the CTA is 325px on its own, which
+   put START THE ENGINE 31px below the card's scroll edge. Give the card the
+   whole screen and pull the stack above the button in by ~20px, so the button
+   lands inside the card with room to spare. Nothing changes size: every control
+   keeps its 44px floor, and taller phones keep the 92vh card untouched. */
+@media (max-height: 720px) {
+  .overlay {
+    padding: 8px;
+  }
+
+  .card {
+    max-height: 100%;
+    padding: 16px;
+  }
+
+  .lede {
+    margin-bottom: 12px;
+  }
+
+  .split {
+    margin-bottom: 12px;
+  }
+}

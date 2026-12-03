@@ -445,6 +445,24 @@ async function main() {
     await page.waitForSelector('#start');
     await assertScene(page, 'world');
     await assertPhoneLayout(page, 'world start');
+    // The card scrolls, so a control can sit below its edge and still measure 44:
+    // the primary action has to be inside the visible box, not below the fold.
+    const startFit = await page.evaluate(() => {
+      const card = document.querySelector('#start .card');
+      const button = document.getElementById('btnStart').getBoundingClientRect();
+      const box = card.getBoundingClientRect();
+      return {
+        gap: Math.round(button.bottom - box.bottom),
+        button: `y${Math.round(button.top)}..${Math.round(button.bottom)}`,
+        card: `y${Math.round(box.top)}..${Math.round(box.bottom)}`,
+        scrolls: Math.round(card.scrollHeight - card.clientHeight),
+      };
+    });
+    record(
+      startFit.gap <= 0,
+      'world start: the start button sits inside the card, not below its edge',
+      `button ${startFit.button} vs card ${startFit.card} · ${startFit.scrolls}px still scrolls`,
+    );
     const parked = await readHud(page);
     const localSave = (await page.textContent('#startBest')).trim();
     record(
