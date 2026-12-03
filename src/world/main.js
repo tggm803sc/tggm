@@ -1100,6 +1100,7 @@ function startGame(missionId, options = {}) {
     phoneRead: (contactId) => session.phoneAction('readThread', { contactId }),
     promptTap: () => session.tapInteract(),
     camera: () => session.cycleVehicleCamera(),
+    drivingView: (active) => session.setDrivingView(active),
     save: () => {
       const result = persistSave();
       hud.showToast(result.ok ? 'Career saved.' : 'Could not save this career.', 3);
