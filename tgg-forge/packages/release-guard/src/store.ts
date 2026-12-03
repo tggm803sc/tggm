@@ -101,7 +101,7 @@ export class FileReleaseStore implements ReleaseStore {
       }
     }
     try {
-      await handle.writeFile(JSON.stringify({ version: 1, ownerToken, pid: process.pid, createdAt: new Date().toISOString() }) + '\\n', 'utf8');
+      await handle.writeFile(JSON.stringify({ version: 1, ownerToken, pid: process.pid, createdAt: new Date().toISOString() }) + '\n', 'utf8');
       await handle.sync();
       return await operation();
     } finally {
