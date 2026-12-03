@@ -276,6 +276,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   let cameraPosition = new THREE.Vector3(0, 4, 8);
   let cameraTarget = new THREE.Vector3(0, 1.2, 0);
   let vehicleCamera = 'chase';
+  let drivingViewCameraRestore = null;
   let cameraTransition = 1;
   let cameraCollision = null;
   let cameraFovOverride = null;
@@ -3911,6 +3912,21 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     return setVehicleCamera(next.id);
   }
 
+  /** Full view uses the elevated far chase, then restores the player's camera. */
+  function setDrivingView(active) {
+    if (active) {
+      if (mode !== 'vehicle') return false;
+      if (drivingViewCameraRestore == null) drivingViewCameraRestore = vehicleCamera;
+      setVehicleCamera('chase-far', { announce: false });
+    } else if (drivingViewCameraRestore != null) {
+      const restore = drivingViewCameraRestore;
+      drivingViewCameraRestore = null;
+      setVehicleCamera(restore, { announce: false });
+    }
+    updateCamera(1 / 60, true);
+    return !!active;
+  }
+
   function updateCamera(delta, immediate = false) {
     if (observePose) {
       engine.camera.position.set(observePose.x, observePose.y, observePose.z);
@@ -5434,6 +5450,10 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     /** Public control used by the keyboard and the mobile CAM button. */
     cycleVehicleCamera() {
       return cycleVehicleCamera();
+    },
+    /** Switch to the wide road-reading camera while immersive driving view is active. */
+    setDrivingView(active) {
+      return setDrivingView(active);
     },
     /** QA hook: the fitted occupant pose and solved foot gaps. */
     debugOccupantFit() {
