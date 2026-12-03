@@ -35,6 +35,7 @@ http.createServer(async(req,res)=>{try{
  const ch=cors(req);
  if(req.method==='OPTIONS'){res.writeHead(204,ch);return res.end();}
  const url=new URL(req.url,'http://localhost');
+ if(req.method==='GET'&&url.pathname==='/health')return send(res,200,{ok:true,service:'tgg-video-ai',owner:'TGG',buildSha:BUILD_SHA,orchestration_ready:true,render_proof_required:true},ch);
  if(!hasInternalTokenConfigured())return send(res,503,{ok:false,error:'internal_auth_not_configured'},ch);
  if(!isInternalRequestAuthorized(req.headers.authorization))return send(res,401,{ok:false,error:'unauthorized'},ch);
  if(req.method==='GET'&&url.pathname==='/'){res.writeHead(302,{'location':'/video-studio','cache-control':'no-store','x-tgg-owner':'TGG','x-tgg-service':'tgg-video-ai',...ch});return res.end();}
@@ -105,7 +106,6 @@ http.createServer(async(req,res)=>{try{
    res.writeHead(200,{'content-type':output.mimeType||'video/mp4','content-length':stat.size,'cache-control':'private, max-age=0','x-tgg-owner':'TGG','x-tgg-service':'tgg-video-ai',...ch});
    return fs.createReadStream(file).pipe(res);
  }
- if(req.method==='GET'&&url.pathname==='/health')return send(res,200,{ok:true,service:'tgg-video-ai',owner:'TGG',buildSha:BUILD_SHA,orchestration_ready:true,render_proof_required:true},ch);
  let m=url.pathname.match(/^\/v1\/projects\/([^/]+)\/analyze$/); if(req.method==='POST'&&m)return send(res,200,{ok:true,...await orch.analyzeProject(decodeURIComponent(m[1]),await readBody(req))},ch);
  m=url.pathname.match(/^\/v1\/projects\/([^/]+)\/plans$/); if(req.method==='POST'&&m)return send(res,200,{ok:true,...await orch.planProject(decodeURIComponent(m[1]),await readBody(req))},ch);
  m=url.pathname.match(/^\/v1\/projects\/([^/]+)\/plans\/([^/]+)\/apply$/); if(req.method==='POST'&&m)return send(res,200,{ok:true,...await orch.applyPlan(decodeURIComponent(m[1]),decodeURIComponent(m[2]),await readBody(req))},ch);
