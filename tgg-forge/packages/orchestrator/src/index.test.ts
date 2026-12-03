@@ -51,4 +51,20 @@ describe('Orchestrator', () => {
     const b = createTask('Fix bug', 'tggm', ['coding']);
     expect(nextSafeTask([a, b], [kilo])).toBeNull();
   });
+  it('allows assignment when every dependency is complete', () => {
+    const dep = createTask('Prerequisite', 'tggm', ['coding']);
+    dep.status = 'done';
+    const task = createTask('Follow-up', 'tggm', ['coding'], [dep.id]);
+    expect(assignTask(task, [kilo], new Set([dep.id]))?.agentId).toBe('kilo');
+    expect(nextSafeTask([dep, task], [kilo])?.id).toBe(task.id);
+  });
+
+  it('does not assign when even one dependency is incomplete', () => {
+    const done = createTask('Done prerequisite', 'tggm', ['coding']);
+    const pending = createTask('Pending prerequisite', 'tggm', ['coding']);
+    done.status = 'done';
+    const task = createTask('Follow-up', 'tggm', ['coding'], [done.id, pending.id]);
+    expect(assignTask(task, [kilo], new Set([done.id]))).toBeNull();
+  });
+
 });
