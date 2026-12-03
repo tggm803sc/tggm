@@ -93,7 +93,7 @@ export class FileTaskQueueStore {
     const temp = path.join(this.root, `.tasks.${randomUUID()}.tmp`);
     try {
       const handle = await open(temp, 'wx', 0o600);
-      try { await handle.writeFile(JSON.stringify(envelope) + '\\n', 'utf8'); await handle.sync(); }
+      try { await handle.writeFile(JSON.stringify(envelope) + '\n', 'utf8'); await handle.sync(); }
       finally { await handle.close(); }
       await rename(temp, this.file);
       const directory = await open(this.root, 'r');
@@ -121,7 +121,7 @@ export class FileTaskQueueStore {
       }
     }
     try {
-      await handle.writeFile(JSON.stringify({ version: 1, ownerToken, pid: process.pid, createdAt: new Date().toISOString() }) + '\\n', 'utf8');
+      await handle.writeFile(JSON.stringify({ version: 1, ownerToken, pid: process.pid, createdAt: new Date().toISOString() }) + '\n', 'utf8');
       await handle.sync();
       return await operation();
     } finally {
