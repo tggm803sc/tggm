@@ -184,8 +184,15 @@ export function updateVehicleLighting(mesh, { dt = 0, brake = 0, reverse = null,
   // Reversing is its own state: white lamps, no red wash. A vehicle that is
   // both braking and reversing (a hill start) still reads as reversing because
   // the gear, not the pedal, is what a following driver needs to see.
+  // Day is the hard case: an unlit quad at sRGB white sits on a bright road and
+  // reads as pale grey. The lamp colour goes past 1.0 instead, so with
+  // `toneMapped: false` it clips to pure white in both lighting states without
+  // needing a bloom pass or an additive quad that would wash the road out.
   const backing = reverse == null ? Number(speed) < -0.2 : !!reverse;
-  if (lighting.reverse) lighting.reverse.color.set(backing ? '#f2f7ff' : '#2b3038');
+  if (lighting.reverse) {
+    if (backing) lighting.reverse.color.setRGB(2.6, 2.8, 3.2);
+    else lighting.reverse.color.set('#2b3038');
+  }
 
   lighting.decal.material.opacity = contactShadowOpacity({ detail });
   return lighting.brake;

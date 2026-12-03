@@ -67,7 +67,10 @@ test('the session frame owns the brake ramp, so the lamps run outside the driver
   const lights = van.userData.lights;
   assert.equal(lights.reverseLamps.length, 2, 'two reverse lamps are part of the body');
   updateVehicleLighting(van, { dt: 0.2, brake: 0, speed: -2, engineOn: true, shadows: true, dynamicLights: 5 });
-  assert.equal(lights.reverseMaterial.color.getHexString(), 'f2f7ff', 'backing up lights the reverse lamps');
+  assert.ok(
+    lights.reverseMaterial.color.r > 1 && lights.reverseMaterial.color.b > 1,
+    'backing up drives the lamp past white, so it still reads as lit in daylight',
+  );
   assert.equal(lighting.spill.material.opacity, 0, 'and leaves the road unlit red');
   updateVehicleLighting(van, { dt: 0.2, brake: 1, speed: 0, engineOn: true, shadows: true, dynamicLights: 5 });
   assert.equal(lights.reverseMaterial.color.getHexString(), '2b3038', 'stopping clears them');

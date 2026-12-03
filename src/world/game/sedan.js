@@ -229,7 +229,7 @@ export function makeSedan() {
   const reverseMat = new THREE.MeshBasicMaterial({ color: '#2b3038', toneMapped: false });
   const reverseLamps = [];
   [-0.42, 0.42].forEach((x) => {
-    const lamp = new THREE.Mesh(new RoundedBoxGeometry(0.28, 0.06, 0.04, 2, 0.015), reverseMat);
+    const lamp = new THREE.Mesh(new RoundedBoxGeometry(0.34, 0.08, 0.04, 2, 0.015), reverseMat);
     lamp.position.set(x, 0.76, -2.405);
     group.add(lamp);
     reverseLamps.push(lamp);

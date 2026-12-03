@@ -210,7 +210,7 @@ export function makeVan() {
   // placement sat inside the tail lamp boxes and z-fought with them, which read
   // as pink lamps rather than white ones.
   [0.56, -0.56].forEach((x) => {
-    const lamp = box(0.24, 0.1, 0.05, reverseMat, [x, 0.68, -2.56]);
+    const lamp = box(0.3, 0.12, 0.05, reverseMat, [x, 0.68, -2.56]);
     group.add(lamp);
     reverseLamps.push(lamp);
   });
