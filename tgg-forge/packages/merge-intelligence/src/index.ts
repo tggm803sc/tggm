@@ -112,7 +112,7 @@ function normalizeRepoPath(file: string): string {
   // separators without lowercasing: case sensitivity is repository-dependent.
   const normalized = file.replace(/\\/g, '/');
   if (normalized.startsWith('/') || /^[A-Za-z]:\//.test(normalized)) {
-    throw new Error(\`absolute path is not allowed in repository changes: \${file}\`);
+    throw new Error(`absolute path is not allowed in repository changes: ${file}`);
   }
   const parts: string[] = [];
   for (const part of normalized.split('/')) {
