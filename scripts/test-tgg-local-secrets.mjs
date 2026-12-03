@@ -20,14 +20,16 @@ try {
     const index = line.indexOf('=');
     return [line.slice(0, index), line.slice(index + 1)];
   }));
-  for (const key of ['POSTGRES_PASSWORD', 'TGG_COORDINATION_DB_PASSWORD', 'TGG_COORDINATION_TOKEN', 'DATABASE_URL']) {
+  for (const key of ['POSTGRES_PASSWORD', 'TGG_COORDINATION_DB_PASSWORD', 'TGG_COORDINATION_TOKEN', 'TGG_PLAYER_SESSION_SECRET', 'TGG_VIDEO_AI_INTERNAL_TOKEN', 'DATABASE_URL']) {
     assert.ok(values[key], key + ' must be generated');
   }
   assert.equal(values.POSTGRES_PASSWORD.length, 64);
   assert.equal(values.TGG_COORDINATION_DB_PASSWORD.length, 64);
   assert.equal(values.TGG_COORDINATION_TOKEN.length, 96);
+  assert.equal(values.TGG_PLAYER_SESSION_SECRET.length, 96);
+  assert.equal(values.TGG_VIDEO_AI_INTERNAL_TOKEN.length, 96);
   assert.match(values.DATABASE_URL, new RegExp('postgresql://tgg:' + values.POSTGRES_PASSWORD + '@postgres:5432/tgg'));
-  assert.equal(new Set([values.POSTGRES_PASSWORD, values.TGG_COORDINATION_DB_PASSWORD, values.TGG_COORDINATION_TOKEN]).size, 3);
+  assert.equal(new Set([values.POSTGRES_PASSWORD, values.TGG_COORDINATION_DB_PASSWORD, values.TGG_COORDINATION_TOKEN, values.TGG_PLAYER_SESSION_SECRET, values.TGG_VIDEO_AI_INTERNAL_TOKEN]).size, 3);
   if (process.platform !== 'win32') assert.equal(statSync(output).mode & 0o777, 0o600);
   const second = run();
   assert.notEqual(second.status, 0, 'must refuse to overwrite existing secrets');
