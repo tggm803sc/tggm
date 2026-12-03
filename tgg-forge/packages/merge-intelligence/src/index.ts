@@ -138,6 +138,43 @@ function changePaths(change: Change): Map<string, FileChange['operation']> {
   return paths;
 }
 
+
+/**
+ * Parse Git's NUL-delimited --name-status output into explicit file operations.
+ * Use: git diff --name-status -z <base>...<head>
+ */
+export function parseGitNameStatus(output: string): FileChange[] {
+  if (!output) return [];
+  const tokens = output.split('\\0');
+  if (tokens[tokens.length - 1] === '') tokens.pop();
+  const changes: FileChange[] = [];
+  for (let index = 0; index < tokens.length;) {
+    const status = tokens[index++];
+    if (!status || !/^(?:[AMDT]|R\\d{1,3}|C\\d{1,3})$/.test(status)) {
+      throw new Error(`unsupported Git name-status token: ${status}`);
+    }
+    if (status.startsWith('R')) {
+      const previousPath = tokens[index++];
+      const path = tokens[index++];
+      if (!previousPath || !path) throw new Error('truncated Git rename record');
+      changes.push({ path, previousPath, operation: 'rename' });
+      continue;
+    }
+    if (status.startsWith('C')) {
+      const path = tokens[index++];
+      if (!path) throw new Error('truncated Git copy record');
+      changes.push({ path, operation: 'add' });
+      continue;
+    }
+    const path = tokens[index++];
+    if (!path) throw new Error('truncated Git file-change record');
+    const operation: FileChange['operation'] =
+      status === 'A' ? 'add' : status === 'D' ? 'delete' : 'modify';
+    changes.push({ path, operation });
+  }
+  return changes;
+}
+
 export function detectConflicts(ours: Change[], theirs: Change[]): Conflict[] {
   const conflicts: Conflict[] = [];
   const seen = new Set<string>();
