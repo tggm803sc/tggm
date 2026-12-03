@@ -18,7 +18,7 @@ npm run verify
 | System | Implemented foundation | Remaining promotion gate |
 |---|---|---|
 | Sandbox Manager | Durable local checksummed records, atomic per-record writes, process lock, path/symlink checks, secret filtering, snapshots/restore/clone/drift, checksummed before-image transaction journal, idempotent startup rollback/replay, and journaled manager create/snapshot/restore/clone flows | Broader crash-stage fault injection, backup/encryption strategy, and Windows/Android validation |
-| Fastlane | Bounded scheduling, injectable runner, allowlisted no-shell process runner, fixed executable/argv/cwd/env, bounded output, timeout/abort signaling, POSIX process-group cancellation tests, durable local TTL cache, CLI `--trusted-config` wiring | Windows/Android process-tree cancellation validation; shared cache only if multi-host builds are required |
+| Fastlane | Bounded scheduling, injectable runner, allowlisted no-shell process runner, fixed executable/argv/cwd/env, bounded output, timeout/abort signaling, POSIX process-group cancellation tests, bounded Windows taskkill process-tree cancellation fallback, durable local TTL cache, CLI `--trusted-config` wiring | Windows/Android target-host process-tree cancellation validation; shared cache only if multi-host builds are required |
 | Merge Intelligence | Normalized path conflicts, rejects absolute paths, validates Git similarity scores, Git NUL-delimited parser, rename/copy/delete metadata, dependency validation, and real Git repository diff integration | Broader end-to-end graph/merge scenarios; remain advisory, never auto-merge |
 | Release Guard | Separation-of-duties policy, durable local checksummed store, serialized single-host lifecycle transitions, authenticated-service adapter boundary, verified rollback adapter contract | Connect a real host identity provider and authorization policy; shared multi-host store and real deployment/rollback adapters |
 | Orchestrator | Dependency-aware task selection, atomic local claim ledger, hashed task IDs, fail-closed claim validation, durable checksummed task definitions, serialized single-host updates, and PostgreSQL unique-constraint multi-host claim adapter with migration | Apply/connect the shared DB migration; add claim leases/recovery and multi-agent production tests |
@@ -30,6 +30,7 @@ npm run verify
 - Sandbox transaction journal implementation and manager integration passed TGG FORGE CI **run #47022701764 (#135)** on source head `2b6161a7429a73743b4c8d160d05e87b5b18e32d`.
 - PostgreSQL shared task-claim and Release Guard store adapters passed TGG FORGE CI **run #47022953290 (#146)** on source head `33fe80b16b25af1329edce23b386a37412d12051`.
 - RS256 JWT authentication and verified two-phase deployment lifecycle passed TGG FORGE CI **run #47023276192 (#161)** on source head `3cb845a989ccb4d96e730ed7c03c73fea088e4ff`.
+- Bounded Windows taskkill fallback hardening passed TGG FORGE CI **run #47023422858 (#165)** on source head `59e2f87e9e45306a05daca7e9093411194281ab4`.
 - All seven workspace build targets passed.
 - **195 tests passed** across the five workspaces: Fastlane 21, Merge Intelligence 20, Orchestrator 22, Release Guard 22, Sandbox Manager 110.
 - npm audit: **0 vulnerabilities**.
@@ -39,6 +40,7 @@ npm run verify
 - Run #135 additionally verifies transaction rollback, durable journal replay after simulated interruption, corrupt-journal fail-closed behavior, and manager create/snapshot/restore/clone transaction integration.
 - Run #146 verifies PostgreSQL task claim uniqueness and Release Guard row-lock/commit/rollback behavior using adapter contract tests; it does not claim a live production database was provisioned or migrated.
 - Run #161 verifies JWT signature/issuer/audience/expiry/role checks and the two-phase deployment success/failure lifecycle. A real OIDC provider and deployment host still need configuration.
+- Run #165 verifies the bounded Windows process-tree termination fallback compiles with the full workspace; actual Windows and Android execution still requires target-host validation.
 
 ## Safety boundaries
 
