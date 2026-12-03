@@ -519,6 +519,57 @@ async function main() {
       'career: the Room awards XP in play and the level survives the reload',
       careerReloaded ? careerReloaded.text : 'no career line',
     );
+
+    // The cargo route is the other writer that merges this same save. A save
+    // whose freight run is already complete has to open on the finished shift,
+    // keep the released take, and still show the earned career lane.
+    await page.goto(`${origin}/cargo-mission.html`);
+    await page.waitForSelector('#complete:not(.hidden)');
+    const cargoStatus = (await page.textContent('#status')).trim();
+    const cargoCareer = await readCareerHud(page);
+    const cargoSave = await page.evaluate((key) => {
+      try { return JSON.parse(window.localStorage.getItem(key) ?? 'null'); } catch { return null; }
+    }, SAVE_KEY);
+    record(
+      cargoStatus.includes('MAYA STORY UNLOCKED')
+        && Boolean(savedBeforeReload)
+        && cargoSave?.studio?.releasedAt === savedBeforeReload.releasedAt
+        && cargoSave?.studio?.title === savedBeforeReload.title,
+      'cargo on the released save: the finished shift keeps the released take',
+      `${cargoStatus} · ${cargoSave?.studio?.title ?? 'the release is gone'}`,
+    );
+    record(
+      Boolean(cargoCareer) && cargoCareer.text === 'MUSIC PRODUCER · LVL 4 · 700 XP · 52 REP',
+      'cargo on the released save: the career lane and its XP are intact',
+      cargoCareer ? cargoCareer.text : 'no career line',
+    );
+    record(
+      cargoSave?.career?.producer?.xp === 700 && cargoSave?.career?.producer?.reputation === 52,
+      'cargo on the released save: the career lane is in the document the route reads',
+      cargoSave?.career?.producer
+        ? `${cargoSave.career.producer.xp} XP · ${cargoSave.career.producer.reputation} REP`
+        : 'no career lane in the save',
+    );
+
+    // Back to the Room: a fresh document can only restore the completion panel
+    // and the career line from the save both routes have now read.
+    await page.goto(`${origin}/the-room.html`);
+    await page.waitForSelector('#completePanel:not(.hidden)');
+    const cargoReloadSummary = (await page.textContent('#releaseSummary')).trim();
+    const cargoReloadCareer = await readCareerHud(page);
+    record(
+      Boolean(savedBeforeReload)
+        && cargoReloadSummary.includes(savedBeforeReload.title)
+        && cargoReloadSummary.includes(`score ${savedBeforeReload.score}/100`),
+      'cargo on the released save: a reload still shows the released take',
+      cargoReloadSummary.slice(0, 96),
+    );
+    record(
+      Boolean(cargoReloadCareer)
+        && cargoReloadCareer.text === 'MUSIC PRODUCER · LVL 4 · 700 XP · 52 REP',
+      'cargo on the released save: a reload still shows the career lane',
+      cargoReloadCareer ? cargoReloadCareer.text : 'no career line',
+    );
     await context.close();
   }
 
