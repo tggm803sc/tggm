@@ -454,7 +454,7 @@ test('authored GLBs load into the existing scene and can be unloaded safely', as
   const loadedScene = { geometry: { disposed: false, dispose() { this.disposed = true; } } };
   const studio = createGraphicsStudio({
     scene,
-    assetLoader: async (url) => ({ scene: loadedScene, report: { summary: '1 mesh · 12 tris · 1 materials' }, url }),
+    assetLoader: async (url) => ({ scene: loadedScene, report: { ok: true, summary: '1 mesh · 12 tris · 1 materials', stats: { triangles: 12, drawCallsEstimate: 1, materials: 1, textures: 0, images: 0 } }, url }),
   });
 
   assert.equal(studio.capabilities.runtimeGlbLoading, true);
@@ -483,7 +483,7 @@ test('concurrent requests for one authored GLB share a single load', async () =>
     assetLoader: async () => {
       calls += 1;
       await new Promise((resolve) => { finish = resolve; });
-      return { scene: loadedScene };
+      return { scene: loadedScene, report: { ok: true, stats: { triangles: 12, drawCallsEstimate: 1, materials: 1, textures: 0, images: 0 } } };
     },
   });
 
@@ -511,7 +511,7 @@ test('local GLB uploads validate before attaching and can be unloaded', async ()
     scene,
     assetBufferLoader: async (buffer) => {
       receivedBytes = buffer.byteLength;
-      return { scene: loadedScene, report: { ok: true, summary: '1 mesh · 12 tris · 1 materials' } };
+      return { scene: loadedScene, report: { ok: true, summary: '1 mesh · 12 tris · 1 materials', stats: { triangles: 12, drawCallsEstimate: 1, materials: 1, textures: 0, images: 0 } } };
     },
   });
   const bytes = new Uint8Array([1, 2, 3, 4]);
