@@ -31,7 +31,7 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: 'steam_verification_unavailable' }, { status: 502 });
   }
   const verificationBody = await verification.text();
-  if (!verification.ok || !/(?:^|\\r?\\n)is_valid:true(?:\\r?\\n|$)/.test(verificationBody)) {
+  if (!verification.ok || !/(?:^|\r?\n)is_valid:true(?:\r?\n|$)/.test(verificationBody)) {
     return NextResponse.json({ error: 'steam_verification_failed' }, { status: 401 });
   }
 
