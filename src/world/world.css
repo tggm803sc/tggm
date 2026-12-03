@@ -5813,3 +5813,72 @@ body[data-world-display="tv"] .w-hud {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
+
+
+/* Immersive driving camera: expand the live game to the viewport and keep only
+   the controls needed to drive, pause or leave the view. */
+.w-driving-view {
+  position: fixed !important;
+  inset: 0 !important;
+  z-index: 9999 !important;
+  width: 100vw !important;
+  height: 100vh !important;
+  height: 100dvh !important;
+  min-height: 0 !important;
+  overflow: hidden !important;
+  background: #05070a !important;
+}
+
+.w-driving-view .w-objectives,
+.w-driving-view .w-stats,
+.w-driving-view .w-minimap-wrap,
+.w-driving-view .w-center-stack {
+  display: none !important;
+}
+
+.w-driving-view .w-hud-buttons {
+  top: max(10px, env(safe-area-inset-top)) !important;
+  right: max(10px, env(safe-area-inset-right)) !important;
+  z-index: 40 !important;
+  gap: 8px;
+}
+
+.w-driving-view .w-hud-buttons > .w-round-btn:nth-child(2) {
+  display: none !important;
+}
+
+.w-driving-view .w-driving-view-btn {
+  min-width: 88px;
+  width: auto;
+  padding: 0 14px;
+  border: 1px solid rgba(124, 246, 201, 0.62);
+  background: rgba(5, 13, 17, 0.82);
+  color: #c9ffe9;
+  font-size: 10px;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  backdrop-filter: blur(12px);
+}
+
+.w-driving-view .w-touch-controls {
+  z-index: 35 !important;
+  bottom: max(12px, env(safe-area-inset-bottom)) !important;
+  left: max(12px, env(safe-area-inset-left)) !important;
+  right: max(12px, env(safe-area-inset-right)) !important;
+}
+
+.w-driving-view .w-touch-controls .w-stick,
+.w-driving-view .w-touch-controls .w-touch-right {
+  opacity: 0.88;
+}
+
+@media (orientation: landscape) and (max-height: 520px) {
+  .w-driving-view .w-touch-controls {
+    transform: scale(0.82);
+    transform-origin: bottom left;
+  }
+  .w-driving-view .w-touch-controls .w-touch-right {
+    transform: scale(0.9);
+    transform-origin: bottom right;
+  }
+}
