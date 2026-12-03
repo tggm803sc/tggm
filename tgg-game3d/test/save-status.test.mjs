@@ -11,7 +11,7 @@ import {
   snapshotBackup,
   writeProgressVerified,
 } from '../src/save-status.js';
-import { BACKUP_KEY, SAVE_KEY } from '../src/progress.js';
+import { BACKUP_KEY, SAVE_KEY, SAVE_VERSION } from '../src/progress.js';
 
 function store(initial = {}) {
   const data = new Map(Object.entries(initial));
@@ -23,7 +23,7 @@ function store(initial = {}) {
   };
 }
 
-const good = JSON.stringify({ version: 2, best: 5, runs: 3, lastRun: 5 });
+const good = JSON.stringify({ version: SAVE_VERSION, best: 5, runs: 3, lastRun: 5 });
 
 test('an empty device reports no career and needs no recovery', () => {
   const state = readSaveState(store());
@@ -35,7 +35,7 @@ test('an empty device reports no career and needs no recovery', () => {
 });
 
 test('a healthy save shows the best time, runs and the backup presence', () => {
-  const storeWith = store({ [SAVE_KEY]: good, [BACKUP_KEY]: JSON.stringify({ version: 2, best: 9, runs: 1, lastRun: 9 }) });
+  const storeWith = store({ [SAVE_KEY]: good, [BACKUP_KEY]: JSON.stringify({ version: SAVE_VERSION, best: 9, runs: 1, lastRun: 9 }) });
   const described = describeSaveState(readSaveState(storeWith));
   assert.equal(described.tone, 'ok');
   assert.match(described.message, /best 0:05\.0 · 3 runs · backup kept/);
@@ -62,7 +62,7 @@ test('corrupt data with a valid backup offers recovery, and recovery restores it
   assert.equal(result.ok, true);
   assert.match(result.message, /Backup restored/);
   assert.deepEqual(JSON.parse(storeWith.getItem(SAVE_KEY)), {
-    version: 2, best: 5, runs: 3, lastRun: 5,
+    version: SAVE_VERSION, best: 5, runs: 3, lastRun: 5,
     ui: { lastScreen: 1 }, journal: { completed: [] },
   });
   // the unreadable payload is kept, not discarded
@@ -131,7 +131,7 @@ test('a verified write lands in both keys and leaves no pending file', () => {
   const result = writeProgressVerified(storeWith, { best: 4, runs: 4, lastRun: 4 });
   assert.equal(result.ok, true);
   assert.deepEqual(JSON.parse(storeWith.getItem(SAVE_KEY)), {
-    version: 2, best: 4, runs: 4, lastRun: 4,
+    version: SAVE_VERSION, best: 4, runs: 4, lastRun: 4,
     ui: { lastScreen: 1 }, journal: { completed: [] },
   });
   assert.equal(storeWith.getItem(PENDING_KEY), null);
@@ -170,7 +170,7 @@ test('a good backup survives the boot path overwriting the backup key', () => {
   const result = recoverFromBackup(storeWith);
   assert.equal(result.ok, true);
   assert.deepEqual(JSON.parse(storeWith.getItem(SAVE_KEY)), {
-    version: 2, best: 5, runs: 3, lastRun: 5,
+    version: SAVE_VERSION, best: 5, runs: 3, lastRun: 5,
     ui: { lastScreen: 1 }, journal: { completed: [] },
   });
 });
@@ -192,7 +192,7 @@ test('no backup means no snapshot either', () => {
 });
 
 test('a live valid backup is preferred over the snapshot', () => {
-  const storeWith = store({ [BACKUP_KEY]: good, [SNAPSHOT_KEY]: JSON.stringify({ version: 2, best: 9, runs: 1, lastRun: 9 }) });
+  const storeWith = store({ [BACKUP_KEY]: good, [SNAPSHOT_KEY]: JSON.stringify({ version: SAVE_VERSION, best: 9, runs: 1, lastRun: 9 }) });
   const state = readSaveState(storeWith);
   assert.equal(state.fromSnapshot, false);
   assert.equal(state.backup.best, 5);
@@ -211,7 +211,7 @@ test('a write that the store silently drops is reported, not trusted', () => {
 
 test('verified save writes preserve the existing mission journal and UI state', () => {
   const existing = {
-    version: 2, best: 5, runs: 3, lastRun: 5,
+    version: SAVE_VERSION, best: 5, runs: 3, lastRun: 5,
     ui: { lastScreen: 8 },
     journal: { completed: ['studio-808:mastered', 'airport-cargo:van-collected'] },
   };
