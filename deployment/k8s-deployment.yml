@@ -26,6 +26,16 @@ spec:
                 secretKeyRef:
                   name: tgg-app-secrets
                   key: DATABASE_URL
+            - name: TGG_PLAYER_SESSION_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: tgg-app-secrets
+                  key: TGG_PLAYER_SESSION_SECRET
+            - name: TGG_FLOW_OPERATOR_PLAYER_IDS
+              valueFrom:
+                secretKeyRef:
+                  name: tgg-app-secrets
+                  key: TGG_FLOW_OPERATOR_PLAYER_IDS
             - name: TGG_VIDEO_AI_INTERNAL_URL
               value: "http://tgg-video-ai:10050"
           readinessProbe:
@@ -106,7 +116,7 @@ spec:
             - name: TGG_VIDEO_AI_RENDER_MODE
               value: "ffmpeg"
             - name: TGG_VIDEO_AI_ALLOWED_ORIGINS
-              value: "https://tgg-video-studio-ai-editor.olandusgood.chatgpt.site"
+              value: ""
             - name: TGG_VIDEO_AI_PUBLIC_BASE_URL
               value: "/video-ai"
             - name: TGG_PROJECTS_URL
