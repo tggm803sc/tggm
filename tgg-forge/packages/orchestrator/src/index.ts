@@ -141,3 +141,5 @@ export function nextSafeTask(tasks: Task[], agents: Agent[]): Task | null {
 
   return candidates[0] ?? null;
 }
+
+export * from './file-claim-store.js';
