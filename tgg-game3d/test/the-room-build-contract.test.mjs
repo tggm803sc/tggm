@@ -148,3 +148,12 @@ test('the launch screen uses one canonical Local player profile creator', async 
   assert.match(profile, /identity\.textContent/);
   assert.doesNotMatch(html, /id="playerCareerForm"/);
 });
+
+
+test('the canonical player profile bundle is part of the offline shell', async () => {
+  const build = await source('build.mjs');
+  const worker = await source('sw.js');
+  assert.match(build, /outfile: resolve\(out, 'profile\.js'\)/);
+  assert.match(build, /src="\.\/profile\.js"/);
+  assert.match(worker, /\.\/profile\.js/);
+});
