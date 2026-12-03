@@ -50,8 +50,11 @@ function build() {
 
   const loaded = loadPlayerProfile(safeStorage());
   savedProfile = loaded.status === 'ok' ? loaded.profile : null;
+  const identity = document.getElementById('playerIdentity');
+  const careerLabel = (value) => CAREER_OPTIONS.find((item) => item.id === value)?.label ?? 'Career';
+  if (identity && savedProfile) identity.textContent = `${savedProfile.alias} · ${careerLabel(savedProfile.career)}`;
   const defaults = savedProfile ?? {
-    alias: '',
+    alias: 'Local',
     career: 'artist',
     background: 'independent',
     avatar: 'streetwear',
@@ -140,6 +143,7 @@ function build() {
       return;
     }
     savedProfile = saved.profile;
+    if (identity) identity.textContent = `${saved.profile.alias} · ${careerLabel(saved.profile.career)}`;
     status.textContent = `Profile saved · ${saved.profile.alias} · ${saved.profile.career}`;
     status.style.color = '#c7ff00';
   }, true);
