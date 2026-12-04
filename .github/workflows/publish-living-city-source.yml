@@ -6,6 +6,7 @@ on:
       - recovery/publish-living-city-source-f1ee213
     paths:
       - .github/workflows/publish-living-city-source.yml
+      - .github/workflows/publish-full-living-city-release.yml
   workflow_dispatch:
 
 permissions:
