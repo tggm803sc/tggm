@@ -11,11 +11,13 @@ const PORT=Number(process.env.TGG_PROJECTS_PORT||10020);
 const HOST=process.env.TGG_PROJECTS_HOST||'0.0.0.0';
 const TGG_SOURCE_URL=String(process.env.TGG_SOURCE_URL||'http://127.0.0.1:10030').replace(/\/$/,'');
 const TGG_HIGGSFIELD_URL=String(process.env.TGG_HIGGSFIELD_URL||'http://127.0.0.1:10040').replace(/\/$/,'');
+const PATCH_APPROVAL_SECRET=String(process.env.TGG_PATCH_APPROVAL_SECRET||'');
+const PROJECTS_INTERNAL_TOKEN=String(process.env.TGG_PROJECTS_INTERNAL_TOKEN||'');
 
 await initSnapshots();
 
 function internalAuthorized(req){
-  const supplied=String(req.headers.authorization||'').replace(/^Bearer\\s+/i,'');
+  const supplied=String(req.headers.authorization||'').replace(/^Bearer\s+/i,'');
   if(!PROJECTS_INTERNAL_TOKEN||Buffer.byteLength(supplied)!==Buffer.byteLength(PROJECTS_INTERNAL_TOKEN))return false;
   return crypto.timingSafeEqual(Buffer.from(supplied),Buffer.from(PROJECTS_INTERNAL_TOKEN));
 }
@@ -407,7 +409,7 @@ http.createServer(async(req,res)=>{
       if(req.method==='GET'&&url.pathname==='/v1/patch-approvals'){
         return send(res,200,{ok:true,approvals:await listPatchApprovalRecords({limit:url.searchParams.get('limit')||100})});
       }
-      const consume=url.pathname.match(/^\\/v1\\/patch-approvals\\/([^/]+)\\/consume$/);
+      const consume=url.pathname.match(/^\/v1\/patch-approvals\/([^/]+)\/consume$/);
       if(req.method==='POST'&&consume){
         const input=await body(req);
         const record=await consumePatchApprovalRecord({
@@ -420,7 +422,7 @@ http.createServer(async(req,res)=>{
         });
         return send(res,200,{ok:true,approval:record});
       }
-      const item=url.pathname.match(/^\\/v1\\/patch-approvals\\/([^/]+)$/);
+      const item=url.pathname.match(/^\/v1\/patch-approvals\/([^/]+)$/);
       if(req.method==='GET'&&item)return send(res,200,{ok:true,approval:await getPatchApprovalRecord(decodeURIComponent(item[1]))});
       return send(res,405,{ok:false,error:'method_not_allowed'});
     }
