@@ -1229,6 +1229,21 @@ body[data-world-display="tv"] .w-hud {
   gap: 6px;
 }
 
+/* The identity switch sits above the tabs, because Face, Body and Hair only
+   unlock on the Studio 2026 body. */
+.w-studio-source {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 12px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.w-studio-source .w-label {
+  margin-bottom: 0;
+}
+
 .w-option {
   display: flex;
   align-items: center;

@@ -414,6 +414,17 @@ export function openAvatarStudio({ avatar, onSave, onClose = () => {} } = {}) {
           'div',
           { class: 'w-studio-sidebar' },
           h('label', { class: 'w-field' }, h('span', { class: 'w-label', text: 'Name' }), nameInput),
+          // The identity picker has to be on screen: Face, Body and Hair are
+          // only editable on the Studio 2026 body, so a player who can never
+          // reach this switch sees three tabs that only tell them to switch.
+          // Nothing is replaced until they choose an identity and press Save.
+          h(
+            'div',
+            { class: 'w-studio-source' },
+            h('span', { class: 'w-label', text: 'Identity' }),
+            sourceRow,
+            sourceNote,
+          ),
           categoryTabs,
           subcategoryTabs,
           controlsContainer,
