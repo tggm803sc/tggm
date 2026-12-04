@@ -1,0 +1,88 @@
+name: Publish Living City complete source with console menu 2027
+
+on:
+  push:
+    branches:
+      - recovery/publish-living-city-source-24448
+    paths:
+      - .github/workflows/publish-living-city-source-console-menu-2027.yml
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: living-city-source-console-menu-2027
+  cancel-in-progress: false
+
+jobs:
+  package-and-publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out current reviewed Living City source
+        uses: actions/checkout@v4
+        with:
+          ref: 737e8a38723682b53b30357d5be4b7136df8ba79
+          fetch-depth: 1
+
+      - name: Download and verify original full production asset package
+        env:
+          SOURCE_URL: https://github.com/tggm803sc/tggm/releases/download/tgg-world-source-f1ee213/tgg-world-source-f1ee213.zip
+          SOURCE_SHA256: 91d2cec281108fa6c4f6144faaaa1ad1a973005dc07c408e4901157d30632b37
+          EXPECTED_BYTES: "59020237"
+        run: |
+          set -euo pipefail
+          curl --fail --location --retry 3 --retry-all-errors "$SOURCE_URL" --output /tmp/tgg-world-source-full-base.zip
+          test "$(stat -c%s /tmp/tgg-world-source-full-base.zip)" = "$EXPECTED_BYTES"
+          echo "$SOURCE_SHA256  /tmp/tgg-world-source-full-base.zip" | sha256sum --check
+          mkdir -p /tmp/tgg-world-source-full
+          unzip -q /tmp/tgg-world-source-full-base.zip -d /tmp/tgg-world-source-full
+
+      - name: Overlay current source code while preserving full asset payload
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/tgg-world-source-current
+          git archive --format=tar 737e8a38723682b53b30357d5be4b7136df8ba79 | tar -xf - -C /tmp/tgg-world-source-current
+          rsync -a \
+            --exclude='.git/' \
+            --exclude='.github/' \
+            --exclude='src/world/assets/' \
+            --exclude='public/assets/' \
+            /tmp/tgg-world-source-current/ /tmp/tgg-world-source-full/
+          rm -rf /tmp/tgg-world-source-full/.github
+          test -f /tmp/tgg-world-source-full/test/asset-census.test.js
+          grep -q "w-menu-services" /tmp/tgg-world-source-full/src/world/ui/menu.js
+          grep -q "w-menu-skyline" /tmp/tgg-world-source-full/src/world/world.css
+          grep -q "sources\[ext\] >= floors\[ext.slice(1)\]" /tmp/tgg-world-source-full/test/asset-census.test.js
+          grep -q "chase-close" /tmp/tgg-world-source-full/src/world/game/vehicle-camera.js
+          grep -q "chase-far" /tmp/tgg-world-source-full/src/world/game/vehicle-camera.js
+          grep -q "rear" /tmp/tgg-world-source-full/src/world/game/vehicle-camera.js
+
+      - name: Package full source and calculate checksum
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd /tmp/tgg-world-source-full
+          zip -qr /tmp/tgg-world-source-console-menu-2027.zip .
+          sha256sum /tmp/tgg-world-source-console-menu-2027.zip | tee /tmp/SHA256SUMS.txt
+          {
+            echo "Current Living City source commit: 737e8a38723682b53b30357d5be4b7136df8ba79"
+            echo "Original complete binary asset package preserved from tgg-world-source-f1ee213."
+            echo "Archive bytes: $(stat -c%s /tmp/tgg-world-source-console-menu-2027.zip)"
+            echo "SHA-256: $(cut -d' ' -f1 /tmp/SHA256SUMS.txt)"
+            echo "The 2027 console-style title screen is included with the eight-mode camera and current character/story systems."
+          } > /tmp/release-notes.md
+
+      - name: Publish immutable complete source archive
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: tgg-living-city-source-console-menu-2027
+          target_commitish: 737e8a38723682b53b30357d5be4b7136df8ba79
+          name: TGG World Living City complete source — console menu 2027
+          body_path: /tmp/release-notes.md
+          files: /tmp/tgg-world-source-console-menu-2027.zip
+          draft: false
+          prerelease: false
+          make_latest: false
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
