@@ -2,7 +2,7 @@ import http from 'node:http';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {initStore,listRepos,createRepo,getRepo,branches,createBranch,log,tree,readFile,commitFiles,compareRefs,mergeBranch,searchCode,tags,createTag,commitDetails,exportRepoBundle,readRepoBundle,restoreRepoBundle,importRepo} from './repo-store.mjs';
+import {initStore,listRepos,createRepo,getRepo,branches,createBranch,deletePatchBranch,log,tree,readFile,commitFiles,compareRefs,mergeBranch,searchCode,tags,createTag,commitDetails,exportRepoBundle,readRepoBundle,restoreRepoBundle,importRepo} from './repo-store.mjs';
 import {createIssue,listIssues,getIssue,updateIssue,createPull,listPulls,getPull,updatePull,markPullMerged,createRelease,listReleases,getRelease,updateRelease} from './collaboration-store.mjs';
 import {getRepoPolicy,updateRepoPolicy} from './repo-policy.mjs';
 import {createCheckRun,listCheckRuns,checksPass} from './check-store.mjs';
@@ -341,6 +341,17 @@ const server=http.createServer(async(req,res)=>{
       if(req.method==='GET'&&tail==='branches')return send(res,200,{ok:true,branches:await branches(name)});
       if(req.method==='POST'&&tail==='branches'){
         const b=await body(req);return send(res,201,{ok:true,branches:await createBranch(name,b.name,b.from||'HEAD')});
+      }
+      const patchBranchDelete=tail.match(/^branches\\/(.+)$/);
+      if(req.method==='DELETE'&&patchBranchDelete){
+        const input=await body(req);
+        const result=await deletePatchBranch(name,{
+          branch:decodeURIComponent(patchBranchDelete[1]),
+          expected_head:input.expected_head,
+          base_sha:input.base_sha,
+          base:input.base||'main'
+        });
+        return send(res,200,{ok:true,result});
       }
       if(req.method==='GET'&&tail==='commits')return send(res,200,{ok:true,commits:await log(name,url.searchParams.get('ref')||'HEAD',url.searchParams.get('limit')||50)});
       let commitMatch=tail.match(/^commits\/([^/]+)$/);
