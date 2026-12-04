@@ -1,0 +1,55 @@
+name: Publish Living City source snapshot 24448
+
+on:
+  push:
+    branches:
+      - recovery/publish-living-city-source-24448
+    paths:
+      - .github/workflows/publish-living-city-source-24448.yml
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: living-city-source-24448
+  cancel-in-progress: false
+
+jobs:
+  package-and-publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the reviewed Living City camera and visual branch
+        uses: actions/checkout@v4
+        with:
+          ref: 24448fff0f442006dcda121c67c2b38f1ba23b85
+          fetch-depth: 1
+
+      - name: Package source and calculate checksum
+        id: package
+        shell: bash
+        run: |
+          set -euo pipefail
+          git archive --format=zip --output=/tmp/tgg-world-source-24448.zip 24448fff0f442006dcda121c67c2b38f1ba23b85
+          sha256sum /tmp/tgg-world-source-24448.zip | tee /tmp/SHA256SUMS.txt
+          {
+            echo "Exact source commit: 24448fff0f442006dcda121c67c2b38f1ba23b85"
+            echo "Archive bytes: $(stat -c%s /tmp/tgg-world-source-24448.zip)"
+            echo "SHA-256: $(cut -d' ' -f1 /tmp/SHA256SUMS.txt)"
+            echo
+            echo "Includes the current eight-mode vehicle camera, 2027 visual/avatar pipeline updates, and current Living City story/district additions."
+          } > /tmp/release-notes.md
+
+      - name: Publish immutable source archive
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: tgg-living-city-source-24448
+          target_commitish: 24448fff0f442006dcda121c67c2b38f1ba23b85
+          name: TGG World Living City source snapshot 24448
+          body_path: /tmp/release-notes.md
+          files: /tmp/tgg-world-source-24448.zip
+          draft: false
+          prerelease: false
+          make_latest: false
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
