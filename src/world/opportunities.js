@@ -279,6 +279,66 @@ export const OPPORTUNITY_TEMPLATES = [
     window: { open: 10, close: 22 },
   },
   {
+    id: 'meridian-publishing-admin',
+    venueId: 'studio-808',
+    kind: 'production',
+    title: 'Meridian publishing administration review',
+    host: { id: 'maya-osei', name: 'Maya Osei' },
+    brief: 'Audit the split sheet, register the new work and prepare a clean sync-licensing pack.',
+    pay: 560,
+    xp: 240,
+    reputation: 7,
+    followers: 40,
+    careerXp: 150,
+    requires: { careers: ['artist', 'producer'], agencyUnlock: 'publishing-admin', day: 2 },
+    window: { open: 10, close: 21 },
+  },
+  {
+    id: 'silverline-film-audition',
+    venueId: 'vega-casting',
+    kind: 'media',
+    title: 'Silverline film audition',
+    host: { id: 'marisol-vega', name: 'Marisol Vega' },
+    brief: 'Your agent has secured a first-round feature audition. Prepare the scene and deliver the screen test.',
+    pay: 720,
+    xp: 290,
+    reputation: 8,
+    followers: 90,
+    careerXp: 170,
+    requires: { careers: ['actor', 'creator'], agencyUnlock: 'film-auditions', day: 2 },
+    window: { open: 9, close: 18 },
+  },
+  {
+    id: 'atlas-regional-tour-routing',
+    venueId: 'harborline',
+    kind: 'promotion',
+    title: 'Atlas regional tour routing',
+    host: { id: 'ade-okonkwo', name: 'Ade Okonkwo' },
+    brief: 'Build a three-city route, confirm the venue holds and protect the guarantee against travel costs.',
+    pay: 980,
+    xp: 340,
+    reputation: 11,
+    followers: 210,
+    careerXp: 180,
+    requires: { careers: ['artist', 'dj', 'promoter', 'entrepreneur'], agencyUnlock: 'tour-routing', day: 2 },
+    window: { open: 11, close: 22 },
+  },
+  {
+    id: 'signal-brand-campaign',
+    venueId: 'the-current',
+    kind: 'media',
+    title: 'Signal creator brand campaign',
+    host: { id: 'skye-adeyemi', name: 'Skye Adeyemi' },
+    brief: 'A brand wants a short-form series with your voice intact. Build the concept and deliver the first segment.',
+    pay: 640,
+    xp: 270,
+    reputation: 8,
+    followers: 260,
+    careerXp: 150,
+    requires: { careers: ['creator', 'artist', 'dj'], agencyUnlock: 'brand-campaigns', day: 2 },
+    window: { open: 15, close: 2 },
+  },
+  {
     id: 'crown-private-room',
     venueId: 'the-crown',
     kind: 'performance',
@@ -422,6 +482,11 @@ export function ensureOpportunities(save, { day, hour, at = Date.now() } = {}) {
   const ordered = seededOrder(eligible, seed);
   const seededRank = new Map(ordered.map((template, index) => [template.id, index]));
   ordered.sort((a, b) => {
+    // A signed representative's introductions are surfaced before general
+    // district posts, so the contract's access has a visible gameplay effect.
+    const aAgency = a.requires?.agencyUnlock ? 0 : 1;
+    const bAgency = b.requires?.agencyUnlock ? 0 : 1;
+    if (aAgency !== bAgency) return aAgency - bAgency;
     // The career's own work comes first; within a rung the night's seeded order
     // decides. Sorting by the authored file order instead would pin the board to
     // the same four posts every night, and the studio's recording session
