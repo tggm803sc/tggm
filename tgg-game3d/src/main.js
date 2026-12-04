@@ -515,8 +515,8 @@ function calculateCameraPose() {
       desiredCameraFov = 60;
       break;
     case 'hood':
-      desiredCamPosition.set(car.pos.x + forward.x * 1.2, 1.55, car.pos.z + forward.z * 1.2);
-      desiredCamLook.set(car.pos.x + forward.x * 28, 1.25, car.pos.z + forward.z * 28);
+      desiredCamPosition.set(car.pos.x + forward.x * 1.65, 1.05, car.pos.z + forward.z * 1.65);
+      desiredCamLook.set(car.pos.x + forward.x * 28, 1.1, car.pos.z + forward.z * 28);
       desiredCameraFov = 74;
       break;
     case 'side':
@@ -525,8 +525,8 @@ function calculateCameraPose() {
       desiredCameraFov = 64;
       break;
     case 'cockpit':
-      desiredCamPosition.set(car.pos.x + forward.x * 0.25, 1.45, car.pos.z + forward.z * 0.25);
-      desiredCamLook.set(car.pos.x + forward.x * 22, 1.25, car.pos.z + forward.z * 22);
+      desiredCamPosition.set(car.pos.x - forward.x * 0.35, 1.12, car.pos.z - forward.z * 0.35);
+      desiredCamLook.set(car.pos.x + forward.x * 22, 1.2, car.pos.z + forward.z * 22);
       desiredCameraFov = 80;
       break;
     case 'cinematic':
