@@ -354,7 +354,7 @@ function withOpportunities(save, state, at) {
 }
 
 /** Why a template is or is not on offer for this career. */
-export function opportunityRequirement(template, save, { day = 1 } = {}) {
+export export function opportunityRequirement(template, save, { day = 1 } = {}) {
   const requires = template.requires || {};
   const reputation = save?.profile?.reputation || 0;
   const careerId = readCareer(save).careerId;
