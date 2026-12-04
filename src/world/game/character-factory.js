@@ -12,7 +12,6 @@ import {
   defaultAvatarConfig,
   validateAvatarConfig,
 } from '../avatar-config.js';
-import { AVATAR_OUTFITS } from './character-catalog.js';
 
 export const CHARACTER_PACKAGE_FORMAT = 'tgg-character-package:v1';
 export const CHARACTER_FACTORY_VERSION = '1.0.0';
@@ -92,8 +91,8 @@ export function createCharacterCandidate({
   const hairColors = optionIds(APPEARANCE.hairColors);
   const bodyTypes = optionIds(APPEARANCE.bodyTypes);
   const skinTones = optionIds(APPEARANCE.skinTones);
-  const defaultOutfit = AVATAR_OUTFITS.find((entry) => entry.id === outfitId)
-    || pick(AVATAR_OUTFITS, random);
+  const defaultOutfit = APPEARANCE.outfits.find((entry) => entry.id === outfitId)
+    || pick(APPEARANCE.outfits, random);
 
   const avatar = defaultAvatarConfig({
     name: displayName,
@@ -108,6 +107,7 @@ export function createCharacterCandidate({
     hair: pick(hairStyles, random),
     hairColor: pick(hairColors, random),
     bodyType: pick(bodyTypes, random),
+    outfit: defaultOutfit.id,
     faceRig: makeFaceRig(random),
     faceExpression: 'neutral',
     heightScale: Number((0.94 + random() * 0.12).toFixed(3)),
@@ -134,7 +134,7 @@ export function createCharacterCandidate({
     wardrobe: {
       outfitId: defaultOutfit.id,
       outfitLabel: defaultOutfit.label,
-      body: defaultOutfit.body,
+      palette: { top: defaultOutfit.top, bottom: defaultOutfit.bottom, shoes: defaultOutfit.shoes, accent: defaultOutfit.accent },
     },
     rig: {
       profile: 'studio-2026-procedural',
@@ -192,17 +192,21 @@ export function generateCharacterBatch({
 
 /** Change clothing only; identity, face and stable character ID are retained. */
 export function changeCharacterWardrobe(character, outfitId) {
-  const outfit = AVATAR_OUTFITS.find((entry) => entry.id === outfitId);
-  if (!outfit) return { ok: false, error: 'unknown_outfit', message: 'That outfit is not in the approved wardrobe catalogue.' };
+  // The character is checked before the outfit: a missing or malformed package
+  // is the real problem, and reporting `unknown_outfit` for it would send the
+  // caller looking for a wardrobe bug that is not there.
   if (!character || character.format !== CHARACTER_PACKAGE_FORMAT || !character.identity) {
     return { ok: false, error: 'invalid_character', message: 'A valid TGG character package is required.' };
   }
+  const outfit = APPEARANCE.outfits.find((entry) => entry.id === outfitId);
+  if (!outfit) return { ok: false, error: 'unknown_outfit', message: 'That outfit is not in the approved wardrobe catalogue.' };
   return {
     ok: true,
     character: {
       ...character,
       version: character.version + 1,
-      wardrobe: { outfitId: outfit.id, outfitLabel: outfit.label, body: outfit.body },
+      identity: { ...character.identity, avatar: { ...character.identity.avatar, outfit: outfit.id } },
+      wardrobe: { outfitId: outfit.id, outfitLabel: outfit.label, palette: { top: outfit.top, bottom: outfit.bottom, shoes: outfit.shoes, accent: outfit.accent } },
     },
   };
 }
@@ -223,8 +227,9 @@ export function validateCharacterPackage(character) {
       errors.push('Batch A candidates must use the Studio 2026 procedural identity profile.');
     }
   }
-  const outfit = AVATAR_OUTFITS.find((entry) => entry.id === character.wardrobe?.outfitId);
+  const outfit = APPEARANCE.outfits.find((entry) => entry.id === character.wardrobe?.outfitId);
   if (!outfit) errors.push('Wardrobe outfit is not in the approved catalogue.');
+  if (outfit && character.identity?.avatar?.outfit !== outfit.id) errors.push('Wardrobe selection does not match the avatar outfit configuration.');
   if (character.provenance?.kind !== 'original-procedural-specification' || !character.provenance?.license) {
     errors.push('Character provenance and licence declaration are required.');
   }
