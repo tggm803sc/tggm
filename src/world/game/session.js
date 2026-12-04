@@ -5282,10 +5282,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     tapInteract,
     syncPhone,
     applyProfile(profileId) {
-      const fallback = QUALITY_PROFILES[save?.settings?.graphicsProfile]
-        ? save.settings.graphicsProfile
-        : save?.settings?.profile;
-      const resolved = profileId === 'auto' ? engineProfileFor(display, fallback) : profileId;
+      const resolved = profileId === 'auto'
+        ? engineProfileFor(display, save?.settings?.profile)
+        : profileId;
       const applied = engine.applyProfile?.(resolved);
       const g = engine.graphics;
       hud.showToast(
@@ -5298,15 +5297,15 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     graphics() {
       return { ...engine.graphics, render: engine.renderInfo };
     },
-    applyDisplayProfile(profileId, { silent = false } = {}) {
+    applyDisplayProfile(profileId, { silent = false, graphicsProfile = save?.settings?.graphicsProfile } = {}) {
       const next = normalizeDisplayProfile(profileId);
       // Quality ids (`mobile-low`, `pc-high`, …) are renderer profiles, not
       // display profiles. They used to normalise to `auto`, so asking for
       // mobile-low and pc-high both applied the same thing and the comparison
       // was between two identical frames.
       const quality = QUALITY_PROFILES[profileId] ? profileId : null;
-      const fallback = QUALITY_PROFILES[save?.settings?.graphicsProfile]
-        ? save.settings.graphicsProfile
+      const fallback = QUALITY_PROFILES[graphicsProfile]
+        ? graphicsProfile
         : save?.settings?.profile;
       const applied = engine.applyProfile?.(quality || engineProfileFor(next, fallback));
       if (!silent) hud.showToast(`Display: ${displayLabel(next)} · ${applied?.id || engine.profile}.`, 3);
