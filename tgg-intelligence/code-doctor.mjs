@@ -57,7 +57,7 @@ function parseLine(line,lineNumber){
   if(match)return {file:redact(match[1]),line:Number(match[2]),column:Number(match[3]),severity:'error',code:null,message:redact(match[4]),log_line:lineNumber};
   match=line.match(/^(not ok\s+\d+\s*-?\s*.*)$/i);
   if(match)return {file:null,line:null,column:null,severity:'error',code:'TEST_FAILURE',message:redact(match[1]),log_line:lineNumber};
-  if(/^(AssertionError|Error:|TypeError:|ReferenceError:|SyntaxError:)/.test(line.trim()))
+  if(/^(AssertionError|Error:|TypeError:|ReferenceError:|SyntaxError:|NameError:|ImportError:|ModuleNotFoundError:)/.test(line.trim()))
     return {file:null,line:null,column:null,severity:'error',code:'RUNTIME_ERROR',message:redact(line.trim()),log_line:lineNumber};
   return null;
 }
