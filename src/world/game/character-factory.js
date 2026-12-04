@@ -192,11 +192,14 @@ export function generateCharacterBatch({
 
 /** Change clothing only; identity, face and stable character ID are retained. */
 export function changeCharacterWardrobe(character, outfitId) {
-  const outfit = APPEARANCE.outfits.find((entry) => entry.id === outfitId);
-  if (!outfit) return { ok: false, error: 'unknown_outfit', message: 'That outfit is not in the approved wardrobe catalogue.' };
+  // The character is checked before the outfit: a missing or malformed package
+  // is the real problem, and reporting `unknown_outfit` for it would send the
+  // caller looking for a wardrobe bug that is not there.
   if (!character || character.format !== CHARACTER_PACKAGE_FORMAT || !character.identity) {
     return { ok: false, error: 'invalid_character', message: 'A valid TGG character package is required.' };
   }
+  const outfit = APPEARANCE.outfits.find((entry) => entry.id === outfitId);
+  if (!outfit) return { ok: false, error: 'unknown_outfit', message: 'That outfit is not in the approved wardrobe catalogue.' };
   return {
     ok: true,
     character: {
