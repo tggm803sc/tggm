@@ -15,6 +15,14 @@ export function safeName(value){
   if(!/^[A-Za-z0-9._-]{1,100}$/.test(s))throw new Error('invalid_repo_or_branch_name');
   return s;
 }
+async function safeBranchName(repo, value){
+  const branch=String(value||'').trim();
+  if(!branch||branch.length>200||branch.startsWith('-'))throw new Error('invalid_branch_name');
+  const dir=repoPath(repo);
+  try{await git(dir,['check-ref-format','--branch',branch]);}
+  catch{throw new Error('invalid_branch_name');}
+  return branch;
+}
 export function safeRelative(value){
   const s=String(value||'').replaceAll('\\','/').replace(/^\/+/, '');
   const normalized=path.posix.normalize(s);
@@ -78,7 +86,7 @@ export async function branches(name){
   return rows.map(row=>{const [branch,sha]=row.split('|');return {name:branch,sha,current:branch===current}});
 }
 export async function createBranch(name,branch,from='HEAD'){
-  const dir=repoPath(name); branch=safeName(branch);
+  const dir=repoPath(name); branch=await safeBranchName(name,branch);
   await git(dir,['branch',branch,String(from||'HEAD')]);
   return branches(name);
 }
@@ -102,7 +110,7 @@ export async function readFile(name,file,ref='HEAD'){
   return {path:file,ref,content:stdout};
 }
 export async function commitFiles(name,{branch='main',message='TGG update',files=[],via_pull=false,bypass_protection=false}={}){
-  const dir=repoPath(name); branch=safeName(branch);
+  const dir=repoPath(name); branch=await safeBranchName(name,branch);
   if(!Array.isArray(files)||files.length===0)throw new Error('files_required');
   await assertBranchWriteAllowed(name,branch,{via_pull,bypass:bypass_protection});
   await git(dir,['checkout',branch]);
@@ -146,7 +154,7 @@ export async function compareRefs(name,base='main',head='HEAD'){
 
 export async function mergeBranch(name,{base='main',head,message,via_pull=false,bypass_protection=false}={}){
   const dir=repoPath(name);
-  base=safeName(base);head=safeName(head);
+  base=await safeBranchName(name,base);head=await safeBranchName(name,head);
   if(base===head)throw new Error('merge_same_branch');
   await assertBranchWriteAllowed(name,base,{via_pull,bypass:bypass_protection});
   await ensureGitIdentity(dir);
