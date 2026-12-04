@@ -29,14 +29,34 @@ test('a batch has distinct stable identities and records its reference', () => {
 
 test('wardrobe changes do not mutate the character identity', () => {
   const original = createCharacterCandidate({ seed: 'wardrobe-check' });
-  const identity = structuredClone(original.identity);
-  const changed = changeCharacterWardrobe(original, 'male-suit');
+  const faceAndBody = {
+    name: original.identity.avatar.name,
+    bodyType: original.identity.avatar.bodyType,
+    skin: original.identity.avatar.skin,
+    hair: original.identity.avatar.hair,
+    hairColor: original.identity.avatar.hairColor,
+    face: original.identity.avatar.face,
+    eyes: original.identity.avatar.eyes,
+    faceRig: original.identity.avatar.faceRig,
+  };
+  const changed = changeCharacterWardrobe(original, 'suit');
   assert.equal(changed.ok, true);
   assert.equal(changed.character.characterId, original.characterId);
-  assert.deepEqual(changed.character.identity, identity);
-  assert.equal(changed.character.wardrobe.outfitId, 'male-suit');
+  assert.deepEqual({
+    name: changed.character.identity.avatar.name,
+    bodyType: changed.character.identity.avatar.bodyType,
+    skin: changed.character.identity.avatar.skin,
+    hair: changed.character.identity.avatar.hair,
+    hairColor: changed.character.identity.avatar.hairColor,
+    face: changed.character.identity.avatar.face,
+    eyes: changed.character.identity.avatar.eyes,
+    faceRig: changed.character.identity.avatar.faceRig,
+  }, faceAndBody);
+  assert.equal(changed.character.identity.avatar.outfit, 'suit');
+  assert.equal(changed.character.wardrobe.outfitId, 'suit');
   assert.equal(changed.character.version, original.version + 1);
-  assert.equal(original.wardrobe.outfitId === 'male-suit', true);
+  assert.notEqual(original.wardrobe.outfitId, 'suit');
+  assert.notEqual(original.identity.avatar.outfit, 'suit');
 });
 
 test('unknown clothing and malformed character packages are refused', () => {
