@@ -33,7 +33,7 @@ function result(id,value){return {jsonrpc:'2.0',id,result:value};}
 function toolResult(value){return {content:[{type:'text',text:JSON.stringify(value,null,2)}],structuredContent:value,isError:false};}
 
 export function createMcpServer({
-  host='127.0.0.1',port=10051,
+  host=process.env.TGG_MCP_HOST||'127.0.0.1',port=Number(process.env.TGG_MCP_PORT)||10051,
   mcpToken=process.env.TGG_MCP_TOKEN||'',
   connectUrl=String(process.env.TGG_CONNECT_URL||'http://127.0.0.1:10050').replace(/\/$/,''),
   connectToken=process.env.TGG_CONNECT_TOKEN||'',
