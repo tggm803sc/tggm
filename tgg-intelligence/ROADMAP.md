@@ -26,7 +26,9 @@ Content-hash file index; JS/TS and JSON/Markdown symbol providers first; C++/Unr
 **Implemented durable approval ledger (PR #114):** TGG Projects verifies signed envelopes, persists approval records, and consumes nonces exactly once against the bound repository, patch branch, base SHA and digest.
 
 **Controlled apply (current slice):** internal bearer-protected Agent endpoints issue approvals and apply them only to a dedicated `tgg/patch/<nonce>` branch. The orchestrator checkpoints first, rechecks the source branch twice, consumes the approval immediately before the write, uses Source compare-and-commit, and opens a draft pull request. It does not merge or deploy.
-**Rollback regression added (current follow-up):** the TGG Source patch-branch test now forces a mid-transaction path-validation failure after an earlier file has been written, then verifies the branch head is restored exactly, the partial file is removed, and the shared worktree is clean. This is included in `check:tgg-source`.\n\nNext: targeted test execution on generated draft PRs, safe cleanup of abandoned patch branches (only after proving no open PR and matching expected head), and end-to-end recovery certification. Supported-language rename/extract follows after the transaction path is proven.
+**Rollback regression added (current follow-up):** the TGG Source patch-branch test now forces a mid-transaction path-validation failure after an earlier file has been written, then verifies the branch head is restored exactly, the partial file is removed, and the shared worktree is clean. This is included in `check:tgg-source`.
+
+Next: targeted test execution on generated draft PRs, safe cleanup of abandoned patch branches (only after proving no open PR and matching expected head), and end-to-end recovery certification. Supported-language rename/extract follows after the transaction path is proven.
 
 **Gate:** stale revisions, path traversal, partial failures, denied permissions, rollback and no-op tests.
 
