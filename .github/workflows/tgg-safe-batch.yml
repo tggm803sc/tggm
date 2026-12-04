@@ -18,7 +18,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: tgg-safe-batch-\${{ github.ref }}
+  group: tgg-safe-batch-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -36,15 +36,15 @@ jobs:
       - name: Run selected checks
         shell: bash
         env:
-          SUITE: \${{ inputs.suite }}
+          SUITE: ${{ inputs.suite }}
         run: |
           set -euo pipefail
           {
             echo "# TGG Safe Batch Report"
             echo
-            echo "- Branch/ref: \`\${GITHUB_REF_NAME}\`"
-            echo "- Commit: \`\${GITHUB_SHA}\`"
-            echo "- Selected suite: **\${SUITE}**"
+            echo "- Branch/ref: \`${GITHUB_REF_NAME}\`"
+            echo "- Commit: \`${GITHUB_SHA}\`"
+            echo "- Selected suite: **${SUITE}**"
             echo
             echo "| Check | Result |"
             echo "|---|---|"
@@ -53,12 +53,12 @@ jobs:
           run_check() {
             local label="$1"
             local script="$2"
-            echo "::group::\${label}"
+            echo "::group::${label}"
             if npm run "$script"; then
-              echo "| \${label} | PASS |" >> "$GITHUB_STEP_SUMMARY"
+              echo "| ${label} | PASS |" >> "$GITHUB_STEP_SUMMARY"
               echo "::endgroup::"
             else
-              echo "| \${label} | FAIL |" >> "$GITHUB_STEP_SUMMARY"
+              echo "| ${label} | FAIL |" >> "$GITHUB_STEP_SUMMARY"
               echo "::endgroup::"
               return 1
             fi
@@ -92,4 +92,4 @@ jobs:
       - name: Publish run conclusion
         if: always()
         run: |
-          echo "TGG Safe Batch Runner finished with conclusion: \${{ job.status }}"
+          echo "TGG Safe Batch Runner finished with conclusion: ${{ job.status }}"
