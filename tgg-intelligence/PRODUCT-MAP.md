@@ -11,7 +11,10 @@ This is the intended feature catalog, not a claim that every capability is alrea
 
 ## Safe editing and refactoring
 - **Implemented first preview slice (PR follow-up):** read-only patch preview against the exact current TGG Source branch head. It reads authoritative base file contents, rejects stale base SHAs, validates paths, blocks sensitive paths and binary content, bounds file/count/size/diff work, and returns per-file hashes and bounded diffs. It never writes or applies a patch.
-- **Implemented approval primitive (current follow-up):** short-lived HMAC-signed approval envelopes bind an approver to one repository, dedicated `tgg/patch/*` branch, exact base SHA and canonical per-file patch digest. Tokens reject tampering, expiry, target drift, unsafe paths, protected branches and unbounded TTLs. The primitive is not a durable approval ledger and cannot apply, commit or deploy; a future apply service must consume its nonce once in TGG Projects before writing.\n- Rename with a preview of every affected location.
+- **Implemented approval primitive:** short-lived HMAC-signed envelopes bind an approver to one repository, dedicated `tgg/patch/*` branch, exact base SHA and canonical per-file patch digest.
+- **Implemented durable ledger (PR #114):** TGG Projects persists approvals and consumes each nonce once against the exact target and patch digest.
+- **Controlled apply (current slice):** internal-authenticated endpoints checkpoint first, recheck the base branch, create a dedicated patch branch, consume the nonce, compare-and-commit, and open a draft pull request. They never merge or deploy.
+- Rename with a preview of every affected location.
 - Extract method/function; introduce variable or constant.
 - Move implementation between header/source where supported.
 - Generate declarations, implementations, interface stubs, constructors and enum cases.
