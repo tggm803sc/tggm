@@ -12,9 +12,21 @@ import {
   validateCharacterPackage,
 } from '../game/character-factory.js';
 import { AVATAR_OUTFITS } from '../game/character-catalog.js';
+import * as THREE from 'three';
+import { buildStudioCharacter } from '../game/character-2026.js';
 
 export const CHARACTER_BATCH_STORE_KEY = 'tgg:character-batch-library:v1';
 export const CHARACTER_BATCH_COUNTS = Object.freeze([1, 5, 10, 12]);
+
+/** Resolve the saved wardrobe into the same outfit field used by the live 3D avatar builder. */
+export function buildBatchPreviewAvatar(candidate) {
+  if (!candidate?.identity?.avatar) throw new TypeError('A character specification is required.');
+  const outfitId = AVATAR_OUTFITS.some((item) => item.id === candidate.wardrobe?.outfitId)
+    ? candidate.wardrobe.outfitId
+    : candidate.identity.avatar.castOutfit;
+  return { ...candidate.identity.avatar, castOutfit: outfitId };
+}
+
 
 export function createBatchPreviewState({ seed = 'tgg-population', count = 10, referenceId = 'green-coat-master' } = {}) {
   if (!CHARACTER_BATCH_COUNTS.includes(Number(count))) {
@@ -120,11 +132,105 @@ export function mountCharacterBatchStudio(host, { onApprove = () => {} } = {}) {
   const generateButton = el('button', { type: 'button', text: 'Generate batch' });
   const saveButton = el('button', { type: 'button', text: 'Save selected' });
   const libraryButton = el('button', { type: 'button', text: 'View saved library' });
-  const status = el('p', { role: 'status', text: 'Specifications only — 3D mesh generation is a later pipeline stage.' });
+  const status = el('p', { role: 'status', text: 'Live procedural 3D preview — generated locally from the TGG Studio 2026 character rig. Not photogrammetry or AI texture generation.' });
+  const previewPanel = el('section', { style: { display: 'grid', gridTemplateColumns: 'minmax(0,1.2fr) minmax(180px,.8fr)', gap: '12px', alignItems: 'stretch', border: '1px solid #64748b66', borderRadius: '12px', padding: '10px', background: '#0b1119' } });
+  const previewCanvasHost = el('div', { style: { minHeight: '300px', height: 'min(48vh,420px)', position: 'relative', overflow: 'hidden', borderRadius: '8px', background: 'radial-gradient(ellipse at 50% 35%, #334155, #080d14 72%)' } });
+  const previewInfo = el('div', { style: { display: 'flex', flexDirection: 'column', justifyContent: 'center', gap: '8px', minWidth: '0' } });
+  const previewName = el('strong', { text: 'Live character preview' });
+  const previewMeta = el('p', { text: 'Choose Preview 3D on a candidate card.' });
+  previewInfo.append(previewName, previewMeta);
+  previewPanel.append(previewCanvasHost, previewInfo);
   const grid = el('div', { style: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(210px,1fr))', gap: '10px' } });
   controls.append(seedInput, countSelect, generateButton, saveButton, libraryButton);
-  root.append(controls, status, grid);
+  root.append(controls, status, previewPanel, grid);
   host.append(root);
+
+  let renderer = null;
+  let previewScene = null;
+  let previewCamera = null;
+  let previewFigure = null;
+  let activePreviewId = state.candidates[0]?.characterId || null;
+  let resizeObserver = null;
+  try {
+    renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'low-power' });
+    renderer.setPixelRatio(Math.min(globalThis.devicePixelRatio || 1, 1.5));
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.setClearColor(0x080d14, 0);
+    previewCanvasHost.append(renderer.domElement);
+    renderer.domElement.style.width = '100%';
+    renderer.domElement.style.height = '100%';
+    renderer.domElement.style.display = 'block';
+    previewScene = new THREE.Scene();
+    previewCamera = new THREE.PerspectiveCamera(32, 1, 0.1, 100);
+    previewCamera.position.set(0, 1.45, 4.9);
+    previewScene.add(new THREE.HemisphereLight(0xcfe7ff, 0x18202c, 2.0));
+    const keyLight = new THREE.DirectionalLight(0xffe5c4, 2.5);
+    keyLight.position.set(3, 5, 4);
+    previewScene.add(keyLight);
+    const rimLight = new THREE.DirectionalLight(0x69e4c1, 1.4);
+    rimLight.position.set(-3, 3, -2);
+    previewScene.add(rimLight);
+    const floor = new THREE.Mesh(
+      new THREE.CircleGeometry(1.35, 48),
+      new THREE.MeshStandardMaterial({ color: 0x18212c, roughness: 0.88, metalness: 0.05 }),
+    );
+    floor.rotation.x = -Math.PI / 2;
+    floor.position.y = -0.02;
+    previewScene.add(floor);
+    const resize = () => {
+      if (!renderer || !previewCamera) return;
+      const width = Math.max(1, previewCanvasHost.clientWidth);
+      const height = Math.max(1, previewCanvasHost.clientHeight);
+      renderer.setSize(width, height, false);
+      previewCamera.aspect = width / height;
+      previewCamera.updateProjectionMatrix();
+      renderer.render(previewScene, previewCamera);
+    };
+    if (typeof ResizeObserver !== 'undefined') {
+      resizeObserver = new ResizeObserver(resize);
+      resizeObserver.observe(previewCanvasHost);
+    }
+    resize();
+  } catch (error) {
+    status.textContent = `3D preview unavailable in this browser: ${error.message}. Candidate specifications remain available.`;
+    renderer?.dispose();
+    renderer = null;
+  }
+
+  const disposePreviewFigure = () => {
+    if (!previewFigure) return;
+    previewScene?.remove(previewFigure);
+    previewFigure.traverse((node) => {
+      if (!node.isMesh) return;
+      node.geometry?.dispose?.();
+      if (Array.isArray(node.material)) node.material.forEach((material) => material.dispose?.());
+      else node.material?.dispose?.();
+    });
+    previewFigure = null;
+  };
+
+  const showPreview = (characterId) => {
+    const candidate = state.candidates.find((item) => item.characterId === characterId);
+    if (!candidate) return;
+    activePreviewId = characterId;
+    previewName.textContent = candidate.displayName;
+    previewMeta.textContent = `${candidate.wardrobe.outfitLabel} · ${candidate.identity.avatar.skin} skin · ${candidate.identity.avatar.hair} hair · ${candidate.characterId}`;
+    if (!renderer || !previewScene) return;
+    try {
+      disposePreviewFigure();
+      previewFigure = buildStudioCharacter(buildBatchPreviewAvatar(candidate), {
+        scale: 1,
+        detail: 'hero',
+        seed: candidate.seed,
+      });
+      previewFigure.position.set(0, 0, 0);
+      previewFigure.rotation.y = 0.12;
+      previewScene.add(previewFigure);
+      renderer.render(previewScene, previewCamera);
+    } catch (error) {
+      previewMeta.textContent = `3D preview failed for this candidate: ${error.message}`;
+    }
+  };
 
   const render = () => {
     grid.replaceChildren();
@@ -145,13 +251,23 @@ export function mountCharacterBatchStudio(host, { onApprove = () => {} } = {}) {
       );
       outfit.addEventListener('change', () => {
         const result = changeBatchCandidateOutfit(state, candidate.characterId, outfit.value);
-        if (result.ok) { state = result.state; status.textContent = `Updated clothing for ${candidate.displayName}; identity preserved.`; render(); }
-        else status.textContent = 'That outfit could not be applied.';
+        if (result.ok) {
+          state = result.state;
+          status.textContent = `Updated clothing for ${candidate.displayName}; identity preserved.`;
+          render();
+          if (activePreviewId === candidate.characterId) showPreview(candidate.characterId);
+        } else status.textContent = 'That outfit could not be applied.';
       });
+      const previewButton = el('button', { type: 'button', text: activePreviewId === candidate.characterId ? 'Previewing 3D' : 'Preview 3D' });
+      previewButton.addEventListener('click', () => showPreview(candidate.characterId));
       const regenerate = el('button', { type: 'button', text: 'Regenerate this person' });
-      regenerate.addEventListener('click', () => { state = regenerateBatchCandidate(state, candidate.characterId); render(); });
+      regenerate.addEventListener('click', () => {
+        state = regenerateBatchCandidate(state, candidate.characterId);
+        render();
+        if (activePreviewId === candidate.characterId) showPreview(state.candidates[index].characterId);
+      });
       const valid = validateCharacterPackage(candidate).ok;
-      card.append(heading, details, el('p', { text: `Outfit: ${candidate.wardrobe.outfitLabel}` }), outfit,
+      card.append(heading, details, el('p', { text: `Outfit: ${candidate.wardrobe.outfitLabel}` }), outfit, previewButton,
         el('small', { text: `ID ${candidate.characterId} · ${valid ? 'specification valid' : 'needs review'}` }), regenerate);
       grid.append(card);
     });
@@ -160,8 +276,10 @@ export function mountCharacterBatchStudio(host, { onApprove = () => {} } = {}) {
   generateButton.addEventListener('click', () => {
     try {
       state = createBatchPreviewState({ seed: seedInput.value, count: Number(countSelect.value) });
+      activePreviewId = state.candidates[0]?.characterId || null;
       render();
-      status.textContent = `Generated ${state.candidates.length} reproducible character specifications. These are not rendered 3D models yet.`;
+      if (activePreviewId) showPreview(activePreviewId);
+      status.textContent = `Generated ${state.candidates.length} character specifications with local 3D previews from the existing Studio 2026 rig.`;
     } catch (error) { status.textContent = error.message; }
   });
   saveButton.addEventListener('click', () => {
@@ -184,5 +302,15 @@ export function mountCharacterBatchStudio(host, { onApprove = () => {} } = {}) {
   });
   controls.append(approveButton);
   render();
-  return { element: root, getState: () => state, destroy: () => root.remove() };
+  if (activePreviewId) showPreview(activePreviewId);
+  return {
+    element: root,
+    getState: () => state,
+    destroy: () => {
+      resizeObserver?.disconnect();
+      disposePreviewFigure();
+      renderer?.dispose();
+      root.remove();
+    },
+  };
 }
