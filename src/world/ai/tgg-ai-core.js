@@ -69,6 +69,32 @@ function normalizeTask(task) {
   };
 }
 
+
+/** Return IDs participating in a dependency cycle; cycles are never executable. */
+function findDependencyCycles(tasks) {
+  const byId = new Map();
+  for (const task of tasks) if (!byId.has(task.id)) byId.set(task.id, task);
+  const visiting = [];
+  const visited = new Set();
+  const cycles = new Set();
+  function visit(id) {
+    const cycleStart = visiting.indexOf(id);
+    if (cycleStart >= 0) {
+      for (const member of visiting.slice(cycleStart)) cycles.add(member);
+      return;
+    }
+    if (visited.has(id)) return;
+    const task = byId.get(id);
+    if (!task || task.status !== 'ready') return;
+    visiting.push(id);
+    for (const dependency of task.dependencies) visit(dependency);
+    visiting.pop();
+    visited.add(id);
+  }
+  for (const task of tasks) if (task.status === 'ready') visit(task.id);
+  return cycles;
+}
+
 /**
  * Produce a bounded, deterministic work plan. Dependencies must be complete;
  * high-risk work is surfaced as approval-required rather than silently run.
@@ -86,9 +112,16 @@ export function buildWorkPlan({
   }
   const normalized = tasks.map(normalizeTask).filter(Boolean);
   const completed = new Set(normalized.filter((task) => task.status === 'done').map((task) => task.id));
+  const idCounts = new Map();
+  for (const task of normalized) idCounts.set(task.id, (idCounts.get(task.id) || 0) + 1);
+  const duplicateIds = new Set([...idCounts].filter(([, count]) => count > 1).map(([id]) => id));
+  const dependencyCycles = findDependencyCycles(normalized);
+  // Duplicate IDs and dependency cycles fail closed instead of letting two
+  // tasks race for one result record or deadlocking the coordinator silently.
   // Priority is the only ordering key. Array#sort is stable, so equal-priority
   // tasks retain insertion order for predictable coordinator behavior.
   const candidates = normalized.filter((task) => task.status === 'ready')
+    .filter((task) => !duplicateIds.has(task.id) && !dependencyCycles.has(task.id))
     .filter((task) => task.dependencies.every((dependency) => completed.has(dependency)))
     .sort((a, b) => PRIORITY[b.priority] - PRIORITY[a.priority]);
 
@@ -112,9 +145,13 @@ export function buildWorkPlan({
   const blocked = normalized.filter((task) => task.status === 'ready' && !selectedIds.has(task.id))
     .map((task) => ({
       taskId: task.id,
-      reason: task.dependencies.some((dependency) => !completed.has(dependency))
-        ? 'Waiting for dependencies.'
-        : 'Outside this cycle limit or not currently eligible.',
+      reason: duplicateIds.has(task.id)
+        ? 'Duplicate task ID; each task needs a unique ID.'
+        : dependencyCycles.has(task.id)
+          ? 'Dependency cycle detected; break the cycle before execution.'
+          : task.dependencies.some((dependency) => !completed.has(dependency))
+            ? 'Waiting for dependencies.'
+            : 'Outside this cycle limit or not currently eligible.',
     }));
 
   return {
