@@ -16,8 +16,6 @@
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <title>TGG World</title>
-  </head>
-  <body>
     <style>
       .tgg-boot{position:fixed;inset:0;z-index:9999;display:grid;place-items:center;overflow:hidden;background:radial-gradient(ellipse at 74% 18%,rgba(240,163,94,.18),transparent 38%),radial-gradient(ellipse at 18% 86%,rgba(124,246,201,.1),transparent 42%),linear-gradient(160deg,#0b1018 0%,#05070b 62%,#020304 100%);color:#f4f1ea;font-family:Inter,system-ui,sans-serif}
       .tgg-boot:before{content:"";position:absolute;inset:0;background:linear-gradient(rgba(255,255,255,.035) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.035) 1px,transparent 1px);background-size:68px 68px;mask-image:linear-gradient(to bottom,transparent,#000 55%,transparent)}
@@ -34,6 +32,8 @@
       @keyframes tgg-boot-pulse{50%{opacity:.35;transform:scale(.8)}}
       @media(prefers-reduced-motion:reduce){.tgg-boot-track:after,.tgg-boot-pulse{animation:none}}
     </style>
+  </head>
+  <body>
     <div id="world-root">
       <div class="tgg-boot" role="status" aria-live="polite">
         <div class="tgg-boot-card">
