@@ -60,6 +60,7 @@ import { missionAvailable } from './progression.js';
 import { mountMenu } from './ui/menu.js';
 import { mountCreation } from './ui/creation.js';
 import { openAvatarStudio } from './ui/avatar-studio.js';
+import { wardrobeFromSave, wardrobeToSave } from './avatar/wardrobe.js';
 import { wardrobeToSave } from './avatar/wardrobe.js';
 import { mountDashboard } from './ui/dashboard.js';
 import { mountAgency } from '../agency/ui/hq.js';
@@ -117,6 +118,7 @@ const RUNTIME = {
   agencyRun: createRunController(),
   lastMission: 'm1-01-deadline-gate-9',
   staleWarned: false,
+  pendingSettings: {},
 };
 
 import { recordMayaTerms } from './maya-story.js';
@@ -203,11 +205,31 @@ function teardownGame() {
   document.body.classList.remove('world-playing');
 }
 
-function applyAccessibility() {
-  document.body.classList.toggle('w-large-text', !!RUNTIME.save?.settings?.largeText);
+const WORLD_SETTINGS_KEY = 'tgg-world:settings:v1';
+
+function loadWorldSettings() {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(WORLD_SETTINGS_KEY) || '{}');
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
+  } catch {
+    return {};
+  }
 }
 
-function applyDisplaySettings(settings = RUNTIME.save?.settings || {}) {
+function persistWorldSettings() {
+  try {
+    localStorage.setItem(WORLD_SETTINGS_KEY, JSON.stringify(RUNTIME.pendingSettings || {}));
+  } catch {
+    // The career save remains the durable copy when browser storage is restricted.
+  }
+}
+
+function applyAccessibility() {
+  const settings = RUNTIME.save?.settings || RUNTIME.pendingSettings || {};
+  document.body.classList.toggle('w-large-text', !!settings.largeText);
+}
+
+function applyDisplaySettings(settings = RUNTIME.save?.settings || RUNTIME.pendingSettings || {}) {
   const chosen = normalizeDisplayProfile(settings.displayProfile);
   const display = effectiveDisplayProfile(chosen);
   document.body.dataset.worldDisplay = display;
@@ -222,6 +244,41 @@ function showMenu() {
   mountMenu(root, {
     save: RUNTIME.save,
     project: RUNTIME.project,
+    settings: { ...(RUNTIME.pendingSettings || {}), ...(RUNTIME.save?.settings || {}) },
+    onSettingsChange: (patch) => {
+      RUNTIME.pendingSettings = { ...(RUNTIME.pendingSettings || {}), ...(patch || {}) };
+      persistWorldSettings();
+      if (RUNTIME.save) {
+        RUNTIME.save = { ...RUNTIME.save, settings: { ...(RUNTIME.save.settings || {}), ...(patch || {}) }, modified: Date.now() };
+        persistSave();
+      }
+      applyAccessibility();
+      applyDisplaySettings();
+    },
+    onCharacter: () => {
+      if (!RUNTIME.save) {
+        showCreation();
+        return;
+      }
+      openAvatarStudio({
+        avatar: RUNTIME.save.profile?.avatar,
+        wardrobe: wardrobeFromSave(RUNTIME.save),
+        onWardrobe: (wardrobe) => {
+          RUNTIME.save = wardrobeToSave(RUNTIME.save, wardrobe);
+          persistSave();
+        },
+        onSave: (avatar) => {
+          const applied = applyAvatarToSave(RUNTIME.save, avatar);
+          if (!applied.ok) {
+            window.alert?.(applied.errors?.[0] || 'That appearance could not be saved.');
+            return;
+          }
+          RUNTIME.save = applied.save;
+          persistSave();
+        },
+        onClose: showMenu,
+      });
+    },
     onContinue: (missionId) => startGame(missionId),
     onPlayMission: (missionId) => {
       if (!RUNTIME.save) {
@@ -255,7 +312,10 @@ function showCreation() {
         window.alert(created.message);
         return;
       }
-      RUNTIME.save = created.save;
+      RUNTIME.save = {
+        ...created.save,
+        settings: { ...(created.save.settings || {}), ...(RUNTIME.pendingSettings || {}) },
+      };
       // Starting this career is a confirmed replacement of slot-1, not a stale write.
       persistSave({ force: true });
       startGame('m1-01-deadline-gate-9');
@@ -1795,6 +1855,7 @@ function showLaunch() {
 
 function boot() {
   loadPrefs();
+  RUNTIME.pendingSettings = loadWorldSettings();
   const booted = bootstrapWorldProject({ storage: localStorage });
   RUNTIME.project = booted.project;
   if (!booted.ok && !booted.project) {
@@ -1811,6 +1872,7 @@ function boot() {
   }
   const saved = loadSave('slot-1');
   RUNTIME.save = saved.save || null;
+  if (RUNTIME.save?.settings) RUNTIME.pendingSettings = { ...(RUNTIME.pendingSettings || {}), ...RUNTIME.save.settings };
   if (saved.errors?.length) console.warn('[TGG World] save errors', saved.errors);
   if (!webglSupported()) {
     showMenu();
