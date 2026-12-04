@@ -12,6 +12,10 @@ import {
   defaultAvatarConfig,
   validateAvatarConfig,
 } from '../avatar-config.js';
+<<<<<<< HEAD:world/src/world/game/character-factory.js
+=======
+import { AVATAR_OUTFITS } from './character-catalog.js';
+>>>>>>> 22a38b07 (feat(character): add deterministic character factory core):src/world/game/character-factory.js
 
 export const CHARACTER_PACKAGE_FORMAT = 'tgg-character-package:v1';
 export const CHARACTER_FACTORY_VERSION = '1.0.0';
@@ -91,8 +95,13 @@ export function createCharacterCandidate({
   const hairColors = optionIds(APPEARANCE.hairColors);
   const bodyTypes = optionIds(APPEARANCE.bodyTypes);
   const skinTones = optionIds(APPEARANCE.skinTones);
+<<<<<<< HEAD:world/src/world/game/character-factory.js
   const defaultOutfit = APPEARANCE.outfits.find((entry) => entry.id === outfitId)
     || pick(APPEARANCE.outfits, random);
+=======
+  const defaultOutfit = AVATAR_OUTFITS.find((entry) => entry.id === outfitId)
+    || pick(AVATAR_OUTFITS, random);
+>>>>>>> 22a38b07 (feat(character): add deterministic character factory core):src/world/game/character-factory.js
 
   const avatar = defaultAvatarConfig({
     name: displayName,
@@ -107,7 +116,10 @@ export function createCharacterCandidate({
     hair: pick(hairStyles, random),
     hairColor: pick(hairColors, random),
     bodyType: pick(bodyTypes, random),
+<<<<<<< HEAD:world/src/world/game/character-factory.js
     outfit: defaultOutfit.id,
+=======
+>>>>>>> 22a38b07 (feat(character): add deterministic character factory core):src/world/game/character-factory.js
     faceRig: makeFaceRig(random),
     faceExpression: 'neutral',
     heightScale: Number((0.94 + random() * 0.12).toFixed(3)),
@@ -134,7 +146,11 @@ export function createCharacterCandidate({
     wardrobe: {
       outfitId: defaultOutfit.id,
       outfitLabel: defaultOutfit.label,
+<<<<<<< HEAD:world/src/world/game/character-factory.js
       palette: { top: defaultOutfit.top, bottom: defaultOutfit.bottom, shoes: defaultOutfit.shoes, accent: defaultOutfit.accent },
+=======
+      body: defaultOutfit.body,
+>>>>>>> 22a38b07 (feat(character): add deterministic character factory core):src/world/game/character-factory.js
     },
     rig: {
       profile: 'studio-2026-procedural',
@@ -192,6 +208,7 @@ export function generateCharacterBatch({
 
 /** Change clothing only; identity, face and stable character ID are retained. */
 export function changeCharacterWardrobe(character, outfitId) {
+<<<<<<< HEAD:world/src/world/game/character-factory.js
   // The character is checked before the outfit: a missing or malformed package
   // is the real problem, and reporting `unknown_outfit` for it would send the
   // caller looking for a wardrobe bug that is not there.
@@ -200,13 +217,24 @@ export function changeCharacterWardrobe(character, outfitId) {
   }
   const outfit = APPEARANCE.outfits.find((entry) => entry.id === outfitId);
   if (!outfit) return { ok: false, error: 'unknown_outfit', message: 'That outfit is not in the approved wardrobe catalogue.' };
+=======
+  const outfit = AVATAR_OUTFITS.find((entry) => entry.id === outfitId);
+  if (!outfit) return { ok: false, error: 'unknown_outfit', message: 'That outfit is not in the approved wardrobe catalogue.' };
+  if (!character || character.format !== CHARACTER_PACKAGE_FORMAT || !character.identity) {
+    return { ok: false, error: 'invalid_character', message: 'A valid TGG character package is required.' };
+  }
+>>>>>>> 22a38b07 (feat(character): add deterministic character factory core):src/world/game/character-factory.js
   return {
     ok: true,
     character: {
       ...character,
       version: character.version + 1,
+<<<<<<< HEAD:world/src/world/game/character-factory.js
       identity: { ...character.identity, avatar: { ...character.identity.avatar, outfit: outfit.id } },
       wardrobe: { outfitId: outfit.id, outfitLabel: outfit.label, palette: { top: outfit.top, bottom: outfit.bottom, shoes: outfit.shoes, accent: outfit.accent } },
+=======
+      wardrobe: { outfitId: outfit.id, outfitLabel: outfit.label, body: outfit.body },
+>>>>>>> 22a38b07 (feat(character): add deterministic character factory core):src/world/game/character-factory.js
     },
   };
 }
@@ -227,9 +255,14 @@ export function validateCharacterPackage(character) {
       errors.push('Batch A candidates must use the Studio 2026 procedural identity profile.');
     }
   }
+<<<<<<< HEAD:world/src/world/game/character-factory.js
   const outfit = APPEARANCE.outfits.find((entry) => entry.id === character.wardrobe?.outfitId);
   if (!outfit) errors.push('Wardrobe outfit is not in the approved catalogue.');
   if (outfit && character.identity?.avatar?.outfit !== outfit.id) errors.push('Wardrobe selection does not match the avatar outfit configuration.');
+=======
+  const outfit = AVATAR_OUTFITS.find((entry) => entry.id === character.wardrobe?.outfitId);
+  if (!outfit) errors.push('Wardrobe outfit is not in the approved catalogue.');
+>>>>>>> 22a38b07 (feat(character): add deterministic character factory core):src/world/game/character-factory.js
   if (character.provenance?.kind !== 'original-procedural-specification' || !character.provenance?.license) {
     errors.push('Character provenance and licence declaration are required.');
   }
