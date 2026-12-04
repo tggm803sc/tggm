@@ -65,6 +65,17 @@ await build({
   legalComments: 'none',
 });
 
+// Character customization has a lightweight entry and attaches when the avatar is ready.
+await build({
+  entryPoints: [resolve(here, 'src/character-panel.js')],
+  bundle: true,
+  minify: true,
+  format: 'esm',
+  target: 'es2020',
+  outfile: resolve(out, 'character-studio.js'),
+  legalComments: 'none',
+});
+
 // The Salt Flats cargo campaign is a separate route and bundle. Keeping it
 // independent prevents its mission state from changing the timed coupe demo.
 await build({
@@ -94,7 +105,7 @@ const withApiBase = apiBase
 // path can overwrite that key with a corrupt payload.
 const withPwa = withApiBase
   .replace('</head>', '    <link rel="manifest" href="./manifest.webmanifest" />\n  </head>')
-  .replace('    <script type="module" src="./game.js"></script>', '    <script type="module" src="./career.js"></script>\n    <script type="module" src="./profile.js"></script>\n    <script type="module" src="./game.js"></script>')
+  .replace('    <script type="module" src="./game.js"></script>', '    <script type="module" src="./career.js"></script>\n    <script type="module" src="./profile.js"></script>\n    <script type="module" src="./character-studio.js"></script>\n    <script type="module" src="./game.js"></script>')
   .replace(
     '</body>',
     [
