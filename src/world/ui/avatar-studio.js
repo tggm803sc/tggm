@@ -54,6 +54,7 @@ import {
 import { applyIdentity, buildSidebarSections, identitySection } from './studio-sidebar.js';
 import { openWorldBuilder } from './world-builder.js';
 import { animateAvatar } from '../game/meshes.js';
+import { mountCharacterBatchStudio } from './character-batch-studio.js';
 
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 const PREVIEW_CLIPS = [
@@ -411,6 +412,13 @@ export function openAvatarStudio({ avatar, wardrobe = null, onSave, onWardrobe =
                   preview.material = next;
                 },
               }),
+          }),
+          h('button', {
+            class: 'w-btn',
+            type: 'button',
+            id: 'studio-population',
+            text: '👥 Population Batch',
+            onclick: () => openPopulationBatch(),
           }),
           h('button', {
             class: 'w-btn',
@@ -1697,6 +1705,35 @@ export function openAvatarStudio({ avatar, wardrobe = null, onSave, onWardrobe =
     onClose?.();
   }
 
+  function openPopulationBatch() {
+    let batchOverlay = document.querySelector('.w-character-batch-overlay');
+    if (batchOverlay) return;
+    batchOverlay = h('div', {
+      class: 'w-character-batch-overlay',
+      role: 'dialog',
+      'aria-modal': 'true',
+      'aria-label': 'Character population batch studio',
+    });
+    const panel = h('section', { class: 'w-character-batch-panel' });
+    const head = h('header', { class: 'w-character-batch-head' },
+      h('div', {},
+        h('span', { class: 'w-kicker', text: 'TGG CHARACTER PRODUCTION' }),
+        h('h2', { text: 'Population Batch Studio' }),
+        h('p', { class: 'w-fineprint', text: 'Generate, compare, outfit and save character specifications independently from your player and career save.' }),
+      ),
+      h('button', { class: 'w-btn', type: 'button', text: '✕ Close', onclick: () => batchOverlay.remove() }),
+    );
+    const batchHost = h('div', { class: 'w-character-batch-host' });
+    panel.append(head, batchHost);
+    batchOverlay.append(panel);
+    document.body.append(batchOverlay);
+    mountCharacterBatchStudio(batchHost, {
+      onApprove: (approved) => {
+        status.textContent = `Population review queue received ${approved.length} character specifications. No game-world assets were changed.`;
+      },
+    });
+  }
+
   function onKey(event) {
     if (event.key === 'Escape') close();
     if (event.key === 'z' && (event.ctrlKey || event.metaKey)) {
@@ -1723,6 +1760,41 @@ export function openAvatarStudio({ avatar, wardrobe = null, onSave, onWardrobe =
 // Add category tab styles
 const style = document.createElement('style');
 style.textContent = `
+.w-character-batch-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 10020;
+  display: grid;
+  place-items: center;
+  padding: max(12px, env(safe-area-inset-top)) 12px max(12px, env(safe-area-inset-bottom));
+  background: rgba(3, 7, 12, .88);
+  backdrop-filter: blur(10px);
+}
+.w-character-batch-panel {
+  width: min(1100px, 100%);
+  max-height: min(92dvh, 900px);
+  overflow: auto;
+  padding: 18px;
+  border: 1px solid rgba(124,246,201,.28);
+  border-radius: 18px;
+  background: #0b1119;
+  color: #eef2f6;
+  box-shadow: 0 24px 90px rgba(0,0,0,.55);
+}
+.w-character-batch-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 14px;
+  margin-bottom: 14px;
+}
+.w-character-batch-head h2 { margin: 4px 0; }
+.w-character-batch-host { min-width: 0; }
+@media (max-width: 640px) {
+  .w-character-batch-head { flex-direction: column; }
+  .w-character-batch-panel { padding: 12px; }
+}
+
 .w-studio-categories {
   display: flex;
   gap: 6px;
