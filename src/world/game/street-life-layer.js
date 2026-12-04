@@ -167,8 +167,12 @@ export function buildStreetLifeLayer({ parent, plan = null, withPracticals = tru
 
   let current = null;
   let builtSignature = null;
+  let crowd = null;
+  let crowdActors = [];
 
   function clear() {
+    crowd = null;
+    crowdActors = [];
     group.children.slice().forEach((child) => {
       group.remove(child);
       disposeTree(child);
@@ -182,12 +186,13 @@ export function buildStreetLifeLayer({ parent, plan = null, withPracticals = tru
     if (!next) return;
 
     if (next.actors.length) {
-      const crowd = createCrowd({
+      crowd = createCrowd({
         count: next.budget.actors,
         seed: 23,
         coats: [...new Set(next.actors.map((actor) => actor.coat))],
       });
-      next.actors.forEach((actor, index) => {
+      crowdActors = next.actors;
+      crowdActors.forEach((actor, index) => {
         crowd.place(index, { x: actor.x, z: actor.z, heading: actor.heading });
       });
       crowd.setVisible(next.actors.length);
@@ -226,6 +231,24 @@ export function buildStreetLifeLayer({ parent, plan = null, withPracticals = tru
     group,
     plan: () => current,
     setPlan,
+    /** Update deterministic frontage strolls without rebuilding the scene. */
+    animate(elapsedSeconds = 0) {
+      if (!crowd || !crowdActors.length) return;
+      crowdActors.forEach((actor, index) => {
+        const phase = elapsedSeconds * 0.42 + index * 2.399963229728653;
+        const offset = Math.sin(phase) * 0.62;
+        const direction = Math.cos(phase) >= 0 ? 1 : -1;
+        const tangentX = Math.cos(actor.heading || 0);
+        const tangentZ = -Math.sin(actor.heading || 0);
+        crowd.place(index, {
+          x: actor.x + tangentX * offset,
+          z: actor.z + tangentZ * offset,
+          heading: Math.atan2(tangentX * direction, tangentZ * direction),
+          lift: 0.018 + Math.abs(Math.sin(phase * 2)) * 0.018,
+        });
+      });
+      crowd.flush();
+    },
     dispose() {
       clear();
       parent.remove(group);
