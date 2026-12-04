@@ -189,7 +189,9 @@ export function mountMenu(root, { save, project, settings = {}, profiles = [], a
     text: 'World Services',
     'aria-expanded': 'false',
     onclick: () => {
-      const open = services.classList.toggle('open');
+      const open = !services.classList.contains('open');
+      if (open) services.classList.add('open');
+      else services.classList.remove('open');
       servicesToggle.setAttribute('aria-expanded', String(open));
     },
   });
@@ -223,7 +225,9 @@ export function mountMenu(root, { save, project, settings = {}, profiles = [], a
     'aria-expanded': 'false',
     onclick: () => {
       const menuMain = screen.querySelector('.w-menu-main');
-      const open = menuMain?.classList.toggle('is-story-open') || false;
+      const open = !!menuMain && !menuMain.classList.contains('is-story-open');
+      if (open) menuMain.classList.add('is-story-open');
+      else menuMain?.classList.remove('is-story-open');
       storyToggle.setAttribute('aria-expanded', String(open));
       storyToggle.textContent = open ? 'Close story select' : 'Story & missions';
     },
