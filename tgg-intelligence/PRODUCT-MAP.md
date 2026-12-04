@@ -64,4 +64,4 @@ Provider modes are optional: local model runtime, user-authorized provider accou
 
 
 ## Navigator implementation note
-The first Navigator slice is a read-only exact-text search endpoint routed through TGG Agent to the existing TGG Source Git search API. It returns repository path/line/text evidence and does not build a duplicate index. Incremental indexing and symbol-aware navigation remain later phases.
+The first Navigator slice is a read-only exact-text search endpoint routed through TGG Agent to the existing TGG Source Git search API. It returns repository path/line/text evidence and does not build a duplicate index. The next slice adds deterministic fuzzy path ranking over the authoritative TGG Source tree (exact path/basename, prefix, substring and subsequence matches), with extension filtering and bounded results. It remains read-only and does not persist a duplicate index. Incremental indexing and symbol-aware navigation remain later phases.
