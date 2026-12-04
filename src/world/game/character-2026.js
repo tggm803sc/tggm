@@ -209,7 +209,7 @@ function hairlineY(theta, headH, style = 'short') {
  * Deform a sphere into a skull. Everything is in metres: the head is roughly
  * 13% of body height (a real human head is 1/7.5 of standing height).
  */
-function buildHeadGeometry({ headW, headH, headD, face, rig, detail = 40 }) {
+function buildHeadGeometry({ headW, headH, headD, face, rig, detail = 34 }) {
   const geometry = new THREE.SphereGeometry(1, detail, Math.round(detail * 0.8));
   const position = geometry.attributes.position;
   const halfW = headW / 2;
@@ -378,7 +378,7 @@ function buildEye({ side, eyeColors, skinMat, headW, headD, spacing = 1, size = 
   // A shallow dome, not a full ball. What shows through the lid opening is the
   // front of an eye, and a flattened sphere keeps the sclera behind the lids.
   const sclera = new THREE.Mesh(
-    new THREE.SphereGeometry(r, 24, 18),
+    new THREE.SphereGeometry(r, 18, 12),
     new THREE.MeshPhysicalMaterial({
       color: '#d6d0c4',
       roughness: 0.36,
@@ -408,15 +408,9 @@ function buildEye({ side, eyeColors, skinMat, headW, headD, spacing = 1, size = 
   iris.position.z = r * 0.44;
   eye.add(iris);
 
-  // A drawn highlight, not a lens: one small bead. The clearcoat cornea that
-  // used to sit here cost a full sphere per eye and was the main source of the
-  // wet-plastic read in closeup.
-  const glint = new THREE.Mesh(
-    new THREE.SphereGeometry(r * 0.05, 8, 6),
-    new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.45 }),
-  );
-  glint.position.set(-side * r * 0.12, r * 0.14, r * 0.52);
-  eye.add(glint);
+  // The drawn highlight bead is gone: at gameplay distance it is sub-pixel, and
+  // at closeup it read as a white dot stuck on the eyeball. The lid ring and the
+  // lash line carry the shape instead, which is what a stylised eye needs.
 
   /*
    * The lid is a skin plate with an almond hole, not two sphere shells. The
@@ -497,22 +491,18 @@ function buildHead(params, materials) {
   noseBridge.rotation.x = 0.08;
   noseBridge.castShadow = true;
   group.add(noseBridge);
-  const noseTip = new THREE.Mesh(new THREE.SphereGeometry(headW * 0.055, 14, 12), skin);
+  const noseTip = new THREE.Mesh(new THREE.SphereGeometry(headW * 0.055, 10, 8), skin);
   noseTip.scale.set(1.1 * noseTipWidth, 0.8 * noseTipHeight, 0.9);
   noseTip.position.set(0, noseTipY, headD * 0.49);
   group.add(noseTip);
   [-1, 1].forEach((side) => {
-    const wing = new THREE.Mesh(new THREE.SphereGeometry(headW * 0.045, 10, 8), skin);
-    wing.scale.set(noseWidth, 0.62, 0.9);
-    wing.position.set(side * headW * 0.082 * noseWidth, noseTipY, headD * 0.485);
+    const wing = new THREE.Mesh(new THREE.SphereGeometry(headW * 0.045, 8, 6), skin);
+    // The nostril beads were the first thing the stylised pass cut: two dark
+    // specks that read as dirt at gameplay distance and cost a mesh each. The
+    // control survives by widening the wings instead of drawing the openings.
+    wing.scale.set(noseWidth * nostrilWidth, 0.62, 0.9);
+    wing.position.set(side * headW * 0.082 * noseWidth * nostrilWidth, noseTipY, headD * 0.485);
     group.add(wing);
-    const nostril = new THREE.Mesh(
-      new THREE.SphereGeometry(headW * 0.019, 8, 6),
-      new THREE.MeshStandardMaterial({ color: '#3a241c', roughness: 0.9 }),
-    );
-    nostril.scale.set(nostrilWidth, 0.5, 0.5);
-    nostril.position.set(side * headW * 0.058 * nostrilWidth, noseTipY - headH * 0.015 * faceRig.noseLength, headD * 0.496);
-    group.add(nostril);
   });
 
   // Lips: shaped plates with a real cupid's bow and a full lower lip, not
@@ -603,7 +593,7 @@ function buildHead(params, materials) {
     ear.position.set(side * headW * (0.475 + (earProtrusion - 1) * 0.08), -headH * 0.01, -headD * 0.03);
     ear.scale.setScalar(earSize);
     ear.rotation.y = side * (earAngle - 1) * 0.9;
-    const shell = new THREE.Mesh(new THREE.SphereGeometry(headH * 0.105, 14, 12), skin);
+    const shell = new THREE.Mesh(new THREE.SphereGeometry(headH * 0.105, 10, 8), skin);
     shell.scale.set(0.34, 1, 0.72);
     ear.add(shell);
     const helix = new THREE.Mesh(
@@ -614,7 +604,7 @@ function buildHead(params, materials) {
     helix.position.x = side * 0.005;
     ear.add(helix);
     const concha = new THREE.Mesh(
-      new THREE.SphereGeometry(headH * 0.043, 8, 8),
+      new THREE.SphereGeometry(headH * 0.043, 6, 6),
       new THREE.MeshStandardMaterial({ color: mixColor(materials.skinColor, '#3a1c16', 0.16), roughness: 0.8 }),
     );
     concha.scale.set(0.16, 0.8, 0.6);

@@ -60,6 +60,29 @@ test('every face control changes the built character', () => {
   assert.deepEqual(dead, [], `these controls do not change the built character: ${dead.join(', ')}`);
 });
 
+test('the head stays inside the stylised triangle budget', () => {
+  // The look is stylised on purpose (docs/TGG-AVATAR-STUDIO.md). That decision is
+  // only real if it caps the geometry: without a budget every future "make it
+  // more realistic" pass adds triangles to a head that cannot reach realism.
+  // Raising these numbers is a decision to revisit the style, not a tidy-up.
+  const character = buildStudioCharacter(BASE, { detail: 'hero', seed: 3 });
+  const root = character.group || character.root || character;
+  let head = null;
+  root.traverse((node) => { if (node.name === 'studio-head') head = node; });
+  assert.ok(head, 'the head is a named group');
+  let triangles = 0;
+  let meshes = 0;
+  const count = (node) => {
+    if (!node.isMesh || !node.geometry?.attributes?.position) return;
+    meshes += 1;
+    const geometry = node.geometry;
+    triangles += (geometry.index ? geometry.index.count : geometry.attributes.position.count) / 3;
+  };
+  head.traverse(count);
+  assert.ok(triangles <= 9500, `head is ${Math.round(triangles)} triangles, budget is 9500`);
+  assert.ok(meshes <= 28, `head is ${meshes} meshes, budget is 28`);
+});
+
 test('a rigged face still matches the unrigged one at the defaults', () => {
   // The default rig must be a no-op, or every old save would silently get a new
   // face the day the controls were connected.

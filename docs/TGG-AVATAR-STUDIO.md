@@ -99,6 +99,42 @@ the saved look on its next load. Browser checks and physical-device results are
 reported separately from the automated run; an emulated viewport is not Android
 acceptance.
 
+## The look: stylised, on purpose
+
+The procedural head is a **stylised** head and this is a decision, not a
+shortfall to keep nudging. Two passes of proportion tweaks produced a face whose
+features were the right size and whose lighting, skin and eye construction still
+could not reach realism: no authored base mesh, no scanned albedo, no corneal
+shading, no normal maps. Chasing that with primitives is how a head ends up with
+more triangles and no more believable.
+
+So the procedural head has a budget, and the budget is enforced by a test
+(`test/avatar-face-rig.test.js`):
+
+| | Before the stylised pass | Now |
+|---|---|---|
+| Head triangles | 11,856 | 9,256 (budget 9,500) |
+| Head meshes | 31 | 27 (budget 28) |
+| Whole character | 29,378 | 26,778 |
+
+What the pass cut, and why:
+
+- **Nostril beads.** Two dark specks that read as dirt past a metre. The
+  `nostrilWidth` control survives by widening the wings instead of drawing the
+  openings.
+- **Eye highlight beads.** Sub-pixel at gameplay distance, a white dot stuck on
+  the eyeball in closeup. The lid ring and lash line carry the eye shape.
+- **Segment counts on the small features** (nose tip, wings, ears, concha,
+  sclera, skull 40→34). Smooth shading hides the reduction; the silhouette does
+  not change.
+
+What the stylised look keeps: all 24 face controls, the three-tier eye/brow/nose
+construction, and the hairline as a shaped cap. What it does **not** pretend to
+be: photoreal. If TGG World needs GTA/2K-standard faces, that is an authored
+head base with textures and blendshapes, licensed or commissioned — and the
+procedural head stays the fallback until it exists. Do not spend another pass
+nudging primitives toward realism; spend it on the authored base.
+
 ## Remaining work
 
 - An authored humanoid base mesh with authored blendshapes and real LODs, plus a
