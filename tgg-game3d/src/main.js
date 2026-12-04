@@ -9,6 +9,8 @@ import { setupMinimap, drawMinimap } from './hud.js';
 import { EngineAudio } from './audio.js';
 import { createGraphicsStudio } from './graphics/studio.js';
 import { createCharacter, CHARACTER_PRESETS } from './character.js';
+import { loadPlayerProfile } from './player-profile.js';
+import { applyAvatarStyle, applyPlayerAvatar, loadPlayerAvatar, savePlayerAvatar } from './player-avatar.js';
 import {
   SAVE_KEY,
   BACKUP_KEY,
@@ -75,14 +77,27 @@ const graphicsStudio = createGraphicsStudio({
 let character = null;
 (async () => {
   try {
+    let playerStorage = null;
+    try { playerStorage = window.localStorage; } catch { /* storage may be blocked */ }
+    const profileResult = loadPlayerProfile(playerStorage);
+    const playerProfile = profileResult.status === 'ok' ? profileResult.profile : null;
     character = await createCharacter('local');
+    const savedAvatar = loadPlayerAvatar(playerStorage);
+    if (savedAvatar.status === 'ok') {
+      applyPlayerAvatar(character, savedAvatar.appearance);
+    } else {
+      // The profile's chosen style seeds the first real runtime avatar. It never
+      // replaces a previously saved custom face or wardrobe.
+      applyAvatarStyle(character, playerProfile?.avatar ?? 'streetwear');
+      savePlayerAvatar(playerStorage, character);
+    }
     scene.add(character.getGroup());
     // Position character at Studio 808 for character close-up view
     character.getGroup().position.set(195, 0, -117);
     character.getGroup().rotation.y = Math.PI;
-    // Expose character to graphics studio for photo views
+    // Expose the same player avatar and identity to the studio/profile UI.
     graphicsStudio.setCharacter?.(character);
-    window.__tggCharacterRuntime = { character, graphicsStudio };
+    window.__tggCharacterRuntime = { character, graphicsStudio, profile: playerProfile };
     window.dispatchEvent(new Event('tgg:character-ready'));
   } catch (error) {
     console.error('[TGG Character Studio] Local protagonist failed to initialize:', error);
