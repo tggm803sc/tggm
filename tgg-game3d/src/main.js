@@ -723,7 +723,9 @@ window.addEventListener('keydown', (event) => {
     muteButton.style.color = muted ? '#8d98a6' : '';
   }
   if (key === 'c') cycleCamera();
-  if (overlayStart.classList.contains('hidden') === false) start();
+  const activeElement = document.activeElement;
+  const editingProfile = activeElement && ['INPUT', 'TEXTAREA', 'SELECT'].includes(activeElement.tagName);
+  if (!editingProfile && !overlayStart.classList.contains('hidden') && ['enter', ' '].includes(key)) start();
 });
 
 window.addEventListener('keyup', (event) => {
