@@ -405,7 +405,7 @@ export async function importVideoMocapTake(file, {
 } = {}) {
   if (!character) throw new Error('Select a character before importing a motion take.');
   if (!file) throw new Error('Choose a video file first.');
-  if (!file.type?.startsWith('video/') && !/\\.(mp4|webm|mov|m4v)$/i.test(file.name || '')) {
+  if (!file.type?.startsWith('video/') && !/\.(mp4|webm|mov|m4v)$/i.test(file.name || '')) {
     throw new Error('Choose an MP4, WebM, MOV or M4V video.');
   }
   const sampleRate = Math.max(5, Math.min(30, Math.round(fps)));
@@ -510,7 +510,7 @@ export async function importVideoMocapTake(file, {
       throw new Error('Not enough clear body poses were found. Use a well-lit video with the full body visible.');
     }
     const clip = poseToClip(character, frames, {
-      name: `Imported Mocap · ${(file.name || 'Video').replace(/\\.[^.]+$/, '')}`,
+      name: `Imported Mocap · ${(file.name || 'Video').replace(/\.[^.]+$/, '')}`,
       fps: sampleRate,
     });
     if (!clip) throw new Error('The animation take could not be built from these frames.');
