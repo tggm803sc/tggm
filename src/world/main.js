@@ -61,7 +61,6 @@ import { mountMenu } from './ui/menu.js';
 import { mountCreation } from './ui/creation.js';
 import { openAvatarStudio } from './ui/avatar-studio.js';
 import { wardrobeFromSave, wardrobeToSave } from './avatar/wardrobe.js';
-import { wardrobeToSave } from './avatar/wardrobe.js';
 import { mountDashboard } from './ui/dashboard.js';
 import { mountAgency } from '../agency/ui/hq.js';
 import { loadAgency, resetAgency, saveAgency } from '../agency/store.js';
