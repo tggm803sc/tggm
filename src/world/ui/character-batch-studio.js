@@ -20,8 +20,9 @@ export function createBatchPreviewState({ seed = 'tgg-population', count = 10, r
   if (!CHARACTER_BATCH_COUNTS.includes(Number(count))) {
     throw new RangeError('Choose a batch size of 1, 5, 10 or 12.');
   }
+  const stableSeed = String(seed).trim() || 'tgg-population';
   return {
-    seed: String(seed).trim() || 'tgg-population',
+    seed: stableSeed,
     count: Number(count),
     referenceId: String(referenceId || 'green-coat-master'),
     candidates: generateCharacterBatch({ seed: stableSeed, count: Number(count), referenceId }),
