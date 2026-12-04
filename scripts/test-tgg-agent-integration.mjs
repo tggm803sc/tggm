@@ -237,6 +237,7 @@ async function main(){
   assert(preview.ok === true && preview.mode === 'read-only-patch-preview', 'Patch Preview is explicitly read-only');
   assert(preview.apply_state === 'not_applied' && preview.changed_files === 1, 'Patch Preview reports changes without applying them');
   assert(preview.files[0].status === 'modified' && preview.files[0].base_hash, 'Patch Preview includes the verified base file hash');
+  assert(preview.files[0].additions === 1 && preview.files[0].deletions === 0, 'Patch Preview preserves trailing newline semantics in exact source content');
   const stalePreview = await agent.previewPatch({repo:repoName,branch:branchName,baseSha:'0'.repeat(40),files:[{path:'TEST.md',content:'stale'}]});
   assert(stalePreview.code === 'stale_base' && stalePreview.status === 409, 'Patch Preview rejects a stale base revision');
   const unchangedHead = await agent.searchNavigator({repo:repoName,query:'integration test',ref:commitSha});
