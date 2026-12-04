@@ -61,17 +61,22 @@ export function createDistrictCast({ root, spots = castSpots(VENUES), profile = 
   // proxy delivers that in ~2 s, so anything under ~30 s would cancel a load
   // that was going to succeed.
   const LOAD_DEADLINE_MS = 45000;
-  const withDeadline = (id, promise) =>
-    Promise.race([
-      promise,
-      new Promise((_, reject) => {
-        setTimeout(() => reject(new Error(`timed out after ${LOAD_DEADLINE_MS} ms`)), LOAD_DEADLINE_MS);
-      }),
-    ]).catch((error) => {
-      rejections.push({ outfit: id, message: error?.message || String(error) });
-      console.warn(`[district] outfit ${id} unavailable`, error);
-      return null;
+  const withDeadline = (id, promise) => {
+    let timer;
+    const deadline = new Promise((_, reject) => {
+      timer = setTimeout(
+        () => reject(new Error(`timed out after ${LOAD_DEADLINE_MS} ms`)),
+        LOAD_DEADLINE_MS,
+      );
     });
+    return Promise.race([promise, deadline])
+      .catch((error) => {
+        rejections.push({ outfit: id, message: error?.message || String(error) });
+        console.warn(`[district] outfit ${id} unavailable`, error);
+        return null;
+      })
+      .finally(() => clearTimeout(timer));
+  };
 
   /**
    * The pavement this venue's walker uses: the graph's answer when it has one,

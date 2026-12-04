@@ -7,6 +7,7 @@
  */
 import * as THREE from 'three';
 import { createCrowd } from './crowd-figures.js';
+import { streetActorMotion } from '../street-life.js';
 
 const PROP_COLORS = {
   cart: '#4a2a20',
@@ -167,8 +168,12 @@ export function buildStreetLifeLayer({ parent, plan = null, withPracticals = tru
 
   let current = null;
   let builtSignature = null;
+  let crowd = null;
+  let crowdActors = [];
 
   function clear() {
+    crowd = null;
+    crowdActors = [];
     group.children.slice().forEach((child) => {
       group.remove(child);
       disposeTree(child);
@@ -182,12 +187,13 @@ export function buildStreetLifeLayer({ parent, plan = null, withPracticals = tru
     if (!next) return;
 
     if (next.actors.length) {
-      const crowd = createCrowd({
+      crowd = createCrowd({
         count: next.budget.actors,
         seed: 23,
         coats: [...new Set(next.actors.map((actor) => actor.coat))],
       });
-      next.actors.forEach((actor, index) => {
+      crowdActors = next.actors;
+      crowdActors.forEach((actor, index) => {
         crowd.place(index, { x: actor.x, z: actor.z, heading: actor.heading });
       });
       crowd.setVisible(next.actors.length);
@@ -226,6 +232,14 @@ export function buildStreetLifeLayer({ parent, plan = null, withPracticals = tru
     group,
     plan: () => current,
     setPlan,
+    /** Update deterministic frontage strolls without rebuilding the scene. */
+    animate(elapsedSeconds = 0) {
+      if (!crowd || !crowdActors.length) return;
+      crowdActors.forEach((actor, index) => {
+        crowd.place(index, streetActorMotion(actor, elapsedSeconds, index));
+      });
+      crowd.flush();
+    },
     dispose() {
       clear();
       parent.remove(group);
