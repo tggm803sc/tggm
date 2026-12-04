@@ -176,7 +176,7 @@ export class TggAgent{
         'agent-registration','agent-health',
         'source-repo','source-branch','source-commit','source-check-run','source-repos',
         'higgsfield-job','higgsfield-job-status','higgsfield-cancel','higgsfield-retry',
-        'projects-checkpoint','projects-event','projects-registry','project-lens-read-only','agent-recovery'
+        'projects-checkpoint','projects-event','projects-registry','project-lens-read-only','navigator-search-read-only','agent-recovery'
       ],
       job_states:['queued','running','completed','failed','cancelled'],
       honest_job_status:true,
@@ -191,7 +191,8 @@ export class TggAgent{
         checkpoints:'/v1/agent/checkpoints',
         events:'/v1/agent/events',
         registry:'/v1/agent/registry',
-        project_lens:'/v1/agent/visual-intelligence/project-lens'
+        project_lens:'/v1/agent/visual-intelligence/project-lens',
+        navigator_search:'/v1/agent/visual-intelligence/navigator/search'
       }
     };
   }
@@ -465,6 +466,19 @@ export class TggAgent{
     return tggFetch(this.projectsUrl,'/v1/projects',{retries:1});
   }
 
+  /* Read-only Navigator search delegates to TGG Source's literal git-grep API. */
+  async searchNavigator({repo, query, ref='HEAD', limit=100}={}){
+    validRepoName(repo);
+    const q=String(query||'').trim();
+    if(!q)throw new Error('query_required');
+    if(q.length>500)throw new Error('query_too_long');
+    const revision=String(ref||'HEAD');
+    if(revision.length>200 || /[\\r\\n]/.test(revision))throw new Error('invalid_ref');
+    const max=Math.max(1,Math.min(200,Number(limit)||100));
+    const params=new URLSearchParams({q,ref:revision,limit:String(max)});
+    return tggFetch(this.sourceUrl, '/v1/repos/'+encodeURIComponent(repo)+'/search?'+params.toString(), {retries:1});
+  }
+
   /* Read-only Visual Intelligence Project Lens; reuses existing service APIs. */
   async getProjectLens(){
     const [registry, repositories, health] = await Promise.all([
@@ -572,6 +586,12 @@ export function createAgentServer({agent, port=Number(process.env.TGG_KILON_AGEN
         })},
         {method:'GET', path:'/v1/agent/registry', handler:()=>agent.getRegistry()},
         {method:'GET', path:'/v1/agent/visual-intelligence/project-lens', handler:()=>agent.getProjectLens()},
+        {method:'GET', path:'/v1/agent/visual-intelligence/navigator/search', handler:()=>agent.searchNavigator({
+          repo:url.searchParams.get('repo'),
+          query:url.searchParams.get('q'),
+          ref:url.searchParams.get('ref')||'HEAD',
+          limit:url.searchParams.get('limit')||100
+        })},
         {method:'POST', path:'/v1/agent/jobs', handler:async()=>agent.createJob(await readBody(req))},
         {method:'GET', pathRegex:/^\/v1\/agent\/jobs\/([^/]+)$/, handler:m=>agent.getJob(decodeURIComponent(m[1]))},
         {method:'POST', pathRegex:/^\/v1\/agent\/jobs\/([^/]+)\/(cancel|retry)$/, handler:m=>{
