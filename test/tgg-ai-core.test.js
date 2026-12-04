@@ -23,15 +23,29 @@ test('planner respects dependencies and batches highest priority tasks first', (
   const result = buildWorkPlan({
     autonomy: 'build',
     maxTasks: 2,
+    // 'first' is inserted before 'blocked', so this case also pins the tie-break
+    // between two critical tasks: insertion order, not id order.
     tasks: [
       { id: 'later', title: 'Later', priority: 'low', risk: 'code' },
+      { id: 'first', title: 'First', priority: 'critical', risk: 'test' },
       { id: 'blocked', title: 'Blocked', priority: 'critical', risk: 'code', dependencies: ['setup'] },
       { id: 'setup', title: 'Setup', priority: 'high', risk: 'code', status: 'done' },
-      { id: 'first', title: 'First', priority: 'critical', risk: 'test' },
     ],
   });
   assert.deepEqual(result.plan.map((item) => item.taskId), ['first', 'blocked']);
   assert.equal(result.summary.executable, 2);
+});
+
+test('equal-priority tasks keep the order they were inserted in', () => {
+  const result = buildWorkPlan({
+    autonomy: 'build',
+    tasks: [
+      { id: 'zulu', title: 'Zulu', priority: 'critical', risk: 'code' },
+      { id: 'alpha', title: 'Alpha', priority: 'critical', risk: 'code' },
+      { id: 'mike', title: 'Mike', priority: 'critical', risk: 'code' },
+    ],
+  });
+  assert.deepEqual(result.plan.map((item) => item.taskId), ['zulu', 'alpha', 'mike']);
 });
 
 test('approval-required tasks are surfaced but not silently executed', () => {
