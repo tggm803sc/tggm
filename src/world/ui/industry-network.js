@@ -109,7 +109,7 @@ export function mountIndustryNetwork(root, save, { onAction = () => {}, onBack =
   );
 
   const footer = h('footer', { class: 'w-industry-footer' },
-    h('p', { text: 'Contracts are time-limited and never renew automatically. Commission is calculated only when a real paid booking is settled. Declining an offer has no penalty.' }),
+    h('p', { text: 'Contracts are time-limited and never renew automatically. Commission is charged only on completed paid career gigs and district opportunities. Declining an offer has no penalty.' }),
     h('p', { text: 'TGG World keeps representation separate from music master rights, publishing rights and your independent career save.' }),
   );
 
