@@ -134,7 +134,7 @@ export function mountCharacterBatchStudio(host, { onApprove = () => {} } = {}) {
   const saveButton = el('button', { type: 'button', text: 'Save selected' });
   const libraryButton = el('button', { type: 'button', text: 'View saved library' });
   const status = el('p', { role: 'status', text: 'Live procedural 3D preview — generated locally from the TGG Studio 2026 character rig. Not photogrammetry or AI texture generation.' });
-  const previewPanel = el('section', { style: { display: 'grid', gridTemplateColumns: 'minmax(0,1.2fr) minmax(180px,.8fr)', gap: '12px', alignItems: 'stretch', border: '1px solid #64748b66', borderRadius: '12px', padding: '10px', background: '#0b1119' } });
+  const previewPanel = el('section', { style: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(min(100%,260px),1fr))', gap: '12px', alignItems: 'stretch', border: '1px solid #64748b66', borderRadius: '12px', padding: '10px', background: '#0b1119' } });
   const previewCanvasHost = el('div', { style: { minHeight: '300px', height: 'min(48vh,420px)', position: 'relative', overflow: 'hidden', borderRadius: '8px', background: 'radial-gradient(ellipse at 50% 35%, #334155, #080d14 72%)' } });
   const previewInfo = el('div', { style: { display: 'flex', flexDirection: 'column', justifyContent: 'center', gap: '8px', minWidth: '0' } });
   const previewName = el('strong', { text: 'Live character preview' });
