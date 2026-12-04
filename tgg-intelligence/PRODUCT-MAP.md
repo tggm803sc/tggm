@@ -20,6 +20,7 @@ This is the intended feature catalog, not a claim that every capability is alrea
 
 ## Code Doctor
 - Normalize compiler, linter, test and runtime logs into diagnostics.
+- **Implemented first slice (PR #111):** deterministic read-only parsing of supplied GCC/Clang-style, MSVC, TypeScript and common test-runner diagnostics; duplicate grouping; bounded locations; cautious low/medium-confidence pattern hints; secret redaction; input and output bounds. Exposed through TGG Agent — `POST /v1/agent/visual-intelligence/code-doctor/analyze`. It analyzes caller-supplied text only and does not execute builds/tests or contact model providers.
 - Group repeated failures and rank likely root causes.
 - Detect memory/lifetime, nullability, concurrency, injection, secret-leakage and performance risks.
 - Presets: TGG Default, C++ Safety, Unreal, Web, Android, Performance and Custom.
