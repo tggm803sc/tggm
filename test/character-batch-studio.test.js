@@ -39,7 +39,7 @@ test('batch preview creates the requested number of repeatable specifications', 
 });
 
 test('one candidate can be regenerated without replacing the other slots', () => {
-  const state = createBatchPreviewState({ seed: 'regen-test', count: 5 });
+  let state = createBatchPreviewState({ seed: 'regen-test', count: 5 });
   const untouched = state.candidates[1];
   const originalId = state.candidates[0].characterId;
   state = toggleBatchCandidate(state, originalId, true);
