@@ -42,7 +42,11 @@ node --check tgg-connect/mcp-server.mjs
 node --test tgg-connect/test/mcp-server.test.mjs
 ```
 
-This first version is a secure task-control bridge, not an always-on autonomous worker. For continuous progress, deploy a TGG worker alongside CONNECT and configure an explicit schedule/lease policy. Keep approvals for merge, publish, deployment, credential, delete, release, and restore actions.
+This bridge and worker can be deployed as private services in `deployment/TGGDeployCompose.yml`. TGG Edge routes only `/mcp*` on the configured CONNECT hostname to the MCP bridge; the rest of the hostname continues to reach the TGG CONNECT API. The worker runs as a separate service using a project-scoped `tgg-relay` adapter credential and is allowlisted to `artifact.verify` by default.
+
+Before deployment, create a dedicated MCP bearer token (`TGG_MCP_TOKEN`) and a scoped CONNECT adapter credential (`TGG_CONNECT_WORKER_TOKEN`) limited to the intended project with `tasks:read`, `tasks:write`, and `artifacts:read`. Do not use the master token for the worker. The example environment file contains placeholders only; replace them with generated secrets and the real scoped credential. CI validates the service topology and edge routing, but does not deploy the services.
+
+The worker is a bounded queue executor, not an autonomous code-writing agent. It does not invent tasks or run unregistered capabilities. The current production allowlist is `artifact.verify`; expanding it requires explicit adapter capability review and tests. Keep approvals for merge, publish, deployment, credential, delete, release, restore, import, and export actions.
 
 
 ## TGG Auto-Worker
