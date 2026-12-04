@@ -1169,7 +1169,7 @@ function startGame(missionId, options = {}) {
           if (payload.key === 'graphicsProfile') session.applyProfile(payload.value);
           if (payload.key === 'displayProfile') {
             applyDisplaySettings(next.settings);
-            session.applyDisplayProfile(payload.value);
+            session.applyDisplayProfile(payload.value, { graphicsProfile: next.settings.graphicsProfile });
           }
           if (payload.key === 'uiScale') {
             applyDisplaySettings(next.settings);
