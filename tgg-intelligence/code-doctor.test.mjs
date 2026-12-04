@@ -8,15 +8,15 @@ test('Code Doctor parses GCC, MSVC and TypeScript diagnostics',()=>{
     'src\\main.cpp(18,7): warning C4100: unused parameter',
     'src/app.ts(22,3): error TS2322: Type mismatch',
     'error TS2307: Cannot find module'
-  ].join('\\n'));
+  ].join('\n'));
   assert.equal(result.summary.errors,3);
   assert.equal(result.summary.warnings,1);
   assert.equal(result.diagnostics.length,4);
-  assert.equal(result.diagnostics[0].hint.category,'type_mismatch');
+  assert.equal(result.diagnostics.find(row=>row.code==='TS2322').hint.category,'type_mismatch');
 });
 
 test('Code Doctor groups duplicate diagnostics and preserves bounded locations',()=>{
-  const result=analyzeBuildLog(Array.from({length:8},()=> 'src/app.ts(2,1): error TS2307: Cannot find module').join('\\n'));
+  const result=analyzeBuildLog(Array.from({length:8},()=> 'src/app.ts(2,1): error TS2307: Cannot find module').join('\n'));
   assert.equal(result.summary.parsed,8);
   assert.equal(result.summary.groups,1);
   assert.equal(result.diagnostics[0].count,8);
