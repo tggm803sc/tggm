@@ -61,3 +61,7 @@ Provider modes are optional: local model runtime, user-authorized provider accou
 - Editor companion for context and diagnostics.
 - Diff review for changed files, risks, validation and approve/reject.
 - Android command center for status, logs and approvals; heavy indexing/build work belongs on desktop/local runners.
+
+
+## Navigator implementation note
+The first Navigator slice is a read-only exact-text search endpoint routed through TGG Agent to the existing TGG Source Git search API. It returns repository path/line/text evidence and does not build a duplicate index. Incremental indexing and symbol-aware navigation remain later phases.
