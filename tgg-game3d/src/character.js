@@ -386,6 +386,7 @@ export class Character {
     this.wardrobe = {};
     this.savedLooks = [];
     this.glbLoaded = false;
+    this._buildPromise = null;
 
     for (const control of FACE_CONTROLS) {
       this.faceWeights[control.id] = control.default;
@@ -406,16 +407,22 @@ export class Character {
   }
 
   async build() {
-    if (this.options.glbUrl) {
-      await this.loadGLB(this.options.glbUrl);
-    }
+    // The constructor starts the build and the async factory awaits it. Reuse the
+    // same promise so those two entry points cannot duplicate meshes or wardrobe.
+    if (this._buildPromise) return this._buildPromise;
+    this._buildPromise = (async () => {
+      if (this.options.glbUrl) {
+        await this.loadGLB(this.options.glbUrl);
+      }
 
-    if (!this.glbLoaded) {
-      this.buildProcedural();
-    }
+      if (!this.glbLoaded) {
+        this.buildProcedural();
+      }
 
-    this.applyWardrobe();
-    this.updateMorphTargets();
+      this.applyWardrobe();
+      this.updateMorphTargets();
+    })();
+    return this._buildPromise;
   }
 
   async loadGLB(url) {
