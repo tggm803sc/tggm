@@ -2,6 +2,7 @@ import http from 'node:http';
 import {buildProjectLensSnapshot} from '../tgg-intelligence/project-lens.mjs';
 import {rankNavigatorPaths} from '../tgg-intelligence/navigator.mjs';
 import {analyzeBuildLog} from '../tgg-intelligence/code-doctor.mjs';
+import {buildPatchPreview,validatePatchPath} from '../tgg-intelligence/patch-preview.mjs';
 
 const DEFAULT_SOURCE_URL = 'http://127.0.0.1:10030';
 const DEFAULT_PROJECTS_URL = 'http://127.0.0.1:10020';
@@ -500,6 +501,40 @@ export class TggAgent{
     return analyzeBuildLog(log,{maxDiagnostics});
   }
 
+  /* Read-only patch preview anchored to the exact current TGG Source branch head. */
+  async previewPatch({repo,baseSha,branch=null,files=[]}={}){
+    validRepoName(repo);
+    validSha(baseSha,'base_sha');
+    if(!Array.isArray(files)||files.length===0)throw new Error('files_required');
+    const repoResult=await tggFetch(this.sourceUrl,'/v1/repos/'+encodeURIComponent(repo),{retries:1});
+    if(!repoResult.ok)return repoResult;
+    const repository=repoResult.data?.repository;
+    if(!repository)return {ok:false,status:502,code:'invalid_source_repository_response'};
+    const targetBranch=String(branch||repository.branch||'main');
+    validBranchName(targetBranch);
+    const branchResult=await tggFetch(this.sourceUrl,'/v1/repos/'+encodeURIComponent(repo)+'/branches',{retries:1});
+    if(!branchResult.ok)return branchResult;
+    const branchInfo=(branchResult.data?.branches||[]).find(item=>item.name===targetBranch);
+    if(!branchInfo)return {ok:false,status:404,code:'branch_not_found'};
+    if(String(branchInfo.sha||'').toLowerCase()!==String(baseSha).toLowerCase()){
+      return {ok:false,status:409,code:'stale_base',branch:targetBranch,current_head:branchInfo.sha||null,expected_base:baseSha};
+    }
+    const baseFiles=Object.create(null);
+    for(const item of files){
+      const filePath=validatePatchPath(item?.path);
+      const params=new URLSearchParams({path:filePath,ref:baseSha});
+      const existing=await tggFetch(this.sourceUrl,'/v1/repos/'+encodeURIComponent(repo)+'/file?'+params.toString(),{retries:1});
+      if(existing.ok){
+        if(item.create===true)throw new Error('create_flag_on_existing_file');
+        baseFiles[filePath]=String(existing.data?.file?.content??'');
+      }else if(existing.status===404){
+        if(item.delete===true)throw new Error('delete_missing_file');
+        if(item.create!==true)throw new Error('new_file_requires_create_flag');
+      }else return existing;
+    }
+    const preview=buildPatchPreview({repo,baseSha,files,baseFiles});
+    return {...preview,branch:targetBranch,source:'tgg-source-verified-head'};
+  }
   /* Read-only Visual Intelligence Project Lens; reuses existing service APIs. */
   async getProjectLens(){
     const [registry, repositories, health] = await Promise.all([
@@ -620,6 +655,10 @@ export function createAgentServer({agent, port=Number(process.env.TGG_KILON_AGEN
           limit:url.searchParams.get('limit')||50,
           extensions:url.searchParams.getAll('ext')
         })},
+        {method:'POST', path:'/v1/agent/visual-intelligence/refactor/preview', handler:async()=>{
+          const input=(await readBody(req))||{};
+          return agent.previewPatch({repo:input.repo,baseSha:input.baseSha,branch:input.branch,files:input.files});
+        }},
         {method:'POST', path:'/v1/agent/visual-intelligence/code-doctor/analyze', handler:async()=>{
           const input=(await readBody(req))||{};
           const log=input.log ?? input.text;
