@@ -18,6 +18,7 @@ const fmtMoney = (value) => '$' + Math.max(0, Math.round(value || 0)).toLocaleSt
 function mountSettings(root, settings = {}, onChange = () => {}) {
   const defaults = {
     displayProfile: 'auto',
+    graphicsProfile: 'auto',
     uiScale: 0,
     sound: true,
     subtitles: true,
@@ -35,6 +36,22 @@ function mountSettings(root, settings = {}, onChange = () => {}) {
     'aria-label': 'Game settings',
   });
   const close = () => overlay.remove();
+  const graphicsProfile = h(
+    'select',
+    {
+      class: 'w-select',
+      value: current.graphicsProfile,
+      'aria-label': 'Graphics quality',
+      onchange: (event) => onChange({ graphicsProfile: event.target.value }),
+    },
+    [
+      ['auto', 'Auto · device detection'],
+      ['mobile-low', 'Mobile · Performance'],
+      ['mobile-balanced', 'Mobile · Balanced'],
+      ['pc-high', 'PC · High'],
+      ['pc-ultra', 'PC · Ultra'],
+    ].map(([value, label]) => h('option', { value, selected: current.graphicsProfile === value }, label)),
+  );
   const profile = h(
     'select',
     {
@@ -92,11 +109,12 @@ function mountSettings(root, settings = {}, onChange = () => {}) {
       h('button', { class: 'w-icon-btn', type: 'button', text: '✕', 'aria-label': 'Close settings', onclick: close }),
     ),
     h('div', { class: 'w-menu-settings-grid' },
+      h('label', { class: 'w-menu-setting-field' }, h('span', { class: 'w-label', text: 'Graphics quality' }), graphicsProfile),
       h('label', { class: 'w-menu-setting-field' }, h('span', { class: 'w-label', text: 'Display profile' }), profile),
       h('label', { class: 'w-menu-setting-field' }, h('span', { class: 'w-label', text: 'Interface scale' }), scale),
       ...toggles,
     ),
-    h('p', { class: 'w-fineprint', text: 'Settings are saved on this device and copied into your career save. Graphics quality can also be adjusted from the in-game pause menu.' }),
+    h('p', { class: 'w-fineprint', text: 'Settings are saved on this device and copied into your career save. PC Ultra enables the highest renderer preset; Auto chooses a safe preset for this device.' }),
     h('footer', { class: 'w-menu-settings-foot' }, h('button', { class: 'w-btn primary', type: 'button', text: 'Done', onclick: close })),
   );
   overlay.appendChild(panel);

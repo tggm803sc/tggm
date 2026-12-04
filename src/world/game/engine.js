@@ -430,6 +430,31 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
     const next = QUALITY_PROFILES[nextId] || PERFORMANCE_PROFILES[nextId] || QUALITY_PROFILES['pc-high'];
     Object.assign(settings, next);
     activeProfile = settings.id;
+    // A quality preset can change after the scene has loaded. Reapply its
+    // environment reflection strength and texture filtering to existing
+    // materials instead of waiting for a new world session.
+    scene.environmentIntensity = settings.reflections ? 1.25 : 1;
+    const maxAnisotropy = renderer.capabilities?.getMaxAnisotropy?.() || 1;
+    const targetAnisotropy = Math.max(1, Math.min(maxAnisotropy, settings.anisotropy || 1));
+    const updatedTextures = new Set();
+    scene.traverse?.((object) => {
+      const materials = Array.isArray(object.material)
+        ? object.material
+        : object.material
+          ? [object.material]
+          : [];
+      for (const material of materials) {
+        for (const key of ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'aoMap', 'emissiveMap', 'alphaMap', 'envMap']) {
+          const texture = material?.[key];
+          if (!texture?.isTexture || updatedTextures.has(texture)) continue;
+          updatedTextures.add(texture);
+          if (texture.anisotropy !== targetAnisotropy) {
+            texture.anisotropy = targetAnisotropy;
+            texture.needsUpdate = true;
+          }
+        }
+      }
+    });
     adaptiveScale = 1;
     slowSamples = 0;
     fastSamples = 0;

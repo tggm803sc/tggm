@@ -140,3 +140,31 @@ test('story and mission select starts tucked away and opens on demand', () => {
     dom.restore();
   }
 });
+
+
+test('graphics quality settings expose device, mobile and PC presets', () => {
+  const dom = installDom();
+  try {
+    const root = dom.createElement('main');
+    let changed = null;
+    mountMenu(root, {
+      save: null,
+      project: null,
+      settings: { graphicsProfile: 'auto' },
+      onSettingsChange(patch) { changed = patch; },
+    });
+    root.querySelectorAll('button').find((button) => button.textContent === 'Settings').click();
+    const quality = root.querySelectorAll('select').find((select) => select.getAttribute('aria-label') === 'Graphics quality');
+    assert.ok(quality);
+    assert.equal(quality.value, 'auto');
+    assert.deepEqual(
+      quality.querySelectorAll('option').map((option) => option.value),
+      ['auto', 'mobile-low', 'mobile-balanced', 'pc-high', 'pc-ultra'],
+    );
+    quality.value = 'pc-ultra';
+    quality.dispatchEvent({ type: 'change' });
+    assert.deepEqual(changed, { graphicsProfile: 'pc-ultra' });
+  } finally {
+    dom.restore();
+  }
+});

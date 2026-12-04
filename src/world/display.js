@@ -38,8 +38,16 @@ export function effectiveDisplayProfile(value, viewportWidth) {
   return width >= 1600 ? 'tv' : 'desktop';
 }
 
-/** Engine profile for a display choice, falling back to the saved render choice. */
+const QUALITY_PROFILE_IDS = new Set([
+  'mobile-low',
+  'mobile-balanced',
+  'pc-high',
+  'pc-ultra',
+]);
+
+/** Engine profile for a display choice; an explicit quality preset wins. */
 export function engineProfileFor(display, fallback = 'auto') {
+  if (QUALITY_PROFILE_IDS.has(fallback)) return fallback;
   const profile = DISPLAY_PROFILES[normalizeDisplayProfile(display)];
   if (profile.engine) return profile.engine;
   const effective = effectiveDisplayProfile(display);

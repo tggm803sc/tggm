@@ -1166,9 +1166,10 @@ function startGame(missionId, options = {}) {
           next = { ...save, settings: { ...(save.settings || {}), [payload.key]: payload.value } };
           if (payload.key === 'sound') audio.setMuted(!payload.value);
           if (payload.key === 'profile') session.applyProfile(payload.value);
+          if (payload.key === 'graphicsProfile') session.applyProfile(payload.value);
           if (payload.key === 'displayProfile') {
             applyDisplaySettings(next.settings);
-            session.applyDisplayProfile(payload.value);
+            session.applyDisplayProfile(payload.value, { graphicsProfile: next.settings.graphicsProfile });
           }
           if (payload.key === 'uiScale') {
             applyDisplaySettings(next.settings);

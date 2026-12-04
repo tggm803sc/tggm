@@ -77,6 +77,7 @@ export function createCareerSave({ profile, slot = 'slot-1', now = Date.now() } 
       settings: {
         profile: 'auto',
         displayProfile: 'auto',
+        graphicsProfile: 'auto',
         uiScale: 0,
         weatherFx: true,
         reducedMotion: false,

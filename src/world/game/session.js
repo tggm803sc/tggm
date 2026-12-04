@@ -233,9 +233,12 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   const display = normalizeDisplayProfile(displayProfile || save?.settings?.displayProfile);
   // The browser always builds the real renderer. A headless test may inject an
   // engine so the mission-start path runs without a WebGL context.
+  const savedGraphicsProfile = QUALITY_PROFILES[save?.settings?.graphicsProfile]
+    ? save.settings.graphicsProfile
+    : save?.settings?.profile;
   const engine = providedEngine || createEngine({
     container,
-    profile: engineProfileFor(display, save?.settings?.profile),
+    profile: engineProfileFor(display, savedGraphicsProfile),
     timeOfDay: save?.settings?.timeOfDay || 'night',
     onFrame: (frame) => tick(frame),
   });
@@ -5279,7 +5282,10 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     tapInteract,
     syncPhone,
     applyProfile(profileId) {
-      const applied = engine.applyProfile?.(profileId);
+      const resolved = profileId === 'auto'
+        ? engineProfileFor(display, save?.settings?.profile)
+        : profileId;
+      const applied = engine.applyProfile?.(resolved);
       const g = engine.graphics;
       hud.showToast(
         `${g?.label || applied?.settings?.label || 'Auto'} · ${g?.pixelRatio || 1}× · ${g?.shadows ? `${g.shadowMapSize}px shadows` : 'no shadows'} · ${g?.post ? `bloom ${g.bloom}` : 'no post'} · ${g?.drawDistance || 0} m`,
@@ -5291,14 +5297,17 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     graphics() {
       return { ...engine.graphics, render: engine.renderInfo };
     },
-    applyDisplayProfile(profileId, { silent = false } = {}) {
+    applyDisplayProfile(profileId, { silent = false, graphicsProfile = save?.settings?.graphicsProfile } = {}) {
       const next = normalizeDisplayProfile(profileId);
       // Quality ids (`mobile-low`, `pc-high`, …) are renderer profiles, not
       // display profiles. They used to normalise to `auto`, so asking for
       // mobile-low and pc-high both applied the same thing and the comparison
       // was between two identical frames.
       const quality = QUALITY_PROFILES[profileId] ? profileId : null;
-      const applied = engine.applyProfile?.(quality || engineProfileFor(next, save?.settings?.profile));
+      const fallback = QUALITY_PROFILES[graphicsProfile]
+        ? graphicsProfile
+        : save?.settings?.profile;
+      const applied = engine.applyProfile?.(quality || engineProfileFor(next, fallback));
       if (!silent) hud.showToast(`Display: ${displayLabel(next)} · ${applied?.id || engine.profile}.`, 3);
       return applied?.id || engine.profile;
     },
