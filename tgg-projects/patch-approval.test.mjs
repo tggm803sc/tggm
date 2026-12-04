@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
+import crypto from 'node:crypto';
 
 const root=await fs.mkdtemp(path.join(os.tmpdir(),'tgg-projects-approval-'));
 process.env.TGG_PROJECTS_ROOT=root;
