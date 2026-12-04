@@ -92,7 +92,7 @@ export const DISTRICT_BUILDINGS = [
   { id: 'crown-heights', name: 'Crown Heights', x: -40, z: 105, w: 34, d: 46, height: 44, style: 'glass', storefront: true, landmarkId: 'voss-office' },
   { id: 'harborline', name: 'Harborline', x: 40, z: 105, w: 34, d: 46, height: 29, style: 'glass', storefront: true, landmarkId: 'harborline' },
   { id: 'nadine-salon', name: 'Nadine’s Salon', x: -72, z: 105, w: 24, d: 46, height: 12, style: 'brick', storefront: true, landmarkId: 'nadine-salon' },
-  { id: 'west-annex', name: 'Meridian Talent Exchange', x: -124, z: 105, w: 36, d: 46, height: 18, style: 'glass', storefront: true, landmarkId: 'meridian-talent-exchange' },
+  { id: 'meridian-talent-exchange', name: 'Meridian Talent Exchange', x: -124, z: 105, w: 36, d: 46, height: 18, style: 'glass', storefront: true, landmarkId: 'meridian-talent-exchange' },
   { id: 'north-lofts', name: 'North Lofts', x: 124, z: 105, w: 36, d: 46, height: 35, style: 'deco', storefront: true, landmarkId: 'crown-records' },
   { id: 'meridian-festival', name: 'Meridian Festival', x: -48, z: 180, w: 60, d: 36, height: 11, style: 'venue', storefront: true, landmarkId: 'meridian-festival' },
   { id: 'south-lot', name: 'Park & Ride', x: 40, z: -132, w: 34, d: 20, height: 0, style: 'lot', storefront: false },
@@ -188,7 +188,7 @@ export const RETAIL_UNITS = {
   'nadine-salon': [
     { name: 'NADINE’S SALON', tagline: 'ONE CHAIR · WALK IN', color: '#e8c76a', awning: '#332a1a' },
   ],
-  'west-annex': [
+  'meridian-talent-exchange': [
     { name: 'MERIDIAN TALENT EXCHANGE', tagline: 'REPRESENTATION · BOOKINGS · MEETINGS', color: '#c9a2ff', awning: '#241a30' },
   ],
   'north-lofts': [
