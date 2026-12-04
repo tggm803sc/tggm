@@ -71,6 +71,7 @@
     "check:tgg-connect": "node --check tgg-connect/server.mjs && node --check tgg-connect/mcp-server.mjs && node --check tgg-connect/client.mjs && node --check tgg-connect/cli.mjs && node --check tgg-connect/worker.mjs && node --check tgg-connect/core-store.mjs && node --check tgg-connect/credential-store.mjs && node --check tgg-connect/git-bridge.mjs && node --check tgg-connect/backup.mjs && node scripts/check-tgg-connect-contract.mjs && node --test tgg-connect/test/relay.test.mjs tgg-connect/test/mcp-server.test.mjs tgg-connect/test/git-bridge.test.mjs tgg-connect/test/backup.test.mjs tgg-connect/test/worker.test.mjs",
     "tgg:connect:cli": "node tgg-connect/cli.mjs",
     "tgg:connect:backup:verify": "node tgg-connect/backup.mjs verify",
-    "tgg:connect:worker": "node tgg-connect/worker.mjs"
+    "tgg:connect:worker": "node tgg-connect/worker.mjs",
+    "tgg:connect:worker:once": "node tgg-connect/worker.mjs --once"
   }
 }
