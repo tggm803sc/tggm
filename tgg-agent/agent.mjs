@@ -1,6 +1,7 @@
 import http from 'node:http';
 import {buildProjectLensSnapshot} from '../tgg-intelligence/project-lens.mjs';
 import {rankNavigatorPaths} from '../tgg-intelligence/navigator.mjs';
+import {analyzeBuildLog} from '../tgg-intelligence/code-doctor.mjs';
 
 const DEFAULT_SOURCE_URL = 'http://127.0.0.1:10030';
 const DEFAULT_PROJECTS_URL = 'http://127.0.0.1:10020';
@@ -194,7 +195,8 @@ export class TggAgent{
         registry:'/v1/agent/registry',
         project_lens:'/v1/agent/visual-intelligence/project-lens',
         navigator_search:'/v1/agent/visual-intelligence/navigator/search',
-        navigator_paths:'/v1/agent/visual-intelligence/navigator/paths'
+        navigator_paths:'/v1/agent/visual-intelligence/navigator/paths',
+        code_doctor:'/v1/agent/visual-intelligence/code-doctor/analyze'
       }
     };
   }
@@ -493,6 +495,11 @@ export class TggAgent{
     return {ok:true,results,ref:revision,source:'tgg-source-tree',mode:'read-only-fuzzy-paths'};
   }
 
+  /* Analyze only caller-supplied logs; no command execution or external provider. */
+  analyzeCodeDoctor({log, maxDiagnostics=100}={}){
+    return analyzeBuildLog(log,{maxDiagnostics});
+  }
+
   /* Read-only Visual Intelligence Project Lens; reuses existing service APIs. */
   async getProjectLens(){
     const [registry, repositories, health] = await Promise.all([
@@ -613,6 +620,10 @@ export function createAgentServer({agent, port=Number(process.env.TGG_KILON_AGEN
           limit:url.searchParams.get('limit')||50,
           extensions:url.searchParams.getAll('ext')
         })},
+        {method:'POST', path:'/v1/agent/visual-intelligence/code-doctor/analyze', handler:async()=>{
+          const input=await readBody(req);
+          return agent.analyzeCodeDoctor({log:input.log ?? input.text,maxDiagnostics:input.maxDiagnostics});
+        }},
         {method:'POST', path:'/v1/agent/jobs', handler:async()=>agent.createJob(await readBody(req))},
         {method:'GET', pathRegex:/^\/v1\/agent\/jobs\/([^/]+)$/, handler:m=>agent.getJob(decodeURIComponent(m[1]))},
         {method:'POST', pathRegex:/^\/v1\/agent\/jobs\/([^/]+)\/(cancel|retry)$/, handler:m=>{
