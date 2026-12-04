@@ -20,19 +20,26 @@ import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 import { createCrowd } from './crowd-figures.js';
 import { AUTHORED_CHARACTERS, CHARACTER_LOD } from './character-catalog.js';
 import { calibrationFor, groundOffsetFor, liftFor } from './cast-calibration.js';
-// Resolved as URLs, not imported: the assets are fetched by GLTFLoader and the
-// module graph stays testable in Node.
-const ASSET = (path) => new URL(`../assets/characters/${path}`, import.meta.url).href;
+// Keep every asset URL statically analyzable. Vite cannot reliably emit a
+// `new URL(templateLiteral, import.meta.url)` whose path is assembled at
+// runtime; that worked in the dev server but left production avatar GLBs
+// pointing at files that were never copied into dist. Explicit URLs make the
+// four selectable premade outfits and shared animation library part of the
+// production bundle.
+export const CHARACTER_ASSET_URLS = Object.freeze({
+  'cesium-man': new URL('../assets/characters/cesium-man.glb', import.meta.url).href,
+  'quaternius-hero': new URL('../assets/characters/quaternius-hero.glb', import.meta.url).href,
+  'male-suit': new URL('../assets/characters/cast/male-suit.glb', import.meta.url).href,
+  'female-suit': new URL('../assets/characters/cast/female-suit.glb', import.meta.url).href,
+  'male-hoodie': new URL('../assets/characters/cast/male-hoodie.glb', import.meta.url).href,
+  'female-punk': new URL('../assets/characters/cast/female-punk.glb', import.meta.url).href,
+});
 
-const SOURCES = {
-  'cesium-man': ASSET('cesium-man.glb'),
-  'quaternius-hero': ASSET('quaternius-hero.glb'),
-  'male-suit': ASSET('cast/male-suit.glb'),
-  'female-suit': ASSET('cast/female-suit.glb'),
-  'male-hoodie': ASSET('cast/male-hoodie.glb'),
-  'female-punk': ASSET('cast/female-punk.glb'),
-  'tgg-humanoid-base': ASSET('identity/tgg-humanoid-base.glb'),
-};
+export const CHARACTER_CLIP_URLS = Object.freeze({
+  cast: new URL('../assets/characters/cast/cast-clips.glb', import.meta.url).href,
+});
+
+const SOURCES = CHARACTER_ASSET_URLS;
 /**
  * One shared clip library. The clips are pure FK, so the same joint angles put
  * the longer-legged female rigs ~5.5 cm lower. `cast-calibration.js` carries the
@@ -40,9 +47,7 @@ const SOURCES = {
  * root bone track, so there is no second copy of the library and no measuring
  * pass on load.
  */
-const CLIP_LIBRARIES = {
-  cast: ASSET('cast/cast-clips.glb'),
-};
+const CLIP_LIBRARIES = CHARACTER_CLIP_URLS;
 
 const CACHE = new Map();
 const CLIP_CACHE = new Map();
@@ -232,6 +237,11 @@ export function loadAuthoredCharacter(id = 'male-suit') {
     };
   })();
   CACHE.set(id, promise);
+  // A transient 404/network failure must not poison this outfit for the rest
+  // of the session. A later selection/retry should attempt the real asset again.
+  promise.catch(() => {
+    if (CACHE.get(id) === promise) CACHE.delete(id);
+  });
   return promise;
 }
 

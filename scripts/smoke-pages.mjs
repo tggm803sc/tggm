@@ -69,6 +69,15 @@ if (manifest?.avatar) {
   console.log(`avatar: ${avatar.body.length} bytes, ${avatar.type || 'no content-type'}`);
 }
 
+for (const expected of manifest?.premadeAvatars || []) {
+  const character = await expectOk(expected.path, { tries: 3, minBytes: 100_000 });
+  if (character.status === 200) {
+    if (character.body.length !== expected.bytes) fail(`${expected.id} served ${character.body.length} bytes, the build says ${expected.bytes}`);
+    if (character.body.toString('ascii', 0, 4) !== 'glTF') fail(`${expected.id} is not a valid GLB response`);
+  }
+  console.log(`premade avatar ${expected.id}: ${character.body.length} bytes`);
+}
+
 if (manifest?.worldChunk) {
   const chunk = await expectOk(manifest.worldChunk, { tries: 3, minBytes: 1_000_000 });
   if (manifest.worldChunkBytes && chunk.body.length !== manifest.worldChunkBytes) {
