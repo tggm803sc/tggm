@@ -57,7 +57,7 @@ function sign(payload,secret){
  * This primitive does not persist, consume, apply, commit, or deploy anything.
  * The apply service must persist/consume the nonce in TGG Projects before writing.
  */
-export function issuePatchApproval({plan,approver,decision='approve',secret,now=Date.now(),ttlMs=DEFAULT_TTL_MS}={}){
+export function issuePatchApproval({plan,approver,decision='approve',secret,now=Date.now(),ttlMs=DEFAULT_TTL_MS,nonce=crypto.randomUUID()}={}){
   if(decision!=='approve')throw new Error('patch_approval_not_granted');
   const actor=String(approver??'').trim();
   if(!actor||actor.length>160)throw new Error('approval_actor_required');
@@ -73,10 +73,11 @@ export function issuePatchApproval({plan,approver,decision='approve',secret,now=
     ...canonical,
     patch_digest:patchPlanDigest(canonical),
     approver:actor,
-    nonce:crypto.randomUUID(),
+    nonce:String(nonce),
     issued_at:issuedAt,
     expires_at:issuedAt+ttl
   };
+  if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(body.nonce))throw new Error('invalid_approval_nonce');
   const encoded=Buffer.from(JSON.stringify(body),'utf8').toString('base64url');
   return {token:encoded+'.'+sign(encoded,secret),approval:body};
 }
