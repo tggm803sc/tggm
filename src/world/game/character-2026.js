@@ -226,11 +226,17 @@ function buildHeadGeometry({ headW, headH, headD, face, rig, detail = 40 }) {
     // Jaw and chin: narrow the lower third, project the chin forward.
     const jaw = ny < 0 ? Math.pow(clamp(-ny / 0.95, 0, 1), 1.35) : 0;
     x *= 1 - jaw * face.jaw * (rig?.jawWidth || 1);
+    // A chin is two controls, not one: how wide the point is, and how far the
+    // jaw drops to reach it.
+    x *= 1 + ((rig?.chinWidth || 1) - 1) * jaw * 0.9;
+    y -= ((rig?.chinHeight || 1) - 1) * halfH * 0.28 * jaw;
     z *= 1 - jaw * 0.06;
     z += front * jaw * face.chin * 0.008;
 
     // Cheekbones and temples.
     x *= 1 + face.cheek * (rig?.cheek || 1) * gauss(ny + 0.08, 0.18) * (0.55 + front * 0.45);
+    // Forehead width and height: the two knobs a face-reader looks at first.
+    x *= 1 + ((rig?.foreheadWidth || 1) - 1) * 0.8 * gauss(ny - 0.5, 0.28) * (0.4 + front * 0.6);
     x *= 1 - 0.035 * gauss(ny - 0.52, 0.16);
     // Narrow the cranium above the ears: an evenly scaled sphere reads as an
     // egg no matter how good the face below it is.
@@ -241,8 +247,11 @@ function buildHeadGeometry({ headW, headH, headD, face, rig, detail = 40 }) {
     const socketX = ax - 0.42;
     z -= front * face.socket * 0.0105 * gauss(socketX, 0.16) * gauss(ny - 0.14, 0.1);
 
-    // Forehead slope and the flat plane above the brows.
-    if (ny > 0.36) z *= 1 - face.forehead * 0.09 * ((ny - 0.36) / 0.64);
+    // Forehead slope and the flat plane above the brows. `foreheadHeight`
+    // moves where that slope starts, so a tall forehead is not just a stretched
+    // face: the whole upper third gains room above the brow.
+    const foreheadStart = 0.36 / (rig?.foreheadHeight || 1);
+    if (ny > foreheadStart) z *= 1 - face.forehead * 0.09 * ((ny - foreheadStart) / (1 - foreheadStart));
     z *= 1 + 0.018 * gauss(ny - 0.02, 0.3) * front;
 
     // A human face is planes, not a ball: flatten the cheeks toward the
@@ -264,8 +273,9 @@ function buildHeadGeometry({ headW, headH, headD, face, rig, detail = 40 }) {
     // budget they read as dents pressed into a cartoon face, not as anatomy.
     z += front * halfD * 0.02 * gauss(ny + 0.82, 0.12) * gauss(nx, 0.3);
 
-    // Bridge of the nose, continuous with the brow.
-    z += front * halfD * 0.015 * gauss(nx, 0.055) * gauss(ny - 0.02, 0.17);
+    // Bridge of the nose, continuous with the brow. Its width is a control, so a
+    // wide bridge widens without the tip moving with it.
+    z += front * halfD * 0.015 * gauss(nx, 0.055 * (rig?.noseBridgeWidth || 1)) * gauss(ny - 0.02, 0.17);
 
     // Slight occipital bulge, so the back of the head is not spherical.
     if (z < 0) z *= 1.035;
@@ -467,6 +477,11 @@ function buildHead(params, materials) {
   group.add(skull);
 
   // Nose: bridge, tip, wings and two nostril shadows.
+  const noseWidth = faceRig.noseWidth || 1;
+  const noseTipWidth = faceRig.noseTipWidth || 1;
+  const noseTipHeight = faceRig.noseTipHeight || 1;
+  const nostrilWidth = faceRig.nostrilWidth || 1;
+  const noseTipY = -headH * 0.14 * faceRig.noseLength * noseTipHeight;
   const noseBridge = new THREE.Mesh(
     new THREE.ConeGeometry(headW * 0.06, headH * 0.18, 8),
     skin,
@@ -474,24 +489,25 @@ function buildHead(params, materials) {
   noseBridge.position.set(0, -headH * 0.06 * faceRig.noseLength, headD * 0.462);
   noseBridge.scale.z = 0.78;
   noseBridge.scale.y = faceRig.noseLength;
+  noseBridge.scale.x = (faceRig.noseBridgeWidth || 1);
   noseBridge.rotation.x = 0.08;
   noseBridge.castShadow = true;
   group.add(noseBridge);
   const noseTip = new THREE.Mesh(new THREE.SphereGeometry(headW * 0.042, 14, 12), skin);
-  noseTip.scale.set(1.1, 0.8, 0.9);
-  noseTip.position.set(0, -headH * 0.14 * faceRig.noseLength, headD * 0.49);
+  noseTip.scale.set(1.1 * noseTipWidth, 0.8 * noseTipHeight, 0.9);
+  noseTip.position.set(0, noseTipY, headD * 0.49);
   group.add(noseTip);
   [-1, 1].forEach((side) => {
     const wing = new THREE.Mesh(new THREE.SphereGeometry(headW * 0.035, 10, 8), skin);
-    wing.scale.set(1, 0.62, 0.9);
-    wing.position.set(side * headW * 0.052, -headH * 0.14 * faceRig.noseLength, headD * 0.485);
+    wing.scale.set(noseWidth, 0.62, 0.9);
+    wing.position.set(side * headW * 0.052 * noseWidth, noseTipY, headD * 0.485);
     group.add(wing);
     const nostril = new THREE.Mesh(
       new THREE.SphereGeometry(headW * 0.016, 8, 6),
       new THREE.MeshStandardMaterial({ color: '#3a241c', roughness: 0.9 }),
     );
-    nostril.scale.set(1, 0.5, 0.5);
-    nostril.position.set(side * headW * 0.043, -headH * 0.155 * faceRig.noseLength, headD * 0.496);
+    nostril.scale.set(nostrilWidth, 0.5, 0.5);
+    nostril.position.set(side * headW * 0.043 * nostrilWidth, noseTipY - headH * 0.015 * faceRig.noseLength, headD * 0.496);
     group.add(nostril);
   });
 
@@ -510,9 +526,9 @@ function buildHead(params, materials) {
   jawPivot.position.set(0, -headH * 0.18, 0);
   group.add(jawPivot);
 
-  const lipWidth = headW * 0.155 * faceRig.mouthWidth;
-  const upperH = headH * 0.03;
-  const lowerH = headH * 0.038;
+  const lipWidth = headW * 0.155 * faceRig.mouthWidth * (faceRig.smileWidth || 1);
+  const upperH = headH * 0.03 * (faceRig.lipThickness || 1) * (faceRig.upperLipHeight || 1);
+  const lowerH = headH * 0.038 * (faceRig.lipThickness || 1) * (faceRig.lowerLipHeight || 1);
   const lipDepth = headD * 0.028;
   const mouthY = -headH * 0.2;
 
@@ -571,10 +587,16 @@ function buildHead(params, materials) {
   lowerLip.userData.baseScaleX = lowerLip.scale.x;
   mouthLine.userData.baseScaleX = mouthLine.scale.x;
 
-  // Ears: a flattened shell with a helix and a shadowed concha.
+  // Ears: a flattened shell with a helix and a shadowed concha. Size, angle and
+  // how far they stand off the skull are all rig controls.
+  const earSize = faceRig.earSize || 1;
+  const earAngle = (faceRig.earAngle || 1);
+  const earProtrusion = (faceRig.earProtrusion || 1);
   [-1, 1].forEach((side) => {
     const ear = new THREE.Group();
-    ear.position.set(side * headW * 0.475, -headH * 0.01, -headD * 0.03);
+    ear.position.set(side * headW * (0.475 + (earProtrusion - 1) * 0.08), -headH * 0.01, -headD * 0.03);
+    ear.scale.setScalar(earSize);
+    ear.rotation.y = side * (earAngle - 1) * 0.9;
     const shell = new THREE.Mesh(new THREE.SphereGeometry(headH * 0.095, 14, 12), skin);
     shell.scale.set(0.34, 1, 0.72);
     ear.add(shell);
@@ -608,6 +630,9 @@ function buildHead(params, materials) {
       spacing: faceRig.eyeSpacing,
       size: faceRig.eyeSize,
     });
+    // A canthal tilt, not a roll of the eyeball: the whole aperture turns with
+    // the lid, which is what makes an eye read as narrow or open.
+    eye.rotation.z = side * ((faceRig.eyeAngle || 1) - 1) * 0.6;
     eye.userData.side = side;
     eye.userData.baseX = eye.position.x;
     eye.userData.baseY = eye.position.y;

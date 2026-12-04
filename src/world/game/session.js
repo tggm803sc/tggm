@@ -120,7 +120,7 @@ import { createDrivingAnimator } from './driving-animation.js';
 import { createOccupantFit } from './occupant-fit.js';
 import { createDriverStateMachine, driveDirection } from './driver-state.js';
 import { closeVehicleDoor, openVehicleDoor, updateVehicleDoors, vehicleDoorState } from './vehicle-doors.js';
-import { VEHICLE_CAMERA_MODES, vehicleCameraMode, resolveVehicleCamera } from './vehicle-camera.js';
+import { VEHICLE_CAMERA_MODES, vehicleCameraMode, resolveVehicleCamera, resolveCameraCollision } from './vehicle-camera.js';
 import { activeOpportunityAt, availableOpportunityAt, opportunityBoard } from '../opportunities.js';
 import { hostGreeting } from '../relationships.js';
 import { avatarOutfitId } from '../avatar-config.js';
@@ -198,6 +198,9 @@ const HOLD_SECONDS = 1.15;
 const PAR_SECONDS = 480;
 // Radians per second the A/D keys turn the player on foot.
 const FOOT_TURN_RATE = 2.4;
+// A shorter boom than this behind a player pressed against a wall puts the lens
+// inside their head; the camera rises over the wall in that case instead.
+const MIN_FOOT_BOOM = 1.9;
 const SCENE_FOR_MISSION = {
   'm1-02-the-room': 'scene-studio',
   'm1-03-play-it-for-the-city': 'scene-district',
@@ -1216,12 +1219,43 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     }
     let mounted = 0;
     let failed = 0;
-    for (const placement of placementState.placements) {
-      const result = await mountPlacement(placement);
-      if (result.ok) mounted += 1;
-      else failed += 1;
+    let repinned = 0;
+    const lost = [];
+    for (const placement of [...placementState.placements]) {
+      const asset = deliveryAssets(worldDelivery).find((entry) => entry.assetId === placement.assetId);
+      if (!asset) {
+        // No record at all: the prune above already handled the loaded case, and
+        // an unreadable store must not quietly delete a layout.
+        failed += 1;
+        continue;
+      }
+      let result = await mountPlacement(placement);
+      if (!result.ok && placement.version !== asset.version) {
+        // The version this placement was pinned to has left the ledger — a newer
+        // delivery replaced it, or the store was rebuilt. Stand it on the version
+        // that exists now instead of leaving an invisible row in the library.
+        placementState = updatePlacement(placementState, placement.id, {
+          assetId: asset.assetId,
+          version: asset.version,
+        }).state;
+        const moved = placementState.placements.find((entry) => entry.id === placement.id);
+        result = await mountPlacement(moved);
+        if (result.ok) repinned += 1;
+      }
+      if (result.ok) {
+        mounted += 1;
+      } else {
+        failed += 1;
+        lost.push(placement.assetId);
+      }
     }
-    return { delivery: loaded.ok, restored: mounted, failed };
+    if (lost.length) {
+      deliveryNote = `${lost.length} placement(s) could not be rebuilt (${[...new Set(lost)].join(', ')}).`;
+    } else if (repinned) {
+      deliveryNote = `${repinned} placement(s) moved to the delivered version of their asset.`;
+    }
+    if (repinned) savePlacements();
+    return { delivery: loaded.ok, restored: mounted, failed, repinned };
   }
 
   /** Keep the pavement in step with the clock, the weather and the profile. */
@@ -4176,7 +4210,6 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       return;
     }
 
-    cameraCollision = null;
     applyCameraFov(null);
     applyCameraNear();
     if (playerMesh) playerMesh.visible = true;
@@ -4196,12 +4229,49 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       targetPoint.z - Math.cos(heading) * distance,
     );
     desired.y = Math.max(0.8, Math.min(desired.y, 9));
+    // Indoors the boom points straight into a wall a metre behind the player, so
+    // the eye sat outside the room looking at the back of it. Pull it in front of
+    // the first wall, and when there is no room to stand behind the player at
+    // all, rise over the obstruction and look down rather than clip through.
+    const wall = resolveCameraCollision(targetPoint, desired, sceneInfo?.colliders || []);
+    const solved = new THREE.Vector3(wall.x, wall.y, wall.z);
+    let fallback = null;
+    if (wall.collided) {
+      const boom = Math.hypot(solved.x - targetPoint.x, solved.z - targetPoint.z);
+      if (boom < MIN_FOOT_BOOM) {
+        fallback = 'shoulder';
+        const back = Math.max(0.5, boom);
+        // A shoulder rig, not a ceiling rig: enough height to clear the player's
+        // head without turning the room into a floor plan.
+        solved.set(
+          targetPoint.x - Math.sin(heading) * back,
+          Math.min(desired.y, targetPoint.y + 1.35),
+          targetPoint.z - Math.cos(heading) * back,
+        );
+      }
+    }
+    cameraCollision = {
+      collided: wall.collided,
+      fraction: Number(Number(wall.fraction).toFixed(3)),
+      fallback,
+      boom: Number(Math.hypot(solved.x - targetPoint.x, solved.z - targetPoint.z).toFixed(2)),
+    };
+    // With the lens pressed against a wall behind the player, aiming at the
+    // player's chest would only show the top of their head. Aim past them into
+    // the room instead: the same trick the vehicle camera uses in an alley.
+    const aim = fallback
+      ? new THREE.Vector3(
+        player.x + Math.sin(heading) * 2.8,
+        1.35,
+        player.z + Math.cos(heading) * 2.8,
+      )
+      : targetPoint;
     const smooth = immediate ? 1 : Math.min(1, delta * 7);
-    cameraPosition.lerp(desired, smooth);
-    cameraTarget.lerp(targetPoint, Math.min(1, delta * 9));
+    cameraPosition.lerp(solved, smooth);
+    cameraTarget.lerp(aim, Math.min(1, delta * 9));
     if (immediate) {
-      cameraPosition.copy(desired);
-      cameraTarget.copy(targetPoint);
+      cameraPosition.copy(solved);
+      cameraTarget.copy(aim);
     }
     engine.camera.position.copy(cameraPosition);
     engine.camera.lookAt(cameraTarget);
