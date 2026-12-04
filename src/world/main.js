@@ -9,7 +9,7 @@ import './world.css';
 import { app, loadPrefs } from '../core/state.js';
 import { bootstrapWorldProject } from './bootstrap.js';
 import { saveWorldProject, worldSummary } from './schema.js';
-import { addRelease, applyMissionResult, careerSummary, createCareerSave, deleteSave, loadSave, writeSave } from './save.js';
+import { addRelease, applyMissionResult, careerSummary, createCareerSave, deleteSave, loadSave, nextSaveSlot, readSaveSlots, writeSave } from './save.js';
 import {
   clearAlerts,
   ensurePhone,
@@ -119,6 +119,9 @@ const RUNTIME = {
   lastMission: 'm1-01-deadline-gate-9',
   staleWarned: false,
   pendingSettings: {},
+  saveSlots: [],
+  activeSlot: 'slot-1',
+  newCareerSlot: 'slot-1',
 };
 
 import { recordMayaTerms } from './maya-story.js';
@@ -141,6 +144,8 @@ function withStoryFlags(save, flags) {
   };
 }
 
+const ACTIVE_SLOT_KEY = 'tgg-world:active-slot:v1';
+
 function persistSave({ force = false } = {}) {
   if (!RUNTIME.save) return { ok: false };
   // The live clock is the truth, not the hour the last write happened to catch.
@@ -155,6 +160,9 @@ function persistSave({ force = false } = {}) {
     // Adopt the slot's revision in place so this tab's next write is not stale
     // and the save object every open panel holds stays current.
     RUNTIME.save.revision = result.save.revision;
+    RUNTIME.activeSlot = RUNTIME.save.slot || RUNTIME.activeSlot || 'slot-1';
+    RUNTIME.saveSlots = readSaveSlots().saves;
+    try { localStorage.setItem(ACTIVE_SLOT_KEY, RUNTIME.activeSlot); } catch { /* career save still persists */ }
     RUNTIME.staleWarned = false;
     return result;
   }
@@ -245,6 +253,20 @@ function showMenu() {
     save: RUNTIME.save,
     project: RUNTIME.project,
     settings: { ...(RUNTIME.pendingSettings || {}), ...(RUNTIME.save?.settings || {}) },
+    profiles: RUNTIME.saveSlots,
+    activeSlot: RUNTIME.activeSlot,
+    onSelectProfile: (slot) => {
+      const selected = RUNTIME.saveSlots.find((entry) => entry.slot === slot);
+      if (!selected) return;
+      RUNTIME.save = selected;
+      RUNTIME.activeSlot = slot;
+      try { localStorage.setItem(ACTIVE_SLOT_KEY, slot); } catch { /* active selection is best effort */ }
+      showMenu();
+    },
+    onCreateInSlot: (slot) => {
+      RUNTIME.newCareerSlot = slot;
+      showCreation();
+    },
     onSettingsChange: (patch) => {
       RUNTIME.pendingSettings = { ...(RUNTIME.pendingSettings || {}), ...(patch || {}) };
       persistWorldSettings();
@@ -288,15 +310,25 @@ function showMenu() {
       startGame(missionId);
     },
     onNewCareer: () => {
-      if (RUNTIME.save && !window.confirm('Start a new career? This replaces your slot-1 save once the new profile is created.')) return;
+      const freeSlot = nextSaveSlot(RUNTIME.saveSlots);
+      if (freeSlot) {
+        RUNTIME.newCareerSlot = freeSlot;
+        showCreation();
+        return;
+      }
+      if (!window.confirm('All three career slots are full. Replace the currently selected career?')) return;
+      RUNTIME.newCareerSlot = RUNTIME.activeSlot || 'slot-1';
       showCreation();
     },
     onProduction: () => showDashboard('overview', null, 'menu'),
     onAgency: () => showAgency({ tab: 'command' }),
     onDelete: () => {
       if (!window.confirm('Delete this career save? The TGG World production project stays.')) return;
-      deleteSave('slot-1');
-      RUNTIME.save = null;
+      deleteSave(RUNTIME.activeSlot || RUNTIME.save?.slot || 'slot-1');
+      RUNTIME.saveSlots = readSaveSlots().saves;
+      RUNTIME.save = RUNTIME.saveSlots[0] || null;
+      RUNTIME.activeSlot = RUNTIME.save?.slot || 'slot-1';
+      try { localStorage.setItem(ACTIVE_SLOT_KEY, RUNTIME.activeSlot); } catch { /* active selection is best effort */ }
       showMenu();
     },
   });
@@ -307,7 +339,8 @@ function showCreation() {
   mountCreation(root, {
     onCancel: showMenu,
     onCreate: (profile) => {
-      const created = createCareerSave({ profile });
+      const targetSlot = RUNTIME.newCareerSlot || nextSaveSlot(RUNTIME.saveSlots) || RUNTIME.activeSlot || 'slot-1';
+      const created = createCareerSave({ profile, slot: targetSlot });
       if (!created.ok) {
         window.alert(created.message);
         return;
@@ -316,8 +349,10 @@ function showCreation() {
         ...created.save,
         settings: { ...(created.save.settings || {}), ...(RUNTIME.pendingSettings || {}) },
       };
+      RUNTIME.activeSlot = targetSlot;
       // Starting this career is a confirmed replacement of slot-1, not a stale write.
       persistSave({ force: true });
+      RUNTIME.newCareerSlot = nextSaveSlot(RUNTIME.saveSlots) || RUNTIME.activeSlot;
       startGame('m1-01-deadline-gate-9');
     },
   });
@@ -1870,8 +1905,13 @@ function boot() {
     );
     return;
   }
-  const saved = loadSave('slot-1');
+  RUNTIME.saveSlots = readSaveSlots().saves;
+  let selectedSlot = 'slot-1';
+  try { selectedSlot = localStorage.getItem(ACTIVE_SLOT_KEY) || 'slot-1'; } catch { /* use first career slot */ }
+  const saved = loadSave(selectedSlot);
   RUNTIME.save = saved.save || null;
+  RUNTIME.activeSlot = RUNTIME.save?.slot || selectedSlot;
+  RUNTIME.newCareerSlot = nextSaveSlot(RUNTIME.saveSlots) || RUNTIME.activeSlot;
   if (RUNTIME.save?.settings) RUNTIME.pendingSettings = { ...(RUNTIME.pendingSettings || {}), ...RUNTIME.save.settings };
   if (saved.errors?.length) console.warn('[TGG World] save errors', saved.errors);
   if (!webglSupported()) {
