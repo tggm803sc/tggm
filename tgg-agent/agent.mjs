@@ -621,8 +621,14 @@ export function createAgentServer({agent, port=Number(process.env.TGG_KILON_AGEN
           extensions:url.searchParams.getAll('ext')
         })},
         {method:'POST', path:'/v1/agent/visual-intelligence/code-doctor/analyze', handler:async()=>{
-          const input=await readBody(req);
-          return agent.analyzeCodeDoctor({log:input.log ?? input.text,maxDiagnostics:input.maxDiagnostics});
+          const input=(await readBody(req))||{};
+          const log=input.log ?? input.text;
+          if(typeof log!=='string'){
+            const error=new Error('log_must_be_text');
+            error.status=400;
+            throw error;
+          }
+          return agent.analyzeCodeDoctor({log,maxDiagnostics:input.maxDiagnostics});
         }},
         {method:'POST', path:'/v1/agent/jobs', handler:async()=>agent.createJob(await readBody(req))},
         {method:'GET', pathRegex:/^\/v1\/agent\/jobs\/([^/]+)$/, handler:m=>agent.getJob(decodeURIComponent(m[1]))},
