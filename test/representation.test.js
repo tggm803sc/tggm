@@ -11,6 +11,7 @@ import {
   expireRepresentation,
   readRepresentation,
   representationCommission,
+  settleRepresentationCommission,
   representationSummary,
   recordAgentMeeting,
 } from '../src/world/representation.js';
@@ -109,4 +110,24 @@ test('agent meetings unlock trust-gated introductions and expired contracts cool
   const dayAfterExpiry = ensureRepresentationOffers(signed.save, { day: signed.contract.endsDay + 1, at: 500 });
   assert.equal(readRepresentation(dayAfterExpiry.save).contract.status, 'expired');
   assert.equal(dayAfterExpiry.state.offers.length, 0);
+});
+
+test('representation commissions are charged once on paid career payouts only', () => {
+  const board = ensureRepresentationOffers(careerSave('artist', 0), { day: 1, at: 100 });
+  const signed = acceptRepresentationOffer(board.save, board.state.offers[0].id, { day: 1, at: 200 });
+  const paidSave = {
+    ...signed.save,
+    profile: { ...signed.save.profile, cash: signed.save.profile.cash + 1000 },
+  };
+  const settled = settleRepresentationCommission(paidSave, 1000, { sourceId: 'gig:neon:day-1', at: 300 });
+  assert.equal(settled.gross, 1000);
+  assert.equal(settled.commission, Math.round(1000 * signed.contract.commissionPct / 100));
+  assert.equal(settled.netCash, 1000 - settled.commission);
+  assert.equal(settled.save.profile.cash, paidSave.profile.cash - settled.commission);
+  assert.equal(readRepresentation(settled.save).history.at(-1).kind, 'commission');
+
+  const retry = settleRepresentationCommission(settled.save, 1000, { sourceId: 'gig:neon:day-1', at: 400 });
+  assert.equal(retry.alreadySettled, true);
+  assert.equal(retry.save, settled.save);
+  assert.equal(retry.save.profile.cash, settled.save.profile.cash);
 });
