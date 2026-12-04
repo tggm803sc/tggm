@@ -1,9 +1,14 @@
 name: CI
 
-# Test-only gate. Runs on every pull request and on demand. It never touches
-# GitHub Pages: the Pages workflow owns publishing and stays fail-closed until
-# the complete source and asset inventory are imported.
+# Test-only gate. Runs on every pull request, on every push to a working branch
+# and on demand. It never touches GitHub Pages: the Pages workflow owns
+# publishing and stays fail-closed until the complete source and asset inventory
+# are imported, so `main` and `gh-pages` are excluded from the push trigger.
 on:
+  push:
+    branches-ignore:
+      - main
+      - gh-pages
   pull_request:
   workflow_dispatch:
 
