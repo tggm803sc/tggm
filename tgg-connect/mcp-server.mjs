@@ -35,12 +35,18 @@ function toolResult(value){return {content:[{type:'text',text:JSON.stringify(val
 export function createMcpServer({
   host=process.env.TGG_MCP_HOST||'127.0.0.1',port=Number(process.env.TGG_MCP_PORT)||10051,
   mcpToken=process.env.TGG_MCP_TOKEN||'',
+  allowedHosts=process.env.TGG_MCP_ALLOWED_HOSTS||'',
+  allowedOrigins=process.env.TGG_MCP_ALLOWED_ORIGINS||'',
+  maxRequestsPerMinute=120,
   connectUrl=String(process.env.TGG_CONNECT_URL||'http://127.0.0.1:10050').replace(/\/$/,''),
   connectToken=process.env.TGG_CONNECT_TOKEN||'',
   fetchImpl=fetch
 }={}){
   if(mcpToken.length<32)throw new Error('TGG_MCP_TOKEN_required_minimum_32_characters');
   if(connectToken.length<32)throw new Error('TGG_CONNECT_TOKEN_required_minimum_32_characters');
+  const hostAllowlist=new Set(String(allowedHosts).split(',').map(value=>value.trim().toLowerCase()).filter(Boolean));
+  const originAllowlist=new Set(String(allowedOrigins).split(',').map(value=>value.trim()).filter(Boolean));
+  const requestWindows=new Map();
   async function connect(path,{method='GET',body}={}){
     const response=await fetchImpl(connectUrl+path,{method,headers:{authorization:'Bearer '+connectToken,...(body?{'content-type':'application/json'}:{})},body:body?JSON.stringify(body):undefined,signal:AbortSignal.timeout(10000)});
     const data=await response.json().catch(()=>({}));
@@ -71,7 +77,8 @@ export function createMcpServer({
       return toolResult({read_only:true,next_task:first,compatible_batch:batch,queued_count:queued.length,blocked_count:(data.tasks||[]).filter(task=>task.status==='blocked').length,note:'Planning only. A worker must claim a task with its scoped adapter credential before execution.'});
     }
     if(name==='tgg_create_task'){
-      const task={schema:'tgg.connect.task.v1',task_id:crypto.randomUUID(),created_at:new Date().toISOString(),requested_by:String(args.requested_by||'chatgpt-tgg-mcp'),project_id:args.project_id,operation:args.operation,target_adapter:args.target_adapter,inputs:args.inputs||{},idempotency_key:args.idempotency_key,approval:{required:false,policy:'TGG CONNECT operation policy'}};
+      const sensitive=/(push|merge|deploy|publish|delete|permission|credential|release|restore|import|export)/i.test(String(args.operation||''));
+      const task={schema:'tgg.connect.task.v1',task_id:crypto.randomUUID(),created_at:new Date().toISOString(),requested_by:String(args.requested_by||'chatgpt-tgg-mcp'),project_id:args.project_id,operation:args.operation,target_adapter:args.target_adapter,inputs:args.inputs||{},idempotency_key:args.idempotency_key,approval:{required:sensitive,policy:sensitive?'manual-operator-approval':'non-mutating-operation'}};
       const data=await connect('/v1/tasks',{method:'POST',body:task});
       return toolResult({task:data.task||data});
     }
@@ -83,6 +90,14 @@ export function createMcpServer({
     throw new Error('unknown_tool');
   }
   const server=http.createServer(async(req,res)=>{
+    const now=Date.now(),ip=String(req.socket.remoteAddress||'unknown');
+    let window=requestWindows.get(ip);
+    if(!window||now-window.started>=60000){window={started:now,count:0};requestWindows.set(ip,window);}
+    if(requestWindows.size>10000){for(const [key,value] of requestWindows)if(now-value.started>=60000)requestWindows.delete(key);}
+    if(++window.count>Math.max(10,Number(maxRequestsPerMinute)||120))return send(res,429,{error:'rate_limit_exceeded'},{'retry-after':'60'});
+    if(hostAllowlist.size){let hostname='';try{hostname=new URL('http://'+String(req.headers.host||'')).hostname.toLowerCase();}catch{}if(!hostAllowlist.has(hostname))return send(res,421,{error:'host_not_allowed'});}
+    const origin=String(req.headers.origin||'');
+    if(origin&&originAllowlist.size&&!originAllowlist.has(origin))return send(res,403,{error:'origin_not_allowed'});
     const url=new URL(req.url,'http://127.0.0.1');
     if(req.method==='GET'&&url.pathname==='/health')return send(res,200,{ok:true,service:'tgg-connect-mcp',owner:'TGG'});
     if(url.pathname!=='/mcp')return send(res,404,{error:'not_found'});
@@ -106,6 +121,9 @@ export function createMcpServer({
     }
     return send(res,200,rpcError(message.id,-32601,'method_not_found'));
   });
+  server.headersTimeout=10000;
+  server.requestTimeout=15000;
+  server.maxConnections=1000;
   return {server,listen:()=>new Promise((resolve,reject)=>{server.once('error',reject);server.listen(port,host,()=>resolve(server.address()));}),close:()=>new Promise((resolve,reject)=>server.close(error=>error?reject(error):resolve()))};
 }
 
