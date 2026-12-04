@@ -448,3 +448,26 @@ export function streetLifeSummary(plan) {
   return `${corners} corners · ${actors} out · ${props} props · ${practicals} practicals · ${weather}`;
 }
 
+
+
+/**
+ * Deterministic short sidewalk stroll for an ambient actor. The actor stays
+ * within a small frontage-side envelope around its authored pavement point;
+ * no road crossing or random per-frame wandering is introduced.
+ */
+export function streetActorMotion(actor, elapsedSeconds = 0, index = 0) {
+  const time = Number.isFinite(elapsedSeconds) ? Math.max(0, elapsedSeconds) : 0;
+  const phase = time * 0.42 + index * 2.399963229728653;
+  const offset = Math.sin(phase) * 0.62;
+  const direction = Math.cos(phase) >= 0 ? 1 : -1;
+  const tangentX = Math.cos(actor.heading || 0);
+  const tangentZ = -Math.sin(actor.heading || 0);
+  const x = actor.x + tangentX * offset;
+  const z = actor.z + tangentZ * offset;
+  return {
+    x: round(x),
+    z: round(z),
+    heading: round(Math.atan2(tangentX * direction, tangentZ * direction)),
+    lift: round(0.018 + Math.abs(Math.sin(phase * 2)) * 0.018),
+  };
+}
