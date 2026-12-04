@@ -5140,6 +5140,15 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       tutorialStage = 1;
       hud.showTutorial('Hold Shift to sprint. Press P for your phone.', 5);
     }
+    /*
+     * A finished run has no objective, so nothing should be prompting for one.
+     * `finishMission` clears the prompt once, but the event that completes the
+     * run is dispatched from inside an objective handler that had just written
+     * "Hold E to hand the master over" — and if that frame's later handlers do
+     * not run again, the last prompt is what a player is left looking at. This
+     * is the guarantee: while `completed`, the prompt is empty, every frame.
+     */
+    if (completed && lastPrompt !== null) setPrompt(null);
     interactPressed = false;
   }
 

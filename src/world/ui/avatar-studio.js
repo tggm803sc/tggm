@@ -52,6 +52,7 @@ import {
   setActiveSlot,
 } from '../avatar/wardrobe.js';
 import { applyIdentity, buildSidebarSections, identitySection } from './studio-sidebar.js';
+import { openWorldBuilder } from './world-builder.js';
 import { animateAvatar } from '../game/meshes.js';
 
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
@@ -396,6 +397,21 @@ export function openAvatarStudio({ avatar, wardrobe = null, onSave, onWardrobe =
         h(
           'div',
           { class: 'w-studio-head-actions' },
+          // The Builder is a department of this platform, not another app: it
+          // opens with the look being edited and hands material choices back.
+          h('button', {
+            class: 'w-btn',
+            type: 'button',
+            id: 'studio-builder',
+            text: '3D Builder',
+            onclick: () =>
+              openWorldBuilder({
+                appearance: preview,
+                onUseMaterial: (next) => {
+                  preview.material = next;
+                },
+              }),
+          }),
           h('button', {
             class: 'w-btn',
             type: 'button',

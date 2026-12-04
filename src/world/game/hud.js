@@ -314,6 +314,12 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
     if (!text) {
       prompt.classList.add('hidden');
       promptFill.style.width = '0%';
+      // Clear the copy as well as the box. The element was left holding
+      // "Hold E to hand the master over" after the run completed: hidden, but
+      // still the last thing anything reading the DOM sees, and it reappears
+      // if a later frame shows the prompt again before writing a new label.
+      promptLabel.textContent = '';
+      prompt.querySelector('.w-prompt-bar')?.classList.remove('show');
       return;
     }
     prompt.classList.remove('hidden');
