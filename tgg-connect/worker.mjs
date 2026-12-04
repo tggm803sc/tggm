@@ -146,8 +146,8 @@ const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 process.once('SIGINT',()=>{stopped=true;});
 process.once('SIGTERM',()=>{stopped=true;});
 process.stdout.write('TGG CONNECT worker online: '+ADAPTER+'\n');
-while(!stopped){
+do{
   try{await poll();}catch(error){process.stderr.write('TGG CONNECT worker poll error: '+String(error.message||error)+'\n');}
-  if(!stopped)await delay(POLL_MS);
-}
+  if(!stopped&&!ONCE)await delay(POLL_MS);
+}while(!stopped&&!ONCE);
 process.stdout.write('TGG CONNECT worker stopped: '+ADAPTER+'\n');
