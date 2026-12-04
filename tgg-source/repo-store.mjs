@@ -22,8 +22,9 @@ export function safeRelative(value){
   return normalized;
 }
 async function git(cwd,args,opts={}){
-  const {stdout='',stderr=''}=await execFileAsync('git',args,{cwd,env:{...process.env,GIT_TERMINAL_PROMPT:'0'},maxBuffer:8*1024*1024,...opts});
-  return {stdout:String(stdout).trim(),stderr:String(stderr).trim()};
+  const {trim=true,...execOptions}=opts;
+  const {stdout='',stderr=''}=await execFileAsync('git',args,{cwd,env:{...process.env,GIT_TERMINAL_PROMPT:'0'},maxBuffer:8*1024*1024,...execOptions});
+  return {stdout:trim?String(stdout).trim():String(stdout),stderr:String(stderr).trim()};
 }
 function repoPath(name){return path.join(REPOS,safeName(name))}
 async function exists(file){try{await fs.stat(file);return true}catch{return false}}
@@ -97,7 +98,7 @@ export async function tree(name,ref='HEAD'){
 }
 export async function readFile(name,file,ref='HEAD'){
   const dir=repoPath(name); file=safeRelative(file);
-  const {stdout}=await git(dir,['show',String(ref)+':'+file]);
+  const {stdout}=await git(dir,['show',String(ref)+':'+file],{trim:false});
   return {path:file,ref,content:stdout};
 }
 export async function commitFiles(name,{branch='main',message='TGG update',files=[],via_pull=false,bypass_protection=false}={}){
