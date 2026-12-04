@@ -5,7 +5,8 @@ import { budgetReport, detectDevice, qualityNames, resolveProfile } from './qual
 import { createPerfMonitor, formatSample } from './perf.js';
 import { captureCanvas, compareWithBaseline, createBaselineStore, DEFAULT_CAPTURE_WIDTH } from './compare.js';
 import { LIGHTING_PRESETS, PHOTO_VIEWS, resolveView } from './presets.js';
-import { FACE_CONTROLS, EXPRESSIONS, validateCharacterGLB, loadGLB } from '../character.js';
+import { FACE_CONTROLS, EXPRESSIONS, validateCharacterGLB } from '../character.js';
+import { loadGLB } from './glb.js';
 
 // TGG Graphics Studio: the face the game, the tests and any future tool talk to.
 //
