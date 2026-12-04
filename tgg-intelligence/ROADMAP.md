@@ -20,6 +20,8 @@ Content-hash file index; JS/TS and JSON/Markdown symbol providers first; C++/Unr
 **Gate:** stale-result tests, large-fixture performance budget and rebuild-from-source test.
 
 ## Phase 3 — Safe Patch and Refactor
+
+**Implemented first preview slice (follow-up PR):** a read-only patch planner verifies the requested base SHA against the current TGG Source branch head, reads exact base file contents, rejects stale revisions and unsafe paths, and returns bounded per-file diff/hash evidence. It does not apply, commit, or create branches. Source file reads now preserve exact trailing whitespace/newlines so patch evidence is reliable.
 Patch proposal store, diff preview, supported-language rename/extract, stale-base rejection, approval, apply, rollback, targeted checks and Projects evidence.
 
 **Gate:** stale revisions, path traversal, partial failures, denied permissions, rollback and no-op tests.
