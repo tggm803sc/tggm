@@ -161,6 +161,7 @@ export function openAvatarStudio({ avatar, onSave, onClose = () => {} } = {}) {
   let clip = 'idle';
   let drag = null;
   let spin = 0.25;
+  let lights = null;
   let portrait = false;
   let identityFigure = null;
   let figureToken = 0;
@@ -515,7 +516,7 @@ export function openAvatarStudio({ avatar, onSave, onClose = () => {} } = {}) {
     scene.add(fill);
 
     // Store light references for preset switching
-    const lights = { hemi, key, rim, fill };
+    lights = { hemi, key, rim, fill };
 
     const floor = new THREE.Mesh(
       new THREE.CircleGeometry(2.4, 64),
@@ -643,14 +644,35 @@ export function openAvatarStudio({ avatar, onSave, onClose = () => {} } = {}) {
       ? identity.height * Math.min(1.15, Math.max(0.85, Number(preview.heightScale) || 1))
       : character.userData.rig.height;
     if (portrait) {
-      const focusY = licensed ? height * 0.92 : character.userData.rig.headGroup.position.y + height * 0.012;
-      camera.position.set(0, focusY, licensed ? 1.05 : 1.08);
-      camera.lookAt(0, focusY - height * 0.008, 0);
-      camera.fov = 28;
+      // Frame the head, not the room. The old 1.08 m portrait distance kept a
+      // third of the panel on the floor, which hid the detail the view exists
+      // for. Portrait lights sit closer and lower so the face has a cheekbone
+      // and a jaw rather than flat frontal light.
+      const rig = character.userData.rig;
+      const headH = height * 0.142;
+      const focusY = licensed ? height * 0.92 : rig.headGroup.position.y + headH * 0.04;
+      camera.position.set(0, focusY + headH * 0.03, licensed ? 1.02 : 0.66);
+      camera.lookAt(0, focusY - headH * 0.03, 0);
+      camera.fov = 26;
+      if (lights && !licensed) {
+        lights.key.position.set(0.95, 2.0, 1.7);
+        lights.key.intensity = 2.6;
+        lights.fill.position.set(-0.9, 1.6, 1.3);
+        lights.fill.intensity = 6;
+        lights.rim.position.set(-0.8, 1.8, -1.6);
+        // A teal rim on dark hair read as mint; portraits use a warm edge.
+        lights.rim.color.set('#ffe6d2');
+        lights.rim.intensity = 0.9;
+        if (scene) scene.environmentIntensity = 0.22;
+      }
     } else {
       camera.position.set(0, Math.max(1.05, height * 0.64), licensed ? 4.6 : 4.25);
       camera.lookAt(0, height * 0.5, 0);
       camera.fov = 30;
+      if (lights && !licensed) {
+        setLightingPreset(lightingPreset);
+        if (scene) scene.environmentIntensity = 0.3;
+      }
     }
     camera.updateProjectionMatrix();
   }

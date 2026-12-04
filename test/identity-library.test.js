@@ -126,10 +126,13 @@ test('Studio 2026 has a real pivot face rig with expressions and continuous shap
   assert.equal(face.brows.length, 2);
   assert.equal(face.lids.length, 2);
   assert.ok(face.mouth?.upperLip);
-  const restLid = face.lids[0].upper.rotation.x;
+  const restLid = face.lids[0].upper.scale.y;
   assert.equal(setStudioFace(character, { expression: 'surprised', blink: 1, lookX: 1, lookY: -1 }), true);
   assert.notEqual(face.jawPivot.rotation.x, 0, 'jaw opens');
-  assert.notEqual(face.lids[0].upper.rotation.x, restLid, 'eyelid closes');
+  // The Studio 2026 lid closes by height inside the eye aperture instead of
+  // rotating a shell around the eyeball.
+  assert.ok(restLid < 0.01, 'the lid is open at rest');
+  assert.ok(face.lids[0].upper.scale.y > restLid, 'eyelid closes');
   assert.notEqual(face.eyes[0].rotation.y, 0, 'gaze turns');
   setStudioExpression(character, 'smile');
   assert.equal(character.userData.rig.studio.expression, 'smile');
