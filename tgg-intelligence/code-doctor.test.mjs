@@ -50,10 +50,10 @@ test('Code Doctor parses Java, Kotlin, Go and Python traceback locations',()=>{
     'NameError: name is not defined'
   ].join('\n'));
   assert.equal(result.summary.errors,5);
-  assert.ok(result.diagnostics.some(row=>row.file==='src/Main.java'&&row.line===14));
-  assert.ok(result.diagnostics.some(row=>row.file==='src/Main.kt'&&row.column===5));
-  assert.ok(result.diagnostics.some(row=>row.file==='src/server.go'&&row.column===8));
-  assert.ok(result.diagnostics.some(row=>row.file==='app/worker.py'&&row.code==='PY_TRACEBACK'));
+  assert.ok(result.diagnostics.some(row=>row.file==='src/Main.java'&&row.locations.some(location=>location.line===14)));
+  assert.ok(result.diagnostics.some(row=>row.file==='src/Main.kt'&&row.locations.some(location=>location.column===5)));
+  assert.ok(result.diagnostics.some(row=>row.file==='src/server.go'&&row.locations.some(location=>location.column===8)));
+  assert.ok(result.diagnostics.some(row=>row.file==='app/worker.py'&&row.code==='PY_TRACEBACK'&&row.locations.some(location=>location.line===47)));
 });
 
 test('Code Doctor redacts common cloud, chat and AI provider key formats',()=>{
