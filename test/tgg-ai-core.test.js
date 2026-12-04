@@ -67,6 +67,7 @@ test('task result is explicitly unverified until independent QA', () => {
 test('unknown and inherited policy keys fail closed', () => {
   assert.equal(canPerformAction({ autonomy: 'toString', risk: 'read' }), false);
   assert.equal(canPerformAction({ autonomy: 'build', risk: 'constructor' }), false);
+  assert.throws(() => buildWorkPlan({ autonomy: 'toString', tasks: [] }), /Unknown TGG AI autonomy level/);
   const result = buildWorkPlan({
     autonomy: 'build',
     tasks: [{ id: 'unsafe-key', title: 'Unknown risk', priority: 'toString', risk: 'constructor' }],
