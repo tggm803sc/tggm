@@ -24,7 +24,7 @@ function classifyHint(code,message){
     return {category:'missing_symbol',hint:'A symbol may be misspelled, out of scope, or not imported/declared.',confidence:'low'};
   if(/permission denied|eacces|eperm|access is denied/.test(value))
     return {category:'permissions',hint:'The process may lack permission for the referenced resource.',confidence:'medium'};
-  if(/assertionerror|assertion failed|expected .* to (equal|be|match)|test failed|not ok\\s+\\d+/.test(value))
+  if(/assertionerror|assertion failed|expected .* to (equal|be|match)|test failed|not ok\s+\d+/.test(value))
     return {category:'test_assertion',hint:'A test expectation failed; compare expected behavior with the actual result.',confidence:'low'};
   if(/type error|type mismatch|not assignable|cannot convert/.test(value))
     return {category:'type_mismatch',hint:'The reported value or expression may not satisfy the expected type.',confidence:'low'};
