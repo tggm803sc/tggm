@@ -189,6 +189,156 @@ export const OPPORTUNITY_TEMPLATES = [
     window: { open: 22, close: 5 },
   },
   {
+    id: 'northside-studio-introduction',
+    venueId: 'studio-808',
+    kind: 'production',
+    title: 'Northside artist development session',
+    host: { id: 'maya-osei', name: 'Maya Osei' },
+    brief: 'Northside has put an emerging artist in the room. Build a session plan and deliver a clean first pass.',
+    pay: 420,
+    xp: 190,
+    reputation: 5,
+    followers: 45,
+    careerXp: 110,
+    requires: { careers: ['artist', 'producer', 'dj'], agencyUnlock: 'studio-introductions', day: 1 },
+    window: { open: 10, close: 22 },
+  },
+  {
+    id: 'crown-label-showcase',
+    venueId: 'the-crown',
+    kind: 'performance',
+    title: 'Crown label showcase',
+    host: { id: 'ivy-sloane', name: 'Ivy Sloane' },
+    brief: 'A label showcase needs a reliable support act. The room is full of decision-makers, not just fans.',
+    pay: 850,
+    xp: 320,
+    reputation: 10,
+    followers: 180,
+    careerXp: 160,
+    requires: { careers: ['artist', 'producer', 'dj', 'creator'], agencyUnlock: 'label-showcase', day: 2 },
+    window: { open: 19, close: 2 },
+  },
+  {
+    id: 'vega-priority-callback',
+    venueId: 'vega-casting',
+    kind: 'media',
+    title: 'Vega priority screen test',
+    host: { id: 'marisol-vega', name: 'Marisol Vega' },
+    brief: 'Your agent moved your tape to the front of the callback list. Deliver a focused screen test.',
+    pay: 520,
+    xp: 230,
+    reputation: 6,
+    followers: 65,
+    careerXp: 130,
+    requires: { careers: ['actor', 'creator'], agencyUnlock: 'audition-priority', day: 1 },
+    window: { open: 9, close: 18 },
+  },
+  {
+    id: 'harborline-festival-bid',
+    venueId: 'harborline',
+    kind: 'promotion',
+    title: 'Harborline festival placement',
+    host: { id: 'ade-okonkwo', name: 'Ade Okonkwo' },
+    brief: 'Harborline is building the festival bill. Pitch a lineup, prove the draw and lock a placement.',
+    pay: 760,
+    xp: 280,
+    reputation: 9,
+    followers: 150,
+    careerXp: 150,
+    requires: { careers: ['promoter', 'dj', 'artist', 'entrepreneur'], agencyUnlock: 'festival-bids', day: 2 },
+    window: { open: 12, close: 23 },
+  },
+  {
+    id: 'current-radio-rotation',
+    venueId: 'the-current',
+    kind: 'media',
+    title: 'The Current radio rotation campaign',
+    host: { id: 'skye-adeyemi', name: 'Skye Adeyemi' },
+    brief: 'Your representative secured a rotation test. Bring a clean master and a short on-air introduction.',
+    pay: 390,
+    xp: 180,
+    reputation: 5,
+    followers: 220,
+    careerXp: 100,
+    requires: { careers: ['creator', 'dj', 'artist'], agencyUnlock: 'radio-rotation', day: 1 },
+    window: { open: 18, close: 2 },
+  },
+  {
+    id: 'studio-808-creative-visual',
+    venueId: 'studio-808',
+    kind: 'media',
+    title: 'Studio 808 creative visual package',
+    host: { id: 'maya-osei', name: 'Maya Osei' },
+    brief: 'The collective has paired a visual director with your next record. Deliver the treatment and production brief.',
+    pay: 680,
+    xp: 260,
+    reputation: 8,
+    followers: 120,
+    careerXp: 140,
+    requires: { careers: ['producer', 'artist', 'creator', 'actor'], agencyUnlock: 'music-video-crew', day: 1 },
+    window: { open: 10, close: 22 },
+  },
+  {
+    id: 'meridian-publishing-admin',
+    venueId: 'studio-808',
+    kind: 'production',
+    title: 'Meridian publishing administration review',
+    host: { id: 'maya-osei', name: 'Maya Osei' },
+    brief: 'Audit the split sheet, register the new work and prepare a clean sync-licensing pack.',
+    pay: 560,
+    xp: 240,
+    reputation: 7,
+    followers: 40,
+    careerXp: 150,
+    requires: { careers: ['artist', 'producer'], agencyUnlock: 'publishing-admin', day: 2 },
+    window: { open: 10, close: 21 },
+  },
+  {
+    id: 'silverline-film-audition',
+    venueId: 'vega-casting',
+    kind: 'media',
+    title: 'Silverline film audition',
+    host: { id: 'marisol-vega', name: 'Marisol Vega' },
+    brief: 'Your agent has secured a first-round feature audition. Prepare the scene and deliver the screen test.',
+    pay: 720,
+    xp: 290,
+    reputation: 8,
+    followers: 90,
+    careerXp: 170,
+    requires: { careers: ['actor', 'creator'], agencyUnlock: 'film-auditions', day: 2 },
+    window: { open: 9, close: 18 },
+  },
+  {
+    id: 'atlas-regional-tour-routing',
+    venueId: 'harborline',
+    kind: 'promotion',
+    title: 'Atlas regional tour routing',
+    host: { id: 'ade-okonkwo', name: 'Ade Okonkwo' },
+    brief: 'Build a three-city route, confirm the venue holds and protect the guarantee against travel costs.',
+    pay: 980,
+    xp: 340,
+    reputation: 11,
+    followers: 210,
+    careerXp: 180,
+    requires: { careers: ['artist', 'dj', 'promoter', 'entrepreneur'], agencyUnlock: 'tour-routing', day: 2 },
+    window: { open: 11, close: 22 },
+  },
+  {
+    id: 'signal-brand-campaign',
+    venueId: 'the-current',
+    kind: 'media',
+    title: 'Signal creator brand campaign',
+    host: { id: 'skye-adeyemi', name: 'Skye Adeyemi' },
+    brief: 'A brand wants a short-form series with your voice intact. Build the concept and deliver the first segment.',
+    pay: 640,
+    xp: 270,
+    reputation: 8,
+    followers: 260,
+    careerXp: 150,
+    requires: { careers: ['creator', 'artist', 'dj'], agencyUnlock: 'brand-campaigns', day: 2 },
+    window: { open: 15, close: 2 },
+  },
+  {
     id: 'crown-private-room',
     venueId: 'the-crown',
     kind: 'performance',
@@ -277,6 +427,14 @@ export function opportunityRequirement(template, save, { day = 1 } = {}) {
   if (Array.isArray(requires.careers) && requires.careers.length && !requires.careers.includes(careerId)) {
     return { ok: false, reason: `Posted for ${requires.careers.join(' / ')}.` };
   }
+  if (requires.agencyUnlock) {
+    const representation = save?.world?.representation || {};
+    const contract = representation.contract;
+    const today = Math.max(1, Number(day) || 1);
+    if (contract?.status !== 'active' || Number(contract.endsDay) < today || !contract.unlocks?.includes(requires.agencyUnlock)) {
+      return { ok: false, reason: 'Requires an active representation agreement with the right agency.' };
+    }
+  }
   const trustNeeded = Number(requires.trust) || 0;
   if (trustNeeded > 0) {
     const relationship = relationshipFor(save, template.host?.id);
@@ -324,6 +482,11 @@ export function ensureOpportunities(save, { day, hour, at = Date.now() } = {}) {
   const ordered = seededOrder(eligible, seed);
   const seededRank = new Map(ordered.map((template, index) => [template.id, index]));
   ordered.sort((a, b) => {
+    // A signed representative's introductions are surfaced before general
+    // district posts, so the contract's access has a visible gameplay effect.
+    const aAgency = a.requires?.agencyUnlock ? 0 : 1;
+    const bAgency = b.requires?.agencyUnlock ? 0 : 1;
+    if (aAgency !== bAgency) return aAgency - bAgency;
     // The career's own work comes first; within a rung the night's seeded order
     // decides. Sorting by the authored file order instead would pin the board to
     // the same four posts every night, and the studio's recording session

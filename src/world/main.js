@@ -62,6 +62,8 @@ import { mountCreation } from './ui/creation.js';
 import { openAvatarStudio } from './ui/avatar-studio.js';
 import { wardrobeFromSave, wardrobeToSave } from './avatar/wardrobe.js';
 import { mountDashboard } from './ui/dashboard.js';
+import { mountIndustryNetwork } from './ui/industry-network.js';
+import { acceptRepresentationOffer, declineRepresentationOffer, endRepresentation, ensureRepresentationOffers, settleRepresentationCommission } from './representation.js';
 import { mountAgency } from '../agency/ui/hq.js';
 import { loadAgency, resetAgency, saveAgency } from '../agency/store.js';
 import {
@@ -244,6 +246,54 @@ function applyDisplaySettings(settings = RUNTIME.save?.settings || RUNTIME.pendi
   return chosen;
 }
 
+function showIndustry() {
+  if (RUNTIME.session && RUNTIME.save) persistSave();
+  clearRoot();
+  if (!RUNTIME.save) {
+    showCreation();
+    return;
+  }
+  const board = ensureRepresentationOffers(RUNTIME.save, {
+    day: RUNTIME.save.world?.day ?? 1,
+  });
+  if (board.save !== RUNTIME.save) {
+    RUNTIME.save = board.save;
+    persistSave();
+  }
+  mountIndustryNetwork(root, RUNTIME.save, {
+    onBack: showMenu,
+    onAction: (type, payload = {}) => {
+      let result;
+      if (type === 'sign') {
+        result = acceptRepresentationOffer(RUNTIME.save, payload.offerId, { day: RUNTIME.save.world?.day ?? 1 });
+        if (!result.ok) {
+          window.alert?.(result.reason || 'That agreement could not be signed.');
+          return;
+        }
+        RUNTIME.save = result.save;
+      } else if (type === 'decline') {
+        result = declineRepresentationOffer(RUNTIME.save, payload.offerId);
+        if (!result.ok) {
+          window.alert?.(result.reason || 'That offer is no longer available.');
+          return;
+        }
+        RUNTIME.save = result.save;
+      } else if (type === 'end') {
+        result = endRepresentation(RUNTIME.save, { day: RUNTIME.save.world?.day ?? 1 });
+        if (!result.ok) {
+          window.alert?.(result.reason || 'There is no active agreement.');
+          return;
+        }
+        RUNTIME.save = result.save;
+      } else {
+        return;
+      }
+      persistSave();
+      showIndustry();
+    },
+  });
+}
+
 function showMenu() {
   // Capture the live session before teardown so returning to the menu never
   // discards the player's latest clock, progress, or position.
@@ -324,6 +374,7 @@ function showMenu() {
     },
     onProduction: () => showDashboard('overview', null, 'menu'),
     onAgency: () => showAgency({ tab: 'command' }),
+    onIndustry: () => showIndustry(),
     onDelete: () => {
       if (!window.confirm('Delete this career save? The TGG World production project stays.')) return;
       deleteSave(RUNTIME.activeSlot || RUNTIME.save?.slot || 'slot-1');
@@ -832,20 +883,27 @@ function startGame(missionId, options = {}) {
           hud.setSave(RUNTIME.save);
           return null;
         }
-        RUNTIME.save = pushAlert(result.save, {
+        const payout = settleRepresentationCommission(result.save, result.reward.cash, {
+          sourceId: `opportunity:${result.offer.id}`,
+        });
+        const settledResult = {
+          ...result,
+          reward: { ...result.reward, grossCash: payout.gross, cash: payout.netCash, commission: payout.commission },
+        };
+        RUNTIME.save = pushAlert(payout.save, {
           kind: 'opportunity',
           title: `Job done · ${result.offer.title}`,
-          body: `$${result.reward.cash} · +${result.reward.reputation} rep · +${result.reward.xp} XP · career +${result.reward.careerXp} XP · +${result.reward.followers} followers`,
+          body: `$${payout.netCash} paid${payout.commission ? ` · $${payout.commission} agency commission` : ''} · +${result.reward.reputation} rep · +${result.reward.xp} XP · career +${result.reward.careerXp} XP · +${result.reward.followers} followers`,
           section: 'jobs',
         });
         persistSave();
         hud.setSave(RUNTIME.save);
         hud.showToast(
-          `${result.offer.title} · $${result.reward.cash} · +${result.reward.reputation} rep · +${result.reward.followers} followers`,
+          `${result.offer.title} · $${payout.netCash} paid${payout.commission ? ` · $${payout.commission} agency commission` : ''} · +${result.reward.reputation} rep · +${result.reward.followers} followers`,
           5,
         );
         audio.success();
-        return result;
+        return settledResult;
       },
       onBookingArrival: ({ venueId, day, hour }) => {
         const arrival = greetBookingArrival(RUNTIME.save, { venueId, day, hour });
@@ -875,20 +933,22 @@ function startGame(missionId, options = {}) {
       onCareerActivity: ({ venueId, action, day, success }) => {
         const result = applyCareerActivity(RUNTIME.save, { venueId, action, day, success });
         if (!result?.save) return null;
-        RUNTIME.save = pushAlert(result.save, {
+        const payout = settleRepresentationCommission(result.save, result.success ? result.cash : 0, {
+          sourceId: `career-activity:${venueId}:${action}:${day}`,
+        });
+        const settledResult = { ...result, grossCash: payout.gross, cash: payout.netCash, commission: payout.commission };
+        RUNTIME.save = pushAlert(payout.save, {
           kind: 'career',
           title: result.success ? `Career gig · ${result.gig.title}` : `Career setback · ${result.gig.title}`,
           body: result.success
-            ? `$${result.cash} · +${result.careerXp} career XP · +${result.reputation} rep${
-                result.milestones.length ? ` · ${result.milestones.length} milestone unlocked` : ''
-              }`
+            ? `$${payout.netCash} paid${payout.commission ? ` · $${payout.commission} agency commission` : ''} · +${result.careerXp} career XP · +${result.reputation} rep${result.milestones.length ? ` · ${result.milestones.length} milestone unlocked` : ''}`
             : result.line,
           section: 'jobs',
         });
         persistSave();
         hud.setSave(RUNTIME.save);
         hud.refreshPhone();
-        return result;
+        return settledResult;
       },
       onCareerWork: ({ venueId, hour, day, sideId }) => {
         // The night, not the calendar day: a shift worked after midnight
@@ -898,15 +958,19 @@ function startGame(missionId, options = {}) {
           ? applySideWork(RUNTIME.save, { sideId, venueId, hour, day, night })
           : applyCareerWork(RUNTIME.save, { venueId, hour, day, night });
         if (!result) return null;
-        const nextXp = result.save.profile?.xp || 0;
+        const payout = settleRepresentationCommission(result.save, result.cash, {
+          sourceId: `career-work:${venueId}:${night}:${sideId || 'primary'}`,
+        });
+        const settledResult = { ...result, grossCash: payout.gross, cash: payout.netCash, commission: payout.commission };
+        const nextXp = payout.save.profile?.xp || 0;
         RUNTIME.save = {
-          ...result.save,
-          progress: { ...result.save.progress, level: levelForXp(nextXp).level, xp: nextXp },
+          ...payout.save,
+          progress: { ...payout.save.progress, level: levelForXp(nextXp).level, xp: nextXp },
         };
         RUNTIME.save = pushAlert(RUNTIME.save, {
           kind: 'job',
           title: `${careerWork(RUNTIME.save, { hour }).label} · ${result.rank}`,
-          body: `$${result.cash} · +${result.reputation} rep · career +${result.careerXp} XP${
+          body: `$${payout.netCash} paid${payout.commission ? ` · $${payout.commission} agency commission` : ''} · +${result.reputation} rep · career +${result.careerXp} XP${
             result.tierUp ? ' · RANK UP' : ''
           }`,
           section: 'jobs',
@@ -914,7 +978,7 @@ function startGame(missionId, options = {}) {
         persistSave();
         hud.setSave(RUNTIME.save);
         hud.refreshPhone();
-        return result;
+        return settledResult;
       },
       onWorldClock: ({ hour, day }) => {
         RUNTIME.save = { ...RUNTIME.save, world: { ...(RUNTIME.save.world || {}), hour, day } };
