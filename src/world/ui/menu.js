@@ -127,6 +127,7 @@ function mountProfiles(root, profiles = [], activeSlot = 'slot-1', onSelectProfi
       'article',
       { class: `w-profile-slot ${active ? 'active' : ''}` },
       h('span', { class: 'w-profile-slot-no', text: `SLOT 0${index + 1}${active ? ' · ACTIVE' : ''}` }),
+      h('div', { class: 'w-profile-slot-avatar', html: avatarSvg(profile.profile?.avatar || defaultAvatarConfig()) }),
       h('strong', { text: summary.name }),
       h('span', { class: 'w-profile-slot-career', text: `${summary.career} · ${summary.rank} · LV ${summary.level}` }),
       h('span', { class: 'w-profile-slot-cash', text: fmtMoney(summary.cash) }),
