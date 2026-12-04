@@ -12,7 +12,8 @@ const POLL_MS=Math.max(500,Math.min(30000,Number(process.env.TGG_CONNECT_POLL_MS
 const GIT_BRIDGE=path.join(path.dirname(fileURLToPath(import.meta.url)),'git-bridge.mjs');
 const ONCE=process.argv.includes('--once')||process.env.TGG_CONNECT_WORKER_ONCE==='1';
 const MAX_PER_CYCLE=Math.max(1,Math.min(20,Number(process.env.TGG_CONNECT_WORKER_MAX_PER_CYCLE)||4));
-const ALLOWED_OPERATIONS=new Set(String(process.env.TGG_CONNECT_WORKER_OPERATIONS||'artifact.verify').split(',').map(value=>value.trim()).filter(Boolean));
+const SUPPORTED_OPERATIONS=new Set(['artifact.verify','git.bundle.verify','git.bundle.import']);
+const ALLOWED_OPERATIONS=new Set(String(process.env.TGG_CONNECT_WORKER_OPERATIONS||'artifact.verify').split(',').map(value=>value.trim()).filter(value=>SUPPORTED_OPERATIONS.has(value)));
 const COMMAND_TIMEOUT_MS=Math.max(1000,Math.min(300000,Number(process.env.TGG_CONNECT_WORKER_COMMAND_TIMEOUT_MS)||60000));
 const MAX_OUTPUT_BYTES=1024*1024;
 let stopped=false;
