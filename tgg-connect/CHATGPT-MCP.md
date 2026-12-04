@@ -23,7 +23,7 @@ export TGG_CONNECT_TOKEN="<TGG CONNECT master token>"
 node tgg-connect/mcp-server.mjs
 ```
 
-The bridge listens on `127.0.0.1:10051` and exposes `/mcp`. Keep it private until deployed behind HTTPS and an authenticated edge. Use a dedicated MCP bearer token; do not reuse the public-facing TGG CONNECT master token.
+The bridge listens on `127.0.0.1:10051` and exposes `/mcp`. Keep it private until deployed behind HTTPS and an authenticated edge. Use a dedicated MCP bearer token; do not reuse the public-facing TGG CONNECT master token. The deployment binds the accepted Host to `TGG_CONNECT_DOMAIN`; set `TGG_MCP_ALLOWED_ORIGINS` only when your MCP client sends a stable Origin header. The bridge also applies a per-IP request limit.
 
 ## Connect from ChatGPT
 
