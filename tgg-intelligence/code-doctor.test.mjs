@@ -48,7 +48,7 @@ test('Code Doctor parses Java, Kotlin, Go and Python traceback locations',()=>{
     'src/server.go:33:8: undefined: missingThing',
     '  File "app/worker.py", line 47, in run',
     'NameError: name is not defined'
-  ].join('\\n'));
+  ].join('\n'));
   assert.equal(result.summary.errors,5);
   assert.ok(result.diagnostics.some(row=>row.file==='src/Main.java'&&row.line===14));
   assert.ok(result.diagnostics.some(row=>row.file==='src/Main.kt'&&row.column===5));
@@ -61,7 +61,7 @@ test('Code Doctor redacts common cloud, chat and AI provider key formats',()=>{
     'error TS9001: AWS key AKIA1234567890ABCDEF rejected',
     'error TS9002: chat token xoxb-1234567890-abcdefghijkl',
     'error TS9003: model token sk-abcdefghijklmnopqrstuvwx'
-  ].join('\\n'));
+  ].join('\n'));
   const serialized=JSON.stringify(result);
   assert.doesNotMatch(serialized,/AKIA1234567890ABCDEF|xoxb-1234567890-abcdefghijkl|sk-abcdefghijklmnopqrstuvwx/);
   assert.equal((serialized.match(/REDACTED/g)||[]).length,3);
