@@ -78,10 +78,10 @@ test('task creation marks sensitive operations as blocked pending approval',asyn
 });
 
 test('configured MCP host and Origin allowlists reject mismatched requests',async t=>{
-  const {url}=await fixture(t,{allowedHosts:'mcp.example.test',allowedOrigins:'https://chatgpt.com'});
+  const {url}=await fixture(t,{allowedHosts:'127.0.0.1',allowedOrigins:'https://chatgpt.com'});
   const body=JSON.stringify({jsonrpc:'2.0',id:1,method:'tools/list'});
   const badHost=await fetch(url,{method:'POST',headers:{host:'attacker.example',authorization:'Bearer '+secret,accept:'application/json','content-type':'application/json'},body});
   assert.equal(badHost.status,421);
-  const badOrigin=await fetch(url,{method:'POST',headers:{host:'mcp.example.test',origin:'https://attacker.example',authorization:'Bearer '+secret,accept:'application/json','content-type':'application/json'},body});
+  const badOrigin=await fetch(url,{method:'POST',headers:{origin:'https://attacker.example',authorization:'Bearer '+secret,accept:'application/json','content-type':'application/json'},body});
   assert.equal(badOrigin.status,403);
 });
