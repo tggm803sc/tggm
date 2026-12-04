@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import http from 'node:http';
 import {createMcpServer} from '../mcp-server.mjs';
 
 const secret='test-secret-with-at-least-thirty-two-characters';
@@ -28,6 +29,16 @@ async function fixture(t,options={}){
 }
 async function rpc(url,method,params={},id=1){
   return fetch(url,{method:'POST',headers:{authorization:'Bearer '+secret,accept:'application/json, text/event-stream','content-type':'application/json'},body:JSON.stringify({jsonrpc:'2.0',id,method,params})});
+}
+async function rawStatus(url,headers){
+  const target=new URL(url);
+  const body=JSON.stringify({jsonrpc:'2.0',id:1,method:'tools/list'});
+  return new Promise((resolve,reject)=>{
+    const request=http.request({hostname:'127.0.0.1',port:Number(target.port),path:target.pathname,method:'POST',headers:{
+      host:headers.host||target.host,authorization:'Bearer '+secret,accept:'application/json','content-type':'application/json',...(headers.origin?{origin:headers.origin}:{})
+    }},response=>{response.resume();resolve(response.statusCode);});
+    request.on('error',reject);request.end(body);
+  });
 }
 
 test('MCP initialize advertises tool capability',async t=>{
@@ -79,9 +90,6 @@ test('task creation marks sensitive operations as blocked pending approval',asyn
 
 test('configured MCP host and Origin allowlists reject mismatched requests',async t=>{
   const {url}=await fixture(t,{allowedHosts:'127.0.0.1',allowedOrigins:'https://chatgpt.com'});
-  const body=JSON.stringify({jsonrpc:'2.0',id:1,method:'tools/list'});
-  const badHost=await fetch(url,{method:'POST',headers:{host:'attacker.example',authorization:'Bearer '+secret,accept:'application/json','content-type':'application/json'},body});
-  assert.equal(badHost.status,421);
-  const badOrigin=await fetch(url,{method:'POST',headers:{origin:'https://attacker.example',authorization:'Bearer '+secret,accept:'application/json','content-type':'application/json'},body});
-  assert.equal(badOrigin.status,403);
+  assert.equal(await rawStatus(url,{host:'attacker.example'}),421);
+  assert.equal(await rawStatus(url,{host:'127.0.0.1',origin:'https://attacker.example'}),403);
 });
