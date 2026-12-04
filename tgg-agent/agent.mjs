@@ -1,4 +1,5 @@
 import http from 'node:http';
+import {buildProjectLensSnapshot} from '../tgg-intelligence/project-lens.mjs';
 
 const DEFAULT_SOURCE_URL = 'http://127.0.0.1:10030';
 const DEFAULT_PROJECTS_URL = 'http://127.0.0.1:10020';
@@ -175,7 +176,7 @@ export class TggAgent{
         'agent-registration','agent-health',
         'source-repo','source-branch','source-commit','source-check-run','source-repos',
         'higgsfield-job','higgsfield-job-status','higgsfield-cancel','higgsfield-retry',
-        'projects-checkpoint','projects-event','projects-registry','agent-recovery'
+        'projects-checkpoint','projects-event','projects-registry','project-lens-read-only','agent-recovery'
       ],
       job_states:['queued','running','completed','failed','cancelled'],
       honest_job_status:true,
@@ -189,7 +190,8 @@ export class TggAgent{
         source:'/v1/agent/source',
         checkpoints:'/v1/agent/checkpoints',
         events:'/v1/agent/events',
-        registry:'/v1/agent/registry'
+        registry:'/v1/agent/registry',
+        project_lens:'/v1/agent/visual-intelligence/project-lens'
       }
     };
   }
@@ -463,6 +465,35 @@ export class TggAgent{
     return tggFetch(this.projectsUrl,'/v1/projects',{retries:1});
   }
 
+  /* Read-only Visual Intelligence Project Lens; reuses existing service APIs. */
+  async getProjectLens(){
+    const [registry, repositories, health] = await Promise.all([
+      this.getRegistry(),
+      this.listSourceRepos(),
+      this.health()
+    ]);
+    const healthEvidence = {
+      'tgg-source': health.services?.tgg_source?.data,
+      'tgg-projects': health.services?.tgg_projects?.data,
+      'tgg-agent': {ok:health.ok, service:'tgg-agent'}
+    };
+    const snapshot = buildProjectLensSnapshot({
+      registry: registry.ok ? registry.data : null,
+      repositories: repositories.ok ? repositories.data?.repositories : null,
+      health: healthEvidence,
+      generatedAt: new Date().toISOString()
+    });
+    return {
+      ok: registry.ok && repositories.ok && health.ok,
+      snapshot,
+      upstream: {
+        registry: registry.code,
+        repositories: repositories.code,
+        health: health.ok ? 'ok' : 'degraded'
+      }
+    };
+  }
+
   /* Recovery: re-run health and re-register if previously registered. */
   async recover(){
     const health = await this.health();
@@ -540,6 +571,7 @@ export function createAgentServer({agent, port=Number(process.env.TGG_KILON_AGEN
           projectId: url.searchParams.get('project_id') || 'tgg-kilo'
         })},
         {method:'GET', path:'/v1/agent/registry', handler:()=>agent.getRegistry()},
+        {method:'GET', path:'/v1/agent/visual-intelligence/project-lens', handler:()=>agent.getProjectLens()},
         {method:'POST', path:'/v1/agent/jobs', handler:async()=>agent.createJob(await readBody(req))},
         {method:'GET', pathRegex:/^\/v1\/agent\/jobs\/([^/]+)$/, handler:m=>agent.getJob(decodeURIComponent(m[1]))},
         {method:'POST', pathRegex:/^\/v1\/agent\/jobs\/([^/]+)\/(cancel|retry)$/, handler:m=>{
