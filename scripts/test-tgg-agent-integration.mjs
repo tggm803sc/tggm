@@ -203,6 +203,13 @@ async function main(){
   const kiloProject = (registry.data && registry.data.projects || []).find(p => p.id === 'tgg-kilo');
   assert(kiloProject && kiloProject.id === 'tgg-kilo', 'tgg-kilo project present in registry');
 
+  // TGG Visual Intelligence: Project Lens reads the same authoritative services.
+  const projectLens = await agent.getProjectLens();
+  assert(projectLens.ok === true, 'Project Lens receives live registry, repository and health evidence');
+  assert(projectLens.snapshot && projectLens.snapshot.mode === 'read-only', 'Project Lens is explicitly read-only');
+  assert(projectLens.snapshot.projects.some(project => project.id === 'tgg-kilo'), 'Project Lens includes the registered TGG Kilo project');
+  assert(projectLens.snapshot.services['tgg-source'].state === 'healthy', 'Project Lens reports healthy TGG Source from live health evidence');
+
   // Existing services still respond after agent activity.
   const after = await fetch(SOURCE_URL + '/health');
   assert(after.ok, 'TGG Source still healthy after agent activity');
