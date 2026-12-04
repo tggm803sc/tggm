@@ -422,7 +422,7 @@ export async function importVideoMocapTake(file, {
       throw new Error('The video duration could not be read. Export it as MP4 or WebM and retry.');
     }
     const sampledDuration = Math.min(duration, durationLimit);
-    const total = Math.max(6, Math.floor(sampledDuration * sampleRate));
+    const total = Math.floor(sampledDuration * sampleRate);\n    if (total < 6) {\n      throw new Error('The video is too short for a reliable motion take. Use at least 0.4 seconds of footage.');\n    }
     onProgress({ phase: 'model', progress: 0, message: 'Loading pose tracking AI…' });
     const vision = await loadVision();
     const fileset = await vision.FilesetResolver.forVisionTasks(WASM);
