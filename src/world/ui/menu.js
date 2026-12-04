@@ -4,7 +4,7 @@
 import { h } from '../../ui/dom.js';
 import { CHAPTERS, MISSIONS } from '../data/story.js';
 import { CHARACTERS } from '../data/cast.js';
-import { careerSummary } from '../save.js';
+import { careerSummary, SLOT_LIMIT } from '../save.js';
 import { missionAvailable } from '../progression.js';
 import { endingRecord } from '../act4-offer.js';
 import { launchMissionId } from '../launch.js';
@@ -103,7 +103,54 @@ function mountSettings(root, settings = {}, onChange = () => {}) {
   root.appendChild(overlay);
 }
 
-export function mountMenu(root, { save, project, settings = {}, onSettingsChange, onCharacter, onNewCareer, onContinue, onPlayMission, onProduction, onAgency, onDelete }) {
+
+function mountProfiles(root, profiles = [], activeSlot = 'slot-1', onSelectProfile = () => {}, onCreateInSlot = () => {}) {
+  const bySlot = new Map((profiles || []).map((profile) => [profile.slot, profile]));
+  const overlay = h('div', { class: 'w-menu-profiles-overlay', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Career profiles' });
+  const close = () => overlay.remove();
+  const cards = Array.from({ length: SLOT_LIMIT }, (_, index) => {
+    const slot = `slot-${index + 1}`;
+    const profile = bySlot.get(slot);
+    if (!profile) {
+      return h(
+        'article',
+        { class: 'w-profile-slot empty' },
+        h('span', { class: 'w-profile-slot-no', text: `SLOT 0${index + 1}` }),
+        h('strong', { text: 'Empty career slot' }),
+        h('p', { class: 'w-fineprint', text: 'Start a separate character and career here.' }),
+        h('button', { class: 'w-btn primary', type: 'button', text: 'Create career', onclick: () => { close(); onCreateInSlot(slot); } }),
+      );
+    }
+    const summary = careerSummary(profile);
+    const active = profile.slot === activeSlot;
+    return h(
+      'article',
+      { class: `w-profile-slot ${active ? 'active' : ''}` },
+      h('span', { class: 'w-profile-slot-no', text: `SLOT 0${index + 1}${active ? ' · ACTIVE' : ''}` }),
+      h('strong', { text: summary.name }),
+      h('span', { class: 'w-profile-slot-career', text: `${summary.career} · ${summary.rank} · LV ${summary.level}` }),
+      h('span', { class: 'w-profile-slot-cash', text: fmtMoney(summary.cash) }),
+      h('button', { class: `w-btn ${active ? '' : 'primary'}`, type: 'button', text: active ? 'Currently selected' : 'Load career', disabled: active, onclick: () => { close(); onSelectProfile(slot); } }),
+    );
+  });
+  const panel = h(
+    'section',
+    { class: 'w-menu-profiles-panel' },
+    h(
+      'header',
+      { class: 'w-menu-settings-head' },
+      h('div', {}, h('span', { class: 'w-kicker', text: 'TGG WORLD · PLAYER FILES' }), h('h2', { text: 'Choose your career' })),
+      h('button', { class: 'w-icon-btn', type: 'button', text: '✕', 'aria-label': 'Close profiles', onclick: close }),
+    ),
+    h('div', { class: 'w-menu-profiles-grid' }, cards),
+    h('p', { class: 'w-fineprint', text: 'Three independent career slots. Each character keeps their own appearance, story progress, cash, vehicles, relationships and settings.' }),
+    h('footer', { class: 'w-menu-settings-foot' }, h('button', { class: 'w-btn primary', type: 'button', text: 'Done', onclick: close })),
+  );
+  overlay.appendChild(panel);
+  root.appendChild(overlay);
+}
+
+export function mountMenu(root, { save, project, settings = {}, profiles = [], activeSlot = 'slot-1', onSelectProfile, onCreateInSlot, onSettingsChange, onCharacter, onNewCareer, onContinue, onPlayMission, onProduction, onAgency, onDelete }) {
   const summary = save ? careerSummary(save) : null;
   const world = worldSummary(project);
   const completed = save?.progress?.missionsCompleted || [];
@@ -140,6 +187,7 @@ export function mountMenu(root, { save, project, settings = {}, onSettingsChange
       { class: 'w-menu-top-actions' },
       createFullscreenButton(),
       h('a', { class: 'w-btn ghost w-tv-link', href: './play.html', text: 'TV mode' }),
+      h('button', { class: 'w-btn ghost', type: 'button', text: 'Profiles', onclick: () => mountProfiles(screen, profiles, activeSlot, onSelectProfile, onCreateInSlot) }),
       h('button', { class: 'w-btn ghost', type: 'button', text: 'Settings', onclick: () => mountSettings(screen, settings, onSettingsChange) }),
       h('button', { class: 'w-btn ghost', type: 'button', text: 'Agency HQ', onclick: onAgency }),
       h('button', { class: 'w-btn ghost', type: 'button', text: 'Production dashboard', onclick: onProduction }),
