@@ -1,0 +1,82 @@
+name: Build complete Living City avatar-fix source release
+
+on:
+  push:
+    branches:
+      - release/living-city-avatar-fix-2027
+
+permissions:
+  contents: write
+
+concurrency:
+  group: living-city-avatar-source-release
+  cancel-in-progress: false
+
+jobs:
+  package-and-release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out merged Living City source
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Download and preserve the complete existing production workspace
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE_SOURCE_COMMIT: 51676b6f3e04db4ebef711b21995d07ba64c80cf
+          BASE_RELEASE: tgg-living-city-source-cinematic-intro-2027
+          ARCHIVE: tgg-world-source-avatar-fix-2027.zip
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/base /tmp/source
+          gh release download "$BASE_RELEASE" --repo "$GITHUB_REPOSITORY" --pattern "tgg-world-source-cinematic-intro-2027.zip" --dir /tmp/base
+          unzip -q /tmp/base/tgg-world-source-cinematic-intro-2027.zip -d /tmp/source
+
+          # Port only the reviewed delta from the pinned source commit. This
+          # preserves the complete existing binary asset payload and licenses.
+          git diff --name-status "$BASE_SOURCE_COMMIT" "$GITHUB_SHA" > /tmp/source-delta.txt
+          cat /tmp/source-delta.txt
+          while IFS=$'\t' read -r status path; do
+            case "$status" in
+              A|M)
+                mkdir -p "/tmp/source/$(dirname "$path")"
+                cp -p "$GITHUB_WORKSPACE/$path" "/tmp/source/$path"
+                ;;
+              D)
+                rm -f "/tmp/source/$path"
+                ;;
+              *)
+                echo "Unsupported source delta status: $status $path" >&2
+                exit 1
+                ;;
+            esac
+          done < /tmp/source-delta.txt
+
+          # Confirm all four selectable GLBs and shared clips remain in the
+          # complete workspace before creating the immutable release asset.
+          for file in assets/characters/cesium-man.glb assets/characters/quaternius-hero.glb assets/characters/male-suit.glb assets/characters/female-suit.glb; do
+            test -s "/tmp/source/$file" || { echo "Missing required character asset: $file"; exit 1; }
+            test "$(head -c 4 "/tmp/source/$file")" = "glTF" || { echo "Invalid GLB header: $file"; exit 1; }
+          done
+          find /tmp/source -type f -name '*.glb' -size +100k | sort > /tmp/glb-inventory.txt
+          test -s /tmp/glb-inventory.txt
+
+          cd /tmp/source
+          zip -qr "$GITHUB_WORKSPACE/$ARCHIVE" .
+          cd "$GITHUB_WORKSPACE"
+          sha256sum "$ARCHIVE" | tee /tmp/archive-sha.txt
+          stat -c 'Archive bytes: %s' "$ARCHIVE" | tee -a /tmp/archive-sha.txt
+          echo "## Complete source archive" >> "$GITHUB_STEP_SUMMARY"
+          cat /tmp/archive-sha.txt >> "$GITHUB_STEP_SUMMARY"
+          echo "## Selectable GLB inventory" >> "$GITHUB_STEP_SUMMARY"
+          cat /tmp/glb-inventory.txt >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Create immutable release and upload complete archive
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARCHIVE: tgg-world-source-avatar-fix-2027.zip
+          RELEASE_TAG: tgg-living-city-source-avatar-fix-2027
+        run: |
+          set -euo pipefail
+          gh release create "$RELEASE_TAG" "$ARCHIVE"             --repo "$GITHUB_REPOSITORY"             --title "TGG Living City complete source — premade avatar fix"             --notes "Complete production workspace based on the prior verified release, with the merged premade-avatar production-loading fix from commit $GITHUB_SHA. The original binary asset payload and licensing evidence are preserved. SHA-256 and exact archive size are recorded in this workflow run summary."
