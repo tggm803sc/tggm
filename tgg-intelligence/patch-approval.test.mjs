@@ -47,7 +47,7 @@ test('approval rejects tampering, wrong secrets and expired tokens',()=>{
 test('approval requires explicit approver and bounded TTL',()=>{
   assert.throws(()=>issuePatchApproval({plan,secret}),/approval_actor_required/);
   assert.throws(()=>issuePatchApproval({plan,approver:'owner',decision:'deny',secret}),/patch_approval_not_granted/);
-  assert.throws(()=>issuePatchApproval({plan,approver:'owner',secret,ttlMs:MAX_SAFE_INTEGER}),/invalid_approval_ttl/);
+  assert.throws(()=>issuePatchApproval({plan,approver:'owner',secret,ttlMs:Number.MAX_SAFE_INTEGER}),/invalid_approval_ttl/);
   assert.throws(()=>issuePatchApproval({plan,approver:'owner',secret:'short'}),/approval_secret_too_short/);
 });
 
