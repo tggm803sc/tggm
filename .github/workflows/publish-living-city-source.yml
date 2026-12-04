@@ -3,7 +3,7 @@ name: Publish immutable Living City source snapshot
 on:
   push:
     branches:
-      - recovery/publish-living-city-source-f1ee213
+      - recovery/publish-living-city-source-24448
     paths:
       - .github/workflows/publish-living-city-source.yml
       - .github/workflows/publish-full-living-city-release.yml
@@ -13,7 +13,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: living-city-source-f1ee213
+  group: living-city-source-24448
   cancel-in-progress: false
 
 jobs:
@@ -23,20 +23,20 @@ jobs:
       - name: Check out exact verified game source
         uses: actions/checkout@v4
         with:
-          ref: f1ee2131216b649b8375628a8ca5af04e4add41f
+          ref: 24448fff0f442006dcda121c67c2b38f1ba23b85
           fetch-depth: 1
 
       - name: Package source and calculate checksum
         id: package
         shell: bash
         run: |
-          git archive --format=zip --output=/tmp/tgg-world-source-f1ee213.zip f1ee2131216b649b8375628a8ca5af04e4add41f
-          sha256sum /tmp/tgg-world-source-f1ee213.zip | tee /tmp/SHA256SUMS.txt
+          git archive --format=zip --output=/tmp/tgg-world-source-24448.zip 24448fff0f442006dcda121c67c2b38f1ba23b85
+          sha256sum /tmp/tgg-world-source-24448.zip | tee /tmp/SHA256SUMS.txt
           echo "sha256=$(cut -d' ' -f1 /tmp/SHA256SUMS.txt)" >> "$GITHUB_OUTPUT"
-          echo "bytes=$(stat -c%s /tmp/tgg-world-source-f1ee213.zip)" >> "$GITHUB_OUTPUT"
+          echo "bytes=$(stat -c%s /tmp/tgg-world-source-24448.zip)" >> "$GITHUB_OUTPUT"
           {
-            echo "Exact source commit: f1ee2131216b649b8375628a8ca5af04e4add41f"
-            echo "Archive bytes: $(stat -c%s /tmp/tgg-world-source-f1ee213.zip)"
+            echo "Exact source commit: 24448fff0f442006dcda121c67c2b38f1ba23b85"
+            echo "Archive bytes: $(stat -c%s /tmp/tgg-world-source-24448.zip)"
             echo "SHA-256: $(cut -d' ' -f1 /tmp/SHA256SUMS.txt)"
             echo
             echo "Immutable source snapshot generated from the reviewed commit."
@@ -45,11 +45,11 @@ jobs:
       - name: Publish source archive
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: tgg-living-city-source-f1ee213
-          target_commitish: f1ee2131216b649b8375628a8ca5af04e4add41f
-          name: TGG World Living City source snapshot f1ee213
+          tag_name: tgg-living-city-source-24448
+          target_commitish: 24448fff0f442006dcda121c67c2b38f1ba23b85
+          name: TGG World Living City source snapshot 24448
           body_path: /tmp/release-notes.md
-          files: /tmp/tgg-world-source-f1ee213.zip
+          files: /tmp/tgg-world-source-24448.zip
           draft: false
           prerelease: false
           make_latest: false
