@@ -85,9 +85,12 @@ export function buildWorkPlan({
   const normalized = tasks.map(normalizeTask).filter(Boolean);
   const byId = new Map(normalized.map((task) => [task.id, task]));
   const completed = new Set(normalized.filter((task) => task.status === 'done').map((task) => task.id));
+  // Priority is the only ordering key. `Array#sort` is stable, so equal-priority
+  // tasks keep the order the caller inserted them: predictable for the
+  // coordinator, and free of arbitrary reshuffling between cycles.
   const candidates = normalized.filter((task) => task.status === 'ready')
     .filter((task) => task.dependencies.every((dependency) => completed.has(dependency)))
-    .sort((a, b) => PRIORITY[b.priority] - PRIORITY[a.priority] || a.id.localeCompare(b.id));
+    .sort((a, b) => PRIORITY[b.priority] - PRIORITY[a.priority]);
 
   const selected = candidates.slice(0, limit).map((task) => {
     const explicitlyApproved = approvedActions.includes(task.id);
