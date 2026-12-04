@@ -39,3 +39,30 @@ test('Code Doctor validates input and bounds log size',()=>{
   assert.throws(()=>analyzeBuildLog({}),/log_must_be_text/);
   assert.throws(()=>analyzeBuildLog('x'.repeat(200001)),/log_too_large/);
 });
+
+
+test('Code Doctor parses Java, Kotlin, Go and Python traceback locations',()=>{
+  const result=analyzeBuildLog([
+    'src/Main.java:14: error: cannot find symbol',
+    'e: src/Main.kt: (21, 5): error: unresolved reference',
+    'src/server.go:33:8: undefined: missingThing',
+    '  File "app/worker.py", line 47, in run',
+    'NameError: name is not defined'
+  ].join('\\n'));
+  assert.equal(result.summary.errors,5);
+  assert.ok(result.diagnostics.some(row=>row.file==='src/Main.java'&&row.line===14));
+  assert.ok(result.diagnostics.some(row=>row.file==='src/Main.kt'&&row.column===5));
+  assert.ok(result.diagnostics.some(row=>row.file==='src/server.go'&&row.column===8));
+  assert.ok(result.diagnostics.some(row=>row.file==='app/worker.py'&&row.code==='PY_TRACEBACK'));
+});
+
+test('Code Doctor redacts common cloud, chat and AI provider key formats',()=>{
+  const result=analyzeBuildLog([
+    'error TS9001: AWS key AKIA1234567890ABCDEF rejected',
+    'error TS9002: chat token xoxb-1234567890-abcdefghijkl',
+    'error TS9003: model token sk-abcdefghijklmnopqrstuvwx'
+  ].join('\\n'));
+  const serialized=JSON.stringify(result);
+  assert.doesNotMatch(serialized,/AKIA1234567890ABCDEF|xoxb-1234567890-abcdefghijkl|sk-abcdefghijklmnopqrstuvwx/);
+  assert.equal((serialized.match(/REDACTED/g)||[]).length,3);
+});
