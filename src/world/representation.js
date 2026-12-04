@@ -224,7 +224,9 @@ function eligibleAgent(save, agent) {
   const career = readCareer(save);
   if (!career.careerId || !agent.careers.includes(career.careerId)) return false;
   if (playerReputation(save) < agent.minimumReputation) return false;
-  if (agent.minimumTrust > 0 && relationshipFor(save, agent.contactNpcId).trust < agent.minimumTrust) return false;
+  const storedTrust = cleanNumber(save?.world?.representation?.agentTrust?.[agent.id]);
+  const hostTrust = relationshipFor(save, agent.contactNpcId).trust;
+  if (agent.minimumTrust > 0 && Math.max(storedTrust, hostTrust) < agent.minimumTrust) return false;
   const flags = readFlags(save);
   if (agent.id === 'harlan-voss' && flags['crown-blacklist']) return false;
   return true;
@@ -249,10 +251,21 @@ function offerFor(agent, day) {
 
 /** Refresh the board once per in-game day. Reloading cannot reroll the offers. */
 export function ensureRepresentationOffers(save, { day = save?.world?.day ?? 1, at = Date.now() } = {}) {
-  const state = readRepresentation(save);
+  let state = readRepresentation(save);
   const today = Math.max(1, Math.floor(cleanNumber(day, 1)));
   if (state.contract && state.contract.status === 'active' && state.contract.endsDay >= today) {
-    return { save: writeRepresentation(save, { ...state, boardDay: today, offers: [] }, at), state: { ...state, boardDay: today, offers: [] } };
+    const next = { ...state, boardDay: today, offers: [] };
+    return { save: writeRepresentation(save, next, at), state: next };
+  }
+  if (state.contract && state.contract.status === 'active' && state.contract.endsDay < today) {
+    state = {
+      ...state,
+      contract: { ...state.contract, status: 'expired' },
+      offers: [],
+      cooldownUntil: today + 1,
+      history: [...state.history, historyEntry('expired', { agentId: state.contract.agentId, contractId: state.contract.id }, at)],
+    };
+    save = writeRepresentation(save, state, at);
   }
   if (state.boardDay === today) return { save, state };
   if (today < state.cooldownUntil) {
