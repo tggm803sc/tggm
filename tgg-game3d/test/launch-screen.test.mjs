@@ -11,8 +11,9 @@ test('TGG World opens on the immersive console-style title screen', async () => 
   assert.match(html, /class="launch-mission"/);
   assert.match(html, /id="bootError" class="boot-error"/);
   assert.match(html, /unhandledrejection/);
-  assert.match(await readFile(new URL('../src/main.js', import.meta.url), 'utf8'), /launchControlFocused/);
+  assert.match(await readFile(new URL('../src/main.js', import.meta.url), 'utf8'), /isTextEntry/);
   assert.match(await readFile(new URL('../src/main.js', import.meta.url), 'utf8'), /\['enter', ' '\]/);
+  assert.match(await readFile(new URL('../src/main.js', import.meta.url), 'utf8'), /if \(!overlayStart\.classList\.contains\('hidden'\)\)/);
   assert.match(html, /id="btnStart" class="cta launch-cta"/);
   assert.match(html, /href="\.\/cargo-mission\.html"/);
 });
