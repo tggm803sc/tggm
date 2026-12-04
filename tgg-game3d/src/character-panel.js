@@ -35,6 +35,7 @@ let mounted = false;
 let runtime = null;
 let statusNode = null;
 let faceInputs = new Map();
+let wardrobeInputs = new Map();
 let savedLooksNode = null;
 
 function node(tag, className, text) {
@@ -59,6 +60,12 @@ function refreshFaceValues() {
   }
 }
 
+function refreshWardrobeValues() {
+  for (const [category, select] of wardrobeInputs) {
+    select.value = runtime.character.getWardrobeItem(category) ?? '';
+  }
+}
+
 function refreshLooks() {
   if (!savedLooksNode || !runtime?.character) return;
   savedLooksNode.replaceChildren();
@@ -76,6 +83,7 @@ function refreshLooks() {
     load.addEventListener('click', () => {
       if (runtime.character.loadLook(look.id)) {
         refreshFaceValues();
+        refreshWardrobeValues();
         refreshLooks();
         setStatus(`Loaded look: ${look.name}`);
       }
@@ -146,6 +154,8 @@ function mount() {
     const field = node('div', 'tgg-cs-field');
     const label = node('label', '', control.label);
     const input = node('input');
+    input.id = `tgg-cs-face-${control.id}`;
+    label.htmlFor = input.id;
     input.type = 'range';
     input.min = String(control.min);
     input.max = String(control.max);
@@ -166,6 +176,7 @@ function mount() {
   const wardrobeSection = node('section', 'tgg-cs-section');
   wardrobeSection.append(node('h3', '', 'Wardrobe'));
   const wardrobeGrid = node('div', 'tgg-cs-wardrobe');
+  wardrobeInputs = new Map();
   for (const category of WARDROBE_CATEGORIES) {
     const field = node('label', '');
     const label = node('span', '', category.replace(/[A-Z]/g, (letter) => ` ${letter.toLowerCase()}`));
@@ -179,6 +190,7 @@ function mount() {
       option.selected = runtime.character.getWardrobeItem(category) === item.id;
       select.append(option);
     }
+    wardrobeInputs.set(category, select);
     select.addEventListener('change', () => {
       if (runtime.character.setWardrobeItem(category, select.value)) {
         setStatus(`Updated ${category.replace(/[A-Z]/g, ' $&').toLowerCase()}`);
