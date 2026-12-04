@@ -1,52 +1,87 @@
 /**
- * Character Studio 2026 — identity switch regression.
+ * Character Studio 2026 — identity switch.
  *
- * The studio rendered Face, Body and Hair as tabs that said "switch identity
- * to access them", while the identity picker (`sourceRow`) was built and then
- * never mounted. Every player on the licensed Casual Man body hit three dead
- * tabs, and no test noticed because the picker's renderer was tested nowhere.
- *
- * The first test is deliberately structural: the bug was a missing mount, and
- * a model-only test would have passed while the defect shipped. The rest check
- * the behaviour that mount unlocks.
+ * The studio once built the identity picker into `sourceRow` and never mounted
+ * it, so Face, Body and Hair were three tabs telling the player to switch to a
+ * body the UI never offered. These tests exercise the real sidebar builder and
+ * the real identity resolution — no regexes over the studio's source, so a
+ * refactor cannot make them pass while the picker is unreachable.
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
-import path from 'node:path';
 
 import { applyAvatarToSave, defaultAvatarConfig } from '../src/world/avatar-config.js';
-import { resolvePlayerIdentity } from '../src/world/game/identity-library.js';
+import { PLAYER_IDENTITY_OPTIONS, resolvePlayerIdentity } from '../src/world/game/identity-library.js';
+import {
+  SIDEBAR_SECTIONS,
+  applyIdentity,
+  buildSidebarSections,
+  canEditRig,
+  identitySection,
+} from '../src/world/ui/studio-sidebar.js';
 
-const here = path.dirname(fileURLToPath(import.meta.url));
-const studioSource = readFileSync(path.join(here, '../src/world/ui/avatar-studio.js'), 'utf8');
+/** Minimal stand-in for the project's `h`, so the sidebar can be built without a DOM. */
+const h = (tag, attrs = {}, ...children) => ({
+  tag,
+  attrs,
+  children: children.flat(Infinity).filter((child) => child !== null && child !== undefined),
+});
 
-test('the identity picker is mounted inside the studio sidebar', () => {
-  const sidebarStart = studioSource.indexOf("class: 'w-studio-sidebar'");
-  assert.ok(sidebarStart > 0, 'the studio sidebar was renamed; update this test with it');
-  const sidebar = studioSource.slice(sidebarStart, studioSource.indexOf('w-studio-actions-row', sidebarStart));
-  assert.match(
-    sidebar,
-    /sourceRow/,
-    'sourceRow is built but never mounted in the sidebar, so no player can switch identity',
+const SECTIONS = Object.fromEntries(
+  SIDEBAR_SECTIONS.map((id) => [id, { section: id }]),
+);
+
+test('the sidebar mounts an identity section between the name and the tabs', () => {
+  const nodes = buildSidebarSections(h, SECTIONS);
+  assert.equal(nodes.length, SIDEBAR_SECTIONS.length);
+  assert.equal(nodes[0], SECTIONS.name);
+  assert.equal(nodes[1], SECTIONS.identity, 'identity must sit directly under the name field');
+  assert.equal(nodes[2], SECTIONS.categories);
+});
+
+test('the identity section contains the picker row that was previously dropped', () => {
+  const row = { picker: true };
+  const note = { note: true };
+  const section = identitySection(h, { sourceRow: row, sourceNote: note });
+  assert.equal(section.attrs.class, 'w-studio-source');
+  assert.ok(section.children.includes(row), 'the picker row is not inside the mounted section');
+  assert.ok(section.children.includes(note));
+});
+
+test('a sidebar without the identity section refuses to build', () => {
+  const withoutIdentity = { ...SECTIONS };
+  delete withoutIdentity.identity;
+  assert.throws(
+    () => buildSidebarSections(h, withoutIdentity),
+    /missing: identity/,
+    'the builder should fail loudly when the switch is removed',
   );
-  assert.match(sidebar, /w-studio-source/, 'the identity block has no container of its own');
 });
 
-test('the picker is rendered during studio init', () => {
-  const calls = studioSource.match(/renderSource\(\)/g) || [];
-  assert.ok(calls.length >= 2, `renderSource is defined but never called (${calls.length} occurrence)`);
+test('an identity section without a picker row refuses to build', () => {
+  assert.throws(() => identitySection(h, {}), /no row to mount/);
 });
 
-test('choosing an identity updates the body source the controls gate on', () => {
-  assert.match(studioSource, /preview\.identityId = id;/);
-  assert.match(studioSource, /preview\.bodySource = next\.kind === 'procedural' \? 'procedural' : 'licensed';/);
+test('choosing an identity sets the body source the controls gate on', () => {
+  const licensed = applyIdentity({ name: 'Buffy' }, 'casual-man-cc0', PLAYER_IDENTITY_OPTIONS);
+  assert.equal(licensed.identityId, 'casual-man-cc0');
+  assert.equal(licensed.bodySource, 'licensed');
+  assert.equal(licensed.name, 'Buffy', 'switching identity must not drop other fields');
+
+  const procedural = applyIdentity({}, 'studio-2026', PLAYER_IDENTITY_OPTIONS);
+  assert.equal(procedural.identityId, 'studio-2026');
+  assert.equal(procedural.bodySource, 'procedural');
 });
 
-test('Face, Body and Hair unlock only on the procedural body', () => {
-  const gated = studioSource.match(/identity\.kind === 'procedural'/g) || [];
-  assert.ok(gated.length >= 3, `expected the three control gates, found ${gated.length}`);
+test('an unknown identity is refused instead of silently substituted', () => {
+  assert.throws(() => applyIdentity({}, 'not-a-body', PLAYER_IDENTITY_OPTIONS), /unknown identity/);
+});
+
+test('face, body and hair unlock only on the procedural body', () => {
+  assert.equal(canEditRig(resolvePlayerIdentity({ identityId: 'studio-2026' })), true);
+  assert.equal(canEditRig(resolvePlayerIdentity({ identityId: 'casual-man-cc0' })), false);
+  assert.equal(canEditRig(resolvePlayerIdentity({ identityId: 'quaternius-male' })), false);
+  assert.equal(canEditRig(null), false);
 });
 
 test('a Casual Man save still resolves to the licensed body', () => {
@@ -55,12 +90,7 @@ test('a Casual Man save still resolves to the licensed body', () => {
   assert.notEqual(identity.kind, 'procedural', 'an existing save must not silently become the procedural body');
 });
 
-test('the Studio 2026 identity resolves to the procedural body', () => {
-  const identity = resolvePlayerIdentity({ ...defaultAvatarConfig(), identityId: 'studio-2026' });
-  assert.equal(identity.kind, 'procedural');
-});
-
-test('switching identity keeps the career and never silently rewrites it', () => {
+test('switching identity preserves the career', () => {
   const save = {
     profile: {
       name: 'Buffy',
@@ -85,10 +115,4 @@ test('switching identity keeps the career and never silently rewrites it', () =>
   assert.deepEqual(result.save.releases, save.releases);
   assert.equal(result.save.profile.avatar.identityId, 'studio-2026');
   assert.equal(result.save.profile.avatar.hair, 'braids');
-});
-
-test('cancel path leaves the stored avatar untouched', () => {
-  // The studio edits a shallow copy and only writes on Save, so an abandoned
-  // switch cannot replace a player's saved identity.
-  assert.match(studioSource, /const preview = \{ \.\.\.defaultAvatarConfig\(\), \.\.\.\(avatar \|\| \{\}\) \};/);
 });

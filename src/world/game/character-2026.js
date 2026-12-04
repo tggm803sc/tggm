@@ -76,14 +76,26 @@ export function mixColor(a, b, t) {
 }
 
 function studioMaterial(color, options = {}) {
-  return new THREE.MeshStandardMaterial({ color, roughness: 0.78, metalness: 0.02, ...options });
+  // Cloth reads as fabric rather than painted plastic when it has a sheen
+  // lobe and picks up the studio environment; a plain StandardMaterial under
+  // three lights looked flat next to the licensed GLB bodies.
+  return new THREE.MeshPhysicalMaterial({
+    color,
+    roughness: 0.78,
+    metalness: 0.02,
+    sheen: 0.18,
+    sheenRoughness: 0.9,
+    sheenColor: new THREE.Color('#ffffff'),
+    envMapIntensity: 0.85,
+    ...options,
+  });
 }
 
 /**
  * Deform a sphere into a skull. Everything is in metres: the head is roughly
  * 13% of body height (a real human head is 1/7.5 of standing height).
  */
-function buildHeadGeometry({ headW, headH, headD, face, rig, detail = 48 }) {
+function buildHeadGeometry({ headW, headH, headD, face, rig, detail = 64 }) {
   const geometry = new THREE.SphereGeometry(1, detail, Math.round(detail * 0.8));
   const position = geometry.attributes.position;
   const halfW = headW / 2;
@@ -509,7 +521,7 @@ function buildTorso({ H, build, torsoLength, shoulderW, hipW, clothing, material
   const torso = new THREE.Group();
   torso.name = 'studio-torso';
   const half = torsoLength / 2;
-  const hem = new THREE.Mesh(new THREE.CylinderGeometry(hipW * 0.52, hipW * 0.56, torsoLength * 0.12, 24), clothing.jacket);
+  const hem = new THREE.Mesh(new THREE.CylinderGeometry(hipW * 0.52, hipW * 0.56, torsoLength * 0.12, 32), clothing.jacket);
   hem.position.y = -half * 0.92;
   hem.scale.z = sex === 'female' ? 0.64 : 0.68;
   torso.add(hem);
@@ -527,7 +539,7 @@ function buildTorso({ H, build, torsoLength, shoulderW, hipW, clothing, material
   ];
   const bodyGeo = new THREE.LatheGeometry(
     profile.map(([r, y]) => new THREE.Vector2(r, y)),
-    28,
+    44,
   );
   const body = new THREE.Mesh(bodyGeo, clothing.shirt);
   body.scale.z = sex === 'female' ? 0.62 : 0.66;
@@ -535,10 +547,21 @@ function buildTorso({ H, build, torsoLength, shoulderW, hipW, clothing, material
   body.receiveShadow = true;
   torso.add(body);
 
+  // Round deltoid caps close the shoulder line. Without them the profile ends
+  // in a hard corner and the figure reads as a blocky mannequin.
+  [-1, 1].forEach((side) => {
+    const deltoid = new THREE.Mesh(new THREE.SphereGeometry(shoulderW * 0.19, 22, 16), clothing.sleeve);
+    deltoid.scale.set(1, 0.88, 0.94);
+    deltoid.position.set(side * shoulderW * 0.4, half * 0.84, 0);
+    deltoid.castShadow = true;
+    deltoid.receiveShadow = true;
+    torso.add(deltoid);
+  });
+
   if (clothing.kind === 'suit' || clothing.kind === 'punk') {
     // Jacket shell over the shirt, open at the front with two lapels.
     const jacketProfile = profile.map(([r, y]) => new THREE.Vector2(r * 1.035, y));
-    const jacket = new THREE.Mesh(new THREE.LatheGeometry(jacketProfile, 28), clothing.jacket);
+    const jacket = new THREE.Mesh(new THREE.LatheGeometry(jacketProfile, 44), clothing.jacket);
     jacket.scale.z = (sex === 'female' ? 0.62 : 0.66) * 1.04;
     jacket.castShadow = true;
     torso.add(jacket);
@@ -588,11 +611,11 @@ function buildTorso({ H, build, torsoLength, shoulderW, hipW, clothing, material
   }
 
   // Collar and waistband.
-  const collar = new THREE.Mesh(new THREE.TorusGeometry(shoulderW * 0.14, shoulderW * 0.036, 8, 20), clothing.kind === 'suit' ? clothing.shirt : clothing.accent);
+  const collar = new THREE.Mesh(new THREE.TorusGeometry(shoulderW * 0.14, shoulderW * 0.036, 10, 30), clothing.kind === 'suit' ? clothing.shirt : clothing.accent);
   collar.rotation.x = Math.PI / 2;
   collar.position.y = half * 0.96;
   torso.add(collar);
-  const waistband = new THREE.Mesh(new THREE.TorusGeometry(hipW * 0.5, 0.012, 8, 26), clothing.waist);
+  const waistband = new THREE.Mesh(new THREE.TorusGeometry(hipW * 0.5, 0.012, 10, 36), clothing.waist);
   waistband.rotation.x = Math.PI / 2;
   waistband.scale.z = 0.66;
   waistband.position.y = -half * 0.92;
@@ -607,11 +630,13 @@ function buildArm({ side, H, build, shoulderW, armLength, sleeve, skin, handMat,
   shoulder.position.set(side * shoulderW * 0.48, 0, 0);
   shoulder.rotation.z = side * 0.06;
 
-  const cap = new THREE.Mesh(new THREE.SphereGeometry(H * 0.03 * build, 16, 12), sleeve);
+  const cap = new THREE.Mesh(new THREE.SphereGeometry(H * 0.03 * build, 22, 16), sleeve);
   cap.scale.set(1.12, 0.72, 0.9);
   shoulder.add(cap);
+  // Tapered cylinders instead of capsules: an arm narrows from deltoid to
+  // elbow and wrist, and a constant-radius tube is what reads as a toy.
   const upper = new THREE.Mesh(
-    new THREE.CapsuleGeometry(H * 0.027 * build, upperLength * 0.72, 10, 16),
+    new THREE.CylinderGeometry(H * 0.03 * build, H * 0.024 * build, upperLength, 24, 1),
     sleeve,
   );
   upper.position.y = -upperLength / 2;
@@ -621,11 +646,11 @@ function buildArm({ side, H, build, shoulderW, armLength, sleeve, skin, handMat,
   const elbow = new THREE.Group();
   elbow.position.y = -upperLength;
   shoulder.add(elbow);
-  const joint = new THREE.Mesh(new THREE.SphereGeometry(H * 0.024 * build, 12, 10), sleeve);
+  const joint = new THREE.Mesh(new THREE.SphereGeometry(H * 0.024 * build, 18, 14), sleeve);
   elbow.add(joint);
 
   const fore = new THREE.Mesh(
-    new THREE.CapsuleGeometry(H * 0.021 * build, foreLength * 0.78, 10, 14),
+    new THREE.CylinderGeometry(H * 0.022 * build, H * 0.016 * build, foreLength, 22, 1),
     sleeve === clothing.sleeve ? clothing.sleeve : sleeve,
   );
   fore.position.y = -foreLength / 2;
@@ -636,7 +661,7 @@ function buildArm({ side, H, build, shoulderW, armLength, sleeve, skin, handMat,
   wrist.position.y = -foreLength;
   elbow.add(wrist);
 
-  const palm = new THREE.Mesh(new THREE.SphereGeometry(H * 0.026, 12, 10), skin);
+  const palm = new THREE.Mesh(new THREE.SphereGeometry(H * 0.026, 18, 14), skin);
   palm.name = `studio-palm-${side < 0 ? 'L' : 'R'}`;
   palm.scale.set(0.78, 1.15, 0.42);
   palm.position.y = -H * 0.022;
@@ -644,12 +669,12 @@ function buildArm({ side, H, build, shoulderW, armLength, sleeve, skin, handMat,
   // Fingers: four grouped capsules and an opposed thumb. Enough to read as a
   // hand instead of a mitten, cheap enough for one player.
   for (let i = 0; i < 4; i += 1) {
-    const finger = new THREE.Mesh(new THREE.CapsuleGeometry(H * 0.0062, H * 0.038, 4, 6), skin);
+    const finger = new THREE.Mesh(new THREE.CapsuleGeometry(H * 0.0062, H * 0.038, 6, 10), skin);
     finger.position.set((i - 1.5) * H * 0.0115, -H * 0.063, 0.002);
     finger.rotation.z = (i - 1.5) * 0.02;
     wrist.add(finger);
   }
-  const thumb = new THREE.Mesh(new THREE.CapsuleGeometry(H * 0.007, H * 0.026, 4, 6), skin);
+  const thumb = new THREE.Mesh(new THREE.CapsuleGeometry(H * 0.007, H * 0.026, 6, 10), skin);
   thumb.position.set(side * H * 0.02, -H * 0.032, H * 0.006);
   thumb.rotation.z = side * -0.7;
   wrist.add(thumb);
@@ -667,7 +692,7 @@ function buildLeg({ side, H, build, hipW, legLength, clothing, skin, shoeMat }) 
   hip.position.set(side * hipW * 0.29, legLength, 0);
 
   const thigh = new THREE.Mesh(
-    new THREE.CapsuleGeometry(H * 0.05 * build, thighLength * 0.72, 10, 16),
+    new THREE.CylinderGeometry(H * 0.052 * build, H * 0.038 * build, thighLength, 24, 1),
     clothing.trousers,
   );
   thigh.position.y = -thighLength / 2;
@@ -678,12 +703,23 @@ function buildLeg({ side, H, build, hipW, legLength, clothing, skin, shoeMat }) 
   knee.position.y = -thighLength;
   hip.add(knee);
   const shin = new THREE.Mesh(
-    new THREE.CapsuleGeometry(H * 0.035 * build, shinLength * 0.66, 10, 14),
+    new THREE.CylinderGeometry(H * 0.038 * build, H * 0.022 * build, shinLength, 22, 1),
     clothing.trousers,
   );
   shin.position.y = -shinLength / 2;
   shin.castShadow = true;
   knee.add(shin);
+  const kneecap = new THREE.Mesh(new THREE.SphereGeometry(H * 0.036 * build, 20, 14), clothing.trousers);
+  kneecap.scale.set(1, 0.85, 0.95);
+  kneecap.castShadow = true;
+  knee.add(kneecap);
+  // Calf swell: straight tubes for legs were the other half of the mannequin
+  // read. This keeps the trouser silhouette human without a skinned mesh.
+  const calf = new THREE.Mesh(new THREE.SphereGeometry(H * 0.033 * build, 20, 16), clothing.trousers);
+  calf.scale.set(0.94, 1.55, 1.02);
+  calf.position.set(0, -shinLength * 0.3, -H * 0.004);
+  calf.castShadow = true;
+  knee.add(calf);
 
   const ankle = new THREE.Group();
   ankle.position.y = -shinLength;
@@ -693,7 +729,7 @@ function buildLeg({ side, H, build, hipW, legLength, clothing, skin, shoeMat }) 
   const sole = new THREE.Mesh(new THREE.BoxGeometry(H * 0.076, H * 0.022, H * 0.17), shoeMat);
   sole.position.set(0, -H * 0.016, H * 0.038);
   ankle.add(sole);
-  const upper = new THREE.Mesh(new THREE.SphereGeometry(H * 0.044, 16, 12), shoeMat);
+  const upper = new THREE.Mesh(new THREE.SphereGeometry(H * 0.044, 26, 18), shoeMat);
   upper.scale.set(1.0, 0.62, 1.72);
   upper.position.set(0, H * 0.002, H * 0.038);
   ankle.add(upper);
@@ -737,11 +773,17 @@ export function buildStudioCharacter(avatar = {}, { scale = 1, detail = 'hero', 
     sheenRoughness: 0.6,
     clearcoat: finish.clearcoat,
     clearcoatRoughness: 0.55,
+    // A little specular and environment response is what separates skin from
+    // clay under the studio lights.
+    ior: 1.4,
+    specularIntensity: 0.85,
+    envMapIntensity: 1.2,
   });
   const hair = new THREE.MeshStandardMaterial({
     color: palette.hairColor.color,
-    roughness: 0.64,
-    metalness: 0.04,
+    roughness: 0.52,
+    metalness: 0.06,
+    envMapIntensity: 1.25,
   });
   const hairHighlight = new THREE.MeshStandardMaterial({
     color: mixColor(palette.hairColor.color, '#ffffff', 0.06),
@@ -752,11 +794,11 @@ export function buildStudioCharacter(avatar = {}, { scale = 1, detail = 'hero', 
   const clothing = {
     kind,
     shirt: studioMaterial(kind === 'suit' ? '#bdb6a8' : palette.outfit.top, { roughness: 0.82 }),
-    jacket: studioMaterial(kind === 'punk' ? '#161419' : palette.outfit.top, { roughness: kind === 'suit' ? 0.7 : 0.9 }),
+    jacket: studioMaterial(kind === 'suit' ? '#1a1c22' : kind === 'punk' ? '#161419' : palette.outfit.top, { roughness: kind === 'suit' ? 0.62 : 0.9 }),
     jacketEdge: studioMaterial(kind === 'suit' ? mixColor(palette.outfit.top, '#ffffff', 0.14) : palette.outfit.top, { roughness: 0.72 }),
     tie: studioMaterial(kind === 'suit' ? mixColor(palette.accent, '#080b12', 0.55) : palette.accent, { roughness: 0.6 }),
-    sleeve: studioMaterial(kind === 'punk' ? '#161419' : palette.outfit.top, { roughness: 0.88 }),
-    trousers: studioMaterial(palette.outfit.bottom, { roughness: 0.86 }),
+    sleeve: studioMaterial(kind === 'suit' ? '#1a1c22' : kind === 'punk' ? '#161419' : palette.outfit.top, { roughness: 0.72 }),
+    trousers: studioMaterial(kind === 'suit' ? '#23262e' : palette.outfit.bottom, { roughness: 0.8 }),
     waist: studioMaterial('#17181d', { roughness: 0.6, metalness: 0.2 }),
     accent: studioMaterial(palette.accent || palette.outfit.accent, {
       roughness: 0.5,
@@ -839,7 +881,7 @@ export function buildStudioCharacter(avatar = {}, { scale = 1, detail = 'hero', 
   });
 
   // Neck and head.
-  const neck = new THREE.Mesh(new THREE.CylinderGeometry(headW * 0.26, headW * 0.31, neckLength * 1.35, 16), skin);
+  const neck = new THREE.Mesh(new THREE.CylinderGeometry(headW * 0.26, headW * 0.31, neckLength * 1.35, 24), skin);
   neck.position.y = legLength + torsoLength + neckLength * 0.35;
   neck.castShadow = true;
   root.add(neck);

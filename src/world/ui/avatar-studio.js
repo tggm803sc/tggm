@@ -20,6 +20,7 @@
  */
 
 import * as THREE from 'three';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { h } from '../../ui/dom.js';
 import {
   APPEARANCE,
@@ -36,6 +37,7 @@ import {
 import { AVATAR_OUTFITS, avatarOutfitById } from '../game/character-catalog.js';
 import { buildStudioCharacter, updateStudioFace } from '../game/character-2026.js';
 import { PLAYER_IDENTITY_OPTIONS, loadIdentityFigure, resolvePlayerIdentity } from '../game/identity-library.js';
+import { applyIdentity, buildSidebarSections, identitySection } from './studio-sidebar.js';
 import { animateAvatar } from '../game/meshes.js';
 
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
@@ -413,41 +415,36 @@ export function openAvatarStudio({ avatar, onSave, onClose = () => {} } = {}) {
         h(
           'div',
           { class: 'w-studio-sidebar' },
-          h('label', { class: 'w-field' }, h('span', { class: 'w-label', text: 'Name' }), nameInput),
-          // The identity picker has to be on screen: Face, Body and Hair are
-          // only editable on the Studio 2026 body, so a player who can never
-          // reach this switch sees three tabs that only tell them to switch.
-          // Nothing is replaced until they choose an identity and press Save.
-          h(
-            'div',
-            { class: 'w-studio-source' },
-            h('span', { class: 'w-label', text: 'Identity' }),
-            sourceRow,
-            sourceNote,
-          ),
-          categoryTabs,
-          subcategoryTabs,
-          controlsContainer,
-          h('div', { class: 'w-studio-actions-row' },
-            h('button', { class: 'w-btn', type: 'button', id: 'studio-undo', disabled: true, text: '↶ Undo', onclick: () => undo() }),
-            h('button', { class: 'w-btn', type: 'button', id: 'studio-redo', disabled: true, text: '↷ Redo', onclick: () => redo() }),
-            h('button', { class: 'w-btn', type: 'button', id: 'studio-randomize', text: '🎲 Randomize', onclick: () => randomize() }),
-          ),
-          h('div', { class: 'w-studio-lighting-row' },
-            h('span', { class: 'w-label', text: 'Lighting' }),
-            h('div', { class: 'w-option-row' },
-              Object.entries(LIGHTING_PRESETS).map(([id, preset]) =>
-                h('button', {
-                  type: 'button',
-                  class: `w-option ${id === lightingPreset ? 'active' : ''}`,
-                  'data-lighting': id,
-                  text: preset.label || id.charAt(0).toUpperCase() + id.slice(1),
-                  onclick: () => setLightingPreset(id),
-                })
-              )
+          // The identity switch must stay mounted: Face, Body and Hair only
+          // unlock on the Studio 2026 body, and the sidebar builder throws if
+          // any section (identity included) is missing.
+          ...buildSidebarSections(h, {
+            name: h('label', { class: 'w-field' }, h('span', { class: 'w-label', text: 'Name' }), nameInput),
+            identity: identitySection(h, { sourceRow, sourceNote }),
+            categories: categoryTabs,
+            subcategories: subcategoryTabs,
+            controls: controlsContainer,
+            actions: h('div', { class: 'w-studio-actions-row' },
+              h('button', { class: 'w-btn', type: 'button', id: 'studio-undo', disabled: true, text: '↶ Undo', onclick: () => undo() }),
+              h('button', { class: 'w-btn', type: 'button', id: 'studio-redo', disabled: true, text: '↷ Redo', onclick: () => redo() }),
+              h('button', { class: 'w-btn', type: 'button', id: 'studio-randomize', text: '🎲 Randomize', onclick: () => randomize() }),
             ),
-          ),
-          errorLine,
+            lighting: h('div', { class: 'w-studio-lighting-row' },
+              h('span', { class: 'w-label', text: 'Lighting' }),
+              h('div', { class: 'w-option-row' },
+                Object.entries(LIGHTING_PRESETS).map(([id, preset]) =>
+                  h('button', {
+                    type: 'button',
+                    class: `w-option ${id === lightingPreset ? 'active' : ''}`,
+                    'data-lighting': id,
+                    text: preset.label || id.charAt(0).toUpperCase() + id.slice(1),
+                    onclick: () => setLightingPreset(id),
+                  })
+                )
+              ),
+            ),
+            errors: errorLine,
+          }),
         ),
       ),
       h(
@@ -477,7 +474,7 @@ export function openAvatarStudio({ avatar, onSave, onClose = () => {} } = {}) {
     renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.15;
+    renderer.toneMappingExposure = 1.05;
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     canvasHost.appendChild(renderer.domElement);
@@ -488,9 +485,18 @@ export function openAvatarStudio({ avatar, onSave, onClose = () => {} } = {}) {
 
   if (renderer) {
     scene = new THREE.Scene();
-    camera = new THREE.PerspectiveCamera(30, 1, 0.05, 20);
-    camera.position.set(0, 1.15, 4.25);
-    camera.lookAt(0, 0.98, 0);
+    // A neutral room probe gives the PBR skin and cloth something to reflect.
+    // Three directional lights alone leave every surface reading as flat clay.
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    const room = new RoomEnvironment();
+    scene.environment = pmrem.fromScene(room, 0.04).texture;
+    scene.environmentIntensity = 0.3;
+    room.dispose?.();
+    pmrem.dispose();
+    camera = new THREE.PerspectiveCamera(32, 1, 0.05, 20);
+    // Closer framing: the figure is the subject, not a thumbnail in a room.
+    camera.position.set(0, 1.12, 3.55);
+    camera.lookAt(0, 1.0, 0);
 
     // Lighting setup
     const hemi = new THREE.HemisphereLight(LIGHTING_PRESETS.studio.hemi.sky, LIGHTING_PRESETS.studio.hemi.ground, LIGHTING_PRESETS.studio.hemi.intensity);
@@ -762,8 +768,9 @@ export function openAvatarStudio({ avatar, onSave, onClose = () => {} } = {}) {
         if (id === active.id) return;
         const next = PLAYER_IDENTITY_OPTIONS.find((entry) => entry.id === id);
         if (!next) return;
-        preview.identityId = id;
-        preview.bodySource = next.kind === 'procedural' ? 'procedural' : 'licensed';
+        const switched = applyIdentity(preview, id, PLAYER_IDENTITY_OPTIONS);
+        preview.identityId = switched.identityId;
+        preview.bodySource = switched.bodySource;
         const resolved = identityEntry();
         if (resolved.outfits?.length) preview.castOutfit = resolved.defaultOutfit;
         renderSource();
