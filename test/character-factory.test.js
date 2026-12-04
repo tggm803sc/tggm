@@ -30,13 +30,14 @@ test('a batch has distinct stable identities and records its reference', () => {
 test('wardrobe changes do not mutate the character identity', () => {
   const original = createCharacterCandidate({ seed: 'wardrobe-check' });
   const identity = structuredClone(original.identity);
+  const originalOutfitId = original.wardrobe.outfitId;
   const changed = changeCharacterWardrobe(original, 'male-suit');
   assert.equal(changed.ok, true);
   assert.equal(changed.character.characterId, original.characterId);
   assert.deepEqual(changed.character.identity, identity);
   assert.equal(changed.character.wardrobe.outfitId, 'male-suit');
   assert.equal(changed.character.version, original.version + 1);
-  assert.equal(original.wardrobe.outfitId === 'male-suit', true);
+  assert.equal(original.wardrobe.outfitId, originalOutfitId);
 });
 
 test('unknown clothing and malformed character packages are refused', () => {
