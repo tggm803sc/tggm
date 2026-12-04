@@ -1,0 +1,51 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  buildWorkPlan,
+  canPerformAction,
+  validateTaskResult,
+} from '../src/world/ai/tgg-ai-core.js';
+
+test('build autonomy can code and test but cannot publish', () => {
+  assert.equal(canPerformAction({ autonomy: 'build', risk: 'code' }), true);
+  assert.equal(canPerformAction({ autonomy: 'build', risk: 'test' }), true);
+  assert.equal(canPerformAction({ autonomy: 'build', risk: 'publish' }), false);
+});
+
+test('destructive, spending and permission changes always require explicit approval', () => {
+  for (const risk of ['destructive', 'spend', 'permission']) {
+    assert.equal(canPerformAction({ autonomy: 'release', risk }), false);
+    assert.equal(canPerformAction({ autonomy: 'release', risk, explicitlyApproved: true }), true);
+  }
+});
+
+test('planner respects dependencies and batches highest priority tasks first', () => {
+  const result = buildWorkPlan({
+    autonomy: 'build',
+    maxTasks: 2,
+    tasks: [
+      { id: 'later', title: 'Later', priority: 'low', risk: 'code' },
+      { id: 'blocked', title: 'Blocked', priority: 'critical', risk: 'code', dependencies: ['setup'] },
+      { id: 'setup', title: 'Setup', priority: 'high', risk: 'code', status: 'done' },
+      { id: 'first', title: 'First', priority: 'critical', risk: 'test' },
+    ],
+  });
+  assert.deepEqual(result.plan.map((item) => item.taskId), ['first', 'blocked']);
+  assert.equal(result.summary.executable, 2);
+});
+
+test('approval-required tasks are surfaced but not silently executed', () => {
+  const result = buildWorkPlan({
+    autonomy: 'build',
+    tasks: [{ id: 'release', title: 'Deploy production', priority: 'high', risk: 'publish' }],
+  });
+  assert.equal(result.plan[0].decision, 'approval-required');
+  assert.equal(result.summary.executable, 0);
+});
+
+test('task result is explicitly unverified until independent QA', () => {
+  const result = validateTaskResult({ taskId: 'task-1', status: 'done', summary: 'Implementation committed.' });
+  assert.equal(result.ok, true);
+  assert.equal(result.record.verified, false);
+  assert.equal(validateTaskResult({ taskId: '', status: 'done', summary: 'x' }).ok, false);
+});
