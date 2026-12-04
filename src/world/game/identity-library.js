@@ -143,6 +143,9 @@ export const PLAYER_IDENTITIES = Object.freeze([
   Object.freeze({
     id: 'tgg-humanoid-base',
     label: 'TGG Humanoid',
+    // This model and its LOD/outfit files are not in the shipped asset tree yet.
+    // Keep the metadata for the future import, but do not offer a broken picker entry.
+    available: false,
     kind: 'authored',
     gender: 'custom',
     assetId: 'tgg-humanoid-base',
@@ -184,7 +187,7 @@ export const PLAYER_IDENTITIES = Object.freeze([
 
 export const PLAYER_IDENTITY_IDS = Object.freeze(PLAYER_IDENTITIES.map((entry) => entry.id));
 export const PLAYER_IDENTITY_OPTIONS = Object.freeze(
-  PLAYER_IDENTITIES.map((entry) => ({
+  PLAYER_IDENTITIES.filter((entry) => entry.available !== false).map((entry) => ({
     id: entry.id,
     label: entry.label,
     kind: entry.kind,
@@ -213,7 +216,9 @@ export function resolvePlayerIdentity(avatar = {}) {
     return identityById('studio-2026');
   }
   const requested = identityById(avatar?.identityId);
-  const entry = requested && requested.kind !== 'procedural' ? requested : identityById('casual-man-cc0');
+  const entry = requested && requested.available !== false && requested.kind !== 'procedural'
+    ? requested
+    : identityById('casual-man-cc0');
   if (entry.kind !== 'authored') return entry;
   const outfit = entry.outfits.find((option) => option.id === avatar?.castOutfit) || entry.outfits.find((option) => option.id === entry.defaultOutfit) || entry.outfits[0];
   // Determine file path based on identity kind
@@ -301,6 +306,11 @@ export async function loadIdentityResource(identity) {
       ? loadAuthoredCharacter(identity.assetId).then(withSeatedClip)
       : loadPlayerIdentity();
     RESOURCE_CACHE.set(key, promise);
+    // Let the player retry after an asset/network failure instead of retaining
+    // a rejected promise forever under this identity key.
+    promise.catch(() => {
+      if (RESOURCE_CACHE.get(key) === promise) RESOURCE_CACHE.delete(key);
+    });
   }
   return RESOURCE_CACHE.get(key);
 }
