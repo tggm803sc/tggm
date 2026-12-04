@@ -23,6 +23,7 @@ function setup(overrides={}){
     consumeApproval:async input=>{calls.push('consume');assert.equal(input.nonce,nonce);return {ok:true,data:{status:'consumed'}};},
     commit:async input=>{calls.push('commit');assert.equal(input.expectedHead,baseSha);assert.equal(input.branch,patchBranch);return {ok:true,data:{head:'c'.repeat(40)}};},
     createPull:async input=>{calls.push('pull');assert.equal(input.draft,true);return {ok:true,data:{number:7,head:input.head,base:input.base}};},
+    cleanupBranch:async input=>{calls.push('cleanup');assert.equal(input.expectedHead,baseSha);return {ok:true,deleted:true};},
     ...overrides
   };
   return {nonce,patchBranch,plan,issued,calls,adapters};
@@ -48,6 +49,7 @@ test('stale source head stops before branch creation and approval consumption',a
   assert.ok(!s.calls.includes('create-branch'));
   assert.ok(!s.calls.includes('consume'));
   assert.ok(!s.calls.includes('commit'));
+  assert.ok(!s.calls.includes('cleanup'));
 });
 
 test('approval ledger failure stops before any Source branch write',async()=>{
@@ -67,6 +69,7 @@ test('base drift after branch creation leaves approval unconsumed and patch unco
   assert.ok(s.calls.includes('create-branch'));
   assert.ok(!s.calls.includes('consume'));
   assert.ok(!s.calls.includes('commit'));
+  assert.ok(s.calls.includes('cleanup'));
 });
 
 test('consumed approval and checkpoint are reported if compare-and-commit fails',async()=>{
@@ -77,6 +80,7 @@ test('consumed approval and checkpoint are reported if compare-and-commit fails'
   assert.equal(result.patch_branch,s.patchBranch);
   assert.ok(s.calls.includes('consume'));
   assert.ok(!s.calls.includes('pull'));
+  assert.ok(s.calls.includes('cleanup'));
 });
 
 test('rejects approval for another patch branch before creating checkpoint',async()=>{
