@@ -724,8 +724,8 @@ window.addEventListener('keydown', (event) => {
   }
   if (key === 'c') cycleCamera();
   const activeElement = document.activeElement;
-  const editingProfile = activeElement && ['INPUT', 'TEXTAREA', 'SELECT'].includes(activeElement.tagName);
-  if (!editingProfile && !overlayStart.classList.contains('hidden') && ['enter', ' '].includes(key)) start();
+  const launchControlFocused = activeElement && ['INPUT', 'TEXTAREA', 'SELECT', 'BUTTON', 'A'].includes(activeElement.tagName);
+  if (!launchControlFocused && !overlayStart.classList.contains('hidden') && ['enter', ' '].includes(key)) start();
 });
 
 window.addEventListener('keyup', (event) => {
