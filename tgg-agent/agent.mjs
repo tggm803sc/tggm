@@ -606,6 +606,13 @@ export function createAgentServer({agent, port=Number(process.env.TGG_KILON_AGEN
           ref:url.searchParams.get('ref')||'HEAD',
           limit:url.searchParams.get('limit')||100
         })},
+        {method:'GET', path:'/v1/agent/visual-intelligence/navigator/paths', handler:()=>agent.searchNavigatorPaths({
+          repo:url.searchParams.get('repo'),
+          query:url.searchParams.get('q'),
+          ref:url.searchParams.get('ref')||'HEAD',
+          limit:url.searchParams.get('limit')||50,
+          extensions:url.searchParams.getAll('ext')
+        })},
         {method:'POST', path:'/v1/agent/jobs', handler:async()=>agent.createJob(await readBody(req))},
         {method:'GET', pathRegex:/^\/v1\/agent\/jobs\/([^/]+)$/, handler:m=>agent.getJob(decodeURIComponent(m[1]))},
         {method:'POST', pathRegex:/^\/v1\/agent\/jobs\/([^/]+)\/(cancel|retry)$/, handler:m=>{
