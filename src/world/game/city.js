@@ -105,57 +105,25 @@ export function roofBillboardBox(building) {
   };
 }
 
-let asphaltSurface = null;
-function asphaltMap() {
-  if (asphaltSurface) return asphaltSurface;
-  const canvas = document.createElement('canvas');
-  canvas.width = 256;
-  canvas.height = 256;
-  const ctx = canvas.getContext('2d');
-  ctx.fillStyle = '#9aa0a7';
-  ctx.fillRect(0, 0, 256, 256);
-  // Aggregate speckle.
-  for (let i = 0; i < 2600; i += 1) {
-    const x = hash(i * 1.37) * 256;
-    const y = hash(i * 7.71 + 2.1) * 256;
-    const tone = hash(i * 3.11 + 5.7);
-    ctx.fillStyle = tone > 0.55 ? 'rgba(235,238,242,0.1)' : 'rgba(18,20,24,0.14)';
-    ctx.fillRect(x, y, 1 + tone * 2, 1 + tone * 2);
-  }
-  // Repaired patches.
-  for (let i = 0; i < 7; i += 1) {
-    ctx.fillStyle = 'rgba(30,33,38,0.18)';
-    ctx.beginPath();
-    ctx.ellipse(hash(i * 13.3) * 220, hash(i * 21.7 + 4) * 220, 18 + hash(i) * 26, 10 + hash(i + 2) * 16, hash(i + 9) * 2, 0, Math.PI * 2);
-    ctx.fill();
-  }
-  // Tar seams.
-  ctx.strokeStyle = 'rgba(22,24,28,0.3)';
-  ctx.lineWidth = 2;
-  for (let i = 0; i < 5; i += 1) {
-    const x = hash(i * 31.1) * 256;
-    ctx.beginPath();
-    ctx.moveTo(x, 0);
-    for (let y = 0; y <= 256; y += 32) ctx.lineTo(x + (hash(i * 7 + y) - 0.5) * 22, y);
-    ctx.stroke();
-  }
-  asphaltSurface = new THREE.CanvasTexture(canvas);
-  asphaltSurface.colorSpace = THREE.SRGBColorSpace;
-  asphaltSurface.wrapS = THREE.RepeatWrapping;
-  asphaltSurface.wrapT = THREE.RepeatWrapping;
-  asphaltSurface.anisotropy = 4;
-  return asphaltSurface;
+export function districtAsphaltMaterial(width, depth, color = '#242a33') {
+  return streetPbr(
+    'asphalt',
+    [Math.max(1, width / 6), Math.max(1, depth / 6)],
+    {
+      color,
+      roughness: 0.88,
+      metalness: 0.04,
+      anisotropy: 4,
+      ao: true,
+      aoIntensity: 0.7,
+    },
+  );
 }
 
 function asphalt(width, depth, x, z, color = '#242a33') {
-  const map = asphaltMap().clone();
-  map.needsUpdate = true;
-  map.wrapS = THREE.RepeatWrapping;
-  map.wrapT = THREE.RepeatWrapping;
-  map.repeat.set(Math.max(1, width / 16), Math.max(1, depth / 16));
   const plane = new THREE.Mesh(
     new THREE.PlaneGeometry(width, depth),
-    new THREE.MeshStandardMaterial({ color, map, roughness: 0.58, metalness: 0.12 }),
+    districtAsphaltMaterial(width, depth, color),
   );
   plane.rotation.x = -Math.PI / 2;
   plane.position.set(x, 0.01, z);
