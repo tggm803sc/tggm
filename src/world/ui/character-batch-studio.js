@@ -55,7 +55,8 @@ export function regenerateBatchCandidate(state, characterId) {
   });
   const candidates = state.candidates.slice();
   candidates[index] = replacement;
-  return { ...state, candidates, revision };
+  const selectedIds = state.selectedIds.filter((id) => id !== current.characterId);
+  return { ...state, candidates, selectedIds, revision };
 }
 
 export function changeBatchCandidateOutfit(state, characterId, outfitId) {
@@ -259,7 +260,10 @@ export function mountCharacterBatchStudio(host, { onApprove = () => {} } = {}) {
         } else status.textContent = 'That outfit could not be applied.';
       });
       const previewButton = el('button', { type: 'button', text: activePreviewId === candidate.characterId ? 'Previewing 3D' : 'Preview 3D' });
-      previewButton.addEventListener('click', () => showPreview(candidate.characterId));
+      previewButton.addEventListener('click', () => {
+        showPreview(candidate.characterId);
+        render();
+      });
       const regenerate = el('button', { type: 'button', text: 'Regenerate this person' });
       regenerate.addEventListener('click', () => {
         state = regenerateBatchCandidate(state, candidate.characterId);
