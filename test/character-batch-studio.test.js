@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   CHARACTER_BATCH_STORE_KEY,
+  buildBatchPreviewAvatar,
   changeBatchCandidateOutfit,
   createBatchPreviewState,
   loadCharacterLibrary,
@@ -18,6 +19,16 @@ function memoryStorage() {
     setItem: (key, value) => values.set(key, String(value)),
   };
 }
+
+test('3D preview resolves the selected wardrobe into the live Studio 2026 rig config', () => {
+  const state = createBatchPreviewState({ seed: 'live-preview-test', count: 1 });
+  const candidate = state.candidates[0];
+  const previewAvatar = buildBatchPreviewAvatar(candidate);
+  assert.equal(previewAvatar.identityId, 'studio-2026');
+  assert.equal(previewAvatar.castOutfit, candidate.wardrobe.outfitId);
+  assert.equal(previewAvatar.name, candidate.displayName);
+  assert.deepEqual(previewAvatar.faceRig, candidate.identity.avatar.faceRig);
+});
 
 test('batch preview creates the requested number of repeatable specifications', () => {
   const first = createBatchPreviewState({ seed: 'preview-test', count: 10 });
