@@ -49,3 +49,13 @@ test('Patch Preview enforces file, text and aggregate size bounds',()=>{
   assert.throws(()=>buildPatchPreview({repo:'tgg',baseSha:SHA,files:[{path:'big.txt',create:true,content:'x'.repeat(100001)}]}),/patch_file_too_large/);
   assert.throws(()=>buildPatchPreview({repo:'tgg',baseSha:SHA,files:[{path:'binary.dat',create:true,content:'a\0b'}]}),/binary/);
 });
+
+
+test('Patch Preview counts trailing newlines as line terminators, not extra lines',()=>{
+  const added=buildPatchPreview({repo:'tgg',baseSha:SHA,files:[{path:'new.txt',create:true,content:'one\\ntwo\\n'}]});
+  assert.equal(added.files[0].additions,2);
+  assert.equal(added.files[0].deletions,0);
+  const deleted=buildPatchPreview({repo:'tgg',baseSha:SHA,baseFiles:{'old.txt':'one\\ntwo\\n'},files:[{path:'old.txt',delete:true}]});
+  assert.equal(deleted.files[0].deletions,2);
+  assert.equal(deleted.files[0].additions,0);
+});
