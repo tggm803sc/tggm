@@ -1,6 +1,7 @@
 // Tests for TGG Character Studio.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { Character } from '../src/character.js';
 
 import {
   FACE_CONTROLS,
@@ -182,4 +183,13 @@ test('getWardrobeItem returns item or null', () => {
 
   const missing = getWardrobeItem('nonexistent');
   assert.equal(missing, null);
+});
+
+test('Character.build is idempotent when the factory awaits constructor startup', async () => {
+  const character = new Character();
+  await character.build();
+  const childCount = character.getGroup().children.length;
+  await character.build();
+  assert.equal(character.getGroup().children.length, childCount);
+  character.dispose();
 });
