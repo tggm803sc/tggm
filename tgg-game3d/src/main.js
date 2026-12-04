@@ -556,13 +556,7 @@ function updateCameraLabel() {
 function cycleCamera() {
   cameraModeIndex = (cameraModeIndex + 1) % CAMERA_MODES.length;
   updateCameraLabel();
-  calculateCameraPose();
-  camPosition.copy(desiredCamPosition);
-  camLook.copy(desiredCamLook);
-  camera.position.copy(camPosition);
-  camera.lookAt(camLook);
-  camera.fov = desiredCameraFov;
-  camera.updateProjectionMatrix();
+  // updateCamera eases to the new target on the next animation frames.
 }
 
 function snapCamera() {
