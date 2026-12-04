@@ -122,6 +122,34 @@ export const AUTHORED_CHARACTERS = {
       'no authored LOD meshes (proxy LOD is the procedural figure)',
     ],
   },
+  'tgg-humanoid-base': {
+    id: 'tgg-humanoid-base',
+    label: 'TGG Humanoid Base',
+    license: 'CC0-1.0',
+    credit: 'TGG World',
+    source: 'https://tgg.world/avatar-studio/tgg-humanoid-base',
+    upstream: 'TGG World',
+    rig: 'Custom 68-joint + 52 ARKit-compatible blendshapes',
+    material: 'PBR skin/hair/clothing textures, 2K/1K LOD sets',
+    clips: 0,
+    height: 1.8,
+    nativeScale: true,
+    clipSource: 'model',
+    clipRoles: {
+      idle: 'Idle',
+      talk: 'Talk',
+      walk: 'Walk',
+      jog: 'Run',
+      perform: 'Perform',
+    },
+    gaps: [
+      'asset pending — procedural Studio 2026 used until GLB committed',
+      'blendshape mapping to 24 face controls not yet implemented',
+      'hair card system with 22 styles pending',
+      'skinned clothing with LODs pending',
+      'LOD meshes (lod1/lod2/lod3) pending',
+    ],
+  },
 };
 
 /**

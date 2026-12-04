@@ -38,12 +38,13 @@ import {
 const assetPath = (file) => fileURLToPath(new URL(`../src/world/assets/characters/${file}`, import.meta.url));
 
 test('the library has distinct male and female bodies with provenance and pinned checksums', () => {
-  assert.equal(PLAYER_IDENTITIES.length, 4);
+  assert.equal(PLAYER_IDENTITIES.length, 5);
   assert.deepEqual(PLAYER_IDENTITY_IDS, [
     'casual-man-cc0',
     'quaternius-male',
     'quaternius-female',
     'studio-2026',
+    'tgg-humanoid-base',
   ]);
   const male = identityById('quaternius-male');
   const female = identityById('quaternius-female');

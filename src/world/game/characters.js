@@ -31,6 +31,7 @@ const SOURCES = {
   'female-suit': ASSET('cast/female-suit.glb'),
   'male-hoodie': ASSET('cast/male-hoodie.glb'),
   'female-punk': ASSET('cast/female-punk.glb'),
+  'tgg-humanoid-base': ASSET('identity/tgg-humanoid-base.glb'),
 };
 /**
  * One shared clip library. The clips are pure FK, so the same joint angles put
@@ -164,14 +165,17 @@ export function loadAuthoredCharacter(id = 'male-suit') {
   if (CACHE.has(id)) return CACHE.get(id);
   const entry = AUTHORED_CHARACTERS[id];
   if (!entry || !SOURCES[id]) return Promise.reject(new Error(`unknown authored character: ${id}`));
+
+  // Special handling for TGG Humanoid Base — supports blendshapes and authored LODs
+  const isHumanoidBase = id === 'tgg-humanoid-base';
+
   const promise = (async () => {
     const gltf = await new GLTFLoader().loadAsync(SOURCES[id]);
     const scene = prepareScene(gltf.scene);
     const shared = CLIP_LIBRARIES[entry.clipSource]
       ? await clipLibrary(entry.clipSource)
       : new Map((gltf.animations || []).map((clip) => [clip.name, clip]));
-    // The modular outfits carry a baked ground offset and per-clip lifts; the
-    // single-model characters are planted by measuring their bind pose once.
+
     const calibrated = entry.clipSource === 'cast' && calibrationFor(id);
     const groundOffset = calibrated ? groundOffsetFor(id) : groundOffsetOf(scene);
     const clips = CLIP_LIBRARIES[entry.clipSource]
@@ -180,19 +184,51 @@ export function loadAuthoredCharacter(id = 'male-suit') {
     const roles = entry.clipRoles || {};
     const target = entry.height || 1.8;
     const measured = new THREE.Box3().setFromObject(scene).getSize(new THREE.Vector3()).y || target;
+
+    // Extract blendshape/morph target dictionary if present
+    let morphTargets = null;
+    let skinnedMesh = null;
+    scene.traverse((node) => {
+      if (node.isSkinnedMesh && !skinnedMesh) {
+        skinnedMesh = node;
+        if (node.morphTargetDictionary && Object.keys(node.morphTargetDictionary).length > 0) {
+          morphTargets = node.morphTargetDictionary;
+        }
+      }
+    });
+
+    // Load LOD meshes for humanoid base
+    let lodScenes = null;
+    if (isHumanoidBase && entry.lodFiles?.length) {
+      lodScenes = [];
+      for (const lodFile of entry.lodFiles) {
+        try {
+          const lodUrl = new URL(`../assets/characters/${lodFile}`, import.meta.url).href;
+          const lodGltf = await new GLTFLoader().loadAsync(lodUrl);
+          const lodScene = prepareScene(lodGltf.scene);
+          lodScenes.push(lodScene);
+        } catch (e) {
+          console.warn(`[tgg-humanoid-base] Failed to load LOD ${lodFile}:`, e.message);
+        }
+      }
+    }
+
     return {
       id,
       entry,
       scene,
       clips,
-      // Some rigs ship at human scale already; a skinned bounding box is not
-      // reliable enough to rescale them, so the catalogue decides.
       scale: entry.nativeScale ? 1 : target / measured,
       groundOffset,
       calibration: calibrated ? { ...calibrationFor(id).lifts } : {},
       roleClip: (role) => clips.get(roles[role]) || null,
       clip: (name) => clips.get(name) || null,
       clipNames: () => [...clips.keys()],
+      // Humanoid base extensions
+      morphTargets,
+      skinnedMesh,
+      lodScenes,
+      isHumanoidBase: true,
     };
   })();
   CACHE.set(id, promise);
@@ -204,9 +240,13 @@ export function loadAuthoredCharacter(id = 'male-suit') {
  * drive the mixer and to move the figure.
  */
 export function createAuthoredFigure({ resource, x = 0, z = 0, heading = 0, proxySeed = 3, role = 'idle' }) {
+  const isHumanoidBase = resource.isHumanoidBase === true;
+
+  // Clone the main model (LOD0)
   const model = cloneSkinned(resource.scene);
   model.scale.setScalar(resource.scale || 1);
   model.position.y = resource.groundOffset || 0;
+
   const mixer = new THREE.AnimationMixer(model);
   const actions = new Map();
   const actionFor = (nextRole) => {
@@ -218,21 +258,57 @@ export function createAuthoredFigure({ resource, x = 0, z = 0, heading = 0, prox
   const action = actionFor(role);
   action?.setEffectiveWeight(1).play();
 
+  // Blendshape controls for humanoid base
+  const blendshapeControls = {};
+  if (isHumanoidBase && resource.morphTargets) {
+    // Initialize all blendshapes to 0
+    Object.keys(resource.morphTargets).forEach(name => {
+      blendshapeControls[name] = 0;
+    });
+  }
+
   const lod = new THREE.LOD();
   lod.position.set(x, 0, z);
   lod.rotation.y = heading;
-  lod.addLevel(model, CHARACTER_LOD[0].distance);
 
-  const proxy = createCrowd({ count: 1, seed: proxySeed });
-  const proxyGroup = new THREE.Group();
-  proxy.place(0, { x: 0, z: 0, heading: 0 });
-  proxy.setVisible(1);
-  proxy.flush();
-  proxy.addTo(proxyGroup);
-  lod.addLevel(proxyGroup, CHARACTER_LOD[1].distance);
-  lod.addLevel(new THREE.Object3D(), CHARACTER_LOD[2].distance);
+  if (isHumanoidBase && resource.lodScenes && resource.lodScenes.length > 0) {
+    // Use authored LOD meshes
+    lod.addLevel(model, CHARACTER_LOD[0].distance);
+    resource.lodScenes.forEach((lodScene, index) => {
+      const lodModel = cloneSkinned(lodScene);
+      lodModel.scale.setScalar(resource.scale || 1);
+      lodModel.position.y = resource.groundOffset || 0;
+      const distance = index === 0 ? CHARACTER_LOD[1].distance : CHARACTER_LOD[2].distance;
+      lod.addLevel(lodModel, distance);
+    });
+    lod.addLevel(new THREE.Object3D(), CHARACTER_LOD[2].distance + 10);
+  } else {
+    // Standard LOD chain with crowd proxy
+    lod.addLevel(model, CHARACTER_LOD[0].distance);
+    const proxy = createCrowd({ count: 1, seed: proxySeed });
+    const proxyGroup = new THREE.Group();
+    proxy.place(0, { x: 0, z: 0, heading: 0 });
+    proxy.setVisible(1);
+    proxy.flush();
+    proxy.addTo(proxyGroup);
+    lod.addLevel(proxyGroup, CHARACTER_LOD[1].distance);
+    lod.addLevel(new THREE.Object3D(), CHARACTER_LOD[2].distance);
+  }
 
-  const figure = { lod, model, mixer, setRole, outfit: resource.id, role, action };
+  const figure = {
+    lod,
+    model,
+    mixer,
+    setRole,
+    outfit: resource.id,
+    role,
+    action,
+    // Humanoid base extensions
+    isHumanoidBase,
+    morphTargets: resource.morphTargets,
+    blendshapeControls,
+    skinnedMesh: resource.skinnedMesh,
+  };
 
   /** Swap an animation role (idle -> perform) without rebuilding the figure. */
   function setRole(nextRole, { fade = 0.35 } = {}) {
@@ -244,6 +320,29 @@ export function createAuthoredFigure({ resource, x = 0, z = 0, heading = 0, prox
     figure.role = nextRole;
     return true;
   }
+
+  /** Apply blendshape weights to the humanoid base. */
+  figure.setBlendshape = (name, weight) => {
+    if (!isHumanoidBase || !resource.morphTargets || !(name in resource.morphTargets)) return false;
+    const index = resource.morphTargets[name];
+    if (model.morphTargetInfluences) {
+      model.morphTargetInfluences[index] = Math.max(0, Math.min(1, weight));
+      blendshapeControls[name] = weight;
+      return true;
+    }
+    return false;
+  };
+
+  /** Apply multiple blendshapes at once. */
+  figure.setBlendshapes = (weights) => {
+    if (!isHumanoidBase) return;
+    Object.entries(weights).forEach(([name, weight]) => {
+      figure.setBlendshape(name, weight);
+    });
+  };
+
+  /** Get current blendshape weights. */
+  figure.getBlendshapes = () => ({ ...blendshapeControls });
 
   return figure;
 }
