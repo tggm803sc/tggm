@@ -8,7 +8,7 @@
     />
     <meta name="theme-color" content="#0C0E11" />
     <meta name="mobile-web-app-capable" content="yes" />
-    <title>TGG World — Act I · Keys to the Coupe</title>
+    <title>TGG World — Enter the City</title>
     <link
       rel="icon"
       href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%230C0E11'/><path d='M7 9h18v5h-6v13h-6V14H7z' fill='%23C7FF00'/></svg>"
@@ -18,6 +18,11 @@
   <body>
     <div id="scene" aria-hidden="true"></div>
     <div id="vignette" aria-hidden="true"></div>
+    <div id="bootError" class="boot-error" role="alert" aria-live="assertive" hidden>
+      <strong>WORLD BOOT INTERRUPTED</strong>
+      <span id="bootErrorMessage">The game could not start.</span>
+      <small>Reload the game. If the problem continues, try a browser with WebGL support enabled.</small>
+    </div>
 
     <header class="hud-top">
       <div class="mission">
@@ -44,6 +49,7 @@
       <div class="map-wrap">
         <canvas id="minimap" aria-label="City minimap"></canvas>
         <div class="map-actions">
+          <button id="btnCamera" class="chip-btn camera-chip" title="Change camera view" aria-label="Camera view: chase">CAM · CHASE</button>
           <button id="btnMute" class="chip-btn" title="Mute engine" aria-label="Mute engine">♪</button>
           <button id="btnRestart" class="chip-btn" title="Restart run" aria-label="Restart run">⟲</button>
         </div>
@@ -74,33 +80,60 @@
     <p class="rotate-hint">Rotate your phone for the wide view</p>
     <p class="desktop-hint">WASD / arrows to drive · SPACE handbrake · R restart · M mute</p>
 
-    <div id="start" class="overlay">
-      <div class="card">
-        <p class="eyebrow">TGG WORLD · ACT I</p>
-        <h1>Keys to the Coupe</h1>
-        <p class="lede">
-          Neon night on Harbour Row. Take the coupe out of the TGG HQ bay, run it to
-          Studio 808, then carry the master to The Vault.
-        </p>
-        <div class="split">
-          <div>
-            <h2>On the phone</h2>
-            <p>Hold <b>GAS</b>, steer with ◀ ▶, stop with <b>BRAKE</b>.</p>
+    <div id="start" class="overlay launch-overlay">
+      <div class="launch-backdrop" aria-hidden="true">
+        <div class="launch-orbit launch-orbit-one"></div>
+        <div class="launch-orbit launch-orbit-two"></div>
+        <div class="launch-grid"></div>
+      </div>
+      <main class="card launch-card" aria-labelledby="launchTitle">
+        <header class="launch-topbar">
+          <div class="launch-brand">
+            <span class="launch-mark">TGG</span>
+            <span class="launch-brand-name">WORLD <i>®</i></span>
           </div>
-          <div>
-            <h2>On a keyboard</h2>
-            <p><b>W A S D</b> or arrows. <b>R</b> restarts, <b>M</b> mutes.</p>
+          <span class="launch-edition">OPEN-WORLD CAREER SIM</span>
+        </header>
+
+        <section class="launch-hero">
+          <div class="launch-copy">
+            <p class="eyebrow">YOUR CITY. YOUR CAREER. YOUR LEGACY.</p>
+            <h1 id="launchTitle">MAKE<br /><span>YOUR MOVE.</span></h1>
+            <p class="lede">
+              Build your name in the entertainment capital. Start behind the wheel,
+              find your people, and turn one opportunity into a whole new life.
+            </p>
+            <div class="launch-tags" aria-label="Game features">
+              <span>OPEN CITY</span><span>CAREER PATHS</span><span>PC + MOBILE</span>
+            </div>
           </div>
+          <aside class="launch-mission">
+            <p class="launch-overline">NOW ENTERING</p>
+            <p class="launch-act">ACT I <span> / </span> KEYS TO THE COUPE</p>
+            <div class="launch-mission-art" aria-hidden="true">
+              <div class="launch-sun"></div><div class="launch-road"></div>
+              <div class="launch-cityline"></div>
+            </div>
+            <p class="launch-mission-title">THE NIGHT IS YOURS.</p>
+            <p class="launch-mission-copy">Harbour Row → Studio 808 → The Vault</p>
+          </aside>
+        </section>
+
+        <div class="launch-divider"></div>
+        <div class="launch-controls">
+          <div class="launch-control"><span class="control-icon">⌖</span><span><b>EXPLORE</b><small>Discover the city</small></span></div>
+          <div class="launch-control"><span class="control-icon">✦</span><span><b>BUILD</b><small>Shape your career</small></span></div>
+          <div class="launch-control"><span class="control-icon">↗</span><span><b>RISE</b><small>Make your name known</small></span></div>
         </div>
-        <button id="btnStart" class="cta">Start the engine</button>
-        <a class="campaign-link" href="./cargo-mission.html">NEW MISSION · SALT FLATS AIR CARGO →</a>
-        <p class="fine">
-          Prototype slice · one district, ambient traffic, pedestrians and signal lights
-          that the AI obeys, no damage model. World, car and mission data are DEMO.
-          Built with three.js.
+
+        <button id="btnStart" class="cta launch-cta">ENTER TGG WORLD <span aria-hidden="true">→</span></button>
+        <a class="campaign-link" href="./cargo-mission.html">PLAY SALT FLATS AIR CARGO MISSION <span aria-hidden="true">↗</span></a>
+        <p class="fine launch-fine">
+          First playable slice · Harbour Row driving and the Salt Flats cargo mission are available.
+          Additional careers, economy systems and story chapters are still in development.
         </p>
         <p class="best-line" id="startBest">No completed run on this device yet</p>
-      </div>
+      </main>
     </div>
 
     <div id="complete" class="overlay hidden">
@@ -127,6 +160,25 @@
       </div>
     </div>
 
+    <script>
+      (() => {
+        const showBootError = (message) => {
+          const panel = document.getElementById("bootError");
+          const detail = document.getElementById("bootErrorMessage");
+          if (!panel || !detail) return;
+          detail.textContent = message || "The game could not start.";
+          panel.hidden = false;
+        };
+        window.addEventListener("error", (event) => {
+          if (event.message || event.target?.tagName === "SCRIPT") {
+            showBootError("A game module or graphics component failed to load. Reload to try again.");
+          }
+        }, true);
+        window.addEventListener("unhandledrejection", () => {
+          showBootError("A game startup task failed. Reload to try again.");
+        });
+      })();
+    </script>
     <script type="module" src="./game.js"></script>
   </body>
 </html>
