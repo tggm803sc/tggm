@@ -1,18 +1,18 @@
-name: Publish Living City complete source with asset census fix
+name: Publish Living City complete source with console menu 2027
 
 on:
   push:
     branches:
       - recovery/publish-living-city-source-24448
     paths:
-      - .github/workflows/publish-living-city-source-asset-census-fix.yml
+      - .github/workflows/publish-living-city-source-console-menu-2027.yml
   workflow_dispatch:
 
 permissions:
   contents: write
 
 concurrency:
-  group: living-city-source-asset-census-fix
+  group: living-city-source-console-menu-2027
   cancel-in-progress: false
 
 jobs:
@@ -22,7 +22,7 @@ jobs:
       - name: Check out current reviewed Living City source
         uses: actions/checkout@v4
         with:
-          ref: e1f81a519a7ad776d1467579efe5af8cb49f0bc7
+          ref: 737e8a38723682b53b30357d5be4b7136df8ba79
           fetch-depth: 1
 
       - name: Download and verify original full production asset package
@@ -42,7 +42,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p /tmp/tgg-world-source-current
-          git archive --format=tar e1f81a519a7ad776d1467579efe5af8cb49f0bc7 | tar -xf - -C /tmp/tgg-world-source-current
+          git archive --format=tar 737e8a38723682b53b30357d5be4b7136df8ba79 | tar -xf - -C /tmp/tgg-world-source-current
           rsync -a \
             --exclude='.git/' \
             --exclude='.github/' \
@@ -51,6 +51,8 @@ jobs:
             /tmp/tgg-world-source-current/ /tmp/tgg-world-source-full/
           rm -rf /tmp/tgg-world-source-full/.github
           test -f /tmp/tgg-world-source-full/test/asset-census.test.js
+          grep -q "w-menu-services" /tmp/tgg-world-source-full/src/world/ui/menu.js
+          grep -q "w-menu-skyline" /tmp/tgg-world-source-full/src/world/world.css
           grep -q "sources\[ext\] >= floors\[ext.slice(1)\]" /tmp/tgg-world-source-full/test/asset-census.test.js
           grep -q "chase-close" /tmp/tgg-world-source-full/src/world/game/vehicle-camera.js
           grep -q "chase-far" /tmp/tgg-world-source-full/src/world/game/vehicle-camera.js
@@ -61,24 +63,24 @@ jobs:
         run: |
           set -euo pipefail
           cd /tmp/tgg-world-source-full
-          zip -qr /tmp/tgg-world-source-asset-census-fix.zip .
-          sha256sum /tmp/tgg-world-source-asset-census-fix.zip | tee /tmp/SHA256SUMS.txt
+          zip -qr /tmp/tgg-world-source-console-menu-2027.zip .
+          sha256sum /tmp/tgg-world-source-console-menu-2027.zip | tee /tmp/SHA256SUMS.txt
           {
-            echo "Current Living City source commit: e1f81a519a7ad776d1467579efe5af8cb49f0bc7"
+            echo "Current Living City source commit: 737e8a38723682b53b30357d5be4b7136df8ba79"
             echo "Original complete binary asset package preserved from tgg-world-source-f1ee213."
-            echo "Archive bytes: $(stat -c%s /tmp/tgg-world-source-asset-census-fix.zip)"
+            echo "Archive bytes: $(stat -c%s /tmp/tgg-world-source-console-menu-2027.zip)"
             echo "SHA-256: $(cut -d' ' -f1 /tmp/SHA256SUMS.txt)"
-            echo "Asset census now enforces documented minimum floors while retaining the bundle completeness proof."
+            echo "The 2027 console-style title screen is included with the eight-mode camera and current character/story systems."
           } > /tmp/release-notes.md
 
       - name: Publish immutable complete source archive
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: tgg-living-city-source-asset-census-fix
-          target_commitish: e1f81a519a7ad776d1467579efe5af8cb49f0bc7
-          name: TGG World Living City complete source — asset census fix
+          tag_name: tgg-living-city-source-console-menu-2027
+          target_commitish: 737e8a38723682b53b30357d5be4b7136df8ba79
+          name: TGG World Living City complete source — console menu 2027
           body_path: /tmp/release-notes.md
-          files: /tmp/tgg-world-source-asset-census-fix.zip
+          files: /tmp/tgg-world-source-console-menu-2027.zip
           draft: false
           prerelease: false
           make_latest: false
