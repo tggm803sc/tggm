@@ -23,26 +23,25 @@ export function validatePatchPath(input){
 }
 
 function lineDiff(before,after){
-  const a=before.split('\n');
-  const b=after.split('\n');
+  const a=before===''?[]:before.split('\n');
+  const b=after===''?[]:after.split('\n');
   if(a.length*b.length>MAX_DIFF_CELLS){
-    return {text:'[diff omitted: file exceeds bounded line-diff budget]',truncated:true};
+    return {text:'[diff omitted: file exceeds bounded line-diff budget]',additions:0,deletions:0,truncated:true};
   }
-  const rows=a.length+1,cols=b.length+1;
-  const dp=Array.from({length:rows},()=>new Uint16Array(cols));
+  const dp=Array.from({length:a.length+1},()=>new Uint16Array(b.length+1));
   for(let i=a.length-1;i>=0;i--){
     for(let j=b.length-1;j>=0;j--){
       dp[i][j]=a[i]===b[j]?dp[i+1][j+1]+1:Math.max(dp[i+1][j],dp[i][j+1]);
     }
   }
   const ops=[];
-  let i=0,j=0;
+  let i=0,j=0,additions=0,deletions=0;
   while(i<a.length||j<b.length){
     if(i<a.length&&j<b.length&&a[i]===b[j]){ops.push(' '+a[i]);i++;j++;}
-    else if(j<b.length&&(i===a.length||dp[i][j+1]>=dp[i+1][j])){ops.push('+'+b[j]);j++;}
-    else{ops.push('-'+a[i]);i++;}
+    else if(j<b.length&&(i===a.length||dp[i][j+1]>=dp[i+1][j])){ops.push('+'+b[j]);additions++;j++;}
+    else{ops.push('-'+a[i]);deletions++;i++;}
   }
-  return {text:ops.map((line,index)=>index===0?'@@ '+line:line).join('\n'),truncated:false};
+  return {text:ops.join('\n'),additions,deletions,truncated:false};
 }
 
 /* Pure preview builder. It never writes to disk or calls a source provider. */
@@ -75,13 +74,19 @@ export function buildPatchPreview({repo,baseSha,files=[],baseFiles={}}={}){
     total+=beforeSize+afterSize;
     if(total>MAX_TOTAL_CHARS)throw new Error('patch_too_large');
     const status=deleting?'deleted':!exists?'added':before===after?'unchanged':'modified';
-    const diff=status==='unchanged'?{text:'[no changes]',truncated:false}:lineDiff(before??'',after??'');
+    const diff=status==='unchanged'
+      ? {text:'[no changes]',additions:0,deletions:0,truncated:false}
+      : before===null
+        ? {text:(after??'').split('\n').filter((line,index,array)=>line!==''||array.length>1).map(line=>'+'+line).join('\n'),additions:(after??'').split('\n').filter((line,index,array)=>line!==''||array.length>1).length,deletions:0,truncated:false}
+        : after===null
+          ? {text:before.split('\n').filter((line,index,array)=>line!==''||array.length>1).map(line=>'-'+line).join('\n'),additions:0,deletions:before.split('\n').filter((line,index,array)=>line!==''||array.length>1).length,truncated:false}
+          : lineDiff(before,after);
     planned.push({
       path,status,
       base_hash:before===null?null:hash(before),
       proposed_hash:after===null?null:hash(after),
-      additions:diff.text.split('\n').filter(line=>line.startsWith('+')).length,
-      deletions:diff.text.split('\n').filter(line=>line.startsWith('-')).length,
+      additions:diff.additions,
+      deletions:diff.deletions,
       diff:diff.text,
       diff_truncated:diff.truncated
     });
