@@ -1,5 +1,6 @@
 import http from 'node:http';
 import {buildProjectLensSnapshot} from '../tgg-intelligence/project-lens.mjs';
+import {rankNavigatorPaths} from '../tgg-intelligence/navigator.mjs';
 
 const DEFAULT_SOURCE_URL = 'http://127.0.0.1:10030';
 const DEFAULT_PROJECTS_URL = 'http://127.0.0.1:10020';
@@ -176,7 +177,7 @@ export class TggAgent{
         'agent-registration','agent-health',
         'source-repo','source-branch','source-commit','source-check-run','source-repos',
         'higgsfield-job','higgsfield-job-status','higgsfield-cancel','higgsfield-retry',
-        'projects-checkpoint','projects-event','projects-registry','project-lens-read-only','navigator-search-read-only','agent-recovery'
+        'projects-checkpoint','projects-event','projects-registry','project-lens-read-only','navigator-search-read-only','navigator-fuzzy-paths-read-only','agent-recovery'
       ],
       job_states:['queued','running','completed','failed','cancelled'],
       honest_job_status:true,
@@ -192,7 +193,8 @@ export class TggAgent{
         events:'/v1/agent/events',
         registry:'/v1/agent/registry',
         project_lens:'/v1/agent/visual-intelligence/project-lens',
-        navigator_search:'/v1/agent/visual-intelligence/navigator/search'
+        navigator_search:'/v1/agent/visual-intelligence/navigator/search',
+        navigator_paths:'/v1/agent/visual-intelligence/navigator/paths'
       }
     };
   }
@@ -477,6 +479,18 @@ export class TggAgent{
     const max=Math.max(1,Math.min(200,Number(limit)||100));
     const params=new URLSearchParams({q,ref:revision,limit:String(max)});
     return tggFetch(this.sourceUrl, '/v1/repos/'+encodeURIComponent(repo)+'/search?'+params.toString(), {retries:1});
+  }
+
+  /* Read-only fuzzy path discovery ranks the authoritative TGG Source tree. */
+  async searchNavigatorPaths({repo, query, ref='HEAD', limit=50, extensions=[]}={}){
+    validRepoName(repo);
+    const revision=String(ref||'HEAD');
+    if(revision.length>200 || /[\\r\\n]/.test(revision))throw new Error('invalid_ref');
+    const params=new URLSearchParams({ref:revision});
+    const tree=await tggFetch(this.sourceUrl,'/v1/repos/'+encodeURIComponent(repo)+'/tree?'+params.toString(),{retries:1});
+    if(!tree.ok) return tree;
+    const results=rankNavigatorPaths(tree.data?.files,query,{limit,extensions});
+    return {ok:true,results,ref:revision,source:'tgg-source-tree',mode:'read-only-fuzzy-paths'};
   }
 
   /* Read-only Visual Intelligence Project Lens; reuses existing service APIs. */
