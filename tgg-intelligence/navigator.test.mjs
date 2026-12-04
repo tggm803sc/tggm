@@ -10,7 +10,7 @@ const files=[
 ];
 
 test('Navigator ranks exact and basename matches above weaker fuzzy matches',()=>{
-  const rows=rankNavigatorPaths(files,'avatar-config');
+  const rows=rankNavigatorPaths(files,'avatar');
   assert.equal(rows[0].path,'src/world/avatar-config.js');
   assert.ok(rows[0].score>rows[1].score);
 });
