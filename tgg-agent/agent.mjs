@@ -647,7 +647,7 @@ export function createAgentServer({agent, port=Number(process.env.TGG_KILON_AGEN
   const ALLOWED_METHODS = new Set(['GET','POST','OPTIONS']);
   function requireInternalAuthorization(req){
     const expected=String(process.env.TGG_PROJECTS_INTERNAL_TOKEN||'');
-    const supplied=String(req.headers.authorization||'').replace(/^Bearer\\s+/i,'');
+    const supplied=String(req.headers.authorization||'').replace(/^Bearer\s+/i,'');
     if(!expected||Buffer.byteLength(expected)<32||Buffer.byteLength(supplied)!==Buffer.byteLength(expected)||!crypto.timingSafeEqual(Buffer.from(supplied),Buffer.from(expected))){
       const error=new Error('internal_authorization_required');error.status=401;throw error;
     }
