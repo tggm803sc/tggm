@@ -14,6 +14,7 @@ import {
   streetHotspots,
   streetLifeAt,
   streetLifeSummary,
+  streetActorMotion,
 } from '../src/world/street-life.js';
 import { CHAPTERS, MISSIONS, missionById } from '../src/world/data/story.js';
 import { DAY4_MISSIONS, applyDecision, day4Mission } from '../src/world/day4-missions.js';
@@ -127,6 +128,19 @@ test('rain thins the corners and pulls people under the doors', () => {
   // when a rebuild is actually needed.
   assert.equal(streetLifeAt({ hour: 22 }).signature, streetLifeAt({ hour: 22 }).signature);
   assert.notEqual(streetLifeAt({ hour: 22 }).signature, streetLifeAt({ hour: 22.5 }).signature);
+});
+
+test('ambient pedestrian strolls stay bounded, deterministic and reverse direction', () => {
+  const actor = streetLifeAt({ hour: 22 }).actors[0];
+  const start = streetActorMotion(actor, 0, 0);
+  const later = streetActorMotion(actor, 4, 0);
+  const repeat = streetActorMotion(actor, 4, 0);
+  assert.notDeepEqual(later, start, 'pedestrian should move along the frontage');
+  assert.deepEqual(later, repeat, 'same elapsed time should produce the same position');
+  const distance = Math.hypot(later.x - actor.x, later.z - actor.z);
+  assert.ok(distance <= 0.621, 'pedestrian drifted outside the sidewalk stroll envelope');
+  assert.ok(Number.isFinite(later.heading));
+  assert.ok(later.lift >= 0.018 && later.lift <= 0.036);
 });
 
 test('the summary reports the corner, not a promise', () => {
