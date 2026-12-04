@@ -36,6 +36,12 @@ import {
 
 const SPAWN = { x: 39, z: 39, heading: Math.PI };
 
+// Access storage once behind a guard. Browsers in private/restricted contexts can
+// throw from the localStorage getter itself, before getItem/setItem is reached.
+const safeStorage = (() => {
+  try { return window.localStorage; } catch { return null; }
+})();
+
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x04060a);
 scene.fog = new THREE.FogExp2(0x04060a, 0.0038);
@@ -63,7 +69,7 @@ const graphicsStudio = createGraphicsStudio({
   scene,
   camera,
   quality: smallScreen ? 'low' : 'high',
-  storage: window.localStorage,
+  storage: safeStorage,
   applyQuality(name) {
     const ratios = { low: 1, medium: 1.35, high: 1.75, ultra: 2 };
     const pixelRatio = Math.min(window.devicePixelRatio || 1, ratios[name] ?? ratios.medium);
@@ -77,8 +83,7 @@ const graphicsStudio = createGraphicsStudio({
 let character = null;
 (async () => {
   try {
-    let playerStorage = null;
-    try { playerStorage = window.localStorage; } catch { /* storage may be blocked */ }
+    const playerStorage = safeStorage;
     const profileResult = loadPlayerProfile(playerStorage);
     const playerProfile = profileResult.status === 'ok' ? profileResult.profile : null;
     character = await createCharacter('local');
@@ -389,13 +394,7 @@ async function loadCloudSave() {
 // One queued run, retried with the same id until the server acknowledges it.
 // Without this a lost response means a fresh id on the next attempt, which the
 // server legitimately counts as another run.
-const runStore = (() => {
-  try {
-    return window.localStorage;
-  } catch {
-    return null;
-  }
-})();
+const runStore = safeStorage;
 let retryAttempt = 0;
 let retryTimer = null;
 
