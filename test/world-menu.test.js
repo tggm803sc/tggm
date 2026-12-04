@@ -88,3 +88,55 @@ test('the Profiles menu shows three independent career slots', () => {
     dom.restore();
   }
 });
+
+
+test('world services are grouped behind one console menu control', () => {
+  const dom = installDom();
+  try {
+    const root = dom.createElement('main');
+    let opened = '';
+    mountMenu(root, {
+      save: null,
+      project: null,
+      settings: {},
+      onAgency() { opened = 'agency'; },
+      onIndustry() { opened = 'industry'; },
+      onManagement() { opened = 'management'; },
+      onProduction() { opened = 'production'; },
+    });
+    const toggle = root.querySelectorAll('button').find((button) => button.textContent === 'World Services');
+    const panel = root.querySelector('.w-menu-services');
+    assert.ok(toggle);
+    assert.ok(panel);
+    assert.equal(panel.classList.contains('open'), false);
+    toggle.click();
+    assert.equal(panel.classList.contains('open'), true);
+    root.querySelectorAll('button').find((button) => button.textContent === 'Agency HQ').click();
+    assert.equal(opened, 'agency');
+    assert.equal(panel.classList.contains('open'), false);
+  } finally {
+    dom.restore();
+  }
+});
+
+test('story and mission select starts tucked away and opens on demand', () => {
+  const dom = installDom();
+  try {
+    const root = dom.createElement('main');
+    mountMenu(root, { save: null, project: null, settings: {} });
+    const main = root.querySelector('.w-menu-main');
+    const toggle = root.querySelectorAll('button').find((button) => button.textContent === 'Story & missions');
+    assert.ok(main);
+    assert.ok(toggle);
+    assert.equal(main.classList.contains('is-story-open'), false);
+    toggle.click();
+    assert.equal(main.classList.contains('is-story-open'), true);
+    assert.equal(toggle.getAttribute('aria-expanded'), 'true');
+    assert.equal(toggle.textContent, 'Close story select');
+    toggle.click();
+    assert.equal(main.classList.contains('is-story-open'), false);
+    assert.equal(toggle.getAttribute('aria-expanded'), 'false');
+  } finally {
+    dom.restore();
+  }
+});

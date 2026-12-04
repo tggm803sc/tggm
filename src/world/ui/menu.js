@@ -165,8 +165,8 @@ export function mountMenu(root, { save, project, settings = {}, profiles = [], a
   const screen = h('div', { class: 'w-screen w-menu' });
   screen.innerHTML = `
     <div class="w-menu-sky" aria-hidden="true">
-      <div class="w-runway"></div>
-      <div class="w-terminal"></div>
+      <div class="w-menu-skyline"></div>
+      <div class="w-menu-horizon"></div>
       <div class="w-menu-glow"></div>
       <div class="w-menu-grain"></div>
     </div>
@@ -174,6 +174,27 @@ export function mountMenu(root, { save, project, settings = {}, profiles = [], a
 
   // The chrome is built as elements rather than parsed from a template, so the
   // menu renders under a headless DOM as well as in the browser.
+  const services = h(
+    'nav',
+    { class: 'w-menu-services', 'aria-label': 'World services' },
+    h('span', { class: 'w-menu-services-title', text: 'WORLD SERVICES' }),
+    h('button', { class: 'w-btn ghost', type: 'button', text: 'Agency HQ', onclick: () => { services.classList.remove('open'); onAgency?.(); } }),
+    h('button', { class: 'w-btn ghost', type: 'button', text: 'Talent & Agencies', onclick: () => { services.classList.remove('open'); onIndustry?.(); } }),
+    h('button', { class: 'w-btn ghost', type: 'button', text: 'Management Company', onclick: () => { services.classList.remove('open'); onManagement?.(); } }),
+    h('button', { class: 'w-btn ghost', type: 'button', text: 'Production dashboard', onclick: () => { services.classList.remove('open'); onProduction?.(); } }),
+  );
+  const servicesToggle = h('button', {
+    class: 'w-btn ghost w-services-toggle',
+    type: 'button',
+    text: 'World Services',
+    'aria-expanded': 'false',
+    onclick: () => {
+      const open = !services.classList.contains('open');
+      if (open) services.classList.add('open');
+      else services.classList.remove('open');
+      servicesToggle.setAttribute('aria-expanded', String(open));
+    },
+  });
   const header = h(
     'header',
     { class: 'w-menu-top' },
@@ -183,20 +204,34 @@ export function mountMenu(root, { save, project, settings = {}, profiles = [], a
       h('span', { class: 'w-brand-mark', text: 'TGG' }),
       h('span', { class: 'w-brand-text' }, 'CREATIVE UNIVERSE ', h('em', { text: '·' }), ' WORLD'),
     ),
+    h('span', { class: 'w-menu-status', text: 'MERIDIAN · NIGHT SHIFT' }),
     h(
       'div',
       { class: 'w-menu-top-actions' },
-      createFullscreenButton(),
-      h('a', { class: 'w-btn ghost w-tv-link', href: './play.html', text: 'TV mode' }),
+      servicesToggle,
       h('button', { class: 'w-btn ghost', type: 'button', text: 'Profiles', onclick: () => mountProfiles(screen, profiles, activeSlot, onSelectProfile, onCreateInSlot) }),
       h('button', { class: 'w-btn ghost', type: 'button', text: 'Settings', onclick: () => mountSettings(screen, settings, onSettingsChange) }),
-      h('button', { class: 'w-btn ghost', type: 'button', text: 'Agency HQ', onclick: onAgency }),
-      h('button', { class: 'w-btn ghost', type: 'button', text: 'Talent & Agencies', onclick: onIndustry }),
-      h('button', { class: 'w-btn ghost', type: 'button', text: 'Management Company', onclick: onManagement }),
-      h('button', { class: 'w-btn ghost', type: 'button', text: 'Production dashboard', onclick: onProduction }),
+      createFullscreenButton(),
+      h('a', { class: 'w-btn ghost w-tv-link', href: './play.html', text: 'TV mode' }),
     ),
   );
   screen.appendChild(header);
+  screen.appendChild(services);
+
+  const storyToggle = h('button', {
+    class: 'w-btn large ghost w-story-toggle',
+    type: 'button',
+    text: 'Story & missions',
+    'aria-expanded': 'false',
+    onclick: () => {
+      const menuMain = screen.querySelector('.w-menu-main');
+      const open = !!menuMain && !menuMain.classList.contains('is-story-open');
+      if (open) menuMain.classList.add('is-story-open');
+      else menuMain?.classList.remove('is-story-open');
+      storyToggle.setAttribute('aria-expanded', String(open));
+      storyToggle.textContent = open ? 'Close story select' : 'Story & missions';
+    },
+  });
 
   const hero = h(
     'section',
@@ -220,12 +255,14 @@ export function mountMenu(root, { save, project, settings = {}, profiles = [], a
             type: 'button',
             onclick: () => onContinue(resumeId),
           }, summary ? `Continue · ${summary.name}` : 'Continue')
-        : null,
+        : h('button', { class: 'w-btn primary large', type: 'button', onclick: onNewCareer }, 'Start career'),
       save
         ? h('button', { class: 'w-btn large', type: 'button', onclick: onCharacter }, 'Character Studio')
         : null,
-      h('button', { class: 'w-btn large', type: 'button', onclick: onNewCareer }, save ? 'New career' : 'Start career'),
-      h('button', { class: 'w-btn large ghost', type: 'button', onclick: onProduction }, 'Enter production'),
+      save
+        ? h('button', { class: 'w-btn large', type: 'button', onclick: onNewCareer }, 'New career')
+        : null,
+      storyToggle,
     ),
     save
       ? h(
