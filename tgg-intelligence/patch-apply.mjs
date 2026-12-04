@@ -48,20 +48,25 @@ export async function applyApprovedPatch({
   const created=await adapters.createBranch({repo,branch:patchBranch,from:baseSha});
   if(!created?.ok)return resultFailure(created,'patch_branch_create_failed');
   if(String(created.sha||'').toLowerCase()!==String(baseSha).toLowerCase()){
-    return {ok:false,status:409,code:'patch_branch_base_mismatch',expected_base:baseSha,actual_head:created.sha||null,patch_branch:patchBranch};
+    const cleanup=typeof adapters.cleanupBranch==='function'?await adapters.cleanupBranch({repo,branch:patchBranch,expectedHead:created.sha,baseSha,base:baseBranch}):null;
+    return {ok:false,status:409,code:'patch_branch_base_mismatch',expected_base:baseSha,actual_head:created.sha||null,patch_branch:patchBranch,cleanup};
   }
 
   const finalHead=await adapters.readBranchHead({repo,branch:baseBranch});
   if(!finalHead?.ok)return resultFailure(finalHead,'source_head_recheck_failed');
   if(String(finalHead.sha||'').toLowerCase()!==String(baseSha).toLowerCase()){
-    return {ok:false,status:409,code:'stale_base',expected_base:baseSha,current_head:finalHead.sha||null,patch_branch:patchBranch,approval_consumed:false};
+    const cleanup=typeof adapters.cleanupBranch==='function'?await adapters.cleanupBranch({repo,branch:patchBranch,expectedHead:baseSha,baseSha,base:baseBranch}):null;
+    return {ok:false,status:409,code:'stale_base',expected_base:baseSha,current_head:finalHead.sha||null,patch_branch:patchBranch,approval_consumed:false,cleanup};
   }
 
   const consumed=await adapters.consumeApproval({
     nonce:approval.nonce,repo,branch:patchBranch,base_sha:baseSha,
     patch_digest:approval.patch_digest,transaction_id:'tgg-patch-'+approval.nonce
   });
-  if(!consumed?.ok)return resultFailure(consumed,'approval_consumption_failed');
+  if(!consumed?.ok){
+    const cleanup=typeof adapters.cleanupBranch==='function'?await adapters.cleanupBranch({repo,branch:patchBranch,expectedHead:baseSha,baseSha,base:baseBranch}):null;
+    return {...resultFailure(consumed,'approval_consumption_failed'),cleanup};
+  }
 
   const committed=await adapters.commit({
     repo,branch:patchBranch,expectedHead:baseSha,
@@ -69,7 +74,8 @@ export async function applyApprovedPatch({
     files
   });
   if(!committed?.ok){
-    return {ok:false,status:committed?.status||502,code:committed?.code||'patch_commit_failed',approval_consumed:true,checkpoint:checkpoint.data||checkpoint,patch_branch:patchBranch,commit:committed};
+    const cleanup=typeof adapters.cleanupBranch==='function'?await adapters.cleanupBranch({repo,branch:patchBranch,expectedHead:baseSha,baseSha,base:baseBranch}):null;
+    return {ok:false,status:committed?.status||502,code:committed?.code||'patch_commit_failed',approval_consumed:true,checkpoint:checkpoint.data||checkpoint,patch_branch:patchBranch,commit:committed,cleanup};
   }
 
   const pull=await adapters.createPull({
