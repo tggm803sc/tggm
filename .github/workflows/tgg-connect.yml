@@ -1,0 +1,34 @@
+name: TGG CONNECT MCP and Worker
+on:
+  pull_request:
+    paths:
+      - 'tgg-connect/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - '.github/workflows/tgg-connect.yml'
+  push:
+    branches:
+      - main
+    paths:
+      - 'tgg-connect/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - '.github/workflows/tgg-connect.yml'
+permissions:
+  contents: read
+concurrency:
+  group: tgg-connect-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  connect-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      - name: Verify TGG CONNECT MCP and worker
+        run: npm run check:tgg-connect
