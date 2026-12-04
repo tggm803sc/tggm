@@ -74,13 +74,18 @@ const graphicsStudio = createGraphicsStudio({
 // Create character (Local protagonist)
 let character = null;
 (async () => {
-  character = await createCharacter('local');
-  scene.add(character.getGroup());
-  // Position character at Studio 808 for character close-up view
-  character.getGroup().position.set(195, 0, -117);
-  character.getGroup().rotation.y = Math.PI;
-  // Expose character to graphics studio for photo views
-  graphicsStudio.setCharacter?.(character);
+  try {
+    character = await createCharacter('local');
+    scene.add(character.getGroup());
+    // Position character at Studio 808 for character close-up view
+    character.getGroup().position.set(195, 0, -117);
+    character.getGroup().rotation.y = Math.PI;
+    // Expose character to graphics studio for photo views
+    graphicsStudio.setCharacter?.(character);
+  } catch (error) {
+    console.error('[TGG Character Studio] Local protagonist failed to initialize:', error);
+    showToast('Character loading failed. The world is still available; try reloading.');
+  }
 })();
 
 
