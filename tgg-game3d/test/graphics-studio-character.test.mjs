@@ -128,8 +128,27 @@ test('character GLB limits match character studio requirements', () => {
 test('runtime GLB loading enforces supplied character budgets before parsing', async (t) => {
   const overBudget = makeGLB({
     ...minimalCharacterJson,
-    materials: Array.from({ length: CHARACTER_GLB_LIMITS.materials + 1 }, (_, i) => ({ name: `material-${i}` })),
+    accessors: [
+      { bufferView: 0, componentType: 5126, count: CHARACTER_GLB_LIMITS.triangles * 3 + 300, type: 'VEC3' },
+      { bufferView: 1, componentType: 5126, count: CHARACTER_GLB_LIMITS.triangles * 3 + 300, type: 'VEC3' },
+      { bufferView: 2, componentType: 5126, count: CHARACTER_GLB_LIMITS.triangles * 3 + 300, type: 'VEC2' },
+      { bufferView: 3, componentType: 5123, count: CHARACTER_GLB_LIMITS.triangles * 3 + 300, type: 'SCALAR' },
+    ],
   });
+  const arrayBuffer = overBudget.buffer.slice(overBudget.byteOffset, overBudget.byteOffset + overBudget.byteLength);
+  t.mock.method(globalThis, 'fetch', async () => ({ ok: true, arrayBuffer: async () => arrayBuffer }));
+  class ShouldNotParseLoader {
+    async parseAsync() { throw new Error('loader must not parse an over-budget character'); }
+  }
+  await assert.rejects(
+    loadGLB('https://assets.example.test/character.glb', {
+      THREE: {},
+      GLTFLoader: ShouldNotParseLoader,
+      limits: CHARACTER_GLB_LIMITS,
+    }),
+    /failed validation:.*triangles.*budget/,
+  );
+});
   const arrayBuffer = overBudget.buffer.slice(overBudget.byteOffset, overBudget.byteOffset + overBudget.byteLength);
   t.mock.method(globalThis, 'fetch', async () => ({ ok: true, arrayBuffer: async () => arrayBuffer }));
   class ShouldNotParseLoader {
