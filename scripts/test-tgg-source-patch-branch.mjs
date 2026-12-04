@@ -38,6 +38,25 @@ try{
   assert.ok(!tree.some(item=>item.path==='src/stale.txt'));
   const main=await source.log(repo.name,'main',1);
   assert.equal(main[0].sha,repo.head,'main must remain unchanged');
+  // A failed multi-file write must restore the exact branch head and remove partial files.
+  const rollbackBranch='tgg/patch/rollback-'+crypto.randomUUID();
+  await source.createBranch(repo.name,rollbackBranch,repo.head);
+  await assert.rejects(()=>source.commitFiles(repo.name,{
+    branch:rollbackBranch,
+    expected_head:repo.head,
+    message:'test: force mid-transaction path validation failure',
+    files:[
+      {path:'src/partial-write.txt',content:'must be rolled back\\n'},
+      {path:'../escape.txt',content:'must never escape\\n'}
+    ]
+  }),/invalid_path/);
+  const rollbackHead=(await source.branches(repo.name)).find(item=>item.name===rollbackBranch);
+  assert.equal(rollbackHead.sha,repo.head,'failed patch transaction must restore the original branch head');
+  const rollbackTree=await source.tree(repo.name,rollbackBranch);
+  assert.ok(!rollbackTree.some(item=>item.path==='src/partial-write.txt'),'partial writes must be removed during rollback');
+  const gitStatus=(await (await import('node:child_process')).execFileSync('git',['status','--porcelain','--untracked-files=all'],{cwd:path.join(root,'repos',repo.name),encoding:'utf8'}));
+  assert.equal(gitStatus,'','failed patch transaction must leave the shared Source worktree clean');
+
   await assert.rejects(()=>source.createBranch(repo.name,'../escape',repo.head),/invalid_branch_name/);
   process.stdout.write('TGG Source hierarchical patch branch and compare-and-commit checks passed\n');
 }finally{
