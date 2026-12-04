@@ -77,13 +77,15 @@ jobs:
           cat /tmp/glb-inventory.txt >> "$GITHUB_STEP_SUMMARY"
 
       - name: Create immutable release and upload complete archive
+        if: github.event_name == 'push'
         env:
           GH_TOKEN: ${{ github.token }}
           ARCHIVE: tgg-world-source-avatar-fix-2027.zip
-          RELEASE_TAG: tgg-living-city-source-avatar-fix-2027
           SOURCE_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
           set -euo pipefail
+          # Give each source commit its own immutable release tag so reruns never collide.
+          RELEASE_TAG="tgg-living-city-source-avatar-fix-${SOURCE_COMMIT:0:12}"
           gh release create "$RELEASE_TAG" "$ARCHIVE" --target "$SOURCE_COMMIT" \
             --repo "$GITHUB_REPOSITORY" \
             --title "TGG Living City complete source — premade avatar fix" \
