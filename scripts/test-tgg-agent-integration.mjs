@@ -232,7 +232,7 @@ async function main(){
     repo:repoName,
     branch:branchName,
     baseSha:commitSha,
-    files:[{path:'TEST.md',content:'TGG Kilo Code integration test\\nUpdated by preview only.\\n'}]
+    files:[{path:'TEST.md',content:'TGG Kilo Code integration test\nUpdated by preview only.\n'}]
   });
   assert(preview.ok === true && preview.mode === 'read-only-patch-preview', 'Patch Preview is explicitly read-only');
   assert(preview.apply_state === 'not_applied' && preview.changed_files === 1, 'Patch Preview reports changes without applying them');
