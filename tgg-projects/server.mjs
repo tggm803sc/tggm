@@ -399,8 +399,8 @@ http.createServer(async(req,res)=>{
     if(req.method==='GET'&&url.pathname==='/openapi.json')return send(res,200,JSON.parse(await fs.readFile(path.join(ROOT,'openapi.json'),'utf8')));
     if(url.pathname.startsWith('/v1/patch-approvals')){
       if(!internalAuthorized(req))return send(res,401,{ok:false,error:'internal_authorization_required'});
-      if(!PATCH_APPROVAL_SECRET||Buffer.byteLength(PATCH_APPROVAL_SECRET)<32)return send(res,503,{ok:false,error:'patch_approval_secret_not_configured'});
       if(req.method==='POST'&&url.pathname==='/v1/patch-approvals'){
+        if(!PATCH_APPROVAL_SECRET||Buffer.byteLength(PATCH_APPROVAL_SECRET)<32)return send(res,503,{ok:false,error:'patch_approval_secret_not_configured'});
         const input=await body(req);
         const verified=verifyPatchApproval({token:input.token,plan:input.plan,secret:PATCH_APPROVAL_SECRET});
         const record=await createPatchApprovalRecord(verified);
