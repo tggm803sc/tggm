@@ -51,7 +51,9 @@ function normalizeTask(task) {
   const title = String(task.title || '').trim();
   if (!id || !title) return null;
   const priority = Object.hasOwn(PRIORITY, task.priority) ? task.priority : 'normal';
-  const risk = Object.hasOwn(RISK_MINIMUM, task.risk) ? task.risk : 'read';
+  // Unknown risk must remain unknown so the permission check fails closed.
+  // Never silently downgrade an unclassified action to a harmless read.
+  const risk = Object.hasOwn(RISK_MINIMUM, task.risk) ? task.risk : 'invalid';
   const status = ['ready', 'blocked', 'in-progress', 'done', 'cancelled'].includes(task.status)
     ? task.status : 'ready';
   return {
@@ -83,11 +85,9 @@ export function buildWorkPlan({
     throw new RangeError('maxTasks must be an integer between 1 and 12.');
   }
   const normalized = tasks.map(normalizeTask).filter(Boolean);
-  const byId = new Map(normalized.map((task) => [task.id, task]));
   const completed = new Set(normalized.filter((task) => task.status === 'done').map((task) => task.id));
-  // Priority is the only ordering key. `Array#sort` is stable, so equal-priority
-  // tasks keep the order the caller inserted them: predictable for the
-  // coordinator, and free of arbitrary reshuffling between cycles.
+  // Priority is the only ordering key. Array#sort is stable, so equal-priority
+  // tasks retain insertion order for predictable coordinator behavior.
   const candidates = normalized.filter((task) => task.status === 'ready')
     .filter((task) => task.dependencies.every((dependency) => completed.has(dependency)))
     .sort((a, b) => PRIORITY[b.priority] - PRIORITY[a.priority]);
