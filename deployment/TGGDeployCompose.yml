@@ -149,6 +149,68 @@ services:
       retries: 5
       start_period: 10s
 
+  tgg-connect-mcp:
+    build:
+      context: ..
+      dockerfile: tgg-connect/Dockerfile
+    command: ["node", "tgg-connect/mcp-server.mjs"]
+    restart: unless-stopped
+    user: "${TGG_CONNECT_UID:-1000}:${TGG_CONNECT_GID:-1000}"
+    read_only: true
+    init: true
+    pids_limit: 64
+    mem_limit: 256m
+    cpus: 0.5
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+    environment:
+      NODE_ENV: production
+      TGG_MCP_HOST: 0.0.0.0
+      TGG_MCP_PORT: "10051"
+      TGG_MCP_TOKEN: ${TGG_MCP_TOKEN:?TGG_MCP_TOKEN is required}
+      TGG_CONNECT_URL: http://tgg-connect:10050
+      TGG_CONNECT_TOKEN: ${TGG_CONNECT_TOKEN:?TGG_CONNECT_TOKEN is required}
+    expose: ["10051"]
+    networks: [tgg_deploy_net]
+    depends_on:
+      tgg-connect:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "const net=require('node:net');const s=net.connect(10051,'127.0.0.1',()=>{s.end();process.exit(0)});s.on('error',()=>process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  tgg-connect-worker:
+    build:
+      context: ..
+      dockerfile: tgg-connect/Dockerfile
+    command: ["node", "tgg-connect/worker.mjs"]
+    restart: unless-stopped
+    user: "${TGG_CONNECT_UID:-1000}:${TGG_CONNECT_GID:-1000}"
+    read_only: true
+    init: true
+    pids_limit: 64
+    mem_limit: 256m
+    cpus: 0.5
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+    environment:
+      NODE_ENV: production
+      TGG_CONNECT_URL: http://tgg-connect:10050
+      TGG_CONNECT_TOKEN: ${TGG_CONNECT_WORKER_TOKEN:?TGG_CONNECT_WORKER_TOKEN is required}
+      TGG_CONNECT_WORKER_ADAPTER: tgg-relay
+      TGG_CONNECT_WORKER_OPERATIONS: artifact.verify
+      TGG_CONNECT_WORKER_POLL_MS: "2500"
+      TGG_CONNECT_WORKER_MAX_PER_CYCLE: "4"
+    networks: [tgg_deploy_net]
+    depends_on:
+      tgg-connect:
+        condition: service_healthy
+
   tgg-edge:
     image: caddy:2-alpine
     profiles: ["public-edge"]
@@ -172,6 +234,8 @@ services:
       tgg-deploy:
         condition: service_healthy
       tgg-connect:
+        condition: service_healthy
+      tgg-connect-mcp:
         condition: service_healthy
 
 volumes:
