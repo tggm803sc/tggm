@@ -189,19 +189,23 @@ export async function compareRefs(name,base='main',head='HEAD'){
 }
 
 export async function mergeBranch(name,{base='main',head,message,via_pull=false,bypass_protection=false}={}){
-  const dir=repoPath(name);
   base=await safeBranchName(name,base);head=await safeBranchName(name,head);
   if(base===head)throw new Error('merge_same_branch');
-  await assertBranchWriteAllowed(name,base,{via_pull,bypass:bypass_protection});
-  await ensureGitIdentity(dir);
-  await git(dir,['checkout',base]);
-  try{
-    await git(dir,['merge','--no-ff',head,'-m',String(message||('Merge '+head+' into '+base)).slice(0,240)]);
-  }catch(error){
-    await git(dir,['merge','--abort']).catch(()=>{});
-    throw new Error('merge_conflict_or_failure');
-  }
-  return {ok:true,base,head,sha:(await git(dir,['rev-parse','HEAD'])).stdout};
+  return withRepoWriteLock(name,async()=>{
+    const dir=repoPath(name);
+    const dirty=(await git(dir,['status','--porcelain','--untracked-files=all'])).stdout;
+    if(dirty)throw new Error('source_worktree_not_clean');
+    await assertBranchWriteAllowed(name,base,{via_pull,bypass:bypass_protection});
+    await ensureGitIdentity(dir);
+    await git(dir,['checkout',base]);
+    try{
+      await git(dir,['merge','--no-ff',head,'-m',String(message||('Merge '+head+' into '+base)).slice(0,240)]);
+    }catch(error){
+      await git(dir,['merge','--abort']).catch(()=>{});
+      throw new Error('merge_conflict_or_failure');
+    }
+    return {ok:true,base,head,sha:(await git(dir,['rev-parse','HEAD'])).stdout};
+  });
 }
 
 export async function searchCode(name,{query,ref='HEAD',limit=100}={}){
