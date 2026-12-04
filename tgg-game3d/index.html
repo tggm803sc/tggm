@@ -18,6 +18,7 @@
   <body>
     <div id="scene" aria-hidden="true"></div>
     <div id="vignette" aria-hidden="true"></div>
+
     <header class="hud-top">
       <div class="mission">
         <span class="eyebrow">ACT I · KEYS TO THE COUPE</span>
@@ -35,7 +36,9 @@
           <span class="dot">·</span>
           <span id="bestTime">Best —</span>
         </div>
-        <div class="leg-line"><span id="legSplit" class="leg-split"></span></div>
+        <div class="leg-line">
+          <span id="legSplit" class="leg-split"></span>
+        </div>
         <span id="checkpointBanner" class="leg-split" role="status" aria-live="polite"></span>
       </div>
       <div class="map-wrap">
@@ -46,22 +49,31 @@
         </div>
       </div>
     </header>
+
     <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
     <div class="speedo">
       <strong id="speed">0</strong>
-      <div class="speed-meta"><span>km/h</span><em id="gear">N</em></div>
+      <div class="speed-meta">
+        <span>km/h</span>
+        <em id="gear">N</em>
+      </div>
     </div>
+
     <div class="steer-pad">
       <button id="btnLeft" class="steer-btn" aria-label="Steer left">◀</button>
       <button id="btnRight" class="steer-btn" aria-label="Steer right">▶</button>
     </div>
+
     <div class="pedals">
       <button id="btnHandbrake" class="pedal handbrake" aria-label="Handbrake">HAND</button>
       <button id="btnBrake" class="pedal brake" aria-label="Brake and reverse">BRAKE</button>
       <button id="btnGas" class="pedal gas" aria-label="Accelerate">GAS</button>
     </div>
+
     <p class="rotate-hint">Rotate your phone for the wide view</p>
     <p class="desktop-hint">WASD / arrows to drive · SPACE handbrake · R restart · M mute</p>
+
     <div id="start" class="overlay">
       <div class="card">
         <p class="eyebrow">TGG WORLD · ACT I</p>
@@ -71,8 +83,14 @@
           Studio 808, then carry the master to The Vault.
         </p>
         <div class="split">
-          <div><h2>On the phone</h2><p>Hold <b>GAS</b>, steer with ◀ ▶, stop with <b>BRAKE</b>.</p></div>
-          <div><h2>On a keyboard</h2><p><b>W A S D</b> or arrows. <b>R</b> restarts, <b>M</b> mutes.</p></div>
+          <div>
+            <h2>On the phone</h2>
+            <p>Hold <b>GAS</b>, steer with ◀ ▶, stop with <b>BRAKE</b>.</p>
+          </div>
+          <div>
+            <h2>On a keyboard</h2>
+            <p><b>W A S D</b> or arrows. <b>R</b> restarts, <b>M</b> mutes.</p>
+          </div>
         </div>
         <button id="btnStart" class="cta">Start the engine</button>
         <a class="campaign-link" href="./cargo-mission.html">NEW MISSION · SALT FLATS AIR CARGO →</a>
@@ -90,6 +108,7 @@
         <p class="best-line" id="startBest">No completed run on this device yet</p>
       </div>
     </div>
+
     <div id="complete" class="overlay hidden">
       <div class="card">
         <p class="eyebrow">ACT I COMPLETE</p>
@@ -99,14 +118,21 @@
           economy behind it is still design target, not live data.
         </p>
         <div class="split">
-          <div><h2>Drive again</h2><p>Same city, same two stops.</p></div>
-          <div><h2>Interface prototype</h2><p>The 12 written screens still live at <code>screens.html</code>.</p></div>
+          <div>
+            <h2>Drive again</h2>
+            <p>Same city, same two stops.</p>
+          </div>
+          <div>
+            <h2>Interface prototype</h2>
+            <p>The 12 written screens still live at <code>screens.html</code>.</p>
+          </div>
         </div>
         <button id="btnAgain" class="cta">Drive again</button>
         <p class="run-summary" id="runSummary"></p>
         <p class="fine">DEMO · no currency, reputation or file upload exists in this build.</p>
       </div>
     </div>
+
     <script type="module" src="./game.js"></script>
   </body>
 </html>
