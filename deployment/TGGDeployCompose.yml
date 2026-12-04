@@ -57,6 +57,8 @@ services:
       TGG_PROJECTS_PORT: "10020"
       TGG_PROJECTS_ROOT: /var/lib/tgg-projects
       TGG_SOURCE_URL: http://tgg-source:10030
+      TGG_PATCH_APPROVAL_SECRET: ${TGG_PATCH_APPROVAL_SECRET:-}
+      TGG_PROJECTS_INTERNAL_TOKEN: ${TGG_PROJECTS_INTERNAL_TOKEN:-}
     volumes:
       - ./tgg-projects-data:/var/lib/tgg-projects
     ports:

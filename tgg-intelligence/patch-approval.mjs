@@ -99,5 +99,5 @@ export function verifyPatchApproval({token,plan,secret,now=Date.now()}={}){
   if(!Number.isFinite(current)||current<body.issued_at-30000)throw new Error('approval_not_yet_valid');
   if(current>=body.expires_at)throw new Error('approval_expired');
   if(body.expires_at-body.issued_at>MAX_TTL_MS)throw new Error('approval_ttl_exceeded');
-  return {ok:true,approved:true,repo:body.repo,branch:body.branch,base_sha:body.base_sha,patch_digest:digest,approver:body.approver,nonce:body.nonce,expires_at:body.expires_at};
+  return {ok:true,approved:true,repo:body.repo,branch:body.branch,base_sha:body.base_sha,patch_digest:digest,approver:body.approver,nonce:body.nonce,issued_at:body.issued_at,expires_at:body.expires_at};
 }

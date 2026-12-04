@@ -3,15 +3,24 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import crypto from 'node:crypto';
-import {initSnapshots,createSnapshot,getSnapshot,listSnapshots,createAsset,getAsset,listAssets,recordEvent,listEvents,createSaveManifest,getSaveManifest,listSaveManifests,getLatestSave} from './state-store.mjs';
+import {verifyPatchApproval} from '../tgg-intelligence/patch-approval.mjs';
+import {initSnapshots,createSnapshot,getSnapshot,listSnapshots,createAsset,getAsset,listAssets,recordEvent,listEvents,createSaveManifest,getSaveManifest,listSaveManifests,getLatestSave,createPatchApprovalRecord,getPatchApprovalRecord,listPatchApprovalRecords,consumePatchApprovalRecord} from './state-store.mjs';
 
 const ROOT=path.dirname(fileURLToPath(import.meta.url));
 const PORT=Number(process.env.TGG_PROJECTS_PORT||10020);
 const HOST=process.env.TGG_PROJECTS_HOST||'0.0.0.0';
 const TGG_SOURCE_URL=String(process.env.TGG_SOURCE_URL||'http://127.0.0.1:10030').replace(/\/$/,'');
 const TGG_HIGGSFIELD_URL=String(process.env.TGG_HIGGSFIELD_URL||'http://127.0.0.1:10040').replace(/\/$/,'');
+const PATCH_APPROVAL_SECRET=String(process.env.TGG_PATCH_APPROVAL_SECRET||'');
+const PROJECTS_INTERNAL_TOKEN=String(process.env.TGG_PROJECTS_INTERNAL_TOKEN||'');
 
 await initSnapshots();
+
+function internalAuthorized(req){
+  const supplied=String(req.headers.authorization||'').replace(/^Bearer\s+/i,'');
+  if(!PROJECTS_INTERNAL_TOKEN||Buffer.byteLength(supplied)!==Buffer.byteLength(PROJECTS_INTERNAL_TOKEN))return false;
+  return crypto.timingSafeEqual(Buffer.from(supplied),Buffer.from(PROJECTS_INTERNAL_TOKEN));
+}
 
 async function projectsAppManifest(){
   return {
@@ -25,7 +34,7 @@ async function projectsAppManifest(){
     health:'/health',
     capabilities:[
       'project-registry','snapshots','assets','events','save-everything',
-      'sealed-save-manifests','latest-save-pointer','bundle-sha256-verification',
+      'sealed-save-manifests','latest-save-pointer','bundle-sha256-verification','patch-approval-ledger','one-time-approval-consumption',
       'source-bridge','higgsfield-bridge','ci-receipts'
     ]
   };
@@ -388,6 +397,35 @@ http.createServer(async(req,res)=>{
     if(req.method==='GET'&&url.pathname==='/health')return send(res,200,{ok:true,service:'tgg-projects',owner:'TGG',projects:data.projects?.length||0});
     if(req.method==='GET'&&url.pathname==='/.well-known/tgg-projects.json')return send(res,200,await projectsAppManifest());
     if(req.method==='GET'&&url.pathname==='/openapi.json')return send(res,200,JSON.parse(await fs.readFile(path.join(ROOT,'openapi.json'),'utf8')));
+    if(url.pathname.startsWith('/v1/patch-approvals')){
+      if(!internalAuthorized(req))return send(res,401,{ok:false,error:'internal_authorization_required'});
+      if(req.method==='POST'&&url.pathname==='/v1/patch-approvals'){
+        if(!PATCH_APPROVAL_SECRET||Buffer.byteLength(PATCH_APPROVAL_SECRET)<32)return send(res,503,{ok:false,error:'patch_approval_secret_not_configured'});
+        const input=await body(req);
+        const verified=verifyPatchApproval({token:input.token,plan:input.plan,secret:PATCH_APPROVAL_SECRET});
+        const record=await createPatchApprovalRecord(verified);
+        return send(res,201,{ok:true,approval:record});
+      }
+      if(req.method==='GET'&&url.pathname==='/v1/patch-approvals'){
+        return send(res,200,{ok:true,approvals:await listPatchApprovalRecords({limit:url.searchParams.get('limit')||100})});
+      }
+      const consume=url.pathname.match(/^\/v1\/patch-approvals\/([^/]+)\/consume$/);
+      if(req.method==='POST'&&consume){
+        const input=await body(req);
+        const record=await consumePatchApprovalRecord({
+          nonce:decodeURIComponent(consume[1]),
+          repo:input.repo,
+          branch:input.branch,
+          base_sha:input.base_sha,
+          patch_digest:input.patch_digest,
+          transaction_id:input.transaction_id
+        });
+        return send(res,200,{ok:true,approval:record});
+      }
+      const item=url.pathname.match(/^\/v1\/patch-approvals\/([^/]+)$/);
+      if(req.method==='GET'&&item)return send(res,200,{ok:true,approval:await getPatchApprovalRecord(decodeURIComponent(item[1]))});
+      return send(res,405,{ok:false,error:'method_not_allowed'});
+    }
     if(req.method==='GET'&&url.pathname==='/v1/projects')return send(res,200,{ok:true,...data});
     if(req.method==='GET'&&url.pathname==='/v1/dashboard')return send(res,200,{ok:true,...await dashboardState()});
     if(req.method==='POST'&&url.pathname==='/v1/save-everything'){

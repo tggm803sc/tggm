@@ -3,7 +3,7 @@
   "info": {
     "title": "TGG Projects API",
     "version": "1.0.0",
-    "description": "TGG-owned project registry, sealed saves, snapshots, assets, events and service dashboard."
+    "description": "TGG-owned project registry, sealed saves, snapshots, assets, events, service dashboard and scoped one-time patch approval ledger."
   },
   "servers": [
     {
@@ -167,6 +167,174 @@
             "description": "Job queued"
           }
         }
+      }
+    },
+    "/v1/patch-approvals": {
+      "get": {
+        "operationId": "listPatchApprovals",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Durable patch approval records"
+          },
+          "401": {
+            "description": "Internal authorization required"
+          }
+        }
+      },
+      "post": {
+        "operationId": "recordPatchApproval",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "token",
+                  "plan"
+                ],
+                "properties": {
+                  "token": {
+                    "type": "string"
+                  },
+                  "plan": {
+                    "type": "object"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Signed approval verified and recorded"
+          },
+          "401": {
+            "description": "Internal authorization required"
+          },
+          "503": {
+            "description": "Approval secret unavailable"
+          }
+        }
+      }
+    },
+    "/v1/patch-approvals/{nonce}": {
+      "get": {
+        "operationId": "getPatchApproval",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "nonce",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Patch approval record"
+          },
+          "401": {
+            "description": "Internal authorization required"
+          },
+          "404": {
+            "description": "Approval not found"
+          }
+        }
+      }
+    },
+    "/v1/patch-approvals/{nonce}/consume": {
+      "post": {
+        "operationId": "consumePatchApproval",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "nonce",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "repo",
+                  "branch",
+                  "base_sha",
+                  "patch_digest",
+                  "transaction_id"
+                ],
+                "properties": {
+                  "repo": {
+                    "type": "string"
+                  },
+                  "branch": {
+                    "type": "string",
+                    "pattern": "^tgg/patch/"
+                  },
+                  "base_sha": {
+                    "type": "string",
+                    "pattern": "^[a-f0-9]{40}$"
+                  },
+                  "patch_digest": {
+                    "type": "string",
+                    "pattern": "^[a-f0-9]{64}$"
+                  },
+                  "transaction_id": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Approval nonce consumed exactly once"
+          },
+          "401": {
+            "description": "Internal authorization required"
+          },
+          "409": {
+            "description": "Approval already consumed or does not match target"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer"
       }
     }
   }
