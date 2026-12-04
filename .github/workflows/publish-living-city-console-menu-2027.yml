@@ -5,7 +5,7 @@ on:
     branches:
       - recovery/publish-living-city-source-24448
     paths:
-      - .github/workflows/publish-living-city-source-console-menu-2027.yml
+      - .github/workflows/publish-living-city-console-menu-2027.yml
   workflow_dispatch:
 
 permissions:
