@@ -41,6 +41,7 @@ import {
 import { AVATAR_OUTFITS, avatarOutfitById } from '../game/character-catalog.js';
 import { buildStudioCharacter, updateStudioFace } from '../game/character-2026.js';
 import { PLAYER_IDENTITY_OPTIONS, loadIdentityFigure, resolvePlayerIdentity } from '../game/identity-library.js';
+import { computeBlendshapes, applyBlendshapes, EXPRESSION_PRESETS, validateBlendshapes } from '../game/blendshape-mapping.js';
 import { LOOK_PRESET_NAMES, applyPreset, normaliseAppearance } from '../avatar/appearance.js';
 import {
   activeSlot,
@@ -762,7 +763,24 @@ export function openAvatarStudio({ avatar, wardrobe = null, onSave, onWardrobe =
       });
       turntable.add(character);
       rebuildCamera();
-      status.textContent = `${identity.label} · ${identity.license} · ${identity.rig}${identity.faceRig ? ' · face rig' : ' · fixed face'}`;
+
+      // Apply initial blendshapes for humanoid base
+      if (identity.faceRig === true && identityFigure.isHumanoidBase) {
+        const weights = computeBlendshapes(preview.faceRig, preview.faceExpression);
+        applyBlendshapes(identityFigure, weights);
+        // Validate blendshape support
+        if (identityFigure.morphTargets) {
+          const validation = validateBlendshapes(identityFigure.morphTargets);
+          if (validation.missing.length > 0) {
+            console.warn(`[studio] Humanoid base missing ${validation.missing.length} blendshapes:`, validation.missing.slice(0, 10));
+            status.textContent += ` · ⚠️ ${validation.missing.length} blendshapes unavailable (using fallback)`;
+          } else {
+            status.textContent = `${identity.label} · ${identity.license} · ${identity.rig} · face rig ✓`;
+          }
+        }
+      } else {
+        status.textContent = `${identity.label} · ${identity.license} · ${identity.rig}${identity.faceRig ? ' · face rig' : ' · fixed face'}`;
+      }
     } catch (error) {
       if (disposed || token !== figureToken) return;
       preview.identityId = 'studio-2026';
@@ -785,21 +803,27 @@ export function openAvatarStudio({ avatar, wardrobe = null, onSave, onWardrobe =
   function syncControlState() {
     const identity = identityEntry();
     const procedural = identity.kind === 'procedural';
-    const licensed = !procedural;
-    // Face controls only for procedural
+    const hasFaceRig = identity.faceRig === true; // TGG Humanoid Base has blendshape face rig
+    const licensed = !procedural && !hasFaceRig;
+    // Face controls for procedural Studio 2026 AND authored humanoid base with face rig
+    const faceControlsEnabled = procedural || hasFaceRig;
     [faceRow, eyeRow, browRow, skinRow, finishRow, hairRow, hairColorRow, beardRow, expressionRow, faceRigRows].forEach((row) => {
-      setRowEnabled(row, procedural);
+      setRowEnabled(row, faceControlsEnabled);
     });
-    setRowEnabled(bodyRow, procedural);
+    setRowEnabled(bodyRow, procedural); // Body controls only for procedural
     setRowEnabled(outfitRow, procedural || identity.kind === 'authored');
     colorwaySelect.disabled = licensed;
     faceRigRows.querySelectorAll('input').forEach((input) => {
-      input.disabled = licensed;
+      input.disabled = !faceControlsEnabled;
     });
-    faceRigRows.classList.toggle('is-locked', licensed);
-    sourceNote.textContent = procedural
-      ? 'Studio 2026: continuous face shape, expression presets and the procedural fallback. Jaw, lids, gaze and brows are real pivots.'
-      : `${identity.label} · ${identity.license} · fixed authored face (${identity.faceRig ? 'face rig' : 'no facial bones'}). Choose an outfit below or switch to Studio 2026 for expression controls.`;
+    faceRigRows.classList.toggle('is-locked', !faceControlsEnabled);
+    if (procedural) {
+      sourceNote.textContent = 'Studio 2026: continuous face shape, expression presets and the procedural fallback. Jaw, lids, gaze and brows are real pivots.';
+    } else if (hasFaceRig) {
+      sourceNote.textContent = `${identity.label} · ${identity.license} · blendshape face rig (${identity.blendshapes || 52} shapes). Face structure, eyes, nose, mouth, ears and expression presets are live.`;
+    } else {
+      sourceNote.textContent = `${identity.label} · ${identity.license} · fixed authored face (${identity.faceRig ? 'face rig' : 'no facial bones'}). Choose an outfit below or switch to Studio 2026 for expression controls.`;
+    }
   }
 
   function renderSource() {
@@ -891,11 +915,12 @@ export function openAvatarStudio({ avatar, wardrobe = null, onSave, onWardrobe =
     controlsContainer.innerHTML = '';
     const identity = identityEntry();
     const procedural = identity.kind === 'procedural';
+    const hasFaceRig = identity.faceRig === true;
 
     switch (currentCategory) {
       case 'face':
-        if (!procedural) {
-          controlsContainer.appendChild(h('p', { class: 'w-fineprint', text: 'Face controls are only available for the Studio 2026 procedural body. Switch identity to access them.' }));
+        if (!procedural && !hasFaceRig) {
+          controlsContainer.appendChild(h('p', { class: 'w-fineprint', text: 'Face controls are only available for the Studio 2026 procedural body and TGG Humanoid Base. Switch identity to access them.' }));
           return;
         }
         renderFaceControls();
@@ -949,6 +974,8 @@ export function openAvatarStudio({ avatar, wardrobe = null, onSave, onWardrobe =
     const subcat = FACE_SUBCATEGORIES.find(s => s.id === currentFaceSub);
     if (!subcat) return;
 
+    const identity = identityEntry();
+    const hasFaceRig = identity.faceRig === true;
     const look = resolveStudioLook(preview);
 
     subcat.controls.forEach(key => {
@@ -1039,17 +1066,31 @@ export function openAvatarStudio({ avatar, wardrobe = null, onSave, onWardrobe =
           )
         );
       } else if (key === 'faceExpression') {
+        // Use blendshape expression presets for humanoid base, procedural expressions for Studio 2026
+        const expressions = hasFaceRig ? Object.keys(EXPRESSION_PRESETS) : FACE_EXPRESSIONS.map(e => e.id);
+        const expressionLabels = hasFaceRig ? Object.keys(EXPRESSION_PRESETS) : FACE_EXPRESSIONS.map(e => e.label);
         controlsContainer.appendChild(
           h('div', { class: 'w-studio-control-group' },
             h('span', { class: 'w-label', text: 'Expression' }),
             h('div', { class: 'w-option-row' },
-              FACE_EXPRESSIONS.map(entry =>
+              expressions.map((exprId, idx) =>
                 h('button', {
                   type: 'button',
-                  class: `w-option ${preview.faceExpression === entry.id ? 'active' : ''}`,
-                  'data-id': entry.id,
-                  text: entry.label,
-                  onclick: () => { preview.faceExpression = entry.id; renderFaceControls(); if (character) updateStudioFace(character, { time: clock, expression: entry.id }); saveToHistory(); }
+                  class: `w-option ${preview.faceExpression === exprId ? 'active' : ''}`,
+                  'data-id': exprId,
+                  text: expressionLabels[idx],
+                  onclick: () => {
+                    preview.faceExpression = exprId;
+                    renderFaceControls();
+                    if (hasFaceRig && identityFigure?.isHumanoidBase) {
+                      // Apply blendshape expression preset in real-time
+                      const weights = computeBlendshapes(preview.faceRig, exprId);
+                      applyBlendshapes(identityFigure, weights);
+                    } else if (character) {
+                      updateStudioFace(character, { time: clock, expression: exprId });
+                    }
+                    saveToHistory();
+                  }
                 })
               )
             )
@@ -1060,7 +1101,16 @@ export function openAvatarStudio({ avatar, wardrobe = null, onSave, onWardrobe =
         controlsContainer.appendChild(createSlider(
           control.label, control.min, control.max, control.step,
           preview.faceRig[key] || control.default,
-          (val) => { preview.faceRig = { ...resolveFaceRig(preview), [key]: val }; scheduleRebuild(); },
+          (val) => {
+            preview.faceRig = { ...resolveFaceRig(preview), [key]: val };
+            if (hasFaceRig && identityFigure?.isHumanoidBase) {
+              // Apply blendshape in real-time without full rebuild
+              const weights = computeBlendshapes(preview.faceRig, preview.faceExpression);
+              applyBlendshapes(identityFigure, weights);
+            } else {
+              scheduleRebuild();
+            }
+          },
           control.label
         ));
       } else {
@@ -1070,7 +1120,16 @@ export function openAvatarStudio({ avatar, wardrobe = null, onSave, onWardrobe =
           controlsContainer.appendChild(createSlider(
             control.label, control.min, control.max, control.step,
             preview.faceRig[key] || control.default,
-            (val) => { preview.faceRig = { ...resolveFaceRig(preview), [key]: val }; scheduleRebuild(); },
+            (val) => {
+              preview.faceRig = { ...resolveFaceRig(preview), [key]: val };
+              if (hasFaceRig && identityFigure?.isHumanoidBase) {
+                // Apply blendshape in real-time without full rebuild
+                const weights = computeBlendshapes(preview.faceRig, preview.faceExpression);
+                applyBlendshapes(identityFigure, weights);
+              } else {
+                scheduleRebuild();
+              }
+            },
             control.label
           ));
         }

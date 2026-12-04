@@ -33,23 +33,38 @@ export const ARKIT_BLENDSHAPES = Object.freeze([
 ]);
 
 // Custom blendshapes for TGG Humanoid (beyond ARKit 52)
+// Structural blendshapes (change base geometry, not expressions)
 export const CUSTOM_BLENDSHAPES = Object.freeze([
-  'earPull',           // Ear protrusion
-  'earRotate',         // Ear angle
+  // Face structure
+  'jawWidth',          // Structural jaw width (not jawOpen expression)
+  'cheekWidth',        // Structural cheek width (not cheekPuff expression)
   'foreheadWidth',     // Forehead width
   'foreheadHeight',    // Forehead height
   'chinWidth',         // Chin width
   'chinHeight',        // Chin height
-  'hairline',          // Hairline recession
-  'nostrilWidth',      // Nostril width
+  // Eyes
+  'eyeSpacing',        // Eye spacing (interpupillary distance)
+  'eyeSize',           // Eye size (palpebral fissure height)
+  'eyeAngle',          // Eye angle (canthal tilt)
+  // Nose
+  'noseLength',        // Nose length
+  'noseWidth',         // Nose width
   'noseBridgeWidth',   // Nose bridge width
   'noseTipWidth',      // Nose tip width
   'noseTipHeight',     // Nose tip height
+  'nostrilWidth',      // Nostril width
+  // Mouth
+  'mouthWidth',        // Mouth width (structural)
   'lipThickness',      // Lip thickness
-  'smileWidth',        // Smile width
-  'eyeAngle',          // Eye angle (canthal tilt)
-  'eyeSpacing',        // Eye spacing (interpupillary distance)
-  'eyeSize',           // Eye size (palpebral fissure)
+  'upperLipHeight',    // Upper lip height
+  'lowerLipHeight',    // Lower lip height
+  'smileWidth',        // Smile width (resting)
+  // Ears
+  'earSize',           // Ear size
+  'earAngle',          // Ear angle
+  'earProtrusion',     // Ear protrusion
+  // Hairline
+  'hairline',          // Hairline recession
 ]);
 
 /**
@@ -60,43 +75,47 @@ export const CUSTOM_BLENDSHAPES = Object.freeze([
  * - scale: multiplier for the control value (0-1 range)
  * - offset: additive offset
  * - invert: whether to invert the control direction
+ *
+ * NOTE: Structural controls use structural blendshapes (jawWidth, cheekWidth, etc.)
+ * Expression presets use ARKit expression blendshapes (jawOpen, cheekPuff, etc.)
+ * This separation ensures face shape changes persist while expressions animate on top.
  */
 export const FACE_CONTROL_TO_BLENDSHAPE = Object.freeze({
-  // Face structure (6)
-  jawWidth:       { targets: ['jawOpen'],                    scale: 0.5, offset: 0, invert: false }, // Wider jaw = slight open
-  cheek:          { targets: ['cheekPuff'],                  scale: 0.6, offset: 0, invert: false },
-  foreheadWidth:  { targets: ['foreheadWidth'],              scale: 0.8, offset: 0, invert: false },
-  foreheadHeight: { targets: ['foreheadHeight'],             scale: 0.8, offset: 0, invert: false },
-  chinWidth:      { targets: ['chinWidth'],                  scale: 0.8, offset: 0, invert: false },
-  chinHeight:     { targets: ['chinHeight'],                 scale: 0.8, offset: 0, invert: false },
+  // Face structure (6) — structural blendshapes
+  jawWidth:       { targets: ['jawWidth'],                scale: 0.8, offset: 0, invert: false },
+  cheek:          { targets: ['cheekWidth'],              scale: 0.8, offset: 0, invert: false },
+  foreheadWidth:  { targets: ['foreheadWidth'],           scale: 0.8, offset: 0, invert: false },
+  foreheadHeight: { targets: ['foreheadHeight'],          scale: 0.8, offset: 0, invert: false },
+  chinWidth:      { targets: ['chinWidth'],               scale: 0.8, offset: 0, invert: false },
+  chinHeight:     { targets: ['chinHeight'],              scale: 0.8, offset: 0, invert: false },
 
-  // Eyes (3)
-  eyeSpacing:     { targets: ['eyeLookOutLeft', 'eyeLookOutRight'], scale: 0.4, offset: 0, invert: false },
-  eyeSize:        { targets: ['eyeBlinkLeft', 'eyeBlinkRight'],     scale: -0.5, offset: 0.5, invert: true }, // Larger = less blink
-  eyeAngle:       { targets: ['eyeLookUpLeft', 'eyeLookUpRight', 'eyeLookDownLeft', 'eyeLookDownRight'], scale: 0.3, offset: 0, invert: false },
+  // Eyes (3) — structural blendshapes
+  eyeSpacing:     { targets: ['eyeSpacing'],              scale: 0.8, offset: 0, invert: false },
+  eyeSize:        { targets: ['eyeSize'],                 scale: 0.8, offset: 0, invert: false },
+  eyeAngle:       { targets: ['eyeAngle'],                scale: 0.8, offset: 0, invert: false },
 
-  // Nose (6)
-  noseLength:     { targets: ['noseSneerLeft', 'noseSneerRight'], scale: 0.3, offset: 0, invert: false },
-  noseWidth:      { targets: ['cheekPuff'],                      scale: 0.2, offset: 0, invert: false }, // Approximation
-  noseBridgeWidth:{ targets: ['noseBridgeWidth'],                scale: 0.8, offset: 0, invert: false },
-  noseTipWidth:   { targets: ['noseTipWidth'],                   scale: 0.8, offset: 0, invert: false },
-  noseTipHeight:  { targets: ['noseTipHeight'],                  scale: 0.8, offset: 0, invert: false },
-  nostrilWidth:   { targets: ['nostrilWidth'],                   scale: 0.8, offset: 0, invert: false },
+  // Nose (6) — structural blendshapes
+  noseLength:     { targets: ['noseLength'],              scale: 0.8, offset: 0, invert: false },
+  noseWidth:      { targets: ['noseWidth'],               scale: 0.8, offset: 0, invert: false },
+  noseBridgeWidth:{ targets: ['noseBridgeWidth'],         scale: 0.8, offset: 0, invert: false },
+  noseTipWidth:   { targets: ['noseTipWidth'],            scale: 0.8, offset: 0, invert: false },
+  noseTipHeight:  { targets: ['noseTipHeight'],           scale: 0.8, offset: 0, invert: false },
+  nostrilWidth:   { targets: ['nostrilWidth'],            scale: 0.8, offset: 0, invert: false },
 
-  // Mouth (5)
-  mouthWidth:     { targets: ['mouthStretchLeft', 'mouthStretchRight', 'mouthSmileLeft', 'mouthSmileRight'], scale: 0.4, offset: 0, invert: false },
-  lipThickness:   { targets: ['lipThickness'],                   scale: 0.8, offset: 0, invert: false },
-  upperLipHeight: { targets: ['mouthUpperUpLeft', 'mouthUpperUpRight'], scale: 0.5, offset: 0, invert: false },
-  lowerLipHeight: { targets: ['mouthLowerDownLeft', 'mouthLowerDownRight'], scale: 0.5, offset: 0, invert: false },
-  smileWidth:     { targets: ['mouthSmileLeft', 'mouthSmileRight'], scale: 0.6, offset: 0, invert: false },
+  // Mouth (5) — structural blendshapes
+  mouthWidth:     { targets: ['mouthWidth'],              scale: 0.8, offset: 0, invert: false },
+  lipThickness:   { targets: ['lipThickness'],            scale: 0.8, offset: 0, invert: false },
+  upperLipHeight: { targets: ['upperLipHeight'],          scale: 0.8, offset: 0, invert: false },
+  lowerLipHeight: { targets: ['lowerLipHeight'],          scale: 0.8, offset: 0, invert: false },
+  smileWidth:     { targets: ['smileWidth'],              scale: 0.8, offset: 0, invert: false },
 
-  // Ears (3)
-  earSize:        { targets: ['earPull'],        scale: 0.3, offset: 0, invert: false },
-  earAngle:       { targets: ['earRotate'],      scale: 0.5, offset: 0, invert: false },
-  earProtrusion:  { targets: ['earPull'],        scale: 0.6, offset: 0, invert: false },
+  // Ears (3) — structural blendshapes
+  earSize:        { targets: ['earSize'],                 scale: 0.8, offset: 0, invert: false },
+  earAngle:       { targets: ['earAngle'],                scale: 0.8, offset: 0, invert: false },
+  earProtrusion:  { targets: ['earProtrusion'],           scale: 0.8, offset: 0, invert: false },
 
-  // Hairline (1)
-  hairline:       { targets: ['hairline'],       scale: 1.0, offset: 0, invert: false },
+  // Hairline (1) — structural blendshape
+  hairline:       { targets: ['hairline'],                scale: 1.0, offset: 0, invert: false },
 });
 
 /**
