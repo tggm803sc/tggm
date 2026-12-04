@@ -18,12 +18,13 @@ A TGG-owned, mobile-first and web-capable 3D creation workspace. It belongs insi
 
 ## Where it lives
 
-Add **3D World Builder** as a department inside the existing TGG Avatar Studio Platform, not as a new standalone product. Connect it to:
+Add **3D World Builder** as a department inside the unified TGG Creative Universe / Avatar Studio Platform, not as a new standalone app. Connect it to:
 
 1. **TGG Avatar Studio** — reusable human/character identities, face controls, hair, outfits, rigs, and saved looks.
 2. **TGG Graphics Studio** — materials, lighting, environment previews, optimization, and asset inspection.
-3. **TGG World** — approved character and prop imports, with explicit user action before a game asset is replaced.
-4. **TGG Creative Universe** — shared library, project handoff, animation, VFX, and production workflow.
+3. **TGG CGI & Animation Studio** — scene assembly, rigging, animation, cinematography, VFX, compositing, rendering, and final delivery. See [TGG CGI & Animation Studio](TGG-CGI-ANIMATION-STUDIO.md).
+4. **TGG World** — approved character and prop imports, with explicit user action before a game asset is replaced.
+5. **TGG Creative Universe** — shared library, project handoff, animation, VFX, and production workflow.
 
 Keep the Unreal TGG World project separate from the browser/Three.js TGG Graphics Studio. Use documented export/import handoffs rather than merging their runtimes.
 
