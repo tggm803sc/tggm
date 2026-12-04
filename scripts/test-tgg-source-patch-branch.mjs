@@ -36,8 +36,21 @@ try{
   const tree=await source.tree(repo.name,patchBranch);
   assert.ok(tree.some(item=>item.path==='src/patch.txt'));
   assert.ok(!tree.some(item=>item.path==='src/stale.txt'));
+  const deleted=await source.deletePatchBranch(repo.name,{branch:patchBranch,expected_head:committed.head,base_sha:repo.head,base:'main'});
+  assert.equal(deleted.ok,true);
+  assert.ok(!(await source.branches(repo.name)).some(item=>item.name===patchBranch));
+
+  const mergedBranch='tgg/patch/merged-'+crypto.randomUUID();
+  await source.createBranch(repo.name,mergedBranch,repo.head);
+  const mergedCommit=await source.commitFiles(repo.name,{
+    branch:mergedBranch,expected_head:repo.head,message:'test: create merged patch',
+    files:[{path:'src/merged.txt',content:'merged patch\n'}]
+  });
+  await source.mergeBranch(repo.name,{base:'main',head:mergedBranch,message:'test: merge patch branch'});
+  await assert.rejects(()=>source.deletePatchBranch(repo.name,{branch:mergedBranch,expected_head:mergedCommit.head,base_sha:repo.head,base:'main'}),/patch_branch_already_merged/);
+
   const main=await source.log(repo.name,'main',1);
-  assert.equal(main[0].sha,repo.head,'main must remain unchanged');
+  assert.notEqual(main[0].sha,repo.head,'temporary test merge updates only this isolated test repository');
   await assert.rejects(()=>source.createBranch(repo.name,'../escape',repo.head),/invalid_branch_name/);
   process.stdout.write('TGG Source hierarchical patch branch and compare-and-commit checks passed\n');
 }finally{
