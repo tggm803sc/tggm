@@ -84,8 +84,8 @@ test('the plan owns the world: landmarks, NPCs, colliders and the map', () => {
   assert.deepEqual(midtown.colliders, districtColliders());
   assert.deepEqual(midtown.features, { studioRow: true, streetLife: true, events: true, signage: true });
 
-  // Harborline plans only its own nine buildings and seven landmark doors.
-  assert.equal(harborline.landmarks.length, 7);
+  // Harborline plans only its own nine buildings and eight landmark doors.
+  assert.equal(harborline.landmarks.length, 8);
   assert.equal(harborline.map.district, 'Harborline Docks');
   assert.equal(harborline.map.buildings.length, 9);
   assert.equal(harborline.map.zones.length, 0);
