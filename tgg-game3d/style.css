@@ -573,3 +573,95 @@ body {
 /* Dedicated Salt Flats cargo campaign entry in the Act I launch card. */
 .campaign-link{display:block;margin:12px auto 0;text-align:center;color:#c7ff00;text-decoration:none;font-size:10px;font-weight:800;letter-spacing:.12em;padding:10px;border:1px solid rgba(199,255,0,.24);border-radius:999px;background:rgba(199,255,0,.06)}
 .campaign-link:focus-visible{outline:2px solid #c7ff00;outline-offset:3px}
+
+
+/* TGG World console-style launch screen: cinematic framing, responsive on phone. */
+.launch-overlay {
+  isolation: isolate;
+  overflow-y: auto;
+  padding: max(14px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right)) max(14px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left));
+  background:
+    radial-gradient(ellipse at 72% 42%, rgba(199,255,0,.09), transparent 34%),
+    linear-gradient(110deg, rgba(3,6,9,.88), rgba(5,9,13,.74) 52%, rgba(3,6,9,.92));
+  backdrop-filter: blur(2px);
+}
+.launch-backdrop { position:fixed; inset:0; z-index:-1; overflow:hidden; pointer-events:none; }
+.launch-grid {
+  position:absolute; inset:42% -15% -50%;
+  transform:perspective(520px) rotateX(64deg);
+  transform-origin:top center;
+  background-image:linear-gradient(rgba(199,255,0,.13) 1px,transparent 1px),linear-gradient(90deg,rgba(199,255,0,.13) 1px,transparent 1px);
+  background-size:58px 58px;
+  mask-image:linear-gradient(to bottom,rgba(0,0,0,.8),transparent 78%);
+}
+.launch-orbit { position:absolute; width:min(70vw,780px); aspect-ratio:1; border:1px solid rgba(199,255,0,.11); border-radius:50%; right:-18%; top:4%; box-shadow:0 0 90px rgba(199,255,0,.035),inset 0 0 90px rgba(199,255,0,.025); }
+.launch-orbit-two { width:min(54vw,610px); right:-8%; top:17%; border-color:rgba(255,255,255,.07); }
+.launch-card {
+  width:min(1040px,100%);
+  max-height:none;
+  overflow:visible;
+  align-self:center;
+  padding:clamp(20px,4vw,42px);
+  border:1px solid rgba(255,255,255,.14);
+  border-top:2px solid var(--lime);
+  border-radius:20px;
+  background:linear-gradient(135deg,rgba(16,22,28,.96),rgba(6,10,14,.96) 72%);
+  box-shadow:0 34px 110px rgba(0,0,0,.66),0 0 80px rgba(199,255,0,.055);
+}
+.launch-topbar { display:flex;align-items:center;justify-content:space-between;gap:12px;padding-bottom:20px;border-bottom:1px solid rgba(255,255,255,.1); }
+.launch-brand { display:flex;align-items:center;gap:11px; }
+.launch-mark { display:grid;place-items:center;width:38px;height:38px;border:1px solid rgba(199,255,0,.62);border-radius:9px;color:var(--lime);font-weight:950;font-size:14px;letter-spacing:-.08em;box-shadow:0 0 24px rgba(199,255,0,.1); }
+.launch-brand-name { font-weight:900;font-size:13px;letter-spacing:.24em; }
+.launch-brand-name i { color:var(--lime);font-size:8px;font-style:normal;vertical-align:top; }
+.launch-edition,.launch-overline { color:rgba(199,255,0,.8);font-size:9px;font-weight:800;letter-spacing:.2em; }
+.launch-hero { display:grid;grid-template-columns:minmax(0,1.12fr) minmax(260px,.88fr);gap:clamp(20px,4vw,52px);align-items:center;padding:clamp(24px,4vw,44px) 0 26px; }
+.launch-copy .eyebrow { margin-bottom:14px;font-size:10px; }
+.launch-card h1 { margin:0;font-family:ui-sans-serif,system-ui,sans-serif;font-weight:950;font-size:clamp(52px,8.4vw,104px);line-height:.84;letter-spacing:-.085em; }
+.launch-card h1 span { color:var(--lime);text-shadow:0 0 42px rgba(199,255,0,.13); }
+.launch-card .lede { max-width:510px;margin:20px 0 18px;font-size:clamp(13px,1.6vw,16px);line-height:1.6;color:#c0cad3; }
+.launch-tags { display:flex;flex-wrap:wrap;gap:7px; }
+.launch-tags span { padding:7px 9px;border:1px solid rgba(255,255,255,.12);border-radius:5px;background:rgba(255,255,255,.035);font-size:8px;font-weight:800;letter-spacing:.13em;color:#c4ced7; }
+.launch-mission { position:relative;min-height:245px;padding:18px;border:1px solid rgba(255,255,255,.12);border-radius:12px;background:linear-gradient(160deg,rgba(31,43,48,.76),rgba(7,12,16,.9));overflow:hidden; }
+.launch-overline { margin:0 0 8px; }
+.launch-act { position:relative;z-index:2;margin:0;font-size:10px;font-weight:800;letter-spacing:.14em; }
+.launch-act span { color:var(--lime);padding:0 4px; }
+.launch-mission-art { position:absolute;inset:50px 0 34px;overflow:hidden;background:linear-gradient(180deg,rgba(199,255,0,.04),transparent 70%); }
+.launch-sun { position:absolute;width:125px;height:125px;right:18%;top:4px;border-radius:50%;background:radial-gradient(circle,rgba(199,255,0,.34),rgba(199,255,0,.04) 58%,transparent 72%); }
+.launch-road { position:absolute;left:23%;right:12%;bottom:-40px;height:130px;transform:perspective(180px) rotateX(52deg);border-top:1px solid rgba(199,255,0,.5);background:repeating-linear-gradient(90deg,transparent 0 22%,rgba(199,255,0,.18) 22.4% 22.8%,transparent 23% 44%); }
+.launch-cityline { position:absolute;left:0;right:0;bottom:25px;height:80px;background:linear-gradient(180deg,transparent,rgba(3,7,10,.9)),repeating-linear-gradient(90deg,transparent 0 22px,rgba(145,166,172,.42) 22px 25px,transparent 25px 47px);clip-path:polygon(0 40%,8% 40%,8% 15%,18% 15%,18% 48%,28% 48%,28% 0,42% 0,42% 40%,55% 40%,55% 18%,66% 18%,66% 45%,78% 45%,78% 8%,90% 8%,90% 40%,100% 40%,100% 100%,0 100%);opacity:.7; }
+.launch-mission-title { position:absolute;left:18px;bottom:35px;margin:0;font-size:16px;font-weight:900;letter-spacing:.05em; }
+.launch-mission-copy { position:absolute;left:18px;bottom:17px;margin:0;color:#aab5be;font-size:9px;letter-spacing:.08em; }
+.launch-divider { height:1px;background:linear-gradient(90deg,rgba(199,255,0,.36),rgba(255,255,255,.08),transparent); }
+.launch-controls { display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;padding:18px 0 20px; }
+.launch-control { display:flex;align-items:center;gap:10px;min-width:0; }
+.control-icon { display:grid;place-items:center;flex:0 0 34px;height:34px;border:1px solid rgba(199,255,0,.28);border-radius:8px;color:var(--lime);font-size:17px; }
+.launch-control b,.launch-control small { display:block; }
+.launch-control b { font-size:9px;letter-spacing:.15em; }
+.launch-control small { margin-top:3px;color:#8996a2;font-size:10px; }
+.launch-cta { display:flex;align-items:center;justify-content:center;gap:14px;min-height:54px;border-radius:8px;font-size:11px;letter-spacing:.2em;box-shadow:0 8px 28px rgba(199,255,0,.13); }
+.launch-cta span { font-size:19px;line-height:1; }
+.launch-card .campaign-link { margin-top:9px;padding:12px;border-radius:8px; }
+.launch-fine { text-align:center;max-width:680px;margin:14px auto 0; }
+.launch-card .best-line { text-align:center; }
+#playerProfileCreator { position:relative;z-index:2; }
+@media(max-width:680px) {
+  .launch-overlay { align-items:start; }
+  .launch-card { margin:auto 0; }
+  .launch-hero { grid-template-columns:1fr;gap:18px;padding:25px 0 20px; }
+  .launch-card h1 { font-size:clamp(54px,15vw,82px); }
+  .launch-mission { min-height:180px; }
+  .launch-controls { gap:8px; }
+  .launch-control { align-items:flex-start;gap:7px; }
+  .control-icon { flex-basis:29px;height:29px;font-size:14px; }
+  .launch-control small { font-size:9px; }
+}
+@media(max-width:420px) {
+  .launch-card { padding:18px; }
+  .launch-edition { font-size:7px;letter-spacing:.12em; }
+  .launch-controls { grid-template-columns:1fr;gap:10px;padding:14px 0; }
+  .launch-control small { display:inline;margin-left:6px; }
+  .launch-mission { min-height:165px; }
+}
+@media(prefers-reduced-motion:reduce) {
+  .launch-orbit { animation:none!important; }
+}
