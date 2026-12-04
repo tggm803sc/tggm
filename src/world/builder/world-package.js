@@ -3,7 +3,7 @@
  * Builds the verified .tggworld delivery artifact consumed by scripts/world-import.mjs.
  * It does not mutate a career save or claim to perform an in-game spawn.
  */
-import { buildPackage, serialisePackage, validatePackage } from '../../graphics/handoff.js';
+import { buildPackage, serialisePackage, sha256Hex, validatePackage } from '../../graphics/handoff.js';
 
 const SAFE_ID = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,79}$/;
 
@@ -16,7 +16,10 @@ export async function buildApprovedBuilderPackage({ asset, buffer } = {}) {
     return { ok: false, state: 'rejected', errors: [{ id: 'asset_or_glb_required', message: 'A safe asset id and GLB bytes are required.' }] };
   }
   const bytes = buffer instanceof ArrayBuffer ? buffer.slice(0) : buffer.buffer.slice(buffer.byteOffset, buffer.byteOffset + buffer.byteLength);
-  const version = `${Math.max(1, Math.floor(Number(asset.version) || 1))}.0.0`;
+  const contentDigest = await sha256Hex(bytes);
+  // Content-address the delivery revision: changed mesh bytes can never collide
+  // with an earlier package merely because the library version was not bumped.
+  const version = `${Math.max(1, Math.floor(Number(asset.version) || 1))}.0.${contentDigest.slice(0, 12)}`;
   const provenance = {
     source: asset.provenance?.source || 'local Builder',
     creator: asset.provenance?.creator || 'TGG creator',

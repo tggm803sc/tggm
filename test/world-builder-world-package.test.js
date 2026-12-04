@@ -31,7 +31,7 @@ test('creates a validated package with both supported delivery chains', async ()
   });
   assert.equal(result.ok, true, JSON.stringify(result.errors));
   assert.equal(result.assetId, 'tgg-builder-asset-prop-1');
-  assert.equal(result.version, '2.0.0');
+  assert.match(result.version, /^2\\.0\\.[a-f0-9]{12}$/);
   assert.equal(result.manifest.lod.pc.length, 1);
   assert.equal(result.manifest.lod.android.length, 1);
   assert.equal(result.validation.ok, true);
