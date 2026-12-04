@@ -58,6 +58,7 @@ import { isFullscreenLaunch } from './launch.js';
 import { buildAutoRoute } from './auto-route.js';
 import { missionAvailable } from './progression.js';
 import { mountMenu } from './ui/menu.js';
+import { mountCinematicIntro } from './ui/cinematic-intro.js';
 import { mountCreation } from './ui/creation.js';
 import { openAvatarStudio } from './ui/avatar-studio.js';
 import { wardrobeFromSave, wardrobeToSave } from './avatar/wardrobe.js';
@@ -2014,10 +2015,10 @@ function boot() {
   }
   document.documentElement.dataset.tggWorld = booted.restored ? 'restored' : 'created';
   if (isFullscreenLaunch(location.pathname, location.search)) {
-    showLaunch();
+    mountCinematicIntro(root, { onComplete: showLaunch });
     return;
   }
-  showMenu();
+  mountCinematicIntro(root, { onComplete: showMenu });
   console.info('[TGG World]', booted.message, worldSummary(RUNTIME.project));
 }
 
