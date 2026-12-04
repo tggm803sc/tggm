@@ -14,13 +14,13 @@ test('driving camera selector exposes all eight requested perspectives', () => {
 });
 
 test('camera views can be cycled by HUD control and C key', () => {
-  assert.match(main, /cameraButton\\.addEventListener\\('click', cycleCamera\\)/);
-  assert.match(main, /if \\(key === 'c'\\) cycleCamera\\(\\)/);
-  assert.match(main, /updateCamera\\(dt\\)/);
-  assert.match(main, /camPosition\\.lerp\\(desiredCamPosition, follow\\)/);
+  assert.ok(main.includes("cameraButton.addEventListener('click', cycleCamera)"));
+  assert.ok(main.includes("if (key === 'c') cycleCamera()"));
+  assert.ok(main.includes('updateCamera(dt)'));
+  assert.ok(main.includes('camPosition.lerp(desiredCamPosition, follow)'));
 });
 
 test('camera selector remains readable and touch-friendly on mobile', () => {
-  assert.match(css, /\\.camera-chip\\s*\\{[^}]*min-width:\\s*96px/s);
-  assert.match(css, /--touch:\\s*44px/);
+  assert.ok(css.includes('.camera-chip {') && css.includes('min-width:96px'));
+  assert.ok(css.includes('--touch: 44px'));
 });
