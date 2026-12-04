@@ -23,8 +23,6 @@ test('planner respects dependencies and batches highest priority tasks first', (
   const result = buildWorkPlan({
     autonomy: 'build',
     maxTasks: 2,
-    // 'first' is inserted before 'blocked', so this case also pins the tie-break
-    // between two critical tasks: insertion order, not id order.
     tasks: [
       { id: 'later', title: 'Later', priority: 'low', risk: 'code' },
       { id: 'first', title: 'First', priority: 'critical', risk: 'test' },
@@ -72,6 +70,7 @@ test('unknown and inherited policy keys fail closed', () => {
     autonomy: 'build',
     tasks: [{ id: 'unsafe-key', title: 'Unknown risk', priority: 'toString', risk: 'constructor' }],
   });
-  assert.equal(result.plan[0].decision, 'execute');
-  assert.equal(result.plan[0].risk, 'read');
+  assert.equal(result.plan[0].decision, 'approval-required');
+  assert.equal(result.plan[0].risk, 'invalid');
+  assert.equal(result.summary.executable, 0);
 });
