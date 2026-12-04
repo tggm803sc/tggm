@@ -167,6 +167,8 @@ export function openWorldBuilder({
   let rigCharacter = null;
   let rigPlaying = false;
   let rigTime = 0;
+  /** The live jaw readout, present only while the Rig panel is drawn. */
+  let rigReadoutEl = null;
   let visemes = [
     { time: 0, viseme: 'MM' },
     { time: 0.5, viseme: 'AA' },
@@ -313,8 +315,19 @@ export function openWorldBuilder({
         if (rigPlaying) {
           rigTime = (rigTime + delta) % (visemes[visemes.length - 1]?.time + 0.8 || 2.4);
         }
-        const active = [...visemes].reverse().find((entry) => entry.time <= rigTime) || visemes[0];
+        // Paused is rest, not the first keyframe: before this the jaw held
+        // whatever the last playing frame set, so "stopped" looked like a pose.
+        const active = rigPlaying
+          ? [...visemes].reverse().find((entry) => entry.time <= rigTime) || visemes[0]
+          : { viseme: 'rest' };
         setStudioFace(rigCharacter, { expression: 'neutral', jawOpen: visemeById(active.viseme).jaw });
+        // A driven pivot is only inspectable if its value can be read, so the
+        // number the loop is writing is shown next to the track.
+        if (rigReadoutEl?.isConnected) {
+          rigReadoutEl.textContent = rigPlaying
+            ? `${rigTime.toFixed(2)}s · viseme ${active.viseme} · jaw ${visemeById(active.viseme).jaw.toFixed(2)}`
+            : 'paused at rest · jaw 0.00';
+        }
       }
       const target = new THREE.Vector3(0, sceneMode === 'rig' ? 1.5 : 0.55, 0);
       camera.position.set(
@@ -448,6 +461,49 @@ export function openWorldBuilder({
       status.textContent = `Verified TGG World package ready: ${result.assetId}@${result.version} · PC + Android · ${formatBytes(result.bytes)}. Run the World importer to publish it; no career save was changed.`;
     } catch (error) {
       status.textContent = `World package failed: ${error.message}`;
+    }
+  }
+
+  /**
+   * Publish an approved package straight into the running World and report what
+   * it actually mounted. The Builder opened from the game talks to the session
+   * through its QA hook; a standalone studio has no session, so it can only
+   * download the package.
+   */
+  async function deliverWorldPackage(asset) {
+    if (!asset || asset.approvedForWorld !== true) {
+      status.textContent = 'Approve this asset for TGG World before delivering it.';
+      return;
+    }
+    if (asset.id !== currentRecordId || !subject) {
+      status.textContent = 'Select and save this asset as the current Workshop scene before delivering it.';
+      return;
+    }
+    const bridge = window.__TGG_WORLD__?.debugDeliverWorldPackage;
+    if (typeof bridge !== 'function') {
+      status.textContent = 'No running World session here. Download the package and publish it with scripts/world-import.mjs instead.';
+      return;
+    }
+    try {
+      exporter = exporter || new GLTFExporter();
+      const buffer = await exporter.parseAsync(subject, { binary: true, onlyVisible: true });
+      const result = await buildApprovedBuilderPackage({ asset, buffer });
+      if (!result.ok) {
+        status.textContent = `World package refused: ${result.errors?.[0]?.message || 'validation failed'}`;
+        return;
+      }
+      status.textContent = `Delivering ${result.assetId}@${result.version}…`;
+      const mounted = await bridge(result.text);
+      if (!mounted?.ok) {
+        status.textContent = `World refused the delivery: ${mounted?.errors?.[0]?.message || 'verification failed'}. Nothing was mounted.`;
+        return;
+      }
+      status.textContent =
+        `Mounted in World: ${mounted.assetId}@${mounted.version} · ` +
+        `${mounted.meshesDrawn ?? mounted.meshes ?? 0} meshes · ${mounted.triangles ?? 0} tris · ` +
+        `LOD${mounted.lod?.active ?? 0} · license ${mounted.license?.status ?? 'unknown'}. No save was changed.`;
+    } catch (error) {
+      status.textContent = `Delivery failed: ${error.message}`;
     }
   }
 
@@ -791,6 +847,11 @@ export function openWorldBuilder({
           { class: 'w-builder-row' },
           h('button', { class: 'w-btn', type: 'button', text: 'Load rig preview', onclick: () => { buildRigPreview(); render(); } }),
         ),
+        h('p', {
+          class: 'w-builder-value',
+          id: 'builder-rig-readout',
+          text: rigPlaying ? `${rigTime.toFixed(2)}s · playing` : 'paused at rest · jaw 0.00',
+        }),
         h('span', { class: 'w-label', text: 'Manual viseme track' }),
         h('p', { class: 'w-fineprint', text: `${visemes.length} keyframes. Playback drives the jaw pivot. No audio analysis, voice cloning or automatic phoneme extraction is claimed.` }),
         h(
@@ -938,7 +999,10 @@ export function openWorldBuilder({
                       onclick: () => {
                         library = saveVersion(library, asset.id, { primitive: primitiveId, mode: sceneMode, transform: { ...transform }, material: { ...material } }, 'from workshop');
                         persistLibrary(storage, library);
-                        status.textContent = `${asset.name} v${asset.version} saved.`;
+                        // Read the bump back: the row's copy is the version before
+                        // the save, so reporting it said "v1 saved" for a v2 record.
+                        const saved = listAssets(library, {}).find((entry) => entry.id === asset.id) || asset;
+                        status.textContent = `${saved.name} v${saved.version} saved · ${saved.versions?.length ?? 0} earlier version(s) kept.`;
                         render();
                       },
                     }),
@@ -983,6 +1047,13 @@ export function openWorldBuilder({
                       text: asset.id === currentRecordId ? 'Build World package' : 'Select scene to package',
                       disabled: !approved || asset.id !== currentRecordId || !subject,
                       onclick: () => exportWorldPackage(asset),
+                    }),
+                    h('button', {
+                      class: 'w-btn tiny',
+                      type: 'button',
+                      text: 'Deliver to World',
+                      disabled: !approved || asset.id !== currentRecordId || !subject,
+                      onclick: () => deliverWorldPackage(asset),
                     }),
                     h('button', {
                       class: 'w-btn tiny',
@@ -1075,6 +1146,9 @@ export function openWorldBuilder({
     else if (activeTab === 'rig') renderRig();
     else if (activeTab === 'library') renderLibrary();
     else renderExport();
+    // The Rig readout is written per frame by the render loop, so it is looked
+    // up once after the panel has been rebuilt rather than on every tick.
+    rigReadoutEl = panel.querySelector('#builder-rig-readout');
     refreshStats();
   }
 

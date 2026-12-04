@@ -78,7 +78,11 @@ import {
   startCampaign,
 } from '../press-house.js';
 import { chainForQuality } from './asset-loader.js';
+import { createDeliveryFetch, deliverPackage, deliveryAssets, emptyDelivery } from '../builder/world-delivery.js';
 import { STAGING_ASSET, STAGING_BLOCK, mountStagingAsset, placementFromPlayer } from './asset-staging.js';
+
+/** Serve tree for in-app deliveries: a URL prefix, not a real directory. */
+const DELIVERY_BASE = 'tgg-delivery';
 import { ASSET_HISTORY_KEY, ROLLED_BACK, createAssetHistory } from './asset-history.js';
 import { activeVehicleId } from '../garage.js';
 import {
@@ -389,6 +393,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   // own storage key, not in a career save.
   const stagingAssets = new Map();
   const assetHistory = createAssetHistory();
+  /** Packages published from the Builder in this session; served from memory. */
+  let worldDelivery = emptyDelivery();
   let weather = weatherAt({ day: cityDay, hour: cityHour, seed: save?.world?.weatherSeed ?? 0 });
   let weatherFxEnabled = save?.settings?.weatherFx !== false;
   let roadMaterials = [];
@@ -972,6 +978,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     // broken test asset never enters the World's production delivery record.
     base = null,
     ledgerUrl = null,
+    fetchImpl = undefined,
   } = {}) {
     stagingAssets.get(assetId)?.dispose?.();
     stagingAssets.delete(assetId);
@@ -986,6 +993,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       rollback,
       base: base ?? undefined,
       ledgerUrl: ledgerUrl ?? undefined,
+      fetchImpl,
       placement: placementFromPlayer(player, cameraHeading(), {
         distance: isBlock ? 4.5 : 6,
         side: side ?? (isBlock ? 2.8 : 0),
@@ -1017,6 +1025,39 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       result: rollback ? ROLLED_BACK : 'imported',
     });
     return stagingRecord(mounted);
+  }
+
+  /**
+   * Publish a Builder package inside this session and mount it.
+   *
+   * The package is verified by the handoff importer, then served through the
+   * same `loadAssetChain` / `mountStagingAsset` path as a delivered city asset,
+   * with the bytes answered from memory instead of a directory. Nothing is
+   * written to a save, a district asset or the career; the mount lives in the
+   * staging map and is replaced or disposed like any other QA mount.
+   */
+  async function stageDeliveredPackage(text) {
+    const delivered = await deliverPackage(text, { delivery: worldDelivery });
+    if (!delivered.ok) {
+      return { ok: false, delivered: false, state: delivered.state, errors: delivered.errors, license: delivered.license ?? null };
+    }
+    worldDelivery = delivered.delivery;
+    const mounted = await stageAsset({
+      assetId: delivered.assetId,
+      version: delivered.version,
+      base: DELIVERY_BASE,
+      ledgerUrl: `${DELIVERY_BASE}/asset-ledger.json`,
+      fetchImpl: createDeliveryFetch(worldDelivery),
+    });
+    return {
+      ok: mounted.mounted !== false,
+      delivered: true,
+      state: delivered.state,
+      assetId: delivered.assetId,
+      version: delivered.version,
+      license: delivered.license,
+      ...mounted,
+    };
   }
 
   /** Keep the pavement in step with the clock, the weather and the profile. */
@@ -5428,6 +5469,17 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       if (!vanMesh?.userData?.paint || !/^#[0-9a-f]{6}$/i.test(paint)) return false;
       vanMesh.userData.paint.color.set(paint);
       return true;
+    },
+    /**
+     * QA hook: publish a verified `.tggworld` package from the Builder and mount
+     * it in the live scene. Reports the measured mount, not the intent.
+     */
+    async debugDeliverWorldPackage(text) {
+      return stageDeliveredPackage(text);
+    },
+    /** QA hook: what this session has delivered, current version per asset. */
+    debugDeliveredAssets() {
+      return deliveryAssets(worldDelivery);
     },
     /** Park the cargo van somewhere: used to test drive objectives without a long run. */
     debugSetVan(x, z, heading = vanState?.heading || 0) {

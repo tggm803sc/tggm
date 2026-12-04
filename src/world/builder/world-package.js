@@ -11,7 +11,13 @@ export async function buildApprovedBuilderPackage({ asset, buffer } = {}) {
   if (!asset || asset.approvedForWorld !== true) {
     return { ok: false, state: 'rejected', errors: [{ id: 'approval_required', message: 'Approve this Builder asset for TGG World before packaging it.' }] };
   }
-  const assetId = `tgg-builder-${String(asset.id || '').replace(/[^a-zA-Z0-9._-]/g, '-').slice(0, 68)}`;
+  // An asset with no id used to become the literal id `tgg-builder-`, which
+  // passes the pattern and then collides with every other id-less asset.
+  const rawId = String(asset.id ?? '').trim();
+  if (!rawId) {
+    return { ok: false, state: 'rejected', errors: [{ id: 'asset_id_required', message: 'This asset has no id yet; save it to the library before packaging it.' }] };
+  }
+  const assetId = `tgg-builder-${rawId.replace(/[^a-zA-Z0-9._-]/g, '-').slice(0, 68)}`;
   if (!SAFE_ID.test(assetId) || !buffer || !(buffer instanceof ArrayBuffer || ArrayBuffer.isView(buffer))) {
     return { ok: false, state: 'rejected', errors: [{ id: 'asset_or_glb_required', message: 'A safe asset id and GLB bytes are required.' }] };
   }

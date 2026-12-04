@@ -1168,6 +1168,12 @@ function startGame(missionId, options = {}) {
         RUNTIME.session?.openStudioConsole(options);
         return true;
       },
+      // Publishes a verified `.tggworld` package from the Builder into the running
+      // session and mounts it. A QA surface for the creation-to-game pipeline.
+      debugDeliverWorldPackage: (text) =>
+        RUNTIME.session?.debugDeliverWorldPackage?.(text) ??
+        Promise.resolve({ ok: false, errors: [{ id: 'no_session', message: 'No World session is running.' }] }),
+      debugDeliveredAssets: () => RUNTIME.session?.debugDeliveredAssets?.() ?? [],
       debugStartMission: (id) => {
         // In a live game this is the same path the phone uses to switch
         // missions; startGame() is the menu entry point and rebuilds the whole
