@@ -6,6 +6,7 @@ import { createPerfMonitor, formatSample } from './perf.js';
 import { captureCanvas, compareWithBaseline, createBaselineStore, DEFAULT_CAPTURE_WIDTH } from './compare.js';
 import { LIGHTING_PRESETS, PHOTO_VIEWS, resolveView } from './presets.js';
 import { FACE_CONTROLS, EXPRESSIONS, validateCharacterGLB } from '../character.js';
+import { CHARACTER_GLB_LIMITS } from '../character-data.js';
 import { loadGLB } from './glb.js';
 
 // TGG Graphics Studio: the face the game, the tests and any future tool talk to.
@@ -166,7 +167,7 @@ export function createGraphicsStudio(context) {
     // GLB Runtime Validation & Loading
     validateCharacterGLB,
     loadCharacterGLB: async (url) => {
-      const { scene: glbScene, report } = await loadGLB(url, { THREE });
+      const { scene: glbScene, report } = await loadGLB(url, { THREE, limits: CHARACTER_GLB_LIMITS });
       return { scene: glbScene, report };
     },
 
