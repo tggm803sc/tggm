@@ -74,9 +74,10 @@ process.on('uncaughtException', error => {
 async function main(){
   log('Starting existing TGG services (reused, not duplicated)…');
 
-  startServer('tgg-projects/server.mjs', { TGG_PROJECTS_PORT: String(PROJECTS_PORT) }, 'tgg-projects');
-  startServer('tgg-source/server.mjs',   { TGG_SOURCE_PORT: String(SOURCE_PORT) },   'tgg-source');
-  startServer('tgg-higgsfield/server.mjs', { TGG_HIGGSFIELD_PORT: String(HIGGSFIELD_PORT) }, 'tgg-higgsfield');
+  const testRoot = process.env.TGG_AGENT_TEST_ROOT || '/tmp/tgg-agent-integration';
+  startServer('tgg-projects/server.mjs', { TGG_PROJECTS_PORT: String(PROJECTS_PORT), TGG_PROJECTS_ROOT: `${testRoot}/projects` }, 'tgg-projects');
+  startServer('tgg-source/server.mjs',   { TGG_SOURCE_PORT: String(SOURCE_PORT), TGG_SOURCE_ROOT: `${testRoot}/source` },   'tgg-source');
+  startServer('tgg-higgsfield/server.mjs', { TGG_HIGGSFIELD_PORT: String(HIGGSFIELD_PORT), TGG_HIGGSFIELD_ROOT: `${testRoot}/higgsfield` }, 'tgg-higgsfield');
 
   const sourceOk = await waitForHealth(SOURCE_URL, 'TGG Source');
   const projectsOk = await waitForHealth(PROJECTS_URL, 'TGG Projects');
