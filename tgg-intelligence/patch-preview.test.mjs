@@ -45,7 +45,7 @@ test('Patch Preview rejects ambiguous or malformed file operations',()=>{
 });
 
 test('Patch Preview enforces file, text and aggregate size bounds',()=>{
-  assert.throws(()=>buildPatchPreview({repo:'tgg',baseSha:SHA,files:Array.from({length:21},(_,i)=>({path:\`f\${i}.txt\`,create:true,content:''}))}),/too_many/);
+  assert.throws(()=>buildPatchPreview({repo:'tgg',baseSha:SHA,files:Array.from({length:21},(_,i)=>({path:'f'+i+'.txt',create:true,content:''}))}),/too_many/);
   assert.throws(()=>buildPatchPreview({repo:'tgg',baseSha:SHA,files:[{path:'big.txt',create:true,content:'x'.repeat(100001)}]}),/patch_file_too_large/);
-  assert.throws(()=>buildPatchPreview({repo:'tgg',baseSha:SHA,files:[{path:'binary.dat',create:true,content:'a\\0b'}]}),/binary/);
+  assert.throws(()=>buildPatchPreview({repo:'tgg',baseSha:SHA,files:[{path:'binary.dat',create:true,content:'a\0b'}]}),/binary/);
 });
