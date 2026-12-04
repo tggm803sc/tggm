@@ -189,6 +189,96 @@ export const OPPORTUNITY_TEMPLATES = [
     window: { open: 22, close: 5 },
   },
   {
+    id: 'northside-studio-introduction',
+    venueId: 'studio-808',
+    kind: 'production',
+    title: 'Northside artist development session',
+    host: { id: 'maya-osei', name: 'Maya Osei' },
+    brief: 'Northside has put an emerging artist in the room. Build a session plan and deliver a clean first pass.',
+    pay: 420,
+    xp: 190,
+    reputation: 5,
+    followers: 45,
+    careerXp: 110,
+    requires: { careers: ['artist', 'producer', 'dj'], agencyUnlock: 'studio-introductions', day: 1 },
+    window: { open: 10, close: 22 },
+  },
+  {
+    id: 'crown-label-showcase',
+    venueId: 'the-crown',
+    kind: 'performance',
+    title: 'Crown label showcase',
+    host: { id: 'ivy-sloane', name: 'Ivy Sloane' },
+    brief: 'A label showcase needs a reliable support act. The room is full of decision-makers, not just fans.',
+    pay: 850,
+    xp: 320,
+    reputation: 10,
+    followers: 180,
+    careerXp: 160,
+    requires: { careers: ['artist', 'producer', 'dj', 'creator'], agencyUnlock: 'label-showcase', day: 2 },
+    window: { open: 19, close: 2 },
+  },
+  {
+    id: 'vega-priority-callback',
+    venueId: 'vega-casting',
+    kind: 'media',
+    title: 'Vega priority screen test',
+    host: { id: 'marisol-vega', name: 'Marisol Vega' },
+    brief: 'Your agent moved your tape to the front of the callback list. Deliver a focused screen test.',
+    pay: 520,
+    xp: 230,
+    reputation: 6,
+    followers: 65,
+    careerXp: 130,
+    requires: { careers: ['actor', 'creator'], agencyUnlock: 'audition-priority', day: 1 },
+    window: { open: 9, close: 18 },
+  },
+  {
+    id: 'harborline-festival-bid',
+    venueId: 'harborline',
+    kind: 'promotion',
+    title: 'Harborline festival placement',
+    host: { id: 'ade-okonkwo', name: 'Ade Okonkwo' },
+    brief: 'Harborline is building the festival bill. Pitch a lineup, prove the draw and lock a placement.',
+    pay: 760,
+    xp: 280,
+    reputation: 9,
+    followers: 150,
+    careerXp: 150,
+    requires: { careers: ['promoter', 'dj', 'artist', 'entrepreneur'], agencyUnlock: 'festival-bids', day: 2 },
+    window: { open: 12, close: 23 },
+  },
+  {
+    id: 'current-radio-rotation',
+    venueId: 'the-current',
+    kind: 'media',
+    title: 'The Current radio rotation campaign',
+    host: { id: 'skye-adeyemi', name: 'Skye Adeyemi' },
+    brief: 'Your representative secured a rotation test. Bring a clean master and a short on-air introduction.',
+    pay: 390,
+    xp: 180,
+    reputation: 5,
+    followers: 220,
+    careerXp: 100,
+    requires: { careers: ['creator', 'dj', 'artist'], agencyUnlock: 'radio-rotation', day: 1 },
+    window: { open: 18, close: 2 },
+  },
+  {
+    id: 'studio-808-creative-visual',
+    venueId: 'studio-808',
+    kind: 'media',
+    title: 'Studio 808 creative visual package',
+    host: { id: 'maya-osei', name: 'Maya Osei' },
+    brief: 'The collective has paired a visual director with your next record. Deliver the treatment and production brief.',
+    pay: 680,
+    xp: 260,
+    reputation: 8,
+    followers: 120,
+    careerXp: 140,
+    requires: { careers: ['producer', 'artist', 'creator', 'actor'], agencyUnlock: 'music-video-crew', day: 1 },
+    window: { open: 10, close: 22 },
+  },
+  {
     id: 'crown-private-room',
     venueId: 'the-crown',
     kind: 'performance',
@@ -276,6 +366,14 @@ export function opportunityRequirement(template, save, { day = 1 } = {}) {
   }
   if (Array.isArray(requires.careers) && requires.careers.length && !requires.careers.includes(careerId)) {
     return { ok: false, reason: `Posted for ${requires.careers.join(' / ')}.` };
+  }
+  if (requires.agencyUnlock) {
+    const representation = save?.world?.representation || {};
+    const contract = representation.contract;
+    const today = Math.max(1, Number(day) || 1);
+    if (contract?.status !== 'active' || Number(contract.endsDay) < today || !contract.unlocks?.includes(requires.agencyUnlock)) {
+      return { ok: false, reason: 'Requires an active representation agreement with the right agency.' };
+    }
   }
   const trustNeeded = Number(requires.trust) || 0;
   if (trustNeeded > 0) {
