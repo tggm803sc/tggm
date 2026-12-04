@@ -170,6 +170,34 @@ export async function commitFiles(name,{branch='main',message='TGG update',files
   });
 }
 
+
+export async function deletePatchBranch(name,{branch,expected_head,base_sha,base='main'}={}){
+  branch=await safeBranchName(name,branch);
+  base=await safeBranchName(name,base);
+  if(!branch.startsWith('tgg/patch/')||branch===base)throw new Error('patch_branch_required');
+  if(!/^[a-f0-9]{40}$/i.test(String(expected_head||'')))throw new Error('invalid_expected_head');
+  if(!/^[a-f0-9]{40}$/i.test(String(base_sha||'')))throw new Error('invalid_base_sha');
+  const expected=String(expected_head).toLowerCase();
+  const originalBase=String(base_sha).toLowerCase();
+  return withRepoWriteLock(name,async()=>{
+    const dir=repoPath(name);
+    const dirty=(await git(dir,['status','--porcelain','--untracked-files=all'])).stdout;
+    if(dirty)throw new Error('source_worktree_not_clean');
+    await assertBranchWriteAllowed(name,branch,{via_pull:false,bypass:false});
+    const head=(await git(dir,['rev-parse',branch])).stdout.toLowerCase();
+    if(head!==expected)throw new Error('patch_branch_head_changed');
+    const merged=await git(dir,['merge-base','--is-ancestor',branch,base]).then(()=>true).catch(error=>{
+      if(error?.code===1)return false;
+      throw error;
+    });
+    if(merged&&head!==originalBase)throw new Error('patch_branch_already_merged');
+    const current=(await git(dir,['branch','--show-current'])).stdout;
+    if(current===branch)await git(dir,['checkout',base]);
+    await git(dir,['branch','-D',branch]);
+    return {ok:true,repo:name,branch,deleted_head:head,base,base_sha:originalBase,merged:false};
+  });
+}
+
 export async function compareRefs(name,base='main',head='HEAD'){
   const dir=repoPath(name);
   const baseRef=String(base||'main');
