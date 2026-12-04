@@ -9,7 +9,7 @@ import './world.css';
 import { app, loadPrefs } from '../core/state.js';
 import { bootstrapWorldProject } from './bootstrap.js';
 import { saveWorldProject, worldSummary } from './schema.js';
-import { addRelease, applyMissionResult, careerSummary, createCareerSave, deleteSave, loadSave, writeSave } from './save.js';
+import { addRelease, applyMissionResult, careerSummary, createCareerSave, deleteSave, loadSave, nextSaveSlot, readSaveSlots, writeSave } from './save.js';
 import {
   clearAlerts,
   ensurePhone,
@@ -60,6 +60,7 @@ import { missionAvailable } from './progression.js';
 import { mountMenu } from './ui/menu.js';
 import { mountCreation } from './ui/creation.js';
 import { openAvatarStudio } from './ui/avatar-studio.js';
+import { wardrobeFromSave, wardrobeToSave } from './avatar/wardrobe.js';
 import { wardrobeToSave } from './avatar/wardrobe.js';
 import { mountDashboard } from './ui/dashboard.js';
 import { mountAgency } from '../agency/ui/hq.js';
@@ -117,6 +118,10 @@ const RUNTIME = {
   agencyRun: createRunController(),
   lastMission: 'm1-01-deadline-gate-9',
   staleWarned: false,
+  pendingSettings: {},
+  saveSlots: [],
+  activeSlot: 'slot-1',
+  newCareerSlot: 'slot-1',
 };
 
 import { recordMayaTerms } from './maya-story.js';
@@ -139,6 +144,8 @@ function withStoryFlags(save, flags) {
   };
 }
 
+const ACTIVE_SLOT_KEY = 'tgg-world:active-slot:v1';
+
 function persistSave({ force = false } = {}) {
   if (!RUNTIME.save) return { ok: false };
   // The live clock is the truth, not the hour the last write happened to catch.
@@ -153,6 +160,9 @@ function persistSave({ force = false } = {}) {
     // Adopt the slot's revision in place so this tab's next write is not stale
     // and the save object every open panel holds stays current.
     RUNTIME.save.revision = result.save.revision;
+    RUNTIME.activeSlot = RUNTIME.save.slot || RUNTIME.activeSlot || 'slot-1';
+    RUNTIME.saveSlots = readSaveSlots().saves;
+    try { localStorage.setItem(ACTIVE_SLOT_KEY, RUNTIME.activeSlot); } catch { /* career save still persists */ }
     RUNTIME.staleWarned = false;
     return result;
   }
@@ -203,11 +213,31 @@ function teardownGame() {
   document.body.classList.remove('world-playing');
 }
 
-function applyAccessibility() {
-  document.body.classList.toggle('w-large-text', !!RUNTIME.save?.settings?.largeText);
+const WORLD_SETTINGS_KEY = 'tgg-world:settings:v1';
+
+function loadWorldSettings() {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(WORLD_SETTINGS_KEY) || '{}');
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
+  } catch {
+    return {};
+  }
 }
 
-function applyDisplaySettings(settings = RUNTIME.save?.settings || {}) {
+function persistWorldSettings() {
+  try {
+    localStorage.setItem(WORLD_SETTINGS_KEY, JSON.stringify(RUNTIME.pendingSettings || {}));
+  } catch {
+    // The career save remains the durable copy when browser storage is restricted.
+  }
+}
+
+function applyAccessibility() {
+  const settings = RUNTIME.save?.settings || RUNTIME.pendingSettings || {};
+  document.body.classList.toggle('w-large-text', !!settings.largeText);
+}
+
+function applyDisplaySettings(settings = RUNTIME.save?.settings || RUNTIME.pendingSettings || {}) {
   const chosen = normalizeDisplayProfile(settings.displayProfile);
   const display = effectiveDisplayProfile(chosen);
   document.body.dataset.worldDisplay = display;
@@ -216,12 +246,64 @@ function applyDisplaySettings(settings = RUNTIME.save?.settings || {}) {
 }
 
 function showMenu() {
+  // Capture the live session before teardown so returning to the menu never
+  // discards the player's latest clock, progress, or position.
+  if (RUNTIME.session && RUNTIME.save) persistSave();
   clearRoot();
   applyAccessibility();
   applyDisplaySettings();
   mountMenu(root, {
     save: RUNTIME.save,
     project: RUNTIME.project,
+    settings: { ...(RUNTIME.pendingSettings || {}), ...(RUNTIME.save?.settings || {}) },
+    profiles: RUNTIME.saveSlots,
+    activeSlot: RUNTIME.activeSlot,
+    onSelectProfile: (slot) => {
+      const selected = RUNTIME.saveSlots.find((entry) => entry.slot === slot);
+      if (!selected) return;
+      RUNTIME.save = selected;
+      RUNTIME.activeSlot = slot;
+      try { localStorage.setItem(ACTIVE_SLOT_KEY, slot); } catch { /* active selection is best effort */ }
+      showMenu();
+    },
+    onCreateInSlot: (slot) => {
+      RUNTIME.newCareerSlot = slot;
+      showCreation();
+    },
+    onSettingsChange: (patch) => {
+      RUNTIME.pendingSettings = { ...(RUNTIME.pendingSettings || {}), ...(patch || {}) };
+      persistWorldSettings();
+      if (RUNTIME.save) {
+        RUNTIME.save = { ...RUNTIME.save, settings: { ...(RUNTIME.save.settings || {}), ...(patch || {}) }, modified: Date.now() };
+        persistSave();
+      }
+      applyAccessibility();
+      applyDisplaySettings();
+    },
+    onCharacter: () => {
+      if (!RUNTIME.save) {
+        showCreation();
+        return;
+      }
+      openAvatarStudio({
+        avatar: RUNTIME.save.profile?.avatar,
+        wardrobe: wardrobeFromSave(RUNTIME.save),
+        onWardrobe: (wardrobe) => {
+          RUNTIME.save = wardrobeToSave(RUNTIME.save, wardrobe);
+          persistSave();
+        },
+        onSave: (avatar) => {
+          const applied = applyAvatarToSave(RUNTIME.save, avatar);
+          if (!applied.ok) {
+            window.alert?.(applied.errors?.[0] || 'That appearance could not be saved.');
+            return;
+          }
+          RUNTIME.save = applied.save;
+          persistSave();
+        },
+        onClose: showMenu,
+      });
+    },
     onContinue: (missionId) => startGame(missionId),
     onPlayMission: (missionId) => {
       if (!RUNTIME.save) {
@@ -231,15 +313,25 @@ function showMenu() {
       startGame(missionId);
     },
     onNewCareer: () => {
-      if (RUNTIME.save && !window.confirm('Start a new career? This replaces your slot-1 save once the new profile is created.')) return;
+      const freeSlot = nextSaveSlot(RUNTIME.saveSlots);
+      if (freeSlot) {
+        RUNTIME.newCareerSlot = freeSlot;
+        showCreation();
+        return;
+      }
+      if (!window.confirm('All three career slots are full. Replace the currently selected career?')) return;
+      RUNTIME.newCareerSlot = RUNTIME.activeSlot || 'slot-1';
       showCreation();
     },
     onProduction: () => showDashboard('overview', null, 'menu'),
     onAgency: () => showAgency({ tab: 'command' }),
     onDelete: () => {
       if (!window.confirm('Delete this career save? The TGG World production project stays.')) return;
-      deleteSave('slot-1');
-      RUNTIME.save = null;
+      deleteSave(RUNTIME.activeSlot || RUNTIME.save?.slot || 'slot-1');
+      RUNTIME.saveSlots = readSaveSlots().saves;
+      RUNTIME.save = RUNTIME.saveSlots[0] || null;
+      RUNTIME.activeSlot = RUNTIME.save?.slot || 'slot-1';
+      try { localStorage.setItem(ACTIVE_SLOT_KEY, RUNTIME.activeSlot); } catch { /* active selection is best effort */ }
       showMenu();
     },
   });
@@ -250,14 +342,20 @@ function showCreation() {
   mountCreation(root, {
     onCancel: showMenu,
     onCreate: (profile) => {
-      const created = createCareerSave({ profile });
+      const targetSlot = RUNTIME.newCareerSlot || nextSaveSlot(RUNTIME.saveSlots) || RUNTIME.activeSlot || 'slot-1';
+      const created = createCareerSave({ profile, slot: targetSlot });
       if (!created.ok) {
         window.alert(created.message);
         return;
       }
-      RUNTIME.save = created.save;
+      RUNTIME.save = {
+        ...created.save,
+        settings: { ...(created.save.settings || {}), ...(RUNTIME.pendingSettings || {}) },
+      };
+      RUNTIME.activeSlot = targetSlot;
       // Starting this career is a confirmed replacement of slot-1, not a stale write.
       persistSave({ force: true });
+      RUNTIME.newCareerSlot = nextSaveSlot(RUNTIME.saveSlots) || RUNTIME.activeSlot;
       startGame('m1-01-deadline-gate-9');
     },
   });
@@ -1795,6 +1893,7 @@ function showLaunch() {
 
 function boot() {
   loadPrefs();
+  RUNTIME.pendingSettings = loadWorldSettings();
   const booted = bootstrapWorldProject({ storage: localStorage });
   RUNTIME.project = booted.project;
   if (!booted.ok && !booted.project) {
@@ -1809,8 +1908,14 @@ function boot() {
     );
     return;
   }
-  const saved = loadSave('slot-1');
+  RUNTIME.saveSlots = readSaveSlots().saves;
+  let selectedSlot = 'slot-1';
+  try { selectedSlot = localStorage.getItem(ACTIVE_SLOT_KEY) || 'slot-1'; } catch { /* use first career slot */ }
+  const saved = loadSave(selectedSlot);
   RUNTIME.save = saved.save || null;
+  RUNTIME.activeSlot = RUNTIME.save?.slot || selectedSlot;
+  RUNTIME.newCareerSlot = nextSaveSlot(RUNTIME.saveSlots) || RUNTIME.activeSlot;
+  if (RUNTIME.save?.settings) RUNTIME.pendingSettings = { ...(RUNTIME.pendingSettings || {}), ...RUNTIME.save.settings };
   if (saved.errors?.length) console.warn('[TGG World] save errors', saved.errors);
   if (!webglSupported()) {
     showMenu();

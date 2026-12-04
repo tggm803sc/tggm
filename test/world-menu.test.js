@@ -1,0 +1,90 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+
+import { installDom } from './fixtures/headless-dom.js';
+import { mountMenu } from '../src/world/ui/menu.js';
+import { createCareerSave } from '../src/world/save.js';
+
+function makeSave() {
+  const created = createCareerSave({
+    profile: {
+      id: 'menu-test',
+      name: 'Menu Player',
+      careerId: 'artist',
+      careerLabel: 'Artist',
+      districtId: 'studio-row',
+      cash: 1200,
+      reputation: 10,
+      xp: 0,
+      energy: 90,
+      skills: { performance: 3, writing: 2, production: 1, business: 1 },
+    },
+    now: 10,
+  });
+  assert.equal(created.ok, true, created.message);
+  return created.save;
+}
+
+test('the main menu exposes settings before a career exists', () => {
+  const dom = installDom();
+  try {
+    const root = dom.createElement('main');
+    mountMenu(root, { save: null, project: null, settings: {} });
+    const settings = root.querySelectorAll('button').find((button) => button.textContent === 'Settings');
+    assert.ok(settings, 'Settings should be available from the title menu');
+    settings.click();
+    assert.ok(root.querySelector('.w-menu-settings-overlay'), 'Settings opens an overlay without leaving the menu');
+    assert.equal(root.querySelectorAll('.w-menu-setting-toggle').length, 7);
+  } finally {
+    dom.restore();
+  }
+});
+
+test('a saved career gets direct Continue and Character Studio actions', () => {
+  const dom = installDom();
+  try {
+    const root = dom.createElement('main');
+    mountMenu(root, {
+      save: makeSave(),
+      project: null,
+      settings: {},
+      onContinue() {},
+      onCharacter() {},
+    });
+    const labels = root.querySelectorAll('button').map((button) => button.textContent);
+    assert.ok(labels.some((label) => label.startsWith('Continue · Menu Player')));
+    assert.ok(labels.includes('Character Studio'));
+    assert.ok(labels.includes('New career'));
+  } finally {
+    dom.restore();
+  }
+});
+
+
+test('the Profiles menu shows three independent career slots', () => {
+  const dom = installDom();
+  try {
+    const root = dom.createElement('main');
+    const save = makeSave();
+    let createdSlot = null;
+    mountMenu(root, {
+      save,
+      project: null,
+      profiles: [save],
+      activeSlot: 'slot-1',
+      onSelectProfile() {},
+      onCreateInSlot(slot) { createdSlot = slot; },
+    });
+    const profilesButton = root.querySelectorAll('button').find((button) => button.textContent === 'Profiles');
+    assert.ok(profilesButton, 'Profiles should be available from the title menu');
+    profilesButton.click();
+    assert.ok(root.querySelector('.w-menu-profiles-overlay'));
+    assert.equal(root.querySelectorAll('.w-profile-slot').length, 3);
+    const createButtons = root.querySelectorAll('button').filter((button) => button.textContent === 'Create career');
+    assert.equal(createButtons.length, 2, 'the two unused slots should offer career creation');
+    createButtons[0].click();
+    assert.equal(createdSlot, 'slot-2');
+  } finally {
+    dom.restore();
+  }
+});
