@@ -5,7 +5,7 @@ import { readFile } from 'node:fs/promises';
 const html = await readFile(new URL('../index.html', import.meta.url), 'utf8');
 const css = await readFile(new URL('../style.css', import.meta.url), 'utf8');
 
-test('TGG World opens on the immersive console-style title screen', () => {
+test('TGG World opens on the immersive console-style title screen', async () => {
   assert.match(html, /class="overlay launch-overlay"/);
   assert.match(html, /id="launchTitle">MAKE/);
   assert.match(html, /class="launch-mission"/);
