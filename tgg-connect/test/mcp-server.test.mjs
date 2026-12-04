@@ -3,13 +3,14 @@ import assert from 'node:assert/strict';
 import {createMcpServer} from '../mcp-server.mjs';
 
 const secret='test-secret-with-at-least-thirty-two-characters';
-async function fixture(t){
+async function fixture(t,options={}){
   const calls=[];
   const fakeFetch=async(url,options={})=>{
     calls.push({url,options});
     const path=new URL(url).pathname;
     let body={ok:true};
     if(path==='/health')body={ok:true,service:'tgg-connect'};
+    else if(path==='/v1/tasks'&&options.method==='POST')body={ok:true,task:JSON.parse(options.body)};
     else if(path==='/v1/adapters')body={ok:true,adapters:[{adapter_id:'freebuff',status:'external'}],services:{source:{ok:true},projects:{ok:true}}};
     else if(path==='/v1/tasks')body={ok:true,tasks:[
       {task_id:'a',status:'queued',target_adapter:'kilo',project_id:'tgg-world',operation:'artifact.verify',created_at:'2026-12-04T10:00:00Z',inputs:{priority:'high'}},
@@ -20,7 +21,7 @@ async function fixture(t){
     else body={ok:true,task:{task_id:'00000000-0000-4000-8000-000000000001',status:'queued'}};
     return {ok:true,status:200,json:async()=>body};
   };
-  const service=createMcpServer({host:'127.0.0.1',port:0,mcpToken:secret,connectToken:secret,fetchImpl:fakeFetch});
+  const service=createMcpServer({host:'127.0.0.1',port:0,mcpToken:secret,connectToken:secret,fetchImpl:fakeFetch,...options});
   const address=await service.listen();
   t.after(()=>service.close());
   return {url:'http://127.0.0.1:'+address.port+'/mcp',calls};
@@ -61,4 +62,26 @@ test('unauthenticated MCP requests are rejected',async t=>{
   const {url}=await fixture(t);
   const response=await fetch(url,{method:'POST',headers:{accept:'application/json','content-type':'application/json'},body:JSON.stringify({jsonrpc:'2.0',id:1,method:'tools/list'})});
   assert.equal(response.status,401);
+});
+
+
+test('task creation marks sensitive operations as blocked pending approval',async t=>{
+  const {url,calls}=await fixture(t);
+  const response=await rpc(url,'tools/call',{name:'tgg_create_task',arguments:{
+    project_id:'tgg-world',operation:'git.bundle.import',target_adapter:'freebuff',
+    inputs:{transfer_id:'transfer-1'},idempotency_key:'test-import-1'
+  }});
+  const data=await response.json();
+  assert.equal(data.result.structuredContent.task.approval.required,true);
+  assert.equal(data.result.structuredContent.task.approval.policy,'manual-operator-approval');
+  assert.equal(calls[0].options.method,'POST');
+});
+
+test('configured MCP host and Origin allowlists reject mismatched requests',async t=>{
+  const {url}=await fixture(t,{allowedHosts:'mcp.example.test',allowedOrigins:'https://chatgpt.com'});
+  const body=JSON.stringify({jsonrpc:'2.0',id:1,method:'tools/list'});
+  const badHost=await fetch(url,{method:'POST',headers:{host:'attacker.example',authorization:'Bearer '+secret,accept:'application/json','content-type':'application/json'},body});
+  assert.equal(badHost.status,421);
+  const badOrigin=await fetch(url,{method:'POST',headers:{origin:'https://attacker.example',authorization:'Bearer '+secret,accept:'application/json','content-type':'application/json'},body});
+  assert.equal(badOrigin.status,403);
 });
