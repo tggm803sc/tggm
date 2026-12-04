@@ -179,7 +179,7 @@ export class TggAgent{
         'agent-registration','agent-health',
         'source-repo','source-branch','source-commit','source-check-run','source-repos',
         'higgsfield-job','higgsfield-job-status','higgsfield-cancel','higgsfield-retry',
-        'projects-checkpoint','projects-event','projects-registry','project-lens-read-only','navigator-search-read-only','navigator-fuzzy-paths-read-only','agent-recovery'
+        'projects-checkpoint','projects-event','projects-registry','project-lens-read-only','navigator-search-read-only','navigator-fuzzy-paths-read-only','code-doctor-read-only','refactor-patch-preview-read-only','agent-recovery'
       ],
       job_states:['queued','running','completed','failed','cancelled'],
       honest_job_status:true,
@@ -197,7 +197,8 @@ export class TggAgent{
         project_lens:'/v1/agent/visual-intelligence/project-lens',
         navigator_search:'/v1/agent/visual-intelligence/navigator/search',
         navigator_paths:'/v1/agent/visual-intelligence/navigator/paths',
-        code_doctor:'/v1/agent/visual-intelligence/code-doctor/analyze'
+        code_doctor:'/v1/agent/visual-intelligence/code-doctor/analyze',
+        refactor_preview:'/v1/agent/visual-intelligence/refactor/preview'
       }
     };
   }
