@@ -6,6 +6,9 @@ on:
       - 'package.json'
       - 'package-lock.json'
       - '.github/workflows/tgg-connect.yml'
+      - 'deployment/TGGDeployCompose.yml'
+      - 'deployment/TGGEdgeEntrypoint.sh'
+      - 'deployment/tgg-deploy.env.example'
   push:
     branches:
       - main
