@@ -87,3 +87,45 @@ test('rejects approval for another patch branch before creating checkpoint',asyn
   }),/approval_target_mismatch|approval_patch_branch_nonce_mismatch/);
   assert.ok(!s.calls.includes('checkpoint'));
 });
+
+
+test('checkpoint failure stops before approval recording or source writes',async()=>{
+  const s=setup({checkpoint:async()=>({ok:false,status:503,code:'checkpoint_unavailable'})});
+  const result=await applyApprovedPatch({repo:'tggm',baseBranch:'main',baseSha,patchBranch:s.patchBranch,files,token:s.issued.token,secret,adapters:s.adapters});
+  assert.equal(result.code,'checkpoint_unavailable');
+  assert.deepEqual(s.calls,['preview']);
+  assert.ok(!s.calls.includes('record'));
+  assert.ok(!s.calls.includes('create-branch'));
+  assert.ok(!s.calls.includes('commit'));
+});
+
+test('patch branch creation failure leaves approval unconsumed and protected base untouched',async()=>{
+  const s=setup({createBranch:async()=>({ok:false,status:409,code:'branch_create_conflict'})});
+  const result=await applyApprovedPatch({repo:'tggm',baseBranch:'main',baseSha,patchBranch:s.patchBranch,files,token:s.issued.token,secret,adapters:s.adapters});
+  assert.equal(result.code,'branch_create_conflict');
+  assert.ok(!s.calls.includes('consume'));
+  assert.ok(!s.calls.includes('commit'));
+  assert.ok(!s.calls.includes('pull'));
+});
+
+test('draft pull request creation failure preserves committed patch branch as recovery evidence',async()=>{
+  const s=setup({createPull:async()=>({ok:false,status:503,code:'pull_service_unavailable'})});
+  const result=await applyApprovedPatch({repo:'tggm',baseBranch:'main',baseSha,patchBranch:s.patchBranch,files,token:s.issued.token,secret,adapters:s.adapters});
+  assert.equal(result.ok,false);
+  assert.equal(result.code,'pull_service_unavailable');
+  assert.equal(result.approval_consumed,true);
+  assert.equal(result.patch_branch,s.patchBranch);
+  assert.equal(result.commit.head,'c'.repeat(40));
+  assert.ok(s.calls.includes('commit'));
+  assert.ok(s.calls.includes('pull'));
+  assert.ok(!s.calls.includes('deploy'));
+});
+
+test('source head read outage fails closed before branch creation',async()=>{
+  const s=setup({readBranchHead:async()=>({ok:false,status:503,code:'source_unavailable'})});
+  const result=await applyApprovedPatch({repo:'tggm',baseBranch:'main',baseSha,patchBranch:s.patchBranch,files,token:s.issued.token,secret,adapters:s.adapters});
+  assert.equal(result.code,'source_unavailable');
+  assert.ok(!s.calls.includes('create-branch'));
+  assert.ok(!s.calls.includes('consume'));
+  assert.ok(!s.calls.includes('commit'));
+});
