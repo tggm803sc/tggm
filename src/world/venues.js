@@ -250,6 +250,39 @@ export const VENUES = [
     ],
   },
   {
+    id: 'meridian-talent-exchange',
+    name: 'Meridian Talent Exchange',
+    kind: 'office',
+    blurb: 'Independent representation · introductions · bookings and career meetings',
+    entrance: { x: -124, z: 136 },
+    exit: { x: 0, z: 8.1, radius: 2.3 },
+    spawn: { x: 0, z: 6.2, heading: Math.PI },
+    activity: { id: 'brief', x: 0, z: -6.2, radius: 2.8, prompt: 'review the representation brief' },
+    schedule: { open: 9, close: 20 },
+    shift: { label: 'Talent desk shift', pay: 85, reputation: 2, x: -6.8, z: 5, radius: 2.4, prompt: 'cover the talent desk' },
+    npc: {
+      id: 'deuce-hamilton',
+      name: 'Deuce',
+      role: 'Industry liaison · Meridian Talent Exchange',
+      position: { x: 4.4, z: 1.4 },
+      heading: -0.75,
+      barks: [
+        'No one signs anything at the front desk. We read the whole agreement first.',
+        'A good introduction gets you in the room. The work keeps you there.',
+      ],
+    },
+    extraNpcs: [
+      {
+        id: 'imani-rowe',
+        name: 'Imani',
+        role: 'Talent desk · independent roster research',
+        position: { x: 7.2, z: 3.4 },
+        heading: -2.1,
+        barks: ['I keep the shortlist honest. If the numbers do not add up, I say so.', 'A roster is people, not a spreadsheet.'],
+      },
+    ],
+  },
+  {
     id: 'west-depot',
     name: 'West Depot',
     kind: 'warehouse',
@@ -744,6 +777,15 @@ const OUTCOMES = {
       reputation: 4,
       xp: 90,
       line: 'Pier brief pitched. Ade wrote the number down and did not correct it.',
+    },
+  },
+  'meridian-talent-exchange': {
+    brief: {
+      counter: 'briefings',
+      cash: 120,
+      reputation: 4,
+      xp: 80,
+      line: 'Representation brief reviewed. Deuce logged the meeting and left every term open for review.',
     },
   },
   'west-depot': {
