@@ -123,7 +123,12 @@ import { closeVehicleDoor, openVehicleDoor, updateVehicleDoors, vehicleDoorState
 import { VEHICLE_CAMERA_MODES, vehicleCameraMode, resolveVehicleCamera, resolveCameraCollision } from './vehicle-camera.js';
 import { mergeColliders, placementCollider } from './placement-solids.js';
 import { resolveFootCamera } from './foot-camera.js';
-import { streamPlan } from './placement-streaming.js';
+import {
+  MOUNT_RETRY_AFTER,
+  mountFailureMessage,
+  shouldRetryMount,
+  streamPlan,
+} from './placement-streaming.js';
 import { activeOpportunityAt, availableOpportunityAt, opportunityBoard } from '../opportunities.js';
 import { hostGreeting } from '../relationships.js';
 import { avatarOutfitId } from '../avatar-config.js';
@@ -1230,11 +1235,37 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
 
   /** Distance streaming for placements. See placement-streaming.js for the plan. */
   let streamTimer = 0;
+  // Seconds of streamed time, used only to time the retry backoff below.
+  let streamClock = 0;
   const streaming = new Set();
+  // id -> { attempts, at, message }. A streamed mount used to fail into an empty
+  // `catch`, so a missing asset vanished from the world without a word. The
+  // failure is remembered, announced once and shown by `debugStreamPlacements()`.
+  const streamFailures = new Map();
+
+  function recordStreamFailure(id, placement, errors) {
+    const previous = streamFailures.get(id);
+    const message = mountFailureMessage(placement?.assetId || id, errors);
+    streamFailures.set(id, {
+      attempts: (previous?.attempts || 0) + 1,
+      at: streamClock,
+      message,
+    });
+    // Announce each distinct failure once: the retry that fails the same way
+    // again must not fill the screen with the same line.
+    if (previous?.message !== message) hud.showToast(message, 6);
+    return message;
+  }
+
   function streamPlacements(delta = 0) {
-    streamTimer -= delta;
+    const step = Number(delta);
+    streamTimer -= Number.isFinite(step) ? step : 0;
+    streamClock += Number.isFinite(step) && step > 0 ? step : 0;
     if (streamTimer > 0) return null;
     streamTimer = 0.35;
+    // A failure belongs to a placement record: once the record is gone, so is it.
+    const live = new Set(placementState.placements.map((placement) => placement.id));
+    for (const id of streamFailures.keys()) if (!live.has(id)) streamFailures.delete(id);
     if (!placementState.placements.length && !placedAssets.size) return null;
     const plan = streamPlan(
       placementState.placements,
@@ -1245,12 +1276,25 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     plan.toMount.forEach((id) => {
       const placement = placementState.placements.find((entry) => entry.id === id);
       if (!placement || streaming.has(id)) return;
+      const failed = streamFailures.get(id);
+      if (
+        !shouldRetryMount({
+          failures: failed?.attempts || 0,
+          sinceAttempt: failed ? streamClock - failed.at : 0,
+        })
+      ) return;
       streaming.add(id);
       mountPlacement(placement, { silent: true })
-        .catch(() => {})
+        .then((mounted) => {
+          if (mounted?.ok) streamFailures.delete(id);
+          else recordStreamFailure(id, placement, mounted?.errors);
+        })
+        .catch((error) => {
+          recordStreamFailure(id, placement, [{ message: error?.message || 'the mount threw' }]);
+        })
         .finally(() => streaming.delete(id));
     });
-    return { ...plan, mounted: placedAssets.size, pending: streaming.size };
+    return { ...plan, mounted: placedAssets.size, pending: streaming.size, failed: streamFailures.size };
   }
 
   /** The city's solids, plus every placed asset's. */
@@ -5825,12 +5869,21 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
      * distance, because streaming never deletes a record.
      */
     debugStreamPlacements() {
-      return placementState.placements.map((placement) => ({
-        id: placement.id,
-        distance: Number(Math.hypot(placement.x - player.x, placement.z - player.z).toFixed(1)),
-        mounted: placedAssets.has(placement.id),
-        pending: streaming.has(placement.id),
-      }));
+      return placementState.placements.map((placement) => {
+        const failure = streamFailures.get(placement.id);
+        return {
+          id: placement.id,
+          assetId: placement.assetId,
+          distance: Number(Math.hypot(placement.x - player.x, placement.z - player.z).toFixed(1)),
+          mounted: placedAssets.has(placement.id),
+          pending: streaming.has(placement.id),
+          // Why the last mount failed, or null. A silent failure is not a state
+          // a QA run or a player can tell apart from "not in range yet".
+          error: failure?.message ?? null,
+          failedAttempts: failure?.attempts ?? 0,
+          retryIn: failure ? Number(Math.max(0, MOUNT_RETRY_AFTER - (streamClock - failure.at)).toFixed(1)) : 0,
+        };
+      });
     },
 
     /** Everything the in-game asset library lists. Normal interface, not QA. */

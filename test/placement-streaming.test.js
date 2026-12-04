@@ -10,9 +10,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import {
+  MOUNT_RETRY_AFTER,
   STREAM_IN,
   STREAM_OUT,
+  mountFailureMessage,
   placementDistance,
+  shouldRetryMount,
   shouldStream,
   streamPlan,
 } from '../src/world/game/placement-streaming.js';
@@ -91,6 +94,38 @@ test('a placement with no usable position is never mounted', () => {
   const plan = streamPlan([broken], HERE, new Set(['broken']));
   assert.deepEqual(plan.toMount, []);
   assert.deepEqual(plan.toUnmount, ['broken']);
+});
+
+test('a failed mount says which asset failed and why', () => {
+  // The reason used to be dropped by an empty `catch`. A mount failure must be
+  // legible: the asset, and the delivery layer's own words.
+  const message = mountFailureMessage('tgg.qa.cube@1.3.0', [
+    { id: 'hash_mismatch', message: 'package bytes do not match the ledger hash' },
+  ]);
+  assert.match(message, /tgg\.qa\.cube@1\.3\.0/);
+  assert.match(message, /package bytes do not match the ledger hash/);
+  // A rejection with only a code, or with nothing at all, still reads as a sentence.
+  assert.match(mountFailureMessage('a@1', [{ id: 'missing_asset' }]), /missing_asset/);
+  assert.match(mountFailureMessage('a@1', []), /no reason reported/);
+  assert.match(mountFailureMessage(null, null), /unknown/);
+});
+
+test('a failed mount waits before it is retried, instead of spinning', () => {
+  assert.equal(shouldRetryMount({}), true, 'never failed: nothing to wait for');
+  assert.equal(shouldRetryMount({ failures: 1, sinceAttempt: 0 }), false);
+  assert.equal(shouldRetryMount({ failures: 1, sinceAttempt: MOUNT_RETRY_AFTER - 0.1 }), false);
+  assert.equal(shouldRetryMount({ failures: 3, sinceAttempt: MOUNT_RETRY_AFTER }), true);
+  // An attempt time we do not know is not treated as "long ago".
+  assert.equal(shouldRetryMount({ failures: 1 }), false);
+  assert.equal(shouldRetryMount({ failures: 1, sinceAttempt: Infinity }), false);
+});
+
+test('a failed asset does not stop its neighbours mounting', () => {
+  // The plan is unchanged by failure bookkeeping: distance alone decides, and a
+  // broken asset is held back by the caller that remembers the failure.
+  const placements = [at('broken', 5, 0), at('fine', 6, 0)];
+  const plan = streamPlan(placements, HERE, new Set());
+  assert.deepEqual(plan.toMount.sort(), ['broken', 'fine']);
 });
 
 test('many assets produce one decision each, whatever order they arrive in', () => {

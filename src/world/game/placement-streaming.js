@@ -17,6 +17,9 @@ export const STREAM_IN = 90;
 /** Metres past which a mounted placement releases its render resources. */
 export const STREAM_OUT = 115;
 
+/** Seconds a failed mount waits before it is tried again. */
+export const MOUNT_RETRY_AFTER = 30;
+
 /** Distance from a player position to a placement, in metres. */
 export function placementDistance(placement, position) {
   const x = Number(placement?.x);
@@ -70,4 +73,35 @@ export function streamPlan(placements = [], position = {}, mountedIds = new Set(
     if (!seen.has(id)) toUnmount.push(id);
   }
   return { toMount, toUnmount };
+}
+
+/**
+ * One line a player can read when a placed asset will not mount.
+ *
+ * A streamed mount used to fail into an empty `catch`: the asset was simply not
+ * there, and nothing said why. The reason is carried through instead, with the
+ * asset id, because "something failed" is not something a player can act on.
+ */
+export function mountFailureMessage(assetId, errors) {
+  const first = Array.isArray(errors) ? errors[0] : errors;
+  const reason = first?.message || first?.code || first?.id || 'no reason reported';
+  return `Placed asset ${assetId || 'unknown'} did not mount: ${reason}`;
+}
+
+/**
+ * Should a placement whose last mount failed be tried again now?
+ *
+ * Streaming runs several times a second. Retrying there would hammer the
+ * delivery fetch and bury the failure under its own noise, so a failure is
+ * sticky and waits out `retryAfter`. An attempt time we do not know is not
+ * treated as "long ago": better to stay quiet than to spin.
+ */
+export function shouldRetryMount({
+  failures = 0,
+  sinceAttempt = Infinity,
+  retryAfter = MOUNT_RETRY_AFTER,
+} = {}) {
+  if (failures <= 0) return true;
+  if (!Number.isFinite(sinceAttempt)) return false;
+  return sinceAttempt >= retryAfter;
 }
