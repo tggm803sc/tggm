@@ -3,7 +3,7 @@
  *
  * The run is staged at the airport, where the van, crate 808 and the air-cargo
  * hall actually are. These tests hold that line: the mission is a real chapter,
- * its four legs use events the runtime dispatches, the geometry and triggers it
+ * its five legs use events the runtime dispatches, the geometry and triggers it
  * drives to exist, and nothing claims to unlock a storyline.
  */
 import test from 'node:test';
@@ -21,7 +21,7 @@ import {
   freightCompletion,
 } from '../src/world/cargo-freight.js';
 
-const LEG_EVENTS = ['enter-vehicle', 'cargo-loaded', 'arrive-delivery', 'route-complete'];
+const LEG_EVENTS = ['enter-vehicle', 'cargo-loaded', 'arrive-delivery', 'route-complete', 'studio-handover'];
 
 /**
  * Node has no canvas, and the airport paints its signage and departures board
@@ -91,7 +91,7 @@ test('the freight mission runs at the airport, not on the Midtown block', () => 
   assert.equal(/Neon Room|night market|Salt Flats/i.test(copy), false, 'the copy still names a place the run never visits');
 });
 
-test('the run advances only through the four legs the runtime dispatches', () => {
+test('the run advances only through the five legs the runtime dispatches', () => {
   const created = createMissionRun({ missionId: FREIGHT_MISSION_ID, now: 1 });
   assert.equal(created.ok, true, created.message);
   assert.deepEqual(
@@ -101,7 +101,7 @@ test('the run advances only through the four legs the runtime dispatches', () =>
   );
   assert.deepEqual(
     created.run.steps.map((step) => step.objectiveId),
-    ['cf-collect-van', 'cf-load-cargo', 'cf-deliver-airport', 'cf-return-van'],
+    ['cf-collect-van', 'cf-load-cargo', 'cf-deliver-airport', 'cf-return-van', 'cf-master-to-studio'],
   );
 
   let current = created.run;
@@ -117,6 +117,29 @@ test('the run advances only through the four legs the runtime dispatches', () =>
   const early = dispatchMissionEvent(createMissionRun({ missionId: FREIGHT_MISSION_ID }).run, { type: 'route-complete' });
   assert.equal(early.ok, false);
   assert.match(early.reason, /Expected/);
+});
+
+test('the run ends by handing the master in at the Studio 808 loading bay', () => {
+  const mission = missionById(FREIGHT_MISSION_ID);
+  const last = mission.objectives.at(-1);
+  assert.equal(last.id, 'cf-master-to-studio');
+  assert.equal(MISSION_EVENTS['cf-master-to-studio'], 'studio-handover');
+  assert.match(last.label, /Studio 808/);
+  assert.match(last.detail, /loading bay/);
+
+  const scene = buildAirport({ settings: { propDensity: 1, dynamicLights: 0 } });
+  const bay = scene.triggers.delivery;
+  assert.ok(bay, 'the freight run has no Studio 808 bay trigger');
+  // The bay door in studioExterior() is at x 105.8, z 90; the trigger has to
+  // reach it and stay out of the building it belongs to.
+  assert.ok(Math.hypot(bay.x - 105.8, bay.z - 90) <= 2.5, 'the bay trigger is not at the loading bay');
+  const studio = scene.colliders.find((collider) => collider.tag === 'studio-808');
+  assert.ok(studio, 'the studio has no collider');
+  assert.equal(inCollider(studio, bay), false, 'the bay trigger is inside the studio building');
+
+  const completion = freightCompletion();
+  assert.match(completion.subtitle, /Studio 808/);
+  assert.ok(completion.rows.some((row) => /Studio 808/.test(row)), 'the completion card does not name the handover');
 });
 
 test('the airport builds the van, crate, freight hall, dock and freighter the run drives to', () => {
@@ -179,7 +202,7 @@ test('chapter 6 is registered after chapter 5 and moves no earlier prerequisite'
 
 test('every freight objective is dispatchable', () => {
   const mission = missionById(FREIGHT_MISSION_ID);
-  assert.equal(mission.objectives.length, 4);
+  assert.equal(mission.objectives.length, 5);
   mission.objectives.forEach((objective) => {
     assert.ok(MISSION_EVENTS[objective.id], `${objective.id} has no dispatchable event`);
     assert.ok(objective.detail, `${objective.id} has no detail`);
