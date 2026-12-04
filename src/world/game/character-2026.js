@@ -106,7 +106,6 @@ function studioMaterial(color, options = {}) {
  */
 const HAS_CANVAS = typeof document !== 'undefined' && typeof document.createElement === 'function';
 
-let SKIN_DETAIL = null;
 const HAIR_TEXTURES = new Map();
 
 function hash2(x, y, seed) {
@@ -115,107 +114,13 @@ function hash2(x, y, seed) {
   return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
 }
 
-function valueNoise(x, y, seed) {
-  const xi = Math.floor(x);
-  const yi = Math.floor(y);
-  const xf = x - xi;
-  const yf = y - yi;
-  const u = xf * xf * (3 - 2 * xf);
-  const v = yf * yf * (3 - 2 * yf);
-  const a = hash2(xi, yi, seed);
-  const b = hash2(xi + 1, yi, seed);
-  const c = hash2(xi, yi + 1, seed);
-  const d = hash2(xi + 1, yi + 1, seed);
-  return (a * (1 - u) + b * u) * (1 - v) + (c * (1 - u) + d * u) * v;
-}
-
-function fbm(x, y, seed, octaves = 4) {
-  let sum = 0;
-  let amp = 0.5;
-  let freq = 1;
-  let norm = 0;
-  for (let i = 0; i < octaves; i += 1) {
-    sum += valueNoise(x * freq, y * freq, seed + i * 17) * amp;
-    norm += amp;
-    freq *= 2.03;
-    amp *= 0.5;
-  }
-  return sum / norm;
-}
-
-/**
- * Pores, slack and fine creases, returned as a tiling normal map and a
- * roughness map. The skin material keeps its authored colour: this only adds
- * the break-up that makes a lit face read as skin rather than plastic.
+/*
+ * The skin pore/roughness maps were removed with the stylised pass. They were
+ * the last attempt to make a head assembled from a deformed sphere and
+ * primitives pass for a photographed one, and the result was neither: matte
+ * geometry with a photographic micro-surface reads as a cartoon wearing skin.
+ * A stylised head gets a stylised surface.
  */
-function skinDetailMaps(size = 256) {
-  if (SKIN_DETAIL !== null) return SKIN_DETAIL;
-  if (!HAS_CANVAS) {
-    SKIN_DETAIL = false;
-    return SKIN_DETAIL;
-  }
-  const canvas = document.createElement('canvas');
-  canvas.width = size;
-  canvas.height = size;
-  const ctx = canvas.getContext('2d');
-  if (!ctx) {
-    SKIN_DETAIL = false;
-    return SKIN_DETAIL;
-  }
-  const height = new Float32Array(size * size);
-  for (let y = 0; y < size; y += 1) {
-    for (let x = 0; x < size; x += 1) {
-      const u = x / size;
-      const v = y / size;
-      // Broad slack, then pore structure, then a fine grain that sells contact.
-      const slack = fbm(u * 6, v * 6, 3, 4) * 0.3;
-      const poreField = 1 - Math.abs(valueNoise(u * 46, v * 46, 11) * 2 - 1);
-      const pore = Math.pow(poreField, 3.6) * 0.1;
-      const grain = fbm(u * 110, v * 110, 29, 2) * 0.05;
-      height[y * size + x] = slack + pore + grain;
-    }
-  }
-  const normal = ctx.createImageData(size, size);
-  const rough = ctx.createImageData(size, size);
-  const at = (x, y) => height[((y + size) % size) * size + ((x + size) % size)];
-  for (let y = 0; y < size; y += 1) {
-    for (let x = 0; x < size; x += 1) {
-      const dx = (at(x + 1, y) - at(x - 1, y)) * 1.4;
-      const dy = (at(x, y + 1) - at(x, y - 1)) * 1.4;
-      const len = Math.hypot(dx, dy, 1);
-      const i = (y * size + x) * 4;
-      normal.data[i] = Math.round(((-dx / len) * 0.5 + 0.5) * 255);
-      normal.data[i + 1] = Math.round(((-dy / len) * 0.5 + 0.5) * 255);
-      normal.data[i + 2] = Math.round(((1 / len) * 0.5 + 0.5) * 255);
-      normal.data[i + 3] = 255;
-      // Pores hold light differently from the flat skin between them. The map
-      // stays near white so the finish preset still sets the base roughness.
-      const value = 208 + Math.round(height[y * size + x] * 44);
-      rough.data[i] = value;
-      rough.data[i + 1] = value;
-      rough.data[i + 2] = value;
-      rough.data[i + 3] = 255;
-    }
-  }
-  ctx.putImageData(normal, 0, 0);
-  const normalMap = new THREE.CanvasTexture(canvas);
-  normalMap.wrapS = THREE.RepeatWrapping;
-  normalMap.wrapT = THREE.RepeatWrapping;
-  normalMap.repeat.set(2.6, 2.6);
-  normalMap.anisotropy = 4;
-
-  const roughCanvas = document.createElement('canvas');
-  roughCanvas.width = size;
-  roughCanvas.height = size;
-  roughCanvas.getContext('2d')?.putImageData(rough, 0, 0);
-  const roughnessMap = new THREE.CanvasTexture(roughCanvas);
-  roughnessMap.wrapS = THREE.RepeatWrapping;
-  roughnessMap.wrapT = THREE.RepeatWrapping;
-  roughnessMap.repeat.set(2.6, 2.6);
-
-  SKIN_DETAIL = { normalMap, roughnessMap };
-  return SKIN_DETAIL;
-}
 
 /**
  * A hair card's alpha mask: strands that start thick at the root and taper to
@@ -302,7 +207,7 @@ function hairlineY(theta, headH, style = 'short') {
  * Deform a sphere into a skull. Everything is in metres: the head is roughly
  * 13% of body height (a real human head is 1/7.5 of standing height).
  */
-function buildHeadGeometry({ headW, headH, headD, face, rig, detail = 64 }) {
+function buildHeadGeometry({ headW, headH, headD, face, rig, detail = 40 }) {
   const geometry = new THREE.SphereGeometry(1, detail, Math.round(detail * 0.8));
   const position = geometry.attributes.position;
   const halfW = headW / 2;
@@ -354,24 +259,13 @@ function buildHeadGeometry({ headW, headH, headD, face, rig, detail = 64 }) {
     const mandible = gauss(ny + 0.52, 0.13) * gauss(ax - 0.82, 0.15);
     x += Math.sign(nx) * halfW * 0.022 * mandible;
 
-    // Chin (mental protuberance) and the crease above it.
+    // Chin (mental protuberance). The mentolabial crease, the philtrum ridges
+    // and the nasolabial folds were cut in the stylised pass: at this polygon
+    // budget they read as dents pressed into a cartoon face, not as anatomy.
     z += front * halfD * 0.02 * gauss(ny + 0.82, 0.12) * gauss(nx, 0.3);
-    z -= front * halfD * 0.011 * gauss(ny + 0.63, 0.065) * gauss(nx, 0.32);
-
-    // Philtrum groove with its two ridges.
-    z -= front * halfD * 0.006 * gauss(nx, 0.045) * gauss(ny + 0.4, 0.085);
-    z += front * halfD * 0.004 * gauss(ax - 0.075, 0.032) * gauss(ny + 0.4, 0.1);
-
-    // Nasolabial fold, from the nose wing toward the mouth corner.
-    z -= front * halfD * 0.009 * gauss(ny + 0.36, 0.085) * gauss(ax - 0.29, 0.075);
 
     // Bridge of the nose, continuous with the brow.
     z += front * halfD * 0.015 * gauss(nx, 0.055) * gauss(ny - 0.02, 0.17);
-
-    // Orbital rim: the bony ring the lid sits inside.
-    const rimX = ax - 0.45;
-    const rimY = ny - 0.14;
-    z += front * halfD * 0.007 * Math.exp(-(rimX * rimX + rimY * rimY * 1.25) / (2 * 0.135 * 0.135));
 
     // Slight occipital bulge, so the back of the head is not spherical.
     if (z < 0) z *= 1.035;
@@ -500,26 +394,9 @@ function buildEye({ side, eyeColors, skinMat, headW, headD, spacing = 1, size = 
   iris.position.z = r * 0.44;
   eye.add(iris);
 
-  // Cornea: a wet layer over the front of the eye, so the highlight is a
-  // reflection of the room rather than a painted dot.
-  const cornea = new THREE.Mesh(
-    new THREE.SphereGeometry(r * 1.01, 24, 18),
-    new THREE.MeshPhysicalMaterial({
-      color: '#ffffff',
-      transparent: true,
-      opacity: 0.1,
-      roughness: 0.03,
-      metalness: 0,
-      clearcoat: 1,
-      clearcoatRoughness: 0.02,
-      ior: 1.38,
-      envMapIntensity: 1.6,
-    }),
-  );
-  cornea.scale.set(1, 0.84, 0.52);
-  eye.add(cornea);
-
-  // A wet highlight, not a lamp: one tiny low-opacity bead.
+  // A drawn highlight, not a lens: one small bead. The clearcoat cornea that
+  // used to sit here cost a full sphere per eye and was the main source of the
+  // wet-plastic read in closeup.
   const glint = new THREE.Mesh(
     new THREE.SphereGeometry(r * 0.05, 8, 6),
     new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.45 }),
@@ -543,21 +420,8 @@ function buildEye({ side, eyeColors, skinMat, headW, headD, spacing = 1, size = 
   lidRing.position.set(0, r * 0.02, r * 0.5);
   eye.add(lidRing);
 
-  // Lid crease above the opening, and the lash line along its top edge.
-  const crease = curveTube(
-    [
-      [-openingW * 0.94, r * 0.5, r * 0.36],
-      [-openingW * 0.3, r * 0.74, r * 0.42],
-      [openingW * 0.3, r * 0.68, r * 0.42],
-      [openingW * 0.94, r * 0.42, r * 0.36],
-    ],
-    r * 0.05,
-    skinMat,
-    12,
-    6,
-  );
-  eye.add(crease);
-
+  // The lash line along the top of the aperture. The separate lid-crease tube
+  // was cut: it sat a millimetre proud of the skull and read as a drawn line.
   const lashMaterial = new THREE.MeshStandardMaterial({ color: '#2a1a13', roughness: 0.85 });
   const lash = curveTube(
     [
@@ -572,24 +436,6 @@ function buildEye({ side, eyeColors, skinMat, headW, headD, spacing = 1, size = 
     5,
   );
   eye.add(lash);
-
-  // Individual lashes at the outer corner.
-  for (let i = 0; i < 4; i += 1) {
-    const t = i / 3;
-    eye.add(
-      curveTube(
-        [
-          [openingW * (0.7 - t * 0.2), openingH * (0.5 - t * 0.2), r * 0.5],
-          [openingW * (0.86 - t * 0.18), openingH * (0.66 - t * 0.16), r * 0.54],
-          [openingW * (0.98 - t * 0.16), openingH * (0.76 - t * 0.14), r * 0.5],
-        ],
-        r * 0.02,
-        lashMaterial,
-        4,
-        4,
-      ),
-    );
-  }
 
   // The blink: a skin shutter that closes inside the aperture. The rig drives
   // its height, so the lid closes over the eye instead of rotating a shell.
@@ -683,8 +529,8 @@ function buildHead(params, materials) {
       bevelEnabled: true,
       bevelSize: lipDepth * 0.4,
       bevelThickness: lipDepth * 0.3,
-      bevelSegments: 2,
-      curveSegments: 16,
+      bevelSegments: 1,
+      curveSegments: 10,
     }),
     lipTone,
   );
@@ -702,8 +548,8 @@ function buildHead(params, materials) {
       bevelEnabled: true,
       bevelSize: lipDepth * 0.45,
       bevelThickness: lipDepth * 0.32,
-      bevelSegments: 2,
-      curveSegments: 16,
+      bevelSegments: 1,
+      curveSegments: 10,
     }),
     lipTone,
   );
@@ -716,23 +562,6 @@ function buildHead(params, materials) {
   );
   mouthLine.position.set(0, mouthY - headH * 0.001, headD * 0.474);
   jawPivot.add(mouthLine);
-
-  // Philtrum ridges from the nose base to the upper lip.
-  [-1, 1].forEach((side) => {
-    group.add(
-      curveTube(
-        [
-          [side * headW * 0.05, -headH * 0.15, headD * 0.43],
-          [side * headW * 0.04, -headH * 0.175, headD * 0.442],
-          [side * headW * 0.034, -headH * 0.196, headD * 0.446],
-        ],
-        headH * 0.0055,
-        skin,
-        4,
-        5,
-      ),
-    );
-  });
 
   // Rest handles are kept for the pivot-based talk/expression rig.
   lowerLip.userData.restY = lowerLip.position.y;
@@ -799,27 +628,8 @@ function buildHead(params, materials) {
     browMesh.userData.side = side;
     group.add(browMesh);
     browMeshes.push(browMesh);
-    // Individual hairs over the base shape: a smooth tube reads as a drawn-on
-    // eyebrow in closeup even when the silhouette is right.
-    const browCurve = new THREE.CatmullRomCurve3(browPoints.map(([bx, by, bz]) => new THREE.Vector3(bx, by, bz)));
-    for (let h = 0; h < 11; h += 1) {
-      const t = 0.06 + (h / 10) * 0.86;
-      const root = browCurve.getPointAt(t);
-      const along = browCurve.getTangentAt(t);
-      const length = headH * (0.008 + Math.sin(t * Math.PI) * 0.007);
-      const rise = headH * (0.003 + Math.sin(t * Math.PI) * 0.004) * (h % 3 === 0 ? 0.4 : 1);
-      const mid = root.clone().addScaledVector(along, length * 0.55).add(new THREE.Vector3(0, rise * 0.5, 0));
-      const tip = root.clone().addScaledVector(along, length).add(new THREE.Vector3(0, rise, headH * 0.004));
-      group.add(
-        curveTube(
-          [[root.x, root.y, root.z + headH * 0.002], [mid.x, mid.y, mid.z], [tip.x, tip.y, tip.z]],
-          headH * 0.0013,
-          browMaterial,
-          4,
-          4,
-        ),
-      );
-    }
+    // The 11 individual hairs per brow that used to sit on this shape were cut:
+    // sub-millimetre tubes are invisible as hair and visible as noise.
   });
 
   // Hair: a hairline-shaped base plus layered cards. A sphere cap is a helmet;
@@ -853,9 +663,10 @@ function buildHead(params, materials) {
 
     const strandMask = hairStrandTexture(style);
     if (strandMask) {
-      // Cards have to overlap to read as hair: 430 left a third of the scalp
-      // cap visible between them. These counts are still one instanced draw.
-      const cardCount = style === 'curls' ? 950 : style === 'waves' ? 920 : style === 'locs' ? 520 : style === 'bun' ? 780 : 1150;
+      // Stylised hair is clumps, not strands: a few hundred wide cards read as
+      // a hairstyle, where 1,150 narrow ones read as fur and cost a full
+      // instanced pass of alpha-tested geometry. Still one instanced draw.
+      const cardCount = style === 'curls' ? 300 : style === 'waves' ? 280 : style === 'locs' ? 220 : style === 'bun' ? 240 : 260;
       const cardMaterial = new THREE.MeshStandardMaterial({
         color: materials.hairColor,
         map: strandMask,
@@ -887,8 +698,8 @@ function buildHead(params, materials) {
       const halfW = headW * 0.5;
       const halfH = headH * 0.5;
       const halfD = headD * 0.5;
-      const lengthBase = style === 'waves' ? 0.32 : style === 'locs' ? 0.38 : style === 'curls' ? 0.14 : 0.23;
-      const widthBase = style === 'curls' ? 0.1 : 0.085;
+      const lengthBase = style === 'waves' ? 0.34 : style === 'locs' ? 0.4 : style === 'curls' ? 0.16 : 0.25;
+      const widthBase = style === 'curls' ? 0.2 : 0.18;
       for (let i = 0; i < cardCount; i += 1) {
         const theta = (random() * 2 - 1) * Math.PI;
         const line = hairlineY(theta, headH, style);
@@ -1247,29 +1058,18 @@ export function buildStudioCharacter(avatar = {}, { scale = 1, detail = 'hero', 
   const kind = outfitId.includes('suit') ? 'suit' : outfitId.includes('punk') ? 'punk' : 'hoodie';
 
   const skinColor = palette.skin.color;
-  const skin = new THREE.MeshPhysicalMaterial({
+  /*
+   * Stylised skin, by decision. Matte, slightly saturated, one specular band:
+   * the face is drawn, not photographed, and it says so on purpose. The
+   * physical sheen/clearcoat stack was what produced the porcelain read in
+   * closeup without ever crossing into realism.
+   */
+  const skin = new THREE.MeshStandardMaterial({
     color: skinColor,
-    roughness: finish.roughness,
+    roughness: clamp(finish.roughness + 0.16, 0.55, 0.96),
     metalness: 0,
-    sheen: finish.sheen,
-    sheenColor: new THREE.Color(mixColor(skinColor, '#ff9f80', 0.35)),
-    sheenRoughness: 0.6,
-    clearcoat: finish.clearcoat,
-    clearcoatRoughness: 0.55,
-    // A little specular and environment response is what separates skin from
-    // clay under the studio lights.
-    ior: 1.4,
-    specularIntensity: 0.85,
-    envMapIntensity: 1.2,
+    envMapIntensity: 0.5,
   });
-  // Pores and fine creases: the geometry can be right and a smooth sphere still
-  // reads as clay once the camera comes close.
-  const skinDetail = skinDetailMaps();
-  if (skinDetail) {
-    skin.normalMap = skinDetail.normalMap;
-    skin.normalScale.set(0.11, 0.11);
-    skin.roughnessMap = skinDetail.roughnessMap;
-  }
   const hair = new THREE.MeshStandardMaterial({
     color: palette.hairColor.color,
     roughness: 0.62,
