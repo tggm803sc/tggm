@@ -24,7 +24,7 @@ export function createBatchPreviewState({ seed = 'tgg-population', count = 10, r
     seed: String(seed).trim() || 'tgg-population',
     count: Number(count),
     referenceId: String(referenceId || 'green-coat-master'),
-    candidates: generateCharacterBatch({ seed, count: Number(count), referenceId }),
+    candidates: generateCharacterBatch({ seed: stableSeed, count: Number(count), referenceId }),
     selectedIds: [],
     revision: 0,
   };
