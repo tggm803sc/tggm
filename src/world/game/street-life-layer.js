@@ -7,6 +7,7 @@
  */
 import * as THREE from 'three';
 import { createCrowd } from './crowd-figures.js';
+import { streetActorMotion } from '../street-life.js';
 
 const PROP_COLORS = {
   cart: '#4a2a20',
@@ -235,17 +236,7 @@ export function buildStreetLifeLayer({ parent, plan = null, withPracticals = tru
     animate(elapsedSeconds = 0) {
       if (!crowd || !crowdActors.length) return;
       crowdActors.forEach((actor, index) => {
-        const phase = elapsedSeconds * 0.42 + index * 2.399963229728653;
-        const offset = Math.sin(phase) * 0.62;
-        const direction = Math.cos(phase) >= 0 ? 1 : -1;
-        const tangentX = Math.cos(actor.heading || 0);
-        const tangentZ = -Math.sin(actor.heading || 0);
-        crowd.place(index, {
-          x: actor.x + tangentX * offset,
-          z: actor.z + tangentZ * offset,
-          heading: Math.atan2(tangentX * direction, tangentZ * direction),
-          lift: 0.018 + Math.abs(Math.sin(phase * 2)) * 0.018,
-        });
+        crowd.place(index, streetActorMotion(actor, elapsedSeconds, index));
       });
       crowd.flush();
     },
