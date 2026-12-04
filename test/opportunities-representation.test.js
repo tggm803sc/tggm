@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { OPPORTUNITY_TEMPLATES, opportunityRequirement } from '../src/world/opportunities.js';
+import { OPPORTUNITY_TEMPLATES, ensureOpportunities, opportunityRequirement, readOpportunities } from '../src/world/opportunities.js';
 
 const template = OPPORTUNITY_TEMPLATES.find((entry) => entry.id === 'crown-label-showcase');
 
@@ -59,4 +59,16 @@ test('publishing, screen, touring and creator agencies unlock their matching job
     }), { day: 2 });
     assert.equal(result.ok, true, id);
   }
+});
+
+test('agency introductions are promoted onto the live district opportunity board', () => {
+  const save = saveWithContract('artist', {
+    status: 'active',
+    endsDay: 10,
+    unlocks: ['label-showcase'],
+  });
+  const result = ensureOpportunities(save, { day: 2, hour: 22, at: 500 });
+  const offers = readOpportunities(result.save).offers;
+  assert.ok(offers.some((offer) => offer.templateId === 'crown-label-showcase'));
+  assert.equal(offers[0].templateId, 'crown-label-showcase');
 });
