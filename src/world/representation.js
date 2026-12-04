@@ -198,6 +198,7 @@ export function readRepresentation(save) {
     agentTrust: raw.agentTrust && typeof raw.agentTrust === 'object' ? { ...raw.agentTrust } : {},
     history: Array.isArray(raw.history) ? raw.history.slice(-REPRESENTATION_HISTORY_LIMIT) : [],
     cooldownUntil: Math.max(0, cleanNumber(raw.cooldownUntil)),
+    settledPayouts: Array.isArray(raw.settledPayouts) ? raw.settledPayouts.slice(-48) : [],
   };
 }
 
@@ -366,10 +367,54 @@ export function representationCommission(save, grossAmount) {
   const state = readRepresentation(save);
   const contract = state.contract;
   const gross = Math.max(0, cleanNumber(grossAmount));
-  if (!contract || contract.status !== 'active') return { gross, commission: 0, net: gross, agentId: null };
+  const today = Math.max(1, cleanNumber(save?.world?.day, 1));
+  if (!contract || contract.status !== 'active' || contract.endsDay < today) return { gross, commission: 0, net: gross, agentId: null };
   const pct = Math.max(0, Math.min(30, cleanNumber(contract.commissionPct)));
   const commission = Math.min(gross, Math.round((gross * pct) / 100));
   return { gross, commission, net: gross - commission, agentId: contract.agentId, agencyId: contract.agencyId, commissionPct: pct };
+}
+
+/**
+ * Apply the agreed cut to one real paid career booking or district opportunity.
+ * Story rewards, advances, grants and independent master royalties are excluded.
+ * sourceId makes settlement idempotent if a UI remount retries the callback.
+ */
+export function settleRepresentationCommission(save, grossAmount, { sourceId, at = Date.now() } = {}) {
+  const state = readRepresentation(save);
+  const gross = Math.max(0, cleanNumber(grossAmount));
+  if (!sourceId || gross <= 0) return { save, gross, commission: 0, netCash: gross, agentId: null, skipped: true };
+  if (state.settledPayouts.includes(sourceId)) {
+    return { save, gross, commission: 0, netCash: gross, agentId: state.contract?.agentId || null, alreadySettled: true };
+  }
+  const split = representationCommission(save, gross);
+  if (!split.commission) return { save, gross, commission: 0, netCash: gross, agentId: null };
+  const wallet = Math.max(0, cleanNumber(save?.profile?.cash));
+  const commission = Math.min(wallet, split.commission);
+  const nextState = {
+    ...state,
+    settledPayouts: [...state.settledPayouts, sourceId].slice(-48),
+    history: [...state.history, historyEntry('commission', {
+      sourceId,
+      agentId: split.agentId,
+      agencyId: split.agencyId,
+      gross,
+      commission,
+      net: gross - commission,
+    }, at)],
+  };
+  const nextSave = {
+    ...save,
+    profile: { ...(save.profile || {}), cash: wallet - commission },
+  };
+  return {
+    save: writeRepresentation(nextSave, nextState, at),
+    gross,
+    commission,
+    netCash: gross - commission,
+    agentId: split.agentId,
+    agencyId: split.agencyId,
+    commissionPct: split.commissionPct,
+  };
 }
 
 /** Track real completed work; this is used to unlock the next meeting, not pay. */
