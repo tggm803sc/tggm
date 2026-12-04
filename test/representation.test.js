@@ -24,8 +24,8 @@ function careerSave(careerId = 'artist', reputation = 0) {
 }
 
 test('industry network registers distinct agencies and agents with valid agency links', () => {
-  assert.equal(INDUSTRY_AGENCIES.length, 6);
-  assert.equal(INDUSTRY_AGENTS.length, 6);
+  assert.equal(INDUSTRY_AGENCIES.length, 10);
+  assert.equal(INDUSTRY_AGENTS.length, 10);
   for (const agent of INDUSTRY_AGENTS) {
     assert.ok(INDUSTRY_AGENCIES.some((agency) => agency.id === agent.agencyId), agent.id);
     assert.ok(agent.commissionPct > 0 && agent.commissionPct <= 30, agent.id);
