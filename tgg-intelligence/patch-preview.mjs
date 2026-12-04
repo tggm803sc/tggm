@@ -22,9 +22,16 @@ export function validatePatchPath(input){
   return parts.join('/');
 }
 
+function splitLines(value){
+  if(value==='')return [];
+  const lines=value.split('\n');
+  if(lines.at(-1)==='')lines.pop();
+  return lines;
+}
+
 function lineDiff(before,after){
-  const a=before===''?[]:before.split('\n');
-  const b=after===''?[]:after.split('\n');
+  const a=splitLines(before);
+  const b=splitLines(after);
   if(a.length*b.length>MAX_DIFF_CELLS){
     return {text:'[diff omitted: file exceeds bounded line-diff budget]',additions:0,deletions:0,truncated:true};
   }
@@ -77,9 +84,9 @@ export function buildPatchPreview({repo,baseSha,files=[],baseFiles={}}={}){
     const diff=status==='unchanged'
       ? {text:'[no changes]',additions:0,deletions:0,truncated:false}
       : before===null
-        ? {text:(after??'').split('\n').filter((line,index,array)=>line!==''||array.length>1).map(line=>'+'+line).join('\n'),additions:(after??'').split('\n').filter((line,index,array)=>line!==''||array.length>1).length,deletions:0,truncated:false}
+        ? {text:splitLines(after??'').map(line=>'+'+line).join('\n'),additions:splitLines(after??'').length,deletions:0,truncated:false}
         : after===null
-          ? {text:before.split('\n').filter((line,index,array)=>line!==''||array.length>1).map(line=>'-'+line).join('\n'),additions:0,deletions:before.split('\n').filter((line,index,array)=>line!==''||array.length>1).length,truncated:false}
+          ? {text:splitLines(before).map(line=>'-'+line).join('\n'),additions:0,deletions:splitLines(before).length,truncated:false}
           : lineDiff(before,after);
     planned.push({
       path,status,
