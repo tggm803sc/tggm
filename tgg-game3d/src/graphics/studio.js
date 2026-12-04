@@ -4,6 +4,7 @@ import { budgetReport, detectDevice, qualityNames, resolveProfile } from './qual
 import { createPerfMonitor, formatSample } from './perf.js';
 import { captureCanvas, compareWithBaseline, createBaselineStore, DEFAULT_CAPTURE_WIDTH } from './compare.js';
 import { LIGHTING_PRESETS, PHOTO_VIEWS, resolveView } from './presets.js';
+import { GLB_LIMITS, loadGLB, loadGLBBuffer } from './glb.js';
 
 // TGG Graphics Studio: the face the game, the tests and any future tool talk to.
 //
@@ -29,6 +30,8 @@ export function createGraphicsStudio(context) {
     storage = globalThis.localStorage,
     loadMs = 0,
     manifest = DEFAULT_MANIFEST,
+    assetLoader = loadGLB,
+    assetBufferLoader = loadGLBBuffer,
   } = context;
 
   const assets = createAssetLibrary(manifest);
@@ -39,6 +42,33 @@ export function createGraphicsStudio(context) {
     photo: null,
     lastCapture: null,
   };
+  const loadedAssets = new Map();
+  const pendingAssets = new Map();
+
+  function assertAssetBudget(asset, report) {
+    const stats = report?.stats;
+    if (!stats) throw new Error(`${asset.id} loader returned no validation statistics`);
+    const triangleLimit = asset.budget?.triangles;
+    const drawCallLimit = asset.budget?.drawCalls;
+    const materialLimit = asset.budget?.materials;
+    const textureLimit = asset.budget?.textures;
+    const imageLimit = asset.budget?.images;
+    if (Number.isFinite(triangleLimit) && stats.triangles > triangleLimit) {
+      throw new Error(`${asset.id} has ${stats.triangles} triangles, over its ${triangleLimit} triangle slot budget`);
+    }
+    if (Number.isFinite(drawCallLimit) && stats.drawCallsEstimate > drawCallLimit) {
+      throw new Error(`${asset.id} has an estimated ${stats.drawCallsEstimate} draw calls, over its ${drawCallLimit} draw-call slot budget`);
+    }
+    if (Number.isFinite(materialLimit) && stats.materials > materialLimit) {
+      throw new Error(`${asset.id} has ${stats.materials} materials, over its ${materialLimit} material slot budget`);
+    }
+    if (Number.isFinite(textureLimit) && stats.textures > textureLimit) {
+      throw new Error(`${asset.id} has ${stats.textures} textures, over its ${textureLimit} texture slot budget`);
+    }
+    if (Number.isFinite(imageLimit) && stats.images > imageLimit) {
+      throw new Error(`${asset.id} has ${stats.images} images, over its ${imageLimit} image slot budget`);
+    }
+  }
 
   const profile = () => resolveProfile(state.quality);
   const anisotropyLimit = () => Math.min(profile().anisotropy, renderer?.capabilities?.getMaxAnisotropy?.() ?? profile().anisotropy);
@@ -92,6 +122,105 @@ export function createGraphicsStudio(context) {
     return { view, ok: true, ...diff };
   }
 
+  // Authored GLBs are validated before parsing, then attached to the existing
+  // game scene. The studio never creates a second renderer or scene.
+  function loadAsset(id) {
+    if (!scene?.add) return Promise.reject(new Error('the studio has no scene to receive authored assets'));
+    const asset = assets.get(id);
+    if (!asset) return Promise.reject(new Error(`unknown asset: ${id}`));
+    if (asset.source !== 'glb' || !asset.url) return Promise.reject(new Error(`${id} is not a declared GLB asset`));
+    if (loadedAssets.has(id)) return Promise.resolve(loadedAssets.get(id).result);
+    if (pendingAssets.has(id)) return pendingAssets.get(id);
+    const url = String(asset.url);
+    let decodedUrl;
+    try {
+      decodedUrl = decodeURIComponent(url);
+    } catch {
+      return Promise.reject(new Error('authored asset URL must be a safe relative path'));
+    }
+    const hasBackslash = (value) => value.includes(String.fromCharCode(92));
+    if (/^[a-z][a-z0-9+.-]*:/i.test(url) || url.startsWith('/') || hasBackslash(url) ||
+      hasBackslash(decodedUrl) || decodedUrl.split('/').includes('..')) {
+      return Promise.reject(new Error('authored asset URL must be a safe relative path'));
+    }
+    const pending = (async () => {
+      const result = await assetLoader(asset.url);
+      if (!result?.scene) throw new Error(`${id} loader returned no scene`);
+      if (!result.report?.ok || !result.report.stats) throw new Error(`${id} failed GLB validation`);
+      assertAssetBudget(asset, result.report);
+      scene.add(result.scene);
+      loadedAssets.set(id, { result, asset });
+      assets.register({ ...asset, status: 'in-game', module: 'runtime GLB loader', report: result.report?.summary ?? null });
+      return result;
+    })();
+    pendingAssets.set(id, pending);
+    pending.then(
+      () => { if (pendingAssets.get(id) === pending) pendingAssets.delete(id); },
+      () => { if (pendingAssets.get(id) === pending) pendingAssets.delete(id); },
+    );
+    return pending;
+  }
+
+
+  // Local uploads are read in memory, validated against the same GLB budgets,
+  // then attached to the same scene. Nothing is uploaded to a server.
+  function loadAssetFile(id, file) {
+    if (!scene?.add) return Promise.reject(new Error('the studio has no scene to receive authored assets'));
+    const asset = assets.get(id);
+    if (!asset) return Promise.reject(new Error(`unknown asset: ${id}`));
+    if (asset.source !== 'glb') return Promise.reject(new Error(`${id} is not a GLB asset slot`));
+    if (!file || typeof file.arrayBuffer !== 'function') return Promise.reject(new Error('choose a valid GLB file'));
+    if (file.name && !/\.glb$/i.test(file.name)) return Promise.reject(new Error('choose a .glb file'));
+    if (file.size > GLB_LIMITS.bytes) return Promise.reject(new Error(`file exceeds the ${GLB_LIMITS.bytes} byte upload limit`));
+    if (loadedAssets.has(id)) return Promise.reject(new Error(`${id} is already loaded; unload it before replacing it`));
+    if (pendingAssets.has(id)) return pendingAssets.get(id);
+    const pending = (async () => {
+      const buffer = await file.arrayBuffer();
+      const result = await assetBufferLoader(buffer);
+      if (!result?.scene) throw new Error(`${id} importer returned no scene`);
+      if (!result.report?.ok || !result.report.stats) throw new Error(`${id} failed GLB validation`);
+      assertAssetBudget(asset, result.report);
+      scene.add(result.scene);
+      loadedAssets.set(id, { result, asset, source: 'upload', fileName: file.name ?? 'uploaded.glb' });
+      assets.register({ ...asset, status: 'in-game', module: 'local GLB import', report: result.report?.summary ?? null });
+      return result;
+    })();
+    pendingAssets.set(id, pending);
+    pending.then(
+      () => { if (pendingAssets.get(id) === pending) pendingAssets.delete(id); },
+      () => { if (pendingAssets.get(id) === pending) pendingAssets.delete(id); },
+    );
+    return pending;
+  }
+
+  function unloadAsset(id) {
+    const loaded = loadedAssets.get(id);
+    if (!loaded) return false;
+    scene?.remove?.(loaded.result.scene);
+    const root = loaded.result.scene;
+    const objects = [];
+    if (root?.traverse) root.traverse((object) => objects.push(object));
+    else if (root) objects.push(root);
+    for (const object of objects) {
+      object.geometry?.dispose?.();
+      const materials = Array.isArray(object.material) ? object.material : [object.material];
+      for (const material of materials) {
+        if (!material) continue;
+        for (const value of Object.values(material)) value?.isTexture && value.dispose?.();
+        material.dispose?.();
+      }
+    }
+    const { module: _module, report: _report, ...reserved } = loaded.asset;
+    assets.register({ ...reserved, status: 'declared' });
+    loadedAssets.delete(id);
+    return true;
+  }
+
+  function unloadAllAssets() {
+    for (const id of [...loadedAssets.keys()]) unloadAsset(id);
+    return true;
+  }
+
   function report() {
     const sample = perf.sample(renderer);
     const limits = budgetReport(sample, state.quality);
@@ -102,11 +231,13 @@ export function createGraphicsStudio(context) {
       budget: limits,
       summary: formatSample(sample),
       assets: assets.export().counts,
+      loadedAuthoredAssets: [...loadedAssets.keys()],
+      pendingAuthoredAssets: [...pendingAssets.keys()],
       photo: state.photo?.id ?? null,
     };
   }
 
-  const capabilities = Object.freeze({ assetManifest: true, glbValidation: true, frameSampling: true, screenshotComparison: true, proceduralPbrFactory: true, runtimeGlbLoading: false, dynamicShadows: false, environmentMapReflections: false, authoredGlbAssetsInGame: false });
+  const capabilities = Object.freeze({ assetManifest: true, glbValidation: true, frameSampling: true, screenshotComparison: true, proceduralPbrFactory: true, runtimeGlbLoading: true, dynamicShadows: false, environmentMapReflections: false, authoredGlbAssetsInGame: false });
 
   return {
     capabilities,
@@ -127,6 +258,10 @@ export function createGraphicsStudio(context) {
     assets,
     manifest: () => assets.export(),
     validateAssets: () => assets.validate(),
+    loadAsset,
+    loadAssetFile,
+    unloadAsset,
+    unloadAllAssets,
 
     // Performance
     perf,

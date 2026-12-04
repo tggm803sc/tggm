@@ -22,6 +22,7 @@ export const PROFILES = {
     detail: 'core',
     maxDrawCalls: 260,
     maxTriangles: 260000,
+    maxTextures: 12,
   },
   medium: {
     label: 'Medium',
@@ -34,6 +35,7 @@ export const PROFILES = {
     detail: 'standard',
     maxDrawCalls: 320,
     maxTriangles: 340000,
+    maxTextures: 20,
   },
   high: {
     label: 'High',
@@ -46,6 +48,7 @@ export const PROFILES = {
     detail: 'full',
     maxDrawCalls: 400,
     maxTriangles: 460000,
+    maxTextures: 32,
   },
   ultra: {
     label: 'Ultra',
@@ -58,6 +61,7 @@ export const PROFILES = {
     detail: 'full',
     maxDrawCalls: 500,
     maxTriangles: 620000,
+    maxTextures: 48,
   },
 };
 
@@ -112,11 +116,15 @@ export function budgetReport(sample, profile) {
   if (sample.triangles > limits.maxTriangles) {
     over.push({ metric: 'triangles', value: sample.triangles, limit: limits.maxTriangles });
   }
+  if (Number.isFinite(sample.textures) && sample.textures > limits.maxTextures) {
+    over.push({ metric: 'textures', value: sample.textures, limit: limits.maxTextures });
+  }
   return {
     profile: limits.name,
     ok: over.length === 0,
     over,
     drawCalls: sample.drawCalls,
     triangles: sample.triangles,
+    textures: Number.isFinite(sample.textures) ? sample.textures : null,
   };
 }
