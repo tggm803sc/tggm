@@ -1,0 +1,63 @@
+# TGG Visual Intelligence — Product Map
+
+This is the intended feature catalog, not a claim that every capability is already implemented.
+
+## Navigation and understanding
+- Fuzzy file/path search by project, extension and recent activity.
+- Symbol/reference search and definition, declaration, implementation, base/derived and related-file navigation.
+- Project outlines, dependency/include/import graphs and call-path views.
+- TODO/FIXME/BUG bookmarks and navigation history.
+- Read/write/declaration highlighting only where language analysis can prove the distinction.
+
+## Safe editing and refactoring
+- Rename with a preview of every affected location.
+- Extract method/function; introduce variable or constant.
+- Move implementation between header/source where supported.
+- Generate declarations, implementations, interface stubs, constructors and enum cases.
+- Add includes/imports only after resolving the intended symbol.
+- Project-aware snippets, templates and formatting.
+- Every transformation produces a patch, validation plan and rollback point. Ambiguous transformations remain suggestions only.
+
+## Code Doctor
+- Normalize compiler, linter, test and runtime logs into diagnostics.
+- Group repeated failures and rank likely root causes.
+- Detect memory/lifetime, nullability, concurrency, injection, secret-leakage and performance risks.
+- Presets: TGG Default, C++ Safety, Unreal, Web, Android, Performance and Custom.
+- Explain confidence, affected files, remediation and suppressions.
+
+## Debug Desk
+- Parse crash reports and text stack traces.
+- Resolve symbols only when matching PDB/dSYM/build artifacts are available.
+- Correlate crashes to exact builds/commits only with evidence.
+- Compare memory/performance captures and identify regressions.
+- Never invent source locations when symbols are missing.
+
+## Builder and generation
+- Generate code, tests, docs, config and project scaffolds from TGG templates.
+- Unreal C++ reflection macros, RPC pairs and module/build guidance.
+- HLSL/GLSL/WGSL shader scaffolds with available-toolchain validation.
+- JavaScript/TypeScript, Node, React/Next, Python, shell and Android/Kotlin scaffolds.
+- Tests generated from explicit behavior and existing project conventions.
+
+## Asset Intelligence
+- Inspect GLB/glTF hierarchy, meshes, triangle counts, materials, textures, animations, skins and bounds.
+- Check platform budgets and flag missing textures, invalid references, oversized images and unsupported extensions.
+- Generate optimized derivatives as separate artifacts; preserve originals.
+- Connect metadata to Graphics Studio and TGG World without merging their runtime boundaries.
+
+## AI Desk
+- **Ask:** explain code, architecture, logs and assets with scoped context.
+- **Plan:** propose bounded work with touched paths, risks and checks.
+- **Edit:** generate a patch, show its diff and require approval.
+- **Review:** inspect branches/patches for correctness, regressions and policy violations.
+- **Test:** run only named, allowlisted checks.
+- **Delegate:** send scoped tasks to authorized CONNECT adapters and require evidence.
+
+Provider modes are optional: local model runtime, user-authorized provider accounts, or deterministic no-model mode. An adapter registration does not prove an account is connected.
+
+## Interaction model
+- Command palette for search and actions.
+- Project Lens for branch, health, changes, tests and checkpoints.
+- Editor companion for context and diagnostics.
+- Diff review for changed files, risks, validation and approve/reject.
+- Android command center for status, logs and approvals; heavy indexing/build work belongs on desktop/local runners.
