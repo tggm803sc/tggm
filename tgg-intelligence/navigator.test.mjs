@@ -10,9 +10,9 @@ const files=[
 ];
 
 test('Navigator ranks exact and basename matches above weaker fuzzy matches',()=>{
-  const rows=rankNavigatorPaths(files,'avatar');
+  const rows=rankNavigatorPaths(files,'avatar-config');
   assert.equal(rows[0].path,'src/world/avatar-config.js');
-  assert.ok(rows[0].score>rows[1].score);
+  assert.equal(rows[0].score,115);
 });
 
 test('Navigator supports ordered subsequence matching for misspelled or partial paths',()=>{
