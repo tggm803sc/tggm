@@ -10,6 +10,9 @@ This is the TGG-owned project home and control plane.
 - **TGG Higgsfield** — TGG-owned creative generation jobs saved back into TGG Projects
 - **GitHub** — legacy/bootstrap import source only; normal work is intended to move through TGG Source + TGG Projects
 
+## Developer intelligence
+- **TGG Visual Intelligence** — `tgg-intelligence/` defines the TGG-owned developer workbench, product map, architecture, security policy and phased implementation roadmap. Current status: architecture foundation; runtime capabilities are not yet certified.
+
 ## Core project
 - TRU GO GETTA WORLD
 - TGG Runtime
