@@ -38,6 +38,10 @@ export interface Assignment {
  */
 export interface TaskClaimStore {
   claim(taskId: string, agentId: AgentId): Promise<boolean>;
+  /** Optional lease renewal for shared stores; returns false after expiry or ownership loss. */
+  renew?(taskId: string, agentId: AgentId, leaseMs?: number): Promise<boolean>;
+  /** Optional owner-checked release for shared stores. */
+  release?(taskId: string, agentId: AgentId): Promise<boolean>;
 }
 
 /** Select and atomically claim one safe task; returns null on a lost race. */
@@ -144,3 +148,4 @@ export function nextSafeTask(tasks: Task[], agents: Agent[]): Task | null {
 
 export * from './file-claim-store.js';
 export * from './file-task-queue.js';
+export * from './postgres-claim-store.js';

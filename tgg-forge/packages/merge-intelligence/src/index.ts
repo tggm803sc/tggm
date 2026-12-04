@@ -110,8 +110,12 @@ export function computeImpact(componentId: string, components: Component[]): str
 function normalizeRepoPath(file: string): string {
   // Git paths use forward slashes. Normalize equivalent ./ and repeated
   // separators without lowercasing: case sensitivity is repository-dependent.
+  const normalized = file.replace(/\\/g, '/');
+  if (normalized.startsWith('/') || /^[A-Za-z]:\//.test(normalized)) {
+    throw new Error(`absolute path is not allowed in repository changes: ${file}`);
+  }
   const parts: string[] = [];
-  for (const part of file.replace(/\\/g, '/').split('/')) {
+  for (const part of normalized.split('/')) {
     if (!part || part === '.') continue;
     if (part === '..') {
       if (parts.length === 0) throw new Error(`path escapes repository root: ${file}`);
@@ -150,7 +154,7 @@ export function parseGitNameStatus(output: string): FileChange[] {
   const changes: FileChange[] = [];
   for (let index = 0; index < tokens.length;) {
     const status = tokens[index++];
-    if (!status || !/^(?:[AMDT]|R\d{1,3}|C\d{1,3})$/.test(status)) {
+    if (!status || !/^(?:[AMDT]|R(?:100|[1-9]?\d)|C(?:100|[1-9]?\d))$/.test(status)) {
       throw new Error(`unsupported Git name-status token: ${status}`);
     }
     if (status.startsWith('R')) {

@@ -4,7 +4,7 @@
  * Credentials are verified by a host-owned identity provider. User-supplied
  * actor labels and role strings are never accepted as proof of identity.
  */
-import type { Approval, Release, RollbackAdapter } from './index.js';
+import type { Approval, Release, RollbackAdapter, DeploymentAdapter } from './index.js';
 import { ReleaseGuardService } from './service.js';
 
 export interface AuthenticatedPrincipal {
@@ -52,6 +52,12 @@ export class AuthenticatedReleaseGuardService<Credential = unknown> {
     // The role is derived from the authenticated principal, never caller input.
     const role: Approval['role'] = actor.roles.includes('admin') ? 'admin' : 'reviewer';
     return this.service.approve(releaseId, actor.subject, role, decision, note);
+  }
+
+
+  async deploy(credential: Credential, releaseId: string, adapter: DeploymentAdapter): Promise<Release> {
+    const actor = await this.principal(credential, 'releaser');
+    return this.service.deploy(releaseId, actor.subject, adapter);
   }
 
   async markDeployed(credential: Credential, releaseId: string): Promise<Release> {

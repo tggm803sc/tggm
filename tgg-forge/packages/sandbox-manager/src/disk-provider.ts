@@ -8,6 +8,7 @@
  * fail closed; they are never silently replaced.
  */
 import { createHash, randomUUID } from 'node:crypto';
+import { AsyncLocalStorage } from 'node:async_hooks';
 import {
   mkdir,
   open,
@@ -26,6 +27,11 @@ import type { Environment, SandboxState, Snapshot } from './types.js';
 
 const FORMAT_VERSION = 1;
 const LOCK_TIMEOUT_MS = 10_000;
+const JOURNAL_VERSION = 1;
+const MANAGED_DIRS = ['environments', 'states', 'snapshots'] as const;
+interface JournalEntry { path: string; content: string; }
+interface TransactionJournal { version: number; entries: JournalEntry[]; }
+interface JournalEnvelope { version: number; checksum: string; payload: TransactionJournal; }
 
 interface Envelope<T> {
   formatVersion: number;
@@ -55,6 +61,14 @@ function assertPrivateMode(mode: number, label: string): void {
 function missing(error: unknown): boolean {
   return !!error && typeof error === 'object' && 'code' in error && error.code === 'ENOENT';
 }
+
+async function syncDirectory(directory: string): Promise<void> {
+  // Windows does not expose directory fsync through Node; file data is still
+  // fsynced before atomic rename, while POSIX also flushes directory metadata.
+  if (process.platform === 'win32') return;
+  const handle = await open(directory, 'r');
+  try { await handle.sync(); } finally { await handle.close(); }
+}
 function asProviderError(operation: string, error: unknown): SandboxError {
   if (error instanceof SandboxError) return error;
   return new SandboxError('PROVIDER_ERROR', `${operation} failed`, {
@@ -72,6 +86,8 @@ export class DiskProvider implements SandboxProvider {
   readonly root: string;
   private readonly lockPath: string;
   private readonly includeSecrets: boolean;
+  private readonly journalPath: string;
+  private readonly transactionContext = new AsyncLocalStorage<boolean>();
 
   constructor(rootDirectory: string, options: DiskProviderOptions = {}) {
     if (!rootDirectory || !rootDirectory.trim()) {
@@ -79,6 +95,7 @@ export class DiskProvider implements SandboxProvider {
     }
     this.root = path.resolve(rootDirectory);
     this.lockPath = path.join(this.root, '.tgg-forge.lock');
+    this.journalPath = path.join(this.root, '.tgg-forge.transaction.json');
     this.includeSecrets = options.includeSecrets ?? false;
   }
 
@@ -97,18 +114,6 @@ export class DiskProvider implements SandboxProvider {
         throw new SandboxError('PROVIDER_ERROR', `storage path ${name} must be a real directory`);
       }
       assertPrivateMode(info.mode, `storage path ${name}`);
-      // A process can die after writing/fsyncing a temporary record but before
-      // the atomic rename. Never silently ignore those leftovers: they are not
-      // committed records, but they signal an interrupted write requiring
-      // operator inspection before normal use resumes.
-      const abandonedTemps = (await readdir(dir)).filter((entry) => /^\..+\.[0-9a-f-]{36}\.tmp$/i.test(entry));
-      if (abandonedTemps.length > 0) {
-        throw new SandboxError(
-          'PROVIDER_ERROR',
-          `interrupted storage writes detected in ${name}; inspect and remove only confirmed orphan temp files: ${abandonedTemps.join(', ')}`,
-          { directory: name, files: abandonedTemps },
-        );
-      }
     }
     const manifestPath = path.join(this.root, 'format.json');
     try {
@@ -140,9 +145,28 @@ export class DiskProvider implements SandboxProvider {
         }
       }
     }
+    const recovered = await this.recoverTransactionJournal();
+    const abandonedJournalTemps = (await readdir(this.root)).filter((entry) => /^\.tgg-forge\.transaction\.[0-9a-f-]{36}\.tmp$/i.test(entry));
+    await Promise.all(abandonedJournalTemps.map((entry) => rm(path.join(this.root, entry), { force: true })));
+    for (const name of MANAGED_DIRS) {
+      const dir = path.join(this.root, name);
+      const abandonedTemps = (await readdir(dir)).filter((entry) => /^\..+\.[0-9a-f-]{36}\.tmp$/i.test(entry));
+      if (abandonedTemps.length > 0) {
+        if (recovered) {
+          await Promise.all(abandonedTemps.map((entry) => rm(path.join(dir, entry), { force: true })));
+        } else {
+          throw new SandboxError(
+            'PROVIDER_ERROR',
+            `interrupted storage writes detected in ${name}; inspect and remove only confirmed orphan temp files: ${abandonedTemps.join(', ')}`,
+            { directory: name, files: abandonedTemps },
+          );
+        }
+      }
+    }
   }
 
   private async withLock<T>(operation: () => Promise<T>): Promise<T> {
+    if (this.transactionContext.getStore()) return operation();
     await mkdir(this.root, { recursive: true, mode: 0o700 });
     const rootInfo = await lstat(this.root);
     if (!rootInfo.isDirectory() || rootInfo.isSymbolicLink()) {
@@ -243,6 +267,117 @@ export class DiskProvider implements SandboxProvider {
     }
   }
 
+  private async captureBeforeImage(): Promise<TransactionJournal> {
+    const entries: JournalEntry[] = [];
+    for (const name of MANAGED_DIRS) {
+      const dir = path.join(this.root, name);
+      for (const entry of (await readdir(dir)).filter((item) => item.endsWith('.json')).sort()) {
+        const file = path.join(dir, entry);
+        const info = await lstat(file);
+        if (info.isSymbolicLink() || !info.isFile()) {
+          throw new SandboxError('PROVIDER_ERROR', 'transaction cannot include a non-regular storage record');
+        }
+        assertPrivateMode(info.mode, 'storage record');
+        entries.push({ path: `${name}/${entry}`, content: (await readFile(file)).toString('base64') });
+      }
+    }
+    return { version: JOURNAL_VERSION, entries };
+  }
+
+  private async writeTransactionJournal(payload: TransactionJournal): Promise<void> {
+    const envelope: JournalEnvelope = { version: JOURNAL_VERSION, checksum: digest(payload), payload };
+    const temp = path.join(this.root, `.tgg-forge.transaction.${randomUUID()}.tmp`);
+    const handle = await open(temp, 'wx', 0o600);
+    try {
+      await handle.writeFile(JSON.stringify(envelope) + '\n', 'utf8');
+      await handle.sync();
+    } finally {
+      await handle.close();
+    }
+    try {
+      await rename(temp, this.journalPath);
+      await syncDirectory(this.root);
+    } catch (error) {
+      await rm(temp, { force: true }).catch(() => undefined);
+      throw error;
+    }
+  }
+
+  private async recoverTransactionJournal(): Promise<boolean> {
+    let raw: string;
+    try {
+      const info = await lstat(this.journalPath);
+      if (info.isSymbolicLink() || !info.isFile()) throw new SandboxError('PROVIDER_ERROR', 'transaction journal must be a regular file');
+      assertPrivateMode(info.mode, 'transaction journal');
+      raw = await readFile(this.journalPath, 'utf8');
+    }
+    catch (error) { if (missing(error)) return false; throw error; }
+    let envelope: JournalEnvelope;
+    try { envelope = JSON.parse(raw) as JournalEnvelope; }
+    catch { throw new SandboxError('PROVIDER_ERROR', 'transaction journal is corrupt JSON; storage is locked for manual recovery'); }
+    const payload = envelope?.payload;
+    if (!envelope || envelope.version !== JOURNAL_VERSION || !payload || payload.version !== JOURNAL_VERSION ||
+        !Array.isArray(payload.entries) || envelope.checksum !== digest(payload)) {
+      throw new SandboxError('PROVIDER_ERROR', 'transaction journal integrity check failed; storage is locked for manual recovery');
+    }
+    const before = new Map<string, string>();
+    for (const entry of payload.entries) {
+      if (!entry || typeof entry.path !== 'string' ||
+          !/^(environments|states|snapshots)\/[A-Za-z0-9][A-Za-z0-9._-]{0,127}\.json$/.test(entry.path) ||
+          typeof entry.content !== 'string' || before.has(entry.path)) {
+        throw new SandboxError('PROVIDER_ERROR', 'transaction journal contains an unsafe or duplicate path; storage is locked for manual recovery');
+      }
+      const bytes = Buffer.from(entry.content, 'base64');
+      if (bytes.toString('base64') !== entry.content) {
+        throw new SandboxError('PROVIDER_ERROR', 'transaction journal contains invalid before-image data; storage is locked for manual recovery');
+      }
+      before.set(entry.path, entry.content);
+    }
+    // Recovery is idempotent: the journal remains until every before-image is
+    // restored and directory metadata is flushed. A second crash repeats it.
+    for (const name of MANAGED_DIRS) {
+      const dir = path.join(this.root, name);
+      for (const fileName of (await readdir(dir)).filter((item) => item.endsWith('.json'))) {
+        if (!before.has(`${name}/${fileName}`)) await unlink(path.join(dir, fileName));
+      }
+    }
+    for (const [relative, encoded] of before) {
+      const destination = path.join(this.root, relative);
+      const dir = path.dirname(destination);
+      const temp = path.join(dir, `.recover.${randomUUID()}.tmp`);
+      const handle = await open(temp, 'wx', 0o600);
+      try { await handle.writeFile(Buffer.from(encoded, 'base64')); await handle.sync(); }
+      finally { await handle.close(); }
+      await rename(temp, destination);
+    }
+    for (const name of MANAGED_DIRS) {
+      await syncDirectory(path.join(this.root, name));
+    }
+    await unlink(this.journalPath);
+    await syncDirectory(this.root);
+    return true;
+  }
+
+  /** Execute a group of provider mutations as one recoverable local transaction. */
+  async transaction<T>(operation: () => Promise<T>): Promise<T> {
+    if (this.transactionContext.getStore()) return operation();
+    return this.withLock(async () => {
+      const before = await this.captureBeforeImage();
+      await this.writeTransactionJournal(before);
+      return this.transactionContext.run(true, async () => {
+        try {
+          const result = await operation();
+          await unlink(this.journalPath);
+          await syncDirectory(this.root);
+          return result;
+        } catch (error) {
+          await this.recoverTransactionJournal();
+          throw error;
+        }
+      });
+    });
+  }
+
   private file(kind: 'environments' | 'states' | 'snapshots', id: string): string {
     return path.join(this.root, kind, `${safeId(id)}.json`);
   }
@@ -327,8 +462,7 @@ export class DiskProvider implements SandboxProvider {
         })) throw new SandboxError('ALREADY_EXISTS', `${recordKind} already exists: ${safeId(id)}`);
       }
       await rename(temp, destination);
-      const dirHandle = await open(dir, 'r');
-      try { await dirHandle.sync(); } finally { await dirHandle.close(); }
+      await syncDirectory(dir);
     } catch (error) {
       // Also remove a partial temp file if writeFile or fsync fails before the
       // rename phase begins. Leaving it behind wastes space after interruptions.

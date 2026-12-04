@@ -55,6 +55,10 @@ export interface CreateEnvironmentInput {
 export class SandboxManager {
   constructor(private readonly provider: SandboxProvider) {}
 
+  private inTransaction<T>(operation: () => Promise<T>): Promise<T> {
+    return this.provider.transaction ? this.provider.transaction(operation) : operation();
+  }
+
   /**
    * Create a new environment with an initial (non-secret) state.
    * If state write fails after environment creation, the environment is
@@ -89,6 +93,7 @@ export class SandboxManager {
     // Checksum covers the non-secret, snapshot-able content only.
     env.checksum = checksumFiles(included);
 
+    await this.inTransaction(async () => {
     await this.provider.createEnvironment(env);
     try {
       await this.provider.writeState(state);
@@ -109,6 +114,8 @@ export class SandboxManager {
         { writeError: writeErr }
       );
     }
+
+    });
     return env;
   }
 
@@ -165,6 +172,7 @@ export class SandboxManager {
       metadata: { ...state.metadata },
     };
 
+    await this.inTransaction(async () => {
     await this.provider.saveSnapshot(snapshot, snapshotState);
 
     env.snapshotId = snapshot.id;
@@ -190,6 +198,8 @@ export class SandboxManager {
       );
     }
 
+
+    });
     return snapshot;
   }
 
@@ -284,6 +294,7 @@ export class SandboxManager {
       files: restoredFiles,
       metadata: { ...snapshotState.metadata },
     };
+    await this.inTransaction(async () => {
     await this.provider.writeState(restoredState);
 
     env.snapshotId = snapshot.id;
@@ -313,6 +324,8 @@ export class SandboxManager {
       );
     }
 
+
+    });
     return env;
   }
 
@@ -355,6 +368,7 @@ export class SandboxManager {
       metadata: { ...sourceState.metadata },
     };
 
+    await this.inTransaction(async () => {
     await this.provider.createEnvironment(clone);
     try {
       await this.provider.writeState(clonedState);
@@ -374,6 +388,8 @@ export class SandboxManager {
         { writeError: writeErr }
       );
     }
+
+    });
     return clone;
   }
 

@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
+import { createHash } from 'node:crypto';
 import { chmod, mkdtemp, readFile, rm, symlink, utimes, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -153,6 +154,68 @@ describe('DiskProvider', () => {
     const provider = new DiskProvider(await tempRoot(), { includeSecrets: true });
     await provider.writeState(state('env-opt-in', { '.env': 'TOKEN=explicit-opt-in' }));
     expect((await provider.readState('env-opt-in'))?.files['.env']).toBe('TOKEN=explicit-opt-in');
+  });
+
+  it('rolls back every record when a multi-record transaction fails', async () => {
+    const root = await tempRoot();
+    const provider = new DiskProvider(root);
+    await expect(provider.transaction(async () => {
+      await provider.createEnvironment(env('env-atomic'));
+      await provider.writeState(state('env-atomic', { value: 'partial' }));
+      throw new Error('simulated process failure');
+    })).rejects.toMatchObject({ code: 'PROVIDER_ERROR' });
+    expect(await provider.getEnvironment('env-atomic')).toBeUndefined();
+    expect(await provider.readState('env-atomic')).toBeUndefined();
+    expect(await readFile(path.join(root, '.tgg-forge.transaction.json')).catch(() => '')).toBe('');
+  });
+
+  it('replays a durable before-image journal after a simulated process crash', async () => {
+    const root = await tempRoot();
+    const provider = new DiskProvider(root);
+    await provider.writeState(state('env-replay', { value: 'before' }));
+    const beforeImage = await readFile(path.join(root, 'states', 'env-replay.json'));
+    const payload = {
+      version: 1,
+      entries: [{ path: 'states/env-replay.json', content: beforeImage.toString('base64') }],
+    };
+    const checksum = createHash('sha256').update(JSON.stringify(payload), 'utf8').digest('hex');
+    await writeFile(path.join(root, '.tgg-forge.transaction.json'), JSON.stringify({ version: 1, checksum, payload }));
+    await chmod(path.join(root, '.tgg-forge.transaction.json'), 0o600);
+    const changed = { version: STATE_VERSION, environmentId: 'env-replay', files: { value: 'after' }, metadata: { suite: 'disk-test' } };
+    const recordPayload = changed;
+    const recordChecksum = createHash('sha256').update(JSON.stringify(recordPayload), 'utf8').digest('hex');
+    await writeFile(path.join(root, 'states', 'env-replay.json'), JSON.stringify({
+      formatVersion: 1, kind: 'state', checksum: recordChecksum, payload: recordPayload,
+    }));
+    const restarted = new DiskProvider(root);
+    expect((await restarted.readState('env-replay'))?.files.value).toBe('before');
+    expect((await restarted.readState('env-replay'))?.files.value).toBe('before');
+  });
+
+  it('runs manager create, snapshot, restore, and clone flows through journaled transactions', async () => {
+    const root = await tempRoot();
+    const provider = new DiskProvider(root);
+    const manager = new SandboxManager(provider);
+    const created = await manager.createEnvironment({
+      id: 'env-manager-transaction',
+      name: 'manager transaction',
+      files: { 'src/app.ts': 'before' },
+    });
+    const saved = await manager.createSnapshot(created.id, 'baseline');
+    await provider.writeState(state(created.id, { 'src/app.ts': 'after' }));
+    await manager.restoreSnapshot(created.id, saved.id);
+    expect((await provider.readState(created.id))?.files['src/app.ts']).toBe('before');
+    const clone = await manager.cloneEnvironment(created.id, 'transaction clone');
+    expect((await provider.readState(clone.id))?.files['src/app.ts']).toBe('before');
+    expect(await readFile(path.join(root, '.tgg-forge.transaction.json')).catch(() => '')).toBe('');
+  });
+
+  it('fails closed when a transaction journal is corrupt', async () => {
+    const root = await tempRoot();
+    await new DiskProvider(root).listEnvironments();
+    await writeFile(path.join(root, '.tgg-forge.transaction.json'), '{"version":1,"checksum":"bad","payload":{}}');
+    await chmod(path.join(root, '.tgg-forge.transaction.json'), 0o600);
+    await expect(new DiskProvider(root).listEnvironments()).rejects.toMatchObject({ code: 'PROVIDER_ERROR' });
   });
 
   it('fails closed on abandoned temporary files left by an interrupted write', async () => {

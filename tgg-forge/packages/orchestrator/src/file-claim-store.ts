@@ -21,6 +21,14 @@ function missing(error: unknown): boolean {
   return !!error && typeof error === 'object' && 'code' in error && error.code === 'ENOENT';
 }
 
+async function syncDirectory(directory: string): Promise<void> {
+  // Windows does not expose directory fsync through Node; file data is still
+  // fsynced before atomic rename, while POSIX also flushes directory metadata.
+  if (process.platform === 'win32') return;
+  const handle = await open(directory, 'r');
+  try { await handle.sync(); } finally { await handle.close(); }
+}
+
 export class FileTaskClaimStore implements TaskClaimStore {
   readonly root: string;
 
@@ -70,8 +78,7 @@ export class FileTaskClaimStore implements TaskClaimStore {
 
     try {
       await link(temp, file);
-      const directory = await open(this.root, 'r');
-      try { await directory.sync(); } finally { await directory.close(); }
+      await syncDirectory(this.root);
       return true;
     } catch (error) {
       if (!error || typeof error !== 'object' || !('code' in error) || error.code !== 'EEXIST') throw error;

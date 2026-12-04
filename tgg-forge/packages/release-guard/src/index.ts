@@ -51,6 +51,10 @@ export interface RollbackResult {
 /** Adapter must perform the actual deployment rollback and verify its result. */
 export type RollbackAdapter = (targetReleaseId: string) => Promise<RollbackResult>;
 
+export interface DeploymentResult { verified: boolean; deploymentId?: string; }
+/** Host adapter performs deployment and independently verifies the resulting release. */
+export type DeploymentAdapter = (release: Release) => Promise<DeploymentResult>;
+
 function newId(prefix: string): string {
   return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
 }
@@ -154,5 +158,7 @@ export function summarize(r: Release) {
 
 // Durable local persistence and lifecycle facade.
 export * from './store.js';
+export * from './postgres-store.js';
 export * from './service.js';
 export * from './authenticated-service.js';
+export * from './jwt-authenticator.js';

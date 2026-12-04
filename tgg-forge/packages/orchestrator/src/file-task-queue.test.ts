@@ -35,4 +35,26 @@ describe('FileTaskQueueStore', () => {
     await expect(store.replace([task, task])).rejects.toThrow(/unique/);
     expect(await store.list()).toEqual([]);
   });
+
+  it('serializes concurrent read-modify-write updates without losing tasks', async () => {
+    const directory = await root();
+    const store = new FileTaskQueueStore(directory);
+    const first = createTask('First concurrent task', 'tggm', ['build']);
+    const second = createTask('Second concurrent task', 'tggm', ['test']);
+    await Promise.all([
+      store.update(async (tasks) => { await new Promise((resolve) => setTimeout(resolve, 15)); return [...tasks, first]; }),
+      store.update((tasks) => [...tasks, second]),
+    ]);
+    const restored = await store.list();
+    expect(restored.map((task) => task.id).sort()).toEqual([first.id, second.id].sort());
+  });
+
+  it('does not publish a failed queue mutation', async () => {
+    const directory = await root();
+    const store = new FileTaskQueueStore(directory);
+    const original = createTask('Keep this task', 'tggm', ['build']);
+    await store.replace([original]);
+    await expect(store.update(() => { throw new Error('simulated mutation failure'); })).rejects.toThrow('simulated mutation failure');
+    expect((await store.list()).map((task) => task.id)).toEqual([original.id]);
+  });
 });

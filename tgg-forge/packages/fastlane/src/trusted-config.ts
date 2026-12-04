@@ -50,6 +50,12 @@ export async function loadTrustedProcessRunner(configPath: string) {
     };
   });
   if (parsed.options !== undefined && !isRecord(parsed.options)) throw new Error('trusted command options must be an object');
+  if (isRecord(parsed.options)) {
+    const allowedOptions = new Set(['maxOutputBytes', 'killGraceMs']);
+    if (Object.keys(parsed.options).some((key) => !allowedOptions.has(key))) {
+      throw new Error('trusted command options contain unknown keys');
+    }
+  }
   const options = parsed.options as TrustedProcessRunnerOptions | undefined;
   return createTrustedProcessRunner(commands, options);
 }

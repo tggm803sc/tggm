@@ -6,13 +6,18 @@
 import { createInMemoryManager, createPersistentManager } from '@tgg/sandbox-manager';
 import { homedir } from 'node:os';
 import path from 'node:path';
-import { submitJob, executeJobs } from '@tgg/fastlane';
+import { submitJob, executeJobs, loadTrustedProcessRunner } from '@tgg/fastlane';
 import { FileReleaseStore, ReleaseGuardService } from '@tgg/release-guard';
 import { createTask, claimNextSafeTask, registerAgent, FileTaskClaimStore } from '@tgg/orchestrator';
 
 const rawArgs = process.argv.slice(2);
 const memoryMode = rawArgs.includes('--memory');
-const args = rawArgs.filter((arg) => arg !== '--memory');
+const trustedConfigIndex = rawArgs.indexOf('--trusted-config');
+if (trustedConfigIndex >= 0 && (!rawArgs[trustedConfigIndex + 1] || rawArgs[trustedConfigIndex + 1].startsWith('--'))) {
+  throw new Error('--trusted-config requires a file path');
+}
+const trustedConfigPath = trustedConfigIndex >= 0 ? rawArgs[trustedConfigIndex + 1] : undefined;
+const args = rawArgs.filter((arg, index) => arg !== '--memory' && !(trustedConfigIndex >= 0 && (index === trustedConfigIndex || index === trustedConfigIndex + 1)));
 const command = args[0];
 const forgeHome = process.env.TGG_FORGE_HOME ?? path.join(homedir(), '.tgg-forge');
 const manager = memoryMode
@@ -32,13 +37,14 @@ Usage:
 Storage:
   Default: durable local disk at ~/.tgg-forge (or TGG_FORGE_HOME)
   --memory: use temporary in-memory sandbox storage for this process
+  --trusted-config <file>: load a reviewed, owner-only Fastlane command allowlist
 
 Commands:
   env create <name> [files-json]
   snapshot create <env-id> <name>
   snapshot restore <env-id> <snap-id>
   snapshot drift <env-id> [snap-id]
-  job run <name1> <name2> ...   (requires a trusted runner; none is configured by default)
+  job run <name1> <name2> ...   (requires --trusted-config; otherwise execution is refused)
   release new <project> <version> <creator>
   release approve <release-id> <approver> [reviewer|releaser|admin]
   release list [project]
@@ -76,9 +82,14 @@ async function main() {
         const names = args.slice(2);
         if (names.length === 0) throw new Error('at least one job name is required');
         const jobs = await Promise.all(names.map((name) => submitJob(name)));
-        // No shell/process runner is bundled. executeJobs deliberately fails
-        // closed until the caller injects an authorized trusted runner.
-        await executeJobs(jobs);
+        if (!trustedConfigPath) {
+          throw new Error('Fastlane runner is not configured; pass --trusted-config with a reviewed owner-only allowlist');
+        }
+        const runner = await loadTrustedProcessRunner(trustedConfigPath);
+        const results = await executeJobs(jobs, 4, runner);
+        const failed = results.filter((job) => job.status === 'failed');
+        if (failed.length > 0) throw new Error(`${failed.length} Fastlane job(s) failed: ${failed.map((job) => `${job.name}: ${job.error ?? 'unknown error'}`).join('; ')}`);
+        console.log(`Fastlane completed ${results.length} job(s)`);
       } else printHelp();
       break;
     }

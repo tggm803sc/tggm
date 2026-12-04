@@ -27,4 +27,9 @@ describe('parseGitNameStatus', () => {
   it('accepts empty output', () => {
     expect(parseGitNameStatus('')).toEqual([]);
   });
+
+  it('rejects similarity scores outside Git’s 0–100 range', () => {
+    expect(() => parseGitNameStatus('R101\0old.ts\0new.ts\0')).toThrow(/unsupported/);
+    expect(() => parseGitNameStatus('C999\0source.ts\0copy.ts\0')).toThrow(/unsupported/);
+  });
 });
