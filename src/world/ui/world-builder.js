@@ -59,6 +59,7 @@ import {
 } from '../builder/library.js';
 import { MATERIAL_PRESETS, describeMaterial, materialFromPreset, normaliseMaterial, validateMaterial } from '../builder/materials.js';
 import { checkGlb } from '../builder/gltf.js';
+import { buildApprovedBuilderPackage } from '../builder/world-package.js';
 
 const TABS = [
   { id: 'capture', label: 'Capture', icon: '📷' },
@@ -421,6 +422,34 @@ export function openWorldBuilder({
 
   let loader = null;
   let exporter = null;
+
+  async function exportWorldPackage(asset) {
+    if (!asset || asset.approvedForWorld !== true) {
+      status.textContent = 'Approve this asset for TGG World before creating a delivery package.';
+      return;
+    }
+    if (asset.id !== currentRecordId || !subject) {
+      status.textContent = 'Select and save this asset as the current Workshop scene before packaging it. The library record alone does not contain mesh bytes.';
+      return;
+    }
+    try {
+      exporter = exporter || new GLTFExporter();
+      const buffer = await exporter.parseAsync(subject, { binary: true, onlyVisible: true });
+      const result = await buildApprovedBuilderPackage({ asset, buffer });
+      if (!result.ok) {
+        status.textContent = `World package refused: ${result.errors?.[0]?.message || 'validation failed'}`;
+        return;
+      }
+      const blob = new Blob([result.text], { type: 'application/vnd.tgg.world-package+json' });
+      const url = URL.createObjectURL(blob);
+      objectUrls.push(url);
+      const link = h('a', { href: url, download: `${result.assetId}-${result.version}.tggworld.json` });
+      document.body.appendChild(link); link.click(); link.remove();
+      status.textContent = `Verified TGG World package ready: ${result.assetId}@${result.version} · PC + Android · ${formatBytes(result.bytes)}. Run the World importer to publish it; no career save was changed.`;
+    } catch (error) {
+      status.textContent = `World package failed: ${error.message}`;
+    }
+  }
 
   async function exportGlb() {
     if (!subject) {
@@ -947,6 +976,13 @@ export function openWorldBuilder({
                           : `${asset.name} approval withdrawn; handoff is refused while unapproved.`;
                         render();
                       },
+                    }),
+                    h('button', {
+                      class: 'w-btn tiny',
+                      type: 'button',
+                      text: asset.id === currentRecordId ? 'Build World package' : 'Select scene to package',
+                      disabled: !approved || asset.id !== currentRecordId || !subject,
+                      onclick: () => exportWorldPackage(asset),
                     }),
                     h('button', {
                       class: 'w-btn tiny',
