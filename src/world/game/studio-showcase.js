@@ -24,8 +24,25 @@ const FILES = Object.freeze({
   mobile: 'studio-monolith-mobile.glb',
 });
 
+/**
+ * Resolve showcase assets against the page URL. A real browser document always
+ * has a base URI, but lightweight DOM test harnesses may leave it empty; use a
+ * deterministic local origin there instead of throwing "Invalid URL".
+ */
+export function studioAssetUrl(
+  file,
+  baseURI = typeof document !== 'undefined' ? document.baseURI : '',
+) {
+  const browserFallback =
+    typeof window !== 'undefined' && window.location?.href
+      ? window.location.href
+      : 'http://localhost/';
+  const base = typeof baseURI === 'string' && baseURI.trim() ? baseURI : browserFallback;
+  return new URL(`assets/studio/${file}`, base).href;
+}
+
 function assetUrl(file) {
-  return new URL(`assets/studio/${file}`, document.baseURI).href;
+  return studioAssetUrl(file, document.baseURI);
 }
 
 /** Fetch the GLB ourselves so the chip can report the real file size. */
