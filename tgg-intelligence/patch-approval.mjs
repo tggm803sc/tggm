@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import {validatePatchPath} from './patch-preview.mjs';
 
 const DEFAULT_TTL_MS = 10 * 60 * 1000;
 const MAX_TTL_MS = 15 * 60 * 1000;
@@ -24,7 +25,7 @@ function safePlan(plan){
   const files=plan.files.map(file=>{
     if(!file||typeof file!=='object'||typeof file.path!=='string'||!file.path)throw new Error('invalid_patch_file');
     return {
-      path:file.path,
+      path:validatePatchPath(file.path),
       status:String(file.status??''),
       base_hash:file.base_hash??null,
       proposed_hash:file.proposed_hash??null
