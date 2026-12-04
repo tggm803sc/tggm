@@ -93,7 +93,7 @@ export const INDUSTRY_AGENTS = [
     name: 'Harlan Voss',
     title: 'President & A&R',
     agencyId: 'crown-records',
-    contactNpcId: 'harlan-voss',
+    contactNpcId: 'ivy-sloane',
     careers: ['artist', 'producer', 'dj', 'creator'],
     minimumReputation: 12,
     minimumTrust: 1,
