@@ -176,6 +176,7 @@ export function openAvatarStudio({ avatar, wardrobe = null, onSave, onWardrobe =
   let turntable = null;
   let resizeObserver = null;
   let disposed = false;
+  let closePopulationBatch = () => {};
   let rebuildTimer = null;
   let clip = 'idle';
   let drag = null;
@@ -1684,6 +1685,7 @@ export function openAvatarStudio({ avatar, wardrobe = null, onSave, onWardrobe =
   function close() {
     if (disposed) return;
     disposed = true;
+    closePopulationBatch();
     if (rebuildTimer) clearTimeout(rebuildTimer);
     if (renderer) {
       renderer.setAnimationLoop(null);
@@ -1708,6 +1710,15 @@ export function openAvatarStudio({ avatar, wardrobe = null, onSave, onWardrobe =
   function openPopulationBatch() {
     let batchOverlay = document.querySelector('.w-character-batch-overlay');
     if (batchOverlay) return;
+    let batchStudio = null;
+    const closeBatch = () => {
+      batchStudio?.destroy?.();
+      batchStudio = null;
+      batchOverlay?.remove();
+      batchOverlay = null;
+      closePopulationBatch = () => {};
+    };
+    closePopulationBatch = closeBatch;
     batchOverlay = h('div', {
       class: 'w-character-batch-overlay',
       role: 'dialog',
@@ -1721,13 +1732,13 @@ export function openAvatarStudio({ avatar, wardrobe = null, onSave, onWardrobe =
         h('h2', { text: 'Population Batch Studio' }),
         h('p', { class: 'w-fineprint', text: 'Generate, compare, outfit and save character specifications independently from your player and career save.' }),
       ),
-      h('button', { class: 'w-btn', type: 'button', text: '✕ Close', onclick: () => batchOverlay.remove() }),
+      h('button', { class: 'w-btn', type: 'button', text: '✕ Close', onclick: closeBatch }),
     );
     const batchHost = h('div', { class: 'w-character-batch-host' });
     panel.append(head, batchHost);
     batchOverlay.append(panel);
     document.body.append(batchOverlay);
-    mountCharacterBatchStudio(batchHost, {
+    batchStudio = mountCharacterBatchStudio(batchHost, {
       onApprove: (approved) => {
         status.textContent = `Population review queue received ${approved.length} character specifications. No game-world assets were changed.`;
       },
