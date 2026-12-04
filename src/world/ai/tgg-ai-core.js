@@ -40,7 +40,7 @@ const RISK_MINIMUM = Object.freeze({
 const PRIORITY = Object.freeze({ critical: 4, high: 3, normal: 2, low: 1 });
 
 export function canPerformAction({ autonomy = 'recommend', risk = 'read', explicitlyApproved = false } = {}) {
-  if (!(autonomy in LEVEL_RANK) || !(risk in RISK_MINIMUM)) return false;
+  if (!Object.hasOwn(LEVEL_RANK, autonomy) || !Object.hasOwn(RISK_MINIMUM, risk)) return false;
   if (RISK_MINIMUM[risk] === 99) return explicitlyApproved;
   return LEVEL_RANK[autonomy] >= RISK_MINIMUM[risk];
 }
@@ -50,8 +50,8 @@ function normalizeTask(task) {
   const id = String(task.id || '').trim();
   const title = String(task.title || '').trim();
   if (!id || !title) return null;
-  const priority = PRIORITY[task.priority] ? task.priority : 'normal';
-  const risk = RISK_MINIMUM[task.risk] == null ? 'read' : task.risk;
+  const priority = Object.hasOwn(PRIORITY, task.priority) ? task.priority : 'normal';
+  const risk = Object.hasOwn(RISK_MINIMUM, task.risk) ? task.risk : 'read';
   const status = ['ready', 'blocked', 'in-progress', 'done', 'cancelled'].includes(task.status)
     ? task.status : 'ready';
   return {
