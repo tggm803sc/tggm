@@ -27,6 +27,29 @@ async function git(cwd,args,opts={}){
   return {stdout:trim?String(stdout).trim():String(stdout),stderr:String(stderr).trim()};
 }
 function repoPath(name){return path.join(REPOS,safeName(name))}
+async function safeBranchName(repo, value){
+  const branch=String(value||'').trim();
+  if(!branch||branch.length>200||branch.startsWith('-'))throw new Error('invalid_branch_name');
+  const dir=repoPath(repo);
+  try{await git(dir,['check-ref-format','--branch',branch]);}
+  catch{throw new Error('invalid_branch_name');}
+  return branch;
+}
+const REPO_WRITE_LOCKS=new Map();
+async function withRepoWriteLock(repo,fn){
+  const key=safeName(repo);
+  const previous=REPO_WRITE_LOCKS.get(key)||Promise.resolve();
+  let release;
+  const gate=new Promise(resolve=>{release=resolve;});
+  const tail=previous.then(()=>gate);
+  REPO_WRITE_LOCKS.set(key,tail);
+  await previous;
+  try{return await fn();}
+  finally{
+    release();
+    if(REPO_WRITE_LOCKS.get(key)===tail)REPO_WRITE_LOCKS.delete(key);
+  }
+}
 async function exists(file){try{await fs.stat(file);return true}catch{return false}}
 async function ensureGitIdentity(cwd){
   await git(cwd,['config','user.name',process.env.TGG_SOURCE_GIT_NAME||'TGG Source']);
@@ -78,9 +101,12 @@ export async function branches(name){
   return rows.map(row=>{const [branch,sha]=row.split('|');return {name:branch,sha,current:branch===current}});
 }
 export async function createBranch(name,branch,from='HEAD'){
-  const dir=repoPath(name); branch=safeName(branch);
-  await git(dir,['branch',branch,String(from||'HEAD')]);
-  return branches(name);
+  branch=await safeBranchName(name,branch);
+  return withRepoWriteLock(name,async()=>{
+    const dir=repoPath(name);
+    await git(dir,['branch',branch,String(from||'HEAD')]);
+    return branches(name);
+  });
 }
 export async function log(name,ref='HEAD',limit=50){
   const dir=repoPath(name);
@@ -101,30 +127,48 @@ export async function readFile(name,file,ref='HEAD'){
   const {stdout}=await git(dir,['show',String(ref)+':'+file],{trim:false});
   return {path:file,ref,content:stdout};
 }
-export async function commitFiles(name,{branch='main',message='TGG update',files=[],via_pull=false,bypass_protection=false}={}){
-  const dir=repoPath(name); branch=safeName(branch);
+export async function commitFiles(name,{branch='main',message='TGG update',files=[],via_pull=false,bypass_protection=false,expected_head=null}={}){
+  branch=await safeBranchName(name,branch);
   if(!Array.isArray(files)||files.length===0)throw new Error('files_required');
-  await assertBranchWriteAllowed(name,branch,{via_pull,bypass:bypass_protection});
-  await git(dir,['checkout',branch]);
-  await ensureGitIdentity(dir);
-  for(const item of files){
-    const rel=safeRelative(item.path);
-    const full=path.join(dir,...rel.split('/'));
-    if(item.delete===true){
-      await fs.rm(full,{force:true,recursive:true});
-    }else{
-      await fs.mkdir(path.dirname(full),{recursive:true});
-      await fs.writeFile(full,String(item.content??''),'utf8');
+  if(expected_head!==null&&!/^[a-f0-9]{40}$/i.test(String(expected_head)))throw new Error('invalid_expected_head');
+  const expected=expected_head===null?null:String(expected_head).toLowerCase();
+  return withRepoWriteLock(name,async()=>{
+    const dir=repoPath(name);
+    await assertBranchWriteAllowed(name,branch,{via_pull,bypass:bypass_protection});
+    const branchHead=(await git(dir,['rev-parse',branch])).stdout.toLowerCase();
+    if(expected&&branchHead!==expected)throw new Error('stale_base');
+    const dirty=(await git(dir,['status','--porcelain','--untracked-files=all'])).stdout;
+    if(dirty)throw new Error('source_worktree_not_clean');
+    await git(dir,['checkout',branch]);
+    const checkedOutHead=(await git(dir,['rev-parse','HEAD'])).stdout.toLowerCase();
+    if(expected&&checkedOutHead!==expected)throw new Error('stale_base');
+    await ensureGitIdentity(dir);
+    try{
+      for(const item of files){
+        const rel=safeRelative(item.path);
+        const full=path.join(dir,...rel.split('/'));
+        if(item.delete===true){
+          await fs.rm(full,{force:true,recursive:true});
+        }else{
+          await fs.mkdir(path.dirname(full),{recursive:true});
+          await fs.writeFile(full,String(item.content??''),'utf8');
+        }
+      }
+      await git(dir,['add','-A']);
+      const status=(await git(dir,['status','--porcelain'])).stdout;
+      if(!status)return {ok:true,no_change:true,repo:name,branch,head:(await git(dir,['rev-parse','HEAD'])).stdout};
+      await git(dir,['commit','-m',String(message||'TGG update').slice(0,240)]);
+      const head=(await git(dir,['rev-parse','HEAD'])).stdout;
+      return {ok:true,repo:name,branch,head,commit_id:crypto.randomUUID()};
+    }catch(error){
+      if(expected){
+        await git(dir,['reset','--hard',expected]).catch(()=>{});
+        await git(dir,['clean','-fd']).catch(()=>{});
+      }
+      throw error;
     }
-  }
-  await git(dir,['add','-A']);
-  const status=(await git(dir,['status','--porcelain'])).stdout;
-  if(!status)return {ok:true,no_change:true,repo:name,branch,head:(await git(dir,['rev-parse','HEAD'])).stdout};
-  await git(dir,['commit','-m',String(message||'TGG update').slice(0,240)]);
-  const head=(await git(dir,['rev-parse','HEAD'])).stdout;
-  return {ok:true,repo:name,branch,head,commit_id:crypto.randomUUID()};
+  });
 }
-
 
 export async function compareRefs(name,base='main',head='HEAD'){
   const dir=repoPath(name);
@@ -145,19 +189,23 @@ export async function compareRefs(name,base='main',head='HEAD'){
 }
 
 export async function mergeBranch(name,{base='main',head,message,via_pull=false,bypass_protection=false}={}){
-  const dir=repoPath(name);
-  base=safeName(base);head=safeName(head);
+  base=await safeBranchName(name,base);head=await safeBranchName(name,head);
   if(base===head)throw new Error('merge_same_branch');
-  await assertBranchWriteAllowed(name,base,{via_pull,bypass:bypass_protection});
-  await ensureGitIdentity(dir);
-  await git(dir,['checkout',base]);
-  try{
-    await git(dir,['merge','--no-ff',head,'-m',String(message||('Merge '+head+' into '+base)).slice(0,240)]);
-  }catch(error){
-    await git(dir,['merge','--abort']).catch(()=>{});
-    throw new Error('merge_conflict_or_failure');
-  }
-  return {ok:true,base,head,sha:(await git(dir,['rev-parse','HEAD'])).stdout};
+  return withRepoWriteLock(name,async()=>{
+    const dir=repoPath(name);
+    const dirty=(await git(dir,['status','--porcelain','--untracked-files=all'])).stdout;
+    if(dirty)throw new Error('source_worktree_not_clean');
+    await assertBranchWriteAllowed(name,base,{via_pull,bypass:bypass_protection});
+    await ensureGitIdentity(dir);
+    await git(dir,['checkout',base]);
+    try{
+      await git(dir,['merge','--no-ff',head,'-m',String(message||('Merge '+head+' into '+base)).slice(0,240)]);
+    }catch(error){
+      await git(dir,['merge','--abort']).catch(()=>{});
+      throw new Error('merge_conflict_or_failure');
+    }
+    return {ok:true,base,head,sha:(await git(dir,['rev-parse','HEAD'])).stdout};
+  });
 }
 
 export async function searchCode(name,{query,ref='HEAD',limit=100}={}){
