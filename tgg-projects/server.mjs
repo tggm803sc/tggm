@@ -19,7 +19,8 @@ function internalAuthorized(req){
   if(!PROJECTS_INTERNAL_TOKEN||Buffer.byteLength(supplied)!==Buffer.byteLength(PROJECTS_INTERNAL_TOKEN))return false;
   return crypto.timingSafeEqual(Buffer.from(supplied),Buffer.from(PROJECTS_INTERNAL_TOKEN));
 }
-\nasync function projectsAppManifest(){
+
+async function projectsAppManifest(){
   return {
     ok:true,
     owner:'TGG',
