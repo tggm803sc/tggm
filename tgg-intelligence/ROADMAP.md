@@ -8,7 +8,7 @@ Product identity, feature map, architecture, security policy and integration map
 **Implemented slice (PR #111):** a pure, read-only snapshot normalizer maps TGG Projects registry rows to TGG Source repository branch/revision evidence, normalizes explicit service health, marks missing evidence `unknown`, and recursively redacts credential-shaped fields/values. Deterministic Node tests cover linked/unlinked projects, missing health, and redaction. This is a library + test slice, not yet a live HTTP dashboard or connected runtime.
 Read-only project registry and branch/revision overview; file/path search via existing source APIs; normalized build/test logs; service/adapter health; Android-friendly status and review views.
 
-**Implemented Code Doctor slice (PR #111):** deterministic supplied-log parsing for GCC/Clang-style, MSVC, TypeScript and common test-runner errors; duplicate grouping, bounded evidence, secret redaction and cautious heuristic hints. Available through the TGG Agent analysis endpoint. No build/test command execution, automatic fixes or provider calls are included in this slice.
+**Implemented Code Doctor slice (PR #111):** deterministic supplied-log parsing for GCC/Clang-style, MSVC, TypeScript, Java, Kotlin, Go, Python traceback and common test-runner errors; duplicate grouping, bounded evidence, secret redaction and cautious heuristic hints. Available through the TGG Agent analysis endpoint. No build/test command execution, automatic fixes or provider calls are included in this slice.
 
 **Gate:** project-scope tests, offline/unknown-state tests, secret-redaction tests and deterministic API tests.
 
