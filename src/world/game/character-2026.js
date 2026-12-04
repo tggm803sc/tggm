@@ -193,8 +193,10 @@ function hairlineY(theta, headH, style = 'short') {
   const c = Math.cos(theta);
   const side = Math.abs(Math.sin(theta));
   let base;
-  if (c >= 0) base = 0.02 + 0.2 * Math.pow(c, 1.7);
-  else base = 0.02 - 0.42 * Math.pow(-c, 0.85);
+  // At the temples the line sits above the brow; a base of 0.02 put the hair
+  // edge level with the eyes and swallowed the ears and the forehead.
+  if (c >= 0) base = 0.11 + 0.14 * Math.pow(c, 1.7);
+  else base = 0.11 - 0.52 * Math.pow(-c, 0.85);
   // Temple recession: a straight hairline across the forehead is the single
   // strongest tell that a head was assembled from a sphere.
   base += 0.035 * Math.exp(-Math.pow((side - 0.74) / 0.2, 2));
@@ -362,7 +364,9 @@ function irisTexture() {
 
 function buildEye({ side, eyeColors, skinMat, headW, headD, spacing = 1, size = 1 }) {
   const eye = new THREE.Group();
-  const r = headW * 0.062 * size;
+  // Palpebral opening, not eyeball: the aperture this ring cuts is what reads
+  // as an eye, and at 0.062 the face had two beads in a wide expanse of cheek.
+  const r = headW * 0.07 * size;
   const x = side * headW * 0.222 * spacing;
   const y = headW * 0.016;
   // Set back into the socket: an eyeball sitting proud of the face is the
@@ -483,7 +487,7 @@ function buildHead(params, materials) {
   const nostrilWidth = faceRig.nostrilWidth || 1;
   const noseTipY = -headH * 0.14 * faceRig.noseLength * noseTipHeight;
   const noseBridge = new THREE.Mesh(
-    new THREE.ConeGeometry(headW * 0.06, headH * 0.18, 8),
+    new THREE.ConeGeometry(headW * 0.072, headH * 0.2, 8),
     skin,
   );
   noseBridge.position.set(0, -headH * 0.06 * faceRig.noseLength, headD * 0.462);
@@ -493,21 +497,21 @@ function buildHead(params, materials) {
   noseBridge.rotation.x = 0.08;
   noseBridge.castShadow = true;
   group.add(noseBridge);
-  const noseTip = new THREE.Mesh(new THREE.SphereGeometry(headW * 0.042, 14, 12), skin);
+  const noseTip = new THREE.Mesh(new THREE.SphereGeometry(headW * 0.055, 14, 12), skin);
   noseTip.scale.set(1.1 * noseTipWidth, 0.8 * noseTipHeight, 0.9);
   noseTip.position.set(0, noseTipY, headD * 0.49);
   group.add(noseTip);
   [-1, 1].forEach((side) => {
-    const wing = new THREE.Mesh(new THREE.SphereGeometry(headW * 0.035, 10, 8), skin);
+    const wing = new THREE.Mesh(new THREE.SphereGeometry(headW * 0.045, 10, 8), skin);
     wing.scale.set(noseWidth, 0.62, 0.9);
-    wing.position.set(side * headW * 0.052 * noseWidth, noseTipY, headD * 0.485);
+    wing.position.set(side * headW * 0.082 * noseWidth, noseTipY, headD * 0.485);
     group.add(wing);
     const nostril = new THREE.Mesh(
-      new THREE.SphereGeometry(headW * 0.016, 8, 6),
+      new THREE.SphereGeometry(headW * 0.019, 8, 6),
       new THREE.MeshStandardMaterial({ color: '#3a241c', roughness: 0.9 }),
     );
     nostril.scale.set(nostrilWidth, 0.5, 0.5);
-    nostril.position.set(side * headW * 0.043 * nostrilWidth, noseTipY - headH * 0.015 * faceRig.noseLength, headD * 0.496);
+    nostril.position.set(side * headW * 0.058 * nostrilWidth, noseTipY - headH * 0.015 * faceRig.noseLength, headD * 0.496);
     group.add(nostril);
   });
 
@@ -526,7 +530,9 @@ function buildHead(params, materials) {
   jawPivot.position.set(0, -headH * 0.18, 0);
   group.add(jawPivot);
 
-  const lipWidth = headW * 0.155 * faceRig.mouthWidth * (faceRig.smileWidth || 1);
+  // A mouth is about a third of the face across. At 0.155 the features sat in
+  // the middle of a very large head and read as a doll's face.
+  const lipWidth = headW * 0.21 * faceRig.mouthWidth * (faceRig.smileWidth || 1);
   const upperH = headH * 0.03 * (faceRig.lipThickness || 1) * (faceRig.upperLipHeight || 1);
   const lowerH = headH * 0.038 * (faceRig.lipThickness || 1) * (faceRig.lowerLipHeight || 1);
   const lipDepth = headD * 0.028;
@@ -597,7 +603,7 @@ function buildHead(params, materials) {
     ear.position.set(side * headW * (0.475 + (earProtrusion - 1) * 0.08), -headH * 0.01, -headD * 0.03);
     ear.scale.setScalar(earSize);
     ear.rotation.y = side * (earAngle - 1) * 0.9;
-    const shell = new THREE.Mesh(new THREE.SphereGeometry(headH * 0.095, 14, 12), skin);
+    const shell = new THREE.Mesh(new THREE.SphereGeometry(headH * 0.105, 14, 12), skin);
     shell.scale.set(0.34, 1, 0.72);
     ear.add(shell);
     const helix = new THREE.Mesh(
