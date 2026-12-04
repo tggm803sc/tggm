@@ -235,7 +235,14 @@ export function resolveCameraCollision(target, desired, colliders = []) {
   for (const box of colliders || []) {
     if (!box || !Number.isFinite(box.minX) || !Number.isFinite(box.minZ)) continue;
     const hit = segmentBoxT(tx, tz, tx + dx, tz + dz, box);
-    if (hit != null && hit < best) best = hit;
+    if (hit == null || hit >= best) continue;
+    // A box that publishes a height only blocks the boom while the boom is
+    // below it. Colliders without one still mean "solid all the way up", so a
+    // building behaves exactly as before, while a parked car, a bench or a
+    // placed crate stops dragging the lens in every time the walker passes it.
+    const top = Number(box.top);
+    if (Number.isFinite(top) && ty + dy * hit > top) continue;
+    best = hit;
   }
   if (best >= 1) {
     return { x: tx + dx, y: ty + dy, z: tz + dz, collided: false, fraction: 1 };

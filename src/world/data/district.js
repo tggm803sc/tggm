@@ -737,7 +737,7 @@ export function collidersFromStreetFurniture({
     const inner = run.side * ARCADE_INNER_X;
     for (let i = 0; i <= bays; i += 1) {
       const z = run.startZ + i * bayLength;
-      boxes.push({ minX: inner - 0.18, maxX: inner + 0.18, minZ: z - 0.18, maxZ: z + 0.18, tag: 'arcade-post' });
+      boxes.push({ minX: inner - 0.18, maxX: inner + 0.18, minZ: z - 0.18, maxZ: z + 0.18, top: 3.4, tag: 'arcade-post' });
     }
     const backA = run.side * ARCADE_BACK_X - 0.22;
     const backB = run.side * ARCADE_BACK_X + 0.22;
@@ -746,14 +746,15 @@ export function collidersFromStreetFurniture({
       maxX: Math.max(backA, backB),
       minZ: run.startZ,
       maxZ: run.endZ,
+      top: 3.6,
       tag: 'arcade-wall',
     });
   });
   stalls.forEach((stall, index) => {
-    boxes.push({ minX: stall.x - 1.0, maxX: stall.x + 1.0, minZ: stall.z - 1.75, maxZ: stall.z + 1.75, tag: `stall-${index}` });
+    boxes.push({ minX: stall.x - 1.0, maxX: stall.x + 1.0, minZ: stall.z - 1.75, maxZ: stall.z + 1.75, top: 2.6, tag: `stall-${index}` });
   });
   trees.forEach((tree, index) => {
-    boxes.push({ minX: tree.x - 0.9, maxX: tree.x + 0.9, minZ: tree.z - 0.9, maxZ: tree.z + 0.9, tag: `tree-${index}` });
+    boxes.push({ minX: tree.x - 0.9, maxX: tree.x + 0.9, minZ: tree.z - 0.9, maxZ: tree.z + 0.9, top: 3.2, tag: `tree-${index}` });
   });
   return boxes;
 }
@@ -763,7 +764,7 @@ export function collidersFromCars(cars = PARKED_CARS) {
     const along = Math.abs(Math.sin(car.heading)) > 0.5;
     const w = along ? 4.4 : 2.1;
     const d = along ? 2.1 : 4.4;
-    return { minX: car.x - w / 2, maxX: car.x + w / 2, minZ: car.z - d / 2, maxZ: car.z + d / 2, tag: `parked-car-${index}` };
+    return { minX: car.x - w / 2, maxX: car.x + w / 2, minZ: car.z - d / 2, maxZ: car.z + d / 2, top: 1.65, tag: `parked-car-${index}` };
   });
 }
 
@@ -781,7 +782,7 @@ export function districtColliders({
     ...collidersFromCars(cars),
     ...collidersFromStreetFurniture({ arcadeRuns, stalls, trees, arcades }),
     // Low walls around the park-and-ride so the van cannot cut the corner.
-    ...(lotWall ? [{ minX: 22, maxX: 58, minZ: -143, maxZ: -141.5, tag: 'lot-wall' }] : []),
+    ...(lotWall ? [{ minX: 22, maxX: 58, minZ: -143, maxZ: -141.5, top: 1.4, tag: 'lot-wall' }] : []),
   ];
 }
 

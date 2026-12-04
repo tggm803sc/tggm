@@ -121,6 +121,7 @@ import { createOccupantFit } from './occupant-fit.js';
 import { createDriverStateMachine, driveDirection } from './driver-state.js';
 import { closeVehicleDoor, openVehicleDoor, updateVehicleDoors, vehicleDoorState } from './vehicle-doors.js';
 import { VEHICLE_CAMERA_MODES, vehicleCameraMode, resolveVehicleCamera, resolveCameraCollision } from './vehicle-camera.js';
+import { mergeColliders, placementCollider } from './placement-solids.js';
 import { activeOpportunityAt, availableOpportunityAt, opportunityBoard } from '../opportunities.js';
 import { hostGreeting } from '../relationships.js';
 import { avatarOutfitId } from '../avatar-config.js';
@@ -201,6 +202,10 @@ const FOOT_TURN_RATE = 2.4;
 // A shorter boom than this behind a player pressed against a wall puts the lens
 // inside their head; the camera rises over the wall in that case instead.
 const MIN_FOOT_BOOM = 1.9;
+/** Below this there is no room even for a shoulder rig: stand at the player's eye. */
+const EYE_RIG_BOOM = 0.8;
+/** Sticky shoulder rig: entered under the minimum boom, left well past it. */
+let footShoulder = false;
 const SCENE_FOR_MISSION = {
   'm1-02-the-room': 'scene-studio',
   'm1-03-play-it-for-the-city': 'scene-district',
@@ -416,6 +421,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   let placementState = readPlacementState(globalThis.localStorage?.getItem(PLACEMENT_KEY) ?? null).state;
   /** placement id → mounted staging handle */
   const placedAssets = new Map();
+  /** placement id → world-space solid, derived from the mount, never saved */
+  const placedColliders = new Map();
   let deliveryNote = null;
   // Assets the player already delivered come back with the world, not with a
   // career: start the restore now, before the first frame asks for the scene.
@@ -1125,7 +1132,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
 
   /** Is a spot inside a wall, a counter or other solid geometry? */
   function spotBlocked(x, z, pad = 0.5) {
-    const boxes = sceneInfo?.colliders || [];
+    // Placed assets count too: a new one should not be dropped inside an older
+    // one, or the two solids would share a footprint nothing can stand in.
+    const boxes = solidColliders();
     return boxes.some(
       (box) =>
         x > box.minX - pad && x < box.maxX + pad && z > box.minZ - pad && z < box.maxZ + pad,
@@ -1171,6 +1180,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       return { ok: false, errors: mounted.errors };
     }
     placedAssets.set(placement.id, mounted);
+    refreshPlacedCollider(placement.id);
     return { ok: true, record: stagingRecord(mounted) };
   }
 
@@ -1182,7 +1192,36 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     container.rotation.y = placement.heading;
     container.scale.setScalar(placement.scale);
     container.updateMatrixWorld(true);
+    refreshPlacedCollider(placement.id);
     return true;
+  }
+
+  /**
+   * A placed asset is solid. Its world bounding box joins the colliders that the
+   * player, the vehicles and the follow camera resolve against, so a crate is
+   * something to walk around rather than something to walk through. The solid is
+   * derived from the mounted container and kept beside `sceneInfo` instead of
+   * inside it: removing the placement removes the solid, and the staging layout
+   * never becomes part of the city's own plan.
+   */
+  function refreshPlacedCollider(id) {
+    const container = placedAssets.get(id)?.container;
+    if (!container) {
+      placedColliders.delete(id);
+      return null;
+    }
+    container.updateMatrixWorld(true);
+    const box = new THREE.Box3().setFromObject(container);
+    const collider = box.isEmpty() ? null : placementCollider(box, id);
+    if (collider) placedColliders.set(id, collider);
+    else placedColliders.delete(id);
+    return collider;
+  }
+
+  /** The city's solids, plus every placed asset's. */
+  function solidColliders() {
+    if (!placedColliders.size) return sceneInfo?.colliders || [];
+    return mergeColliders(sceneInfo?.colliders || [], placedColliders.values());
   }
 
   function savePlacements(now = null) {
@@ -1442,7 +1481,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       const config = currentVehicleConfig();
       const exitX = position.x + config.exit.x * Math.cos(position.heading);
       const exitZ = position.z - config.exit.x * Math.sin(position.heading);
-      const resolved = resolveObstacles({ x: exitX, z: exitZ, speed: 0 }, sceneInfo?.colliders || [], PLAYER_RADIUS);
+      const resolved = resolveObstacles({ x: exitX, z: exitZ, speed: 0 }, solidColliders(), PLAYER_RADIUS);
       seatEntry = null;
       seatExit = null;
       player = { ...player, x: resolved.x, z: resolved.z, heading: position.heading, speed: 0 };
@@ -3840,9 +3879,10 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
           attempted.z >= box.minZ - PLAYER_RADIUS &&
           attempted.z <= box.maxZ + PLAYER_RADIUS,
       );
+      const solids = solidColliders();
       const next = resolveObstacles(
         { ...attempted, speed: maxSpeed },
-        trafficBoxes.length ? [...sceneInfo.colliders, ...trafficBoxes] : sceneInfo.colliders,
+        trafficBoxes.length ? [...solids, ...trafficBoxes] : solids,
         PLAYER_RADIUS,
       );
       player.x = next.x;
@@ -3943,7 +3983,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     // the van collides with its whole body: a centre-only circle let the nose
     // bury itself a metre inside a wall before the centre registered it.
     const trafficBoxes = traffic?.obstacleBoxes?.() || [];
-    const resolved = resolveVehicleFootprint(next, [...sceneInfo.colliders, ...trafficBoxes], {
+    const resolved = resolveVehicleFootprint(next, [...solidColliders(), ...trafficBoxes], {
       radius: config.collision.halfWidth ?? config.collision.radius,
       halfLength: config.collision.halfLength ?? 1.3,
     });
@@ -4233,14 +4273,36 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     // the eye sat outside the room looking at the back of it. Pull it in front of
     // the first wall, and when there is no room to stand behind the player at
     // all, rise over the obstruction and look down rather than clip through.
-    const wall = resolveCameraCollision(targetPoint, desired, sceneInfo?.colliders || []);
+    const wall = resolveCameraCollision(targetPoint, desired, solidColliders());
     const solved = new THREE.Vector3(wall.x, wall.y, wall.z);
     let fallback = null;
-    if (wall.collided) {
-      const boom = Math.hypot(solved.x - targetPoint.x, solved.z - targetPoint.z);
-      if (boom < MIN_FOOT_BOOM) {
+    // Two framing rules meet at a wall, so a single threshold used to make the
+    // view flap between them while sliding along a facade: at 1.9 m the boom is
+    // long enough for the normal rig, one centimetre shorter and it is the
+    // shoulder rig. Enter it below the minimum, leave it only once there is real
+    // room again, so walking a wall gives one steady picture instead of two
+    // alternating ones.
+    const boomNow = Math.hypot(solved.x - targetPoint.x, solved.z - targetPoint.z);
+    if (!wall.collided) footShoulder = false;
+    else if (boomNow < MIN_FOOT_BOOM) footShoulder = true;
+    else if (boomNow > MIN_FOOT_BOOM * 1.35) footShoulder = false;
+    if (wall.collided && footShoulder) {
+      // Stay in front of the wall: the boom the solver allowed is the room there
+      // is, however little that is.
+      const back = Math.max(0.1, boomNow);
+      if (boomNow < EYE_RIG_BOOM) {
+        // Backed flat against a wall. A lens ten centimetres behind the head
+        // looks at the top of the skull and nothing else, so stand where the
+        // player stands and look where they look: the wall is behind the eye and
+        // the street is still in frame.
+        fallback = 'eye';
+        solved.set(
+          targetPoint.x - Math.sin(heading) * 0.08,
+          targetPoint.y + 0.45,
+          targetPoint.z - Math.cos(heading) * 0.08,
+        );
+      } else {
         fallback = 'shoulder';
-        const back = Math.max(0.5, boom);
         // A shoulder rig, not a ceiling rig: enough height to clear the player's
         // head without turning the room into a floor plan.
         solved.set(
@@ -4259,13 +4321,22 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     // With the lens pressed against a wall behind the player, aiming at the
     // player's chest would only show the top of their head. Aim past them into
     // the room instead: the same trick the vehicle camera uses in an alley.
-    const aim = fallback
+    const aim = fallback === 'eye'
       ? new THREE.Vector3(
-        player.x + Math.sin(heading) * 2.8,
-        1.35,
-        player.z + Math.cos(heading) * 2.8,
+        player.x + Math.sin(heading) * 5,
+        1.45,
+        player.z + Math.cos(heading) * 5,
       )
-      : targetPoint;
+      : fallback
+        ? new THREE.Vector3(
+          player.x + Math.sin(heading) * 2.8,
+          1.35,
+          player.z + Math.cos(heading) * 2.8,
+        )
+        : targetPoint;
+    // At eye level the player's own body fills the lens; everywhere else it is
+    // the thing being looked at.
+    if (playerMesh) playerMesh.visible = fallback !== 'eye';
     const smooth = immediate ? 1 : Math.min(1, delta * 7);
     cameraPosition.lerp(solved, smooth);
     cameraTarget.lerp(aim, Math.min(1, delta * 9));
@@ -4714,7 +4785,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     const exitLocalX = exitSide * Math.abs(config.exit.x);
     const exitX = vanState.x + exitLocalX * Math.cos(vanState.heading);
     const exitZ = vanState.z - exitLocalX * Math.sin(vanState.heading);
-    const resolved = resolveObstacles({ x: exitX, z: exitZ, speed: 0 }, sceneInfo.colliders, PLAYER_RADIUS);
+    const resolved = resolveObstacles({ x: exitX, z: exitZ, speed: 0 }, solidColliders(), PLAYER_RADIUS);
     if (!playerMesh || !playerSeated) {
       footYaw = vanState.heading;
       player = { ...player, x: resolved.x, z: resolved.z, heading: vanState.heading, speed: 0 };
@@ -5683,7 +5754,19 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       orbitPitch = pitch;
       cameraDistance = distance;
       updateCamera(1 / 60, true);
-      return { yaw: orbitYaw, pitch: orbitPitch, distance: cameraDistance };
+      return {
+        yaw: orbitYaw,
+        pitch: orbitPitch,
+        distance: cameraDistance,
+        // QA read-out: where the lens actually ended up and why. A walk along a
+        // facade can then be judged by numbers, not only by eye.
+        position: {
+          x: Number(engine.camera.position.x.toFixed(3)),
+          y: Number(engine.camera.position.y.toFixed(3)),
+          z: Number(engine.camera.position.z.toFixed(3)),
+        },
+        collision: cameraCollision,
+      };
     },
     /** Rebuild the player's look in place, keeping position, heading and mode. */
     setAvatar(avatar) {
@@ -5820,6 +5903,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       if (!handle) return { ok: false, error: 'missing', message: `No mounted placement ${id}.` };
       handle.dispose?.();
       placedAssets.delete(id);
+      placedColliders.delete(id);
       const removed = removePlacement(placementState, id);
       if (!removed.ok) return removed;
       placementState = removed.state;
