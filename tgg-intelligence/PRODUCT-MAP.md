@@ -10,6 +10,7 @@ This is the intended feature catalog, not a claim that every capability is alrea
 - Read/write/declaration highlighting only where language analysis can prove the distinction.
 
 ## Safe editing and refactoring
+- **Implemented first preview slice (PR follow-up):** read-only patch preview against the exact current TGG Source branch head. It reads authoritative base file contents, rejects stale base SHAs, validates paths, blocks sensitive paths and binary content, bounds file/count/size/diff work, and returns per-file hashes and bounded diffs. It never writes or applies a patch.
 - Rename with a preview of every affected location.
 - Extract method/function; introduce variable or constant.
 - Move implementation between header/source where supported.
