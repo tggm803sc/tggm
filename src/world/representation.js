@@ -77,7 +77,7 @@ export const INDUSTRY_AGENTS = [
     name: 'Imani Rowe',
     title: 'Artist Manager',
     agencyId: 'northside-management',
-    contactNpcId: 'maya-osei',
+    contactNpcId: 'imani-rowe',
     careers: ['artist', 'producer', 'dj'],
     minimumReputation: 0,
     minimumTrust: 0,
@@ -93,7 +93,7 @@ export const INDUSTRY_AGENTS = [
     name: 'Harlan Voss',
     title: 'President & A&R',
     agencyId: 'crown-records',
-    contactNpcId: 'ivy-sloane',
+    contactNpcId: 'harlan-voss',
     careers: ['artist', 'producer', 'dj', 'creator'],
     minimumReputation: 12,
     minimumTrust: 1,
@@ -179,7 +179,8 @@ function cleanNumber(value, fallback = 0) {
 }
 
 function historyEntry(kind, fields, at) {
-  return { id: `rep-${kind}-${at}-${Math.random().toString(36).slice(2, 8)}`, kind, ...fields, at };
+  const key = fields.agentId || fields.contractId || fields.agencyId || 'event';
+  return { id: `rep-${kind}-${key}-${at}`, kind, ...fields, at };
 }
 
 export function readRepresentation(save) {
