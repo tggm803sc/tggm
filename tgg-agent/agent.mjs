@@ -204,7 +204,9 @@ export class TggAgent{
         navigator_search:'/v1/agent/visual-intelligence/navigator/search',
         navigator_paths:'/v1/agent/visual-intelligence/navigator/paths',
         code_doctor:'/v1/agent/visual-intelligence/code-doctor/analyze',
-        refactor_preview:'/v1/agent/visual-intelligence/refactor/preview'
+        refactor_preview:'/v1/agent/visual-intelligence/refactor/preview',
+        refactor_approve:'/v1/agent/visual-intelligence/refactor/approve',
+        refactor_apply:'/v1/agent/visual-intelligence/refactor/apply'
       }
     };
   }
@@ -643,6 +645,13 @@ export {tggFetch, safeError};
 export function createAgentServer({agent, port=Number(process.env.TGG_KILON_AGENT_PORT||10050),
                                    host=process.env.TGG_KILON_AGENT_HOST||'0.0.0.0'}={}){
   const ALLOWED_METHODS = new Set(['GET','POST','OPTIONS']);
+  function requireInternalAuthorization(req){
+    const expected=String(process.env.TGG_PROJECTS_INTERNAL_TOKEN||'');
+    const supplied=String(req.headers.authorization||'').replace(/^Bearer\\s+/i,'');
+    if(!expected||Buffer.byteLength(expected)<32||Buffer.byteLength(supplied)!==Buffer.byteLength(expected)||!crypto.timingSafeEqual(Buffer.from(supplied),Buffer.from(expected))){
+      const error=new Error('internal_authorization_required');error.status=401;throw error;
+    }
+  }
 
   async function send(res, status, body, type='application/json; charset=utf-8'){
     res.writeHead(status, {
@@ -716,6 +725,16 @@ export function createAgentServer({agent, port=Number(process.env.TGG_KILON_AGEN
         {method:'POST', path:'/v1/agent/visual-intelligence/refactor/preview', handler:async()=>{
           const input=(await readBody(req))||{};
           return agent.previewPatch({repo:input.repo,baseSha:input.baseSha,branch:input.branch,files:input.files});
+        }},
+        {method:'POST', path:'/v1/agent/visual-intelligence/refactor/approve', handler:async()=>{
+          requireInternalAuthorization(req);
+          const input=(await readBody(req))||{};
+          return agent.preparePatchApproval({repo:input.repo,baseSha:input.baseSha,baseBranch:input.baseBranch,files:input.files,approver:input.approver||'tgg-owner-auto-approval'});
+        }},
+        {method:'POST', path:'/v1/agent/visual-intelligence/refactor/apply', handler:async()=>{
+          requireInternalAuthorization(req);
+          const input=(await readBody(req))||{};
+          return agent.applyApprovedPatch({repo:input.repo,baseSha:input.baseSha,baseBranch:input.baseBranch,files:input.files,patchBranch:input.patchBranch,token:input.token});
         }},
         {method:'POST', path:'/v1/agent/visual-intelligence/code-doctor/analyze', handler:async()=>{
           const input=(await readBody(req))||{};
