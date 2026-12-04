@@ -9,14 +9,14 @@ import { payVenueActivity, planVenueActivity } from '../src/world/venue-activity
 const ID = 'meridian-talent-exchange';
 
 test('Meridian Talent Exchange is a real mapped, enterable district location', () => {
-  const building = DISTRICT_BUILDINGS.find((entry) => entry.id === 'west-annex');
+  const building = DISTRICT_BUILDINGS.find((entry) => entry.id === ID);
   const landmark = DISTRICT_LANDMARKS.find((entry) => entry.id === ID);
   const venue = venueById(ID);
 
   assert.equal(building.name, 'Meridian Talent Exchange');
   assert.equal(building.landmarkId, ID);
   assert.equal(building.storefront, true);
-  assert.ok(RETAIL_UNITS['west-annex'].some((unit) => unit.name === 'MERIDIAN TALENT EXCHANGE'));
+  assert.ok(RETAIL_UNITS[ID].some((unit) => unit.name === 'MERIDIAN TALENT EXCHANGE'));
   assert.equal(landmark.name, 'Meridian Talent Exchange');
   assert.deepEqual(landmark.entrance, { x: -124, z: 136 });
   assert.ok(NEON_SIGNS.some((sign) => sign.id === 'sign-talent-exchange'));
