@@ -149,17 +149,3 @@ test('runtime GLB loading enforces supplied character budgets before parsing', a
     /failed validation:.*triangles.*budget/,
   );
 });
-  const arrayBuffer = overBudget.buffer.slice(overBudget.byteOffset, overBudget.byteOffset + overBudget.byteLength);
-  t.mock.method(globalThis, 'fetch', async () => ({ ok: true, arrayBuffer: async () => arrayBuffer }));
-  class ShouldNotParseLoader {
-    async parseAsync() { throw new Error('loader must not parse an over-budget character'); }
-  }
-  await assert.rejects(
-    loadGLB('https://assets.example.test/character.glb', {
-      THREE: {},
-      GLTFLoader: ShouldNotParseLoader,
-      limits: CHARACTER_GLB_LIMITS,
-    }),
-    /failed validation:.*materials/,
-  );
-});
