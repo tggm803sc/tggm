@@ -186,10 +186,22 @@ test('getWardrobeItem returns item or null', () => {
 });
 
 test('Character.build is idempotent when the factory awaits constructor startup', async () => {
-  const character = new Character();
-  await character.build();
-  const childCount = character.getGroup().children.length;
-  await character.build();
-  assert.equal(character.getGroup().children.length, childCount);
-  character.dispose();
+  const originalBuildProcedural = Character.prototype.buildProcedural;
+  const originalApplyWardrobe = Character.prototype.applyWardrobe;
+  const originalUpdateMorphTargets = Character.prototype.updateMorphTargets;
+  let buildCount = 0;
+  Character.prototype.buildProcedural = function () { buildCount += 1; };
+  Character.prototype.applyWardrobe = function () {};
+  Character.prototype.updateMorphTargets = function () {};
+  try {
+    const character = new Character();
+    await character.build();
+    await character.build();
+    assert.equal(buildCount, 1);
+    character.dispose();
+  } finally {
+    Character.prototype.buildProcedural = originalBuildProcedural;
+    Character.prototype.applyWardrobe = originalApplyWardrobe;
+    Character.prototype.updateMorphTargets = originalUpdateMorphTargets;
+  }
 });
