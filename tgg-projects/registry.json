@@ -121,6 +121,13 @@
       ],
       "external_connection_required": "none (uses existing TGG Source/Projects/Higgsfield HTTP APIs)",
       "note": "Phase 1 foundation. Kilo Code itself is the agent runtime; this layer exposes TGG ecosystem operations to Kilo Code agents through existing supported TGG service APIs only."
+    },
+    {
+      "id": "tgg-visual-intelligence",
+      "name": "TGG Visual Intelligence",
+      "status": "architecture-foundation",
+      "path": "tgg-intelligence",
+      "purpose": "TGG-owned developer intelligence workbench for project navigation, diagnostics, safe refactoring, code generation, testing, Unreal/shader/asset understanding, and approval-gated AI assistance; reuses TGG Source, Projects, CONNECT, Agent, Deploy and CI"
     }
   ],
   "canonical_save_target": "tgg-projects",

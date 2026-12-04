@@ -1,0 +1,17 @@
+{
+  "owner": "TGG",
+  "id": "tgg-visual-intelligence",
+  "name": "TGG Visual Intelligence",
+  "short_name": "TGG VI",
+  "version": "foundation-v0.1",
+  "status": "architecture-foundation",
+  "description": "TGG-owned code intelligence and engineering workbench for navigation, diagnostics, safe refactoring, generation, verification and coordinated development.",
+  "canonical_repository": "tggm803sc/tggm",
+  "path": "tgg-intelligence",
+  "integrates_with": ["tgg-source", "tgg-projects", "tgg-connect", "tgg-agent", "tgg-deploy", "tgg-ci", "tgg-higgsfield", "tgg-app", "tgg-world", "tgg-graphics-studio", "tgg-creator-os"],
+  "principles": ["reuse-existing-tgg-services", "local-first-optional-cloud-models", "read-only-by-default", "approval-gated-edits-and-deployments", "evidence-based-status", "project-boundary-preservation", "android-first-review-desktop-heavy-work"],
+  "capabilities_planned": ["project-lens", "fuzzy-file-search", "symbol-navigation", "reference-analysis", "safe-refactoring", "code-diagnostics", "crash-log-analysis", "code-generation", "test-orchestration", "unreal-engine-intelligence", "shader-intelligence", "glb-gltf-asset-intelligence", "ai-ask-plan-edit-review", "approval-gated-cross-workspace-delegation"],
+  "runtime_implemented": false,
+  "external_api_key_required": false,
+  "note": "Foundation only. Planned capabilities must not be represented as implemented until code, tests and runtime evidence are delivered."
+}

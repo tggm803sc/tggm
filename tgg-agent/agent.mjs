@@ -1,4 +1,7 @@
 import http from 'node:http';
+import {buildProjectLensSnapshot} from '../tgg-intelligence/project-lens.mjs';
+import {rankNavigatorPaths} from '../tgg-intelligence/navigator.mjs';
+import {analyzeBuildLog} from '../tgg-intelligence/code-doctor.mjs';
 
 const DEFAULT_SOURCE_URL = 'http://127.0.0.1:10030';
 const DEFAULT_PROJECTS_URL = 'http://127.0.0.1:10020';
@@ -175,7 +178,7 @@ export class TggAgent{
         'agent-registration','agent-health',
         'source-repo','source-branch','source-commit','source-check-run','source-repos',
         'higgsfield-job','higgsfield-job-status','higgsfield-cancel','higgsfield-retry',
-        'projects-checkpoint','projects-event','projects-registry','agent-recovery'
+        'projects-checkpoint','projects-event','projects-registry','project-lens-read-only','navigator-search-read-only','navigator-fuzzy-paths-read-only','agent-recovery'
       ],
       job_states:['queued','running','completed','failed','cancelled'],
       honest_job_status:true,
@@ -189,7 +192,11 @@ export class TggAgent{
         source:'/v1/agent/source',
         checkpoints:'/v1/agent/checkpoints',
         events:'/v1/agent/events',
-        registry:'/v1/agent/registry'
+        registry:'/v1/agent/registry',
+        project_lens:'/v1/agent/visual-intelligence/project-lens',
+        navigator_search:'/v1/agent/visual-intelligence/navigator/search',
+        navigator_paths:'/v1/agent/visual-intelligence/navigator/paths',
+        code_doctor:'/v1/agent/visual-intelligence/code-doctor/analyze'
       }
     };
   }
@@ -463,6 +470,65 @@ export class TggAgent{
     return tggFetch(this.projectsUrl,'/v1/projects',{retries:1});
   }
 
+  /* Read-only Navigator search delegates to TGG Source's literal git-grep API. */
+  async searchNavigator({repo, query, ref='HEAD', limit=100}={}){
+    validRepoName(repo);
+    const q=String(query||'').trim();
+    if(!q)throw new Error('query_required');
+    if(q.length>500)throw new Error('query_too_long');
+    const revision=String(ref||'HEAD');
+    if(revision.length>200 || /[\\r\\n]/.test(revision))throw new Error('invalid_ref');
+    const max=Math.max(1,Math.min(200,Number(limit)||100));
+    const params=new URLSearchParams({q,ref:revision,limit:String(max)});
+    return tggFetch(this.sourceUrl, '/v1/repos/'+encodeURIComponent(repo)+'/search?'+params.toString(), {retries:1});
+  }
+
+  /* Read-only fuzzy path discovery ranks the authoritative TGG Source tree. */
+  async searchNavigatorPaths({repo, query, ref='HEAD', limit=50, extensions=[]}={}){
+    validRepoName(repo);
+    const revision=String(ref||'HEAD');
+    if(revision.length>200 || /[\\r\\n]/.test(revision))throw new Error('invalid_ref');
+    const params=new URLSearchParams({ref:revision});
+    const tree=await tggFetch(this.sourceUrl,'/v1/repos/'+encodeURIComponent(repo)+'/tree?'+params.toString(),{retries:1});
+    if(!tree.ok) return tree;
+    const results=rankNavigatorPaths(tree.data?.files,query,{limit,extensions});
+    return {ok:true,results,ref:revision,source:'tgg-source-tree',mode:'read-only-fuzzy-paths'};
+  }
+
+  /* Analyze only caller-supplied logs; no command execution or external provider. */
+  analyzeCodeDoctor({log, maxDiagnostics=100}={}){
+    return analyzeBuildLog(log,{maxDiagnostics});
+  }
+
+  /* Read-only Visual Intelligence Project Lens; reuses existing service APIs. */
+  async getProjectLens(){
+    const [registry, repositories, health] = await Promise.all([
+      this.getRegistry(),
+      this.listSourceRepos(),
+      this.health()
+    ]);
+    const healthEvidence = {
+      'tgg-source': health.services?.tgg_source?.data,
+      'tgg-projects': health.services?.tgg_projects?.data,
+      'tgg-agent': {ok:health.ok, service:'tgg-agent'}
+    };
+    const snapshot = buildProjectLensSnapshot({
+      registry: registry.ok ? registry.data : null,
+      repositories: repositories.ok ? repositories.data?.repositories : null,
+      health: healthEvidence,
+      generatedAt: new Date().toISOString()
+    });
+    return {
+      ok: registry.ok && repositories.ok && health.ok,
+      snapshot,
+      upstream: {
+        registry: registry.code,
+        repositories: repositories.code,
+        health: health.ok ? 'ok' : 'degraded'
+      }
+    };
+  }
+
   /* Recovery: re-run health and re-register if previously registered. */
   async recover(){
     const health = await this.health();
@@ -540,6 +606,30 @@ export function createAgentServer({agent, port=Number(process.env.TGG_KILON_AGEN
           projectId: url.searchParams.get('project_id') || 'tgg-kilo'
         })},
         {method:'GET', path:'/v1/agent/registry', handler:()=>agent.getRegistry()},
+        {method:'GET', path:'/v1/agent/visual-intelligence/project-lens', handler:()=>agent.getProjectLens()},
+        {method:'GET', path:'/v1/agent/visual-intelligence/navigator/search', handler:()=>agent.searchNavigator({
+          repo:url.searchParams.get('repo'),
+          query:url.searchParams.get('q'),
+          ref:url.searchParams.get('ref')||'HEAD',
+          limit:url.searchParams.get('limit')||100
+        })},
+        {method:'GET', path:'/v1/agent/visual-intelligence/navigator/paths', handler:()=>agent.searchNavigatorPaths({
+          repo:url.searchParams.get('repo'),
+          query:url.searchParams.get('q'),
+          ref:url.searchParams.get('ref')||'HEAD',
+          limit:url.searchParams.get('limit')||50,
+          extensions:url.searchParams.getAll('ext')
+        })},
+        {method:'POST', path:'/v1/agent/visual-intelligence/code-doctor/analyze', handler:async()=>{
+          const input=(await readBody(req))||{};
+          const log=input.log ?? input.text;
+          if(typeof log!=='string'){
+            const error=new Error('log_must_be_text');
+            error.status=400;
+            throw error;
+          }
+          return agent.analyzeCodeDoctor({log,maxDiagnostics:input.maxDiagnostics});
+        }},
         {method:'POST', path:'/v1/agent/jobs', handler:async()=>agent.createJob(await readBody(req))},
         {method:'GET', pathRegex:/^\/v1\/agent\/jobs\/([^/]+)$/, handler:m=>agent.getJob(decodeURIComponent(m[1]))},
         {method:'POST', pathRegex:/^\/v1\/agent\/jobs\/([^/]+)\/(cancel|retry)$/, handler:m=>{

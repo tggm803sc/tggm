@@ -74,9 +74,10 @@ process.on('uncaughtException', error => {
 async function main(){
   log('Starting existing TGG services (reused, not duplicated)…');
 
-  startServer('tgg-projects/server.mjs', { TGG_PROJECTS_PORT: String(PROJECTS_PORT) }, 'tgg-projects');
-  startServer('tgg-source/server.mjs',   { TGG_SOURCE_PORT: String(SOURCE_PORT) },   'tgg-source');
-  startServer('tgg-higgsfield/server.mjs', { TGG_HIGGSFIELD_PORT: String(HIGGSFIELD_PORT) }, 'tgg-higgsfield');
+  const testRoot = process.env.TGG_AGENT_TEST_ROOT || '/tmp/tgg-agent-integration';
+  startServer('tgg-projects/server.mjs', { TGG_PROJECTS_PORT: String(PROJECTS_PORT), TGG_PROJECTS_ROOT: `${testRoot}/projects` }, 'tgg-projects');
+  startServer('tgg-source/server.mjs',   { TGG_SOURCE_PORT: String(SOURCE_PORT), TGG_SOURCE_ROOT: `${testRoot}/source` },   'tgg-source');
+  startServer('tgg-higgsfield/server.mjs', { TGG_HIGGSFIELD_PORT: String(HIGGSFIELD_PORT), TGG_HIGGSFIELD_ROOT: `${testRoot}/higgsfield` }, 'tgg-higgsfield');
 
   const sourceOk = await waitForHealth(SOURCE_URL, 'TGG Source');
   const projectsOk = await waitForHealth(PROJECTS_URL, 'TGG Projects');
@@ -202,6 +203,32 @@ async function main(){
   assert(registry.ok === true, 'TGG Projects registry readable');
   const kiloProject = (registry.data && registry.data.projects || []).find(p => p.id === 'tgg-kilo');
   assert(kiloProject && kiloProject.id === 'tgg-kilo', 'tgg-kilo project present in registry');
+
+  // TGG Visual Intelligence: Project Lens reads the same authoritative services.
+  const projectLens = await agent.getProjectLens();
+  assert(projectLens.ok === true, 'Project Lens receives live registry, repository and health evidence');
+  assert(projectLens.snapshot && projectLens.snapshot.mode === 'read-only', 'Project Lens is explicitly read-only');
+  assert(projectLens.snapshot.projects.some(project => project.id === 'tgg-kilo'), 'Project Lens includes the registered TGG Kilo project');
+  assert(projectLens.snapshot.services['tgg-source'].state === 'healthy', 'Project Lens reports healthy TGG Source from live health evidence');
+
+  // Navigator search delegates to the existing literal TGG Source search API.
+  const navigator = await agent.searchNavigator({repo:repoName, query:'integration test', ref:commitSha});
+  assert(navigator.ok === true, 'Navigator search calls TGG Source read-only search');
+  assert(Array.isArray(navigator.data.results), 'Navigator returns a structured results array');
+  log('Navigator search evidence: '+JSON.stringify(navigator.data.results));
+  assert(navigator.data.results.some(row => row.path === 'TEST.md' && row.line === 1), 'Navigator returns matching file and line evidence');
+  // Navigator fuzzy path discovery ranks the authoritative Source tree without indexing or writes.
+  const pathResults = await agent.searchNavigatorPaths({repo:repoName, query:'TEST.md', ref:commitSha});
+  assert(pathResults.ok === true, 'Navigator fuzzy path search reads the TGG Source tree');
+  assert(pathResults.mode === 'read-only-fuzzy-paths', 'Navigator path search declares its read-only mode');
+  assert(pathResults.results.some(row => row.path === 'TEST.md'), 'Navigator fuzzy path search returns the matching repository file');
+  // Code Doctor analyzes supplied build/test logs without executing commands.
+  const doctor = agent.analyzeCodeDoctor({log:'src/main.ts(4,2): error TS2307: Cannot find module\nnot ok 2 - sample test'});
+  assert(doctor.ok === true && doctor.mode === 'read-only-log-analysis', 'Code Doctor returns an explicitly read-only analysis');
+  assert(doctor.summary.errors === 2, 'Code Doctor counts compiler and test errors');
+  assert(doctor.diagnostics.some(row => row.hint.category === 'dependency_or_import'), 'Code Doctor provides a cautious missing-module hint');
+
+
 
   // Existing services still respond after agent activity.
   const after = await fetch(SOURCE_URL + '/health');
