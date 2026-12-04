@@ -6,6 +6,7 @@ import {analyzeBuildLog} from '../tgg-intelligence/code-doctor.mjs';
 import {buildPatchPreview,validatePatchPath} from '../tgg-intelligence/patch-preview.mjs';
 import {issuePatchApproval} from '../tgg-intelligence/patch-approval.mjs';
 import {applyApprovedPatch as runApprovedPatch} from '../tgg-intelligence/patch-apply.mjs';
+import {rollbackApprovedPatch as runPatchRollback} from '../tgg-intelligence/patch-rollback.mjs';
 
 const DEFAULT_SOURCE_URL = 'http://127.0.0.1:10030';
 const DEFAULT_PROJECTS_URL = 'http://127.0.0.1:10020';
@@ -206,7 +207,8 @@ export class TggAgent{
         code_doctor:'/v1/agent/visual-intelligence/code-doctor/analyze',
         refactor_preview:'/v1/agent/visual-intelligence/refactor/preview',
         refactor_approve:'/v1/agent/visual-intelligence/refactor/approve',
-        refactor_apply:'/v1/agent/visual-intelligence/refactor/apply'
+        refactor_apply:'/v1/agent/visual-intelligence/refactor/apply',
+        refactor_rollback:'/v1/agent/visual-intelligence/refactor/rollback'
       }
     };
   }
@@ -558,6 +560,40 @@ export class TggAgent{
     return {ok:true,mode:'approval-ready-not-applied',preview,plan,patch_branch:patchBranch,approval};
   }
 
+  async deleteSourcePatchBranch({repo,branch,expectedHead,baseSha,base='main'}={}){
+    validRepoName(repo);validBranchName(branch);validSha(expectedHead,'expected_head');validSha(baseSha,'base_sha');validBranchName(base);
+    return tggFetch(this.sourceUrl,'/v1/repos/'+encodeURIComponent(repo)+'/branches/'+encodeURIComponent(branch),{
+      method:'DELETE',payload:{expected_head:expectedHead,base_sha:baseSha,base}
+    });
+  }
+
+  async rollbackApprovedPatch({repo,baseBranch='main',patchBranch,baseSha,expectedHead,pullNumber}={}){
+    if(!this.projectsInternalToken||Buffer.byteLength(this.projectsInternalToken)<32)return {ok:false,status:503,code:'projects_internal_token_not_configured'};
+    const adapters={
+      getPull:async({repo:sourceRepo,pullNumber:number})=>{
+        const result=await tggFetch(this.sourceUrl,'/v1/repos/'+encodeURIComponent(sourceRepo)+'/pulls/'+encodeURIComponent(number),{retries:1});
+        if(!result.ok)return result;
+        return {ok:true,data:{pull:result.data?.pull||result.data}};
+      },
+      readBranchHead:async({repo:sourceRepo,branch})=>{
+        const result=await tggFetch(this.sourceUrl,'/v1/repos/'+encodeURIComponent(sourceRepo)+'/branches',{retries:1});
+        if(!result.ok)return result;
+        const found=(result.data?.branches||[]).find(item=>item.name===branch);
+        return found?{ok:true,sha:found.sha}:{ok:false,status:404,code:'branch_not_found'};
+      },
+      closePull:({repo:sourceRepo,pullNumber:number})=>tggFetch(this.sourceUrl,'/v1/repos/'+encodeURIComponent(sourceRepo)+'/pulls/'+encodeURIComponent(number),{method:'PATCH',payload:{state:'closed'}}),
+      deleteBranch:input=>this.deleteSourcePatchBranch(input),
+      recordEvent:input=>this.recordEvent({
+        projectId:'tgg-visual-intelligence',type:'patch-rollback',
+        sourceId:input.repo+'#pull-'+String(input.pull_number||'none'),
+        repository:'tggm803sc/tggm',branch:input.branch,sha:input.expected_head,
+        title:'TGG patch rollback · '+input.branch,status:'completed',
+        metadata:{base_sha:input.base_sha,pull_number:input.pull_number,reason:input.reason}
+      })
+    };
+    return runPatchRollback({repo,baseBranch,patchBranch,baseSha,expectedHead,pullNumber,adapters});
+  }
+
   async applyApprovedPatch({repo,baseSha,baseBranch='main',files=[],patchBranch,token}={}){
     if(!this.patchApprovalSecret||Buffer.byteLength(this.patchApprovalSecret)<32)return {ok:false,status:503,code:'patch_approval_secret_not_configured'};
     if(!this.projectsInternalToken||Buffer.byteLength(this.projectsInternalToken)<32)return {ok:false,status:503,code:'projects_internal_token_not_configured'};
@@ -588,6 +624,7 @@ export class TggAgent{
         repo:input.repo,branch:input.branch,base_sha:input.base_sha,patch_digest:input.patch_digest,transaction_id:input.transaction_id
       },headers:auth}),
       commit:input=>this.createSourceCommit({repo:input.repo,branch:input.branch,message:input.message,files:input.files,expectedHead:input.expectedHead}),
+      cleanupBranch:input=>this.deleteSourcePatchBranch(input),
       createPull:input=>tggFetch(this.sourceUrl,'/v1/repos/'+encodeURIComponent(input.repo)+'/pulls',{method:'POST',payload:{
         head:input.head,base:input.base,title:input.title,body:input.body,draft:input.draft
       }})
@@ -735,6 +772,11 @@ export function createAgentServer({agent, port=Number(process.env.TGG_KILON_AGEN
           requireInternalAuthorization(req);
           const input=(await readBody(req))||{};
           return agent.applyApprovedPatch({repo:input.repo,baseSha:input.baseSha,baseBranch:input.baseBranch,files:input.files,patchBranch:input.patchBranch,token:input.token});
+        }},
+        {method:'POST', path:'/v1/agent/visual-intelligence/refactor/rollback', handler:async()=>{
+          requireInternalAuthorization(req);
+          const input=(await readBody(req))||{};
+          return agent.rollbackApprovedPatch({repo:input.repo,baseBranch:input.baseBranch,patchBranch:input.patchBranch,baseSha:input.baseSha,expectedHead:input.expectedHead,pullNumber:input.pullNumber});
         }},
         {method:'POST', path:'/v1/agent/visual-intelligence/code-doctor/analyze', handler:async()=>{
           const input=(await readBody(req))||{};
