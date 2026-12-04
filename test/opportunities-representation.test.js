@@ -26,7 +26,7 @@ test('agency-secured opportunity stays locked without a matching active agreemen
 });
 
 test('the correct active representative unlocks its career opportunity', () => {
-  const result = opportunityRequirement(template, saveWithContract({
+  const result = opportunityRequirement(template, saveWithContract('artist', {
     status: 'active',
     endsDay: 10,
     unlocks: ['label-showcase'],
@@ -35,7 +35,7 @@ test('the correct active representative unlocks its career opportunity', () => {
 });
 
 test('expired representation cannot keep agency opportunities open', () => {
-  const result = opportunityRequirement(template, saveWithContract({
+  const result = opportunityRequirement(template, saveWithContract('artist', {
     status: 'active',
     endsDay: 1,
     unlocks: ['label-showcase'],
