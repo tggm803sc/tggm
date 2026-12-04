@@ -46,6 +46,16 @@ This bridge and worker can be deployed as private services in `deployment/TGGDep
 
 Before deployment, create a dedicated MCP bearer token (`TGG_MCP_TOKEN`) and a scoped CONNECT adapter credential (`TGG_CONNECT_WORKER_TOKEN`) limited to the intended project with `tasks:read`, `tasks:write`, and `artifacts:read`. Do not use the master token for the worker. The example environment file contains placeholders only; replace them with generated secrets and the real scoped credential. CI validates the service topology and edge routing, but does not deploy the services.
 
+Create the worker credential from a trusted machine that can reach the private CONNECT API:
+
+```bash
+export TGG_CONNECT_URL="https://YOUR-CONNECT-HOST"
+export TGG_CONNECT_TOKEN="<master token, only for credential provisioning>"
+node tgg-connect/cli.mjs credential-create tgg-relay --scopes tasks:read,tasks:write,artifacts:read --projects tgg-world
+```
+
+Copy the returned one-time `token` into `TGG_CONNECT_WORKER_TOKEN` on the host. Generate `TGG_MCP_TOKEN` separately with `openssl rand -hex 32`. Choose the exact project ID that will receive verification tasks instead of `tgg-world` if your project registry uses a different ID.
+
 The worker is a bounded queue executor, not an autonomous code-writing agent. It does not invent tasks or run unregistered capabilities. The current production allowlist is `artifact.verify`; expanding it requires explicit adapter capability review and tests. Keep approvals for merge, publish, deployment, credential, delete, release, restore, import, and export actions.
 
 
