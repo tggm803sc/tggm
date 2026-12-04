@@ -109,6 +109,8 @@ jobs:
         env:
           TGG_DEPLOY_TOKEN: ci-only-not-secret
           TGG_CONNECT_TOKEN: ci-only-connect-secret
+          TGG_MCP_TOKEN: ci-only-mcp-secret
+          TGG_CONNECT_WORKER_TOKEN: ci-only-worker-secret
           TGG_SOURCE_GIT_TOKEN: ci-only-source-secret
           TGG_DEPLOY_CORS_ORIGINS: http://localhost:3002
         run: docker compose -f deployment/TGGDeployCompose.yml config --quiet
