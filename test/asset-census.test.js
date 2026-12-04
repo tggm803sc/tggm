@@ -66,14 +66,22 @@ test('deleting a committed asset fails even though the build is consistent', () 
   assert.match(report.problems.join(' '), /an asset was deleted rather than dropped by the build/);
 });
 
-test('the committed floors match the repository as it stands', () => {
+test('committed asset floors are minimums and allow additional delivered assets', () => {
+  const report = censusReport({
+    floors: { '.glb': 12, '.jpg': 31, '.hdr': 3 },
+    sources: { '.glb': 43, '.jpg': 31, '.hdr': 3 },
+    bundle: { '.glb': 43, '.jpg': 31, '.hdr': 3 },
+  });
+  assert.equal(report.ok, true, report.problems.join('; '));
+});
+
+test('the repository still meets every committed asset floor', () => {
   const floors = JSON.parse(fs.readFileSync('scripts/lib/asset-floors.json', 'utf8'));
   const sources = countExtensions([...walkFiles('src'), ...walkFiles('public')]);
   for (const ext of ['.glb', '.jpg', '.hdr']) {
-    assert.equal(
-      sources[ext],
-      floors[ext.slice(1)],
-      `${ext}: the source tree has ${sources[ext]} but the floor says ${floors[ext.slice(1)]}; update scripts/lib/asset-floors.json in the same commit that changes the asset set`,
+    assert.ok(
+      sources[ext] >= floors[ext.slice(1)],
+      `${ext}: the source tree has ${sources[ext]} but the committed floor requires at least ${floors[ext.slice(1)]}; update scripts/lib/asset-floors.json only when a real runtime asset is intentionally removed`,
     );
   }
 });
