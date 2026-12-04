@@ -116,6 +116,11 @@ async function readChunk(req,expected){
 async function route(req,res){
   const url=new URL(req.url,'http://127.0.0.1');
   if(req.method==='GET'&&url.pathname==='/health')return json(res,200,{ok:true,service:'tgg-connect',owner:'TGG',auth_required:true,host:HOST,port:PORT});
+  if(req.method==='GET'&&url.pathname==='/console'){
+    const html=await fs.readFile(new URL('./console.html',import.meta.url),'utf8');
+    res.writeHead(200,{'content-type':'text/html; charset=utf-8','cache-control':'no-store','x-content-type-options':'nosniff','content-security-policy':"default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"});
+    res.end(html);return;
+  }
   if(!withinRateLimit(req))return json(res,429,{ok:false,error:'rate_limit_exceeded'},{'retry-after':'60'});
   if(req.method==='GET'&&url.pathname==='/openapi.json')return json(res,200,JSON.parse(await fs.readFile(new URL('./openapi.json',import.meta.url),'utf8')));
   if(req.method==='GET'&&url.pathname==='/.well-known/tgg-connect.json')return json(res,200,{

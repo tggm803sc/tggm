@@ -38,6 +38,14 @@ test('TGG CONNECT relay resumes, verifies and downloads a multi-chunk artifact a
   let stderr='';child.stderr.on('data',chunk=>stderr+=chunk);
   try{
     await waitFor(baseUrl,child).catch(error=>{throw new Error(error.message+' '+stderr);});
+    const consolePage=await fetch(baseUrl+'/console');
+    assert.equal(consolePage.status,200);
+    assert.match(consolePage.headers.get('content-type'),/text\/html/);
+    assert.match(consolePage.headers.get('content-security-policy'),/connect-src 'self'/);
+    const consoleHtml=await consolePage.text();
+    assert.match(consoleHtml,/TGG CONNECT Console/);
+    assert.match(consoleHtml,/TGG CONNECT operator token/);
+    assert.doesNotMatch(consoleHtml,/localStorage|sessionStorage/);
     const manifest=await fetch(baseUrl+'/.well-known/tgg-connect.json');
     assert.equal(manifest.status,200);
     assert.equal((await manifest.json()).service,'tgg-connect');

@@ -10,6 +10,12 @@ const TOKEN=String(process.env.TGG_CONNECT_TOKEN||'').trim();
 const ADAPTER=String(process.env.TGG_CONNECT_WORKER_ADAPTER||'').trim();
 const POLL_MS=Math.max(500,Math.min(30000,Number(process.env.TGG_CONNECT_POLL_MS)||2500));
 const GIT_BRIDGE=path.join(path.dirname(fileURLToPath(import.meta.url)),'git-bridge.mjs');
+const ONCE=process.argv.includes('--once')||process.env.TGG_CONNECT_WORKER_ONCE==='1';
+const MAX_PER_CYCLE=Math.max(1,Math.min(20,Number(process.env.TGG_CONNECT_WORKER_MAX_PER_CYCLE)||4));
+const SUPPORTED_OPERATIONS=new Set(['artifact.verify','git.bundle.verify','git.bundle.import']);
+const ALLOWED_OPERATIONS=new Set(String(process.env.TGG_CONNECT_WORKER_OPERATIONS||'artifact.verify').split(',').map(value=>value.trim()).filter(value=>SUPPORTED_OPERATIONS.has(value)));
+const COMMAND_TIMEOUT_MS=Math.max(1000,Math.min(300000,Number(process.env.TGG_CONNECT_WORKER_COMMAND_TIMEOUT_MS)||60000));
+const MAX_OUTPUT_BYTES=1024*1024;
 let stopped=false;
 
 if(!BASE_URL||!TOKEN||!ADAPTER)throw new Error('TGG_CONNECT_URL_TOKEN_AND_WORKER_ADAPTER_required');
@@ -24,12 +30,20 @@ async function api(route,options={}){
 }
 function run(command,args,cwd){
   return new Promise((resolve,reject)=>{
-    const child=spawn(command,args,{cwd,stdio:['ignore','pipe','pipe']});
-    let stdout='',stderr='';
-    child.stdout.on('data',chunk=>stdout+=chunk);
-    child.stderr.on('data',chunk=>stderr+=chunk);
-    child.on('error',reject);
-    child.on('close',code=>code===0?resolve(stdout.trim()):reject(new Error((stderr||stdout||command+' failed').trim())));
+    const child=spawn(command,args,{cwd,stdio:['ignore','pipe','pipe'],shell:false,windowsHide:true});
+    let stdout='',stderr='',outputBytes=0,settled=false;
+    const finish=(error,value)=>{if(settled)return;settled=true;clearTimeout(timer);error?reject(error):resolve(value);};
+    const collect=(target,chunk)=>{
+      outputBytes+=chunk.length;
+      if(outputBytes>MAX_OUTPUT_BYTES){child.kill('SIGKILL');finish(new Error('worker_command_output_limit_exceeded'));return;}
+      if(target==='stdout')stdout+=chunk;else stderr+=chunk;
+    };
+    child.stdout.on('data',chunk=>collect('stdout',chunk));
+    child.stderr.on('data',chunk=>collect('stderr',chunk));
+    child.on('error',error=>finish(error));
+    child.on('close',code=>code===0?finish(null,stdout.trim()):finish(new Error((stderr||stdout||command+' failed').trim())));
+    const timer=setTimeout(()=>{child.kill('SIGKILL');finish(new Error('worker_command_timeout'));},COMMAND_TIMEOUT_MS);
+    timer.unref?.();
   });
 }
 async function getBundle(task,tempDir){
@@ -53,6 +67,7 @@ async function allowedRepository(inputPath){
   return repo;
 }
 async function execute(task){
+  if(!ALLOWED_OPERATIONS.has(task.operation))throw new Error('worker_operation_not_allowlisted: '+task.operation);
   const tempDir=await fs.mkdtemp(path.join(os.tmpdir(),'tgg-connect-worker-'));
   try{
     const {transfer,path:bundlePath,download}=await getBundle(task,tempDir);
@@ -88,14 +103,17 @@ async function execute(task){
 }
 async function poll(){
   const result=await api('/v1/tasks?status=queued&limit=100');
+  let processed=0;
   for(const task of result.tasks||[]){
-    if(stopped)break;
+    if(stopped||processed>=MAX_PER_CYCLE)break;
+    if(!ALLOWED_OPERATIONS.has(task.operation))continue;
     let claimed;
     try{
       const response=await api('/v1/tasks/'+task.task_id+'/claim',{
         method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({adapter_id:ADAPTER})
       });
       claimed=response.task;
+      processed++;
     }catch(error){
       if(/not_claimable|scope_forbidden/.test(error.message))continue;
       throw error;
@@ -129,8 +147,8 @@ const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 process.once('SIGINT',()=>{stopped=true;});
 process.once('SIGTERM',()=>{stopped=true;});
 process.stdout.write('TGG CONNECT worker online: '+ADAPTER+'\n');
-while(!stopped){
+do{
   try{await poll();}catch(error){process.stderr.write('TGG CONNECT worker poll error: '+String(error.message||error)+'\n');}
-  if(!stopped)await delay(POLL_MS);
-}
+  if(!stopped&&!ONCE)await delay(POLL_MS);
+}while(!stopped&&!ONCE);
 process.stdout.write('TGG CONNECT worker stopped: '+ADAPTER+'\n');

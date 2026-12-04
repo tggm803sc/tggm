@@ -52,7 +52,16 @@ for candidate in "$@"; do
     printf '    Referrer-Policy "strict-origin-when-cross-origin"\n'
     printf '    -Server\n'
     printf '  }\n'
-    printf '  reverse_proxy %s\n' "$upstream"
+    if [ -n "$connect_host" ] && [ "$host" = "$connect_host" ]; then
+      printf '  handle /mcp* {\n'
+      printf '    reverse_proxy tgg-connect-mcp:10051\n'
+      printf '  }\n'
+      printf '  handle {\n'
+      printf '    reverse_proxy %s\n' "$upstream"
+      printf '  }\n'
+    else
+      printf '  reverse_proxy %s\n' "$upstream"
+    fi
     printf '}\n\n'
   } >> "$config"
   count=$((count + 1))
