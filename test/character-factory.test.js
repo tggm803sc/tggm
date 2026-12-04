@@ -36,7 +36,7 @@ test('wardrobe changes do not mutate the character identity', () => {
   assert.deepEqual(changed.character.identity, identity);
   assert.equal(changed.character.wardrobe.outfitId, 'male-suit');
   assert.equal(changed.character.version, original.version + 1);
-  assert.equal(original.wardrobe.outfitId === 'male-suit', true);
+  assert.notEqual(original.wardrobe.outfitId, 'male-suit');
 });
 
 test('unknown clothing and malformed character packages are refused', () => {
