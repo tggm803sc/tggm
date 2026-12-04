@@ -169,12 +169,16 @@ export async function searchCode(name,{query,ref='HEAD',limit=100}={}){
     throw error;
   });
   return result.stdout.split('\n').filter(Boolean).slice(0,max).map(line=>{
-    const first=line.indexOf(':');
-    const second=line.indexOf(':',first+1);
+    // When a tree-ish is supplied, git grep prefixes each match with the
+    // resolved object SHA: <sha>:<path>:<line>:<text>. Parse that prefix
+    // without mistaking the SHA for the repository path.
+    const withObject=line.match(/^([a-f0-9]{40}):(.+):(\d+):(.*)$/);
+    if(withObject)return {path:withObject[2],line:Number(withObject[3]),text:withObject[4]};
+    const match=line.match(/^(.+):(\d+):(.*)$/);
     return {
-      path:first>=0?line.slice(0,first):line,
-      line:first>=0&&second>first?Number(line.slice(first+1,second)):null,
-      text:second>first?line.slice(second+1):''
+      path:match?match[1]:line,
+      line:match?Number(match[2]):null,
+      text:match?match[3]:''
     };
   });
 }
