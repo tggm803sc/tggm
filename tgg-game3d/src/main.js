@@ -82,6 +82,8 @@ let character = null;
     character.getGroup().rotation.y = Math.PI;
     // Expose character to graphics studio for photo views
     graphicsStudio.setCharacter?.(character);
+    window.__tggCharacterRuntime = { character, graphicsStudio };
+    window.dispatchEvent(new Event('tgg:character-ready'));
   } catch (error) {
     console.error('[TGG Character Studio] Local protagonist failed to initialize:', error);
     showToast('Character loading failed. The world is still available; try reloading.');
