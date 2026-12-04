@@ -63,3 +63,14 @@ test('task result is explicitly unverified until independent QA', () => {
   assert.equal(result.record.verified, false);
   assert.equal(validateTaskResult({ taskId: '', status: 'done', summary: 'x' }).ok, false);
 });
+
+test('unknown and inherited policy keys fail closed', () => {
+  assert.equal(canPerformAction({ autonomy: 'toString', risk: 'read' }), false);
+  assert.equal(canPerformAction({ autonomy: 'build', risk: 'constructor' }), false);
+  const result = buildWorkPlan({
+    autonomy: 'build',
+    tasks: [{ id: 'unsafe-key', title: 'Unknown risk', priority: 'toString', risk: 'constructor' }],
+  });
+  assert.equal(result.plan[0].decision, 'execute');
+  assert.equal(result.plan[0].risk, 'read');
+});
