@@ -246,6 +246,9 @@ function applyDisplaySettings(settings = RUNTIME.save?.settings || RUNTIME.pendi
 }
 
 function showMenu() {
+  // Capture the live session before teardown so returning to the menu never
+  // discards the player's latest clock, progress, or position.
+  if (RUNTIME.session && RUNTIME.save) persistSave();
   clearRoot();
   applyAccessibility();
   applyDisplaySettings();
