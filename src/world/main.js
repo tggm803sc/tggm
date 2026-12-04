@@ -64,6 +64,8 @@ import { wardrobeFromSave, wardrobeToSave } from './avatar/wardrobe.js';
 import { mountDashboard } from './ui/dashboard.js';
 import { mountIndustryNetwork } from './ui/industry-network.js';
 import { acceptRepresentationOffer, declineRepresentationOffer, endRepresentation, ensureRepresentationOffers, settleRepresentationCommission } from './representation.js';
+import { applyManagementGigBenefits, createManagementCompany, fireManagementStaff, hireManagementStaff, settleManagementPayroll } from './management.js';
+import { mountManagementCompany } from './ui/management-company.js';
 import { mountAgency } from '../agency/ui/hq.js';
 import { loadAgency, resetAgency, saveAgency } from '../agency/store.js';
 import {
@@ -294,6 +296,26 @@ function showIndustry() {
   });
 }
 
+function showManagement() {
+  if (RUNTIME.session && RUNTIME.save) persistSave();
+  clearRoot();
+  if (!RUNTIME.save) { showCreation(); return; }
+  mountManagementCompany(root, RUNTIME.save, {
+    onBack: showMenu,
+    onAction: (type, payload = {}) => {
+      let result;
+      if (type === 'create') result = createManagementCompany(RUNTIME.save, payload, { day: RUNTIME.save.world?.day ?? 1 });
+      else if (type === 'hire') result = hireManagementStaff(RUNTIME.save, payload.candidateId, { day: RUNTIME.save.world?.day ?? 1 });
+      else if (type === 'fire') result = fireManagementStaff(RUNTIME.save, payload.staffId);
+      else return;
+      if (!result.ok) { window.alert?.(result.reason || 'That management action could not be completed.'); return; }
+      RUNTIME.save = result.save;
+      persistSave();
+      showManagement();
+    },
+  });
+}
+
 function showMenu() {
   // Capture the live session before teardown so returning to the menu never
   // discards the player's latest clock, progress, or position.
@@ -375,6 +397,7 @@ function showMenu() {
     onProduction: () => showDashboard('overview', null, 'menu'),
     onAgency: () => showAgency({ tab: 'command' }),
     onIndustry: () => showIndustry(),
+    onManagement: () => showManagement(),
     onDelete: () => {
       if (!window.confirm('Delete this career save? The TGG World production project stays.')) return;
       deleteSave(RUNTIME.activeSlot || RUNTIME.save?.slot || 'slot-1');
@@ -933,10 +956,11 @@ function startGame(missionId, options = {}) {
       onCareerActivity: ({ venueId, action, day, success }) => {
         const result = applyCareerActivity(RUNTIME.save, { venueId, action, day, success });
         if (!result?.save) return null;
-        const payout = settleRepresentationCommission(result.save, result.success ? result.cash : 0, {
+        const managed = applyManagementGigBenefits(result.save, result, { careerId: RUNTIME.save.profile?.careerId });
+        const payout = settleRepresentationCommission(managed.save, result.success ? managed.cash : 0, {
           sourceId: `career-activity:${venueId}:${action}:${day}`,
         });
-        const settledResult = { ...result, grossCash: payout.gross, cash: payout.netCash, commission: payout.commission };
+        const settledResult = { ...managed, grossCash: payout.gross, cash: payout.netCash, commission: payout.commission };
         RUNTIME.save = pushAlert(payout.save, {
           kind: 'career',
           title: result.success ? `Career gig · ${result.gig.title}` : `Career setback · ${result.gig.title}`,
@@ -958,10 +982,11 @@ function startGame(missionId, options = {}) {
           ? applySideWork(RUNTIME.save, { sideId, venueId, hour, day, night })
           : applyCareerWork(RUNTIME.save, { venueId, hour, day, night });
         if (!result) return null;
-        const payout = settleRepresentationCommission(result.save, result.cash, {
+        const managed = applyManagementGigBenefits(result.save, result, { careerId: RUNTIME.save.profile?.careerId });
+        const payout = settleRepresentationCommission(managed.save, managed.cash, {
           sourceId: `career-work:${venueId}:${night}:${sideId || 'primary'}`,
         });
-        const settledResult = { ...result, grossCash: payout.gross, cash: payout.netCash, commission: payout.commission };
+        const settledResult = { ...managed, grossCash: payout.gross, cash: payout.netCash, commission: payout.commission };
         const nextXp = payout.save.profile?.xp || 0;
         RUNTIME.save = {
           ...payout.save,
@@ -981,7 +1006,10 @@ function startGame(missionId, options = {}) {
         return settledResult;
       },
       onWorldClock: ({ hour, day }) => {
-        RUNTIME.save = { ...RUNTIME.save, world: { ...(RUNTIME.save.world || {}), hour, day } };
+        const clockSave = { ...RUNTIME.save, world: { ...(RUNTIME.save.world || {}), hour, day } };
+        const payroll = settleManagementPayroll(clockSave, { day });
+        RUNTIME.save = payroll.save;
+        if (payroll.paid > 0) RUNTIME.save = pushAlert(RUNTIME.save, { kind: 'business', title: 'Company payroll settled', body: `${payroll.paid.toLocaleString('en-US')} paid to your team · next payroll in seven in-game days`, section: 'jobs' });
         persistSave();
         hud.setSave(RUNTIME.save);
         return RUNTIME.save;

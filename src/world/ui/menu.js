@@ -151,7 +151,7 @@ function mountProfiles(root, profiles = [], activeSlot = 'slot-1', onSelectProfi
   root.appendChild(overlay);
 }
 
-export function mountMenu(root, { save, project, settings = {}, profiles = [], activeSlot = 'slot-1', onSelectProfile, onCreateInSlot, onSettingsChange, onCharacter, onNewCareer, onContinue, onPlayMission, onProduction, onAgency, onIndustry, onDelete }) {
+export function mountMenu(root, { save, project, settings = {}, profiles = [], activeSlot = 'slot-1', onSelectProfile, onCreateInSlot, onSettingsChange, onCharacter, onNewCareer, onContinue, onPlayMission, onProduction, onAgency, onIndustry, onManagement, onDelete }) {
   const summary = save ? careerSummary(save) : null;
   const world = worldSummary(project);
   const completed = save?.progress?.missionsCompleted || [];
@@ -192,6 +192,7 @@ export function mountMenu(root, { save, project, settings = {}, profiles = [], a
       h('button', { class: 'w-btn ghost', type: 'button', text: 'Settings', onclick: () => mountSettings(screen, settings, onSettingsChange) }),
       h('button', { class: 'w-btn ghost', type: 'button', text: 'Agency HQ', onclick: onAgency }),
       h('button', { class: 'w-btn ghost', type: 'button', text: 'Talent & Agencies', onclick: onIndustry }),
+      h('button', { class: 'w-btn ghost', type: 'button', text: 'Management Company', onclick: onManagement }),
       h('button', { class: 'w-btn ghost', type: 'button', text: 'Production dashboard', onclick: onProduction }),
     ),
   );
