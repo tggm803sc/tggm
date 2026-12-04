@@ -14,7 +14,7 @@ const MAX_RETRIES = 2;
 const RETRY_BACKOFF_MS = 500;
 
 const VALID_REPO_NAME = /^[A-Za-z0-9._-]{1,100}$/;
-const VALID_BRANCH_NAME = /^[A-Za-z0-9._-]{1,100}$/;
+const VALID_BRANCH_NAME = /^[A-Za-z0-9._/-]{1,200}$/;
 const VALID_SHA = /^[a-f0-9]{40}$/;
 const VALID_JOB_ID = /^tgg-hf-[A-Za-z0-9-]+$/;
 const VALID_AGENT_ID = /^[A-Za-z0-9._-]{1,120}$/;
@@ -38,8 +38,9 @@ export function validRepoName(value, label='repo'){
   return String(value);
 }
 export function validBranchName(value, label='branch'){
-  if(!VALID_BRANCH_NAME.test(String(value||''))) throw new Error('invalid_'+label);
-  return String(value);
+  const branch=String(value||'');
+  if(!VALID_BRANCH_NAME.test(branch)||branch.startsWith('/')||branch.endsWith('/')||branch.includes('//')||branch.split('/').some(part=>!part||part==='.'||part==='..'||part.endsWith('.lock'))) throw new Error('invalid_'+label);
+  return branch;
 }
 export function validSha(value, label='sha'){
   if(!VALID_SHA.test(String(value||''))) throw new Error('invalid_'+label);
@@ -345,7 +346,7 @@ export class TggAgent{
     });
   }
 
-  async createSourceCommit({repo, branch, message, files=[]}){
+  async createSourceCommit({repo, branch, message, files=[], expectedHead=null}){
     validRepoName(repo);
     validBranchName(branch);
     if(!message || typeof message !== 'string') throw new Error('message_required');
@@ -354,7 +355,7 @@ export class TggAgent{
       if(!f || !f.path) throw new Error('file_path_required');
     }
     return tggFetch(this.sourceUrl,`/v1/repos/${encodeURIComponent(repo)}/commits`,{
-      method:'POST', payload:{branch, message, files}
+      method:'POST', payload:{branch, message, files, ...(expectedHead?{expected_head:validSha(expectedHead,'expected_head')}: {})}
     });
   }
 
