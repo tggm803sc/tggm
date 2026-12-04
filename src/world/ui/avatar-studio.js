@@ -1,5 +1,5 @@
 /**
- * Studio 2026 avatar creator.
+ * Studio 2026 avatar creator — enhanced edition.
  *
  * A live preview of the exact figure the street, venues and the van render.
  * Character Identity 2.0 exposes the real asset library: Casual Man, the
@@ -7,14 +7,31 @@
  * procedural body. The licensed heads are authored and fixed; Studio 2026 is
  * the identity with continuous face-shape controls and a pivot-based expression
  * rig. Every choice writes the same parameter save, so old saves still load.
+ *
+ * Enhanced with:
+ * - A looks dock: six named presets and three saved-look slots over the
+ *   stage, backed by `src/world/avatar/appearance.js` and
+ *   `src/world/avatar/wardrobe.js`. Looks are appearance only — no cash, no
+ *   reputation, no career state — so a slot can never rewrite a save.
+ * - Category tabs (Face, Body, Hair, Clothing, Preview)
+ * - Undo/redo history (50 steps)
+ * - Randomize appearance
+ * - Screenshot capture (high-res PNG)
+ * - Mobile touch controls (pinch zoom, drag rotate)
+ * - Lighting presets (studio, dramatic, soft, neon)
+ * - Animation preview (idle, walk, talk, perform)
+ * - Face rig sliders with real-time updates
  */
+
 import * as THREE from 'three';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { h } from '../../ui/dom.js';
 import {
   APPEARANCE,
   FACE_EXPRESSIONS,
   FACE_RIG_CONTROLS,
-  STUDIO_OPTIONS,
+  STUDIO_APPEARANCE,
+  STUDIO_DEFAULTS,
   defaultAvatarConfig,
   resolveFaceExpression,
   resolveFaceRig,
@@ -24,6 +41,18 @@ import {
 import { AVATAR_OUTFITS, avatarOutfitById } from '../game/character-catalog.js';
 import { buildStudioCharacter, updateStudioFace } from '../game/character-2026.js';
 import { PLAYER_IDENTITY_OPTIONS, loadIdentityFigure, resolvePlayerIdentity } from '../game/identity-library.js';
+import { computeBlendshapes, applyBlendshapes, EXPRESSION_PRESETS, validateBlendshapes } from '../game/blendshape-mapping.js';
+import { LOOK_PRESET_NAMES, applyPreset, normaliseAppearance } from '../avatar/appearance.js';
+import {
+  activeSlot,
+  captureAppearance,
+  clearLook,
+  loadLook,
+  normaliseWardrobe,
+  saveLook,
+  setActiveSlot,
+} from '../avatar/wardrobe.js';
+import { applyIdentity, buildSidebarSections, identitySection } from './studio-sidebar.js';
 import { animateAvatar } from '../game/meshes.js';
 
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
@@ -33,6 +62,72 @@ const PREVIEW_CLIPS = [
   { id: 'talk', label: 'Talk' },
   { id: 'perform', label: 'Perform' },
 ];
+
+// Category tabs configuration
+const CATEGORY_TABS = [
+  { id: 'face', label: 'Face', icon: '👤' },
+  { id: 'body', label: 'Body', icon: '💪' },
+  { id: 'hair', label: 'Hair', icon: '💇' },
+  { id: 'clothing', label: 'Style', icon: '👕' },
+  { id: 'preview', label: 'Preview', icon: '📷' },
+];
+
+// Face sub-categories
+const FACE_SUBCATEGORIES = [
+  { id: 'structure', label: 'Structure', controls: ['face', 'jawWidth', 'cheek', 'foreheadWidth', 'foreheadHeight', 'chinWidth', 'chinHeight'] },
+  { id: 'eyes', label: 'Eyes', controls: ['eyes', 'eyeSpacing', 'eyeSize', 'eyeAngle', 'brow'] },
+  { id: 'nose', label: 'Nose', controls: ['noseLength', 'noseWidth', 'noseBridgeWidth', 'noseTipWidth', 'noseTipHeight', 'nostrilWidth'] },
+  { id: 'mouth', label: 'Mouth', controls: ['mouthWidth', 'lipThickness', 'upperLipHeight', 'lowerLipHeight', 'smileWidth'] },
+  { id: 'ears', label: 'Ears', controls: ['earSize', 'earAngle', 'earProtrusion'] },
+  { id: 'details', label: 'Details', controls: ['facialHair', 'skinFinish', 'hairline'] },
+  { id: 'expression', label: 'Expression', controls: ['faceExpression'] },
+];
+
+// Body sub-categories
+const BODY_SUBCATEGORIES = [
+  { id: 'type', label: 'Build', controls: ['bodyType', 'heightScale', 'buildScale'] },
+];
+
+// Hair sub-categories
+const HAIR_SUBCATEGORIES = [
+  { id: 'style', label: 'Style', controls: ['hair'] },
+  { id: 'color', label: 'Color', controls: ['hairColor'] },
+  { id: 'facial', label: 'Facial Hair', controls: ['facialHair'] },
+];
+
+// Clothing sub-categories
+const CLOTHING_SUBCATEGORIES = [
+  { id: 'outfit', label: 'Outfit', controls: ['outfit'] },
+  { id: 'accessory', label: 'Accessory', controls: ['accessory'] },
+];
+
+// Lighting presets
+const LIGHTING_PRESETS = {
+  studio: {
+    key: { intensity: 3.1, color: '#fff0dd', pos: [1.6, 3.4, 2.6] },
+    rim: { intensity: 1.9, color: '#7cf6c9', pos: [-2.4, 2.1, -1.4] },
+    fill: { intensity: 7, color: '#9fc0ff', pos: [-1.6, 1.2, 2.2], decay: 2 },
+    hemi: { sky: '#c9d8ee', ground: '#241a14', intensity: 1.6 },
+  },
+  dramatic: {
+    key: { intensity: 4.0, color: '#fff5e8', pos: [3, 5, 2] },
+    rim: { intensity: 2.5, color: '#ffddaa', pos: [-3, 3, -2] },
+    fill: { intensity: 3, color: '#445588', pos: [-2, 1, 3], decay: 2 },
+    hemi: { sky: '#334466', ground: '#111822', intensity: 1.0 },
+  },
+  soft: {
+    key: { intensity: 2.0, color: '#fffff0', pos: [1.5, 3, 2.5] },
+    rim: { intensity: 1.0, color: '#fff8f0', pos: [-1.5, 2, -2] },
+    fill: { intensity: 5, color: '#e8f0ff', pos: [-1.5, 1.5, 2], decay: 2 },
+    hemi: { sky: '#e8efff', ground: '#222833', intensity: 2.0 },
+  },
+  neon: {
+    key: { intensity: 2.5, color: '#ff88ff', pos: [2, 4, 2] },
+    rim: { intensity: 2.0, color: '#00ffff', pos: [-2, 3, -1] },
+    fill: { intensity: 6, color: '#ffaa00', pos: [0, 2, 3], decay: 2 },
+    hemi: { sky: '#221133', ground: '#110022', intensity: 1.2 },
+  },
+};
 
 function optionButtons(row, entries, activeId, onPick, classPrefix = 'w-option') {
   row.innerHTML = '';
@@ -49,8 +144,30 @@ function optionButtons(row, entries, activeId, onPick, classPrefix = 'w-option')
   });
 }
 
-export function openAvatarStudio({ avatar, onSave, onClose = () => {} } = {}) {
+function createSlider(label, min, max, step, value, onInput, ariaLabel) {
+  const valueDisplay = h('span', { class: 'w-studio-value', text: `${Math.round(value * 100)}%` });
+  const input = h('input', {
+    class: 'w-range',
+    type: 'range',
+    min: String(min),
+    max: String(max),
+    step: String(step),
+    value: String(value),
+    'aria-label': ariaLabel || label,
+    oninput: (event) => {
+      const newValue = Number(event.target.value);
+      valueDisplay.textContent = `${Math.round(newValue * 100)}%`;
+      onInput(newValue);
+    },
+  });
+  return h('label', { class: 'w-field' }, h('span', { class: 'w-label', text: label }), input, valueDisplay);
+}
+
+export function openAvatarStudio({ avatar, wardrobe = null, onSave, onWardrobe = null, onClose = () => {} } = {}) {
   const preview = { ...defaultAvatarConfig(), ...(avatar || {}) };
+  // Three saved looks ride on the same save as the avatar. They are appearance
+  // only: no cash, no reputation, no career state goes into a look slot.
+  let wardrobeState = normaliseWardrobe(wardrobe);
   let character = null;
   let renderer = null;
   let scene = null;
@@ -62,9 +179,88 @@ export function openAvatarStudio({ avatar, onSave, onClose = () => {} } = {}) {
   let clip = 'idle';
   let drag = null;
   let spin = 0.25;
+  let lights = null;
   let portrait = false;
   let identityFigure = null;
   let figureToken = 0;
+  let currentCategory = 'face';
+  let currentFaceSub = 'structure';
+  let currentBodySub = 'type';
+  let currentHairSub = 'style';
+  let currentClothingSub = 'outfit';
+  let lightingPreset = 'studio';
+
+  // Undo/redo history
+  const history = [];
+  let historyIndex = -1;
+  const maxHistory = 50;
+
+  function saveToHistory() {
+    // Remove any future history
+    history.splice(historyIndex + 1);
+    history.push(JSON.parse(JSON.stringify(preview)));
+    historyIndex = history.length - 1;
+    // Limit history size
+    if (history.length > maxHistory) {
+      history.shift();
+      historyIndex--;
+    }
+    updateHistoryButtons();
+  }
+
+  function undo() {
+    if (historyIndex > 0) {
+      historyIndex--;
+      Object.assign(preview, JSON.parse(JSON.stringify(history[historyIndex])));
+      rebuildFigure();
+      renderAllControls();
+      updateHistoryButtons();
+    }
+  }
+
+  function redo() {
+    if (historyIndex < history.length - 1) {
+      historyIndex++;
+      Object.assign(preview, JSON.parse(JSON.stringify(history[historyIndex])));
+      rebuildFigure();
+      renderAllControls();
+      updateHistoryButtons();
+    }
+  }
+
+  function updateHistoryButtons() {
+    const undoBtn = document.getElementById('studio-undo');
+    const redoBtn = document.getElementById('studio-redo');
+    if (undoBtn) undoBtn.disabled = historyIndex <= 0;
+    if (redoBtn) redoBtn.disabled = historyIndex >= history.length - 1;
+  }
+
+  function randomize() {
+    const pick = (list) => list[Math.floor(Math.random() * list.length)].id;
+    preview.bodyType = pick(APPEARANCE.bodyTypes);
+    preview.skin = pick(APPEARANCE.skinTones);
+    preview.hair = pick(APPEARANCE.hairStyles);
+    preview.hairColor = pick(APPEARANCE.hairColors);
+    preview.outfit = pick(APPEARANCE.outfits);
+    preview.accessory = pick(APPEARANCE.accessories);
+    preview.face = pick(STUDIO_APPEARANCE.face);
+    preview.eyes = pick(STUDIO_APPEARANCE.eyes);
+    preview.brow = pick(STUDIO_APPEARANCE.brow);
+    preview.facialHair = pick(STUDIO_APPEARANCE.facialHair);
+    preview.skinFinish = pick(STUDIO_APPEARANCE.skinFinish);
+    // Randomize face rig
+    Object.keys(FACE_RIG_CONTROLS).forEach(key => {
+      const control = FACE_RIG_CONTROLS[key];
+      preview.faceRig = preview.faceRig || {};
+      preview.faceRig[key] = control.min + Math.random() * (control.max - control.min);
+    });
+    preview.heightScale = 0.88 + Math.random() * 0.24;
+    preview.buildScale = 0.85 + Math.random() * 0.3;
+    rebuildFigure();
+    renderAllControls();
+    saveToHistory();
+  }
+
   preview.bodySource = preview.bodySource === 'procedural' ? 'procedural' : 'licensed';
   preview.identityId = resolvePlayerIdentity(preview).id;
   preview.faceRig = resolveFaceRig(preview);
@@ -101,6 +297,7 @@ export function openAvatarStudio({ avatar, onSave, onClose = () => {} } = {}) {
   const expressionRow = h('div', { class: 'w-option-row' });
   const faceRigRows = h('div', { class: 'w-studio-face-rig' });
   const clipRow = h('div', { class: 'w-studio-clips' });
+  const looksDock = h('div', { class: 'w-studio-looks' });
   const colorwaySelect = h(
     'select',
     {
@@ -109,6 +306,7 @@ export function openAvatarStudio({ avatar, onSave, onClose = () => {} } = {}) {
       onchange: (event) => {
         preview.outfit = event.target.value;
         rebuildFigure();
+        saveToHistory();
       },
     },
     APPEARANCE.outfits.map((outfit) =>
@@ -124,6 +322,7 @@ export function openAvatarStudio({ avatar, onSave, onClose = () => {} } = {}) {
     rebuildTimer = setTimeout(() => {
       rebuildTimer = null;
       rebuildFigure();
+      saveToHistory();
     }, 120);
   };
 
@@ -155,6 +354,26 @@ export function openAvatarStudio({ avatar, onSave, onClose = () => {} } = {}) {
       scheduleRebuild();
     },
   });
+
+  // Category tabs
+  const categoryTabs = h('nav', { class: 'w-studio-categories', role: 'tablist' },
+    CATEGORY_TABS.map((cat, i) =>
+      h('button', {
+        type: 'button',
+        class: `w-studio-category ${cat.id === currentCategory ? 'active' : ''}`,
+        role: 'tab',
+        'aria-selected': cat.id === currentCategory,
+        'data-category': cat.id,
+        onclick: () => setCategory(cat.id),
+      }, h('span', { class: 'w-studio-category-icon', text: cat.icon }), h('span', { text: cat.label }))
+    )
+  );
+
+  // Subcategory tabs container
+  const subcategoryTabs = h('nav', { class: 'w-studio-subcategories', role: 'tablist' });
+
+  // Controls container
+  const controlsContainer = h('div', { class: 'w-studio-controls-scroll' });
 
   const overlay = h(
     'div',
@@ -197,6 +416,9 @@ export function openAvatarStudio({ avatar, onSave, onClose = () => {} } = {}) {
               portrait = !portrait;
               event.currentTarget.textContent = portrait ? 'Full body' : 'Face detail';
               spin = portrait ? 0 : 0.25;
+              // The looks dock sits over the stage; on a close-up it covered the
+              // lower half of the face, which is the whole point of this view.
+              overlay.classList.toggle('is-portrait', portrait);
               if (character) rebuildCamera();
             },
           }),
@@ -212,49 +434,40 @@ export function openAvatarStudio({ avatar, onSave, onClose = () => {} } = {}) {
       h(
         'div',
         { class: 'w-studio-body' },
-        h('div', { class: 'w-studio-preview' }, canvasHost, status),
+        h('div', { class: 'w-studio-preview' }, canvasHost, status, looksDock),
         h(
           'div',
-          { class: 'w-studio-controls' },
-          h('label', { class: 'w-field' }, h('span', { class: 'w-label', text: 'Name' }), nameInput),
-          h('span', { class: 'w-label', text: 'Identity' }),
-          sourceRow,
-          sourceNote,
-          h('span', { class: 'w-label', text: 'Wardrobe' }),
-          outfitRow,
-          h('span', { class: 'w-label', text: 'Colourway' }),
-          colorwaySelect,
-          h('span', { class: 'w-label', text: 'Body' }),
-          bodyRow,
-          h(
-            'div',
-            { class: 'w-two-col' },
-            h('label', { class: 'w-field' }, h('span', { class: 'w-label', text: 'Height' }), heightRange, heightValue),
-            h('label', { class: 'w-field' }, h('span', { class: 'w-label', text: 'Build' }), buildRange, buildValue),
-          ),
-          h('span', { class: 'w-label', text: 'Face' }),
-          faceRow,
-          h('span', { class: 'w-label', text: 'Eyes' }),
-          eyeRow,
-          h('span', { class: 'w-label', text: 'Brows' }),
-          browRow,
-          h('span', { class: 'w-label', text: 'Skin' }),
-          skinRow,
-          h('span', { class: 'w-label', text: 'Skin finish' }),
-          finishRow,
-          h('span', { class: 'w-label', text: 'Hair' }),
-          hairRow,
-          h('span', { class: 'w-label', text: 'Hair colour' }),
-          hairColorRow,
-          h('span', { class: 'w-label', text: 'Facial hair' }),
-          beardRow,
-          h('span', { class: 'w-label', text: 'Expression' }),
-          expressionRow,
-          h('span', { class: 'w-label', text: 'Face rig' }),
-          faceRigRows,
-          h('span', { class: 'w-label', text: 'Animation' }),
-          clipRow,
-          errorLine,
+          { class: 'w-studio-sidebar' },
+          // The identity switch must stay mounted: Face, Body and Hair only
+          // unlock on the Studio 2026 body, and the sidebar builder throws if
+          // any section (identity included) is missing.
+          ...buildSidebarSections(h, {
+            name: h('label', { class: 'w-field' }, h('span', { class: 'w-label', text: 'Name' }), nameInput),
+            identity: identitySection(h, { sourceRow, sourceNote }),
+            categories: categoryTabs,
+            subcategories: subcategoryTabs,
+            controls: controlsContainer,
+            actions: h('div', { class: 'w-studio-actions-row' },
+              h('button', { class: 'w-btn', type: 'button', id: 'studio-undo', disabled: true, text: '↶ Undo', onclick: () => undo() }),
+              h('button', { class: 'w-btn', type: 'button', id: 'studio-redo', disabled: true, text: '↷ Redo', onclick: () => redo() }),
+              h('button', { class: 'w-btn', type: 'button', id: 'studio-randomize', text: '🎲 Randomize', onclick: () => randomize() }),
+            ),
+            lighting: h('div', { class: 'w-studio-lighting-row' },
+              h('span', { class: 'w-label', text: 'Lighting' }),
+              h('div', { class: 'w-option-row' },
+                Object.entries(LIGHTING_PRESETS).map(([id, preset]) =>
+                  h('button', {
+                    type: 'button',
+                    class: `w-option ${id === lightingPreset ? 'active' : ''}`,
+                    'data-lighting': id,
+                    text: preset.label || id.charAt(0).toUpperCase() + id.slice(1),
+                    onclick: () => setLightingPreset(id),
+                  })
+                )
+              ),
+            ),
+            errors: errorLine,
+          }),
         ),
       ),
       h(
@@ -268,7 +481,7 @@ export function openAvatarStudio({ avatar, onSave, onClose = () => {} } = {}) {
           'div',
           { class: 'w-studio-actions' },
           h('button', { class: 'w-btn', type: 'button', text: 'Cancel', onclick: () => close() }),
-          h('button', { class: 'w-btn primary', type: 'button', text: 'Save look', onclick: () => save() }),
+          h('button', { class: 'w-btn primary', type: 'button', id: 'studio-save', text: 'Save look', onclick: () => save() }),
         ),
       ),
     ),
@@ -284,7 +497,7 @@ export function openAvatarStudio({ avatar, onSave, onClose = () => {} } = {}) {
     renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.15;
+    renderer.toneMappingExposure = 1.05;
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     canvasHost.appendChild(renderer.domElement);
@@ -295,23 +508,37 @@ export function openAvatarStudio({ avatar, onSave, onClose = () => {} } = {}) {
 
   if (renderer) {
     scene = new THREE.Scene();
-    camera = new THREE.PerspectiveCamera(30, 1, 0.05, 20);
-    camera.position.set(0, 1.15, 4.25);
-    camera.lookAt(0, 0.98, 0);
+    // A neutral room probe gives the PBR skin and cloth something to reflect.
+    // Three directional lights alone leave every surface reading as flat clay.
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    const room = new RoomEnvironment();
+    scene.environment = pmrem.fromScene(room, 0.04).texture;
+    scene.environmentIntensity = 0.3;
+    room.dispose?.();
+    pmrem.dispose();
+    camera = new THREE.PerspectiveCamera(32, 1, 0.05, 20);
+    // Closer framing: the figure is the subject, not a thumbnail in a room.
+    camera.position.set(0, 1.12, 3.55);
+    camera.lookAt(0, 1.0, 0);
 
-    scene.add(new THREE.HemisphereLight('#c9d8ee', '#241a14', 1.6));
-    const key = new THREE.DirectionalLight('#fff0dd', 3.1);
-    key.position.set(1.6, 3.4, 2.6);
+    // Lighting setup
+    const hemi = new THREE.HemisphereLight(LIGHTING_PRESETS.studio.hemi.sky, LIGHTING_PRESETS.studio.hemi.ground, LIGHTING_PRESETS.studio.hemi.intensity);
+    scene.add(hemi);
+    const key = new THREE.DirectionalLight(LIGHTING_PRESETS.studio.key.color, LIGHTING_PRESETS.studio.key.intensity);
+    key.position.set(...LIGHTING_PRESETS.studio.key.pos);
     key.castShadow = true;
     key.shadow.mapSize.set(1024, 1024);
     key.shadow.bias = -0.0008;
     scene.add(key);
-    const rim = new THREE.DirectionalLight('#7cf6c9', 1.9);
-    rim.position.set(-2.4, 2.1, -1.4);
+    const rim = new THREE.DirectionalLight(LIGHTING_PRESETS.studio.rim.color, LIGHTING_PRESETS.studio.rim.intensity);
+    rim.position.set(...LIGHTING_PRESETS.studio.rim.pos);
     scene.add(rim);
-    const fill = new THREE.PointLight('#9fc0ff', 7, 6, 2);
-    fill.position.set(-1.6, 1.2, 2.2);
+    const fill = new THREE.PointLight(LIGHTING_PRESETS.studio.fill.color, LIGHTING_PRESETS.studio.fill.intensity, LIGHTING_PRESETS.studio.fill.decay || 6, 2);
+    fill.position.set(...LIGHTING_PRESETS.studio.fill.pos);
     scene.add(fill);
+
+    // Store light references for preset switching
+    lights = { hemi, key, rim, fill };
 
     const floor = new THREE.Mesh(
       new THREE.CircleGeometry(2.4, 64),
@@ -335,13 +562,16 @@ export function openAvatarStudio({ avatar, onSave, onClose = () => {} } = {}) {
     resizeObserver.observe(canvasHost);
     resize();
 
-    // Drag to inspect the profile; otherwise the figure turns slowly.
+    // Mouse/touch interaction
+    let initialPinchDistance = 0;
+
     renderer.domElement.addEventListener('pointerdown', (event) => {
+      if (event.pointerType === 'touch') return; // Touch handled separately
       drag = { x: event.clientX, yaw: turntable.rotation.y };
       renderer.domElement.setPointerCapture?.(event.pointerId);
     });
     renderer.domElement.addEventListener('pointermove', (event) => {
-      if (!drag) return;
+      if (!drag || event.pointerType === 'touch') return;
       turntable.rotation.y = drag.yaw + (event.clientX - drag.x) * 0.01;
       spin = 0;
     });
@@ -349,6 +579,41 @@ export function openAvatarStudio({ avatar, onSave, onClose = () => {} } = {}) {
       drag = null;
       spin = 0.25;
     });
+
+    // Touch events for mobile
+    renderer.domElement.addEventListener('touchstart', (event) => {
+      if (event.touches.length === 1) {
+        drag = { x: event.touches[0].clientX, yaw: turntable.rotation.y };
+        spin = 0;
+      } else if (event.touches.length === 2) {
+        initialPinchDistance = Math.hypot(
+          event.touches[0].clientX - event.touches[1].clientX,
+          event.touches[0].clientY - event.touches[1].clientY
+        );
+      }
+    }, { passive: false });
+
+    renderer.domElement.addEventListener('touchmove', (event) => {
+      event.preventDefault();
+      if (event.touches.length === 1 && drag) {
+        turntable.rotation.y = drag.yaw + (event.touches[0].clientX - drag.x) * 0.01;
+      } else if (event.touches.length === 2) {
+        const currentDistance = Math.hypot(
+          event.touches[0].clientX - event.touches[1].clientX,
+          event.touches[0].clientY - event.touches[1].clientY
+        );
+        const delta = currentDistance - initialPinchDistance;
+        // Zoom by adjusting camera distance
+        camera.position.z = clamp(camera.position.z - delta * 0.01, 1.5, 8);
+        initialPinchDistance = currentDistance;
+      }
+    }, { passive: false });
+
+    renderer.domElement.addEventListener('touchend', () => {
+      drag = null;
+      spin = 0.25;
+    });
+
     renderer.setAnimationLoop(tick);
   }
 
@@ -361,8 +626,9 @@ export function openAvatarStudio({ avatar, onSave, onClose = () => {} } = {}) {
     const height = Math.max(1, canvasHost.clientHeight);
     renderer.setSize(width, height, false);
     camera.aspect = width / height;
-    // Portrait panels need a slightly wider lens to keep the figure whole.
-    camera.fov = height > width ? 38 : 30;
+    // The close-up keeps its own field of view: a resize must not undo the
+    // framing that makes the face readable.
+    camera.fov = portrait ? 24 : height > width ? 38 : 30;
     camera.updateProjectionMatrix();
   }
 
@@ -402,14 +668,37 @@ export function openAvatarStudio({ avatar, onSave, onClose = () => {} } = {}) {
       ? identity.height * Math.min(1.15, Math.max(0.85, Number(preview.heightScale) || 1))
       : character.userData.rig.height;
     if (portrait) {
-      const focusY = licensed ? height * 0.92 : character.userData.rig.headGroup.position.y + height * 0.012;
-      camera.position.set(0, focusY, licensed ? 1.05 : 1.08);
-      camera.lookAt(0, focusY - height * 0.008, 0);
-      camera.fov = 28;
+      // Frame the head, not the room. The old 1.08 m portrait distance kept a
+      // third of the panel on the floor, which hid the detail the view exists
+      // for. Portrait lights sit closer and lower so the face has a cheekbone
+      // and a jaw rather than flat frontal light.
+      const rig = character.userData.rig;
+      const headH = height * 0.142;
+      const focusY = licensed ? height * 0.92 : rig.headGroup.position.y + headH * 0.04;
+      // 0.95 m at 24° puts the whole head in frame with a little neck: the old
+      // 0.66 m filled the stage with the crown and cropped the face.
+      camera.position.set(0, focusY + headH * 0.02, licensed ? 1.02 : 0.95);
+      camera.lookAt(0, focusY - headH * 0.02, 0);
+      camera.fov = licensed ? 26 : 24;
+      if (lights && !licensed) {
+        lights.key.position.set(0.95, 2.0, 1.7);
+        lights.key.intensity = 2.6;
+        lights.fill.position.set(-0.9, 1.6, 1.3);
+        lights.fill.intensity = 6;
+        lights.rim.position.set(-0.8, 1.8, -1.6);
+        // A teal rim on dark hair read as mint; portraits use a warm edge.
+        lights.rim.color.set('#ffe6d2');
+        lights.rim.intensity = 0.9;
+        if (scene) scene.environmentIntensity = 0.22;
+      }
     } else {
       camera.position.set(0, Math.max(1.05, height * 0.64), licensed ? 4.6 : 4.25);
       camera.lookAt(0, height * 0.5, 0);
       camera.fov = 30;
+      if (lights && !licensed) {
+        setLightingPreset(lightingPreset);
+        if (scene) scene.environmentIntensity = 0.3;
+      }
     }
     camera.updateProjectionMatrix();
   }
@@ -464,8 +753,8 @@ export function openAvatarStudio({ avatar, onSave, onClose = () => {} } = {}) {
       }
       identityFigure = figure;
       character = identityFigure.lod;
-      const clamp = (value) => Math.min(1.15, Math.max(0.85, Number(value) || 1));
-      character.scale.set(clamp(preview.buildScale), clamp(preview.heightScale), clamp(preview.buildScale));
+      const clampScale = (value) => Math.min(1.15, Math.max(0.85, Number(value) || 1));
+      character.scale.set(clampScale(preview.buildScale), clampScale(preview.heightScale), clampScale(preview.buildScale));
       character.traverse((node) => {
         if (node.isMesh) {
           node.castShadow = true;
@@ -474,7 +763,24 @@ export function openAvatarStudio({ avatar, onSave, onClose = () => {} } = {}) {
       });
       turntable.add(character);
       rebuildCamera();
-      status.textContent = `${identity.label} · ${identity.license} · ${identity.rig}${identity.faceRig ? ' · face rig' : ' · fixed face'}`;
+
+      // Apply initial blendshapes for humanoid base
+      if (identity.faceRig === true && identityFigure.isHumanoidBase) {
+        const weights = computeBlendshapes(preview.faceRig, preview.faceExpression);
+        applyBlendshapes(identityFigure, weights);
+        // Validate blendshape support
+        if (identityFigure.morphTargets) {
+          const validation = validateBlendshapes(identityFigure.morphTargets);
+          if (validation.missing.length > 0) {
+            console.warn(`[studio] Humanoid base missing ${validation.missing.length} blendshapes:`, validation.missing.slice(0, 10));
+            status.textContent += ` · ⚠️ ${validation.missing.length} blendshapes unavailable (using fallback)`;
+          } else {
+            status.textContent = `${identity.label} · ${identity.license} · ${identity.rig} · face rig ✓`;
+          }
+        }
+      } else {
+        status.textContent = `${identity.label} · ${identity.license} · ${identity.rig}${identity.faceRig ? ' · face rig' : ' · fixed face'}`;
+      }
     } catch (error) {
       if (disposed || token !== figureToken) return;
       preview.identityId = 'studio-2026';
@@ -487,8 +793,9 @@ export function openAvatarStudio({ avatar, onSave, onClose = () => {} } = {}) {
   }
 
   function setRowEnabled(row, enabled) {
-    row.querySelectorAll('button').forEach((button) => {
-      button.disabled = !enabled;
+    if (!row) return;
+    row.querySelectorAll('button, select, input').forEach((el) => {
+      el.disabled = !enabled;
     });
     row.classList.toggle('is-locked', !enabled);
   }
@@ -496,20 +803,27 @@ export function openAvatarStudio({ avatar, onSave, onClose = () => {} } = {}) {
   function syncControlState() {
     const identity = identityEntry();
     const procedural = identity.kind === 'procedural';
-    const licensed = !procedural;
-    [faceRow, eyeRow, browRow, skinRow, finishRow, hairRow, hairColorRow, beardRow, expressionRow].forEach((row) => {
-      setRowEnabled(row, procedural);
+    const hasFaceRig = identity.faceRig === true; // TGG Humanoid Base has blendshape face rig
+    const licensed = !procedural && !hasFaceRig;
+    // Face controls for procedural Studio 2026 AND authored humanoid base with face rig
+    const faceControlsEnabled = procedural || hasFaceRig;
+    [faceRow, eyeRow, browRow, skinRow, finishRow, hairRow, hairColorRow, beardRow, expressionRow, faceRigRows].forEach((row) => {
+      setRowEnabled(row, faceControlsEnabled);
     });
-    setRowEnabled(bodyRow, procedural);
+    setRowEnabled(bodyRow, procedural); // Body controls only for procedural
     setRowEnabled(outfitRow, procedural || identity.kind === 'authored');
     colorwaySelect.disabled = licensed;
     faceRigRows.querySelectorAll('input').forEach((input) => {
-      input.disabled = licensed;
+      input.disabled = !faceControlsEnabled;
     });
-    faceRigRows.classList.toggle('is-locked', licensed);
-    sourceNote.textContent = procedural
-      ? 'Studio 2026: continuous face shape, expression presets and the procedural fallback. Jaw, lids, gaze and brows are real pivots.'
-      : `${identity.label} · ${identity.license} · fixed authored face (${identity.faceRig ? 'face rig' : 'no facial bones'}). Choose an outfit below or switch to Studio 2026 for expression controls.`;
+    faceRigRows.classList.toggle('is-locked', !faceControlsEnabled);
+    if (procedural) {
+      sourceNote.textContent = 'Studio 2026: continuous face shape, expression presets and the procedural fallback. Jaw, lids, gaze and brows are real pivots.';
+    } else if (hasFaceRig) {
+      sourceNote.textContent = `${identity.label} · ${identity.license} · blendshape face rig (${identity.blendshapes || 52} shapes). Face structure, eyes, nose, mouth, ears and expression presets are live.`;
+    } else {
+      sourceNote.textContent = `${identity.label} · ${identity.license} · fixed authored face (${identity.faceRig ? 'face rig' : 'no facial bones'}). Choose an outfit below or switch to Studio 2026 for expression controls.`;
+    }
   }
 
   function renderSource() {
@@ -525,19 +839,615 @@ export function openAvatarStudio({ avatar, onSave, onClose = () => {} } = {}) {
         if (id === active.id) return;
         const next = PLAYER_IDENTITY_OPTIONS.find((entry) => entry.id === id);
         if (!next) return;
-        preview.identityId = id;
-        preview.bodySource = next.kind === 'procedural' ? 'procedural' : 'licensed';
+        const switched = applyIdentity(preview, id, PLAYER_IDENTITY_OPTIONS);
+        preview.identityId = switched.identityId;
+        preview.bodySource = switched.bodySource;
         const resolved = identityEntry();
         if (resolved.outfits?.length) preview.castOutfit = resolved.defaultOutfit;
         renderSource();
         renderOutfits();
         rebuildFigure();
+        saveToHistory();
       },
     );
     syncControlState();
   }
 
   // --------------------------------------------------------------- controls --
+
+  function setCategory(categoryId) {
+    currentCategory = categoryId;
+    // Update category tabs
+    categoryTabs.querySelectorAll('.w-studio-category').forEach(btn => {
+      btn.classList.toggle('active', btn.dataset.category === categoryId);
+      btn.setAttribute('aria-selected', btn.dataset.category === categoryId);
+    });
+    // Render subcategories and controls
+    renderSubcategories();
+    renderControls();
+  }
+
+  function renderSubcategories() {
+    let subcats = [];
+    switch (currentCategory) {
+      case 'face': subcats = FACE_SUBCATEGORIES; break;
+      case 'body': subcats = BODY_SUBCATEGORIES; break;
+      case 'hair': subcats = HAIR_SUBCATEGORIES; break;
+      case 'clothing': subcats = CLOTHING_SUBCATEGORIES; break;
+      case 'preview': subcats = []; break;
+    }
+    subcategoryTabs.innerHTML = '';
+    if (subcats.length === 0) {
+      subcategoryTabs.style.display = 'none';
+      return;
+    }
+    subcategoryTabs.style.display = 'flex';
+    subcats.forEach((sub, i) => {
+      const isActive = (currentCategory === 'face' && currentFaceSub === sub.id) ||
+                       (currentCategory === 'body' && currentBodySub === sub.id) ||
+                       (currentCategory === 'hair' && currentHairSub === sub.id) ||
+                       (currentCategory === 'clothing' && currentClothingSub === sub.id);
+      subcategoryTabs.appendChild(
+        h('button', {
+          type: 'button',
+          class: `w-studio-subcategory ${isActive ? 'active' : ''}`,
+          role: 'tab',
+          'data-subcategory': sub.id,
+          text: sub.label,
+          onclick: () => setSubcategory(sub.id),
+        })
+      );
+    });
+  }
+
+  function setSubcategory(subId) {
+    switch (currentCategory) {
+      case 'face': currentFaceSub = subId; break;
+      case 'body': currentBodySub = subId; break;
+      case 'hair': currentHairSub = subId; break;
+      case 'clothing': currentClothingSub = subId; break;
+    }
+    renderSubcategories();
+    renderControls();
+  }
+
+  function renderControls() {
+    controlsContainer.innerHTML = '';
+    const identity = identityEntry();
+    const procedural = identity.kind === 'procedural';
+    const hasFaceRig = identity.faceRig === true;
+
+    switch (currentCategory) {
+      case 'face':
+        if (!procedural && !hasFaceRig) {
+          controlsContainer.appendChild(h('p', { class: 'w-fineprint', text: 'Face controls are only available for the Studio 2026 procedural body and TGG Humanoid Base. Switch identity to access them.' }));
+          return;
+        }
+        renderFaceControls();
+        break;
+      case 'body':
+        if (!procedural) {
+          controlsContainer.appendChild(h('p', { class: 'w-fineprint', text: 'Body controls are only available for the Studio 2026 procedural body. Switch identity to access them.' }));
+          return;
+        }
+        renderBodyControls();
+        break;
+      case 'hair':
+        if (!procedural) {
+          controlsContainer.appendChild(h('p', { class: 'w-fineprint', text: 'Hair controls are only available for the Studio 2026 procedural body. Switch identity to access them.' }));
+          return;
+        }
+        renderHairControls();
+        break;
+      case 'clothing':
+        renderClothingControls();
+        break;
+      case 'preview':
+        renderPreviewControls();
+        break;
+    }
+  }
+
+  /**
+   * Redraw every surface that reads `preview`. Undo, redo, randomise and the
+   * looks dock all need it: the figure is rebuilt by the caller, and without
+   * this the sliders and option buttons keep showing the value the figure no
+   * longer has. It was referenced but never defined, so undo, redo and
+   * randomise each threw a ReferenceError after rebuilding the model.
+   */
+  function renderAllControls() {
+    heightRange.value = String(preview.heightScale);
+    buildRange.value = String(preview.buildScale);
+    heightValue.textContent = `${Math.round(preview.heightScale * 100)}%`;
+    buildValue.textContent = `${Math.round(preview.buildScale * 100)}%`;
+    renderSource();
+    renderOutfits();
+    renderBody();
+    renderFace();
+    renderClips();
+    renderControls();
+    renderLooks();
+    syncControlState();
+  }
+
+  function renderFaceControls() {
+    const subcat = FACE_SUBCATEGORIES.find(s => s.id === currentFaceSub);
+    if (!subcat) return;
+
+    const identity = identityEntry();
+    const hasFaceRig = identity.faceRig === true;
+    const look = resolveStudioLook(preview);
+
+    subcat.controls.forEach(key => {
+      if (key === 'face') {
+        controlsContainer.appendChild(
+          h('div', { class: 'w-studio-control-group' },
+            h('span', { class: 'w-label', text: 'Face Shape' }),
+            h('div', { class: 'w-option-row' },
+              STUDIO_APPEARANCE.face.map(entry =>
+                h('button', {
+                  type: 'button',
+                  class: `w-option ${look.face === entry.id ? 'active' : ''}`,
+                  'data-id': entry.id,
+                  text: entry.label,
+                  onclick: () => { preview.face = entry.id; renderFaceControls(); rebuildFigure(); saveToHistory(); }
+                })
+              )
+            )
+          )
+        );
+      } else if (key === 'eyes') {
+        controlsContainer.appendChild(
+          h('div', { class: 'w-studio-control-group' },
+            h('span', { class: 'w-label', text: 'Eye Color' }),
+            h('div', { class: 'w-option-row' },
+              STUDIO_APPEARANCE.eyes.map(entry =>
+                h('button', {
+                  type: 'button',
+                  class: `w-option ${look.eyes === entry.id ? 'active' : ''}`,
+                  'data-id': entry.id,
+                  text: entry.label,
+                  onclick: () => { preview.eyes = entry.id; renderFaceControls(); rebuildFigure(); saveToHistory(); },
+                  style: { borderLeft: `4px solid ${entry.color}` }
+                })
+              )
+            )
+          )
+        );
+      } else if (key === 'brow') {
+        controlsContainer.appendChild(
+          h('div', { class: 'w-studio-control-group' },
+            h('span', { class: 'w-label', text: 'Brow Shape' }),
+            h('div', { class: 'w-option-row' },
+              STUDIO_APPEARANCE.brow.map(entry =>
+                h('button', {
+                  type: 'button',
+                  class: `w-option ${look.brow === entry.id ? 'active' : ''}`,
+                  'data-id': entry.id,
+                  text: entry.label,
+                  onclick: () => { preview.brow = entry.id; renderFaceControls(); rebuildFigure(); saveToHistory(); }
+                })
+              )
+            )
+          )
+        );
+      } else if (key === 'facialHair') {
+        controlsContainer.appendChild(
+          h('div', { class: 'w-studio-control-group' },
+            h('span', { class: 'w-label', text: 'Facial Hair' }),
+            h('div', { class: 'w-option-row' },
+              STUDIO_APPEARANCE.facialHair.map(entry =>
+                h('button', {
+                  type: 'button',
+                  class: `w-option ${look.facialHair === entry.id ? 'active' : ''}`,
+                  'data-id': entry.id,
+                  text: entry.label,
+                  onclick: () => { preview.facialHair = entry.id; renderFaceControls(); rebuildFigure(); saveToHistory(); }
+                })
+              )
+            )
+          )
+        );
+      } else if (key === 'skinFinish') {
+        controlsContainer.appendChild(
+          h('div', { class: 'w-studio-control-group' },
+            h('span', { class: 'w-label', text: 'Skin Finish' }),
+            h('div', { class: 'w-option-row' },
+              STUDIO_APPEARANCE.skinFinish.map(entry =>
+                h('button', {
+                  type: 'button',
+                  class: `w-option ${look.skinFinish === entry.id ? 'active' : ''}`,
+                  'data-id': entry.id,
+                  text: entry.label,
+                  onclick: () => { preview.skinFinish = entry.id; renderFaceControls(); rebuildFigure(); saveToHistory(); }
+                })
+              )
+            )
+          )
+        );
+      } else if (key === 'faceExpression') {
+        // Use blendshape expression presets for humanoid base, procedural expressions for Studio 2026
+        const expressions = hasFaceRig ? Object.keys(EXPRESSION_PRESETS) : FACE_EXPRESSIONS.map(e => e.id);
+        const expressionLabels = hasFaceRig ? Object.keys(EXPRESSION_PRESETS) : FACE_EXPRESSIONS.map(e => e.label);
+        controlsContainer.appendChild(
+          h('div', { class: 'w-studio-control-group' },
+            h('span', { class: 'w-label', text: 'Expression' }),
+            h('div', { class: 'w-option-row' },
+              expressions.map((exprId, idx) =>
+                h('button', {
+                  type: 'button',
+                  class: `w-option ${preview.faceExpression === exprId ? 'active' : ''}`,
+                  'data-id': exprId,
+                  text: expressionLabels[idx],
+                  onclick: () => {
+                    preview.faceExpression = exprId;
+                    renderFaceControls();
+                    if (hasFaceRig && identityFigure?.isHumanoidBase) {
+                      // Apply blendshape expression preset in real-time
+                      const weights = computeBlendshapes(preview.faceRig, exprId);
+                      applyBlendshapes(identityFigure, weights);
+                    } else if (character) {
+                      updateStudioFace(character, { time: clock, expression: exprId });
+                    }
+                    saveToHistory();
+                  }
+                })
+              )
+            )
+          )
+        );
+      } else if (key === 'hairline') {
+        const control = FACE_RIG_CONTROLS[key];
+        controlsContainer.appendChild(createSlider(
+          control.label, control.min, control.max, control.step,
+          preview.faceRig[key] || control.default,
+          (val) => {
+            preview.faceRig = { ...resolveFaceRig(preview), [key]: val };
+            if (hasFaceRig && identityFigure?.isHumanoidBase) {
+              // Apply blendshape in real-time without full rebuild
+              const weights = computeBlendshapes(preview.faceRig, preview.faceExpression);
+              applyBlendshapes(identityFigure, weights);
+            } else {
+              scheduleRebuild();
+            }
+          },
+          control.label
+        ));
+      } else {
+        // Face rig slider
+        const control = FACE_RIG_CONTROLS[key];
+        if (control) {
+          controlsContainer.appendChild(createSlider(
+            control.label, control.min, control.max, control.step,
+            preview.faceRig[key] || control.default,
+            (val) => {
+              preview.faceRig = { ...resolveFaceRig(preview), [key]: val };
+              if (hasFaceRig && identityFigure?.isHumanoidBase) {
+                // Apply blendshape in real-time without full rebuild
+                const weights = computeBlendshapes(preview.faceRig, preview.faceExpression);
+                applyBlendshapes(identityFigure, weights);
+              } else {
+                scheduleRebuild();
+              }
+            },
+            control.label
+          ));
+        }
+      }
+    });
+  }
+
+  function renderBodyControls() {
+    const subcat = BODY_SUBCATEGORIES.find(s => s.id === currentBodySub);
+    if (!subcat) return;
+
+    subcat.controls.forEach(key => {
+      if (key === 'bodyType') {
+        controlsContainer.appendChild(
+          h('div', { class: 'w-studio-control-group' },
+            h('span', { class: 'w-label', text: 'Body Type' }),
+            h('div', { class: 'w-option-row' },
+              APPEARANCE.bodyTypes.map(entry =>
+                h('button', {
+                  type: 'button',
+                  class: `w-option ${preview.bodyType === entry.id ? 'active' : ''}`,
+                  'data-id': entry.id,
+                  text: entry.label,
+                  onclick: () => {
+                    preview.bodyType = entry.id;
+                    const body = APPEARANCE.bodyTypes.find(b => b.id === entry.id);
+                    const outfit = avatarOutfitById(preview.castOutfit) || AVATAR_OUTFITS[0];
+                    preview.buildScale = Number(clamp(body.build, 0.85, 1.15).toFixed(2));
+                    preview.heightScale = Number(clamp((body.height / outfit.height) * 1.02, 0.88, 1.12).toFixed(2));
+                    buildRange.value = String(preview.buildScale);
+                    heightRange.value = String(preview.heightScale);
+                    buildValue.textContent = `${Math.round(preview.buildScale * 100)}%`;
+                    heightValue.textContent = `${Math.round(preview.heightScale * 100)}%`;
+                    renderBodyControls();
+                    rebuildFigure();
+                    saveToHistory();
+                  }
+                })
+              )
+            )
+          )
+        );
+      } else if (key === 'heightScale') {
+        controlsContainer.appendChild(createSlider(
+          'Height', 0.88, 1.12, 0.01,
+          preview.heightScale,
+          (val) => { preview.heightScale = val; heightRange.value = String(val); heightValue.textContent = `${Math.round(val * 100)}%`; scheduleRebuild(); },
+          'Height'
+        ));
+      } else if (key === 'buildScale') {
+        controlsContainer.appendChild(createSlider(
+          'Build', 0.85, 1.15, 0.01,
+          preview.buildScale,
+          (val) => { preview.buildScale = val; buildRange.value = String(val); buildValue.textContent = `${Math.round(val * 100)}%`; scheduleRebuild(); },
+          'Build'
+        ));
+      }
+    });
+  }
+
+  function renderHairControls() {
+    const subcat = HAIR_SUBCATEGORIES.find(s => s.id === currentHairSub);
+    if (!subcat) return;
+
+    subcat.controls.forEach(key => {
+      if (key === 'hair') {
+        controlsContainer.appendChild(
+          h('div', { class: 'w-studio-control-group' },
+            h('span', { class: 'w-label', text: 'Hair Style' }),
+            h('div', { class: 'w-option-row w-hair-grid' },
+              APPEARANCE.hairStyles.map(entry =>
+                h('button', {
+                  type: 'button',
+                  class: `w-option ${preview.hair === entry.id ? 'active' : ''}`,
+                  'data-id': entry.id,
+                  text: entry.label,
+                  onclick: () => { preview.hair = entry.id; renderHairControls(); rebuildFigure(); saveToHistory(); }
+                })
+              )
+            )
+          )
+        );
+      } else if (key === 'hairColor') {
+        controlsContainer.appendChild(
+          h('div', { class: 'w-studio-control-group' },
+            h('span', { class: 'w-label', text: 'Hair Color' }),
+            h('div', { class: 'w-option-row w-color-grid' },
+              APPEARANCE.hairColors.map(entry =>
+                h('button', {
+                  type: 'button',
+                  class: `w-option w-color-swatch ${preview.hairColor === entry.id ? 'active' : ''}`,
+                  'data-id': entry.id,
+                  text: entry.label,
+                  style: { background: entry.color, border: preview.hairColor === entry.id ? '2px solid #7cf6c9' : 'none' },
+                  onclick: () => { preview.hairColor = entry.id; renderHairControls(); rebuildFigure(); saveToHistory(); }
+                })
+              )
+            )
+          )
+        );
+      } else if (key === 'facialHair') {
+        const look = resolveStudioLook(preview);
+        controlsContainer.appendChild(
+          h('div', { class: 'w-studio-control-group' },
+            h('span', { class: 'w-label', text: 'Facial Hair' }),
+            h('div', { class: 'w-option-row' },
+              STUDIO_APPEARANCE.facialHair.map(entry =>
+                h('button', {
+                  type: 'button',
+                  class: `w-option ${look.facialHair === entry.id ? 'active' : ''}`,
+                  'data-id': entry.id,
+                  text: entry.label,
+                  onclick: () => { preview.facialHair = entry.id; renderHairControls(); rebuildFigure(); saveToHistory(); }
+                })
+              )
+            )
+          )
+        );
+      }
+    });
+  }
+
+  function renderClothingControls() {
+    const subcat = CLOTHING_SUBCATEGORIES.find(s => s.id === currentClothingSub);
+    if (!subcat) return;
+
+    subcat.controls.forEach(key => {
+      if (key === 'outfit') {
+        controlsContainer.appendChild(
+          h('div', { class: 'w-studio-control-group' },
+            h('span', { class: 'w-label', text: 'Outfit' }),
+            colorwaySelect,
+            h('div', { class: 'w-studio-outfits' }, outfitRow)
+          )
+        );
+      } else if (key === 'accessory') {
+        controlsContainer.appendChild(
+          h('div', { class: 'w-studio-control-group' },
+            h('span', { class: 'w-label', text: 'Accessory' }),
+            h('div', { class: 'w-option-row' },
+              APPEARANCE.accessories.map(entry =>
+                h('button', {
+                  type: 'button',
+                  class: `w-option ${preview.accessory === entry.id ? 'active' : ''}`,
+                  'data-id': entry.id,
+                  text: entry.label,
+                  onclick: () => { preview.accessory = entry.id; rebuildFigure(); saveToHistory(); }
+                })
+              )
+            )
+          )
+        );
+      }
+    });
+    renderOutfits();
+  }
+
+  function renderPreviewControls() {
+    controlsContainer.innerHTML = '';
+    controlsContainer.appendChild(
+      h('div', { class: 'w-studio-control-group' },
+        h('span', { class: 'w-label', text: 'Camera Views' }),
+        h('div', { class: 'w-option-row' },
+          [
+            { id: 'front', label: 'Front', icon: '⬜' },
+            { id: 'three-quarter', label: '3/4', icon: '◐' },
+            { id: 'side', label: 'Side', icon: '⏹' },
+            { id: 'back', label: 'Back', icon: '⬛' },
+          ].map(view =>
+            h('button', {
+              type: 'button',
+              class: 'w-option w-view-btn',
+              'data-view': view.id,
+              text: view.icon,
+              title: view.label,
+              onclick: () => setView(view.id),
+            })
+          )
+        )
+      )
+    );
+    controlsContainer.appendChild(
+      h('div', { class: 'w-studio-control-group' },
+        h('span', { class: 'w-label', text: 'Animation Preview' }),
+        h('div', { class: 'w-option-row' },
+          PREVIEW_CLIPS.map(entry =>
+            h('button', {
+              type: 'button',
+              class: `w-option ${clip === entry.id ? 'active' : ''}`,
+              'data-clip': entry.id,
+              text: entry.label,
+              onclick: () => { clip = entry.id; renderPreviewControls(); },
+            })
+          )
+        )
+      )
+    );
+    controlsContainer.appendChild(
+      h('div', { class: 'w-studio-control-group' },
+        h('span', { class: 'w-label', text: 'Screenshot' }),
+        h('button', {
+          class: 'w-btn primary',
+          type: 'button',
+          text: '📸 Capture Portrait (1200×1600)',
+          onclick: () => captureScreenshot(),
+        })
+      )
+    );
+    controlsContainer.appendChild(
+      h('div', { class: 'w-studio-control-group' },
+        h('span', { class: 'w-label', text: 'Zoom & Rotation' }),
+        h('div', { class: 'w-two-col' },
+          h('div', { class: 'w-field' },
+            h('span', { class: 'w-label', text: 'Zoom' }),
+            h('input', {
+              class: 'w-range', type: 'range', min: '1.5', max: '8', step: '0.1',
+              value: String(camera ? camera.position.z : 4.25),
+              oninput: (event) => { if (camera) camera.position.z = Number(event.target.value); }
+            })
+          ),
+          h('div', { class: 'w-field' },
+            h('span', { class: 'w-label', text: 'Rotation' }),
+            h('input', {
+              class: 'w-range', type: 'range', min: '0', max: '6.28', step: '0.01',
+              value: String(turntable ? turntable.rotation.y : 0),
+              oninput: (event) => { if (turntable) { turntable.rotation.y = Number(event.target.value); spin = 0; } }
+            })
+          )
+        )
+      )
+    );
+  }
+
+  function setView(view) {
+    if (!turntable) return;
+    const views = {
+      front: 0,
+      'three-quarter': -Math.PI / 4,
+      side: Math.PI / 2,
+      back: Math.PI,
+    };
+    turntable.rotation.y = views[view] || 0;
+    spin = 0;
+    // Update preview controls buttons
+    controlsContainer.querySelectorAll('.w-view-btn').forEach(btn => {
+      btn.classList.toggle('active', btn.dataset.view === view);
+    });
+  }
+
+  function setLightingPreset(presetId) {
+    lightingPreset = presetId;
+    const preset = LIGHTING_PRESETS[presetId] || LIGHTING_PRESETS.studio;
+    if (!lights) return;
+
+    lights.key.intensity = preset.key.intensity;
+    lights.key.color.set(preset.key.color);
+    lights.key.position.set(...preset.key.pos);
+
+    lights.rim.intensity = preset.rim.intensity;
+    lights.rim.color.set(preset.rim.color);
+    lights.rim.position.set(...preset.rim.pos);
+
+    lights.fill.intensity = preset.fill.intensity;
+    lights.fill.color.set(preset.fill.color);
+    lights.fill.position.set(...preset.fill.pos);
+    if (preset.fill.decay) lights.fill.decay = preset.fill.decay;
+
+    lights.hemi.color.set(preset.hemi.sky);
+    lights.hemi.groundColor.set(preset.hemi.ground);
+    lights.hemi.intensity = preset.hemi.intensity;
+
+    // Update UI
+    document.querySelectorAll('[data-lighting]').forEach(btn => {
+      btn.classList.toggle('active', btn.dataset.lighting === presetId);
+    });
+  }
+
+  function captureScreenshot() {
+    if (!renderer) return;
+    const originalSize = { width: renderer.domElement.width, height: renderer.domElement.height };
+    const captureWidth = 1200;
+    const captureHeight = 1600;
+    renderer.setSize(captureWidth, captureHeight, false);
+    camera.aspect = captureWidth / captureHeight;
+    camera.updateProjectionMatrix();
+    renderer.render(scene, camera);
+    const dataURL = renderer.domElement.toDataURL('image/png');
+    // Restore
+    renderer.setSize(originalSize.width, originalSize.height, false);
+    camera.aspect = originalSize.width / originalSize.height;
+    camera.updateProjectionMatrix();
+    // Download
+    const link = document.createElement('a');
+    link.href = dataURL;
+    link.download = `tgg-avatar-${Date.now()}.png`;
+    link.click();
+    // Toast
+    showToast('Portrait captured!');
+  }
+
+  function showToast(message) {
+    let toast = document.querySelector('.w-studio-toast');
+    if (!toast) {
+      toast = document.createElement('div');
+      toast.className = 'w-studio-toast';
+      toast.style.cssText = `
+        position: fixed; bottom: 100px; left: 50%; transform: translateX(-50%);
+        padding: 12px 24px; border-radius: 8px;
+        background: rgba(6,7,10,.95); border: 1px solid #7cf6c9;
+        color: #7cf6c9; font-size: 13px; font-weight: 500;
+        z-index: 10001; opacity: 0; transition: opacity .3s ease;
+      `;
+      document.body.appendChild(toast);
+    }
+    toast.textContent = message;
+    toast.style.opacity = '1';
+    setTimeout(() => { toast.style.opacity = '0'; }, 2000);
+  }
 
   function renderOutfits() {
     const identity = identityEntry();
@@ -557,6 +1467,7 @@ export function openAvatarStudio({ avatar, onSave, onClose = () => {} } = {}) {
         preview.castOutfit = id;
         renderOutfits();
         rebuildFigure();
+        saveToHistory();
       },
       'w-studio-outfit',
     );
@@ -576,56 +1487,66 @@ export function openAvatarStudio({ avatar, onSave, onClose = () => {} } = {}) {
       heightValue.textContent = `${Math.round(preview.heightScale * 100)}%`;
       renderBody();
       rebuildFigure();
+      saveToHistory();
     });
     syncControlState();
   }
 
   function renderFace() {
     const look = resolveStudioLook(preview);
-    optionButtons(faceRow, STUDIO_OPTIONS.face, look.face, (id) => {
+    optionButtons(faceRow, STUDIO_APPEARANCE.face, look.face, (id) => {
       preview.face = id;
       renderFace();
       rebuildFigure();
+      saveToHistory();
     });
-    optionButtons(eyeRow, STUDIO_OPTIONS.eyes, look.eyes, (id) => {
+    optionButtons(eyeRow, STUDIO_APPEARANCE.eyes, look.eyes, (id) => {
       preview.eyes = id;
       renderFace();
       rebuildFigure();
+      saveToHistory();
     });
-    optionButtons(browRow, STUDIO_OPTIONS.brow, look.brow, (id) => {
+    optionButtons(browRow, STUDIO_APPEARANCE.brow, look.brow, (id) => {
       preview.brow = id;
       renderFace();
       rebuildFigure();
+      saveToHistory();
     });
     optionButtons(skinRow, APPEARANCE.skinTones, preview.skin, (id) => {
       preview.skin = id;
       renderFace();
       rebuildFigure();
+      saveToHistory();
     });
-    optionButtons(finishRow, STUDIO_OPTIONS.skinFinish, look.skinFinish, (id) => {
+    optionButtons(finishRow, STUDIO_APPEARANCE.skinFinish, look.skinFinish, (id) => {
       preview.skinFinish = id;
       renderFace();
       rebuildFigure();
+      saveToHistory();
     });
     optionButtons(hairRow, APPEARANCE.hairStyles, preview.hair, (id) => {
       preview.hair = id;
       renderFace();
       rebuildFigure();
+      saveToHistory();
     });
     optionButtons(hairColorRow, APPEARANCE.hairColors, preview.hairColor, (id) => {
       preview.hairColor = id;
       renderFace();
       rebuildFigure();
+      saveToHistory();
     });
-    optionButtons(beardRow, STUDIO_OPTIONS.facialHair, look.facialHair, (id) => {
+    optionButtons(beardRow, STUDIO_APPEARANCE.facialHair, look.facialHair, (id) => {
       preview.facialHair = id;
       renderFace();
       rebuildFigure();
+      saveToHistory();
     });
     optionButtons(expressionRow, FACE_EXPRESSIONS, preview.faceExpression, (id) => {
       preview.faceExpression = id;
       if (character) updateStudioFace(character, { time: clock, expression: id });
       renderFace();
+      saveToHistory();
     });
     renderFaceRig();
     syncControlState();
@@ -661,6 +1582,121 @@ export function openAvatarStudio({ avatar, onSave, onClose = () => {} } = {}) {
       clip = id;
       renderClips();
     }, 'w-studio-clip');
+  }
+
+  /**
+   * The looks dock: named presets and three saved-look slots, pinned over the
+   * preview so a player can jump between whole appearances without walking the
+   * tabs. It writes the same `preview` object every other control writes, so
+   * undo covers it and the save path is unchanged.
+   */
+  function applyLookPatch(patch) {
+    // normaliseAppearance is the schema's guard: it clamps, fills and drops
+    // anything it does not own. The identity fields are not appearance, so
+    // they are carried across by hand instead of being reset by the patch.
+    const keep = {
+      name: preview.name,
+      identityId: preview.identityId,
+      bodySource: preview.bodySource,
+      castOutfit: preview.castOutfit,
+      faceExpression: preview.faceExpression,
+    };
+    Object.assign(preview, normaliseAppearance({ ...preview, ...patch }), keep);
+    preview.faceRig = resolveFaceRig(preview);
+    rebuildFigure();
+    renderAllControls();
+    saveToHistory();
+  }
+
+  function loadSlot(slotId) {
+    const look = loadLook(wardrobeState, slotId);
+    if (!look) return;
+    wardrobeState = setActiveSlot(wardrobeState, slotId);
+    onWardrobe?.(wardrobeState);
+    applyLookPatch(look.appearance);
+    renderLooks();
+  }
+
+  function storeSlot(slotId) {
+    const label = wardrobeState.slots.find((slot) => slot.id === slotId)?.label || 'Look';
+    wardrobeState = saveLook(wardrobeState, slotId, captureAppearance(preview), { label });
+    onWardrobe?.(wardrobeState);
+    renderLooks();
+    status.textContent = `${label} saved.`;
+  }
+
+  function clearSlot(slotId) {
+    wardrobeState = clearLook(wardrobeState, slotId);
+    onWardrobe?.(wardrobeState);
+    renderLooks();
+  }
+
+  function renderLooks() {
+    // `activeSlot()` answers a slot, not an id: saving with the object itself
+    // sent `[object Object]` to saveLook, which correctly ignored it.
+    const active = activeSlot(wardrobeState);
+    looksDock.innerHTML = '';
+    looksDock.appendChild(
+      h(
+        'div',
+        { class: 'w-studio-looks-head' },
+        h('span', { class: 'w-kicker', text: 'LOOKS' }),
+        h('span', { class: 'w-fineprint', text: 'Presets and saved looks' }),
+      ),
+    );
+    const presets = h('div', { class: 'w-studio-look-row' });
+    LOOK_PRESET_NAMES.forEach((name) => {
+      presets.appendChild(
+        h('button', {
+          type: 'button',
+          class: 'w-studio-look-chip',
+          text: name,
+          onclick: () => applyLookPatch(applyPreset(name)),
+        }),
+      );
+    });
+    looksDock.appendChild(presets);
+
+    const slots = h('div', { class: 'w-studio-look-row' });
+    wardrobeState.slots.forEach((slot) => {
+      const filled = !slot.empty;
+      const slotButton = h(
+        'button',
+        {
+          type: 'button',
+          class: `w-studio-look-slot ${slot.id === active.id ? 'active' : ''} ${filled ? 'filled' : ''}`,
+          'aria-label': filled ? `Load ${slot.label}` : `Save the current look in ${slot.label}`,
+          onclick: () => (filled ? loadSlot(slot.id) : storeSlot(slot.id)),
+        },
+        h('span', { class: 'w-studio-look-slot-name', text: slot.label }),
+        h('span', { class: 'w-studio-look-slot-state', text: filled ? 'load' : 'empty' }),
+      );
+      slots.appendChild(
+        h(
+          'div',
+          { class: 'w-studio-look-slot-wrap' },
+          slotButton,
+          filled
+            ? h('button', {
+                type: 'button',
+                class: 'w-icon-btn w-studio-look-clear',
+                text: '✕',
+                'aria-label': `Clear ${slot.label}`,
+                onclick: () => clearSlot(slot.id),
+              })
+            : null,
+        ),
+      );
+    });
+    looksDock.appendChild(slots);
+    looksDock.appendChild(
+      h('button', {
+        type: 'button',
+        class: 'w-btn w-studio-look-save',
+        text: `Save current look into ${active.label}`,
+        onclick: () => storeSlot(active.id),
+      }),
+    );
   }
 
   function save() {
@@ -706,17 +1742,219 @@ export function openAvatarStudio({ avatar, onSave, onClose = () => {} } = {}) {
 
   function onKey(event) {
     if (event.key === 'Escape') close();
+    if (event.key === 'z' && (event.ctrlKey || event.metaKey)) {
+      event.preventDefault();
+      if (event.shiftKey) redo(); else undo();
+    }
   }
 
   document.addEventListener('keydown', onKey);
 
+  // Initial render
+  saveToHistory(); // Save initial state
   renderSource();
   renderOutfits();
   renderBody();
   renderFace();
   renderClips();
+  renderLooks();
   if (renderer) rebuildFigure();
 
   return { close };
 }
 
+// Add category tab styles
+const style = document.createElement('style');
+style.textContent = `
+.w-studio-categories {
+  display: flex;
+  gap: 6px;
+  padding: 8px 0;
+  border-bottom: 1px solid rgba(124,246,201,.2);
+  overflow-x: auto;
+  flex-wrap: wrap;
+}
+.w-studio-category {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 14px;
+  border: 1px solid transparent;
+  border-radius: 20px;
+  background: rgba(255,255,255,.05);
+  color: #8d98a6;
+  font-size: 11px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all .15s ease;
+  white-space: nowrap;
+}
+.w-studio-category:hover {
+  background: rgba(255,255,255,.1);
+  color: #eef2f6;
+}
+.w-studio-category.active {
+  background: linear-gradient(135deg, #7cf6c9, #4de8a8);
+  border-color: #7cf6c9;
+  color: #06070a;
+}
+.w-studio-category-icon { font-size: 14px; }
+
+.w-studio-subcategories {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 8px 0;
+  border-bottom: 1px solid rgba(124,246,201,.1);
+}
+.w-studio-subcategory {
+  padding: 6px 12px;
+  border: none;
+  border-radius: 16px;
+  background: transparent;
+  color: #8d98a6;
+  font-size: 10px;
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: .05em;
+  cursor: pointer;
+  transition: all .15s ease;
+}
+.w-studio-subcategory:hover { color: #eef2f6; }
+.w-studio-subcategory.active { color: #7cf6c9; }
+
+.w-studio-controls-scroll {
+  flex: 1;
+  overflow-y: auto;
+  padding: 12px 0;
+  max-height: 400px;
+}
+.w-studio-control-group {
+  margin-bottom: 16px;
+}
+.w-studio-control-group .w-label {
+  display: block;
+  margin-bottom: 8px;
+  font-size: 11px;
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: .08em;
+  color: #aeb8c5;
+}
+
+.w-studio-actions-row {
+  display: flex;
+  gap: 8px;
+  padding: 12px 0;
+  border-top: 1px solid rgba(124,246,201,.1);
+}
+.w-studio-lighting-row {
+  padding: 12px 0;
+  border-top: 1px solid rgba(124,246,201,.1);
+}
+
+.w-studio-outfits {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+.w-studio-outfit {
+  padding: 10px 14px;
+  border: 1px solid rgba(255,255,255,.1);
+  border-radius: 10px;
+  background: rgba(255,255,255,.03);
+  cursor: pointer;
+  transition: all .15s ease;
+  font-size: 11px;
+  font-weight: 500;
+}
+.w-studio-outfit:hover {
+  border-color: rgba(124,246,201,.4);
+  background: rgba(124,246,201,.05);
+}
+.w-studio-outfit.active {
+  border-color: #7cf6c9;
+  background: rgba(124,246,201,.1);
+}
+
+.w-hair-grid, .w-color-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(80px, 1fr));
+  gap: 8px;
+}
+.w-color-swatch {
+  aspect-ratio: 1;
+  border-radius: 8px;
+  border: 2px solid transparent;
+  cursor: pointer;
+  transition: all .15s ease;
+  display: flex;
+  align-items: flex-end;
+  padding: 4px;
+  font-size: 9px;
+  color: #fff;
+  text-shadow: 0 1px 2px rgba(0,0,0,.8);
+}
+.w-color-swatch:hover { transform: scale(1.05); }
+.w-color-swatch.active { border-color: #7cf6c9; box-shadow: 0 0 0 2px rgba(124,246,201,.3); }
+
+.w-view-btn { width: 44px; height: 44px; font-size: 18px; }
+
+/* Looks dock: presets and saved looks over the preview stage. */
+.w-studio-preview { position: relative; }
+.w-avatar-studio.is-portrait .w-studio-looks { display: none; }
+.w-avatar-studio.is-portrait .w-studio-preview { min-height: 320px; }
+.w-studio-looks {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px;
+  border-radius: 12px;
+  background: rgba(9,12,18,.82);
+  border: 1px solid rgba(124,246,201,.22);
+  backdrop-filter: blur(6px);
+}
+.w-studio-looks-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.w-studio-look-row { display: flex; flex-wrap: wrap; gap: 6px; }
+.w-studio-look-slot-wrap { display: flex; align-items: stretch; gap: 2px; }
+.w-studio-look-chip {
+  padding: 6px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(124,246,201,.24);
+  background: rgba(124,246,201,.06);
+  color: #dfeee7;
+  font-size: 11px;
+  cursor: pointer;
+}
+.w-studio-look-chip:hover { border-color: rgba(124,246,201,.55); background: rgba(124,246,201,.14); }
+.w-studio-look-slot {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  min-width: 86px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  border: 1px solid rgba(255,255,255,.14);
+  background: rgba(255,255,255,.04);
+  color: #e8f2ee;
+  font-size: 11px;
+  cursor: pointer;
+}
+.w-studio-look-slot.filled { border-color: rgba(124,246,201,.4); }
+.w-studio-look-slot.active { border-color: #7cf6c9; box-shadow: 0 0 0 2px rgba(124,246,201,.22) inset; }
+.w-studio-look-slot-state { font-size: 9px; letter-spacing: .08em; text-transform: uppercase; opacity: .6; }
+.w-studio-look-clear { width: 22px; height: 22px; align-self: center; font-size: 11px; }
+.w-studio-look-save { align-self: flex-start; }
+
+@media (max-width: 768px) {
+  .w-studio-sidebar { width: 100%; }
+  .w-studio-categories { justify-content: center; }
+}
+`;
+document.head.appendChild(style);

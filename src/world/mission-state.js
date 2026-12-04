@@ -44,6 +44,9 @@ export const MISSION_EVENTS = {
   'cf-load-cargo': 'cargo-loaded',
   'cf-deliver-airport': 'arrive-delivery',
   'cf-return-van': 'route-complete',
+  // The run's last leg: the master rides to the Studio 808 loading bay, where
+  // the same hold-to-load input hands it over.
+  'cf-master-to-studio': 'studio-handover',
   'meet-tariq': 'dialogue-complete',
   'reach-van': 'enter-vehicle',
   'drive-cargo': 'arrive-pickup',

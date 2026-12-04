@@ -745,9 +745,10 @@ export function animateAvatar(avatar, { speed = 0, time = 0, talking = false, pe
     const blink = blinkPhase > 4.38 ? Math.min(1, (blinkPhase - 4.38) / 0.09) * (1 - Math.max(0, (blinkPhase - 4.47) / 0.13)) : 0;
     rig.studio.eyes?.forEach((eye) => {
       const lids = eye.userData?.lids;
-      if (!lids) return;
-      lids.upper.rotation.x = -0.34 + blink * 0.85;
-      lids.lower.rotation.x = 0.22 - blink * 0.22;
+      if (!lids?.upper) return;
+      // Studio 2026 lids close by height inside the eye aperture; a lid shell
+      // rotating around the eyeball no longer exists on this head.
+      lids.upper.scale.y = Math.max(0.0001, blink);
     });
     if (talking && rig.studio.mouth) {
       const jaw = Math.abs(Math.sin(time * 8.2)) * 0.007;

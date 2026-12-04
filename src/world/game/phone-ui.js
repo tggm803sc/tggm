@@ -629,6 +629,8 @@ function renderJobs({ data, act, nav }) {
   });
   wrap.append(list);
   wrap.appendChild(h('h4', { text: 'Career work' }));
+  const identity = identityHead(data.profile?.identity, { bar: false });
+  if (identity) wrap.appendChild(identity);
   const career = data.jobs.career;
   if (career?.track && career.work) {
     const work = career.work;
@@ -1316,6 +1318,40 @@ function renderRecords({ data, act }) {
 
 // -------------------------------------------------------------- profile ---
 
+/**
+ * Who the player is, joined to the work they do: the saved look as a colour
+ * swatch, the career track and rank, the room it runs out of, and the progress
+ * to the next rank. `identity` comes from `careerIdentity()` in the save layer.
+ */
+function identityHead(identity, { bar = true } = {}) {
+  if (!identity) return null;
+  const look = identity.look || {};
+  return h(
+    'div',
+    { class: 'w-identity-head' },
+    h(
+      'span',
+      {
+        class: 'w-identity-swatch',
+        title: `${look.hairStyle || 'Hair'} · ${look.outfitLabel || 'Outfit'}`,
+      },
+      h('i', { style: `background:${look.skin || '#c98f68'}` }),
+      h('i', { style: `background:${look.hair || '#2a1c16'}` }),
+      h('i', { style: `background:${look.outfit || '#bdb6a8'}` }),
+    ),
+    h(
+      'div',
+      { class: 'w-identity-copy' },
+      h('strong', { text: `${identity.name} · ${identity.track}` }),
+      h('span', {
+        class: 'w-phone-sub',
+        text: `${identity.rank} · ${identity.venue || identity.district}${identity.nextRank ? ` · ${identity.percent}% to ${identity.nextRank}` : ''}`,
+      }),
+      bar ? h('div', { class: 'w-career-bar' }, h('span', { style: `width:${identity.percent}%` })) : null,
+    ),
+  );
+}
+
 function renderProfile({ data, act }) {
   const profile = data.profile;
   const avatar = profile.avatar || {};
@@ -1331,6 +1367,7 @@ function renderProfile({ data, act }) {
       }),
       h('div', {}, h('h3', { text: profile.name }), h('p', { class: 'w-phone-sub', text: `${profile.career} · ${profile.district}` })),
     ),
+    identityHead(profile.identity),
     h(
       'div',
       { class: 'w-phone-stats' },

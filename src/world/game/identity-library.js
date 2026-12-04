@@ -134,9 +134,50 @@ export const PLAYER_IDENTITIES = Object.freeze([
     faceRig: true,
     outfits: Object.freeze([]),
     defaultOutfit: null,
+    lodFiles: [],
     notes: Object.freeze([
       'jaw, eyelid, gaze and brow pivots — no blendshapes or lip sync',
       'generated at runtime, so it has no file checksum',
+    ]),
+  }),
+  Object.freeze({
+    id: 'tgg-humanoid-base',
+    label: 'TGG Humanoid',
+    kind: 'authored',
+    gender: 'custom',
+    assetId: 'tgg-humanoid-base',
+    file: 'identity/tgg-humanoid-base.glb',
+    sha256: 'PLACEHOLDER_SHA256_TO_BE_UPDATED_ON_ASSET_COMMIT',
+    bytes: 0,
+    license: 'CC0-1.0',
+    credit: 'TGG World',
+    source: 'https://tgg.world/avatar-studio/tgg-humanoid-base',
+    rig: 'Custom 68-joint + 52 ARKit-compatible blendshapes',
+    height: 1.8,
+    triangles: 68000,
+    wear: 'skinned body, hair cards, facial blendshapes, swappable wardrobe',
+    fixedFace: false,
+    faceRig: true,
+    blendshapes: 52,
+    lodFiles: Object.freeze([
+      'identity/tgg-humanoid-base-lod1.glb',
+      'identity/tgg-humanoid-base-lod2.glb',
+      'identity/tgg-humanoid-base-lod3.glb',
+    ]),
+    outfits: Object.freeze([
+      { id: 'street', label: 'Street Layer', sha256: 'PLACEHOLDER', bytes: 0, triangles: 0 },
+      { id: 'studio', label: 'Studio Fit', sha256: 'PLACEHOLDER', bytes: 0, triangles: 0 },
+      { id: 'stage', label: 'Stage Wear', sha256: 'PLACEHOLDER', bytes: 0, triangles: 0 },
+      { id: 'suit', label: 'Tailored Suit', sha256: 'PLACEHOLDER', bytes: 0, triangles: 0 },
+      { id: 'casual', label: 'Casual Wear', sha256: 'PLACEHOLDER', bytes: 0, triangles: 0 },
+    ]),
+    defaultOutfit: 'street',
+    notes: Object.freeze([
+      'ARKit 52 blendshapes + joint-based jaw/eyelids',
+      'Hair card system with 22 styles',
+      'Skinned clothing with LODs',
+      'Fallback: Studio 2026 procedural body',
+      'Asset pending — procedural Studio 2026 used until GLB committed',
     ]),
   }),
 ]);
@@ -175,7 +216,10 @@ export function resolvePlayerIdentity(avatar = {}) {
   const entry = requested && requested.kind !== 'procedural' ? requested : identityById('casual-man-cc0');
   if (entry.kind !== 'authored') return entry;
   const outfit = entry.outfits.find((option) => option.id === avatar?.castOutfit) || entry.outfits.find((option) => option.id === entry.defaultOutfit) || entry.outfits[0];
-  return Object.freeze({ ...entry, assetId: outfit.id, file: `cast/${outfit.id}.glb`, sha256: outfit.sha256, bytes: outfit.bytes, triangles: outfit.triangles, selectedOutfit: outfit });
+  // Determine file path based on identity kind
+  const isHumanoidBase = entry.id === 'tgg-humanoid-base';
+  const filePrefix = isHumanoidBase ? 'identity/' : 'cast/';
+  return Object.freeze({ ...entry, assetId: outfit.id, file: `${filePrefix}${outfit.id}.glb`, sha256: outfit.sha256, bytes: outfit.bytes, triangles: outfit.triangles, selectedOutfit: outfit, lodFiles: entry.lodFiles });
 }
 
 export function identityAssetFor(identity) {

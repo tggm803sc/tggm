@@ -48,6 +48,7 @@ export const CARGO_FREIGHT_STORY_MISSIONS = [
       OBJECTIVE('cf-load-cargo', 'Load crate 808 at the cargo shed', 'drive', 'Park beside the crate at shed two, bay two, and hold to load it.'),
       OBJECTIVE('cf-deliver-airport', 'Deliver the freight to the air-cargo hall', 'drive', 'Dock four, on the east apron past the terminal.'),
       OBJECTIVE('cf-return-van', 'Return the cargo van to curb three', 'drive', 'The empty van goes back to the terminal curb before the run closes.'),
+      OBJECTIVE('cf-master-to-studio', 'Take the master to Studio 808', 'drive', 'The Studio 808 loading bay is across the bridge, past the river. Park at the bay and hold to hand the master over.'),
     ],
     branches: [],
     rewards: { cash: 900, reputation: 10, xp: 320 },
@@ -55,15 +56,17 @@ export const CARGO_FREIGHT_STORY_MISSIONS = [
   },
 ];
 
-/** The completion card this run shows. Freight only: no storyline is unlocked. */
+/** The completion card this run shows. Freight only: no storyline is claimed. */
 export function freightCompletion() {
   return {
-    subtitle: 'The van is back at curb three with an empty bed and a signed manifest. The hall has the pallet and the seal is intact.',
+    subtitle: 'The empty van is parked at the Studio 808 loading bay. The master went in through the bay door, logged and signed, and the room across the river has it.',
     rows: [
       'Cargo van collected at curb three',
       'Crate 808 loaded at shed two',
       'Freight signed in at the air-cargo hall',
       'Cargo van returned to curb three',
+      'Master handed in at the Studio 808 loading bay',
+      'Loop closed: airport apron to Studio Row',
     ],
   };
 }

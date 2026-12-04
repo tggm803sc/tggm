@@ -28,25 +28,36 @@ export const STUDIO_APPEARANCE = {
     { id: 'round', label: 'Round' },
     { id: 'long', label: 'Long' },
     { id: 'square', label: 'Square' },
+    { id: 'heart', label: 'Heart' },
+    { id: 'diamond', label: 'Diamond' },
   ],
   eyes: [
     { id: 'brown', label: 'Brown', color: '#4a2c18' },
+    { id: 'dark-brown', label: 'Dark Brown', color: '#2d1b14' },
     { id: 'hazel', label: 'Hazel', color: '#7a6b32' },
     { id: 'green', label: 'Green', color: '#3f6b45' },
     { id: 'blue', label: 'Blue', color: '#5d87a8' },
     { id: 'grey', label: 'Grey', color: '#7d8b94' },
+    { id: 'amber', label: 'Amber', color: '#c47d2e' },
+    { id: 'violet', label: 'Violet', color: '#7a4aa3' },
   ],
   brow: [
     { id: 'straight', label: 'Straight', arch: 0.2, thick: 1 },
     { id: 'arched', label: 'Arched', arch: 0.62, thick: 0.9 },
     { id: 'thick', label: 'Thick', arch: 0.24, thick: 1.45 },
     { id: 'soft', label: 'Soft', arch: 0.16, thick: 0.72 },
+    { id: 'sharp', label: 'Sharp', arch: 0.8, thick: 1.1 },
+    { id: 'bushy', label: 'Bushy', arch: 0.3, thick: 1.6 },
   ],
   facialHair: [
-    { id: 'clean', label: 'Clean' },
+    { id: 'clean', label: 'Clean Shaven' },
     { id: 'stubble', label: 'Stubble' },
-    { id: 'beard', label: 'Beard' },
+    { id: 'short-beard', label: 'Short Beard' },
+    { id: 'full-beard', label: 'Full Beard' },
     { id: 'goatee', label: 'Goatee' },
+    { id: 'mustache', label: 'Mustache' },
+    { id: 'chin-strap', label: 'Chin Strap' },
+    { id: 'designer-stubble', label: 'Designer Stubble' },
   ],
   skinFinish: [
     { id: 'matte', label: 'Matte' },
@@ -70,12 +81,35 @@ export const STUDIO_DEFAULTS = {
  * runtime pivots are described in character-2026.js. They are not blendshapes.
  */
 export const FACE_RIG_CONTROLS = Object.freeze({
+  // Face structure
   jawWidth: { label: 'Jaw width', min: 0.8, max: 1.2, step: 0.01, default: 1 },
   cheek: { label: 'Cheekbones', min: 0.7, max: 1.3, step: 0.01, default: 1 },
+  foreheadWidth: { label: 'Forehead width', min: 0.85, max: 1.15, step: 0.01, default: 1 },
+  foreheadHeight: { label: 'Forehead height', min: 0.85, max: 1.15, step: 0.01, default: 1 },
+  chinWidth: { label: 'Chin width', min: 0.8, max: 1.2, step: 0.01, default: 1 },
+  chinHeight: { label: 'Chin height', min: 0.8, max: 1.2, step: 0.01, default: 1 },
+  // Eyes
   eyeSpacing: { label: 'Eye spacing', min: 0.85, max: 1.15, step: 0.01, default: 1 },
   eyeSize: { label: 'Eye size', min: 0.85, max: 1.15, step: 0.01, default: 1 },
+  eyeAngle: { label: 'Eye angle', min: 0.85, max: 1.15, step: 0.01, default: 1 },
+  // Nose
   noseLength: { label: 'Nose length', min: 0.85, max: 1.15, step: 0.01, default: 1 },
+  noseWidth: { label: 'Nose width', min: 0.85, max: 1.15, step: 0.01, default: 1 },
+  noseBridgeWidth: { label: 'Nose bridge', min: 0.85, max: 1.15, step: 0.01, default: 1 },
+  noseTipWidth: { label: 'Nose tip width', min: 0.85, max: 1.15, step: 0.01, default: 1 },
+  noseTipHeight: { label: 'Nose tip height', min: 0.85, max: 1.15, step: 0.01, default: 1 },
+  nostrilWidth: { label: 'Nostril width', min: 0.85, max: 1.15, step: 0.01, default: 1 },
+  // Mouth
   mouthWidth: { label: 'Mouth width', min: 0.85, max: 1.15, step: 0.01, default: 1 },
+  lipThickness: { label: 'Lip thickness', min: 0.85, max: 1.15, step: 0.01, default: 1 },
+  upperLipHeight: { label: 'Upper lip height', min: 0.85, max: 1.15, step: 0.01, default: 1 },
+  lowerLipHeight: { label: 'Lower lip height', min: 0.85, max: 1.15, step: 0.01, default: 1 },
+  smileWidth: { label: 'Smile width', min: 0.85, max: 1.15, step: 0.01, default: 1 },
+  // Ears
+  earSize: { label: 'Ear size', min: 0.85, max: 1.15, step: 0.01, default: 1 },
+  earAngle: { label: 'Ear angle', min: 0.85, max: 1.15, step: 0.01, default: 1 },
+  earProtrusion: { label: 'Ear protrusion', min: 0.85, max: 1.15, step: 0.01, default: 1 },
+  // Hairline
   hairline: { label: 'Hairline', min: 0, max: 1, step: 0.01, default: 0 },
 });
 
@@ -90,6 +124,10 @@ export const FACE_EXPRESSIONS = Object.freeze([
   { id: 'surprised', label: 'Surprised' },
   { id: 'thinking', label: 'Thinking' },
   { id: 'listen', label: 'Listening' },
+  { id: 'angry', label: 'Angry' },
+  { id: 'sad', label: 'Sad' },
+  { id: 'confident', label: 'Confident' },
+  { id: 'tired', label: 'Tired' },
 ]);
 
 export function resolveFaceRig(avatar = {}) {

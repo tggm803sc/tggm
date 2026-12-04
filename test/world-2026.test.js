@@ -60,7 +60,14 @@ test('the Studio 2026 body is one rigged, detailed character, not an empty shell
   assert.ok(rig.headGroup && rig.studio?.eyes?.length === 2);
   const meshes = [];
   character.traverse((node) => { if (node.isMesh) meshes.push(node); });
-  assert.ok(meshes.length > 80, `expected a detailed body, got ${meshes.length} meshes`);
+  // Stylised pass: the head went from 67 meshes to 31 when the realism props
+  // (cornea, lid crease, individual lashes and brow hairs) were cut. The guard
+  // is two-sided now, so neither an empty shell nor a return to primitive soup
+  // passes as "detailed".
+  assert.ok(
+    meshes.length >= 60 && meshes.length <= 90,
+    `expected a stylised, rigged body between 60 and 90 meshes, got ${meshes.length}`,
+  );
   assert.ok(character.getObjectByName('studio-hair'), 'hair group is part of the body');
   // Every customisation must build without throwing.
   for (const face of STUDIO_APPEARANCE.face) {

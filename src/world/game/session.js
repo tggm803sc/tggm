@@ -27,6 +27,7 @@ import {
   venueSceneId,
 } from '../venues.js';
 import { careerCard, careerRoster, careerWork, sideWork } from '../careers.js';
+import { careerIdentity } from '../career-identity.js';
 import { careerLoopView } from '../career-loops.js';
 import { bookingBoard, bookingNight, districtEvents } from '../bookings.js';
 import { createDistrictCast } from './district-cast.js';
@@ -2562,6 +2563,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     'cf-load-cargo': 'pickup',
     'cf-deliver-airport': 'hall',
     'cf-return-van': 'curb',
+    'cf-master-to-studio': 'delivery',
   };
 
   function objectivePoint() {
@@ -2759,7 +2761,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       },
       garage: garageVehicles(view),
       records: recordBoard(save),
-      profile: profileRows(save),
+      // The proof rows above stay untouched; identity is the one record that
+      // joins the player's look to the career they are actually working.
+      profile: { ...profileRows(save), identity: careerIdentity(save) },
       settings: save.settings || {},
       unread: { messages, alerts, total: messages + alerts },
     });
@@ -2964,7 +2968,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     const step = currentStep(run)?.objectiveId;
     const rings = sceneInfo.rings;
     if (rings.pickup) rings.pickup.visible = ['drive-cargo', 'load-cargo', 'cf-load-cargo'].includes(step);
-    if (rings.delivery) rings.delivery.visible = ['deliver-studio', 'unload-cargo'].includes(step);
+    if (rings.delivery) rings.delivery.visible = ['deliver-studio', 'unload-cargo', 'cf-master-to-studio'].includes(step);
     if (rings.crate) rings.crate.visible = ['load-cargo', 'cf-load-cargo'].includes(step);
     if (rings.hall) rings.hall.visible = step === 'cf-deliver-airport';
     if (rings.curb) rings.curb.visible = ['cf-collect-van', 'cf-return-van'].includes(step);
@@ -3044,6 +3048,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       'cf-load-cargo': sceneInfo.triggers.pickup,
       'cf-deliver-airport': sceneInfo.triggers.hall,
       'cf-return-van': sceneInfo.triggers.curb,
+      'cf-master-to-studio': sceneInfo.triggers.delivery,
     };
     return targets[step] || null;
   }
@@ -4118,6 +4123,38 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       if (!arrived) return;
       dispatch({ type: 'route-complete' });
       audio.blip(760, 0.12, 'triangle', 0.12);
+      hud.showTutorial('Manifest signed. The master goes to the Studio 808 loading bay, across the bridge past the river.', 8);
+      return;
+    }
+
+    // The loop's last leg: the same bay the Act I delivery unloads at, but this
+    // time it is the master going in through the Studio 808 door.
+    if (step === 'cf-master-to-studio') {
+      const target = sceneInfo.triggers?.delivery || { x: 104, z: 90, radius: 8 };
+      const arrived = withinRadius(vanState, target, target.radius);
+      if (!arrived) {
+        setPrompt(`Drive the master to the Studio 808 loading bay · ${Math.round(distance(vanState, target))} m`);
+        holdProgress = 0;
+        return;
+      }
+      if (Math.abs(vanState.speed) > 2.5) {
+        setPrompt('Stop the cargo van at the Studio 808 bay');
+        holdProgress = 0;
+        return;
+      }
+      setPrompt('Hold E to hand the master to Studio 808', holdProgress);
+      if (interactHeld) {
+        holdProgress += delta / HOLD_SECONDS;
+        audio.engineSpeed(0, true);
+        if (holdProgress >= 1) {
+          holdProgress = 0;
+          audio.blip(780, 0.14, 'triangle', 0.12);
+          dispatch({ type: 'studio-handover' });
+          hud.showTutorial('Master handed in at Studio 808. The run is done.', 6);
+        }
+      } else {
+        holdProgress = Math.max(0, holdProgress - delta * 1.4);
+      }
     }
   }
 
