@@ -55,6 +55,32 @@ test('approval-required tasks are surfaced but not silently executed', () => {
   assert.equal(result.summary.executable, 0);
 });
 
+test('planner blocks duplicate task IDs instead of scheduling ambiguous work', () => {
+  const result = buildWorkPlan({
+    autonomy: 'build',
+    tasks: [
+      { id: 'same-id', title: 'First task', risk: 'code' },
+      { id: 'same-id', title: 'Second task', risk: 'code' },
+    ],
+  });
+  assert.equal(result.plan.length, 0);
+  assert.ok(result.blocked.every((item) => item.reason.includes('Duplicate task ID')));
+});
+
+test('planner detects dependency cycles and explains the blocker', () => {
+  const result = buildWorkPlan({
+    autonomy: 'build',
+    tasks: [
+      { id: 'cycle-a', title: 'Cycle A', risk: 'code', dependencies: ['cycle-b'] },
+      { id: 'cycle-b', title: 'Cycle B', risk: 'code', dependencies: ['cycle-a'] },
+      { id: 'self-cycle', title: 'Self cycle', risk: 'code', dependencies: ['self-cycle'] },
+    ],
+  });
+  assert.equal(result.plan.length, 0);
+  assert.equal(result.blocked.length, 3);
+  assert.ok(result.blocked.every((item) => item.reason.includes('Dependency cycle detected')));
+});
+
 test('task result is explicitly unverified until independent QA', () => {
   const result = validateTaskResult({ taskId: 'task-1', status: 'done', summary: 'Implementation committed.' });
   assert.equal(result.ok, true);
