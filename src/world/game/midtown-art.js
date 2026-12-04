@@ -27,6 +27,14 @@ export const WALL_STYLES = {
 };
 
 const FACADE_TILE = 512;
+export function facadeTileSizeForDetail(detail = 'high') {
+  return ({
+    low: 384,
+    medium: 512,
+    high: 768,
+    ultra: 1024,
+  })[detail] || FACADE_TILE;
+}
 const FACADE_COLS = 4;
 const FACADE_ROWS = 4;
 const FACADE_SLOTS = FACADE_COLS * FACADE_ROWS;
@@ -35,14 +43,14 @@ const FACADE_SLOTS = FACADE_COLS * FACADE_ROWS;
 const ROOF_SLOT = FACADE_SLOTS - 1;
 const BUILDINGS_PER_ATLAS = ROOF_SLOT;
 
-function tileRect(index, cols, rows) {
+function tileRect(index, cols, rows, tileSize = FACADE_TILE) {
   const col = index % cols;
   const row = Math.floor(index / cols);
   const w = 1 / cols;
   const h = 1 / rows;
   // Inset by one texel to keep mip levels from bleeding into the next tile.
-  const insetX = 1.5 / (cols * FACADE_TILE);
-  const insetY = 1.5 / (rows * FACADE_TILE);
+  const insetX = 1.5 / (cols * tileSize);
+  const insetY = 1.5 / (rows * tileSize);
   return {
     u0: col * w + insetX,
     u1: (col + 1) * w - insetX,
@@ -264,13 +272,14 @@ const MATERIAL_GROUPS = {
  * Build every building shell into a handful of merged, atlas-mapped meshes.
  * Returns world-space meshes; the caller just adds them to the district root.
  */
-export function buildFacadeBatches(buildings = []) {
+export function buildFacadeBatches(buildings = [], { detail = 'high' } = {}) {
+  const tileSize = facadeTileSizeForDetail(detail);
   const atlases = [];
   const ensureAtlas = (index) => {
     if (atlases[index]) return atlases[index];
     const canvas = document.createElement('canvas');
-    canvas.width = FACADE_TILE * FACADE_COLS;
-    canvas.height = FACADE_TILE * FACADE_ROWS;
+    canvas.width = tileSize * FACADE_COLS;
+    canvas.height = tileSize * FACADE_ROWS;
     const ctx = canvas.getContext('2d');
     const texture = new THREE.CanvasTexture(canvas);
     texture.colorSpace = THREE.SRGBColorSpace;
@@ -282,7 +291,7 @@ export function buildFacadeBatches(buildings = []) {
       used: 0,
       geometries: { rough: [], mid: [], glass: [] },
     };
-    drawRoof(ctx, FACADE_TILE);
+    drawRoof(ctx, tileSize);
     atlases[index] = entry;
     return entry;
   };
@@ -294,13 +303,13 @@ export function buildFacadeBatches(buildings = []) {
     if (atlas.used >= ROOF_SLOT) return;
     const slot = atlas.used;
     atlas.used += 1;
-    const rect = tileRect(slot, FACADE_COLS, FACADE_ROWS);
-    const roofRect = tileRect(ROOF_SLOT, FACADE_COLS, FACADE_ROWS);
+    const rect = tileRect(slot, FACADE_COLS, FACADE_ROWS, tileSize);
+    const roofRect = tileRect(ROOF_SLOT, FACADE_COLS, FACADE_ROWS, tileSize);
     const col = slot % FACADE_COLS;
     const row = Math.floor(slot / FACADE_COLS);
     atlas.ctx.save();
-    atlas.ctx.translate(col * FACADE_TILE, row * FACADE_TILE);
-    drawFacade(atlas.ctx, building, FACADE_TILE);
+    atlas.ctx.translate(col * tileSize, row * tileSize);
+    drawFacade(atlas.ctx, building, tileSize);
     atlas.ctx.restore();
 
     const geometry = mapBoxToTiles(new THREE.BoxGeometry(building.w, building.height, building.d), rect, roofRect);
