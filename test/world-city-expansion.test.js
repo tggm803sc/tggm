@@ -28,7 +28,16 @@ import {
 } from '../src/world/venues.js';
 import { adaptiveQuality, PERFORMANCE_PROFILES } from '../src/world/game/engine.js';
 import { mergeRoadPaint, mergeStaticProps } from '../src/world/game/city.js';
+import { facadeTileSizeForDetail } from '../src/world/game/midtown-art.js';
 import { activityAt, NPC_STATE } from '../src/world/npc-ai.js';
+
+test('building facade texture resolution scales with the active visual detail tier', () => {
+  assert.equal(facadeTileSizeForDetail('low'), 384, 'performance profile keeps the smallest atlas');
+  assert.equal(facadeTileSizeForDetail('medium'), 512, 'balanced mobile preserves the existing atlas size');
+  assert.equal(facadeTileSizeForDetail('high'), 768, 'high quality gets 2.25x the facade texel area');
+  assert.equal(facadeTileSizeForDetail('ultra'), 1024, 'ultra gets 4x the facade texel area');
+  assert.equal(facadeTileSizeForDetail('unknown'), 512, 'unknown tiers fall back safely');
+});
 
 const colliders = districtColliders();
 

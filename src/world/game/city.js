@@ -1420,7 +1420,7 @@ export function buildDistrict({
 
   // Building shells and lit shop interiors are atlas batches: one material for
   // all facades and one for every storefront, rather than one draw call each.
-  const facades = buildFacadeBatches(buildings);
+  const facades = buildFacadeBatches(buildings, { detail: settings.detail || 'high' });
   facades.meshes.forEach((mesh) => root.add(mesh));
   const shopfronts = buildShopfrontBatch(buildings);
   if (shopfronts.mesh) root.add(shopfronts.mesh);
