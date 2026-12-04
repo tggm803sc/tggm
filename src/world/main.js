@@ -62,6 +62,8 @@ import { mountCreation } from './ui/creation.js';
 import { openAvatarStudio } from './ui/avatar-studio.js';
 import { wardrobeFromSave, wardrobeToSave } from './avatar/wardrobe.js';
 import { mountDashboard } from './ui/dashboard.js';
+import { mountIndustryNetwork } from './ui/industry-network.js';
+import { acceptRepresentationOffer, declineRepresentationOffer, endRepresentation, ensureRepresentationOffers } from './representation.js';
 import { mountAgency } from '../agency/ui/hq.js';
 import { loadAgency, resetAgency, saveAgency } from '../agency/store.js';
 import {
@@ -244,6 +246,54 @@ function applyDisplaySettings(settings = RUNTIME.save?.settings || RUNTIME.pendi
   return chosen;
 }
 
+function showIndustry() {
+  if (RUNTIME.session && RUNTIME.save) persistSave();
+  clearRoot();
+  if (!RUNTIME.save) {
+    showCreation();
+    return;
+  }
+  const board = ensureRepresentationOffers(RUNTIME.save, {
+    day: RUNTIME.save.world?.day ?? 1,
+  });
+  if (board.save !== RUNTIME.save) {
+    RUNTIME.save = board.save;
+    persistSave();
+  }
+  mountIndustryNetwork(root, RUNTIME.save, {
+    onBack: showMenu,
+    onAction: (type, payload = {}) => {
+      let result;
+      if (type === 'sign') {
+        result = acceptRepresentationOffer(RUNTIME.save, payload.offerId, { day: RUNTIME.save.world?.day ?? 1 });
+        if (!result.ok) {
+          window.alert?.(result.reason || 'That agreement could not be signed.');
+          return;
+        }
+        RUNTIME.save = result.save;
+      } else if (type === 'decline') {
+        result = declineRepresentationOffer(RUNTIME.save, payload.offerId);
+        if (!result.ok) {
+          window.alert?.(result.reason || 'That offer is no longer available.');
+          return;
+        }
+        RUNTIME.save = result.save;
+      } else if (type === 'end') {
+        result = endRepresentation(RUNTIME.save, { day: RUNTIME.save.world?.day ?? 1 });
+        if (!result.ok) {
+          window.alert?.(result.reason || 'There is no active agreement.');
+          return;
+        }
+        RUNTIME.save = result.save;
+      } else {
+        return;
+      }
+      persistSave();
+      showIndustry();
+    },
+  });
+}
+
 function showMenu() {
   // Capture the live session before teardown so returning to the menu never
   // discards the player's latest clock, progress, or position.
@@ -324,6 +374,7 @@ function showMenu() {
     },
     onProduction: () => showDashboard('overview', null, 'menu'),
     onAgency: () => showAgency({ tab: 'command' }),
+    onIndustry: () => showIndustry(),
     onDelete: () => {
       if (!window.confirm('Delete this career save? The TGG World production project stays.')) return;
       deleteSave(RUNTIME.activeSlot || RUNTIME.save?.slot || 'slot-1');
