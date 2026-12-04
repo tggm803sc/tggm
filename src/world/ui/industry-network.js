@@ -80,6 +80,7 @@ export function mountIndustryNetwork(root, save, { onAction = () => {}, onBack =
           h('span', {}, h('b', { text: `${termDays} days` }), ' term'),
           h('span', {}, h('b', { text: `${unlocks.length}` }), ' career access perks'),
         ),
+        h('p', { class: 'w-industry-fineprint', text: `Introductions: ${unlocks.join(' · ')}` }),
         h('p', { class: 'w-industry-fineprint', text: 'Representation only. No master, publishing, likeness or ownership rights transfer.' }),
         h('div', { class: 'w-industry-actions' },
           h('button', { class: 'w-btn primary', type: 'button', text: 'Review & sign', onclick: () => onAction('sign', { offerId: id }) }),
