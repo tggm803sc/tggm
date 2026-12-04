@@ -19,3 +19,5 @@ jobs:
         run: |
           gh release edit tgg-world-source-f1ee213 --repo tggm803sc/tggm --draft=false
           gh release view tgg-world-source-f1ee213 --repo tggm803sc/tggm --json isDraft,tagName,url,assets
+
+# Trigger a run when the pinned complete snapshot release is ready to publish.
