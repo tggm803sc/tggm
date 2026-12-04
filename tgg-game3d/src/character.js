@@ -864,7 +864,7 @@ export class Character {
         break;
 
       case 'upperBody':
-        const upperGeo = new THREE.CylinderGeometry(0.19, 0.17, 0.5, 16);
+        let upperGeo = new THREE.CylinderGeometry(0.19, 0.17, 0.5, 16);
         upperGeo.translate(0, 1.1, 0);
         if (item.meshName === 'hoodie' || item.meshName === 'jacket') {
           upperGeo = new THREE.CylinderGeometry(0.2, 0.18, 0.52, 16);
