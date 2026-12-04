@@ -219,14 +219,14 @@ export function validateGLB(input, limits = GLB_LIMITS) {
 
 // Loads a GLB through three's loader. Imported lazily so the loader is only part of
 // the bundle once an authored asset actually ships.
-export async function loadGLB(url, { THREE, GLTFLoader } = {}) {
+export async function loadGLB(url, { THREE, GLTFLoader, limits = GLB_LIMITS } = {}) {
   const three = THREE ?? (await import('three'));
   const loaderModule =
     GLTFLoader ?? (await import('three/examples/jsm/loaders/GLTFLoader.js')).GLTFLoader;
   const response = await fetch(url);
   if (!response.ok) throw new GLBError(`${url} returned ${response.status}`);
   const buffer = await response.arrayBuffer();
-  const check = validateGLB(buffer);
+  const check = validateGLB(buffer, limits);
   if (!check.ok) throw new GLBError(`${url} failed validation: ${check.errors.join('; ')}`);
   const loader = new loaderModule();
   const gltf = await loader.parseAsync(buffer, url.slice(0, url.lastIndexOf('/') + 1));
