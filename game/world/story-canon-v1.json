@@ -123,5 +123,34 @@
     "unapprovedCharacterDetailsMayBeInvented": false,
     "worldLabIsSeparateFromGame": true,
     "graphicsStudioIsSeparateFromGame": true
+  },
+  "separateArcs": {
+    "the-lost-heir": {
+      "title": "The Lost Heir: A Princess's Promise",
+      "status": "draft-canon",
+      "type": "fantasy-storyline",
+      "separateFromMainCampaign": true,
+      "description": "A royal family is broken by death, a missing child, a prophecy, and a stepmother determined to hold onto the throne. A princess must uncover the truth before the kingdom loses its rightful future.",
+      "chapters": [
+        { "id": "ch1", "title": "The Prophecy", "summary": "A king and queen hear a prophecy warning of betrayal. A baby disappears during a palace crisis; the kingdom is told the child is dead. The queen is lost, the king left with his daughter." },
+        { "id": "ch2", "title": "The Years of Silence", "summary": "Seventeen years pass. The princess senses the palace hides something. Her stepmother becomes controlling. A loyal soldier carries a secret about the missing child." },
+        { "id": "ch3", "title": "The Broken Letter", "summary": "A mysterious letter and old promise reveal the baby might have survived. A spy discovers the investigation. The stepmother tries to stop the truth." },
+        { "id": "ch4", "title": "The King's Grief", "summary": "The king's health and judgment deteriorate. He refuses to accept family betrayal. The kingdom fractures." },
+        { "id": "ch5", "title": "The Funeral", "summary": "A devastating death. The princess cries; the king turns to drinking, collapsing. She realizes she may be the only one who can protect the kingdom." },
+        { "id": "ch6", "title": "The Soldier's Promise", "summary": "The soldier reveals the missing baby survives. The young man has been kept away for protection. The promise, prophecy, and letter connect." },
+        { "id": "ch7", "title": "The Stepmother's Secret", "summary": "The princess discovers the stepmother and spy's manipulation. She and the returned heir decide whether to expose the truth publicly." },
+        { "id": "ch8", "title": "The Lost Heir", "summary": "The truth reaches the kingdom. Deception exposed, rightful heir returns. The princess chooses rebuilding over revenge." },
+        { "id": "final", "title": "A Promise Kept", "summary": "The princess returns to where she once cried alone. The soldier gives the final piece of the promise. She speaks: 'We were tied together by a promise. We were separated by lies. But we will not be separated by fear again.'" }
+      ],
+      "recoveredNarrationPreserved": [
+        "prophecy",
+        "baby believed dead",
+        "years passing",
+        "funeral",
+        "king refusing to lose his daughter",
+        "grief leading to drinking"
+      ],
+      "integrationNotes": "Character names, exact relationships, and prophecy wording remain open canon decisions. This arc does not overwrite Local, Maya, Dante, Tariq, the seven careers, or the five-act campaign."
+    }
   }
 }

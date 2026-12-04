@@ -152,3 +152,55 @@ It does **not** yet implement:
 - Unreal build parity or physical-device certification.
 
 Keep implementation status honest and update this section only when source, tests, and release evidence support the change.
+
+---
+
+## 10. Separate Story Bible Arc — The Lost Heir: A Princess's Promise
+
+**Status:** Draft canon — original fantasy storyline, separate from the main TGG World five-act campaign.
+
+**Authority:** This arc exists in the Story Bible as an approved narrative concept for future development (e.g., DLC, expansion, or standalone narrative experience). It does not replace, overwrite, or intersect with the canonical five-act campaign (Local, Maya, Dante, Tariq, seven careers). Character names, exact relationships, and the prophecy's wording remain open canon decisions.
+
+### Arc Summary
+
+A royal family is broken by death, a missing child, a prophecy, and a stepmother determined to hold onto the throne. A princess must uncover the truth before the kingdom loses its rightful future.
+
+### Complete Story Arc
+
+**Chapter 1 — The Prophecy**
+A king and queen hear a prophecy warning that their royal family will face a terrible betrayal. When a baby disappears during a palace crisis, the kingdom is told the child is dead. The queen is lost, and the king is left with his daughter, the princess.
+
+**Chapter 2 — The Years of Silence**
+Seventeen years pass. The princess grows up surrounded by royal expectations, but she senses that the palace is hiding something. Her stepmother becomes increasingly controlling. A loyal soldier still carries a secret about the missing child.
+
+**Chapter 3 — The Broken Letter**
+A mysterious letter and an old promise reveal that the baby might have survived. A spy discovers the princess is investigating. The stepmother tries to stop the truth from reaching the king.
+
+**Chapter 4 — The King's Grief**
+The king's health and judgment deteriorate under the weight of grief. The princess tries to reach him, but he refuses to accept that his family could have betrayed him. The kingdom begins to fracture.
+
+**Chapter 5 — The Funeral**
+A devastating death shakes the royal family. The princess cries, and her heart breaks. The king cannot bear the loss. He turns to drinking, eventually collapsing on the floor. The princess realizes that she may be the only person left who can protect the kingdom.
+
+**Chapter 6 — The Soldier's Promise**
+The soldier finally reveals what happened to the missing baby. The young man believed dead is alive. He has been kept away from the palace to protect him. The soldier's promise, the prophecy, and the broken letter are connected.
+
+**Chapter 7 — The Stepmother's Secret**
+The princess discovers that the stepmother and her spy have manipulated the royal household. The princess and the returned heir must decide whether to expose the truth publicly, even if it destroys what remains of their family.
+
+**Chapter 8 — The Lost Heir**
+The truth reaches the kingdom. The stepmother's deception is exposed, and the rightful heir returns. The princess refuses to let revenge define the future. She chooses to stand beside her family and help rebuild the kingdom.
+
+**Final Scene — A Promise Kept**
+The princess returns to the place where she once cried alone. The soldier gives her the final piece of the old promise. She looks toward the restored kingdom.
+
+The story ends with her words:
+
+> "We were tied together by a promise. We were separated by lies. But we will not be separated by fear again."
+
+### Integration Notes
+
+- This arc preserves the recovered narration: the prophecy, a baby believed dead, years passing, a funeral, a king refusing to lose his daughter, and his grief leading to drinking.
+- The connecting events and ending above are new story development; the recovered narration remains the source material.
+- This arc must not overwrite Maya, Dante, Tariq, Local, the seven careers, or the five-act campaign structure.
+- Implementation (if pursued) would be as a separate narrative layer — DLC, expansion, or standalone mode — with its own characters, locations, and progression systems.
