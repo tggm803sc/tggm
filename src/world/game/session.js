@@ -122,6 +122,8 @@ import { createDriverStateMachine, driveDirection } from './driver-state.js';
 import { closeVehicleDoor, openVehicleDoor, updateVehicleDoors, vehicleDoorState } from './vehicle-doors.js';
 import { VEHICLE_CAMERA_MODES, vehicleCameraMode, resolveVehicleCamera, resolveCameraCollision } from './vehicle-camera.js';
 import { mergeColliders, placementCollider } from './placement-solids.js';
+import { resolveFootCamera } from './foot-camera.js';
+import { streamPlan } from './placement-streaming.js';
 import { activeOpportunityAt, availableOpportunityAt, opportunityBoard } from '../opportunities.js';
 import { hostGreeting } from '../relationships.js';
 import { avatarOutfitId } from '../avatar-config.js';
@@ -201,10 +203,7 @@ const PAR_SECONDS = 480;
 const FOOT_TURN_RATE = 2.4;
 // A shorter boom than this behind a player pressed against a wall puts the lens
 // inside their head; the camera rises over the wall in that case instead.
-const MIN_FOOT_BOOM = 1.9;
-/** Below this there is no room even for a shoulder rig: stand at the player's eye. */
-const EYE_RIG_BOOM = 0.8;
-/** Sticky shoulder rig: entered under the minimum boom, left well past it. */
+/** Sticky shoulder rig: the decision itself lives in `resolveFootCamera`. */
 let footShoulder = false;
 const SCENE_FOR_MISSION = {
   'm1-02-the-room': 'scene-studio',
@@ -1216,6 +1215,42 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     if (collider) placedColliders.set(id, collider);
     else placedColliders.delete(id);
     return collider;
+  }
+
+  /**
+   * Release the render side of a placed asset, keeping its record. The layout
+   * document is untouched: the placement keeps its transform, its asset and the
+   * version it was pinned to, and mounts again when the player comes back.
+   */
+  function releasePlacement(id) {
+    placedAssets.get(id)?.dispose?.();
+    placedAssets.delete(id);
+    placedColliders.delete(id);
+  }
+
+  /** Distance streaming for placements. See placement-streaming.js for the plan. */
+  let streamTimer = 0;
+  const streaming = new Set();
+  function streamPlacements(delta = 0) {
+    streamTimer -= delta;
+    if (streamTimer > 0) return null;
+    streamTimer = 0.35;
+    if (!placementState.placements.length && !placedAssets.size) return null;
+    const plan = streamPlan(
+      placementState.placements,
+      player,
+      new Set([...placedAssets.keys(), ...streaming]),
+    );
+    plan.toUnmount.forEach(releasePlacement);
+    plan.toMount.forEach((id) => {
+      const placement = placementState.placements.find((entry) => entry.id === id);
+      if (!placement || streaming.has(id)) return;
+      streaming.add(id);
+      mountPlacement(placement, { silent: true })
+        .catch(() => {})
+        .finally(() => streaming.delete(id));
+    });
+    return { ...plan, mounted: placedAssets.size, pending: streaming.size };
   }
 
   /** The city's solids, plus every placed asset's. */
@@ -4273,70 +4308,22 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     // the eye sat outside the room looking at the back of it. Pull it in front of
     // the first wall, and when there is no room to stand behind the player at
     // all, rise over the obstruction and look down rather than clip through.
-    const wall = resolveCameraCollision(targetPoint, desired, solidColliders());
-    const solved = new THREE.Vector3(wall.x, wall.y, wall.z);
-    let fallback = null;
-    // Two framing rules meet at a wall, so a single threshold used to make the
-    // view flap between them while sliding along a facade: at 1.9 m the boom is
-    // long enough for the normal rig, one centimetre shorter and it is the
-    // shoulder rig. Enter it below the minimum, leave it only once there is real
-    // room again, so walking a wall gives one steady picture instead of two
-    // alternating ones.
-    const boomNow = Math.hypot(solved.x - targetPoint.x, solved.z - targetPoint.z);
-    if (!wall.collided) footShoulder = false;
-    else if (boomNow < MIN_FOOT_BOOM) footShoulder = true;
-    else if (boomNow > MIN_FOOT_BOOM * 1.35) footShoulder = false;
-    if (wall.collided && footShoulder) {
-      // Stay in front of the wall: the boom the solver allowed is the room there
-      // is, however little that is.
-      const back = Math.max(0.1, boomNow);
-      if (boomNow < EYE_RIG_BOOM) {
-        // Backed flat against a wall. A lens ten centimetres behind the head
-        // looks at the top of the skull and nothing else, so stand where the
-        // player stands and look where they look: the wall is behind the eye and
-        // the street is still in frame.
-        fallback = 'eye';
-        solved.set(
-          targetPoint.x - Math.sin(heading) * 0.08,
-          targetPoint.y + 0.45,
-          targetPoint.z - Math.cos(heading) * 0.08,
-        );
-      } else {
-        fallback = 'shoulder';
-        // A shoulder rig, not a ceiling rig: enough height to clear the player's
-        // head without turning the room into a floor plan.
-        solved.set(
-          targetPoint.x - Math.sin(heading) * back,
-          Math.min(desired.y, targetPoint.y + 1.35),
-          targetPoint.z - Math.cos(heading) * back,
-        );
-      }
-    }
-    cameraCollision = {
-      collided: wall.collided,
-      fraction: Number(Number(wall.fraction).toFixed(3)),
-      fallback,
-      boom: Number(Math.hypot(solved.x - targetPoint.x, solved.z - targetPoint.z).toFixed(2)),
-    };
-    // With the lens pressed against a wall behind the player, aiming at the
-    // player's chest would only show the top of their head. Aim past them into
-    // the room instead: the same trick the vehicle camera uses in an alley.
-    const aim = fallback === 'eye'
-      ? new THREE.Vector3(
-        player.x + Math.sin(heading) * 5,
-        1.45,
-        player.z + Math.cos(heading) * 5,
-      )
-      : fallback
-        ? new THREE.Vector3(
-          player.x + Math.sin(heading) * 2.8,
-          1.35,
-          player.z + Math.cos(heading) * 2.8,
-        )
-        : targetPoint;
+    // The tier, the hysteresis and the aim all come from one pure function so
+    // they can be tested without a scene (test/foot-camera.test.js).
+    const solvedRig = resolveFootCamera({
+      target: targetPoint,
+      desired,
+      heading,
+      colliders: solidColliders(),
+      shoulder: footShoulder,
+    });
+    footShoulder = solvedRig.shoulder;
+    cameraCollision = solvedRig.collision;
+    const solved = new THREE.Vector3(solvedRig.position.x, solvedRig.position.y, solvedRig.position.z);
+    const aim = new THREE.Vector3(solvedRig.aim.x, solvedRig.aim.y, solvedRig.aim.z);
     // At eye level the player's own body fills the lens; everywhere else it is
     // the thing being looked at.
-    if (playerMesh) playerMesh.visible = fallback !== 'eye';
+    if (playerMesh) playerMesh.visible = !solvedRig.hideBody;
     const smooth = immediate ? 1 : Math.min(1, delta * 7);
     cameraPosition.lerp(solved, smooth);
     cameraTarget.lerp(aim, Math.min(1, delta * 9));
@@ -5486,6 +5473,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     });
     checkTrafficLaws();
     discoverLandmarks();
+    // Placed assets stream by distance: the record stays, the mount does not.
+    streamPlacements(delta);
     updateCamera(delta);
     if (navTarget && distance(player, navTarget) < 6) {
       hud.showToast(`${navTarget.label} — arrived.`, 3);
@@ -5828,6 +5817,20 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
           record: handle?.record?.() ?? null,
         };
       });
+    },
+
+    /**
+     * QA read-out for streaming: what is mounted, what is only a record, and how
+     * far each one is. A released placement must still appear here with a
+     * distance, because streaming never deletes a record.
+     */
+    debugStreamPlacements() {
+      return placementState.placements.map((placement) => ({
+        id: placement.id,
+        distance: Number(Math.hypot(placement.x - player.x, placement.z - player.z).toFixed(1)),
+        mounted: placedAssets.has(placement.id),
+        pending: streaming.has(placement.id),
+      }));
     },
 
     /** Everything the in-game asset library lists. Normal interface, not QA. */
