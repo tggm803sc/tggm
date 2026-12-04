@@ -35,7 +35,7 @@ jobs:
 
           # Port only the reviewed delta from the pinned source commit. This
           # preserves the complete existing binary asset payload and licenses.
-          git diff --name-status "$BASE_SOURCE_COMMIT" "$GITHUB_SHA" > /tmp/source-delta.txt
+          git diff --name-status "$BASE_SOURCE_COMMIT" "$GITHUB_SHA" -- . ':(exclude).github/workflows/build-living-city-avatar-release.yml' > /tmp/source-delta.txt
           cat /tmp/source-delta.txt
           while IFS=$'\t' read -r status path; do
             case "$status" in
@@ -55,11 +55,11 @@ jobs:
 
           # Confirm all four selectable GLBs and shared clips remain in the
           # complete workspace before creating the immutable release asset.
-          for file in assets/characters/cesium-man.glb assets/characters/quaternius-hero.glb assets/characters/male-suit.glb assets/characters/female-suit.glb; do
+          for file in src/world/assets/characters/cesium-man.glb src/world/assets/characters/quaternius-hero.glb src/world/assets/characters/cast/male-hoodie.glb src/world/assets/characters/cast/male-suit.glb src/world/assets/characters/cast/female-suit.glb src/world/assets/characters/cast/female-punk.glb src/world/assets/characters/cast/cast-clips.glb; do
             test -s "/tmp/source/$file" || { echo "Missing required character asset: $file"; exit 1; }
             test "$(head -c 4 "/tmp/source/$file")" = "glTF" || { echo "Invalid GLB header: $file"; exit 1; }
           done
-          find /tmp/source -type f -name '*.glb' -size +100k | sort > /tmp/glb-inventory.txt
+          find /tmp/source/src/world/assets/characters -type f -name '*.glb' -size +100k | sort > /tmp/glb-inventory.txt
           test -s /tmp/glb-inventory.txt
 
           cd /tmp/source
