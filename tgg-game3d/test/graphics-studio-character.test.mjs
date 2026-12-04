@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { CHARACTER_GLB_LIMITS } from '../src/character-data.js';
-import { validateGLB } from '../src/graphics/glb.js';
+import { loadGLB, validateGLB } from '../src/graphics/glb.js';
 
 function makeGLB(json) {
   const jsonText = JSON.stringify(json);
@@ -123,4 +123,24 @@ test('character GLB limits match character studio requirements', () => {
   assert.equal(CHARACTER_GLB_LIMITS.materials, 12);
   assert.equal(CHARACTER_GLB_LIMITS.drawCalls, 20);
   assert.equal(CHARACTER_GLB_LIMITS.bytes, 8 * 1024 * 1024);
+});
+
+test('runtime GLB loading enforces supplied character budgets before parsing', async (t) => {
+  const overBudget = makeGLB({
+    ...minimalCharacterJson,
+    materials: Array.from({ length: CHARACTER_GLB_LIMITS.materials + 1 }, (_, i) => ({ name: `material-${i}` })),
+  });
+  const arrayBuffer = overBudget.buffer.slice(overBudget.byteOffset, overBudget.byteOffset + overBudget.byteLength);
+  t.mock.method(globalThis, 'fetch', async () => ({ ok: true, arrayBuffer: async () => arrayBuffer }));
+  class ShouldNotParseLoader {
+    async parseAsync() { throw new Error('loader must not parse an over-budget character'); }
+  }
+  await assert.rejects(
+    loadGLB('https://assets.example.test/character.glb', {
+      THREE: {},
+      GLTFLoader: ShouldNotParseLoader,
+      limits: CHARACTER_GLB_LIMITS,
+    }),
+    /failed validation:.*materials/,
+  );
 });
