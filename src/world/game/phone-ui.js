@@ -1400,6 +1400,9 @@ function renderProfile({ data, act }) {
       'div',
       { class: 'w-phone-actions' },
       h('button', { class: 'w-btn primary', type: 'button', text: 'Change look', onclick: () => act('openAvatarStudio') }),
+      // Delivered assets are world content, not career state: the library is a
+      // normal phone app, not a debug-only surface.
+      h('button', { class: 'w-btn', type: 'button', text: 'World assets', onclick: () => act('openAssetLibrary') }),
       h('button', { class: 'w-btn', type: 'button', text: 'Save career', onclick: () => act('save') }),
     ),
   );

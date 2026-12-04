@@ -25,13 +25,20 @@ import {
   sha256Hex,
   toBase64,
 } from '../../graphics/handoff.js';
+// The ledger and scene-reference rules are shared with scripts/world-import.mjs:
+// one asset published to disk and one published into a session must agree.
+import {
+  LEDGER_FORMAT,
+  SAFE_SEGMENT,
+  SCENE_REF_FORMAT,
+  applyToLedger,
+  normaliseLedger,
+  sceneReference,
+} from '../../graphics/world-rules.js';
 
 export const DELIVERY_FORMAT = 'tgg.world.delivery.v1';
-export const DELIVERY_LEDGER_FORMAT = 'tgg.world.asset-ledger.v1';
-export const SCENE_REF_FORMAT = 'tgg.world.scene-ref.v1';
-
-/** An asset id and a version each become a directory name. */
-const SAFE_SEGMENT = /^[a-z0-9][a-z0-9._-]*$/i;
+export const DELIVERY_LEDGER_FORMAT = LEDGER_FORMAT;
+export { SCENE_REF_FORMAT };
 
 /**
  * Licences that may be distributed without a human reading them. Everything
@@ -111,58 +118,6 @@ export function deliveryAssets(delivery) {
     .sort((a, b) => String(a.assetId).localeCompare(String(b.assetId)));
 }
 
-/** The `tgg.world.scene-ref.v1` object the loader reads for one chain. */
-function sceneReference(manifest, { profile, manifestSha256, packageSha256, packageBytes, checks }) {
-  const levels = manifest.lod[profile].map((level) => ({
-    index: level.level,
-    distance: level.distance,
-    path: level.path,
-    sha256: level.sha256,
-    bytes: level.bytes,
-    triangles: level.triangles ?? 0,
-    meshes: level.meshes ?? 0,
-    drawCalls: level.drawCalls ?? 0,
-  }));
-  const rootLevel = levels[0];
-  return {
-    format: SCENE_REF_FORMAT,
-    key: `${manifest.assetId}@${manifest.version}`,
-    assetId: manifest.assetId,
-    version: manifest.version,
-    name: manifest.name,
-    profile,
-    availableProfiles: SUPPORTED_PROFILES.filter((id) => manifest.lod[id]?.length),
-    scene: {
-      root: rootLevel.path,
-      sha256: rootLevel.sha256,
-      triangles: rootLevel.triangles,
-      meshes: rootLevel.meshes,
-      drawCalls: rootLevel.drawCalls,
-    },
-    levels,
-    source: { path: manifest.source.path, sha256: manifest.source.sha256, triangles: manifest.source.triangles ?? 0 },
-    materials: manifest.materials || [],
-    textures: (manifest.textures || []).map((texture) => ({
-      slot: texture.slot,
-      path: texture.path,
-      width: texture.width,
-      height: texture.height,
-      sha256: texture.sha256,
-    })),
-    provenance: {
-      createdAt: manifest.createdAt,
-      targetProfile: manifest.targetProfile,
-      producer: manifest.producer,
-      manifestSha256,
-      packageSha256,
-      packageBytes,
-      files: manifest.totals?.files ?? 0,
-      bytes: manifest.totals?.bytes ?? 0,
-      checks: checks.filter((check) => check.ok).length,
-    },
-  };
-}
-
 function rejected(errors, extra = {}) {
   return { ok: false, state: 'rejected', errors, ...extra };
 }
@@ -208,39 +163,38 @@ export async function deliverPackage(text, { delivery = null, now = null } = {})
   const base = normaliseDelivery(delivery);
   const recorded = base.ledger.assets[assetId] || { current: null, previous: null };
   const license = licenseStatus(manifest.provenance?.license);
+  const checks = result.checks || [];
+  const availableProfiles = SUPPORTED_PROFILES.filter((id) => manifest.lod?.[id]?.length);
+  const packageBytes = new TextEncoder().encode(text).length;
+  const profile = canonicalProfile(manifest.targetProfile);
+  const reference = sceneReference(manifest, { profile, manifestSha256, packageSha256, packageBytes, checks });
+  if (!reference) return rejected([{ id: 'missing_chain', message: `${assetId} has no ${profile} chain to reference.` }], { license });
 
-  // A lower version is a downgrade of the registry, not a delivery: rolling back
-  // is the runtime mounting `previous`, which keeps both.
-  if (recorded.current && compareVersions(version, recorded.current.version) < 0) {
-    return rejected([
-      {
-        id: 'older_version',
-        message: `${assetId} has ${recorded.current.version} recorded; ${version} is older. Roll back in the runtime instead.`,
-      },
-    ], { license });
+  const recordedAt = now || new Date().toISOString();
+  const older = recorded.current && compareVersions(version, recorded.current.version) < 0;
+  // The ledger rules are the shared ones the CLI uses, so a version that the
+  // disk importer would refuse is refused here for the same reason.
+  const applied = applyToLedger(base.ledger, reference, recordedAt, {
+    name: manifest.name ?? assetId,
+    license,
+    bytes: manifest.totals?.bytes ?? 0,
+  });
+  if (applied.conflict) {
+    return rejected([{ id: older ? 'older_version' : 'delivery_conflict', message: applied.conflict }], { license });
   }
-  if (recorded.current?.version === version) {
-    if (recorded.current.packageSha256 !== packageSha256) {
-      return rejected([
-        {
-          id: 'delivery_conflict',
-          message: `${assetId}@${version} is already delivered with package ${String(recorded.current.packageSha256).slice(0, 12)}…; deliver a new version instead of replacing it.`,
-        },
-      ], { license });
-    }
+  if (!applied.changed) {
     return {
       ok: true,
       state: 'unchanged',
       assetId,
       version,
       license,
-      checks: result.checks || [],
-      delivery: base,
-      entry: recorded.current,
+      checks,
+      delivery: { ...base, ledger: applied.ledger },
+      entry: applied.current,
     };
   }
 
-  const recordedAt = now || new Date().toISOString();
   const files = { ...base.files };
   for (const file of parsed.files) {
     files[`${assetId}/${version}/${file.path}`] = {
@@ -248,56 +202,21 @@ export async function deliverPackage(text, { delivery = null, now = null } = {})
       base64: toBase64(file.buffer),
     };
   }
-
-  const availableProfiles = SUPPORTED_PROFILES.filter((id) => manifest.lod?.[id]?.length);
-  const checks = result.checks || [];
-  for (const profile of availableProfiles) {
-    const reference = sceneReference(manifest, {
-      profile: canonicalProfile(profile),
-      manifestSha256,
-      packageSha256,
-      packageBytes: new TextEncoder().encode(text).length,
-      checks,
-    });
-    files[`${assetId}/${version}/scene-ref.${profile}.json`] = { kind: 'json', text: JSON.stringify(reference) };
+  for (const chain of availableProfiles) {
+    const chainReference = sceneReference(manifest, { profile: chain, manifestSha256, packageSha256, packageBytes, checks });
+    if (!chainReference) continue;
+    files[`${assetId}/${version}/scene-ref.${chain}.json`] = { kind: 'json', text: JSON.stringify(chainReference) };
   }
 
-  const entry = {
-    version,
-    name: manifest.name ?? assetId,
-    profile: canonicalProfile(manifest.targetProfile),
-    availableProfiles,
-    root: manifest.source.path,
-    rootSha256: manifest.source.sha256,
-    levels: manifest.lod[canonicalProfile(manifest.targetProfile)]?.length ?? 0,
-    triangles: sceneReference(manifest, {
-      profile: canonicalProfile(manifest.targetProfile),
-      manifestSha256,
-      packageSha256,
-      packageBytes: 0,
-      checks: [],
-    }).scene.triangles,
-    bytes: manifest.totals?.bytes ?? 0,
-    packageSha256,
-    manifestSha256,
-    license,
-    createdAt: manifest.createdAt,
-    recordedAt,
-  };
-
+  const entry = applied.current;
   const next = {
     ...base,
     updatedAt: recordedAt,
-    ledger: {
-      ...base.ledger,
-      updatedAt: recordedAt,
-      assets: {
-        ...base.ledger.assets,
-        [assetId]: { current: entry, previous: recorded.current || null },
-      },
-    },
+    ledger: applied.ledger,
     files,
   };
+  // Keep the exported entry shape stable for callers that read `result.entry`.
+  if (!entry.availableProfiles) entry.availableProfiles = availableProfiles;
 
   return {
     ok: true,

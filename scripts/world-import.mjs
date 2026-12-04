@@ -25,19 +25,11 @@
  */
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { basename, dirname, join, sep } from 'node:path';
-import {
-  SUPPORTED_PROFILES,
-  canonicalProfile,
-  compareVersions,
-  deserialisePackage,
-  importPackage,
-  sha256Hex,
-} from '../src/graphics/handoff.js';
-
-const SCENE_REF_FORMAT = 'tgg.world.scene-ref.v1';
-const LEDGER_FORMAT = 'tgg.world.asset-ledger.v1';
-/** An asset id and version become two directory names, so both are checked. */
-const SAFE_SEGMENT = /^[a-z0-9][a-z0-9._-]*$/i;
+import { SUPPORTED_PROFILES, canonicalProfile, deserialisePackage, importPackage, sha256Hex } from '../src/graphics/handoff.js';
+// The document rules are shared with the in-app delivery bridge, so a package
+// published to disk and one published into a live session cannot describe the
+// same asset differently.
+import { LEDGER_FORMAT, SAFE_SEGMENT, applyToLedger, sceneReference } from '../src/graphics/world-rules.js';
 
 function usage(message) {
   if (message) console.error(`world-import: ${message}`);
@@ -66,58 +58,6 @@ function formatBytes(value) {
   return `${Number(value).toLocaleString('en-US')} B`;
 }
 
-/** The object a loader needs, and nothing it does not. */
-function sceneReference(manifest, { profile, manifestSha256, packageSha256, packageBytes, checks }) {
-  const levels = manifest.lod[profile].map((level) => ({
-    index: level.level,
-    distance: level.distance,
-    path: level.path,
-    sha256: level.sha256,
-    bytes: level.bytes,
-    triangles: level.triangles ?? 0,
-    meshes: level.meshes ?? 0,
-    drawCalls: level.drawCalls ?? 0,
-  }));
-  const rootLevel = levels[0];
-  return {
-    format: SCENE_REF_FORMAT,
-    key: `${manifest.assetId}@${manifest.version}`,
-    assetId: manifest.assetId,
-    version: manifest.version,
-    name: manifest.name,
-    profile,
-    availableProfiles: SUPPORTED_PROFILES.filter((id) => manifest.lod[id]?.length),
-    scene: {
-      root: rootLevel.path,
-      sha256: rootLevel.sha256,
-      triangles: rootLevel.triangles,
-      meshes: rootLevel.meshes,
-      drawCalls: rootLevel.drawCalls,
-    },
-    levels,
-    source: { path: manifest.source.path, sha256: manifest.source.sha256, triangles: manifest.source.triangles ?? 0 },
-    materials: manifest.materials || [],
-    textures: (manifest.textures || []).map((texture) => ({
-      slot: texture.slot,
-      path: texture.path,
-      width: texture.width,
-      height: texture.height,
-      sha256: texture.sha256,
-    })),
-    provenance: {
-      createdAt: manifest.createdAt,
-      targetProfile: manifest.targetProfile,
-      producer: manifest.producer,
-      manifestSha256,
-      packageSha256,
-      packageBytes,
-      files: manifest.totals?.files ?? 0,
-      bytes: manifest.totals?.bytes ?? 0,
-      checks: checks.filter((check) => check.ok).length,
-    },
-  };
-}
-
 /* ----------------------------------------------------------------- ledger */
 
 async function readLedger(path) {
@@ -133,66 +73,6 @@ async function readLedger(path) {
     throw new Error(`${path} is not a ${LEDGER_FORMAT} ledger.`);
   }
   return parsed;
-}
-
-function ledgerEntry(reference, recordedAt) {
-  return {
-    version: reference.version,
-    profile: reference.profile,
-    availableProfiles: reference.availableProfiles,
-    root: reference.scene.root,
-    rootSha256: reference.scene.sha256,
-    levels: reference.levels.length,
-    triangles: reference.scene.triangles,
-    packageSha256: reference.provenance.packageSha256,
-    manifestSha256: reference.provenance.manifestSha256,
-    createdAt: reference.provenance.createdAt,
-    recordedAt,
-  };
-}
-
-/**
- * One entry per asset id: `current` plus the version it replaced. Recording the
- * same version and bytes again changes nothing; the same version with different
- * bytes is refused, because that would silently replace a delivered asset.
- */
-function applyToLedger(ledger, reference, recordedAt) {
-  const entry = ledgerEntry(reference, recordedAt);
-  const asset = ledger.assets[reference.assetId] || { current: null, previous: null };
-
-  // A lower version is a downgrade of the registry, not a new delivery: the
-  // rollback for that is the runtime mounting `previous`, which keeps both.
-  if (asset.current && compareVersions(entry.version, asset.current.version) < 0) {
-    return {
-      changed: false,
-      conflict: `${reference.assetId} has ${asset.current.version} recorded; ${entry.version} is older. ` +
-        'Roll back in the runtime instead of re-delivering an older version.',
-    };
-  }
-
-  if (asset.current?.version === entry.version) {
-    if (asset.current.packageSha256 !== entry.packageSha256) {
-      return {
-        changed: false,
-        conflict: `${reference.assetId}@${entry.version} is already recorded with package ${asset.current.packageSha256}; ` +
-          'deliver a new version instead of replacing it.',
-      };
-    }
-    return { changed: false, conflict: null, current: asset.current, previous: asset.previous };
-  }
-
-  return {
-    changed: true,
-    conflict: null,
-    current: entry,
-    previous: asset.current || null,
-    ledger: {
-      ...ledger,
-      format: LEDGER_FORMAT,
-      updatedAt: recordedAt,
-      assets: { ...ledger.assets, [reference.assetId]: { current: entry, previous: asset.current || null } },
-    },
-  };
 }
 
 /* ----------------------------------------------------------------- unpack */

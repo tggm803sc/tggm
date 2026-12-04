@@ -60,6 +60,7 @@ import { missionAvailable } from './progression.js';
 import { mountMenu } from './ui/menu.js';
 import { mountCreation } from './ui/creation.js';
 import { openAvatarStudio } from './ui/avatar-studio.js';
+import { openAssetLibrary } from './ui/asset-library.js';
 import { wardrobeToSave } from './avatar/wardrobe.js';
 import { mountDashboard } from './ui/dashboard.js';
 import { mountAgency } from '../agency/ui/hq.js';
@@ -987,6 +988,10 @@ function startGame(missionId, options = {}) {
           if (payload.key === 'timeOfDay') session.setTimeOfDay(payload.value);
           if (payload.key === 'weatherFx') session.setWeatherFx(payload.value);
           if (payload.key === 'reducedMotion') hud.showToast('Reduced motion applies to the next launch.', 3);
+        } else if (action === 'openAssetLibrary') {
+          // Delivered assets are world content. This overlay edits the placement
+          // document only; no career field is read or written by it.
+          openAssetLibrary({ session });
         } else if (action === 'openAvatarStudio') {
           // The creator saves parameters, never a baked mesh: only
           // `profile.avatar` changes, and the revision guard still applies.

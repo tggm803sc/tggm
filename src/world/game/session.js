@@ -78,7 +78,20 @@ import {
   startCampaign,
 } from '../press-house.js';
 import { chainForQuality } from './asset-loader.js';
-import { createDeliveryFetch, deliverPackage, deliveryAssets, emptyDelivery } from '../builder/world-delivery.js';
+import { createDeliveryFetch, deliverPackage, deliveryAssets, emptyDelivery, normaliseDelivery } from '../builder/world-delivery.js';
+import { createDeliveryStore } from '../builder/delivery-store.js';
+import {
+  PLACEMENT_KEY,
+  addPlacement,
+  emptyPlacementState,
+  normalisePlacementState,
+  persistPlacementState,
+  placementById,
+  readPlacementState,
+  removePlacement,
+  replacePlacementAsset,
+  updatePlacement,
+} from './asset-placement.js';
 import { STAGING_ASSET, STAGING_BLOCK, mountStagingAsset, placementFromPlayer } from './asset-staging.js';
 
 /** Serve tree for in-app deliveries: a URL prefix, not a real directory. */
@@ -393,8 +406,19 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   // own storage key, not in a career save.
   const stagingAssets = new Map();
   const assetHistory = createAssetHistory();
-  /** Packages published from the Builder in this session; served from memory. */
+  /** Packages published from the Builder; served from memory, stored durably. */
   let worldDelivery = emptyDelivery();
+  const deliveryStore = createDeliveryStore();
+  /** Placements are world/build state in their own key, never in a career save. */
+  let placementState = readPlacementState(globalThis.localStorage?.getItem(PLACEMENT_KEY) ?? null).state;
+  /** placement id → mounted staging handle */
+  const placedAssets = new Map();
+  let deliveryNote = null;
+  // Assets the player already delivered come back with the world, not with a
+  // career: start the restore now, before the first frame asks for the scene.
+  setTimeout(() => {
+    restoreWorldLibrary().catch((error) => console.warn('[TGG World] world asset restore', error));
+  }, 0);
   let weather = weatherAt({ day: cityDay, hour: cityHour, seed: save?.world?.weatherSeed ?? 0 });
   let weatherFxEnabled = save?.settings?.weatherFx !== false;
   let roadMaterials = [];
@@ -1042,6 +1066,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       return { ok: false, delivered: false, state: delivered.state, errors: delivered.errors, license: delivered.license ?? null };
     }
     worldDelivery = delivered.delivery;
+    await persistDelivery();
     const mounted = await stageAsset({
       assetId: delivered.assetId,
       version: delivered.version,
@@ -1058,6 +1083,81 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       license: delivered.license,
       ...mounted,
     };
+  }
+
+  /** Persist the delivery document; a quota failure is surfaced, not swallowed. */
+  async function persistDelivery() {
+    const saved = await deliveryStore.save(worldDelivery);
+    if (saved.ok) deliveryNote = null;
+    else {
+      deliveryNote = saved.message;
+      hud.showToast(saved.message, 5);
+    }
+    return saved;
+  }
+
+  /** Mount one placement's asset at its stored transform. */
+  async function mountPlacement(placement, { silent = true } = {}) {
+    placedAssets.get(placement.id)?.dispose?.();
+    placedAssets.delete(placement.id);
+    const mounted = await mountStagingAsset({
+      root: engine.scene,
+      camera: engine.camera,
+      qualityProfile: engine.profile,
+      assetId: placement.assetId,
+      version: placement.version || null,
+      base: DELIVERY_BASE,
+      ledgerUrl: `${DELIVERY_BASE}/asset-ledger.json`,
+      fetchImpl: createDeliveryFetch(worldDelivery),
+      placement: { x: placement.x, z: placement.z, heading: placement.heading, scale: placement.scale },
+    });
+    if (!mounted.ok) {
+      if (!silent) hud.showToast(`Placed asset failed: ${mounted.errors?.[0]?.message || 'rejected'}`, 4);
+      return { ok: false, errors: mounted.errors };
+    }
+    placedAssets.set(placement.id, mounted);
+    return { ok: true, record: stagingRecord(mounted) };
+  }
+
+  /** Re-apply a saved transform to a mounted placement without reloading it. */
+  function applyPlacementTransform(placement) {
+    const container = placedAssets.get(placement.id)?.container;
+    if (!container) return false;
+    container.position.set(placement.x, container.position.y, placement.z);
+    container.rotation.y = placement.heading;
+    container.scale.setScalar(placement.scale);
+    container.updateMatrixWorld(true);
+    return true;
+  }
+
+  function savePlacements(now = null) {
+    const saved = persistPlacementState(globalThis.localStorage, placementState, { now });
+    if (!saved.ok) hud.showToast(saved.message, 5);
+    return saved;
+  }
+
+  /**
+   * Restore delivered assets and the saved layout when a session starts. The
+   * bytes come back from IndexedDB and are still checked against the recorded
+   * hashes by `loadAssetChain`, so a corrupted store cannot mount a different
+   * mesh under a trusted id.
+   */
+  async function restoreWorldLibrary() {
+    const loaded = await deliveryStore.load();
+    if (loaded.ok) {
+      worldDelivery = normaliseDelivery(loaded.delivery);
+      deliveryNote = null;
+    } else if (loaded.reason) {
+      deliveryNote = loaded.reason;
+    }
+    let mounted = 0;
+    let failed = 0;
+    for (const placement of placementState.placements) {
+      const result = await mountPlacement(placement);
+      if (result.ok) mounted += 1;
+      else failed += 1;
+    }
+    return { delivery: loaded.ok, restored: mounted, failed };
   }
 
   /** Keep the pavement in step with the clock, the weather and the profile. */
@@ -5480,6 +5580,120 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     /** QA hook: what this session has delivered, current version per asset. */
     debugDeliveredAssets() {
       return deliveryAssets(worldDelivery);
+    },
+
+    /* ------------------------------------------- world asset library --- */
+
+    /** QA hook: is each placed asset actually resident in the render scene? */
+    debugPlacedAssets() {
+      return placementState.placements.map((placement) => {
+        const handle = placedAssets.get(placement.id);
+        const container = handle?.container;
+        return {
+          id: placement.id,
+          assetId: placement.assetId,
+          inScene: !!container && container.parent === engine.scene,
+          parent: container?.parent ? container.parent.type || container.parent.name : null,
+          visible: container?.visible ?? null,
+          position: container ? { x: +container.position.x.toFixed(2), y: +container.position.y.toFixed(2), z: +container.position.z.toFixed(2) } : null,
+          record: handle?.record?.() ?? null,
+        };
+      });
+    },
+
+    /** Everything the in-game asset library lists. Normal interface, not QA. */
+    worldAssetLibrary() {
+      return {
+        assets: deliveryAssets(worldDelivery),
+        placements: placementState.placements.map((placement) => ({ ...placement })),
+        store: deliveryStore.kind,
+        note: deliveryNote,
+      };
+    },
+
+    /** Load one delivered asset in front of the player for inspection. */
+    async previewDelivered(assetId) {
+      const asset = deliveryAssets(worldDelivery).find((entry) => entry.assetId === assetId);
+      if (!asset) return { mounted: false, errors: [{ id: 'unknown_asset', message: `${assetId} is not delivered.` }] };
+      return stageAsset({
+        assetId,
+        version: asset.version,
+        base: DELIVERY_BASE,
+        ledgerUrl: `${DELIVERY_BASE}/asset-ledger.json`,
+        fetchImpl: createDeliveryFetch(worldDelivery),
+      });
+    },
+
+    /** Put a delivered asset into the world and remember where it went. */
+    async placeDelivered({ assetId, x = null, z = null, heading = null, scale = 1 } = {}) {
+      const asset = deliveryAssets(worldDelivery).find((entry) => entry.assetId === assetId);
+      if (!asset) return { ok: false, error: 'unknown_asset', message: `${assetId} is not delivered.` };
+      // "Place here" puts the asset in front of the player, not inside them.
+      const spot = placementFromPlayer(player, cameraHeading(), { distance: 6 });
+      const added = addPlacement(placementState, {
+        assetId,
+        version: asset.version,
+        x: x == null ? spot.x : x,
+        z: z == null ? spot.z : z,
+        heading: heading == null ? spot.heading : heading,
+        scale,
+      });
+      if (!added.ok) return added;
+      placementState = added.state;
+      const mounted = await mountPlacement(added.placement, { silent: false });
+      if (!mounted.ok) {
+        placementState = removePlacement(placementState, added.placement.id).state;
+        return { ok: false, error: 'mount_failed', message: mounted.errors?.[0]?.message || 'The asset could not be mounted.', state: placementState };
+      }
+      savePlacements();
+      return { ok: true, placement: added.placement, record: mounted.record };
+    },
+
+    /** Move, rotate or rescale a placed asset. */
+    updatePlaced(id, patch = {}) {
+      const updated = updatePlacement(placementState, id, patch);
+      if (!updated.ok) return updated;
+      placementState = updated.state;
+      applyPlacementTransform(updated.placement);
+      savePlacements();
+      return { ok: true, placement: updated.placement };
+    },
+
+    /** Remove a placed asset from the scene and from the saved layout. */
+    removePlaced(id) {
+      const handle = placedAssets.get(id);
+      if (!handle) return { ok: false, error: 'missing', message: `No mounted placement ${id}.` };
+      handle.dispose?.();
+      placedAssets.delete(id);
+      const removed = removePlacement(placementState, id);
+      if (!removed.ok) return removed;
+      placementState = removed.state;
+      savePlacements();
+      return { ok: true, placements: placementState.placements.length };
+    },
+
+    /** Swap which delivered asset a placement shows, keeping its spot. */
+    async replacePlaced(id, assetId) {
+      const asset = deliveryAssets(worldDelivery).find((entry) => entry.assetId === assetId);
+      if (!asset) return { ok: false, error: 'unknown_asset', message: `${assetId} is not delivered.` };
+      const replaced = replacePlacementAsset(placementState, id, { assetId, version: asset.version });
+      if (!replaced.ok) return replaced;
+      placementState = replaced.state;
+      const mounted = await mountPlacement(replaced.placement, { silent: false });
+      if (!mounted.ok) return { ok: false, error: 'mount_failed', message: mounted.errors?.[0]?.message || 'The replacement could not be mounted.' };
+      savePlacements();
+      return { ok: true, placement: replaced.placement, record: mounted.record };
+    },
+
+    /** Mount the version a delivery replaced, without touching the ledger. */
+    async rollbackDelivered(assetId) {
+      return stageAsset({
+        assetId,
+        rollback: true,
+        base: DELIVERY_BASE,
+        ledgerUrl: `${DELIVERY_BASE}/asset-ledger.json`,
+        fetchImpl: createDeliveryFetch(worldDelivery),
+      });
     },
     /** Park the cargo van somewhere: used to test drive objectives without a long run. */
     debugSetVan(x, z, heading = vanState?.heading || 0) {
