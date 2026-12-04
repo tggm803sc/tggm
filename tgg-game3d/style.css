@@ -665,3 +665,9 @@ body {
 @media(prefers-reduced-motion:reduce) {
   .launch-orbit { animation:none!important; }
 }
+
+.boot-error[hidden] { display:none; }
+.boot-error { position:fixed;z-index:20;left:50%;top:50%;transform:translate(-50%,-50%);width:min(440px,calc(100vw - 32px));padding:22px;border:1px solid rgba(255,120,120,.55);border-top:3px solid #ff6878;border-radius:14px;background:rgba(10,13,18,.97);box-shadow:0 24px 80px rgba(0,0,0,.72);display:grid;gap:10px;color:#f2f5f7;text-align:center;backdrop-filter:blur(18px); }
+.boot-error strong { color:#ff8792;font-size:11px;letter-spacing:.18em; }
+.boot-error span { font-size:14px;line-height:1.5; }
+.boot-error small { color:#aeb8c5;font-size:11px;line-height:1.5; }
