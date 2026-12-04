@@ -86,6 +86,7 @@ test('old saves still resolve to Casual Man, while a procedural save keeps the f
   assert.equal(resolvePlayerIdentity({ bodySource: 'licensed', name: 'Old Save' }).id, 'casual-man-cc0');
   assert.equal(resolvePlayerIdentity({ bodySource: 'procedural' }).id, 'studio-2026');
   assert.equal(resolvePlayerIdentity({ identityId: 'quaternius-female' }).id, 'quaternius-female');
+  assert.equal(resolvePlayerIdentity({ identityId: 'tgg-humanoid-base' }).id, 'casual-man-cc0', 'an unavailable placeholder must not resolve to a missing GLB');
   assert.equal(resolvePlayerIdentity({ identityId: 'not-real' }).id, 'casual-man-cc0');
   const femalePunk = resolvePlayerIdentity({ identityId: 'quaternius-female', castOutfit: 'female-punk' });
   assert.equal(femalePunk.kind, 'authored');
