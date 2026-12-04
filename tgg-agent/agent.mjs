@@ -1,8 +1,11 @@
 import http from 'node:http';
+import crypto from 'node:crypto';
 import {buildProjectLensSnapshot} from '../tgg-intelligence/project-lens.mjs';
 import {rankNavigatorPaths} from '../tgg-intelligence/navigator.mjs';
 import {analyzeBuildLog} from '../tgg-intelligence/code-doctor.mjs';
 import {buildPatchPreview,validatePatchPath} from '../tgg-intelligence/patch-preview.mjs';
+import {issuePatchApproval} from '../tgg-intelligence/patch-approval.mjs';
+import {applyApprovedPatch as runApprovedPatch} from '../tgg-intelligence/patch-apply.mjs';
 
 const DEFAULT_SOURCE_URL = 'http://127.0.0.1:10030';
 const DEFAULT_PROJECTS_URL = 'http://127.0.0.1:10020';
@@ -90,7 +93,7 @@ export function validCheckConclusion(value){
  * service_unreachable. State-changing methods (POST/PATCH/DELETE) are NOT
  * retried automatically, to avoid duplicate job/branch/commit creation.
  */
-async function tggFetch(baseUrl, pathname, {method='GET', payload=null, timeoutMs=DEFAULT_TIMEOUT_MS, retries=0}={}){
+async function tggFetch(baseUrl, pathname, {method='GET', payload=null, headers={}, timeoutMs=DEFAULT_TIMEOUT_MS, retries=0}={}){
   const idempotent = method === 'GET' || method === 'HEAD';
   let lastError = null;
   const attempts = idempotent ? Math.max(1, Math.min(MAX_RETRIES, retries + 1)) : 1;
@@ -105,7 +108,7 @@ async function tggFetch(baseUrl, pathname, {method='GET', payload=null, timeoutM
     try{
       response = await fetch(baseUrl + pathname, {
         method,
-        headers: payload === null ? undefined : {'content-type':'application/json'},
+        headers: {...(payload === null ? {} : {'content-type':'application/json'}),...headers},
         body: payload === null ? undefined : JSON.stringify(payload),
         signal: controller.signal
       });
@@ -155,11 +158,13 @@ function safeError(error, code='internal_error'){
  * TGG Higgsfield has actually accepted it.
  */
 export class TggAgent{
-  constructor({agentId=null, sourceUrl=null, projectsUrl=null, higgsfieldUrl=null}={}){
+  constructor({agentId=null, sourceUrl=null, projectsUrl=null, higgsfieldUrl=null, patchApprovalSecret=null, projectsInternalToken=null}={}){
     this.agentId = validAgentId(agentId || agentId());
     this.sourceUrl = sourceUrl || serviceBase('TGG_SOURCE_URL', DEFAULT_SOURCE_URL);
     this.projectsUrl = projectsUrl || serviceBase('TGG_PROJECTS_URL', DEFAULT_PROJECTS_URL);
     this.higgsfieldUrl = higgsfieldUrl || serviceBase('TGG_HIGGSFIELD_URL', DEFAULT_HIGGSFIELD_URL);
+    this.patchApprovalSecret = patchApprovalSecret ?? String(process.env.TGG_PATCH_APPROVAL_SECRET||'');
+    this.projectsInternalToken = projectsInternalToken ?? String(process.env.TGG_PROJECTS_INTERNAL_TOKEN||'');
     this.status = 'idle'; // idle | registering | online | degraded
     this.registeredAt = null;
     this.lastError = null;
@@ -180,7 +185,7 @@ export class TggAgent{
         'agent-registration','agent-health',
         'source-repo','source-branch','source-commit','source-check-run','source-repos',
         'higgsfield-job','higgsfield-job-status','higgsfield-cancel','higgsfield-retry',
-        'projects-checkpoint','projects-event','projects-registry','project-lens-read-only','navigator-search-read-only','navigator-fuzzy-paths-read-only','code-doctor-read-only','refactor-patch-preview-read-only','agent-recovery'
+        'projects-checkpoint','projects-event','projects-registry','project-lens-read-only','navigator-search-read-only','navigator-fuzzy-paths-read-only','code-doctor-read-only','refactor-patch-preview-read-only','refactor-approval-issue-internal','refactor-branch-only-apply-internal','agent-recovery'
       ],
       job_states:['queued','running','completed','failed','cancelled'],
       honest_job_status:true,
@@ -537,6 +542,57 @@ export class TggAgent{
     const preview=buildPatchPreview({repo,baseSha,files,baseFiles});
     return {...preview,branch:targetBranch,source:'tgg-source-verified-head'};
   }
+  async preparePatchApproval({repo,baseSha,baseBranch='main',files=[],approver='tgg-owner-auto-approval'}={}){
+    if(!this.patchApprovalSecret||Buffer.byteLength(this.patchApprovalSecret)<32)return {ok:false,status:503,code:'patch_approval_secret_not_configured'};
+    const preview=await this.previewPatch({repo,baseSha,branch:baseBranch,files});
+    if(!preview.ok)return preview;
+    const nonce=crypto.randomUUID();
+    const patchBranch='tgg/patch/'+nonce;
+    const plan={
+      repo,branch:patchBranch,base_sha:String(baseSha).toLowerCase(),
+      files:preview.files.map(({path,status,base_hash,proposed_hash})=>({path,status,base_hash,proposed_hash}))
+    };
+    const approval=issuePatchApproval({plan,approver,secret:this.patchApprovalSecret,nonce});
+    return {ok:true,mode:'approval-ready-not-applied',preview,plan,patch_branch:patchBranch,approval};
+  }
+
+  async applyApprovedPatch({repo,baseSha,baseBranch='main',files=[],patchBranch,token}={}){
+    if(!this.patchApprovalSecret||Buffer.byteLength(this.patchApprovalSecret)<32)return {ok:false,status:503,code:'patch_approval_secret_not_configured'};
+    if(!this.projectsInternalToken||Buffer.byteLength(this.projectsInternalToken)<32)return {ok:false,status:503,code:'projects_internal_token_not_configured'};
+    const auth={authorization:'Bearer '+this.projectsInternalToken};
+    const adapters={
+      preview:input=>this.previewPatch(input),
+      checkpoint:input=>this.createCheckpoint({
+        projectId:'tgg-visual-intelligence',repository:'tggm803sc/tggm',
+        branch:input.branch,sha:input.sha,
+        title:'Pre-apply patch checkpoint · '+input.approval_nonce,
+        notes:'Checkpoint captured before an approval-bound Visual Intelligence patch write.',
+        metadata:{patch_branch:input.patch_branch,approval_nonce:input.approval_nonce,patch_digest:input.patch_digest,files:input.files}
+      }),
+      recordApproval:input=>tggFetch(this.projectsUrl,'/v1/patch-approvals',{method:'POST',payload:input,headers:auth}),
+      readBranchHead:async({repo:sourceRepo,branch})=>{
+        const result=await tggFetch(this.sourceUrl,'/v1/repos/'+encodeURIComponent(sourceRepo)+'/branches',{retries:1});
+        if(!result.ok)return result;
+        const found=(result.data?.branches||[]).find(item=>item.name===branch);
+        return found?{ok:true,sha:found.sha}:{ok:false,status:404,code:'branch_not_found'};
+      },
+      createBranch:async({repo:sourceRepo,branch,from})=>{
+        const result=await this.createSourceBranch({repo:sourceRepo,branch,from});
+        if(!result.ok)return result;
+        const found=(result.data?.branches||[]).find(item=>item.name===branch);
+        return found?{ok:true,sha:found.sha}:{ok:false,status:502,code:'created_patch_branch_not_returned'};
+      },
+      consumeApproval:input=>tggFetch(this.projectsUrl,'/v1/patch-approvals/'+encodeURIComponent(input.nonce)+'/consume',{method:'POST',payload:{
+        repo:input.repo,branch:input.branch,base_sha:input.base_sha,patch_digest:input.patch_digest,transaction_id:input.transaction_id
+      },headers:auth}),
+      commit:input=>this.createSourceCommit({repo:input.repo,branch:input.branch,message:input.message,files:input.files,expectedHead:input.expectedHead}),
+      createPull:input=>tggFetch(this.sourceUrl,'/v1/repos/'+encodeURIComponent(input.repo)+'/pulls',{method:'POST',payload:{
+        head:input.head,base:input.base,title:input.title,body:input.body,draft:input.draft
+      }})
+    };
+    return runApprovedPatch({repo,baseBranch,baseSha,files,patchBranch,token,secret:this.patchApprovalSecret,adapters});
+  }
+
   /* Read-only Visual Intelligence Project Lens; reuses existing service APIs. */
   async getProjectLens(){
     const [registry, repositories, health] = await Promise.all([
