@@ -1703,6 +1703,7 @@ export function buildDistrict({
   let litHour = null;
   function animate(time, { reducedMotion = false, hour = 22 } = {}) {
     if (crown) crown.animate(time, { reducedMotion });
+    if (!reducedMotion) streetLife?.animate?.(time);
     // The clock drives the shop lights, window emissive and lamp pools. Two
     // decimal places is finer than the eye can follow and keeps this free.
     const hourKey = Math.round(hour * 100) / 100;
