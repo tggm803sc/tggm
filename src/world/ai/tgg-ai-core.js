@@ -77,7 +77,7 @@ export function buildWorkPlan({
   maxTasks = 4,
   approvedActions = [],
 } = {}) {
-  if (!(autonomy in LEVEL_RANK)) throw new TypeError('Unknown TGG AI autonomy level.');
+  if (!Object.hasOwn(LEVEL_RANK, autonomy)) throw new TypeError('Unknown TGG AI autonomy level.');
   const limit = Number(maxTasks);
   if (!Number.isInteger(limit) || limit < 1 || limit > 12) {
     throw new RangeError('maxTasks must be an integer between 1 and 12.');
