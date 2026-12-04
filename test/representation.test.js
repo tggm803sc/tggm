@@ -12,6 +12,7 @@ import {
   readRepresentation,
   representationCommission,
   representationSummary,
+  recordAgentMeeting,
 } from '../src/world/representation.js';
 
 function careerSave(careerId = 'artist', reputation = 0) {
@@ -94,4 +95,18 @@ test('invalid or stale offers cannot be signed', () => {
   const result = acceptRepresentationOffer(save, 'not-an-offer', { day: 1, at: 100 });
   assert.equal(result.ok, false);
   assert.equal(result.save, save);
+});
+
+test('agent meetings unlock trust-gated introductions and expired contracts cool down cleanly', () => {
+  const promoter = careerSave('promoter', 5);
+  const meeting = recordAgentMeeting(promoter, 'rome-castellanos', { at: 100 });
+  assert.equal(meeting.ok, true);
+  const board = ensureRepresentationOffers(meeting.save, { day: 1, at: 200 });
+  assert.ok(board.state.offers.some((offer) => offer.agentId === 'rome-castellanos'));
+
+  const actorBoard = ensureRepresentationOffers(careerSave('actor', 5), { day: 1, at: 300 });
+  const signed = acceptRepresentationOffer(actorBoard.save, actorBoard.state.offers[0].id, { day: 1, at: 400 });
+  const dayAfterExpiry = ensureRepresentationOffers(signed.save, { day: signed.contract.endsDay + 1, at: 500 });
+  assert.equal(readRepresentation(dayAfterExpiry.save).contract.status, 'expired');
+  assert.equal(dayAfterExpiry.state.offers.length, 0);
 });
