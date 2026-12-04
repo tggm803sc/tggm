@@ -217,6 +217,12 @@ async function main(){
   assert(Array.isArray(navigator.data.results), 'Navigator returns a structured results array');
   log('Navigator search evidence: '+JSON.stringify(navigator.data.results));
   assert(navigator.data.results.some(row => row.path === 'TEST.md' && row.line === 1), 'Navigator returns matching file and line evidence');
+  // Navigator fuzzy path discovery ranks the authoritative Source tree without indexing or writes.
+  const pathResults = await agent.searchNavigatorPaths({repo:repoName, query:'TEST.md', ref:commitSha});
+  assert(pathResults.ok === true, 'Navigator fuzzy path search reads the TGG Source tree');
+  assert(pathResults.mode === 'read-only-fuzzy-paths', 'Navigator path search declares its read-only mode');
+  assert(pathResults.results.some(row => row.path === 'TEST.md'), 'Navigator fuzzy path search returns the matching repository file');
+
 
   // Existing services still respond after agent activity.
   const after = await fetch(SOURCE_URL + '/health');
