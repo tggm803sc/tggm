@@ -481,39 +481,108 @@ marker.position.copy(stops[0].pos);
 
 const camPosition = new THREE.Vector3();
 const camLook = new THREE.Vector3();
+const desiredCamPosition = new THREE.Vector3();
+const desiredCamLook = new THREE.Vector3();
 
-const CAM = { distance: 11.6, height: 5.4, ahead: 10, lookY: 1.5 };
+const CAMERA_MODES = Object.freeze([
+  { id: 'chase', label: 'CHASE' },
+  { id: 'close', label: 'CLOSE' },
+  { id: 'far', label: 'FAR' },
+  { id: 'hood', label: 'HOOD' },
+  { id: 'side', label: 'SIDE' },
+  { id: 'cockpit', label: 'COCKPIT' },
+  { id: 'cinematic', label: 'CINEMA' },
+  { id: 'rear', label: 'REAR' },
+]);
+let cameraModeIndex = 0;
+let desiredCameraFov = 62;
+const cameraButton = document.getElementById('btnCamera');
 
-function snapCamera() {
+function calculateCameraPose() {
   const forward = car.forward;
-  camPosition.set(
-    car.pos.x - forward.x * CAM.distance,
-    CAM.height,
-    car.pos.z - forward.z * CAM.distance,
-  );
-  camLook.set(
-    car.pos.x + forward.x * CAM.ahead,
-    CAM.lookY,
-    car.pos.z + forward.z * CAM.ahead,
-  );
+  const rightX = forward.z;
+  const rightZ = -forward.x;
+  const mode = CAMERA_MODES[cameraModeIndex].id;
+  switch (mode) {
+    case 'close':
+      desiredCamPosition.set(car.pos.x - forward.x * 7.4, 3.7, car.pos.z - forward.z * 7.4);
+      desiredCamLook.set(car.pos.x + forward.x * 8, 1.35, car.pos.z + forward.z * 8);
+      desiredCameraFov = 66;
+      break;
+    case 'far':
+      desiredCamPosition.set(car.pos.x - forward.x * 18, 7.4, car.pos.z - forward.z * 18);
+      desiredCamLook.set(car.pos.x + forward.x * 15, 1.8, car.pos.z + forward.z * 15);
+      desiredCameraFov = 60;
+      break;
+    case 'hood':
+      desiredCamPosition.set(car.pos.x + forward.x * 1.2, 1.55, car.pos.z + forward.z * 1.2);
+      desiredCamLook.set(car.pos.x + forward.x * 28, 1.25, car.pos.z + forward.z * 28);
+      desiredCameraFov = 74;
+      break;
+    case 'side':
+      desiredCamPosition.set(car.pos.x - forward.x * 3.8 + rightX * 6.2, 3.3, car.pos.z - forward.z * 3.8 + rightZ * 6.2);
+      desiredCamLook.set(car.pos.x + forward.x * 4, 1.35, car.pos.z + forward.z * 4);
+      desiredCameraFov = 64;
+      break;
+    case 'cockpit':
+      desiredCamPosition.set(car.pos.x + forward.x * 0.25, 1.45, car.pos.z + forward.z * 0.25);
+      desiredCamLook.set(car.pos.x + forward.x * 22, 1.25, car.pos.z + forward.z * 22);
+      desiredCameraFov = 80;
+      break;
+    case 'cinematic':
+      desiredCamPosition.set(car.pos.x - forward.x * 13 + rightX * 7, 7, car.pos.z - forward.z * 13 + rightZ * 7);
+      desiredCamLook.set(car.pos.x + forward.x * 8, 1.1, car.pos.z + forward.z * 8);
+      desiredCameraFov = 58;
+      break;
+    case 'rear':
+      desiredCamPosition.set(car.pos.x + forward.x * 8, 4.5, car.pos.z + forward.z * 8);
+      desiredCamLook.set(car.pos.x - forward.x * 8, 1.4, car.pos.z - forward.z * 8);
+      desiredCameraFov = 66;
+      break;
+    default:
+      desiredCamPosition.set(car.pos.x - forward.x * 11.6, 5.4, car.pos.z - forward.z * 11.6);
+      desiredCamLook.set(car.pos.x + forward.x * 10, 1.5, car.pos.z + forward.z * 10);
+      desiredCameraFov = 62;
+  }
+}
+
+function updateCameraLabel() {
+  const mode = CAMERA_MODES[cameraModeIndex];
+  cameraButton.textContent = `CAM · ${mode.label}`;
+  cameraButton.setAttribute('aria-label', `Camera view: ${mode.label.toLowerCase()}`);
+  cameraButton.title = `Change camera view · ${mode.label}`;
+}
+
+function cycleCamera() {
+  cameraModeIndex = (cameraModeIndex + 1) % CAMERA_MODES.length;
+  updateCameraLabel();
+  calculateCameraPose();
+  camPosition.copy(desiredCamPosition);
+  camLook.copy(desiredCamLook);
   camera.position.copy(camPosition);
   camera.lookAt(camLook);
+  camera.fov = desiredCameraFov;
+  camera.updateProjectionMatrix();
+}
+
+function snapCamera() {
+  calculateCameraPose();
+  camPosition.copy(desiredCamPosition);
+  camLook.copy(desiredCamLook);
+  camera.position.copy(camPosition);
+  camera.lookAt(camLook);
+  camera.fov = desiredCameraFov;
+  camera.updateProjectionMatrix();
 }
 
 function updateCamera(dt) {
-  const forward = car.forward;
-  const desiredX = car.pos.x - forward.x * CAM.distance;
-  const desiredZ = car.pos.z - forward.z * CAM.distance;
+  calculateCameraPose();
   const follow = 1 - Math.exp(-5.5 * dt);
-  camPosition.x += (desiredX - camPosition.x) * follow;
-  camPosition.z += (desiredZ - camPosition.z) * follow;
-  camPosition.y += (CAM.height - camPosition.y) * follow;
-  camLook.x += (car.pos.x + forward.x * CAM.ahead - camLook.x) * (1 - Math.exp(-7 * dt));
-  camLook.y += (CAM.lookY - camLook.y) * (1 - Math.exp(-7 * dt));
-  camLook.z += (car.pos.z + forward.z * CAM.ahead - camLook.z) * (1 - Math.exp(-7 * dt));
+  camPosition.lerp(desiredCamPosition, follow);
+  camLook.lerp(desiredCamLook, 1 - Math.exp(-7 * dt));
   camera.position.copy(camPosition);
   camera.lookAt(camLook);
-  camera.fov = 62 + Math.min(9, Math.abs(car.speed) * 0.24);
+  camera.fov = desiredCameraFov + Math.min(9, Math.abs(car.speed) * 0.24);
   camera.updateProjectionMatrix();
 }
 
@@ -635,6 +704,8 @@ bindHold(document.getElementById('btnHandbrake'), 'handbrake');
 document.getElementById('btnStart').addEventListener('click', start);
 document.getElementById('btnAgain').addEventListener('click', restart);
 document.getElementById('btnRestart').addEventListener('click', restart);
+cameraButton.addEventListener('click', cycleCamera);
+updateCameraLabel();
 
 const muteButton = document.getElementById('btnMute');
 muteButton.addEventListener('click', () => {
@@ -657,6 +728,7 @@ window.addEventListener('keydown', (event) => {
     const muted = audio.toggleMute();
     muteButton.style.color = muted ? '#8d98a6' : '';
   }
+  if (key === 'c') cycleCamera();
   if (overlayStart.classList.contains('hidden') === false) start();
 });
 
