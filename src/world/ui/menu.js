@@ -13,9 +13,97 @@ import { avatarSvg } from './avatar-preview.js';
 import { defaultAvatarConfig } from '../avatar-config.js';
 import { createFullscreenButton } from './fullscreen-button.js';
 
-const fmtMoney = (value) => `$${Math.max(0, Math.round(value || 0)).toLocaleString('en-US')}`;
+const fmtMoney = (value) => `${Math.max(0, Math.round(value || 0)).toLocaleString('en-US')}`;
 
-export function mountMenu(root, { save, project, onNewCareer, onContinue, onPlayMission, onProduction, onAgency, onDelete }) {
+function mountSettings(root, settings = {}, onChange = () => {}) {
+  const defaults = {
+    displayProfile: 'auto',
+    uiScale: 0,
+    sound: true,
+    subtitles: true,
+    weatherFx: true,
+    reducedMotion: false,
+    cameraShake: true,
+    trafficLaws: true,
+    largeText: false,
+  };
+  const current = { ...defaults, ...(settings || {}) };
+  const overlay = h('div', {
+    class: 'w-menu-settings-overlay',
+    role: 'dialog',
+    'aria-modal': 'true',
+    'aria-label': 'Game settings',
+  });
+  const close = () => overlay.remove();
+  const profile = h(
+    'select',
+    {
+      class: 'w-select',
+      value: current.displayProfile,
+      'aria-label': 'Display profile',
+      onchange: (event) => onChange({ displayProfile: event.target.value }),
+    },
+    [
+      ['auto', 'Auto · device detection'],
+      ['mobile', 'Mobile'],
+      ['desktop', 'Desktop'],
+      ['tv', 'TV / big screen'],
+      ['performance', 'Performance'],
+    ].map(([value, label]) => h('option', { value, selected: current.displayProfile === value }, label)),
+  );
+  const scale = h('input', {
+    class: 'w-range',
+    type: 'range',
+    min: '0.8',
+    max: '1.5',
+    step: '0.05',
+    value: String(current.uiScale >= 0.8 ? current.uiScale : 1),
+    'aria-label': 'Interface scale',
+    oninput: (event) => onChange({ uiScale: Number(event.target.value) }),
+  });
+  const toggles = [
+    ['Sound', 'sound'],
+    ['Subtitles', 'subtitles'],
+    ['Weather effects', 'weatherFx'],
+    ['Reduced motion', 'reducedMotion'],
+    ['Camera shake', 'cameraShake'],
+    ['Traffic rules', 'trafficLaws'],
+    ['Large text', 'largeText'],
+  ].map(([label, key]) =>
+    h(
+      'label',
+      { class: 'w-menu-setting-toggle' },
+      h('span', { text: label }),
+      h('input', {
+        type: 'checkbox',
+        checked: !!current[key],
+        'aria-label': label,
+        onchange: (event) => onChange({ [key]: !!event.target.checked }),
+      }),
+    ),
+  );
+  const panel = h(
+    'section',
+    { class: 'w-menu-settings-panel' },
+    h(
+      'header',
+      { class: 'w-menu-settings-head' },
+      h('div', {}, h('span', { class: 'w-kicker', text: 'TGG WORLD · OPTIONS' }), h('h2', { text: 'Game settings' })),
+      h('button', { class: 'w-icon-btn', type: 'button', text: '✕', 'aria-label': 'Close settings', onclick: close }),
+    ),
+    h('div', { class: 'w-menu-settings-grid' },
+      h('label', { class: 'w-menu-setting-field' }, h('span', { class: 'w-label', text: 'Display profile' }), profile),
+      h('label', { class: 'w-menu-setting-field' }, h('span', { class: 'w-label', text: 'Interface scale' }), scale),
+      ...toggles,
+    ),
+    h('p', { class: 'w-fineprint', text: 'Settings are saved on this device and copied into your career save. Graphics quality can also be adjusted from the in-game pause menu.' }),
+    h('footer', { class: 'w-menu-settings-foot' }, h('button', { class: 'w-btn primary', type: 'button', text: 'Done', onclick: close })),
+  );
+  overlay.appendChild(panel);
+  root.appendChild(overlay);
+}
+
+export function mountMenu(root, { save, project, settings = {}, onSettingsChange, onCharacter, onNewCareer, onContinue, onPlayMission, onProduction, onAgency, onDelete }) {
   const summary = save ? careerSummary(save) : null;
   const world = worldSummary(project);
   const completed = save?.progress?.missionsCompleted || [];
@@ -52,6 +140,7 @@ export function mountMenu(root, { save, project, onNewCareer, onContinue, onPlay
       { class: 'w-menu-top-actions' },
       createFullscreenButton(),
       h('a', { class: 'w-btn ghost w-tv-link', href: './play.html', text: 'TV mode' }),
+      h('button', { class: 'w-btn ghost', type: 'button', text: 'Settings', onclick: () => mountSettings(screen, settings, onSettingsChange) }),
       h('button', { class: 'w-btn ghost', type: 'button', text: 'Agency HQ', onclick: onAgency }),
       h('button', { class: 'w-btn ghost', type: 'button', text: 'Production dashboard', onclick: onProduction }),
     ),
@@ -80,6 +169,9 @@ export function mountMenu(root, { save, project, onNewCareer, onContinue, onPlay
             type: 'button',
             onclick: () => onContinue(resumeId),
           }, summary ? `Continue · ${summary.name}` : 'Continue')
+        : null,
+      save
+        ? h('button', { class: 'w-btn large', type: 'button', onclick: onCharacter }, 'Character Studio')
         : null,
       h('button', { class: 'w-btn large', type: 'button', onclick: onNewCareer }, save ? 'New career' : 'Start career'),
       h('button', { class: 'w-btn large ghost', type: 'button', onclick: onProduction }, 'Enter production'),
