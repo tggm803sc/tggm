@@ -223,7 +223,7 @@ async function main(){
   assert(pathResults.mode === 'read-only-fuzzy-paths', 'Navigator path search declares its read-only mode');
   assert(pathResults.results.some(row => row.path === 'TEST.md'), 'Navigator fuzzy path search returns the matching repository file');
   // Code Doctor analyzes supplied build/test logs without executing commands.
-  const doctor = agent.analyzeCodeDoctor({log:'src/main.ts(4,2): error TS2307: Cannot find module\\nnot ok 2 - sample test'});
+  const doctor = agent.analyzeCodeDoctor({log:'src/main.ts(4,2): error TS2307: Cannot find module\nnot ok 2 - sample test'});
   assert(doctor.ok === true && doctor.mode === 'read-only-log-analysis', 'Code Doctor returns an explicitly read-only analysis');
   assert(doctor.summary.errors === 2, 'Code Doctor counts compiler and test errors');
   assert(doctor.diagnostics.some(row => row.hint.category === 'dependency_or_import'), 'Code Doctor provides a cautious missing-module hint');
