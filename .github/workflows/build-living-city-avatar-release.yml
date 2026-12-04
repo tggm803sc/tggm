@@ -1,9 +1,13 @@
 name: Build complete Living City avatar-fix source release
 
 on:
+  pull_request:
+    branches:
+      - tgg-world/living-city-cameras
+    types: [opened, synchronize, reopened]
   push:
     branches:
-      - release/living-city-avatar-fix-2027
+      - tgg-world/living-city-cameras
 
 permissions:
   contents: write
@@ -19,12 +23,13 @@ jobs:
       - name: Check out merged Living City source
         uses: actions/checkout@v4
         with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
           fetch-depth: 0
 
       - name: Download and preserve the complete existing production workspace
         env:
           GH_TOKEN: ${{ github.token }}
-          BASE_SOURCE_COMMIT: 51676b6f3e04db4ebef711b21995d07ba64c80cf
+          BASE_SOURCE_COMMIT: 51676b6f3e04db4ebef711b21995d07ba64c80cf\n          SOURCE_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
           BASE_RELEASE: tgg-living-city-source-cinematic-intro-2027
           ARCHIVE: tgg-world-source-avatar-fix-2027.zip
         run: |
@@ -35,7 +40,7 @@ jobs:
 
           # Port only the reviewed delta from the pinned source commit. This
           # preserves the complete existing binary asset payload and licenses.
-          git diff --name-status "$BASE_SOURCE_COMMIT" "$GITHUB_SHA" -- . ':(exclude).github/workflows/build-living-city-avatar-release.yml' > /tmp/source-delta.txt
+          git diff --name-status "$BASE_SOURCE_COMMIT" "$SOURCE_COMMIT" -- . ':(exclude).github/workflows/build-living-city-avatar-release.yml' > /tmp/source-delta.txt
           cat /tmp/source-delta.txt
           while IFS=$'\t' read -r status path; do
             case "$status" in
@@ -79,4 +84,4 @@ jobs:
           RELEASE_TAG: tgg-living-city-source-avatar-fix-2027
         run: |
           set -euo pipefail
-          gh release create "$RELEASE_TAG" "$ARCHIVE"             --repo "$GITHUB_REPOSITORY"             --title "TGG Living City complete source — premade avatar fix"             --notes "Complete production workspace based on the prior verified release, with the merged premade-avatar production-loading fix from commit $GITHUB_SHA. The original binary asset payload and licensing evidence are preserved. SHA-256 and exact archive size are recorded in this workflow run summary."
+          gh release create "$RELEASE_TAG" "$ARCHIVE"             --repo "$GITHUB_REPOSITORY"             --title "TGG Living City complete source — premade avatar fix"             --notes "Complete production workspace based on the prior verified release, with the merged premade-avatar production-loading fix from commit $SOURCE_COMMIT. The original binary asset payload and licensing evidence are preserved. SHA-256 and exact archive size are recorded in this workflow run summary."
