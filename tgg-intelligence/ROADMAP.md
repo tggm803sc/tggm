@@ -21,8 +21,12 @@ Content-hash file index; JS/TS and JSON/Markdown symbol providers first; C++/Unr
 
 ## Phase 3 — Safe Patch and Refactor
 
-**Implemented first preview slice (follow-up PR):** a read-only patch planner verifies the requested base SHA against the current TGG Source branch head, reads exact base file contents, rejects stale revisions and unsafe paths, and returns bounded per-file diff/hash evidence. It does not apply, commit, or create branches. Source file reads now preserve exact trailing whitespace/newlines so patch evidence is reliable.\n\n**Implemented approval primitive (current follow-up):** short-lived HMAC-signed approval envelopes bind one approver, repository, dedicated `tgg/patch/*` branch, exact base SHA and canonical per-file patch digest. Signature, target, digest, expiry, actor, path and TTL checks are covered by deterministic tests. This is a token primitive only: it does not persist or consume nonces, expose an apply endpoint, write files, commit, or deploy. The apply service must add durable one-time nonce consumption through the existing TGG Projects evidence/checkpoint system before any write.
-Next: durable approval/nonce ledger in TGG Projects; recheck the exact branch head immediately before apply; apply only to a dedicated patch branch; create a checkpoint before writes; targeted checks; and verified rollback. Supported-language rename/extract follows after the transaction path is proven.
+**Implemented first preview slice (follow-up PR):** a read-only patch planner verifies the requested base SHA against the current TGG Source branch head, reads exact base file contents, rejects stale revisions and unsafe paths, and returns bounded per-file diff/hash evidence. It does not apply, commit, or create branches. Source file reads now preserve exact trailing whitespace/newlines so patch evidence is reliable.
+
+**Implemented durable approval ledger (PR #114):** TGG Projects verifies signed envelopes, persists approval records, and consumes nonces exactly once against the bound repository, patch branch, base SHA and digest.
+
+**Controlled apply (current slice):** internal bearer-protected Agent endpoints issue approvals and apply them only to a dedicated `tgg/patch/<nonce>` branch. The orchestrator checkpoints first, rechecks the source branch twice, consumes the approval immediately before the write, uses Source compare-and-commit, and opens a draft pull request. It does not merge or deploy.
+Next: targeted test execution on the draft PR, branch cleanup for interrupted transactions, rollback evidence, and end-to-end recovery certification. Supported-language rename/extract follows after the transaction path is proven.
 
 **Gate:** stale revisions, path traversal, partial failures, denied permissions, rollback and no-op tests.
 
