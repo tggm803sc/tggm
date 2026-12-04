@@ -3,7 +3,7 @@
  * arbitrary local paths or executes repository content.
  */
 function normalize(value){
-  return String(value||'').toLowerCase().replace(/\\\\/g,'/').replace(/[^a-z0-9._/-]+/g,' ').trim();
+  return String(value||'').toLowerCase().replace(/\\/g,'/').replace(/[^a-z0-9._/-]+/g,' ').trim();
 }
 
 function subsequenceScore(candidate, query){
@@ -22,8 +22,8 @@ export function rankNavigatorPaths(files, query, {limit=50, extensions=[]}={}){
   const q=normalize(query);
   if(!q)throw new Error('query_required');
   if(q.length>200)throw new Error('query_too_long');
-  const terms=q.split(/\\s+/).filter(Boolean);
-  const allowed=new Set((Array.isArray(extensions)?extensions:[]).map(x=>String(x).toLowerCase().replace(/^\\./,'')));
+  const terms=q.split(/\s+/).filter(Boolean);
+  const allowed=new Set((Array.isArray(extensions)?extensions:[]).map(x=>String(x).toLowerCase().replace(/^\./,'')));
   const max=Math.max(1,Math.min(200,Number(limit)||50));
   const ranked=[];
   for(const file of Array.isArray(files)?files:[]){
