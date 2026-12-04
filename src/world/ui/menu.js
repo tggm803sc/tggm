@@ -13,7 +13,7 @@ import { avatarSvg } from './avatar-preview.js';
 import { defaultAvatarConfig } from '../avatar-config.js';
 import { createFullscreenButton } from './fullscreen-button.js';
 
-const fmtMoney = (value) => '
+const fmtMoney = (value) => '$' + Math.max(0, Math.round(value || 0)).toLocaleString('en-US');
 
 function mountSettings(root, settings = {}, onChange = () => {}) {
   const defaults = {
