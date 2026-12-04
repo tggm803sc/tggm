@@ -893,13 +893,13 @@ function startGame(missionId, options = {}) {
         RUNTIME.save = pushAlert(payout.save, {
           kind: 'opportunity',
           title: `Job done · ${result.offer.title}`,
-          body: `${payout.netCash} paid${payout.commission ? ` · ${payout.commission} agency commission` : ''} · +${result.reward.reputation} rep · +${result.reward.xp} XP · career +${result.reward.careerXp} XP · +${result.reward.followers} followers`,
+          body: `$${payout.netCash} paid${payout.commission ? ` · $${payout.commission} agency commission` : ''} · +${result.reward.reputation} rep · +${result.reward.xp} XP · career +${result.reward.careerXp} XP · +${result.reward.followers} followers`,
           section: 'jobs',
         });
         persistSave();
         hud.setSave(RUNTIME.save);
         hud.showToast(
-          `${result.offer.title} · ${payout.netCash} paid${payout.commission ? ` · ${payout.commission} agency commission` : ''} · +${result.reward.reputation} rep · +${result.reward.followers} followers`,
+          `${result.offer.title} · $${payout.netCash} paid${payout.commission ? ` · $${payout.commission} agency commission` : ''} · +${result.reward.reputation} rep · +${result.reward.followers} followers`,
           5,
         );
         audio.success();
@@ -970,7 +970,7 @@ function startGame(missionId, options = {}) {
         RUNTIME.save = pushAlert(RUNTIME.save, {
           kind: 'job',
           title: `${careerWork(RUNTIME.save, { hour }).label} · ${result.rank}`,
-          body: `${payout.netCash} paid${payout.commission ? ` · ${payout.commission} agency commission` : ''} · +${result.reputation} rep · career +${result.careerXp} XP${
+          body: `$${payout.netCash} paid${payout.commission ? ` · $${payout.commission} agency commission` : ''} · +${result.reputation} rep · career +${result.careerXp} XP${
             result.tierUp ? ' · RANK UP' : ''
           }`,
           section: 'jobs',
