@@ -1,6 +1,7 @@
 // TGG World Character Studio panel — built separately so identity tools remain
 // available even if the WebGL game bundle is slow to initialize.
 import { FACE_CONTROLS, EXPRESSIONS, WARDROBE_CATEGORIES, WARDROBE_ITEMS } from './character-data.js';
+import { savePlayerAvatar } from './player-avatar.js';
 
 const STYLE = `
 .tgg-cs-trigger{min-width:44px;min-height:44px;font-weight:800;letter-spacing:.06em}
@@ -51,6 +52,21 @@ function setStatus(message, error = false) {
   statusNode.style.color = error ? '#ff8a8a' : '#aeb8c5';
 }
 
+function safeStorage() {
+  try { return window.localStorage; } catch { return null; }
+}
+
+function persistPlayerAppearance() {
+  if (!runtime?.character) return false;
+  const result = savePlayerAvatar(safeStorage(), runtime.character);
+  if (result.status === 'saved') {
+    setStatus('Your player appearance is saved on this device.');
+    return true;
+  }
+  setStatus('Appearance updated, but device storage is unavailable.', true);
+  return false;
+}
+
 function refreshFaceValues() {
   for (const [id, input] of faceInputs) {
     const value = runtime.character.getFaceControl(id);
@@ -82,6 +98,7 @@ function refreshLooks() {
     load.type = 'button';
     load.addEventListener('click', () => {
       if (runtime.character.loadLook(look.id)) {
+        persistPlayerAppearance();
         refreshFaceValues();
         refreshWardrobeValues();
         refreshLooks();
@@ -139,6 +156,7 @@ function mount() {
     button.type = 'button';
     button.addEventListener('click', () => {
       runtime.character.setExpression(id);
+      persistPlayerAppearance();
       refreshFaceValues();
       setStatus(`Expression: ${expression.name}`);
     });
@@ -165,6 +183,7 @@ function mount() {
     const output = node('output', '', Number(input.value).toFixed(2));
     input.addEventListener('input', () => {
       runtime.character.setFaceControl(control.id, Number(input.value));
+      persistPlayerAppearance();
       output.value = Number(input.value).toFixed(2);
     });
     field.append(label, output, input);
@@ -193,6 +212,7 @@ function mount() {
     wardrobeInputs.set(category, select);
     select.addEventListener('change', () => {
       if (runtime.character.setWardrobeItem(category, select.value)) {
+        persistPlayerAppearance();
         setStatus(`Updated ${category.replace(/[A-Z]/g, ' $&').toLowerCase()}`);
       }
     });
@@ -220,6 +240,7 @@ function mount() {
       return;
     }
     runtime.character.saveLook(name);
+    persistPlayerAppearance();
     nameInput.value = '';
     refreshLooks();
     setStatus(`Saved look: ${name}`);
