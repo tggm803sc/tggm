@@ -60,6 +60,7 @@ import { missionAvailable } from './progression.js';
 import { mountMenu } from './ui/menu.js';
 import { mountCreation } from './ui/creation.js';
 import { openAvatarStudio } from './ui/avatar-studio.js';
+import { wardrobeToSave } from './avatar/wardrobe.js';
 import { mountDashboard } from './ui/dashboard.js';
 import { mountAgency } from '../agency/ui/hq.js';
 import { loadAgency, resetAgency, saveAgency } from '../agency/store.js';
@@ -991,6 +992,15 @@ function startGame(missionId, options = {}) {
           // `profile.avatar` changes, and the revision guard still applies.
           openAvatarStudio({
             avatar: save.profile?.avatar,
+            wardrobe: save.profile?.wardrobe,
+            // Saved looks live on the same save as the avatar and are written
+            // through the same revision guard: a look can never cost cash,
+            // reputation or a mission, and a stale save is still rejected.
+            onWardrobe: (wardrobe) => {
+              RUNTIME.save = wardrobeToSave(RUNTIME.save, wardrobe);
+              persistSave();
+              hud.setSave(RUNTIME.save);
+            },
             onSave: (avatar) => {
               const applied = applyAvatarToSave(RUNTIME.save, avatar);
               if (!applied.ok) {
