@@ -1,0 +1,37 @@
+name: Audit Living City full-workspace extra assets
+
+on:
+  push:
+    branches:
+      - recovery/publish-living-city-source-24448
+    paths:
+      - .github/workflows/audit-living-city-extra-assets.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download and inspect the original full workspace package
+        run: |
+          set -euo pipefail
+          curl --fail --location --retry 3 --retry-all-errors \
+            https://github.com/tggm803sc/tggm/releases/download/tgg-world-source-f1ee213/tgg-world-source-f1ee213.zip \
+            --output /tmp/full.zip
+          mkdir -p /tmp/full
+          unzip -q /tmp/full.zip -d /tmp/full
+          echo "== All GLB files under public/assets =="
+          find /tmp/full/public/assets -type f -iname '*.glb' -printf '%s %p\n' | sort -nr
+          echo "== Size by public/assets subdirectory =="
+          du -ah /tmp/full/public/assets | sort -h | tail -40
+          echo "== Candidate license, manifest and source evidence files =="
+          find /tmp/full/public/assets /tmp/full/src/world/assets -type f \
+            \( -iname '*license*' -o -iname '*manifest*' -o -iname '*readme*' -o -iname '*credits*' \) \
+            -printf '%p\n' | sort
+          echo "== Source delivery metadata =="
+          find /tmp/full/artifacts /tmp/full/docs -type f \
+            \( -iname '*handoff*' -o -iname '*asset*delivery*' -o -iname '*manifest*' \) \
+            -printf '%p\n' | sort | head -200
