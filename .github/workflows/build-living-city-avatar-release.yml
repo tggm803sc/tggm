@@ -30,7 +30,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           BASE_SOURCE_COMMIT: 51676b6f3e04db4ebef711b21995d07ba64c80cf
-          SOURCE_COMMIT: ${{ inputs.source_commit }}
           BASE_RELEASE: tgg-living-city-source-cinematic-intro-2027
           SOURCE_COMMIT: ${{ inputs.source_commit }}
         run: |
