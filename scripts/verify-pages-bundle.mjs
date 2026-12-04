@@ -80,6 +80,21 @@ const listFiles = (dir, prefix = '') => readdirSync(dir, { withFileTypes: true }
 const bundle = listFiles(DIST);
 const totalBytes = bundle.reduce((sum, file) => sum + file.size, 0);
 
+// Prove every selectable premade outfit was emitted by Vite into dist/.
+const PREMADE_AVATARS = ['male-suit', 'female-suit', 'male-hoodie', 'female-punk'];
+const premadeAvatars = PREMADE_AVATARS.map((id) => {
+  const matches = bundle.filter((file) => {
+    const name = file.path.split('/').pop();
+    return file.path.startsWith('assets/') && name.startsWith(`${id}-`) && name.endsWith('.glb');
+  });
+  if (matches.length !== 1) {
+    fail(`expected exactly one built GLB for ${id}, found ${matches.length}`);
+    return null;
+  }
+  if (matches[0].size < 100_000) fail(`${id} GLB is unexpectedly small (${matches[0].size} bytes)`);
+  return { id, path: matches[0].path, bytes: matches[0].size };
+}).filter(Boolean);
+
 // 4. Census: a build that silently drops the heavy assets still passes 1-3.
 const currencyOf = (files) => countExtensions(files);
 const sources = currencyOf([...walkFiles('src'), ...walkFiles('public')]);
@@ -104,6 +119,7 @@ const worldScripts = [...new Set([...worldHtml.matchAll(/assets\/[A-Za-z0-9._-]+
 const manifest = {
   avatar: avatar ? `assets/${avatar}` : null,
   avatarBytes: avatar ? statSync(join(assetsDir, avatar)).size : null,
+  premadeAvatars,
   worldChunk: worldScripts[0]?.path || null,
   worldChunkBytes: worldScripts[0]?.size || null,
   worldCss: (worldHtml.match(/assets\/[A-Za-z0-9._-]+\.css/) || [null])[0],
