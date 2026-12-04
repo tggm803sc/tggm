@@ -92,7 +92,7 @@ export const DISTRICT_BUILDINGS = [
   { id: 'crown-heights', name: 'Crown Heights', x: -40, z: 105, w: 34, d: 46, height: 44, style: 'glass', storefront: true, landmarkId: 'voss-office' },
   { id: 'harborline', name: 'Harborline', x: 40, z: 105, w: 34, d: 46, height: 29, style: 'glass', storefront: true, landmarkId: 'harborline' },
   { id: 'nadine-salon', name: 'Nadine’s Salon', x: -72, z: 105, w: 24, d: 46, height: 12, style: 'brick', storefront: true, landmarkId: 'nadine-salon' },
-  { id: 'west-annex', name: 'West Annex', x: -124, z: 105, w: 36, d: 46, height: 14, style: 'warehouse', storefront: false },
+  { id: 'west-annex', name: 'Meridian Talent Exchange', x: -124, z: 105, w: 36, d: 46, height: 18, style: 'glass', storefront: true, landmarkId: 'meridian-talent-exchange' },
   { id: 'north-lofts', name: 'North Lofts', x: 124, z: 105, w: 36, d: 46, height: 35, style: 'deco', storefront: true, landmarkId: 'crown-records' },
   { id: 'meridian-festival', name: 'Meridian Festival', x: -48, z: 180, w: 60, d: 36, height: 11, style: 'venue', storefront: true, landmarkId: 'meridian-festival' },
   { id: 'south-lot', name: 'Park & Ride', x: 40, z: -132, w: 34, d: 20, height: 0, style: 'lot', storefront: false },
@@ -188,6 +188,9 @@ export const RETAIL_UNITS = {
   'nadine-salon': [
     { name: 'NADINE’S SALON', tagline: 'ONE CHAIR · WALK IN', color: '#e8c76a', awning: '#332a1a' },
   ],
+  'west-annex': [
+    { name: 'MERIDIAN TALENT EXCHANGE', tagline: 'REPRESENTATION · BOOKINGS · MEETINGS', color: '#c9a2ff', awning: '#241a30' },
+  ],
   'north-lofts': [
     { name: 'CROWN RECORDS', tagline: 'LISTENING ROOM', color: '#9fe8d8', awning: '#1c3330' },
     { name: 'CRATE DIGGERS', tagline: 'BUY · SELL · TRADE', color: '#c9a24a', awning: '#2e2618' },
@@ -278,6 +281,16 @@ export const DISTRICT_LANDMARKS = [
     z: 105,
     entrance: { x: 40, z: 136 },
     marker: '#d9a24a',
+  },
+  {
+    id: 'meridian-talent-exchange',
+    name: 'Meridian Talent Exchange',
+    kind: 'office',
+    opportunity: 'Talent representation · agency meetings · career introductions',
+    x: -124,
+    z: 105,
+    entrance: { x: -124, z: 136 },
+    marker: '#c9a2ff',
   },
   {
     id: 'west-depot',
@@ -403,6 +416,7 @@ export const NEON_SIGNS = [
   { id: 'sign-diner', x: -106.5, z: 48, rotation: Math.PI / 2, title: 'DINER', subtitle: 'OPEN LATE · COUNTER', color: '#f0c94a', width: 4.2, height: 1.9 },
   { id: 'sign-records', x: 106.5, z: 130, rotation: -Math.PI / 2, title: 'CROWN', subtitle: 'RECORDS · LISTENING ROOM', color: '#9fe8d8', width: 4.6, height: 2.0 },
   { id: 'sign-harborline', x: 56.5, z: 138, rotation: -Math.PI / 2, title: 'HARBORLINE', subtitle: 'PIER ROOMS · VENUE GROUP', color: '#d9a24a', width: 5.0, height: 2.1 },
+  { id: 'sign-talent-exchange', x: -106.5, z: 138, rotation: Math.PI / 2, title: 'TALENT EXCHANGE', subtitle: 'REPRESENTATION · BOOKINGS', color: '#c9a2ff', width: 5.8, height: 2.2 },
   { id: 'sign-depot', x: -106.5, z: -26, rotation: Math.PI / 2, title: 'DEPOT', subtitle: 'REHEARSAL · LOAD-IN', color: '#8fb6c9', width: 4.4, height: 1.9 },
 ];
 
