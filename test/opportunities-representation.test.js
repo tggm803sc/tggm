@@ -5,12 +5,12 @@ import { OPPORTUNITY_TEMPLATES, opportunityRequirement } from '../src/world/oppo
 
 const template = OPPORTUNITY_TEMPLATES.find((entry) => entry.id === 'crown-label-showcase');
 
-function saveWithContract(contract = null) {
+function saveWithContract(careerId = 'artist', contract = null) {
   return {
-    profile: { careerId: 'artist', reputation: 20 },
+    profile: { careerId, reputation: 20 },
     world: {
       day: 2,
-      career: { careerId: 'artist', xp: 400 },
+      career: { careerId, xp: 400 },
       representation: { contract },
     },
   };
@@ -41,4 +41,22 @@ test('expired representation cannot keep agency opportunities open', () => {
     unlocks: ['label-showcase'],
   }), { day: 2 });
   assert.equal(result.ok, false);
+});
+
+test('publishing, screen, touring and creator agencies unlock their matching jobs', () => {
+  const cases = [
+    ['meridian-publishing-admin', 'producer', 'publishing-admin'],
+    ['silverline-film-audition', 'actor', 'film-auditions'],
+    ['atlas-regional-tour-routing', 'promoter', 'tour-routing'],
+    ['signal-brand-campaign', 'creator', 'brand-campaigns'],
+  ];
+  for (const [id, careerId, unlock] of cases) {
+    const job = OPPORTUNITY_TEMPLATES.find((entry) => entry.id === id);
+    const result = opportunityRequirement(job, saveWithContract(careerId, {
+      status: 'active',
+      endsDay: 10,
+      unlocks: [unlock],
+    }), { day: 2 });
+    assert.equal(result.ok, true, id);
+  }
 });
