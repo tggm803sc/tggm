@@ -227,6 +227,22 @@ async function main(){
   assert(doctor.ok === true && doctor.mode === 'read-only-log-analysis', 'Code Doctor returns an explicitly read-only analysis');
   assert(doctor.summary.errors === 2, 'Code Doctor counts compiler and test errors');
   assert(doctor.diagnostics.some(row => row.hint.category === 'dependency_or_import'), 'Code Doctor provides a cautious missing-module hint');
+  // Safe Refactor preview reads the exact TGG Source base and never writes a commit.
+  const preview = await agent.previewPatch({
+    repo:repoName,
+    branch:branchName,
+    baseSha:commitSha,
+    files:[{path:'TEST.md',content:'TGG Kilo Code integration test\nUpdated by preview only.\n'}]
+  });
+  assert(preview.ok === true && preview.mode === 'read-only-patch-preview', 'Patch Preview is explicitly read-only');
+  assert(preview.apply_state === 'not_applied' && preview.changed_files === 1, 'Patch Preview reports changes without applying them');
+  assert(preview.files[0].status === 'modified' && preview.files[0].base_hash, 'Patch Preview includes the verified base file hash');
+  assert(preview.files[0].additions === 1 && preview.files[0].deletions === 0, 'Patch Preview preserves trailing newline semantics in exact source content');
+  const stalePreview = await agent.previewPatch({repo:repoName,branch:branchName,baseSha:'0'.repeat(40),files:[{path:'TEST.md',content:'stale'}]});
+  assert(stalePreview.code === 'stale_base' && stalePreview.status === 409, 'Patch Preview rejects a stale base revision');
+  const unchangedHead = await agent.searchNavigator({repo:repoName,query:'integration test',ref:commitSha});
+  assert(unchangedHead.ok === true, 'Preview leaves the canonical source commit intact');
+
 
 
 
