@@ -32,9 +32,13 @@ jobs:
           BASE_SOURCE_COMMIT: 51676b6f3e04db4ebef711b21995d07ba64c80cf
           SOURCE_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
           BASE_RELEASE: tgg-living-city-source-cinematic-intro-2027
-          ARCHIVE: tgg-world-source-avatar-fix-2027.zip
         run: |
           set -euo pipefail
+          SHORT_SHA="${SOURCE_COMMIT:0:12}"
+          ARCHIVE="tgg-world-source-avatar-fix-${SHORT_SHA}-run${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}.zip"
+          RELEASE_TAG="tgg-living-city-source-avatar-fix-${SHORT_SHA}-run${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          echo "ARCHIVE=$ARCHIVE" >> "$GITHUB_ENV"
+          echo "RELEASE_TAG=$RELEASE_TAG" >> "$GITHUB_ENV"
           mkdir -p /tmp/base /tmp/source
           gh release download "$BASE_RELEASE" --repo "$GITHUB_REPOSITORY" --pattern "tgg-world-source-cinematic-intro-2027.zip" --dir /tmp/base
           unzip -q /tmp/base/tgg-world-source-cinematic-intro-2027.zip -d /tmp/source
@@ -79,8 +83,6 @@ jobs:
       - name: Create immutable release and upload complete archive
         env:
           GH_TOKEN: ${{ github.token }}
-          ARCHIVE: tgg-world-source-avatar-fix-2027.zip
-          RELEASE_TAG: tgg-living-city-source-avatar-fix-2027
           SOURCE_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
           set -euo pipefail
