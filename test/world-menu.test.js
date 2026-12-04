@@ -59,3 +59,32 @@ test('a saved career gets direct Continue and Character Studio actions', () => {
     dom.restore();
   }
 });
+
+
+test('the Profiles menu shows three independent career slots', () => {
+  const dom = installDom();
+  try {
+    const root = dom.createElement('main');
+    const save = makeSave();
+    let createdSlot = null;
+    mountMenu(root, {
+      save,
+      project: null,
+      profiles: [save],
+      activeSlot: 'slot-1',
+      onSelectProfile() {},
+      onCreateInSlot(slot) { createdSlot = slot; },
+    });
+    const profilesButton = root.querySelectorAll('button').find((button) => button.textContent === 'Profiles');
+    assert.ok(profilesButton, 'Profiles should be available from the title menu');
+    profilesButton.click();
+    assert.ok(root.querySelector('.w-menu-profiles-overlay'));
+    assert.equal(root.querySelectorAll('.w-profile-slot').length, 3);
+    const createButtons = root.querySelectorAll('button').filter((button) => button.textContent === 'Create career');
+    assert.equal(createButtons.length, 2, 'the two unused slots should offer career creation');
+    createButtons[0].click();
+    assert.equal(createdSlot, 'slot-2');
+  } finally {
+    dom.restore();
+  }
+});
