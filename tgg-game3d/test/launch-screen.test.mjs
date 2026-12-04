@@ -9,6 +9,8 @@ test('TGG World opens on the immersive console-style title screen', () => {
   assert.match(html, /class="overlay launch-overlay"/);
   assert.match(html, /id="launchTitle">MAKE/);
   assert.match(html, /class="launch-mission"/);
+  assert.match(html, /id="bootError" class="boot-error"/);
+  assert.match(html, /unhandledrejection/);
   assert.match(html, /id="btnStart" class="cta launch-cta"/);
   assert.match(html, /href="\.\/cargo-mission\.html"/);
 });
@@ -23,4 +25,5 @@ test('launch screen has responsive phone layout and respects reduced motion', ()
   assert.match(css, /@media\s*\(max-width:\s*680px\)/);
   assert.match(css, /@media\s*\(max-width:\s*420px\)/);
   assert.match(css, /prefers-reduced-motion:\s*reduce/);
+  assert.match(css, /\.boot-error\[hidden\]/);
 });
