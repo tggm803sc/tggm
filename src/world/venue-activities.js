@@ -226,6 +226,21 @@ export const VENUE_ACTIVITY_SCRIPTS = {
     kind: 'event',
     action: 'perform',
   },
+  'meridian-talent-exchange': {
+    kind: 'dialogue',
+    action: 'brief',
+    lines: [
+      { speakerId: 'deuce-hamilton', line: 'Welcome to the Exchange. We make introductions; we do not promise careers.' },
+      { speakerId: 'imani-rowe', line: 'I checked the roster, the commission terms and the exit clauses. They are all on the same page for once.' },
+      { speakerId: 'deuce-hamilton', line: 'Read the representation brief. If the work fits, we can arrange a meeting. If it does not, walk out clean.' },
+    ],
+    prompt: 'How do you approach the representation meeting?',
+    options: [
+      { id: 'independent', label: 'Keep full independence' },
+      { id: 'limited', label: 'Consider a limited-term agreement' },
+      { id: 'introductions', label: 'Ask for introductions only' },
+    ],
+  },
   'nadine-salon': {
     kind: 'dialogue',
     action: 'appointment',

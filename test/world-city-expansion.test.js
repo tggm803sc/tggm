@@ -41,8 +41,8 @@ test('building facade texture resolution scales with the active visual detail ti
 
 const colliders = districtColliders();
 
-test('seventeen businesses are enterable, and each has a matching landmark and building', () => {
-  assert.equal(VENUES.length, 17);
+test('eighteen businesses are enterable, and each has a matching landmark and building', () => {
+  assert.equal(VENUES.length, 18);
   for (const venue of VENUES) {
     const landmark = DISTRICT_LANDMARKS.find((entry) => entry.id === venue.id);
     assert.ok(landmark, `${venue.id} has no landmark`);
@@ -113,7 +113,7 @@ test('the new sidewalk routes have schedules, barks and safe loiter points', () 
 });
 
 test('the avenue neon plan is placed inside the district and points at real rooms', () => {
-  assert.equal(NEON_SIGNS.length, 8);
+  assert.equal(NEON_SIGNS.length, 9);
   const ids = new Set(NEON_SIGNS.map((sign) => sign.id));
   assert.equal(ids.size, NEON_SIGNS.length);
   for (const sign of NEON_SIGNS) {

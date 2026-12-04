@@ -67,7 +67,7 @@ test('the Harborline preset builds a complete district of its own', () => {
 
   // Landmarks and NPCs exist only where the plan built their place.
   const landmarkBuildingIds = new Set(plan.buildings.map((building) => building.landmarkId).filter(Boolean));
-  assert.equal(scene.landmarks.length, 7);
+  assert.equal(scene.landmarks.length, 8);
   scene.landmarks.forEach((landmark) => {
     assert.ok(landmarkBuildingIds.has(landmark.id), `${landmark.id} has no building in Harborline`);
   });

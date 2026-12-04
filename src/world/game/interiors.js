@@ -196,7 +196,7 @@ export function buildInterior(venue, { settings } = {}) {
       leg.position.set(x, 0.6, -1.6);
       root.add(leg);
     });
-    const board = signBoard('HARBORLINE', 'PIER ROOMS · SEASON 3', { width: 5.4, height: 2, color: '#d9a24a', background: '#12161b' });
+    const board = signBoard(venue.name.toUpperCase(), venue.blurb, { width: 5.4, height: 2, color: palette.trim, background: '#12161b' });
     board.position.set(0, 3.2, -HALF_D + 0.8);
     root.add(board);
   } else if (venue.kind === 'executive') {
