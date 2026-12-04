@@ -1,0 +1,21 @@
+name: Publish complete pinned Living City source archive
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/publish-existing-living-city-source.yml
+
+permissions:
+  contents: write
+
+jobs:
+  publish-existing-snapshot:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Publish the existing full source snapshot release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release edit tgg-world-source-f1ee213 --repo tggm803sc/tggm --draft=false
+          gh release view tgg-world-source-f1ee213 --repo tggm803sc/tggm --json isDraft,tagName,url,assets
