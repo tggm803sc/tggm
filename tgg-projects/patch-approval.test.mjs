@@ -53,7 +53,7 @@ test('approval consumption rejects a different patch digest and expired records'
   const changed=fixture();
   await store.createPatchApprovalRecord(changed);
   await assert.rejects(()=>store.consumePatchApprovalRecord({...changed,transaction_id:'apply-1',patch_digest:'d'.repeat(64)}),/approval_patch_mismatch/);
-  const expired={...fixture(),expires_at:Date.now()-1};
+  const expired={...fixture(),issued_at:Date.now()-10000,expires_at:Date.now()-1};
   await store.createPatchApprovalRecord(expired);
   await assert.rejects(()=>store.consumePatchApprovalRecord({...expired,transaction_id:'apply-2'}),/approval_expired/);
 });
