@@ -434,10 +434,10 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
     // environment reflection strength and texture filtering to existing
     // materials instead of waiting for a new world session.
     scene.environmentIntensity = settings.reflections ? 1.25 : 1;
-    const maxAnisotropy = renderer.capabilities.getMaxAnisotropy?.() || 1;
+    const maxAnisotropy = renderer.capabilities?.getMaxAnisotropy?.() || 1;
     const targetAnisotropy = Math.max(1, Math.min(maxAnisotropy, settings.anisotropy || 1));
     const updatedTextures = new Set();
-    scene.traverse((object) => {
+    scene.traverse?.((object) => {
       const materials = Array.isArray(object.material)
         ? object.material
         : object.material
