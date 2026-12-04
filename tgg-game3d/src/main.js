@@ -8,6 +8,7 @@ import { Signals } from './signals.js';
 import { setupMinimap, drawMinimap } from './hud.js';
 import { EngineAudio } from './audio.js';
 import { createGraphicsStudio } from './graphics/studio.js';
+import { createCharacter, CHARACTER_PRESETS } from './character.js';
 import {
   SAVE_KEY,
   BACKUP_KEY,
@@ -69,6 +70,18 @@ const graphicsStudio = createGraphicsStudio({
     return { profile: name, pixelRatio: renderer.getPixelRatio() };
   },
 });
+
+// Create character (Local protagonist)
+let character = null;
+(async () => {
+  character = await createCharacter('local');
+  scene.add(character.getGroup());
+  // Position character at Studio 808 for character close-up view
+  character.getGroup().position.set(195, 0, -117);
+  character.getGroup().rotation.y = Math.PI;
+  // Expose character to graphics studio for photo views
+  graphicsStudio.setCharacter?.(character);
+})();
 
 
 scene.add(new THREE.HemisphereLight(0x33486b, 0x06080b, 1.2));

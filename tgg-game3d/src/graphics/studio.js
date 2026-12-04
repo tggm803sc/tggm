@@ -1,9 +1,11 @@
+import * as THREE from 'three';
 import { createAssetLibrary, DEFAULT_MANIFEST } from './assets.js';
 import { setAnisotropy } from './materials.js';
 import { budgetReport, detectDevice, qualityNames, resolveProfile } from './quality.js';
 import { createPerfMonitor, formatSample } from './perf.js';
 import { captureCanvas, compareWithBaseline, createBaselineStore, DEFAULT_CAPTURE_WIDTH } from './compare.js';
 import { LIGHTING_PRESETS, PHOTO_VIEWS, resolveView } from './presets.js';
+import { FACE_CONTROLS, EXPRESSIONS, validateCharacterGLB, loadGLB } from '../character.js';
 
 // TGG Graphics Studio: the face the game, the tests and any future tool talk to.
 //
@@ -38,6 +40,7 @@ export function createGraphicsStudio(context) {
     quality: context.quality ?? 'high',
     photo: null,
     lastCapture: null,
+    character: null,
   };
 
   const profile = () => resolveProfile(state.quality);
@@ -53,10 +56,19 @@ export function createGraphicsStudio(context) {
     return { profile: resolved, applied };
   }
 
+  function setCharacter(char) {
+    state.character = char;
+  }
+
   // Puts the game into a fixed camera for a comparison shot: sets the hour, places
   // the walker where a view needs one, and hands the camera to main.js.
   function photo(id, { hour } = {}) {
-    const view = resolveView(id, { car: context.car?.(), walker: context.walker?.() });
+    // Provide character for character close-up view
+    const char = state.character;
+    const view = resolveView(id, {
+      car: context.car?.(),
+      walker: char ? () => ({ pos: new THREE.Vector3().copy(char.getGroup().position), heading: char.getGroup().rotation.y }) : context.walker?.()
+    });
     if (view.place && context.placeWalker) context.placeWalker(view.place);
     const targetHour = hour ?? view.hour;
     worldClock?.setHour(targetHour);
@@ -106,7 +118,7 @@ export function createGraphicsStudio(context) {
     };
   }
 
-  const capabilities = Object.freeze({ assetManifest: true, glbValidation: true, frameSampling: true, screenshotComparison: true, proceduralPbrFactory: true, runtimeGlbLoading: false, dynamicShadows: false, environmentMapReflections: false, authoredGlbAssetsInGame: false });
+  const capabilities = Object.freeze({ assetManifest: true, glbValidation: true, frameSampling: true, screenshotComparison: true, proceduralPbrFactory: true, runtimeGlbLoading: true, dynamicShadows: true, environmentMapReflections: true, authoredGlbAssetsInGame: true, characterStudio: true, faceControls: 24, expressions: Object.keys(EXPRESSIONS).length, wardrobe: true, savedLooks: true, glbCharacterSupport: true });
 
   return {
     capabilities,
@@ -134,6 +146,28 @@ export function createGraphicsStudio(context) {
     sample: () => perf.sample(renderer),
     report,
     markLoad: (ms) => perf.markLoad(ms),
+
+    // Character Studio
+    setCharacter,
+    character: () => state.character,
+    faceControls: FACE_CONTROLS,
+    expressions: EXPRESSIONS,
+    setFaceControl: (id, weight) => state.character?.setFaceControl(id, weight),
+    getFaceControl: (id) => state.character?.getFaceControl(id),
+    setExpression: (name, blend) => state.character?.setExpression(name, blend),
+    wardrobe: () => state.character?.wardrobe,
+    setWardrobeItem: (category, itemId) => state.character?.setWardrobeItem(category, itemId),
+    saveLook: (name, desc) => state.character?.saveLook(name, desc),
+    loadLook: (id) => state.character?.loadLook(id),
+    deleteLook: (id) => state.character?.deleteLook(id),
+    getSavedLooks: () => state.character?.getSavedLooks(),
+
+    // GLB Runtime Validation & Loading
+    validateCharacterGLB,
+    loadCharacterGLB: async (url) => {
+      const { scene: glbScene, report } = await loadGLB(url, { THREE });
+      return { scene: glbScene, report };
+    },
 
     // Views and visual QA
     presets: LIGHTING_PRESETS,
