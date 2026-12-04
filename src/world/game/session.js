@@ -1096,6 +1096,57 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     return saved;
   }
 
+  /**
+   * Where a placement may stand: the active scene's own footprint plus a small
+   * margin, so an asset cannot be dropped into the sea or off the map. Scenes
+   * that publish no plan fall back to the placement module's default box.
+   */
+  function placementBounds() {
+    const map = sceneInfo?.map;
+    const shapes = [...(map?.buildings || []), ...(map?.roads || [])];
+    if (!shapes.length) return null;
+    let minX = Infinity;
+    let maxX = -Infinity;
+    let minZ = Infinity;
+    let maxZ = -Infinity;
+    shapes.forEach((shape) => {
+      minX = Math.min(minX, shape.x - shape.w / 2);
+      maxX = Math.max(maxX, shape.x + shape.w / 2);
+      minZ = Math.min(minZ, shape.z - shape.d / 2);
+      maxZ = Math.max(maxZ, shape.z + shape.d / 2);
+    });
+    if (!Number.isFinite(minX)) return null;
+    const margin = 12;
+    return { minX: minX - margin, maxX: maxX + margin, minZ: minZ - margin, maxZ: maxZ + margin };
+  }
+
+  /** Is a spot inside a wall, a counter or other solid geometry? */
+  function spotBlocked(x, z, pad = 0.5) {
+    const boxes = sceneInfo?.colliders || [];
+    return boxes.some(
+      (box) =>
+        x > box.minX - pad && x < box.maxX + pad && z > box.minZ - pad && z < box.maxZ + pad,
+    );
+  }
+
+  /**
+   * "Place here" aims six metres ahead, which in a small room lands inside the
+   * far wall. Walk the spot back toward the player until it is clear floor, so an
+   * asset always lands somewhere a person could actually stand.
+   */
+  function clearSpot(spot) {
+    if (!spotBlocked(spot.x, spot.z)) return { ...spot, moved: false };
+    for (let step = 1; step <= 12; step += 1) {
+      const t = 1 - step / 12;
+      const x = player.x + (spot.x - player.x) * t;
+      const z = player.z + (spot.z - player.z) * t;
+      if (!spotBlocked(x, z)) {
+        return { ...spot, x: Number(x.toFixed(3)), z: Number(z.toFixed(3)), moved: true };
+      }
+    }
+    return { ...spot, blocked: true };
+  }
+
   /** Mount one placement's asset at its stored transform. */
   async function mountPlacement(placement, { silent = true } = {}) {
     placedAssets.get(placement.id)?.dispose?.();
@@ -1110,6 +1161,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       ledgerUrl: `${DELIVERY_BASE}/asset-ledger.json`,
       fetchImpl: createDeliveryFetch(worldDelivery),
       placement: { x: placement.x, z: placement.z, heading: placement.heading, scale: placement.scale },
+      groundAlign: true,
     });
     if (!mounted.ok) {
       if (!silent) hud.showToast(`Placed asset failed: ${mounted.errors?.[0]?.message || 'rejected'}`, 4);
@@ -1147,6 +1199,18 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     if (loaded.ok) {
       worldDelivery = normaliseDelivery(loaded.delivery);
       deliveryNote = null;
+      // A placement whose asset is no longer delivered can never mount: it would
+      // sit in the library as a row that stands for nothing, and it is invisible
+      // in the world. Drop it now instead of restoring a broken row.
+      const delivered = new Set(deliveryAssets(worldDelivery).map((asset) => asset.assetId));
+      const orphaned = placementState.placements.filter((placement) => !delivered.has(placement.assetId));
+      if (orphaned.length) {
+        orphaned.forEach((placement) => {
+          placementState = removePlacement(placementState, placement.id).state;
+        });
+        deliveryNote = `${orphaned.length} placement(s) referred to assets that are no longer delivered and were removed.`;
+        savePlacements();
+      }
     } else if (loaded.reason) {
       deliveryNote = loaded.reason;
     }
@@ -3196,6 +3260,16 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
 
   function drawMap() {
     if (!sceneInfo?.map) return;
+    // Placed assets are pins on the same map the mission uses, so a player finds
+    // their own work by walking to it instead of being told the coordinates.
+    const deliveredNames = new Map(deliveryAssets(worldDelivery).map((asset) => [asset.assetId, asset.name]));
+    const placedMarkers = placementState.placements.map((placement) => ({
+      x: placement.x,
+      z: placement.z,
+      label: deliveredNames.get(placement.assetId) || 'Placed asset',
+      kind: 'placement',
+      color: '#7cf6c9',
+    }));
     hud.drawMinimap({
       map: sceneInfo.map,
       player,
@@ -3203,9 +3277,11 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       mission: mission?.title,
       scene: sceneLabel(),
       heading: player.heading,
-      markers: navTarget
-        ? [...(sceneInfo.map.markers || []), { x: navTarget.x, z: navTarget.z, label: navTarget.label, kind: 'nav', color: '#7cf6c9' }]
-        : sceneInfo.map.markers || [],
+      markers: [
+        ...(sceneInfo.map.markers || []),
+        ...(navTarget ? [{ x: navTarget.x, z: navTarget.z, label: navTarget.label, kind: 'nav', color: '#7cf6c9' }] : []),
+        ...placedMarkers,
+      ],
       objective: objectiveMarker(),
     });
   }
@@ -5628,8 +5704,17 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     async placeDelivered({ assetId, x = null, z = null, heading = null, scale = 1 } = {}) {
       const asset = deliveryAssets(worldDelivery).find((entry) => entry.assetId === assetId);
       if (!asset) return { ok: false, error: 'unknown_asset', message: `${assetId} is not delivered.` };
-      // "Place here" puts the asset in front of the player, not inside them.
-      const spot = placementFromPlayer(player, cameraHeading(), { distance: 6 });
+      // "Place here" puts the asset in front of the player, not inside them —
+      // and not inside the wall they happen to be facing.
+      const aim = placementFromPlayer(player, cameraHeading(), { distance: 6 });
+      const spot = clearSpot(aim);
+      if (spot.blocked) {
+        return {
+          ok: false,
+          error: 'no_room',
+          message: 'There is no clear floor in front of you. Turn around or step back, then place it again.',
+        };
+      }
       const added = addPlacement(placementState, {
         assetId,
         version: asset.version,
@@ -5637,7 +5722,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         z: z == null ? spot.z : z,
         heading: heading == null ? spot.heading : heading,
         scale,
-      });
+      }, { bounds: placementBounds() });
       if (!added.ok) return added;
       placementState = added.state;
       const mounted = await mountPlacement(added.placement, { silent: false });
@@ -5646,17 +5731,17 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         return { ok: false, error: 'mount_failed', message: mounted.errors?.[0]?.message || 'The asset could not be mounted.', state: placementState };
       }
       savePlacements();
-      return { ok: true, placement: added.placement, record: mounted.record };
+      return { ok: true, placement: added.placement, record: mounted.record, clamped: !!added.clamped, nudged: !!spot.moved };
     },
 
     /** Move, rotate or rescale a placed asset. */
     updatePlaced(id, patch = {}) {
-      const updated = updatePlacement(placementState, id, patch);
+      const updated = updatePlacement(placementState, id, patch, { bounds: placementBounds() });
       if (!updated.ok) return updated;
       placementState = updated.state;
       applyPlacementTransform(updated.placement);
       savePlacements();
-      return { ok: true, placement: updated.placement };
+      return { ok: true, placement: updated.placement, clamped: !!updated.clamped };
     },
 
     /** Remove a placed asset from the scene and from the saved layout. */

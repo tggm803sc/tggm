@@ -110,6 +110,10 @@ export async function mountStagingAsset({
   version = null,
   rollback = false,
   placement = { x: 0, z: 0, heading: 0, scale: 1 },
+  // Sit the model on the floor. A box authored around its own origin sinks half
+  // of itself into the ground at y = 0, which reads as a broken asset rather
+  // than a placed one; measuring the mounted bounds fixes that per asset.
+  groundAlign = false,
   ledgerUrl = null,
   base,
   baseUri,
@@ -145,6 +149,15 @@ export async function mountStagingAsset({
   container.add(loaded.lod);
   root.add(container);
   container.updateMatrixWorld(true);
+  if (groundAlign) {
+    const bounds = new THREE.Box3().setFromObject(container);
+    // A model with no measurable floor (an empty or points-only graph) keeps
+    // y = 0 instead of being nudged by Infinity.
+    if (Number.isFinite(bounds.min.y)) {
+      container.position.y -= bounds.min.y;
+      container.updateMatrixWorld(true);
+    }
+  }
   // The render loop calls this every frame; doing it once here means the record
   // reports the level the first frame will actually draw, not the default one.
   if (camera) loaded.lod.update(camera);

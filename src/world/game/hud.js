@@ -673,6 +673,11 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
     });
     if (player) consider(player.x, player.z);
     if (van) consider(van.x, van.z);
+    // Pins outside the built footprint (a placed asset on an empty lot) must
+    // still land inside the frame, or the map would draw it off-canvas.
+    markers.forEach((marker) => {
+      if (Number.isFinite(marker?.x) && Number.isFinite(marker?.z)) consider(marker.x, marker.z);
+    });
     if (!Number.isFinite(minX)) {
       minX = -20;
       maxX = 20;

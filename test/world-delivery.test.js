@@ -237,3 +237,63 @@ test('a delivery object that is missing or the wrong format normalises to empty'
   assert.deepEqual(normaliseDelivery(null).ledger.assets, {});
   assert.deepEqual(normaliseDelivery({ format: 'something.else' }).files, {});
 });
+
+test('a placed asset is lifted so it stands on the ground, not inside it', async () => {
+  // A box authored around its own origin has its floor at -0.5; mounting it at
+  // y = 0 buries half of it. `groundAlign` measures the mounted bounds instead.
+  const box = () => {
+    const group = new THREE.Group();
+    group.name = 'grounded crate';
+    group.add(new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ name: 'crate' })));
+    return group;
+  };
+  const chains = {
+    pc: await exportLODChain(buildLODChain(box(), { profile: 'pc', name: 'box' })),
+    android: await exportLODChain(buildLODChain(box(), { profile: 'mobile', name: 'box' })),
+  };
+  const pkg = await buildPackage({
+    assetId: 'tgg.ground.box',
+    version: '1.0.0',
+    name: 'box',
+    createdAt: '2026-12-04T09:00:00.000Z',
+    targetProfile: 'pc',
+    source: { buffer: await writeGLB(box()) },
+    optimized: { buffer: await writeGLB(box()) },
+    chains,
+  });
+  assert.equal(pkg.ok, true, JSON.stringify(pkg.errors));
+  pkg.manifest.provenance = { source: 'test', creator: 'test', license: 'TGG-owned', restrictions: '' };
+  const delivered = await deliverPackage(serialisePackage(pkg));
+  assert.equal(delivered.ok, true, JSON.stringify(delivered.errors));
+  const fetchImpl = createDeliveryFetch(delivered.delivery);
+
+  const root = new THREE.Group();
+  const mounted = await mountStagingAsset({
+    root,
+    qualityProfile: 'pc',
+    assetId: 'tgg.ground.box',
+    baseUri: BASE_URI,
+    fetchImpl,
+    placement: { x: 3, z: -2, heading: 0, scale: 2 },
+    groundAlign: true,
+  });
+  assert.equal(mounted.ok, true, JSON.stringify(mounted.errors));
+  const record = mounted.record();
+  // Scale 2 × a half-metre floor = one metre of lift, so the base sits at y = 0.
+  assert.ok(Math.abs(record.position.y - 1) < 0.01, `expected y ≈ 1, got ${record.position.y}`);
+  assert.ok(Math.abs(record.bounds.min[1]) < 0.01, `expected the base at y ≈ 0, got ${record.bounds.min[1]}`);
+  assert.deepEqual([record.position.x, record.position.z], [3, -2]);
+  mounted.dispose();
+
+  const unaligned = await mountStagingAsset({
+    root,
+    qualityProfile: 'pc',
+    assetId: 'tgg.ground.box',
+    baseUri: BASE_URI,
+    fetchImpl,
+    placement: { x: 3, z: -2, heading: 0, scale: 2 },
+  });
+  assert.equal(unaligned.ok, true, JSON.stringify(unaligned.errors));
+  assert.ok(Math.abs(unaligned.record().bounds.min[1] + 1) < 0.01, 'without alignment the base still sits below y = 0');
+  unaligned.dispose();
+});

@@ -8,6 +8,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  DEFAULT_BOUNDS,
   MAX_PLACEMENTS,
   PLACEMENT_FORMAT,
   PLACEMENT_KEY,
@@ -140,4 +141,32 @@ test('layouts persist under their own key, never inside a career save', () => {
   assert.equal(back.ok, true);
   assert.equal(back.state.placements[0].assetId, 'tgg-builder-cube');
   assert.deepEqual(normalisePlacementState(back.state).placements, state.placements);
+});
+
+test('a placement is kept inside the site bounds and says when it was moved', () => {
+  const bounds = { minX: -10, maxX: 10, minZ: -10, maxZ: 10 };
+  const inside = addPlacement(emptyPlacementState(), { ...ASSET, x: 4, z: -6 }, { id: 'place-1', bounds });
+  assert.equal(inside.ok, true, inside.message);
+  assert.equal(inside.clamped, false);
+  assert.deepEqual([inside.placement.x, inside.placement.z], [4, -6]);
+
+  const outside = addPlacement(emptyPlacementState(), { ...ASSET, x: 400, z: -90 }, { id: 'place-2', bounds });
+  assert.equal(outside.ok, true, outside.message);
+  assert.equal(outside.clamped, true);
+  assert.deepEqual([outside.placement.x, outside.placement.z], [10, -10]);
+
+  // Dragging it past the edge clamps too, and a rotation does not report a move.
+  const state = outside.state;
+  const pushed = updatePlacement(state, 'place-2', { x: 500 }, { bounds });
+  assert.equal(pushed.clamped, true);
+  assert.equal(pushed.placement.x, 10);
+  assert.equal(pushed.placement.z, -10);
+  assert.equal(updatePlacement(state, 'place-2', { heading: 1 }, { bounds }).clamped, false);
+});
+
+test('without scene bounds a placement still lands inside the fallback box', () => {
+  const wild = addPlacement(emptyPlacementState(), { ...ASSET, x: 9000, z: -9000 }, { id: 'place-1' });
+  assert.equal(wild.ok, true, wild.message);
+  assert.equal(wild.clamped, true);
+  assert.deepEqual([wild.placement.x, wild.placement.z], [DEFAULT_BOUNDS.maxX, DEFAULT_BOUNDS.minZ]);
 });

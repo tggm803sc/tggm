@@ -47,8 +47,19 @@ style.textContent = `
   border-top: 1px solid rgba(255, 255, 255, .07); font-size: 11px; color: #8fa39c; }
 .w-assets-status { font-size: 11px; color: #cfe3dd; min-height: 1.4em; padding: 0 14px 12px; }
 @media (max-width: 760px) {
+  .w-assets { padding: 8px; }
   .w-assets-body { grid-template-columns: minmax(0, 1fr); }
   .w-assets-col + .w-assets-col { border-left: 0; border-top: 1px solid rgba(255, 255, 255, .07); }
+  /* Thumbs, not mice: a 28 px button is a coin toss on a phone. */
+  .w-assets-btn { min-height: 38px; min-width: 38px; padding: 9px 12px; font-size: 12px; }
+  .w-assets-actions { gap: 8px; }
+  .w-assets-head { padding: 12px; }
+  .w-assets-head .w-icon-btn { min-width: 40px; min-height: 40px; }
+  .w-assets-col { padding: 12px; }
+}
+@media (max-width: 420px) {
+  .w-assets-btn { min-height: 42px; min-width: 42px; }
+  .w-assets-name { font-size: 12px; }
 }
 `;
 
@@ -132,7 +143,7 @@ export function openAssetLibrary({ session, onClose = null } = {}) {
           onclick: async () => {
             const placed = await session.placeDelivered({ assetId: asset.assetId });
             status = placed.ok
-              ? `Placed ${asset.assetId}. Use the layout controls on the right to move it.`
+              ? `Placed ${asset.assetId}.${placed.nudged ? ' The wall was in the way, so it went as far forward as there is floor.' : ''}${placed.clamped ? ' Moved to the edge of the site — that spot is outside the buildable area.' : ''} Use the layout controls on the right to move it.`
               : `Could not place it: ${placed.message || placed.error}`;
             render();
           },
@@ -146,9 +157,11 @@ export function openAssetLibrary({ session, onClose = null } = {}) {
             text: `Roll back to v${asset.previousVersion}`,
             onclick: async () => {
               const mounted = await session.rollbackDelivered(asset.assetId);
+              // Report the version the loader actually mounted, not the one the
+              // ledger promised: a silent fallback to current would look fine here.
               status = mounted?.mounted === false
                 ? `Rollback refused: ${mounted.errors?.[0]?.message || 'no previous delivery'}.`
-                : `Mounted the previous version (${asset.previousVersion}) for inspection. The ledger still lists v${asset.version}.`;
+                : `Mounted v${mounted?.version || asset.previousVersion} (previous) for inspection — ${mounted?.triangles ?? 0} tris. The ledger still lists v${asset.version}.`;
               render();
             },
           }),

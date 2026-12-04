@@ -11,6 +11,12 @@ export const PLACEMENT_FORMAT = 'tgg.world.placements.v1';
 export const PLACEMENT_KEY = 'tgg:world:placements:v1';
 export const MAX_PLACEMENTS = 48;
 export const SCALE_RANGE = Object.freeze([0.25, 8]);
+/**
+ * Where a placement may stand when the caller has no scene bounds. The live
+ * session passes the district's own extents plus a margin, so this is only the
+ * fallback for a document edited outside a scene.
+ */
+export const DEFAULT_BOUNDS = Object.freeze({ minX: -240, maxX: 240, minZ: -240, maxZ: 240 });
 
 export function emptyPlacementState() {
   return { format: PLACEMENT_FORMAT, updatedAt: null, placements: [] };
@@ -23,6 +29,21 @@ function num(value, fallback = 0) {
 
 function clampScale(scale) {
   return Math.min(SCALE_RANGE[1], Math.max(SCALE_RANGE[0], num(scale, 1)));
+}
+
+/**
+ * Keep a placement on the ground plan. Returns the clamped spot and whether it
+ * moved, so the caller can say so instead of silently relocating an asset.
+ */
+export function clampToBounds(bounds, x, z) {
+  const box = bounds || DEFAULT_BOUNDS;
+  const clampedX = Math.min(num(box.maxX, DEFAULT_BOUNDS.maxX), Math.max(num(box.minX, DEFAULT_BOUNDS.minX), num(x, 0)));
+  const clampedZ = Math.min(num(box.maxZ, DEFAULT_BOUNDS.maxZ), Math.max(num(box.minZ, DEFAULT_BOUNDS.minZ), num(z, 0)));
+  return {
+    x: clampedX,
+    z: clampedZ,
+    clamped: Math.abs(clampedX - num(x, 0)) > 0.001 || Math.abs(clampedZ - num(z, 0)) > 0.001,
+  };
 }
 
 function normalisePlacement(entry) {
@@ -80,13 +101,16 @@ function withPlacements(state, placements, now) {
  * Add one placement. Refuses a duplicate id, and refuses the same asset at the
  * same spot, which would be two objects fighting over one position.
  */
-export function addPlacement(state, draft, { now = null, id = null } = {}) {
+export function addPlacement(state, draft, { now = null, id = null, bounds = null } = {}) {
   const base = normalisePlacementState(state);
   if (base.placements.length >= MAX_PLACEMENTS) {
     return { ok: false, error: 'limit', message: `A layout holds at most ${MAX_PLACEMENTS} placed assets.` , state: base };
   }
+  const spot = clampToBounds(bounds, draft?.x, draft?.z);
   const entry = normalisePlacement({
     ...draft,
+    x: spot.x,
+    z: spot.z,
     id: id || draft?.id || `place-${Math.random().toString(36).slice(2, 10)}`,
     placedAt: now || new Date().toISOString(),
   });
@@ -111,7 +135,7 @@ export function addPlacement(state, draft, { now = null, id = null } = {}) {
     };
   }
   const placements = [...base.placements, entry];
-  return { ok: true, state: withPlacements(base, placements, now), placement: entry };
+  return { ok: true, state: withPlacements(base, placements, now), placement: entry, clamped: spot.clamped };
 }
 
 export function placementById(state, id) {
@@ -119,22 +143,25 @@ export function placementById(state, id) {
 }
 
 /** Move, rotate, scale or re-point one placement. */
-export function updatePlacement(state, id, patch = {}, { now = null } = {}) {
+export function updatePlacement(state, id, patch = {}, { now = null, bounds = null } = {}) {
   const base = normalisePlacementState(state);
   const index = base.placements.findIndex((entry) => entry.id === id);
   if (index < 0) return { ok: false, error: 'missing', message: `No placement ${id}.`, state: base };
   const current = base.placements[index];
+  const moved = 'x' in patch || 'z' in patch;
+  const spot = moved
+    ? clampToBounds(bounds, 'x' in patch ? patch.x : current.x, 'z' in patch ? patch.z : current.z)
+    : null;
   const next = normalisePlacement({
     ...current,
-    ...('x' in patch ? { x: num(patch.x, current.x) } : {}),
-    ...('z' in patch ? { z: num(patch.z, current.z) } : {}),
+    ...(spot ? { x: spot.x, z: spot.z } : {}),
     ...('heading' in patch ? { heading: num(patch.heading, current.heading) } : {}),
     ...('scale' in patch ? { scale: clampScale(patch.scale) } : {}),
     ...('assetId' in patch && patch.assetId ? { assetId: patch.assetId, version: patch.version ?? '' } : {}),
   });
   if (!next) return { ok: false, error: 'invalid', message: 'That update would make the placement unreadable.', state: base };
   const placements = base.placements.map((entry, position) => (position === index ? next : entry));
-  return { ok: true, state: withPlacements(base, placements, now), placement: next };
+  return { ok: true, state: withPlacements(base, placements, now), placement: next, clamped: !!spot?.clamped };
 }
 
 export function removePlacement(state, id, { now = null } = {}) {
