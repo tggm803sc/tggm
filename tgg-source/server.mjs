@@ -342,7 +342,7 @@ const server=http.createServer(async(req,res)=>{
       if(req.method==='POST'&&tail==='branches'){
         const b=await body(req);return send(res,201,{ok:true,branches:await createBranch(name,b.name,b.from||'HEAD')});
       }
-      const patchBranchDelete=tail.match(/^branches\\/(.+)$/);
+      const patchBranchDelete=tail.match(/^branches\/(.+)$/);
       if(req.method==='DELETE'&&patchBranchDelete){
         const input=await body(req);
         const result=await deletePatchBranch(name,{
