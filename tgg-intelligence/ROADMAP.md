@@ -11,6 +11,8 @@ Read-only project registry and branch/revision overview; file/path search via ex
 **Gate:** project-scope tests, offline/unknown-state tests, secret-redaction tests and deterministic API tests.
 
 ## Phase 2 — Navigator and incremental index
+
+**Implemented first slice (PR #111):** a read-only Navigator search method and agent endpoint delegate literal search to the existing TGG Source Git search API. The integration test covers matching file/line evidence. This reuses TGG Source; it is not yet a symbol index, fuzzy search, or incremental index.
 Content-hash file index; JS/TS and JSON/Markdown symbol providers first; C++/Unreal provider only after parser/toolchain verification; semantic definitions/references only where supported.
 
 **Gate:** stale-result tests, large-fixture performance budget and rebuild-from-source test.
