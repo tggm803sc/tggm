@@ -7,7 +7,10 @@ const MAX_DIAGNOSTICS = 500;
 const SECRET_PATTERNS = [
   /\bBearer\s+[A-Za-z0-9._~+/-]+=*/gi,
   /\b(api[_-]?key|access[_-]?token|refresh[_-]?token|client[_-]?secret|password)\s*[:=]\s*["']?[^"'\s,;]+/gi,
-  /\bgh[pousr]_[A-Za-z0-9]{20,}\b/g
+  /\bgh[pousr]_[A-Za-z0-9]{20,}\b/g,
+  /\bAKIA[0-9A-Z]{16}\b/g,
+  /\bxox[baprs]-[A-Za-z0-9-]{10,}\b/g,
+  /\bsk-[A-Za-z0-9_-]{20,}\b/g
 ];
 
 function redact(value){
@@ -44,6 +47,14 @@ function parseLine(line,lineNumber){
   if(match)return {file:redact(match[1]),line:Number(match[2]),column:Number(match[3]),severity:match[4].toLowerCase(),code:match[5],message:redact(match[6]),log_line:lineNumber};
   match=line.match(/^(error|warning)\s+(TS\d+)\s*:\s*(.*)$/i);
   if(match)return {file:null,line:null,column:null,severity:match[1].toLowerCase(),code:match[2],message:redact(match[3]),log_line:lineNumber};
+  match=line.match(/^(?:e: )?(?:file:\/\/)?(.+?\.(?:java|kt|kts|scala)):\s*\((\d+),\s*(\d+)\):\s*(error|warning):\s*(.*)$/i);
+  if(match)return {file:redact(match[1]),line:Number(match[2]),column:Number(match[3]),severity:match[4].toLowerCase(),code:null,message:redact(match[5]),log_line:lineNumber};
+  match=line.match(/^(.+?\.(?:java|kt|kts)):(\d+):\s*(error|warning):\s*(.*)$/i);
+  if(match)return {file:redact(match[1]),line:Number(match[2]),column:null,severity:match[3].toLowerCase(),code:null,message:redact(match[4]),log_line:lineNumber};
+  match=line.match(/^  File ["'](.+?)["'], line (\d+)(?:, in .*)?$/);
+  if(match)return {file:redact(match[1]),line:Number(match[2]),column:null,severity:'error',code:'PY_TRACEBACK',message:'Python traceback frame',log_line:lineNumber};
+  match=line.match(/^(.+?\.go):(\d+):(\d+):\s*(.*)$/);
+  if(match)return {file:redact(match[1]),line:Number(match[2]),column:Number(match[3]),severity:'error',code:null,message:redact(match[4]),log_line:lineNumber};
   match=line.match(/^(not ok\s+\d+\s*-?\s*.*)$/i);
   if(match)return {file:null,line:null,column:null,severity:'error',code:'TEST_FAILURE',message:redact(match[1]),log_line:lineNumber};
   if(/^(AssertionError|Error:|TypeError:|ReferenceError:|SyntaxError:)/.test(line.trim()))
