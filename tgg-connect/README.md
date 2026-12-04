@@ -116,3 +116,10 @@ See [adapter protocol](./ADAPTER-PROTOCOL.md) and [protocol schema](./adapter-en
 ## Current boundaries
 
 This batch includes a local relay, scoped adapter credentials, project isolation, a cross-workspace CLI and the Git bundle bridge. FreeBuff and Kilo identities are registered, but their isolated workspaces are not yet connected: they need a reachable HTTPS TGG CONNECT host and their own scoped credentials. TGG CONNECT cannot bypass platform permissions or magically read another workspace. Next milestones are the hosted TGG Edge route, live TGG Source/Projects service adapters, webhook/task workers, Windows/Termux companion adapters, retention controls, and end-to-end cross-workspace certification.
+
+
+## Phone-first operator console
+
+Open `/console` on the same origin as the TGG CONNECT relay (for local use: `http://127.0.0.1:10050/console`). The console provides a mobile-friendly adapter overview, task ledger, status filters and task creation form. It uses the existing CONNECT API and task policy; it is not a second queue or project registry.
+
+Paste the operator token into the console's session field. The token remains in tab memory only and is not written to local storage. Use HTTPS for a remotely hosted console and a dedicated operator credential with only the scopes required. Do not share the master token or place it in task inputs. The console cannot connect FreeBuff or Kilo until their workspaces have a reachable CONNECT endpoint and their own scoped credentials.
