@@ -43,3 +43,30 @@ node --test tgg-connect/test/mcp-server.test.mjs
 ```
 
 This first version is a secure task-control bridge, not an always-on autonomous worker. For continuous progress, deploy a TGG worker alongside CONNECT and configure an explicit schedule/lease policy. Keep approvals for merge, publish, deployment, credential, delete, release, and restore actions.
+
+
+## TGG Auto-Worker
+
+The CONNECT worker claims only queued tasks assigned to its adapter credential and only operations explicitly listed in `TGG_CONNECT_WORKER_OPERATIONS`. The default allowlist is `artifact.verify`. It verifies transferred artifact hashes and records structured evidence in the task ledger.
+
+Run a persistent worker:
+
+```bash
+export TGG_CONNECT_URL="http://127.0.0.1:10050"
+export TGG_CONNECT_TOKEN="<scoped worker credential>"
+export TGG_CONNECT_WORKER_ADAPTER="tgg-relay"
+export TGG_CONNECT_WORKER_POLL_MS="2500"
+node tgg-connect/worker.mjs
+```
+
+Run one queue pass and exit:
+
+```bash
+TGG_CONNECT_WORKER_ONCE=1 node tgg-connect/worker.mjs
+# or
+npm run tgg:connect:worker:once
+```
+
+Controls: `TGG_CONNECT_WORKER_MAX_PER_CYCLE` (1–20, default 4), `TGG_CONNECT_WORKER_COMMAND_TIMEOUT_MS` (1–300 seconds, default 60 seconds), and `TGG_CONNECT_WORKER_OPERATIONS` (comma-separated exact operation allowlist, default `artifact.verify`). Child processes use argument arrays without a shell, a one-megabyte combined output cap, and a timeout. Give the worker only a scoped adapter token for the projects and scopes it needs. Do not run it with the master token in production.
+
+This worker is a task executor, not an autonomous code-writing agent. It will not invent tasks or run unregistered capabilities. A separate planner (including the MCP read-only batch planner) can enqueue tasks; sensitive tasks stay blocked until explicitly approved.
