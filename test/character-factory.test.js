@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { APPEARANCE } from '../src/world/avatar-config.js';
 import {
   CHARACTER_PACKAGE_FORMAT,
   changeCharacterWardrobe,
@@ -39,7 +40,10 @@ test('wardrobe changes do not mutate the character identity', () => {
     eyes: original.identity.avatar.eyes,
     faceRig: original.identity.avatar.faceRig,
   };
-  const changed = changeCharacterWardrobe(original, 'suit');
+  // Target an outfit the candidate is not already wearing, so the assertions
+  // below prove a real wardrobe change instead of a no-op.
+  const targetOutfit = APPEARANCE.outfits.find((entry) => entry.id !== original.wardrobe.outfitId).id;
+  const changed = changeCharacterWardrobe(original, targetOutfit);
   assert.equal(changed.ok, true);
   assert.equal(changed.character.characterId, original.characterId);
   assert.deepEqual({
@@ -52,16 +56,19 @@ test('wardrobe changes do not mutate the character identity', () => {
     eyes: changed.character.identity.avatar.eyes,
     faceRig: changed.character.identity.avatar.faceRig,
   }, faceAndBody);
-  assert.equal(changed.character.identity.avatar.outfit, 'suit');
-  assert.equal(changed.character.wardrobe.outfitId, 'suit');
+  assert.equal(changed.character.identity.avatar.outfit, targetOutfit);
+  assert.equal(changed.character.wardrobe.outfitId, targetOutfit);
   assert.equal(changed.character.version, original.version + 1);
-  assert.notEqual(original.wardrobe.outfitId, 'suit');
-  assert.notEqual(original.identity.avatar.outfit, 'suit');
+  assert.notEqual(original.wardrobe.outfitId, targetOutfit);
+  assert.notEqual(original.identity.avatar.outfit, targetOutfit);
 });
 
 test('unknown clothing and malformed character packages are refused', () => {
   const original = createCharacterCandidate({ seed: 'validation-check' });
   assert.equal(changeCharacterWardrobe(original, 'not-a-real-outfit').error, 'unknown_outfit');
+  // A valid outfit id is passed here on purpose: the character itself must be
+  // reported as invalid before the outfit is ever consulted.
+  assert.equal(changeCharacterWardrobe(null, 'street').error, 'invalid_character');
   assert.equal(changeCharacterWardrobe(null, 'male-suit').error, 'invalid_character');
 
   const malformed = {
