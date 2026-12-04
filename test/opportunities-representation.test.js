@@ -18,7 +18,7 @@ function saveWithContract(careerId = 'artist', contract = null) {
 
 test('agency-secured opportunity stays locked without a matching active agreement', () => {
   assert.equal(opportunityRequirement(template, saveWithContract(), { day: 2 }).ok, false);
-  assert.equal(opportunityRequirement(template, saveWithContract({
+  assert.equal(opportunityRequirement(template, saveWithContract('artist', {
     status: 'active',
     endsDay: 10,
     unlocks: ['radio-rotation'],
