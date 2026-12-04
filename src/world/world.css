@@ -6113,3 +6113,17 @@ body[data-world-display="tv"] .w-hud {
     min-height: 0;
   }
 }
+
+.w-profile-slot-avatar {
+  width: 76px;
+  height: 92px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: linear-gradient(160deg, #202a37, #080c12);
+}
+.w-profile-slot-avatar .w-avatar-svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
