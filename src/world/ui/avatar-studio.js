@@ -9,6 +9,10 @@
  * rig. Every choice writes the same parameter save, so old saves still load.
  *
  * Enhanced with:
+ * - A looks dock: six named presets and three saved-look slots over the
+ *   stage, backed by `src/world/avatar/appearance.js` and
+ *   `src/world/avatar/wardrobe.js`. Looks are appearance only — no cash, no
+ *   reputation, no career state — so a slot can never rewrite a save.
  * - Category tabs (Face, Body, Hair, Clothing, Preview)
  * - Undo/redo history (50 steps)
  * - Randomize appearance
@@ -37,6 +41,16 @@ import {
 import { AVATAR_OUTFITS, avatarOutfitById } from '../game/character-catalog.js';
 import { buildStudioCharacter, updateStudioFace } from '../game/character-2026.js';
 import { PLAYER_IDENTITY_OPTIONS, loadIdentityFigure, resolvePlayerIdentity } from '../game/identity-library.js';
+import { LOOK_PRESET_NAMES, applyPreset, normaliseAppearance } from '../avatar/appearance.js';
+import {
+  activeSlot,
+  captureAppearance,
+  clearLook,
+  loadLook,
+  normaliseWardrobe,
+  saveLook,
+  setActiveSlot,
+} from '../avatar/wardrobe.js';
 import { applyIdentity, buildSidebarSections, identitySection } from './studio-sidebar.js';
 import { animateAvatar } from '../game/meshes.js';
 
@@ -148,8 +162,11 @@ function createSlider(label, min, max, step, value, onInput, ariaLabel) {
   return h('label', { class: 'w-field' }, h('span', { class: 'w-label', text: label }), input, valueDisplay);
 }
 
-export function openAvatarStudio({ avatar, onSave, onClose = () => {} } = {}) {
+export function openAvatarStudio({ avatar, wardrobe = null, onSave, onWardrobe = null, onClose = () => {} } = {}) {
   const preview = { ...defaultAvatarConfig(), ...(avatar || {}) };
+  // Three saved looks ride on the same save as the avatar. They are appearance
+  // only: no cash, no reputation, no career state goes into a look slot.
+  let wardrobeState = normaliseWardrobe(wardrobe);
   let character = null;
   let renderer = null;
   let scene = null;
@@ -279,6 +296,7 @@ export function openAvatarStudio({ avatar, onSave, onClose = () => {} } = {}) {
   const expressionRow = h('div', { class: 'w-option-row' });
   const faceRigRows = h('div', { class: 'w-studio-face-rig' });
   const clipRow = h('div', { class: 'w-studio-clips' });
+  const looksDock = h('div', { class: 'w-studio-looks' });
   const colorwaySelect = h(
     'select',
     {
@@ -397,6 +415,9 @@ export function openAvatarStudio({ avatar, onSave, onClose = () => {} } = {}) {
               portrait = !portrait;
               event.currentTarget.textContent = portrait ? 'Full body' : 'Face detail';
               spin = portrait ? 0 : 0.25;
+              // The looks dock sits over the stage; on a close-up it covered the
+              // lower half of the face, which is the whole point of this view.
+              overlay.classList.toggle('is-portrait', portrait);
               if (character) rebuildCamera();
             },
           }),
@@ -412,7 +433,7 @@ export function openAvatarStudio({ avatar, onSave, onClose = () => {} } = {}) {
       h(
         'div',
         { class: 'w-studio-body' },
-        h('div', { class: 'w-studio-preview' }, canvasHost, status),
+        h('div', { class: 'w-studio-preview' }, canvasHost, status, looksDock),
         h(
           'div',
           { class: 'w-studio-sidebar' },
@@ -604,7 +625,9 @@ export function openAvatarStudio({ avatar, onSave, onClose = () => {} } = {}) {
     const height = Math.max(1, canvasHost.clientHeight);
     renderer.setSize(width, height, false);
     camera.aspect = width / height;
-    camera.fov = height > width ? 38 : 30;
+    // The close-up keeps its own field of view: a resize must not undo the
+    // framing that makes the face readable.
+    camera.fov = portrait ? 24 : height > width ? 38 : 30;
     camera.updateProjectionMatrix();
   }
 
@@ -651,9 +674,11 @@ export function openAvatarStudio({ avatar, onSave, onClose = () => {} } = {}) {
       const rig = character.userData.rig;
       const headH = height * 0.142;
       const focusY = licensed ? height * 0.92 : rig.headGroup.position.y + headH * 0.04;
-      camera.position.set(0, focusY + headH * 0.03, licensed ? 1.02 : 0.66);
-      camera.lookAt(0, focusY - headH * 0.03, 0);
-      camera.fov = 26;
+      // 0.95 m at 24° puts the whole head in frame with a little neck: the old
+      // 0.66 m filled the stage with the crown and cropped the face.
+      camera.position.set(0, focusY + headH * 0.02, licensed ? 1.02 : 0.95);
+      camera.lookAt(0, focusY - headH * 0.02, 0);
+      camera.fov = licensed ? 26 : 24;
       if (lights && !licensed) {
         lights.key.position.set(0.95, 2.0, 1.7);
         lights.key.intensity = 2.6;
@@ -896,6 +921,28 @@ export function openAvatarStudio({ avatar, onSave, onClose = () => {} } = {}) {
         renderPreviewControls();
         break;
     }
+  }
+
+  /**
+   * Redraw every surface that reads `preview`. Undo, redo, randomise and the
+   * looks dock all need it: the figure is rebuilt by the caller, and without
+   * this the sliders and option buttons keep showing the value the figure no
+   * longer has. It was referenced but never defined, so undo, redo and
+   * randomise each threw a ReferenceError after rebuilding the model.
+   */
+  function renderAllControls() {
+    heightRange.value = String(preview.heightScale);
+    buildRange.value = String(preview.buildScale);
+    heightValue.textContent = `${Math.round(preview.heightScale * 100)}%`;
+    buildValue.textContent = `${Math.round(preview.buildScale * 100)}%`;
+    renderSource();
+    renderOutfits();
+    renderBody();
+    renderFace();
+    renderClips();
+    renderControls();
+    renderLooks();
+    syncControlState();
   }
 
   function renderFaceControls() {
@@ -1478,6 +1525,121 @@ export function openAvatarStudio({ avatar, onSave, onClose = () => {} } = {}) {
     }, 'w-studio-clip');
   }
 
+  /**
+   * The looks dock: named presets and three saved-look slots, pinned over the
+   * preview so a player can jump between whole appearances without walking the
+   * tabs. It writes the same `preview` object every other control writes, so
+   * undo covers it and the save path is unchanged.
+   */
+  function applyLookPatch(patch) {
+    // normaliseAppearance is the schema's guard: it clamps, fills and drops
+    // anything it does not own. The identity fields are not appearance, so
+    // they are carried across by hand instead of being reset by the patch.
+    const keep = {
+      name: preview.name,
+      identityId: preview.identityId,
+      bodySource: preview.bodySource,
+      castOutfit: preview.castOutfit,
+      faceExpression: preview.faceExpression,
+    };
+    Object.assign(preview, normaliseAppearance({ ...preview, ...patch }), keep);
+    preview.faceRig = resolveFaceRig(preview);
+    rebuildFigure();
+    renderAllControls();
+    saveToHistory();
+  }
+
+  function loadSlot(slotId) {
+    const look = loadLook(wardrobeState, slotId);
+    if (!look) return;
+    wardrobeState = setActiveSlot(wardrobeState, slotId);
+    onWardrobe?.(wardrobeState);
+    applyLookPatch(look.appearance);
+    renderLooks();
+  }
+
+  function storeSlot(slotId) {
+    const label = wardrobeState.slots.find((slot) => slot.id === slotId)?.label || 'Look';
+    wardrobeState = saveLook(wardrobeState, slotId, captureAppearance(preview), { label });
+    onWardrobe?.(wardrobeState);
+    renderLooks();
+    status.textContent = `${label} saved.`;
+  }
+
+  function clearSlot(slotId) {
+    wardrobeState = clearLook(wardrobeState, slotId);
+    onWardrobe?.(wardrobeState);
+    renderLooks();
+  }
+
+  function renderLooks() {
+    // `activeSlot()` answers a slot, not an id: saving with the object itself
+    // sent `[object Object]` to saveLook, which correctly ignored it.
+    const active = activeSlot(wardrobeState);
+    looksDock.innerHTML = '';
+    looksDock.appendChild(
+      h(
+        'div',
+        { class: 'w-studio-looks-head' },
+        h('span', { class: 'w-kicker', text: 'LOOKS' }),
+        h('span', { class: 'w-fineprint', text: 'Presets and saved looks' }),
+      ),
+    );
+    const presets = h('div', { class: 'w-studio-look-row' });
+    LOOK_PRESET_NAMES.forEach((name) => {
+      presets.appendChild(
+        h('button', {
+          type: 'button',
+          class: 'w-studio-look-chip',
+          text: name,
+          onclick: () => applyLookPatch(applyPreset(name)),
+        }),
+      );
+    });
+    looksDock.appendChild(presets);
+
+    const slots = h('div', { class: 'w-studio-look-row' });
+    wardrobeState.slots.forEach((slot) => {
+      const filled = !slot.empty;
+      const slotButton = h(
+        'button',
+        {
+          type: 'button',
+          class: `w-studio-look-slot ${slot.id === active.id ? 'active' : ''} ${filled ? 'filled' : ''}`,
+          'aria-label': filled ? `Load ${slot.label}` : `Save the current look in ${slot.label}`,
+          onclick: () => (filled ? loadSlot(slot.id) : storeSlot(slot.id)),
+        },
+        h('span', { class: 'w-studio-look-slot-name', text: slot.label }),
+        h('span', { class: 'w-studio-look-slot-state', text: filled ? 'load' : 'empty' }),
+      );
+      slots.appendChild(
+        h(
+          'div',
+          { class: 'w-studio-look-slot-wrap' },
+          slotButton,
+          filled
+            ? h('button', {
+                type: 'button',
+                class: 'w-icon-btn w-studio-look-clear',
+                text: '✕',
+                'aria-label': `Clear ${slot.label}`,
+                onclick: () => clearSlot(slot.id),
+              })
+            : null,
+        ),
+      );
+    });
+    looksDock.appendChild(slots);
+    looksDock.appendChild(
+      h('button', {
+        type: 'button',
+        class: 'w-btn w-studio-look-save',
+        text: `Save current look into ${active.label}`,
+        onclick: () => storeSlot(active.id),
+      }),
+    );
+  }
+
   function save() {
     const identity = resolvePlayerIdentity(preview);
     preview.identityId = identity.id;
@@ -1536,6 +1698,7 @@ export function openAvatarStudio({ avatar, onSave, onClose = () => {} } = {}) {
   renderBody();
   renderFace();
   renderClips();
+  renderLooks();
   if (renderer) rebuildFigure();
 
   return { close };
@@ -1678,6 +1841,57 @@ style.textContent = `
 .w-color-swatch.active { border-color: #7cf6c9; box-shadow: 0 0 0 2px rgba(124,246,201,.3); }
 
 .w-view-btn { width: 44px; height: 44px; font-size: 18px; }
+
+/* Looks dock: presets and saved looks over the preview stage. */
+.w-studio-preview { position: relative; }
+.w-avatar-studio.is-portrait .w-studio-looks { display: none; }
+.w-avatar-studio.is-portrait .w-studio-preview { min-height: 320px; }
+.w-studio-looks {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px;
+  border-radius: 12px;
+  background: rgba(9,12,18,.82);
+  border: 1px solid rgba(124,246,201,.22);
+  backdrop-filter: blur(6px);
+}
+.w-studio-looks-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.w-studio-look-row { display: flex; flex-wrap: wrap; gap: 6px; }
+.w-studio-look-slot-wrap { display: flex; align-items: stretch; gap: 2px; }
+.w-studio-look-chip {
+  padding: 6px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(124,246,201,.24);
+  background: rgba(124,246,201,.06);
+  color: #dfeee7;
+  font-size: 11px;
+  cursor: pointer;
+}
+.w-studio-look-chip:hover { border-color: rgba(124,246,201,.55); background: rgba(124,246,201,.14); }
+.w-studio-look-slot {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  min-width: 86px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  border: 1px solid rgba(255,255,255,.14);
+  background: rgba(255,255,255,.04);
+  color: #e8f2ee;
+  font-size: 11px;
+  cursor: pointer;
+}
+.w-studio-look-slot.filled { border-color: rgba(124,246,201,.4); }
+.w-studio-look-slot.active { border-color: #7cf6c9; box-shadow: 0 0 0 2px rgba(124,246,201,.22) inset; }
+.w-studio-look-slot-state { font-size: 9px; letter-spacing: .08em; text-transform: uppercase; opacity: .6; }
+.w-studio-look-clear { width: 22px; height: 22px; align-self: center; font-size: 11px; }
+.w-studio-look-save { align-self: flex-start; }
 
 @media (max-width: 768px) {
   .w-studio-sidebar { width: 100%; }
