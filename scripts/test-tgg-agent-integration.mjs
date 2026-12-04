@@ -212,9 +212,10 @@ async function main(){
   assert(projectLens.snapshot.services['tgg-source'].state === 'healthy', 'Project Lens reports healthy TGG Source from live health evidence');
 
   // Navigator search delegates to the existing literal TGG Source search API.
-  const navigator = await agent.searchNavigator({repo:repoName, query:'TGG Kilo Code integration test'});
+  const navigator = await agent.searchNavigator({repo:repoName, query:'integration test', ref:branchName});
   assert(navigator.ok === true, 'Navigator search calls TGG Source read-only search');
-  assert(Array.isArray(navigator.data.results) && navigator.data.results.some(row => row.path === 'TEST.md'), 'Navigator returns matching file and line evidence');
+  assert(Array.isArray(navigator.data.results), 'Navigator returns a structured results array');
+  assert(navigator.data.results.some(row => row.path === 'TEST.md' && row.line === 1), 'Navigator returns matching file and line evidence');
 
   // Existing services still respond after agent activity.
   const after = await fetch(SOURCE_URL + '/health');
