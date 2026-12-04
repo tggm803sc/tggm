@@ -4,6 +4,8 @@
 Product identity, feature map, architecture, security policy and integration map. No existing project boundary changes; no mandatory external API key.
 
 ## Phase 1 — Project Lens and diagnostics
+
+**Implemented slice (PR #111):** a pure, read-only snapshot normalizer maps TGG Projects registry rows to TGG Source repository branch/revision evidence, normalizes explicit service health, marks missing evidence `unknown`, and recursively redacts credential-shaped fields/values. Deterministic Node tests cover linked/unlinked projects, missing health, and redaction. This is a library + test slice, not yet a live HTTP dashboard or connected runtime.
 Read-only project registry and branch/revision overview; file/path search via existing source APIs; normalized build/test logs; service/adapter health; Android-friendly status and review views.
 
 **Gate:** project-scope tests, offline/unknown-state tests, secret-redaction tests and deterministic API tests.
