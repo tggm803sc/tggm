@@ -34,14 +34,15 @@ export function defaultStorage() {
   return memoryStore();
 }
 
-export function createCareerSave({ profile, now = Date.now() } = {}) {
+export function createCareerSave({ profile, slot = 'slot-1', now = Date.now() } = {}) {
   if (!profile?.id) return { ok: false, message: 'A profile is required to start a career.' };
+  if (!/^slot-[1-3]$/.test(String(slot))) return { ok: false, message: 'Choose one of the three available career slots.' };
   return {
     ok: true,
     save: {
       format: SAVE_FORMAT,
       version: SAVE_VERSION,
-      slot: 'slot-1',
+      slot,
       profile,
       progress: {
         level: 1,
@@ -90,6 +91,17 @@ export function createCareerSave({ profile, now = Date.now() } = {}) {
       playSeconds: 0,
     },
   };
+}
+
+
+/** Return the first empty career slot, or null when all three are occupied. */
+export function nextSaveSlot(saves = []) {
+  const used = new Set((Array.isArray(saves) ? saves : []).map((entry) => entry?.slot));
+  for (let index = 1; index <= SLOT_LIMIT; index += 1) {
+    const slot = `slot-${index}`;
+    if (!used.has(slot)) return slot;
+  }
+  return null;
 }
 
 export function readSaveSlots(storage = defaultStorage()) {
