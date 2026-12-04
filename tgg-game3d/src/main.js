@@ -708,7 +708,19 @@ muteButton.addEventListener('click', () => {
 });
 
 window.addEventListener('keydown', (event) => {
+  const activeElement = document.activeElement;
+  const isTextEntry = activeElement && ['INPUT', 'TEXTAREA', 'SELECT'].includes(activeElement.tagName);
+  if (isTextEntry) return;
+
   const key = event.key.toLowerCase();
+  if (!overlayStart.classList.contains('hidden')) {
+    if (['enter', ' '].includes(key) && !['BUTTON', 'A'].includes(activeElement?.tagName)) {
+      event.preventDefault();
+      start();
+    }
+    return;
+  }
+
   if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].includes(key)) {
     event.preventDefault();
   }
@@ -723,9 +735,6 @@ window.addEventListener('keydown', (event) => {
     muteButton.style.color = muted ? '#8d98a6' : '';
   }
   if (key === 'c') cycleCamera();
-  const activeElement = document.activeElement;
-  const launchControlFocused = activeElement && ['INPUT', 'TEXTAREA', 'SELECT', 'BUTTON', 'A'].includes(activeElement.tagName);
-  if (!launchControlFocused && !overlayStart.classList.contains('hidden') && ['enter', ' '].includes(key)) start();
 });
 
 window.addEventListener('keyup', (event) => {
