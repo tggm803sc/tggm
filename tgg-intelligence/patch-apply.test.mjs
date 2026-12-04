@@ -109,7 +109,7 @@ test('patch branch creation failure leaves approval unconsumed and protected bas
 });
 
 test('draft pull request creation failure preserves committed patch branch as recovery evidence',async()=>{
-  const s=setup({createPull:async()=>({ok:false,status:503,code:'pull_service_unavailable'})});
+  const s=setup({createPull:async()=>{s.calls.push('pull');return {ok:false,status:503,code:'pull_service_unavailable'};}});
   const result=await applyApprovedPatch({repo:'tggm',baseBranch:'main',baseSha,patchBranch:s.patchBranch,files,token:s.issued.token,secret,adapters:s.adapters});
   assert.equal(result.ok,false);
   assert.equal(result.code,'pull_service_unavailable');
