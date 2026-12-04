@@ -18,6 +18,11 @@
   <body>
     <div id="scene" aria-hidden="true"></div>
     <div id="vignette" aria-hidden="true"></div>
+    <div id="bootError" class="boot-error" role="alert" aria-live="assertive" hidden>
+      <strong>WORLD BOOT INTERRUPTED</strong>
+      <span id="bootErrorMessage">The game could not start.</span>
+      <small>Reload the game. If the problem continues, try a browser with WebGL support enabled.</small>
+    </div>
 
     <header class="hud-top">
       <div class="mission">
@@ -154,6 +159,25 @@
       </div>
     </div>
 
+    <script>
+      (() => {
+        const showBootError = (message) => {
+          const panel = document.getElementById("bootError");
+          const detail = document.getElementById("bootErrorMessage");
+          if (!panel || !detail) return;
+          detail.textContent = message || "The game could not start.";
+          panel.hidden = false;
+        };
+        window.addEventListener("error", (event) => {
+          if (event.message || event.target?.tagName === "SCRIPT") {
+            showBootError("A game module or graphics component failed to load. Reload to try again.");
+          }
+        }, true);
+        window.addEventListener("unhandledrejection", () => {
+          showBootError("A game startup task failed. Reload to try again.");
+        });
+      })();
+    </script>
     <script type="module" src="./game.js"></script>
   </body>
 </html>
