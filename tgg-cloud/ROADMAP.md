@@ -13,11 +13,12 @@ Percent complete is not assigned until each phase has testable acceptance eviden
 
 ## Phase 1 — TGG Cloud console and service integration
 
-- [ ] Android-first responsive console shell.
+- [x] Android-responsive Next.js console shell at `tgg-app/src/app/cloud/page.tsx`.
+- [x] TGG App home page entry at `/cloud`.
 - [ ] Read canonical project data from TGG Projects; do not duplicate its registry.
 - [ ] Read native release/deployment status from TGG Deploy.
-- [ ] Show project source branch, immutable commit, build configuration, and environments.
-- [ ] Add provider attribution and connection status.
+- [ ] Show live source branch, immutable commit, build configuration, and environments.
+- [ ] Add verified provider attribution and connection status.
 - [ ] Show deploy history, health checks, and audit events from their owning services.
 - [ ] Unit tests, permission checks, and accessibility tests.
 
@@ -59,4 +60,4 @@ Percent complete is not assigned until each phase has testable acceptance eviden
 
 ## Current verified status
 
-The TGG Cloud foundation documentation is committed on a feature branch and opened as draft PR #179. Existing TGG Native Deploy and related TGG platform services were inspected and explicitly designated for reuse. No Cloud console, Cloudflare adapter, provider authorization, external deployment, DNS/TLS automation, or independent edge network has been built or verified yet.
+Nine commits ahead of `main`, zero behind. Six changed files: four foundation documents, the initial `/cloud` console shell, and its TGG App home-page entry. This is a source-control comparison, not a build or deployment certification. No Cloudflare adapter, provider authorization, external deployment, DNS/TLS automation, or independent edge network has been verified.
