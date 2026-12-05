@@ -2,11 +2,11 @@ name: TGG Animators Supervisor
 on:
   pull_request:
     paths:
-      - "tgg-animators-supervisor/**"
+      - "world/animators-supervisor/**"
       - ".github/workflows/tgg-animators-supervisor.yml"
   push:
     paths:
-      - "tgg-animators-supervisor/**"
+      - "world/animators-supervisor/**"
       - ".github/workflows/tgg-animators-supervisor.yml"
 permissions:
   contents: read
@@ -20,7 +20,7 @@ jobs:
           node-version: 22
       - name: Syntax checks
         run: |
-          node --check tgg-animators-supervisor/src/domain.js
-          node --check tgg-animators-supervisor/src/app.js
+          node --check world/animators-supervisor/src/domain.js
+          node --check world/animators-supervisor/src/app.js
       - name: Domain and approval regression tests
-        run: node --test tgg-animators-supervisor/test/*.test.mjs
+        run: node --test world/animators-supervisor/test/*.test.mjs
