@@ -82,7 +82,7 @@ Any stage may become `failed` with a structured reason. The deployment engine th
 4. Reuse TGG Projects for project identity and checkpoints.
 5. Use TGG CI as the promotion gate.
 6. Use TGG CONNECT for provider integration and secret-safe authorization.
-7. Show provider attribution and link to provider logs until TGG has its own independently verified telemetry.
+7. Show provider attribution and link to provider logs until TGG has its own independently verified telemetry. The current `/cloud` page performs read-only server-side health probes for TGG Source (`/health`), TGG Projects (`/health`), and TGG Deploy (`/v1/health`); these prove reachability only and do not imply project-data access or deployment authorization.
 
 ## Explicit non-goals for the first release
 
