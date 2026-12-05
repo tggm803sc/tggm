@@ -56,7 +56,25 @@ try {
   await failsClosed(() => store.updateTask(task.id, { status: 'running' }));
   assert.equal((await store.getTask(task.id)).status, 'pending');
 
-  console.log('PASS TGG FLOW record journal coverage (18 assertions)');
+  await failsClosed(() => store.enqueueDLQ({ id: 'dlq-create', type: 'task', reason: 'test' }));
+  assert.deepEqual(await store.listDLQ(), []);
+  const dlq = await store.enqueueDLQ({ id: 'dlq-update', type: 'task', reason: 'test' });
+  await failsClosed(() => store.replayDLQItem(dlq.id));
+  assert.equal((await store.listDLQ({ status: 'queued' })).some((item) => item.id === dlq.id), true);
+  await failsClosed(() => store.resolveDLQItem(dlq.id, 'uncommitted resolution'));
+  assert.equal((await store.listDLQ({ status: 'queued' })).some((item) => item.id === dlq.id), true);
+
+  await failsClosed(() => store.grantPermission({ agent_id: agent.id, resource: 'tgg-flow:test', action: 'read', id: 'permission-create' }));
+  assert.deepEqual(await store.listPermissions({ agent_id: agent.id }), []);
+  const permission = await store.grantPermission({ agent_id: agent.id, resource: 'tgg-flow:test', action: 'read', id: 'permission-revoke' });
+  await failsClosed(() => store.revokePermission(permission.id));
+  assert.equal((await store.listPermissions({ agent_id: agent.id })).some((item) => item.id === permission.id), true);
+
+  const idem = await store.recordIdempotencyKey({ key: 'journal-coverage-idem', task_id: task.id, status: 'created' });
+  await failsClosed(() => store.completeIdempotencyKey(idem.record.key, { done: true }, 'completed'));
+  assert.equal((await store.checkIdempotencyKey(idem.record.key)).record.status, 'created');
+
+  console.log('PASS TGG FLOW record journal coverage (26 assertions)');
 } finally {
   await fs.rm(root, { recursive: true, force: true });
 }
