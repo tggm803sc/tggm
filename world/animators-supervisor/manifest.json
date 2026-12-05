@@ -22,7 +22,9 @@
     "rig-profile-inventory",
     "continuity-review",
     "evidence-gated-approval",
-    "json-report-export"
+    "json-report-export",
+    "12-animation-specialist-departments",
+    "10-workspace-production-map"
   ],
   "workflow": {
     "engine": "TGG FLOW",
@@ -74,5 +76,61 @@
     "noRuntimeGemini": true,
     "noMandatoryApiKeys": true,
     "conceptArtIsNotRuntimeProof": true
-  }
+  },
+  "departments": [
+    "supervision",
+    "character-performance",
+    "gameplay-animation",
+    "cinematic-animation",
+    "rigging-technical",
+    "motion-capture",
+    "facial-dialogue",
+    "locomotion",
+    "interaction-props",
+    "crowd-background",
+    "retarget-integration",
+    "animation-qa"
+  ],
+  "workspaces": [
+    {
+      "id": "supervisor-dashboard",
+      "status": "active"
+    },
+    {
+      "id": "shot-sequence-planner",
+      "status": "active"
+    },
+    {
+      "id": "performance-review",
+      "status": "planned"
+    },
+    {
+      "id": "clip-library",
+      "status": "active"
+    },
+    {
+      "id": "rig-retarget-lab",
+      "status": "active"
+    },
+    {
+      "id": "mocap-review",
+      "status": "planned"
+    },
+    {
+      "id": "facial-dialogue-review",
+      "status": "planned"
+    },
+    {
+      "id": "gameplay-integration",
+      "status": "planned"
+    },
+    {
+      "id": "continuity-review",
+      "status": "active"
+    },
+    {
+      "id": "delivery-evidence",
+      "status": "active"
+    }
+  ]
 }
