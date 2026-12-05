@@ -81,7 +81,7 @@ function render() {
 
   $('#department-list').innerHTML = GAME_DEPARTMENTS.map((department) =>
     '<article class="department-card"><h3>' + escapeHtml(department.name) + '</h3><p>' +
-    escapeHtml(department.focus) + '</p></article>').join('');
+    escapeHtml(department.focus) + '</p><small>CORE ROLES</small><p>' + department.roles.map(escapeHtml).join(' · ') + '</p></article>').join('');
 
   $('#concept-list').innerHTML = state.concepts.map((concept) => `
     <article class="concept-card">
