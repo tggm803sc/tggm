@@ -3,6 +3,7 @@ on:
   pull_request:
     paths:
       - "world/animators-supervisor/**"
+      - "world/film-studio/**"
       - "world/vite.config.js"
       - "world/src/forge/catalog.js"
       - ".github/workflows/tgg-animators-supervisor.yml"
@@ -26,9 +27,13 @@ jobs:
         run: |
           node --check world/animators-supervisor/src/domain.js
           node --check world/animators-supervisor/src/app.js
+          node --check world/film-studio/src/domain.js
+          node --check world/film-studio/src/app.js
       - name: Install Creative Universe dependencies
         run: npm ci --prefix world
       - name: Build Creative Universe with Animators Supervisor entry
         run: npm --prefix world run build
+      - name: Film supervisor domain regression tests
+        run: node --test world/film-studio/test/*.test.mjs
       - name: Domain and approval regression tests
         run: node --test world/animators-supervisor/test/*.test.mjs
