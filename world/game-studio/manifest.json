@@ -1,0 +1,14 @@
+{
+  "schemaVersion":"1.0.0",
+  "product":"TGG Game Production & Concept Designer Supervisors",
+  "version":"0.1.0",
+  "status":"mvp-local-first",
+  "targetProjects":["tgg-world-unreal","tgg-world-browser","tgg-living-city","tgg-creative-universe"],
+  "supervisors":[
+    {"id":"game-production","name":"TGG Game Production Supervisor","scope":"Full game lifecycle from vision and feasibility through live operations","capabilities":["8-phase-lifecycle","24-specialist-departments","project-profiles","cross-department-backlog","milestone-gates","release-readiness","production-pack-export"]},
+    {"id":"game-concept-designer","name":"TGG Game Concept Designer Supervisor","scope":"Original game world, character, level, mission, system, vehicle, prop, UI, VFX and audio concepts","capabilities":["visual-development-briefs","world-and-level-blueprints","gameplay-purpose-and-interaction","structured-concept-prompts","asset-provenance-guardrails"]}
+  ],
+  "integrations":{"tggFlow":"adapter-pending","tggModelCloud":"prompt-package-only","unreal":"separate-native-adapter-pending","browser":"existing-threejs-runtime-not-mutated"},
+  "safeguards":{"preserveExistingGameplayAndSaves":true,"preserveUnrealBrowserBoundary":true,"noRuntimeGemini":true,"noMandatoryApiKeys":true,"conceptArtIsNotRuntimeAsset":true,"releaseCertificationRequiresExternalEvidence":true},
+  "storage":{"mode":"local-browser","key":"tgg-game-production-supervisor-v1","teamSync":"not-connected"}
+}
