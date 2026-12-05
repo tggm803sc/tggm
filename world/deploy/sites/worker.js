@@ -1,12 +1,11 @@
 /**
  * TGG World — Living City on FreeBuff Sites.
  *
- * A Sites deployment is capped at 10 MiB in total, while the release carries
- * 60.9 MB of licensed models, textures and HDR skies. Only the app shell
- * (HTML/JS/CSS, ~4.6 MiB) is uploaded as static assets; every heavy file lives
- * byte-for-byte in the site's R2 bucket and is served here at the exact URL the
- * app requests. Seeding happens from a temporary deployment with a token; this
- * production module has no write route.
+ * Worker code is capped at 10 MiB, while the release carries 60.9 MB of licensed
+ * models, textures and HDR skies. The build ships those with the deployment as
+ * static assets, and this module serves them from the site's R2 bucket instead
+ * when one is bound (seeding happens from a temporary deployment with a token;
+ * this production module has no write route).
  */
 import { handleBuilderApi } from './builder-api.mjs';
 
