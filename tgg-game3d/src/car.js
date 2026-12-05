@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { makeGlassMaterial, makePaintMaterial } from './graphics/materials.js';
+import { addContactShadow, addLampBloom } from './vehicle-detail.js';
+import { addHeadlights } from './headlights.js';
 
 export class Car {
   constructor(canOccupy) {
@@ -76,6 +78,7 @@ export class Car {
     // Lights.
     for (const side of [-1, 1]) {
       add(new THREE.BoxGeometry(0.44, 0.13, 0.06), headMaterial, side * 0.6, 0.72, 2.16);
+      addLampBloom(this.group, { x: side * 0.6, y: 0.72, z: 2.22, size: 0.9, opacity: 0.42 });
     }
     add(new THREE.BoxGeometry(1.62, 0.1, 0.06), this.tailMaterial, 0, 0.74, -2.16);
 
@@ -142,6 +145,16 @@ export class Car {
       exhaust.position.set(side * 0.58, 0.34, -2.2);
       this.group.add(exhaust);
     }
+
+    // Grounding and night visibility: one soft shadow, two low-cost beam decals,
+    // and a single unshadowed spot for actual road illumination.
+    this.contactShadow = addContactShadow(this.group, { width: 3.1, length: 5.9, opacity: 0.6 });
+    this.headlightVisuals = addHeadlights(this.group, { reach: 48 });
+    const headlightSpot = new THREE.SpotLight(0xfff2d6, 640, 92, 0.52, 0.65, 2);
+    headlightSpot.position.set(0, 0.85, 2.1);
+    headlightSpot.target.position.set(0, 0.1, 48);
+    headlightSpot.castShadow = false;
+    this.group.add(headlightSpot, headlightSpot.target);
 
     // Wheels: axis baked along X, so rotation.x spins the tread.
     const wheelGeometry = new THREE.CylinderGeometry(0.38, 0.38, 0.3, 24);

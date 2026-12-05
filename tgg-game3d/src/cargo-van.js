@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { Car } from './car.js';
+import { addContactShadow, addLampBloom } from './vehicle-detail.js';
+import { addHeadlights } from './headlights.js';
 
 // A distinct delivery vehicle that reuses the proven player-driving physics.
 // It deliberately owns its geometry so the coupe and van can be swapped without
@@ -84,6 +86,7 @@ export class CargoVan extends Car {
     this.reversePointLights = [];
     for (const side of [-1, 1]) {
       add(new THREE.BoxGeometry(0.42, 0.16, 0.06), head, side * 0.68, 0.83, 2.47);
+      addLampBloom(this.group, { x: side * 0.68, y: 0.83, z: 2.53, size: 1.0, opacity: 0.4 });
       add(new THREE.BoxGeometry(0.42, 0.18, 0.06), this.tailMaterial, side * 0.68, 0.83, -2.54);
       add(new THREE.BoxGeometry(0.045, 0.09, 0.08), accent, side * 0.78, 1.04, 2.42);
       const reverseLens = add(new THREE.BoxGeometry(0.2, 0.1, 0.045), new THREE.MeshStandardMaterial({
@@ -121,5 +124,7 @@ export class CargoVan extends Car {
     spot.position.set(0, 0.9, 2.35);
     spot.target.position.set(0, 0.1, 48);
     this.group.add(spot, spot.target);
+    this.headlightVisuals = addHeadlights(this.group, { reach: 48 });
+    this.contactShadow = addContactShadow(this.group, { width: 3.3, length: 6.4, opacity: 0.58 });
   }
 }
