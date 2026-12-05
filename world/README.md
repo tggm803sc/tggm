@@ -57,7 +57,8 @@ The server has no npm dependencies of its own and does not claim unlimited capac
 | **VFX** | Nine particle systems, six animated surface shaders, ten environment presets, live light/fog/exposure controls and bloom tuning. |
 | **Film** | AI/local storyboard generation, shot list, per-shot camera A→B moves, clip selection, transitions, full-film playback with letterboxing, PNG stills, WebM shot and film recording. |
 | **Game** | Third-person Play mode (WASD/arrows, Shift, Space, orbit drag), collectible tagging and rings, score HUD, touch joystick, and a standalone-HTML game export with the scene baked to GLB. |
-| **Game Production Supervisor** | Dedicated game lifecycle, 24 departments, milestone gates, production backlog, concept briefs, mission/level blueprints, QA/release gates and production-pack export. |
+| **Game Production Supervisor** | Dedicated game lifecycle, 24 departments, milestone gates, production backlog, budgets, risk register, QA/release gates and production-pack export. |
+| **Game Concept Designer Supervisor** | Original world, character, environment, vehicle, prop, system, UI, VFX and audio briefs plus level/mission blueprints and structured concept prompts. |
 | **Library** | IndexedDB asset library for characters, objects, clips, films, games and recorded renders. Thumbnails, search, insert and delete. |
 | **3D Forge** | A separate `forge.html` workspace for local procedural characters/props, GLB/glTF import, real inspection, geometry/rig validation, IndexedDB storage and a validated GLB or embedded glTF export. It is not an AI generator. |
 | **Gameplay Forge** | The connected browser-game stage: attach a validated asset to a patrol or prop-collect scenario, run a deterministic headless playtest, watch the live Three.js runtime, commit/roll back the scenario and download the game manifest. |
