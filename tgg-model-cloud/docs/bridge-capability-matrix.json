@@ -115,29 +115,6 @@
       ],
       "optional": [],
       "degrade": "Local classification may work; generation and agent actions require separate gates."
-    },
-    {
-      "app": "film-production-supervisor",
-      "required": [
-        "text.generate",
-        "text.embed"
-      ],
-      "optional": [
-        "text.classify"
-      ],
-      "degrade": "Local phase/task planning and screenplay slugline parsing remain available; model drafting is disabled until a healthy local text runtime is reported."
-    },
-    {
-      "app": "concept-designer-supervisor",
-      "required": [
-        "text.generate",
-        "text.embed"
-      ],
-      "optional": [
-        "image.generate",
-        "multimodal.understand"
-      ],
-      "degrade": "Manual briefs, boards and approvals remain available; image generation and visual understanding remain disabled until real local runtimes are available."
     }
   ],
   "security": {
