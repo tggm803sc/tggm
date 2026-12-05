@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { careerHud } from './src/career-save.js';
 import { createCity } from './src/city.js';
 import { Traffic } from './src/traffic.js';
 import { Signals } from './src/signals.js';
@@ -51,6 +52,7 @@ const input = { throttle: false, brake: false, left: false, right: false, handbr
 const objective = document.getElementById('objective');
 const stage = document.getElementById('stage');
 const status = document.getElementById('status');
+const careerStatus = document.getElementById('careerStatus');
 const speed = document.getElementById('speed');
 const toast = document.getElementById('toast');
 const distance = document.getElementById('distance');
@@ -97,6 +99,7 @@ function showToast(message) {
 }
 function syncHud() {
   const view = runtime.snapshot();
+  if (careerStatus) careerStatus.textContent = careerHud(storage).text;
   objective.textContent = view.objective;
   stage.textContent = view.state.stage.toUpperCase().replaceAll('-', ' ');
   const saveLabel = view.saveStatus === 'saved' || view.saveStatus === 'ok'
