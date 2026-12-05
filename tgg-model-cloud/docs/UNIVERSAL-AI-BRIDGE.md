@@ -17,6 +17,8 @@ Model Cloud already defines seven signed integration apps in `src/integrations/c
 - `tgg-os`
 - `connect`
 - `autopilot`
+- `film-production-supervisor`
+- `concept-designer-supervisor`
 
 The bridge must use the existing signed handshake and public-key discovery endpoints:
 
@@ -46,6 +48,8 @@ See `bridge-capability-matrix.json` for the initial seven-app capability declara
 
 ## Product integration rules
 
+- **Digital Production Supervisor:** use text generation for screenplay breakdown suggestions and production planning; keep legal, budget, safety and greenlight decisions human-approved.
+- **Concept Designer Supervisor:** use text generation for visual briefs and storyboards; image generation and multimodal understanding remain unavailable until a real local runtime is healthy.
 - **TGG World:** use local text generation for mission/NPC content only when a real runtime is healthy; keep gameplay, saves, progression, and deterministic fallback independent of inference availability.
 - **Graphics Studio:** asset metadata and local embeddings may work independently; image generation remains unavailable until a real image runtime is installed and tested. Keep this browser/Three.js product separate from Unreal TGG World.
 - **VFX Supervisor:** review workflow and metadata can operate without AI; image generation and multimodal understanding remain gated.
