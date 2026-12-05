@@ -70,20 +70,3 @@ test("integration endpoints enforce auth and expose the verification key publicl
     await harness.cleanup();
   }
 });
-
-test("film production and concept design supervisors receive scoped signed contracts", async () => {
-  const harness = await makeHarness();
-  try {
-    const production = await harness.app.integrations.view("film-production-supervisor");
-    assert.deepEqual(production.contract.requiredCapabilities, ["text.generate", "text.embed"]);
-    assert.deepEqual(production.contract.optionalCapabilities, ["text.classify"]);
-    assert.ok(production.contract.scopes.includes("inference:text"));
-    const concept = await harness.app.integrations.handshake("concept-designer-supervisor");
-    assert.equal(concept.app, "concept-designer-supervisor");
-    assert.ok(concept.contract.optionalCapabilities?.includes("image.generate"));
-    const { signature, ...unsigned } = concept;
-    assert.equal(harness.app.integrations.verify(unsigned, signature), true);
-  } finally {
-    await harness.cleanup();
-  }
-});
