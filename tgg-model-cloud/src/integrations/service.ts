@@ -10,6 +10,7 @@ import { CONTRACTS, INTEGRATION_APPS, isIntegrationApp } from "./contracts.ts";
 
 export interface CapabilityAvailability {
   capability: IntegrationCapability;
+  /** Optional capabilities are reported but do not block the integration's overall readiness mode. */
   required: boolean;
   ready: boolean;
   runtimes: Array<{ id: string; status: string; reason: string }>;
@@ -18,6 +19,7 @@ export interface CapabilityAvailability {
 }
 
 export interface IntegrationAvailability {
+  /** Counts below include required capabilities only; optional readiness is shown per entry. */
   mode: "ready" | "partial" | "awaiting-infrastructure";
   readyCapabilities: number;
   totalCapabilities: number;
