@@ -1,6 +1,6 @@
 import {
   GAME_PHASES, GAME_DEPARTMENTS, RELEASE_GATES, calculateBudgetAllocation,
-  createRisk, createTask, createConcept, createLevelBlueprint, buildConceptPrompt,
+  createRisk, createTask, createConcept, createLevelBlueprint, buildConceptPrompt, buildLevelPrompt,
   createInitialState, summarizeGameProduction, validateProject, validateState,
 } from './domain.js';
 
@@ -97,7 +97,7 @@ function render() {
     <article class="level-card"><small>${escapeHtml(level.type)} · ${escapeHtml(level.location)}</small>
     <h3>${escapeHtml(level.title)}</h3><p><b>Player goal:</b> ${escapeHtml(level.goal)}</p>
     <ol>${level.beats.map((beat) => '<li>' + escapeHtml(beat) + '</li>').join('')}</ol>
-    <p>${escapeHtml(level.validation)}</p></article>`).join('') ||
+    <p>${escapeHtml(level.validation)}</p><button class="button secondary" data-level-prompt="${escapeHtml(level.id)}">Build level prompt</button></article>`).join('') ||
     '<div class="empty">No level or mission blueprints yet.</div>';
 
   $('#risk-list').innerHTML = state.risks.map((risk) => `
@@ -182,6 +182,12 @@ document.addEventListener('click', (event) => {
     if (concept) $('#prompt-output').value = JSON.stringify(buildConceptPrompt(concept), null, 2);
     return;
   }
+  const levelPromptButton = event.target.closest('[data-level-prompt]');
+  if (levelPromptButton) {
+    const level = state.levels.find((item) => item.id === levelPromptButton.dataset.levelPrompt);
+    if (level) $('#prompt-output').value = JSON.stringify(buildLevelPrompt(level, state.project), null, 2);
+    return;
+  }
   const deleteButton = event.target.closest('[data-concept-delete]');
   if (deleteButton) {
     state.concepts = state.concepts.filter((item) => item.id !== deleteButton.dataset.conceptDelete);
@@ -204,7 +210,7 @@ document.addEventListener('change', (event) => {
 });
 
 $('#export-prompts').addEventListener('click', () => {
-  $('#prompt-output').value = JSON.stringify(state.concepts.map(buildConceptPrompt), null, 2);
+  $('#prompt-output').value = JSON.stringify({ concepts: state.concepts.map(buildConceptPrompt), levels: state.levels.map((level) => buildLevelPrompt(level, state.project)) }, null, 2);
   announce('Concept prompt package prepared. Connect a real TGG Model Cloud image / 3D route to generate assets.');
 });
 $('#export').addEventListener('click', () => {
@@ -218,7 +224,7 @@ $('#export').addEventListener('click', () => {
     budgetAllocation: calculateBudgetAllocation(state.project?.budgetUsd || 0, state.project?.scale || 'aaa'),
     tasks: state.tasks,
     concepts: state.concepts.map((concept) => ({ ...concept, prompt: buildConceptPrompt(concept) })),
-    levels: state.levels,
+    levels: state.levels.map((level) => ({ ...level, prompt: buildLevelPrompt(level, state.project) })),
     risks: state.risks,
     phaseGates: state.phaseGates,
     releaseGates: state.releaseGates,
