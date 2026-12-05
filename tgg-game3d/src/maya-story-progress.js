@@ -1,6 +1,7 @@
-import { BACKUP_KEY, SAVE_KEY, appendJournalCompletion, parseProgress, serializeProgress } from './progress.js';
+import { BACKUP_KEY, SAVE_KEY, appendJournalCompletion, parseProgress, serializeProgress, setStudioSession } from './progress.js';
 import { writeProgressVerified } from './save-status.js';
 import { parseCargoMissionProgress } from './cargo-mission-progress.js';
+import { awardCareerEvent } from './career-progression.js';
 
 export const MAYA_STORY_JOURNAL_EVENTS = Object.freeze({
   'maya-met': 'maya:met',
@@ -61,7 +62,7 @@ export function parseMayaStoryProgress(progress) {
 }
 
 /**
- * Append one valid next story beat to save-v2. Persistence must still go through
+ * Append one valid next story beat to save-v3. Persistence must still go through
  * the shared verified save writer when this contract is connected to a runtime.
  */
 export function advanceMayaStory(progress, event) {
@@ -87,9 +88,14 @@ export function advanceMayaStory(progress, event) {
 /**
  * Persist one Maya story beat against the latest local save. Retries are
  * idempotent, newer schemas remain read-only, and all writes use the shared
- * verified save-v2 writer.
+ * verified save-v3 writer.
+ *
+ * `extend` folds extra save state into the same verified write, so a beat and
+ * the record it produces can never land as two separate documents. `careerId`
+ * folds the selected career's milestone reward into that same write, so a beat
+ * and its XP cannot land separately either.
  */
-export function saveMayaStoryEvent(storage, event) {
+export function saveMayaStoryEvent(storage, event, { extend = null, careerId = null } = {}) {
   if (
     !storage
     || typeof storage.getItem !== 'function'
@@ -122,10 +128,63 @@ export function saveMayaStoryEvent(storage, event) {
     if (!result.changed) {
       return { status: result.reason, changed: false, state: result.state };
     }
-    const verified = writeProgressVerified(storage, result.progress);
+    // The award is idempotent by milestone ID: a repeated beat is already
+    // refused above, and a merge from another device cannot pay twice either.
+    const awarded = careerId
+      ? awardCareerEvent(result.progress.career, careerId, MAYA_STORY_JOURNAL_EVENTS[event])
+      : null;
+    let next = awarded?.changed ? { ...result.progress, career: awarded.progression } : result.progress;
+    if (typeof extend === 'function') next = extend(next);
+    const verified = writeProgressVerified(storage, next);
     return verified.ok
-      ? { status: 'saved', changed: true, state: result.state, progress: result.progress }
+      ? {
+        status: 'saved',
+        changed: true,
+        state: result.state,
+        progress: next,
+        reward: awarded?.changed ? awarded.reward : null,
+      }
       : { status: 'unavailable', changed: false, state: current };
+  } catch {
+    return { status: 'unavailable', changed: false };
+  }
+}
+
+
+/**
+ * Persist the in-progress Studio 808 arrangement without advancing the story.
+ * The same save-v3 gate and verified writer protect it; locked, corrupt and
+ * newer-schema saves are never overwritten.
+ */
+export function saveMayaStudioSession(storage, session) {
+  if (
+    !storage
+    || typeof storage.getItem !== 'function'
+    || typeof storage.setItem !== 'function'
+    || typeof storage.removeItem !== 'function'
+  ) return { status: 'unavailable', changed: false };
+
+  try {
+    const raw = storage.getItem(SAVE_KEY);
+    const parsed = parseProgress(raw);
+    if (parsed.status === 'newer') return { status: 'newer', changed: false };
+    if (parsed.status === 'corrupt') {
+      if (raw !== null) {
+        try { storage.setItem(BACKUP_KEY, raw); } catch { /* best-effort preservation */ }
+      }
+      return { status: 'corrupt', changed: false };
+    }
+
+    const story = parseMayaStoryProgress(parsed.progress);
+    if (story.status === 'locked') return { status: 'locked', changed: false };
+    if (story.status === 'corrupt') return { status: 'corrupt', changed: false };
+
+    const next = setStudioSession(parsed.progress, session);
+    if (!next.studioSession) return { status: 'invalid-session', changed: false };
+    const verified = writeProgressVerified(storage, next);
+    return verified.ok
+      ? { status: 'saved', changed: true, progress: next }
+      : { status: 'unavailable', changed: false };
   } catch {
     return { status: 'unavailable', changed: false };
   }
