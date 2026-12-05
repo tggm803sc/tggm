@@ -237,7 +237,22 @@ export function createGraphicsStudio(context) {
     };
   }
 
-  const capabilities = Object.freeze({ assetManifest: true, glbValidation: true, frameSampling: true, screenshotComparison: true, proceduralPbrFactory: true, runtimeGlbLoading: true, dynamicShadows: false, environmentMapReflections: false, authoredGlbAssetsInGame: false });
+  const capabilities = Object.freeze({
+    assetManifest: true,
+    glbValidation: true,
+    frameSampling: true,
+    screenshotComparison: true,
+    proceduralPbrFactory: true,
+    runtimeGlbLoading: true,
+    dynamicShadows: false,
+    environmentMapReflections: false,
+    get authoredGlbAssetsInGame() {
+      return assets.inGame().some((asset) => asset.source === 'glb');
+    },
+    get authoredGlbAssetsPending() {
+      return assets.pending().filter((asset) => asset.source === 'glb').length;
+    },
+  });
 
   return {
     capabilities,
