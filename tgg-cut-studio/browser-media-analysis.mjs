@@ -21,10 +21,17 @@ export async function analyzeVideoElement(video, opts = {}) {
       video.currentTime = t;
       await new Promise((resolve) => {
         let done = false;
-        const finish = () => { if (!done) { done = true; resolve(); } };
+        let handler = null;
+        const finish = () => {
+          if (done) return;
+          done = true;
+          if (handler) video.removeEventListener('seeked', handler);
+          clearTimeout(to);
+          resolve();
+        };
         const to = setTimeout(finish, 200);
-        const handler = () => { clearTimeout(to); finish(); };
-        video.addEventListener('seeked', handler, { once: true });
+        handler = () => finish();
+        video.addEventListener('seeked', handler);
       });
       try { ctx.drawImage(video, 0, 0, canvas.width, canvas.height); } catch (e) { throw e; }
       const data = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
