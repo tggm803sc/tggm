@@ -114,3 +114,6 @@ jobs:
 
       - name: Journal failure atomicity regression
         run: node scripts/test-tgg-flow-journal-atomic.mjs
+
+      - name: Durable record journal coverage
+        run: node scripts/test-tgg-flow-record-journal.mjs
