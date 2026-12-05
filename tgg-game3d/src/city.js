@@ -90,6 +90,42 @@ function makeGroundTexture(random) {
   return texture;
 }
 
+function makeAsphaltDetailTexture(random) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 512;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = 'rgb(128,128,128)';
+  ctx.fillRect(0, 0, 512, 512);
+
+  // Fine aggregate grain and sparse worn patches create readable asphalt
+  // response under headlights without adding meshes or draw calls.
+  for (let i = 0; i < 18000; i += 1) {
+    const shade = 92 + Math.floor(random() * 72);
+    const size = 0.4 + random() * 1.5;
+    ctx.fillStyle = `rgb(${shade},${shade},${shade})`;
+    ctx.fillRect(random() * 512, random() * 512, size, size);
+  }
+  ctx.globalAlpha = 0.18;
+  ctx.strokeStyle = '#555555';
+  ctx.lineWidth = 0.8;
+  for (let i = 0; i < 90; i += 1) {
+    const x = random() * 512;
+    const y = random() * 512;
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.lineTo(x + (random() - 0.5) * 18, y + 2 + random() * 16);
+    ctx.stroke();
+  }
+  ctx.globalAlpha = 1;
+
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.wrapS = THREE.RepeatWrapping;
+  texture.wrapT = THREE.RepeatWrapping;
+  texture.anisotropy = 8;
+  return texture;
+}
+
 function makeWindowTexture(random) {
   const canvas = document.createElement('canvas');
   canvas.width = 64;
@@ -169,6 +205,8 @@ export function createCity() {
 
   const groundMaterial = new THREE.MeshStandardMaterial({
     map: makeGroundTexture(random),
+    bumpMap: makeAsphaltDetailTexture(random),
+    bumpScale: 0.035,
     roughness: 1,
     metalness: 0,
   });
@@ -440,8 +478,10 @@ export function createCity() {
 
   function setWetness(amount = 0) {
     const level = THREE.MathUtils.clamp(Number(amount) || 0, 0, 1);
-    groundMaterial.roughness = THREE.MathUtils.lerp(1, 0.28, level);
-    groundMaterial.metalness = THREE.MathUtils.lerp(0, 0.16, level);
+    groundMaterial.roughness = THREE.MathUtils.lerp(1, 0.24, level);
+    groundMaterial.metalness = THREE.MathUtils.lerp(0, 0.18, level);
+    // Rain smooths the aggregate response while retaining subtle surface relief.
+    groundMaterial.bumpScale = THREE.MathUtils.lerp(0.035, 0.012, level);
     groundMaterial.needsUpdate = true;
   }
 
