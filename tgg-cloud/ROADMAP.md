@@ -15,7 +15,7 @@ Percent complete is not assigned until each phase has testable acceptance eviden
 
 - [x] Android-responsive Next.js console shell at `tgg-app/src/app/cloud/page.tsx`.
 - [x] TGG App home page entry at `/cloud`.
-- [x] Server-side, no-store health probes for TGG Source, TGG Projects, and TGG Deploy; unreachable services are shown as unreachable.
+- [x] Server-side, no-store health probes for TGG Source, TGG Projects, TGG Deploy, and TGG CONNECT; unreachable services are shown as unreachable.
 - [ ] Read canonical project data from TGG Projects; do not duplicate its registry.
 - [ ] Read native release/deployment status from TGG Deploy.
 - [ ] Show live source branch, immutable commit, build configuration, and environments.
