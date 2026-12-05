@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { awardCareerEvent } from './career-progression.js';
+import { readSelectedCareer } from './career-save.js';
 import { createSeededRandom } from './random.js';
 import { Rain } from './rain.js';
 import { createCity, HALF } from './city.js';
@@ -615,8 +617,19 @@ function advanceStage() {
   legMark = state.runTime;
   const previousBest = progress.best;
   const merged = mergeRunProgress(progress, state.runTime);
+  let careerReward = null;
   if (progressWritable) {
     Object.assign(progress, merged);
+    // The run record and career reward share the same verified save write.
+    // The milestone ID makes replayed runs idempotent and prevents double XP.
+    const careerId = readSelectedCareer(safeStorage);
+    if (careerId) {
+      const award = awardCareerEvent(progress.career, careerId, 'act1:run-complete');
+      if (award.changed) {
+        progress.career = award.progression;
+        careerReward = award.reward;
+      }
+    }
     lastSaved = writeProgress();
   } else {
     // A save from a newer build stays authoritative: report, never adopt it.
@@ -631,7 +644,10 @@ function advanceStage() {
     (previousBest === null || state.runTime <= previousBest);
   reflectProgress();
   overlayComplete.classList.remove('hidden');
-  showToast(isBest ? `New best run · ${lastSaved}` : `Run logged · ${lastSaved}`);
+  showToast(
+    (isBest ? `New best run · ${lastSaved}` : `Run logged · ${lastSaved}`)
+    + (careerReward ? ` · +${careerReward.xpAwarded} XP` : ''),
+  );
   // Local write already happened; the server copy is best-effort and never
   // delays the completion card or the next run.
   syncRunToCloud();
