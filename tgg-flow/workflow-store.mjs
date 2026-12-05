@@ -672,10 +672,15 @@ class FlowStore {
       // F1: Journal the lock acquisition.
       const txn = this.journal.begin();
       this.journal.write(txn, lockFile, lock);
-      try { await this.journal.commit(txn); } catch {
-        // Journal commit failed — release the lock to avoid stranded state.
-        try { await fs.rm(lockFile); } catch {}
-        throw new Error('journal_commit_failed');
+      try { await this.journal.commit(txn); } catch (error) {
+        // Roll back through the journal too, so recovery cannot resurrect a
+        // lock that the caller was told failed to acquire.
+        try {
+          await this.commitDelete(lockFile);
+        } catch (cleanupError) {
+          throw new AggregateError([error, cleanupError], 'journal_commit_and_lock_rollback_failed');
+        }
+        throw new Error('journal_commit_failed', { cause: error });
       }
 
       await this.recordEvent({
@@ -833,9 +838,13 @@ class FlowStore {
 
           const txn = this.journal.begin();
           this.journal.write(txn, lockFile, lock);
-          try { await this.journal.commit(txn); } catch {
-            try { await fs.rm(lockFile); } catch {}
-            throw new Error('journal_commit_failed');
+          try { await this.journal.commit(txn); } catch (error) {
+            try {
+              await this.commitDelete(lockFile);
+            } catch (cleanupError) {
+              throw new AggregateError([error, cleanupError], 'journal_commit_and_lock_recovery_rollback_failed');
+            }
+            throw new Error('journal_commit_failed', { cause: error });
           }
 
           await this.recordEvent({
@@ -1067,9 +1076,13 @@ class FlowStore {
       // F1: Journal the idempotency key record.
       const txn = this.journal.begin();
       this.journal.write(txn, idemFile, record);
-      try { await this.journal.commit(txn); } catch {
-        try { await fs.rm(idemFile); } catch {}
-        throw new Error('journal_commit_failed');
+      try { await this.journal.commit(txn); } catch (error) {
+        try {
+          await this.commitDelete(idemFile);
+        } catch (cleanupError) {
+          throw new AggregateError([error, cleanupError], 'journal_commit_and_idempotency_rollback_failed');
+        }
+        throw new Error('journal_commit_failed', { cause: error });
       }
 
       return { record, created: true };
@@ -1145,9 +1158,13 @@ class FlowStore {
       // F1: Journal the lease acquisition.
       const txn = this.journal.begin();
       this.journal.write(txn, leaseFile, lease);
-      try { await this.journal.commit(txn); } catch {
-        try { await fs.rm(leaseFile); } catch {}
-        throw new Error('journal_commit_failed');
+      try { await this.journal.commit(txn); } catch (error) {
+        try {
+          await this.commitDelete(leaseFile);
+        } catch (cleanupError) {
+          throw new AggregateError([error, cleanupError], 'journal_commit_and_lease_rollback_failed');
+        }
+        throw new Error('journal_commit_failed', { cause: error });
       }
 
       await this.recordEvent({
@@ -1255,9 +1272,13 @@ class FlowStore {
 
           const txn = this.journal.begin();
           this.journal.write(txn, leaseFile, lease);
-          try { await this.journal.commit(txn); } catch {
-            try { await fs.rm(leaseFile); } catch {}
-            throw new Error('journal_commit_failed');
+          try { await this.journal.commit(txn); } catch (error) {
+            try {
+              await this.commitDelete(leaseFile);
+            } catch (cleanupError) {
+              throw new AggregateError([error, cleanupError], 'journal_commit_and_lease_recovery_rollback_failed');
+            }
+            throw new Error('journal_commit_failed', { cause: error });
           }
 
           await this.recordEvent({
