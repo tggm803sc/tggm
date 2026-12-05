@@ -17,7 +17,17 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
-const ASSET = (file) => new URL(`../assets/2026/${file}`, import.meta.url).href;
+/**
+ * The shipped texture set is the 512 px web copy under `public/assets/2026/web`.
+ *
+ * A Sites deployment is capped at 10 MiB and its R2 bucket is not always bound,
+ * which is how the world ended up rendering with no maps at all. These fifteen
+ * hundred kilobytes travel inside the deployment itself, so the road, the
+ * pavement and the facades are textured on every environment, in dev and in
+ * production. The 1k originals stay in `src/world/assets/2026` for the builder
+ * and for archiving.
+ */
+const ASSET = (file) => `/assets/2026/web/${file}`;
 
 export const STREET_TEXTURES = {
   asphalt: {

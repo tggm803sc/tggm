@@ -1,6 +1,6 @@
 {
   "note": "Committed runtime assets. These are floors for the heavy extensions: adding assets does not break the proof, deleting one does. They were re-derived from git on 2026-12-03 after the previous 40 GLB figure turned out to count gitignored public/assets/world delivery packs that no clean checkout or CI run ever had.",
   "glb": 12,
-  "jpg": 31,
+  "jpg": 58,
   "hdr": 3
 }

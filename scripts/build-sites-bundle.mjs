@@ -28,6 +28,11 @@ await cp(DIST, join(OUT, 'assets'), { recursive: true });
 let removed = 0;
 for (const file of await walk(join(OUT, 'assets'))) {
   if (/\.(html|js|css)$/i.test(file)) continue;
+  // The world's PBR maps ship inside the deployment. They are 1.3 MB of 512 px
+  // JPEGs, and relying on the site's R2 bucket for them is what left the live
+  // world untextured whenever that bucket was not bound. Everything heavier
+  // (GLB, HDR, audio, world packages) still goes to R2.
+  if (/(^|[\\/])2026[\\/]web[\\/].*\.jpe?g$/i.test(file.replace(/\\/g, '/'))) continue;
   await rm(join(OUT, 'assets', file), { force: true });
   removed += 1;
 }

@@ -6,6 +6,7 @@
  */
 import * as THREE from 'three';
 import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
@@ -355,10 +356,38 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
       scene.environmentIntensity = settings.reflections ? 1.25 : 1;
     } catch (error) {
       console.warn('[world] HDR environment unavailable', key, error);
+      // Keep the procedural probe rather than leaving the scene with none.
+      scene.environment = ensureProceduralEnvironment();
+      scene.environmentIntensity = settings.mobile ? 0.5 : 0.65;
     }
   }
 
   const scene = new THREE.Scene();
+  /**
+   * Image-based light with no download behind it.
+   *
+   * The HDR probe is still preferred and still swaps in when it loads, but the
+   * procedural room is installed first. A deployment whose asset bucket is not
+   * bound — which is exactly how the live world was running — used to leave
+   * `scene.environment` null, so clear-coated paint, glass and chrome had
+   * nothing to reflect and read as flat colour. This costs one PMREM render at
+   * start-up and no bytes.
+   */
+  let proceduralEnvironment = null;
+  function ensureProceduralEnvironment() {
+    if (proceduralEnvironment) return proceduralEnvironment;
+    try {
+      const room = new RoomEnvironment();
+      proceduralEnvironment = pmrem.fromScene(room, 0.04).texture;
+      room.dispose?.();
+    } catch (error) {
+      console.warn('[world] procedural environment unavailable', error);
+      return null;
+    }
+    return proceduralEnvironment;
+  }
+  scene.environment = ensureProceduralEnvironment();
+  scene.environmentIntensity = settings.mobile ? 0.5 : 0.65;
   scene.background = new THREE.Color('#0a0f18');
   scene.fog = new THREE.Fog('#0d131c', settings.drawDistance * 0.55, settings.drawDistance);
 
