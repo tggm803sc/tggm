@@ -32,11 +32,21 @@ function render() {
     return '<article class="clip-row"><div class="clip-icon">◷</div><div><strong>' + escapeHtml(clip.label) + '</strong><small>' + clip.duration + 's · ' + (clip.loop ? 'Looping' : 'One-shot') + ' · ' + escapeHtml(clip.id) + '</small></div><span class="status ' + (valid ? 'approved' : 'progress') + '">' + (valid ? 'Metadata OK' : 'Check') + '</span></article>';
   }).join('');
   $('#rig-list').innerHTML = RETARGET_PROFILES.map((rig) => '<div class="rig-row"><div><strong>' + escapeHtml(rig.label) + '</strong><small>' + escapeHtml(rig.source) + '</small></div><span class="status approved">Profile exists</span></div>').join('');
-  $('#review-gates').innerHTML = REVIEW_GATES.map((gate) => '<div class="gate"><span class="gate-mark">✓</span><span>' + escapeHtml(gate.label) + '</span><small>Required per shot</small></div>').join('');
   const select = $('#review-shot'); const previous = select.value;
   select.innerHTML = shots.filter((shot) => shot.status !== 'Approved').map((shot) => '<option value="' + escapeHtml(shot.id) + '">' + escapeHtml(shot.name) + '</option>').join('');
   if (shots.some((shot) => shot.id === previous && shot.status !== 'Approved')) select.value = previous;
   $('#approve-shot').disabled = !select.value;
+  renderReviewEditor();
+}
+function renderReviewEditor() {
+  const shot = shots.find((item) => item.id === $('#review-shot').value);
+  $('#review-checklist').innerHTML = shot ? REVIEW_GATES.map((gate) =>
+    '<label class="check-row"><input type="checkbox" data-gate="' + gate.id + '"' + (shot.gates?.[gate.id] ? ' checked' : '') + '><span>' + escapeHtml(gate.label) + '</span></label>'
+  ).join('') : '<p class="note">Add a shot to begin review.</p>';
+  $('#evidence-capture').value = shot?.evidence?.reviewCapture || '';
+  $('#evidence-runtime').value = shot?.evidence?.runtimeBuild || '';
+  $('#evidence-performance').value = shot?.evidence?.performanceReport || '';
+  $('#evidence-commit').value = shot?.evidence?.sourceCommit || '';
 }
 $('#add-shot').addEventListener('click', () => $('#shot-dialog').showModal());
 $('#shot-form').addEventListener('submit', (event) => {
@@ -46,11 +56,28 @@ $('#shot-form').addEventListener('submit', (event) => {
     persist(); render(); event.currentTarget.reset(); $('#shot-dialog').close(); announce('Shot added to the production queue.');
   } catch (error) { announce(error.message); }
 });
-$('#approve-shot').addEventListener('click', () => {
+$('#review-shot').addEventListener('change', renderReviewEditor);
+$('#review-checklist').addEventListener('change', (event) => {
+  const gateId = event.target?.dataset?.gate;
   const shot = shots.find((item) => item.id === $('#review-shot').value);
-  if (!shot) return;
-  const result = approveShot(shot);
-  announce(result.ok ? 'Shot approved.' : 'Approval blocked: ' + result.issues[0]);
+  if (!shot || !gateId) return;
+  shot.gates = { ...shot.gates, [gateId]: event.target.checked };
+  persist();
+});
+for (const [inputId, evidenceKey] of [['evidence-capture','reviewCapture'],['evidence-runtime','runtimeBuild'],['evidence-performance','performanceReport'],['evidence-commit','sourceCommit']]) {
+  $('#' + inputId).addEventListener('change', (event) => {
+    const shot = shots.find((item) => item.id === $('#review-shot').value);
+    if (!shot) return;
+    shot.evidence = { ...shot.evidence, [evidenceKey]: event.target.value.trim() };
+    persist();
+  });
+}
+$('#approve-shot').addEventListener('click', () => {
+  const index = shots.findIndex((item) => item.id === $('#review-shot').value);
+  if (index < 0) return;
+  const result = approveShot(shots[index]);
+  if (!result.ok) { announce('Approval blocked: ' + result.issues[0]); return; }
+  shots[index] = result.shot; persist(); render(); announce('Shot approved and recorded locally.');
 });
 $('#export-report').addEventListener('click', () => {
   const report = {
