@@ -81,6 +81,9 @@ test("film production and concept design supervisors receive scoped signed contr
     const concept = await harness.app.integrations.handshake("concept-designer-supervisor");
     assert.equal(concept.app, "concept-designer-supervisor");
     assert.ok(concept.contract.optionalCapabilities?.includes("image.generate"));
+    const optionalImage = concept.availability.capabilities.find((entry) => entry.capability === "image.generate");
+    assert.equal(optionalImage?.required, false);
+    assert.equal(optionalImage?.ready, false);
     const { signature, ...unsigned } = concept;
     assert.equal(harness.app.integrations.verify(unsigned, signature), true);
   } finally {
@@ -95,6 +98,8 @@ test("game production and game concept supervisors receive scoped signed contrac
     assert.deepEqual(production.contract.requiredCapabilities, ["text.generate", "text.embed"]);
     assert.deepEqual(production.contract.optionalCapabilities, ["text.classify"]);
     assert.ok(production.contract.scopes.includes("inference:classification"));
+    const optionalClassifier = production.availability.capabilities.find((entry) => entry.capability === "text.classify");
+    assert.equal(optionalClassifier?.required, false);
     const concept = await harness.app.integrations.handshake("game-concept-designer-supervisor");
     assert.equal(concept.app, "game-concept-designer-supervisor");
     assert.ok(concept.contract.optionalCapabilities?.includes("image.generate"));
