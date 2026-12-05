@@ -111,3 +111,6 @@ jobs:
 
       - name: Phase 4 hardening regressions
         run: node scripts/test-tgg-flow-phase4-hardening.mjs
+
+      - name: Durable record journal coverage
+        run: node scripts/test-tgg-flow-record-journal.mjs
