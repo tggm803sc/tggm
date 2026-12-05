@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { createAirportCargoMissionRuntime } from '../src/airport-cargo-mission-runtime.js';
-import { SAVE_KEY, parseProgress } from '../src/progress.js';
+import { SAVE_KEY, SAVE_VERSION, parseProgress } from '../src/progress.js';
 import { MAYA_STORY_UNLOCK_ID } from '../src/cargo-mission-progress.js';
 
 function makeScene() {
