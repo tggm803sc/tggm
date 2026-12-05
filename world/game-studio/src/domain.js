@@ -53,6 +53,25 @@ indie:{label:'Indie',reserve:12,postLaunch:10,team:'Small multi-role team; scope
 aa:{label:'AA',reserve:10,postLaunch:12,team:'Dedicated discipline leads and shared specialist teams.'},
 aaa:{label:'AAA / tentpole',reserve:10,postLaunch:15,team:'Large cross-discipline organization with external partners and formal milestone governance.'}
 });
+
+export const GAME_BUDGET_ALLOCATIONS=Object.freeze({
+indie:[['Design & narrative',12],['Engineering',22],['Art & world content',18],['Animation & mocap',6],['Audio',3],['QA & compatibility',8],['Production',8],['Marketing & publishing',4],['Legal / localization / accessibility',4],['Contingency',10],['Post-launch support',5]],
+aa:[['Design & narrative',10],['Engineering',22],['Art & world content',20],['Animation & mocap',7],['Audio',4],['QA & compatibility',9],['Production',8],['Marketing & publishing',5],['Legal / localization / accessibility',4],['Contingency',6],['Post-launch support',5]],
+aaa:[['Design & narrative',9],['Engineering',22],['Art & world content',20],['Animation & mocap',8],['Audio',4],['QA & compatibility',9],['Production',7],['Marketing & publishing',7],['Legal / localization / accessibility',4],['Contingency',5],['Post-launch support',5]]
+});
+export function calculateBudgetAllocation(totalUsd,scale='aaa'){
+const total=Number(totalUsd);if(!Number.isFinite(total)||total<0)throw new TypeError('Budget must be a non-negative number.');
+const rows=GAME_BUDGET_ALLOCATIONS[scale]||GAME_BUDGET_ALLOCATIONS.aaa;let allocated=0;
+return rows.map(([category,percent],index)=>{const amountUsd=index===rows.length-1?total-allocated:Math.round(total*percent/100);allocated+=amountUsd;return{category,percent,amountUsd}});
+}
+export const GAME_RISK_CATEGORIES=Object.freeze(['Scope','Schedule','Technical','Content / rights','Performance','Security / privacy','Platform / certification','Live operations']);
+export function createRisk(input,idFactory=()=> 'risk-'+Date.now().toString(36)){
+const title=String(input?.title||'').trim(),mitigation=String(input?.mitigation||'').trim();
+if(!title||!mitigation)throw new TypeError('Risk title and mitigation plan are required.');
+const probability=Math.max(1,Math.min(5,Math.round(Number(input.probability)||1))),impact=Math.max(1,Math.min(5,Math.round(Number(input.impact)||1)));
+const category=GAME_RISK_CATEGORIES.includes(input.category)?input.category:'Technical';
+return{id:idFactory(),title:title.slice(0,120),category,probability,impact,score:probability*impact,owner:String(input.owner||'Unassigned').slice(0,80),mitigation:mitigation.slice(0,700),status:['Open','Mitigating','Accepted','Closed'].includes(input.status)?input.status:'Open',createdAt:new Date().toISOString()};
+}
 export function createTask(input,idFactory=()=> 'task-'+Date.now().toString(36)){
 const title=String(input?.title||'').trim();if(!title)throw new TypeError('Task title is required.');
 const phase=GAME_PHASES.some(x=>x.id===input.phase)?input.phase:'preproduction';
@@ -96,13 +115,13 @@ const checked=RELEASE_GATES.filter(g=>state?.releaseGates?.[g.id]===true).length
 return{totalTasks:tasks.length,doneTasks:tasks.filter(t=>t.status==='Done').length,blockedTasks:tasks.filter(t=>t.status==='Blocked').length,concepts:concepts.length,phasesPassed:passed,phaseCount:GAME_PHASES.length,releaseReadiness:Math.round(checked/RELEASE_GATES.length*100)};
 }
 export function createInitialState(){
-return{version:1,project:{title:'TGG World',scale:'aaa',engine:'Unreal Engine',platforms:'PC, Android',genre:'Open-world entertainment career simulator',rating:'Mature'},tasks:[],concepts:[],levels:[],phaseGates:{},releaseGates:{},updatedAt:new Date().toISOString()};
+return{version:1,project:{title:'TGG World',scale:'aaa',engine:'Unreal Engine',platforms:'PC, Android',genre:'Open-world entertainment career simulator',rating:'Mature'},tasks:[],concepts:[],levels:[],risks:[],phaseGates:{},releaseGates:{},updatedAt:new Date().toISOString()};
 }
 export function validateState(state){
 const issues=[];if(!state||state.version!==1)issues.push('Unsupported game production state version.');
-if(!Array.isArray(state?.tasks)||!Array.isArray(state?.concepts)||!Array.isArray(state?.levels))issues.push('Production collections must be arrays.');
+if(!Array.isArray(state?.tasks)||!Array.isArray(state?.concepts)||!Array.isArray(state?.levels)||!Array.isArray(state?.risks))issues.push('Production collections must be arrays.');
 if(state?.tasks?.some(t=>!t.id||!t.title||!GAME_PHASES.some(p=>p.id===t.phase)))issues.push('A task record is malformed.');
 if(state?.concepts?.some(c=>!c.id||!c.title||!c.description))issues.push('A concept record is malformed.');
-if(state?.levels?.some(l=>!l.id||!l.title||!Array.isArray(l.beats)))issues.push('A level blueprint is malformed.');
+if(state?.levels?.some(l=>!l.id||!l.title||!Array.isArray(l.beats)))issues.push('A level blueprint is malformed.');\nif(state?.risks?.some(r=>!r.id||!r.title||!r.mitigation||r.score!==r.impact*r.probability))issues.push('A risk record is malformed.');
 return{ok:issues.length===0,issues};
 }
