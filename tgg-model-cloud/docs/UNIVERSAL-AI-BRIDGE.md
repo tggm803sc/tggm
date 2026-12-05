@@ -22,7 +22,7 @@ The bridge must use the existing signed handshake and public-key discovery endpo
 
 - `GET /v1/integrations`
 - `POST /v1/integrations/:app/handshake`
-- `GET /v1/public-key`
+- `GET /v1/integrations/public-key`
 
 It must use the capability endpoints declared by each contract (for example `/v1/text/generate`, `/v1/embeddings`, `/v1/classify`, `/v1/images/generate`, and `/v1/audio/transcribe`). Do not create a parallel token format or bypass scopes.
 
