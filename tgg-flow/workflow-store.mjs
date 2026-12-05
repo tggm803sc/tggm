@@ -351,7 +351,7 @@ class FlowStore {
     // F1: Journal the task creation.
     const txn = this.journal.begin();
     this.journal.write(txn, path.join(this.paths.tasks, id + '.json'), task);
-    try { await this.journal.commit(txn); } catch {}
+    await this.journal.commit(txn);
 
     return task;
   }
@@ -420,12 +420,10 @@ class FlowStore {
       if (!task.completed_at) next.completed_at = new Date().toISOString();
     }
     if (input.status === 'running') next.attempts = (task.attempts || 0) + 1;
-    await durableWrite(path.join(this.paths.tasks, id + '.json'), next);
-
-    // F1: Journal the task update.
+    // F1: Commit through the write-ahead journal before exposing the new state.
     const txn = this.journal.begin();
     this.journal.write(txn, path.join(this.paths.tasks, id + '.json'), next);
-    try { await this.journal.commit(txn); } catch {}
+    await this.journal.commit(txn);
 
     return next;
   }
@@ -732,9 +730,7 @@ class FlowStore {
           return { ok: false, error: 'fence_token_mismatch', lock: existing };
         }
         const next = { ...existing, expires_at: new Date(now + ttlMs).toISOString(), updated_at: new Date(now).toISOString(), fence_token: providedToken };
-        await durableWrite(lockFile, next);
-
-        // F1: Journal the renewal.
+        // F1: Journal the renewal before publishing the new lease expiry.
         const txn = this.journal.begin();
         this.journal.write(txn, lockFile, next);
         try { await this.journal.commit(txn); } catch {
@@ -920,11 +916,9 @@ class FlowStore {
         return { ok: false, error: 'fence_token_mismatch', lock };
       }
 
-      await fs.rm(path.join(this.paths.locks, resource + '.json'));
       const txn = this.journal.begin();
-      this.journal.write(txn, path.join(this.paths.locks, resource + '.json'), null);
       this.journal.delete(txn, path.join(this.paths.locks, resource + '.json'));
-      try { await this.journal.commit(txn); } catch {}
+      await this.journal.commit(txn);
       await this.recordEvent({
         type: 'project-lock-released',
         agent_id: lock.locked_by,
@@ -1077,12 +1071,10 @@ class FlowStore {
     const record = await readJson(path.join(this.paths.idempotency, key + '.json'));
     if (!record) return null;
     const next = { ...record, result, status, updated_at: new Date().toISOString() };
-    await durableWrite(path.join(this.paths.idempotency, key + '.json'), next);
-
     // F1: Journal the idempotency key completion.
     const txn = this.journal.begin();
     this.journal.write(txn, path.join(this.paths.idempotency, key + '.json'), next);
-    try { await this.journal.commit(txn); } catch {}
+    await this.journal.commit(txn);
 
     return next;
   }
@@ -1176,9 +1168,7 @@ class FlowStore {
           return { ok: false, error: 'fence_token_mismatch', lease: existing };
         }
         const next = { ...existing, expires_at: new Date(now + ttlMs).toISOString(), updated_at: new Date(now).toISOString(), fence_token: providedToken };
-        await durableWrite(leaseFile, next);
-
-        // F1: Journal the renewal.
+        // F1: Journal the renewal before publishing the new lease expiry.
         const txn = this.journal.begin();
         this.journal.write(txn, leaseFile, next);
         try { await this.journal.commit(txn); } catch {
@@ -1322,11 +1312,10 @@ class FlowStore {
     if (fenceToken && lease.fence_token && fenceToken !== lease.fence_token) {
       return { ok: false, error: 'fence_token_mismatch', lease };
     }
-    try { await fs.rm(path.join(this.paths.leases, resource + '.json')); } catch {}
-    // F1: Journal the lease release.
+    // F1: Journal the lease release before removing its persisted record.
     const txn = this.journal.begin();
     this.journal.delete(txn, path.join(this.paths.leases, resource + '.json'));
-    try { await this.journal.commit(txn); } catch {}
+    await this.journal.commit(txn);
     await this.recordEvent({
       type: 'agent-lease-released',
       agent_id: lease.agent_id,
@@ -1378,12 +1367,10 @@ class FlowStore {
       resolved_at: null,
       resolution_note: null,
     };
-    await durableWrite(path.join(this.paths.dlq, id + '.json'), item);
-
     // F1: Journal the this.paths.dlq enqueue.
     const txn = this.journal.begin();
     this.journal.write(txn, path.join(this.paths.dlq, id + '.json'), item);
-    try { await this.journal.commit(txn); } catch {}
+    await this.journal.commit(txn);
 
     await this.recordEvent({
       type: 'dead-letter-enqueued',
@@ -1422,12 +1409,10 @@ class FlowStore {
     if (!item) throw new Error('dlq_item_not_found');
     if (item.status !== 'queued') throw new Error('dlq_item_not_queued');
     const next = { ...item, status: 'replayed', replayed_at: new Date().toISOString() };
-    await durableWrite(path.join(this.paths.dlq, dlqId + '.json'), next);
-
     // F1: Journal the this.paths.dlq replay.
     const txn = this.journal.begin();
     this.journal.write(txn, path.join(this.paths.dlq, dlqId + '.json'), next);
-    try { await this.journal.commit(txn); } catch {}
+    await this.journal.commit(txn);
 
     await this.recordEvent({
       type: 'dead-letter-replayed',
@@ -1447,12 +1432,10 @@ class FlowStore {
     const item = await readJson(path.join(this.paths.dlq, dlqId + '.json'));
     if (!item) throw new Error('dlq_item_not_found');
     const next = { ...item, status: 'resolved', resolved_at: new Date().toISOString(), resolution_note: note || null };
-    await durableWrite(path.join(this.paths.dlq, dlqId + '.json'), next);
-
     // F1: Journal the this.paths.dlq resolve.
     const txn = this.journal.begin();
     this.journal.write(txn, path.join(this.paths.dlq, dlqId + '.json'), next);
-    try { await this.journal.commit(txn); } catch {}
+    await this.journal.commit(txn);
 
     return next;
   }
@@ -1482,12 +1465,10 @@ class FlowStore {
       project_id: input.project_id || null,
       condition: input.condition || null,
     };
-    await durableWrite(path.join(this.paths.permissions, id + '.json'), perm);
-
     // F1: Journal the permission grant.
     const txn = this.journal.begin();
     this.journal.write(txn, path.join(this.paths.permissions, id + '.json'), perm);
-    try { await this.journal.commit(txn); } catch {}
+    await this.journal.commit(txn);
 
     return perm;
   }
@@ -1503,17 +1484,18 @@ class FlowStore {
     }
     const file = path.join(this.paths.permissions, permId + '.json');
     try {
-      await fs.rm(file);
-
-      // F1: Journal the permission revoke.
-      const txn = this.journal.begin();
-      this.journal.delete(txn, file);
-      try { await this.journal.commit(txn); } catch {}
-
-      return { ok: true };
-    } catch {
-      return { ok: false, error: 'permission_not_found' };
+      await fs.access(file);
+    } catch (error) {
+      if (String(error?.code) === 'ENOENT') return { ok: false, error: 'permission_not_found' };
+      throw error;
     }
+
+    // F1: Journal the permission revoke. Journal failures must not be
+    // misreported as a missing permission or silently swallowed.
+    const txn = this.journal.begin();
+    this.journal.delete(txn, file);
+    await this.journal.commit(txn);
+    return { ok: true };
   }
 
   async checkPermission(agentId, resource, action) {
