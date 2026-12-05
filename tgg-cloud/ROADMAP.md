@@ -15,6 +15,7 @@ Percent complete is not assigned until each phase has testable acceptance eviden
 
 - [x] Android-responsive Next.js console shell at `tgg-app/src/app/cloud/page.tsx`.
 - [x] TGG App home page entry at `/cloud`.
+- [x] Server-side, no-store health probes for TGG Source, TGG Projects, and TGG Deploy; unreachable services are shown as unreachable.
 - [ ] Read canonical project data from TGG Projects; do not duplicate its registry.
 - [ ] Read native release/deployment status from TGG Deploy.
 - [ ] Show live source branch, immutable commit, build configuration, and environments.
@@ -60,4 +61,4 @@ Percent complete is not assigned until each phase has testable acceptance eviden
 
 ## Current verified status
 
-Nine commits ahead of `main`, zero behind. Six changed files: four foundation documents, the initial `/cloud` console shell, and its TGG App home-page entry. This is a source-control comparison, not a build or deployment certification. No Cloudflare adapter, provider authorization, external deployment, DNS/TLS automation, or independent edge network has been verified.
+The foundation and first console shell are on the feature branch. The console now performs server-side health probes for the three existing TGG services without exposing credentials to the browser. A healthy response proves reachability only; project data, deployment records, provider authorization, and external hosting are not yet integrated. No Cloudflare deployment or production activation is claimed.
