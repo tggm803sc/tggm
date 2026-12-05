@@ -154,6 +154,6 @@ export function buildConceptPrompt(concept,shot) {
    'Execution strategy: '+String(shot?.execution||'Hybrid')+'. VFX needs: '+String(shot?.vfxNeeds||'None specified'),
    'Preserve original TGG character identity, approved world canon, screen direction, geography and sequence continuity.',
    'Do not imitate a named filmmaker or reproduce copyrighted characters, logos, or unlicensed reference artwork.'
-  ].join('\\n')
+  ].join('\n')
  };
 }
