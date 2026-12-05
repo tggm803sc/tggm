@@ -118,7 +118,7 @@ Passing promotes the version to `active` and stores the previous one for rollbac
 
 ## Integration contracts
 
-Signed Ed25519 handshakes for TGG World, Graphics Studio, VFX Supervisor, Sound Studio, TGG OS, CONNECT and AUTOPILOT. Each payload contains the contract, per-capability readiness and a public key (`GET /v1/integrations/public-key`), so a consumer can verify offline. Readiness is computed from real runtimes, not promises: for example TGG World is `partial` until a text runtime exists, while `text.embed` and `text.classify` are ready today.
+Signed Ed25519 handshakes for TGG World, Graphics Studio, VFX Supervisor, Sound Studio, TGG OS, CONNECT and AUTOPILOT, Film Production Supervisor, Concept Designer Supervisor, Game Production Supervisor and Game Concept Designer Supervisor. Each payload contains the contract, per-capability readiness and a public key (`GET /v1/integrations/public-key`), so a consumer can verify offline. Readiness is computed from real runtimes, not promises: for example TGG World is `partial` until a text runtime exists, while `text.embed` and `text.classify` are ready today.
 
 ## Security
 
