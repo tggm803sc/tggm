@@ -131,6 +131,20 @@ return{conceptId:concept.id,title:concept.title,category:concept.category,prompt
 'Concept art is design exploration, not a runtime-ready or licensed asset.'
 ].join('\n')};
 }
+export function buildLevelPrompt(level,project={}){
+return{levelId:level.id,title:level.title,prompt:[
+'Create an original playable level / mission design exploration for TGG.',
+'Project: '+String(project.title||'TGG game')+'. Genre: '+String(project.genre||'Not supplied')+'.',
+'Experience type: '+String(level.type||'Story mission')+'. Location: '+String(level.location||'Not supplied')+'.',
+'Player goal: '+String(level.goal||'Not supplied')+'.',
+'Ordered gameplay beats: '+(Array.isArray(level.beats)?level.beats.join(' | '):String(level.beats||'Not supplied'))+'.',
+'Success / failure validation: '+String(level.validation||'Not supplied')+'.',
+'Design readable navigation, player affordances, encounter pacing, traversal options, fail recovery and reward feedback.',
+'Preserve approved TGG world canon, district geography, character continuity, screen direction and platform performance budgets.',
+'Design for the declared target platforms without assuming unverified engine features or runtime integrations.',
+'Do not imitate a named living artist or filmmaker or reproduce copyrighted characters, logos or unlicensed reference artwork.'
+].join('\n')};
+}
 export function validateProject(project){
 const issues=[];if(!String(project?.title||'').trim())issues.push('Project title is required.');if(!String(project?.engine||'').trim())issues.push('Primary engine is required.');if(!String(project?.platforms||'').trim())issues.push('Target platforms are required.');return{ok:issues.length===0,issues};
 }
