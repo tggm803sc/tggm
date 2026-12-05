@@ -16,6 +16,9 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
+import { createCrowd } from './crowd-figures.js';
+import { resolveAvatarPalette } from '../avatar-config.js';
+import { CHARACTER_LOD } from './character-catalog.js';
 
 export const PLAYER_IDENTITY = Object.freeze({
   id: 'casual-man-cc0',
@@ -51,7 +54,7 @@ export const PLAYER_IDENTITY = Object.freeze({
     'stylised AI-assisted base mesh — not a scan and not photoreal',
     'no facial blendshapes or lip sync',
     'only walk and run are authored; idle, talk, perform and sit are generated from the rig',
-    'no authored LOD mesh; mobile profiles carry the full 244k triangles',
+    'no authored high-resolution LOD mesh; the runtime supplies a lightweight crowd proxy beyond 16 m',
   ]),
 });
 
@@ -250,7 +253,7 @@ export function identityScale(scene) {
  * Clone the cached identity for one scene. The clone shares geometry and
  * materials, so removing the figure must never dispose them.
  */
-export function createPlayerIdentityFigure({ resource, role = 'idle' } = {}) {
+export function createPlayerIdentityFigure({ resource, role = 'idle', avatar = {}, proxySeed = 3 } = {}) {
   if (!resource) throw new Error('identity resource is required');
   const model = cloneSkinned(resource.scene);
   model.scale.setScalar(resource.scale || 1);
@@ -265,12 +268,39 @@ export function createPlayerIdentityFigure({ resource, role = 'idle' } = {}) {
   const action = actionFor(role);
   action?.setEffectiveWeight(1).play();
 
-  const group = new THREE.Group();
-  group.name = 'player-identity';
-  group.add(model);
+  // Keep the authored identity at full quality near the player, then switch to
+  // the same low-cost instanced figure used by the district crowd. The proxy
+  // inherits the saved avatar palette so the player does not change clothing
+  // colours when the camera pulls back. The 42 m level is intentionally empty.
+  const palette = resolveAvatarPalette(avatar);
+  const proxy = createCrowd({
+    count: 1,
+    seed: proxySeed,
+    coats: [palette.outfit.top],
+    trousers: [palette.outfit.bottom],
+    skins: [palette.skin.color],
+    hairs: [palette.hairColor.color],
+    shoes: [palette.outfit.shoes],
+  });
+  const proxyGroup = new THREE.Group();
+  proxyGroup.name = 'player-identity-proxy';
+  proxy.place(0, { x: 0, z: 0, scale: resource.scale || 1 });
+  proxy.setVisible(1);
+  proxy.flush();
+  proxy.addTo(proxyGroup);
+
+  const lod = new THREE.LOD();
+  lod.name = 'player-identity-lod';
+  lod.addLevel(model, CHARACTER_LOD[0].distance);
+  lod.addLevel(proxyGroup, CHARACTER_LOD[1].distance);
+  const hidden = new THREE.Object3D();
+  hidden.name = 'player-identity-hidden';
+  lod.addLevel(hidden, CHARACTER_LOD[2].distance);
+
   const figure = {
-    lod: group,
+    lod,
     model,
+    proxy: proxyGroup,
     mixer,
     identity: resource.id,
     source: 'licensed-asset',
@@ -288,6 +318,11 @@ export function createPlayerIdentityFigure({ resource, role = 'idle' } = {}) {
     dispose() {
       mixer.stopAllAction();
       mixer.uncacheRoot(model);
+      for (const mesh of proxy.meshes) {
+        mesh.geometry?.dispose?.();
+        const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+        materials.forEach((material) => material?.dispose?.());
+      }
     },
   };
   return figure;
