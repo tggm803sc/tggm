@@ -746,3 +746,14 @@ body {
 .boot-error small { color:#aeb8c5;font-size:11px;line-height:1.5; }
 
 .camera-chip { width:auto;min-width:96px;padding:0 10px;font-size:9px;font-weight:800;letter-spacing:.06em;white-space:nowrap; }
+
+
+/* On short phones the launch card itself is the scrollport. The later
+   .launch-card rule otherwise overrides .card's max-height/overflow settings. */
+@media (max-height: 720px) {
+  #start .launch-card {
+    max-height: calc(100dvh - 16px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+}
