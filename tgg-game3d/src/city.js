@@ -124,36 +124,84 @@ function makeAsphaltDetailTexture(random) {
 
 function makeWindowTexture(random) {
   const canvas = document.createElement('canvas');
-  canvas.width = 64;
-  canvas.height = 128;
+  canvas.width = 512;
+  canvas.height = 1024;
   const ctx = canvas.getContext('2d');
-  ctx.fillStyle = '#070a0e';
-  ctx.fillRect(0, 0, 64, 128);
+
+  // A shared high-resolution facade atlas: dark insulated mullions, layered
+  // reflective glass, varied occupied rooms and restrained interior highlights.
+  const base = ctx.createLinearGradient(0, 0, 512, 1024);
+  base.addColorStop(0, '#101923');
+  base.addColorStop(0.48, '#070d14');
+  base.addColorStop(1, '#17232f');
+  ctx.fillStyle = base;
+  ctx.fillRect(0, 0, 512, 1024);
 
   const cols = 4;
-  const rows = 10;
-  const cellW = 10;
-  const cellH = 8;
-  const gapX = (64 - cols * cellW) / (cols + 1);
-  const gapY = (128 - rows * cellH) / (rows + 1);
+  const rows = 16;
+  const cellW = 104;
+  const cellH = 48;
+  const gapX = (512 - cols * cellW) / (cols + 1);
+  const gapY = (1024 - rows * cellH) / (rows + 1);
 
-  for (let r = 0; r < rows; r += 1) {
-    for (let c = 0; c < cols; c += 1) {
+  for (let row = 0; row < rows; row += 1) {
+    for (let col = 0; col < cols; col += 1) {
+      const x = gapX + col * (cellW + gapX);
+      const y = gapY + row * (cellH + gapY);
       const roll = random();
-      let color = '#0a1017';
-      if (roll < 0.4) color = '#ffcf8a';
-      else if (roll < 0.48) color = '#c7ff00';
-      else if (roll < 0.56) color = '#8fd3ff';
-      ctx.globalAlpha = color === '#0a1017' ? 1 : 0.5 + random() * 0.5;
-      ctx.fillStyle = color;
-      ctx.fillRect(gapX + c * (cellW + gapX), gapY + r * (cellH + gapY), cellW, cellH);
+      let tint = '#102337';
+      if (roll < 0.28) tint = '#e6b879';
+      else if (roll < 0.38) tint = '#c7ff9a';
+      else if (roll < 0.48) tint = '#7fc8ed';
+
+      const glass = ctx.createLinearGradient(x, y, x + cellW, y + cellH);
+      glass.addColorStop(0, '#08121d');
+      glass.addColorStop(0.32, tint);
+      glass.addColorStop(0.7, '#172d40');
+      glass.addColorStop(1, '#050b12');
+      ctx.fillStyle = glass;
+      ctx.fillRect(x, y, cellW, cellH);
+
+      // Subtle lit interior panels and a diagonal reflection.
+      if (roll < 0.48) {
+        ctx.globalAlpha = 0.22 + random() * 0.38;
+        ctx.fillStyle = tint;
+        ctx.fillRect(x + 8, y + 7, cellW - 16, cellH - 14);
+        ctx.globalAlpha = 1;
+      }
+      ctx.globalAlpha = 0.16;
+      ctx.fillStyle = '#d9edff';
+      ctx.beginPath();
+      ctx.moveTo(x + 5, y + cellH - 3);
+      ctx.lineTo(x + cellW * 0.36, y + 3);
+      ctx.lineTo(x + cellW * 0.48, y + 3);
+      ctx.lineTo(x + cellW * 0.12, y + cellH - 3);
+      ctx.closePath();
+      ctx.fill();
+      ctx.globalAlpha = 1;
+
+      // Metal window frame and central mullion.
+      ctx.strokeStyle = 'rgba(108,139,164,0.62)';
+      ctx.lineWidth = 3;
+      ctx.strokeRect(x + 1.5, y + 1.5, cellW - 3, cellH - 3);
+      ctx.fillStyle = '#253747';
+      ctx.fillRect(x + cellW * 0.49, y + 2, 3, cellH - 4);
+      ctx.fillRect(x + 2, y + cellH - 3, cellW - 4, 2);
     }
+  }
+
+  // Floor bands add scale and break up uninterrupted sheets of windows.
+  ctx.globalAlpha = 0.58;
+  for (let row = 0; row <= rows; row += 1) {
+    const y = row * (cellH + gapY);
+    ctx.fillStyle = '#263747';
+    ctx.fillRect(0, y, 512, Math.max(3, gapY * 0.22));
   }
   ctx.globalAlpha = 1;
 
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
-  texture.anisotropy = 4;
+  texture.anisotropy = 8;
   return texture;
 }
 

@@ -29,3 +29,15 @@ test('graphics studio does not claim reserved GLB assets are already in game', (
   assert.match(studio, /get authoredGlbAssetsPending\(\)/);
   assert.match(studio, /assets\.pending\(\)\.filter/);
 });
+
+test('high-rise windows use a high-resolution layered glass and metal-frame atlas', () => {
+  const start = city.indexOf('function makeWindowTexture(random)');
+  const end = city.indexOf('function makeGlowTexture()', start);
+  const source = city.slice(start, end);
+  assert.ok(source.includes('canvas.width = 512'));
+  assert.ok(source.includes('canvas.height = 1024'));
+  assert.ok(source.includes('ctx.createLinearGradient'));
+  assert.ok(source.includes('ctx.strokeRect'));
+  assert.ok(source.includes('central mullion'));
+  assert.ok(source.includes('texture.anisotropy = 8'));
+});
