@@ -158,3 +158,8 @@ tests/               node:test suites
 ### Universal AI Bridge coverage
 
 The server-side bridge client verifies the pinned Model Cloud signing key and signed app handshakes. Thin health adapters are registered for all eleven app contracts, including the film and game production/concept supervisors. This is not a live inference claim: product inference dispatch still requires a server-side host/token/trust-pin configuration and a healthy runtime. Browser apps never store Model Cloud bearer tokens.
+
+
+### Universal AI Bridge — capability dispatch
+
+The server-side bridge client supports typed text generation, embeddings and classification requests. The eleven app adapters gate each request against the signed app contract, declared scope and current runtime inventory. Optional capabilities are reported separately and do not block required-capability readiness. These adapters are server-side only; no browser token storage or live inference is claimed until a product host is configured with the Model Cloud URL, bearer token, trusted signing-key ID and a healthy runtime.
