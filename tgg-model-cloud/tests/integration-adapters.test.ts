@@ -37,6 +37,7 @@ function handshake(app: HandshakePayload["app"], ready = false): HandshakePayloa
   ] as const;
   const entries = capabilities.map((capability) => ({
     capability,
+    required: true,
     ready: ready && capability === "text.generate",
     runtimes: [],
     registeredModels: 0,
@@ -53,7 +54,7 @@ function handshake(app: HandshakePayload["app"], ready = false): HandshakePayloa
     contract: {
       app, name: app, contractVersion: "1.0.0", description: "test",
       requiredCapabilities: entries.map((entry) => entry.capability),
-      scopes: [], endpoints: [],
+      scopes: ["inference:text", "inference:embeddings", "inference:classification", "inference:image", "inference:multimodal", "inference:audio"], endpoints: [],
     },
     availability,
     issuedAt: "2026-12-05T00:00:00.000Z",
