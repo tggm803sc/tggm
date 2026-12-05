@@ -22,5 +22,6 @@ test('wheel assemblies include brake hardware and higher-detail geometry', () =>
 test('vehicle controls and collision update remain present', () => {
   assert.match(car, /update\(dt, input\)/);
   assert.match(car, /this\.canOccupy\(this\.pos\.x \+ dx, this\.pos\.z\)/);
-  assert.match(car, /this\.tailMaterial\.emissiveIntensity = input\.brake/);
+  assert.match(car, /const braking = Boolean\(input\.brake \|\| handbrake\)/);
+  assert.match(car, /this\.tailMaterial\.emissiveIntensity = braking/);
 });
