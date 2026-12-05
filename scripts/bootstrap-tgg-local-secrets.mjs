@@ -6,6 +6,8 @@ const output = resolve(process.env.TGG_SECRETS_OUTPUT || '.env.tgg.local');
 const postgresPassword = randomBytes(32).toString('hex');
 const coordinationPassword = randomBytes(32).toString('hex');
 const serviceToken = randomBytes(48).toString('hex');
+const playerSessionSecret = randomBytes(48).toString('hex');
+const videoAiInternalToken = randomBytes(48).toString('hex');
 const lines = [
   '# Generated locally by scripts/bootstrap-tgg-local-secrets.mjs',
   '# Keep private. Never commit or paste this file into chat.',
@@ -14,6 +16,9 @@ const lines = [
   `POSTGRES_PASSWORD=${postgresPassword}`,
   `TGG_COORDINATION_DB_PASSWORD=${coordinationPassword}`,
   `TGG_COORDINATION_TOKEN=${serviceToken}`,
+  `TGG_PLAYER_SESSION_SECRET=${playerSessionSecret}`,
+  'TGG_FLOW_OPERATOR_PLAYER_IDS=',
+  `TGG_VIDEO_AI_INTERNAL_TOKEN=${videoAiInternalToken}`,
   `DATABASE_URL=postgresql://tgg:${postgresPassword}@postgres:5432/tgg`,
   '',
 ];
