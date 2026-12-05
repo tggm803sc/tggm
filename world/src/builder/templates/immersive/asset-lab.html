@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#07090c" />
+    <title>__PROJECT_NAME__ — Asset Lab</title>
+    <link rel="stylesheet" href="./asset-lab.css" />
+  </head>
+  <body>
+    <header class="lab-top">
+      <div class="lab-brand">
+        <a class="lab-mark" href="./preview.html" aria-label="Back to world">TGG</a>
+        <div>
+          <span class="eyebrow">ASSET PIPELINE / REAL GLTF</span>
+          <h1>Asset Lab</h1>
+          <p>__PROJECT_NAME__ · import, inspect, edit and place real 3D assets.</p>
+        </div>
+      </div>
+      <div class="lab-actions">
+        <a class="ghost" href="./preview.html">← WORLD</a>
+        <button id="import-button" type="button">IMPORT GLB / GLTF</button>
+        <button id="sample-glb" class="ghost" type="button">SAMPLE GLB</button>
+        <button id="sample-gltf" class="ghost" type="button">SAMPLE GLTF</button>
+        <input id="asset-file" type="file" accept=".glb,.gltf,.bin,.png,.jpg,.jpeg,.webp,model/gltf-binary,model/gltf+json" multiple hidden />
+      </div>
+    </header>
+
+    <div id="drop-zone" class="drop-zone">
+      <strong>DROP .GLB / .GLTF HERE</strong>
+      <span>Include the .bin and texture files together when the glTF references local resources.</span>
+    </div>
+
+    <main class="lab-grid">
+      <aside class="lab-panel hierarchy-panel">
+        <div class="panel-head"><span>SCENE HIERARCHY</span><span id="object-count">0</span></div>
+        <div id="hierarchy" class="hierarchy"><p class="muted">No asset loaded. Import a model or add a primitive.</p></div>
+        <div class="panel-actions">
+          <button id="add-box" type="button">+ BOX</button>
+          <button id="add-sphere" type="button">+ SPHERE</button>
+          <button id="add-cylinder" type="button">+ CYLINDER</button>
+        </div>
+        <div class="panel-foot">
+          <span id="asset-status" role="status">READY</span>
+          <span id="asset-error" class="error" role="alert"></span>
+        </div>
+      </aside>
+
+      <section class="viewport-panel">
+        <canvas id="asset-canvas" aria-label="3D asset editor viewport"></canvas>
+        <div class="viewport-bar">
+          <span id="asset-stats">0 meshes · 0 triangles · 0 materials</span>
+          <span id="selection-label">No selection</span>
+          <button id="frame-selection" type="button">FRAME</button>
+          <button id="reset-camera" type="button">RESET CAM</button>
+        </div>
+      </section>
+
+      <aside class="lab-panel inspector-panel">
+        <div class="panel-head"><span>INSPECTOR</span><span id="selected-type">—</span></div>
+        <div class="inspector-scroll">
+          <div class="field-row two">
+            <label>NAME<input id="field-name" type="text" maxlength="80" disabled /></label>
+            <label>TYPE<input id="field-type" type="text" readonly /></label>
+          </div>
+          <fieldset>
+            <legend>TRANSFORM</legend>
+            <div class="field-row three">
+              <label>POS X<input id="pos-x" type="number" step="0.1" /></label>
+              <label>POS Y<input id="pos-y" type="number" step="0.1" /></label>
+              <label>POS Z<input id="pos-z" type="number" step="0.1" /></label>
+            </div>
+            <div class="field-row three">
+              <label>ROT X°<input id="rot-x" type="number" step="1" /></label>
+              <label>ROT Y°<input id="rot-y" type="number" step="1" /></label>
+              <label>ROT Z°<input id="rot-z" type="number" step="1" /></label>
+            </div>
+            <div class="field-row three">
+              <label>SCALE X<input id="scale-x" type="number" min="0.01" step="0.05" /></label>
+              <label>SCALE Y<input id="scale-y" type="number" min="0.01" step="0.05" /></label>
+              <label>SCALE Z<input id="scale-z" type="number" min="0.01" step="0.05" /></label>
+            </div>
+            <div class="panel-actions">
+              <button id="duplicate-object" type="button">DUPLICATE</button>
+              <button id="delete-object" class="danger" type="button">DELETE</button>
+            </div>
+          </fieldset>
+
+          <fieldset>
+            <legend>MATERIAL / TEXTURE</legend>
+            <div id="material-note" class="muted">Select a mesh to edit its material.</div>
+            <label class="color-field">BASE COLOR<input id="mat-color" type="color" value="#7cf6c9" disabled /></label>
+            <div class="field-row three">
+              <label>ROUGH<input id="mat-rough" type="number" min="0" max="1" step="0.05" /></label>
+              <label>METAL<input id="mat-metal" type="number" min="0" max="1" step="0.05" /></label>
+              <label>OPACITY<input id="mat-opacity" type="number" min="0" max="1" step="0.05" /></label>
+            </div>
+            <div id="texture-list" class="texture-list muted">No texture maps.</div>
+          </fieldset>
+
+          <fieldset>
+            <legend>LIGHTING</legend>
+            <label>KEY LIGHT <input id="light-key" type="range" min="0" max="5" step="0.05" value="2.2" /></label>
+            <label>FILL LIGHT <input id="light-fill" type="range" min="0" max="40" step="0.5" value="12" /></label>
+            <label>AMBIENT <input id="light-hemi" type="range" min="0" max="2" step="0.05" value="0.75" /></label>
+          </fieldset>
+
+          <fieldset>
+            <legend>ANIMATION</legend>
+            <select id="animation-select" aria-label="Animation clip"><option value="">No clips loaded</option></select>
+            <div class="animation-row">
+              <button id="animation-play" type="button" disabled>PLAY</button>
+              <input id="animation-time" type="range" min="0" max="0" step="0.01" value="0" aria-label="Animation time" />
+              <span id="animation-duration">0.00s</span>
+            </div>
+          </fieldset>
+
+          <fieldset>
+            <legend>EXPORT / PLACEMENT</legend>
+            <div class="export-row">
+              <button id="export-glb" type="button" disabled>EXPORT .GLB</button>
+              <button id="export-gltf" type="button" disabled>EXPORT .GLTF</button>
+            </div>
+            <button id="place-world" class="primary" type="button" disabled>PLACE IN GENERATED WORLD</button>
+            <button id="load-saved" class="ghost" type="button" hidden>LOAD LAST PLACEMENT</button>
+            <p class="muted small">Placement writes an edited GLB into this project's local storage. The generated Three.js world loads it on the next reload.</p>
+          </fieldset>
+        </div>
+      </aside>
+    </main>
+
+    <footer class="lab-footer">
+      <span>REAL LOADER · REAL EXPORTER · NO PLACEHOLDER ASSETS</span>
+      <span>GLTF 2.0 · GLB · local-only storage</span>
+    </footer>
+    <script type="module" src="./src/asset-lab.js"></script>
+  </body>
+</html>

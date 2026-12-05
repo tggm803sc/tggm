@@ -1,0 +1,69 @@
+name: TGG World App Check
+
+# The browser game that lives in world/. It has its own lockfile and suite, so it
+# installs, tests and builds on its own; the canonical platform `npm run check`
+# is unrelated and does not run it.
+
+on:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "world/**"
+      - ".github/workflows/tgg-world-app-check.yml"
+  push:
+    branches:
+      - main
+    paths:
+      - "world/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tgg-world-app-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: Test, build and prove the bundle
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: world
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: world/package-lock.json
+
+      - name: Install from the lockfile
+        run: npm ci
+
+      - name: Full test suite
+        run: npm test
+
+      - name: Build the production application
+        run: npm run build
+
+      - name: Prove the bundle is complete
+        run: node scripts/verify-pages-bundle.mjs
+
+      # Cheap guard: the Gate 9 dialogue fix and the browser engine must still be
+      # present in source. A regression here is a deadlock in the opening mission.
+      - name: Guard the Gate 9 cancellation path
+        run: |
+          set -euo pipefail
+          grep -q 'if (choice == null) return;' src/world/game/session.js
+          grep -q 'hud.cancelDialogue?.();' src/world/game/session.js
+          test -f tools/tgg-browser/src/engine.mjs
+          test -f tools/tgg-browser/suites/living-city.mjs
+          node --check tools/tgg-browser/bootstrap.mjs
+          echo "Gate 9 cancellation guard and browser engine present."

@@ -1,0 +1,101 @@
+{
+  "milestone": "TGG Engineering Flow Phase 2 — gap closure for atomic child creation and audited authorization decisions",
+  "date": "2026-11-28",
+  "baselineCommit": "483e24c578f00a51b415973ade2227bec4b263cd",
+  "protectedFoundation": "1d4b6351f263fcc43c668507bf5bbc67c198861f",
+  "phase2CodeCommit": "e5e8c7270763a5180da95eda124d123b92df2657",
+  "gapsClosed": [
+    {
+      "id": 1,
+      "name": "Child workflow creation and parent relationship were two writes",
+      "status": "fixed",
+      "change": "FlowStore.createWorkflow accepts persist:false; EngineeringFlowEngine.createWorkflow is synchronous and start() delegates to it; FlowRuntime.startChildWorkflow creates the child inside one runtime transaction so the child record, the parent relationship and the ChildWorkflowStarted event commit together.",
+      "guard": "An engine whose FlowStore differs from the runtime's is rejected with flow_store_mismatch instead of writing two documents.",
+      "test": "child workflow creation and its parent relationship commit atomically"
+    },
+    {
+      "id": 2,
+      "name": "Flow authorization and administrative decisions never reached the Engineering audit log",
+      "status": "fixed",
+      "change": "A versioned durable outbox (runtime.audit) records every allow and deny from FlowRuntime.require() plus administrative decisions. flushAudit() drains pending entries into EngineeringAuditLog with eventId reconciliation and stores the resulting audit sequence and hash on the Flow entry.",
+      "auditedDecisions": [
+        "flow.permission.allowed / flow.permission.denied with role, action, scopes and reason",
+        "flow.worker.registered",
+        "flow.worker.shutdown",
+        "flow.approval.granted / flow.approval.rejected / flow.approval.expired",
+        "flow.workflow.paused / flow.workflow.resumed / flow.workflow.cancelled",
+        "flow.child.started / flow.child.completed / flow.child.failed",
+        "flow.saga.finished"
+      ],
+      "durability": "A denied call persists its own denial before throwing, so the record survives the caller's rollback. Entries are written with the Flow document in the same transaction as the decision.",
+      "test": "Flow authorization and administrative decisions persist to the Engineering audit log"
+    }
+  ],
+  "focusedTests": {
+    "file": "test/engineering-flow-runtime-integrity.test.js",
+    "count": 5,
+    "names": [
+      "child workflow creation and its parent relationship commit atomically",
+      "Flow authorization and administrative decisions persist to the Engineering audit log",
+      "concurrent claims never double-lease a task and respect worker concurrency",
+      "activity retries are bounded by maxAttempts and stop re-queueing",
+      "activity deadlines release stale leases and bound a stalled activity"
+    ],
+    "passed": 5,
+    "failed": 0
+  },
+  "verification": {
+    "engineeringTests": {
+      "command": "node --test test/engineering*.test.js",
+      "passed": 58,
+      "failed": 0,
+      "previous": 53
+    },
+    "fullRepository": {
+      "command": "npm test",
+      "passed": 1125,
+      "failed": 0,
+      "previous": 1120,
+      "durationMs": 19182.41
+    },
+    "productionBuild": {
+      "command": "npm run build",
+      "ok": true,
+      "seconds": 6.0
+    },
+    "diffCheck": {
+      "command": "git diff --check",
+      "ok": true
+    },
+    "browser": {
+      "status": "not_applicable",
+      "reason": "Flow still has no console, dashboard or browser-facing route."
+    }
+  },
+  "preserved": [
+    "Phase 1 history format and event contracts unchanged",
+    "replay projection unchanged and still free of activity execution and clock reads",
+    "existing Phase 2 runtime contracts extended additively (runtime.audit is optional on load)",
+    "all 12 Phase 2 recovery certifications still pass in test/engineering-flow-runtime.test.js"
+  ],
+  "executionMode": {
+    "implemented": "local mode, single-writer persistence document",
+    "distributedSafety": "not claimed",
+    "multiProcess": "not implemented",
+    "sharedDatabase": "not implemented"
+  },
+  "limitations": [
+    "Audit flushing is an explicit asynchronous call; nothing schedules it automatically today.",
+    "The audit outbox provides at-least-once delivery with eventId reconciliation, not exactly-once delivery.",
+    "Worker crashes, lease expiry and restarts remain simulated with an injectable clock and new runtime instances in one Node process.",
+    "No OS process was killed and no multi-process or distributed contention was tested.",
+    "No browser verification was performed or applicable."
+  ],
+  "followUp": "docs/acceptance/TGG-ENGINEERING-FLOW-AUDIT-DELIVERY-2026-11-28.json",
+  "artifacts": {
+    "recoveryBundle": null,
+    "note": "artifacts/backup/tggm-freebuff-483e24c.bundle remains Phase 2 acceptance evidence and does not contain this follow-up."
+  },
+  "pushed": false,
+  "deployed": false
+}

@@ -1,0 +1,157 @@
+{
+  "milestone": "TGG Engineering Phase A — shared contracts",
+  "date": "2026-11-27",
+  "baselineCommit": "ff751925c572cbecc80c0f1e910421fa96a3ab3f",
+  "baselineLabel": "ff75192",
+  "preChangeRecoveryBundle": {
+    "path": "artifacts/backup/tggm-freebuff-phaseb-start-ff75192.bundle",
+    "sha256": "8524ce8e6a8a2f0778d8ae8bb33a8a36e3e5b785123c15380f0205c3a75cbd91",
+    "verifiedCloneHead": "ff75192",
+    "verifiedClean": true
+  },
+  "codeCommit": "ffa1e8d3717b49a8b616afbfd29db5789deca1c0",
+  "codeCommitLabel": "ffa1e8d",
+  "docsCommit": null,
+  "verificationNote": "This acceptance record is committed after the contract code, so it cannot contain its own docs commit hash. No previous Forge, Creative Universe, World, acceptance record, screenshot or bundle was changed.",
+  "scope": "Phase A contracts only: project references, durable local event log, audit chain, permissions and read-only adapters, with fixtures and contract tests. No Engineering UI, site navigation, Pulse dashboard or production write capability was added.",
+  "request": "Start Phase A by implementing the shared Engineering project-reference, event, audit, permission, and adapter contracts with fixtures and contract tests, while leaving Forge and the existing site untouched.",
+  "environment": {
+    "runtime": "Node.js contract tests; browser-compatible Web Crypto path is used for SHA-256 when available",
+    "storage": "Injected in-memory storage in tests; the event/audit classes accept a localStorage-compatible object but are not wired to a page in this phase",
+    "dataClassification": "Synthetic contract fixtures plus an in-memory real ForgeStore project. No production data, external network, credentials or paid service was used.",
+    "browserAcceptance": "Not performed: no page, route or navigation was changed. The latest scope explicitly directed the existing site to remain untouched."
+  },
+  "implemented": {
+    "projectContract": {
+      "format": "tgg-engineering-project",
+      "version": 1,
+      "fields": ["id", "name", "productNamespace", "native", "repository", "environment", "lifecycle", "metadata", "createdAt", "updatedAt"],
+      "forgeMapping": "mapForgeProject preserves native sourceSystem/sourceProjectId and maps a real ForgeStore project into EngineeringProjectRegistry without rewriting the native record.",
+      "registry": "In-memory EngineeringProjectRegistry with duplicate-ID/source conflict checks."
+    },
+    "eventContract": {
+      "format": "tgg-engineering-event",
+      "version": 1,
+      "fields": ["id", "type", "occurredAt", "recordedAt", "projectId", "actor", "source", "severity", "correlationId", "causationId", "payload", "provenance"],
+      "log": "EngineeringEventLog with injected durable storage, event-ID deduplication, project/source/type/time query filters, ascending replay, JSON export and a 10,000-record cap.",
+      "storageVersion": "tgg-engineering-event-log version 1; newer stored versions are surfaced and not overwritten."
+    },
+    "auditContract": {
+      "format": "tgg-engineering-audit",
+      "version": 1,
+      "records": "Append-only records with sequence, actor, project, action, outcome, event link, details, previousHash and SHA-256 hash.",
+      "verification": "verify() detects content changes, broken previous hashes and sequence gaps.",
+      "limitation": "Hash chaining is local tamper detection only; it is not authenticated identity, remote immutability or proof against an attacker who rewrites the whole log."
+    },
+    "permissions": {
+      "roles": ["viewer", "operator", "reviewer", "admin"],
+      "actions": 15,
+      "defaultPolicy": "Default deny for unknown roles and unknown actions.",
+      "localOwner": "Explicitly authenticated: false; admin bootstrap is not a hosted identity.",
+      "audit": "Allowed and denied authorization decisions are appendable to the audit log."
+    },
+    "adapters": {
+      "forge": "Read-only mapping of actual ForgeStore projects; no write method.",
+      "creativeUniverse": "Read-only native project mapping through an injected reader.",
+      "repositoryMetadata": "Read-only probe adapter.",
+      "testBuildResults": "Read-only probe adapter.",
+      "health": "connected=true and dataExchange=true only after an actual read succeeds; registration alone is not a connection."
+    },
+    "productNamespaces": ["engineering.pulse", "engineering.quality", "engineering.sentinel", "engineering.automerge"],
+    "files": [
+      "src/engineering/contracts.js",
+      "src/engineering/project.js",
+      "src/engineering/event.js",
+      "src/engineering/audit.js",
+      "src/engineering/permissions.js",
+      "src/engineering/adapters.js",
+      "src/engineering/storage.js"
+    ],
+    "fixtures": [
+      "test/fixtures/engineering/forge-project.json",
+      "test/fixtures/engineering/creative-universe-project.json",
+      "test/fixtures/engineering/event.json"
+    ]
+  },
+  "tests": {
+    "focused": {
+      "command": "node --test test/engineering-*.test.js",
+      "passed": 22,
+      "failed": 0,
+      "tests": [
+        "real ForgeStore project maps without native mutation",
+        "project validation rejects newer versions and bad fields",
+        "registry refuses an ID mapped to another native source",
+        "event fixture validates; newer schema is rejected safely",
+        "events persist across instances, deduplicate and replay",
+        "event queries filter project, source, type and time",
+        "event export and empty log states",
+        "event storage failure leaves no unpersisted record",
+        "audit sequence/hash chain verifies",
+        "audit content and previous-hash tampering is detected",
+        "audit storage failure leaves no unpersisted record",
+        "unsupported audit version is rejected without overwrite",
+        "all 15 permission actions have allow and deny coverage",
+        "unknown role/action defaults to deny",
+        "local-owner bootstrap remains unauthenticated",
+        "permission denials are audited",
+        "Forge adapter maps/reads with no write path",
+        "Creative Universe adapter maps read-only fixtures",
+        "repository and test/build adapters report health only after reads",
+        "unavailable adapters never report connected",
+        "adapter registry exposes capabilities and per-adapter health"
+      ]
+    },
+    "full": {
+      "command": "npm test",
+      "passed": 1089,
+      "failed": 0,
+      "durationMs": 19845.679404
+    },
+    "build": {
+      "command": "npm run build",
+      "ok": true,
+      "seconds": 5.91,
+      "output": "Vite production bundle; 381 modules transformed"
+    }
+  },
+  "preservation": {
+    "existingSystemsChanged": false,
+    "existingSiteImports": "No src/engineering module is imported by an existing page, Forge module or Creative Universe module.",
+    "forgeRegression": "Existing Forge modules were not edited. The real ForgeStore mapping test reads a project and verifies its JSON is unchanged.",
+    "previousEvidence": [
+      "docs/acceptance/TGG-3D-FORGE-2026-11-27.json",
+      "docs/acceptance/TGG-FORGE-LIVE-EDIT-2026-11-27.json",
+      "docs/acceptance/TGG-FORGE-INTEGRITY-2026-11-27.json",
+      "docs/acceptance/TGG-FORGE-RERUN-CEFDE67-2026-11-27.json",
+      "docs/acceptance/TGG-FORGE-PLAYTEST-HANDOFF-2026-11-27.json"
+    ],
+    "previousBundleHashes": {
+      "artifacts/backup/tggm-freebuff-87cc06a.bundle": "82042debe4ceba7d027008afdbc601d154e070627ff8f35cb2f3414da1ba9b7b",
+      "artifacts/backup/tggm-freebuff-cefde67.bundle": "9c1118191aea87046bb6b925c4d56218ecd52bdcd5cc96ee07442e2cd3bb4bfe",
+      "artifacts/backup/tggm-freebuff-ff75192.bundle": "fd825f0e2a42c2d2ceedf1dd1578367a803ba48e06c99623e7c202d9f34fe09d"
+    }
+  },
+  "notImplemented": [
+    "TGG Engineering Control Plane UI and TGG Pulse dashboard.",
+    "Engineering website navigation or entry point.",
+    "Browser-local project registry/event capture wiring.",
+    "Pulse analytics, charts, funnels, saved dashboard configuration or screenshots.",
+    "Durable database, hosted authentication, multi-user permissions or remote audit storage.",
+    "Live repository/CI adapters, signed webhooks or production write access.",
+    "Quality Forge, Sentinel and AutoMerge products; only namespaces and permission actions exist.",
+    "AutoMerge execution or deployment."
+  ],
+  "simulated": [
+    "The contract fixtures are synthetic test data and are not presented as production analytics.",
+    "No customer, usage, revenue or AI metrics were invented."
+  ],
+  "unavailable": [
+    "Browser acceptance of Engineering UI: no UI was added in this phase.",
+    "External services and credentials: none configured or called.",
+    "Physical mobile/desktop navigation acceptance: no site route was changed."
+  ],
+  "pushed": false,
+  "deployed": false,
+  "recoveryBundle": null
+}

@@ -1,0 +1,264 @@
+{
+  "format": "tgg.asset.handoff.v1",
+  "generatedAt": "2026-11-28T23:43:33.920Z",
+  "assetId": "tgg.studio-monolith",
+  "version": "1.0.0",
+  "package": {
+    "path": "handoff/tgg.studio-monolith-1.0.0.tggworld.json",
+    "bytes": 1435534,
+    "sha256": "1ffc0e0641a2d5abd9f8ca0d1d7cb4bd25b6fb29c2fdf8d0b6a4fab3d208fc29"
+  },
+  "manifest": {
+    "format": "tgg.asset.handoff.v1",
+    "assetId": "tgg.studio-monolith",
+    "version": "1.0.0",
+    "name": "Studio monolith",
+    "createdAt": "2026-11-28T23:43:33.842Z",
+    "targetProfile": "pc",
+    "producer": {
+      "product": "TGG Graphics Studio",
+      "tool": "graphics.html",
+      "version": "tgg.asset.handoff.v1"
+    },
+    "consumer": {
+      "product": "TGG World",
+      "contract": "docs/engineering/TGG-WORLD-ASSET-HANDOFF-CONTRACT-2026-11-28.md"
+    },
+    "source": {
+      "path": "source.glb",
+      "sha256": "8cd484249c07cad6312f86753f2b19157aaf65cf23be16fb4a7d277a63a94856",
+      "bytes": 521248,
+      "triangles": 20256,
+      "meshes": 12,
+      "drawCalls": 12
+    },
+    "optimized": {
+      "path": "optimized.glb",
+      "sha256": "db47a666b6987b1d4306894dbb34f4242588481e061a24544e5bdad11bc3ba13",
+      "bytes": 198244,
+      "triangles": 8712,
+      "meshes": 3,
+      "drawCalls": 3,
+      "profile": "pc"
+    },
+    "lod": {
+      "pc": [
+        {
+          "level": 0,
+          "distance": 0,
+          "path": "lod/pc/lod0.glb",
+          "sha256": "d4d92b77528a3e64ac00b6148dee4658a2bdfcf614ff52c9ae41a4a594aa868c",
+          "bytes": 198408,
+          "triangles": 8712,
+          "drawCalls": 3,
+          "meshes": 3
+        },
+        {
+          "level": 1,
+          "distance": 14,
+          "path": "lod/pc/lod1.glb",
+          "sha256": "f7f4baac59d71824733e7334b6507230cd7464feaee91f2913072547f7fd77e7",
+          "bytes": 35824,
+          "triangles": 1394,
+          "drawCalls": 3,
+          "meshes": 3
+        },
+        {
+          "level": 2,
+          "distance": 32,
+          "path": "lod/pc/lod2.glb",
+          "sha256": "2eee8b01b9459b8c944f2ce52fe93f45fac868a8bd7ef2f46dcbacb8a866e84f",
+          "bytes": 15584,
+          "triangles": 442,
+          "drawCalls": 3,
+          "meshes": 3
+        },
+        {
+          "level": 3,
+          "distance": 70,
+          "path": "lod/pc/lod3.glb",
+          "sha256": "75e3e702a8c2b628d1f35017a6a97799a35cd8756679876c9058b873543727de",
+          "bytes": 6788,
+          "triangles": 52,
+          "drawCalls": 3,
+          "meshes": 3
+        }
+      ],
+      "android": [
+        {
+          "level": 0,
+          "distance": 0,
+          "path": "lod/android/lod0.glb",
+          "sha256": "ce6930110a0e8ca6e1a5c05831a9ef661a0de3ba67620b4390502497051a911c",
+          "bytes": 75604,
+          "triangles": 3152,
+          "drawCalls": 3,
+          "meshes": 3
+        },
+        {
+          "level": 1,
+          "distance": 9,
+          "path": "lod/android/lod1.glb",
+          "sha256": "793bac8c4ce2542e0f9cd0ed60f058132d1ec8250b126c894e9e98472f90ceb9",
+          "bytes": 15268,
+          "triangles": 454,
+          "drawCalls": 3,
+          "meshes": 3
+        },
+        {
+          "level": 2,
+          "distance": 22,
+          "path": "lod/android/lod2.glb",
+          "sha256": "e57edb94d0ad1f0c1eff9c7efcb2f1242dd8f7986fee3754538d13184a30538b",
+          "bytes": 5812,
+          "triangles": 32,
+          "drawCalls": 3,
+          "meshes": 3
+        }
+      ]
+    },
+    "textures": [],
+    "materials": [
+      {
+        "name": "painted steel",
+        "slots": {}
+      },
+      {
+        "name": "brushed trim",
+        "slots": {}
+      },
+      {
+        "name": "neon tube",
+        "slots": {}
+      }
+    ],
+    "files": [
+      {
+        "path": "source.glb",
+        "slot": "source",
+        "role": "source",
+        "bytes": 521248,
+        "sha256": "8cd484249c07cad6312f86753f2b19157aaf65cf23be16fb4a7d277a63a94856"
+      },
+      {
+        "path": "optimized.glb",
+        "slot": "optimized",
+        "role": "optimized",
+        "bytes": 198244,
+        "sha256": "db47a666b6987b1d4306894dbb34f4242588481e061a24544e5bdad11bc3ba13"
+      },
+      {
+        "path": "lod/pc/lod0.glb",
+        "slot": "lod.pc.0",
+        "role": "lod",
+        "bytes": 198408,
+        "sha256": "d4d92b77528a3e64ac00b6148dee4658a2bdfcf614ff52c9ae41a4a594aa868c"
+      },
+      {
+        "path": "lod/pc/lod1.glb",
+        "slot": "lod.pc.1",
+        "role": "lod",
+        "bytes": 35824,
+        "sha256": "f7f4baac59d71824733e7334b6507230cd7464feaee91f2913072547f7fd77e7"
+      },
+      {
+        "path": "lod/pc/lod2.glb",
+        "slot": "lod.pc.2",
+        "role": "lod",
+        "bytes": 15584,
+        "sha256": "2eee8b01b9459b8c944f2ce52fe93f45fac868a8bd7ef2f46dcbacb8a866e84f"
+      },
+      {
+        "path": "lod/pc/lod3.glb",
+        "slot": "lod.pc.3",
+        "role": "lod",
+        "bytes": 6788,
+        "sha256": "75e3e702a8c2b628d1f35017a6a97799a35cd8756679876c9058b873543727de"
+      },
+      {
+        "path": "lod/android/lod0.glb",
+        "slot": "lod.android.0",
+        "role": "lod",
+        "bytes": 75604,
+        "sha256": "ce6930110a0e8ca6e1a5c05831a9ef661a0de3ba67620b4390502497051a911c"
+      },
+      {
+        "path": "lod/android/lod1.glb",
+        "slot": "lod.android.1",
+        "role": "lod",
+        "bytes": 15268,
+        "sha256": "793bac8c4ce2542e0f9cd0ed60f058132d1ec8250b126c894e9e98472f90ceb9"
+      },
+      {
+        "path": "lod/android/lod2.glb",
+        "slot": "lod.android.2",
+        "role": "lod",
+        "bytes": 5812,
+        "sha256": "e57edb94d0ad1f0c1eff9c7efcb2f1242dd8f7986fee3754538d13184a30538b"
+      }
+    ],
+    "totals": {
+      "files": 9,
+      "bytes": 1072780,
+      "textures": 0,
+      "lodLevels": 7
+    }
+  },
+  "checks": [
+    {
+      "id": "manifest_fields",
+      "ok": true,
+      "detail": "All required manifest fields are present."
+    },
+    {
+      "id": "manifest_format",
+      "ok": true,
+      "detail": "Format matches the handoff contract."
+    },
+    {
+      "id": "profile_supported",
+      "ok": true,
+      "detail": "Target profile pc is supported."
+    },
+    {
+      "id": "file_digests",
+      "ok": true,
+      "detail": "All 9 packaged files match their manifest digests."
+    },
+    {
+      "id": "source_digest",
+      "ok": true,
+      "detail": "The source file is present and referenced by one digest."
+    },
+    {
+      "id": "glb_headers",
+      "ok": true,
+      "detail": "9 GLB files open with a valid header and JSON chunk."
+    },
+    {
+      "id": "lod_chains",
+      "ok": true,
+      "detail": "Both chains are packaged: PC 4 levels, Android 3 levels."
+    },
+    {
+      "id": "lod_order",
+      "ok": true,
+      "detail": "Every chain increases its switch distance and never grows its triangle count."
+    },
+    {
+      "id": "textures_packaged",
+      "ok": true,
+      "detail": "The asset carries no texture images."
+    },
+    {
+      "id": "materials_reference_textures",
+      "ok": true,
+      "detail": "3 material(s) reference 0 texture slot(s), all packaged."
+    }
+  ],
+  "reimport": {
+    "state": "imported",
+    "records": 1,
+    "idempotent": true
+  }
+}

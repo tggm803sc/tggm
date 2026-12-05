@@ -1,0 +1,29 @@
+# TGG FLOW shared-objective harness run
+recorded: 2026-11-30T19:38:02.541Z
+commit: ba04f0be15c7f5e6898f8be9c7bed04f5847c0f3
+flow dir: /workspace/chats/7b6f3350b192c26765c6c45c/artifacts/kilo49full/tgg-flow
+temp root: /tmp/tgg-e2e-Q226iu
+host: Linux 7.0.0-38-generic, node v24.22.1, uid 129530325
+
+PASS    S0 server starts on a temporary root — TGG_FLOW_ROOT=/tmp/tgg-e2e-Q226iu/flow
+PASS    S1 objective submitted and decomposed into tasks — execute=202 executions=1 tasks=2
+PASS    S2 dependency blocks until its predecessor completes — before=false after=true dep_on=tgg-flow-task-1796067474359-c038f570aa
+PASS    S3 project lock L2 acquired by the planner — status=200 owner=kilo-planner
+BLOCKED S4 FreeBuff acquires its real installation mutex — provider=unavailable code=L1_UNAVAILABLE production=false
+BLOCKED S5 FreeBuff performs a protected mutation under L1 — requires S4
+PASS    S6 a separate process executes the task and the output is on disk — exit=0 disk_status=completed (local executor plumbing, not FreeBuff agent work)
+PASS    S7 evidence recorded against the correct task id — event=201 task_id=tgg-flow-task-1796067474351-a6d88be36d on_disk=3
+PASS    S8 project lock L2 released — release=200 locks_left=0
+BLOCKED S8b installation mutex L1 released — no L1 was held; release cannot be exercised
+PASS    S9 SIGKILL + restart preserves task state — restarted=true before=completed after=completed
+PASS    S10 filesystem audit finds no orphaned locks, tasks or executions — locks=0 running_tasks=0 executions_without_tasks=0 tmp_files=0
+FAIL    S11 D1: a refused execute creates no execution — status=409 error=joint_lock_failed executions_before=0 after=1
+PASS    S12 D2/F18: a dead owner's expired lock is recoverable with a new token — owner_offline=true holder_still=freebuff-exec takeover=200 token_rotated=true
+PASS    S13 a live owner is never displaced — holder_live=true challenger=409 error=lock_held
+
+passed=11 failed=1 blocked=3
+Phase 5: NO-GO
+
+Categories: S0-S3, S6-S13 are independent/local checks. S4-S5 require the
+real FreeBuff installation mutex and are BLOCKED. No step here certifies
+Kilo + FreeBuff joint execution.

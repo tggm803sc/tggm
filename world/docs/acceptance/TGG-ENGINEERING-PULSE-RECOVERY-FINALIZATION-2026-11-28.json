@@ -1,0 +1,134 @@
+{
+  "milestone": "TGG Engineering Pulse recovery finalization",
+  "date": "2026-11-28",
+  "baselineCommit": "1b1eafd",
+  "codeCommit": "0094af61ab335ce762d9193515a91394df4c9046",
+  "docsCommit": null,
+  "scope": "Final hardening of the existing Pulse pending-import audit queue. No new product work and no changes to Pulse event, permission or audit-chain contracts.",
+  "preserved": [
+    "Previous Pulse recovery commits e4dada8 and 1b1eafd.",
+    "Durable pending import audit records.",
+    "Existing audit-chain verification.",
+    "Pulse event ingestion, permissions and Forge read-only boundaries."
+  ],
+  "implemented": [
+    "One persisted queue document in all queue states.",
+    "Separate queue-read/corruption errors from queue-write errors.",
+    "Corrupt or unsupported queue documents are never overwritten.",
+    "Unavailable queue storage is reported and is not written as an empty queue.",
+    "Failed empty-queue settlement remains visible after audit reconciliation.",
+    "Existing audit records are detected by stable batch event ID before append.",
+    "A fresh workspace retries settlement persistence and clears the warning after success.",
+    "Explicit test coverage for empty-queue persistence."
+  ],
+  "verification": {
+    "focused": {
+      "command": "node --test test/engineering-*.test.js",
+      "passed": 35,
+      "failed": 0
+    },
+    "full": {
+      "command": "npm test",
+      "passed": 1102,
+      "failed": 0,
+      "durationMs": 17072.554414
+    },
+    "build": {
+      "command": "npm run build",
+      "ok": true,
+      "seconds": 5.32
+    },
+    "diffCheck": {
+      "command": "git diff --check",
+      "ok": true
+    },
+    "browser": {
+      "status": "pass",
+      "source": "controlled local Forge fixture, explicitly synthetic",
+      "before": {
+        "auditRecords": 2,
+        "pendingQueue": 0,
+        "verified": true
+      },
+      "afterFailure": {
+        "auditRecords": 2,
+        "pendingQueue": 1,
+        "writeFailed": true
+      },
+      "afterReload": {
+        "auditRecords": 2,
+        "pendingQueue": 1,
+        "writeFailed": true
+      },
+      "afterRecovery": {
+        "auditRecords": 3,
+        "pendingQueue": 0,
+        "writeFailed": false,
+        "verified": true,
+        "reconciledAfterReload": true
+      }
+    }
+  },
+  "scenarios": [
+    {
+      "name": "Failed audit write remains pending",
+      "status": "pass"
+    },
+    {
+      "name": "Pending state survives reload",
+      "status": "pass"
+    },
+    {
+      "name": "Existing audit records are not duplicated",
+      "status": "pass"
+    },
+    {
+      "name": "Queue settlement write failure remains visible",
+      "status": "pass",
+      "evidence": "The warning remains after the audit append succeeds but the empty queue write fails; a fresh workspace recovers."
+    },
+    {
+      "name": "Malformed queue document",
+      "status": "pass",
+      "evidence": "The raw malformed document is preserved and the failure is visible."
+    },
+    {
+      "name": "Unsupported queue document",
+      "status": "pass",
+      "evidence": "The raw unsupported document is preserved and the failure is visible."
+    },
+    {
+      "name": "Unavailable queue storage",
+      "status": "pass",
+      "evidence": "The failure is visible and no queue write is attempted."
+    },
+    {
+      "name": "Empty pending queue persistence",
+      "status": "pass",
+      "evidence": "An empty queue document is written and reloads as an empty queue."
+    },
+    {
+      "name": "Audit-chain verification",
+      "status": "pass",
+      "evidence": "The older chain remains valid and exactly one reconciled record is appended on recovery."
+    }
+  ],
+  "simulated": [
+    "Controlled local Forge fixture used for browser reload evidence.",
+    "Forced audit append, queue-read, malformed-document and queue-write failures in focused tests."
+  ],
+  "real": {
+    "tggForge": "Read-only local storage projection.",
+    "externalProviders": [],
+    "hostedServices": [],
+    "cloudWorkspaces": "None provisioned or tested."
+  },
+  "unavailable": [
+    "TGG Flow has not been started.",
+    "TGG DevSpace, Trace, Sentinel, Quality Forge and AutoMerge integrations are not implemented in this milestone.",
+    "Hosted identity, live infrastructure providers and live billing are not connected."
+  ],
+  "pushed": false,
+  "deployed": false,
+  "recoveryBundle": null
+}

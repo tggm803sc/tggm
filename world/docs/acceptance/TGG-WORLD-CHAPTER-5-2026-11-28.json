@@ -1,0 +1,142 @@
+{
+  "format": "tgg.acceptance.chapter5-playthrough.v1",
+  "date": "2026-11-28",
+  "branch": "freebuff/767dbf7e4a43a86e1d6056d8",
+  "baseCommit": "0f74c32",
+  "colliderAudit": {
+    "plans": 192,
+    "hours": "0..23.5 step 0.5",
+    "profiles": ["pc", "mobile"],
+    "weather": ["dry", "rain"],
+    "actorPlacements": 1956,
+    "propPlacements": 3950,
+    "violationsBefore": 1,
+    "violationsAfter": 0,
+    "fixed": "neon-forecourt bollard moved from along -5.2 to -3.4 (was 0.6 m inside the Neon Room margin)"
+  },
+  "fixes": [
+    {
+      "id": "worker-prop-stacking",
+      "detail": "role props were placed on one fixed pavement tile; they now stand with their worker"
+    },
+    {
+      "id": "prop-budget-priority",
+      "detail": "worker props are ordered before static fittings so the profile budget keeps the cart"
+    },
+    {
+      "id": "chapter5-first-beat-dead",
+      "detail": "sl-reach-block used point 'van' but only 'reach-flats' had van-mount handling; the district now mounts the van for any beat whose point is 'van'"
+    },
+    {
+      "id": "touch-act-tap-dropped",
+      "detail": "the ACT touch button cleared its flag on pointerup, so a tap shorter than one frame was never sampled; the flag is now held 80 ms, longer than a frame"
+    },
+    {
+      "id": "debug-mission-session-reuse",
+      "detail": "debugStartMission rebuilt the whole game through startGame; in a live game it now switches missions through session.start like the phone does"
+    }
+  ],
+  "debugEntry": {
+    "function": "window.__TGG_WORLD__.debugStartMission(id)",
+    "gate": "location.hash === '#debug'",
+    "verified": { "withDebugHash": "function", "plainUrl": "undefined" },
+    "scope": "skips mission availability only; scene, beats, decisions, rewards and save use the normal path"
+  },
+  "playthrough": [
+    {
+      "missionId": "m5-01-block-walk",
+      "startObjective": "sl-reach-block",
+      "objectivesCompleted": ["sl-reach-block", "sl-hear-block", "sl-walk-block"],
+      "choice": "block-organise",
+      "decisionPaid": true,
+      "flags": ["block-organised"],
+      "rewardCard": { "cash": 0, "reputation": 6, "xp": 220 },
+      "completed": true
+    },
+    {
+      "missionId": "m5-02-night-market",
+      "startObjective": "sl-setup-market",
+      "objectivesCompleted": ["sl-setup-market", "sl-vendor-terms", "sl-close-market"],
+      "choice": "market-independent",
+      "decisionPaid": true,
+      "flags": ["market-independent"],
+      "rewardCard": { "cash": 600, "reputation": 8, "xp": 260 },
+      "completed": true
+    }
+  ],
+  "branchReplay": {
+    "method": "each branch started with debugStartMission on the live session, mounted the van with the ACT touch button, drove to the mission venue with the placement hook, chose the option, finished, then stood at the booth",
+    "baseline": { "cash": 2550, "reputation": 38, "xp": 710 },
+    "runs": [
+      {
+        "missionId": "m5-01-block-walk",
+        "choice": "block-cover-pitch",
+        "note": "Pitch covered: +8 reputation",
+        "decisionPaid": false,
+        "flagsAfter": ["market-independent", "block-pitch-covered"],
+        "cash": 2550,
+        "reputation": 38,
+        "xp": 710
+      },
+      {
+        "missionId": "m5-01-block-walk",
+        "choice": "block-keep-moving",
+        "note": "Kept moving: -4 reputation",
+        "decisionPaid": false,
+        "flagsAfter": ["market-independent", "block-walked-past"],
+        "cash": 2550,
+        "reputation": 38,
+        "xp": 710
+      },
+      {
+        "missionId": "m5-02-night-market",
+        "choice": "market-sponsored",
+        "note": "Sponsored gate: +$2,200, -8 reputation",
+        "decisionPaid": false,
+        "flagsAfter": ["block-walked-past", "market-sponsored"],
+        "cash": 2550,
+        "reputation": 38,
+        "xp": 710
+      },
+      {
+        "missionId": "m5-02-night-market",
+        "choice": "market-city-backed",
+        "note": "City-backed market: +$300, +14 reputation",
+        "decisionPaid": false,
+        "flagsAfter": ["block-walked-past", "market-city-backed"],
+        "cash": 2550,
+        "reputation": 38,
+        "xp": 710
+      }
+    ],
+    "checkedAfterEach": "the previous choice's flag is gone, the new flag is present, cash/reputation/xp are unchanged, and both missions stay in missionsCompleted",
+    "reload": "passed: decisions, flags, totals and missionsCompleted survived a reload"
+  },
+  "save": {
+    "key": "tgg-world:saves:v1",
+    "version": 1,
+    "missionsCompleted": ["m5-01-block-walk", "m5-02-night-market"],
+    "flags": ["block-walked-past", "market-city-backed"],
+    "decisions": ["m5-01-block-walk", "m5-02-night-market"],
+    "cash": 2550,
+    "reputation": 38,
+    "xp": 710,
+    "reload": "passed"
+  },
+  "mobile": {
+    "layout": "cloud browser touch layout 440x880",
+    "interaction": "ACT touch button mounted the van in both missions and in all four replays"
+  },
+  "checks": [
+    { "id": "collider-sweep", "status": "pass", "command": "node --test test/world-street-life.test.js", "tests": 10 },
+    { "id": "full-suite", "status": "pass", "command": "npm test", "counts": { "tests": 1227, "pass": 1227, "fail": 0 } },
+    { "id": "production-build", "status": "pass", "command": "npm run build", "exitCode": 0, "durationSeconds": 5.34 }
+  ],
+  "notVerified": [
+    "manual steering over the full route (vehicle placement hook used instead)",
+    "a physical mobile handset"
+  ],
+  "consoleErrors": 0,
+  "pushed": false,
+  "deployed": false
+}

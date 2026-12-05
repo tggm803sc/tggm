@@ -27,6 +27,22 @@ This is the TGG-owned project home and control plane.
 - TGG Recording Studio
 - TGG Higgsfield
 - TGG App
+- TGG World browser game — `world/`
+
+## TGG World browser game
+
+`world/` is the official playable TGG World experience in the browser: the Three.js living city, avatar studio and careers, missions and cargo, vehicles and cockpit cameras, saves and rewards. It is a self-contained application with its own lockfile, test suite and build, imported intact from `feat/world-realism-batch` at `ce41f7bfe071f5c3611ab434bc01718f38ecd410`.
+
+The existing applications are unchanged and separate: `tgg-living-city/`, `game/unreal/` (the Unreal project) and `tgg-game3d/` stay where they are, and the Story Bible remains the narrative canon.
+
+```bash
+npm --prefix world ci         # install from world/package-lock.json
+npm --prefix world test       # the world suite (node --test)
+npm --prefix world run build  # prebuilds the game runtime, then vite build into world/dist
+npm --prefix world run dev    # http://localhost:5173/world.html
+```
+
+CI runs those steps for `world/**` in `.github/workflows/tgg-world-app-check.yml`; the canonical platform gate (`npm run check`) is untouched.
 
 ## One-time takeover / migration
 With TGG Source + TGG Projects running:

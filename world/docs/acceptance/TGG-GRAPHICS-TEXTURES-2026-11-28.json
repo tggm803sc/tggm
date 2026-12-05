@@ -1,0 +1,85 @@
+{
+  "format": "tgg.acceptance.graphics-textures.v1",
+  "date": "2026-11-28",
+  "branch": "freebuff/767dbf7e4a43a86e1d6056d8",
+  "baseline": "85c9ffd",
+  "asset": {
+    "name": "Weathered concrete block",
+    "file": "public/assets/studio/textured-block-source.glb",
+    "report": "public/assets/studio/textured-block-report.json",
+    "authoring": ["scripts/build-textured-prop.mjs", "scripts/lib/png.mjs", "scripts/lib/glb.mjs"],
+    "bytes": 1913876,
+    "triangles": 3168,
+    "vertices": 1790,
+    "hasUVs": true,
+    "uvRange": [0, 1],
+    "maps": [
+      { "slot": "baseColor", "width": 1024, "height": 1024, "pngBytes": 754072 },
+      { "slot": "normal", "width": 512, "height": 512, "pngBytes": 821589 },
+      { "slot": "orm", "width": 512, "height": 512, "pngBytes": 260036 }
+    ],
+    "material": {
+      "baseColorTexture": 0,
+      "normalTexture": 1,
+      "metallicRoughnessTexture": 2,
+      "occlusionTexture": 2,
+      "sharedOrm": true
+    }
+  },
+  "browser": {
+    "pc": {
+      "importedBytes": 1913876,
+      "exportedLabel": "2.22 MB",
+      "largestTexture": 1024,
+      "textureCap": 2048,
+      "resized": false,
+      "budgets": "4/4 pass",
+      "validation": "GLB validated · 2.22 MB · re-imported with 1 mesh"
+    },
+    "mobile": {
+      "importedBytes": 1913876,
+      "exportedLabel": "1.40 MB",
+      "reductionPercent": 23.1,
+      "largestTexture": 512,
+      "textureCap": 512,
+      "resized": true,
+      "resizeDetail": "weathered concrete.map 1024×1024 → 512×512",
+      "slotsAfterReimport": {
+        "map": "512×512",
+        "normalMap": "512×512",
+        "roughnessMap": "512×512",
+        "metalnessMap": "512×512",
+        "aoMap": "512×512"
+      },
+      "budgets": "4/4 pass",
+      "validation": "GLB validated · 1.40 MB · re-imported with 1 mesh"
+    },
+    "visual": "the block renders with its concrete base colour and normal detail in the viewport; artifacts/studio/graphics-studio-textured.png"
+  },
+  "finding": {
+    "id": "pc-export-inflates-png",
+    "detail": "GLTFExporter redraws images through a canvas and re-encodes PNGs, so the PC pass grows 1.83 → 2.22 MB even though nothing was resized; the mobile cap still shrinks the file",
+    "status": "recorded, not fixed"
+  },
+  "simplification": [
+    "removed unused statsSummary and its test assertion",
+    "un-exported materialMaps (internal only)",
+    "removed unused state.materialPreset and viewTransform.fitted",
+    "removed the always-true grid visibility assignment",
+    "removed the unused showcase setVisible handle",
+    "replaced glb.mjs viewIndexFor with the direct 4 + i image view index"
+  ],
+  "checks": [
+    { "id": "graphics-suite", "status": "pass", "command": "node --test test/graphics-studio.test.js", "tests": 18 },
+    { "id": "full-suite", "status": "pass", "command": "npm test", "counts": { "tests": 1245, "pass": 1245, "fail": 0 } },
+    { "id": "production-build", "status": "pass", "command": "npm run build", "exitCode": 0, "durationSeconds": 5.88 },
+    { "id": "textured-glb-integrity", "status": "pass", "detail": "PNG IHDR sizes, UV accessor count, material texture indices and ORM sharing are asserted from the shipped GLB" }
+  ],
+  "notVerified": [
+    "LOD0/LOD1/LOD2 generation (not in this pass)",
+    "a photographic scan with photogrammetry-scale texture sets (the asset is authored, not scanned)",
+    "JPEG/WebP texture export (the exporter uses PNG in this path)"
+  ],
+  "pushed": false,
+  "deployed": false
+}

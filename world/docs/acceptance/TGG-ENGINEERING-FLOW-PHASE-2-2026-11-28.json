@@ -1,0 +1,212 @@
+{
+  "milestone": "TGG Engineering Flow Phase 2 — local worker runtime, timers, approvals, child workflows and compensation",
+  "date": "2026-11-28",
+  "baselineCommit": "1d4b6351f263fcc43c668507bf5bbc67c198861f",
+  "codeCommit": "e5e8c7270763a5180da95eda124d123b92df2657",
+  "docsCommit": null,
+  "protectedFoundation": {
+    "commit": "1d4b6351f263fcc43c668507bf5bbc67c198861f",
+    "status": "preserved",
+    "note": "Phase 1 history format, engine decisions, replay semantics and recovery tests remain in place."
+  },
+  "executionMode": {
+    "implemented": "local mode, single-writer persistence document",
+    "serverMode": "not implemented",
+    "distributedSafety": "not claimed",
+    "details": "Workflow history and optional runtime state share one local storage document. Transactions are single-writer within one Node/browser instance; there is no cross-process lock, lease arbitration or shared transactional database."
+  },
+  "implemented": {
+    "workerRuntime": [
+      "worker registration and identity",
+      "named queues and queue depth",
+      "single-writer task claiming with lease tokens",
+      "lease expiry and requeue",
+      "worker and task heartbeat renewal",
+      "worker health and availability",
+      "concurrency limits",
+      "graceful worker shutdown",
+      "stale-worker recovery",
+      "task deduplication by task id or idempotency key",
+      "bounded task retry policy"
+    ],
+    "durableTimers": [
+      "workflow sleep",
+      "activity deadline timers tied to task leases",
+      "recurring schedules",
+      "timer cancellation",
+      "restart reconciliation for overdue timers",
+      "timer status deduplication"
+    ],
+    "signalsAndApprovals": [
+      "correlated external signals",
+      "signal deduplication by correlation key or signal id",
+      "durable approval requests",
+      "approval and rejection decisions in workflow history",
+      "approval expiration",
+      "workflow pause and resume",
+      "cancellation while waiting for approval"
+    ],
+    "sagasAndChildren": [
+      "durable parent/child workflow relationships",
+      "durable child completion and failure",
+      "child failure propagation to the parent",
+      "forward saga step records",
+      "registered reverse-order compensation handlers",
+      "partial-compensation reporting",
+      "resume of failed or interrupted compensation"
+    ],
+    "security": [
+      "scoped worker identities",
+      "default-deny Flow action matrix",
+      "existing Engineering roles reused without changing their contracts",
+      "authorization decisions emitted as structured runtime events"
+    ],
+    "observability": [
+      "structured workflow, task, queue, worker, lease, timer, approval, compensation and recovery events",
+      "durable bounded runtime event buffer",
+      "optional Pulse and Sentinel adapters with no core dependency"
+    ]
+  },
+  "verification": {
+    "engineeringTests": {
+      "command": "node --test test/engineering-*.test.js",
+      "passed": 53,
+      "failed": 0
+    },
+    "fullRepository": {
+      "command": "npm test",
+      "passed": 1120,
+      "failed": 0,
+      "durationMs": 17482.337491
+    },
+    "productionBuild": {
+      "command": "npm run build",
+      "ok": true,
+      "seconds": 5.31
+    },
+    "diffCheck": {
+      "command": "git diff --check",
+      "ok": true
+    },
+    "browser": {
+      "status": "not_applicable",
+      "reason": "No Flow Console, dashboard or browser-facing Flow route exists yet. The existing Engineering page was not changed in this phase."
+    },
+    "phase2TestFile": "test/engineering-flow-runtime.test.js",
+    "phase2Tests": 10,
+    "phase1TestsPreserved": 8
+  },
+  "certification": [
+    {
+      "id": 1,
+      "name": "Worker claims a task and crashes",
+      "status": "pass",
+      "test": "worker heartbeat renews leases, stale workers are released and shutdown is graceful",
+      "evidence": "After heartbeat timeout and clock advance, the worker is marked offline and its active lease is released. This is a simulated crash using an injectable clock, not an OS process kill."
+    },
+    {
+      "id": 2,
+      "name": "Lease expires",
+      "status": "pass",
+      "test": "two competing workers: one claim, duplicate delivery is inert, lease expiry recovers to the other worker",
+      "evidence": "Clock advance marks the active lease expired; the task is requeued and its attempt count increases."
+    },
+    {
+      "id": 3,
+      "name": "Another worker claims the task",
+      "status": "pass",
+      "test": "two competing workers: one claim, duplicate delivery is inert, lease expiry recovers to the other worker",
+      "evidence": "Worker B claims after expiry while worker A is rejected for using the stale lease token."
+    },
+    {
+      "id": 4,
+      "name": "Existing completed activities are not executed again",
+      "status": "pass",
+      "test": "two competing workers: one claim, duplicate delivery is inert, lease expiry recovers to the other worker",
+      "evidence": "After task completion, engine recovery appends WorkflowCompleted and the activity execution counter remains unchanged."
+    },
+    {
+      "id": 5,
+      "name": "Timer fires after engine restart",
+      "status": "pass",
+      "test": "durable timers reconcile after restart, cancel cleanly and deduplicate recurring firings",
+      "evidence": "A new FlowRuntime instance reads persisted timer state, reconcile() fires the overdue timer once and records TimerFired in workflow history."
+    },
+    {
+      "id": 6,
+      "name": "Approval remains pending after reload",
+      "status": "pass",
+      "test": "approvals survive reload, reject unauthorized decisions and expire durably",
+      "evidence": "A new runtime instance reads the approval as pending and only a reviewer/admin can decide it."
+    },
+    {
+      "id": 7,
+      "name": "Signal delivery is deduplicated",
+      "status": "pass",
+      "test": "signals are correlated, deduplicated and consumed durably",
+      "evidence": "A second delivery with the same workflow/name/correlation key returns the existing signal and adds no duplicate SignalReceived event."
+    },
+    {
+      "id": 8,
+      "name": "Cancellation interrupts a waiting workflow safely",
+      "status": "pass",
+      "test": "approvals survive reload, reject unauthorized decisions and expire durably",
+      "evidence": "Cancellation marks the pending approval cancelled and records CancellationRequested plus WorkflowCancelled."
+    },
+    {
+      "id": 9,
+      "name": "Child workflow failure propagates correctly",
+      "status": "pass",
+      "test": "child workflow failure is durable and propagates to the parent",
+      "evidence": "ChildWorkflowFailed is followed by parent WorkflowFailed; the child relationship is persisted as failed."
+    },
+    {
+      "id": 10,
+      "name": "Saga compensation resumes after interruption",
+      "status": "pass",
+      "test": "saga compensation runs in reverse order, reports partial rollback and resumes failed compensation",
+      "evidence": "The first pass compensates in reverse order, leaves one step uncompensated and reports partial=true. Resume retries only the failed step and reaches compensated."
+    },
+    {
+      "id": 11,
+      "name": "Unauthorized worker access is denied",
+      "status": "pass",
+      "test": "worker scopes and workflow permissions are default-deny",
+      "evidence": "An operator identity without the claim scope receives PermissionError, while a scoped worker claims successfully."
+    },
+    {
+      "id": 12,
+      "name": "Corrupted timer or queue records fail safely",
+      "status": "pass",
+      "test": "corrupted timer and queue records fail safely without being rewritten",
+      "evidence": "Malformed queue and timer records surface an invalid runtime error and the original stored document remains unchanged."
+    }
+  ],
+  "testNature": {
+    "actualMultiProcess": false,
+    "actualDistributed": false,
+    "actualBrowser": false,
+    "simulated": [
+      "worker crash by heartbeat timeout and injectable clock advance",
+      "lease expiry by injectable clock advance",
+      "restart by constructing new FlowStore and FlowRuntime instances in the same Node process over EngineeringMemoryStorage",
+      "storage corruption by seeding malformed documents"
+    ],
+    "real": [
+      "all workflow history, runtime state and recovery code paths in Node",
+      "all focused and repository tests",
+      "production Vite build"
+    ]
+  },
+  "limitations": [
+    "Local-only single-writer runtime; no claim that localStorage or an in-memory document is multi-process safe.",
+    "No server-mode transactional backend, distributed queue or worker lease arbitration yet.",
+    "Flow has no browser console or dashboard in this phase.",
+    "Engineering audit-chain integration for Flow decisions is optional and not automatically wired by the runtime; decisions are recorded in the structured runtime event stream.",
+    "Activity execution remains in-process; worker tasks are claims over local records, not remote job dispatch."
+  ],
+  "followUp": "docs/acceptance/TGG-ENGINEERING-FLOW-PHASE-2-GAPS-2026-11-28.json",
+  "pushed": false,
+  "deployed": false,
+  "recoveryBundle": null
+}

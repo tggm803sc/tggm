@@ -1,0 +1,170 @@
+{
+  "gate": "Act 4.3 — Meridian Festival and all seven Act 4 career chapters",
+  "date": "2026-11-24",
+  "branch": "tgg-world/phase-3",
+  "base_commit": "23f37b0",
+  "scope": "Build the Old Meridian festival venue and nine missions: site opening, seven career rooms and shared finale. Career rooms gate on the save's existing career and award career XP through the existing ladder.",
+  "status": {
+    "implemented": [
+      "meridian-festival: real Old Meridian venue at (-48, 158), stage, screen, gate, bar, merch, FOH, eleven NPCs, activity and gate shift",
+      "m4-04-meridian-festival: site walk with Juno/Lena, Voss page-four clause with Zara/Deuce/Imani, gate decision with Rae/Dee",
+      "m4-21-artist-headline at the festival",
+      "m4-22-producer-room at Crown Records",
+      "m4-23-dj-booth at The Vault",
+      "m4-24-actor-lead at Vega Casting",
+      "m4-25-creator-edit at The Current",
+      "m4-26-owner-block at Harborline",
+      "m4-27-promoter-gate at the festival",
+      "m4-28-last-twenty: shared finale with career-conditional consequences",
+      "festival-open, screen, clause, gate, seven career-detail flags, festival-crown/independent/split and festival-stake",
+      "Careers gate on world.career.careerId; career XP uses awardCareerXp and the existing ranks/leverage",
+      "4.1 decision store read by festival dialogue without rewriting it"
+    ],
+    "tested_automated": [
+      "839 tests, 0 failures",
+      "Production build exit 0",
+      "Festival and all nine missions complete through the mission state machine",
+      "Festival completion rewards carry festival-open",
+      "Each career mission accepts only its own career",
+      "All seven career choices write their documented flags",
+      "Career XP awards once and replay pays no cash, reputation, global XP or career XP",
+      "Replaying a decision removes the previous answer's flags",
+      "Any one career chapter opens the finale",
+      "startMission refuses locked festival and wrong-career missions without mutating the save",
+      "Festival activity pays once per day"
+    ],
+    "tested_browser": [
+      "Festival opening played through the HUD: screen split, Voss clause refused, both gates opened",
+      "All seven career rooms played through the HUD, each with three beats and its branch choice",
+      "Finale played with all seven career consequences in dialogue and split ownership written",
+      "Reload and a fresh tab preserved 26 completions, all flags, career XP, cash, reputation and XP",
+      "Replaying the artist room paid nothing and switched its flag from independent to Crown headline",
+      "Locked rows were visible on the menu before the gates and career prerequisites were met",
+      "Festival yard visually inspected at stage, screen and barriers"
+    ],
+    "blocked": [],
+    "not_implemented": [
+      "Act 4.2, 4.4 and 4.5 remain screenplay; this batch implements 4.3.",
+      "Act 5 consequences of festival-crown/independent/split are not runtime.",
+      "The graph's conceptual cc-a3-* prerequisite is not enforced as a separate mission gate; the runtime requires the career identity, Act 4.1 and the opened festival."
+    ],
+    "not_tested": [
+      "A complete fresh Gate 9 → Act 4 playthrough; browser evidence starts from an earned Act 4 save",
+      "Ordinary walking to every host: the first festival beat was reached with WASD, but automation throttled held-key movement, so QA teleport positioned the player for the remaining host interactions. HUD interaction, dialogue and choices were normal controls.",
+      "A normal single-career save playing all seven rooms; the game has no career switching, so the acceptance save switched careerId through QA seeding between runs.",
+      "Every camera angle and prop in the festival venue; the stage/screen yard was inspected."
+    ]
+  },
+  "runtime_changes": {
+    "new": [
+      "src/world/act4-festival.js — chapter, seven career chapters, festival site, finale and all playable beats",
+      "test/world-act4-festival.test.js — gating, flags, career XP, finale and one-shot payout contracts"
+    ],
+    "changed": [
+      "src/world/act4-missions.js — registers the 4.3 chapter and nine missions",
+      "src/world/day4-missions.js — registers nine playable missions; decision flags and career XP",
+      "src/world/progression.js — explicit prerequisites, all/any mission gates and career identity gate",
+      "src/world/mission-state.js — 4.3 events and completion flags in rewards",
+      "src/world/save.js — first-clear completion flags",
+      "src/world/careers.js — awardCareerXp reusing the existing career block",
+      "src/world/game/session.js — 4.3 scene mapping, npc: interaction points, conditional dialogue lines",
+      "src/world/venues.js — festival venue, eleven NPCs, payout",
+      "src/world/data/district.js — festival building and landmark",
+      "src/world/game/interiors.js — festival stage, screen, gate, bar, merch, FOH and colliders",
+      "src/world/venue-activities.js — festival set activity",
+      "tests and docs — counts, event map, scenes and graph"
+    ],
+    "unchanged": "SAVE_VERSION 1; no new save fields; Gate 9 and signature gates; airport/cargo mission and cargo van; separate TGG projects"
+  },
+  "browser_evidence": {
+    "url": "https://pv-e1c48f12cf7c-3549db31-63c2-459a-a207-d739b6c09d24.style.dev/world.html",
+    "method": "Playwright against the production preview; HUD E prompts and branch buttons; QA teleport used for positioning",
+    "seed": "Earned Act 4 save with 4.1 complete; festival-open and careerId switched with QA save edits between career runs",
+    "caveat": "The first festival run happened before the completion-flag propagation fix; festival-open was seeded for the career runs. The state-machine test now verifies the flag is carried into rewards."
+  },
+  "observed": {
+    "festival_completion": {
+      "mission": "m4-04-meridian-festival",
+      "choices": ["screen-split", "clause-neither", "open-both"],
+      "four_one_lines_read": [
+        "Deuce: second page is in the program",
+        "Imani: tuition is covered"
+      ]
+    },
+    "careers": [
+      { "career": "artist", "mission": "m4-21-artist-headline", "choice": "coheadline-nia", "flag": "festival-independent-bill" },
+      { "career": "producer", "mission": "m4-22-producer-room", "choice": "build-collective", "flag": "producer-collective" },
+      { "career": "dj", "mission": "m4-23-dj-booth", "choice": "take-residency", "flag": "dj-residency" },
+      { "career": "actor", "mission": "m4-24-actor-lead", "choice": "lead-to-keon", "flag": "actor-lead-keon" },
+      { "career": "creator", "mission": "m4-25-creator-edit", "choice": "hold-dre-story", "flag": "creator-hold-dre" },
+      { "career": "entrepreneur", "mission": "m4-26-owner-block", "choice": "counter-community-plan", "flag": "owner-community-plan" },
+      { "career": "promoter", "mission": "m4-27-promoter-gate", "choice": "close-with-keon", "flag": "festival-local-closer" }
+    ],
+    "finale": {
+      "mission": "m4-28-last-twenty",
+      "choice": "split-last-twenty",
+      "flags": ["festival-split", "festival-stake"],
+      "career_lines_observed": [
+        "Two names on the bill, and the station has to say both.",
+        "The collective kept the room.",
+        "Friday residency, same room.",
+        "I have the lead. You have the crew.",
+        "The story ran instead.",
+        "The community plan is years of work.",
+        "The gate stayed local. The stream went dark at 22:10."
+      ]
+    },
+    "save_after": {
+      "completedMissions": 26,
+      "cash": 11740,
+      "reputation": 226,
+      "xp": 5605,
+      "careerXp": 840,
+      "flags": [
+        "gate9-called",
+        "signature-own",
+        "festival-gates-open",
+        "festival-open",
+        "festival-independent-bill",
+        "producer-collective",
+        "dj-residency",
+        "actor-lead-keon",
+        "creator-hold-dre",
+        "owner-community-plan",
+        "festival-local-closer",
+        "festival-split",
+        "festival-stake"
+      ]
+    },
+    "replay": {
+      "mission": "m4-21-artist-headline",
+      "newChoice": "take-crown-headline",
+      "completedMissions": 26,
+      "careerXp": 840,
+      "cash": 11740,
+      "reputation": 226,
+      "xp": 5605,
+      "decisionPaid": false,
+      "flagSwitch": "festival-independent-bill removed; festival-crown-headline written"
+    }
+  },
+  "artifacts": [
+    "artifacts/acceptance-act4-festival-menu.png",
+    "artifacts/acceptance-act4-festival-site.png",
+    "artifacts/acceptance-act4-festival-yard.png",
+    "artifacts/acceptance-act4-festival-complete.png",
+    "artifacts/acceptance-act4-artist-complete.png",
+    "artifacts/acceptance-act4-producer-complete.png",
+    "artifacts/acceptance-act4-dj-complete.png",
+    "artifacts/acceptance-act4-actor-complete.png",
+    "artifacts/acceptance-act4-creator-complete.png",
+    "artifacts/acceptance-act4-entrepreneur-complete.png",
+    "artifacts/acceptance-act4-promoter-complete.png",
+    "artifacts/acceptance-act4-finale-complete.png",
+    "artifacts/acceptance-act4-replay.png"
+  ],
+  "checks": {
+    "unit": { "command": "npm test", "result": "839 passed, 0 failed" },
+    "build": { "command": "npm run build", "result": "exit 0" }
+  }
+}

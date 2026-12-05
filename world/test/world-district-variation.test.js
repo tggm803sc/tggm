@@ -1,0 +1,119 @@
+/**
+ * A second district, end to end.
+ *
+ * The plan already proved the building mix differs. This suite builds the
+ * Harborline preset through `buildDistrict()` itself and checks the world that
+ * comes back: colliders, map, landmarks, NPCs, spawns, mission anchors and the
+ * navigation graph must all describe Harborline, not Midtown. The authored
+ * Midtown preset is built the same way and pinned, so the configurable path did
+ * not move the shipped district.
+ */
+import { after, test } from 'node:test';
+import assert from 'node:assert/strict';
+
+import { installDom } from './fixtures/headless-dom.js';
+import { buildDistrict } from '../src/world/game/city.js';
+import {
+  HARBORLINE_DISTRICT,
+  MIDTOWN_DISTRICT,
+  planDistrict,
+} from '../src/world/data/district-config.js';
+import {
+  DISTRICT_BUILDINGS,
+  DISTRICT_LANDMARKS,
+  DISTRICT_NPCS,
+  buildDistrictMap,
+  districtColliders,
+  pointInCollider,
+} from '../src/world/data/district.js';
+
+const dom = installDom();
+after(() => dom.restore());
+
+const settings = { propDensity: 1, dynamicLights: 2, anisotropy: 4, detail: 'high' };
+
+test('the Harborline preset builds a complete district of its own', () => {
+  const plan = planDistrict(HARBORLINE_DISTRICT);
+  const scene = buildDistrict({ district: HARBORLINE_DISTRICT, settings, quality: 'pc' });
+
+  assert.equal(scene.district.id, 'harborline');
+  assert.equal(scene.district.name, 'Harborline Docks');
+  assert.equal(scene.district.buildings, 9);
+  assert.deepEqual(scene.district.mix, { glass: 3, warehouse: 3, deco: 2, bank: 1 });
+
+  // Buildings: every collider belongs to a planned footprint, and Midtown's
+  // absent buildings do not leave invisible walls behind.
+  const buildingTags = new Set(DISTRICT_BUILDINGS.map((building) => building.id));
+  const sceneTags = new Set(scene.colliders.map((collider) => collider.tag));
+  const plannedIds = new Set(plan.buildings.map((building) => building.id));
+  sceneTags.forEach((tag) => {
+    if (buildingTags.has(tag)) assert.ok(plannedIds.has(tag), `${tag} is a Midtown wall in Harborline`);
+  });
+  assert.ok(sceneTags.has('east-tower'));
+  assert.ok(sceneTags.has('west-depot'));
+  assert.equal(sceneTags.has('neon-room'), false, 'no wall where Harborline has no building');
+  assert.equal(sceneTags.has('studio-808'), false);
+  assert.equal(sceneTags.has('lot-wall'), false, 'the park-and-ride lot is not in this mix');
+  assert.equal(sceneTags.has('arcade-post'), false, 'the arcade is an authored Midtown feature');
+
+  // Map: built from the same plan, not the Midtown constants.
+  assert.equal(scene.map.district, 'Harborline Docks');
+  assert.equal(scene.map.buildings.length, plan.buildings.filter((b) => b.style !== 'lot').length);
+  assert.deepEqual(
+    scene.map.buildings.map((building) => `${building.x}:${building.z}`),
+    plan.buildings.filter((b) => b.style !== 'lot').map((b) => `${b.x}:${b.z}`),
+  );
+  assert.equal(scene.map.zones.length, 0, 'Midtown venue zones do not survive into another district');
+
+  // Landmarks and NPCs exist only where the plan built their place.
+  const landmarkBuildingIds = new Set(plan.buildings.map((building) => building.landmarkId).filter(Boolean));
+  assert.equal(scene.landmarks.length, 7);
+  scene.landmarks.forEach((landmark) => {
+    assert.ok(landmarkBuildingIds.has(landmark.id), `${landmark.id} has no building in Harborline`);
+  });
+  assert.equal(scene.landmarks.some((landmark) => landmark.id === 'neon-room'), false);
+  assert.deepEqual(scene.npcs.map((npc) => npc.id), ['ade-okonkwo', 'dee-marchetti', 'otis-bram']);
+  scene.npcs.forEach((npc) => {
+    const workplace = plan.buildings.find((building) => building.id === npc.workplace || building.landmarkId === npc.workplace);
+    assert.ok(workplace, `${npc.id} works at a venue this district does not have`);
+  });
+
+  // Spawns and mission anchors are safe and point at a real landmark.
+  [scene.spawn, scene.freeRoamSpawn, scene.vanSpawn].forEach((point) => {
+    assert.equal(pointInCollider(point, scene.colliders), false, `spawn ${JSON.stringify(point)} is inside a wall`);
+  });
+  const triggerTarget = scene.landmarks.find(
+    (landmark) => Math.hypot(landmark.entrance.x - scene.triggers.venue.x, landmark.entrance.z - scene.triggers.venue.z) < 1,
+  );
+  assert.ok(triggerTarget, 'the venue objective ring sits on a built landmark door');
+
+  // The authored Midtown street layers are off, and the graph still builds.
+  assert.equal(scene.street2026, null);
+  assert.equal(scene.studioRow, null);
+  assert.equal(scene.streetLife, null);
+  assert.ok(scene.nav.nodes > 0, `expected a navigation graph, got ${scene.nav.nodes}`);
+  assert.ok(scene.root.children.length > 0);
+  assert.doesNotThrow(() => scene.setEvents([{ venueId: 'neon-room', venueName: 'The Neon Room', label: 'Doors', hour: 22 }]));
+});
+
+test('the Midtown preset still builds the authored district exactly', () => {
+  const scene = buildDistrict({ district: MIDTOWN_DISTRICT, settings, quality: 'pc' });
+
+  assert.equal(scene.district.id, 'midtown');
+  assert.equal(scene.district.buildings, DISTRICT_BUILDINGS.length);
+  assert.deepEqual(scene.landmarks, DISTRICT_LANDMARKS);
+  assert.deepEqual(scene.npcs, DISTRICT_NPCS);
+  assert.deepEqual(scene.map, buildDistrictMap(), 'map payload is unchanged for the shipped district');
+  assert.deepEqual(
+    scene.colliders.filter((collider) => DISTRICT_BUILDINGS.some((building) => building.id === collider.tag)),
+    districtColliders().filter((collider) => DISTRICT_BUILDINGS.some((building) => building.id === collider.tag)),
+  );
+  const tags = new Set(scene.colliders.map((collider) => collider.tag));
+  assert.ok(tags.has('lot-wall'));
+  assert.ok(tags.has('arcade-post'));
+  assert.ok(scene.street2026, 'the authored Studio Row street is still built');
+  assert.ok(scene.studioRow);
+  assert.ok(scene.streetLife, 'street life is still built');
+  assert.deepEqual(scene.spawn, { x: -44, z: -105, heading: Math.PI / 2 });
+  assert.deepEqual(scene.triggers.venue, { x: 40, z: -30, radius: 9 });
+});

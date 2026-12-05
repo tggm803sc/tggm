@@ -1,0 +1,7441 @@
+/**
+ * TGG World playable session.
+ *
+ * Owns the scene, the player, the van, the mission state machine and the
+ * camera. Mission progression only advances through `dispatchMissionEvent`,
+ * so the runtime cannot skip an objective.
+ */
+import * as THREE from 'three';
+import { createEngine, QUALITY_PROFILES } from './engine.js';
+import { createWeatherFx } from './weather-fx.js';
+import { buildAirport } from './airport.js';
+import { buildStudio } from './studio.js';
+import { buildDistrict } from './city.js';
+import { createTraffic } from './traffic.js';
+import { findPath, navStats, nearestNode, WALKABLE_LAYERS } from './nav-graph.js';
+import { buildInterior } from './interiors.js';
+import { lawViolation } from '../traffic-ai.js';
+import {
+  VENUES,
+  applyVenueShift,
+  isVenueOpen,
+  markVenueVisit,
+  readVenueState,
+  venueById,
+  venueForSet,
+  venueHoursLabel,
+  venueSceneId,
+} from '../venues.js';
+import { careerCard, careerRoster, careerWork, sideWork } from '../careers.js';
+import { careerIdentity } from '../career-identity.js';
+import { careerLoopView } from '../career-loops.js';
+import { bookingBoard, bookingNight, districtEvents } from '../bookings.js';
+import { createDistrictCast } from './district-cast.js';
+import { drawnTier, tierName } from './pedestrian-population.js';
+import { mountStudioShowcase } from './studio-showcase.js';
+import {
+  STUDIO_BOOKING_OPTIONS,
+  STUDIO_BOOKING_VENUE,
+  applyBookedRate,
+  bookStudioRoom,
+  studioBookingDesk,
+  studioBookingOptions,
+  studioBookingPrompt,
+} from '../studio-booking.js';
+import { mountStudioConsole } from './studio-console-ui.js';
+import { mountStudioTake } from './studio-take-ui.js';
+import { qualifiesForLabel, scoreTake } from '../studio-recording.js';
+import { NORTHSIDE_LABEL, labelPrompt, passLabelDeal, readLabelDeal, signLabelDeal, unlockLabelOffer } from '../label-deal.js';
+import {
+  SECOND_SINGLE,
+  SECOND_SINGLE_COMPLETE_LINE,
+  SECOND_SINGLE_TITLES,
+  advanceSecondSingle,
+  nameSecondSingleTrack,
+  readSecondSingle,
+  secondSingleCatalogue,
+  secondSingleExpects,
+  secondSingleReferenceMaster,
+  secondSingleRun,
+  secondSingleStatus,
+} from '../second-single.js';
+import {
+  CONSOLE_GENRES,
+  addSessionTrack,
+  readMusic,
+  recordBoard,
+  releaseDesk,
+  releaseTrack,
+} from '../releases.js';
+import {
+  PRESS_CAMPAIGNS,
+  PRESS_HOUSE,
+  promotionPrompt,
+  promotionSummary,
+  promotionTracks,
+  runningCampaign,
+  selectPromotionTrack,
+  startCampaign,
+} from '../press-house.js';
+import { chainForQuality } from './asset-loader.js';
+import { createDeliveryFetch, deliverPackage, deliveryAssets, emptyDelivery, normaliseDelivery } from '../builder/world-delivery.js';
+import { createDeliveryStore } from '../builder/delivery-store.js';
+import {
+  PLACEMENT_KEY,
+  addPlacement,
+  emptyPlacementState,
+  normalisePlacementState,
+  persistPlacementState,
+  placementById,
+  readPlacementState,
+  removePlacement,
+  replacePlacementAsset,
+  updatePlacement,
+} from './asset-placement.js';
+import { STAGING_ASSET, STAGING_BLOCK, mountStagingAsset, placementFromPlayer } from './asset-staging.js';
+
+/** Serve tree for in-app deliveries: a URL prefix, not a real directory. */
+const DELIVERY_BASE = 'tgg-delivery';
+import { ASSET_HISTORY_KEY, ROLLED_BACK, createAssetHistory } from './asset-history.js';
+import { activeVehicleId } from '../garage.js';
+import {
+  QUICK_REPLIES,
+  contactRecords,
+  garageVehicles,
+  mapPoints,
+  missionRows,
+  profileRows,
+  readPhone,
+  venueJobs,
+} from '../phone.js';
+import { DISTRICT_BOUNDS } from '../data/district.js';
+import { animateAvatar, animateVanControls, castAvatarConfig, makeAvatar } from './meshes.js';
+import { updateVehicleLighting } from './vehicle-lighting.js';
+import { buildVehicle, disposeVehicle } from './vehicle-factory.js';
+import { VEHICLE_TYPES, driverSeatFor, isVehicleType, vehicleConfig } from './vehicle-config.js';
+import { buildStudioCharacter, updateStudioFace } from './character-2026.js';
+import {
+  createClipPlayer,
+  createExpressionDriver,
+  createLodController,
+  describeCharacterPath,
+  validateCharacter,
+} from './character-pipeline.js';
+import { createLoadingScreen } from '../ui/loading-screen.js';
+import { createAuthoredFigure, loadAuthoredCharacter } from './characters.js';
+import { loadIdentityFigure, resolvePlayerIdentity } from './identity-library.js';
+import { createDrivingAnimator } from './driving-animation.js';
+import { createOccupantFit } from './occupant-fit.js';
+import { createDriverStateMachine, driveDirection } from './driver-state.js';
+import { closeVehicleDoor, openVehicleDoor, updateVehicleDoors, vehicleDoorState } from './vehicle-doors.js';
+import { VEHICLE_CAMERA_MODES, vehicleCameraMode, resolveVehicleCamera, resolveCameraCollision } from './vehicle-camera.js';
+import { mergeColliders, placementCollider } from './placement-solids.js';
+import { resolveFootCamera } from './foot-camera.js';
+import {
+  MOUNT_RETRY_AFTER,
+  mountFailureMessage,
+  shouldRetryMount,
+  streamPlan,
+} from './placement-streaming.js';
+import { activeOpportunityAt, availableOpportunityAt, opportunityBoard } from '../opportunities.js';
+import { hostGreeting } from '../relationships.js';
+import { avatarOutfitId } from '../avatar-config.js';
+import { mountSequencer } from './sequencer.js';
+import { ringPrompt } from './venue-prompt.js';
+import { createVehicleState, resolveObstacles, resolveVehicleFootprint, speedKmh, stepVehicle, withinRadius, clampToBounds } from '../driving.js';
+import { createMissionRun, currentStep, dispatchMissionEvent, objectiveProgress } from '../mission-state.js';
+import { missionById, sceneById, MISSIONS } from '../data/story.js';
+import { GATE9_MISSION_ID, gate9State, startMission } from '../progression.js';
+import { GATE9_CALL, decideGate9 } from '../gate9-call.js';
+import { characterById, CHARACTERS } from '../data/cast.js';
+import { INTERIOR_POINTS, day4Beat, day4Choice, day4Completion, day4Mission, isDay4Mission } from '../day4-missions.js';
+import { FREIGHT_MISSION_ID, freightCompletion } from '../cargo-freight.js';
+import { MAYA_INTRO_MISSION_ID, MAYA_TAKE_MISSION_ID, mayaCompletion, mayaInvitation } from '../maya-story.js';
+import {
+  CHAPTER_EIGHT_ARTIST_MISSION,
+  CHAPTER_EIGHT_PRODUCER_MISSION,
+  artistBillScript,
+  artistPosterScript,
+  chapterEightCompletion,
+  isChapterEightMission,
+  producerBriefScript,
+  producerCreditScript,
+  producerVerdictScript,
+} from '../chapter-eight.js';
+import {
+  CHAPTER_PERFORM_STEPS,
+  CHAPTER_STUDIO_BRIEFS,
+  CHAPTER_TALK_STEPS,
+} from '../chapter-rooms.js';
+import {
+  CHAPTER_NINE_ARTIST_MISSION,
+  CHAPTER_NINE_PRODUCER_MISSION,
+  artistDoorScript as chapterNineDoorScript,
+  artistOfferScript as chapterNineOfferScript,
+  chapterNineCompletion,
+  isChapterNineMission,
+  producerCallScript as chapterNineCallScript,
+  producerHouseBriefScript,
+  producerOfferScript as chapterNineOfferBranch,
+} from '../chapter-nine.js';
+import { roadSurface, weatherAt, weatherNotice, weatherSummary } from '../weather.js';
+import { displayLabel, engineProfileFor, normalizeDisplayProfile } from '../display.js';
+import { payVenueActivity, planVenueActivity } from '../venue-activity-run.js';
+import { runVenueActivityBranch } from '../venue-activity-branch.js';
+import {
+  CIRCUIT_VENUE_IDS,
+  applyCircuitShow,
+  circuitBookingFor,
+  circuitGig,
+  circuitSetlistCheck,
+  circuitSummary,
+  isCircuitVenue,
+} from '../live-circuit.js';
+import { promoterStandings } from '../live-circuit-state.js';
+import { acceptSupportOffer, declineSupportOffer, ensureSupportOffers, supportOfferById } from '../support-slots.js';
+import {
+  CROWN_DOOR_OPTIONS,
+  CROWN_SETLIST_MAX,
+  CROWN_SET_SECONDS,
+  applyCrownShow,
+  crownCueAt,
+  crownPerformanceTimeline,
+  crownSetlistCheck,
+  crownSetlistOptions,
+  crownShowDoors,
+  crownShowPlan,
+  crownSongAt,
+} from '../crown-show.js';
+
+const FREE_ROAM_MISSION = { id: 'free-roam', title: 'Free Roam', logline: 'No mission running. The street and its venues are yours.', objectives: [], rewards: {} };
+
+const PLAYER_RADIUS = 0.42;
+const HOLD_SECONDS = 1.15;
+const PAR_SECONDS = 480;
+// Radians per second the A/D keys turn the player on foot.
+const FOOT_TURN_RATE = 2.4;
+// A shorter boom than this behind a player pressed against a wall puts the lens
+// inside their head; the camera rises over the wall in that case instead.
+/** Sticky shoulder rig: the decision itself lives in `resolveFootCamera`. */
+let footShoulder = false;
+const SCENE_FOR_MISSION = {
+  'm1-02-the-room': 'scene-studio',
+  'm1-03-play-it-for-the-city': 'scene-district',
+  'm1-04-first-drop': 'scene-venue-the-vault',
+  'm2-01-crown-offer': 'scene-venue-the-vault',
+  'm2-02-the-vault-set': 'scene-venue-the-vault',
+  'm2-03-harborline-money': 'scene-venue-the-current',
+  'm2-05-depot-session': 'scene-venue-west-depot',
+  'm3-01-the-split': 'scene-venue-neon-room',
+  'm3-02-live-at-the-current': 'scene-venue-the-current',
+  'm3-03-meridian-sound': 'scene-venue-neon-room',
+  'm3-04-signature': 'scene-venue-harborline',
+  'm2-04-flats-invite': 'scene-district',
+  'm4-01-the-price-of-a-name': 'scene-venue-the-current',
+  'm4-02-the-better-version': 'scene-venue-voss-office',
+  'm4-03-the-letter': 'scene-venue-nadine-salon',
+  'm4-02-the-second-page': 'scene-venue-the-vault',
+  'm4-05-the-four-folders': 'scene-venue-harborline',
+  'm4-06-the-thursday': 'scene-venue-the-vault',
+  'm4-07-the-room-rate': 'scene-venue-studio-808',
+  'm4-08-three-minutes': 'scene-venue-meridian-hall',
+  'm4-09-the-block': 'scene-venue-meridian-block',
+  'm4-04-meridian-festival': 'scene-venue-meridian-festival',
+  'm4-21-artist-headline': 'scene-venue-meridian-festival',
+  'm4-22-producer-room': 'scene-venue-crown-records',
+  'm4-23-dj-booth': 'scene-venue-the-vault',
+  'm4-24-actor-lead': 'scene-venue-vega-casting',
+  'm4-25-creator-edit': 'scene-venue-the-current',
+  'm4-26-owner-block': 'scene-venue-harborline',
+  'm4-27-promoter-gate': 'scene-venue-meridian-festival',
+  'm4-28-last-twenty': 'scene-venue-meridian-festival',
+};
+
+function distance(a, b) {
+  return Math.hypot(a.x - b.x, a.z - b.z);
+}
+
+/** The authored playable scene wins; the old map remains the fallback. */
+function sceneForMission(missionId) {
+  return missionById(missionId)?.playableSceneId || SCENE_FOR_MISSION[missionId] || 'scene-airport';
+}
+
+function speakerName(id) {
+  if (!id) return 'You';
+  if (id === PRESS_HOUSE.id) return PRESS_HOUSE.name;
+  return characterById(id)?.name || VENUES.find((venue) => venue.npc?.id === id)?.npc?.name || 'Unknown';
+}
+
+export function createSession({ container, hud, audio, save, displayProfile = 'auto', callbacks = {}, engine: providedEngine = null }) {
+  const display = normalizeDisplayProfile(displayProfile || save?.settings?.displayProfile);
+  // The browser always builds the real renderer. A headless test may inject an
+  // engine so the mission-start path runs without a WebGL context.
+  const engine = providedEngine || createEngine({
+    container,
+    profile: engineProfileFor(display, save?.settings?.profile),
+    timeOfDay: save?.settings?.timeOfDay || 'night',
+    onFrame: (frame) => tick(frame),
+  });
+  const weatherFx = createWeatherFx({ scene: engine.scene, profile: engine.profile });
+  /**
+   * Boot milestones. The overlay is painted by `world.html` before this module
+   * runs, so every stage below is a thing the game genuinely finishes, in
+   * order. Nothing here is a timer or a guessed percentage.
+   */
+  const loadingScreen = createLoadingScreen();
+  let firstFrameSeen = false;
+  loadingScreen.stage('scene');
+  // The character pipeline is only worth having if the player's real model goes
+  // through it. `playerCharacter` holds the validated rig, its expression driver
+  // and its clip player for the licensed body; it stays null while the
+  // procedural placeholder is on the street.
+  let playerCharacter = null;
+
+  let sceneInfo = null;
+  let mission = null;
+  let run = null;
+  let currentMissionId = null;
+  let playerMesh = null;
+  let playerFigure = null;
+  let playerFigureToken = 0;
+  let playerSeated = false;
+  let playerSeatId = 'driver';
+  let playerAvatar = save?.profile?.avatar || {};
+  let playerIdentity = resolvePlayerIdentity(playerAvatar);
+  let playerIdentityStatus = 'procedural';
+  let playerIdentityError = null;
+  let player = { x: 0, z: 0, heading: 0, speed: 0 };
+  let activeVehicleType = isVehicleType(save?.world?.garage?.activeVehicleId)
+    ? save.world.garage.activeVehicleId
+    : VEHICLE_TYPES.CARGO_VAN;
+  let vanMesh = null;
+  let vanState = createVehicleState();
+  let vanDistance = 0;
+  let collisionCooldown = 0;
+  let driveWarningShown = false;
+  let npcs = [];
+  let mode = 'foot';
+  // The player's ground facing on foot. Steering keys and scene changes write
+  // it; the movement vector never does, so a held key cannot spiral the yaw.
+  let footYaw = 0;
+  let orbitYaw = 0;
+  let orbitPitch = 0.22;
+  let cameraDistance = 5.4;
+  // QA-only camera pose. Roof plant sits 10–45 m above the street and the walk
+  // camera clamps at 9 m, so a roof cannot be inspected as pixels without an
+  // explicit pose. Cleared by teleport and by `debugObserve()`.
+  let observePose = null;
+  let cameraPosition = new THREE.Vector3(0, 4, 8);
+  let cameraTarget = new THREE.Vector3(0, 1.2, 0);
+  let vehicleCamera = 'chase';
+  let drivingViewCameraRestore = null;
+  let cameraTransition = 1;
+  // Lens target for the eased field of view. Null until the first frame decides
+  // one, so a camera that has never been driven keeps its constructed value.
+  let cameraFovTarget = null;
+  let cameraCollision = null;
+  let cameraFovOverride = null;
+  let drivingAnimator = null;
+  let occupantFit = null;
+  let driverMachine = null;
+  let seatEntry = null;
+  let seatExit = null;
+  // Reused every frame: the cluster reads simulation fields, not a new object.
+  const instrumentState = { speed: 0, fuel: 0, brake: 0, direction: 'N', engine: 'off' };
+  const driverInput = { seated: false, entering: false, exiting: false, speed: 0, throttle: 0, brake: 0, steer: 0, delta: 0 };
+  let cameraFallbackToastShown = false;
+  // Reused every frame so the hand reach does not allocate two vectors at 60 Hz.
+  const gripTargetLeft = new THREE.Vector3();
+  const gripTargetRight = new THREE.Vector3();
+  const gripTargets = [gripTargetLeft, gripTargetRight];
+  const footTargetLeft = new THREE.Vector3();
+  const footTargetRight = new THREE.Vector3();
+  const footTargets = [footTargetLeft, footTargetRight];
+  const passengerFootLeft = new THREE.Vector3();
+  const passengerFootRight = new THREE.Vector3();
+  const passengerFootTargets = [passengerFootLeft, passengerFootRight];
+  const passengerHandLeft = new THREE.Vector3();
+  const passengerHandRight = new THREE.Vector3();
+  const passengerHandTargets = [passengerHandLeft, passengerHandRight];
+  const kneePoleWorld = new THREE.Vector3();
+  let keys = new Set();
+  let elapsed = 0;
+  let missionElapsed = 0;
+  let holdProgress = 0;
+  let interactPressed = false;
+  let interactHeld = false;
+  let keyInteractHeld = false;
+  let touchInteractLatch = false;
+  let dragging = false;
+  let lastPointer = { x: 0, y: 0 };
+  let sequencerOpen = false;
+  let studioConsoleOpen = false;
+  let recordingOpen = false;
+  let circuitShow = null;
+  let crownShow = null;
+  let crownShowMission = null;
+  let crownShowRun = null;
+  let crownShowElapsed = 0;
+  let crownCueIndex = -1;
+  let crownCueHit = false;
+  let completed = false;
+
+  function resetCircuitShow() {
+    circuitShow = null;
+  }
+
+  function resetCrownShow() {
+    crownShow = null;
+    crownShowMission = null;
+    crownShowRun = null;
+    crownShowElapsed = 0;
+    crownCueIndex = -1;
+    crownCueHit = false;
+  }
+  let hudAccumulator = 0;
+  let breathing = 0;
+  let lastPrompt = '';
+  let introShown = false;
+  let beatDialogueShown = new Set();
+  let cargoDialogueShown = false;
+  let studioDialogueShown = false;
+  let districtDialogueShown = false;
+  let payDialogueShown = false;
+  let traffic = null;
+  let currentSceneId = null;
+  let outside = null;
+  let navTarget = null;
+  let trafficHits = 0;
+  let touchingCar = false;
+  let lastTrafficHit = -Infinity;
+  let violations = 0;
+  let lastViolation = -Infinity;
+  let junctionInside = new Set();
+  // The clock is seeded from the save once, here, and then only moves forward.
+  // Reseeding it on every scene load used to rewind the hour to the last save
+  // point whenever the player walked through a door, and the opportunity board
+  // then rolled for the night that had already ended.
+  let cityHour = ((Number(save?.world?.hour ?? 23) % 24) + 24) % 24;
+  let cityDay = Number(save?.world?.day ?? 1) || 1;
+  let districtCast = null;
+
+  /**
+   * The budget's actor and mixer counts, read from the systems that drive them
+   * (the player figure, the district cast, the traffic crowd and the scene's NPC
+   * hosts) instead of estimated from the scene graph.
+   */
+  const budgetCounts = () => ({
+    mixers:
+      (playerFigure?.mixer ? 1 : 0) +
+      (districtCast?.mixers || 0) +
+      npcs.filter((npc) => npc.mixer).length,
+    actors:
+      (playerFigure ? 1 : 0) +
+      (districtCast?.loaded || 0) +
+      (traffic?.count?.peds || 0) +
+      npcs.length,
+  });
+  let studioShowcase = null;
+  // Delivered assets mounted for inspection only: one container per asset id,
+  // never part of a mission, never written to a save, and disposed like the
+  // showcase on a scene change. The history of what was imported lives in its
+  // own storage key, not in a career save.
+  const stagingAssets = new Map();
+  const assetHistory = createAssetHistory();
+  /** Packages published from the Builder; served from memory, stored durably. */
+  let worldDelivery = emptyDelivery();
+  const deliveryStore = createDeliveryStore();
+  /** Placements are world/build state in their own key, never in a career save. */
+  let placementState = readPlacementState(globalThis.localStorage?.getItem(PLACEMENT_KEY) ?? null).state;
+  /** placement id → mounted staging handle */
+  const placedAssets = new Map();
+  /** placement id → world-space solid, derived from the mount, never saved */
+  const placedColliders = new Map();
+  let deliveryNote = null;
+  // Assets the player already delivered come back with the world, not with a
+  // career: start the restore now, before the first frame asks for the scene.
+  setTimeout(() => {
+    restoreWorldLibrary().catch((error) => console.warn('[TGG World] world asset restore', error));
+  }, 0);
+  let weather = weatherAt({ day: cityDay, hour: cityHour, seed: save?.world?.weatherSeed ?? 0 });
+  let weatherFxEnabled = save?.settings?.weatherFx !== false;
+  let roadMaterials = [];
+  let lightingAccumulator = 0;
+  let discovered = new Set();
+  const ambientTalkAt = new Map();
+  let tutorialStage = 0;
+  let destroyed = false;
+  const clock = new THREE.Clock();
+  const reducedMotion = !!save?.settings?.reducedMotion;
+  const handlers = [];
+
+  function listen(target, event, fn, options) {
+    target.addEventListener(event, fn, options);
+    handlers.push([target, event, fn, options]);
+  }
+
+  function unbind() {
+    handlers.forEach(([target, event, fn, options]) => target.removeEventListener(event, fn, options));
+    handlers.length = 0;
+  }
+
+  function isTyping(target) {
+    return ['INPUT', 'TEXTAREA', 'SELECT'].includes(target?.tagName) || target?.isContentEditable;
+  }
+
+  // ---------------------------------------------------------------- scene ---
+
+  function clearScene() {
+    resetCrownShow();
+    resetCircuitShow();
+    districtCast?.dispose?.();
+    districtCast = null;
+    [...stagingAssets.values()].forEach((handle) => handle.dispose?.());
+    stagingAssets.clear();
+    studioShowcase?.dispose?.();
+    studioShowcase = null;
+    if (traffic) {
+      traffic.dispose();
+      traffic = null;
+    }
+    if (sceneInfo?.root) {
+      engine.scene.remove(sceneInfo.root);
+      engine.disposeScene(sceneInfo.root);
+    }
+    sceneInfo = null;
+    npcs = [];
+    // The van is attached to the scene root, not to sceneInfo.root. Detach the
+    // player first (it may be a child of the van while driving), then remove and
+    // dispose the van itself or the old vehicle survives every scene swap.
+    releasePlayerMesh();
+    if (vanMesh) {
+      vanMesh.parent?.remove(vanMesh);
+      engine.disposeScene(vanMesh);
+    }
+    vanMesh = null;
+    vehicleCamera = 'chase';
+    cameraTransition = 0;
+    cameraCollision = null;
+    applyCameraFov(null);
+    // clearScene has no frame delta (it runs from loadScene and from teardown),
+    // so settle the lens here instead of reaching for a variable that only
+    // exists inside the frame loop.
+    easeCameraFov(1, true);
+    applyCameraNear();
+    hud.setVehicleCamera?.({ active: false, mode: 'chase', label: 'Chase', short: 'CHASE' });
+  }
+
+  /** Remove the player's current body without touching shared authored assets. */
+  function releasePlayerMesh() {
+    playerFigureToken += 1;
+    playerSeated = false;
+    drivingAnimator?.reset();
+    drivingAnimator = null;
+    driverMachine = null;
+    seatEntry = null;
+    seatExit = null;
+    if (playerFigure) {
+      // An authored clone shares geometry and materials with its cached
+      // resource, so it is removed, never disposed.
+      playerFigure.lod.parent?.remove(playerFigure.lod);
+      playerFigure.dispose?.();
+    } else if (playerMesh) {
+      playerMesh.parent?.remove(playerMesh);
+      engine.disposeScene(playerMesh);
+    }
+    playerFigure = null;
+    playerMesh = null;
+  }
+
+  /** Height and build are the creator's only non-outfit body controls. */
+  function applyFigureLook(figure, config) {
+    const clamp = (value) => Math.min(1.15, Math.max(0.85, Number(value) || 1));
+    figure.lod.scale.set(clamp(config?.buildScale), clamp(config?.heightScale), clamp(config?.buildScale));
+  }
+
+  /** The active vehicle definition, read from the mesh so a scene swap cannot
+   * leave the session using the previous vehicle's dimensions or cameras. */
+  function currentVehicleConfig() {
+    return vehicleConfig(vanMesh?.userData?.vehicleId || activeVehicleType);
+  }
+
+  function currentDriverSeat() {
+    return vanMesh?.userData?.driverSeat || driverSeatFor(activeVehicleType);
+  }
+
+  /** Resolve a configured seat by id, or null for an unknown id. */
+  function seatFor(id) {
+    const seats = currentVehicleConfig().seats || [];
+    return seats.find((seat) => seat.id === id) || null;
+  }
+
+  /** The seat the player is in, with the driver as the safe fallback. */
+  function currentSeat() {
+    return seatFor(playerSeatId) || seatFor('driver') || currentDriverSeat();
+  }
+
+  function seatSide(seat) {
+    return Number(seat?.x) < 0 ? -1 : 1;
+  }
+
+  /**
+   * The body root's seated height. The vehicle owns the fit: the sedan drops
+   * the whole body to clear its low roof, while the tall van keeps the authored
+   * 2.4 height. Seat.y remains the seat's logical anchor for doors, cameras and
+   * exits; only the body transform moves.
+   */
+  function seatedBodyY(seat) {
+    const fit = currentVehicleConfig().seatFit;
+    if (!fit) return Number(seat?.y ?? 0);
+    // The licensed rig has a fitted low-seat posture; the procedural fallback
+    // is taller in the seat and keeps the earlier root drop under the roof.
+    const fitted = playerFigure ? fit.bodyY : (fit.proceduralBodyY ?? fit.bodyY);
+    return Number(seat?.y ?? 0) + (Number(fitted) || 0);
+  }
+
+  /** The knee pole is vehicle-local; the solvers work in world space. */
+  function seatKneePole(fit = currentVehicleConfig().seatFit) {
+    const pole = fit?.kneePole;
+    if (!pole) return null;
+    kneePoleWorld.set(Number(pole.x) || 0, Number(pole.y) || 0, Number(pole.z) || 0);
+    if (vanMesh) kneePoleWorld.applyQuaternion(vanMesh.quaternion);
+    return kneePoleWorld;
+  }
+
+  /** Passenger feet land on the footwell at the seat-local fit points. */
+  function passengerFootTargetsFor(seat, fit) {
+    const spec = fit?.feet?.[seat?.id];
+    if (!spec || !vanMesh) return null;
+    const side = Math.abs(Number(spec.side) || 0.12);
+    const forward = Number(spec.forward) || 0;
+    const lift = Number(spec.lift) || 0;
+    passengerFootLeft.set(Number(seat.x) - side, lift, Number(seat.z) + forward);
+    passengerFootRight.set(Number(seat.x) + side, lift, Number(seat.z) + forward);
+    passengerFootLeft.applyMatrix4(vanMesh.matrixWorld);
+    passengerFootRight.applyMatrix4(vanMesh.matrixWorld);
+    return passengerFootTargets;
+  }
+
+  /** Passenger hands rest on the thighs, clear of the bench and floor. */
+  function passengerHandTargetsFor(seat, fit) {
+    const spec = fit?.hands?.[seat?.id];
+    if (!spec || !vanMesh) return null;
+    const side = Math.abs(Number(spec.side) || 0.17);
+    const forward = Number(spec.forward) || 0;
+    const lift = Number(spec.lift) || 0;
+    passengerHandLeft.set(Number(seat.x) - side, lift, Number(seat.z) + forward);
+    passengerHandRight.set(Number(seat.x) + side, lift, Number(seat.z) + forward);
+    passengerHandLeft.applyMatrix4(vanMesh.matrixWorld);
+    passengerHandRight.applyMatrix4(vanMesh.matrixWorld);
+    return passengerHandTargets;
+  }
+
+  /**
+   * Pick the seat nearest the player's standing position in vehicle space.
+   * Walking to a rear door offers the rear seat, walking to the passenger side
+   * offers that seat, and the driver's door stays the common default. This adds
+   * no key or button: the existing ACT/E prompt selects the seat, so touch and
+   * keyboard use exactly the same path.
+   */
+  function nearestEntrySeat() {
+    const seats = currentVehicleConfig().seats || [];
+    if (!seats.length) return null;
+    if (!vanState) return seats[0];
+    const heading = Number(vanState.heading) || 0;
+    const dx = player.x - vanState.x;
+    const dz = player.z - vanState.z;
+    const localX = dx * Math.cos(heading) - dz * Math.sin(heading);
+    const localZ = dx * Math.sin(heading) + dz * Math.cos(heading);
+    let best = seats[0];
+    let bestDistance = Infinity;
+    seats.forEach((seat) => {
+      // A small driver bias keeps a walk-up on the centre line a drive rather
+      // than a passenger entry.
+      const bias = seat.id === 'driver' ? 0.12 : 0;
+      const score = Math.hypot(localX - seat.x, localZ - seat.z) + bias;
+      if (score < bestDistance) {
+        best = seat;
+        bestDistance = score;
+      }
+    });
+    return best;
+  }
+
+  /**
+   * Put the player body in the driver's seat. The vehicle is the parent, so the
+   * seat follows every turn and every metre driven without a second transform.
+   * The licensed rig plays its generated sit clip; the procedural fallback bends
+   * its simple hip/knee pivots so it does not stand through the roof.
+   */
+  function seatPlayerInVan(seatId = 'driver') {
+    if (!playerMesh || !vanMesh) return false;
+    const seat = seatFor(seatId) || seatFor('driver') || currentDriverSeat();
+    const fitY = seatedBodyY(seat);
+    playerSeatId = seat.id || 'driver';
+    vanMesh.add(playerMesh);
+    playerMesh.position.set(seat.x, fitY, seat.z);
+    playerMesh.rotation.set(0, 0, 0);
+    occupantFit?.reset();
+    occupantFit = null;
+    playerSeated = true;
+    // Only the driver gets the driving layer and the state machine. A rear
+    // passenger keeps the authored sit clip and never solves for the rim.
+    driverMachine = playerSeatId === 'driver' ? createDriverStateMachine() : null;
+    if (playerFigure) {
+      if (playerFigure.role !== 'sit') playerFigure.setRole('sit', { fade: 0.18 });
+      playerFigure.mixer.update(0);
+      const fit = currentVehicleConfig().seatFit;
+      occupantFit = fit
+        ? createOccupantFit({ figure: playerFigure, seatFit: fit, seatId: playerSeatId })
+        : null;
+      // The body pose is captured by the driving animator below. Legs are not
+      // solved here: the driver's feet solve to pedals in the animator, and a
+      // passenger's feet solve on the first seated frame once the car matrix is
+      // live. Applying the torso first means the arm reach starts from it.
+      occupantFit?.applyPose({ weight: 1, legWeight: 0 });
+      drivingAnimator?.reset();
+      drivingAnimator = playerSeatId === 'driver'
+        ? createDrivingAnimator({ figure: playerFigure })
+        : null;
+      return true;
+    }
+    occupantFit?.reset();
+    occupantFit = null;
+    // The procedural fallback has no authored seated clip, so bend its simple
+    // hip/knee pivots. It still sits in the same seat instead of standing
+    // through the roof while the licensed asset loads or if loading fails.
+    const rig = playerMesh.userData?.rig;
+    rig?.legs?.forEach((leg) => { leg.rotation.x = -Math.PI / 2; });
+    rig?.knees?.forEach((knee) => { knee.rotation.x = Math.PI / 2; });
+    drivingAnimator?.reset();
+    drivingAnimator = playerSeatId === 'driver' ? createDrivingAnimator({ mesh: playerMesh }) : null;
+    return true;
+  }
+
+  /** Detach the body from the van and put it back on the street. */
+  function standPlayer() {
+    if (!playerMesh) return false;
+    playerSeatId = 'driver';
+    drivingAnimator?.reset();
+    drivingAnimator = null;
+    occupantFit?.reset();
+    occupantFit = null;
+    driverMachine = null;
+    seatEntry = null;
+    seatExit = null;
+    playerSeated = false;
+    engine.scene.add(playerMesh);
+    playerMesh.position.set(player.x, 0, player.z);
+    playerMesh.rotation.set(0, player.heading, 0);
+    if (playerFigure) {
+      if (playerFigure.role !== 'idle') playerFigure.setRole('idle', { fade: 0.18 });
+      playerFigure.mixer.update(0);
+    } else {
+      const rig = playerMesh.userData?.rig;
+      rig?.legs?.forEach((leg) => { leg.rotation.x = 0; });
+      rig?.knees?.forEach((knee) => { knee.rotation.x = 0; });
+    }
+    return true;
+  }
+
+  /** One small hero fill, so the face reads when the key light is behind. */
+  function addFaceFill(mesh) {
+    const faceFill = new THREE.PointLight(0xffe4c8, 1.2, 3.2, 2);
+    faceFill.position.set(0, 1.42, -0.62);
+    faceFill.name = 'player-face-fill';
+    mesh.add(faceFill);
+    return faceFill;
+  }
+
+  /**
+   * Plant the player.
+   *
+   * The licensed Casual Man identity is the single player body in every scene.
+   * A procedural Studio 2026 figure is planted synchronously first, so the
+   * street, venue or van is playable while the 13 MB identity streams in; it
+   * is replaced by the same licensed rig once loaded. If the asset fails, the
+   * procedural figure simply stays — the accepted fallback, never a blank
+   * street.
+   */
+  function spawnPlayer(config, start = null) {
+    const point = start || sceneInfo.spawn;
+    player = { x: point.x, z: point.z, heading: point.heading, speed: 0 };
+    footYaw = player.heading;
+    playerFigure = null;
+    playerSeated = false;
+    playerFigureToken += 1;
+    const token = playerFigureToken;
+    playerIdentityError = null;
+    playerAvatar = config || {};
+    playerIdentity = resolvePlayerIdentity(config);
+    playerIdentityStatus = playerIdentity.kind === 'procedural' ? 'procedural' : 'loading';
+    playerMesh = buildStudioCharacter(config, { scale: 1 });
+    playerMesh.traverse((node) => {
+      if (node.isMesh) node.castShadow = !!engine.settings.shadows;
+    });
+    engine.scene.add(playerMesh);
+    addFaceFill(playerMesh);
+    playerMesh.position.set(player.x, 0, player.z);
+    playerMesh.rotation.y = player.heading;
+    if (mode === 'vehicle') seatPlayerInVan();
+
+    if (playerIdentity.kind === 'procedural') {
+      loadingScreen.stage('player');
+      return;
+    }
+    loadIdentityFigure(playerIdentity, { role: 'idle' })
+      .then((figure) => {
+        if (destroyed || token !== playerFigureToken || playerFigure) {
+          // A scene swap or a second avatar change superseded this load. Drop
+          // the mixer now instead of leaving a detached clone alive.
+          figure.dispose?.();
+          return;
+        }
+        applyFigureLook(figure, config);
+        figure.lod.traverse((node) => {
+          if (node.isMesh) node.castShadow = !!engine.settings.shadows;
+        });
+        // Swap only after the identity is fully built, so there is never a
+        // frame with no player in it.
+        playerMesh.parent?.remove(playerMesh);
+        engine.disposeScene(playerMesh);
+        playerFigure = figure;
+        playerMesh = figure.lod;
+        addFaceFill(playerMesh);
+        playerMesh.position.set(player.x, 0, player.z);
+        playerMesh.rotation.y = player.heading;
+        engine.scene.add(playerMesh);
+        playerIdentityStatus = 'licensed';
+        // The authored rig goes through the character pipeline here: skeleton
+        // and skin weights are validated on the model that is actually on the
+        // street, and its distance LOD and expression driver are driven from
+        // the game loop. A rig that fails validation is still displayed (the
+        // identity layer already accepted it) but is recorded as unauthored, so
+        // nothing downstream can describe it as production art.
+        playerCharacter = registerAuthoredPlayer(playerMesh, figure);
+        loadingScreen.stage('player');
+        if (mode === 'vehicle') seatPlayerInVan();
+      })
+      .catch((error) => {
+        if (destroyed || token !== playerFigureToken) return;
+        playerIdentityStatus = 'fallback';
+        playerIdentityError = error?.message || 'identity failed to load';
+        console.warn('[TGG World] licensed identity unavailable; using Studio 2026 fallback', error);
+      });
+  }
+
+  /**
+   * Put a loaded authored rig through the character pipeline.
+   *
+   * The identity layer owns the mixer and its seated/standing clips, so this
+   * deliberately does not advance clips from the same mixer a second time — it
+   * validates the rig, records clip coverage, and drives the expression and LOD
+   * controllers, which nothing else owns.
+   */
+  function registerAuthoredPlayer(node, figure) {
+    const record = {
+      isAuthored: false,
+      bones: 0,
+      path: 'procedural fallback',
+      errors: [],
+      warnings: [],
+      clips: null,
+      update: null,
+    };
+    try {
+      const verdict = validateCharacter(node, { animations: figure?.animations || [] });
+      record.isAuthored = !!verdict.ok;
+      record.bones = verdict.stats?.boneCount || 0;
+      record.errors = [...(verdict.errors || [])];
+      record.warnings = [...(verdict.warnings || [])];
+      record.path = describeCharacterPath({ isAuthored: record.isAuthored });
+      const clips = createClipPlayer({ mixer: figure?.mixer || null, animations: figure?.animations || [] });
+      record.clips = clips.stats?.() || null;
+      const expressions = createExpressionDriver({ root: node });
+      const lod = createLodController({ levels: [node], distances: [14, 34], hysteresis: 1.5 });
+      record.expression = expressions.setExpression;
+      record.update = (dt = 0, cameraDistance = 0) => {
+        expressions.update(dt);
+        lod.update(cameraDistance);
+      };
+    } catch (error) {
+      record.errors.push(error?.message || String(error));
+      record.path = 'procedural fallback';
+    }
+    return record;
+  }
+
+  /**
+   * Read-only snapshot of the active vehicle's suspension and motion model.
+   *
+   * The QA surface and the debug console read this; nothing writes through it,
+   * so telemetry can never move a vehicle. Numbers are clamped to finite values
+   * because a paused or freshly spawned vehicle has no motion state yet.
+   */
+  function vehicleMotionSnapshot() {
+    const state = vanMesh?.userData?.motionState;
+    const read = state?.read?.();
+    const n = (value) => (Number.isFinite(Number(value)) ? Number(value) : 0);
+    if (!read) {
+      return {
+        source: 'none',
+        speed: 0,
+        steer: 0,
+        spin: 0,
+        pitch: 0,
+        roll: 0,
+        heave: 0,
+        acceleration: 0,
+        wheelRadius: n(vanMesh?.userData?.motionRig?.wheelRadius),
+      };
+    }
+    return {
+      source: 'active',
+      speed: n(read.speed),
+      steer: n(read.steer),
+      spin: n(read.spin),
+      pitch: n(read.pitch),
+      roll: n(read.roll),
+      heave: n(read.heave),
+      acceleration: n(read.acceleration ?? read.lastAccel),
+      wheelRadius: n(vanMesh?.userData?.motionRig?.wheelRadius),
+    };
+  }
+
+  /** Which character path is live, for QA and the release notes. */
+  function characterSnapshot() {
+    if (playerIdentityStatus === 'procedural') {
+      return { path: 'procedural (identity is procedural)', isAuthored: false, status: playerIdentityStatus };
+    }
+    if (!playerCharacter) {
+      return {
+        path: playerIdentityStatus === 'loading' ? 'loading licensed identity' : 'procedural fallback',
+        isAuthored: false,
+        status: playerIdentityStatus,
+        error: playerIdentityError,
+      };
+    }
+    return {
+      path: playerCharacter.path,
+      isAuthored: playerCharacter.isAuthored,
+      status: playerIdentityStatus,
+      bones: playerCharacter.bones,
+      clips: playerCharacter.clips,
+      errors: playerCharacter.errors,
+      warnings: playerCharacter.warnings,
+    };
+  }
+
+  function makeNpc(data) {
+    const character = characterById(data.id) || CHARACTERS[(data.id?.length || 0) % CHARACTERS.length] || CHARACTERS[0];
+    // Named cast keeps the detailed rig so hosts read as characters up close.
+    const mesh = makeAvatar(castAvatarConfig(character), { scale: 0.98 });
+    mesh.position.set(data.position.x, 0, data.position.z);
+    mesh.rotation.y = data.heading || 0;
+    engine.scene.add(mesh);
+    return { data, mesh, character, baseY: 0 };
+  }
+
+  /** The active mission, when it is booked into this room. */
+  function bookedMission(venue = sceneInfo?.venue) {
+    if (!venue || !isDay4Mission(currentMissionId)) return null;
+    const def = day4Mission(currentMissionId);
+    return def?.venueId === venue.id ? def : null;
+  }
+
+  /**
+   * A story mission that stages this room books it too.
+   *
+   * The Neon Room closes at five; a midnight set told at nine in the morning
+   * would have no host, no bills and nobody to answer to. The room's own host
+   * stays on the floor for the mission rather than the mission's giver moving
+   * in, so the person the player talks to is the person the room already has.
+   */
+  function stagedMission(venue = sceneInfo?.venue) {
+    if (!venue) return null;
+    const def = missionById(currentMissionId);
+    return def?.implementation?.venue === venue.id ? def : null;
+  }
+
+  /**
+   * The person hosting the room right now. A booked mission supplies its own
+   * host, so the NPC at the host point and the dialogue share a name.
+   */
+  function roomHost(venue = sceneInfo?.venue) {
+    if (!venue?.npc) return null;
+    const def = bookedMission(venue);
+    if (!def?.giverId || def.giverId === venue.npc.id) return venue.npc;
+    const character = characterById(def.giverId);
+    if (!character) return venue.npc;
+    return { ...venue.npc, id: character.id, name: character.name.split(' ')[0], role: character.role };
+  }
+
+  function spawnNpcs() {
+    // Venue hosts only work their opening hours; a booked mission host is an
+    // appointment, so they are on the floor even when the doors are shut.
+    const venue = sceneInfo.venue;
+    const host = venue ? roomHost(venue) : null;
+    const hostOnShift = !venue || host.id !== venue.npc.id || isVenueOpen(venue, cityHour);
+    npcs = (sceneInfo.npcs || [])
+      .map((npc) => (venue && npc.id === venue.npc.id ? host : npc))
+      .filter((npc) => hostOnShift || npc.id !== host?.id)
+      .map(makeNpc);
+  }
+
+  /** Keep the active host on the floor while the doors are open or a mission is booked. */
+  function syncVenueHost() {
+    const venue = sceneInfo?.venue;
+    if (!venue) return;
+    const host = roomHost(venue);
+    const open = isVenueOpen(venue, cityHour) || Boolean(bookedMission(venue)) || Boolean(stagedMission(venue));
+    const current = npcs.find((npc) => npc.data.id === host.id);
+    if (!open && current) {
+      engine.scene.remove(current.mesh);
+      npcs = npcs.filter((npc) => npc !== current);
+      hud.showToast(`${venue.name} is closing. The floor empties out.`, 3);
+    } else if (open && !current) {
+      npcs = [...npcs, makeNpc(host)];
+    }
+  }
+
+  function defaultFraming(sceneId) {
+    const cinematic = engine.profile === 'pc';
+    if (sceneId === 'scene-studio') return { distance: 5, pitch: 0.22, yaw: 0 };
+    if (sceneId === 'scene-district') {
+      return { distance: cinematic ? 7.4 : 5.8, pitch: cinematic ? 0.1 : 0.17, yaw: cinematic ? -0.16 : 0 };
+    }
+    return { distance: cinematic ? 7.6 : 5.8, pitch: cinematic ? 0.08 : 0.16, yaw: cinematic ? 0.24 : 0 };
+  }
+
+  /** Wet asphalt is darker, smoother and more reflective. */
+  function applyRoadWetness(wetness) {
+    const surface = roadSurface(wetness);
+    roadMaterials.forEach((material) => {
+      material.roughness = surface.roughness;
+      material.metalness = surface.metalness;
+      material.color.set(surface.color);
+      material.needsUpdate = true;
+    });
+  }
+
+  /**
+   * Resolve the forecast for the current city clock and push it to the sky,
+   * roads and room tone. Called at load, every half-second of clock movement
+   * and when the player changes time or graphics settings.
+   */
+  function refreshWeather({ announce = false } = {}) {
+    const next = weatherAt({ day: cityDay, hour: cityHour, seed: save?.world?.weatherSeed ?? 0 });
+    const previous = weather;
+    weather = next;
+    engine.applyWeather?.(next);
+    applyRoadWetness(weatherFxEnabled ? next.wetness : 0);
+    audio.setWeather?.(weatherFxEnabled ? next : { ...next, rain: 0 });
+    if (announce && previous?.id !== next.id) {
+      hud.showToast(weatherNotice(next), 3.2);
+    }
+    return next;
+  }
+
+  function loadScene(sceneId, missionId, { fromChoice = null, freeRoam = false, intro = true } = {}) {
+    clearScene();
+    completed = false;
+    holdProgress = 0;
+    introShown = false;
+    cargoDialogueShown = false;
+    studioDialogueShown = false;
+    districtDialogueShown = false;
+    payDialogueShown = false;
+    beatDialogueShown = new Set();
+    discovered = new Set();
+    trafficHits = 0;
+    touchingCar = false;
+    lastTrafficHit = -Infinity;
+    violations = 0;
+    lastViolation = -Infinity;
+    junctionInside = new Set();
+    tutorialStage = 0;
+    vanDistance = 0;
+    mode = 'foot';
+    vehicleCamera = 'chase';
+    cameraTransition = 0;
+    cameraCollision = null;
+    lightingAccumulator = 0;
+    // Weather follows the same saved clock. Resolve it before the sky is drawn
+    // so the first frame already agrees with the forecast.
+    refreshWeather();
+    engine.applyHour?.(cityHour);
+    syncStreetLife();
+    const framing = defaultFraming(sceneId);
+    orbitYaw = framing.yaw;
+    orbitPitch = framing.pitch;
+    cameraDistance = framing.distance;
+    if (freeRoam && sceneId === 'scene-district') {
+      // Open on the gateway vista so the detailed street frontage is the first
+      // thing the player sees; mission framing is unchanged.
+      orbitPitch = 0.08;
+      cameraDistance = engine.profile === 'pc' ? 9.6 : 7.2;
+    }
+
+    attachScene(sceneId);
+    // The mission is known before the room is populated: a booked room staffs
+    // the mission's host, not its usual one.
+    mission = freeRoam ? FREE_ROAM_MISSION : missionById(missionId);
+    currentMissionId = freeRoam ? null : missionId;
+    if (sceneInfo.vanSpawn) spawnVan(sceneInfo.vanSpawn);
+
+    spawnPlayer(save.profile.avatar, freeRoam ? sceneInfo.freeRoamSpawn : null);
+    spawnNpcs();
+    // A Day 4 mission starts inside its venue; the street is where stepping
+    // out returns you, and the run survives because swapScene keeps it.
+    if (isDay4Mission(missionId) && sceneInfo.venue) {
+      const venue = sceneInfo.venue;
+      outside = {
+        sceneId: 'scene-district',
+        player: { x: venue.entrance.x, z: venue.entrance.z + 2.2, heading: Math.PI },
+        vanState: null,
+        missionElapsed: 0,
+        cityHour,
+        orbitYaw: 0,
+      };
+    }
+
+    const created = freeRoam ? { run: null } : createMissionRun({ missionId, now: Date.now() });
+    run = created.run;
+    missionElapsed = 0;
+    if (fromChoice && run) run = { ...run, choiceId: fromChoice, branchId: fromChoice };
+    hud.setMission(mission, run);
+    hud.setSave(save);
+    hud.setMissions(MISSIONS);
+    hud.setContacts(
+      ['maya-osei', 'tariq-vaughn', 'marisol-vega', 'zara-kade']
+        .map((id) => characterById(id))
+        .filter(Boolean)
+        .map((character) => ({ name: character.name, role: character.role })),
+    );
+    hud.setTimer(0, mission?.timeLimitSeconds || PAR_SECONDS);
+    drawMap();
+    if (freeRoam) {
+      hud.showTutorial('Free roam · walk the street, enter venues, or take the van · P for the phone', 8);
+    } else if (isDay4Mission(missionId)) {
+      hud.showTutorial('Mission active · the ring marks your objective · E to interact · P for the phone', 8);
+    } else if (sceneId === 'scene-studio') {
+      hud.showTutorial('WASD to walk. Approach Maya, then press E to talk.', 7);
+    } else if (sceneId === 'scene-district') {
+      hud.showTutorial('Walk to the van (WASD, Shift to run) · E to get in · drive to The Neon Room', 8);
+    } else {
+      hud.showTutorial('WASD / arrows to walk · drag to look · E to interact', 7);
+    }
+    if (intro && sceneId === 'scene-airport' && !introShown) {
+      introShown = true;
+      playIntroDialogue();
+    }
+    placeRings();
+    syncPhone();
+  }
+
+  /**
+   * The staging read-back plus the renderer's own counters, so the asset's
+   * measured geometry can be compared with what the frame actually drew.
+   */
+  function stagingRecord(handle) {
+    const record = handle.record();
+    return record?.mounted ? { ...record, renderer: engine.renderInfo } : record;
+  }
+
+  /**
+   * Mount one delivered asset in the staging container, replacing that asset's
+   * previous mount only. Success and failure are both written to the runtime
+   * import history, so the record of an attempt survives the scene.
+   */
+  async function stageAsset({
+    assetId = STAGING_ASSET,
+    chain = null,
+    version = null,
+    rollback = false,
+    side = null,
+    // A QA delivery can publish under its own base and ledger, so a deliberately
+    // broken test asset never enters the World's production delivery record.
+    base = null,
+    ledgerUrl = null,
+    fetchImpl = undefined,
+  } = {}) {
+    stagingAssets.get(assetId)?.dispose?.();
+    stagingAssets.delete(assetId);
+    const isBlock = assetId === STAGING_BLOCK;
+    const mounted = await mountStagingAsset({
+      root: engine.scene,
+      camera: engine.camera,
+      qualityProfile: engine.profile,
+      assetId,
+      chain,
+      version,
+      rollback,
+      base: base ?? undefined,
+      ledgerUrl: ledgerUrl ?? undefined,
+      fetchImpl,
+      placement: placementFromPlayer(player, cameraHeading(), {
+        distance: isBlock ? 4.5 : 6,
+        side: side ?? (isBlock ? 2.8 : 0),
+        scale: isBlock ? 1.6 : 1,
+      }),
+    });
+    if (!mounted.ok) {
+      assetHistory.reject({
+        assetId,
+        version: version || null,
+        chain,
+        profile: engine.profile,
+        reason: mounted.errors?.[0]?.id || 'rejected',
+        detail: mounted.errors?.[0]?.message || null,
+      });
+      return { mounted: false, assetId, errors: mounted.errors };
+    }
+    stagingAssets.set(assetId, mounted);
+    assetHistory.record({
+      assetId,
+      version: mounted.reference.version,
+      packageSha256: mounted.reference.provenance.packageSha256,
+      manifestSha256: mounted.reference.provenance.manifestSha256,
+      profile: engine.profile,
+      chain: mounted.chain,
+      root: mounted.reference.scene.root,
+      levels: mounted.levels.length,
+      selection: mounted.selection,
+      result: rollback ? ROLLED_BACK : 'imported',
+    });
+    return stagingRecord(mounted);
+  }
+
+  /**
+   * Publish a Builder package inside this session and mount it.
+   *
+   * The package is verified by the handoff importer, then served through the
+   * same `loadAssetChain` / `mountStagingAsset` path as a delivered city asset,
+   * with the bytes answered from memory instead of a directory. Nothing is
+   * written to a save, a district asset or the career; the mount lives in the
+   * staging map and is replaced or disposed like any other QA mount.
+   */
+  async function stageDeliveredPackage(text) {
+    const delivered = await deliverPackage(text, { delivery: worldDelivery });
+    if (!delivered.ok) {
+      return { ok: false, delivered: false, state: delivered.state, errors: delivered.errors, license: delivered.license ?? null };
+    }
+    worldDelivery = delivered.delivery;
+    await persistDelivery();
+    const mounted = await stageAsset({
+      assetId: delivered.assetId,
+      version: delivered.version,
+      base: DELIVERY_BASE,
+      ledgerUrl: `${DELIVERY_BASE}/asset-ledger.json`,
+      fetchImpl: createDeliveryFetch(worldDelivery),
+    });
+    return {
+      ok: mounted.mounted !== false,
+      delivered: true,
+      state: delivered.state,
+      assetId: delivered.assetId,
+      version: delivered.version,
+      license: delivered.license,
+      ...mounted,
+    };
+  }
+
+  /** Persist the delivery document; a quota failure is surfaced, not swallowed. */
+  async function persistDelivery() {
+    const saved = await deliveryStore.save(worldDelivery);
+    if (saved.ok) deliveryNote = null;
+    else {
+      deliveryNote = saved.message;
+      hud.showToast(saved.message, 5);
+    }
+    return saved;
+  }
+
+  /**
+   * Where a placement may stand: the active scene's own footprint plus a small
+   * margin, so an asset cannot be dropped into the sea or off the map. Scenes
+   * that publish no plan fall back to the placement module's default box.
+   */
+  function placementBounds() {
+    const map = sceneInfo?.map;
+    const shapes = [...(map?.buildings || []), ...(map?.roads || [])];
+    if (!shapes.length) return null;
+    let minX = Infinity;
+    let maxX = -Infinity;
+    let minZ = Infinity;
+    let maxZ = -Infinity;
+    shapes.forEach((shape) => {
+      minX = Math.min(minX, shape.x - shape.w / 2);
+      maxX = Math.max(maxX, shape.x + shape.w / 2);
+      minZ = Math.min(minZ, shape.z - shape.d / 2);
+      maxZ = Math.max(maxZ, shape.z + shape.d / 2);
+    });
+    if (!Number.isFinite(minX)) return null;
+    const margin = 12;
+    return { minX: minX - margin, maxX: maxX + margin, minZ: minZ - margin, maxZ: maxZ + margin };
+  }
+
+  /** Is a spot inside a wall, a counter or other solid geometry? */
+  function spotBlocked(x, z, pad = 0.5) {
+    // Placed assets count too: a new one should not be dropped inside an older
+    // one, or the two solids would share a footprint nothing can stand in.
+    const boxes = solidColliders();
+    return boxes.some(
+      (box) =>
+        x > box.minX - pad && x < box.maxX + pad && z > box.minZ - pad && z < box.maxZ + pad,
+    );
+  }
+
+  /**
+   * "Place here" aims six metres ahead, which in a small room lands inside the
+   * far wall. Walk the spot back toward the player until it is clear floor, so an
+   * asset always lands somewhere a person could actually stand.
+   */
+  function clearSpot(spot) {
+    if (!spotBlocked(spot.x, spot.z)) return { ...spot, moved: false };
+    for (let step = 1; step <= 12; step += 1) {
+      const t = 1 - step / 12;
+      const x = player.x + (spot.x - player.x) * t;
+      const z = player.z + (spot.z - player.z) * t;
+      if (!spotBlocked(x, z)) {
+        return { ...spot, x: Number(x.toFixed(3)), z: Number(z.toFixed(3)), moved: true };
+      }
+    }
+    return { ...spot, blocked: true };
+  }
+
+  /** Mount one placement's asset at its stored transform. */
+  async function mountPlacement(placement, { silent = true } = {}) {
+    placedAssets.get(placement.id)?.dispose?.();
+    placedAssets.delete(placement.id);
+    const mounted = await mountStagingAsset({
+      root: engine.scene,
+      camera: engine.camera,
+      qualityProfile: engine.profile,
+      assetId: placement.assetId,
+      version: placement.version || null,
+      base: DELIVERY_BASE,
+      ledgerUrl: `${DELIVERY_BASE}/asset-ledger.json`,
+      fetchImpl: createDeliveryFetch(worldDelivery),
+      placement: { x: placement.x, z: placement.z, heading: placement.heading, scale: placement.scale },
+      groundAlign: true,
+    });
+    if (!mounted.ok) {
+      if (!silent) hud.showToast(`Placed asset failed: ${mounted.errors?.[0]?.message || 'rejected'}`, 4);
+      return { ok: false, errors: mounted.errors };
+    }
+    placedAssets.set(placement.id, mounted);
+    refreshPlacedCollider(placement.id);
+    return { ok: true, record: stagingRecord(mounted) };
+  }
+
+  /** Re-apply a saved transform to a mounted placement without reloading it. */
+  function applyPlacementTransform(placement) {
+    const container = placedAssets.get(placement.id)?.container;
+    if (!container) return false;
+    container.position.set(placement.x, container.position.y, placement.z);
+    container.rotation.y = placement.heading;
+    container.scale.setScalar(placement.scale);
+    container.updateMatrixWorld(true);
+    refreshPlacedCollider(placement.id);
+    return true;
+  }
+
+  /**
+   * A placed asset is solid. Its world bounding box joins the colliders that the
+   * player, the vehicles and the follow camera resolve against, so a crate is
+   * something to walk around rather than something to walk through. The solid is
+   * derived from the mounted container and kept beside `sceneInfo` instead of
+   * inside it: removing the placement removes the solid, and the staging layout
+   * never becomes part of the city's own plan.
+   */
+  function refreshPlacedCollider(id) {
+    const container = placedAssets.get(id)?.container;
+    if (!container) {
+      placedColliders.delete(id);
+      return null;
+    }
+    container.updateMatrixWorld(true);
+    const box = new THREE.Box3().setFromObject(container);
+    const collider = box.isEmpty() ? null : placementCollider(box, id);
+    if (collider) placedColliders.set(id, collider);
+    else placedColliders.delete(id);
+    return collider;
+  }
+
+  /**
+   * Release the render side of a placed asset, keeping its record. The layout
+   * document is untouched: the placement keeps its transform, its asset and the
+   * version it was pinned to, and mounts again when the player comes back.
+   */
+  function releasePlacement(id) {
+    placedAssets.get(id)?.dispose?.();
+    placedAssets.delete(id);
+    placedColliders.delete(id);
+  }
+
+  /** Distance streaming for placements. See placement-streaming.js for the plan. */
+  let streamTimer = 0;
+  // Seconds of streamed time, used only to time the retry backoff below.
+  let streamClock = 0;
+  const streaming = new Set();
+  // id -> { attempts, at, message }. A streamed mount used to fail into an empty
+  // `catch`, so a missing asset vanished from the world without a word. The
+  // failure is remembered, announced once and shown by `debugStreamPlacements()`.
+  const streamFailures = new Map();
+
+  function recordStreamFailure(id, placement, errors) {
+    const previous = streamFailures.get(id);
+    const message = mountFailureMessage(placement?.assetId || id, errors);
+    streamFailures.set(id, {
+      attempts: (previous?.attempts || 0) + 1,
+      at: streamClock,
+      message,
+    });
+    // Announce each distinct failure once: the retry that fails the same way
+    // again must not fill the screen with the same line.
+    if (previous?.message !== message) hud.showToast(message, 6);
+    return message;
+  }
+
+  function streamPlacements(delta = 0) {
+    const step = Number(delta);
+    streamTimer -= Number.isFinite(step) ? step : 0;
+    streamClock += Number.isFinite(step) && step > 0 ? step : 0;
+    if (streamTimer > 0) return null;
+    streamTimer = 0.35;
+    // A failure belongs to a placement record: once the record is gone, so is it.
+    const live = new Set(placementState.placements.map((placement) => placement.id));
+    for (const id of streamFailures.keys()) if (!live.has(id)) streamFailures.delete(id);
+    if (!placementState.placements.length && !placedAssets.size) return null;
+    const plan = streamPlan(
+      placementState.placements,
+      player,
+      new Set([...placedAssets.keys(), ...streaming]),
+    );
+    plan.toUnmount.forEach(releasePlacement);
+    plan.toMount.forEach((id) => {
+      const placement = placementState.placements.find((entry) => entry.id === id);
+      if (!placement || streaming.has(id)) return;
+      const failed = streamFailures.get(id);
+      if (
+        !shouldRetryMount({
+          failures: failed?.attempts || 0,
+          sinceAttempt: failed ? streamClock - failed.at : 0,
+        })
+      ) return;
+      streaming.add(id);
+      mountPlacement(placement, { silent: true })
+        .then((mounted) => {
+          if (mounted?.ok) streamFailures.delete(id);
+          else recordStreamFailure(id, placement, mounted?.errors);
+        })
+        .catch((error) => {
+          recordStreamFailure(id, placement, [{ message: error?.message || 'the mount threw' }]);
+        })
+        .finally(() => streaming.delete(id));
+    });
+    return { ...plan, mounted: placedAssets.size, pending: streaming.size, failed: streamFailures.size };
+  }
+
+  /** The city's solids, plus every placed asset's. */
+  function solidColliders() {
+    if (!placedColliders.size) return sceneInfo?.colliders || [];
+    return mergeColliders(sceneInfo?.colliders || [], placedColliders.values());
+  }
+
+  function savePlacements(now = null) {
+    const saved = persistPlacementState(globalThis.localStorage, placementState, { now });
+    if (!saved.ok) hud.showToast(saved.message, 5);
+    return saved;
+  }
+
+  /**
+   * Restore delivered assets and the saved layout when a session starts. The
+   * bytes come back from IndexedDB and are still checked against the recorded
+   * hashes by `loadAssetChain`, so a corrupted store cannot mount a different
+   * mesh under a trusted id.
+   */
+  async function restoreWorldLibrary() {
+    const loaded = await deliveryStore.load();
+    if (loaded.ok) {
+      worldDelivery = normaliseDelivery(loaded.delivery);
+      deliveryNote = null;
+      // A placement whose asset is no longer delivered can never mount: it would
+      // sit in the library as a row that stands for nothing, and it is invisible
+      // in the world. Drop it now instead of restoring a broken row.
+      const delivered = new Set(deliveryAssets(worldDelivery).map((asset) => asset.assetId));
+      const orphaned = placementState.placements.filter((placement) => !delivered.has(placement.assetId));
+      if (orphaned.length) {
+        orphaned.forEach((placement) => {
+          placementState = removePlacement(placementState, placement.id).state;
+        });
+        deliveryNote = `${orphaned.length} placement(s) referred to assets that are no longer delivered and were removed.`;
+        savePlacements();
+      }
+    } else if (loaded.reason) {
+      deliveryNote = loaded.reason;
+    }
+    let mounted = 0;
+    let failed = 0;
+    let repinned = 0;
+    const lost = [];
+    for (const placement of [...placementState.placements]) {
+      const asset = deliveryAssets(worldDelivery).find((entry) => entry.assetId === placement.assetId);
+      if (!asset) {
+        // No record at all: the prune above already handled the loaded case, and
+        // an unreadable store must not quietly delete a layout.
+        failed += 1;
+        continue;
+      }
+      let result = await mountPlacement(placement);
+      if (!result.ok && placement.version !== asset.version) {
+        // The version this placement was pinned to has left the ledger — a newer
+        // delivery replaced it, or the store was rebuilt. Stand it on the version
+        // that exists now instead of leaving an invisible row in the library.
+        placementState = updatePlacement(placementState, placement.id, {
+          assetId: asset.assetId,
+          version: asset.version,
+        }).state;
+        const moved = placementState.placements.find((entry) => entry.id === placement.id);
+        result = await mountPlacement(moved);
+        if (result.ok) repinned += 1;
+      }
+      if (result.ok) {
+        mounted += 1;
+      } else {
+        failed += 1;
+        lost.push(placement.assetId);
+      }
+    }
+    if (lost.length) {
+      deliveryNote = `${lost.length} placement(s) could not be rebuilt (${[...new Set(lost)].join(', ')}).`;
+    } else if (repinned) {
+      deliveryNote = `${repinned} placement(s) moved to the delivered version of their asset.`;
+    }
+    if (repinned) savePlacements();
+    return { delivery: loaded.ok, restored: mounted, failed, repinned };
+  }
+
+  /** Keep the pavement in step with the clock, the weather and the profile. */
+  function syncStreetLife() {
+    sceneInfo?.setStreetLife?.({
+      hour: cityHour,
+      day: cityDay,
+      weather: weatherFxEnabled ? weather : { ...weather, rain: 0 },
+      quality: engine.profile,
+    });
+  }
+
+  /** Build one scene and attach it with its traffic, without touching mission state. */
+  function attachScene(sceneId) {
+    currentSceneId = sceneId;
+    if (venueById(sceneId.replace('scene-venue-', '')) && sceneId.startsWith('scene-venue-')) {
+      sceneInfo = buildInterior(venueById(sceneId.replace('scene-venue-', '')), { settings: engine.settings });
+    } else if (sceneId === 'scene-studio') {
+      sceneInfo = buildStudio({ settings: engine.settings });
+    } else if (sceneId === 'scene-district') {
+      // The street knows what is booked tonight: the district places a queue,
+      // marquee and one practical at each booked venue's door.
+      sceneInfo = buildDistrict({
+        settings: engine.settings,
+        events: districtEvents(save, { day: cityDay, hour: cityHour }),
+        hour: cityHour,
+        day: cityDay,
+        weather: weatherFxEnabled ? weather : { ...weather, rain: 0 },
+        quality: engine.profile,
+      });
+      // Authored cast: licensed skinned glTF figures walking each venue frontage,
+      // with the procedural rig as their middle-distance LOD.
+      // `typeof` guard: if the profile variable is not in scope here, the cast
+      // must still be built (a ReferenceError silently removed every NPC).
+      const castProfile = typeof displayProfile === 'string' && displayProfile === 'mobile' ? 'mobile' : 'pc';
+      districtCast = createDistrictCast({
+        root: sceneInfo.root,
+        profile: castProfile,
+        navGraph: sceneInfo.navGraph ?? null,
+      });
+      districtCast.setBooked?.(
+        districtEvents(save, { day: cityDay, hour: cityHour }).map((event) => event.venueId),
+      );
+      // The Graphics Studio's optimized monolith, placed on the Neon Room
+      // forecourt. A failed fetch leaves the district intact; the chip is the
+      // only thing that goes missing.
+      // The chain follows the quality profile the renderer is actually running.
+      // `engine.graphics` never carried a `mobile` flag, so this used to load the
+      // PC file on a phone profile.
+      const showcaseProfile = chainForQuality(engine.profile) === 'android' ? 'mobile' : 'pc';
+      mountStudioShowcase({ root: sceneInfo.root, profile: showcaseProfile })
+        .then((handle) => {
+          if (currentSceneId !== 'scene-district') {
+            handle?.dispose?.();
+            return;
+          }
+          studioShowcase = handle;
+        })
+        .catch((error) => console.warn('[TGG World] studio showcase', error));
+    } else {
+      sceneInfo = buildAirport({ settings: engine.settings });
+    }
+    engine.scene.add(sceneInfo.root);
+    engine.scene.fog.far = engine.settings.drawDistance;
+    roadMaterials = sceneInfo.roads || [];
+    applyRoadWetness(weatherFxEnabled ? weather.wetness : 0);
+    audio.startAmbience?.({
+      sceneId,
+      venueId: sceneInfo.venue?.id || null,
+      weather: weatherFxEnabled ? weather : { ...weather, rain: 0 },
+    });
+    if (sceneInfo.traffic) {
+      traffic = createTraffic({
+        scene: engine.scene,
+        lanes: sceneInfo.traffic.lanes,
+        routes: sceneInfo.traffic.routes,
+        // The pavement graph the venue walkers already use, so the crowd walks
+        // the same network instead of its authored waypoint loops.
+        navGraph: sceneInfo.navGraph || null,
+        intersections: sceneInfo.traffic.intersections || [],
+        signalHeads: sceneInfo.traffic.signals || [],
+        density: sceneInfo.traffic.density ?? engine.settings.propDensity,
+        hour: cityHour,
+      });
+    }
+    // A new scene is a new baseline: the adaptive path measures this one.
+    engine.setBudgetCounts?.(budgetCounts);
+    engine.resetBudget?.();
+  }
+
+  function spawnVan(position, typeId = activeVehicleType) {
+    activeVehicleType = isVehicleType(typeId) ? typeId : VEHICLE_TYPES.CARGO_VAN;
+    vanMesh = buildVehicle(activeVehicleType);
+    vanMesh.position.set(position.x, 0, position.z);
+    vanMesh.rotation.y = position.heading;
+    vanMesh.traverse((node) => {
+      if (node.isMesh) node.castShadow = !!engine.settings.shadows;
+    });
+    engine.scene.add(vanMesh);
+    vanState = createVehicleState({ x: position.x, z: position.z, heading: position.heading });
+    applyVehiclePaint();
+  }
+
+  function applyVehiclePaint() {
+    if (!vanMesh?.userData?.paint) return;
+    const config = currentVehicleConfig();
+    const vehicles = save?.world?.garage?.vehicles || [];
+    // Only a garage entry for this exact vehicle may repaint it: the van's
+    // paint must never be applied to the sedan just because the van is active
+    // in an older save.
+    const vehicle = vehicles.find((entry) => entry.id === config.id);
+    const paint = vehicle?.paint || config.paint;
+    vanMesh.userData.paint.color.set(paint);
+  }
+
+  /**
+   * Vehicle switching keeps the save's garage in sync: the first switch to a
+   * type adds its garage entry, and the active id follows the vehicle so fuel,
+   * condition, paint and the mileage callback all address the right row.
+   */
+  function writeGarage(garage) {
+    save = { ...save, world: { ...save.world, garage: { ...(save.world?.garage || {}), ...garage } } };
+    save = callbacks.onDebugSave?.(save) || save;
+    hud.setSave?.(save);
+  }
+
+  function ensureGarageVehicle(id) {
+    const config = vehicleConfig(id);
+    const vehicles = garageVehicles(save);
+    if (vehicles.some((entry) => entry.id === id)) return;
+    const defaults = config.garageDefaults;
+    writeGarage({
+      vehicles: [
+        ...vehicles,
+        { id, name: defaults.name, plate: defaults.plate, condition: defaults.condition, fuel: defaults.fuel, paint: config.paint },
+      ],
+    });
+  }
+
+  function setGarageActive(id) {
+    ensureGarageVehicle(id);
+    writeGarage({ activeVehicleId: id });
+  }
+
+  function vehicleMeshCount(mesh = vanMesh) {
+    let count = 0;
+    mesh?.traverse((node) => {
+      if (node.isMesh) count += 1;
+    });
+    return count;
+  }
+
+  function vehicleInfo() {
+    const config = currentVehicleConfig();
+    return {
+      id: activeVehicleType,
+      name: config.name,
+      style: config.bodyStyle,
+      meshName: vanMesh?.name || null,
+      seats: vanMesh?.userData?.seatCount ?? config.seats.length,
+      doors: vanMesh?.userData?.doorCount ?? null,
+      radius: config.collision.radius,
+      seat: currentSeat(),
+      hasContacts: !!vanMesh?.userData?.pedalContacts,
+      hasGrips: !!vanMesh?.userData?.wheelGrips,
+      meshCount: vehicleMeshCount(),
+      inScene: !!vanMesh?.parent,
+    };
+  }
+
+  /**
+   * Replace the active vehicle in place. The old subtree is detached and
+   * disposed before the new one is built, and a seated or exiting body is put
+   * on the kerb first, so a switch cannot leave a player parented to a disposed
+   * vehicle. The position and heading are preserved for A/B comparisons.
+   */
+  function switchVehicleType(id) {
+    if (!isVehicleType(id)) return { ok: false, error: 'unknown-vehicle', id };
+    if (id === activeVehicleType && vanMesh) return { ok: true, changed: false, id };
+    const position = vanMesh
+      ? { x: vanState.x, z: vanState.z, heading: vanState.heading }
+      : { x: player.x, z: player.z, heading: player.heading };
+    if (mode === 'vehicle' || playerSeated || seatEntry || seatExit) {
+      const config = currentVehicleConfig();
+      const exitX = position.x + config.exit.x * Math.cos(position.heading);
+      const exitZ = position.z - config.exit.x * Math.sin(position.heading);
+      const resolved = resolveObstacles({ x: exitX, z: exitZ, speed: 0 }, solidColliders(), PLAYER_RADIUS);
+      seatEntry = null;
+      seatExit = null;
+      player = { ...player, x: resolved.x, z: resolved.z, heading: position.heading, speed: 0 };
+      mode = 'foot';
+      standPlayer();
+      audio.door();
+      audio.stopEngine();
+      cameraDistance = defaultFraming(sceneForMission(currentMissionId)).distance;
+      setVehicleCamera('chase', { announce: false });
+      if (playerMesh) playerMesh.visible = true;
+    }
+    const oldPaint = vanMesh?.userData?.paint ? `#${vanMesh.userData.paint.color.getHexString()}` : null;
+    disposeVehicle(engine, vanMesh);
+    vanMesh = null;
+    spawnVan(position, id);
+    setGarageActive(id);
+    applyVehiclePaint();
+    hud.showToast?.(`Vehicle switched · ${currentVehicleConfig().name}`, 2.6);
+    return {
+      ok: true,
+      changed: true,
+      id,
+      name: currentVehicleConfig().name,
+      previousPaint: oldPaint,
+      paint: vanMesh?.userData?.paint ? `#${vanMesh.userData.paint.color.getHexString()}` : null,
+      vehicle: vehicleInfo(),
+    };
+  }
+
+  /**
+   * Swap the geometry under the same mission: used by doors. Mission run,
+   * timer and dialogue guards survive, so walking into a venue is not a restart.
+   */
+  function swapScene(sceneId, next) {
+    if (traffic) {
+      traffic.dispose();
+      traffic = null;
+    }
+    if (sceneInfo?.root) {
+      engine.scene.remove(sceneInfo.root);
+      engine.disposeScene(sceneInfo.root);
+    }
+    sceneInfo = null;
+    npcs = [];
+    vanMesh = null;
+    releasePlayerMesh();
+    attachScene(sceneId);
+    if (next.vanState) spawnVan(next.vanState);
+    spawnPlayer(save.profile.avatar);
+    spawnNpcs();
+    player = { ...next.player, speed: 0 };
+    footYaw = player.heading;
+    playerMesh.position.set(player.x, 0, player.z);
+    playerMesh.rotation.y = player.heading;
+    mode = next.mode || 'foot';
+    holdProgress = 0;
+    orbitYaw = next.orbitYaw ?? 0;
+    cameraDistance = defaultFraming(sceneId).distance;
+    updateCamera(1 / 60, true);
+    placeRings();
+    drawMap();
+    navTarget = null;
+    syncPhone();
+  }
+
+  function nearestVenueDoor() {
+    if (!sceneInfo?.landmarks || mode !== 'foot') return null;
+    return VENUES.find((venue) => distance(player, venue.entrance) <= 4.2) || null;
+  }
+
+  function enterVenue(venueId) {
+    const venue = venueById(venueId);
+    if (!venue || sceneInfo?.venue || mode !== 'foot' || hud.dialogueOpen) return;
+    outside = {
+      sceneId: currentSceneId,
+      player: { ...player },
+      vanState: vanMesh ? { ...vanState } : null,
+      missionElapsed,
+      cityHour,
+      orbitYaw,
+    };
+    const state = markVenueVisit(readVenueState(save, venueId));
+    const updated = callbacks.onVenue?.({ venueId, state });
+    if (updated) {
+      save = updated;
+      hud.setSave(save);
+    }
+    navTarget = null;
+    swapScene(venueSceneId(venueId), { player: venue.spawn, mode: 'foot', orbitYaw: 0 });
+    audio.door();
+    hud.showTutorial(`${venue.name} — ${venue.blurb}. Walk to the ring, press E.`, 7);
+    const host = roomHost(venue);
+    const openNow = isVenueOpen(venue, cityHour);
+    // The host remembers the last night you worked this room: a new name gets
+    // the door list, a trusted one gets the room, a missed booking gets said.
+    const greeting = openNow ? hostGreeting(save, { hostId: host?.id, venueId }) : null;
+    hud.showSubtitle(
+      openNow ? host.name : venue.name,
+      openNow
+        ? greeting?.line || host.barks?.[0] || venue.blurb
+        : `Closed · doors ${venueHoursLabel(venue)}. The floor is dark.`,
+      4.2,
+    );
+    // A booking turns the doorman into a host: the room already knows the name.
+    const arrival = callbacks.onBookingArrival?.({ venueId, day: cityDay, hour: cityHour });
+    if (arrival?.line) {
+      const booked = npcs.find((npc) => npc.data.id === arrival.offer.npcId) || npcs.find((npc) => npc.data.id === host.id);
+      if (booked) {
+        booked.mesh.rotation.y = Math.atan2(
+          player.x - booked.mesh.position.x,
+          player.z - booked.mesh.position.z,
+        );
+      }
+      hud.showSubtitle(arrival.offer.npcName, arrival.line, 6.4);
+      hud.showToast(`${arrival.offer.venueName} · ${arrival.offer.role} · night ${arrival.offer.day}`, 5);
+    }
+    // A support bill is not a board booking, but the door still knows the name.
+    if (!arrival?.line) {
+      const bill = circuitBookingFor(save, { venueId, day: cityDay, hour: cityHour });
+      if (bill?.support) {
+        const slot = supportOfferById(save, bill.supportOfferId);
+        if (slot) {
+          hud.showSubtitle(slot.artistName, slot.line, 6.4);
+          hud.showToast(
+            `${venue.name} · opening slot · $${slot.guarantee} guarantee · ${slot.threshold}+ to hold their crowd`,
+            6,
+          );
+        }
+      }
+    }
+    // The second single starts in the room it is about: walking in is the
+    // travel objective, and a session already on the sheet closes the booking
+    // one as well, so the brief cannot stall on an earlier visit.
+    if (venueId === STUDIO_BOOKING_VENUE) {
+      noteSecondSingle('enter-studio');
+      if (studioBookingPrompt(save, { day: cityDay, hour: cityHour }).action === 'booked') {
+        noteSecondSingle('room-booked');
+      }
+    }
+  }
+
+  function leaveVenue() {
+    if (!sceneInfo?.venue || !outside || hud.dialogueOpen) return;
+    if (crownShow || circuitShow) {
+      resetCrownShow();
+      resetCircuitShow();
+      hud.setMission(mission, run);
+      hud.showToast('Show abandoned. The room empties out behind you.', 3.4);
+    }
+    const venue = sceneInfo.venue;
+    const back = outside;
+    outside = null;
+    const exit = { x: venue.entrance.x, z: venue.entrance.z + 2.2, heading: Math.PI }; // face the street
+    swapScene(back.sceneId, { player: exit, vanState: back.vanState, mode: 'foot', orbitYaw: back.orbitYaw });
+    missionElapsed = back.missionElapsed;
+    cityHour = back.cityHour;
+    audio.door();
+    hud.showToast(`Left ${venue.name}.`, 2.4);
+  }
+
+  function commitVenueOutcome(venueId, result, action = null, success = true, take = null) {
+    if (!result) return;
+    // A take cut in a room the player paid for pays the booked rate. The bonus,
+    // the quality of the take and the closed slot all travel inside the venue
+    // state, so the save path below persists one result, once.
+    if (venueId === STUDIO_BOOKING_VENUE && action === 'session') {
+      result = applyBookedRate(result, { day: cityDay, hour: cityHour, take });
+    }
+    const venue = venueById(venueId);
+    const updated = callbacks.onVenue?.({
+      venueId,
+      state: result.state,
+      cash: result.cash,
+      reputation: result.reputation,
+      xp: result.xp,
+    });
+    if (updated) {
+      save = updated;
+      hud.setSave(save);
+    }
+    hud.showToast(result.line, 4);
+    hud.showSubtitle(venue?.npc?.name || venue?.name || 'Midtown', result.line, 4.2);
+    if (result.bookedRate) {
+      hud.showToast(
+        `Booked rate · ${result.bookedRate.label} · ${result.bookedRate.qualityLabel} · +$${result.bookedRate.cash}`,
+        4.6,
+      );
+    }
+    audio.success();
+    if (action) {
+      const career = callbacks.onCareerActivity?.({ venueId, action, day: cityDay, success });
+      if (career?.save) {
+        save = career.save;
+        hud.setSave(save);
+        if (career.milestones?.length) {
+          hud.showToast(`Career milestone · ${career.milestones.map((item) => item.title).join(' · ')}`, 4.6);
+        }
+      }
+      // The venue has already paid through its existing activity table. The
+      // booking only records the commitment and its career consequence.
+      const booking = callbacks.onBookingComplete?.({ venueId, action, day: cityDay, hour: cityHour, success, result });
+      if (booking?.save) {
+        save = booking.save;
+        hud.setSave(save);
+        if (booking.status === 'completed') {
+          hud.showToast(`Booking played · ${booking.offer.venueName}${booking.following ? ` · +${booking.following} followers` : ''}`, 4.4);
+        } else if (booking.status === 'failed') {
+          hud.showToast('Booking missed. The room will remember.', 4.2);
+        }
+      }
+    }
+    // The take becomes a master in the portfolio: one track per settled
+    // session, keyed by the session id, so a replay cannot clone it and a
+    // reload cannot lose it.
+    if (venueId === STUDIO_BOOKING_VENUE && action === 'session' && result.bookedRate) {
+      const recorded = addSessionTrack(save, { result, day: cityDay, hour: cityHour });
+      if (recorded.ok) {
+        save =
+          callbacks.onMusic?.({
+            save: recorded.save,
+            title: `Master cut · ${recorded.track.title}`,
+            body: `${recorded.track.gradeLabel} · ${recorded.track.percent}% · ${recorded.track.beatLabel} · ${recorded.track.mixLabel}`,
+            section: 'jobs',
+          }) || recorded.save;
+        hud.setSave(save);
+        hud.showToast(`Master cut · “${recorded.track.title}” · the release desk is at Northside`, 5);
+        // Imani's brief is judged on the scored take, after the master exists:
+        // the direction, the difference from the last record, and the quality.
+        if (secondSingleExpects(save, 'take-cut')) {
+          const stepped = noteSecondSingle('take-cut', {
+            take: result.bookedRate.take,
+            // The previous released record is what the brief must not repeat;
+            // a rough take from last night is not a direction to differ from.
+            previous: secondSingleReferenceMaster(save, recorded.track.id),
+            trackId: recorded.track.id,
+          });
+          if (stepped?.ok) {
+            // No delayed popup: a dialogue opened by something else would
+            // swallow it and leave the mission unnamed forever. The console
+            // and the release desk both offer the name on demand instead.
+            hud.showToast('Imani is waiting on a name · press E at the console', 5.4);
+          }
+        }
+      }
+    }
+    // A clean take is what earns the label meeting. The offer is written once,
+    // at settlement, from the scored take — never from the phone or the log.
+    if (venueId === STUDIO_BOOKING_VENUE && qualifiesForLabel(result.bookedRate?.take)) {
+      const opened = unlockLabelOffer(save, { take: result.bookedRate.take, day: cityDay, hour: cityHour });
+      if (opened.ok && !opened.already) {
+        const persisted = callbacks.onLabelOffer?.({ save: opened.save, take: result.bookedRate.take, day: cityDay, hour: cityHour });
+        save = persisted || opened.save;
+        hud.setSave(save);
+        hud.showToast('Northside heard the take · the label office is next door', 5.4);
+      }
+    }
+    // Any work committed in this room settles a district job accepted for it —
+    // an activity that passed an action, and the plain door/console shift,
+    // which commits no action at all. The venue has already paid through its
+    // own table; this only closes the job, once.
+    settleOpportunityHere(venueId);
+    syncPhone();
+  }
+
+  /**
+   * True while the run and scene that opened an async action are still live. A
+   * mission start replaces the run; a door or scene swap replaces the scene.
+   * Stale continuations must not advance, pay or narrate after either.
+   */
+  function stillLive(activeRun, activeScene) {
+    return run === activeRun && currentSceneId === activeScene;
+  }
+
+  /**
+   * The booking desk. Two rates, the player's own cash, and one slot a night —
+   * the same wallet, career ladder and venue block every other room uses. The
+   * outcome is mechanical: the day's session lock is cleared so the console can
+   * be cut again, which is what hiring the room buys.
+   */
+  async function openStudioBooking() {
+    if (hud.dialogueOpen) return;
+    const sheet = studioBookingPrompt(save, { day: cityDay, hour: cityHour });
+    if (sheet.action === 'closed') {
+      hud.showToast(`Studio 808 is closed · doors ${sheet.read.hoursLabel}`, 3.4);
+      return;
+    }
+    if (sheet.action === 'played') {
+      hud.showToast(`Room played · ${sheet.read.booking.qualityLabel || 'take cut'} · the sheet opens tomorrow`, 3.8);
+      hud.showSubtitle('Maya', 'You used the room. Come back when the desk opens.', 3.8);
+      return;
+    }
+    if (sheet.action === 'booked') {
+      hud.showToast(`Room booked · ${sheet.read.booking.label}`, 3.6);
+      hud.showSubtitle('Maya', 'Your name is on the sheet. Cut the take and the desk pays the booked rate.', 3.8);
+      noteSecondSingle('room-booked');
+      return;
+    }
+    if (sheet.action === 'short') {
+      hud.showToast(`The desk needs $${STUDIO_BOOKING_OPTIONS[0].cost}. You have $${sheet.read.cash}.`, 3.6);
+      return;
+    }
+    const activeRun = run;
+    const activeScene = currentSceneId;
+    const choice = await hud.playDialogue({
+      lines: [
+        {
+          speakerId: 'maya-osei',
+          line: 'The desk takes the money and the room takes the time. Two hours or the night — the sheet is the same either way.',
+        },
+        { speakerId: null, line: `Cash on hand: $${sheet.read.cash}. Doors ${sheet.read.hoursLabel}.` },
+        {
+          speakerId: 'maya-osei',
+          line: 'The desk pays the room back on the take. Book it, cut it tonight, and the sheet settles at the console.',
+        },
+      ],
+      branch: {
+        id: 'studio-808-booking',
+        prompt: 'Studio 808 · booking desk',
+        options: studioBookingOptions(save).map((option) => ({ id: option.id, label: option.label, response: option.response })),
+      },
+      speakerFor: speakerName,
+    });
+    if (!stillLive(activeRun, activeScene) || !choice) return;
+    const booked = bookStudioRoom(save, { optionId: choice, day: cityDay, hour: cityHour });
+    if (!booked.ok) {
+      hud.showToast(booked.reason, 3.8);
+      return;
+    }
+    const updated = callbacks.onStudioBooking?.({ save: booked.save, booking: booked });
+    save = updated || booked.save;
+    hud.setSave(save);
+    hud.showToast(`Booked · ${booked.label} · +$${booked.bonus.cash} on the take`, 4.6);
+    hud.showSubtitle('Maya', booked.line, 4.6);
+    audio.success();
+    noteSecondSingle('room-booked');
+    syncPhone();
+  }
+
+  /**
+   * Cut a take in the room that was paid for.
+   *
+   * The lane resolves with a scored take (or null when the player leaves the
+   * console). The venue table still pays first and the booked rate still closes
+   * the slot, so a retry, a reload or a second press on E cannot pay twice:
+   * `lastActivityDay` is written by the same settlement that records `played`.
+   */
+  async function runBookedRecording(venue) {
+    if (recordingOpen || hud.dialogueOpen) return;
+    recordingOpen = true;
+    const activeRun = run;
+    const activeScene = currentSceneId;
+    let take = null;
+    try {
+      take = await mountStudioTake({ root: hud.overlayRoot || container, audio });
+    } finally {
+      recordingOpen = false;
+    }
+    if (!stillLive(activeRun, activeScene)) return;
+    if (!take) {
+      hud.showToast('Console closed · the room is still booked', 3.6);
+      return;
+    }
+    const state = readVenueState(save, venue.id);
+    const result = payVenueActivity(venue.id, state, cityDay, cityHour, bookingNight(cityDay, cityHour));
+    if (!result) {
+      hud.showToast('The take is already on the sheet tonight. The desk opens again tomorrow.', 4);
+      return;
+    }
+    commitVenueOutcome(venue.id, result, 'session', true, take);
+  }
+
+  /** The Northside meeting: hear the offer, sign it or keep the masters. */
+  async function openLabelMeeting() {
+    if (hud.dialogueOpen) return;
+    const prompt = labelPrompt(save, { masters: readMusic(save).tracks.length });
+    if (prompt.action === 'none') {
+      hud.showToast('Northside has no appointment for you. Cut something they can hear.', 3.8);
+      return;
+    }
+    if (prompt.action === 'release') {
+      await openReleaseDesk();
+      return;
+    }
+    if (prompt.action === 'signed' || prompt.action === 'passed') {
+      hud.showToast(
+        prompt.action === 'signed' ? 'Northside · signed. The advance cleared.' : 'Northside · you passed. The masters stayed yours.',
+        4,
+      );
+      return;
+    }
+    const offer = prompt.labelState.offer;
+    const advance = offer?.advance ?? 750;
+    const activeRun = run;
+    const activeScene = currentSceneId;
+    const choice = await hud.playDialogue({
+      lines: [
+        {
+          speakerId: NORTHSIDE_LABEL.contactId,
+          line: `I heard the room cut. “${offer?.label || 'Clean take'}.” That is not a demo, that is a single.`,
+        },
+        {
+          speakerId: NORTHSIDE_LABEL.contactId,
+          line: `Northside puts $${advance} against it and takes it to radio. You keep the room; we take a cut of the record.`,
+        },
+        { speakerId: 'maya-osei', line: 'The advance is real. So is the paperwork. Your call, not mine.' },
+      ],
+      branch: {
+        id: 'northside-offer',
+        prompt: 'Northside Label & Management',
+        options: [
+          { id: 'sign', label: `Sign · $${advance} advance`, response: 'I will have the paperwork by the morning.' },
+          { id: 'pass', label: 'Pass · keep the masters', response: 'Then it stays yours. I will remember that.' },
+        ],
+      },
+      speakerFor: speakerName,
+    });
+    if (!stillLive(activeRun, activeScene) || !choice) return;
+    const settled = choice === 'sign' ? signLabelDeal(save, {}) : passLabelDeal(save, {});
+    if (!settled.ok) {
+      hud.showToast(settled.reason, 3.6);
+      return;
+    }
+    const updated = callbacks.onLabelDeal?.({ save: settled.save, result: settled, choice });
+    save = updated || settled.save;
+    hud.setSave(save);
+    hud.showToast(
+      choice === 'sign'
+        ? `Signed · $${settled.cash} advance · +${settled.reputation} rep · career +${settled.careerXp} XP`
+        : `Passed · the masters stay yours · +${settled.reputation} rep`,
+      5.4,
+    );
+    hud.showSubtitle(choice === 'sign' ? characterById(NORTHSIDE_LABEL.contactId)?.name || 'Northside' : 'Maya', settled.line, 5);
+    audio.success();
+    syncPhone();
+  }
+
+  /**
+   * PRESS HOUSE. Walk up, pick a released master, buy one campaign. The store
+   * keeps the campaign and the city nights resolve it; this only spends the
+   * money and starts the clock.
+   */
+  async function openPressHouse() {
+    if (hud.dialogueOpen) return;
+    const activeRun = run;
+    const activeScene = currentSceneId;
+    const desk = promotionPrompt(save, { day: cityDay });
+    if (desk.action === 'empty') {
+      await hud.playDialogue({
+        lines: [
+          {
+            speakerId: PRESS_HOUSE.id,
+            line: 'Nothing on the shelf, nothing to push. Put a record out through Northside or yourself — then we can work it.',
+          },
+        ],
+        speakerFor: speakerName,
+      });
+      return;
+    }
+    if (desk.action === 'running') {
+      const campaign = desk.running;
+      const last = campaign.days.at(-1) || null;
+      await hud.playDialogue({
+        lines: [
+          {
+            speakerId: PRESS_HOUSE.id,
+            line: `“${campaign.title}” is out on ${campaign.name.toLowerCase()} — $${campaign.cost}, ${campaign.nights} nights.`,
+          },
+          {
+            speakerId: PRESS_HOUSE.id,
+            line: last
+              ? `${campaign.followers} followers so far, ${campaign.audience} people reached. Last night: ${last.followers} followers, ${last.audience} ears.`
+              : `The first numbers land at midnight. ${campaign.followers} followers so far.`,
+          },
+        ],
+        speakerFor: speakerName,
+      });
+      return;
+    }
+    const tracks = promotionTracks(save).slice(0, 4);
+    const trackChoice = await hud.playDialogue({
+      lines: [
+        {
+          speakerId: PRESS_HOUSE.id,
+          line: 'PRESS HOUSE. The coffee is free, the campaign is not. Which record are we working?',
+        },
+        { speakerId: null, line: 'Only a released master can be pushed. The folder stays yours either way.' },
+      ],
+      branch: {
+        id: 'press-house-track',
+        prompt: 'PRESS HOUSE · released masters',
+        options: [
+          ...tracks.map((track) => ({
+            id: `track:${track.id}`,
+            label: `${track.title} · ${track.gradeLabel}, ${track.percent}% · audience ${track.audience}`,
+            response: `“${track.title}” it is.`,
+          })),
+          // Looking is free: a player who only wanted to see the shelf can leave.
+          { id: 'leave', label: 'Step away · work nothing tonight', response: 'The folder stays yours.' },
+        ],
+      },
+      speakerFor: speakerName,
+    });
+    if (!stillLive(activeRun, activeScene) || !trackChoice || trackChoice === 'leave') return;
+    const trackId = String(trackChoice).replace('track:', '');
+    const selected = selectPromotionTrack(save, { trackId });
+    if (!selected.ok) {
+      hud.showToast(selected.reason, 3.8);
+      return;
+    }
+    // The pick is saved before the money is: walking away still remembers it.
+    save = callbacks.onPromotion?.({ save: selected.save }) || selected.save;
+    hud.setSave(save);
+    const track = selected.track;
+    const campaignChoice = await hud.playDialogue({
+      lines: [
+        {
+          speakerId: PRESS_HOUSE.id,
+          line: `“${track.title}” — ${track.percent}% take. A stronger record travels further on the same money.`,
+        },
+        {
+          speakerId: null,
+          line: `Cash on hand: $${save.profile?.cash || 0}. Campaigns start tonight and settle at midnight, one night at a time.`,
+        },
+      ],
+      branch: {
+        id: 'press-house-campaign',
+        prompt: 'PRESS HOUSE · choose the campaign',
+        options: [
+          ...PRESS_CAMPAIGNS.map((campaign) => ({
+            id: `campaign:${campaign.id}`,
+            label: `${campaign.name} · $${campaign.cost} · ${campaign.days} nights · ${campaign.risk}`,
+            response: campaign.line,
+          })),
+          // The selection is already saved; declining costs nothing and keeps it.
+          { id: 'leave', label: 'Not tonight · no campaign', response: 'No campaign. The record stays as it is.' },
+        ],
+      },
+      speakerFor: speakerName,
+    });
+    if (!stillLive(activeRun, activeScene) || !campaignChoice || campaignChoice === 'leave') return;
+    const campaignId = String(campaignChoice).replace('campaign:', '');
+    const started = startCampaign(save, { trackId, campaignId, day: cityDay });
+    if (!started.ok) {
+      hud.showToast(started.reason, 4);
+      return;
+    }
+    save = callbacks.onPromotion?.({ save: started.save, campaign: started.campaign, line: started.line }) || started.save;
+    hud.setSave(save);
+    hud.showToast(
+      `Campaign bought · ${started.template.name} · $${started.template.cost} · ${started.template.days} nights`,
+      5,
+    );
+    hud.showSubtitle(PRESS_HOUSE.name, started.line, 5.4);
+    audio.success();
+    syncPhone();
+  }
+
+  /**
+   * The release desk. One master, one decision, and the same wallet after:
+   * keep it, release it yourself, or hand it to Northside for the deal's
+   * royalty. Promotion lives at PRESS HOUSE, not on this desk.
+   */
+  async function openReleaseDesk() {
+    if (hud.dialogueOpen) return;
+    // The desk can name the master too, so a player who walked away from the
+    // console still has a second way in. An unnamed master is not released.
+    if (secondSingleExpects(save, 'master-named')) {
+      await runSecondSingleNaming();
+      if (secondSingleExpects(save, 'master-named')) return;
+    }
+    const desk = releaseDesk(save);
+    if (!desk.track) {
+      hud.showToast('Every master in the folder is out. Cut another take at Studio 808.', 4);
+      return;
+    }
+    const activeRun = run;
+    const activeScene = currentSceneId;
+    const lines = [];
+    const options = [];
+    if (desk.track) {
+      lines.push({
+        speakerId: NORTHSIDE_LABEL.contactId,
+        line: `“${desk.track.title}.” ${desk.track.gradeLabel}, ${desk.track.percent}%, recorded night ${desk.track.recordedDay}. The master is in your name until you say otherwise.`,
+      });
+      if (desk.followUp) {
+        lines.push({
+          speakerId: NORTHSIDE_LABEL.contactId,
+          line:
+            desk.followUp.line ||
+            `The first record moved. Northside is covering the next room and paying ${desk.rate}% on the follow-up.`,
+        });
+      }
+      if (desk.signed) {
+        lines.push({
+          speakerId: NORTHSIDE_LABEL.contactId,
+          line: `Northside takes the master and pays you ${desk.rate}% of what the record earns, every night it earns. Or release it yourself and keep all of a smaller number.`,
+        });
+        options.push({
+          id: 'northside',
+          label: desk.followUp
+            ? `Release through Northside · ${desk.rate}% follow-up, this master only`
+            : `Release through Northside · ${desk.rate}% royalty`,
+          response: 'Then it is a Northside record.',
+        });
+      } else {
+        lines.push({
+          speakerId: NORTHSIDE_LABEL.contactId,
+          line: 'No deal on the table, so no Northside release. You can still put it out yourself and keep the master.',
+        });
+      }
+      options.push({ id: 'independent', label: 'Release it independently · keep the master', response: 'Your name, your master, your room.' });
+      options.push({ id: 'keep', label: 'Keep the master unreleased', response: 'It stays in the folder until you say otherwise.' });
+    }
+    const choice = await hud.playDialogue({
+      lines,
+      branch: { id: 'northside-release', prompt: 'Northside · release desk', options },
+      speakerFor: speakerName,
+    });
+    if (!stillLive(activeRun, activeScene) || !choice || choice === 'keep') return;
+
+    const released = releaseTrack(save, { trackId: desk.track.id, channel: choice, day: cityDay, hour: cityHour });
+    if (!released.ok) {
+      hud.showToast(released.reason, 3.8);
+      return;
+    }
+    save =
+      callbacks.onMusic?.({
+        save: released.save,
+        title: `Released · ${released.track.title}`,
+        body: released.line,
+        section: 'jobs',
+      }) || released.save;
+    hud.setSave(save);
+    hud.showToast(
+      choice === 'northside'
+        ? `Released · “${released.track.title}” · Northside owns the master · ${released.rate}% comes back`
+        : `Released · “${released.track.title}” · the master stays yours`,
+      5.4,
+    );
+    hud.showSubtitle(characterById(NORTHSIDE_LABEL.contactId)?.name || 'Northside', released.line, 5);
+    audio.success();
+    syncPhone();
+  }
+
+  async function runVenueActivity(venue) {
+    // THE CROWN runs a multi-phase live event through its own session loop.
+    if (venue.id === 'the-crown') {
+      await runCrownShow(venue);
+      return;
+    }
+    // A booked circuit room is a live set, not the generic activity table.
+    if (isCircuitVenue(venue.id)) {
+      const booking = circuitBookingFor(save, { venueId: venue.id, day: cityDay, hour: cityHour });
+      if (booking) {
+        await runCircuitNight(venue, booking);
+        return;
+      }
+    }
+    // A room the player paid for is a recording, not a dialogue: the take lane
+    // opens at the console and the result settles through the booked rate.
+    if (venue.id === STUDIO_BOOKING_VENUE) {
+      const sheet = studioBookingPrompt(save, { day: cityDay, hour: cityHour });
+      if (sheet.action === 'booked') {
+        await runBookedRecording(venue);
+        return;
+      }
+    }
+    const state = readVenueState(save, venue.id);
+    const night = bookingNight(cityDay, cityHour);
+    const plan = planVenueActivity(venue.id, state, cityDay, night);
+    const activeRun = run;
+    const activeScene = currentSceneId;
+    await runVenueActivityBranch({
+      plan,
+      venue,
+      hud,
+      playDialogue: (args) => hud.playDialogue(args),
+      speakerName,
+      openSequencer,
+      isLive: () => stillLive(activeRun, activeScene),
+      pay: () => payVenueActivity(venue.id, state, cityDay, cityHour, night),
+      commit: (result, action, success) => commitVenueOutcome(venue.id, result, action, success),
+    });
+  }
+
+  function setCrownShowHud(stepIndex) {
+    if (!crownShowMission || !crownShowRun) return;
+    crownShowRun = { ...crownShowRun, stepIndex };
+    hud.setMission(crownShowMission, crownShowRun);
+  }
+
+  /**
+   * The Crown's live event. One night is a doors decision, a three-cue set and
+   * an encore answer, then one settlement through the shared venue/career save.
+   */
+  /**
+   * The setlist is chosen from released masters, one song at a time, and can be
+   * abandoned at any point before the doors open. Nothing is charged for a set.
+   */
+  /**
+   * One setlist picker for every room: The Crown and the Live Circuit choose
+   * released masters the same way, with each promoter's own minimum and cap.
+   */
+  async function pickPerformanceSetlist({
+    heading,
+    formatTitle,
+    speakerId,
+    minSongs = 1,
+    maxSongs = CROWN_SETLIST_MAX,
+    check,
+    requiredNewest = false,
+  }) {
+    const options = crownSetlistOptions(save);
+    if (!options.length) {
+      hud.showToast(`${heading} wants songs people can hear. Release a master first.`, 4.2);
+      return null;
+    }
+    const required = requiredNewest ? options.find((track) => track.newest) : null;
+    const chosen = [];
+    for (;;) {
+      const remaining = options.filter((track) => !chosen.includes(track.id));
+      const picked = chosen
+        .map((id) => options.find((track) => track.id === id))
+        .filter(Boolean);
+      const left = Math.min(maxSongs, CROWN_SETLIST_MAX) - picked.length;
+      const status = picked.length
+        ? `So far: ${picked.map((track) => `“${track.title}”`).join(', ')}. ${left} slot${left === 1 ? '' : 's'} left.`
+        : `${formatTitle}. Released songs only — the room does not know the folder. What are we playing?`;
+      const missingNewest = required && !picked.some((track) => track.id === required.id);
+      const detail = `A set is ${Math.min(maxSongs, CROWN_SETLIST_MAX)} songs and ${CROWN_SET_SECONDS} seconds, at least ${minSongs}. One drop per song.${
+        missingNewest ? ` This bill needs your newest release, “${required.title}”, in the set.` : ''
+      }`;
+      // One click per song: picking a master is the whole action, and the set is
+      // only closed by the named Finish option or abandoned by Step away.
+      const choice = await hud.choose({
+        speaker: speakerName(speakerId),
+        line: status,
+        detail,
+        options: [
+          ...remaining.map((track) => ({
+            id: `song:${track.id}`,
+            label: `${track.title} · ${track.percent}% · audience ${track.audience}${
+              required && track.id === required.id ? ' · newest · required' : ''
+            }`,
+          })),
+          ...(picked.length >= minSongs
+            ? [
+                {
+                  id: 'start-set',
+                  label: `Finish set · ${picked.length} song${picked.length === 1 ? '' : 's'} · ${CROWN_SET_SECONDS}s`,
+                },
+              ]
+            : []),
+          { id: 'leave', label: 'Step away · no show tonight' },
+        ],
+      });
+      if (!choice || choice === 'leave') return null;
+      if (choice === 'start-set') {
+        const checked = check(chosen);
+        if (!checked.ok) {
+          // A rejected set is said out loud and the picker stays open.
+          hud.showToast(`Set rejected — ${checked.reason}`, 4.4);
+          continue;
+        }
+        return checked.tracks;
+      }
+      const id = String(choice).replace('song:', '');
+      if (!chosen.includes(id)) chosen.push(id);
+      if (chosen.length >= Math.min(maxSongs, CROWN_SETLIST_MAX)) {
+        const checked = check(chosen);
+        if (checked.ok) return checked.tracks;
+        // Do not drop a full set silently: name the miss and hand the last pick
+        // back so the required master can still be chosen.
+        hud.showToast(`Set rejected — ${checked.reason}`, 4.4);
+        chosen.pop();
+      }
+    }
+  }
+
+  function pickCrownSetlist(plan) {
+    return pickPerformanceSetlist({
+      heading: 'THE CROWN',
+      formatTitle: plan.format.title,
+      speakerId: 'ivy-sloane',
+      check: (ids) => crownSetlistCheck(save, ids),
+    });
+  }
+
+  async function runCrownShow(venue) {
+    if (hud.dialogueOpen || crownShow) return;
+    const plan = crownShowPlan(save, { day: cityDay, hour: cityHour });
+    if (plan.status !== 'ready') {
+      hud.showToast(plan.status === 'closed' ? `${venue.name} is closed · doors ${venueHoursLabel(venue)}` : 'Tonight’s show is already done.', 3.4);
+      return;
+    }
+    const activeRun = run;
+    const activeScene = currentSceneId;
+    const setlist = await pickCrownSetlist(plan);
+    if (!stillLive(activeRun, activeScene) || !setlist) return;
+    const timeline = crownPerformanceTimeline(setlist);
+    const soldOut = plan.demand >= plan.capacity;
+    const choice = await hud.playDialogue({
+      lines: [
+        {
+          speakerId: 'ivy-sloane',
+          line: `${plan.format.title}. ${soldOut ? 'The list is over capacity' : `${plan.demand} on the list`} and ${plan.capacity} seats. How do we open it?`,
+        },
+        { speakerId: 'nia-bellamy', line: `The queue is already singing the second song. Give them a room they can feel.` },
+        { speakerId: null, line: 'No free list. Not tonight.' },
+      ],
+      branch: {
+        id: 'crown-show-doors',
+        prompt: plan.format.bill,
+        options: CROWN_DOOR_OPTIONS.map((option) => ({ id: option.id, label: option.label })),
+      },
+      speakerFor: speakerName,
+    });
+    if (!stillLive(activeRun, activeScene)) return;
+    if (!choice) {
+      hud.showToast('The doors stay shut. Ivy puts the list back in her pocket.', 3.4);
+      return;
+    }
+    const doors = crownShowDoors(plan, choice);
+    crownShow = {
+      plan,
+      doors,
+      phase: 'doors',
+      attendance: 0,
+      energy: doors.energy,
+      cues: 0,
+      songs: timeline.songs,
+      timeline,
+      songIndex: 0,
+      accuracy: 0,
+      accuracySum: 0,
+      cueCount: 0,
+    };
+    crownShowMission = { title: plan.format.title, objectives: [] };
+    crownShowRun = {
+      steps: [
+        { objectiveId: 'crown-doors', label: 'Open the doors' },
+        { objectiveId: 'crown-set', label: `Play the ${setlist.length}-song set` },
+        { objectiveId: 'crown-encore', label: 'Answer the room' },
+      ],
+      stepIndex: 0,
+    };
+    hud.setMission(crownShowMission, crownShowRun);
+    sceneInfo.setShowState?.({ phase: 'doors', attendance: 0, energy: doors.energy, cue: 0 });
+    hud.showTutorial(
+      `${plan.format.title} · ${doors.sold} tickets sold. Set: ${setlist.map((track) => `“${track.title}”`).join(' · ')}. Walk to the FOH desk and press E to open the doors.`,
+      7,
+    );
+    hud.showSubtitle('Ivy', `${doors.sold} sold. The queue is at the kerb. Call it when you are ready.`, 4.4);
+    audio.blip(600, 0.08, 'triangle', 0.1);
+  }
+
+  /** The live-event objective loop, owned by the Crown room while a show runs. */
+  function runCrownShowObjectives(delta) {
+    if (!crownShow) return false;
+    const points = sceneInfo?.showPoints;
+    if (!points) return false;
+    const show = crownShow;
+    if (show.phase === 'doors') {
+      const point = points.foh;
+      const near = distance(player, point) <= point.radius;
+      setPrompt(
+        near
+          ? `Press E to open the doors · ${show.doors.sold} sold`
+          : `Open the doors at FOH · ${Math.round(distance(player, point))} m`,
+      );
+      if (near && interactPressed) {
+        show.phase = 'set';
+        show.attendance = show.doors.sold;
+        sceneInfo.setShowState?.({ phase: 'set', attendance: show.attendance, energy: show.energy, cue: 0 });
+        setCrownShowHud(1);
+        hud.showToast(`${show.doors.sold} through the doors · $${show.doors.ticketRevenue} at the gate.`, 4.4);
+        hud.showSubtitle('Ivy', `${show.doors.sold} in. The room is yours.`, 4);
+        audio.success();
+      }
+      return true;
+    }
+    if (show.phase === 'set') {
+      const point = points.stage;
+      const near = distance(player, point) <= point.radius;
+      setPrompt(near ? `Press E to take the stage · ${show.attendance} in the room` : 'Return to the stage mark to start the set');
+      if (near && interactPressed) {
+        show.phase = 'playing';
+        crownShowElapsed = 0;
+        crownCueIndex = -1;
+        crownCueHit = false;
+        sceneInfo.setShowState?.({ phase: 'playing', attendance: show.attendance, energy: show.energy, cue: 0 });
+        hud.showToast('House lights down. Three cues. Do not miss the last one.', 4);
+        audio.blip(520, 0.12, 'triangle', 0.12);
+      }
+      return true;
+    }
+    if (show.phase === 'playing') {
+      crownShowElapsed += delta;
+      const total = show.timeline?.seconds || CROWN_SET_SECONDS;
+      const song = crownSongAt(show.songs, crownShowElapsed);
+      const cue = crownCueAt(show.songs, crownShowElapsed);
+      const cueKey = cue ? cue.songIndex : -1;
+      if (song && song.index !== crownCueIndex) {
+        crownCueIndex = song.index;
+        hud.showSubtitle(show.plan.format.title, `“${song.title}” · ${song.percent}% master`, 2.4);
+        audio.blip(680, 0.06, 'triangle', 0.05);
+      }
+      // A drop that passes unhit costs the room momentum exactly once.
+      show.songs.forEach((entry) => {
+        if (!entry.resolved && crownShowElapsed > entry.cue + entry.window) {
+          entry.resolved = true;
+          show.energy = Math.max(0, show.energy - 5);
+        }
+      });
+      show.energy = Math.max(0, show.energy - delta * 1.1);
+      let pulse = 0;
+      if (cue && interactPressed && !cue.song.resolved) {
+        hitCrownCue(cue);
+        pulse = 1;
+      }
+      sceneInfo.setShowState?.({
+        phase: 'playing',
+        attendance: show.attendance,
+        energy: show.energy,
+        cue: cue ? cue.songIndex : Math.max(0, show.songIndex),
+        pulse,
+      });
+      setPrompt(
+        cue
+          ? `Press E — drop · “${cue.song.title}”`
+          : song
+            ? `“${song.title}” · hold the room · ${Math.max(0, Math.ceil(total - crownShowElapsed))}s`
+            : 'Hold the room',
+      );
+      if (crownShowElapsed >= total) {
+        show.accuracy = show.cueCount ? show.accuracySum / show.songs.length : 0;
+        show.phase = 'encore';
+        sceneInfo.setShowState?.({ phase: 'encore', attendance: show.attendance, energy: show.energy, cue: 0 });
+        setCrownShowHud(2);
+        hud.showTutorial('Set closed. The room wants one more. Press E at the stage mark to answer.', 7);
+        hud.showSubtitle('Ivy', 'They are not leaving. The house lights are still down.', 4.4);
+      }
+      return true;
+    }
+    if (show.phase === 'encore') {
+      const point = points.stage;
+      const near = distance(player, point) <= point.radius;
+      setPrompt(near ? 'Press E to answer the room' : 'Return to the stage mark for the encore call');
+      if (near && interactPressed) answerCrownEncore();
+      return true;
+    }
+    setPrompt(null);
+    return true;
+  }
+
+  /** The one cue handler: the live set and the deterministic stepper share it. */
+  function hitCrownCue(cue) {
+    if (!crownShow || !cue || cue.song.resolved) return null;
+    cue.song.resolved = true;
+    crownShow.cues += 1;
+    crownShow.cueCount += 1;
+    crownShow.accuracySum += Math.max(0, cue.accuracy);
+    crownShow.energy = Math.min(100, crownShow.energy + 8 + cue.accuracy * 12 + cue.song.percent * 0.06);
+    hud.showToast(`Drop hit · “${cue.song.title}” · ${Math.round(cue.accuracy * 100)}% timing`, 2.2);
+    audio.success();
+    return { song: cue.song.title, accuracy: cue.accuracy };
+  }
+
+  async function answerCrownEncore() {
+    if (!crownShow || crownShow.phase !== 'encore') return;
+    const show = crownShow;
+    const activeRun = run;
+    const activeScene = currentSceneId;
+    const choice = await hud.playDialogue({
+      lines: [
+        { speakerId: 'ivy-sloane', line: 'They are still here. Voss is still in the box. What do you give them?' },
+        { speakerId: 'nia-bellamy', line: 'One more, or the last one. Do not give them both.' },
+      ],
+      branch: {
+        id: 'crown-show-encore',
+        prompt: 'The room is still here.',
+        options: [
+          { id: 'encore', label: 'Give them the encore' },
+          { id: 'close', label: 'Close on the last song' },
+          { id: 'thank', label: 'Thank the room and leave' },
+        ],
+      },
+      speakerFor: speakerName,
+    });
+    if (!stillLive(activeRun, activeScene) || !crownShow) return;
+    await settleCrownNight(choice === 'encore');
+  }
+
+  /**
+   * Close the Crown night through one settlement path. The encore dialogue and
+   * the deterministic QA stepper both arrive here, so the paid numbers and the
+   * safeguards are the same ones a player gets.
+   */
+  async function settleCrownNight(encore) {
+    if (!crownShow || crownShow.phase !== 'encore') return null;
+    const show = crownShow;
+    const settled = applyCrownShow(save, { plan: show.plan, show, encore, at: Date.now() });
+    if (!settled) {
+      hud.showToast('The Crown could not close the night. Nothing was paid.', 3.4);
+      return;
+    }
+    const persisted = callbacks.onCrownShow?.({ save: settled.save, result: settled.result });
+    save = persisted || settled.save;
+    hud.setSave(save);
+    const booking = callbacks.onBookingComplete?.({
+      venueId: 'the-crown',
+      action: 'perform',
+      day: cityDay,
+      hour: cityHour,
+      success: true,
+      result: settled.result,
+    });
+    if (booking?.save) {
+      save = booking.save;
+      hud.setSave(save);
+    }
+    const result = settled.result;
+    resetCrownShow();
+    sceneInfo.setShowState?.({ phase: 'afterglow', attendance: result.sold, energy: Math.max(20, result.quality), cue: 0 });
+    hud.setMission(mission, run);
+    syncPhone();
+    hud.showToast(
+      `${result.sold} in · ${result.crowd?.label || 'Warm'} crowd · score ${result.quality} · $${result.cash} · +${result.reputation} rep · +${result.following} followers${
+        result.guarantee ? ` · $${result.guarantee} guarantee` : ''
+      }`,
+      6.6,
+    );
+    hud.showSubtitle('Ivy', result.line, 5.2);
+    if (result.headliner) {
+      hud.showToast('Crown headliner unlocked · Ivy has a headline booking for you.', 5.6);
+    }
+    audio.success();
+    return result;
+  }
+
+  /**
+   * A booked circuit room is played, not auto-paid: the promoter's set size,
+   * the same released-master picker, the same timed drops, then a settlement.
+   */
+  async function runCircuitNight(venue, booking) {
+    if (hud.dialogueOpen || circuitShow || crownShow) return;
+    const gig = circuitGig(save, { venueId: venue.id, day: cityDay, hour: cityHour });
+    if (!gig.ok) {
+      hud.showToast(gig.reason, 4);
+      return;
+    }
+    const activeRun = run;
+    const activeScene = currentSceneId;
+    const setlist = await pickPerformanceSetlist({
+      heading: venue.name.toUpperCase(),
+      formatTitle: booking.support ? `Support · ${gig.headliner}` : `${booking.title} · ${gig.promoter.name}`,
+      speakerId: gig.promoter.id,
+      minSongs: gig.minSongs,
+      maxSongs: gig.maxSongs,
+      check: (ids) => circuitSetlistCheck(save, { venueId: venue.id, trackIds: ids }),
+      requiredNewest: !!gig.support?.newestRequired,
+    });
+    if (!stillLive(activeRun, activeScene) || !setlist) return;
+    const timeline = crownPerformanceTimeline(setlist);
+    const startEnergy = Math.max(
+      35,
+      Math.min(88, 45 + Math.round((Number(booking.audience) || 120) / 40) + Math.min(12, Math.round((Number(save.profile?.reputation) || 0) / 8))),
+    );
+    circuitShow = {
+      venue,
+      booking,
+      gig,
+      songs: timeline.songs,
+      timeline,
+      energy: startEnergy,
+      elapsed: 0,
+      cues: 0,
+      cueCount: 0,
+      accuracySum: 0,
+      phase: 'stage',
+    };
+    hud.setMission(
+      { title: booking.title, objectives: [] },
+      { steps: [{ objectiveId: 'circuit-set', label: `Play ${setlist.length} songs at ${venue.name}` }], stepIndex: 0 },
+    );
+    hud.showTutorial(
+      booking.support
+        ? `${venue.name} · opening for ${gig.headliner}. Walk to the stage mark and press E.`
+        : `${venue.name} · ${booking.title}. Walk to the stage mark and press E.`,
+      7,
+    );
+    hud.showSubtitle(
+      booking.support ? gig.headliner : gig.promoter.name,
+      booking.support ? gig.headlinerLine : gig.conditions,
+      5.4,
+    );
+    syncPhone();
+  }
+
+  function hitCircuitCue(cue) {
+    if (!circuitShow || !cue || cue.song.resolved) return null;
+    cue.song.resolved = true;
+    circuitShow.cues += 1;
+    circuitShow.cueCount += 1;
+    circuitShow.accuracySum += Math.max(0, cue.accuracy);
+    circuitShow.energy = Math.min(100, circuitShow.energy + 8 + cue.accuracy * 12 + cue.song.percent * 0.06);
+    hud.showToast(`Drop hit · “${cue.song.title}” · ${Math.round(cue.accuracy * 100)}% timing`, 2.2);
+    audio.success();
+    return { song: cue.song.title, accuracy: cue.accuracy };
+  }
+
+  function settleCircuitNight() {
+    if (!circuitShow || circuitShow.phase !== 'playing') return null;
+    const show = circuitShow;
+    show.accuracy = show.cueCount ? show.accuracySum / show.songs.length : 0;
+    const settled = applyCircuitShow(save, {
+      venueId: show.venue.id,
+      bookingId: show.booking.id,
+      show,
+      at: Date.now(),
+    });
+    if (!settled) {
+      hud.showToast('The room could not close the night. Nothing was paid.', 3.6);
+      resetCircuitShow();
+      hud.setMission(mission, run);
+      return null;
+    }
+    save = callbacks.onCircuitShow?.({ save: settled.save, result: settled.result, booking: settled.booking }) || settled.save;
+    hud.setSave(save);
+    const result = settled.result;
+    resetCircuitShow();
+    sceneInfo.setShowState?.({ phase: 'afterglow', attendance: show.booking.audience, energy: Math.max(20, result.score), cue: 0 });
+    hud.setMission(mission, run);
+    syncPhone();
+    hud.showToast(
+      `${result.support ? `${result.headliner} · ` : ''}${result.venueName} · ${result.crowd.label} crowd · score ${result.score} · $${result.cash}${
+        result.success ? '' : ' · guarantee withheld'
+      } · +${result.reputation} rep${result.followers ? ` · +${result.followers} followers` : ''}`,
+      6.6,
+    );
+    hud.showSubtitle(result.support ? result.headliner : result.promoter, result.crowd.line, 5.2);
+    if (result.success) audio.success();
+    return result;
+  }
+
+  function runCircuitObjectives(delta) {
+    const show = circuitShow;
+    if (!show) return false;
+    const venue = show.venue;
+    if (show.phase === 'stage') {
+      const point = venue.activity;
+      const near = distance(player, point) <= point.radius;
+      setPrompt(near ? `Press E to take the stage · ${show.booking.title}` : `Return to the stage mark · ${venue.name}`);
+      if (near && interactPressed) {
+        show.phase = 'playing';
+        show.elapsed = 0;
+        hud.showToast('House lights down. One drop per song.', 3.4);
+        audio.blip(520, 0.12, 'triangle', 0.12);
+      }
+      return true;
+    }
+    if (show.phase === 'playing') {
+      show.elapsed += delta;
+      const total = show.timeline?.seconds || CROWN_SET_SECONDS;
+      const song = crownSongAt(show.songs, show.elapsed);
+      const cue = crownCueAt(show.songs, show.elapsed);
+      if (song && song.index !== crownCueIndex) {
+        crownCueIndex = song.index;
+        hud.showSubtitle(show.booking.title, `“${song.title}” · ${song.percent}% master`, 2.4);
+      }
+      show.songs.forEach((entry) => {
+        if (!entry.resolved && show.elapsed > entry.cue + entry.window) {
+          entry.resolved = true;
+          show.energy = Math.max(0, show.energy - 5);
+        }
+      });
+      show.energy = Math.max(0, show.energy - delta * 1.1);
+      let pulse = 0;
+      if (cue && interactPressed && !cue.song.resolved) {
+        hitCircuitCue(cue);
+        pulse = 1;
+      }
+      sceneInfo.setShowState?.({
+        phase: 'playing',
+        attendance: show.booking.audience,
+        energy: show.energy,
+        cue: cue ? cue.songIndex : Math.max(0, song?.index || 0),
+        pulse,
+      });
+      setPrompt(
+        cue
+          ? `Press E — drop · “${cue.song.title}”`
+          : song
+            ? `“${song.title}” · hold the room · ${Math.max(0, Math.ceil(total - show.elapsed))}s`
+            : 'Hold the room',
+      );
+      if (show.elapsed >= total) settleCircuitNight();
+      return true;
+    }
+    setPrompt(null);
+    return true;
+  }
+
+  function interiorObjectives(delta) {
+    const venue = sceneInfo?.venue;
+    if (!venue || mode !== 'foot') return;
+    const open = isVenueOpen(venue, cityHour);
+    const hoursLabel = venueHoursLabel(venue);
+    syncVenueHost();
+    if (crownShow) {
+      if (distance(player, venue.exit) <= venue.exit.radius) {
+        setPrompt(`Press E to leave ${venue.name} · the show will be abandoned`);
+        if (interactPressed) leaveVenue();
+        return;
+      }
+      runCrownShowObjectives(delta);
+      return;
+    }
+    if (circuitShow) {
+      if (distance(player, venue.exit) <= venue.exit.radius) {
+        setPrompt(`Press E to leave ${venue.name} · the set will be abandoned`);
+        if (interactPressed) leaveVenue();
+        return;
+      }
+      runCircuitObjectives(delta);
+      return;
+    }
+    if (distance(player, venue.exit) <= venue.exit.radius) {
+      setPrompt(ringPrompt({ ring: 'exit', venue, open, hoursLabel }).label);
+      if (interactPressed) leaveVenue();
+      return;
+    }
+    // Chapter 8's artist path runs the Neon Room's stage ring and Nia's bill.
+    // The room's own activity ring pays a venue fee; this is the mission, so it
+    // takes the frame first and leaves the ring free afterwards.
+    if (isStoryChapterMission(currentMissionId) && run?.status === 'active') {
+      runChapterVenueObjectives(venue);
+      return;
+    }
+    if (distance(player, venue.activity) <= venue.activity.radius) {
+      // An unnamed second single is finished but not closed: the console is
+      // where the name belongs, and it asks every time the player comes back.
+      if (venue.id === STUDIO_BOOKING_VENUE && secondSingleExpects(save, 'master-named')) {
+        setPrompt('Press E to name the new master');
+        if (interactPressed) void runSecondSingleNaming();
+        return;
+      }
+      // The room's own activity is locked to the night it ran, not the clock
+      // day: a support bill still owns the ring after an earlier activity.
+      const venueState = readVenueState(save, venue.id);
+      const bill = circuitBookingFor(save, { venueId: venue.id, day: cityDay, hour: cityHour });
+      const night = bookingNight(cityDay, cityHour);
+      const worked =
+        venueState.lastActivityDay === cityDay ||
+        (night != null && Number(venueState.lastActivityNight) === night);
+      const prompt = ringPrompt({
+        ring: 'activity',
+        venue,
+        open,
+        hoursLabel,
+        support: bill?.support ? bill : null,
+        worked,
+      });
+      setPrompt(prompt.label);
+      if (interactPressed && prompt.action === 'activity') runVenueActivity(venue);
+      return;
+    }
+    if (venue.shift && distance(player, venue.shift) <= venue.shift.radius) {
+      // The station pays your own career first at its home venue, then any work
+      // a decision unlocked here, then the ordinary shift.
+      const career = careerWork(save, { hour: cityHour, day: cityDay });
+      const side = sideWork(save, { venueId: venue.id, hour: cityHour, day: cityDay })[0] || null;
+      const careerWorkedHere = !!career.workedToday && career.venue?.id === venue.id;
+      const shiftDone = readVenueState(save, venue.id).lastShiftDay === cityDay || careerWorkedHere;
+      const prompt = ringPrompt({ ring: 'shift', venue, open, career, side, shiftDone, hoursLabel });
+      setPrompt(prompt.label);
+      if (!interactPressed) return;
+      if (prompt.action === 'career') runCareerWork(venue, career);
+      else if (prompt.action === 'side') runSideWork(venue, side);
+      else if (prompt.action === 'shift') runVenueShift(venue);
+      return;
+    }
+    ambientNpcTalk();
+  }
+
+  /** One day of career work at the career's home venue, once per day. */
+  function runCareerWork(venue, career) {
+    bankWork(venue, career.label, career.track.work, callbacks.onCareerWork?.({ venueId: venue.id, hour: cityHour, day: cityDay }));
+  }
+
+  /** Flag-unlocked work at a second room: the same day, a different stage. */
+  function runSideWork(venue, side) {
+    bankWork(
+      venue,
+      'Side work',
+      side.work,
+      callbacks.onCareerWork?.({ venueId: venue.id, hour: cityHour, day: cityDay, sideId: side.id }),
+    );
+  }
+
+  /**
+   * Working a room settles any district opportunity accepted for it. The venue
+   * has already paid through its own table; this only closes the job, once.
+   */
+  function settleOpportunityHere(venueId) {
+    if (!venueId || !activeOpportunityAt(save, venueId)) return null;
+    // Same settlement for every kind of room work, including a plain shift.
+    const result = callbacks.onOpportunityWork?.({ venueId, day: cityDay, hour: cityHour });
+    if (result?.save) {
+      save = result.save;
+      hud.setSave(save);
+    }
+    return result;
+  }
+
+  function bankWork(venue, title, work, result) {
+    if (!result?.save) {
+      hud.showToast(`${work} is not available right now.`, 3);
+      return;
+    }
+    save = result.save;
+    hud.setSave(save);
+    hud.showToast(result.line, 4.6);
+    if (result.tierUp) {
+      hud.showSubtitle(title, `Rank up · ${result.rank}`, 4.4);
+      audio.success();
+    } else {
+      hud.showSubtitle(venue.npc?.name || venue.name, result.line, 4);
+    }
+    settleOpportunityHere(venue.id);
+    syncPhone();
+  }
+
+  function runVenueShift(venue) {
+    const result = applyVenueShift(venue.id, readVenueState(save, venue.id), { day: cityDay, hour: cityHour });
+    if (!result) {
+      hud.showToast('That shift is not available right now.', 2.8);
+      return;
+    }
+    commitVenueOutcome(venue.id, result);
+    callbacks.onPhone?.('shift', { venueId: venue.id, pay: result.cash });
+    syncPhone();
+  }
+
+  // ---------------------------------------------------------------- phone ---
+
+  /** Objective ids do not always match trigger keys; these aliases bridge them. */
+  const OBJECTIVE_TRIGGERS = {
+    'reach-neon-room': 'venue',
+    'check-booth': 'soundcheck',
+    'play-live-set': 'booth',
+    'drive-cargo': 'pickup',
+    'load-cargo': 'pickup',
+    'deliver-studio': 'delivery',
+    'unload-cargo': 'delivery',
+    'cf-collect-van': 'curb',
+    'cf-load-cargo': 'pickup',
+    'cf-deliver-airport': 'hall',
+    'cf-return-van': 'curb',
+    'cf-master-to-studio': 'delivery',
+  };
+
+  function objectivePoint() {
+    if (!run) return null;
+    if (isDay4Mission(currentMissionId)) {
+      const beat = day4Beat(currentMissionId, currentStep(run)?.objectiveId);
+      if (!beat) return null;
+      if (sceneInfo?.venue) {
+        const point = day4Point(beat);
+        return point ? { x: point.x, z: point.z, label: point.label } : null;
+      }
+      const trigger = sceneInfo?.triggers?.[beat.point];
+      return trigger ? { x: trigger.x, z: trigger.z, label: beat.prompt } : null;
+    }
+    const step = currentStep(run)?.objectiveId;
+    if (!step) return null;
+    const label = run.steps?.find((entry) => entry.objectiveId === step)?.label || mission?.title || 'Objective';
+    const triggers = sceneInfo?.triggers || {};
+    const trigger = triggers[step] || triggers[OBJECTIVE_TRIGGERS[step]];
+    if (trigger) return { x: trigger.x, z: trigger.z, label };
+    if (step === 'meet-zara-kade') {
+      const zara = npcs.find((npc) => npc.data.id === 'zara-kade');
+      if (zara) return { x: zara.data.position.x, z: zara.data.position.z, label: 'Zara Kade' };
+    }
+    return null;
+  }
+
+  /** Rebuild everything the phone renders from the live save and session. */
+  /**
+   * Advance Imani's second single when the objective it waits on happens. The
+   * save is persisted through the same music callback the ledger uses, so a
+   * reload can never lose a finished objective; nothing is paid here.
+   */
+  function noteSecondSingle(event, extra = {}) {
+    if (!secondSingleExpects(save, event)) return null;
+    const result = advanceSecondSingle(save, event, { ...extra, day: cityDay });
+    if (!result.ok) {
+      if (result.reason) hud.showToast(result.reason, 4);
+      return result;
+    }
+    save = callbacks.onMusic?.({ save: result.save }) || result.save;
+    hud.setSave(save);
+    hud.setMission(SECOND_SINGLE, secondSingleRun(save));
+    hud.showToast(result.complete ? 'Second Door · the brief is finished' : `Objective: ${result.stepLabel}`, 4);
+    audio.blip?.(740, 0.09, 'triangle', 0.1);
+    syncPhone();
+    return result;
+  }
+
+  /** Ask for the new master's name, then close the mission and pay it once. */
+  async function runSecondSingleNaming(trackId = null) {
+    if (hud.dialogueOpen || !secondSingleExpects(save, 'master-named')) return;
+    const activeRun = run;
+    const activeScene = currentSceneId;
+    const activeState = readSecondSingle(save);
+    const percent = activeState.takePercent;
+    const target = trackId || activeState.trackId;
+    const choice = await hud.playDialogue({
+      lines: [
+        {
+          speakerId: NORTHSIDE_LABEL.contactId,
+          line: `${percent ? `${percent}%, ` : ''}room tempo, dry, and nothing like the last one. That is a single. What are you calling it?`,
+        },
+      ],
+      branch: {
+        id: 'second-single-title',
+        prompt: 'Second Door · name the master',
+        options: SECOND_SINGLE_TITLES.map((entry) => ({
+          id: entry.id,
+          label: entry.title,
+          response: `“${entry.title}.”`,
+        })),
+      },
+      speakerFor: speakerName,
+    });
+    if (!stillLive(activeRun, activeScene) || !secondSingleExpects(save, 'master-named')) return;
+    // Closed without a name: leave the objective open. The console and the
+    // release desk both ask again, so this can never dead-end the mission.
+    if (!choice) return;
+    const picked = SECOND_SINGLE_TITLES.find((entry) => entry.id === choice) || SECOND_SINGLE_TITLES[0];
+    const named = nameSecondSingleTrack(save, { trackId: target, title: picked.title });
+    if (!named.ok) {
+      hud.showToast(named.reason, 3.8);
+      return;
+    }
+    save =
+      callbacks.onSecondSingleComplete?.({ save: named.save, trackId, title: named.title }) || named.save;
+    hud.setSave(save);
+    hud.setMission(SECOND_SINGLE, secondSingleRun(save));
+    hud.showToast(`Second Door · “${named.title}” is in Records`, 5.2);
+    hud.showSubtitle('Imani Rowe', SECOND_SINGLE_COMPLETE_LINE, 7);
+    audio.success();
+    syncPhone();
+  }
+
+  function withThreadSenders(contacts, phone) {
+    const known = new Set(contacts.map((contact) => contact.id));
+    const extra = [...new Set((phone?.threads || []).map((thread) => thread.contactId))]
+      .filter((id) => id && !known.has(id))
+      .map((id) => {
+        const character = characterById(id);
+        if (!character) return null;
+        return {
+          id,
+          name: character.name,
+          role: id === NORTHSIDE_LABEL.contactId ? 'Northside Label & Management · A&R' : character.role || 'Contact',
+          bio: character.bio || '',
+          number: id === NORTHSIDE_LABEL.contactId ? 'Northside · Studio Row' : '',
+          venueId: null,
+          hint: character.voice || '',
+          relationship: null,
+        };
+      })
+      .filter(Boolean);
+    return [...contacts, ...extra];
+  }
+
+  function syncPhone() {
+    if (!save || destroyed) return;
+    // The board refreshes with the city day. Keeping the refresh in the save
+    // layer means opening the phone, crossing midnight and a reload all see the
+    // same offers and the same missed-booking consequences.
+    const synced = callbacks.onBookingSync?.({ day: cityDay, hour: cityHour });
+    if (synced && synced !== save) {
+      save = synced;
+      hud.setSave(save);
+    }
+    // The district board rolls with the same night clock: new posts, and the
+    // consequences for a job that ran out of time while the player was driving.
+    const opportunities = callbacks.onOpportunitySync?.({ day: cityDay, hour: cityHour });
+    if (opportunities && opportunities !== save) {
+      save = opportunities;
+      hud.setSave(save);
+    }
+    // The street follows the booking board live: accept a booking while standing
+    // outside and the marquee and queue appear without a scene reload.
+    if (currentSceneId === 'scene-district') {
+      const street = districtEvents(save, { day: cityDay, hour: cityHour });
+      sceneInfo?.setEvents?.(street);
+      districtCast?.setBooked?.(street.map((event) => event.venueId));
+    }
+    const phone = readPhone(save);
+    const messages = phone.threads.reduce((sum, thread) => sum + (thread.unread || 0), 0);
+    const alerts = phone.alerts.filter((alert) => !alert.read).length;
+    // Imani's second single is a career mission, not a story run: it borrows
+    // the phone's active-mission block while it runs. Once it is complete the
+    // catalogue row is the record; it is no longer “in progress”.
+    const second = run || readSecondSingle(save).status !== 'active' ? null : secondSingleRun(save);
+    if (second) hud.setMission(SECOND_SINGLE, second);
+    const active = run
+      ? {
+          title: mission?.title || 'Mission',
+          detail: `${run.stepIndex + 1}/${run.steps?.length || 0} · ${run.steps?.[run.stepIndex]?.label || 'In progress'}`,
+          steps: (run.steps || []).map((step) => ({ label: step.label })),
+          stepIndex: run.stepIndex,
+        }
+      : second
+        ? {
+            title: SECOND_SINGLE.title,
+            detail: `${second.stepIndex + 1}/${second.steps.length} · ${second.steps[second.stepIndex]?.label || 'Complete'}`,
+            steps: second.steps.map((step) => ({ label: step.label })),
+            stepIndex: second.stepIndex,
+          }
+        : null;
+    const view = { ...save, world: { ...save.world, hour: cityHour, day: cityDay } };
+    hud.setPhoneData({
+      hour: cityHour,
+      day: cityDay,
+      phone,
+      // A label writes before it is in the phone book. Any thread whose sender
+      // is not a saved contact still resolves to a name, so Northside's first
+      // note never shows up as “Contact”.
+      contacts: withThreadSenders(contactRecords(save), phone),
+      quickReplies: QUICK_REPLIES,
+      jobs: {
+        shifts: venueJobs(view, cityHour),
+        career: careerCard(save, { hour: cityHour, day: cityDay }),
+        loop: careerLoopView(save, { hour: cityHour, day: cityDay }),
+        roster: careerRoster(save),
+      },
+      opportunities: opportunityBoard(view, { day: cityDay, hour: cityHour }),
+      bookings: bookingBoard(save, { day: cityDay, hour: cityHour }),
+      liveCircuit: circuitSummary(save),
+      missions: { ...missionRows(save, run, secondSingleCatalogue(save)), active },
+      map: {
+        points: mapPoints({
+          save,
+          player,
+          van: mode === 'vehicle' ? null : vanState,
+          objective: objectivePoint(),
+          opportunities: opportunityBoard(view, { day: cityDay, hour: cityHour }),
+        }),
+        bounds: DISTRICT_BOUNDS,
+        nav: navTarget,
+      },
+      garage: garageVehicles(view),
+      records: recordBoard(save),
+      // The proof rows above stay untouched; identity is the one record that
+      // joins the player's look to the career they are actually working.
+      profile: { ...profileRows(save), identity: careerIdentity(save) },
+      settings: save.settings || {},
+      unread: { messages, alerts, total: messages + alerts },
+    });
+  }
+
+  function retrieveVehicle() {
+    if (sceneInfo?.venue) {
+      hud.showToast('Step outside and the van will come around.', 3);
+      return;
+    }
+    if (!vanMesh) {
+      hud.showToast('The van is parked at the airport.', 3);
+      return;
+    }
+    if (mode === 'vehicle') {
+      hud.showToast('You are already in the van.', 2.4);
+      return;
+    }
+    const heading = cameraHeading();
+    const x = player.x + Math.sin(heading) * 8;
+    const z = player.z + Math.cos(heading) * 8;
+    vanState = createVehicleState({ x, z, heading });
+    vanMesh.position.set(x, 0, z);
+    vanMesh.rotation.y = heading;
+    hud.togglePhone(false);
+    hud.showToast('Van brought around.', 3);
+    drawMap();
+  }
+
+  function navigateTo(pointId) {
+    if (pointId === 'clear') {
+      navTarget = null;
+      hud.showToast('Route cleared.', 2);
+      drawMap();
+      syncPhone();
+      return true;
+    }
+    const points = mapPoints({
+      save,
+      player,
+      van: mode === 'vehicle' ? null : vanState,
+      objective: objectivePoint(),
+    });
+    const point = points.find((entry) => entry.id === pointId);
+    if (!point) {
+      hud.showToast('No route to that marker.', 2.4);
+      return false;
+    }
+    if (sceneInfo?.venue) {
+      hud.showToast('Step outside — the map routes the street only.', 3);
+      return false;
+    }
+    navTarget = { id: point.id, label: point.label, x: point.x, z: point.z };
+    hud.togglePhone(false);
+    hud.showToast(`${point.label} · ${Math.round(distance(player, point))} m`, 3);
+    drawMap();
+    syncPhone();
+    return true;
+  }
+
+  /**
+   * Phone actions that need live session state happen here; everything else is
+   * the save layer's job through `callbacks.onPhone`.
+   */
+  /**
+   * TGG Studio: import a beat, record over it, shape the chain, bounce a WAV.
+   * It is free play, reachable from the phone at any hour, and it writes a
+   * session record rather than a release payout — so there is nothing to farm.
+   */
+  async function openStudioConsole({ selfTest = false } = {}) {
+    if (studioConsoleOpen) return;
+    studioConsoleOpen = true;
+    try {
+      const label = readLabelDeal(save);
+      const rate = label.followUp?.status === 'offer' ? label.followUp.rate : label.terms.royaltyPct;
+      const channels = [
+        {
+          id: 'independent',
+          label: 'Keep the master',
+          line: '100% of a smaller reach. The master stays in your name.',
+          rate: 100,
+        },
+      ];
+      if (label.status === 'signed') {
+        channels.push({
+          id: 'northside',
+          label: `Northside · ${rate}%`,
+          line: `Northside’s reach for ${rate}% of the gross. The master goes to the label.`,
+          rate,
+        });
+      }
+      await mountStudioConsole({
+        root: hud.overlayRoot || container,
+        initial: { title: '', bpm: save?.releases?.at(-1)?.bpm || 92 },
+        selfTest,
+        release: { genres: CONSOLE_GENRES, channels, signed: label.status === 'signed', day: save?.world?.day ?? 1 },
+        onRelease: (payload) => callbacks.onStudioRelease?.(payload) || { ok: false, reason: 'No catalog is open.' },
+      });
+    } finally {
+      studioConsoleOpen = false;
+      syncPhone();
+    }
+  }
+
+  function phoneAction(action, payload = {}) {
+    if (action === 'studioConsole') {
+      hud.togglePhone(false);
+      openStudioConsole();
+      return;
+    }
+    // Booking actions bind to the live city clock, not the last persisted hour.
+    if (
+      action === 'acceptBooking' ||
+      action === 'declineBooking' ||
+      action === 'acceptSupport' ||
+      action === 'declineSupport' ||
+      action === 'switchCareer'
+    ) {
+      payload = { ...payload, day: cityDay, hour: cityHour };
+    }
+    if (action === 'startMission') {
+      if (!payload.missionId || !missionById(payload.missionId)) return;
+      hud.togglePhone(false);
+      start(payload.missionId);
+      return;
+    }
+    if (action === 'retrieveVehicle') {
+      retrieveVehicle();
+      return;
+    }
+    if (action === 'openAlert') {
+      const alert = readPhone(save).alerts.find((entry) => entry.id === payload.id);
+      const updated = callbacks.onPhone?.('readAlert', payload);
+      if (updated) {
+        save = updated;
+        hud.setSave(save);
+      }
+      syncPhone();
+      if (alert?.contactId) {
+        hud.togglePhone(true, 'messages');
+        hud.state.phoneDetail = { threadId: alert.contactId };
+        hud.refreshPhone();
+      } else if (alert?.section) {
+        hud.togglePhone(true, alert.section);
+      }
+      return;
+    }
+    if (action === 'setting') {
+      if (payload.key === 'touchControls') hud.setTouchVisible(payload.value);
+      if (payload.key === 'largeText') document.body.classList.toggle('w-large-text', !!payload.value);
+    }
+    const updated = callbacks.onPhone?.(action, payload);
+    if (updated) {
+      save = updated;
+      hud.setSave(save);
+    }
+    // A "call Maya" objective advances when the player actually calls her.
+    if (action === 'call' && run?.status === 'active' && isDay4Mission(currentMissionId)) {
+      const beat = day4Beat(currentMissionId, currentStep(run)?.objectiveId);
+      if (beat?.kind === 'call' && beat.contactId === payload.contactId) {
+        completeBeat(beat);
+        return;
+      }
+    }
+    syncPhone();
+  }
+
+  function tapInteract() {
+    interactPressed = true;
+    // A tap is a deliberate action on this beat, so act now instead of hoping
+    // the next frame still sees the press.
+    if (isDay4Mission(currentMissionId) && sceneInfo?.venue && run?.status === 'active' && !hud.dialogueOpen) {
+      const beat = day4Beat(currentMissionId, currentStep(run)?.objectiveId);
+      if (beat?.kind === 'talk') {
+        const point = day4Point(beat);
+        if (point && distance(player, point) <= point.radius) {
+          runBeatDialogue(beat);
+          return true;
+        }
+      }
+    }
+    return true;
+  }
+
+  function placeRings() {
+    if (!sceneInfo?.rings) return;
+    if (isDay4Mission(currentMissionId)) {
+      const step = currentStep(run)?.objectiveId;
+      const beat = day4Beat(currentMissionId, step);
+      const rings = sceneInfo.rings;
+      Object.values(rings).forEach((ring) => { ring.visible = false; });
+      if (rings.exit) rings.exit.visible = true;
+      if (beat && sceneInfo.venue && rings.activity) {
+        const point = day4Point(beat) || INTERIOR_POINTS.stage;
+        rings.activity.position.set(point.x, 0, point.z);
+        rings.activity.visible = true;
+      }
+      if (beat && step === 'meet-crew' && rings.venue) rings.venue.visible = true;
+      if (beat && step === 'run-route' && rings.booth) rings.booth.visible = true;
+      return;
+    }
+    const step = currentStep(run)?.objectiveId;
+    const rings = sceneInfo.rings;
+    if (rings.pickup) rings.pickup.visible = ['drive-cargo', 'load-cargo', 'cf-load-cargo'].includes(step);
+    if (rings.delivery) rings.delivery.visible = ['deliver-studio', 'unload-cargo', 'cf-master-to-studio'].includes(step);
+    if (rings.crate) rings.crate.visible = ['load-cargo', 'cf-load-cargo'].includes(step);
+    if (rings.hall) rings.hall.visible = step === 'cf-deliver-airport';
+    if (rings.curb) rings.curb.visible = ['cf-collect-van', 'cf-return-van'].includes(step);
+    if (rings.venue) rings.venue.visible = ['reach-neon-room', 'meet-zara-kade'].includes(step);
+    if (rings.booth) rings.booth.visible = ['check-booth', 'play-live-set'].includes(step);
+  }
+
+  async function playIntroDialogue() {
+    const scene = sceneById('sc-air-01');
+    if (!scene) return;
+    const lines = scene.dialogue.map((line) => ({
+      speakerId: line.speakerId,
+      speaker: speakerName(line.speakerId),
+      line: line.line,
+    }));
+    // m1-01 reads the handoff: a player who said "not tonight" is met with it.
+    if (gate9State(save) === 'deferred') {
+      lines.unshift({
+        speakerId: 'tariq-vaughn',
+        speaker: speakerName('tariq-vaughn'),
+        line: 'Not tonight, you said. Then you showed up anyway. Crate 808 is still here. So am I.',
+      });
+    }
+    const branch = scene.branches?.[0] || null;
+    const activeRun = run;
+    const activeScene = currentSceneId;
+    const choice = await hud.playDialogue({ lines, branch, speakerFor: speakerName });
+    if (!stillLive(activeRun, activeScene)) return;
+    if (choice) dispatch({ type: 'choose', choiceId: choice });
+    dispatch({ type: 'dialogue-complete' });
+    hud.showTutorial('Find the cargo van at curb 3. Press E beside it to drive.', 7);
+  }
+
+  function sceneLabel() {
+    if (isDay4Mission(currentMissionId)) {
+      const venue = venueById(day4Mission(currentMissionId)?.venueId);
+      return venue ? venue.name : 'Midtown';
+    }
+    if (currentMissionId === 'm1-03-play-it-for-the-city') return 'Midtown';
+    if (currentMissionId === FREIGHT_MISSION_ID) return 'Meridian Air Cargo';
+    if (currentMissionId === CHAPTER_EIGHT_ARTIST_MISSION || currentMissionId === CHAPTER_NINE_ARTIST_MISSION)
+      return 'The Neon Room';
+    if (
+      currentMissionId === MAYA_INTRO_MISSION_ID ||
+      currentMissionId === MAYA_TAKE_MISSION_ID ||
+      currentMissionId === CHAPTER_EIGHT_PRODUCER_MISSION ||
+      currentMissionId === CHAPTER_NINE_PRODUCER_MISSION
+    )
+      return 'Studio 808';
+    if (currentMissionId === 'm1-02-the-room') return 'Studio Row';
+    return 'The Runway';
+  }
+
+  function objectiveMarker() {
+    if (isDay4Mission(currentMissionId)) {
+      const beat = day4Beat(currentMissionId, currentStep(run)?.objectiveId);
+      if (!beat) return null;
+      if (sceneInfo?.venue) {
+        const point = day4Point(beat);
+        return point ? { x: point.x, z: point.z, label: point.label } : null;
+      }
+      return sceneInfo?.triggers?.[beat.point] || null;
+    }
+    const step = currentStep(run)?.objectiveId;
+    if (!sceneInfo?.triggers) return null;
+    const targets = {
+      'reach-neon-room': sceneInfo.triggers.venue,
+      'meet-zara-kade': sceneInfo.triggers.venue,
+      'check-booth': sceneInfo.triggers.soundcheck,
+      'play-live-set': sceneInfo.triggers.booth,
+      'collect-pay': sceneInfo.triggers.venue,
+      'drive-cargo': sceneInfo.triggers.pickup,
+      'load-cargo': sceneInfo.triggers.pickup,
+      'deliver-studio': sceneInfo.triggers.delivery,
+      'unload-cargo': sceneInfo.triggers.delivery,
+      'cf-collect-van': sceneInfo.triggers.curb,
+      'cf-load-cargo': sceneInfo.triggers.pickup,
+      'cf-deliver-airport': sceneInfo.triggers.hall,
+      'cf-return-van': sceneInfo.triggers.curb,
+      'cf-master-to-studio': sceneInfo.triggers.delivery,
+    };
+    return targets[step] || null;
+  }
+
+  function drawMap() {
+    if (!sceneInfo?.map) return;
+    // Placed assets are pins on the same map the mission uses, so a player finds
+    // their own work by walking to it instead of being told the coordinates.
+    const deliveredNames = new Map(deliveryAssets(worldDelivery).map((asset) => [asset.assetId, asset.name]));
+    const placedMarkers = placementState.placements.map((placement) => ({
+      x: placement.x,
+      z: placement.z,
+      label: deliveredNames.get(placement.assetId) || 'Placed asset',
+      kind: 'placement',
+      color: '#7cf6c9',
+    }));
+    hud.drawMinimap({
+      map: sceneInfo.map,
+      player,
+      van: mode === 'vehicle' ? vanState : null,
+      mission: mission?.title,
+      scene: sceneLabel(),
+      heading: player.heading,
+      markers: [
+        ...(sceneInfo.map.markers || []),
+        ...(navTarget ? [{ x: navTarget.x, z: navTarget.z, label: navTarget.label, kind: 'nav', color: '#7cf6c9' }] : []),
+        ...placedMarkers,
+      ],
+      objective: objectiveMarker(),
+    });
+  }
+
+  // ---------------------------------------------------------- day 4 beats ---
+
+  /**
+   * The room's active host is the person you talk to during a mission, so the
+   * mission forces them onto the floor even outside the venue's public hours.
+   */
+  function ensureMissionHost() {
+    const host = roomHost();
+    if (!host) return;
+    if (npcs.some((npc) => npc.data.id === host.id)) return;
+    npcs = [...npcs, makeNpc(host)];
+  }
+
+  /** Where this beat happens: a room point or the live host position. */
+  function day4Point(beat) {
+    const venue = sceneInfo?.venue;
+    if (!beat || !venue) return null;
+    if (beat.point === 'host') {
+      const host = npcs.find((npc) => npc.data.id === roomHost()?.id);
+      if (!host) return null;
+      return { x: host.data.position.x, z: host.data.position.z, radius: INTERIOR_POINTS.host.radius, label: host.data.name };
+    }
+    if (typeof beat.point === 'string' && beat.point.startsWith('npc:')) {
+      const npc = npcs.find((entry) => entry.data.id === beat.point.slice(4));
+      if (!npc) return null;
+      return { x: npc.data.position.x, z: npc.data.position.z, radius: INTERIOR_POINTS.host.radius, label: npc.data.name };
+    }
+    const point = INTERIOR_POINTS[beat.point] || INTERIOR_POINTS.stage;
+    return { x: point.x, z: point.z, radius: point.radius, label: point.label };
+  }
+
+  function completeBeat(beat) {
+    audio.blip(760, 0.1, 'triangle', 0.1);
+    const result = dispatch({ type: beat.event });
+    if (beat.tutorial) hud.showTutorial(beat.tutorial, 7);
+    return result;
+  }
+
+  /** A line can depend on a saved flag or an earlier decision. */
+  function lineVisible(line) {
+    const when = line?.when;
+    if (!when) return true;
+    const flags = save?.world?.story?.flags || {};
+    const decisions = save?.world?.story?.decisions || {};
+    if (when.flag && !flags[when.flag]) return false;
+    if (when.flags?.length && !when.flags.some((flag) => !!flags[flag])) return false;
+    if (when.decision) {
+      const [missionId, choiceId] = when.decision;
+      if (decisions[missionId]?.choiceId !== choiceId) return false;
+    }
+    // A line can name the career the act was played in without creating a
+    // second career ladder or a second save field.
+    if (when.career) {
+      const careerId = save?.world?.career?.careerId || save?.profile?.careerId || null;
+      if (careerId !== when.career) return false;
+    }
+    if (when.careers?.length) {
+      const careerId = save?.world?.career?.careerId || save?.profile?.careerId || null;
+      if (!when.careers.includes(careerId)) return false;
+    }
+    return true;
+  }
+
+  /** Play a beat's dialogue, record the choice, then advance the objective. */
+  async function runBeatDialogue(beat) {
+    if (hud.dialogueOpen || !run || !beat) return;
+    const activeRun = run;
+    const activeScene = currentSceneId;
+    const choice = await hud.playDialogue({
+      lines: (beat.lines || []).filter(lineVisible).map((entry) => ({ speakerId: entry.speakerId, line: entry.line })),
+      branch: beat.branch
+        ? { id: `${currentMissionId}-${beat.objectiveId}`, prompt: beat.branch.prompt, options: beat.branch.options }
+        : null,
+      speakerFor: speakerName,
+    });
+    if (!stillLive(activeRun, activeScene)) return;
+    if (choice) dispatch({ type: 'choose', choiceId: choice });
+    completeBeat(beat);
+  }
+
+  function day4InteriorObjectives(delta) {
+    const venue = sceneInfo?.venue;
+    if (!venue || mode !== 'foot') return;
+    ensureMissionHost();
+    if (distance(player, venue.exit) <= venue.exit.radius) {
+      setPrompt(`Press E to step outside · ${mission?.title || 'the mission'} stays active`);
+      if (interactPressed) leaveVenue();
+      return;
+    }
+    const beat = day4Beat(currentMissionId, currentStep(run)?.objectiveId);
+    if (!beat) {
+      setPrompt(null);
+      return;
+    }
+    const point = day4Point(beat);
+    if (!point) {
+      setPrompt(beat.away || beat.prompt);
+      return;
+    }
+    const near = distance(player, point) <= point.radius;
+
+    if (beat.kind === 'hold') {
+      if (!near) {
+        holdProgress = 0;
+        setPrompt(beat.away);
+        return;
+      }
+      setPrompt(beat.prompt, holdProgress);
+      if (interactHeld) {
+        holdProgress += delta / (beat.seconds || HOLD_SECONDS);
+        if (holdProgress >= 1) {
+          holdProgress = 0;
+          completeBeat(beat);
+        }
+      } else {
+        holdProgress = Math.max(0, holdProgress - delta * 1.4);
+      }
+      return;
+    }
+    if (beat.kind === 'walk') {
+      if (near) {
+        completeBeat(beat);
+        return;
+      }
+      setPrompt(beat.prompt);
+      return;
+    }
+    if (!near) {
+      setPrompt(beat.away || beat.prompt);
+      return;
+    }
+    if (beat.kind === 'perform') {
+      setPrompt(beat.prompt);
+      if (interactPressed) openSequencer({ live: true });
+      return;
+    }
+    if (beat.kind === 'console') {
+      setPrompt(beat.prompt);
+      if (interactPressed) openSequencer({ onSaved: () => completeBeat(beat) });
+      return;
+    }
+    if (beat.kind === 'talk') {
+      setPrompt(beat.prompt);
+      if (interactPressed) runBeatDialogue(beat);
+      return;
+    }
+    setPrompt(beat.prompt);
+  }
+
+  function day4DistrictObjectives() {
+    const def = day4Mission(currentMissionId);
+    const step = currentStep(run)?.objectiveId;
+    const beat = day4Beat(currentMissionId, step);
+    // Missions staged inside a venue: the street only offers the way back in.
+    if (def?.venueId) {
+      const venue = venueById(def.venueId);
+      const door = nearestVenueDoor();
+      if (mode === 'foot' && door && venue) {
+        if (door.id === venue.id) {
+          setPrompt(`Press E to go back into ${venue.name} · ${mission?.title || 'mission'}`);
+          if (interactPressed) enterVenue(venue.id);
+        } else {
+          setPrompt(`${door.name} can wait · ${venue.name} is where the mission is`);
+        }
+        return;
+      }
+      ambientNpcTalk();
+      return;
+    }
+    if (!beat) {
+      ambientNpcTalk();
+      return;
+    }
+    // Any street beat that asks for the van mounts it, not just the Flats run.
+    if (beat.point === 'van' || beat.objectiveId === 'reach-flats') {
+      if (mode === 'vehicle') {
+        dispatch({ type: 'enter-vehicle' });
+        return;
+      }
+      if (vanState && distance(player, vanState) <= 4.6) {
+        setPrompt('Press E to take the van');
+        if (interactPressed) {
+          enterVehicle();
+          dispatch({ type: 'enter-vehicle' });
+          if (beat.tutorial) hud.showTutorial(beat.tutorial, 7);
+        }
+      } else {
+        setPrompt(beat.away);
+      }
+      return;
+    }
+    syncPlayerToVan();
+    const target = sceneInfo?.triggers?.[beat.point];
+    if (!target) return;
+    if (mode === 'vehicle') {
+      const arrived = withinRadius(vanState, target, target.radius);
+      setPrompt(arrived ? null : `${beat.prompt} · ${Math.round(distance(vanState, target))} m`);
+      if (!arrived) return;
+      if (beat.lines && beat.branch && !beatDialogueShown.has(beat.objectiveId)) {
+        beatDialogueShown.add(beat.objectiveId);
+        runBeatDialogue(beat);
+        return;
+      }
+      completeBeat(beat);
+      return;
+    }
+    if (vanState && distance(player, vanState) <= 4.6) {
+      setPrompt('Press E to get back in the van');
+      if (interactPressed) enterVehicle();
+    } else {
+      setPrompt('Get back in the van to finish the run');
+    }
+  }
+
+  // -------------------------------------------------------------- mission ---
+
+  function dispatch(event) {
+    if (!run || completed) return { ok: false };
+    const result = dispatchMissionEvent(run, { ...event, elapsed: missionElapsed, at: Date.now() });
+    if (!result.ok) {
+      if (event.type !== 'arrive-pickup' && event.type !== 'arrive-delivery') {
+        console.info('[TGG World] mission event rejected:', result.reason);
+      }
+      return result;
+    }
+    run = result.run;
+    hud.setMission(mission, run);
+    placeRings();
+    if (event.type === 'choose') {
+      const option = day4Choice(currentMissionId, event.choiceId);
+      const updated = callbacks.onMissionDecision?.({
+        missionId: currentMissionId,
+        choiceId: event.choiceId,
+        effects: option?.effects || {},
+      });
+      if (updated) {
+        save = updated;
+        hud.setSave(save);
+      }
+      if (option?.effects?.note) hud.showToast(option.effects.note, 4.2);
+      syncPhone();
+    }
+    (result.dialogue || []).forEach((entry) => {
+      if (entry.type === 'objective') {
+        hud.showToast(`Objective: ${entry.label}`, 3.4);
+        audio.blip(740, 0.09, 'triangle', 0.1);
+      }
+    });
+    if (result.complete) finishMission(result.rewards);
+    return result;
+  }
+
+  function finishMission(rewards) {
+    // Capture this before the callback records the clear: a replay is still a
+    // completion, but the rewards were paid the first time round.
+    const alreadyPaid = Boolean(save?.progress?.missionsCompleted?.includes(currentMissionId));
+    completed = true;
+    hud.setPrompt(null);
+    audio.success();
+    audio.stopEngine();
+    const updated = callbacks.onMissionComplete?.({
+      missionId: currentMissionId,
+      rewards,
+      run,
+      choiceId: run.choiceId,
+    });
+    if (updated) {
+      save = updated;
+      hud.setSave(save);
+    }
+    const variants = {
+      'm1-01-deadline-gate-9': {
+        subtitle: 'The crate is in the room. Maya has one hour and an empty session — and she is looking at you.',
+        rows: ['Studio 808 unlocked', 'Cargo van acquired', 'Maya storyline started'],
+        primaryLabel: 'Enter Studio 808',
+        onPrimary: () => callbacks.onContinueStory?.('m1-02-the-room'),
+      },
+      'm1-02-the-room': {
+        subtitle: 'The session is saved. Maya did not delete it. The city has not heard it yet.',
+        rows: ['Session saved as a master', 'Zara Kade is waiting in Midtown', 'Next: Play It for the City'],
+        primaryLabel: 'Drive into Midtown',
+        onPrimary: () => callbacks.onContinueStory?.('m1-03-play-it-for-the-city'),
+      },
+      'm1-03-play-it-for-the-city': {
+        subtitle: 'The room stayed past one. Zara has your number now, and so does everyone who was in it.',
+        rows: ['The Neon Room unlocked', 'Live set saved as a release', 'Midtown is open for business'],
+        primaryLabel: 'Back to the main menu',
+        onPrimary: () => callbacks.onExit?.(),
+        secondaryLabel: 'Replay the drive',
+        onSecondary: () => start('m1-03-play-it-for-the-city'),
+      },
+    };
+    const finishedDay4 = isDay4Mission(currentMissionId) ? day4Completion(currentMissionId, run.choiceId, save) : null;
+    if (finishedDay4) {
+      variants[currentMissionId] = {
+        subtitle: finishedDay4.subtitle,
+        rows: finishedDay4.rows,
+        primaryLabel: 'Back to the main menu',
+        onPrimary: () => callbacks.onExit?.(),
+        secondaryLabel: 'Replay mission',
+        onSecondary: () => start(currentMissionId),
+      };
+    }
+    if (currentMissionId === FREIGHT_MISSION_ID) {
+      const finishedFreight = freightCompletion();
+      variants[currentMissionId] = {
+        subtitle: finishedFreight.subtitle,
+        rows: finishedFreight.rows,
+        primaryLabel: 'Back to the main menu',
+        onPrimary: () => callbacks.onExit?.(),
+        secondaryLabel: 'Replay the run',
+        onSecondary: () => start(currentMissionId),
+      };
+    }
+    if (currentMissionId === MAYA_INTRO_MISSION_ID || currentMissionId === MAYA_TAKE_MISSION_ID) {
+      // Chapter 7 keeps its own card: it names the agreement the player made.
+      const finished = mayaCompletion(currentMissionId, save);
+      const intro = currentMissionId === MAYA_INTRO_MISSION_ID;
+      variants[currentMissionId] = {
+        subtitle: finished.subtitle,
+        rows: finished.rows,
+        primaryLabel: intro ? 'Start First Take' : 'Back to the studio floor',
+        onPrimary: intro ? () => callbacks.onContinueStory?.(MAYA_TAKE_MISSION_ID) : () => callbacks.onExit?.(),
+        secondaryLabel: intro ? 'Back to the main menu' : 'Replay the session',
+        onSecondary: intro ? () => callbacks.onExit?.() : () => start(currentMissionId),
+      };
+    }
+    if (isChapterNineMission(currentMissionId)) {
+      const finished = chapterNineCompletion(currentMissionId, save);
+      variants[currentMissionId] = {
+        subtitle: finished.subtitle,
+        rows: finished.rows,
+        primaryLabel: 'Back to the main menu',
+        onPrimary: () => callbacks.onExit?.(),
+        secondaryLabel: 'Replay the chapter',
+        onSecondary: () => start(currentMissionId),
+      };
+    }
+    if (isChapterEightMission(currentMissionId)) {
+      const finished = chapterEightCompletion(currentMissionId, save);
+      variants[currentMissionId] = {
+        subtitle: finished.subtitle,
+        rows: finished.rows,
+        primaryLabel: 'Back to the main menu',
+        onPrimary: () => callbacks.onExit?.(),
+        secondaryLabel: 'Replay the chapter',
+        onSecondary: () => start(currentMissionId),
+      };
+    }
+    const variant = variants[currentMissionId] || {
+      rows: [],
+      primaryLabel: 'Continue',
+      onPrimary: () => callbacks.onExit?.(),
+    };
+    // The phone is the chapter's other surface: a finished mission writes its
+    // thread before the card is read, so closing the card and opening Messages
+    // shows the same beat.
+    syncPhone();
+    hud.showComplete({
+      title: mission?.title || 'Mission complete',
+      subtitle: variant.subtitle,
+      rewards: alreadyPaid ? { ...rewards, replay: true } : rewards,
+      rows: variant.rows,
+      primaryLabel: variant.primaryLabel,
+      onPrimary: variant.onPrimary,
+      secondaryLabel: variant.secondaryLabel || 'Main menu',
+      onSecondary: variant.secondaryLabel ? variant.onSecondary : () => callbacks.onExit?.(),
+    });
+  }
+
+  // ---------------------------------------------------------------- input ---
+
+  function key(event, down) {
+    const code = event.key;
+    if (down && isTyping(event.target)) return;
+    if (hud.phoneOpen) {
+      if (down && (code === 'Escape' || code === 'Esc' || code === 'p' || code === 'P')) {
+        hud.togglePhone(false);
+        event.preventDefault();
+      }
+      return;
+    }
+    if (down && (code === 'Escape' || code === 'Esc')) {
+      if (hud.dialogueOpen || sequencerOpen || hud.state.completeOpen) return;
+      hud.setPaused(!hud.paused);
+      event.preventDefault();
+      return;
+    }
+    if (down && (code === 'c' || code === 'C' || code === 'v' || code === 'V') && mode === 'vehicle') {
+      cycleVehicleCamera();
+      event.preventDefault();
+      return;
+    }
+    if (down && (code === 'p' || code === 'P' || code === 'Tab')) {
+      if (sequencerOpen || hud.dialogueOpen || hud.state.completeOpen) return;
+      hud.togglePhone();
+      event.preventDefault();
+      return;
+    }
+    if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' '].includes(code)) event.preventDefault();
+    if (code === 'e' || code === 'E' || code === 'f' || code === 'F') {
+      keyInteractHeld = down;
+      if (down) interactPressed = true;
+      return;
+    }
+    if (down) keys.add(code.toLowerCase());
+    else keys.delete(code.toLowerCase());
+  }
+
+  function pointerDown(event) {
+    audio.unlock();
+    if (event.button !== 0) return;
+    dragging = true;
+    lastPointer = { x: event.clientX, y: event.clientY };
+    engine.renderer.domElement.setPointerCapture?.(event.pointerId);
+  }
+  function pointerMove(event) {
+    if (!dragging) return;
+    const dx = event.clientX - lastPointer.x;
+    const dy = event.clientY - lastPointer.y;
+    lastPointer = { x: event.clientX, y: event.clientY };
+    orbitYaw -= dx * 0.005 * (save?.settings?.lookSensitivity ?? 1);
+    orbitPitch = Math.min(0.85, Math.max(-0.12, orbitPitch + dy * 0.003));
+  }
+  function pointerUp(event) {
+    dragging = false;
+    engine.renderer.domElement.releasePointerCapture?.(event.pointerId);
+  }
+  function wheel(event) {
+    event.preventDefault();
+    cameraDistance = Math.min(11, Math.max(2.6, cameraDistance + event.deltaY * 0.004));
+  }
+
+  listen(window, 'keydown', (event) => key(event, true));
+  listen(window, 'keyup', (event) => key(event, false));
+  listen(window, 'blur', () => {
+    keys.clear();
+    keyInteractHeld = false;
+    interactHeld = false;
+  });
+  listen(engine.renderer.domElement, 'pointerdown', pointerDown);
+  listen(engine.renderer.domElement, 'pointermove', pointerMove);
+  listen(engine.renderer.domElement, 'pointerup', pointerUp);
+  listen(engine.renderer.domElement, 'pointercancel', pointerUp);
+  listen(engine.renderer.domElement, 'wheel', wheel, { passive: false });
+
+  function inputVector() {
+    let x = 0;
+    let y = 0;
+    if (hud.phoneOpen) return { x, y };
+    if (keys.has('w') || keys.has('arrowup')) y += 1;
+    if (keys.has('s') || keys.has('arrowdown')) y -= 1;
+    if (keys.has('a') || keys.has('arrowleft')) x -= 1;
+    if (keys.has('d') || keys.has('arrowright')) x += 1;
+    const touch = hud.touchState;
+    if (touch && (touch.x || touch.y)) {
+      x += touch.x;
+      // Stick up is negative; forward is positive.
+      y += -touch.y;
+    }
+    const gamepad = navigator.getGamepads?.()[0];
+    if (gamepad) {
+      const ax = gamepad.axes[0] || 0;
+      const ay = gamepad.axes[1] || 0;
+      if (Math.abs(ax) > 0.16) x += ax;
+      if (Math.abs(ay) > 0.16) y += -ay;
+    }
+    const touchInteract = !!hud.touchState.interact;
+    if (touchInteract && !touchInteractLatch) interactPressed = true;
+    touchInteractLatch = touchInteract;
+    interactHeld = keyInteractHeld || touchInteract || !!navigator.getGamepads?.()[0]?.buttons[0]?.pressed;
+    const length = Math.hypot(x, y);
+    if (length > 1) {
+      x /= length;
+      y /= length;
+    }
+    return { x, y };
+  }
+
+  // ------------------------------------------------------------- movement ---
+
+  function cameraHeading() {
+    return (mode === 'vehicle' ? vanState.heading : footYaw) + orbitYaw;
+  }
+
+  function updateFoot(delta) {
+    const input = inputVector();
+    // A/D steer the foot yaw; W/S drive along the heading built from it. The
+    // walk vector is never written back into the yaw, so a lateral key turns
+    // at a steady rate instead of snapping 90° per frame, and holding W with
+    // the camera orbited walks a straight line instead of a circle.
+    if (input.x) {
+      const turned = footYaw - input.x * FOOT_TURN_RATE * delta;
+      // Bounded yaw keeps a long session numerically honest without a snap.
+      footYaw = Math.atan2(Math.sin(turned), Math.cos(turned));
+    }
+    const heading = cameraHeading();
+    // The avatar always faces the way the camera and the walk direction point.
+    player.heading = heading;
+    let moveX = Math.sin(heading) * input.y;
+    let moveZ = Math.cos(heading) * input.y;
+    const length = Math.hypot(moveX, moveZ);
+    const sprint = keys.has('shift') ? 1.65 : 1;
+    const maxSpeed = 3.5 * sprint;
+    if (length > 0.05) {
+      moveX /= length;
+      moveZ /= length;
+      player.speed = maxSpeed;
+      // Moving cars are solid to the player on foot, exactly as buildings and
+      // parked cars are. A car that reaches the player shoves them aside
+      // instead of passing through them.
+      const trafficBoxes = traffic?.obstacleBoxes?.() || [];
+      const attempted = { x: player.x + moveX * maxSpeed * delta, z: player.z + moveZ * maxSpeed * delta };
+      const blockedByCar = trafficBoxes.some(
+        (box) =>
+          attempted.x >= box.minX - PLAYER_RADIUS &&
+          attempted.x <= box.maxX + PLAYER_RADIUS &&
+          attempted.z >= box.minZ - PLAYER_RADIUS &&
+          attempted.z <= box.maxZ + PLAYER_RADIUS,
+      );
+      const solids = solidColliders();
+      const next = resolveObstacles(
+        { ...attempted, speed: maxSpeed },
+        trafficBoxes.length ? [...solids, ...trafficBoxes] : solids,
+        PLAYER_RADIUS,
+      );
+      player.x = next.x;
+      player.z = next.z;
+      if (blockedByCar && !touchingCar) {
+        trafficHits += 1;
+        if (elapsed - lastTrafficHit > 2.5) {
+          lastTrafficHit = elapsed;
+          hud.showToast('You walked into traffic — step back onto the kerb.', 2.6);
+        }
+      }
+      touchingCar = blockedByCar;
+      const bounds = sceneInfo.bounds;
+      if (bounds) {
+        player.x = Math.min(Math.max(player.x, bounds.minX), bounds.maxX);
+        player.z = Math.min(Math.max(player.z, bounds.minZ), bounds.maxZ);
+      }
+    } else {
+      player.speed = 0;
+    }
+    playerMesh.position.set(player.x, 0, player.z);
+    playerMesh.rotation.y = player.heading;
+    if (playerFigure) {
+      // Sprint reads as a run; the authored clips carry the foot contact, so
+      // there is no procedural bob layered on top.
+      const role = player.speed > 5.2 ? 'jog' : player.speed > 0.25 ? 'walk' : 'idle';
+      if (role !== playerFigure.role) playerFigure.setRole(role, { fade: 0.22 });
+      playerFigure.mixer.update(delta);
+    } else {
+      animateAvatar(playerMesh, { speed: player.speed, time: breathing, talking: false });
+      updateStudioFace(playerMesh, {
+        time: elapsed,
+        expression: playerAvatar?.faceExpression,
+        talking: false,
+      });
+    }
+  }
+
+  function updateVehicle(delta) {
+    // The seated body is parented to the van, but its mixer still needs the
+    // same delta as the street body or the pose freezes on the first frame.
+    if (playerFigure) {
+      if (playerFigure.role !== 'sit') playerFigure.setRole('sit', { fade: 0.18 });
+      playerFigure.mixer.update(delta);
+    } else if (playerMesh) {
+      updateStudioFace(playerMesh, {
+        time: elapsed,
+        expression: playerAvatar?.faceExpression,
+        talking: false,
+      });
+    }
+    const fromX = vanState.x;
+    const fromZ = vanState.z;
+    const input = inputVector();
+    const handbrake = keys.has(' ') || hud.touchState.brake || keys.has('space');
+    collisionCooldown = Math.max(0, collisionCooldown - delta);
+    const config = currentVehicleConfig();
+    const garage = garageVehicles(save);
+    const activeVehicle = garage.find((entry) => entry.id === activeVehicleType)
+      || garage.find((entry) => entry.id === activeVehicleId(save));
+    const fuel = activeVehicle ? Number(activeVehicle.fuel) : config.garageDefaults.fuel;
+    const condition = activeVehicle ? Number(activeVehicle.condition) : config.garageDefaults.condition;
+    const dry = fuel <= 0;
+    const wrecked = condition <= 0;
+    // A damaged vehicle limps; a wrecked one barely moves. An empty tank cuts
+    // the engine entirely, so fuel and condition are real gameplay state.
+    const wornSpec = wrecked
+      ? { ...config.tuning, maxSpeed: 6, acceleration: 3 }
+      : condition < 30
+        ? { ...config.tuning, maxSpeed: 18, acceleration: 8.5 }
+        : config.tuning;
+    if ((dry || wrecked) && !driveWarningShown) {
+      driveWarningShown = true;
+      hud.showToast(
+        dry ? `Out of fuel — the ${config.shortName} will not start. Call it in from the phone.` : `The ${config.shortName} is wrecked. Repair it before driving.`,
+        3.2,
+      );
+    } else if (!dry && !wrecked) {
+      driveWarningShown = false;
+    }
+    // The door slide owns the body; driving input waits until the driver is
+    // actually in the seat, and an exit slide coasts to a stop under the brake.
+    const canDrive = mode === 'vehicle' && playerSeatId === 'driver'
+      && !dry && !wrecked && !seatEntry && !seatExit;
+    const next = stepVehicle(
+      vanState,
+      {
+        throttle: canDrive ? input.y : 0,
+        // Screen-left steering is +heading in a camera looking down +z.
+        steer: seatExit ? 0 : -input.x,
+        brake: seatExit ? 1 : handbrake ? 1 : 0,
+        handbrake: false,
+      },
+      delta,
+      wornSpec,
+    );
+    // Traffic is solid to the cargo van as well as to the player on foot, and
+    // the van collides with its whole body: a centre-only circle let the nose
+    // bury itself a metre inside a wall before the centre registered it.
+    const trafficBoxes = traffic?.obstacleBoxes?.() || [];
+    const resolved = resolveVehicleFootprint(next, [...solidColliders(), ...trafficBoxes], {
+      radius: config.collision.halfWidth ?? config.collision.radius,
+      halfLength: config.collision.halfLength ?? 1.3,
+    });
+    // A hard hit at speed is real damage, not just a stop. Rate-limit it so one
+    // wall scrape cannot shred the whole body in a single second.
+    if (resolved.impact >= 4 && collisionCooldown <= 0) {
+      collisionCooldown = 1.4;
+      const updated = callbacks.onImpact?.({ vehicleId: activeVehicleId(save), impact: resolved.impact });
+      if (updated) {
+        save = updated;
+        hud.setSave(save);
+      }
+    }
+    const bounded = clampToBounds(resolved, sceneInfo.bounds);
+    vanDistance += Math.hypot(bounded.x - fromX, bounded.z - fromZ);
+    vanState = bounded;
+    vanMesh.position.set(vanState.x, 0, vanState.z);
+    vanMesh.rotation.y = vanState.heading;
+    // The grip points are children of the steering wheel, so they follow the
+    // van heading and the wheel's steering rotation. Resolve them after the van
+    // transform is written, before the arms are solved against them.
+    vanMesh.updateMatrixWorld(true);
+    let handTargets = null;
+    const wheelGrips = vanMesh.userData.wheelGrips;
+    if (wheelGrips?.left && wheelGrips?.right) {
+      wheelGrips.left.getWorldPosition(gripTargetLeft);
+      wheelGrips.right.getWorldPosition(gripTargetRight);
+      handTargets = gripTargets;
+    }
+    let footAim = null;
+    const pedalContacts = vanMesh.userData.pedalContacts;
+    const pedals = vanMesh.userData.controls;
+    const brakePad = pedalContacts?.brake || pedals?.brakePedal;
+    const acceleratorPad = pedalContacts?.accelerator || pedals?.accelerator;
+    if (brakePad && acceleratorPad) {
+      brakePad.getWorldPosition(footTargetLeft);
+      acceleratorPad.getWorldPosition(footTargetRight);
+      footAim = footTargets;
+    }
+
+    // The driving layer runs after the mixer's seated sample and before the
+    // next render. It turns the wheel, moves the feet, reaches for the wheel and
+    // glances at the mirrors; animateVanControls owns the physical controls.
+    // The door slide is shared with the paused path: a conversation can open
+    // mid-entry, and the animation is the only thing that ends it.
+    const seatTransition = advanceSeatTransition(delta);
+    const entryBlend = seatTransition.entryBlend;
+    if (seatTransition.finished) return;
+    if (playerSeated && occupantFit) {
+      const fitConfig = currentVehicleConfig().seatFit;
+      occupantFit.applyPose({
+        weight: 1,
+        legWeight: entryBlend,
+        footTargets: playerSeatId === 'driver' ? null : passengerFootTargetsFor(currentSeat(), fitConfig),
+        handTargets: playerSeatId === 'driver' ? null : passengerHandTargetsFor(currentSeat(), fitConfig),
+        kneePole: seatKneePole(fitConfig),
+      });
+    }
+    if (playerSeated && playerMesh) {
+      playerMesh.rotation.x = Number(currentVehicleConfig().seatFit?.bodyPitch) || 0;
+    }
+    const brakeAmount = handbrake ? 1 : 0;
+    driverInput.seated = playerSeated;
+    driverInput.entering = !!seatEntry;
+    driverInput.exiting = !!seatExit;
+    driverInput.speed = vanState.speed;
+    driverInput.throttle = Math.max(0, input.y);
+    driverInput.brake = brakeAmount;
+    driverInput.steer = vanState.steer / 0.6;
+    driverInput.delta = delta;
+    const driverState = driverMachine ? driverMachine.update(driverInput) : null;
+    drivingAnimator?.update({
+      steer: driverState ? driverState.weights.steer : vanState.steer / 0.6,
+      throttle: driverState ? driverState.weights.throttle : Math.max(0, input.y),
+      brake: driverState ? driverState.weights.brake : brakeAmount,
+      speed: vanState.speed,
+      time: elapsed,
+      entry: entryBlend,
+      driverState,
+      handTargets,
+      footTargets: footAim,
+      kneePole: playerSeatId === 'driver' ? seatKneePole() : null,
+      grip: 1,
+    });
+    if (playerSeatId === 'driver') {
+      animateVanControls(vanMesh, {
+        steer: vanState.steer / 0.6,
+        throttle: Math.max(0, input.y),
+        brake: brakeAmount,
+        speed: vanState.speed,
+        dt: delta,
+      });
+    }
+    instrumentState.speed = vanState.speed;
+    instrumentState.fuel = Number(activeVehicle?.fuel) || 0;
+    instrumentState.brake = brakeAmount;
+    // Suspension and cornering need the same inputs the wheels get, otherwise
+    // the sedan spins its wheels but never rolls into a turn.
+    instrumentState.steer = vanState.steer / 0.6;
+    instrumentState.throttle = Math.max(0, input.y);
+    instrumentState.dt = delta;
+    instrumentState.direction = driverState?.direction || driveDirection({ speed: vanState.speed, throttle: input.y });
+    instrumentState.engine = dry || wrecked ? 'stalled' : 'running';
+    vanMesh?.userData?.updateInstruments?.(vanMesh, instrumentState);
+    // One lighting update per frame for the active vehicle — driver, passenger
+    // or standing beside it — so headlights, brake lamps, beam cone and road
+    // pool keep running when the driver's seat is empty. `dynamicLights: 0`
+    // (mobile-low) keeps the geometry beam and drops the per-fragment light.
+    updateVehicleLighting(vanMesh, {
+      dt: delta,
+      brake: brakeAmount,
+      speed: vanState.speed,
+      engineOn: !(dry || wrecked),
+      shadows: engine.settings.shadows,
+      dynamicLights: engine.settings.dynamicLights,
+      detail: engine.settings.detail,
+    });
+    audio.engineSpeed(vanState.speed, true);
+    // Bank the tank in 20 m steps instead of persisting every frame.
+    if (vanDistance >= 20) {
+      const meters = vanDistance;
+      vanDistance = 0;
+      const updated = callbacks.onVehicle?.({ vehicleId: activeVehicleId(save), meters });
+      if (updated) {
+        save = updated;
+        hud.setSave(save);
+      }
+    }
+  }
+
+  // --------------------------------------------------------------- camera ---
+
+  function vehicleCameraInfo() {
+    const selected = vehicleCameraMode(vehicleCamera);
+    return {
+      mode: selected.id,
+      label: selected.label,
+      short: selected.short,
+      active: mode === 'vehicle',
+      transition: Number(cameraTransition.toFixed(2)),
+      collision: cameraCollision,
+    };
+  }
+
+  /**
+   * The lens is eased rather than assigned, so entering a car no longer snaps
+   * the field of view from 58 to the vehicle profile's 72 on one frame. The
+   * target is always the profile value, so a settled camera reads exactly the
+   * pinned number; only the approach to it is smooth.
+   */
+  function applyCameraFov(fov) {
+    if (!engine.camera) return;
+    if (fov == null) {
+      if (cameraFovOverride == null) return;
+      cameraFovOverride = null;
+      cameraFovTarget = 58;
+      return;
+    }
+    cameraFovOverride = fov;
+    cameraFovTarget = fov;
+  }
+
+  function easeCameraFov(delta, immediate = false) {
+    const camera = engine.camera;
+    if (!camera || cameraFovTarget == null) return;
+    if (immediate || !(delta > 0) || reducedMotion) {
+      if (camera.fov !== cameraFovTarget) {
+        camera.fov = cameraFovTarget;
+        camera.updateProjectionMatrix();
+      }
+      return;
+    }
+    const diff = cameraFovTarget - camera.fov;
+    if (Math.abs(diff) < 0.02) {
+      if (camera.fov !== cameraFovTarget) {
+        camera.fov = cameraFovTarget;
+        camera.updateProjectionMatrix();
+      }
+      return;
+    }
+    camera.fov += diff * Math.min(1, delta * 7);
+    camera.updateProjectionMatrix();
+  }
+
+  function applyCameraNear(effectiveMode = vehicleCamera) {
+    if (!engine.camera) return;
+    const near = mode === 'vehicle' && effectiveMode === 'cockpit' ? 0.03 : 0.1;
+    if (engine.camera.near !== near) {
+      engine.camera.near = near;
+      engine.camera.updateProjectionMatrix();
+    }
+  }
+
+  /** Choose a vehicle camera and announce it once; C / the touch CAM button cycle. */
+  function setVehicleCamera(id, { announce = true } = {}) {
+    const selected = vehicleCameraMode(id);
+    vehicleCamera = selected.id;
+    cameraTransition = 0;
+    applyCameraNear();
+    if (playerMesh) playerMesh.visible = !(mode === 'vehicle' && vehicleCamera === 'cockpit');
+    if (vanMesh?.userData?.cockpitHands) {
+      vanMesh.userData.cockpitHands.visible = mode === 'vehicle'
+        && vehicleCamera === 'cockpit'
+        && playerSeatId === 'driver';
+    }
+    hud.setVehicleCamera?.({
+      active: mode === 'vehicle',
+      mode: selected.id,
+      label: selected.label,
+      short: selected.short,
+    });
+    if (announce && mode === 'vehicle') {
+      hud.showToast?.(`${selected.label} camera · C / CAM to change`, 2.2);
+    }
+    return vehicleCameraInfo();
+  }
+
+  function cycleVehicleCamera() {
+    const index = VEHICLE_CAMERA_MODES.findIndex((entry) => entry.id === vehicleCamera);
+    const next = VEHICLE_CAMERA_MODES[(index + 1) % VEHICLE_CAMERA_MODES.length];
+    return setVehicleCamera(next.id);
+  }
+
+  /** Full view uses the elevated far chase, then restores the player's camera. */
+  function setDrivingView(active) {
+    if (active) {
+      if (mode !== 'vehicle') return false;
+      if (drivingViewCameraRestore == null) drivingViewCameraRestore = vehicleCamera;
+      setVehicleCamera('chase-far', { announce: false });
+    } else if (drivingViewCameraRestore != null) {
+      const restore = drivingViewCameraRestore;
+      drivingViewCameraRestore = null;
+      setVehicleCamera(restore, { announce: false });
+    }
+    updateCamera(1 / 60, true);
+    return !!active;
+  }
+
+  function updateCamera(delta, immediate = false) {
+    if (observePose) {
+      engine.camera.position.set(observePose.x, observePose.y, observePose.z);
+      engine.camera.lookAt(observePose.tx, observePose.ty, observePose.tz);
+      return;
+    }
+    if (mode === 'vehicle') {
+      const config = currentVehicleConfig();
+      // A passenger sees the cabin from their own seat. The rest of the profile
+      // (chase, driver-side, cinematic) stays the vehicle's own.
+      const seatPose = playerSeatId === 'driver' ? null : config.camera.seats?.[playerSeatId];
+      const vehicleProfile = seatPose ? { ...config.camera, cockpit: seatPose } : config.camera;
+      const resolved = resolveVehicleCamera({
+        mode: vehicleCamera,
+        van: vanState,
+        time: elapsed,
+        orbitYaw,
+        orbitPitch,
+        distance: cameraDistance,
+        speed: vanState.speed,
+        reducedMotion,
+        profile: vehicleProfile,
+        // Body pitch and roll from the suspension model, so a diving nose also
+        // tips the camera and tightens the lens.
+        motion: vanMesh?.userData?.motionState?.read?.() ?? null,
+      }, sceneInfo?.colliders || [], { minBoom: vehicleProfile.minBoom });
+      cameraCollision = {
+        collided: resolved.collided,
+        fraction: resolved.fraction,
+        fallback: resolved.fallback,
+      };
+      if (resolved.fallback && !cameraFallbackToastShown) {
+        cameraFallbackToastShown = true;
+        hud.showToast?.('Tight space — camera moved into the cab', 2.2);
+      } else if (!resolved.fallback) {
+        cameraFallbackToastShown = false;
+      }
+      const targetPoint = resolved.target;
+      const desired = resolved.position;
+      applyCameraFov(resolved.fov);
+      easeCameraFov(delta, immediate);
+      applyCameraNear(resolved.mode);
+      if (playerMesh) playerMesh.visible = !resolved.hideBody;
+      if (vanMesh?.userData?.cockpitHands) {
+        vanMesh.userData.cockpitHands.visible = resolved.hideBody && playerSeatId === 'driver';
+      }
+      // Driving needs a responsive follow rig: a slow chase camera trails the
+      // vehicle through turns and makes the road disappear off the frame.
+      const smooth = immediate ? 1 : Math.min(1, delta * (resolved.hideBody ? 20 : 12));
+      cameraTransition = immediate ? 1 : Math.min(1, cameraTransition + delta * 2.4);
+      cameraPosition.lerp(desired, smooth);
+      cameraTarget.lerp(targetPoint, Math.min(1, delta * 14));
+      if (immediate) {
+        cameraPosition.copy(desired);
+        cameraTarget.copy(targetPoint);
+      }
+      engine.camera.position.copy(cameraPosition);
+      engine.camera.lookAt(cameraTarget);
+      // lookAt writes the full orientation, so the horizon tilt has to be added
+      // after it. A parked van reports no motion and this stays exactly 0.
+      if (resolved.roll) engine.camera.rotation.z += resolved.roll;
+      return;
+    }
+
+    applyCameraFov(null);
+    easeCameraFov(delta, immediate);
+    applyCameraNear();
+    if (playerMesh) playerMesh.visible = true;
+    if (vanMesh?.userData?.cockpitHands) vanMesh.userData.cockpitHands.visible = false;
+    const heading = cameraHeading();
+    const targetPoint = new THREE.Vector3(player.x, 1.25, player.z);
+    // Dragging down raises the camera and, past the default framing, lifts the
+    // look target too. On foot that is how the player reads the upper facades
+    // and the Crown's crown; at the default pitch the view is unchanged.
+    const lookLift = Math.max(0, orbitPitch - 0.22) * 12;
+    targetPoint.y += lookLift;
+    const distance = cameraDistance;
+    const height = 2.1 + orbitPitch * 4.4;
+    const desired = new THREE.Vector3(
+      targetPoint.x - Math.sin(heading) * distance,
+      targetPoint.y + height,
+      targetPoint.z - Math.cos(heading) * distance,
+    );
+    desired.y = Math.max(0.8, Math.min(desired.y, 9));
+    // Indoors the boom points straight into a wall a metre behind the player, so
+    // the eye sat outside the room looking at the back of it. Pull it in front of
+    // the first wall, and when there is no room to stand behind the player at
+    // all, rise over the obstruction and look down rather than clip through.
+    // The tier, the hysteresis and the aim all come from one pure function so
+    // they can be tested without a scene (test/foot-camera.test.js).
+    const solvedRig = resolveFootCamera({
+      target: targetPoint,
+      desired,
+      heading,
+      colliders: solidColliders(),
+      shoulder: footShoulder,
+    });
+    footShoulder = solvedRig.shoulder;
+    cameraCollision = solvedRig.collision;
+    const solved = new THREE.Vector3(solvedRig.position.x, solvedRig.position.y, solvedRig.position.z);
+    const aim = new THREE.Vector3(solvedRig.aim.x, solvedRig.aim.y, solvedRig.aim.z);
+    // At eye level the player's own body fills the lens; everywhere else it is
+    // the thing being looked at.
+    if (playerMesh) playerMesh.visible = !solvedRig.hideBody;
+    const smooth = immediate ? 1 : Math.min(1, delta * 7);
+    cameraPosition.lerp(solved, smooth);
+    cameraTarget.lerp(aim, Math.min(1, delta * 9));
+    if (immediate) {
+      cameraPosition.copy(solved);
+      cameraTarget.copy(aim);
+    }
+    engine.camera.position.copy(cameraPosition);
+    engine.camera.lookAt(cameraTarget);
+  }
+
+  // ------------------------------------------------------------- triggers ---
+
+  function nearestNpc(radius = 3.2) {
+    return npcs.find((npc) => distance(player, npc.mesh.position) <= radius) || null;
+  }
+
+  function onCitizenGreeting(greeting) {
+    if (!greeting?.line || save?.settings?.subtitles === false) return;
+    hud.showSubtitle(greeting.speaker, greeting.line, 3.6);
+    audio.blip(600, 0.04, 'sine', 0.05);
+  }
+
+  /** Free-roam chatter with named characters when no objective owns the prompt. */
+  function ambientNpcTalk() {
+    if (mode !== 'foot') {
+      setPrompt(null);
+      return;
+    }
+    const npc = nearestNpc(3.4);
+    if (!npc) {
+      setPrompt(null);
+      return;
+    }
+    setPrompt(`Press E to talk to ${npc.data.name}`);
+    if (!interactPressed) return;
+    if (elapsed - (ambientTalkAt.get(npc.data.id) ?? -Infinity) < 8) return;
+    ambientTalkAt.set(npc.data.id, elapsed);
+    const lines = npc.data.barks?.length ? npc.data.barks : [npc.data.lines?.near].filter(Boolean);
+    if (!lines.length) return;
+    hud.showSubtitle(npc.data.name, lines[Math.floor(elapsed) % lines.length], 3.8);
+    audio.blip(660, 0.06, 'sine', 0.06);
+  }
+
+  function setPrompt(text, progress) {
+    if (text !== lastPrompt) {
+      lastPrompt = text;
+      hud.setPrompt(text, progress ?? null);
+    } else {
+      hud.setPrompt(text, progress ?? null);
+    }
+  }
+
+  /**
+   * Chapter 6: the airport freight run.
+   *
+   * Same van, crate and triggers the Act I delivery uses, so loading is a real
+   * hold at shed two rather than a button, and dock four and curb three are real
+   * places on this apron. Progress advances only through `dispatch()`, so an
+   * event the mission is not expecting changes nothing.
+   */
+  function freightRunObjectives(delta) {
+    const step = currentStep(run)?.objectiveId;
+    if (!step) return;
+
+    if (step === 'cf-collect-van') {
+      if (mode === 'vehicle') {
+        dispatch({ type: 'enter-vehicle' });
+        return;
+      }
+      if (vanState && distance(player, vanState) <= 4.4) {
+        setPrompt('Press E to take the cargo van');
+        if (interactPressed) {
+          enterVehicle();
+          cameraDistance = 5.8;
+          dispatch({ type: 'enter-vehicle' });
+          hud.showTutorial('Crate 808 is at shed two, bay two. Park beside it and hold to load.', 7);
+        }
+      } else {
+        setPrompt('The cargo van is parked at curb three');
+      }
+      return;
+    }
+
+    // Every remaining leg is driven: keep the body with the van.
+    if (mode === 'vehicle' && distance(player, vanState) > 3) {
+      player.x = vanState.x;
+      player.z = vanState.z;
+      player.heading = vanState.heading;
+      footYaw = player.heading;
+    }
+
+    if (step === 'cf-load-cargo') {
+      // The shed publishes the crate as the `pickup` trigger; the literal is only
+      // a fallback for a scene that has no trigger table.
+      const crate = sceneInfo.triggers?.pickup || { x: -53.5, z: 53, radius: 7.2 };
+      const nearCrate = distance(vanState, crate) < 7.2;
+      if (!nearCrate) {
+        setPrompt('Park at cargo shed bay 2, beside crate 808');
+        holdProgress = 0;
+        return;
+      }
+      if (Math.abs(vanState.speed) > 2.5) {
+        setPrompt('Stop the cargo van to load the crate');
+        holdProgress = 0;
+        return;
+      }
+      setPrompt('Hold E to load crate 808', holdProgress);
+      if (interactHeld) {
+        holdProgress += delta / HOLD_SECONDS;
+        audio.engineSpeed(0, true);
+        if (holdProgress >= 1) {
+          holdProgress = 0;
+          audio.cargoLatch();
+          if (sceneInfo.crate) sceneInfo.crate.visible = false;
+          dispatch({ type: 'cargo-loaded' });
+          hud.showTutorial('Crate loaded. The air-cargo hall is dock four, east of the terminal.', 7);
+        }
+      } else {
+        holdProgress = Math.max(0, holdProgress - delta * 1.4);
+      }
+      return;
+    }
+
+    if (step === 'cf-deliver-airport') {
+      const target = sceneInfo.triggers?.hall;
+      if (!target) return;
+      const arrived = withinRadius(vanState, target, target.radius);
+      setPrompt(arrived ? null : `Drive to the air-cargo hall, dock four · ${Math.round(distance(vanState, target))} m`);
+      if (!arrived) return;
+      dispatch({ type: 'arrive-delivery' });
+      audio.blip(620, 0.12, 'triangle', 0.12);
+      hud.showTutorial('Freight signed in at dock four. Bring the empty van back to curb three.', 7);
+      return;
+    }
+
+    if (step === 'cf-return-van') {
+      const target = sceneInfo.triggers?.curb;
+      if (!target) return;
+      const arrived = withinRadius(vanState, target, target.radius);
+      setPrompt(arrived ? null : `Return the van to curb three · ${Math.round(distance(vanState, target))} m`);
+      if (!arrived) return;
+      dispatch({ type: 'route-complete' });
+      audio.blip(760, 0.12, 'triangle', 0.12);
+      hud.showTutorial('Manifest signed. The master goes to the Studio 808 loading bay, across the bridge past the river.', 8);
+      return;
+    }
+
+    // The loop's last leg: the same bay the Act I delivery unloads at, but this
+    // time it is the master going in through the Studio 808 door.
+    if (step === 'cf-master-to-studio') {
+      const target = sceneInfo.triggers?.delivery || { x: 104, z: 90, radius: 8 };
+      const arrived = withinRadius(vanState, target, target.radius);
+      if (!arrived) {
+        setPrompt(`Drive the master to the Studio 808 loading bay · ${Math.round(distance(vanState, target))} m`);
+        holdProgress = 0;
+        return;
+      }
+      if (Math.abs(vanState.speed) > 2.5) {
+        setPrompt('Stop the cargo van at the Studio 808 bay');
+        holdProgress = 0;
+        return;
+      }
+      setPrompt('Hold E to hand the master to Studio 808', holdProgress);
+      if (interactHeld) {
+        holdProgress += delta / HOLD_SECONDS;
+        audio.engineSpeed(0, true);
+        if (holdProgress >= 1) {
+          holdProgress = 0;
+          audio.blip(780, 0.14, 'triangle', 0.12);
+          dispatch({ type: 'studio-handover' });
+          hud.showTutorial('Master handed in at Studio 808. The run is done.', 6);
+        }
+      } else {
+        holdProgress = Math.max(0, holdProgress - delta * 1.4);
+      }
+    }
+  }
+
+  function airportObjectives(delta) {
+    const step = currentStep(run)?.objectiveId;
+    if (!step) return;
+    if (mode === 'foot' && step === 'reach-van' && vanState && distance(player, vanState) <= 4.4) {
+      setPrompt(`Press E to drive the ${currentVehicleConfig().promptName}`);
+      if (interactPressed) {
+        enterVehicle();
+        cameraDistance = 5.8;
+        dispatch({ type: 'enter-vehicle' });
+        hud.showTutorial('W/S or ↑/↓ accelerate and reverse · A/D steer · Space brake · E to get out', 7);
+      }
+      return;
+    }
+    if (mode === 'vehicle' && distance(player, vanState) > 3) {
+      player.x = vanState.x;
+      player.z = vanState.z;
+      player.heading = vanState.heading;
+      footYaw = player.heading;
+    }
+    if (step === 'drive-cargo') {
+      setPrompt(null);
+      if (withinRadius(vanState, sceneInfo.triggers.pickup, sceneInfo.triggers.pickup.radius)) {
+        dispatch({ type: 'arrive-pickup' });
+        audio.blip(520, 0.12, 'triangle', 0.12);
+        if (!cargoDialogueShown) {
+          cargoDialogueShown = true;
+          const scene = sceneById('sc-air-03');
+          const activeRun = run;
+          const activeScene = currentSceneId;
+          scene?.dialogue.forEach((line, index) => {
+            setTimeout(() => {
+              if (!destroyed && stillLive(activeRun, activeScene)) {
+                hud.showSubtitle(speakerName(line.speakerId), line.line, Math.max(2.4, line.timing));
+              }
+            }, index * 2400);
+          });
+        }
+      }
+      return;
+    }
+    if (step === 'load-cargo') {
+      const nearCrate = distance(vanState, { x: -53.5, z: 53 }) < 7.2;
+      if (!nearCrate) {
+        setPrompt('Park at cargo shed bay 2, beside crate 808');
+        holdProgress = 0;
+        return;
+      }
+      if (Math.abs(vanState.speed) > 2.5) {
+        setPrompt(`Stop the ${currentVehicleConfig().shortName} to load the crate`);
+        holdProgress = 0;
+        return;
+      }
+      setPrompt('Hold E to load crate 808', holdProgress);
+      if (interactHeld) {
+        holdProgress += delta / HOLD_SECONDS;
+        audio.engineSpeed(0, true);
+        if (holdProgress >= 1) {
+          holdProgress = 0;
+          audio.cargoLatch();
+          sceneInfo.crate.visible = false;
+          dispatch({ type: 'cargo-loaded' });
+          hud.showTutorial('Crate loaded. Drive east, across the river bridge, to Studio 808 loading bay.', 7);
+        }
+      } else {
+        holdProgress = Math.max(0, holdProgress - delta * 1.4);
+      }
+      return;
+    }
+    if (step === 'deliver-studio') {
+      setPrompt(null);
+      if (withinRadius(vanState, sceneInfo.triggers.delivery, sceneInfo.triggers.delivery.radius)) {
+        dispatch({ type: 'arrive-delivery' });
+        audio.blip(620, 0.12, 'triangle', 0.12);
+        if (!studioDialogueShown) {
+          studioDialogueShown = true;
+          const scene = sceneById('sc-air-05');
+          const activeRun = run;
+          const activeScene = currentSceneId;
+          scene?.dialogue.forEach((line, index) => {
+            setTimeout(() => {
+              if (!destroyed && stillLive(activeRun, activeScene)) {
+                hud.showSubtitle(speakerName(line.speakerId), line.line, Math.max(2.4, line.timing));
+              }
+            }, index * 2800);
+          });
+        }
+      }
+      return;
+    }
+    if (step === 'unload-cargo') {
+      const nearBay = withinRadius(vanState, sceneInfo.triggers.delivery, sceneInfo.triggers.delivery.radius + 2);
+      if (!nearBay) {
+        setPrompt('Reach Studio 808 loading bay');
+        return;
+      }
+      if (Math.abs(vanState.speed) > 2.5) {
+        setPrompt(`Stop the ${currentVehicleConfig().shortName} to unload`);
+        holdProgress = 0;
+        return;
+      }
+      setPrompt('Hold E to unload crate 808', holdProgress);
+      if (interactHeld) {
+        holdProgress += delta / HOLD_SECONDS;
+        if (holdProgress >= 1) {
+          holdProgress = 0;
+          audio.cargoLatch();
+          dispatch({ type: 'cargo-unloaded' });
+        }
+      } else {
+        holdProgress = Math.max(0, holdProgress - delta * 1.4);
+      }
+      return;
+    }
+    if (mode === 'vehicle' && Math.abs(vanState.speed) < 2) {
+      setPrompt('Press E to get out');
+      if (interactPressed) exitVehicle();
+      return;
+    }
+    setPrompt(null);
+  }
+
+  /**
+   * Entering always starts from the authored framing, not from whatever the
+   * player was looking at on foot. The cockpit then looks straight through the
+   * windshield and chase starts on the known cab-side boom.
+   */
+  function resetVehicleOrbit() {
+    orbitYaw = 0;
+    orbitPitch = 0.22;
+  }
+
+  /**
+   * Door-slide presentation, deliberately separate from simulation.
+   *
+   * A conversation, phone call, pause menu or mission card pauses the world by
+   * returning early from the tick. That is right for physics and input, but the
+   * seat transition also lives in that loop, so pausing mid-entry left
+   * `seatEntry.elapsed` frozen at 0 and `canDrive` false for as long as the
+   * dialogue stayed up — the van became undrivable until the mission restarted.
+   * This runs under the pause instead; the vehicle, the input and the clock stay
+   * exactly where the dialogue left them.
+   */
+  function advanceSeatTransition(delta) {
+    let entryBlend = 1;
+    if (seatEntry && playerMesh) {
+      seatEntry.elapsed += delta;
+      const raw = Math.min(1, seatEntry.elapsed / seatEntry.duration);
+      const eased = raw * raw * (3 - 2 * raw);
+      playerMesh.position.set(
+        seatEntry.from.x + (seatEntry.to.x - seatEntry.from.x) * eased,
+        seatEntry.from.y + (seatEntry.to.y - seatEntry.from.y) * eased,
+        seatEntry.from.z + (seatEntry.to.z - seatEntry.from.z) * eased,
+      );
+      playerMesh.rotation.y = -seatEntry.side * 0.55 * (1 - eased);
+      entryBlend = eased;
+      if (raw >= 1) {
+        playerMesh.position.set(seatEntry.to.x, seatEntry.to.y, seatEntry.to.z);
+        playerMesh.rotation.set(0, 0, 0);
+        // The body is inside; close the door it came through.
+        closeVehicleDoor(vanMesh, seatEntry.door);
+        seatEntry = null;
+      }
+    } else if (seatExit && playerMesh) {
+      seatExit.elapsed += delta;
+      const raw = Math.min(1, seatExit.elapsed / seatExit.duration);
+      const eased = raw * raw * (3 - 2 * raw);
+      playerMesh.position.set(
+        seatExit.from.x + (seatExit.to.x - seatExit.from.x) * eased,
+        seatExit.from.y + (seatExit.to.y - seatExit.from.y) * eased,
+        seatExit.from.z + (seatExit.to.z - seatExit.from.z) * eased,
+      );
+      playerMesh.rotation.y = -seatExit.side * 0.55 * eased;
+      entryBlend = 1 - eased;
+      if (raw >= 1) {
+        playerMesh.position.set(seatExit.to.x, seatExit.to.y, seatExit.to.z);
+        playerMesh.rotation.set(0, -seatExit.side * 0.55, 0);
+        const garage = garageVehicles(save);
+        const record = garage.find((entry) => entry.id === activeVehicleType)
+          || garage.find((entry) => entry.id === activeVehicleId(save));
+        instrumentState.speed = 0;
+        instrumentState.fuel = Number(record?.fuel) || 0;
+        instrumentState.brake = 0;
+        instrumentState.direction = 'N';
+        instrumentState.engine = 'off';
+        vanMesh?.userData?.updateInstruments?.(vanMesh, instrumentState);
+        finishExit();
+        return { entryBlend: 0, finished: true };
+      }
+    } else if (playerSeated && playerMesh) {
+      // Keep the small driving lean once the door slide has finished. A rear
+      // passenger sits square in the seat.
+      playerMesh.position.z = currentSeat().z
+        + (playerSeatId === 'driver' ? currentVehicleConfig().driverLean : 0);
+    }
+    return { entryBlend, finished: false };
+  }
+
+  function enterVehicle(seatId = 'driver') {
+    if (mode === 'vehicle') return false;
+    const requested = seatFor(seatId) || seatFor('driver') || currentDriverSeat();
+    mode = 'vehicle';
+    resetVehicleOrbit();
+    cameraDistance = engine.profile === 'pc' ? 7.2 : 6.0;
+    audio.door();
+    audio.startEngine();
+    syncPlayerToVan();
+    playerSeatId = requested.id || 'driver';
+    // The chosen door is already swinging while the body starts its slide, so
+    // the player never walks through paint. A van registers no doors and this
+    // is a no-op.
+    openVehicleDoor(vanMesh, requested.door);
+    seatPlayerInVan(playerSeatId);
+    setVehicleCamera('chase', { announce: false });
+    // A short slide from the open door into the chosen seat. It is parented to
+    // the vehicle, so the entry continues to follow it if it is nudged.
+    const config = currentVehicleConfig();
+    const seat = seatFor(playerSeatId) || currentDriverSeat();
+    const side = seatSide(seat);
+    const fitY = seatedBodyY(seat);
+    seatEntry = {
+      elapsed: 0,
+      duration: config.entry.duration,
+      side,
+      door: seat.door || null,
+      from: { x: side * Math.abs(config.entry.fromX), y: seat.y, z: seat.z },
+      to: {
+        x: seat.x,
+        y: fitY,
+        z: seat.z + (playerSeatId === 'driver' ? config.driverLean : 0),
+      },
+    };
+    if (playerMesh) {
+      playerMesh.position.set(seatEntry.from.x, seatEntry.from.y, seatEntry.from.z);
+      playerMesh.rotation.set(0, -side * 0.55, 0);
+    }
+    hud.showToast?.('Vehicle camera · CHASE · C / CAM to change', 2.4);
+    return true;
+  }
+
+  function finishExit() {
+    const target = seatExit?.world;
+    if (!target) return false;
+    // The door closes behind the body, not before it: the closing animation
+    // keeps running in the scene after the player is back on foot.
+    closeVehicleDoor(vanMesh, seatExit.door || currentSeat().door);
+    footYaw = vanState.heading;
+    player = { ...player, x: target.x, z: target.z, heading: vanState.heading, speed: 0 };
+    mode = 'foot';
+    // The E press that started the exit must not immediately re-enter the van
+    // when the on-foot interaction pass runs later in this same frame.
+    interactPressed = false;
+    standPlayer();
+    audio.stopEngine();
+    cameraDistance = defaultFraming(sceneForMission(currentMissionId)).distance;
+    setVehicleCamera('chase', { announce: false });
+    if (playerMesh) playerMesh.visible = true;
+    return true;
+  }
+
+  function exitVehicle() {
+    if (mode !== 'vehicle' || seatExit || seatEntry) return false;
+    // Step out on the kerb side, then resolve against the nearest wall. The
+    // local offset is vehicle configuration, so a wider vehicle exits wider.
+    const config = currentVehicleConfig();
+    const exitSeat = currentSeat();
+    const exitSide = seatSide(exitSeat);
+    const exitLocalX = exitSide * Math.abs(config.exit.x);
+    const exitX = vanState.x + exitLocalX * Math.cos(vanState.heading);
+    const exitZ = vanState.z - exitLocalX * Math.sin(vanState.heading);
+    const resolved = resolveObstacles({ x: exitX, z: exitZ, speed: 0 }, solidColliders(), PLAYER_RADIUS);
+    if (!playerMesh || !playerSeated) {
+      footYaw = vanState.heading;
+      player = { ...player, x: resolved.x, z: resolved.z, heading: vanState.heading, speed: 0 };
+      mode = 'foot';
+      audio.stopEngine();
+      cameraDistance = defaultFraming(sceneForMission(currentMissionId)).distance;
+      setVehicleCamera('chase', { announce: false });
+      standPlayer();
+      if (playerMesh) playerMesh.visible = true;
+      return true;
+    }
+    // Slide the seated body out through the open door before detaching it. The
+    // old instant detach put the standing body on the kerb while the camera was
+    // still cutting away from the seat. A rear passenger uses the rear door and
+    // the wider rear exit point instead of the driver's.
+    const seat = currentSeat();
+    const side = seatSide(seat);
+    const localExit = side * Math.abs(config.exit.x);
+    openVehicleDoor(vanMesh, seat.door);
+    seatExit = {
+      elapsed: 0,
+      duration: config.exit.duration,
+      side,
+      door: seat.door || null,
+      from: { x: playerMesh.position.x, y: playerMesh.position.y, z: playerMesh.position.z },
+      to: { x: localExit, y: seat.y, z: seat.z },
+      world: { x: resolved.x, z: resolved.z },
+    };
+    audio.door();
+    return true;
+  }
+
+  function syncPlayerToVan() {
+    if (mode !== 'vehicle') return;
+    player.x = vanState.x;
+    player.z = vanState.z;
+    player.heading = vanState.heading;
+    footYaw = player.heading;
+  }
+
+  function districtObjectives(delta) {
+    const step = currentStep(run)?.objectiveId;
+    // The booking desk stands on the pavement outside Studio 808, so it is
+    // checked before the door: standing at the desk is buying the room, not
+    // walking into it. It never interrupts a mission beat.
+    if (mode === 'foot' && !step && !nearestNpc(3.4)) {
+      const desk = studioBookingDesk();
+      if (desk && distance(player, desk) <= desk.radius) {
+        // The studio's desk is on the pavement: reaching it is reaching the
+        // room for Imani's brief, and booking the session is the next step.
+        noteSecondSingle('enter-studio');
+        const sheet = studioBookingPrompt(save, { day: cityDay, hour: cityHour });
+        setPrompt(sheet.label);
+        if (interactPressed) openStudioBooking();
+        return;
+      }
+      // The label office is next door to the studio the take was cut in.
+      const northside = NORTHSIDE_LABEL.point;
+      if (distance(player, northside) <= northside.radius) {
+        const label = labelPrompt(save, { masters: readMusic(save).tracks.length });
+        setPrompt(label.label);
+        if (interactPressed) openLabelMeeting();
+        return;
+      }
+      // PRESS HOUSE is the shopfront between the label office and Vinyl & Tape.
+      const press = PRESS_HOUSE.point;
+      if (distance(player, press) <= press.radius) {
+        const promo = promotionPrompt(save, { day: cityDay });
+        setPrompt(promo.label);
+        if (interactPressed) openPressHouse();
+        return;
+      }
+    }
+    // A venue door is usable in free roam and between objectives, but never
+    // overrides a character standing in front of the player: Zara holds the
+    // Neon Room door during mission 3.
+    if (mode === 'foot' && !nearestNpc(3.4)) {
+      const venue = nearestVenueDoor();
+      if (venue) {
+        // An accepted support bill is tonight's show: the door says whose it is.
+        const bill = circuitBookingFor(save, { venueId: venue.id, day: cityDay, hour: cityHour });
+        if (bill?.support) {
+          setPrompt(`Press E to enter ${venue.name} · opening for ${bill.artistName} tonight`);
+          if (interactPressed) enterVenue(venue.id);
+          return;
+        }
+        // A post on the door is the first thing a host says to you: take it and
+        // walk in, or step inside and keep the job on the phone board.
+        const due = activeOpportunityAt(save, venue.id);
+        const posted = due ? null : availableOpportunityAt(save, venue.id);
+        if (posted) {
+          setPrompt(`Press E to take the ${posted.title} · $${posted.pay} · ${venue.name}`);
+          if (interactPressed) {
+            phoneAction('acceptOpportunity', { id: posted.id, day: cityDay, hour: cityHour });
+            if (activeOpportunityAt(save, venue.id)) enterVenue(venue.id);
+          }
+          return;
+        }
+        setPrompt(
+          due
+            ? `Press E to enter ${venue.name} · ${due.title} is due`
+            : `Press E to enter ${venue.name} · ${venueHoursLabel(venue)}`,
+        );
+        if (interactPressed) enterVenue(venue.id);
+        return;
+      }
+    }
+    if (!step) {
+      if (mode === 'vehicle') {
+        const stopped = Math.abs(vanState.speed) < 1.5;
+        setPrompt(stopped ? 'Press E to get out' : `Stop the ${currentVehicleConfig().shortName} to get out`);
+        if (stopped && interactPressed) exitVehicle();
+        return;
+      }
+      if (vanState && distance(player, vanState) <= 4.6) {
+        const seat = nearestEntrySeat();
+        const label = seat?.id === 'driver'
+          ? `drive the ${currentVehicleConfig().promptName}`
+          : `sit in the ${String(seat?.label || 'passenger').toLowerCase()} seat`;
+        setPrompt(`Press E to ${label}`);
+        if (interactPressed) enterVehicle(seat?.id || 'driver');
+        return;
+      }
+      ambientNpcTalk();
+      return;
+    }
+    syncPlayerToVan();
+
+    if (step === 'get-in-van') {
+      if (mode === 'vehicle') {
+        dispatch({ type: 'enter-vehicle' });
+        hud.showTutorial('W/S or ↑/↓ drive · A/D steer · Space brake · C camera · E to get out', 7);
+        return;
+      }
+      if (distance(player, vanState) <= 4.6) {
+        setPrompt(`Press E to drive the ${currentVehicleConfig().promptName}`);
+        if (interactPressed) {
+          enterVehicle();
+          dispatch({ type: 'enter-vehicle' });
+          hud.showTutorial('East on Studio Row, then north on East End. Watch the lights.', 7);
+        }
+      } else {
+        setPrompt('Walk to the cargo van on the Studio Row curb');
+      }
+      return;
+    }
+
+    if (step === 'reach-neon-room') {
+      if (mode === 'vehicle') {
+        const venue = sceneInfo.triggers.venue;
+        const arrived = withinRadius(vanState, venue, venue.radius);
+        setPrompt(arrived ? null : `The Neon Room · ${Math.round(distance(vanState, venue))} m`);
+        if (arrived) {
+          dispatch({ type: 'arrive-venue' });
+          audio.blip(620, 0.12, 'triangle', 0.12);
+          hud.showTutorial('Park under the marquee. Press E to get out and find Zara.', 7);
+        }
+      } else {
+        setPrompt('Get back in the van to reach The Neon Room');
+      }
+      return;
+    }
+
+    if (mode === 'vehicle') {
+      const stopped = Math.abs(vanState.speed) < 1.5;
+      setPrompt(stopped ? 'Press E to get out' : `Stop the ${currentVehicleConfig().shortName} to get out`);
+      if (stopped && interactPressed) exitVehicle();
+      return;
+    }
+
+    if (step === 'meet-zara-kade') {
+      const zara = npcs.find((npc) => npc.data.id === 'zara-kade');
+      if (zara && distance(player, zara.data.position) <= 3.6) {
+        setPrompt('Press E to talk to Zara');
+        if (interactPressed) talkToZara();
+      } else {
+        setPrompt('Find Zara outside The Neon Room');
+      }
+      return;
+    }
+
+    if (step === 'check-booth') {
+      const point = sceneInfo.triggers.soundcheck;
+      if (distance(player, point) <= point.radius) {
+        setPrompt('Hold E to run the line check', holdProgress);
+        if (interactHeld) {
+          holdProgress += delta / HOLD_SECONDS;
+          audio.engineSpeed(0, true);
+          if (holdProgress >= 1) {
+            holdProgress = 0;
+            audio.blip(520, 0.12, 'triangle', 0.1);
+            dispatch({ type: 'soundcheck-done' });
+            hud.showTutorial('The desk holds. Work the booth and play the set.', 7);
+          }
+        } else {
+          holdProgress = Math.max(0, holdProgress - delta * 1.4);
+        }
+      } else {
+        setPrompt('The stage door is on the alley side of The Neon Room');
+      }
+      return;
+    }
+
+    if (step === 'play-live-set') {
+      const point = sceneInfo.triggers.booth;
+      if (distance(player, point) <= point.radius) {
+        setPrompt('Press E to play the set');
+        if (interactPressed) openSequencer({ live: true });
+      } else {
+        setPrompt('Go to the booth at the stage door');
+      }
+      return;
+    }
+
+    if (step === 'collect-pay') {
+      const zara = npcs.find((npc) => npc.data.id === 'zara-kade');
+      if (zara && distance(player, zara.data.position) <= 3.6) {
+        setPrompt('Press E to collect your guarantee');
+        if (interactPressed) collectPay();
+      } else {
+        setPrompt('Find Zara under the marquee');
+      }
+      return;
+    }
+    ambientNpcTalk();
+  }
+
+  async function talkToZara() {
+    if (districtDialogueShown || !run) return;
+    districtDialogueShown = true;
+    const scene = sceneById('sc-district-01');
+    if (!scene) return;
+    const activeRun = run;
+    const activeScene = currentSceneId;
+    const choice = await hud.playDialogue({
+      lines: scene.dialogue.map((line) => ({ ...line })),
+      branch: scene.branches?.[0] || null,
+      speakerFor: speakerName,
+    });
+    if (!stillLive(activeRun, activeScene)) return;
+    if (choice) dispatch({ type: 'choose', choiceId: choice });
+    dispatch({ type: 'dialogue-complete' });
+    hud.showTutorial('Line check at the stage door, then play the set.', 7);
+  }
+
+  async function collectPay() {
+    if (payDialogueShown || !run) return;
+    payDialogueShown = true;
+    const activeRun = run;
+    const activeScene = currentSceneId;
+    await hud.playDialogue({
+      lines: [
+        { speakerId: 'zara-kade', line: 'Nine hundred, cash. Nobody counted the door but me, and I counted twice.' },
+        { speakerId: 'zara-kade', line: 'Same slot next month. Bring something nobody has heard yet.' },
+      ],
+      speakerFor: speakerName,
+    });
+    if (!stillLive(activeRun, activeScene)) return;
+    dispatch({ type: 'pay-collected' });
+  }
+
+  /**
+   * Driving laws for the player: a warning and a fine for running a red light
+   * inside a junction or speeding. Optional through the phone's Traffic fines
+   * switch.
+   */
+  function checkTrafficLaws() {
+    if (mode !== 'vehicle' || !traffic) return;
+    const intersections = traffic.ai?.system?.intersections || [];
+    const inside = new Set();
+    intersections.forEach((intersection) => {
+      if (Math.hypot(vanState.x - intersection.x, vanState.z - intersection.z) <= 14) inside.add(intersection.id);
+    });
+    // Only entering a junction on red is a violation: being queued inside when
+    // the phase changes is not the driver's fault.
+    const entered = [...inside].filter((id) => !junctionInside.has(id));
+    junctionInside = inside;
+    if (save?.settings?.trafficLaws === false) return;
+    if (elapsed - lastViolation < 10) return;
+    const hit = lawViolation(
+      { x: vanState.x, z: vanState.z, heading: vanState.heading, speed: vanState.speed },
+      { system: traffic.ai?.system, time: traffic.ai?.time || 0 },
+    );
+    if (!hit) return;
+    if (hit.type === 'red-light' && !entered.includes(hit.intersectionId)) return;
+    lastViolation = elapsed;
+    violations += 1;
+    const fine = hit.type === 'red-light' ? 50 : 25;
+    const label =
+      hit.type === 'red-light'
+        ? 'Red light'
+        : `Speeding ${Math.round(Math.abs(vanState.speed) * 3.6)} km/h`;
+    const updated = callbacks.onViolation?.({ type: hit.type, fine, label });
+    if (updated) {
+      save = updated;
+      hud.setSave(save);
+    }
+    hud.showToast(`${label} — $${fine} fine.`, 3.2);
+    audio.fail?.();
+  }
+
+  function discoverLandmarks() {
+    if (!sceneInfo?.landmarks) return;
+    sceneInfo.landmarks.forEach((landmark) => {
+      if (discovered.has(landmark.id)) return;
+      if (distance(player, landmark.entrance) > 9) return;
+      discovered.add(landmark.id);
+      hud.showToast(`${landmark.name} — ${landmark.opportunity}`, 4.6);
+      audio.blip(680, 0.08, 'sine', 0.08);
+    });
+  }
+
+  // Chapter 7 gives its objectives chapter-unique ids; the room's beats are the
+  // same ones Act 1 uses, so the handler only needs the names translated.
+  const STUDIO_STEP_ALIASES = {
+    'm7-enter-studio': 'enter-studio',
+    'm7-meet-maya': 'meet-maya',
+    'm7-build-loop': 'build-loop',
+    'm7-play-for-maya': 'play-for-maya',
+    'm7-save-session': 'save-session',
+  };
+
+  function studioObjectives() {
+    const stepId = currentStep(run)?.objectiveId;
+    const step = STUDIO_STEP_ALIASES[stepId] || stepId;
+    if (!step) return;
+    // Chapter 8's producer path cuts somebody else's side on this console.
+    if (isStoryChapterMission(currentMissionId)) {
+      runChapterStudioObjectives();
+      return;
+    }
+    if (step === 'enter-studio') {
+      if (player.z > sceneInfo.spawn.z + 2.2) {
+        dispatch({ type: 'enter-studio' });
+        hud.showTutorial('Maya is at the console. Walk over and press E to talk.', 7);
+      }
+      return;
+    }
+    if (step === 'meet-maya') {
+      const maya = nearestNpc(3.4);
+      if (maya && distance(player, maya.data.position) < 3.4) {
+        setPrompt('Press E to talk to Maya');
+        if (interactPressed) {
+          talkToMaya();
+        }
+      } else {
+        setPrompt(null);
+      }
+      return;
+    }
+    if (step === 'build-loop' || step === 'play-for-maya' || step === 'save-session') {
+      const consolePoint = sceneInfo.console;
+      if (distance(player, consolePoint) <= consolePoint.radius) {
+        setPrompt('Press E to work the console');
+        if (interactPressed) openSequencer();
+      } else {
+        setPrompt('Go to the console to build the session');
+      }
+      return;
+    }
+    setPrompt(null);
+  }
+
+  async function talkToMaya() {
+    if (studioDialogueShown || !run) return;
+    studioDialogueShown = true;
+    // Chapter 7 opens with Maya's terms, not with the Act 1 session briefing.
+    const intro = currentMissionId === MAYA_INTRO_MISSION_ID;
+    const scene = intro ? null : sceneById('sc-studio-01');
+    const script = intro
+      ? mayaInvitation()
+      : { lines: scene.dialogue.map((line) => ({ ...line })), branch: scene.branches?.[0] || null };
+    const activeRun = run;
+    const activeScene = currentSceneId;
+    const choice = await hud.playDialogue({
+      lines: script.lines,
+      branch: script.branch,
+      speakerFor: speakerName,
+    });
+    if (!stillLive(activeRun, activeScene)) return;
+    if (choice) dispatch({ type: 'choose', choiceId: choice });
+    // The terms are a story flag the save keeps; the runtime gate never reads it.
+    if (intro && choice) callbacks.onMayaTerms?.(choice);
+    dispatch({ type: 'dialogue-complete' });
+    hud.showTutorial(
+      intro
+        ? 'Maya sets the tape running. The room is yours when you are ready to play it.'
+        : 'Open the console and program the eight-bar loop.',
+      7,
+    );
+  }
+
+  // -------------------------------------- chapters 8 and 9 — the story ---
+
+  /** Both chapters run on the same two rooms, so one set of handlers serves them. */
+  function isStoryChapterMission(missionId) {
+    return isChapterEightMission(missionId) || isChapterNineMission(missionId);
+  }
+
+  let chapterTalkBusy = false;
+  const chapterBriefed = new Set();
+
+  /**
+   * One Chapter 8 conversation. The bill and Otis's verdict are lines; the
+   * poster and the producer line are decisions, and a decision the player
+   * closes without answering leaves the beat open rather than guessing.
+   */
+  async function runChapterTalk(step) {
+    const entry = CHAPTER_TALK_STEPS[step];
+    if (!entry || chapterTalkBusy || hud.dialogueOpen || !run) return;
+    const script = entry.script();
+    chapterTalkBusy = true;
+    const activeRun = run;
+    const activeScene = currentSceneId;
+    try {
+      const choice = await hud.playDialogue({ lines: script.lines, branch: script.branch, speakerFor: speakerName });
+      if (!stillLive(activeRun, activeScene)) return;
+      if (script.branch) {
+        if (!choice) return;
+        dispatch({ type: 'choose', choiceId: choice });
+        const updated = callbacks.onChapterChoice?.({ missionId: currentMissionId, choiceId: choice });
+        if (updated) {
+          save = updated;
+          hud.setSave(save);
+        }
+      }
+      dispatch({ type: 'dialogue-complete' });
+      syncPhone();
+    } finally {
+      chapterTalkBusy = false;
+    }
+  }
+
+  /** The producer's beats: the console, then Maya at the desk. */
+  function runChapterStudioObjectives() {
+    const step = currentStep(run)?.objectiveId;
+    if (!step) return;
+    const brief = CHAPTER_STUDIO_BRIEFS[step];
+    if (brief) {
+      const consolePoint = sceneInfo.console;
+      if (distance(player, consolePoint) <= consolePoint.radius) {
+        setPrompt(chapterBriefed.has(step) ? brief.prompt : 'Press E to hear the session');
+        if (interactPressed) void startChapterStudioSide(step, brief);
+      } else {
+        setPrompt(brief.idle);
+      }
+      return;
+    }
+    runChapterTalkBeat(step);
+  }
+
+  /**
+   * A conversation beat, played at whoever is standing within earshot. The
+   * studio and the venue both end on one, so it lives in one place.
+   */
+  function runChapterTalkBeat(step) {
+    const talk = CHAPTER_TALK_STEPS[step];
+    if (!talk) return;
+    const host = nearestNpc(3.4);
+    if (host && distance(player, host.data.position) < 3.4) {
+      setPrompt(talk.prompt);
+      if (interactPressed) void runChapterTalk(step);
+    } else {
+      setPrompt(null);
+    }
+  }
+
+  /** The studio brief comes before the take, and only once per session. */
+  async function startChapterStudioSide(step, brief) {
+    if (chapterTalkBusy || hud.dialogueOpen) return;
+    if (chapterBriefed.has(step)) {
+      // A second visit goes straight to the console: the brief is a beat, not a toll.
+      openSequencer();
+      return;
+    }
+    chapterTalkBusy = true;
+    const activeRun = run;
+    const activeScene = currentSceneId;
+    try {
+      await hud.playDialogue({ lines: brief.script().lines, speakerFor: speakerName });
+      if (!stillLive(activeRun, activeScene)) return;
+      chapterBriefed.add(step);
+      openSequencer();
+    } finally {
+      chapterTalkBusy = false;
+    }
+  }
+
+  /** The artist's beats: the stage ring, then the person holding the poster. */
+  function runChapterVenueObjectives(venue) {
+    const step = currentStep(run)?.objectiveId;
+    if (!step) return;
+    const perform = CHAPTER_PERFORM_STEPS[step];
+    if (perform) {
+      if (distance(player, venue.activity) <= venue.activity.radius) {
+        setPrompt(perform.prompt);
+        // The set is the mission's beat, not the room's nightly fee: the console
+        // still records the release, and `onSaved` dispatches the objective
+        // instead of settling the venue a second time.
+        if (interactPressed) openSequencer({ live: true, venue, onSaved: () => dispatch({ type: 'set-complete' }) });
+      } else {
+        setPrompt(perform.idle);
+      }
+      return;
+    }
+    runChapterTalkBeat(step);
+  }
+
+  function openSequencer({ live = false, venue = null, onSaved = null } = {}) {
+    if (sequencerOpen || completed) return;
+    sequencerOpen = true;
+    const activeRun = run;
+    const activeScene = currentSceneId;
+    const previous = save.releases?.[save.releases.length - 1];
+    // The console belongs to the room you are standing in, not to Studio 808 or
+    // to whichever name happens to be the default. In the street scene the room
+    // comes from the mission that books it.
+    const room = venueForSet({
+      interior: sceneInfo?.venue,
+      venueId: venue,
+      missionVenueId: mission?.implementation?.venue,
+    });
+    const roomName = room?.name || 'The Neon Room';
+    const hostName = roomHost(room)?.name || 'Maya';
+    const initial = live
+      ? { pattern: previous?.pattern || null, bpm: previous?.bpm || 100, title: `${roomName} — Live Set` }
+      : previous
+        ? { pattern: previous.pattern, bpm: previous.bpm, title: previous.title }
+        : null;
+    const sequencer = mountSequencer({
+      root: hud.overlayRoot || container,
+      audio,
+      initial,
+      venue: room ? `${roomName.toUpperCase()} · MIDTOWN` : live ? 'THE NEON ROOM · 8TH STREET' : 'STUDIO 808 · CONTROL ROOM',
+      heading: live ? (room?.id === 'the-vault' ? 'First Drop' : 'Live Set') : room ? roomName : 'The Room',
+      defaultTitle: room ? `${roomName} — ${live ? 'Live Set' : 'Take 1'}` : live ? 'Neon Room — Live Set' : 'Room 808 — Take 1',
+      reviewLabel: live ? 'Play to the room' : `Play it for ${hostName}`,
+      reviewer: hostName,
+      saveLabel: live ? 'Close the set' : room ? 'Save the set' : 'Save session',
+      onSave: (payload) => {
+        sequencerOpen = false;
+        // The set belongs to the room and mission it was opened in. A restart
+        // or a door swap must not bank a release or a beat into the new one.
+        if (!stillLive(activeRun, activeScene)) return;
+        callbacks.onRelease?.(live ? { ...payload, title: payload.title || 'Neon Room — Live Set' } : payload);
+        if (onSaved) {
+          onSaved(payload);
+        } else if (venue) {
+          const result = payVenueActivity(
+            venue,
+            readVenueState(save, venue),
+            cityDay,
+            cityHour,
+            bookingNight(cityDay, cityHour),
+          );
+          commitVenueOutcome(venue, result, 'set', payload.approved !== false);
+        } else if (live) {
+          dispatch({ type: 'set-complete' });
+          hud.showToast('Set closed. The room stayed past one.', 4);
+        } else {
+          ['loop-built', 'loop-played', 'session-saved'].forEach((type) => dispatch({ type }));
+        }
+      },
+      onClose: () => {
+        sequencerOpen = false;
+        engine.renderer.domElement.focus?.();
+      },
+    });
+    sequencer.onReview((result) => {
+      if (live) {
+        hud.showToast(
+          result.approved ? `The room moves. ${hostName} stops taking notes.` : 'Half the room is still talking. Play through it.',
+          4,
+        );
+        return;
+      }
+      if (result.approved) hud.showToast(`${hostName} nods. That is as close to praise as this room gets.`, 4);
+      else hud.showToast(`“It’s a start. Make me care about bar five,” ${hostName} says.`, 4);
+    });
+  }
+
+  // ----------------------------------------------------------------- tick ---
+
+  function tick({ delta, elapsed: engineElapsed }) {
+    if (destroyed) return;
+    // First real frame: the scene is built and the player is planted, so the
+    // overlay can go. Guarded because a scene swap re-enters the loop.
+    if (!firstFrameSeen) {
+      firstFrameSeen = true;
+      loadingScreen.stage('render');
+      loadingScreen.ready();
+    }
+    // The debug surface is created by the app bootstrap after the session, so
+    // the QA hooks are installed on the first frame that finds it.
+    if (typeof window !== 'undefined' && window.__TGG_WORLD__ && !window.__TGG_WORLD__.vehicleMotion) {
+      window.__TGG_WORLD__.vehicleMotion = vehicleMotionSnapshot;
+      window.__TGG_WORLD__.character = characterSnapshot;
+      window.__TGG_WORLD__.loading = () => loadingScreen.state;
+    }
+    if (playerCharacter?.update) {
+      playerCharacter.update(delta, engine.camera.position.distanceTo(playerMesh?.position || engine.camera.position));
+    }
+    breathing = engineElapsed;
+    const blocked = hud.dialogueOpen || hud.paused || hud.phoneOpen || sequencerOpen || completed || hud.state.completeOpen;
+    npcs.forEach((npc, index) => {
+      const near = distance(player, npc.mesh.position);
+      if (near < 7) {
+        const yaw = Math.atan2(player.x - npc.mesh.position.x, player.z - npc.mesh.position.z);
+        const diff = ((yaw - npc.mesh.rotation.y + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
+        npc.mesh.rotation.y += diff * Math.min(1, delta * 5);
+      }
+      animateAvatar(npc.mesh, { speed: 0, time: engineElapsed + index * 1.7, talking: near < 3.4 });
+    });
+    if (sceneInfo?.rings) {
+      const pulse = reducedMotion ? 1 : 1 + Math.sin(engineElapsed * 2.4) * 0.06;
+      Object.values(sceneInfo.rings).forEach((ring) => {
+        ring.scale.setScalar(pulse);
+        const glow = ring.userData.pulse;
+        if (glow && !reducedMotion) glow.beam.material.opacity = 0.04 + Math.abs(Math.sin(engineElapsed * 1.6)) * 0.05;
+      });
+    }
+    // Presentation-only life: shop glow, sign electricity and road steam.
+    sceneInfo?.animate?.(engineElapsed, { reducedMotion, hour: cityHour });
+    if (districtCast) {
+      districtCast.setFocus(player.x, player.z);
+      districtCast.animate(engineElapsed);
+    }
+    if (blocked) {
+      // Presentation-only life continues under a dialogue: the door slide has
+      // to finish, or the player stays mid-entry with the van undrivable.
+      if (seatEntry || seatExit) advanceSeatTransition(delta);
+      updateCamera(delta);
+      return;
+    }
+
+    elapsed += delta;
+    // One in-game hour every 24 seconds, so schedules visibly change.
+    const previousHour = cityHour;
+    cityHour = (cityHour + delta / 24) % 24;
+    const midnight = cityHour < previousHour;
+    if (midnight) {
+      cityDay += 1;
+      // The royalty ledger settles once per city day. The settlement id inside
+      // the ledger is the authority, so a reload, a second midnight or a
+      // replayed call cannot pay the same night twice.
+      const settled = callbacks.onReleaseDay?.({ day: cityDay });
+      if (settled) {
+        save = settled;
+        hud.setSave(save);
+      }
+    }
+    // Write the clock on every hour, not just at midnight: saving only the
+    // midnight hour is what made a reload drop the player back to 00:00.
+    if (midnight || Math.floor(cityHour) !== Math.floor(previousHour)) {
+      const clocked = callbacks.onWorldClock?.({ hour: cityHour, day: cityDay });
+      if (clocked) save = clocked;
+    }
+    if (midnight) syncPhone();
+    // Re-blend the lighting as the clock moves (twice a second), so dawn and
+    // dusk arrive with the schedules instead of snapping on a preset.
+    lightingAccumulator += delta;
+    if (lightingAccumulator >= 0.5) {
+      lightingAccumulator = 0;
+      engine.applyHour?.(cityHour);
+      syncStreetLife();
+      refreshWeather({ announce: true });
+    }
+    if (run?.status === 'active') missionElapsed += delta;
+    hudAccumulator += delta;
+    if (hudAccumulator > 0.2) {
+      hudAccumulator = 0;
+      hud.setTimer(missionElapsed, mission?.timeLimitSeconds || PAR_SECONDS);
+      if (mission && run) hud.setMission(mission, run);
+      drawMap();
+    }
+
+    if (mode === 'foot') updateFoot(delta);
+    else updateVehicle(delta);
+    // Door closing continues after the body is back on foot, so an exit does
+    // not leave a door frozen half-open when the vehicle update stops.
+    updateVehicleDoors(vanMesh, delta);
+    if (sceneInfo?.venue) {
+      if (isDay4Mission(currentMissionId)) day4InteriorObjectives(delta);
+      else interiorObjectives(delta);
+    } else if (isDay4Mission(currentMissionId)) day4DistrictObjectives(delta);
+    else if (
+      currentMissionId === 'm1-02-the-room' ||
+      currentMissionId === MAYA_INTRO_MISSION_ID ||
+      currentMissionId === MAYA_TAKE_MISSION_ID ||
+      currentMissionId === CHAPTER_EIGHT_PRODUCER_MISSION ||
+      currentMissionId === CHAPTER_NINE_PRODUCER_MISSION
+    ) studioObjectives(delta);
+    else if (!currentMissionId && currentSceneId === 'scene-district') districtObjectives(delta);
+    else if (currentMissionId === 'm1-03-play-it-for-the-city') districtObjectives(delta);
+    else if (currentMissionId === FREIGHT_MISSION_ID) freightRunObjectives(delta);
+    else airportObjectives(delta);
+    traffic?.update(delta, {
+      hour: cityHour,
+      player,
+      playerOnFoot: mode === 'foot',
+      // The parked cargo van is an obstacle too, not only while being driven.
+      van: vanMesh ? { x: vanState.x, z: vanState.z, heading: vanState.heading, speed: vanState.speed } : null,
+      obstacles: sceneInfo.colliders || [],
+      onGreeting: onCitizenGreeting,
+      weather,
+    });
+    const rainOutside = weatherFxEnabled && !sceneInfo?.venue && currentSceneId !== 'scene-studio';
+    weatherFx.update({
+      rain: rainOutside ? weather.rain : 0,
+      wind: weather.wind,
+      center: mode === 'vehicle' ? vanState : player,
+      delta,
+      enabled: weatherFxEnabled,
+      profile: engine.profile,
+    });
+    checkTrafficLaws();
+    discoverLandmarks();
+    // Placed assets stream by distance: the record stays, the mount does not.
+    streamPlacements(delta);
+    updateCamera(delta);
+    // The district's detail tiers follow the camera that was just placed. The
+    // hysteresis inside detailLod keeps a camera hovering on a threshold from
+    // strobing the tiers.
+    if (sceneInfo?.detailLod) {
+      sceneInfo.detailLod.update(engine.camera.position.distanceTo(sceneInfo.root?.position || engine.camera.position));
+    }
+    if (navTarget && distance(player, navTarget) < 6) {
+      hud.showToast(`${navTarget.label} — arrived.`, 3);
+      navTarget = null;
+      drawMap();
+      syncPhone();
+    }
+
+    if (tutorialStage === 0 && missionElapsed > 1.2 && currentMissionId === 'm1-01-deadline-gate-9') {
+      tutorialStage = 1;
+      hud.showTutorial('Hold Shift to sprint. Press P for your phone.', 5);
+    }
+    /*
+     * A finished run has no objective, so nothing should be prompting for one.
+     * `finishMission` clears the prompt once, but the event that completes the
+     * run is dispatched from inside an objective handler that had just written
+     * "Hold E to hand the master over" — and if that frame's later handlers do
+     * not run again, the last prompt is what a player is left looking at. This
+     * is the guarantee: while `completed`, the prompt is empty, every frame.
+     */
+    if (completed && lastPrompt !== null) setPrompt(null);
+    interactPressed = false;
+  }
+
+  // ------------------------------------------------------------ gate 9 call ---
+
+  /** True while Tariq's call is still unanswered for this career. */
+  function needsGate9Call(missionId) {
+    if (missionId !== GATE9_MISSION_ID) return false;
+    if (gate9State(save) !== 'unset') return false;
+    // A legacy save may already have cleared the mission without the flag.
+    return !(save?.progress?.missionsCompleted || []).includes(GATE9_MISSION_ID);
+  }
+
+  /**
+   * Act 1.5.3 at the terminal. The player answers Tariq before the mission
+   * loads: accept records the handoff and continues into m1-01; defer records
+   * the deferral and returns to the menu with the job still on the board.
+   */
+  async function openGate9Call(missionId) {
+    // Stand at the terminal while the phone rings: the mission intro is held
+    // back so the call owns the first conversation of the night.
+    if (!currentSceneId) loadScene('scene-airport', null, { freeRoam: true, intro: false });
+    const activeScene = currentSceneId;
+    const choice = await hud.playDialogue({
+      lines: GATE9_CALL.lines.map((line) => ({ ...line })),
+      branch: { id: 'gate9-call', prompt: GATE9_CALL.prompt, options: GATE9_CALL.options },
+      speakerFor: speakerName,
+    });
+    if (destroyed || currentSceneId !== activeScene) return;
+    // A cancelled call is not an answer. `start()` cancels the open dialogue
+    // when the player switches missions (the #debug hook does this), and the
+    // pending promise then resolves null; treating that as "deferred" would
+    // tear the live game down after the new scene had already loaded.
+    if (choice == null) return;
+    const decided = decideGate9(save, choice);
+    if (!decided.ok) {
+      // Dismissed, or answered in another tab: never overwrite a decision.
+      if (gate9State(save) === 'unset') callbacks.onExit?.();
+      return;
+    }
+    save = callbacks.onGate9Decision?.(decided.save, { choice, deferred: decided.deferred }) || decided.save;
+    hud.setSave?.(save);
+    syncPhone();
+    if (decided.deferred) {
+      hud.showToast?.('Not tonight. Tariq will call at six — Gate 9 is still on the board.', 5);
+      callbacks.onExit?.();
+      return;
+    }
+    hud.showToast?.('You took the call. Crate 808 is waiting at Gate 9.', 4);
+    start(missionId);
+  }
+
+  // ------------------------------------------------------------------ api ---
+
+  function start(missionId, { venueId = null, focus = null, bypassAvailability = false } = {}) {
+    // A mission can start from the phone mid-conversation (usually the previous
+    // mission's intro). Drop that conversation and any completion card before
+    // the scene swap, or they stay on screen and keep input blocked.
+    hud.cancelDialogue?.();
+    hud.hideComplete?.();
+    // Only now is the world actually loading, so only now should the branded
+    // overlay cover the screen. It used to be painted from construction, which
+    // is while the menu is up, and it ate the click that starts the game.
+    loadingScreen.show();
+    // One prerequisite rule for every entry point, including the phone, and one
+    // handoff implementation: `startMission` refuses a locked mission before the
+    // scene swaps (D1) and records the Gate 9 call on the opening mission (D3).
+    // A refused start never touches the save.
+    if (missionId && missionId !== 'free-roam' && !venueId) {
+      // Availability only. The Gate 9 handoff is the player's answer to
+      // Tariq's call (Act 1.5.3), never a side effect of pressing Play.
+      // `bypassAvailability` is the #debug hook: it skips the lock and nothing
+      // else, so scene, beats, decisions and completion stay the real path.
+      if (!bypassAvailability) {
+        const started = startMission(save, missionId, MISSIONS);
+        if (!started.ok) {
+          hud.showToast?.(started.reason || 'That mission is locked.', 3);
+          syncPhone();
+          return { blocked: true, reason: started.reason };
+        }
+        if (needsGate9Call(missionId)) {
+          openGate9Call(missionId);
+          return { pending: 'gate9-call' };
+        }
+      }
+      const persisted = callbacks.onMissionStart?.({ missionId, save });
+      if (persisted) {
+        save = persisted;
+        hud.setSave?.(save);
+        syncPhone();
+      }
+    }
+    if (missionId === 'free-roam' || venueId) {
+      loadScene('scene-district', null, { freeRoam: true });
+      if (venueId) {
+        enterVenue(venueId);
+        const venue = sceneInfo?.venue;
+        if (venue && focus === 'shift' && venue.shift) {
+          navTarget = { x: venue.shift.x, z: venue.shift.z, label: venue.shift.label };
+          hud.showTutorial(`${venue.shift.label} — walk to the staff ring and press E.`, 7);
+          drawMap();
+          syncPhone();
+        } else if (venue && focus === 'activity' && venue.activity) {
+          navTarget = { x: venue.activity.x, z: venue.activity.z, label: venue.activity.prompt };
+          hud.showTutorial(`${venue.name} — walk to the ring and press E to ${venue.activity.prompt}.`, 7);
+          drawMap();
+          syncPhone();
+        }
+      }
+      updateCamera(1 / 60, true);
+      engine.renderer.domElement.focus?.();
+      return { freeRoam: true, venueId: sceneInfo?.venue?.id || null };
+    }
+    loadScene(sceneForMission(missionId), missionId);
+    updateCamera(1 / 60, true);
+    engine.renderer.domElement.focus?.();
+    return { missionId };
+  }
+
+  function restart(missionId = currentMissionId) {
+    return start(missionId || 'free-roam');
+  }
+
+  function destroy() {
+    destroyed = true;
+    unbind();
+    audio.stopEngine();
+    audio.stopAmbience();
+    weatherFx.dispose();
+    clearScene();
+    engine.stop();
+  }
+
+  return {
+    start,
+    restart,
+    destroy,
+    vehicleMotion: vehicleMotionSnapshot,
+    characterPath: characterSnapshot,
+    loading: () => loadingScreen.state,
+    phoneAction,
+    openStudioConsole,
+    navigateTo,
+    tapInteract,
+    syncPhone,
+    applyProfile(profileId) {
+      const applied = engine.applyProfile?.(profileId);
+      const g = engine.graphics;
+      hud.showToast(
+        `${g?.label || applied?.settings?.label || 'Auto'} · ${g?.pixelRatio || 1}× · ${g?.shadows ? `${g.shadowMapSize}px shadows` : 'no shadows'} · ${g?.post ? `bloom ${g.bloom}` : 'no post'} · ${g?.drawDistance || 0} m`,
+        4,
+      );
+      return applied;
+    },
+    /** Measured renderer state, used by the graphics acceptance run. */
+    graphics() {
+      return { ...engine.graphics, render: engine.renderInfo };
+    },
+    applyDisplayProfile(profileId, { silent = false } = {}) {
+      const next = normalizeDisplayProfile(profileId);
+      // Quality ids (`mobile-low`, `pc-high`, …) are renderer profiles, not
+      // display profiles. They used to normalise to `auto`, so asking for
+      // mobile-low and pc-high both applied the same thing and the comparison
+      // was between two identical frames.
+      const quality = QUALITY_PROFILES[profileId] ? profileId : null;
+      const applied = engine.applyProfile?.(quality || engineProfileFor(next, save?.settings?.profile));
+      if (!silent) hud.showToast(`Display: ${displayLabel(next)} · ${applied?.id || engine.profile}.`, 3);
+      return applied?.id || engine.profile;
+    },
+    setTimeOfDay(mode) {
+      // The clock is the single source of truth: choosing a time jumps the
+      // city clock, so the sky and the NPC schedules cannot disagree.
+      const hour = mode === 'day' ? 12 : mode === 'dusk' ? 18.5 : 22;
+      cityHour = hour;
+      lightingAccumulator = 0;
+      const applied = engine.applyHour?.(hour) || engine.applyTimeOfDay?.(mode);
+      syncStreetLife();
+      refreshWeather();
+      hud.showToast(`City clock ${String(Math.floor(hour)).padStart(2, '0')}:${hour % 1 ? '30' : '00'} · ${applied?.label || 'Night'}.`, 2.6);
+    },
+    setWeatherFx(enabled) {
+      weatherFxEnabled = !!enabled;
+      syncStreetLife();
+      refreshWeather();
+      weatherFx.update({ rain: 0, enabled: weatherFxEnabled, profile: engine.profile });
+      hud.showToast(weatherFxEnabled ? 'Weather effects on.' : 'Weather effects off.', 2.6);
+      return weatherFxEnabled;
+    },
+    setSettings(patch) {
+      if (patch.profile) this.applyProfile(patch.profile);
+    },
+    get missionId() {
+      return currentMissionId;
+    },
+    get objective() {
+      return currentStep(run)?.objectiveId || null;
+    },
+    get progress() {
+      return objectiveProgress(run);
+    },
+    get sceneName() {
+      // The attached scene, not the mission it belongs to. This used to be
+      // derived from the mission id and answered "airport" while the district
+      // cast was walking a street, which is the same class of lie as reading a
+      // stale LOD level: a debug field that reports intent instead of state.
+      return currentSceneId ? currentSceneId.replace(/^scene-/, '') : 'none';
+    },
+    get inputState() {
+      return { held: interactHeld, key: keyInteractHeld, touch: !!hud.touchState.interact };
+    },
+    /** QA hook: force the mission forward as if the player acted. */
+    debugDispatch(type, payload = {}) {
+      return dispatch({ type, ...payload });
+    },
+    /** QA hook: place the player for a framed acceptance run. */
+    debugTeleport(x, z, heading = player?.heading || 0) {
+      observePose = null;
+      if (!playerMesh) return null;
+      player = { ...player, x, z, heading, speed: 0 };
+      footYaw = heading;
+      playerMesh.position.set(x, 0, z);
+      playerMesh.rotation.y = heading;
+      updateCamera(1 / 60, true);
+      return { x, z, heading };
+    },
+    /**
+     * QA hook: pin the camera to an exact world pose so a roof, a facade or a
+     * texture can be judged as pixels. `debugObserve()` with no arguments
+     * clears it. Teleporting also clears it.
+     */
+    debugObserve({ x, y, z, tx, ty, tz } = {}) {
+      if (x == null || y == null || z == null) {
+        observePose = null;
+        updateCamera(1 / 60, true);
+        return null;
+      }
+      observePose = {
+        x,
+        y,
+        z,
+        tx: tx ?? x,
+        ty: ty ?? y,
+        tz: tz ?? z,
+      };
+      updateCamera(1 / 60, true);
+      const camera = engine.camera.position;
+      return { ...observePose, camera: { x: camera.x, y: camera.y, z: camera.z } };
+    },
+    /** QA hook: orbit and zoom the acceptance camera without touching input. */
+    debugCamera({ yaw = orbitYaw, pitch = orbitPitch, distance = cameraDistance } = {}) {
+      orbitYaw = yaw;
+      orbitPitch = pitch;
+      cameraDistance = distance;
+      updateCamera(1 / 60, true);
+      return {
+        yaw: orbitYaw,
+        pitch: orbitPitch,
+        distance: cameraDistance,
+        // QA read-out: where the lens actually ended up and why. A walk along a
+        // facade can then be judged by numbers, not only by eye.
+        position: {
+          x: Number(engine.camera.position.x.toFixed(3)),
+          y: Number(engine.camera.position.y.toFixed(3)),
+          z: Number(engine.camera.position.z.toFixed(3)),
+        },
+        collision: cameraCollision,
+      };
+    },
+    /** Rebuild the player's look in place, keeping position, heading and mode. */
+    setAvatar(avatar) {
+      if (!avatar || !playerMesh) return false;
+      const spot = { x: player.x, z: player.z, heading: player.heading };
+      releasePlayerMesh();
+      spawnPlayer(avatar, spot);
+      return true;
+    },
+    get playerOutfit() {
+      return avatarOutfitId(save?.profile?.avatar);
+    },
+    /** Which body the player is wearing; the acceptance tests assert this. */
+    get playerBody() {
+      return playerFigure ? playerIdentity.id : 'studio-2026';
+    },
+    /** Honest identity state for acceptance runs and the settings panel. */
+    get playerIdentity() {
+      return {
+        status: playerIdentityStatus,
+        asset: playerIdentity.assetId || playerIdentity.id,
+        label: playerIdentity.label,
+        license: playerIdentity.license,
+        faceRig: !!playerIdentity.faceRig,
+        error: playerIdentityError,
+      };
+    },
+    setVehiclePaint(paint) {
+      if (!vanMesh?.userData?.paint || !/^#[0-9a-f]{6}$/i.test(paint)) return false;
+      vanMesh.userData.paint.color.set(paint);
+      return true;
+    },
+    /**
+     * QA hook: publish a verified `.tggworld` package from the Builder and mount
+     * it in the live scene. Reports the measured mount, not the intent.
+     */
+    async debugDeliverWorldPackage(text) {
+      return stageDeliveredPackage(text);
+    },
+    /** QA hook: what this session has delivered, current version per asset. */
+    debugDeliveredAssets() {
+      return deliveryAssets(worldDelivery);
+    },
+
+    /* ------------------------------------------- world asset library --- */
+
+    /** QA hook: is each placed asset actually resident in the render scene? */
+    debugPlacedAssets() {
+      return placementState.placements.map((placement) => {
+        const handle = placedAssets.get(placement.id);
+        const container = handle?.container;
+        return {
+          id: placement.id,
+          assetId: placement.assetId,
+          inScene: !!container && container.parent === engine.scene,
+          parent: container?.parent ? container.parent.type || container.parent.name : null,
+          visible: container?.visible ?? null,
+          position: container ? { x: +container.position.x.toFixed(2), y: +container.position.y.toFixed(2), z: +container.position.z.toFixed(2) } : null,
+          record: handle?.record?.() ?? null,
+        };
+      });
+    },
+
+    /**
+     * QA read-out for streaming: what is mounted, what is only a record, and how
+     * far each one is. A released placement must still appear here with a
+     * distance, because streaming never deletes a record.
+     */
+    debugStreamPlacements() {
+      return placementState.placements.map((placement) => {
+        const failure = streamFailures.get(placement.id);
+        return {
+          id: placement.id,
+          assetId: placement.assetId,
+          distance: Number(Math.hypot(placement.x - player.x, placement.z - player.z).toFixed(1)),
+          mounted: placedAssets.has(placement.id),
+          pending: streaming.has(placement.id),
+          // Why the last mount failed, or null. A silent failure is not a state
+          // a QA run or a player can tell apart from "not in range yet".
+          error: failure?.message ?? null,
+          failedAttempts: failure?.attempts ?? 0,
+          retryIn: failure ? Number(Math.max(0, MOUNT_RETRY_AFTER - (streamClock - failure.at)).toFixed(1)) : 0,
+        };
+      });
+    },
+
+    /** Everything the in-game asset library lists. Normal interface, not QA. */
+    worldAssetLibrary() {
+      return {
+        assets: deliveryAssets(worldDelivery),
+        placements: placementState.placements.map((placement) => ({ ...placement })),
+        store: deliveryStore.kind,
+        note: deliveryNote,
+      };
+    },
+
+    /** Load one delivered asset in front of the player for inspection. */
+    async previewDelivered(assetId) {
+      const asset = deliveryAssets(worldDelivery).find((entry) => entry.assetId === assetId);
+      if (!asset) return { mounted: false, errors: [{ id: 'unknown_asset', message: `${assetId} is not delivered.` }] };
+      return stageAsset({
+        assetId,
+        version: asset.version,
+        base: DELIVERY_BASE,
+        ledgerUrl: `${DELIVERY_BASE}/asset-ledger.json`,
+        fetchImpl: createDeliveryFetch(worldDelivery),
+      });
+    },
+
+    /** Put a delivered asset into the world and remember where it went. */
+    async placeDelivered({ assetId, x = null, z = null, heading = null, scale = 1 } = {}) {
+      const asset = deliveryAssets(worldDelivery).find((entry) => entry.assetId === assetId);
+      if (!asset) return { ok: false, error: 'unknown_asset', message: `${assetId} is not delivered.` };
+      // "Place here" puts the asset in front of the player, not inside them —
+      // and not inside the wall they happen to be facing.
+      const aim = placementFromPlayer(player, cameraHeading(), { distance: 6 });
+      const spot = clearSpot(aim);
+      if (spot.blocked) {
+        return {
+          ok: false,
+          error: 'no_room',
+          message: 'There is no clear floor in front of you. Turn around or step back, then place it again.',
+        };
+      }
+      const added = addPlacement(placementState, {
+        assetId,
+        version: asset.version,
+        x: x == null ? spot.x : x,
+        z: z == null ? spot.z : z,
+        heading: heading == null ? spot.heading : heading,
+        scale,
+      }, { bounds: placementBounds() });
+      if (!added.ok) return added;
+      placementState = added.state;
+      const mounted = await mountPlacement(added.placement, { silent: false });
+      if (!mounted.ok) {
+        placementState = removePlacement(placementState, added.placement.id).state;
+        return { ok: false, error: 'mount_failed', message: mounted.errors?.[0]?.message || 'The asset could not be mounted.', state: placementState };
+      }
+      savePlacements();
+      return { ok: true, placement: added.placement, record: mounted.record, clamped: !!added.clamped, nudged: !!spot.moved };
+    },
+
+    /** Move, rotate or rescale a placed asset. */
+    updatePlaced(id, patch = {}) {
+      const updated = updatePlacement(placementState, id, patch, { bounds: placementBounds() });
+      if (!updated.ok) return updated;
+      placementState = updated.state;
+      applyPlacementTransform(updated.placement);
+      savePlacements();
+      return { ok: true, placement: updated.placement, clamped: !!updated.clamped };
+    },
+
+    /** Remove a placed asset from the scene and from the saved layout. */
+    removePlaced(id) {
+      const handle = placedAssets.get(id);
+      if (!handle) return { ok: false, error: 'missing', message: `No mounted placement ${id}.` };
+      handle.dispose?.();
+      placedAssets.delete(id);
+      placedColliders.delete(id);
+      const removed = removePlacement(placementState, id);
+      if (!removed.ok) return removed;
+      placementState = removed.state;
+      savePlacements();
+      return { ok: true, placements: placementState.placements.length };
+    },
+
+    /** Swap which delivered asset a placement shows, keeping its spot. */
+    async replacePlaced(id, assetId) {
+      const asset = deliveryAssets(worldDelivery).find((entry) => entry.assetId === assetId);
+      if (!asset) return { ok: false, error: 'unknown_asset', message: `${assetId} is not delivered.` };
+      const replaced = replacePlacementAsset(placementState, id, { assetId, version: asset.version });
+      if (!replaced.ok) return replaced;
+      placementState = replaced.state;
+      const mounted = await mountPlacement(replaced.placement, { silent: false });
+      if (!mounted.ok) return { ok: false, error: 'mount_failed', message: mounted.errors?.[0]?.message || 'The replacement could not be mounted.' };
+      savePlacements();
+      return { ok: true, placement: replaced.placement, record: mounted.record };
+    },
+
+    /** Mount the version a delivery replaced, without touching the ledger. */
+    async rollbackDelivered(assetId) {
+      return stageAsset({
+        assetId,
+        rollback: true,
+        base: DELIVERY_BASE,
+        ledgerUrl: `${DELIVERY_BASE}/asset-ledger.json`,
+        fetchImpl: createDeliveryFetch(worldDelivery),
+      });
+    },
+    /** Park the cargo van somewhere: used to test drive objectives without a long run. */
+    debugSetVan(x, z, heading = vanState?.heading || 0) {
+      if (!vanState) return null;
+      vanState = { ...vanState, x, z, heading, speed: 0 };
+      if (vanMesh) {
+        vanMesh.position.set(x, 0, z);
+        vanMesh.rotation.y = heading;
+      }
+      if (mode === 'vehicle') {
+        player.x = x;
+        player.z = z;
+        player.heading = heading;
+        footYaw = heading;
+      }
+      drawMap();
+      return { x, z, heading };
+    },
+    debugEnterVehicle(seatId = 'driver') {
+      enterVehicle(seatId);
+      return {
+        mode,
+        body: playerFigure ? playerIdentity.id : 'studio-2026',
+        seated: playerSeated,
+        role: playerFigure?.role || null,
+        camera: vehicleCamera,
+      };
+    },
+    /** QA hook: step out on the kerb side, including mid-conversation. */
+    debugExitVehicle() {
+      const exited = exitVehicle();
+      return { exited, ...this.debugDriveState() };
+    },
+    /** QA hook: the active vehicle's configuration and live mesh contract. */
+    debugVehicle() {
+      return vehicleInfo();
+    },
+    /**
+     * QA hook: the live driving state.
+     *
+     * Driving input is refused while the seat-entry slide is running, which is
+     * 0.9 s of simulation time. At software-rendering frame rates that is many
+     * seconds of wall time, so a QA run has to be able to see the gate instead
+     * of pressing keys into it and concluding the vehicle is broken.
+     */
+    debugDriveState() {
+      return {
+        mode,
+        seat: playerSeatId,
+        seated: playerSeated,
+        entering: !!seatEntry,
+        exiting: !!seatExit,
+        entryProgress: seatEntry ? Math.round(Math.min(1, seatEntry.elapsed / seatEntry.duration) * 100) / 100 : null,
+        canDrive: mode === 'vehicle' && playerSeatId === 'driver' && !seatEntry && !seatExit,
+        speed: Math.round(vanState.speed * 100) / 100,
+        x: Math.round(vanState.x * 100) / 100,
+        z: Math.round(vanState.z * 100) / 100,
+        heading: Math.round(vanState.heading * 100) / 100,
+      };
+    },
+    /**
+     * QA hook: what the renderer actually holds. Texture *objects* count tiling
+     * variants; `uniqueImages` counts decoded images, which is the number that
+     * maps onto GPU memory.
+     */
+    debugTextureAudit() {
+      const seen = new Set();
+      const images = new Set();
+      let textures = 0;
+      let mapped = 0;
+      const repeatKeys = new Map();
+      const visit = (texture) => {
+        if (!texture || seen.has(texture)) return;
+        seen.add(texture);
+        textures += 1;
+        const image = texture.image;
+        // Identity, not URL: a repeat variant is a second texture object over
+        // the same decoded image, and that is the distinction being measured.
+        if (image) images.add(image);
+        const key = image?.currentSrc || image?.src || image?.uuid || null;
+        const repeat = texture.repeat ? `${texture.repeat.x}x${texture.repeat.y}` : '';
+        const base = String(key || '').split('/').pop() || 'canvas';
+        const bucket = `${base}@${repeat}`;
+        repeatKeys.set(bucket, (repeatKeys.get(bucket) || 0) + 1);
+      };
+      sceneInfo?.root?.traverse((node) => {
+        if (!node.isMesh) return;
+        const materials = Array.isArray(node.material) ? node.material : [node.material];
+        materials.forEach((material) => {
+          if (!material) return;
+          mapped += 1;
+          visit(material.map);
+          visit(material.normalMap);
+          visit(material.roughnessMap);
+          visit(material.metalnessMap);
+          visit(material.aoMap);
+          visit(material.emissiveMap);
+          visit(material.envMap);
+        });
+      });
+      const busiest = [...repeatKeys.entries()].sort((a, b) => b[1] - a[1]).slice(0, 6);
+      return { textures, uniqueImages: images.size, materialSlots: mapped, busiest };
+    },
+    /** QA hook: replace the active vehicle without a garage UI. */
+    debugSetVehicleType(id) {
+      return switchVehicleType(id);
+    },
+    /** QA hook: hinge openness for every door on the active vehicle. */
+    debugDoors() {
+      return vehicleDoorState(vanMesh);
+    },
+    /** QA hook: hold a door open or closed for inspection and evidence. */
+    debugSetDoor(id, open = true) {
+      return open ? openVehicleDoor(vanMesh, id) : closeVehicleDoor(vanMesh, id);
+    },
+    /** Public control used by the keyboard and the mobile CAM button. */
+    cycleVehicleCamera() {
+      return cycleVehicleCamera();
+    },
+    /** Switch to the wide road-reading camera while immersive driving view is active. */
+    setDrivingView(active) {
+      return setDrivingView(active);
+    },
+    /** QA hook: the fitted occupant pose and solved foot gaps. */
+    debugOccupantFit() {
+      if (!occupantFit) return null;
+      const point = (node) => {
+        if (!node) return null;
+        const p = node.getWorldPosition(new THREE.Vector3());
+        return { x: Number(p.x.toFixed(3)), y: Number(p.y.toFixed(3)), z: Number(p.z.toFixed(3)) };
+      };
+      return {
+        seat: playerSeatId,
+        pose: occupantFit.last.pose,
+        footGaps: occupantFit.last.footGaps.slice(),
+        handGaps: occupantFit.last.handGaps.slice(),
+        toes: occupantFit.bones.toe.map(point),
+        knees: occupantFit.bones.lowerLeg.map(point),
+      };
+    },
+    /** QA hook: where the driver's hands actually are relative to the rim. */
+    debugDriverFit() {
+      if (!vanMesh || !drivingAnimator) return null;
+      vanMesh.updateMatrixWorld(true);
+      const grips = vanMesh.userData.wheelGrips;
+      // Contact is the palm of the procedural rig or the middle-finger
+      // metacarpal of the authored rig. The hand/wrist bone stays behind it, so
+      // both are reported instead of hiding the wrist gap.
+      const contacts = drivingAnimator.bones?.palms?.length
+        ? drivingAnimator.bones.palms
+        : drivingAnimator.bones?.contact?.some(Boolean)
+          ? drivingAnimator.bones.contact
+          : drivingAnimator.bones?.hand || [];
+      const wrists = drivingAnimator.bones?.palms?.length
+        ? drivingAnimator.bones.wrists
+        : drivingAnimator.bones?.wrists?.length
+          ? drivingAnimator.bones.wrists
+          : drivingAnimator.bones?.hand || [];
+      const world = (node) => (node ? node.getWorldPosition(new THREE.Vector3()) : null);
+      const point = (node) => {
+        const position = world(node);
+        return position
+          ? { x: Number(position.x.toFixed(3)), y: Number(position.y.toFixed(3)), z: Number(position.z.toFixed(3)) }
+          : null;
+      };
+      const pair = (key) => {
+        const index = key === 'left' ? 0 : 1;
+        const grip = point(grips?.[key]);
+        const contact = point(contacts[index]);
+        const wrist = point(wrists[index]);
+        const distance = (a, b) => a && b
+          ? Number(Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z).toFixed(3))
+          : null;
+        return { grip, contact, wrist, gap: distance(grip, contact), wristGap: distance(grip, wrist) };
+      };
+      // Authored rigs expose the joints, so the acceptance run can prove the
+      // upper arm and forearm lengths did not change and the elbow stayed bent.
+      let armFit = null;
+      if (drivingAnimator.kind === 'authored') {
+        armFit = ['left', 'right'].map((side, index) => {
+          const shoulder = world(drivingAnimator.bones.upperArm?.[index]);
+          const elbow = world(drivingAnimator.bones.lowerArm?.[index]);
+          const hand = world(wrists[index]);
+          if (!shoulder || !elbow || !hand) return { side, complete: false };
+          const upper = shoulder.distanceTo(elbow);
+          const fore = elbow.distanceTo(hand);
+          const a = shoulder.clone().sub(elbow).normalize();
+          const b = hand.clone().sub(elbow).normalize();
+          const degrees = THREE.MathUtils.radToDeg(Math.acos(Math.min(1, Math.max(-1, a.dot(b)))));
+          return {
+            side,
+            upperArm: Number(upper.toFixed(3)),
+            forearm: Number(fore.toFixed(3)),
+            elbowDegrees: Number(degrees.toFixed(1)),
+          };
+        });
+      }
+      const controls = vanMesh.userData.controls;
+      const pedalAnchors = vanMesh.userData.pedalContacts;
+      const point3 = (node) => {
+        const position = world(node);
+        return position
+          ? { x: Number(position.x.toFixed(3)), y: Number(position.y.toFixed(3)), z: Number(position.z.toFixed(3)) }
+          : null;
+      };
+      // Toe-on-pedal is the real contact claim: the ankle is deliberately
+      // behind the pad, so an ankle measurement alone cannot prove a press.
+      const feet = ['left', 'right'].map((side, index) => {
+        const foot = world(drivingAnimator.bones.foot?.[index]);
+        const toe = world(drivingAnimator.bones.toe?.[index]);
+        const pedal = world(index === 0 ? controls?.brakePedal : controls?.accelerator);
+        const contact = world(index === 0 ? pedalAnchors?.brake : pedalAnchors?.accelerator);
+        return {
+          side,
+          foot: point3(drivingAnimator.bones.foot?.[index]),
+          toe: point3(drivingAnimator.bones.toe?.[index]),
+          pedal: point3(index === 0 ? controls?.brakePedal : controls?.accelerator),
+          contact: point3(index === 0 ? pedalAnchors?.brake : pedalAnchors?.accelerator),
+          gap: foot && pedal ? Number(foot.distanceTo(pedal).toFixed(3)) : null,
+          toeGap: toe && contact ? Number(toe.distanceTo(contact).toFixed(3)) : null,
+        };
+      });
+      return {
+        kind: drivingAnimator.kind,
+        height: playerMesh?.userData?.rig?.height ?? null,
+        armFit,
+        feet,
+        left: pair('left'),
+        right: pair('right'),
+      };
+    },
+    /** QA hook: select a vehicle camera without sending a key event. */
+    debugSetVehicleCamera(id) {
+      setVehicleCamera(id, { announce: false });
+      updateCamera(1 / 60, true);
+      return vehicleCameraInfo();
+    },
+    /** QA hook: advance the same camera cycle used by C / the CAM button. */
+    debugCycleVehicleCamera() {
+      cycleVehicleCamera();
+      updateCamera(1 / 60, true);
+      return vehicleCameraInfo();
+    },
+    /**
+     * QA hook: the frame the renderer is actually showing.
+     *
+     * The config knows where a lens is *meant* to sit; only the live transform
+     * knows where smoothing put it. A boom that trails the van through a wall at
+     * speed is invisible in the authored pose, so acceptance runs read these
+     * numbers instead of trusting the profile.
+     */
+    debugVehicleCameraFrame() {
+      const camera = engine.camera;
+      if (!camera) return null;
+      const position = camera.position.clone();
+      const colliders = sceneInfo?.colliders || [];
+      // A camera inside a box is a lens through geometry: report which box so a
+      // failure names the building instead of only a coordinate.
+      const inside = colliders.find((box) => position.x > box.minX && position.x < box.maxX
+        && position.z > box.minZ && position.z < box.maxZ) || null;
+      const round = (value) => Math.round(value * 100) / 100;
+      return {
+        mode: vehicleCamera,
+        info: vehicleCameraInfo(),
+        speed: round(vanState.speed),
+        van: { x: round(vanState.x), z: round(vanState.z), heading: round(vanState.heading) },
+        camera: { x: round(position.x), y: round(position.y), z: round(position.z) },
+        target: { x: round(cameraTarget.x), y: round(cameraTarget.y), z: round(cameraTarget.z) },
+        boom: round(Math.hypot(position.x - cameraTarget.x, position.z - cameraTarget.z)),
+        fov: round(camera.fov),
+        near: camera.near,
+        inside: inside ? { tag: inside.tag || null, minX: inside.minX, maxX: inside.maxX, minZ: inside.minZ, maxZ: inside.maxZ } : null,
+      };
+    },
+    /** QA hook: walk straight into a venue without the drive. */
+    debugEnterVenue(venueId) {
+      enterVenue(venueId);
+      return sceneInfo?.venue?.id || null;
+    },
+    /** QA hook: leave through the real exit path, including show abandonment. */
+    debugLeaveVenue() {
+      const show = crownShow ? 'crown' : circuitShow ? 'circuit' : null;
+      leaveVenue();
+      return {
+        left: !sceneInfo?.venue,
+        abandoned: show,
+        crownShow: !!crownShow,
+        circuitShow: !!circuitShow,
+        plan: crownShowPlan(save, { day: cityDay, hour: cityHour }).status,
+      };
+    },
+    /** QA hook: jump the city clock to an hour so schedules can be checked. */
+    debugSetHour(hour) {
+      cityHour = ((Number(hour) % 24) + 24) % 24;
+      lightingAccumulator = 0;
+      engine.applyHour?.(cityHour);
+      syncStreetLife();
+      refreshWeather({ announce: true });
+      return cityHour;
+    },
+    /** QA hook: set the in-game day without changing the save file format. */
+    debugSetDay(day) {
+      const next = Math.max(1, Math.floor(Number(day) || 1));
+      cityDay = next;
+      save = { ...save, world: { ...save.world, day: cityDay } };
+      save = callbacks.onDebugSave?.(save) || save;
+      hud.setSave(save);
+      syncPhone();
+      return cityDay;
+    },
+    /** QA hook: inspect the authored cast's materials and LOD levels. */
+    /**
+     * QA hook: read or switch the crowd profile. Returns the selected profile
+     * and its effective cap so mobile behaviour is observable, not assumed.
+     */
+    debugPopulation(options = {}) {
+      if (options?.profile) districtCast?.setProfile(options.profile);
+      const stats = districtCast?.debugPopulation?.() ?? null;
+      return { ...stats, figures: districtCast?.debug?.().length ?? 0 };
+    },
+    debugCast() {
+      const meshes = [];
+      districtCast?.group?.traverse((node) => {
+        if (!node.isMesh) return;
+        const material = Array.isArray(node.material) ? node.material[0] : node.material;
+        meshes.push({
+          name: node.name,
+          skinned: !!node.isSkinnedMesh,
+          map: !!material?.map,
+          color: material?.color?.getHexString?.(),
+          visible: node.visible,
+        });
+      });
+      const levels = [];
+      districtCast?.group?.children?.forEach((child) => {
+        if (!child.isLOD) return;
+        // Read the level that is actually visible, not getCurrentLevel(): the
+        // cast pins a level while autoUpdate is off, and that getter goes stale.
+        const drawn = drawnTier(child);
+        levels.push({
+          drawnTier: drawn,
+          drawn: tierName(drawn),
+          visible: child.visible,
+          x: Number(child.position.x.toFixed(1)),
+          z: Number(child.position.z.toFixed(1)),
+        });
+      });
+      return {
+        loaded: districtCast?.loaded ?? 0,
+        ready: districtCast?.ready ?? false,
+        error: districtCast?.error ?? null,
+        rejections: districtCast?.rejections ?? [],
+        population: districtCast?.debugPopulation?.() ?? null,
+        meshes,
+        levels,
+        figures: districtCast?.debug?.() ?? [],
+      };
+    },
+    /**
+     * QA hook: mount a delivered asset's chain in the staging container.
+     *
+     * The chain is chosen from the quality profile the engine is running unless
+     * one is named explicitly, which is how "the right chain loaded" is checked
+     * rather than assumed. Only that asset's previous mount is replaced, so two
+     * assets can stand in staging together.
+     */
+    debugStageAsset(options = {}) {
+      return stageAsset(options);
+    },
+    /**
+     * QA hook: the staging read-back. With no argument it reports every mount,
+     * which is what proves one container per asset rather than a stack.
+     */
+    debugStagingAsset(assetId = null) {
+      if (assetId) {
+        const handle = stagingAssets.get(assetId);
+        return handle ? stagingRecord(handle) : { mounted: false, assetId };
+      }
+      const handles = [...stagingAssets.values()];
+      return {
+        mounted: handles.length,
+        containers: handles.map((handle) => ({
+          assetId: handle.assetId,
+          version: handle.reference.version,
+          chain: handle.chain,
+          selection: handle.selection,
+        })),
+        assets: handles.map((handle) => stagingRecord(handle)),
+      };
+    },
+    /**
+     * QA hook: every staging container in the scene, found by walking it rather
+     * than by trusting the mount map. A failed mount must leave nothing here.
+     */
+    debugStagingScan() {
+      const found = [];
+      engine.scene?.traverse?.((node) => {
+        if (node.userData?.stagingKey) {
+          found.push({ name: node.name, key: node.userData.stagingKey, chain: node.userData.chain, selection: node.userData.selection });
+        }
+      });
+      return { found: found.length, keys: found };
+    },
+    /** QA hook: move a staging asset to a distance and read the selected LOD. */
+    debugStagingDistance(meters, assetId = STAGING_ASSET) {
+      const handle = stagingAssets.get(assetId);
+      return handle ? handle.distanceProbe(meters) : { mounted: false, assetId };
+    },
+    /** QA hook: unmount one staging asset, or all of them, with its resources. */
+    debugUnstageAsset(assetId = null) {
+      const ids = assetId ? [assetId] : [...stagingAssets.keys()];
+      const disposed = ids.filter((id) => stagingAssets.get(id)?.dispose?.()).length;
+      ids.forEach((id) => stagingAssets.delete(id));
+      return { disposed, mounted: stagingAssets.size };
+    },
+    /** QA hook: mount the ledger's previous delivery, replacing the current one. */
+    debugRollbackAsset({ assetId = STAGING_ASSET } = {}) {
+      return stageAsset({ assetId, rollback: true });
+    },
+    /** QA hook: the Studio Row frontage as the district actually built it. */
+    debugStudioRow({ visible = null } = {}) {
+      const row = sceneInfo?.studioRow || null;
+      if (!row) return { present: false };
+      if (typeof visible === 'boolean') row.group.visible = visible;
+      let meshes = 0;
+      let triangles = 0;
+      row.group.traverse((node) => {
+        if (!node.isMesh) return;
+        meshes += 1;
+        const geometry = node.geometry;
+        triangles += Math.round((geometry?.index?.count || geometry?.attributes?.position?.count || 0) / 3);
+      });
+      return {
+        present: true,
+        quality: row.quality,
+        visible: row.group.visible,
+        meshes,
+        triangles,
+        colliders: row.colliders.length,
+        practicals: row.practicals,
+      };
+    },
+    /** QA hook: the studio desk's own read-back, and the booking path it drives. */
+    debugStudioBooking({ optionId = null } = {}) {
+      const sheet = studioBookingPrompt(save, { day: cityDay, hour: cityHour });
+      if (!optionId) {
+        return {
+          prompt: sheet.label,
+          action: sheet.action,
+          booking: sheet.read.booking,
+          appointments: sheet.read.appointments,
+          cash: sheet.read.cash,
+          open: sheet.read.open,
+          day: cityDay,
+          hour: cityHour,
+          venueState: sheet.read.state,
+        };
+      }
+      const booked = bookStudioRoom(save, { optionId, day: cityDay, hour: cityHour });
+      if (!booked.ok) return { ok: false, reason: booked.reason, prompt: sheet.label };
+      const updated = callbacks.onStudioBooking?.({ save: booked.save, booking: booked });
+      save = updated || booked.save;
+      hud.setSave(save);
+      hud.showToast(`Booked · ${booked.label}`, 4.2);
+      return { ok: true, label: booked.label, cash: save.profile?.cash, xp: save.profile?.xp, state: booked.state };
+    },
+    /** QA hook: score a take without waiting on the lane. */
+    debugTake({ beatId = 'boom-bap', mixId = 'ride', deltas = [] } = {}) {
+      const score = scoreTake({ beatId, mixId, hits: deltas.map((delta) => ({ delta })) });
+      return { ...score, qualifies: qualifiesForLabel(score) };
+    },
+    /** QA hook: the label door, its prompt and everything it remembers. */
+    debugLabel() {
+      return {
+        prompt: labelPrompt(save, { masters: readMusic(save).tracks.length }),
+        read: readLabelDeal(save),
+        music: readMusic(save),
+        point: NORTHSIDE_LABEL.point,
+      };
+    },
+    /** QA hook: cut a scored take through the real settlement, without the lane. */
+    debugRecordTake({ beatId = 'boom-bap', mixId = 'low-end', deltas = null } = {}) {
+      const sheet = studioBookingPrompt(save, { day: cityDay, hour: cityHour });
+      if (sheet.action !== 'booked') return { ok: false, reason: 'The room is not booked.', action: sheet.action };
+      const hits = Array.isArray(deltas) && deltas.length ? deltas : Array.from({ length: 12 }, () => 3);
+      const take = scoreTake({ beatId, mixId, hits: hits.map((delta) => ({ delta })) });
+      const state = readVenueState(save, STUDIO_BOOKING_VENUE);
+      const result = payVenueActivity(
+        STUDIO_BOOKING_VENUE,
+        state,
+        cityDay,
+        cityHour,
+        bookingNight(cityDay, cityHour),
+      );
+      if (!result) return { ok: false, reason: 'The session is already paid tonight.' };
+      commitVenueOutcome(STUDIO_BOOKING_VENUE, result, 'session', true, take);
+      return {
+        ok: true,
+        take: { grade: take.grade, percent: take.percent, beatLabel: take.beatLabel, mixLabel: take.mixLabel },
+        music: readMusic(save),
+        cash: save.profile?.cash,
+        second: secondSingleStatus(save),
+      };
+    },
+    /** QA/phone summary of Imani's second single, with an optional step nudge. */
+    debugSecondSingle({ event = null } = {}) {
+      if (event) {
+        const result = noteSecondSingle(event);
+        return {
+          ...secondSingleStatus(save),
+          ok: !!result?.ok,
+          reason: result?.reason || null,
+          complete: !!result?.complete,
+        };
+      }
+      return secondSingleStatus(save);
+    },
+    /** QA hook: release the newest master through the desk without the dialogue. */
+    debugRelease({ trackId = null, channel = 'northside' } = {}) {
+      const desk = releaseDesk(save);
+      const target = trackId || desk.track?.id;
+      if (!target) return { ok: false, reason: 'No unreleased master in the portfolio.' };
+      const released = releaseTrack(save, { trackId: target, channel, day: cityDay, hour: cityHour });
+      if (!released.ok) return { ok: false, reason: released.reason };
+      save =
+        callbacks.onMusic?.({ save: released.save, title: `Released · ${released.track.title}`, body: released.line }) || released.save;
+      hud.setSave(save);
+      syncPhone();
+      return { ok: true, track: released.track, rate: released.rate, master: released.master, music: readMusic(save) };
+    },
+    /** QA hook: read PRESS HOUSE's desk without walking there. */
+    debugPromotion() {
+      return { ...promotionSummary(save), prompt: promotionPrompt(save, { day: cityDay }), tracks: promotionTracks(save).map((track) => ({ id: track.id, title: track.title, percent: track.percent, audience: track.audience })) };
+    },
+    /** QA hook: buy a campaign through the real start path. */
+    debugStartCampaign({ trackId = null, campaignId = 'street-push' } = {}) {
+      const target = trackId || promotionTracks(save)[0]?.id;
+      if (!target) return { ok: false, reason: 'No released master to push.' };
+      const started = startCampaign(save, { trackId: target, campaignId, day: cityDay });
+      if (!started.ok) return { ok: false, reason: started.reason };
+      save = callbacks.onPromotion?.({ save: started.save, campaign: started.campaign, line: started.line }) || started.save;
+      hud.setSave(save);
+      syncPhone();
+      return { ok: true, campaign: started.campaign, prompt: promotionPrompt(save, { day: cityDay }), music: readMusic(save), cash: save.profile?.cash };
+    },
+    /** QA hook: start or step a booked Live Circuit set through the real path. */
+    debugCircuit({ venueId = null, start = false, settle = false, setlistIds = null } = {}) {
+      const pick = (id) => circuitBookingFor(save, { venueId: id, day: cityDay, hour: cityHour });
+      const booking = venueId ? pick(venueId) : CIRCUIT_VENUE_IDS.map(pick).find(Boolean) || null;
+      if (start) {
+        if (!booking) return { ok: false, reason: 'No accepted booking at a circuit room.' };
+        const venue = VENUES.find((entry) => entry.id === booking.venueId);
+        const gig = circuitGig(save, { venueId: booking.venueId, day: cityDay, hour: cityHour });
+        if (!gig.ok) return gig;
+        const ids = setlistIds || crownSetlistOptions(save).slice(0, gig.minSongs).map((track) => track.id);
+        const checked = circuitSetlistCheck(save, { venueId: booking.venueId, trackIds: ids });
+        if (!checked.ok) return checked;
+        const timeline = crownPerformanceTimeline(checked.tracks);
+        circuitShow = {
+          venue,
+          booking,
+          gig,
+          songs: timeline.songs,
+          timeline,
+          energy: 62,
+          elapsed: 0,
+          cues: 0,
+          cueCount: 0,
+          accuracySum: 0,
+          phase: 'stage',
+        };
+        hud.setMission(
+          { title: booking.title, objectives: [] },
+          { steps: [{ objectiveId: 'circuit-set', label: `Play ${checked.tracks.length} songs at ${venue.name}` }], stepIndex: 0 },
+        );
+        return { ok: true, venue: booking.venueId, songs: checked.tracks.map((track) => track.title), gig: { guarantee: gig.guarantee, minSongs: gig.minSongs, threshold: gig.threshold } };
+      }
+      if (settle) {
+        if (!circuitShow) return { ok: false, reason: 'No circuit set on stage.' };
+        circuitShow.phase = 'playing';
+        circuitShow.elapsed = 0;
+        const hits = [];
+        for (;;) {
+          const next = circuitShow.songs.find((song) => !song.resolved);
+          if (!next) break;
+          circuitShow.elapsed = next.cue;
+          const cue = crownCueAt(circuitShow.songs, circuitShow.elapsed);
+          const hit = cue ? hitCircuitCue(cue) : null;
+          if (!hit) next.resolved = true;
+          hits.push({ song: next.title, accuracy: hit ? Math.round(hit.accuracy * 100) / 100 : 0 });
+        }
+        circuitShow.elapsed = circuitShow.timeline.seconds;
+        const result = settleCircuitNight();
+        return { ok: !!result, hits, result, cash: save.profile?.cash };
+      }
+      return {
+        summary: circuitSummary(save),
+        accepted: CIRCUIT_VENUE_IDS.map((id) => {
+          const offer = pick(id);
+          return offer ? { venueId: id, title: offer.title, day: offer.day, audience: offer.audience, following: offer.following, tier: offer.tier } : null;
+        }).filter(Boolean),
+      };
+    },
+    /** QA hook: refresh, accept or decline tonight's support bill. */
+    debugSupport({ refresh = false, accept = null, decline = null } = {}) {
+      const standing = promoterStandings(save);
+      if (refresh) {
+        const ensured = ensureSupportOffers(save, { day: cityDay, hour: cityHour, standing });
+        if (ensured.changed) {
+          save = ensured.save;
+          hud.setSave(save);
+          syncPhone();
+        }
+      }
+      let result = null;
+      if (accept) {
+        result = acceptSupportOffer(save, { id: accept, day: cityDay, hour: cityHour, standing });
+        if (result.ok) {
+          save = result.save;
+          hud.setSave(save);
+          syncPhone();
+        }
+      }
+      if (decline) {
+        result = declineSupportOffer(save, { id: decline, day: cityDay, hour: cityHour });
+        if (result.ok) {
+          save = result.save;
+          hud.setSave(save);
+          syncPhone();
+        }
+      }
+      const summary = circuitSummary(save);
+      return {
+        ok: result ? result.ok !== false : true,
+        reason: result?.reason || null,
+        offers: summary.support.offers.map((offer) => ({
+          id: offer.id,
+          artist: offer.artistName,
+          venue: offer.venueName,
+          status: offer.status,
+          guarantee: offer.guarantee,
+          threshold: offer.threshold,
+          newestRequired: offer.newestRequired,
+        })),
+        accepted: summary.support.accepted,
+        scenes: summary.scenes.map((scene) => ({
+          venue: scene.venueName,
+          reputation: scene.reputation,
+          recognition: scene.recognition,
+          nights: scene.nights,
+        })),
+      };
+    },
+    /** QA hook: put a ready Crown night on stage without the walk-up. */
+    debugCrownStart({ setlistIds = null, doors = 'list' } = {}) {
+      const plan = crownShowPlan(save, { day: cityDay, hour: cityHour });
+      if (plan.status !== 'ready') return { ok: false, reason: `Show not ready: ${plan.status}` };
+      const ids = setlistIds || crownSetlistOptions(save).slice(0, 2).map((track) => track.id);
+      const checked = crownSetlistCheck(save, ids);
+      if (!checked.ok) return checked;
+      const timeline = crownPerformanceTimeline(checked.tracks);
+      const door = crownShowDoors(plan, doors);
+      crownShow = {
+        plan,
+        doors: door,
+        phase: 'playing',
+        attendance: door.sold,
+        energy: door.energy,
+        cues: 0,
+        songs: timeline.songs,
+        timeline,
+        songIndex: 0,
+        accuracy: 0,
+        accuracySum: 0,
+        cueCount: 0,
+      };
+      crownShowElapsed = 0;
+      crownCueIndex = -1;
+      crownShowMission = { title: plan.format.title, objectives: [] };
+      crownShowRun = {
+        steps: [
+          { objectiveId: 'crown-doors', label: 'Open the doors' },
+          { objectiveId: 'crown-set', label: `Play the ${checked.tracks.length}-song set` },
+          { objectiveId: 'crown-encore', label: 'Answer the room' },
+        ],
+        stepIndex: 1,
+      };
+      hud.setMission(crownShowMission, crownShowRun);
+      sceneInfo.setShowState?.({ phase: 'playing', attendance: door.sold, energy: door.energy, cue: 0, pulse: 0 });
+      return { ok: true, songs: checked.tracks.map((track) => track.title), sold: door.sold, energy: door.energy };
+    },
+    /** QA hook: step the real cue handler through the set, in order. */
+    debugCrownCues({ perfect = true } = {}) {
+      if (!crownShow || crownShow.phase !== 'playing') return { ok: false, reason: 'No set on stage.' };
+      const next = crownShow.songs.find((song) => !song.resolved);
+      if (!next) return { ok: false, reason: 'Every cue is already resolved.' };
+      crownShowElapsed = perfect ? next.cue : next.cue + next.window * 0.85;
+      const cue = crownCueAt(crownShow.songs, crownShowElapsed);
+      const hit = cue ? hitCrownCue(cue) : null;
+      if (!hit) next.resolved = true;
+      return { ok: !!hit, hit, cues: crownShow.cues, energy: Math.round(crownShow.energy), remaining: crownShow.songs.filter((song) => !song.resolved).length };
+    },
+    /**
+     * QA hook: play the whole set through the real cue handler, close the room
+     * through the real settlement, and return the paid result. Deterministic,
+     * so the timing path is verified rather than bypassed.
+     */
+    async debugCrownAutoSet({ perfect = true, encore = false } = {}) {
+      if (!crownShow || crownShow.phase !== 'playing') return { ok: false, reason: 'Start the set at the stage first.' };
+      const hits = [];
+      for (;;) {
+        const next = crownShow.songs.find((song) => !song.resolved);
+        if (!next) break;
+        crownShowElapsed = perfect ? next.cue : next.cue + next.window * 0.85;
+        const cue = crownCueAt(crownShow.songs, crownShowElapsed);
+        const hit = cue ? hitCrownCue(cue) : null;
+        if (!hit) next.resolved = true;
+        hits.push({ song: next.title, accuracy: hit ? Math.round(hit.accuracy * 100) / 100 : 0 });
+      }
+      crownShowElapsed = crownShow.timeline.seconds;
+      runCrownShowObjectives(0);
+      const phase = crownShow?.phase;
+      const result = phase === 'encore' ? await settleCrownNight(encore) : null;
+      return { ok: !!result, phase, hits, result, cash: save.profile?.cash, performances: save.world?.performances?.count || 0 };
+    },
+    /** QA hook: THE CROWN's plan and released setlist without the walk. */
+    debugCrown(options = {}) {
+      const plan = crownShowPlan(save, { day: cityDay, hour: cityHour });
+      const setlist = crownSetlistOptions(save);
+      const summary = {
+        plan: {
+          status: plan.status,
+          day: plan.day,
+          demand: plan.demand,
+          capacity: plan.capacity,
+          price: plan.price,
+          coldRoom: plan.coldRoom,
+          followUp: plan.followUp,
+          guarantee: plan.guarantee,
+          title: plan.format?.title,
+        },
+        setlist,
+        performances: save.world?.performances?.count || 0,
+        history: (save.world?.performances?.records || []).slice(-3),
+      };
+      if (!options.settle) return summary;
+      if (plan.status !== 'ready') return { ...summary, ok: false, reason: `Show not ready: ${plan.status}` };
+      const ids = options.setlistIds || setlist.slice(0, CROWN_SETLIST_MAX).map((track) => track.id);
+      const picked = crownSetlistCheck(save, ids);
+      if (!picked.ok) return { ...summary, ok: false, reason: picked.reason };
+      const doors = crownShowDoors(plan, options.doors || 'open');
+      const timeline = crownPerformanceTimeline(picked.tracks);
+      const accuracy = Math.max(0, Math.min(1, options.accuracy == null ? 0.85 : Number(options.accuracy) || 0));
+      const show = {
+        doors,
+        songs: timeline.songs,
+        energy: options.momentum == null ? doors.energy : Math.max(0, Math.min(100, Number(options.momentum) || 0)),
+        accuracy,
+        cues: Math.round(timeline.songs.length * accuracy),
+      };
+      const settled = applyCrownShow(save, { plan, show, encore: !!options.encore, at: Date.now() });
+      if (!settled) return { ...summary, ok: false, reason: 'Tonight already settled.' };
+      save = callbacks.onCrownShow?.({ save: settled.save, result: settled.result }) || settled.save;
+      hud.setSave(save);
+      syncPhone();
+      return { ok: true, summary, result: settled.result, cash: save.profile?.cash, performances: save.world?.performances };
+    },
+    /** QA hook: settle one named night through the real callback, no rollover. */
+    debugSettleNight({ day = cityDay } = {}) {
+      const before = save.profile?.cash || 0;
+      const settled = callbacks.onReleaseDay?.({ day });
+      if (settled) save = settled;
+      hud.setSave(save);
+      return { day, paid: (save.profile?.cash || 0) - before, ledger: readMusic(save).ledger.slice(-4) };
+    },
+    /** QA hook: cross midnight and settle the ledger through the real callback. */
+    debugAdvanceDay({ days = 1 } = {}) {
+      cityDay = Math.max(1, Math.floor(cityDay + (Number(days) || 1)));
+      save = { ...save, world: { ...save.world, day: cityDay } };
+      save = callbacks.onDebugSave?.(save) || save;
+      const settled = callbacks.onReleaseDay?.({ day: cityDay });
+      if (settled) save = settled;
+      hud.setSave(save);
+      syncPhone();
+      return { day: cityDay, cash: save.profile?.cash, music: readMusic(save) };
+    },
+    /** QA hook: the World-side import history (not a save slot). */
+    debugAssetHistory({ clear = false } = {}) {
+      if (clear) assetHistory.clear();
+      return { key: ASSET_HISTORY_KEY, assets: assetHistory.list(), attempts: assetHistory.attempts() };
+    },
+    /** QA hook: compare the Graphics Studio's optimized asset with its source. */
+    debugShowcase(mode) {
+      if (!studioShowcase) return { ready: false };
+      if (mode) studioShowcase.show(mode);
+      return {
+        ready: true,
+        mode: studioShowcase.mode,
+        file: studioShowcase.stats.file,
+        source: studioShowcase.stats.source,
+        optimized: studioShowcase.stats.optimized,
+      };
+    },
+    /** QA hook: show or hide the authored cast, so its renderer cost isolates. */
+    debugSetCastVisible(visible) {
+      if (!districtCast?.group) return { visible: false, loaded: 0 };
+      districtCast.group.visible = visible !== false;
+      return { visible: districtCast.group.visible, loaded: districtCast.loaded };
+    },
+    /** The live city clock, without building the whole QA snapshot. */
+    clock() {
+      return { hour: cityHour, day: cityDay };
+    },
+    /** QA hook: jump the traffic signal clock to inspect a phase. */
+    debugSetTrafficTime(seconds) {
+      traffic?.ai?.setTime?.(seconds);
+      return traffic?.signalSnapshot?.() || null;
+    },
+    /** QA hook: face the player so camera evidence can frame a target. */
+    debugFace(heading) {
+      footYaw = Number(heading) || 0;
+      player.heading = cameraHeading();
+      if (playerMesh) playerMesh.rotation.y = player.heading;
+      return player.heading;
+    },
+    /** QA hook: frame the street from the player without changing position. */
+    debugSetCamera({ pitch = orbitPitch, distance = cameraDistance, yaw = orbitYaw } = {}) {
+      orbitPitch = Math.min(0.85, Math.max(-0.12, Number(pitch) || 0));
+      cameraDistance = Math.min(11, Math.max(2.6, Number(distance) || 5.4));
+      orbitYaw = Number(yaw) || 0;
+      updateCamera(1 / 60, true);
+      return {
+        pitch: orbitPitch,
+        distance: cameraDistance,
+        yaw: orbitYaw,
+        position: {
+          x: Number(engine.camera.position.x.toFixed(2)),
+          y: Number(engine.camera.position.y.toFixed(2)),
+          z: Number(engine.camera.position.z.toFixed(2)),
+        },
+      };
+    },
+    /**
+     * QA hook: advance one frame without the renderer. A headless session has no
+     * animation loop, so interactive steps (press E at a ring) can only be played
+     * by stepping the same tick the browser runs.
+     */
+    debugTick(delta = 1 / 60) {
+      tick({ delta, elapsed });
+      return { elapsed: Number(elapsed.toFixed(3)) };
+    },
+    /** QA hook: the objective anchors in the loaded scene, with their radii. */
+    get debugTriggers() {
+      return Object.fromEntries(
+        Object.entries(sceneInfo?.triggers || {}).map(([key, point]) => [key, { ...point }]),
+      );
+    },
+    /** QA hook: where the player actually is, without the HUD formatting. */
+    get debugPosition() {
+      return {
+        x: Math.round((player?.x ?? 0) * 100) / 100,
+        z: Math.round((player?.z ?? 0) * 100) / 100,
+        heading: Math.round((player?.heading ?? 0) * 100) / 100,
+        mode,
+        vehicle: activeVehicleType,
+        venue: sceneInfo?.venue?.id || null,
+        scene: sceneLabel(),
+      };
+    },
+    /**
+     * QA hook: what a frame is made of. Counts meshes per authored group and
+     * material, so a draw-call regression can be traced to the code that made
+     * the meshes instead of guessed at from the total.
+     */
+    debugRenderAudit() {
+      if (!sceneInfo?.root) return { meshes: 0 };
+      const groups = {
+        street2026: sceneInfo.street2026?.group || null,
+        studioRow: sceneInfo.studioRow?.group || null,
+      };
+      const inGroup = (root, node) => {
+        if (!root) return false;
+        let found = false;
+        root.traverse((child) => { if (child === node) found = true; });
+        return found;
+      };
+      const counts = { street2026: 0, studioRow: 0, city: 0 };
+      const byMaterial = new Map();
+      let meshes = 0;
+      let batched = 0;
+      sceneInfo.root.traverse((node) => {
+        if (!node.isMesh) return;
+        meshes += 1;
+        if (node.name === 'static-batch' || node.name === 'static-props') batched += 1;
+        if (inGroup(groups.street2026, node)) counts.street2026 += 1;
+        else if (inGroup(groups.studioRow, node)) counts.studioRow += 1;
+        else counts.city += 1;
+        const material = Array.isArray(node.material) ? node.material[0] : node.material;
+        const key = material?.uuid || 'none';
+        if (!byMaterial.has(key)) byMaterial.set(key, { name: material?.name || material?.type || 'none', color: material?.color?.getHexString?.() || null, meshes: 0 });
+        byMaterial.get(key).meshes += 1;
+      });
+      const materials = [...byMaterial.values()].sort((a, b) => b.meshes - a.meshes).slice(0, 8);
+      return {
+        meshes,
+        batched,
+        groups: counts,
+        materials,
+        // The same renderer counters the performance budget carries, so the two
+        // reports can be compared field for field.
+        calls: engine.renderInfo?.calls ?? 0,
+        triangles: engine.renderInfo?.triangles ?? 0,
+        textures: engine.renderInfo?.textures ?? 0,
+      };
+    },
+    /**
+     * QA hook: what is actually under a screen point. Used to identify a
+     * surface by name and material instead of guessing from a screenshot.
+     */
+    debugPick({ x = 0.5, y = 0.5 } = {}) {
+      if (!sceneInfo?.root) return [];
+      const raycaster = new THREE.Raycaster();
+      raycaster.setFromCamera(new THREE.Vector2(x * 2 - 1, -(y * 2 - 1)), engine.camera);
+      return raycaster.intersectObject(sceneInfo.root, true).slice(0, 4).map((hit) => {
+        const trail = [];
+        for (let node = hit.object; node && trail.length < 5; node = node.parent) {
+          if (node.name) trail.push(node.name);
+        }
+        const map = hit.object.material?.map;
+        return {
+          name: hit.object.name || null,
+          trail,
+          map: map ? `${map.image?.width || 0}x${map.image?.height || 0}` : null,
+          materialType: hit.object.material?.type || null,
+          geometry: hit.object.geometry?.type || null,
+        color: hit.object.material?.color?.getHexString?.() || null,
+        pbr: hit.object.material?.userData?.pbr || null,
+          additive: hit.object.material?.blending === THREE.AdditiveBlending,
+          point: {
+            x: Math.round(hit.point.x * 10) / 10,
+            y: Math.round(hit.point.y * 10) / 10,
+            z: Math.round(hit.point.z * 10) / 10,
+          },
+        };
+      });
+    },
+    /**
+     * QA hook: hide a scene subtree by name so a suspect object can be proven
+     * by elimination instead of inferred from a screenshot.
+     */
+    debugHide({ name, visible = false } = {}) {
+      if (!sceneInfo?.root || !name) return null;
+      let found = 0;
+      sceneInfo.root.traverse((node) => {
+        if (node.name !== name) return;
+        node.visible = visible;
+        found += 1;
+      });
+      return found;
+    },
+    /**
+     * QA hook: sample every rigged pedestrian proxy's limb rotations so a walk
+     * cycle can be certified from numbers rather than from a still frame.
+     */
+    debugCrowdProbe({ limit = 8 } = {}) {
+      if (!sceneInfo?.root) return [];
+      const out = [];
+      sceneInfo.root.traverse((node) => {
+        const rig = node.userData?.rig;
+        if (!rig?.simple || out.length >= limit) return;
+        out.push({
+          name: node.parent?.name || node.name || null,
+          legL: Number((rig.legs?.[0]?.rotation.x ?? 0).toFixed(4)),
+          legR: Number((rig.legs?.[1]?.rotation.x ?? 0).toFixed(4)),
+          armL: Number((rig.arms?.[0]?.rotation.x ?? 0).toFixed(4)),
+          head: Number((rig.headGroup?.rotation.y ?? 0).toFixed(4)),
+          bob: Number((rig.root?.position.y ?? 0).toFixed(4)),
+          pivots: `${rig.legs?.length || 0}/${rig.arms?.length || 0}`,
+        });
+      });
+      return out;
+    },
+    /**
+     * QA hook for defect D-1: compare the reversed fascia band against a
+     * correctly reading board on the same atlas. Reports the world-matrix
+     * determinant (negative means the quad is mirrored), the first six UV pairs,
+     * the geometry vertex count and the texture identity.
+     */
+    debugSignProbe({ match = 'retail-fascia', reference = 'landmark-marquee' } = {}) {
+      if (!sceneInfo?.root) return null;
+      const sample = (needle) => {
+        const found = [];
+        sceneInfo.root.traverse((node) => {
+          if (!node.isMesh || !node.geometry || !(node.name || '').includes(needle)) return;
+          node.updateWorldMatrix(true, false);
+          const uv = node.geometry.attributes.uv;
+          const pairs = [];
+          for (let i = 0; i < Math.min(6, uv.count); i += 1) {
+            pairs.push([Number(uv.getX(i).toFixed(3)), Number(uv.getY(i).toFixed(3))]);
+          }
+          found.push({
+            name: node.name,
+            determinant: Number(node.matrixWorld.determinant().toFixed(4)),
+            uvs: pairs,
+            vertices: node.geometry.attributes.position.count,
+            mapId: node.material?.map?.uuid?.slice(0, 8) || null,
+            mapSize: node.material?.map?.image?.width || null,
+            side: node.material?.side,
+          });
+        });
+        return found;
+      };
+      return { target: sample(match), reference: sample(reference) };
+    },
+    /**
+     * QA hook: every sign quad in world space, with the side it faces.
+     *
+     * Sign batches are merged into world coordinates, so a batch's bounding box
+     * spans the whole block and cannot aim a camera. Each board is four-vertex
+     * planes in that stream, so this reads them back as quads: where the face is,
+     * how big it is, and which way its winding points. That is enough to stand a
+     * capture in front of a specific sign — and to prove a rear face is the one
+     * being looked at.
+     */
+    debugSignBoxes({ match = 'sign-batch', origin = null, limit = 400 } = {}) {
+      if (!sceneInfo?.root) return [];
+      const round = (value) => Math.round(value * 100) / 100;
+      const out = [];
+      sceneInfo.root.traverse((node) => {
+        if (!node.isMesh || !node.geometry || !(node.name || '').includes(match)) return;
+        if (origin && !node.name.includes(origin)) return;
+        const pos = node.geometry.attributes.position;
+        const index = node.geometry.index;
+        const a = new THREE.Vector3();
+        const b = new THREE.Vector3();
+        const c = new THREE.Vector3();
+        const point = (i) => new THREE.Vector3().fromBufferAttribute(pos, i).applyMatrix4(node.matrixWorld);
+        for (let start = 0; start + 4 <= pos.count && out.length < limit; start += 4) {
+          const corners = [point(start), point(start + 1), point(start + 2), point(start + 3)];
+          const center = corners.reduce((sum, corner) => sum.add(corner), new THREE.Vector3()).divideScalar(4);
+          // The visible side is the winding's side; read a triangle from the index
+          // buffer because PlaneGeometry does not wind 0,1,2 as front-facing.
+          let tri = [start, start + 1, start + 2];
+          if (index) {
+            for (let i = 0; i < index.count; i += 3) {
+              const found = [index.getX(i), index.getX(i + 1), index.getX(i + 2)];
+              if (found.every((corner) => corner >= start && corner < start + 4)) {
+                tri = found;
+                break;
+              }
+            }
+          }
+          a.copy(point(tri[0]));
+          b.copy(point(tri[1]));
+          c.copy(point(tri[2]));
+          const normal = b.sub(a).cross(c.sub(a)).normalize();
+          const across = corners[1].distanceTo(corners[0]);
+          const down = corners[0].distanceTo(corners[2]);
+          out.push({
+            name: node.name,
+            quad: start / 4,
+            center: { x: round(center.x), y: round(center.y), z: round(center.z) },
+            normal: { x: round(normal.x), y: round(normal.y), z: round(normal.z) },
+            across: round(across),
+            down: round(down),
+          });
+        }
+      });
+      return out;
+    },
+    /**
+     * QA hook: the district's navigation graph, and the walk between two points.
+     * `debugNavGraph()` reports the graph; `debugNavGraph({ x, z, tx, tz })` also
+     * answers whether a pedestrian can get from one spot to the other, and which
+     * routes and layers the walk uses. The graph is the same one pedestrians,
+     * venue beats and traffic lanes are described by.
+     */
+    debugNavGraph({ x = null, z = null, tx = null, tz = null } = {}) {
+      const graph = sceneInfo?.navGraph;
+      if (!graph) return null;
+      const summary = navStats(graph);
+      if (x == null || z == null || tx == null || tz == null) return summary;
+      const from = nearestNode(graph, { x, z }, { layers: WALKABLE_LAYERS });
+      const to = nearestNode(graph, { x: tx, z: tz }, { layers: WALKABLE_LAYERS });
+      const walk = from && to ? findPath(graph, from.node.id, to.node.id) : null;
+      const round = (value) => Math.round(value * 10) / 10;
+      return {
+        ...summary,
+        query: {
+          from: from ? { ...from.node, distance: round(from.distance) } : null,
+          to: to ? { ...to.node, distance: round(to.distance) } : null,
+          reachable: !!walk,
+          length: walk?.length ?? null,
+          layers: walk ? [...new Set(walk.layers)] : [],
+          routes: walk ? [...new Set(walk.routes)] : [],
+        },
+      };
+    },
+    /** QA hook: read the interior colliders that can stop the player. */
+    get debugColliders() {
+      return (sceneInfo?.colliders || []).map((box) => ({ ...box }));
+    },
+    /** QA hook: read the live transforms the HUD does not expose. */
+    get debugState() {
+      return {
+        scene: sceneLabel(),
+        sceneId: currentSceneId,
+        venue: sceneInfo?.venue?.id || null,
+        // The rooftop plan, not the merged meshes: the static prop batch owns
+        // geometry after the merge, so the plan is what stays inspectable.
+        rooftops: sceneInfo?.rooftops ?? null,
+        missionId: currentMissionId,
+        objective: currentStep(run)?.objectiveId || null,
+        mode,
+        vehicle: activeVehicleType,
+        vehicleName: currentVehicleConfig().name,
+        vehicleSeats: currentVehicleConfig().seats.length,
+        body: playerFigure ? playerIdentity.id : 'studio-2026',
+        bodyRole: playerFigure?.role || null,
+        bodyVisible: !!playerMesh?.visible,
+        seated: playerSeated,
+        seat: playerSeatId,
+        seatLabel: currentSeat()?.label || null,
+        entering: !!seatEntry,
+        exiting: !!seatExit,
+        bodyParent: playerMesh?.parent?.name || null,
+        bodyY: Number(playerMesh?.position.y.toFixed(3)),
+        heading: Number(player.heading.toFixed(3)),
+        player: { x: Number(player.x.toFixed(2)), z: Number(player.z.toFixed(2)) },
+        van: {
+          x: Number(vanState.x.toFixed(2)),
+          z: Number(vanState.z.toFixed(2)),
+          heading: Number(vanState.heading.toFixed(3)),
+          speed: Number(vanState.speed.toFixed(2)),
+          steer: Number((vanState.steer || 0).toFixed(2)),
+          paint: vanMesh?.userData?.paint ? `#${vanMesh.userData.paint.color.getHexString()}` : null,
+          steering: Number((vanMesh?.userData?.controls?.steeringWheel?.rotation?.z || 0).toFixed(2)),
+          brakeLight: vanMesh?.userData?.lights?.brakeMaterial ? `#${vanMesh.userData.lights.brakeMaterial.color.getHexString()}` : null,
+          headlight: Number((vanMesh?.userData?.headlight?.intensity || 0).toFixed(0)),
+          cockpitHands: !!vanMesh?.userData?.cockpitHands?.visible,
+        },
+        traffic: traffic?.count || null,
+        trafficHits,
+        violations,
+        signals: traffic?.signalSnapshot?.() || null,
+        vehicles: traffic?.vehicleSnapshot?.(8) || null,
+        trafficLanes: traffic?.laneSnapshot?.() || null,
+        pedestrians: traffic?.snapshot?.() || null,
+        hour: Number(cityHour.toFixed(2)),
+        day: cityDay,
+        timeOfDay: engine.timeOfDay,
+        sky: `#${engine.scene.background.getHexString()}`,
+        weather: {
+          id: weather.id,
+          label: weather.label,
+          rain: weather.rain,
+          wetness: weather.wetness,
+          fog: weather.fog,
+          wind: weather.wind,
+          summary: weatherSummary(weather),
+          effects: weatherFxEnabled,
+          drops: weatherFx.count,
+          visible: weatherFx.visible,
+          roadRoughness: roadMaterials[0]?.roughness ?? null,
+          ambience: audio.ambienceKey || null,
+          rainAmbience: audio.rainLevel ?? 0,
+        },
+        perf: engine.stats,
+        // Measured against the scene's first window: draw calls, triangles,
+        // textures, mixers and actors, with the counters that tripped.
+        budget: engine.budget,
+        // QA: lens mesh count and every lens colour, so a phase change can be
+        // checked against the materials the renderer is actually using.
+        signalLenses: (sceneInfo?.traffic?.signals || []).map((head) => {
+          const light = head.userData?.trafficLight || {};
+          const hex = (key) => `#${light.materials?.[key]?.color?.getHexString?.() || '000000'}`;
+          return {
+            id: light.intersectionId || null,
+            axis: light.axis || null,
+            lenses: head.children.filter((child) => child.geometry?.type === 'CircleGeometry').length,
+            red: hex('red'),
+            amber: hex('amber'),
+            green: hex('green'),
+          };
+        }),
+        citizens: traffic?.snapshot?.().slice(0, 6) || null,
+        markers: sceneInfo?.map?.markers?.length || 0,
+        npcs: npcs.length,
+        show: crownShow
+          ? {
+              phase: crownShow.phase,
+              sold: crownShow.doors?.sold || 0,
+              attendance: crownShow.attendance || 0,
+              energy: Number((crownShow.energy || 0).toFixed(1)),
+              cues: crownShow.cues || 0,
+              elapsed: Number(crownShowElapsed.toFixed(1)),
+            }
+          : null,
+        choiceId: run?.choiceId || null,
+        stepIndex: run?.stepIndex ?? 0,
+        discovered: [...discovered],
+        profile: engine.profile,
+        camera: {
+          x: Number(engine.camera.position.x.toFixed(2)),
+          y: Number(engine.camera.position.y.toFixed(2)),
+          z: Number(engine.camera.position.z.toFixed(2)),
+          target: {
+            x: Number(cameraTarget.x.toFixed(2)),
+            y: Number(cameraTarget.y.toFixed(2)),
+            z: Number(cameraTarget.z.toFixed(2)),
+          },
+          distance: Number(cameraPosition.distanceTo(cameraTarget).toFixed(2)),
+          fov: Number(engine.camera.fov.toFixed(1)),
+          vehicle: vehicleCamera,
+          active: mode === 'vehicle',
+          transition: Number(cameraTransition.toFixed(2)),
+          collision: cameraCollision,
+          orbit: {
+            yaw: Number(orbitYaw.toFixed(3)),
+            pitch: Number(orbitPitch.toFixed(3)),
+          },
+        },
+        doors: vehicleDoorState(vanMesh),
+        driver: drivingAnimator?.last || null,
+        instruments: vanMesh?.userData?.instruments
+          ? {
+              speedKmh: vanMesh.userData.instruments.speedKmh,
+              fuel: vanMesh.userData.instruments.fuel,
+              direction: vanMesh.userData.instruments.direction,
+              engine: vanMesh.userData.instruments.engine,
+              brake: vanMesh.userData.instruments.brake,
+            }
+          : null,
+      };
+    },
+    speedKmh() {
+      return mode === 'vehicle' ? speedKmh(vanState) : 0;
+    },
+  };
+}
+
+export { PAR_SECONDS };

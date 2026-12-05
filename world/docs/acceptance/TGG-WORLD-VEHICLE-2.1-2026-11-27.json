@@ -1,0 +1,165 @@
+{
+  "milestone": "TGG World Vehicle Immersion 2.1",
+  "date": "2026-11-27",
+  "baselineCommit": "2e82283",
+  "protectedCommit": "67d5b37b6ab80f55c12ac206120a435872efd8e7",
+  "scope": {
+    "delivered": [
+      "entering a vehicle resets orbit yaw and pitch, not just yaw",
+      "cockpit entry looks level through the windshield",
+      "chase entry returns to the authored cab-side boom",
+      "driver hands are solved every frame onto two steering-wheel rim grip points",
+      "a 6 cm seated forward lean brings the wheel inside the procedural rig's reach",
+      "palm-to-rim fit is measured and exposed as driver.handGap and debugDriverFit()",
+      "regression coverage for entering after a camera drag and for hand-to-rim contact"
+    ],
+    "notDelivered": [
+      "an authored driving animation clip; the reach layer remains procedural",
+      "a browser wall test for the camera collision solver; it remains unit-tested",
+      "a close-up cinematic camera dedicated to hand inspection; the driver camera is the closest shipped angle"
+    ]
+  },
+  "changes": {
+    "src/world/game/session.js": [
+      "resetVehicleOrbit() writes orbitYaw 0 and orbitPitch 0.22 before the seat slide",
+      "updateVehicle resolves the two wheel-grip world points after the van transform and passes them to the driving layer",
+      "DRIVER_LEAN 0.06 seats the body slightly forward once the door slide finishes",
+      "debugState.camera.orbit exposes yaw/pitch; debugDriverFit() reports grip and palm positions"
+    ],
+    "src/world/game/vehicle-camera.js": [
+      "cockpit look pitch subtracts the 0.22 authored orbit so default entry is level"
+    ],
+    "src/world/game/driving-animation.js": [
+      "world-space two-bone CCD reach for authored hand bones and procedural palms",
+      "handGap is the maximum measured palm distance to the two rim targets"
+    ],
+    "src/world/game/character-2026.js": [
+      "named wrists and palms and exposed rig.wrists / rig.palms"
+    ],
+    "src/world/game/meshes.js": [
+      "two empty grip points parented to the steering wheel, so the targets follow heading and steering"
+    ]
+  },
+  "entryAfterDrag": {
+    "method": "Real pointer drag on the play canvas before entering, then the E key.",
+    "draggedOrbit": { "yaw": -1.03, "pitch": -0.12 },
+    "orbitAfterEntry": { "yaw": 0, "pitch": 0.22 },
+    "cockpit": {
+      "fov": 72,
+      "camera": { "x": -36.78, "y": 1.68, "z": -95.95 },
+      "target": { "x": -32.78, "y": 1.62, "z": -95.95 },
+      "van": { "x": -38, "z": -96.5, "heading": 1.571 },
+      "note": "The target is 4 m forward along the van heading and 0.06 m below the eye, so the view is level through the windshield."
+    },
+    "chase": {
+      "fov": 58,
+      "camera": { "x": -37.8, "y": 2.81, "z": -91.9 },
+      "target": { "x": -36.48, "y": 1.38, "z": -95.95 },
+      "localBoom": { "x": -4.6, "z": 0.18 },
+      "note": "With the van facing +x this is the known cab-side boom, not a smoothed residue of the previous camera."
+    }
+  },
+  "handFit": {
+    "method": "Real E entry into the procedural Studio 2026 driver; palm world positions compared with the two steering-wheel grip empties after the door slide.",
+    "proceduralRigHeight": 1.78,
+    "seatedPalms": {
+      "left": { "grip": { "x": -36.249, "y": 1.424, "z": -95.815 }, "palm": { "x": -36.25, "y": 1.424, "z": -95.815 }, "gap": 0.001 },
+      "right": { "grip": { "x": -36.249, "y": 1.424, "z": -96.085 }, "palm": { "x": -36.25, "y": 1.424, "z": -96.085 }, "gap": 0.001 }
+    },
+    "underSteer": {
+      "vanSteer": 0.32,
+      "steeringWheelRadians": 0.39,
+      "speed": 11.44,
+      "leftGap": 0.002,
+      "rightGap": 0.002,
+      "note": "The grips rotate with the wheel, and the palms stay on them while turning."
+    },
+    "underBrake": { "speed": 0, "brake": 1, "leftGap": 0.001, "rightGap": 0 }
+  },
+  "normalControlsDrive": {
+    "method": "Only real keyboard events drove the van: no debugTick, no scripted mission dispatch. The player and van were staged with QA teleport/park helpers before entry. The cloud software renderer ran at roughly 1-3 fps and the game clamps frame delta to 0.05 s, so real-time key holds advanced less simulated time than wall time.",
+    "steps": [
+      {
+        "input": "E",
+        "observed": {
+          "mode": "vehicle",
+          "seated": true,
+          "orbit": { "yaw": 0, "pitch": 0.22 },
+          "handGap": 0.038,
+          "note": "This value was read immediately after the entry frame; the next animation frame settled it to 0.001."
+        }
+      },
+      {
+        "input": "C",
+        "observed": { "camera": "driver", "fov": 54, "handGap": 0.001 }
+      },
+      {
+        "input": "C",
+        "observed": { "camera": "cockpit", "fov": 72, "handGap": 0.001, "cockpitHands": true }
+      },
+      {
+        "input": "C, C",
+        "observed": { "camera": "chase", "fov": 58, "handGap": 0.001 }
+      },
+      {
+        "input": "W held 12 s",
+        "observed": {
+          "speed": 9.03,
+          "van": { "x": -33.01, "z": -96.5 },
+          "driverThrottle": 1,
+          "handGap": 0.001
+        }
+      },
+      {
+        "input": "W+A held 4.5 s",
+        "observed": {
+          "speed": 11.44,
+          "headingBefore": 1.571,
+          "headingAfter": 1.983,
+          "vanSteer": 0.32,
+          "steeringWheelRadians": 0.39,
+          "driverSteer": 0.54,
+          "handGap": 0.002
+        }
+      },
+      {
+        "input": "Space held 9 s",
+        "observed": {
+          "speed": 0,
+          "driverBrake": 1,
+          "brakeLight": "#ff7b6d",
+          "handGap": 0.001
+        }
+      },
+      {
+        "input": "E",
+        "observed": { "mode": "foot", "seated": false, "van": { "x": -24.86, "z": -99.31, "heading": 2.056 } }
+      }
+    ]
+  },
+  "browserEvidence": {
+    "driverGrip": "artifacts/2026/vehicle2-18-driver-grip.png",
+    "cockpitLevel": "artifacts/2026/vehicle2-19-cockpit-level.png",
+    "chaseReset": "artifacts/2026/vehicle2-20-chase-reset.png"
+  },
+  "tests": {
+    "command": "npm test",
+    "result": "1004 pass, 0 fail",
+    "focused": [
+      "test/world-driving-animation.test.js: synthetic two-bone hands close within 0.02 m of both grip points; a partial entry grip is not reported as full contact",
+      "test/world-vehicle-seat.test.js: entering after a dragged orbit resets to yaw 0 / pitch 0.22 and the cockpit target is forward and level",
+      "test/world-vehicle-seat.test.js: the procedural driver's measured hand gap is under 0.02 m after the door slide"
+    ]
+  },
+  "build": {
+    "command": "npm run build",
+    "result": "pass",
+    "viteSeconds": 5.05
+  },
+  "limitations": [
+    "The reach layer is procedural CCD, not an authored driving clip.",
+    "The browser run used the procedural Studio 2026 body; the authored branch of the reach solver has unit coverage with a synthetic bone chain but was not measured in this browser session.",
+    "The cloud browser's software renderer is not a real-device frame-rate measurement.",
+    "The camera collision solver was not staged against a building in this run."
+  ]
+}

@@ -1,0 +1,153 @@
+{
+  "format": "tgg.acceptance.world-uri-texture.v1",
+  "date": "2026-11-29",
+  "branch": "freebuff/7b6f3350b192c26765c6c45c",
+  "milestone": "TGG World runtime asset loader — slice 4: fresh-eyes review and the URI-texture 404",
+  "continues": ["d10a669", "831329a"],
+  "certifiedCommit": "f00a934",
+  "design": "docs/engineering/TGG-WORLD-RUNTIME-ASSET-LOADER-2026-11-29.md §14",
+  "verificationNote": "Committed with the code it describes, so it cannot contain its own hash. The failure was produced by the running game's own staging path — session.debugStageAsset through a published ledger, scene reference and level GLB — and the 404 is the browser's own texture request. No mock loader, no manually thrown error, no CLI-only missing-file validation, and no weakened integrity check.",
+  "page": "world.html#debug, airport ('The Runway'), free roam, WebGL 2",
+  "method": {
+    "browser": "Playwright against the preview origin, same page and same session for every reading",
+    "measurement": "session.graphics().render (three renderer.info) plus session.debugStagingScan(), which walks the scene instead of trusting the mount map",
+    "network": "page response listener filtered to the QA delivery's URLs",
+    "notUsed": "no test double inside the game; Node lacks <img>, so the unit test shims only the image element the browser provides"
+  },
+  "delivery": {
+    "assetId": "tgg.qa.uri-texture",
+    "version": "0.0.0-qa",
+    "publishedTo": "public/assets/world-qa (own asset-ledger.json; the World ledger and public/assets/world are untouched)",
+    "generator": "scripts/make-qa-uri-texture.mjs (`npm run world:qa:uri-texture`)",
+    "package": {
+      "path": "artifacts/handoff/tgg.qa.uri-texture-0.0.0-qa.tggworld.json",
+      "bytes": 10721,
+      "sha256": "07a29b3611447945a30c58d126d9c89a372a3b9507aae44a03c64e6002e7be10",
+      "manifestSha256": "6ad48cb6d1d426a10c29cea4a61fe2a2be927461253dfde2d5665c95c513b4f5",
+      "importer": "node scripts/world-import.mjs <package> --unpack public/assets/world-qa",
+      "importExitCode": 0,
+      "note": "built with buildPackage and published by the real importer; every packaged file's digest matches the manifest"
+    },
+    "levels": [
+      { "chain": "pc", "path": "lod/pc/lod0.glb", "bytes": 1432, "sha256": "c5f0dd6474f170d3e215720d3f8b8974bee39145ed2b6b9a0ca230b2c8e2dbae" },
+      { "chain": "android", "path": "lod/android/lod0.glb", "bytes": 1432, "sha256": "c5f0dd6474f170d3e215720d3f8b8974bee39145ed2b6b9a0ca230b2c8e2dbae" }
+    ],
+    "texture": {
+      "uri": "../../textures/tgg-qa-missing-texture.png",
+      "resolvesFrom": "assets/world-qa/tgg.qa.uri-texture/0.0.0-qa/lod/<chain>/lod0.glb",
+      "resolvedUrl": "assets/world-qa/tgg.qa.uri-texture/0.0.0-qa/textures/tgg-qa-missing-texture.png",
+      "embeddedInGlb": false,
+      "packaged": false,
+      "onDisk": false
+    }
+  },
+  "network": {
+    "requests": [
+      { "url": "…/0.0.0-qa/scene-ref.pc.json", "status": 200, "type": "fetch" },
+      { "url": "…/0.0.0-qa/lod/pc/lod0.glb", "status": 200, "type": "fetch" },
+      { "url": "…/0.0.0-qa/textures/tgg-qa-missing-texture.png", "status": 404, "type": "fetch" }
+    ],
+    "console": ["error: Failed to load resource: the server responded with a status of 404 ()"],
+    "note": "the level arrived; the texture is the only request that failed"
+  },
+  "runtime": {
+    "call": "session.debugStageAsset({ assetId: 'tgg.qa.uri-texture', base: 'assets/world-qa' })",
+    "mounted": false,
+    "refusal": {
+      "id": "level_resource_failed",
+      "message": "LOD0: external texture ../../textures/tgg-qa-missing-texture.png could not be loaded (…/assets/world-qa/tgg.qa.uri-texture/0.0.0-qa/textures/tgg-qa-missing-texture.png)",
+      "resource": "…/assets/world-qa/tgg.qa.uri-texture/0.0.0-qa/textures/tgg-qa-missing-texture.png"
+    },
+    "why": "GLTFLoader answers a texture it cannot fetch with a null map, so the parse alone would read as a clean mount; the level now refuses when a declared external image failed on three's own LoadingManager error channel",
+    "kind": "runtime resource-loading failure, not package integrity: the GLB's bytes match the scene reference and the parse began"
+  },
+  "counts": {
+    "method": "three renderer.info from session.graphics().render, plus the scene walk",
+    "baseline": { "profile": "pc", "geometries": 303, "textures": 31, "drawCalls": 428, "triangles": 547430, "stagingContainers": 0, "sceneScanFound": 0 },
+    "afterFailure": { "profile": "pc", "geometries": 303, "textures": 31, "drawCalls": 428, "triangles": 547430, "stagingContainers": 0, "sceneScanFound": 0 },
+    "identical": true,
+    "note": "this run's own baseline; the slice 3 record used its own session and its own numbers"
+  },
+  "recovery": {
+    "reloadRequired": false,
+    "pc": {
+      "monolith": { "version": "1.0.1", "chain": "pc", "chainSelectedBy": "quality profile pc → pc", "levels": 4, "drawCalls": 3, "triangles": 8712, "materials": ["painted steel #14181d", "brushed trim #c8d0d8", "neon tube #0d1016"] },
+      "block": { "version": "1.0.1", "chain": "pc", "textures": 5, "maxSize": 1024, "mappedWithoutUv": 0 },
+      "containers": 2,
+      "sceneScanFound": 2,
+      "gpu": { "geometries": 307, "textures": 34, "drawCalls": 432, "triangles": 559310 }
+    },
+    "android": {
+      "profile": "mobile",
+      "monolith": { "version": "1.0.1", "chain": "android", "chainSelectedBy": "quality profile mobile → android", "lod1": "lod/android/lod1.glb, 454 triangles at 12.48 m" },
+      "block": { "version": "1.0.1", "chain": "android", "textures": 5, "maxSize": 512, "lod1": "lod/android/lod1.glb, 320 triangles at 11.42 m" },
+      "containers": 2,
+      "sceneScanFound": 2,
+      "gpu": { "geometries": 307, "textures": 34, "drawCalls": 432, "triangles": 548204 }
+    },
+    "rollback": {
+      "call": "debugRollbackAsset({ assetId: 'tgg.studio-monolith' })",
+      "result": { "version": "1.0.0", "chain": "android", "materials": ["#6e737a", "#aeb4bb", "#9aa3ab"] },
+      "gpu": { "geometries": 307, "textures": 34, "drawCalls": 432, "triangles": 548204 },
+      "note": "the newer mount was disposed before 1.0.0 was added; the counters did not move. A version and appearance change, not a geometry change"
+    },
+    "unstage": { "disposed": 2, "mounted": 0, "sceneScanFound": 0, "gpu": { "geometries": 303, "textures": 31, "drawCalls": 428, "triangles": 547430 } },
+    "screenshots": ["artifacts/world-staging/26-uri-texture-404.png", "artifacts/world-staging/27-uri-texture-recovery-both-assets.png"]
+  },
+  "history": {
+    "facts": ["tgg.studio-monolith 1.0.1 imported pc", "tgg.studio-monolith 1.0.0 imported pc", "tgg.textured-block 1.0.1 imported pc"],
+    "current": ["tgg.studio-monolith 1.0.0 previous android rolled-back", "tgg.textured-block 1.0.1 current android imported"],
+    "unchangedAcrossMounts": true,
+    "attempts": [
+      "tgg.studio-monolith 1.0.0 android rolled-back",
+      "tgg.textured-block 1.0.1 android imported remount",
+      "tgg.studio-monolith 1.0.1 android imported remount",
+      "tgg.qa.uri-texture - - rejected level_resource_failed"
+    ],
+    "qaVersionRecorded": false
+  },
+  "regression": {
+    "player": { "x": 14, "z": -4, "before": "x 14, z -4", "unchanged": true },
+    "missionState": "missionId null before and after the failure; mode foot; scene 'The Runway'",
+    "hud": "intact in both screenshots — Free Roam, timer, cash $5,000, rep 4",
+    "save": { "key": "tgg-world:saves:v1", "format": "tgg-world-save", "slots": 1, "mentionsAsset": false },
+    "assetHistoryKey": "tgg-world:asset-history:v1, separate from the save",
+    "district": "no staging container outside the staging group; no district asset or mission data touched",
+    "deliveredLedger": "public/assets/world/asset-ledger.json unchanged — the QA delivery has its own ledger under public/assets/world-qa"
+  },
+  "checks": {
+    "focused": "node --test test/world-asset-uri-texture.test.js test/world-asset-loader.test.js test/world-asset-history.test.js test/world-import.test.js → 39/39 pass, exit 0 (artifacts/logs/test-slice4-focused.log)",
+    "fullSuite": "npm test → 1327/1327 pass, exit 0 (artifacts/logs/test-slice4.log)",
+    "build": "npm run build → exit 0 (artifacts/logs/build-slice4.log)",
+    "newTests": [
+      "a texture the level asks for by URI is requested, 404s and refuses the mount",
+      "the same level with its texture present loads and keeps the map"
+    ],
+    "pushed": false,
+    "deployed": false,
+    "unrealTouched": false,
+    "saveFormatChanged": false,
+    "districtAssetsReplaced": false
+  },
+  "review": {
+    "fixed": [
+      "asset-loader.js defaultParse parsed with path '' (relative texture URIs resolved against the page) and accepted three's null map for a failed texture; now rooted at the level directory and refused as level_resource_failed",
+      "vite.config.js dev SPA fallback answered a missing assets/... URL with 200 index.html for wildcard Accepts; absent files under public/assets/ now 404",
+      "asset-history.js list() and forAsset() duplicated the deep copy and list() dropped the asset id; one expose() now feeds both"
+    ],
+    "kept": [
+      "consumer digest verification in the loader beside the importer's producer check — different trust boundaries, not duplicate work",
+      "staging record traversals and per-finish dedupe — they are the measurement",
+      "world-import ledger and unpack writers with the downgrade guard",
+      "loader, staging, history and import test files — each protects distinct behaviour"
+    ],
+    "removed": []
+  },
+  "limitations": [
+    "the QA delivery is a two-triangle panel published under public/assets/world-qa; it is not production content and never enters the World ledger or the player save",
+    "the dev-server 404 is a development-server correction; production static hosting already answers 404 for an absent file",
+    "an embedded image that fails to decode still reaches three's null-map path; that is not this case and the delivered assets' embedded textures are unchanged",
+    "no district, venue, vehicle, interior or character asset was replaced; this remains staging only",
+    "the rollback remains a version and appearance change: both monolith versions carry the same 8,712 / 3,152-triangle geometry"
+  ]
+}

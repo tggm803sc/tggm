@@ -1,0 +1,1602 @@
+/**
+ * TGG World — phone UI.
+ *
+ * Renders the ten phone sections from the data the session hands over. Every
+ * button calls back into the session (`act` / `nav`), so nothing here is a
+ * mock: messages are sent, calls are logged, jobs are tracked, the van is
+ * retrieved and settings are written to the save.
+ */
+
+import { PAINTS } from '../garage.js';
+import { DISPLAY_PROFILES } from '../display.js';
+import crownArt from '../assets/bookings/the-crown.jpg';
+import neonArt from '../assets/bookings/neon-room.jpg';
+import meridianArt from '../assets/bookings/meridian-festival.jpg';
+import vaultArt from '../assets/bookings/the-vault.jpg';
+
+const ICONS = {
+  contacts: '☰',
+  messages: '✉',
+  map: '◎',
+  missions: '▣',
+  jobs: '⌂',
+  bookings: '✦',
+  records: '♪',
+  profile: '◍',
+  garage: '⛭',
+  settings: '⚙',
+  alerts: '!',
+};
+
+export const PHONE_TABS = [
+  { id: 'contacts', label: 'Contacts' },
+  { id: 'messages', label: 'Messages' },
+  { id: 'map', label: 'Map' },
+  { id: 'missions', label: 'Missions' },
+  { id: 'jobs', label: 'Jobs' },
+  { id: 'bookings', label: 'Bookings' },
+  { id: 'records', label: 'Records' },
+  { id: 'profile', label: 'Profile' },
+  { id: 'garage', label: 'Garage' },
+  { id: 'settings', label: 'Settings' },
+  { id: 'alerts', label: 'Alerts' },
+];
+
+function h(tag, attrs = {}, ...children) {
+  const node = document.createElement(tag);
+  Object.entries(attrs || {}).forEach(([key, value]) => {
+    if (value == null || value === false) return;
+    if (key === 'class') node.className = value;
+    else if (key === 'text') node.textContent = String(value);
+    else if (key === 'html') node.innerHTML = value;
+    else if (key.startsWith('on') && typeof value === 'function') node.addEventListener(key.slice(2), value);
+    else if (key === 'dataset') Object.assign(node.dataset, value);
+    else if (value === true) node.setAttribute(key, '');
+    else node.setAttribute(key, String(value));
+  });
+  children.flat().forEach((child) => {
+    if (child == null || child === false) return;
+    node.appendChild(typeof child === 'string' ? document.createTextNode(child) : child);
+  });
+  return node;
+}
+
+function money(value) {
+  return `$${Math.round(Number(value) || 0).toLocaleString('en-US')}`;
+}
+
+function clockLabel(hour) {
+  const raw = ((Number(hour) || 0) % 24 + 24) % 24;
+  const hh = Math.floor(raw);
+  const minutes = Math.floor((raw - hh) * 60);
+  const suffix = hh >= 12 ? 'PM' : 'AM';
+  const display = hh % 12 === 0 ? 12 : hh % 12;
+  return `${display}:${String(minutes).padStart(2, '0')} ${suffix}`;
+}
+
+function shortTime(at) {
+  if (!at) return '';
+  const date = new Date(at);
+  return `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
+}
+
+/**
+ * Build the phone body.
+ * @param {{section:string, data:object, act:Function, nav:Function, state:object}} options
+ */
+export function renderPhoneBody({ section, data, act, nav, state }) {
+  const body = h('div', { class: 'w-phone-content w-phone-app' });
+  if (!data?.profile) {
+    body.appendChild(h('p', { class: 'w-fineprint', text: 'No career loaded.' }));
+    return body;
+  }
+  const detail = state?.detail || null;
+
+  if (section === 'messages') {
+    if (detail?.threadId) body.appendChild(renderThread({ data, threadId: detail.threadId, act, state }));
+    else body.appendChild(renderInbox({ data, act, state }));
+  } else if (section === 'contacts') {
+    if (detail?.contactId) body.appendChild(renderContactDetail({ data, contactId: detail.contactId, act, nav }));
+    else body.appendChild(renderContacts({ data, act, state }));
+  } else if (section === 'map') {
+    body.appendChild(renderMap({ data, nav, state }));
+  } else if (section === 'missions') {
+    body.appendChild(renderMissions({ data, act }));
+  } else if (section === 'jobs') {
+    body.appendChild(renderJobs({ data, act, nav }));
+  } else if (section === 'bookings') {
+    body.appendChild(renderBookings({ data, act, nav }));
+  } else if (section === 'records') {
+    body.appendChild(renderRecords({ data, act }));
+  } else if (section === 'profile') {
+    body.appendChild(renderProfile({ data, act }));
+  } else if (section === 'garage') {
+    body.appendChild(renderGarage({ data, act, nav }));
+  } else if (section === 'settings') {
+    body.appendChild(renderSettings({ data, act }));
+  } else if (section === 'alerts') {
+    body.appendChild(renderAlerts({ data, act }));
+  } else {
+    body.appendChild(renderInbox({ data, act, state }));
+  }
+  return body;
+}
+
+function sectionHead(title, sub) {
+  return h('div', { class: 'w-phone-heading' }, h('h3', { text: title }), sub ? h('p', { class: 'w-phone-sub', text: sub }) : null);
+}
+
+function emptyNote(text) {
+  return h('p', { class: 'w-phone-empty', text });
+}
+
+// ------------------------------------------------------------- messages ---
+
+function renderInbox({ data, act, state }) {
+  const wrap = h('div', {});
+  wrap.append(sectionHead('Messages', `${data.phone.threads.length} threads · ${data.unread.messages} unread`));
+  const threads = [...data.phone.threads].sort((a, b) => (b.messages.at(-1)?.at || 0) - (a.messages.at(-1)?.at || 0));
+  if (!threads.length) wrap.appendChild(emptyNote('No conversations yet. Open Contacts to start one.'));
+  const list = h('div', { class: 'w-phone-threads' });
+  threads.forEach((thread) => {
+    const contact = data.contacts.find((entry) => entry.id === thread.contactId);
+    const last = thread.messages.at(-1);
+    list.appendChild(
+      h(
+        'button',
+        {
+          class: `w-thread ${thread.unread ? 'unread' : ''}`,
+          type: 'button',
+          onclick: () => act('openThread', { contactId: thread.contactId }),
+        },
+        h('span', { class: 'w-avatar', text: initials(contact?.name) }),
+        h(
+          'span',
+          { class: 'w-thread-main' },
+          h('span', { class: 'w-thread-top' }, h('strong', { text: contact?.name || 'Contact' }), h('em', { text: shortTime(last?.at) })),
+          h('span', { class: 'w-thread-last', text: last ? `${last.from === 'me' ? 'You: ' : ''}${last.text}` : 'No messages' }),
+        ),
+        thread.unread ? h('span', { class: 'w-dot', 'aria-label': `${thread.unread} unread` }) : null,
+      ),
+    );
+  });
+  wrap.appendChild(list);
+  if (state?.hint) wrap.appendChild(h('p', { class: 'w-phone-empty', text: state.hint }));
+  return wrap;
+}
+
+function renderThread({ data, threadId, act, state }) {
+  const contact = data.contacts.find((entry) => entry.id === threadId);
+  const thread = data.phone.threads.find((entry) => entry.contactId === threadId);
+  const wrap = h('div', { class: 'w-phone-thread-view' });
+  wrap.append(
+    h(
+      'div',
+      { class: 'w-thread-head' },
+      h('button', { class: 'w-icon-btn', type: 'button', text: '‹', 'aria-label': 'Back to messages', onclick: () => act('closeThread') }),
+      h('div', {}, h('strong', { text: contact?.name || 'Contact' }), h('span', { class: 'w-phone-sub', text: contact?.number || '' })),
+      h('button', { class: 'w-icon-btn', type: 'button', text: '☎', 'aria-label': `Call ${contact?.name || 'contact'}`, onclick: () => act('call', { contactId: threadId }) }),
+    ),
+  );
+  const log = h('div', { class: 'w-msg-log' });
+  (thread?.messages || []).forEach((message) => {
+    log.appendChild(
+      h(
+        'div',
+        { class: `w-msg ${message.from === 'me' ? 'me' : 'them'}` },
+        h('span', { class: 'w-msg-text', text: message.text }),
+        h('span', { class: 'w-msg-time', text: shortTime(message.at) }),
+      ),
+    );
+  });
+  if (!thread?.messages?.length) log.appendChild(emptyNote('Say something. They are waiting.'));
+  wrap.appendChild(log);
+  const replies = data.quickReplies?.[threadId] || [];
+  if (replies.length) {
+    wrap.appendChild(
+      h(
+        'div',
+        { class: 'w-quick-replies' },
+        replies.map((text) =>
+          h('button', {
+            class: 'w-chip',
+            type: 'button',
+            text,
+            onclick: () => act('send', { contactId: threadId, text }),
+          }),
+        ),
+      ),
+    );
+  }
+  const input = h('input', {
+    class: 'w-input',
+    type: 'text',
+    maxlength: '180',
+    placeholder: `Text ${contact?.name?.split(' ')[0] || 'them'}…`,
+    value: state?.draft || '',
+    oninput: (event) => act('draft', { text: event.target.value }),
+    onkeydown: (event) => {
+      if (event.key === 'Enter') {
+        const text = event.target.value.trim();
+        if (text) act('send', { contactId: threadId, text });
+      }
+      event.stopPropagation();
+    },
+  });
+  wrap.appendChild(
+    h(
+      'form',
+      {
+        class: 'w-msg-compose',
+        onsubmit: (event) => {
+          event.preventDefault();
+          const text = input.value.trim();
+          if (text) act('send', { contactId: threadId, text });
+        },
+      },
+      input,
+      h('button', { class: 'w-btn primary', type: 'submit', text: 'Send' }),
+    ),
+  );
+  return wrap;
+}
+
+function initials(name = '') {
+  return name.split(' ').map((part) => part[0]).slice(0, 2).join('').toUpperCase() || '??';
+}
+
+// ------------------------------------------------------------- contacts ---
+
+function renderContacts({ data, act }) {
+  const wrap = h('div', {});
+  wrap.append(sectionHead('Contacts', `${data.contacts.length} people in Meridian`));
+  const list = h('div', { class: 'w-contact-list' });
+  data.contacts.forEach((contact) => {
+    const unread = data.phone.threads.find((thread) => thread.contactId === contact.id)?.unread || 0;
+    const relationship = contact.relationship;
+    list.appendChild(
+      h(
+        'button',
+        { class: 'w-contact', type: 'button', onclick: () => act('openContact', { contactId: contact.id }) },
+        h('span', { class: 'w-avatar', text: initials(contact.name) }),
+        h(
+          'span',
+          { class: 'w-contact-main' },
+          h('strong', { text: contact.name }),
+          h('span', { text: contact.role }),
+          relationship
+            ? h('span', {
+                class: `w-contact-standing level-${relationship.levelIndex}`,
+                text: `${relationship.standing} · ${relationship.shows} played${relationship.misses ? ` · ${relationship.misses} missed` : ''}`,
+              })
+            : null,
+        ),
+        unread ? h('span', { class: 'w-dot' }) : h('span', { class: 'w-contact-number', text: contact.number }),
+      ),
+    );
+  });
+  wrap.appendChild(list);
+  return wrap;
+}
+
+const RELATIONSHIP_KIND_LABELS = {
+  played: 'Played',
+  missed: 'Missed',
+  passed: 'Passed',
+  due: 'Due tonight',
+  talked: 'Talked',
+};
+
+function relPill(text) {
+  return h('span', { class: 'w-rel-pill', text });
+}
+
+/** The host standing card: level, score, next unlock, greeting and history. */
+function relationshipBlock(relationship) {
+  if (!relationship) return null;
+  const counts = relationship.counts || {};
+  const next = relationship.next;
+  return h(
+    'div',
+    { class: `w-rel-card level-${relationship.levelIndex || 0}` },
+    h(
+      'div',
+      { class: 'w-rel-head' },
+      h('span', {}, h('strong', { text: relationship.standing }), h('em', { text: `${relationship.score} trust` })),
+      h('span', { class: 'w-phone-sub', text: `${relationship.shows} played · ${relationship.misses} missed` }),
+    ),
+    h('div', { class: 'w-career-bar w-rel-bar' }, h('span', { style: `width:${relationship.percent}%` })),
+    h('span', {
+      class: 'w-phone-sub',
+      text: next
+        ? `${next.remaining} more night${next.remaining === 1 ? '' : 's'} to ${next.label} · ${next.unlock}`
+        : 'Top standing · encore offers are open',
+    }),
+    h(
+      'div',
+      { class: 'w-rel-counts' },
+      relPill(`${counts.played || 0} jobs done`),
+      relPill(`${counts.missed || 0} missed`),
+      counts.due ? relPill(`${counts.due} due tonight`) : null,
+      counts.conversations ? relPill(`${counts.conversations} texts`) : null,
+    ),
+    relationship.greeting
+      ? h('p', { class: 'w-rel-greeting', text: `“${relationship.greeting.line}”` })
+      : null,
+    relationship.events?.length
+      ? h(
+          'div',
+          { class: 'w-rel-history' },
+          h('span', { class: 'w-phone-sub w-career-side-head', text: 'History' }),
+          h(
+            'ul',
+            { class: 'w-phone-list' },
+            relationship.events.map((event) =>
+              h(
+                'li',
+                { class: `rel-${event.kind}` },
+                h('span', { text: `${RELATIONSHIP_KIND_LABELS[event.kind] || 'Note'} · ${event.title}` }),
+                h('strong', { text: event.night ? `night ${event.night}` : event.source || '' }),
+              ),
+            ),
+          ),
+        )
+      : h('p', { class: 'w-phone-sub', text: 'No history yet. Work a room and this host will remember it.' }),
+  );
+}
+
+function renderContactDetail({ data, contactId, act, nav }) {
+  const contact = data.contacts.find((entry) => entry.id === contactId);
+  if (!contact) return emptyNote('Contact not found.');
+  const wrap = h('div', { class: 'w-contact-detail' });
+  wrap.append(
+    h(
+      'div',
+      { class: 'w-thread-head' },
+      h('button', { class: 'w-icon-btn', type: 'button', text: '‹', 'aria-label': 'Back to contacts', onclick: () => act('closeContact') }),
+      h('div', {}, h('strong', { text: contact.name }), h('span', { class: 'w-phone-sub', text: contact.role })),
+    ),
+    h('div', { class: 'w-contact-card' }, h('span', { class: 'w-avatar big', text: initials(contact.name) }), h('span', { class: 'w-contact-number', text: contact.number })),
+    relationshipBlock(contact.relationship),
+    h('p', { class: 'w-contact-bio', text: contact.bio || contact.hint || 'No notes yet.' }),
+    h(
+      'div',
+      { class: 'w-phone-actions' },
+      h('button', { class: 'w-btn primary', type: 'button', text: 'Message', onclick: () => act('openThread', { contactId: contact.id }) }),
+      h('button', { class: 'w-btn', type: 'button', text: 'Call', onclick: () => act('call', { contactId: contact.id }) }),
+      contact.venueId
+        ? h('button', { class: 'w-btn', type: 'button', text: 'Navigate', onclick: () => nav(`venue:${contact.venueId}`) })
+        : null,
+    ),
+  );
+  const thread = data.phone.threads.find((entry) => entry.contactId === contact.id);
+  if (thread?.messages?.length) {
+    wrap.append(
+      h('h4', { text: 'Last exchange' }),
+      h(
+        'ul',
+        { class: 'w-phone-list' },
+        thread.messages.slice(-3).map((message) =>
+          h('li', {}, h('span', { text: `${message.from === 'me' ? 'You' : contact.name.split(' ')[0]}: ${message.text}` })),
+        ),
+      ),
+    );
+  }
+  const calls = data.phone.calls.filter((call) => call.contactId === contact.id);
+  if (calls.length) {
+    wrap.append(
+      h('h4', { text: 'Call log' }),
+      h('ul', { class: 'w-phone-list' }, calls.slice(-3).map((call) => h('li', {}, h('span', { text: call.line }), h('strong', { text: shortTime(call.at) })))),
+    );
+  }
+  return wrap;
+}
+
+// ------------------------------------------------------------------ map ---
+
+function renderMap({ data, nav, state }) {
+  const wrap = h('div', {});
+  wrap.append(sectionHead('Map', `Midtown Meridian · day ${data.day} · ${clockLabel(data.hour)}`));
+  const bounds = data.map.bounds;
+  const width = 260;
+  const height = 190;
+  const scaleX = (x) => ((x - bounds.minX) / Math.max(1, bounds.maxX - bounds.minX)) * (width - 16) + 8;
+  const scaleY = (z) => ((z - bounds.minZ) / Math.max(1, bounds.maxZ - bounds.minZ)) * (height - 16) + 8;
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('viewBox', `0 0 ${width} ${height}`);
+  svg.setAttribute('class', 'w-phone-map');
+  svg.setAttribute('role', 'img');
+  svg.setAttribute('aria-label', 'Midtown map with venues and your position');
+  const roads = [
+    { x1: 0, y1: scaleY(-48), x2: width, y2: scaleY(-48) },
+    { x1: 0, y1: scaleY(8), x2: width, y2: scaleY(8) },
+    { x1: scaleX(0), y1: 0, x2: scaleX(0), y2: height },
+  ];
+  roads.forEach((road) => {
+    const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+    line.setAttribute('x1', road.x1);
+    line.setAttribute('y1', road.y1);
+    line.setAttribute('x2', road.x2);
+    line.setAttribute('y2', road.y2);
+    line.setAttribute('stroke', '#2c3441');
+    line.setAttribute('stroke-width', '9');
+    line.setAttribute('stroke-linecap', 'round');
+    svg.appendChild(line);
+  });
+  data.map.points.forEach((point) => {
+    if (point.kind === 'player') return;
+    const circle = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+    circle.setAttribute('cx', scaleX(point.x));
+    circle.setAttribute('cy', scaleY(point.z));
+    circle.setAttribute('r', point.kind === 'objective' ? 5 : 4);
+    circle.setAttribute('fill', point.kind === 'objective' ? '#f0a35e' : point.kind === 'van' ? '#8fb6ff' : point.kind === 'nav' ? '#7cf6c9' : '#ff5f8f');
+    circle.setAttribute('opacity', point.open === false ? '0.45' : '1');
+    svg.appendChild(circle);
+    const title = document.createElementNS('http://www.w3.org/2000/svg', 'title');
+    title.textContent = point.label;
+    circle.appendChild(title);
+  });
+  const me = data.map.points.find((point) => point.kind === 'player');
+  if (me) {
+    const dot = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+    dot.setAttribute('cx', scaleX(me.x));
+    dot.setAttribute('cy', scaleY(me.z));
+    dot.setAttribute('r', 6);
+    dot.setAttribute('fill', '#f4f7fb');
+    dot.setAttribute('stroke', '#0b0e14');
+    dot.setAttribute('stroke-width', '2');
+    svg.appendChild(dot);
+  }
+  wrap.appendChild(svg);
+  if (data.map.nav) {
+    wrap.appendChild(
+      h('div', { class: 'w-phone-nav-active' }, h('span', { text: `Navigating · ${data.map.nav.label}` }), h('button', { class: 'w-btn', type: 'button', text: 'Clear', onclick: () => nav('clear') })),
+    );
+  }
+  const list = h('div', { class: 'w-phone-nav-list' });
+  data.map.points
+    .filter((point) => ['venue', 'objective', 'van'].includes(point.kind))
+    .forEach((point) => {
+      list.appendChild(
+        h(
+          'div',
+          { class: 'w-nav-row' },
+          h('span', {}, h('strong', { text: point.label }), h('span', { class: 'w-phone-sub', text: point.detail || point.kind })),
+          h('button', { class: 'w-btn', type: 'button', text: 'Go', onclick: () => nav(point.id) }),
+        ),
+      );
+    });
+  wrap.append(h('h4', { text: 'Waypoints' }), list);
+  if (state?.message) wrap.appendChild(h('p', { class: 'w-phone-empty', text: state.message }));
+  return wrap;
+}
+
+// ------------------------------------------------------------- missions ---
+
+function renderMissions({ data, act }) {
+  const wrap = h('div', {});
+  const active = data.missions.active;
+  wrap.append(sectionHead('Missions', `${data.missions.completed} completed`));
+  if (active) {
+    const objectives = h(
+      'ul',
+      { class: 'w-phone-list' },
+      (active.steps || []).map((step, index) =>
+        h(
+          'li',
+          { class: index < active.stepIndex ? 'done' : index === active.stepIndex ? 'active' : '' },
+          h('span', { text: step.label }),
+          h('strong', { text: index < active.stepIndex ? 'Done' : index === active.stepIndex ? 'Now' : 'Locked' }),
+        ),
+      ),
+    );
+    wrap.append(
+      h('div', { class: 'w-phone-card' }, h('h4', { text: 'Active · in progress' }), h('strong', { text: active.title }), h('p', { class: 'w-phone-sub', text: active.detail }), objectives),
+    );
+  } else {
+    wrap.appendChild(h('div', { class: 'w-phone-card' }, h('strong', { text: 'Free roam' }), h('p', { class: 'w-phone-sub', text: 'No mission running. Start one from the main menu.' })));
+  }
+  const list = h('div', { class: 'w-phone-list missions' });
+  data.missions.catalogue.forEach((mission) => {
+    list.appendChild(
+      h(
+        'div',
+        { class: `w-mission-row ${mission.state}` },
+        h('span', {}, h('strong', { text: mission.title }), h('span', { class: 'w-phone-sub', text: mission.detail })),
+        h(
+          'span',
+          { class: 'w-job-actions' },
+          h('em', { text: mission.rewards ? money(mission.rewards.cash || 0) : '—' }),
+          mission.state === 'production' || mission.state === 'locked' || mission.career
+            ? null
+            : h('button', {
+                class: 'w-btn',
+                type: 'button',
+                text: mission.state === 'done' ? 'Replay' : 'Play',
+                onclick: () => act('startMission', { missionId: mission.id }),
+              }),
+        ),
+      ),
+    );
+  });
+  wrap.append(h('h4', { text: 'Mission history' }), list);
+  return wrap;
+}
+
+// ----------------------------------------------------------------- jobs ---
+
+function renderJobs({ data, act, nav }) {
+  const wrap = h('div', {});
+  wrap.append(sectionHead('Jobs', `Day ${data.day} · ${clockLabel(data.hour)}`));
+
+  // The district board: work you go and find, next to the rooms that invite
+  // you. Accepting here and walking in at the door are the same job.
+  const board = data.opportunities;
+  if (board) {
+    wrap.appendChild(h('h4', { text: 'Opportunity board' }));
+    board.active.forEach((job) => {
+      wrap.appendChild(
+        h(
+          'div',
+          { class: 'w-job-row available' },
+          h(
+            'span',
+            {},
+            h('strong', { text: `LIVE · ${job.title}` }),
+            h('span', { class: 'w-phone-sub', text: `${job.venueName} · ${money(job.pay)} on completion · due tonight` }),
+          ),
+          h(
+            'span',
+            { class: 'w-job-actions' },
+            h('em', { text: 'Accepted' }),
+            h('button', { class: 'w-btn', type: 'button', text: 'Go', onclick: () => nav(`venue:${job.venueId}`) }),
+          ),
+        ),
+      );
+    });
+    board.open.forEach((job) => {
+      wrap.appendChild(
+        h(
+          'div',
+          { class: 'w-job-row stacked' },
+          h(
+            'span',
+            {},
+            h('strong', { text: job.title }),
+            h('span', {
+              class: 'w-phone-sub',
+              text: `${job.venueName} · ${job.hostName}${job.hostStanding ? ` (${job.hostStanding})` : ''} · ${money(job.pay)} · +${job.reputation} rep · ${job.hoursLabel}`,
+            }),
+            job.relationshipBonus
+              ? h('span', { class: 'w-phone-sub w-career-leverage', text: `Preferred rate · +${Math.round(job.relationshipBonus * 100)}% from standing` })
+              : null,
+            h('span', { class: 'w-phone-sub', text: job.brief }),
+          ),
+          h(
+            'span',
+            { class: 'w-job-actions' },
+            h('button', { class: 'w-btn primary', type: 'button', text: 'Accept', onclick: () => act('acceptOpportunity', { id: job.id }) }),
+            h('button', { class: 'w-btn', type: 'button', text: 'Pass', onclick: () => act('declineOpportunity', { id: job.id }) }),
+            h('button', { class: 'w-btn', type: 'button', text: 'Go', onclick: () => nav(`venue:${job.venueId}`) }),
+          ),
+        ),
+      );
+    });
+    if (!board.open.length && !board.active.length) {
+      wrap.appendChild(h('p', { class: 'w-phone-sub', text: 'Nothing posted tonight. Hosts post again when the night turns.' }));
+    }
+    if (board.history.length) {
+      wrap.appendChild(h('h4', { text: 'Around the district' }));
+      wrap.appendChild(
+        h(
+          'div',
+          { class: 'w-phone-list jobs' },
+          board.history.map((entry) =>
+            h(
+              'div',
+              { class: `w-job-row ${entry.status === 'completed' ? 'done' : 'closed'}` },
+              h(
+                'span',
+                {},
+                h('strong', { text: entry.title }),
+                h('span', { class: 'w-phone-sub', text: `${entry.venueName} · night ${entry.night} · ${entry.statusLabel}` }),
+              ),
+              h('span', { class: 'w-job-actions' }, h('em', { text: entry.status === 'completed' ? money(entry.pay) : entry.statusLabel })),
+            ),
+          ),
+        ),
+      );
+    }
+  }
+
+  wrap.appendChild(h('h4', { text: 'Shifts in Midtown' }));
+  const list = h('div', { class: 'w-phone-list jobs' });
+  data.jobs.shifts.forEach((job) => {
+    const disabled = job.state !== 'available';
+    list.appendChild(
+      h(
+        'div',
+        { class: `w-job-row ${job.state}` },
+        h('span', {}, h('strong', { text: job.title }), h('span', { class: 'w-phone-sub', text: `${job.detail} · ${money(job.pay)} · +${job.reputation} rep` })),
+        h(
+          'span',
+          { class: 'w-job-actions' },
+          h('em', { text: job.state === 'done' ? 'Done today' : job.state === 'closed' ? 'Closed' : 'Open' }),
+          job.venueId ? h('button', { class: 'w-btn', type: 'button', text: 'Go', onclick: () => nav(`venue:${job.venueId}`) }) : null,
+        ),
+      ),
+    );
+  });
+  wrap.append(list);
+  wrap.appendChild(h('h4', { text: 'Career work' }));
+  const identity = identityHead(data.profile?.identity, { bar: false });
+  if (identity) wrap.appendChild(identity);
+  const career = data.jobs.career;
+  if (career?.track && career.work) {
+    const work = career.work;
+    const next = work.nextRank;
+    wrap.appendChild(
+      h(
+        'div',
+        { class: `w-career-card ${work.available ? 'available' : ''}` },
+        h(
+          'span',
+          { class: 'w-career-head' },
+          h('strong', { text: `${career.label} · ${work.rank?.name || 'Unranked'}` }),
+          h('em', {
+            text: work.available
+              ? `Working · ${money(work.pay)}`
+              : work.workedToday
+                ? 'Done for today'
+                : work.reason || 'Closed',
+          }),
+        ),
+        h('div', { class: 'w-career-bar' }, h('span', { style: `width:${work.percent}%` })),
+        h('span', {
+          class: 'w-phone-sub',
+          text: next
+            ? `${work.xp} career XP · ${next.name} at ${next.xp} · ${next.perk}`
+            : `${work.xp} career XP · top rank, nothing left to prove here`,
+        }),
+        work.leverage?.length
+          ? h('span', {
+              class: 'w-phone-sub w-career-leverage',
+              text: work.leverage
+                .map((entry) => `${entry.label} ${entry.pay > 0 ? '+' : ''}${Math.round(entry.pay * 100)}%`)
+                .join(' · '),
+            })
+          : null,
+        work.blocked
+          ? h('span', {
+              class: 'w-phone-sub w-career-blocked',
+              text: `Next rank needs ${work.blocked.requires.label} · ${work.blocked.requires.hint}`,
+            })
+          : null,
+        career.side?.length
+          ? h(
+              'div',
+              { class: 'w-career-side' },
+              h('span', { class: 'w-phone-sub w-career-side-head', text: 'Unlocked in another room' }),
+              career.side.map((offer) =>
+                h(
+                  'div',
+                  { class: `w-job-row ${offer.available ? 'available' : offer.workedToday ? 'done' : 'closed'}` },
+                  h(
+                    'span',
+                    {},
+                    h('strong', { text: `${offer.venue?.name || 'Midtown'} · ${offer.work}` }),
+                    h('span', { class: 'w-phone-sub', text: `${money(offer.pay)} · +${offer.xp} career XP` }),
+                  ),
+                  h(
+                    'span',
+                    { class: 'w-job-actions' },
+                    h('em', { text: offer.available ? 'Open now' : offer.reason || 'Closed' }),
+                    offer.venue
+                      ? h('button', {
+                          class: 'w-btn',
+                          type: 'button',
+                          text: 'Go',
+                          onclick: () => nav(`venue:${offer.venue.id}`),
+                        })
+                      : null,
+                  ),
+                ),
+              ),
+            )
+          : null,
+        h('span', {
+          class: 'w-phone-sub',
+          text: `${career.track.work} at ${work.venue?.name || 'Midtown'} · ${career.track.detail}`,
+        }),
+        work.venue
+          ? h('button', {
+              class: 'w-btn',
+              type: 'button',
+              text: 'Go',
+              onclick: () => nav(`venue:${work.venue.id}`),
+            })
+          : null,
+      ),
+    );
+  }
+  const roster = (data.jobs.roster || []).filter((entry) => entry.id);
+  if (roster.length) {
+    wrap.appendChild(h('h4', { text: 'Change career' }));
+    wrap.appendChild(
+      h('p', {
+        class: 'w-phone-sub',
+        text: 'Each track keeps its own rank and career XP. Cash, reputation, global XP, bookings, contacts and standing carry over.',
+      }),
+    );
+    const tracks = h('div', { class: 'w-phone-list jobs' });
+    roster.forEach((entry) => {
+      tracks.appendChild(
+        h(
+          'div',
+          { class: `w-job-row ${entry.active ? 'available' : 'done'}` },
+          h(
+            'span',
+            {},
+            h('strong', { text: entry.active ? `${entry.label} · current` : entry.label }),
+            h('span', {
+              class: 'w-phone-sub',
+              text: `${entry.started ? entry.rank?.name || 'Unranked' : 'Not started'} · ${entry.xp} career XP · ${entry.venue?.name || 'Midtown'}`,
+            }),
+          ),
+          h(
+            'span',
+            { class: 'w-job-actions' },
+            h('em', { text: entry.active ? 'Current' : entry.started ? 'In progress' : 'New' }),
+            entry.active
+              ? null
+              : h('button', {
+                  class: 'w-btn',
+                  type: 'button',
+                  text: 'Switch',
+                  onclick: () => act('switchCareer', { careerId: entry.id }),
+                }),
+          ),
+        ),
+      );
+    });
+    wrap.append(tracks);
+  }
+  const loop = data.jobs.loop;
+  if (loop?.careerId) {
+    const milestonesRow = h(
+      'div',
+      { class: 'w-loop-milestones' },
+      loop.milestones.map((item) =>
+        h(
+          'span',
+          { class: `w-loop-milestone ${item.claimed ? 'claimed' : item.unlocked ? 'ready' : ''}`, title: item.unlock },
+          h('strong', { text: item.title }),
+          h('em', { text: item.claimed ? 'Claimed' : `${item.at}/${loop.total} gigs` }),
+        ),
+      ),
+    );
+    wrap.appendChild(h('h4', { text: 'Career progression' }));
+    wrap.appendChild(
+      h(
+        'div',
+        { class: 'w-career-loop' },
+        h(
+          'div',
+          { class: 'w-loop-head' },
+          h('strong', { text: loop.objective }),
+          h('em', { text: `${loop.completedCount}/${loop.total} gigs` }),
+        ),
+        h('p', { class: 'w-phone-sub', text: loop.intro }),
+        h('div', { class: 'w-career-bar' }, h('span', { style: `width:${Math.round((loop.completedCount / loop.total) * 100)}%` })),
+        h('div', { class: 'w-loop-gigs' }, loop.activities.map((gig) =>
+          h(
+            'div',
+            { class: `w-loop-gig ${gig.status}` },
+            h(
+              'span',
+              {},
+              h('strong', { text: gig.title }),
+              h('span', { class: 'w-phone-sub', text: `${gig.venue?.name || 'Midtown'} · ${gig.npc?.name || 'venue host'} · ${money(gig.bonusCash)} + ${gig.careerXp} career XP · +${gig.reputation} rep` }),
+              gig.completed ? h('span', { class: 'w-phone-sub', text: `Success · ${gig.success}` }) : null,
+              !gig.completed && !gig.unlocked ? h('span', { class: 'w-phone-sub', text: gig.reason }) : null,
+              gig.completed || gig.unlocked ? h('span', { class: 'w-phone-sub', text: `Fail: ${gig.failure}` }) : null,
+            ),
+            h(
+              'span',
+              { class: 'w-job-actions' },
+              h('em', { text: gig.status === 'available' ? 'Open now' : gig.status === 'complete' ? 'Complete' : gig.reason }),
+              gig.venue && gig.unlocked && !gig.completed
+                ? h('button', { class: 'w-btn', type: 'button', text: 'Go', onclick: () => nav(`venue:${gig.venue.id}`) })
+                : null,
+            ),
+          ),
+        )),
+        loop.lastOutcome
+          ? h('span', { class: `w-phone-sub ${loop.lastOutcome.kind === 'failure' ? 'w-career-blocked' : 'w-career-leverage'}`, text: `${loop.lastOutcome.kind === 'failure' ? 'Last attempt failed' : 'Last gig succeeded'} · ${loop.lastOutcome.line}` })
+          : null,
+        h('span', { class: 'w-phone-sub w-career-side-head', text: 'Milestones and unlocks' }),
+        milestonesRow,
+        h('span', {
+          class: `w-phone-sub ${loop.festivalReady ? 'w-career-leverage' : 'w-career-blocked'}`,
+          text: loop.festivalReady
+            ? `Festival room earned · ${loop.festivalUnlockXp} career XP`
+            : `Festival room locked · ${loop.festivalMissingXp} more career XP`,
+        }),
+        loop.unlocks.length ? h('span', { class: 'w-phone-sub', text: `Unlocked: ${loop.unlocks.at(-1)}` }) : null,
+      ),
+    );
+  }
+  wrap.appendChild(h('p', { class: 'w-phone-empty', text: 'Shifts and career work pay once per in-game day. Walk to the work station inside the venue and press E.' }));
+  return wrap;
+}
+
+// ------------------------------------------------------------ bookings ---
+
+const BOOKING_ART = {
+  'the-crown': crownArt,
+  'neon-room': neonArt,
+  'meridian-festival': meridianArt,
+  'the-vault': vaultArt,
+};
+
+const BOOKING_TONES = {
+  'the-crown': 'gold',
+  'neon-room': 'violet',
+  'meridian-festival': 'field',
+  'the-vault': 'violet',
+};
+
+function bookingTone(venueId) {
+  return `tone-${BOOKING_TONES[venueId] || 'gold'}`;
+}
+
+function bookingPill(text) {
+  return h('span', { class: 'w-booking-pill', text });
+}
+
+function contractRow(label, value) {
+  return h('div', { class: 'w-contract-row' }, h('span', { text: label }), h('strong', { text: value }));
+}
+
+function bookingHero(group, offer) {
+  const art = BOOKING_ART[offer.venueId];
+  return h(
+    'div',
+    { class: 'w-booking-art' },
+    art ? h('img', { class: 'w-booking-art-img', src: art, alt: `${group.venueName} stage`, loading: 'lazy' }) : null,
+    h('div', { class: 'w-booking-art-scrim' }),
+    h(
+      'div',
+      { class: 'w-booking-art-top' },
+      h('span', { class: 'w-booking-venue', text: group.venueName }),
+      h('span', { class: `w-booking-badge ${offer.status}`, text: offer.statusLabel }),
+    ),
+    h(
+      'div',
+      { class: 'w-booking-art-caption' },
+      h('span', { class: 'w-booking-role', text: offer.role }),
+      h('strong', { class: 'w-booking-title', text: offer.title }),
+    ),
+  );
+}
+
+function bookingOfferCard({ group, offer, board, act, nav }) {
+  const followers = Number(offer.following) || 0;
+  const room = Number(offer.audience || 0).toLocaleString('en-US');
+  const payout = followers
+    ? `${offer.payoutLabel} · +${followers.toLocaleString('en-US')} followers`
+    : offer.payoutLabel;
+  return h(
+    'div',
+    { class: `w-booking-card ${bookingTone(offer.venueId)} ${offer.status}` },
+    bookingHero(group, offer),
+    h(
+      'div',
+      { class: 'w-booking-body' },
+      h('span', { class: 'w-booking-quote', text: `${offer.npcName} · “${offer.npcLine}”` }),
+      group.relationship && group.relationship.shows + group.relationship.misses > 0
+        ? h('span', {
+            class: 'w-booking-relation',
+            text: `${group.relationship.name} · ${group.relationship.standing} · ${group.relationship.shows} night${group.relationship.shows === 1 ? '' : 's'} played`,
+          })
+        : null,
+      h(
+        'div',
+        { class: 'w-contract' },
+        contractRow('Night', `${offer.day} · ${offer.windowLabel.replace(' · one booking a night', '')}`),
+        contractRow('Room', `${room} expected`),
+        offer.promoterName
+          ? contractRow('Promoter', `${offer.promoterName}${offer.guarantee ? ` · $${offer.guarantee} guarantee` : ''}`)
+          : null,
+        contractRow('Payout', payout),
+        offer.minSongs
+          ? contractRow(
+              'Set',
+              `${offer.minSongs}${offer.maxSongs && offer.maxSongs !== offer.minSongs ? `–${offer.maxSongs}` : ''} released songs${
+                offer.scoreToClear ? ` · score ${offer.scoreToClear}+` : ''
+              }`,
+            )
+          : null,
+      ),
+      offer.conditions ? h('span', { class: 'w-booking-requires', text: offer.conditions }) : null,
+      h('span', { class: 'w-booking-requires', text: `Requires ${offer.requirement}` }),
+      h(
+        'div',
+        { class: 'w-phone-actions' },
+        offer.status === 'received'
+          ? h('button', {
+              class: 'w-btn primary',
+              type: 'button',
+              text: offer.canAccept ? 'Accept booking' : board.playedToday ? 'Played tonight' : 'One room this time',
+              disabled: !offer.canAccept,
+              onclick: () => act('acceptBooking', { id: offer.id }),
+            })
+          : null,
+        offer.canPass
+          ? h('button', {
+              class: 'w-btn',
+              type: 'button',
+              text: 'Pass',
+              onclick: () => act('declineBooking', { id: offer.id }),
+            })
+          : null,
+        offer.canGo
+          ? h('button', {
+              class: 'w-btn primary',
+              type: 'button',
+              text: 'Go to venue',
+              onclick: () => nav(`venue:${offer.venueId}`),
+            })
+          : null,
+      ),
+      offer.status === 'failed'
+        ? h('span', { class: 'w-booking-note w-career-blocked', text: `Missed · ${offer.failLine}` })
+        : null,
+      offer.status === 'declined'
+        ? h('span', { class: 'w-booking-note', text: 'Passed. The room will offer another night.' })
+        : null,
+    ),
+  );
+}
+
+function bookingLockedRow({ group }) {
+  return h(
+    'div',
+    { class: 'w-room-locked' },
+    h('strong', { text: group.venueName }),
+    h('span', { text: group.reason || 'No offer today.' }),
+    group.relationship && group.relationship.shows > 0
+      ? h('span', {
+          class: 'w-booking-relation',
+          text: `${group.relationship.name} · ${group.relationship.standing} · ${group.relationship.shows} night${group.relationship.shows === 1 ? '' : 's'} played`,
+        })
+      : null,
+  );
+}
+
+function studioRoomCard(entry) {
+  // One card for the room bought at the Studio 808 desk: the same record the
+  // desk reads, so the phone never invents a second booking.
+  return h(
+    'div',
+    { class: 'w-report' },
+    h('span', { class: 'w-report-kicker', text: `Studio 808 · night ${entry.day}` }),
+    h('span', { class: 'w-report-head' }, h('strong', { text: entry.title }), h('span', { text: entry.statusLabel })),
+    h('span', { class: 'w-report-stats', text: entry.detail }),
+    h(
+      'div',
+      { class: 'w-booking-pills' },
+      bookingPill(entry.payoutLabel),
+      entry.qualityLabel ? bookingPill(entry.qualityLabel) : bookingPill('Rate paid on the take'),
+    ),
+    h('span', { class: 'w-phone-sub', text: entry.line }),
+  );
+}
+
+function bookingReportCard(report) {
+  return h(
+    'div',
+    { class: 'w-report' },
+    h('span', { class: 'w-report-kicker', text: `Show report · night ${report.day}` }),
+    h(
+      'span',
+      { class: 'w-report-head' },
+      h('strong', { text: report.venueName }),
+      h('span', { text: report.role }),
+    ),
+    h('span', {
+      class: 'w-report-stats',
+      text: (report.changes || []).map((change) => `${change.label} ${change.value}`).join(' · '),
+    }),
+    (report.opened || []).length
+      ? h(
+          'div',
+          { class: 'w-report-opened' },
+          h('span', { class: 'w-report-kicker', text: 'Opened' }),
+          report.opened.map((room) =>
+            h('span', { class: 'w-report-open', text: `${room.venueName} — ${room.line}` }),
+          ),
+        )
+      : null,
+  );
+}
+
+function renderBookings({ data, act, nav }) {
+  // `data.liveCircuit` is the promoter standing attached by the session.
+  const board = data.bookings;
+  const wrap = h('div', { class: 'w-bookings' });
+  if (!board) {
+    wrap.append(sectionHead('Bookings', 'Career offers and commitments'));
+    wrap.appendChild(emptyNote('The board has not refreshed yet. Open the phone again in a moment.'));
+    return wrap;
+  }
+  const summary = board.summary || {};
+  const groups = board.groups || [];
+  const offers = groups.filter((group) => group.state === 'offer' && group.offer);
+  const locked = groups.filter((group) => group.state !== 'offer' || !group.offer);
+  const booked = offers.find((group) => group.offer.status === 'accepted');
+
+  wrap.append(sectionHead('Bookings', `${summary.rank || 'Career'} · night ${board.day}`));
+  wrap.appendChild(
+    h(
+      'div',
+      { class: 'w-booking-pills' },
+      bookingPill(`${summary.reputation ?? 0} reputation`),
+      bookingPill(`${summary.played ?? 0} played`),
+      bookingPill(`${summary.missed ?? 0} missed`),
+    ),
+  );
+  if (board.reliability) {
+    wrap.appendChild(h('p', { class: 'w-phone-sub w-career-blocked', text: board.reliability }));
+  }
+  const circuit = data.liveCircuit;
+  if (circuit?.venues?.length) {
+    wrap.appendChild(h('h4', { class: 'w-booking-section', text: 'Live circuit' }));
+    const circuitList = h('div', { class: 'w-phone-list bookings' });
+    circuit.venues.forEach((room) => {
+      circuitList.appendChild(
+        h(
+          'div',
+          { class: 'w-job-row' },
+          h(
+            'span',
+            {},
+            h('strong', { text: room.venueName }),
+            h('span', {
+              class: 'w-phone-sub',
+              text: `${room.promoterName || 'Promoter'} · ${room.shows} played · ${room.misses} missed · confidence ${room.trust}/5${
+                room.booked ? ` · booked night ${room.booked.day}` : ''
+              }`,
+            }),
+          ),
+          h('em', { text: room.booked ? 'Booked' : 'Open' }),
+        ),
+      );
+    });
+    wrap.appendChild(circuitList);
+  }
+  const scenes = circuit?.scenes || [];
+  if (scenes.length) {
+    wrap.appendChild(h('h4', { class: 'w-booking-section', text: 'Scenes' }));
+    const sceneList = h('div', { class: 'w-phone-list bookings' });
+    scenes.forEach((scene) => {
+      sceneList.appendChild(
+        h(
+          'div',
+          { class: 'w-job-row' },
+          h(
+            'span',
+            {},
+            h('strong', { text: `${scene.venueName} · ${scene.tag}` }),
+            h('span', {
+              class: 'w-phone-sub',
+              text: `${scene.reputation}/100 scene · recognition ${scene.recognition}/5 · ${scene.nights} nights · ${scene.best} best`,
+            }),
+            h('span', { class: 'w-phone-sub', text: scene.expects }),
+          ),
+          h('em', { text: scene.lastScore == null ? 'New' : `Last ${scene.lastScore}` }),
+        ),
+      );
+    });
+    wrap.appendChild(sceneList);
+  }
+
+  const support = circuit?.support;
+  if (support) {
+    wrap.appendChild(h('h4', { class: 'w-booking-section', text: 'Support slots' }));
+    if (support.accepted) {
+      wrap.appendChild(
+        h('p', {
+          class: 'w-phone-sub w-career-leverage',
+          text: `Opening for ${support.accepted.artistName} at ${support.accepted.venueName} tonight · $${support.accepted.guarantee} guarantee.`,
+        }),
+      );
+    } else if (!support.offers?.length) {
+      wrap.appendChild(emptyNote('No headliner is asking yet. Play a room well and the scene opens a slot.'));
+    }
+    (support.offers || [])
+      .filter((offer) => offer.status === 'received')
+      .forEach((offer) => {
+        wrap.appendChild(
+          h(
+            'div',
+            { class: `w-booking-card ${bookingTone(offer.venueId)}` },
+            h(
+              'div',
+              { class: 'w-booking-body' },
+              h('strong', { text: `${offer.slot} · ${offer.artistName}` }),
+            h('span', {
+              class: 'w-phone-sub',
+              text: `${offer.venueName} · ${offer.promoterName} · night ${offer.night} · ${offer.genre}`,
+            }),
+            h('span', {
+              class: 'w-phone-sub',
+              text: `$${offer.guarantee} guarantee · needs ${offer.threshold}+ from a room that came for someone else`,
+            }),
+              h('p', { class: 'w-booking-requires', text: offer.conditions }),
+              h('p', { class: 'w-booking-requires', text: offer.requirementsLine }),
+              h(
+                'div',
+                { class: 'w-phone-actions' },
+                h('button', {
+                  class: 'w-btn primary',
+                  type: 'button',
+                  text: 'Take the slot',
+                  onclick: () => act('acceptSupport', { id: offer.id }),
+                }),
+                h('button', {
+                  class: 'w-btn',
+                  type: 'button',
+                  text: 'Pass',
+                  onclick: () => act('declineSupport', { id: offer.id }),
+                }),
+              ),
+            ),
+          ),
+        );
+      });
+    if (support.gates?.length) {
+      const gates = h('div', { class: 'w-phone-list bookings' });
+      support.gates.forEach((gate) => {
+        gates.appendChild(
+          h(
+            'div',
+            { class: 'w-job-row' },
+            h(
+              'span',
+              {},
+              h('strong', { text: gate.artistName }),
+              h('span', { class: 'w-phone-sub', text: `${gate.venueName} · ${gate.genre}` }),
+              h('span', { class: 'w-phone-sub', text: gate.line }),
+            ),
+            h('em', { text: 'Closed' }),
+          ),
+        );
+      });
+      wrap.appendChild(gates);
+    }
+    (support.history || []).slice(0, 3).forEach((entry) => {
+      wrap.appendChild(
+        h('p', {
+          class: 'w-phone-sub',
+          text: `${entry.status === 'completed' ? 'Played' : entry.status === 'failed' ? 'Missed the bar' : 'Missed'} · ${entry.artistName} · night ${entry.night}`,
+        }),
+      );
+    });
+  }
+
+  if (board.playedToday) {
+    wrap.appendChild(h('p', { class: 'w-phone-sub', text: 'Tonight is played. The next board opens at 06:00.' }));
+  } else if (booked) {
+    wrap.appendChild(h('p', { class: 'w-phone-sub w-career-leverage', text: `Booked at ${booked.venueName}. Walk in before the night ends.` }));
+  }
+
+  if (board.studio) {
+    wrap.appendChild(h('h4', { class: 'w-booking-section', text: 'Your room' }));
+    wrap.appendChild(studioRoomCard(board.studio));
+  }
+
+  if (board.lastReport) wrap.appendChild(bookingReportCard(board.lastReport));
+
+  wrap.appendChild(h('h4', { class: 'w-booking-section', text: 'On the board' }));
+  if (!offers.length) wrap.appendChild(emptyNote('No rooms on the board tonight. The next board opens at 06:00.'));
+  offers.forEach((group) => wrap.appendChild(bookingOfferCard({ group, offer: group.offer, board, act, nav })));
+
+  if (locked.length) {
+    wrap.appendChild(h('h4', { class: 'w-booking-section', text: 'Closed rooms' }));
+    locked.forEach((group) => wrap.appendChild(bookingLockedRow({ group })));
+  }
+
+  wrap.appendChild(h('h4', { class: 'w-booking-section', text: 'Career record' }));
+  if (!board.history?.length) {
+    wrap.appendChild(emptyNote('No closed bookings yet. Accept a room, play it, and the board remembers.'));
+  } else {
+    const list = h('div', { class: 'w-phone-list bookings' });
+    board.history.forEach((entry) => {
+      const followers = Number(entry.report?.followers) || 0;
+      list.appendChild(
+        h(
+          'div',
+          { class: `w-job-row ${entry.status}` },
+          h(
+            'span',
+            {},
+            h('strong', { text: entry.title || entry.venueName }),
+            h('span', {
+              class: 'w-phone-sub',
+              text: `${entry.venueName} · night ${entry.day}${followers ? ` · +${followers.toLocaleString('en-US')} followers` : ''}`,
+            }),
+          ),
+          h('em', { text: entry.statusLabel }),
+        ),
+      );
+    });
+    wrap.appendChild(list);
+  }
+  wrap.appendChild(
+    h('p', { class: 'w-phone-empty', text: 'One room a night. Accept an offer, walk to the activity ring, and the venue pays through its own table.' }),
+  );
+  return wrap;
+}
+
+// -------------------------------------------------------------- records ---
+
+function renderRecords({ data, act }) {
+  const board = data.records;
+  const wrap = h('div', { class: 'w-records' });
+  const studioBtn = h(
+    'div',
+    { class: 'w-phone-actions w-records-studio' },
+    h('button', { class: 'w-btn primary', type: 'button', text: 'Open the studio console', onclick: () => act?.('studioConsole') }),
+  );
+  if (!board) {
+    wrap.append(sectionHead('Records', 'Masters, releases and settled royalties'), studioBtn);
+    wrap.appendChild(emptyNote('The folder has not been read yet. Open the phone again in a moment.'));
+    return wrap;
+  }
+  const totals = board.totals || {};
+  wrap.append(sectionHead('Records', 'Masters, releases and settled royalties'), studioBtn);
+  wrap.appendChild(
+    h(
+      'div',
+      { class: 'w-booking-pills' },
+      bookingPill(`${totals.masters || 0} masters`),
+      bookingPill(`${totals.released || 0} released`),
+      bookingPill(`${money(totals.gross)} earned`),
+      bookingPill(`${money(totals.royalties)} paid`),
+    ),
+  );
+  if (board.followUp?.status === 'offer') {
+    wrap.appendChild(
+      h('p', {
+        class: 'w-phone-sub w-career-leverage',
+        text: `Northside follow-up · ${board.followUp.rate}% on the next master · one covered room`,
+      }),
+    );
+  }
+  if (!board.tracks.length) {
+    wrap.appendChild(emptyNote('No masters yet. Cut a take in Studio 808 and it lands here.'));
+    return wrap;
+  }
+  const list = h('div', { class: 'w-phone-list bookings' });
+  board.tracks.forEach((track) => {
+    list.appendChild(
+      h(
+        'div',
+        { class: `w-job-row ${track.status}` },
+        h(
+          'span',
+          {},
+          h('strong', { text: track.title }),
+          h('span', {
+            class: 'w-phone-sub',
+            text: `${track.gradeLabel} · ${track.percent}% · ${track.beatLabel} · ${track.mixLabel}`,
+          }),
+          h('span', {
+            class: 'w-phone-sub',
+            text: `Master: ${track.masterLabel} · recorded night ${track.recordedDay} · ${track.statusLabel}${track.rate ? ` · ${track.rate}%` : ''}`,
+          }),
+          track.promoLabel ? h('span', { class: 'w-phone-sub', text: track.promoLabel }) : null,
+          track.audience
+            ? h('span', { class: 'w-phone-sub', text: `Audience · ${track.audience.toLocaleString('en-US')} reached` })
+            : null,
+          h('span', { class: 'w-phone-sub', text: track.royaltyLabel }),
+        ),
+        h('em', { text: track.status === 'released' ? money(track.royalties) : '—' }),
+      ),
+    );
+  });
+  wrap.appendChild(list);
+  wrap.appendChild(
+    h('p', {
+      class: 'w-phone-empty',
+      text: 'Only released masters earn. The ledger settles each release once a night, at midnight; an unreleased master stays in the folder and pays nothing.',
+    }),
+  );
+  return wrap;
+}
+
+// -------------------------------------------------------------- profile ---
+
+/**
+ * Who the player is, joined to the work they do: the saved look as a colour
+ * swatch, the career track and rank, the room it runs out of, and the progress
+ * to the next rank. `identity` comes from `careerIdentity()` in the save layer.
+ */
+function identityHead(identity, { bar = true } = {}) {
+  if (!identity) return null;
+  const look = identity.look || {};
+  return h(
+    'div',
+    { class: 'w-identity-head' },
+    h(
+      'span',
+      {
+        class: 'w-identity-swatch',
+        title: `${look.hairStyle || 'Hair'} · ${look.outfitLabel || 'Outfit'}`,
+      },
+      h('i', { style: `background:${look.skin || '#c98f68'}` }),
+      h('i', { style: `background:${look.hair || '#2a1c16'}` }),
+      h('i', { style: `background:${look.outfit || '#bdb6a8'}` }),
+    ),
+    h(
+      'div',
+      { class: 'w-identity-copy' },
+      h('strong', { text: `${identity.name} · ${identity.track}` }),
+      h('span', {
+        class: 'w-phone-sub',
+        text: `${identity.rank} · ${identity.venue || identity.district}${identity.nextRank ? ` · ${identity.percent}% to ${identity.nextRank}` : ''}`,
+      }),
+      bar ? h('div', { class: 'w-career-bar' }, h('span', { style: `width:${identity.percent}%` })) : null,
+    ),
+  );
+}
+
+function renderProfile({ data, act }) {
+  const profile = data.profile;
+  const avatar = profile.avatar || {};
+  const wrap = h('div', {});
+  wrap.append(
+    h(
+      'div',
+      { class: 'w-profile-head' },
+      h('span', {
+        class: 'w-avatar big',
+        style: `background:${avatar.accentColor || '#f0a35e'};color:#0b0e14`,
+        text: initials(profile.name),
+      }),
+      h('div', {}, h('h3', { text: profile.name }), h('p', { class: 'w-phone-sub', text: `${profile.career} · ${profile.district}` })),
+    ),
+    identityHead(profile.identity),
+    h(
+      'div',
+      { class: 'w-phone-stats' },
+      phoneStat('Cash', money(profile.cash)),
+      phoneStat('Reputation', profile.reputation),
+      phoneStat('Level', profile.level),
+      phoneStat('XP', profile.xp),
+    ),
+    h(
+      'div',
+      { class: 'w-phone-progress' },
+      h('span', { style: `width:${Math.round(profile.next || 0)}%` }),
+    ),
+    h('p', { class: 'w-phone-sub', text: `${profile.rank} · ${Math.round(profile.next || 0)}% to next level` }),
+    h('h4', { text: 'Background' }),
+    h('p', { class: 'w-contact-bio', text: profile.background || 'Came to Meridian with a van, a loop and a name nobody knew yet.' }),
+    h('h4', { text: 'Skills' }),
+    h(
+      'ul',
+      { class: 'w-phone-list' },
+      Object.entries(profile.skills || {}).map(([skill, value]) => h('li', {}, h('span', { text: skill }), h('strong', { text: `${value}` }))),
+    ),
+    h(
+      'div',
+      { class: 'w-phone-stats spaced' },
+      phoneStat('Missions', profile.completed),
+      phoneStat('Releases', profile.releases),
+    ),
+    h(
+      'div',
+      { class: 'w-phone-actions' },
+      h('button', { class: 'w-btn primary', type: 'button', text: 'Change look', onclick: () => act('openAvatarStudio') }),
+      // Delivered assets are world content, not career state: the library is a
+      // normal phone app, not a debug-only surface.
+      h('button', { class: 'w-btn', type: 'button', text: 'World assets', onclick: () => act('openAssetLibrary') }),
+      h('button', { class: 'w-btn', type: 'button', text: 'Save career', onclick: () => act('save') }),
+    ),
+  );
+  return wrap;
+}
+
+function phoneStat(label, value) {
+  return h('div', { class: 'w-phone-stat' }, h('span', { text: label }), h('strong', { text: String(value) }));
+}
+
+// -------------------------------------------------------------- garage ---
+
+function renderGarage({ data, act, nav }) {
+  const wrap = h('div', {});
+  wrap.append(sectionHead('Garage', 'Owned vehicles and retrieval'));
+  data.garage.forEach((vehicle) => {
+    wrap.appendChild(
+      h(
+        'div',
+        { class: 'w-phone-card vehicle' },
+        h('div', { class: 'w-vehicle-head' }, h('strong', { text: vehicle.name }), h('span', { class: 'w-plate', text: vehicle.plate })),
+        h(
+          'div',
+          { class: 'w-phone-stats' },
+          phoneStat('Condition', `${vehicle.condition}%`),
+          phoneStat('Fuel', `${vehicle.fuel}%`),
+        ),
+        h(
+          'div',
+          { class: 'w-paint-row', role: 'group', 'aria-label': `${vehicle.name} paint` },
+          PAINTS.map((paint) =>
+            h('button', {
+              class: `w-paint ${vehicle.paint === paint.hex ? 'active' : ''}`,
+              type: 'button',
+              title: paint.label,
+              'aria-label': `Paint ${paint.label}`,
+              style: `background:${paint.hex}`,
+              onclick: () => act('paintVehicle', { id: vehicle.id, paint: paint.id }),
+            }),
+          ),
+        ),
+        h(
+          'div',
+          { class: 'w-phone-actions' },
+          h('button', {
+            class: 'w-btn',
+            type: 'button',
+            text: vehicle.repairCost ? `Repair · ${money(vehicle.repairCost)}` : 'Repair · none needed',
+            disabled: !vehicle.repairCost || (data.profile?.cash || 0) < vehicle.repairCost,
+            onclick: () => act('repairVehicle', { id: vehicle.id }),
+          }),
+          h('button', {
+            class: 'w-btn',
+            type: 'button',
+            text: vehicle.refuelCost ? `Refuel · ${money(vehicle.refuelCost)}` : 'Tank full',
+            disabled: !vehicle.refuelCost || (data.profile?.cash || 0) < vehicle.refuelCost,
+            onclick: () => act('refuelVehicle', { id: vehicle.id }),
+          }),
+          h('button', { class: 'w-btn primary', type: 'button', text: 'Retrieve here', onclick: () => act('retrieveVehicle', { id: vehicle.id }) }),
+          h('button', { class: 'w-btn', type: 'button', text: 'Navigate to van', onclick: () => nav('van') }),
+        ),
+      ),
+    );
+  });
+  wrap.appendChild(
+    h('p', { class: 'w-phone-empty', text: 'Retrieval brings the van to the nearest curb. Repair and refuel are paid from your cash; driving burns fuel and traffic fines wear the van.' }),
+  );
+  return wrap;
+}
+
+// ------------------------------------------------------------ settings ---
+
+function renderSettings({ data, act }) {
+  const settings = data.settings || {};
+  const wrap = h('div', {});
+  wrap.append(sectionHead('Settings', 'Audio, graphics, controls and access'));
+  const row = (label, control) => h('div', { class: 'w-setting-row' }, h('span', { text: label }), control);
+  const toggle = (checked, onchange) =>
+    h('button', {
+      class: `w-switch ${checked ? 'on' : ''}`,
+      type: 'button',
+      role: 'switch',
+      'aria-checked': checked ? 'true' : 'false',
+      onclick: (event) => {
+        const next = !event.currentTarget.classList.contains('on');
+        event.currentTarget.classList.toggle('on', next);
+        event.currentTarget.setAttribute('aria-checked', next ? 'true' : 'false');
+        onchange(next);
+      },
+    }, h('span', {}));
+  wrap.append(
+    h('h4', { text: 'Audio' }),
+    row('Sound', toggle(settings.sound !== false, (value) => act('setting', { key: 'sound', value }))),
+    row('Subtitles', toggle(settings.subtitles !== false, (value) => act('setting', { key: 'subtitles', value }))),
+    h('h4', { text: 'Graphics' }),
+    row(
+      'Display',
+      h(
+        'select',
+        { class: 'w-select', onchange: (event) => act('setting', { key: 'displayProfile', value: event.target.value }) },
+        Object.values(DISPLAY_PROFILES).map((profile) =>
+          h('option', { value: profile.id, selected: (settings.displayProfile || 'auto') === profile.id }, profile.label),
+        ),
+      ),
+    ),
+    row(
+      'UI scale',
+      h(
+        'select',
+        { class: 'w-select', onchange: (event) => act('setting', { key: 'uiScale', value: Number(event.target.value) }) },
+        h('option', { value: '0', selected: !settings.uiScale }, 'Auto'),
+        h('option', { value: '0.9', selected: settings.uiScale === 0.9 }, '90%'),
+        h('option', { value: '1', selected: settings.uiScale === 1 }, '100%'),
+        h('option', { value: '1.15', selected: settings.uiScale === 1.15 }, '115%'),
+        h('option', { value: '1.3', selected: settings.uiScale === 1.3 }, '130%'),
+      ),
+    ),
+    row(
+      'Render profile',
+      h(
+        'select',
+        { class: 'w-select', onchange: (event) => act('setting', { key: 'profile', value: event.target.value }) },
+        h('option', { value: 'auto', selected: !settings.profile || settings.profile === 'auto' }, 'Auto (this device)'),
+        h('option', { value: 'mobile-low', selected: settings.profile === 'mobile-low' }, 'Mobile · Performance'),
+        h('option', { value: 'mobile-balanced', selected: settings.profile === 'mobile-balanced' }, 'Mobile · Balanced'),
+        h('option', { value: 'pc-high', selected: settings.profile === 'pc-high' }, 'PC · High'),
+        h('option', { value: 'pc-ultra', selected: settings.profile === 'pc-ultra' }, 'PC · Ultra'),
+      ),
+    ),
+    row(
+      'Time of day',
+      h(
+        'select',
+        { class: 'w-select', onchange: (event) => act('setting', { key: 'timeOfDay', value: event.target.value }) },
+        h('option', { value: 'night', selected: (settings.timeOfDay || 'night') === 'night' }, 'Night'),
+        h('option', { value: 'dusk', selected: settings.timeOfDay === 'dusk' }, 'Dusk'),
+        h('option', { value: 'day', selected: settings.timeOfDay === 'day' }, 'Day'),
+      ),
+    ),
+    row('Weather effects', toggle(settings.weatherFx !== false, (value) => act('setting', { key: 'weatherFx', value }))),
+    h('h4', { text: 'Controls' }),
+    row('Look sensitivity', h('input', {
+      class: 'w-range',
+      type: 'range',
+      min: '0.5',
+      max: '2',
+      step: '0.1',
+      value: String(settings.lookSensitivity ?? 1),
+      oninput: (event) => act('setting', { key: 'lookSensitivity', value: Number(event.target.value) }),
+    })),
+    row('Touch controls', toggle(settings.touchControls !== false, (value) => act('setting', { key: 'touchControls', value }))),
+    h('h4', { text: 'Accessibility' }),
+    row('Reduced motion', toggle(!!settings.reducedMotion, (value) => act('setting', { key: 'reducedMotion', value }))),
+    row('Large text', toggle(!!settings.largeText, (value) => act('setting', { key: 'largeText', value }))),
+    h('h4', { text: 'Rules' }),
+    row('Traffic fines', toggle(settings.trafficLaws !== false, (value) => act('setting', { key: 'trafficLaws', value }))),
+    h('button', { class: 'w-btn primary', type: 'button', text: 'Save settings', onclick: () => act('saveSettings') }),
+  );
+  return wrap;
+}
+
+// --------------------------------------------------------------- alerts ---
+
+function renderAlerts({ data, act }) {
+  const wrap = h('div', {});
+  const unread = data.phone.alerts.filter((alert) => !alert.read).length;
+  wrap.append(sectionHead('Alerts', unread ? `${unread} unread` : 'All caught up'));
+  if (!data.phone.alerts.length) wrap.appendChild(emptyNote('Nothing yet. Mission updates and messages land here.'));
+  const list = h('div', { class: 'w-alert-list' });
+  [...data.phone.alerts].reverse().forEach((alert) => {
+    list.appendChild(
+      h(
+        'button',
+        {
+          class: `w-alert ${alert.read ? '' : 'unread'}`,
+          type: 'button',
+          onclick: () => act('openAlert', { id: alert.id }),
+        },
+        h('span', { class: `w-alert-kind ${alert.kind}` }),
+        h('span', { class: 'w-alert-main' }, h('strong', { text: alert.title }), h('span', { text: alert.body })),
+        h('em', { text: shortTime(alert.at) }),
+      ),
+    );
+  });
+  wrap.append(list);
+  wrap.append(
+    h(
+      'div',
+      { class: 'w-phone-actions' },
+      h('button', { class: 'w-btn', type: 'button', text: 'Mark all read', onclick: () => act('readAlerts') }),
+      h('button', { class: 'w-btn', type: 'button', text: 'Clear', onclick: () => act('clearAlerts') }),
+    ),
+  );
+  return wrap;
+}
+
+export { ICONS, clockLabel, money, initials };

@@ -1,0 +1,27 @@
+[Unit]
+Description=TGG FORGE - Forgejo Git engine
+Documentation=file:///srv/tgg-forge/app/platform/forge/docs/ARCHITECTURE.md
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=tggforge
+Group=tggforge
+WorkingDirectory=/srv/tgg-forge
+Environment=GITEA_WORK_DIR=/srv/tgg-forge
+ExecStart=/usr/local/bin/forgejo web --config /etc/tgg-forge/app.ini
+Restart=on-failure
+RestartSec=3
+TimeoutStopSec=30
+
+# Persistence and isolation: the engine writes only its own data directory.
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/srv/tgg-forge
+LimitNOFILE=65535
+
+[Install]
+WantedBy=multi-user.target

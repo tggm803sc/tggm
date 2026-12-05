@@ -1,0 +1,624 @@
+{
+  "format": "tgg.graphics.showcase.v1",
+  "date": "2026-11-28",
+  "asset": "TGG Studio Monolith",
+  "authored": {
+    "name": "TGG Studio Monolith",
+    "meshes": 35,
+    "visibleMeshes": 35,
+    "skinned": 0,
+    "bones": 0,
+    "lights": 0,
+    "drawCalls": 35,
+    "triangles": 21360,
+    "vertices": 13750,
+    "materials": [
+      {
+        "uuid": "b551f37d-0214-42dd-bc57-275e591f4a2f",
+        "name": "painted steel",
+        "type": "MeshStandardMaterial",
+        "color": "#6e737a",
+        "emissive": "#000000",
+        "metalness": 0.08,
+        "roughness": 0.9,
+        "transparent": false,
+        "opacity": 1,
+        "maps": []
+      },
+      {
+        "uuid": "4835ac37-4c57-4dc3-8297-ba752efe7ca1",
+        "name": "brushed trim",
+        "type": "MeshStandardMaterial",
+        "color": "#aeb4bb",
+        "emissive": "#000000",
+        "metalness": 0.2,
+        "roughness": 0.65,
+        "transparent": false,
+        "opacity": 1,
+        "maps": []
+      },
+      {
+        "uuid": "cf6a6c19-41c3-4896-9c9a-c2c10ae02352",
+        "name": "neon tube",
+        "type": "MeshStandardMaterial",
+        "color": "#9aa3ab",
+        "emissive": "#000000",
+        "metalness": 0.05,
+        "roughness": 0.75,
+        "transparent": false,
+        "opacity": 1,
+        "maps": []
+      }
+    ],
+    "textures": {
+      "count": 0,
+      "maxSize": 0,
+      "list": []
+    },
+    "animations": [],
+    "bounds": {
+      "min": [
+        -1.9,
+        0,
+        -0.43
+      ],
+      "max": [
+        1.9,
+        2.91,
+        0.43
+      ],
+      "size": [
+        3.8,
+        2.91,
+        0.86
+      ]
+    },
+    "bytes": 0
+  },
+  "profiles": {
+    "pc": {
+      "file": "studio-monolith-pc.glb",
+      "label": "PC · High",
+      "before": {
+        "name": "AuxScene",
+        "meshes": 35,
+        "visibleMeshes": 35,
+        "skinned": 0,
+        "bones": 0,
+        "lights": 0,
+        "drawCalls": 35,
+        "triangles": 21360,
+        "vertices": 13750,
+        "materials": [
+          {
+            "uuid": "ff1ae36d-463d-4947-9400-a900a2392296",
+            "name": "painted steel",
+            "type": "MeshStandardMaterial",
+            "color": "#6e737a",
+            "emissive": "#000000",
+            "metalness": 0.08,
+            "roughness": 0.9,
+            "transparent": false,
+            "opacity": 1,
+            "maps": []
+          },
+          {
+            "uuid": "36f57b72-485b-42df-be1e-a6f24e8ac70a",
+            "name": "brushed trim",
+            "type": "MeshStandardMaterial",
+            "color": "#aeb4bb",
+            "emissive": "#000000",
+            "metalness": 0.2,
+            "roughness": 0.65,
+            "transparent": false,
+            "opacity": 1,
+            "maps": []
+          },
+          {
+            "uuid": "ee077109-c815-4518-b76e-d32a3160032a",
+            "name": "neon tube",
+            "type": "MeshStandardMaterial",
+            "color": "#9aa3ab",
+            "emissive": "#000000",
+            "metalness": 0.05,
+            "roughness": 0.75,
+            "transparent": false,
+            "opacity": 1,
+            "maps": []
+          }
+        ],
+        "textures": {
+          "count": 0,
+          "maxSize": 0,
+          "list": []
+        },
+        "animations": [],
+        "bounds": {
+          "min": [
+            -1.9,
+            0,
+            -0.43
+          ],
+          "max": [
+            1.9,
+            2.91,
+            0.43
+          ],
+          "size": [
+            3.8,
+            2.91,
+            0.86
+          ]
+        },
+        "bytes": 521248
+      },
+      "after": {
+        "name": "AuxScene",
+        "meshes": 3,
+        "visibleMeshes": 3,
+        "skinned": 0,
+        "bones": 0,
+        "lights": 0,
+        "drawCalls": 3,
+        "triangles": 8712,
+        "vertices": 4438,
+        "materials": [
+          {
+            "uuid": "acb578d2-e9c1-4267-a49a-c0e7eb41fb76",
+            "name": "painted steel",
+            "type": "MeshStandardMaterial",
+            "color": "#39424c",
+            "emissive": "#000000",
+            "metalness": 0.28,
+            "roughness": 0.68,
+            "transparent": false,
+            "opacity": 1,
+            "maps": []
+          },
+          {
+            "uuid": "41c4420d-f2f7-4bb3-b94b-272218f6d59d",
+            "name": "brushed trim",
+            "type": "MeshStandardMaterial",
+            "color": "#c8d0d8",
+            "emissive": "#000000",
+            "metalness": 0.9,
+            "roughness": 0.3,
+            "transparent": false,
+            "opacity": 1,
+            "maps": []
+          },
+          {
+            "uuid": "68782b88-d2d8-4e8a-bce6-fd5cee837e21",
+            "name": "neon tube",
+            "type": "MeshStandardMaterial",
+            "color": "#0d1016",
+            "emissive": "#37e6ff",
+            "metalness": 0.35,
+            "roughness": 0.32,
+            "transparent": false,
+            "opacity": 1,
+            "maps": []
+          }
+        ],
+        "textures": {
+          "count": 0,
+          "maxSize": 0,
+          "list": []
+        },
+        "animations": [],
+        "bounds": {
+          "min": [
+            -1.9,
+            0,
+            -0.43
+          ],
+          "max": [
+            1.9,
+            2.91,
+            0.43
+          ],
+          "size": [
+            3.8,
+            2.91,
+            0.86
+          ]
+        },
+        "bytes": 198440
+      },
+      "diff": {
+        "triangles": {
+          "before": 21360,
+          "after": 8712,
+          "percent": 59.2
+        },
+        "drawCalls": {
+          "before": 35,
+          "after": 3,
+          "percent": 91.4
+        },
+        "bytes": {
+          "before": 521248,
+          "after": 198440,
+          "percent": 61.9
+        }
+      },
+      "actions": [
+        {
+          "id": "merge-by-material",
+          "label": "Merged meshes by material",
+          "detail": "35 meshes → 3 draw batches",
+          "before": 35,
+          "after": 3
+        },
+        {
+          "id": "simplify",
+          "label": "Simplified geometry (0.020 m grid)",
+          "detail": "3 batches above 400 triangles",
+          "before": 21360,
+          "after": 8712
+        },
+        {
+          "id": "material-presets",
+          "label": "Applied TGG material presets",
+          "detail": "painted steel → TGG Painted Steel, brushed trim → TGG Brushed Aluminium, neon tube → TGG Neon Sign",
+          "before": 3,
+          "after": 3
+        }
+      ],
+      "budgets": {
+        "profile": "pc",
+        "label": "PC · High",
+        "rows": [
+          {
+            "id": "triangles",
+            "label": "Triangles",
+            "value": 8712,
+            "limit": 120000,
+            "ok": true
+          },
+          {
+            "id": "drawCalls",
+            "label": "Draw calls",
+            "value": 3,
+            "limit": 40,
+            "ok": true
+          },
+          {
+            "id": "texture",
+            "label": "Largest texture",
+            "value": 0,
+            "limit": 2048,
+            "unit": "px",
+            "ok": true
+          },
+          {
+            "id": "bytes",
+            "label": "File size",
+            "value": 198440,
+            "limit": 4194304,
+            "unit": "B",
+            "ok": true
+          }
+        ],
+        "ok": true
+      },
+      "validation": {
+        "ok": true,
+        "errors": []
+      }
+    },
+    "mobile": {
+      "file": "studio-monolith-mobile.glb",
+      "label": "Mobile · Fast",
+      "before": {
+        "name": "AuxScene",
+        "meshes": 35,
+        "visibleMeshes": 35,
+        "skinned": 0,
+        "bones": 0,
+        "lights": 0,
+        "drawCalls": 35,
+        "triangles": 21360,
+        "vertices": 13750,
+        "materials": [
+          {
+            "uuid": "bf3b4eb9-474c-4224-8852-5cb95ad4bab0",
+            "name": "painted steel",
+            "type": "MeshStandardMaterial",
+            "color": "#6e737a",
+            "emissive": "#000000",
+            "metalness": 0.08,
+            "roughness": 0.9,
+            "transparent": false,
+            "opacity": 1,
+            "maps": []
+          },
+          {
+            "uuid": "82adc35b-95c6-4619-8410-2c602cd132ef",
+            "name": "brushed trim",
+            "type": "MeshStandardMaterial",
+            "color": "#aeb4bb",
+            "emissive": "#000000",
+            "metalness": 0.2,
+            "roughness": 0.65,
+            "transparent": false,
+            "opacity": 1,
+            "maps": []
+          },
+          {
+            "uuid": "b49b04b8-256a-4831-9b7b-a1646a9f36e0",
+            "name": "neon tube",
+            "type": "MeshStandardMaterial",
+            "color": "#9aa3ab",
+            "emissive": "#000000",
+            "metalness": 0.05,
+            "roughness": 0.75,
+            "transparent": false,
+            "opacity": 1,
+            "maps": []
+          }
+        ],
+        "textures": {
+          "count": 0,
+          "maxSize": 0,
+          "list": []
+        },
+        "animations": [],
+        "bounds": {
+          "min": [
+            -1.9,
+            0,
+            -0.43
+          ],
+          "max": [
+            1.9,
+            2.91,
+            0.43
+          ],
+          "size": [
+            3.8,
+            2.91,
+            0.86
+          ]
+        },
+        "bytes": 521248
+      },
+      "after": {
+        "name": "AuxScene",
+        "meshes": 3,
+        "visibleMeshes": 3,
+        "skinned": 0,
+        "bones": 0,
+        "lights": 0,
+        "drawCalls": 3,
+        "triangles": 3152,
+        "vertices": 1644,
+        "materials": [
+          {
+            "uuid": "8fd610f4-6fd9-43a3-b766-4c2cd967c162",
+            "name": "painted steel",
+            "type": "MeshStandardMaterial",
+            "color": "#39424c",
+            "emissive": "#000000",
+            "metalness": 0.28,
+            "roughness": 0.68,
+            "transparent": false,
+            "opacity": 1,
+            "maps": []
+          },
+          {
+            "uuid": "b0d668d6-4cc6-4042-9640-19bf53f51954",
+            "name": "brushed trim",
+            "type": "MeshStandardMaterial",
+            "color": "#c8d0d8",
+            "emissive": "#000000",
+            "metalness": 0.9,
+            "roughness": 0.3,
+            "transparent": false,
+            "opacity": 1,
+            "maps": []
+          },
+          {
+            "uuid": "47e9bda0-5921-4c17-9d81-7339f0b82d56",
+            "name": "neon tube",
+            "type": "MeshStandardMaterial",
+            "color": "#0d1016",
+            "emissive": "#37e6ff",
+            "metalness": 0.35,
+            "roughness": 0.32,
+            "transparent": false,
+            "opacity": 1,
+            "maps": []
+          }
+        ],
+        "textures": {
+          "count": 0,
+          "maxSize": 0,
+          "list": []
+        },
+        "animations": [],
+        "bounds": {
+          "min": [
+            -1.888,
+            0,
+            -0.43
+          ],
+          "max": [
+            1.888,
+            2.91,
+            0.43
+          ],
+          "size": [
+            3.777,
+            2.91,
+            0.86
+          ]
+        },
+        "bytes": 75636
+      },
+      "diff": {
+        "triangles": {
+          "before": 21360,
+          "after": 3152,
+          "percent": 85.2
+        },
+        "drawCalls": {
+          "before": 35,
+          "after": 3,
+          "percent": 91.4
+        },
+        "bytes": {
+          "before": 521248,
+          "after": 75636,
+          "percent": 85.5
+        }
+      },
+      "actions": [
+        {
+          "id": "merge-by-material",
+          "label": "Merged meshes by material",
+          "detail": "35 meshes → 3 draw batches",
+          "before": 35,
+          "after": 3
+        },
+        {
+          "id": "simplify",
+          "label": "Simplified geometry (0.050 m grid)",
+          "detail": "3 batches above 400 triangles",
+          "before": 21360,
+          "after": 3152
+        },
+        {
+          "id": "material-presets",
+          "label": "Applied TGG material presets",
+          "detail": "painted steel → TGG Painted Steel, brushed trim → TGG Brushed Aluminium, neon tube → TGG Neon Sign",
+          "before": 3,
+          "after": 3
+        }
+      ],
+      "budgets": {
+        "profile": "mobile",
+        "label": "Mobile · Fast",
+        "rows": [
+          {
+            "id": "triangles",
+            "label": "Triangles",
+            "value": 3152,
+            "limit": 40000,
+            "ok": true
+          },
+          {
+            "id": "drawCalls",
+            "label": "Draw calls",
+            "value": 3,
+            "limit": 16,
+            "ok": true
+          },
+          {
+            "id": "texture",
+            "label": "Largest texture",
+            "value": 0,
+            "limit": 512,
+            "unit": "px",
+            "ok": true
+          },
+          {
+            "id": "bytes",
+            "label": "File size",
+            "value": 75636,
+            "limit": 1572864,
+            "unit": "B",
+            "ok": true
+          }
+        ],
+        "ok": true
+      },
+      "validation": {
+        "ok": true,
+        "errors": []
+      }
+    }
+  },
+  "source": {
+    "file": "studio-monolith-source.glb",
+    "bytes": 521248,
+    "stats": {
+      "name": "TGG Studio Monolith",
+      "meshes": 35,
+      "visibleMeshes": 35,
+      "skinned": 0,
+      "bones": 0,
+      "lights": 0,
+      "drawCalls": 35,
+      "triangles": 21360,
+      "vertices": 13750,
+      "materials": [
+        {
+          "uuid": "b551f37d-0214-42dd-bc57-275e591f4a2f",
+          "name": "painted steel",
+          "type": "MeshStandardMaterial",
+          "color": "#6e737a",
+          "emissive": "#000000",
+          "metalness": 0.08,
+          "roughness": 0.9,
+          "transparent": false,
+          "opacity": 1,
+          "maps": []
+        },
+        {
+          "uuid": "4835ac37-4c57-4dc3-8297-ba752efe7ca1",
+          "name": "brushed trim",
+          "type": "MeshStandardMaterial",
+          "color": "#aeb4bb",
+          "emissive": "#000000",
+          "metalness": 0.2,
+          "roughness": 0.65,
+          "transparent": false,
+          "opacity": 1,
+          "maps": []
+        },
+        {
+          "uuid": "cf6a6c19-41c3-4896-9c9a-c2c10ae02352",
+          "name": "neon tube",
+          "type": "MeshStandardMaterial",
+          "color": "#9aa3ab",
+          "emissive": "#000000",
+          "metalness": 0.05,
+          "roughness": 0.75,
+          "transparent": false,
+          "opacity": 1,
+          "maps": []
+        }
+      ],
+      "textures": {
+        "count": 0,
+        "maxSize": 0,
+        "list": []
+      },
+      "animations": [],
+      "bounds": {
+        "min": [
+          -1.9,
+          0,
+          -0.43
+        ],
+        "max": [
+          1.9,
+          2.91,
+          0.43
+        ],
+        "size": [
+          3.8,
+          2.91,
+          0.86
+        ]
+      },
+      "bytes": 0
+    }
+  },
+  "presets": {
+    "painted steel": "TGG Painted Steel",
+    "neon tube": "TGG Neon Sign",
+    "brushed trim": "TGG Brushed Aluminium"
+  }
+}

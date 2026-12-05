@@ -1,0 +1,154 @@
+{
+  "format": "tgg.acceptance.world-handoff.v1",
+  "date": "2026-11-28",
+  "branch": "recovery/tgg-graphics-studio-1deb130",
+  "baseline": "00af95a",
+  "milestone": "TGG Graphics Studio → TGG World Asset Handoff v1",
+  "verificationNote": "This record is committed after the code, so it cannot contain its own commit hash; the commit that adds it is reported in the handoff message.",
+  "contract": "docs/engineering/TGG-WORLD-ASSET-HANDOFF-CONTRACT-2026-11-28.md",
+  "format_id": "tgg.asset.handoff.v1",
+  "implemented": {
+    "module": "src/graphics/handoff.js",
+    "package": "manifest + every file as base64 in one JSON document (serialisePackage / deserialisePackage); textures are packaged inside the GLBs and again as standalone PNGs",
+    "manifest": "asset id, version, source SHA-256, per-file SHA-256, triangle counts, mesh counts, draw calls, texture dimensions, material references, LOD distances, target profile, creation timestamp",
+    "validation": "validatePackage runs 12 named checks over the real bytes; a package only reaches READY when all pass",
+    "lifecycle": "DRAFT → VALIDATING → READY → IMPORTED, with REJECTED on any failure; transitionState throws on undeclared moves",
+    "history": "HandoffHistory keeps one record per asset version with manifest/source/optimized digests and totals — metadata only, never payloads",
+    "import": "importPackage is the World-side entry point: parse, validate every digest, then mark imported; re-import of identical bytes is idempotent, different bytes under a delivered id@version is delivery_conflict",
+    "studioUi": "World handoff card: asset id + version, build both chains, validate to READY, download package, preview either chain, comparison table, import a delivered file, delivery history"
+  },
+  "measured": {
+    "source": "browser readings and the manifest the studio produced; every byte count is an exact buffer length, every digest a SHA-256 of the packaged bytes",
+    "cliReport": "public/assets/studio/handoff-report.json",
+    "cliPackage": "artifacts/handoff/tgg.studio-monolith-1.0.0.tggworld.json (gitignored, workspace only)",
+    "texturedBlock": {
+      "assetId": "tgg.textured-block",
+      "version": "1.0.1",
+      "createdAt": "2026-11-28T23:42:33.396Z",
+      "targetProfile": "pc",
+      "source": { "bytes": 1913876, "sha256": "acdd8f69fda0a4c3fbd60260b5596fa3828027dda6a6e8321507627525d4bd0d", "triangles": 3168, "meshes": 1, "drawCalls": 1 },
+      "optimized": { "bytes": 2326608, "sha256": "3412a8aa947d94e7bc6f3c35dbb8fed64a2a1c594304cfb57844af7cdc75e67c", "triangles": 3168, "meshes": 1, "drawCalls": 1, "profile": "pc" },
+      "pcChain": [
+        { "level": 0, "distance": 0, "triangles": 3168, "bytes": 2326764, "sha256": "682df761c95de1e8b982bb359a0ff67b40f7f5b8167273af1ebed46a6b6a215e" },
+        { "level": 1, "distance": 14, "triangles": 576, "bytes": 2266860, "sha256": "1a188e5b2be5f0112d93ffd6ec4ef57de4aba1cef2e39d8dbbcdad64d65142c0" },
+        { "level": 2, "distance": 32, "triangles": 176, "bytes": 2258076, "sha256": "3e484cba07895619b8520d43f6d82f3a27e5d6976394536948d1409ef83b0580" },
+        { "level": 3, "distance": 70, "triangles": 48, "bytes": 2255248, "sha256": "85379323738daf3fa07c750d4a21683afe5717b6909d5e41dd5fb553aa6f13be" }
+      ],
+      "androidChain": [
+        { "level": 0, "distance": 0, "triangles": 3168, "bytes": 1472380, "sha256": "6851c8d5265e6ade82459ec01b89e5574cabb4037ec3c814cbd24a4fc0b90143" },
+        { "level": 1, "distance": 9, "triangles": 320, "bytes": 1408556, "sha256": "d33145f518361e28b3832261edf3389c3f8d71887e303b7557d312a6561cfa13" },
+        { "level": 2, "distance": 22, "triangles": 80, "bytes": 1403248, "sha256": "2f3d6ae101e3f2e5cd81d49cb635645e7cb785ca72edbc4c2693f9e31caa5441" }
+      ],
+      "textures": [
+        { "slot": "baseColor", "width": 1024, "height": 1024, "bytes": 754072, "sha256": "6be95345cbcf1d7060b15ba806c6dd1bad5a62c46ca263d6a343079e1e5dd692" },
+        { "slot": "normal", "width": 512, "height": 512, "bytes": 821589, "sha256": "48603f2da05e3ee9f9c8fcc0c83f3768ef9c3fad22c8395ed8753b0529effafe" },
+        { "slot": "metallicRoughness", "width": 512, "height": 512, "bytes": 260036, "sha256": "e079725136fecced1bbc88fe10175656c50044a9ee7443c13546ff77d9903a60" }
+      ],
+      "materials": [{ "name": "weathered concrete", "slots": { "baseColor": 0, "metallicRoughness": 2, "normal": 1, "occlusion": 2 } }],
+      "totals": { "files": 12, "bytes": 19467313, "textures": 3, "lodLevels": 7 },
+      "packageBytes": 29376263
+    },
+    "monolith": {
+      "assetId": "tgg.studio-monolith",
+      "version": "1.0.0",
+      "createdAt": "2026-11-28T23:43:33.842Z",
+      "source": { "bytes": 521248, "sha256": "8cd484249c07cad6312f86753f2b19157aaf65cf23be16fb4a7d277a63a94856", "triangles": 20256, "meshes": 12, "drawCalls": 12 },
+      "optimized": { "bytes": 198244, "sha256": "db47a666b6987b1d4306894dbb34f4242588481e061a24544e5bdad11bc3ba13", "triangles": 8712, "meshes": 3, "drawCalls": 3 },
+      "pcChain": [
+        { "level": 0, "distance": 0, "triangles": 8712, "bytes": 198408 },
+        { "level": 1, "distance": 14, "triangles": 1394, "bytes": 35824 },
+        { "level": 2, "distance": 32, "triangles": 442, "bytes": 15584 },
+        { "level": 3, "distance": 70, "triangles": 52, "bytes": 6788 }
+      ],
+      "androidChain": [
+        { "level": 0, "distance": 0, "triangles": 3152, "bytes": 75604 },
+        { "level": 1, "distance": 9, "triangles": 454, "bytes": 15268 },
+        { "level": 2, "distance": 22, "triangles": 32, "bytes": 5812 }
+      ],
+      "totals": { "files": 9, "bytes": 1072780, "textures": 0, "lodLevels": 7 },
+      "package": { "bytes": 1435534, "sha256": "1ffc0e0641a2d5abd9f8ca0d1d7cb4bd25b6fb29c2fdf8d0b6a4fab3d208fc29" }
+    }
+  },
+  "browser": {
+    "status": "verified",
+    "method": "full cloud browser against the Vite dev server, /graphics.html, asset loaded from the shipped GLB",
+    "packageBuilt": "tgg.textured-block@1.0.1 · 12 files · 18.57 MB compressed-scale readout · 3 textures · target pc",
+    "ready": {
+      "state": "READY",
+      "checks": "11/11 pass",
+      "detail": "all 12 packaged files match their manifest digests; 9 GLB files open with a valid header; both chains present (PC 4, Android 3); every chain increases distance and never grows triangles; 3 textures packaged; 1 material references 4 slots"
+    },
+    "reimport": {
+      "state": "IMPORTED",
+      "how": "the exact blob produced by the download control was fed back through the studio's import input",
+      "result": "verified and staged for TGG World — no scene was loaded",
+      "historyAfter": ["tgg.textured-block@1.0.1 imported", "tgg.textured-block@1.0.0 imported"]
+    },
+    "tamperedPackage": {
+      "change": "one base64 character flipped in lod/pc/lod0.glb of the delivered document",
+      "state": "REJECTED",
+      "message": "lod/pc/lod0.glb hashes to 473b3a82de9e… but the manifest says 682df761c95d…",
+      "failingCheck": "file_digests",
+      "historyWrites": 0
+    },
+    "comparisonShown": {
+      "pc": { "levels": 4, "lod0Triangles": 3168, "coarsest": 48, "largestGlbBytes": 2326764, "distances": [0, 14, 32, 70] },
+      "android": { "levels": 3, "lod0Triangles": 3168, "coarsest": 80, "largestGlbBytes": 1472380, "distances": [0, 9, 22] }
+    },
+    "consoleErrors": 0,
+    "pageErrors": 0,
+    "screenshots": "artifacts/graphics-handoff/01-package-ready.png, 02-delivery-history.png, 03-imported.png, 04-tampered-rejected.png (gitignored; workspace only)"
+  },
+  "defectsFoundAndFixed": [
+    {
+      "id": "validation-hashed-a-length",
+      "detail": "buildPackage stored only file metadata, so validatePackage hashed `file.bytes` (a number) instead of the bytes. Every package failed with checksum_mismatch against itself and no GLB opened.",
+      "fix": "describeFile returns the bytes with the descriptor; validation always re-hashes what a consumer receives",
+      "evidence": "before the fix 7/14 handoff tests failed; after it 15/15 pass and the browser marks the real package READY"
+    },
+    {
+      "id": "packaged-android-chain-used-pc-textures",
+      "detail": "the packaging path asked the optimizer for profile 'android', but the studio's profile id is 'mobile'; the LOD alias only applies to chain specs, so the Android chain was built from a PC-budgeted scene. The packaged Android LOD0 measured 2,326,764 B against the browser's 1,472,380 B.",
+      "fix": "ensureChain now takes studio profiles and lets buildLODChain map mobile → android; the package's target is validated against the canonical profile",
+      "evidence": "the same asset re-packaged as 1.0.1 reads 1,472,380 / 1,408,556 / 1,403,248 B for Android and 2,326,764 / 2,266,860 / 2,258,076 / 2,255,248 B for PC"
+    },
+    {
+      "id": "empty-asset-id-accepted",
+      "detail": "the required-field check treated '' as present, so a manifest with no asset id could validate",
+      "fix": "missing required fields include empty strings; pinned by test"
+    },
+    {
+      "id": "reimport-refused-its-own-delivery",
+      "detail": "importPackage validated with the delivery history attached, so the package it had just recorded could never be imported, and a genuine re-import looked like a duplicate",
+      "fix": "validation runs without history; import then moves the existing identical delivery to imported (idempotent) and refuses different bytes as delivery_conflict"
+    },
+    {
+      "id": "rounded-bytes-in-lod-record",
+      "detail": "the LOD acceptance record carried a rounded 2,320,000 for the PC LOD0 export and no byte counts for the Android chain",
+      "fix": "docs/acceptance/TGG-GRAPHICS-LOD-2026-11-28.json now carries the exact measured lengths read from the studio's level rows"
+    }
+  ],
+  "checks": [
+    { "id": "handoff-suite", "command": "node --test test/graphics-handoff.test.js", "tests": 15, "pass": 15, "fail": 0 },
+    { "id": "lod-suite", "command": "node --test test/graphics-lod.test.js", "tests": 12, "pass": 12, "fail": 0 },
+    { "id": "studio-suite", "command": "node --test test/graphics-studio.test.js", "tests": 18, "pass": 18, "fail": 0 },
+    { "id": "full-suite", "command": "npm test", "tests": 1288, "pass": 1288, "fail": 0 },
+    { "id": "production-build", "command": "npm run build", "exitCode": 0 },
+    { "id": "cli-certification", "command": "node scripts/certify-handoff.mjs", "exitCode": 0, "detail": "10/10 checks, package written, re-imported, second import idempotent" }
+  ],
+  "preserved": [
+    "TGG Cloud at e9c917f: src/cloud/*, cloud.html, its tests and records are untouched by this milestone",
+    "the Graphics Studio remains a separate product; the handoff is a file contract, not a shared runtime",
+    "the source GLBs in public/assets/studio/ are byte-identical to the LOD milestone (sha256 recorded above)",
+    "no Unreal project, uasset or TGG World scene was modified"
+  ],
+  "notVerified": [
+    "any actual TGG World import — IMPORTED means a World-side importer verified and staged the bytes; no scene loaded them",
+    "Unreal integration of any kind",
+    "a hosted transfer endpoint or package signing; v1 is file-based",
+    "Android or iOS hardware; the android profile is a budget, not a device certification",
+    "packages larger than the memory available to the browser (the textured block's 29 MB document is the largest tested)"
+  ],
+  "pushed": false,
+  "deployed": false
+}

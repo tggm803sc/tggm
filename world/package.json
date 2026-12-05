@@ -1,0 +1,39 @@
+{
+  "name": "tgg-creative-universe",
+  "private": true,
+  "version": "0.1.0",
+  "description": "TGG Creative Universe — AI-powered 3D creation, scanning, character, animation, VFX, film and game studio.",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 0.0.0.0",
+    "build:runtime": "node scripts/build-game-runtime.mjs",
+    "prebuild": "npm run build:runtime",
+    "build": "vite build",
+    "preview": "vite preview --host 0.0.0.0 --port 3000",
+    "test": "node --test test/*.test.js",
+    "world:deliver": "node scripts/certify-handoff.mjs",
+    "world:deliver:finish": "node scripts/certify-handoff.mjs --version 1.0.1 --preset \"painted steel=tgg-wet-asphalt\" --preset \"brushed trim=tgg-brushed-aluminium\" --preset \"neon tube=tgg-neon-sign\" --report artifacts/handoff/handoff-report-1.0.1.json",
+    "world:qa:fixtures": "node scripts/make-qa-failure-fixtures.mjs",
+    "world:qa:uri-texture": "node scripts/make-qa-uri-texture.mjs",
+    "world:unpack": "node scripts/world-import.mjs artifacts/handoff/tgg.studio-monolith-1.0.0.tggworld.json --unpack public/assets/world && node scripts/world-import.mjs artifacts/handoff/tgg.studio-monolith-1.0.1.tggworld.json --unpack public/assets/world && node scripts/world-import.mjs artifacts/handoff/tgg.textured-block-1.0.1.tggworld.json --unpack public/assets/world",
+    "movement:check": "node scripts/movement-cycle-check.mjs",
+    "server": "node server/cli.mjs serve",
+    "server:token": "node server/cli.mjs token",
+    "server:status": "node server/cli.mjs status",
+    "server:living-city": "node server/cli.mjs living-city",
+    "forge:serve": "node platform/forge/server.mjs",
+    "forge:test": "node --test platform/forge/test/*.test.js",
+    "browser": "node tools/tgg-browser/run.mjs",
+    "browser:living-city": "node tools/tgg-browser/run.mjs --suite living-city",
+    "sites:bundle": "node scripts/build-sites-bundle.mjs",
+    "browser:bootstrap": "node tools/tgg-browser/bootstrap.mjs",
+    "sites:archive": "node scripts/archive-sites-bundle.mjs"
+  },
+  "dependencies": {
+    "three": "0.160.0"
+  },
+  "devDependencies": {
+    "playwright": "^1.56.1",
+    "vite": "^5.4.10"
+  }
+}
