@@ -13,6 +13,8 @@ export class Car {
     this.impact = 0;
     this.wheels = [];
     this.frontPivots = [];
+    this.brakePointLights = [];
+    this.reversePointLights = [];
     this.build();
   }
 
@@ -79,6 +81,7 @@ export class Car {
 
     // Separate rear brake lamps add depth and cast a restrained red glow.
     this.brakePointLights = [];
+    this.reversePointLights = [];
     for (const side of [-1, 1]) {
       const lens = new THREE.Mesh(
         new THREE.BoxGeometry(0.42, 0.12, 0.055),
@@ -97,6 +100,23 @@ export class Car {
       brakeLight.castShadow = false;
       this.group.add(brakeLight);
       this.brakePointLights.push(brakeLight);
+
+      const reverseLens = new THREE.Mesh(
+        new THREE.BoxGeometry(0.24, 0.09, 0.045),
+        new THREE.MeshStandardMaterial({
+          color: 0xddeeff,
+          emissive: 0xc8e8ff,
+          emissiveIntensity: 0.35,
+          roughness: 0.28,
+        }),
+      );
+      reverseLens.position.set(side * 0.58, 0.61, -2.2);
+      this.group.add(reverseLens);
+      const reverseLight = new THREE.PointLight(0xc8e8ff, 0, 7, 2);
+      reverseLight.position.set(side * 0.58, 0.62, -2.28);
+      reverseLight.castShadow = false;
+      this.group.add(reverseLight);
+      this.reversePointLights.push(reverseLight);
     }
 
     // Front fascia: recessed grille, lower intake and separate lamp lenses.
@@ -275,6 +295,10 @@ export class Car {
     this.tailMaterial.emissiveIntensity = braking ? 4.6 : 1.5;
     for (const light of this.brakePointLights) {
       light.intensity = braking ? 2.2 : 0.15;
+    }
+    const reversing = this.speed < -0.4;
+    for (const light of this.reversePointLights) {
+      light.intensity = reversing ? 1.35 : 0;
     }
   }
 }
