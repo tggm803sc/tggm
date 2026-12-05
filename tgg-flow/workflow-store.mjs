@@ -101,6 +101,20 @@ class FlowStore {
     return this._initPromise;
   }
 
+  async commitWrite(file, value) {
+    const txn = this.journal.begin();
+    this.journal.write(txn, file, value);
+    await this.journal.commit(txn);
+    return value;
+  }
+
+  async commitDelete(file) {
+    const txn = this.journal.begin();
+    this.journal.delete(txn, file);
+    await this.journal.commit(txn);
+    return { ok: true };
+  }
+
   /* ---- Workflow Definitions ---- */
 
   async createDefinition(input) {
@@ -120,7 +134,7 @@ class FlowStore {
       updated_at: new Date().toISOString(),
       status: input.status || 'active',
     };
-    await durableWrite(path.join(this.paths.definitions, id + '.json'), def);
+    await this.commitWrite(path.join(this.paths.definitions, id + '.json'), def);
     return def;
   }
 
@@ -145,7 +159,7 @@ class FlowStore {
     const def = await this.getDefinition(id);
     if (!def) throw new Error('definition_not_found');
     const next = { ...def, ...input, id, updated_at: new Date().toISOString() };
-    await durableWrite(path.join(this.paths.definitions, id + '.json'), next);
+    await this.commitWrite(path.join(this.paths.definitions, id + '.json'), next);
     return next;
   }
 
@@ -154,11 +168,13 @@ class FlowStore {
     id = cleanId(id, 'definition_id');
     const file = path.join(this.paths.definitions, id + '.json');
     try {
-      await fs.rm(file);
-      return { ok: true };
-    } catch {
-      return { ok: false, error: 'definition_not_found' };
+      await fs.access(file);
+    } catch (error) {
+      if (String(error?.code) === 'ENOENT') return { ok: false, error: 'definition_not_found' };
+      throw error;
     }
+    await this.commitDelete(file);
+    return { ok: true };
   }
 
   /* ---- Workflow Executions ---- */
@@ -186,7 +202,7 @@ class FlowStore {
       metadata: input.metadata || {},
       checkpoint: input.checkpoint || null,
     };
-    await durableWrite(path.join(this.paths.executions, id + '.json'), exec);
+    await this.commitWrite(path.join(this.paths.executions, id + '.json'), exec);
     return exec;
   }
 
@@ -220,7 +236,7 @@ class FlowStore {
     if (input.status === 'completed' || input.status === 'failed' || input.status === 'cancelled') {
       if (!exec.completed_at) next.completed_at = new Date().toISOString();
     }
-    await durableWrite(path.join(this.paths.executions, id + '.json'), next);
+    await this.commitWrite(path.join(this.paths.executions, id + '.json'), next);
     return next;
   }
 
@@ -306,7 +322,7 @@ class FlowStore {
       project_id: input.project_id || null,
       metadata: input.metadata || {},
     };
-    await durableWrite(path.join(this.paths.tasks, id + '.json'), task);
+    await this.commitWrite(path.join(this.paths.tasks, id + '.json'), task);
 
     // F7: Record idempotency after the task file exists. If another
     // process won the same key, remove this losing duplicate and return
@@ -324,7 +340,7 @@ class FlowStore {
           result: { task_id: id, task_name: input.task_name },
         });
       } catch (error) {
-        try { await fs.rm(path.join(this.paths.tasks, id + '.json')); } catch {}
+        await this.commitDelete(path.join(this.paths.tasks, id + '.json'));
         throw error;
       }
       if (!idem.created) {
@@ -347,11 +363,6 @@ class FlowStore {
         return { ...existing, _idem_duplicate: true };
       }
     }
-
-    // F1: Journal the task creation.
-    const txn = this.journal.begin();
-    this.journal.write(txn, path.join(this.paths.tasks, id + '.json'), task);
-    await this.journal.commit(txn);
 
     return task;
   }
@@ -470,7 +481,7 @@ class FlowStore {
       project_id: input.project_id || null,
       metadata: input.metadata || {},
     };
-    await durableWrite(path.join(this.paths.agents, id + '.json'), agent);
+    await this.commitWrite(path.join(this.paths.agents, id + '.json'), agent);
     return agent;
   }
 
@@ -517,7 +528,7 @@ class FlowStore {
     const agent = await this.getAgent(id);
     if (!agent) throw new Error('agent_not_found');
     const next = { ...agent, ...input, id, updated_at: new Date().toISOString() };
-    await durableWrite(path.join(this.paths.agents, id + '.json'), next);
+    await this.commitWrite(path.join(this.paths.agents, id + '.json'), next);
     return next;
   }
 
@@ -554,7 +565,7 @@ class FlowStore {
       payload: input.payload || {},
       created_at: new Date().toISOString(),
     };
-    await durableWrite(path.join(this.paths.events, id + '.json'), event);
+    await this.commitWrite(path.join(this.paths.events, id + '.json'), event);
     return event;
   }
 
@@ -1008,7 +1019,7 @@ class FlowStore {
     if (!record) return { seen: false };
     const ttlMs = Number(record.ttl_ms || 86400000); // default 24h
     if (new Date(record.created_at).getTime() + ttlMs <= Date.now()) {
-      try { await fs.rm(path.join(this.paths.idempotency, key + '.json')); } catch {}
+      await this.commitDelete(path.join(this.paths.idempotency, key + '.json'));
       return { seen: false };
     }
     return { seen: true, record };
