@@ -560,29 +560,3 @@ export async function importVideoMocapTake(file, {
     URL.revokeObjectURL(url);
   }
 }
-
-export function mocapSupported() {
-  return mocapCapabilities().supported;
-}
-
-export function mirrorLandmarkDirection(character) {
-  // Utility for manual takes: mirror the current pose left/right.
-  const swap = (a, b) => {
-    const qa = character.bones[a]?.quaternion.clone();
-    const qb = character.bones[b]?.quaternion.clone();
-    if (qa && qb) {
-      character.bones[a].quaternion.copy(qb);
-      character.bones[b].quaternion.copy(qa);
-    }
-  };
-  ['Shoulder', 'UpperArm', 'Forearm', 'Hand', 'Thigh', 'Shin', 'Foot'].forEach((bone) => {
-    swap(`${bone}L`, `${bone}R`);
-  });
-  character.group.updateMatrixWorld(true);
-}
-
-export function applyPoseJSON(character, pose) {
-  if (!character || !pose) return;
-  character.applyPose(pose);
-  commit('Apply pose');
-}
