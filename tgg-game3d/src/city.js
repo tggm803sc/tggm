@@ -198,6 +198,7 @@ function makeSignTexture(label, color) {
 export function createCity() {
   const random = createSeededRandom(861306);
   const group = new THREE.Group();
+  const matrix = new THREE.Matrix4();
 
   const groundMaterial = new THREE.MeshStandardMaterial({
     map: makeGroundTexture(random),
@@ -281,7 +282,6 @@ export function createCity() {
   sidewalkGeometry.setAttribute('uv1', sidewalkGeometry.attributes.uv);
   const sidewalkMaterial = makePaverMaterial({ repeat: 2, tiles: 8 });
   const slabs = new THREE.InstancedMesh(sidewalkGeometry, sidewalkMaterial, BLOCKS.length);
-  const matrix = new THREE.Matrix4();
   BLOCKS.forEach((block, index) => {
     matrix.makeTranslation(block.x, 0.25, block.z);
     slabs.setMatrixAt(index, matrix);
