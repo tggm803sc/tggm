@@ -21,8 +21,11 @@ export function exportViaMediaRecorder(stream, { mimeType = 'video/webm', onProg
     if (!blob.size) rejectFn(new Error('export produced no output file'));
     else resolveFn(blob);
   };
-  try { rec.start(); } catch (e) { rejectFn(e); }
-  if (onProgress) onProgress(10);
+  try { rec.start(); } catch (e) { if (!settled) { settled = true; rejectFn(e); } return controller; }
+  try { if (onProgress) onProgress(10); } catch (e) {
+    if (!settled) { settled = true; rejectFn(e); }
+    try { controller.stop(); } catch (_) {}
+  }
   return controller;
 }
 

@@ -8,7 +8,6 @@ export async function analyzeVideoElement(video, opts = {}) {
     return result;
   }
   const originalTime = video.currentTime;
-  const originalOnSeeked = video.onseeked;
   result.duration = video.duration;
   try {
     const canvas = (typeof document !== 'undefined') ? document.createElement('canvas') : null;
@@ -20,7 +19,13 @@ export async function analyzeVideoElement(video, opts = {}) {
     for (let i = 0; i < samples; i++) {
       const t = samples === 1 ? 0 : (i / (samples - 1)) * video.duration;
       video.currentTime = t;
-      await new Promise((r) => { const to = setTimeout(r, 200); video.onseeked = () => { clearTimeout(to); r(); }; });
+      await new Promise((resolve) => {
+        let done = false;
+        const finish = () => { if (!done) { done = true; resolve(); } };
+        const to = setTimeout(finish, 200);
+        const handler = () => { clearTimeout(to); finish(); };
+        video.addEventListener('seeked', handler, { once: true });
+      });
       try { ctx.drawImage(video, 0, 0, canvas.width, canvas.height); } catch (e) { throw e; }
       const data = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
       let brightness = 0;
@@ -32,14 +37,9 @@ export async function analyzeVideoElement(video, opts = {}) {
     result.method = 'canvas-sampling';
   } catch (e) {
     result.error = e && e.message ? e.message : String(e);
-    if (result.highlights.length === 0) {
-      const n = Math.max(1, Math.floor(result.duration / 5));
-      for (let i = 0; i < n; i++) result.highlights.push({ time: (i + 0.5) * (result.duration / n), score: 0.5 });
-    }
+  } finally {
+    try { video.currentTime = originalTime; } catch (e) {}
   }
-  // restore
-  try { video.currentTime = originalTime; } catch (e) {}
-  video.onseeked = originalOnSeeked;
   if (result.highlights.length === 0) {
     const n = Math.max(1, Math.floor(result.duration / 5));
     for (let i = 0; i < n; i++) result.highlights.push({ time: (i + 0.5) * (result.duration / n), score: 0.5 });
