@@ -46,3 +46,10 @@ Open \`index.html\` in a modern browser or serve this folder with any static HTT
 \`\`\`sh
 node --test tgg-animators-supervisor/test/*.test.mjs
 \`\`\`
+
+
+## Department map
+
+The supervisor coordinates 12 specialist groups: animation direction, character performance, gameplay animation, cinematics, rigging/technical animation, motion capture, facial/dialogue, locomotion/traversal, interaction/props, crowd/background, retarget/engine integration, and animation QA/continuity.
+
+The 10-workspace roadmap distinguishes the active MVP (dashboard, shot planner, clip snapshot, rig-profile inventory, continuity checklist and evidence-reference delivery) from planned performance scrubbing, mocap take review, facial/dialogue review and live gameplay runtime adapters. A workspace marked planned is not advertised as implemented.
