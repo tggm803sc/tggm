@@ -231,20 +231,146 @@ function groundMaterial() {
   return groundSurface;
 }
 
+/**
+ * 600 mm paving slabs, drawn once into a canvas.
+ *
+ * The footway used to sample a plain concrete pour, exactly like the building
+ * aprons beside it, so from the walking and driving cameras the two merged into
+ * one wide beige strip with no edge and no scale. A slab grid fixes both: the
+ * joints give the eye a size reference at 1.6 m eye height, and the grid stops
+ * the footway reading as the same surface as the apron.
+ *
+ * One 2.4 m tile holds 4 x 4 slabs, so a 600 mm joint pitch. Each slab gets a
+ * small deterministic tone shift and a lighter top edge so the grid survives
+ * the night lighting without a normal map.
+ */
+let pavingTexture = null;
+function pavingSlabTexture() {
+  if (pavingTexture) return pavingTexture;
+  if (typeof document === 'undefined') return null;
+  const size = 512;
+  const cells = 4;
+  const step = size / cells;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const context = canvas.getContext('2d');
+  if (!context) return null;
+  context.fillStyle = '#b9b4a7';
+  context.fillRect(0, 0, size, size);
+  for (let row = 0; row < cells; row += 1) {
+    for (let column = 0; column < cells; column += 1) {
+      const tone = 168 + Math.round(hash(row * 7 + column * 13) * 26);
+      const x = column * step;
+      const y = row * step;
+      const shade = `rgb(${tone}, ${tone - 3}, ${tone - 12})`;
+      context.fillStyle = shade;
+      context.fillRect(x + 1, y + 1, step - 2, step - 2);
+      // A 2 px lighter lip along the top-left of every slab: the bevel that the
+      // eye reads as a chamfer when the sun is low.
+      context.fillStyle = 'rgba(255, 250, 235, 0.18)';
+      context.fillRect(x + 1, y + 1, step - 2, 2);
+      context.fillRect(x + 1, y + 1, 2, step - 2);
+      // Aggregate speckle, so the surface still holds up close.
+      context.fillStyle = 'rgba(60, 56, 48, 0.10)';
+      for (let grain = 0; grain < 46; grain += 1) {
+        const gx = x + 3 + hash(row * 31 + column * 17 + grain) * (step - 8);
+        const gy = y + 3 + hash(row * 53 + column * 29 + grain * 3) * (step - 8);
+        context.fillRect(gx, gy, 2, 2);
+      }
+    }
+  }
+  // Joints last, so nothing paints over them.
+  context.strokeStyle = '#6d6a61';
+  context.lineWidth = 3;
+  for (let i = 0; i <= cells; i += 1) {
+    const at = i * step;
+    context.beginPath();
+    context.moveTo(at, 0);
+    context.lineTo(at, size);
+    context.moveTo(0, at);
+    context.lineTo(size, at);
+    context.stroke();
+  }
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.wrapS = THREE.RepeatWrapping;
+  texture.wrapT = THREE.RepeatWrapping;
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = 8;
+  pavingTexture = texture;
+  return pavingTexture;
+}
+
 let pavingSurface = null;
 function pavingMaterial() {
   if (pavingSurface) return pavingSurface;
-  pavingSurface = streetPbr('concrete', [1, 1], {
-    color: '#8d897d',
-    roughness: 0.94,
+  const map = pavingSlabTexture();
+  pavingSurface = new THREE.MeshStandardMaterial({
+    color: '#ffffff',
+    map,
+    roughness: 0.93,
     metalness: 0.03,
-    anisotropy: 4,
   });
+  if (map) pavingSurface.userData.pavingMap = true;
   // Pavement always wins against the ground slab it is embedded in.
   pavingSurface.polygonOffset = true;
   pavingSurface.polygonOffsetFactor = -1;
   pavingSurface.polygonOffsetUnits = -1;
   return pavingSurface;
+}
+
+/**
+ * Building aprons: the same concrete as before, but deliberately *not* the
+ * footway. A coarse pour with a warm cast and a 4.8 m tile, so a forecourt
+ * reads as a different material from the sidewalk in front of it.
+ */
+let apronSurface = null;
+function apronMaterial() {
+  if (apronSurface) return apronSurface;
+  apronSurface = streetPbr('concrete', [1, 1], {
+    color: '#7b756a',
+    roughness: 0.95,
+    metalness: 0.02,
+    anisotropy: 4,
+  });
+  apronSurface.polygonOffset = true;
+  apronSurface.polygonOffsetFactor = -1;
+  apronSurface.polygonOffsetUnits = -1;
+  return apronSurface;
+}
+
+/**
+ * Kerb stone.
+ *
+ * This was '#6a6e74' — five points of luminance from the asphalt beside it, so
+ * the 24 cm edge was modelled and invisible. Granite kerbs are light: they are
+ * the brightest line on a night street, which is exactly what makes the road
+ * edge read from a car.
+ */
+let kerbSurface = null;
+function kerbMaterial() {
+  if (kerbSurface) return kerbSurface;
+  kerbSurface = material('#b3ac9d', { roughness: 0.68, metalness: 0.05 });
+  kerbSurface.userData.kerbStone = true;
+  return kerbSurface;
+}
+
+/** The gutter channel: darker, wetter asphalt inside the kerb line. */
+let gutterSurface = null;
+function gutterMaterial() {
+  if (gutterSurface) return gutterSurface;
+  gutterSurface = material('#3c424a', { roughness: 0.5, metalness: 0.12 });
+  gutterSurface.userData.roadSurface = true;
+  return gutterSurface;
+}
+
+/** Tactile paving at a dropped kerb: the mustard blister pad. */
+let tactileSurface = null;
+function tactileMaterial() {
+  if (tactileSurface) return tactileSurface;
+  tactileSurface = material('#b8923f', { roughness: 0.82, metalness: 0.04 });
+  tactileSurface.userData.tactile = true;
+  return tactileSurface;
 }
 
 /** World-space UVs, so neighbouring geometry tiles continuously with no seam. */
@@ -284,7 +410,7 @@ function mergedSlab(rects, y, tile, surface, name) {
  * the two axes they actually span, which also means every slab can share one
  * material and merge into a single batch.
  */
-function pavedSlab(width, depth, x, z, { top = FOOTWAY_Y } = {}) {
+function pavedSlab(width, depth, x, z, { top = FOOTWAY_Y, surface = null, tile = PAVING_TILE } = {}) {
   const height = top + 0.02;
   const geometry = new THREE.BoxGeometry(width, height, depth);
   const position = geometry.attributes.position;
@@ -297,12 +423,12 @@ function pavedSlab(width, depth, x, z, { top = FOOTWAY_Y } = {}) {
     const wx = position.getX(i) + x;
     const wy = position.getY(i) + top - 0.02 + height / 2;
     const wz = position.getZ(i) + z;
-    if (ay >= ax && ay >= az) uv.setXY(i, wx / PAVING_TILE, wz / PAVING_TILE);
-    else if (ax >= az) uv.setXY(i, wz / PAVING_TILE, wy / PAVING_TILE);
-    else uv.setXY(i, wx / PAVING_TILE, wy / PAVING_TILE);
+    if (ay >= ax && ay >= az) uv.setXY(i, wx / tile, wz / tile);
+    else if (ax >= az) uv.setXY(i, wz / tile, wy / tile);
+    else uv.setXY(i, wx / tile, wy / tile);
   }
   geometry.translate(x, top - 0.02 + height / 2, z);
-  const slab = new THREE.Mesh(geometry, pavingMaterial());
+  const slab = new THREE.Mesh(geometry, surface || pavingMaterial());
   slab.receiveShadow = true;
   return slab;
 }
@@ -414,6 +540,36 @@ export function kerbRects() {
     [-1, 1].forEach((side) => {
       const z = road.z + side * (road.d / 2 + KERB_WIDTH / 2);
       spans.forEach(([a, b]) => rects.push({ x: (a + b) / 2, z, w: b - a, d: KERB_WIDTH }));
+    });
+  });
+  return rects;
+}
+
+/**
+ * Gutter channels: a darker strip inside every kerb line.
+ *
+ * This is the missing line between tarmac and kerb stone. Without it the road
+ * and the footway met with one tonal step and the whole edge disappeared; a wet
+ * channel drawn 8 mm above the carriageway is what a real street has there, and
+ * it survives the night lighting because it reflects the sky.
+ */
+export function gutterRects() {
+  const rects = [];
+  const WIDTH = 0.34;
+  ROADS_Z.forEach((road) => {
+    const gaps = ROADS_X.map((other) => [other.z - other.d / 2, other.z + other.d / 2]);
+    const spans = cutSpans(road.z - road.d / 2, road.z + road.d / 2, gaps);
+    [-1, 1].forEach((side) => {
+      const x = road.x + side * (road.w / 2 - WIDTH / 2);
+      spans.forEach(([a, b]) => rects.push({ x, z: (a + b) / 2, w: WIDTH, d: b - a }));
+    });
+  });
+  ROADS_X.forEach((road) => {
+    const gaps = ROADS_Z.map((other) => [other.x - other.w / 2, other.x + other.w / 2]);
+    const spans = cutSpans(road.x - road.w / 2, road.x + road.w / 2, gaps);
+    [-1, 1].forEach((side) => {
+      const z = road.z + side * (road.d / 2 - WIDTH / 2);
+      spans.forEach(([a, b]) => rects.push({ x: (a + b) / 2, z, w: b - a, d: WIDTH }));
     });
   });
   return rects;
@@ -1680,7 +1836,11 @@ export function buildDistrict({
   // forecourt) instead of exactly on top of it, which was another surface pair
   // in the same 22 cm plane fighting for depth around every block.
   buildings.filter((b) => b.style !== 'lot').forEach((building) => {
-    root.add(sidewalk(building.w + SIDEWALK_WIDTH * 2, building.d + SIDEWALK_WIDTH * 2, building.x, building.z, { top: PAD_Y }));
+    root.add(sidewalk(building.w + SIDEWALK_WIDTH * 2, building.d + SIDEWALK_WIDTH * 2, building.x, building.z, {
+      top: PAD_Y,
+      surface: apronMaterial(),
+      tile: 4.8,
+    }));
   });
 
   // Footways are generated from the road data rather than hand-placed. Cross
@@ -1693,10 +1853,111 @@ export function buildDistrict({
   // Kerbs: a real 24 cm edge along every carriageway, stopping at each junction
   // mouth. The old pair of 356 m boxes ran straight across all four cross
   // streets — a 30 cm wall through the middle of every intersection.
-  const curb = material('#6a6e74', { roughness: 0.8, metalness: 0.08 });
-  kerbRects().forEach((rect) => {
-    root.add(box(rect.w, KERB_TOP + 0.02, rect.d, curb, [rect.x, KERB_TOP - 0.13, rect.z]));
+  const curb = kerbMaterial();
+  const kerbGeometries = kerbRects().map((rect) => new THREE.BoxGeometry(rect.w, KERB_TOP + 0.02, rect.d)
+    .translate(rect.x, KERB_TOP - 0.13, rect.z));
+  if (kerbGeometries.length) {
+    const merged = mergeGeometries(kerbGeometries, false);
+    kerbGeometries.forEach((geometry) => geometry.dispose());
+    const kerbMesh = new THREE.Mesh(merged, curb);
+    kerbMesh.name = 'kerb-stones';
+    kerbMesh.receiveShadow = true;
+    root.add(kerbMesh);
+  }
+
+  // The gutter channel sits between the kerb face and the lane, so the road edge
+  // reads as asphalt → wet channel → granite → paving, in that order.
+  root.add(mergedSlab(gutterRects(), ROAD_Y + 0.008, ROAD_TILE, gutterMaterial(), 'gutter-channels'));
+
+  // Tactile pads on all four corners of every junction, where the dropped kerb
+  // and the crosswalk meet. Mustard is deliberate: it is the one saturated
+  // colour on the footway, which is how a crossing announces itself.
+  const tactileGeometries = [];
+  INTERSECTIONS.forEach((intersection) => {
+    const xRoad = ROADS_X.find((road) => Math.abs(intersection.z - road.z) <= road.d / 2 && Math.abs(intersection.x - road.x) <= road.w / 2);
+    const zRoad = ROADS_Z.find((road) => Math.abs(intersection.x - road.x) <= road.w / 2 && Math.abs(intersection.z - road.z) <= road.d / 2);
+    if (!xRoad || !zRoad) return;
+    [-1, 1].forEach((sx) => {
+      [-1, 1].forEach((sz) => {
+        const x = intersection.x + sx * (zRoad.w / 2 + 0.62);
+        const z = intersection.z + sz * (xRoad.d / 2 + 0.72);
+        // A thin box, not a plane: its edges bury into the slab, so no hairline
+        // gap opens under the pad when the camera is low.
+        tactileGeometries.push(new THREE.BoxGeometry(1.5, 0.012, 1.05)
+          .translate(x, FOOTWAY_Y + 0.004, z));
+      });
+    });
   });
+  if (tactileGeometries.length) {
+    const merged = mergeGeometries(tactileGeometries, false);
+    tactileGeometries.forEach((geometry) => geometry.dispose());
+    const tactile = new THREE.Mesh(merged, tactileMaterial());
+    tactile.name = 'tactile-paving';
+    tactile.receiveShadow = true;
+    root.add(tactile);
+  }
+
+  // Cast-iron gully grates along the avenue gutters, flush in the channel. One
+  // merged mesh for all of them; they are the detail that tells the eye the
+  // road has drainage rather than a painted edge.
+  const grateSurface = material('#2b2f35', { roughness: 0.55, metalness: 0.45 });
+  const grateGeometries = [];
+  ROADS_Z.forEach((road) => {
+    const gaps = ROADS_X.map((other) => [other.z - other.d / 2 - 2, other.z + other.d / 2 + 2]);
+    [-1, 1].forEach((side) => {
+      const x = road.x + side * (road.w / 2 - 0.17);
+      for (let z = road.z - road.d / 2 + 14; z < road.z + road.d / 2; z += 26) {
+        if (gaps.some(([a, b]) => z > a && z < b)) continue;
+        grateGeometries.push(new THREE.BoxGeometry(0.42, 0.012, 0.62)
+          .translate(x, ROAD_Y + 0.012, z));
+      }
+    });
+  });
+  if (grateGeometries.length) {
+    const merged = mergeGeometries(grateGeometries, false);
+    grateGeometries.forEach((geometry) => geometry.dispose());
+    const grates = new THREE.Mesh(merged, grateSurface);
+    grates.name = 'gully-grates';
+    root.add(grates);
+  }
+
+  // Street-level facade depth: a stone plinth the buildings stand on and
+  // downpipes at their corners. Both are merged into single meshes, because the
+  // district has enough draw calls already. At eye height this is what stops a
+  // facade meeting the pavement with a raw intersection.
+  const plinthSurface = material('#5a564f', { roughness: 0.88, metalness: 0.04 });
+  const pipeSurface = material('#4a4e55', { roughness: 0.7, metalness: 0.15 });
+  const plinthGeometries = [];
+  const pipeGeometries = [];
+  buildings.filter((b) => b.style !== 'lot').forEach((building) => {
+    plinthGeometries.push(new THREE.BoxGeometry(building.w + 0.18, 0.42, building.d + 0.18)
+      .translate(building.x, PAD_Y + 0.21, building.z));
+    const pipeHeight = Math.min(4.6, Math.max(3, (building.h ?? building.height ?? 12) - 1));
+    [-1, 1].forEach((sx) => {
+      [-1, 1].forEach((sz) => {
+        const x = building.x + sx * (building.w / 2 - 0.08);
+        const z = building.z + sz * (building.d / 2 - 0.08);
+        pipeGeometries.push(new THREE.CylinderGeometry(0.055, 0.055, pipeHeight, 8)
+          .translate(x, PAD_Y + pipeHeight / 2, z));
+      });
+    });
+  });
+  if (plinthGeometries.length) {
+    const merged = mergeGeometries(plinthGeometries, false);
+    plinthGeometries.forEach((geometry) => geometry.dispose());
+    const plinths = new THREE.Mesh(merged, plinthSurface);
+    plinths.name = 'facade-plinths';
+    plinths.receiveShadow = true;
+    plinths.castShadow = true;
+    root.add(plinths);
+  }
+  if (pipeGeometries.length) {
+    const merged = mergeGeometries(pipeGeometries, false);
+    pipeGeometries.forEach((geometry) => geometry.dispose());
+    const pipes = new THREE.Mesh(merged, pipeSurface);
+    pipes.name = 'downpipes';
+    root.add(pipes);
+  }
 
   // Expansion joints on the avenue footways.
   const joint = material('#3f444b', { roughness: 0.92 });
