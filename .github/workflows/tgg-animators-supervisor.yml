@@ -4,6 +4,7 @@ on:
     paths:
       - "world/animators-supervisor/**"
       - "world/film-studio/**"
+      - "world/film-studio/**"
       - "world/vite.config.js"
       - "world/src/forge/catalog.js"
       - ".github/workflows/tgg-animators-supervisor.yml"
