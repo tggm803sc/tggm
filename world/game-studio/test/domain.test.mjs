@@ -1,5 +1,5 @@
 import test from 'node:test';import assert from 'node:assert/strict';
-import {GAME_PHASES,GAME_DEPARTMENTS,RELEASE_GATES,PRODUCTION_SCALES,calculateBudgetAllocation,createRisk,createTask,createConcept,createLevelBlueprint,buildConceptPrompt,validateProject,summarizeGameProduction,createInitialState,validateState} from '../src/domain.js';
+import {GAME_PHASES,GAME_DEPARTMENTS,RELEASE_GATES,PRODUCTION_SCALES,calculateBudgetAllocation,createRisk,createTask,createConcept,createLevelBlueprint,buildConceptPrompt,buildLevelPrompt,validateProject,summarizeGameProduction,createInitialState,validateState} from '../src/domain.js';
 test('game lifecycle covers concept through live operations with explicit deliverables',()=>{assert.equal(GAME_PHASES.length,8);assert.equal(GAME_PHASES[0].id,'vision');assert.equal(GAME_PHASES.at(-1).id,'liveops');assert.ok(GAME_PHASES.every(p=>p.deliverables.length>=4))});
 test('game department map covers the complete multidisciplinary studio',()=>{assert.equal(GAME_DEPARTMENTS.length,24);assert.ok(GAME_DEPARTMENTS.every(d=>d.roles.length>=5));assert.ok(GAME_DEPARTMENTS.some(d=>d.roles.includes('Line Producer')));for(const name of ['Game design & systems','Level & mission design','Animation & motion capture','Gameplay engineering','QA & compatibility','Legal, rights & compliance','Marketing, community & publishing'])assert.ok(GAME_DEPARTMENTS.some(d=>d.name===name))});
 test('scale profiles are planning baselines and include contingency/post-launch reserves',()=>{assert.equal(PRODUCTION_SCALES.aaa.reserve,10);assert.equal(PRODUCTION_SCALES.indie.postLaunch,10);assert.ok(PRODUCTION_SCALES.aaa.team.includes('Large'))});
@@ -13,3 +13,12 @@ test('state validation rejects malformed records and preserves versioned state',
 test('budget allocation baselines total exactly 100 percent and reconcile rounding',()=>{for(const scale of ['indie','aa','aaa']){const rows=calculateBudgetAllocation(1234567,scale);assert.equal(rows.reduce((sum,r)=>sum+r.percent,0),100);assert.equal(rows.reduce((sum,r)=>sum+r.amountUsd,0),1234567)}assert.throws(()=>calculateBudgetAllocation(-1),/non-negative/)});
 test('risk register requires a mitigation plan and computes bounded score',()=>{assert.throws(()=>createRisk({title:'Risk only'}),/mitigation/);const r=createRisk({title:'Mobile GPU over budget',category:'Performance',probability:5,impact:4,mitigation:'Profile on target Android devices and reduce draw calls.'},()=> 'risk-test');assert.equal(r.id,'risk-test');assert.equal(r.score,20);assert.equal(r.status,'Open')});
 test('initial production state includes versioned risk and budget-compatible project data',()=>{const s=createInitialState();assert.deepEqual(s.risks,[]);assert.equal(s.project.budgetUsd,0);assert.equal(validateState(s).ok,true)});
+
+test('level prompt package carries ordered gameplay beats and TGG platform constraints',()=>{
+ const level=createLevelBlueprint({title:'Airport cargo run',goal:'Return the van to the terminal',location:'Salt Flats airport',beats:'Collect the cargo\\nNavigate the service road\\nDeliver to the terminal',validation:'Pass if cargo arrives; fail if timer expires'},()=> 'level-prompt');
+ const prompt=buildLevelPrompt(level,{title:'TGG World',genre:'Open-world career simulator'});
+ assert.equal(prompt.levelId,'level-prompt');
+ assert.match(prompt.prompt,/Collect the cargo/);
+ assert.match(prompt.prompt,/Salt Flats airport/);
+ assert.match(prompt.prompt,/platform performance budgets/);
+});
