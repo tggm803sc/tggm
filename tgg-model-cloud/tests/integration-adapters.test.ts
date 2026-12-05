@@ -108,3 +108,21 @@ test("adapter gates inference against the signed runtime inventory and forwards 
     error instanceof CapabilityUnavailableError && error.capability === "text.classify");
   assert.deepEqual(calls, ["generate"]);
 });
+
+test("adapter rejects capabilities absent from its signed contract or scopes", async () => {
+  const base = handshake("tgg-world", true);
+  const restricted = {
+    ...base,
+    contract: { ...base.contract, requiredCapabilities: ["text.generate"], optionalCapabilities: [], scopes: ["inference:text"] },
+  };
+  const adapter = createTggWorldBridgeAdapter({
+    handshake: async () => restricted,
+    generateText: async () => ({ output: { text: "ok" } }),
+    embed: async () => ({ output: { embeddings: [] } }),
+    classify: async () => ({ output: { label: "ok" } }),
+  } as never);
+  assert.equal(await adapter.isCapabilityReady("text.generate"), true);
+  assert.equal(await adapter.isCapabilityReady("text.embed"), false);
+  await assert.rejects(adapter.embed({ input: "private project notes" }), (error: unknown) =>
+    error instanceof CapabilityUnavailableError && error.reason.includes("not declared"));
+});
