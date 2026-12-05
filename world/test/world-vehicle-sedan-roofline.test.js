@@ -26,6 +26,7 @@ import {
   loadPlayerIdentity,
   resetPlayerIdentityCache,
 } from '../src/world/game/player-identity.js';
+import { resetIdentityLibraryCache } from '../src/world/game/identity-library.js';
 
 const dom = installDom();
 const previousSelf = globalThis.self;
@@ -45,6 +46,7 @@ async function loadedBody() {
   const bytes = await readFile(url);
   const array = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
   const gltf = await new GLTFLoader().parseAsync(array, '');
+  resetIdentityLibraryCache();
   resetPlayerIdentityCache();
   await loadPlayerIdentity({ loadImpl: async () => gltf });
   return gltf;
@@ -289,5 +291,6 @@ test('the licensed body fits the sedan seat under the roof and above the floor i
   for (let frame = 0; frame < 55; frame += 1) session.debugTick(1 / 60);
   assert.equal(session.debugState.mode, 'foot', 'the fitted body exits back to foot');
   session.destroy();
+  resetIdentityLibraryCache();
   resetPlayerIdentityCache();
 });
