@@ -73,6 +73,8 @@ export const SPEED_LIFT = 0.28;
 
 /** How far a follow camera drops its aim at top speed, in metres. */
 export const SPEED_AIM_DROP = 0.22;
+/** How much the lens tightens at full braking dive. */
+export const BRAKE_LENS_DEGREES = 1.4;
 
 export function vehicleCameraMode(id) {
   return VEHICLE_CAMERA_MODES.find((entry) => entry.id === id) || VEHICLE_CAMERA_MODES[0];
@@ -111,7 +113,10 @@ function orbitLocal(local, yaw) {
  * @param {number} options.distance zoom distance
  * @param {boolean} options.reducedMotion
  * @param {object} options.profile vehicle camera profile from vehicle-config
- * @returns {{mode:string, position:THREE.Vector3, target:THREE.Vector3, fov:number, hideBody:boolean, chase:boolean}}
+ * @param {{pitch?:number, roll?:number, heave?:number}|null} options.motion body
+ *   pose from `createVehicleMotion`; optional, so every existing caller and the
+ *   pinned parked framing are unaffected
+ * @returns {{mode:string, position:THREE.Vector3, target:THREE.Vector3, fov:number, hideBody:boolean, chase:boolean, roll:number}}
  */
 export function vehicleCameraPose({
   mode = 'chase',
@@ -123,6 +128,7 @@ export function vehicleCameraPose({
   speed = 0,
   reducedMotion = false,
   profile = DEFAULT_CAMERA,
+  motion = null,
 } = {}) {
   const selected = vehicleCameraMode(mode);
   const camera = profile || DEFAULT_CAMERA;
@@ -226,11 +232,26 @@ export function vehicleCameraPose({
   const fov = followLens
     ? Math.min(88, baseFov + Math.pow(speedRatio, 0.9) * SPEED_LENS_DEGREES)
     : baseFov;
+
+  // Body response. A diving nose (positive pitch) lifts the chase boom a little
+  // and drops the aim, the way a camera bolted to the shell would move; braking
+  // also tightens the lens. Cornering tilts the horizon by a fraction of the
+  // body roll, and the caller applies `roll` to the camera. With no motion the
+  // returned frame is bit-for-bit the authored parked pose.
+  const body = motion && typeof motion === 'object' ? motion : null;
+  const bodyPitch = Math.min(0.12, Math.max(-0.12, Number(body?.pitch) || 0));
+  const bodyRoll = Math.min(0.12, Math.max(-0.12, Number(body?.roll) || 0));
+  const bodyHeave = Math.min(0.05, Math.max(-0.05, Number(body?.heave) || 0));
+  const brakeLens = Math.max(0, bodyPitch) * 18;
+  const responseFov = body ? Math.max(baseFov - BRAKE_LENS_DEGREES, fov - brakeLens) : fov;
+  const responseY = body ? bodyHeave * 0.8 + bodyPitch * 1.1 : 0;
+  const responseAimY = body ? -bodyPitch * 2.6 : 0;
   return {
     mode: selected.id,
-    position: new THREE.Vector3(position.x, Math.max(0.45, position.y), position.z),
-    target: new THREE.Vector3(target.x, target.y, target.z),
-    fov,
+    position: new THREE.Vector3(position.x, Math.max(0.45, position.y + responseY), position.z),
+    target: new THREE.Vector3(target.x, target.y + responseAimY, target.z),
+    fov: responseFov,
+    roll: body ? bodyRoll * 0.35 : 0,
     hideBody: selected.id === 'cockpit',
   };
 }

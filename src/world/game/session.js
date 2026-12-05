@@ -4159,6 +4159,11 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     instrumentState.speed = vanState.speed;
     instrumentState.fuel = Number(activeVehicle?.fuel) || 0;
     instrumentState.brake = brakeAmount;
+    // Suspension and cornering need the same inputs the wheels get, otherwise
+    // the sedan spins its wheels but never rolls into a turn.
+    instrumentState.steer = vanState.steer / 0.6;
+    instrumentState.throttle = Math.max(0, input.y);
+    instrumentState.dt = delta;
     instrumentState.direction = driverState?.direction || driveDirection({ speed: vanState.speed, throttle: input.y });
     instrumentState.engine = dry || wrecked ? 'stalled' : 'running';
     vanMesh?.userData?.updateInstruments?.(vanMesh, instrumentState);
@@ -4294,6 +4299,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         speed: vanState.speed,
         reducedMotion,
         profile: vehicleProfile,
+        // Body pitch and roll from the suspension model, so a diving nose also
+        // tips the camera and tightens the lens.
+        motion: vanMesh?.userData?.motionState?.read?.() ?? null,
       }, sceneInfo?.colliders || [], { minBoom: vehicleProfile.minBoom });
       cameraCollision = {
         collided: resolved.collided,
@@ -4326,6 +4334,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       }
       engine.camera.position.copy(cameraPosition);
       engine.camera.lookAt(cameraTarget);
+      // lookAt writes the full orientation, so the horizon tilt has to be added
+      // after it. A parked van reports no motion and this stays exactly 0.
+      if (resolved.roll) engine.camera.rotation.z += resolved.roll;
       return;
     }
 

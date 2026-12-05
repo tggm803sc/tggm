@@ -10,6 +10,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { resolveAvatarPalette } from '../avatar-config.js';
 import { buildVanCockpit, updateVanInstruments } from './van-cockpit.js';
 import { attachVehicleLighting, updateVehicleLighting } from './vehicle-lighting.js';
+import { updateVehicleMotion } from './vehicle-motion.js';
 import { lampHalo, vehicleChrome, vehicleGlass, vehiclePaint, wheelRimGeometry } from './vehicle-finish.js';
 
 const cache = new Map();
@@ -204,8 +205,11 @@ export function makeVan() {
   for (let bar = 0; bar < 3; bar += 1) {
     group.add(box(1.26, 0.035, 0.03, chrome, [0, 0.68 + bar * 0.075, 2.55]));
   }
-  // Wheels: tyre, then one merged chrome rim per wheel (hub, face and spokes in
-  // a single geometry, so four rims cost four draws instead of twenty-four).
+  // Wheels are pivot groups, not loose meshes: a steer pivot turns the front
+  // pair about Y, and a spin child rolls the tyre about the axle. Keeping them
+  // separate is what stops steering from also rolling the wheel.
+  const wheelPivots = new Set();
+  const wheels = [];
   const wheelGeometry = new THREE.CylinderGeometry(0.44, 0.44, 0.34, 18);
   const wheelMat = material('#121317', { roughness: 0.95 });
   const rimGeometry = wheelRimGeometry({ radius: 0.24, depth: 0.35 });
@@ -213,20 +217,37 @@ export function makeVan() {
   // the 2.42 m body and read as wheels bolted onto the sides of the van. Tuck
   // them under the arches instead.
   [
-    [1.02, 0.44, 1.55],
-    [-1.02, 0.44, 1.55],
-    [1.02, 0.44, -1.6],
-    [-1.02, 0.44, -1.6],
-  ].forEach(([x, y, z]) => {
+    [1.02, 0.44, 1.55, true],
+    [-1.02, 0.44, 1.55, true],
+    [1.02, 0.44, -1.6, false],
+    [-1.02, 0.44, -1.6, false],
+  ].forEach(([x, y, z, front]) => {
+    const steer = new THREE.Group();
+    steer.name = `cargo-van-wheel-${x > 0 ? 'r' : 'l'}${front ? 'f' : 'r'}`;
+    steer.position.set(x, y, z);
+    const spin = new THREE.Group();
+    spin.name = `${steer.name}-spin`;
+    steer.add(spin);
     const wheel = new THREE.Mesh(wheelGeometry, wheelMat);
     wheel.rotation.z = Math.PI / 2;
-    wheel.position.set(x, y, z);
-    group.add(wheel);
+    spin.add(wheel);
     if (rimGeometry) {
       const rim = new THREE.Mesh(rimGeometry, chrome);
       rim.rotation.z = Math.PI / 2;
-      rim.position.set(x + Math.sign(x) * 0.01, y, z);
-      group.add(rim);
+      rim.position.x = Math.sign(x) * 0.01;
+      spin.add(rim);
+    }
+    // A rear wheel has no steering axis; the pivot is still a group so both
+    // axles share one rig contract.
+    if (front) {
+      group.add(steer);
+      wheelPivots.add(steer);
+      wheels.push({ steer, spin });
+    } else {
+      group.add(spin);
+      spin.position.set(x, y, z);
+      wheelPivots.add(spin);
+      wheels.push({ steer: null, spin });
     }
   });
   // Headlights and tail lights. The tail material is shared by both lamps and
@@ -298,6 +319,22 @@ export function makeVan() {
   // Beam cone, road pool and contact shadow. The lens is at 0.94 m, the body is
   // 2.3 m wide and 4.9 m long; the module takes those numbers, not a vehicle id.
   attachVehicleLighting(group, { width: 2.3, length: 4.9, lampY: 0.94, brakeRest: '#d8453a', brakeLit: '#ff7b6d' });
+  // One body group over the wheels. The shell dives, rolls and heaves; the tyres
+  // stay planted, which is the whole read of suspension. Re-parenting keeps
+  // every userData handle valid because those are object references.
+  const bodyGroup = new THREE.Group();
+  bodyGroup.name = 'cargo-van-shell';
+  for (const child of [...group.children]) {
+    if (!wheelPivots.has(child)) bodyGroup.add(child);
+  }
+  group.add(bodyGroup);
+  group.userData.motionRig = {
+    wheels,
+    body: bodyGroup,
+    wheelRadius: 0.44,
+    wheelbase: 3.15,
+    track: 2.04,
+  };
   return group;
 }
 
@@ -330,6 +367,15 @@ export function animateVanControls(van, { steer = 0, throttle = 0, brake = 0, sp
       ...(lighting || {}),
     });
   }
+  // Wheels, steering and body movement. The session already passes speed, steer,
+  // throttle, brake and delta on every driving frame, so this needs no new call
+  // site; the maths lives in vehicle-motion.js.
+  updateVehicleMotion(van, dt, {
+    speed: Number(speed) || 0,
+    steer: clampedSteer,
+    throttle: Math.max(0, Math.min(1, Number(throttle) || 0)),
+    brake: Math.max(0, Math.min(1, Number(brake) || 0)),
+  });
   return true;
 }
 

@@ -18,6 +18,7 @@ import { vehicleConfig, VEHICLE_TYPES } from './vehicle-config.js';
 import { material, box } from './meshes.js';
 import { attachVehicleLighting, updateVehicleLighting } from './vehicle-lighting.js';
 import { lampHalo, vehicleChrome, vehicleGlass, vehiclePaint } from './vehicle-finish.js';
+import { updateVehicleMotion } from './vehicle-motion.js';
 
 const config = vehicleConfig(VEHICLE_TYPES.PERFORMANCE_SEDAN);
 
@@ -243,30 +244,47 @@ export function makeSedan() {
   group.add(headlight, headlight.target);
 
   // ------------------------------------------------------------------ wheels
+  // Same pivot contract as the cargo van: a steering pivot per front corner and
+  // a spin child per wheel, so the rim, spokes and tyre roll as one wheel.
+  const wheelPivots = new Set();
+  const wheels = [];
   const wheelGeometry = new THREE.CylinderGeometry(0.34, 0.34, 0.24, 28);
   const rimGeometry = new THREE.CylinderGeometry(0.225, 0.225, 0.25, 24);
   const wheelMat = material('#0b0c0f', { roughness: 0.96 });
   const rimMat = vehicleChrome({ color: '#8f99a2', roughness: 0.2, envMapIntensity: 1.4 });
   [
-    [0.9, 1.55],
-    [-0.9, 1.55],
-    [0.9, -1.5],
-    [-0.9, -1.5],
-  ].forEach(([x, z]) => {
+    [0.9, 1.55, true],
+    [-0.9, 1.55, true],
+    [0.9, -1.5, false],
+    [-0.9, -1.5, false],
+  ].forEach(([x, z, front]) => {
+    const steer = new THREE.Group();
+    steer.name = `${config.id}-wheel-${x > 0 ? 'r' : 'l'}${front ? 'f' : 'r'}`;
+    steer.position.set(x, 0.34, z);
+    const spin = new THREE.Group();
+    spin.name = `${steer.name}-spin`;
+    steer.add(spin);
     const wheel = new THREE.Mesh(wheelGeometry, wheelMat);
     wheel.rotation.z = Math.PI / 2;
-    wheel.position.set(x, 0.34, z);
-    group.add(wheel);
+    spin.add(wheel);
     const rim = new THREE.Mesh(rimGeometry, rimMat);
     rim.rotation.z = Math.PI / 2;
-    rim.position.set(x, 0.34, z);
-    group.add(rim);
+    spin.add(rim);
     for (let spoke = 0; spoke < 5; spoke += 1) {
       const bar = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.17, 0.024), rimMat);
-      bar.position.set(x, 0.34, z);
       bar.rotation.z = Math.PI / 2;
       bar.rotation.x = (spoke / 5) * Math.PI * 2;
-      group.add(bar);
+      spin.add(bar);
+    }
+    if (front) {
+      group.add(steer);
+      wheelPivots.add(steer);
+      wheels.push({ steer, spin });
+    } else {
+      group.add(spin);
+      spin.position.set(x, 0.34, z);
+      wheelPivots.add(spin);
+      wheels.push({ steer: null, spin });
     }
   });
 
@@ -281,6 +299,15 @@ export function makeSedan() {
   // place that knows both surfaces.
   const updateInstruments = (vehicle, state = {}) => {
     updateSedanInstruments(vehicle, state);
+    // Wheels, dive and roll. The instrument state carries speed and brake but
+    // not steering, so the sedan rolls on its own turn rate once the session
+    // forwards `steer` here as well.
+    updateVehicleMotion(vehicle, state.dt ?? 0, {
+      speed: state.speed ?? 0,
+      brake: state.brake ?? 0,
+      steer: state.steer ?? 0,
+      throttle: state.throttle ?? 0,
+    });
     // The cluster and the exterior light bar answer the same state. With a
     // frame delta the session owns the lamp ramp (so it keeps running outside
     // the driver seat); a direct call with no delta answers immediately.
@@ -316,5 +343,20 @@ export function makeSedan() {
   group.userData.seatCount = config.seats.length;
   group.userData.doorCount = 4;
   group.userData.doors = doors;
+  // The shell gets its own group so the body can pitch and roll over wheels
+  // that stay on the road. Every userData handle survives the re-parent.
+  const bodyGroup = new THREE.Group();
+  bodyGroup.name = `${config.id}-shell`;
+  for (const child of [...group.children]) {
+    if (!wheelPivots.has(child)) bodyGroup.add(child);
+  }
+  group.add(bodyGroup);
+  group.userData.motionRig = {
+    wheels,
+    body: bodyGroup,
+    wheelRadius: config.dimensions?.wheelRadius ?? 0.34,
+    wheelbase: config.dimensions?.wheelbase ?? 3.05,
+    track: (config.dimensions?.width ?? 1.88) - 0.24,
+  };
   return group;
 }
