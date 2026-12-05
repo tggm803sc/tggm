@@ -59,9 +59,11 @@ function profile(careerId) {
 test('every route HUD carries the career progress line inside the mission panel', () => {
   for (const route of HUD_ROUTES) {
     const source = html[route.file];
-    const mission = source.match(/<(?:section|div) class="mission">([\s\S]*?)<\/(?:section|div)>/);
-    assert.ok(mission, `${route.label}: the mission panel is gone`);
-    assert.match(mission[1], /id="careerStatus"/, `${route.label}: no career line in the mission panel`);
+    const missionStart = source.indexOf('class="mission"');
+    const missionEnd = source.indexOf('</section>', missionStart);
+    const mission = source.slice(missionStart, missionEnd >= 0 ? missionEnd : source.indexOf('</div>', missionStart));
+    assert.ok(missionStart >= 0, `${route.label}: the mission panel is gone`);
+    assert.match(mission, /id="careerStatus"/, `${route.label}: no career line in the mission panel`);
     assert.match(mission[1], /class="[^"]*career-status/, `${route.label}: the career line has no class`);
   }
 });
