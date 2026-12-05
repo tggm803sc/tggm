@@ -1484,17 +1484,18 @@ class FlowStore {
     }
     const file = path.join(this.paths.permissions, permId + '.json');
     try {
-      await fs.rm(file);
-
-      // F1: Journal the permission revoke.
-      const txn = this.journal.begin();
-      this.journal.delete(txn, file);
-      await this.journal.commit(txn);
-
-      return { ok: true };
-    } catch {
-      return { ok: false, error: 'permission_not_found' };
+      await fs.access(file);
+    } catch (error) {
+      if (String(error?.code) === 'ENOENT') return { ok: false, error: 'permission_not_found' };
+      throw error;
     }
+
+    // F1: Journal the permission revoke. Journal failures must not be
+    // misreported as a missing permission or silently swallowed.
+    const txn = this.journal.begin();
+    this.journal.delete(txn, file);
+    await this.journal.commit(txn);
+    return { ok: true };
   }
 
   async checkPermission(agentId, resource, action) {
