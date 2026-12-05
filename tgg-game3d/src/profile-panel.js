@@ -117,6 +117,23 @@ function build() {
   avatar.setAttribute('style', STYLE.input);
   avatar.append(...optionList(AVATAR_OPTIONS, defaults.avatar));
 
+  // Mobile browsers do not consistently honor scroll-padding when a native
+  // select receives focus inside a sticky-dock card. Move the focused field
+  // above the actual rendered dock after the browser's focus scroll.
+  const keepFieldClearOfDock = (control) => {
+    control.addEventListener('focus', () => {
+      requestAnimationFrame(() => {
+        const dock = card.querySelector('.cta-dock');
+        if (!dock) return;
+        const fieldBox = control.getBoundingClientRect();
+        const dockBox = dock.getBoundingClientRect();
+        const overlap = fieldBox.bottom - dockBox.top + 8;
+        if (overlap > 0) card.scrollTop += overlap;
+      });
+    });
+  };
+  [alias, career, background, avatar].forEach(keepFieldClearOfDock);
+
   grid.append(
     field('Player name', alias),
     field('Career path', career),
