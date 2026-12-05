@@ -13,6 +13,7 @@ import {
   parseProgress,
 } from './progress.js';
 import { writeProgressVerified } from './save-status.js';
+import { hasCareerProgress } from './career-progression.js';
 
 /** A short, sortable, human file name. No spaces, no slashes, no colons. */
 export function careerFileName(progress, now = new Date()) {
@@ -111,7 +112,7 @@ export function exportStoredCareer(storage, now = new Date()) {
     text: exportCareer(progress, now.toISOString()),
     filename: careerFileName(progress, now),
     empty: progress.best === null && progress.runs === 0 && progress.lastRun === null
-      && progress.journal.completed.length === 0,
+      && progress.journal.completed.length === 0 && !hasCareerProgress(progress.career),
   };
 }
 
@@ -154,7 +155,8 @@ export function importStoredCareer(storage, text, options = {}) {
     || before.runs !== after.runs
     || before.lastRun !== after.lastRun
     || before.ui.lastScreen !== after.ui.lastScreen
-    || JSON.stringify(before.journal.completed) !== JSON.stringify(after.journal.completed);
+    || JSON.stringify(before.journal.completed) !== JSON.stringify(after.journal.completed)
+    || JSON.stringify(before.career ?? null) !== JSON.stringify(after.career ?? null);
 
   if (!changed) {
     return {
