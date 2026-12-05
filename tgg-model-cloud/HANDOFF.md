@@ -55,7 +55,7 @@ directory, and proves the token and active deployment still work over HTTP.
 - `src/client/` — Universal AI Bridge client used by the other TGG systems.
 - `src/jobs/` — durable resumable jobs and five workflows.
 - `src/deployment/` — health probes, candidate/active semantics, rollback.
-- `src/integrations/` — seven signed integration contracts.
+- `src/integrations/` — nine signed integration contracts, including the Digital Production and Concept Designer Supervisors.
 - `src/security/` — token auth, roles, audit, secret scanning/redaction.
 - `web/` — Model Lab SPA (Android-first responsive).
 
@@ -73,7 +73,7 @@ Work in `tgg-model-cloud/`; branch from `feat/tgg-model-cloud` only after readin
    (`/v1/integrations`, `/v1/integrations/:app/handshake`, `/v1/public-key`);
    do not invent a parallel contract format.
 3. **TGG World / Graphics Studio / VFX Supervisor / Sound Studio / TGG OS /
-   TGG CONNECT** — each integrates through its contract and declares which
+   TGG CONNECT / Digital Production Supervisor / Concept Designer Supervisor** — each integrates through its contract and declares which
    capabilities it actually has locally. Keep unavailable capabilities
    `awaiting-infrastructure`.
 4. **Real text runtime** — install Ollama or llama.cpp on the host, register a
