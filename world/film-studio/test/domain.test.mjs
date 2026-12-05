@@ -7,3 +7,15 @@ test('budget allocations preserve reserve and planning total',()=>{const b=alloc
 test('lean tiers combine roles and tentpoles use full department lists',()=>{const lean=buildDepartmentPlan('indie'),big=buildDepartmentPlan('tentpole');assert.ok(lean.every(d=>d.roles.length<=big.find(x=>x.department===d.department).roles.length));assert.ok(big.some(d=>d.roles.length>1));});
 test('readiness counts every lifecycle task',()=>{const p=createFilmProject({title:'TGG Feature',budget:500000},()=> 'film-test');assert.equal(summarizeFilmProject(p).totalTasks,PHASES.reduce((n,x)=>n+x.tasks.length,0));const first=Object.keys(p.tasks)[0];p.tasks[first]=true;assert.equal(summarizeFilmProject(p).completed,1);});
 test('concept approval fails closed without gates, deliverable and approver',()=>{const c=createConcept({title:'Skyline',purpose:'Reveal the hidden world'},()=> 'concept-test');assert.equal(approveConcept(c,'Director').ok,false);c.gates=Object.fromEntries(CONCEPT_GATES.map(g=>[g.id,true]));assert.equal(approveConcept(c,'Director').ok,false);c.deliverables=['boards/skyline.png'];assert.equal(approveConcept(c,'').ok,false);const approved=approveConcept(c,'Director');assert.equal(approved.ok,true);assert.equal(approved.concept.status,'Approved');});
+
+import {analyzeProductionRisks,suggestConceptCoverage} from '../src/domain.js';
+test('production intelligence flags a phase started before its predecessor is complete',()=>{
+ const p=createFilmProject({title:'Feature',budget:100000},()=> 'film-risk');
+ const later=PHASES[2];p.tasks[later.id+':'+later.tasks[0]]=true;
+ assert.ok(analyzeProductionRisks(p).some(r=>r.code==='PHASE_GATE_BYPASS'));
+});
+test('concept copilot returns general and context-specific coverage suggestions',()=>{
+ const suggestions=suggestConceptCoverage({purpose:'A hidden city environment with a creature reveal'});
+ assert.ok(suggestions.some(s=>s.id==='world-rules'));
+ assert.ok(suggestions.some(s=>s.id==='performance'));
+});
