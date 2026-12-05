@@ -9,7 +9,7 @@ export class CapabilityUnavailableError extends Error {
   readonly mode: IntegrationAvailability["mode"];
   readonly reason: string;
 
-  constructor(capability: IntegrationCapability, availability: IntegrationAvailability) {
+  constructor(capability: IntegrationCapability, availability: IntegrationAvailability, reasonOverride?: string) {
     const entry = availability.capabilities.find((item) => item.capability === capability);
     const reason = entry?.reason ?? "Capability is not declared by this integration.";
     super(`Model Cloud capability "${capability}" is unavailable: ${reason}`);
@@ -74,7 +74,9 @@ export class TggAppBridgeAdapter {
 
   async isCapabilityReady(capability: IntegrationCapability): Promise<boolean> {
     const health = await this.health();
-    return health.capabilities.some((entry) => entry.capability === capability && entry.ready);
+    const declared = [...health.contract.requiredCapabilities, ...(health.contract.optionalCapabilities ?? [])].includes(capability);
+    return declared && health.contract.scopes.includes(capabilityScope(capability)) &&
+      health.capabilities.some((entry) => entry.capability === capability && entry.ready);
   }
 
   async requireCapability(capability: IntegrationCapability): Promise<void> {
@@ -82,13 +84,11 @@ export class TggAppBridgeAdapter {
     const declared = [...health.contract.requiredCapabilities, ...(health.contract.optionalCapabilities ?? [])].includes(capability);
     const scope = capabilityScope(capability);
     const scoped = health.contract.scopes.includes(scope);
-    if (!declared || !scoped || !health.capabilities.some((entry) => entry.capability === capability && entry.ready)) {
-      throw new CapabilityUnavailableError(capability, {
-        mode: health.mode,
-        readyCapabilities: health.readyCapabilities,
-        totalCapabilities: health.totalCapabilities,
-        capabilities: health.capabilities,
-      });
+    const availability = { mode: health.mode, readyCapabilities: health.readyCapabilities, totalCapabilities: health.totalCapabilities, capabilities: health.capabilities };
+    if (!declared) throw new CapabilityUnavailableError(capability, availability, "Capability is not declared by this integration contract.");
+    if (!scoped) throw new CapabilityUnavailableError(capability, availability, `Integration contract does not grant ${scope}.`);
+    if (!health.capabilities.some((entry) => entry.capability === capability && entry.ready)) {
+      throw new CapabilityUnavailableError(capability, availability);
     }
   }
 }
