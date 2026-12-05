@@ -1,4 +1,4 @@
-import { CLIP_CATALOG, RETARGET_PROFILES, REVIEW_GATES, createShot, approveShot, summarizeProduction, validateClipMetadata } from './domain.js';
+import { CLIP_CATALOG, RETARGET_PROFILES, REVIEW_GATES, ANIMATION_DEPARTMENTS, ANIMATION_WORKSPACES, createShot, approveShot, summarizeProduction, validateClipMetadata } from './domain.js';
 const $ = (selector) => document.querySelector(selector);
 const STORAGE_KEY = 'tgg-animators-supervisor-v1';
 const initialShots = [
@@ -32,6 +32,8 @@ function render() {
     return '<article class="clip-row"><div class="clip-icon">◷</div><div><strong>' + escapeHtml(clip.label) + '</strong><small>' + clip.duration + 's · ' + (clip.loop ? 'Looping' : 'One-shot') + ' · ' + escapeHtml(clip.id) + '</small></div><span class="status ' + (valid ? 'approved' : 'progress') + '">' + (valid ? 'Metadata OK' : 'Check') + '</span></article>';
   }).join('');
   $('#rig-list').innerHTML = RETARGET_PROFILES.map((rig) => '<div class="rig-row"><div><strong>' + escapeHtml(rig.label) + '</strong><small>' + escapeHtml(rig.source) + '</small></div><span class="status approved">Profile exists</span></div>').join('');
+  $('#department-list').innerHTML = ANIMATION_DEPARTMENTS.map((item) => '<article class="map-card"><strong>' + escapeHtml(item.label) + '</strong><p>' + escapeHtml(item.focus) + '</p></article>').join('');
+  $('#workspace-list').innerHTML = ANIMATION_WORKSPACES.map((item) => '<article class="map-card"><div class="map-card-head"><strong>' + escapeHtml(item.label) + '</strong><span class="status ' + (item.status === 'active' ? 'approved' : 'progress') + '">' + (item.status === 'active' ? 'MVP active' : 'Next phase') + '</span></div><p>' + escapeHtml(item.detail) + '</p></article>').join('');
   const select = $('#review-shot'); const previous = select.value;
   select.innerHTML = shots.filter((shot) => shot.status !== 'Approved').map((shot) => '<option value="' + escapeHtml(shot.id) + '">' + escapeHtml(shot.name) + '</option>').join('');
   if (shots.some((shot) => shot.id === previous && shot.status !== 'Approved')) select.value = previous;

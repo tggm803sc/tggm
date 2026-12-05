@@ -358,3 +358,6 @@ v0.1 — all existing workspaces are implemented and wired to the shared scene, 
 ## TGG Animators Supervisor
 
 The animation department production-control workspace is available at `animators-supervisor/index.html` and is built as a separate Vite entry. It reuses the current TGG clip catalog and retarget-profile definitions as a clearly labelled snapshot; it does not replace the live timeline or Motion Capture studio. Shot approval is evidence-gated, and TGG FLOW / Unreal / live browser runtime adapters remain explicitly pending until their real interfaces are connected. Run its isolated domain tests with `node --test animators-supervisor/test/*.test.mjs`.
+
+
+The Animators Supervisor now maps 12 animation specialist departments and 10 production workspaces. The dashboard and shot planner are active MVP surfaces; performance scrubbing, mocap review, facial/dialogue review and live runtime adapters remain explicitly planned.
