@@ -74,6 +74,7 @@ export default defineConfig({
         graphics: 'graphics.html',
         cloud: 'cloud.html',
         animatorsSupervisor: 'animators-supervisor/index.html',
+        gameSupervisor: 'game-studio/index.html',
       },
     },
   },
