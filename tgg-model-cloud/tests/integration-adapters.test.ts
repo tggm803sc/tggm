@@ -1,0 +1,83 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import type { HandshakePayload } from "../src/integrations/service.ts";
+import {
+  CapabilityUnavailableError,
+  createAutopilotBridgeAdapter,
+  createConnectBridgeAdapter,
+  createGraphicsStudioBridgeAdapter,
+  createSoundStudioBridgeAdapter,
+  createTggOsBridgeAdapter,
+  createTggWorldBridgeAdapter,
+  createVfxSupervisorBridgeAdapter,
+} from "../src/integrations/adapters.ts";
+
+const apps = [
+  createTggWorldBridgeAdapter,
+  createGraphicsStudioBridgeAdapter,
+  createVfxSupervisorBridgeAdapter,
+  createSoundStudioBridgeAdapter,
+  createTggOsBridgeAdapter,
+  createConnectBridgeAdapter,
+  createAutopilotBridgeAdapter,
+] as const;
+
+function handshake(app: HandshakePayload["app"], ready = false): HandshakePayload {
+  const capabilities = [
+    "text.generate", "text.embed", "text.classify", "image.generate",
+    "audio.transcribe", "multimodal.understand",
+  ] as const;
+  const entries = capabilities.map((capability) => ({
+    capability,
+    ready: ready && capability === "text.generate",
+    runtimes: [],
+    registeredModels: 0,
+    reason: ready && capability === "text.generate" ? "Served by test runtime." : "No runtime advertises this capability.",
+  }));
+  const availability = {
+    mode: ready ? "partial" as const : "awaiting-infrastructure" as const,
+    readyCapabilities: ready ? 1 : 0,
+    totalCapabilities: entries.length,
+    capabilities: entries,
+  };
+  return {
+    app,
+    contract: {
+      app, name: app, contractVersion: "1.0.0", description: "test",
+      requiredCapabilities: entries.map((entry) => entry.capability),
+      scopes: [], endpoints: [],
+    },
+    availability,
+    issuedAt: "2026-12-05T00:00:00.000Z",
+    algorithm: "ed25519",
+    keyId: "0123456789abcdef",
+    publicKey: "test-public-key",
+    signature: "test-signature",
+    note: ready ? "partial" : "awaiting-infrastructure",
+  };
+}
+
+test("all seven thin adapters target the canonical app contracts", async () => {
+  const seen: string[] = [];
+  const client = { handshake: async (app: HandshakePayload["app"]) => { seen.push(app); return handshake(app); } };
+  const adapters = apps.map((factory) => factory(client as never));
+  const health = await Promise.all(adapters.map((adapter) => adapter.health()));
+  assert.deepEqual(seen, ["tgg-world", "graphics-studio", "vfx-supervisor", "sound-studio", "tgg-os", "connect", "autopilot"]);
+  assert.equal(health.length, 7);
+  assert.ok(health.every((item) => item.handshakeVerified && item.mode === "awaiting-infrastructure"));
+});
+
+test("health separates signed identity from unavailable inference", async () => {
+  const adapter = createTggWorldBridgeAdapter({
+    handshake: async (app) => handshake(app, true),
+  } as never);
+  const health = await adapter.health();
+  assert.equal(health.handshakeVerified, true);
+  assert.equal(health.mode, "partial");
+  assert.equal(await adapter.isCapabilityReady("text.generate"), true);
+  assert.equal(await adapter.isCapabilityReady("text.embed"), false);
+  await assert.rejects(
+    adapter.requireCapability("text.embed"),
+    (error: unknown) => error instanceof CapabilityUnavailableError && error.capability === "text.embed",
+  );
+});
