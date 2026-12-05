@@ -80,10 +80,20 @@ export class CargoVan extends Car {
     add(new THREE.BoxGeometry(1.78, 0.045, 0.04), accent, 0, 2.82, -0.72);
     add(new THREE.BoxGeometry(1.62, 0.12, 0.08), lower, 0, 0.9, 2.2);
 
+    this.brakePointLights = [];
+    this.reversePointLights = [];
     for (const side of [-1, 1]) {
       add(new THREE.BoxGeometry(0.42, 0.16, 0.06), head, side * 0.68, 0.83, 2.47);
       add(new THREE.BoxGeometry(0.42, 0.18, 0.06), this.tailMaterial, side * 0.68, 0.83, -2.54);
       add(new THREE.BoxGeometry(0.045, 0.09, 0.08), accent, side * 0.78, 1.04, 2.42);
+      const reverseLens = add(new THREE.BoxGeometry(0.2, 0.1, 0.045), new THREE.MeshStandardMaterial({
+        color: 0xddeeff, emissive: 0xc8e8ff, emissiveIntensity: 0.35, roughness: 0.28,
+      }), side * 0.68, 0.62, -2.57);
+      const reverseLight = new THREE.PointLight(0xc8e8ff, 0, 7, 2);
+      reverseLight.position.set(side * 0.68, 0.62, -2.62);
+      reverseLight.castShadow = false;
+      this.group.add(reverseLight);
+      this.reversePointLights.push(reverseLight);
     }
 
     const wheelGeometry = new THREE.CylinderGeometry(0.4, 0.4, 0.32, 16);
