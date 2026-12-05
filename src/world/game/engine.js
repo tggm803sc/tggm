@@ -55,6 +55,10 @@ export const QUALITY_PROFILES = {
     anisotropy: 2,
     environmentSize: 256,
     shadowRadius: 1,
+    // Half-width of the directional shadow frustum, in metres. A small box is
+    // more shadow texels per metre on the street the player is standing on;
+    // the old 70 m box spent its 512-4096 map over a whole block.
+    shadowExtent: 26,
     // Street detail tier: which of AO maps, clear coat, extra practicals and
     // pavement furniture the profile can afford. Mobile keeps the material
     // response and loses only the extra geometry and lights.
@@ -84,6 +88,7 @@ export const QUALITY_PROFILES = {
     anisotropy: 4,
     environmentSize: 512,
     shadowRadius: 1.5,
+    shadowExtent: 34,
     detail: 'medium',
   },
   'pc-high': {
@@ -109,6 +114,7 @@ export const QUALITY_PROFILES = {
     anisotropy: 8,
     environmentSize: 1024,
     shadowRadius: 2,
+    shadowExtent: 44,
     detail: 'high',
   },
   'pc-ultra': {
@@ -134,11 +140,13 @@ export const QUALITY_PROFILES = {
     anisotropy: 16,
     environmentSize: 1024,
     shadowRadius: 2.4,
+    shadowExtent: 58,
     detail: 'ultra',
   },
 };
 
 import { createPerformanceBudget } from './performance-budget.js';
+import { buildRenderReport, createRenderLadder, lodDistancesFor, summariseMergeCandidates } from './render-budget.js';
 
 /** Legacy ids remain aliases so old saves and display profiles keep working. */
 export const PERFORMANCE_PROFILES = {
@@ -404,15 +412,34 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
   scene.add(shadowAnchor);
   moon.target = shadowAnchor;
   const sunOffset = new THREE.Vector3(-40, 60, 30);
+  /**
+   * Fit the shadow camera to the street the player is on, not to a block.
+   *
+   * The old frustum was a fixed 140 m box around the camera: at 2048 that is
+   * 6.8 cm per texel, which is why kerbs, wheel arches and door reveals had no
+   * readable contact shadow. Fitting it to the play area triples the texel
+   * density and, because fewer casters fall inside it, renders fewer draws per
+   * shadow refresh as well. The bias is scaled with the extent: a tighter
+   * frustum needs less bias, and less bias is what keeps a shadow attached to
+   * the object casting it instead of sliding under it.
+   */
+  function fitShadowFrustum() {
+    const extent = settings.shadowExtent || 44;
+    const cam = moon.shadow.camera;
+    cam.left = -extent;
+    cam.right = extent;
+    cam.top = extent;
+    cam.bottom = -extent;
+    cam.near = 1;
+    cam.far = extent * 4 + 40;
+    cam.updateProjectionMatrix();
+    moon.shadow.bias = -0.00035 - extent * 0.000006;
+    moon.shadow.normalBias = 0.02 + extent * 0.0004;
+  }
   if (settings.shadows) {
     moon.castShadow = true;
     moon.shadow.mapSize.set(settings.shadowMapSize, settings.shadowMapSize);
-    moon.shadow.camera.left = -70;
-    moon.shadow.camera.right = 70;
-    moon.shadow.camera.top = 70;
-    moon.shadow.camera.bottom = -70;
-    moon.shadow.camera.far = 180;
-    moon.shadow.bias = -0.0007;
+    fitShadowFrustum();
   }
   scene.add(moon);
 
@@ -432,6 +459,54 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
   let budgetBaseline = null;
   let budgetCounts = () => ({ mixers: 0, actors: 0 });
   const clock = new THREE.Clock();
+  const clockNow = () => (typeof performance !== 'undefined' ? performance.now() : 0);
+  // Ordered degradation ladder with its own warm-up and hysteresis. The
+  // resolution-only path below still runs; this decides when to spend the
+  // features that path never touched (shadows, AO, post).
+  const ladder = createRenderLadder({ profile: profileId, targetFps: settings.frameRate, startedAt: clockNow() });
+  const frameSamples = [];
+  let softwareRenderer = null;
+  let textureQualityApplied = false;
+
+  /** The GPU string, once. Used to tell a software rasteriser from a real GPU. */
+  function rendererString() {
+    try {
+      const gl = renderer.getContext();
+      const ext = gl.getExtension('WEBGL_debug_renderer_info');
+      return ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER);
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * Textures are authored before the renderer exists, so they carry the WebGL
+   * default anisotropy of 1 no matter what the profile says. On a road seen at
+   * a grazing angle that is the difference between asphalt with aggregate and
+   * a smeared grey band. This applies the profile's allowance, capped by what
+   * the GPU actually reports.
+   */
+  function applyTextureQuality(root = scene) {
+    const cap = renderer.capabilities?.getMaxAnisotropy?.() || 1;
+    const want = Math.min(cap, settings.anisotropy || 1);
+    const seen = new Set();
+    let touched = 0;
+    root.traverse((node) => {
+      const materials = node.material ? (Array.isArray(node.material) ? node.material : [node.material]) : [];
+      materials.forEach((mat) => {
+        if (!mat || seen.has(mat.uuid)) return;
+        seen.add(mat.uuid);
+        Object.values(mat).forEach((value) => {
+          if (value && value.isTexture && value.anisotropy !== want) {
+            value.anisotropy = want;
+            value.needsUpdate = true;
+            touched += 1;
+          }
+        });
+      });
+    });
+    return touched;
+  }
 
   function resize() {
     const width = container.clientWidth;
@@ -566,6 +641,11 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
     moon.shadow.map?.dispose?.();
     moon.shadow.map = null;
     moon.castShadow = settings.shadows;
+    fitShadowFrustum();
+    // A new profile is a new contract: no spent rungs, fresh warm-up, and the
+    // textures get the allowance this profile actually pays for.
+    ladder.reset({ now: clockNow(), nextProfile: settings.id, nextTargetFps: settings.frameRate });
+    applyTextureQuality();
     // The pass chain is a function of `post` and `ao`, so switching profile
     // rebuilds it rather than leaving a stale AO pass in front of a mobile
     // bloom chain.
@@ -643,6 +723,34 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
     return adaptiveScale;
   }
 
+  /**
+   * Spend or return one rung of the ladder.
+   *
+   * Ordered by how little the player loses: shadows first (the frame stays
+   * sharp, the street loses one soft contact shadow), then AO, then resolution
+   * and draw distance through the existing scale path, then post. Every rung is
+   * reversible, because a device that warms up in the shade of a building must
+   * not be stuck at the mobile look for the session.
+   */
+  function applyLadderStep(step) {
+    const wantShadows = !!settings.shadows && step < 1;
+    if (renderer.shadowMap.enabled !== wantShadows) {
+      renderer.shadowMap.enabled = wantShadows;
+      moon.castShadow = wantShadows;
+      if (wantShadows) renderer.shadowMap.needsUpdate = true;
+    }
+    if (gtaoPass) gtaoPass.enabled = step < 2;
+    const scale = step >= 4 ? MIN_ADAPTIVE_SCALE : step >= 3 ? 0.75 : 1;
+    if (Math.abs(adaptiveScale - scale) > 0.001) applyAdaptiveScale(scale);
+    if (step >= 5) {
+      if (composer) teardownPost();
+    } else if (!composer && settings.post) {
+      setupPost();
+      if (gtaoPass) gtaoPass.enabled = step < 2;
+    }
+    return { step, shadows: renderer.shadowMap.enabled, ao: !!(gtaoPass && gtaoPass.enabled), scale, post: !!composer };
+  }
+
   function readCounts() {
     try {
       const counts = budgetCounts() || {};
@@ -680,6 +788,12 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
     frame = requestAnimationFrame(loop);
     const delta = Math.min(clock.getDelta(), 0.05);
     elapsed += delta;
+    // The district finishes building a frame or two after the renderer starts,
+    // so the texture pass runs once the scene actually has maps in it.
+    if (!textureQualityApplied && elapsed > 1.2) {
+      textureQualityApplied = true;
+      applyTextureQuality();
+    }
     // Mobile profile renders at a stable 30 Hz while simulation stays smooth.
     if (frameInterval) {
       frameAccumulator += delta;
@@ -711,6 +825,19 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
       stats.programs = renderer.info.programs?.length || 0;
       sampleFrames = 0;
       sampleStart = now;
+      // Keep a short ring of windows for p50/p95, and let the ladder decide
+      // whether this profile is actually affordable on this device. The ladder
+      // refuses to act inside its warm-up and needs sustained evidence in either
+      // direction, so a single stalled frame cannot rewrite the quality.
+      if (!softwareRenderer) softwareRenderer = rendererString();
+      frameSamples.push(stats.frameMs);
+      if (frameSamples.length > 20) frameSamples.shift();
+      const decision = ladder.observe({ frameMs: stats.frameMs, now: clockNow() });
+      if (decision.changed) {
+        applyLadderStep(decision.step);
+        stats.qualityStep = decision.step;
+        stats.qualityLever = decision.lever;
+      }
       // Two consecutive slow samples lower resolution and draw distance. A
       // profile change resets the floor, so this never compounds silently.
       const quality = adaptiveQuality({ fps: stats.fps, pixelRatio: settings.pixelRatio, drawDistance: settings.drawDistance });
@@ -744,6 +871,54 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
       }
     }
   }
+  /** Everything the acceptance run needs to prove what a profile is doing. */
+  function graphicsReadout() {
+    return {
+      profile: activeProfile,
+      label: settings.label,
+      requested: profile,
+      pixelRatio: renderer.getPixelRatio(),
+      renderScale: settings.renderScale,
+      nativePixelRatio: typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1,
+      shadows: renderer.shadowMap.enabled,
+      shadowMapSize: settings.shadowMapSize,
+      shadowExtent: settings.shadowExtent,
+      drawDistance: settings.drawDistance,
+      propDensity: settings.propDensity,
+      dynamicLights: settings.dynamicLights,
+      post: !!composer,
+      bloom: settings.post ? settings.bloom : 0,
+      ambientOcclusion: !!(gtaoPass && gtaoPass.enabled),
+      vignette: settings.vignette || 0,
+      reflections: settings.reflections ? 'HDR environment maps (boosted)' : 'HDR environment maps',
+      anisotropy: settings.anisotropy,
+      detail: settings.detail,
+      environment: environmentMode,
+      environmentResolution: settings.environmentSize,
+      webgl: renderer.capabilities?.isWebGL2 ? 'WebGL 2' : 'WebGL 1',
+      webgpu: typeof navigator !== 'undefined' && navigator.gpu ? 'API present (WebGL 2 renderer in use)' : 'unavailable',
+      // The device string decides whether a measurement means anything at all.
+      renderer: softwareRenderer || rendererString(),
+      qualityStep: ladder.step,
+      qualityLever: ladder.lever,
+      stats: { ...stats },
+      memory: {
+        geometries: renderer.info.memory.geometries,
+        textures: renderer.info.memory.textures,
+      },
+    };
+  }
+
+  // A WebGL canvas that has never rendered is opaque black, which is exactly
+  // what the first desktop capture showed: HUD over a dead rectangle. Painting
+  // the built scene once here means the very first composite is the world,
+  // before the caller reveals the HUD or the loop has had a frame.
+  try {
+    renderer.render(scene, camera);
+  } catch (error) {
+    console.warn('[world] first frame failed', error);
+  }
+
   frame = requestAnimationFrame(loop);
 
   return {
@@ -797,36 +972,32 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
       };
     },
     get graphics() {
+      return graphicsReadout();
+    },
+    /**
+     * The measured render report: draws, triangles, textures, programs, frame
+     * percentiles, which rung of the degradation ladder is spent and why, and
+     * the material groups that are draw calls waiting to be merged.
+     */
+    renderBudget() {
       return {
-        profile: activeProfile,
-        label: settings.label,
-        requested: profile,
-        pixelRatio: renderer.getPixelRatio(),
-        renderScale: settings.renderScale,
-        nativePixelRatio: typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1,
-        shadows: renderer.shadowMap.enabled,
-        shadowMapSize: settings.shadowMapSize,
-        drawDistance: settings.drawDistance,
-        propDensity: settings.propDensity,
-        dynamicLights: settings.dynamicLights,
-        post: !!composer,
-        bloom: settings.post ? settings.bloom : 0,
-        ambientOcclusion: !!gtaoPass,
-        vignette: settings.vignette || 0,
-        reflections: settings.reflections ? 'HDR environment maps (boosted)' : 'HDR environment maps',
-        anisotropy: settings.anisotropy,
-        detail: settings.detail,
-        environment: environmentMode,
-        environmentResolution: settings.environmentSize,
-        webgl: renderer.capabilities?.isWebGL2 ? 'WebGL 2' : 'WebGL 1',
-        webgpu: typeof navigator !== 'undefined' && navigator.gpu ? 'API present (WebGL 2 renderer in use)' : 'unavailable',
-        stats: { ...stats },
-        memory: {
-          geometries: renderer.info.memory.geometries,
-          textures: renderer.info.memory.textures,
-        },
+        step: ladder.step,
+        lever: ladder.lever,
+        report: () => buildRenderReport({
+          graphics: graphicsReadout(),
+          ladder,
+          frameSamples,
+          mergeCandidates: summariseMergeCandidates(scene),
+          profile: activeProfile,
+          adaptiveScale,
+          software: softwareRenderer,
+        }),
       };
     },
+    /** Re-apply the profile's anisotropy to everything now in the scene. */
+    applyTextureQuality,
+    /** Manual LOD thresholds for this profile's draw distance. */
+    lodDistances: () => lodDistancesFor(settings.drawDistance),
     applyProfile,
     applyTimeOfDay,
     applyHour,
