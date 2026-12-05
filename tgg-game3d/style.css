@@ -583,8 +583,69 @@ body {
 
 
 /* Dedicated Salt Flats cargo campaign entry in the Act I launch card. */
-.campaign-link{display:block;margin:12px auto 0;text-align:center;color:#c7ff00;text-decoration:none;font-size:10px;font-weight:800;letter-spacing:.12em;padding:10px;border:1px solid rgba(199,255,0,.24);border-radius:999px;background:rgba(199,255,0,.06)}
+.campaign-link{display:flex;align-items:center;justify-content:center;min-height:44px;margin:12px auto 0;text-align:center;color:#c7ff00;text-decoration:none;font-size:10px;font-weight:800;letter-spacing:.12em;padding:10px;border:1px solid rgba(199,255,0,.24);border-radius:999px;background:rgba(199,255,0,.06)}
 .campaign-link:focus-visible{outline:2px solid #c7ff00;outline-offset:3px}
+
+
+.player-identity {
+  display: block;
+  margin-top: 4px;
+  color: rgba(199, 255, 0, .82);
+  font-size: 10px;
+  line-height: 1.3;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+}
+
+/* Short phones. iPhone 12 Safari gives 664px of visible height, and the profile
+   block profile-panel.js injects above the CTA is 325px on its own, which put
+   START THE ENGINE 31px below the card's scroll edge. The card takes the whole
+   overlay instead of 92vh of it, which alone puts the button 6px inside the card
+   at 664px; the tighter padding widens that to 10px. Nothing changes size: every
+   control keeps its 44px floor and taller phones keep the 92vh card.
+   A 320x568 phone cannot be fixed by spacing at all: the narrower column wraps
+   the copy far enough that the button sits ~160px under the edge, so the dock
+   below pins it to the card's bottom while everything above it scrolls. */
+@media (max-height: 720px) {
+  /* One dock height, one place. --dock-h is the button plus its air; the card's
+     scroll padding and the dock's own box are both derived from it, so the two
+     cannot drift apart, and the phone check compares the rendered numbers. */
+  .card {
+    --dock-gap: 16px;
+    --dock-h: calc(max(var(--touch), 54px) + 2 * var(--dock-gap)); /* 86px: 54px CTA + 32px dock air */
+    --dock-clear: 20px;
+
+    max-height: 100%;
+    padding: 16px;
+    /* The dock floats over the bottom of the scrollport, and the browser's own
+       focus scroll stops at the scrollport edge it can see — so a field focused
+       under the button used to stay hidden behind it. This is what makes it
+       scroll the field clear of the dock. */
+    scroll-padding-bottom: calc(var(--dock-h) + var(--dock-clear)); /* 106px: dock plus 20px focus clearance */
+  }
+
+  .overlay {
+    padding: 8px;
+  }
+
+  /* Docked, not shrunk: the button keeps its 44px height and full width, and the
+     opaque band hides the profile block sliding underneath it. */
+  .cta-dock {
+    position: sticky;
+    /* Into the card's own 16px padding, so no copy peeks around the button. */
+    bottom: calc(-1 * var(--dock-gap));
+    z-index: 1;
+    margin-top: var(--dock-gap);
+    padding: var(--dock-gap) 0;
+    min-height: var(--dock-h);
+    background: rgba(9, 12, 16, 0.98);
+  }
+
+  /* Real scroll room after the sticky dock lets the final profile field clear it. */
+  .dock-scroll-clearance {
+    height: var(--dock-clear);
+  }
+}
 
 
 /* TGG World console-style launch screen: cinematic framing, responsive on phone. */
@@ -685,3 +746,14 @@ body {
 .boot-error small { color:#aeb8c5;font-size:11px;line-height:1.5; }
 
 .camera-chip { width:auto;min-width:96px;padding:0 10px;font-size:9px;font-weight:800;letter-spacing:.06em;white-space:nowrap; }
+
+
+/* On short phones the launch card itself is the scrollport. The later
+   .launch-card rule otherwise overrides .card's max-height/overflow settings. */
+@media (max-height: 720px) {
+  #start .launch-card {
+    max-height: calc(100dvh - 16px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+}
