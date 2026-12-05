@@ -134,11 +134,18 @@ export class Car {
       if (index < 2) this.frontPivots.push(pivot);
     });
 
-    // Headlight throw.
-    const spot = new THREE.SpotLight(0xfff2d6, 900, 110, 0.52, 0.6, 2);
-    spot.position.set(0, 0.85, 2.1);
-    spot.target.position.set(0, 0.1, 55);
-    this.group.add(spot, spot.target);
+    // Twin forward headlight beams. Each lamp has its own target so the
+    // road is lit as a pair instead of one unrealistic central cone.
+    this.headlightSpots = [];
+    for (const side of [-1, 1]) {
+      const spot = new THREE.SpotLight(0xfff2d6, 470, 105, 0.34, 0.58, 2);
+      spot.position.set(side * 0.58, 0.78, 2.12);
+      const target = new THREE.Object3D();
+      target.position.set(side * 1.8, 0.08, 52);
+      this.group.add(spot, target);
+      spot.target = target;
+      this.headlightSpots.push(spot);
+    }
 
     // Lime underglow, soft radial falloff instead of a flat quad.
     const glowCanvas = document.createElement('canvas');
