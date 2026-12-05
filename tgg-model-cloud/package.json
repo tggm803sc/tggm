@@ -1,0 +1,22 @@
+{
+  "name": "tgg-model-cloud",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "TGG Model Cloud — local-first model registry, runtime gateway, Model Lab, durable workflows and deployment control plane. No hosted inference keys required.",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "start": "node src/server.ts",
+    "dev": "node --watch src/server.ts",
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.test.json && node --check web/app.js",
+    "test": "node --test tests/*.test.ts",
+    "cli": "node src/cli.ts"
+  },
+  "devDependencies": {
+    "@types/node": "^24.3.0",
+    "typescript": "^5.9.2"
+  }
+}
