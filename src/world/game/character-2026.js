@@ -981,12 +981,28 @@ function buildArm({ side, H, build, shoulderW, armLength, sleeve, skin, handMat,
   palm.scale.set(0.78, 1.15, 0.42);
   palm.position.y = -H * 0.022;
   wrist.add(palm);
-  // Fingers: four grouped capsules and an opposed thumb. Enough to read as a
-  // hand instead of a mitten, cheap enough for one player.
-  for (let i = 0; i < 4; i += 1) {
-    const finger = new THREE.Mesh(new THREE.CapsuleGeometry(H * 0.0062, H * 0.038, 6, 10), skin);
-    finger.position.set((i - 1.5) * H * 0.0115, -H * 0.063, 0.002);
-    finger.rotation.z = (i - 1.5) * 0.02;
+  // Fingers: four capsules and an opposed thumb. A hand reads as a mitten when
+  // every finger is the same length and hangs straight down, so the digits are
+  // planned individually: index, middle, ring and little differ in length and
+  // thickness, fan slightly away from the palm centre, and curl into a relaxed
+  // rest pose. Values are fractions of body height, like the rest of the rig.
+  const digits = [
+    { length: 0.041, radius: 0.0068, spread: -0.0170, curl: 0.09 },
+    { length: 0.046, radius: 0.0070, spread: -0.0057, curl: 0.05 },
+    { length: 0.042, radius: 0.0065, spread: 0.0057, curl: 0.09 },
+    { length: 0.035, radius: 0.0056, spread: 0.0165, curl: 0.15 },
+  ];
+  for (const [i, digit] of digits.entries()) {
+    const finger = new THREE.Mesh(
+      new THREE.CapsuleGeometry(H * digit.radius, H * digit.length, 6, 10),
+      skin,
+    );
+    // Start the capsule at the palm's lower edge instead of inside it, so the
+    // knuckle line is where a hand actually folds.
+    finger.position.set(H * digit.spread, -H * (0.052 + digit.length / 2 + digit.radius), H * 0.002);
+    finger.rotation.z = H * digit.spread * 0.9;
+    finger.rotation.x = -digit.curl;
+    finger.name = `studio-finger-${i}`;
     wrist.add(finger);
   }
   const thumb = new THREE.Mesh(new THREE.CapsuleGeometry(H * 0.007, H * 0.026, 6, 10), skin);
