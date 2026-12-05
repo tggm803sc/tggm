@@ -1,4 +1,4 @@
-import {PHASES,DEPARTMENTS,CONCEPT_TYPES,CONCEPT_GATES,createFilmProject,allocateBudget,buildDepartmentPlan,summarizeFilmProject,createConcept,approveConcept,analyzeProductionRisks,suggestConceptCoverage} from './domain.js';
+import {PHASES,DEPARTMENTS,CONCEPT_TYPES,CONCEPT_GATES,createFilmProject,allocateBudget,buildDepartmentPlan,summarizeFilmProject,createConcept,approveConcept,analyzeProductionRisks,suggestConceptCoverage,parseScreenplay} from './domain.js';
 const $=s=>document.querySelector(s);
 const read=(key,fallback)=>{try{const v=JSON.parse(localStorage.getItem(key)||'null');return v??fallback}catch{return fallback}};
 const write=(key,value)=>{try{localStorage.setItem(key,JSON.stringify(value));return true}catch{return false}};
@@ -34,6 +34,13 @@ function initProduction(){
  $('#new-project').addEventListener('submit',e=>{e.preventDefault();const d=new FormData(e.currentTarget);try{const p=createFilmProject(Object.fromEntries(d.entries()));projects.unshift(p);selectedProject=p.id;write('tgg-film-projects-v1',projects);renderProduction();e.currentTarget.reset();notice('Feature project created. Production plan generated.')}catch(err){notice(err.message)}});
  $('#project-list').addEventListener('click',e=>{const id=e.target.closest('[data-project]')?.dataset.project;if(id){selectedProject=id;renderProduction()}});
  $('#phase-board').addEventListener('change',e=>{const key=e.target.dataset.task,p=projects.find(x=>x.id===selectedProject);if(!key||!p)return;p.tasks[key]=e.target.checked;write('tgg-film-projects-v1',projects);renderProduction()});
+ $('#parse-screenplay').addEventListener('click',()=>{
+  const text=$('#screenplay-text').value;
+  const result=parseScreenplay(text);
+  $('#script-breakdown-results').innerHTML='<div class="metrics"><div class="metric"><small>Scenes found</small><strong>'+result.sceneCount+'</strong></div><div class="metric"><small>Estimated pages</small><strong>'+result.estimatedPages+'</strong></div><div class="metric"><small>Locations</small><strong>'+result.uniqueLocations+'</strong></div></div><p class="muted">'+esc(result.notes)+'</p>'+result.scenes.map(s=>'<div class="department-row"><strong>'+s.number+'. '+esc(s.slugline)+'</strong><small>'+esc(s.sceneType)+' · '+esc(s.timeOfDay)+' · line '+s.sourceLine+'</small></div>').join('');
+  const project=projects.find(x=>x.id===selectedProject);if(project){project.scriptBreakdown={sceneCount:result.sceneCount,estimatedPages:result.estimatedPages,uniqueLocations:result.uniqueLocations,locationGroups:result.locationGroups,scenes:result.scenes};write('tgg-film-projects-v1',projects)}
+ });
+
 }
 function initConcept(){
  renderConcepts();
