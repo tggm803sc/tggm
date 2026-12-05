@@ -23,7 +23,7 @@ export const DEPARTMENTS = Object.freeze([
  ['Sound & Music','Supervising Sound Editor','Re-recording Mixer','Foley Artist','Composer','Music Supervisor'],
  ['Finishing & Delivery','Colorist','Online Editor','DCP / Mastering','QC Supervisor','Captioning / Localization'],
  ['Marketing & Distribution','Marketing Producer','Trailer Editor','Publicist','Sales Agent','Distribution Executive']
-].map(([department,...roles])=>({department,roles}));
+].map(([department,...roles])=>({department,roles})));
 export const CONCEPT_TYPES = Object.freeze([
  'Story world','Environment / location','Character / costume','Creature / practical effect','Prop / hero object','Vehicle','Set / production design','Key art / poster','Storyboard sequence','Previsualization','Lighting / color script','VFX concept'
 ]);
