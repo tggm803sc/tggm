@@ -44,3 +44,19 @@ test('storyboard shot validation and prompt package preserve cinematic direction
  assert.match(prompt.prompt,/approved world canon/);
  assert.match(prompt.prompt,/Do not imitate a named filmmaker/);
 });
+
+
+import {buildFilmFlowImportPlan} from '../src/domain.js';
+test('film production exports a safe TGG FLOW import plan with pending human tasks only',()=>{
+ const project=createFilmProject({title:'TGG Feature',budget:500000,tier:'indie'},()=> 'film-flow');
+ const first=PHASES[0];project.tasks[first.id+':'+first.tasks[0]]=true;
+ const concept=createConcept({title:'Hidden City',purpose:'Reveal the world'},()=> 'concept-flow');
+ const plan=buildFilmFlowImportPlan(project,[concept],'2026-12-05T12:00:00.000Z');
+ assert.equal(plan.schema,'tgg.flow-import-plan.v1');
+ assert.equal(plan.definition.id,'tgg-film-tgg-feature-production-v1');
+ assert.equal(plan.execution.id,'tgg-film-tgg-feature-run-20261205120000');
+ assert.equal(plan.tasks.length,PHASES.reduce((n,phase)=>n+phase.tasks.length,0)-1+1);
+ assert.ok(plan.tasks.every(task=>task.task_type==='human'&&task.project_id===null&&task.max_attempts===1));
+ assert.equal(plan.completedSourceTasks.length,1);
+ assert.ok(plan.safeguards.some(item=>item.includes('never marks work complete')));
+});
