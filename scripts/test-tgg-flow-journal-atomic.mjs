@@ -6,6 +6,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { FlowStore } from '../tgg-flow/workflow-store.mjs';
+import { TransactionJournal, durableWriteFile } from '../tgg-flow/transaction-journal.mjs';
 
 const root = await fs.mkdtemp(path.join(os.tmpdir(), 'tgg-flow-journal-atomic-'));
 const store = new FlowStore({ root });
@@ -38,7 +39,33 @@ try {
   assert.equal(updated.status, 'completed', 'successful journal commit applies the task update');
   assert.deepEqual(updated.output, { committed: true });
 
-  console.log('PASS TGG FLOW journal atomicity regression (4 assertions)');
+  // Recovery must recognize missing and stale write targets, then replay them.
+  const journal = new TransactionJournal({ root });
+  await journal.init();
+  const missingTarget = path.join(root, 'recovery', 'missing-target.json');
+  const missingTxn = journal.begin();
+  journal.write(missingTxn, missingTarget, { recovered: 'missing' });
+  await durableWriteFile(path.join(root, 'journal', missingTxn.id + '.json'), missingTxn);
+  await journal.recover();
+  assert.deepEqual(JSON.parse(await fs.readFile(missingTarget, 'utf8')), { recovered: 'missing' });
+
+  const staleTarget = path.join(root, 'recovery', 'stale-target.json');
+  await durableWriteFile(staleTarget, { recovered: 'old' });
+  const staleTxn = journal.begin();
+  journal.write(staleTxn, staleTarget, { recovered: 'new' });
+  await durableWriteFile(path.join(root, 'journal', staleTxn.id + '.json'), staleTxn);
+  await journal.recover();
+  assert.deepEqual(JSON.parse(await fs.readFile(staleTarget, 'utf8')), { recovered: 'new' });
+
+  const deleteTarget = path.join(root, 'recovery', 'delete-target.json');
+  await durableWriteFile(deleteTarget, { remove: true });
+  const deleteTxn = journal.begin();
+  journal.delete(deleteTxn, deleteTarget);
+  await durableWriteFile(path.join(root, 'journal', deleteTxn.id + '.json'), deleteTxn);
+  await journal.recover();
+  await assert.rejects(fs.access(deleteTarget), { code: 'ENOENT' });
+
+  console.log('PASS TGG FLOW journal atomicity and recovery regression (8 assertions)');
 } finally {
   await fs.rm(root, { recursive: true, force: true });
 }
