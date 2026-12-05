@@ -4,18 +4,27 @@ import * as THREE from 'three';
 let poolTexture = null;
 function getPoolTexture() {
   if (poolTexture) return poolTexture;
-  const canvas = document.createElement('canvas');
-  canvas.width = 128;
-  canvas.height = 128;
-  const context = canvas.getContext('2d');
-  const gradient = context.createRadialGradient(64, 64, 2, 64, 64, 62);
-  gradient.addColorStop(0, 'rgba(255,255,255,0.9)');
-  gradient.addColorStop(0.4, 'rgba(255,255,255,0.3)');
-  gradient.addColorStop(1, 'rgba(255,255,255,0)');
-  context.fillStyle = gradient;
-  context.fillRect(0, 0, 128, 128);
-  poolTexture = new THREE.CanvasTexture(canvas);
+  const size = 64;
+  const data = new Uint8Array(size * size * 4);
+  for (let y = 0; y < size; y += 1) {
+    for (let x = 0; x < size; x += 1) {
+      const nx = ((x + 0.5) / size) * 2 - 1;
+      const ny = ((y + 0.5) / size) * 2 - 1;
+      const distance = Math.min(1, Math.hypot(nx * 0.82, ny));
+      const alpha = Math.round(Math.pow(Math.max(0, 1 - distance), 1.8) * 255);
+      const index = (y * size + x) * 4;
+      data[index] = 255;
+      data[index + 1] = 255;
+      data[index + 2] = 255;
+      data[index + 3] = alpha;
+    }
+  }
+  poolTexture = new THREE.DataTexture(data, size, size, THREE.RGBAFormat);
   poolTexture.colorSpace = THREE.SRGBColorSpace;
+  poolTexture.magFilter = THREE.LinearFilter;
+  poolTexture.minFilter = THREE.LinearFilter;
+  poolTexture.generateMipmaps = false;
+  poolTexture.needsUpdate = true;
   return poolTexture;
 }
 
