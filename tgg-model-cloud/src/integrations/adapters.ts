@@ -11,7 +11,7 @@ export class CapabilityUnavailableError extends Error {
 
   constructor(capability: IntegrationCapability, availability: IntegrationAvailability, reasonOverride?: string) {
     const entry = availability.capabilities.find((item) => item.capability === capability);
-    const reason = entry?.reason ?? "Capability is not declared by this integration.";
+    const reason = reasonOverride ?? entry?.reason ?? "Capability is not declared by this integration.";
     super(`Model Cloud capability "${capability}" is unavailable: ${reason}`);
     this.name = "CapabilityUnavailableError";
     this.capability = capability;
