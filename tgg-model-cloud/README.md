@@ -153,3 +153,8 @@ src/
 web/                 Model Lab UI (no build step, no framework)
 tests/               node:test suites
 ```
+
+
+### Universal AI Bridge coverage
+
+The server-side bridge client verifies the pinned Model Cloud signing key and signed app handshakes. Thin health adapters are registered for all eleven app contracts, including the film and game production/concept supervisors. This is not a live inference claim: product inference dispatch still requires a server-side host/token/trust-pin configuration and a healthy runtime. Browser apps never store Model Cloud bearer tokens.

@@ -39,14 +39,14 @@
   ],
   "integrations": {
     "tggFlow": "adapter-pending",
-    "tggModelCloud": "contract-added-to-film-supervisor-model-cloud-branch",
+    "tggModelCloud": "signed-server-adapter-registered",
     "unreal": "separate-native-adapter-pending",
     "browser": "existing-threejs-runtime-not-mutated",
     "tggModelCloudContracts": [
       "game-production-supervisor",
       "game-concept-designer-supervisor"
     ],
-    "runtimeInference": "not-connected-until-model-cloud-host-and-token-are-configured"
+    "runtimeInference": "awaiting-server-host-token-trust-pin-and-healthy-runtime"
   },
   "safeguards": {
     "preserveExistingGameplayAndSaves": true,

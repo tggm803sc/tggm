@@ -85,13 +85,17 @@
   ],
   "integrations": {
     "tggFlow": "adapter-pending",
-    "tggModelCloud": "consumer-adapter-pending",
-    "conceptImageGeneration": "adapter-pending",
+    "tggModelCloud": "signed-server-adapter-registered",
+    "conceptImageGeneration": "awaiting-real-local-image-runtime",
     "animatorsSupervisor": "existing-workspace",
     "vfxSupervisor": "existing-foundation",
     "unreal": "separate-adapter-pending",
     "browserRuntime": "separate-adapter-pending",
-    "tggModelCloudContract": "separate-model-cloud-feature-branch"
+    "tggModelCloudContract": [
+      "film-production-supervisor",
+      "concept-designer-supervisor"
+    ],
+    "runtimeInference": "awaiting-server-host-token-trust-pin-and-healthy-runtime"
   },
   "guardrails": {
     "humanApprovalRequired": true,

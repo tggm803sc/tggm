@@ -78,3 +78,8 @@ export const createSoundStudioBridgeAdapter = (client: Pick<TggModelCloudBridgeC
 export const createTggOsBridgeAdapter = (client: Pick<TggModelCloudBridgeClient, "handshake">) => new TggAppBridgeAdapter(client, "tgg-os");
 export const createConnectBridgeAdapter = (client: Pick<TggModelCloudBridgeClient, "handshake">) => new TggAppBridgeAdapter(client, "connect");
 export const createAutopilotBridgeAdapter = (client: Pick<TggModelCloudBridgeClient, "handshake">) => new TggAppBridgeAdapter(client, "autopilot");
+
+export const createFilmProductionSupervisorBridgeAdapter = (client: Pick<TggModelCloudBridgeClient, "handshake">) => new TggAppBridgeAdapter(client, "film-production-supervisor");
+export const createConceptDesignerSupervisorBridgeAdapter = (client: Pick<TggModelCloudBridgeClient, "handshake">) => new TggAppBridgeAdapter(client, "concept-designer-supervisor");
+export const createGameProductionSupervisorBridgeAdapter = (client: Pick<TggModelCloudBridgeClient, "handshake">) => new TggAppBridgeAdapter(client, "game-production-supervisor");
+export const createGameConceptDesignerSupervisorBridgeAdapter = (client: Pick<TggModelCloudBridgeClient, "handshake">) => new TggAppBridgeAdapter(client, "game-concept-designer-supervisor");
