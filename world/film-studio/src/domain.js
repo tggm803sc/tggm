@@ -1,0 +1,85 @@
+export const PHASES = Object.freeze([
+ { id:'development', label:'Development & financing', tasks:['Rights and chain of title','Story concept and screenplay','Script coverage and revisions','Audience and market positioning','Packaging and attachments','Budget top sheet and financing plan','Greenlight and completion strategy'] },
+ { id:'preproduction', label:'Pre-production', tasks:['Script breakdown and stripboard','Casting and rehearsals','Department heads and crew plan','Locations, permits and releases','Production design and art department','Storyboards, shot lists and previs','Camera, lens, lighting and sound tests','Schedule, call sheets and safety plan'] },
+ { id:'production', label:'Principal photography', tasks:['Daily production reports','Call sheets and AD schedule','Camera, lighting and sound reports','Script supervision and continuity','Stunts, intimacy and specialist safety','DIT, checksum and 3-2-1 media backups','Second-unit and pickup coordination','Daily cost report and schedule variance'] },
+ { id:'post', label:'Post-production & finishing', tasks:['Editorial assembly and rough cut','Fine cut and picture lock','VFX turnovers and shot tracking','ADR, dialogue edit and Foley','Sound design, mix and stems','Original score and music clearances','Color grade and mastering','Captions, subtitles and accessibility QC'] },
+ { id:'distribution', label:'Delivery, marketing & distribution', tasks:['DCP and theatrical master','ProRes and archival masters','M&E and international deliverables','Key art, trailer and EPK','Festival and sales strategy','Exhibitor and distributor outreach','Release windows and campaign calendar','Final legal, QC and delivery sign-off'] }
+]);
+export const DEPARTMENTS = Object.freeze([
+ ['Executive & Development','Executive Producer','Producer','Development Executive','Story Editor','Entertainment Attorney'],
+ ['Production Management','Line Producer','Production Manager','UPM','Production Coordinator','Production Accountant'],
+ ['Direction','Director','1st Assistant Director','2nd Assistant Director','Script Supervisor','2nd Unit Director'],
+ ['Writing & Story','Screenwriter','Story Consultant','Script Coordinator','Researcher'],
+ ['Casting & Talent','Casting Director','Casting Associate','Talent Coordinator','Acting Coach'],
+ ['Camera','Director of Photography','Camera Operator','1st AC / Focus Puller','2nd AC','DIT','Steadicam / Crane Operator'],
+ ['Lighting & Grip','Gaffer','Best Boy Electric','Key Grip','Dolly Grip','Rigging Crew'],
+ ['Production Sound','Production Sound Mixer','Boom Operator','Utility Sound'],
+ ['Production Design','Production Designer','Art Director','Set Decorator','Prop Master','Construction Coordinator'],
+ ['Costume & HMU','Costume Designer','Wardrobe Supervisor','Key Hair','Key Makeup','Special Makeup FX'],
+ ['Locations & Logistics','Location Manager','Location Scout','Permit Coordinator','Transportation Captain','Catering / Craft Services'],
+ ['Stunts & Safety','Stunt Coordinator','Intimacy Coordinator','Safety Officer','Medic','Specialist Consultants'],
+ ['Animation & VFX','Animation Supervisor','VFX Supervisor','Previs Supervisor','Creature Supervisor','Compositor','VFX Producer'],
+ ['Editorial','Picture Editor','Assistant Editor','VFX Editor','Post Producer'],
+ ['Sound & Music','Supervising Sound Editor','Re-recording Mixer','Foley Artist','Composer','Music Supervisor'],
+ ['Finishing & Delivery','Colorist','Online Editor','DCP / Mastering','QC Supervisor','Captioning / Localization'],
+ ['Marketing & Distribution','Marketing Producer','Trailer Editor','Publicist','Sales Agent','Distribution Executive']
+].map(([department,...roles])=>({department,roles}));
+export const CONCEPT_TYPES = Object.freeze([
+ 'Story world','Environment / location','Character / costume','Creature / practical effect','Prop / hero object','Vehicle','Set / production design','Key art / poster','Storyboard sequence','Previsualization','Lighting / color script','VFX concept'
+]);
+export const CONCEPT_GATES = Object.freeze([
+ {id:'brief',label:'Approved creative brief and story purpose'},
+ {id:'continuity',label:'Canon, character and world continuity checked'},
+ {id:'visual',label:'Composition, silhouette, scale and visual clarity reviewed'},
+ {id:'production',label:'Practical build, location or VFX feasibility assessed'},
+ {id:'budget',label:'Cost, schedule and resource impact estimated'},
+ {id:'rights',label:'Reference, likeness, license and provenance checked'},
+ {id:'technical',label:'Target format, dimensions and asset requirements recorded'},
+ {id:'approval',label:'Director / production designer approval recorded'}
+]);
+export function createFilmProject(input,idFactory=()=> 'film-'+Date.now().toString(36)) {
+ const title=String(input?.title||'').trim();
+ if(!title) throw new TypeError('Film title is required.');
+ const budget=Number(input.budget);
+ if(!Number.isFinite(budget)||budget<0) throw new TypeError('Budget must be a non-negative number.');
+ const tier=['micro','indie','mid','tentpole'].includes(input.tier)?input.tier:'indie';
+ return {id:idFactory(),title:title.slice(0,120),format:input.format||'Feature film',tier,budget,contingencyRate:0.1,phase:'development',tasks:Object.fromEntries(PHASES.flatMap(p=>p.tasks.map(t=>[p.id+':'+t,false]))),createdAt:new Date().toISOString()};
+}
+export function allocateBudget(total, contingencyRate=0.1, postRate=0.25) {
+ const amount=Number(total);
+ if(!Number.isFinite(amount)||amount<0) throw new TypeError('Budget must be non-negative.');
+ const contingency=Math.round(amount*contingencyRate);
+ const post=Math.round(amount*postRate);
+ const productionPool=Math.max(0,amount-contingency-post);
+ const weights={development:0.07,preproduction:0.10,production:0.48,post:0.25,distribution:0.10};
+ return {total:amount,contingency,postReserve:post,productionPool,phases:Object.fromEntries(Object.entries(weights).map(([key,weight])=>[key,Math.round(productionPool*weight)]))};
+}
+export function buildDepartmentPlan(tier='indie') {
+ const lean=tier==='micro'||tier==='indie';
+ return DEPARTMENTS.map(d=>({department:d.department,roles:lean?d.roles.slice(0,Math.max(1,Math.ceil(d.roles.length*0.55))):d.roles,staffingMode:lean?'combined / multi-hat':'dedicated department'}));
+}
+export function summarizeFilmProject(project) {
+ const all=Object.entries(project?.tasks||{});
+ const done=all.filter(([,v])=>v===true).length;
+ const total=all.length;
+ return {totalTasks:total,completed:done,remaining:total-done,readiness:total?Math.round(done/total*100):0,phase:project?.phase||'development'};
+}
+export function createConcept(input,idFactory=()=> 'concept-'+Date.now().toString(36)) {
+ const title=String(input?.title||'').trim(), purpose=String(input?.purpose||'').trim();
+ if(!title||!purpose) throw new TypeError('Concept title and story purpose are required.');
+ return {id:idFactory(),title:title.slice(0,120),type:CONCEPT_TYPES.includes(input.type)?input.type:'Story world',purpose:purpose.slice(0,1200),sequence:String(input.sequence||'').slice(0,120),status:'Brief',references:[],deliverables:[],gates:Object.fromEntries(CONCEPT_GATES.map(g=>[g.id,false])),createdAt:new Date().toISOString()};
+}
+export function validateConcept(concept) {
+ const issues=[];
+ if(!concept||typeof concept!=='object') return {ok:false,issues:['Concept record missing.']};
+ if(!String(concept.title||'').trim()) issues.push('Concept title required.');
+ if(!String(concept.purpose||'').trim()) issues.push('Story purpose required.');
+ for(const gate of CONCEPT_GATES) if(concept.gates?.[gate.id]!==true) issues.push('Gate incomplete: '+gate.label);
+ if(!Array.isArray(concept.deliverables)||concept.deliverables.length===0) issues.push('At least one design deliverable reference is required.');
+ return {ok:issues.length===0,issues};
+}
+export function approveConcept(concept,approvedBy,now=new Date().toISOString()) {
+ const result=validateConcept(concept);
+ if(!String(approvedBy||'').trim()) result.issues.push('Approver identity is required.');
+ return result.issues.length?{ok:false,issues:result.issues,concept}:{ok:true,concept:{...concept,status:'Approved',approvedBy:String(approvedBy).trim(),approvedAt:now}};
+}
