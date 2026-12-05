@@ -373,3 +373,8 @@ The dedicated production workspace is available at `game-studio/index.html` and 
 ## TGG Film Production & Concept Designer Supervisors
 
 The two film production workspaces are available at `film-studio/digital-production.html` and `film-studio/concept-designer.html`. The production supervisor coordinates the five-phase feature lifecycle, production planning, budgets, department roles, task gates and risk tracking. The Concept Designer manages visual-development briefs, continuity, storyboard/previs shot cards and evidence-gated approvals. The suite is local-first: TGG Model Cloud, TGG FLOW, image generation, shared storage, legal and finance adapters require real configured services and human approvals. See `film-studio/README.md` and `docs/TGG-FILM-STUDIO-MASTER-PLAYBOOK.md`. Run tests with `node --test film-studio/test/*.test.mjs`.
+
+
+## TGG FLOW supervisor import plans
+
+The Film Production, Film Concept Designer, Game Production and Game Concept Designer workspaces now include an offline `tgg.flow-import-plan.v1` in their exported production packages. Plans map unfinished work to pending human tasks, include deterministic idempotency keys, and preserve source-completed work as advisory metadata rather than marking FLOW tasks complete. No live push or browser-held FLOW credential is used. See `docs/TGG-SUPERVISOR-FLOW-IMPORT.md` for the import sequence and the authenticated-gateway requirement.
