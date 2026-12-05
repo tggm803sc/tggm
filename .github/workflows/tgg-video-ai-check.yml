@@ -3,7 +3,7 @@ name: TGG Video AI Check
 on:
   push:
     branches:
-      - feature/tgg-video-ai-engine
+      - main
     paths:
       - 'tgg-video-ai/**'
       - 'scripts/test-tgg-video-ai-*.mjs'
