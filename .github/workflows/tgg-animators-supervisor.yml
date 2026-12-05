@@ -1,0 +1,34 @@
+name: TGG Animators Supervisor
+on:
+  pull_request:
+    paths:
+      - "world/animators-supervisor/**"
+      - "world/vite.config.js"
+      - "world/src/forge/catalog.js"
+      - ".github/workflows/tgg-animators-supervisor.yml"
+  push:
+    paths:
+      - "world/animators-supervisor/**"
+      - "world/vite.config.js"
+      - "world/src/forge/catalog.js"
+      - ".github/workflows/tgg-animators-supervisor.yml"
+permissions:
+  contents: read
+jobs:
+  animators-supervisor:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Syntax checks
+        run: |
+          node --check world/animators-supervisor/src/domain.js
+          node --check world/animators-supervisor/src/app.js
+      - name: Install Creative Universe dependencies
+        run: npm ci --prefix world
+      - name: Build Creative Universe with Animators Supervisor entry
+        run: npm --prefix world run build
+      - name: Domain and approval regression tests
+        run: node --test world/animators-supervisor/test/*.test.mjs

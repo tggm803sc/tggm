@@ -73,6 +73,7 @@ export default defineConfig({
         workbench: 'workbench.html',
         graphics: 'graphics.html',
         cloud: 'cloud.html',
+        animatorsSupervisor: 'animators-supervisor/index.html',
       },
     },
   },
