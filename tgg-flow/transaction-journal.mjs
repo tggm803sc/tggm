@@ -210,23 +210,22 @@ class TransactionJournal {
         let partiallyApplied = false;
         for (const op of txn.operations) {
           if (op.type === 'write') {
-            try {
-              const existing = await readJsonFile(op.file);
-              if (!existing) {
-                partiallyApplied = true; // write was not applied
-                break;
-              }
-            } catch {
+            const existing = await readJsonFile(op.file);
+            // readJsonFile always returns a status object; test the status
+            // and payload rather than object truthiness. A missing or corrupt
+            // target, or a stale value, means the transaction needs replay.
+            if (
+              existing.status !== 'valid' ||
+              JSON.stringify(existing.data) !== JSON.stringify(op.data)
+            ) {
               partiallyApplied = true;
               break;
             }
           } else if (op.type === 'delete') {
-            try {
-              await fs.access(op.file);
-              partiallyApplied = true; // file still exists; delete not applied
+            const existing = await readJsonFile(op.file);
+            if (existing.status !== 'missing') {
+              partiallyApplied = true; // target still exists or cannot be read
               break;
-            } catch {
-              // file gone; delete was applied
             }
           }
         }
