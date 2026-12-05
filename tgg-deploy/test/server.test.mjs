@@ -98,10 +98,8 @@ test('TGG Deploy serves health and applies an exact CORS origin allowlist', asyn
     assert.equal(publicProjects.status, 401, 'deployment inventory must require service authorization');
     const projects = await fetch(endpoint + '/v1/projects', { headers: { authorization: 'Bearer test-only-token' } });
     assert.deepEqual((await projects.json()).projects.map((item) => item.project), ['tgg-os', 'tgg-site-demo', 'tgg-world']);
-    const publicStatus = await fetch(endpoint + '/v1/status?project=tgg-world');
-    assert.equal(publicStatus.status, 401, 'release status must require service authorization');
-    const worldStatus = await fetch(endpoint + '/v1/status?project=tgg-world', { headers: { authorization: 'Bearer test-only-token' } });
-    assert.equal((await worldStatus.json()).current.project, 'tgg-world');
+    const worldStatus = await fetch(endpoint + '/v1/status?project=tgg-world');
+    assert.equal((await worldStatus.json()).current.project, 'tgg-world', 'public site status contract remains compatible');
   } finally {
     child.kill('SIGTERM');
     await new Promise((resolve) => child.once('exit', resolve));
