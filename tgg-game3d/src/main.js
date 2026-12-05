@@ -3,6 +3,7 @@ import { awardCareerEvent } from './career-progression.js';
 import { careerHud, readSelectedCareer } from './career-save.js';
 import { createSeededRandom } from './random.js';
 import { Rain } from './rain.js';
+import { sampleWorldLighting, worldHourAt } from './world-lighting.js';
 import { createCity, HALF } from './city.js';
 import { Car } from './car.js';
 import { Traffic } from './traffic.js';
@@ -123,10 +124,27 @@ let character = null;
 })();
 
 
-scene.add(new THREE.HemisphereLight(0x33486b, 0x06080b, 1.2));
+const hemisphere = new THREE.HemisphereLight(0x33486b, 0x06080b, 1.2);
+scene.add(hemisphere);
 const moon = new THREE.DirectionalLight(0xa7c2ff, 1.7);
 moon.position.set(-140, 240, 110);
 scene.add(moon);
+const sun = new THREE.DirectionalLight(0xffe0b2, 0.04);
+sun.position.set(140, 220, -110);
+scene.add(sun);
+
+const nightSky = new THREE.Color(0x04060a);
+const twilightSky = new THREE.Color(0x41445c);
+const daySky = new THREE.Color(0x91b7d1);
+const nightFog = new THREE.Color(0x04060a);
+const twilightFog = new THREE.Color(0x32394d);
+const dayFog = new THREE.Color(0x9cb6c5);
+const nightHemisphere = new THREE.Color(0x33486b);
+const twilightHemisphere = new THREE.Color(0x8a7890);
+const dayHemisphere = new THREE.Color(0xbad7ed);
+const nightGround = new THREE.Color(0x06080b);
+const twilightGround = new THREE.Color(0x292b31);
+const dayGround = new THREE.Color(0x596b50);
 
 // Stars above the fog: stable across reloads and independent of traffic simulation.
 const skyRandom = createSeededRandom(861308);
@@ -143,19 +161,29 @@ for (let i = 0; i < 700; i += 1) {
 }
 const starGeometry = new THREE.BufferGeometry();
 starGeometry.setAttribute('position', new THREE.Float32BufferAttribute(starPositions, 3));
-scene.add(
-  new THREE.Points(
-    starGeometry,
-    new THREE.PointsMaterial({
-      color: 0x9fb4cc,
-      size: 1.6,
-      sizeAttenuation: false,
-      transparent: true,
-      opacity: 0.75,
-      fog: false,
-    }),
-  ),
-);
+const starMaterial = new THREE.PointsMaterial({
+  color: 0x9fb4cc,
+  size: 1.6,
+  sizeAttenuation: false,
+  transparent: true,
+  opacity: 0.75,
+  fog: false,
+});
+scene.add(new THREE.Points(starGeometry, starMaterial));
+
+function applyWorldLighting(hour) {
+  const state = sampleWorldLighting(hour);
+  scene.background.copy(nightSky).lerp(twilightSky, state.twilight).lerp(daySky, state.daylight);
+  scene.fog.color.copy(nightFog).lerp(twilightFog, state.twilight).lerp(dayFog, state.daylight);
+  hemisphere.color.copy(nightHemisphere).lerp(twilightHemisphere, state.twilight).lerp(dayHemisphere, state.daylight);
+  hemisphere.groundColor.copy(nightGround).lerp(twilightGround, state.twilight).lerp(dayGround, state.daylight);
+  hemisphere.intensity = state.hemisphereIntensity;
+  sun.intensity = state.sunIntensity;
+  moon.intensity = state.moonIntensity;
+  starMaterial.opacity = state.starOpacity;
+  renderer.toneMappingExposure = state.exposure;
+  return state;
+}
 
 const city = createCity();
 scene.add(city.group);
@@ -922,6 +950,8 @@ function frame() {
   const raw = clock.getDelta();
   const dt = paused ? 0 : Math.min(raw, 0.05);
   elapsed += dt;
+  const worldHour = worldHourAt(elapsed);
+  applyWorldLighting(worldHour);
   adaptQuality(dt);
   rain.update(dt, car.pos);
 
