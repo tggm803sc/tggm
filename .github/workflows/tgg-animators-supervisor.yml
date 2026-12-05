@@ -9,6 +9,8 @@ on:
   push:
     paths:
       - "world/animators-supervisor/**"
+      - "world/vite.config.js"
+      - "world/src/forge/catalog.js"
       - ".github/workflows/tgg-animators-supervisor.yml"
 permissions:
   contents: read
