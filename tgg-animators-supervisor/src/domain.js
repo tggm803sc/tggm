@@ -44,7 +44,10 @@ export function validateShot(shot) {
   if (!String(shot.character || '').trim()) issues.push('Character / performer is required.');
   if (!shot.gates || typeof shot.gates !== 'object') issues.push('Review gate record is missing.');
   else for (const gate of REVIEW_GATES) if (shot.gates[gate.id] !== true) issues.push('Review gate incomplete: ' + gate.label);
-  if (!shot.evidence || typeof shot.evidence !== 'object' || !Object.values(shot.evidence).some(Boolean)) issues.push('Runtime or review evidence must be attached before approval.');
+  const requiredEvidence = ['reviewCapture', 'runtimeBuild', 'performanceReport', 'sourceCommit'];
+  for (const key of requiredEvidence) {
+    if (!String(shot.evidence?.[key] || '').trim()) issues.push('Required evidence missing: ' + key);
+  }
   return { ok: issues.length === 0, issues };
 }
 export function approveShot(shot, now = new Date().toISOString()) {
