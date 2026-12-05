@@ -12,11 +12,13 @@ const DATA=path.resolve(process.env.TGG_PLATFORM_DATA||path.join(os.homedir(),'.
 const PIDS=path.join(DATA,'pids');
 const LOGS=path.join(DATA,'logs');
 const envBase={...process.env,TGG_WORKSPACE_ROOT:WORKSPACE};
+const PROJECTS_TOKEN_FILE=path.join(DATA,'projects-internal-token');
+const DEPLOY_TOKEN_FILE=path.join(DATA,'deploy-token');
 const services=[
-  {name:'projects',file:'tgg-projects/server.mjs',port:10020,health:'http://127.0.0.1:10020/health',env:{TGG_PROJECTS_HOST:'127.0.0.1',TGG_PROJECTS_PORT:'10020',TGG_PROJECTS_ROOT:path.join(DATA,'projects'),TGG_SOURCE_URL:'http://127.0.0.1:10030'}},
+  {name:'projects',file:'tgg-projects/server.mjs',port:10020,health:'http://127.0.0.1:10020/health',env:{TGG_PROJECTS_HOST:'127.0.0.1',TGG_PROJECTS_PORT:'10020',TGG_PROJECTS_ROOT:path.join(DATA,'projects'),TGG_PROJECTS_INTERNAL_TOKEN:process.env.TGG_PROJECTS_INTERNAL_TOKEN||'',TGG_SOURCE_URL:'http://127.0.0.1:10030'}},
   {name:'source',file:'tgg-source/server.mjs',port:10030,health:'http://127.0.0.1:10030/health',env:{TGG_SOURCE_HOST:'127.0.0.1',TGG_SOURCE_PORT:'10030',TGG_SOURCE_ROOT:path.join(DATA,'source'),TGG_PROJECTS_URL:'http://127.0.0.1:10020'}},
   {name:'connect',file:'tgg-connect/server.mjs',port:10050,health:'http://127.0.0.1:10050/health',env:{TGG_CONNECT_HOST:'127.0.0.1',TGG_CONNECT_PORT:'10050',TGG_CONNECT_DATA:path.join(DATA,'connect'),TGG_SOURCE_URL:'http://127.0.0.1:10030',TGG_PROJECTS_URL:'http://127.0.0.1:10020'}},
-  {name:'deploy',file:'tgg-deploy/server.mjs',port:8788,health:'http://127.0.0.1:8788/v1/health',env:{TGG_DEPLOY_BIND:'127.0.0.1',TGG_DEPLOY_PORT:'8788',TGG_DEPLOY_DATA:path.join(DATA,'deploy'),TGG_DEPLOY_ARTIFACT_ROOT:path.join(DATA,'artifacts'),TGG_DEPLOY_DEFAULT_PROJECT:'tgg-os'}}
+  {name:'deploy',file:'tgg-deploy/server.mjs',port:8788,health:'http://127.0.0.1:8788/v1/health',env:{TGG_DEPLOY_BIND:'127.0.0.1',TGG_DEPLOY_PORT:'8788',TGG_DEPLOY_DATA:path.join(DATA,'deploy'),TGG_DEPLOY_ARTIFACT_ROOT:path.join(DATA,'artifacts'),TGG_DEPLOY_DEFAULT_PROJECT:'tgg-os',TGG_DEPLOY_TOKEN:process.env.TGG_DEPLOY_TOKEN||''}}
 ];
 
 function run(command,args,options={}) {
@@ -85,9 +87,12 @@ async function main(){
   }
   await fs.chmod(connectTokenFile,0o600).catch(()=>{});
   if(connectToken.length<32)throw new Error('TGG_CONNECT_TOKEN must contain at least 32 characters');
-  const base={...envBase,TGG_SOURCE_GIT_TOKEN:sourceToken,TGG_CONNECT_TOKEN:connectToken};
+  const readSecret=async(file,provided)=>{let value=String(provided||'').trim();if(!value)value=(await fs.readFile(file,'utf8').catch(()=>'' )).trim();if(!value){value=crypto.randomBytes(32).toString('hex');await fs.writeFile(file,value+'\n',{mode:0o600});}await fs.chmod(file,0o600).catch(()=>{});return value;};
+  const projectsInternalToken=await readSecret(PROJECTS_TOKEN_FILE,process.env.TGG_PROJECTS_INTERNAL_TOKEN);
+  const deployToken=await readSecret(DEPLOY_TOKEN_FILE,process.env.TGG_DEPLOY_TOKEN);
+  const base={...envBase,TGG_SOURCE_GIT_TOKEN:sourceToken,TGG_CONNECT_TOKEN:connectToken,TGG_PROJECTS_INTERNAL_TOKEN:projectsInternalToken,TGG_DEPLOY_TOKEN:deployToken};
   for(const service of services){
-    const serviceSecrets=service.name==='source'?{TGG_SOURCE_GIT_TOKEN:sourceToken}:service.name==='connect'?{TGG_CONNECT_TOKEN:connectToken}:{};
+    const serviceSecrets=service.name==='source'?{TGG_SOURCE_GIT_TOKEN:sourceToken}:service.name==='connect'?{TGG_CONNECT_TOKEN:connectToken}:service.name==='projects'?{TGG_PROJECTS_INTERNAL_TOKEN:projectsInternalToken}:service.name==='deploy'?{TGG_DEPLOY_TOKEN:deployToken}:{};
     await startService({...service,env:{...service.env,...serviceSecrets}});
   }
   const buildEnv={...base,TGG_DEPLOY_DATA:path.join(DATA,'deploy'),TGG_DEPLOY_ARTIFACT_ROOT:path.join(DATA,'artifacts'),VITE_TGG_DEPLOY_URL:'http://127.0.0.1:8788'};
@@ -98,7 +103,7 @@ async function main(){
     new Promise((resolve,reject)=>{const child=spawn(process.execPath,['tgg-deploy/cli.mjs','build','tgg-living-city'],{cwd:ROOT,env:buildEnv,stdio:'inherit',windowsHide:true});child.on('error',reject);child.on('exit',code=>code===0?resolve():reject(new Error('TGG Living City build failed: '+code)));})
   ]);
   console.log('Running TGG platform live certification...');
-  run(process.execPath,['scripts/tgg-platform-doctor.mjs','--require-live'],{cwd:ROOT,env:{...buildEnv,TGG_PROJECTS_URL:'http://127.0.0.1:10020',TGG_SOURCE_URL:'http://127.0.0.1:10030',TGG_DEPLOY_URL:'http://127.0.0.1:8788'}});
+  run(process.execPath,['scripts/tgg-platform-doctor.mjs','--require-live'],{cwd:ROOT,env:{...buildEnv,TGG_PROJECTS_URL:'http://127.0.0.1:10020',TGG_SOURCE_URL:'http://127.0.0.1:10030',TGG_DEPLOY_URL:'http://127.0.0.1:8788',TGG_PROJECTS_INTERNAL_TOKEN:projectsInternalToken,TGG_DEPLOY_TOKEN:deployToken}});
   console.log('\nTGG local platform ready:');
   console.log('  TGG Hub / TGG OS: http://127.0.0.1:8788');
   console.log('  TGG Source:       http://127.0.0.1:10030');
@@ -106,6 +111,8 @@ async function main(){
   console.log('  TGG World release: registered separately as tgg-world (Host route required)');
   console.log('  TGG Living City: registered separately as tgg-living-city (project path /sites/tgg-living-city/)');
   console.log('  Source Git push token stored privately at: '+tokenFile);
+  console.log('  Projects internal token stored privately at: '+PROJECTS_TOKEN_FILE);
+  console.log('  Deploy service token stored privately at: '+DEPLOY_TOKEN_FILE);
   console.log('  TGG CONNECT relay: http://127.0.0.1:10050 (token stored privately at '+connectTokenFile+')');
   console.log('  Logs: '+LOGS);
   console.log('  Stop services: node scripts/tgg-platform-start.mjs --stop');

@@ -66,6 +66,7 @@ export function createDeployServer({
     try {
       const url = new URL(req.url || '/', 'http://localhost');
       if (req.method === 'GET' && url.pathname === '/v1/health') return sendJson(res, 200, { ok: true, authority: 'TGG', service: 'TGG Native Deploy', at: new Date().toISOString() });
+      if (req.method === 'GET' && url.pathname === '/v1/projects' && (!token || req.headers.authorization !== `Bearer ${token}`)) return sendJson(res, 401, { ok: false, error: 'UNAUTHORIZED' });
       if (req.method === 'GET' && url.pathname === '/v1/projects') return sendJson(res, 200, { projects: await runtime.listProjects(), defaultProject });
       if (req.method === 'GET' && url.pathname === '/v1/status') return sendJson(res, 200, await runtime.status(url.searchParams.get('project') || defaultProject));
       if (req.method === 'GET' && url.pathname === '/v1/releases') return sendJson(res, 200, { releases: await runtime.list(url.searchParams.get('project') || defaultProject) });

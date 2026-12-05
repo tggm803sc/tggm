@@ -477,7 +477,8 @@ export class TggAgent{
   }
 
   async getRegistry(){
-    return tggFetch(this.projectsUrl,'/v1/projects',{retries:1});
+    const headers=this.projectsInternalToken?{authorization:'Bearer '+this.projectsInternalToken}:{};
+    return tggFetch(this.projectsUrl,'/v1/projects',{retries:1,headers});
   }
 
   /* Read-only Navigator search delegates to TGG Source's literal git-grep API. */

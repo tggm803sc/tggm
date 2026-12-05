@@ -11,6 +11,7 @@ const SOURCE_URL = `http://127.0.0.1:${SOURCE_PORT}`;
 const PROJECTS_URL = `http://127.0.0.1:${PROJECTS_PORT}`;
 const HIGGSFIELD_URL = `http://127.0.0.1:${HIGGSFIELD_PORT}`;
 const AGENT_URL = `http://127.0.0.1:${AGENT_PORT}`;
+const PROJECTS_INTERNAL_TOKEN = 'tgg-agent-test-internal-token-0123456789abcdef';
 
 const servers = [];
 let failures = 0;
@@ -75,7 +76,7 @@ async function main(){
   log('Starting existing TGG services (reused, not duplicated)…');
 
   const testRoot = process.env.TGG_AGENT_TEST_ROOT || '/tmp/tgg-agent-integration';
-  startServer('tgg-projects/server.mjs', { TGG_PROJECTS_PORT: String(PROJECTS_PORT), TGG_PROJECTS_ROOT: `${testRoot}/projects` }, 'tgg-projects');
+  startServer('tgg-projects/server.mjs', { TGG_PROJECTS_PORT: String(PROJECTS_PORT), TGG_PROJECTS_ROOT: `${testRoot}/projects`, TGG_PROJECTS_INTERNAL_TOKEN: PROJECTS_INTERNAL_TOKEN }, 'tgg-projects');
   startServer('tgg-source/server.mjs',   { TGG_SOURCE_PORT: String(SOURCE_PORT), TGG_SOURCE_ROOT: `${testRoot}/source` },   'tgg-source');
   startServer('tgg-higgsfield/server.mjs', { TGG_HIGGSFIELD_PORT: String(HIGGSFIELD_PORT), TGG_HIGGSFIELD_ROOT: `${testRoot}/higgsfield` }, 'tgg-higgsfield');
 
@@ -103,7 +104,8 @@ async function main(){
     agentId: 'kilo-code-test',
     sourceUrl: SOURCE_URL,
     projectsUrl: PROJECTS_URL,
-    higgsfieldUrl: HIGGSFIELD_URL
+    higgsfieldUrl: HIGGSFIELD_URL,
+    projectsInternalToken: PROJECTS_INTERNAL_TOKEN
   });
 
   const health = await agent.health();

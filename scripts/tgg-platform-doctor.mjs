@@ -72,7 +72,7 @@ if (live) {
     check('CONNECT native Projects adapter active',projectsAdapter?.status==='active',projectsAdapter?.status||'missing adapter');
   } catch(error) { check('CONNECT native adapter health',false,String(error?.message||error)); }
   try {
-    const data=await get(endpoints.projects+'/v1/projects');
+    const data=await get(endpoints.projects+'/v1/projects',{authorization:'Bearer '+String(process.env.TGG_PROJECTS_INTERNAL_TOKEN||'')});
     check('live Projects registry API', data.ok===true && Array.isArray(data.projects), 'projects='+(data.projects?.length??0));
   } catch(error) { check('live Projects registry API',false,String(error?.message||error)); }
   try {
@@ -80,7 +80,7 @@ if (live) {
     check('live Source repository API', data.ok===true && Array.isArray(data.repositories), 'repositories='+(data.repositories?.length??0));
   } catch(error) { check('live Source repository API',false,String(error?.message||error)); }
   try {
-    const data=await get(endpoints.deploy+'/v1/projects');
+    const data=await get(endpoints.deploy+'/v1/projects',{authorization:'Bearer '+String(process.env.TGG_DEPLOY_TOKEN||'')});
     check('live Deploy project API', Array.isArray(data.projects), 'projects='+(data.projects?.length??0));
   } catch(error) { check('live Deploy project API',false,String(error?.message||error)); }
   try {

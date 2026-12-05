@@ -426,6 +426,7 @@ http.createServer(async(req,res)=>{
       if(req.method==='GET'&&item)return send(res,200,{ok:true,approval:await getPatchApprovalRecord(decodeURIComponent(item[1]))});
       return send(res,405,{ok:false,error:'method_not_allowed'});
     }
+    if(req.method==='GET'&&url.pathname==='/v1/projects'&&!internalAuthorized(req))return send(res,401,{ok:false,error:'internal_authorization_required'});
     if(req.method==='GET'&&url.pathname==='/v1/projects')return send(res,200,{ok:true,...data});
     if(req.method==='GET'&&url.pathname==='/v1/dashboard')return send(res,200,{ok:true,...await dashboardState()});
     if(req.method==='POST'&&url.pathname==='/v1/save-everything'){
