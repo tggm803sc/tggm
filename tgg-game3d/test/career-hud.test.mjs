@@ -18,7 +18,6 @@ const root = resolve(here, '..');
 
 const HUD_ROUTES = [
   { file: 'index.html', css: 'style.css', label: 'world' },
-  { file: 'the-room.html', css: 'the-room.css', label: 'room' },
   { file: 'cargo-mission.html', css: 'cargo-mission.css', label: 'cargo' },
 ];
 
