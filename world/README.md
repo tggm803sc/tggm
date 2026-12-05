@@ -353,3 +353,8 @@ docs/TGG-AGENCY.md  agency organization, workflow, HQ and verification
 ## Status
 
 v0.1 — all existing workspaces are implemented and wired to the shared scene, with the connected 3D Forge and Gameplay Forge added as a separate `forge.html` entry. Creative Universe Phases 1–4 are verified; Phase 5 adds scene building, editable terrain, environment foundations, scene lighting, multiple cameras and complexity reporting. The 2026 local-first model registry and Revisit Consent are implemented without any API key or external provider dependency. See [docs/PHASES.md](docs/PHASES.md) for exact evidence and the camera/depth/character limitations that remain unverified. The 250-task expansion program is tracked in [docs/PROGRAM-250.md](docs/PROGRAM-250.md), [docs/LEDGER.md](docs/LEDGER.md) and [docs/CHECKPOINTS.md](docs/CHECKPOINTS.md); the host contract is [docs/INTEGRATION.md](docs/INTEGRATION.md).
+
+
+## TGG Animators Supervisor
+
+The animation department production-control workspace is available at `animators-supervisor/index.html` and is built as a separate Vite entry. It reuses the current TGG clip catalog and retarget-profile definitions as a clearly labelled snapshot; it does not replace the live timeline or Motion Capture studio. Shot approval is evidence-gated, and TGG FLOW / Unreal / live browser runtime adapters remain explicitly pending until their real interfaces are connected. Run its isolated domain tests with `node --test animators-supervisor/test/*.test.mjs`.
