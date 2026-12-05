@@ -22,14 +22,14 @@ test('concept copilot returns general and context-specific coverage suggestions'
 
 import {parseScreenplay,createStoryboardShot,buildConceptPrompt} from '../src/domain.js';
 test('screenplay parser groups INT and EXT scene headings without storing source text',()=>{
- const result=parseScreenplay('INT. STUDIO 808 - NIGHT\\nMAYA\\nDialogue\\n\\nEXT. MIDTOWN - DAY\\nA car passes.');
+ const result=parseScreenplay('INT. STUDIO 808 - NIGHT\nMAYA\nDialogue\n\nEXT. MIDTOWN - DAY\nA car passes.');
  assert.equal(result.sceneCount,2);assert.equal(result.uniqueLocations,2);
  assert.equal(result.scenes[0].sceneType,'INT');assert.equal(result.scenes[1].sceneType,'EXT');
  assert.equal(result.scenes[0].timeOfDay,'NIGHT');
 });
 
 test('screenplay parser accepts numbered scene headings and INT/EXT combinations',()=>{
- const result=parseScreenplay('1 INT. STUDIO - NIGHT\\n\\n2 EXT. STREET - DAY\\n\\n3 INT./EXT. CAR - NIGHT');
+ const result=parseScreenplay('1 INT. STUDIO - NIGHT\n\n2 EXT. STREET - DAY\n\n3 INT./EXT. CAR - NIGHT');
  assert.equal(result.sceneCount,3);
  assert.equal(result.scenes[0].slugline,'1 INT. STUDIO - NIGHT');
  assert.equal(result.scenes[2].sceneType,'INT/EXT');
