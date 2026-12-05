@@ -2,7 +2,7 @@ import {GAME_PHASES,GAME_DEPARTMENTS,RELEASE_GATES,PRODUCTION_SCALES,createTask,
 const $=s=>document.querySelector(s),KEY='tgg-game-production-supervisor-v1';
 const safeParse=raw=>{try{return JSON.parse(raw)}catch{return null}};
 let state=load();
-function load(){const parsed=safeParse(localStorage.getItem(KEY)||'null');return validateState(parsed||createInitialState()).ok?parsed||createInitialState():createInitialState()}
+function load(){try{const parsed=safeParse(localStorage.getItem(KEY)||'null');return validateState(parsed||createInitialState()).ok?parsed||createInitialState():createInitialState()}catch{return createInitialState()}}
 function save(){state.updatedAt=new Date().toISOString();try{localStorage.setItem(KEY,JSON.stringify(state));}catch{announce('Local storage unavailable. Export the production pack before leaving.')}render()}
 function announce(message){let node=$('#notice');if(!node){node=document.createElement('p');node.id='notice';node.className='note';$('.topbar').after(node)}node.textContent=message}
 function esc(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
