@@ -88,6 +88,18 @@ await build({
   legalComments: 'none',
 });
 
+// The Room is the Act III story + Studio 808 route. It is its own bundle so the
+// production console never ships inside the driving or cargo routes.
+await build({
+  entryPoints: [resolve(here, 'the-room-game.js')],
+  bundle: true,
+  minify: true,
+  format: 'esm',
+  target: 'es2020',
+  outfile: resolve(out, 'the-room-game.js'),
+  legalComments: 'none',
+});
+
 // TGG_API_BASE points the static build at a hosted career API. Unset means no
 // meta tag at all, which the game reads as same-origin only.
 const apiBase = (process.env.TGG_API_BASE ?? '').trim();
@@ -129,6 +141,8 @@ await cp(resolve(here, 'graphics-studio.css'), resolve(out, 'graphics-studio.css
 await cp(resolve(here, 'graphics-studio.js'), resolve(out, 'graphics-studio.js'));
 await cp(resolve(here, 'cargo-mission.html'), resolve(out, 'cargo-mission.html'));
 await cp(resolve(here, 'cargo-mission.css'), resolve(out, 'cargo-mission.css'));
+await cp(resolve(here, 'the-room.html'), resolve(out, 'the-room.html'));
+await cp(resolve(here, 'the-room.css'), resolve(out, 'the-room.css'));
 
 // A new version per build: the worker changes, so the browser installs it and
 // the old cache is deleted instead of being served forever.
