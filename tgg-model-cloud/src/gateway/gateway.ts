@@ -1,5 +1,6 @@
 import { newId, nowIso } from "../core/fsx.ts";
 import { HttpError, badRequest, unavailable } from "../core/errors.ts";
+import { CAPABILITIES } from "../registry/types.ts";
 import type { Capability, ModelRecord, VersionRecord } from "../registry/types.ts";
 import type { ModelRegistry } from "../registry/store.ts";
 import type { RuntimeManager } from "../runtimes/index.ts";
@@ -34,6 +35,19 @@ export interface RuntimeVersionView extends VersionRecord {
 
 export interface ModelView extends Omit<ModelRecord, "versions"> {
   versions: RuntimeVersionView[];
+}
+
+export interface CapabilityReadiness {
+  capability: Capability;
+  available: boolean;
+  runtimes: Array<{ id: string; status: string; reason: string }>;
+  readyModels: Array<{ ref: string; model: string; version: string; adapter: string }>;
+}
+
+export interface InferenceRequest {
+  capability: Capability;
+  model?: string | null;
+  input: Record<string, unknown>;
 }
 
 export class ModelGateway {
@@ -171,6 +185,85 @@ export class ModelGateway {
       await this.recordFailure(caller, requestId, "gateway.text.classify", input.datasetId, error, started);
       throw toHttpError(error);
     }
+  }
+
+  /**
+   * One contract for every capability. This is the endpoint the Universal AI
+   * Bridge and the TGG systems call: they name a capability and an input, and
+   * Model Cloud resolves the runtime or refuses honestly. It never invents a
+   * backend and never becomes a second registry.
+   */
+  async infer(request: InferenceRequest, caller: CallerContext): Promise<GatewayEnvelope<unknown>> {
+    const { capability, model } = request;
+    const input = request.input ?? {};
+    switch (capability) {
+      case "text.generate":
+        return this.generateText(
+          {
+            model: model ?? null,
+            prompt: typeof input.prompt === "string" ? input.prompt : "",
+            maxTokens: typeof input.maxTokens === "number" ? input.maxTokens : undefined,
+            temperature: typeof input.temperature === "number" ? input.temperature : undefined,
+          },
+          caller,
+        );
+      case "text.embed": {
+        const raw = input.input;
+        const list = Array.isArray(raw)
+          ? raw.filter((entry): entry is string => typeof entry === "string")
+          : typeof raw === "string"
+            ? [raw]
+            : null;
+        if (!list) throw badRequest('text.embed requires "input" as a string or an array of strings');
+        return this.embed({ input: list, model: model ?? null }, caller);
+      }
+      case "text.classify":
+        return this.classify(
+          {
+            text: typeof input.text === "string" ? input.text : "",
+            datasetId: typeof input.datasetId === "string" ? input.datasetId : "",
+            model: model ?? null,
+          },
+          caller,
+        );
+      case "image.generate":
+      case "audio.transcribe":
+      case "audio.synthesize":
+      case "multimodal.understand":
+        return this.unsupported(capability, caller, model ?? capability);
+      default:
+        throw badRequest(`Unsupported capability "${String(capability)}"`);
+    }
+  }
+
+  /** Real readiness per capability, computed from descriptors and registered versions. */
+  async capabilityCatalog(): Promise<CapabilityReadiness[]> {
+    const descriptors = await this.runtimes.descriptors();
+    const models = await this.inventory();
+    return CAPABILITIES.map((capability) => {
+      const runtimes = descriptors
+        .filter((descriptor) => descriptor.capabilities.includes(capability))
+        .map((descriptor) => ({ id: descriptor.id, status: descriptor.status, reason: descriptor.reason }));
+      const readyModels: CapabilityReadiness["readyModels"] = [];
+      for (const model of models) {
+        if (!model.capabilities.includes(capability)) continue;
+        for (const version of model.versions) {
+          if (!version.runtime?.ready) continue;
+          readyModels.push({
+            ref: `${model.name}@${version.version}`,
+            model: model.name,
+            version: version.version,
+            adapter: version.runtime.runtime ?? "unknown",
+          });
+        }
+      }
+      return {
+        capability,
+        available: readyModels.length > 0 || runtimes.some((runtime) => runtime.status === "available"),
+        runtimes,
+        readyModels,
+      };
+    });
   }
 
   async unsupported(

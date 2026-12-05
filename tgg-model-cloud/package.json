@@ -1,6 +1,6 @@
 {
   "name": "tgg-model-cloud",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "type": "module",
   "description": "TGG Model Cloud — local-first model registry, runtime gateway, Model Lab, durable workflows and deployment control plane. No hosted inference keys required.",

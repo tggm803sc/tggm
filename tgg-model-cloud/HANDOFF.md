@@ -51,7 +51,8 @@ directory, and proves the token and active deployment still work over HTTP.
 - `src/registry/` — models, versions, datasets, checksums, discovery/import.
 - `src/runtimes/` — Ollama, llama.cpp, built-in embedding/classifier, opt-in
   external providers. Every adapter reports availability honestly.
-- `src/gateway/` — `/v1` envelopes, routing, inventory, audit.
+- `src/gateway/` — `/v1` envelopes, routing, inventory, audit, unified `/v1/infer`.
+- `src/client/` — Universal AI Bridge client used by the other TGG systems.
 - `src/jobs/` — durable resumable jobs and five workflows.
 - `src/deployment/` — health probes, candidate/active semantics, rollback.
 - `src/integrations/` — seven signed integration contracts.
@@ -63,8 +64,11 @@ directory, and proves the token and active deployment still work over HTTP.
 Work in `tgg-model-cloud/`; branch from `feat/tgg-model-cloud` only after reading
 `tgg-cloud/ARCHITECTURE.md` and the existing service boundaries.
 
-1. **Universal AI Bridge** — a thin client contract that selects a model-cloud
-   version and calls `/v1/infer/*`; no second registry.
+1. ~~**Universal AI Bridge**~~ — done: `POST /v1/infer`, `GET /v1/infer/capabilities`
+   and `src/client/bridge.ts` (`createModelCloudClient`). The client holds no
+   model list; `selectModel()` reads service readiness and returns `null` when
+   nothing can serve the capability. Consumers import this instead of building
+   their own registry.
 2. **TGG Model Cloud integrations** — consume the existing signed contracts
    (`/v1/integrations`, `/v1/integrations/:app/handshake`, `/v1/public-key`);
    do not invent a parallel contract format.

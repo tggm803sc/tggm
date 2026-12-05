@@ -3,6 +3,7 @@ import { promises as fs } from "node:fs";
 import { removeIfExists, statOrNull } from "../core/fsx.ts";
 import { badRequest, conflict, HttpError, notFound } from "../core/errors.ts";
 import { CAPABILITIES, MODEL_FORMATS, MODEL_KINDS, RUNTIME_HINTS } from "../registry/types.ts";
+import type { Capability } from "../registry/types.ts";
 import { ENVIRONMENTS } from "../deployment/service.ts";
 import { INTEGRATION_APPS, isIntegrationApp } from "../integrations/contracts.ts";
 import { WORKFLOW_LIST } from "../jobs/workflows.ts";
@@ -55,6 +56,8 @@ export function registerRoutes(router: Router): void {
   router.add("POST", "/v1/text/generate", generateText, "operator");
   router.add("POST", "/v1/embeddings", embed, "operator");
   router.add("POST", "/v1/classify", classify, "operator");
+  router.add("POST", "/v1/infer", infer, "operator");
+  router.add("GET", "/v1/infer/capabilities", inferenceCapabilities, "viewer");
   router.add("POST", "/v1/eval", runEval, "operator");
   router.add("POST", "/v1/images/generate", imagesUnsupported, "operator");
   router.add("POST", "/v1/audio/transcribe", audioUnsupported, "operator");
@@ -520,6 +523,25 @@ async function classify(context: RequestContext): Promise<unknown> {
     },
     caller(context),
   );
+}
+
+async function infer(context: RequestContext): Promise<unknown> {
+  const body = await context.body<Record<string, unknown>>(256 * 1024);
+  const capability = asString(body, "capability") as Capability;
+  if (!CAPABILITIES.includes(capability)) {
+    throw badRequest(`capability must be one of: ${CAPABILITIES.join(", ")}`);
+  }
+  const nested = body.input;
+  const input =
+    nested && typeof nested === "object" && !Array.isArray(nested) ? (nested as Record<string, unknown>) : body;
+  return context.app.gateway.infer(
+    { capability, model: optionalString(body, "model") ?? null, input },
+    caller(context),
+  );
+}
+
+async function inferenceCapabilities(context: RequestContext): Promise<unknown> {
+  return { capabilities: await context.app.gateway.capabilityCatalog() };
 }
 
 async function runEval(context: RequestContext): Promise<unknown> {

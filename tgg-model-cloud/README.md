@@ -17,7 +17,7 @@ On first boot the server writes a one-time admin token to `data/auth/bootstrap-t
 
 ```bash
 npm run typecheck    # tsc, src + tests
-npm test             # 30 tests: registry, runtimes, HTTP, jobs, deployments, integrations, security, restart persistence
+npm test             # 33 tests: registry, runtimes, HTTP, unified inference, jobs, deployments, integrations, security, restart persistence
 npm run build        # emit dist/
 npm run cli -- check # models, runtimes, deployments, jobs, integration counts
 ```
@@ -86,6 +86,8 @@ All `/v1` routes require a bearer token unless `TGG_AUTH_REQUIRED=0`. Roles: `vi
 | `GET` | `/v1/registry/datasets/:id/download` | Authenticated streaming download |
 | `GET` | `/v1/runtimes` | Probe descriptors; `?probe=1` forces |
 | `POST` | `/v1/text/generate`, `/v1/embeddings`, `/v1/classify` | Capability gateway envelopes |
+| `POST` | `/v1/infer` | One capability contract: `{capability, model?, input}`; same envelopes |
+| `GET` | `/v1/infer/capabilities` | Per-capability readiness and ready model refs |
 | `POST` | `/v1/images/generate`, `/v1/audio/transcribe`, `/v1/audio/synthesize` | `503 awaiting_infrastructure` |
 | `POST` | `/v1/eval` | Deterministic local evaluation |
 | `GET/POST` | `/v1/jobs` | Durable workflows; logs at `/v1/jobs/:id/logs` |
@@ -96,6 +98,27 @@ All `/v1` routes require a bearer token unless `TGG_AUTH_REQUIRED=0`. Roles: `vi
 | `POST` | `/v1/security/scan` | Credential-pattern scan, values never returned |
 
 Inference envelopes carry `adapter`, `simulated`, `latencyMs`, `model`, `runtimeModel` and the output. `simulated: false` means a real local runtime produced it.
+
+## Universal AI Bridge
+
+`src/client/bridge.ts` is the thin consumer contract. It keeps no model list of
+its own, so there is never a second registry to drift.
+
+```ts
+import { createModelCloudClient } from "tgg-model-cloud/client";
+
+const client = createModelCloudClient({ baseUrl: "http://127.0.0.1:3004", token });
+const model = await client.selectModel("text.embed"); // first version the service reports ready
+const { output } = await client.embed("the vault is sealed", { model });
+
+// Refuses honestly instead of inventing a backend.
+await client.generateText("hello"); // throws ModelCloudError code=awaiting_infrastructure
+```
+
+`capabilities()` returns the service's real readiness per capability, `selectModel()`
+returns `null` when nothing can serve the capability, and `ModelCloudError` carries the
+server `code`, `status`, `details.remediation` and `requestId`. The client is
+dependency-free and uses the platform `fetch`, so it runs in Node, Workers and the browser.
 
 ## Durable workflows
 
@@ -145,7 +168,8 @@ src/
   http/              router, JSON/upload IO, API routes
   registry/          file-backed content-addressed registry + datasets
   runtimes/          ollama, llama.cpp, built-in embedding/classifier, opt-in providers
-  gateway/           versioned capability gateway + envelopes
+  gateway/           versioned capability gateway + envelopes, unified /v1/infer
+  client/            Universal AI Bridge client (fetch-only, no second registry)
   jobs/              durable job service, workflows, evaluation
   deployment/        health-gated promote/rollback
   integrations/      contracts + Ed25519 signing

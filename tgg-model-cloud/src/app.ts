@@ -14,7 +14,7 @@ import { IntegrationService } from "./integrations/service.ts";
 import { loadProviderConfig } from "./runtimes/external.ts";
 
 export const SERVICE_NAME = "tgg-model-cloud";
-export const SERVICE_VERSION = "1.0.0";
+export const SERVICE_VERSION = "1.1.0";
 export const API_VERSION = "v1";
 
 export class AppContext {
