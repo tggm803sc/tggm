@@ -262,7 +262,7 @@ export async function loadIdentityResource(identity) {
 }
 
 /** Create a live player/NPC figure for an identity. */
-export function createIdentityFigure({ identity, resource, role = 'idle' } = {}) {
+export function createIdentityFigure({ identity, resource, role = 'idle', avatar = {} } = {}) {
   if (!identity) throw new Error('identity is required');
   if (identity.kind === 'procedural') throw new Error('procedural identities are built by buildStudioCharacter');
   if (identity.kind === 'authored') {
@@ -275,12 +275,12 @@ export function createIdentityFigure({ identity, resource, role = 'idle' } = {})
     };
     return figure;
   }
-  const figure = createPlayerIdentityFigure({ resource, role });
+  const figure = createPlayerIdentityFigure({ resource, role, avatar });
   figure.identity = identity.id;
   return figure;
 }
 
-export async function loadIdentityFigure(identity, { role = 'idle' } = {}) {
+export async function loadIdentityFigure(identity, { role = 'idle', avatar = {} } = {}) {
   const resource = await loadIdentityResource(identity);
-  return createIdentityFigure({ identity, resource, role });
+  return createIdentityFigure({ identity, resource, role, avatar });
 }
