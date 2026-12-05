@@ -361,3 +361,8 @@ The animation department production-control workspace is available at `animators
 
 
 The Animators Supervisor now maps 12 animation specialist departments and 10 production workspaces. The dashboard and shot planner are active MVP surfaces; performance scrubbing, mocap review, facial/dialogue review and live runtime adapters remain explicitly planned.
+
+
+## TGG Film Production Supervisor Suite
+
+Two separate production workspaces are built at `film-studio/digital-production.html` and `film-studio/concept-designer.html`. The first tracks the five-phase feature lifecycle, budget planning, department/role plans and production tasks. The second manages visual-development briefs, design disciplines, continuity and evidence-gated approvals. Both are local-first prototypes; TGG Model Cloud, TGG FLOW, image-generation, shared storage, legal, finance and render adapters remain unconnected until real contracts and authorized services are configured. See `film-studio/README.md` for scope and run instructions.
