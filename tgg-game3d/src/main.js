@@ -161,6 +161,7 @@ scene.add(city.group);
 // changing vehicle physics, traffic logic, or mission timing.
 city.setWetness(0.42);
 const rain = new Rain(scene, { count: smallScreen ? 220 : 650, seed: 861309 });
+rain.setIntensity(smallScreen ? 0.72 : 1);
 
 function canOccupy(x, z) {
   if (Math.abs(x) > HALF - 10 || Math.abs(z) > HALF - 10) return false;

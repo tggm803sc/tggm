@@ -210,6 +210,71 @@ export function createCity() {
   ground.rotation.x = -Math.PI / 2;
   group.add(ground);
 
+  // Road realism pass: shallow puddles and recessed manhole rings are instanced
+  // across the road grid, so the detail costs two draw calls rather than one per prop.
+  const puddleGeometry = new THREE.CircleGeometry(1, 14);
+  puddleGeometry.rotateX(-Math.PI / 2);
+  const puddleMaterial = new THREE.MeshPhysicalMaterial({
+    color: 0x34495c,
+    roughness: 0.12,
+    metalness: 0.32,
+    clearcoat: 0.85,
+    clearcoatRoughness: 0.08,
+    transparent: true,
+    opacity: 0,
+    depthWrite: false,
+  });
+  const puddleCount = ROAD_LINES.length * 2 * 14;
+  const puddles = new THREE.InstancedMesh(puddleGeometry, puddleMaterial, puddleCount);
+  let puddleIndex = 0;
+  const puddleRotation = new THREE.Vector3(0, 1, 0);
+  for (const line of ROAD_LINES) {
+    for (let index = 0; index < 14; index += 1) {
+      const along = -HALF + 18 + random() * (WORLD - 36);
+      const angle = random() * Math.PI;
+      const sx = 1.2 + random() * 2.8;
+      const sz = 0.45 + random() * 1.15;
+      matrix.compose(
+        new THREE.Vector3(line + (random() - 0.5) * 5.5, 0.026, along),
+        new THREE.Quaternion().setFromAxisAngle(puddleRotation, angle),
+        new THREE.Vector3(sx, 1, sz),
+      );
+      puddles.setMatrixAt(puddleIndex++, matrix);
+      matrix.compose(
+        new THREE.Vector3(along, 0.026, line + (random() - 0.5) * 5.5),
+        new THREE.Quaternion().setFromAxisAngle(puddleRotation, angle),
+        new THREE.Vector3(sx, 1, sz),
+      );
+      puddles.setMatrixAt(puddleIndex++, matrix);
+    }
+  }
+  puddles.instanceMatrix.needsUpdate = true;
+  puddles.renderOrder = 1;
+  group.add(puddles);
+
+  const manholeGeometry = new THREE.RingGeometry(0.72, 0.92, 18);
+  manholeGeometry.rotateX(-Math.PI / 2);
+  const manholeMaterial = new THREE.MeshStandardMaterial({
+    color: 0x59616a,
+    roughness: 0.68,
+    metalness: 0.72,
+    side: THREE.DoubleSide,
+  });
+  const manholeCount = ROAD_LINES.length * 2 * 6;
+  const manholes = new THREE.InstancedMesh(manholeGeometry, manholeMaterial, manholeCount);
+  let manholeIndex = 0;
+  for (const line of ROAD_LINES) {
+    for (let index = 0; index < 6; index += 1) {
+      const along = -HALF + 62 + index * 120;
+      matrix.makeTranslation(line, 0.034, along);
+      manholes.setMatrixAt(manholeIndex++, matrix);
+      matrix.makeTranslation(along, 0.034, line);
+      manholes.setMatrixAt(manholeIndex++, matrix);
+    }
+  }
+  manholes.instanceMatrix.needsUpdate = true;
+  group.add(manholes);
+
   // Raised sidewalks, so the blocks read as solid curbs.
   const sidewalkGeometry = new THREE.BoxGeometry(BLOCK, 0.5, BLOCK);
   // AO uses the glTF-style second UV channel; copy the box UVs for this tiled material.
@@ -477,6 +542,8 @@ export function createCity() {
     groundMaterial.roughness = THREE.MathUtils.lerp(1, 0.24, level);
     groundMaterial.metalness = THREE.MathUtils.lerp(0, 0.18, level);
     groundMaterial.bumpScale = THREE.MathUtils.lerp(0.035, 0.012, level);
+    puddleMaterial.opacity = level * 0.28;
+    puddles.visible = level > 0.02;
     groundMaterial.needsUpdate = true;
   }
 
