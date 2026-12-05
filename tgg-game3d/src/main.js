@@ -85,6 +85,9 @@ const graphicsStudio = createGraphicsStudio({
     return { profile: name, pixelRatio: renderer.getPixelRatio() };
   },
 });
+// Apply the detected tier immediately; otherwise the menu could report one profile
+// while the renderer kept its pre-studio pixel ratio until the player changed it.
+graphicsStudio.setQuality(graphicsStudio.quality().name);
 
 // Create character (Local protagonist)
 let character = null;
