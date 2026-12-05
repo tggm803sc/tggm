@@ -8,6 +8,32 @@ export const GAME_PHASES=Object.freeze([
 {id:'certification',name:'7 · Certification & launch',goal:'Complete platform submissions, launch readiness and player support.',deliverables:['Platform compliance and age-rating submissions','Store pages, product metadata and accessibility declarations','Launch builds, patch / rollback and incident runbooks','Localization, support and community readiness','Launch sign-off and distribution agreements']},
 {id:'liveops',name:'8 · Live operations & growth',goal:'Operate safely, listen to players and evolve the game.',deliverables:['Telemetry and privacy-approved analytics','Content cadence and seasonal roadmap','Community moderation and player support','Economy / balance monitoring and rollback','Post-launch review and long-term support plan']}
 ]);
+export const GAME_DEPARTMENT_ROLES=Object.freeze([
+['Executive Producer','Development Executive','Production Director','Line Producer','Production Coordinator'],
+['Game Director','Creative Director','Design Director','Art Director','Technical Director'],
+['Lead Game Designer','Systems Designer','Economy Designer','Interaction Designer','UX Designer'],
+['Level Design Director','Lead Level Designer','Mission Designer','Encounter Designer','Technical Level Designer'],
+['Narrative Director','Lead Writer','Quest Designer','Dialogue Writer','Narrative Designer'],
+['Environment Art Director','World Builder','Environment Artist','Lighting Artist','Set Dressing Artist'],
+['Character Art Director','Character Concept Artist','Character Modeler','Sculptor','Texture Artist'],
+['Vehicle Designer','Vehicle Artist','Prop Artist','Hard-Surface Modeler','Technical Artist'],
+['UX Director','UI Designer','UI Engineer','Accessibility Specialist','User Researcher'],
+['Concept Art Director','Senior Concept Artist','Visual Development Artist','Storyboard Artist','Reference Librarian'],
+['Technical Art Director','Technical Artist','Shader Artist','Pipeline Technical Director','Optimization Artist'],
+['Animation Director','Gameplay Animator','Cinematic Animator','Technical Animator','Mocap Supervisor','Facial Animator'],
+['VFX Director','Real-Time VFX Artist','Technical VFX Artist','Simulation Artist','Destruction Artist'],
+['Audio Director','Sound Designer','Composer','Dialogue Editor','Audio Programmer','Re-recording Mixer'],
+['Lead Gameplay Engineer','Systems Engineer','AI Engineer','Physics Engineer','Tools Engineer'],
+['Engine Programmer','Rendering Engineer','Graphics Programmer','Performance Engineer','Platform Engineer'],
+['AI Director','NPC Behavior Designer','AI Programmer','Crowd Simulation Engineer','World Simulation Engineer'],
+['Backend Engineer','Network Engineer','Security Engineer','Site Reliability Engineer','Data Engineer'],
+['Build Engineer','Release Manager','DevOps Engineer','CI/CD Engineer','Configuration Manager'],
+['QA Director','QA Lead','Test Engineer','Automation Engineer','Compatibility Tester','Playtest Coordinator'],
+['Localization Producer','Localization Engineer','Translator','Linguistic QA','Culturalization Consultant'],
+['IP Counsel','Licensing Manager','Music Clearance Specialist','Privacy Counsel','Compliance Manager'],
+['Publishing Director','Product Marketing Manager','Trailer Editor','Public Relations Manager','Community Manager','Storefront Manager'],
+['Live Ops Director','Player Support Lead','Community Moderator','Incident Manager','Economy Analyst','Content Producer']
+]);
 export const GAME_DEPARTMENTS=Object.freeze([
 ['Executive production','Greenlight, funding decisions, scope, executive reporting and escalation.'],
 ['Game direction & creative leadership','Creative pillars, product identity, quality bar and cross-discipline direction.'],
@@ -33,7 +59,7 @@ export const GAME_DEPARTMENTS=Object.freeze([
 ['Legal, rights & compliance','IP chain of title, asset licenses, music, privacy, ratings and platform agreements.'],
 ['Marketing, community & publishing','Positioning, trailers, store assets, creator relations, launch and community operations.'],
 ['Player support & live operations','Player care, moderation, incident response, updates, retention and post-launch care.']
-].map(([name,focus],i)=>({id:'dept-'+(i+1),name,focus})));
+].map(([name,focus],i)=>({id:'dept-'+(i+1),name,focus,roles:GAME_DEPARTMENT_ROLES[i]})));
 export const RELEASE_GATES=Object.freeze([
 {id:'playable',label:'Full critical path is playable on target builds'},
 {id:'saves',label:'Save / load, progression and recovery verified'},
