@@ -41,3 +41,12 @@ test('high-rise windows use a high-resolution layered glass and metal-frame atla
   assert.ok(source.includes('central mullion'));
   assert.ok(source.includes('texture.anisotropy = 8'));
 });
+
+test('high-rise balconies and metal rails are batched instead of built per building', () => {
+  assert.ok(city.includes('const balconySpots = []'));
+  assert.ok(city.includes('new THREE.InstancedMesh(\n    new THREE.BoxGeometry(4.2, 0.2, 1.1)'));
+  assert.ok(city.includes('new THREE.InstancedMesh(\n    new THREE.BoxGeometry(4.2, 0.14, 0.1)'));
+  assert.ok(city.includes('balconyDecks.instanceMatrix.needsUpdate = true'));
+  assert.ok(city.includes('balconyRails.instanceMatrix.needsUpdate = true'));
+  assert.ok(city.includes('group.add(balconyDecks, balconyRails)'));
+});

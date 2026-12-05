@@ -487,6 +487,43 @@ export function createCity() {
   rooftopPlant.instanceMatrix.needsUpdate = true;
   group.add(rooftopPlant);
 
+  // Recessed balcony decks and slim metal rails on selected mid/high-rise
+  // facades. Each surface is instanced across the district (two draw calls).
+  const balconySpots = [];
+  buildings.forEach((building) => {
+    if (building.h < 26 || random() > 0.42) return;
+    const floors = Math.min(5, Math.floor((building.h - 8) / 5.2));
+    const positions = building.w >= 40 ? [-0.22, 0.22] : [0];
+    for (let floor = 0; floor < floors; floor += 1) {
+      for (const side of positions) {
+        balconySpots.push({
+          x: building.x + building.w * side,
+          y: 5.2 + floor * 5.2,
+          z: building.z + building.d / 2 + 0.56,
+        });
+      }
+    }
+  });
+  const balconyDecks = new THREE.InstancedMesh(
+    new THREE.BoxGeometry(4.2, 0.2, 1.1),
+    new THREE.MeshStandardMaterial({ color: 0x263441, roughness: 0.48, metalness: 0.62 }),
+    balconySpots.length,
+  );
+  const balconyRails = new THREE.InstancedMesh(
+    new THREE.BoxGeometry(4.2, 0.14, 0.1),
+    new THREE.MeshStandardMaterial({ color: 0x8b9aa7, roughness: 0.32, metalness: 0.82 }),
+    balconySpots.length,
+  );
+  balconySpots.forEach((spot, index) => {
+    matrix.makeTranslation(spot.x, spot.y, spot.z);
+    balconyDecks.setMatrixAt(index, matrix);
+    matrix.makeTranslation(spot.x, spot.y + 0.52, spot.z + 0.48);
+    balconyRails.setMatrixAt(index, matrix);
+  });
+  balconyDecks.instanceMatrix.needsUpdate = true;
+  balconyRails.instanceMatrix.needsUpdate = true;
+  group.add(balconyDecks, balconyRails);
+
   // Rooftop neon rims on a third of the towers.
   const accentColors = [0xc7ff00, 0xff3048, 0xffd700];
   const rims = buildings.filter(() => random() < 0.32);
