@@ -572,6 +572,112 @@ export function createCity() {
   if (treeCanopies.instanceColor) treeCanopies.instanceColor.needsUpdate = true;
   group.add(treeTrunks, treeCanopies);
 
+  // Street furniture gives sidewalks human scale without creating one object
+  // per prop. Benches, litter bins and hydrants each use shared instanced batches.
+  const benchSpots = [];
+  const binSpots = [];
+  const hydrantSpots = [];
+  BLOCKS.forEach((block, index) => {
+    if (landmarkKeys.has(`${block.x}:${block.z}`)) return;
+    const side = random() < 0.5 ? -1 : 1;
+    const alongX = random() < 0.5;
+    benchSpots.push({
+      x: block.x + (alongX ? side * 21 : 0),
+      z: block.z + (alongX ? 0 : side * 21),
+      rotation: alongX ? Math.PI / 2 : 0,
+    });
+    if (index % 2 === 0) {
+      binSpots.push({
+        x: block.x + (alongX ? -side * 23 : side * 23),
+        z: block.z + (alongX ? side * 23 : -side * 23),
+      });
+    }
+    if (index % 3 === 0) {
+      hydrantSpots.push({
+        x: block.x + (alongX ? -side * 25 : side * 25),
+        z: block.z + (alongX ? -side * 25 : side * 25),
+      });
+    }
+  });
+
+  const benchSeat = new THREE.InstancedMesh(
+    new THREE.BoxGeometry(3.2, 0.16, 0.72),
+    new THREE.MeshStandardMaterial({ color: 0x554638, roughness: 0.76, metalness: 0.08 }),
+    benchSpots.length,
+  );
+  const benchBack = new THREE.InstancedMesh(
+    new THREE.BoxGeometry(3.2, 0.86, 0.14),
+    new THREE.MeshStandardMaterial({ color: 0x66513d, roughness: 0.72, metalness: 0.08 }),
+    benchSpots.length,
+  );
+  const benchLegs = new THREE.InstancedMesh(
+    new THREE.BoxGeometry(0.16, 0.62, 0.62),
+    new THREE.MeshStandardMaterial({ color: 0x343b45, roughness: 0.42, metalness: 0.72 }),
+    benchSpots.length * 2,
+  );
+  const benchRotation = new THREE.Quaternion();
+  const benchScale = new THREE.Vector3(1, 1, 1);
+  const benchOffset = new THREE.Vector3();
+  benchSpots.forEach((spot, index) => {
+    benchRotation.setFromAxisAngle(new THREE.Vector3(0, 1, 0), spot.rotation);
+    matrix.compose(new THREE.Vector3(spot.x, 0.68, spot.z), benchRotation, benchScale);
+    benchSeat.setMatrixAt(index, matrix);
+    benchOffset.set(0, 0, -0.38).applyQuaternion(benchRotation);
+    matrix.compose(
+      new THREE.Vector3(spot.x + benchOffset.x, 1.15, spot.z + benchOffset.z),
+      benchRotation,
+      benchScale,
+    );
+    benchBack.setMatrixAt(index, matrix);
+    for (const side of [-1, 1]) {
+      benchOffset.set(side * 1.28, 0, 0).applyQuaternion(benchRotation);
+      matrix.compose(
+        new THREE.Vector3(spot.x + benchOffset.x, 0.32, spot.z + benchOffset.z),
+        benchRotation,
+        benchScale,
+      );
+      benchLegs.setMatrixAt(index * 2 + (side > 0 ? 1 : 0), matrix);
+    }
+  });
+  benchSeat.instanceMatrix.needsUpdate = true;
+  benchBack.instanceMatrix.needsUpdate = true;
+  benchLegs.instanceMatrix.needsUpdate = true;
+  group.add(benchSeat, benchBack, benchLegs);
+
+  const litterBins = new THREE.InstancedMesh(
+    new THREE.CylinderGeometry(0.38, 0.44, 1.08, 10),
+    new THREE.MeshStandardMaterial({ color: 0x27333b, roughness: 0.58, metalness: 0.62 }),
+    binSpots.length,
+  );
+  binSpots.forEach((spot, index) => {
+    matrix.makeTranslation(spot.x, 0.58, spot.z);
+    litterBins.setMatrixAt(index, matrix);
+  });
+  litterBins.instanceMatrix.needsUpdate = true;
+  group.add(litterBins);
+
+  const hydrantProfile = [
+    new THREE.Vector2(0, 0),
+    new THREE.Vector2(0.28, 0),
+    new THREE.Vector2(0.32, 0.12),
+    new THREE.Vector2(0.25, 0.22),
+    new THREE.Vector2(0.22, 0.72),
+    new THREE.Vector2(0.3, 0.82),
+    new THREE.Vector2(0.3, 0.94),
+    new THREE.Vector2(0, 0.94),
+  ];
+  const hydrants = new THREE.InstancedMesh(
+    new THREE.LatheGeometry(hydrantProfile, 10),
+    new THREE.MeshStandardMaterial({ color: 0xb83a37, roughness: 0.46, metalness: 0.52 }),
+    hydrantSpots.length,
+  );
+  hydrantSpots.forEach((spot, index) => {
+    matrix.makeTranslation(spot.x, 0.06, spot.z);
+    hydrants.setMatrixAt(index, matrix);
+  });
+  hydrants.instanceMatrix.needsUpdate = true;
+  group.add(hydrants);
+
   // Rooftop neon rims on a third of the towers.
   const accentColors = [0xc7ff00, 0xff3048, 0xffd700];
   const rims = buildings.filter(() => random() < 0.32);
