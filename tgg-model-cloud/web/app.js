@@ -700,11 +700,11 @@ function renderIntegrations() {
               <p class="muted small">${esc(entry.contract.description)}</p></div>
             ${badge(availability.mode, availability.mode === "ready" ? "available" : availability.mode === "partial" ? "pending-infrastructure" : "awaiting-infrastructure")}
           </div>
-          <div class="small muted">Contract ${esc(entry.contract.contractVersion)} · ${availability.readyCapabilities}/${availability.totalCapabilities} capabilities ready</div>
+          <div class="small muted">Contract ${esc(entry.contract.contractVersion)} · ${availability.readyCapabilities}/${availability.totalCapabilities} required capabilities ready</div>
           <div class="stack" style="margin-top:10px;display:grid;gap:7px">
             ${availability.capabilities.map((capability) => `<div class="runtime-row" style="padding:6px 0">
               <span class="pill ${capability.ready ? "ok" : "warn"}"><span class="dot"></span>${capability.ready ? "ready" : "awaiting"}</span>
-              <div class="runtime-body"><div class="mono small">${esc(capability.capability)}</div><div class="small muted">${esc(capability.reason)}</div></div>
+              <div class="runtime-body"><div class="mono small">${esc(capability.capability)} <span class="muted">${capability.required ? "required" : "optional"}</span></div><div class="small muted">${esc(capability.reason)}</div></div>
             </div>`).join("")}
           </div>
           <div class="row" style="margin-top:10px">
