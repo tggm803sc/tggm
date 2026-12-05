@@ -47,4 +47,4 @@ TGG CUT STUDIO is the first external static-hosting reference app. Its Vite buil
 
 ## Status
 
-The feature branch currently contains the TGG Cloud foundation specification only. Existing TGG Native Deploy capabilities are source-controlled, but a Cloudflare integration, TGG Cloud console, external provider authorization, public DNS/TLS automation, and independent edge network are not yet certified. See [architecture](ARCHITECTURE.md), [provider contract](PROVIDER-CONTRACT.md), and [roadmap](ROADMAP.md).
+The feature branch now contains the foundation specification and an initial Android-responsive Next.js console shell at `/cloud`, linked from the TGG App home page. The console is informational at this stage; it does not yet read live service health or manage provider credentials. No Cloudflare adapter, external deployment, DNS/TLS automation, or independent edge network is certified. See [architecture](ARCHITECTURE.md), [provider contract](PROVIDER-CONTRACT.md), and [roadmap](ROADMAP.md).
