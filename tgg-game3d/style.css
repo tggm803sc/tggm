@@ -459,6 +459,18 @@ body {
 }
 
 /* Session additions: run timer, best-run line, handbrake pedal. */
+.mission span.career-status {
+  display: block;
+  max-width: 100%;
+  margin-top: 4px;
+  color: var(--lime);
+  font-size: 9px;
+  line-height: 1.25;
+  letter-spacing: 0.04em;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
 .run-line {
   display: flex;
   align-items: center;
