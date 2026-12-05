@@ -179,4 +179,4 @@ tests/               node:test suites
 ```
 
 
-The signed integration registry includes `film-production-supervisor` and `concept-designer-supervisor`. Both require text generation and embeddings; production classification is optional, and concept image / multimodal generation remain optional until real local runtimes are installed and reported healthy.
+The signed integration registry includes `film-production-supervisor`, `concept-designer-supervisor`, `game-production-supervisor` and `game-concept-designer-supervisor`. All require text generation and embeddings; production classification is optional, while concept image / multimodal generation remain optional until real local runtimes are installed and reported healthy.
