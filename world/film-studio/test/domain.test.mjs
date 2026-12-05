@@ -20,7 +20,7 @@ test('concept copilot returns general and context-specific coverage suggestions'
  assert.ok(suggestions.some(s=>s.id==='performance'));
 });
 
-import {parseScreenplay} from '../src/domain.js';
+import {parseScreenplay,createStoryboardShot,buildConceptPrompt} from '../src/domain.js';
 test('screenplay parser groups INT and EXT scene headings without storing source text',()=>{
  const result=parseScreenplay('INT. STUDIO 808 - NIGHT\\nMAYA\\nDialogue\\n\\nEXT. MIDTOWN - DAY\\nA car passes.');
  assert.equal(result.sceneCount,2);assert.equal(result.uniqueLocations,2);
@@ -33,4 +33,14 @@ test('screenplay parser accepts numbered scene headings and INT/EXT combinations
  assert.equal(result.sceneCount,3);
  assert.equal(result.scenes[0].slugline,'1 INT. STUDIO - NIGHT');
  assert.equal(result.scenes[2].sceneType,'INT/EXT');
+});
+
+test('storyboard shot validation and prompt package preserve cinematic direction',()=>{
+ const shot=createStoryboardShot({beat:'Reveal the hidden city',shotSize:'Extreme wide',cameraMove:'Crane',lens:'24mm',durationSeconds:'7',blocking:'Hero enters foreground',visualDescription:'A vast illuminated city appears through the mountain',execution:'Hybrid',vfxNeeds:'Digital skyline extension'},()=> 'board-test');
+ assert.equal(shot.id,'board-test');assert.equal(shot.durationSeconds,7);assert.equal(shot.cameraMove,'Crane');
+ assert.throws(()=>createStoryboardShot({beat:'Missing visual'},()=> 'bad'),/required/);
+ const prompt=buildConceptPrompt({id:'concept-1',title:'Hidden City',purpose:'Wonder and discovery'},shot);
+ assert.match(prompt.prompt,/Reveal the hidden city|Extreme wide/);
+ assert.match(prompt.prompt,/approved world canon/);
+ assert.match(prompt.prompt,/Do not imitate a named filmmaker/);
 });
