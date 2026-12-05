@@ -77,6 +77,28 @@ export class Car {
     }
     add(new THREE.BoxGeometry(1.62, 0.1, 0.06), this.tailMaterial, 0, 0.74, -2.16);
 
+    // Separate rear brake lamps add depth and cast a restrained red glow.
+    this.brakePointLights = [];
+    for (const side of [-1, 1]) {
+      const lens = new THREE.Mesh(
+        new THREE.BoxGeometry(0.42, 0.12, 0.055),
+        new THREE.MeshStandardMaterial({
+          color: 0x7a1020,
+          emissive: 0xff243c,
+          emissiveIntensity: 1.2,
+          roughness: 0.3,
+        }),
+      );
+      lens.position.set(side * 0.58, 0.76, -2.19);
+      this.group.add(lens);
+
+      const brakeLight = new THREE.PointLight(0xff243c, 0.15, 10, 2);
+      brakeLight.position.set(side * 0.58, 0.78, -2.28);
+      brakeLight.castShadow = false;
+      this.group.add(brakeLight);
+      this.brakePointLights.push(brakeLight);
+    }
+
     // Front fascia: recessed grille, lower intake and separate lamp lenses.
     const grilleMaterial = new THREE.MeshStandardMaterial({ color: 0x080b10, roughness: 0.72, metalness: 0.25 });
     const grille = add(new THREE.BoxGeometry(0.92, 0.18, 0.045), grilleMaterial, 0, 0.53, 2.19);
@@ -249,6 +271,10 @@ export class Car {
     for (const wheel of this.wheels) wheel.rotation.x = this.spin;
     for (const pivot of this.frontPivots) pivot.rotation.y = this.steer * 0.42;
 
-    this.tailMaterial.emissiveIntensity = input.brake || handbrake ? 4.6 : 1.5;
+    const braking = Boolean(input.brake || handbrake);
+    this.tailMaterial.emissiveIntensity = braking ? 4.6 : 1.5;
+    for (const light of this.brakePointLights) {
+      light.intensity = braking ? 2.2 : 0.15;
+    }
   }
 }
