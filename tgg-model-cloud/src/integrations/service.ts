@@ -10,6 +10,7 @@ import { CONTRACTS, INTEGRATION_APPS, isIntegrationApp } from "./contracts.ts";
 
 export interface CapabilityAvailability {
   capability: IntegrationCapability;
+  required: boolean;
   ready: boolean;
   runtimes: Array<{ id: string; status: string; reason: string }>;
   registeredModels: number;
@@ -91,7 +92,7 @@ export class IntegrationService {
     const contract = CONTRACTS[app];
     return {
       contract,
-      availability: await this.availability(contract.requiredCapabilities),
+      availability: await this.availability(contract.requiredCapabilities, contract.optionalCapabilities ?? []),
       handshakePath: `/v1/integrations/${app}/handshake`,
     };
   }
@@ -134,15 +135,17 @@ export class IntegrationService {
     return this.keyId;
   }
 
-  private async availability(capabilities: IntegrationCapability[]): Promise<IntegrationAvailability> {
+  private async availability(required: IntegrationCapability[], optional: IntegrationCapability[] = []): Promise<IntegrationAvailability> {
     const descriptors = await this.runtimes.descriptors();
     const models = this.registry.list();
-    const resolved: CapabilityAvailability[] = capabilities.map((capability) => {
+    const requested = [...new Set([...required, ...optional])];
+    const resolved: CapabilityAvailability[] = requested.map((capability) => {
       const matching = descriptors.filter((descriptor) => descriptor.capabilities.includes(capability));
       const ready = matching.filter((descriptor) => descriptor.status === "available");
       const registeredModels = models.filter((model) => model.capabilities.includes(capability) && model.versions.length > 0).length;
       return {
         capability,
+        required: required.includes(capability),
         ready: ready.length > 0,
         runtimes: matching.map((descriptor) => ({ id: descriptor.id, status: descriptor.status, reason: descriptor.reason })),
         registeredModels,
@@ -154,11 +157,12 @@ export class IntegrationService {
               : "No runtime advertises this capability. Install one explicitly; nothing is downloaded automatically.",
       };
     });
-    const readyCapabilities = resolved.filter((entry) => entry.ready).length;
+    const requiredEntries = resolved.filter((entry) => entry.required);
+    const readyCapabilities = requiredEntries.filter((entry) => entry.ready).length;
     return {
-      mode: readyCapabilities === resolved.length ? "ready" : readyCapabilities === 0 ? "awaiting-infrastructure" : "partial",
+      mode: readyCapabilities === requiredEntries.length ? "ready" : readyCapabilities === 0 ? "awaiting-infrastructure" : "partial",
       readyCapabilities,
-      totalCapabilities: resolved.length,
+      totalCapabilities: requiredEntries.length,
       capabilities: resolved,
     };
   }
