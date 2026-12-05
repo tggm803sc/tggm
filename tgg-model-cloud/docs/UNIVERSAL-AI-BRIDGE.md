@@ -8,7 +8,7 @@ The Universal AI Bridge is the thin, capability-aware client boundary between TG
 
 ## Existing contract — reuse, do not fork
 
-Model Cloud already defines seven signed integration apps in `src/integrations/contracts.ts`:
+Model Cloud defines eleven signed integration apps in `src/integrations/contracts.ts`:
 
 - `tgg-world`
 - `graphics-studio`
@@ -17,6 +17,10 @@ Model Cloud already defines seven signed integration apps in `src/integrations/c
 - `tgg-os`
 - `connect`
 - `autopilot`
+- `film-production-supervisor`
+- `concept-designer-supervisor`
+- `game-production-supervisor`
+- `game-concept-designer-supervisor`
 
 The bridge must use the existing signed handshake and public-key discovery endpoints:
 
@@ -42,7 +46,7 @@ The built-in lexical embedding and hashed-centroid classifier are real local com
 
 The bridge must not treat a successful handshake as proof that inference works. It must not treat simulated jobs as model inference. A simulated result is acceptable only when explicitly enabled and labelled as simulated.
 
-See `bridge-capability-matrix.json` for the initial seven-app capability declaration.
+See `bridge-capability-matrix.json` for all eleven app capability declarations.
 
 ## Product integration rules
 
@@ -74,9 +78,9 @@ A failed gate leaves that capability unavailable; it does not block unrelated de
 
 **Batch A — shared contract:** publish this bridge boundary, capability matrix, request/error conventions, and integration checklist.
 
-**Batch B — service client:** implement one typed Model Cloud client for discovery, handshake, capability inventory, and health probes. Reuse the existing contracts and auth implementation.
+**Batch B — service client:** implemented the shared typed server-side client for discovery, pinned-key validation, and signed handshakes. Capability inference dispatch methods remain a follow-up gate.
 
-**Batch C — product adapters:** add thin adapters for all seven apps in one coordinated pass, each with its own declared required/optional capabilities. Avoid seven copies of transport/auth code.
+**Batch C — product adapters:** implemented thin signed-health adapters for all eleven apps in one shared adapter module, each bound to its own canonical app ID. Product-specific inference dispatch and server-side proxy wiring remain follow-up work.
 
 **Batch D — verification:** run contract, signature, scope, timeout, unavailable-runtime, redaction, and mobile-layout tests together. Exercise actual inference only when the corresponding local runtime exists.
 
@@ -84,4 +88,4 @@ A failed gate leaves that capability unavailable; it does not block unrelated de
 
 ## Current status
 
-This branch contains the shared architecture and machine-readable capability plan only. It does not claim that the client library, seven product adapters, live inference, external provider authorization, or production deployment are implemented. Those remain follow-on implementation and runtime gates.
+Current implementation includes a typed server-side client for discovery and pinned-key signature-verified handshakes, plus thin health adapters for all eleven canonical apps. It does not yet provide product-specific inference dispatch, product-host server proxies, live inference, external provider authorization, or production deployment. Those remain follow-on implementation and runtime gates. A signed handshake proves identity only; each capability remains unavailable unless the runtime inventory reports it ready.
