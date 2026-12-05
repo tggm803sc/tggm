@@ -23,7 +23,8 @@ async function readService<T>(name: string, baseUrl: string, pathname: string): 
       headers: { accept: 'application/json' },
     });
     const data = await response.json().catch(() => null) as T | null;
-    const ok = response.ok && data !== null && (data as { ok?: boolean } | null)?.ok !== false;
+    const payload = data as unknown as { ok?: boolean } | null;
+    const ok = response.ok && data !== null && payload?.ok !== false;
     return { ok, detail: ok ? 'Live service data received' : `HTTP ${response.status}`, data: ok ? data : null };
   } catch (error) {
     return {
