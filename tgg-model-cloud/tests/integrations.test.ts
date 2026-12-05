@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { makeHarness } from "./helpers.ts";
-import { INTEGRATION_APPS } from "../src/integrations/contracts.ts";
+import { CONTRACTS, INTEGRATION_APPS } from "../src/integrations/contracts.ts";
 
 test("every TGG surface has a contract with honest capability availability", async () => {
   const harness = await makeHarness();
@@ -77,10 +77,15 @@ test("film production and concept design supervisors receive scoped signed contr
     const production = await harness.app.integrations.view("film-production-supervisor");
     assert.deepEqual(production.contract.requiredCapabilities, ["text.generate", "text.embed"]);
     assert.deepEqual(production.contract.optionalCapabilities, ["text.classify"]);
+    assert.equal(production.availability.totalCapabilities, production.contract.requiredCapabilities.length);
+    assert.equal(production.availability.capabilities.length, production.contract.requiredCapabilities.length + production.contract.optionalCapabilities.length);
     assert.ok(production.contract.scopes.includes("inference:text"));
     const concept = await harness.app.integrations.handshake("concept-designer-supervisor");
     assert.equal(concept.app, "concept-designer-supervisor");
     assert.ok(concept.contract.optionalCapabilities?.includes("image.generate"));
+    const optionalImage = concept.availability.capabilities.find((entry) => entry.capability === "image.generate");
+    assert.equal(optionalImage?.required, false);
+    assert.equal(optionalImage?.ready, false);
     const { signature, ...unsigned } = concept;
     assert.equal(harness.app.integrations.verify(unsigned, signature), true);
   } finally {
@@ -95,6 +100,8 @@ test("game production and game concept supervisors receive scoped signed contrac
     assert.deepEqual(production.contract.requiredCapabilities, ["text.generate", "text.embed"]);
     assert.deepEqual(production.contract.optionalCapabilities, ["text.classify"]);
     assert.ok(production.contract.scopes.includes("inference:classification"));
+    const optionalClassifier = production.availability.capabilities.find((entry) => entry.capability === "text.classify");
+    assert.equal(optionalClassifier?.required, false);
     const concept = await harness.app.integrations.handshake("game-concept-designer-supervisor");
     assert.equal(concept.app, "game-concept-designer-supervisor");
     assert.ok(concept.contract.optionalCapabilities?.includes("image.generate"));
@@ -102,5 +109,23 @@ test("game production and game concept supervisors receive scoped signed contrac
     assert.equal(harness.app.integrations.verify(unsigned, signature), true);
   } finally {
     await harness.cleanup();
+  }
+});
+
+test("every required and optional capability has its matching contract scope", () => {
+  const scopes: Record<string, string> = {
+    "text.generate": "inference:text",
+    "text.embed": "inference:embeddings",
+    "text.classify": "inference:classification",
+    "image.generate": "inference:image",
+    "audio.transcribe": "inference:audio",
+    "audio.synthesize": "inference:audio",
+    "multimodal.understand": "inference:multimodal",
+  };
+  for (const app of INTEGRATION_APPS) {
+    const contract = CONTRACTS[app];
+    for (const capability of [...contract.requiredCapabilities, ...(contract.optionalCapabilities ?? [])]) {
+      assert.ok(contract.scopes.includes(scopes[capability]), app + " is missing scope for " + capability);
+    }
   }
 });

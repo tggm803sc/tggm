@@ -37,6 +37,7 @@ function handshake(app: HandshakePayload["app"], ready = false): HandshakePayloa
   ] as const;
   const entries = capabilities.map((capability) => ({
     capability,
+    required: true,
     ready: ready && capability === "text.generate",
     runtimes: [],
     registeredModels: 0,
@@ -53,7 +54,7 @@ function handshake(app: HandshakePayload["app"], ready = false): HandshakePayloa
     contract: {
       app, name: app, contractVersion: "1.0.0", description: "test",
       requiredCapabilities: entries.map((entry) => entry.capability),
-      scopes: [], endpoints: [],
+      scopes: ["inference:text", "inference:embeddings", "inference:classification", "inference:image", "inference:multimodal", "inference:audio"], endpoints: [],
     },
     availability,
     issuedAt: "2026-12-05T00:00:00.000Z",
@@ -88,4 +89,40 @@ test("health separates signed identity from unavailable inference", async () => 
     adapter.requireCapability("text.embed"),
     (error: unknown) => error instanceof CapabilityUnavailableError && error.capability === "text.embed",
   );
+});
+
+test("adapter gates inference against the signed runtime inventory and forwards supported requests", async () => {
+  const calls: string[] = [];
+  const client = {
+    handshake: async (app: HandshakePayload["app"]) => handshake(app, true),
+    generateText: async (input: { prompt: string }) => { calls.push("generate"); return { output: { text: input.prompt } }; },
+    embed: async (input: { input: string | string[] }) => { calls.push("embed"); return { output: { embeddings: input.input } }; },
+    classify: async (input: { text: string }) => { calls.push("classify"); return { output: { label: input.text } }; },
+  };
+  const adapter = createTggWorldBridgeAdapter(client as never);
+  const generated = await adapter.generateText({ prompt: "Draft a mission beat." });
+  assert.equal((generated as { output: { text: string } }).output.text, "Draft a mission beat.");
+  await assert.rejects(adapter.embed({ input: "approved lore" }), (error: unknown) =>
+    error instanceof CapabilityUnavailableError && error.capability === "text.embed");
+  await assert.rejects(adapter.classify({ text: "test", datasetId: "approved-dataset" }), (error: unknown) =>
+    error instanceof CapabilityUnavailableError && error.capability === "text.classify");
+  assert.deepEqual(calls, ["generate"]);
+});
+
+test("adapter rejects capabilities absent from its signed contract or scopes", async () => {
+  const base = handshake("tgg-world", true);
+  const restricted = {
+    ...base,
+    contract: { ...base.contract, requiredCapabilities: ["text.generate"], optionalCapabilities: [], scopes: ["inference:text"] },
+  };
+  const adapter = createTggWorldBridgeAdapter({
+    handshake: async () => restricted,
+    generateText: async () => ({ output: { text: "ok" } }),
+    embed: async () => ({ output: { embeddings: [] } }),
+    classify: async () => ({ output: { label: "ok" } }),
+  } as never);
+  assert.equal(await adapter.isCapabilityReady("text.generate"), true);
+  assert.equal(await adapter.isCapabilityReady("text.embed"), false);
+  await assert.rejects(adapter.embed({ input: "private project notes" }), (error: unknown) =>
+    error instanceof CapabilityUnavailableError && error.reason.includes("not declared"));
 });

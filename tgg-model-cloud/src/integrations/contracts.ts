@@ -38,7 +38,7 @@ export const CONTRACTS: Record<IntegrationApp, IntegrationContract> = {
     contractVersion: "1.0.0",
     description: "Missions, NPC dialogue and content classification for the city slice.",
     requiredCapabilities: ["text.generate", "text.classify", "text.embed"],
-    scopes: ["inference:text", "inference:classification", "registry:read"],
+    scopes: ["inference:text", "inference:classification", "inference:embeddings", "registry:read"],
     endpoints: [
       { method: "POST", path: "/v1/text/generate", purpose: "Generate mission and dialogue text with a named local model." },
       { method: "POST", path: "/v1/classify", purpose: "Classify player-generated text against a labeled dataset." },
@@ -51,7 +51,7 @@ export const CONTRACTS: Record<IntegrationApp, IntegrationContract> = {
     contractVersion: "1.0.0",
     description: "Prompt tooling and asset tagging for the graphics pipeline.",
     requiredCapabilities: ["image.generate", "text.embed", "text.generate"],
-    scopes: ["inference:image", "inference:embeddings", "registry:read"],
+    scopes: ["inference:image", "inference:embeddings", "inference:text", "registry:read"],
     endpoints: [
       { method: "POST", path: "/v1/images/generate", purpose: "Local image generation once a compatible runtime is installed." },
       { method: "POST", path: "/v1/embeddings", purpose: "Tag and cluster assets locally." },
@@ -63,7 +63,7 @@ export const CONTRACTS: Record<IntegrationApp, IntegrationContract> = {
     contractVersion: "1.0.0",
     description: "Shot review support: visual understanding, embeddings and image generation.",
     requiredCapabilities: ["multimodal.understand", "image.generate", "text.embed"],
-    scopes: ["inference:multimodal", "inference:image", "registry:read"],
+    scopes: ["inference:multimodal", "inference:image", "inference:embeddings", "registry:read"],
     endpoints: [
       { method: "POST", path: "/v1/images/generate", purpose: "Concept frames from a local image runtime." },
       { method: "POST", path: "/v1/embeddings", purpose: "Group review notes locally." },
@@ -87,7 +87,7 @@ export const CONTRACTS: Record<IntegrationApp, IntegrationContract> = {
     contractVersion: "1.0.0",
     description: "Workspace assistant for the TGG operating surface.",
     requiredCapabilities: ["text.generate", "text.classify", "text.embed"],
-    scopes: ["inference:text", "inference:classification", "registry:read"],
+    scopes: ["inference:text", "inference:classification", "inference:embeddings", "registry:read"],
     endpoints: [
       { method: "POST", path: "/v1/text/generate", purpose: "Local assistant responses." },
       { method: "POST", path: "/v1/classify", purpose: "Route requests against a labeled dataset." },
@@ -167,7 +167,7 @@ export const CONTRACTS: Record<IntegrationApp, IntegrationContract> = {
     contractVersion: "1.0.0",
     description: "Durable automation: classify inputs, then run evaluation and promotion workflows.",
     requiredCapabilities: ["text.classify", "text.generate"],
-    scopes: ["inference:text", "workflows:run", "deployments:read"],
+    scopes: ["inference:text", "inference:classification", "workflows:run", "deployments:read"],
     endpoints: [
       { method: "POST", path: "/v1/jobs", purpose: "Start a durable evaluation, comparison or promotion workflow." },
       { method: "GET", path: "/v1/jobs/{id}", purpose: "Follow job progress across restarts." },
