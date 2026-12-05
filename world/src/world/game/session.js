@@ -783,7 +783,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       loadingScreen.stage('player');
       return;
     }
-    loadIdentityFigure(playerIdentity, { role: 'idle' })
+    loadIdentityFigure(playerIdentity, { role: 'idle', avatar: config })
       .then((figure) => {
         if (destroyed || token !== playerFigureToken || playerFigure) {
           // A scene swap or a second avatar change superseded this load. Drop
