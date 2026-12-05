@@ -368,3 +368,8 @@ The Animators Supervisor now maps 12 animation specialist departments and 10 pro
 ## TGG Game Production & Concept Designer Supervisors
 
 The dedicated production workspace is available at `game-studio/index.html` and is linked from the Creative Universe hub and Forge department map. It coordinates eight game-development phases (vision, pre-production, vertical slice, production, alpha, beta, certification/launch and live operations), 24 specialist departments, project profiles, task backlog, concept briefs, mission/level blueprints and release gates. The Concept Designer exports structured prompts for a future real TGG Model Cloud image/3D adapter; it does not claim to generate assets. The workspace is local-first and does not mutate TGG World gameplay, canonical assets or saves. Unreal and browser/Three.js remain separate runtime targets. Run isolated domain tests with `node --test game-studio/test/*.test.mjs`.
+
+
+## TGG Film Production & Concept Designer Supervisors
+
+The two film production workspaces are available at `film-studio/digital-production.html` and `film-studio/concept-designer.html`. The production supervisor coordinates the five-phase feature lifecycle, production planning, budgets, department roles, task gates and risk tracking. The Concept Designer manages visual-development briefs, continuity, storyboard/previs shot cards and evidence-gated approvals. The suite is local-first: TGG Model Cloud, TGG FLOW, image generation, shared storage, legal and finance adapters require real configured services and human approvals. See `film-studio/README.md` and `docs/TGG-FILM-STUDIO-MASTER-PLAYBOOK.md`. Run tests with `node --test film-studio/test/*.test.mjs`.
