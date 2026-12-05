@@ -74,6 +74,8 @@ export default defineConfig({
         graphics: 'graphics.html',
         cloud: 'cloud.html',
         animatorsSupervisor: 'animators-supervisor/index.html',
+        digitalProductionSupervisor: 'film-studio/digital-production.html',
+        conceptDesignerSupervisor: 'film-studio/concept-designer.html',
       },
     },
   },
