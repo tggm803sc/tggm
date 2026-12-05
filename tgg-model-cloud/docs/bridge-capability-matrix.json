@@ -2,7 +2,7 @@
   "schemaVersion": "1.0.0",
   "service": "tgg-model-cloud",
   "bridge": "tgg-universal-ai-bridge",
-  "status": "architecture-defined",
+  "status": "server-side-client-and-eleven-adapter-health-checks-implemented",
   "statusValues": [
     "available",
     "degraded",
@@ -115,11 +115,57 @@
       ],
       "optional": [],
       "degrade": "Local classification may work; generation and agent actions require separate gates."
+    },
+    {
+      "app": "film-production-supervisor",
+      "required": [
+        "text.generate",
+        "text.embed"
+      ],
+      "optional": [
+        "text.classify"
+      ],
+      "degrade": "Production planning, screenplay breakdown and task tracking remain local-first; AI assistance is unavailable until a real generation runtime is healthy."
+    },
+    {
+      "app": "concept-designer-supervisor",
+      "required": [
+        "text.generate",
+        "text.embed"
+      ],
+      "optional": [
+        "image.generate",
+        "multimodal.understand"
+      ],
+      "degrade": "Visual briefs and storyboard planning remain usable; concept image generation and visual understanding stay gated."
+    },
+    {
+      "app": "game-production-supervisor",
+      "required": [
+        "text.generate",
+        "text.embed"
+      ],
+      "optional": [
+        "text.classify"
+      ],
+      "degrade": "Game lifecycle, budgets, risks and release checklists remain local-first; AI assistance is unavailable until a real generation runtime is healthy."
+    },
+    {
+      "app": "game-concept-designer-supervisor",
+      "required": [
+        "text.generate",
+        "text.embed"
+      ],
+      "optional": [
+        "image.generate",
+        "multimodal.understand"
+      ],
+      "degrade": "World, character, mission and asset briefs remain usable; concept image generation and visual understanding stay gated."
     }
   ],
   "security": {
     "handshake": "reuse-model-cloud-signed-integration-contract-v1",
-    "publicKeyEndpoint": "GET /v1/public-key",
+    "publicKeyEndpoint": "GET /v1/integrations/public-key",
     "inventoryEndpoint": "GET /v1/integrations",
     "handshakeEndpoint": "POST /v1/integrations/:app/handshake",
     "secretStorage": "server-side-only",
