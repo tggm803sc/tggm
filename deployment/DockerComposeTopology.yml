@@ -60,6 +60,52 @@ services:
       retries: 10
     networks: [tgg_backend]
 
+  video-ai:
+    build:
+      context: ..
+      dockerfile: tgg-video-ai/Dockerfile
+      args:
+        TGG_BUILD_SHA: ${TGG_BUILD_SHA:-unknown}
+    restart: unless-stopped
+    environment:
+      TGG_BUILD_SHA: ${TGG_BUILD_SHA:-unknown}
+      TGG_VIDEO_AI_HOST: 0.0.0.0
+      TGG_VIDEO_AI_PORT: 10050
+      TGG_VIDEO_AI_INTERNAL_TOKEN: ${TGG_VIDEO_AI_INTERNAL_TOKEN:?TGG_VIDEO_AI_INTERNAL_TOKEN is required}
+      TGG_VIDEO_AI_ROOT: /data/tgg-video-ai
+      TGG_VIDEO_AI_OUTPUT_DIR: /data/tgg-video-ai/outputs
+      TGG_VIDEO_AI_RENDER_MODE: ffmpeg
+      TGG_VIDEO_AI_PUBLIC_BASE_URL: ${TGG_VIDEO_AI_PUBLIC_BASE_URL:-/video-ai}
+      TGG_VIDEO_AI_ALLOWED_ORIGINS: ${TGG_VIDEO_AI_ALLOWED_ORIGINS:-}
+      TGG_PROJECTS_URL: ${TGG_PROJECTS_URL:-http://tgg-projects:10020}
+    volumes:
+      - tgg_video_ai_data:/data/tgg-video-ai
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:10050/health').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    networks: [tgg_backend]
+
+  video-ai-worker:
+    build:
+      context: ..
+      dockerfile: tgg-video-ai/Dockerfile
+      args:
+        TGG_BUILD_SHA: ${TGG_BUILD_SHA:-unknown}
+    restart: unless-stopped
+    command: ["node", "tgg-video-ai/worker.mjs"]
+    environment:
+      TGG_BUILD_SHA: ${TGG_BUILD_SHA:-unknown}
+      TGG_VIDEO_AI_ROOT: /data/tgg-video-ai
+      TGG_VIDEO_AI_OUTPUT_DIR: /data/tgg-video-ai/outputs
+      TGG_VIDEO_AI_RENDER_MODE: ffmpeg
+      TGG_PROJECTS_URL: ${TGG_PROJECTS_URL:-http://tgg-projects:10020}
+    volumes:
+      - tgg_video_ai_data:/data/tgg-video-ai
+    networks: [tgg_backend]
+
   web:
     build:
       context: ../tgg-app
@@ -67,6 +113,10 @@ services:
     environment:
       DATABASE_URL: ${DATABASE_URL:?DATABASE_URL is required}
       NODE_ENV: production
+      TGG_PLAYER_SESSION_SECRET: ${TGG_PLAYER_SESSION_SECRET:-}
+      TGG_FLOW_OPERATOR_PLAYER_IDS: ${TGG_FLOW_OPERATOR_PLAYER_IDS:-}
+      TGG_VIDEO_AI_INTERNAL_URL: ${TGG_VIDEO_AI_INTERNAL_URL:-http://video-ai:10050}
+      TGG_VIDEO_AI_INTERNAL_TOKEN: ${TGG_VIDEO_AI_INTERNAL_TOKEN:?TGG_VIDEO_AI_INTERNAL_TOKEN is required}
       TGG_DEPLOY_URL: http://tgg-deploy:8788
       TGG_DEPLOY_TOKEN: ${TGG_DEPLOY_TOKEN:?TGG_DEPLOY_TOKEN is required}
       TGG_PROJECTS_URL: ${TGG_PROJECTS_URL:-http://tgg-projects:10020}
@@ -86,6 +136,7 @@ volumes:
   tgg_flow_data:
   tgg_deploy_artifacts:
     name: ${TGG_DEPLOY_ARTIFACTS_VOLUME:-tgg-deploy-artifacts}
+  tgg_video_ai_data:
 
 networks:
   tgg_backend:

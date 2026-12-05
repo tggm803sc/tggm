@@ -66,8 +66,12 @@ export default function VideoStudioClient({baseUrl}:{baseUrl:string}){
   const [renderUrl,setRenderUrl]=useState<string|null>(null);
   const [busy,setBusy]=useState(false);
   const fileRef=useRef<HTMLInputElement|null>(null);
+  const localUrlsRef=useRef<Set<string>>(new Set());
 
-  useEffect(()=>()=>localMedia.forEach(x=>URL.revokeObjectURL(x.url)),[localMedia]);
+  useEffect(()=>()=>{
+    localUrlsRef.current.forEach(url=>URL.revokeObjectURL(url));
+    localUrlsRef.current.clear();
+  },[]);
   const selected=useMemo(()=>localMedia.find(x=>x.id===selectedId)||localMedia[0]||null,[localMedia,selectedId]);
   const clips=timeline?.tracks?.flatMap(t=>t.clips||[])||[];
 
@@ -106,7 +110,9 @@ export default function VideoStudioClient({baseUrl}:{baseUrl:string}){
       const local:Array<{id:string;name:string;type:string;url:string}>=[];
       for(const file of list){
         const asset=await uploadOne(file);added.push(asset);
-        local.push({id:asset.id,name:file.name,type:asset.type,url:URL.createObjectURL(file)});
+        const previewUrl=URL.createObjectURL(file);
+        localUrlsRef.current.add(previewUrl);
+        local.push({id:asset.id,name:file.name,type:asset.type,url:previewUrl});
       }
       setAssets(a=>[...a,...added]);
       setLocalMedia(a=>[...a,...local]);
@@ -149,7 +155,7 @@ export default function VideoStudioClient({baseUrl}:{baseUrl:string}){
         setRenderProgress(Math.round(cur.job.progress||0));setStatus(`Rendering · ${cur.job.status} · ${Math.round(cur.job.progress||0)}%`);
         if(cur.job.status==='failed')throw new Error(cur.job.error||'Render failed');
         if(cur.job.status==='succeeded'){
-          setRenderProgress(100);setRenderUrl(cur.job.output.uri);setStatus('Verified MP4 ready');return;
+          setRenderProgress(100);setRenderUrl(cur.job.output.uri&&!cur.job.output.uri.startsWith('file:')?cur.job.output.uri:`${baseUrl.replace(/\/$/,'')}/v1/outputs/${encodeURIComponent(cur.job.output.assetId)}`);setStatus('Verified MP4 ready');return;
         }
       }
       throw new Error('Render polling timed out');
@@ -163,7 +169,7 @@ export default function VideoStudioClient({baseUrl}:{baseUrl:string}){
   }
 
   return <main style={{minHeight:'100vh',background:shell,color:'#f6f8fc',fontFamily:'Inter,system-ui,sans-serif'}}>
-    <header style={{height:66,borderBottom:`1px solid ${border}`,display:'flex',alignItems:'center',gap:18,padding:'0 20px',background:'#0a0e14',position:'sticky',top:0,zIndex:20}}>
+    <header className="tgg-video-studio-header" style={{height:66,borderBottom:`1px solid ${border}`,display:'flex',alignItems:'center',gap:18,padding:'0 20px',background:'#0a0e14',position:'sticky',top:0,zIndex:20}}>
       <div style={{fontWeight:900,letterSpacing:1.1}}>TGG STUDIO <span style={{color:accent2}}>PRO</span></div>
       <input defaultValue="Untitled Music Video" aria-label="Project name" style={{background:'#111824',border:`1px solid ${border}`,borderRadius:8,padding:'8px 10px',color:'#fff',minWidth:240}}/>
       <div style={{fontSize:12,color:'#70e39a'}}>● {status}</div>
@@ -173,15 +179,15 @@ export default function VideoStudioClient({baseUrl}:{baseUrl:string}){
       </div>
     </header>
 
-    <div style={{display:'grid',gridTemplateColumns:'210px minmax(0,1fr) 300px',minHeight:'calc(100vh - 66px)'}}>
-      <aside style={{borderRight:`1px solid ${border}`,padding:14,background:'#0b1017'}}>
+    <div className="tgg-video-studio-layout" style={{display:'grid',gridTemplateColumns:'210px minmax(0,1fr) 300px',minHeight:'calc(100vh - 66px)'}}>
+      <aside className="tgg-video-studio-nav" style={{borderRight:`1px solid ${border}`,padding:14,background:'#0b1017'}}>
         <small style={{color:muted,letterSpacing:1.5}}>CREATIVE SUITE</small>
         {['▣ Video','✧ AI Auto Edit','✦ Create Engine','▦ Storyboard','✎ Cartoon','◆ Animation','▤ Film + Series','✦ VFX','● Live Capture','♫ Audio','T Graphics','▤ Media Vault','◎ Collaboration','⬡ Render Center'].map((x,i)=>
           <div key={x} style={{padding:'9px 10px',borderRadius:8,marginTop:4,background:i===1?'#17152a':'transparent',color:i===1?'#c9c0ff':'#c6ceda',fontSize:13}}>{x}</div>)}
       </aside>
 
-      <section style={{minWidth:0,padding:16,display:'grid',gridTemplateRows:'minmax(340px,54vh) auto 1fr',gap:12}}>
-        <div style={{display:'grid',gridTemplateColumns:'minmax(0,1fr) 270px',gap:12}}>
+      <section className="tgg-video-studio-workspace" style={{minWidth:0,padding:16,display:'grid',gridTemplateRows:'minmax(340px,54vh) auto 1fr',gap:12}}>
+        <div className="tgg-video-studio-preview-grid" style={{display:'grid',gridTemplateColumns:'minmax(0,1fr) 270px',gap:12}}>
           <div style={{background:'#05070a',border:`1px solid ${border}`,borderRadius:12,display:'flex',alignItems:'center',justifyContent:'center',overflow:'hidden',position:'relative'}}>
             {selected ? selected.type==='video'
               ? <video key={selected.url} src={selected.url} controls style={{width:'100%',height:'100%',objectFit:'contain'}}/>
@@ -198,7 +204,7 @@ export default function VideoStudioClient({baseUrl}:{baseUrl:string}){
           </div>
         </div>
 
-        <div style={{display:'grid',gridTemplateColumns:'repeat(4,1fr)',gap:8}}>
+        <div className="tgg-video-studio-actions" style={{display:'grid',gridTemplateColumns:'repeat(4,1fr)',gap:8}}>
           {[['Auto first cut','auto-first-cut'],['Beat sync','beat-sync'],['Clean audio','clean-audio'],['Smart reframe','smart-reframe']].map(([label,d])=>
             <button key={label} disabled={busy} onClick={()=>runAI(d,label)} style={{...primary,background:'linear-gradient(135deg,#27203e,#16253f)',border:`1px solid ${accent}`,padding:'12px 8px'}}>{label}</button>)}
         </div>
@@ -220,7 +226,7 @@ export default function VideoStudioClient({baseUrl}:{baseUrl:string}){
         </div>
       </section>
 
-      <aside style={{borderLeft:`1px solid ${border}`,padding:14,background:'#0b1017',overflow:'auto'}}>
+      <aside className="tgg-video-studio-sidebar" style={{borderLeft:`1px solid ${border}`,padding:14,background:'#0b1017',overflow:'auto'}}>
         <section style={card}><b>✦ TGG AI EDIT</b><p style={copy}>Build a clean first cut, sync edits to the beat, improve sound, or reframe for social.</p></section>
         <section style={card}><b>CAPTURE</b><div style={row}><button style={ghost}>● Camera + Mic</button><button style={ghost}>▣ Screen Record</button></div></section>
         <section style={card}><b>EFFECTS · 32 FX</b><p style={copy}>Looks · Motion · Keying · Audio FX</p>{['Cinematic Film','Teal + Gold','B&W Film','Neon Night','Dream Glow','VHS','Grain','Sharpen'].map(x=><span key={x} style={pill}>{x}</span>)}</section>
@@ -230,6 +236,24 @@ export default function VideoStudioClient({baseUrl}:{baseUrl:string}){
         <section style={card}><b>RENDER CENTER</b><div style={{height:7,background:'#1b2431',borderRadius:5,overflow:'hidden',marginTop:10}}><div style={{height:'100%',width:`${renderProgress}%`,background:`linear-gradient(90deg,${accent},${accent2})`}}/></div>{renderUrl&&<a href={renderUrl} target="_blank" rel="noreferrer" style={{display:'inline-block',marginTop:10,color:'#8edcff'}}>Open verified MP4</a>}</section>
       </aside>
     </div>
+    <style jsx global>{`
+      @media (max-width: 900px) {
+        .tgg-video-studio-layout { grid-template-columns: minmax(0, 1fr) !important; }
+        .tgg-video-studio-nav { display: flex !important; align-items: center; gap: 8px; overflow-x: auto; border-right: 0 !important; border-bottom: 1px solid #273246; padding: 8px !important; white-space: nowrap; }
+        .tgg-video-studio-nav > small, .tgg-video-studio-nav > div { flex: 0 0 auto; margin: 0 !important; }
+        .tgg-video-studio-workspace { padding: 10px !important; grid-template-rows: auto auto 1fr !important; }
+        .tgg-video-studio-preview-grid { grid-template-columns: minmax(0, 1fr) !important; }
+        .tgg-video-studio-actions { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+        .tgg-video-studio-sidebar { border-left: 0 !important; border-top: 1px solid #273246; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 8px; }
+        .tgg-video-studio-sidebar > section { margin: 0 !important; }
+      }
+      @media (max-width: 520px) {
+        .tgg-video-studio-header { height: auto !important; min-height: 66px; flex-wrap: wrap; padding: 10px !important; gap: 8px !important; }
+        .tgg-video-studio-header input { min-width: 0 !important; width: 100%; flex: 1 1 100%; }
+        .tgg-video-studio-header > div:last-child { margin-left: 0 !important; width: 100%; justify-content: flex-end; }
+        .tgg-video-studio-workspace { gap: 10px !important; }
+      }
+    `}</style>
   </main>
 }
 

@@ -13,7 +13,7 @@ const PROJECTS=String(process.env.TGG_PROJECTS_URL||'http://127.0.0.1:10020').re
 const ROOT=path.resolve(process.env.TGG_VIDEO_AI_ROOT||'/data/tgg-video-ai');
 const UPLOAD_ROOT=path.join(ROOT,'uploads');
 const MAX_UPLOAD_BYTES=Math.max(1024*1024,Number(process.env.TGG_VIDEO_AI_MAX_UPLOAD_BYTES||2147483648));
-const ALLOWED_ORIGINS=new Set(String(process.env.TGG_VIDEO_AI_ALLOWED_ORIGINS||'https://tgg-video-studio-ai-editor.olandusgood.chatgpt.site').split(',').map(x=>x.trim()).filter(Boolean));
+const ALLOWED_ORIGINS=new Set(String(process.env.TGG_VIDEO_AI_ALLOWED_ORIGINS||'').split(',').map(x=>x.trim()).filter(Boolean));
 function cors(req){
   const origin=String(req.headers.origin||'');
   return origin&&ALLOWED_ORIGINS.has(origin)?{'access-control-allow-origin':origin,'vary':'Origin','access-control-allow-methods':'GET,POST,PUT,OPTIONS','access-control-allow-headers':'authorization,content-type,x-tgg-asset-name,x-tgg-asset-type,x-tgg-duration-ms'}:{};
