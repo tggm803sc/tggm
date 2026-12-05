@@ -116,3 +116,30 @@ See [adapter protocol](./ADAPTER-PROTOCOL.md) and [protocol schema](./adapter-en
 ## Current boundaries
 
 This batch includes a local relay, scoped adapter credentials, project isolation, a cross-workspace CLI and the Git bundle bridge. FreeBuff and Kilo identities are registered, but their isolated workspaces are not yet connected: they need a reachable HTTPS TGG CONNECT host and their own scoped credentials. TGG CONNECT cannot bypass platform permissions or magically read another workspace. Next milestones are the hosted TGG Edge route, live TGG Source/Projects service adapters, webhook/task workers, Windows/Termux companion adapters, retention controls, and end-to-end cross-workspace certification.
+
+
+## Phone-first operator console
+
+Open `/console` on the same origin as the TGG CONNECT relay (for local use: `http://127.0.0.1:10050/console`). The console provides a mobile-friendly adapter overview, task ledger, status filters and task creation form. It uses the existing CONNECT API and task policy; it is not a second queue or project registry.
+
+Paste the operator token into the console's session field. The token remains in tab memory only and is not written to local storage. Use HTTPS for a remotely hosted console and a dedicated operator credential with only the scopes required. Do not share the master token or place it in task inputs. The console cannot connect FreeBuff or Kilo until their workspaces have a reachable CONNECT endpoint and their own scoped credentials.
+
+
+## Free GitHub-first batch runner
+
+The repository also includes a manual, read-only GitHub Actions runner at
+`.github/workflows/tgg-safe-batch.yml`. After this branch is merged into the
+default branch, open **Actions → TGG Safe Batch Runner → Run workflow** in the
+GitHub mobile app or browser. Select one of:
+
+- `all-safe` — CONNECT, TGG World design/content checks, and Visual Intelligence checks
+- `connect` — CONNECT tests only
+- `world` — TGG World design/content checks only
+- `intelligence` — Visual Intelligence checks only
+
+The workflow needs no third-party service, API key, or repository write
+permission. It records a readable pass/fail report in the Actions run summary.
+It is deliberately verification-only: it does not edit files, merge pull
+requests, deploy a site, access repository secrets, or start a production
+worker. GitHub Actions availability and usage remain subject to the
+repository/account plan and current usage limits.

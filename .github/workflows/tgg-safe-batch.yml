@@ -1,0 +1,95 @@
+name: TGG Safe Batch Runner
+
+on:
+  workflow_dispatch:
+    inputs:
+      suite:
+        description: "Choose a safe, read-only verification batch"
+        required: true
+        type: choice
+        default: all-safe
+        options:
+          - all-safe
+          - connect
+          - world
+          - intelligence
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tgg-safe-batch-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    name: Run selected TGG checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out selected branch
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Run selected checks
+        shell: bash
+        env:
+          SUITE: ${{ inputs.suite }}
+        run: |
+          set -euo pipefail
+          {
+            echo "# TGG Safe Batch Report"
+            echo
+            echo "- Branch/ref: \`${GITHUB_REF_NAME}\`"
+            echo "- Commit: \`${GITHUB_SHA}\`"
+            echo "- Selected suite: **${SUITE}**"
+            echo
+            echo "| Check | Result |"
+            echo "|---|---|"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          run_check() {
+            local label="$1"
+            local script="$2"
+            echo "::group::${label}"
+            if npm run "$script"; then
+              echo "| ${label} | PASS |" >> "$GITHUB_STEP_SUMMARY"
+              echo "::endgroup::"
+            else
+              echo "| ${label} | FAIL |" >> "$GITHUB_STEP_SUMMARY"
+              echo "::endgroup::"
+              return 1
+            fi
+          }
+
+          case "$SUITE" in
+            connect)
+              run_check "TGG CONNECT" "check:tgg-connect"
+              ;;
+            world)
+              run_check "TGG World design and content" "check:tgg-world"
+              ;;
+            intelligence)
+              run_check "TGG Visual Intelligence" "check:tgg-intelligence"
+              ;;
+            all-safe)
+              run_check "TGG CONNECT" "check:tgg-connect"
+              run_check "TGG World design and content" "check:tgg-world"
+              run_check "TGG Visual Intelligence" "check:tgg-intelligence"
+              ;;
+            *)
+              echo "Unsupported suite: $SUITE" >&2
+              exit 2
+              ;;
+          esac
+
+          {
+            echo
+            echo "No deployment, merge, secret access, or production mutation was performed."
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Publish run conclusion
+        if: always()
+        run: |
+          echo "TGG Safe Batch Runner finished with conclusion: ${{ job.status }}"
