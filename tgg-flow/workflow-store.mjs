@@ -932,11 +932,7 @@ class FlowStore {
         return { ok: false, error: 'fence_token_mismatch', lock };
       }
 
-      await fs.rm(path.join(this.paths.locks, resource + '.json'));
-      const txn = this.journal.begin();
-      this.journal.write(txn, path.join(this.paths.locks, resource + '.json'), null);
-      this.journal.delete(txn, path.join(this.paths.locks, resource + '.json'));
-      try { await this.journal.commit(txn); } catch {}
+      await this.commitDelete(path.join(this.paths.locks, resource + '.json'));
       await this.recordEvent({
         type: 'project-lock-released',
         agent_id: lock.locked_by,
@@ -1338,11 +1334,8 @@ class FlowStore {
     if (fenceToken && lease.fence_token && fenceToken !== lease.fence_token) {
       return { ok: false, error: 'fence_token_mismatch', lease };
     }
-    try { await fs.rm(path.join(this.paths.leases, resource + '.json')); } catch {}
-    // F1: Journal the lease release.
-    const txn = this.journal.begin();
-    this.journal.delete(txn, path.join(this.paths.leases, resource + '.json'));
-    try { await this.journal.commit(txn); } catch {}
+    // F1: Journal the lease release before removing its persisted record.
+    await this.commitDelete(path.join(this.paths.leases, resource + '.json'));
     await this.recordEvent({
       type: 'agent-lease-released',
       agent_id: lease.agent_id,
@@ -1499,17 +1492,16 @@ class FlowStore {
     }
     const file = path.join(this.paths.permissions, permId + '.json');
     try {
-      await fs.rm(file);
-
-      // F1: Journal the permission revoke.
-      const txn = this.journal.begin();
-      this.journal.delete(txn, file);
-      try { await this.journal.commit(txn); } catch {}
-
-      return { ok: true };
-    } catch {
-      return { ok: false, error: 'permission_not_found' };
+      await fs.access(file);
+    } catch (error) {
+      if (String(error?.code) === 'ENOENT') return { ok: false, error: 'permission_not_found' };
+      throw error;
     }
+
+    // F1: Journal the permission revoke. Do not hide journal failures as
+    // missing permissions.
+    await this.commitDelete(file);
+    return { ok: true };
   }
 
   async checkPermission(agentId, resource, action) {
