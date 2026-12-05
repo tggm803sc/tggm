@@ -1,4 +1,5 @@
-import { JOURNAL_LIMIT } from './progress.js';
+import { JOURNAL_LIMIT, SAVE_VERSION, normalizeRelease, normalizeStudioSession } from './progress.js';
+import { hasCareerProgress, mergeCareerProgression } from './career-progression.js';
 
 // Optional server-side career sync for TGG World.
 //
@@ -73,8 +74,8 @@ export function mergeProgress(local, remote) {
       : theirs.best === null || theirs.best === undefined
         ? mine.best
         : Math.min(mine.best, theirs.best);
-  return {
-    version: 2,
+  const merged = {
+    version: SAVE_VERSION,
     best,
     runs: Math.max(Number(mine.runs) || 0, Number(theirs.runs) || 0),
     lastRun: mine.lastRun ?? theirs.lastRun ?? null,
@@ -86,6 +87,19 @@ export function mergeProgress(local, remote) {
       ].filter((id) => typeof id === 'string' && id.trim().length > 0 && id.length <= 128))].slice(-JOURNAL_LIMIT),
     },
   };
+  const release = [mine.studio, theirs.studio]
+    .map(normalizeRelease)
+    .filter(Boolean)
+    .sort((a, b) => Date.parse(b.releasedAt ?? '') - Date.parse(a.releasedAt ?? ''))[0];
+  if (release) merged.studio = release;
+  const session = [mine.studioSession, theirs.studioSession]
+    .map(normalizeStudioSession)
+    .filter(Boolean)
+    .sort((a, b) => Date.parse(b.updatedAt ?? '') - Date.parse(a.updatedAt ?? ''))[0];
+  if (session) merged.studioSession = session;
+  const career = mergeCareerProgression(mine.career, theirs.career);
+  if (hasCareerProgress(career)) merged.career = career;
+  return merged;
 }
 
 /** True when the device holds a result the server has not seen yet. */
