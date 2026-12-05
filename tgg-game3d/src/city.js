@@ -425,6 +425,19 @@ export function createCity() {
   pools.instanceMatrix.needsUpdate = true;
   group.add(pools);
 
+  // A small, evenly distributed set of real lights makes the emissive lamp
+  // pools illuminate nearby road/building surfaces. Keep the count capped:
+  // the 64 visible lamp heads remain instanced, while only eight cast light.
+  const practicalLights = 8;
+  const lightStep = Math.max(1, Math.floor(lampSpots.length / practicalLights));
+  for (let index = 0; index < lampSpots.length; index += lightStep) {
+    const spot = lampSpots[index];
+    const light = new THREE.PointLight(0xffc58a, 2.1, 48, 2);
+    light.position.set(spot.x, 6.9, spot.z);
+    light.castShadow = false;
+    group.add(light);
+  }
+
   function setWetness(amount = 0) {
     const level = THREE.MathUtils.clamp(Number(amount) || 0, 0, 1);
     groundMaterial.roughness = THREE.MathUtils.lerp(1, 0.28, level);
