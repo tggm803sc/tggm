@@ -31,10 +31,13 @@ export interface IntegrationHealth {
 }
 
 export class TggAppBridgeAdapter {
-  constructor(
-    private readonly client: Pick<TggModelCloudBridgeClient, "handshake">,
-    readonly app: IntegrationApp,
-  ) {}
+  private readonly client: Pick<TggModelCloudBridgeClient, "handshake">;
+  readonly app: IntegrationApp;
+
+  constructor(client: Pick<TggModelCloudBridgeClient, "handshake">, app: IntegrationApp) {
+    this.client = client;
+    this.app = app;
+  }
 
   async health(): Promise<IntegrationHealth> {
     const handshake: HandshakePayload = await this.client.handshake(this.app);
