@@ -524,6 +524,54 @@ export function createCity() {
   balconyRails.instanceMatrix.needsUpdate = true;
   group.add(balconyDecks, balconyRails);
 
+  // Sidewalk street trees: one shared trunk batch and one shared canopy batch.
+  // Four corners per non-landmark block add scale and greenery without a mesh
+  // per tree or any extra shadow-map work.
+  const treeSpots = [];
+  for (const block of BLOCKS) {
+    if (landmarkKeys.has(`${block.x}:${block.z}`)) continue;
+    for (const sx of [-1, 1]) {
+      for (const sz of [-1, 1]) {
+        treeSpots.push({
+          x: block.x + sx * 26,
+          z: block.z + sz * 26,
+          scale: 0.82 + random() * 0.34,
+        });
+      }
+    }
+  }
+  const treeTrunks = new THREE.InstancedMesh(
+    new THREE.CylinderGeometry(0.18, 0.28, 4.4, 8),
+    new THREE.MeshStandardMaterial({ color: 0x554333, roughness: 0.94, metalness: 0 }),
+    treeSpots.length,
+  );
+  const treeCanopies = new THREE.InstancedMesh(
+    new THREE.SphereGeometry(2.8, 10, 8),
+    new THREE.MeshStandardMaterial({ color: 0x416b50, roughness: 0.9, metalness: 0 }),
+    treeSpots.length,
+  );
+  const foliageTint = new THREE.Color();
+  treeSpots.forEach((spot, index) => {
+    matrix.compose(
+      new THREE.Vector3(spot.x, 2.7, spot.z),
+      new THREE.Quaternion(),
+      new THREE.Vector3(spot.scale, spot.scale, spot.scale),
+    );
+    treeTrunks.setMatrixAt(index, matrix);
+    matrix.compose(
+      new THREE.Vector3(spot.x, 6.1, spot.z),
+      new THREE.Quaternion(),
+      new THREE.Vector3(spot.scale, spot.scale * 1.12, spot.scale),
+    );
+    treeCanopies.setMatrixAt(index, matrix);
+    foliageTint.setHSL(0.31 + random() * 0.045, 0.28 + random() * 0.16, 0.28 + random() * 0.1);
+    treeCanopies.setColorAt(index, foliageTint);
+  });
+  treeTrunks.instanceMatrix.needsUpdate = true;
+  treeCanopies.instanceMatrix.needsUpdate = true;
+  if (treeCanopies.instanceColor) treeCanopies.instanceColor.needsUpdate = true;
+  group.add(treeTrunks, treeCanopies);
+
   // Rooftop neon rims on a third of the towers.
   const accentColors = [0xc7ff00, 0xff3048, 0xffd700];
   const rims = buildings.filter(() => random() < 0.32);
