@@ -126,10 +126,10 @@ test('career XP crosses the shared thresholds and reports the level-up', () => {
 
 test('reputation rewards accumulate per career and stay bounded', () => {
   let progression = emptyCareerProgression();
-  progression = awardCareerEvent(progression, 'promoter', 'airport-cargo:cargo-loaded').progression;
-  progression = awardCareerEvent(progression, 'promoter', 'airport-cargo:van-returned').progression;
-  assert.equal(progression['promoter'].reputation, 26);
-  assert.equal(progression['promoter'].xp, 290);
+  progression = awardCareerEvent(progression, 'event-promoter', 'airport-cargo:cargo-loaded').progression;
+  progression = awardCareerEvent(progression, 'event-promoter', 'airport-cargo:van-returned').progression;
+  assert.equal(progression['event-promoter'].reputation, 26);
+  assert.equal(progression['event-promoter'].xp, 290);
   assert.equal(progression.dj.reputation, 0, 'reputation never leaks between careers');
 
   // One award is bounded per call, so a malformed reward cannot jump a career
@@ -153,8 +153,8 @@ test('reputation rewards accumulate per career and stay bounded', () => {
 });
 
 test('a milestone pays exactly once, including through a replayed save', () => {
-  const first = awardCareerEvent(emptyCareerProgression(), 'creator', 'maya:release-complete');
-  const replay = awardCareerEvent(first.progression, 'creator', 'maya:release-complete');
+  const first = awardCareerEvent(emptyCareerProgression(), 'content-creator', 'maya:release-complete');
+  const replay = awardCareerEvent(first.progression, 'content-creator', 'maya:release-complete');
   assert.equal(replay.changed, false);
   assert.equal(replay.reason, 'already-awarded');
   assert.deepEqual(replay.progression, first.progression);
@@ -200,11 +200,11 @@ test('the cargo settlement awards each cargo beat once and keeps the run record'
   const start = { ...defaultProgress(), best: 61.2, runs: 1 };
   writeProgressVerified(disk, start);
   const state = cargoStateThrough();
-  const saved = saveCargoMissionProgress(disk, start, state, { careerId: 'promoter' });
+  const saved = saveCargoMissionProgress(disk, start, state, { careerId: 'event-promoter' });
   assert.equal(saved.status, 'saved');
   assert.equal(saved.rewards.length, 2, 'loaded cargo + returned van both pay this lane');
-  assert.equal(saved.progress.career['promoter'].xp, 290);
-  assert.equal(saved.progress.career['promoter'].reputation, 26);
+  assert.equal(saved.progress.career['event-promoter'].xp, 290);
+  assert.equal(saved.progress.career['event-promoter'].reputation, 26);
   assert.equal(saved.progress.best, 61.2, 'the run record is untouched');
   assert.deepEqual(
     saved.progress.journal.completed.filter((id) => id.startsWith('airport-cargo:')).length,
@@ -212,10 +212,10 @@ test('the cargo settlement awards each cargo beat once and keeps the run record'
   );
 
   const afterFirst = disk.getItem(SAVE_KEY);
-  const replay = saveCargoMissionProgress(disk, saved.progress, state, { careerId: 'promoter' });
+  const replay = saveCargoMissionProgress(disk, saved.progress, state, { careerId: 'event-promoter' });
   assert.equal(replay.status, 'saved');
   assert.deepEqual(replay.rewards, [], 'a replay pays nothing');
-  assert.equal(replay.progress.career['promoter'].xp, 290);
+  assert.equal(replay.progress.career['event-promoter'].xp, 290);
   assert.equal(disk.getItem(SAVE_KEY), afterFirst, 'the save is byte-identical on a replay');
 });
 
@@ -286,20 +286,20 @@ test('a career-only import file is written to the device, not reported as unchan
   writeProgressVerified(disk, { ...defaultProgress(), best: 61.2, runs: 1 });
   const file = exportCareer(setCareerProgression(defaultProgress(), {
     ...emptyCareerProgression(),
-    'creator': { xp: 200, reputation: 44, level: 1, completedMilestones: ['content-creator:maya:release-complete'] },
+    'content-creator': { xp: 200, reputation: 44, level: 1, completedMilestones: ['content-creator:maya:release-complete'] },
   }));
   const result = importStoredCareer(disk, file);
   assert.equal(result.status, 'ok');
   assert.equal(result.changed, true, 'a career-only change must still be saved');
   const reloaded = parseProgress(disk.getItem(SAVE_KEY)).progress;
-  assert.equal(reloaded.career['creator'].xp, 200);
+  assert.equal(reloaded.career['content-creator'].xp, 200);
   assert.equal(reloaded.best, 61.2, 'the existing run record is preserved');
 
   // The exported file is not empty just because it holds no run record.
   const careerDisk = store();
   writeProgressVerified(careerDisk, setCareerProgression(defaultProgress(), {
     ...emptyCareerProgression(),
-    'creator': { xp: 200, reputation: 44, level: 1, completedMilestones: ['content-creator:maya:release-complete'] },
+    'content-creator': { xp: 200, reputation: 44, level: 1, completedMilestones: ['content-creator:maya:release-complete'] },
   }));
   const exported = exportStoredCareer(careerDisk, new Date('2026-12-03T00:00:00.000Z'));
   assert.equal(exported.status, 'ok');
@@ -340,7 +340,7 @@ test('a cargo save after a release keeps the Studio 808 record', () => {
   }))).progress;
   writeProgressVerified(disk, released);
 
-  const saved = saveCargoMissionProgress(disk, released, cargoStateThrough(), { careerId: 'promoter' });
+  const saved = saveCargoMissionProgress(disk, released, cargoStateThrough(), { careerId: 'event-promoter' });
   assert.equal(saved.status, 'saved');
   const document = JSON.parse(disk.getItem(SAVE_KEY));
   assert.equal(document.studio?.title, release.title, 'the released record survives the cargo save');
@@ -348,7 +348,7 @@ test('a cargo save after a release keeps the Studio 808 record', () => {
   assert.equal(document.studioSession?.tempo, 98);
   assert.ok(document.journal.completed.includes('airport-cargo:van-returned'));
   assert.equal(document.career.artist.xp, 260, 'the Room career lane survives too');
-  assert.equal(document.career['promoter'].xp, 290, 'the cargo lane still earns');
+  assert.equal(document.career['event-promoter'].xp, 290, 'the cargo lane still earns');
 
   // The generic merge that run records and cloud saves use has the same duty.
   const merged = mergeProgress(released, { ...defaultProgress(), best: 62, runs: 2 });
@@ -469,9 +469,9 @@ test('the HUD label names the career, level, XP and reputation in bounded text',
     assert.ok(label.length <= 64, `${careerId} label is ${label.length} chars: ${label}`);
   }
   const maxed = normalizeCareerProgression({
-    'entrepreneur': { xp: CAREER_XP_LIMIT, reputation: CAREER_REPUTATION_LIMIT },
+    'entertainment-entrepreneur': { xp: CAREER_XP_LIMIT, reputation: CAREER_REPUTATION_LIMIT },
   });
-  const maxLabel = careerStatusLabel(maxed, 'entrepreneur');
+  const maxLabel = careerStatusLabel(maxed, 'entertainment-entrepreneur');
   assert.match(maxLabel, /LVL 10/);
   assert.match(maxLabel, /100000 REP/);
   assert.ok(maxLabel.length <= 64, `max label is ${maxLabel.length} chars: ${maxLabel}`);
