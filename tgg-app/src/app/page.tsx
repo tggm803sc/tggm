@@ -48,6 +48,13 @@ export default function Home() {
       </section>
 
       <section style={{ marginTop: 24, padding: 22, border: '1px solid #52652a', borderRadius: 16, background: 'linear-gradient(120deg,#182315,#101722)' }}>
+        <p style={{ color: '#c7ff00', letterSpacing: 2, fontSize: 11, fontWeight: 900, margin: 0 }}>NEW / TGG INFRASTRUCTURE</p>
+        <h2 style={{ margin: '8px 0' }}>TGG Cloud</h2>
+        <p style={{ opacity: 0.8, maxWidth: 700 }}>Manage TGG projects, hosting providers, deployments, domains, and edge-service integrations from one control room.</p>
+        <a href="/cloud" style={{ display: 'inline-block', marginTop: 8, padding: '12px 18px', borderRadius: 9, background: '#c7ff00', color: '#10150a', fontWeight: 900, textDecoration: 'none' }}>OPEN TGG CLOUD</a>
+      </section>
+
+      <section style={{ marginTop: 24, padding: 22, border: '1px solid #52652a', borderRadius: 16, background: 'linear-gradient(120deg,#182315,#101722)' }}>
         <p style={{ color: '#c7ff00', letterSpacing: 2, fontSize: 11, fontWeight: 900, margin: 0 }}>NEW / TGG CREATOR OS</p>
         <h2 style={{ margin: '8px 0' }}>TGG Website Builder</h2>
         <p style={{ opacity: 0.8, maxWidth: 700 }}>Create responsive TGG websites, edit page sections, preview changes live, save a local project, and export project JSON or standalone HTML.</p>
