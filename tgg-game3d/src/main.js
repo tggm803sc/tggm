@@ -951,7 +951,10 @@ function frame() {
   const dt = paused ? 0 : Math.min(raw, 0.05);
   elapsed += dt;
   const worldHour = worldHourAt(elapsed);
-  applyWorldLighting(worldHour);
+  const lighting = applyWorldLighting(worldHour);
+  const nightFactor = 1 - lighting.daylight;
+  car.setNightFactor(nightFactor);
+  traffic.setNightFactor(nightFactor);
   adaptQuality(dt);
   rain.update(dt, car.pos);
 
