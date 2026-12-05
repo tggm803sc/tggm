@@ -21,7 +21,7 @@ Percent complete is not assigned until each phase has testable acceptance eviden
 - [ ] Show live source branch, immutable commit, build configuration, and environments.
 - [ ] Add verified provider attribution and connection status.
 - [x] Show recent TGG Projects events and latest Save Everything manifest metadata; show native current release metadata from TGG Deploy.\n- [ ] Add detailed per-release history and native deploy audit-journal retrieval.
-- [ ] Unit tests, permission checks, and accessibility tests.
+- [ ] Unit tests, permission checks, and accessibility tests.\n- [ ] Keep raw Projects/Deploy APIs private; add scoped read authorization and negative auth tests before any public multi-tenant release.
 
 ## Phase 2 — Cloudflare Pages adapter
 
@@ -69,4 +69,4 @@ The latest feature-branch verification completed successfully:
 - TGG FLOW Regression: passed.
 
 No Cloudflare authorization, Pages deployment, DNS/TLS automation, or production activation is claimed. TGG CUT STUDIO and its FreeBuff deployment were not changed.
-\n\n## Follow-up integration candidate\n\nBranch: `feat/tgg-cloud-live-readonly-integration`. The console now has implementation changes for canonical project cards, native deploy inventory, recent event history, and latest save-manifest metadata. Pending: run the app typecheck/build and regression checks, add focused service-response tests, add detailed release-history/audit-journal reads, and verify the service URLs in the actual hosting topology. No Cloudflare connection or preview deployment is claimed.\n
+\n\n## Follow-up integration candidate\n\nBranch: `feat/tgg-cloud-live-readonly-integration`. The console now has implementation changes for canonical project cards, native deploy inventory, recent event history, and latest save-manifest metadata. Pending: run the app typecheck/build and regression checks, add focused service-response tests, add detailed release-history/audit-journal reads, verify service URLs in the actual hosting topology, and enforce private service networking/scoped read authorization before public multi-tenant exposure. No Cloudflare connection or preview deployment is claimed.\n
