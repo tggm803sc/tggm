@@ -5,7 +5,9 @@ export type IntegrationApp =
   | "sound-studio"
   | "tgg-os"
   | "connect"
-  | "autopilot";
+  | "autopilot"
+  | "film-production-supervisor"
+  | "concept-designer-supervisor";
 
 export interface IntegrationContract {
   app: IntegrationApp;
@@ -13,6 +15,7 @@ export interface IntegrationContract {
   contractVersion: string;
   description: string;
   requiredCapabilities: IntegrationCapability[];
+  optionalCapabilities?: IntegrationCapability[];
   scopes: string[];
   endpoints: Array<{ method: string; path: string; purpose: string }>;
 }
@@ -99,6 +102,34 @@ export const CONTRACTS: Record<IntegrationApp, IntegrationContract> = {
       { method: "POST", path: "/v1/text/generate", purpose: "Draft messages with a local model." },
       { method: "POST", path: "/v1/embeddings", purpose: "Local semantic search." },
     ],
+  },
+  "film-production-supervisor": {
+    app: "film-production-supervisor",
+    name: "TGG Digital Production Supervisor",
+    contractVersion: "1.0.0",
+    description: "Feature-film planning, screenplay breakdown, department task planning and production-risk assistance.",
+    requiredCapabilities: ["text.generate", "text.embed"],
+    optionalCapabilities: ["text.classify"],
+    scopes: ["inference:text", "inference:embeddings", "inference:classification", "registry:read"],
+    endpoints: [
+      { method: "POST", path: "/v1/text/generate", purpose: "Draft screenplay breakdowns, production plans and risk explanations with an available local model." },
+      { method: "POST", path: "/v1/embeddings", purpose: "Index approved scripts, production notes and project references locally." },
+      { method: "POST", path: "/v1/classify", purpose: "Optional classification of scene and production tags against an approved dataset." }
+    ]
+  },
+  "concept-designer-supervisor": {
+    app: "concept-designer-supervisor",
+    name: "TGG Concept Designer Supervisor",
+    contractVersion: "1.0.0",
+    description: "Visual development briefs, storyboard and previs planning, design review and concept provenance.",
+    requiredCapabilities: ["text.generate", "text.embed"],
+    optionalCapabilities: ["image.generate", "multimodal.understand"],
+    scopes: ["inference:text", "inference:embeddings", "inference:image", "inference:multimodal", "registry:read"],
+    endpoints: [
+      { method: "POST", path: "/v1/text/generate", purpose: "Draft visual briefs, design explorations, storyboard descriptions and previs notes." },
+      { method: "POST", path: "/v1/embeddings", purpose: "Index approved visual references and design notes locally." },
+      { method: "POST", path: "/v1/images/generate", purpose: "Optional local concept image generation only when a real image runtime is installed and healthy." }
+    ]
   },
   autopilot: {
     app: "autopilot",
