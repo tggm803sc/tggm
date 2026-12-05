@@ -640,6 +640,11 @@ body {
     min-height: var(--dock-h);
     background: rgba(9, 12, 16, 0.98);
   }
+
+  /* Real scroll room after the sticky dock lets the final profile field clear it. */
+  .dock-scroll-clearance {
+    height: var(--dock-clear);
+  }
 }
 
 
