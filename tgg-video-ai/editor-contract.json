@@ -1,0 +1,42 @@
+{
+  "schema": "tgg.video-ai.editor-contract.v1",
+  "directives": {
+    "Auto first cut": [
+      "auto-first-cut"
+    ],
+    "Beat sync": [
+      "beat-sync"
+    ],
+    "Clean audio": [
+      "clean-audio"
+    ],
+    "Smart reframe": [
+      "smart-reframe"
+    ]
+  },
+  "requiredLiveMarkers": [
+    "Auto first cut",
+    "Beat sync",
+    "Clean audio",
+    "Smart reframe",
+    "Media",
+    "Timeline",
+    "Render Center",
+    "▶",
+    "−5",
+    "+5"
+  ],
+  "timeline": {
+    "editable": true,
+    "flattenAiOutput": false,
+    "preserveManualEdits": true
+  },
+  "render": {
+    "acceptOnlyVerifiedOutput": true,
+    "service": "tgg-video-ai"
+  },
+  "liveBridge": {
+    "status": "PENDING",
+    "reason": "no_supported_site_source_write_capability_in_session"
+  }
+}
