@@ -1,4 +1,4 @@
-import { createWriteStream, promises as fs } from "node:fs";
+import { createReadStream, createWriteStream, promises as fs } from "node:fs";
 import path from "node:path";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { Transform } from "node:stream";
@@ -101,6 +101,23 @@ export async function serveFile(
   }
   const content = await fs.readFile(file);
   res.end(content);
+}
+
+export async function sendFileDownload(
+  res: ServerResponse,
+  file: string,
+  filename: string,
+  contentType = "application/octet-stream",
+): Promise<void> {
+  const stat = await fs.stat(file);
+  const safe = filename.replace(/["\r\n]/g, "_").slice(0, 180) || "artifact.bin";
+  res.writeHead(200, {
+    "content-type": contentType,
+    "content-length": stat.size.toString(),
+    "content-disposition": `attachment; filename="${safe}"; filename*=UTF-8''${encodeURIComponent(safe)}`,
+    "cache-control": "no-store",
+  });
+  await pipeline(createReadStream(file), res);
 }
 
 export function contentTypeFor(file: string): string {

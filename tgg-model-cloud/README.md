@@ -17,7 +17,7 @@ On first boot the server writes a one-time admin token to `data/auth/bootstrap-t
 
 ```bash
 npm run typecheck    # tsc, src + tests
-npm test             # 28 tests: registry, runtimes, HTTP, jobs, deployments, integrations, security
+npm test             # 29 tests: registry, runtimes, HTTP, jobs, deployments, integrations, security
 npm run build        # emit dist/
 npm run cli -- check # models, runtimes, deployments, jobs, integration counts
 ```
@@ -80,8 +80,10 @@ All `/v1` routes require a bearer token unless `TGG_AUTH_REQUIRED=0`. Roles: `vi
 | `PUT` | `/v1/registry/models/:id/versions/:version?filename=…&runtimeHint=…&runtimeModel=…` | Raw streaming upload |
 | `POST` | `/v1/registry/models/:id/versions/import` | Adopt a local file inside `TGG_MODEL_DIRS` |
 | `POST` | `/v1/registry/models/:id/versions/:version/verify` | Recompute checksum |
+| `GET` | `/v1/registry/models/:id/versions/:version/download` | Authenticated streaming download |
 | `GET` | `/v1/registry/discover` | Read-only scan of local model directories |
 | `GET/POST` | `/v1/registry/datasets` | JSONL/CSV, validated |
+| `GET` | `/v1/registry/datasets/:id/download` | Authenticated streaming download |
 | `GET` | `/v1/runtimes` | Probe descriptors; `?probe=1` forces |
 | `POST` | `/v1/text/generate`, `/v1/embeddings`, `/v1/classify` | Capability gateway envelopes |
 | `POST` | `/v1/images/generate`, `/v1/audio/transcribe`, `/v1/audio/synthesize` | `503 awaiting_infrastructure` |
@@ -123,7 +125,7 @@ Signed Ed25519 handshakes for TGG World, Graphics Studio, VFX Supervisor, Sound 
 - Bearer tokens are high-entropy, hashed with a server pepper, stored `0600`; values are shown once.
 - The last admin token cannot be revoked.
 - Append-only JSONL audit log for every mutation, denial and inference call; metadata is redacted.
-- Uploads are streamed with hard size caps and path containment; downloads are not a feature of the API.
+- Uploads and downloads are streamed with hard size caps, path containment and authenticated access.
 - Static responses set CSP, `nosniff` and no-referrer; the UI keeps the token in `localStorage` and sends it as a header (no cookies).
 - Secret scanning finds credential shapes without returning the matched value.
 

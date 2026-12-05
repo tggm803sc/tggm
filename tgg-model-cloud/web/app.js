@@ -425,6 +425,7 @@ function versionRows(model) {
         <td>${version.runtime ? badge(version.runtime.ready ? "ready" : version.runtime.status, version.runtime.ready ? "available" : version.runtime.status) : badge("unmapped")}
             <div class="small muted truncate" title="${esc(version.runtime?.reason || "")}">${esc(version.runtime?.runtime || "no runtime hint")}</div></td>
         <td class="right nowrap">
+          <button type="button" class="btn small ghost" data-action="download-version" data-model="${esc(model.id)}" data-version="${esc(version.version)}" data-filename="${esc(version.filename)}">Download</button>
           <button type="button" class="btn small ghost" data-action="verify-version" data-model="${esc(model.id)}" data-version="${esc(version.version)}">Verify</button>
           <button type="button" class="btn small danger" data-action="delete-version" data-model="${esc(model.id)}" data-version="${esc(version.version)}">Remove</button>
         </td>
@@ -525,7 +526,7 @@ function renderRegistry() {
           <td>${dataset.labels.map((label) => `<span class="badge">${esc(label)}</span>`).join(" ") || `<span class="muted small">none</span>`}</td>
           <td class="small muted truncate">${esc(dataset.fields.join(", "))}</td>
           <td class="mono" title="${esc(dataset.sha256)}">${esc(shortHash(dataset.sha256))}</td>
-          <td class="right nowrap"><button type="button" class="btn small ghost" data-action="delete-dataset" data-id="${esc(dataset.id)}">Delete</button></td>
+          <td class="right nowrap"><button type="button" class="btn small ghost" data-action="download-dataset" data-id="${esc(dataset.id)}" data-filename="${esc(dataset.filename)}">Download</button><button type="button" class="btn small ghost" data-action="delete-dataset" data-id="${esc(dataset.id)}">Delete</button></td>
         </tr>`).join("")}
       </tbody></table></div>`}
     </section>`;
@@ -768,6 +769,24 @@ function renderSecurity() {
 
 /* ---------- actions ---------- */
 
+async function downloadFile(url, filename) {
+  if (!state.token) throw new Error("Sign in before downloading artifacts");
+  const response = await fetch(url, { headers: { authorization: `Bearer ${state.token}` } });
+  if (!response.ok) {
+    const payload = await response.json().catch(() => ({}));
+    throw new Error(payload?.error?.message || `Download failed with HTTP ${response.status}`);
+  }
+  const blob = await response.blob();
+  const link = document.createElement("a");
+  const href = URL.createObjectURL(blob);
+  link.href = href;
+  link.download = filename || "artifact.bin";
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(href), 5000);
+}
+
 async function withBusy(button, task) {
   const original = button?.innerHTML;
   if (button) {
@@ -804,6 +823,19 @@ async function handleAction(action, element) {
       const result = await api(`/v1/runtimes/${encodeURIComponent(dataset.id)}/probe`, { method: "POST" });
       toast(`${dataset.id}: ${result.runtime.status}`);
       await refreshData({ quiet: true });
+      break;
+    }
+    case "download-version": {
+      await downloadFile(
+        `/v1/registry/models/${encodeURIComponent(dataset.model)}/versions/${encodeURIComponent(dataset.version)}/download`,
+        dataset.filename,
+      );
+      toast("Artifact download started");
+      break;
+    }
+    case "download-dataset": {
+      await downloadFile(`/v1/registry/datasets/${encodeURIComponent(dataset.id)}/download`, dataset.filename);
+      toast("Dataset download started");
       break;
     }
     case "verify-version": {

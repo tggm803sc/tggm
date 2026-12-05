@@ -102,6 +102,40 @@ test("artifact upload, checksum verification, embeddings and honest unavailabili
   }
 });
 
+test("artifacts and datasets download with authentication and checksum-preserving bytes", async () => {
+  const harness = await makeHarness();
+  try {
+    const model = await harness.call("POST", "/v1/registry/models", { json: { name: "downloadable", kind: "embedding" } });
+    const modelId = model.data.model.id;
+    const payload = '{"download":"works"}';
+    await harness.call("PUT", `/v1/registry/models/${modelId}/versions/1.0.0?filename=weights.gguf`, {
+      body: new Uint8Array(Buffer.from(payload)),
+      headers: { "content-type": "application/octet-stream" },
+    });
+
+    const anonymous = await fetch(`${harness.server.url}/v1/registry/models/${modelId}/versions/1.0.0/download`);
+    assert.equal(anonymous.status, 401);
+
+    const response = await fetch(`${harness.server.url}/v1/registry/models/${modelId}/versions/1.0.0/download`, {
+      headers: { authorization: `Bearer ${harness.token}` },
+    });
+    assert.equal(response.status, 200);
+    assert.match(response.headers.get("content-disposition") ?? "", /weights\.gguf/);
+    assert.equal(await response.text(), payload);
+
+    const dataset = await harness.call("POST", "/v1/registry/datasets", {
+      json: { name: "download-set", format: "jsonl", content: '{"text":"a","label":"one"}\n{"text":"b","label":"two"}' },
+    });
+    const datasetResponse = await fetch(`${harness.server.url}/v1/registry/datasets/${dataset.data.dataset.id}/download`, {
+      headers: { authorization: `Bearer ${harness.token}` },
+    });
+    assert.equal(datasetResponse.status, 200);
+    assert.match(await datasetResponse.text(), /"label":"one"/);
+  } finally {
+    await harness.cleanup();
+  }
+});
+
 test("viewer tokens can read but not run inference", async () => {
   const harness = await makeHarness();
   try {

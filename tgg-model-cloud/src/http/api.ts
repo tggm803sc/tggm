@@ -1,6 +1,6 @@
 import path from "node:path";
 import { promises as fs } from "node:fs";
-import { removeIfExists } from "../core/fsx.ts";
+import { removeIfExists, statOrNull } from "../core/fsx.ts";
 import { badRequest, conflict, HttpError, notFound, payloadTooLarge } from "../core/errors.ts";
 import { CAPABILITIES, MODEL_FORMATS, MODEL_KINDS, RUNTIME_HINTS } from "../registry/types.ts";
 import { ENVIRONMENTS } from "../deployment/service.ts";
@@ -10,6 +10,7 @@ import { evaluateDataset } from "../jobs/evaluate.ts";
 import { scanForSecrets } from "../core/redact.ts";
 import { nowIso } from "../core/fsx.ts";
 import type { Router, RequestContext } from "./router.ts";
+import { sendFileDownload } from "./io.ts";
 import { API_VERSION, SERVICE_NAME, SERVICE_VERSION } from "../app.ts";
 import { loadProviderConfig } from "../runtimes/external.ts";
 
@@ -36,11 +37,13 @@ export function registerRoutes(router: Router): void {
   router.add("PUT", "/v1/registry/models/:id/versions/:version", uploadVersion, "operator");
   router.add("POST", "/v1/registry/models/:id/versions/import", importVersion, "operator");
   router.add("POST", "/v1/registry/models/:id/versions/:version/verify", verifyVersion, "operator");
+  router.add("GET", "/v1/registry/models/:id/versions/:version/download", downloadVersion, "viewer");
   router.add("DELETE", "/v1/registry/models/:id/versions/:version", deleteVersion, "admin");
   router.add("GET", "/v1/registry/datasets", listDatasets, "viewer");
   router.add("POST", "/v1/registry/datasets", createDataset, "operator");
   router.add("POST", "/v1/registry/datasets/upload", uploadDataset, "operator");
   router.add("GET", "/v1/registry/datasets/:id/rows", datasetRows, "viewer");
+  router.add("GET", "/v1/registry/datasets/:id/download", downloadDataset, "viewer");
   router.add("DELETE", "/v1/registry/datasets/:id", deleteDataset, "admin");
   router.add("GET", "/v1/registry/discover", discover, "viewer");
   router.add("GET", "/v1/registry/stats", registryStats, "viewer");
@@ -324,6 +327,44 @@ async function verifyVersion(context: RequestContext): Promise<unknown> {
     meta: { status: record.status },
   });
   return { version: record };
+}
+
+async function downloadVersion(context: RequestContext): Promise<unknown> {
+  const modelId = context.params.id ?? "";
+  const version = context.params.version ?? "";
+  const found = context.app.registry.getVersion(modelId, version);
+  if (!found) throw notFound(`Version ${version} not found for model ${modelId}`);
+  const file = context.app.registry.blobAbsolute(found.record.blobPath);
+  const stat = await statOrNull(file);
+  if (!stat) throw notFound("The artifact blob is missing from local storage; re-import it before downloading");
+  await context.app.audit.append({
+    actor: caller(context).actor,
+    role: caller(context).role,
+    action: "registry.version.download",
+    target: `${found.model.name}@${version}`,
+    ip: context.ip,
+    meta: { filename: found.record.filename, sizeBytes: stat.size },
+  });
+  await sendFileDownload(context.res, file, found.record.filename);
+  return undefined;
+}
+
+async function downloadDataset(context: RequestContext): Promise<unknown> {
+  const dataset = context.app.registry.getDataset(context.params.id ?? "");
+  if (!dataset) throw notFound(`Dataset ${context.params.id} not found`);
+  const file = context.app.registry.blobAbsolute(dataset.blobPath);
+  const stat = await statOrNull(file);
+  if (!stat) throw notFound("The dataset blob is missing from local storage");
+  await context.app.audit.append({
+    actor: caller(context).actor,
+    role: caller(context).role,
+    action: "registry.dataset.download",
+    target: dataset.id,
+    ip: context.ip,
+    meta: { filename: dataset.filename, sizeBytes: stat.size },
+  });
+  await sendFileDownload(context.res, file, dataset.filename, "application/octet-stream");
+  return undefined;
 }
 
 async function deleteVersion(context: RequestContext): Promise<unknown> {
