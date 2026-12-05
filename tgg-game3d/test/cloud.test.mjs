@@ -15,6 +15,8 @@ import {
   retryDelay,
   PENDING_RUN_KEY,
 } from '../src/cloud.js';
+import { SAVE_VERSION, setCareerProgression, defaultProgress } from '../src/progress.js';
+import { emptyCareerProgression } from '../src/career-progression.js';
 
 function stubFetch(responses) {
   const calls = [];
