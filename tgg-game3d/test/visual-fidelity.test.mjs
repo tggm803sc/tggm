@@ -50,3 +50,13 @@ test('high-rise balconies and metal rails are batched instead of built per build
   assert.ok(city.includes('balconyRails.instanceMatrix.needsUpdate = true'));
   assert.ok(city.includes('group.add(balconyDecks, balconyRails)'));
 });
+
+test('sidewalk trees are distributed by block and rendered in two instanced batches', () => {
+  assert.ok(city.includes('const treeSpots = []'));
+  assert.ok(city.includes('if (landmarkKeys.has'));
+  assert.ok(city.includes('new THREE.InstancedMesh(\n    new THREE.CylinderGeometry(0.18, 0.28, 4.4, 8)'));
+  assert.ok(city.includes('new THREE.InstancedMesh(\n    new THREE.SphereGeometry(2.8, 10, 8)'));
+  assert.ok(city.includes('treeTrunks.instanceMatrix.needsUpdate = true'));
+  assert.ok(city.includes('treeCanopies.instanceMatrix.needsUpdate = true'));
+  assert.ok(city.includes('group.add(treeTrunks, treeCanopies)'));
+});
