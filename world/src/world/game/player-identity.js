@@ -304,7 +304,8 @@ export function createPlayerIdentityFigure({ resource, role = 'idle', avatar = {
   proxy.addTo(proxyGroup);
 
   const lod = new THREE.LOD();
-  lod.name = 'player-identity-lod';
+  // Keep the public scene identity stable for vehicle seating, scene swaps and tests.
+  lod.name = 'player-identity';
   lod.addLevel(model, CHARACTER_LOD[0].distance);
   lod.addLevel(proxyGroup, CHARACTER_LOD[1].distance);
   const hidden = new THREE.Object3D();
