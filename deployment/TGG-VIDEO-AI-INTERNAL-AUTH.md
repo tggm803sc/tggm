@@ -16,7 +16,7 @@ It writes `.env.tgg.local` with mode `0600`, refuses to overwrite an existing fi
 
 ```sh
 docker compose --env-file .env.tgg.local -f deployment/DockerComposeTopology.yml config
-docker compose --env-file .env.tgg.local -f deployment/DockerComposeTopology.yml up -d --build web video-ai
+docker compose --env-file .env.tgg.local -f deployment/DockerComposeTopology.yml up -d --build web video-ai video-ai-worker
 ```
 
 The same generated token is injected into the `web` and `video-ai` services. The bootstrap does not create vendor API keys. Keep `.env.tgg.local` private.
