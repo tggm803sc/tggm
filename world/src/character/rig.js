@@ -241,6 +241,21 @@ export function boneHierarchy(char) {
 }
 
 /**
+ * Read one component of an attribute, interleaved or tightly packed.
+ *
+ * A glTF loader may hand back an InterleavedBufferAttribute when the exporter
+ * shares one buffer across POSITION/JOINTS_0/WEIGHTS_0. Its `.array` is the
+ * whole interleaved buffer, so indexing it as if it were tightly packed reads
+ * the neighbouring vertices' bytes and invents stray bone references. The
+ * attribute's own accessors know the stride.
+ */
+function attributeComponent(attribute, index, component) {
+  const getter = ['getX', 'getY', 'getZ', 'getW'][component];
+  if (typeof attribute[getter] === 'function') return attribute[getter](index);
+  return attribute.array[index * attribute.itemSize + component];
+}
+
+/**
  * Inspect the real skinIndex/skinWeight attributes on a character mesh.
  * Returns counts and structural errors rather than assuming the weights are valid.
  */
@@ -274,8 +289,8 @@ export function inspectSkinWeights(mesh, boneCount = 0) {
     let sum = 0;
     let influences = 0;
     for (let component = 0; component < skinWeight.itemSize; component += 1) {
-      const weight = skinWeight.array[i * skinWeight.itemSize + component];
-      const boneIndex = skinIndex.array[i * skinIndex.itemSize + component];
+      const weight = attributeComponent(skinWeight, i, component);
+      const boneIndex = attributeComponent(skinIndex, i, component);
       if (!Number.isFinite(weight)) {
         base.nonFiniteWeights += 1;
         continue;

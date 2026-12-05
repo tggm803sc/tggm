@@ -76,6 +76,14 @@ test('the humanoid contract covers the slots a clip will drive', () => {
   for (const slot of REQUIRED_SLOTS) assert.ok(slots[slot], `${slot} did not map`);
 });
 
+test('Mixamo shin names map onto the lower-leg slots', () => {
+  const mixamo = BONE_NAMES.map((name) => ({ LeftLowerLeg: 'LeftLeg', RightLowerLeg: 'RightLeg' }[name] || name));
+  const { slots, missing } = inferHumanoidBones(makeSkinnedCharacter({ bones: mixamo }).root);
+  assert.equal(missing.length, 0);
+  assert.equal(slots.lowerLegL?.name, 'LeftLeg');
+  assert.equal(slots.lowerLegR?.name, 'RightLeg');
+});
+
 test('a valid skinned character passes validation with real weights', () => {
   const { root } = makeSkinnedCharacter();
   const verdict = validateCharacter(root);
