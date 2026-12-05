@@ -308,14 +308,14 @@ export function validateGLB(input, limits = GLB_LIMITS) {
 
 // Loads a GLB through three's loader. Imported lazily so the loader is only part of
 // the bundle once an authored asset actually ships.
-export async function loadGLB(url, { THREE, GLTFLoader } = {}) {
+export async function loadGLB(url, { THREE, GLTFLoader, limits = GLB_LIMITS } = {}) {
   const three = THREE ?? (await import('three'));
   const loaderModule =
     GLTFLoader ?? (await import('three/examples/jsm/loaders/GLTFLoader.js')).GLTFLoader;
   const response = await fetch(url);
   if (!response.ok) throw new GLBError(`${url} returned ${response.status}`);
   const buffer = await response.arrayBuffer();
-  const check = validateGLB(buffer);
+  const check = validateGLB(buffer, limits);
   if (!check.ok) throw new GLBError(`${url} failed validation: ${check.errors.join('; ')}`);
   const { json } = parseGLB(buffer);
   const externalUris = [
@@ -332,14 +332,14 @@ export async function loadGLB(url, { THREE, GLTFLoader } = {}) {
 
 // Loads an in-memory GLB selected by the user. GLB embeds its binary and images,
 // so the parser receives an empty resource base and never fetches sibling files.
-export async function loadGLBBuffer(input, { THREE, GLTFLoader } = {}) {
+export async function loadGLBBuffer(input, { THREE, GLTFLoader, limits = GLB_LIMITS } = {}) {
   const buffer = input instanceof ArrayBuffer
     ? input
     : ArrayBuffer.isView(input)
       ? input.buffer.slice(input.byteOffset, input.byteOffset + input.byteLength)
       : null;
   if (!buffer) throw new GLBError('loadGLBBuffer expects an ArrayBuffer or typed array');
-  const check = validateGLB(buffer);
+  const check = validateGLB(buffer, limits);
   if (!check.ok) throw new GLBError(`uploaded GLB failed validation: ${check.errors.join('; ')}`);
   const { json } = parseGLB(buffer);
   const externalUris = [
