@@ -198,6 +198,7 @@ function makeSignTexture(label, color) {
 export function createCity() {
   const random = createSeededRandom(861306);
   const group = new THREE.Group();
+  const matrix = new THREE.Matrix4();
 
   const groundMaterial = new THREE.MeshStandardMaterial({
     map: makeGroundTexture(random),
@@ -275,13 +276,48 @@ export function createCity() {
   manholes.instanceMatrix.needsUpdate = true;
   group.add(manholes);
 
+  // Zebra crossings at every intersection. A single instanced mesh keeps the
+  // added street markings to one draw call across the full 8x8 road grid.
+  const crosswalkGeometry = new THREE.BoxGeometry(8.4, 0.028, 0.52);
+  const crosswalkMaterial = new THREE.MeshStandardMaterial({
+    color: 0xdce2e7,
+    roughness: 0.82,
+    metalness: 0,
+  });
+  const crosswalkCount = ROAD_LINES.length * ROAD_LINES.length * 4 * 5;
+  const crosswalks = new THREE.InstancedMesh(crosswalkGeometry, crosswalkMaterial, crosswalkCount);
+  let crosswalkIndex = 0;
+  const crosswalkRotation = new THREE.Quaternion();
+  for (const x of ROAD_LINES) {
+    for (const z of ROAD_LINES) {
+      for (const side of [-1, 1]) {
+        for (let stripe = 0; stripe < 5; stripe += 1) {
+          const offset = side * (5.4 + stripe * 1.08);
+          matrix.compose(
+            new THREE.Vector3(x, 0.058, z + offset),
+            crosswalkRotation,
+            new THREE.Vector3(1, 1, 1),
+          );
+          crosswalks.setMatrixAt(crosswalkIndex++, matrix);
+          matrix.compose(
+            new THREE.Vector3(x + offset, 0.058, z),
+            new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI / 2),
+            new THREE.Vector3(1, 1, 1),
+          );
+          crosswalks.setMatrixAt(crosswalkIndex++, matrix);
+        }
+      }
+    }
+  }
+  crosswalks.instanceMatrix.needsUpdate = true;
+  group.add(crosswalks);
+
   // Raised sidewalks, so the blocks read as solid curbs.
   const sidewalkGeometry = new THREE.BoxGeometry(BLOCK, 0.5, BLOCK);
   // AO uses the glTF-style second UV channel; copy the box UVs for this tiled material.
   sidewalkGeometry.setAttribute('uv1', sidewalkGeometry.attributes.uv);
   const sidewalkMaterial = makePaverMaterial({ repeat: 2, tiles: 8 });
   const slabs = new THREE.InstancedMesh(sidewalkGeometry, sidewalkMaterial, BLOCKS.length);
-  const matrix = new THREE.Matrix4();
   BLOCKS.forEach((block, index) => {
     matrix.makeTranslation(block.x, 0.25, block.z);
     slabs.setMatrixAt(index, matrix);

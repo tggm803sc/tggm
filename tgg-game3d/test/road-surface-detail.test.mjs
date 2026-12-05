@@ -24,3 +24,18 @@ test('road detail placement stays on the existing road grid', () => {
   assert.ok(city.includes('new THREE.Vector3(line + (random() - 0.5) * 5.5, 0.026, along)'));
   assert.ok(city.includes('matrix.makeTranslation(line, 0.034, along)'));
 });
+
+test('city transform matrix exists before road instances are constructed', () => {
+  const declaration = city.indexOf('const matrix = new THREE.Matrix4()');
+  const firstRoadUse = city.indexOf('puddles.setMatrixAt');
+  assert.ok(declaration >= 0);
+  assert.ok(firstRoadUse >= 0);
+  assert.ok(declaration < firstRoadUse);
+});
+
+test('all intersections receive batched zebra crossings without per-prop meshes', () => {
+  assert.ok(city.includes('const crosswalkCount = ROAD_LINES.length * ROAD_LINES.length * 4 * 5'));
+  assert.ok(city.includes('new THREE.InstancedMesh(crosswalkGeometry, crosswalkMaterial, crosswalkCount)'));
+  assert.ok(city.includes('crosswalks.instanceMatrix.needsUpdate = true'));
+  assert.ok(city.includes('group.add(crosswalks)'));
+});
