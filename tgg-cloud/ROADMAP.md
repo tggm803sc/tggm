@@ -61,4 +61,11 @@ Percent complete is not assigned until each phase has testable acceptance eviden
 
 ## Current verified status
 
-The foundation and first console shell are on the feature branch. The console now performs server-side health probes for the three existing TGG services without exposing credentials to the browser. A healthy response proves reachability only; project data, deployment records, provider authorization, and external hosting are not yet integrated. No Cloudflare deployment or production activation is claimed.
+The foundation and first console shell are merged into `main` (PR #179, merge commit `728526b419ff3b71ea01b72e6f0723390aba4044`). The console performs server-side, no-store, read-only health probes for TGG Source (`/health`), TGG Projects (`/health`), TGG Deploy (`/v1/health`), and TGG CONNECT (`/health`). A healthy response proves reachability only; project records, deployment history, provider authorization, and external hosting are not yet integrated.
+
+The latest feature-branch verification completed successfully:
+- TGG App Check: passed.
+- TGG Framework Build Automation: all five jobs passed.
+- TGG FLOW Regression: passed.
+
+No Cloudflare authorization, Pages deployment, DNS/TLS automation, or production activation is claimed. TGG CUT STUDIO and its FreeBuff deployment were not changed.
