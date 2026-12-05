@@ -1,0 +1,105 @@
+{
+  "schemaVersion": "1.0.0",
+  "product": "TGG Film Production Supervisor Suite",
+  "version": "0.1.0",
+  "status": "foundation-local-first",
+  "supervisors": [
+    {
+      "id": "digital-production",
+      "name": "TGG Digital Production Supervisor",
+      "scope": [
+        "development",
+        "financing",
+        "preproduction",
+        "production",
+        "postproduction",
+        "delivery",
+        "marketing",
+        "distribution"
+      ],
+      "capabilities": [
+        "five-phase-feature-lifecycle",
+        "micro-indie-mid-tentpole-staffing",
+        "budget-reserve-planning",
+        "screenplay-slugline-breakdown",
+        "phase-task-tracking",
+        "local-production-risk-rules"
+      ]
+    },
+    {
+      "id": "concept-designer",
+      "name": "TGG Concept Designer Supervisor",
+      "scope": [
+        "visual-development",
+        "story-world",
+        "environment",
+        "character",
+        "costume",
+        "creature",
+        "props",
+        "vehicles",
+        "sets",
+        "storyboards",
+        "previs",
+        "color-script",
+        "key-art",
+        "vfx-concepts"
+      ],
+      "capabilities": [
+        "visual-development-briefs",
+        "concept-review-gates",
+        "local-design-coverage-suggestions",
+        "storyboard-previs-planning",
+        "concept-provenance-and-rights-review",
+        "storyboard-shot-planner",
+        "camera-blocking-and-lens-metadata",
+        "concept-prompt-package-export"
+      ]
+    }
+  ],
+  "departments": [
+    "executive-development",
+    "production-management",
+    "direction",
+    "writing-story",
+    "casting-talent",
+    "camera",
+    "lighting-grip",
+    "production-sound",
+    "production-design",
+    "costume-hmu",
+    "locations-logistics",
+    "stunts-safety",
+    "animation-vfx",
+    "editorial",
+    "sound-music",
+    "finishing-delivery",
+    "marketing-distribution"
+  ],
+  "lifecycle": [
+    "development",
+    "preproduction",
+    "production",
+    "post",
+    "distribution"
+  ],
+  "integrations": {
+    "tggFlow": "adapter-pending",
+    "tggModelCloud": "consumer-adapter-pending",
+    "conceptImageGeneration": "adapter-pending",
+    "animatorsSupervisor": "existing-workspace",
+    "vfxSupervisor": "existing-foundation",
+    "unreal": "separate-adapter-pending",
+    "browserRuntime": "separate-adapter-pending",
+    "tggModelCloudContract": "separate-model-cloud-feature-branch"
+  },
+  "guardrails": {
+    "humanApprovalRequired": true,
+    "legalClearanceRequired": true,
+    "rightsAndProvenanceRequired": true,
+    "safetyApprovalRequired": true,
+    "boxOfficeNotGuaranteed": true,
+    "conceptArtNotRuntimeProof": true,
+    "localStorageNotSharedStorage": true
+  }
+}
