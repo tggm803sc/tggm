@@ -374,6 +374,45 @@ test('invalid glTF rig and animation references are rejected structurally', () =
   assert.match(errors, /has no output accessor|missing output/i);
 });
 
+test('skin inspection reads interleaved skin attributes at their real stride', () => {
+  const char = studio.char;
+  const source = char.mesh.geometry;
+  const position = source.getAttribute('position');
+  const index = source.getAttribute('skinIndex');
+  const weight = source.getAttribute('skinWeight');
+  const count = position.count;
+  // An exporter that shares one buffer across POSITION/JOINTS_0/WEIGHTS_0 hands
+  // three.js an InterleavedBufferAttribute whose `.array` is the whole buffer.
+  // Indexing it as if it were packed reads other vertices and invents bad bones.
+  const stride = 3 + 4 + 4;
+  const data = new Float32Array(count * stride);
+  for (let v = 0; v < count; v += 1) {
+    const base = v * stride;
+    data[base] = position.getX(v);
+    data[base + 1] = position.getY(v);
+    data[base + 2] = position.getZ(v);
+    const indices = [index.getX(v), index.getY(v), index.getZ(v), index.getW(v)];
+    const weights = [weight.getX(v), weight.getY(v), weight.getZ(v), weight.getW(v)];
+    for (let component = 0; component < 4; component += 1) {
+      data[base + 3 + component] = indices[component];
+      data[base + 7 + component] = weights[component];
+    }
+  }
+  const buffer = new THREE.InterleavedBuffer(data, stride);
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.InterleavedBufferAttribute(buffer, 3, 0));
+  geometry.setAttribute('skinIndex', new THREE.InterleavedBufferAttribute(buffer, 4, 3));
+  geometry.setAttribute('skinWeight', new THREE.InterleavedBufferAttribute(buffer, 4, 7));
+  const mesh = new THREE.SkinnedMesh(geometry, char.mesh.material);
+  mesh.skeleton = char.mesh.skeleton;
+
+  const result = inspectSkinWeights(mesh, char.boneList.length);
+  assert.equal(result.stats.invalidBoneReferences, 0);
+  assert.equal(result.stats.unweightedVertices, 0);
+  assert.equal(result.stats.nonNormalizedVertices, 0);
+  assert.equal(result.ok, true, result.errors.join(' '));
+});
+
 test('skin inspection detects unweighted vertices and invalid bone references', () => {
   const char = studio.char;
   const mesh = new THREE.SkinnedMesh(char.mesh.geometry.clone(), char.mesh.material);

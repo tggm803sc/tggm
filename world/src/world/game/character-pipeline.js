@@ -38,8 +38,10 @@ export const HUMANOID_SLOTS = {
   handR: ['righthand', 'handr', 'rhand'],
   upperLegL: ['leftupperleg', 'upperlegl', 'lupperleg', 'lthigh', 'leftthigh', 'leftupleg'],
   upperLegR: ['rightupperleg', 'upperlegr', 'rupperleg', 'rthigh', 'rightthigh', 'rightupleg'],
-  lowerLegL: ['leftlowerleg', 'lowerlegl', 'llowerleg', 'lcalf', 'lshin', 'leftshin'],
-  lowerLegR: ['rightlowerleg', 'lowerlegr', 'rlowerleg', 'rcalf', 'rshin', 'rightshin'],
+  // Mixamo names the shin "LeftLeg"/"RightLeg" under "LeftUpLeg", so these
+  // aliases only ever match a rig that also has the upper-leg bone above.
+  lowerLegL: ['leftlowerleg', 'lowerlegl', 'llowerleg', 'lcalf', 'lshin', 'leftshin', 'leftleg'],
+  lowerLegR: ['rightlowerleg', 'lowerlegr', 'rlowerleg', 'rcalf', 'rshin', 'rightshin', 'rightleg'],
   footL: ['leftfoot', 'footl', 'lfoot'],
   footR: ['rightfoot', 'footr', 'rfoot'],
 };
