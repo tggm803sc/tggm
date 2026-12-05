@@ -1,0 +1,141 @@
+{
+  "schemaVersion": "1.0.0",
+  "service": "tgg-model-cloud",
+  "bridge": "tgg-universal-ai-bridge",
+  "status": "architecture-defined",
+  "statusValues": [
+    "available",
+    "degraded",
+    "awaiting-infrastructure",
+    "blocked"
+  ],
+  "capabilityRuntimeTruth": {
+    "text.embed": {
+      "status": "available",
+      "implementation": "built-in lexical embedding",
+      "notes": "Deterministic 256-dimension hashed lexical embedding; not a neural model."
+    },
+    "text.classify": {
+      "status": "available",
+      "implementation": "built-in hashed-centroid classifier",
+      "notes": "Local classifier trained from a registered labelled dataset."
+    },
+    "text.generate": {
+      "status": "awaiting-infrastructure",
+      "implementation": null,
+      "notes": "Requires a healthy Ollama or llama.cpp runtime and a promoted model version."
+    },
+    "image.generate": {
+      "status": "awaiting-infrastructure",
+      "implementation": null,
+      "notes": "No image runtime adapter is implemented."
+    },
+    "audio.transcribe": {
+      "status": "awaiting-infrastructure",
+      "implementation": null,
+      "notes": "No audio runtime adapter is implemented."
+    },
+    "audio.synthesize": {
+      "status": "awaiting-infrastructure",
+      "implementation": null,
+      "notes": "No audio runtime adapter is implemented."
+    },
+    "multimodal.understand": {
+      "status": "awaiting-infrastructure",
+      "implementation": null,
+      "notes": "No multimodal runtime adapter is implemented."
+    }
+  },
+  "integrations": [
+    {
+      "app": "tgg-world",
+      "required": [
+        "text.generate",
+        "text.classify",
+        "text.embed"
+      ],
+      "optional": [],
+      "degrade": "Keep missions, saves, progression, and deterministic fallback independent of model availability."
+    },
+    {
+      "app": "graphics-studio",
+      "required": [
+        "image.generate",
+        "text.embed",
+        "text.generate"
+      ],
+      "optional": [],
+      "degrade": "Asset metadata and embedding workflows may remain available; image generation must be disabled until a real adapter is healthy."
+    },
+    {
+      "app": "vfx-supervisor",
+      "required": [
+        "multimodal.understand",
+        "image.generate",
+        "text.embed"
+      ],
+      "optional": [],
+      "degrade": "Review metadata can operate; visual understanding and image generation remain gated."
+    },
+    {
+      "app": "sound-studio",
+      "required": [
+        "audio.transcribe",
+        "text.embed"
+      ],
+      "optional": [
+        "audio.synthesize"
+      ],
+      "degrade": "Audio editing remains independent; transcription/synthesis are separately gated."
+    },
+    {
+      "app": "tgg-os",
+      "required": [
+        "text.generate",
+        "text.classify",
+        "text.embed"
+      ],
+      "optional": [],
+      "degrade": "Core OS navigation and apps never depend on inference availability."
+    },
+    {
+      "app": "connect",
+      "required": [
+        "text.generate",
+        "text.embed"
+      ],
+      "optional": [],
+      "degrade": "Model Cloud handshake does not authorize third-party provider access."
+    },
+    {
+      "app": "autopilot",
+      "required": [
+        "text.classify",
+        "text.generate"
+      ],
+      "optional": [],
+      "degrade": "Local classification may work; generation and agent actions require separate gates."
+    }
+  ],
+  "security": {
+    "handshake": "reuse-model-cloud-signed-integration-contract-v1",
+    "publicKeyEndpoint": "GET /v1/public-key",
+    "inventoryEndpoint": "GET /v1/integrations",
+    "handshakeEndpoint": "POST /v1/integrations/:app/handshake",
+    "secretStorage": "server-side-only",
+    "browserStorage": "never-store-bearer-tokens-or-private-keys",
+    "promptOutputLogging": "disabled-by-default",
+    "providerAuthorization": "separate-explicit-connect-flow"
+  },
+  "gates": [
+    "contract-version",
+    "signature-verification",
+    "scope-subset",
+    "runtime-capability",
+    "model-health",
+    "positive-and-negative-auth",
+    "timeout-cancellation-redaction",
+    "desktop-and-390px-mobile",
+    "no-production-side-effects"
+  ]
+}
