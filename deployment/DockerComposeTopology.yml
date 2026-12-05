@@ -69,6 +69,8 @@ services:
       NODE_ENV: production
       TGG_DEPLOY_URL: http://tgg-deploy:8788
       TGG_DEPLOY_TOKEN: ${TGG_DEPLOY_TOKEN:?TGG_DEPLOY_TOKEN is required}
+      TGG_PROJECTS_URL: ${TGG_PROJECTS_URL:-http://tgg-projects:10020}
+      TGG_PROJECTS_INTERNAL_TOKEN: ${TGG_PROJECTS_INTERNAL_TOKEN:-}
       TGG_WEBSITE_ARTIFACT_ROOT: /var/lib/tgg-deploy-artifacts
     volumes:
       - tgg_deploy_artifacts:/var/lib/tgg-deploy-artifacts
