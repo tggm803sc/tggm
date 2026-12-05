@@ -89,3 +89,21 @@ test("health separates signed identity from unavailable inference", async () => 
     (error: unknown) => error instanceof CapabilityUnavailableError && error.capability === "text.embed",
   );
 });
+
+test("adapter gates inference against the signed runtime inventory and forwards supported requests", async () => {
+  const calls: string[] = [];
+  const client = {
+    handshake: async (app: HandshakePayload["app"]) => handshake(app, true),
+    generateText: async (input: { prompt: string }) => { calls.push("generate"); return { output: { text: input.prompt } }; },
+    embed: async (input: { input: string | string[] }) => { calls.push("embed"); return { output: { embeddings: input.input } }; },
+    classify: async (input: { text: string }) => { calls.push("classify"); return { output: { label: input.text } }; },
+  };
+  const adapter = createTggWorldBridgeAdapter(client as never);
+  const generated = await adapter.generateText({ prompt: "Draft a mission beat." });
+  assert.equal((generated as { output: { text: string } }).output.text, "Draft a mission beat.");
+  await assert.rejects(adapter.embed({ input: "approved lore" }), (error: unknown) =>
+    error instanceof CapabilityUnavailableError && error.capability === "text.embed");
+  await assert.rejects(adapter.classify({ text: "test", datasetId: "approved-dataset" }), (error: unknown) =>
+    error instanceof CapabilityUnavailableError && error.capability === "text.classify");
+  assert.deepEqual(calls, ["generate"]);
+});
