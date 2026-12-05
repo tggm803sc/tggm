@@ -118,7 +118,7 @@ export function parseScreenplay(text) {
  for(let i=0;i<lines.length;i++){
   const match=lines[i].match(heading);
   if(!match)continue;
-  const slugline=lines[i].trim().replace(/^\\d+\\s+/, '');
+  const slugline=lines[i].trim();
   const parts=match[2].split(/\\s+-\\s+/);
   const location=(parts[0]||'').trim();
   const timeOfDay=(parts[1]||'UNSPECIFIED').trim();
