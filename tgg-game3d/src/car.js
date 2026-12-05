@@ -220,6 +220,14 @@ export class Car {
     this.group.add(glow);
   }
 
+  setNightFactor(value = 1) {
+    const night = THREE.MathUtils.clamp(Number(value) || 0, 0, 1);
+    for (const light of this.headlightSpots) {
+      light.intensity = 470 * night;
+    }
+    return night;
+  }
+
   reset(x, z, heading) {
     this.pos.set(x, 0, z);
     this.heading = heading;
