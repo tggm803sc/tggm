@@ -10,6 +10,13 @@ export const CAREER_XP_LIMIT = 1_000_000;
 export const CAREER_REPUTATION_LIMIT = 100_000;
 
 const CAREER_IDS = new Set(CAREER_OPTIONS.map((career) => career.id));
+const CAREER_ALIASES = Object.freeze({
+  filmmaker: 'actor-filmmaker',
+  creator: 'content-creator',
+  entrepreneur: 'entertainment-entrepreneur',
+  promoter: 'event-promoter',
+});
+const canonicalCareerId = (id) => CAREER_ALIASES[id] ?? id;
 export const CAREER_LEVEL_MAX = CAREER_LEVEL_THRESHOLDS.length;
 export const CAREER_NOT_SELECTED = 'No career selected · choose your path on the start card';
 
@@ -57,22 +64,22 @@ export const CAREER_MILESTONES = Object.freeze({
     'maya:release-complete': Object.freeze({ xp: 180, reputation: 40 }),
     'act1:run-complete': Object.freeze({ xp: 40, reputation: 3 }),
   }),
-  filmmaker: Object.freeze({
+  'actor-filmmaker': Object.freeze({
     'maya:assignments-complete': Object.freeze({ xp: 110, reputation: 8 }),
     'maya:review-approved': Object.freeze({ xp: 140, reputation: 12 }),
     'maya:release-complete': Object.freeze({ xp: 220, reputation: 26 }),
   }),
-  creator: Object.freeze({
+  'content-creator': Object.freeze({
     'maya:met': Object.freeze({ xp: 70, reputation: 14 }),
     'maya:assignments-complete': Object.freeze({ xp: 90, reputation: 14 }),
     'maya:release-complete': Object.freeze({ xp: 200, reputation: 44 }),
   }),
-  entrepreneur: Object.freeze({
+  'entertainment-entrepreneur': Object.freeze({
     'airport-cargo:cargo-delivered': Object.freeze({ xp: 120, reputation: 10 }),
     'airport-cargo:van-returned': Object.freeze({ xp: 160, reputation: 14 }),
     'maya:release-complete': Object.freeze({ xp: 240, reputation: 26 }),
   }),
-  promoter: Object.freeze({
+  'event-promoter': Object.freeze({
     'airport-cargo:cargo-loaded': Object.freeze({ xp: 110, reputation: 8 }),
     'airport-cargo:van-returned': Object.freeze({ xp: 180, reputation: 18 }),
     'maya:met': Object.freeze({ xp: 50, reputation: 8 }),
@@ -87,7 +94,14 @@ function normalizeMilestones(value) {
   if (!Array.isArray(value)) return [];
   return [...new Set(value
     .filter((id) => typeof id === 'string' && id.trim().length > 0 && id.length <= 96)
-    .map((id) => id.trim()))].slice(-CAREER_MILESTONE_LIMIT);
+    .map((id) => {
+      const clean = id.trim();
+      const separator = clean.indexOf(':');
+      if (separator < 0) return clean;
+      const prefix = clean.slice(0, separator);
+      const canonical = canonicalCareerId(prefix);
+      return canonical === prefix ? clean : `${canonical}${clean.slice(separator)}`;
+    }))].slice(-CAREER_MILESTONE_LIMIT);
 }
 
 export function careerLevelForXp(xp) {
@@ -121,15 +135,22 @@ export function hasCareerProgress(value) {
 export function normalizeCareerProgression(value) {
   const normalized = emptyCareerProgression();
   if (!value || typeof value !== 'object' || Array.isArray(value)) return normalized;
-  for (const id of CAREER_IDS) {
-    const entry = value[id];
-    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) continue;
-    const xp = boundedInteger(entry.xp, CAREER_XP_LIMIT);
+  // Read both canonical and pre-canonical save keys. If both exist, preserve the
+  // stronger record and union milestone IDs instead of dropping older progress.
+  for (const [storedId, entry] of Object.entries(value)) {
+    const id = canonicalCareerId(storedId);
+    if (!CAREER_IDS.has(id) || !entry || typeof entry !== 'object' || Array.isArray(entry)) continue;
+    const previous = normalized[id];
+    const xp = Math.max(previous.xp, boundedInteger(entry.xp, CAREER_XP_LIMIT));
+    const reputation = Math.max(previous.reputation, boundedInteger(entry.reputation, CAREER_REPUTATION_LIMIT));
     normalized[id] = {
       xp,
-      reputation: boundedInteger(entry.reputation, CAREER_REPUTATION_LIMIT),
+      reputation,
       level: careerLevelForXp(xp),
-      completedMilestones: normalizeMilestones(entry.completedMilestones),
+      completedMilestones: [...new Set([
+        ...previous.completedMilestones,
+        ...normalizeMilestones(entry.completedMilestones),
+      ])].slice(-CAREER_MILESTONE_LIMIT),
     };
   }
   return normalized;
@@ -140,6 +161,7 @@ export function normalizeCareerProgression(value) {
  * career and a stable milestone ID; repeating a completed ID is a no-op.
  */
 export function awardCareerProgress(value, careerId, award = {}) {
+  careerId = canonicalCareerId(careerId);
   const current = normalizeCareerProgression(value);
   if (!CAREER_IDS.has(careerId)) {
     return { changed: false, reason: 'unknown-career', progression: current };
@@ -184,6 +206,7 @@ export function awardCareerProgress(value, careerId, award = {}) {
 
 /** The reward a career earns for one existing campaign beat, or null. */
 export function careerMilestoneFor(careerId, eventId) {
+  careerId = canonicalCareerId(careerId);
   if (!CAREER_IDS.has(careerId) || typeof eventId !== 'string') return null;
   const reward = CAREER_MILESTONES[careerId]?.[eventId];
   if (!reward) return null;
@@ -235,6 +258,7 @@ export function careerProgressionSnapshot(value) {
 
 /** Every career's own milestones, in the order they can be earned. */
 export function careerMilestones(careerId) {
+  careerId = canonicalCareerId(careerId);
   return Object.freeze(
     Object.keys(CAREER_MILESTONES[careerId] ?? {})
       .map((eventId) => careerMilestoneFor(careerId, eventId))
@@ -244,6 +268,7 @@ export function careerMilestones(careerId) {
 
 /** The first milestone this career has not banked yet, or null when all are in. */
 export function nextCareerMilestone(value, careerId) {
+  careerId = canonicalCareerId(careerId);
   const entry = normalizeCareerProgression(value)[careerId];
   if (!entry) return null;
   return careerMilestones(careerId)
@@ -252,6 +277,7 @@ export function nextCareerMilestone(value, careerId) {
 
 /** Level, XP, reputation and milestone counts for one career lane. */
 export function careerProgressSummary(value, careerId) {
+  careerId = canonicalCareerId(careerId);
   const entry = normalizeCareerProgression(value)[careerId];
   if (!entry) return null;
   const milestones = careerMilestones(careerId);
@@ -272,6 +298,7 @@ export function careerProgressSummary(value, careerId) {
 
 /** One compact HUD line. Careers with long labels are bounded by CAREER_OPTIONS. */
 export function careerStatusLabel(value, careerId) {
+  careerId = canonicalCareerId(careerId);
   const summary = careerProgressSummary(value, careerId);
   if (!summary) return CAREER_NOT_SELECTED;
   const label = CAREER_OPTIONS.find((career) => career.id === careerId)?.label ?? careerId;
