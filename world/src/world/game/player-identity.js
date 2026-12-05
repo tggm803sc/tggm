@@ -17,7 +17,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 import { createCrowd } from './crowd-figures.js';
-import { resolveAvatarPalette } from '../avatar-config.js';
+import { resolveCrowdPalette } from './crowd-palette.js';
 import { CHARACTER_LOD } from './character-catalog.js';
 
 export const PLAYER_IDENTITY = Object.freeze({
@@ -272,7 +272,7 @@ export function createPlayerIdentityFigure({ resource, role = 'idle', avatar = {
   // the same low-cost instanced figure used by the district crowd. The proxy
   // inherits the saved avatar palette so the player does not change clothing
   // colours when the camera pulls back. The 42 m level is intentionally empty.
-  const palette = resolveAvatarPalette(avatar);
+  const palette = resolveCrowdPalette(avatar);
   const proxy = createCrowd({
     count: 1,
     seed: proxySeed,
@@ -290,7 +290,9 @@ export function createPlayerIdentityFigure({ resource, role = 'idle', avatar = {
   proxy.addTo(proxyGroup);
 
   const lod = new THREE.LOD();
-  lod.name = 'player-identity-lod';
+  // Keep the figure-root name the rest of the world (and the seat fit suites)
+  // looks up; the LOD itself is the player identity, not a separate object.
+  lod.name = 'player-identity';
   lod.addLevel(model, CHARACTER_LOD[0].distance);
   lod.addLevel(proxyGroup, CHARACTER_LOD[1].distance);
   const hidden = new THREE.Object3D();
