@@ -22,3 +22,24 @@ test('level prompt package carries ordered gameplay beats and TGG platform const
  assert.match(prompt.prompt,/Salt Flats airport/);
  assert.match(prompt.prompt,/platform performance budgets/);
 });
+
+
+import {buildGameFlowImportPlan} from '../src/domain.js';
+test('game production exports a safe TGG FLOW import plan without completing work',()=>{
+ const state=createInitialState();
+ state.project.title='TGG World';
+ state.tasks=[
+  createTask({title:'Build Midtown mission',phase:'production',department:'dept-4',owner:'Level Design',priority:'High',status:'Ready'},()=> 'mission-task'),
+  createTask({title:'Already reviewed',phase:'preproduction',status:'Done'},()=> 'done-task')
+ ];
+ state.concepts=[createConcept({title:'Airport cargo terminal',purpose:'Mission environment',description:'A cargo terminal concept'},()=> 'concept-1')];
+ state.levels=[createLevelBlueprint({title:'Salt Flats return',goal:'Deliver cargo',location:'Airport',beats:'Load\\nDrive\\nDeliver'},()=> 'level-1')];
+ const plan=buildGameFlowImportPlan(state,'2026-12-05T12:00:00.000Z');
+ assert.equal(plan.schema,'tgg.flow-import-plan.v1');
+ assert.equal(plan.definition.id,'tgg-game-tgg-world-production-v1');
+ assert.equal(plan.execution.id,'tgg-game-tgg-world-run-20261205120000');
+ assert.equal(plan.tasks.length,3);
+ assert.ok(plan.tasks.every(task=>task.task_type==='human'&&task.project_id===null&&task.max_attempts===1));
+ assert.equal(plan.completedSourceTasks.length,1);
+ assert.ok(plan.safeguards.some(item=>item.includes('never marks work complete')));
+});
