@@ -58,12 +58,12 @@ test('one milestone awards XP and reputation once and reports a level-up', () =>
 });
 
 test('awards affect only the selected career', () => {
-  const result = awardCareerProgress(emptyCareerProgression(), 'promoter', {
+  const result = awardCareerProgress(emptyCareerProgression(), 'event-promoter', {
     milestoneId: 'first-event-settled',
     xp: 250,
     reputation: 20,
   });
-  assert.equal(result.progression['promoter'].xp, 250);
+  assert.equal(result.progression['event-promoter'].xp, 250);
   assert.equal(result.progression.artist.xp, 0);
   assert.equal(result.progression.dj.reputation, 0);
 });
@@ -87,4 +87,25 @@ test('normalization bounds numbers, derives level, and removes unknown career ke
     completedMilestones: ['one'],
   });
   assert.equal(Object.hasOwn(result, 'unknown'), false);
+});
+
+
+test('legacy career save keys migrate into canonical lanes without losing earned progress', () => {
+  const migrated = normalizeCareerProgression({
+    filmmaker: { xp: 220, reputation: 26, completedMilestones: ['filmmaker:maya:release-complete'] },
+    creator: { xp: 200, reputation: 44, completedMilestones: ['creator:maya:release-complete'] },
+    entrepreneur: { xp: 120, reputation: 10, completedMilestones: ['entrepreneur:airport-cargo:cargo-delivered'] },
+    promoter: { xp: 290, reputation: 26, completedMilestones: ['promoter:airport-cargo:van-returned'] },
+    'event-promoter': { xp: 300, reputation: 30, completedMilestones: ['event-promoter:maya:met'] },
+  });
+  assert.equal(migrated['actor-filmmaker'].xp, 220);
+  assert.equal(migrated['content-creator'].xp, 200);
+  assert.equal(migrated['entertainment-entrepreneur'].xp, 120);
+  assert.equal(migrated['event-promoter'].xp, 300);
+  assert.deepEqual(migrated['actor-filmmaker'].completedMilestones, ['actor-filmmaker:maya:release-complete']);
+  assert.deepEqual(migrated['content-creator'].completedMilestones, ['content-creator:maya:release-complete']);
+  assert.deepEqual(migrated['event-promoter'].completedMilestones, [
+    'event-promoter:airport-cargo:van-returned',
+    'event-promoter:maya:met',
+  ]);
 });
