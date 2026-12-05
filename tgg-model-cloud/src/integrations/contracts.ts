@@ -7,7 +7,9 @@ export type IntegrationApp =
   | "connect"
   | "autopilot"
   | "film-production-supervisor"
-  | "concept-designer-supervisor"\n  | "game-production-supervisor"\n  | "game-concept-designer-supervisor";
+  | "concept-designer-supervisor"
+  | "game-production-supervisor"
+  | "game-concept-designer-supervisor";
 
 export interface IntegrationContract {
   app: IntegrationApp;
