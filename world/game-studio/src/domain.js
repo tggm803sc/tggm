@@ -166,3 +166,65 @@ if(state?.levels?.some(l=>!l.id||!l.title||!Array.isArray(l.beats)))issues.push(
 if(state?.risks?.some(r=>!r.id||!r.title||!r.mitigation||r.score!==r.impact*r.probability))issues.push('A risk record is malformed.');
 return{ok:issues.length===0,issues};
 }
+
+
+function flowSlug(value) {
+  return String(value || "project").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 36) || "project";
+}
+
+export function buildGameFlowImportPlan(state, generatedAt = new Date().toISOString()) {
+  if (!state || !Array.isArray(state.tasks) || !Array.isArray(state.concepts) || !Array.isArray(state.levels)) {
+    throw new TypeError("A valid game production state is required.");
+  }
+  const projectTitle = String(state.project?.title || "TGG Game Project").trim() || "TGG Game Project";
+  const slug = flowSlug(projectTitle);
+  const stamp = new Date(generatedAt).toISOString().replace(/[^0-9]/g, "").slice(0, 14);
+  const definitionId = "tgg-game-" + slug + "-production-v1";
+  const executionId = "tgg-game-" + slug + "-run-" + stamp;
+  const candidates = [
+    ...state.tasks.map(task => ({
+      sourceType: "production-task", sourceId: task.id, taskName: task.title,
+      input: { phase: task.phase, department: task.department, owner: task.owner, priority: task.priority, definition: task.definition, sourceStatus: task.status }
+    })).filter(task => task.input.sourceStatus !== "Done"),
+    ...state.concepts.filter(concept => concept.status !== "Approved").map(concept => ({
+      sourceType: "concept-review", sourceId: concept.id, taskName: "Concept review: " + concept.title,
+      input: { category: concept.category, purpose: concept.purpose, description: concept.description, interaction: concept.interaction, status: concept.status }
+    })),
+    ...state.levels.filter(level => level.status !== "Approved").map(level => ({
+      sourceType: "level-review", sourceId: level.id, taskName: "Level review: " + level.title,
+      input: { type: level.type, goal: level.goal, location: level.location, beats: level.beats, validation: level.validation, status: level.status }
+    }))
+  ];
+  const tasks = candidates.map((item, index) => {
+    const sourceId = flowSlug(item.sourceId || ("item-" + index));
+    return {
+      idempotency_key: executionId + "-" + sourceId,
+      execution_id: executionId,
+      definition_id: definitionId,
+      task_name: String(item.taskName || "Untitled production task").slice(0, 180),
+      task_type: "human",
+      task_reference: "game-production-supervisor",
+      input: { sourceType: item.sourceType, sourceId: item.sourceId, projectTitle, ...item.input },
+      max_attempts: 1,
+      project_id: null,
+      metadata: { source: "tgg.game-production-pack.v1", supervisor: "game-production-supervisor", sourceStatusIsAdvisory: true }
+    };
+  });
+  const definitionTasks = tasks.map(task => ({
+    id: task.idempotency_key,
+    name: task.task_name,
+    task_type: task.task_type,
+    task_reference: task.task_reference
+  }));
+  const completed = state.tasks.filter(task => task.status === "Done").map(task => ({ id: task.id, title: task.title, status: task.status }));
+  return {
+    schema: "tgg.flow-import-plan.v1",
+    generatedAt,
+    source: { product: "TGG Game Production Supervisor", schema: "tgg.game-production-pack.v1", projectTitle, projectRef: null },
+    definition: { id: definitionId, name: projectTitle + " — Game Production", description: "Human-reviewed production tasks exported from the TGG Game Production Supervisor.", version: 1, tasks: definitionTasks, input_schema: {}, output_schema: {}, status: "active" },
+    execution: { id: executionId, definition_id: definitionId, definition_version: 1, input: { projectTitle, summary: summarizeGameProduction(state), completedSourceTasks: completed.length }, created_by: "game-production-supervisor", project_id: null, metadata: { source: "tgg.game-production-pack.v1", completedSourceTasks: completed } },
+    tasks,
+    completedSourceTasks: completed,
+    safeguards: ["Import creates pending human tasks only; it never marks work complete.", "No project_id is assigned until a real TGG FLOW project mapping exists.", "Task status from the source pack is advisory and must be reviewed.", "This is an offline import plan; no network request or credential is included."]
+  };
+}
