@@ -2,6 +2,8 @@ import { createPublicKey, verify as verifySignature } from "node:crypto";
 import type { IntegrationApp } from "./contracts.ts";
 import type { HandshakePayload, IntegrationView } from "./service.ts";
 import { canonicalize } from "./service.ts";
+import type { GatewayEnvelope } from "../gateway/gateway.ts";
+import type { TextGenerateResult, EmbedResult, ClassifyResult } from "../runtimes/types.ts";
 
 export interface BridgePublicKey {
   algorithm: "ed25519";
@@ -108,13 +110,28 @@ export class TggModelCloudBridgeClient {
     return payload;
   }
 
+  /** Send one text-generation request. No automatic retry: POST inference is not assumed idempotent. */
+  async generateText(input: { prompt: string; model?: string | null; maxTokens?: number; temperature?: number }): Promise<GatewayEnvelope<TextGenerateResult>> {
+    return this.request<GatewayEnvelope<TextGenerateResult>>("/v1/text/generate", "POST", true, input);
+  }
+
+  /** Use the built-in or explicitly selected embedding runtime. */
+  async embed(input: { input: string | string[]; model?: string | null }): Promise<GatewayEnvelope<EmbedResult>> {
+    return this.request<GatewayEnvelope<EmbedResult>>("/v1/embeddings", "POST", true, input);
+  }
+
+  /** Classification requires an explicit registered dataset ID. */
+  async classify(input: { text: string; datasetId: string; model?: string | null }): Promise<GatewayEnvelope<ClassifyResult>> {
+    return this.request<GatewayEnvelope<ClassifyResult>>("/v1/classify", "POST", true, input);
+  }
+
   private assertPinnedKey(key: BridgePublicKey): void {
     if (!key || key.algorithm !== "ed25519" || key.keyId !== this.expectedKeyId || typeof key.publicKey !== "string") {
       throw new BridgeClientError("Model Cloud signing key does not match the configured trust pin.", 502, "key_pin_mismatch");
     }
   }
 
-  private async request<T>(pathname: string, method: "GET" | "POST", authenticated: boolean): Promise<T> {
+  private async request<T>(pathname: string, method: "GET" | "POST", authenticated: boolean, payload?: unknown): Promise<T> {
     const url = new URL(pathname.replace(/^\/+/, ""), this.baseUrl);
     const headers: Record<string, string> = { accept: "application/json" };
     if (authenticated) headers.authorization = `Bearer ${this.token}`;
@@ -124,7 +141,7 @@ export class TggModelCloudBridgeClient {
       response = await this.fetcher(url, {
         method,
         headers,
-        ...(method === "POST" ? { body: "{}" } : {}),
+        ...(method === "POST" ? { body: JSON.stringify(payload ?? {}) } : {}),
         cache: "no-store",
         redirect: "error",
         signal: AbortSignal.timeout(this.timeoutMs),
