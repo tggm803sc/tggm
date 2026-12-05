@@ -4,6 +4,7 @@ on:
     paths:
       - "world/animators-supervisor/**"
       - "world/film-studio/**"
+      - "tgg-model-cloud/**"
       - "world/film-studio/**"
       - "world/vite.config.js"
       - "world/src/forge/catalog.js"
@@ -23,7 +24,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 22.18.0
       - name: Syntax checks
         run: |
           node --check world/animators-supervisor/src/domain.js
@@ -36,5 +37,11 @@ jobs:
         run: npm --prefix world run build
       - name: Film supervisor domain regression tests
         run: node --test world/film-studio/test/*.test.mjs
+      - name: Install TGG Model Cloud dependencies
+        run: npm ci --prefix tgg-model-cloud
+      - name: TGG Model Cloud typecheck and integration tests
+        run: |
+          npm run typecheck --prefix tgg-model-cloud
+          npm test --prefix tgg-model-cloud
       - name: Domain and approval regression tests
         run: node --test world/animators-supervisor/test/*.test.mjs
