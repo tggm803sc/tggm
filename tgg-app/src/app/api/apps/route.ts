@@ -6,6 +6,8 @@ export function GET() {
   const source = trim(process.env.TGG_SOURCE_URL ?? 'http://127.0.0.1:10030');
   const projects = trim(process.env.TGG_PROJECTS_URL ?? 'http://127.0.0.1:10020');
   const higgsfield = trim(process.env.TGG_HIGGSFIELD_URL ?? 'http://127.0.0.1:10040');
+  const flow = trim(process.env.TGG_FLOW_URL ?? 'http://127.0.0.1:10060');
+  const videoAi = '/video-ai';
 
   return NextResponse.json(
     {
@@ -16,6 +18,8 @@ export function GET() {
       primary_code_host: 'tgg-source',
       primary_save_ledger: 'tgg-projects',
       creative_engine: 'tgg-higgsfield',
+      workflow_engine: 'tgg-flow',
+      video_ai_engine: 'tgg-video-ai',
       legacy_bootstrap_source: 'github',
       services: [
         {
@@ -41,6 +45,23 @@ export function GET() {
           discovery_url: higgsfield + '/.well-known/tgg-higgsfield.json',
           openapi_url: higgsfield + '/openapi.json',
           role: 'creative-generation',
+        },
+        {
+          id: 'tgg-flow',
+          name: 'TGG FLOW',
+          base_url: flow,
+          discovery_url: flow + '/.well-known/tgg-flow.json',
+          openapi_url: flow + '/openapi.json',
+          role: 'workflow-orchestration',
+        },
+        {
+          id: 'tgg-video-ai',
+          name: 'TGG Video AI',
+          base_url: videoAi,
+          discovery_url: videoAi + '/.well-known/tgg-video-ai.json',
+          openapi_url: videoAi + '/openapi.json',
+          role: 'video-analysis-edit-render',
+          studio_url: '/video-studio',
         },
       ],
     },

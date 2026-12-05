@@ -61,6 +61,8 @@ jobs:
   container-config:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    env:
+      TGG_VIDEO_AI_INTERNAL_TOKEN: ci-only-test-token-with-at-least-32-bytes
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       - name: Validate Docker Compose topology
