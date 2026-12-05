@@ -34,3 +34,11 @@ test('readiness is based on approved shots, not queue size', () => {
 test('clip metadata rejects invalid duration and implicit loop state', () => {
   assert.equal(validateClipMetadata({ id: 'bad id', label: '', duration: 0, loop: null }).ok, false);
 });
+
+test('animation department and workspace map has stable coverage', async () => {
+  const { ANIMATION_DEPARTMENTS, ANIMATION_WORKSPACES } = await import('../src/domain.js');
+  assert.equal(ANIMATION_DEPARTMENTS.length, 12);
+  assert.equal(ANIMATION_WORKSPACES.length, 10);
+  assert.ok(ANIMATION_WORKSPACES.some((item) => item.id === 'mocap-review' && item.status === 'planned'));
+  assert.ok(ANIMATION_WORKSPACES.some((item) => item.id === 'shot-sequence-planner' && item.status === 'active'));
+});
