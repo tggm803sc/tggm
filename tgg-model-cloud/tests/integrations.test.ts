@@ -77,6 +77,8 @@ test("film production and concept design supervisors receive scoped signed contr
     const production = await harness.app.integrations.view("film-production-supervisor");
     assert.deepEqual(production.contract.requiredCapabilities, ["text.generate", "text.embed"]);
     assert.deepEqual(production.contract.optionalCapabilities, ["text.classify"]);
+    assert.equal(production.availability.totalCapabilities, production.contract.requiredCapabilities.length);
+    assert.equal(production.availability.capabilities.length, production.contract.requiredCapabilities.length + production.contract.optionalCapabilities.length);
     assert.ok(production.contract.scopes.includes("inference:text"));
     const concept = await harness.app.integrations.handshake("concept-designer-supervisor");
     assert.equal(concept.app, "concept-designer-supervisor");
