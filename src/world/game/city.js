@@ -28,6 +28,118 @@ import { planEventDressing } from './district-events.js';
 import { streetLifeAt } from '../street-life.js';
 import { nightFactor } from '../lighting.js';
 import { buildStreetLifeLayer } from './street-life-layer.js';
+/**
+ * Shared surface materials.
+ *
+ * Every prop used to call `material()` for itself, so a row of identical bins,
+ * bollards or lamp arms produced one MeshStandardMaterial each. Three allocates
+ * a shader program per material *variant*, and the renderer cannot batch across
+ * them, which is most of how this district reached 1,199 meshes with 975 unique
+ * materials and only 1.23 meshes per material.
+ *
+ * Keyed on every parameter that changes the compiled shader or the final pixel:
+ * colour plus sorted options, with textures and colours identified by uuid. If a
+ * value is not serialisable (a callback, an unknown object) the material is not
+ * cached rather than guessed at, so nothing silently shares a texture it should
+ * not.
+ */
+/**
+ * Distance LOD for street-level detail.
+ *
+ * Measured fact behind this: after the material cache, this district is 1,199
+ * meshes over 807 materials, but the buildings are already merged into nine
+ * atlas meshes of twelve triangles each. A per-building LOD would therefore add
+ * draw calls without removing a single triangle, so it is deliberately not
+ * built. What *is* worth culling at range is the facade micro-detail added in
+ * 8618aec -- plinths, downpipes and their siblings -- which is invisible past a
+ * few dozen metres and costs draws everywhere.
+ *
+ * Three tiers, distance driven, with a hysteresis band so a camera hovering on
+ * a threshold cannot strobe the scene. Nothing is disposed on a swap: the
+ * geometry is shared and only `visible` changes, so a tier can never free a
+ * buffer that is still referenced.
+ */
+export const DETAIL_LOD_DISTANCES = Object.freeze([0, 40, 85]);
+
+/** Level for a distance, given the current level and a hysteresis band. */
+export function detailLodLevelFor(distance, current = 0, { distances = DETAIL_LOD_DISTANCES, band = 6 } = {}) {
+  const d = Math.max(0, Number(distance) || 0);
+  let level = Math.max(0, Math.min(distances.length - 1, current | 0));
+  // Outward: only when the distance clears the next threshold by the band.
+  while (level + 1 < distances.length && d > distances[level + 1] + band) level += 1;
+  // Inward: only when it is inside the current threshold by the band.
+  while (level > 0 && d < distances[level] - band) level -= 1;
+  return level;
+}
+
+/**
+ * A detail LOD group. `tier` on a mesh decides how far it survives:
+ * 'fine' (downpipes, plinth caps) goes at level 1, anything else tagged at
+ * level 2. Untagged meshes are never touched.
+ */
+export function createDetailLod({ meshes = [], distances = DETAIL_LOD_DISTANCES, band = 6 } = {}) {
+  const tagged = meshes.filter((mesh) => mesh && mesh.isMesh);
+  const state = { level: 0, level2: 0, hidden: 0, distances, band, meshes: tagged };
+  function apply(level) {
+    state.level = level;
+    state.level2 = level >= 2 ? 1 : 0;
+    let hidden = 0;
+    tagged.forEach((mesh) => {
+      const tier = mesh.userData?.detailLod || 'coarse';
+      const visible = level === 0 || (level === 1 && tier !== 'fine');
+      mesh.visible = visible;
+      if (!visible) hidden += 1;
+    });
+    state.hidden = hidden;
+    return state;
+  }
+  apply(0);
+  return {
+    state,
+    /** Advance by camera distance. Returns the state after the swap. */
+    update(distance) {
+      const next = detailLodLevelFor(distance, state.level, { distances, band });
+      if (next !== state.level) apply(next);
+      return state;
+    },
+    levelFor(distance) {
+      return detailLodLevelFor(distance, state.level, { distances, band });
+    },
+  };
+}
+
+const cityMaterials = new Map();
+function sharedMaterialKey(color, options) {
+  const parts = [String(color)];
+  const entries = Object.entries(options).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+  for (const [key, value] of entries) {
+    if (value === undefined) continue;
+    if (value === null || typeof value === 'number' || typeof value === 'string' || typeof value === 'boolean') {
+      parts.push(`${key}=${value}`);
+    } else if (value?.isTexture || value?.isColor) {
+      parts.push(`${key}=${value.uuid}`);
+    } else {
+      return null;
+    }
+  }
+  return parts.join('|');
+}
+export function sharedMaterial(color, options = {}) {
+  const key = sharedMaterialKey(color, options);
+  if (!key) return material(color, options);
+  const hit = cityMaterials.get(key);
+  if (hit) return hit;
+  const created = material(color, options);
+  created.userData = { ...(created.userData || {}), shared: true };
+  cityMaterials.set(key, created);
+  return created;
+}
+
+/** Exposed so tests can assert the cache actually forms and stays bounded. */
+export function sharedMaterialStats() {
+  return { count: cityMaterials.size, keys: [...cityMaterials.keys()] };
+}
+
 import {
   buildFacadeBatches,
   buildShopfrontBatch,
@@ -256,23 +368,35 @@ function pavingSlabTexture() {
   canvas.height = size;
   const context = canvas.getContext('2d');
   if (!context) return null;
-  context.fillStyle = '#b9b4a7';
+  // Night tone matters more than daylight tone.
+  //
+  // The first version of this map used #b9b4a7 slabs (168-194 per channel).
+  // Multiplied by a white material and lifted by the environment probe, that
+  // put the footway at roughly 0.72 sRGB against the asphalt's 0.32 -- about
+  // 5.7x in linear light -- so at 19:30 the pavement rendered as the brightest
+  // object on screen, brighter than lit windows. A stone footway is lighter
+  // than asphalt, but nothing like that. The grid now carries the read through
+  // joint *contrast* instead of brightness, which survives the night curve.
+  context.fillStyle = '#5e6266';
   context.fillRect(0, 0, size, size);
   for (let row = 0; row < cells; row += 1) {
     for (let column = 0; column < cells; column += 1) {
-      const tone = 168 + Math.round(hash(row * 7 + column * 13) * 26);
+      const tone = 88 + Math.round(hash(row * 7 + column * 13) * 16);
       const x = column * step;
       const y = row * step;
-      const shade = `rgb(${tone}, ${tone - 3}, ${tone - 12})`;
+      // A slight blue-cool cast: night concrete under sodium light reads grey,
+      // not beige, and the warm cast was half of why it looked like daylight.
+      const shade = `rgb(${tone}, ${tone + 2}, ${tone + 6})`;
       context.fillStyle = shade;
       context.fillRect(x + 1, y + 1, step - 2, step - 2);
       // A 2 px lighter lip along the top-left of every slab: the bevel that the
-      // eye reads as a chamfer when the sun is low.
-      context.fillStyle = 'rgba(255, 250, 235, 0.18)';
+      // eye reads as a chamfer when the sun is low. Kept subtle -- at 0.18 alpha
+      // on a bright slab it was the single most blown-out pixel band on screen.
+      context.fillStyle = 'rgba(226, 232, 238, 0.09)';
       context.fillRect(x + 1, y + 1, step - 2, 2);
       context.fillRect(x + 1, y + 1, 2, step - 2);
       // Aggregate speckle, so the surface still holds up close.
-      context.fillStyle = 'rgba(60, 56, 48, 0.10)';
+      context.fillStyle = 'rgba(28, 30, 34, 0.16)';
       for (let grain = 0; grain < 46; grain += 1) {
         const gx = x + 3 + hash(row * 31 + column * 17 + grain) * (step - 8);
         const gy = y + 3 + hash(row * 53 + column * 29 + grain * 3) * (step - 8);
@@ -280,9 +404,11 @@ function pavingSlabTexture() {
       }
     }
   }
-  // Joints last, so nothing paints over them.
-  context.strokeStyle = '#6d6a61';
-  context.lineWidth = 3;
+  // Joints last, so nothing paints over them. The joint is the darkest thing
+  // on the footway: that contrast is what makes a 600 mm grid readable at 1.6 m
+  // without turning the slabs themselves into light sources.
+  context.strokeStyle = '#34383c';
+  context.lineWidth = 4;
   for (let i = 0; i <= cells; i += 1) {
     const at = i * step;
     context.beginPath();
@@ -306,11 +432,17 @@ function pavingMaterial() {
   if (pavingSurface) return pavingSurface;
   const map = pavingSlabTexture();
   pavingSurface = new THREE.MeshStandardMaterial({
-    color: '#ffffff',
+    // The map supplies the tone; the colour stays a neutral multiplier rather
+    // than white so the albedo cannot ride to the top of the tone curve.
+    color: '#b4b8bc',
     map,
-    roughness: 0.93,
-    metalness: 0.03,
+    roughness: 0.95,
+    metalness: 0.02,
   });
+  // A stone footway gets almost no specular lift from the sky probe; at the
+  // default 1.0 the procedural room probe was adding a broad sheen across the
+  // whole pavement, which is most of what made it glow at night.
+  pavingSurface.envMapIntensity = 0.3;
   if (map) pavingSurface.userData.pavingMap = true;
   // Pavement always wins against the ground slab it is embedded in.
   pavingSurface.polygonOffset = true;
@@ -350,7 +482,7 @@ function apronMaterial() {
 let kerbSurface = null;
 function kerbMaterial() {
   if (kerbSurface) return kerbSurface;
-  kerbSurface = material('#b3ac9d', { roughness: 0.68, metalness: 0.05 });
+  kerbSurface = sharedMaterial('#b3ac9d', { roughness: 0.68, metalness: 0.05 });
   kerbSurface.userData.kerbStone = true;
   return kerbSurface;
 }
@@ -359,7 +491,7 @@ function kerbMaterial() {
 let gutterSurface = null;
 function gutterMaterial() {
   if (gutterSurface) return gutterSurface;
-  gutterSurface = material('#3c424a', { roughness: 0.5, metalness: 0.12 });
+  gutterSurface = sharedMaterial('#3c424a', { roughness: 0.5, metalness: 0.12 });
   gutterSurface.userData.roadSurface = true;
   return gutterSurface;
 }
@@ -368,7 +500,7 @@ function gutterMaterial() {
 let tactileSurface = null;
 function tactileMaterial() {
   if (tactileSurface) return tactileSurface;
-  tactileSurface = material('#b8923f', { roughness: 0.82, metalness: 0.04 });
+  tactileSurface = sharedMaterial('#b8923f', { roughness: 0.82, metalness: 0.04 });
   tactileSurface.userData.tactile = true;
   return tactileSurface;
 }
@@ -728,7 +860,7 @@ export function mergeStaticProps(root, { skip = [], skipMaterials = new Set(), c
 
 function streetlight({ x, z, face = 0 }, withLight = false) {
   const group = new THREE.Group();
-  const poleMat = material('#252b33', { metalness: 0.62, roughness: 0.38 });
+  const poleMat = sharedMaterial('#252b33', { metalness: 0.62, roughness: 0.38 });
   // Cast base, tapered 12-sided column, swan-neck arm and a real luminaire that
   // reads as hardware by day and as a lens at night.
   group.add(box(0.46, 0.16, 0.46, poleMat, [0, 0.08, 0]));
@@ -739,7 +871,7 @@ function streetlight({ x, z, face = 0 }, withLight = false) {
   const arm = box(2.2, 0.1, 0.1, poleMat, [1.02, 8.44, 0]);
   arm.rotation.z = -0.06;
   group.add(arm);
-  const housing = box(0.86, 0.16, 0.4, material('#1b2027', { metalness: 0.55, roughness: 0.42 }), [2.02, 8.3, 0]);
+  const housing = box(0.86, 0.16, 0.4, sharedMaterial('#1b2027', { metalness: 0.55, roughness: 0.42 }), [2.02, 8.3, 0]);
   group.add(housing);
   const lens = box(0.7, 0.05, 0.3, new THREE.MeshBasicMaterial({ color: '#ffe8c2', toneMapped: false }), [2.02, 8.21, 0]);
   group.add(lens);
@@ -755,13 +887,13 @@ function streetlight({ x, z, face = 0 }, withLight = false) {
 
 function trafficSignal(x, z, rotation = 0, { axis = 'z', intersectionId = null } = {}) {
   const group = new THREE.Group();
-  const poleMat = material('#1f242b', { metalness: 0.5 });
+  const poleMat = sharedMaterial('#1f242b', { metalness: 0.5 });
   const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.11, 5.2, 8), poleMat);
   pole.position.y = 2.6;
   group.add(pole);
   const arm = box(4.6, 0.1, 0.1, poleMat, [2.3, 5.0, 0]);
   group.add(arm);
-  const housing = box(0.32, 0.9, 0.3, material('#121417'), [4.2, 4.7, 0]);
+  const housing = box(0.32, 0.9, 0.3, sharedMaterial('#121417'), [4.2, 4.7, 0]);
   group.add(housing);
   // Lenses keep their own materials so the live phase can light the right one.
   const materials = {};
@@ -780,10 +912,10 @@ function trafficSignal(x, z, rotation = 0, { axis = 'z', intersectionId = null }
 
 function bench(x, z, rotation = 0) {
   const group = new THREE.Group();
-  const wood = material('#5c4433', { roughness: 0.9 });
+  const wood = sharedMaterial('#5c4433', { roughness: 0.9 });
   group.add(box(1.9, 0.1, 0.5, wood, [0, 0.48, 0]));
   group.add(box(1.9, 0.4, 0.08, wood, [0, 0.76, -0.22]));
-  [-0.8, 0.8].forEach((bx) => group.add(box(0.08, 0.48, 0.46, material('#2a2d33', { metalness: 0.5 }), [bx, 0.24, 0])));
+  [-0.8, 0.8].forEach((bx) => group.add(box(0.08, 0.48, 0.46, sharedMaterial('#2a2d33', { metalness: 0.5 }), [bx, 0.24, 0])));
   group.position.set(x, 0, z);
   group.rotation.y = rotation;
   return group;
@@ -791,9 +923,9 @@ function bench(x, z, rotation = 0) {
 
 function planter(x, z) {
   const group = new THREE.Group();
-  group.add(box(1.5, 0.55, 1.5, material('#3b3f45', { roughness: 0.9 }), [0, 0.27, 0]));
-  group.add(box(1.3, 0.12, 1.3, material('#241f1a'), [0, 0.56, 0]));
-  const shrub = new THREE.Mesh(new THREE.ConeGeometry(0.55, 1.1, 7), material('#2f4a34', { roughness: 0.95 }));
+  group.add(box(1.5, 0.55, 1.5, sharedMaterial('#3b3f45', { roughness: 0.9 }), [0, 0.27, 0]));
+  group.add(box(1.3, 0.12, 1.3, sharedMaterial('#241f1a'), [0, 0.56, 0]));
+  const shrub = new THREE.Mesh(new THREE.ConeGeometry(0.55, 1.1, 7), sharedMaterial('#2f4a34', { roughness: 0.95 }));
   shrub.position.y = 1.1;
   group.add(shrub);
   group.position.set(x, 0, z);
@@ -802,8 +934,8 @@ function planter(x, z) {
 
 function hydrant(x, z) {
   const group = new THREE.Group();
-  group.add(new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.2, 0.72, 8), material('#a8392f', { roughness: 0.6 })));
-  const cap = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 8), material('#c24a3c'));
+  group.add(new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.2, 0.72, 8), sharedMaterial('#a8392f', { roughness: 0.6 })));
+  const cap = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 8), sharedMaterial('#c24a3c'));
   cap.position.y = 0.36;
   group.add(cap);
   group.position.set(x, 0.36, z);
@@ -812,12 +944,12 @@ function hydrant(x, z) {
 
 function busShelter(x, z, rotation = 0, signs = null) {
   const group = new THREE.Group();
-  const frame = material('#2b3138', { metalness: 0.55, roughness: 0.4 });
+  const frame = sharedMaterial('#2b3138', { metalness: 0.55, roughness: 0.4 });
   group.add(box(5.2, 0.14, 2.0, frame, [0, 2.6, 0]));
   group.add(box(0.12, 2.6, 0.12, frame, [-2.5, 1.3, 0.9]));
   group.add(box(0.12, 2.6, 0.12, frame, [2.5, 1.3, 0.9]));
   group.add(box(5.2, 2.4, 0.12, new THREE.MeshStandardMaterial({ color: '#7f9aa8', transparent: true, opacity: 0.28, roughness: 0.1, metalness: 0.5 }), [0, 1.3, -0.9]));
-  group.add(box(4.6, 0.35, 0.4, material('#4b4038'), [0, 0.5, 0.4]));
+  group.add(box(4.6, 0.35, 0.4, sharedMaterial('#4b4038'), [0, 0.5, 0.4]));
   const panel = signs?.board('91.7 THE CURRENT', 'MERIDIAN TRANSIT · 8TH ST', { width: 3.6, height: 1.1, color: '#7cf6c9' });
   panel.position.set(0, 2.1, -0.82);
   group.add(panel);
@@ -834,8 +966,8 @@ function landmarkDressing(landmark, signs) {
     // fascia band, neon tubes, entrance vestibule and street furniture, so the
     // block reads as a venue from both approaches and at night.
     const stone = streetPbr('concrete', [8, 2], { color: '#6f6a63', roughness: 0.9, metalness: 0.05, anisotropy: 4 });
-    const darkMetal = material('#20242a', { metalness: 0.72, roughness: 0.34 });
-    const brass = material('#8a6a3c', { metalness: 0.85, roughness: 0.35, envMapIntensity: 1.2 });
+    const darkMetal = sharedMaterial('#20242a', { metalness: 0.72, roughness: 0.34 });
+    const brass = sharedMaterial('#8a6a3c', { metalness: 0.85, roughness: 0.35, envMapIntensity: 1.2 });
     const neonPink = kitGlow('#ff5f8f');
     const neonWarm = kitGlow('#ffd0e2');
 
@@ -847,7 +979,7 @@ function landmarkDressing(landmark, signs) {
     group.add(box(28.4, 2.9, 0.08, kitGlow('#4a1626'), [0, 2.3, 0.18]));
     group.add(box(24, 0.9, 0.08, kitGlow('#ffb27a'), [0, 1.05, 0.2]));
     for (let i = -5; i <= 5; i += 1) {
-      group.add(box(0.5, 1.5, 0.1, material('#160d12', { roughness: 0.9 }), [i * 2.4, 1.7, 0.26]));
+      group.add(box(0.5, 1.5, 0.1, sharedMaterial('#160d12', { roughness: 0.9 }), [i * 2.4, 1.7, 0.26]));
     }
     for (let i = -6; i <= 6; i += 1) {
       group.add(box(0.14, 3.3, 0.32, darkMetal, [i * 2.4, 2.1, 0.4]));
@@ -868,7 +1000,7 @@ function landmarkDressing(landmark, signs) {
       group.add(tube);
     });
     // Entrance canopy and its downlights.
-    const canopy = box(9, 0.4, 3.2, material('#1b1219', { metalness: 0.45, roughness: 0.4 }), [0, 4.6, 1.4]);
+    const canopy = box(9, 0.4, 3.2, sharedMaterial('#1b1219', { metalness: 0.45, roughness: 0.4 }), [0, 4.6, 1.4]);
     group.add(canopy);
     group.add(box(9, 0.12, 0.12, neonPink, [0, 4.4, 2.96]));
     for (let i = -2; i <= 2; i += 1) {
@@ -889,18 +1021,18 @@ function landmarkDressing(landmark, signs) {
     }
     [-11.5, 11.5].forEach((bx) => {
       group.add(kitBench(bx, 3.0, Math.PI));
-      group.add(box(1.6, 0.6, 1.6, material('#2b3036', { roughness: 0.8 }), [bx - 3.4, 0.3, 3.0]));
+      group.add(box(1.6, 0.6, 1.6, sharedMaterial('#2b3036', { roughness: 0.8 }), [bx - 3.4, 0.3, 3.0]));
       for (let i = 0; i < 5; i += 1) {
-        group.add(cylinder(0.03, 0.05, 1.5, material('#3c4a33', { roughness: 0.9 }), bx - 3.4 + (i - 2) * 0.28, 1.3, 3.0, 5));
+        group.add(cylinder(0.03, 0.05, 1.5, sharedMaterial('#3c4a33', { roughness: 0.9 }), bx - 3.4 + (i - 2) * 0.28, 1.3, 3.0, 5));
       }
     });
     // Kerb, drainage and drop-off markings along the frontage. The old edge was
     // pavement meeting road with nothing between them; a granite kerb, a
     // recessed channel with grated inlets and a faded drop-off line give the
     // venue a street instead of a plane.
-    const granite = material('#7d7972', { roughness: 0.86, metalness: 0.06 });
-    const grate = material('#22262b', { metalness: 0.55, roughness: 0.55 });
-    const paint = material('#c9bd86', { roughness: 0.72 });
+    const granite = sharedMaterial('#7d7972', { roughness: 0.86, metalness: 0.06 });
+    const grate = sharedMaterial('#22262b', { metalness: 0.55, roughness: 0.55 });
+    const paint = sharedMaterial('#c9bd86', { roughness: 0.72 });
     // The south face sits at z = -84.2 and Studio Row's carriageway starts at
     // z = -88, so the kerb face lands exactly on the road edge (local 3.8) and
     // the gutter grating sits 0.25 m into the carriageway. The earlier 4.8 was
@@ -910,7 +1042,7 @@ function landmarkDressing(landmark, signs) {
     for (let i = -3; i <= 3; i += 1) {
       group.add(box(1.0, 0.09, 0.44, grate, [i * 4.7, 0.06, 4.05]));
       for (let bar = -3; bar <= 3; bar += 1) {
-        group.add(box(0.05, 0.04, 0.4, material('#0e1116', { roughness: 0.6 }), [i * 4.7 + bar * 0.12, 0.1, 4.05]));
+        group.add(box(0.05, 0.04, 0.4, sharedMaterial('#0e1116', { roughness: 0.6 }), [i * 4.7 + bar * 0.12, 0.1, 4.05]));
       }
     }
     [-0.09, 0.09].forEach((offset) => {
@@ -926,13 +1058,13 @@ function landmarkDressing(landmark, signs) {
     const sign = signs.board('91.7 THE CURRENT', 'MERIDIAN RADIO · LIVE', { width: 11, height: 2.6, color: '#7cf6c9', background: '#0a1517' });
     sign.position.set(0, 12.5, 0);
     group.add(sign);
-    const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.22, 16, 6), material('#5c6670', { metalness: 0.7 }));
+    const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.22, 16, 6), sharedMaterial('#5c6670', { metalness: 0.7 }));
     mast.position.set(-10, 21, 8);
     group.add(mast);
     const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.2, 8, 8), new THREE.MeshBasicMaterial({ color: '#ff5f4a' }));
     beacon.position.set(-10, 29, 8);
     group.add(beacon);
-    const dish = new THREE.Mesh(new THREE.SphereGeometry(1.1, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2.4), material('#8c979f', { metalness: 0.6 }));
+    const dish = new THREE.Mesh(new THREE.SphereGeometry(1.1, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2.4), sharedMaterial('#8c979f', { metalness: 0.6 }));
     dish.position.set(-6, 17, 6);
     dish.rotation.x = -0.6;
     group.add(dish);
@@ -951,11 +1083,11 @@ function landmarkDressing(landmark, signs) {
     sign.position.set(0, 8.6, 0);
     group.add(sign);
     for (let i = -2; i <= 2; i += 1) {
-      const column = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 7.2, 10), material('#5a5347', { roughness: 0.85 }));
+      const column = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 7.2, 10), sharedMaterial('#5a5347', { roughness: 0.85 }));
       column.position.set(i * 2.4, 3.6, 1.6);
       group.add(column);
     }
-    group.add(box(12, 0.5, 3.4, material('#2c2a26'), [0, 7.4, 1.4]));
+    group.add(box(12, 0.5, 3.4, sharedMaterial('#2c2a26'), [0, 7.4, 1.4]));
   }
   if (landmark.id === 'meridian-diner') {
     const sign = signs.board('MERIDIAN DINER', 'OPEN LATE · COUNTER · PIE', { width: 11, height: 2.8, color: '#f0c94a', background: '#160f08' });
@@ -965,7 +1097,7 @@ function landmarkDressing(landmark, signs) {
     for (let i = -4; i <= 4; i += 1) {
       group.add(box(1.15, 0.16, 2.6, new THREE.MeshBasicMaterial({ color: i % 2 ? '#f0c94a' : '#b8563f' }), [i * 1.15, 4.2, 1.5]));
     }
-    group.add(box(11, 0.4, 0.5, material('#2b241d', { metalness: 0.3 }), [0, 4.4, 0.2]));
+    group.add(box(11, 0.4, 0.5, sharedMaterial('#2b241d', { metalness: 0.3 }), [0, 4.4, 0.2]));
     const glow = box(7.4, 2.2, 0.08, new THREE.MeshBasicMaterial({ color: '#ffd89a' }), [0, 1.8, 0.18]);
     group.add(glow);
     const openSign = signs.board('OPEN', 'ALL NIGHT', { width: 2.2, height: 0.9, color: '#ff8fb4', background: '#1a0d12' });
@@ -985,48 +1117,48 @@ function landmarkDressing(landmark, signs) {
     label.position.set(0, 5.2, 0.42);
     group.add(label);
     for (let i = -3; i <= 3; i += 1) {
-      group.add(box(1.4, 1.4, 0.1, material(i % 2 ? '#2c3a38' : '#3a2c30'), [i * 1.6, 2.6, 0.22]));
+      group.add(box(1.4, 1.4, 0.1, sharedMaterial(i % 2 ? '#2c3a38' : '#3a2c30'), [i * 1.6, 2.6, 0.22]));
     }
   }
   if (landmark.id === 'studio-808') {
     const sign = signs.board('STUDIO 808', 'CONTROL ROOM · LOAD-IN AT THE SIDE', { width: 10, height: 2.4, color: '#f0a35e', background: '#140f0b' });
     sign.position.set(0, 6.4, 0.1);
     group.add(sign);
-    group.add(box(10, 0.35, 3.2, material('#2b2118', { metalness: 0.3 }), [0, 4.6, 1.4]));
+    group.add(box(10, 0.35, 3.2, sharedMaterial('#2b2118', { metalness: 0.3 }), [0, 4.6, 1.4]));
     group.add(box(8.2, 2.4, 0.08, new THREE.MeshBasicMaterial({ color: '#ffd39a' }), [0, 2.1, 0.24]));
-    [-4.6, 4.6].forEach((x) => group.add(box(0.3, 2.4, 0.3, material('#22272d', { metalness: 0.5 }), [x, 1.2, 1.6])));
-    group.add(box(3.2, 0.24, 1.4, material('#3a3f45', { metalness: 0.4 }), [5.2, 1.8, 1.0]));
+    [-4.6, 4.6].forEach((x) => group.add(box(0.3, 2.4, 0.3, sharedMaterial('#22272d', { metalness: 0.5 }), [x, 1.2, 1.6])));
+    group.add(box(3.2, 0.24, 1.4, sharedMaterial('#3a3f45', { metalness: 0.4 }), [5.2, 1.8, 1.0]));
   }
   if (landmark.id === 'west-depot') {
     const sign = signs.board('WEST DEPOT', 'REHEARSAL · LOAD-IN · FREIGHT LIFT', { width: 11, height: 2.6, color: '#8fb6c9', background: '#10151a' });
     sign.position.set(0, 6.2, 0.1);
     group.add(sign);
     [-6.5, 0, 6.5].forEach((x) => {
-      group.add(box(5.4, 3.6, 0.2, material('#2c3238', { metalness: 0.35 }), [x, 1.8, 0.2]));
-      group.add(box(5.0, 0.1, 0.06, material('#1a1e22'), [x, 1.0, 0.33]));
-      group.add(box(5.0, 0.1, 0.06, material('#1a1e22'), [x, 2.0, 0.33]));
-      group.add(box(5.0, 0.1, 0.06, material('#1a1e22'), [x, 3.0, 0.33]));
+      group.add(box(5.4, 3.6, 0.2, sharedMaterial('#2c3238', { metalness: 0.35 }), [x, 1.8, 0.2]));
+      group.add(box(5.0, 0.1, 0.06, sharedMaterial('#1a1e22'), [x, 1.0, 0.33]));
+      group.add(box(5.0, 0.1, 0.06, sharedMaterial('#1a1e22'), [x, 2.0, 0.33]));
+      group.add(box(5.0, 0.1, 0.06, sharedMaterial('#1a1e22'), [x, 3.0, 0.33]));
     });
-    group.add(box(11, 0.3, 1.6, material('#3a3f45', { metalness: 0.4 }), [0, 0.18, 0.9]));
+    group.add(box(11, 0.3, 1.6, sharedMaterial('#3a3f45', { metalness: 0.4 }), [0, 0.18, 0.9]));
     group.add(box(0.5, 0.5, 0.5, new THREE.MeshBasicMaterial({ color: '#f0c94a' }), [8.4, 3.6, 0.9]));
   }
   if (landmark.id === 'salt-flats') {
     const sign = signs.board('ROUTE 9', 'THE SALT · THE STRAIGHT · ONE MILE', { width: 12, height: 2.8, color: '#d8d3c4', background: '#14181c' });
     sign.position.set(0, 6.6, 0.1);
     group.add(sign);
-    group.add(box(0.25, 4.2, 0.25, material('#3a4046', { metalness: 0.6 }), [-5.6, 2.1, 1.4]));
-    group.add(box(0.25, 4.2, 0.25, material('#3a4046', { metalness: 0.6 }), [5.6, 2.1, 1.4]));
+    group.add(box(0.25, 4.2, 0.25, sharedMaterial('#3a4046', { metalness: 0.6 }), [-5.6, 2.1, 1.4]));
+    group.add(box(0.25, 4.2, 0.25, sharedMaterial('#3a4046', { metalness: 0.6 }), [5.6, 2.1, 1.4]));
     const barrier = box(9.4, 0.22, 0.22, new THREE.MeshBasicMaterial({ color: '#e6e2d6' }), [0, 1.25, 1.6]);
     barrier.rotation.z = -0.16;
     group.add(barrier);
-    group.add(box(1.0, 2.2, 0.5, material('#24292e', { metalness: 0.5 }), [-6.4, 1.1, 1.6]));
+    group.add(box(1.0, 2.2, 0.5, sharedMaterial('#24292e', { metalness: 0.5 }), [-6.4, 1.1, 1.6]));
     group.add(box(0.9, 0.5, 0.06, new THREE.MeshBasicMaterial({ color: '#d8453a' }), [-6.4, 2.0, 1.86]));
   }
   if (landmark.id === 'voss-office') {
     const sign = signs.board('VOSS', 'CROWN HEIGHTS · ELEVENTH FLOOR', { width: 8, height: 2.2, color: '#8fb6ff', background: '#0b111a' });
     sign.position.set(0, 15.5, 0.15);
     group.add(sign);
-    group.add(box(12, 0.5, 1.6, material('#2a323c', { metalness: 0.5 }), [0, 12.2, 0.8]));
+    group.add(box(12, 0.5, 1.6, sharedMaterial('#2a323c', { metalness: 0.5 }), [0, 12.2, 0.8]));
     for (let i = -2; i <= 2; i += 1) {
       group.add(box(0.16, 5.0, 0.16, new THREE.MeshBasicMaterial({ color: '#8fb6ff' }), [i * 1.5, 9.4, 0.6]));
     }
@@ -1035,16 +1167,16 @@ function landmarkDressing(landmark, signs) {
     const sign = signs.board('HARBORLINE', 'PIER ROOMS · VENUE GROUP', { width: 11, height: 2.4, color: '#d9a24a', background: '#0f1317' });
     sign.position.set(0, 7.0, 0.1);
     group.add(sign);
-    group.add(box(9, 0.3, 2.8, material('#262c32', { metalness: 0.5 }), [0, 4.9, 1.3]));
+    group.add(box(9, 0.3, 2.8, sharedMaterial('#262c32', { metalness: 0.5 }), [0, 4.9, 1.3]));
     group.add(box(9, 0.06, 0.06, new THREE.MeshBasicMaterial({ color: '#d9a24a' }), [0, 4.72, 2.6]));
-    group.add(box(1.0, 2.4, 0.5, material('#2c3238', { metalness: 0.4 }), [-6.2, 1.2, 1.6]));
-    group.add(box(1.8, 0.9, 0.9, material('#161a1e'), [6.4, 0.45, 1.8]));
+    group.add(box(1.0, 2.4, 0.5, sharedMaterial('#2c3238', { metalness: 0.4 }), [-6.2, 1.2, 1.6]));
+    group.add(box(1.8, 0.9, 0.9, sharedMaterial('#161a1e'), [6.4, 0.45, 1.8]));
   }
   if (landmark.id === 'nadine-salon') {
     const sign = signs.board('NADINE’S', 'SALON · ONE CHAIR · WALK IN', { width: 7.5, height: 1.9, color: '#e8c76a', background: '#16120c' });
     sign.position.set(0, 5.4, 0.1);
     group.add(sign);
-    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 2.2, 10), material('#e6e2d6', { roughness: 0.5 }));
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 2.2, 10), sharedMaterial('#e6e2d6', { roughness: 0.5 }));
     pole.position.set(-3.6, 2.0, 1.6);
     group.add(pole);
     for (let i = 0; i < 5; i += 1) {
@@ -1054,7 +1186,7 @@ function landmarkDressing(landmark, signs) {
       group.add(ring);
     }
     for (let i = -2; i <= 2; i += 1) {
-      group.add(box(1.2, 0.12, 1.3, i % 2 ? new THREE.MeshBasicMaterial({ color: '#e8c76a' }) : material('#3a2a1a'), [i * 1.2, 4.2, 1.2]));
+      group.add(box(1.2, 0.12, 1.3, i % 2 ? new THREE.MeshBasicMaterial({ color: '#e8c76a' }) : sharedMaterial('#3a2a1a'), [i * 1.2, 4.2, 1.2]));
     }
   }
   if (landmark.id === 'meridian-hall') {
@@ -1062,33 +1194,33 @@ function landmarkDressing(landmark, signs) {
     sign.position.set(0, 6.4, 0.1);
     group.add(sign);
     for (let i = -3; i <= 3; i += 1) {
-      group.add(box(1.4, 0.18, 0.9, material('#6a665c', { roughness: 0.9 }), [i * 1.4, 0.09, 1.6 + Math.abs(i) * 0.18]));
+      group.add(box(1.4, 0.18, 0.9, sharedMaterial('#6a665c', { roughness: 0.9 }), [i * 1.4, 0.09, 1.6 + Math.abs(i) * 0.18]));
     }
     for (let i = -2; i <= 2; i += 1) {
-      const column = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.36, 4.0, 10), material('#7a7466', { roughness: 0.9 }));
+      const column = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.36, 4.0, 10), sharedMaterial('#7a7466', { roughness: 0.9 }));
       column.position.set(i * 1.8, 2.0, 1.8);
       group.add(column);
     }
-    group.add(box(8.4, 0.4, 1.2, material('#5b574d', { roughness: 0.9 }), [0, 4.2, 1.8]));
+    group.add(box(8.4, 0.4, 1.2, sharedMaterial('#5b574d', { roughness: 0.9 }), [0, 4.2, 1.8]));
   }
   if (landmark.id === 'meridian-block') {
     const sign = signs.board('THE BLOCK', 'OLD MERIDIAN · POST NO BILLS', { width: 9, height: 2.0, color: '#c9a2ff', background: '#121016' });
     sign.position.set(0, 5.6, 0.1);
     group.add(sign);
-    group.add(box(14, 2.6, 0.16, material('#2a2d33', { metalness: 0.3 }), [0, 1.3, 0.18]));
-    group.add(box(0.1, 2.6, 0.1, material('#3a3f45', { metalness: 0.5 }), [-6.8, 1.3, 0.4]));
-    group.add(box(0.1, 2.6, 0.1, material('#3a3f45', { metalness: 0.5 }), [6.8, 1.3, 0.4]));
+    group.add(box(14, 2.6, 0.16, sharedMaterial('#2a2d33', { metalness: 0.3 }), [0, 1.3, 0.18]));
+    group.add(box(0.1, 2.6, 0.1, sharedMaterial('#3a3f45', { metalness: 0.5 }), [-6.8, 1.3, 0.4]));
+    group.add(box(0.1, 2.6, 0.1, sharedMaterial('#3a3f45', { metalness: 0.5 }), [6.8, 1.3, 0.4]));
     for (let i = 0; i < 4; i += 1) {
-      group.add(box(1.2, 1.5, 0.05, material(['#b8563f', '#3f6b78', '#c9a24a'][i % 3], { roughness: 0.9 }), [-4.5 + i * 3, 1.4, 0.28]));
+      group.add(box(1.2, 1.5, 0.05, sharedMaterial(['#b8563f', '#3f6b78', '#c9a24a'][i % 3], { roughness: 0.9 }), [-4.5 + i * 3, 1.4, 0.28]));
     }
   }
   if (landmark.id === 'pier-12') {
     const sign = signs.board('PIER 12', 'END OF THE PIER · ONE LAMP', { width: 8, height: 1.9, color: '#8fb6ff', background: '#0d1218' });
     sign.position.set(0, 4.6, 0.1);
     group.add(sign);
-    group.add(box(8.4, 0.26, 2.6, material('#2a3036', { metalness: 0.4 }), [0, 3.4, 1.2]));
-    [-3.6, -1.2, 1.2, 3.6].forEach((x) => group.add(box(0.2, 0.9, 0.2, material('#1c2024', { metalness: 0.6 }), [x, 0.45, 2.6])));
-    group.add(box(0.2, 4.0, 0.2, material('#2a3036', { metalness: 0.6 }), [4.2, 2.0, 1.4]));
+    group.add(box(8.4, 0.26, 2.6, sharedMaterial('#2a3036', { metalness: 0.4 }), [0, 3.4, 1.2]));
+    [-3.6, -1.2, 1.2, 3.6].forEach((x) => group.add(box(0.2, 0.9, 0.2, sharedMaterial('#1c2024', { metalness: 0.6 }), [x, 0.45, 2.6])));
+    group.add(box(0.2, 4.0, 0.2, sharedMaterial('#2a3036', { metalness: 0.6 }), [4.2, 2.0, 1.4]));
     group.add(box(0.6, 0.2, 0.6, new THREE.MeshBasicMaterial({ color: '#ffd7a2' }), [4.2, 4.0, 1.4]));
   }
   return group;
@@ -1106,8 +1238,8 @@ function storefrontBand(building, palette, side, { signs, units = [], axis = 'z'
     group.position.set(0, 0, side * (building.d / 2));
     if (side < 0) group.rotation.y = Math.PI;
   }
-  const frame = material(palette.trim, { metalness: 0.3, roughness: 0.5 });
-  const dark = material('#0f141a', { metalness: 0.55, roughness: 0.35 });
+  const frame = sharedMaterial(palette.trim, { metalness: 0.3, roughness: 0.5 });
+  const dark = sharedMaterial('#0f141a', { metalness: 0.55, roughness: 0.35 });
 
   // Piers, lintel and plinth hold the glowing interior.
   [-1, 1].forEach((edge) => group.add(box(0.6, 4.2, depth, frame, [edge * (width / 2 - 0.3), 2.1, depth / 2])));
@@ -1121,7 +1253,7 @@ function storefrontBand(building, palette, side, { signs, units = [], axis = 'z'
   const doorX = -width / 2 + (width / bays) * (Math.floor(bays / 2) + 0.5);
   group.add(box(1.5, 2.8, 0.14, dark, [doorX, 1.5, 0.42]));
   group.add(box(1.22, 2.35, 0.08, new THREE.MeshBasicMaterial({ color: '#ffd39a' }), [doorX, 1.5, 0.48]));
-  group.add(box(0.07, 0.6, 0.1, material('#cbb27b', { metalness: 0.8, roughness: 0.2 }), [doorX + 0.5, 1.55, 0.5]));
+  group.add(box(0.07, 0.6, 0.1, sharedMaterial('#cbb27b', { metalness: 0.8, roughness: 0.2 }), [doorX + 0.5, 1.55, 0.5]));
 
   // Each unit gets its own fascia and striped awning, so the ground floor
   // reads as a row of businesses instead of one anonymous lit band.
@@ -1140,7 +1272,7 @@ function storefrontBand(building, palette, side, { signs, units = [], axis = 'z'
         slatWidth,
         0.13,
         1.45,
-        material(slat % 2 ? AWNING_SWATCHES[(index + slat) % AWNING_SWATCHES.length] : '#242a31', { roughness: 0.82 }),
+        sharedMaterial(slat % 2 ? AWNING_SWATCHES[(index + slat) % AWNING_SWATCHES.length] : '#242a31', { roughness: 0.82 }),
         [slatX, 4.55, 0.8],
       );
       awning.rotation.x = -0.22;
@@ -1169,8 +1301,8 @@ function storefrontBand(building, palette, side, { signs, units = [], axis = 'z'
       group.add(fascia);
     }
     // Door mat and a small exterior lamp bracket at each unit.
-    group.add(box(unitWidth * 0.26, 0.03, 0.8, material('#191b1f', { roughness: 0.95 }), [cx, 0.02, 1.0]));
-    group.add(box(0.1, 0.18, 0.1, material('#1f242b', { metalness: 0.5 }), [cx, 3.9, 0.5]));
+    group.add(box(unitWidth * 0.26, 0.03, 0.8, sharedMaterial('#191b1f', { roughness: 0.95 }), [cx, 0.02, 1.0]));
+    group.add(box(0.1, 0.18, 0.1, sharedMaterial('#1f242b', { metalness: 0.5 }), [cx, 3.9, 0.5]));
   });
 
   // A projecting blade sign advertises the corner unit.
@@ -1180,7 +1312,7 @@ function storefrontBand(building, palette, side, { signs, units = [], axis = 'z'
     blade.position.set(width / 2 - 1.5, 6.05, 1.25);
     blade.rotation.y = Math.PI / 2;
     group.add(blade);
-    group.add(box(0.06, 0.06, 1.15, material('#2a2e34', { metalness: 0.6 }), [width / 2 - 1.5, 6.46, 0.72]));
+    group.add(box(0.06, 0.06, 1.15, sharedMaterial('#2a2e34', { metalness: 0.6 }), [width / 2 - 1.5, 6.46, 0.72]));
     group.add(box(0.08, 2.1, 0.08, new THREE.MeshBasicMaterial({ color: '#ff8fb4' }), [width / 2 - 1.5, 7.55, 0.95]));
   }
   return group;
@@ -1234,12 +1366,12 @@ function buildingMesh(building, { withPracticals = true, signs = null, units = [
   const palette = WALL_STYLES[building.style] || WALL_STYLES.brick;
 
   // Parapet, cornice and a stepped cap give every roof a profile.
-  group.add(box(building.w + 0.5, 0.5, building.d + 0.5, material(palette.trim, { roughness: 0.85 }), [0, building.height + 0.2, 0]));
-  group.add(box(building.w + 0.3, 0.28, building.d + 0.3, material(palette.trim, { metalness: 0.3 }), [0, building.height - 0.9, 0]));
-  group.add(box(building.w * 0.42, 0.7, 1.1, material(palette.trim, { roughness: 0.8 }), [0, building.height + 0.55, building.d * 0.18]));
+  group.add(box(building.w + 0.5, 0.5, building.d + 0.5, sharedMaterial(palette.trim, { roughness: 0.85 }), [0, building.height + 0.2, 0]));
+  group.add(box(building.w + 0.3, 0.28, building.d + 0.3, sharedMaterial(palette.trim, { metalness: 0.3 }), [0, building.height - 0.9, 0]));
+  group.add(box(building.w * 0.42, 0.7, 1.1, sharedMaterial(palette.trim, { roughness: 0.8 }), [0, building.height + 0.55, building.d * 0.18]));
 
   // Pilasters, slab ledges and corner quoins break the box silhouette.
-  const trim = material(palette.trim, { roughness: 0.72, metalness: 0.2 });
+  const trim = sharedMaterial(palette.trim, { roughness: 0.72, metalness: 0.2 });
   const pilasters = Math.max(2, Math.min(5, Math.round(building.w / 8)));
   for (let i = 0; i < pilasters; i += 1) {
     const x = -building.w / 2 + 1.4 + ((building.w - 2.8) * i) / Math.max(1, pilasters - 1);
@@ -1257,12 +1389,12 @@ function buildingMesh(building, { withPracticals = true, signs = null, units = [
   }
   // Downpipes and a service conduit.
   [-1, 1].forEach((side) => {
-    group.add(box(0.12, building.height - 1, 0.12, material('#22272d', { metalness: 0.5 }), [side * (building.w / 2 - 0.4), (building.height - 1) / 2, building.d / 2 + 0.12]));
+    group.add(box(0.12, building.height - 1, 0.12, sharedMaterial('#22272d', { metalness: 0.5 }), [side * (building.w / 2 - 0.4), (building.height - 1) / 2, building.d / 2 + 0.12]));
   });
 
   // Fire escapes on the older brick and warehouse stock.
   if ((building.style === 'brick' || building.style === 'warehouse') && building.height > 12) {
-    const escapeMat = material('#20252b', { metalness: 0.55, roughness: 0.5 });
+    const escapeMat = sharedMaterial('#20252b', { metalness: 0.55, roughness: 0.5 });
     const levels = Math.min(3, Math.floor(building.height / 5));
     for (let level = 0; level < levels; level += 1) {
       const y = 5.2 + level * 3.4;
@@ -1279,7 +1411,7 @@ function buildingMesh(building, { withPracticals = true, signs = null, units = [
 
   // Balconies on the deco and stone fronts along the avenue.
   if ((building.style === 'deco' || building.style === 'bank') && building.height > 14) {
-    const rail = material('#2a2e34', { metalness: 0.5, roughness: 0.5 });
+    const rail = sharedMaterial('#2a2e34', { metalness: 0.5, roughness: 0.5 });
     for (let i = -1; i <= 1; i += 1) {
       const x = i * (building.w / 3.1);
       group.add(box(3.4, 0.18, 1.3, trim, [x, 8.4, building.d / 2 + 0.65]));
@@ -1301,7 +1433,7 @@ function buildingMesh(building, { withPracticals = true, signs = null, units = [
       group.add(spill);
     }
   } else {
-    group.add(box(building.w + 0.24, 1.1, building.d + 0.24, material(palette.trim, { roughness: 0.88 }), [0, 0.55, 0]));
+    group.add(box(building.w + 0.24, 1.1, building.d + 0.24, sharedMaterial(palette.trim, { roughness: 0.88 }), [0, 0.55, 0]));
   }
 
   // The name sign faces the gateway (south). Retail fascia carry the identity
@@ -1328,7 +1460,7 @@ function buildingMesh(building, { withPracticals = true, signs = null, units = [
   // sign's back is sheet metal, not a second advertisement.
   const board = signage ? ROOF_BILLBOARDS[building.id] : null;
   if (signs && board) {
-    const frameMat = material('#20262d', { metalness: 0.5, roughness: 0.5 });
+    const frameMat = sharedMaterial('#20262d', { metalness: 0.5, roughness: 0.5 });
     const y = building.height + BILLBOARD_LIFT;
     const wall = -building.d / 2;
     const lit = signs.board(board.title, board.sub, { width: board.width, height: board.height, color: board.color, background: board.background || '#0a0d12', origin: 'roof-billboard', back: false });
@@ -1463,7 +1595,7 @@ function skyline() {
     [146, -34, 22, 44],
   ];
   ring.forEach(([x, z, w, h], index) => {
-    const tower = box(w, h, w * 0.8, material(index % 3 === 0 ? '#1a2330' : '#141b25', { roughness: 0.95 }), [x, h / 2, z]);
+    const tower = box(w, h, w * 0.8, sharedMaterial(index % 3 === 0 ? '#1a2330' : '#141b25', { roughness: 0.95 }), [x, h / 2, z]);
     group.add(tower);
     // Sparse lit windows so the skyline is not a black wall.
     const lit = box(w * 0.8, 0.4, 0.2, new THREE.MeshBasicMaterial({ color: index % 2 ? '#ffd9a0' : '#9fd8e8' }), [x, h * 0.62, z + w * 0.4 + 0.1]);
@@ -1495,11 +1627,11 @@ function streetArcade(side, startZ, endZ, signs, seed = 0) {
   const midZ = (startZ + endZ) / 2;
   const inner = side * ARCADE_INNER_X;
   const back = side * ARCADE_BACK_X;
-  const frame = material('#2a3037', { metalness: 0.4, roughness: 0.55 });
-  const wall = material('#1a1f25', { roughness: 0.9 });
+  const frame = sharedMaterial('#2a3037', { metalness: 0.4, roughness: 0.55 });
+  const wall = sharedMaterial('#1a1f25', { roughness: 0.9 });
   const warm = new THREE.MeshBasicMaterial({ color: '#ffd39a', toneMapped: false });
 
-  group.add(box(4.2, 0.32, length, material('#3a3f45', { roughness: 0.9 }), [side * 21, 0.16, midZ]));
+  group.add(box(4.2, 0.32, length, sharedMaterial('#3a3f45', { roughness: 0.9 }), [side * 21, 0.16, midZ]));
   group.add(box(0.34, 4.4, length, wall, [back, 2.2, midZ]));
   group.add(box(4.4, 0.18, length, frame, [side * 20.9, 4.55, midZ]));
   group.add(box(0.24, 0.62, length, frame, [inner, 4.18, midZ]));
@@ -1526,7 +1658,7 @@ function streetArcade(side, startZ, endZ, signs, seed = 0) {
         1.6,
         0.09,
         (bayLength * 0.8 / 5) * 0.96,
-        material(slat % 2 ? entry.color : '#242a31', { roughness: 0.82 }),
+        sharedMaterial(slat % 2 ? entry.color : '#242a31', { roughness: 0.82 }),
         [side * 20.1, 3.72, slatZ],
       );
       awning.rotation.z = side * 0.18;
@@ -1550,15 +1682,15 @@ function streetArcade(side, startZ, endZ, signs, seed = 0) {
 /** A lit night-market stall at the kerb, facing the road. */
 function marketStall(stall, signs) {
   const group = new THREE.Group();
-  const wood = material('#4a3527', { roughness: 0.9 });
-  const metal = material('#2b3036', { metalness: 0.55, roughness: 0.45 });
+  const wood = sharedMaterial('#4a3527', { roughness: 0.9 });
+  const metal = sharedMaterial('#2b3036', { metalness: 0.55, roughness: 0.45 });
   group.add(box(3.2, 1.0, 1.6, wood, [0, 0.5, 0]));
-  group.add(box(3.5, 0.12, 1.95, material('#2a2119', { roughness: 0.85 }), [0, 1.06, 0]));
+  group.add(box(3.5, 0.12, 1.95, sharedMaterial('#2a2119', { roughness: 0.85 }), [0, 1.06, 0]));
   [-1.35, 1.35].forEach((x) => {
     [-0.92, 0.92].forEach((z) => group.add(box(0.08, 2.5, 0.08, metal, [x, 1.25, z])));
   });
   for (let i = 0; i < 6; i += 1) {
-    const slat = box(0.56, 0.1, 2.5, material(i % 2 ? stall.color : '#d8d2c4', { roughness: 0.82 }), [-1.5 + i * 0.6, 2.62, 0.1]);
+    const slat = box(0.56, 0.1, 2.5, sharedMaterial(i % 2 ? stall.color : '#d8d2c4', { roughness: 0.82 }), [-1.5 + i * 0.6, 2.62, 0.1]);
     slat.rotation.x = -0.16;
     group.add(slat);
   }
@@ -1574,9 +1706,9 @@ function marketStall(stall, signs) {
   group.add(box(2.7, 0.9, 0.06, new THREE.MeshBasicMaterial({ color: '#ffd39a' }), [0, 0.72, 0.83]));
   // Produce crates and a coffee machine on the counter.
   for (let i = 0; i < 3; i += 1) {
-    group.add(box(0.55, 0.34, 0.4, material(['#8a6a45', '#b8563f', '#3f6b78'][i], { roughness: 0.9 }), [-0.9 + i * 0.8, 1.25, -0.2]));
+    group.add(box(0.55, 0.34, 0.4, sharedMaterial(['#8a6a45', '#b8563f', '#3f6b78'][i], { roughness: 0.9 }), [-0.9 + i * 0.8, 1.25, -0.2]));
   }
-  group.add(box(0.5, 0.45, 0.4, material('#c9c3ae', { metalness: 0.5 }), [1.1, 1.35, -0.3]));
+  group.add(box(0.5, 0.45, 0.4, sharedMaterial('#c9c3ae', { metalness: 0.5 }), [1.1, 1.35, -0.3]));
   // A short string of bulbs along the front edge.
   const bulbMat = new THREE.MeshBasicMaterial({ color: '#ffd7a2', toneMapped: false });
   for (let i = 0; i < 4; i += 1) {
@@ -1592,8 +1724,8 @@ function marketStall(stall, signs) {
 /** A small parklet with tables, stools and an umbrella. */
 function parklet(x, z, rotation = 0) {
   const group = new THREE.Group();
-  const wood = material('#4a3a2b', { roughness: 0.9 });
-  const metal = material('#23282e', { metalness: 0.5, roughness: 0.5 });
+  const wood = sharedMaterial('#4a3a2b', { roughness: 0.9 });
+  const metal = sharedMaterial('#23282e', { metalness: 0.5, roughness: 0.5 });
   group.add(box(4.6, 0.16, 3.2, wood, [0, 0.12, 0]));
   [-1.3, 1.3].forEach((tx) => {
     group.add(box(1.1, 0.08, 0.9, wood, [tx, 0.82, 0]));
@@ -1606,7 +1738,7 @@ function parklet(x, z, rotation = 0) {
   const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 2.4, 6), metal);
   pole.position.set(0, 1.2, 0);
   group.add(pole);
-  const umbrella = new THREE.Mesh(new THREE.ConeGeometry(1.9, 0.55, 8), material('#b8563f', { roughness: 0.8 }));
+  const umbrella = new THREE.Mesh(new THREE.ConeGeometry(1.9, 0.55, 8), sharedMaterial('#b8563f', { roughness: 0.8 }));
   umbrella.position.set(0, 2.45, 0);
   group.add(umbrella);
   group.position.set(x, 0, z);
@@ -1617,8 +1749,8 @@ function parklet(x, z, rotation = 0) {
 /** Lit wayfinding totem at the gateway. */
 function wayfindingTotem(x, z, signs) {
   const group = new THREE.Group();
-  group.add(box(1.0, 0.3, 0.7, material('#242a31', { metalness: 0.5 }), [0, 0.15, 0]));
-  group.add(box(0.9, 2.9, 0.5, material('#1c2229', { metalness: 0.55, roughness: 0.4 }), [0, 1.65, 0]));
+  group.add(box(1.0, 0.3, 0.7, sharedMaterial('#242a31', { metalness: 0.5 }), [0, 0.15, 0]));
+  group.add(box(0.9, 2.9, 0.5, sharedMaterial('#1c2229', { metalness: 0.55, roughness: 0.4 }), [0, 1.65, 0]));
   const panel = signs.board('MIDTOWN', 'NEON ROOM →  8TH ST   THE CURRENT ←', {
     width: 1.5,
     height: 2.1,
@@ -1701,7 +1833,7 @@ function festoonLights(strings) {
       bulbGeometries.push(bulb);
     }
   });
-  const cableMaterial = material('#1c2026', { metalness: 0.5, roughness: 0.65 });
+  const cableMaterial = sharedMaterial('#1c2026', { metalness: 0.5, roughness: 0.65 });
   const bulbMaterial = new THREE.MeshBasicMaterial({ color: '#ffd7a2', toneMapped: false });
   const cableMesh = cableGeometries.length ? new THREE.Mesh(mergeGeometries(cableGeometries, false), cableMaterial) : null;
   const bulbMesh = bulbGeometries.length ? new THREE.Mesh(mergeGeometries(bulbGeometries, false), bulbMaterial) : null;
@@ -1900,7 +2032,7 @@ export function buildDistrict({
   // Cast-iron gully grates along the avenue gutters, flush in the channel. One
   // merged mesh for all of them; they are the detail that tells the eye the
   // road has drainage rather than a painted edge.
-  const grateSurface = material('#2b2f35', { roughness: 0.55, metalness: 0.45 });
+  const grateSurface = sharedMaterial('#2b2f35', { roughness: 0.55, metalness: 0.45 });
   const grateGeometries = [];
   ROADS_Z.forEach((road) => {
     const gaps = ROADS_X.map((other) => [other.z - other.d / 2 - 2, other.z + other.d / 2 + 2]);
@@ -1925,8 +2057,9 @@ export function buildDistrict({
   // downpipes at their corners. Both are merged into single meshes, because the
   // district has enough draw calls already. At eye height this is what stops a
   // facade meeting the pavement with a raw intersection.
-  const plinthSurface = material('#5a564f', { roughness: 0.88, metalness: 0.04 });
-  const pipeSurface = material('#4a4e55', { roughness: 0.7, metalness: 0.15 });
+  const detailMeshes = [];
+  const plinthSurface = sharedMaterial('#5a564f', { roughness: 0.88, metalness: 0.04 });
+  const pipeSurface = sharedMaterial('#4a4e55', { roughness: 0.7, metalness: 0.15 });
   const plinthGeometries = [];
   const pipeGeometries = [];
   buildings.filter((b) => b.style !== 'lot').forEach((building) => {
@@ -1949,18 +2082,23 @@ export function buildDistrict({
     plinths.name = 'facade-plinths';
     plinths.receiveShadow = true;
     plinths.castShadow = true;
+    // The plinth reads only within a few metres of a facade; see createDetailLod.
+    plinths.userData.detailLod = 'fine';
     root.add(plinths);
+    detailMeshes.push(plinths);
   }
   if (pipeGeometries.length) {
     const merged = mergeGeometries(pipeGeometries, false);
     pipeGeometries.forEach((geometry) => geometry.dispose());
     const pipes = new THREE.Mesh(merged, pipeSurface);
     pipes.name = 'downpipes';
+    pipes.userData.detailLod = 'fine';
     root.add(pipes);
+    detailMeshes.push(pipes);
   }
 
   // Expansion joints on the avenue footways.
-  const joint = material('#3f444b', { roughness: 0.92 });
+  const joint = sharedMaterial('#3f444b', { roughness: 0.92 });
   ROADS_Z.forEach((road) => {
     [-1, 1].forEach((side) => {
       const x = road.x + side * (road.w / 2 + FOOTWAY_WIDTH / 2);
@@ -2044,7 +2182,7 @@ export function buildDistrict({
         bay.position.y = PAINT_Y;
         root.add(bay);
       }
-      const pay = box(2.4, 2.6, 1.6, material('#2c323a', { metalness: 0.4 }), [building.x - 10, 1.3, building.z + 4]);
+      const pay = box(2.4, 2.6, 1.6, sharedMaterial('#2c323a', { metalness: 0.4 }), [building.x - 10, 1.3, building.z + 4]);
       root.add(pay);
       const paySign = signs.board('PARK & RIDE', '$6 ALL NIGHT', { width: 2.2, height: 1.0, color: '#f0a35e' });
       paySign.position.set(building.x - 10, 3.1, building.z + 4.5);
@@ -2098,13 +2236,13 @@ export function buildDistrict({
     if (signs) root.add(busShelter(-19, -26, Math.PI / 2, signs));
     // Bins.
     plan.furniture.bins.forEach(({ x, z }) => {
-      root.add(box(0.7, 1.1, 0.7, material('#2f4a3c', { metalness: 0.3 }), [x, 0.55, z]));
+      root.add(box(0.7, 1.1, 0.7, sharedMaterial('#2f4a3c', { metalness: 0.3 }), [x, 0.55, z]));
     });
   }
   root.add(skyline());
 
   // Stage door on the alley side of The Neon Room: line check and live set.
-  root.add(box(0.22, 3.2, 2.6, material('#0b0c10', { metalness: 0.4 }), [22.86, 1.6, -52]));
+  root.add(box(0.22, 3.2, 2.6, sharedMaterial('#0b0c10', { metalness: 0.4 }), [22.86, 1.6, -52]));
   root.add(box(0.5, 0.14, 0.4, new THREE.MeshBasicMaterial({ color: '#9fe8d8' }), [22.6, 4.3, -52]));
   const stageSign = signs.board('STAGE DOOR', 'LINE CHECK · CREW ONLY', { width: 2.6, height: 0.9, color: '#7cf6c9' });
   stageSign.position.set(22.62, 3.66, -52);
@@ -2115,7 +2253,7 @@ export function buildDistrict({
   // a sign facing the free-roam spawn. This is the visual promise of the
   // district rather than a bare beam.
   const gateway = new THREE.Group();
-  const gateMat = material('#232a31', { metalness: 0.65, roughness: 0.35 });
+  const gateMat = sharedMaterial('#232a31', { metalness: 0.65, roughness: 0.35 });
   const gateTube = new THREE.MeshBasicMaterial({ color: '#ff6f9f' });
   [-16, 16].forEach((x) => {
     gateway.add(box(2.4, 1.0, 2.4, gateMat, [x, 0.5, 0]));
@@ -2440,8 +2578,16 @@ export function buildDistrict({
     venues: landmarks.filter((landmark) => landmark.entrance),
   });
 
+  // Detail LOD. The tier is advanced by the session's frame loop against the
+  // camera it has just placed (`sceneInfo.detailLod.update(...)`), not by a
+  // phantom mesh's onBeforeRender: that version added a draw call for a
+  // triangle nobody can see and hid the swap from the code that owns the
+  // camera.
+  const detailLod = createDetailLod({ meshes: detailMeshes });
+
   return {
     root,
+    detailLod,
     colliders: [...plan.colliders, ...(studioStreet?.colliders || []), ...(studioRow?.colliders || [])],
     street2026: studioStreet,
     studioRow,
