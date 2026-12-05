@@ -16,6 +16,37 @@ const STEPS = [
 
 const fmtMoney = (value) => `$${Math.max(0, Math.round(value || 0)).toLocaleString('en-US')}`;
 
+/**
+ * Steps whose Continue is gated on choosing a card.
+ *
+ * Both used to leave Continue looking enabled and silently doing nothing when
+ * nothing was picked, which is a dead end for a first-time player.
+ */
+const CHOICE_STEPS = new Set(['background', 'career']);
+
+function chosenIdFor(stepId, state) {
+  if (stepId === 'background') return state.backgroundId;
+  if (stepId === 'career') return state.careerId;
+  return null;
+}
+
+/** Arrow-key travel between the cards of a choice grid. */
+function wireChoiceKeys(grid) {
+  grid.addEventListener('keydown', (event) => {
+    if (!['ArrowRight', 'ArrowDown', 'ArrowLeft', 'ArrowUp', 'Home', 'End'].includes(event.key)) return;
+    const cards = [...grid.querySelectorAll('.w-card-choice')];
+    const index = cards.indexOf(document.activeElement);
+    if (index < 0 || !cards.length) return;
+    event.preventDefault();
+    let target = index;
+    if (event.key === 'ArrowRight' || event.key === 'ArrowDown') target = (index + 1) % cards.length;
+    else if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') target = (index - 1 + cards.length) % cards.length;
+    else if (event.key === 'Home') target = 0;
+    else if (event.key === 'End') target = cards.length - 1;
+    cards[target].focus();
+  });
+}
+
 function group(title, options, activeId, onPick, renderLabel = (option) => option.label) {
   return h(
     'div',
@@ -45,9 +76,16 @@ export function mountCreation(root, { onCancel, onCreate }) {
     backgroundId: null,
     careerId: null,
     error: '',
+    /** Card to re-focus after the re-render that follows a selection. */
+    focusChoice: null,
   };
   const screen = h('div', { class: 'w-screen w-creation' });
   root.appendChild(screen);
+  // A live region outside the re-rendered screen. Every selection rebuilds the
+  // screen's innerHTML, so an aria-live node inside it would be replaced rather
+  // than updated and would never announce.
+  const announce = h('p', { class: 'w-sr-only', role: 'status', 'aria-live': 'polite' });
+  root.appendChild(announce);
 
   function playerPreview() {
     return h('div', { class: 'w-create-preview-card' }, h('div', { class: 'w-create-preview', html: avatarSvg(state.avatar) }));
@@ -61,6 +99,12 @@ export function mountCreation(root, { onCancel, onCreate }) {
   function render() {
     screen.innerHTML = '';
     const step = STEPS[state.step];
+    const gated = CHOICE_STEPS.has(step.id);
+    const chosenId = chosenIdFor(step.id, state);
+    const blocked = gated && !chosenId;
+    const hintId = `w-choice-hint-${step.id}`;
+    const focusAfter = state.focusChoice;
+    state.focusChoice = null;
     const header = h(
       'header',
       { class: 'w-create-head' },
@@ -205,53 +249,67 @@ export function mountCreation(root, { onCancel, onCreate }) {
     }
 
     if (step.id === 'background') {
+      const grid = h(
+        'div',
+        { class: 'w-choice-grid', role: 'group', 'aria-label': 'Background options' },
+        BACKGROUND_OPTIONS.map((background) => {
+          const selected = state.backgroundId === background.id;
+          return h(
+            'button',
+            {
+              type: 'button',
+              class: `w-card-choice ${selected ? 'active' : ''}`,
+              'aria-pressed': selected ? 'true' : 'false',
+              dataset: { choice: background.id },
+              onclick: () => {
+                state.backgroundId = background.id;
+                state.focusChoice = background.id;
+                announce.textContent = `${background.label} selected.`;
+                render();
+              },
+            },
+            h('span', { class: 'w-card-kicker', text: background.district.replace('-', ' ').toUpperCase() }),
+            h('strong', { text: background.label }),
+            h('p', { text: background.blurb }),
+            h('span', { class: 'w-card-bonus', text: background.bonus }),
+            h('span', { class: 'w-card-check', 'aria-hidden': 'true', text: selected ? '✓' : '' }),
+          );
+        }),
+      );
+      wireChoiceKeys(grid);
       form.append(
         h('span', { class: 'w-kicker', text: 'CHOOSE BACKGROUND' }),
         h('h2', { class: 'w-create-title', text: 'Where are you from?' }),
         h('p', { class: 'w-create-copy', text: 'Background changes your starting money, energy and the doors that open on day one.' }),
-        h(
-          'div',
-          { class: 'w-choice-grid' },
-          BACKGROUND_OPTIONS.map((background) =>
-            h(
-              'button',
-              {
-                type: 'button',
-                class: `w-card-choice ${state.backgroundId === background.id ? 'active' : ''}`,
-                onclick: () => {
-                  state.backgroundId = background.id;
-                  render();
-                },
-              },
-              h('span', { class: 'w-card-kicker', text: background.district.replace('-', ' ').toUpperCase() }),
-              h('strong', { text: background.label }),
-              h('p', { text: background.blurb }),
-              h('span', { class: 'w-card-bonus', text: background.bonus }),
-            ),
-          ),
-        ),
+        h('p', {
+          class: `w-choice-hint ${chosenId ? 'done' : ''}`,
+          id: hintId,
+          text: chosenId ? 'Selection saved. Continue when you are ready.' : 'Choose one card to continue.',
+        }),
+        grid,
       );
     }
 
     if (step.id === 'career') {
-      form.append(
-        h('span', { class: 'w-kicker', text: 'CHOOSE CAREER' }),
-        h('h2', { class: 'w-create-title', text: 'How do you make a living?' }),
-        h('p', { class: 'w-create-copy', text: 'Everything is playable later; the career decides what Meridian lets you do first.' }),
-        h(
-          'div',
-          { class: 'w-choice-grid careers' },
-          CAREER_OPTIONS.map((career) =>
-            h(
-              'button',
-              {
-                type: 'button',
-                class: `w-card-choice ${state.careerId === career.id ? 'active' : ''}`,
-                onclick: () => {
-                  state.careerId = career.id;
-                  render();
-                },
+      const careerGrid = h(
+        'div',
+        { class: 'w-choice-grid careers', role: 'group', 'aria-label': 'Career options' },
+        CAREER_OPTIONS.map((career) => {
+          const selected = state.careerId === career.id;
+          return h(
+            'button',
+            {
+              type: 'button',
+              class: `w-card-choice ${selected ? 'active' : ''}`,
+              'aria-pressed': selected ? 'true' : 'false',
+              dataset: { choice: career.id },
+              onclick: () => {
+                state.careerId = career.id;
+                state.focusChoice = career.id;
+                announce.textContent = `${career.label} selected.`;
+                render();
               },
+            },
               h('div', { class: 'w-career-head' }, h('strong', { text: career.label }), h('span', { class: 'w-career-cash', text: fmtMoney(career.startingCash) })),
               h('p', { text: career.description }),
               h(
@@ -262,9 +320,21 @@ export function mountCreation(root, { onCancel, onCreate }) {
                 ),
               ),
               h('span', { class: 'w-card-bonus', text: career.strength }),
-            ),
-          ),
-        ),
+              h('span', { class: 'w-card-check', 'aria-hidden': 'true', text: selected ? '✓' : '' }),
+            );
+        }),
+      );
+      wireChoiceKeys(careerGrid);
+      form.append(
+        h('span', { class: 'w-kicker', text: 'CHOOSE CAREER' }),
+        h('h2', { class: 'w-create-title', text: 'How do you make a living?' }),
+        h('p', { class: 'w-create-copy', text: 'Everything is playable later; the career decides what Meridian lets you do first.' }),
+        h('p', {
+          class: `w-choice-hint ${chosenId ? 'done' : ''}`,
+          id: hintId,
+          text: chosenId ? 'Selection saved. Continue when you are ready.' : 'Choose one career to continue.',
+        }),
+        careerGrid,
       );
     }
 
@@ -307,7 +377,7 @@ export function mountCreation(root, { onCancel, onCreate }) {
       }
     }
 
-    if (state.error) body.appendChild(h('div', { class: 'w-error', text: state.error }));
+    if (state.error) body.appendChild(h('div', { class: 'w-error', role: 'alert', text: state.error }));
     body.append(form, playerPreview());
     if (step.id === 'confirm') {
       const preview = body.querySelector('.w-create-preview');
@@ -327,11 +397,26 @@ export function mountCreation(root, { onCancel, onCreate }) {
           class: 'w-btn primary',
           type: 'button',
           text: nextLabel,
+          disabled: blocked,
+          'aria-disabled': blocked ? 'true' : 'false',
+          'aria-describedby': gated ? hintId : undefined,
+          title: blocked ? 'Choose one card to continue' : undefined,
           onclick: () => next(),
         }),
       ),
     );
     screen.append(header, body, footer);
+    screen.dataset.step = step.id;
+
+    // The whole screen is rebuilt on every selection, so focus has to be put
+    // back explicitly. Without this a keyboard player is dropped to the
+    // document body after each pick.
+    const focusTarget = focusAfter
+      ? screen.querySelector(`[data-choice="${focusAfter}"]`)
+      : gated
+        ? screen.querySelector('.w-card-choice')
+        : null;
+    if (focusTarget) focusTarget.focus({ preventScroll: true });
   }
 
   function profileStat(label, value) {

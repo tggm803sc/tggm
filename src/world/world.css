@@ -1326,10 +1326,77 @@ body[data-world-display="tv"] .w-hud {
   background: rgba(255, 255, 255, 0.05);
 }
 
-.w-card-choice.active {
+.w-card-choice {
+  position: relative;
+}
+
+.w-card-choice.active,
+.w-card-choice[aria-pressed="true"] {
   border-color: var(--amber);
   background: rgba(240, 163, 94, 0.09);
   box-shadow: 0 0 0 1px rgba(240, 163, 94, 0.3) inset;
+}
+
+/* Selected state has to survive a glance: the border alone was easy to miss. */
+.w-card-choice[aria-pressed="true"]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  border: 2px solid var(--amber);
+  pointer-events: none;
+}
+
+.w-card-check {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 11px;
+  font-weight: 900;
+  color: #14181f;
+  background: var(--amber);
+  opacity: 0;
+  transform: scale(0.7);
+  transition: opacity 0.15s ease, transform 0.15s ease;
+}
+
+.w-card-choice[aria-pressed="true"] .w-card-check {
+  opacity: 1;
+  transform: scale(1);
+}
+
+.w-card-choice:focus-visible {
+  outline: 2px solid var(--mint);
+  outline-offset: 2px;
+}
+
+.w-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.w-choice-hint {
+  margin: 0 0 2px;
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: var(--amber);
+}
+
+.w-choice-hint.done {
+  color: var(--mint);
 }
 
 .w-card-choice strong {
@@ -1473,6 +1540,13 @@ body[data-world-display="tv"] .w-hud {
   padding: 18px 34px 26px;
   border-top: 1px solid var(--line);
   flex-wrap: wrap;
+  /* At 1280x720 the actions fell below the fold, so Continue had to be hunted
+     for. Keep the decision row on screen at every supported height. */
+  position: sticky;
+  bottom: 0;
+  background: rgba(10, 13, 18, 0.94);
+  backdrop-filter: blur(10px);
+  z-index: 4;
 }
 
 .w-create-actions {
@@ -1498,6 +1572,12 @@ body[data-world-display="tv"] .w-hud {
   width: 100%;
   height: 100%;
   outline: none;
+  /* A transparent canvas paints black until the first frame lands. Give the
+     stage a deliberate colour so the first moments read as a scene, not a
+     dead tab. */
+  background:
+    radial-gradient(120% 90% at 50% 18%, rgba(58, 74, 104, 0.55), transparent 62%),
+    linear-gradient(180deg, #101826 0%, #080c13 68%, #05070a 100%);
 }
 
 .w-hud {
