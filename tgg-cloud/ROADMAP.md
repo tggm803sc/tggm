@@ -9,18 +9,18 @@ Percent complete is not assigned until each phase has testable acceptance eviden
 - [x] Define core cloud-specific records and deployment state machine.
 - [x] Define provider adapter contract and security baseline.
 - [x] Select Cloudflare Pages as first external static-hosting adapter target.
-- [ ] Add architecture decision records for identity, artifact references, and audit retention.
+- [x] Add architecture decision records for identity, artifact references, and audit retention.
 
 ## Phase 1 — TGG Cloud console and service integration
 
 - [x] Android-responsive Next.js console shell at `tgg-app/src/app/cloud/page.tsx`.
 - [x] TGG App home page entry at `/cloud`.
 - [x] Server-side, no-store health probes for TGG Source, TGG Projects, TGG Deploy, and TGG CONNECT; unreachable services are shown as unreachable.
-- [ ] Read canonical project data from TGG Projects; do not duplicate its registry.
-- [ ] Read native release/deployment status from TGG Deploy.
+- [x] Add server-side read-only integration for canonical project records from TGG Projects; no duplicate registry.
+- [x] Add server-side read-only integration for TGG Deploy project inventory, current release metadata, and release counts.
 - [ ] Show live source branch, immutable commit, build configuration, and environments.
 - [ ] Add verified provider attribution and connection status.
-- [ ] Show deploy history, health checks, and audit events from their owning services.
+- [x] Show recent TGG Projects events and latest Save Everything manifest metadata; show native current release metadata from TGG Deploy.\n- [ ] Add detailed per-release history and native deploy audit-journal retrieval.
 - [ ] Unit tests, permission checks, and accessibility tests.
 
 ## Phase 2 — Cloudflare Pages adapter
@@ -61,7 +61,7 @@ Percent complete is not assigned until each phase has testable acceptance eviden
 
 ## Current verified status
 
-The foundation and first console shell are merged into `main` (PR #179, merge commit `728526b419ff3b71ea01b72e6f0723390aba4044`). The console performs server-side, no-store, read-only health probes for TGG Source (`/health`), TGG Projects (`/health`), TGG Deploy (`/v1/health`), and TGG CONNECT (`/health`). A healthy response proves reachability only; project records, deployment history, provider authorization, and external hosting are not yet integrated.
+The foundation and first console shell are merged into `main` (PR #179, merge commit `728526b419ff3b71ea01b72e6f0723390aba4044`). A follow-up feature branch adds server-side, no-store read integrations for the canonical TGG Projects registry, recent project events, latest Save Everything manifest metadata, and TGG Deploy's deployed-project inventory/current-release metadata. These additions are not merged or CI-verified yet. The current implementation still requires the service URLs to be reachable from the Next.js server runtime; default loopback URLs do not reach separately hosted services.
 
 The latest feature-branch verification completed successfully:
 - TGG App Check: passed.
@@ -69,3 +69,4 @@ The latest feature-branch verification completed successfully:
 - TGG FLOW Regression: passed.
 
 No Cloudflare authorization, Pages deployment, DNS/TLS automation, or production activation is claimed. TGG CUT STUDIO and its FreeBuff deployment were not changed.
+\n\n## Follow-up integration candidate\n\nBranch: `feat/tgg-cloud-live-readonly-integration`. The console now has implementation changes for canonical project cards, native deploy inventory, recent event history, and latest save-manifest metadata. Pending: run the app typecheck/build and regression checks, add focused service-response tests, add detailed release-history/audit-journal reads, and verify the service URLs in the actual hosting topology. No Cloudflare connection or preview deployment is claimed.\n
