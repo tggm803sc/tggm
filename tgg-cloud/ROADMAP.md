@@ -5,44 +5,46 @@ Percent complete is not assigned until each phase has testable acceptance eviden
 ## Phase 0 — Product and architecture foundation
 
 - [x] Define product boundary and honest infrastructure ownership.
-- [x] Define core entities and deployment state machine.
-- [x] Define provider adapter contract.
-- [x] Define security baseline and initial Cloudflare Pages target.
-- [ ] Review the foundation against existing TGG Source and TGG Projects APIs.
-- [ ] Add architecture decision records for identity, artifact storage, and audit retention.
+- [x] Map existing TGG Source, TGG Projects, TGG Deploy, TGG CI, TGG CONNECT, and provider directory responsibilities.
+- [x] Define core cloud-specific records and deployment state machine.
+- [x] Define provider adapter contract and security baseline.
+- [x] Select Cloudflare Pages as first external static-hosting adapter target.
+- [ ] Add architecture decision records for identity, artifact references, and audit retention.
 
-## Phase 1 — Console and project registry
+## Phase 1 — TGG Cloud console and service integration
 
-- [ ] Responsive Android-first TGG Cloud console shell.
-- [ ] Project registry with repository, branch, build command, and output directory.
-- [ ] Preview/staging/production environment model.
-- [ ] Deployment history, status, and immutable commit references.
-- [ ] Role and permission model.
-- [ ] Unit tests and accessibility checks.
+- [ ] Android-first responsive console shell.
+- [ ] Read canonical project data from TGG Projects; do not duplicate its registry.
+- [ ] Read native release/deployment status from TGG Deploy.
+- [ ] Show project source branch, immutable commit, build configuration, and environments.
+- [ ] Add provider attribution and connection status.
+- [ ] Show deploy history, health checks, and audit events from their owning services.
+- [ ] Unit tests, permission checks, and accessibility tests.
 
-## Phase 2 — GitHub and Cloudflare Pages integration
+## Phase 2 — Cloudflare Pages adapter
 
-- [ ] GitHub authorization flow without asking users to paste tokens.
-- [ ] Cloudflare authorization flow through provider-owned secure UI.
-- [ ] Create and validate a Pages project for a test app.
-- [ ] Trigger preview deployment and capture provider deployment ID and URL.
+- [ ] GitHub repository authorization without asking users to paste tokens.
+- [ ] Cloudflare connection through provider-owned secure authorization.
+- [ ] Validate a test Pages project and its least-privilege scopes.
+- [ ] Trigger a preview deployment and capture provider deployment ID and URL.
 - [ ] Verify build result, deployed asset response, and health checks.
 - [ ] Configure custom domain and verify DNS/TLS state.
 - [ ] TGG CUT STUDIO preview deployment; production only after explicit user promotion.
 
-## Phase 3 — TGG-owned build and artifact pipeline
+## Phase 3 — Unified release and artifact operations
 
-- [ ] Isolated ephemeral build workers.
-- [ ] Reproducible build image and pinned toolchain.
-- [ ] Artifact manifest, checksums, provenance, and retention policy.
+- [ ] Connect external provider deployment records to TGG Projects events.
+- [ ] Reuse TGG Deploy's immutable artifact/checksum and rollback model where applicable.
+- [ ] Add reproducible, isolated build workers only for workloads not safely handled by provider Git builds.
 - [ ] Build log streaming with secret redaction.
-- [ ] Build quotas, cancellation, timeout, and resource limits.
+- [ ] Build quotas, cancellation, timeouts, and resource limits.
+- [ ] Cross-provider release view with immutable source and artifact provenance.
 
 ## Phase 4 — Production operations
 
-- [ ] Explicit promotion policy and approval records.
+- [ ] Explicit promotion policy and approval records using TGG CI gates.
 - [ ] Health checks and deployment verification.
-- [ ] One-click rollback by immutable artifact.
+- [ ] One-click rollback routed to the correct owning deployment engine.
 - [ ] Domain inventory, TLS expiry monitoring, and audit history.
 - [ ] Usage and cost visibility with provider attribution.
 
@@ -57,4 +59,4 @@ Percent complete is not assigned until each phase has testable acceptance eviden
 
 ## Current verified status
 
-Only the Phase 0 documentation files in this directory are committed on the feature branch. No console, API, OAuth flow, build worker, provider adapter implementation, deployment, DNS, TLS, or edge network has been built or verified yet.
+The TGG Cloud foundation documentation is committed on a feature branch and opened as draft PR #179. Existing TGG Native Deploy and related TGG platform services were inspected and explicitly designated for reuse. No Cloud console, Cloudflare adapter, provider authorization, external deployment, DNS/TLS automation, or independent edge network has been built or verified yet.
