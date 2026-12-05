@@ -127,6 +127,12 @@ Project-lock release requires the exact L2 `fence_token`. Joint release requires
 
 ## Security Boundary
 
+- The TGG App proxy requires a signed, time-limited Steam player session and explicit operator allowlisting through server-side `TGG_FLOW_OPERATOR_PLAYER_IDS`.
+- Missing or empty operator configuration denies access with HTTP 403; an authenticated player is not automatically an operator.
+- The session signing key `TGG_PLAYER_SESSION_SECRET` must contain at least 32 random bytes and remain in the private runtime secret manager.
+- Rotate/revoke sessions by rotating the signing secret; never expose either setting to browser code or commit real player IDs.
+
+
 - No secrets are logged.
 - No shell execution is exposed through any endpoint.
 - No administrative endpoints are exposed to hosted applications.
