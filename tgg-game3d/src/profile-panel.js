@@ -123,12 +123,13 @@ function build() {
   const keepFieldClearOfDock = (control) => {
     control.addEventListener('focus', () => {
       requestAnimationFrame(() => {
-        const dock = card.querySelector('.cta-dock');
-        if (!dock) return;
+        const scrollContainer = control.closest('.card');
+        const dock = scrollContainer?.querySelector('.cta-dock');
+        if (!scrollContainer || !dock) return;
         const fieldBox = control.getBoundingClientRect();
         const dockBox = dock.getBoundingClientRect();
         const overlap = fieldBox.bottom - dockBox.top + 8;
-        if (overlap > 0) card.scrollTop += overlap;
+        if (overlap > 0) scrollContainer.scrollTop += overlap;
       });
     });
   };
