@@ -206,19 +206,48 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
   const dialogueLine = h('p', { class: 'w-dialogue-line', text: '' });
   const dialogueChoices = h('div', { class: 'w-dialogue-choices' });
   const dialogueNext = h('button', { class: 'w-btn primary', type: 'button', text: 'Continue ▸', onclick: () => advanceDialogue() });
+  const dialogueBox = h(
+    'div',
+    { class: 'w-dialogue-box' },
+    dialogueSpeaker,
+    dialogueLine,
+    dialogueChoices,
+    h('div', { class: 'w-dialogue-foot' }, dialogueNext),
+  );
   const dialogueOverlay = h(
     'div',
     { class: 'w-overlay w-dialogue', role: 'dialog', 'aria-label': 'Conversation', hidden: true },
-    h(
-      'div',
-      { class: 'w-dialogue-box' },
-      dialogueSpeaker,
-      dialogueLine,
-      dialogueChoices,
-      h('div', { class: 'w-dialogue-foot' }, dialogueNext),
-    ),
+    dialogueBox,
   );
   overlayHost.appendChild(dialogueOverlay);
+
+  /**
+   * Lift the touch pad over the dialogue card by the card's real height.
+   *
+   * The card grows with every extra line and with a branch's choice list, so a
+   * fixed gap that fits a one-line line leaves the stick and the brake/act
+   * buttons underneath a three-line one. The height is measured from the card
+   * itself and published as a custom property; the CSS keeps its old floor for
+   * browsers without ResizeObserver.
+   */
+  function measureDialogueClearance() {
+    if (typeof window === 'undefined' || !dialogueBox.getBoundingClientRect) return;
+    const rect = dialogueBox.getBoundingClientRect();
+    const height = window.innerHeight || 0;
+    if (!rect.height || !height) {
+      root.style.removeProperty('--w-dialogue-clearance');
+      return;
+    }
+    // A card taller than the screen must not push the pad off the top: keep a
+    // thumb-sized strip of controls on screen.
+    const clearance = Math.min(Math.round(height - rect.top), Math.max(0, height - 240));
+    root.style.setProperty('--w-dialogue-clearance', `${Math.max(0, clearance)}px`);
+  }
+
+  if (typeof ResizeObserver === 'function') {
+    new ResizeObserver(() => measureDialogueClearance()).observe(dialogueBox);
+  }
+  if (typeof window !== 'undefined') window.addEventListener('resize', measureDialogueClearance);
 
   // Mission complete overlay.
   const completeHost = h('div', { class: 'w-complete-body' });
@@ -491,6 +520,7 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
     state.dialogueOpen = true;
     root.classList.add('in-conversation');
     dialogueOverlay.hidden = false;
+    measureDialogueClearance();
     dialogueChoices.innerHTML = '';
   }
 
@@ -567,6 +597,7 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
     state.dialogueOpen = false;
     root.classList.remove('in-conversation');
     dialogueOverlay.hidden = true;
+    root.style.removeProperty('--w-dialogue-clearance');
     dialogueQueue = [];
     const resolve = dialogueResolve;
     const choice = dialogueChoice;

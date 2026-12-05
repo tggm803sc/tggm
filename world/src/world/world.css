@@ -1884,7 +1884,21 @@ body[data-world-display="tv"] .w-hud {
 }
 
 .w-game.in-conversation .w-touch-controls {
-  padding-bottom: max(232px, calc(env(safe-area-inset-bottom) + 224px));
+  /* hud.js publishes the card's measured height, so a multi-line line or a
+     branch list lifts the pad instead of growing over it. 232 px stays as the
+     floor for the one-line card and for browsers without ResizeObserver. */
+  padding-bottom: max(232px, calc(var(--w-dialogue-clearance, 0px) + 14px));
+}
+
+/* A dialogue card is as wide as a phone screen, so the phone/pause pair has
+   nowhere to sit but under the card's own Continue button. The conversation is
+   modal: hide the pair rather than leave two invisible 48 px targets on it. */
+@media (max-width: 910px) {
+  .w-game.in-conversation .w-hud-buttons {
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+  }
 }
 
 .w-touch-left,
