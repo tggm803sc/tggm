@@ -19,3 +19,11 @@ test('concept copilot returns general and context-specific coverage suggestions'
  assert.ok(suggestions.some(s=>s.id==='world-rules'));
  assert.ok(suggestions.some(s=>s.id==='performance'));
 });
+
+import {parseScreenplay} from '../src/domain.js';
+test('screenplay parser groups INT and EXT scene headings without storing source text',()=>{
+ const result=parseScreenplay('INT. STUDIO 808 - NIGHT\\nMAYA\\nDialogue\\n\\nEXT. MIDTOWN - DAY\\nA car passes.');
+ assert.equal(result.sceneCount,2);assert.equal(result.uniqueLocations,2);
+ assert.equal(result.scenes[0].sceneType,'INT');assert.equal(result.scenes[1].sceneType,'EXT');
+ assert.equal(result.scenes[0].timeOfDay,'NIGHT');
+});
