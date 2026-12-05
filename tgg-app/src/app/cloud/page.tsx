@@ -50,12 +50,13 @@ export const metadata = {
 };
 
 export default async function TGGCloudPage() {
-  const [source, projects, deploy] = await Promise.all([
+  const [source, projects, deploy, connect] = await Promise.all([
     probe('TGG Source', process.env.TGG_SOURCE_URL ?? 'http://127.0.0.1:10030', '/health'),
     probe('TGG Projects', process.env.TGG_PROJECTS_URL ?? 'http://127.0.0.1:10020', '/health'),
     probe('TGG Deploy', process.env.TGG_DEPLOY_URL ?? 'http://127.0.0.1:8788', '/v1/health'),
+    probe('TGG CONNECT', process.env.TGG_CONNECT_URL ?? 'http://127.0.0.1:10050', '/health'),
   ]);
-  const liveServices = [source, projects, deploy];
+  const liveServices = [source, projects, deploy, connect];
   const healthyCount = liveServices.filter((service) => service.ok).length;
 
   return (
@@ -86,7 +87,7 @@ export default async function TGGCloudPage() {
           <Metric label="Native deployment" value="TGG Deploy" detail="Existing release engine" />
           <Metric label="External hosting" value="Cloudflare" detail="Connection not verified" />
           <Metric label="Source authority" value="TGG Source" detail="GitHub remains bootstrap path" />
-          <Metric label="Live service checks" value={`${healthyCount}/3 healthy`} detail="Server-side checks · current page load" />
+          <Metric label="Live service checks" value={`${healthyCount}/4 healthy`} detail="Server-side checks · current page load" />
         </section>
 
         <section style={{ marginBottom: 26 }}>
