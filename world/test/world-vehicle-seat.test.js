@@ -19,6 +19,7 @@ import {
   loadPlayerIdentity,
   resetPlayerIdentityCache,
 } from '../src/world/game/player-identity.js';
+import { resetIdentityLibraryCache } from '../src/world/game/identity-library.js';
 
 const dom = installDom();
 after(() => dom.restore());
@@ -51,6 +52,7 @@ function careerSave() {
 }
 
 test('the licensed body parents to the van, seats, and returns to the kerb on exit', async () => {
+  resetIdentityLibraryCache();
   resetPlayerIdentityCache();
   await loadPlayerIdentity({ loadImpl: async () => fakeIdentity() });
 
@@ -123,10 +125,12 @@ test('the licensed body parents to the van, seats, and returns to the kerb on ex
   assert.equal(session.debugState.bodyParent, 'cargo-van');
   session.destroy();
   assert.equal(engine.scene.getObjectByName('player-identity'), undefined, 'destroy detaches the licensed body');
+  resetIdentityLibraryCache();
   resetPlayerIdentityCache();
 });
 
 test('the procedural fallback uses the same seat instead of standing through the cab', () => {
+  resetIdentityLibraryCache();
   resetPlayerIdentityCache();
   const save = careerSave();
   save.profile.avatar = { ...save.profile.avatar, bodySource: 'procedural' };
@@ -152,6 +156,7 @@ test('the procedural fallback uses the same seat instead of standing through the
 });
 
 test('entering after a real pointer drag resets the orbit and the cockpit looks through the windshield', () => {
+  resetIdentityLibraryCache();
   resetPlayerIdentityCache();
   const save = careerSave();
   save.profile.avatar = { ...save.profile.avatar, bodySource: 'procedural' };
@@ -202,6 +207,7 @@ test('entering after a real pointer drag resets the orbit and the cockpit looks 
 });
 
 test('the driver hands reach the wheel rim with the procedural fallback', () => {
+  resetIdentityLibraryCache();
   resetPlayerIdentityCache();
   const save = careerSave();
   save.profile.avatar = { ...save.profile.avatar, bodySource: 'procedural' };
@@ -219,6 +225,7 @@ test('the driver hands reach the wheel rim with the procedural fallback', () => 
 });
 
 test('repeated scene swaps leave exactly one van and one player body', async () => {
+  resetIdentityLibraryCache();
   resetPlayerIdentityCache();
   await loadPlayerIdentity({ loadImpl: async () => fakeIdentity() });
   const { session, engine } = createHeadlessSession({ dom, save: careerSave() });
@@ -242,10 +249,12 @@ test('repeated scene swaps leave exactly one van and one player body', async () 
   }
   session.destroy();
   assert.equal(engine.scene.getObjectByName('player-identity'), undefined);
+  resetIdentityLibraryCache();
   resetPlayerIdentityCache();
 });
 
 test('a scene swap while the identity is loading leaves one van and one attached body', async () => {
+  resetIdentityLibraryCache();
   resetPlayerIdentityCache();
   let releaseLoad;
   const gate = new Promise((resolve) => { releaseLoad = resolve; });
@@ -277,5 +286,6 @@ test('a scene swap while the identity is loading leaves one van and one attached
 
   session.destroy();
   assert.equal(engine.scene.getObjectByName('player-identity'), undefined, 'destroy detaches the current body');
+  resetIdentityLibraryCache();
   resetPlayerIdentityCache();
 });
