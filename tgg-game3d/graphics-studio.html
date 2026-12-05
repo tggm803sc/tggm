@@ -40,6 +40,16 @@
         <ul id="assets" class="assets"></ul>
       </section>
       <section class="panel actions">
+        <h2>Local GLB import</h2>
+        <label for="asset-slot">Reserved asset slot</label>
+        <select id="asset-slot"></select>
+        <label for="glb-file">Choose a GLB file (8 MB maximum)</label>
+        <input id="glb-file" type="file" accept=".glb,model/gltf-binary">
+        <button id="import-glb" type="button">Validate and import GLB</button>
+        <button id="unload-glb" type="button" class="secondary">Unload selected asset</button>
+        <p id="import-status" class="hint" role="status">Files are validated locally and loaded into the live preview. Nothing is uploaded to a server.</p>
+      </section>
+      <section class="panel actions">
         <h2>Visual QA</h2>
         <button id="save-baseline" type="button">Save current frame baseline</button>
         <button id="compare" type="button" class="secondary">Compare with baseline</button>

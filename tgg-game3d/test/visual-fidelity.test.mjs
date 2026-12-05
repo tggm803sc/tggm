@@ -24,6 +24,8 @@ test('startup graphics tier follows device capability hints', () => {
 });
 
 test('graphics studio does not claim reserved GLB assets are already in game', () => {
-  assert.match(studio, /authoredGlbAssetsInGame: assets\.inGame\(\)\.some/);
-  assert.match(studio, /authoredGlbAssetsPending: assets\.pending\(\)\.filter/);
+  assert.match(studio, /get authoredGlbAssetsInGame\(\)/);
+  assert.match(studio, /assets\.inGame\(\)\.some/);
+  assert.match(studio, /get authoredGlbAssetsPending\(\)/);
+  assert.match(studio, /assets\.pending\(\)\.filter/);
 });
