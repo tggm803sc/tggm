@@ -66,7 +66,7 @@ test('TGG CONNECT worker claims and completes an allowlisted artifact verificati
     });
     assert.equal(created.task.status,'queued');
     worker=spawn(process.execPath,[path.join(ROOT,'worker.mjs')],{
-      env:{...process.env,TGG_CONNECT_URL:url,TGG_CONNECT_TOKEN:adapterToken,TGG_CONNECT_WORKER_ADAPTER:'tgg-relay',TGG_CONNECT_POLL_MS:'500'},
+      env:{...process.env,TGG_CONNECT_URL:url,TGG_CONNECT_TOKEN:adapterToken,TGG_CONNECT_WORKER_ADAPTER:'tgg-relay',TGG_CONNECT_POLL_MS:'500',TGG_CONNECT_WORKER_ONCE:'1'},
       stdio:['ignore','pipe','pipe']
     });
     let workerError='';worker.stderr.on('data',chunk=>workerError+=chunk);
@@ -78,6 +78,7 @@ test('TGG CONNECT worker claims and completes an allowlisted artifact verificati
       await new Promise(resolve=>setTimeout(resolve,100));
     }
     assert.ok(completed,'worker did not complete task '+workerError);
+    await new Promise((resolve,reject)=>{if(worker.exitCode!==null)return resolve();const timer=setTimeout(()=>reject(new Error('one-shot worker did not exit')),3000);timer.unref();worker.once('exit',()=>{clearTimeout(timer);resolve();});});
     assert.equal(completed.outputs.verified,true);
     assert.equal(completed.outputs.sha256,transfer.sha256);
     assert.equal(completed.evidence[0].type,'artifact.sha256');
