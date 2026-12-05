@@ -8,6 +8,7 @@ import { Signals } from './signals.js';
 import { setupMinimap, drawMinimap } from './hud.js';
 import { EngineAudio } from './audio.js';
 import { createGraphicsStudio } from './graphics/studio.js';
+import { detectDevice } from './graphics/quality.js';
 import { createCharacter, CHARACTER_PRESETS } from './character.js';
 import { loadPlayerProfile } from './player-profile.js';
 import { applyAvatarStyle, applyPlayerAvatar, loadPlayerAvatar, savePlayerAvatar } from './player-avatar.js';
@@ -68,7 +69,13 @@ const graphicsStudio = createGraphicsStudio({
   renderer,
   scene,
   camera,
-  quality: smallScreen ? 'low' : 'high',
+  quality: detectDevice({
+    width: window.innerWidth,
+    dpr: window.devicePixelRatio || 1,
+    hardwareConcurrency: navigator.hardwareConcurrency || 4,
+    deviceMemory: navigator.deviceMemory || 4,
+    mobile: smallScreen || /Android|iPhone|iPad/i.test(navigator.userAgent || ''),
+  }),
   storage: safeStorage,
   applyQuality(name) {
     const ratios = { low: 1, medium: 1.35, high: 1.75, ultra: 2 };
