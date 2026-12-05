@@ -1,0 +1,74 @@
+{
+  "schemaVersion": 1,
+  "product": "TGG AUTOPILOT",
+  "kind": "shared-playtesting-platform",
+  "status": "architecture-defined",
+  "defaultMode": "observe-and-real-input-only",
+  "decisionProviders": {
+    "primary": "tgg-model-cloud-adapter",
+    "fallback": "deterministic-local-policy",
+    "requiredExternalApiKey": false
+  },
+  "engineAdapters": [
+    {
+      "id": "browser-threejs",
+      "priority": 1,
+      "target": "TGG World browser runtime",
+      "status": "planned",
+      "inputMode": "real-browser-keyboard-pointer-touch",
+      "observationMode": "read-only-qa-telemetry-and-screenshots"
+    },
+    {
+      "id": "unreal-pie",
+      "priority": 2,
+      "target": "TGG World Unreal project",
+      "status": "planned",
+      "inputMode": "player-controller-input",
+      "observationMode": "read-only-editor-plugin-telemetry"
+    },
+    {
+      "id": "unity",
+      "priority": 3,
+      "target": "future TGG Unity projects",
+      "status": "future"
+    },
+    {
+      "id": "godot",
+      "priority": 4,
+      "target": "future TGG Godot projects",
+      "status": "future"
+    }
+  ],
+  "projects": [
+    {"id":"tgg-world-browser","product":"TGG World","adapter":"browser-threejs","status":"planned"},
+    {"id":"tgg-world-unreal","product":"TGG World Unreal","adapter":"unreal-pie","status":"planned"},
+    {"id":"tgg-graphics-studio","product":"TGG Graphics Studio","adapter":"product-test-contract","status":"planned"},
+    {"id":"tgg-vfx-supervisor","product":"TGG VFX Supervisor","adapter":"product-test-contract","status":"planned"},
+    {"id":"tgg-sound-studio","product":"TGG Sound Studio","adapter":"product-test-contract","status":"planned"},
+    {"id":"tgg-os","product":"TGG OS","adapter":"product-test-contract","status":"planned"},
+    {"id":"tgg-connect","product":"TGG CONNECT","adapter":"product-test-contract","status":"planned"},
+    {"id":"tgg-model-cloud","product":"TGG MODEL CLOUD","adapter":"product-test-contract","status":"planned"}
+  ],
+  "resultStates": ["PASS","FAIL","BLOCKED","INCONCLUSIVE","SKIPPED"],
+  "integrity": {
+    "allowStateMutation": false,
+    "allowInventoryInjection": false,
+    "allowTeleportation": false,
+    "allowRewardInjection": false,
+    "allowProductionSaveWrites": false,
+    "requireEvidenceForPass": true,
+    "requireProjectScopedMemory": true,
+    "requireBuildIdentity": true
+  },
+  "releaseGates": [
+    "adapter-contract-tests",
+    "real-input-path-tests",
+    "read-only-observation-tests",
+    "assertion-evidence-linkage",
+    "project-memory-isolation",
+    "secret-redaction",
+    "sandbox-permission-tests",
+    "full-suite",
+    "production-build"
+  ]
+}
