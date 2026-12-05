@@ -15,12 +15,12 @@ type EventItem = { id?: string; type?: string; title?: string; status?: string; 
 type EventsPayload = { events?: EventItem[] };
 type SavePayload = { manifest?: { id?: string; manifest_sha256?: string; created_at?: string }; snapshot?: { id?: string } };
 
-async function readService<T>(name: string, baseUrl: string, pathname: string): Promise<ServiceResult<T>> {
+async function readService<T>(name: string, baseUrl: string, pathname: string, token?: string): Promise<ServiceResult<T>> {
   try {
     const response = await fetch(`${baseUrl.replace(/\/$/, '')}${pathname}`, {
       cache: 'no-store',
       signal: AbortSignal.timeout(2500),
-      headers: { accept: 'application/json' },
+      headers: { accept: 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) },
     });
     const data = await response.json().catch(() => null) as T | null;
     const payload = data as unknown as { ok?: boolean } | null;
@@ -55,16 +55,18 @@ export default async function TGGCloudPage() {
   const projectsUrl = process.env.TGG_PROJECTS_URL ?? 'http://127.0.0.1:10020';
   const deployUrl = process.env.TGG_DEPLOY_URL ?? 'http://127.0.0.1:8788';
   const connectUrl = process.env.TGG_CONNECT_URL ?? 'http://127.0.0.1:10050';
+  const projectsToken = process.env.TGG_PROJECTS_INTERNAL_TOKEN;
+  const deployToken = process.env.TGG_DEPLOY_TOKEN;
 
   const [source, projects, deploy, connect, projectRecords, deployments, events, latestSave] = await Promise.all([
     readService('TGG Source', sourceUrl, '/health'),
     readService('TGG Projects', projectsUrl, '/health'),
     readService('TGG Deploy', deployUrl, '/v1/health'),
     readService('TGG CONNECT', connectUrl, '/health'),
-    readService<ProjectsPayload>('TGG Projects registry', projectsUrl, '/v1/projects'),
-    readService<DeployPayload>('TGG Deploy projects', deployUrl, '/v1/projects'),
-    readService<EventsPayload>('TGG Projects events', projectsUrl, '/v1/events?limit=12'),
-    readService<SavePayload>('TGG Projects latest save', projectsUrl, '/v1/save-manifests/latest'),
+    readService<ProjectsPayload>('TGG Projects registry', projectsUrl, '/v1/projects', projectsToken),
+    readService<DeployPayload>('TGG Deploy projects', deployUrl, '/v1/projects', deployToken),
+    readService<EventsPayload>('TGG Projects events', projectsUrl, '/v1/events?limit=12', projectsToken),
+    readService<SavePayload>('TGG Projects latest save', projectsUrl, '/v1/save-manifests/latest', projectsToken),
   ]);
 
   const health = [source, projects, deploy, connect];
