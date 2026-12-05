@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { makeHarness } from "./helpers.ts";
-import { INTEGRATION_APPS } from "../src/integrations/contracts.ts";
+import { CONTRACTS, INTEGRATION_APPS } from "../src/integrations/contracts.ts";
 
 test("every TGG surface has a contract with honest capability availability", async () => {
   const harness = await makeHarness();
@@ -109,5 +109,23 @@ test("game production and game concept supervisors receive scoped signed contrac
     assert.equal(harness.app.integrations.verify(unsigned, signature), true);
   } finally {
     await harness.cleanup();
+  }
+});
+
+test("every required and optional capability has its matching contract scope", () => {
+  const scopes: Record<string, string> = {
+    "text.generate": "inference:text",
+    "text.embed": "inference:embeddings",
+    "text.classify": "inference:classification",
+    "image.generate": "inference:image",
+    "audio.transcribe": "inference:audio",
+    "audio.synthesize": "inference:audio",
+    "multimodal.understand": "inference:multimodal",
+  };
+  for (const app of INTEGRATION_APPS) {
+    const contract = CONTRACTS[app];
+    for (const capability of [...contract.requiredCapabilities, ...(contract.optionalCapabilities ?? [])]) {
+      assert.ok(contract.scopes.includes(scopes[capability]), app + " is missing scope for " + capability);
+    }
   }
 });
