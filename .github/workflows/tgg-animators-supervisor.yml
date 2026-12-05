@@ -5,13 +5,14 @@ on:
       - "world/animators-supervisor/**"
       - "world/film-studio/**"
       - "tgg-model-cloud/**"
-      - "world/film-studio/**"
       - "world/vite.config.js"
       - "world/src/forge/catalog.js"
       - ".github/workflows/tgg-animators-supervisor.yml"
   push:
     paths:
       - "world/animators-supervisor/**"
+      - "world/film-studio/**"
+      - "tgg-model-cloud/**"
       - "world/vite.config.js"
       - "world/src/forge/catalog.js"
       - ".github/workflows/tgg-animators-supervisor.yml"
