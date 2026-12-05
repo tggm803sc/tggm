@@ -2,6 +2,8 @@ import type { TggModelCloudBridgeClient } from "./client.ts";
 import type { IntegrationApp, IntegrationCapability } from "./contracts.ts";
 import type { HandshakePayload, IntegrationAvailability } from "./service.ts";
 
+type BridgeAdapterClient = Pick<TggModelCloudBridgeClient, "handshake" | "generateText" | "embed" | "classify">;
+
 export class CapabilityUnavailableError extends Error {
   readonly capability: IntegrationCapability;
   readonly mode: IntegrationAvailability["mode"];
@@ -31,10 +33,10 @@ export interface IntegrationHealth {
 }
 
 export class TggAppBridgeAdapter {
-  private readonly client: Pick<TggModelCloudBridgeClient, "handshake">;
+  private readonly client: BridgeAdapterClient;
   readonly app: IntegrationApp;
 
-  constructor(client: Pick<TggModelCloudBridgeClient, "handshake">, app: IntegrationApp) {
+  constructor(client: BridgeAdapterClient, app: IntegrationApp) {
     this.client = client;
     this.app = app;
   }
@@ -51,6 +53,21 @@ export class TggAppBridgeAdapter {
       note: handshake.note,
       handshakeVerified: true,
     };
+  }
+
+  async generateText(input: { prompt: string; model?: string | null; maxTokens?: number; temperature?: number }) {
+    await this.requireCapability("text.generate");
+    return this.client.generateText(input);
+  }
+
+  async embed(input: { input: string | string[]; model?: string | null }) {
+    await this.requireCapability("text.embed");
+    return this.client.embed(input);
+  }
+
+  async classify(input: { text: string; datasetId: string; model?: string | null }) {
+    await this.requireCapability("text.classify");
+    return this.client.classify(input);
   }
 
   async isCapabilityReady(capability: IntegrationCapability): Promise<boolean> {
@@ -71,15 +88,15 @@ export class TggAppBridgeAdapter {
   }
 }
 
-export const createTggWorldBridgeAdapter = (client: Pick<TggModelCloudBridgeClient, "handshake">) => new TggAppBridgeAdapter(client, "tgg-world");
-export const createGraphicsStudioBridgeAdapter = (client: Pick<TggModelCloudBridgeClient, "handshake">) => new TggAppBridgeAdapter(client, "graphics-studio");
-export const createVfxSupervisorBridgeAdapter = (client: Pick<TggModelCloudBridgeClient, "handshake">) => new TggAppBridgeAdapter(client, "vfx-supervisor");
-export const createSoundStudioBridgeAdapter = (client: Pick<TggModelCloudBridgeClient, "handshake">) => new TggAppBridgeAdapter(client, "sound-studio");
-export const createTggOsBridgeAdapter = (client: Pick<TggModelCloudBridgeClient, "handshake">) => new TggAppBridgeAdapter(client, "tgg-os");
-export const createConnectBridgeAdapter = (client: Pick<TggModelCloudBridgeClient, "handshake">) => new TggAppBridgeAdapter(client, "connect");
-export const createAutopilotBridgeAdapter = (client: Pick<TggModelCloudBridgeClient, "handshake">) => new TggAppBridgeAdapter(client, "autopilot");
+export const createTggWorldBridgeAdapter = (client: BridgeAdapterClient) => new TggAppBridgeAdapter(client, "tgg-world");
+export const createGraphicsStudioBridgeAdapter = (client: BridgeAdapterClient) => new TggAppBridgeAdapter(client, "graphics-studio");
+export const createVfxSupervisorBridgeAdapter = (client: BridgeAdapterClient) => new TggAppBridgeAdapter(client, "vfx-supervisor");
+export const createSoundStudioBridgeAdapter = (client: BridgeAdapterClient) => new TggAppBridgeAdapter(client, "sound-studio");
+export const createTggOsBridgeAdapter = (client: BridgeAdapterClient) => new TggAppBridgeAdapter(client, "tgg-os");
+export const createConnectBridgeAdapter = (client: BridgeAdapterClient) => new TggAppBridgeAdapter(client, "connect");
+export const createAutopilotBridgeAdapter = (client: BridgeAdapterClient) => new TggAppBridgeAdapter(client, "autopilot");
 
-export const createFilmProductionSupervisorBridgeAdapter = (client: Pick<TggModelCloudBridgeClient, "handshake">) => new TggAppBridgeAdapter(client, "film-production-supervisor");
-export const createConceptDesignerSupervisorBridgeAdapter = (client: Pick<TggModelCloudBridgeClient, "handshake">) => new TggAppBridgeAdapter(client, "concept-designer-supervisor");
-export const createGameProductionSupervisorBridgeAdapter = (client: Pick<TggModelCloudBridgeClient, "handshake">) => new TggAppBridgeAdapter(client, "game-production-supervisor");
-export const createGameConceptDesignerSupervisorBridgeAdapter = (client: Pick<TggModelCloudBridgeClient, "handshake">) => new TggAppBridgeAdapter(client, "game-concept-designer-supervisor");
+export const createFilmProductionSupervisorBridgeAdapter = (client: BridgeAdapterClient) => new TggAppBridgeAdapter(client, "film-production-supervisor");
+export const createConceptDesignerSupervisorBridgeAdapter = (client: BridgeAdapterClient) => new TggAppBridgeAdapter(client, "concept-designer-supervisor");
+export const createGameProductionSupervisorBridgeAdapter = (client: BridgeAdapterClient) => new TggAppBridgeAdapter(client, "game-production-supervisor");
+export const createGameConceptDesignerSupervisorBridgeAdapter = (client: BridgeAdapterClient) => new TggAppBridgeAdapter(client, "game-concept-designer-supervisor");
