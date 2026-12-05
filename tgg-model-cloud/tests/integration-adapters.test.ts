@@ -4,6 +4,10 @@ import type { HandshakePayload } from "../src/integrations/service.ts";
 import {
   CapabilityUnavailableError,
   createAutopilotBridgeAdapter,
+  createFilmProductionSupervisorBridgeAdapter,
+  createConceptDesignerSupervisorBridgeAdapter,
+  createGameProductionSupervisorBridgeAdapter,
+  createGameConceptDesignerSupervisorBridgeAdapter,
   createConnectBridgeAdapter,
   createGraphicsStudioBridgeAdapter,
   createSoundStudioBridgeAdapter,
@@ -20,6 +24,10 @@ const apps = [
   createTggOsBridgeAdapter,
   createConnectBridgeAdapter,
   createAutopilotBridgeAdapter,
+  createFilmProductionSupervisorBridgeAdapter,
+  createConceptDesignerSupervisorBridgeAdapter,
+  createGameProductionSupervisorBridgeAdapter,
+  createGameConceptDesignerSupervisorBridgeAdapter,
 ] as const;
 
 function handshake(app: HandshakePayload["app"], ready = false): HandshakePayload {
@@ -57,13 +65,13 @@ function handshake(app: HandshakePayload["app"], ready = false): HandshakePayloa
   };
 }
 
-test("all seven thin adapters target the canonical app contracts", async () => {
+test("all eleven thin adapters target the canonical app contracts", async () => {
   const seen: string[] = [];
   const client = { handshake: async (app: HandshakePayload["app"]) => { seen.push(app); return handshake(app); } };
   const adapters = apps.map((factory) => factory(client as never));
   const health = await Promise.all(adapters.map((adapter) => adapter.health()));
-  assert.deepEqual(seen, ["tgg-world", "graphics-studio", "vfx-supervisor", "sound-studio", "tgg-os", "connect", "autopilot"]);
-  assert.equal(health.length, 7);
+  assert.deepEqual(seen, ["tgg-world", "graphics-studio", "vfx-supervisor", "sound-studio", "tgg-os", "connect", "autopilot", "film-production-supervisor", "concept-designer-supervisor", "game-production-supervisor", "game-concept-designer-supervisor"]);
+  assert.equal(health.length, 11);
   assert.ok(health.every((item) => item.handshakeVerified && item.mode === "awaiting-infrastructure"));
 });
 
