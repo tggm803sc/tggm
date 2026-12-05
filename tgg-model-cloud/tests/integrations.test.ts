@@ -1,0 +1,72 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { makeHarness } from "./helpers.ts";
+import { INTEGRATION_APPS } from "../src/integrations/contracts.ts";
+
+test("every TGG surface has a contract with honest capability availability", async () => {
+  const harness = await makeHarness();
+  try {
+    const views = await harness.app.integrations.list();
+    assert.equal(views.length, INTEGRATION_APPS.length);
+    const world = views.find((entry) => entry.contract.app === "tgg-world");
+    assert.ok(world);
+    const generate = world.availability.capabilities.find((entry) => entry.capability === "text.generate");
+    const embed = world.availability.capabilities.find((entry) => entry.capability === "text.embed");
+    assert.equal(generate?.ready, false);
+    assert.equal(embed?.ready, true);
+    assert.equal(world.availability.mode, "partial");
+
+    const studio = views.find((entry) => entry.contract.app === "graphics-studio");
+    assert.equal(studio?.availability.capabilities.find((entry) => entry.capability === "image.generate")?.ready, false);
+  } finally {
+    await harness.cleanup();
+  }
+});
+
+test("handshakes are Ed25519 signed and tampering is detected", async () => {
+  const harness = await makeHarness();
+  try {
+    const handshake = await harness.app.integrations.handshake("autopilot");
+    const { signature, ...unsigned } = handshake;
+    assert.equal(handshake.algorithm, "ed25519");
+    assert.equal(handshake.keyId, harness.app.integrations.signingKeyId);
+    assert.ok(handshake.publicKey.includes("BEGIN PUBLIC KEY"));
+    assert.equal(harness.app.integrations.verify(unsigned, signature), true);
+
+    const tampered = { ...unsigned, contract: { ...unsigned.contract, description: "tampered" } };
+    assert.equal(harness.app.integrations.verify(tampered, signature), false);
+    assert.equal(harness.app.integrations.verify(unsigned, "not-a-signature"), false);
+  } finally {
+    await harness.cleanup();
+  }
+});
+
+test("integration endpoints enforce auth and expose the verification key publicly", async () => {
+  const harness = await makeHarness();
+  try {
+    const publicKey = await harness.call("GET", "/v1/integrations/public-key", { token: null });
+    assert.equal(publicKey.status, 200);
+    assert.equal(publicKey.data.algorithm, "ed25519");
+
+    const anonymous = await harness.call("POST", "/v1/integrations/tgg-os/handshake", { token: null });
+    assert.equal(anonymous.status, 401);
+
+    const operator = await harness.call("POST", "/v1/integrations/tgg-os/handshake");
+    assert.equal(operator.status, 200);
+    assert.ok(operator.data.handshake.signature.length > 50);
+
+    const verify = await harness.call("POST", "/v1/integrations/tgg-os/verify", {
+      json: {
+        payload: Object.fromEntries(Object.entries(operator.data.handshake).filter(([key]) => key !== "signature")),
+        signature: operator.data.handshake.signature,
+      },
+    });
+    assert.equal(verify.status, 200);
+    assert.equal(verify.data.valid, true);
+
+    const unknown = await harness.call("POST", "/v1/integrations/unknown-app/handshake");
+    assert.equal(unknown.status, 404);
+  } finally {
+    await harness.cleanup();
+  }
+});

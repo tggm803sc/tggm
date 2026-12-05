@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="dark">
+  <meta name="description" content="TGG Model Cloud — local-first model registry, runtime gateway and deployment control plane.">
+  <title>TGG Model Cloud</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230b0f14'/%3E%3Cpath d='M14 18h36M32 18v30' stroke='%233dd6c0' stroke-width='6' stroke-linecap='round'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <div id="login" class="login">
+    <div class="login-card">
+      <div class="login-brand"><span class="mark">TGG</span><span class="badge info">MODEL CLOUD</span></div>
+      <h1>Local-first model control plane</h1>
+      <p class="muted">Registry, runtime gateway, Model Lab, durable workflows and deployments. No hosted inference keys required — every runtime is probed on this host.</p>
+      <form id="login-form">
+        <label for="token">Operator token</label>
+        <input id="token" name="token" type="password" autocomplete="off" spellcheck="false" placeholder="tgg_…" required>
+        <button id="login-btn" class="btn primary" type="submit">Enter control plane</button>
+      </form>
+      <p class="hint">First boot writes a one-time admin token to <code>data/auth/bootstrap-token.txt</code> (mode 0600). Rotate it from Security once you are in.</p>
+      <p id="login-error" class="error" hidden></p>
+    </div>
+  </div>
+
+  <div id="shell" hidden>
+    <aside class="sidebar">
+      <div class="brand">
+        <span class="mark">TGG</span>
+        <div class="brand-text"><strong>Model Cloud</strong><span class="muted small">v1.0 · local-first</span></div>
+      </div>
+      <nav id="nav" aria-label="Primary"></nav>
+      <div class="sidebar-foot">
+        <div id="runtime-dot" class="pill muted">runtimes…</div>
+        <button id="logout" class="link" type="button">Sign out</button>
+      </div>
+    </aside>
+
+    <main>
+      <header class="topbar">
+        <div>
+          <h1 id="view-title">Overview</h1>
+          <p id="view-sub" class="muted small"></p>
+        </div>
+        <div class="top-actions">
+          <span id="auth-badge" class="pill"></span>
+          <button id="refresh" class="btn ghost small" type="button">Refresh</button>
+        </div>
+      </header>
+
+      <div id="banner" class="banner" hidden></div>
+      <section id="view" class="view" aria-live="polite"></section>
+    </main>
+
+    <nav class="bottom-nav" id="bottom-nav" aria-label="Primary mobile"></nav>
+    <div id="toast" class="toast" hidden role="status"></div>
+    <div id="modal" class="modal" hidden>
+      <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+        <header>
+          <h2 id="modal-title"></h2>
+          <button id="modal-close" class="btn ghost small" type="button">Close</button>
+        </header>
+        <pre id="modal-body"></pre>
+      </div>
+    </div>
+  </div>
+
+  <script src="/app.js" type="module"></script>
+</body>
+</html>
