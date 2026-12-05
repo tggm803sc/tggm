@@ -177,3 +177,6 @@ src/
 web/                 Model Lab UI (no build step, no framework)
 tests/               node:test suites
 ```
+
+
+The signed integration registry includes `film-production-supervisor` and `concept-designer-supervisor`. Both require text generation and embeddings; production classification is optional, and concept image / multimodal generation remain optional until real local runtimes are installed and reported healthy.
