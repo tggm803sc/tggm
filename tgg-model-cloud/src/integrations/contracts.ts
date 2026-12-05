@@ -7,7 +7,7 @@ export type IntegrationApp =
   | "connect"
   | "autopilot"
   | "film-production-supervisor"
-  | "concept-designer-supervisor";
+  | "concept-designer-supervisor"\n  | "game-production-supervisor"\n  | "game-concept-designer-supervisor";
 
 export interface IntegrationContract {
   app: IntegrationApp;
@@ -129,6 +129,34 @@ export const CONTRACTS: Record<IntegrationApp, IntegrationContract> = {
       { method: "POST", path: "/v1/text/generate", purpose: "Draft visual briefs, design explorations, storyboard descriptions and previs notes." },
       { method: "POST", path: "/v1/embeddings", purpose: "Index approved visual references and design notes locally." },
       { method: "POST", path: "/v1/images/generate", purpose: "Optional local concept image generation only when a real image runtime is installed and healthy." }
+    ],
+  },
+  "game-production-supervisor": {
+    app: "game-production-supervisor",
+    name: "TGG Game Production Supervisor",
+    contractVersion: "1.0.0",
+    description: "Game lifecycle planning, cross-department task decomposition, budget and risk support, QA and release readiness.",
+    requiredCapabilities: ["text.generate", "text.embed"],
+    optionalCapabilities: ["text.classify"],
+    scopes: ["inference:text", "inference:embeddings", "inference:classification", "registry:read"],
+    endpoints: [
+      { method: "POST", path: "/v1/text/generate", purpose: "Draft game production plans, phase deliverables, task breakdowns and risk mitigations using an available local model." },
+      { method: "POST", path: "/v1/embeddings", purpose: "Index approved game design documents, world canon and production notes for local retrieval." },
+      { method: "POST", path: "/v1/classify", purpose: "Optional classification of risks, defects and production work items against an approved dataset." }
+    ],
+  },
+  "game-concept-designer-supervisor": {
+    app: "game-concept-designer-supervisor",
+    name: "TGG Game Concept Designer Supervisor",
+    contractVersion: "1.0.0",
+    description: "Original game world, character, environment, vehicle, prop, gameplay-system, UI and level concept development.",
+    requiredCapabilities: ["text.generate", "text.embed"],
+    optionalCapabilities: ["image.generate", "multimodal.understand"],
+    scopes: ["inference:text", "inference:embeddings", "inference:image", "inference:multimodal", "registry:read"],
+    endpoints: [
+      { method: "POST", path: "/v1/text/generate", purpose: "Draft original game concepts, level briefs, gameplay interactions and art-direction specifications." },
+      { method: "POST", path: "/v1/embeddings", purpose: "Index approved TGG canon, reference descriptions and design decisions for continuity." },
+      { method: "POST", path: "/v1/images/generate", purpose: "Optional concept image generation only when a real local image runtime is installed and healthy." }
     ],
   },
   autopilot: {
