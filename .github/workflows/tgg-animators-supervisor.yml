@@ -1,0 +1,26 @@
+name: TGG Animators Supervisor
+on:
+  pull_request:
+    paths:
+      - "tgg-animators-supervisor/**"
+      - ".github/workflows/tgg-animators-supervisor.yml"
+  push:
+    paths:
+      - "tgg-animators-supervisor/**"
+      - ".github/workflows/tgg-animators-supervisor.yml"
+permissions:
+  contents: read
+jobs:
+  animators-supervisor:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Syntax checks
+        run: |
+          node --check tgg-animators-supervisor/src/domain.js
+          node --check tgg-animators-supervisor/src/app.js
+      - name: Domain and approval regression tests
+        run: node --test tgg-animators-supervisor/test/*.test.mjs
