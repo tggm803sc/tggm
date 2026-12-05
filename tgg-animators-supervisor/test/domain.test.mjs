@@ -20,7 +20,7 @@ test('approval fails closed while any review gate or evidence is missing', () =>
   assert.equal(validateShot(shot).ok, false); assert.equal(approveShot(shot).ok, false);
   shot.gates = Object.fromEntries(REVIEW_GATES.map((gate) => [gate.id, true]));
   assert.equal(approveShot(shot).ok, false, 'runtime/review evidence is mandatory');
-  shot.evidence = { reviewCapture: 'review/take-01.png', runtimeBuild: 'build-123' };
+  shot.evidence = { reviewCapture: 'review/take-01.png', runtimeBuild: 'build-123', performanceReport: 'evidence/performance.json', sourceCommit: 'abc1234' };
   const approved = approveShot(shot, '2026-12-05T00:00:00.000Z');
   assert.equal(approved.ok, true); assert.equal(approved.shot.status, 'Approved');
   assert.equal(approved.shot.approvedAt, '2026-12-05T00:00:00.000Z');
