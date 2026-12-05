@@ -57,22 +57,22 @@ export const CAREER_MILESTONES = Object.freeze({
     'maya:release-complete': Object.freeze({ xp: 180, reputation: 40 }),
     'act1:run-complete': Object.freeze({ xp: 40, reputation: 3 }),
   }),
-  'actor-filmmaker': Object.freeze({
+  filmmaker: Object.freeze({
     'maya:assignments-complete': Object.freeze({ xp: 110, reputation: 8 }),
     'maya:review-approved': Object.freeze({ xp: 140, reputation: 12 }),
     'maya:release-complete': Object.freeze({ xp: 220, reputation: 26 }),
   }),
-  'content-creator': Object.freeze({
+  creator: Object.freeze({
     'maya:met': Object.freeze({ xp: 70, reputation: 14 }),
     'maya:assignments-complete': Object.freeze({ xp: 90, reputation: 14 }),
     'maya:release-complete': Object.freeze({ xp: 200, reputation: 44 }),
   }),
-  'entertainment-entrepreneur': Object.freeze({
+  entrepreneur: Object.freeze({
     'airport-cargo:cargo-delivered': Object.freeze({ xp: 120, reputation: 10 }),
     'airport-cargo:van-returned': Object.freeze({ xp: 160, reputation: 14 }),
     'maya:release-complete': Object.freeze({ xp: 240, reputation: 26 }),
   }),
-  'event-promoter': Object.freeze({
+  promoter: Object.freeze({
     'airport-cargo:cargo-loaded': Object.freeze({ xp: 110, reputation: 8 }),
     'airport-cargo:van-returned': Object.freeze({ xp: 180, reputation: 18 }),
     'maya:met': Object.freeze({ xp: 50, reputation: 8 }),
