@@ -18,7 +18,7 @@ Two coordinated supervisors for the full game-development lifecycle. The Product
 Executive production; game direction; game design and systems; level and mission design; narrative; world building and environment art; character and creature art; vehicles and props; UI/UX and accessibility; concept art; technical art; animation and mocap; VFX and destruction; audio and music; gameplay engineering; engine/rendering engineering; AI/NPC simulation; online/backend/security; build/release/DevOps; QA; localization; legal/rights/compliance; marketing/community/publishing; player support/live operations.
 
 ## Supervisor workspaces
-- Project profile with production scale, engine, platforms, genre and rating.
+- Project profile with production scale, engine, platforms, genre, rating and a planned budget.\n- Scale-based budget allocation baseline with contingency and post-launch reserves; this is planning guidance, not a finance quote.\n- Risk register with category, probability, impact, owner, mitigation and status.
 - Eight-stage lifecycle map with deliverables and attestation checkboxes.
 - Cross-department task backlog with phase, owner, priority and status.
 - Concept brief builder for districts, levels, characters, vehicles, props, creatures, gameplay systems, UI, environments, VFX and audio identity.
