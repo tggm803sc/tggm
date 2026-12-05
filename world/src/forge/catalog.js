@@ -293,6 +293,7 @@ export const DEPARTMENTS = [
   { id: 'character', name: 'TGG Character Studio', href: './identity.html', role: 'cast, rig and identity' },
   { id: 'motion', name: 'TGG MotionForge', href: './index.html', role: 'webcam motion capture in Motion Studio' },
   { id: 'animators', name: 'TGG Animators Supervisor', href: './animators-supervisor/index.html', role: 'shot direction, character continuity and animation review' },
+  { id: 'game-production', name: 'TGG Game Production Supervisor', href: './game-studio/index.html', role: 'game lifecycle, specialist departments, concept design, levels, QA and release' },
   { id: 'vfx', name: 'TGG VFX Supervisor', href: './index.html', role: 'VFX Studio in the universe' },
   { id: 'world-builder', name: 'TGG World Builder', href: './builder.html', role: 'immersive world generation' },
   { id: 'destruction', name: 'TGG Destruction Lab', href: './index.html', role: 'VFX studio destruction tools' },
