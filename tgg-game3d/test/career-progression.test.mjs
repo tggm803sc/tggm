@@ -58,12 +58,12 @@ test('one milestone awards XP and reputation once and reports a level-up', () =>
 });
 
 test('awards affect only the selected career', () => {
-  const result = awardCareerProgress(emptyCareerProgression(), 'event-promoter', {
+  const result = awardCareerProgress(emptyCareerProgression(), 'promoter', {
     milestoneId: 'first-event-settled',
     xp: 250,
     reputation: 20,
   });
-  assert.equal(result.progression['event-promoter'].xp, 250);
+  assert.equal(result.progression['promoter'].xp, 250);
   assert.equal(result.progression.artist.xp, 0);
   assert.equal(result.progression.dj.reputation, 0);
 });
