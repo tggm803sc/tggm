@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   SAVE_KEY,
   BACKUP_KEY,
+  SAVE_VERSION,
   defaultProgress,
   parseProgress,
 } from '../src/progress.js';
@@ -36,7 +37,7 @@ function completedState() {
   return state;
 }
 
-test('cargo mission milestones are stored in the existing save-v2 journal key', () => {
+test('cargo mission milestones are stored in the existing save-v3 journal key', () => {
   const existing = {
     ...defaultProgress(),
     best: 31.5,
@@ -102,7 +103,7 @@ test('forged unlocks and out-of-order journal entries fail closed and preserve u
   assert.deepEqual(skipped.progress.journal.completed, ['act-one:studio']);
 });
 
-test('corrupt save-v2 payload is backed up through the existing recovery key', () => {
+test('corrupt save-v3 payload is backed up through the existing recovery key', () => {
   const storage = store({ [SAVE_KEY]: '{broken' });
   const loaded = loadCargoMissionProgress(storage);
   assert.equal(loaded.status, 'corrupt');
@@ -110,8 +111,8 @@ test('corrupt save-v2 payload is backed up through the existing recovery key', (
   assert.equal(storage.getItem(BACKUP_KEY), '{broken');
 });
 
-test('newer save-v2 data remains read-only and is never overwritten', () => {
-  const raw = JSON.stringify({ version: 3, best: 20, runs: 2, journal: { completed: [] } });
+test('newer save-v3 data remains read-only and is never overwritten', () => {
+  const raw = JSON.stringify({ version: SAVE_VERSION + 1, best: 20, runs: 2, journal: { completed: [] } });
   const storage = store({ [SAVE_KEY]: raw });
   const loaded = loadCargoMissionProgress(storage);
   assert.equal(loaded.status, 'newer');
