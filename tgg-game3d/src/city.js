@@ -617,19 +617,22 @@ export function createCity() {
   );
   const benchRotation = new THREE.Quaternion();
   const benchScale = new THREE.Vector3(1, 1, 1);
+  const benchOffset = new THREE.Vector3();
   benchSpots.forEach((spot, index) => {
     benchRotation.setFromAxisAngle(new THREE.Vector3(0, 1, 0), spot.rotation);
     matrix.compose(new THREE.Vector3(spot.x, 0.68, spot.z), benchRotation, benchScale);
     benchSeat.setMatrixAt(index, matrix);
+    benchOffset.set(0, 0, -0.38).applyQuaternion(benchRotation);
     matrix.compose(
-      new THREE.Vector3(spot.x, 1.15, spot.z - 0.38),
+      new THREE.Vector3(spot.x + benchOffset.x, 1.15, spot.z + benchOffset.z),
       benchRotation,
       benchScale,
     );
     benchBack.setMatrixAt(index, matrix);
     for (const side of [-1, 1]) {
+      benchOffset.set(side * 1.28, 0, 0).applyQuaternion(benchRotation);
       matrix.compose(
-        new THREE.Vector3(spot.x + side * 1.28, 0.32, spot.z),
+        new THREE.Vector3(spot.x + benchOffset.x, 0.32, spot.z + benchOffset.z),
         benchRotation,
         benchScale,
       );
