@@ -114,7 +114,7 @@ export function parseScreenplay(text) {
  const source=String(text||'');
  const lines=source.split(/\\r?\\n/);
  const scenes=[];
- const heading=/^\\s*(INT\\.?\\s*\\/\\s*EXT\\.?|EXT\\.?\\s*\\/\\s*INT\\.?|INT\\.?|EXT\\.?|I\\/E\\.?)\\s+(.+?)\\s*$/i;
+ const heading=/^\\s*(?:\\d+\\s+)?(INT\\.?\\s*\\/\\s*EXT\\.?|EXT\\.?\\s*\\/\\s*INT\\.?|INT\\.?|EXT\\.?|I\\/E\\.?)\\s+(.+?)\\s*$/i;
  for(let i=0;i<lines.length;i++){
   const match=lines[i].match(heading);
   if(!match)continue;
@@ -122,7 +122,7 @@ export function parseScreenplay(text) {
   const parts=match[2].split(/\\s+-\\s+/);
   const location=(parts[0]||'').trim();
   const timeOfDay=(parts[1]||'UNSPECIFIED').trim();
-  scenes.push({number:scenes.length+1,slugline,sceneType:/^EXT/i.test(match[1])?'EXT':/^INT/i.test(match[1])?'INT':'INT/EXT',location,timeOfDay,sourceLine:i+1,estimatedEighths:1});
+  scenes.push({number:scenes.length+1,slugline,sceneType:/^(?:INT.*\\/.*EXT|EXT.*\\/.*INT|I\\/E)/i.test(match[1])?'INT/EXT':/^EXT/i.test(match[1])?'EXT':'INT',location,timeOfDay,sourceLine:i+1,estimatedEighths:1});
  }
  const locationGroups={};
  for(const scene of scenes){const key=scene.location||'UNSPECIFIED';locationGroups[key]=(locationGroups[key]||0)+1;}
