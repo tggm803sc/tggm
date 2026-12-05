@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { awardCareerEvent } from './career-progression.js';
-import { readSelectedCareer } from './career-save.js';
+import { careerHud, readSelectedCareer } from './career-save.js';
 import { createSeededRandom } from './random.js';
 import { Rain } from './rain.js';
 import { createCity, HALF } from './city.js';
@@ -248,6 +248,7 @@ const timerText = document.getElementById('timer');
 const bestText = document.getElementById('bestTime');
 const stageProgressText = document.getElementById('stageProgress');
 const runSummaryText = document.getElementById('runSummary');
+const careerStatusText = document.getElementById('careerStatus');
 const startBestText = document.getElementById('startBest');
 
 const state = { stage: 0, complete: false, runTime: 0, best: null, runs: 0, legs: [] };
@@ -469,6 +470,7 @@ window.addEventListener('online', () => {
 });
 
 function reflectProgress() {
+  if (careerStatusText) careerStatusText.textContent = careerHud(safeStorage).text;
   bestText.textContent = `Best ${state.best ? formatTime(state.best) : '—'}`;
   stageProgressText.textContent = state.complete
     ? 'Act I complete'
