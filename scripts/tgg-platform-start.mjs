@@ -87,7 +87,7 @@ async function main(){
   }
   await fs.chmod(connectTokenFile,0o600).catch(()=>{});
   if(connectToken.length<32)throw new Error('TGG_CONNECT_TOKEN must contain at least 32 characters');
-  const readSecret=async(file,provided)=>{let value=String(provided||'').trim();if(!value)value=(await fs.readFile(file,'utf8').catch(()=>'' )).trim();if(!value){value=crypto.randomBytes(32).toString('hex');await fs.writeFile(file,value+'\\n',{mode:0o600});}await fs.chmod(file,0o600).catch(()=>{});return value;};
+  const readSecret=async(file,provided)=>{let value=String(provided||'').trim();if(!value)value=(await fs.readFile(file,'utf8').catch(()=>'' )).trim();if(!value){value=crypto.randomBytes(32).toString('hex');await fs.writeFile(file,value+'\n',{mode:0o600});}await fs.chmod(file,0o600).catch(()=>{});return value;};
   const projectsInternalToken=await readSecret(PROJECTS_TOKEN_FILE,process.env.TGG_PROJECTS_INTERNAL_TOKEN);
   const deployToken=await readSecret(DEPLOY_TOKEN_FILE,process.env.TGG_DEPLOY_TOKEN);
   const base={...envBase,TGG_SOURCE_GIT_TOKEN:sourceToken,TGG_CONNECT_TOKEN:connectToken,TGG_PROJECTS_INTERNAL_TOKEN:projectsInternalToken,TGG_DEPLOY_TOKEN:deployToken};
