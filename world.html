@@ -16,17 +16,106 @@
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <title>TGG World</title>
+    <!--
+      Critical inline styles: this overlay has to be painted by the document
+      itself. Waiting for the stylesheet or the module script is exactly how the
+      world used to show a black rectangle for the first second.
+    -->
+    <style>
+      /* Hidden until the world actually starts building (the session calls
+         show() from start()); visible by default it covered the menu and
+         swallowed the click that enters the game. */
+      #world-loading {
+        position: fixed;
+        inset: 0;
+        z-index: 80;
+        display: grid;
+        place-items: center;
+        padding: 24px;
+        opacity: 0;
+        visibility: hidden;
+        pointer-events: none;
+        background: radial-gradient(120% 90% at 50% 0%, #1b1024 0%, #0a0d14 55%, #06070a 100%);
+        color: #f4efe6;
+        font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+        transition: opacity 420ms ease, visibility 420ms ease;
+      }
+      #world-loading.is-active { opacity: 1; visibility: visible; pointer-events: auto; }
+      #world-loading.is-ready { opacity: 0; visibility: hidden; pointer-events: none; }
+      #world-loading .w-load-card { width: min(440px, 100%); text-align: left; }
+      #world-loading .w-load-kicker {
+        display: block; font-size: 11px; letter-spacing: 0.32em;
+        text-transform: uppercase; color: #f0a35e; margin-bottom: 10px;
+      }
+      #world-loading .w-load-title {
+        margin: 0 0 6px; font-size: clamp(30px, 7vw, 44px);
+        letter-spacing: -0.04em; line-height: 1;
+      }
+      #world-loading .w-load-sub { margin: 0 0 20px; color: #9aa3b2; font-size: 14px; }
+      #world-loading .w-load-track {
+        position: relative; height: 3px; border-radius: 999px;
+        background: rgba(255, 255, 255, 0.12); overflow: hidden;
+      }
+      #world-loading .w-load-bar {
+        position: absolute; inset: 0; border-radius: inherit;
+        width: var(--load-progress, 20%);
+        background: linear-gradient(90deg, #f0a35e, #ffd9a8);
+        transition: width 380ms cubic-bezier(0.22, 1, 0.36, 1);
+      }
+      #world-loading .w-load-row {
+        display: flex; justify-content: space-between; gap: 12px;
+        margin-top: 12px; font-size: 12px; color: #9aa3b2;
+      }
+      #world-loading .w-load-ticks {
+        display: flex; gap: 8px; margin-top: 18px; flex-wrap: wrap;
+      }
+      #world-loading .w-load-tick {
+        font-size: 10px; letter-spacing: 0.14em; text-transform: uppercase;
+        color: #5f6674; padding: 4px 8px; border-radius: 999px;
+        border: 1px solid rgba(255, 255, 255, 0.08);
+      }
+      #world-loading .w-load-tick.is-done { color: #ffd9a8; border-color: rgba(240, 163, 94, 0.5); }
+      #world-loading [data-load-error] { margin-top: 18px; }
+      #world-loading [data-load-error-text] {
+        margin: 0 0 12px; color: #ffb4a2; font-size: 13px; line-height: 1.5;
+        word-break: break-word;
+      }
+      #world-loading [data-load-retry] {
+        appearance: none; border: 0; border-radius: 999px; cursor: pointer;
+        padding: 10px 18px; font-size: 13px; font-weight: 600;
+        background: #f0a35e; color: #14100c;
+      }
+      @media (prefers-reduced-motion: reduce) {
+        #world-loading, #world-loading .w-load-bar { transition: none; }
+      }
+    </style>
   </head>
   <body>
-    <div id="world-root">
-      <div class="w-screen" style="display: grid; place-items: center; min-height: 100vh">
-        <div style="text-align: center">
-          <span class="w-kicker">TGG CREATIVE UNIVERSE</span>
-          <h1 style="font-size: 42px; letter-spacing: -0.04em; margin: 0">TGG WORLD</h1>
-          <p class="w-fineprint">Loading Meridian…</p>
+    <div id="world-loading" role="status" aria-live="polite" aria-busy="true" aria-label="Loading TGG World">
+      <div class="w-load-card">
+        <span class="w-load-kicker">TGG Creative Universe</span>
+        <h1 class="w-load-title">TGG WORLD</h1>
+        <p class="w-load-sub">Meridian is waking up.</p>
+        <div class="w-load-track">
+          <div class="w-load-bar" data-load-bar role="progressbar" aria-valuemin="1" aria-valuemax="5" aria-valuenow="1"></div>
+        </div>
+        <div class="w-load-row">
+          <span data-load-label>Starting Meridian</span>
+          <span data-load-step>Stage 1 of 5</span>
+        </div>
+        <div class="w-load-ticks">
+          <span class="w-load-tick is-done" data-load-tick="boot">Boot</span>
+          <span class="w-load-tick" data-load-tick="scene">District</span>
+          <span class="w-load-tick" data-load-tick="player">You</span>
+          <span class="w-load-tick" data-load-tick="render">Lights</span>
+        </div>
+        <div data-load-error hidden>
+          <p data-load-error-text></p>
+          <button type="button" data-load-retry>Try again</button>
         </div>
       </div>
     </div>
+    <div id="world-root"></div>
     <noscript>TGG World requires JavaScript and WebGL.</noscript>
     <script type="module" src="/src/world/main.js"></script>
     <!-- TGG Avatar Studio: a local-first workspace with no key or provider. -->

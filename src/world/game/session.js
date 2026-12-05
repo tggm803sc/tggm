@@ -114,6 +114,14 @@ import { updateVehicleLighting } from './vehicle-lighting.js';
 import { buildVehicle, disposeVehicle } from './vehicle-factory.js';
 import { VEHICLE_TYPES, driverSeatFor, isVehicleType, vehicleConfig } from './vehicle-config.js';
 import { buildStudioCharacter, updateStudioFace } from './character-2026.js';
+import {
+  createClipPlayer,
+  createExpressionDriver,
+  createLodController,
+  describeCharacterPath,
+  validateCharacter,
+} from './character-pipeline.js';
+import { createLoadingScreen } from '../ui/loading-screen.js';
 import { createAuthoredFigure, loadAuthoredCharacter } from './characters.js';
 import { loadIdentityFigure, resolvePlayerIdentity } from './identity-library.js';
 import { createDrivingAnimator } from './driving-animation.js';
@@ -269,6 +277,19 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     onFrame: (frame) => tick(frame),
   });
   const weatherFx = createWeatherFx({ scene: engine.scene, profile: engine.profile });
+  /**
+   * Boot milestones. The overlay is painted by `world.html` before this module
+   * runs, so every stage below is a thing the game genuinely finishes, in
+   * order. Nothing here is a timer or a guessed percentage.
+   */
+  const loadingScreen = createLoadingScreen();
+  let firstFrameSeen = false;
+  loadingScreen.stage('scene');
+  // The character pipeline is only worth having if the player's real model goes
+  // through it. `playerCharacter` holds the validated rig, its expression driver
+  // and its clip player for the licensed body; it stays null while the
+  // procedural placeholder is on the street.
+  let playerCharacter = null;
 
   let sceneInfo = null;
   let mission = null;
@@ -309,6 +330,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   let vehicleCamera = 'chase';
   let drivingViewCameraRestore = null;
   let cameraTransition = 1;
+  // Lens target for the eased field of view. Null until the first frame decides
+  // one, so a camera that has never been driven keeps its constructed value.
+  let cameraFovTarget = null;
   let cameraCollision = null;
   let cameraFovOverride = null;
   let drivingAnimator = null;
@@ -493,6 +517,10 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     cameraTransition = 0;
     cameraCollision = null;
     applyCameraFov(null);
+    // clearScene has no frame delta (it runs from loadScene and from teardown),
+    // so settle the lens here instead of reaching for a variable that only
+    // exists inside the frame loop.
+    easeCameraFov(1, true);
     applyCameraNear();
     hud.setVehicleCamera?.({ active: false, mode: 'chase', label: 'Chase', short: 'CHASE' });
   }
@@ -751,7 +779,10 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     playerMesh.rotation.y = player.heading;
     if (mode === 'vehicle') seatPlayerInVan();
 
-    if (playerIdentity.kind === 'procedural') return;
+    if (playerIdentity.kind === 'procedural') {
+      loadingScreen.stage('player');
+      return;
+    }
     loadIdentityFigure(playerIdentity, { role: 'idle' })
       .then((figure) => {
         if (destroyed || token !== playerFigureToken || playerFigure) {
@@ -775,6 +806,14 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         playerMesh.rotation.y = player.heading;
         engine.scene.add(playerMesh);
         playerIdentityStatus = 'licensed';
+        // The authored rig goes through the character pipeline here: skeleton
+        // and skin weights are validated on the model that is actually on the
+        // street, and its distance LOD and expression driver are driven from
+        // the game loop. A rig that fails validation is still displayed (the
+        // identity layer already accepted it) but is recorded as unauthored, so
+        // nothing downstream can describe it as production art.
+        playerCharacter = registerAuthoredPlayer(playerMesh, figure);
+        loadingScreen.stage('player');
         if (mode === 'vehicle') seatPlayerInVan();
       })
       .catch((error) => {
@@ -783,6 +822,108 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         playerIdentityError = error?.message || 'identity failed to load';
         console.warn('[TGG World] licensed identity unavailable; using Studio 2026 fallback', error);
       });
+  }
+
+  /**
+   * Put a loaded authored rig through the character pipeline.
+   *
+   * The identity layer owns the mixer and its seated/standing clips, so this
+   * deliberately does not advance clips from the same mixer a second time — it
+   * validates the rig, records clip coverage, and drives the expression and LOD
+   * controllers, which nothing else owns.
+   */
+  function registerAuthoredPlayer(node, figure) {
+    const record = {
+      isAuthored: false,
+      bones: 0,
+      path: 'procedural fallback',
+      errors: [],
+      warnings: [],
+      clips: null,
+      update: null,
+    };
+    try {
+      const verdict = validateCharacter(node, { animations: figure?.animations || [] });
+      record.isAuthored = !!verdict.ok;
+      record.bones = verdict.stats?.boneCount || 0;
+      record.errors = [...(verdict.errors || [])];
+      record.warnings = [...(verdict.warnings || [])];
+      record.path = describeCharacterPath({ isAuthored: record.isAuthored });
+      const clips = createClipPlayer({ mixer: figure?.mixer || null, animations: figure?.animations || [] });
+      record.clips = clips.stats?.() || null;
+      const expressions = createExpressionDriver({ root: node });
+      const lod = createLodController({ levels: [node], distances: [14, 34], hysteresis: 1.5 });
+      record.expression = expressions.setExpression;
+      record.update = (dt = 0, cameraDistance = 0) => {
+        expressions.update(dt);
+        lod.update(cameraDistance);
+      };
+    } catch (error) {
+      record.errors.push(error?.message || String(error));
+      record.path = 'procedural fallback';
+    }
+    return record;
+  }
+
+  /**
+   * Read-only snapshot of the active vehicle's suspension and motion model.
+   *
+   * The QA surface and the debug console read this; nothing writes through it,
+   * so telemetry can never move a vehicle. Numbers are clamped to finite values
+   * because a paused or freshly spawned vehicle has no motion state yet.
+   */
+  function vehicleMotionSnapshot() {
+    const state = vanMesh?.userData?.motionState;
+    const read = state?.read?.();
+    const n = (value) => (Number.isFinite(Number(value)) ? Number(value) : 0);
+    if (!read) {
+      return {
+        source: 'none',
+        speed: 0,
+        steer: 0,
+        spin: 0,
+        pitch: 0,
+        roll: 0,
+        heave: 0,
+        acceleration: 0,
+        wheelRadius: n(vanMesh?.userData?.motionRig?.wheelRadius),
+      };
+    }
+    return {
+      source: 'active',
+      speed: n(read.speed),
+      steer: n(read.steer),
+      spin: n(read.spin),
+      pitch: n(read.pitch),
+      roll: n(read.roll),
+      heave: n(read.heave),
+      acceleration: n(read.acceleration ?? read.lastAccel),
+      wheelRadius: n(vanMesh?.userData?.motionRig?.wheelRadius),
+    };
+  }
+
+  /** Which character path is live, for QA and the release notes. */
+  function characterSnapshot() {
+    if (playerIdentityStatus === 'procedural') {
+      return { path: 'procedural (identity is procedural)', isAuthored: false, status: playerIdentityStatus };
+    }
+    if (!playerCharacter) {
+      return {
+        path: playerIdentityStatus === 'loading' ? 'loading licensed identity' : 'procedural fallback',
+        isAuthored: false,
+        status: playerIdentityStatus,
+        error: playerIdentityError,
+      };
+    }
+    return {
+      path: playerCharacter.path,
+      isAuthored: playerCharacter.isAuthored,
+      status: playerIdentityStatus,
+      bones: playerCharacter.bones,
+      clips: playerCharacter.clips,
+      errors: playerCharacter.errors,
+      warnings: playerCharacter.warnings,
+    };
   }
 
   function makeNpc(data) {
@@ -4207,20 +4348,44 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     };
   }
 
+  /**
+   * The lens is eased rather than assigned, so entering a car no longer snaps
+   * the field of view from 58 to the vehicle profile's 72 on one frame. The
+   * target is always the profile value, so a settled camera reads exactly the
+   * pinned number; only the approach to it is smooth.
+   */
   function applyCameraFov(fov) {
     if (!engine.camera) return;
     if (fov == null) {
       if (cameraFovOverride == null) return;
       cameraFovOverride = null;
-      engine.camera.fov = 58;
-      engine.camera.updateProjectionMatrix();
+      cameraFovTarget = 58;
       return;
     }
     cameraFovOverride = fov;
-    if (engine.camera.fov !== fov) {
-      engine.camera.fov = fov;
-      engine.camera.updateProjectionMatrix();
+    cameraFovTarget = fov;
+  }
+
+  function easeCameraFov(delta, immediate = false) {
+    const camera = engine.camera;
+    if (!camera || cameraFovTarget == null) return;
+    if (immediate || !(delta > 0) || reducedMotion) {
+      if (camera.fov !== cameraFovTarget) {
+        camera.fov = cameraFovTarget;
+        camera.updateProjectionMatrix();
+      }
+      return;
     }
+    const diff = cameraFovTarget - camera.fov;
+    if (Math.abs(diff) < 0.02) {
+      if (camera.fov !== cameraFovTarget) {
+        camera.fov = cameraFovTarget;
+        camera.updateProjectionMatrix();
+      }
+      return;
+    }
+    camera.fov += diff * Math.min(1, delta * 7);
+    camera.updateProjectionMatrix();
   }
 
   function applyCameraNear(effectiveMode = vehicleCamera) {
@@ -4317,6 +4482,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       const targetPoint = resolved.target;
       const desired = resolved.position;
       applyCameraFov(resolved.fov);
+      easeCameraFov(delta, immediate);
       applyCameraNear(resolved.mode);
       if (playerMesh) playerMesh.visible = !resolved.hideBody;
       if (vanMesh?.userData?.cockpitHands) {
@@ -4341,6 +4507,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     }
 
     applyCameraFov(null);
+    easeCameraFov(delta, immediate);
     applyCameraNear();
     if (playerMesh) playerMesh.visible = true;
     if (vanMesh?.userData?.cockpitHands) vanMesh.userData.cockpitHands.visible = false;
@@ -5413,6 +5580,23 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
 
   function tick({ delta, elapsed: engineElapsed }) {
     if (destroyed) return;
+    // First real frame: the scene is built and the player is planted, so the
+    // overlay can go. Guarded because a scene swap re-enters the loop.
+    if (!firstFrameSeen) {
+      firstFrameSeen = true;
+      loadingScreen.stage('render');
+      loadingScreen.ready();
+    }
+    // The debug surface is created by the app bootstrap after the session, so
+    // the QA hooks are installed on the first frame that finds it.
+    if (typeof window !== 'undefined' && window.__TGG_WORLD__ && !window.__TGG_WORLD__.vehicleMotion) {
+      window.__TGG_WORLD__.vehicleMotion = vehicleMotionSnapshot;
+      window.__TGG_WORLD__.character = characterSnapshot;
+      window.__TGG_WORLD__.loading = () => loadingScreen.state;
+    }
+    if (playerCharacter?.update) {
+      playerCharacter.update(delta, engine.camera.position.distanceTo(playerMesh?.position || engine.camera.position));
+    }
     breathing = engineElapsed;
     const blocked = hud.dialogueOpen || hud.paused || hud.phoneOpen || sequencerOpen || completed || hud.state.completeOpen;
     npcs.forEach((npc, index) => {
@@ -5531,6 +5715,12 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     // Placed assets stream by distance: the record stays, the mount does not.
     streamPlacements(delta);
     updateCamera(delta);
+    // The district's detail tiers follow the camera that was just placed. The
+    // hysteresis inside detailLod keeps a camera hovering on a threshold from
+    // strobing the tiers.
+    if (sceneInfo?.detailLod) {
+      sceneInfo.detailLod.update(engine.camera.position.distanceTo(sceneInfo.root?.position || engine.camera.position));
+    }
     if (navTarget && distance(player, navTarget) < 6) {
       hud.showToast(`${navTarget.label} — arrived.`, 3);
       navTarget = null;
@@ -5611,6 +5801,10 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     // the scene swap, or they stay on screen and keep input blocked.
     hud.cancelDialogue?.();
     hud.hideComplete?.();
+    // Only now is the world actually loading, so only now should the branded
+    // overlay cover the screen. It used to be painted from construction, which
+    // is while the menu is up, and it ate the click that starts the game.
+    loadingScreen.show();
     // One prerequisite rule for every entry point, including the phone, and one
     // handoff implementation: `startMission` refuses a locked mission before the
     // scene swaps (D1) and records the Gate 9 call on the opening mission (D3).
@@ -5684,6 +5878,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     start,
     restart,
     destroy,
+    vehicleMotion: vehicleMotionSnapshot,
+    characterPath: characterSnapshot,
+    loading: () => loadingScreen.state,
     phoneAction,
     openStudioConsole,
     navigateTo,
