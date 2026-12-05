@@ -1,5 +1,5 @@
 import type { TggModelCloudBridgeClient } from "./client.ts";
-import type { IntegrationApp, IntegrationCapability } from "./contracts.ts";
+import type { IntegrationApp, IntegrationCapability, IntegrationContract } from "./contracts.ts";
 import type { HandshakePayload, IntegrationAvailability } from "./service.ts";
 
 type BridgeAdapterClient = Pick<TggModelCloudBridgeClient, "handshake" | "generateText" | "embed" | "classify">;
@@ -22,6 +22,7 @@ export class CapabilityUnavailableError extends Error {
 
 export interface IntegrationHealth {
   app: IntegrationApp;
+  contract: IntegrationContract;
   mode: IntegrationAvailability["mode"];
   readyCapabilities: number;
   totalCapabilities: number;
@@ -45,6 +46,7 @@ export class TggAppBridgeAdapter {
     const handshake: HandshakePayload = await this.client.handshake(this.app);
     return {
       app: handshake.app,
+      contract: handshake.contract,
       mode: handshake.availability.mode,
       readyCapabilities: handshake.availability.readyCapabilities,
       totalCapabilities: handshake.availability.totalCapabilities,
@@ -77,7 +79,10 @@ export class TggAppBridgeAdapter {
 
   async requireCapability(capability: IntegrationCapability): Promise<void> {
     const health = await this.health();
-    if (!health.capabilities.some((entry) => entry.capability === capability && entry.ready)) {
+    const declared = [...health.contract.requiredCapabilities, ...(health.contract.optionalCapabilities ?? [])].includes(capability);
+    const scope = capabilityScope(capability);
+    const scoped = health.contract.scopes.includes(scope);
+    if (!declared || !scoped || !health.capabilities.some((entry) => entry.capability === capability && entry.ready)) {
       throw new CapabilityUnavailableError(capability, {
         mode: health.mode,
         readyCapabilities: health.readyCapabilities,
@@ -100,3 +105,12 @@ export const createFilmProductionSupervisorBridgeAdapter = (client: BridgeAdapte
 export const createConceptDesignerSupervisorBridgeAdapter = (client: BridgeAdapterClient) => new TggAppBridgeAdapter(client, "concept-designer-supervisor");
 export const createGameProductionSupervisorBridgeAdapter = (client: BridgeAdapterClient) => new TggAppBridgeAdapter(client, "game-production-supervisor");
 export const createGameConceptDesignerSupervisorBridgeAdapter = (client: BridgeAdapterClient) => new TggAppBridgeAdapter(client, "game-concept-designer-supervisor");
+
+function capabilityScope(capability: IntegrationCapability): string {
+  if (capability === "text.generate") return "inference:text";
+  if (capability === "text.embed") return "inference:embeddings";
+  if (capability === "text.classify") return "inference:classification";
+  if (capability === "image.generate") return "inference:image";
+  if (capability === "multimodal.understand") return "inference:multimodal";
+  return "inference:audio";
+}
