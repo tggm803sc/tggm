@@ -69,7 +69,7 @@ test("all seven thin adapters target the canonical app contracts", async () => {
 
 test("health separates signed identity from unavailable inference", async () => {
   const adapter = createTggWorldBridgeAdapter({
-    handshake: async (app) => handshake(app, true),
+    handshake: async (app: HandshakePayload["app"]) => handshake(app, true),
   } as never);
   const health = await adapter.health();
   assert.equal(health.handshakeVerified, true);
