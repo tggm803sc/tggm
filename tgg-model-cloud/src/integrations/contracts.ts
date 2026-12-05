@@ -38,7 +38,7 @@ export const CONTRACTS: Record<IntegrationApp, IntegrationContract> = {
     contractVersion: "1.0.0",
     description: "Missions, NPC dialogue and content classification for the city slice.",
     requiredCapabilities: ["text.generate", "text.classify", "text.embed"],
-    scopes: ["inference:text", "inference:classification", "registry:read"],
+    scopes: ["inference:text", "inference:classification", "inference:embeddings", "registry:read"],
     endpoints: [
       { method: "POST", path: "/v1/text/generate", purpose: "Generate mission and dialogue text with a named local model." },
       { method: "POST", path: "/v1/classify", purpose: "Classify player-generated text against a labeled dataset." },
@@ -63,7 +63,7 @@ export const CONTRACTS: Record<IntegrationApp, IntegrationContract> = {
     contractVersion: "1.0.0",
     description: "Shot review support: visual understanding, embeddings and image generation.",
     requiredCapabilities: ["multimodal.understand", "image.generate", "text.embed"],
-    scopes: ["inference:multimodal", "inference:image", "registry:read"],
+    scopes: ["inference:multimodal", "inference:image", "inference:embeddings", "registry:read"],
     endpoints: [
       { method: "POST", path: "/v1/images/generate", purpose: "Concept frames from a local image runtime." },
       { method: "POST", path: "/v1/embeddings", purpose: "Group review notes locally." },
