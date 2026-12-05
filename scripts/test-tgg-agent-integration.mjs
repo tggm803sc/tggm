@@ -76,7 +76,7 @@ async function main(){
   log('Starting existing TGG services (reused, not duplicated)…');
 
   const testRoot = process.env.TGG_AGENT_TEST_ROOT || '/tmp/tgg-agent-integration';
-  startServer('tgg-projects/server.mjs', { TGG_PROJECTS_PORT: String(PROJECTS_PORT), TGG_PROJECTS_ROOT: `${testRoot}/projects`, TGG_PROJECTS_INTERNAL_TOKEN }, 'tgg-projects');
+  startServer('tgg-projects/server.mjs', { TGG_PROJECTS_PORT: String(PROJECTS_PORT), TGG_PROJECTS_ROOT: `${testRoot}/projects`, TGG_PROJECTS_INTERNAL_TOKEN: PROJECTS_INTERNAL_TOKEN }, 'tgg-projects');
   startServer('tgg-source/server.mjs',   { TGG_SOURCE_PORT: String(SOURCE_PORT), TGG_SOURCE_ROOT: `${testRoot}/source` },   'tgg-source');
   startServer('tgg-higgsfield/server.mjs', { TGG_HIGGSFIELD_PORT: String(HIGGSFIELD_PORT), TGG_HIGGSFIELD_ROOT: `${testRoot}/higgsfield` }, 'tgg-higgsfield');
 
