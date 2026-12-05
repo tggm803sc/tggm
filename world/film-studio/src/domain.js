@@ -67,7 +67,7 @@ export function summarizeFilmProject(project) {
 export function createConcept(input,idFactory=()=> 'concept-'+Date.now().toString(36)) {
  const title=String(input?.title||'').trim(), purpose=String(input?.purpose||'').trim();
  if(!title||!purpose) throw new TypeError('Concept title and story purpose are required.');
- return {id:idFactory(),title:title.slice(0,120),type:CONCEPT_TYPES.includes(input.type)?input.type:'Story world',purpose:purpose.slice(0,1200),sequence:String(input.sequence||'').slice(0,120),status:'Brief',references:[],deliverables:[],gates:Object.fromEntries(CONCEPT_GATES.map(g=>[g.id,false])),createdAt:new Date().toISOString()};
+ return {id:idFactory(),title:title.slice(0,120),type:CONCEPT_TYPES.includes(input.type)?input.type:'Story world',purpose:purpose.slice(0,1200),sequence:String(input.sequence||'').slice(0,120),status:'Brief',references:[],deliverables:[],shots:[],gates:Object.fromEntries(CONCEPT_GATES.map(g=>[g.id,false])),createdAt:new Date().toISOString()};
 }
 export function validateConcept(concept) {
  const issues=[];
@@ -129,4 +129,31 @@ export function parseScreenplay(text) {
  const uniqueLocations=Object.keys(locationGroups).length;
  const estimatedPages=Math.round((lines.length/55)*10)/10;
  return {sceneCount:scenes.length,estimatedPages,uniqueLocations,locationGroups,scenes,notes:scenes.length?'Preliminary slugline scan only. Confirm scene numbers, cast, props, wardrobe, stunts, vehicles, VFX, sound and company moves with the script supervisor and 1st AD.':'No standard INT/EXT scene headings detected. Check screenplay formatting or paste a properly formatted draft.'};
+}
+
+export function createStoryboardShot(input,idFactory=()=> 'board-'+Date.now().toString(36)) {
+ const beat=String(input?.beat||'').trim();
+ const visualDescription=String(input?.visualDescription||'').trim();
+ if(!beat||!visualDescription)throw new TypeError('Storyboard beat and visual direction are required.');
+ const shotSize=['Extreme wide','Wide','Full','Medium','Close-up','Extreme close-up','Insert','Over-the-shoulder','POV'].includes(input.shotSize)?input.shotSize:'Medium';
+ const cameraMove=['Locked','Pan','Tilt','Dolly','Track','Crane','Steadicam','Handheld','Orbit','Zoom'].includes(input.cameraMove)?input.cameraMove:'Locked';
+ const execution=['Practical','Digital','Hybrid'].includes(input.execution)?input.execution:'Hybrid';
+ const durationSeconds=Math.max(1,Math.min(120,Number(input.durationSeconds)||4));
+ return {id:idFactory(),number:Number(input.number)||1,beat:beat.slice(0,180),shotSize,cameraMove,lens:String(input.lens||'35mm').slice(0,40),durationSeconds,blocking:String(input.blocking||'').slice(0,1000),visualDescription:visualDescription.slice(0,1600),execution,vfxNeeds:String(input.vfxNeeds||'').slice(0,1000),status:'Draft'};
+}
+export function buildConceptPrompt(concept,shot) {
+ return {
+  conceptId:concept?.id||null,shotId:shot?.id||null,
+  title:concept?.title||'Untitled concept',sequence:concept?.sequence||'Unassigned sequence',
+  prompt:[
+   'Create an original cinematic storyboard development frame for the following story beat.',
+   'Story purpose: '+String(concept?.purpose||'Not supplied'),
+   'Visual direction: '+String(shot?.visualDescription||'Not supplied'),
+   'Shot design: '+String(shot?.shotSize||'Medium')+' framing, '+String(shot?.cameraMove||'Locked')+' camera, '+String(shot?.lens||'35mm')+' lens, '+String(shot?.durationSeconds||4)+' seconds.',
+   'Actor / subject blocking: '+String(shot?.blocking||'Not specified'),
+   'Execution strategy: '+String(shot?.execution||'Hybrid')+'. VFX needs: '+String(shot?.vfxNeeds||'None specified'),
+   'Preserve original TGG character identity, approved world canon, screen direction, geography and sequence continuity.',
+   'Do not imitate a named filmmaker or reproduce copyrighted characters, logos, or unlicensed reference artwork.'
+  ].join('\\n')
+ };
 }
