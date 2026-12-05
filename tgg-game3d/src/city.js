@@ -247,6 +247,63 @@ export function createCity() {
   if (buildingMesh.instanceColor) buildingMesh.instanceColor.needsUpdate = true;
   group.add(buildingMesh);
 
+  // Architectural depth pass: instanced facade pilasters and rooftop plant.
+  // Two additional draw calls give each block readable vertical structure and
+  // believable roof silhouettes without creating one mesh per building.
+  const facadeDetailMaterial = new THREE.MeshStandardMaterial({
+    color: 0x26313e,
+    roughness: 0.58,
+    metalness: 0.32,
+  });
+  const pilasters = new THREE.InstancedMesh(
+    new THREE.BoxGeometry(0.22, 1, 0.22),
+    facadeDetailMaterial,
+    buildings.length * 4,
+  );
+  let pilasterIndex = 0;
+  buildings.forEach((building) => {
+    for (const sx of [-1, 1]) {
+      for (const sz of [-1, 1]) {
+        matrix.compose(
+          new THREE.Vector3(
+            building.x + sx * (building.w / 2 + 0.06),
+            0.5 + building.h / 2,
+            building.z + sz * (building.d / 2 + 0.06),
+          ),
+          new THREE.Quaternion(),
+          new THREE.Vector3(1, building.h, 1),
+        );
+        pilasters.setMatrixAt(pilasterIndex++, matrix);
+      }
+    }
+  });
+  pilasters.instanceMatrix.needsUpdate = true;
+  group.add(pilasters);
+
+  const rooftopBuildings = buildings.filter((building) => building.h >= 28);
+  const rooftopPlant = new THREE.InstancedMesh(
+    new THREE.BoxGeometry(2.8, 1.1, 2.1),
+    new THREE.MeshStandardMaterial({ color: 0x151c25, roughness: 0.72, metalness: 0.48 }),
+    rooftopBuildings.length * 2,
+  );
+  let plantIndex = 0;
+  rooftopBuildings.forEach((building) => {
+    for (const side of [-1, 1]) {
+      matrix.compose(
+        new THREE.Vector3(
+          building.x + side * building.w * 0.2,
+          0.5 + building.h + 0.58,
+          building.z,
+        ),
+        new THREE.Quaternion(),
+        new THREE.Vector3(1, 1, 1),
+      );
+      rooftopPlant.setMatrixAt(plantIndex++, matrix);
+    }
+  });
+  rooftopPlant.instanceMatrix.needsUpdate = true;
+  group.add(rooftopPlant);
+
   // Rooftop neon rims on a third of the towers.
   const accentColors = [0xc7ff00, 0xff3048, 0xffd700];
   const rims = buildings.filter(() => random() < 0.32);

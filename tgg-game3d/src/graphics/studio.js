@@ -120,7 +120,7 @@ export function createGraphicsStudio(context) {
     };
   }
 
-  const capabilities = Object.freeze({ assetManifest: true, glbValidation: true, frameSampling: true, screenshotComparison: true, proceduralPbrFactory: true, runtimeGlbLoading: true, dynamicShadows: true, environmentMapReflections: true, authoredGlbAssetsInGame: true, characterStudio: true, faceControls: 24, expressions: Object.keys(EXPRESSIONS).length, wardrobe: true, savedLooks: true, glbCharacterSupport: true });
+  const capabilities = Object.freeze({ assetManifest: true, glbValidation: true, frameSampling: true, screenshotComparison: true, proceduralPbrFactory: true, runtimeGlbLoading: true, dynamicShadows: true, environmentMapReflections: true, authoredGlbAssetsInGame: assets.inGame().some((asset) => asset.source === 'glb'), authoredGlbAssetsPending: assets.pending().filter((asset) => asset.source === 'glb').length, characterStudio: true, faceControls: 24, expressions: Object.keys(EXPRESSIONS).length, wardrobe: true, savedLooks: true, glbCharacterSupport: true });
 
   return {
     capabilities,
