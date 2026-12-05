@@ -64,7 +64,7 @@ test('runtime rejects invalid scene and HQ configuration', () => {
   }), /positive/);
 });
 
-test('cargo mission resumes from the existing save-v2 journal without touching Act I records', () => {
+test('cargo mission resumes from the existing save-v3 journal without touching Act I records', () => {
   const values = new Map();
   const storage = {
     getItem(key) { return values.has(key) ? values.get(key) : null; },
@@ -99,7 +99,7 @@ test('cargo mission resumes from the existing save-v2 journal without touching A
 });
 
 test('runtime never resets or overwrites a cargo save from a newer schema', () => {
-  const raw = JSON.stringify({ version: 3, best: 20, runs: 2, lastRun: 20, journal: { completed: [] } });
+  const raw = JSON.stringify({ version: SAVE_VERSION + 1, best: 20, runs: 2, lastRun: 20, journal: { completed: [] } });
   const values = new Map([[SAVE_KEY, raw]]);
   const storage = {
     getItem(key) { return values.has(key) ? values.get(key) : null; },
