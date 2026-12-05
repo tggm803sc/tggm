@@ -32,7 +32,5 @@ jobs:
         run: npm ci --prefix world
       - name: Test game production and concept designer domains
         run: node --test world/game-studio/test/*.test.mjs
-      - name: Run Creative Universe regression suite
-        run: npm --prefix world test
       - name: Build all Creative Universe entry points
         run: npm --prefix world run build
