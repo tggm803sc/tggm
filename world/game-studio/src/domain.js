@@ -122,6 +122,7 @@ const issues=[];if(!state||state.version!==1)issues.push('Unsupported game produ
 if(!Array.isArray(state?.tasks)||!Array.isArray(state?.concepts)||!Array.isArray(state?.levels)||!Array.isArray(state?.risks))issues.push('Production collections must be arrays.');
 if(state?.tasks?.some(t=>!t.id||!t.title||!GAME_PHASES.some(p=>p.id===t.phase)))issues.push('A task record is malformed.');
 if(state?.concepts?.some(c=>!c.id||!c.title||!c.description))issues.push('A concept record is malformed.');
-if(state?.levels?.some(l=>!l.id||!l.title||!Array.isArray(l.beats)))issues.push('A level blueprint is malformed.');\nif(state?.risks?.some(r=>!r.id||!r.title||!r.mitigation||r.score!==r.impact*r.probability))issues.push('A risk record is malformed.');
+if(state?.levels?.some(l=>!l.id||!l.title||!Array.isArray(l.beats)))issues.push('A level blueprint is malformed.');
+if(state?.risks?.some(r=>!r.id||!r.title||!r.mitigation||r.score!==r.impact*r.probability))issues.push('A risk record is malformed.');
 return{ok:issues.length===0,issues};
 }
