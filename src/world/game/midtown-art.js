@@ -51,7 +51,7 @@ function tileRect(index, cols, rows) {
   };
 }
 
-function drawFacade(ctx, building, size = FACADE_TILE) {
+function drawFacade(ctx, building, size = FACADE_TILE, emissive = null) {
   const palette = WALL_STYLES[building.style] || WALL_STYLES.brick;
   const scale = size / 512;
   ctx.save();
@@ -165,6 +165,16 @@ function drawFacade(ctx, building, size = FACADE_TILE) {
       ctx.fillStyle = glass;
       ctx.fillRect(x, y, w, h);
       ctx.globalAlpha = 1;
+      // The same rectangle, painted into the atlas' emissive companion, is
+      // what lets an occupied window actually light the wall after dark. Only
+      // lit panes are copied, so the glow map is mostly black and costs one
+      // extra texture for the whole atlas instead of one per building.
+      if (lit && emissive) {
+        emissive.globalAlpha = 0.55 + seed * 0.45;
+        emissive.fillStyle = palette.lit;
+        emissive.fillRect(x, y, w, h);
+        emissive.globalAlpha = 1;
+      }
 
       // Mullion and transom.
       ctx.fillStyle = '#121820';
@@ -275,10 +285,22 @@ export function buildFacadeBatches(buildings = []) {
     const texture = new THREE.CanvasTexture(canvas);
     texture.colorSpace = THREE.SRGBColorSpace;
     texture.anisotropy = 4;
+    // Only the lit windows are drawn here: everything else stays transparent
+    // black, so the emissive map is a mask rather than a second wall texture.
+    const emissiveCanvas = document.createElement('canvas');
+    emissiveCanvas.width = canvas.width;
+    emissiveCanvas.height = canvas.height;
+    const emissiveCtx = emissiveCanvas.getContext('2d');
+    const emissiveTexture = new THREE.CanvasTexture(emissiveCanvas);
+    emissiveTexture.colorSpace = THREE.SRGBColorSpace;
+    emissiveTexture.anisotropy = 4;
     const entry = {
       canvas,
       ctx,
       texture,
+      emissiveCanvas,
+      emissiveCtx,
+      emissiveTexture,
       used: 0,
       geometries: { rough: [], mid: [], glass: [] },
     };
@@ -300,8 +322,11 @@ export function buildFacadeBatches(buildings = []) {
     const row = Math.floor(slot / FACADE_COLS);
     atlas.ctx.save();
     atlas.ctx.translate(col * FACADE_TILE, row * FACADE_TILE);
-    drawFacade(atlas.ctx, building, FACADE_TILE);
+    atlas.emissiveCtx.save();
+    atlas.emissiveCtx.translate(col * FACADE_TILE, row * FACADE_TILE);
+    drawFacade(atlas.ctx, building, FACADE_TILE, atlas.emissiveCtx);
     atlas.ctx.restore();
+    atlas.emissiveCtx.restore();
 
     const geometry = mapBoxToTiles(new THREE.BoxGeometry(building.w, building.height, building.d), rect, roofRect);
     geometry.translate(building.x, building.height / 2, building.z);
@@ -316,10 +341,14 @@ export function buildFacadeBatches(buildings = []) {
   const meshes = [];
   atlases.forEach((atlas) => {
     atlas.texture.needsUpdate = true;
+    atlas.emissiveTexture.needsUpdate = true;
+    // `emissiveMap` is the lit-window mask; the district raises the intensity
+    // with the city clock. White emissive keeps the panes their painted colour.
+    const glow = { emissive: new THREE.Color('#ffffff'), emissiveMap: atlas.emissiveTexture, emissiveIntensity: 0.6 };
     const materials = {
-      rough: new THREE.MeshStandardMaterial({ map: atlas.texture, roughness: 0.86, metalness: 0.06 }),
-      mid: new THREE.MeshStandardMaterial({ map: atlas.texture, roughness: 0.7, metalness: 0.16 }),
-      glass: new THREE.MeshStandardMaterial({ map: atlas.texture, roughness: 0.3, metalness: 0.45 }),
+      rough: new THREE.MeshStandardMaterial({ map: atlas.texture, roughness: 0.86, metalness: 0.06, ...glow }),
+      mid: new THREE.MeshStandardMaterial({ map: atlas.texture, roughness: 0.7, metalness: 0.16, ...glow }),
+      glass: new THREE.MeshStandardMaterial({ map: atlas.texture, roughness: 0.3, metalness: 0.45, ...glow }),
     };
     Object.entries(atlas.geometries).forEach(([key, geometries]) => {
       if (!geometries.length) return;
@@ -333,7 +362,7 @@ export function buildFacadeBatches(buildings = []) {
       meshes.push(mesh);
     });
   });
-  return { meshes, atlases };
+  return { meshes, atlases, materials: meshes.map((mesh) => mesh.material) };
 }
 
 function drawInterior(ctx, building, palette, size = 256) {

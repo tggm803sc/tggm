@@ -7,6 +7,7 @@
  */
 import * as THREE from 'three';
 import { box, makeCrate, makePlane, material, objectiveRing, roadMarking, signBoard } from './meshes.js';
+import { pbr as surfacePbr } from './street-kit.js';
 
 function addCollider(colliders, x, z, width, depth, tag) {
   colliders.push({
@@ -18,10 +19,34 @@ function addCollider(colliders, x, z, width, depth, tag) {
   });
 }
 
-function asphalt(width, depth, x, z, color = '#15181f') {
+/**
+ * Apron and service-road surfaces. The airport is the first thing a new career
+ * sees, so it gets the same CC0 asphalt set as the city instead of a single
+ * flat colour: base colour, normal, roughness and AO on the largest surface in
+ * frame. One material per tiling variant, shared by every plane that matches.
+ */
+const AIRPORT_SURFACES = new Map();
+function groundSurface(width, depth, color, set = 'asphalt') {
+  const repeat = [Math.max(1, Math.round(width / 9)), Math.max(1, Math.round(depth / 9))];
+  const key = `${set}:${color}:${repeat[0]}x${repeat[1]}`;
+  if (AIRPORT_SURFACES.has(key)) return AIRPORT_SURFACES.get(key);
+  const surface = surfacePbr(set, repeat, {
+    color,
+    roughness: 0.78,
+    metalness: 0.08,
+    anisotropy: 8,
+    normalScale: 0.6,
+    aoIntensity: 0.5,
+  });
+  surface.envMapIntensity = 0.6;
+  AIRPORT_SURFACES.set(key, surface);
+  return surface;
+}
+
+function asphalt(width, depth, x, z, color = '#8d959d', set = 'asphalt') {
   const plane = new THREE.Mesh(
     new THREE.PlaneGeometry(width, depth),
-    new THREE.MeshStandardMaterial({ color, roughness: 0.62, metalness: 0.18 }),
+    groundSurface(width, depth, color, set),
   );
   plane.rotation.x = -Math.PI / 2;
   plane.position.set(x, 0, z);
@@ -90,7 +115,14 @@ function terminalBuilding({ withPracticals = true } = {}) {
   const group = new THREE.Group();
   const glass = new THREE.MeshStandardMaterial({ color: '#a9c2d4', emissive: '#e8c79a', emissiveIntensity: 0.16, metalness: 0.6, roughness: 0.16, transparent: true, opacity: 0.6 });
   const frameMat = material('#20262f', { metalness: 0.5, roughness: 0.45 });
-  const shell = box(82, 16, 30, material('#333b47', { roughness: 0.72 }), [0, 8, -52]);
+  const shell = box(82, 16, 30, surfacePbr('concreteWall', [18, 4], {
+    color: '#8a919b',
+    roughness: 0.76,
+    metalness: 0.08,
+    anisotropy: 8,
+    normalScale: 0.7,
+    aoIntensity: 0.7,
+  }), [0, 8, -52]);
   group.add(shell);
   // Glazed south face with mullions.
   group.add(box(80, 7.5, 0.4, glass, [0, 3.9, -36.8]));
@@ -385,13 +417,13 @@ export function buildAirport({ settings = { propDensity: 1 } } = {}) {
   const colliders = [];
   const density = settings.propDensity ?? 1;
 
-  // Ground and roads.
-  root.add(asphalt(420, 420, 0, 20, '#1a1e26'));
-  root.add(asphalt(16, 150, 0, 45, '#242832'));
-  root.add(asphalt(100, 18, -40, 48, '#242832'));
-  root.add(asphalt(160, 18, 75, 80, '#242832'));
-  root.add(asphalt(200, 30, 0, -104, '#171a21'));
-  root.add(asphalt(30, 26, -55, 48, '#1b1e25'));
+  // Ground and roads. The apron is concrete, the service roads are asphalt.
+  root.add(asphalt(420, 420, 0, 20, '#7f868e', 'concrete'));
+  root.add(asphalt(16, 150, 0, 45, '#98a0a8'));
+  root.add(asphalt(100, 18, -40, 48, '#98a0a8'));
+  root.add(asphalt(160, 18, 75, 80, '#98a0a8'));
+  root.add(asphalt(200, 30, 0, -104, '#7d848c'));
+  root.add(asphalt(30, 26, -55, 48, '#8a929a', 'concrete'));
 
   // Road markings.
   for (let z = -26; z < 118; z += 12) root.add(roadMarking(0.32, 5, [0, 0, z]));

@@ -50,11 +50,14 @@ export const VEHICLE_CONFIGS = Object.freeze({
         // cargo roof: the lens sits just above the cab line and the aim point
         // is well ahead. `lookAhead` is the metres of forward target travel the
         // solver adds at full speed.
-        position: Object.freeze({ x: 0, y: 2.85, z: -7.0 }),
+        // Raised and aimed further down the road than the original 2.85 m /
+        // 6.2 m pairing: at the old height the cargo roof filled the bottom
+        // third of the frame and the near lane was hidden behind it.
+        position: Object.freeze({ x: 0, y: 3.4, z: -7.0 }),
         zoomZ: -0.25,
         zoomClamp: Object.freeze({ min: -10, max: -7.0 }),
         heightPitch: 0.55,
-        target: Object.freeze({ x: 0, y: 1.18, z: 6.2 }),
+        target: Object.freeze({ x: 0, y: 1.28, z: 9.5 }),
         targetLift: 1.1,
         lookAhead: 2.6,
         fov: 72,

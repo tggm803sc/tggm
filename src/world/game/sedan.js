@@ -17,6 +17,7 @@ import { buildSedanCockpit, updateSedanInstruments } from './sedan-cockpit.js';
 import { vehicleConfig, VEHICLE_TYPES } from './vehicle-config.js';
 import { material, box } from './meshes.js';
 import { attachVehicleLighting, updateVehicleLighting } from './vehicle-lighting.js';
+import { lampHalo, vehicleChrome, vehicleGlass, vehiclePaint } from './vehicle-finish.js';
 
 const config = vehicleConfig(VEHICLE_TYPES.PERFORMANCE_SEDAN);
 
@@ -24,24 +25,22 @@ export function makeSedan() {
   const group = new THREE.Group();
   group.name = config.meshName;
 
-  const paint = material(config.paint, { roughness: 0.3, metalness: 0.55 });
-  const roofPaint = material('#12151a', { roughness: 0.35, metalness: 0.45 });
+  // Two-layer finish: a coloured metallic base under a clear coat, so the GT's
+  // flanks carry a moving highlight instead of a flat metallic sheen.
+  const paint = vehiclePaint(config.paint, { roughness: 0.22, metalness: 0.66, envMapIntensity: 1.5 });
+  const roofPaint = vehiclePaint('#12151a', { roughness: 0.3, metalness: 0.4, clearcoatRoughness: 0.08 });
   const dark = material('#0c0e12', { roughness: 0.72, metalness: 0.18 });
-  const trim = material('#8e979f', { roughness: 0.24, metalness: 0.92 });
+  const trim = vehicleChrome({ color: '#8e979f' });
   const rubber = material('#0b0c0f', { roughness: 0.98 });
   const interior = material('#181b20', { roughness: 0.94, metalness: 0.02 });
-  const glass = new THREE.MeshStandardMaterial({
-    color: '#8fb4c8',
-    roughness: 0.06,
-    metalness: 0.5,
-    transparent: true,
-    opacity: 0.38,
-    depthWrite: false,
+  const glass = vehicleGlass({ color: '#0a1219', opacity: 0.56, metalness: 0.5, envMapIntensity: 2.4 });
+  const windshieldGlass = vehicleGlass({
+    color: '#0c1720',
+    opacity: 0.3,
+    metalness: 0.18,
+    roughness: 0.05,
+    envMapIntensity: 2,
   });
-  const windshieldGlass = glass.clone();
-  windshieldGlass.opacity = 0.17;
-  windshieldGlass.metalness = 0.1;
-  windshieldGlass.roughness = 0.2;
 
   // The cabin is built before the side panels so each interior door card can
   // be attached to its exterior hinge as one assembly.
@@ -201,10 +200,14 @@ export function makeSedan() {
     lamp.position.set(x, 0.82, 2.405);
     group.add(lamp);
     headlightLamps.push(lamp);
+    // A daytime running-light wash: small, additive and round, so it reads as a
+    // lit lens rather than a white rectangle on the nose.
+    group.add(lampHalo({ color: '#eaf7ff', width: 0.9, height: 0.42, opacity: 0.36, x, y: 0.82, z: 2.44 }));
   });
   const tailBar = new THREE.Mesh(new RoundedBoxGeometry(1.62, 0.055, 0.045, 2, 0.015), tailMat);
   tailBar.position.set(0, 0.87, -2.405);
   group.add(tailBar);
+  group.add(lampHalo({ color: '#ff2f2f', width: 1.9, height: 0.4, opacity: 0.26, y: 0.87, z: -2.44, facing: -1 }));
   const brakeLights = [tailBar];
   group.add(box(1.5, 0.035, 0.12, dark, [0, 0.96, -2.34]));
   [-0.52, 0.52].forEach((x) => {
@@ -243,7 +246,7 @@ export function makeSedan() {
   const wheelGeometry = new THREE.CylinderGeometry(0.34, 0.34, 0.24, 28);
   const rimGeometry = new THREE.CylinderGeometry(0.225, 0.225, 0.25, 24);
   const wheelMat = material('#0b0c0f', { roughness: 0.96 });
-  const rimMat = material('#8f99a2', { roughness: 0.26, metalness: 0.95, envMapIntensity: 1.1 });
+  const rimMat = vehicleChrome({ color: '#8f99a2', roughness: 0.2, envMapIntensity: 1.4 });
   [
     [0.9, 1.55],
     [-0.9, 1.55],
@@ -298,6 +301,7 @@ export function makeSedan() {
   group.userData.vehicleId = config.id;
   group.userData.vehicleConfig = config;
   group.userData.paint = paint;
+  group.userData.chrome = trim;
   group.userData.dashboard = cockpit.dashboard;
   group.userData.controls = cockpit.controls;
   group.userData.instruments = cockpit.instruments;

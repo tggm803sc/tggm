@@ -10,6 +10,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { resolveAvatarPalette } from '../avatar-config.js';
 import { buildVanCockpit, updateVanInstruments } from './van-cockpit.js';
 import { attachVehicleLighting, updateVehicleLighting } from './vehicle-lighting.js';
+import { lampHalo, vehicleChrome, vehicleGlass, vehiclePaint, wheelRimGeometry } from './vehicle-finish.js';
 
 const cache = new Map();
 
@@ -115,22 +116,23 @@ export const VAN_DRIVER_SEAT = Object.freeze({ x: -0.55, y: 0.14, z: 1.18 });
 export function makeVan() {
   const group = new THREE.Group();
   group.name = 'cargo-van';
-  const paint = material('#e6e2d6', { roughness: 0.45, metalness: 0.25 });
+  // Clear-coated paint and a polished grille are what make the van read as a
+  // vehicle rather than a painted box: the coat picks up the street's HDR probe
+  // and the sun, so the body has a highlight that moves with the camera.
+  const paint = vehiclePaint('#e6e2d6', { roughness: 0.3, metalness: 0.5, envMapIntensity: 1.35 });
+  const chrome = vehicleChrome();
   const dark = material('#191d24', { roughness: 0.6 });
   const interior = material('#20242b', { roughness: 0.92, metalness: 0.04 });
-  const glass = new THREE.MeshStandardMaterial({
-    color: '#9fc3d6',
-    roughness: 0.08,
-    metalness: 0.45,
-    transparent: true,
-    opacity: 0.18,
-    depthWrite: false,
+  const glass = vehicleGlass({ color: '#0b1822', opacity: 0.5, metalness: 0.45 });
+  // Keep the windscreen clearer than the side glass so the dash and the driver
+  // read through it from the cockpit camera.
+  const windshieldGlass = vehicleGlass({
+    color: '#0d1b26',
+    opacity: 0.3,
+    metalness: 0.16,
+    roughness: 0.07,
+    envMapIntensity: 1.8,
   });
-  const windshieldGlass = glass.clone();
-  // Keep the glass clear so the dash reads through it from the cockpit.
-  windshieldGlass.opacity = 0.2;
-  windshieldGlass.metalness = 0.12;
-  windshieldGlass.roughness = 0.25;
 
   // The cargo shell is solid; the cab is built from a floor, roof, pillars and
   // thin glazing so a seated driver is actually visible inside it. A single
@@ -142,11 +144,31 @@ export function makeVan() {
   const cabFloor = box(2.3, 0.06, 1.55, paint, [0, 0.35, 1.675]);
   const cargo = box(2.3, 1.15, 3.35, paint, [0, 1.67, -0.775]);
   group.add(lower, cabFloor, cargo);
+  // The chase camera looks straight at the back of the cargo box, so that face
+  // gets the detail a real van has: roof ribs every 0.6 m, a roof vent, the
+  // door split, hinges and a rubber edge. Without them the body reads as one
+  // white slab from the driver's seat.
+  for (let i = 0; i < 5; i += 1) {
+    group.add(box(2.26, 0.04, 0.045, dark, [0, 2.272, -2.2 + i * 0.62]));
+  }
+  group.add(box(0.72, 0.09, 0.52, dark, [0.35, 2.28, -1.05]));
+  group.add(box(0.035, 1.12, 0.03, dark, [0, 1.67, -2.455]));
+  group.add(box(2.24, 0.03, 0.03, dark, [0, 1.13, -2.455]));
+  [-0.98, 0.98].forEach((x) => {
+    group.add(box(0.1, 0.1, 0.035, chrome, [x, 2.0, -2.462]));
+    group.add(box(0.1, 0.1, 0.035, chrome, [x, 1.52, -2.462]));
+  });
   [-1.075, 1.075].forEach((x) => {
     group.add(box(0.15, 0.68, 1.55, paint, [x, 0.68, 1.675]));
   });
   group.add(box(2.3, 0.68, 0.15, paint, [0, 0.68, 2.375]));
   group.add(box(2.26, 0.14, 1.65, paint, [0, 2.2, 1.55]));
+  // Chrome shoulder line down both flanks and across the nose: one bright
+  // specular edge is what separates the body from the road at night.
+  [-1.155, 1.155].forEach((x) => {
+    group.add(box(0.02, 0.05, 3.3, chrome, [x, 0.72, -0.775]));
+  });
+  group.add(box(2.32, 0.05, 0.03, chrome, [0, 0.72, 2.4]));
   [-1.1, 1.1].forEach((x) => {
     group.add(box(0.12, 1.02, 0.16, paint, [x, 1.66, 2.24]));
     group.add(box(0.12, 1.02, 0.16, paint, [x, 1.66, 0.94]));
@@ -157,7 +179,10 @@ export function makeVan() {
   [-1.1, 1.1].forEach((x) => {
     group.add(box(0.035, 0.9, 1.16, glass, [x, 1.67, 1.58]));
     group.add(box(0.1, 0.06, 1.3, dark, [x, 1.12, 1.58]));
-    group.add(box(0.12, 0.04, 0.3, dark, [x * 1.02, 1.32, 1.02]));
+    // Mirror: a chrome arm carrying a body-coloured housing and a glass face.
+    group.add(box(0.18, 0.035, 0.035, chrome, [x * 1.06, 1.32, 1.02]));
+    group.add(box(0.12, 0.18, 0.06, paint, [x * 1.16, 1.36, 1.02]));
+    group.add(box(0.01, 0.14, 0.05, glass, [x * 1.23, 1.36, 1.02]));
   });
 
   // Cab floor and the complete interior. The cockpit module owns the
@@ -170,11 +195,20 @@ export function makeVan() {
 
   const bumper = box(2.4, 0.32, 0.32, dark, [0, 0.52, 2.5]);
   group.add(bumper);
+  group.add(box(2.42, 0.07, 0.1, chrome, [0, 0.4, 2.62]));
   const rearBumper = box(2.4, 0.3, 0.3, dark, [0, 0.55, -2.48]);
   group.add(rearBumper);
-  // Wheels
+  group.add(box(2.42, 0.06, 0.1, chrome, [0, 0.44, -2.6]));
+  // Grille: three bright bars in a dark recess.
+  group.add(box(1.3, 0.26, 0.04, dark, [0, 0.76, 2.52]));
+  for (let bar = 0; bar < 3; bar += 1) {
+    group.add(box(1.26, 0.035, 0.03, chrome, [0, 0.68 + bar * 0.075, 2.55]));
+  }
+  // Wheels: tyre, then one merged chrome rim per wheel (hub, face and spokes in
+  // a single geometry, so four rims cost four draws instead of twenty-four).
   const wheelGeometry = new THREE.CylinderGeometry(0.44, 0.44, 0.34, 18);
   const wheelMat = material('#121317', { roughness: 0.95 });
+  const rimGeometry = wheelRimGeometry({ radius: 0.24, depth: 0.35 });
   [
     [1.12, 0.44, 1.55],
     [-1.12, 0.44, 1.55],
@@ -185,11 +219,17 @@ export function makeVan() {
     wheel.rotation.z = Math.PI / 2;
     wheel.position.set(x, y, z);
     group.add(wheel);
+    if (rimGeometry) {
+      const rim = new THREE.Mesh(rimGeometry, chrome);
+      rim.rotation.z = Math.PI / 2;
+      rim.position.set(x + Math.sign(x) * 0.01, y, z);
+      group.add(rim);
+    }
   });
   // Headlights and tail lights. The tail material is shared by both lamps and
   // brightened by animateVan when the brake is held.
-  const headMat = new THREE.MeshBasicMaterial({ color: '#ffe3b0' });
-  const tailMat = new THREE.MeshBasicMaterial({ color: '#d8453a' });
+  const headMat = new THREE.MeshBasicMaterial({ color: '#ffe3b0', toneMapped: false });
+  const tailMat = new THREE.MeshBasicMaterial({ color: '#d8453a', toneMapped: false });
   const headlightLamps = [];
   const brakeLights = [];
   [0.78, -0.78].forEach((x) => {
@@ -214,6 +254,13 @@ export function makeVan() {
     group.add(lamp);
     reverseLamps.push(lamp);
   });
+  // A soft additive wash around each lit lens. Geometry, not a light: it costs
+  // no per-fragment shading and it is what makes the lamps read as switched on
+  // from across the street at night.
+  [0.78, -0.78].forEach((x) => {
+    group.add(lampHalo({ color: '#ffe7c2', width: 0.95, height: 0.7, opacity: 0.4, x, y: 0.94, z: 2.56 }));
+    group.add(lampHalo({ color: '#ff4b3e', width: 0.75, height: 0.55, opacity: 0.26, x: x * 1.1, y: 0.72, z: -2.56, facing: -1 }));
+  });
   const headlight = new THREE.SpotLight('#ffe7c2', 0, 55, Math.PI / 5.2, 0.5, 1.7);
   headlight.position.set(0, 1.4, 2.4);
   headlight.target.position.set(0, 0, 22);
@@ -231,6 +278,7 @@ export function makeVan() {
   decal.rotation.y = Math.PI;
   group.add(decal);
   group.userData.body = cargo;
+  group.userData.chrome = chrome;
   group.userData.driverSeat = VAN_DRIVER_SEAT;
   group.userData.vehicleId = 'cargo-van';
   group.userData.seatCount = 2;

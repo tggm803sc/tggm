@@ -26,6 +26,7 @@ import { chainForQuality } from './asset-loader.js';
 import { createCrowd } from './crowd-figures.js';
 import { planEventDressing } from './district-events.js';
 import { streetLifeAt } from '../street-life.js';
+import { nightFactor } from '../lighting.js';
 import { buildStreetLifeLayer } from './street-life-layer.js';
 import {
   buildFacadeBatches,
@@ -147,15 +148,38 @@ function asphaltMap() {
   return asphaltSurface;
 }
 
+/**
+ * One material per tiling variant. The road is the largest surface on screen
+ * from the driver's seat, so it gets the real CC0 asphalt set (base colour,
+ * normal, roughness, AO) instead of the flat canvas speckle the district used
+ * to paint over. `repeat` is in 8 m tiles: aggregate and tar seams read at
+ * walking pace without turning into visible wallpaper from the van.
+ */
+const ROAD_SURFACES = new Map();
+function roadSurface(width, depth, color) {
+  const repeat = [Math.max(1, Math.round(width / 8)), Math.max(1, Math.round(depth / 8))];
+  const key = `${color}:${repeat[0]}x${repeat[1]}`;
+  if (ROAD_SURFACES.has(key)) return ROAD_SURFACES.get(key);
+  const surface = streetPbr('asphalt', repeat, {
+    color,
+    roughness: 0.74,
+    metalness: 0.08,
+    anisotropy: 8,
+    normalScale: 0.65,
+    aoIntensity: 0.55,
+  });
+  // A little environment response is what makes tarmac read as slightly damp
+  // rather than as matte cardboard under the neon.
+  surface.envMapIntensity = 0.65;
+  surface.userData.roadSurface = true;
+  ROAD_SURFACES.set(key, surface);
+  return surface;
+}
+
 function asphalt(width, depth, x, z, color = '#242a33') {
-  const map = asphaltMap().clone();
-  map.needsUpdate = true;
-  map.wrapS = THREE.RepeatWrapping;
-  map.wrapT = THREE.RepeatWrapping;
-  map.repeat.set(Math.max(1, width / 16), Math.max(1, depth / 16));
   const plane = new THREE.Mesh(
     new THREE.PlaneGeometry(width, depth),
-    new THREE.MeshStandardMaterial({ color, map, roughness: 0.58, metalness: 0.12 }),
+    roadSurface(width, depth, color),
   );
   plane.rotation.x = -Math.PI / 2;
   plane.position.set(x, 0.01, z);
@@ -970,27 +994,102 @@ function buildingMesh(building, { withPracticals = true, signs = null, units = [
   return group;
 }
 
+/**
+ * The sky, painted onto the inside of a dome that follows the camera.
+ *
+ * The previous dome was a 16-pixel vertical gradient 360 m across, which is
+ * wider than the camera's far plane even on Ultra — so it was clipped and the
+ * eyes only ever saw the flat `scene.background` colour. This one is 150 m and
+ * the engine keeps it on the camera, which puts it inside every profile's far
+ * plane. Its canvas is repainted when the city clock changes the lighting
+ * preset: a horizon gradient, a haze band, a moon or sun disc and, at night, a
+ * star field. It is still one draw call and one texture.
+ */
+function paintSky(canvas, { mode = 'night', sky = '#0b131f', fog = '#101a27', sun = '#c3d1f2' } = {}) {
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return;
+  const width = canvas.width;
+  const height = canvas.height;
+  const night = mode === 'night';
+  const day = mode === 'day';
+  const zenith = night ? '#04070d' : day ? '#2f6cae' : '#221a30';
+  const horizon = night ? '#16222f' : day ? '#a9c8e2' : '#7a5250';
+  const ground = night ? '#070a10' : day ? '#5b6a72' : '#2a1e22';
+
+  const gradient = ctx.createLinearGradient(0, 0, 0, height);
+  gradient.addColorStop(0, zenith);
+  gradient.addColorStop(0.46, night ? '#0d1725' : day ? '#6ba3d2' : '#4a3446');
+  gradient.addColorStop(0.62, horizon);
+  gradient.addColorStop(0.68, fog);
+  gradient.addColorStop(0.74, ground);
+  gradient.addColorStop(1, ground);
+  ctx.fillStyle = gradient;
+  ctx.fillRect(0, 0, width, height);
+
+  // Horizon haze: a soft band that ties the sky to the fog colour and keeps
+  // the city's silhouette from ending in a hard line.
+  const haze = ctx.createLinearGradient(0, height * 0.48, 0, height * 0.72);
+  haze.addColorStop(0, 'rgba(255,255,255,0)');
+  haze.addColorStop(0.55, night ? 'rgba(120,150,190,0.16)' : 'rgba(255,236,208,0.30)');
+  haze.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = haze;
+  ctx.fillRect(0, height * 0.48, width, height * 0.24);
+
+  // Sun or moon, with enough of a halo to be visible through the bloom pass.
+  const discX = width * (night ? 0.68 : 0.32);
+  const discY = height * (night ? 0.2 : 0.16);
+  const discR = night ? width * 0.012 : width * 0.02;
+  const halo = ctx.createRadialGradient(discX, discY, discR * 0.4, discX, discY, discR * 9);
+  halo.addColorStop(0, day ? 'rgba(255,248,225,0.95)' : night ? 'rgba(214,226,255,0.95)' : 'rgba(255,190,140,0.95)');
+  halo.addColorStop(0.18, day ? 'rgba(255,240,205,0.45)' : night ? 'rgba(170,195,240,0.30)' : 'rgba(255,150,110,0.42)');
+  halo.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = halo;
+  ctx.fillRect(discX - discR * 9, discY - discR * 9, discR * 18, discR * 18);
+  ctx.fillStyle = day ? '#fffaf0' : night ? '#eef3ff' : '#ffd0a8';
+  ctx.beginPath();
+  ctx.arc(discX, discY, discR, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Stars only where the sky is dark enough to show them.
+  if (!day) {
+    const density = night ? 320 : 90;
+    for (let i = 0; i < density; i += 1) {
+      const sx = hash(i * 12.9898) * width;
+      const sy = hash(i * 78.233 + 4.7) * height * 0.52;
+      const brightness = 0.25 + hash(i * 3.7 + 1.3) * 0.75;
+      const size = brightness > 0.86 ? 1.7 : 1;
+      ctx.globalAlpha = brightness * (night ? 0.95 : 0.5);
+      ctx.fillStyle = shadowTint(i);
+      ctx.fillRect(sx, sy, size, size);
+    }
+    ctx.globalAlpha = 1;
+  }
+}
+
+function shadowTint(index) {
+  return ['#dfe8ff', '#ffffff', '#cfe0ff', '#ffe9d2'][index % 4];
+}
+
 function skyDome() {
   const canvas = document.createElement('canvas');
-  canvas.width = 16;
+  canvas.width = 512;
   canvas.height = 256;
-  const ctx = canvas.getContext('2d');
-  const gradient = ctx.createLinearGradient(0, 0, 0, 256);
-  gradient.addColorStop(0, '#050912');
-  gradient.addColorStop(0.42, '#101b2c');
-  gradient.addColorStop(0.68, '#2a3242');
-  gradient.addColorStop(0.86, '#5a4a45');
-  gradient.addColorStop(1, '#231d1d');
-  ctx.fillStyle = gradient;
-  ctx.fillRect(0, 0, 16, 256);
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = 4;
+  paintSky(canvas, { mode: 'night' });
+  texture.needsUpdate = true;
   const dome = new THREE.Mesh(
-    new THREE.SphereGeometry(360, 24, 16),
-    new THREE.MeshBasicMaterial({ map: texture, side: THREE.BackSide, fog: false, depthWrite: false }),
+    new THREE.SphereGeometry(150, 32, 20),
+    new THREE.MeshBasicMaterial({ map: texture, side: THREE.BackSide, fog: false, depthWrite: false, toneMapped: false }),
   );
-  dome.position.y = -20;
   dome.name = 'sky-dome';
+  dome.renderOrder = -1000;
+  dome.frustumCulled = false;
+  dome.userData.paint = (options) => {
+    paintSky(canvas, options);
+    texture.needsUpdate = true;
+  };
   return dome;
 }
 
@@ -1356,16 +1455,19 @@ export function buildDistrict({
   const lightBudget = Math.min(plan.lighting.practicals, settings.dynamicLights ?? 4);
   const signs = createSignStudio({ atlases: 2, cols: 8, rows: 16, tileW: 256, tileH: 64 });
 
-  root.add(skyDome());
+  const sky = skyDome();
+  root.add(sky);
 
   // Ground: asphalt base with lighter block interiors. The materials are kept
   // so the weather layer can darken and gloss the roads when it rains.
   const roads = [];
-  const baseRoad = asphalt(460, 460, 0, 20, '#313844');
+  const baseRoad = asphalt(460, 460, 0, 20, '#525a64');
   roads.push(baseRoad.material);
   root.add(baseRoad);
   DISTRICT_ROADS.forEach((road) => {
-    const plane = asphalt(road.w, road.d, road.x, road.z, '#3d4551');
+    // The carriageways sit a touch lighter than the yards so the network reads
+    // from above without a second colour map per road.
+    const plane = asphalt(road.w, road.d, road.x, road.z, '#616974');
     roads.push(plane.material);
     root.add(plane);
   });
@@ -1701,6 +1803,7 @@ export function buildDistrict({
 
   const festoonBase = new THREE.Color('#ffd7a2');
   let litHour = null;
+  let nightLevel = 1;
   function animate(time, { reducedMotion = false, hour = 22 } = {}) {
     if (crown) crown.animate(time, { reducedMotion });
     // The clock drives the shop lights, window emissive and lamp pools. Two
@@ -1708,6 +1811,7 @@ export function buildDistrict({
     const hourKey = Math.round(hour * 100) / 100;
     if (hourKey !== litHour) {
       litHour = hourKey;
+      nightLevel = nightFactor(hour);
       studioStreet?.setLighting?.(hour);
       studioRow?.setLighting?.(hour);
     }
@@ -1715,6 +1819,12 @@ export function buildDistrict({
     if (!reducedMotion) studioRow?.animate(1 / 60);
     const breathe = reducedMotion ? 1 : 0.94 + Math.sin(time * 1.5) * 0.06;
     if (shopfronts.material) shopfronts.material.emissiveIntensity = 0.5 * breathe;
+    // Lit windows are emissive at night and near-black by day, so the district
+    // stops reading as a wall of painted rectangles after dark.
+    const glow = 0.12 + nightLevel * 0.95;
+    facades.materials.forEach((mat) => {
+      mat.emissiveIntensity = glow * breathe;
+    });
     signs.materials.forEach((mat) => mat.color.setScalar(reducedMotion ? 1 : 0.98 + Math.sin(time * 0.9) * 0.02));
     if (festoons.bulbMaterial) {
       const warmth = reducedMotion ? 1 : 0.94 + Math.sin(time * 2.1) * 0.06;
@@ -1842,6 +1952,7 @@ export function buildDistrict({
     colliders: [...plan.colliders, ...(studioStreet?.colliders || []), ...(studioRow?.colliders || [])],
     street2026: studioStreet,
     studioRow,
+    sky,
     roads,
     npcs,
     landmarks,

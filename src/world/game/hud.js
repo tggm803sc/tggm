@@ -116,6 +116,18 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
   const stick = h('div', { class: 'w-stick', 'aria-label': 'Movement stick' }, h('span', { class: 'w-stick-ring' }), stickKnob);
   const interactBtn = h('button', { class: 'w-touch-btn interact', type: 'button', text: 'ACT' });
   const brakeBtn = h('button', { class: 'w-touch-btn brake', type: 'button', text: 'BRAKE' });
+  // A held throttle for touch driving. The session samples the same stick
+  // vector the joystick writes (`touch.y` is negative for forward), so the
+  // pedal is a second pointer that holds that axis down: hold GAS with the
+  // right thumb and steer with the left, instead of having to push the stick
+  // past its deadzone and hold it there to keep moving.
+  const gasBtn = h('button', {
+    class: 'w-touch-btn gas hidden',
+    type: 'button',
+    text: 'GAS',
+    title: 'Hold to accelerate',
+    'aria-label': 'Hold to accelerate',
+  });
   const cameraBtn = h('button', {
     class: 'w-touch-btn camera hidden',
     type: 'button',
@@ -124,7 +136,12 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
     'aria-label': 'Change vehicle camera',
     onclick: () => state.handlers.camera?.(),
   });
-  const touchLayer = h('div', { class: 'w-touch-controls' }, stick, h('div', { class: 'w-touch-right' }, cameraBtn, brakeBtn, interactBtn));
+  const touchLayer = h(
+    'div',
+    { class: 'w-touch-controls' },
+    h('div', { class: 'w-touch-left' }, stick),
+    h('div', { class: 'w-touch-right' }, gasBtn, brakeBtn, interactBtn, cameraBtn),
+  );
 
   hud.append(objectives, stats, minimap, center, hudButtons);
   if (touch) hud.appendChild(touchLayer);
@@ -782,6 +799,12 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
 
   // Touch joystick.
   let stickPointer = null;
+  // A thumb resting on the stick is not a direction. The stick reports zero
+  // inside this fraction of its radius, and the ring shows the deadzone so a
+  // player can see why a small nudge did nothing instead of deciding the
+  // controls are broken.
+  const STICK_DEADZONE = 0.18;
+  let gasHeld = false;
   stick.addEventListener('pointerdown', (event) => {
     event.preventDefault();
     stick.setPointerCapture(event.pointerId);
@@ -797,8 +820,10 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
     if (stickPointer != null && event.pointerId !== stickPointer) return;
     stickPointer = null;
     state.touch.x = 0;
-    state.touch.y = 0;
+    // Releasing the stick must not cancel a throttle the GAS pedal is holding.
+    if (!gasHeld) state.touch.y = 0;
     state.touch.active = false;
+    stick.classList.remove('engaged');
     stickKnob.style.transform = 'translate(0px, 0px)';
   };
   stick.addEventListener('pointerup', endStick);
@@ -811,12 +836,39 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
     const max = rect.width * 0.38;
     const length = Math.hypot(dx, dy) || 1;
     const clamped = Math.min(length, max);
-    const nx = (dx / length) * (clamped / max);
-    const ny = (dy / length) * (clamped / max);
-    state.touch.x = nx;
-    state.touch.y = ny;
+    const raw = clamped / max;
+    // Rescale past the deadzone so the first usable movement is small rather
+    // than a jump: full deflection still reaches 1.
+    const scaled = raw <= STICK_DEADZONE ? 0 : (raw - STICK_DEADZONE) / (1 - STICK_DEADZONE);
+    const nx = raw === 0 ? 0 : (dx / length) * scaled;
+    const ny = raw === 0 ? 0 : (dy / length) * scaled;
+    stick.classList.toggle('engaged', raw > STICK_DEADZONE);
+    if (stickPointer != null) {
+      state.touch.x = nx;
+      // The pedal owns the throttle axis while it is held; the stick still
+      // steers, so a player can hold GAS and turn at the same time.
+      if (!gasHeld) state.touch.y = ny;
+    }
     stickKnob.style.transform = `translate(${nx * max}px, ${ny * max}px)`;
   }
+
+  // Throttle pedal. Writes the stick's forward axis while held and hands the
+  // axis back on release (or leaves it to the stick if that is still down).
+  gasBtn.addEventListener('pointerdown', (event) => {
+    event.preventDefault();
+    gasHeld = true;
+    state.touch.y = -0.9;
+    gasBtn.classList.add('active');
+  });
+  const releaseGas = () => {
+    if (!gasHeld) return;
+    gasHeld = false;
+    if (stickPointer == null) state.touch.y = 0;
+    gasBtn.classList.remove('active');
+  };
+  gasBtn.addEventListener('pointerup', releaseGas);
+  gasBtn.addEventListener('pointercancel', releaseGas);
+  gasBtn.addEventListener('pointerleave', releaseGas);
 
   let interactRelease = null;
   interactBtn.addEventListener('pointerdown', (event) => {
@@ -922,6 +974,8 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
     /** Show the mobile camera control only while the player owns a vehicle. */
     setVehicleCamera({ active = false, mode = 'chase', label = 'Chase', short = 'CHASE' } = {}) {
       cameraBtn.classList.toggle('hidden', !active);
+      gasBtn.classList.toggle('hidden', !active);
+      if (!active && gasHeld) releaseGas();
       drivingViewBtn.classList.toggle('hidden', !active);
       if (!active && drivingView) setDrivingView(false);
       cameraBtn.dataset.mode = mode;

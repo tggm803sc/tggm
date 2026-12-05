@@ -9,6 +9,8 @@ import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { TIME_OF_DAY, lightingAtHour } from '../lighting.js';
 
@@ -46,6 +48,9 @@ export const QUALITY_PROFILES = {
     bloom: 0,
     bloomRadius: 0.4,
     reflections: false,
+    ao: false,
+    aoIntensity: 0,
+    vignette: 0.18,
     anisotropy: 2,
     environmentSize: 256,
     shadowRadius: 1,
@@ -72,6 +77,9 @@ export const QUALITY_PROFILES = {
     bloom: 0.2,
     bloomRadius: 0.55,
     reflections: false,
+    ao: false,
+    aoIntensity: 0,
+    vignette: 0.22,
     anisotropy: 4,
     environmentSize: 512,
     shadowRadius: 1.5,
@@ -94,6 +102,9 @@ export const QUALITY_PROFILES = {
     bloom: 0.18,
     bloomRadius: 0.68,
     reflections: false,
+    ao: true,
+    aoIntensity: 0.9,
+    vignette: 0.3,
     anisotropy: 8,
     environmentSize: 1024,
     shadowRadius: 2,
@@ -116,6 +127,9 @@ export const QUALITY_PROFILES = {
     bloom: 0.3,
     bloomRadius: 0.78,
     reflections: true,
+    ao: true,
+    aoIntensity: 1.1,
+    vignette: 0.34,
     anisotropy: 16,
     environmentSize: 1024,
     shadowRadius: 2.4,
@@ -237,18 +251,65 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
   let bloomPass = null;
   let renderPass = null;
   let outputPass = null;
+  let gtaoPass = null;
+  let vignettePass = null;
   function teardownPost() {
     composer?.dispose?.();
     composer = null;
     bloomPass = null;
     renderPass = null;
     outputPass = null;
+    gtaoPass = null;
+    vignettePass = null;
   }
+
+  /**
+   * A cheap filmic vignette. It runs after the output pass, so it darkens the
+   * displayed image the way a lens does instead of flattening the scene's
+   * linear values before tone mapping.
+   */
+  const VIGNETTE_SHADER = {
+    uniforms: { tDiffuse: { value: null }, uAmount: { value: 0.3 }, uWarmth: { value: 0.04 } },
+    vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: [
+      'uniform sampler2D tDiffuse;',
+      'uniform float uAmount;',
+      'uniform float uWarmth;',
+      'varying vec2 vUv;',
+      'void main() {',
+      '  vec4 color = texture2D(tDiffuse, vUv);',
+      '  vec2 d = vUv - 0.5;',
+      '  float falloff = 1.0 - dot(d, d) * uAmount * 2.4;',
+      '  vec3 rgb = color.rgb * clamp(falloff, 0.0, 1.0);',
+      '  rgb += vec3(uWarmth, uWarmth * 0.35, -uWarmth * 0.4) * (1.0 - smoothstep(0.0, 0.42, length(d)));',
+      '  gl_FragColor = vec4(rgb, color.a);',
+      '}',
+    ].join('\n'),
+  };
+
   function setupPost() {
     if (!settings.post || composer) return;
     composer = new EffectComposer(renderer);
     renderPass = new RenderPass(scene, camera);
     composer.addPass(renderPass);
+    // Ground-truth ambient occlusion: the contact shadows that make kerbs,
+    // doorways, wheels and awnings sit on the street instead of hovering over
+    // it. PC profiles only; it costs a normal/depth prepass.
+    if (settings.ao) {
+      gtaoPass = new GTAOPass(scene, camera, Math.max(1, container.clientWidth), Math.max(1, container.clientHeight));
+      gtaoPass.output = GTAOPass.OUTPUT.Default;
+      gtaoPass.blendIntensity = settings.aoIntensity || 0.9;
+      gtaoPass.updateGtaoMaterial({
+        radius: 0.7,
+        distanceExponent: 1.2,
+        thickness: 1.0,
+        scale: 1.0,
+        samples: 16,
+        distanceFallOff: 1.0,
+        screenSpaceRadius: false,
+      });
+      composer.addPass(gtaoPass);
+    }
     bloomPass = new UnrealBloomPass(
       new THREE.Vector2(Math.max(1, container.clientWidth), Math.max(1, container.clientHeight)),
       settings.bloom,
@@ -258,6 +319,11 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
     composer.addPass(bloomPass);
     outputPass = new OutputPass();
     composer.addPass(outputPass);
+    if (settings.vignette > 0) {
+      vignettePass = new ShaderPass(VIGNETTE_SHADER);
+      vignettePass.uniforms.uAmount.value = settings.vignette;
+      composer.addPass(vignettePass);
+    }
     composer.setSize(Math.max(1, container.clientWidth), Math.max(1, container.clientHeight));
   }
 
@@ -356,6 +422,7 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
     renderer.setPixelRatio(pixelRatioFor(adaptiveScale));
     renderer.setSize(width, height);
     composer?.setSize(width, height);
+    gtaoPass?.setSize(width, height);
   }
   const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(resize) : null;
   observer?.observe(container);
@@ -383,6 +450,24 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
     renderer.toneMappingExposure = preset.exposure;
     if (weatherState) applyWeather(weatherState);
     applyEnvironment(preset.mode || activeTimeOfDay);
+    syncSky(preset);
+  }
+
+  /**
+   * Repaint the district's sky dome for the current lighting state. The dome
+   * carries its own painter, so the renderer does not need to know how a sky is
+   * drawn; it only knows the mode, colours and sun colour to hand it.
+   */
+  let skyDome = null;
+  function syncSky(preset) {
+    if (!skyDome) skyDome = scene.getObjectByName('sky-dome');
+    if (!skyDome?.userData?.paint) return;
+    skyDome.userData.paint({
+      mode: preset.mode || activeTimeOfDay,
+      sky: preset.sky,
+      fog: preset.fog,
+      sun: preset.moon,
+    });
   }
 
   /**
@@ -403,6 +488,16 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
     weatherSky.set(activePreset.fog).lerp(weatherTint, Math.min(1, (weatherState.skyMix || 0) * 1.25));
     scene.fog.color.copy(weatherSky);
     renderer.toneMappingExposure = activePreset.exposure * (weatherState.exposure || 1);
+    // Rain greys the dome too, otherwise a storm sits under a clear sky.
+    if (skyDome?.userData?.paint) {
+      const rainSky = new THREE.Color(activePreset.sky).lerp(weatherTint, weatherState.skyMix || 0);
+      skyDome.userData.paint({
+        mode: activeTimeOfDay,
+        sky: `#${rainSky.getHexString()}`,
+        fog: `#${weatherSky.getHexString()}`,
+        sun: activePreset.moon,
+      });
+    }
     return weatherState;
   }
 
@@ -442,14 +537,15 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
     moon.shadow.map?.dispose?.();
     moon.shadow.map = null;
     moon.castShadow = settings.shadows;
-    if (!settings.post) teardownPost();
-    else {
-      setupPost();
-      if (bloomPass) {
-        bloomPass.strength = settings.bloom;
-        bloomPass.radius = settings.bloomRadius;
-        bloomPass.enabled = settings.bloom > 0;
-      }
+    // The pass chain is a function of `post` and `ao`, so switching profile
+    // rebuilds it rather than leaving a stale AO pass in front of a mobile
+    // bloom chain.
+    teardownPost();
+    setupPost();
+    if (bloomPass) {
+      bloomPass.strength = settings.bloom;
+      bloomPass.radius = settings.bloomRadius;
+      bloomPass.enabled = settings.bloom > 0;
     }
     applyTimeOfDay(activeTimeOfDay);
     camera.far = settings.drawDistance + 80;
@@ -562,6 +658,9 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
       frameAccumulator = 0;
     }
     renderer.info.reset();
+    // The dome is background, not scenery: it travels with the lens so it is
+    // always inside the far plane and never clips through a building.
+    if (skyDome) skyDome.position.set(camera.position.x, camera.position.y - 12, camera.position.z);
     onFrame?.({ delta, elapsed, camera, renderer, scene, settings });
     // Keep the shadow frustum over the camera, snapped to a 4 m grid so the
     // map does not shimmer as the player walks.
@@ -683,6 +782,8 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
         dynamicLights: settings.dynamicLights,
         post: !!composer,
         bloom: settings.post ? settings.bloom : 0,
+        ambientOcclusion: !!gtaoPass,
+        vignette: settings.vignette || 0,
         reflections: settings.reflections ? 'HDR environment maps (boosted)' : 'HDR environment maps',
         anisotropy: settings.anisotropy,
         detail: settings.detail,

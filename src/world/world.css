@@ -1794,9 +1794,21 @@ body[data-world-display="tv"] .w-hud {
   display: flex;
   justify-content: space-between;
   align-items: flex-end;
-  padding: 0 26px 110px;
+  padding: 0 max(20px, env(safe-area-inset-right)) max(104px, calc(env(safe-area-inset-bottom) + 96px)) max(20px, env(safe-area-inset-left));
   /* Empty space must pass drags through to the canvas so mobile players can
      look/orbit; only the stick and buttons capture pointers. */
+  pointer-events: none;
+  /* The dialogue card owns the bottom of the screen in a conversation: the
+     controls step up over it rather than sitting under its buttons. */
+  transition: padding-bottom 140ms ease;
+}
+
+.w-game.in-conversation .w-touch-controls {
+  padding-bottom: max(232px, calc(env(safe-area-inset-bottom) + 224px));
+}
+
+.w-touch-left,
+.w-touch-right {
   pointer-events: none;
 }
 
@@ -1807,45 +1819,68 @@ body[data-world-display="tv"] .w-hud {
 
 .w-stick {
   position: relative;
-  width: 132px;
-  height: 132px;
+  /* 148 px is a thumb-sized target with room to travel: a 390 px phone gives
+     the stick the left third of the screen and still leaves the right-thumb
+     cluster its own column. */
+  width: 148px;
+  height: 148px;
   border-radius: 50%;
   border: 1px solid rgba(255, 255, 255, 0.16);
-  background: rgba(8, 11, 16, 0.35);
+  background: radial-gradient(circle at 50% 45%, rgba(24, 32, 43, 0.55), rgba(8, 11, 16, 0.42));
   backdrop-filter: blur(4px);
   touch-action: none;
 }
 
+/* The visible disc is the travel; the hit area is larger, so a thumb that
+   lands just outside the rim still grabs the stick instead of the camera. */
+.w-stick::before {
+  content: '';
+  position: absolute;
+  inset: -20px;
+  border-radius: 50%;
+}
+
 .w-stick-ring {
   position: absolute;
-  inset: 22px;
+  inset: 26px;
   border-radius: 50%;
   border: 1px dashed rgba(255, 255, 255, 0.12);
+}
+
+.w-stick.engaged {
+  border-color: rgba(240, 163, 94, 0.55);
+  box-shadow: inset 0 0 24px rgba(240, 163, 94, 0.12);
 }
 
 .w-stick-knob {
   position: absolute;
   left: 50%;
   top: 50%;
-  width: 54px;
-  height: 54px;
-  margin: -27px 0 0 -27px;
+  width: 64px;
+  height: 64px;
+  margin: -32px 0 0 -32px;
   border-radius: 50%;
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.24), rgba(255, 255, 255, 0.08));
-  border: 1px solid rgba(255, 255, 255, 0.28);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.26), rgba(255, 255, 255, 0.08));
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+}
+
+.w-stick.engaged .w-stick-knob {
+  border-color: rgba(240, 163, 94, 0.7);
 }
 
 .w-touch-right {
   position: relative;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  align-items: flex-end;
+  display: grid;
+  grid-template-columns: repeat(2, 78px);
+  gap: 12px;
+  align-items: end;
+  justify-items: end;
 }
 
 .w-touch-btn {
-  width: 74px;
-  height: 74px;
+  width: 78px;
+  height: 78px;
   border-radius: 50%;
   border: 1px solid rgba(255, 255, 255, 0.22);
   background: rgba(8, 11, 16, 0.5);
@@ -1856,23 +1891,49 @@ body[data-world-display="tv"] .w-hud {
   touch-action: none;
 }
 
+/* Held throttle: the one control a phone driver uses for most of a run, so it
+   is the tallest target on the right and it sits under the resting thumb. */
+.w-touch-btn.gas {
+  grid-column: 2;
+  grid-row: 1;
+  border-color: rgba(124, 246, 201, 0.6);
+  background: rgba(20, 70, 58, 0.6);
+  color: #b9ffe8;
+}
+
+.w-touch-btn.brake {
+  grid-column: 1;
+  grid-row: 1;
+  border-color: rgba(255, 138, 120, 0.5);
+}
+
 .w-touch-btn.interact {
+  grid-column: 2;
+  grid-row: 2;
   background: rgba(240, 163, 94, 0.22);
   border-color: rgba(240, 163, 94, 0.6);
   color: #ffd9b0;
 }
 
+/* Specific enough to keep the throttle mint while it is held: the generic
+   `.w-touch-btn.active` press state is amber, which is the ACT colour. */
+.w-touch-controls .w-touch-btn.gas.active {
+  background: rgba(124, 246, 201, 0.42);
+  border-color: rgba(124, 246, 201, 0.95);
+  transform: scale(0.96);
+}
+
 .w-touch-btn.camera {
-  /* Sits to the left of BRAKE rather than above the column: the top-right
-     corner belongs to the avatar and cash HUD on short landscape screens. */
-  position: absolute;
-  right: 84px;
-  bottom: 84px;
-  width: 64px;
-  height: 64px;
-  border-color: rgba(124, 246, 201, 0.55);
-  background: rgba(32, 91, 79, 0.55);
-  color: #b9ffe8;
+  /* The camera toggle takes the free cell beside ACT inside the same cluster,
+     so no button sits on the canvas edge or under the cash HUD. */
+  grid-column: 1;
+  grid-row: 2;
+  width: 70px;
+  height: 70px;
+  justify-self: start;
+  border-color: rgba(159, 211, 255, 0.55);
+  background: rgba(32, 61, 92, 0.6);
+  color: #d7ecff;
   font-size: 9px;
 }
 
@@ -1885,6 +1946,36 @@ body[data-world-display="tv"] .w-hud {
 .w-touch-btn.active {
   transform: scale(0.95);
   background: rgba(240, 163, 94, 0.4);
+}
+
+/* A phone held in portrait has no room for a 148 px stick and a 2x78 px
+   cluster on one line, so the controls keep their sizes and the whole layer is
+   inset from the safe areas instead of shrinking below a thumb. */
+@media (max-width: 430px) and (orientation: portrait) {
+  .w-touch-controls {
+    padding-left: max(14px, env(safe-area-inset-left));
+    padding-right: max(14px, env(safe-area-inset-right));
+  }
+
+  .w-stick {
+    width: 138px;
+    height: 138px;
+  }
+
+  .w-touch-right {
+    grid-template-columns: repeat(2, 72px);
+    gap: 9px;
+  }
+
+  .w-touch-btn {
+    width: 72px;
+    height: 72px;
+  }
+
+  .w-touch-btn.camera {
+    width: 66px;
+    height: 66px;
+  }
 }
 
 /* ---------------------------------------------------------------- overlays */
@@ -3506,7 +3597,27 @@ body[data-world-display="tv"] .w-hud {
   }
 
   .w-touch-controls {
-    padding: 0 18px 96px;
+    padding: 0 18px max(92px, calc(env(safe-area-inset-bottom) + 84px));
+  }
+
+  .w-stick {
+    width: 132px;
+    height: 132px;
+  }
+
+  .w-touch-right {
+    grid-template-columns: repeat(2, 70px);
+    gap: 10px;
+  }
+
+  .w-touch-btn {
+    width: 70px;
+    height: 70px;
+  }
+
+  .w-touch-btn.camera {
+    width: 64px;
+    height: 64px;
   }
 
   .w-stage-main {

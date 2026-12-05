@@ -16,6 +16,12 @@
  * the close/far/hood/rear additions read their own `vehicle-config` profiles so
  * a new vehicle is still a config change rather than a camera change.
  *
+ * Two additions stay inside those authored numbers because visibility at speed
+ * was the complaint, not the parked framing: a follow camera lifts its lens and
+ * drops its aim as speed builds (so the cab occupies less of the middle of the
+ * screen and the road ahead fills it), and every external lens widens by up to
+ * `SPEED_LENS_DEGREES` at top speed. At rest every pose is the authored pose.
+ *
  * The solver is deliberately separate from the session so the acceptance tests
  * can prove the camera is outside the van, at the driver, or inside the cab
  * without a browser. Collision is a 2D segment-vs-AABB solve over the same
@@ -48,6 +54,25 @@ const CHASE_PROFILE_KEYS = Object.freeze({
 });
 
 export const VEHICLE_CAMERA_IDS = Object.freeze(VEHICLE_CAMERA_MODES.map((entry) => entry.id));
+
+/**
+ * Extra degrees of lens at top speed. A follow camera that keeps its parked
+ * field of view reads as a tunnel once the van is moving: the near lane rushes
+ * past the edges of the frame and the next junction is outside it. Eight
+ * degrees is enough to bring the junction in and small enough that the slight
+ * stretch at the edges is not a fisheye. External lenses only; the cockpit eye
+ * and the driver window keep their authored lens.
+ */
+export const SPEED_LENS_DEGREES = 8;
+
+/** The reference speed the look-ahead and the speed lens are scaled against. */
+export const SPEED_REFERENCE = 26;
+
+/** How far a follow camera lifts its lens at top speed, in metres. */
+export const SPEED_LIFT = 0.28;
+
+/** How far a follow camera drops its aim at top speed, in metres. */
+export const SPEED_AIM_DROP = 0.22;
 
 export function vehicleCameraMode(id) {
   return VEHICLE_CAMERA_MODES.find((entry) => entry.id === id) || VEHICLE_CAMERA_MODES[0];
@@ -163,13 +188,23 @@ export function vehicleCameraPose({
     // Speed look-ahead: at 26 m/s the chase aims `lookAhead` metres further
     // down the road, so a fast van sees the next junction instead of watching
     // the bonnet. It is clamped at the authored speed and never moves the
-    // camera itself, only where it looks.
-    const travel = Math.min(1, Math.max(0, Number(speed) || 0) / 26) * (pose.lookAhead ?? 0);
+    // camera itself, only where it looks. The curve is eased rather than
+    // linear so a crawl already looks a little further than a standstill
+    // without spending the whole authored allowance on the first few m/s.
+    const speedRatio = Math.min(1, Math.max(0, Number(speed) || 0) / SPEED_REFERENCE);
+    const travel = Math.pow(speedRatio, 0.85) * (pose.lookAhead ?? 0);
     localTarget = {
       x: pose.target.x,
-      y: pose.target.y + Math.max(0, pitch - 0.22) * (pose.targetLift ?? 1),
+      // Aim drops as speed builds: the sky above the block leaves the frame and
+      // the road surface ahead takes the space it was using.
+      y: pose.target.y + Math.max(0, pitch - 0.22) * (pose.targetLift ?? 1) - speedRatio * SPEED_AIM_DROP,
       z: pose.target.z + travel,
     };
+    // The lens lifts at speed as well. Parked, the camera is the authored boom;
+    // rolling, it rises just enough to see over the cargo roof and down the
+    // next stretch of carriageway. This never changes the boom length, so the
+    // collision solve and the authored parked frame are exactly as they were.
+    localPosition.y += speedRatio * SPEED_LIFT;
   }
 
   const position = localToWorld(van, localPosition);
@@ -179,7 +214,18 @@ export function vehicleCameraPose({
   const poseKey = CHASE_PROFILE_KEYS[selected.id]
     || ({ hood: 'hood', rear: 'rear', driver: 'driver', cockpit: 'cockpit', cinematic: 'cinematic' })[selected.id]
     || 'chase';
-  const fov = camera[poseKey]?.fov ?? camera.chase.fov;
+  const baseFov = camera[poseKey]?.fov ?? camera.chase.fov;
+  // The speed lens belongs to the exterior follow cameras only. A cockpit eye
+  // that widens with speed frames the dashboard and the windshield frame, and
+  // the driver window is a fixed handheld shot; neither gains road.
+  const followLens = selected.id === 'chase'
+    || selected.id === 'chase-close'
+    || selected.id === 'chase-far'
+    || selected.id === 'hood';
+  const speedRatio = Math.min(1, Math.max(0, Number(speed) || 0) / SPEED_REFERENCE);
+  const fov = followLens
+    ? Math.min(88, baseFov + Math.pow(speedRatio, 0.9) * SPEED_LENS_DEGREES)
+    : baseFov;
   return {
     mode: selected.id,
     position: new THREE.Vector3(position.x, Math.max(0.45, position.y), position.z),
@@ -260,7 +306,10 @@ export function resolveCameraCollision(target, desired, colliders = []) {
   };
 }
 
-const MIN_EXTERNAL_BOOM = 1.55;
+// The shortest useful exterior boom. Below this the lens is inside the body or
+// pressed against it, and the frame is paint rather than road. The raised
+// fallback exists for the cases where a wall leaves no room at all.
+const MIN_EXTERNAL_BOOM = 1.8;
 
 /**
  * Resolve a vehicle camera against the scene without burying an exterior camera
