@@ -144,6 +144,22 @@ const STUDIO_CARDS = [
     icon: '⬢',
   },
   {
+    id: 'gamesupervisor',
+    href: './game-studio/index.html',
+    title: 'TGG Game Production Supervisor',
+    kicker: 'DESIGN / BUILD / TEST / SHIP',
+    description: 'Coordinate the complete game lifecycle, 24 specialist departments, original concepts, level blueprints, QA and release readiness.',
+    icon: '🎮',
+  },
+  {
+    id: 'gameconceptdesigner',
+    href: './game-studio/index.html#concepts',
+    title: 'TGG Game Concept Designer Supervisor',
+    kicker: 'WORLDS / CHARACTERS / LEVELS / SYSTEMS',
+    description: 'Develop original game worlds, characters, districts, missions, vehicles, props, gameplay systems and visual direction.',
+    icon: '◇',
+  },
+  {
     id: 'library',
     mode: 'library',
     title: 'Asset Library',
@@ -169,6 +185,8 @@ function studioBadge(card, stats) {
   if (card.id === 'builder') return '17-stage engine';
   if (card.id === 'forge3d') return 'local pipeline';
   if (card.id === 'gameplayforge') return 'browser playtest';
+  if (card.id === 'gamesupervisor') return '8-phase production';
+  if (card.id === 'gameconceptdesigner') return 'concept development';
   if (card.id === 'create') return `${stats.objects} object${stats.objects === 1 ? '' : 's'}`;
   if (card.id === 'scan') return 'on-device';
   if (card.id === 'character') return `${stats.characters} cast`;
@@ -188,7 +206,7 @@ export function openTggWorld() {
 
 function launchStudio(card) {
   if (card.href) {
-    const name = card.id === 'gameplayforge' ? 'tgg-gameplay-forge' : 'tgg-3d-forge';
+    const name = card.id === 'gameplayforge' ? 'tgg-gameplay-forge' : card.id === 'gamesupervisor' ? 'tgg-game-production-supervisor' : card.id === 'gameconceptdesigner' ? 'tgg-game-concept-designer' : 'tgg-3d-forge';
     const win = window.open(card.href, name);
     if (!win) toast('Allow pop-ups to open the Forge.', 'error');
     return;

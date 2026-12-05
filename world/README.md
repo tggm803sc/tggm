@@ -57,6 +57,8 @@ The server has no npm dependencies of its own and does not claim unlimited capac
 | **VFX** | Nine particle systems, six animated surface shaders, ten environment presets, live light/fog/exposure controls and bloom tuning. |
 | **Film** | AI/local storyboard generation, shot list, per-shot camera A→B moves, clip selection, transitions, full-film playback with letterboxing, PNG stills, WebM shot and film recording. |
 | **Game** | Third-person Play mode (WASD/arrows, Shift, Space, orbit drag), collectible tagging and rings, score HUD, touch joystick, and a standalone-HTML game export with the scene baked to GLB. |
+| **Game Production Supervisor** | Dedicated game lifecycle, 24 departments, milestone gates, production backlog, budgets, risk register, QA/release gates and production-pack export. |
+| **Game Concept Designer Supervisor** | Original world, character, environment, vehicle, prop, system, UI, VFX and audio briefs plus level/mission blueprints and structured concept prompts. |
 | **Library** | IndexedDB asset library for characters, objects, clips, films, games and recorded renders. Thumbnails, search, insert and delete. |
 | **3D Forge** | A separate `forge.html` workspace for local procedural characters/props, GLB/glTF import, real inspection, geometry/rig validation, IndexedDB storage and a validated GLB or embedded glTF export. It is not an AI generator. |
 | **Gameplay Forge** | The connected browser-game stage: attach a validated asset to a patrol or prop-collect scenario, run a deterministic headless playtest, watch the live Three.js runtime, commit/roll back the scenario and download the game manifest. |
@@ -361,3 +363,8 @@ The animation department production-control workspace is available at `animators
 
 
 The Animators Supervisor now maps 12 animation specialist departments and 10 production workspaces. The dashboard and shot planner are active MVP surfaces; performance scrubbing, mocap review, facial/dialogue review and live runtime adapters remain explicitly planned.
+
+
+## TGG Game Production & Concept Designer Supervisors
+
+The dedicated production workspace is available at `game-studio/index.html` and is linked from the Creative Universe hub and Forge department map. It coordinates eight game-development phases (vision, pre-production, vertical slice, production, alpha, beta, certification/launch and live operations), 24 specialist departments, project profiles, task backlog, concept briefs, mission/level blueprints and release gates. The Concept Designer exports structured prompts for a future real TGG Model Cloud image/3D adapter; it does not claim to generate assets. The workspace is local-first and does not mutate TGG World gameplay, canonical assets or saves. Unreal and browser/Three.js remain separate runtime targets. Run isolated domain tests with `node --test game-studio/test/*.test.mjs`.
