@@ -1,0 +1,169 @@
+{
+  "milestone": "TGG Workbench — Slice 3 (skills library and tool adapter registry)",
+  "date": "2026-11-28",
+  "baselineCommit": "f43d037",
+  "codeCommit": "b0425bd",
+  "searchFollowUpCommit": "ba65f66",
+  "concept": "A persisted Skills Library with append-only versions, validation, reviewer activation, rollback-as-a-new-version and versioned pins that refuse a capability the agent does not declare; a tool adapter registry for ProjectForge, DevSpaces, GitHub, local execution and build services whose health checks run a real probe and record what they found. The store document moves from version 2 to version 3 without losing slice-1 or slice-2 records.",
+  "requestedChanges": [
+    "Start Slice 3: the Skills Library and governed tool adapter registry from the supplied specification.",
+    "Inspect the current commits first, extend the v2 store through a backward-compatible v3 migration, keep Slices 1 and 2 intact.",
+    "Record real test, build and browser evidence without pushing."
+  ],
+  "explicitlyNotBuilt": [
+    "any execution, provisioning or isolated runtime (TGG DevSpaces)",
+    "any network call to GitHub, ProjectForge or a build service",
+    "any connected tool adapter (every probe reports unavailable)",
+    "GitHub Centre, Build Studio, DevSpaces control plane",
+    "ProjectForge generation integration",
+    "Windows host adapter, Android client, authentication or multi-user access",
+    "import of an exported file",
+    "validation of skill input/output schemas"
+  ],
+  "isolation": {
+    "page": "workbench.html",
+    "uiModules": [
+      "src/workbench/workbench.js",
+      "src/workbench/workbench-model.js",
+      "src/workbench/workbench.css"
+    ],
+    "foundationModules": [
+      "src/workbench/adapters.js",
+      "src/workbench/contracts.js",
+      "src/workbench/execution.js",
+      "src/workbench/store.js",
+      "src/workbench/service.js",
+      "src/workbench/index.js"
+    ],
+    "tests": [
+      "test/workbench-skills.test.js",
+      "test/workbench-agents.test.js",
+      "test/workbench-store.test.js",
+      "test/workbench-service.test.js",
+      "test/workbench-model.test.js"
+    ],
+    "storeVersion": {
+      "previous": 2,
+      "current": 3,
+      "migration": "a version-2 document loads with empty skills and adapters and with empty pins and allow-lists on its agents, is not rewritten during load, and is written back as version 3 on the next change; every earlier record is kept"
+    },
+    "storageKey": "tgg-workbench:v1",
+    "auditKey": "tgg-engineering-audit:v1 (shared Engineering chain)",
+    "flowRuntimeModified": false,
+    "projectforgeModulesModified": false,
+    "existingPagesModified": false,
+    "sharedChanges": [
+      "src/engineering/permissions.js — three additive actions: workbench.skills.manage (operator, admin), workbench.skills.publish (reviewer, admin), workbench.adapters.manage (admin)"
+    ]
+  },
+  "skillContract": {
+    "statuses": ["draft", "validated", "active", "deprecated", "archived"],
+    "transitions": {
+      "draft": ["validated", "archived"],
+      "validated": ["active", "draft", "archived"],
+      "active": ["deprecated", "archived"],
+      "deprecated": ["active", "archived"],
+      "archived": []
+    },
+    "fields": ["id", "workspaceId", "name", "description", "ownerId", "status", "currentVersion", "versions", "createdAt", "updatedAt"],
+    "versionFields": ["number", "instructions", "capabilities", "requiredPermissions", "inputs", "outputs", "note", "createdBy", "createdAt"],
+    "editing": "writes a new version and returns the skill to draft; existing versions are never rewritten",
+    "rollback": "writes a new version from the chosen one and sets the skill to validated; history is appended, not rewound",
+    "validation": "instructions present, at least one capability, every requiredPermission is a real Engineering action",
+    "pin": "names an exact version; refused unless the skill is active and the agent already declares every capability in that version",
+    "search": {
+      "helper": "searchSkills in src/workbench/workbench-model.js",
+      "fields": ["name", "description", "capabilities of the current version"],
+      "earlierVersionCapabilitiesMatch": false,
+      "caseInsensitive": true,
+      "emptyQueryReturnsAll": true,
+      "ui": "filters as you type; the rebuilt input is re-focused so typing continues; the panel shows n of m shown and explains a no-match query"
+    },
+    "pinDoesNotGrant": true,
+    "executesNothing": true
+  },
+  "adapterContract": {
+    "catalog": [
+      { "id": "projectforge", "provider": "tgg", "approvalPolicy": "none" },
+      { "id": "devspaces", "provider": "tgg", "approvalPolicy": "required" },
+      { "id": "github", "provider": "github", "approvalPolicy": "required" },
+      { "id": "local-execution", "provider": "local", "approvalPolicy": "required" },
+      { "id": "build-test", "provider": "local", "approvalPolicy": "required" }
+    ],
+    "connectionStates": ["not-connected", "configured", "tested", "unavailable"],
+    "statuses": ["enabled", "disabled", "retired"],
+    "transitions": {
+      "enabled": ["disabled", "retired"],
+      "disabled": ["enabled", "retired"],
+      "retired": []
+    },
+    "usableRule": "status enabled and connectionState tested",
+    "probe": "looks for the declared host bridge (TGG_PROJECTFORGE_CONSOLE, TGG_DEVSPACES, TGG_GITHUB, TGG_LOCAL_RUNNER, TGG_BUILD_SERVICE), then for authorization where the adapter requires it, then reads its health report; no socket, credential or process is touched",
+    "credentialReference": "a name the host resolves; values shaped like ghp_/github_pat_/sk-/xoxb-/AKIA/ASIA/eyJ tokens are refused before storage",
+    "reconfigurationClearsLastTest": true,
+    "probePassingEnablesExecution": false
+  },
+  "checks": {
+    "workbenchSuites": { "command": "node --test test/workbench-*.test.js", "tests": 39, "failed": 0, "exit": 0, "note": "27 before this slice, 12 new" },
+    "fullSuite": { "command": "npm test", "tests": 1209, "failed": 0, "exit": 0, "previous": 1197 },
+    "build": { "command": "npm run build", "exit": 0, "durationSeconds": 5.43, "workbenchJs": "130.12 kB (32.99 kB gzip)", "workbenchCss": "16.11 kB (3.85 kB gzip)", "workbenchHtml": "1.52 kB" },
+    "updatedExistingTests": [
+      "test/workbench-agents.test.js — slice-1 migration now expects document version 3 and the v1 document is built without skills and adapters",
+      "test/workbench-store.test.js — slice-1 export counts now include skills and adapters"
+    ]
+  },
+  "browserEvidence": {
+    "origin": "preview origin, Chromium, existing slice-2 document in the profile",
+    "migration": "Settings read DOCUMENT VERSION v3 with no load error, still showing 2 agents and 3 tasks from slice 2",
+    "skills": {
+      "create": "DRAFT V1",
+      "validate": "VALIDATED",
+      "activate": "ACTIVE",
+      "pinAccepted": "Pinned “Release-note drafting” v1 to Harbour reviewer",
+      "pinRefused": "Agent “Narrow tools” does not declare draft-notes; a skill cannot grant a capability the agent does not have.",
+      "newVersion": "DRAFT V2 with two versions listed",
+      "rollback": "VALIDATED V3 with the version-1 instructions restored and three versions recorded",
+      "search": "typing 'draft' one character at a time kept focus and narrowed the panel to '1 of 1 shown'; 'draft-notes' matched the declared capability; 'zzz-nothing' showed 'No skill matches “zzz-nothing”' with the scope explanation; clearing restored '1 of 100 recorded'"
+    },
+    "adapters": {
+      "registered": ["TGG ProjectForge", "TGG DevSpaces"],
+      "projectforgeProbe": "UNAVAILABLE — this build has no TGG_PROJECTFORGE_CONSOLE host bridge",
+      "devspacesProbe": "UNAVAILABLE — this build has no TGG_DEVSPACES host bridge",
+      "statusControls": "disable and enable changed the status chip",
+      "reconfigure": "cleared the previous last test and returned ProjectForge to CONFIGURED"
+    },
+    "audit": "CHAIN VERIFIED — 61 records",
+    "execution": "Agent Studio still reports AVAILABLE NO with both execution adapters not connected",
+    "layout": {
+      "1440": { "documentWidth": 1425, "overflows": false },
+      "440": { "documentWidth": 425, "overflows": false, "navClientWidth": 401, "navScrollWidth": 1030, "lastSectionReachable": true }
+    },
+    "screenshots": [
+      "artifacts/evidence/workbench-skills-440.png (gitignored)",
+      "artifacts/evidence/workbench-adapters-440.png (gitignored)"
+    ]
+  },
+  "defectsFoundAndFixed": [
+    {
+      "defect": "The register-adapter form submitted the adapter selected at render time, so it registered the first available adapter instead of the chosen one.",
+      "fix": "The handler reads the live form value, matching the other forms.",
+      "howFound": "The browser registered ProjectForge while DevSpaces was selected."
+    },
+    {
+      "defect": "At 440 px the rail was clipped rather than scrollable: the shell column was 1fr, so the nav row widened the shell to 1030 px and Settings was unreachable.",
+      "fix": "The mobile shell uses minmax(0, 1fr), matching the desktop rule, so the nav scrolls.",
+      "howFound": "Measuring nav clientWidth against scrollWidth after adding two sections."
+    }
+  ],
+  "limitations": [
+    "No adapter is connected and no execution path was opened; a passing probe records that an interface answered but does not enable execution.",
+    "The tested adapter state is proven by unit test with a supplied bridge, not observed in the browser, because no bridge ships in this build.",
+    "Probes check for a declared host bridge; they make no network call, so no real GitHub, ProjectForge or DevSpaces interaction is claimed.",
+    "440 px is a viewport emulation in Chromium, not an Android device test.",
+    "Skill inputs and outputs are recorded and displayed but not validated against a schema.",
+    "Export remains one-way; import is still not built."
+  ],
+  "pushed": false,
+  "deployed": false,
+  "workingTree": "clean at the implementation commit plus this record"
+}

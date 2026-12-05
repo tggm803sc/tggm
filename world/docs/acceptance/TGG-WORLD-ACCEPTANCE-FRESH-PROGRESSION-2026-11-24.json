@@ -1,0 +1,1040 @@
+{
+  "gate": "Fresh-player progression — Gate 9 to Act 4.5 ending, one session",
+  "date": "2026-11-24",
+  "branch": "tgg-world/phase-3",
+  "baseCommit": "5738491",
+  "runId": "fresh-cert-artist-2026-11-24",
+  "isolatedSave": "Fresh Cert · slot 1, created through the real creation UI on an isolated profile",
+  "protectedBaseline": {
+    "originalSave": "Batch Four",
+    "backup": "artifacts/freshcert-batchfour-backup.json",
+    "backupSha256": "85e5b75d2e33ca84453032f4f78a5e90412003c8a87ebbc3c98b5000d178e5bb",
+    "restored": true,
+    "restoreVerified": {
+      "sha256": "85e5b75d2e33ca84453032f4f78a5e90412003c8a87ebbc3c98b5000d178e5bb",
+      "menu": "Continue · Batch Four · $40,200 · REP 459",
+      "byteIdentical": true
+    }
+  },
+  "method": {
+    "ordinaryControls": true,
+    "keyboard": "WASD/Shift walking, W/S/A/D/Space driving, E interactions and holds, P phone, Escape pause, HUD dialogue/choice buttons",
+    "noCareerIdEdits": true,
+    "noInjectedMissionCompletions": true,
+    "noSeededCareerXp": true,
+    "noDebugPositioning": true,
+    "automation": "Browser automation dispatched the same key events and clicked the same HUD buttons a player uses; it read debugState for coordinates only.",
+    "singleSession": "One persistent browser page held the game session from career creation through the Pier 12 ending; reload/second-tab tests came after the ending."
+  },
+  "start": {
+    "profile": "Fresh Cert",
+    "career": "Music Artist",
+    "background": "Hometown Hero",
+    "cash": 850,
+    "reputation": 14,
+    "level": 1
+  },
+  "transitions": [
+    "New career → free roam → Gate 9 call accepted (\"Go now\")",
+    "Cargo load at Meridian Air Cargo → river bridge → Studio 808 unload",
+    "Maya studio session → eight-bar loop approved and saved",
+    "Signature → owns masters (signature-own)",
+    "Acts 4.1–4.4 through every required room → artist festival headline (m4-21)",
+    "Act 4.5 five missions → Pier 12 sentence → catalog-crown ending"
+  ],
+  "missions": [
+    {
+      "order": 1,
+      "missionId": "m1-01-deadline-gate-9",
+      "title": "Deadline at Gate 9",
+      "venue": "opening route",
+      "rewards": {
+        "cash": 1450,
+        "reputation": 8,
+        "xp": 250
+      },
+      "choices": [
+        "Gate 9: Go now",
+        "Intro: Call Maya"
+      ],
+      "decision": null,
+      "note": "Airport cargo: drove to Meridian Air Cargo, held E to load crate 808, crossed the river bridge, held E to unload at Studio 808.",
+      "completed": true,
+      "rewardSource": "completion card"
+    },
+    {
+      "order": 2,
+      "missionId": "m1-02-the-room",
+      "title": "The Room",
+      "venue": "opening route",
+      "rewards": {
+        "cash": 0,
+        "reputation": 5,
+        "xp": 200
+      },
+      "choices": [
+        "Drums first"
+      ],
+      "decision": null,
+      "note": "Walked into Studio 808, talked to Maya, programmed Kick/Bass/Chord/Melody, played and saved the session (Maya approved).",
+      "completed": true,
+      "rewardSource": "completion card"
+    },
+    {
+      "order": 3,
+      "missionId": "m1-03-play-it-for-the-city",
+      "title": "Play It for the City",
+      "venue": "opening route",
+      "rewards": {
+        "cash": 1200,
+        "reputation": 14,
+        "xp": 340
+      },
+      "choices": [
+        "Play her the record"
+      ],
+      "decision": null,
+      "note": "Drove the van to The Neon Room, parked, exited, talked to Zara, held E at the stage door line check, played the live set, collected the guarantee.",
+      "completed": true,
+      "rewardSource": "completion card"
+    },
+    {
+      "order": 4,
+      "missionId": "m1-04-first-drop",
+      "title": "First Drop",
+      "venue": "the-vault",
+      "rewards": {
+        "cash": 900,
+        "reputation": 20,
+        "xp": 450
+      },
+      "choices": [
+        "Leave it on the table"
+      ],
+      "decision": {
+        "choiceId": "stay-independent",
+        "label": "Leave it on the table",
+        "note": "Independent: +8 reputation",
+        "flags": [
+          "independent"
+        ],
+        "paid": true
+      },
+      "note": null,
+      "completed": true,
+      "rewardSource": "completion card"
+    },
+    {
+      "order": 5,
+      "missionId": "m2-01-crown-offer",
+      "title": "Crown Offer",
+      "venue": "the-vault",
+      "rewards": {
+        "cash": 5000,
+        "reputation": 10,
+        "xp": 400
+      },
+      "choices": [
+        "Sign it"
+      ],
+      "decision": {
+        "choiceId": "sign-crown",
+        "label": "Sign it",
+        "note": "Crown signed: +$1,500, −10 reputation",
+        "flags": [
+          "crown-signed"
+        ],
+        "paid": true
+      },
+      "note": null,
+      "completed": true,
+      "rewardSource": "completion card"
+    },
+    {
+      "order": 6,
+      "missionId": "m2-02-the-vault-set",
+      "title": "The Vault Set",
+      "venue": "the-vault",
+      "rewards": {
+        "cash": 1500,
+        "reputation": 18,
+        "xp": 500
+      },
+      "choices": [
+        "Walk off"
+      ],
+      "decision": {
+        "choiceId": "walk-off",
+        "label": "Walk off",
+        "note": "Walked off: +2 reputation",
+        "flags": [
+          "vault-walkoff"
+        ],
+        "paid": false
+      },
+      "note": null,
+      "completed": true,
+      "rewardSource": "completion card"
+    },
+    {
+      "order": 7,
+      "missionId": "m2-03-harborline-money",
+      "title": "Harborline Money",
+      "venue": "the-current",
+      "rewards": {
+        "cash": 2200,
+        "reputation": 14,
+        "xp": 420
+      },
+      "choices": [
+        "Sign it"
+      ],
+      "decision": {
+        "choiceId": "sign-pier",
+        "label": "Sign it",
+        "note": "Harborline signed: +$1,000, +6 reputation",
+        "flags": [
+          "harborline-signed"
+        ],
+        "paid": false
+      },
+      "note": null,
+      "completed": true,
+      "rewardSource": "completion card"
+    },
+    {
+      "order": 8,
+      "missionId": "m2-04-flats-invite",
+      "title": "Flats Invite",
+      "venue": null,
+      "rewards": {
+        "cash": 1800,
+        "reputation": 16,
+        "xp": 480
+      },
+      "choices": [
+        "Run it clean"
+      ],
+      "decision": {
+        "choiceId": "run-clean",
+        "label": "Run it clean",
+        "note": "Clean run: +6 reputation",
+        "flags": [
+          "flats-clean"
+        ],
+        "paid": true
+      },
+      "note": null,
+      "completed": true,
+      "rewardSource": "completion card"
+    },
+    {
+      "order": 9,
+      "missionId": "m2-05-depot-session",
+      "title": "Depot Session",
+      "venue": "west-depot",
+      "rewards": {
+        "cash": 1400,
+        "reputation": 14,
+        "xp": 380,
+        "parBonus": 150
+      },
+      "choices": [
+        "Buy the room outright"
+      ],
+      "decision": {
+        "choiceId": "depot-solo",
+        "label": "Buy the room outright",
+        "note": "Bought the session: +$500, +4 reputation",
+        "flags": [
+          "depot-solo"
+        ],
+        "paid": true
+      },
+      "note": null,
+      "completed": true,
+      "rewardSource": "mission catalogue; final profile totals authoritative"
+    },
+    {
+      "order": 10,
+      "missionId": "m3-01-the-split",
+      "title": "The Split",
+      "venue": "neon-room",
+      "rewards": {
+        "cash": 520,
+        "reputation": 5,
+        "xp": 300
+      },
+      "choices": [
+        "Split it even"
+      ],
+      "decision": {
+        "choiceId": "split-even",
+        "label": "Split it even",
+        "note": "Even split: +$800, +10 reputation",
+        "flags": [
+          "split-even"
+        ],
+        "paid": true
+      },
+      "note": null,
+      "completed": true,
+      "rewardSource": "phone completion alert"
+    },
+    {
+      "order": 11,
+      "missionId": "m3-02-live-at-the-current",
+      "title": "Live at The Current",
+      "venue": "the-current",
+      "rewards": {
+        "cash": 1200,
+        "reputation": 30,
+        "xp": 650
+      },
+      "choices": [
+        "Take him apart on air"
+      ],
+      "decision": {
+        "choiceId": "call-voss-out",
+        "label": "Take him apart on air",
+        "note": "Called Voss out: +$600, +12 reputation",
+        "flags": [
+          "voss-called-out"
+        ],
+        "paid": true
+      },
+      "note": null,
+      "completed": true,
+      "rewardSource": "mission catalogue; final profile totals authoritative"
+    },
+    {
+      "order": 12,
+      "missionId": "m3-03-meridian-sound",
+      "title": "Meridian Sound",
+      "venue": "neon-room",
+      "rewards": {
+        "cash": 0,
+        "reputation": 35,
+        "xp": 700
+      },
+      "choices": [
+        "Take Crown’s offer"
+      ],
+      "decision": {
+        "choiceId": "hall-sold",
+        "label": "Take Crown’s offer",
+        "note": "Hall sold: +$2,500, −20 reputation",
+        "flags": [
+          "hall-sold"
+        ],
+        "paid": true
+      },
+      "note": null,
+      "completed": true,
+      "rewardSource": "mission catalogue; final profile totals authoritative"
+    },
+    {
+      "order": 13,
+      "missionId": "m3-04-signature",
+      "title": "Signature",
+      "venue": "harborline",
+      "rewards": {
+        "cash": 10000,
+        "reputation": 50,
+        "xp": 1200
+      },
+      "choices": [
+        "Own the masters"
+      ],
+      "decision": {
+        "choiceId": "signature-own",
+        "label": "Own the masters",
+        "note": "Masters owned: +$3,000, +20 reputation",
+        "flags": [
+          "signature-own"
+        ],
+        "paid": true
+      },
+      "note": null,
+      "completed": true,
+      "rewardSource": "mission catalogue; final profile totals authoritative"
+    },
+    {
+      "order": 14,
+      "missionId": "m4-01-the-price-of-a-name",
+      "title": "The Price of a Name",
+      "venue": "the-current",
+      "rewards": {
+        "cash": 400,
+        "reputation": 4,
+        "xp": 220
+      },
+      "choices": [
+        "“I came back to finish something.”"
+      ],
+      "decision": {
+        "choiceId": "read-finish",
+        "label": "“I came back to finish something.”",
+        "note": "The honest line: +3 reputation",
+        "flags": [],
+        "paid": true
+      },
+      "note": null,
+      "completed": true,
+      "rewardSource": "mission catalogue; final profile totals authoritative"
+    },
+    {
+      "order": 15,
+      "missionId": "m4-02-the-better-version",
+      "title": "The Better Version",
+      "venue": "voss-office",
+      "rewards": {
+        "cash": 500,
+        "reputation": 4,
+        "xp": 240
+      },
+      "choices": [
+        "“Put it in writing.”"
+      ],
+      "decision": {
+        "choiceId": "put-in-writing",
+        "label": "“Put it in writing.”",
+        "note": "Asked for the paper: +1 reputation",
+        "flags": [],
+        "paid": true
+      },
+      "note": null,
+      "completed": true,
+      "rewardSource": "mission catalogue; final profile totals authoritative"
+    },
+    {
+      "order": 16,
+      "missionId": "m4-03-the-letter",
+      "title": "The Letter",
+      "venue": "nadine-salon",
+      "rewards": {
+        "cash": 0,
+        "reputation": 5,
+        "xp": 260
+      },
+      "choices": [
+        "“I’ll cover the tuition.”"
+      ],
+      "decision": {
+        "choiceId": "cover-tuition",
+        "label": "“I’ll cover the tuition.”",
+        "note": "Covered Imani: +2 reputation",
+        "flags": [],
+        "paid": true
+      },
+      "note": null,
+      "completed": true,
+      "rewardSource": "mission catalogue; final profile totals authoritative"
+    },
+    {
+      "order": 17,
+      "missionId": "m4-02-the-second-page",
+      "title": "The Second Page",
+      "venue": "the-vault",
+      "rewards": {
+        "cash": 600,
+        "reputation": 5,
+        "xp": 260
+      },
+      "choices": [
+        "“Stay where you are. Keep the job.”"
+      ],
+      "decision": {
+        "choiceId": "keep-the-job",
+        "label": "“Stay where you are. Keep the job.”",
+        "note": "Kept Deuce in place: +1 reputation",
+        "flags": [],
+        "paid": true
+      },
+      "note": null,
+      "completed": true,
+      "rewardSource": "mission catalogue; final profile totals authoritative"
+    },
+    {
+      "order": 18,
+      "missionId": "m4-05-the-four-folders",
+      "title": "The Four Folders",
+      "venue": "harborline",
+      "rewards": {
+        "cash": 450,
+        "reputation": 4,
+        "xp": 240
+      },
+      "choices": [
+        "The venue share"
+      ],
+      "decision": {
+        "choiceId": "folder-share",
+        "label": "The venue share",
+        "note": "Leased the venue share: +3 reputation",
+        "flags": [
+          "room-share"
+        ],
+        "paid": true
+      },
+      "note": null,
+      "completed": true,
+      "rewardSource": "phone completion alert"
+    },
+    {
+      "order": 19,
+      "missionId": "m4-06-the-thursday",
+      "title": "The Thursday",
+      "venue": "the-vault",
+      "rewards": {
+        "cash": 500,
+        "reputation": 4,
+        "xp": 250
+      },
+      "choices": [
+        "“Not yet.”"
+      ],
+      "decision": {
+        "choiceId": "thursday-not-yet",
+        "label": "“Not yet.”",
+        "note": "Left the Thursday on the desk",
+        "flags": [
+          "thursday-declined"
+        ],
+        "paid": true
+      },
+      "note": null,
+      "completed": true,
+      "rewardSource": "phone completion alert"
+    },
+    {
+      "order": 20,
+      "missionId": "m4-07-the-room-rate",
+      "title": "The Room Rate",
+      "venue": "studio-808",
+      "rewards": {
+        "cash": 520,
+        "reputation": 5,
+        "xp": 250
+      },
+      "choices": [
+        "“Room rate. No strings.”"
+      ],
+      "decision": {
+        "choiceId": "room-rate",
+        "label": "“Room rate. No strings.”",
+        "note": "Took the room rate: +4 reputation",
+        "flags": [
+          "room-rate"
+        ],
+        "paid": true
+      },
+      "note": null,
+      "completed": true,
+      "rewardSource": "phone completion alert"
+    },
+    {
+      "order": 21,
+      "missionId": "m4-08-three-minutes",
+      "title": "Three Minutes",
+      "venue": "meridian-hall",
+      "rewards": {
+        "cash": 300,
+        "reputation": 6,
+        "xp": 260
+      },
+      "choices": [
+        "Speak for the hall"
+      ],
+      "decision": {
+        "choiceId": "hearing-hall",
+        "label": "Speak for the hall",
+        "note": "Spoke for the hall: +4 reputation",
+        "flags": [
+          "hearing-hall"
+        ],
+        "paid": true
+      },
+      "note": null,
+      "completed": true,
+      "rewardSource": "phone completion alert"
+    },
+    {
+      "order": 22,
+      "missionId": "m4-09-the-block",
+      "title": "The Block",
+      "venue": "meridian-block",
+      "rewards": {
+        "cash": 400,
+        "reputation": 5,
+        "xp": 270
+      },
+      "choices": [
+        "Nia: “I’ll keep my name off the sign.”"
+      ],
+      "decision": {
+        "choiceId": "block-nia",
+        "label": "Nia: “I’ll keep my name off the sign.”",
+        "note": "Answered Nia: +4 reputation",
+        "flags": [
+          "block-nia"
+        ],
+        "paid": true
+      },
+      "note": null,
+      "completed": true,
+      "rewardSource": "phone completion alert"
+    },
+    {
+      "order": 23,
+      "missionId": "m4-04-meridian-festival",
+      "title": "The Meridian Festival",
+      "venue": "meridian-festival",
+      "rewards": {
+        "cash": 350,
+        "reputation": 6,
+        "xp": 320
+      },
+      "choices": [
+        "Keep the Crown barrier and take Voss’s money"
+      ],
+      "decision": {
+        "choiceId": "hold-crown-barrier",
+        "label": "Keep the Crown barrier and take Voss’s money",
+        "note": "Took the gate money: +$200",
+        "flags": [
+          "festival-screen-lena",
+          "festival-clause-zara",
+          "festival-gates-crown"
+        ],
+        "paid": true
+      },
+      "note": null,
+      "completed": true,
+      "rewardSource": "phone completion alert"
+    },
+    {
+      "order": 24,
+      "missionId": "m4-21-artist-headline",
+      "title": "The Headline",
+      "venue": "meridian-festival",
+      "rewards": {
+        "cash": 500,
+        "reputation": 6,
+        "xp": 300
+      },
+      "choices": [
+        "Take the Crown headline alone"
+      ],
+      "decision": {
+        "choiceId": "take-crown-headline",
+        "label": "Take the Crown headline alone",
+        "note": "Took the Crown headline: +$300 · +120 career XP",
+        "flags": [
+          "festival-crown-headline"
+        ],
+        "paid": true
+      },
+      "note": null,
+      "completed": true,
+      "rewardSource": "phone completion alert"
+    },
+    {
+      "order": 25,
+      "missionId": "m4-28-last-twenty",
+      "title": "The Last Twenty",
+      "venue": "meridian-festival",
+      "rewards": {
+        "cash": 800,
+        "reputation": 8,
+        "xp": 500
+      },
+      "choices": [
+        "Give the night to Crown"
+      ],
+      "decision": {
+        "choiceId": "give-night-crown",
+        "label": "Give the night to Crown",
+        "note": "Crown owns the night: +$400 · festival-stake",
+        "flags": [
+          "festival-crown",
+          "festival-stake"
+        ],
+        "paid": true
+      },
+      "note": null,
+      "completed": true,
+      "rewardSource": "phone completion alert"
+    },
+    {
+      "order": 26,
+      "missionId": "m4-10-sunday-run",
+      "title": "The Diner",
+      "venue": "meridian-diner",
+      "rewards": {
+        "cash": 380,
+        "reputation": 4,
+        "xp": 240
+      },
+      "choices": [
+        "Rae’s crew"
+      ],
+      "decision": {
+        "choiceId": "rae-crew",
+        "label": "Rae’s crew",
+        "note": "Took the Flats seat: +3 reputation",
+        "flags": [
+          "run-rae-crew"
+        ],
+        "paid": true
+      },
+      "note": null,
+      "completed": true,
+      "rewardSource": "phone completion alert"
+    },
+    {
+      "order": 27,
+      "missionId": "m4-11-the-pit",
+      "title": "The Pit",
+      "venue": "salt-flats",
+      "rewards": {
+        "cash": 420,
+        "reputation": 5,
+        "xp": 250
+      },
+      "choices": [
+        "Let him drive"
+      ],
+      "decision": {
+        "choiceId": "dre-drives",
+        "label": "Let him drive",
+        "note": "Dre took the seat: +3 reputation",
+        "flags": [
+          "dre-drives"
+        ],
+        "paid": true
+      },
+      "note": null,
+      "completed": true,
+      "rewardSource": "phone completion alert"
+    },
+    {
+      "order": 28,
+      "missionId": "m4-12-the-straight",
+      "title": "The Straight",
+      "venue": "salt-flats",
+      "rewards": {
+        "cash": 520,
+        "reputation": 5,
+        "xp": 270
+      },
+      "choices": [
+        "Run clean, no contact"
+      ],
+      "decision": {
+        "choiceId": "straight-clean",
+        "label": "Run clean, no contact",
+        "note": "Ran it clean: +4 reputation",
+        "flags": [
+          "straight-clean"
+        ],
+        "paid": true
+      },
+      "note": null,
+      "completed": true,
+      "rewardSource": "phone completion alert"
+    },
+    {
+      "order": 29,
+      "missionId": "m4-13-route-nine",
+      "title": "Route 9",
+      "venue": "meridian-diner",
+      "rewards": {
+        "cash": 450,
+        "reputation": 6,
+        "xp": 300
+      },
+      "choices": [
+        "Cover Dre — it was your run"
+      ],
+      "decision": {
+        "choiceId": "cover-dre",
+        "label": "Cover Dre — it was your run",
+        "note": "Covered Dre: +3 reputation",
+        "flags": [
+          "dre-cover"
+        ],
+        "paid": true
+      },
+      "note": null,
+      "completed": true,
+      "rewardSource": "phone completion alert"
+    },
+    {
+      "order": 30,
+      "missionId": "m4-29-the-envelope",
+      "title": "The Envelope",
+      "venue": "voss-office",
+      "rewards": {
+        "cash": 550,
+        "reputation": 5,
+        "xp": 320
+      },
+      "choices": [
+        "Nothing — leave it sealed"
+      ],
+      "decision": {
+        "choiceId": "envelope-sealed",
+        "label": "Nothing — leave it sealed",
+        "note": "Left the envelope sealed: +2 reputation",
+        "flags": [
+          "offer-sealed"
+        ],
+        "paid": true
+      },
+      "note": null,
+      "completed": true,
+      "rewardSource": "phone completion alert"
+    },
+    {
+      "order": 31,
+      "missionId": "m4-30-the-partnership",
+      "title": "The Partnership",
+      "venue": "harborline",
+      "rewards": {
+        "cash": 500,
+        "reputation": 5,
+        "xp": 300
+      },
+      "choices": [
+        "“I’ll take the partnership.”"
+      ],
+      "decision": {
+        "choiceId": "block-partner",
+        "label": "“I’ll take the partnership.”",
+        "note": "Took the partnership: +2 reputation",
+        "flags": [
+          "offer-partner"
+        ],
+        "paid": true
+      },
+      "note": null,
+      "completed": true,
+      "rewardSource": "phone completion alert"
+    },
+    {
+      "order": 32,
+      "missionId": "m4-31-the-split",
+      "title": "The Split",
+      "venue": "studio-808",
+      "rewards": {
+        "cash": 520,
+        "reputation": 5,
+        "xp": 300
+      },
+      "choices": [
+        "Sign the split, keep the record shared"
+      ],
+      "decision": {
+        "choiceId": "split-shared",
+        "label": "Sign the split, keep the record shared",
+        "note": "Signed the split shared: +4 reputation",
+        "flags": [
+          "offer-split-shared"
+        ],
+        "paid": true
+      },
+      "note": null,
+      "completed": true,
+      "rewardSource": "phone completion alert"
+    },
+    {
+      "order": 33,
+      "missionId": "m4-32-the-corner-booth",
+      "title": "The Corner Booth",
+      "venue": "the-vault",
+      "rewards": {
+        "cash": 520,
+        "reputation": 5,
+        "xp": 310
+      },
+      "choices": [
+        "“You’re in. Bring the paperwork.”"
+      ],
+      "decision": {
+        "choiceId": "deuce-hired",
+        "label": "“You’re in. Bring the paperwork.”",
+        "note": "Hired Deuce: +4 reputation",
+        "flags": [
+          "offer-deuce-hired"
+        ],
+        "paid": true
+      },
+      "note": null,
+      "completed": true,
+      "rewardSource": "phone completion alert"
+    },
+    {
+      "order": 34,
+      "missionId": "m4-33-pier-twelve",
+      "title": "Pier 12",
+      "venue": "pier-12",
+      "rewards": {
+        "cash": 900,
+        "reputation": 8,
+        "xp": 600
+      },
+      "choices": [
+        "Accept Crown — the catalog is his"
+      ],
+      "decision": {
+        "choiceId": "catalog-crown",
+        "label": "Accept Crown — the catalog is his",
+        "note": "Crown keeps the catalog: +$4,000 · −6 reputation",
+        "flags": [
+          "catalog-crown"
+        ],
+        "paid": true
+      },
+      "note": null,
+      "completed": true,
+      "rewardSource": "phone completion alert"
+    }
+  ],
+  "counts": {
+    "completed": 34,
+    "catalogue": 40,
+    "lockedOtherCareerMissions": 6,
+    "openingMissions": 3,
+    "day4Missions": 31,
+    "decisionsPersisted": 34
+  },
+  "careerProgression": {
+    "careerId": "artist",
+    "label": "Music Artist",
+    "xpAtEnding": 120,
+    "xpFromActualCareerActivity": 25,
+    "xpTotal": 145,
+    "rank": "Support act",
+    "rankIndex": 1,
+    "ladderNext": "Headliner at 320 XP (independent flag already earned)",
+    "festivalRoom": "m4-21-artist-headline at Meridian Festival, completed through the progression graph",
+    "activity": {
+      "venue": "neon-room",
+      "action": "Run your set",
+      "pay": 475,
+      "careerXp": 25,
+      "day": 2,
+      "history": [
+        {
+          "kind": "story",
+          "xp": 120,
+          "rank": "Support act",
+          "at": 1795554569304
+        },
+        {
+          "at": 1795555169802,
+          "venueId": "neon-room",
+          "pay": 475,
+          "flags": [
+            "independent",
+            "split-even",
+            "signature-own"
+          ],
+          "rank": "Support act",
+          "careerXp": 25
+        }
+      ]
+    },
+    "milestones": [
+      "artist rank reached: Support act",
+      "independent flag earned in m1-04"
+    ],
+    "seededCareerXp": false
+  },
+  "ending": {
+    "title": "Crown’s Crown",
+    "career": "Music Artist",
+    "paragraph": "You took the machine. The catalog, the station and the festival answer to Crown, and the city will remember the hit before it remembers the person.",
+    "careerLine": "You end the act as the artist the city came for. The size of the room is still the argument, and your name is still above the title.",
+    "decisionKey": "m4-33-pier-twelve",
+    "decision": "catalog-crown",
+    "menuLine": "Act 4 ending · Crown’s Crown · Music Artist · Support act"
+  },
+  "finalSave": {
+    "cash": 54230,
+    "reputation": 504,
+    "level": 11,
+    "xp": 17283,
+    "completed": 34,
+    "careerXp": 145,
+    "releases": 9,
+    "artifact": "artifacts/freshcert-final-save.json",
+    "localStorageSha256": "226e5c7560ddd9a78085306fe2cda7313a8f74aca08121e7d008cccc08a0aaa5"
+  },
+  "playerExperience": {
+    "navigation": "Walked all interiors and drove the cargo van on the airport cargo, Neon Room, Flats route and free-roam trips.",
+    "vehicleAccess": "Van entered and exited with E; cargo loaded/unloaded with holds; parking at cargo shed and stage-door alley.",
+    "venueEntrancesExits": "Entered Studio 808, The Vault, The Current, West Depot, Neon Room, Harborline, Crown, Voss office, salon, hall, block, festival and Pier 12; exited/re-entered Neon Room in free roam.",
+    "lockedMissionRejection": "Clicked locked \"The Executive Room\" (4.3.3): menu stayed, no mission started.",
+    "replayIdempotency": {
+      "mission": "m2-02-the-vault-set",
+      "cashBefore": 53780,
+      "cashAfter": 53780,
+      "completionCard": "Replay — cash, reputation and XP were paid on your first clear.",
+      "beforeFix": "Saving the console on replay banked a duplicate release (+3 reputation, +120 XP).",
+      "fix": "src/world/main.js ignores onRelease while replaying an already-completed mission.",
+      "fixVerified": {
+        "repBefore": 504,
+        "repAfter": 504,
+        "xpBefore": 17283,
+        "xpAfter": 17283,
+        "releasesBefore": 9,
+        "releasesAfter": 9,
+        "objectiveAdvancedTo": "hold-room"
+      }
+    },
+    "saveReload": {
+      "semanticFieldsIdentical": true,
+      "volatileFieldOnly": "modified",
+      "note": "Cash, reputation, level, XP, 34 completions, flags, decisions and releases matched after reload."
+    },
+    "secondTab": {
+      "identical": true,
+      "note": "A second tab on the same origin read byte-identical save JSON."
+    },
+    "interruptedRecovery": {
+      "mission": "m2-03-harborline-money replay",
+      "progressedTo": "negotiate",
+      "action": "reloaded without saving",
+      "result": "menu restored with cash 53780 / rep 502 / 34 completions; mission still replayable; no mid-mission checkpoint is persisted (the run starts again)."
+    }
+  },
+  "checks": {
+    "unitTests": "npm test — exit 0, 870 passed, 0 failed",
+    "build": "npm run build — exit 0",
+    "preview": "vite preview on port 3000, local production build",
+    "deployedBuild": false,
+    "mobileHardware": false,
+    "performanceObservation": "Headless browser reported ~11–23 fps in the heaviest Midtown scene; not a device benchmark."
+  },
+  "certification": {
+    "freshGate9ToEndingRunCompleted": true,
+    "requiredTransitionsVerified": true,
+    "artistLadderAndFestivalRoomEarned": true,
+    "allSevenCareerLaddersEarned": false,
+    "act4FreshRunGateClosed": true,
+    "act4FullyCertified": false,
+    "reason": "The missing one-session Gate 9→ending run is complete and one career (Music Artist) earned its rank/activity XP and artist festival room through play. The six other career ladders/festival rooms were not ground out in this session, so the strict all-seven-career claim remains open."
+  },
+  "limitations": [
+    "Only the Music Artist career was played to the ending in this batch; the other six career-specific 4.3 missions remained locked.",
+    "Career XP is 145 total: 120 from the artist festival story choice and 25 from one real Neon Room \"Run your set\" activity. The Headliner rank (320 XP) was not reached in this session.",
+    "No deployed build and no physical PC/mobile device were tested."
+  ],
+  "evidence": [
+    "artifacts/freshcert-final-save.json",
+    "artifacts/freshcert-final-localstorage-raw.txt",
+    "artifacts/freshcert-batchfour-backup.json"
+  ]
+}

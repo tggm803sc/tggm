@@ -1,0 +1,47 @@
+{
+  "format": "tgg-workbench-acceptance",
+  "version": 1,
+  "slice": 4,
+  "product": "TGG Workbench",
+  "date": "2026-11-28",
+  "baselineCommit": "f43d037",
+  "codeCommit": "be32ba8",
+  "priorIncrement": { "slice": 3, "commit": "b0425bd", "searchFollowUp": "ba65f66" },
+  "increment": "A work order's ProjectForge reference is resolved against ProjectForge's own store instead of being an unverifiable string.",
+  "projectForgeContract": {
+    "module": "src/workbench/projectforge-link.js",
+    "access": "read-only",
+    "reads": ["projects", "files", "receipts", "structural validation"],
+    "doesNotCall": ["generateProject", "rebuildFile", "revertFile", "exportProject"],
+    "states": ["unlinked", "verified", "missing", "unavailable"],
+    "refusalCodes": ["projectforge_project_not_found", "projectforge_unavailable"],
+    "activityKind": "workorder.projectforge-linked",
+    "auditAction": "workbench.workorder.projectforge-linked",
+    "noSchemaChange": true,
+    "storeVersion": 3,
+    "execution": "none"
+  },
+  "checks": {
+    "workbenchSuites": { "command": "node --test test/workbench-*.test.js", "tests": 47, "failed": 0, "exit": 0, "note": "39 before this slice, 8 new in test/workbench-projectforge.test.js" },
+    "fullSuite": { "command": "npm test", "tests": 1217, "failed": 0, "exit": 0, "previous": 1209 },
+    "build": { "command": "npm run build", "exit": 0, "durationSeconds": 5.71, "workbenchJs": "137.69 kB (34.98 kB gzip)" },
+    "fixturesAreReal": "Every new test drives ProjectForgeWorkspace against the shared in-memory browser rather than a mock of its records."
+  },
+  "browserEvidence": {
+    "origin": "pv-767dbf7e4a43-agent37-4c0c22de-eed8-494e-a693-a417cf1a1960.freebuff.site",
+    "page": "/workbench.html?v=4",
+    "store": "the migrated slice-2 document at workbench store version 3",
+    "seededProject": { "name": "Harbour docs site", "files": 4, "receipts": 4, "method": "ProjectForgeWorkspace.generateProject in the page" },
+    "catalog": "panel read 'PROJECTS 4 readable now'; the create select listed all four real projects by name and id",
+    "linkedOrder": "“Ship the harbour docs” created with the project selected; chip 'PROJECTFORGE VERIFIED', '4 files · 4 receipts · latest validation passed', panel 'LINKED 1'",
+    "cleared": "selecting 'No ProjectForge project' returned the chip to 'NO PROJECTFORGE LINK' and removed the files line",
+    "layout": { "width1440": { "inner": 1440, "scrollWidth": 1425, "overflow": false }, "width440": { "inner": 440, "scrollWidth": 425, "overflow": false } }
+  },
+  "notClaimed": [
+    "that a verified link proves generation or a build",
+    "that any project was compiled or tested",
+    "that DevSpaces or a GitHub connection exists",
+    "that Workbench may write ProjectForge state"
+  ],
+  "pushOrDeploy": "none"
+}

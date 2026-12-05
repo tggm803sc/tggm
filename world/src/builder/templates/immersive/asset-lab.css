@@ -1,0 +1,106 @@
+:root {
+  color-scheme: dark;
+  --accent: __ACCENT__;
+  --accent-2: __ACCENT_2__;
+  --ink: #edf5f9;
+  --muted: #91a3b1;
+  --line: rgb(255 255 255 / 0.13);
+  --panel: #0b1117;
+  --panel-2: #101820;
+  --danger: #ff9f9f;
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; min-height: 100%; background: #06090d; color: var(--ink); font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; }
+body { display: flex; flex-direction: column; min-height: 100vh; }
+button, input, select, a { font: inherit; }
+button, a { -webkit-tap-highlight-color: transparent; }
+button { cursor: pointer; }
+button:disabled { cursor: not-allowed; opacity: 0.42; }
+
+.lab-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px; padding: 16px 18px; border-bottom: 1px solid var(--line); background: #080d12; }
+.lab-brand { display: flex; gap: 12px; align-items: center; }
+.lab-mark { display: grid; place-items: center; width: 42px; height: 42px; border: 1px solid color-mix(in srgb, var(--accent) 60%, transparent); border-radius: 10px; color: var(--accent); font-size: 11px; font-weight: 900; text-decoration: none; }
+.lab-brand h1 { margin: 2px 0; font-size: 21px; letter-spacing: -0.03em; }
+.lab-brand p { margin: 0; color: var(--muted); font-size: 11px; }
+.eyebrow { color: var(--accent); font-size: 9px; font-weight: 900; letter-spacing: 0.16em; }
+.lab-actions { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.lab-actions button, .lab-actions a, .panel-actions button, .export-row button, .viewport-bar button, .animation-row button { min-height: 36px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel-2); color: var(--ink); padding: 0 10px; font-size: 9px; font-weight: 800; letter-spacing: 0.07em; text-decoration: none; display: inline-grid; place-items: center; }
+.lab-actions button:first-of-type, .primary { border-color: var(--accent) !important; background: var(--accent) !important; color: #04100c !important; }
+.ghost { background: transparent !important; color: var(--muted) !important; }
+.danger { border-color: color-mix(in srgb, var(--danger) 45%, transparent) !important; color: var(--danger) !important; }
+button:hover:not(:disabled), a:hover { border-color: color-mix(in srgb, var(--accent) 60%, transparent); color: var(--ink); }
+
+.drop-zone { display: none; margin: 12px 18px 0; padding: 14px; border: 1px dashed color-mix(in srgb, var(--accent) 44%, transparent); border-radius: 9px; color: var(--muted); font-size: 11px; text-align: center; }
+.drop-zone strong { display: block; color: var(--accent); font-size: 11px; letter-spacing: 0.12em; margin-bottom: 4px; }
+.drop-zone.dragging { display: block; }
+
+.lab-grid { display: grid; grid-template-columns: 230px minmax(0, 1fr) 310px; gap: 10px; padding: 10px 18px 0; flex: 1; min-height: 0; }
+.lab-panel { min-height: 0; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); display: flex; flex-direction: column; overflow: hidden; }
+.panel-head { display: flex; justify-content: space-between; gap: 8px; padding: 12px; border-bottom: 1px solid var(--line); color: var(--accent); font-size: 9px; font-weight: 900; letter-spacing: 0.12em; }
+.panel-head span:last-child { color: var(--muted); font-weight: 600; letter-spacing: 0.03em; }
+.hierarchy { overflow: auto; padding: 7px; flex: 1; min-height: 120px; }
+.hierarchy p { margin: 10px 7px; font-size: 11px; line-height: 1.5; }
+.hierarchy-row { width: 100%; min-height: 32px; display: block; border: 1px solid transparent; border-radius: 5px; background: transparent; color: var(--muted); padding: 5px 7px; text-align: left; font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hierarchy-row:hover { background: rgb(255 255 255 / 0.05); }
+.hierarchy-row.selected { border-color: color-mix(in srgb, var(--accent) 55%, transparent); color: var(--ink); background: color-mix(in srgb, var(--accent) 11%, transparent); }
+.hierarchy-row .kind { color: var(--accent); font-size: 9px; margin-right: 5px; }
+.panel-actions { display: flex; flex-wrap: wrap; gap: 5px; padding: 9px 10px; border-top: 1px solid var(--line); }
+.panel-actions button { min-height: 32px; flex: 1 1 auto; padding: 0 7px; }
+.panel-foot { border-top: 1px solid var(--line); padding: 9px 11px; font-size: 9px; color: var(--muted); line-height: 1.5; }
+#asset-status { display: block; color: var(--accent); font-weight: 800; letter-spacing: 0.07em; }
+.error { display: block; color: var(--danger); margin-top: 4px; white-space: pre-wrap; }
+.muted { color: var(--muted); }
+.small { font-size: 10px; line-height: 1.5; }
+
+.viewport-panel { min-height: 360px; position: relative; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: #0a1118; }
+#asset-canvas { display: block; width: 100%; height: 100%; min-height: 360px; touch-action: none; outline: none; }
+.viewport-bar { position: absolute; inset: auto 8px 8px; display: flex; flex-wrap: wrap; gap: 5px; align-items: center; border: 1px solid var(--line); border-radius: 7px; background: rgb(5 10 14 / 0.82); padding: 5px 7px; color: var(--muted); font-size: 9px; backdrop-filter: blur(10px); }
+.viewport-bar span:nth-child(2) { flex: 1; min-width: 90px; color: var(--accent); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.viewport-bar button { min-height: 28px; font-size: 8px; }
+
+.inspector-panel { overflow: hidden; }
+.inspector-scroll { overflow: auto; padding: 9px 11px 12px; }
+fieldset { border: 1px solid var(--line); border-radius: 7px; margin: 0 0 9px; padding: 8px 8px 9px; min-width: 0; }
+legend { padding: 0 4px; color: var(--accent); font-size: 9px; font-weight: 900; letter-spacing: 0.1em; }
+label { display: block; color: var(--muted); font-size: 9px; font-weight: 700; letter-spacing: 0.04em; min-width: 0; }
+input[type="number"], input[type="text"], select { display: block; width: 100%; min-height: 30px; margin-top: 3px; border: 1px solid var(--line); border-radius: 5px; background: #070d12; color: var(--ink); padding: 0 6px; font-size: 11px; }
+input[type="range"] { display: block; width: 100%; accent-color: var(--accent); }
+input:disabled, select:disabled { opacity: 0.4; }
+.field-row { display: grid; gap: 5px; margin-bottom: 6px; }
+.field-row.two { grid-template-columns: 1fr 1fr; }
+.field-row.three { grid-template-columns: repeat(3, 1fr); }
+.color-field { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 4px 0 7px; }
+.color-field input { width: 62px; min-height: 28px; padding: 2px; }
+.texture-list { margin-top: 6px; font-size: 10px; line-height: 1.5; word-break: break-word; }
+.animation-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 6px; align-items: center; margin-top: 7px; }
+.animation-row button { min-height: 30px; }
+#animation-time { margin: 0; }
+#animation-duration { color: var(--muted); font-size: 9px; }
+.export-row { display: flex; gap: 5px; margin-bottom: 6px; }
+.export-row button { flex: 1; min-height: 34px; }
+#place-world { width: 100%; min-height: 36px; border: 1px solid var(--accent); border-radius: 6px; margin-bottom: 6px; }
+#load-saved { width: 100%; min-height: 32px; border: 1px solid var(--line); border-radius: 6px; }
+
+.lab-footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px; padding: 12px 18px; color: var(--muted); font-size: 9px; letter-spacing: 0.07em; }
+body.webgl-unavailable #asset-canvas { display: none; }
+body.webgl-unavailable .viewport-panel::after { content: "WebGL unavailable. Enable hardware acceleration or use another browser."; display: grid; place-items: center; height: 100%; min-height: 360px; color: var(--danger); padding: 24px; text-align: center; font-size: 12px; }
+
+@media (max-width: 1050px) {
+  .lab-grid { grid-template-columns: 190px minmax(0, 1fr) 280px; gap: 7px; padding-inline: 10px; }
+  .lab-top { padding: 12px; }
+}
+@media (max-width: 850px) {
+  .lab-grid { grid-template-columns: 1fr; overflow: visible; }
+  .hierarchy-panel { max-height: 210px; }
+  .inspector-panel { max-height: none; }
+  .viewport-panel, #asset-canvas { min-height: 52vh; }
+  .lab-top { align-items: flex-start; }
+  .lab-actions { width: 100%; }
+  .lab-actions button, .lab-actions a { flex: 1 1 auto; }
+  .lab-footer { padding: 10px 12px 70px; }
+}
+@media (max-width: 450px) {
+  .field-row.three { grid-template-columns: repeat(2, 1fr); }
+  .lab-brand h1 { font-size: 18px; }
+}

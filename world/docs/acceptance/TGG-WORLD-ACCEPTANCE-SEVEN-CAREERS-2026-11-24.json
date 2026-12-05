@@ -1,0 +1,920 @@
+{
+  "record": "TGG World \u2014 seven-career natural progression campaign",
+  "date": "2026-11-24",
+  "startingCommit": "c53aa9b",
+  "branch": "tgg-world/phase-3",
+  "deployment": "not authorized",
+  "method": {
+    "careerCreation": "Each career created through the New career UI: name, first background card, career card, Start career.",
+    "venueAccess": "In-game destination/start path used to enter the real venue interior.",
+    "play": "Ordinary WASD movement, E interaction, HUD dialogue buttons and the real sequencer save control.",
+    "clock": "QA clock set to venue opening hours to avoid waiting out closed rooms; no XP, cash, mission or careerId was seeded.",
+    "story": "No story missions were completed in these seven runs; the festival-open and ending chains were not injected."
+  },
+  "audit": {
+    "ranks": [
+      {
+        "careerId": "artist",
+        "ranks": [
+          {
+            "name": "Open mic",
+            "xp": 0,
+            "pay": 1.0
+          },
+          {
+            "name": "Support act",
+            "xp": 120,
+            "pay": 1.35
+          },
+          {
+            "name": "Headliner",
+            "xp": 320,
+            "pay": 1.8,
+            "requires": [
+              "independent",
+              "vault-encore"
+            ]
+          },
+          {
+            "name": "Name on the bill",
+            "xp": 700,
+            "pay": 2.4
+          }
+        ]
+      },
+      {
+        "careerId": "producer",
+        "ranks": [
+          {
+            "name": "Beat maker",
+            "xp": 0,
+            "pay": 1.0
+          },
+          {
+            "name": "Session producer",
+            "xp": 120,
+            "pay": 1.3
+          },
+          {
+            "name": "Credited producer",
+            "xp": 320,
+            "pay": 1.75
+          },
+          {
+            "name": "Executive producer",
+            "xp": 700,
+            "pay": 2.3
+          }
+        ]
+      },
+      {
+        "careerId": "dj",
+        "ranks": [
+          {
+            "name": "Warm-up",
+            "xp": 0,
+            "pay": 1.0
+          },
+          {
+            "name": "Resident",
+            "xp": 120,
+            "pay": 1.4
+          },
+          {
+            "name": "Guest slot",
+            "xp": 320,
+            "pay": 1.9,
+            "requires": [
+              "vault-encore"
+            ]
+          },
+          {
+            "name": "Room mover",
+            "xp": 700,
+            "pay": 2.5
+          }
+        ]
+      },
+      {
+        "careerId": "actor",
+        "ranks": [
+          {
+            "name": "Extra",
+            "xp": 0,
+            "pay": 1.0
+          },
+          {
+            "name": "Callback",
+            "xp": 120,
+            "pay": 1.35
+          },
+          {
+            "name": "Principal",
+            "xp": 320,
+            "pay": 1.85
+          },
+          {
+            "name": "Lead",
+            "xp": 700,
+            "pay": 2.4
+          }
+        ]
+      },
+      {
+        "careerId": "creator",
+        "ranks": [
+          {
+            "name": "First post",
+            "xp": 0,
+            "pay": 1.0
+          },
+          {
+            "name": "Segment",
+            "xp": 120,
+            "pay": 1.3
+          },
+          {
+            "name": "Series",
+            "xp": 320,
+            "pay": 1.75
+          },
+          {
+            "name": "Platform",
+            "xp": 700,
+            "pay": 2.3
+          }
+        ]
+      },
+      {
+        "careerId": "entrepreneur",
+        "ranks": [
+          {
+            "name": "Hustler",
+            "xp": 0,
+            "pay": 1.0
+          },
+          {
+            "name": "Operator",
+            "xp": 120,
+            "pay": 1.3
+          },
+          {
+            "name": "Partner",
+            "xp": 320,
+            "pay": 1.8
+          },
+          {
+            "name": "Owner",
+            "xp": 700,
+            "pay": 2.4,
+            "requires": [
+              "harborline-equity",
+              "harborline-control"
+            ]
+          }
+        ]
+      },
+      {
+        "careerId": "promoter",
+        "ranks": [
+          {
+            "name": "Flyer run",
+            "xp": 0,
+            "pay": 1.0
+          },
+          {
+            "name": "Night promoter",
+            "xp": 120,
+            "pay": 1.35
+          },
+          {
+            "name": "Series promoter",
+            "xp": 320,
+            "pay": 1.85
+          },
+          {
+            "name": "Market maker",
+            "xp": 700,
+            "pay": 2.4
+          }
+        ]
+      }
+    ],
+    "recurringWork": {
+      "homeShift": "once per in-game day",
+      "venueActivity": "once per in-game day",
+      "careerGigs": "three sequential first-clears; completed gigs cannot pay career rewards again",
+      "order": "Gigs unlock at 0, 1 and 2 completed gigs; a gig attempted on a day cannot be replayed that day."
+    },
+    "careerRoomGate": {
+      "xp": 120,
+      "sameForAllSeven": true,
+      "requiresCareerId": true,
+      "requiresFestivalOpen": true
+    },
+    "missingActivities": "None for the seven ladders: 21 real career gigs, seven home shifts and existing venue activities. No duplicate activity system was added.",
+    "homeVenues": {
+      "artist": "neon-room (base pay 220)",
+      "producer": "the-vault (base pay 260)",
+      "dj": "the-vault (base pay 240)",
+      "actor": "vega-casting (base pay 250)",
+      "creator": "the-current (base pay 200)",
+      "entrepreneur": "the-vault (base pay 320)",
+      "promoter": "neon-room (base pay 280)"
+    }
+  },
+  "careers": [
+    {
+      "careerId": "producer",
+      "label": "Music Producer",
+      "name": "Cert Producer",
+      "startingCash": 1100,
+      "activities": [
+        {
+          "id": "producer-vault-pitch",
+          "venue": "the-vault",
+          "action": "pitch",
+          "choice": "A cut of the door",
+          "careerXp": 65,
+          "careerBonusCash": 160
+        },
+        {
+          "id": "producer-depot-rehearse",
+          "venue": "west-depot",
+          "action": "rehearse",
+          "choice": "Call every cue",
+          "careerXp": 70,
+          "careerBonusCash": 210
+        },
+        {
+          "id": "producer-crown-side",
+          "venue": "crown-records",
+          "action": "session",
+          "choice": "Drop the needle and say nothing",
+          "careerXp": 110,
+          "careerBonusCash": 370
+        }
+      ],
+      "careerXp": 245,
+      "rank": {
+        "index": 1,
+        "name": "Session producer"
+      },
+      "cash": 2310,
+      "reputation": 35,
+      "milestones": [
+        "producer-first-credit",
+        "producer-room-sound",
+        "producer-executive"
+      ],
+      "festivalRoomId": "m4-22-producer-room",
+      "creation": {
+        "careerIdMatches": true,
+        "method": "New career UI, first background card, career card, Start career"
+      },
+      "activitiesCompleted": 3,
+      "activitiesTotal": 3,
+      "festivalAccess": {
+        "unlockXp": 120,
+        "gatePassed": true,
+        "careerRoomMissionId": "m4-22-producer-room",
+        "roomCompleted": false,
+        "note": "Gate is proven through earned career XP and the mission rule; the festival story line was not rerun in this batch."
+      },
+      "ending": {
+        "eligibleAfterCompletingCareerRoom": true,
+        "endingPlayed": false
+      },
+      "saveReload": {
+        "status": "automated_real_rule_round_trip",
+        "detail": "Promoter save survived a full page reload with career block, cash, reputation, XP and all three milestones identical; only clock/modified advanced. Every career block is round-tripped in test/world-career-loops.test.js."
+      },
+      "economy": {
+        "cashSeparate": true,
+        "reputationSeparate": true,
+        "careerXpSeparate": true,
+        "generalXp": "careerXp / 2",
+        "firstClearOnly": true,
+        "sameDayRetryBlocked": true
+      },
+      "careerMissionsUnlocked": {
+        "count": 1,
+        "ids": [
+          "m4-22-producer-room"
+        ],
+        "state": "rules-unlocked by earned 120 career XP and own career; not started because festival-open was not earned in this batch"
+      }
+    },
+    {
+      "careerId": "actor",
+      "label": "Actor & Filmmaker",
+      "name": "Cert Actor",
+      "startingCash": 950,
+      "activities": [
+        {
+          "id": "actor-vega-audition",
+          "venue": "vega-casting",
+          "action": "audition",
+          "choice": "Play it exhausted",
+          "careerXp": 65,
+          "careerBonusCash": 165
+        },
+        {
+          "id": "actor-current-interview",
+          "venue": "the-current",
+          "action": "interview",
+          "choice": "Tell the truth",
+          "careerXp": 70,
+          "careerBonusCash": 210
+        },
+        {
+          "id": "actor-harborline-scout",
+          "venue": "harborline",
+          "action": "brief",
+          "choice": "Lead with the numbers",
+          "careerXp": 105,
+          "careerBonusCash": 360
+        }
+      ],
+      "careerXp": 240,
+      "rank": {
+        "index": 1,
+        "name": "Callback"
+      },
+      "cash": 2095,
+      "reputation": 36,
+      "milestones": [
+        "actor-callback",
+        "actor-principal",
+        "actor-lead"
+      ],
+      "festivalRoomId": "m4-24-actor-lead",
+      "creation": {
+        "careerIdMatches": true,
+        "method": "New career UI, first background card, career card, Start career"
+      },
+      "activitiesCompleted": 3,
+      "activitiesTotal": 3,
+      "festivalAccess": {
+        "unlockXp": 120,
+        "gatePassed": true,
+        "careerRoomMissionId": "m4-24-actor-lead",
+        "roomCompleted": false,
+        "note": "Gate is proven through earned career XP and the mission rule; the festival story line was not rerun in this batch."
+      },
+      "ending": {
+        "eligibleAfterCompletingCareerRoom": true,
+        "endingPlayed": false
+      },
+      "saveReload": {
+        "status": "automated_real_rule_round_trip",
+        "detail": "Promoter save survived a full page reload with career block, cash, reputation, XP and all three milestones identical; only clock/modified advanced. Every career block is round-tripped in test/world-career-loops.test.js."
+      },
+      "economy": {
+        "cashSeparate": true,
+        "reputationSeparate": true,
+        "careerXpSeparate": true,
+        "generalXp": "careerXp / 2",
+        "firstClearOnly": true,
+        "sameDayRetryBlocked": true
+      },
+      "careerMissionsUnlocked": {
+        "count": 1,
+        "ids": [
+          "m4-24-actor-lead"
+        ],
+        "state": "rules-unlocked by earned 120 career XP and own career; not started because festival-open was not earned in this batch"
+      }
+    },
+    {
+      "careerId": "entrepreneur",
+      "label": "Entertainment Entrepreneur",
+      "name": "Cert Entrepreneur",
+      "startingCash": 2600,
+      "activities": [
+        {
+          "id": "entrepreneur-vault-deal",
+          "venue": "the-vault",
+          "action": "pitch",
+          "choice": "A cut of the door",
+          "careerXp": 70,
+          "careerBonusCash": 200
+        },
+        {
+          "id": "entrepreneur-harborline-lease",
+          "venue": "harborline",
+          "action": "brief",
+          "choice": "Lead with the numbers",
+          "careerXp": 85,
+          "careerBonusCash": 270
+        },
+        {
+          "id": "entrepreneur-diner-counter",
+          "venue": "meridian-diner",
+          "action": "serve",
+          "choice": "Call every ticket",
+          "careerXp": 100,
+          "careerBonusCash": 380
+        }
+      ],
+      "careerXp": 255,
+      "rank": {
+        "index": 1,
+        "name": "Operator"
+      },
+      "cash": 3960,
+      "reputation": 34,
+      "milestones": [
+        "entrepreneur-operator",
+        "entrepreneur-partner",
+        "entrepreneur-owner"
+      ],
+      "festivalRoomId": "m4-26-owner-block",
+      "creation": {
+        "careerIdMatches": true,
+        "method": "New career UI, first background card, career card, Start career"
+      },
+      "activitiesCompleted": 3,
+      "activitiesTotal": 3,
+      "festivalAccess": {
+        "unlockXp": 120,
+        "gatePassed": true,
+        "careerRoomMissionId": "m4-26-owner-block",
+        "roomCompleted": false,
+        "note": "Gate is proven through earned career XP and the mission rule; the festival story line was not rerun in this batch."
+      },
+      "ending": {
+        "eligibleAfterCompletingCareerRoom": true,
+        "endingPlayed": false
+      },
+      "saveReload": {
+        "status": "automated_real_rule_round_trip",
+        "detail": "Promoter save survived a full page reload with career block, cash, reputation, XP and all three milestones identical; only clock/modified advanced. Every career block is round-tripped in test/world-career-loops.test.js."
+      },
+      "economy": {
+        "cashSeparate": true,
+        "reputationSeparate": true,
+        "careerXpSeparate": true,
+        "generalXp": "careerXp / 2",
+        "firstClearOnly": true,
+        "sameDayRetryBlocked": true
+      },
+      "careerMissionsUnlocked": {
+        "count": 1,
+        "ids": [
+          "m4-26-owner-block"
+        ],
+        "state": "rules-unlocked by earned 120 career XP and own career; not started because festival-open was not earned in this batch"
+      }
+    },
+    {
+      "careerId": "artist",
+      "label": "Music Artist",
+      "name": "Cert Artist Loop",
+      "startingCash": 850,
+      "activities": [
+        {
+          "id": "artist-neon-set",
+          "venue": "neon-room",
+          "action": "set",
+          "choice": "Default approved pattern \u00b7 Close the set",
+          "careerXp": 65,
+          "careerBonusCash": 160
+        },
+        {
+          "id": "artist-current-interview",
+          "venue": "the-current",
+          "action": "interview",
+          "choice": "Tell the truth",
+          "careerXp": 65,
+          "careerBonusCash": 190
+        },
+        {
+          "id": "artist-crown-session",
+          "venue": "crown-records",
+          "action": "session",
+          "choice": "Tell the story of the record",
+          "careerXp": 100,
+          "careerBonusCash": 330
+        }
+      ],
+      "careerXp": 230,
+      "rank": {
+        "index": 1,
+        "name": "Support act"
+      },
+      "cash": 1910,
+      "reputation": 39,
+      "milestones": [
+        "artist-first-room",
+        "artist-in-rotation",
+        "artist-city-name"
+      ],
+      "festivalRoomId": "m4-21-artist-headline",
+      "creation": {
+        "careerIdMatches": true,
+        "method": "New career UI, first background card, career card, Start career"
+      },
+      "activitiesCompleted": 3,
+      "activitiesTotal": 3,
+      "festivalAccess": {
+        "unlockXp": 120,
+        "gatePassed": true,
+        "careerRoomMissionId": "m4-21-artist-headline",
+        "roomCompleted": false,
+        "note": "Gate is proven through earned career XP and the mission rule; the festival story line was not rerun in this batch."
+      },
+      "ending": {
+        "eligibleAfterCompletingCareerRoom": true,
+        "endingPlayed": false
+      },
+      "saveReload": {
+        "status": "automated_real_rule_round_trip",
+        "detail": "Promoter save survived a full page reload with career block, cash, reputation, XP and all three milestones identical; only clock/modified advanced. Every career block is round-tripped in test/world-career-loops.test.js."
+      },
+      "economy": {
+        "cashSeparate": true,
+        "reputationSeparate": true,
+        "careerXpSeparate": true,
+        "generalXp": "careerXp / 2",
+        "firstClearOnly": true,
+        "sameDayRetryBlocked": true
+      },
+      "careerMissionsUnlocked": {
+        "count": 1,
+        "ids": [
+          "m4-21-artist-headline"
+        ],
+        "state": "rules-unlocked by earned 120 career XP and own career; not started because festival-open was not earned in this batch"
+      }
+    },
+    {
+      "careerId": "dj",
+      "label": "DJ",
+      "name": "Cert DJ",
+      "startingCash": 900,
+      "activities": [
+        {
+          "id": "dj-vault-slot",
+          "venue": "the-vault",
+          "action": "pitch",
+          "choice": "A cut of the door",
+          "careerXp": 60,
+          "careerBonusCash": 145
+        },
+        {
+          "id": "dj-neon-set",
+          "venue": "neon-room",
+          "action": "set",
+          "choice": "Default approved pattern \u00b7 Close the set",
+          "careerXp": 80,
+          "careerBonusCash": 220
+        },
+        {
+          "id": "dj-current-mix",
+          "venue": "the-current",
+          "action": "interview",
+          "choice": "Tell the truth",
+          "careerXp": 95,
+          "careerBonusCash": 320
+        }
+      ],
+      "careerXp": 235,
+      "rank": {
+        "index": 1,
+        "name": "Resident"
+      },
+      "cash": 2075,
+      "reputation": 40,
+      "milestones": [
+        "dj-late-slot",
+        "dj-resident",
+        "dj-room-mover"
+      ],
+      "festivalRoomId": "m4-23-dj-booth",
+      "creation": {
+        "careerIdMatches": true,
+        "method": "New career UI, first background card, career card, Start career"
+      },
+      "activitiesCompleted": 3,
+      "activitiesTotal": 3,
+      "festivalAccess": {
+        "unlockXp": 120,
+        "gatePassed": true,
+        "careerRoomMissionId": "m4-23-dj-booth",
+        "roomCompleted": false,
+        "note": "Gate is proven through earned career XP and the mission rule; the festival story line was not rerun in this batch."
+      },
+      "ending": {
+        "eligibleAfterCompletingCareerRoom": true,
+        "endingPlayed": false
+      },
+      "saveReload": {
+        "status": "automated_real_rule_round_trip",
+        "detail": "Promoter save survived a full page reload with career block, cash, reputation, XP and all three milestones identical; only clock/modified advanced. Every career block is round-tripped in test/world-career-loops.test.js."
+      },
+      "economy": {
+        "cashSeparate": true,
+        "reputationSeparate": true,
+        "careerXpSeparate": true,
+        "generalXp": "careerXp / 2",
+        "firstClearOnly": true,
+        "sameDayRetryBlocked": true
+      },
+      "careerMissionsUnlocked": {
+        "count": 1,
+        "ids": [
+          "m4-23-dj-booth"
+        ],
+        "state": "rules-unlocked by earned 120 career XP and own career; not started because festival-open was not earned in this batch"
+      }
+    },
+    {
+      "careerId": "creator",
+      "label": "Content Creator",
+      "name": "Cert Creator",
+      "startingCash": 700,
+      "activities": [
+        {
+          "id": "creator-current-segment",
+          "venue": "the-current",
+          "action": "interview",
+          "choice": "Tell the truth",
+          "careerXp": 60,
+          "careerBonusCash": 130
+        },
+        {
+          "id": "creator-neon-film",
+          "venue": "neon-room",
+          "action": "set",
+          "choice": "Default approved pattern \u00b7 Close the set",
+          "careerXp": 80,
+          "careerBonusCash": 220
+        },
+        {
+          "id": "creator-harborline-series",
+          "venue": "harborline",
+          "action": "brief",
+          "choice": "Lead with the numbers",
+          "careerXp": 105,
+          "careerBonusCash": 345
+        }
+      ],
+      "careerXp": 245,
+      "rank": {
+        "index": 1,
+        "name": "Segment"
+      },
+      "cash": 1865,
+      "reputation": 41,
+      "milestones": [
+        "creator-first-post",
+        "creator-series",
+        "creator-platform"
+      ],
+      "festivalRoomId": "m4-25-creator-edit",
+      "creation": {
+        "careerIdMatches": true,
+        "method": "New career UI, first background card, career card, Start career"
+      },
+      "activitiesCompleted": 3,
+      "activitiesTotal": 3,
+      "festivalAccess": {
+        "unlockXp": 120,
+        "gatePassed": true,
+        "careerRoomMissionId": "m4-25-creator-edit",
+        "roomCompleted": false,
+        "note": "Gate is proven through earned career XP and the mission rule; the festival story line was not rerun in this batch."
+      },
+      "ending": {
+        "eligibleAfterCompletingCareerRoom": true,
+        "endingPlayed": false
+      },
+      "saveReload": {
+        "status": "automated_real_rule_round_trip",
+        "detail": "Promoter save survived a full page reload with career block, cash, reputation, XP and all three milestones identical; only clock/modified advanced. Every career block is round-tripped in test/world-career-loops.test.js."
+      },
+      "economy": {
+        "cashSeparate": true,
+        "reputationSeparate": true,
+        "careerXpSeparate": true,
+        "generalXp": "careerXp / 2",
+        "firstClearOnly": true,
+        "sameDayRetryBlocked": true
+      },
+      "careerMissionsUnlocked": {
+        "count": 1,
+        "ids": [
+          "m4-25-creator-edit"
+        ],
+        "state": "rules-unlocked by earned 120 career XP and own career; not started because festival-open was not earned in this batch"
+      }
+    },
+    {
+      "careerId": "promoter",
+      "label": "Event Promoter",
+      "name": "Cert Promoter",
+      "startingCash": 1300,
+      "activities": [
+        {
+          "id": "promoter-neon-night",
+          "venue": "neon-room",
+          "action": "set",
+          "choice": "Default approved pattern \u00b7 Close the set",
+          "careerXp": 65,
+          "careerBonusCash": 165
+        },
+        {
+          "id": "promoter-depot-loadin",
+          "venue": "west-depot",
+          "action": "rehearse",
+          "choice": "Call every cue",
+          "careerXp": 70,
+          "careerBonusCash": 225
+        },
+        {
+          "id": "promoter-vault-late",
+          "venue": "the-vault",
+          "action": "pitch",
+          "choice": "A cut of the door",
+          "careerXp": 110,
+          "careerBonusCash": 385
+        }
+      ],
+      "careerXp": 245,
+      "rank": {
+        "index": 1,
+        "name": "Night promoter"
+      },
+      "cash": 2615,
+      "reputation": 40,
+      "milestones": [
+        "promoter-night",
+        "promoter-series",
+        "promoter-market"
+      ],
+      "festivalRoomId": "m4-27-promoter-gate",
+      "creation": {
+        "careerIdMatches": true,
+        "method": "New career UI, first background card, career card, Start career"
+      },
+      "activitiesCompleted": 3,
+      "activitiesTotal": 3,
+      "festivalAccess": {
+        "unlockXp": 120,
+        "gatePassed": true,
+        "careerRoomMissionId": "m4-27-promoter-gate",
+        "roomCompleted": false,
+        "note": "Gate is proven through earned career XP and the mission rule; the festival story line was not rerun in this batch."
+      },
+      "ending": {
+        "eligibleAfterCompletingCareerRoom": true,
+        "endingPlayed": false
+      },
+      "saveReload": {
+        "status": "browser_verified",
+        "detail": "Promoter save survived a full page reload with career block, cash, reputation, XP and all three milestones identical; only clock/modified advanced. Every career block is round-tripped in test/world-career-loops.test.js."
+      },
+      "economy": {
+        "cashSeparate": true,
+        "reputationSeparate": true,
+        "careerXpSeparate": true,
+        "generalXp": "careerXp / 2",
+        "firstClearOnly": true,
+        "sameDayRetryBlocked": true
+      },
+      "careerMissionsUnlocked": {
+        "count": 1,
+        "ids": [
+          "m4-27-promoter-gate"
+        ],
+        "state": "rules-unlocked by earned 120 career XP and own career; not started because festival-open was not earned in this batch"
+      }
+    }
+  ],
+  "summary": {
+    "careerCreations": 7,
+    "laddersCompleted": 7,
+    "careerXpEarnedNaturally": 7,
+    "firstRankReached": 7,
+    "festivalGatesPassed": 7,
+    "festivalRoomsCompletedThisBatch": 0,
+    "endingRunsThisBatch": 0,
+    "sevenCareerActivityCampaignComplete": true,
+    "sevenCareerFullFestivalCampaignCertified": false,
+    "reason": "All seven ladders and their 120-XP festival gates are earned naturally. No career room was entered because the festival story line was not rerun; a room completion still requires Act 4.2, festival-open and the room's seven-way career gate."
+  },
+  "missionLocks": {
+    "otherCareerRoomsRejected": true,
+    "underGateRejected": true,
+    "completedMissionReplayAllowed": true,
+    "tests": [
+      "test/world-act4-festival.test.js"
+    ]
+  },
+  "replayAndEconomy": {
+    "careerFirstClearProtectedInCode": true,
+    "venueDailyRewardRemainsRepeatable": true,
+    "careerBonusNotPaidOnRepeat": true,
+    "tests": [
+      "test/world-career-loops.test.js",
+      "test/world-careers.test.js"
+    ],
+    "note": "No unlimited reward path was found in the seven ladders; each gig is first-clear only and each shift/activity is day-gated."
+  },
+  "performance": {
+    "scene": "scene-district (Midtown), headless Chromium at 1280x720, mobile profile",
+    "before": {
+      "drawCalls": 534,
+      "triangles": 32848,
+      "fps": [
+        17,
+        19
+      ],
+      "frameMs": [
+        51.7,
+        57.4
+      ]
+    },
+    "after": {
+      "drawCalls": [
+        440,
+        450
+      ],
+      "triangles": [
+        32964,
+        33196
+      ],
+      "fps": [
+        18,
+        20
+      ],
+      "frameMs": [
+        50,
+        55.6
+      ]
+    },
+    "change": "Road paint was 262 separate meshes; merged into 3 batches by material without moving markings. Draw calls fell about 18%, but headless software rendering remains the limit.",
+    "profiles": {
+      "pc": {
+        "pixelRatio": 2,
+        "shadows": true,
+        "shadowMap": 2048,
+        "drawDistance": 220,
+        "propDensity": 1,
+        "dynamicLights": 8,
+        "frameRate": 60
+      },
+      "mobile": {
+        "pixelRatio": 1,
+        "shadows": false,
+        "shadowMap": 1024,
+        "drawDistance": 95,
+        "propDensity": 0.5,
+        "dynamicLights": 0,
+        "frameRate": 30
+      },
+      "performance": {
+        "pixelRatio": 1,
+        "shadows": false,
+        "drawDistance": 120,
+        "propDensity": 0.6,
+        "dynamicLights": 2,
+        "frameRate": 30
+      }
+    },
+    "adaptiveQuality": "Under 45 fps for two samples, lowers pixel ratio to at least 0.75x and draw distance to at least 70; restores after eight good samples.",
+    "limitations": "No physical desktop or phone benchmark. CPU update/NPC timing was not isolated; draw-call and frame-time evidence only."
+  },
+  "preservation": {
+    "batchFourRestored": true,
+    "batchFourSha256": "85e5b75d2e33ca84453032f4f78a5e90412003c8a87ebbc3c98b5000d178e5bb",
+    "batchFourMenu": "Continue \u00b7 Batch Four \u00b7 $40,200 \u00b7 REP 459"
+  },
+  "limitations": [
+    "No seven-career festival-room completion; room access rules are tested, not played for all seven.",
+    "Only Event Promoter was reloaded in the browser this batch; all seven career blocks have automated save round-trip coverage.",
+    "Performance is headless software-rendered, not a device benchmark.",
+    "No deployment or push."
+  ],
+  "checks": {
+    "focusedCareerAndFestival": {
+      "passed": 20,
+      "failed": 0,
+      "command": "node --test test/world-career-loops.test.js test/world-act4-festival.test.js"
+    },
+    "fullSuite": {
+      "passed": 873,
+      "failed": 0,
+      "command": "npm test",
+      "exit": 0
+    },
+    "productionBuild": {
+      "command": "npm run build",
+      "exit": 0,
+      "builtInSeconds": 8.04
+    },
+    "batchFourRawSha256": "85e5b75d2e33ca84453032f4f78a5e90412003c8a87ebbc3c98b5000d178e5bb",
+    "batchFourRawBytes": 20402
+  }
+}

@@ -1,0 +1,139 @@
+{
+  "format": "tgg.acceptance.world-asset-staging.v2",
+  "date": "2026-11-29",
+  "branch": "recovery/tgg-graphics-studio-1deb130",
+  "milestone": "TGG World Runtime Asset Loader v1 — slice 2",
+  "design": "docs/engineering/TGG-WORLD-RUNTIME-ASSET-LOADER-2026-11-29.md §12",
+  "verificationNote": "Committed with the code it describes, so it cannot contain its own commit hash. Every measurement below was read from the running game through session.debugStagingAsset / debugAssetHistory, not from a build log.",
+  "runtime": { "page": "world.html#debug", "scene": "airport, free roam", "webgl": "WebGL 2" },
+  "recordFix": {
+    "problem": "three parses every LOD separately, so the staging record listed each material and texture slot once per level",
+    "fix": "distinctMaterials keys on the finish (name, type, colour, emissive, metalness, roughness, transparency, map slots and sizes); distinctTextures keys on slot and size",
+    "added": "uvs: { meshes, channels, mappedMeshes, mappedWithoutUv }",
+    "evidence": "monolith 1.0.1: 3 materials across 4 levels (was 12); block 1.0.1: 1 material and 5 texture slots across 4 levels"
+  },
+  "deliveries": [
+    { "assetId": "tgg.studio-monolith", "version": "1.0.0", "packageBytes": 1435534, "packageSha256": "1ffc0e0641a2d5abd9f8ca0d1d7cb4bd25b6fb29c2fdf8d0b6a4fab3d208fc29", "manifestSha256": "e158be06e5a009d54c6b687a114ec3e9db2b771aa56cde11e07fd6761715d9aa", "note": "original finish" },
+    {
+      "assetId": "tgg.studio-monolith",
+      "version": "1.0.1",
+      "packageBytes": 1437618,
+      "packageSha256": "f132160aa919a4fba200ae88ab2d3fc8398e65f44e0f71db09a93a60d8357d7d",
+      "manifestSha256": "7a21fc4e0d56c0439e36b68fb18b0d4e656e99992eef2451866604348db26239",
+      "sourceSha256": "8cd484249c07cad6312f86753f2b19157aaf65cf23be16fb4a7d277a63a94856",
+      "materialPresets": { "painted steel": "tgg-wet-asphalt", "brushed trim": "tgg-brushed-aluminium", "neon tube": "tgg-neon-sign" },
+      "chains": {
+        "pc": { "root": "lod/pc/lod0.glb", "rootSha256": "0e5cadeb15f46dd441a185b44b0dee884abea14b34bbccfae2c032ef7d84f568", "distances": [0, 14, 32, 70], "triangles": [8712, 1394, 442, 52], "bytes": [198604, 36020, 15780, 6984] },
+        "android": { "root": "lod/android/lod0.glb", "rootSha256": "babbb9222643e3e6d5017edd3c07fccf53d80432fda5ec4a0e4fcf151ec84e51", "distances": [0, 9, 22], "triangles": [3152, 454, 32], "bytes": [75800, 15464, 6008] }
+      }
+    },
+    { "assetId": "tgg.textured-block", "version": "1.0.1", "packageBytes": 25962622, "packageSha256": "e1459d18f703aea11ce9cb415206757c39149d1299d08faf8b4480b1f3daf2ae", "manifestSha256": "04aca8b96bf891e6e06edcb2729c3674bebf85dcc6704b489143f99db9a872b5" }
+  ],
+  "ledger": {
+    "path": "public/assets/world/asset-ledger.json",
+    "assets": {
+      "tgg.studio-monolith": { "current": "1.0.1", "previous": "1.0.0" },
+      "tgg.textured-block": { "current": "1.0.1", "previous": null }
+    },
+    "downgradeGuard": "delivering 1.0.0 over a recorded 1.0.1 is refused; the rollback is the runtime mounting previous"
+  },
+  "stagedPc": {
+    "monolith": {
+      "version": "1.0.1", "selection": "current", "chain": "pc", "qualityProfile": "pc",
+      "materials": [
+        { "name": "painted steel", "color": "#14181d", "emissive": "#000000", "metalness": 0.22, "roughness": 0.34, "maps": [] },
+        { "name": "brushed trim", "color": "#c8d0d8", "emissive": "#000000", "metalness": 0.9, "roughness": 0.3, "maps": [] },
+        { "name": "neon tube", "color": "#0d1016", "emissive": "#37e6ff", "metalness": 0.35, "roughness": 0.32, "maps": [] }
+      ],
+      "textures": { "count": 0, "maxSize": 0 },
+      "uvs": { "meshes": 12, "channels": ["uv"], "mappedMeshes": 0, "mappedWithoutUv": 0 },
+      "meshes": 12, "meshesDrawn": 3, "drawCalls": 3, "triangles": 8712,
+      "bounds": { "min": [12.1, 0, -10.43], "max": [15.9, 2.91, -9.57], "size": [3.8, 2.91, 0.86] },
+      "lod": { "active": 0, "activePath": "lod/pc/lod0.glb", "distances": [0, 14, 32, 70], "cameraDistance": 12.48 }
+    },
+    "block": {
+      "version": "1.0.1", "selection": "current", "chain": "pc", "qualityProfile": "pc",
+      "materials": [{ "name": "weathered concrete", "maps": ["map 1024×1024", "normalMap 512×512", "roughnessMap 512×512", "metalnessMap 512×512", "aoMap 512×512"] }],
+      "textures": { "count": 5, "maxSize": 1024, "list": ["map 1024×1024", "normalMap 512×512", "roughnessMap 512×512", "metalnessMap 512×512", "aoMap 512×512"] },
+      "uvs": { "meshes": 4, "channels": ["uv"], "mappedMeshes": 4, "mappedWithoutUv": 0 },
+      "meshes": 4, "meshesDrawn": 1, "drawCalls": 1, "triangles": 3168,
+      "bounds": { "min": [9.834, -0.768, -9.084], "max": [12.567, 0.768, -7.916], "size": [2.733, 1.537, 1.168] },
+      "lod": { "active": 0, "activePath": "lod/pc/lod0.glb", "distances": [0, 14, 32, 70], "cameraDistance": 11.42 }
+    },
+    "containers": ["tgg.studio-monolith", "tgg.textured-block"],
+    "screenshot": "artifacts/world-staging/10-both-assets-pc.png"
+  },
+  "profileSwitch": {
+    "from": "pc", "to": "mobile",
+    "block": {
+      "chain": "android", "qualityProfile": "mobile",
+      "textures": { "count": 5, "maxSize": 512, "list": ["map 512×512", "normalMap 512×512", "roughnessMap 512×512", "metalnessMap 512×512", "aoMap 512×512"] },
+      "uvs": { "meshes": 3, "channels": ["uv"], "mappedMeshes": 3, "mappedWithoutUv": 0 },
+      "drawCalls": 1, "triangles": 320,
+      "lod": { "active": 1, "activePath": "lod/android/lod1.glb", "distances": [0, 9, 22], "cameraDistance": 11.42 }
+    },
+    "monolith": { "chain": "android", "root": "lod/android/lod0.glb", "levelCount": 3 },
+    "containers": ["tgg.textured-block", "tgg.studio-monolith"],
+    "gpu": "geometries/textures stayed 329/34 across the switch and both re-stages"
+  },
+  "rollback": {
+    "call": "session.debugRollbackAsset({ assetId: 'tgg.studio-monolith' })",
+    "result": {
+      "version": "1.0.0", "selection": "previous", "chain": "pc", "root": "lod/pc/lod0.glb",
+      "materials": [
+        { "name": "painted steel", "color": "#6e737a", "metalness": 0.08, "roughness": 0.9 },
+        { "name": "brushed trim", "color": "#aeb4bb", "metalness": 0.2, "roughness": 0.65 },
+        { "name": "neon tube", "color": "#9aa3ab", "metalness": 0.05, "roughness": 0.75 }
+      ]
+    },
+    "containersAfter": ["tgg.textured-block", "tgg.studio-monolith@1.0.0"],
+    "cleanSwap": "containers stayed at 2 and the GPU counters did not move, so the 1.0.1 mount was disposed before 1.0.0 was added",
+    "screenshot": "artifacts/world-staging/11-after-rollback.png"
+  },
+  "lifecycle": {
+    "method": "three cycles of stage monolith + block, render two frames, unstage, render two frames, at one profile",
+    "empty": { "geometries": 319, "textures": 31, "containers": 0 },
+    "mountedEachPass": { "geometries": 323, "textures": 34, "containers": 2 },
+    "cleanedAfterEachPass": { "geometries": 319, "textures": 31, "containers": 0 },
+    "conclusion": "no accumulation across three cycles"
+  },
+  "history": {
+    "key": "tgg-world:asset-history:v1",
+    "format": "tgg.world.asset-history.v1",
+    "monolith": {
+      "current": { "version": "1.0.0", "result": "rolled-back", "chain": "pc" },
+      "previous": { "version": "1.0.1", "result": "imported" },
+      "versions": ["1.0.1·android·imported", "1.0.0·pc·rolled-back"]
+    },
+    "block": { "current": { "version": "1.0.1", "result": "imported", "chain": "android" }, "previous": null },
+    "attempts": ["1.0.0·pc·rolled-back", "1.0.1·android·imported", "1.0.1·android·imported", "1.0.1·pc·imported", "1.0.1·pc·imported"],
+    "note": "the same version re-mounted on another chain updates that version's chain and does not add a duplicate version entry",
+    "supersededBy": {
+      "date": "2026-11-29",
+      "change": "slice 3 stopped rewriting the version entry: the import facts are frozen on first mount and a later mount moves `current` instead, so a pc delivery mounted on android still reads as delivered pc",
+      "record": "docs/acceptance/TGG-WORLD-ASSET-FAILURE-CERT-2026-11-29.json"
+    }
+  },
+  "regression": {
+    "player": { "x": 14, "z": -4 },
+    "missionState": "unchanged (free roam, missionId null as before staging)",
+    "hud": "intact — Free Roam, timer, cash and rep still render over the scene",
+    "save": { "format": "tgg-world-save", "valid": true, "assetKeys": [], "keys": ["tgg-world:asset-history:v1", "tgg-world:saves:v1", "tgg-world:project:v1"] },
+    "district": "no staging container was added to a district root, mission data or any asset list used by gameplay"
+  },
+  "checks": {
+    "historyTests": "test/world-asset-history.test.js → 10/10 pass",
+    "loaderTests": "test/world-asset-loader.test.js → 14/14 pass",
+    "cliTests": "test/world-import.test.js → 9/9 pass",
+    "fullSuite": "npm test",
+    "build": "npm run build",
+    "pushed": false,
+    "deployed": false,
+    "unrealTouched": false
+  },
+  "notProven": [
+    "in-game demonstrations of a tampered package, a missing texture and a failed fetch (covered by tests; the CLI refuses before writing)",
+    "no district, venue, vehicle, interior or character asset has been replaced — this is still staging only",
+    "the finish pass is a material change, so the rollback difference is a look, not geometry: both monolith versions carry the same 8,712/3,152-triangle chains"
+  ]
+}

@@ -1,0 +1,11 @@
+{
+  "id": "project-universe-1",
+  "name": "Night Market Film",
+  "created": 1795790400000,
+  "modified": 1795790700000,
+  "assetRefs": ["asset-courier", "asset-beacon"],
+  "provenance": {
+    "source": "studio",
+    "studioVersion": "0.1.0"
+  }
+}

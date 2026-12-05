@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#07090c" />
+    <title>__PROJECT_NAME__ — World Lab</title>
+    <link rel="stylesheet" href="./world-lab.css" />
+  </head>
+  <body>
+    <header class="lab-top">
+      <div class="lab-brand">
+        <a class="lab-mark" href="./preview.html" aria-label="Back to world">TGG</a>
+        <div>
+          <span class="eyebrow">PHASE 4 / TERRAIN CORE</span>
+          <h1>World Lab</h1>
+          <p>__PROJECT_NAME__ · deterministic terrain and local world saves.</p>
+        </div>
+      </div>
+      <div class="lab-actions">
+        <a class="ghost" href="./preview.html">← WORLD</a>
+        <button id="new-world" class="ghost" type="button">NEW</button>
+        <button id="save-world" type="button">SAVE WORLD</button>
+        <button id="load-world" class="ghost" type="button">LOAD</button>
+        <button id="export-world" class="ghost" type="button">EXPORT JSON</button>
+        <button id="import-button" class="ghost" type="button">IMPORT JSON</button>
+        <input id="import-world" type="file" accept=".json,application/json" hidden />
+      </div>
+    </header>
+
+    <main class="lab-grid">
+      <aside class="lab-panel">
+        <div class="panel-head"><span>WORLD SETTINGS</span><span id="world-mode">LOCAL</span></div>
+        <div class="inspector-scroll">
+          <label class="field">WORLD NAME<input id="world-name" type="text" maxlength="80" /></label>
+          <fieldset>
+            <legend>TERRAIN</legend>
+            <label class="field">PRESET<select id="terrain-preset"></select></label>
+            <label class="field">SEED<input id="world-seed" type="number" min="0" max="4294967295" step="1" /></label>
+            <label class="field">SIZE <output id="terrain-size-value">120</output><input id="terrain-size" type="range" min="20" max="300" step="10" /></label>
+            <label class="field">SEGMENTS <output id="terrain-segments-value">64</output><input id="terrain-segments" type="range" min="16" max="128" step="8" /></label>
+            <label class="field">HEIGHT <output id="terrain-height-value">6</output><input id="terrain-height" type="range" min="0" max="40" step="1" /></label>
+          </fieldset>
+          <fieldset>
+            <legend>SCULPT <output id="sculpt-count">0</output></legend>
+            <label class="field">BRUSH
+              <select id="sculpt-brush">
+                <option value="raise">Raise</option>
+                <option value="lower">Lower</option>
+                <option value="smooth">Smooth</option>
+              </select>
+            </label>
+            <label class="field">RADIUS <output id="sculpt-radius-value">8</output><input id="sculpt-radius" type="range" min="1" max="40" step="1" value="8" /></label>
+            <label class="field">STRENGTH <output id="sculpt-strength-value">0.50</output><input id="sculpt-strength" type="range" min="0.05" max="1" step="0.05" value="0.5" /></label>
+            <div class="field-row two">
+              <button id="sculpt-mode" type="button" aria-pressed="false">SCULPT OFF</button>
+              <button id="undo-sculpt" class="ghost" type="button">UNDO</button>
+            </div>
+            <button id="clear-sculpt" class="ghost" type="button">CLEAR SCULPT</button>
+          </fieldset>
+          <fieldset>
+            <legend>PLAYER START</legend>
+            <div class="field-row two">
+              <label>X<input id="player-x" type="number" step="1" /></label>
+              <label>Z<input id="player-z" type="number" step="1" /></label>
+            </div>
+          </fieldset>
+          <fieldset>
+            <legend>ASSET PALETTE</legend>
+            <div id="asset-list" class="asset-list"></div>
+            <button id="import-asset-button" class="ghost" type="button">IMPORT GLB</button>
+            <button id="asset-lab-import" class="ghost" type="button">FROM ASSET LAB</button>
+            <input id="import-asset" type="file" accept=".glb" hidden />
+          </fieldset>
+
+          <fieldset>
+            <legend>PLACEMENTS <output id="placement-count">0</output></legend>
+            <div id="placement-list" class="placement-list"></div>
+          </fieldset>
+
+          <fieldset id="placement-inspector" hidden>
+            <legend>SELECTED PLACEMENT</legend>
+            <div class="field-row two">
+              <label class="field">X<input id="placement-x" type="number" step="1" /></label>
+              <label class="field">Z<input id="placement-z" type="number" step="1" /></label>
+            </div>
+            <label class="field">HEIGHT<input id="placement-y" type="number" step="0.5" /></label>
+            <label class="field">ROTATION <output id="placement-rotation-value">0°</output><input id="placement-rotation" type="range" min="-180" max="180" step="5" value="0" /></label>
+            <label class="field">SCALE <output id="placement-scale-value">1.00</output><input id="placement-scale" type="range" min="0.25" max="4" step="0.05" value="1" /></label>
+            <div class="field-row two">
+              <button id="duplicate-placement" type="button">DUPLICATE</button>
+              <button id="delete-placement" class="ghost" type="button">DELETE</button>
+            </div>
+          </fieldset>
+
+          <div class="lab-note">
+            <strong>TERRAIN CORE</strong>
+            <p>Placements reference imported GLB assets, snap to the rendered terrain and are saved with the world. Select one in the list or click it in the viewport.</p>
+          </div>
+          <div class="panel-foot">
+            <span id="world-status" role="status">READY</span>
+            <span id="world-error" class="error" role="alert"></span>
+            <span id="storage-status" class="storage-status" role="status"></span>
+          </div>
+        </div>
+      </aside>
+
+      <section class="viewport-panel">
+        <canvas id="world-canvas" aria-label="Generated terrain preview"></canvas>
+        <div class="viewport-bar">
+          <span id="world-stats">0 vertices · 0 triangles</span>
+          <span id="world-bounds">±0 m</span>
+          <span id="world-save-state">UNSAVED</span>
+        </div>
+      </section>
+    </main>
+
+    <footer class="lab-footer">
+      <span>DETERMINISTIC HEIGHTFIELD · VERSIONED WORLD DOCUMENT</span>
+      <span>INDEXEDDB FIRST · LOCALSTORAGE FALLBACK · NO DEPLOYMENT</span>
+    </footer>
+    <script type="module" src="./src/world-lab.js"></script>
+  </body>
+</html>

@@ -1,0 +1,174 @@
+{
+  "milestone": "TGG World Vehicle Immersion 2.0",
+  "date": "2026-11-27",
+  "baselineCommit": "5040ee1",
+  "protectedCommit": "67d5b37b6ab80f55c12ac206120a435872efd8e7",
+  "scope": {
+    "delivered": [
+      "four vehicle cameras: chase, driver-side, cockpit and cinematic",
+      "camera switching from C / V and the touch CAM button, with blended transitions",
+      "2D segment/AABB collision pull-in against the scene colliders",
+      "procedural driving layer over both authored and procedural seated rigs",
+      "driver-door seat slide on entry and kerb-side exit",
+      "upgraded cab: dashboard, gauges, wheel, seats, pedals, gear lever, door cards, windows, mirrors, headlights and brake lights",
+      "first-person cockpit hands and body hiding in the eye camera",
+      "mobile CAM control and canvas drag pass-through around the touch controls"
+    ],
+    "notDelivered": [
+      "an authored driving animation clip; the driving layer is procedural",
+      "animated cab-door hinges; the body slides through the open door while the door mesh stays static",
+      "a centred rear chase view; that line of sight is occupied by the cargo body",
+      "a staged browser wall test for the camera collision solver; the solver has unit coverage"
+    ]
+  },
+  "controls": {
+    "desktop": {
+      "enterExit": "E",
+      "drive": "W / S or ArrowUp / ArrowDown",
+      "steer": "A / D",
+      "brake": "Space",
+      "changeCamera": "C or V"
+    },
+    "touch": {
+      "enterExit": "ACT",
+      "steer": "left stick",
+      "brake": "BRAKE",
+      "changeCamera": "CAM"
+    }
+  },
+  "cameraModes": {
+    "chase": {
+      "default": true,
+      "description": "left-shoulder boom beside the cab, looking at the driver seat",
+      "fov": 58,
+      "driverVisible": true
+    },
+    "driver": {
+      "description": "outside the driver window, framed on the seated player",
+      "fov": 54,
+      "driverVisible": true
+    },
+    "cockpit": {
+      "description": "driver-eye view through the windshield; body hidden and first-person hands visible",
+      "fov": 72,
+      "driverVisible": false
+    },
+    "cinematic": {
+      "description": "optional low front-quarter showcase angle with reduced-motion drift",
+      "fov": 46,
+      "driverVisible": true
+    }
+  },
+  "acceptanceRun": {
+    "environment": "Cloud browser, real TGG World session at play.html, licensed Quaternius Male followed by Studio 2026 procedural fallback",
+    "method": "Real keyboard and touch events. The cloud browser's software renderer ran at 1-3 fps; after key-down state was live, deterministic debugTick steps advanced the same simulation so the drive/steer/brake checks were not dependent on frame delivery.",
+    "steps": [
+      {
+        "step": 1,
+        "name": "Spawn on street",
+        "observed": "Free roam loaded at The Runway, mode foot, player at x=0 z=-114, Studio 2026 procedural body visible.",
+        "screenshot": "artifacts/2026/vehicle2-02-approach-prompt.png"
+      },
+      {
+        "step": 2,
+        "name": "Approach van",
+        "observed": "Player staged at the driver side with the prompt 'Press E to drive the cargo van'; licensed body quaternius-male loaded.",
+        "screenshot": "artifacts/2026/vehicle2-02-approach-prompt.png"
+      },
+      {
+        "step": 3,
+        "name": "Enter driver seat",
+        "observed": "Actual E event: mode vehicle, seated true, body quaternius-male, role sit, parent cargo-van, camera chase, headlight 900.",
+        "screenshot": "artifacts/2026/vehicle2-03-enter-chase.png"
+      },
+      {
+        "step": 4,
+        "name": "Start driving",
+        "observed": "Actual W held: van speed reached 2.15 m/s, HUD prompt changed to 'Stop the van to get out'; the driver and cab are visible in chase.",
+        "screenshot": "artifacts/2026/vehicle2-04-driving.png"
+      },
+      {
+        "step": 5,
+        "name": "Change camera",
+        "observed": "Actual C presses cycled chase -> driver -> cockpit -> cinematic. Camera transition values 0.96, 0.72 and 0.36 were observed mid-blend. The touch CAM button was also clicked in cockpit and changed to cinematic; a second click returned to chase. Cockpit reported bodyVisible false and cockpitHands true.",
+        "screenshots": [
+          "artifacts/2026/vehicle2-05-driver-camera.png",
+          "artifacts/2026/vehicle2-06-cockpit-hud.png",
+          "artifacts/2026/vehicle2-07-cinematic.png",
+          "artifacts/2026/vehicle2-16-chase-camera-hud.png"
+        ]
+      },
+      {
+        "step": 6,
+        "name": "Steer and brake",
+        "observed": "Actual W+A held with 90 simulation ticks: heading 1.571 -> 2.624, van steer 0.33, steering wheel 0.40 rad, driver steer 0.55, throttle 0.71, speed 10.33 m/s (37 km/h). Actual Space with 60 ticks: speed 0, driver brake 1, brake material #ff7b6d, headlight intensity 1200, prompt 'Press E to get out'.",
+        "screenshots": [
+          "artifacts/2026/vehicle2-08-steer.png",
+          "artifacts/2026/vehicle2-09-brake.png"
+        ]
+      },
+      {
+        "step": 7,
+        "name": "Exit",
+        "observed": "Actual E: mode foot, seated false, parent null, body visible, player placed on the kerb/left side of the van (van x=-24.61 z=-110.67; player x=-22.27 z=-109.54), camera inactive in foot mode.",
+        "screenshot": "artifacts/2026/vehicle2-10-exit.png"
+      },
+      {
+        "step": 8,
+        "name": "Re-enter",
+        "observed": "Actual E again: mode vehicle, seated true, body quaternius-male, parent cargo-van, chase camera active.",
+        "screenshot": "artifacts/2026/vehicle2-11-reenter.png"
+      },
+      {
+        "step": 9,
+        "name": "Switch scenes",
+        "observed": "Exited, walked to The Vault entrance, actual E entered the venue. Vehicle was released (van paint null, headlight 0, cockpit hands false), body parent null, mode foot. Actual E left the venue and the city van returned. Repeated scene-swap tests also passed.",
+        "screenshot": "artifacts/2026/vehicle2-12-scene-switch.png"
+      },
+      {
+        "step": 10,
+        "name": "Repeat with procedural fallback",
+        "observed": "Set bodySource procedural (studio-2026), actual E entered, W+A drove to 8.57 m/s with steer 0.35, brake stopped it, actual E exited to the kerb. Body stayed procedural and parent returned to null.",
+        "screenshots": [
+          "artifacts/2026/vehicle2-13-procedural-seated.png",
+          "artifacts/2026/vehicle2-14-procedural-driving.png",
+          "artifacts/2026/vehicle2-15-procedural-exit.png"
+        ]
+      }
+    ]
+  },
+  "browserEvidence": {
+    "driverVisibleInChase": "artifacts/2026/vehicle2-16-chase-camera-hud.png",
+    "driverSide": "artifacts/2026/vehicle2-05-driver-camera.png",
+    "cockpitHands": "artifacts/2026/vehicle2-06-cockpit-hud.png",
+    "headlightBeam": "artifacts/2026/vehicle2-08-steer.png"
+  },
+  "tests": {
+    "suite": "1001 pass, 0 fail",
+    "command": "npm test",
+    "newFiles": [
+      "test/world-vehicle-camera.test.js",
+      "test/world-driving-animation.test.js",
+      "test/world-vehicle-interior.test.js"
+    ],
+    "newCoverage": [
+      "four camera poses, orbit and heading rotation",
+      "collision pull-in in front of a wall and clear-line unchanged",
+      "authored driving bone response, procedural fallback response, reset and no-animation refusal",
+      "dashboard, wheel, seats, pedals, gear, mirrors, lights and cockpit hands",
+      "vehicle camera/debug state and exit side"
+    ]
+  },
+  "build": {
+    "command": "npm run build",
+    "result": "pass",
+    "vite": "4.56 s"
+  },
+  "limitations": [
+    "The driving motion is procedural bone/mesh motion, not an authored animation clip. No static pose is presented as the finished system.",
+    "The cockpit hand meshes are a first-person presentation layer; they are not the player's skinned hands.",
+    "The chase camera is left-shoulder and slightly ahead of the cargo front because a centred rear camera is blocked by the cargo body.",
+    "The camera collision solver is unit-tested; it was not staged against a building in the browser run.",
+    "The cloud browser software renderer is not a real-device performance benchmark."
+  ]
+}

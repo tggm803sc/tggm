@@ -1,0 +1,117 @@
+# TGG Browser & Automation Engine
+
+A TGG-owned browser automation and verification engine built on **Playwright +
+Chromium**. It needs no paid browser API, hosted browser service, account or API
+key. Browser Use and Stagehand are optional adapters, never dependencies.
+
+The engine is reusable across TGG projects: a project contributes a suite
+(`tools/tgg-browser/suites/<project>.mjs`), the engine supplies the browser, the
+task runner, the evidence capture and the report.
+
+## What it does
+
+| Capability | Where |
+|---|---|
+| Launch Chromium, desktop and mobile viewports | `src/engine.mjs`, `src/runtime.mjs` |
+| Navigate, click, type, scroll, press/hold keys, tap | `src/engine.mjs` (`Session`) |
+| Read page state, accessibility tree, evaluate in page | `src/engine.mjs` |
+| Capture console errors, page errors, failed requests, HTTP errors | `Session` instrumentation |
+| Screenshots and WebM recordings | `screenshot()`, `session({ video: true })` |
+| Multi-step workflows with assertions | `src/agent.mjs` |
+| Evidence report (JSON + Markdown + HTML) | `src/report.mjs` |
+| Optional AI operator adapters | `src/adapters.mjs` |
+| CLI + suites registry | `run.mjs`, `suites/index.mjs` |
+
+## Run
+
+```bash
+node tools/tgg-browser/bootstrap.mjs   # Chromium + libraries + fonts, once per machine
+node tools/tgg-browser/run.mjs \
+  --base https://tgg-world-living-city-zymq5w.freebuff.site \
+  --suite living-city \
+  --evidence artifacts/browser-runs
+```
+
+Common options: `--only routes,assets,career,mission,vehicle,mobile,regressions,builder`,
+`--label <name>`, `--video`, `--headful`.
+
+Exit code is `0` only when every executed task passed. The run writes
+`<label>-<timestamp>.json`, `.md` and `.html` plus screenshots into the evidence
+directory.
+
+## Setup on a normal machine
+
+```bash
+npm install
+npx playwright install chromium
+npx playwright install-deps chromium   # needs root
+```
+
+### Setup in an unprivileged container (this workspace)
+
+`npx playwright install-deps` needs root, so the runtime resolver supports a
+locally extracted library root:
+
+1. Download the Playwright Chromium (`npx playwright install chromium`).
+2. Extract the X11/NSS packages into `tools/tgg-browser/.runtime/rootfs` (see the
+   command history in `docs/automation/TGG-BROWSER-ENGINE.md`).
+3. `src/runtime.mjs` adds that rootfs to `LD_LIBRARY_PATH` and writes a
+   `fontconfig` file pointing at its fonts.
+
+**Fontconfig is required.** Without it this Chromium build crashes the renderer
+on pages that shape text, which looks like `page.goto: Page crashed`. The engine
+now prepares the font configuration automatically before every launch.
+
+## Add a project suite
+
+```js
+// suites/my-project.mjs
+export const myProject = {
+  id: 'my-project',
+  title: 'My Project — production verification',
+  async run({ agent, report, baseURL }) {
+    report.add(await agent.run({
+      name: 'home',
+      steps: [
+        { goto: '/', expectStatus: 200 },
+        { screenshot: 'home' },
+        { check: async ({ session }) => {
+          const h1 = await session.evaluate(() => document.querySelector('h1')?.textContent);
+          if (!h1) throw new Error('no h1');
+          return h1;
+        } },
+      ],
+    }));
+  },
+};
+```
+
+Register it in `suites/index.mjs`. The agent executes steps in order and records
+each verdict; a failed assertion fails the task.
+
+## Evidence
+
+Every task keeps:
+
+- HTTP status per navigation, final URL, viewport;
+- console messages with type, page errors with stack, failed requests, HTTP ≥400;
+- per-step status, detail/error, screenshot path, video path;
+- content hashes where a suite verifies assets (Living City: 89 files).
+
+Reports are generated from those records only. A task is never marked passed
+because it was skipped — skipped tasks do not appear.
+
+## Optional adapters
+
+`src/adapters.mjs` probes `browser-use` and `@browserbasehq/stagehand` through
+`import.meta.resolve` and reports `available: false` when absent. Neither is
+installed or required. No FreeBuff AI key is used for planning in this engine.
+
+## Known limitations
+
+- Chromium runs headless with SwiftShader here; frame rate is low but WebGL 2 is
+  available. `debugTick()` is used for deterministic simulation steps.
+- Mobile/desktop viewport emulation, not physical devices.
+- The Builder API in production plans, persists and advances deterministic
+  stages; npm test/build, browser checks, packaging and git commits require the
+  local `builder-server.mjs` executor and are reported as `blocked`, never passed.

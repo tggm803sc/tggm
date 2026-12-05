@@ -1,0 +1,201 @@
+{
+  "milestone": "TGG ProjectForge — data foundation",
+  "date": "2026-11-28",
+  "baselineCommit": "2d41958",
+  "codeCommit": "3a99e2a868cd92ef33b1731140b7fb32642ba3b0",
+  "foundationCommit": "9a158e8fef0810e4a3083c236864232fcafc055c",
+  "sharedAuditCommit": "3a99e2a868cd92ef33b1731140b7fb32642ba3b0",
+  "namespace": "engineering.projectforge",
+  "isolation": {
+    "module": "src/projectforge/",
+    "storageKey": "tgg-projectforge:v1",
+    "workspaceFormat": "tgg-projectforge-workspace",
+    "workspaceVersion": 1,
+    "sharedChanges": [
+      "ENGINEERING_NAMESPACES gains engineering.projectforge",
+      "ENGINEERING_EVENT_TYPE_PREFIXES gains projectforge",
+      "PERMISSION_ACTIONS gains projectforge.edit/export"
+    ],
+    "flowRuntimeModified": false,
+    "existingProductsModified": false,
+    "sharedAuditRunner": "src/engineering/audited-action.js, used by both VenueOS and ProjectForge"
+  },
+  "generation": {
+    "templates": [
+      {
+        "id": "static-site",
+        "files": ["index.html", "styles.css", "app.js", "README.md"]
+      },
+      {
+        "id": "react-vite",
+        "files": ["package.json", "index.html", "src/main.jsx", "src/App.jsx", "src/styles.css", "README.md"]
+      }
+    ],
+    "modes": ["template", "manual", "revert"],
+    "deterministic": true,
+    "templateReceipts": {
+      "generationMode": "template",
+      "model": null,
+      "provider": null,
+      "usage": null,
+      "claim": "No model, token count, cost or provider is invented."
+    },
+    "receiptFields": [
+      "projectId",
+      "path",
+      "fileVersion",
+      "generationId",
+      "generationMode",
+      "model",
+      "provider",
+      "usage",
+      "instructions",
+      "previousVersion",
+      "contentHash",
+      "contentLength",
+      "validation",
+      "dependencies",
+      "createdAt"
+    ]
+  },
+  "modelRouter": {
+    "available": ["tgg-native-template"],
+    "unavailable": {
+      "tgg-local-endpoint": "No local OpenAI-compatible inference endpoint is configured.",
+      "google-ai-studio": "Optional provider; no API key or adapter is connected."
+    },
+    "unknownModel": "model_unknown",
+    "unavailableModel": "model_unavailable",
+    "silentFallback": false,
+    "mandatoryApiKeys": false
+  },
+  "rebuild": {
+    "scope": "one file per action",
+    "unrelatedFilesWritten": false,
+    "dependencyImpact": "relative imports resolved from from/import/import()/require, including transitive dependents, reported and not rewritten",
+    "revert": "restores an earlier version as a new version, history preserved",
+    "idempotency": "identical generationId and path writes no second version, event or audit record"
+  },
+  "validation": {
+    "json": "strict JSON.parse",
+    "scriptsAndCss": "delimiter, string and comment scan with line and column",
+    "skipped": ["html", "markdown", "text"],
+    "claimsCompiler": false,
+    "syntaxErrorTest": "a deliberately unclosed function body is detected, stored with validation.ok false, and cleared by a corrected rebuild"
+  },
+  "export": {
+    "format": "tgg-projectforge-export",
+    "version": 1,
+    "contains": "project, real file contents, versions, receipt ids, export hash",
+    "archive": "JSON, not ZIP",
+    "secretPathsRejectedAtWrite": true,
+    "exportFiltersSecrets": false
+  },
+  "engineeringIntegration": {
+    "eventTypes": [
+      "projectforge.project.generated",
+      "projectforge.file.rebuilt",
+      "projectforge.file.reverted",
+      "projectforge.project.exported"
+    ],
+    "audit": {
+      "acceptedAction": "one domain record with the permission allow in details.policy",
+      "deniedAction": "one permission.denied record",
+      "failureBeforeDomainRecord": "one failure record with the error code and rethrow",
+      "idleDuplicate": "no record",
+      "reconciliation": "derived from the existing event log by eventId; no second queue"
+    },
+    "projectMapping": {
+      "nativeSourceSystem": "tgg-projectforge",
+      "projectIdPattern": "engineering-tgg-projectforge-<slug>",
+      "environment": "tgg-projectforge-local"
+    }
+  },
+  "permissions": {
+    "projectforge.edit": ["operator", "admin"],
+    "projectforge.export": ["operator", "reviewer", "admin"],
+    "defaultDenyPreserved": true
+  },
+  "tests": {
+    "focused": {
+      "file": "test/projectforge.test.js",
+      "command": "node --test test/projectforge.test.js",
+      "passed": 15,
+      "failed": 0,
+      "names": [
+        "template generation is deterministic and its receipts invent no model usage",
+        "path and content guards refuse escapes, credentials and oversized files",
+        "a generated project persists and reloads with its file versions",
+        "rebuilding one file leaves every other file byte-identical",
+        "a deliberate syntax error is detected, stored with its receipt and cleared by a rebuild",
+        "a template rebuild is deterministic and does not require content",
+        "revert restores an earlier version as a new version and keeps the history",
+        "unavailable models fail explicitly and the attempt is audited once",
+        "export returns portable files and its own audit record",
+        "a viewer cannot generate or export and the denial is audited",
+        "an identical generation request is idempotent and writes no second record",
+        "a failed storage write rolls back the project and audits the failure",
+        "a corrupt workspace fails visibly and is never overwritten",
+        "a failed domain audit write is reconciled from the event log exactly once",
+        "ProjectForge registers additively in the Engineering namespace and permissions"
+      ]
+    },
+    "combinedFocused": {
+      "command": "node --test test/venueos.test.js test/projectforge.test.js",
+      "passed": 31,
+      "failed": 0
+    },
+    "engineering": {
+      "command": "node --test test/engineering*.test.js",
+      "passed": 67,
+      "failed": 0,
+      "previous": 65
+    },
+    "fullRepository": {
+      "command": "npm test",
+      "passed": 1165,
+      "failed": 0,
+      "previous": 1163
+    }
+  },
+  "productionBuild": {
+    "command": "npm run build",
+    "ok": true,
+    "seconds": 5.08
+  },
+  "diffCheck": {
+    "command": "git diff --check",
+    "ok": true
+  },
+  "preserved": [
+    "TGG Flow at its completed baseline; no Flow import in src/projectforge",
+    "VenueOS foundation and its audit policy",
+    "existing Engineering namespaces, event types and permission actions",
+    "Forge, Pulse, Sentinel, Quality and AutoMerge contracts"
+  ],
+  "browser": {
+    "status": "not_applicable",
+    "reason": "ProjectForge has no page or route yet."
+  },
+  "notImplemented": [
+    "ProjectForge console, navigation or project dashboard",
+    "any connected language-model provider or AI code generation",
+    "npm install, build execution, test execution, preview server or visual preview",
+    "ZIP archive export",
+    "Git repository, commit or push integration",
+    "Flow workflows for generation jobs",
+    "hosted authentication, multi-user identity or distributed storage",
+    "mobile or desktop layout verification"
+  ],
+  "limitations": [
+    "Local single-writer workspace stored as one JSON document.",
+    "Validation is structural, not a compiler or type checker.",
+    "Export is JSON with file content, not a ZIP or a runnable install.",
+    "Receipts attribute only deterministic templates or explicit manual edits; no model usage exists to report.",
+    "The audit chain proves local integrity only, not authenticated identity.",
+    "No browser verification was possible because no route exists."
+  ],
+  "recoveryBundle": null,
+  "pushed": false,
+  "deployed": false
+}

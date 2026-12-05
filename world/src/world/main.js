@@ -1,0 +1,1879 @@
+/**
+ * TGG World — application bootstrap.
+ *
+ * A separate page inside the TGG Creative Universe app. It owns its project
+ * document and career saves and never touches the studio scene, the frozen RC
+ * or any release artifact.
+ */
+import './world.css';
+import { app, loadPrefs } from '../core/state.js';
+import { bootstrapWorldProject } from './bootstrap.js';
+import { saveWorldProject, worldSummary } from './schema.js';
+import { addRelease, applyMissionResult, careerSummary, createCareerSave, deleteSave, loadSave, writeSave } from './save.js';
+import {
+  clearAlerts,
+  ensurePhone,
+  logCall,
+  markAlertRead,
+  markAlertsRead,
+  markThreadRead,
+  pushAlert,
+  receiveMessage,
+  sendMessage,
+} from './phone.js';
+import { VENUES, venueById } from './venues.js';
+import { checkFollowUp, readMusic, settleReleaseDay } from './releases.js';
+import { CROWN_GUARANTEE } from './crown-show.js';
+import { acceptSupportOffer, declineSupportOffer, ensureSupportOffers } from './support-slots.js';
+import { promoterStandings } from './live-circuit-state.js';
+import { NORTHSIDE_LABEL } from './label-deal.js';
+import { promotionReaction, resolvePromotionDay } from './press-house.js';
+import { SECOND_SINGLE, SECOND_SINGLE_ID, advanceSecondSingle, startSecondSingle } from './second-single.js';
+import { applyDecision } from './day4-missions.js';
+import { applyCareerWork, applySideWork, careerWork, switchCareer } from './careers.js';
+import { applyCareerActivity } from './career-loops.js';
+import {
+  acceptBooking,
+  bookingNight,
+  completeBooking,
+  declineBooking,
+  ensureBookings,
+  greetBookingArrival,
+} from './bookings.js';
+import { activeVehicleId, addWear, applyRefuel, applyRepair, burnFuel, impactWear, paintVehicle } from './garage.js';
+import { applyAvatarToSave, levelForXp } from './avatar-config.js';
+import {
+  acceptOpportunity,
+  declineOpportunity,
+  ensureOpportunities,
+  settleOpportunityAfterVenueWork,
+} from './opportunities.js';
+import { createHud } from './game/hud.js';
+import { createSession } from './game/session.js';
+import { createAudio } from './game/audio.js';
+import { detectProfile, webglSupported } from './game/engine.js';
+import { effectiveDisplayProfile, normalizeDisplayProfile, uiScaleFor } from './display.js';
+import { enterFullscreen } from './fullscreen.js';
+import { isFullscreenLaunch } from './launch.js';
+import { buildAutoRoute } from './auto-route.js';
+import { missionAvailable } from './progression.js';
+import { mountMenu } from './ui/menu.js';
+import { mountCreation } from './ui/creation.js';
+import { openAvatarStudio } from './ui/avatar-studio.js';
+import { openAssetLibrary } from './ui/asset-library.js';
+import { wardrobeToSave } from './avatar/wardrobe.js';
+import { mountDashboard } from './ui/dashboard.js';
+import { mountAgency } from '../agency/ui/hq.js';
+import { loadAgency, resetAgency, saveAgency } from '../agency/store.js';
+import {
+  cancelProject as cancelAgencyProject,
+  checkpoint as checkpointAgencyProject,
+  createProject as createAgencyProject,
+  deliverProject as deliverAgencyProject,
+  dispatch as dispatchAgencyTasks,
+  executeTask as executeAgencyTask,
+  integrateProject as integrateAgencyProject,
+  reassignTask as reassignAgencyTask,
+  resumeProject as resumeAgencyProject,
+  reviewTask as reviewAgencyTask,
+  runProject as runAgencyProject,
+} from '../agency/workflow.js';
+import * as ClientOps from '../agency/clients.js';
+import {
+  approveGate,
+  refineStageWithProvider,
+  requestRevision,
+  runReadyStages,
+  runStage,
+  withdrawGate,
+} from './director.js';
+import { artifactToText } from './pipeline.js';
+import { missionById, MISSIONS } from './data/story.js';
+import { resetWorldProduction } from './bootstrap.js';
+import { completeJSON, providerReady, providerStatus, setProvider } from '../ai/providers.js';
+import {
+  createRunController,
+  executeTaskWithProvider,
+  providerReady as agencyProviderReady,
+  providerRoute,
+  runProjectWithProvider,
+  syncProviders,
+} from '../agency/provider.js';
+import { executionMode } from '../agency/workflow.js';
+import { h } from '../ui/dom.js';
+
+const root = document.getElementById('world-root');
+const RUNTIME = {
+  project: null,
+  save: null,
+  session: null,
+  hud: null,
+  audio: null,
+  dash: null,
+  agency: null,
+  agencyView: null,
+  clients: null,
+  agencyMessage: '',
+  agencyBusy: false,
+  agencyRun: createRunController(),
+  lastMission: 'm1-01-deadline-gate-9',
+  staleWarned: false,
+};
+
+import { recordMayaTerms } from './maya-story.js';
+import { CHAPTER_EIGHT_DECISIONS, recordChapterEightChoice } from './chapter-eight.js';
+import { CHAPTER_NINE_DECISIONS, recordChapterNineChoice } from './chapter-nine.js';
+import { publishConsoleMaster } from './releases.js';
+import { syncMayaThread } from './maya-phone.js';
+
+function withStoryFlags(save, flags) {
+  if (!save) return save;
+  return {
+    ...save,
+    world: {
+      ...(save.world || {}),
+      story: {
+        ...(save.world?.story || {}),
+        flags: { ...(save.world?.story?.flags || {}), ...flags },
+      },
+    },
+  };
+}
+
+function persistSave({ force = false } = {}) {
+  if (!RUNTIME.save) return { ok: false };
+  // The live clock is the truth, not the hour the last write happened to catch.
+  // Stamp it before writing so a reload, and the opportunity board, restart from
+  // the hour the player actually reached.
+  const clock = RUNTIME.session?.clock?.();
+  if (clock && Number.isFinite(clock.hour) && Number.isFinite(clock.day)) {
+    RUNTIME.save.world = { ...(RUNTIME.save.world || {}), hour: clock.hour, day: clock.day };
+  }
+  const result = writeSave(RUNTIME.save, undefined, { force });
+  if (result.ok) {
+    // Adopt the slot's revision in place so this tab's next write is not stale
+    // and the save object every open panel holds stays current.
+    RUNTIME.save.revision = result.save.revision;
+    RUNTIME.staleWarned = false;
+    return result;
+  }
+  if (!result.stale) {
+    console.warn('[TGG World] save failed', result.message);
+    return result;
+  }
+  if (!RUNTIME.staleWarned) {
+    RUNTIME.staleWarned = true;
+    console.warn('[TGG World] save refused: this tab holds older progress', result.message);
+    RUNTIME.hud?.showToast?.(result.message, 5);
+  }
+  return result;
+}
+
+function persistProject() {
+  if (!RUNTIME.project) return { ok: false };
+  const result = saveWorldProject(RUNTIME.project);
+  if (!result.ok) console.warn('[TGG World] production save failed', result.message);
+  return result;
+}
+
+function clearRoot() {
+  teardownGame();
+  root.querySelectorAll('.w-fullscreen-btn').forEach((button) => button.destroy?.());
+  root.innerHTML = '';
+}
+
+function teardownGame() {
+  if (RUNTIME.session) {
+    try {
+      RUNTIME.session.destroy();
+    } catch (error) {
+      console.warn('[TGG World] session teardown', error);
+    }
+    RUNTIME.session = null;
+  }
+  if (RUNTIME.hud) {
+    RUNTIME.hud.destroy();
+    RUNTIME.hud = null;
+  }
+  if (RUNTIME.audio) {
+    RUNTIME.audio.dispose();
+    RUNTIME.audio = null;
+  }
+  const existing = document.querySelector('.w-game');
+  if (existing) existing.remove();
+  document.body.classList.remove('world-playing');
+}
+
+function applyAccessibility() {
+  document.body.classList.toggle('w-large-text', !!RUNTIME.save?.settings?.largeText);
+}
+
+function applyDisplaySettings(settings = RUNTIME.save?.settings || {}) {
+  const chosen = normalizeDisplayProfile(settings.displayProfile);
+  const display = effectiveDisplayProfile(chosen);
+  document.body.dataset.worldDisplay = display;
+  document.documentElement.style.setProperty('--w-ui-scale', String(uiScaleFor(display, settings.uiScale)));
+  return chosen;
+}
+
+function showMenu() {
+  clearRoot();
+  applyAccessibility();
+  applyDisplaySettings();
+  mountMenu(root, {
+    save: RUNTIME.save,
+    project: RUNTIME.project,
+    onContinue: (missionId) => startGame(missionId),
+    onPlayMission: (missionId) => {
+      if (!RUNTIME.save) {
+        showCreation();
+        return;
+      }
+      startGame(missionId);
+    },
+    onNewCareer: () => {
+      if (RUNTIME.save && !window.confirm('Start a new career? This replaces your slot-1 save once the new profile is created.')) return;
+      showCreation();
+    },
+    onProduction: () => showDashboard('overview', null, 'menu'),
+    onAgency: () => showAgency({ tab: 'command' }),
+    onDelete: () => {
+      if (!window.confirm('Delete this career save? The TGG World production project stays.')) return;
+      deleteSave('slot-1');
+      RUNTIME.save = null;
+      showMenu();
+    },
+  });
+}
+
+function showCreation() {
+  clearRoot();
+  mountCreation(root, {
+    onCancel: showMenu,
+    onCreate: (profile) => {
+      const created = createCareerSave({ profile });
+      if (!created.ok) {
+        window.alert(created.message);
+        return;
+      }
+      RUNTIME.save = created.save;
+      // Starting this career is a confirmed replacement of slot-1, not a stale write.
+      persistSave({ force: true });
+      startGame('m1-01-deadline-gate-9');
+    },
+  });
+}
+
+function startGame(missionId, options = {}) {
+  if (!RUNTIME.save) {
+    showCreation();
+    return;
+  }
+  // Defence in depth: the menu and phone already hide locked missions, but a
+  // direct startGame call must not bypass the same rule.
+  const requestedMission = MISSIONS.find((entry) => entry.id === missionId) || null;
+  // `bypassAvailability` is only ever passed by the #debug acceptance hook.
+  if (requestedMission && !options.bypassAvailability) {
+    const access = missionAvailable(RUNTIME.save, requestedMission, MISSIONS);
+    if (!access.available) {
+      showMenu();
+      window.alert?.(access.reason || 'That mission is locked.');
+      return;
+    }
+  }
+  if (!webglSupported()) {
+    clearRoot();
+    root.appendChild(
+      h(
+        'div',
+        { class: 'w-fallback' },
+        h('h1', { text: 'Graphics not available' }),
+        h('p', { text: 'TGG World needs WebGL 2 or WebGL 1. Enable hardware acceleration or try another browser, then reload.' }),
+        h('button', { class: 'w-btn primary', type: 'button', text: 'Reload', onclick: () => location.reload() }),
+      ),
+    );
+    return;
+  }
+  clearRoot();
+  RUNTIME.lastMission = missionId;
+  document.body.classList.add('world-playing');
+  const gameRoot = h('div', { class: 'w-game' });
+  const canvasHost = h('div', { class: 'w-canvas-host' });
+  gameRoot.appendChild(canvasHost);
+  root.appendChild(gameRoot);
+
+  const hud = createHud({
+    root: gameRoot,
+    touch: detectProfile() === 'mobile' || RUNTIME.save.settings?.touchControls === true,
+    reducedMotion: !!RUNTIME.save.settings?.reducedMotion,
+  });
+  RUNTIME.save = ensurePhone(RUNTIME.save);
+  // Maya's thread is read off the save, not fired once: a reload, a replay or a
+  // hand-broken phone block restores exactly the messages the missions earned.
+  RUNTIME.save = syncMayaThread(RUNTIME.save);
+  applyAccessibility();
+  const audio = createAudio({ enabled: RUNTIME.save.settings?.sound !== false });
+  RUNTIME.hud = hud;
+  RUNTIME.audio = audio;
+  hud.setSave(RUNTIME.save);
+
+  const display = applyDisplaySettings();
+  const session = createSession({
+    container: canvasHost,
+    hud,
+    audio,
+    save: RUNTIME.save,
+    displayProfile: display,
+    callbacks: {
+      onMissionComplete: ({ missionId: completedId, rewards }) => {
+        const mission = missionById(completedId);
+        const applied = applyMissionResult(RUNTIME.save, {
+          missionId: completedId,
+          rewards: {
+            ...rewards,
+            unlocks: mission?.unlocks || [],
+            // D2: story districts are the eight LORE ids. Studio Row is the only
+            // district m1-01 opens; m1-03's destination is already Studio Row,
+            // so it must not grant its own way in.
+            districts: completedId === 'm1-01-deadline-gate-9' ? ['studio-row'] : [],
+          },
+        });
+        if (applied.ok) {
+          RUNTIME.save = pushAlert(applied.save, {
+            kind: 'mission',
+            title: `${mission?.title || 'Mission'} complete`,
+            body: `Paid $${Math.round(rewards?.cash || 0)} · +${rewards?.reputation || 0} rep · +${rewards?.xp || 0} XP`,
+            section: 'missions',
+          });
+          // The thread reads the clear that was just written, so a finished
+          // chapter leaves its message waiting in the phone.
+          RUNTIME.save = syncMayaThread(RUNTIME.save);
+          persistSave();
+          hud.setSave(RUNTIME.save);
+          hud.refreshPhone();
+        }
+        return RUNTIME.save;
+      },
+      onMissionStart: ({ save: startedSave }) => {
+        // The session's start path writes nothing; this only persists the save
+        // it hands back.
+        if (!startedSave) return RUNTIME.save;
+        RUNTIME.save = startedSave;
+        persistSave();
+        hud.setSave(RUNTIME.save);
+        return RUNTIME.save;
+      },
+      onGate9Decision: (next, { deferred } = {}) => {
+        // Act 1.5.3: the player answered Tariq. Persist the handoff before the
+        // mission loads (or before the deferral returns to the menu).
+        if (!next) return RUNTIME.save;
+        RUNTIME.save = pushAlert(next, {
+          kind: 'mission',
+          title: deferred ? 'Gate 9 deferred' : 'Gate 9 accepted',
+          body: deferred
+            ? 'You told Tariq not tonight. Crate 808 is still on the board when you are ready.'
+            : 'You took the call. Crate 808 is waiting at Gate 9.',
+          section: 'missions',
+        });
+        persistSave();
+        hud.setSave(RUNTIME.save);
+        hud.refreshPhone();
+        return RUNTIME.save;
+      },
+      onMissionDecision: ({ missionId: decisionMissionId, choiceId, effects }) => {
+        const next = applyDecision(RUNTIME.save, decisionMissionId, choiceId);
+        if (next) {
+          const mission = missionById(decisionMissionId);
+          RUNTIME.save = pushAlert(next, {
+            kind: 'mission',
+            title: `Decision · ${mission?.title || decisionMissionId}`,
+            body: effects?.note || 'Your answer is in the save.',
+            section: 'missions',
+          });
+          persistSave();
+          hud.setSave(RUNTIME.save);
+        }
+        return RUNTIME.save;
+      },
+      onMayaTerms: (choiceId) => {
+        // Chapter 7's invitation. The flag is the agreement, not a key: the
+        // chapter is opened by the saved completion list, never by this.
+        RUNTIME.save = recordMayaTerms(RUNTIME.save, choiceId);
+        RUNTIME.save = syncMayaThread(RUNTIME.save);
+        persistSave();
+        hud.setSave(RUNTIME.save);
+        hud.refreshPhone();
+        return RUNTIME.save;
+      },
+      onChapterChoice: ({ missionId, choiceId }) => {
+        // The poster, the producer line, the festival door and the desk are the
+        // chapters' consequences. Completion and pay stay with the mission
+        // runtime; this only records the answer, and answering again changes
+        // nothing.
+        const ninth = typeof missionId === 'string' && missionId.startsWith('m9-');
+        const decisions = ninth ? CHAPTER_NINE_DECISIONS : CHAPTER_EIGHT_DECISIONS;
+        const choice = decisions.find((entry) => entry.id === choiceId) || null;
+        RUNTIME.save = ninth
+          ? recordChapterNineChoice(RUNTIME.save, choiceId)
+          : recordChapterEightChoice(RUNTIME.save, choiceId);
+        if (choice) {
+          RUNTIME.save = pushAlert(RUNTIME.save, {
+            kind: 'mission',
+            title: `${ninth ? 'The Headline' : 'Name on It'} · ${choice.label}`,
+            body: choice.line,
+            section: 'missions',
+          });
+        }
+        RUNTIME.save = syncMayaThread(RUNTIME.save);
+        persistSave();
+        hud.setSave(RUNTIME.save);
+        hud.refreshPhone();
+        return RUNTIME.save;
+      },
+      onVenue: ({ venueId, state, cash = 0, reputation = 0, xp = 0 }) => {
+        const save = RUNTIME.save;
+        const profile = save.profile;
+        const nextXp = Math.max(0, (profile.xp || 0) + (Number(xp) || 0));
+        RUNTIME.save = {
+          ...save,
+          world: {
+            ...(save.world || {}),
+            venues: { ...(save.world?.venues || {}), [venueId]: state },
+          },
+          profile: {
+            ...profile,
+            cash: Math.max(0, (profile.cash || 0) + (Number(cash) || 0)),
+            reputation: Math.max(0, (profile.reputation || 0) + (Number(reputation) || 0)),
+            xp: nextXp,
+          },
+          progress: { ...save.progress, level: levelForXp(nextXp).level, xp: nextXp },
+          modified: Date.now(),
+        };
+        RUNTIME.save = pushAlert(RUNTIME.save, {
+          kind: 'venue',
+          title: `${venueById(venueId)?.name || 'Midtown'} paid out`,
+          body: `${cash ? `$${cash} · ` : ''}${reputation ? `+${reputation} rep · ` : ''}${xp ? `+${xp} XP` : 'Noted in your file.'}`,
+          section: 'jobs',
+        });
+        persistSave();
+        hud.setSave(RUNTIME.save);
+        hud.refreshPhone();
+        return RUNTIME.save;
+      },
+      onStudioBooking: ({ save: next, booking } = {}) => {
+        // The desk already produced the next save (cash, XP, venue block); the
+        // host only records it and tells the phone, exactly like a venue payout.
+        if (!next) return RUNTIME.save;
+        RUNTIME.save = pushAlert(next, {
+          kind: 'venue',
+          title: `Studio 808 booked · ${booking?.label || 'session'}`,
+          body: `${booking?.line || 'Your name is on the room sheet.'}`,
+          section: 'jobs',
+        });
+        persistSave();
+        hud.setSave(RUNTIME.save);
+        hud.refreshPhone();
+        return RUNTIME.save;
+      },
+      onLabelOffer: ({ save: next, take } = {}) => {
+        // The take qualified; the label's meeting is on the phone before the
+        // player walks next door.
+        if (!next) return RUNTIME.save;
+        RUNTIME.save = pushAlert(next, {
+          kind: 'venue',
+          title: 'Northside heard the take',
+          body: `${take?.gradeLabel || 'Clean take'}${take?.percent != null ? ` · ${take.percent}%` : ''} · the label office on Studio Row has a meeting for you.`,
+          section: 'messages',
+        });
+        persistSave();
+        hud.setSave(RUNTIME.save);
+        hud.refreshPhone();
+        return RUNTIME.save;
+      },
+      onLabelDeal: ({ save: next, result, choice } = {}) => {
+        if (!next) return RUNTIME.save;
+        RUNTIME.save = pushAlert(next, {
+          kind: 'venue',
+          title: choice === 'sign' ? `Signed to Northside · $${result?.cash ?? 0} advance` : 'Passed on Northside',
+          body: result?.line || 'The label remembers the meeting.',
+          section: 'jobs',
+        });
+        persistSave();
+        hud.setSave(RUNTIME.save);
+        hud.refreshPhone();
+        return RUNTIME.save;
+      },
+      onSecondSingleComplete: ({ save: next, title } = {}) => {
+        // The last objective is paid through the same career reward path as a
+        // story mission: once, idempotently, and in the existing wallet.
+        if (!next) return RUNTIME.save;
+        const applied = applyMissionResult(next, {
+          missionId: SECOND_SINGLE_ID,
+          rewards: SECOND_SINGLE.rewards,
+        });
+        if (!applied.ok) {
+          RUNTIME.save = next;
+          persistSave();
+          hud.setSave(RUNTIME.save);
+          return RUNTIME.save;
+        }
+        const gained = applied.duplicate ? { cash: 0, reputation: 0, xp: 0 } : applied.granted;
+        RUNTIME.save = pushAlert(applied.save, {
+          kind: 'venue',
+          title: applied.duplicate ? 'Second Door · already paid' : 'Second Door · mission complete',
+          body: `“${title || 'Second Door'}” is in Records · +$${gained.cash} · +${gained.reputation} rep · +${gained.xp} XP`,
+          section: 'jobs',
+        });
+        persistSave();
+        hud.setSave(RUNTIME.save);
+        hud.refreshPhone();
+        return RUNTIME.save;
+      },
+      onMusic: ({ save: next, title, body, section = 'jobs' } = {}) => {
+        // The portfolio, the release desk and the release itself all produce a
+        // whole save; the host only records it, tells the phone and persists.
+        if (!next) return RUNTIME.save;
+        RUNTIME.save = title ? pushAlert(next, { kind: 'venue', title, body: body || '', section }) : next;
+        persistSave();
+        hud.setSave(RUNTIME.save);
+        hud.refreshPhone();
+        return RUNTIME.save;
+      },
+      onReleaseDay: ({ day }) => {
+        // Imani's second brief follows the first record that actually earned:
+        // the mission is armed once, from the settlement, and its own note is
+        // the introduction. Nothing is paid until the take exists.
+        const second = startSecondSingle(RUNTIME.save, { day });
+        if (second.ok) {
+          RUNTIME.save = receiveMessage(second.save, NORTHSIDE_LABEL.contactId, second.line);
+          hud.showToast('Imani · a second single is waiting in Messages', 5.4);
+        }
+        // PRESS HOUSE campaigns advance on the same midnight clock that pays
+        // royalties, and each campaign night is written once.
+        const promotion = resolvePromotionDay(RUNTIME.save, { day });
+        if (promotion.changed) {
+          RUNTIME.save = promotion.save;
+          promotion.finished.forEach((campaign) => {
+            RUNTIME.save = receiveMessage(RUNTIME.save, NORTHSIDE_LABEL.contactId, promotionReaction(campaign));
+          });
+          if (promotion.finished.length) {
+            const gained = promotion.finished.reduce((sum, campaign) => sum + (campaign.results?.followers || 0), 0);
+            hud.showToast(`PRESS HOUSE · campaign finished · +${gained} followers`, 5.2);
+          } else if (promotion.entries.length) {
+            hud.showToast(`PRESS HOUSE · +${promotion.following} followers tonight`, 4.4);
+          }
+        }
+        // The first released master opens both rooms that work it: PRESS HOUSE
+        // on Studio Row and The Crown's stage. Imani says it once, in her own
+        // thread, and the flags make both introductions survive a reload.
+        const released = readMusic(RUNTIME.save).tracks.filter((track) => track.status === 'released');
+        if (released.length) {
+          // Imani points at the strongest released master, not the newest file.
+          const lead = released.slice().sort((a, b) => (b.percent || 0) - (a.percent || 0))[0];
+          const flags = RUNTIME.save.world?.story?.flags || {};
+          if (!flags['press-house-introduced']) {
+            RUNTIME.save = withStoryFlags(
+              receiveMessage(
+                RUNTIME.save,
+                NORTHSIDE_LABEL.contactId,
+                `PRESS HOUSE is on Studio Row, between the label office and Vinyl & Tape. They work campaigns by the night — take them “${lead.title}” and let the city hear it.`,
+              ),
+              { 'press-house-introduced': true },
+            );
+            hud.showToast('Imani · PRESS HOUSE is on Studio Row', 5.2);
+          }
+          if (!flags['crown-invited']) {
+            RUNTIME.save = withStoryFlags(
+              receiveMessage(
+                RUNTIME.save,
+                NORTHSIDE_LABEL.contactId,
+                `THE CROWN has a Tuesday slot with your name on it. Bring released songs — a set is three at most — and hit the drops. A real room remembers a real set.`,
+              ),
+              { 'crown-invited': true },
+            );
+            hud.showToast('Imani · THE CROWN has a slot for you', 5.4);
+          }
+        }
+        // The game-day royalty settlement: every released master pays its
+        // agreement once, and the ledger is what makes a reload a no-op.
+        const result = settleReleaseDay(RUNTIME.save, { day });
+        if (result.entries.length) {
+          RUNTIME.save = pushAlert(result.save, {
+            kind: 'venue',
+            title: `Royalties · night ${day}`,
+            body: `$${result.paid} from ${result.entries.length} record${result.entries.length === 1 ? '' : 's'} · settled once in the ledger.`,
+            section: 'jobs',
+          });
+          // How the record performed is what earns the second chance: the offer
+          // is written once, from the ledger that just paid.
+          const followUp = checkFollowUp(RUNTIME.save, { day });
+          if (followUp.ok) {
+            // The message carries its own alert; a second one would just repeat it.
+            RUNTIME.save = receiveMessage(followUp.save, NORTHSIDE_LABEL.contactId, followUp.line);
+            hud.showToast(`Northside wants a follow-up · ${followUp.followUp.rate}% and a covered room`, 5.2);
+          }
+        }
+        persistSave();
+        hud.setSave(RUNTIME.save);
+        hud.refreshPhone();
+        if (result.entries.length) {
+          hud.showToast(`Royalties · +$${result.paid} from ${result.entries.length} record${result.entries.length === 1 ? '' : 's'}`, 4.6);
+        }
+        return RUNTIME.save;
+      },
+      onPromotion: ({ save: next, campaign = null, line = '' } = {}) => {
+        // PRESS HOUSE writes the campaign or the remembered selection; the host
+        // persists it and tells the phone. The wallet was already debited.
+        if (!next) return RUNTIME.save;
+        RUNTIME.save = campaign
+          ? pushAlert(next, {
+              kind: 'venue',
+              title: `PRESS HOUSE · ${campaign.name}`,
+              body: `${line} $${campaign.cost} · ${campaign.nights} nights · “${campaign.title}”`,
+              section: 'jobs',
+            })
+          : next;
+        persistSave();
+        hud.setSave(RUNTIME.save);
+        hud.refreshPhone();
+        return RUNTIME.save;
+      },
+      onCrownShow: ({ save: next, result }) => {
+        if (!next || !result) return RUNTIME.save;
+        const set = (result.setlist || []).map((track) => `“${track.title}”`).join(' · ');
+        RUNTIME.save = pushAlert(next, {
+          kind: 'show',
+          title: `THE CROWN · ${result.format.title}`,
+          body: `${set ? `${set} · ` : ''}${result.sold}/${result.capacity} in · ${result.crowd?.label || 'Room'} crowd · score ${result.quality} · $${result.cash}${
+            result.guarantee ? ` (incl. $${result.guarantee} guarantee)` : ''
+          } · +${result.reputation} rep · career +${result.careerXp} XP · +${result.following} followers${
+            result.headliner ? ' · HEADLINER UNLOCKED' : ''
+          }`,
+          section: 'jobs',
+        });
+        // Imani reads the room back: a strong set earns the return slot, a weak
+        // one is named plainly. Both are consequences, not consolation prizes.
+        const line =
+          result.quality >= 70
+            ? `That Crown set moved ${result.following} people onto the list. Ivy wants you back — the return slot carries a $${CROWN_GUARANTEE} guarantee if the room holds. Do not waste it.`
+            : result.quality >= 42
+              ? `A ${result.crowd?.label?.toLowerCase() || 'warm'} room, ${result.sold} in. Nothing broke and nothing broke out. Play the next set like the last song matters.`
+              : `That was a polite room, not a Crown room. The stage stays yours, but the door will be lighter next time — bring a set worth the walk.`;
+        RUNTIME.save = receiveMessage(RUNTIME.save, NORTHSIDE_LABEL.contactId, line);
+        persistSave();
+        hud.setSave(RUNTIME.save);
+        hud.refreshPhone();
+        return RUNTIME.save;
+      },
+      onCircuitShow: ({ save: next, result }) => {
+        if (!next || !result) return RUNTIME.save;
+        RUNTIME.save = pushAlert(next, {
+          kind: 'booking',
+          title: `${result.support ? `${result.headliner} · support` : result.venueName} · ${result.title}`,
+          body: `${result.support ? `${result.venueName} · ` : ''}${result.promoter} · ${result.crowd.label} crowd · score ${result.score}/${result.threshold} · ${
+            result.success ? `$${result.cash} guarantee + share` : 'guarantee withheld'
+          }${result.followers ? ` · +${result.followers} followers` : ''} · +${result.reputation} rep · ${result.scene.label}`,
+          section: 'bookings',
+        });
+        // The promoter remembers the room in their own thread, not a popup.
+        const line = result.support
+          ? result.success
+            ? `${result.headliner} kept you on the bill: ${result.score} on the room's card, ${result.followers} of their crowd on your list. The scene noticed. ${result.headliner} will ask again if the room stays yours.`
+            : `${result.headliner}'s crowd did not come with you — ${result.score} against the ${result.threshold} the bill needed. No guarantee, but the room is still there. Play it again before you ask for a bigger slot.`
+          : result.success
+            ? `${result.venueName} set landed: ${result.score} on the room's card, ${result.followers} new names on the list. I will put you on the next board.`
+            : `That set did not clear the room — ${result.score} against the ${result.threshold} I needed. The guarantee stays with the house. Play the next one like it costs you something.`;
+        RUNTIME.save = receiveMessage(RUNTIME.save, result.promoterId, line);
+        persistSave();
+        hud.setSave(RUNTIME.save);
+        hud.refreshPhone();
+        return RUNTIME.save;
+      },
+      onBookingSync: ({ day, hour }) => {
+        const result = ensureBookings(RUNTIME.save, { day, hour });
+        let next = result.changed ? result.save : RUNTIME.save;
+        // The support bill rolls with the same night: scenes that cleared their
+        // gates put a headliner's slot on the phone, and an old slot expires.
+        const support = ensureSupportOffers(next, { day, hour, standing: promoterStandings(next) });
+        if (support.changed) next = support.save;
+        if (!result.changed && !support.changed) return RUNTIME.save;
+        RUNTIME.save = next;
+        persistSave();
+        hud.setSave(RUNTIME.save);
+        return RUNTIME.save;
+      },
+      onOpportunitySync: ({ day, hour }) => {
+        const result = ensureOpportunities(RUNTIME.save, { day, hour });
+        if (!result.changed) return RUNTIME.save;
+        RUNTIME.save = result.save;
+        if (result.offers?.length) {
+          // The board is a phone notification, not a silent table refresh.
+          RUNTIME.save = pushAlert(RUNTIME.save, {
+            kind: 'opportunity',
+            title: 'Opportunity board · new posts',
+            body: result.offers.map((offer) => `${offer.title} ($${offer.pay})`).join(' · '),
+            section: 'jobs',
+          });
+        }
+        if (result.missed?.length) {
+          RUNTIME.save = pushAlert(RUNTIME.save, {
+            kind: 'opportunity',
+            title: 'Missed work',
+            body: `${result.missed.map((entry) => entry.title).join(' · ')} · the hosts noticed.`,
+            section: 'jobs',
+          });
+        }
+        persistSave();
+        hud.setSave(RUNTIME.save);
+        return RUNTIME.save;
+      },
+      onOpportunityWork: ({ venueId, day, hour }) => {
+        const result = settleOpportunityAfterVenueWork(RUNTIME.save, { venueId, day, hour });
+        if (!result?.save) return null;
+        if (!result.ok) {
+          RUNTIME.save = result.save;
+          persistSave();
+          hud.setSave(RUNTIME.save);
+          return null;
+        }
+        RUNTIME.save = pushAlert(result.save, {
+          kind: 'opportunity',
+          title: `Job done · ${result.offer.title}`,
+          body: `$${result.reward.cash} · +${result.reward.reputation} rep · +${result.reward.xp} XP · career +${result.reward.careerXp} XP · +${result.reward.followers} followers`,
+          section: 'jobs',
+        });
+        persistSave();
+        hud.setSave(RUNTIME.save);
+        hud.showToast(
+          `${result.offer.title} · $${result.reward.cash} · +${result.reward.reputation} rep · +${result.reward.followers} followers`,
+          5,
+        );
+        audio.success();
+        return result;
+      },
+      onBookingArrival: ({ venueId, day, hour }) => {
+        const arrival = greetBookingArrival(RUNTIME.save, { venueId, day, hour });
+        if (!arrival?.save) return null;
+        if (arrival.line) {
+          RUNTIME.save = arrival.save;
+          persistSave();
+          hud.setSave(RUNTIME.save);
+        }
+        return arrival;
+      },
+      onBookingComplete: ({ venueId, action, day, hour, success, result: activity }) => {
+        const result = completeBooking(RUNTIME.save, { venueId, action, day, hour, success, result: activity });
+        if (!result?.save) return null;
+        RUNTIME.save = result.save;
+        persistSave();
+        hud.setSave(RUNTIME.save);
+        hud.refreshPhone();
+        return result;
+      },
+      onDebugSave: (next) => {
+        if (!next) return RUNTIME.save;
+        RUNTIME.save = next;
+        persistSave();
+        return RUNTIME.save;
+      },
+      onCareerActivity: ({ venueId, action, day, success }) => {
+        const result = applyCareerActivity(RUNTIME.save, { venueId, action, day, success });
+        if (!result?.save) return null;
+        RUNTIME.save = pushAlert(result.save, {
+          kind: 'career',
+          title: result.success ? `Career gig · ${result.gig.title}` : `Career setback · ${result.gig.title}`,
+          body: result.success
+            ? `$${result.cash} · +${result.careerXp} career XP · +${result.reputation} rep${
+                result.milestones.length ? ` · ${result.milestones.length} milestone unlocked` : ''
+              }`
+            : result.line,
+          section: 'jobs',
+        });
+        persistSave();
+        hud.setSave(RUNTIME.save);
+        hud.refreshPhone();
+        return result;
+      },
+      onCareerWork: ({ venueId, hour, day, sideId }) => {
+        // The night, not the calendar day: a shift worked after midnight
+        // belongs to the night the booking board is still on.
+        const night = bookingNight(day, hour);
+        const result = sideId
+          ? applySideWork(RUNTIME.save, { sideId, venueId, hour, day, night })
+          : applyCareerWork(RUNTIME.save, { venueId, hour, day, night });
+        if (!result) return null;
+        const nextXp = result.save.profile?.xp || 0;
+        RUNTIME.save = {
+          ...result.save,
+          progress: { ...result.save.progress, level: levelForXp(nextXp).level, xp: nextXp },
+        };
+        RUNTIME.save = pushAlert(RUNTIME.save, {
+          kind: 'job',
+          title: `${careerWork(RUNTIME.save, { hour }).label} · ${result.rank}`,
+          body: `$${result.cash} · +${result.reputation} rep · career +${result.careerXp} XP${
+            result.tierUp ? ' · RANK UP' : ''
+          }`,
+          section: 'jobs',
+        });
+        persistSave();
+        hud.setSave(RUNTIME.save);
+        hud.refreshPhone();
+        return result;
+      },
+      onWorldClock: ({ hour, day }) => {
+        RUNTIME.save = { ...RUNTIME.save, world: { ...(RUNTIME.save.world || {}), hour, day } };
+        persistSave();
+        hud.setSave(RUNTIME.save);
+        return RUNTIME.save;
+      },
+      onPhone: (action, payload = {}) => {
+        const save = RUNTIME.save;
+        let next = save;
+        if (action === 'save' || action === 'saveSettings') {
+          persistSave();
+          hud.showToast(action === 'save' ? 'Career saved.' : 'Settings saved.', 2.4);
+          return RUNTIME.save;
+        }
+        if (action === 'send') {
+          next = sendMessage(save, payload.contactId, payload.text).save;
+        } else if (action === 'call') {
+          const result = logCall(save, payload.contactId);
+          next = result.save;
+          if (result.line) hud.showToast(`Call · ${result.line}`, 4);
+        } else if (action === 'readThread') {
+          next = markThreadRead(save, payload.contactId);
+          // The brief's first objective is the phone: reading Imani's note is
+          // the decision to take the record on. No other thread counts.
+          if (payload.contactId === NORTHSIDE_LABEL.contactId) {
+            const stepped = advanceSecondSingle(next, 'message-read');
+            if (stepped.ok) {
+              next = stepped.save;
+              hud.showToast(`Objective: ${stepped.stepLabel}`, 3.6);
+            }
+          }
+        } else if (action === 'readAlerts') {
+          next = markAlertsRead(save);
+        } else if (action === 'readAlert') {
+          next = markAlertRead(save, payload.id);
+        } else if (action === 'clearAlerts') {
+          next = clearAlerts(save);
+        } else if (action === 'acceptBooking') {
+          const night = bookingNight(payload.day ?? save.world?.day, payload.hour ?? save.world?.hour);
+          const slots = save.world?.supportSlots;
+          if (slots?.day === night && slots.offers?.some((offer) => offer.status === 'accepted')) {
+            hud.showToast('You already have a support slot tonight. One bill a night.', 3.6);
+            return RUNTIME.save;
+          }
+          const result = acceptBooking(save, {
+            id: payload.id,
+            day: payload.day ?? save.world?.day,
+            hour: payload.hour ?? save.world?.hour,
+          });
+          if (result.ok) {
+            next = result.save;
+            hud.showToast(`${result.offer.npcName} · ${result.offer.venueName} booked.`, 3.4);
+          } else {
+            hud.showToast(result.reason, 3.4);
+          }
+        } else if (action === 'declineBooking') {
+          const result = declineBooking(save, {
+            id: payload.id,
+            day: payload.day ?? save.world?.day,
+            hour: payload.hour ?? save.world?.hour,
+          });
+          if (result.ok) {
+            next = result.save;
+            hud.showToast(`${result.offer.npcName} · offer passed.`, 3.4);
+          } else {
+            hud.showToast(result.reason, 3.4);
+          }
+        } else if (action === 'acceptSupport') {
+          const result = acceptSupportOffer(save, {
+            id: payload.id,
+            day: payload.day ?? save.world?.day,
+            hour: payload.hour ?? save.world?.hour,
+            standing: promoterStandings(save),
+          });
+          if (result.ok) {
+            next = result.save;
+            hud.showToast(
+              `${result.offer.artistName} · support at ${result.offer.venueName} · $${result.offer.guarantee} guarantee.`,
+              4,
+            );
+          } else {
+            hud.showToast(result.reason, 3.6);
+          }
+        } else if (action === 'declineSupport') {
+          const result = declineSupportOffer(save, {
+            id: payload.id,
+            day: payload.day ?? save.world?.day,
+            hour: payload.hour ?? save.world?.hour,
+          });
+          if (result.ok) {
+            next = result.save;
+            hud.showToast(`${result.offer.artistName} · slot passed.`, 3.4);
+          } else {
+            hud.showToast(result.reason, 3.4);
+          }
+        } else if (action === 'acceptOpportunity') {
+          const result = acceptOpportunity(save, {
+            id: payload.id,
+            day: payload.day ?? save.world?.day,
+            hour: payload.hour ?? save.world?.hour,
+          });
+          if (result.ok) {
+            next = pushAlert(result.save, {
+              kind: 'opportunity',
+              title: `Taken · ${result.offer.title}`,
+              body: `${result.offer.hostName} · $${result.offer.pay} on completion · ${venueById(result.offer.venueId)?.name || result.offer.venueId}`,
+              section: 'jobs',
+            }) || result.save;
+            hud.showToast(result.line, 3.8);
+          } else {
+            hud.showToast(result.message, 3.4);
+          }
+        } else if (action === 'declineOpportunity') {
+          const result = declineOpportunity(save, { id: payload.id });
+          if (result.ok) {
+            next = result.save;
+            hud.showToast(result.line, 3.4);
+          } else {
+            hud.showToast(result.message, 3);
+          }
+        } else if (action === 'switchCareer') {
+          const result = switchCareer(save, payload.careerId, { day: payload.day ?? save.world?.day });
+          if (result.ok) {
+            next = result.save;
+            hud.showToast(
+              `${result.label} · work at ${venueById(result.venueId)?.name || 'Midtown'} · cash, reputation and contacts carry over.`,
+              5,
+            );
+          } else {
+            hud.showToast(result.reason, 3.4);
+          }
+        } else if (action === 'shift') {
+          next = pushAlert(save, {
+            kind: 'job',
+            title: 'Shift paid',
+            body: `${venueById(payload.venueId)?.name || 'Midtown'} · $${payload.pay}`,
+            section: 'jobs',
+          });
+        } else if (action === 'repairVehicle' || action === 'refuelVehicle') {
+          const result = action === 'repairVehicle' ? applyRepair(save, payload.id) : applyRefuel(save, payload.id);
+          if (result) {
+            next = result.save;
+            hud.showToast(result.line, 3.4);
+          } else {
+            hud.showToast('That service is not available right now.', 3);
+          }
+        } else if (action === 'paintVehicle') {
+          const result = paintVehicle(save, payload.id, payload.paint);
+          if (result) {
+            next = result.save;
+            session.setVehiclePaint(result.paint.hex);
+            hud.showToast(`Van painted ${result.paint.label.toLowerCase()}.`, 2.6);
+          }
+        } else if (action === 'setting') {
+          next = { ...save, settings: { ...(save.settings || {}), [payload.key]: payload.value } };
+          if (payload.key === 'sound') audio.setMuted(!payload.value);
+          if (payload.key === 'profile') session.applyProfile(payload.value);
+          if (payload.key === 'displayProfile') {
+            applyDisplaySettings(next.settings);
+            session.applyDisplayProfile(payload.value);
+          }
+          if (payload.key === 'uiScale') {
+            applyDisplaySettings(next.settings);
+            hud.showToast(`UI scale: ${Math.round(uiScaleFor(next.settings.displayProfile, next.settings.uiScale) * 100)}%.`, 2.6);
+          }
+          if (payload.key === 'timeOfDay') session.setTimeOfDay(payload.value);
+          if (payload.key === 'weatherFx') session.setWeatherFx(payload.value);
+          if (payload.key === 'reducedMotion') hud.showToast('Reduced motion applies to the next launch.', 3);
+        } else if (action === 'openAssetLibrary') {
+          // Delivered assets are world content. This overlay edits the placement
+          // document only; no career field is read or written by it.
+          openAssetLibrary({ session });
+        } else if (action === 'openAvatarStudio') {
+          // The creator saves parameters, never a baked mesh: only
+          // `profile.avatar` changes, and the revision guard still applies.
+          openAvatarStudio({
+            avatar: save.profile?.avatar,
+            wardrobe: save.profile?.wardrobe,
+            // Saved looks live on the same save as the avatar and are written
+            // through the same revision guard: a look can never cost cash,
+            // reputation or a mission, and a stale save is still rejected.
+            onWardrobe: (wardrobe) => {
+              RUNTIME.save = wardrobeToSave(RUNTIME.save, wardrobe);
+              persistSave();
+              hud.setSave(RUNTIME.save);
+            },
+            onSave: (avatar) => {
+              const applied = applyAvatarToSave(RUNTIME.save, avatar);
+              if (!applied.ok) {
+                hud.showToast(applied.errors?.[0] || 'That look could not be saved.', 3.4);
+                return;
+              }
+              RUNTIME.save = applied.save;
+              persistSave();
+              hud.setSave(RUNTIME.save);
+              hud.refreshPhone();
+              session.setAvatar(RUNTIME.save.profile.avatar);
+              hud.showToast('Look updated.', 2.4);
+            },
+          });
+          return RUNTIME.save;
+        }
+        RUNTIME.save = next;
+        persistSave();
+        hud.setSave(RUNTIME.save);
+        hud.refreshPhone();
+        return RUNTIME.save;
+      },
+      onViolation: ({ fine }) => {
+        const cash = Math.max(0, (RUNTIME.save.profile?.cash || 0) - (Number(fine) || 0));
+        const base = {
+          ...RUNTIME.save,
+          profile: { ...RUNTIME.save.profile, cash },
+          modified: Date.now(),
+        };
+        RUNTIME.save = pushAlert(
+          addWear(base, activeVehicleId(base), 2) || base,
+          { kind: 'fine', title: 'Traffic violation', body: `Fined $${fine}. Drive it clean or pay it twice.`, section: 'alerts' },
+        );
+        persistSave();
+        hud.setSave(RUNTIME.save);
+        return RUNTIME.save;
+      },
+      onVehicle: ({ vehicleId, meters }) => {
+        const next = burnFuel(RUNTIME.save, vehicleId, meters);
+        if (!next) return null;
+        RUNTIME.save = next;
+        persistSave();
+        hud.setSave(next);
+        return next;
+      },
+      onImpact: ({ vehicleId, impact }) => {
+        // A hard collision dents the body. Severity scales with the speed lost.
+        const damage = impactWear(impact);
+        const next = addWear(RUNTIME.save, vehicleId, damage);
+        if (!next) return null;
+        RUNTIME.save = next;
+        persistSave();
+        hud.setSave(next);
+        const condition = (next.world?.garage?.vehicles || []).find((entry) => entry.id === vehicleId)?.condition ?? 100;
+        hud.showToast(
+          condition < 25
+            ? `Hard impact — bodywork at ${condition}%. Get it to a garage.`
+            : `Hard impact — bodywork lost ${damage}% condition.`,
+          2.8,
+        );
+        return next;
+      },
+      onRelease: (payload) => {
+        // A replayed mission may reach the console again, but it must not bank
+        // another release or its reputation/XP: first-clear rewards stay first-clear.
+        const activeMissionId = RUNTIME.session?.debugState?.missionId;
+        const replaying =
+          activeMissionId && RUNTIME.save?.progress?.missionsCompleted?.includes(activeMissionId);
+        if (replaying) return;
+        const result = addRelease(RUNTIME.save, payload);
+        if (result.ok) {
+          RUNTIME.save = result.save;
+          persistSave();
+          hud.setSave(RUNTIME.save);
+          hud.refreshPhone();
+        }
+      },
+      onStudioRelease: (payload) => {
+        // A bounced console session is a record: it joins the same portfolio and
+        // the same royalty ledger as everything else, and pays nothing until the
+        // city day turns.
+        const result = publishConsoleMaster(RUNTIME.save, {
+          title: payload?.title,
+          genre: payload?.genre,
+          channel: payload?.channel,
+          signature: payload?.signature,
+          day: RUNTIME.save?.world?.day ?? 1,
+          hour: RUNTIME.save?.world?.hour ?? null,
+        });
+        if (!result.ok) return { ok: false, reason: result.reason };
+        RUNTIME.save = result.save;
+        persistSave();
+        hud.setSave(RUNTIME.save);
+        hud.refreshPhone();
+        hud.showToast(result.line, 5);
+        return { ok: true, line: result.line, track: result.track };
+      },
+      onContinueStory: (nextMission) => startGame(nextMission),
+      onExit: showMenu,
+    },
+  });
+  RUNTIME.session = session;
+
+  hud.bind({
+    phoneAction: (action, payload) => session.phoneAction(action, payload),
+    phoneNav: (pointId) => session.navigateTo(pointId),
+    phoneRead: (contactId) => session.phoneAction('readThread', { contactId }),
+    promptTap: () => session.tapInteract(),
+    camera: () => session.cycleVehicleCamera(),
+    drivingView: (active) => session.setDrivingView(active),
+    save: () => {
+      const result = persistSave();
+      hud.showToast(result.ok ? 'Career saved.' : 'Could not save this career.', 3);
+    },
+    dashboard: () => showDashboard('overview', null, 'game'),
+    menu: () => showMenu(),
+    phoneOpen: () => {
+      session.syncPhone();
+      hud.refreshPhone();
+    },
+    phoneClose: () => {
+      hud.refreshPhone();
+    },
+    choice: () => {
+      // Choices are recorded on the mission run; effects surface in later missions.
+    },
+  });
+
+  session.start(missionId, options);
+  window.__TGG_WORLD__ = {
+    session,
+    hud,
+    get save() {
+      return RUNTIME.save;
+    },
+    get project() {
+      return RUNTIME.project;
+    },
+    graphics: () => RUNTIME.session?.graphics?.() || null,
+    startGame,
+    showMenu,
+    showDashboard,
+    showAgency,
+    missions: MISSIONS,
+    persistSave,
+    get agency() {
+      return RUNTIME.agency;
+    },
+    get clients() {
+      return RUNTIME.clients;
+    },
+    get agencyBusy() {
+      return RUNTIME.agencyBusy;
+    },
+    get ai() {
+      return { provider: app.ai.provider, model: app.ai.model, baseUrl: app.ai.baseUrl, proxyUrl: app.ai.proxyUrl, keySet: !!app.ai.apiKey };
+    },
+    // Acceptance hook, present only on a #debug URL. It skips mission locks so
+    // a late chapter can be played without a finished Act 4; everything else
+    // (scene, beats, decisions, rewards, save) is the normal path.
+    ...(location.hash === '#debug' ? {
+      // Opens the studio console with the synthetic-device self-test queued,
+      // so the record path can be proven where no microphone exists.
+      debugStudioConsole: (options = {}) => {
+        RUNTIME.session?.openStudioConsole(options);
+        return true;
+      },
+      // Publishes a verified `.tggworld` package from the Builder into the running
+      // session and mounts it. A QA surface for the creation-to-game pipeline.
+      debugDeliverWorldPackage: (text) =>
+        RUNTIME.session?.debugDeliverWorldPackage?.(text) ??
+        Promise.resolve({ ok: false, errors: [{ id: 'no_session', message: 'No World session is running.' }] }),
+      debugDeliveredAssets: () => RUNTIME.session?.debugDeliveredAssets?.() ?? [],
+      debugStartMission: (id) => {
+        // In a live game this is the same path the phone uses to switch
+        // missions; startGame() is the menu entry point and rebuilds the whole
+        // HUD and scene, which acceptance runs do not need between missions.
+        if (RUNTIME.session) RUNTIME.session.start(id, { bypassAvailability: true });
+        else startGame(id, { bypassAvailability: true });
+        return { missionId: id };
+      },
+    } : {}),
+  };
+}
+
+function persistAgency() {
+  if (!RUNTIME.agency) return { ok: false };
+  const result = saveAgency(RUNTIME.agency);
+  if (!result.ok) console.warn('[TGG Agency] save failed', result.message);
+  return result;
+}
+
+function persistClients() {
+  if (!RUNTIME.clients) return { ok: false };
+  const result = ClientOps.saveClients(RUNTIME.clients);
+  if (!result.ok) console.warn('[TGG Agency] client save failed', result.message);
+  return result;
+}
+
+function showAgency(view = {}) {
+  clearRoot();
+  if (!RUNTIME.agency) {
+    const loaded = loadAgency();
+    RUNTIME.agency = loaded.state;
+    if (loaded.message) RUNTIME.agencyMessage = loaded.message;
+  }
+  if (!RUNTIME.clients) {
+    const loaded = ClientOps.loadClients();
+    RUNTIME.clients = loaded.registry;
+    if (loaded.message) RUNTIME.agencyMessage = loaded.message;
+  }
+  syncProviders(RUNTIME.agency, app.ai);
+  RUNTIME.agencyView = { ...(RUNTIME.agencyView || {}), ...view };
+  mountAgency(root, {
+    state: RUNTIME.agency,
+    view: RUNTIME.agencyView,
+    busy: RUNTIME.agencyBusy,
+    aiConfig: {
+      provider: app.ai.provider,
+      model: app.ai.model,
+      baseUrl: app.ai.baseUrl,
+      proxyUrl: app.ai.proxyUrl,
+      hasKey: !!app.ai.apiKey,
+    },
+    message: RUNTIME.agencyMessage,
+    clients: RUNTIME.clients,
+    onBack: () => {
+      RUNTIME.agencyView = null;
+      RUNTIME.agencyMessage = '';
+      showMenu();
+    },
+    onAction: handleAgencyAction,
+    onClientAction: handleClientAction,
+  });
+}
+
+function agencyRunNote(state) {
+  const run = state.usage.run || {};
+  const tokens = (run.promptTokens || 0) + (run.completionTokens || 0);
+  const cost = Number(state.usage.costUsd || 0).toFixed(4);
+  return `${run.modelCalls || 0} model call(s) this run · ${tokens} token(s) · $${cost} recorded cost`;
+}
+
+async function runAgencyProjectInMode(state, projectId) {
+  const mode = executionMode(state);
+  if (mode === 'local') {
+    return runAgencyProject(state, projectId);
+  }
+  const ready = agencyProviderReady(state);
+  if (!ready.ok) return { ok: false, message: ready.message };
+  const signal = RUNTIME.agencyRun.begin();
+  RUNTIME.agencyBusy = true;
+  try {
+    return await runProjectWithProvider(state, projectId, { config: { ...app.ai }, signal });
+  } catch (error) {
+    return { ok: false, message: `Provider run failed: ${error?.message || error}` };
+  } finally {
+    RUNTIME.agencyBusy = false;
+  }
+}
+
+async function withAgencyBusy(work) {
+  RUNTIME.agencyBusy = true;
+  showAgency();
+  try {
+    return await work();
+  } finally {
+    RUNTIME.agencyBusy = false;
+  }
+}
+
+async function executeAgencyTaskInMode(state, taskId) {
+  if (executionMode(state) === 'local') return executeAgencyTask(state, taskId);
+  const ready = agencyProviderReady(state);
+  if (!ready.ok) return { ok: false, message: ready.message };
+  const signal = RUNTIME.agencyRun.begin();
+  RUNTIME.agencyBusy = true;
+  try {
+    return await executeTaskWithProvider(state, taskId, { config: { ...app.ai }, signal });
+  } catch (error) {
+    return { ok: false, message: `Provider call failed: ${error?.message || error}` };
+  } finally {
+    RUNTIME.agencyBusy = false;
+  }
+}
+
+async function handleAgencyAction(type, payload = {}) {
+  const state = RUNTIME.agency;
+  if (!state) return;
+  RUNTIME.agencyMessage = '';
+  const view = RUNTIME.agencyView || { tab: 'command' };
+
+  if (type === 'navigate') {
+    RUNTIME.agencyView = { ...view, ...payload };
+    showAgency();
+    return;
+  }
+  if (type === 'reset') {
+    if (!window.confirm('Reset the TGG AI Production Agency? Projects, tasks and evidence are removed. Client records, TGG World saves and studio projects are not touched.')) return;
+    RUNTIME.agency = resetAgency();
+    syncProviders(RUNTIME.agency, app.ai);
+    RUNTIME.agencyView = { tab: 'command' };
+    RUNTIME.agencyMessage = 'Agency reset. The 1,107 agent configurations are still registered; project history was cleared. Client records are kept.';
+    showAgency();
+    return;
+  }
+  if (type === 'saveProvider') {
+    const patch = {};
+    if (payload.provider) patch.provider = payload.provider;
+    if (typeof payload.model === 'string' && payload.model.trim()) patch.model = payload.model.trim();
+    if (typeof payload.baseUrl === 'string') patch.baseUrl = payload.baseUrl.trim();
+    if (typeof payload.proxyUrl === 'string') patch.proxyUrl = payload.proxyUrl.trim();
+    if (typeof payload.apiKey === 'string' && payload.apiKey.trim()) patch.apiKey = payload.apiKey.trim();
+    if (typeof payload.clearKey === 'boolean' && payload.clearKey) patch.apiKey = '';
+    setProvider(patch);
+    syncProviders(state, app.ai);
+    persistAgency();
+    const route = providerRoute(app.ai);
+    RUNTIME.agencyMessage = route.available
+      ? `Provider settings saved for ${route.label} · ${route.model}. The key is stored only in this browser and is never written into agency state.`
+      : `Provider settings saved, but model calls are still unavailable: ${route.reason}`;
+    showAgency();
+    return;
+  }
+  if (type === 'setMode') {
+    state.execution.mode = payload.mode === 'provider' ? 'provider' : 'local';
+    syncProviders(state, app.ai);
+    persistAgency();
+    if (state.execution.mode === 'provider') {
+      const ready = agencyProviderReady(state);
+      RUNTIME.agencyMessage = ready.ok
+        ? `Provider mode active: ${ready.label} · ${ready.model}. Every task will make a real model call and be reviewed by a second model call.`
+        : `Provider mode selected but no route is configured: ${ready.message}`;
+    } else {
+      RUNTIME.agencyMessage = 'Local deterministic mode active. No model calls are made and no cost is recorded.';
+    }
+    showAgency();
+    return;
+  }
+  if (type === 'saveExecution') {
+    const execution = state.execution;
+    if (payload.timeoutMs != null) execution.timeoutMs = Math.max(5_000, Math.min(300_000, Number(payload.timeoutMs) || 60_000));
+    if (payload.retryAttempts != null) execution.retryAttempts = Math.max(0, Math.min(5, Number(payload.retryAttempts) || 0));
+    if (payload.maxCallsPerRun != null) state.usage.budget.maxCallsPerRun = Math.max(1, Math.min(200, Number(payload.maxCallsPerRun) || 24));
+    const input = Number(payload.inputPerMTok);
+    const output = Number(payload.outputPerMTok);
+    execution.pricing = {
+      inputPerMTok: Number.isFinite(input) && input >= 0 ? input : null,
+      outputPerMTok: Number.isFinite(output) && output >= 0 ? output : null,
+    };
+    if (typeof payload.model === 'string') execution.models = { ...(execution.models || {}), '*': payload.model.trim() };
+    ['research', 'design', 'build', 'test', 'review', 'integrate', 'docs', 'delivery'].forEach((kind) => {
+      if (typeof payload[`model_${kind}`] === 'string' && payload[`model_${kind}`].trim()) {
+        execution.models[kind] = payload[`model_${kind}`].trim();
+      } else if (payload[`model_${kind}`] === '') {
+        delete execution.models[kind];
+      }
+    });
+    persistAgency();
+    RUNTIME.agencyMessage = 'Execution settings saved. Per-call cost is only estimated when both token prices are set.';
+    showAgency();
+    return;
+  }
+  if (type === 'cancelRun') {
+    const cancelled = RUNTIME.agencyRun.abort();
+    RUNTIME.agencyMessage = cancelled ? 'Cancellation requested. The in-flight provider call was aborted and the task returned to its owner.' : 'No provider run is active.';
+    showAgency();
+    return;
+  }
+  if (type === 'createProject') {
+    const result = createAgencyProject(state, payload);
+    if (!result.ok) {
+      RUNTIME.agencyMessage = result.message;
+      showAgency();
+      return;
+    }
+    persistAgency();
+    RUNTIME.agencyView = { ...view, tab: 'projects', projectId: result.project.id };
+    RUNTIME.agencyMessage = `${result.project.name} planned: ${result.tasks.length} work packages across ${result.project.plan.departments.length} departments.`;
+    showAgency();
+    return;
+  }
+  if (type === 'runExample') {
+    if (RUNTIME.agencyBusy) {
+      RUNTIME.agencyMessage = 'A run is already active. Wait for it or cancel it first.';
+      showAgency();
+      return;
+    }
+    const exampleId = `proj-example-${Date.now().toString(36)}`;
+    const code = payload.kind === 'code';
+    const created = createAgencyProject(state, {
+      id: exampleId,
+      name: code ? 'Midnight Arcade · runnable web build' : 'Studio 808 Artist Onboarding Kit',
+      kind: code ? 'web' : 'document',
+      client: 'Studio 808',
+      brief: code
+        ? 'Build a working browser arcade board for Studio 808. It must run from index.html, keep its state in a small pure module, and ship with tests that execute. Deliver the source files, a passing test report and a short handover note.'
+        : 'Create an artist onboarding kit for new artists joining Studio 808 in Meridian. The kit must include a first-week checklist, studio etiquette, payment terms and a contacts sheet. Keep the language plain and avoid jargon. Deliver a checklist, a contacts sheet and a short guide. Do not include legal advice.',
+    });
+    if (!created.ok) {
+      RUNTIME.agencyMessage = created.message;
+      showAgency();
+      return;
+    }
+    const result = await withAgencyBusy(() => runAgencyProjectInMode(state, exampleId));
+    persistAgency();
+    RUNTIME.agencyView = { ...view, tab: 'projects', projectId: exampleId };
+    RUNTIME.agencyMessage = result.ok
+      ? `${result.message} ${created.tasks.length} work packages executed and reviewed. ${agencyRunNote(state)}.`
+      : `Example stopped: ${result.message}`;
+    showAgency();
+    return;
+  }
+  if (type === 'runProject') {
+    if (RUNTIME.agencyBusy) {
+      RUNTIME.agencyMessage = 'A run is already active. Wait for it or cancel it first.';
+      showAgency();
+      return;
+    }
+    const result = await withAgencyBusy(() => runAgencyProjectInMode(state, payload.projectId));
+    persistAgency();
+    RUNTIME.agencyView = { ...view, tab: 'projects', projectId: payload.projectId };
+    RUNTIME.agencyMessage = result.ok
+      ? `${result.message} ${agencyRunNote(state)}.`
+      : `Project stopped: ${result.message}`;
+    showAgency();
+    return;
+  }
+  if (type === 'dispatch') {
+    const ready = dispatchAgencyTasks(state, { projectId: payload.projectId });
+    persistAgency();
+    RUNTIME.agencyMessage = ready.length ? `${ready.length} task(s) dispatched.` : 'No task is ready: dependencies or agents are not available.';
+    showAgency();
+    return;
+  }
+  if (type === 'executeTask') {
+    const task = state.tasks.find((entry) => entry.id === payload.taskId);
+    if (!task) return;
+    if (task.status === 'assigned') {
+      const ready = dispatchAgencyTasks(state, { projectId: task.projectId });
+      if (!ready.some((entry) => entry.id === task.id)) {
+        RUNTIME.agencyMessage = `${task.title} is waiting on a dependency or an available agent.`;
+        showAgency();
+        return;
+      }
+    }
+    const result = await withAgencyBusy(() => executeAgencyTaskInMode(state, task.id));
+    persistAgency();
+    const mode = executionMode(state);
+    RUNTIME.agencyMessage = result.ok
+      ? `${task.title}: artifact produced (${result.artifact.quality}% checks, ${mode === 'provider' ? result.artifact.execution?.model || 'provider' : 'local engine'}) and is awaiting review.`
+      : result.message;
+    showAgency();
+    return;
+  }
+  if (type === 'reassign') {
+    const result = reassignAgencyTask(state, payload.taskId);
+    persistAgency();
+    RUNTIME.agencyMessage = result.message;
+    showAgency();
+    return;
+  }
+  if (type === 'reviewTask') {
+    const result = reviewAgencyTask(state, payload.taskId, { decision: payload.decision || null, approve: !!payload.approve, notes: payload.notes || '' });
+    persistAgency();
+    RUNTIME.agencyMessage = result.message;
+    showAgency();
+    return;
+  }
+  if (type === 'cancelProject') {
+    if (!window.confirm('Cancel this project? Open tasks stop, agents are released and every completed artifact is kept.')) return;
+    const result = cancelAgencyProject(state, payload.projectId, { reason: 'Cancelled by the operator.' });
+    persistAgency();
+    RUNTIME.agencyMessage = result.message;
+    showAgency();
+    return;
+  }
+  if (type === 'resumeProject') {
+    const result = resumeAgencyProject(state, payload.projectId);
+    persistAgency();
+    RUNTIME.agencyMessage = result.message;
+    showAgency();
+    return;
+  }
+  if (type === 'integrate') {
+    const result = integrateAgencyProject(state, payload.projectId);
+    persistAgency();
+    RUNTIME.agencyMessage = result.message;
+    showAgency();
+    return;
+  }
+  if (type === 'deliver') {
+    const result = deliverAgencyProject(state, payload.projectId);
+    persistAgency();
+    RUNTIME.agencyMessage = result.message;
+    showAgency();
+    return;
+  }
+  if (type === 'checkpoint') {
+    const entry = checkpointAgencyProject(state, payload.projectId, { label: 'Manual checkpoint' });
+    persistAgency();
+    RUNTIME.agencyMessage = entry ? `Checkpoint saved: ${entry.completed}/${entry.total} tasks complete.` : 'No project to checkpoint.';
+    showAgency();
+  }
+}
+
+/** Client operations run on their own records and never mutate a project. */
+function handleClientAction(type, payload = {}) {
+  const registry = RUNTIME.clients;
+  if (!registry) return;
+  const state = RUNTIME.agency;
+  const view = RUNTIME.agencyView || { tab: 'clients' };
+  const clientId = payload.clientId || view.clientId || null;
+  const actor = String(payload.actor || '').trim();
+  const authorized = payload.authorized === true;
+
+  const finish = (result) => {
+    persistClients();
+    RUNTIME.agencyMessage = result.message || '';
+    RUNTIME.agencyView = { ...view, tab: 'clients', clientId: result.client?.id || clientId };
+    showAgency();
+  };
+
+  if (type === 'selectClient') {
+    RUNTIME.agencyView = { ...view, tab: 'clients', clientId: payload.clientId };
+    RUNTIME.agencyMessage = '';
+    showAgency();
+    return;
+  }
+  if (type === 'createClient') {
+    const result = ClientOps.createClient(registry, {
+      name: payload.name,
+      company: payload.company,
+      email: payload.email,
+      source: payload.source,
+      projectId: payload.projectId || null,
+    });
+    persistClients();
+    RUNTIME.agencyView = { ...view, tab: 'clients', clientId: result.client?.id || view.clientId || null };
+    RUNTIME.agencyMessage = result.message;
+    showAgency();
+    return;
+  }
+  if (!clientId) {
+    RUNTIME.agencyMessage = 'Select a client first.';
+    showAgency();
+    return;
+  }
+  if (type === 'saveIntake') return finish(ClientOps.updateIntake(registry, clientId, { notes: payload.notes, checklist: payload.checklist }));
+  if (type === 'completeOnboarding') return finish(ClientOps.completeOnboarding(registry, clientId, { actor: actor || 'Producer' }));
+  if (type === 'saveRequirements') return finish(ClientOps.setRequirements(registry, clientId, { summary: payload.summary, scope: payload.scope, nonGoals: payload.nonGoals, acceptance: payload.acceptance }));
+  if (type === 'addEstimate') return finish(ClientOps.createEstimate(registry, clientId, { lines: [{ label: payload.label, quantity: payload.quantity, unitPrice: payload.unitPrice }], contingencyPct: payload.contingencyPct }));
+  if (type === 'createQuote') return finish(ClientOps.createQuote(registry, clientId, {}));
+  if (type === 'approveQuote') return finish(ClientOps.approveQuote(registry, clientId, payload.quoteId, { authorized, actor }));
+  if (type === 'addChangeRequest') return finish(ClientOps.createChangeRequest(registry, clientId, { title: payload.title, requestedBy: 'Client' }));
+  if (type === 'decideChange') return finish(ClientOps.decideChangeRequest(registry, clientId, payload.requestId, { decision: payload.decision, authorized, actor }));
+  if (type === 'addMilestone') return finish(ClientOps.addMilestone(registry, clientId, { title: payload.title }));
+  if (type === 'updateMilestone') return finish(ClientOps.updateMilestone(registry, clientId, payload.milestoneId, { status: payload.status }));
+  if (type === 'createInvoice') return finish(ClientOps.createInvoice(registry, clientId, { amount: payload.amount, dueDate: payload.dueDate }));
+  if (type === 'setInvoiceStatus') return finish(ClientOps.setInvoiceStatus(registry, clientId, payload.invoiceId, payload.status, { authorized, actor }));
+  if (type === 'openTicket') return finish(ClientOps.openTicket(registry, clientId, { subject: payload.subject }));
+  if (type === 'updateTicket') return finish(ClientOps.updateTicket(registry, clientId, payload.ticketId, { status: payload.status }));
+  if (type === 'recordDelivery') {
+    const project = state?.projects.find((entry) => entry.id === payload.projectId) || null;
+    return finish(ClientOps.recordDelivery(registry, clientId, { project, authorized, actor }));
+  }
+  RUNTIME.agencyMessage = `Unknown client action ${type}.`;
+  showAgency();
+}
+
+function aiStatus() {
+  const provider = app.ai?.provider || 'local';
+  return {
+    provider,
+    ready: providerReady(),
+    label: providerStatus(),
+    detail: provider === 'local' ? 'Deterministic local generators. Configure a provider in the studio settings.' : 'External provider configured; refinements require review.',
+  };
+}
+
+function showDashboard(tab = 'overview', artifact = null, origin = 'menu', message = '') {
+  const existing = root.querySelector('.w-dash');
+  if (existing) existing.remove();
+  if (RUNTIME.dash?.origin === 'game' && origin === 'game' && RUNTIME.hud) {
+    RUNTIME.hud.setPaused(true);
+  }
+  const previousGame = root.querySelector('.w-game');
+  if (origin === 'game' && previousGame) {
+    previousGame.style.display = 'none';
+    if (RUNTIME.hud) RUNTIME.hud.setPaused(true);
+  }
+  if (origin === 'menu') clearRoot();
+
+  const navigate = (nextTab, nextArtifact) => {
+    RUNTIME.dash = { tab: nextTab, artifact: nextArtifact, origin, message: '' };
+    showDashboard(nextTab, nextArtifact, origin, '');
+  };
+
+  const remount = (nextMessage = '') => {
+    showDashboard(RUNTIME.dash?.tab || tab, RUNTIME.dash?.artifact || artifact, origin, nextMessage);
+  };
+
+  const actions = {
+    back: () => {
+      if (origin === 'game') {
+        root.querySelector('.w-dash')?.remove();
+        const game = root.querySelector('.w-game');
+        if (game) game.style.display = '';
+        if (RUNTIME.hud) RUNTIME.hud.setPaused(false);
+        RUNTIME.dash = null;
+      } else {
+        RUNTIME.dash = null;
+        showMenu();
+      }
+    },
+    navigate,
+    runStage: (stageId) => {
+      const result = runStage(RUNTIME.project, stageId);
+      persistProject();
+      remount(result.message || result.error || 'Stage updated.');
+    },
+    runReady: () => {
+      const result = runReadyStages(RUNTIME.project, { max: 8 });
+      persistProject();
+      remount(result.message || 'No stage is ready.');
+    },
+    approve: (gateId) => {
+      const result = approveGate(RUNTIME.project, gateId, { by: 'Producer', notes: 'Approved in the production dashboard.' });
+      persistProject();
+      remount(result.message || 'Gate updated.');
+    },
+    withdraw: (gateId) => {
+      const result = withdrawGate(RUNTIME.project, gateId);
+      persistProject();
+      remount(result.message || 'Gate updated.');
+    },
+    revise: (stageId, notes) => {
+      const result = requestRevision(RUNTIME.project, stageId, notes);
+      persistProject();
+      remount(result.message || 'Revision failed.');
+    },
+    refine: async (stageId) => {
+      const status = aiStatus();
+      if (!status.ready || status.provider === 'local') {
+        remount('Configure Google AI Studio or TGG AI in studio settings first.');
+        return;
+      }
+      remount('Refining with AI — this can take a moment.');
+      const result = await refineStageWithProvider(RUNTIME.project, stageId, {
+        completeFn: (prompt, opts) => completeJSON(prompt, opts),
+        providerLabel: `${status.provider} · ${app.ai.model || 'default model'}`,
+        actor: 'AI refinement',
+      });
+      persistProject();
+      showDashboard(RUNTIME.dash?.tab || 'pipeline', RUNTIME.dash?.artifact || null, origin, result.message);
+    },
+    reset: () => {
+      if (!window.confirm('Reset the TGG World production project? The founding pass will regenerate all sixteen deliverables. Career saves are not touched.')) return;
+      const result = resetWorldProduction({ storage: localStorage });
+      if (result.project) RUNTIME.project = result.project;
+      showDashboard('overview', null, origin, result.message || 'Production reset.');
+    },
+    copy: async (text) => {
+      try {
+        await navigator.clipboard.writeText(text);
+        remount('Deliverable copied to the clipboard.');
+      } catch {
+        remount('Clipboard unavailable in this browser.');
+      }
+    },
+    download: (artifact) => {
+      const blob = new Blob([artifactToText(artifact)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement('a');
+      anchor.href = url;
+      anchor.download = `tgg-world-${artifact.stageId}.json`;
+      anchor.style.display = 'none';
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 2000);
+      remount('Deliverable downloaded.');
+    },
+  };
+
+  RUNTIME.dash = { tab, artifact, origin, message };
+  mountDashboard(root, {
+    project: RUNTIME.project,
+    aiStatus: aiStatus(),
+    initialTab: tab,
+    initialArtifact: artifact,
+    actions,
+    message,
+  });
+}
+
+function showLaunch() {
+  clearRoot();
+  applyAccessibility();
+  applyDisplaySettings();
+  const save = RUNTIME.save;
+  const summary = save ? careerSummary(save) : null;
+  const careerLine = summary
+    ? `${summary.name} · ${summary.career} · $${Math.max(0, Math.round(summary.cash)).toLocaleString('en-US')}`
+    : 'No career on this screen yet. Start one and Meridian opens with you.';
+  const hour = save?.world?.hour ?? 23;
+  const career = save ? careerWork(save, { hour, day: save?.world?.day ?? 1 }) : null;
+  const route = save ? buildAutoRoute({ save, missions: MISSIONS, venues: VENUES, career, hour }) : null;
+  const resumeMission = route?.resumeId ? missionById(route.resumeId) : null;
+
+  const enter = h('button', {
+    class: 'w-btn primary large w-launch-enter',
+    type: 'button',
+    text: save ? 'ENTER FULL SCREEN' : 'START CAREER IN FULL SCREEN',
+  });
+  const choose = h('button', { class: 'w-btn w-launch-secondary', type: 'button', text: 'CHOOSE DESTINATION' });
+  const explore = h('button', { class: 'w-btn w-launch-secondary', type: 'button', text: 'EXPLORE MIDTOWN' });
+  const destinations = h('div', { class: 'w-launch-destinations hidden' });
+  const openDestination = async (target, trigger = enter) => {
+    const destination = typeof target === 'string' ? { missionId: target } : target;
+    if ((!destination?.missionId && !destination?.venueId) || trigger.disabled) return;
+    trigger.disabled = true;
+    const label = trigger.textContent;
+    if (trigger === enter) trigger.textContent = 'OPENING…';
+    const fullscreen = await enterFullscreen(document.documentElement);
+    if (!RUNTIME.save) {
+      showCreation();
+      return;
+    }
+    startGame(destination.missionId || 'free-roam', { venueId: destination.venueId || null, focus: destination.focus || null });
+    if (!fullscreen.ok) {
+      setTimeout(() => RUNTIME.hud?.showToast('Full screen was blocked — running windowed. Use pause → full screen anytime.', 4), 700);
+    }
+    trigger.textContent = label;
+  };
+  enter.addEventListener('click', async () => {
+    if (!RUNTIME.save) {
+      await enterFullscreen(document.documentElement);
+      showCreation();
+      return;
+    }
+    openDestination(route?.resumeId);
+  });
+  if (route?.explore) explore.addEventListener('click', () => openDestination(route.explore, explore));
+  else explore.disabled = true;
+  if (!route) choose.disabled = true;
+
+  choose.addEventListener('click', () => {
+    destinations.classList.toggle('hidden');
+    if (!destinations.childElementCount) {
+      for (const option of route?.options || []) {
+        const card = h(
+          'button',
+          {
+            class: `w-launch-dest ${option.completed ? 'done' : ''} ${option.current ? 'current' : ''}`,
+            type: 'button',
+            disabled: !option.available || (!option.missionId && !option.venueId),
+          },
+          h('span', { class: 'w-launch-dest-cat', text: option.categoryLabel }),
+          h('strong', { text: option.title }),
+          h('span', { class: 'w-launch-dest-sub', text: option.subtitle }),
+          option.reason ? h('em', { text: option.reason }) : null,
+        );
+        card.addEventListener('click', () => openDestination(option, card));
+        destinations.appendChild(card);
+      }
+    }
+  });
+
+  const screen = h(
+    'div',
+    { class: 'w-screen w-launch' },
+    h('div', { class: 'w-launch-sky', 'aria-hidden': 'true' }),
+    h(
+      'header',
+      { class: 'w-launch-top' },
+      h('div', { class: 'w-brand' }, h('span', { class: 'w-brand-mark', text: 'TGG' }), h('span', { class: 'w-brand-text' }, 'CREATIVE UNIVERSE ', h('em', { text: '·' }), ' WORLD')),
+      h('span', { class: 'w-launch-route', text: 'AUTO-ROUTE DIRECTOR · TV / BIG SCREEN' }),
+    ),
+    h(
+      'main',
+      { class: 'w-launch-main' },
+      h('span', { class: 'w-kicker', text: 'TGG WORLD · FULL SCREEN' }),
+      h('h1', { class: 'w-launch-title' }, 'TGG ', h('span', { text: 'WORLD' })),
+      h('p', { class: 'w-launch-copy', text: 'Meridian is ready. One tap enters full screen and routes straight into your career — no menu, no letterboxing.' }),
+      h('div', { class: 'w-launch-career' }, h('span', { text: save ? 'CONTINUE AS' : 'CAREER' }), h('strong', { text: careerLine })),
+      save && resumeMission
+        ? h('p', { class: 'w-launch-resume' }, h('span', { text: 'RESUMES' }), h('strong', { text: resumeMission.title }), h('em', { text: resumeMission.chapterId }))
+        : null,
+      h('div', { class: 'w-launch-actions' }, enter, choose, explore),
+      h('p', { class: 'w-launch-note', text: 'Full screen needs one tap. If the browser blocks it, the game opens windowed and stays playable.' }),
+      destinations,
+    ),
+    h('footer', { class: 'w-launch-foot' }, h('span', { text: 'ESC EXITS FULL SCREEN' }), h('span', { text: 'PAUSE → EXIT FULL SCREEN' })),
+  );
+  root.appendChild(screen);
+}
+
+function boot() {
+  loadPrefs();
+  const booted = bootstrapWorldProject({ storage: localStorage });
+  RUNTIME.project = booted.project;
+  if (!booted.ok && !booted.project) {
+    root.appendChild(
+      h(
+        'div',
+        { class: 'w-fallback' },
+        h('h1', { text: 'TGG World could not start' }),
+        h('p', { text: booted.message || 'The production project could not be created.' }),
+        h('button', { class: 'w-btn primary', type: 'button', text: 'Reload', onclick: () => location.reload() }),
+      ),
+    );
+    return;
+  }
+  const saved = loadSave('slot-1');
+  RUNTIME.save = saved.save || null;
+  if (saved.errors?.length) console.warn('[TGG World] save errors', saved.errors);
+  if (!webglSupported()) {
+    showMenu();
+    return;
+  }
+  document.documentElement.dataset.tggWorld = booted.restored ? 'restored' : 'created';
+  if (isFullscreenLaunch(location.pathname, location.search)) {
+    showLaunch();
+    return;
+  }
+  showMenu();
+  console.info('[TGG World]', booted.message, worldSummary(RUNTIME.project));
+}
+
+try {
+  boot();
+} catch (error) {
+  console.error('[TGG World] boot failed', error);
+  root.innerHTML = '';
+  root.appendChild(
+    h(
+      'div',
+      { class: 'w-fallback' },
+      h('h1', { text: 'TGG World boot failed' }),
+      h('p', { text: String(error?.message || error) }),
+      h('button', { class: 'w-btn primary', type: 'button', text: 'Reload', onclick: () => location.reload() }),
+    ),
+  );
+}
+
+let displayResizeTimer = null;
+window.addEventListener('resize', () => {
+  // UI class and scale are cheap and must follow the viewport immediately.
+  const chosen = applyDisplaySettings();
+  // The renderer profile can wait for the resize to settle.
+  if (displayResizeTimer) clearTimeout(displayResizeTimer);
+  displayResizeTimer = setTimeout(() => {
+    displayResizeTimer = null;
+    RUNTIME.session?.applyDisplayProfile?.(chosen, { silent: true });
+  }, 180);
+});
+
+window.addEventListener('beforeunload', () => {
+  try {
+    if (RUNTIME.save) {
+      // Never force here: an unload is exactly where a stale tab used to
+      // overwrite newer progress, so the revision guard is the last word.
+      const result = writeSave(RUNTIME.save);
+      if (!result.ok) console.warn('[TGG World] unload save skipped', result.message);
+    }
+    if (RUNTIME.project) saveWorldProject(RUNTIME.project);
+  } catch {
+    // storage can be blocked
+  }
+});

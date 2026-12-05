@@ -1,0 +1,137 @@
+{
+  "milestone": "Act 4.2 follow-up — keyboard movement fix and street-to-interior acceptance",
+  "date": "2026-11-24",
+  "branch": "tgg-world/phase-3",
+  "baseCommit": "56ab44e",
+  "summary": "Holding A or D no longer spins the player and walking no longer curves after a mouse orbit. All three Act 4.2 venues were then entered from the street with ordinary keyboard controls, each one loading its own interior and returning to the same kerb on exit. The real 'Batch Four' career was restored byte-identically afterwards.",
+  "change": {
+    "file": "src/world/game/session.js",
+    "rootCause": "cameraHeading() returned player.heading + orbitYaw, and updateFoot() wrote player.heading from the strafe vector it had just derived from that same heading. The walk direction therefore became the new basis on the next frame: a lateral key rotated roughly 90 degrees per frame, and holding W with the camera orbited added orbitYaw to the heading every frame, so straight walking traced a circle.",
+    "fix": [
+      "Foot facing now lives in its own footYaw state, which only steering input and scene/vehicle transitions write.",
+      "cameraHeading() returns footYaw + orbitYaw on foot (vehicle heading is unchanged).",
+      "A/D steer footYaw at FOOT_TURN_RATE = 2.4 rad/s; W/S move along the camera heading; the avatar faces the way it walks.",
+      "The movement vector is never written back into the yaw, so a held key cannot feed back into the basis.",
+      "footYaw is resynchronised on spawn, scene swap, vehicle enter/exit, the airport van sync, debugSetVan and debugFace."
+    ],
+    "behaviourChange": "A/D are steering keys on foot (turn in place, arc while walking) instead of strafes, as requested: W/S move forward and back, A/D turn, and the mouse only orbits the camera. Vehicle steering is untouched.",
+    "diagnostics": "debugState now also reports heading (the player's facing) so browser acceptance can measure the movement basis. It is read-only and has no gameplay effect."
+  },
+  "measurements": {
+    "environment": "Production build served by vite preview, Cloud browser at the 440x879 mobile profile, roughly 15 rendered frames per second in this VM, so per-frame turn is capped by the game loop's delta clamp (2.4 rad/s x 0.05 s = 0.12 rad).",
+    "orbitBeforeWalk": "Mouse drag of 120 px changed the camera heading by 0.600 rad.",
+    "results": [
+      {
+        "input": "D held 500 ms",
+        "frames": 13,
+        "totalTurnRad": -0.96,
+        "maxTurnPerFrameRad": 0.12,
+        "maxTurnPerFrameDegrees": 6.9,
+        "translationMetres": 0,
+        "notes": "Smooth right turn in place; previously about 90 degrees in a single frame."
+      },
+      {
+        "input": "A held 500 ms",
+        "frames": 15,
+        "totalTurnRad": 1.08,
+        "maxTurnPerFrameRad": 0.12,
+        "maxTurnPerFrameDegrees": 6.9,
+        "translationMetres": 0,
+        "notes": "Equal and opposite to D."
+      },
+      {
+        "input": "W held 900 ms immediately after the mouse orbit",
+        "headingChangeRad": 0,
+        "distanceMetres": 2.8,
+        "maxBowFromStraightLineMetres": 0.005,
+        "notes": "Straight line with the camera orbited; this is the case that used to circle."
+      },
+      {
+        "input": "W held 800 ms",
+        "headingChangeRad": 0,
+        "distanceMetres": 2.46,
+        "maxBowFromStraightLineMetres": 0.008
+      },
+      {
+        "input": "W + D held 600 ms",
+        "totalTurnRad": -0.884,
+        "maxTurnPerFrameRad": 0.12,
+        "distanceMetres": 1.7,
+        "notes": "A bounded arc while walking, not a spin."
+      },
+      {
+        "input": "W + A held 600 ms",
+        "totalTurnRad": 0.884,
+        "maxTurnPerFrameRad": 0.12,
+        "distanceMetres": 1.87
+      },
+      {
+        "input": "Shift + W held 1 s",
+        "distanceMetres": 5.95,
+        "notes": "Sprint still applies; the faster route below used it."
+      }
+    ]
+  },
+  "method": {
+    "controls": "Only w/a/s/d, Shift, E, Enter and mouse dragging were used. No debugTeleport, debugFace, debugEnterVenue, debugDispatch, debugSetHour or scene-entry hook was used at any point.",
+    "streetStart": "The street run started from the real menu: Continue resumed the 'Batch Four' career at Gate 9, then the Chapter 1.3 'Play It for the City' replay loaded scene-district at the Studio Row spawn (-44, -105). Mission objectives were ignored; only free-roam venue doors were used.",
+    "route": "Walked west along the Studio Row footway to Studio 808, back east and north up the Meridian Ave footway to 10th Street, west to the community hall, then south across 10th Street to The Block. The whole route was walked; nothing was skipped by teleport."
+  },
+  "venues": [
+    {
+      "venue": "Studio 808",
+      "approach": { "x": -123.36, "z": -117.32 },
+      "streetPrompt": "Press E to enter Studio 808 · 19:00 – 04:00",
+      "entered": { "sceneId": "scene-venue-studio-808", "venue": "studio-808", "spawn": { "x": 0, "z": 6.2 } },
+      "interiorPrompt": "Press E to leave Studio 808",
+      "activityRing": { "walkedTo": { "x": 0, "z": -4.58 }, "prompt": "Studio 808 is closed · doors 19:00 – 04:00", "notes": "The in-game clock was around 18:00, outside this venue's 19:00–04:00 window, so the closed schedule label is correct." },
+      "exited": { "sceneId": "scene-district", "player": { "x": -124, "z": -112.8 }, "streetPrompt": "Press E to enter Studio 808 · 19:00 – 04:00" }
+    },
+    {
+      "venue": "Meridian Community Hall",
+      "approach": { "x": -97.5, "z": 132.82 },
+      "streetPrompt": "Press E to enter Meridian Community Hall · 18:00 – 23:00",
+      "entered": { "sceneId": "scene-venue-meridian-hall", "venue": "meridian-hall", "spawn": { "x": 0, "z": 6.2 } },
+      "interiorPrompt": "Press E to leave Meridian Community Hall",
+      "exited": { "sceneId": "scene-district", "player": { "x": -96, "z": 135.2 } }
+    },
+    {
+      "venue": "The Block",
+      "approach": { "x": -110.54, "z": 158.51 },
+      "streetPrompt": "Press E to enter The Block · 17:00 – 02:00",
+      "entered": { "sceneId": "scene-venue-meridian-block", "venue": "meridian-block", "spawn": { "x": 0, "z": 6.2 } },
+      "interiorPrompt": "Press E to leave The Block",
+      "activityRing": { "walkedTo": { "x": 0, "z": -6.73 }, "prompt": "Press E to walk the block" },
+      "exited": { "sceneId": "scene-district", "player": { "x": -112, "z": 160.2 }, "streetPrompt": "Press E to enter The Block · 17:00 – 02:00" }
+    }
+  ],
+  "checks": {
+    "npm test": "849 passed, 0 failed, exit 0 (final code)",
+    "npm run build": "exit 0, production bundle built in 6.63 s (final code)",
+    "browser": "Cloud browser against the production preview build; measurements and all three venue transitions above",
+    "screenshots": [
+      "artifacts/accept-act42-studio808-street-door.png",
+      "artifacts/accept-act42-studio808-interior.png",
+      "artifacts/accept-act42-studio808-back-on-street.png",
+      "artifacts/accept-act42-hall-street-door.png",
+      "artifacts/accept-act42-hall-interior.png",
+      "artifacts/accept-act42-block-street-door.png",
+      "artifacts/accept-act42-block-interior.png"
+    ],
+    "screenshotNote": "The artifacts directory is git-ignored; the files were captured locally for this record."
+  },
+  "restoration": {
+    "saveKey": "tgg-world:saves:v1",
+    "beforeHash": "4bf666ef8990d554f69d88ae2b4ed9fc24843d923f487cf895ede5f9a788828c",
+    "duringRunHash": "9a53bbd5d8510025ecdc2c3d0073364199e64d4802b36e0ed71fca2400739233",
+    "afterHash": "4bf666ef8990d554f69d88ae2b4ed9fc24843d923f487cf895ede5f9a788828c",
+    "byteIdentical": true,
+    "career": { "name": "Batch Four", "cash": 40200, "reputation": 459, "xp": 11720, "missionsCompleted": 20, "venueVisits": { "studio-808": 1, "meridian-hall": 1, "meridian-block": 1 } }
+  },
+  "notTested": [
+    "The three venue activity rings were not played to completion; only the door transitions, interior loads, exit returns and the Studio 808 and Block ring prompts were checked.",
+    "Vehicle driving was not part of this acceptance; the van route to the new venues is unverified.",
+    "Touch, gamepad and arrow-key input were not exercised; the same input vector feeds A/D steering, so they were not separately measured.",
+    "Movement was measured at about 15 fps in this VM. Turn rate at 60 fps follows the 2.4 rad/s constant and was not measured on a fast frame budget."
+  ]
+}
