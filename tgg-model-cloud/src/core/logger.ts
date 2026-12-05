@@ -21,18 +21,6 @@ export class Logger {
     this.bindings = bindings;
   }
 
-  setLevel(level: string): void {
-    if (level in LEVELS) this.level = level as LogLevel;
-  }
-
-  child(bindings: Record<string, unknown>): Logger {
-    const child = new Logger(this.level, { ...this.bindings, ...bindings });
-    child.ringRef = this.ring;
-    return child;
-  }
-
-  private ringRef: LogEntry[] = this.ring;
-
   log(level: LogLevel, message: string, fields?: Record<string, unknown>): void {
     if (LEVELS[level] < LEVELS[this.level]) return;
     const entry: LogEntry = {
@@ -41,8 +29,8 @@ export class Logger {
       message,
       fields: redactValue({ ...this.bindings, ...(fields ?? {}) }) as Record<string, unknown>,
     };
-    this.ringRef.push(entry);
-    if (this.ringRef.length > this.maxRing) this.ringRef.splice(0, this.ringRef.length - this.maxRing);
+    this.ring.push(entry);
+    if (this.ring.length > this.maxRing) this.ring.splice(0, this.ring.length - this.maxRing);
     const line = JSON.stringify(entry);
     if (level === "error") process.stderr.write(`${line}\n`);
     else process.stdout.write(`${line}\n`);
@@ -65,7 +53,7 @@ export class Logger {
   }
 
   recent(limit = 100): LogEntry[] {
-    return this.ringRef.slice(-limit);
+    return this.ring.slice(-limit);
   }
 }
 

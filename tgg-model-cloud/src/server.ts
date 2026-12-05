@@ -12,7 +12,7 @@ import type { Principal, Role } from "./security/auth.ts";
 import { HttpError, badRequest } from "./core/errors.ts";
 import { newId, nowIso, resolveWithin } from "./core/fsx.ts";
 import { redactString } from "./core/redact.ts";
-import { contentTypeFor, ipFrom, readJsonBody, readRawBody, sendJson, serveFile, streamBodyToFile } from "./http/io.ts";
+import { contentTypeFor, ipFrom, readJsonBody, sendJson, serveFile, streamBodyToFile } from "./http/io.ts";
 import { logger as rootLogger } from "./core/logger.ts";
 
 const JSON_LIMIT = 2 * 1024 * 1024;
@@ -24,7 +24,10 @@ export function buildServer(app: AppContext): http.Server {
   return http.createServer((req, res) => {
     void handleRequest(app, router, req, res).catch((error) => {
       rootLogger.error("Request handler crashed", { message: (error as Error).message });
-      if (!res.writableEnded) sendJson(res, 500, { error: { code: "internal_error", message: "Internal error" } });
+      if (!res.writableEnded) {
+        if (res.headersSent) res.end();
+        else sendJson(res, 500, { error: { code: "internal_error", message: "Internal error" } });
+      }
     });
   });
 }
@@ -104,14 +107,15 @@ async function handleRequest(
       ip,
       requestId,
       body: <T>(limitBytes = JSON_LIMIT) => readJsonBody<T>(req, limitBytes),
-      raw: (limitBytes: number) => readRawBody(req, limitBytes),
       streamTo: (file: string, limitBytes: number) => streamBodyToFile(req, file, limitBytes),
       query: (key: string) => url.searchParams.get(key),
     };
 
     const result = await match.route.handler(context);
     if (!res.writableEnded) {
-      sendJson(res, 200, result ?? { ok: true });
+      // A streaming handler finishes its own response; never append JSON after it.
+      if (res.headersSent) res.end();
+      else sendJson(res, 200, result ?? { ok: true });
     }
     app.logger.info("http", {
       requestId,
@@ -123,6 +127,10 @@ async function handleRequest(
     });
   } catch (error) {
     if (res.writableEnded) return;
+    if (res.headersSent) {
+      res.end();
+      return;
+    }
     if (error instanceof HttpError) {
       const retryAfter: Record<string, string> = error.status === 429 ? { "retry-after": "60" } : {};
       sendJson(res, error.status, { ...error.toJSON(), requestId }, retryAfter);

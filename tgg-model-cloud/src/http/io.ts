@@ -47,22 +47,6 @@ export async function readJsonBody<T>(req: IncomingMessage, limitBytes: number):
   }
 }
 
-export async function readRawBody(req: IncomingMessage, limitBytes: number): Promise<Buffer> {
-  const contentLength = Number.parseInt(String(req.headers["content-length"] ?? ""), 10);
-  if (Number.isFinite(contentLength) && contentLength > limitBytes) {
-    throw payloadTooLarge(`Payload exceeds ${limitBytes} bytes`);
-  }
-  const chunks: Buffer[] = [];
-  let size = 0;
-  for await (const chunk of req) {
-    const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
-    size += buffer.byteLength;
-    if (size > limitBytes) throw payloadTooLarge(`Payload exceeds ${limitBytes} bytes`);
-    chunks.push(buffer);
-  }
-  return Buffer.concat(chunks);
-}
-
 export async function streamBodyToFile(req: IncomingMessage, file: string, limitBytes: number): Promise<{ sizeBytes: number }> {
   const contentLength = Number.parseInt(String(req.headers["content-length"] ?? ""), 10);
   if (Number.isFinite(contentLength) && contentLength > limitBytes) {

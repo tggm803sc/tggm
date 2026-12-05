@@ -1,7 +1,7 @@
 import { promises as fs } from "node:fs";
 import { nowIso } from "../core/fsx.ts";
 import type { Capability } from "../registry/types.ts";
-import type { EmbedResult, RuntimeDescriptor, TextGenerateRequest, TextGenerateResult } from "./types.ts";
+import type { RuntimeDescriptor, TextGenerateRequest, TextGenerateResult } from "./types.ts";
 import { RuntimeUnavailableError } from "./types.ts";
 
 export interface ProviderEntry {
@@ -127,9 +127,5 @@ export class ExternalProviderRuntime {
       latencyMs: Date.now() - started,
       usage: payload.usage,
     };
-  }
-
-  async embed(): Promise<EmbedResult> {
-    throw new RuntimeUnavailableError("text.embed", "External embeddings are not wired for this provider", ["Use the built-in lexical embedding or a local neural runtime"], [this.probe()]);
   }
 }

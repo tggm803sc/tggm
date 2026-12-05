@@ -26,11 +26,9 @@ import {
   parseModelRef,
 } from "./types.ts";
 import type {
-  Capability,
   CreateModelInput,
   DatasetRecord,
   ModelFormat,
-  ModelKind,
   ModelRecord,
   RegistryStats,
   RuntimeHint,
@@ -607,12 +605,4 @@ function splitCsvLine(line: string): string[] {
   }
   values.push(current.trim());
   return values;
-}
-
-export function describeKinds(): readonly ModelKind[] {
-  return MODEL_KINDS;
-}
-
-export function isCapability(value: string): value is Capability {
-  return (CAPABILITIES as readonly string[]).includes(value);
 }

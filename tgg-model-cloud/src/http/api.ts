@@ -1,7 +1,7 @@
 import path from "node:path";
 import { promises as fs } from "node:fs";
 import { removeIfExists, statOrNull } from "../core/fsx.ts";
-import { badRequest, conflict, HttpError, notFound, payloadTooLarge } from "../core/errors.ts";
+import { badRequest, conflict, HttpError, notFound } from "../core/errors.ts";
 import { CAPABILITIES, MODEL_FORMATS, MODEL_KINDS, RUNTIME_HINTS } from "../registry/types.ts";
 import { ENVIRONMENTS } from "../deployment/service.ts";
 import { INTEGRATION_APPS, isIntegrationApp } from "../integrations/contracts.ts";
@@ -819,14 +819,4 @@ function registerLoginFailure(ip: string): void {
 
 function clearLoginFailures(ip: string): void {
   loginFailures.delete(ip);
-}
-
-export function resetLoginLimiter(): void {
-  loginFailures.clear();
-}
-
-export async function assertUploadLimit(context: RequestContext, size: number): Promise<void> {
-  if (size > context.app.config.maxUploadBytes) {
-    throw payloadTooLarge(`Artifact exceeds ${context.app.config.maxUploadBytes} bytes`);
-  }
 }

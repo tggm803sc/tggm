@@ -14,7 +14,6 @@ export interface RequestContext {
   ip: string;
   requestId: string;
   body: <T = Record<string, unknown>>(limitBytes?: number) => Promise<T>;
-  raw: (limitBytes: number) => Promise<Buffer>;
   streamTo: (file: string, limitBytes: number) => Promise<{ sizeBytes: number }>;
   query: (key: string) => string | null;
 }

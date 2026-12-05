@@ -77,7 +77,3 @@ export async function makeHarness(options: HarnessOptions = {}): Promise<Harness
     },
   };
 }
-
-export function jsonData(value: unknown): any {
-  return value;
-}

@@ -1,9 +1,7 @@
 import path from "node:path";
-import { promises as fs } from "node:fs";
 import { ensureDir, newId, nowIso, readJson, writeJsonAtomic } from "../core/fsx.ts";
-import { badRequest, conflict, notFound } from "../core/errors.ts";
+import { badRequest, conflict } from "../core/errors.ts";
 import type { ModelRegistry } from "../registry/store.ts";
-import type { VersionRecord } from "../registry/types.ts";
 import type { RuntimeManager } from "../runtimes/index.ts";
 import { embedText } from "../runtimes/builtin.ts";
 import type { AuditLog } from "../security/audit.ts";
@@ -114,7 +112,7 @@ export class DeploymentService {
       runtimeHint: version.runtimeHint,
       runtimeModel: version.runtimeModel,
     };
-    const health = await this.buildHealth(env, candidate);
+    const health = await this.buildHealth(candidate);
     record.health = health;
     if (health.ok) {
       const previousActive = record.model && record.model.version !== candidate.version ? record.model : record.previous;
@@ -162,7 +160,7 @@ export class DeploymentService {
     record.model = target;
     record.candidate = null;
     record.previous = null;
-    const health = await this.buildHealth(env, target);
+    const health = await this.buildHealth(target);
     record.health = health;
     record.status = health.ok ? "active" : "pending-infrastructure";
     record.updatedAt = nowIso();
@@ -197,7 +195,7 @@ export class DeploymentService {
     if (!target) {
       return { ok: false, checkedAt: nowIso(), modelName: "", version: "", checks: [{ id: "deployment", label: "Deployment", ok: false, required: true, detail: "Nothing is deployed to this environment yet." }] };
     }
-    const report = await this.buildHealth(env, target);
+    const report = await this.buildHealth(target);
     record.health = report;
     if (record.candidate) {
       // A health check never promotes a candidate on its own; it only reports readiness.
@@ -222,7 +220,7 @@ export class DeploymentService {
     return report;
   }
 
-  private async buildHealth(env: Environment, candidate: DeploymentModelRef): Promise<HealthReport> {
+  private async buildHealth(candidate: DeploymentModelRef): Promise<HealthReport> {
     const checks: HealthCheck[] = [];
     const found = this.registry.getVersion(candidate.modelId, candidate.version);
     checks.push({
@@ -321,16 +319,4 @@ export class DeploymentService {
 
 function versionSuspicious(report: HealthReport): boolean {
   return report.checks.some((check) => (check.id === "artifact-integrity" || check.id === "artifact-present") && !check.ok);
-}
-
-export async function ensureDeploymentsDir(dir: string): Promise<void> {
-  await fs.mkdir(path.join(dir, "deployments"), { recursive: true });
-}
-
-export function assertDeployableTarget(registry: ModelRegistry, ref: string): VersionRecord {
-  const { version } = registry.resolve(ref);
-  if (version.status === "corrupt" || version.status === "missing") {
-    throw notFound(`Version ${ref} is ${version.status} and cannot be deployed`);
-  }
-  return version;
 }

@@ -1,4 +1,3 @@
-import path from "node:path";
 import { nowIso, pathExists, writeJsonAtomic } from "../core/fsx.ts";
 import { badRequest, notFound, unavailable } from "../core/errors.ts";
 import type { Config } from "../config.ts";
@@ -325,8 +324,4 @@ export function unavailableFromRuntime(error: RuntimeUnavailableError) {
     })),
     simulatedFallbackAvailable: false,
   });
-}
-
-export function summarizeProviderConfigPath(config: Config): string {
-  return path.relative(config.cwd, config.providerConfigPath) || config.providerConfigPath;
 }

@@ -103,7 +103,6 @@ async function main(): Promise<void> {
       print({ path: `${app.config.dataDir}/auth/bootstrap-token.txt`, note: "Read it with your file browser; it is not printed by the CLI." });
       break;
     }
-    case "integrations-list":
     case "check": {
       const [models, runtimes, deployments, jobs] = await Promise.all([
         app.gateway.inventory(),

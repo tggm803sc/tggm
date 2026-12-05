@@ -17,7 +17,7 @@ On first boot the server writes a one-time admin token to `data/auth/bootstrap-t
 
 ```bash
 npm run typecheck    # tsc, src + tests
-npm test             # 29 tests: registry, runtimes, HTTP, jobs, deployments, integrations, security
+npm test             # 30 tests: registry, runtimes, HTTP, jobs, deployments, integrations, security, restart persistence
 npm run build        # emit dist/
 npm run cli -- check # models, runtimes, deployments, jobs, integration counts
 ```

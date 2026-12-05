@@ -25,11 +25,7 @@ export interface Config {
   enableSimulated: boolean;
   /** Require a bearer token for all /v1 endpoints. Off only for isolated local demos. */
   authRequired: boolean;
-  /** Optional strict Host allowlist (Cloud preview hostname etc). */
-  allowedHosts: string[];
   logLevel: string;
-  /** Directory of the running service, used to resolve relative defaults. */
-  cwd: string;
 }
 
 export interface ConfigOverrides extends Partial<Config> {
@@ -69,12 +65,7 @@ export function loadConfig(overrides: ConfigOverrides = {}): Config {
     maxDatasetBytes: intFrom(env.TGG_MAX_DATASET_BYTES, 64 * 1024 * 1024),
     enableSimulated: boolFrom(env.TGG_ENABLE_SIMULATED, false),
     authRequired: boolFrom(env.TGG_AUTH_REQUIRED, true),
-    allowedHosts: (env.TGG_ALLOWED_HOSTS ?? "")
-      .split(",")
-      .map((host) => host.trim())
-      .filter(Boolean),
     logLevel: env.TGG_LOG_LEVEL ?? "info",
-    cwd,
   };
 
   return { ...config, ...overrides, env: undefined } as Config;

@@ -56,8 +56,3 @@ export function scanForSecrets(text: string): SecretFinding[] {
   }
   return findings;
 }
-
-/** Strip any secret-format values from a public response body. */
-export function publicSafe<T>(value: T): T {
-  return redactValue(value) as T;
-}

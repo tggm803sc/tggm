@@ -99,10 +99,6 @@ export async function hashFile(file: string): Promise<FileDigest> {
   }
 }
 
-export function sha256(input: string | Buffer): string {
-  return crypto.createHash("sha256").update(input).digest("hex");
-}
-
 export async function statOrNull(target: string): Promise<{ size: number; mtime: Date } | null> {
   try {
     const stat = await fs.stat(target);

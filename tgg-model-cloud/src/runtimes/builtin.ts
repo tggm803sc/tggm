@@ -1,5 +1,3 @@
-import type { RuntimeDescriptor } from "./types.ts";
-
 export const EMBEDDING_DIMENSIONS = 256;
 
 const WORD_PATTERN = /[a-z0-9]+/g;
@@ -142,22 +140,3 @@ export class HashedCentroidClassifier {
     return this.trainingRows;
   }
 }
-
-export const builtinEmbeddingDescriptor: RuntimeDescriptor = {
-  id: "builtin-embedding",
-  label: "Built-in lexical embedding",
-  status: "available",
-  capabilities: ["text.embed"],
-  reason: "Deterministic 256-dimension hashed lexical embedding. Real local computation, not a neural model.",
-  checkedAt: new Date(0).toISOString(),
-  install: undefined,
-};
-
-export const builtinClassifierDescriptor: RuntimeDescriptor = {
-  id: "builtin-classifier",
-  label: "Built-in hashed-centroid classifier",
-  status: "available",
-  capabilities: ["text.classify"],
-  reason: "Trains locally on a registered JSONL/CSV dataset with a label field. No network calls.",
-  checkedAt: new Date(0).toISOString(),
-};
