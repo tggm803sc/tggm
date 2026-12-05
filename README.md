@@ -85,3 +85,9 @@ The save command:
 The previously approved V135 release remains the frozen production checkpoint until a newer TGG release is separately frozen and approved.
 
 TGG Source + TGG Projects are the primary project workflow going forward.
+
+## TGG FORGE
+
+TGG FORGE is maintained as an isolated workspace in `tgg-forge/` so its TypeScript/Vitest dependencies and package scripts do not replace the root TGG platform control plane. It includes the sandbox manager, Fastlane, merge intelligence, release guard, orchestrator, CLI and dashboard.
+
+Run it independently with `npm --prefix tgg-forge ci`, `npm --prefix tgg-forge run build`, and `npm --prefix tgg-forge test`. TGG Source + TGG Projects remain the canonical TGG project workflow; this workspace is an engineering subsystem, not a replacement front door.
