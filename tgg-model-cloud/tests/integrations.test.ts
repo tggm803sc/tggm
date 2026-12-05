@@ -87,3 +87,20 @@ test("film production and concept design supervisors receive scoped signed contr
     await harness.cleanup();
   }
 });
+
+test("game production and game concept supervisors receive scoped signed contracts", async () => {
+  const harness = await makeHarness();
+  try {
+    const production = await harness.app.integrations.view("game-production-supervisor");
+    assert.deepEqual(production.contract.requiredCapabilities, ["text.generate", "text.embed"]);
+    assert.deepEqual(production.contract.optionalCapabilities, ["text.classify"]);
+    assert.ok(production.contract.scopes.includes("inference:classification"));
+    const concept = await harness.app.integrations.handshake("game-concept-designer-supervisor");
+    assert.equal(concept.app, "game-concept-designer-supervisor");
+    assert.ok(concept.contract.optionalCapabilities?.includes("image.generate"));
+    const { signature, ...unsigned } = concept;
+    assert.equal(harness.app.integrations.verify(unsigned, signature), true);
+  } finally {
+    await harness.cleanup();
+  }
+});
