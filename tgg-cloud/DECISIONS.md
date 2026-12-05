@@ -34,6 +34,18 @@ These decisions establish the first safe integration boundary. They do not imply
 - Retention duration, export, and deletion policy must be configured and documented before production use. No arbitrary retention period is assumed by this ADR.
 - Secret values, bearer tokens, OAuth codes, and credential material must never be written to project events or build logs.
 
+
+## Required pre-production security gate
+
+The current TGG Projects implementation serves read endpoints such as `/v1/projects`, `/v1/dashboard`, `/v1/events`, and `/v1/save-manifests/latest` without bearer authorization. The current TGG Deploy runtime also exposes read-only inventory endpoints without bearer authorization; its mutating endpoints have a separate token check.
+
+Therefore:
+- These service ports must remain private and reachable only through a trusted private network or authenticated service gateway.
+- Do not expose the raw TGG Projects or TGG Deploy ports directly to the public internet.
+- Before any public multi-tenant TGG Cloud release, add scoped read authorization at the service boundary and negative tests for missing, invalid, expired, and out-of-scope identities.
+- The Next.js server-side fetch is not itself an authorization boundary. Network isolation and service identity must be verified independently.
+- Cloudflare authorization must be handled through an official secure authorization flow; no API token is to be pasted into chat or committed to the repository.
+
 ## Implementation notes
 
 The Cloud console currently uses server-side, no-store read requests for:
