@@ -26,7 +26,7 @@ The catalog in this release is an explicit snapshot of existing capabilities. It
 
 ## Approval policy
 
-A shot cannot be approved until every review gate is true and evidence is attached. The UI does not fabricate review evidence; this MVP intentionally fails closed. Local storage is a convenience for this device, not shared production storage.
+A shot cannot be approved until every review gate is true and four evidence references are supplied (review capture, runtime build ID, performance report and source commit). This MVP records references only; it does not upload or independently verify the referenced files. The UI does not fabricate review evidence; this MVP intentionally fails closed. Local storage is a convenience for this device, not shared production storage.
 
 ## Integration roadmap
 
