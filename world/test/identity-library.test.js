@@ -12,6 +12,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import * as THREE from 'three';
+import { createPlayerIdentityFigure } from '../src/world/game/player-identity.js';
 
 import {
   CAST_CLIP_LIBRARY_META,
@@ -90,6 +91,40 @@ test('old saves still resolve to Casual Man, while a procedural save keeps the f
   assert.equal(femalePunk.kind, 'authored');
   assert.equal(femalePunk.assetId, 'female-punk');
   assert.equal(identityById(femalePunk.id).defaultOutfit, 'female-suit');
+});
+
+test('the licensed player swaps to a palette-matched crowd proxy at distance', () => {
+  const figure = createPlayerIdentityFigure({
+    resource: {
+      id: 'lod-test-player',
+      scene: new THREE.Group(),
+      scale: 1,
+      roleClip: () => null,
+    },
+    avatar: defaultAvatarConfig({ name: 'LOD Player' }),
+  });
+  assert.equal(figure.lod.isLOD, true);
+  assert.deepEqual(figure.lod.levels.map((level) => level.distance), [0, 16, 42]);
+  assert.equal(figure.model.visible, true);
+
+  const camera = new THREE.PerspectiveCamera();
+  camera.position.set(20, 0, 0);
+  camera.updateMatrixWorld(true);
+  figure.lod.updateMatrixWorld(true);
+  figure.lod.update(camera);
+  assert.equal(figure.model.visible, false, 'full-resolution player is hidden beyond 16 m');
+  assert.equal(figure.proxy.visible, true, 'lightweight proxy takes over at distance');
+
+  camera.position.set(43, 0, 0);
+  camera.updateMatrixWorld(true);
+  figure.lod.update(camera);
+  assert.equal(figure.proxy.visible, false, 'proxy is hidden beyond the 42 m population range');
+
+  camera.position.set(8, 0, 0);
+  camera.updateMatrixWorld(true);
+  figure.lod.update(camera);
+  assert.equal(figure.model.visible, true, 'full-resolution player returns near the camera');
+  figure.dispose();
 });
 
 test('the shared cast rig gets a generated seated clip without pretending it is authored', () => {
