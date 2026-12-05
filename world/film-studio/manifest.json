@@ -1,0 +1,86 @@
+{
+  "schemaVersion": "1.0.0",
+  "product": "TGG Film Production Supervisor Suite",
+  "version": "0.1.0",
+  "status": "foundation-local-first",
+  "supervisors": [
+    {
+      "id": "digital-production",
+      "name": "TGG Digital Production Supervisor",
+      "scope": [
+        "development",
+        "financing",
+        "preproduction",
+        "production",
+        "postproduction",
+        "delivery",
+        "marketing",
+        "distribution"
+      ]
+    },
+    {
+      "id": "concept-designer",
+      "name": "TGG Concept Designer Supervisor",
+      "scope": [
+        "visual-development",
+        "story-world",
+        "environment",
+        "character",
+        "costume",
+        "creature",
+        "props",
+        "vehicles",
+        "sets",
+        "storyboards",
+        "previs",
+        "color-script",
+        "key-art",
+        "vfx-concepts"
+      ]
+    }
+  ],
+  "departments": [
+    "executive-development",
+    "production-management",
+    "direction",
+    "writing-story",
+    "casting-talent",
+    "camera",
+    "lighting-grip",
+    "production-sound",
+    "production-design",
+    "costume-hmu",
+    "locations-logistics",
+    "stunts-safety",
+    "animation-vfx",
+    "editorial",
+    "sound-music",
+    "finishing-delivery",
+    "marketing-distribution"
+  ],
+  "lifecycle": [
+    "development",
+    "preproduction",
+    "production",
+    "post",
+    "distribution"
+  ],
+  "integrations": {
+    "tggFlow": "adapter-pending",
+    "tggModelCloud": "deterministic-local-rules-only",
+    "conceptImageGeneration": "adapter-pending",
+    "animatorsSupervisor": "existing-workspace",
+    "vfxSupervisor": "existing-foundation",
+    "unreal": "separate-adapter-pending",
+    "browserRuntime": "separate-adapter-pending"
+  },
+  "guardrails": {
+    "humanApprovalRequired": true,
+    "legalClearanceRequired": true,
+    "rightsAndProvenanceRequired": true,
+    "safetyApprovalRequired": true,
+    "boxOfficeNotGuaranteed": true,
+    "conceptArtNotRuntimeProof": true,
+    "localStorageNotSharedStorage": true
+  }
+}
