@@ -97,12 +97,12 @@ export class Traffic {
     );
     this.carHead = new THREE.InstancedMesh(
       headGeometry,
-      new THREE.MeshBasicMaterial({ color: 0xfff3d2, toneMapped: false }),
+      new THREE.MeshBasicMaterial({ color: 0xfff3d2, transparent: true, opacity: 1, depthWrite: false, toneMapped: false }),
       CAR_COUNT,
     );
     this.carTail = new THREE.InstancedMesh(
       tailGeometry,
-      new THREE.MeshBasicMaterial({ color: 0xff3048, toneMapped: false }),
+      new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 1, depthWrite: false, toneMapped: false }),
       CAR_COUNT,
     );
     this.carWheels = new THREE.InstancedMesh(
@@ -112,7 +112,9 @@ export class Traffic {
     );
 
     const color = new THREE.Color();
+    this.tailLightColor = new THREE.Color();
     for (let i = 0; i < CAR_COUNT; i += 1) {
+      this.carTail.setColorAt(i, this.tailLightColor.setHex(0x68121f));
       const axis = this.random() < 0.5 ? 'x' : 'z';
       const dir = this.random() < 0.5 ? 1 : -1;
       const road = ROAD_LINES[Math.floor(this.random() * ROAD_LINES.length)];
@@ -141,6 +143,13 @@ export class Traffic {
       this.carTail,
       this.carWheels,
     );
+  }
+
+  setNightFactor(value = 1) {
+    const night = THREE.MathUtils.clamp(Number(value) || 0, 0, 1);
+    this.carHead.material.opacity = 0.04 + night * 0.96;
+    this.carTail.material.opacity = 0.48 + night * 0.52;
+    return night;
   }
 
   buildPeds() {
@@ -254,6 +263,8 @@ export class Traffic {
       this.carCabin.setMatrixAt(i, dummy.matrix);
       this.carHead.setMatrixAt(i, dummy.matrix);
       this.carTail.setMatrixAt(i, dummy.matrix);
+      this.tailLightColor.setHex(stopping && car.speed < 2 ? 0xff3048 : 0x68121f);
+      this.carTail.setColorAt(i, this.tailLightColor);
       this.carWheels.setMatrixAt(i, dummy.matrix);
 
       this.positions[i] = { x, z };
@@ -269,6 +280,7 @@ export class Traffic {
     this.carCabin.instanceMatrix.needsUpdate = true;
     this.carHead.instanceMatrix.needsUpdate = true;
     this.carTail.instanceMatrix.needsUpdate = true;
+    if (this.carTail.instanceColor) this.carTail.instanceColor.needsUpdate = true;
     this.carWheels.instanceMatrix.needsUpdate = true;
 
     for (let i = 0; i < this.peds.length; i += 1) {
