@@ -1,9 +1,8 @@
 // GLB (glTF Binary) inspection and validation.
 //
-// The game ships procedural geometry today, so no GLB is loaded at runtime yet.
-// This module is what makes the authored-asset path safe to open: a model can be
-// checked for structure, cost and unsupported extensions *before* it reaches a
-// renderer, in Node, with no WebGL context.
+// The game retains its procedural baseline while authored GLBs are introduced
+// through a validated runtime path. A model is checked for structure, cost and
+// unsupported extensions before it reaches the renderer, with no WebGL required.
 //
 // It deliberately parses the container itself instead of trusting a loader: a
 // malformed file that reaches three's GLTFLoader fails deep inside a promise, and
@@ -20,6 +19,8 @@ export const GLB_LIMITS = {
   materials: 24,
   images: 16,
   drawCalls: 40,
+  maxImageDimension: 4096,
+  maxImagePixels: 16 * 1024 * 1024,
 };
 
 // Extensions the runtime can honour, either natively in three.js or because the
@@ -120,26 +121,97 @@ function primitiveTriangles(json, primitive) {
 
 export function measureGLB(json) {
   const meshes = json.meshes ?? [];
-  let triangles = 0;
-  let primitives = 0;
-  for (const mesh of meshes) {
-    for (const primitive of mesh.primitives ?? []) {
-      triangles += primitiveTriangles(json, primitive);
-      primitives += 1;
+  const primitiveCounts = meshes.map((mesh) => (mesh.primitives ?? []).length);
+  const trianglesPerMesh = meshes.map((mesh) =>
+    (mesh.primitives ?? []).reduce((sum, primitive) => sum + primitiveTriangles(json, primitive), 0));
+  const primitives = primitiveCounts.reduce((sum, count) => sum + count, 0);
+  const uniqueMeshTriangles = trianglesPerMesh.reduce((sum, count) => sum + count, 0);
+  const nodes = json.nodes ?? [];
+  // A mesh referenced by several nodes is rendered several times. Budget the
+  // scene instances, not only the unique mesh definitions in the GLB.
+  const hasMeshInstances = nodes.some((node) => Number.isInteger(node.mesh));
+  let triangles = uniqueMeshTriangles;
+  let drawCallsEstimate = primitives;
+  if (hasMeshInstances) {
+    triangles = 0;
+    drawCallsEstimate = 0;
+    for (const node of nodes) {
+      if (!Number.isInteger(node.mesh) || !meshes[node.mesh]) continue;
+      triangles += trianglesPerMesh[node.mesh];
+      drawCallsEstimate += primitiveCounts[node.mesh];
     }
   }
   return {
     meshes: meshes.length,
     primitives,
     triangles,
-    nodes: (json.nodes ?? []).length,
+    nodes: nodes.length,
     materials: (json.materials ?? []).length,
     images: (json.images ?? []).length,
     textures: (json.textures ?? []).length,
     animations: (json.animations ?? []).length,
-    // Each primitive is at least one draw call; repeated nodes multiply it.
-    drawCallsEstimate: primitives,
+    drawCallsEstimate,
   };
+}
+
+
+function imageDimensions(bytes) {
+  if (!bytes || bytes.length < 12) return null;
+  const u8 = (i) => bytes[i];
+  const ascii = (i, value) => value.split('').every((char, offset) => u8(i + offset) === char.charCodeAt(0));
+  if (ascii(0, '\x89PNG\r\n\x1a\n') && bytes.length >= 24) {
+    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    return { width: view.getUint32(16, false), height: view.getUint32(20, false), format: 'png' };
+  }
+  if (ascii(0, 'RIFF') && ascii(8, 'WEBP')) {
+    if (ascii(12, 'VP8X') && bytes.length >= 30) {
+      return { width: 1 + u8(24) + (u8(25) << 8) + (u8(26) << 16), height: 1 + u8(27) + (u8(28) << 8) + (u8(29) << 16), format: 'webp' };
+    }
+    if (ascii(12, 'VP8 ') && bytes.length >= 30 &&
+        u8(23) === 0x9d && u8(24) === 0x01 && u8(25) === 0x2a) {
+      return {
+        width: ((u8(27) & 0x3f) << 8) | u8(26),
+        height: ((u8(29) & 0x3f) << 8) | u8(28),
+        format: 'webp',
+      };
+    }
+    if (ascii(12, 'VP8L') && bytes.length >= 25 && u8(20) === 0x2f) {
+      const b1 = u8(21), b2 = u8(22), b3 = u8(23), b4 = u8(24);
+      return {
+        width: 1 + b1 + ((b2 & 0x3f) << 8),
+        height: 1 + ((b2 >> 6) & 0x03) + (b3 << 2) + ((b4 & 0x0f) << 10),
+        format: 'webp',
+      };
+    }
+    return null;
+  }
+  if (u8(0) !== 0xff || u8(1) !== 0xd8) return null;
+  let offset = 2;
+  while (offset + 4 <= bytes.length) {
+    if (u8(offset) !== 0xff) { offset += 1; continue; }
+    const marker = u8(offset + 1);
+    offset += 2;
+    if (marker === 0xd8 || marker === 0xd9 || (marker >= 0xd0 && marker <= 0xd7)) continue;
+    if (offset + 2 > bytes.length) break;
+    const length = (u8(offset) << 8) | u8(offset + 1);
+    if (length < 2 || offset + length > bytes.length) break;
+    if ([0xc0,0xc1,0xc2,0xc3,0xc5,0xc6,0xc7,0xc9,0xca,0xcb,0xcd,0xce,0xcf].includes(marker) && length >= 7) {
+      return { height: (u8(offset + 3) << 8) | u8(offset + 4), width: (u8(offset + 5) << 8) | u8(offset + 6), format: 'jpeg' };
+    }
+    offset += length;
+  }
+  return null;
+}
+
+function inspectEmbeddedImages(json, bin) {
+  return (json.images ?? []).map((image) => {
+    const view = Number.isInteger(image.bufferView) ? json.bufferViews?.[image.bufferView] : null;
+    if (!view || !bin) return null;
+    const start = view.byteOffset ?? 0;
+    const end = start + view.byteLength;
+    if (start < 0 || end > bin.byteLength || end < start) return null;
+    return imageDimensions(bin.subarray(start, end));
+  });
 }
 
 // Full check. Never throws for bad content: callers get errors and warnings, so a
@@ -176,6 +248,23 @@ export function validateGLB(input, limits = GLB_LIMITS) {
     }
 
     stats = measureGLB(json);
+    const imageInfo = inspectEmbeddedImages(json, bin);
+    stats.imageDimensions = imageInfo;
+    stats.knownImages = imageInfo.filter(Boolean).length;
+    for (const dimensions of imageInfo) {
+      if (!dimensions) continue;
+      const pixels = dimensions.width * dimensions.height;
+      if (!Number.isSafeInteger(pixels) || dimensions.width <= 0 || dimensions.height <= 0) {
+        errors.push('an embedded image has invalid dimensions');
+      } else if (dimensions.width > limits.maxImageDimension || dimensions.height > limits.maxImageDimension) {
+        errors.push(`an embedded image is ${dimensions.width}x${dimensions.height}, over the ${limits.maxImageDimension}px dimension limit`);
+      } else if (pixels > limits.maxImagePixels) {
+        errors.push(`an embedded image has ${pixels} pixels, over the ${limits.maxImagePixels} pixel budget`);
+      }
+    }
+    if (stats.images > stats.knownImages) {
+      warnings.push(`${stats.images - stats.knownImages} image(s) have dimensions that could not be inspected from an embedded PNG/JPEG/WebP bufferView`);
+    }
 
     if (bytes > limits.bytes) errors.push(`file is ${bytes} bytes, over the ${limits.bytes} byte budget`);
     if (stats.triangles > limits.triangles) {
@@ -219,16 +308,51 @@ export function validateGLB(input, limits = GLB_LIMITS) {
 
 // Loads a GLB through three's loader. Imported lazily so the loader is only part of
 // the bundle once an authored asset actually ships.
-export async function loadGLB(url, { THREE, GLTFLoader, limits = GLB_LIMITS } = {}) {
+export async function loadGLB(url, { THREE, GLTFLoader } = {}) {
   const three = THREE ?? (await import('three'));
   const loaderModule =
     GLTFLoader ?? (await import('three/examples/jsm/loaders/GLTFLoader.js')).GLTFLoader;
   const response = await fetch(url);
   if (!response.ok) throw new GLBError(`${url} returned ${response.status}`);
   const buffer = await response.arrayBuffer();
-  const check = validateGLB(buffer, limits);
+  const check = validateGLB(buffer);
   if (!check.ok) throw new GLBError(`${url} failed validation: ${check.errors.join('; ')}`);
+  const { json } = parseGLB(buffer);
+  const externalUris = [
+    ...(json.buffers ?? []).map((entry) => entry.uri),
+    ...(json.images ?? []).map((entry) => entry.uri),
+  ].filter((uri) => uri && !/^data:/i.test(uri));
+  if (externalUris.length) {
+    throw new GLBError('runtime GLB assets must embed buffers and images; external resource URIs are not allowed');
+  }
   const loader = new loaderModule();
   const gltf = await loader.parseAsync(buffer, url.slice(0, url.lastIndexOf('/') + 1));
+  return { scene: gltf.scene, animations: gltf.animations ?? [], report: check, three };
+}
+
+// Loads an in-memory GLB selected by the user. GLB embeds its binary and images,
+// so the parser receives an empty resource base and never fetches sibling files.
+export async function loadGLBBuffer(input, { THREE, GLTFLoader } = {}) {
+  const buffer = input instanceof ArrayBuffer
+    ? input
+    : ArrayBuffer.isView(input)
+      ? input.buffer.slice(input.byteOffset, input.byteOffset + input.byteLength)
+      : null;
+  if (!buffer) throw new GLBError('loadGLBBuffer expects an ArrayBuffer or typed array');
+  const check = validateGLB(buffer);
+  if (!check.ok) throw new GLBError(`uploaded GLB failed validation: ${check.errors.join('; ')}`);
+  const { json } = parseGLB(buffer);
+  const externalUris = [
+    ...(json.buffers ?? []).map((entry) => entry.uri),
+    ...(json.images ?? []).map((entry) => entry.uri),
+  ].filter((uri) => uri && !/^data:/i.test(uri));
+  if (externalUris.length) {
+    throw new GLBError('local GLB imports must embed buffers and images; external resource URIs are not allowed');
+  }
+  const three = THREE ?? (await import('three'));
+  const loaderModule =
+    GLTFLoader ?? (await import('three/examples/jsm/loaders/GLTFLoader.js')).GLTFLoader;
+  const loader = new loaderModule();
+  const gltf = await loader.parseAsync(buffer, '');
   return { scene: gltf.scene, animations: gltf.animations ?? [], report: check, three };
 }
