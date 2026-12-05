@@ -50,7 +50,10 @@
         "concept-review-gates",
         "local-design-coverage-suggestions",
         "storyboard-previs-planning",
-        "concept-provenance-and-rights-review"
+        "concept-provenance-and-rights-review",
+        "storyboard-shot-planner",
+        "camera-blocking-and-lens-metadata",
+        "concept-prompt-package-export"
       ]
     }
   ],
