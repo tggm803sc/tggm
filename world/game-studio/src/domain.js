@@ -115,7 +115,7 @@ const checked=RELEASE_GATES.filter(g=>state?.releaseGates?.[g.id]===true).length
 return{totalTasks:tasks.length,doneTasks:tasks.filter(t=>t.status==='Done').length,blockedTasks:tasks.filter(t=>t.status==='Blocked').length,concepts:concepts.length,phasesPassed:passed,phaseCount:GAME_PHASES.length,releaseReadiness:Math.round(checked/RELEASE_GATES.length*100)};
 }
 export function createInitialState(){
-return{version:1,project:{title:'TGG World',scale:'aaa',engine:'Unreal Engine',platforms:'PC, Android',genre:'Open-world entertainment career simulator',rating:'Mature'},tasks:[],concepts:[],levels:[],risks:[],phaseGates:{},releaseGates:{},updatedAt:new Date().toISOString()};
+return{version:1,project:{title:'TGG World',scale:'aaa',engine:'Unreal Engine',platforms:'PC, Android',genre:'Open-world entertainment career simulator',rating:'Mature',budgetUsd:0},tasks:[],concepts:[],levels:[],risks:[],phaseGates:{},releaseGates:{},updatedAt:new Date().toISOString()};
 }
 export function validateState(state){
 const issues=[];if(!state||state.version!==1)issues.push('Unsupported game production state version.');
