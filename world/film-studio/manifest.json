@@ -16,6 +16,14 @@
         "delivery",
         "marketing",
         "distribution"
+      ],
+      "capabilities": [
+        "five-phase-feature-lifecycle",
+        "micro-indie-mid-tentpole-staffing",
+        "budget-reserve-planning",
+        "screenplay-slugline-breakdown",
+        "phase-task-tracking",
+        "local-production-risk-rules"
       ]
     },
     {
@@ -36,6 +44,13 @@
         "color-script",
         "key-art",
         "vfx-concepts"
+      ],
+      "capabilities": [
+        "visual-development-briefs",
+        "concept-review-gates",
+        "local-design-coverage-suggestions",
+        "storyboard-previs-planning",
+        "concept-provenance-and-rights-review"
       ]
     }
   ],
@@ -67,12 +82,13 @@
   ],
   "integrations": {
     "tggFlow": "adapter-pending",
-    "tggModelCloud": "deterministic-local-rules-only",
+    "tggModelCloud": "consumer-adapter-pending",
     "conceptImageGeneration": "adapter-pending",
     "animatorsSupervisor": "existing-workspace",
     "vfxSupervisor": "existing-foundation",
     "unreal": "separate-adapter-pending",
-    "browserRuntime": "separate-adapter-pending"
+    "browserRuntime": "separate-adapter-pending",
+    "tggModelCloudContract": "separate-model-cloud-feature-branch"
   },
   "guardrails": {
     "humanApprovalRequired": true,
