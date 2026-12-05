@@ -87,7 +87,7 @@ export const CONTRACTS: Record<IntegrationApp, IntegrationContract> = {
     contractVersion: "1.0.0",
     description: "Workspace assistant for the TGG operating surface.",
     requiredCapabilities: ["text.generate", "text.classify", "text.embed"],
-    scopes: ["inference:text", "inference:classification", "registry:read"],
+    scopes: ["inference:text", "inference:classification", "inference:embeddings", "registry:read"],
     endpoints: [
       { method: "POST", path: "/v1/text/generate", purpose: "Local assistant responses." },
       { method: "POST", path: "/v1/classify", purpose: "Route requests against a labeled dataset." },
