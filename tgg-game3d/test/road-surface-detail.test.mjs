@@ -24,3 +24,11 @@ test('road detail placement stays on the existing road grid', () => {
   assert.ok(city.includes('new THREE.Vector3(line + (random() - 0.5) * 5.5, 0.026, along)'));
   assert.ok(city.includes('matrix.makeTranslation(line, 0.034, along)'));
 });
+
+test('city transform matrix exists before road instances are constructed', () => {
+  const declaration = city.indexOf('const matrix = new THREE.Matrix4()');
+  const firstRoadUse = city.indexOf('puddles.setMatrixAt');
+  assert.ok(declaration >= 0);
+  assert.ok(firstRoadUse >= 0);
+  assert.ok(declaration < firstRoadUse);
+});
