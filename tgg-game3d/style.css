@@ -612,7 +612,7 @@ body {
      cannot drift apart, and the phone check compares the rendered numbers. */
   .card {
     --dock-gap: 16px;
-    --dock-h: calc(var(--touch) + 2 * var(--dock-gap)); /* 76px */
+    --dock-h: calc(max(var(--touch), 54px) + 2 * var(--dock-gap)); /* 86px: 54px CTA + 32px dock air */
     --dock-clear: 20px;
 
     max-height: 100%;
@@ -621,7 +621,7 @@ body {
        focus scroll stops at the scrollport edge it can see — so a field focused
        under the button used to stay hidden behind it. This is what makes it
        scroll the field clear of the dock. */
-    scroll-padding-bottom: calc(var(--dock-h) + var(--dock-clear)); /* 96px */
+    scroll-padding-bottom: calc(var(--dock-h) + var(--dock-clear)); /* 106px: dock plus 20px focus clearance */
   }
 
   .overlay {
