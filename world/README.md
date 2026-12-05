@@ -366,3 +366,6 @@ The Animators Supervisor now maps 12 animation specialist departments and 10 pro
 ## TGG Film Production Supervisor Suite
 
 Two separate production workspaces are built at `film-studio/digital-production.html` and `film-studio/concept-designer.html`. The first tracks the five-phase feature lifecycle, budget planning, department/role plans and production tasks. The second manages visual-development briefs, design disciplines, continuity and evidence-gated approvals. Both are local-first prototypes; TGG Model Cloud, TGG FLOW, image-generation, shared storage, legal, finance and render adapters remain unconnected until real contracts and authorized services are configured. See `film-studio/README.md` for scope and run instructions.
+
+
+Feature production master playbook: [docs/TGG-FILM-STUDIO-MASTER-PLAYBOOK.md](../docs/TGG-FILM-STUDIO-MASTER-PLAYBOOK.md). The two film supervisors have signed integration identities registered in TGG Model Cloud (`film-production-supervisor` and `concept-designer-supervisor`). A product-side authenticated client / signed handshake and real inference calls remain pending; runtime availability is reported by Model Cloud and is never assumed.
