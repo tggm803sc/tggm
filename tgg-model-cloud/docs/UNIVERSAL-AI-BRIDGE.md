@@ -78,9 +78,9 @@ A failed gate leaves that capability unavailable; it does not block unrelated de
 
 **Batch A — shared contract:** publish this bridge boundary, capability matrix, request/error conventions, and integration checklist.
 
-**Batch B — service client:** implemented the shared typed server-side client for discovery, pinned-key validation, and signed handshakes. Capability inference dispatch methods remain a follow-up gate.
+**Batch B — service client:** implemented the shared typed server-side client for discovery, pinned-key validation, signed handshakes, text generation, embeddings, and classification. POST inference requests are not automatically retried.
 
-**Batch C — product adapters:** implemented thin signed-health adapters for all eleven apps in one shared adapter module, each bound to its own canonical app ID. Product-specific inference dispatch and server-side proxy wiring remain follow-up work.
+**Batch C — product adapters:** implemented thin adapters for all eleven canonical apps. Each adapter checks the signed contract, declared scopes, and live capability inventory before dispatching text generation, embeddings, or classification. Product-host server proxy wiring and browser-safe session integration remain follow-up work.
 
 **Batch D — verification:** run contract, signature, scope, timeout, unavailable-runtime, redaction, and mobile-layout tests together. Exercise actual inference only when the corresponding local runtime exists.
 
@@ -88,4 +88,4 @@ A failed gate leaves that capability unavailable; it does not block unrelated de
 
 ## Current status
 
-Current implementation includes a typed server-side client for discovery and pinned-key signature-verified handshakes, plus thin health adapters for all eleven canonical apps. It does not yet provide product-specific inference dispatch, product-host server proxies, live inference, external provider authorization, or production deployment. Those remain follow-on implementation and runtime gates. A signed handshake proves identity only; each capability remains unavailable unless the runtime inventory reports it ready.
+Current implementation includes a typed server-side client for discovery, pinned-key signature-verified handshakes, and capability-gated text generation, embeddings, and classification, plus adapters for all eleven canonical apps. Required and optional capabilities are both reported; optional capabilities do not block the integration's overall readiness. It does not yet provide product-host server proxies, live model generation without a configured healthy runtime, external provider authorization, or production deployment. Those remain follow-on implementation and runtime gates. A signed handshake proves identity only; each capability remains unavailable unless the signed runtime inventory reports it ready.
