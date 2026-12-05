@@ -88,12 +88,12 @@ function buildRoad(root, settings) {
     const quad = new THREE.Mesh(new THREE.PlaneGeometry(sx, sz), patch);
     quad.rotation.x = -Math.PI / 2;
     quad.rotation.z = rotation;
-    quad.position.set(x, 0.031, z);
+    quad.position.set(x, 0.036, z);
     root.add(quad);
   });
   const seam = new THREE.MeshStandardMaterial({ color: '#22262b', roughness: 0.96 });
   for (let i = 0; i < 7; i += 1) {
-    const strip = plane(0.09, 5.5 + (i % 3) * 2.2, seam, -108 + i * 8.4, 0.033, -96 + (i % 5) * 1.6);
+    const strip = plane(0.09, 5.5 + (i % 3) * 2.2, seam, -108 + i * 8.4, 0.042, -96 + (i % 5) * 1.6);
     strip.rotation.z = 0.28;
     root.add(strip);
   }
@@ -110,6 +110,8 @@ function buildRoad(root, settings) {
     transparent: true,
     opacity: 0.3,
     envMapIntensity: 0.8,
+    // A transparent puddle that writes depth fights every marking under it.
+    depthWrite: false,
   });
   [
     [-100, -97, 3.1, 1.5], [-86, -93.5, 2.4, 1.1], [-72, -99.4, 3.8, 1.6], [-60, -95, 2.1, 0.9],
@@ -117,22 +119,50 @@ function buildRoad(root, settings) {
     const puddle = new THREE.Mesh(new THREE.CircleGeometry(1, 26), wet);
     puddle.rotation.x = -Math.PI / 2;
     puddle.scale.set(sx, sz, 1);
-    puddle.position.set(x, 0.034, z);
+    puddle.position.set(x, 0.058, z);
     root.add(puddle);
   });
 
   // Granite kerbs, gutter channel and casting iron. The kerb is a real 16 cm
   // step, so the pavement edge is legible from the road.
   const granite = pbr('concreteWall', [width / 2.2, 0.5], { roughness: 0.76, metalness: 0.08, color: '#8f918f', anisotropy, normalScale: 0.5 });
-  root.add(box(width, 0.2, 0.36, granite, (road.minX + road.maxX) / 2, 0.2, -88.22));
-  root.add(box(width, 0.2, 0.26, granite, (road.minX + road.maxX) / 2, 0.2, -103.78));
+  const graniteCap = pbr('concreteWall', [width / 2.2, 0.2], { roughness: 0.68, metalness: 0.1, color: '#a3a5a1', anisotropy, normalScale: 0.4 });
+  // The kerb is the visible edge of the footway: one solid stone from the
+  // asphalt at y 0 to the slab top at 0.265. The old kerb began 10 cm above the
+  // road, which is exactly the floating edge that reads as broken geometry from
+  // a car camera, and the drain grates hovered another 15 cm above that.
+  const KERB_TOP = 0.265;
+  const KERB_Z = -88.13;
+  const KERB_D = 0.34;
+  const dropKerb = { from: -59.4, to: -53.4 };
+  [[road.minX, dropKerb.from], [dropKerb.to, road.maxX]].forEach(([from, to]) => {
+    if (to - from <= 0.05) return;
+    const mid = (from + to) / 2;
+    root.add(box(to - from, KERB_TOP, KERB_D, granite, mid, KERB_TOP / 2, KERB_Z));
+    // Worn cap stone, 1 cm proud and 2 cm wider so its faces never sit
+    // coplanar with the kerb below it (that is a depth-buffer fight, not trim).
+    root.add(box(to - from, 0.02, KERB_D + 0.02, graniteCap, mid, KERB_TOP + 0.005, KERB_Z));
+  });
+  // Dropped kerb at the crossing: a 70 mm stone a chair or a trolley can cross,
+  // with a granite ramp out of the slab instead of a 265 mm step. The crossing
+  // paint and the tactile strip already lead to this spot.
+  const dropW = dropKerb.to - dropKerb.from;
+  const dropMid = (dropKerb.from + dropKerb.to) / 2;
+  root.add(box(dropW, 0.07, KERB_D, granite, dropMid, 0.035, KERB_Z));
+  const ramp = box(dropW, 0.06, 0.64, granite, 0, 0, 0);
+  ramp.rotation.x = -Math.atan2(0.19, 0.6);
+  ramp.position.set(dropMid, 0.132, -88.4);
+  root.add(ramp);
+  // North edge stone, solid to the road so it cannot float either.
+  root.add(box(width, 0.26, 0.26, granite, (road.minX + road.maxX) / 2, 0.13, -103.78));
   const channel = new THREE.MeshStandardMaterial({ color: '#4a4e53', roughness: 0.92 });
-  root.add(plane(width - 2, 0.34, channel, (road.minX + road.maxX) / 2, 0.03, -88.66));
+  root.add(plane(width - 2, 0.34, channel, (road.minX + road.maxX) / 2, 0.034, -88.66));
   const grate = pbr('metal', [1, 1], { roughness: 0.52, metalness: 0.85, color: '#2a3037', anisotropy, ao: false });
   for (let x = -108; x < -54; x += 12) {
-    root.add(box(0.9, 0.05, 0.42, grate, x, 0.21, -88.6));
+    // Flush in the gutter channel instead of hovering over it.
+    root.add(box(0.9, 0.03, 0.34, grate, x, 0.05, -88.64));
   }
-  const cover = cylinder(0.55, 0.55, 0.04, pbr('metal', [1, 1], { roughness: 0.6, metalness: 0.7, color: '#33383e', anisotropy, ao: false }), -78, 0.032, -95, 20);
+  const cover = cylinder(0.55, 0.55, 0.04, pbr('metal', [1, 1], { roughness: 0.6, metalness: 0.7, color: '#33383e', anisotropy, ao: false }), -78, 0.046, -95, 20);
   cover.name = 'studio-row-2026-manhole';
   root.add(cover);
 
@@ -143,25 +173,25 @@ function buildRoad(root, settings) {
   const paintMat = new THREE.MeshStandardMaterial({ color: '#a8924a', roughness: 0.88, metalness: 0.02 });
   const white = new THREE.MeshStandardMaterial({ color: '#bcbab2', roughness: 0.84, metalness: 0.02 });
   [-0.22, 0.22].forEach((offset) => {
-    root.add(plane(width - 6, 0.14, paintMat, (road.minX + road.maxX) / 2, 0.038, -96 + offset));
+    root.add(plane(width - 6, 0.14, paintMat, (road.minX + road.maxX) / 2, 0.048, -96 + offset));
   });
-  [-87.0, -101.4].forEach((z) => root.add(plane(width - 4, 0.1, white, (road.minX + road.maxX) / 2, 0.038, z)));
+  [-87.0, -101.4].forEach((z) => root.add(plane(width - 4, 0.1, white, (road.minX + road.maxX) / 2, 0.048, z)));
   for (let x = -110; x < -54; x += 9) {
-    root.add(plane(4.2, 0.12, white, x, 0.038, -92.2));
+    root.add(plane(4.2, 0.12, white, x, 0.048, -92.2));
   }
   for (let i = 0; i < 7; i += 1) {
-    root.add(plane(0.62, 3.2, white, -56.4 + i * 1.35, 0.038, -96));
+    root.add(plane(0.62, 3.2, white, -56.4 + i * 1.35, 0.048, -96));
   }
-  root.add(box(7.2, 0.012, 0.16, white, -66, 0.039, -101.8));
+  root.add(box(7.2, 0.012, 0.16, white, -66, 0.049, -101.8));
   // Kerbside bay brackets around the two parked cars.
   STUDIO_ROW_2026.parking.forEach((bay) => {
-    [-2.6, 2.6].forEach((offset) => root.add(plane(0.12, 2.3, white, bay.x + offset, 0.038, bay.z)));
-    root.add(plane(5.3, 0.1, white, bay.x, 0.038, bay.z - 1.05));
+    [-2.6, 2.6].forEach((offset) => root.add(plane(0.12, 2.3, white, bay.x + offset, 0.048, bay.z)));
+    root.add(plane(5.3, 0.1, white, bay.x, 0.048, bay.z - 1.05));
   });
   if (settings.propDensity !== 0.5) {
     // Tyre polish along the running line.
     const polish = new THREE.MeshBasicMaterial({ color: '#0d1117', transparent: true, opacity: 0.18, depthWrite: false });
-    [-2.8, 2.8].forEach((offset) => root.add(plane(width - 10, 0.55, polish, (road.minX + road.maxX) / 2, 0.035, -96 + offset)));
+    [-2.8, 2.8].forEach((offset) => root.add(plane(width - 10, 0.55, polish, (road.minX + road.maxX) / 2, 0.053, -96 + offset)));
   }
 }
 
@@ -172,17 +202,20 @@ function buildPavement(root, settings) {
   // 1.2 m paving slabs: the old single stretched tile washed the whole footway
   // into one grey sheet.
   const pavement = pbr('concrete', [width / 2.4, 4.8 / 2.4], { roughness: 0.94, metalness: 0.02, color: '#6f6c64', anisotropy });
-  const slab = box(width, 0.06, 4.8, pavement, center, 0.235, -85.9);
+  // A 265 mm slab, not a 60 mm sheet: its front face stops exactly where the
+  // kerb begins (z -87.96) so the two share an edge instead of overlapping the
+  // same top plane, and it goes down to the ground so no void shows at its ends.
+  const slab = box(width, 0.265, 4.46, pavement, center, 0.1325, -85.73);
   slab.name = 'studio-row-2026-pavement';
   root.add(slab);
   // Paving joints and the kerb line, cut into the surface.
   const joint = new THREE.MeshStandardMaterial({ color: '#4a4843', roughness: 1 });
   for (let x = -112; x <= -52; x += 2.4) {
-    root.add(box(0.05, 0.008, 4.7, joint, x, 0.268, -85.9));
+    root.add(box(0.05, 0.008, 4.36, joint, x, 0.268, -85.73));
   }
   // Cross joints split the footway into the same 2.4 m slabs in both axes.
   [-87.1, -84.7].forEach((z) => root.add(box(width, 0.008, 0.05, joint, center, 0.268, z)));
-  root.add(box(width - 6, 0.008, 0.03, joint, center, 0.268, -85.9));
+  root.add(box(width - 6, 0.008, 0.03, joint, center, 0.268, -85.73));
   // Tactile warning strip at the crossing, plus a drainage channel.
   const tactile = new THREE.MeshStandardMaterial({ color: '#c9a24a', roughness: 0.72, metalness: 0.05 });
   root.add(box(5.6, 0.012, 0.5, tactile, -56.4, 0.267, -87.4));
@@ -429,20 +462,43 @@ function buildBays(root, settings, state) {
     const bayWidth = bay.width - 1.0;
     const interior = buildInterior({ ...bay, width: bayWidth }, interiorMaterials(bay.accent, bay.interior === 'synths' ? '#152022' : bay.interior === 'shoe' ? '#241d22' : '#241a14'));
     root.add(interior);
+    // The glazing sits 340 mm behind the facade line on a stone stallriser,
+    // with stone returns top and sides and a threshold at the door. Flush glass
+    // is a decal: at 1080p the shopfront had no thickness and the interior had
+    // nowhere to go, which is the single biggest cardboard tell on this row.
+    const reveal = 0.34;
+    const glassZ = row.frontZ + reveal;
+    const doorX = bay.x + bayWidth / 2 - 1.15;
     const paneW = bayWidth - 2.2;
+    const plinthH = 0.4;
+    root.add(box(paneW + 0.3, plinthH, reveal + 0.02, stone, bay.x, 0.07 + plinthH / 2, row.frontZ + reveal / 2));
+    root.add(box(paneW + 0.3, 0.18, reveal + 0.02, stone, bay.x, 3.34, row.frontZ + reveal / 2));
+    [-1, 1].forEach((side) => {
+      // Side return: closes the pocket between the structural opening and the
+      // recessed window, so no gap opens beside the glass at a shallow angle.
+      root.add(box((bayWidth - paneW) / 2, 3.2, 0.12, stone, bay.x + side * (paneW / 2 + (bayWidth - paneW) / 4), 1.84, glassZ - 0.02));
+      root.add(box(0.18, 3.0, reveal + 0.02, stone, bay.x + side * (paneW / 2 + 0.09), 1.94, row.frontZ + reveal / 2));
+    });
+    // Door reveal: stone returns either side, a head, and a 40 mm threshold.
+    [-1, 1].forEach((side) => {
+      root.add(box(0.16, 2.95, reveal + 0.02, stone, doorX + side * 0.56, 1.55, row.frontZ + reveal / 2));
+    });
+    root.add(box(1.28, 0.18, reveal + 0.02, stone, doorX, 2.93, row.frontZ + reveal / 2));
+    root.add(box(1.16, 0.05, 0.56, stone, doorX, 0.29, row.frontZ + 0.1));
+
     const glassPane = new THREE.Mesh(new THREE.PlaneGeometry(paneW, 2.75), storefrontGlass);
-    glassPane.position.set(bay.x, 1.85, row.frontZ - 0.06);
+    glassPane.position.set(bay.x, 1.85, glassZ);
     root.add(glassPane);
     const door = new THREE.Mesh(new THREE.PlaneGeometry(0.95, 2.55), storefrontGlass);
-    door.position.set(bay.x + bayWidth / 2 - 1.15, 1.55, row.frontZ - 0.062);
+    door.position.set(doorX, 1.56, glassZ + 0.01);
     root.add(door);
-    // Frame: head, sill, centre mullion and door stile.
-    root.add(box(paneW, 0.09, 0.1, frameMat, bay.x, 3.22, row.frontZ - 0.03));
-    root.add(box(paneW, 0.09, 0.1, frameMat, bay.x, 0.47, row.frontZ - 0.03));
+    // Frame: head, sill, centre mullion and door stile, at the recessed line.
+    root.add(box(paneW, 0.09, 0.1, frameMat, bay.x, 3.22, glassZ - 0.03));
+    root.add(box(paneW, 0.09, 0.1, frameMat, bay.x, 0.47, glassZ - 0.03));
     [-0.5, 0.5].forEach((offset) => {
-      root.add(box(0.09, 2.8, 0.12, frameMat, bay.x + offset * paneW, 1.85, row.frontZ - 0.04));
+      root.add(box(0.09, 2.8, 0.12, frameMat, bay.x + offset * paneW, 1.85, glassZ - 0.04));
     });
-    root.add(box(0.06, 2.6, 0.1, frameMat, bay.x + bayWidth / 2 - 0.67, 1.55, row.frontZ - 0.04));
+    root.add(box(0.06, 2.6, 0.1, frameMat, doorX + 0.48, 1.55, glassZ - 0.04));
     // Fascia sign with a gooseneck lamp over it.
     root.add(box(bayWidth + 0.4, 1.15, 0.36, pbr('metal', [3, 1], { roughness: 0.5, metalness: 0.4, color: '#2a2f35', anisotropy, ao: false }), bay.x, 4.35, row.frontZ - 0.24));
     const sign = board(bay.name, bay.sub, { accent: bay.accent, background: '#0a0c11', width: bayWidth - 0.4, height: 0.88 });
@@ -613,33 +669,112 @@ function bikeRack(x, z, materials) {
 
 function streetlight(x, z, face, practical, materials, state) {
   const group = new THREE.Group();
+  // The column stands on the footway; the arm reaches back over the kerb so the
+  // head still lights the carriageway. The old column stood in the roadway on
+  // nothing, which is one of the things that read as floating geometry.
+  const headZ = z - 1.45;
   group.add(cylinder(0.16, 0.22, 0.4, materials.iron, x, 0.42, z, 10));
   group.add(cylinder(0.1, 0.14, 7.2, materials.iron, x, 4.0, z, 10));
   const curve = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(x, 7.55, z),
-    new THREE.Vector3(x + face * 0.8, 7.9, z),
-    new THREE.Vector3(x + face * 1.85, 7.86, z),
+    new THREE.Vector3(x, 7.5, z),
+    new THREE.Vector3(x + face * 0.7, 7.95, z - 0.75),
+    new THREE.Vector3(x + face * 1.8, 7.86, headZ),
   ]);
-  const arm = new THREE.Mesh(new THREE.TubeGeometry(curve, 10, 0.075, 8, false), materials.iron);
+  const arm = new THREE.Mesh(new THREE.TubeGeometry(curve, 12, 0.075, 8, false), materials.iron);
   group.add(arm);
-  group.add(box(0.9, 0.16, 0.34, materials.iron, x + face * 2.0, 7.78, z));
+  group.add(box(0.9, 0.16, 0.34, materials.iron, x + face * 1.95, 7.78, headZ));
   const lens = new THREE.Mesh(new THREE.PlaneGeometry(0.72, 0.26), materials.lamp);
   lens.rotation.x = Math.PI / 2;
-  lens.position.set(x + face * 2.0, 7.69, z);
+  lens.position.set(x + face * 1.95, 7.69, headZ);
   group.add(lens);
   // The pool of light is the part that makes a streetlight read at night.
-  const pool = groundPool({ x: x + face * 2.0, z, size: 15, color: '#ffd9a8', opacity: 0.34 });
+  const pool = groundPool({ x: x + face * 1.95, z: headZ, size: 15, color: '#ffd9a8', opacity: 0.34 });
   if (pool) {
     group.add(pool);
     state.pools.push(pool);
   }
   if (practical) {
     const light = new THREE.PointLight('#ffd2a0', 42, 20, 2);
-    light.position.set(x + face * 2.0, 7.1, z);
+    light.position.set(x + face * 1.95, 7.1, headZ);
     light.visible = false;
     group.add(light);
     state.streetLamps.push(light);
   }
+  return group;
+}
+
+function mailbox(x, z, materials) {
+  const group = new THREE.Group();
+  const red = pbr('metal', [1, 1], { roughness: 0.52, metalness: 0.28, color: '#8f2f26', anisotropy: 4, ao: false });
+  // Pillar box: body, domed cap, a slot with a rain hood and a collection plate.
+  group.add(cylinder(0.3, 0.32, 1.15, red, x, 0.84, z, 14));
+  const cap = new THREE.Mesh(new THREE.SphereGeometry(0.3, 14, 7, 0, Math.PI * 2, 0, Math.PI / 2), red);
+  cap.position.set(x, 1.41, z);
+  group.add(cap);
+  group.add(box(0.42, 0.05, 0.1, materials.iron, x, 1.22, z - 0.3));
+  group.add(box(0.46, 0.03, 0.14, materials.iron, x, 1.27, z - 0.31));
+  const plate = board('POST', '', { width: 0.44, height: 0.2, accent: '#f2e6d0', background: '#7a231b', canvasWidth: 192, canvasHeight: 96 });
+  plate.position.set(x, 0.98, z - 0.31);
+  plate.rotation.y = Math.PI;
+  group.add(plate);
+  return group;
+}
+
+function planter(x, z, materials) {
+  const group = new THREE.Group();
+  // Shared materials, so both beds merge into the same batches downstream.
+  group.add(box(1.15, 0.62, 0.62, materials.planterStone, x, 0.57, z));
+  group.add(box(1.0, 0.03, 0.5, materials.soil, x, 0.885, z));
+  for (let i = 0; i < 3; i += 1) {
+    const shrub = new THREE.Mesh(new THREE.IcosahedronGeometry(0.26, 0), i % 2 ? materials.leafB : materials.leafA);
+    shrub.position.set(x - 0.34 + i * 0.34, 1.0 + (i % 2) * 0.05, z + (i === 1 ? 0.08 : -0.06));
+    shrub.scale.set(1, 0.85, 1);
+    shrub.castShadow = true;
+    group.add(shrub);
+  }
+  return group;
+}
+
+function poleSign(x, z, title, sub, accent, materials) {
+  const group = new THREE.Group();
+  group.add(cylinder(0.055, 0.07, 2.5, materials.iron, x, 1.52, z, 8));
+  const face = board(title, sub, { width: 1.25, height: 0.42, accent, background: '#10161c', canvasWidth: 320, canvasHeight: 108 });
+  face.position.set(x, 2.5, z - 0.05);
+  face.rotation.y = Math.PI;
+  group.add(face);
+  return group;
+}
+
+function busFlag(x, z, materials) {
+  const group = new THREE.Group();
+  group.add(cylinder(0.055, 0.07, 3.0, materials.iron, x, 1.77, z, 8));
+  const flag = board('STUDIO ROW', 'NIGHT BUS · N8 · N22', { width: 1.1, height: 0.46, accent: '#d9e6f2', background: '#10161c', canvasWidth: 288, canvasHeight: 120 });
+  flag.position.set(x, 3.02, z - 0.06);
+  flag.rotation.y = Math.PI;
+  group.add(flag);
+  // Timetable case, lit from inside so the stop reads at night.
+  group.add(box(0.44, 0.66, 0.16, materials.iron, x, 2.16, z));
+  const timetable = board('N8', 'TILL 4AM', { width: 0.34, height: 0.54, accent: '#9fd6ff', background: '#0b1218', canvasWidth: 128, canvasHeight: 200 });
+  timetable.position.set(x, 2.16, z - 0.09);
+  timetable.rotation.y = Math.PI;
+  group.add(timetable);
+  return group;
+}
+
+function overheadCables(a, b, materials) {
+  const group = new THREE.Group();
+  // Two catenary runs between the lamp posts, with a real sag. Cheap, and it
+  // ties the two ends of the block together in silhouette against the sky.
+  [0, 1].forEach((index) => {
+    const y = 7.5 - index * 0.38;
+    const sag = 0.75 + index * 0.25;
+    const curve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(a.x, y, a.z),
+      new THREE.Vector3((a.x + b.x) / 2, y - sag, (a.z + b.z) / 2),
+      new THREE.Vector3(b.x, y, b.z),
+    ]);
+    group.add(new THREE.Mesh(new THREE.TubeGeometry(curve, 24, 0.022, 5, false), materials.iron));
+  });
   return group;
 }
 
@@ -680,6 +815,10 @@ export function buildStudioRow2026({ settings = { propDensity: 1, dynamicLights:
     lamp: glow('#ffe6bc'),
     dark: new THREE.MeshStandardMaterial({ color: '#161a1d', roughness: 0.45, metalness: 0.55 }),
     wood: pbr('wood', [3, 1], { roughness: 0.78, metalness: 0.02, color: '#8a6a4a', anisotropy }),
+    planterStone: pbr('concreteWall', [1, 1], { roughness: 0.82, metalness: 0.04, color: '#9a9384', anisotropy, normalScale: 0.5 }),
+    soil: new THREE.MeshStandardMaterial({ color: '#2b241d', roughness: 1 }),
+    leafA: new THREE.MeshStandardMaterial({ color: '#2f4a35', roughness: 0.9 }),
+    leafB: new THREE.MeshStandardMaterial({ color: '#3b5a3c', roughness: 0.9 }),
   };
 
   buildRoad(group, { ...settings, detail, anisotropy });
@@ -698,11 +837,25 @@ export function buildStudioRow2026({ settings = { propDensity: 1, dynamicLights:
     group.add(bin(-61, -87.1, materials));
     group.add(hydrant(-110.5, -86.6, materials));
     group.add(bikeRack(-85.5, -87.1, materials));
-    for (let i = 0; i < 5; i += 1) group.add(bollard(-110 + i * 2.2, -88.7, materials));
-    for (let i = 0; i < 4; i += 1) group.add(bollard(-58 - i * 2.2, -88.7, materials));
+    // Bollards line the kerb on the footway, not in the gutter.
+    for (let i = 0; i < 5; i += 1) group.add(bollard(-110 + i * 2.2, -87.7, materials));
+    for (let i = 0; i < 4; i += 1) group.add(bollard(-58 - i * 2.2, -87.7, materials));
+    // The things a real footway has and this one did not: a pillar box, planted
+    // beds, a night-bus flag, a loading restriction and the street name at the
+    // corner. Each sits between the tree line and the kerb and clear of a door
+    // (doors are at bay.x + width/2 - 1.15).
+    group.add(mailbox(-94.6, -87.5, materials));
+    group.add(planter(-95.9, -86.4, materials));
+    group.add(planter(-72.4, -86.4, materials));
+    group.add(busFlag(-68.9, -87.7, materials));
+    group.add(poleSign(-51.9, -87.6, 'STUDIO ROW', 'W1 · STUDIO 808', '#d9e6f2', materials));
+    group.add(poleSign(-108.2, -87.5, 'LOADING ONLY', '8AM – 11AM', '#f0c48a', materials));
   }
-  group.add(streetlight(-110, -89.4, 1, lightBudget >= 1, materials, state));
-  group.add(streetlight(-54, -89.4, -1, lightBudget >= 2, materials, state));
+  if (density >= 0.35) {
+    group.add(overheadCables({ x: -110, z: -87.55 }, { x: -54, z: -87.55 }, materials));
+  }
+  group.add(streetlight(-110, -87.55, 1, lightBudget >= 1, materials, state));
+  group.add(streetlight(-54, -87.55, -1, lightBudget >= 2, materials, state));
   // Wall packs over the shop doors: small pools that lift the footway at night.
   STUDIO_ROW_2026.bays.forEach((bay) => {
     const pool = groundPool({ x: bay.x, z: -87.6, size: 5.5, color: '#ffe0b0', opacity: 0.22 });
@@ -766,6 +919,9 @@ export function buildStudioRow2026({ settings = { propDensity: 1, dynamicLights:
     { minX: -100, maxX: -98, minZ: -87.5, maxZ: -86.3, tag: 'studio-row-2026-bench' },
     { minX: -64, maxX: -62, minZ: -87.5, maxZ: -86.3, tag: 'studio-row-2026-bench-2' },
     ...trees.map(([x, z], index) => ({ minX: x - 0.8, maxX: x + 0.8, minZ: z - 0.8, maxZ: z + 0.8, tag: `studio-row-2026-tree-${index}` })),
+    { minX: -94.95, maxX: -94.25, minZ: -87.85, maxZ: -87.15, tag: 'studio-row-2026-mailbox' },
+    { minX: -96.5, maxX: -95.3, minZ: -86.72, maxZ: -86.08, tag: 'studio-row-2026-planter-a' },
+    { minX: -73.0, maxX: -71.8, minZ: -86.72, maxZ: -86.08, tag: 'studio-row-2026-planter-b' },
   ];
 
   return {

@@ -994,7 +994,10 @@ function buildArm({ side, H, build, shoulderW, armLength, sleeve, skin, handMat,
   thumb.rotation.z = side * -0.7;
   wrist.add(thumb);
 
-  const cuff = new THREE.Mesh(new THREE.TorusGeometry(H * 0.023 * build, 0.005, 6, 14), handMat);
+  // The cuff is clothing, the hand is skin. Painting the wrist ring with the
+  // hand material turned the whole hand orange at any distance, which is how it
+  // read in the deployed world.
+  const cuff = new THREE.Mesh(new THREE.TorusGeometry(H * 0.023 * build, 0.005, 6, 14), clothing.accent);
   cuff.rotation.x = Math.PI / 2;
   wrist.add(cuff);
   return { shoulder, elbow, wrist, palm };
@@ -1181,7 +1184,7 @@ export function buildStudioCharacter(avatar = {}, { scale = 1, detail = 'hero', 
       armLength,
       sleeve: clothing.sleeve,
       skin,
-      handMat: clothing.accent,
+      handMat: skin,
       clothing,
     });
     // Arms hang from the shoulder line, in the torso group's local space.

@@ -155,13 +155,48 @@ function asphaltMap() {
  * to paint over. `repeat` is in 8 m tiles: aggregate and tar seams read at
  * walking pace without turning into visible wallpaper from the van.
  */
-const ROAD_SURFACES = new Map();
-function roadSurface(width, depth, color) {
-  const repeat = [Math.max(1, Math.round(width / 8)), Math.max(1, Math.round(depth / 8))];
-  const key = `${color}:${repeat[0]}x${repeat[1]}`;
-  if (ROAD_SURFACES.has(key)) return ROAD_SURFACES.get(key);
-  const surface = streetPbr('asphalt', repeat, {
-    color,
+/**
+ * Ground layering — the only legal heights for a horizontal surface.
+ *
+ * Every one of these used to be 0.01 or 0.035: the 460 m base plane, all seven
+ * carriageway rectangles (which overlap each other at every junction) and the
+ * lane paint sat within 25 mm of one another. A 24-bit depth buffer resolves
+ * about 6 mm at 100 m and 13 mm at 150 m, so the whole road network shimmered
+ * as the camera moved and every intersection looked torn.
+ *
+ * The layers below are 40 mm apart, each one is a real surface (road below the
+ * kerb, paint on the road), and nothing in this file may invent another one.
+ */
+const GROUND_Y = 0;
+const ROAD_Y = 0.04;
+const PAINT_Y = 0.055;
+const FOOTWAY_Y = 0.22;
+const PAD_Y = 0.25;
+const KERB_TOP = 0.24;
+const KERB_WIDTH = 0.32;
+const FOOTWAY_WIDTH = 4.5;
+const ROAD_TILE = 8;
+const PAVING_TILE = 2.4;
+
+const ROADS_X = DISTRICT_ROADS.filter((road) => road.axis === 'x');
+const ROADS_Z = DISTRICT_ROADS.filter((road) => road.axis === 'z');
+const NET_MIN_X = Math.min(...ROADS_X.map((road) => road.x - road.w / 2));
+const NET_MAX_X = Math.max(...ROADS_X.map((road) => road.x + road.w / 2));
+
+/**
+ * One material for every carriageway, one for the base ground, one for every
+ * slab of paving.
+ *
+ * Tiling is baked into the geometry in world space (`worldUv`) instead of being
+ * stored on the texture, so the repeats always line up: the old per-plane
+ * `repeat` rounding gave a 460 m plane 58 tiles of 7.93 m and its neighbours a
+ * different tile size, which is what drew the hard seam at the plane joins.
+ */
+let carriagewaySurface = null;
+function carriagewayMaterial() {
+  if (carriagewaySurface) return carriagewaySurface;
+  carriagewaySurface = streetPbr('asphalt', [1, 1], {
+    color: '#616974',
     roughness: 0.74,
     metalness: 0.08,
     anisotropy: 8,
@@ -170,61 +205,231 @@ function roadSurface(width, depth, color) {
   });
   // A little environment response is what makes tarmac read as slightly damp
   // rather than as matte cardboard under the neon.
-  surface.envMapIntensity = 0.65;
-  surface.userData.roadSurface = true;
-  ROAD_SURFACES.set(key, surface);
-  return surface;
+  carriagewaySurface.envMapIntensity = 0.65;
+  carriagewaySurface.userData.roadSurface = true;
+  return carriagewaySurface;
 }
 
-function asphalt(width, depth, x, z, color = '#242a33') {
-  const plane = new THREE.Mesh(
-    new THREE.PlaneGeometry(width, depth),
-    roadSurface(width, depth, color),
-  );
-  plane.rotation.x = -Math.PI / 2;
-  plane.position.set(x, 0.01, z);
-  plane.receiveShadow = true;
-  return plane;
+let groundSurface = null;
+function groundMaterial() {
+  if (groundSurface) return groundSurface;
+  groundSurface = streetPbr('asphalt', [1, 1], {
+    color: '#525a64',
+    roughness: 0.8,
+    metalness: 0.06,
+    anisotropy: 8,
+    normalScale: 0.65,
+    aoIntensity: 0.55,
+  });
+  groundSurface.envMapIntensity = 0.5;
+  groundSurface.userData.roadSurface = true;
+  // Sits 40 mm under every carriageway. The offset states the order instead of
+  // leaving it to whatever the depth buffer rounds to at the district's far end.
+  groundSurface.polygonOffset = true;
+  groundSurface.polygonOffsetFactor = 1;
+  groundSurface.polygonOffsetUnits = 1;
+  return groundSurface;
 }
 
-// Paving repeats across the district's footways. Whole-metre steps keep the
-// number of tiling variants small so neighbouring slabs share one texture.
-function pavingRepeat(width, depth) {
-  return [Math.max(1, Math.round(width / 2.4)), Math.max(1, Math.round(depth / 2.4))];
-}
-
-function sidewalk(width, depth, x, z) {
-  const surface = streetPbr('concrete', pavingRepeat(width, depth), {
+let pavingSurface = null;
+function pavingMaterial() {
+  if (pavingSurface) return pavingSurface;
+  pavingSurface = streetPbr('concrete', [1, 1], {
     color: '#8d897d',
     roughness: 0.94,
     metalness: 0.03,
     anisotropy: 4,
   });
-  const slab = box(width, 0.22, depth, surface, [x, 0.11, z]);
+  // Pavement always wins against the ground slab it is embedded in.
+  pavingSurface.polygonOffset = true;
+  pavingSurface.polygonOffsetFactor = -1;
+  pavingSurface.polygonOffsetUnits = -1;
+  return pavingSurface;
+}
+
+/** World-space UVs, so neighbouring geometry tiles continuously with no seam. */
+function worldUv(geometry, tile) {
+  const position = geometry.attributes.position;
+  const uv = geometry.attributes.uv;
+  for (let i = 0; i < position.count; i += 1) {
+    uv.setXY(i, position.getX(i) / tile, position.getZ(i) / tile);
+  }
+  uv.needsUpdate = true;
+  return geometry;
+}
+
+function slabGeometry(width, depth, x, z, y, tile = ROAD_TILE) {
+  const geometry = new THREE.PlaneGeometry(width, depth);
+  geometry.rotateX(-Math.PI / 2);
+  geometry.translate(x, y, z);
+  return worldUv(geometry, tile);
+}
+
+/** Merge coplanar rectangles into one mesh: one draw call, no overlap, no fight. */
+function mergedSlab(rects, y, tile, surface, name) {
+  const geometries = rects.map((rect) => slabGeometry(rect.w, rect.d, rect.x, rect.z, y, tile));
+  const merged = mergeGeometries(geometries, false);
+  geometries.forEach((geometry) => geometry.dispose());
+  const mesh = new THREE.Mesh(merged, surface);
+  mesh.name = name;
+  mesh.receiveShadow = true;
+  return mesh;
+}
+
+/**
+ * A paving slab with world-space UVs on every face.
+ *
+ * Box UVs are 0…1 per face, so the old slabs stretched one 2.4 m tile over a
+ * 280 m footway. Here the top face samples `(x, z) / 2.4` and the sides sample
+ * the two axes they actually span, which also means every slab can share one
+ * material and merge into a single batch.
+ */
+function pavedSlab(width, depth, x, z, { top = FOOTWAY_Y } = {}) {
+  const height = top + 0.02;
+  const geometry = new THREE.BoxGeometry(width, height, depth);
+  const position = geometry.attributes.position;
+  const normal = geometry.attributes.normal;
+  const uv = geometry.attributes.uv;
+  for (let i = 0; i < position.count; i += 1) {
+    const ax = Math.abs(normal.getX(i));
+    const ay = Math.abs(normal.getY(i));
+    const az = Math.abs(normal.getZ(i));
+    const wx = position.getX(i) + x;
+    const wy = position.getY(i) + top - 0.02 + height / 2;
+    const wz = position.getZ(i) + z;
+    if (ay >= ax && ay >= az) uv.setXY(i, wx / PAVING_TILE, wz / PAVING_TILE);
+    else if (ax >= az) uv.setXY(i, wz / PAVING_TILE, wy / PAVING_TILE);
+    else uv.setXY(i, wx / PAVING_TILE, wy / PAVING_TILE);
+  }
+  geometry.translate(x, top - 0.02 + height / 2, z);
+  const slab = new THREE.Mesh(geometry, pavingMaterial());
   slab.receiveShadow = true;
   return slab;
 }
 
-function roadDecal(width, length, x, z, { color = '#d8d2bf', opacity = 0.75 } = {}) {
+function sidewalk(width, depth, x, z, options = {}) {
+  return pavedSlab(width, depth, x, z, options);
+}
+
+/** A footway run: paving at the standard walking height. */
+function pavementRun(width, depth, x, z) {
+  return pavedSlab(width, depth, x, z);
+}
+
+function roadDecal(width, length, x, z, { color = '#d8d2bf', opacity = 0.75, y = PAINT_Y } = {}) {
   const mark = new THREE.Mesh(
     new THREE.PlaneGeometry(width, length),
-    new THREE.MeshBasicMaterial({ color, transparent: true, opacity }),
+    new THREE.MeshBasicMaterial({
+      color,
+      transparent: true,
+      opacity,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
+    }),
   );
   mark.rotation.x = -Math.PI / 2;
-  mark.position.set(x, 0.035, z);
+  mark.position.set(x, y, z);
   return mark;
 }
 
-function crosswalk(x, z, orientation = 'z') {
-  const stripes = [];
-  for (let i = -3; i <= 3; i += 1) {
-    stripes.push(
-      orientation === 'z'
-        ? roadDecal(0.55, 3.6, x + i * 1.35, z, { color: '#e6e2d6', opacity: 0.82 })
-        : roadDecal(3.6, 0.55, x, z + i * 1.35, { color: '#e6e2d6', opacity: 0.82 }),
-    );
-  }
-  return stripes;
+/**
+ * The carriageway network, partitioned so no two asphalt rectangles overlap.
+ *
+ * The data describes intersections as overlapping rectangles, which is exactly
+ * how the seven planes were drawn before: the avenue, four cross streets and
+ * two side streets all in the same 40 mm of space. Cross streets own their full
+ * width; the avenue and side streets are cut into the gaps between them. The
+ * joint is therefore a butt seam on identical UVs — no double-drawn pixels.
+ */
+export function carriagewayRects() {
+  const rects = ROADS_X.map((road) => ({ x: road.x, z: road.z, w: road.w, d: road.d }));
+  const bands = ROADS_X
+    .map((road) => [road.z - road.d / 2, road.z + road.d / 2])
+    .sort((a, b) => a[0] - b[0]);
+  ROADS_Z.forEach((road) => {
+    let from = road.z - road.d / 2;
+    const to = road.z + road.d / 2;
+    bands.forEach(([bandStart, bandEnd]) => {
+      const end = Math.min(bandStart, to);
+      if (end - from > 0.01) rects.push({ x: road.x, z: (from + end) / 2, w: road.w, d: end - from });
+      from = Math.max(from, bandEnd);
+    });
+    if (to - from > 0.01) rects.push({ x: road.x, z: (from + to) / 2, w: road.w, d: to - from });
+  });
+  return rects;
+}
+
+/**
+ * Every footway slab in the district, generated from the road data.
+ *
+ * Cross streets own their full width and their corner squares; the avenue and
+ * side-street footways are cut out of that footprint. No slab lies across a
+ * carriageway (the old 280 m strips did, at every junction) and no two slabs
+ * share a top face (the old corner squares were drawn twice).
+ */
+export function footwayRects() {
+  const rects = [];
+  const bands = ROADS_Z.map((road) => [road.x - road.w / 2, road.x + road.w / 2]).sort((a, b) => a[0] - b[0]);
+  const crossSpans = [];
+  let from = NET_MIN_X;
+  bands.forEach(([bandStart, bandEnd]) => {
+    if (bandStart > from) crossSpans.push([from, Math.min(bandStart, NET_MAX_X)]);
+    from = Math.max(from, bandEnd);
+  });
+  if (NET_MAX_X > from) crossSpans.push([from, NET_MAX_X]);
+  const kept = crossSpans.filter(([a, b]) => b - a > 0.01);
+  ROADS_X.forEach((road) => {
+    [-1, 1].forEach((side) => {
+      const z = road.z + side * (road.d / 2 + FOOTWAY_WIDTH / 2);
+      kept.forEach(([a, b]) => rects.push({ x: (a + b) / 2, z, w: b - a, d: FOOTWAY_WIDTH }));
+    });
+  });
+  ROADS_Z.forEach((road) => {
+    const blocks = ROADS_X.map((other) => [other.z - other.d / 2 - FOOTWAY_WIDTH, other.z + other.d / 2 + FOOTWAY_WIDTH]);
+    const spans = cutSpans(road.z - road.d / 2, road.z + road.d / 2, blocks);
+    [-1, 1].forEach((side) => {
+      const x = road.x + side * (road.w / 2 + FOOTWAY_WIDTH / 2);
+      spans.forEach(([a, b]) => rects.push({ x, z: (a + b) / 2, w: FOOTWAY_WIDTH, d: b - a }));
+    });
+  });
+  return rects;
+}
+
+/** Kerb runs along every carriageway edge, cut at each junction mouth. */
+export function kerbRects() {
+  const rects = [];
+  ROADS_Z.forEach((road) => {
+    const gaps = ROADS_X.map((other) => [other.z - other.d / 2, other.z + other.d / 2]);
+    const spans = cutSpans(road.z - road.d / 2, road.z + road.d / 2, gaps);
+    [-1, 1].forEach((side) => {
+      const x = road.x + side * (road.w / 2 + KERB_WIDTH / 2);
+      spans.forEach(([a, b]) => rects.push({ x, z: (a + b) / 2, w: KERB_WIDTH, d: b - a }));
+    });
+  });
+  ROADS_X.forEach((road) => {
+    const gaps = ROADS_Z.map((other) => [other.x - other.w / 2, other.x + other.w / 2]);
+    const spans = cutSpans(road.x - road.w / 2, road.x + road.w / 2, gaps);
+    [-1, 1].forEach((side) => {
+      const z = road.z + side * (road.d / 2 + KERB_WIDTH / 2);
+      spans.forEach(([a, b]) => rects.push({ x: (a + b) / 2, z, w: b - a, d: KERB_WIDTH }));
+    });
+  });
+  return rects;
+}
+
+/** Split [from, to] into the pieces left over after every gap is removed. */
+function cutSpans(from, to, gaps) {
+  const sorted = [...gaps].sort((a, b) => a[0] - b[0]);
+  const spans = [];
+  let start = from;
+  sorted.forEach(([gapStart, gapEnd]) => {
+    if (gapStart > start) spans.push([start, Math.min(gapStart, to)]);
+    start = Math.max(start, gapEnd);
+  });
+  if (to > start) spans.push([start, to]);
+  return spans.filter(([a, b]) => b - a > 0.2);
 }
 
 /**
@@ -1357,7 +1562,7 @@ function lightPools(entries) {
   const geometries = entries.map(({ x, z, size = 8, color }) => {
     const geometry = new THREE.PlaneGeometry(size, size * 0.72);
     geometry.rotateX(-Math.PI / 2);
-    geometry.translate(x, 0.055, z);
+    geometry.translate(x, PAINT_Y + 0.007, z);
     const tint = new THREE.Color(color);
     const colors = new Float32Array(geometry.attributes.position.count * 3);
     for (let i = 0; i < geometry.attributes.position.count; i += 1) {
@@ -1458,65 +1663,92 @@ export function buildDistrict({
   const sky = skyDome();
   root.add(sky);
 
-  // Ground: asphalt base with lighter block interiors. The materials are kept
-  // so the weather layer can darken and gloss the roads when it rains.
-  const roads = [];
-  const baseRoad = asphalt(460, 460, 0, 20, '#525a64');
-  roads.push(baseRoad.material);
-  root.add(baseRoad);
-  DISTRICT_ROADS.forEach((road) => {
-    // The carriageways sit a touch lighter than the yards so the network reads
-    // from above without a second colour map per road.
-    const plane = asphalt(road.w, road.d, road.x, road.z, '#616974');
-    roads.push(plane.material);
-    root.add(plane);
-  });
+  // Ground: one 460 m slab at GROUND_Y. The carriageways are a separate, higher
+  // layer made of a partitioned network — no two asphalt rectangles overlap, so
+  // the junctions stop fighting for depth. Both materials are kept so the
+  // weather layer can darken and gloss the roads when it rains.
+  const groundSurfaceInstance = groundMaterial();
+  const carriagewaySurfaceInstance = carriagewayMaterial();
+  const groundPlane = new THREE.Mesh(slabGeometry(460, 460, 0, 20, GROUND_Y), groundSurfaceInstance);
+  groundPlane.name = 'ground-plane';
+  groundPlane.receiveShadow = true;
+  root.add(groundPlane);
+  root.add(mergedSlab(carriagewayRects(), ROAD_Y, ROAD_TILE, carriagewaySurfaceInstance, 'carriageways'));
+  const roads = [groundSurfaceInstance, carriagewaySurfaceInstance];
+
+  // Building aprons sit 30 mm above the public footway (a real step up to a
+  // forecourt) instead of exactly on top of it, which was another surface pair
+  // in the same 22 cm plane fighting for depth around every block.
   buildings.filter((b) => b.style !== 'lot').forEach((building) => {
-    root.add(sidewalk(building.w + SIDEWALK_WIDTH * 2, building.d + SIDEWALK_WIDTH * 2, building.x, building.z));
-  });
-  // Sidewalk strips along both carriageways of the avenue and cross streets.
-  // The avenue footways stop at the Studio Row carriageway (z −104…−88): a
-  // footway laid straight across a road was showing up as a pale slab in the
-  // middle of the street.
-  [14.25, -14.25, -84.25].forEach((x) => {
-    root.add(sidewalk(4.5, 206 + 88, x, (206 - 88) / 2));
-    root.add(sidewalk(4.5, 48, x, -128));
-  });
-  [-96, -18, 64, 146].forEach((z) => {
-    root.add(sidewalk(280, 4.5, 0, z - 10.25));
-    root.add(sidewalk(280, 4.5, 0, z + 10.25));
+    root.add(sidewalk(building.w + SIDEWALK_WIDTH * 2, building.d + SIDEWALK_WIDTH * 2, building.x, building.z, { top: PAD_Y }));
   });
 
-  // Curbs and expansion joints: close-up pavement detail that reads from the
-  // van and on foot without adding draw calls after batching.
+  // Footways are generated from the road data rather than hand-placed. Cross
+  // streets own their full width and their corner squares; the avenue and side
+  // street footways are cut out of that footprint, so no slab ever lies across a
+  // carriageway (the old 280 m strips did, at every junction) and no two slabs
+  // share a top face.
+  footwayRects().forEach((rect) => root.add(pavementRun(rect.w, rect.d, rect.x, rect.z)));
+
+  // Kerbs: a real 24 cm edge along every carriageway, stopping at each junction
+  // mouth. The old pair of 356 m boxes ran straight across all four cross
+  // streets — a 30 cm wall through the middle of every intersection.
   const curb = material('#6a6e74', { roughness: 0.8, metalness: 0.08 });
-  root.add(box(0.32, 0.3, 356, curb, [-12, 0.15, 27]));
-  root.add(box(0.32, 0.3, 356, curb, [12, 0.15, 27]));
-  const joint = material('#3f444b', { roughness: 0.92 });
-  for (let z = -128; z < 192; z += 6) {
-    [-14.25, 14.25].forEach((x) => root.add(box(4.4, 0.03, 0.12, joint, [x, 0.225, z])));
-  }
-  root.add(sidewalk(4.5, 358, 84.25, 27));
+  kerbRects().forEach((rect) => {
+    root.add(box(rect.w, KERB_TOP + 0.02, rect.d, curb, [rect.x, KERB_TOP - 0.13, rect.z]));
+  });
 
-  // Lane paint: dashed centre lines, solid lane edges and crosswalks. They are
-  // collected and merged into one mesh per paint material below.
+  // Expansion joints on the avenue footways.
+  const joint = material('#3f444b', { roughness: 0.92 });
+  ROADS_Z.forEach((road) => {
+    [-1, 1].forEach((side) => {
+      const x = road.x + side * (road.w / 2 + FOOTWAY_WIDTH / 2);
+      for (let z = road.z - road.d / 2 + 6; z < road.z + road.d / 2; z += 6) {
+        root.add(box(FOOTWAY_WIDTH - 0.1, 0.02, 0.12, joint, [x, FOOTWAY_Y + 0.004, z]));
+      }
+    });
+  });
+
+  // Lane paint. The dashes stop short of every junction box instead of running
+  // through it, and each junction gets a clean unmarked pad, crosswalk stripes
+  // on both approaches and a stop line for the approach half.
   const lanePaint = [];
-  for (let z = -132; z < 196; z += 14) {
+  const junctionGapsZ = ROADS_X.map((road) => [road.z - road.d / 2 - 1.5, road.z + road.d / 2 + 1.5]);
+  const junctionGapsX = ROADS_Z.map((road) => [road.x - road.w / 2 - 1.5, road.x + road.w / 2 + 1.5]);
+  const inGap = (from, to, gaps) => gaps.some(([a, b]) => to > a && from < b);
+  for (let z = -148; z <= 202; z += 14) {
+    if (inGap(z - 3, z + 3, junctionGapsZ)) continue;
     lanePaint.push(roadDecal(0.34, 6, 0, z, { color: '#d8c98a', opacity: 0.62 }));
     lanePaint.push(roadDecal(0.16, 6, 6.2, z + 3, { color: '#cfd6dd', opacity: 0.28 }));
     lanePaint.push(roadDecal(0.16, 6, -6.2, z + 3, { color: '#cfd6dd', opacity: 0.28 }));
   }
-  [ -96, -18, 64, 146 ].forEach((z) => {
-    for (let x = -132; x < 140; x += 14) {
-      if (Math.abs(x) < 16 || Math.abs(x + 92) < 12 || Math.abs(x - 92) < 12) continue;
-      lanePaint.push(roadDecal(6, 0.3, x, z, { color: '#d8c98a', opacity: 0.55 }));
+  ROADS_X.forEach((road) => {
+    for (let x = -136; x <= 136; x += 14) {
+      if (inGap(x - 3, x + 3, junctionGapsX)) continue;
+      lanePaint.push(roadDecal(6, 0.3, x, road.z, { color: '#d8c98a', opacity: 0.55 }));
     }
   });
-
   INTERSECTIONS.forEach((intersection) => {
-    lanePaint.push(...crosswalk(intersection.x + 14, intersection.z, 'z'));
-    lanePaint.push(...crosswalk(intersection.x - 14, intersection.z, 'z'));
-    lanePaint.push(...crosswalk(intersection.x, intersection.z + 11, 'x'));
+    const xRoad = ROADS_X.find((road) => Math.abs(intersection.z - road.z) <= road.d / 2 && Math.abs(intersection.x - road.x) <= road.w / 2);
+    const zRoad = ROADS_Z.find((road) => Math.abs(intersection.x - road.x) <= road.w / 2 && Math.abs(intersection.z - road.z) <= road.d / 2);
+    if (!xRoad || !zRoad) return;
+    [-1, 1].forEach((side) => {
+      // Crossing over the avenue, just outside the junction box, then the stop
+      // line for the approach half behind it.
+      const overZ = intersection.z + side * (xRoad.d / 2);
+      const stripesZ = zRoad.w / 2 - 1.1;
+      for (let offset = -stripesZ + 0.55; offset <= stripesZ; offset += 1.3) {
+        lanePaint.push(roadDecal(0.55, 3.2, zRoad.x + offset, overZ + side * 3.2, { color: '#e6e2d6', opacity: 0.8 }));
+      }
+      lanePaint.push(roadDecal(zRoad.w / 2 - 1.2, 0.36, zRoad.x + side * (zRoad.w / 4), overZ + side * 1.15, { color: '#e6e2d6', opacity: 0.72 }));
+      // Crossing over the cross street, on the same junction edge.
+      const overX = intersection.x + side * (zRoad.w / 2);
+      const stripesX = xRoad.d / 2 - 1.1;
+      for (let offset = -stripesX + 0.55; offset <= stripesX; offset += 1.3) {
+        lanePaint.push(roadDecal(3.2, 0.55, overX + side * 3.2, xRoad.z + offset, { color: '#e6e2d6', opacity: 0.8 }));
+      }
+      lanePaint.push(roadDecal(0.36, xRoad.d / 2 - 1.2, overX + side * 1.15, xRoad.z + side * (xRoad.d / 4), { color: '#e6e2d6', opacity: 0.72 }));
+    });
   });
   mergeRoadPaint(lanePaint).forEach((batch) => root.add(batch));
 
@@ -1544,11 +1776,11 @@ export function buildDistrict({
         new THREE.MeshStandardMaterial({ color: '#20242b', roughness: 0.6, metalness: 0.2 }),
       );
       lot.rotation.x = -Math.PI / 2;
-      lot.position.set(building.x, 0.03, building.z);
+      lot.position.set(building.x, ROAD_Y, building.z);
       root.add(lot);
       for (let i = 0; i < 5; i += 1) {
         const bay = roadDecal(0.16, 5, building.x - building.w / 2 + 4 + i * 6.4, building.z, { color: '#c9c3ae', opacity: 0.35 });
-        bay.position.y = 0.04;
+        bay.position.y = PAINT_Y;
         root.add(bay);
       }
       const pay = box(2.4, 2.6, 1.6, material('#2c323a', { metalness: 0.4 }), [building.x - 10, 1.3, building.z + 4]);

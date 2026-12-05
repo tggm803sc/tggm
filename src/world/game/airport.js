@@ -43,13 +43,31 @@ function groundSurface(width, depth, color, set = 'asphalt') {
   return surface;
 }
 
+/**
+ * Ground layering.
+ *
+ * The apron, the taxiway and the runway are separate planes that genuinely
+ * overlap — the runway is laid over the apron, the markings over the runway —
+ * and they all used to sit at y = 0. Coplanar opaque planes fight for depth,
+ * which is the shimmer that was visible across the whole airport floor as soon
+ * as the camera moved. Raising each plane would leave ledges a car can catch on,
+ * so instead each layer is pushed back in the depth buffer with polygonOffset,
+ * in the order it was built. Same geometry, no shimmer, no steps.
+ */
+let groundLayer = 0;
 function asphalt(width, depth, x, z, color = '#8d959d', set = 'asphalt') {
-  const plane = new THREE.Mesh(
-    new THREE.PlaneGeometry(width, depth),
-    groundSurface(width, depth, color, set),
-  );
+  const layer = groundLayer++;
+  const material = groundSurface(width, depth, color, set).clone();
+  if (layer > 0) {
+    material.polygonOffset = true;
+    material.polygonOffsetFactor = -layer;
+    material.polygonOffsetUnits = -layer;
+  }
+  material.needsUpdate = true;
+  const plane = new THREE.Mesh(new THREE.PlaneGeometry(width, depth), material);
   plane.rotation.x = -Math.PI / 2;
   plane.position.set(x, 0, z);
+  plane.renderOrder = layer;
   plane.receiveShadow = true;
   return plane;
 }

@@ -23,7 +23,7 @@
  * this dense costs a handful of draw calls rather than a hundred.
  */
 import * as THREE from 'three';
-import { bench as kitBench, board, box, cylinder, glass, glow, groundPool, pbr, parkedCar, plane, streetTree as kitTree } from './street-kit.js';
+import { bench as kitBench, board, box, cylinder, glass, glow, groundPool, pbr, parkedCar, streetTree as kitTree } from './street-kit.js';
 import { nightFactor } from '../lighting.js';
 
 export const STUDIO_ROW_FRONTAGE = {
@@ -93,11 +93,14 @@ function studioFrontage(root, materials, quality) {
   const { x } = STUDIO_ROW_FRONTAGE.studio;
 
   // Pavement, kerb and threshold. The kerb is the line the player reads as the
-  // edge of the walkable block.
-  root.add(plane(80, 10, materials.concrete, -106, 0.225, -115));
-  root.add(box(80, 0.3, 0.42, materials.kerb, -106, 0.15, -110.2));
-  root.add(box(0.42, 0.3, 10, materials.kerb, -146, 0.15, -115));
-  root.add(box(80, 0.02, 0.7, materials.paint, -106, 0.24, -110.9));
+  // edge of the walkable block. The walk is a 265 mm slab whose top is flush
+  // with the kerb stones and whose faces stop where those kerbs begin. It used
+  // to be a plane at 0.225 under a 0.3 kerb: a 75 mm lip along the whole block
+  // and a floating edge wherever the slab ended.
+  root.add(box(80, 0.265, 9.58, materials.concrete, -106, 0.1325, -115.21));
+  root.add(box(80, 0.265, 0.42, materials.kerb, -106, 0.1325, -110.21));
+  root.add(box(0.42, 0.265, 10, materials.kerb, -146.21, 0.1325, -115));
+  root.add(box(80, 0.02, 0.7, materials.paint, -106, 0.276, -110.9));
 
   // The building already has a sign and an awning from the district layer; this
   // is the portal underneath it, so the door reads as a working entrance.
@@ -350,9 +353,34 @@ function shopUnits(root, materials, quality) {
     root.add(box(roomW * 0.7, 0.9, 0.6, materials.timber, unit.x, 0.75, front - 1.5));
     root.add(box(roomW * 0.72, 0.06, 0.66, materials.steel, unit.x, 1.2, front - 1.5));
     root.add(box(roomW * 0.92, 0.06, 0.28, materials.stripLight, unit.x, 3.1, front - 1.2));
-    root.add(box(roomW, 3.4, 0.08, materials.glass, unit.x, 1.85, front + 0.02));
+    // Glazing 300 mm behind the wall, on a stone stallriser, with returns top,
+    // sides and around the door. Flush glass made the room a picture instead of
+    // a place; this reveal is what gives a shopfront thickness at 1080p.
+    const reveal = 0.3;
+    const glassZ = front - reveal;
+    const doorX = unit.x + half - 1.2;
+    root.add(box(roomW, 3.4, 0.08, materials.glass, unit.x, 1.85, glassZ));
+    // Stallriser split around the doorway, so the step is at grade.
+    [[unit.x - roomW / 2, doorX - 0.62], [doorX + 0.62, unit.x + roomW / 2]].forEach(([from, to]) => {
+      if (to - from <= 0.02) return;
+      root.add(box(to - from, 0.42, reveal, materials.kerb, (from + to) / 2, 0.51, front - reveal / 2));
+    });
+    root.add(box(roomW + 0.2, 0.18, reveal, materials.kerb, unit.x, 3.5, front - reveal / 2));
+    [-1, 1].forEach((side) => {
+      // Side return: the glazing is narrower than the structural opening, so
+      // the gap beside it is closed at the recessed line rather than left open.
+      root.add(box((unit.width - 0.7 - roomW) / 2, 3.2, 0.12, materials.kerb, unit.x + side * (roomW / 2 + (unit.width - 0.7 - roomW) / 4), 1.84, glassZ - 0.02));
+      root.add(box(0.18, 3.4, reveal, materials.kerb, unit.x + side * (roomW / 2 + 0.1), 1.95, front - reveal / 2));
+    });
+    // Door surround and a 40 mm threshold sitting on the walk.
+    [-1, 1].forEach((side) => {
+      root.add(box(0.16, 2.4, reveal, materials.kerb, doorX + side * 0.52, 1.45, front - reveal / 2));
+    });
+    root.add(box(1.2, 0.16, reveal, materials.kerb, doorX, 2.72, front - reveal / 2));
+    root.add(box(1.16, 0.04, 0.44, materials.kerb, doorX, 0.285, front + 0.02));
     root.add(box(unit.width - 1.6, 0.14, 0.2, materials.steel, unit.x, 3.62, front));
-    root.add(box(unit.width - 0.2, 0.16, 0.24, materials.steel, unit.x, 0.22, front));
+    // Bottom rail, flush with the raised walk rather than a step across the door.
+    root.add(box(unit.width - 0.2, 0.16, 0.24, materials.steel, unit.x, 0.19, front));
 
     if (quality !== 'android') {
       root.add(box(unit.width - 2.6, 0.16, 0.8, materials.steelWarm, unit.x, 1.05, front - 1.2));
@@ -390,8 +418,8 @@ function shopUnits(root, materials, quality) {
         root.add(box(unit.width - 1.7, 0.34, 0.08, materials.steel, unit.x, 2.95 - slat * 0.36, front + 0.06));
       }
     } else {
-      root.add(box(0.9, 2.2, 0.08, materials.darkGlass, unit.x + half - 1.2, 1.35, front + 0.06));
-      root.add(box(0.09, 0.5, 0.09, materials.brass, unit.x + half - 1.5, 1.4, front + 0.12));
+      root.add(box(0.9, 2.2, 0.08, materials.darkGlass, doorX, 1.41, glassZ + 0.02));
+      root.add(box(0.09, 0.5, 0.09, materials.brass, doorX - 0.3, 1.45, glassZ - 0.06));
     }
 
     // Street-side dressing per unit.

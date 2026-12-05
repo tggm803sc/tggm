@@ -29,6 +29,27 @@ import { advanceRoute, walkProfileFor } from './pedestrian-behaviour.js';
 import { lineRoute, nextStop, venueWalkRoute } from './pedestrian-routes.js';
 
 export const WALK_SPEED = 0.9;
+
+/**
+ * Per-figure build and stance variation.
+ *
+ * The authored glTF figures share two outfits across eight frontages, which made
+ * the same body appear twice on one pavement. Height, shoulder build and a small
+ * rest-pose yaw now come from the same instance seed, so two people in the same
+ * jacket still read as two people up close.
+ */
+function buildVariation(seed) {
+  const rand = (salt) => {
+    const value = Math.sin((seed + 1) * 12.9898 + salt * 78.233) * 43758.5453;
+    return value - Math.floor(value);
+  };
+  const height = 0.955 + rand(3) * 0.085;
+  return {
+    height,
+    girth: 0.97 + rand(11) * 0.06,
+    yaw: (rand(23) - 0.5) * 0.22,
+  };
+}
 export const HOST_OFFSET = 1.5;
 /** The host stands beside the door, not in it: the walker passes on the pavement. */
 export const HOST_SIDE = 1.2;
@@ -110,6 +131,11 @@ export function createDistrictCast({ root, spots = castSpots(VENUES), profile = 
         group.add(walker.lod);
         walker.kind = 'walker';
         walker.spot = spot;
+        // Build and stance: identical bodies next to each other are the clearest
+        // "same asset twice" tell at walking distance.
+        const walkerBuild = buildVariation(index * 7 + 2);
+        walker.lod.scale.set(walkerBuild.girth, walkerBuild.height, walkerBuild.girth);
+        walker.build = walkerBuild;
         // Every walker gets its own style, pace, stride phase and destination
         // order, so the street does not read as one animation played four times.
         const seed = index * 13 + 5;
@@ -126,7 +152,7 @@ export function createDistrictCast({ root, spots = castSpots(VENUES), profile = 
         const spawn = sampleRoute(walker.route.points, walker.distance);
         walker.heading = spawn.heading;
         walker.lod.position.set(spawn.x, 0, spawn.z);
-        walker.lod.rotation.y = spawn.heading;
+        walker.lod.rotation.y = spawn.heading + walkerBuild.yaw;
         // Population bookkeeping must never be able to stop a character from
         // existing: if it throws, the figure still renders under the cap-free
         // fallback rather than vanishing from the street.
@@ -150,7 +176,10 @@ export function createDistrictCast({ root, spots = castSpots(VENUES), profile = 
           0,
           spot.z - spot.dirZ * HOST_OFFSET + spot.dirX * HOST_SIDE,
         );
-        host.lod.rotation.y = Math.atan2(-spot.dirX, -spot.dirZ);
+        const hostBuild = buildVariation(index * 5 + 19);
+        host.lod.scale.set(hostBuild.girth, hostBuild.height, hostBuild.girth);
+        host.build = hostBuild;
+        host.lod.rotation.y = Math.atan2(-spot.dirX, -spot.dirZ) + hostBuild.yaw;
         group.add(host.lod);
         try {
           const resident = population.admit(`host:${spot.venueId}`, host.lod.position.x, host.lod.position.z, { seed: 40 + index });
@@ -209,7 +238,9 @@ export function createDistrictCast({ root, spots = castSpots(VENUES), profile = 
     if (next.arrived) entry.stop = nextStop(entry.route, entry.distance, entry.seed);
 
     entry.lod.position.set(next.x, 0, next.z);
-    entry.lod.rotation.y = next.heading;
+    // The rest-pose yaw is added on top of the route heading, so the figure still
+    // walks where the route says while its shoulders are not square to the path.
+    entry.lod.rotation.y = next.heading + (entry.build?.yaw ?? 0);
 
     // The population decides tiers from where a body is now: a walker 20 m down
     // the frontage must not still be tiered from its doorway.

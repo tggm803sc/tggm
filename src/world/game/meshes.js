@@ -209,11 +209,14 @@ export function makeVan() {
   const wheelGeometry = new THREE.CylinderGeometry(0.44, 0.44, 0.34, 18);
   const wheelMat = material('#121317', { roughness: 0.95 });
   const rimGeometry = wheelRimGeometry({ radius: 0.24, depth: 0.35 });
+  // The tyres are 0.34 wide, so at x = 1.12 their outer face sat 80 mm outside
+  // the 2.42 m body and read as wheels bolted onto the sides of the van. Tuck
+  // them under the arches instead.
   [
-    [1.12, 0.44, 1.55],
-    [-1.12, 0.44, 1.55],
-    [1.12, 0.44, -1.6],
-    [-1.12, 0.44, -1.6],
+    [1.02, 0.44, 1.55],
+    [-1.02, 0.44, 1.55],
+    [1.02, 0.44, -1.6],
+    [-1.02, 0.44, -1.6],
   ].forEach(([x, y, z]) => {
     const wheel = new THREE.Mesh(wheelGeometry, wheelMat);
     wheel.rotation.z = Math.PI / 2;
