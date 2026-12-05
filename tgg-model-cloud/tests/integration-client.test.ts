@@ -99,3 +99,35 @@ test("bridge client refuses tampered handshake signatures", async () => {
     error instanceof BridgeClientError && error.code === "invalid_signature",
   );
 });
+
+test("capability requests send typed JSON bodies once with server-side bearer auth", async () => {
+  const calls: Array<{ url: string; body: string; authorization?: string }> = [];
+  const fetcher: typeof fetch = async (input, init) => {
+    calls.push({
+      url: String(input),
+      body: String(init?.body ?? ""),
+      authorization: new Headers(init?.headers).get("authorization") ?? undefined,
+    });
+    return response({ requestId: "req_test", capability: "text.generate", output: { text: "ok" } });
+  };
+  const client = new TggModelCloudBridgeClient({
+    baseUrl: "https://model-cloud.example",
+    token: "server-only",
+    expectedKeyId: keyId,
+    fetcher,
+  });
+  await client.generateText({ prompt: "Create an original mission", model: "local-text@1", maxTokens: 128 });
+  await client.embed({ input: ["approved lore", "mission notes"] });
+  await client.classify({ text: "bug report", datasetId: "approved-labels" });
+  assert.deepEqual(calls.map((call) => call.url), [
+    "https://model-cloud.example/v1/text/generate",
+    "https://model-cloud.example/v1/embeddings",
+    "https://model-cloud.example/v1/classify",
+  ]);
+  assert.deepEqual(calls.map((call) => JSON.parse(call.body)), [
+    { prompt: "Create an original mission", model: "local-text@1", maxTokens: 128 },
+    { input: ["approved lore", "mission notes"] },
+    { text: "bug report", datasetId: "approved-labels" },
+  ]);
+  assert.ok(calls.every((call) => call.authorization === "Bearer server-only"));
+});
