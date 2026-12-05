@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { BACKUP_KEY, SAVE_KEY, defaultProgress, parseProgress, serializeProgress } from '../src/progress.js';
+import { BACKUP_KEY, SAVE_KEY, defaultProgress, parseProgress, serializeProgress, SAVE_VERSION } from '../src/progress.js';
 import { PENDING_KEY } from '../src/save-status.js';
 import { AIRPORT_CARGO_JOURNAL_EVENTS, MAYA_STORY_UNLOCK_ID } from '../src/cargo-mission-progress.js';
 import {
@@ -102,7 +102,7 @@ function memoryStore(initial = {}) {
   };
 }
 
-test('Maya story event persists through the verified save-v2 writer and retry is idempotent', () => {
+test('Maya story event persists through the verified save-v3 writer and retry is idempotent', () => {
   const store = memoryStore({
     [SAVE_KEY]: serializeProgress({
       ...unlockedProgress(),
@@ -126,7 +126,7 @@ test('Maya story event persists through the verified save-v2 writer and retry is
 });
 
 test('Maya story writer leaves newer save schemas untouched', () => {
-  const raw = JSON.stringify({ version: 3, best: 12, runs: 4, lastRun: 12 });
+  const raw = JSON.stringify({ version: SAVE_VERSION + 1, best: 12, runs: 4, lastRun: 12 });
   const store = memoryStore({ [SAVE_KEY]: raw });
   assert.equal(saveMayaStoryEvent(store, 'maya-met').status, 'newer');
   assert.equal(store.getItem(SAVE_KEY), raw);

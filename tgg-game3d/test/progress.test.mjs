@@ -64,7 +64,7 @@ test('a save from a newer build is readable but flagged', () => {
 
 test('invalid fields fall back without losing the valid ones', () => {
   const { progress, status } = parseProgress(
-    JSON.stringify({ version: 2, best: -5, runs: 'many', lastRun: Number.POSITIVE_INFINITY }),
+    JSON.stringify({ version: SAVE_VERSION, best: -5, runs: 'many', lastRun: Number.POSITIVE_INFINITY }),
   );
   assert.equal(status, 'ok');
   assert.equal(progress.best, null);
@@ -171,7 +171,7 @@ test('career export and import preserve mission journal and last screen', () => 
   assert.deepEqual(imported.progress.journal.completed, current.journal.completed);
 });
 
-test('v1 saves migrate into save-v2 without losing existing run records', () => {
+test('v1 saves migrate into save-v3 without losing existing run records', () => {
   const parsed = parseProgress(JSON.stringify({ version: 1, best: 22, runs: 5, lastRun: 24 }));
   assert.equal(parsed.status, 'migrated');
   assert.equal(parsed.progress.version, SAVE_VERSION);

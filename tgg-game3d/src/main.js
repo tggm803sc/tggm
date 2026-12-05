@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { awardCareerEvent } from './career-progression.js';
+import { careerHud, readSelectedCareer } from './career-save.js';
 import { createSeededRandom } from './random.js';
 import { Rain } from './rain.js';
 import { createCity, HALF } from './city.js';
@@ -246,6 +248,7 @@ const timerText = document.getElementById('timer');
 const bestText = document.getElementById('bestTime');
 const stageProgressText = document.getElementById('stageProgress');
 const runSummaryText = document.getElementById('runSummary');
+const careerStatusText = document.getElementById('careerStatus');
 const startBestText = document.getElementById('startBest');
 
 const state = { stage: 0, complete: false, runTime: 0, best: null, runs: 0, legs: [] };
@@ -467,6 +470,7 @@ window.addEventListener('online', () => {
 });
 
 function reflectProgress() {
+  if (careerStatusText) careerStatusText.textContent = careerHud(safeStorage).text;
   bestText.textContent = `Best ${state.best ? formatTime(state.best) : '—'}`;
   stageProgressText.textContent = state.complete
     ? 'Act I complete'
@@ -615,8 +619,19 @@ function advanceStage() {
   legMark = state.runTime;
   const previousBest = progress.best;
   const merged = mergeRunProgress(progress, state.runTime);
+  let careerReward = null;
   if (progressWritable) {
     Object.assign(progress, merged);
+    // The run record and career reward share the same verified save write.
+    // The milestone ID makes replayed runs idempotent and prevents double XP.
+    const careerId = readSelectedCareer(safeStorage);
+    if (careerId) {
+      const award = awardCareerEvent(progress.career, careerId, 'act1:run-complete');
+      if (award.changed) {
+        progress.career = award.progression;
+        careerReward = award.reward;
+      }
+    }
     lastSaved = writeProgress();
   } else {
     // A save from a newer build stays authoritative: report, never adopt it.
@@ -631,7 +646,10 @@ function advanceStage() {
     (previousBest === null || state.runTime <= previousBest);
   reflectProgress();
   overlayComplete.classList.remove('hidden');
-  showToast(isBest ? `New best run · ${lastSaved}` : `Run logged · ${lastSaved}`);
+  showToast(
+    (isBest ? `New best run · ${lastSaved}` : `Run logged · ${lastSaved}`)
+    + (careerReward ? ` · +${careerReward.xpAwarded} XP` : ''),
+  );
   // Local write already happened; the server copy is best-effort and never
   // delays the completion card or the next run.
   syncRunToCloud();

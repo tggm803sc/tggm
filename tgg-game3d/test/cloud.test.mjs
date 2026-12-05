@@ -15,6 +15,8 @@ import {
   retryDelay,
   PENDING_RUN_KEY,
 } from '../src/cloud.js';
+import { SAVE_VERSION, setCareerProgression, defaultProgress } from '../src/progress.js';
+import { emptyCareerProgression } from '../src/career-progression.js';
 
 function stubFetch(responses) {
   const calls = [];
@@ -88,11 +90,11 @@ test('a stored save maps back to local seconds', () => {
 test('merge keeps the better best, more runs and the local last run', () => {
   assert.deepEqual(
     mergeProgress({ best: 9.5, runs: 1, lastRun: 9.5 }, { best: 7, runs: 4, lastRun: 8 }),
-    { version: 2, best: 7, runs: 4, lastRun: 9.5, ui: { lastScreen: 1 }, journal: { completed: [] } },
+    { version: SAVE_VERSION, best: 7, runs: 4, lastRun: 9.5, ui: { lastScreen: 1 }, journal: { completed: [] } },
   );
   assert.deepEqual(
     mergeProgress({ best: null, runs: 0, lastRun: null }, { best: 7, runs: 4, lastRun: 8 }),
-    { version: 2, best: 7, runs: 4, lastRun: 8, ui: { lastScreen: 1 }, journal: { completed: [] } },
+    { version: SAVE_VERSION, best: 7, runs: 4, lastRun: 8, ui: { lastScreen: 1 }, journal: { completed: [] } },
   );
 });
 
@@ -268,4 +270,25 @@ test('cloud run-record merges preserve local journal and UI restore state', () =
   assert.deepEqual(merged.journal, { completed: ['act-one:vault', 'act-one:studio', 'airport-cargo:cargo-loaded'] });
   assert.equal(merged.best, 7);
   assert.equal(merged.runs, 4);
+});
+
+test('cloud merges preserve career rewards and Studio release/session records', () => {
+  const local = setCareerProgression({
+    ...defaultProgress(),
+    studio: { title: 'Studio 808 Take', tempo: 98, releasedAt: '2026-12-03T10:00:00.000Z' },
+    studioSession: {
+      tempo: 98, leadTrack: 'keys',
+      steps: Object.fromEntries(['drums', 'bass', 'keys', 'vocal'].map((id) => [id, Array.from({ length: 16 }, (_, i) => i % 4 === 0)])),
+      updatedAt: '2026-12-03T10:01:00.000Z',
+    },
+  }, {
+    ...emptyCareerProgression(),
+    artist: { xp: 260, reputation: 30, level: 1, completedMilestones: ['artist:maya:release-complete'] },
+  });
+  const merged = mergeProgress(local, { best: 55, runs: 2, lastRun: 55 });
+  assert.equal(merged.version, SAVE_VERSION);
+  assert.equal(merged.studio.title, 'Studio 808 Take');
+  assert.equal(merged.studioSession.tempo, 98);
+  assert.equal(merged.career.artist.xp, 260);
+  assert.deepEqual(merged.career.artist.completedMilestones, ['artist:maya:release-complete']);
 });

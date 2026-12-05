@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { createAirportCargoMissionRuntime } from '../src/airport-cargo-mission-runtime.js';
-import { SAVE_KEY, parseProgress } from '../src/progress.js';
+import { SAVE_KEY, SAVE_VERSION, parseProgress } from '../src/progress.js';
 import { MAYA_STORY_UNLOCK_ID } from '../src/cargo-mission-progress.js';
 
 function makeScene() {
@@ -64,7 +64,7 @@ test('runtime rejects invalid scene and HQ configuration', () => {
   }), /positive/);
 });
 
-test('cargo mission resumes from the existing save-v2 journal without touching Act I records', () => {
+test('cargo mission resumes from the existing save-v3 journal without touching Act I records', () => {
   const values = new Map();
   const storage = {
     getItem(key) { return values.has(key) ? values.get(key) : null; },
@@ -99,7 +99,7 @@ test('cargo mission resumes from the existing save-v2 journal without touching A
 });
 
 test('runtime never resets or overwrites a cargo save from a newer schema', () => {
-  const raw = JSON.stringify({ version: 3, best: 20, runs: 2, lastRun: 20, journal: { completed: [] } });
+  const raw = JSON.stringify({ version: SAVE_VERSION + 1, best: 20, runs: 2, lastRun: 20, journal: { completed: [] } });
   const values = new Map([[SAVE_KEY, raw]]);
   const storage = {
     getItem(key) { return values.has(key) ? values.get(key) : null; },
