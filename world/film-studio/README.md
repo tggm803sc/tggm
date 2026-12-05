@@ -65,3 +65,8 @@ Build with the existing Creative Universe Vite project. Run the domain tests wit
 ```sh
 node --test world/film-studio/test/*.test.mjs
 ```
+
+
+## Storyboard and previs planner
+
+The Concept Designer Supervisor now stores sequence shot cards with story beat, shot size, camera movement, lens, duration, actor / subject blocking, visual direction, practical/digital/hybrid strategy and VFX needs. It can assemble a structured prompt package for a future connected image runtime. This is prompt preparation only: no image is generated until a real Model Cloud image adapter is installed, healthy and connected.
