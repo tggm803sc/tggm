@@ -10,6 +10,10 @@ export class Rain {
     this.heights = new Float32Array(this.count);
     this.offsets = new Float32Array(this.count * 2);
     this.speeds = new Float32Array(this.count);
+    this.elapsed = 0;
+    this.intensity = 1;
+    this.windX = 3.2;
+    this.windZ = -1.1;
 
     for (let i = 0; i < this.count; i += 1) {
       this.offsets[i * 2] = (this.random() - 0.5) * 110;
@@ -37,17 +41,29 @@ export class Rain {
   writeDrop(index, x, z) {
     const offset = index * 6;
     const height = this.heights[index];
-    const drift = 0.42;
+    const gust = 1 + Math.sin(this.elapsed * 0.43 + index * 0.17) * 0.28;
+    const driftX = (0.42 + this.windX * 0.025) * gust;
+    const driftZ = this.windZ * 0.025 * gust;
     this.positions[offset] = x + this.offsets[index * 2];
     this.positions[offset + 1] = height;
     this.positions[offset + 2] = z + this.offsets[index * 2 + 1];
-    this.positions[offset + 3] = x + this.offsets[index * 2] + drift;
+    this.positions[offset + 3] = x + this.offsets[index * 2] + driftX;
     this.positions[offset + 4] = height - 1.9;
-    this.positions[offset + 5] = z + this.offsets[index * 2 + 1];
+    this.positions[offset + 5] = z + this.offsets[index * 2 + 1] + driftZ;
+  }
+
+  setIntensity(value = 1) {
+    this.intensity = THREE.MathUtils.clamp(Number(value) || 0, 0, 1);
+    this.material.opacity = 0.04 + this.intensity * 0.18;
+    this.lines.visible = this.intensity > 0.01 && this.count > 0;
+    return this.intensity;
   }
 
   update(dt, anchor) {
-    if (dt <= 0 || this.count === 0) return;
+    if (dt <= 0 || this.count === 0 || this.intensity <= 0.01) return;
+    this.elapsed += dt;
+    this.windX = 3.2 + Math.sin(this.elapsed * 0.21) * 1.4;
+    this.windZ = -1.1 + Math.cos(this.elapsed * 0.16) * 0.8;
     for (let i = 0; i < this.count; i += 1) {
       this.heights[i] -= this.speeds[i] * dt;
       if (this.heights[i] < 0) {
