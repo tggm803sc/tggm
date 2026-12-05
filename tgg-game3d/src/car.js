@@ -77,11 +77,39 @@ export class Car {
     }
     add(new THREE.BoxGeometry(1.62, 0.1, 0.06), this.tailMaterial, 0, 0.74, -2.16);
 
+    // Front fascia: recessed grille, lower intake and separate lamp lenses.
+    const grilleMaterial = new THREE.MeshStandardMaterial({ color: 0x080b10, roughness: 0.72, metalness: 0.25 });
+    const grille = add(new THREE.BoxGeometry(0.92, 0.18, 0.045), grilleMaterial, 0, 0.53, 2.19);
+    grille.renderOrder = 1;
+    add(new THREE.BoxGeometry(1.42, 0.08, 0.06), trimMaterial, 0, 0.32, 2.17);
+    for (const side of [-1, 1]) {
+      // Side mirrors and door handles create a more legible vehicle silhouette.
+      add(new THREE.BoxGeometry(0.22, 0.12, 0.22), trimMaterial, side * 1.02, 1.13, 0.62);
+      add(new THREE.BoxGeometry(0.055, 0.035, 0.42), rimMaterial, side * 0.99, 0.68, -0.05);
+      // Hood heat extractors catch the key light as the car turns.
+      add(new THREE.BoxGeometry(0.16, 0.025, 0.62), trimMaterial, side * 0.48, 0.87, 1.18);
+    }
+    // Rear diffuser and paired exhaust outlets.
+    add(new THREE.BoxGeometry(1.5, 0.16, 0.12), trimMaterial, 0, 0.29, -2.13);
+    for (const side of [-1, 1]) {
+      const exhaust = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.075, 0.075, 0.18, 12),
+        new THREE.MeshStandardMaterial({ color: 0x7c8793, metalness: 0.88, roughness: 0.24 }),
+      );
+      exhaust.rotation.x = Math.PI / 2;
+      exhaust.position.set(side * 0.58, 0.34, -2.2);
+      this.group.add(exhaust);
+    }
+
     // Wheels: axis baked along X, so rotation.x spins the tread.
-    const wheelGeometry = new THREE.CylinderGeometry(0.38, 0.38, 0.3, 16);
+    const wheelGeometry = new THREE.CylinderGeometry(0.38, 0.38, 0.3, 24);
     wheelGeometry.rotateZ(Math.PI / 2);
-    const hubGeometry = new THREE.CylinderGeometry(0.17, 0.17, 0.32, 10);
+    const hubGeometry = new THREE.CylinderGeometry(0.17, 0.17, 0.32, 16);
     hubGeometry.rotateZ(Math.PI / 2);
+    const rotorGeometry = new THREE.CylinderGeometry(0.255, 0.255, 0.035, 24);
+    rotorGeometry.rotateZ(Math.PI / 2);
+    const rotorMaterial = new THREE.MeshStandardMaterial({ color: 0x68717c, metalness: 0.82, roughness: 0.34 });
+    const caliperMaterial = new THREE.MeshStandardMaterial({ color: 0xb51e32, metalness: 0.35, roughness: 0.48 });
 
     const wheelPositions = [
       [-0.94, 0.38, 1.38],
@@ -95,7 +123,11 @@ export class Car {
       pivot.position.set(x, y, z);
       const wheel = new THREE.Mesh(wheelGeometry, wheelMaterial);
       const hub = new THREE.Mesh(hubGeometry, rimMaterial);
-      wheel.add(hub);
+      const rotor = new THREE.Mesh(rotorGeometry, rotorMaterial);
+      const caliper = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.2, 0.12), caliperMaterial);
+      rotor.position.x = x < 0 ? 0.17 : -0.17;
+      caliper.position.set(x < 0 ? 0.2 : -0.2, 0.08, 0.12);
+      wheel.add(hub, rotor, caliper);
       pivot.add(wheel);
       this.group.add(pivot);
       this.wheels.push(wheel);
