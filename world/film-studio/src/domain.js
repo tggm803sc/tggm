@@ -83,3 +83,29 @@ export function approveConcept(concept,approvedBy,now=new Date().toISOString()) 
  if(!String(approvedBy||'').trim()) result.issues.push('Approver identity is required.');
  return result.issues.length?{ok:false,issues:result.issues,concept}:{ok:true,concept:{...concept,status:'Approved',approvedBy:String(approvedBy).trim(),approvedAt:now}};
 }
+
+export function analyzeProductionRisks(project) {
+ const risks=[];
+ if(!project) return [{level:'blocker',code:'NO_PROJECT',message:'Create a feature project before running production analysis.'}];
+ const done=project.tasks||{};
+ for(let i=0;i<PHASES.length;i++){
+  const phase=PHASES[i],completed=phase.tasks.filter(t=>done[phase.id+':'+t]).length;
+  if(i>0&&completed>0){const previous=PHASES[i-1],previousDone=previous.tasks.every(t=>done[previous.id+':'+t]);if(!previousDone)risks.push({level:'blocker',code:'PHASE_GATE_BYPASS',message:phase.label+' has started before '+previous.label+' is signed off.'});}
+ }
+ const total=Object.keys(done).length,completed=Object.values(done).filter(Boolean).length;
+ if(total&&completed/total<0.15)risks.push({level:'medium',code:'EARLY_READINESS',message:'The slate is in early planning. Task completion is not a production greenlight.'});
+ return risks.length?risks:[{level:'info',code:'NO_RULE_FLAGS',message:'No rule-based flags found. This is not legal, finance, safety or studio approval.'}];
+}
+export function suggestConceptCoverage(concept) {
+ const purpose=String(concept?.purpose||'').toLowerCase();
+ const suggestions=[
+  {id:'story-beat',label:'Story beat and audience emotion',why:'Connect the visual to what the audience must understand or feel.'},
+  {id:'scale-reference',label:'Scale and spatial reference',why:'Give production design, camera and VFX a shared sense of scale.'},
+  {id:'camera-coverage',label:'Camera and sequence coverage',why:'Define framing, screen direction, transitions and continuity.'},
+  {id:'practical-digital',label:'Practical versus digital approach',why:'Compare buildable, on-location and VFX solutions before budgeting.'},
+  {id:'continuity-pack',label:'Continuity and asset handoff',why:'Record canon, dimensions, materials, versions and downstream owners.'}
+ ];
+ if(/creature|monster|animal|robot/.test(purpose))suggestions.push({id:'performance',label:'Creature performance and safety plan',why:'Specify movement, performer interface, rigging and safe operating zones.'});
+ if(/city|world|environment|location|set/.test(purpose))suggestions.push({id:'world-rules',label:'World rules and environmental logic',why:'Keep geography, weather, lighting and continuity consistent.'});
+ return suggestions;
+}
