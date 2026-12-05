@@ -78,7 +78,7 @@ A failed gate leaves that capability unavailable; it does not block unrelated de
 
 **Batch A — shared contract:** publish this bridge boundary, capability matrix, request/error conventions, and integration checklist.
 
-**Batch B — service client:** implemented the shared typed server-side client for discovery, pinned-key validation, and signed handshakes. Capability inference dispatch methods remain a follow-up gate.
+**Batch B — service client:** implemented the shared typed server-side client for discovery, pinned-key validation, signed handshakes, text generation, embeddings, and classification. POST inference requests are not automatically retried.
 
 **Batch C — product adapters:** implemented thin signed-health adapters for all eleven apps in one shared adapter module, each bound to its own canonical app ID. Product-specific inference dispatch and server-side proxy wiring remain follow-up work.
 
@@ -88,4 +88,4 @@ A failed gate leaves that capability unavailable; it does not block unrelated de
 
 ## Current status
 
-Current implementation includes a typed server-side client for discovery and pinned-key signature-verified handshakes, plus thin health adapters for all eleven canonical apps. It does not yet provide product-specific inference dispatch, product-host server proxies, live inference, external provider authorization, or production deployment. Those remain follow-on implementation and runtime gates. A signed handshake proves identity only; each capability remains unavailable unless the runtime inventory reports it ready.
+Current implementation includes a typed server-side client for discovery, pinned-key signature-verified handshakes, and capability-gated text generation, embeddings, and classification, plus adapters for all eleven canonical apps. It does not yet provide product-specific inference dispatch, product-host server proxies, live inference, external provider authorization, or production deployment. Those remain follow-on implementation and runtime gates. A signed handshake proves identity only; each capability remains unavailable unless the runtime inventory reports it ready.
