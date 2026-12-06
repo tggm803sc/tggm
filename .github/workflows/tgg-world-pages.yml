@@ -92,6 +92,37 @@ jobs:
         run: |
           npx playwright install --with-deps chromium
           npm run test:mobile
+
+      # The World portal (Creative Universe front door, World, Avatar Creator and
+      # Game Studio) is published beside the game at /world/. `base: './'` in
+      # world/vite.config.js keeps every asset relative, so the bundle works from
+      # that subpath unchanged. It is built and proved before it is staged, and a
+      # missing entrypoint fails the job instead of shipping a broken portal.
+      - name: Set up Node for the World portal
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: world/package-lock.json
+      - name: Install the World dependencies
+        working-directory: world
+        run: npm ci
+      - name: Build the World portal
+        working-directory: world
+        run: npm run build
+      - name: Prove the World bundle
+        working-directory: world
+        run: node scripts/verify-pages-bundle.mjs
+      - name: Stamp the World build identity
+        working-directory: world
+        run: node -e 'require("fs").writeFileSync("dist/tgg-preview-build.json", JSON.stringify({commit:process.env.GITHUB_SHA,run:process.env.GITHUB_RUN_ID,workflow:"tgg-world-pages"}))'
+      - name: Stage the World portal beside the game
+        run: |
+          mkdir -p tgg-game3d/dist/world
+          cp -R world/dist/. tgg-game3d/dist/world/
+          for entry in index.html universe.html world.html identity.html graphics.html game-studio/index.html tgg-preview-build.json; do
+            test -s "tgg-game3d/dist/world/$entry" || { echo "missing or empty: world/$entry"; exit 1; }
+          done
       - name: Configure Pages
         if: github.event_name != 'pull_request'
         uses: actions/configure-pages@v5
@@ -152,6 +183,18 @@ jobs:
           grep -q "TGG Graphics Studio" graphics-studio.html || { echo "::error::graphics studio page missing title"; exit 1; }
           test -s graphics-studio.js || { echo "::error::graphics studio script empty"; exit 1; }
           test -s graphics-studio.css || { echo "::error::graphics studio stylesheet empty"; exit 1; }
+          # The World portal is a second product on the same site: prove the portal
+          # front door, the world, the avatar creator and the studio all answer, and
+          # that the served build identity is this commit rather than a stale cache.
+          curl -fsS -m 30 "$base/world/" -o portal.html
+          grep -q 'TGG Creative Universe' portal.html || { echo "::error::portal front door missing"; exit 1; }
+          for entry in world.html identity.html graphics.html game-studio/; do
+            curl -fsS -m 30 "$base/world/$entry" -o /dev/null || { echo "::error::world/$entry not served"; exit 1; }
+          done
+          curl -fsS -m 30 "$base/world/tgg-preview-build.json" -o world-build.json
+          grep -q "${{ github.sha }}" world-build.json || { echo "::error::served world build is not this commit"; exit 1; }
+          echo "World portal OK at $base/world/"
+
           size=$(wc -c < game.js)
           echo "live game.js is $size bytes"
           test "$size" -gt 200000 || { echo "::error::live bundle too small: $size"; exit 1; }
