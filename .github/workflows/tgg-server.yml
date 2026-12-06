@@ -1,0 +1,35 @@
+name: TGG Server Verification
+on:
+  pull_request:
+    paths: ['world/**', '.github/workflows/tgg-server.yml']
+  push:
+    branches: [main]
+    paths: ['world/**', '.github/workflows/tgg-server.yml']
+permissions:
+  contents: read
+jobs:
+  server:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: world
+    steps:
+      - uses: actions/checkout@v4
+      # --wait blocks until the image HEALTHCHECK passes. Docker publishes the
+      # mapped port as soon as the container starts, before Node has called
+      # listen(), so an immediate request is accepted by the port forwarder and
+      # then reset by it. That reset is not a connection refusal, so curl's
+      # --retry-connrefused never retried it and the job failed on a race, not
+      # on a broken server.
+      - run: docker compose -f compose.tgg-server.yml up -d --build --wait --wait-timeout 180
+      - name: Verify running server
+        run: |
+          curl --fail --silent --show-error --retry 30 --retry-delay 2 --retry-all-errors http://127.0.0.1:8080/healthz
+          for path in / /world.html /game-studio/; do
+            curl --fail --silent --show-error --retry 20 --retry-delay 2 --retry-all-errors "http://127.0.0.1:8080$path" -o /dev/null
+          done
+      - if: always()
+        run: docker compose -f compose.tgg-server.yml logs
+      - if: always()
+        run: docker compose -f compose.tgg-server.yml down
