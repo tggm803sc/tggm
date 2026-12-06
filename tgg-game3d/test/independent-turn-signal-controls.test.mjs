@@ -21,6 +21,8 @@ test('touch signal buttons expose accessible toggle state', async () => {
   assert.ok(html.includes('aria-pressed="false"'));
   assert.ok(css.includes('.signal-pad'));
   assert.ok(css.includes('.signal-btn[aria-pressed="true"]'));
+  assert.match(css, /\.signal-btn\s*\{[^}]*width:\s*46px/s);
+  assert.match(css, /\.signal-btn\s*\{[^}]*height:\s*46px/s);
 });
 
 test('vehicle indicators prefer independent signal state over steering input', async () => {
