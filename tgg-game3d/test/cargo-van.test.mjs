@@ -11,6 +11,8 @@ test('cargo van builds a separate delivery-vehicle mesh with four wheels', () =>
   assert.ok(van.group.children.length >= 20);
   assert.ok(van.tailMaterial instanceof THREE.MeshStandardMaterial);
   assert.ok(van.group.children.some((child) => child instanceof THREE.SpotLight));
+  assert.ok(van.turnSignalMaterials.left instanceof THREE.MeshStandardMaterial);
+  assert.ok(van.turnSignalMaterials.right instanceof THREE.MeshStandardMaterial);
 });
 
 test('cargo van uses the shared driving, steering and collision contract', () => {
