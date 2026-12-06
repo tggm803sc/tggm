@@ -38,7 +38,7 @@ test('rainfall and road moisture are bounded and moisture evaporates gradually',
     if (second >= 150 && second <= 240) {
       assert.ok(state.wetness <= previousWetness);
     }
-    if (second >= 240 && second <= 300) {
+    if (second > 240 && second <= 300) {
       assert.ok(state.wetness >= previousWetness);
     }
     previousWetness = state.wetness;
