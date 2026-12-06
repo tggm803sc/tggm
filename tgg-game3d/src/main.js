@@ -7,6 +7,7 @@ import { sampleWorldLighting, worldHourAt } from './world-lighting.js';
 import { calculateChaseCameraPose } from './camera-visibility.js';
 import { sampleWeather } from './weather-cycle.js';
 import { createWorldAtmosphere } from './world-atmosphere.js';
+import { sampleLightningFlash } from './world-lightning.js';
 import { createCity, HALF } from './city.js';
 import { Car } from './car.js';
 import { Traffic } from './traffic.js';
@@ -148,6 +149,9 @@ const dayHemisphere = new THREE.Color(0xbad7ed);
 const nightGround = new THREE.Color(0x06080b);
 const twilightGround = new THREE.Color(0x292b31);
 const dayGround = new THREE.Color(0x596b50);
+const lightningSky = new THREE.Color(0xc5d9ef);
+const lightningFog = new THREE.Color(0xb6c8dc);
+const lightningHemisphere = new THREE.Color(0xd4e5f5);
 
 // Stars above the fog: stable across reloads and independent of traffic simulation.
 const skyRandom = createSeededRandom(861308);
@@ -174,15 +178,16 @@ const starMaterial = new THREE.PointsMaterial({
 });
 scene.add(new THREE.Points(starGeometry, starMaterial));
 
-function applyWorldLighting(hour) {
+function applyWorldLighting(hour, lightningFlash = 0) {
   const state = sampleWorldLighting(hour);
-  scene.background.copy(nightSky).lerp(twilightSky, state.twilight).lerp(daySky, state.daylight);
-  scene.fog.color.copy(nightFog).lerp(twilightFog, state.twilight).lerp(dayFog, state.daylight);
-  hemisphere.color.copy(nightHemisphere).lerp(twilightHemisphere, state.twilight).lerp(dayHemisphere, state.daylight);
+  const flash = THREE.MathUtils.clamp(Number(lightningFlash) || 0, 0, 1);
+  scene.background.copy(nightSky).lerp(twilightSky, state.twilight).lerp(daySky, state.daylight).lerp(lightningSky, flash * 0.42);
+  scene.fog.color.copy(nightFog).lerp(twilightFog, state.twilight).lerp(dayFog, state.daylight).lerp(lightningFog, flash * 0.72);
+  hemisphere.color.copy(nightHemisphere).lerp(twilightHemisphere, state.twilight).lerp(dayHemisphere, state.daylight).lerp(lightningHemisphere, flash * 0.62);
   hemisphere.groundColor.copy(nightGround).lerp(twilightGround, state.twilight).lerp(dayGround, state.daylight);
-  hemisphere.intensity = state.hemisphereIntensity;
-  sun.intensity = state.sunIntensity;
-  moon.intensity = state.moonIntensity;
+  hemisphere.intensity = state.hemisphereIntensity + flash * 0.9;
+  sun.intensity = state.sunIntensity + flash * 1.8;
+  moon.intensity = state.moonIntensity + flash * 1.4;
   starMaterial.opacity = state.starOpacity;
   renderer.toneMappingExposure = state.exposure;
   return state;
@@ -1003,7 +1008,9 @@ function frame() {
   const dt = paused ? 0 : Math.min(raw, 0.05);
   elapsed += dt;
   const worldHour = worldHourAt(elapsed);
-  const lighting = applyWorldLighting(worldHour);
+  const weatherSample = sampleWeather(elapsed);
+  const lightningFlash = sampleLightningFlash(elapsed, weatherSample.rainIntensity);
+  const lighting = applyWorldLighting(worldHour, lightningFlash);
   const nightFactor = 1 - lighting.daylight;
   car.setNightFactor(nightFactor);
   traffic.setNightFactor(nightFactor);
@@ -1011,7 +1018,7 @@ function frame() {
   updateWeather(dt);
   rain.update(dt, car.pos);
   atmosphere.apply({
-    weather: sampleWeather(elapsed).rainIntensity,
+    weather: weatherSample.rainIntensity,
     daylight: lighting.daylight,
     quality: graphicsStudio.quality().name,
   });
