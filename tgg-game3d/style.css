@@ -257,6 +257,39 @@ body {
   background: rgba(199, 255, 0, 0.12);
 }
 
+.signal-pad {
+  position: fixed;
+  left: calc(18px + var(--safe-l));
+  bottom: calc(104px + var(--safe-b));
+  display: flex;
+  gap: 8px;
+  z-index: 3;
+  pointer-events: none;
+}
+
+.signal-btn {
+  width: 46px;
+  height: 46px;
+  border-radius: 9px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: rgba(12, 16, 21, 0.68);
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  pointer-events: auto;
+  touch-action: manipulation;
+  backdrop-filter: blur(6px);
+}
+
+.signal-btn.active,
+.signal-btn[aria-pressed="true"] {
+  color: #17120a;
+  border-color: #ffb347;
+  background: #ffb347;
+  box-shadow: 0 0 14px rgba(255, 179, 71, 0.35);
+}
+
 .pedals {
   position: fixed;
   right: calc(14px + var(--safe-r));

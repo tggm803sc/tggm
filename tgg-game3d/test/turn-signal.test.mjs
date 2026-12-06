@@ -29,6 +29,6 @@ test('the player vehicle has front and rear amber indicators on both sides', asy
   assert.ok(car.includes('for (const [z, y] of [[2.2, 0.72], [-2.2, 0.77]])'));
   assert.ok(car.includes('this.turnSignalMaterials.left.emissiveIntensity = leftSignal ? 3.2 : 0.08'));
   assert.ok(car.includes('this.turnSignalMaterials.right.emissiveIntensity = rightSignal ? 3.2 : 0.08'));
-  assert.ok(car.includes('sampleTurnSignal(this.signalClock, Boolean(input.left))'));
-  assert.ok(car.includes('sampleTurnSignal(this.signalClock, Boolean(input.right))'));
+  assert.ok(car.includes('sampleTurnSignal(this.signalClock, Boolean(input.signalLeft ?? input.left))'));
+  assert.ok(car.includes('sampleTurnSignal(this.signalClock, Boolean(input.signalRight ?? input.right))'));
 });

@@ -295,7 +295,7 @@ marker.add(beam, ring);
 scene.add(marker);
 
 const audio = new EngineAudio();
-const input = { throttle: false, brake: false, left: false, right: false, handbrake: false };
+const input = { throttle: false, brake: false, left: false, right: false, signalLeft: false, signalRight: false, handbrake: false };
 
 const overlayStart = document.getElementById('start');
 const overlayComplete = document.getElementById('complete');
@@ -745,6 +745,7 @@ function restart() {
   state.stage = 0;
   state.complete = false;
   car.reset(SPAWN.x, SPAWN.z, SPAWN.heading);
+  clearTurnSignals();
   marker.position.copy(stops[0].pos);
   marker.visible = true;
   objectiveText.textContent = stops[0].objective;
@@ -774,6 +775,30 @@ function start() {
   showToast(`Studio 808 · ${distance} m`);
 }
 
+function setTurnSignal(side) {
+  const key = side === 'left' ? 'signalLeft' : 'signalRight';
+  const other = side === 'left' ? 'signalRight' : 'signalLeft';
+  input[key] = !input[key];
+  if (input[key]) input[other] = false;
+  const leftButton = document.getElementById('btnSignalLeft');
+  const rightButton = document.getElementById('btnSignalRight');
+  leftButton?.setAttribute('aria-pressed', String(input.signalLeft));
+  rightButton?.setAttribute('aria-pressed', String(input.signalRight));
+  leftButton?.classList.toggle('active', input.signalLeft);
+  rightButton?.classList.toggle('active', input.signalRight);
+}
+
+function clearTurnSignals() {
+  input.signalLeft = false;
+  input.signalRight = false;
+  const leftButton = document.getElementById('btnSignalLeft');
+  const rightButton = document.getElementById('btnSignalRight');
+  leftButton?.setAttribute('aria-pressed', 'false');
+  rightButton?.setAttribute('aria-pressed', 'false');
+  leftButton?.classList.remove('active');
+  rightButton?.classList.remove('active');
+}
+
 function bindHold(element, key) {
   const on = (event) => {
     event.preventDefault();
@@ -795,6 +820,8 @@ bindHold(document.getElementById('btnBrake'), 'brake');
 bindHold(document.getElementById('btnLeft'), 'left');
 bindHold(document.getElementById('btnRight'), 'right');
 bindHold(document.getElementById('btnHandbrake'), 'handbrake');
+document.getElementById('btnSignalLeft').addEventListener('click', () => setTurnSignal('left'));
+document.getElementById('btnSignalRight').addEventListener('click', () => setTurnSignal('right'));
 
 document.getElementById('btnStart').addEventListener('click', start);
 document.getElementById('btnAgain').addEventListener('click', restart);
@@ -836,6 +863,8 @@ window.addEventListener('keydown', (event) => {
     muteButton.style.color = muted ? '#8d98a6' : '';
   }
   if (key === 'c') cycleCamera();
+  if (!event.repeat && key === 'q') setTurnSignal('left');
+  if (!event.repeat && key === 'e') setTurnSignal('right');
 });
 
 window.addEventListener('keyup', (event) => {
@@ -853,6 +882,7 @@ window.addEventListener('blur', () => {
   input.left = false;
   input.right = false;
   input.handbrake = false;
+  clearTurnSignals();
 });
 
 window.addEventListener('resize', () => {
