@@ -1,12 +1,13 @@
+@import "./ui/tgg-visual.css";
 /* TGG Graphics Studio — asset production workspace. */
 :root {
-  --gx-bg: #080a0e;
-  --gx-panel: #0c1015;
-  --gx-card: #10161c;
-  --gx-line: rgba(148, 170, 178, 0.16);
-  --gx-text: #dfe9ea;
-  --gx-dim: #8d9ba2;
-  --gx-mint: #6fe7c2;
+  --gx-bg: var(--tgg-night);
+  --gx-panel: var(--tgg-surface);
+  --gx-card: var(--tgg-raised);
+  --gx-line: var(--tgg-rule);
+  --gx-text: var(--tgg-text);
+  --gx-dim: var(--tgg-dim);
+  --gx-mint: var(--tgg-accent);
   --gx-amber: #e8b45a;
   --gx-danger: #ff7d7d;
   --gx-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
@@ -38,7 +39,7 @@ body {
   gap: 16px;
   padding: 14px 20px;
   border-bottom: 1px solid var(--gx-line);
-  background: linear-gradient(180deg, rgba(18, 26, 30, 0.9), rgba(8, 10, 14, 0.9));
+  background: var(--tgg-surface);
 }
 
 .gx-brand {
@@ -62,8 +63,8 @@ body {
 
 .gx-brand strong {
   display: block;
-  font-size: 15px;
-  letter-spacing: -0.01em;
+  font: 900 clamp(16px, 2vw, 25px)/1.1 var(--tgg-heading);
+  letter-spacing: -0.035em;
 }
 
 .gx-brand span {

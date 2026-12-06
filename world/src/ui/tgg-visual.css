@@ -1,0 +1,11 @@
+:root {
+  --tgg-night: #101411;
+  --tgg-surface: #191e1a;
+  --tgg-raised: #232923;
+  --tgg-rule: #333c33;
+  --tgg-text: #f2f5ec;
+  --tgg-dim: #aeb9ac;
+  --tgg-accent: #d9f87f;
+  --tgg-accent-ink: #1b260a;
+  --tgg-heading: "Arial Black", Inter, Arial, sans-serif;
+}
