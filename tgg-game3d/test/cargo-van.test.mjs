@@ -33,6 +33,12 @@ test('cargo van uses the shared driving, steering and collision contract', () =>
   assert.ok(van.pos.distanceTo(before) < 0.001);
 });
 
+test('vehicle update remains safe when an optional variant has no turn-signal materials', () => {
+  const van = new CargoVan(() => true);
+  van.turnSignalMaterials = {};
+  assert.doesNotThrow(() => van.update(0.1, { throttle: false, left: true }));
+});
+
 test('van can be reset and reused without leaking wheel state', () => {
   const van = new CargoVan(() => true);
   van.reset(-8, 26, 0.4);
