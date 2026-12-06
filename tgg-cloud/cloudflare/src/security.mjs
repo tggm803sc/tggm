@@ -7,7 +7,7 @@ const RETRYABLE_HTTP = new Set([429, 500, 502, 503, 504]);
 
 export function safeFilename(value) {
   const raw = String(value ?? "").split(/[\\/]/).pop() ?? "";
-  const safe = raw.normalize("NFKC").replace(/[^a-zA-Z0-9._-]/g, "_").replace(/^\\.+/, "").slice(0, 100);
+  const safe = raw.normalize("NFKC").replace(/[^a-zA-Z0-9._-]/g, "_").replace(/^\.+/, "").slice(0, 100);
   return safe && safe !== "." && safe !== ".." ? safe : "artifact.bin";
 }
 
@@ -61,7 +61,7 @@ async function getJwks(teamDomain) {
 
 export async function verifyAccessAssertion(token, env) {
   if (!token) throw new Error("access_assertion_missing");
-  const teamDomain = String(env.ACCESS_TEAM_DOMAIN ?? "").trim().replace(/^https?:\\/\\//, "").replace(/\\/$/, "");
+  const teamDomain = String(env.ACCESS_TEAM_DOMAIN ?? "").trim().replace(/^https?:\/\//, "").replace(/\/$/, "");
   const audience = String(env.ACCESS_AUD ?? "").trim();
   const allowedEmails = parseAllowedEmails(env.ALLOWED_EMAILS);
   if (!teamDomain || !audience || allowedEmails.size === 0) throw new Error("access_configuration_incomplete");
