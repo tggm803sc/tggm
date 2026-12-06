@@ -7,5 +7,6 @@ export function sampleWorldFogDensity({ baseDensity = 0.0038, rainIntensity = 0,
   const sun = Number.isFinite(daylight) ? clamp(daylight, 0, 1) : 0.5;
   const weatherLift = 1 + rain * 0.5;
   const nightLift = 1 + (1 - sun) * 0.06;
-  return clamp(base * weatherLift * nightLift, base, Math.min(0.009, base * 1.6));
+  const ceiling = Math.max(base, Math.min(0.009, base * 1.6));
+  return clamp(base * weatherLift * nightLift, base, ceiling);
 }
