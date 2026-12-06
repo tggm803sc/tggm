@@ -4,6 +4,7 @@ import { careerHud, readSelectedCareer } from './career-save.js';
 import { createSeededRandom } from './random.js';
 import { Rain } from './rain.js';
 import { sampleWorldLighting, worldHourAt } from './world-lighting.js';
+import { calculateChaseCameraPose } from './camera-visibility.js';
 import { createCity, HALF } from './city.js';
 import { Car } from './car.js';
 import { Traffic } from './traffic.js';
@@ -582,10 +583,19 @@ function calculateCameraPose() {
       desiredCamLook.set(car.pos.x - forward.x * 8, 1.4, car.pos.z - forward.z * 8);
       desiredCameraFov = 66;
       break;
-    default:
-      desiredCamPosition.set(car.pos.x - forward.x * 11.6, 5.4, car.pos.z - forward.z * 11.6);
-      desiredCamLook.set(car.pos.x + forward.x * 10, 1.5, car.pos.z + forward.z * 10);
-      desiredCameraFov = 62;
+    default: {
+      const pose = calculateChaseCameraPose({
+        x: car.pos.x,
+        z: car.pos.z,
+        forwardX: forward.x,
+        forwardZ: forward.z,
+        speed: car.speed,
+      });
+      desiredCamPosition.set(pose.camera.x, pose.camera.y, pose.camera.z);
+      desiredCamLook.set(pose.lookAt.x, pose.lookAt.y, pose.lookAt.z);
+      desiredCameraFov = pose.fov;
+      break;
+    }
   }
 }
 
