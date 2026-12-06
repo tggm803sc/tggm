@@ -84,6 +84,22 @@ export class CargoVan extends Car {
 
     this.brakePointLights = [];
     this.reversePointLights = [];
+    this.turnSignalMaterials = {};
+    for (const [name, side] of [['left', -1], ['right', 1]]) {
+      const indicatorMaterial = new THREE.MeshStandardMaterial({
+        color: 0x6b3108,
+        emissive: 0xff9b24,
+        emissiveIntensity: 0.08,
+        roughness: 0.32,
+        metalness: 0.08,
+      });
+      this.turnSignalMaterials[name] = indicatorMaterial;
+      for (const [z, y] of [[2.48, 0.94], [-2.58, 0.94]]) {
+        const lens = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.11, 0.05), indicatorMaterial);
+        lens.position.set(side * 0.91, y, z);
+        this.group.add(lens);
+      }
+    }
     for (const side of [-1, 1]) {
       add(new THREE.BoxGeometry(0.42, 0.16, 0.06), head, side * 0.68, 0.83, 2.47);
       addLampBloom(this.group, { x: side * 0.68, y: 0.83, z: 2.53, size: 1.0, opacity: 0.4 });
