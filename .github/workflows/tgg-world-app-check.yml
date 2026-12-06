@@ -56,6 +56,9 @@ jobs:
       - name: Prove the bundle is complete
         run: node scripts/verify-pages-bundle.mjs
 
+      - name: Install Chromium for production smoke tests
+        run: npx playwright install --with-deps chromium
+
       - name: Serve and smoke-test the production bundle
         run: |
           node node_modules/vite/bin/vite.js preview --host 127.0.0.1 --port 4173 &
@@ -63,6 +66,7 @@ jobs:
           trap 'kill "$server_pid" 2>/dev/null || true' EXIT
           curl --fail --silent --show-error --retry 10 --retry-connrefused http://127.0.0.1:4173/world.html -o /dev/null
           node scripts/smoke-pages.mjs http://127.0.0.1:4173
+          node scripts/browser/smoke-production-supervisors.mjs http://127.0.0.1:4173
 
       # Cheap guard: the Gate 9 dialogue fix and the browser engine must still be
       # present in source. A regression here is a deadlock in the opening mission.
