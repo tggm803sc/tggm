@@ -82,7 +82,6 @@ const graphicsStudio = createGraphicsStudio({
   }),
   storage: safeStorage,
   applyQuality(name) {
-    const ratios = { low: 1, medium: 1.35, high: 1.75, ultra: 2 };
     qualityPixelRatioCap = resolvePixelRatioCap(name, window.devicePixelRatio || 1, maxPixelRatio);
     renderer.setPixelRatio(qualityPixelRatioCap);
     renderer.setSize(window.innerWidth, window.innerHeight);
