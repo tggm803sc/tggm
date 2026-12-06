@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { makeGlassMaterial, makePaintMaterial } from './graphics/materials.js';
 import { addContactShadow, addLampBloom } from './vehicle-detail.js';
 import { addHeadlights } from './headlights.js';
+import { sampleTurnSignal } from './turn-signal.js';
 
 export class Car {
   constructor(canOccupy) {
@@ -17,6 +18,8 @@ export class Car {
     this.frontPivots = [];
     this.brakePointLights = [];
     this.reversePointLights = [];
+    this.signalClock = 0;
+    this.turnSignalMaterials = {};
     this.build();
   }
 
@@ -81,6 +84,23 @@ export class Car {
       addLampBloom(this.group, { x: side * 0.6, y: 0.72, z: 2.22, size: 0.9, opacity: 0.42 });
     }
     add(new THREE.BoxGeometry(1.62, 0.1, 0.06), this.tailMaterial, 0, 0.74, -2.16);
+
+    // Amber front/rear indicator lenses share one material per side.
+    for (const [name, side] of [['left', -1], ['right', 1]]) {
+      const indicatorMaterial = new THREE.MeshStandardMaterial({
+        color: 0x6b3108,
+        emissive: 0xff9b24,
+        emissiveIntensity: 0.08,
+        roughness: 0.32,
+        metalness: 0.08,
+      });
+      this.turnSignalMaterials[name] = indicatorMaterial;
+      for (const [z, y] of [[2.2, 0.72], [-2.2, 0.77]]) {
+        const lens = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.095, 0.045), indicatorMaterial);
+        lens.position.set(side * 0.88, y, z);
+        this.group.add(lens);
+      }
+    }
 
     // Separate rear brake lamps add depth and cast a restrained red glow.
     this.brakePointLights = [];
@@ -317,6 +337,12 @@ export class Car {
     for (const light of this.brakePointLights) {
       light.intensity = braking ? 2.2 : 0.15;
     }
+    this.signalClock += Math.max(0, dt);
+    const leftSignal = sampleTurnSignal(this.signalClock, Boolean(input.left));
+    const rightSignal = sampleTurnSignal(this.signalClock, Boolean(input.right));
+    this.turnSignalMaterials.left.emissiveIntensity = leftSignal ? 3.2 : 0.08;
+    this.turnSignalMaterials.right.emissiveIntensity = rightSignal ? 3.2 : 0.08;
+
     const reversing = this.speed < -0.4;
     for (const light of this.reversePointLights) {
       light.intensity = reversing ? 1.35 : 0;
