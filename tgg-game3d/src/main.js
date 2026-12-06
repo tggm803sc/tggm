@@ -745,6 +745,7 @@ function restart() {
   state.stage = 0;
   state.complete = false;
   car.reset(SPAWN.x, SPAWN.z, SPAWN.heading);
+  clearTurnSignals();
   marker.position.copy(stops[0].pos);
   marker.visible = true;
   objectiveText.textContent = stops[0].objective;
