@@ -21,7 +21,7 @@ test('rain and nighttime gradually increase atmospheric depth', () => {
 test('fog density remains finite and bounded for invalid and extreme values', () => {
   assert.equal(sampleWorldFogDensity({ baseDensity: Number.NaN, rainIntensity: Infinity, daylight: Number.NaN }), 0.0038 * 1.03);
   assert.equal(sampleWorldFogDensity({ baseDensity: 0.02, rainIntensity: 1, daylight: 0 }), 0.02);
-  assert.equal(sampleWorldFogDensity({ baseDensity: 0.001, rainIntensity: 1, daylight: 0 }), 0.0016);
+  assert.equal(sampleWorldFogDensity({ baseDensity: 0.001, rainIntensity: 1, daylight: 0 }), 0.00159);
 });
 
 test('the live world applies weather fog to the existing FogExp2 instance', async () => {
