@@ -6,6 +6,7 @@ import { Rain } from './rain.js';
 import { sampleWorldLighting, worldHourAt } from './world-lighting.js';
 import { calculateChaseCameraPose } from './camera-visibility.js';
 import { sampleWeather } from './weather-cycle.js';
+import { createWorldAtmosphere } from './world-atmosphere.js';
 import { createCity, HALF } from './city.js';
 import { Car } from './car.js';
 import { Traffic } from './traffic.js';
@@ -227,6 +228,16 @@ scene.add(car.group);
 
 const traffic = new Traffic();
 scene.add(traffic.group);
+
+// Native atmosphere layer: instanced horizon terrain and slow cloud drift.
+// The layer is quality-aware and follows the active vehicle without per-object scans.
+const atmosphere = createWorldAtmosphere(THREE, scene, { smallScreen });
+atmosphere.apply({
+  weather: sampleWeather(0).rainIntensity,
+  daylight: sampleWorldLighting(worldHourAt(0)).daylight,
+  quality: graphicsStudio.quality().name,
+});
+window.addEventListener('pagehide', atmosphere.dispose, { once: true });
 
 const signals = new Signals();
 scene.add(signals.group);
@@ -997,6 +1008,12 @@ function frame() {
   adaptQuality(dt);
   updateWeather(dt);
   rain.update(dt, car.pos);
+  atmosphere.apply({
+    weather: sampleWeather(elapsed).rainIntensity,
+    daylight: lighting.daylight,
+    quality: graphicsStudio.quality().name,
+  });
+  atmosphere.update(elapsed, car.pos);
 
   const bumped = traffic.update(dt, car.pos, elapsed);
   signals.update(elapsed);  if (bumped && running && elapsed - lastBump > 2.5) {
