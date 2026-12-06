@@ -239,7 +239,7 @@ atmosphere.apply({
 });
 window.addEventListener('pagehide', (event) => {
   if (!event.persisted) atmosphere.dispose();
-}, { once: true });
+});
 
 const signals = new Signals();
 scene.add(signals.group);

@@ -49,4 +49,5 @@ test('the active game applies and updates atmosphere from the world lifecycle', 
   assert.ok(main.includes('atmosphere.update(elapsed, car.pos)'));
   assert.ok(main.includes("window.addEventListener('pagehide', (event) =>"));
   assert.ok(main.includes('if (!event.persisted) atmosphere.dispose()'));
+  assert.ok(!main.includes("}, { once: true });"));
 });
