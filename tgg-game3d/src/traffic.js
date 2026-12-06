@@ -130,7 +130,7 @@ export class Traffic {
       }
 
       const base = 8.5 + this.random() * 5;
-      this.cars.push({ axis, dir, lane, s, speed: base * 0.7, base, turnReady: true });
+      this.cars.push({ axis, dir, lane, s, speed: base * 0.7, base, turnReady: true, brakeGlow: 0 });
       color.setHex(CAR_COLORS[i % CAR_COLORS.length]);
       this.carBody.setColorAt(i, color);
     }
@@ -263,7 +263,8 @@ export class Traffic {
       this.carCabin.setMatrixAt(i, dummy.matrix);
       this.carHead.setMatrixAt(i, dummy.matrix);
       this.carTail.setMatrixAt(i, dummy.matrix);
-      this.tailLightColor.setHex(stopping && car.speed < 2 ? 0xff3048 : 0x68121f);
+      car.brakeGlow += ((stopping ? 1 : 0) - car.brakeGlow) * Math.min(1, dt * 8);
+      this.tailLightColor.setHex(0x68121f).lerp(new THREE.Color(0xff3048), car.brakeGlow);
       this.carTail.setColorAt(i, this.tailLightColor);
       this.carWheels.setMatrixAt(i, dummy.matrix);
 
