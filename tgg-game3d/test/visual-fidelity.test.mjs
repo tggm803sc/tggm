@@ -16,7 +16,7 @@ test('city adds facade depth and rooftop equipment with instancing', () => {
 });
 
 test('startup graphics tier follows device capability hints', () => {
-  assert.match(main, /import \{ detectDevice \} from '\.\/graphics\/quality\.js'/);
+  assert.match(main, /import \{ detectDevice, resolvePixelRatioCap \} from '\.\/graphics\/quality\.js'/);
   assert.match(main, /quality: detectDevice\(/);
   assert.match(main, /graphicsStudio\.setQuality\(graphicsStudio\.quality\(\)\.name\)/);
   assert.match(main, /hardwareConcurrency: navigator\.hardwareConcurrency/);
