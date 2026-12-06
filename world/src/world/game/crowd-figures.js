@@ -15,9 +15,8 @@
  *          sleeves that actually bend at the elbow, and cuffs at the wrist.
  *   skin   head, neck, ears *and hands*. Neck is the tell that reads first at
  *          distance — a head floating on a collar reads as a mannequin.
- *   face   one curved patch carrying a canvas face: brows, lidded eyes with
- *          iris, pupil and catchlight, nose shadow, lips. Instance colour tints
- *          it to the same skin as the head, so the features survive every tone.
+ *   face   opaque meshes for eyes, brows and lips; the nose is part of the
+ *          sculpted skull. Features are batched into one instanced mesh.
  *   hair   three silhouettes (short, shoulder-length, tied back), one instanced
  *          mesh each, chosen per person from the same seed that picks height.
  *
@@ -35,23 +34,12 @@ export const CROWD_HAIRS = ['#1b1512', '#2c2018', '#4a3222', '#6b4a2c', '#14100f
 export const CROWD_SHOES = ['#15171b', '#221c18', '#2b2b30', '#1a1414', '#332a24'];
 
 /** Head centre and the sphere the face patch conforms to. Kept in one place. */
-const HEAD_Y = 1.575;
 const SKULL_Y = 1.588;
 const SKULL_Z = -0.004;
 const SKULL_RADIUS = 0.097;
 const SKULL_Y_SCALE = 1.09;
 const SKULL_Z_SCALE = 1.01;
-/** How far the face patch floats above the skull, in metres. */
-const FACE_LIFT = 0.005;
 const HAIR_STYLES = 3;
-
-/**
- * In a headless test there is no canvas. The face texture then returns null and
- * the crowd builds without a face patch instead of throwing, which is what the
- * room, queue and pavement code all rely on during the test run.
- */
-const HAS_CANVAS = typeof document !== 'undefined' && typeof document.createElement === 'function';
-let FACE_TEXTURE = null;
 
 /**
  * A shell over the top of the skull, cut above the eyes at the front.
@@ -101,125 +89,6 @@ function merge(parts) {
   parts.forEach((part) => part.dispose());
   if (!merged) throw new Error('crowd figure merge failed');
   return merged;
-}
-
-/**
- * One canvas face, shared by every figure. White skin so the per-instance
- * colour supplies the tone; only the features are drawn in.
- */
-function faceTexture() {
-  if (FACE_TEXTURE !== null) return FACE_TEXTURE;
-  if (!HAS_CANVAS) return null;
-  const canvas = document.createElement('canvas');
-  canvas.width = 128;
-  canvas.height = 144;
-  const ctx = canvas.getContext('2d');
-  if (!ctx) return null;
-
-  ctx.fillStyle = '#ffffff';
-  ctx.fillRect(0, 0, 128, 144);
-
-  // Cheek and jaw shading: a face is not a flat decal.
-  const shade = ctx.createRadialGradient(64, 62, 18, 64, 66, 78);
-  shade.addColorStop(0, 'rgba(0,0,0,0)');
-  shade.addColorStop(0.72, 'rgba(90,58,44,0.05)');
-  shade.addColorStop(1, 'rgba(70,44,34,0.16)');
-  ctx.fillStyle = shade;
-  ctx.fillRect(0, 0, 128, 144);
-
-  const eye = (cx) => {
-    // Socket shadow, sclera, iris, pupil, catchlight, upper lid.
-    ctx.beginPath();
-    ctx.ellipse(cx, 66, 16, 11, 0, 0, Math.PI * 2);
-    ctx.fillStyle = 'rgba(92,62,48,0.22)';
-    ctx.fill();
-    ctx.beginPath();
-    ctx.ellipse(cx, 66, 12, 6.4, 0, 0, Math.PI * 2);
-    ctx.fillStyle = '#f3ece4';
-    ctx.fill();
-    ctx.beginPath();
-    ctx.arc(cx, 66.5, 5.6, 0, Math.PI * 2);
-    ctx.fillStyle = '#3b2c22';
-    ctx.fill();
-    ctx.beginPath();
-    ctx.arc(cx, 66.5, 2.5, 0, Math.PI * 2);
-    ctx.fillStyle = '#0c0a09';
-    ctx.fill();
-    ctx.beginPath();
-    ctx.arc(cx - 1.8, 64.4, 1.35, 0, Math.PI * 2);
-    ctx.fillStyle = 'rgba(255,255,255,0.9)';
-    ctx.fill();
-    ctx.beginPath();
-    ctx.moveTo(cx - 12.5, 67.4);
-    ctx.quadraticCurveTo(cx, 58.6, cx + 12.5, 67.4);
-    ctx.strokeStyle = 'rgba(48,32,24,0.72)';
-    ctx.lineWidth = 2.1;
-    ctx.stroke();
-    // Brow, arching outward-up: a straight bar reads angry at any distance.
-    ctx.beginPath();
-    ctx.moveTo(cx - 14, 52);
-    ctx.quadraticCurveTo(cx - 2, 45.5, cx + 13, 50.5);
-    ctx.strokeStyle = 'rgba(52,36,27,0.9)';
-    ctx.lineWidth = 3.6;
-    ctx.lineCap = 'round';
-    ctx.stroke();
-  };
-  eye(40);
-  eye(88);
-
-  // Nose: bridge shadow plus two nostril dabs.
-  ctx.beginPath();
-  ctx.moveTo(60, 70);
-  ctx.quadraticCurveTo(57, 84, 53, 90);
-  ctx.strokeStyle = 'rgba(96,62,46,0.24)';
-  ctx.lineWidth = 3.2;
-  ctx.stroke();
-  ctx.beginPath();
-  ctx.ellipse(56, 92, 2.6, 1.8, 0, 0, Math.PI * 2);
-  ctx.fillStyle = 'rgba(70,44,34,0.5)';
-  ctx.fill();
-  ctx.beginPath();
-  ctx.ellipse(72, 92, 2.6, 1.8, 0, 0, Math.PI * 2);
-  ctx.fillStyle = 'rgba(70,44,34,0.5)';
-  ctx.fill();
-
-  // Mouth: two lips with a darker seam, a slightly heavier lower lip.
-  ctx.beginPath();
-  ctx.moveTo(48, 108);
-  ctx.quadraticCurveTo(64, 100.5, 80, 108);
-  ctx.quadraticCurveTo(64, 114, 48, 108);
-  ctx.fillStyle = 'rgba(150,80,74,0.85)';
-  ctx.fill();
-  ctx.beginPath();
-  ctx.moveTo(49, 108.5);
-  ctx.quadraticCurveTo(64, 116, 79, 108.5);
-  ctx.quadraticCurveTo(64, 118, 49, 108.5);
-  ctx.fillStyle = 'rgba(126,62,58,0.8)';
-  ctx.fill();
-  ctx.beginPath();
-  ctx.moveTo(48, 108);
-  ctx.quadraticCurveTo(64, 111, 80, 108);
-  ctx.strokeStyle = 'rgba(60,30,28,0.6)';
-  ctx.lineWidth = 1.6;
-  ctx.stroke();
-
-  // Feather the patch into the skull. A rectangular face decal leaves four
-  // visible edges on the cheeks and forehead, which is a stronger tell than any
-  // missing detail; an oval falloff reads as skin from every angle.
-  ctx.globalCompositeOperation = 'destination-in';
-  const mask = ctx.createRadialGradient(64, 72, 34, 64, 72, 70);
-  mask.addColorStop(0, 'rgba(0,0,0,1)');
-  mask.addColorStop(0.76, 'rgba(0,0,0,1)');
-  mask.addColorStop(1, 'rgba(0,0,0,0)');
-  ctx.fillStyle = mask;
-  ctx.fillRect(0, 0, 128, 144);
-  ctx.globalCompositeOperation = 'source-over';
-
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  texture.anisotropy = 4;
-  FACE_TEXTURE = texture;
-  return texture;
 }
 
 /**
@@ -276,28 +145,25 @@ function headGeometry() {
   return geometry;
 }
 
-/**
- * The face patch: a plane bent onto the skull's surface, so it sits on the face
- * instead of hovering in front of it.
- */
+/** Small opaque ellipsoids, fitted to the skull, with per-part vertex color. */
 function faceGeometry() {
-  const geometry = new THREE.PlaneGeometry(0.118, 0.132, 6, 8);
-  const position = geometry.attributes.position;
-  for (let i = 0; i < position.count; i += 1) {
-    const x = position.getX(i);
-    // Absolute head space, and projected onto the *same ellipsoid as the skull*
-    // plus a few millimetres. A flat card sinks its corners into the cheeks and
-    // loses the outer eye corners; a sphere of the wrong radius either sinks or
-    // floats. This is the skull's own surface, lifted.
-    const y = position.getY(i) + HEAD_Y;
-    const dy = (y - SKULL_Y) / SKULL_Y_SCALE;
-    const inside = SKULL_RADIUS * SKULL_RADIUS - x * x - dy * dy;
-    const surface = Math.sqrt(Math.max(0.0004, inside)) * SKULL_Z_SCALE;
-    position.setXYZ(i, x, y, SKULL_Z + surface + FACE_LIFT);
+  const parts = [];
+  function feature(color, center, size) {
+    const geometry = ball(1, center, size, 6);
+    const rgb = new THREE.Color(color);
+    const colors = new Float32Array(geometry.attributes.position.count * 3);
+    for (let index = 0; index < colors.length; index += 3) rgb.toArray(colors, index);
+    geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    parts.push(geometry);
   }
-  position.needsUpdate = true;
-  geometry.computeVertexNormals();
-  return geometry;
+  for (const side of [-1, 1]) {
+    const x = side * 0.035;
+    feature('#d4c6ae', [x, 1.592, 0.083], [0.012, 0.005, 0.010]);
+    feature('#352b25', [x, 1.592, 0.092], [0.0048, 0.0048, 0.0025]);
+    feature('#342722', [x, 1.612, 0.083], [0.015, 0.003, 0.008]);
+  }
+  feature('#74493f', [0, 1.538, 0.080], [0.019, 0.004, 0.009]);
+  return merge(parts);
 }
 
 /**
@@ -431,7 +297,9 @@ export function createCrowd({
   const make = (part, roughness, metalness = 0.02) => {
     const mesh = new THREE.InstancedMesh(
       part,
-      new THREE.MeshStandardMaterial({ color: '#ffffff', roughness, metalness }),
+      new THREE.MeshStandardMaterial({
+        color: '#ffffff', roughness, metalness, vertexColors: Boolean(part.getAttribute('color')),
+      }),
       count,
     );
     mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -445,36 +313,9 @@ export function createCrowd({
   const torso = make(geometry.torso, 0.8);
   const head = make(geometry.head, 0.72);
   const hairMeshes = geometry.hairs.map((part) => make(part, 0.94));
-  const meshes = [legs, shoeMesh, torso, head, ...hairMeshes];
-
-  // The face patch only exists when a canvas does: a white untextured quad over
-  // the face would be worse than no face at all.
-  const texture = faceTexture();
-  let face = null;
-  if (texture) {
-    face = new THREE.InstancedMesh(
-      // Same growth as the head, so the patch stays on the face it belongs to.
-      growHead(faceGeometry()),
-      new THREE.MeshStandardMaterial({
-        map: texture,
-        // A hair under a unit tint: the patch is flatter than the skull around
-        // it, so it catches a little more light and needs blending down.
-        color: '#f0edea',
-        roughness: 0.78,
-        metalness: 0,
-        transparent: true,
-        alphaTest: 0.18,
-        polygonOffset: true,
-        polygonOffsetFactor: -2,
-        polygonOffsetUnits: -2,
-      }),
-      count,
-    );
-    face.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    face.frustumCulled = false;
-    face.count = 0;
-    meshes.push(face);
-  }
+  const face = make(growHead(faceGeometry()), 0.78, 0);
+  face.name = 'crowd-sculpted-features';
+  const meshes = [legs, shoeMesh, torso, head, ...hairMeshes, face];
 
   const dummy = new THREE.Object3D();
   const hidden = new THREE.Object3D();
@@ -493,7 +334,6 @@ export function createCrowd({
     torso.setColorAt(index, new THREE.Color(coats[index % coats.length]));
     const skin = new THREE.Color(skins[(index * 3 + 1) % skins.length]);
     head.setColorAt(index, skin);
-    face?.setColorAt(index, skin);
     // Hair colour is drawn from a different stride so a dark coat does not
     // imply a dark head, and so neighbouring figures rarely match.
     const hairColour = new THREE.Color(hairs[(index * 5 + 2) % hairs.length]);

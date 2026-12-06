@@ -109,7 +109,7 @@ import {
   venueJobs,
 } from '../phone.js';
 import { DISTRICT_BOUNDS } from '../data/district.js';
-import { animateAvatar, animateVanControls, castAvatarConfig, makeAvatar } from './meshes.js';
+import { animateAvatar, animateVanControls, castAvatarConfig } from './meshes.js';
 import { updateVehicleLighting } from './vehicle-lighting.js';
 import { buildVehicle, disposeVehicle } from './vehicle-factory.js';
 import { VEHICLE_TYPES, driverSeatFor, isVehicleType, vehicleConfig } from './vehicle-config.js';
@@ -928,8 +928,13 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
 
   function makeNpc(data) {
     const character = characterById(data.id) || CHARACTERS[(data.id?.length || 0) % CHARACTERS.length] || CHARACTERS[0];
-    // Named cast keeps the detailed rig so hosts read as characters up close.
-    const mesh = makeAvatar(castAvatarConfig(character), { scale: 0.98 });
+    const config = castAvatarConfig(character);
+    const formal = config.outfit === 'suit';
+    const castOutfit = character.pronouns === 'she/her'
+      ? (formal ? 'female-suit' : 'female-punk')
+      : (formal ? 'male-suit' : 'male-hoodie');
+    const mesh = buildStudioCharacter({ ...config, castOutfit }, { scale: 0.98 });
+    mesh.userData.castCharacterId = character.id;
     mesh.position.set(data.position.x, 0, data.position.z);
     mesh.rotation.y = data.heading || 0;
     engine.scene.add(mesh);
@@ -5606,7 +5611,10 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         const diff = ((yaw - npc.mesh.rotation.y + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
         npc.mesh.rotation.y += diff * Math.min(1, delta * 5);
       }
-      animateAvatar(npc.mesh, { speed: 0, time: engineElapsed + index * 1.7, talking: near < 3.4 });
+      const time = engineElapsed + index * 1.7;
+      const talking = near < 3.4 && hud.dialogueOpen;
+      animateAvatar(npc.mesh, { speed: 0, time, talking });
+      updateStudioFace(npc.mesh, { time, talking });
     });
     if (sceneInfo?.rings) {
       const pulse = reducedMotion ? 1 : 1 + Math.sin(engineElapsed * 2.4) * 0.06;

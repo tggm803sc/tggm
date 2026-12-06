@@ -10,6 +10,7 @@ import assert from 'node:assert/strict';
 
 import { installDom } from './fixtures/headless-dom.js';
 import { createHeadlessSession } from './fixtures/world-session.js';
+import { createCrowd } from '../src/world/game/crowd-figures.js';
 import { createCareerSave } from '../src/world/save.js';
 import { createPlayerProfile, defaultAvatarConfig } from '../src/world/avatar-config.js';
 
@@ -81,4 +82,40 @@ test('the session registers the actors and mixers it actually drives', () => {
   assert.ok(state.budget.measured.actors >= state.npcs, `actors (${state.budget.measured.actors}) cover the ${state.npcs} NPC hosts`);
   assert.ok(state.budget.measured.mixers >= 0);
   assert.ok(state.budget.measured.mixers <= state.budget.measured.actors, 'no figure is counted twice');
+});
+
+test('street crowd facial features are opaque 3D geometry in one instanced draw', () => {
+  const crowd = createCrowd({ count: 4 });
+  try {
+    const faces = crowd.meshes.filter((mesh) => mesh.name === 'crowd-sculpted-features');
+    assert.equal(faces.length, 1);
+    const face = faces[0];
+    assert.equal(face.isInstancedMesh, true);
+    assert.equal(face.material.transparent, false);
+    assert.equal(face.material.map, null);
+    assert.equal(face.material.vertexColors, true);
+    face.geometry.computeBoundingBox();
+    assert.ok(face.geometry.boundingBox.max.z > face.geometry.boundingBox.min.z);
+    crowd.setVisible(4);
+    assert.equal(face.count, 4);
+  } finally {
+    for (const mesh of crowd.meshes) {
+      mesh.dispose();
+      mesh.geometry.dispose();
+      mesh.material.dispose();
+    }
+  }
+});
+
+test('the opening mission renders Tariq through the Studio character rig', () => {
+  const { session, engine } = createHeadlessSession({ dom, save: careerSave(), callbacks: { onExit() {} } });
+  try {
+    session.start('m1-01-deadline-gate-9');
+    const namedCast = engine.scene.children.filter((node) => node.userData.castCharacterId === 'tariq-vaughn');
+    assert.equal(namedCast.length, 1);
+    assert.ok(namedCast[0].userData.rig.studio.face);
+    assert.equal(namedCast[0].name, 'studio-character-male-hoodie');
+  } finally {
+    session.destroy();
+  }
 });
