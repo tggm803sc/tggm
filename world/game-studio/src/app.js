@@ -1,7 +1,7 @@
 import {
   GAME_PHASES, GAME_DEPARTMENTS, RELEASE_GATES, calculateBudgetAllocation, buildGameFlowImportPlan,
   createRisk, createTask, createConcept, createLevelBlueprint, buildConceptPrompt, buildLevelPrompt,
-  createInitialState, summarizeGameProduction, validateProject, validateState,
+  createInitialState, readGameProductionPack, summarizeGameProduction, validateProject, validateState,
 } from './domain.js';
 
 const $ = (selector) => document.querySelector(selector);
@@ -213,6 +213,29 @@ $('#export-prompts').addEventListener('click', () => {
   $('#prompt-output').value = JSON.stringify({ concepts: state.concepts.map(buildConceptPrompt), levels: state.levels.map((level) => buildLevelPrompt(level, state.project)) }, null, 2);
   announce('Concept prompt package prepared. Connect a real TGG Model Cloud image / 3D route to generate assets.');
 });
+const productionPackFile = $('#production-pack-file');
+$('#import').addEventListener('click', () => productionPackFile.click());
+productionPackFile.addEventListener('change', async () => {
+  const file = productionPackFile.files[0];
+  productionPackFile.value = '';
+  if (!file) return;
+  try {
+    if (file.size > 10 * 1024 * 1024) throw new TypeError('The production pack exceeds 10 MB.');
+    const imported = readGameProductionPack(JSON.parse(await file.text()));
+    if (!window.confirm(`Replace this browser’s production board with “${imported.project.title}”? Export the current board first if you want to keep a copy.`)) return;
+    const next = JSON.stringify(imported);
+    localStorage.setItem(STORAGE_KEY, next);
+    state = imported;
+    for (const field of projectForm.elements) {
+      if (field.name && Object.hasOwn(state.project, field.name)) field.value = state.project[field.name];
+    }
+    render();
+    announce('Production pack imported.');
+  } catch (error) {
+    announce(error.message || 'The production pack could not be imported.');
+  }
+});
+
 $('#export').addEventListener('click', () => {
   const pack = {
     schema: 'tgg.game-production-pack.v1',

@@ -3,8 +3,7 @@
  */
 import { h } from '../../ui/dom.js';
 import { APPEARANCE, BACKGROUND_OPTIONS, CAREER_OPTIONS, createPlayerProfile, defaultAvatarConfig, levelForXp, validateAvatarConfig } from '../avatar-config.js';
-import { AVATAR_OUTFITS } from '../game/character-catalog.js';
-import { avatarSvg } from './avatar-preview.js';
+import { createCreationPreview } from './creation-preview.js';
 import { openAvatarStudio } from './avatar-studio.js';
 
 const STEPS = [
@@ -47,24 +46,21 @@ function wireChoiceKeys(grid) {
   });
 }
 
-function group(title, options, activeId, onPick, renderLabel = (option) => option.label) {
-  return h(
-    'div',
-    { class: 'w-create-group' },
+const STARTING_LOOKS = [
+  { id: 'casual', label: 'Bomber jacket · textured model', config: { identityId: 'casual-man-cc0', bodySource: 'licensed' } },
+  { id: 'woman', label: 'Woman · customizable', config: { castOutfit: 'female-punk', bodyType: 'curvy', hair: 'curls', face: 'heart' } },
+  { id: 'man', label: 'Man · customizable', config: { castOutfit: 'male-hoodie', bodyType: 'athletic', hair: 'fade', face: 'angular' } },
+  { id: 'silver', label: 'Silver-haired woman', config: { castOutfit: 'female-suit', bodyType: 'lean', hair: 'lob', hairColor: 'silver', face: 'long' } },
+  { id: 'silver-man', label: 'Silver-haired man', config: { castOutfit: 'male-suit', bodyType: 'broad', hair: 'side-part', hairColor: 'silver', face: 'square', facialHair: 'short-beard' } },
+];
+
+function group(title, options, activeId, onPick) {
+  return h('label', { class: 'w-field' },
     h('span', { class: 'w-label', text: title }),
-    h(
-      'div',
-      { class: 'w-option-row' },
-      options.map((option) =>
-        h('button', {
-          type: 'button',
-          class: `w-option ${option.id === activeId ? 'active' : ''}`,
-          onclick: () => onPick(option.id),
-        },
-          option.color ? h('span', { class: 'w-swatch', style: { background: option.color } }) : null,
-          h('span', { text: renderLabel(option) }),
-        ),
-      ),
+    h('select', { class: 'w-input', onchange: (event) => onPick(event.target.value) },
+      options.map((option) => h('option', {
+        value: option.id, text: option.label, selected: option.id === activeId,
+      })),
     ),
   );
 }
@@ -87,13 +83,45 @@ export function mountCreation(root, { onCancel, onCreate }) {
   const announce = h('p', { class: 'w-sr-only', role: 'status', 'aria-live': 'polite' });
   root.appendChild(announce);
 
-  function playerPreview() {
-    return h('div', { class: 'w-create-preview-card' }, h('div', { class: 'w-create-preview', html: avatarSvg(state.avatar) }));
-  }
+  const previewHost = h('div', { class: 'w-create-preview' });
+  const previewStatus = h('p', { class: 'w-fineprint', role: 'status' });
+  const preview = createCreationPreview(previewHost, (message) => { previewStatus.textContent = message; });
+  const previewCard = h('div', { class: 'w-create-preview-card' }, previewHost, previewStatus,
+    h('div', { class: 'w-preview-turn' },
+      h('button', { type: 'button', class: 'w-btn', text: 'Turn left', onclick: () => preview.turn(-Math.PI / 4) }),
+      h('button', { type: 'button', class: 'w-btn', text: 'Turn right', onclick: () => preview.turn(Math.PI / 4) }),
+    ),
+  );
+  let previewFrame = 0;
+  let startingLook = 'casual';
 
   function updatePreview() {
-    const host = screen.querySelector('.w-create-preview');
-    if (host) host.innerHTML = avatarSvg(state.avatar);
+    cancelAnimationFrame(previewFrame);
+    previewFrame = requestAnimationFrame(() => preview.update({ ...state.avatar }));
+  }
+
+  function disposePreview() {
+    cancelAnimationFrame(previewFrame);
+    preview.dispose();
+  }
+
+  function editLook(key, value) {
+    state.avatar[key] = value;
+    updatePreview();
+  }
+
+  function applyStartingLook(id) {
+    const preset = STARTING_LOOKS.find((look) => look.id === id);
+    if (!preset) return;
+    startingLook = id;
+    state.avatar = defaultAvatarConfig({
+      name: state.avatar.name,
+      identityId: 'studio-2026',
+      bodySource: 'procedural',
+      ...preset.config,
+    });
+    render();
+    updatePreview();
   }
 
   function render() {
@@ -108,7 +136,7 @@ export function mountCreation(root, { onCancel, onCreate }) {
     const header = h(
       'header',
       { class: 'w-create-head' },
-      h('button', { class: 'w-btn ghost', type: 'button', text: '← Back to menu', onclick: onCancel }),
+      h('button', { class: 'w-btn ghost', type: 'button', text: '← Back to menu', onclick: () => { disposePreview(); onCancel(); } }),
       h(
         'div',
         { class: 'w-steps' },
@@ -140,35 +168,22 @@ export function mountCreation(root, { onCancel, onCreate }) {
         },
       });
       form.append(
-        h('span', { class: 'w-kicker', text: 'CREATE AVATAR' }),
-        h('h2', { class: 'w-create-title', text: 'Who got off the plane?' }),
-        h('p', { class: 'w-create-copy', text: 'Meridian remembers faces. Build yours from parameters — the same ones rebuild you in the game at any quality profile.' }),
+        h('h2', { class: 'w-create-title', text: 'Create your avatar' }),
         h('label', { class: 'w-field' }, h('span', { class: 'w-label', text: 'Name' }), nameInput),
-        group('Body', APPEARANCE.bodyTypes, state.avatar.bodyType, (id) => {
-          state.avatar.bodyType = id;
-          render();
-        }),
-        group('Skin', APPEARANCE.skinTones, state.avatar.skin, (id) => {
-          state.avatar.skin = id;
-          render();
-        }),
-        group('Hair', APPEARANCE.hairStyles, state.avatar.hair, (id) => {
-          state.avatar.hair = id;
-          render();
-        }),
-        group('Hair colour', APPEARANCE.hairColors, state.avatar.hairColor, (id) => {
-          state.avatar.hairColor = id;
-          render();
-        }),
-        group('Wardrobe', APPEARANCE.outfits, state.avatar.outfit, (id) => {
-          state.avatar.outfit = id;
-          state.avatar.accent = APPEARANCE.outfits.find((outfit) => outfit.id === id)?.accent || state.avatar.accent;
-          render();
-        }),
-        group('Accessory', APPEARANCE.accessories, state.avatar.accessory, (id) => {
-          state.avatar.accessory = id;
-          render();
-        }),
+        group('Starting look', startingLook ? STARTING_LOOKS : [{ id: 'edited', label: 'Edited in Avatar Studio' }, ...STARTING_LOOKS], startingLook || 'edited', applyStartingLook),
+      );
+      if (state.avatar.bodySource === 'procedural') form.append(
+        h('div', { class: 'w-look-fields' },
+          group('Body', APPEARANCE.bodyTypes, state.avatar.bodyType, (id) => editLook('bodyType', id)),
+          group('Skin', APPEARANCE.skinTones, state.avatar.skin, (id) => editLook('skin', id)),
+          group('Hair', APPEARANCE.hairStyles, state.avatar.hair, (id) => editLook('hair', id)),
+          group('Hair color', APPEARANCE.hairColors, state.avatar.hairColor, (id) => editLook('hairColor', id)),
+          group('Wardrobe', APPEARANCE.outfits, state.avatar.outfit, (id) => {
+            state.avatar.accent = APPEARANCE.outfits.find((outfit) => outfit.id === id)?.accent || state.avatar.accent;
+            editLook('outfit', id);
+          }),
+          group('Accessory', APPEARANCE.accessories, state.avatar.accessory, (id) => editLook('accessory', id)),
+        ),
         h(
           'div',
           { class: 'w-two-col' },
@@ -207,6 +222,8 @@ export function mountCreation(root, { onCancel, onCreate }) {
             }),
           ),
         ),
+      );
+      form.append(
         h(
           'div',
           { class: 'w-create-extra' },
@@ -221,7 +238,9 @@ export function mountCreation(root, { onCancel, onCreate }) {
                 // creation flow keeps the palette choices it already owns.
                 onSave: (next) => {
                   state.avatar = { ...state.avatar, ...next };
+                  startingLook = state.avatar.identityId === 'casual-man-cc0' ? 'casual' : null;
                   render();
+                  updatePreview();
                 },
               }),
           }),
@@ -231,17 +250,22 @@ export function mountCreation(root, { onCancel, onCreate }) {
             text: 'Randomise look',
             onclick: () => {
               const pick = (list) => list[Math.floor(Math.random() * list.length)].id;
-              state.avatar.bodyType = pick(APPEARANCE.bodyTypes);
-              state.avatar.skin = pick(APPEARANCE.skinTones);
-              state.avatar.hair = pick(APPEARANCE.hairStyles);
-              state.avatar.hairColor = pick(APPEARANCE.hairColors);
-              state.avatar.outfit = pick(APPEARANCE.outfits);
-              state.avatar.accessory = pick(APPEARANCE.accessories);
-              state.avatar.castOutfit = AVATAR_OUTFITS[Math.floor(Math.random() * AVATAR_OUTFITS.length)].id;
-              const outfit = APPEARANCE.outfits.find((entry) => entry.id === state.avatar.outfit);
-              state.avatar.accent = outfit?.accent || state.avatar.accent;
-              state.avatar.name = state.avatar.name || '';
+              const editable = STARTING_LOOKS.filter((look) => look.id !== 'casual');
+              const preset = editable[Math.floor(Math.random() * editable.length)];
+              startingLook = preset.id;
+              state.avatar = defaultAvatarConfig({
+                name: state.avatar.name,
+                identityId: 'studio-2026',
+                bodySource: 'procedural',
+                ...preset.config,
+                skin: pick(APPEARANCE.skinTones),
+                hair: pick(APPEARANCE.hairStyles),
+                outfit: pick(APPEARANCE.outfits),
+                accessory: pick(APPEARANCE.accessories),
+              });
+              state.avatar.accent = APPEARANCE.outfits.find((outfit) => outfit.id === state.avatar.outfit)?.accent || state.avatar.accent;
               render();
+              updatePreview();
             },
           }),
         ),
@@ -378,11 +402,7 @@ export function mountCreation(root, { onCancel, onCreate }) {
     }
 
     if (state.error) body.appendChild(h('div', { class: 'w-error', role: 'alert', text: state.error }));
-    body.append(form, playerPreview());
-    if (step.id === 'confirm') {
-      const preview = body.querySelector('.w-create-preview');
-      if (preview) preview.innerHTML = avatarSvg(state.avatar);
-    }
+    body.append(form, previewCard);
 
     const nextLabel = state.step === STEPS.length - 1 ? 'Start career' : 'Continue';
     const footer = h(
@@ -450,6 +470,7 @@ export function mountCreation(root, { onCancel, onCreate }) {
         render();
         return;
       }
+      disposePreview();
       onCreate(result.profile);
       return;
     }
@@ -459,4 +480,5 @@ export function mountCreation(root, { onCancel, onCreate }) {
   }
 
   render();
+  updatePreview();
 }

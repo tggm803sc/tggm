@@ -43,3 +43,22 @@ test('game production exports a safe TGG FLOW import plan without completing wor
  assert.equal(plan.completedSourceTasks.length,1);
  assert.ok(plan.safeguards.some(item=>item.includes('never marks work complete')));
 });
+
+test('production pack restores editable records and allowlisted review gates', async () => {
+  const { createInitialState, readGameProductionPack, createTask, GAME_PHASES } = await import('../src/domain.js');
+  const initial = createInitialState();
+  const task = createTask({ title: 'Test the playable chapter' });
+  const pack = {
+    ...initial,
+    schema: 'tgg.game-production-pack.v1',
+    tasks: [task],
+    phaseGates: { [GAME_PHASES[0].id]: true, unknown: true },
+    flowImportPlan: { instructions: 'Imported only as studio data' },
+  };
+  const restored = readGameProductionPack(pack);
+  assert.equal(restored.tasks[0].title, task.title);
+  assert.deepEqual(restored.phaseGates, { [GAME_PHASES[0].id]: true });
+  assert.equal(Object.hasOwn(restored, 'flowImportPlan'), false);
+  assert.throws(() => readGameProductionPack({ ...pack, tasks: [null] }), /malformed tasks/);
+  assert.throws(() => readGameProductionPack({ ...pack, schema: 'other' }), /production pack/);
+});

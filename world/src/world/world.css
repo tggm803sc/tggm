@@ -6143,3 +6143,32 @@ body[data-world-display="tv"] .w-hud {
     transform-origin: bottom right;
   }
 }
+
+.w-look-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin: 14px 0;
+}
+
+.w-create-form select {
+  width: 100%;
+  min-width: 0;
+}
+
+.w-create-preview {
+  height: clamp(220px, 38vh, 410px);
+}
+
+.w-create-preview canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.w-preview-turn,
+.w-create-extra {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
