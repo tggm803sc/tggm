@@ -91,6 +91,9 @@ jobs:
       - name: TGG FLOW and TGG Coordination end-to-end regression
         run: node scripts/test-tgg-flow-coordination-e2e.mjs
 
+      - name: Worker dispatch and retry regression
+        run: node --test tgg-flow/worker.test.mjs
+
       - name: Phase 4 coordination regression
         env:
           TGG_FLOW_ROOT: ${{ runner.temp }}/tgg-flow-phase4

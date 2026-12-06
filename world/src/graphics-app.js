@@ -42,6 +42,7 @@ const state = {
   result: null,
   mode: 'optimized',
   lighting: null,
+  exposureStops: 0,
   busy: false,
   lod: null,
   lodSwitcher: null,
@@ -105,6 +106,12 @@ function mount() {
           <label class="gx-field">Lighting preset
             <select id="gx-lighting">${LIGHTING_PRESETS.map((preset) => `<option value="${preset.id}">${preset.label}</option>`).join('')}</select>
           </label>
+          <label class="gx-field" for="gx-exposure">Preview exposure</label>
+          <div class="gx-row-inline">
+            <input id="gx-exposure" type="range" min="-2" max="2" step="0.25" value="0" />
+            <output id="gx-exposure-value" for="gx-exposure">0.00 EV</output>
+          </div>
+          <button class="gx-btn" id="gx-exposure-reset" type="button">Reset exposure</button>
         </section>
         <section class="gx-card">
           <h2>Export</h2>
@@ -245,15 +252,21 @@ function buildViewport() {
   animate();
 }
 
+function setPreviewExposure(stops) {
+  state.exposureStops = stops;
+  renderer.toneMappingExposure = (state.lighting?.exposure ?? 1) * 2 ** stops;
+  document.querySelector('#gx-exposure').value = String(stops);
+  document.querySelector('#gx-exposure-value').value = `${stops > 0 ? '+' : ''}${stops.toFixed(2)} EV`;
+}
+
 function setLighting(id) {
   if (state.lighting) state.lighting.dispose();
   state.lighting = applyLightingPreset(scene, id);
   if (state.lighting) {
-    renderer.toneMappingExposure = state.lighting.exposure;
+    setPreviewExposure(state.exposureStops);
     scene.background = new THREE.Color(LIGHTING_PRESETS.find((preset) => preset.id === id)?.background || '#080a0e');
   }
   document.querySelector('#gx-lighting').value = id;
-  frameAsset();
 }
 
 function showScene(name) {
@@ -699,6 +712,11 @@ function bindControls() {
     setLighting(event.target.value);
     status(`Lighting: ${LIGHTING_PRESETS.find((preset) => preset.id === event.target.value)?.label}`);
   });
+
+  document.querySelector('#gx-exposure').addEventListener('input', (event) => {
+    setPreviewExposure(event.currentTarget.valueAsNumber);
+  });
+  document.querySelector('#gx-exposure-reset').addEventListener('click', () => setPreviewExposure(0));
 
   document.querySelector('#gx-wire').addEventListener('click', (event) => {
     const button = event.currentTarget;

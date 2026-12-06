@@ -830,6 +830,7 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
 
   // Touch joystick.
   let stickPointer = null;
+  let stickThrottle = 0;
   // A thumb resting on the stick is not a direction. The stick reports zero
   // inside this fraction of its radius, and the ring shows the deadzone so a
   // player can see why a small nudge did nothing instead of deciding the
@@ -850,6 +851,7 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
   const endStick = (event) => {
     if (stickPointer != null && event.pointerId !== stickPointer) return;
     stickPointer = null;
+    stickThrottle = 0;
     state.touch.x = 0;
     // Releasing the stick must not cancel a throttle the GAS pedal is holding.
     if (!gasHeld) state.touch.y = 0;
@@ -859,6 +861,7 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
   };
   stick.addEventListener('pointerup', endStick);
   stick.addEventListener('pointercancel', endStick);
+  stick.addEventListener('lostpointercapture', endStick);
 
   function updateStick(event) {
     const rect = stick.getBoundingClientRect();
@@ -876,6 +879,7 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
     stick.classList.toggle('engaged', raw > STICK_DEADZONE);
     if (stickPointer != null) {
       state.touch.x = nx;
+      stickThrottle = ny;
       // The pedal owns the throttle axis while it is held; the stick still
       // steers, so a player can hold GAS and turn at the same time.
       if (!gasHeld) state.touch.y = ny;
@@ -894,7 +898,7 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
   const releaseGas = () => {
     if (!gasHeld) return;
     gasHeld = false;
-    if (stickPointer == null) state.touch.y = 0;
+    state.touch.y = stickThrottle;
     gasBtn.classList.remove('active');
   };
   gasBtn.addEventListener('pointerup', releaseGas);

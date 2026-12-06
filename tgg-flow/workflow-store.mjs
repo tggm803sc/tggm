@@ -446,6 +446,9 @@ class FlowStore {
       const task = await this.getTask(id);
       if (!task) throw new Error('task_not_found');
       if (task.status !== 'pending') throw new Error('task_not_pending');
+      if (task.next_retry_at && Date.parse(task.next_retry_at) > Date.now()) {
+        throw new Error('task_retry_not_due');
+      }
       if (task.assigned_agent && task.assigned_agent !== agentId) throw new Error('task_assigned_elsewhere');
       // F8: The claim state check and permission-gated write share one mutation lock.
       const result = await this.updateTaskUnlocked(id, {
