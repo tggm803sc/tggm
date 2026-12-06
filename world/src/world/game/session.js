@@ -6479,6 +6479,24 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         inside: inside ? { tag: inside.tag || null, minX: inside.minX, maxX: inside.maxX, minZ: inside.minZ, maxZ: inside.maxZ } : null,
       };
     },
+    /**
+     * QA read-out: what the player is standing in right now. Primitives only so
+     * it survives being serialised across the browser boundary.
+     */
+    debugScene() {
+      const root = sceneInfo?.root || null;
+      const signature = root?.userData?.signature || null;
+      let meshes = 0;
+      root?.traverse?.((node) => { if (node.isMesh) meshes += 1; });
+      return {
+        sceneId: currentSceneId,
+        venue: sceneInfo?.venue?.id || null,
+        signature: signature?.group?.name || null,
+        props: signature?.group?.children?.length || 0,
+        meshes,
+        colliders: sceneInfo?.colliders?.length ?? 0,
+      };
+    },
     /** QA hook: walk straight into a venue without the drive. */
     debugEnterVenue(venueId) {
       enterVenue(venueId);

@@ -35,6 +35,26 @@ node tools/tgg-browser/run.mjs \
 Common options: `--only routes,assets,career,mission,vehicle,mobile,regressions,builder`,
 `--label <name>`, `--video`, `--headful`.
 
+### When Playwright's browser is not installed
+
+`bootstrap.mjs` is the normal path. If it cannot run — no network, or the
+download is too slow — the engine now falls back to a Chromium-family browser
+that is already on the machine and prints which executable it chose:
+
+```
+[tgg-browser] Playwright's browser is not installed; using C:/Program Files/Google/Chrome/Application/chrome.exe
+```
+
+`TGG_CHROMIUM=/path/to/chrome` still overrides everything. Search order is
+Playwright's own download, then Chrome, then Edge (or the equivalent package
+paths on Linux and macOS). Nothing is downloaded at run time.
+
+### Clean routes vs static filenames
+
+A host may serve `/world` or `world.html` for the same page. The suite probes
+both before navigating, so the same tasks run against the Sites build and the
+static Pages build without editing the route list.
+
 Exit code is `0` only when every executed task passed. The run writes
 `<label>-<timestamp>.json`, `.md` and `.html` plus screenshots into the evidence
 directory.

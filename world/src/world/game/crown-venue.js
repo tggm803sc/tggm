@@ -12,6 +12,7 @@ import * as THREE from 'three';
 import { box, material, objectiveRing, signBoard } from './meshes.js';
 import { createCrowd } from './crowd-figures.js';
 import { dressInterior } from './interior-dressing.js';
+import { buildCrownSignature } from './signature-furniture.js';
 
 const STONE = '#121418';
 const STONE_LIGHT = '#1c2026';
@@ -869,6 +870,13 @@ export function buildCrownInterior(venue) {
     ceiling: H,
     profile: 'pc',
   });
+
+  // Signature kit: the DJ booth with decks and a working LED front, bottle
+  // service on the VIP banquettes and the DJ's monitor wedge. Decoration only —
+  // the show state, crowd and colliders are untouched.
+  const signature = buildCrownSignature();
+  root.add(signature.group);
+  root.userData.signature = signature;
 
   // Rings and zones.
   const activityRing = objectiveRing(2.2);

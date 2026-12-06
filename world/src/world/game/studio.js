@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { box, material, signBoard } from './meshes.js';
 import { dressInterior } from './interior-dressing.js';
+import { buildStudio808Signature } from './signature-furniture.js';
 
 function acousticPanel(x, y, z, rotationY = 0) {
   const panel = box(1.2, 1.2, 0.14, material('#2a2228', { roughness: 0.95 }), [x, y, z]);
@@ -192,6 +193,13 @@ export function buildStudio({ settings = {} } = {}) {
     ceiling: height,
     profile: settings?.id || settings?.profile || 'pc',
   });
+
+  // Signature equipment: the large-format console, the outboard wall, two tape
+  // decks, the producer position and the floor lamp. Decoration only — no
+  // colliders, so the console ring the player walks to is unchanged.
+  const signature = buildStudio808Signature({ withPracticals });
+  root.add(signature.group);
+  root.userData.signature = signature;
 
   return {
     root,

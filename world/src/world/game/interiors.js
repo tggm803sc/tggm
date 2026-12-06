@@ -10,6 +10,7 @@ import * as THREE from 'three';
 import { box, material, objectiveRing, signBoard } from './meshes.js';
 import { buildCrownInterior } from './crown-venue.js';
 import { dressInterior } from './interior-dressing.js';
+import { buildVaultSignature } from './signature-furniture.js';
 
 const WIDTH = 26;
 const DEPTH = 18;
@@ -558,6 +559,16 @@ export function buildInterior(venue, { settings } = {}) {
   // It decorates only — no colliders, no lights, no change to the walkable
   // rectangle — so the room reads real without changing what the player can do.
   const bounds = { minX: -HALF_W + 1.2, maxX: HALF_W - 1.2, minZ: -HALF_D + 1.2, maxZ: HALF_D - 1.2 };
+
+  // The Vault is the floor's flagship: mastering desk, metre bridge, executive
+  // desk, wings chairs and the safe door it is named for. Only this venue gets
+  // it, so the other clubs keep their own programmes.
+  if (venue.id === 'the-vault') {
+    const signature = buildVaultSignature();
+    root.add(signature.group);
+    root.userData.signature = signature;
+  }
+
   dressInterior(root, {
     kind: venue.kind,
     palette,

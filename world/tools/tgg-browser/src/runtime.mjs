@@ -12,6 +12,7 @@
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
+import { homedir } from 'node:os';
 import { chromium } from 'playwright';
 
 const RUNTIME = fileURLToPath(new URL('../.runtime/', import.meta.url));
@@ -56,9 +57,47 @@ export function launchEnv(extra = {}) {
   return env;
 }
 
+/** Known Chromium-family installs, most preferred first. */
+const INSTALLED_BROWSERS = process.platform === 'win32'
+  ? [
+    'C:/Program Files/Google/Chrome/Application/chrome.exe',
+    'C:/Program Files (x86)/Google/Chrome/Application/chrome.exe',
+    join(homedir(), 'AppData/Local/Google/Chrome/Application/chrome.exe'),
+    'C:/Program Files/Microsoft/Edge/Application/msedge.exe',
+    'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
+  ]
+  : [
+    '/usr/bin/google-chrome',
+    '/usr/bin/chromium',
+    '/usr/bin/chromium-browser',
+    '/snap/bin/chromium',
+    '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+  ];
+
+/**
+ * Resolve the browser to launch.
+ *
+ * `TGG_CHROMIUM` wins. Next is Playwright's own download, which is the version
+ * the suite was written against. When that is missing — a machine that never ran
+ * `npx playwright install`, or one where the download is too slow to finish —
+ * fall back to a Chromium-family browser that is already installed instead of
+ * failing the run, and say which executable was chosen so a surprising pass is
+ * never silent.
+ */
 export function chromiumExecutable() {
-  if (process.env.TGG_CHROMIUM && existsSync(process.env.TGG_CHROMIUM)) return process.env.TGG_CHROMIUM;
-  return chromium.executablePath();
+  if (process.env.TGG_CHROMIUM) {
+    if (existsSync(process.env.TGG_CHROMIUM)) return process.env.TGG_CHROMIUM;
+    console.warn(`[tgg-browser] TGG_CHROMIUM points at a missing file: ${process.env.TGG_CHROMIUM}`);
+  }
+  const bundled = chromium.executablePath();
+  if (existsSync(bundled)) return bundled;
+  for (const candidate of INSTALLED_BROWSERS) {
+    if (existsSync(candidate)) {
+      console.log(`[tgg-browser] Playwright's browser is not installed; using ${candidate}`);
+      return candidate;
+    }
+  }
+  return bundled;
 }
 
 export function chromiumArgs() {

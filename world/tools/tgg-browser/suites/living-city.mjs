@@ -17,6 +17,30 @@ const DIST = 'dist';
 const SKIP_ASSET = /\.(html|js|css)$/i;
 const OPENING_MISSION = 'm1-01-deadline-gate-9';
 
+/**
+ * The public site serves clean routes (`/world`), while a static build — the
+ * `vite preview` server and the Pages bundle — ships `world.html`. Probing both
+ * keeps the same suite honest against either host instead of failing a route
+ * that is present under a different filename.
+ */
+async function resolveServedRoute(baseURL, route) {
+  if (route === '/') return route;
+  for (const candidate of [route, `${route}.html`]) {
+    try {
+      const response = await fetch(`${baseURL}${candidate}`, { redirect: 'manual' });
+      if (response.status === 200) return candidate;
+    } catch {
+      // try the next candidate
+    }
+  }
+  return route;
+}
+
+/** The game entry, resolved for whichever filename this host actually serves. */
+async function worldUrl(baseURL) {
+  return `${baseURL}${await resolveServedRoute(baseURL, '/world')}`;
+}
+
 async function localAssets() {
   const files = (await walk(DIST)).filter((file) => !SKIP_ASSET.test(file));
   const rows = [];
@@ -55,7 +79,7 @@ function mountProbe() {
 /** Walk the real creation wizard: name → background → career → profile. */
 async function createCareer(session, baseURL, name) {
   const page = session.page;
-  await session.goto(`${baseURL}/world#debug`);
+  await session.goto(`${await worldUrl(baseURL)}#debug`);
   await page.getByRole('button', { name: /start career/i }).first().click();
   await page.getByLabel('Character name').first().fill(name);
   await page.getByRole('button', { name: /^continue$/i }).first().click();
@@ -107,9 +131,10 @@ export const livingCity = {
     if (enabled('routes')) {
       const steps = [];
       for (const route of ROUTES) {
+        const served = await resolveServedRoute(baseURL, route);
         steps.push({
           label: route,
-          goto: route,
+          goto: served,
           expectStatus: 200,
           check: async ({ session }) => {
             const probe = await session.evaluate(new Function(`return (${mountProbe.toString()})()`));
@@ -195,7 +220,7 @@ export const livingCity = {
             return `${name} · $${state.cash} · ${state.canvases} canvases · save ${Buffer.byteLength(JSON.stringify(save))} bytes`;
           } },
           { label: 'reload persistence', check: async ({ session }) => {
-            await session.goto(`${baseURL}/world`);
+            await session.goto(await worldUrl(baseURL));
             const save = await readSave(session);
             if (!save) throw new Error('save disappeared after reload');
             if (!JSON.stringify(save).includes('QA Runner')) throw new Error('name missing after reload');
@@ -252,12 +277,92 @@ export const livingCity = {
             return `${result.progress.done}/${result.progress.total} objectives · $${result.before.cash} → $${result.after.cash} · xp ${result.before.xp} → ${result.after.xp} · ${result.events.length} events`;
           } },
           { label: 'rewards survive reload', check: async ({ session }) => {
-            await session.goto(`${baseURL}/world`);
+            await session.goto(await worldUrl(baseURL));
             const save = await readSave(session);
             const text = JSON.stringify(save || {});
             if (!text.includes(OPENING_MISSION)) throw new Error('completed mission missing from persisted save');
             await session.screenshot('mission-reloaded');
             return 'mission reward is in the persisted save after reload';
+          } },
+        ],
+      }));
+    }
+
+    if (enabled('interiors')) {
+      /**
+       * Real interior evidence. The three flagship rooms are entered through the
+       * game's own QA hooks (debugEnterVenue / the studio mission), never by
+       * mounting a room in isolation, so what is captured is what the player sees.
+       */
+      /** Leave a mission scene and stand in the district, ready for a venue door. */
+      const toFreeRoam = async (session) => {
+        const state = await session.evaluate(() => {
+          const world = window.__TGG_WORLD__;
+          world.hud.setPaused(false);
+          world.session.start('free-roam');
+          return world.session.debugScene();
+        });
+        await session.page.waitForTimeout(3000);
+        return state;
+      };
+
+      const enter = async (session, action, label) => {
+        const before = await session.evaluate(() => document.querySelectorAll('canvas').length);
+        const entered = await session.evaluate(new Function('return (' + action.toString() + ')()'));
+        await session.page.waitForTimeout(2500);
+        const state = await session.evaluate(() => ({
+          ...(window.__TGG_WORLD__?.session?.debugScene?.() || {}),
+          canvases: document.querySelectorAll('canvas').length,
+        }));
+        await session.screenshot(`interior-${label}`);
+        return { entered, before, ...state };
+      };
+
+      report.add(await agent.run({
+        name: 'interiors-signature',
+        viewport: 'desktop',
+        video,
+        setup: async ({ session }) => { await createCareer(session, baseURL, 'Interior QA'); },
+        steps: [
+          { label: 'close the gate conversation', check: async ({ session }) => {
+            const clicks = await closeDialogue(session);
+            const paused = await session.evaluate(() => {
+              window.__TGG_WORLD__.hud.setPaused(false);
+              return window.__TGG_WORLD__.hud.paused;
+            });
+            if (paused) throw new Error('pause overlay could not be closed');
+            return `simulation unpaused after ${clicks} click(s)`;
+          } },
+          { label: 'studio 808 interior', check: async ({ session }) => {
+            const result = await enter(session, () => {
+              // The mission is gated behind the gate-9 deadline, so the QA hook
+              // starts it directly; this is the same scene the player loads.
+              window.__TGG_WORLD__.debugStartMission('m1-02-the-room');
+              window.__TGG_WORLD__.hud.setPaused(false);
+              return 'scene-studio';
+            }, 'studio-808');
+            if (!result.signature) throw new Error('studio has no signature equipment attached');
+            if (result.props < 20) throw new Error(`studio signature group has only ${result.props} props`);
+            if (!(result.meshes > 120)) throw new Error(`studio rendered ${result.meshes} meshes`);
+            return `scene-studio · ${result.meshes} meshes · ${result.props} signature props`;
+          } },
+          { label: 'the vault interior', check: async ({ session }) => {
+            const street = await toFreeRoam(session);
+            if (street.venue) throw new Error(`still inside ${street.venue} after returning to free roam`);
+            const result = await enter(session, () => window.__TGG_WORLD__.session.debugEnterVenue('the-vault'), 'the-vault');
+            if (result.venue !== 'the-vault') throw new Error(`entered ${result.venue || 'nothing'} instead of the vault`);
+            if (!result.signature) throw new Error('the vault has no signature equipment attached');
+            if (!(result.props > 40)) throw new Error(`vault signature group has only ${result.props} props`);
+            return `the-vault · ${result.meshes} meshes · ${result.props} signature props`;
+          } },
+          { label: 'the crown interior', check: async ({ session }) => {
+            const result = await enter(session, () => {
+              window.__TGG_WORLD__.session.debugLeaveVenue?.();
+              return window.__TGG_WORLD__.session.debugEnterVenue('the-crown');
+            }, 'the-crown');
+            if (result.venue !== 'the-crown') throw new Error(`entered ${result.venue || 'nothing'} instead of the crown`);
+            if (!result.signature) throw new Error('the crown has no signature equipment attached');
+            return `the-crown · ${result.meshes} meshes · ${result.props} signature props`;
           } },
         ],
       }));
