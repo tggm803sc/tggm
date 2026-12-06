@@ -1011,6 +1011,7 @@ function frame() {
   const weatherSample = sampleWeather(elapsed);
   const lightningFlash = sampleLightningFlash(elapsed, weatherSample.rainIntensity);
   const lighting = applyWorldLighting(worldHour, lightningFlash);
+  city.setLightning(lightningFlash);
   const nightFactor = 1 - lighting.daylight;
   car.setNightFactor(nightFactor);
   traffic.setNightFactor(nightFactor);
