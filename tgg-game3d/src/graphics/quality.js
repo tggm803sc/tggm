@@ -128,3 +128,14 @@ export function budgetReport(sample, profile) {
     textures: Number.isFinite(sample.textures) ? sample.textures : null,
   };
 }
+
+
+// Resolve the active render-resolution ceiling from the selected quality tier,
+// physical device pixel ratio, and the device-specific safety ceiling. Adaptive
+// resolution may move below this value but must never recover above it.
+export function resolvePixelRatioCap(name, dpr = 1, deviceCap = Infinity) {
+  const requested = resolveProfile(name).pixelRatio;
+  const deviceRatio = Number.isFinite(dpr) && dpr > 0 ? dpr : 1;
+  const safetyCap = Number.isFinite(deviceCap) && deviceCap > 0 ? deviceCap : Infinity;
+  return Math.max(0.5, Math.min(requested, deviceRatio, safetyCap));
+}
