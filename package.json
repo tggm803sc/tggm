@@ -15,7 +15,7 @@
     "tgg:activation:dry-run": "bash tgg-activation/tgg-production-activation-runbook.sh dry-run",
     "tgg:activation:verify-proof": "bash tgg-activation/validate-returned-r232-proof.sh",
     "tgg:ci": "bash tgg-ci/run-canonical-check.sh",
-    "check": "npm run check:tgg-intelligence && npm run check:tgg-deploy && npm run check:tgg-platform && npm run check:tgg-canonical && npm run check:tgg-source && npm run check:tgg-projects && npm run check:tgg-higgsfield && npm run check:tgg-app && npm run check:tgg-world && npm run check:tgg-activation && npm run check:tgg-oci && npm run check:tgg-oci-bridge && npm run check:tgg-oci-finalizer && npm run check:tgg-pre-r232-reconciler && npm run check:tgg-pre-r232-bridge && npm run check:tgg-live-checkpoint && npm run check:tgg-oci-plan-verifier && npm run check:tgg-agent && npm run check:tgg-agent-hardening && npm run check:tgg-flow && npm run check:tgg-flow-openapi && npm run check:tgg-providers && npm run check:tgg-connect && npm run check:tgg-video-ai && npm run check:tgg-video-ai-readiness -- --fixture valid",
+    "check": "npm run check:tgg-intelligence && npm run check:tgg-deploy && npm run check:tgg-platform && npm run check:tgg-canonical && npm run check:tgg-source && npm run check:tgg-projects && npm run check:tgg-higgsfield && npm run check:tgg-app && npm run check:tgg-world && npm run check:tgg-activation && npm run check:tgg-oci && npm run check:tgg-oci-bridge && npm run check:tgg-oci-finalizer && npm run check:tgg-pre-r232-reconciler && npm run check:tgg-pre-r232-bridge && npm run check:tgg-live-checkpoint && npm run check:tgg-oci-plan-verifier && npm run check:tgg-agent && npm run check:tgg-agent-hardening && npm run check:tgg-flow && npm run check:tgg-flow-openapi && npm run check:tgg-providers && npm run check:tgg-connect && npm run check:tgg-video-ai && npm run check:tgg-video-ai-readiness -- --fixture valid && npm run check:tgg-cloud",
     "tgg:projects:check": "npm run check:tgg-projects",
     "check:tgg-canonical": "node scripts/tgg-canonical-gate.mjs",
     "check:tgg-live-readiness": "bash tgg-ci/check-live-readiness.sh",
@@ -80,6 +80,7 @@
     "tgg:video-ai": "node tgg-video-ai/server.mjs",
     "tgg:video-ai:worker": "node tgg-video-ai/worker.mjs",
     "tgg:video-ai:worker:once": "node tgg-video-ai/worker.mjs --once",
-    "check:tgg-video-ai-readiness": "node tgg-ci/check-video-ai-readiness.mjs"
+    "check:tgg-video-ai-readiness": "node tgg-ci/check-video-ai-readiness.mjs",
+    "check:tgg-cloud": "node --test tgg-cloud/test/cloudflare-pages.test.mjs"
   }
 }
