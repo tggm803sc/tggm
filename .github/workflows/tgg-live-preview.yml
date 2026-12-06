@@ -1,0 +1,35 @@
+name: TGG Live Preview
+on:
+  push:
+    branches: [main]
+    paths: ['world/**', '.github/workflows/tgg-live-preview.yml']
+  pull_request:
+    paths: ['world/**', '.github/workflows/tgg-live-preview.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: world
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npm run build
+      - name: Verify preview entrypoints and stamp build
+        run: |
+          test -f dist/world.html
+          test -f dist/universe.html
+          test -f dist/game-studio/index.html
+          node -e 'require("fs").writeFileSync("dist/tgg-preview-build.json", JSON.stringify({commit:process.env.GITHUB_SHA,run:process.env.GITHUB_RUN_ID}))'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tgg-live-preview
+          path: world/dist
+          if-no-files-found: error
+          retention-days: 7
