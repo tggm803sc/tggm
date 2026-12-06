@@ -624,6 +624,7 @@ function calculateCameraPose() {
         forwardX: forward.x,
         forwardZ: forward.z,
         speed: car.speed,
+        braking: input.brake,
       });
       desiredCamPosition.set(pose.camera.x, pose.camera.y, pose.camera.z);
       desiredCamLook.set(pose.lookAt.x, pose.lookAt.y, pose.lookAt.z);
