@@ -93,20 +93,49 @@ export function createCareerSave({ profile, now = Date.now() } = {}) {
 }
 
 export function readSaveSlots(storage = defaultStorage()) {
-  const raw = storage?.getItem(SAVE_KEY);
+  let raw;
+  try {
+    raw = storage?.getItem(SAVE_KEY);
+  } catch (error) {
+    return { ok: false, saves: [], errors: [`Could not read career saves: ${error.message}`] };
+  }
   if (!raw) return { ok: true, saves: [], errors: [] };
+
   let parsed;
   try {
     parsed = JSON.parse(raw);
   } catch {
     return { ok: false, saves: [], errors: ['Save file is not valid JSON.'] };
   }
+
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    return { ok: false, saves: [], errors: ['Save file envelope is invalid.'] };
+  }
+  if (parsed.format !== SAVE_FORMAT) {
+    return { ok: false, saves: [], errors: ['Save file format is not supported.'] };
+  }
+  if (parsed.version !== SAVE_VERSION) {
+    return { ok: false, saves: [], errors: [`Unsupported save file version ${parsed.version}.`] };
+  }
+  if (!Array.isArray(parsed.slots)) {
+    return { ok: false, saves: [], errors: ['Save file slots are invalid.'] };
+  }
+
   const saves = [];
   const errors = [];
-  (parsed.slots || []).forEach((slot) => {
+  const seenSlots = new Set();
+  parsed.slots.forEach((slot, index) => {
     const check = validateSave(slot);
-    if (check.ok) saves.push(slot);
-    else errors.push(`${slot?.slot || 'slot'}: ${check.errors.join(' ')}`);
+    if (!check.ok) {
+      errors.push(`${slot?.slot || `slot ${index + 1}`}: ${check.errors.join(' ')}`);
+      return;
+    }
+    if (seenSlots.has(slot.slot)) {
+      errors.push(`Duplicate career slot ${slot.slot}.`);
+      return;
+    }
+    seenSlots.add(slot.slot);
+    saves.push(slot);
   });
   return { ok: errors.length === 0, saves, errors };
 }
@@ -117,6 +146,7 @@ export function validateSave(save) {
   if (save.version !== SAVE_VERSION) errors.push(`Unsupported save version ${save.version}.`);
   if (!save.profile?.name) errors.push('Save has no profile name.');
   if (!save.profile?.careerId) errors.push('Save has no career.');
+  if (typeof save.slot !== 'string' || !save.slot.trim()) errors.push('Save has no valid slot id.');
   if (!Array.isArray(save.progress?.missionsCompleted)) errors.push('Save progress is incomplete.');
   return { ok: errors.length === 0, errors };
 }
@@ -139,6 +169,9 @@ export function writeSave(save, storage = defaultStorage(), { force = false } = 
   const check = validateSave(save);
   if (!check.ok) return { ok: false, message: check.errors.join(' ') };
   const current = readSaveSlots(storage);
+  if (!current.ok) {
+    return { ok: false, message: 'Career saves could not be read safely; no data was changed.', errors: current.errors };
+  }
   const stored = current.saves.find((slot) => slot.slot === save.slot);
   const storedRevision = revisionOf(stored);
   if (!force && storedRevision > revisionOf(save)) {
@@ -163,9 +196,16 @@ export function writeSave(save, storage = defaultStorage(), { force = false } = 
 
 export function deleteSave(slot, storage = defaultStorage()) {
   const current = readSaveSlots(storage);
+  if (!current.ok) {
+    return { ok: false, message: 'Career saves could not be read safely; no data was changed.', errors: current.errors };
+  }
   const slots = current.saves.filter((save) => save.slot !== slot);
-  storage.setItem(SAVE_KEY, JSON.stringify({ format: SAVE_FORMAT, version: SAVE_VERSION, slots }));
-  return { ok: true, saves: slots };
+  try {
+    storage.setItem(SAVE_KEY, JSON.stringify({ format: SAVE_FORMAT, version: SAVE_VERSION, slots }));
+    return { ok: true, saves: slots };
+  } catch (error) {
+    return { ok: false, message: `Could not delete career: ${error.message}`, saves: current.saves };
+  }
 }
 
 export function loadSave(slot = 'slot-1', storage = defaultStorage()) {
