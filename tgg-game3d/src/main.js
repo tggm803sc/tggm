@@ -862,8 +862,8 @@ window.addEventListener('keydown', (event) => {
     muteButton.style.color = muted ? '#8d98a6' : '';
   }
   if (key === 'c') cycleCamera();
-  if (key === 'q') setTurnSignal('left');
-  if (key === 'e') setTurnSignal('right');
+  if (!event.repeat && key === 'q') setTurnSignal('left');
+  if (!event.repeat && key === 'e') setTurnSignal('right');
 });
 
 window.addEventListener('keyup', (event) => {
