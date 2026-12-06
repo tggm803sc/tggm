@@ -20,6 +20,24 @@ test('chase camera pulls back, lifts, and looks farther down the road at speed',
   assert.ok(moving.fov > stopped.fov);
 });
 
+test('chase camera looks into the reverse travel direction when backing up', () => {
+  const forward = calculateChaseCameraPose({ x: 0, z: 0, forwardX: 0, forwardZ: 1, speed: 8 });
+  const reverse = calculateChaseCameraPose({ x: 0, z: 0, forwardX: 0, forwardZ: 1, speed: -8 });
+  assert.ok(forward.camera.z < 0);
+  assert.ok(forward.lookAt.z > 0);
+  assert.ok(reverse.camera.z > 0);
+  assert.ok(reverse.lookAt.z < 0);
+  assert.equal(reverse.fov, forward.fov);
+});
+
+test('braking raises the chase camera and extends the look-ahead', () => {
+  const cruising = calculateChaseCameraPose({ x: 0, z: 0, forwardX: 0, forwardZ: 1, speed: 12 });
+  const braking = calculateChaseCameraPose({ x: 0, z: 0, forwardX: 0, forwardZ: 1, speed: 12, braking: true });
+  assert.ok(braking.camera.y > cruising.camera.y);
+  assert.ok(braking.lookAt.z > cruising.lookAt.z);
+  assert.ok(braking.fov > cruising.fov);
+});
+
 test('chase camera caps extreme speed and handles invalid input safely', () => {
   const capped = calculateChaseCameraPose({ x: 0, z: 0, forwardX: 0, forwardZ: 1, speed: 1000 });
   const max = calculateChaseCameraPose({ x: 0, z: 0, forwardX: 0, forwardZ: 1, speed: 40 });
@@ -35,5 +53,6 @@ test('the live game uses the tested speed-aware pose for its default chase view'
   assert.ok(main.includes("import { calculateChaseCameraPose } from './camera-visibility.js'"));
   assert.ok(main.includes('const pose = calculateChaseCameraPose({'));
   assert.ok(main.includes('speed: car.speed'));
+  assert.ok(main.includes('braking: input.brake'));
   assert.ok(main.includes('desiredCameraFov = pose.fov'));
 });
