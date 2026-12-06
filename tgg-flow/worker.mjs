@@ -60,8 +60,11 @@ async function processPendingTasks() {
   const tasks = await store.listTasks({ status: 'pending', limit: 50 });
   for (const task of tasks) {
     try {
-      // Idempotency: skip if this task's dispatch key was already processed
-      const idemKey = 'tgg-flow:dispatch:' + task.id;
+      if (task.next_retry_at && Date.parse(task.next_retry_at) > Date.now()) continue;
+
+      // Keep the dispatch receipt scoped to an attempt so retries can run.
+      const attempt = (task.attempts || 0) + 1;
+      const idemKey = 'tgg-flow:dispatch:' + task.id + ':' + attempt;
       const idem = await store.checkIdempotencyKey(idemKey);
       if (idem.seen) continue;
 
@@ -75,14 +78,7 @@ async function processPendingTasks() {
       eligible.sort((a, b) => (a.current_jobs || 0) - (b.current_jobs || 0));
       const chosen = eligible[0];
 
-      const updated = await store.updateTask(task.id, {
-        status: 'running',
-        assigned_agent: chosen.id,
-        agent_id: chosen.id,
-        claimed_at: new Date().toISOString(),
-        attempts: (task.attempts || 0) + 1,
-      });
-      if (updated?.ok === false) throw new Error(updated.error || 'task_dispatch_permission_denied');
+      await store.claimTask(task.id, chosen.id);
 
       await store.recordIdempotencyKey({
         key: idemKey,
