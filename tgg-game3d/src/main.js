@@ -237,7 +237,9 @@ atmosphere.apply({
   daylight: sampleWorldLighting(worldHourAt(0)).daylight,
   quality: graphicsStudio.quality().name,
 });
-window.addEventListener('pagehide', atmosphere.dispose, { once: true });
+window.addEventListener('pagehide', (event) => {
+  if (!event.persisted) atmosphere.dispose();
+}, { once: true });
 
 const signals = new Signals();
 scene.add(signals.group);
