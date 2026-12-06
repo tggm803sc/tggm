@@ -5,6 +5,7 @@ import { createSeededRandom } from './random.js';
 import { Rain } from './rain.js';
 import { sampleWorldLighting, worldHourAt } from './world-lighting.js';
 import { calculateChaseCameraPose } from './camera-visibility.js';
+import { sampleWeather } from './weather-cycle.js';
 import { createCity, HALF } from './city.js';
 import { Car } from './car.js';
 import { Traffic } from './traffic.js';
@@ -193,6 +194,20 @@ scene.add(city.group);
 city.setWetness(0.42);
 const rain = new Rain(scene, { count: smallScreen ? 220 : 650, seed: 861309 });
 rain.setIntensity(smallScreen ? 0.72 : 1);
+
+let weatherAccumulator = 0;
+let currentWetness = 0.42;
+function updateWeather(dt) {
+  weatherAccumulator += dt;
+  if (weatherAccumulator < 2) return;
+  weatherAccumulator = 0;
+  const weather = sampleWeather(elapsed);
+  rain.setIntensity(weather.rainIntensity * (smallScreen ? 0.72 : 1));
+  if (Math.abs(weather.wetness - currentWetness) >= 0.02) {
+    city.setWetness(weather.wetness);
+    currentWetness = weather.wetness;
+  }
+}
 
 function canOccupy(x, z) {
   if (Math.abs(x) > HALF - 10 || Math.abs(z) > HALF - 10) return false;
@@ -967,6 +982,7 @@ function frame() {
   car.setNightFactor(nightFactor);
   traffic.setNightFactor(nightFactor);
   adaptQuality(dt);
+  updateWeather(dt);
   rain.update(dt, car.pos);
 
   const bumped = traffic.update(dt, car.pos, elapsed);
