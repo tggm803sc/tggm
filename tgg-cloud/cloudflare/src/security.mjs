@@ -3,10 +3,11 @@ let jwksCacheUntil = 0;
 let jwksCacheDomain = "";
 
 const encoder = new TextEncoder();
+const RETRYABLE_HTTP = new Set([429, 500, 502, 503, 504]);
 
 export function safeFilename(value) {
   const raw = String(value ?? "").split(/[\\/]/).pop() ?? "";
-  const safe = raw.normalize("NFKC").replace(/[^a-zA-Z0-9._-]/g, "_").replace(/^\.+/, "").slice(0, 100);
+  const safe = raw.normalize("NFKC").replace(/[^a-zA-Z0-9._-]/g, "_").replace(/^\\.+/, "").slice(0, 100);
   return safe && safe !== "." && safe !== ".." ? safe : "artifact.bin";
 }
 
@@ -25,25 +26,42 @@ function decodeJsonPart(value) {
   return JSON.parse(new TextDecoder().decode(decodeBase64Url(value)));
 }
 
+// Retry only the idempotent JWKS GET. Never automatically retry artifact writes.
+export async function fetchWithRetry(url, options = {}, attempts = 3) {
+  const maxAttempts = Math.max(1, Math.min(3, Number(attempts) || 1));
+  for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
+    try {
+      const response = await fetch(url, {
+        ...options,
+        signal: AbortSignal.timeout(5000)
+      });
+      if (!RETRYABLE_HTTP.has(response.status) || attempt === maxAttempts - 1) return response;
+    } catch (error) {
+      if (attempt === maxAttempts - 1) throw error;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 150 * (2 ** attempt)));
+  }
+  throw new Error("access_jwks_unavailable");
+}
+
 async function getJwks(teamDomain) {
   const now = Date.now();
   if (jwksCache && jwksCacheDomain === teamDomain && jwksCacheUntil > now) return jwksCache;
-  const response = await fetch("https://" + teamDomain + "/cdn-cgi/access/certs", {
-    headers: { accept: "application/json" },
-    signal: AbortSignal.timeout(5000)
+  const response = await fetchWithRetry("https://" + teamDomain + "/cdn-cgi/access/certs", {
+    headers: { accept: "application/json" }
   });
   if (!response.ok) throw new Error("access_jwks_unavailable");
   const payload = await response.json();
   if (!Array.isArray(payload.keys)) throw new Error("access_jwks_invalid");
   jwksCache = payload.keys;
   jwksCacheDomain = teamDomain;
-  jwksCacheUntil = now + 5 * 60 * 1000;
+  jwksCacheUntil = Date.now() + 5 * 60 * 1000;
   return jwksCache;
 }
 
 export async function verifyAccessAssertion(token, env) {
   if (!token) throw new Error("access_assertion_missing");
-  const teamDomain = String(env.ACCESS_TEAM_DOMAIN ?? "").trim().replace(/^https?:\/\//, "").replace(/\/$/, "");
+  const teamDomain = String(env.ACCESS_TEAM_DOMAIN ?? "").trim().replace(/^https?:\\/\\//, "").replace(/\\/$/, "");
   const audience = String(env.ACCESS_AUD ?? "").trim();
   const allowedEmails = parseAllowedEmails(env.ALLOWED_EMAILS);
   if (!teamDomain || !audience || allowedEmails.size === 0) throw new Error("access_configuration_incomplete");
