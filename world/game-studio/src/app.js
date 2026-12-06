@@ -1,5 +1,5 @@
 import {
-  GAME_PHASES, GAME_DEPARTMENTS, RELEASE_GATES, calculateBudgetAllocation,
+  GAME_PHASES, GAME_DEPARTMENTS, RELEASE_GATES, calculateBudgetAllocation, buildGameFlowImportPlan,
   createRisk, createTask, createConcept, createLevelBlueprint, buildConceptPrompt, buildLevelPrompt,
   createInitialState, summarizeGameProduction, validateProject, validateState,
 } from './domain.js';
@@ -223,6 +223,7 @@ $('#export').addEventListener('click', () => {
     departments: GAME_DEPARTMENTS,
     budgetAllocation: calculateBudgetAllocation(state.project?.budgetUsd || 0, state.project?.scale || 'aaa'),
     tasks: state.tasks,
+    flowImportPlan: buildGameFlowImportPlan(state),
     concepts: state.concepts.map((concept) => ({ ...concept, prompt: buildConceptPrompt(concept) })),
     levels: state.levels.map((level) => ({ ...level, prompt: buildLevelPrompt(level, state.project) })),
     risks: state.risks,

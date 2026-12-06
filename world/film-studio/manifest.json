@@ -84,7 +84,7 @@
     "distribution"
   ],
   "integrations": {
-    "tggFlow": "adapter-pending",
+    "tggFlow": "offline-import-plan-exported",
     "tggModelCloud": "signed-server-adapter-registered",
     "conceptImageGeneration": "awaiting-real-local-image-runtime",
     "animatorsSupervisor": "existing-workspace",
@@ -95,7 +95,8 @@
       "film-production-supervisor",
       "concept-designer-supervisor"
     ],
-    "runtimeInference": "awaiting-server-host-token-trust-pin-and-healthy-runtime"
+    "runtimeInference": "awaiting-server-host-token-trust-pin-and-healthy-runtime",
+    "tggFlowLiveDispatch": "blocked-until-authenticated-service-to-service-gateway"
   },
   "guardrails": {
     "humanApprovalRequired": true,

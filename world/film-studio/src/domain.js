@@ -157,3 +157,45 @@ export function buildConceptPrompt(concept,shot) {
   ].join('\n')
  };
 }
+
+
+function filmFlowSlug(value) {
+ return String(value||'project').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,36)||'project';
+}
+export function buildFilmFlowImportPlan(project,concepts=[],generatedAt=new Date().toISOString()) {
+ if(!project||!project.id||!project.title||!project.tasks) throw new TypeError('A valid film project is required.');
+ const slug=filmFlowSlug(project.title);
+ const stamp=new Date(generatedAt).toISOString().replace(/[^0-9]/g,'').slice(0,14);
+ const definitionId='tgg-film-'+slug+'-production-v1';
+ const executionId='tgg-film-'+slug+'-run-'+stamp;
+ const sourceTasks=PHASES.flatMap(phase=>phase.tasks.map(task=>({
+  sourceType:'production-task',sourceId:phase.id+':'+task,phaseId:phase.id,phaseLabel:phase.label,taskTitle:task,completed:project.tasks[phase.id+':'+task]===true
+ })));
+ const candidates=[
+  ...sourceTasks.filter(task=>!task.completed).map(task=>({sourceType:task.sourceType,sourceId:task.sourceId,taskName:task.phaseLabel+': '+task.taskTitle,input:{phaseId:task.phaseId,phaseLabel:task.phaseLabel,taskTitle:task.taskTitle}})),
+  ...concepts.filter(concept=>concept.status!=='Approved').map(concept=>({sourceType:'concept-review',sourceId:concept.id,taskName:'Concept review: '+concept.title,input:{conceptType:concept.type,purpose:concept.purpose,sequence:concept.sequence,status:concept.status,gates:concept.gates,deliverables:concept.deliverables}}))
+ ];
+ const tasks=candidates.map(item=>({
+  idempotency_key:executionId+'-'+filmFlowSlug(item.sourceId),
+  execution_id:executionId,
+  definition_id:definitionId,
+  task_name:String(item.taskName||'Untitled film task').slice(0,180),
+  task_type:'human',
+  task_reference:'film-production-supervisor',
+  input:{sourceType:item.sourceType,sourceId:item.sourceId,projectTitle:project.title,budget:project.budget,tier:project.tier,...item.input},
+  max_attempts:1,
+  project_id:null,
+  metadata:{source:'tgg.film-production-package.v1',supervisor:'film-production-supervisor',sourceStatusIsAdvisory:true}
+ }));
+ const completedSourceTasks=sourceTasks.filter(task=>task.completed).map(task=>({id:task.sourceId,title:task.taskTitle,phase:task.phaseLabel,status:'source-marked-complete'}));
+ return {
+  schema:'tgg.flow-import-plan.v1',
+  generatedAt,
+  source:{product:'TGG Digital Production Supervisor',schema:'tgg.film-production-package.v1',projectTitle:project.title,projectRef:project.id},
+  definition:{id:definitionId,name:project.title+' — Film Production',description:'Human-reviewed production and concept-review tasks exported from the TGG Digital Production Supervisor.',version:1,tasks:tasks.map(task=>({id:task.idempotency_key,name:task.task_name,task_type:task.task_type,task_reference:task.task_reference})),input_schema:{},output_schema:{},status:'active'},
+  execution:{id:executionId,definition_id:definitionId,definition_version:1,input:{projectTitle:project.title,budget:project.budget,tier:project.tier,sourceTaskCount:sourceTasks.length,completedSourceTasks:completedSourceTasks.length},created_by:'film-production-supervisor',project_id:null,metadata:{source:'tgg.film-production-package.v1',completedSourceTasks}},
+  tasks,
+  completedSourceTasks,
+  safeguards:['Import creates pending human tasks only; it never marks work complete.','No project_id is assigned until a real TGG FLOW project mapping exists.','Task status from the source pack is advisory and must be reviewed.','This is an offline import plan; no network request or credential is included.']
+ };
+}
