@@ -3,6 +3,7 @@
  */
 import * as THREE from 'three';
 import { box, material, signBoard } from './meshes.js';
+import { dressInterior } from './interior-dressing.js';
 
 function acousticPanel(x, y, z, rotationY = 0) {
   const panel = box(1.2, 1.2, 0.14, material('#2a2228', { roughness: 0.95 }), [x, y, z]);
@@ -181,6 +182,16 @@ export function buildStudio({ settings = {} } = {}) {
       },
     },
   ];
+
+  // The room's finish: skirting, a rug under the console, ceiling pendants,
+  // pooled practical light, a plant in each corner and framed records.
+  dressInterior(root, {
+    kind: 'studio',
+    palette: { trim: '#f0a35e', accent: '#7cf6c9', light: '#ffd2a0' },
+    bounds: { minX: -7.4, maxX: 7.4, minZ: -6, maxZ: 6 },
+    ceiling: height,
+    profile: settings?.id || settings?.profile || 'pc',
+  });
 
   return {
     root,

@@ -9,6 +9,7 @@
 import * as THREE from 'three';
 import { box, material, objectiveRing, signBoard } from './meshes.js';
 import { buildCrownInterior } from './crown-venue.js';
+import { dressInterior } from './interior-dressing.js';
 
 const WIDTH = 26;
 const DEPTH = 18;
@@ -553,6 +554,18 @@ export function buildInterior(venue, { settings } = {}) {
     panel(root, 0.16, 2.6, 9, emissive(palette.trim, 0.7), [HALF_W - 0.6, 2.7, 0]);
   }
 
+  // Shared finish: skirting, rug, pendants, pooled light, planting and art.
+  // It decorates only — no colliders, no lights, no change to the walkable
+  // rectangle — so the room reads real without changing what the player can do.
+  const bounds = { minX: -HALF_W + 1.2, maxX: HALF_W - 1.2, minZ: -HALF_D + 1.2, maxZ: HALF_D - 1.2 };
+  dressInterior(root, {
+    kind: venue.kind,
+    palette,
+    bounds,
+    ceiling: HEIGHT,
+    profile: settings?.id || settings?.profile || 'pc',
+  });
+
   // Activity marker --------------------------------------------------------
   const activityRing = objectiveRing(2.1);
   activityRing.position.set(venue.activity.x, 0, venue.activity.z);
@@ -592,7 +605,7 @@ export function buildInterior(venue, { settings } = {}) {
     exit: venue.exit,
     activity: venue.activity,
     shift: venue.shift,
-    bounds: { minX: -HALF_W + 1.2, maxX: HALF_W - 1.2, minZ: -HALF_D + 1.2, maxZ: HALF_D - 1.2 },
+    bounds,
     rings: { exit: exitRing, activity: activityRing, shift: shiftRing },
     map: {
       roads: [],

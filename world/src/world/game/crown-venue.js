@@ -11,6 +11,7 @@
 import * as THREE from 'three';
 import { box, material, objectiveRing, signBoard } from './meshes.js';
 import { createCrowd } from './crowd-figures.js';
+import { dressInterior } from './interior-dressing.js';
 
 const STONE = '#121418';
 const STONE_LIGHT = '#1c2026';
@@ -857,6 +858,17 @@ export function buildCrownInterior(venue) {
     crowdTarget = showState.phase === 'ambient' ? 10 : Math.max(6, Math.min(CROWD_MAX, wanted));
     showRing.visible = showState.phase === 'doors';
   }
+
+  // Shared finish on the main room: skirting, house rug, pendant line over the
+  // floor, pooled practical light and planting. Decoration only, so the show
+  // state, the crowd and the walkable rectangle are untouched.
+  dressInterior(root, {
+    kind: 'crown',
+    palette: { trim: WARM, accent: PINK, light: WARM },
+    bounds: { minX: -HW + 1.2, maxX: HW - 1.2, minZ: -HD + 1.2, maxZ: HD - 1.2 },
+    ceiling: H,
+    profile: 'pc',
+  });
 
   // Rings and zones.
   const activityRing = objectiveRing(2.2);
