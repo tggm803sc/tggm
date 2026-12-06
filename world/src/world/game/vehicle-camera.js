@@ -132,6 +132,10 @@ export function vehicleCameraPose({
 } = {}) {
   const selected = vehicleCameraMode(mode);
   const camera = profile || DEFAULT_CAMERA;
+  // Signed speed preserves actual travel direction: negative is reverse.
+  const signedSpeed = Number.isFinite(Number(speed)) ? Number(speed) : 0;
+  const speedRatio = Math.min(1, Math.abs(signedSpeed) / SPEED_REFERENCE);
+  const travelDirection = signedSpeed < -0.15 ? -1 : 1;
   const pitch = Math.min(0.85, Math.max(-0.12, Number(orbitPitch) || 0));
   const zoom = Math.min(11, Math.max(4.2, Number(distance) || 7.2));
   let localPosition;
@@ -197,14 +201,13 @@ export function vehicleCameraPose({
     // camera itself, only where it looks. The curve is eased rather than
     // linear so a crawl already looks a little further than a standstill
     // without spending the whole authored allowance on the first few m/s.
-    const speedRatio = Math.min(1, Math.max(0, Number(speed) || 0) / SPEED_REFERENCE);
-    const travel = Math.pow(speedRatio, 0.85) * (pose.lookAhead ?? 0);
+    const travel = Math.pow(speedRatio, 0.85) * (pose.lookAhead ?? 0) * travelDirection;
     localTarget = {
       x: pose.target.x,
       // Aim drops as speed builds: the sky above the block leaves the frame and
       // the road surface ahead takes the space it was using.
       y: pose.target.y + Math.max(0, pitch - 0.22) * (pose.targetLift ?? 1) - speedRatio * SPEED_AIM_DROP,
-      z: pose.target.z + travel,
+      z: pose.target.z + travel, // negative speed looks behind the vehicle while reversing
     };
     // The lens lifts at speed as well. Parked, the camera is the authored boom;
     // rolling, it rises just enough to see over the cargo roof and down the
@@ -228,7 +231,6 @@ export function vehicleCameraPose({
     || selected.id === 'chase-close'
     || selected.id === 'chase-far'
     || selected.id === 'hood';
-  const speedRatio = Math.min(1, Math.max(0, Number(speed) || 0) / SPEED_REFERENCE);
   const fov = followLens
     ? Math.min(88, baseFov + Math.pow(speedRatio, 0.9) * SPEED_LENS_DEGREES)
     : baseFov;
