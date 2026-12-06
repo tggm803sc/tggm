@@ -132,3 +132,65 @@ test('the save file keeps at most SLOT_LIMIT careers and never drops the first s
   assert.deepEqual(saves.map((save) => save.slot), ['slot-1', 'slot-2', 'slot-3']);
   assert.equal(saves[0].profile.name, 'Career 1');
 });
+
+test('malformed save envelopes are reported instead of crashing', () => {
+  for (const raw of ['{', 'null', '[]', JSON.stringify({ format: 'wrong', version: 1, slots: [] }), JSON.stringify({ format: 'tgg-world-save', version: 1, slots: {} })]) {
+    const storage = { getItem: () => raw };
+    const result = readSaveSlots(storage);
+    assert.equal(result.ok, false);
+    assert.deepEqual(result.saves, []);
+    assert.ok(result.errors.length > 0);
+  }
+});
+
+test('a storage read failure is reported without pretending there are no careers', () => {
+  const storage = { getItem: () => { throw new Error('storage blocked'); } };
+  const result = readSaveSlots(storage);
+  assert.equal(result.ok, false);
+  assert.match(result.errors[0], /storage blocked/);
+});
+
+test('writes fail closed when existing save data is malformed', () => {
+  let writes = 0;
+  const storage = {
+    getItem: () => 'not-json',
+    setItem: () => { writes += 1; },
+  };
+  const result = writeSave(career('producer', 'Buffy', 'slot-1'), storage);
+  assert.equal(result.ok, false);
+  assert.match(result.message, /no data was changed/i);
+  assert.equal(writes, 0, 'malformed existing data must not be overwritten');
+});
+
+test('deleting a career fails closed on malformed data and storage errors', () => {
+  const malformed = {
+    getItem: () => 'not-json',
+    setItem: () => { throw new Error('must not write'); },
+  };
+  const refused = deleteSave('slot-1', malformed);
+  assert.equal(refused.ok, false);
+  assert.match(refused.message, /no data was changed/i);
+
+  const valid = memoryStore();
+  assert.ok(writeSave(career('producer', 'Buffy', 'slot-1'), valid).ok);
+  const failing = {
+    getItem: (key) => valid.getItem(key),
+    setItem: () => { throw new Error('quota exceeded'); },
+  };
+  const failedDelete = deleteSave('slot-1', failing);
+  assert.equal(failedDelete.ok, false);
+  assert.match(failedDelete.message, /quota exceeded/);
+  assert.equal(loadSave('slot-1', valid).ok, true, 'failed delete leaves the original career intact');
+});
+
+test('duplicate slot identifiers are flagged and block destructive writes', () => {
+  const one = career('producer', 'Buffy', 'slot-1');
+  const two = career('artist', 'Encore Test', 'slot-1');
+  const raw = JSON.stringify({ format: 'tgg-world-save', version: 1, slots: [one, two] });
+  const storage = { getItem: () => raw, setItem: () => assert.fail('duplicate slot data must not be overwritten') };
+  const result = readSaveSlots(storage);
+  assert.equal(result.ok, false);
+  assert.match(result.errors[0], /Duplicate career slot/);
+  const write = writeSave(career('producer', 'Buffy', 'slot-1'), storage);
+  assert.equal(write.ok, false);
+});
