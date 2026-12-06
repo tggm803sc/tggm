@@ -265,6 +265,8 @@ export function createCity() {
   puddleGeometry.rotateX(-Math.PI / 2);
   const puddleMaterial = new THREE.MeshPhysicalMaterial({
     color: 0x34495c,
+    emissive: 0x9ecbff,
+    emissiveIntensity: 0,
     roughness: 0.12,
     metalness: 0.32,
     clearcoat: 0.85,
@@ -822,5 +824,15 @@ export function createCity() {
     groundMaterial.needsUpdate = true;
   }
 
-  return { group, blocks: BLOCKS, landmarks: LANDMARKS, setWetness };
+  let currentLightning = 0;
+  function setLightning(amount = 0) {
+    const level = THREE.MathUtils.clamp(Number(amount) || 0, 0, 1);
+    if (Math.abs(level - currentLightning) < 0.015) return currentLightning;
+    currentLightning = level;
+    // Puddle highlights react to the same flash as the sky without adding lights.
+    puddleMaterial.emissiveIntensity = level * 0.9;
+    return currentLightning;
+  }
+
+  return { group, blocks: BLOCKS, landmarks: LANDMARKS, setWetness, setLightning };
 }
