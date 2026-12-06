@@ -39,12 +39,12 @@ test('daylight, twilight, moon and stars blend across the full clock', () => {
 
 test('the live renderer updates sky fog sun moon hemisphere and stars from world time', () => {
   assert.ok(main.includes("import { sampleWorldLighting, worldHourAt } from './world-lighting.js'"));
-  assert.ok(main.includes('function applyWorldLighting(hour)'));
+  assert.ok(main.includes('function applyWorldLighting(hour, lightningFlash = 0)'));
   assert.ok(main.includes('scene.background.copy(nightSky)'));
   assert.ok(main.includes('scene.fog.color.copy(nightFog)'));
-  assert.ok(main.includes('sun.intensity = state.sunIntensity'));
-  assert.ok(main.includes('moon.intensity = state.moonIntensity'));
+  assert.ok(main.includes('sun.intensity = state.sunIntensity + flash * 1.8'));
+  assert.ok(main.includes('moon.intensity = state.moonIntensity + flash * 1.4'));
   assert.ok(main.includes('starMaterial.opacity = state.starOpacity'));
   assert.ok(main.includes('const worldHour = worldHourAt(elapsed)'));
-  assert.ok(main.includes('applyWorldLighting(worldHour)'));
+  assert.ok(main.includes('applyWorldLighting(worldHour, lightningFlash)'));
 });
