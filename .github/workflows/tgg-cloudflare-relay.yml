@@ -1,0 +1,33 @@
+name: TGG Cloudflare Relay Checks
+
+on:
+  pull_request:
+    paths:
+      - "tgg-cloud/cloudflare/**"
+      - ".github/workflows/tgg-cloudflare-relay.yml"
+  push:
+    branches:
+      - "feat/tgg-cloudflare-r2-relay"
+    paths:
+      - "tgg-cloud/cloudflare/**"
+      - ".github/workflows/tgg-cloudflare-relay.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  relay-checks:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: tgg-cloud/cloudflare
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: tgg-cloud/cloudflare/package.json
+      - run: npm install --no-audit --no-fund
+      - run: npm run check
+      - run: npm test

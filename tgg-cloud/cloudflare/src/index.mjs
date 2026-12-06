@@ -25,7 +25,7 @@ function corsHeaders(request, env) {
 }
 
 async function audit(env, event) {
-  const key = \`audit/\${new Date().toISOString().slice(0, 10)}/\${crypto.randomUUID()}.json\`;
+  const key = "audit/" + new Date().toISOString().slice(0, 10) + "/" + crypto.randomUUID() + ".json";
   await env.ARTIFACTS.put(key, JSON.stringify({ ...event, recordedAt: new Date().toISOString() }), {
     httpMetadata: { contentType: "application/json" }
   });
@@ -52,7 +52,7 @@ async function upload(request, env, actor) {
   if (actual !== expected) return json({ ok: false, error: "sha256_mismatch" }, 422);
 
   const id = crypto.randomUUID();
-  const key = \`artifacts/\${id}/\${filename}\`;
+  const key = "artifacts/" + id + "/" + filename;
   await env.ARTIFACTS.put(key, bytes, {
     httpMetadata: { contentType: "application/octet-stream" },
     customMetadata: { id, filename, sha256: actual, bytes: String(length), uploadedBy: actor.email }
@@ -82,13 +82,13 @@ async function download(url, env, cors) {
   const id = url.pathname.split("/")[3];
   const filename = safeFilename(decodeURIComponent(url.pathname.split("/")[4] ?? ""));
   if (!UUID.test(id ?? "")) return json({ ok: false, error: "artifact_not_found" }, 404, cors);
-  const object = await env.ARTIFACTS.get(\`artifacts/\${id}/\${filename}\`);
+  const object = await env.ARTIFACTS.get("artifacts/" + id + "/" + filename);
   if (!object) return json({ ok: false, error: "artifact_not_found" }, 404, cors);
   return new Response(object.body, {
     headers: {
       "content-type": "application/octet-stream",
       "content-length": String(object.size),
-      "content-disposition": \`attachment; filename="\${filename}"\`,
+      "content-disposition": 'attachment; filename="' + filename + '"',
       "cache-control": "private, no-store",
       "x-content-type-options": "nosniff",
       "x-tgg-sha256": object.customMetadata?.sha256 ?? "",

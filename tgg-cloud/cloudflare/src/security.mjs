@@ -28,7 +28,7 @@ function decodeJsonPart(value) {
 async function getJwks(teamDomain) {
   const now = Date.now();
   if (jwksCache && jwksCacheDomain === teamDomain && jwksCacheUntil > now) return jwksCache;
-  const response = await fetch(\`https://\${teamDomain}/cdn-cgi/access/certs\`, {
+  const response = await fetch("https://" + teamDomain + "/cdn-cgi/access/certs", {
     headers: { accept: "application/json" },
     signal: AbortSignal.timeout(5000)
   });
@@ -50,12 +50,14 @@ export async function verifyAccessAssertion(token, env) {
 
   const parts = String(token).split(".");
   if (parts.length !== 3) throw new Error("access_assertion_malformed");
-  const [encodedHeader, encodedPayload, encodedSignature] = parts;
+  const encodedHeader = parts[0];
+  const encodedPayload = parts[1];
+  const encodedSignature = parts[2];
   const header = decodeJsonPart(encodedHeader);
   const claims = decodeJsonPart(encodedPayload);
   if (header.alg !== "RS256" || typeof header.kid !== "string") throw new Error("access_assertion_algorithm_invalid");
 
-  const issuer = \`https://\${teamDomain}\`;
+  const issuer = "https://" + teamDomain;
   if (claims.iss !== issuer) throw new Error("access_assertion_issuer_invalid");
   const audiences = Array.isArray(claims.aud) ? claims.aud : [claims.aud];
   if (!audiences.includes(audience)) throw new Error("access_assertion_audience_invalid");
@@ -82,7 +84,7 @@ export async function verifyAccessAssertion(token, env) {
     "RSASSA-PKCS1-v1_5",
     publicKey,
     decodeBase64Url(encodedSignature),
-    encoder.encode(\`\${encodedHeader}.\${encodedPayload}\`)
+    encoder.encode(encodedHeader + "." + encodedPayload)
   );
   if (!valid) throw new Error("access_assertion_signature_invalid");
 
