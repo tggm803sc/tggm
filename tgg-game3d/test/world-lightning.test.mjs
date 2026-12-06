@@ -31,6 +31,7 @@ test('lightning responds smoothly to storm intensity and stays bounded', () => {
 
 test('the active world applies lightning to sky, fog, and ambient lighting', async () => {
   const main = await readFile(new URL('../src/main.js', import.meta.url), 'utf8');
+  const city = await readFile(new URL('../src/city.js', import.meta.url), 'utf8');
   assert.ok(main.includes("import { sampleLightningFlash } from './world-lightning.js'"));
   assert.ok(main.includes('function applyWorldLighting(hour, lightningFlash = 0)'));
   assert.ok(main.includes('lerp(lightningFog, flash * 0.72)'));
@@ -38,4 +39,8 @@ test('the active world applies lightning to sky, fog, and ambient lighting', asy
   assert.ok(main.includes('sun.intensity = state.sunIntensity + flash * 1.8'));
   assert.ok(main.includes('const lightningFlash = sampleLightningFlash(elapsed, weatherSample.rainIntensity)'));
   assert.ok(main.includes('applyWorldLighting(worldHour, lightningFlash)'));
+  assert.ok(main.includes('city.setLightning(lightningFlash)'));
+  assert.ok(city.includes('emissiveIntensity: 0'));
+  assert.ok(city.includes('puddleMaterial.emissiveIntensity = level * 0.9'));
+  assert.ok(city.includes('setWetness, setLightning'));
 });
