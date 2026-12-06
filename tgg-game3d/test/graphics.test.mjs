@@ -17,6 +17,7 @@ import {
   persistedName,
   qualityNames,
   resolveProfile,
+  resolvePixelRatioCap,
 } from '../src/graphics/quality.js';
 import { GLB_LIMITS, loadGLB, loadGLBBuffer, measureGLB, parseGLB, validateGLB } from '../src/graphics/glb.js';
 import { AssetLibrary, DEFAULT_MANIFEST } from '../src/graphics/assets.js';
@@ -101,6 +102,14 @@ test('quality ordering increases cost, never decreases it', () => {
     assert.ok(order[i].maxTextures >= order[i - 1].maxTextures);
     assert.ok(order[i].shadowMap >= order[i - 1].shadowMap);
   }
+});
+
+test('render resolution stays within both selected quality and device caps', () => {
+  assert.equal(resolvePixelRatioCap('low', 3, 1.25), 1);
+  assert.equal(resolvePixelRatioCap('high', 3, 1.25), 1.25);
+  assert.equal(resolvePixelRatioCap('ultra', 1.5, 1.75), 1.5);
+  assert.equal(resolvePixelRatioCap('high', 0, 1.25), 1);
+  assert.equal(resolvePixelRatioCap('unknown', 2, 1.25), 1.25);
 });
 
 test('device detection sends weak hardware to low, not to ultra', () => {
