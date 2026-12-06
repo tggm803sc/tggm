@@ -11,10 +11,15 @@ on:
     branches: [main]
     paths:
       - 'tgg-game3d/**'
+      # The World portal is published from this workflow too, so a change to the
+      # portal has to publish it. Without this path a World fix merged to main
+      # passed its own tests and never reached the live site.
+      - 'world/**'
       - '.github/workflows/tgg-world-pages.yml'
   pull_request:
     paths:
       - 'tgg-game3d/**'
+      - 'world/**'
       - '.github/workflows/tgg-world-pages.yml'
   workflow_dispatch:
 
