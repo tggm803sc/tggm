@@ -208,8 +208,8 @@ export const livingCity = {
 
     if (enabled('mission')) {
       report.add(await agent.run({
-        name: 'mission-rewards',
-        viewport: 'desktop',
+        name: 'mission-rewards-android',
+        viewport: 'pixel7',
         video,
         setup: async ({ session }) => { await createCareer(session, baseURL, 'Mission QA'); },
         steps: [
@@ -339,7 +339,7 @@ export const livingCity = {
     if (enabled('mobile')) {
       report.add(await agent.run({
         name: 'mobile-touch',
-        viewport: 'iPhone13',
+        viewport: 'pixel7',
         video,
         setup: async ({ session }) => { await createCareer(session, baseURL, 'Touch QA'); },
         steps: [
@@ -376,6 +376,44 @@ export const livingCity = {
             if (state.errors.length) throw new Error(state.errors[0]);
             await session.screenshot('mobile-after-taps');
             return `tapped ACT and BRAKE · mode ${state.mode} · interact held ${before} → ${state.interact}`;
+          } },
+          { label: 'drive with the gas pedal and release it', check: async ({ session }) => {
+            const before = await session.evaluate(() => {
+              const world = window.__TGG_WORLD__;
+              world.session.debugEnterVehicle('driver');
+              for (let index = 0; index < 240 && !world.session.debugDriveState().canDrive; index += 1) {
+                world.session.debugTick(1 / 60);
+              }
+              return world.session.debugDriveState();
+            });
+            if (!before.canDrive) throw new Error('could not enter the driver seat');
+            const page = session.page;
+            const gas = page.locator('.w-touch-btn.gas');
+            await gas.waitFor({ state: 'visible' });
+            const pedal = await gas.boundingBox();
+            if (!pedal) throw new Error('gas pedal is not visible');
+            const touch = await page.context().newCDPSession(page);
+            const point = { x: pedal.x + pedal.width / 2, y: pedal.y + pedal.height / 2 };
+            let driven;
+            try {
+              await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] });
+              driven = await session.evaluate(() => {
+                const world = window.__TGG_WORLD__;
+                for (let index = 0; index < 120; index += 1) world.session.debugTick(1 / 60);
+                return { throttle: world.hud.state.touch.y, ...world.session.debugDriveState() };
+              });
+            } finally {
+              try {
+                await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+              } finally {
+                await touch.detach();
+              }
+            }
+            const throttle = await session.evaluate(() => window.__TGG_WORLD__.hud.state.touch.y);
+            const distance = Math.hypot(driven.x - before.x, driven.z - before.z);
+            if (driven.throttle >= 0 || distance <= 0.5) throw new Error('holding GAS did not drive the vehicle');
+            if (throttle !== 0) throw new Error(`throttle stuck at ${throttle} after touch release`);
+            return `GAS moved the vehicle ${distance.toFixed(2)} m · throttle returned to neutral`;
           } },
         ],
       }));
