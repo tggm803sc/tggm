@@ -113,6 +113,7 @@ export class Traffic {
 
     const color = new THREE.Color();
     this.tailLightColor = new THREE.Color();
+    this.brakeLightColor = new THREE.Color(0xff3048);
     for (let i = 0; i < CAR_COUNT; i += 1) {
       this.carTail.setColorAt(i, this.tailLightColor.setHex(0x68121f));
       const axis = this.random() < 0.5 ? 'x' : 'z';
@@ -264,7 +265,7 @@ export class Traffic {
       this.carHead.setMatrixAt(i, dummy.matrix);
       this.carTail.setMatrixAt(i, dummy.matrix);
       car.brakeGlow += ((stopping ? 1 : 0) - car.brakeGlow) * Math.min(1, dt * 8);
-      this.tailLightColor.setHex(0x68121f).lerp(new THREE.Color(0xff3048), car.brakeGlow);
+      this.tailLightColor.setHex(0x68121f).lerp(this.brakeLightColor, car.brakeGlow);
       this.carTail.setColorAt(i, this.tailLightColor);
       this.carWheels.setMatrixAt(i, dummy.matrix);
 
