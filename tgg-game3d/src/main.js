@@ -8,6 +8,7 @@ import { calculateChaseCameraPose } from './camera-visibility.js';
 import { sampleWeather } from './weather-cycle.js';
 import { createWorldAtmosphere } from './world-atmosphere.js';
 import { sampleLightningFlash } from './world-lightning.js';
+import { sampleWorldFogDensity } from './world-fog.js';
 import { createCity, HALF } from './city.js';
 import { Car } from './car.js';
 import { Traffic } from './traffic.js';
@@ -1011,6 +1012,11 @@ function frame() {
   const weatherSample = sampleWeather(elapsed);
   const lightningFlash = sampleLightningFlash(elapsed, weatherSample.rainIntensity);
   const lighting = applyWorldLighting(worldHour, lightningFlash);
+  scene.fog.density = sampleWorldFogDensity({
+    baseDensity: 0.0038,
+    rainIntensity: weatherSample.rainIntensity,
+    daylight: lighting.daylight,
+  });
   city.setLightning(lightningFlash);
   const nightFactor = 1 - lighting.daylight;
   car.setNightFactor(nightFactor);
