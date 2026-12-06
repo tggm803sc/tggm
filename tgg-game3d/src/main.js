@@ -11,7 +11,7 @@ import { Signals } from './signals.js';
 import { setupMinimap, drawMinimap } from './hud.js';
 import { EngineAudio } from './audio.js';
 import { createGraphicsStudio } from './graphics/studio.js';
-import { detectDevice } from './graphics/quality.js';
+import { detectDevice, resolvePixelRatioCap } from './graphics/quality.js';
 import { createCharacter, CHARACTER_PRESETS } from './character.js';
 import { loadPlayerProfile } from './player-profile.js';
 import { applyAvatarStyle, applyPlayerAvatar, loadPlayerAvatar, savePlayerAvatar } from './player-avatar.js';
@@ -62,7 +62,8 @@ const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'hi
 // nothing visible and costs fill rate.
 const smallScreen = Math.min(window.innerWidth, window.innerHeight) < 620;
 const maxPixelRatio = smallScreen ? 1.25 : 1.75;
-renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, maxPixelRatio));
+let qualityPixelRatioCap = resolvePixelRatioCap('medium', window.devicePixelRatio || 1, maxPixelRatio);
+renderer.setPixelRatio(qualityPixelRatioCap);
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.3;
@@ -82,8 +83,8 @@ const graphicsStudio = createGraphicsStudio({
   storage: safeStorage,
   applyQuality(name) {
     const ratios = { low: 1, medium: 1.35, high: 1.75, ultra: 2 };
-    const pixelRatio = Math.min(window.devicePixelRatio || 1, ratios[name] ?? ratios.medium);
-    renderer.setPixelRatio(pixelRatio);
+    qualityPixelRatioCap = resolvePixelRatioCap(name, window.devicePixelRatio || 1, maxPixelRatio);
+    renderer.setPixelRatio(qualityPixelRatioCap);
     renderer.setSize(window.innerWidth, window.innerHeight);
     return { profile: name, pixelRatio: renderer.getPixelRatio() };
   },
@@ -814,8 +815,9 @@ window.addEventListener('blur', () => {
 window.addEventListener('resize', () => {
   camera.aspect = window.innerWidth / window.innerHeight;
   camera.updateProjectionMatrix();
+  qualityPixelRatioCap = Math.min(qualityPixelRatioCap, window.devicePixelRatio || 1, maxPixelRatio);
+  renderer.setPixelRatio(Math.min(renderer.getPixelRatio(), qualityPixelRatioCap));
   renderer.setSize(window.innerWidth, window.innerHeight);
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, maxPixelRatio));
 });
 
 const legSplitText = document.getElementById('legSplit');
@@ -908,8 +910,8 @@ function adaptQuality(dt) {
   if (slowFrames > 45 && ratio > 0.8) {
     renderer.setPixelRatio(Math.max(0.8, ratio - 0.25));
     slowFrames = 0;
-  } else if (fastFrames > 180 && ratio < maxPixelRatio) {
-    renderer.setPixelRatio(Math.min(maxPixelRatio, ratio + 0.15));
+  } else if (fastFrames > 180 && ratio < qualityPixelRatioCap) {
+    renderer.setPixelRatio(Math.min(qualityPixelRatioCap, ratio + 0.15));
     fastFrames = 0;
   }
 }
@@ -935,7 +937,7 @@ if (window.location.hash === '#debug') {
     graphicsReport: () => graphicsStudio.report(),
     graphicsAssets: () => graphicsStudio.manifest(),
     paused: () => paused,
-    quality: () => ({ ratio: renderer.getPixelRatio(), max: maxPixelRatio }),
+    quality: () => ({ ratio: renderer.getPixelRatio(), max: qualityPixelRatioCap, deviceMax: maxPixelRatio }),
     cloud: () => ({
       ...cloudNote,
       revision: cloudRevision,
