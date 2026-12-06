@@ -64,7 +64,7 @@
   border:1px solid rgba(177,200,255,.24);
   background:linear-gradient(160deg,rgba(31,41,72,.88),rgba(10,16,32,.96));
   box-shadow:0 34px 90px rgba(1,4,15,.4)}
-.w-create-preview{position:relative;min-height:450px;border-radius:19px;
+.w-create-preview{position:relative;height:clamp(380px,60vh,620px);min-height:450px;border-radius:19px;
   background:radial-gradient(circle at 52% 34%,#26395b,#0c142b 67%,#070b16)}
 .w-create-preview::after{content:'CHARACTER SHOWCASE  /  LIVE 3D';position:absolute;top:16px;left:18px;
   color:#dfebff;font-size:10px;letter-spacing:.17em;pointer-events:none;
@@ -93,7 +93,7 @@
 .w-studio-outfit.active,.w-studio-clip.active{border-color:#a9cfff;background:rgba(109,143,238,.19);color:#eff7ff}
 @media(max-width:900px){
  .w-create-body{grid-template-columns:minmax(0,1fr) minmax(270px,.85fr);gap:16px;padding:22px}
- .w-create-preview{min-height:360px}
+ .w-create-preview{height:clamp(340px,48vh,520px);min-height:340px}
 }
 @media(max-width:700px){
  .w-create-head{padding:13px 15px}
