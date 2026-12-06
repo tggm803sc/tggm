@@ -12,10 +12,13 @@ test('weather begins in rain, clears, and builds back to a storm', () => {
   assert.equal(opening.rainIntensity, 1);
   assert.equal(opening.wetness, 0.42);
   assert.equal(clearing.rainIntensity, 0.5);
+  assert.equal(clearing.wetness, 0.42);
   assert.equal(clear.rainIntensity, 0);
-  assert.equal(clear.wetness, 0);
+  assert.ok(clear.wetness > 0 && clear.wetness < 0.42);
   assert.ok(building.rainIntensity > 0 && building.rainIntensity < 0.65);
+  assert.ok(building.wetness > 0 && building.wetness < 0.30);
   assert.ok(storm.rainIntensity > 0.9);
+  assert.ok(storm.wetness > 0.4);
 });
 
 test('weather cycle is deterministic, periodic, and clamps invalid elapsed time', () => {
@@ -26,12 +29,30 @@ test('weather cycle is deterministic, periodic, and clamps invalid elapsed time'
   assert.deepEqual(sampleWeather(Infinity), sampleWeather(0));
 });
 
-test('weather transitions stay bounded and road wetness follows rainfall', () => {
+test('rainfall and road moisture are bounded and moisture evaporates gradually', () => {
+  let previousWetness = 0.42;
   for (let second = 0; second <= WEATHER_CYCLE_SECONDS; second += 1) {
     const state = sampleWeather(second);
     assert.ok(state.rainIntensity >= 0 && state.rainIntensity <= 1);
     assert.ok(state.wetness >= 0 && state.wetness <= 0.42);
-    assert.ok(Math.abs(state.wetness - state.rainIntensity * 0.42) < 1e-9);
+    if (second >= 150 && second <= 240) {
+      assert.ok(state.wetness <= previousWetness);
+    }
+    if (second >= 240 && second <= 300) {
+      assert.ok(state.wetness >= previousWetness);
+    }
+    previousWetness = state.wetness;
+  }
+  assert.ok(sampleWeather(180).wetness > sampleWeather(230).wetness);
+  assert.equal(sampleWeather(240).wetness, 0);
+});
+
+test('weather envelope is continuous at each phase boundary', () => {
+  for (const boundary of [90, 150, 240, 300, 390, 420]) {
+    const before = sampleWeather(boundary - 0.001);
+    const after = sampleWeather(boundary);
+    assert.ok(Math.abs(before.rainIntensity - after.rainIntensity) < 0.001);
+    assert.ok(Math.abs(before.wetness - after.wetness) < 0.001);
   }
 });
 
