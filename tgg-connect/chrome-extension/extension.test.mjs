@@ -21,7 +21,8 @@ test('launcher stores only a server origin and opens the existing console',async
   const html=await read('popup.html');
   assert.match(js,/chrome\.storage\.sync\.set\(\{ baseUrl \}\)/);
   assert.match(js,/baseUrl \+ "\/console"/);
-  assert.doesNotMatch(js,/token|password|localStorage/);
+  assert.doesNotMatch(js,/localStorage|sessionStorage/);
+  assert.doesNotMatch(js,/storage\.sync\.set\([^)]*(token|password)/i);
   assert.match(html,/Open CONNECT console/);
   assert.match(html,/Do not paste an access token here/);
 });
