@@ -27,7 +27,8 @@
     "browser:living-city": "node tools/tgg-browser/run.mjs --suite living-city",
     "sites:bundle": "node scripts/build-sites-bundle.mjs",
     "browser:bootstrap": "node tools/tgg-browser/bootstrap.mjs",
-    "sites:archive": "node scripts/archive-sites-bundle.mjs"
+    "sites:archive": "node scripts/archive-sites-bundle.mjs",
+    "hosting:serve": "node scripts/tgg-hosting.mjs"
   },
   "dependencies": {
     "three": "0.160.0"
