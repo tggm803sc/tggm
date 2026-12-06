@@ -1,0 +1,47 @@
+name: TGG World Health
+
+# Ongoing health monitoring for the live Pages release. The deploy workflow
+# proves a build once, when it ships; this one keeps asking afterwards, so a
+# broken or unpublished site is visible without waiting for the next push.
+# It only reads public URLs and never mutates anything.
+
+on:
+  schedule:
+    - cron: '17 */6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    name: Probe the live world surfaces
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Fetch every public entrypoint
+        run: |
+          set -uo pipefail
+          BASE="https://tggm803sc.github.io/tggm"
+          fail=0
+          for path in / /world/ /world/world.html /world/universe.html /world/identity.html /world/graphics.html /world/game-studio/; do
+            code=$(curl -s -o /dev/null -w '%{http_code}' -L --max-time 25 "$BASE$path" || echo 000)
+            echo "$code  $BASE$path"
+            if [ "$code" != "200" ]; then echo "::error::$BASE$path answered $code"; fail=1; fi
+          done
+
+          if ! curl -fsS -m 20 "$BASE/world/tgg-preview-build.json" -o live-build.json; then
+            echo "::error::the live build identity is missing"; fail=1
+          else
+            cat live-build.json; echo
+            grep -q '"commit"' live-build.json || { echo "::error::the live build identity carries no commit"; fail=1; }
+          fi
+
+          # A served page that is actually a 404 fallback still answers 200, so
+          # check the markers the real pages carry.
+          curl -fsSL -m 25 "$BASE/world/" -o portal.html || fail=1
+          grep -q 'TGG Creative Universe' portal.html || { echo "::error::portal front door missing"; fail=1; }
+          curl -fsSL -m 25 "$BASE/world/world.html" -o world.html || fail=1
+          grep -q 'TGG World' world.html || { echo "::error::world page missing"; fail=1; }
+
+          exit "$fail"
