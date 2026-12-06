@@ -1,0 +1,27 @@
+name: TGG CONNECT Chrome Extension
+
+on:
+  push:
+    paths:
+      - "tgg-connect/chrome-extension/**"
+      - ".github/workflows/tgg-connect-extension.yml"
+  pull_request:
+    paths:
+      - "tgg-connect/chrome-extension/**"
+      - ".github/workflows/tgg-connect-extension.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  extension-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check extension JavaScript
+        run: node --check tgg-connect/chrome-extension/popup.js
+      - name: Run extension security and setup tests
+        run: node --test tgg-connect/chrome-extension/extension.test.mjs
