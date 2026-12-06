@@ -6,6 +6,7 @@
  * environment and timeline already existing.
  */
 import './styles.css';
+import './visual-2027.css';
 import { app, loadPrefs, on, savePrefs } from './core/state.js';
 import { diagnosticsReport, recordDiagnostic } from './core/diagnostics.js';
 import { fatalScreenHtml } from './ui/fatal-screen.js';

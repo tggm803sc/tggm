@@ -62,6 +62,7 @@ export default defineConfig({
     rollupOptions: {
       input: {
         main: 'index.html',
+        universe: 'universe.html',
         world: 'world.html',
         play: 'play.html',
         specialists: 'specialists.html',
