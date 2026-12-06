@@ -228,3 +228,37 @@ export function buildGameFlowImportPlan(state, generatedAt = new Date().toISOStr
     safeguards: ["Import creates pending human tasks only; it never marks work complete.", "No project_id is assigned until a real TGG FLOW project mapping exists.", "Task status from the source pack is advisory and must be reviewed.", "This is an offline import plan; no network request or credential is included."]
   };
 }
+
+export function readGameProductionPack(pack) {
+  if (pack?.schema !== 'tgg.game-production-pack.v1') {
+    throw new TypeError('Choose a TGG Game Studio production pack.');
+  }
+  const readGates = (source, entries) => {
+    if (!source || typeof source !== 'object' || Array.isArray(source)) {
+      throw new TypeError('The production pack is missing its review gates.');
+    }
+    return Object.fromEntries(entries.filter(({ id }) => source[id] === true).map(({ id }) => [id, true]));
+  };
+  const project = pack.project;
+  const checkedProject = validateProject(project);
+  if (!checkedProject.ok) throw new TypeError(checkedProject.issues.join(' '));
+  const collections = ['tasks', 'concepts', 'levels', 'risks'];
+  for (const name of collections) {
+    if (!Array.isArray(pack[name]) || pack[name].some((entry) => !entry || typeof entry !== 'object')) {
+      throw new TypeError('The production pack has a malformed ' + name + ' list.');
+    }
+  }
+  const state = {
+    ...createInitialState(),
+    project,
+    tasks: pack.tasks,
+    concepts: pack.concepts,
+    levels: pack.levels,
+    risks: pack.risks,
+    phaseGates: readGates(pack.phaseGates, GAME_PHASES),
+    releaseGates: readGates(pack.releaseGates, RELEASE_GATES),
+  };
+  const checkedState = validateState(state);
+  if (!checkedState.ok) throw new TypeError(checkedState.issues.join(' '));
+  return state;
+}
