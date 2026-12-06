@@ -340,8 +340,12 @@ export class Car {
     this.signalClock += Math.max(0, dt);
     const leftSignal = sampleTurnSignal(this.signalClock, Boolean(input.left));
     const rightSignal = sampleTurnSignal(this.signalClock, Boolean(input.right));
-    this.turnSignalMaterials.left.emissiveIntensity = leftSignal ? 3.2 : 0.08;
-    this.turnSignalMaterials.right.emissiveIntensity = rightSignal ? 3.2 : 0.08;
+    if (this.turnSignalMaterials.left) {
+      this.turnSignalMaterials.left.emissiveIntensity = leftSignal ? 3.2 : 0.08;
+    }
+    if (this.turnSignalMaterials.right) {
+      this.turnSignalMaterials.right.emissiveIntensity = rightSignal ? 3.2 : 0.08;
+    }
 
     const reversing = this.speed < -0.4;
     for (const light of this.reversePointLights) {
