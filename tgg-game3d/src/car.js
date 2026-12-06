@@ -338,8 +338,8 @@ export class Car {
       light.intensity = braking ? 2.2 : 0.15;
     }
     this.signalClock += Math.max(0, dt);
-    const leftSignal = sampleTurnSignal(this.signalClock, Boolean(input.left));
-    const rightSignal = sampleTurnSignal(this.signalClock, Boolean(input.right));
+    const leftSignal = sampleTurnSignal(this.signalClock, Boolean(input.signalLeft ?? input.left));
+    const rightSignal = sampleTurnSignal(this.signalClock, Boolean(input.signalRight ?? input.right));
     if (this.turnSignalMaterials.left) {
       this.turnSignalMaterials.left.emissiveIntensity = leftSignal ? 3.2 : 0.08;
     }
