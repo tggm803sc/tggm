@@ -67,3 +67,13 @@ jobs:
           test -f tools/tgg-browser/suites/living-city.mjs
           node --check tools/tgg-browser/bootstrap.mjs
           echo "Gate 9 cancellation guard and browser engine present."
+
+      # Keep the exact verified production bundle available for the intended
+      # FreeBuff handoff. This is an artifact only; it does not deploy anywhere.
+      - name: Upload verified TGG World build
+        uses: actions/upload-artifact@v4
+        with:
+          name: tgg-world-dist-${{ github.sha }}
+          path: world/dist/
+          if-no-files-found: error
+          retention-days: 14
