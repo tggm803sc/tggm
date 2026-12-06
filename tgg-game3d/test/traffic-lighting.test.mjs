@@ -21,8 +21,12 @@ test('traffic headlights and tail lights follow the same world lighting factor',
   assert.ok(main.includes('traffic.setNightFactor(nightFactor)'));
 });
 
-test('AI traffic brake lamps brighten when a vehicle yields or stops', () => {
-  assert.ok(traffic.includes('stopping && car.speed < 2 ? 0xff3048 : 0x68121f'));
+test('AI traffic brake lamps fade smoothly during braking and release', () => {
+  assert.ok(traffic.includes('brakeGlow: 0'));
+  assert.ok(traffic.includes('car.brakeGlow += ((stopping ? 1 : 0) - car.brakeGlow) * Math.min(1, dt * 8)'));
+  assert.ok(traffic.includes('this.tailLightColor.setHex(0x68121f).lerp(this.brakeLightColor, car.brakeGlow)'));
+  assert.ok(traffic.includes('this.brakeLightColor = new THREE.Color(0xff3048)'));
   assert.ok(traffic.includes('this.carTail.setColorAt(i, this.tailLightColor)'));
   assert.ok(traffic.includes('this.carTail.instanceColor.needsUpdate = true'));
+  assert.ok(!traffic.includes('new THREE.Color(0xff3048), car.brakeGlow'));
 });
