@@ -290,6 +290,7 @@ const toastElement = document.getElementById('toast');
 const minimap = setupMinimap(document.getElementById('minimap'));
 const timerText = document.getElementById('timer');
 const bestText = document.getElementById('bestTime');
+const weatherStatusText = document.getElementById('weatherStatus');
 const stageProgressText = document.getElementById('stageProgress');
 const runSummaryText = document.getElementById('runSummary');
 const careerStatusText = document.getElementById('careerStatus');
@@ -857,6 +858,18 @@ function updateHud(dt, time) {
   const kmh = Math.round(Math.abs(car.speed) * 3.6);
   speedText.textContent = String(kmh);
   timerText.textContent = formatTime(state.runTime);
+  if (weatherStatusText) {
+    const weather = sampleWeather(time);
+    const label = weather.rainIntensity < 0.05
+      ? 'CLEAR'
+      : weather.rainIntensity >= 0.9
+        ? 'STORM'
+        : weather.rainIntensity >= 0.62
+          ? 'RAIN'
+          : 'DRIZZLE';
+    weatherStatusText.textContent = label;
+    weatherStatusText.dataset.weather = label.toLowerCase();
+  }
   if (legSplitText) {
     // The legs already banked sum to the moment this leg started.
     const legStart = state.legs.reduce((total, leg) => total + leg, 0);
