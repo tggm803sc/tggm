@@ -1,0 +1,26 @@
+services:
+  autopilot:
+    image: node:22-alpine
+    working_dir: /app
+    command: ["node", "studio-cloud/server.mjs"]
+    init: true
+    user: "1000:1000"
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    environment:
+      TGG_QUEUE_PATH: /data/queue.json
+      TGG_PORT: "8789"
+    volumes:
+      - ../:/app:ro
+      - ./data:/data
+    ports:
+      - "127.0.0.1:8789:8789"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8789/health').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    mem_limit: 512m
+    pids_limit: 64
