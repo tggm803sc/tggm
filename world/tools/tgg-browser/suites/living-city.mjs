@@ -647,6 +647,7 @@ export const livingCity = {
               return { samples, foot: world.session.debugFoot() };
             }, transition);
             await session.page.keyboard.up('w');
+            await session.screenshot('physics-footway');
             const climbed = run.samples.some((y) => Math.abs(y - transition.to) < 1e-6);
             const sank = run.samples.some((y) => y < transition.from - 0.01);
             const jumped = run.samples.some((y) => y > transition.to + 0.35);
