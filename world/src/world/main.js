@@ -81,6 +81,7 @@ import { isFullscreenLaunch, launchMissionId } from './launch.js';
 import { buildAutoRoute } from './auto-route.js';
 import { missionAvailable } from './progression.js';
 import { mountMenu } from './ui/menu.js';
+import { openMysticAdventure } from './ui/mystic.js';
 import { continueDecision } from './entry.js';
 import { mountVehiclePicker } from './ui/vehicle-picker.js';
 import {
@@ -340,6 +341,21 @@ function showMenu() {
       RUNTIME.save = enterCampaign(save, missionId);
       persistSave();
       startGame(missionId);
+    },
+    onAtlas: () => {
+      if (!save) return;
+      // The Atlas is read before a life exists in the session, so it persists
+      // through the same save writer and redraws the menu when closed.
+      RUNTIME.save = save;
+      openMysticAdventure({
+        save,
+        onSave: (next) => {
+          RUNTIME.save = next;
+          persistSave();
+          return next;
+        },
+        onClose: () => showMenu(),
+      });
     },
     onFreeRoam: () => {
       if (!save) {
@@ -1501,6 +1517,18 @@ function startGame(missionId, options = {}) {
     save: () => {
       const result = persistSave();
       hud.showToast(result.ok ? 'Career saved.' : 'Could not save this career.', 3);
+    },
+    atlas: () => {
+      if (!RUNTIME.save) return;
+      openMysticAdventure({
+        save: RUNTIME.save,
+        hud,
+        onSave: (next) => {
+          RUNTIME.save = next;
+          persistSave();
+          return next;
+        },
+      });
     },
     dashboard: () => showDashboard('overview', null, 'game'),
     menu: () => showMenu(),

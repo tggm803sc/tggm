@@ -15,6 +15,7 @@ import { endingRecord } from '../act4-offer.js';
 import { launchMissionId } from '../launch.js';
 import { worldSummary } from '../schema.js';
 import { continueDecision, entrySummary } from '../entry.js';
+import { mysticSummary } from '../mystic/save.js';
 import { avatarSvg } from './avatar-preview.js';
 import { defaultAvatarConfig } from '../avatar-config.js';
 import { createFullscreenButton } from './fullscreen-button.js';
@@ -43,6 +44,7 @@ export function mountMenu(root, {
   onAgency,
   onDelete,
   onSettings,
+  onAtlas,
   recovery = null,
 }) {
   const summary = save ? careerSummary(save) : null;
@@ -50,6 +52,9 @@ export function mountMenu(root, {
   const completed = save?.progress?.missionsCompleted || [];
   const ending = save ? endingRecord(save) : null;
   const entry = save ? entrySummary(save) : null;
+  // The Atlas is an artifact, so it sits on the menu as a book you may open, not
+  // as a mission you are handed.
+  const mystic = save ? mysticSummary(save) : null;
   // What the campaign button would open, computed but never auto-started.
   const campaignId = save ? launchMissionId(save, MISSIONS) : 'm1-01-deadline-gate-9';
   const campaignMission = MISSIONS.find((mission) => mission.id === campaignId) || null;
@@ -155,6 +160,14 @@ export function mountMenu(root, {
     save
       ? entryButton('Vehicle Collection', `Currently driving ${entry?.vehicle.name || 'a car'}`, () => onVehicles())
       : entryButton('Vehicle Collection', 'Needs a career first.', null, { disabled: true }),
+    entryButton(
+      'Atlas of Echoes',
+      mystic?.discovered
+        ? `${mystic.seals} of 12 Realm Seals carried · ${mystic.runs} expeditions`
+        : 'A book that opens twelve realms. Reading it is optional.',
+      save && onAtlas ? onAtlas : null,
+      save ? { tag: 'MYSTIC REALMS' } : { disabled: true },
+    ),
     entryButton('Character Creator', 'Build a person, then choose where they wake up.', onNewCareer),
     entryButton('Story Universe', 'Chapters, missions and the cast.', () => {
       const side = screen.querySelector('.w-menu-side');
