@@ -102,6 +102,7 @@ import {
 } from './life/apartments.js';
 import { completeTrip, createTrip, runTrip } from './life/travel.js';
 import { continueDecision } from './entry.js';
+import { roadLinksFor } from './world-road-links.js';
 import { recordStoryStart, recordStoryCompletion, storyFreeRoam, storyOffer } from './story-journey.js';
 import { mountVehiclePicker } from './ui/vehicle-picker.js';
 import {
@@ -315,6 +316,15 @@ const HOME_ACTION_OBJECTIVE = Object.freeze({
 function handleHomeAction(action, context = {}) {
   if (!RUNTIME.save) return;
   const sceneId = context.sceneId || 'scene-family-home';
+  if (action === 'road-link') {
+    const link = roadLinksFor(sceneId).find(row => row.id === context.linkId);
+    if (!link) return;
+    const entry = readEntry(RUNTIME.save);
+    RUNTIME.save = { ...RUNTIME.save, world: { ...RUNTIME.save.world, entry: { ...entry, stage: link.stage } } };
+    persistSave();
+    RUNTIME.session?.syncSave?.(RUNTIME.save);
+    return;
+  }
 
   // --- Manually driven I-77 corridor -----------------------------------------
   if (sceneId === 'scene-corridor') {
