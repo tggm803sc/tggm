@@ -12,7 +12,7 @@ node tools/tgg-browser/run.mjs --only career,mission,vehicle,mobile --label lc-a
 ## Flow facts (verified)
 
 - Save key: `tgg-world:saves:v1`; cash/XP live on `__TGG_WORLD__.save.profile`.
-- Creation: `Start career` → `Character name` → Continue → pick a
+- Creation: `Start a New Life` → `Character name` → Continue → pick a
   `.w-card-choice` → Continue (background) → card → Continue (career) →
   `Start career` (profile).
 - The first game start opens the gate conversation (13 lines, one choice at

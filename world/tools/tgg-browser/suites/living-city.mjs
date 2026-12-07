@@ -80,7 +80,9 @@ function mountProbe() {
 async function createCareer(session, baseURL, name) {
   const page = session.page;
   await session.goto(`${await worldUrl(baseURL)}#debug`);
-  await page.getByRole('button', { name: /start career/i }).first().click();
+  // The entry screen calls it "Start a New Life" and appends a subtitle to the
+  // accessible name; "Start career" is only the wizard's final button.
+  await page.getByRole('button', { name: /^start a new life/i }).first().click();
   await page.getByLabel('Character name').first().fill(name);
   await page.getByRole('button', { name: /^continue$/i }).first().click();
   for (let step = 0; step < 3; step += 1) {
