@@ -402,7 +402,7 @@ export function buildApartments({ settings = {} } = {}) {
     spawn: { x: -12, z: -8, heading: 0 },
     freeRoamSpawn: { x: -12, z: -8, heading: 0 },
     // Arriving from I-77 parks the selected car here; the player then walks in.
-    vanSpawn: { x: 3, z: 24, heading: 0 },
+    vanSpawn: { x: 5.5, z: 24, heading: Math.PI / 2 },
     ceiling: CEILING,
     indoor: true,
     bounds: { minX: -32, maxX: 32, minZ: -24, maxZ: 30 },
