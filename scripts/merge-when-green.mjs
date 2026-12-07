@@ -18,7 +18,7 @@
  * Defaults to requiring the World application check, because that is the suite a
  * World change has to pass. Additional `--required` names are additive.
  */
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 
 const args = process.argv.slice(2);
 const pr = args.find((value) => /^\d+$/.test(value));
@@ -57,7 +57,23 @@ console.log(`Required checks: ${required.join(', ')}`);
 const started = Date.now();
 let checks = [];
 for (;;) {
-  checks = json(['pr', 'checks', pr, '--json', 'name,state,bucket,link']);
+  // gh pr checks uses exit 8 for pending checks and may use a nonzero exit
+  // for failed checks. Preserve the JSON so the supervisor can classify them.
+  const current = view('headRefOid,state,isDraft');
+  if (current.headRefOid !== head || current.state !== 'OPEN' || current.isDraft) {
+    die('pull request changed while checks were running; start a fresh gate');
+  }
+  const result = spawnSync('gh', ['pr', 'checks', pr, '--json', 'name,state,bucket,link'], { encoding: 'utf8' });
+  if (result.error) die(result.error.message);
+  try {
+    checks = JSON.parse(result.stdout || '');
+    if (!Array.isArray(checks)) throw new Error('expected a check array');
+  } catch {
+    // An empty check list can be transient immediately after a push. Never
+    // classify malformed/auth/error output as successful checks.
+    if (result.status === 8 && !result.stdout?.trim()) checks = [];
+    else die('cannot read PR checks: ' + (result.stderr || 'invalid check response').trim());
+  }
   const failed = checks.filter((check) => ['fail', 'cancel'].includes(check.bucket));
   if (failed.length) {
     die(`failing checks on ${head}: ${failed.map((check) => `${check.name} (${check.state})`).join('; ')}`);
@@ -83,14 +99,19 @@ for (const name of required) {
 
 // The head must not have moved since the checks were read, and the merge must be
 // the one GitHub will actually perform.
-const beforeMerge = view('headRefOid,state,mergeable,mergeStateStatus,mergedAt');
+const beforeMerge = view('headRefOid,state,isDraft,mergeable,mergeStateStatus,mergedAt');
 if (beforeMerge.mergedAt) die(`PR #${pr} was merged by someone else before the gate completed`);
 if (beforeMerge.headRefOid !== head) die(`head moved ${head} → ${beforeMerge.headRefOid}; checks are stale`);
 if (beforeMerge.state !== 'OPEN') die(`PR #${pr} is ${beforeMerge.state}`);
-if (beforeMerge.mergeable === 'CONFLICTING') die('the pull request has conflicts');
+if (beforeMerge.isDraft) die('the pull request is a draft');
+if (beforeMerge.mergeable !== 'MERGEABLE' || beforeMerge.mergeStateStatus !== 'CLEAN') {
+  die(`GitHub is not ready to merge: ${beforeMerge.mergeable} / ${beforeMerge.mergeStateStatus}`);
+}
 
 console.log('all required checks passed on the exact head; merging');
-gh(['pr', 'merge', pr, '--squash', '--delete-branch']);
+// The server enforces the same SHA, including the interval after our last read.
+// Keep the branch for parallel production teams that may depend on it.
+gh(['pr', 'merge', pr, '--squash', '--match-head-commit', head]);
 
 const merged = view('mergedAt,mergeCommit,headRefOid');
 if (!merged.mergedAt) die('the merge command returned but GitHub does not report the PR as merged');
