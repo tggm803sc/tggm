@@ -151,6 +151,15 @@ import { RIDE_BOARD_LIMIT, readRide, rideSummary } from '../tgg-ride.js';
 import { dispatchBoard } from '../transport-ai.js';
 import { rushSummary } from '../city-rush.js';
 import { availableContracts, empireSummary } from '../transport-empire.js';
+import {
+  advancePassenger,
+  callPassenger,
+  exitPassenger,
+  passengerVisible,
+  spawnPassenger,
+  waitingSpot,
+} from '../passenger-walk.js';
+import { createRidePassengerFigure } from './ride-figure.js';
 import { runQc } from './qc-supervisor.js';
 import { createMissionRun, currentStep, dispatchMissionEvent, objectiveProgress } from '../mission-state.js';
 import { missionById, sceneById, MISSIONS } from '../data/story.js';
@@ -335,10 +344,14 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   let collisionCooldown = 0;
   // TGG RIDE: the live fare, the seconds it has been running and the hard hits
   // it has taken. The world observes all three; the phone only opens the ride.
-  let transportRideMark = null;
   let transportRideTick = 0;
   let transportRideElapsed = 0;
   let transportRideCollisions = 0;
+  // The person who accepted the fare, on foot: waiting at the pick-up, walking
+  // to the car, seated, then walking into the destination. The walk state is the
+  // authority; the figure is only how it is drawn.
+  let ridePassenger = null;
+  let ridePassengerFigure = null;
   let driveWarningShown = false;
   let npcs = [];
   let mode = 'foot';
@@ -517,6 +530,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     resetCircuitShow();
     districtCast?.dispose?.();
     districtCast = null;
+    ridePassengerFigure?.dispose?.();
+    ridePassengerFigure = null;
+    ridePassenger = null;
     [...stagingAssets.values()].forEach((handle) => handle.dispose?.());
     stagingAssets.clear();
     studioShowcase?.dispose?.();
@@ -1647,6 +1663,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       districtCast.setBooked?.(
         districtEvents(save, { day: cityDay, hour: cityHour }).map((event) => event.venueId),
       );
+      // The fare's passenger shares the cast's outfits and stands in the same
+      // street: one figure, shown only while somebody is on foot for a ride.
+      ridePassengerFigure = createRidePassengerFigure({ root: sceneInfo.root });
       // The Graphics Studio's optimized monolith, placed on the Neon Room
       // forecourt. A failed fetch leaves the district intact; the chip is the
       // only thing that goes missing.
@@ -3510,9 +3529,12 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   }
 
   /**
-   * A live fare resolves against the world, not a button: reach the pick-up and
-   * the passenger boards, reach the destination and the fare is paid. The phone
-   * opens the ride; driving it is what finishes it.
+   * A live fare resolves against the world, not a button. The phone opens the
+   * ride; the street finishes it.
+   *
+   * This tick only keeps the passenger in step with the save: a new fare puts
+   * somebody on the pavement at the pick-up. The walking, the pick-up and the
+   * payment are in `updateTransportPassenger`, which runs every frame.
    */
   function updateTransportRide(delta) {
     transportRideElapsed += delta;
@@ -3521,39 +3543,85 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     transportRideTick = 0;
     const active = readRide(save).active;
     if (!active) {
-      transportRideMark = null;
       transportRideElapsed = 0;
       transportRideCollisions = 0;
+      ridePassenger = null;
+      ridePassengerFigure?.apply(null, 0);
       return;
     }
     // A fare belongs to the street: an interior scene has no road to drive.
     if (sceneInfo?.venue || mode !== 'vehicle') return;
-    const key = `${active.request.id}:${active.phase}`;
-    if (transportRideMark === key) return;
-    const target = stopById(active.phase === 'pickup' ? active.request.fromId : active.request.toId);
-    if (!target) return;
-    const radius = active.phase === 'pickup' ? PICKUP_RADIUS : DROPOFF_RADIUS;
-    if (Math.hypot(vanState.x - target.x, vanState.z - target.z) > radius) return;
-    transportRideMark = key;
-    if (active.phase === 'pickup') {
+    if (ridePassenger && ridePassenger.fareId === active.request.id) return;
+    const spot = stopById(active.request.fromId);
+    if (!spot) return;
+    const stand = waitingSpot(spot);
+    ridePassenger = spawnPassenger({
+      fareId: active.request.id,
+      stopId: spot.id,
+      x: stand.x,
+      z: stand.z,
+    });
+  }
+
+  /**
+   * The passenger, on foot and in the car.
+   *
+   * Reach the pick-up and they walk over to the car; when they are at the door
+   * the meter starts. Reach the destination and they step out and walk into the
+   * venue; the fare is paid when they get there, not when the car rolls up.
+   * Both transitions are announced by the walk state machine, so a fare cannot
+   * be paid twice and an unloaded figure cannot stall it.
+   */
+  function updateTransportPassenger(delta) {
+    if (!ridePassenger) {
+      ridePassengerFigure?.apply(null, 0);
+      return;
+    }
+    const active = readRide(save).active;
+    if (!active) {
+      ridePassenger = null;
+      ridePassengerFigure?.apply(null, 0);
+      return;
+    }
+    const step = advancePassenger(ridePassenger, delta);
+    ridePassenger = step.state;
+    const street = !sceneInfo?.venue && mode === 'vehicle';
+    const near = (stop, radius) =>
+      !!stop && Math.hypot(vanState.x - stop.x, vanState.z - stop.z) <= radius;
+    if (street && ridePassenger.phase === 'waiting' && near(stopById(active.request.fromId), PICKUP_RADIUS)) {
+      ridePassenger = callPassenger(ridePassenger, { x: vanState.x, z: vanState.z });
+    }
+    const dropoff = stopById(active.request.toId);
+    if (street && ridePassenger.phase === 'seated' && near(dropoff, DROPOFF_RADIUS)) {
+      ridePassenger = exitPassenger(ridePassenger, {
+        x: vanState.x,
+        z: vanState.z,
+        toX: dropoff.x,
+        toZ: dropoff.z,
+      });
+    }
+    if (step.done === 'seated') {
       const updated = callbacks.onPhone?.('rideArrive', {});
       if (updated) {
         save = updated;
         hud.setSave(save);
       }
       transportRideElapsed = 0;
-      return;
     }
-    const updated = callbacks.onPhone?.('rideComplete', {
-      elapsedSeconds: Math.max(1, Math.round(transportRideElapsed)),
-      collisions: transportRideCollisions,
-    });
-    if (updated) {
-      save = updated;
-      hud.setSave(save);
+    if (step.done === 'walkedOff') {
+      const updated = callbacks.onPhone?.('rideComplete', {
+        elapsedSeconds: Math.max(1, Math.round(transportRideElapsed)),
+        collisions: transportRideCollisions,
+      });
+      if (updated) {
+        save = updated;
+        hud.setSave(save);
+      }
+      transportRideElapsed = 0;
+      transportRideCollisions = 0;
+      ridePassenger = null;
     }
-    transportRideElapsed = 0;
-    transportRideCollisions = 0;
+    ridePassengerFigure?.apply(ridePassenger, delta);
   }
 
   function phoneAction(action, payload = {}) {
@@ -5909,6 +5977,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     // not leave a door frozen half-open when the vehicle update stops.
     updateVehicleDoors(vanMesh, delta);
     updateTransportRide(delta);
+    updateTransportPassenger(delta);
     if (sceneInfo?.venue) {
       if (isDay4Mission(currentMissionId)) day4InteriorObjectives(delta);
       else interiorObjectives(delta);
@@ -7004,6 +7073,21 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       if (options?.profile) districtCast?.setProfile(options.profile);
       const stats = districtCast?.debugPopulation?.() ?? null;
       return { ...stats, figures: districtCast?.debug?.().length ?? 0 };
+    },
+    /**
+     * QA hook: the fare's passenger, as the walk state machine and the drawn
+     * figure see them. `null` means no fare has put anybody on the street.
+     */
+    debugRidePassenger() {
+      if (!ridePassenger) return null;
+      return {
+        fareId: ridePassenger.fareId,
+        phase: ridePassenger.phase,
+        x: Number(ridePassenger.x.toFixed(2)),
+        z: Number(ridePassenger.z.toFixed(2)),
+        visible: passengerVisible(ridePassenger),
+        figure: !!ridePassengerFigure?.ready,
+      };
     },
     debugCast() {
       const meshes = [];

@@ -7,14 +7,12 @@
  * opens City Rush has a save that the arcade never touched, and a City Rush
  * score can never change a fare, a rating or a rank.
  */
-import { careerUnlocks } from './transportation.js';
-
-export const RUSH_FARES_PER_RUN = 5;
-export const RUSH_SECONDS = 210;
+const RUSH_FARES_PER_RUN = 5;
+const RUSH_SECONDS = 210;
 
 const clamp = (value, low, high) => Math.max(low, Math.min(high, value));
 
-export function rushDefaults() {
+function rushDefaults() {
   return {
     score: 0,
     best: 0,
@@ -47,16 +45,19 @@ function withRush(save, rush, at = Date.now()) {
   return { ...save, world: { ...(save.world || {}), cityRush: rush }, modified: at };
 }
 
-/** City Rush opens at Rush Specialist (career level 10). */
-export function rushUnlocked(save) {
-  return careerUnlocks(save).has('city-rush');
+/**
+ * City Rush is open to a licensed driver from the first fare.
+ *
+ * It used to open at Rush Specialist (career level 10), which meant the arcade
+ * could not be played — or verified — without hours of metered fares first.
+ * The rank ladder still ranks the driver; it no longer locks the mode.
+ */
+export function rushUnlocked() {
+  return true;
 }
 
 /** Start a run. One at a time: a second call while a run is live is refused. */
 export function startRush(save, { day = 1, hour = 12, classId = 'city-taxi', seconds = RUSH_SECONDS, at = Date.now() } = {}) {
-  if (!rushUnlocked(save)) {
-    return { ok: false, reason: 'TGG CITY RUSH opens at Rush Specialist (career level 10).' };
-  }
   const rush = readRush(save);
   if (rush.active) return { ok: false, reason: 'A City Rush run is already live.' };
   const active = {

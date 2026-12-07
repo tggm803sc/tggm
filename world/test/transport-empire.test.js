@@ -44,12 +44,17 @@ function runningCompany(options = {}) {
   return save;
 }
 
-test('a company cannot be registered before Business Owner', () => {
+test('the company registers on a new career and is gated by the fee, not a rank', () => {
   const rookie = makeSave({ cash: 50000 });
-  const refused = foundCompany(rookie, { name: 'Too Soon' });
+  const founded = foundCompany(rookie, { name: 'Day One Dispatch', at: 100 });
+  assert.equal(founded.ok, true);
+  assert.equal(readEmpire(founded.save).founded, true);
+
+  const broke = makeSave({ cash: 1200 });
+  const refused = foundCompany(broke, { name: 'Too Soon' });
   assert.equal(refused.ok, false);
-  assert.match(refused.reason, /level 40/);
-  assert.equal(readEmpire(rookie).founded, false);
+  assert.match(refused.reason, /costs \$2500/);
+  assert.equal(readEmpire(broke).founded, false);
 });
 
 test('registering the company costs the founding fee and leases one garage', () => {
@@ -85,11 +90,11 @@ test('a purchase the rank has not unlocked is refused by name', () => {
   assert.match(refused.reason, /unlocks at career level 75/);
 });
 
-test('drivers are hired deterministically, once each, only at Fleet Manager', () => {
-  const rookie = makeSave({ cash: 50000 });
-  assert.match(recruitDriver(rookie).reason, /level 30/);
+test('drivers are hired deterministically, once each, on a new career', () => {
+  const broke = makeSave({ cash: 400 });
+  assert.match(recruitDriver(broke).reason, /costs \$900/);
 
-  const save = makeSave({ cash: 5000, xp: 17000 });
+  const save = makeSave({ cash: 5000 });
   const first = recruitDriver(save, { at: 100 });
   assert.equal(first.ok, true);
   assert.equal(first.driver.name, 'Andre Whitlock');

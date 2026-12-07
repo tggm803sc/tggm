@@ -18,7 +18,7 @@ export const RIDE_BOARD_LIMIT = 3;
 const clamp = (value, low, high) => Math.max(low, Math.min(high, value));
 const round1 = (value) => Math.round((Number(value) || 0) * 10) / 10;
 
-export function rideDefaults() {
+function rideDefaults() {
   return {
     online: false,
     mode: 'driver',
@@ -122,12 +122,6 @@ export function acceptRequest(save, requestId, { at = Date.now(), day = null, ho
   };
 }
 
-/** Deep-link straight to a specific request (used by alerts and the map). */
-export function offeredRequest(save, requestId) {
-  const ride = readRide(save);
-  return ride.board.find((entry) => entry.id === requestId) || null;
-}
-
 /**
  * The vehicle reached the pick-up point. The passenger is aboard and the meter
  * for the destination starts.
@@ -229,7 +223,7 @@ export function cancelActive(save, { reason = 'Cancelled', at = Date.now(), day 
 }
 
 /** The fare quote the player sees before booking a ride as a passenger. */
-export function quoteAsPassenger(save, { fromId, toId, classId = 'city-taxi', hour = 12, day = 1 } = {}) {
+function quoteAsPassenger(save, { fromId, toId, classId = 'city-taxi', hour = 12, day = 1 } = {}) {
   if (!stopById(fromId) || !stopById(toId)) return { ok: false, reason: 'That address is not on the map.' };
   return passengerRequest({ fromId, toId, classId, hour, day });
 }
@@ -294,15 +288,6 @@ export function bookPassengerRide(
     eta: quote.eta,
     line: `${quote.className} to ${quote.toName} · $${quote.fare} · arriving in ${quote.eta} min`,
   };
-}
-
-/** Rate the last completed ride (driver rates passenger, or passenger rates app). */
-export function rateLastRide(save, stars, { at = Date.now() } = {}) {
-  const ride = readRide(save);
-  if (!ride.lastRide) return { ok: false, reason: 'No ride to rate.' };
-  const score = clamp(Math.round((Number(stars) || 0) * 2) / 2, 1, 5);
-  const lastRide = { ...ride.lastRide, rated: score };
-  return { ok: true, save: withRide(save, { ...ride, lastRide }, at), stars: score };
 }
 
 /** A driver's own view: what is on the board and what the trip pays. */

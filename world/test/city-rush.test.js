@@ -29,13 +29,13 @@ function makeSave(xp = 0) {
   };
 }
 
-test('City Rush opens at Rush Specialist and stays shut before it', () => {
-  assert.equal(rushUnlocked(makeSave(0)), false);
-  assert.equal(rushUnlocked(makeSave(2599)), false);
-  assert.equal(rushUnlocked(makeSave(2600)), true);
-  const locked = startRush(makeSave(0));
-  assert.equal(locked.ok, false);
-  assert.match(locked.reason, /level 10/);
+test('City Rush is playable on a brand-new career instead of at level 10', () => {
+  assert.equal(rushUnlocked(makeSave(0)), true);
+  assert.equal(rushUnlocked(makeSave(120000)), true);
+  const started = startRush(makeSave(0), { day: 1, hour: 12 });
+  assert.equal(started.ok, true);
+  assert.equal(started.active.fares, 0);
+  assert.equal(startRush(started.save).ok, false, 'still one run at a time');
 });
 
 test('a run starts with the clock, a target and no previous score', () => {

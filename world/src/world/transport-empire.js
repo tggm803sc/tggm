@@ -10,16 +10,16 @@
  * reload or a second midnight cannot bill the company twice.
  */
 import { TRANSPORT_CONTRACTS, contractById, vehicleClassById } from './transport-data.js';
-import { careerUnlocks, classUnlocked, readTransport } from './transportation.js';
+import { classUnlocked, readTransport } from './transportation.js';
 
-export const COMPANY_FOUNDING_COST = 2500;
-export const DRIVER_SIGNING_FEE = 900;
-export const DRIVER_DAILY_WAGE = 180;
-export const GARAGE_DAILY_RENT = 90;
+const COMPANY_FOUNDING_COST = 2500;
+const DRIVER_SIGNING_FEE = 900;
+const DRIVER_DAILY_WAGE = 180;
+const GARAGE_DAILY_RENT = 90;
 // A skilled driver in a clean, charged car earns roughly twice their wage, so a
 // one-car company is barely profitable and a garage of them is not.
-export const DRIVER_REVENUE_PER_SKILL = 420;
-export const GARAGE_IDS = ['midtown', 'waterfront', 'industrial'];
+const DRIVER_REVENUE_PER_SKILL = 420;
+const GARAGE_IDS = ['midtown', 'waterfront', 'industrial'];
 
 const clamp = (value, low, high) => Math.max(low, Math.min(high, value));
 const round = (value) => Math.round(Number(value) || 0);
@@ -35,7 +35,7 @@ const DRIVER_NAMES = [
   'Curtis Vann',
 ];
 
-export function empireDefaults() {
+function empireDefaults() {
   return {
     companyName: null,
     founded: false,
@@ -76,13 +76,14 @@ function spend(save, amount) {
   return { ...save, profile: { ...save.profile, cash: round(cash - amount) } };
 }
 
-/** Open the company. Gated on Business Owner (career level 40). */
+/**
+ * Open the company. The gate is the $2,500 founding fee, not a rank: a player
+ * with the money and the meter can register on day one, which is what makes the
+ * business reachable in a normal session.
+ */
 export function foundCompany(save, { name = 'TGG Transportation', at = Date.now() } = {}) {
   const empire = readEmpire(save);
   if (empire.founded) return { ok: false, reason: 'The company is already registered.' };
-  if (!careerUnlocks(save).has('garages')) {
-    return { ok: false, reason: 'A dispatch office opens at Business Owner (career level 40).' };
-  }
   const cash = Number(save.profile?.cash) || 0;
   if (cash < COMPANY_FOUNDING_COST) {
     return { ok: false, reason: `Registering the company costs $${COMPANY_FOUNDING_COST}. You have $${round(cash)}.` };
@@ -189,12 +190,9 @@ export function chargeVehicle(save, vehicleId, at = Date.now()) {
   };
 }
 
-/** Hire a driver. Gated on Fleet Manager (career level 30). */
+/** Hire a driver. The gate is the $900 signing fee, not a rank. */
 export function recruitDriver(save, { name = null, at = Date.now() } = {}) {
   const empire = readEmpire(save);
-  if (!careerUnlocks(save).has('drivers')) {
-    return { ok: false, reason: 'Hiring opens at Fleet Manager (career level 30).' };
-  }
   const cash = Number(save.profile?.cash) || 0;
   if (cash < DRIVER_SIGNING_FEE) {
     return { ok: false, reason: `Signing a driver costs $${DRIVER_SIGNING_FEE}. You have $${round(cash)}.` };
@@ -315,14 +313,6 @@ export function runPayroll(save, { day = 1, at = Date.now() } = {}) {
     lines,
     line: `Day ${day} settled · +$${revenue} revenue · -$${costs} costs · net ${net >= 0 ? '+' : '-'}$${Math.abs(net)}`,
   };
-}
-
-/** Company reputation rises with delivered work, not with time. */
-export function awardCompanyReputation(save, points, at = Date.now()) {
-  const empire = readEmpire(save);
-  const amount = Math.max(0, Math.round(Number(points) || 0));
-  if (!amount) return save;
-  return withEmpire(save, { ...empire, reputation: empire.reputation + amount }, at);
 }
 
 /** Contracts the company can take today, with the blockers named. */
@@ -454,8 +444,8 @@ export function empireSummary(save) {
     daily: { revenue: projected, payroll, upkeep, rent, net: projected - payroll - upkeep - rent },
     lifetime: { revenue: empire.lifetimeRevenue, costs: empire.lifetimeCosts },
     lastPayrollDay: empire.lastPayrollDay,
-    canFound: !empire.founded && careerUnlocks(save).has('garages'),
-    canHire: careerUnlocks(save).has('drivers'),
+    canFound: !empire.founded,
+    canHire: true,
     careerXp: readTransport(save).xp,
   };
 }

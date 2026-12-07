@@ -1608,13 +1608,11 @@ function renderRide({ data, act, nav }) {
         'div',
         { class: 'w-vehicle-head' },
         h('strong', { text: 'TGG CITY RUSH' }),
-        h('span', { class: 'w-plate', text: rush.unlocked ? rush.bestGrade : 'LOCKED' }),
+        h('span', { class: 'w-plate', text: rush.bestGrade }),
       ),
       h('p', {
         class: 'w-phone-sub',
-        text: rush.unlocked
-          ? `Arcade mode · best ${Math.round(rush.best).toLocaleString('en-US')} pts · streak ${rush.bestStreak}`
-          : 'Opens at Rush Specialist · career level 10.',
+        text: `Arcade mode · best ${Math.round(rush.best).toLocaleString('en-US')} pts · streak ${rush.bestStreak}`,
       }),
       rush.active
         ? h(
@@ -1625,15 +1623,13 @@ function renderRide({ data, act, nav }) {
             phoneStat('Clock', `${Math.round(rush.active.remaining)}s`),
           )
         : null,
-      rush.unlocked
-        ? h(
-            'div',
-            { class: 'w-phone-actions' },
-            rush.active
-              ? h('button', { class: 'w-btn', type: 'button', text: 'End run', onclick: () => act('rushEnd', {}) })
-              : h('button', { class: 'w-btn primary', type: 'button', text: 'Start City Rush', onclick: () => act('rushStart', {}) }),
-          )
-        : null,
+      h(
+        'div',
+        { class: 'w-phone-actions' },
+        rush.active
+          ? h('button', { class: 'w-btn', type: 'button', text: 'End run', onclick: () => act('rushEnd', {}) })
+          : h('button', { class: 'w-btn primary', type: 'button', text: 'Start City Rush', onclick: () => act('rushStart', {}) }),
+      ),
     ),
   );
 
@@ -1678,7 +1674,7 @@ function renderRide({ data, act, nav }) {
         class: 'w-phone-sub',
         text: empire.founded
           ? `${empire.fleet.length} vehicles · ${empire.drivers.length} drivers · day net ${money(empire.daily.net)}`
-          : 'Buy cars, hire drivers and take contracts. Registers at Business Owner · career level 40.',
+          : 'Register for $2,500, buy cars, hire drivers and take contracts.',
       }),
       !empire.founded && empire.canFound
         ? h(

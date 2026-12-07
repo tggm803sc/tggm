@@ -60,12 +60,13 @@ test('career XP maps onto the ten published ranks', () => {
   assert.equal(transportRank(120000).percent, 100);
 });
 
-test('unlocks open at the level the rank board promises', () => {
-  assert.deepEqual([...unlocksForLevel(1)], ['taxi']);
-  assert.ok(unlocksForLevel(5).has('rideshare'));
-  assert.ok(!unlocksForLevel(9).has('city-rush'));
-  assert.ok(unlocksForLevel(10).has('city-rush'));
-  assert.ok(unlocksForLevel(30).has('drivers'));
+test('the app, the arcade and the company are open on day one', () => {
+  const rookie = unlocksForLevel(1);
+  ['taxi', 'rideshare', 'airport', 'city-rush', 'drivers', 'garages'].forEach((id) => {
+    assert.ok(rookie.has(id), `${id} should not need a rank`);
+  });
+  // Cars and contracts are still earned.
+  assert.ok(!rookie.has('luxury'));
   assert.ok(!unlocksForLevel(74).has('autonomous'));
   assert.ok(unlocksForLevel(75).has('autonomous'));
 });

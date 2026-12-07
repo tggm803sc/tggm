@@ -57,10 +57,6 @@ export function stopById(id) {
   return TRANSPORT_STOPS.find((stop) => stop.id === id) || null;
 }
 
-export function stopName(id) {
-  return stopById(id)?.name || 'Meridian';
-}
-
 /**
  * The licensed fleet. `powertrain` drives running costs (charging is cheaper
  * than fuelling), `seats` gates how many passengers a tour or airport run can
@@ -185,29 +181,23 @@ export function vehicleClassById(id) {
   return VEHICLE_CLASSES.find((entry) => entry.id === id) || VEHICLE_CLASSES[0];
 }
 
-/** The six transportation careers the one transportation ladder covers. */
-export const TRANSPORT_TRACKS = [
-  { id: 'taxi', label: 'City Taxi', unlockLevel: 1, blurb: 'Street hails, metered fares, the medallion.' },
-  { id: 'rideshare', label: 'TGG RIDE', unlockLevel: 5, blurb: 'App requests, ratings and surge.' },
-  { id: 'airport', label: 'Airport Transfers', unlockLevel: 5, blurb: 'Arrivals, departures and the long queue.' },
-  { id: 'chauffeur', label: 'VIP Chauffeur', unlockLevel: 15, blurb: 'Executive cars, artist riders, red carpets.' },
-  { id: 'tour', label: 'Tour Transportation', unlockLevel: 20, blurb: 'Moving a whole crew between cities of the tour.' },
-  { id: 'owner', label: 'Transportation Business', unlockLevel: 40, blurb: 'Garages, drivers, payroll and contracts.' },
-];
-
 /**
  * Ten ranks, matching the career board in the brief. `unlocks` is what the rank
  * actually opens in code — the UI reads the same list, so a rank cannot claim
  * something the systems do not gate.
+ *
+ * A rank names your standing. It does not wall off the work you can do today:
+ * the app, the arcade run and the company are open from the first fare, and
+ * only the cars and the contracts are bought with rank.
  */
 export const TRANSPORT_RANKS = [
-  { level: 1, name: 'Rookie Driver', xp: 0, unlocks: ['taxi'] },
-  { level: 5, name: 'City Professional', xp: 900, unlocks: ['rideshare', 'airport'] },
-  { level: 10, name: 'Rush Specialist', xp: 2600, unlocks: ['city-rush'] },
+  { level: 1, name: 'Rookie Driver', xp: 0, unlocks: ['taxi', 'rideshare', 'airport', 'city-rush', 'drivers', 'garages'] },
+  { level: 5, name: 'City Professional', xp: 900, unlocks: [] },
+  { level: 10, name: 'Rush Specialist', xp: 2600, unlocks: [] },
   { level: 15, name: 'Executive Driver', xp: 5200, unlocks: ['luxury'] },
   { level: 20, name: 'Celebrity Chauffeur', xp: 9000, unlocks: ['vip'] },
-  { level: 30, name: 'Fleet Manager', xp: 17000, unlocks: ['drivers'] },
-  { level: 40, name: 'Business Owner', xp: 28000, unlocks: ['garages'] },
+  { level: 30, name: 'Fleet Manager', xp: 17000, unlocks: [] },
+  { level: 40, name: 'Business Owner', xp: 28000, unlocks: [] },
   { level: 50, name: 'Transportation Mogul', xp: 44000, unlocks: ['corporate'] },
   { level: 75, name: 'Mobility Pioneer', xp: 72000, unlocks: ['electric', 'autonomous'] },
   { level: 100, name: 'Transportation Legend', xp: 120000, unlocks: ['premium'] },
@@ -215,13 +205,13 @@ export const TRANSPORT_RANKS = [
 
 export const TRANSPORT_UNLOCKS = [
   { id: 'taxi', label: 'City taxi fares', level: 1 },
-  { id: 'rideshare', label: 'TGG RIDE driver mode', level: 5 },
-  { id: 'airport', label: 'Airport pickups', level: 5 },
-  { id: 'city-rush', label: 'TGG CITY RUSH challenges', level: 10 },
+  { id: 'rideshare', label: 'TGG RIDE driver mode', level: 1 },
+  { id: 'airport', label: 'Airport pickups', level: 1 },
+  { id: 'city-rush', label: 'TGG CITY RUSH challenges', level: 1 },
+  { id: 'drivers', label: 'Recruit AI drivers', level: 1 },
+  { id: 'garages', label: 'Dispatch offices and garages', level: 1 },
   { id: 'luxury', label: 'Luxury and executive cars', level: 15 },
   { id: 'vip', label: 'VIP and entertainment contracts', level: 20 },
-  { id: 'drivers', label: 'Recruit AI drivers', level: 30 },
-  { id: 'garages', label: 'Dispatch offices and garages', level: 40 },
   { id: 'corporate', label: 'Corporate transportation contracts', level: 50 },
   { id: 'electric', label: 'Electric taxis', level: 75 },
   { id: 'autonomous', label: 'Autonomous AutoCabs', level: 75 },
@@ -342,10 +332,6 @@ export const RIVALS = [
   { id: 'crown-chauffeur', name: 'Crown Chauffeur Group', blurb: 'The label account, the hotel lobby, the black SUV.', rating: 4.8 },
   { id: 'northside-rides', name: 'Northside Rides', blurb: 'Cheap, cheerful, and always twelve minutes away.', rating: 4.1 },
 ];
-
-export function rivalById(id) {
-  return RIVALS.find((entry) => entry.id === id) || RIVALS[0];
-}
 
 /** Corporate and entertainment contracts. `requiresClass` gates the payout. */
 export const TRANSPORT_CONTRACTS = [

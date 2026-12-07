@@ -21,13 +21,13 @@ import {
   stopById,
 } from './transport-data.js';
 
-export const TRANSPORT_HISTORY_LIMIT = 40;
+const TRANSPORT_HISTORY_LIMIT = 40;
 
 const clamp = (value, low, high) => Math.max(low, Math.min(high, value));
 const round2 = (value) => Math.round((Number(value) || 0) * 100) / 100;
 
 /** A fresh career block. `stars` is a running total so an old save can migrate. */
-export function transportDefaults() {
+function transportDefaults() {
   return {
     trackId: 'taxi',
     xp: 0,
@@ -101,12 +101,8 @@ export function unlocksForLevel(level) {
 }
 
 /** The unlocks a save's career has earned right now. */
-export function careerUnlocks(save) {
+function careerUnlocks(save) {
   return unlocksForLevel(transportRank(readTransport(save).xp).level);
-}
-
-export function hasUnlock(save, id) {
-  return careerUnlocks(save).has(id);
 }
 
 /** A vehicle class the career may buy or drive yet. */
@@ -189,7 +185,7 @@ export function quoteFare({ fromId, toId, classId = 'city-taxi', hour = 12, surg
 }
 
 /** Career XP for one paid fare. Long, well-rated trips are worth more. */
-export function rideXp({ metres = 0, satisfaction = 80, tip = 0 } = {}) {
+function rideXp({ metres = 0, satisfaction = 80, tip = 0 } = {}) {
   const distance = Math.max(0, Number(metres) || 0);
   const bonus = satisfaction >= 90 ? 8 : satisfaction >= 75 ? 4 : 0;
   return Math.round(8 + distance / 220 + bonus + Math.min(10, (Number(tip) || 0) / 4));
@@ -333,13 +329,6 @@ export function cancelRide(save, { reason = 'Cancelled', at = Date.now(), day = 
     ].slice(0, TRANSPORT_HISTORY_LIMIT),
   };
   return { ok: true, save: withTransport(save, next, at), cancelled: next.cancelled };
-}
-
-/** Switch the transportation career track (taxi, rideshare, chauffeur, owner). */
-export function setTrack(save, trackId, at = Date.now()) {
-  const transport = readTransport(save);
-  const next = { ...transport, trackId };
-  return { ok: true, save: withTransport(save, next, at) };
 }
 
 /** Headline numbers for the phone and the profile card. */

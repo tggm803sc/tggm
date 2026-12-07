@@ -20,7 +20,7 @@ import {
 import { distanceBetween, estimateMinutes, quoteFare, readTransport, surgeFor } from './transportation.js';
 
 /** FNV-1a over the parts, so a seed is stable across platforms. */
-export function seedFrom(...parts) {
+function seedFrom(...parts) {
   const text = parts.map((part) => String(part)).join('|');
   let hash = 0x811c9dc5;
   for (let i = 0; i < text.length; i += 1) {
@@ -31,7 +31,7 @@ export function seedFrom(...parts) {
 }
 
 /** A small, fast, seeded PRNG returning floats in [0, 1). */
-export function mulberry32(seed) {
+function mulberry32(seed) {
   let state = seed >>> 0;
   return function next() {
     state = (state + 0x6d2b79f5) >>> 0;
@@ -48,14 +48,14 @@ function hourIndex(hour) {
 }
 
 /** How busy a stop is at this hour. Used for hot zones and pickup waits. */
-export function stopDemand(stopId, hour) {
+function stopDemand(stopId, hour) {
   const stop = stopById(stopId);
   if (!stop) return 1;
   const kind = KIND_DEMAND[stop.kind] ?? 1;
   return Math.round(hourDemand(hour) * kind * 100) / 100;
 }
 
-export function hourDemand(hour) {
+function hourDemand(hour) {
   return HOURLY_DEMAND[hourIndex(hour)] ?? 1;
 }
 
@@ -180,7 +180,7 @@ export function generateRequests({
 }
 
 /** The stop with the highest demand right now — the app's hot zone line. */
-export function hotZone(hour) {
+function hotZone(hour) {
   let best = null;
   TRANSPORT_STOPS.forEach((stop) => {
     const demand = stopDemand(stop.id, hour);
