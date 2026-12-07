@@ -29,7 +29,7 @@ export const HOME_ROOMS = Object.freeze([
 export const HOME_ANCHORS = Object.freeze([
   { id: 'bed', label: 'Get out of bed', prompt: 'Get out of bed', x: -6, z: -4.4, radius: 1.7 },
   { id: 'dress', label: 'Get dressed', prompt: 'Open the wardrobe and get dressed', x: -8.0, z: -1.6, radius: 1.4 },
-  { id: 'pack', label: 'Pack your belongings', prompt: 'Pack the boxes by the door', x: -4.2, z: -1.6, radius: 1.5 },
+  { id: 'pack', label: 'Pack your belongings', prompt: 'Pack the boxes by the window wall', x: -6.9, z: -1.4, radius: 1.6 },
   { id: 'gear', label: 'Pack the music equipment', prompt: 'Unplug and pack the studio gear', x: -3.9, z: -5.4, radius: 1.5 },
   { id: 'family', label: 'Talk to your family', prompt: 'Talk to your mother', x: 5.2, z: 3.4, radius: 1.8 },
   { id: 'breakfast', label: 'Eat breakfast', prompt: 'Eat something from the kitchen table', x: 6.0, z: 4.7, radius: 1.5 },
@@ -138,10 +138,13 @@ function bedroom(root, colliders, withLight) {
   });
   root.add(box(0.9, 0.05, 0.3, material('#20242c'), [-3.2, 0.82, -5.75]));
   root.add(box(0.16, 0.16, 0.05, material('#c8ced8', { metalness: 0.5 }), [-2.85, 0.86, -5.7]));
-  // The boxes to pack, stacked by the bedroom door.
-  solid(root, colliders, { x: -4.2, z: -1.6, w: 0.7, d: 0.55, h: 0.5, color: '#a8834f', tag: 'box' });
-  solid(root, colliders, { x: -4.2, z: -1.6, w: 0.7, d: 0.55, h: 0.5, color: '#9a7748', tag: 'box', y: 0.5 });
-  solid(root, colliders, { x: -4.2, z: -0.9, w: 0.8, d: 0.6, h: 0.42, color: '#b08a55', tag: 'box' });
+  // The boxes to pack. They used to stand in the doorway's capsule clearance:
+  // the opening was wide but the boxes' radius band reached into it, so walking
+  // east from the bed wedged the player at x = -5. They now sit against the west
+  // wall at the foot of the bed, clear of the door lane (z -3.9..-2.1).
+  solid(root, colliders, { x: -7.0, z: -1.55, w: 0.7, d: 0.55, h: 0.5, color: '#a8834f', tag: 'box' });
+  solid(root, colliders, { x: -7.0, z: -1.55, w: 0.7, d: 0.55, h: 0.5, color: '#9a7748', tag: 'box', y: 0.5 });
+  solid(root, colliders, { x: -7.0, z: -0.9, w: 0.7, d: 0.6, h: 0.42, color: '#b08a55', tag: 'box' });
   // Rug and a poster.
   rug(root, -6.2, -3.2, 3.4, 2.6, '#5b3a3a');
   roofArt(root, -3.15, 1.8, -3.2);
@@ -352,20 +355,28 @@ export function buildFamilyHome({ settings = {} } = {}) {
     root,
     colliders,
     npcs,
-    spawn: { x: -6.2, z: -2.2, heading: Math.PI },
-    bounds: { minX: -9, maxX: 9, minZ: -7, maxZ: 7 },
+    // Face east, at the doorway: W walks out of the bedroom, not into the bed.
+    // Standing a little further from the west wall keeps the camera out of it.
+    spawn: { x: -5.6, z: -3.0, heading: Math.PI / 2 },
+    // The walkable bounds must include the porch and drive: stopping at z = 7
+    // left the player wedged in the open front door, unable to step outside.
+    bounds: { minX: -9, maxX: 9, minZ: -7, maxZ: 13 },
     homeAnchors: HOME_ANCHORS,
     rooms: HOME_ROOMS,
     // The camera rig reads this so an interior boom is not left in the roof.
     ceiling: CEILING,
+    indoor: true,
+    // `top` is what the foot solver reads. These used to publish only `y`, so
+    // buildSurfaceIndex dropped every surface and the walker fell back to a flat
+    // y = 0: the porch step and any floor boundary stopped existing at runtime.
     grounds: [
-      { minX: -9, maxX: 9, minZ: -7, maxZ: 7.2, y: 0, tag: 'continuous-home-floor' },
+      { minX: -9, maxX: 9, minZ: -7, maxZ: 7.2, top: 0, y: 0, tag: 'continuous-home-floor' },
       ...HOME_ROOMS.map((room) => ({
-        minX: room.minX, maxX: room.maxX, minZ: room.minZ, maxZ: room.maxZ, y: 0, tag: room.id,
+        minX: room.minX, maxX: room.maxX, minZ: room.minZ, maxZ: room.maxZ, top: 0, y: 0, tag: room.id,
       })),
       // Porch and drive: you can stand outside the front door before leaving.
-      { minX: -3, maxX: 3, minZ: 7.2, maxZ: 9.4, y: 0.12, tag: 'porch' },
-      { minX: -8.3, maxX: -2.9, minZ: 6.6, maxZ: 12.6, y: 0.06, tag: 'driveway' },
+      { minX: -3, maxX: 3, minZ: 7.2, maxZ: 9.4, top: 0.12, y: 0.12, tag: 'porch' },
+      { minX: -8.3, maxX: -2.9, minZ: 6.6, maxZ: 12.6, top: 0.06, y: 0.06, tag: 'driveway' },
     ],
     driveway: { x: -5.6, z: 9.6, heading: Math.PI / 2 },
     map: {

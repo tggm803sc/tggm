@@ -148,6 +148,7 @@ import { mountSequencer } from './sequencer.js';
 import { ringPrompt } from './venue-prompt.js';
 import { createVehicleState, resolveObstacles, resolveVehicleFootprint, speedKmh, stepVehicle, withinRadius, clampToBounds } from '../driving.js';
 import { FOOT, buildSurfaceIndex, blockedByCapsule, groundAt, stepFoot } from './foot-physics.js';
+import { auditWalkability, normaliseGrounds, safeSpot } from './walkability.js';
 import { DOOR_SOLID_BELOW, doorPanels } from './door-collision.js';
 import { DROPOFF_RADIUS, PICKUP_RADIUS, TRANSPORT_STOPS, stopById } from '../transport-data.js';
 import { quoteFare, showroomRows, transportSummary } from '../transportation.js';
@@ -3160,6 +3161,130 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     return { left: true };
   }
 
+  /**
+   * Emergency recovery. Find the nearest patch of floor the capsule actually
+   * fits on, then re-seat the walker, the body and the camera there. It never
+   * disables collision and never edits the save.
+   */
+  function unstuck() {
+    const colliders = solidColliders();
+    const feetY = player.y || 0;
+    const spot = safeSpot({
+      colliders,
+      surfaces: footSurfaces,
+      x: player.x,
+      z: player.z,
+      feetY,
+      radius: PLAYER_RADIUS,
+      maxRadius: 7,
+    });
+    if (!spot.found) {
+      hud.showToast('Unstuck found no clear floor nearby.', 4);
+      return { ok: false, reason: 'no-safe-spot' };
+    }
+    player = { ...player, x: spot.x, z: spot.z, speed: 0 };
+    footState = { x: spot.x, y: feetY, z: spot.z, vy: 0, grounded: true };
+    if (playerMesh) playerMesh.position.set(spot.x, feetY, spot.z);
+    updateCamera(1 / 60, true);
+    hud.showToast(spot.moved > 0 ? `Unstuck · moved ${spot.moved.toFixed(1)} m to clear floor` : 'Unstuck · already on clear floor', 4);
+    return { ok: true, ...spot, blockedBy: blockedByCapsule(colliders, spot.x, spot.z, feetY)?.tag || null };
+  }
+
+  /** Leave the parents' house for the neighbourhood, car and all. */
+  function leaveParentsHouseScene() {
+    loadScene('scene-neighborhood', null, { freeRoam: true, intro: false });
+    updateCamera(1 / 60, true);
+    hud.showTutorial('Downtown Chester · your car is in the drive · E to interact', 7);
+    engine.renderer.domElement.focus?.();
+    return { ok: true, scene: currentSceneId };
+  }
+
+  /** Pause-menu Free Roam: the city street, no mission attached. */
+  function enterFreeRoamScene() {
+    loadScene('scene-district', null, { freeRoam: true, intro: false });
+    updateCamera(1 / 60, true);
+    hud.showTutorial('Free roam · your car is at the kerb · P for the phone', 7);
+    engine.renderer.domElement.focus?.();
+    return { ok: true, scene: currentSceneId };
+  }
+
+  /** Developer walkability report for the scene that is actually loaded. */
+  function debugWalkability() {
+    const rooms = sceneInfo?.rooms || sceneInfo?.apartmentRooms || [];
+    return auditWalkability({
+      colliders: sceneInfo?.colliders || [],
+      grounds: normaliseGrounds(sceneInfo?.grounds || []),
+      spawn: { x: player.x, z: player.z },
+      rooms,
+      radius: PLAYER_RADIUS,
+    });
+  }
+
+  // ---------------------------------------------------- collision overlay ---
+  let collisionOverlay = null;
+
+  /**
+   * Developer overlay: every solver collider as a red wire box, every walkable
+   * surface as a cyan outline and the player capsule as a ring. Purely visual;
+   * collision itself is unchanged.
+   */
+  function debugCollision(on = !collisionOverlay) {
+    if (!on) {
+      if (collisionOverlay) {
+        engine.scene.remove(collisionOverlay.group);
+        engine.disposeScene?.(collisionOverlay.group) ?? collisionOverlay.group.traverse((node) => {
+          node.geometry?.dispose?.();
+          node.material?.dispose?.();
+        });
+        collisionOverlay = null;
+      }
+      return { on: false };
+    }
+    if (collisionOverlay) return { on: true, colliders: collisionOverlay.colliders, surfaces: collisionOverlay.surfaces };
+    const group = new THREE.Group();
+    group.name = 'walkability-overlay';
+    const solids = solidColliders();
+    const points = [];
+    const edge = (a, b) => points.push(a[0], a[1], a[2], b[0], b[1], b[2]);
+    for (const box of solids) {
+      const y0 = Number.isFinite(box.minY) ? box.minY : 0;
+      const y1 = Number.isFinite(box.maxY) ? box.maxY : 2.4;
+      const corners = [
+        [box.minX, y0, box.minZ], [box.maxX, y0, box.minZ], [box.maxX, y0, box.maxZ], [box.minX, y0, box.maxZ],
+        [box.minX, y1, box.minZ], [box.maxX, y1, box.minZ], [box.maxX, y1, box.maxZ], [box.minX, y1, box.maxZ],
+      ];
+      [[0, 1], [1, 2], [2, 3], [3, 0], [4, 5], [5, 6], [6, 7], [7, 4], [0, 4], [1, 5], [2, 6], [3, 7]]
+        .forEach(([a, b]) => edge(corners[a], corners[b]));
+    }
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.Float32BufferAttribute(points, 3));
+    group.add(new THREE.LineSegments(geometry, new THREE.LineBasicMaterial({ color: 0xff3355, transparent: true, opacity: 0.85, depthTest: false })));
+    const grounds = normaliseGrounds(sceneInfo?.grounds || []);
+    const groundPoints = [];
+    grounds.forEach((surface) => {
+      const y = (Number(surface.top) || 0) + 0.02;
+      edge([surface.minX, y, surface.minZ], [surface.maxX, y, surface.minZ]);
+      edge([surface.maxX, y, surface.minZ], [surface.maxX, y, surface.maxZ]);
+      edge([surface.maxX, y, surface.maxZ], [surface.minX, y, surface.maxZ]);
+      edge([surface.minX, y, surface.maxZ], [surface.minX, y, surface.minZ]);
+    });
+    const groundGeometry = new THREE.BufferGeometry();
+    groundGeometry.setAttribute('position', new THREE.Float32BufferAttribute(groundPoints, 3));
+    group.add(new THREE.LineSegments(groundGeometry, new THREE.LineBasicMaterial({ color: 0x4fd1c5, transparent: true, opacity: 0.8, depthTest: false })));
+    const ring = new THREE.Mesh(
+      new THREE.RingGeometry(Math.max(0.05, PLAYER_RADIUS - 0.03), PLAYER_RADIUS, 32),
+      new THREE.MeshBasicMaterial({ color: 0x7cf6c9, side: THREE.DoubleSide, depthTest: false }),
+    );
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.set(player.x, (player.y || 0) + 0.04, player.z);
+    group.add(ring);
+    group.renderOrder = 999;
+    engine.scene.add(group);
+    collisionOverlay = { group, ring, colliders: solids.length, surfaces: grounds.length };
+    hud.showToast('Collision overlay · red solids, cyan floors, green capsule · F9 closes', 5);
+    return { on: true, colliders: solids.length, surfaces: grounds.length };
+  }
+
   function interiorObjectives(delta) {
     const venue = sceneInfo?.venue;
     if (!venue || mode !== 'foot') return;
@@ -4358,6 +4483,11 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       event.preventDefault();
       return;
     }
+    if (down && code === 'F9') {
+      debugCollision();
+      event.preventDefault();
+      return;
+    }
     if (down && (code === 'c' || code === 'C' || code === 'v' || code === 'V') && mode === 'vehicle') {
       cycleVehicleCamera();
       event.preventDefault();
@@ -4867,6 +4997,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   }
 
   function updateCamera(delta, immediate = false) {
+    if (collisionOverlay) {
+      collisionOverlay.ring.position.set(player.x, (player.y || 0) + 0.04, player.z);
+    }
     if (observePose) {
       engine.camera.position.set(observePose.x, observePose.y, observePose.z);
       engine.camera.lookAt(observePose.tx, observePose.ty, observePose.tz);
@@ -6995,6 +7128,16 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       frameSamples.length = 0;
       return 0;
     },
+    /** Emergency recovery; the pause menu's Unstuck Player. */
+    unstuck,
+    /** Leave the parents' house for the neighbourhood. */
+    leaveParentsHouse: leaveParentsHouseScene,
+    /** Pause-menu Free Roam. */
+    enterFreeRoam: enterFreeRoamScene,
+    /** Walkability report for the loaded interior. */
+    debugWalkability,
+    /** Toggle the developer collision overlay (also F9). */
+    debugCollision,
     /** QA hook: where the walker and the camera actually are. */
     debugPose() {
       return {

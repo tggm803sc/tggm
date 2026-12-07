@@ -15,8 +15,11 @@ import { box, material } from './meshes.js';
 import { BUILDING, UNITS, NEIGHBORS } from '../life/apartments.js';
 
 const CEILING = 2.7;
-const DECK = 3.6;
-const STEP_RISE = 0.3;
+const DECK = 3.37;
+// 16 rises of 0.23 m land exactly on the 3.68 m roof deck.
+const STEP_RISE = 0.23;
+const STAIR_START_Z = -8.3;
+const STAIR_TREAD = 0.36;
 
 function floor(root, { x, z, w, d, color = '#4a3f37', y = 0, name = null }) {
   const mesh = box(w, 0.08, d, material(color, { roughness: 0.94 }), [x, y, z]);
@@ -118,7 +121,7 @@ export function buildApartments({ settings = {} } = {}) {
   // Indoor floors: lobby, office, hall, unit 2B, laundry, stairwell.
   floor(root, { x: -10, z: -9, w: 16, d: 10, color: '#4a3d34', name: 'lobby' });
   floor(root, { x: 4, z: -11, w: 12, d: 6, color: '#4f4438', name: 'office' });
-  floor(root, { x: 4, z: -5.4, w: 28, d: 3.2, color: '#3f322c', name: 'hall' });
+  floor(root, { x: 4, z: -6, w: 28, d: 4, color: '#3f322c', name: 'hall' });
   floor(root, { x: 16, z: 2, w: 20, d: 12, color: '#4b3a34', name: 'unit-2b' });
   floor(root, { x: 4, z: 12, w: 12, d: 8, color: '#41454a', name: 'laundry' });
   floor(root, { x: 14, z: -12, w: 8, d: 4, color: '#3a3f43', name: 'stairs' });
@@ -126,7 +129,9 @@ export function buildApartments({ settings = {} } = {}) {
   grounds.push(
     { minX: -18, maxX: -2, minZ: -14, maxZ: -4, top: 0, y: 0, tag: 'lobby' },
     { minX: -2, maxX: 10, minZ: -14, maxZ: -8, top: 0, y: 0, tag: 'office' },
-    { minX: -2, maxX: 18, minZ: -7, maxZ: -4, top: 0, y: 0, tag: 'hall' },
+    // The hall floor used to start at z = -7 while the office ended at -8: a
+    // one-metre strip with no surface, so the office door led onto nothing.
+    { minX: -2, maxX: 18, minZ: -8, maxZ: -4, top: 0, y: 0, tag: 'hall' },
     { minX: 6, maxX: 26, minZ: -4, maxZ: 8, top: 0, y: 0, tag: 'unit-2b' },
     { minX: -2, maxX: 10, minZ: 8, maxZ: 16, top: 0, y: 0, tag: 'laundry' },
     { minX: 10, maxX: 18, minZ: -14, maxZ: -8, top: 0, y: 0, tag: 'stairwell' },
@@ -143,10 +148,14 @@ export function buildApartments({ settings = {} } = {}) {
   wall(root, colliders, -18, -4, -14, -4); // lobby front, door gap -14..-10
   wall(root, colliders, -10, -4, -2, -4);
   // Office and hall partitions, with doorways.
-  wall(root, colliders, -2, -14, -2, -9.2);
-  wall(root, colliders, -2, -7.4, -2, -4);
+  // Lobby | office, door gap -13..-11. The old gap at -9.2..-7.4 opened into
+  // the side of the office/hall wall at z = -8, so the room could not be entered.
+  wall(root, colliders, -2, -14, -2, -13);
+  wall(root, colliders, -2, -11, -2, -4);
   wall(root, colliders, -2, -8, 4.6, -8);
-  wall(root, colliders, 6.6, -8, 18, -8);
+  // Office | hall door gap 4.6..6.6, and the stairwell door 10.2..14.2.
+  wall(root, colliders, 6.6, -8, 10.2, -8);
+  wall(root, colliders, 14.2, -8, 18, -8);
   // Unit 2B partitions: kitchen/bedroom/bath and the unit hall.
   wall(root, colliders, 6, -4, 6, -1.2);
   wall(root, colliders, 6, 0.2, 6, 8);
@@ -202,12 +211,15 @@ export function buildApartments({ settings = {} } = {}) {
   unitInterior(root, colliders);
   ceilingLamp(root, 16, 2, '#ffe2b8');
 
-  // The staircase: 12 x 0.30 m rises inside the stairwell, then the roof deck.
-  for (let i = 0; i < 12; i += 1) {
+  // The staircase: 16 x 0.23 m rises inside the stairwell, finishing exactly at
+  // the 3.68 m roof deck. Twelve 0.30 m rises were inside the nominal step
+  // height but each tread's centre advanced faster than the capsule could climb,
+  // so a walker reached the landing at 3.0 m and could not mount the roof.
+  for (let i = 0; i < 15; i += 1) {
     const top = STEP_RISE * (i + 1);
-    const z = -8.4 - i * 0.42;
-    root.add(box(3.2, 0.12, 0.46, material('#8a8378'), [14, top - 0.06, z]));
-    grounds.push({ minX: 12.4, maxX: 15.6, minZ: z - 0.23, maxZ: z + 0.23, top, y: top, tag: 'stair' });
+    const z = STAIR_START_Z - i * STAIR_TREAD;
+    root.add(box(3.2, 0.12, 0.56, material('#8a8378'), [14, top - 0.06, z]));
+    grounds.push({ minX: 12.4, maxX: 15.6, minZ: z - 0.28, maxZ: z + 0.28, top, y: top, tag: 'stair' });
   }
   // Roof deck over the north wing, with a railing and a view.
   root.add(box(30, 0.16, 8, material('#6b6560'), [2, DECK, -10]));
@@ -269,9 +281,12 @@ export function buildApartments({ settings = {} } = {}) {
     root,
     colliders,
     npcs,
-    spawn: { x: -15, z: -8, heading: Math.PI },
-    freeRoamSpawn: { x: -15, z: -8, heading: Math.PI },
+    // Face the front door (south) so W walks out of the lobby rather than into
+    // the mailboxes. Spawn in the middle of the opening, not beside its jamb.
+    spawn: { x: -12, z: -8, heading: 0 },
+    freeRoamSpawn: { x: -12, z: -8, heading: 0 },
     ceiling: CEILING,
+    indoor: true,
     bounds: { minX: -32, maxX: 32, minZ: -24, maxZ: 30 },
     homeAnchors: anchors,
     grounds,

@@ -100,7 +100,9 @@ import {
   enterCampaign,
   enterFreeRoam,
   isNewLife,
+  leaveParentsHouse,
   readEntry,
+  skipMovingDay,
 } from './entry.js';
 import { recoveryState, restartTarget, resumeMission, suspendMission } from './mission-recovery.js';
 import { mountCreation } from './ui/creation.js';
@@ -1745,6 +1747,34 @@ function startGame(missionId, options = {}) {
     },
     atlas: () => openAtlasInWorld(),
     life: () => showLifeHub('home'),
+    // Permanent recovery. Each of these leaves money, career, garage, seals and
+    // profile untouched; only the entry stage or the checklist changes.
+    unstuck: () => session.unstuck(),
+    leaveParentsHouse: () => {
+      const result = leaveParentsHouse(RUNTIME.save);
+      if (result.ok) {
+        RUNTIME.save = result.save;
+        persistSave();
+      }
+      session.leaveParentsHouse();
+      hud.showToast(result.ok ? result.line : 'Left the house', 4);
+    },
+    skipMovingDay: () => {
+      const result = skipMovingDay(RUNTIME.save);
+      if (!result.ok) {
+        hud.showToast(result.reason, 4);
+        return;
+      }
+      RUNTIME.save = result.save;
+      persistSave();
+      session.enterScene('scene-neighborhood');
+      hud.showToast(result.line, 5);
+    },
+    freeRoam: () => {
+      RUNTIME.save = enterFreeRoam(RUNTIME.save);
+      persistSave();
+      session.enterFreeRoam();
+    },
     dashboard: () => showDashboard('overview', null, 'game'),
     menu: () => showMenu(),
     phoneOpen: () => {
@@ -1779,6 +1809,9 @@ function startGame(missionId, options = {}) {
     homeAction: (id, sceneId) => handleHomeAction(id, { sceneId }),
     perf: () => RUNTIME.session?.debugFrameStats?.() || null,
     pose: () => RUNTIME.session?.debugPose?.() || null,
+    unstuck: () => RUNTIME.session?.unstuck?.() || null,
+    walkability: () => RUNTIME.session?.debugWalkability?.() || null,
+    collision: (on) => RUNTIME.session?.debugCollision?.(on) || null,
     showMenu,
     showDashboard,
     showAgency,

@@ -373,6 +373,41 @@ export function continueDecision(save, { nextMissionId = null } = {}) {
   };
 }
 
+/**
+ * Walk out of the parents' house without finishing the checklist.
+ *
+ * Changes the stage only. Cash, career, garage, Moving Day progress, seals and
+ * the profile are untouched.
+ */
+export function leaveParentsHouse(save, at = Date.now()) {
+  const entry = readEntry(save);
+  if (entry.mode !== 'new-life' || entry.stage !== 'family-home') return { ok: false, reason: 'Not in the parents\' house.', save };
+  return {
+    ok: true,
+    save: withEntry(save, { ...entry, stage: 'chester' }, at),
+    line: 'Left the house · your car is in the drive',
+  };
+}
+
+/**
+ * Skip Moving Day. Marks every objective done and moves the stage on, keeping
+ * the vehicle, cash, career and profile exactly as they are.
+ */
+export function skipMovingDay(save, at = Date.now()) {
+  const entry = readEntry(save);
+  if (entry.mode !== 'new-life') return { ok: false, reason: 'Moving Day belongs to a new life.', save };
+  const next = {
+    ...entry,
+    stage: entry.stage === 'family-home' ? 'chester' : entry.stage,
+    movingDay: { ...entry.movingDay, done: MOVING_DAY.map((row) => row.id) },
+  };
+  return {
+    ok: true,
+    save: withEntry(save, next, at),
+    line: `Moving Day skipped · ${MOVING_DAY.length}/${MOVING_DAY.length} · car, cash and career kept`,
+  };
+}
+
 export function movingDayState(save) {
   const entry = readEntry(save);
   const done = new Set(entry.movingDay.done);

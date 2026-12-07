@@ -204,8 +204,12 @@ export function stepFoot(state, input, world = {}, dt = 1 / 60) {
   z = move.z;
 
   const index = world.surfaces || null;
+  // groundAt already allows one stepHeight above the feet. Adding it here too
+  // let the probe see ledges two steps up, pick one as "ground", then refuse to
+  // climb it — which is how a staircase could shadow its own treads and how a
+  // walker could stand under a roof it should have climbed onto.
   const probe = groundAt(index, x, z, {
-    feetY: feetY + (options.stepHeight ?? FOOT.stepHeight),
+    feetY,
     stepHeight: options.stepHeight ?? FOOT.stepHeight,
     slopeLimit: world.slopeLimit ?? FOOT.slopeLimit,
   });
