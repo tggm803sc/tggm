@@ -11,6 +11,7 @@
  */
 import * as THREE from 'three';
 import { box, material } from './meshes.js';
+import { defineDoorExit } from './door-exits.js';
 
 const WALL = 0.3;
 const CEILING = 2.75;
@@ -534,17 +535,26 @@ export function buildFamilyHome({ settings = {} } = {}) {
     // strip of porch; there is no Chester around it, so a player who walks out
     // is handed to the neighbourhood with the car in the drive instead of
     // standing on a porch slab under empty sky.
-    exit: {
+    doorExit: defineDoorExit({
+      from: 'scene-family-home',
+      to: 'scene-neighborhood',
+      axis: 'z',
       z: 7.2,
       minX: -0.95,
       maxX: 0.95,
-      scene: 'scene-neighborhood',
-      // Facing west, down the porch toward the driveway: the chase camera then
-      // sits over open lawn instead of burying itself in the house behind you,
-      // so the first thing out of the door is the street and the car.
-      spawn: { x: 0, z: 9.2, heading: -Math.PI / 2 },
+      // The porch roof overhangs to z = 10.4. Standing beyond it puts the whole
+      // chase boom in open air, so the exit establishes the street instead of
+      // starting the lens inside the roof slab.
+      spawn: { x: 0, z: 10.8, heading: -Math.PI / 2 },
+      event: 'home-leave',
       label: 'Moving Day · your car is in the driveway · drive toward Charlotte',
-    },
+    }),
+    // Camera-only solids: the foot camera resolves its boom against these as
+    // well as the walls, so an overhang above head height cannot swallow the
+    // lens. They are not walk colliders and do not change the floor plan.
+    cameraBlockers: [
+      { minX: -9.6, maxX: 9.6, minZ: 8.0, maxZ: 10.4, minY: 2.32, maxY: 2.48, top: 2.48, tag: 'porch-roof' },
+    ],
     homeAnchors: HOME_ANCHORS,
     rooms: HOME_ROOMS,
     // The camera rig reads this so an interior boom is not left in the roof.

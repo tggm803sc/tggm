@@ -3,6 +3,7 @@
  */
 import * as THREE from 'three';
 import { box, material, signBoard } from './meshes.js';
+import { defineDoorExit } from './door-exits.js';
 import { dressInterior } from './interior-dressing.js';
 import { buildStudio808Signature } from './signature-furniture.js';
 
@@ -213,6 +214,19 @@ export function buildStudio({ settings = {} } = {}) {
     ceiling: height,
     console: { x: 0, z: 1.9, radius: 2.4 },
     bounds: { minX: -7.4, maxX: 7.4, minZ: -6, maxZ: 6 },
+    // The south wall opens onto Studio Row. The front step is the district, so a
+    // player who walks out of a free-roam session ends up outside 808 rather
+    // than in the last mission scene they entered from.
+    doorExit: defineDoorExit({
+      from: 'scene-studio',
+      to: 'scene-district',
+      axis: 'z',
+      z: 5.6,
+      minX: -1.0,
+      maxX: 1.0,
+      spawn: { x: -124, z: -112.8, heading: Math.PI },
+      label: 'Studio 808 · Studio Row · back on the street',
+    }),
     map: {
       roads: [],
       buildings: [{ x: 0, z: 0, w: width, d: depth, label: 'Studio 808' }],

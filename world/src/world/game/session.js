@@ -136,6 +136,7 @@ import { closeVehicleDoor, openVehicleDoor, updateVehicleDoors, vehicleDoorState
 import { VEHICLE_CAMERA_MODES, vehicleCameraMode, resolveVehicleCamera, resolveCameraCollision } from './vehicle-camera.js';
 import { mergeColliders, placementCollider } from './placement-solids.js';
 import { resolveFootCamera } from './foot-camera.js';
+import { crossedDoorExit } from './door-exits.js';
 import {
   MOUNT_RETRY_AFTER,
   mountFailureMessage,
@@ -3203,13 +3204,13 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   /** Step out of the house into the Chester block, with the car in the drive. */
   function leaveHome() {
     // Read the exit before loading: `loadScene` replaces `sceneInfo`. The spawn
-    // is the porch outside the door, facing Main Street, so the street is what
-    // the player sees behind them rather than the inside of a shell.
-    const exit = sceneInfo?.exit;
-    loadScene(exit?.scene || 'scene-neighborhood', null, {
+    // is the front walk outside the door, clear of the porch overhang, so the
+    // street is what the player sees rather than the inside of a shell.
+    const exit = sceneInfo?.doorExit;
+    loadScene(exit?.to || 'scene-neighborhood', null, {
       freeRoam: true,
       intro: false,
-      spawn: exit?.spawn || { x: 0, z: 9.2, heading: -Math.PI / 2 },
+      spawn: exit?.spawn || { x: 0, z: 10.8, heading: -Math.PI / 2 },
     });
     updateCamera(1 / 60, true);
     hud.showTutorial(exit?.label || 'Moving Day · your car is in the driveway · drive toward Charlotte', 7);
@@ -4666,24 +4667,38 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   }
 
   /**
-   * Walking out of the front door.
+   * Walking through an exterior door.
    *
-   * `sceneInfo.exit` is a line on the floor: cross it and the scene hands the
-   * player over to the place the door leads. The family home has a porch but no
-   * city around it, so this is what makes "walk straight out" mean "into the
-   * street" instead of "onto a slab in the void".
+   * The contract lives in `door-exits.js`; every interior that opens onto a
+   * street declares its own line, target scene and standing spot. A mission
+   * scene keeps its scripted E ring, so a run cannot be abandoned by brushing a
+   * doorway, and a venue round trip leaves through the state-preserving path
+   * that `enterVenue` set up.
    */
-  function crossedHomeExit() {
-    const exit = sceneInfo?.exit;
+  function doorwayCrossed() {
+    const exit = sceneInfo?.doorExit;
     if (!exit || mode !== 'foot') return false;
-    if (player.z < exit.z) return false;
-    if (exit.minX != null && player.x < exit.minX) return false;
-    if (exit.maxX != null && player.x > exit.maxX) return false;
-    // The same event the E prompt raises, so the Moving Day list and the entry
-    // stage agree whether the player walked out or pressed a key at the door.
-    callbacks.onHomeAction?.('leave', { save, sceneId: currentSceneId });
-    leaveHome();
+    if (currentMissionId) return false;
+    if (!crossedDoorExit(exit, player, mode)) return false;
+    leaveThroughDoor(exit);
     return true;
+  }
+
+  function leaveThroughDoor(exit) {
+    if (exit.event === 'home-leave') {
+      // The Moving Day event and the entry stage belong to the home only; a
+      // venue must never be able to raise them.
+      callbacks.onHomeAction?.('leave', { save, sceneId: currentSceneId });
+    } else if (exit.event === 'venue-leave' && sceneInfo?.venue && outside) {
+      // leaveVenue restores the street position, the parked car, the clock and
+      // the mission elapsed time it captured on the way in.
+      leaveVenue();
+      return;
+    }
+    loadScene(exit.to, null, { freeRoam: true, intro: false, spawn: exit.spawn });
+    updateCamera(1 / 60, true);
+    hud.showTutorial(exit.label || 'Out the door.', 7);
+    engine.renderer.domElement.focus?.();
   }
 
   function updateFoot(delta) {
@@ -4776,9 +4791,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       footState = tick;
       footLastTick = tick;
     }
-    // The doorway is the edge of the scene, not scenery: step through it and the
-    // Chester block loads, so nothing is ever played on the house's empty plinth.
-    if (crossedHomeExit()) return;
+    // A declared doorway is the edge of the scene, not scenery: step through it
+    // and the place it leads to loads, so nothing is played in an empty shell.
+    if (doorwayCrossed()) return;
     playerMesh.position.set(player.x, player.y || 0, player.z);
     playerMesh.rotation.y = player.heading;
     if (playerFigure) {
@@ -5197,7 +5212,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       target: targetPoint,
       desired,
       heading,
-      colliders: solidColliders(),
+      colliders: [...solidColliders(), ...(sceneInfo?.cameraBlockers || [])],
       shoulder: footShoulder,
     });
     footShoulder = solvedRig.shoulder;
