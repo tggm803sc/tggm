@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>TGG Vehicle Design Studio 2027</title>
+  <style>
+    body { margin:0; font-family:sans-serif; background:#111; color:#eee; }
+    #canvas { width:100vw; height:100vh; display:block; }
+    #ui { position:fixed; top:10px; left:10px; background:rgba(0,0,0,.6); padding:10px; border-radius:8px; }
+    select, button { margin:4px; }
+  </style>
+</head>
+<body>
+  <canvas id="canvas"></canvas>
+  <div id="ui">
+    <select id="vehicle"></select>
+    <select id="paint">
+      <option value="0x336699">Blue</option>
+      <option value="0xcc3333">Red</option>
+      <option value="0x228833">Green</option>
+    </select>
+    <button id="reset">Reset view</button>
+    <div id="stats"></div>
+  </div>
+  <script type="module" src="/src/studio/vehicle-studio.js"></script>
+</body>
+</html>
