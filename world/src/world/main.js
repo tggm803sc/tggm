@@ -642,6 +642,7 @@ function markMovingDay(id) {
   RUNTIME.save = result.save;
   persistSave();
   RUNTIME.hud?.setSave?.(RUNTIME.save);
+  RUNTIME.session?.syncSave?.(RUNTIME.save);
   RUNTIME.hud?.showToast?.(result.line, 3.6);
 }
 
@@ -1765,7 +1766,13 @@ function startGame(missionId, options = {}) {
         hud.setSave(RUNTIME.save);
         return RUNTIME.save;
       },
-      onHomeAction: (action, context) => handleHomeAction(action, context),
+      onHomeAction: (action, context) => {
+        handleHomeAction(action, context);
+        // Life interactions replace the immutable save. Update the running
+        // scene before refreshing its next-objective map.
+        RUNTIME.session?.syncSave?.(RUNTIME.save);
+        RUNTIME.session?.syncPhone?.();
+      },
       onWildTick: (payload) => handleWildTick(payload),
       onVehicle: ({ vehicleId, meters }) => {
         // Moving Day: the first metres on the road finish the chapter.
