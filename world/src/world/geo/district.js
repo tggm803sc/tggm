@@ -193,6 +193,13 @@ export function attachRealPlace(root, slug, options = {}) {
     handle.promise = Promise.resolve(null);
     return handle;
   }
+  // Scenes are also built outside a browser (tests, headless analysis) where a
+  // relative URL cannot be fetched. Those builds simply have no real fabric.
+  if (typeof window === 'undefined' && !options.base) {
+    handle.skipped = true;
+    handle.promise = Promise.resolve(null);
+    return handle;
+  }
   handle.promise = buildRealPlace(slug, options).then(place => {
     handle.place = place;
     handle.ready = true;
