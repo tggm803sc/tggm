@@ -128,6 +128,18 @@ export const MOVE_IN = Object.freeze([
   { id: 'neighbors', label: 'Meet the neighbours', hint: 'Two of the five, at least.' },
 ]);
 
+/**
+ * Unit 2B's two lived-in interaction points that are not move-in chores.
+ *
+ * They live here as pure data because they describe the apartment, not the
+ * renderer. The scene imports and merges them with its existing anchors; the
+ * move-in checklist and save shape stay unchanged.
+ */
+export const UNIT_2B_DETAIL_ANCHORS = Object.freeze([
+  { id: 'living', label: 'Living room', prompt: 'Sit down in the living room', x: 10.5, z: 4.2, radius: 1.8 },
+  { id: 'bathroom', label: 'Bathroom', prompt: 'Use the bathroom', x: 8.25, z: 0.35, radius: 1.6 },
+]);
+
 const round = (value) => Math.round(Number(value) || 0);
 
 export function defaultApartment() {

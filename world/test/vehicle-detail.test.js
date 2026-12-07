@@ -15,6 +15,7 @@ import { updateVanInstruments } from '../src/world/game/van-cockpit.js';
 import { updateSedanInstruments } from '../src/world/game/sedan-cockpit.js';
 import { buildVehicle } from '../src/world/game/vehicle-factory.js';
 import { VEHICLE_CAMERA_IDS, vehicleCameraPose } from '../src/world/game/vehicle-camera.js';
+import { vehicleConfig } from '../src/world/game/vehicle-config.js';
 
 const dom = installDom();
 after(() => dom.restore());
@@ -98,4 +99,30 @@ test('every authored camera mode still resolves after the cab changes', () => {
     seen.add(`${pose.position.x.toFixed(2)}|${pose.position.z.toFixed(2)}`);
   }
   assert.equal(seen.size, VEHICLE_CAMERA_IDS.length, 'no two modes collapse onto one pose');
+});
+
+test('the motorcycle is a distinct two-wheel body with a rider contract', () => {
+  const bike = buildVehicle('motorcycle');
+  assert.equal(bike.name, 'motorcycle');
+  assert.ok(bike.getObjectByName('motorcycle-wheel-front'), 'front wheel exists');
+  assert.ok(bike.getObjectByName('motorcycle-wheel-rear-spin'), 'rear wheel exists');
+  assert.equal(bike.userData.motionRig.wheels.length, 2, 'the motion rig has exactly two wheels');
+  assert.ok(bike.getObjectByName('motorcycle-grip-left'), 'the left hand grip is a real target');
+  assert.ok(bike.getObjectByName('motorcycle-grip-right'), 'the right hand grip is a real target');
+  assert.equal(bike.userData.seatCount, 2, 'rider and pillion');
+  assert.equal(bike.userData.doorCount, 0, 'a motorcycle has no hinged doors');
+  assert.ok(bike.userData.lights?.headlight, 'the single headlight is wired to the lighting contract');
+  assert.equal(bike.userData.lights.headlightLamps.length, 1, 'one lamp, not a car pair');
+  assert.ok(bike.userData.updateInstruments, 'the shared session can update the bike cluster');
+
+  const config = bike.userData.vehicleConfig;
+  assert.equal(config.id, 'motorcycle');
+  assert.ok(config.collision.halfWidth < 0.6, 'the collision box is narrow');
+  assert.ok(config.dimensions.length < 2.5, 'the body is shorter than a sedan');
+  assert.ok(config.tuning.maxSpeed < vehicleConfig('sports-coupe').tuning.maxSpeed, 'it is not the fastest class');
+  assert.ok(config.tuning.steerSpeed > vehicleConfig('family-sedan').tuning.steerSpeed, 'it turns in faster');
+
+  bike.userData.updateInstruments(bike, { speed: 10, fuel: 50, brake: 0, dt: 0, direction: 'D', engine: 'running' });
+  assert.equal(bike.userData.instruments.speedKmh, 36);
+  assert.equal(bike.userData.instruments.fuel, 50);
 });

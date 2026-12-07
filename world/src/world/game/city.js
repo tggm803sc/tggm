@@ -29,6 +29,7 @@ import { streetLifeAt } from '../street-life.js';
 import { nightFactor } from '../lighting.js';
 import { buildStreetLifeLayer } from './street-life-layer.js';
 import { buildStreetDetail } from './world-detail.js';
+import { buildStreetFurniture, subtractRectHoles } from './street-furniture.js';
 /**
  * Shared surface materials.
  *
@@ -1983,12 +1984,30 @@ export function buildDistrict({
   // share a top face.
   footwayRects().forEach((rect) => root.add(pavementRun(rect.w, rect.d, rect.x, rect.z)));
 
+  // Dropped kerbs and bike parking. Built before the kerb so each crossing can
+  // cut its own gap in the stone, and added before the static merge. Racks sit
+  // on the pavement centreline, away from junction mouths and tree pits.
+  const streetFurniture = buildStreetFurniture({
+    intersections: INTERSECTIONS,
+    roadsX: ROADS_X,
+    roadsZ: ROADS_Z,
+    footways: footwayRects(),
+    carriageways: carriagewayRects(),
+    trees: plan.furniture.trees,
+    quality,
+    density,
+    roadY: ROAD_Y,
+    footwayY: FOOTWAY_Y,
+  });
+
   // Kerbs: a real 24 cm edge along every carriageway, stopping at each junction
-  // mouth. The old pair of 356 m boxes ran straight across all four cross
-  // streets — a 30 cm wall through the middle of every intersection.
+  // mouth and at every dropped kerb. The old pair of 356 m boxes ran straight
+  // across all four cross streets — a 30 cm wall through every intersection.
   const curb = kerbMaterial();
-  const kerbGeometries = kerbRects().map((rect) => new THREE.BoxGeometry(rect.w, KERB_TOP + 0.02, rect.d)
-    .translate(rect.x, KERB_TOP - 0.13, rect.z));
+  const kerbGeometries = kerbRects()
+    .flatMap((rect) => subtractRectHoles(rect, streetFurniture.kerbCutouts))
+    .map((rect) => new THREE.BoxGeometry(rect.w, KERB_TOP + 0.02, rect.d)
+      .translate(rect.x, KERB_TOP - 0.13, rect.z));
   if (kerbGeometries.length) {
     const merged = mergeGeometries(kerbGeometries, false);
     kerbGeometries.forEach((geometry) => geometry.dispose());
@@ -2046,6 +2065,11 @@ export function buildDistrict({
     tactile.receiveShadow = true;
     root.add(tactile);
   }
+
+  // The tactile pads above mark where a crossing meets the footway. The ramps
+  // themselves were cut into the kerb above; adding their group here keeps the
+  // street-furniture draw calls together with the rest of the pavement layer.
+  root.add(streetFurniture.group);
 
   // Cast-iron gully grates along the avenue gutters, flush in the channel. One
   // merged mesh for all of them; they are the detail that tells the eye the
@@ -2652,6 +2676,7 @@ export function buildDistrict({
     // Surface detail is exposed so weather refreshes can update the water
     // without rebuilding the district.
     streetDetail,
+    streetFurniture: streetFurniture.stats,
     npcs,
     landmarks,
     rings: { venue: venueRing, booth: boothRing },

@@ -94,21 +94,23 @@ test('buying another class spends its price and owns it', () => {
   assert.equal(again.cost, 0);
 });
 
-test('a class cannot be bought without the cash, or driven without a body', () => {
+test('a class cannot be bought without the cash, but the motorcycle can be owned', () => {
   const broke = fresh({ cash: 100 });
   const refused = chooseVehicle(broke, 'luxury-sedan', { purchase: true });
   assert.equal(refused.ok, false);
   assert.match(refused.reason, /costs/);
   assert.equal(broke.world.garage.activeVehicleId, 'family-sedan', 'a refused purchase changes nothing');
 
-  const bike = chooseVehicle(fresh(), 'motorcycle');
-  assert.equal(bike.ok, false);
-  assert.match(bike.reason, /no drivable body/);
+  const rider = chooseVehicle(fresh({ cash: 2500 }), 'motorcycle', { purchase: true });
+  assert.equal(rider.ok, true, 'the motorcycle is a real drivable class');
+  assert.equal(rider.cost, 1900);
+  assert.equal(rider.save.world.garage.activeVehicleId, 'motorcycle');
+  assert.equal(readEntry(rider.save).vehicleId, 'motorcycle');
 });
 
-test('the catalogue is ten classes, nine drivable, each a real vehicle config', () => {
+test('the catalogue is ten classes, ten drivable, each a real vehicle config', () => {
   assert.equal(VEHICLE_CATALOG.length, 10);
-  assert.equal(drivableVehicles().length, 9);
+  assert.equal(drivableVehicles().length, 10);
   const classes = new Set(VEHICLE_CATALOG.map((v) => v.klass));
   assert.equal(classes.size, 10, 'every class is distinct');
   assert.ok(classes.has('Motorcycle') && classes.has('Cargo van'));

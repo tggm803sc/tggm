@@ -7,16 +7,18 @@
  *   driverSeat, seats, paint, dashboard, controls, instruments,
  *   updateInstruments, cockpitHands, wheelGrips, pedalContacts, lights
  *
- * Both vehicles are procedural today. The factory still owns the lifecycle so
+ * All three bodies are procedural today. The factory still owns the lifecycle so
  * a future GLB-backed vehicle can load and dispose through the same path.
  */
 import { makeVan } from './meshes.js';
 import { makeSedan } from './sedan.js';
+import { makeMotorcycle } from './motorcycle.js';
 import { vehicleConfig, isVehicleType } from './vehicle-config.js';
 
 const BUILDERS = Object.freeze({
   'cargo-van': makeVan,
   'performance-sedan': makeSedan,
+  motorcycle: makeMotorcycle,
 });
 
 /**

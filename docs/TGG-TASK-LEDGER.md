@@ -153,6 +153,17 @@ nothing here is padded to reach a round number.
   44 px. The start card scrolls in landscape (at 640×360: 328 px visible against
   569 px of content) but the 44 px CTA sits above the fold at y=248.
 
+## Phase 21 — Batch 16 playable content (motorcycle, apartment, street)
+
+| ID | Unit | Files | Evidence | Status |
+| --- | --- | --- | --- | --- |
+| WU-0119 | Velocity Cycle is a real third vehicle body, not a scaled sedan | `world/src/world/game/motorcycle.js`, `vehicle-config.js`, `vehicle-factory.js`, `entry.js` | Two-wheel geometry, rider grips and pegs, two seats, own camera/tuning; 22 focused entry/vehicle tests pass | verified in unit tests and browser |
+| WU-0120 | Motorcycle is selectable and drivable in the live build | `world/src/world/entry.js` | Free-roam browser: `debugSetVehicleType('motorcycle')` seated the rider, speed reached 7.97 m/s (28.7 km/h), prompt changed to “Stop the motorcycle to get out”; reload kept Velocity Cycle active | verified in browser |
+| WU-0121 | Apartment 2B is furnished and its doorway is clear | `world/src/world/game/apartment-scene.js`, `life/apartments.js` | Bed/living/kitchen/bath/studio detail, two new anchors; boxes moved out of a 0.89 m doorway; 33 focused apartment/walkability checks pass | verified by tests; interior viewed in browser |
+| WU-0122 | Street furniture adds dropped kerbs and bike parking | `world/src/world/game/street-furniture.js`, `city.js` | 48 ramps, 12/8/4 racks by profile, 24/16/8 bollards in 3 merged meshes, no new lights or colliders; 22 focused street tests pass | verified by tests, not visually isolated |
+| WU-0123 | First studio project can be created, bounced, released and reloaded | existing `studio-console-ui.js`, `releases.js` | 5/5 MediaRecorder self-test; 1.3 s vocal; 0.2 MB WAV bounce; “First Night” released as `master-001`, saved in `world.music.tracks`, survived a real reload | verified in browser |
+| WU-0124 | Full suite and production build after Batch 16 | — | `npm test` 2,112 tests, 2,109 pass, 0 fail, 3 skipped; `npm run build` exit 0 | verified |
+
 ## Blocked
 
 | ID | Unit | Why |
@@ -163,11 +174,15 @@ nothing here is padded to reach a round number.
 
 ## Resume pointer — next batch (priority order)
 
-1. **WU-0116** Frame-time measurement harness (no invented FPS numbers).
-2. **WU-0117** `tgg-app` empty/loading states on `/play`.
-3. **WU-0118 candidate** The completion card's `run queued, will retry` note on a
-   build with no API base: decide whether to disable cloud sync there or reword
-   the line, so a static deploy never promises a sync that cannot happen.
+1. **WU-0116** Frame-time measurement harness (no invented FPS numbers). Batch 16
+   browser measurements stayed at the software-renderer floor of 27 fps, so no
+   hardware performance claim is made.
+2. **WU-0125 candidate** Give the motorcycle a bespoke rider lean/steering clip;
+   the current rider uses the shared seat fit.
+3. **WU-0126 candidate** Run the full Chester → Charlotte drive on normal
+   controls through the apartment door and into the recording corner as one
+   uninterrupted acceptance run. Batch 16 verified the scenes and systems
+   separately, not the whole drive.
 
 Touch targets now have real numbers at five sizes (portrait 375×667, 360×640;
 landscape 667×375, 640×360, 740×360), all measured with a genuine coarse pointer.

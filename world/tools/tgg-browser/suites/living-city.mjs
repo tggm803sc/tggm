@@ -80,7 +80,9 @@ function mountProbe() {
 async function createCareer(session, baseURL, name) {
   const page = session.page;
   await session.goto(`${await worldUrl(baseURL)}#debug`);
-  await page.getByRole('button', { name: /start career/i }).first().click();
+  // The entry screen calls it "Start a New Life" and appends a subtitle to the
+  // accessible name; "Start career" is only the wizard's final button.
+  await page.getByRole('button', { name: /^start a new life/i }).first().click();
   await page.getByLabel('Character name').first().fill(name);
   await page.getByRole('button', { name: /^continue$/i }).first().click();
   for (let step = 0; step < 3; step += 1) {
@@ -91,7 +93,13 @@ async function createCareer(session, baseURL, name) {
     await page.getByRole('button', { name: /^(continue|start career)$/i }).first().click();
     await page.waitForTimeout(800);
   }
-  await page.waitForTimeout(2500);
+  // The wizard ends on Profile, then a new life picks its first ride before the
+  // world exists; the picker is the last gate, not part of the wizard.
+  await page.getByRole('button', { name: /^start career$/i }).first().click();
+  await page.getByRole('heading', { name: 'Pick a car', exact: true }).waitFor();
+  await page.locator('.w-menu-entry:not(.is-disabled)').first().click();
+  await page.waitForFunction(() => Boolean(window.__TGG_WORLD__), null, { timeout: 20000 });
+  await page.waitForTimeout(1500);
 }
 
 /** Close the opening mission's dialogue so the simulation loop stops being blocked. */
@@ -900,6 +908,14 @@ export const livingCity = {
             return `tapped ACT and BRAKE · mode ${state.mode} · interact held ${before} → ${state.interact}`;
           } },
           { label: 'drive with the gas pedal and release it', check: async ({ session }) => {
+            // A Chester life opens inside the family home; step outside into the
+            // district before asking the session for a driver seat.
+            await session.evaluate(() => {
+              const world = window.__TGG_WORLD__;
+              world.hud.setPaused(false);
+              world.session.start('free-roam');
+            });
+            await session.page.waitForTimeout(3000);
             const before = await session.evaluate(() => {
               const world = window.__TGG_WORLD__;
               world.session.debugEnterVehicle('driver');
