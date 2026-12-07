@@ -98,6 +98,7 @@ export function inspectDuplicates(root, { limit = 8 } = {}) {
 /** A texture whose image never decoded is a missing texture, not a black one. */
 export function inspectTextures(root, { limit = 10 } = {}) {
   const broken = [];
+  const pending = [];
   const seen = new Set();
   eachObject(root, (node) => {
     if (!node?.isMesh) return;
@@ -108,15 +109,22 @@ export function inspectTextures(root, { limit = 10 } = {}) {
       const map = material.map;
       if (!map) return;
       const image = map.image;
-      const width = image?.width ?? image?.videoWidth ?? 0;
-      const height = image?.height ?? image?.videoHeight ?? 0;
-      if (!image || (!width && !height)) {
-        broken.push({ material: material.name || material.type, mesh: objectName(node) });
+      const width = image?.width ?? image?.videoWidth ?? image?.naturalWidth ?? 0;
+      const height = image?.height ?? image?.videoHeight ?? image?.naturalHeight ?? 0;
+      const sample = { material: material.name || material.type, mesh: objectName(node) };
+      // A network image that has not decoded yet has zero dimensions too. It is
+      // pending, not missing: reporting it as missing made a cold live load look
+      // like a broken ground texture.
+      if (image && image.complete === false && (image.src || image.currentSrc)) {
+        pending.push(sample);
+        return;
       }
+      if (!image || (!width && !height)) broken.push(sample);
     });
   });
   return finding('missing-textures', broken.length ? 'fail' : 'pass', {
     materials: seen.size,
+    pending: pending.length,
     count: broken.length,
     samples: broken.slice(0, limit),
   });

@@ -755,7 +755,9 @@ export const livingCity = {
             // Measure pacing over idle frames only: the soak above ran hundreds of
             // ticks inside one evaluate, which is not a frame time.
             await session.evaluate(() => window.__TGG_WORLD__.session.debugResetFrames());
-            await session.page.waitForTimeout(2500);
+            // Live textures decode over the network; give the inspector a settled
+            // scene instead of calling a mid-decode image "missing".
+            await session.page.waitForTimeout(6000);
             const report = await session.evaluate((sample) => window.__TGG_WORLD__.session.debugQc(sample), before);
             await session.saveText('qc-report.json', JSON.stringify(report, null, 2));
             const byName = Object.fromEntries(report.results.map((check) => [check.check, check]));

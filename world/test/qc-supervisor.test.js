@@ -56,14 +56,16 @@ test('duplicates: same geometry at the same place is reported', () => {
   assert.equal(result.samples[0].count, 2);
 });
 
-test('textures: a map whose image never decoded is a missing texture', () => {
+test('textures: a map whose image never decoded is missing, one still loading is pending', () => {
   const root = sceneOf([
     mesh({ name: 'good', material: { uuid: 'a', map: { image: { width: 64, height: 64 } } } }),
     mesh({ name: 'blank', material: { uuid: 'b', map: { image: null } } }),
+    mesh({ name: 'loading', material: { uuid: 'c', map: { image: { width: 0, height: 0, complete: false, src: '/assets/a.jpg' } } } }),
   ]);
   const result = inspectTextures(root);
   assert.equal(result.status, 'fail');
   assert.equal(result.count, 1);
+  assert.equal(result.pending, 1);
   assert.equal(result.samples[0].mesh, 'blank');
 });
 
