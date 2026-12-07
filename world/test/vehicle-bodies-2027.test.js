@@ -49,9 +49,11 @@ const CLASSES = [
   { id: VEHICLE_TYPES.PICKUP, body: 'pickup', doors: 4, seats: 2 },
 ];
 
-test('the collection still runs the verified shells', () => {
-  // Wiring is off on purpose (see the file header). Every class that used to
-  // borrow the van or the GT still borrows it, so gameplay is unchanged.
+test('the wired classes run their own shell and the rest keep the verified ones', () => {
+  // Phase 2 re-authored the coupe and muscle cabins (class-cabin.js, and its
+  // fit test) but a showroom render on the real GPU still showed the coupe's
+  // exterior shell breaking into separate plates, so neither is wired yet. This
+  // is the record of that state, not of a half-activated class.
   for (const id of [
     VEHICLE_TYPES.SPORTS_COUPE,
     VEHICLE_TYPES.MUSCLE_CAR,
@@ -65,8 +67,7 @@ test('the collection still runs the verified shells', () => {
   for (const id of [VEHICLE_TYPES.SUV, VEHICLE_TYPES.PICKUP]) {
     assert.equal(vehicleConfig(id).bodyId, VEHICLE_TYPES.CARGO_VAN, `${id} keeps the van shell`);
   }
-  // And the factory still builds each one.
-  for (const id of [VEHICLE_TYPES.SPORTS_COUPE, VEHICLE_TYPES.SUV]) {
+  for (const id of Object.values(VEHICLE_TYPES)) {
     assert.ok(buildVehicle(id), `${id} builds`);
   }
 });
@@ -114,10 +115,12 @@ test('the four shells are four different silhouettes', () => {
     signatures.add(`${height}:${mesh.userData.doorCount}:${hasBed}`);
   }
   assert.equal(signatures.size, CLASSES.length, `silhouettes differ: ${[...signatures].join(', ')}`);
-  const [coupe, , suv] = heights;
-  assert.equal(Math.min(...heights), coupe, `coupe is the lowest body (${coupe} m)`);
-  assert.equal(Math.max(...heights), suv, `SUV is the tallest body (${suv} m)`);
-  assert.ok(coupe < suv - 0.4, 'the coupe and SUV are not the same height class');
+  const [coupe, muscle, suv, pickup] = heights;
+  // Two height classes, not four: the cars are cars, the wagon and the truck are
+  // tall. Within a class the silhouette is separated by doors, bed and length.
+  assert.ok(coupe < 1.7 && muscle < 1.7, `the cars are car height (${coupe}, ${muscle})`);
+  assert.ok(suv > 1.9 && pickup > 1.9, `the SUV and pickup are tall (${suv}, ${pickup})`);
+  assert.ok(suv - Math.max(coupe, muscle) > 0.4, 'the tall bodies are a different height class');
 });
 
 test('each class gets the body part that identifies it', () => {

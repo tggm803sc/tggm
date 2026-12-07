@@ -211,6 +211,22 @@ after the roof/glass/headliner fixes of this batch. Street captures are black
 under SwiftShader — the world canvas never finishes loading there — so no
 gameplay recording exists for this batch.
 
+## Phase 21 — class cabins, phase 2 (worktree `phase2`, branch `feat/world-human-motor-reality-2027-p2`)
+
+| ID | Unit | Files | Evidence | Status |
+| --- | --- | --- | --- | --- |
+| C-01 | Parametric class cabin: floor, footwell, firewall, seats with headrests, dash with binnacle and screens, centre console, wheel with grips, pedals with toe contacts, headliner with mirror/visors/domes, pillars, sill and door-card trim, boot or pickup bed, cabin light, live cluster | `world/src/world/game/class-cabin.js` (new) | `world/test/class-cabin.test.js`: 5 tests, cabin contract complete on both bodies | verified (unit) |
+| C-02 | Coupe and muscle re-authored onto it; their roofs, screens, A-pillars, bonnets and door glass moved to the cabin volume so glass reaches the roofline and the dash stays behind the screen base | `world/src/world/game/vehicle-bodies.js` | same test file: liner under roof, seats clear the liner plane, dash behind screen, glass top within 0.1 m of roof, wheel ahead of seat and inboard of the screen | verified (unit) |
+| C-03 | Cabin inspection page for interior captures (`cabin-preview.html`, `?body=coupe\|muscle&view=driver\|dash\|side`), not part of the game bundle | `world/cabin-preview.html`, `world/src/world/game/cabin-preview.js` | screenshots in `world/screenshots/2027-phase2/` | verified (real GPU) |
+| C-04 | Real-GPU measurement: cabin scene at 1280×800 renders p50 6.1 ms / p95 6.1 ms, 48 draw calls, 9,374 triangles, 56 geometries, 5 textures on an RTX 4060 via ANGLE D3D11 | `world/src/world/game/cabin-preview.js` | frame-runner in that page; numbers above | verified |
+| C-05 | Coupe and muscle remain **unwired**: a real-GPU showroom render still shows the coupe exterior breaking into separate plates (roof, bonnet and rear deck floating apart), so `bodyId` stays off and the collection keeps the verified van/GT shells | `world/src/world/game/vehicle-config.js`, `world/test/vehicle-bodies-2027.test.js` | `world/screenshots/2027-phase2/coupe-exterior.png` | not shipped |
+
+Next in this phase: the class **exteriors**. The cabins fit now, and the harness
+(unit invariants plus a GPU capture page) is in place; what is left on the four
+bodies is the shell itself — continuous side panels between the wheels, a
+roof joined to the beltline by real pillars, and glass flush with both. Re-author
+those, re-run `class-cabin.test.js`, then wire `bodyId` one class at a time.
+
 Touch targets now have real numbers at five sizes (portrait 375×667, 360×640;
 landscape 667×375, 640×360, 740×360), all measured with a genuine coarse pointer.
 

@@ -21,7 +21,7 @@
  */
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { buildSedanCockpit, updateSedanInstruments } from './sedan-cockpit.js';
+import { buildClassCabin, cabinSpecFor } from './class-cabin.js';
 import { buildVanCockpit, updateVanInstruments } from './van-cockpit.js';
 import { material, box } from './meshes.js';
 import { attachVehicleLighting, updateVehicleLighting } from './vehicle-lighting.js';
@@ -242,14 +242,19 @@ export function makeCoupe(config) {
   group.userData.paint = f.paint;
   group.userData.chrome = f.trim;
 
-  const cockpit = buildSedanCockpit();
+  // The cabin is authored for this body, not borrowed: the volume below is the
+  // greenhouse this builder actually creates, down to the cowl and the screen
+  // base, and every seat, dash and liner number is fitted to it.
+  const cabinSpec = cabinSpecFor(config, 'coupe', {
+    floorY: 0.3,
+    beltY: 0.78,
+    roofY: 1.3,
+    screenZ: 1.0,
+    cabinBackZ: -0.9,
+  });
+  const cockpit = buildClassCabin(cabinSpec);
   cockpit.paint = f.paint;
   cockpit.chrome = f.trim;
-  // The borrowed headliner is authored at the GT's 1.38 m roof line. This body
-  // tops out at 1.32 m, so the whole liner group drops with it instead of
-  // hanging through the paint.
-  const coupeHeadliner = cockpit.group.getObjectByName('sedan-headliner');
-  if (coupeHeadliner) coupeHeadliner.position.y -= 0.06;
   const doors = {};
 
   // Lower body: a long nose, a short deck and sills that tuck in under the
@@ -262,12 +267,12 @@ export function makeCoupe(config) {
   group.add(box(1.84, 0.04, 2.0, f.interior, [0, 0.3, 0.28]));
 
   // Bonnet: long, low and wider at the base than the cabin, with power bulges.
-  const bonnet = box(1.76, 0.07, 1.5, f.paint, [0, 0.78, 1.66]);
+  const bonnet = box(1.76, 0.07, 1.3, f.paint, [0, 0.78, 1.78]);
   bonnet.rotation.x = -0.045;
   group.add(bonnet);
   [-0.62, 0.62].forEach((x) => {
-    const bulge = new THREE.Mesh(new RoundedBoxGeometry(0.3, 0.05, 1.2, 2, 0.02), f.paint);
-    bulge.position.set(x, 0.79, 1.62);
+    const bulge = new THREE.Mesh(new RoundedBoxGeometry(0.3, 0.05, 1.02, 2, 0.02), f.paint);
+    bulge.position.set(x, 0.79, 1.74);
     bulge.rotation.x = -0.045;
     group.add(bulge);
   });
@@ -275,18 +280,21 @@ export function makeCoupe(config) {
   // Fastback greenhouse: roof short and set back, rear glass raked flat.
   // The roof runs from the tail to the windscreen header: a short roof plate
   // left a 0.6 m hole over the front seats, which read as an open cockpit.
-  const roof = new THREE.Mesh(new RoundedBoxGeometry(1.66, 0.05, 1.72, 3, 0.04), f.paint);
-  roof.position.set(0, 1.32, 0.0);
+  const roof = new THREE.Mesh(new RoundedBoxGeometry(1.66, 0.05, 2.04, 3, 0.04), f.paint);
+  roof.position.set(0, 1.3, 0.03);
   group.add(roof);
   // A-pillars carry the roof over the screen, and the header closes the seam.
   [-0.78, 0.78].forEach((x) => {
-    const aPillar = box(0.07, 0.66, 0.07, f.paint, [x, 1.22, 0.66]);
-    aPillar.rotation.x = -0.66;
+    const aPillar = box(0.07, 0.58, 0.07, f.paint, [x, 1.04, 0.94]);
+    aPillar.rotation.x = -0.62;
     group.add(aPillar);
   });
-  group.add(box(1.62, 0.05, 0.12, f.paint, [0, 1.32, 0.8]));
-  const windshield = box(1.68, 0.62, 0.03, f.screen, [0, 1.09, 0.62]);
-  windshield.rotation.x = -0.68;
+  group.add(box(1.62, 0.05, 0.1, f.paint, [0, 1.3, 0.98]));
+  // Screen base on the cowl at 1.0, header under the roof at 1.3: the span the
+  // cabin spec was fitted to, and far enough ahead of the seat for a real
+  // driving position.
+  const windshield = box(1.68, 0.58, 0.03, f.screen, [0, 1.04, 1.0]);
+  windshield.rotation.x = -0.62;
   group.add(windshield);
   const backlight = box(1.5, 0.72, 0.03, f.glass, [0, 1.02, -1.32]);
   backlight.rotation.x = 0.92;
@@ -316,7 +324,7 @@ export function makeCoupe(config) {
     door.position.set(sideSign * 0.9, 0, 0.72);
     door.add(box(0.05, 0.46, 1.34, f.paint, [sideSign * 0.006, 0.54, -0.34]));
     // Frameless glass runs from the beltline to the roof rail at 1.32 m.
-    door.add(box(0.025, 0.42, 1.02, f.glass, [sideSign * -0.008, 1.11, -0.2]));
+    door.add(box(0.025, 0.52, 1.02, f.glass, [sideSign * -0.008, 1.02, -0.2]));
     const handle = new THREE.Mesh(new RoundedBoxGeometry(0.022, 0.032, 0.15, 2, 0.01), f.trim);
     handle.position.set(sideSign * 0.038, 0.82, -0.52);
     door.add(handle);
@@ -421,7 +429,7 @@ export function makeCoupe(config) {
     group,
     config,
     cockpit,
-    updateCockpit: updateSedanInstruments,
+    updateCockpit: cockpit.update,
     doors,
     wheelPivots,
     wheels,
@@ -449,7 +457,15 @@ export function makeMuscle(config) {
   group.userData.chrome = f.trim;
   const stripe = vehiclePaint('#e8e4d8', { roughness: 0.28, metalness: 0.2, clearcoat: 0.6 });
 
-  const cockpit = buildSedanCockpit();
+  const cabinSpec = cabinSpecFor(config, 'muscle', {
+    floorY: 0.32,
+    beltY: 0.84,
+    roofY: 1.38,
+    screenZ: 1.05,
+    cabinBackZ: -1.1,
+    rearSeatZ: -0.72,
+  });
+  const cockpit = buildClassCabin(cabinSpec);
   cockpit.paint = f.paint;
   cockpit.chrome = f.trim;
   const doors = {};
@@ -463,32 +479,32 @@ export function makeMuscle(config) {
   group.add(box(1.86, 0.04, 2.0, f.interior, [0, 0.32, 0.2]));
 
   // Bonnet with a raised centre and a shaker scoop.
-  const bonnet = box(1.84, 0.1, 1.62, f.paint, [0, 0.86, 1.7]);
+  const bonnet = box(1.84, 0.1, 1.45, f.paint, [0, 0.86, 1.78]);
   group.add(bonnet);
   const scoop = new THREE.Mesh(new RoundedBoxGeometry(0.56, 0.14, 0.52, 2, 0.03), f.dark);
-  scoop.position.set(0, 0.95, 1.62);
+  scoop.position.set(0, 0.95, 1.72);
   group.add(scoop);
   group.add(box(0.46, 0.03, 0.1, f.paint, [0, 0.96, 1.9]));
   // Twin stripes, bonnet to boot, laid just proud of the paint.
   [-0.2, 0.2].forEach((x) => {
-    group.add(box(0.15, 0.012, 1.6, stripe, [x, 0.916, 1.7]));
+    group.add(box(0.15, 0.012, 1.43, stripe, [x, 0.916, 1.78]));
   });
 
   // Upright cabin: taller windscreen, thick C-pillar, flat roof.
   // Roof reaches the windscreen header: the upright screen tops out at about
   // z = 0.84, so a 1.24 m plate centred at -0.34 left the cabin open in front.
-  const roof = new THREE.Mesh(new RoundedBoxGeometry(1.74, 0.07, 1.86, 2, 0.03), f.paint);
-  roof.position.set(0, 1.4, -0.02);
+  const roof = new THREE.Mesh(new RoundedBoxGeometry(1.74, 0.07, 2.24, 2, 0.03), f.paint);
+  roof.position.set(0, 1.38, -0.02);
   group.add(roof);
   [-0.2, 0.2].forEach((x) => {
-    group.add(box(0.15, 0.014, 1.78, stripe, [x, 1.44, -0.02]));
+    group.add(box(0.15, 0.014, 2.16, stripe, [x, 1.42, -0.02]));
   });
   [-0.82, 0.82].forEach((x) => {
-    const aPillar = box(0.09, 0.68, 0.09, f.paint, [x, 1.24, 0.66]);
-    aPillar.rotation.x = -0.48;
+    const aPillar = box(0.09, 0.58, 0.09, f.paint, [x, 1.12, 0.96]);
+    aPillar.rotation.x = -0.5;
     group.add(aPillar);
   });
-  const windshield = box(1.74, 0.6, 0.03, f.screen, [0, 1.16, 0.7]);
+  const windshield = box(1.74, 0.56, 0.03, f.screen, [0, 1.11, 1.05]);
   windshield.rotation.x = -0.5;
   group.add(windshield);
   const rearWindow = box(1.66, 0.5, 0.03, f.glass, [0, 1.16, -1.16]);
@@ -623,7 +639,7 @@ export function makeMuscle(config) {
     group,
     config,
     cockpit,
-    updateCockpit: updateSedanInstruments,
+    updateCockpit: cockpit.update,
     doors,
     wheelPivots,
     wheels,
