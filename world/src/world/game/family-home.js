@@ -19,7 +19,7 @@ const CEILING = 2.75;
 export const HOME_ROOMS = Object.freeze([
   { id: 'bedroom', label: 'Bedroom', minX: -9, maxX: -3, minZ: -7, maxZ: -0.5, floor: '#4b3a34' },
   { id: 'bathroom', label: 'Bathroom', minX: -9, maxX: -3, minZ: 0.5, maxZ: 3.2, floor: '#4a4f52' },
-  { id: 'hall', label: 'Hallway', minX: -3, maxX: 3, minZ: -1, maxZ: 3.5, floor: '#3f322c' },
+  { id: 'hall', label: 'Hallway', minX: -3, maxX: 3, minZ: -7, maxZ: 3.5, floor: '#3f322c' },
   { id: 'living', label: 'Living room', minX: -9, maxX: 3, minZ: 3.5, maxZ: 7, floor: '#4a352c' },
   { id: 'kitchen', label: 'Kitchen', minX: 3, maxX: 9, minZ: 0, maxZ: 7, floor: '#4f4740' },
   { id: 'utility', label: 'Laundry', minX: 3, maxX: 9, minZ: -7, maxZ: 0, floor: '#41454a' },
@@ -141,7 +141,7 @@ function bedroom(root, colliders, withLight) {
   // The boxes to pack, stacked by the bedroom door.
   solid(root, colliders, { x: -4.2, z: -1.6, w: 0.7, d: 0.55, h: 0.5, color: '#a8834f', tag: 'box' });
   solid(root, colliders, { x: -4.2, z: -1.6, w: 0.7, d: 0.55, h: 0.5, color: '#9a7748', tag: 'box', y: 0.5 });
-  solid(root, colliders, { x: -3.5, z: -2.2, w: 0.8, d: 0.6, h: 0.42, color: '#b08a55', tag: 'box' });
+  solid(root, colliders, { x: -4.2, z: -0.9, w: 0.8, d: 0.6, h: 0.42, color: '#b08a55', tag: 'box' });
   // Rug and a poster.
   rug(root, -6.2, -3.2, 3.4, 2.6, '#5b3a3a');
   roofArt(root, -3.15, 1.8, -3.2);
@@ -262,6 +262,7 @@ export function buildFamilyHome({ settings = {} } = {}) {
 
   // The shell has to be invisible from inside, so it is built as a floor plan
   // first: individual room floors, then walls with real doorways.
+  root.add(floorSlab({ id: 'continuous-home', minX: -9, maxX: 9, minZ: -7, maxZ: 7, floor: '#3f322c' }, -0.01));
   HOME_ROOMS.forEach((room) => root.add(floorSlab(room)));
 
   const wallMat = material('#c9bda8', { roughness: 0.96 });
@@ -275,9 +276,9 @@ export function buildFamilyHome({ settings = {} } = {}) {
   wall(root, colliders, 0.85, 7.15, 9.15, 7.15, wallMat);
 
   // Interior partitions. Every gap below is a doorway you can walk through.
-  wall(root, colliders, -3, -7, -3, -1.0, wallMat);   // bedroom | utility side
-  wall(root, colliders, -3, -0.4, -3, 1.4, wallMat);  // bedroom door gap, then bathroom
-  wall(root, colliders, -3, 2.4, -3, 3.5, wallMat);   // bathroom door gap, then living
+  wall(root, colliders, -3, -7, -3, -3.9, wallMat);   // bedroom | utility side
+  wall(root, colliders, -3, -2.1, -3, 1.1, wallMat);  // bedroom door gap, then bathroom
+  wall(root, colliders, -3, 2.7, -3, 3.5, wallMat);   // bathroom door gap, then living
   wall(root, colliders, -9, 0, -3, 0, wallMat);       // bedroom | bathroom
   wall(root, colliders, -9, 3.5, -2.6, 3.5, wallMat); // bathroom+hall | living, wide opening
   wall(root, colliders, -0.6, 3.5, 3, 3.5, wallMat);
@@ -358,6 +359,7 @@ export function buildFamilyHome({ settings = {} } = {}) {
     // The camera rig reads this so an interior boom is not left in the roof.
     ceiling: CEILING,
     grounds: [
+      { minX: -9, maxX: 9, minZ: -7, maxZ: 7.2, y: 0, tag: 'continuous-home-floor' },
       ...HOME_ROOMS.map((room) => ({
         minX: room.minX, maxX: room.maxX, minZ: room.minZ, maxZ: room.maxZ, y: 0, tag: room.id,
       })),
