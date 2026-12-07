@@ -14,9 +14,9 @@ test('builder produces a mesh for every profile', () => {
 
 test('motorcycle wheels are front and rear, not side by side', () => {
   const m = buildVehicleMesh('motorcycle');
-  const cylinders = m.children.filter((c) => c.geometry?.type === 'CylinderGeometry');
-  assert.equal(cylinders.length, 2);
-  const zs = cylinders.map((c) => c.position.z).sort((a, b) => a - b);
+  const wheels = m.children.filter((c) => c.name === 'wheel');
+  assert.equal(wheels.length, 2);
+  const zs = wheels.map((c) => c.position.z).sort((a, b) => a - b);
   assert.ok(zs[1] - zs[0] > 0.5, 'front and rear wheels separated longitudinally');
 });
 
