@@ -400,7 +400,7 @@ function renderContactDetail({ data, contactId, act, nav }) {
 
 function renderMap({ data, nav, state }) {
   const wrap = h('div', {});
-  wrap.append(sectionHead('Map', `Midtown Meridian · day ${data.day} · ${clockLabel(data.hour)}`));
+  wrap.append(sectionHead('Map', `${data.map.label || 'World'} · day ${data.day} · ${clockLabel(data.hour)}`));
   const bounds = data.map.bounds;
   const width = 260;
   const height = 190;
@@ -410,23 +410,18 @@ function renderMap({ data, nav, state }) {
   svg.setAttribute('viewBox', `0 0 ${width} ${height}`);
   svg.setAttribute('class', 'w-phone-map');
   svg.setAttribute('role', 'img');
-  svg.setAttribute('aria-label', 'Midtown map with venues and your position');
-  const roads = [
-    { x1: 0, y1: scaleY(-48), x2: width, y2: scaleY(-48) },
-    { x1: 0, y1: scaleY(8), x2: width, y2: scaleY(8) },
-    { x1: scaleX(0), y1: 0, x2: scaleX(0), y2: height },
-  ];
-  roads.forEach((road) => {
-    const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
-    line.setAttribute('x1', road.x1);
-    line.setAttribute('y1', road.y1);
-    line.setAttribute('x2', road.x2);
-    line.setAttribute('y2', road.y2);
-    line.setAttribute('stroke', '#2c3441');
-    line.setAttribute('stroke-width', '9');
-    line.setAttribute('stroke-linecap', 'round');
-    svg.appendChild(line);
-  });
+  svg.setAttribute('aria-label', `${data.map.label || 'World'} map with local waypoints and your position`);
+  for (const [rects, fill] of [[data.map.buildings || [], '#303844'], [data.map.roads || [], '#525a65']]) {
+    for (const r of rects) {
+      const rect = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+      rect.setAttribute('x', scaleX(r.x-r.w/2));
+      rect.setAttribute('y', scaleY(r.z-r.d/2));
+      rect.setAttribute('width', Math.max(1, scaleX(r.x+r.w/2)-scaleX(r.x-r.w/2)));
+      rect.setAttribute('height', Math.max(1, scaleY(r.z+r.d/2)-scaleY(r.z-r.d/2)));
+      rect.setAttribute('fill', fill);
+      svg.appendChild(rect);
+    }
+  }
   data.map.points.forEach((point) => {
     if (point.kind === 'player') return;
     const circle = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
@@ -459,7 +454,7 @@ function renderMap({ data, nav, state }) {
   }
   const list = h('div', { class: 'w-phone-nav-list' });
   data.map.points
-    .filter((point) => ['venue', 'objective', 'van'].includes(point.kind))
+    .filter((point) => ['venue', 'objective', 'van', 'location', 'opportunity'].includes(point.kind))
     .forEach((point) => {
       list.appendChild(
         h(
