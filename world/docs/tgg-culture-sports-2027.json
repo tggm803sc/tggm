@@ -1,0 +1,199 @@
+{
+  "schemaVersion": 1,
+  "status": "design-only",
+  "integration": "optional Living City activities and original entertainment productions",
+  "groups": {
+    "combat": [
+      {
+        "id": "street-legends",
+        "title": "TGG Street Legends",
+        "status": "proposed"
+      },
+      {
+        "id": "championship-wrestling",
+        "title": "TGG Championship Wrestling",
+        "status": "proposed"
+      },
+      {
+        "id": "fight-night-legacy",
+        "title": "TGG Fight Night Legacy",
+        "status": "proposed"
+      },
+      {
+        "id": "urban-action",
+        "title": "TGG Urban Action",
+        "status": "proposed"
+      },
+      {
+        "id": "street-art-legends",
+        "title": "TGG Street Art Legends",
+        "status": "proposed"
+      }
+    ],
+    "music": [
+      {
+        "id": "dj-legends",
+        "title": "TGG DJ Legends",
+        "status": "proposed"
+      },
+      {
+        "id": "live-mix",
+        "title": "TGG Live Mix",
+        "status": "proposed"
+      },
+      {
+        "id": "dj-academy",
+        "title": "TGG DJ Academy",
+        "status": "proposed"
+      },
+      {
+        "id": "rap-royalty",
+        "title": "TGG Rap Royalty",
+        "status": "proposed"
+      },
+      {
+        "id": "beat-mogul",
+        "title": "TGG Beat Mogul",
+        "status": "proposed"
+      },
+      {
+        "id": "rhythm-combat",
+        "title": "TGG Rhythm Combat",
+        "status": "proposed"
+      },
+      {
+        "id": "beat-strike",
+        "title": "TGG Beat Strike",
+        "status": "proposed"
+      },
+      {
+        "id": "rhythm-realms",
+        "title": "TGG Rhythm Realms",
+        "status": "proposed"
+      },
+      {
+        "id": "neon-frequency",
+        "title": "TGG Neon Frequency",
+        "status": "proposed"
+      },
+      {
+        "id": "flow-academy",
+        "title": "TGG Flow Academy",
+        "status": "proposed"
+      },
+      {
+        "id": "band-legends",
+        "title": "TGG Band Legends",
+        "status": "proposed"
+      },
+      {
+        "id": "pulse",
+        "title": "TGG Pulse",
+        "status": "proposed"
+      },
+      {
+        "id": "beat-arena",
+        "title": "TGG Beat Arena",
+        "status": "proposed"
+      },
+      {
+        "id": "break-kings",
+        "title": "TGG Break Kings",
+        "status": "proposed"
+      }
+    ],
+    "sports": [
+      {
+        "id": "street-hoops",
+        "title": "TGG Street Hoops",
+        "status": "proposed"
+      },
+      {
+        "id": "pro-basketball",
+        "title": "TGG Pro Basketball",
+        "status": "proposed"
+      },
+      {
+        "id": "gridiron",
+        "title": "TGG Gridiron",
+        "status": "proposed"
+      },
+      {
+        "id": "street-football",
+        "title": "TGG Street Football",
+        "status": "proposed"
+      },
+      {
+        "id": "college-gridiron",
+        "title": "TGG College Gridiron",
+        "status": "proposed"
+      },
+      {
+        "id": "diamond-league",
+        "title": "TGG Diamond League",
+        "status": "proposed"
+      },
+      {
+        "id": "ice-league",
+        "title": "TGG Ice League",
+        "status": "proposed"
+      },
+      {
+        "id": "world-soccer",
+        "title": "TGG World Soccer",
+        "status": "proposed"
+      },
+      {
+        "id": "skate-culture",
+        "title": "TGG Skate Culture",
+        "status": "proposed"
+      },
+      {
+        "id": "snow-rush",
+        "title": "TGG Snow Rush",
+        "status": "proposed"
+      },
+      {
+        "id": "golf-tour",
+        "title": "TGG Golf Tour",
+        "status": "proposed"
+      },
+      {
+        "id": "motion-sports",
+        "title": "TGG Motion Sports",
+        "status": "proposed"
+      },
+      {
+        "id": "motorball",
+        "title": "TGG Motorball",
+        "status": "proposed"
+      }
+    ]
+  },
+  "sharedSystems": [
+    "combat-state-machine",
+    "fixed-step-collision",
+    "beat-clock",
+    "audio-latency-calibration",
+    "local-audio-import",
+    "career-rewards",
+    "sports-rules",
+    "animation-validation"
+  ],
+  "constraints": {
+    "preserveExistingSaves": true,
+    "originalIP": true,
+    "licensedAssetsOnly": true,
+    "optionalMicrophone": true,
+    "noRequiredExternalKeys": true,
+    "separateUnrealAndBrowser": true
+  },
+  "releaseGates": [
+    "asset provenance",
+    "collision and animation acceptance",
+    "playable vertical slice",
+    "regression tests",
+    "device performance",
+    "deployment verification"
+  ]
+}
