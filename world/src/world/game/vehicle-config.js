@@ -21,6 +21,7 @@ export const VEHICLE_TYPES = Object.freeze({
   SUV: 'suv',
   PICKUP: 'pickup',
   ELECTRIC_SEDAN: 'electric-sedan',
+  MOTORCYCLE: 'motorcycle',
 });
 
 const VAN_DRIVER_SEAT = Object.freeze({ x: -0.55, y: 0.14, z: 1.18 });
@@ -167,6 +168,131 @@ const VAN_CONFIG = Object.freeze({
     }),
     instruments: Object.freeze({ cluster: 'analog', maxSpeedKmh: 120 }),
     garageDefaults: Object.freeze({ name: 'Meridian Cargo Van', plate: 'TGG 808', fuel: 82, condition: 100 }),
+});
+
+/**
+ * Velocity Cycle.
+ *
+ * A motorcycle is not a shortened car: it has one wheel at each end, a narrow
+ * centre line, a handlebar instead of a steering wheel and a two-person saddle.
+ * The camera profiles keep the shared mode contract while sitting closer and
+ * lower, because a bike's silhouette disappears under a car-sized chase boom.
+ */
+const MOTORCYCLE_CONFIG = Object.freeze({
+  id: VEHICLE_TYPES.MOTORCYCLE,
+  name: 'Velocity Cycle',
+  shortName: 'motorcycle',
+  promptName: 'motorcycle',
+  bodyStyle: 'sport motorcycle',
+  meshName: 'motorcycle',
+  source: 'procedural',
+  paint: '#b7322b',
+  dimensions: Object.freeze({ width: 0.86, height: 1.28, length: 2.3, wheelbase: 1.6, wheelRadius: 0.31 }),
+  seats: Object.freeze([
+    Object.freeze({ id: 'driver', label: 'Rider', x: 0, y: 0.74, z: -0.1 }),
+    Object.freeze({ id: 'pillion', label: 'Pillion', x: 0, y: 0.8, z: -0.68 }),
+  ]),
+  driverSeat: Object.freeze({ x: 0, y: 0.74, z: -0.1 }),
+  driverLean: 0.12,
+  seatFit: Object.freeze({ bodyY: -0.52, bodyPitch: 0, proceduralBodyY: -0.62 }),
+  entry: Object.freeze({ fromX: -1.2, duration: 0.32 }),
+  exit: Object.freeze({ x: -1.35, duration: 0.28 }),
+  collision: Object.freeze({ radius: 0.92, halfWidth: 0.48, halfLength: 1.08 }),
+  camera: Object.freeze({
+    minBoom: 1.1,
+    chase: Object.freeze({
+      position: Object.freeze({ x: 0, y: 1.72, z: -3.9 }),
+      zoomZ: -0.2,
+      zoomClamp: Object.freeze({ min: -5.4, max: -3.9 }),
+      heightPitch: 0.5,
+      target: Object.freeze({ x: 0, y: 0.82, z: 5.2 }),
+      targetLift: 0.75,
+      lookAhead: 2.2,
+      fov: 74,
+    }),
+    chaseClose: Object.freeze({
+      position: Object.freeze({ x: 0, y: 1.36, z: -2.7 }),
+      heightPitch: 0.48,
+      target: Object.freeze({ x: 0, y: 0.72, z: 3.4 }),
+      lookAhead: 1.4,
+      fov: 78,
+    }),
+    chaseFar: Object.freeze({
+      position: Object.freeze({ x: 0, y: 2.25, z: -6.0 }),
+      heightPitch: 0.5,
+      target: Object.freeze({ x: 0, y: 0.78, z: 5.4 }),
+      lookAhead: 1.0,
+      fov: 70,
+    }),
+    driver: Object.freeze({
+      position: Object.freeze({ x: -2.05, y: 1.3, z: 0.25 }),
+      target: Object.freeze({ x: 0, y: 0.9, z: 0.1 }),
+      heightPitch: 1.4,
+      fov: 54,
+    }),
+    cockpit: Object.freeze({
+      eye: Object.freeze({ x: 0, y: 1.36, z: 0.28 }),
+      aim: Object.freeze({ x: 0, y: 1.18, z: 0.28 }),
+      heightPitch: 0.16,
+      yawScale: 0.72,
+      pitchOffset: 0.22,
+      pitchScale: 0.5,
+      lookDistance: 4,
+      fov: 76,
+    }),
+    hood: Object.freeze({
+      position: Object.freeze({ x: 0, y: 1.32, z: 1.0 }),
+      heightPitch: 0.45,
+      yawScale: 0.6,
+      pitchScale: 0.5,
+      lookDistance: 24,
+      fov: 78,
+    }),
+    rear: Object.freeze({
+      position: Object.freeze({ x: 0, y: 1.42, z: -1.3 }),
+      heightPitch: 0.45,
+      yawScale: 0.6,
+      pitchScale: 0.5,
+      lookDistance: 24,
+      fov: 76,
+    }),
+    seats: Object.freeze({
+      pillion: Object.freeze({
+        eye: Object.freeze({ x: 0, y: 1.38, z: -0.7 }),
+        aim: Object.freeze({ x: 0, y: 1.2, z: 0.3 }),
+        heightPitch: 0.16,
+        yawScale: 0.72,
+        pitchOffset: 0.22,
+        pitchScale: 0.5,
+        lookDistance: 4,
+        fov: 76,
+      }),
+    }),
+    cinematic: Object.freeze({
+      position: Object.freeze({ x: 2.2, y: 1.0, z: 3.0 }),
+      target: Object.freeze({ x: 0, y: 0.82, z: 0.1 }),
+      heightPitch: 0.7,
+      drift: 0.55,
+      fov: 44,
+    }),
+  }),
+  tuning: Object.freeze({
+    maxSpeed: 34,
+    reverseSpeed: 5,
+    acceleration: 18,
+    brakeForce: 30,
+    engineBrake: 1.2,
+    drag: 0.5,
+    rollingResistance: 0.7,
+    wheelbase: 1.6,
+    maxSteer: 0.5,
+    steerSpeed: 6.4,
+    steerReturn: 8.2,
+    grip: 1.04,
+    handbrakeYaw: 1.1,
+  }),
+  instruments: Object.freeze({ cluster: 'digital', maxSpeedKmh: 200 }),
+  garageDefaults: Object.freeze({ name: 'Velocity Cycle', plate: 'TGG 09', fuel: 88, condition: 100 }),
 });
 
 const SEDAN_CONFIG = Object.freeze({
@@ -508,6 +634,9 @@ export const VEHICLE_CONFIGS = Object.freeze({
       deriveVariant(spec.body === VEHICLE_TYPES.CARGO_VAN ? VAN_CONFIG : SEDAN_CONFIG, spec),
     ]),
   ),
+  // Keep the established car order stable and add the motorcycle as its own
+  // body after the shared sedan/van variants.
+  [VEHICLE_TYPES.MOTORCYCLE]: MOTORCYCLE_CONFIG,
 });
 
 export const VEHICLE_IDS = Object.freeze(Object.keys(VEHICLE_CONFIGS));

@@ -40,9 +40,8 @@ export const STARTING_STAGES = Object.freeze([
  * The personal vehicle catalogue.
  *
  * `id` doubles as the runtime vehicle id, so a chosen car is the car that
- * spawns. Nine classes are drivable today; the motorcycle is listed because it
- * is part of the collection and is honest about having no body yet rather than
- * pretending to be a car.
+ * spawns. All ten classes are drivable, including the motorcycle, which has its
+ * own two-wheel body rather than borrowing a car silhouette.
  */
 export const VEHICLE_CATALOG = Object.freeze([
   {
@@ -115,8 +114,7 @@ export const VEHICLE_CATALOG = Object.freeze([
     name: 'Velocity Cycle',
     klass: 'Motorcycle',
     price: 1900,
-    available: false,
-    blurb: 'In production: the bike has a catalogue price and no body to ride yet.',
+    blurb: 'Light, quick to turn and exposed. Two wheels, one headlight, no roof.',
   },
 ]);
 
@@ -229,8 +227,8 @@ export function activeVehicle(save) {
  * Choose the car that spawns with the player.
  *
  * A catalogue class that is not in the garage is bought at its price; one that
- * is already owned is free to select. A class with no body (the motorcycle) is
- * refused by name instead of silently becoming a sedan.
+ * is already owned is free to select. A class with no body is refused by name
+ * instead of silently becoming a sedan.
  */
 export function chooseVehicle(save, id, { purchase = false, at = Date.now() } = {}) {
   const spec = catalogVehicle(id);

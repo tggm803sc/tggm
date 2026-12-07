@@ -61,7 +61,7 @@ function namedCount(engine, name) {
 
 test('the shared config keeps every 2.4 van value and gives the sedan its own', () => {
   assert.deepEqual(VEHICLE_IDS.slice(0, 2), [VEHICLE_TYPES.CARGO_VAN, VEHICLE_TYPES.PERFORMANCE_SEDAN]);
-  assert.equal(VEHICLE_IDS.length, 10, 'two procedural bodies now carry nine drivable classes');
+  assert.equal(VEHICLE_IDS.length, 11, 'three procedural bodies carry ten drivable classes');
   const van = vehicleConfig('cargo-van');
   const sedan = vehicleConfig('performance-sedan');
 
