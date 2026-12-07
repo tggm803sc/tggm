@@ -91,7 +91,13 @@ import {
   takeSeal as wildTakeSeal,
 } from './mystic/wild3d.js';
 import { markDiscovered as markMysticDiscovered, recordClear as recordMysticClear } from './mystic/save.js';
-import { moveInStep as apartmentMoveInStep, setupStudio as apartmentSetupStudio } from './life/apartments.js';
+import {
+  collectKeys as apartmentCollectKeys,
+  moveInStep as apartmentMoveInStep,
+  readApartment,
+  setupStudio as apartmentSetupStudio,
+  signLease as apartmentSignLease,
+} from './life/apartments.js';
 import { completeTrip, createTrip, runTrip } from './life/travel.js';
 import { continueDecision } from './entry.js';
 import { mountVehiclePicker } from './ui/vehicle-picker.js';
@@ -102,6 +108,7 @@ import {
   enterFreeRoam,
   isNewLife,
   leaveParentsHouse,
+  movingDayState,
   readEntry,
   skipMovingDay,
 } from './entry.js';
@@ -304,7 +311,7 @@ function handleHomeAction(action, context = {}) {
   // --- Manually driven I-77 corridor -----------------------------------------
   if (sceneId === 'scene-corridor') {
     if (action === 'drive-car') {
-      RUNTIME.session?.debugEnterVehicle?.('driver');
+      RUNTIME.session?.getInVehicle?.('driver');
       RUNTIME.hud?.showTutorial?.('I-77 North · W/S accelerate and reverse · A/D steer · Space brake · C camera · E to get out', 7);
       return;
     }
@@ -342,7 +349,10 @@ function handleHomeAction(action, context = {}) {
       }
       applyLifeAction(done);
       RUNTIME.session?.syncSave?.(RUNTIME.save);
-      RUNTIME.session?.enterScene('scene-apartments');
+      // Park in the 721 East lot and walk in. Arriving in the lobby skipped the
+      // parking step the story asks for and hid the car the player just drove.
+      RUNTIME.session?.enterScene('scene-apartments', { spawn: { x: 0, z: 24, heading: Math.PI } });
+      RUNTIME.hud?.showTutorial?.('721 East Apartments · parked · walk north through the courtyard to the lobby', 7);
       return;
     }
     return;
@@ -354,7 +364,20 @@ function handleHomeAction(action, context = {}) {
       RUNTIME.session?.enterScene('scene-family-home');
       return;
     }
-    if (['drive', 'bus-stop', 'fuel'].includes(action)) {
+    if (action === 'drive') {
+      // E at the driveway is the car, not a travel form. Loading the car only
+      // counts once the boxes and the music gear are actually packed.
+      const moving = movingDayState(RUNTIME.save);
+      const packed = moving.done.includes('pack') && moving.done.includes('gear');
+      if (packed) markMovingDay('load');
+      else RUNTIME.hud?.showToast?.('Pack the boxes and the music gear before you load the car.', 4);
+      const seated = RUNTIME.session?.getInVehicle?.('driver');
+      if (seated) {
+        RUNTIME.hud?.showTutorial?.('Main Street · W/S accelerate · A/D steer · Space brake · drive east out of Chester', 7);
+      }
+      return;
+    }
+    if (['bus-stop', 'fuel'].includes(action)) {
       showLifeHub('travel');
       return;
     }
@@ -367,11 +390,39 @@ function handleHomeAction(action, context = {}) {
   // --- 721 East Apartments ---------------------------------------------------
   if (sceneId === 'scene-apartments') {
     if (action === 'office') {
+      // The leasing office is where the story's 2B becomes real. A new life with
+      // no lease signs under the first-key programme and collects the keys here;
+      // an existing tenant gets the full home hub instead.
+      const apartment = readApartment(RUNTIME.save);
+      if (!apartment.lease) {
+        const signed = apartmentSignLease(RUNTIME.save, { unitId: '2b', firstKey: true });
+        if (!signed.ok) {
+          applyLifeAction(signed);
+          return;
+        }
+        applyLifeAction(signed);
+        applyLifeAction(apartmentCollectKeys(RUNTIME.save));
+        return;
+      }
+      if (!apartment.keys) {
+        applyLifeAction(apartmentCollectKeys(RUNTIME.save));
+        return;
+      }
       showLifeHub('home');
       return;
     }
     if (action === 'unit') {
-      RUNTIME.hud?.showToast?.('2B. The door sticks, then gives. Everything you own is in two boxes.', 4);
+      const apartment = readApartment(RUNTIME.save);
+      if (!apartment.lease || !apartment.keys) {
+        RUNTIME.hud?.showToast?.('2B is locked. Sign the lease and collect the keys in the office.', 4);
+        return;
+      }
+      // Opening 2B is also carrying the two boxes in; the move-in checklist then
+      // has what it needs for the recording corner without a separate fetch trip.
+      if (!apartment.movedIn.includes('boxes')) {
+        applyLifeAction(apartmentMoveInStep(RUNTIME.save, 'boxes'));
+      }
+      RUNTIME.hud?.showToast?.('2B. The door sticks, then gives. You put the boxes by the kitchen wall.', 4);
       return;
     }
     if (['boxes', 'bed', 'kitchen'].includes(action)) {
@@ -1826,6 +1877,9 @@ function startGame(missionId, options = {}) {
     dashboard: () => showDashboard('overview', null, 'game'),
     menu: () => showMenu(),
     phoneOpen: () => {
+      // Opening the phone is checking it. Waiting for a tap inside the app made
+      // the Moving Day step look broken to anyone who just read their messages.
+      markMovingDay('phone');
       session.syncPhone();
       hud.refreshPhone();
     },

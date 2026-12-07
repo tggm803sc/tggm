@@ -203,17 +203,21 @@ export function leaseQuote(unitId, termMonths = 12) {
 /**
  * Sign a lease.
  *
- * The money leaves the save once, the unit is taken off the board, and the
- * first rent day is thirty days from now. A refused lease never touches cash.
+ * `firstKey` is the building's move-in programme for a first Charlotte lease:
+ * the deposit and first month are waived, and the first rent day is still
+ * thirty days out. Without it a new producer who bought a car could not rent a
+ * single available unit, which left 2B's recording corner unreachable.
  */
-export function signLease(save, { unitId, termMonths = 12, at = Date.now(), day = null } = {}) {
+export function signLease(save, { unitId, termMonths = 12, at = Date.now(), day = null, firstKey = false } = {}) {
   const quote = leaseQuote(unitId, termMonths);
   if (!quote.ok) return { ok: false, reason: quote.reason, save };
+  const deposit = firstKey ? 0 : quote.deposit;
+  const dueAtSigning = firstKey ? 0 : deposit + quote.monthly;
   const cash = round(save?.profile?.cash);
-  if (cash < quote.dueAtSigning) {
+  if (cash < dueAtSigning) {
     return {
       ok: false,
-      reason: `Signing needs $${quote.dueAtSigning.toLocaleString('en-US')}. You have $${cash.toLocaleString('en-US')}.`,
+      reason: `Signing needs $${dueAtSigning.toLocaleString('en-US')}. You have $${cash.toLocaleString('en-US')}.`,
       save,
     };
   }
@@ -224,16 +228,17 @@ export function signLease(save, { unitId, termMonths = 12, at = Date.now(), day 
     floor: quote.unit.floor,
     termMonths: quote.term.months,
     monthly: quote.monthly,
-    deposit: quote.deposit,
+    deposit,
+    firstKey,
     signedAt: at,
     signedDay: currentDay,
     nextDueDay: currentDay + 30,
-    paidTotal: quote.dueAtSigning,
+    paidTotal: dueAtSigning,
   };
   const next = writeApartment(
     {
       ...save,
-      profile: { ...save.profile, cash: cash - quote.dueAtSigning },
+      profile: { ...save.profile, cash: cash - dueAtSigning },
       world: {
         ...save.world,
         entry: { ...readEntry(save), stage: 'first-apartment' },
@@ -247,7 +252,9 @@ export function signLease(save, { unitId, termMonths = 12, at = Date.now(), day 
     ok: true,
     save: next,
     lease,
-    line: `Lease signed · ${quote.unit.number} · $${quote.dueAtSigning.toLocaleString('en-US')} at signing`,
+    line: firstKey
+      ? `Lease signed · ${quote.unit.number} · deposit and first month waived · rent due day ${currentDay + 30}`
+      : `Lease signed · ${quote.unit.number} · $${dueAtSigning.toLocaleString('en-US')} at signing`,
   };
 }
 

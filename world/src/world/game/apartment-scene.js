@@ -382,7 +382,9 @@ export function buildApartments({ settings = {} } = {}) {
     // building. The counter now sits on the unit's north wall and the prompt
     // stands in the clear aisle in front of it.
     { id: 'kitchen', label: 'Kitchen', prompt: 'Stock the kitchen', x: 10.3, z: -2.3, radius: 1.7 },
-    { id: 'studio', label: 'Recording corner', prompt: 'Set up the recording corner', x: 14.8, z: -1.4, radius: 1.8 },
+    // The desk owns x 13.7..15.9 / z -1.75..-1.05, so its own centre was not a
+    // standable point. The prompt stands in the clear aisle in front of the chair.
+    { id: 'studio', label: 'Recording corner', prompt: 'Set up the recording corner', x: 14.8, z: -0.4, radius: 1.8 },
     ...UNIT_2B_DETAIL_ANCHORS,
     { id: 'laundry', label: 'Laundry room', prompt: 'Use the laundry room', x: 4, z: 10.6, radius: 2.0 },
     { id: 'courtyard', label: 'Courtyard', prompt: 'Sit in the courtyard', x: -7, z: 10, radius: 2.2 },
@@ -399,6 +401,8 @@ export function buildApartments({ settings = {} } = {}) {
     // the mailboxes. Spawn in the middle of the opening, not beside its jamb.
     spawn: { x: -12, z: -8, heading: 0 },
     freeRoamSpawn: { x: -12, z: -8, heading: 0 },
+    // Arriving from I-77 parks the selected car here; the player then walks in.
+    vanSpawn: { x: 3, z: 24, heading: 0 },
     ceiling: CEILING,
     indoor: true,
     bounds: { minX: -32, maxX: 32, minZ: -24, maxZ: 30 },
