@@ -253,6 +253,40 @@ export const CINEMATIC_SEQUENCES = Object.freeze({
   },
 });
 
+/**
+ * The production ident with the life the player actually created. #290's
+ * opening cards supplied the name, career and origin; this keeps that content
+ * inside the one authoritative cinematic timeline instead of a second overlay.
+ */
+export function identSequenceFor(save) {
+  const base = CINEMATIC_SEQUENCES['tgg-ident'];
+  if (!save?.profile) return base;
+  const profile = save.profile || {};
+  const origin = save.origin || {};
+  const name = String(profile.name || 'Newcomer').trim() || 'Newcomer';
+  const career = profile.careerLabel || profile.career || 'Independent';
+  const level = profile.level || 1;
+  const hometown = origin.hometown
+    ? `${origin.hometown}${origin.state ? `, ${origin.state}` : ''}`
+    : 'Chester, NC';
+  const destination = origin.destination || 'Charlotte, NC';
+  return {
+    ...base,
+    shots: [
+      ...base.shots.slice(0, 2),
+      shot(2.6, { pos: [1.2, 2.8, 14.0], target: [0, 1.9, 4] }, {
+        title: name.toUpperCase(),
+        chapter: `${career} · LEVEL ${level}`,
+      }),
+      shot(2.4, { pos: [0, 2.7, 13.6], target: [0, 1.8, 4] }, {
+        title: hometown,
+        chapter: `→ ${destination}`,
+      }),
+      ...base.shots.slice(2),
+    ],
+  };
+}
+
 /** Which story cinematic belongs to a scene the first time it is entered. */
 export function arrivalSequencesFor(sceneId) {
   if (sceneId === 'scene-apartments') return ['charlotte-arrival', 'apartment-intro'];

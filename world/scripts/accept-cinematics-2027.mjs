@@ -73,9 +73,9 @@ check(await cinema.locator('.w-cinema-title').innerText(), 'production ident tit
 await shot('01-production-ident');
 
 // 2. It chains into the bedroom awakening with Denise's line.
-// The ident is 10.8 s of wall-clock time and chains straight into the
-// awakening; on a software renderer the frames are slow but the clock is not.
-await page.waitForTimeout(12000);
+// The ident is 15.8 s of wall-clock time (with the personal name/origin cards)
+// and chains straight into the awakening; the clock does not depend on fps.
+await page.waitForTimeout(17000);
 const chapter = await page.locator('.w-cinema-chapter').innerText();
 check(/CHESTER|MOVING/i.test(chapter), `awakening chapter (${chapter})`);
 await shot('02-awakening');

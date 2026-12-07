@@ -12,7 +12,6 @@ import './ui/menu-2027.css';
 // Browser-only stylesheets. They live here, in the single application entry,
 // rather than inside gameplay modules: the session and its overlays are loaded
 // directly by the Node test runner, which cannot resolve a `.css` import.
-import './ui/opening-2027.css';
 import './ui/mystic-2027.css';
 import './game/studio-2027.css';
 import { app, loadPrefs } from '../core/state.js';
@@ -90,7 +89,7 @@ import { buildAutoRoute } from './auto-route.js';
 import { missionAvailable } from './progression.js';
 import { mountMenu } from './ui/menu.js';
 import { openMysticAdventure } from './ui/mystic.js';
-import { playOpening, openingSeen } from './ui/opening.js';
+
 import { openLifeHub } from './ui/life-hub.js';
 import {
   defaultWildRun,
@@ -132,7 +131,7 @@ import { openSettings } from './ui/settings-2027.js';
 import { playSceneCard, sceneCardFor } from './ui/scene-transition.js';
 import './ui/cinematic-2027.css';
 import './ui/photo-2027.css';
-import { CINEMATIC_SEQUENCES, missionIntroSequence } from './game/cinematic-sequences.js';
+import { CINEMATIC_SEQUENCES, identSequenceFor, missionIntroSequence } from './game/cinematic-sequences.js';
 import { installController } from './game/controller.js';
 import { openPhotoMode } from './ui/photo-mode.js';
 import { openAvatarStudio } from './ui/avatar-studio.js';
@@ -1083,7 +1082,7 @@ function entryCinematicsFor(sceneId, missionId) {
     const list = [];
     const ids = [];
     if (!cinematicSeen('tgg-ident')) {
-      list.push(CINEMATIC_SEQUENCES['tgg-ident']);
+      list.push(identSequenceFor(RUNTIME.save));
       ids.push('tgg-ident');
     }
     if (!cinematicSeen('awakening')) {
@@ -1186,12 +1185,9 @@ function startGame(missionId, options = {}) {
   RUNTIME.hud = hud;
   RUNTIME.audio = audio;
   hud.setSave(RUNTIME.save);
-  // A new life opens on a title sequence, once per profile. Every other entry —
-  // Continue, Load, a mission, a scene jump — goes straight in, so the opening
-  // can never sit between a returning player and their save.
-  if (options.opening && !openingSeen(RUNTIME.save)) {
-    playOpening({ save: RUNTIME.save });
-  }
+  // The opening is the one session cinematic (ident + awakening), not a
+  // separate DOM title card. #290's personal beats now live inside that
+  // sequence, so a new life cannot stack two openings.
   // A scene card over the first frames names where the player just arrived. It
   // is pointer-transparent and removes itself; Reduced Motion skips it entirely.
   if (!RUNTIME.save.settings?.reducedMotion && !options.noSceneCard) {
@@ -2278,7 +2274,7 @@ function startGame(missionId, options = {}) {
     atlas: () => openAtlasInWorld(),
     wild: () => enterWildKingdom(),
     enterScene: (sceneId) => RUNTIME.session?.enterScene?.(sceneId) || startGame(sceneId),
-    playOpening: (options = {}) => playOpening({ save: RUNTIME.save, ...options }),
+    playOpening: () => session.playCinematic(identSequenceFor(RUNTIME.save)),
     homeAction: (id, sceneId) => handleHomeAction(id, { sceneId }),
     perf: () => RUNTIME.session?.debugFrameStats?.() || null,
     pose: () => RUNTIME.session?.debugPose?.() || null,
