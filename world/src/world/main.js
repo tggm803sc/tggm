@@ -7,6 +7,8 @@
  */
 import './world.css';
 import './visual-2027.css';
+import './ui/tgg-theme.css';
+import './ui/menu-2027.css';
 import { app, loadPrefs } from '../core/state.js';
 import { bootstrapWorldProject } from './bootstrap.js';
 import { saveWorldProject, worldSummary } from './schema.js';

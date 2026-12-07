@@ -1,0 +1,1063 @@
+/**
+ * TGG World 2027 — cinematic main menu.
+ *
+ * Full-bleed, no cards, no page chrome: a live city, a title block and a short
+ * list of game actions. The drawer holds the story and the save slot so the menu
+ * itself never turns into a dashboard.
+ */
+.w-menu.w-menu-2027 {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--tgg-obsidian);
+  color: var(--tgg-platinum);
+  isolation: isolate;
+}
+
+.tgg-city {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  background:
+    radial-gradient(120% 80% at 18% 0%, rgba(40, 58, 104, 0.32) 0%, transparent 58%),
+    radial-gradient(90% 70% at 78% 82%, rgba(216, 168, 80, 0.14) 0%, transparent 60%),
+    linear-gradient(180deg, #070b14 0%, #05070c 62%, #030408 100%);
+}
+
+.tgg-city.is-flat::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background:
+    repeating-linear-gradient(90deg, rgba(216, 168, 80, 0.05) 0 1px, transparent 1px 84px),
+    repeating-linear-gradient(0deg, rgba(95, 139, 255, 0.05) 0 1px, transparent 1px 64px);
+  mask-image: linear-gradient(180deg, transparent, #000 40%, #000 75%, transparent);
+}
+
+.tgg-city-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.tgg-vignette {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  background:
+    linear-gradient(90deg, rgba(3, 5, 9, 0.94) 0%, rgba(3, 5, 9, 0.76) 34%, rgba(3, 5, 9, 0.18) 62%, rgba(3, 5, 9, 0.44) 100%),
+    linear-gradient(0deg, rgba(3, 5, 9, 0.96) 0%, rgba(3, 5, 9, 0.28) 26%, transparent 55%, rgba(3, 5, 9, 0.58) 100%);
+}
+
+.tgg-grain {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  opacity: 0.32;
+  mix-blend-mode: soft-light;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.8' numOctaves='2'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)' opacity='0.5'/%3E%3C/svg%3E");
+}
+
+/* ---------------------------------------------------------------- top bar */
+
+.w-menu-2027 .tgg-top {
+  position: relative;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  padding: 18px clamp(18px, 3.2vw, 46px);
+  border-bottom: 1px solid var(--tgg-line-soft);
+  background: linear-gradient(180deg, rgba(3, 5, 9, 0.86), rgba(3, 5, 9, 0));
+}
+
+.tgg-brand {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+}
+
+.tgg-mark {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  border: 1px solid var(--tgg-gold-dim);
+  color: var(--tgg-gold);
+  font-family: var(--tgg-display);
+  font-size: 15px;
+  letter-spacing: 0.06em;
+  background: linear-gradient(160deg, rgba(216, 168, 80, 0.14), rgba(216, 168, 80, 0.02));
+  clip-path: polygon(0 0, 100% 0, 100% 72%, 72% 100%, 0 100%);
+}
+
+.tgg-brand-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.tgg-brand-copy strong {
+  font-family: var(--tgg-display);
+  font-size: 17px;
+  letter-spacing: 0.22em;
+  font-weight: 600;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.tgg-brand-copy em {
+  font-style: normal;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.34em;
+  text-transform: uppercase;
+  color: var(--tgg-muted);
+  white-space: nowrap;
+}
+
+.tgg-top-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.tgg-top-btn,
+.w-menu-2027 .w-btn.ghost.tgg-top-btn {
+  appearance: none;
+  border: 1px solid var(--tgg-line);
+  background: rgba(8, 11, 17, 0.55);
+  color: var(--tgg-platinum);
+  font-family: var(--tgg-body);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  padding: 9px 13px;
+  border-radius: 2px;
+  cursor: pointer;
+  text-decoration: none;
+  transition: border-color 180ms var(--tgg-ease), color 180ms var(--tgg-ease), background 180ms var(--tgg-ease);
+}
+
+.tgg-top-btn:hover,
+.tgg-top-btn:focus-visible {
+  border-color: var(--tgg-gold);
+  color: var(--tgg-gold-hi);
+  background: rgba(216, 168, 80, 0.08);
+}
+
+/* The shared FULL SCREEN control and any legacy .w-btn in the bar keep the
+   shell's square game chrome instead of the old rounded pills. */
+.w-menu-2027 .tgg-top-actions .w-btn,
+.w-menu-2027 .tgg-top-actions .w-fullscreen-btn {
+  border-radius: 2px;
+  border: 1px solid var(--tgg-line);
+  background: rgba(8, 11, 17, 0.55);
+  color: var(--tgg-platinum);
+  font-family: var(--tgg-body);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  padding: 9px 13px;
+  min-height: 0;
+}
+
+.w-menu-2027 .tgg-top-actions .w-btn:hover,
+.w-menu-2027 .tgg-top-actions .w-fullscreen-btn:hover {
+  border-color: var(--tgg-gold);
+  color: var(--tgg-gold-hi);
+  background: rgba(216, 168, 80, 0.08);
+}
+
+/* ------------------------------------------------------------------- main */
+
+.w-menu-2027 .tgg-main {
+  position: relative;
+  z-index: 4;
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 0.54fr);
+  align-items: end;
+  gap: 4vw;
+  padding: clamp(14px, 2.4vh, 30px) clamp(20px, 4.4vw, 72px) clamp(12px, 2vh, 24px);
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+
+.w-menu-2027 .tgg-main::-webkit-scrollbar {
+  display: none;
+}
+
+.tgg-hero {
+  align-self: end;
+  max-width: 760px;
+  min-width: 0;
+}
+
+.tgg-hero .tgg-kicker {
+  display: block;
+  margin-bottom: 14px;
+  animation: tgg-rise 700ms var(--tgg-ease) both;
+}
+
+.tgg-title {
+  margin: 0;
+  font-family: var(--tgg-display);
+  font-weight: 700;
+  font-size: clamp(54px, 8.2vw, 124px);
+  line-height: 0.82;
+  letter-spacing: -0.015em;
+  text-transform: uppercase;
+  animation: tgg-rise 820ms var(--tgg-ease) both;
+  text-shadow: 0 22px 60px rgba(0, 0, 0, 0.6);
+}
+
+.tgg-title .tgg-title-world {
+  color: var(--tgg-platinum);
+}
+
+.tgg-title .tgg-title-year {
+  display: block;
+  margin-top: 4px;
+  color: transparent;
+  -webkit-text-stroke: 1px var(--tgg-gold);
+  font-size: 0.5em;
+  letter-spacing: 0.14em;
+  text-shadow: 0 0 40px rgba(216, 168, 80, 0.22);
+}
+
+.tgg-tagline {
+  margin: 12px 0 0;
+  font-size: clamp(12px, 1.2vw, 15px);
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: rgba(236, 232, 221, 0.78);
+  animation: tgg-rise 900ms var(--tgg-ease) both;
+}
+
+/* -------------------------------------------------------------------- nav */
+
+.tgg-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: clamp(14px, 2.2vh, 24px) 0 0;
+  max-width: 560px;
+  animation: tgg-rise 980ms var(--tgg-ease) both;
+}
+
+.w-menu-2027 .w-menu-entry.tgg-nav-item {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 24px;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 8px 4px 8px 38px;
+  background: none;
+  border: 0;
+  border-left: 1px solid transparent;
+  border-radius: 0;
+  color: var(--tgg-platinum);
+  text-align: left;
+  cursor: pointer;
+  transition: background 220ms var(--tgg-ease), padding-left 220ms var(--tgg-ease), border-color 220ms var(--tgg-ease);
+}
+
+.w-menu-2027 .tgg-nav-item::before {
+  content: attr(data-index);
+  position: absolute;
+  left: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  font-family: var(--tgg-display);
+  font-size: 11px;
+  letter-spacing: 0.2em;
+  color: var(--tgg-muted);
+  transition: color 200ms var(--tgg-ease);
+}
+
+.w-menu-2027 .tgg-nav-item::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 6px;
+  bottom: 6px;
+  width: 2px;
+  background: linear-gradient(180deg, var(--tgg-gold), rgba(216, 168, 80, 0));
+  opacity: 0;
+  transition: opacity 200ms var(--tgg-ease);
+}
+
+.w-menu-2027 .tgg-nav-item:hover,
+.w-menu-2027 .tgg-nav-item:focus-visible {
+  background: linear-gradient(90deg, rgba(216, 168, 80, 0.12), rgba(216, 168, 80, 0) 78%);
+  padding-left: 46px;
+  border-left-color: transparent;
+  outline: none;
+}
+
+.w-menu-2027 .tgg-nav-item:hover::before,
+.w-menu-2027 .tgg-nav-item:hover::after,
+.w-menu-2027 .tgg-nav-item:focus-visible::before,
+.w-menu-2027 .tgg-nav-item:focus-visible::after {
+  color: var(--tgg-gold);
+  opacity: 1;
+}
+
+.w-menu-2027 .tgg-nav-item.is-primary .tgg-nav-label {
+  color: var(--tgg-gold-hi);
+}
+
+.w-menu-2027 .tgg-nav-item.is-disabled {
+  cursor: default;
+  opacity: 0.34;
+  background: none;
+  padding-left: 40px;
+}
+
+.w-menu-2027 .tgg-nav-item.is-disabled::after,
+.w-menu-2027 .tgg-nav-item.is-disabled:hover::after {
+  opacity: 0;
+}
+
+.tgg-nav-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.w-menu-2027 .tgg-nav-label,
+.w-menu-2027 .w-menu-entry-label.tgg-nav-label {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  font-family: var(--tgg-display);
+  font-size: clamp(17px, 1.85vw, 23px);
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  line-height: 1.05;
+  color: var(--tgg-platinum);
+}
+
+.tgg-nav-tag {
+  font-style: normal;
+  font-family: var(--tgg-body);
+  font-size: 8px;
+  font-weight: 700;
+  letter-spacing: 0.24em;
+  color: var(--tgg-gold);
+  border: 1px solid var(--tgg-gold-dim);
+  padding: 2px 6px;
+  border-radius: 999px;
+}
+
+.w-menu-2027 .tgg-nav-sub,
+.w-menu-2027 .w-menu-entry-sub.tgg-nav-sub {
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  color: var(--tgg-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tgg-nav-go {
+  font-size: 20px;
+  color: var(--tgg-gold);
+  opacity: 0;
+  transform: translateX(-4px);
+  transition: opacity 200ms var(--tgg-ease), transform 200ms var(--tgg-ease);
+}
+
+.w-menu-2027 .tgg-nav-item:hover .tgg-nav-go,
+.w-menu-2027 .tgg-nav-item:focus-visible .tgg-nav-go {
+  opacity: 1;
+  transform: none;
+}
+
+/* --------------------------------------------------------- more actions */
+
+.tgg-more {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+  margin-top: 10px;
+  max-width: 620px;
+}
+
+.w-menu-2027 .w-menu-entry.tgg-more-btn {
+  appearance: none;
+  background: none;
+  border: 0;
+  border-bottom: 1px solid transparent;
+  border-radius: 0;
+  padding: 4px 6px;
+  color: rgba(236, 232, 221, 0.62);
+  font-family: var(--tgg-body);
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: color 180ms var(--tgg-ease), border-color 180ms var(--tgg-ease);
+}
+
+.w-menu-2027 .w-menu-entry.tgg-more-btn:hover,
+.w-menu-2027 .w-menu-entry.tgg-more-btn:focus-visible {
+  color: var(--tgg-gold-hi);
+  border-bottom-color: var(--tgg-gold-dim);
+  outline: none;
+}
+
+.w-menu-2027 .w-menu-entry.tgg-more-btn.is-disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+
+.tgg-more-sep {
+  display: none;
+}
+
+/* --------------------------------------------------------- profile strip */
+
+.tgg-profile {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--tgg-line-soft);
+  max-width: 620px;
+}
+
+.w-menu-2027 .w-continue-avatar {
+  width: 42px;
+  height: 42px;
+  border-radius: 2px;
+  border: 1px solid var(--tgg-gold-dim);
+  overflow: hidden;
+  background: rgba(216, 168, 80, 0.06);
+  flex: none;
+}
+
+.tgg-profile-info {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.tgg-profile-info strong {
+  font-family: var(--tgg-display);
+  font-size: 15px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.tgg-profile-info span {
+  font-size: 10px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--tgg-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tgg-profile-stats {
+  display: flex;
+  gap: 16px;
+  margin-left: auto;
+}
+
+.tgg-profile-stats span {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  font-family: var(--tgg-display);
+  font-size: 14px;
+  letter-spacing: 0.06em;
+}
+
+.tgg-profile-stats em {
+  font-style: normal;
+  font-family: var(--tgg-body);
+  font-size: 8px;
+  letter-spacing: 0.2em;
+  color: var(--tgg-muted);
+}
+
+.w-menu-2027 .tgg-profile .w-icon-btn {
+  appearance: none;
+  background: none;
+  border: 1px solid transparent;
+  color: var(--tgg-muted);
+  font-size: 14px;
+  padding: 6px 8px;
+  cursor: pointer;
+}
+
+.w-menu-2027 .tgg-profile .w-icon-btn:hover {
+  color: #ffb4a2;
+  border-color: rgba(255, 180, 162, 0.4);
+}
+
+.tgg-recovery {
+  margin-top: 16px;
+  padding: 12px 14px;
+  border-left: 2px solid var(--tgg-gold);
+  background: rgba(216, 168, 80, 0.06);
+  max-width: 620px;
+}
+
+.tgg-recovery strong {
+  display: block;
+  font-family: var(--tgg-display);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  font-size: 13px;
+}
+
+.tgg-recovery p {
+  margin: 4px 0 8px;
+  font-size: 11px;
+  color: var(--tgg-muted);
+}
+
+.tgg-recovery-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+/* ------------------------------------------------------------------ side */
+
+.tgg-side {
+  align-self: end;
+  justify-self: end;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+  padding-bottom: 4px;
+  text-align: right;
+  pointer-events: none;
+  animation: tgg-rise 1100ms var(--tgg-ease) both;
+}
+
+.tgg-side-city {
+  font-family: var(--tgg-display);
+  font-size: clamp(26px, 3.2vw, 46px);
+  line-height: 0.95;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: rgba(236, 232, 221, 0.16);
+}
+
+.tgg-side-meta {
+  font-size: 9px;
+  letter-spacing: 0.3em;
+  text-transform: uppercase;
+  color: rgba(236, 232, 221, 0.42);
+}
+
+.tgg-side-rule {
+  width: 74px;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--tgg-gold));
+  margin: 6px 0;
+}
+
+.tgg-side-objective {
+  font-size: 10px;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--tgg-gold);
+}
+
+.tgg-side-hint {
+  margin-top: 14px;
+  font-size: 9px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: rgba(236, 232, 221, 0.36);
+}
+
+.tgg-side-hint b {
+  color: rgba(236, 232, 221, 0.72);
+  font-weight: 700;
+}
+
+/* ------------------------------------------------------------------ foot */
+
+.w-menu-2027 .tgg-foot {
+  position: relative;
+  z-index: 5;
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 10px clamp(18px, 3.2vw, 46px);
+  border-top: 1px solid var(--tgg-line-soft);
+  font-size: 9px;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: rgba(236, 232, 221, 0.34);
+  background: rgba(3, 5, 9, 0.72);
+}
+
+/* ---------------------------------------------------------------- drawer */
+
+.tgg-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  background: rgba(2, 4, 8, 0.62);
+  backdrop-filter: blur(3px);
+  animation: tgg-fade 220ms var(--tgg-ease) both;
+}
+
+.tgg-drawer {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 31;
+  width: min(560px, 94vw);
+  display: flex;
+  flex-direction: column;
+  background: linear-gradient(160deg, rgba(11, 15, 23, 0.97), rgba(5, 7, 12, 0.99));
+  border-left: 1px solid var(--tgg-gold-dim);
+  box-shadow: -40px 0 120px rgba(0, 0, 0, 0.7);
+  animation: tgg-slide 320ms var(--tgg-ease) both;
+}
+
+.tgg-drawer[hidden] {
+  display: none;
+}
+
+.tgg-drawer-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 24px 24px 16px;
+  border-bottom: 1px solid var(--tgg-line-soft);
+}
+
+.tgg-drawer-title {
+  margin: 6px 0 0;
+  font-family: var(--tgg-display);
+  font-size: 30px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.tgg-drawer-close {
+  appearance: none;
+  background: none;
+  border: 1px solid var(--tgg-line);
+  color: var(--tgg-platinum);
+  width: 36px;
+  height: 36px;
+  cursor: pointer;
+  font-size: 14px;
+}
+
+.tgg-drawer-close:hover {
+  border-color: var(--tgg-gold);
+  color: var(--tgg-gold);
+}
+
+.tgg-drawer-body {
+  flex: 1;
+  overflow-y: auto;
+  padding: 18px 24px 30px;
+}
+
+.w-menu-2027 .w-menu-side {
+  display: block;
+  width: auto;
+  max-height: none;
+  overflow: visible;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+/* Story rows are a game mission board, not rounded website cards. */
+.w-menu-2027 .w-menu-side .w-side-title {
+  font-family: var(--tgg-display);
+  font-size: 12px;
+  letter-spacing: 0.24em;
+  color: var(--tgg-gold);
+  margin: 0 0 10px;
+}
+
+.w-menu-2027 .w-chapter {
+  margin: 0;
+  padding: 16px 0 10px;
+  border: 0;
+  border-top: 1px solid var(--tgg-line-soft);
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+
+.w-menu-2027 .w-chapter-head {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+
+.w-menu-2027 .w-chapter-no {
+  font-family: var(--tgg-display);
+  font-size: 10px;
+  letter-spacing: 0.18em;
+  color: var(--tgg-gold);
+  border: 1px solid var(--tgg-gold-dim);
+  padding: 2px 6px;
+  border-radius: 0;
+  background: none;
+}
+
+.w-menu-2027 .w-chapter-head strong {
+  font-family: var(--tgg-display);
+  font-size: 17px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.w-menu-2027 .w-status,
+.w-menu-2027 .w-status.in-production {
+  margin-left: auto;
+  padding: 2px 7px;
+  border: 1px solid var(--tgg-line);
+  border-radius: 0;
+  background: none;
+  color: var(--tgg-muted);
+  font-size: 8px;
+  letter-spacing: 0.18em;
+}
+
+.w-menu-2027 .w-chapter-line {
+  margin: 6px 0 10px;
+  font-size: 11px;
+  line-height: 1.55;
+  color: var(--tgg-muted);
+}
+
+.w-menu-2027 .w-mission-list {
+  gap: 0;
+  margin: 0;
+}
+
+.w-menu-2027 .w-mission {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 0;
+  border: 0;
+  border-bottom: 1px solid var(--tgg-line-soft);
+  border-radius: 0;
+  background: none;
+}
+
+.w-menu-2027 .w-mission-no {
+  font-family: var(--tgg-display);
+  font-size: 10px;
+  letter-spacing: 0.14em;
+  color: var(--tgg-muted);
+}
+
+.w-menu-2027 .w-mission-name {
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  color: var(--tgg-platinum);
+}
+
+.w-menu-2027 .w-mission-play {
+  margin-left: auto;
+  padding: 5px 12px;
+  border: 1px solid var(--tgg-gold-dim);
+  border-radius: 0;
+  background: none;
+  color: var(--tgg-gold-hi);
+  font-family: var(--tgg-body);
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.w-menu-2027 .w-mission-play:hover {
+  background: var(--tgg-gold);
+  color: #120d05;
+}
+
+.w-menu-2027 .w-mission-lock {
+  margin-left: auto;
+  font-size: 8px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: rgba(236, 232, 221, 0.35);
+}
+
+/* --------------------------------------------------------------- panels */
+
+.tgg-panel-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.tgg-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  width: 100%;
+  padding: 14px 4px;
+  background: none;
+  border: 0;
+  border-bottom: 1px solid var(--tgg-line-soft);
+  color: var(--tgg-platinum);
+  font-family: var(--tgg-body);
+  font-size: 12px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  cursor: pointer;
+  text-align: left;
+}
+
+.tgg-toggle:hover {
+  color: var(--tgg-gold-hi);
+}
+
+.tgg-toggle b {
+  font-size: 9px;
+  letter-spacing: 0.2em;
+  color: var(--tgg-muted);
+  border: 1px solid var(--tgg-line);
+  padding: 3px 8px;
+}
+
+.tgg-toggle[aria-pressed='true'] b {
+  color: #07110a;
+  background: var(--tgg-gold);
+  border-color: var(--tgg-gold);
+}
+
+.tgg-note {
+  margin: 18px 0 0;
+  font-size: 11px;
+  line-height: 1.6;
+  color: var(--tgg-muted);
+}
+
+.tgg-slot {
+  border: 1px solid var(--tgg-line);
+  background: linear-gradient(150deg, rgba(216, 168, 80, 0.08), rgba(216, 168, 80, 0) 60%);
+  padding: 18px;
+}
+
+.tgg-slot-kicker {
+  font-size: 9px;
+  letter-spacing: 0.3em;
+  color: var(--tgg-gold);
+  text-transform: uppercase;
+}
+
+.tgg-slot strong {
+  display: block;
+  margin-top: 6px;
+  font-family: var(--tgg-display);
+  font-size: 26px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.tgg-slot p {
+  margin: 4px 0 0;
+  font-size: 11px;
+  color: var(--tgg-muted);
+  letter-spacing: 0.08em;
+}
+
+.tgg-slot-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.tgg-action {
+  appearance: none;
+  border: 1px solid var(--tgg-line);
+  background: none;
+  color: var(--tgg-platinum);
+  padding: 10px 16px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: border-color 180ms var(--tgg-ease), background 180ms var(--tgg-ease), color 180ms var(--tgg-ease);
+}
+
+.tgg-action:hover {
+  border-color: var(--tgg-gold);
+  color: var(--tgg-gold-hi);
+}
+
+.tgg-action.primary {
+  background: var(--tgg-gold);
+  border-color: var(--tgg-gold);
+  color: #120d05;
+}
+
+.tgg-action.primary:hover {
+  background: var(--tgg-gold-hi);
+  color: #120d05;
+}
+
+.tgg-action.danger {
+  color: #ffb4a2;
+  border-color: rgba(255, 180, 162, 0.3);
+}
+
+/* ------------------------------------------------------------ responsive */
+
+@media (max-width: 1080px) {
+  .w-menu-2027 .tgg-main {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .tgg-side {
+    display: none;
+  }
+}
+
+@media (max-width: 720px) {
+  .w-menu-2027 .tgg-top {
+    padding: 12px 16px;
+  }
+
+  .tgg-mark {
+    width: 34px;
+    height: 34px;
+    font-size: 12px;
+  }
+
+  .tgg-brand-copy strong {
+    font-size: 13px;
+    letter-spacing: 0.16em;
+  }
+
+  .tgg-brand-copy em {
+    font-size: 8px;
+    letter-spacing: 0.22em;
+  }
+
+  .tgg-top-actions .tgg-top-btn:not(.tgg-keep-mobile) {
+    display: none;
+  }
+
+  .w-menu-2027 .tgg-main {
+    padding: 18px 16px 14px;
+    align-items: start;
+  }
+
+  .tgg-title {
+    font-size: clamp(46px, 15vw, 76px);
+  }
+
+  .tgg-tagline {
+    font-size: 10px;
+    letter-spacing: 0.12em;
+  }
+
+  .w-menu-2027 .w-menu-entry.tgg-nav-item {
+    padding: 10px 4px 10px 34px;
+  }
+
+  .w-menu-2027 .w-menu-entry.tgg-nav-item:hover {
+    padding-left: 38px;
+  }
+
+  .w-menu-2027 .tgg-nav-label {
+    font-size: 18px;
+  }
+
+  .tgg-profile-stats span:nth-child(2) {
+    display: none;
+  }
+
+  .w-menu-2027 .tgg-foot {
+    display: none;
+  }
+
+  .tgg-drawer {
+    width: 100vw;
+  }
+}
+
+@media (max-height: 700px) and (min-width: 721px) {
+  .tgg-title {
+    font-size: clamp(52px, 8vw, 104px);
+  }
+
+  .w-menu-2027 .w-menu-entry.tgg-nav-item {
+    padding-top: 6px;
+    padding-bottom: 6px;
+  }
+
+  .w-menu-2027 .tgg-nav-label {
+    font-size: 18px;
+  }
+
+  .tgg-profile {
+    margin-top: 10px;
+    padding-top: 8px;
+  }
+}
+
+@keyframes tgg-rise {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes tgg-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes tgg-slide {
+  from { transform: translateX(34px); opacity: 0; }
+  to { transform: none; opacity: 1; }
+}

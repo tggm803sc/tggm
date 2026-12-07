@@ -1,0 +1,93 @@
+/**
+ * TGG World 2027 — shared visual identity.
+ *
+ * Obsidian ground, legacy gold, platinum type and restrained electric blue.
+ * Every redesigned screen reads these tokens so the shell, menu, studio,
+ * showroom and pause overlay feel like one game rather than five pages.
+ */
+:root {
+  --tgg-obsidian: #05070c;
+  --tgg-obsidian-2: #0a0e16;
+  --tgg-obsidian-3: #111722;
+  --tgg-gold: #d8a850;
+  --tgg-gold-hi: #f4d391;
+  --tgg-gold-dim: rgba(216, 168, 80, 0.42);
+  --tgg-platinum: #ece8dd;
+  --tgg-muted: #9c978c;
+  --tgg-blue: #5f8bff;
+  --tgg-blue-dim: rgba(95, 139, 255, 0.35);
+  --tgg-line: rgba(236, 232, 221, 0.14);
+  --tgg-line-soft: rgba(236, 232, 221, 0.07);
+  --tgg-display: 'Bahnschrift SemiCondensed', 'DIN Condensed', 'Oswald', 'Arial Narrow', system-ui, sans-serif;
+  --tgg-body: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --tgg-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --tgg-shadow: 0 30px 80px rgba(0, 0, 0, 0.55);
+}
+
+body {
+  background: var(--tgg-obsidian);
+  color: var(--tgg-platinum);
+  font-family: var(--tgg-body);
+}
+
+::selection {
+  background: var(--tgg-gold);
+  color: #120d05;
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(216, 168, 80, 0.45) transparent;
+}
+
+*::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+*::-webkit-scrollbar-thumb {
+  background: rgba(216, 168, 80, 0.35);
+  border-radius: 999px;
+}
+
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+/* Game-native focus: a gold bracket, never the browser's blue outline. */
+:where(button, a, input, select, [tabindex]):focus-visible {
+  outline: 2px solid var(--tgg-gold);
+  outline-offset: 3px;
+}
+
+.tgg-display {
+  font-family: var(--tgg-display);
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+
+.tgg-kicker {
+  font-family: var(--tgg-body);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.42em;
+  text-transform: uppercase;
+  color: var(--tgg-gold);
+}
+
+.tgg-rule {
+  height: 1px;
+  background: linear-gradient(90deg, var(--tgg-gold), transparent);
+  border: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+}
