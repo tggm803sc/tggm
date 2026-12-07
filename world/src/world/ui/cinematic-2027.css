@@ -1,0 +1,250 @@
+/* Cinematic layer: letterbox, location cards, subtitles, skip. */
+
+/* The HUD, dialogue and prompts stay in the running game but step out of the
+   frame while the director has the camera. They return on the same tick. */
+body.w-cinema-active .w-hud,
+body.w-cinema-active .w-dialogue,
+body.w-cinema-active .w-prompt,
+body.w-cinema-active .w-scene-card,
+body.w-cinema-active .w-touch {
+  opacity: 0 !important;
+  pointer-events: none !important;
+  transition: opacity 180ms ease;
+}
+
+body.w-photo-active .w-hud,
+body.w-photo-active .w-prompt,
+body.w-photo-active .w-dialogue {
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+
+.w-cinema {
+  position: fixed;
+  inset: 0;
+  z-index: 62;
+  pointer-events: none;
+  color: var(--tgg-platinum, #ece8dd);
+  font-family: var(--tgg-body, system-ui, sans-serif);
+  opacity: 1;
+  transition: opacity 260ms ease;
+}
+
+.w-cinema[hidden] {
+  display: none !important;
+}
+
+.w-cinema-bar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 9vh;
+  background: #000;
+  transition: height 420ms var(--tgg-ease, ease);
+  box-shadow: 0 0 40px rgba(0, 0, 0, 0.75);
+}
+
+.w-cinema-bar-top { top: 0; }
+.w-cinema-bar-bottom { bottom: 0; }
+
+.w-cinema-top {
+  position: absolute;
+  top: calc(9vh + 18px);
+  left: clamp(18px, 4vw, 56px);
+  right: clamp(18px, 4vw, 56px);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  font-family: var(--tgg-display, sans-serif);
+  font-size: 11px;
+  letter-spacing: 0.24em;
+  color: var(--tgg-gold, #d8a850);
+  text-transform: uppercase;
+  text-shadow: 0 2px 14px rgba(0, 0, 0, 0.8);
+}
+
+.w-cinema-time {
+  color: rgba(236, 232, 221, 0.55);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.12em;
+}
+
+.w-cinema-title-wrap {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  display: flex;
+  justify-content: center;
+  padding: 0 6vw;
+  text-align: center;
+}
+
+.w-cinema-title {
+  display: block;
+  max-width: 18ch;
+  font-family: var(--tgg-display, sans-serif);
+  font-size: clamp(38px, 6.4vw, 108px);
+  line-height: 0.92;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  text-shadow: 0 10px 48px rgba(0, 0, 0, 0.75);
+  animation: w-cinema-title-in 700ms var(--tgg-ease, ease) both;
+}
+
+/* Dialogue shots put the place card above the eyeline, never across a face. */
+.w-cinema.has-line .w-cinema-title-wrap {
+  top: 18%;
+  transform: none;
+}
+
+.w-cinema.has-line .w-cinema-title {
+  font-size: clamp(24px, 3.2vw, 54px);
+  max-width: 26ch;
+}
+
+.w-cinema.has-title .w-cinema-title {
+  background: linear-gradient(180deg, #fff 0%, #f4d391 48%, #d8a850 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+.w-cinema.is-logo .w-cinema-title {
+  font-size: clamp(52px, 9vw, 150px);
+  letter-spacing: 0.06em;
+}
+
+.w-cinema.is-logo .w-cinema-bar {
+  height: 14vh;
+}
+
+.w-cinema.is-logo::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle at 50% 46%, rgba(216, 168, 80, 0.1), transparent 46%);
+}
+
+@keyframes w-cinema-title-in {
+  from { opacity: 0; transform: translateY(14px) scale(0.985); filter: blur(6px); }
+  to { opacity: 1; transform: translateY(0) scale(1); filter: blur(0); }
+}
+
+.w-cinema-sub {
+  position: absolute;
+  left: 50%;
+  bottom: calc(9vh + 34px);
+  transform: translateX(-50%);
+  width: min(760px, 72vw);
+  display: none;
+  flex-direction: column;
+  align-items: center;
+  gap: 7px;
+  text-align: center;
+  text-shadow: 0 2px 16px rgba(0, 0, 0, 0.9), 0 0 2px #000;
+}
+
+.w-cinema.has-line .w-cinema-sub {
+  display: flex;
+}
+
+.w-cinema-speaker {
+  font-family: var(--tgg-display, sans-serif);
+  font-size: 12px;
+  letter-spacing: 0.28em;
+  text-transform: uppercase;
+  color: var(--tgg-gold-hi, #f4d391);
+}
+
+.w-cinema-line {
+  font-size: clamp(15px, 1.55vw, 20px);
+  line-height: 1.45;
+  font-weight: 500;
+}
+
+.w-cinema-skip {
+  position: absolute;
+  right: clamp(16px, 3.4vw, 48px);
+  bottom: calc(9vh - 42px);
+  pointer-events: auto;
+  padding: 9px 15px;
+  border: 1px solid rgba(236, 232, 221, 0.26);
+  background: rgba(5, 7, 12, 0.55);
+  color: rgba(236, 232, 221, 0.86);
+  font-family: var(--tgg-display, sans-serif);
+  font-size: 10px;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  cursor: pointer;
+  backdrop-filter: blur(8px);
+  transition: border-color 160ms ease, color 160ms ease, background 160ms ease;
+}
+
+.w-cinema-skip b {
+  color: var(--tgg-gold, #d8a850);
+  font-weight: 600;
+  margin-left: 4px;
+}
+
+.w-cinema-skip:hover,
+.w-cinema-skip:focus-visible {
+  border-color: var(--tgg-gold, #d8a850);
+  color: #fff;
+  background: rgba(216, 168, 80, 0.14);
+  outline: none;
+}
+
+.w-cinema-progress {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 9vh;
+  height: 2px;
+  background: rgba(236, 232, 221, 0.12);
+}
+
+.w-cinema-progress i {
+  display: block;
+  height: 100%;
+  width: 0;
+  background: linear-gradient(90deg, var(--tgg-gold, #d8a850), var(--tgg-gold-hi, #f4d391));
+  transition: width 120ms linear;
+}
+
+/* Reduced Motion: no pushes, no blurred cards, no letterbox animation. */
+.w-cinema.reduced .w-cinema-bar,
+.w-cinema.reduced .w-cinema-progress i {
+  transition: none;
+}
+
+.w-cinema.reduced .w-cinema-title {
+  animation: none;
+}
+
+.w-cinema.reduced .w-cinema-title-wrap {
+  top: 18vh;
+  transform: none;
+}
+
+.w-cinema.reduced .w-cinema-bar {
+  height: 5vh;
+}
+
+.w-cinema.reduced .w-cinema-sub {
+  bottom: calc(5vh + 24px);
+}
+
+@media (max-width: 720px) {
+  .w-cinema-bar { height: 7vh; }
+  .w-cinema-top { top: calc(7vh + 12px); font-size: 9px; letter-spacing: 0.16em; }
+  .w-cinema.is-logo .w-cinema-bar { height: 10vh; }
+  .w-cinema-title { font-size: clamp(30px, 10vw, 58px); }
+  .w-cinema-sub { width: 88vw; bottom: calc(7vh + 24px); }
+  .w-cinema-line { font-size: 14px; }
+  .w-cinema-skip { bottom: calc(7vh - 40px); right: 12px; padding: 10px 12px; }
+  .w-cinema-progress { bottom: 7vh; }
+}

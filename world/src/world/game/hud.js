@@ -289,6 +289,7 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
             pauseAction('Atlas of Echoes', () => call('atlas')),
             pauseAction('Studio 808', () => call('studio')),
             pauseAction('Production', () => call('dashboard')),
+            pauseAction('Photo mode', () => call('photo')),
             fullscreenButton,
           ),
           h('span', { class: 'tgg-pause-card-label', text: 'RECOVERY' }),
@@ -588,6 +589,12 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
     subtitles.classList.remove('hidden');
     if (subtitleTimer) clearTimeout(subtitleTimer);
     subtitleTimer = setTimeout(() => subtitles.classList.add('hidden'), duration * 1000);
+  }
+
+  function hideSubtitle() {
+    if (subtitleTimer) clearTimeout(subtitleTimer);
+    subtitleTimer = null;
+    subtitles.classList.add('hidden');
   }
 
   function showToast(text, seconds = 3.2) {
@@ -955,7 +962,7 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
     completeOverlay.hidden = true;
   }
 
-  function drawMinimap({ map, player, van, mission, scene, heading = 0, markers = [], objective = null } = {}) {
+  function drawMinimap({ map, player, van, mission, scene, heading = 0, markers = [], objective = null, route = null } = {}) {
     if (!map) return;
     const canvas = miniCanvas;
     const ctx = canvas.getContext('2d');
@@ -1013,6 +1020,19 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
     (map.roads || []).forEach((road) => {
       ctx.fillRect(px(road.x - road.w / 2), py(road.z - road.d / 2), Math.max(2, road.w * scale), Math.max(2, road.d * scale));
     });
+    // The active route is drawn over the roads, as one continuous line: it is
+    // the road graph's answer, not a suggested straight line.
+    if (Array.isArray(route) && route.length > 1) {
+      ctx.strokeStyle = 'rgba(124,246,201,0.92)';
+      ctx.lineWidth = 3;
+      ctx.lineJoin = 'round';
+      ctx.beginPath();
+      route.forEach((point, index) => {
+        if (index === 0) ctx.moveTo(px(point.x), py(point.z));
+        else ctx.lineTo(px(point.x), py(point.z));
+      });
+      ctx.stroke();
+    }
     ctx.fillStyle = '#3d4854';
     (map.buildings || []).forEach((building) => {
       ctx.fillRect(px(building.x - building.w / 2), py(building.z - building.d / 2), Math.max(2, building.w * scale), Math.max(2, building.d * scale));
@@ -1222,6 +1242,7 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
     setTimer,
     setPrompt,
     showSubtitle,
+    hideSubtitle,
     showToast,
     showTutorial,
     playDialogue,
