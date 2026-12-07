@@ -114,6 +114,11 @@ async function createCareer(session, baseURL, name) {
   await page.locator('.w-menu-entry:not(.is-disabled)').first().click({ noWaitAfter: true });
   await page.waitForFunction(() => Boolean(window.__TGG_WORLD__), null, { timeout: 20000 });
   await page.waitForTimeout(1500);
+  // A new life opens on the production ident and the Moving Day awakening.
+  // Gameplay suites start after the opening, exactly as a returning player
+  // does; otherwise the touch layer is intentionally behind the letterbox.
+  await page.evaluate(() => window.__TGG_WORLD__?.skipCinematic?.());
+  await page.waitForTimeout(350);
 }
 
 /** Close the opening mission's dialogue so the simulation loop stops being blocked. */
