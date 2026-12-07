@@ -67,7 +67,7 @@ document.getElementById('export').addEventListener('click', () => {
     const a = document.createElement('a');
     a.href = url; a.download = (current?.userData?.id || 'vehicle') + '.gltf';
     a.click();
-  }, { binary: false });
+  }, (err) => { console.error(err); }, { binary: false });
 });
 document.getElementById('lighting').addEventListener('change', (e) => {
   const mode = e.target.value;
