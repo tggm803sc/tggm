@@ -152,7 +152,7 @@ test('m1-01 entry reads a deferral and acknowledges it in the intro', async () =
   assert.equal(resumed.starts[0].save.world.story.flags[GATE9_CALLED], true);
 });
 
-test('the story menu Continue Life opens free roam, and Resume Original Campaign launches the next mission', () => {
+test('the story menu continues an advanced career at its next mission, not Deadline at Gate 9', () => {
   const save = freshSave();
   save.progress.missionsCompleted = ['m1-01-deadline-gate-9', 'm1-02-the-room'];
   // A career from before the entry split is inside the campaign, so Continue
@@ -175,7 +175,7 @@ test('the story menu Continue Life opens free roam, and Resume Original Campaign
   const continueButton = root.querySelectorAll('button').find((button) => button.textContent.startsWith('Continue'));
   assert.ok(continueButton, 'the menu offers Continue');
   continueButton.click();
-  assert.deepEqual(calls, ['continue:free-roam'], 'Continue Life opens free roam, not an automatic mission');
+  assert.deepEqual(calls, ['continue:m1-03-play-it-for-the-city'], 'Continue resumes forward, not at the opening');
 });
 
 test('the story menu renders a locked row for an unavailable mission without throwing', () => {
