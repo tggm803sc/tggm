@@ -9,6 +9,12 @@ import './world.css';
 import './visual-2027.css';
 import './ui/tgg-theme.css';
 import './ui/menu-2027.css';
+// Browser-only stylesheets. They live here, in the single application entry,
+// rather than inside gameplay modules: the session and its overlays are loaded
+// directly by the Node test runner, which cannot resolve a `.css` import.
+import './ui/opening-2027.css';
+import './ui/mystic-2027.css';
+import './game/studio-2027.css';
 import { app, loadPrefs } from '../core/state.js';
 import { bootstrapWorldProject } from './bootstrap.js';
 import { saveWorldProject, worldSummary } from './schema.js';
@@ -84,6 +90,7 @@ import { buildAutoRoute } from './auto-route.js';
 import { missionAvailable } from './progression.js';
 import { mountMenu } from './ui/menu.js';
 import { openMysticAdventure } from './ui/mystic.js';
+import { playOpening, openingSeen } from './ui/opening.js';
 import { openLifeHub } from './ui/life-hub.js';
 import {
   defaultWildRun,
@@ -977,7 +984,7 @@ function showVehicleCollection(mode = 'change') {
         // A new life opens inside the family home, in the bedroom. The first
         // Moving Day step (getting out of bed) belongs to the player, not the
         // menu, so nothing is ticked here.
-        startGame('family-home');
+        startGame('family-home', { opening: true });
         return;
       }
       RUNTIME.hud?.showToast?.(picked.line, 3.2);
@@ -1179,6 +1186,12 @@ function startGame(missionId, options = {}) {
   RUNTIME.hud = hud;
   RUNTIME.audio = audio;
   hud.setSave(RUNTIME.save);
+  // A new life opens on a title sequence, once per profile. Every other entry —
+  // Continue, Load, a mission, a scene jump — goes straight in, so the opening
+  // can never sit between a returning player and their save.
+  if (options.opening && !openingSeen(RUNTIME.save)) {
+    playOpening({ save: RUNTIME.save });
+  }
   // A scene card over the first frames names where the player just arrived. It
   // is pointer-transparent and removes itself; Reduced Motion skips it entirely.
   if (!RUNTIME.save.settings?.reducedMotion && !options.noSceneCard) {
@@ -2186,6 +2199,7 @@ function startGame(missionId, options = {}) {
       hud.showToast(result.ok ? 'Career saved.' : 'Could not save this career.', 3);
     },
     atlas: () => openAtlasInWorld(),
+    studio: () => session.openStudioConsole(),
     life: () => showLifeHub('home'),
     map: () => showWorldMap('meridian'),
     inventory: () => showInventory('all'),
@@ -2264,6 +2278,7 @@ function startGame(missionId, options = {}) {
     atlas: () => openAtlasInWorld(),
     wild: () => enterWildKingdom(),
     enterScene: (sceneId) => RUNTIME.session?.enterScene?.(sceneId) || startGame(sceneId),
+    playOpening: (options = {}) => playOpening({ save: RUNTIME.save, ...options }),
     homeAction: (id, sceneId) => handleHomeAction(id, { sceneId }),
     perf: () => RUNTIME.session?.debugFrameStats?.() || null,
     pose: () => RUNTIME.session?.debugPose?.() || null,

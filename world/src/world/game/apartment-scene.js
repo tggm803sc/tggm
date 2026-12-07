@@ -13,6 +13,7 @@
 import * as THREE from 'three';
 import { box, material } from './meshes.js';
 import { BUILDING, UNITS, NEIGHBORS, UNIT_2B_DETAIL_ANCHORS } from '../life/apartments.js';
+import { attachRealPlace } from '../geo/district.js';
 
 const CEILING = 2.7;
 const DECK = 3.37;
@@ -352,6 +353,19 @@ export function buildApartments({ settings = {} } = {}) {
   root.add(box(0.14, 2.5, 0.14, material('#5b6066'), [-9.2, 1.25, -1.6]));
 
   // Neighbours at home.
+  // The block around 721 East is real Charlotte: the extract's own streets,
+  // buildings, waterways and elevation. Kept clear of the apartment footprint
+  // and the courtyard, and flattened under the building pad.
+  const geo = attachRealPlace(root, '721-east', {
+    quality: settings.quality === 'high' ? 'high' : settings.quality === 'low' ? 'low' : 'balanced',
+    radius: 800,
+    transform: { x: 0, z: 0 },
+    layers: {
+      flatten: [{ x: 0, z: 4, r: 50 }],
+      clearings: [{ x: 0, z: 0, r: 46 }],
+    },
+  });
+
   const placements = {
     'darius-cole': { x: 19.4, z: 2.2, heading: -1.4 },
     'marcus-vance': { x: 3.2, z: 10.6, heading: 0.2 },
@@ -397,6 +411,7 @@ export function buildApartments({ settings = {} } = {}) {
     root,
     colliders,
     npcs,
+    geo,
     // Face the front door (south) so W walks out of the lobby rather than into
     // the mailboxes. Spawn in the middle of the opening, not beside its jamb.
     spawn: { x: -12, z: -8, heading: 0 },
