@@ -1,10 +1,12 @@
 /**
  * TGG World 2027 — the cinematic engine.
  *
- * One player for every title sequence in the game: production cards and credits,
- * the character-specific opening, mission introduction and completion beats, and
- * anything the timeline editor produces. A cinematic is plain data — a list of
- * shots with a hold, a transition and an optional camera move — so it can be
+ * The authoring engine behind the timeline editor: a player for any timeline it
+ * produces, plus authored presets (production card, character opening, mission
+ * intro and completion) that a designer can start from or preview. The story's
+ * own cutscenes are the session's (`game/cinematic-sequences.js`); this module is
+ * the tool that writes and previews timelines. A cinematic is plain data — a list
+ * of shots with a hold, a transition and an optional camera move — so it can be
  * validated, edited, exported and replayed without touching the renderer.
  *
  * Presentation only, by contract: the player writes nothing to the career save,

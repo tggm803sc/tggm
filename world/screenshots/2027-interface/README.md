@@ -75,8 +75,7 @@ Batch 3 turns the batch-2 surfaces into working systems. Captured with
 
 | Surface | Shot |
 | --- | --- |
-| Production card through the cinematic engine | `b3-credits-desktop.png` |
-| Opening, now a preset on the same engine | `b3-opening-engine-desktop.png` |
+| The story's cinematic player (session ident sequence) | `b3-credits-desktop.png` |
 | Cinematic timeline editor | `b3-timeline-editor-desktop.png` |
 | First Key leasing path in Life & World | `b3-first-key-desktop.png` |
 | Universe selector under keyboard/D-pad focus | `b3-universe-keyboard-desktop.png` |
@@ -117,7 +116,7 @@ the world the same way the desktop run does.
 
 | Surface | Desktop | Phone (390×844) |
 | --- | --- | --- |
-| Production card through the engine | `b3-credits-desktop.png` | `b3-credits-mobile.png` |
+| The story's cinematic player | `b3-credits-desktop.png` | `b3-credits-mobile.png` |
 | Cinematic timeline editor | `b3-timeline-editor-desktop.png` | `b3-timeline-editor-mobile.png` |
 | Studio 808 console | `b4-studio-console-desktop.png` | not captured |
 | 432 Hz selected on the desk | `b4-studio-tuning-desktop.png` | not captured |
