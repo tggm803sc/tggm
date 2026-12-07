@@ -553,6 +553,22 @@ export const livingCity = {
             if (camera !== 'vehicle') throw new Error('camera key left vehicle mode');
             return `speed ${before.speed} → ${braked.speed} · camera cycled in vehicle mode`;
           } },
+          { label: 'cockpit detail', check: async ({ session }) => {
+            // The batch-3 cockpit work (reverse screen, lit gauges, wipers, grab
+            // handles) is only visible from inside, so acceptance photographs
+            // the lens the player actually drives with instead of the chase cam.
+            const state = await session.evaluate(() => {
+              const world = window.__TGG_WORLD__;
+              const camera = world.session.debugSetVehicleCamera('cockpit');
+              for (let index = 0; index < 30; index += 1) world.session.debugTick(1 / 60);
+              return { camera, vehicle: world.session.debugVehicle() };
+            });
+            await session.screenshot('vehicle-cockpit');
+            await session.saveText('vehicle-cockpit', JSON.stringify(state, null, 2));
+            if (state.camera?.mode !== 'cockpit') throw new Error(`camera is ${state.camera?.mode}`);
+            if (state.camera?.active !== true) throw new Error('cockpit camera is not active while driving');
+            return `cockpit lens · ${state.vehicle?.name || 'vehicle'} · collision ${state.camera.collision}`;
+          } },
         ],
       }));
     }
