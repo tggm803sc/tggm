@@ -269,6 +269,7 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
             pauseAction('Life & World', () => call('life')),
             pauseAction('Atlas of Echoes', () => call('atlas')),
             pauseAction('Production', () => call('dashboard')),
+            pauseAction('Photo mode', () => call('photo')),
             fullscreenButton,
           ),
           h('span', { class: 'tgg-pause-card-label', text: 'RECOVERY' }),
@@ -561,6 +562,12 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
     subtitles.classList.remove('hidden');
     if (subtitleTimer) clearTimeout(subtitleTimer);
     subtitleTimer = setTimeout(() => subtitles.classList.add('hidden'), duration * 1000);
+  }
+
+  function hideSubtitle() {
+    if (subtitleTimer) clearTimeout(subtitleTimer);
+    subtitleTimer = null;
+    subtitles.classList.add('hidden');
   }
 
   function showToast(text, seconds = 3.2) {
@@ -1188,6 +1195,7 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
     setTimer,
     setPrompt,
     showSubtitle,
+    hideSubtitle,
     showToast,
     showTutorial,
     playDialogue,
