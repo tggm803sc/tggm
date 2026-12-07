@@ -54,7 +54,10 @@ export function openCareerSelect({ save, onClose, onChoose, onCreate } = {}) {
   const listHost = h('div', { class: 'tgg-career-list', role: 'listbox', 'aria-label': 'Careers' });
   const detailHost = h('aside', { class: 'tgg-career-detail', 'aria-live': 'polite' });
 
+  let closed = false;
   const close = () => {
+    if (closed) return;
+    closed = true;
     document.removeEventListener('keydown', onKey);
     root.classList.add('is-closing');
     const motion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
