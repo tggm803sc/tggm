@@ -26,6 +26,7 @@ import {
   selfTestSummary,
   studioSessionRecord,
 } from '../studio-console.js';
+import './studio-2027.css';
 
 const LANE_BUCKETS = 900;
 const SLIDERS = [

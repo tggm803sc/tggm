@@ -493,14 +493,37 @@
     border-right: 0;
   }
 
+  /*
+   * One scrolling column. Stacked, the panel is the only scroll container: the
+   * grid is held at its content height (`flex: 0 0 auto`) instead of being
+   * shrunk to the panel, which is what clipped the nav to a single row and let
+   * the left column spill over the session card.
+   */
+  .w-pause .tgg-pause-panel {
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  .w-pause .tgg-pause-top,
+  .w-pause .tgg-pause-foot {
+    flex: 0 0 auto;
+  }
+
   .w-pause .tgg-pause-grid {
+    flex: 0 0 auto;
     grid-template-columns: minmax(0, 1fr);
-    overflow: auto;
+    overflow: visible;
   }
 
   .w-pause .tgg-pause-left {
     border-right: 0;
     border-bottom: 1px solid var(--pause-line);
+    min-height: auto;
+    overflow: visible;
+  }
+
+  .w-pause .tgg-pause-card {
+    overflow: visible;
   }
 
   .w-pause .tgg-pause-card {

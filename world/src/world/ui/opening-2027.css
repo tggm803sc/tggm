@@ -1,0 +1,250 @@
+/**
+ * TGG World 2027 — opening title sequence.
+ *
+ * Same language as the loading overlay and the pause menu: obsidian ground,
+ * condensed display type, a single gold rule, letterbox bars. It covers the
+ * first frames of the world while the scene builds, then gets out of the way.
+ */
+
+.tgg-opening {
+  position: fixed;
+  inset: 0;
+  z-index: 140;
+  display: grid;
+  place-items: center;
+  opacity: 0;
+  pointer-events: auto;
+  background:
+    radial-gradient(120% 90% at 22% 8%, rgba(216, 168, 80, 0.16) 0%, transparent 46%),
+    radial-gradient(90% 80% at 84% 96%, rgba(95, 139, 255, 0.12) 0%, transparent 54%),
+    linear-gradient(168deg, #0a0f18 0%, #04060b 58%, #020306 100%);
+  color: var(--tgg-platinum, #ece8dd);
+  font-family: var(--tgg-body, 'Inter', system-ui, sans-serif);
+  transition: opacity 560ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.tgg-opening.is-on {
+  opacity: 1;
+}
+
+.tgg-opening.is-out {
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* Film grain, held very low so type stays crisp. */
+.tgg-opening::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0.14;
+  background-image: repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.06) 0 1px, transparent 1px 3px);
+  mix-blend-mode: overlay;
+}
+
+.tgg-opening-frame {
+  position: absolute;
+  inset: 0;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: clamp(20px, 5vh, 56px) clamp(20px, 6vw, 96px);
+  cursor: pointer;
+}
+
+.tgg-opening-bar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: clamp(28px, 5vh, 64px);
+  background: #000;
+  z-index: 2;
+}
+
+.tgg-opening-bar.is-top {
+  top: 0;
+  border-bottom: 1px solid rgba(236, 232, 221, 0.08);
+}
+
+.tgg-opening-bar.is-bottom {
+  bottom: 0;
+  border-top: 1px solid rgba(236, 232, 221, 0.08);
+}
+
+.tgg-opening-stage {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: clamp(8px, 1.4vh, 14px);
+  margin: auto 0;
+  max-width: min(980px, 100%);
+  padding: clamp(10px, 2vh, 20px) 0;
+}
+
+.tgg-opening-kicker {
+  font-size: clamp(9px, 1vw, 11px);
+  font-weight: 700;
+  letter-spacing: 0.46em;
+  text-transform: uppercase;
+  color: var(--tgg-gold, #d8a850);
+}
+
+.tgg-opening-line {
+  font-family: var(--tgg-display, 'Bahnschrift SemiCondensed', 'DIN Condensed', system-ui, sans-serif);
+  font-size: clamp(44px, 9vw, 132px);
+  font-weight: 800;
+  line-height: 0.86;
+  letter-spacing: -0.015em;
+  text-transform: uppercase;
+  color: #fbf6ea;
+  text-shadow: 0 30px 80px rgba(0, 0, 0, 0.7);
+}
+
+.tgg-opening-sub {
+  font-size: clamp(11px, 1.4vw, 15px);
+  letter-spacing: 0.24em;
+  text-transform: uppercase;
+  color: var(--tgg-muted, #9c978c);
+}
+
+.tgg-opening-rule {
+  display: block;
+  width: clamp(80px, 22vw, 280px);
+  height: 1px;
+  margin-top: clamp(6px, 1.4vh, 14px);
+  background: linear-gradient(90deg, var(--tgg-gold, #d8a850), transparent);
+}
+
+/*
+ * Each beat arrives rather than appearing. The entrance animates opacity only:
+ * a transform on type this large promotes the line to its own composited layer,
+ * and on a software renderer that layer can fail to paint at all — the type was
+ * in the layout with the right box and colour, and simply never reached pixels.
+ */
+.tgg-opening-stage.is-in {
+  animation: tgg-open-fade 620ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.tgg-opening-stage.is-in .tgg-opening-rule {
+  animation: tgg-open-rule 1100ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes tgg-open-line {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes tgg-open-fade {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes tgg-open-rule {
+  from { transform: scaleX(0); transform-origin: left; }
+  to { transform: scaleX(1); transform-origin: left; }
+}
+
+.tgg-opening-foot {
+  display: flex;
+  align-items: center;
+  gap: clamp(10px, 2vw, 22px);
+  padding-top: clamp(8px, 1.6vh, 14px);
+  border-top: 1px solid rgba(236, 232, 221, 0.08);
+}
+
+.tgg-opening-hint {
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.3em;
+  text-transform: uppercase;
+  color: rgba(236, 232, 221, 0.34);
+}
+
+.tgg-opening-progress {
+  display: flex;
+  gap: 5px;
+  margin-left: auto;
+}
+
+.tgg-opening-progress i {
+  display: block;
+  width: clamp(20px, 4vw, 40px);
+  height: 2px;
+  background: rgba(236, 232, 221, 0.16);
+  transition: background 320ms ease, box-shadow 320ms ease;
+}
+
+.tgg-opening-progress i.is-past {
+  background: rgba(216, 168, 80, 0.5);
+}
+
+.tgg-opening-progress i.is-now {
+  background: var(--tgg-gold-hi, #f4d391);
+  box-shadow: 0 0 14px rgba(244, 211, 145, 0.6);
+}
+
+.tgg-opening-skip {
+  min-height: 36px;
+  padding: 0 16px;
+  border: 1px solid rgba(236, 232, 221, 0.2);
+  border-radius: 2px;
+  background: rgba(236, 232, 221, 0.04);
+  color: rgba(236, 232, 221, 0.8);
+  font-family: var(--tgg-body, system-ui, sans-serif);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: border-color 140ms ease, color 140ms ease, background 140ms ease;
+}
+
+.tgg-opening-skip:hover {
+  border-color: var(--tgg-gold, #d8a850);
+  background: rgba(216, 168, 80, 0.12);
+  color: var(--tgg-gold-hi, #f4d391);
+}
+
+@media (max-width: 620px) {
+  .tgg-opening-frame {
+    padding: 16px 18px;
+  }
+
+  .tgg-opening-bar {
+    height: 24px;
+  }
+
+  .tgg-opening-line {
+    font-size: clamp(38px, 13vw, 68px);
+  }
+
+  .tgg-opening-hint {
+    display: none;
+  }
+
+  .tgg-opening-foot {
+    gap: 10px;
+  }
+
+  .tgg-opening-progress {
+    margin-left: 0;
+  }
+
+  .tgg-opening-skip {
+    margin-left: auto;
+    min-height: 44px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tgg-opening,
+  .tgg-opening-stage.is-in .tgg-opening-line,
+  .tgg-opening-stage.is-in .tgg-opening-kicker,
+  .tgg-opening-stage.is-in .tgg-opening-sub,
+  .tgg-opening-stage.is-in .tgg-opening-rule {
+    animation: none;
+    transition: opacity 200ms linear;
+  }
+}
