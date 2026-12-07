@@ -171,7 +171,7 @@ import {
 import { createRidePassengerFigure } from './ride-figure.js';
 import { runQc } from './qc-supervisor.js';
 import { createMissionRun, currentStep, dispatchMissionEvent, objectiveProgress } from '../mission-state.js';
-import { missionById, sceneById, MISSIONS } from '../data/story.js';
+import { CHAPTERS, missionById, sceneById, MISSIONS } from '../data/story.js';
 import { GATE9_MISSION_ID, gate9State, startMission } from '../progression.js';
 import { nextStoryMission, storyOffer } from '../story-journey.js';
 import { GATE9_CALL, decideGate9 } from '../gate9-call.js';
@@ -1216,6 +1216,16 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     }
     placeRings();
     syncPhone();
+    // The host owns presentation, so the scene announces itself after it is
+    // staged. The story beats (departure, Charlotte arrival, the neighbours)
+    // live in the cinematic layer; QA URLs skip them.
+    if (
+      typeof window !== 'undefined' &&
+      typeof window.dispatchEvent === 'function' &&
+      typeof CustomEvent === 'function'
+    ) {
+      window.dispatchEvent(new CustomEvent('tgg:scene', { detail: { sceneId } }));
+    }
   }
 
   /**
@@ -6526,6 +6536,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   // ------------------------------------------------------------------ api ---
 
   function start(missionId, { venueId = null, focus = null, bypassAvailability = false } = {}) {
+    const previousMissionId = currentMissionId;
     // A scene id is a place, not a mission: the Life hub and the Atlas use this
     // to move the player without touching progress or mission state.
     if (typeof missionId === 'string' && missionId.startsWith('scene-')) {
@@ -6603,6 +6614,36 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     loadScene(sceneForMission(missionId), missionId);
     updateCamera(1 / 60, true);
     engine.renderer.domElement.focus?.();
+    // A chapter card between written missions makes continuation read as a
+    // story beat instead of a level select. It is pointer-transparent and
+    // removes itself; Reduced Motion skips it through playSceneCard.
+    const loadedMission = missionById(missionId);
+    if (
+      loadedMission &&
+      !save?.settings?.reducedMotion &&
+      typeof window !== 'undefined' &&
+      typeof window.dispatchEvent === 'function' &&
+      typeof CustomEvent === 'function'
+    ) {
+      const chapter = CHAPTERS.find((entry) => entry.id === loadedMission.chapterId) || null;
+      // Presentation is the host's job: the session announces the chapter and
+      // the application plays the card. Importing UI here would drag CSS into
+      // the pure Node test imports of this module.
+      window.dispatchEvent(
+        new CustomEvent('tgg:chapter', {
+          detail: {
+            kicker: previousMissionId
+              ? 'STORY CONTINUES'
+              : chapter
+                ? `CHAPTER ${String(chapter.number).padStart(2, '0')}`
+                : 'STORY',
+            label: chapter?.title || loadedMission.title,
+            sub: previousMissionId ? loadedMission.title : chapter?.logline || loadedMission.title,
+            duration: 3200,
+          },
+        }),
+      );
+    }
     return { missionId };
   }
 
@@ -6972,6 +7013,16 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       save = next;
       hud.setSave?.(save);
       return save;
+    },
+
+    /** Photo Mode's one hook: a real frame through the active post chain. */
+    captureFrame() {
+      return engine.captureFrame?.() || null;
+    },
+
+    /** Select a garage vehicle in the live world, not only in the save. */
+    setActiveVehicle(id) {
+      return switchVehicleType(id);
     },
 
     debugSetVan(x, z, heading = vanState?.heading || 0) {

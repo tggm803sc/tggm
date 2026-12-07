@@ -122,6 +122,9 @@ import { openInventory } from './ui/inventory.js';
 import { openCareerSelect } from './ui/career-select.js';
 import { openSettings } from './ui/settings-2027.js';
 import { playSceneCard, sceneCardFor } from './ui/scene-transition.js';
+import { playCinematic, playMenuIdent, playOpeningSequence, storyCinematicFor } from './ui/cinematic.js';
+import { initGamepadNavigation } from './ui/gamepad-nav.js';
+import { attachMenuAudio, menuScore } from './ui/menu-score.js';
 import { openAvatarStudio } from './ui/avatar-studio.js';
 import { openAssetLibrary } from './ui/asset-library.js';
 import { wardrobeToSave } from './avatar/wardrobe.js';
@@ -183,6 +186,9 @@ const RUNTIME = {
   staleWarned: false,
   lifeHub: null,
   wild: null,
+  photo: null,
+  opening: false,
+  gamepad: null,
 };
 
 import { recordMayaTerms } from './maya-story.js';
@@ -242,6 +248,7 @@ function persistProject() {
 }
 
 function clearRoot() {
+  menuScore.stop();
   teardownGame();
   root.querySelectorAll('.w-fullscreen-btn').forEach((button) => button.destroy?.());
   root.innerHTML = '';
@@ -270,7 +277,32 @@ function teardownGame() {
 }
 
 function applyAccessibility() {
-  document.body.classList.toggle('w-large-text', !!RUNTIME.save?.settings?.largeText);
+  const settings = RUNTIME.save?.settings || {};
+  document.body.classList.toggle('w-large-text', !!settings.largeText);
+  document.body.classList.toggle('w-subtitles-off', settings.subtitles === false);
+  document.documentElement.classList.toggle('w-reduced-motion', !!settings.reducedMotion);
+  window.dispatchEvent(new CustomEvent('tgg:motionchange', { detail: { reduced: !!settings.reducedMotion } }));
+}
+
+/**
+ * Make a settings change reach the running game, not only the save.
+ *
+ * The settings panel writes the value; this function is the one place that
+ * applies it to the live audio bus, the weather system, the renderer profile,
+ * the session's copy of the save and the document's accessibility classes.
+ */
+function applyRuntimeSetting(id, value) {
+  if (id === '__save') return;
+  if (id === 'sound') {
+    RUNTIME.audio?.setMuted(!value);
+    menuScore.setEnabled(!!value);
+  }
+  if (id === 'reducedMotion' || id === 'largeText' || id === 'subtitles') applyAccessibility();
+  if (id === 'weatherFx' && RUNTIME.session?.setWeatherFx) RUNTIME.session.setWeatherFx(!!value);
+  if (RUNTIME.session?.syncSave) RUNTIME.session.syncSave(RUNTIME.save);
+  if (id === 'displayProfile' || id === 'uiScale') {
+    RUNTIME.session?.applyDisplayProfile?.(normalizeDisplayProfile(RUNTIME.save?.settings?.displayProfile), { silent: true });
+  }
 }
 
 function applyDisplaySettings(settings = RUNTIME.save?.settings || {}) {
@@ -738,6 +770,10 @@ function showInventory(category = 'all') {
       RUNTIME.save = picked.save;
       persistSave();
       RUNTIME.hud?.setSave?.(RUNTIME.save);
+      // Swap the live car, not just the saved selection: a garage menu that only
+      // changes the next start is a menu that does not work.
+      RUNTIME.session?.setActiveVehicle?.(id);
+      RUNTIME.session?.syncSave?.(RUNTIME.save);
       RUNTIME.hud?.showToast?.(picked.line, 3.2);
       RUNTIME.inventory?.close?.();
       RUNTIME.inventory = null;
@@ -759,16 +795,25 @@ function showCareerSelect() {
     return;
   }
   const inGame = Boolean(RUNTIME.session);
+  // `close()` already calls this callback. Calling `panel.close()` from inside
+  // it was an infinite loop (close → onClose → close), and deferring a second
+  // navigation after the close animation would replace the creator with the
+  // menu. The intent is remembered here instead.
+  let pending = null;
   const panel = openCareerSelect({
     save: RUNTIME.save,
     onClose: () => {
-      panel?.close?.();
+      if (pending === 'create') {
+        pending = null;
+        showCreation();
+        return;
+      }
       if (inGame) RUNTIME.hud?.setPaused?.(true);
       else showMenu();
     },
     onCreate: () => {
+      pending = 'create';
       panel?.close?.();
-      showCreation();
     },
     onChoose: (id) => {
       const result = switchCareer(RUNTIME.save, id, { day: RUNTIME.save?.world?.day });
@@ -779,6 +824,10 @@ function showCareerSelect() {
       RUNTIME.save = result.save;
       persistSave();
       RUNTIME.hud?.setSave?.(RUNTIME.save);
+      // The running session holds its own save copy. Without this the board
+      // said "now working the … track" while prompts and work still read the
+      // old career until a reload.
+      RUNTIME.session?.syncSave?.(RUNTIME.save);
       RUNTIME.hud?.showToast?.(`Now working the ${result.label} track.`, 3.4);
       panel?.close?.();
       if (inGame) RUNTIME.hud?.setPaused?.(true);
@@ -812,10 +861,12 @@ function showSettingsScreen() {
       persistSave();
       applyAccessibility();
       applyDisplaySettings();
+      applyRuntimeSetting(id, value);
       RUNTIME.hud?.setSave?.(RUNTIME.save);
     },
     onClose: () => {
-      panel?.close?.();
+      // See the career board: close() invokes this callback, so it must not
+      // invoke close() again.
       if (inGame) RUNTIME.hud?.setPaused?.(true);
       else showMenu();
     },
@@ -886,6 +937,8 @@ function showMenu() {
       };
       persistSave();
       applyAccessibility();
+      applyRuntimeSetting(id, value);
+      menuScore.setEnabled(RUNTIME.save?.settings?.sound !== false);
     },
     onPlayMission: (missionId) => {
       if (!RUNTIME.save) {
@@ -907,6 +960,11 @@ function showMenu() {
       showMenu();
     },
   });
+  attachMenuAudio(root);
+  const sound = RUNTIME.save?.settings?.sound !== false;
+  menuScore.setEnabled(sound);
+  menuScore.start();
+  playMenuIdent({ reducedMotion: !!RUNTIME.save?.settings?.reducedMotion });
 }
 
 function showCreation() {
@@ -950,10 +1008,24 @@ function showVehicleCollection(mode = 'change') {
       persistSave({ force: mode === 'create' });
       markMovingDay('ride');
       if (mode === 'create') {
-        // A new life opens inside the family home, in the bedroom. The first
-        // Moving Day step (getting out of bed) belongs to the player, not the
-        // menu, so nothing is ticked here.
-        startGame('family-home');
+        // A new life opens with the Moving Day sequence over the showroom, then
+        // the family home. The first checklist step (getting out of bed) still
+        // belongs to the player. QA URLs skip the sequence so the continuous
+        // acceptance journey keeps its exact timing.
+        if (RUNTIME.opening) return;
+        RUNTIME.opening = true;
+        menuScore.stop();
+        playOpeningSequence({
+          debug: location.hash === '#debug',
+          reducedMotion: !!RUNTIME.save.settings?.reducedMotion,
+        }).then(() => {
+          RUNTIME.opening = false;
+          if (!RUNTIME.save) {
+            showMenu();
+            return;
+          }
+          startGame('family-home');
+        });
         return;
       }
       RUNTIME.hud?.showToast?.(picked.line, 3.2);
@@ -1049,11 +1121,10 @@ function startGame(missionId, options = {}) {
   hud.setSave(RUNTIME.save);
   // A scene card over the first frames names where the player just arrived. It
   // is pointer-transparent and removes itself; Reduced Motion skips it entirely.
-  if (!RUNTIME.save.settings?.reducedMotion && !options.noSceneCard) {
-    const card = requestedMission
-      ? { label: requestedMission.title, sub: 'Chapter mission · Meridian' }
-      : sceneCardFor(missionId);
-    playSceneCard(card);
+  if (!RUNTIME.save.settings?.reducedMotion && !options.noSceneCard && !requestedMission) {
+    // Missions get their chapter card from the session, which is the only layer
+    // that knows whether this is the first chapter or a continuation.
+    playSceneCard(sceneCardFor(missionId));
   }
 
   const display = applyDisplaySettings();
@@ -2040,6 +2111,7 @@ function startGame(missionId, options = {}) {
   RUNTIME.session = session;
 
   hud.bind({
+    photo: () => openPhoto(),
     phoneAction: (action, payload) => session.phoneAction(action, payload),
     continueStory: () => session.phoneAction('continueStory'),
     phoneNav: (pointId) => session.navigateTo(pointId),
@@ -2785,8 +2857,47 @@ function showLaunch() {
   root.appendChild(screen);
 }
 
+async function openPhoto() {
+  if (!RUNTIME.session) return null;
+  RUNTIME.photo?.close?.();
+  // Photo mode's UI and CSS are not needed on the menu or during normal play;
+  // keep them out of the startup bundle and fetch them on the first shutter.
+  const { openPhotoMode } = await import('./ui/photo-mode.js');
+  if (!RUNTIME.session) return null;
+  RUNTIME.photo = openPhotoMode({
+    session: RUNTIME.session,
+    hud: RUNTIME.hud,
+    save: RUNTIME.save,
+    scene: RUNTIME.session.sceneName || 'Meridian',
+    onClose: () => {
+      RUNTIME.photo = null;
+    },
+  });
+  return RUNTIME.photo;
+}
+
 function boot() {
   loadPrefs();
+  RUNTIME.gamepad = initGamepadNavigation();
+  // The session announces every story mission it starts; the host owns the
+  // presentation, so the chapter card lives here and never in the simulation.
+  window.addEventListener('tgg:chapter', (event) => {
+    if (!event.detail || RUNTIME.save?.settings?.reducedMotion) return;
+    playSceneCard(event.detail);
+  });
+  // Scene-specific story beats: the departure on I-77 and the Charlotte / 2B
+  // arrival. They play once per load and never on QA URLs, so the continuous
+  // acceptance journey keeps its exact timing.
+  window.addEventListener('tgg:scene', (event) => {
+    const sceneId = event.detail?.sceneId;
+    if (!sceneId || location.hash === '#debug' || RUNTIME.save?.settings?.reducedMotion) return;
+    const beat = storyCinematicFor(sceneId);
+    if (!beat) return;
+    RUNTIME.storyScenes ||= new Set();
+    if (RUNTIME.storyScenes.has(sceneId)) return;
+    RUNTIME.storyScenes.add(sceneId);
+    playCinematic({ shots: beat.shots, label: beat.label, skipLabel: 'SKIP SCENE' });
+  });
   const booted = bootstrapWorldProject({ storage: localStorage });
   RUNTIME.project = booted.project;
   if (!booted.ok && !booted.project) {

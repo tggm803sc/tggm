@@ -16,6 +16,24 @@ import { enterFullscreen, isFullscreen, toggleFullscreen } from '../fullscreen.j
 
 const fmtMoney = (value) => `$${Math.max(0, Math.round(value)).toLocaleString('en-US')}`;
 
+/**
+ * A speaker's resting expression, used when a line does not author one. It is
+ * presentation, not a simulation stat: the portrait ring and the label change
+ * together, and a written line can always override it with `line.expression`.
+ */
+const EXPRESSION_BY_SPEAKER = Object.freeze({
+  Mom: 'WARM',
+  Dad: 'STEADY',
+  Imani: 'DIRECT',
+  Maya: 'GUARDED',
+  Tariq: 'MEASURED',
+  Zoe: 'BRIGHT',
+  Ivy: 'ASSESSING',
+  Crown: 'COOL',
+  Player: 'OPEN',
+  'Wild Kingdom': 'WONDER',
+});
+
 function fmtClock(seconds) {
   const total = Math.max(0, Math.floor(seconds));
   const m = Math.floor(total / 60);
@@ -242,10 +260,11 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
             pauseItem('08', 'Properties', 'Homes, rooms and holdings', () => call('properties')),
             h('span', { class: 'tgg-pause-group', text: 'SYSTEM' }),
             pauseItem('09', 'Settings', 'Display, audio and accessibility', () => call('settings')),
-            pauseItem('10', 'Save career', 'Write progress to this device', () => { setPaused(false); call('save'); }, { badge: 'SAVE' }),
-            pauseItem('11', 'Mission recovery', 'Unstuck, leave the house or free roam', () => call('unstuck')),
+            pauseItem('10', 'Photo mode', 'Freeze the frame, choose a look, save a shot', () => call('photo'), { badge: 'PHOTO' }),
+            pauseItem('11', 'Save career', 'Write progress to this device', () => { setPaused(false); call('save'); }, { badge: 'SAVE' }),
+            pauseItem('12', 'Mission recovery', 'Unstuck, leave the house or free roam', () => call('unstuck')),
             h('span', { class: 'tgg-pause-group', text: 'SAVE & EXIT' }),
-            pauseItem('12', 'Main menu', 'Save first; this career stays loaded', () => call('menu'), { badge: 'EXIT', danger: true }),
+            pauseItem('13', 'Main menu', 'Save first; this career stays loaded', () => call('menu'), { badge: 'EXIT', danger: true }),
           ),
         ),
         h(
@@ -364,6 +383,7 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
   const dialoguePortrait = h('span', { class: 'w-dialogue-portrait', text: 'T' });
   const dialogueBeat = h('span', { class: 'w-dialogue-beat', text: '01 / 01' });
   const dialogueRole = h('span', { class: 'w-dialogue-role', text: 'IN CONVERSATION' });
+  const dialogueExpression = h('span', { class: 'w-dialogue-expression', text: 'NEUTRAL' });
   const dialogueBox = h(
     'div',
     { class: 'w-dialogue-box' },
@@ -371,7 +391,7 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
     h(
       'div',
       { class: 'w-dialogue-stage' },
-      h('div', { class: 'w-dialogue-ident' }, dialoguePortrait, h('div', { class: 'w-dialogue-name' }, dialogueSpeaker, dialogueRole)),
+      h('div', { class: 'w-dialogue-ident' }, dialoguePortrait, h('div', { class: 'w-dialogue-name' }, dialogueSpeaker, h('div', { class: 'w-dialogue-meta' }, dialogueRole, dialogueExpression))),
       h('div', { class: 'w-dialogue-copy' }, dialogueLine),
       dialogueChoices,
       h('div', { class: 'w-dialogue-foot' }, dialogueBeat, dialogueNext),
@@ -694,8 +714,11 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
         })
       : h('p', { class: 'w-fineprint', text: 'Phone starting…' });
     // The launcher owns the whole glass; every app keeps the rail as its dock.
+    // Do not leave a CSS-hidden rail in the launcher: its buttons would still be
+    // in the DOM, focusable and the first match for tab queries.
     phoneHost.closest('.w-phone-shell')?.classList.toggle('is-home', tab === 'home');
-    phoneHost.append(rail, body);
+    if (tab === 'home') phoneHost.append(body);
+    else phoneHost.append(rail, body);
   }
 
   function setPhoneData(payload) {
@@ -772,8 +795,12 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
     // queue already has a name, so the monogram is honest and needs no asset.
     dialoguePortrait.textContent = (String(line.speaker || 'T').trim()[0] || 'T').toUpperCase();
     dialogueRole.textContent = dialogueIndex === 0 ? 'IN CONVERSATION' : 'CONTINUED';
+    const expression = String(line.expression || EXPRESSION_BY_SPEAKER[line.speaker] || 'NEUTRAL').toUpperCase();
+    dialogueExpression.textContent = expression;
     dialogueBeat.textContent = `${String(dialogueIndex + 1).padStart(2, '0')} / ${String(dialogueQueue.length).padStart(2, '0')}`;
     dialogueBox.dataset.speaker = line.speaker || '';
+    dialogueBox.dataset.expression = expression.toLowerCase();
+    dialoguePortrait.dataset.expression = expression.toLowerCase();
     setDialogueFooter('Continue ▸');
     if (dialogueIndex === dialogueQueue.length - 1 && dialogueBranch) {
       setDialogueFooter(null);

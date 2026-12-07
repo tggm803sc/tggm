@@ -19,7 +19,6 @@ import { mysticSummary } from '../mystic/save.js';
 import { avatarSvg } from './avatar-preview.js';
 import { defaultAvatarConfig } from '../avatar-config.js';
 import { createFullscreenButton } from './fullscreen-button.js';
-import { mountCityBackdrop } from './menu-city.js';
 
 const fmtMoney = (value) => `$${Math.max(0, Math.round(value || 0)).toLocaleString('en-US')}`;
 
@@ -494,7 +493,20 @@ export function mountMenu(root, {
   screen.append(main, foot, scrim, drawer);
   root.appendChild(screen);
 
-  mountCityBackdrop(cityHost);
+  // The live city is a large three.js scene. Load it after the menu has painted
+  // and the browser is idle, so the title, the save summary and the first
+  // button are interactive before the backdrop costs a frame. The CSS gradient
+  // underneath is the fallback and is visible immediately.
+  const startCity = () => {
+    import('./menu-city.js')
+      .then(({ mountCityBackdrop }) => {
+        if (!screen.isConnected) return;
+        mountCityBackdrop(cityHost);
+      })
+      .catch((error) => console.warn('[world] menu backdrop unavailable', error));
+  };
+  if (typeof requestIdleCallback === 'function') requestIdleCallback(startCity, { timeout: 1400 });
+  else setTimeout(startCity, 280);
 
   /* ------------------------------------------------------- game controls */
 
