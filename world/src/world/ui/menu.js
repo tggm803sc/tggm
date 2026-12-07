@@ -78,11 +78,11 @@ export function mountMenu(root, { save, project, onNewCareer, onContinue, onPlay
         ? h('button', {
             class: 'w-btn primary large',
             type: 'button',
-            onclick: () => onContinue(resumeId),
-          }, summary ? `Continue · ${summary.name}` : 'Continue')
+            onclick: () => onContinue('free-roam'),
+          }, summary ? `Continue Life · ${summary.name}` : 'Continue')
         : null,
       h('button', { class: 'w-btn large', type: 'button', onclick: onNewCareer }, save ? 'New career' : 'Start career'),
-      save ? h('button', { class: 'w-btn large', type: 'button', onclick: () => onContinue('free-roam') }, 'Free Roam · Leave Mission') : null,
+      save && resumeMission ? h('button', { class: 'w-btn large', type: 'button', onclick: () => onPlayMission(resumeId) }, 'Resume Original Campaign') : null,
       h('button', { class: 'w-btn large ghost', type: 'button', onclick: onProduction }, 'Enter production'),
     ),
     save
