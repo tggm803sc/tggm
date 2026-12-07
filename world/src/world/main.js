@@ -1914,7 +1914,7 @@ function showLaunch() {
   const enter = h('button', {
     class: 'w-btn primary large w-launch-enter',
     type: 'button',
-    text: save ? 'ENTER FULL SCREEN' : 'START CAREER IN FULL SCREEN',
+    text: save ? 'ENTER FREE ROAM' : 'START CAREER IN FULL SCREEN',
   });
   const choose = h('button', { class: 'w-btn w-launch-secondary', type: 'button', text: 'CHOOSE DESTINATION' });
   const explore = h('button', { class: 'w-btn w-launch-secondary', type: 'button', text: 'EXPLORE MIDTOWN' });
@@ -1942,7 +1942,7 @@ function showLaunch() {
       showCreation();
       return;
     }
-    openDestination(route?.resumeId);
+    openDestination('free-roam');
   });
   if (route?.explore) explore.addEventListener('click', () => openDestination(route.explore, explore));
   else explore.disabled = true;
@@ -1985,10 +1985,10 @@ function showLaunch() {
       { class: 'w-launch-main' },
       h('span', { class: 'w-kicker', text: 'TGG WORLD · FULL SCREEN' }),
       h('h1', { class: 'w-launch-title' }, 'TGG ', h('span', { text: 'WORLD' })),
-      h('p', { class: 'w-launch-copy', text: 'Meridian is ready. One tap enters full screen and routes straight into your career — no menu, no letterboxing.' }),
+      h('p', { class: 'w-launch-copy', text: 'Enter the city in free roam, or choose a story mission from destinations.' }),
       h('div', { class: 'w-launch-career' }, h('span', { text: save ? 'CONTINUE AS' : 'CAREER' }), h('strong', { text: careerLine })),
       save && resumeMission
-        ? h('p', { class: 'w-launch-resume' }, h('span', { text: 'RESUMES' }), h('strong', { text: resumeMission.title }), h('em', { text: resumeMission.chapterId }))
+        ? h('p', { class: 'w-launch-resume' }, h('span', { text: 'OPTIONAL STORY' }), h('strong', { text: resumeMission.title }), h('em', { text: resumeMission.chapterId }))
         : null,
       h('div', { class: 'w-launch-actions' }, enter, choose, explore),
       h('p', { class: 'w-launch-note', text: 'Full screen needs one tap. If the browser blocks it, the game opens windowed and stays playable.' }),
