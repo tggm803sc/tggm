@@ -140,6 +140,28 @@ LOD and budget maths and interiors.
   already carries hand-authored kitchen, bath, bedroom and studio furniture from
   an earlier phase; replacing it risks regressions that were not worth the
   remaining time this batch.
-* **Only three of six datasets are live.** `charlotte`, `rock-hill` and
-  `fort-mill` are committed and tested but not yet attached to a scene.
 * **No hardware FPS.** See §4.
+
+## 8. Phase 24 — all six places, one road graph
+
+Rock Hill now surrounds Exit 82 on the corridor, Fort Mill sits by the state
+line, and downtown Charlotte surrounds the Meridian district, so all six
+datasets are live in a scene.
+
+`geo/route.js` builds a navigable graph from the same data and `geo/navigation.js`
+places the six places in one compressed world frame joined by I-77. Three
+topology repairs make routing possible at all, because the fetch simplifies
+polylines and loses the shared vertex at a junction:
+
+1. crossings split segments into shared nodes;
+2. a road end within 3 m of another segment splits it (T junctions);
+3. components that nearly touch at 30 m are stitched together.
+
+Largest connected component: **25 % → 94 %** of nodes. `planJourney(graph,
+'family-home', '721-east')` returns one route over 40 km with named steps, and
+each city is reachable from the family home.
+
+Limits added by this phase: the journey is navigable and measured but not yet
+driven end to end in-world (scene entry still happens at scene boundaries), and
+traffic signals, the map UI, interiors placement and streaming LOD are not in
+this increment.
