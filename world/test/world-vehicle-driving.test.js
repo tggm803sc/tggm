@@ -18,7 +18,20 @@ function careerSave() {
   }).profile;
   const created = createCareerSave({ profile, now: 20 });
   assert.equal(created.ok, true);
-  return created.save;
+  // Cockpit and seating suites drive the cargo van; select it explicitly now
+  // that a new life starts in a family sedan.
+  const save = created.save;
+  return {
+    ...save,
+    world: {
+      ...save.world,
+      garage: {
+        vehicles: [{ id: 'cargo-van', name: 'Meridian Cargo Van', plate: 'TGG 808', condition: 100, fuel: 82 }],
+        activeVehicleId: 'cargo-van',
+      },
+      entry: { ...save.world.entry, vehicleId: 'cargo-van' },
+    },
+  };
 }
 
 test('the live cockpit cluster follows touch acceleration, steering and braking', () => {

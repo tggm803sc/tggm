@@ -48,7 +48,20 @@ function careerSave() {
   }).profile;
   const created = createCareerSave({ profile, now: 20 });
   assert.equal(created.ok, true);
-  return created.save;
+  // These suites are about the cargo van's seating, so the van is selected
+  // explicitly: a new life now starts in a family sedan.
+  const save = created.save;
+  return {
+    ...save,
+    world: {
+      ...save.world,
+      garage: {
+        vehicles: [{ id: 'cargo-van', name: 'Meridian Cargo Van', plate: 'TGG 808', condition: 100, fuel: 82 }],
+        activeVehicleId: 'cargo-van',
+      },
+      entry: { ...save.world.entry, vehicleId: 'cargo-van' },
+    },
+  };
 }
 
 test('the licensed body parents to the van, seats, and returns to the kerb on exit', async () => {

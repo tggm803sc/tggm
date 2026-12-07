@@ -35,7 +35,20 @@ function careerSave() {
   }).profile;
   const created = createCareerSave({ profile, now: 20 });
   assert.equal(created.ok, true);
-  return created.save;
+  // The van's seating and camera numbers are the subject here; the van is
+  // selected explicitly because a new life now starts in a family sedan.
+  const save = created.save;
+  return {
+    ...save,
+    world: {
+      ...save.world,
+      garage: {
+        vehicles: [{ id: 'cargo-van', name: 'Meridian Cargo Van', plate: 'TGG 808', condition: 100, fuel: 82 }],
+        activeVehicleId: 'cargo-van',
+      },
+      entry: { ...save.world.entry, vehicleId: 'cargo-van' },
+    },
+  };
 }
 
 function namedCount(engine, name) {
@@ -47,7 +60,8 @@ function namedCount(engine, name) {
 }
 
 test('the shared config keeps every 2.4 van value and gives the sedan its own', () => {
-  assert.deepEqual(VEHICLE_IDS, [VEHICLE_TYPES.CARGO_VAN, VEHICLE_TYPES.PERFORMANCE_SEDAN]);
+  assert.deepEqual(VEHICLE_IDS.slice(0, 2), [VEHICLE_TYPES.CARGO_VAN, VEHICLE_TYPES.PERFORMANCE_SEDAN]);
+  assert.equal(VEHICLE_IDS.length, 10, 'two procedural bodies now carry nine drivable classes');
   const van = vehicleConfig('cargo-van');
   const sedan = vehicleConfig('performance-sedan');
 

@@ -1,0 +1,391 @@
+/**
+ * TGG World — the way into the game.
+ *
+ * The entry used to be a mission: a new career was created and handed straight
+ * to Deadline at Gate 9, so the world, the district and the personal car were
+ * only ever reachable *after* a cargo run. This module separates the two.
+ *
+ * `world.entry` records where the player is: a new life at the family home, free
+ * roam in the city, or the original Meridian campaign. A save with no entry
+ * block is a career from before this existed — those players were in the
+ * campaign, so that is what they are read as, and the recovery menu can lift
+ * them out of it without touching their money or progress.
+ *
+ * Everything here is pure save math: no DOM, no THREE, no storage.
+ */
+
+/** The signature origin. Every field can be overridden in the creator. */
+export const ORIGIN_DEFAULT = Object.freeze({
+  country: 'United States',
+  state: 'South Carolina',
+  county: 'Chester County',
+  hometown: 'Chester',
+  neighborhood: 'Downtown Chester',
+  destination: 'Charlotte',
+  destinationState: 'North Carolina',
+  background: 'leaving-home',
+  careerId: 'music-producer',
+});
+
+/** Where a new life can begin. Only the city is built; the rest are named. */
+export const STARTING_STAGES = Object.freeze([
+  { id: 'family-home', label: 'Family home · Chester', blurb: 'Moving day, with everything you own in two bags.', built: true },
+  { id: 'first-apartment', label: 'First apartment · Charlotte', blurb: 'The keys are yours and the room is empty.', built: false },
+  { id: 'college', label: 'College dormitory', blurb: 'A shared room and a borrowed desk.', built: false },
+  { id: 'established', label: 'Established household', blurb: 'You already have a place and a routine.', built: false },
+  { id: 'school', label: 'Still in school', blurb: 'Elementary, middle or high school.', built: false },
+]);
+
+/**
+ * The personal vehicle catalogue.
+ *
+ * `id` doubles as the runtime vehicle id, so a chosen car is the car that
+ * spawns. Nine classes are drivable today; the motorcycle is listed because it
+ * is part of the collection and is honest about having no body yet rather than
+ * pretending to be a car.
+ */
+export const VEHICLE_CATALOG = Object.freeze([
+  {
+    id: 'family-sedan',
+    name: 'Meridian Horizon',
+    klass: 'Family sedan',
+    price: 0,
+    included: true,
+    blurb: 'Your mother’s car, one dent in the door. Borrowed, not owned.',
+  },
+  {
+    id: 'compact-sedan',
+    name: 'Meridian Metro',
+    klass: 'Compact sedan',
+    price: 450,
+    blurb: 'Used, small, cheap on fuel. The first car most people can afford.',
+  },
+  {
+    id: 'sports-coupe',
+    name: 'Vortex GT',
+    klass: 'Sports coupe',
+    price: 1250,
+    blurb: 'Two seats, low roof, loud. Bad for moving, good for everywhere else.',
+  },
+  {
+    id: 'muscle-car',
+    name: 'Ironcrest Rumble',
+    klass: 'Muscle car',
+    price: 1600,
+    blurb: 'Old, heavy and fast in a straight line. Cornering is a rumour.',
+  },
+  {
+    id: 'pickup',
+    name: 'Ironcrest Ranger',
+    klass: 'Pickup truck',
+    price: 2200,
+    blurb: 'A bed for the crates and the speakers. Rides like a truck.',
+  },
+  {
+    id: 'suv',
+    name: 'Crown Summit',
+    klass: 'SUV',
+    price: 2800,
+    blurb: 'Six seats, high roof, does not care about a kerb.',
+  },
+  {
+    id: 'luxury-sedan',
+    name: 'Crown Regent',
+    klass: 'Luxury sedan',
+    price: 4200,
+    blurb: 'Quiet cabin and a long bonnet. People move out of the way.',
+  },
+  {
+    id: 'electric-sedan',
+    name: 'Voltaris Lumen',
+    klass: 'Electric sedan',
+    price: 6500,
+    blurb: 'Silent, instant, and cheap to run if you can charge it.',
+  },
+  {
+    id: 'cargo-van',
+    name: 'Meridian Cargo Van',
+    klass: 'Cargo van',
+    price: 0,
+    fleet: true,
+    blurb: 'The hauler. Comes with the transportation business, not with a new life.',
+  },
+  {
+    id: 'motorcycle',
+    name: 'Velocity Cycle',
+    klass: 'Motorcycle',
+    price: 1900,
+    available: false,
+    blurb: 'In production: the bike has a catalogue price and no body to ride yet.',
+  },
+]);
+
+export function catalogVehicle(id) {
+  return VEHICLE_CATALOG.find((entry) => entry.id === id) || null;
+}
+
+/** Drivable classes in this build. */
+export function drivableVehicles() {
+  return VEHICLE_CATALOG.filter((entry) => entry.available !== false);
+}
+
+/**
+ * The empty entry block for a new life.
+ *
+ * No `missionId`: a new life does not have one. The campaign is something the
+ * player chooses later from the menu, and Gate 9 is a mission inside it.
+ */
+export function newLifeState({
+  origin = ORIGIN_DEFAULT,
+  vehicleId = 'family-sedan',
+  stage = 'family-home',
+  at = Date.now(),
+} = {}) {
+  return {
+    mode: 'new-life',
+    stage,
+    origin: { ...ORIGIN_DEFAULT, ...(origin || {}) },
+    vehicleId,
+    missionId: null,
+    suspendedMission: null,
+    movingDay: { done: [], startedAt: at },
+    startedAt: at,
+  };
+}
+
+/**
+ * Read the entry block, migrating a career that predates it.
+ *
+ * A save with no entry was created before this split: its player is in the
+ * original campaign, so it reads as `campaign` with Gate 9 as the mission. That
+ * is a *label*, not a decision — nothing here starts anything.
+ */
+export function readEntry(save) {
+  const raw = save?.world?.entry;
+  if (raw && typeof raw === 'object' && raw.mode) {
+    return {
+      mode: raw.mode,
+      stage: raw.stage || 'first-apartment',
+      origin: { ...ORIGIN_DEFAULT, ...(raw.origin || {}) },
+      vehicleId: raw.vehicleId || defaultVehicleId(save),
+      missionId: raw.missionId || null,
+      suspendedMission: raw.suspendedMission || null,
+      movingDay: {
+        done: Array.isArray(raw.movingDay?.done) ? raw.movingDay.done : [],
+        startedAt: Number(raw.movingDay?.startedAt) || 0,
+      },
+      startedAt: Number(raw.startedAt) || 0,
+      legacy: false,
+    };
+  }
+  return {
+    mode: 'campaign',
+    stage: 'meridian',
+    origin: { ...ORIGIN_DEFAULT },
+    vehicleId: defaultVehicleId(save),
+    missionId: 'm1-01-deadline-gate-9',
+    suspendedMission: null,
+    movingDay: { done: [], startedAt: 0 },
+    startedAt: 0,
+    legacy: true,
+  };
+}
+
+function defaultVehicleId(save) {
+  const garage = save?.world?.garage;
+  return garage?.activeVehicleId || 'family-sedan';
+}
+
+function withEntry(save, entry, at = Date.now()) {
+  return { ...save, world: { ...(save.world || {}), entry }, modified: at };
+}
+
+export function isNewLife(save) {
+  return readEntry(save).mode === 'new-life';
+}
+
+/** True while the player is in the original campaign and could be lifted out. */
+export function isInCampaign(save) {
+  const entry = readEntry(save);
+  return entry.mode === 'campaign' || entry.mode === 'mission';
+}
+
+/** The player's ride, as the menu and the world both name it. */
+export function activeVehicle(save) {
+  const entry = readEntry(save);
+  const garage = Array.isArray(save?.world?.garage?.vehicles) ? save.world.garage.vehicles : [];
+  const id = save?.world?.garage?.activeVehicleId || entry.vehicleId;
+  const owned = garage.find((vehicle) => vehicle.id === id) || garage[0] || null;
+  return {
+    id: owned?.id || id,
+    name: owned?.name || catalogVehicle(id)?.name || 'Personal car',
+    price: catalogVehicle(id)?.price ?? 0,
+    catalog: catalogVehicle(id) || null,
+    garageVehicle: owned,
+  };
+}
+
+/**
+ * Choose the car that spawns with the player.
+ *
+ * A catalogue class that is not in the garage is bought at its price; one that
+ * is already owned is free to select. A class with no body (the motorcycle) is
+ * refused by name instead of silently becoming a sedan.
+ */
+export function chooseVehicle(save, id, { purchase = false, at = Date.now() } = {}) {
+  const spec = catalogVehicle(id);
+  if (!spec) return { ok: false, reason: 'That is not a vehicle in the collection.' };
+  if (spec.available === false) return { ok: false, reason: `${spec.name} has no drivable body yet.` };
+  const garage = Array.isArray(save?.world?.garage?.vehicles) ? save.world.garage.vehicles : [];
+  const owned = garage.find((vehicle) => vehicle.id === id);
+  const cash = Math.max(0, Number(save?.profile?.cash) || 0);
+  const price = owned || spec.included ? 0 : Math.max(0, Number(spec.price) || 0);
+  if (price > 0 && !purchase) {
+    return { ok: false, reason: `${spec.name} costs $${price.toLocaleString('en-US')}. Buy it from Vehicle Collection.` };
+  }
+  if (price > cash) {
+    return { ok: false, reason: `${spec.name} costs $${price.toLocaleString('en-US')}. You have $${Math.round(cash).toLocaleString('en-US')}.` };
+  }
+  const config = spec.fleet ? 'cargo-van' : id;
+  const vehicles = owned
+    ? garage
+    : [
+        ...garage,
+        {
+          id: config,
+          name: spec.name,
+          plate: spec.fleet ? 'TGG 808' : 'TGG 0' + String(10 + garage.length),
+          condition: 100,
+          fuel: 92,
+          paint: null,
+          klass: spec.klass,
+        },
+      ];
+  const entry = readEntry(save);
+  const next = {
+    ...save,
+    profile: { ...save.profile, cash: Math.round(cash - price) },
+    world: {
+      ...save.world,
+      garage: { ...(save.world.garage || {}), vehicles, activeVehicleId: config },
+      entry: { ...entry, vehicleId: config },
+    },
+    modified: at,
+  };
+  return {
+    ok: true,
+    save: next,
+    vehicle: spec,
+    cost: price,
+    line: price ? `${spec.name} bought and selected · -$${price.toLocaleString('en-US')}` : `${spec.name} selected`,
+  };
+}
+
+/** Enter the city with no mission running. */
+export function enterFreeRoam(save, at = Date.now()) {
+  const entry = readEntry(save);
+  return withEntry(
+    save,
+    {
+      ...entry,
+      mode: 'free-roam',
+      stage: entry.stage === 'meridian' ? 'city' : entry.stage,
+      missionId: null,
+      suspendedMission: entry.missionId || entry.suspendedMission || null,
+    },
+    at,
+  );
+}
+
+/** Enter the original campaign at a mission, deliberately. */
+export function enterCampaign(save, missionId = 'm1-01-deadline-gate-9', at = Date.now()) {
+  const entry = readEntry(save);
+  return withEntry(
+    save,
+    { ...entry, mode: 'campaign', missionId, suspendedMission: entry.missionId || null },
+    at,
+  );
+}
+
+/**
+ * Moving Day — the first chapter, and the smallest complete one.
+ *
+ * Every objective is wired to a real action. There is no "talk to your family"
+ * row here because the family home is not built yet, and a checklist step that
+ * cannot be completed is a bug wearing a feature's clothes.
+ */
+export const MOVING_DAY = Object.freeze([
+  { id: 'wake', label: 'Wake up', hint: 'The chapter opens on the street outside your family home.' },
+  { id: 'phone', label: 'Check your phone', hint: 'Open the phone and pick a tab.' },
+  { id: 'ride', label: 'Choose your ride', hint: 'Vehicle Collection, or the garage in the phone.' },
+  { id: 'leave', label: 'Get on the road', hint: 'Drive your car out into the city.' },
+]);
+
+export function movingDayState(save) {
+  const entry = readEntry(save);
+  const done = new Set(entry.movingDay.done);
+  return {
+    chapter: 'Moving Day',
+    origin: entry.origin,
+    done: [...done],
+    total: MOVING_DAY.length,
+    complete: done.size >= MOVING_DAY.length,
+    rows: MOVING_DAY.map((row) => ({ ...row, done: done.has(row.id) })),
+  };
+}
+
+/**
+ * Tick one objective.
+ *
+ * Idempotent: finishing the same step twice changes nothing and returns
+ * `already: true`, so a reload or a repeated callback cannot inflate a chapter.
+ */
+export function completeMovingDay(save, id, at = Date.now()) {
+  if (!MOVING_DAY.some((row) => row.id === id)) {
+    return { ok: false, reason: `Unknown Moving Day objective: ${id}`, save };
+  }
+  const entry = readEntry(save);
+  const done = new Set(entry.movingDay.done);
+  if (done.has(id)) return { ok: true, save, already: true, state: movingDayState(save) };
+  done.add(id);
+  const next = withEntry(
+    save,
+    { ...entry, movingDay: { ...entry.movingDay, done: [...done] } },
+    at,
+  );
+  const state = movingDayState(next);
+  const row = MOVING_DAY.find((entryRow) => entryRow.id === id);
+  return {
+    ok: true,
+    save: next,
+    already: false,
+    state,
+    line: state.complete
+      ? `Moving Day complete · ${row.label} · ${state.total}/${state.total}`
+      : `Moving Day · ${row.label} · ${done.size}/${state.total}`,
+  };
+}
+
+/** The one-line entry summary the menu and the HUD read. */
+export function entrySummary(save) {
+  const entry = readEntry(save);
+  const ride = activeVehicle(save);
+  const moving = movingDayState(save);
+  return {
+    mode: entry.mode,
+    stage: entry.stage,
+    origin: entry.origin,
+    vehicle: ride,
+    missionId: entry.missionId,
+    suspendedMission: entry.suspendedMission,
+    movingDay: moving,
+    label:
+      entry.mode === 'new-life'
+        ? `New life · ${entry.origin.hometown} → ${entry.origin.destination}`
+        : entry.mode === 'free-roam'
+          ? 'Free roam · the city is open'
+          : entry.mode === 'mission'
+            ? 'On a mission'
+            : 'Original campaign · Gate 9',
+  };
+}

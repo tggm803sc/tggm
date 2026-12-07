@@ -38,7 +38,7 @@ function memoryStore() {
 }
 
 function baseSave() {
-  return createCareerSave({
+  const save = createCareerSave({
     profile: {
       id: 'p1',
       name: 'Ade Goode',
@@ -53,6 +53,18 @@ function baseSave() {
       avatar: { accentColor: '#f0a35e' },
     },
   }).save;
+  // The phone's garage rows should read whatever the garage actually holds, so
+  // this fixture holds a van instead of leaning on any default car.
+  return {
+    ...save,
+    world: {
+      ...save.world,
+      garage: {
+        vehicles: [{ id: 'cargo-van', name: 'Meridian Cargo Van', plate: 'TGG 808', condition: 100, fuel: 82 }],
+        activeVehicleId: 'cargo-van',
+      },
+    },
+  };
 }
 
 test('phone has every section with real labels', () => {

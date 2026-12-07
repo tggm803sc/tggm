@@ -13,12 +13,19 @@
 export const VEHICLE_TYPES = Object.freeze({
   CARGO_VAN: 'cargo-van',
   PERFORMANCE_SEDAN: 'performance-sedan',
+  COMPACT_SEDAN: 'compact-sedan',
+  FAMILY_SEDAN: 'family-sedan',
+  SPORTS_COUPE: 'sports-coupe',
+  MUSCLE_CAR: 'muscle-car',
+  LUXURY_SEDAN: 'luxury-sedan',
+  SUV: 'suv',
+  PICKUP: 'pickup',
+  ELECTRIC_SEDAN: 'electric-sedan',
 });
 
 const VAN_DRIVER_SEAT = Object.freeze({ x: -0.55, y: 0.14, z: 1.18 });
 
-export const VEHICLE_CONFIGS = Object.freeze({
-  [VEHICLE_TYPES.CARGO_VAN]: Object.freeze({
+const VAN_CONFIG = Object.freeze({
     id: VEHICLE_TYPES.CARGO_VAN,
     name: 'Meridian Cargo Van',
     shortName: 'van',
@@ -160,8 +167,9 @@ export const VEHICLE_CONFIGS = Object.freeze({
     }),
     instruments: Object.freeze({ cluster: 'analog', maxSpeedKmh: 120 }),
     garageDefaults: Object.freeze({ name: 'Meridian Cargo Van', plate: 'TGG 808', fuel: 82, condition: 100 }),
-  }),
-  [VEHICLE_TYPES.PERFORMANCE_SEDAN]: Object.freeze({
+});
+
+const SEDAN_CONFIG = Object.freeze({
     id: VEHICLE_TYPES.PERFORMANCE_SEDAN,
     name: 'Meridian GT',
     shortName: 'sedan',
@@ -343,7 +351,163 @@ export const VEHICLE_CONFIGS = Object.freeze({
     }),
     instruments: Object.freeze({ cluster: 'digital', maxSpeedKmh: 160 }),
     garageDefaults: Object.freeze({ name: 'Meridian GT', plate: 'TGG GT', fuel: 82, condition: 100 }),
-  }),
+});
+
+/**
+ * The rest of the personal collection.
+ *
+ * Every class is a real vehicle config, not a label: the body it borrows decides
+ * which procedural builder runs, and `scale` gives it its own width, height,
+ * length, wheelbase, seat positions, entry/exit distance and collision box. The
+ * handling is its own `tuning`, which the driving model already reads per
+ * vehicle, so a compact sedan and a muscle car do not drive the same.
+ *
+ * Two procedural bodies carry the nine classes. A body per class is still open;
+ * what is not open is nine ids that all secretly spawn the same van.
+ */
+const VARIANTS = [
+  {
+    id: VEHICLE_TYPES.COMPACT_SEDAN,
+    name: 'Meridian Metro',
+    body: VEHICLE_TYPES.PERFORMANCE_SEDAN,
+    scale: [0.92, 0.94, 0.88],
+    seats: 4,
+    paint: '#8d99a6',
+    plate: 'TGG 21',
+    tuning: { maxSpeed: 24, acceleration: 8.5, grip: 0.96 },
+  },
+  {
+    id: VEHICLE_TYPES.FAMILY_SEDAN,
+    name: 'Meridian Horizon',
+    body: VEHICLE_TYPES.PERFORMANCE_SEDAN,
+    scale: [0.98, 1.04, 1.02],
+    seats: 4,
+    paint: '#77857a',
+    plate: 'TGG 14',
+    tuning: { maxSpeed: 27, acceleration: 9.5, grip: 0.95 },
+  },
+  {
+    id: VEHICLE_TYPES.SPORTS_COUPE,
+    name: 'Vortex GT',
+    body: VEHICLE_TYPES.PERFORMANCE_SEDAN,
+    scale: [0.98, 0.82, 0.94],
+    seats: 2,
+    paint: '#b23a2e',
+    plate: 'TGG 33',
+    tuning: { maxSpeed: 40, acceleration: 17, maxSteer: 0.5, grip: 1.0 },
+  },
+  {
+    id: VEHICLE_TYPES.MUSCLE_CAR,
+    name: 'Ironcrest Rumble',
+    body: VEHICLE_TYPES.PERFORMANCE_SEDAN,
+    scale: [1.04, 0.98, 1.06],
+    seats: 4,
+    paint: '#2b2b2f',
+    plate: 'TGG 44',
+    tuning: { maxSpeed: 37, acceleration: 15, brakeForce: 26, grip: 0.9, handbrakeYaw: 1.4 },
+  },
+  {
+    id: VEHICLE_TYPES.LUXURY_SEDAN,
+    name: 'Crown Regent',
+    body: VEHICLE_TYPES.PERFORMANCE_SEDAN,
+    scale: [1.02, 1.0, 1.1],
+    seats: 4,
+    paint: '#1b2430',
+    plate: 'TGG 77',
+    tuning: { maxSpeed: 30, acceleration: 11, grip: 0.99, steerSpeed: 3.8 },
+  },
+  {
+    id: VEHICLE_TYPES.ELECTRIC_SEDAN,
+    name: 'Voltaris Lumen',
+    body: VEHICLE_TYPES.PERFORMANCE_SEDAN,
+    scale: [1.0, 1.0, 1.04],
+    seats: 4,
+    paint: '#c8d3d8',
+    plate: 'TGG EV',
+    tuning: { maxSpeed: 34, acceleration: 20, drag: 0.4, grip: 0.98 },
+  },
+  {
+    id: VEHICLE_TYPES.SUV,
+    name: 'Crown Summit',
+    body: VEHICLE_TYPES.CARGO_VAN,
+    scale: [0.98, 1.0, 0.84],
+    seats: 2,
+    paint: '#3a4a3f',
+    plate: 'TGG 51',
+    tuning: { maxSpeed: 24, acceleration: 8, grip: 0.93 },
+  },
+  {
+    id: VEHICLE_TYPES.PICKUP,
+    name: 'Ironcrest Ranger',
+    body: VEHICLE_TYPES.CARGO_VAN,
+    scale: [1.0, 0.9, 1.02],
+    seats: 2,
+    paint: '#6b4a2f',
+    plate: 'TGG 62',
+    tuning: { maxSpeed: 26, acceleration: 9.5, grip: 0.92 },
+  },
+];
+
+const round3 = (value) => Math.round(value * 1000) / 1000;
+
+/** One variant: the body's geometry and cameras, the class's own numbers. */
+function deriveVariant(base, spec) {
+  const [width, height, length] = spec.scale;
+  const seats = base.seats.slice(0, spec.seats).map((seat) =>
+    Object.freeze({ ...seat, x: round3(seat.x * width), z: round3(seat.z * length) }),
+  );
+  if (!seats.some((seat) => seat.id === 'driver') && base.seats[0]) {
+    seats.unshift(Object.freeze({ ...base.seats[0], x: round3(base.seats[0].x * width), z: round3(base.seats[0].z * length) }));
+  }
+  return Object.freeze({
+    ...base,
+    id: spec.id,
+    name: spec.name,
+    shortName: spec.id,
+    promptName: spec.name.toLowerCase(),
+    bodyId: spec.body,
+    meshName: spec.id,
+    paint: spec.paint || base.paint,
+    meshScale: Object.freeze({ x: width, y: height, z: length }),
+    dimensions: Object.freeze({
+      width: round3(base.dimensions.width * width),
+      height: round3(base.dimensions.height * height),
+      length: round3(base.dimensions.length * length),
+      wheelbase: round3(base.dimensions.wheelbase * length),
+      wheelRadius: round3(base.dimensions.wheelRadius * height),
+    }),
+    seats: Object.freeze(seats),
+    driverSeat: Object.freeze({
+      ...base.driverSeat,
+      x: round3(base.driverSeat.x * width),
+      z: round3(base.driverSeat.z * length),
+    }),
+    entry: Object.freeze({ fromX: round3(base.entry.fromX * width), duration: base.entry.duration }),
+    exit: Object.freeze({ x: round3(base.exit.x * width), duration: base.exit.duration }),
+    collision: Object.freeze({
+      radius: round3(base.collision.radius * ((width + length) / 2)),
+      halfWidth: round3(base.collision.halfWidth * width),
+      halfLength: round3(base.collision.halfLength * length),
+    }),
+    tuning: Object.freeze({
+      ...base.tuning,
+      wheelbase: round3(base.tuning.wheelbase * length),
+      ...spec.tuning,
+    }),
+    instruments: Object.freeze({ ...base.instruments, maxSpeedKmh: Math.round(base.instruments.maxSpeedKmh * (spec.scale[2] || 1)) }),
+    garageDefaults: Object.freeze({ name: spec.name, plate: spec.plate, fuel: 92, condition: 100 }),
+  });
+}
+
+export const VEHICLE_CONFIGS = Object.freeze({
+  [VEHICLE_TYPES.CARGO_VAN]: VAN_CONFIG,
+  [VEHICLE_TYPES.PERFORMANCE_SEDAN]: SEDAN_CONFIG,
+  ...Object.fromEntries(
+    VARIANTS.map((spec) => [
+      spec.id,
+      deriveVariant(spec.body === VEHICLE_TYPES.CARGO_VAN ? VAN_CONFIG : SEDAN_CONFIG, spec),
+    ]),
+  ),
 });
 
 export const VEHICLE_IDS = Object.freeze(Object.keys(VEHICLE_CONFIGS));

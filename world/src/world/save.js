@@ -5,6 +5,7 @@
  * a corrupt slot is reported and skipped, other slots still load.
  */
 import { levelForXp } from './avatar-config.js';
+import { ORIGIN_DEFAULT, newLifeState } from './entry.js';
 
 export const SAVE_FORMAT = 'tgg-world-save';
 export const SAVE_VERSION = 1;
@@ -34,7 +35,16 @@ export function defaultStorage() {
   return memoryStore();
 }
 
-export function createCareerSave({ profile, now = Date.now() } = {}) {
+/**
+ * A brand-new career.
+ *
+ * It starts as a *life*, not a mission: `world.entry` is a new life with no
+ * mission attached, and the garage holds a family sedan instead of a cargo van.
+ * The campaign is still in the save — nothing was deleted — but nothing starts
+ * it either. `startGame('m1-01-deadline-gate-9')` is now a deliberate choice
+ * from the menu, which is the whole point of this split.
+ */
+export function createCareerSave({ profile, now = Date.now(), origin = ORIGIN_DEFAULT, vehicleId = 'family-sedan', stage = 'family-home' } = {}) {
   if (!profile?.id) return { ok: false, message: 'A profile is required to start a career.' };
   return {
     ok: true,
@@ -66,9 +76,12 @@ export function createCareerSave({ profile, now = Date.now() } = {}) {
         relationships: {},
         phone: { threads: [], calls: [], alerts: [], seeded: false, nav: null, lastReadAt: 0 },
         garage: {
-          vehicles: [{ id: 'cargo-van', name: 'Meridian Cargo Van', plate: 'TGG 808', condition: 100, fuel: 82, paint: '#e6e2d6' }],
-          activeVehicleId: 'cargo-van',
+          vehicles: [{ id: vehicleId, name: 'Meridian Horizon', plate: 'TGG 14', condition: 100, fuel: 92, paint: null }],
+          activeVehicleId: vehicleId,
         },
+        // Where the player is and what they are doing. No mission: Gate 9 is a
+        // chapter they can choose, not the place every new career begins.
+        entry: newLifeState({ origin, vehicleId, stage, at: now }),
       },
       session: null,
       releases: [],

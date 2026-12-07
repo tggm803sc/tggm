@@ -1,5 +1,10 @@
 /**
  * TGG World main menu.
+ *
+ * The menu is where a player decides what they are doing: start a life, continue
+ * one, play the original campaign, or walk into the city with no mission at all.
+ * None of those entries starts Deadline at Gate 9 by accident; the campaign is
+ * one item on the list and it says so.
  */
 import { h } from '../../ui/dom.js';
 import { CHAPTERS, MISSIONS } from '../data/story.js';
@@ -9,22 +14,50 @@ import { missionAvailable } from '../progression.js';
 import { endingRecord } from '../act4-offer.js';
 import { launchMissionId } from '../launch.js';
 import { worldSummary } from '../schema.js';
+import { entrySummary } from '../entry.js';
 import { avatarSvg } from './avatar-preview.js';
 import { defaultAvatarConfig } from '../avatar-config.js';
 import { createFullscreenButton } from './fullscreen-button.js';
 
 const fmtMoney = (value) => `$${Math.max(0, Math.round(value || 0)).toLocaleString('en-US')}`;
 
-export function mountMenu(root, { save, project, onNewCareer, onContinue, onPlayMission, onProduction, onAgency, onDelete }) {
+const SETTINGS_ROWS = [
+  { id: 'sound', label: 'Sound', kind: 'toggle' },
+  { id: 'reducedMotion', label: 'Reduced motion', kind: 'toggle' },
+  { id: 'largeText', label: 'Large text', kind: 'toggle' },
+  { id: 'subtitles', label: 'Subtitles', kind: 'toggle' },
+];
+
+export function mountMenu(root, {
+  save,
+  project,
+  onNewLife,
+  onContinue,
+  onCampaign,
+  onFreeRoam,
+  onVehicles,
+  onRecovery,
+  onNewCareer,
+  onPlayMission,
+  onProduction,
+  onAgency,
+  onDelete,
+  onSettings,
+  recovery = null,
+}) {
   const summary = save ? careerSummary(save) : null;
   const world = worldSummary(project);
   const completed = save?.progress?.missionsCompleted || [];
   const ending = save ? endingRecord(save) : null;
-  // Resume the furthest chapter the career can actually start. This is not a
-  // fixed opening pointer: a festival save below its career-XP gate re-opens
-  // the festival rather than restarting Deadline at Gate 9.
-  const resumeId = save ? launchMissionId(save, MISSIONS) : 'm1-01-deadline-gate-9';
-  const resumeMission = MISSIONS.find((mission) => mission.id === resumeId) || null;
+  const entry = save ? entrySummary(save) : null;
+  // What the campaign button would open, computed but never auto-started.
+  const campaignId = save ? launchMissionId(save, MISSIONS) : 'm1-01-deadline-gate-9';
+  const campaignMission = MISSIONS.find((mission) => mission.id === campaignId) || null;
+  // Continue resumes what the player is actually doing. A life that is not in
+  // the campaign resumes in the city; only a career that is inside the campaign
+  // resumes into a mission, and then at the mission it had reached.
+  const inCampaign = !!save && (entry?.mode === 'campaign' || entry?.mode === 'mission');
+  const resumeId = inCampaign ? campaignId : 'free-roam';
 
   const screen = h('div', { class: 'w-screen w-menu' });
   screen.innerHTML = `
@@ -36,8 +69,6 @@ export function mountMenu(root, { save, project, onNewCareer, onContinue, onPlay
     </div>
   `;
 
-  // The chrome is built as elements rather than parsed from a template, so the
-  // menu renders under a headless DOM as well as in the browser.
   const header = h(
     'header',
     { class: 'w-menu-top' },
@@ -58,34 +89,113 @@ export function mountMenu(root, { save, project, onNewCareer, onContinue, onPlay
   );
   screen.appendChild(header);
 
+  const settingsPanel = h('div', { class: 'w-menu-settings', hidden: true });
+  let settingsOpen = false;
+
+  function renderSettings() {
+    settingsPanel.innerHTML = '';
+    settingsPanel.append(
+      h('h3', { class: 'w-side-title small', text: 'SETTINGS' }),
+      ...SETTINGS_ROWS.map((row) => {
+        const on = save ? save.settings?.[row.id] !== false : true;
+        return h(
+          'button',
+          {
+            class: `w-btn ${on ? '' : 'ghost'}`,
+            type: 'button',
+            text: `${row.label} · ${on ? 'ON' : 'OFF'}`,
+            onclick: () => {
+              onSettings?.(row.id, !on);
+              renderSettings();
+            },
+          },
+        );
+      }),
+      h('p', {
+        class: 'w-phone-sub',
+        text: 'Display scale and touch controls live in the phone’s Settings app once you are in the world.',
+      }),
+    );
+  }
+  renderSettings();
+
+  function entryButton(label, sub, onclick, { primary = false, disabled = false, tag = '' } = {}) {
+    return h(
+      'button',
+      {
+        class: `w-menu-entry ${primary ? 'primary' : ''} ${disabled ? 'is-disabled' : ''}`.trim(),
+        type: 'button',
+        disabled,
+        'aria-disabled': disabled ? 'true' : 'false',
+        onclick: disabled ? null : onclick,
+      },
+      h('span', { class: 'w-menu-entry-label', text: label }),
+      h('span', { class: 'w-menu-entry-sub', text: sub }),
+      tag ? h('span', { class: 'w-menu-entry-tag', text: tag }) : null,
+    );
+  }
+
+  const entryGrid = h(
+    'div',
+    { class: 'w-menu-grid' },
+    entryButton('Start a New Life', 'A life, a hometown and a car of your own. No mission attached.', onNewLife, {
+      primary: !save,
+    }),
+    save
+      ? entryButton('Continue Your Story', `${summary.name} · ${entry?.label || 'in the city'}`, () => onContinue(resumeId), { primary: true })
+      : entryButton('Continue Your Story', 'No career yet.', null, { disabled: true }),
+    entryButton(
+      'Original Campaign',
+      campaignMission ? `Meridian story · ${campaignMission.title}` : 'The Meridian story.',
+      () => onCampaign(campaignId),
+      { tag: 'GATE 9' },
+    ),
+    save
+      ? entryButton('Free Roam', `Walk out with no mission · ${entry?.vehicle.name || 'your car'}`, () => onFreeRoam())
+      : entryButton('Free Roam', 'Needs a career first.', null, { disabled: true }),
+    save
+      ? entryButton('Vehicle Collection', `Currently driving ${entry?.vehicle.name || 'a car'}`, () => onVehicles())
+      : entryButton('Vehicle Collection', 'Needs a career first.', null, { disabled: true }),
+    entryButton('Character Creator', 'Build a person, then choose where they wake up.', onNewCareer),
+    entryButton('Story Universe', 'Chapters, missions and the cast.', () => {
+      const side = screen.querySelector('.w-menu-side');
+      side?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
+      side?.classList?.add('is-open');
+    }),
+    entryButton('World Atlas', 'Countries, states and the Chester–Charlotte corridor.', null, {
+      disabled: true,
+      tag: 'IN PRODUCTION',
+    }),
+    entryButton('Career Universe', 'Every career, and what each one unlocks.', null, {
+      disabled: true,
+      tag: 'IN PRODUCTION',
+    }),
+    entryButton('Settings', 'Sound, motion, text size and subtitles.', () => {
+      settingsOpen = !settingsOpen;
+      settingsPanel.hidden = !settingsOpen;
+      settingsPanel.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' });
+    }),
+  );
+
   const hero = h(
     'section',
     { class: 'w-hero' },
     h('span', { class: 'w-kicker', text: 'A TGG CREATIVE UNIVERSE PRODUCTION' }),
     h('h1', { class: 'w-title' }, 'TGG ', h('span', { text: 'WORLD' })),
-    h('p', { class: 'w-hero-logline', text: 'Your life. Your career. Your city. Explore freely or choose the original story.' }),
+    h('p', {
+      class: 'w-hero-logline',
+      text: 'One world, one life, one legacy. Start where you want, keep what you earn.',
+    }),
     h(
       'div',
       { class: 'w-hero-chips' },
       h('span', { class: 'w-chip' }, 'OPEN-WORLD CAREER SIM'),
       h('span', { class: 'w-chip' }, 'PC + ANDROID'),
-      h('span', { class: 'w-chip' }, 'CHAPTER 1 PLAYABLE'),
+      h('span', { class: 'w-chip', text: save ? `${completed.length} MISSIONS CLEARED` : 'NEW LIFE READY' }),
     ),
-    h(
-      'div',
-      { class: 'w-hero-actions' },
-      save
-        ? h('button', {
-            class: 'w-btn primary large',
-            type: 'button',
-            onclick: () => onContinue('free-roam'),
-          }, summary ? `Continue Life · ${summary.name}` : 'Continue')
-        : null,
-      h('button', { class: 'w-btn large', type: 'button', onclick: onNewCareer }, save ? 'New career' : 'Start career'),
-      save && resumeMission ? h('button', { class: 'w-btn large', type: 'button', onclick: () => onPlayMission(resumeId) }, 'Resume Original Campaign') : null,
-      h('button', { class: 'w-btn large ghost', type: 'button', onclick: onProduction }, 'Enter production'),
-    ),
-    save
+    entryGrid,
+    settingsPanel,
+    save && entry
       ? h(
           'div',
           { class: 'w-continue-card' },
@@ -106,15 +216,58 @@ export function mountMenu(root, { save, project, onNewCareer, onContinue, onPlay
               class: 'w-continue-next',
               text: ending
                 ? `Act 4 ending · ${ending.title} · ${ending.career.label}`
-                : resumeMission
-                  ? `${completed.includes(resumeMission.id) ? 'Replay' : 'Next'}: ${resumeMission.title}`
-                  : 'Opening chapter complete',
+                : `${entry.label} · ${entry.vehicle.name}`,
             }),
-            ending
-              ? h('span', { class: 'w-continue-next', text: `${ending.career.rank ? `${ending.career.rank} · ` : ''}${ending.rows.slice(1, 3).join(' · ')}` })
-              : null,
+            h('span', {
+              class: 'w-continue-next',
+              text: entry.origin
+                ? `${entry.origin.hometown}, ${entry.origin.state} → ${entry.origin.destination}, ${entry.origin.destinationState}`
+                : '',
+            }),
           ),
           h('button', { class: 'w-icon-btn', type: 'button', title: 'Delete career', 'aria-label': 'Delete career', text: '⌫', onclick: onDelete }),
+        )
+      : null,
+    save && entry?.mode === 'new-life'
+      ? h(
+          'div',
+          { class: 'w-continue-card w-moving-card' },
+          h(
+            'div',
+            { class: 'w-continue-info' },
+            h('strong', { text: `Chapter 1 · ${entry.movingDay.chapter}` }),
+            h('span', {
+              class: 'w-continue-role',
+              text: `${entry.movingDay.done.length}/${entry.movingDay.total} objectives · ${entry.movingDay.rows.filter((row) => !row.done).map((row) => row.label).join(' · ') || 'complete'}`,
+            }),
+            h('span', { class: 'w-continue-next', text: 'Continue Your Story drops you back on the street where you left off.' }),
+          ),
+        )
+      : null,
+    recovery?.stuck
+      ? h(
+          'div',
+          { class: 'w-continue-card w-recovery-card' },
+          h(
+            'div',
+            { class: 'w-continue-info' },
+            h('strong', { text: 'Mission recovery' }),
+            h('span', { class: 'w-continue-role', text: recovery.line }),
+            h(
+              'div',
+              { class: 'w-phone-actions' },
+              ...recovery.options.map((option) =>
+                h('button', {
+                  class: `w-btn ${option.id === 'suspend' ? 'primary' : ''}`,
+                  type: 'button',
+                  disabled: !option.enabled,
+                  title: option.line,
+                  text: option.label,
+                  onclick: option.enabled ? () => onRecovery?.(option.id) : null,
+                }),
+              ),
+            ),
+          ),
         )
       : null,
   );

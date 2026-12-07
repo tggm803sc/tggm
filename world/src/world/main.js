@@ -81,6 +81,16 @@ import { isFullscreenLaunch } from './launch.js';
 import { buildAutoRoute } from './auto-route.js';
 import { missionAvailable } from './progression.js';
 import { mountMenu } from './ui/menu.js';
+import { mountVehiclePicker } from './ui/vehicle-picker.js';
+import {
+  chooseVehicle,
+  completeMovingDay,
+  enterCampaign,
+  enterFreeRoam,
+  isNewLife,
+  readEntry,
+} from './entry.js';
+import { recoveryState, restartTarget, resumeMission, suspendMission } from './mission-recovery.js';
 import { mountCreation } from './ui/creation.js';
 import { openAvatarStudio } from './ui/avatar-studio.js';
 import { openAssetLibrary } from './ui/asset-library.js';
@@ -239,14 +249,76 @@ function applyDisplaySettings(settings = RUNTIME.save?.settings || {}) {
   return chosen;
 }
 
+/**
+ * Where Continue Your Story goes.
+ *
+ * A life resumes as a life. Only a save that is deliberately inside the
+ * campaign resumes into a mission — a new career is never handed to Gate 9 by
+ * the Continue button.
+ */
+function continueTarget(save) {
+  const entry = save ? readEntry(save) : null;
+  if (!entry) return 'free-roam';
+  if ((entry.mode === 'campaign' || entry.mode === 'mission') && entry.missionId) return entry.missionId;
+  if (entry.suspendedMission && entry.mode === 'free-roam') return 'free-roam';
+  return 'free-roam';
+}
+
+/** Tick a Moving Day objective, once, and say so. */
+function markMovingDay(id) {
+  if (!RUNTIME.save || !isNewLife(RUNTIME.save)) return;
+  const result = completeMovingDay(RUNTIME.save, id);
+  if (!result.ok || result.already) return;
+  RUNTIME.save = result.save;
+  persistSave();
+  RUNTIME.hud?.setSave?.(RUNTIME.save);
+  RUNTIME.hud?.showToast?.(result.line, 3.6);
+}
+
 function showMenu() {
   clearRoot();
   applyAccessibility();
   applyDisplaySettings();
+  const save = RUNTIME.save;
   mountMenu(root, {
-    save: RUNTIME.save,
+    save,
     project: RUNTIME.project,
-    onContinue: (missionId) => startGame(missionId),
+    recovery: save ? recoveryState(save) : null,
+    onContinue: () => startGame(continueTarget(save)),
+    onNewLife: () => {
+      if (save && !window.confirm('Start a new life? This replaces your slot-1 save once the new profile is created.')) return;
+      showCreation();
+    },
+    onCampaign: (missionId) => {
+      if (!save) {
+        showCreation();
+        return;
+      }
+      RUNTIME.save = enterCampaign(save, missionId);
+      persistSave();
+      startGame(missionId);
+    },
+    onFreeRoam: () => {
+      if (!save) {
+        showCreation();
+        return;
+      }
+      RUNTIME.save = enterFreeRoam(save);
+      persistSave();
+      startGame('free-roam');
+    },
+    onVehicles: () => showVehicleCollection('change'),
+    onRecovery: (id) => handleRecovery(id),
+    onSettings: (id, value) => {
+      if (!RUNTIME.save) return;
+      RUNTIME.save = {
+        ...RUNTIME.save,
+        settings: { ...RUNTIME.save.settings, [id]: value },
+        modified: Date.now(),
+      };
+      persistSave();
+      applyAccessibility();
+    },
     onPlayMission: (missionId) => {
       if (!RUNTIME.save) {
         showCreation();
@@ -274,7 +346,7 @@ function showCreation() {
   mountCreation(root, {
     onCancel: showMenu,
     onCreate: (profile) => {
-      const created = createCareerSave({ profile });
+      const created = createCareerSave({ profile, origin: profile.origin, stage: profile.startStage });
       if (!created.ok) {
         window.alert(created.message);
         return;
@@ -282,10 +354,75 @@ function showCreation() {
       RUNTIME.save = created.save;
       // Starting this career is a confirmed replacement of slot-1, not a stale write.
       persistSave({ force: true });
-      // A new career begins in the world, not inside a mandatory story mission.
-      startGame('free-roam');
+      // A new life chooses a car before it chooses a scene. Gate 9 is not in
+      // this path at all: the campaign is a deliberate menu choice.
+      showVehicleCollection('create');
     },
   });
+}
+
+/** The Vehicle Collection screen, for a new life or for changing cars. */
+function showVehicleCollection(mode = 'change') {
+  if (!RUNTIME.save) {
+    showCreation();
+    return;
+  }
+  clearRoot();
+  mountVehiclePicker(root, {
+    save: RUNTIME.save,
+    mode,
+    onCancel: () => (mode === 'create' ? showCreation() : showMenu()),
+    onSelect: (id) => {
+      const picked = chooseVehicle(RUNTIME.save, id, { purchase: true });
+      if (!picked.ok) {
+        window.alert?.(picked.reason);
+        return;
+      }
+      RUNTIME.save = picked.save;
+      persistSave({ force: mode === 'create' });
+      markMovingDay('ride');
+      if (mode === 'create') {
+        startGame('free-roam');
+        markMovingDay('wake');
+        return;
+      }
+      RUNTIME.hud?.showToast?.(picked.line, 3.2);
+      showMenu();
+    },
+  });
+}
+
+/** The recovery menu's answers. None of them edits money, progress or missions. */
+function handleRecovery(id) {
+  if (!RUNTIME.save) {
+    showMenu();
+    return;
+  }
+  if (id === 'suspend') {
+    const suspended = suspendMission(RUNTIME.save);
+    RUNTIME.save = enterFreeRoam(suspended.save || RUNTIME.save);
+    persistSave();
+    startGame('free-roam');
+    return;
+  }
+  if (id === 'resume') {
+    const resumed = resumeMission(RUNTIME.save);
+    if (!resumed.ok) {
+      window.alert?.(resumed.reason);
+      showMenu();
+      return;
+    }
+    RUNTIME.save = resumed.save;
+    persistSave();
+    startGame(resumed.missionId);
+    return;
+  }
+  if (id === 'restart') {
+    const missionId = restartTarget(RUNTIME.save);
+    if (missionId) startGame(missionId);
+    return;
+  }
+  showMenu();
 }
 
 function startGame(missionId, options = {}) {
@@ -851,6 +988,8 @@ function startGame(missionId, options = {}) {
         return RUNTIME.save;
       },
       onPhone: (action, payload = {}) => {
+        // Moving Day: using the phone is the second thing a new life does.
+        markMovingDay('phone');
         const save = RUNTIME.save;
         let next = save;
         if (action === 'save' || action === 'saveSettings') {
@@ -1239,6 +1378,8 @@ function startGame(missionId, options = {}) {
         return RUNTIME.save;
       },
       onVehicle: ({ vehicleId, meters }) => {
+        // Moving Day: the first metres on the road finish the chapter.
+        if (meters > 0) markMovingDay('leave');
         const next = burnFuel(RUNTIME.save, vehicleId, meters);
         if (!next) return null;
         RUNTIME.save = next;

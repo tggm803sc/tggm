@@ -6764,3 +6764,130 @@ body[data-world-display="tv"] .w-hud {
   border: 1px solid var(--line);
   border-radius: 999px;
 }
+
+/* ---------------------------------------------------------------------------
+   Main menu entries (2027 entry screen)
+   Ten doors into the game, not one mission with a Continue button.
+--------------------------------------------------------------------------- */
+.w-menu-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 10px;
+  margin: 18px 0 8px;
+  width: 100%;
+}
+
+.w-menu-entry {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  align-items: flex-start;
+  padding: 14px 16px;
+  border-radius: 14px;
+  border: 1px solid rgba(232, 194, 122, 0.22);
+  background: linear-gradient(160deg, rgba(18, 20, 26, 0.88), rgba(10, 11, 15, 0.94));
+  color: var(--w-ink, #f3efe6);
+  text-align: left;
+  cursor: pointer;
+  font: inherit;
+  transition: transform 0.16s ease, border-color 0.16s ease, background 0.16s ease;
+}
+
+.w-menu-entry:hover:not(.is-disabled),
+.w-menu-entry:focus-visible:not(.is-disabled) {
+  transform: translateY(-2px);
+  border-color: rgba(232, 194, 122, 0.7);
+  background: linear-gradient(160deg, rgba(26, 29, 38, 0.94), rgba(13, 15, 20, 0.97));
+}
+
+.w-menu-entry.primary {
+  border-color: rgba(232, 194, 122, 0.75);
+  background: linear-gradient(160deg, rgba(232, 194, 122, 0.16), rgba(18, 20, 26, 0.94));
+}
+
+.w-menu-entry.is-disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.w-menu-entry-label {
+  font-size: 15px;
+  font-weight: 650;
+  letter-spacing: 0.01em;
+  line-height: 1.2;
+}
+
+.w-menu-entry-sub {
+  font-size: 12px;
+  line-height: 1.4;
+  color: rgba(243, 239, 230, 0.66);
+}
+
+.w-menu-entry-tag {
+  position: absolute;
+  top: 10px;
+  right: 12px;
+  font-size: 9px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: rgba(232, 194, 122, 0.9);
+}
+
+.w-menu-settings {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin: 4px 0 12px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(10, 11, 15, 0.7);
+  width: 100%;
+}
+
+.w-menu-settings .w-side-title.small {
+  flex-basis: 100%;
+  margin: 0 0 2px;
+}
+
+.w-recovery-card {
+  border-color: rgba(232, 194, 122, 0.5);
+}
+
+.w-recovery-card .w-phone-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.w-vehicles .w-menu-grid {
+  grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+  max-height: 62vh;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.w-moving-card {
+  border-color: rgba(140, 200, 255, 0.35);
+}
+
+@media (max-width: 700px) {
+  .w-menu-grid {
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+  .w-menu-entry {
+    padding: 12px 14px;
+  }
+  .w-vehicles .w-menu-grid {
+    max-height: none;
+  }
+}
+
+/* The settings sheet is closed until the menu's Settings row opens it. */
+.w-menu-settings[hidden] {
+  display: none;
+}
