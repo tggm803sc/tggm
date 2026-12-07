@@ -390,7 +390,7 @@ export function buildApartments({ settings = {} } = {}) {
     { id: 'courtyard', label: 'Courtyard', prompt: 'Sit in the courtyard', x: -7, z: 10, radius: 2.2 },
     { id: 'roof', label: 'Rooftop', prompt: 'Look out over Charlotte', x: 2, z: -10, radius: 2.4 },
     { id: 'parking', label: 'Parking lot', prompt: 'Check the parking lot', x: 0, z: 22, radius: 2.2 },
-    { id: 'exit', label: 'Street', prompt: 'Walk out to East 7th Street', x: -12, z: -2.2, radius: 1.8 },
+    { id: 'exit', label: 'Travel', prompt: 'Choose where to travel', x: -12, z: -2.2, radius: 1.8 },
   ];
 
   return {
