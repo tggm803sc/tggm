@@ -196,6 +196,6 @@ with the HUD reading `Main Street · I-77 on-ramp in 47 m` on arrival in Chester
 
 Still missing: the corridor has no junction to the Meridian district, so the
 city drive stops at the apartment gate until the Connected World road links
-land; rerouting is reported (`offRoute`) but does not yet re-plan automatically;
+land; straying past 45 m reports `offRoute` and uses the car's own heading to say turn left, right, straight ahead or turn back, though that is not yet a full re-plan;
 the minimap draws the active route but there is no destination picker in the
 phone.
