@@ -13,6 +13,7 @@
  */
 import * as THREE from 'three';
 import { box, material } from './meshes.js';
+import { attachRealPlace } from '../geo/district.js';
 
 const LENGTH = 900;
 const NORTH = { minX: 0.4, maxX: 13.6 };
@@ -235,12 +236,32 @@ export function buildCorridor({ settings = {} } = {}) {
     });
   }
 
+  // Real Piedmont around the compressed carriageway: the I-77 extract's own
+  // elevation, waterways and the Rock Hill settlement that the exit serves.
+  // The playable lanes stay authored, so the fabric is flattened along them and
+  // no real footprint is allowed inside the driving corridor.
+  const geo = attachRealPlace(root, 'i77', {
+    quality: settings.quality === 'high' ? 'high' : settings.quality === 'low' ? 'low' : 'balanced',
+    radius: 1400,
+    transform: { x: 16, z: 450 },
+    layers: {
+      streets: false,
+      flatten: [
+        { x: 0, z: -400, r: 140 }, { x: 0, z: -150, r: 140 },
+        { x: 0, z: 100, r: 140 }, { x: 0, z: 350, r: 140 },
+      ],
+      clearings: [{ minX: -60, maxX: 120, minZ: -140, maxZ: 1040 }],
+      exaggerate: 1.8,
+    },
+  });
+
   const npcs = [];
 
   return {
     root,
     colliders,
     npcs,
+    geo,
     spawn: { x: -1.2, z: 9, heading: 0 },
     freeRoamSpawn: { x: -1.2, z: 9, heading: 0 },
     // The selected vehicle waits in the near lane at the Chester end.
