@@ -48,7 +48,7 @@ try {
   await page.goto(new URL('world.html', base).href);
   // The entry screen now opens the creator directly; "Start career" is the
   // final wizard button and does not exist until a look and origin are chosen.
-  await page.getByRole('button', { name: 'Character Creator', exact: true }).first().click();
+  await page.getByRole('button', { name: /^Character Creator/ }).first().click();
   await page.getByLabel('Character name').fill('Meridian QA');
   await page.locator('.w-create-preview canvas').waitFor();
   await page.getByRole('button', { name: 'Close-up', exact: true }).click();
