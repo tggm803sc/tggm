@@ -172,6 +172,7 @@ import { runQc } from './qc-supervisor.js';
 import { createMissionRun, currentStep, dispatchMissionEvent, objectiveProgress } from '../mission-state.js';
 import { missionById, sceneById, MISSIONS } from '../data/story.js';
 import { GATE9_MISSION_ID, gate9State, startMission } from '../progression.js';
+import { nextStoryMission, storyOffer } from '../story-journey.js';
 import { GATE9_CALL, decideGate9 } from '../gate9-call.js';
 import { characterById, CHARACTERS } from '../data/cast.js';
 import { INTERIOR_POINTS, day4Beat, day4Choice, day4Completion, day4Mission, isDay4Mission } from '../day4-missions.js';
@@ -3706,7 +3707,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       opportunities: opportunityBoard(view, { day: cityDay, hour: cityHour }),
       bookings: bookingBoard(save, { day: cityDay, hour: cityHour }),
       liveCircuit: circuitSummary(save),
-      missions: { ...missionRows(save, run, secondSingleCatalogue(save)), active },
+      missions: { ...missionRows(save, run, secondSingleCatalogue(save)), active, nextStory: !run || completed ? storyOffer(save) : null },
       map: {
         points: mapPoints({
           save,
@@ -3964,6 +3965,14 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   }
 
   function phoneAction(action, payload = {}) {
+    if (action === 'continueStory') {
+      if (run && !completed) { hud.showToast('Finish the active objective first.', 4); return; }
+      const next = storyOffer(save);
+      if (!next) { hud.showToast('Keep living your story. Finish Moving Day and set up 2B, or earn the required career progress.', 5); return; }
+      hud.togglePhone(false);
+      hud.setPaused?.(false);
+      return start(next.id);
+    }
     if (action === 'studioConsole') {
       hud.togglePhone(false);
       openStudioConsole();
@@ -4530,6 +4539,18 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       primaryLabel: 'Continue',
       onPrimary: () => callbacks.onExit?.(),
     };
+    // Keep every authored completion's rewards and dialogue, but use a single
+    // forward route instead of sending the player to the menu between chapters.
+    const next = nextStoryMission(save, MISSIONS);
+    const resumeWorld = () => {
+      const persisted = callbacks.onStoryFreeRoam?.(save);
+      if (persisted) { save = persisted; hud.setSave(save); }
+      return enterFreeRoamScene();
+    };
+    const authoredNext = currentMissionId === 'm1-01-deadline-gate-9' && next?.id === 'm1-02-the-room'
+      || currentMissionId === 'm1-02-the-room' && next?.id === 'm1-03-play-it-for-the-city'
+      || currentMissionId === MAYA_INTRO_MISSION_ID && next?.id === MAYA_TAKE_MISSION_ID;
+    const primaryLabel = next ? (authoredNext ? variant.primaryLabel : `Continue · ${next.title}`) : 'Continue in the city';
     // The phone is the chapter's other surface: a finished mission writes its
     // thread before the card is read, so closing the card and opening Messages
     // shows the same beat.
@@ -4539,10 +4560,10 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       subtitle: variant.subtitle,
       rewards: alreadyPaid ? { ...rewards, replay: true } : rewards,
       rows: variant.rows,
-      primaryLabel: variant.primaryLabel,
-      onPrimary: variant.onPrimary,
-      secondaryLabel: variant.secondaryLabel || 'Main menu',
-      onSecondary: variant.secondaryLabel ? variant.onSecondary : () => callbacks.onExit?.(),
+      primaryLabel,
+      onPrimary: () => next ? start(next.id) : resumeWorld(),
+      secondaryLabel: 'Explore the city',
+      onSecondary: resumeWorld,
     });
   }
 
@@ -6499,7 +6520,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     syncPhone();
     if (decided.deferred) {
       hud.showToast?.('Not tonight. Tariq will call at six — Gate 9 is still on the board.', 5);
-      callbacks.onExit?.();
+      // Keep the current free-roam location when declining the optional job.
+      // A mission-owned scene is not a valid idle destination.
+      if (currentMissionId) enterFreeRoamScene();
       return;
     }
     hud.showToast?.('You took the call. Crate 808 is waiting at Gate 9.', 4);

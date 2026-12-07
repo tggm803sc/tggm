@@ -481,6 +481,13 @@ function renderMissions({ data, act }) {
   const wrap = h('div', {});
   const active = data.missions.active;
   wrap.append(sectionHead('Missions', `${data.missions.completed} completed`));
+  if (data.missions.nextStory && !active) {
+    wrap.append(h('div', { class: 'w-phone-card' },
+      h('h4', { text: 'YOUR NEXT CHAPTER' }),
+      h('strong', { text: data.missions.nextStory.title }),
+      h('button', { class: 'w-btn primary', type: 'button', text: 'Continue Story', onclick: () => act('continueStory') }),
+    ));
+  }
   if (active) {
     const objectives = h(
       'ul',
@@ -498,7 +505,7 @@ function renderMissions({ data, act }) {
       h('div', { class: 'w-phone-card' }, h('h4', { text: 'Active · in progress' }), h('strong', { text: active.title }), h('p', { class: 'w-phone-sub', text: active.detail }), objectives),
     );
   } else {
-    wrap.appendChild(h('div', { class: 'w-phone-card' }, h('strong', { text: 'Free roam' }), h('p', { class: 'w-phone-sub', text: 'No mission running. Start one from the main menu.' })));
+    wrap.appendChild(h('div', { class: 'w-phone-card' }, h('strong', { text: 'Free roam' }), h('p', { class: 'w-phone-sub', text: 'No mission running. Continue your story here or explore the world.' })));
   }
   const list = h('div', { class: 'w-phone-list missions' });
   data.missions.catalogue.forEach((mission) => {
