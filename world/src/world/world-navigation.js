@@ -45,7 +45,7 @@ export function lifeObjective(save, sceneId, anchors = []) {
   }
   return anchors.find(a => a.id === id) || null;
 }
-export function buildSceneNavigation({ sceneId, sceneInfo, save, player, van, objective, districtPoints = [], districtBounds, vehicleName = 'Your vehicle' } = {}) {
+export function buildSceneNavigation({ sceneId, sceneInfo, save, player, van, objective, districtPoints = [], districtBounds, vehicleName = 'Your vehicle', roadLinks = [], driving = false } = {}) {
   const district = sceneId === 'scene-district';
   const local = (sceneInfo?.homeAnchors || []).filter(finitePoint);
   const points = district ? districtPoints.filter(finitePoint).map(p => p.kind === 'van' ? {...p,label:vehicleName} : p) : [];
@@ -53,9 +53,10 @@ export function buildSceneNavigation({ sceneId, sceneInfo, save, player, van, ob
     local.forEach(a => points.push({id:'local:'+a.id,kind:'location',label:a.label || a.id,x:a.x,z:a.z,radius:a.radius,detail:a.prompt || ''}));
     if (finitePoint(player)) points.push({id:'player',kind:'player',label:'You',x:player.x,z:player.z});
     if (finitePoint(van)) points.push({id:'van',kind:'van',label:vehicleName,x:van.x,z:van.z,radius:4.6});
-    const goal = finitePoint(objective) ? objective : lifeObjective(save, sceneId, local);
+    const goal = driving && roadLinks.length ? roadLinks[0] : finitePoint(objective) ? objective : lifeObjective(save, sceneId, local);
     if (finitePoint(goal)) points.unshift({id:'objective',kind:'objective',label:goal.label || 'Current objective',x:goal.x,z:goal.z,radius:goal.radius || 2,detail:'Next objective'});
   }
+  points.push(...roadLinks.filter(finitePoint));
   const roads = mapRoadRects(sceneInfo?.map?.roads || []);
   const buildings = (sceneInfo?.map?.buildings || []).filter(b => finitePoint(b) && Number.isFinite(b.w) && Number.isFinite(b.d) && b.w > 0 && b.d > 0);
   const extents = [];

@@ -50,6 +50,7 @@ import {
   greetBookingArrival,
 } from './bookings.js';
 import { activeVehicleId, addWear, applyRefuel, applyRepair, burnFuel, impactWear, paintVehicle } from './garage.js';
+import { dealershipAction } from './dealer-actions.js';
 import {
   acceptRequest as acceptRideRequest,
   arrivePickup,
@@ -110,7 +111,9 @@ import {
   signLease as apartmentSignLease,
 } from './life/apartments.js';
 import { completeTrip, createTrip, runTrip } from './life/travel.js';
+import { greetApartmentNeighbor, inviteApartmentNeighbor, adventureReturnScene } from './life-interactions.js';
 import { continueDecision } from './entry.js';
+import { roadLinksFor } from './world-road-links.js';
 import { applyLiveSetting, syncInterfaceSave } from './interface-live-state.js';
 import { recordStoryStart, recordStoryCompletion, storyFreeRoam, storyOffer } from './story-journey.js';
 import { mountVehiclePicker } from './ui/vehicle-picker.js';
@@ -198,6 +201,7 @@ const RUNTIME = {
   staleWarned: false,
   lifeHub: null,
   wild: null,
+  wildReturn: null,
   photo: null,
   controller: null,
 };
@@ -333,6 +337,15 @@ const HOME_ACTION_OBJECTIVE = Object.freeze({
 function handleHomeAction(action, context = {}) {
   if (!RUNTIME.save) return;
   const sceneId = context.sceneId || 'scene-family-home';
+  if (action === 'road-link') {
+    const link = roadLinksFor(sceneId).find(row => row.id === context.linkId);
+    if (!link) return;
+    const entry = readEntry(RUNTIME.save);
+    RUNTIME.save = { ...RUNTIME.save, world: { ...RUNTIME.save.world, entry: { ...entry, stage: link.stage } } };
+    persistSave();
+    RUNTIME.session?.syncSave?.(RUNTIME.save);
+    return;
+  }
 
   // --- Manually driven I-77 corridor -----------------------------------------
   if (sceneId === 'scene-corridor') {
@@ -417,6 +430,29 @@ function handleHomeAction(action, context = {}) {
 
   // --- 721 East Apartments ---------------------------------------------------
   if (sceneId === 'scene-apartments') {
+    if (action.startsWith('neighbor:')) {
+      const id = action.slice('neighbor:'.length);
+      const greeted = greetApartmentNeighbor(RUNTIME.save, id);
+      if (!greeted.ok) { applyLifeAction(greeted); return; }
+      applyLifeAction(greeted);
+      RUNTIME.session?.syncSave?.(RUNTIME.save);
+      RUNTIME.session?.syncPhone?.();
+      RUNTIME.hud?.showSubtitle?.(greeted.person.name, greeted.line, 5);
+      if (greeted.already && greeted.apartment.studio) {
+        const session = RUNTIME.session;
+        void RUNTIME.hud?.choose?.({
+          speaker: greeted.person.name,
+          line: greeted.person.lines.studio,
+          options: [{ id: 'invite', label: 'Invite to a recording session' }, { id: 'leave', label: 'Talk later' }],
+        }).then(choice => {
+          if (choice !== 'invite' || RUNTIME.session !== session || session?.sceneName !== 'apartments') return;
+          applyLifeAction(inviteApartmentNeighbor(RUNTIME.save, id));
+          session.syncSave(RUNTIME.save);
+          session.syncPhone();
+        });
+      }
+      return;
+    }
     if (action === 'office') {
       // The leasing office is where the story's 2B becomes real. A new life with
       // no lease signs under the first-key programme and collects the keys here;
@@ -458,12 +494,18 @@ function handleHomeAction(action, context = {}) {
       return;
     }
     if (action === 'studio') {
+      if (readApartment(RUNTIME.save).studio) {
+        RUNTIME.session?.syncSave?.(RUNTIME.save);
+        void RUNTIME.session?.openStudioConsole?.();
+        return;
+      }
       const setup = apartmentSetupStudio(RUNTIME.save);
       applyLifeAction(setup);
       RUNTIME.session?.syncSave?.(RUNTIME.save);
       if (setup.ok && storyOffer(RUNTIME.save)) {
         RUNTIME.hud?.showToast?.('Your Meridian opportunity is ready · Phone → Missions → Continue Story', 6);
       }
+      if (setup.ok) RUNTIME.hud?.showToast?.('Interact with the recording corner again to open your studio.', 4);
       return;
     }
     if (['laundry', 'courtyard', 'roof', 'parking'].includes(action)) {
@@ -471,7 +513,10 @@ function handleHomeAction(action, context = {}) {
       return;
     }
     if (action === 'exit') {
-      RUNTIME.session?.enterScene('scene-neighborhood');
+      // The lobby and courtyard are already in one scene. Never send the
+      // player back to Chester just for interacting with the front path.
+      RUNTIME.session?.navigateTo?.('road:apartments-meridian');
+      RUNTIME.hud?.showToast?.('Walk to your car in the parking lot. Drive east to Meridian Main City.', 6);
       return;
     }
   }
@@ -523,8 +568,11 @@ function handleHomeAction(action, context = {}) {
           return;
         }
         RUNTIME.wild = null;
-        RUNTIME.session?.enterScene('scene-family-home');
-        RUNTIME.hud?.showToast?.('Home. The Atlas is on the coffee table where you left it.', 5);
+        const destination = adventureReturnScene(RUNTIME.save, RUNTIME.wildReturn);
+        RUNTIME.wildReturn = null;
+        RUNTIME.session?.syncSave?.(RUNTIME.save);
+        RUNTIME.session?.enterScene(destination);
+        RUNTIME.hud?.showToast?.('Back in your world. Your adventure seal is saved.', 5);
         return;
       }
       const result = wildActivatePedestal(RUNTIME.wild, id);
@@ -599,12 +647,18 @@ function openAtlasInWorld() {
 /** Enter Wild Kingdom as a real 3D place, with its own adventure run. */
 function enterWildKingdom() {
   if (!RUNTIME.save) return;
+  if (RUNTIME.session?.missionId) {
+    RUNTIME.hud?.showToast?.('Finish or leave your current mission before entering the Atlas.', 4);
+    return;
+  }
+  RUNTIME.wildReturn = adventureReturnScene(RUNTIME.save, RUNTIME.session ? 'scene-' + RUNTIME.session.sceneName : null);
   RUNTIME.save = markMysticDiscovered(RUNTIME.save);
   RUNTIME.wild = defaultWildRun();
   persistSave();
   RUNTIME.hud?.setSave?.(RUNTIME.save);
   if (RUNTIME.session) {
     RUNTIME.hud?.setPaused?.(false);
+    RUNTIME.session.syncSave(RUNTIME.save);
     RUNTIME.session.enterScene('scene-wild-kingdom');
     RUNTIME.session.applyWildState?.(RUNTIME.wild);
   } else {
@@ -1846,6 +1900,12 @@ function startGame(missionId, options = {}) {
             body: `${venueById(payload.venueId)?.name || 'Midtown'} · $${payload.pay}`,
             section: 'jobs',
           });
+        } else if (action === 'buyVehicle' || action === 'sellVehicle') {
+          const result = dealershipAction(save, action, payload.id, { missionId: session.missionId });
+          if (result.ok) {
+            next = result.save;
+            hud.showToast(result.line, 4);
+          } else hud.showToast(result.reason, 4);
         } else if (action === 'repairVehicle' || action === 'refuelVehicle') {
           const result = action === 'repairVehicle' ? applyRepair(save, payload.id) : applyRefuel(save, payload.id);
           if (result) {
