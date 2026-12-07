@@ -985,7 +985,6 @@ function showMenu() {
   const sound = RUNTIME.save?.settings?.sound !== false;
   menuScore.setEnabled(sound);
   menuScore.start();
-  playMenuIdent({ reducedMotion: !!RUNTIME.save?.settings?.reducedMotion });
 }
 
 function showCreation() {

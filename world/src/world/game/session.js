@@ -5284,8 +5284,15 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         for (let node = object; node; node = node.parent) if (node === playerMesh) return true;
         return false;
       };
-      const hit = ray.intersectObject(sceneInfo.root, true)
-        .find((entry) => entry.object.visible && !isPlayerPart(entry.object));
+      let hit = null;
+      try {
+        hit = ray.intersectObject(sceneInfo.root, true)
+          .find((entry) => entry.object.visible && !isPlayerPart(entry.object));
+      } catch (error) {
+        // A malformed child in a city scene must not take photo mode down with
+        // it; without a usable hit the requested orbit is used unchanged.
+        console.warn('[TGG World] photo camera collision skipped', error?.message || error);
+      }
       if (hit) distance = Math.max(0.4, Math.min(distance, hit.distance - 0.25));
     }
     const horizontal = Math.cos(pitch) * distance;
