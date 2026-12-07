@@ -64,6 +64,7 @@ export default defineConfig({
         main: 'index.html',
         universe: 'universe.html',
         world: 'world.html',
+        realCity: 'real-city.html',
         play: 'play.html',
         specialists: 'specialists.html',
         builder: 'builder.html',
