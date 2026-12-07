@@ -1,33 +1,4 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="utf-8" />
-  <title>TGG Vehicle Design Studio 2027</title>
-  <style>
-    body { margin:0; font-family:sans-serif; background:#111; color:#eee; }
-    #canvas { width:100vw; height:100vh; display:block; }
-    #ui { position:fixed; top:10px; left:10px; background:rgba(0,0,0,.6); padding:10px; border-radius:8px; }
-    select, button { margin:4px; }
-  </style>
-</head>
-<body>
-  <canvas id="canvas"></canvas>
-  <div id="ui">
-    <select id="vehicle"></select>
-    <select id="paint">
-      <option value="0x336699">Blue</option>
-      <option value="0xcc3333">Red</option>
-      <option value="0x228833">Green</option>
-    </select>
-    <select id="lighting">
-      <option value="day">Day</option>
-      <option value="night">Night</option>
-      <option value="showroom">Showroom</option>
-    </select>
-    <button id="reset">Reset view</button>
-    <button id="export">Export GLTF</button>
-    <div id="stats"></div>
-  </div>
-  <script type="module" src="/src/studio/vehicle-studio.js"></script>
-</body>
-</html>
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>TGG Auto Designer 2027</title><style>
+*{box-sizing:border-box}body{margin:0;background:#101419;color:#e9eef1;font:15px system-ui}header{padding:16px 24px;border-bottom:1px solid #303b43;letter-spacing:.12em}main{display:grid;grid-template-columns:minmax(0,1fr) 300px;height:calc(100dvh - 60px)}#viewport{min-width:0;min-height:280px;position:relative}canvas{display:block;width:100%;height:100%;touch-action:none}aside{padding:20px;overflow:auto;background:#1a2229}label{display:grid;gap:6px;margin:12px 0;color:#c5d1d9}button,select,input{font:inherit;color:inherit;background:#29343d;border:1px solid #46545e;border-radius:8px;padding:10px;width:100%}button{cursor:pointer;margin:4px 0}button.primary{background:#c4ed9e;color:#14200e}input[type=checkbox]{width:auto}pre{white-space:pre-wrap;font-size:12px}#status{color:#c4ed9e;overflow-wrap:anywhere}@media(max-width:700px){main{display:block;height:auto}#viewport{height:48dvh}aside{overflow:visible}}
+</style></head><body><header>TGG AUTO DESIGNER / 2027</header><main><section id="viewport"><canvas id="canvas"></canvas></section><aside><h2>Vehicle workshop</h2><label>Vehicle<select id="vehicle"></select></label><label>Exterior paint<input type="color" id="paint" value="#336699"></label><label>Camera<select id="view"><option>orbit</option><option>front</option><option>rear</option><option>side</option><option>top</option><option>cockpit</option></select></label><label>Lighting<select id="lighting"><option>day</option><option>night</option><option>showroom</option></select></label><label>Quality<select id="quality"><option>desktop</option><option>mobile</option></select></label><label><span><input id="collision" type="checkbox"> Show bounds</span></label><label><span><input id="animate" type="checkbox"> Wheel animation</span></label><button id="reset">Reset view</button><button id="save">Save configuration</button><button id="restore">Restore configuration</button><button id="export" class="primary">Export GLB</button><button id="gltf">Export glTF</button><button id="manifest">Export manifest</button><pre id="stats"></pre><p id="status" role="status">Initializing…</p></aside></main><script type="module" src="/src/studio/vehicle-studio.js"></script></body></html>
