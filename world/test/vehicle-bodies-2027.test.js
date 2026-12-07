@@ -46,7 +46,7 @@ const CLASSES = [
   { id: VEHICLE_TYPES.SPORTS_COUPE, body: 'coupe', doors: 2, seats: 2 },
   { id: VEHICLE_TYPES.MUSCLE_CAR, body: 'muscle', doors: 4, seats: 4 },
   { id: VEHICLE_TYPES.SUV, body: 'suv', doors: 4, seats: 2 },
-  { id: VEHICLE_TYPES.PICKUP, body: 'pickup', doors: 4, seats: 2 },
+  { id: VEHICLE_TYPES.PICKUP, body: 'pickup', doors: 2, seats: 2 },
 ];
 
 test('the wired classes run their own shell and the rest keep the verified ones', () => {
@@ -55,8 +55,6 @@ test('the wired classes run their own shell and the rest keep the verified ones'
   // exterior shell breaking into separate plates, so neither is wired yet. This
   // is the record of that state, not of a half-activated class.
   for (const id of [
-    VEHICLE_TYPES.SPORTS_COUPE,
-    VEHICLE_TYPES.MUSCLE_CAR,
     VEHICLE_TYPES.COMPACT_SEDAN,
     VEHICLE_TYPES.FAMILY_SEDAN,
     VEHICLE_TYPES.LUXURY_SEDAN,
@@ -64,6 +62,10 @@ test('the wired classes run their own shell and the rest keep the verified ones'
   ]) {
     assert.equal(vehicleConfig(id).bodyId, VEHICLE_TYPES.PERFORMANCE_SEDAN, `${id} keeps the GT shell`);
   }
+  // The lofted coupe and muscle shells are activated; SUV and pickup are not,
+  // because their rear glazing still covers the whole tail (see the ledger).
+  assert.equal(vehicleConfig(VEHICLE_TYPES.SPORTS_COUPE).bodyId, 'coupe');
+  assert.equal(vehicleConfig(VEHICLE_TYPES.MUSCLE_CAR).bodyId, 'muscle');
   for (const id of [VEHICLE_TYPES.SUV, VEHICLE_TYPES.PICKUP]) {
     assert.equal(vehicleConfig(id).bodyId, VEHICLE_TYPES.CARGO_VAN, `${id} keeps the van shell`);
   }

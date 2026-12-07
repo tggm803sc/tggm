@@ -21,14 +21,15 @@ import { installDom } from './fixtures/headless-dom.js';
 import { buildVehicle } from '../src/world/game/vehicle-factory.js';
 import { VEHICLE_TYPES, vehicleConfig } from '../src/world/game/vehicle-config.js';
 import { cabinSpecFor } from '../src/world/game/class-cabin.js';
+import { CLASS_VOLUMES } from '../src/world/game/vehicle-bodies.js';
 import { makeCoupe, makeMuscle } from '../src/world/game/vehicle-bodies.js';
 
 const dom = installDom();
 after(() => dom.restore());
 
 const CABIN_BODIES = [
-  { id: VEHICLE_TYPES.SPORTS_COUPE, body: 'coupe', make: makeCoupe, spec: { floorY: 0.3, beltY: 0.78, roofY: 1.3, screenZ: 1.0, cabinBackZ: -0.9 } },
-  { id: VEHICLE_TYPES.MUSCLE_CAR, body: 'muscle', make: makeMuscle, spec: { floorY: 0.32, beltY: 0.84, roofY: 1.38, screenZ: 1.05, cabinBackZ: -1.1, rearSeatZ: -0.72 } },
+  { id: VEHICLE_TYPES.SPORTS_COUPE, body: 'coupe', make: makeCoupe, spec: CLASS_VOLUMES.coupe },
+  { id: VEHICLE_TYPES.MUSCLE_CAR, body: 'muscle', make: makeMuscle, spec: CLASS_VOLUMES.muscle },
 ];
 
 /**

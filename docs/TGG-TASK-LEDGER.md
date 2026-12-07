@@ -227,6 +227,16 @@ bodies is the shell itself — continuous side panels between the wheels, a
 roof joined to the beltline by real pillars, and glass flush with both. Re-author
 those, re-run `class-cabin.test.js`, then wire `bodyId` one class at a time.
 
+## Phase 22 — lofted vehicle shells (phase 3, Team A)
+
+| ID | Unit | Files | Evidence | Status |
+| --- | --- | --- | --- | --- |
+| A-01 | Lofted hull builder: closed cross-section rings stitched along the body, material per region (paint / glass / dark), nose and tail caps, wheel arches cut per quad with extra stations at each axle, doors and bonnet/boot/bed as surfaces of the same rings so they are flush and hinged at their own edge | `world/src/world/game/vehicle-hull.js` (new) | `vehicle-bodies-2027.test.js` + `class-cabin.test.js`, 11/11; captures in `world/screenshots/2027-phase3-bodies/` | verified |
+| A-02 | Four class bodies rebuilt on the loft (coupe, muscle, SUV, pickup), each with its own fitted cabin, arches, lamps (head, brake, reverse, indicators), rocker and 4 wheels with tread/rim/disc | `world/src/world/game/vehicle-bodies.js` | measured: coupe 1.91×1.16×4.57 m, muscle 2.04×1.40×5.15 m, SUV 2.39×2.32×4.12 m, pickup 2.45×2.08×5.13 m | verified |
+| A-03 | Coupe (Vortex GT) and muscle (Ironcrest Rumble) activated in the collection | `world/src/world/game/vehicle-config.js` | live showroom capture, RTX 4060, no page errors | activated |
+| A-04 | SUV and pickup remain on the van shell: their rear glazing currently covers the whole tail, so the back of the car reads as one window | — | `suv-rear.png`, `pickup-front.png` | blocked |
+| A-05 | Real-GPU performance per body (RTX 4060, ANGLE D3D11, 1280×800): p50 6.1 ms / p95 6.2 ms for all four; 24.4k-28.7k triangles; 122-146 draw calls; 131-154 meshes | `world/src/world/game/body-preview.js` | frame runner + `renderer.info` | verified |
+
 Touch targets now have real numbers at five sizes (portrait 375×667, 360×640;
 landscape 667×375, 640×360, 740×360), all measured with a genuine coarse pointer.
 

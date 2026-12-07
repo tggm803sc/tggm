@@ -522,6 +522,8 @@ const VARIANTS = [
     id: VEHICLE_TYPES.SPORTS_COUPE,
     name: 'Vortex GT',
     body: VEHICLE_TYPES.PERFORMANCE_SEDAN,
+    // Lofted two-door fastback (vehicle-hull.js) with its own fitted cabin.
+    bodyId: 'coupe',
     scale: [0.98, 0.82, 0.94],
     seats: 2,
     paint: '#b23a2e',
@@ -532,6 +534,7 @@ const VARIANTS = [
     id: VEHICLE_TYPES.MUSCLE_CAR,
     name: 'Ironcrest Rumble',
     body: VEHICLE_TYPES.PERFORMANCE_SEDAN,
+    bodyId: 'muscle',
     scale: [1.04, 0.98, 1.06],
     seats: 4,
     paint: '#2b2b2f',
