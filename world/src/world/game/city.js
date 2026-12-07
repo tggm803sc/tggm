@@ -30,6 +30,7 @@ import { nightFactor } from '../lighting.js';
 import { buildStreetLifeLayer } from './street-life-layer.js';
 import { buildStreetDetail } from './world-detail.js';
 import { buildStreetFurniture, subtractRectHoles } from './street-furniture.js';
+import { applyReality } from '../reality/index.js';
 /**
  * Shared surface materials.
  *
@@ -1590,18 +1591,48 @@ function skyDome() {
 
 function skyline() {
   const group = new THREE.Group();
+  group.name = 'district-skyline';
+  // A ring of towers on the horizon. Real skylines are not a row of equal
+  // boxes: they step back as they rise, carry a crown, and only the tallest
+  // grow a spire. The heights here are authored to read from the avenue.
   const ring = [
-    [-138, 168, 26, 44], [-104, 186, 22, 56], [-58, 190, 30, 38], [16, 192, 26, 62],
-    [62, 188, 24, 48], [110, 182, 30, 40], [140, 160, 24, 58], [-146, 128, 22, 34],
-    [146, 118, 22, 46], [-148, 40, 20, 30], [148, 52, 26, 52], [-140, -40, 24, 36],
-    [146, -34, 22, 44],
+    [-138, 168, 26, 44, 0], [-104, 186, 22, 56, 2], [-58, 190, 30, 38, 1],
+    [16, 192, 26, 74, 2], [62, 188, 24, 48, 0], [110, 182, 30, 40, 1],
+    [140, 160, 24, 62, 2], [-146, 128, 22, 34, 0], [146, 118, 22, 46, 1],
+    [-148, 40, 20, 30, 0], [148, 52, 26, 58, 2], [-140, -40, 24, 36, 1],
+    [146, -34, 22, 44, 0],
   ];
-  ring.forEach(([x, z, w, h], index) => {
-    const tower = box(w, h, w * 0.8, sharedMaterial(index % 3 === 0 ? '#1a2330' : '#141b25', { roughness: 0.95 }), [x, h / 2, z]);
-    group.add(tower);
-    // Sparse lit windows so the skyline is not a black wall.
-    const lit = box(w * 0.8, 0.4, 0.2, new THREE.MeshBasicMaterial({ color: index % 2 ? '#ffd9a0' : '#9fd8e8' }), [x, h * 0.62, z + w * 0.4 + 0.1]);
-    group.add(lit);
+  const shell = [
+    sharedMaterial('#1a2330', { roughness: 0.95 }),
+    sharedMaterial('#141b25', { roughness: 0.95 }),
+    sharedMaterial('#202a36', { roughness: 0.9, metalness: 0.12 }),
+  ];
+  const crownDark = sharedMaterial('#0f151d', { roughness: 0.8, metalness: 0.2 });
+  const bandWarm = new THREE.MeshBasicMaterial({ color: '#ffd9a0', toneMapped: false });
+  const bandCool = new THREE.MeshBasicMaterial({ color: '#9fd8e8', toneMapped: false });
+  ring.forEach(([x, z, w, h, silhouette], index) => {
+    const body = shell[silhouette % shell.length];
+    const stages = h > 50 ? 3 : 2;
+    const weights = stages === 3 ? [0.6, 0.24, 0.14] : [0.7, 0.28];
+    let top = 0;
+    weights.forEach((weight, stage) => {
+      const stageWidth = w * (1 - stage * (stages === 3 ? 0.2 : 0.26));
+      const stageHeight = h * weight;
+      group.add(box(stageWidth, stageHeight, stageWidth * 0.8, body, [x, top + stageHeight / 2, z]));
+      // A lit floor band on the face the district sees, so the horizon glows.
+      if (stage === 0) {
+        group.add(box(stageWidth * 0.84, 0.34, 0.16, index % 2 ? bandWarm : bandCool, [x, top + stageHeight * 0.74, z + stageWidth * 0.4 + 0.09]));
+      }
+      top += stageHeight;
+    });
+    // Crown: a dark mechanical band and a narrower cap. The tallest towers get
+    // a spire; the rest stop at the cap.
+    group.add(box(w * 0.46, 1.8, w * 0.38, crownDark, [x, top + 0.9, z]));
+    const crownHeight = stages === 3 ? 3.4 : 1.8;
+    group.add(box(w * 0.24, crownHeight, w * 0.2, body, [x, top + 1.8 + crownHeight / 2, z]));
+    if (h > 60) {
+      group.add(box(0.2, h * 0.18, 0.2, body, [x, top + 1.8 + crownHeight + h * 0.09, z]));
+    }
   });
   return group;
 }
@@ -2423,6 +2454,23 @@ export function buildDistrict({
   });
   mergeAdditiveGlow(root);
 
+  // TGG Reality Engine. Added after the static merge on purpose: an
+  // InstancedMesh is still `isMesh`, so batching it would fold the instances
+  // away. The layer is additive — it never edits a district mesh, a collider or
+  // a gameplay coordinate, and it costs a fixed number of draw calls.
+  const reality = applyReality({
+    root,
+    buildings,
+    roads,
+    carriageways: carriagewayRects(),
+    quality,
+    settings,
+    hour,
+    weather,
+    footwayY: FOOTWAY_Y,
+    roadY: ROAD_Y,
+  });
+
   // Studio Row 2026 and Studio 808's frontage are authored Midtown streets,
   // not district furniture: another preset can switch them off rather than
   // carry a copied block of Midtown into its layout.
@@ -2498,6 +2546,9 @@ export function buildDistrict({
     facades.materials.forEach((mat) => {
       mat.emissiveIntensity = glow * breathe;
     });
+    // Planting, rain and the wet-road response follow the same clock and the
+    // same wetness the footway puddles use.
+    reality.update(time, { hour, wetness: detailWetness });
     signs.materials.forEach((mat) => mat.color.setScalar(reducedMotion ? 1 : 0.98 + Math.sin(time * 0.9) * 0.02));
     if (festoons.bulbMaterial) {
       const warmth = reducedMotion ? 1 : 0.94 + Math.sin(time * 2.1) * 0.06;
@@ -2676,6 +2727,9 @@ export function buildDistrict({
     // Surface detail is exposed so weather refreshes can update the water
     // without rebuilding the district.
     streetDetail,
+    // The reality layer: facade detail, planting and rain-on-the-ground. `stats`
+    // carries its counts and draw calls so QA can read them without a walk.
+    reality,
     streetFurniture: streetFurniture.stats,
     npcs,
     landmarks,

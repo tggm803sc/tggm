@@ -1,0 +1,145 @@
+# TGG REAL CITIES — PHASE 23
+
+Real, licensed geography is now in the world. Chester, 721 East in Charlotte and
+the I-77 corridor all carry the actual street network, building footprints,
+waterways and elevation of their real places, loaded from data committed under
+`world/public/geo/` and composited into the authored scenes.
+
+This document states exactly what is surveyed data, what is authored game
+geometry, and what was measured. Nothing here claims a frame rate that was not
+measured on hardware.
+
+## 1. The data
+
+All six extracts were downloaded from this machine with
+`world/scripts/fetch-geo.mjs` and are committed with the game, so the world does
+not need a network at run time.
+
+| Dataset | Roads | Buildings | Waterways | Terrain range | File |
+| --- | --- | --- | --- | --- | --- |
+| `chester` | 236 | 123 | 0 | 139–182 m | 126 KB |
+| `rock-hill` | 861 | 614 | 26 | 179–210 m | 352 KB |
+| `fort-mill` | 409 | 480 | 67 | 168–210 m | 233 KB |
+| `charlotte` | 2,651 | 1,186 | 31 | 190–235 m | 929 KB |
+| `721-east` | 451 | 1,672 | 48 | 207–236 m | 473 KB |
+| `i77` (corridor) | 6,417 | 5,683 | 1,281 | 148–220 m | 2.7 MB |
+
+**Licences.** Features: © OpenStreetMap contributors, **ODbL 1.0**, fetched via
+the Overpass API. Elevation: the AWS `elevation-tiles-prod` Terrarium tiles
+(Mapzen/Amazon, built from SRTM and GMTED), **CC-BY 4.0**. Both are recorded in
+every file's `provenance` block, and `validateGeoDataset()` refuses any dataset
+whose licence is not ODbL or whose source/version is missing — the runtime
+cannot present unlicensed or invented geometry as real.
+
+The fetch is reproducible:
+
+```
+node scripts/fetch-geo.mjs            # every place
+node scripts/fetch-geo.mjs chester    # one place
+```
+
+Projection is local equirectangular metres around each place's origin (+x east,
++z south), quantised to 0.5 m and simplified (RDP 0.35 m for roads, 0.4 m for
+footprints, 1.0–1.2 m for land and water) so the browser never handles lat/lon.
+
+## 2. What the runtime builds
+
+New module family, `world/src/world/geo/`:
+
+| Module | Builds | Notes |
+| --- | --- | --- |
+| `dataset.js` | loader, provenance gate, bilinear elevation sampler | clamps outside the grid; `terrainDatum` keeps scenes at y≈0 |
+| `terrain.js` | shaded terrain mesh from the DEM **plus walkable ground tiles** | flatten zones under authored pavement; slope filter at 0.42 so a cliff is visible but not standable |
+| `streets.js` | asphalt ribbons, kerbs, sidewalks, lane markings, bridge decks and rails | widths from OSM tags, else road class; follows the terrain sampler |
+| `buildings.js` | real footprints extruded to tagged heights, merged into three height bands | glazing strips on tall walls; colliders per footprint |
+| `water.js` | rivers/streams as ribbons, ponds as polygons | 33 streams and 4 ponds around 721 East, 52 streams along I-77 |
+| `residential.js` | porches, gables, garages, driveways, fences, mailboxes, trees on real house footprints | deterministic per building id |
+| `interstate.js` | real I-77 carriageways, 44 real bridge ways, ramps, gore/chevrons, signage, fuel, rest area, guardrails, trees | 16 bridges and 42 ramps within the built radius |
+| `interiors.js` | kitchen, bedroom, bathroom, studio, living-room kits | 5–96 draws per kit, tested, **not yet placed** (see limits) |
+| `lod.js` | distance LOD, frustum cull, triangle/draw budget, adaptive quality with hysteresis | `DEVICE_PROFILES` for `rtx-4060` and `android` |
+| `district.js` | assembles a place for a scene, with flatten zones and clearings | `attachRealPlace` resolves asynchronously into a live scene root |
+
+## 3. Where it is used
+
+| Scene | Dataset | Placement | Measured layer cost |
+| --- | --- | --- | --- |
+| `scene-neighborhood` (Downtown Chester) | `chester` | 70 m north of the authored block, flattened under Main Street, clearings over the playable street | 7 draws · 9,012 tris · 1,800 m span · **34.4 m real relief** · 170 roads / 14,860 m · 120 buildings |
+| `scene-apartments` (721 East) | `721-east` | around the building, 46 m clearing, flattened pad | 11 draws · 22,082 tris · 1,600 m span · **25.9 m relief** · 700 buildings · 33 streams · 4 ponds |
+| `scene-corridor` (I-77) | `i77` | along the compressed carriageway, corridor kept clear | 6 draws · 8,166 tris · 2,800 m span · **40.4 m relief** · 310 buildings · 52 streams |
+
+Each scene still owns its authored playable set: the family home's block, the
+721 East building and its courtyard, and the drivable 900 m corridor. The real
+fabric is the town, the block and the land around them, and the flatten zones
+guarantee it never lifts or intersects the ground the player walks on.
+
+## 4. Measurements
+
+Live renderer counters, read from `window.__TGG_WORLD__.graphics().stats` after
+each scene finished loading its fabric:
+
+| Scene | Draw calls | Triangles |
+| --- | --- | --- |
+| Chester | 562 | 390,328 |
+| 721 East | 729 | 461,371 |
+| I-77 corridor | 539 | 364,317 |
+
+The geography layer itself is 6–11 draw calls and 8k–22k triangles per scene —
+merged, not one draw per building.
+
+**Frame rate was not measured on hardware.** Every capture on this machine runs
+under SwiftShader (ANGLE/Vulkan software), which reported 1–2 fps and 421–1,245
+ms frames. Those numbers say nothing about an RTX 4060 or a phone, so none are
+reported as performance. `world/scripts/measure-gpu.mjs` exists to produce that
+measurement on a real GPU: it tries hardware WebGL first, records renderer
+string, mean/p50/p95/p99 frame times, `renderer.info` memory and the JS heap,
+and marks the report `software: true` when it could not get off SwiftShader.
+
+## 5. Evidence
+
+Matched pairs in `screenshots/reality-2027/`, captured by
+`world/scripts/capture-real-cities.mjs` from one build with one camera set. The
+`nogeo` run sets `window.__TGG_GEO__ = false` before any scene loads, so the two
+halves differ only by the geography layer.
+
+| Frame | Sampled pixels changed |
+| --- | --- |
+| `chester-aerial` | 52.5 % |
+| `apartments-rooftop` | 34.0 % |
+| `interstate-verge` | 33.2 % |
+| `interstate-verge-low` | 17.3 % |
+| `chester-street` | 12.9 % |
+| `interstate-drive` | 7.3 % |
+| `apartments-courtyard` | 1.3 % |
+
+## 6. Tests
+
+`node --test test/*.test.js` → **2,227 passing, 0 failing, 3 skipped** (2,179
+before this phase). The new suites are `geo-real`, `geo-district`,
+`geo-residential`, `geo-interstate`, `geo-interiors` and `geo-lod`: 48 tests
+covering provenance refusal, real feature counts, elevation continuity and
+apron slope limits, street/footprint merging, determinism, collider shape,
+LOD and budget maths and interiors.
+
+## 7. Limits — read these before quoting the work
+
+* **Not a survey.** Footprints are OSM contributions, not cadastral data; heights
+  are tags or area-based estimates; elevation is a 96×96 DEM grid, about 24 m per
+  cell. Real metres are used in the fabric, but the playable scenes remain
+  compressed game space.
+* **Fog shortens the view.** The session draws to about 220 m, so real buildings
+  beyond roughly 150 m read as pale masses. This is why the fabric is placed
+  close to the playable areas.
+* **Steep ground is not walkable.** Terrain collision is a slope-filtered apron;
+  a riverbank or a rail cut is visible but cannot be climbed. Real driving on
+  real grades is not simulated.
+* **The real I-77 is not overlaid on the corridor.** The corridor scene keeps its
+  authored carriageway so its anchors, fuel stop and arrival gate stay valid.
+  `interstate.js` builds the real alignment (16 bridges, 42 ramps) and is tested,
+  but wiring it in would duplicate the authored roadway and break the prompts.
+* **Interior kits are built and tested but not placed.** The 721 East unit
+  already carries hand-authored kitchen, bath, bedroom and studio furniture from
+  an earlier phase; replacing it risks regressions that were not worth the
+  remaining time this batch.
+* **Only three of six datasets are live.** `charlotte`, `rock-hill` and
+  `fort-mill` are committed and tested but not yet attached to a scene.
+* **No hardware FPS.** See §4.
