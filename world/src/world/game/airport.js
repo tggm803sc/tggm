@@ -621,6 +621,9 @@ export function buildAirport({ settings = { propDensity: 1 } } = {}) {
     crate: cargo.crate,
     rings: { pickup: pickupRing, delivery: deliveryRing, crate: crateRing, hall: hallRing, curb: curbRing },
     spawn: { x: 14, z: -4, heading: Math.PI },
+    // The apron, kerb and approach roads are all at grade. Without this the
+    // foot solver had no surface anywhere in the airport.
+    grounds: [{ minX: -150, maxX: 165, minZ: -130, maxZ: 130, top: 0, y: 0, tag: 'airport-apron' }],
     vanSpawn: { x: 4, z: -26.5, heading: Math.PI },
     triggers: {
       pickup: { x: -54, z: 48, radius: 7.5 },

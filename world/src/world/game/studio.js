@@ -206,6 +206,11 @@ export function buildStudio({ settings = {} } = {}) {
     colliders,
     npcs,
     spawn: { x: 0, z: -4.5, heading: 0 },
+    // The room had geometry but no walkable surface, so the foot solver had no
+    // floor beneath the spawn. Publish the studio floor for the gate and solver.
+    grounds: [{ minX: -7.4, maxX: 7.4, minZ: -6, maxZ: 6, top: 0, y: 0, tag: 'studio-floor' }],
+    indoor: true,
+    ceiling: height,
     console: { x: 0, z: 1.9, radius: 2.4 },
     bounds: { minX: -7.4, maxX: 7.4, minZ: -6, maxZ: 6 },
     map: {
