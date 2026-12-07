@@ -38,7 +38,18 @@ async function resolveServedRoute(baseURL, route) {
 
 /** The game entry, resolved for whichever filename this host actually serves. */
 async function worldUrl(baseURL) {
-  return `${baseURL}${await resolveServedRoute(baseURL, '/world')}`;
+  const root = baseURL.replace(/\/$/, '');
+  // On Pages the repo root holds a World *portal* at /world/, while the game is
+  // /world/world.html. Probe the game files before falling back to a clean route
+  // so the suite can never create a career inside the portal page.
+  for (const candidate of [`${root}/world.html`, `${root}/world/world.html`]) {
+    try {
+      if ((await fetch(candidate, { redirect: 'manual' })).status === 200) return candidate;
+    } catch {
+      // try the next candidate
+    }
+  }
+  return `${root}${await resolveServedRoute(baseURL, '/world')}`;
 }
 
 async function localAssets() {
@@ -86,12 +97,11 @@ async function createCareer(session, baseURL, name) {
   await page.getByLabel('Character name').first().fill(name);
   await page.getByRole('button', { name: /^continue$/i }).first().click();
   for (let step = 0; step < 3; step += 1) {
-    await page.waitForTimeout(600);
-    const card = page.locator('.w-card-choice').first();
-    if (await card.count()) await card.click();
-    await page.waitForTimeout(350);
+    // Auto-wait for the card: on the live site the 13 MB avatar can still be
+    // loading when a fixed delay expires, leaving Continue disabled.
+    await page.locator('.w-card-choice').first().click();
     await page.getByRole('button', { name: /^(continue|start career)$/i }).first().click();
-    await page.waitForTimeout(800);
+    await page.waitForTimeout(500);
   }
   // The wizard ends on Profile, then a new life picks its first ride before the
   // world exists; the picker is the last gate, not part of the wizard.
