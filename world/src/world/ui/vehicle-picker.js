@@ -1,55 +1,167 @@
 /**
- * Vehicle Collection.
+ * Vehicle Collection — the 2027 showroom.
  *
- * The first thing a new life does after the character creator is choose what it
- * drives. The cargo van is one row on this list, not the car everybody gets.
- * A class already in the garage is free to select; one that is not is bought at
- * its catalogue price, and a class with no body yet says so.
+ * The catalogue stays the source of truth for price, class and ownership, and
+ * the purchase rules are unchanged: a class in the garage is free to switch to,
+ * one that is not is bought at its listed price, and a class with no body says
+ * so. What changed is the presentation: a full-screen 3D turntable instead of a
+ * list of cards.
  */
 import { h } from '../../ui/dom.js';
 import { VEHICLE_CATALOG } from '../entry.js';
+import { vehicleConfig } from '../game/vehicle-config.js';
+import { createShowroomPreview } from './showroom-preview.js';
+import './showroom-2027.css';
 
 const money = (value) => `$${Math.max(0, Math.round(value || 0)).toLocaleString('en-US')}`;
+
+const PAINTS = [
+  { id: 'factory', label: 'Factory', hex: null },
+  { id: 'obsidian', label: 'Obsidian', hex: '#101319' },
+  { id: 'platinum', label: 'Platinum', hex: '#e6e2d6' },
+  { id: 'gold', label: 'Legacy Gold', hex: '#c99b45' },
+  { id: 'electric', label: 'Electric Blue', hex: '#3f63c8' },
+  { id: 'oxblood', label: 'Oxblood', hex: '#6d1f26' },
+];
+
+const moneyOrIncluded = (vehicle, owned, price) => {
+  if (owned) return 'In the garage';
+  if (vehicle.fleet) return 'Fleet vehicle';
+  return money(price);
+};
+
+function statBars(config) {
+  const tuning = config?.tuning || {};
+  const speed = Number(tuning.maxSpeed);
+  const accel = Number(tuning.acceleration);
+  const grip = Number(tuning.grip);
+  return {
+    speedKmh: Number.isFinite(speed) ? Math.round(speed * 3.6) : null,
+    pull: Number.isFinite(accel) ? Math.max(8, Math.min(100, Math.round((accel / 20) * 100))) : null,
+    grip: Number.isFinite(grip) ? Math.max(8, Math.min(100, Math.round(((grip - 0.82) / 0.24) * 100))) : null,
+    gripLabel: Number.isFinite(grip) ? grip.toFixed(2) : '—',
+    // Vehicle configs publish seats either as a count or as a list of seat
+    // anchors; the showroom wants the number, not "[object Object]".
+    seats: Array.isArray(config?.seats)
+      ? config.seats.length
+      : Number.isFinite(Number(config?.seats)) && config?.seats !== null
+        ? Number(config.seats)
+        : config?.seats && typeof config.seats === 'object'
+          ? Object.keys(config.seats).length
+          : null,
+  };
+}
 
 export function mountVehiclePicker(root, { save, mode = 'change', onSelect, onCancel }) {
   const garage = Array.isArray(save?.world?.garage?.vehicles) ? save.world.garage.vehicles : [];
   const owned = new Set(garage.map((vehicle) => vehicle.id));
   const activeId = save?.world?.garage?.activeVehicleId || garage[0]?.id || null;
   const cash = Math.max(0, Number(save?.profile?.cash) || 0);
+  const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches || false;
 
-  const screen = h('div', { class: 'w-screen w-menu w-vehicles' });
+  const screen = h('div', { class: 'w-screen w-showroom' });
+  const canvasHost = h('div', { class: 'sr-canvas-host', 'aria-hidden': 'true' });
+  const preview = createShowroomPreview(canvasHost, { reducedMotion });
+
+  const moneyChip = h('span', { class: 'sr-cash' }, h('em', { text: 'CASH' }), h('b', { text: money(cash) }));
+  const back = h('button', { class: 'sr-back', type: 'button', text: 'Back', onclick: onCancel });
+
   const header = h(
     'header',
-    { class: 'w-menu-top' },
+    { class: 'sr-top' },
     h(
       'div',
-      { class: 'w-brand' },
-      h('span', { class: 'w-brand-mark', text: 'TGG' }),
-      h('span', { class: 'w-brand-text' }, 'VEHICLE COLLECTION'),
+      { class: 'sr-brand' },
+      h('span', { class: 'sr-mark', text: 'TGG' }),
+      h('span', { class: 'sr-brand-rule', 'aria-hidden': 'true' }),
+      h('span', { class: 'sr-brand-name' }, 'VEHICLE STUDIO'),
+      h('span', { class: 'sr-brand-year', text: '2027' }),
     ),
-    h(
-      'div',
-      { class: 'w-menu-top-actions' },
-      h('span', { class: 'w-chip', text: `CASH ${money(cash)}` }),
-      h('button', { class: 'w-btn ghost', type: 'button', text: 'Back', onclick: onCancel }),
-    ),
+    h('div', { class: 'sr-top-right' }, moneyChip, back),
   );
 
-  const hero = h(
+  const specClass = h('b', { text: '—' });
+  const specPrice = h('b', { text: '—' });
+  const specStatus = h('b', { text: '—' });
+  const specSpeed = h('b', { text: '—' });
+  const specSeats = h('b', { text: '—' });
+  const pullBar = h('i', { style: { width: '12%' } });
+  const gripBar = h('i', { style: { width: '12%' } });
+  const gripValue = h('span', { class: 'sr-meter-value', text: '—' });
+  const specName = h('p', { class: 'sr-spec-name', text: '' });
+  const specBlurb = h('p', { class: 'sr-spec-blurb', text: '' });
+
+  const copy = h(
     'section',
-    { class: 'w-hero' },
-    h('span', { class: 'w-kicker', text: mode === 'create' ? 'CHOOSE YOUR FIRST RIDE' : 'CHANGE VEHICLES' }),
-    h('h1', { class: 'w-title', text: mode === 'create' ? 'Pick a car' : 'Your cars' }),
+    { class: 'sr-copy' },
+    h('span', { class: 'tgg-kicker', text: mode === 'create' ? 'Choose your first ride' : 'Your collection' }),
+    h('h1', { class: 'sr-title', text: mode === 'create' ? 'Pick a car' : 'Your Cars' }),
     h('p', {
-      class: 'w-hero-logline',
+      class: 'sr-tagline',
       text: mode === 'create'
-        ? 'This is the car that will be parked outside when you wake up. The van is a freight vehicle; it is not your first car.'
-        : 'Switching cars costs nothing you already own. Buying a new one spends the price shown.',
+        ? 'This is what is parked outside when you wake up.'
+        : 'Switch to anything you own. Buying spends the price shown.',
     }),
+    h(
+      'div',
+      { class: 'sr-spec', 'aria-live': 'polite' },
+      specName,
+      specBlurb,
+      h(
+        'div',
+        { class: 'sr-spec-grid' },
+        h('span', { class: 'sr-spec-cell' }, h('em', { text: 'Class' }), specClass),
+        h('span', { class: 'sr-spec-cell' }, h('em', { text: 'Price' }), specPrice),
+        h('span', { class: 'sr-spec-cell' }, h('em', { text: 'Status' }), specStatus),
+        h('span', { class: 'sr-spec-cell' }, h('em', { text: 'Top speed' }), specSpeed),
+        h('span', { class: 'sr-spec-cell' }, h('em', { text: 'Seats' }), specSeats),
+      ),
+      h(
+        'div',
+        { class: 'sr-meters' },
+        h('div', { class: 'sr-meter' }, h('em', { text: 'Pull' }), h('span', { class: 'sr-meter-track' }, pullBar)),
+        h('div', { class: 'sr-meter' }, h('em', { text: 'Grip' }), h('span', { class: 'sr-meter-track' }, gripBar), gripValue),
+      ),
+    ),
+    h(
+      'div',
+      { class: 'sr-paints', role: 'group', 'aria-label': 'Paint preview' },
+      h('span', { class: 'sr-paints-label', text: 'PAINT' }),
+      PAINTS.map((paint) =>
+        h('button', {
+          class: `sr-paint ${paint.id === 'factory' ? 'is-active' : ''}`,
+          type: 'button',
+          title: paint.label,
+          'aria-label': `Paint: ${paint.label}`,
+          'aria-pressed': paint.id === 'factory' ? 'true' : 'false',
+          dataset: { paint: paint.id },
+          style: { background: paint.hex || 'linear-gradient(135deg, #c99b45, #ece8dd 55%, #5f8bff)' },
+          onclick: () => applyPaint(paint.id),
+        }),
+      ),
+    ),
+    h('p', { class: 'sr-hint', text: 'Drag to orbit · scroll or pinch to zoom' }),
   );
 
-  const grid = h('div', { class: 'w-menu-grid' });
-  VEHICLE_CATALOG.forEach((vehicle) => {
+  const rail = h('div', { class: 'sr-rail' });
+  const railCount = h('span', { class: 'sr-rail-count', text: '' });
+  const dock = h(
+    'footer',
+    { class: 'sr-dock' },
+    h(
+      'div',
+      { class: 'sr-rail-head' },
+      h('span', { class: 'tgg-kicker', text: 'The collection' }),
+      railCount,
+    ),
+    rail,
+  );
+
+  const buttons = [];
+  const catalog = VEHICLE_CATALOG;
+  const state = { index: 0, paint: 'factory' };
+
+  catalog.forEach((vehicle, index) => {
     const isOwned = owned.has(vehicle.id) || vehicle.included;
     const available = vehicle.available !== false;
     const price = isOwned ? 0 : Math.max(0, Number(vehicle.price) || 0);
@@ -62,30 +174,118 @@ export function mountVehiclePicker(root, { save, mode = 'change', onSelect, onCa
           ? 'CURRENT'
           : 'OWNED'
         : money(price);
-    grid.appendChild(
-      h(
-        'button',
-        {
-          class: `w-menu-entry ${activeId === vehicle.id ? 'primary' : ''} ${disabled ? 'is-disabled' : ''}`.trim(),
-          type: 'button',
-          disabled,
-          onclick: disabled ? null : () => onSelect(vehicle.id),
-        },
-        h('span', { class: 'w-menu-entry-label', text: vehicle.name }),
-        h('span', { class: 'w-menu-entry-sub', text: vehicle.blurb }),
-        h('span', { class: 'w-menu-entry-sub', text: `${vehicle.klass} · ${isOwned ? 'in your garage' : `${money(price)} · you have ${money(cash)}`}` }),
-        h('span', { class: 'w-menu-entry-tag', text: tag }),
+    const button = h(
+      'button',
+      {
+        class: `w-menu-entry sr-car ${disabled ? 'is-disabled' : ''}`.trim(),
+        type: 'button',
+        disabled,
+        'aria-label': `${vehicle.name}, ${vehicle.klass}${isOwned ? ', in your garage' : `, ${money(price)}`}`,
+        onclick: disabled ? null : () => commit(index),
+        onmouseenter: () => previewVehicle(index),
+        onfocus: () => previewVehicle(index),
+      },
+      h('span', { class: 'sr-car-index', text: String(index + 1).padStart(2, '0') }),
+      h('span', { class: 'sr-car-body' },
+        h('span', { class: 'w-menu-entry-label sr-car-name', text: vehicle.name }),
+        h('span', { class: 'w-menu-entry-sub sr-car-class', text: vehicle.klass }),
       ),
+      h('span', { class: 'w-menu-entry-tag sr-car-tag', text: tag }),
     );
+    buttons.push(button);
+    rail.appendChild(button);
   });
 
-  const footer = h(
-    'footer',
-    { class: 'w-menu-footer' },
-    h('span', { text: `${VEHICLE_CATALOG.filter((vehicle) => vehicle.available !== false).length} drivable classes · ${garage.length || 1} in the garage` }),
-    h('span', { text: 'Every class has its own dimensions, seats, collision box and handling.' }),
-  );
+  function statsFor(vehicle) {
+    const config = vehicleConfig(vehicle.id);
+    return { config, stats: statBars(config) };
+  }
 
-  screen.append(header, h('main', { class: 'w-menu-main' }, hero, grid), footer);
+  function paintFor(vehicle) {
+    const base = vehicleConfig(vehicle.id)?.paint || '#e6e2d6';
+    const chosen = PAINTS.find((paint) => paint.id === state.paint)?.hex;
+    return chosen || base;
+  }
+
+  function renderSpecs(index) {
+    const vehicle = catalog[index];
+    if (!vehicle) return;
+    const isOwned = owned.has(vehicle.id) || vehicle.included;
+    const price = isOwned ? 0 : Math.max(0, Number(vehicle.price) || 0);
+    const { config, stats } = statsFor(vehicle);
+    specName.textContent = vehicle.name;
+    specBlurb.textContent = vehicle.blurb || '';
+    specClass.textContent = vehicle.klass || '—';
+    specPrice.textContent = moneyOrIncluded(vehicle, isOwned, price);
+    specStatus.textContent = vehicle.available === false
+      ? 'In production'
+      : activeId === vehicle.id
+        ? 'Current vehicle'
+        : isOwned
+          ? 'In your garage'
+          : numericCash(price) <= numericCash(cash)
+            ? 'Available to buy'
+            : `Need ${money(price - cash)} more`;
+    specSpeed.textContent = stats.speedKmh ? `${stats.speedKmh} km/h` : '—';
+    specSeats.textContent = stats.seats ? `${stats.seats} seats` : '—';
+    pullBar.style.width = `${stats.pull ?? 10}%`;
+    gripBar.style.width = `${stats.grip ?? 10}%`;
+    gripValue.textContent = stats.grip ? `${stats.grip}/100` : '—';
+    specPrice.dataset.owned = isOwned ? 'true' : 'false';
+  }
+
+  function numericCash(value) {
+    return Math.max(0, Number(value) || 0);
+  }
+
+  function updateSelection() {
+    buttons.forEach((button, index) => {
+      const vehicle = catalog[index];
+      const isOwned = owned.has(vehicle.id) || vehicle.included;
+      const price = isOwned ? 0 : Math.max(0, Number(vehicle.price) || 0);
+      const disabled = vehicle.available === false || (!isOwned && price > cash);
+      button.classList.toggle('is-active', index === state.index);
+      button.classList.toggle('is-disabled', disabled);
+      button.setAttribute('aria-current', index === state.index ? 'true' : 'false');
+    });
+    railCount.textContent = `${state.index + 1} / ${catalog.length}`;
+    const button = buttons[state.index];
+    button?.scrollIntoView?.({ behavior: reducedMotion ? 'auto' : 'smooth', block: 'nearest', inline: 'center' });
+  }
+
+  function previewVehicle(index, { scroll = true } = {}) {
+    if (!catalog[index]) return;
+    state.index = index;
+    if (preview.id !== catalog[index].id) preview.show(catalog[index].id);
+    preview.setPaint(paintFor(catalog[index]));
+    renderSpecs(index);
+    updateSelection();
+    if (scroll) {
+      buttons[index]?.scrollIntoView?.({ behavior: reducedMotion ? 'auto' : 'smooth', block: 'nearest', inline: 'center' });
+    }
+  }
+
+  function commit(index) {
+    const vehicle = catalog[index];
+    if (!vehicle) return;
+    previewVehicle(index);
+    onSelect?.(vehicle.id);
+  }
+
+  function applyPaint(paintId) {
+    state.paint = paintId;
+    screen.querySelectorAll('.sr-paint').forEach((button) => {
+      const active = button.dataset.paint === paintId;
+      button.classList.toggle('is-active', active);
+      button.setAttribute('aria-pressed', active ? 'true' : 'false');
+    });
+    preview.setPaint(paintFor(catalog[state.index]));
+  }
+
+  const initial = Math.max(0, catalog.findIndex((vehicle) => vehicle.id === activeId));
+  screen.append(canvasHost, h('div', { class: 'sr-vignette', 'aria-hidden': 'true' }), header, copy, dock);
   root.appendChild(screen);
+  previewVehicle(initial, { scroll: false });
+
+  return { screen, preview };
 }

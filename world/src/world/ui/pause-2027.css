@@ -1,0 +1,558 @@
+/**
+ * TGG World 2027 — cinematic pause overlay.
+ *
+ * A translucent obsidian plate over the live game, a large display nav on the
+ * left and the current life on the right. It is a game overlay, not a page:
+ * the world stays visible and nothing navigates away from the session.
+ */
+
+.w-pause {
+  --pause-obsidian: #05070c;
+  --pause-obsidian-2: #0a0d15;
+  --pause-gold: #d9a94e;
+  --pause-gold-hi: #f3d08a;
+  --pause-platinum: #ece8dd;
+  --pause-muted: #9a9488;
+  --pause-electric: #5f8bff;
+  --pause-line: rgba(236, 232, 221, 0.12);
+  --pause-display: 'Bahnschrift SemiCondensed', 'DIN Condensed', 'Oswald', 'Arial Narrow', system-ui, sans-serif;
+  --pause-body: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  display: grid;
+  place-items: stretch;
+  padding: clamp(10px, 2.4vw, 40px);
+  background:
+    radial-gradient(120% 90% at 18% 0%, rgba(217, 169, 78, 0.1), transparent 55%),
+    radial-gradient(90% 80% at 100% 100%, rgba(95, 139, 255, 0.08), transparent 60%),
+    rgba(3, 4, 8, 0.66);
+  backdrop-filter: blur(12px) saturate(0.85);
+  -webkit-backdrop-filter: blur(12px) saturate(0.85);
+  color: var(--pause-platinum);
+  font-family: var(--pause-body);
+  animation: tgg-pause-in 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.w-pause[hidden] {
+  display: none !important;
+  animation: none;
+}
+
+@keyframes tgg-pause-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.w-pause .tgg-pause-panel {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: min(1240px, 100%);
+  max-height: 100%;
+  margin: auto;
+  background:
+    linear-gradient(180deg, rgba(10, 13, 21, 0.93), rgba(5, 7, 12, 0.9));
+  border: 1px solid var(--pause-line);
+  box-shadow:
+    0 40px 120px rgba(0, 0, 0, 0.65),
+    inset 0 1px 0 rgba(255, 255, 255, 0.04);
+  overflow: hidden;
+}
+
+.w-pause .tgg-pause-panel::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    linear-gradient(90deg, rgba(217, 169, 78, 0.5) 0 2px, transparent 2px) left top / 2px 64px no-repeat,
+    linear-gradient(180deg, rgba(217, 169, 78, 0.5) 0 2px, transparent 2px) left top / 64px 2px no-repeat,
+    linear-gradient(270deg, rgba(217, 169, 78, 0.35) 0 2px, transparent 2px) right bottom / 2px 64px no-repeat,
+    linear-gradient(0deg, rgba(217, 169, 78, 0.35) 0 2px, transparent 2px) right bottom / 64px 2px no-repeat;
+}
+
+/* Top rail ----------------------------------------------------------------- */
+.w-pause .tgg-pause-top {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding: 16px clamp(16px, 3vw, 34px);
+  border-bottom: 1px solid var(--pause-line);
+  font-size: 11px;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: var(--pause-muted);
+}
+
+.w-pause .tgg-pause-brand {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+  font-family: var(--pause-display);
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  color: var(--pause-platinum);
+}
+
+.w-pause .tgg-pause-brand em {
+  font-style: normal;
+  color: var(--pause-gold);
+}
+
+.w-pause .tgg-pause-live {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin-left: 4px;
+  color: var(--pause-electric);
+}
+
+.w-pause .tgg-pause-live::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--pause-electric);
+  box-shadow: 0 0 10px var(--pause-electric);
+}
+
+.w-pause .tgg-pause-top-spacer {
+  flex: 1;
+}
+
+.w-pause .tgg-pause-esc {
+  padding: 5px 9px;
+  border: 1px solid var(--pause-line);
+  border-radius: 4px;
+  color: var(--pause-muted);
+  font-size: 10px;
+  letter-spacing: 0.18em;
+}
+
+/* Grid --------------------------------------------------------------------- */
+.w-pause .tgg-pause-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(280px, 0.9fr);
+  min-height: 0;
+  overflow: hidden;
+}
+
+.w-pause .tgg-pause-left {
+  padding: clamp(14px, 2.2vw, 26px) clamp(16px, 3vw, 34px);
+  border-right: 1px solid var(--pause-line);
+  min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.w-pause .tgg-pause-eyebrow {
+  display: block;
+  margin: 0 0 10px;
+  font-size: 10px;
+  letter-spacing: 0.34em;
+  text-transform: uppercase;
+  color: var(--pause-gold);
+}
+
+.w-pause .tgg-pause-title {
+  margin: 0 0 4px;
+  font-family: var(--pause-display);
+  font-size: clamp(40px, 5.2vw, 64px);
+  font-weight: 700;
+  line-height: 0.86;
+  letter-spacing: 0.01em;
+  text-transform: uppercase;
+  color: var(--pause-platinum);
+}
+
+.w-pause .tgg-pause-title span {
+  color: var(--pause-gold);
+}
+
+.w-pause .tgg-pause-lede {
+  margin: 0 0 clamp(10px, 1.6vw, 18px);
+  max-width: 44ch;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--pause-muted);
+}
+
+/* Nav ---------------------------------------------------------------------- */
+.w-pause .tgg-pause-nav {
+  display: flex;
+  flex-direction: column;
+}
+
+.w-pause .tgg-pause-group {
+  margin: 9px 0 4px;
+  font-size: 9px;
+  letter-spacing: 0.32em;
+  text-transform: uppercase;
+  color: rgba(154, 148, 136, 0.7);
+}
+
+.w-pause .tgg-pause-group:first-child {
+  margin-top: 0;
+}
+
+.w-pause .tgg-pause-item {
+  position: relative;
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 7px 12px 7px 10px;
+  border: 0;
+  border-left: 2px solid transparent;
+  background: transparent;
+  color: var(--pause-platinum);
+  font-family: var(--pause-body);
+  text-align: left;
+  cursor: pointer;
+  transition: background 150ms ease, border-color 150ms ease, padding 150ms ease;
+}
+
+.w-pause .tgg-pause-item:hover:not(:disabled) {
+  padding-left: 16px;
+  border-left-color: var(--pause-gold);
+  background: linear-gradient(90deg, rgba(217, 169, 78, 0.12), transparent 70%);
+}
+
+.w-pause .tgg-pause-item:focus-visible {
+  outline: 2px solid var(--pause-gold);
+  outline-offset: -2px;
+  background: rgba(217, 169, 78, 0.1);
+}
+
+.w-pause .tgg-pause-item.is-primary {
+  border-left-color: var(--pause-gold);
+  background: linear-gradient(90deg, rgba(217, 169, 78, 0.16), transparent 68%);
+}
+
+.w-pause .tgg-pause-index {
+  font-family: var(--pause-display);
+  font-size: 12px;
+  letter-spacing: 0.14em;
+  color: rgba(217, 169, 78, 0.75);
+}
+
+.w-pause .tgg-pause-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.w-pause .tgg-pause-copy strong {
+  font-family: var(--pause-display);
+  font-size: clamp(16px, 1.75vw, 20px);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  line-height: 1;
+}
+
+.w-pause .tgg-pause-sub {
+  overflow: hidden;
+  color: var(--pause-muted);
+  font-size: 11px;
+  letter-spacing: 0.02em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.w-pause .tgg-pause-badge {
+  padding: 3px 7px;
+  border: 1px solid rgba(217, 169, 78, 0.35);
+  border-radius: 3px;
+  color: var(--pause-gold);
+  font-size: 8px;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+}
+
+.w-pause .tgg-pause-item:disabled {
+  cursor: default;
+  opacity: 0.38;
+}
+
+.w-pause .tgg-pause-item.is-soon .tgg-pause-badge {
+  border-color: var(--pause-line);
+  color: var(--pause-muted);
+}
+
+.w-pause .tgg-pause-item.is-danger:hover:not(:disabled) {
+  border-left-color: #ff7a6b;
+  background: linear-gradient(90deg, rgba(255, 122, 107, 0.12), transparent 70%);
+}
+
+.w-pause .tgg-pause-item.is-danger .tgg-pause-index {
+  color: #ff9a8d;
+}
+
+/* Context card ------------------------------------------------------------- */
+.w-pause .tgg-pause-card {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: clamp(20px, 3.4vw, 40px) clamp(16px, 2.6vw, 30px);
+  background:
+    radial-gradient(90% 60% at 100% 0%, rgba(95, 139, 255, 0.12), transparent 60%),
+    var(--pause-obsidian-2);
+  min-width: 0;
+}
+
+.w-pause .tgg-pause-card-label {
+  font-size: 9px;
+  letter-spacing: 0.3em;
+  text-transform: uppercase;
+  color: var(--pause-muted);
+}
+
+.w-pause .tgg-pause-player {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.w-pause .tgg-pause-monogram {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border: 1px solid rgba(217, 169, 78, 0.45);
+  background: linear-gradient(160deg, rgba(217, 169, 78, 0.22), rgba(217, 169, 78, 0.04));
+  color: var(--pause-gold-hi);
+  font-family: var(--pause-display);
+  font-size: 21px;
+  letter-spacing: 0.04em;
+}
+
+.w-pause .tgg-pause-player-name {
+  display: block;
+  font-family: var(--pause-display);
+  font-size: 24px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  line-height: 1.05;
+}
+
+.w-pause .tgg-pause-player-role {
+  display: block;
+  margin-top: 2px;
+  color: var(--pause-muted);
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.w-pause .tgg-pause-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1px;
+  border: 1px solid var(--pause-line);
+  background: var(--pause-line);
+}
+
+.w-pause .tgg-pause-stat {
+  padding: 10px 10px 11px;
+  background: var(--pause-obsidian-2);
+}
+
+.w-pause .tgg-pause-stat em {
+  display: block;
+  font-style: normal;
+  color: var(--pause-muted);
+  font-size: 8px;
+  letter-spacing: 0.24em;
+  text-transform: uppercase;
+}
+
+.w-pause .tgg-pause-stat b {
+  display: block;
+  margin-top: 3px;
+  font-family: var(--pause-display);
+  font-size: 22px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--pause-platinum);
+}
+
+.w-pause .tgg-pause-objective {
+  padding: 12px 14px;
+  border-left: 2px solid var(--pause-gold);
+  background: rgba(217, 169, 78, 0.07);
+}
+
+.w-pause .tgg-pause-objective strong {
+  display: block;
+  font-family: var(--pause-display);
+  font-size: 17px;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+
+.w-pause .tgg-pause-objective span {
+  display: block;
+  margin-top: 3px;
+  color: var(--pause-muted);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.w-pause .tgg-pause-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
+.w-pause .tgg-pause-action {
+  padding: 8px 9px;
+  border: 1px solid var(--pause-line);
+  background: rgba(255, 255, 255, 0.02);
+  color: var(--pause-platinum);
+  font-family: var(--pause-body);
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 150ms ease, background 150ms ease;
+}
+
+.w-pause .tgg-pause-action:hover {
+  border-color: rgba(217, 169, 78, 0.55);
+  background: rgba(217, 169, 78, 0.1);
+}
+
+.w-pause .tgg-pause-action:focus-visible {
+  outline: 2px solid var(--pause-gold);
+  outline-offset: 1px;
+}
+
+.w-pause .tgg-pause-action.is-wide {
+  grid-column: 1 / -1;
+}
+
+/* The shared fullscreen control keeps its own markup; make it belong here. */
+.w-pause .w-btn {
+  width: 100%;
+  padding: 8px 9px;
+  border: 1px solid var(--pause-line);
+  border-radius: 0;
+  background: rgba(255, 255, 255, 0.02);
+  color: var(--pause-platinum);
+  font-family: var(--pause-body);
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 150ms ease, background 150ms ease;
+}
+
+.w-pause .w-btn:hover {
+  border-color: rgba(217, 169, 78, 0.55);
+  background: rgba(217, 169, 78, 0.1);
+}
+
+.w-pause .w-btn:focus-visible {
+  outline: 2px solid var(--pause-gold);
+  outline-offset: 1px;
+}
+
+.w-pause .tgg-pause-action.is-danger {
+  border-color: rgba(255, 122, 107, 0.3);
+  color: #ffb4a2;
+}
+
+.w-pause .tgg-pause-foot {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px clamp(16px, 3vw, 34px);
+  border-top: 1px solid var(--pause-line);
+  color: rgba(154, 148, 136, 0.8);
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+/* Small screens ------------------------------------------------------------ */
+@media (max-width: 860px) {
+  .w-pause {
+    padding: 0;
+  }
+
+  .w-pause .tgg-pause-panel {
+    max-height: 100dvh;
+    border-left: 0;
+    border-right: 0;
+  }
+
+  .w-pause .tgg-pause-grid {
+    grid-template-columns: minmax(0, 1fr);
+    overflow: auto;
+  }
+
+  .w-pause .tgg-pause-left {
+    border-right: 0;
+    border-bottom: 1px solid var(--pause-line);
+  }
+
+  .w-pause .tgg-pause-card {
+    padding-bottom: 28px;
+  }
+}
+
+@media (max-width: 420px) {
+  .w-pause .tgg-pause-top {
+    gap: 8px;
+    padding: 12px 14px;
+  }
+
+  .w-pause .tgg-pause-live {
+    display: none;
+  }
+
+  .w-pause .tgg-pause-title {
+    font-size: 46px;
+  }
+
+  .w-pause .tgg-pause-item {
+    grid-template-columns: 26px minmax(0, 1fr) auto;
+    gap: 8px;
+    padding: 10px 8px;
+  }
+
+  .w-pause .tgg-pause-copy strong {
+    font-size: 19px;
+  }
+
+  .w-pause .tgg-pause-stats {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .w-pause .tgg-pause-actions {
+    grid-template-columns: 1fr;
+  }
+
+  .w-pause .tgg-pause-action.is-wide {
+    grid-column: auto;
+  }
+
+  .w-pause .tgg-pause-foot {
+    font-size: 9px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .w-pause,
+  .w-pause * {
+    animation: none !important;
+    transition: none !important;
+  }
+}
