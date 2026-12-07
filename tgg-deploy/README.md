@@ -11,7 +11,8 @@ Run `npm run tgg:platform:start` from the TGG monorepo to start TGG Projects, TG
 - `npm run tgg:deploy:status`
 - `npm run tgg:deploy:serve` (loopback only by default, port 8788)
 - `npm run tgg:deploy:publish -- ./dist --project tgg-hub`
-- `npm run tgg:deploy:rollback`
+- `npm run tgg:deploy:rollback -- --project <project-id> [--release <id>]`
+- `node tgg-deploy/cli.mjs verify --project <project-id> [--release <id>]` checks stored release files against their SHA-256 digest. Omit the release ID to check the active release.
 - `npm run tgg:deploy:backup`, `npm run tgg:deploy:backup:verify`, `npm run tgg:deploy:restore`
 
 ## Build and deploy
