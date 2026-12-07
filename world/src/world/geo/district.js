@@ -1,0 +1,222 @@
+/**
+ * Assemble a real place into one scene-space fabric.
+ *
+ * A scene asks for `chester`, `rock-hill`, `charlotte`, `721-east` or `i77`, and
+ * gets back the terrain, streets, buildings, water and (optionally) the
+ * residential and interstate detail layers, all already placed in the scene's
+ * own coordinates and merged for a small draw-call count.
+ *
+ * Loading is asynchronous because the data is real: callers get a promise and
+ * add the group when it resolves. `attachRealPlace` does that for a scene root
+ * and returns a handle that can be disposed with the scene.
+ */
+import * as THREE from 'three';
+import { loadGeoPlace, placeAt, terrainDatum, validateGeoDataset } from './dataset.js';
+import { buildTerrain } from './terrain.js';
+import { buildStreets } from './streets.js';
+import { buildFootprints } from './buildings.js';
+import { buildWater } from './water.js';
+import { buildResidential } from './residential.js';
+import { buildInterstate } from './interstate.js';
+
+const DEFAULT_QUALITY_BY_PROFILE = {
+  'pc-high': 'high',
+  'mobile-balanced': 'balanced',
+  'mobile-low': 'low',
+  balanced: 'balanced',
+  high: 'high',
+  low: 'low',
+};
+
+/**
+ * @param slug    one of GEO_PLACES
+ * @param options.transform   {x,z,scale,rotation} placement in scene metres
+ * @param options.quality     'high' | 'balanced' | 'low'
+ * @param options.radius      fabric radius in dataset metres
+ * @param options.layers      {terrain, streets, buildings, water, residential, interstate}
+ * @param options.heightAt    an existing height sampler to blend with (optional)
+ * @param options.base        base path for the JSON (default '')
+ */
+export async function buildRealPlace(slug, {
+  transform = {},
+  quality = 'balanced',
+  radius = 900,
+  layers = {},
+  heightAt = null,
+  base = '',
+  dataset = null,
+  name = 'geo-fabric',
+} = {}) {
+  const data = dataset ? validateGeoDataset(dataset) : await loadGeoPlace(slug, { base });
+  // Area kept clear of real footprints because authored geometry stands there.
+  const clearings = layers.clearings || [];
+  const inClearing = (x, z) => clearings.some(zone => (
+    zone.r ? Math.hypot(x - zone.x, z - zone.z) < zone.r
+      : x > zone.minX && x < zone.maxX && z > zone.minZ && z < zone.maxZ
+  ));
+  const preset = DEFAULT_QUALITY_BY_PROFILE[quality] || quality;
+  const wanted = {
+    terrain: true, streets: true, buildings: true, water: true, residential: false, interstate: false,
+    ...layers,
+  };
+
+  const root = new THREE.Group();
+  root.name = name;
+  root.userData.provenance = data.provenance;
+  const parts = [];
+  const disposers = [];
+
+  let terrain = null;
+  if (wanted.terrain) {
+    terrain = buildTerrain(data, {
+      transform, quality: preset, radius,
+      flatten: layers.flatten || [],
+      exaggerate: layers.exaggerate ?? 1.6,
+      y: 0,
+    });
+    root.add(terrain.group);
+    parts.push({ name: 'terrain', stats: terrain.stats });
+    disposers.push(() => terrain.dispose());
+  }
+  const sample = heightAt || (terrain ? terrain.heightAt : () => 0);
+
+  if (wanted.streets) {
+    const streets = buildStreets(data, { transform, quality: preset, radius, heightAt: sample });
+    root.add(streets.group);
+    parts.push({ name: 'streets', stats: streets.stats });
+    disposers.push(() => streets.dispose());
+  }
+
+  if (wanted.water) {
+    const water = buildWater(data, { transform, quality: preset, radius, heightAt: sample });
+    if (water.group.children.length) root.add(water.group);
+    parts.push({ name: 'water', stats: water.stats });
+    disposers.push(() => water.dispose());
+  }
+
+  if (wanted.buildings) {
+    const buildings = buildFootprints(data, {
+      transform, quality: preset, radius, heightAt: sample,
+      skip: (building, centre) => {
+        const p = placeAt(transform, centre.x, centre.z);
+        if (inClearing(p.x, p.z)) return true;
+        if (!wanted.residential) return false;
+        const cx = layers.residentialCentre?.x ?? 0;
+        const cz = layers.residentialCentre?.z ?? 0;
+        const reach = layers.residentialRadius ?? 0;
+        return reach > 0 && Math.hypot(p.x - cx, p.z - cz) < reach;
+      },
+    });
+    root.add(buildings.group);
+    parts.push({ name: 'buildings', stats: buildings.stats });
+    disposers.push(() => buildings.dispose());
+    root.userData.colliders = buildings.colliders;
+  }
+
+  const colliders = [...(root.userData.colliders || [])];
+
+  if (wanted.residential) {
+    const residential = buildResidential(data, {
+      transform, quality: preset, radius,
+      heightAt: sample,
+      centre: layers.residentialCentre || { x: 0, z: 0 },
+      homes: layers.homeCount,
+    });
+    if (residential.group.children.length) root.add(residential.group);
+    colliders.push(...residential.colliders);
+    parts.push({ name: 'residential', stats: residential.stats });
+    disposers.push(() => residential.dispose());
+  }
+
+  if (wanted.interstate) {
+    const interstate = buildInterstate(data, {
+      transform, quality: preset, radius, heightAt: sample,
+    });
+    if (interstate.group.children.length) root.add(interstate.group);
+    colliders.push(...interstate.colliders);
+    parts.push({ name: 'interstate', stats: interstate.stats });
+    disposers.push(() => interstate.dispose());
+  }
+
+  const totals = parts.reduce((acc, part) => ({
+    draws: acc.draws + (part.stats?.draws || 0),
+    triangles: acc.triangles + (part.stats?.triangles || 0),
+  }), { draws: 0, triangles: 0 });
+
+  return {
+    root,
+    data,
+    terrain,
+    colliders,
+    grounds: terrain ? terrain.grounds : [],
+    heightAt: sample,
+    datum: terrainDatum(data),
+    parts,
+    stats: {
+      ...totals,
+      parts: parts.length,
+      place: data.place,
+      attribution: data.provenance.attribution,
+      license: data.provenance.license,
+    },
+    provenance: data.provenance,
+    dispose() {
+      for (const dispose of disposers) dispose();
+      root.clear();
+    },
+  };
+}
+
+/**
+ * Add real geography to a live scene root. Resolves once the fabric is in the
+ * scene; the returned handle disposes it with the scene.
+ */
+export function attachRealPlace(root, slug, options = {}) {
+  const handle = {
+    slug,
+    ready: false,
+    error: null,
+    place: null,
+    skipped: false,
+    dispose() {
+      if (handle.place) {
+        root.remove(handle.place.root);
+        handle.place.dispose();
+        handle.place = null;
+      }
+    },
+  };
+  // A matched comparison needs the same build with and without the layer:
+  // set `window.__TGG_GEO__ = false` before a scene loads.
+  if (typeof window !== 'undefined' && window.__TGG_GEO__ === false) {
+    handle.skipped = true;
+    handle.promise = Promise.resolve(null);
+    return handle;
+  }
+  // Scenes are also built outside a browser (tests, headless analysis) where a
+  // relative URL cannot be fetched. Those builds simply have no real fabric.
+  if (typeof window === 'undefined' && !options.base) {
+    handle.skipped = true;
+    handle.promise = Promise.resolve(null);
+    return handle;
+  }
+  handle.promise = buildRealPlace(slug, options).then(place => {
+    handle.place = place;
+    handle.ready = true;
+    root.add(place.root);
+    if (typeof window !== 'undefined') {
+      const report = window.__TGG_GEO_REPORT__ || (window.__TGG_GEO_REPORT__ = []);
+      report.push({ slug, ok: true, stats: place.stats, parts: place.parts.map(p => ({ name: p.name, ...p.stats })) });
+    }
+    return place;
+  }).catch(error => {
+    handle.error = error;
+    if (typeof window !== 'undefined') {
+      const report = window.__TGG_GEO_REPORT__ || (window.__TGG_GEO_REPORT__ = []);
+      report.push({ slug, ok: false, error: String(error && error.message || error) });
+    }
+    console.error(`real geography ${slug} failed:`, error);
+    return null;
+  });
+  return handle;
+}

@@ -11,6 +11,7 @@
  */
 import * as THREE from 'three';
 import { box, material } from './meshes.js';
+import { attachRealPlace } from '../geo/district.js';
 import {
   NEIGHBORHOOD,
   STREETS,
@@ -181,6 +182,22 @@ export function buildNeighbourhood({ settings = {} } = {}) {
     lines: person.lines,
   }));
 
+  // Real Chester, from the OSM extract: the town's own street network, building
+  // footprints, waterways and elevation surround this authored block. The
+  // fabric is placed 430 m north so it reads as the town beyond the yards, and
+  // the flatten circle keeps the playable street dead level under the player.
+  const geo = attachRealPlace(root, 'chester', {
+    quality: settings.quality === 'high' ? 'high' : settings.quality === 'low' ? 'low' : 'balanced',
+    radius: 900,
+    // 70 m north: inside the session's 220 m draw distance, so the town reads
+    // from the street, while the authored block stays clear of real footprints.
+    transform: { x: 0, z: -70 },
+    layers: {
+      flatten: [{ x: 0, z: 84, r: 70 }],
+      clearings: [{ minX: -80, maxX: 80, minZ: -30, maxZ: 60 }],
+    },
+  });
+
   const grounds = [
     { minX: -70, maxX: 70, minZ: -16, maxZ: 44, top: 0, y: 0, tag: 'ground' },
     { minX: -8.3, maxX: -2.9, minZ: 6.6, maxZ: 12.6, top: 0.06, y: 0.06, tag: 'driveway' },
@@ -191,6 +208,7 @@ export function buildNeighbourhood({ settings = {} } = {}) {
     root,
     colliders,
     npcs,
+    geo,
     spawn: { x: -1.4, z: 10.4, heading: Math.PI },
     freeRoamSpawn: { x: -1.4, z: 10.4, heading: Math.PI },
     bounds: { minX: -66, maxX: 66, minZ: -12, maxZ: 42 },

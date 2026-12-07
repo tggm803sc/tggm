@@ -361,10 +361,13 @@ export function continueDecision(save, { nextMissionId = null } = {}) {
       detail: `At home · Moving Day ${moving.done.length}/${moving.total}`,
     };
   }
-  if (entry.mode === 'new-life' && entry.stage === 'first-apartment') {
+  if (['new-life','free-roam'].includes(entry.mode) && entry.stage === 'corridor') {
+    return { kind: 'free-roam', target: 'scene-corridor', label: 'Continue Your Story', detail: 'On I-77 · resume the drive toward Charlotte' };
+  }
+  if (['new-life','free-roam'].includes(entry.mode) && entry.stage === 'first-apartment') {
     return { kind: 'free-roam', target: 'scene-apartments', label: 'Continue Your Story', detail: 'At 721 East · continue your Charlotte life' };
   }
-  if (entry.mode === 'new-life' && entry.stage === 'chester') {
+  if (['new-life','free-roam'].includes(entry.mode) && entry.stage === 'chester') {
     return { kind: 'free-roam', target: 'scene-neighborhood', label: 'Continue Your Story', detail: 'In Chester · continue Moving Day' };
   }
   return {
