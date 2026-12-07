@@ -268,6 +268,7 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
             pauseAction('Phone', () => openPhoneTab('home')),
             pauseAction('Life & World', () => call('life')),
             pauseAction('Atlas of Echoes', () => call('atlas')),
+            pauseAction('Studio 808', () => call('studio')),
             pauseAction('Production', () => call('dashboard')),
             fullscreenButton,
           ),
