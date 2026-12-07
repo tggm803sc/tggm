@@ -33,8 +33,8 @@
 .w-phone .w-phone-shell {
   position: relative;
   width: min(432px, 100%);
-  height: min(880px, calc(100dvh - 24px));
-  max-height: calc(100dvh - 24px);
+  height: min(860px, calc(100dvh - 44px));
+  max-height: calc(100dvh - 44px);
   display: flex;
   flex-direction: column;
   border-radius: 46px;
