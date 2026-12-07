@@ -122,7 +122,9 @@ import { animateAvatar, animateVanControls, castAvatarConfig } from './meshes.js
 import { updateVehicleLighting } from './vehicle-lighting.js';
 import { buildVehicle, disposeVehicle } from './vehicle-factory.js';
 import { VEHICLE_TYPES, driverSeatFor, isVehicleType, vehicleConfig } from './vehicle-config.js';
-import { buildStudioCharacter, updateStudioFace } from './character-2026.js';
+import { buildStudioCharacter, setStudioExpression, updateStudioFace } from './character-2026.js';
+import { createCinematicPlayer } from './cinematics.js';
+import { CINEMATIC_SEQUENCES, missionIntroSequence, missionOutroSequence } from './cinematic-sequences.js';
 import {
   createClipPlayer,
   createExpressionDriver,
@@ -405,6 +407,23 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   const instrumentState = { speed: 0, fuel: 0, brake: 0, direction: 'N', engine: 'off' };
   const driverInput = { seated: false, entering: false, exiting: false, speed: 0, throttle: 0, brake: 0, steer: 0, delta: 0 };
   let cameraFallbackToastShown = false;
+  // Cinematic playback and photo mode own the camera without replacing the
+  // session: when they end, the normal follow rig resumes exactly where it was.
+  let cinematicPlayer = null;
+  let cinematicFrame = null;
+  let cinematicShotKey = null;
+  let cinematicRestore = null;
+  let cinematicTravelRestore = null;
+  let cinematicTravelClock = 0;
+  let cinematicSpeakerName = null;
+  let cinematicExpressions = new Map();
+  let cinematicEndCallback = null;
+  let sceneChangeListener = null;
+  let photoMode = false;
+  let photoPose = null;
+  let photoRestorePose = null;
+  const cinematicPosition = new THREE.Vector3();
+  const cinematicTarget = new THREE.Vector3();
   // Reused every frame so the hand reach does not allocate two vectors at 60 Hz.
   const gripTargetLeft = new THREE.Vector3();
   const gripTargetRight = new THREE.Vector3();
@@ -1220,6 +1239,10 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     }
     placeRings();
     syncPhone();
+    sceneChangeListener?.({ sceneId, missionId: currentMissionId, freeRoam: !!freeRoam });
+    // The score follows the place and the mission, not a separate jukebox. A
+    // cinematic can change the mood and this restores it when the scene ends.
+    audio.setScore?.(scoreForScene(), { intensity: freeRoam ? 0.35 : 0.72 });
   }
 
   /**
@@ -4601,7 +4624,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     // thread before the card is read, so closing the card and opening Messages
     // shows the same beat.
     syncPhone();
-    hud.showComplete({
+    const showResults = () => hud.showComplete({
       title: mission?.title || 'Mission complete',
       subtitle: variant.subtitle,
       rewards: alreadyPaid ? { ...rewards, replay: true } : rewards,
@@ -4611,6 +4634,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       secondaryLabel: 'Explore the city',
       onSecondary: resumeWorld,
     });
+    const outro = missionOutroSequence(mission, alreadyPaid ? { ...rewards, replay: true } : rewards);
+    if (outro) playCinematic(outro, { onEnd: showResults });
+    else showResults();
   }
 
   // ---------------------------------------------------------------- input ---
@@ -4618,6 +4644,19 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   function key(event, down) {
     const code = event.key;
     if (down && isTyping(event.target)) return;
+    if (cinematicPlayer?.active) {
+      if (down && ['Escape', 'Esc', 'Enter', ' ', 'Spacebar'].includes(code)) {
+        event.preventDefault?.();
+        cinematicPlayer.skip();
+      }
+      return;
+    }
+    if (photoMode) return;
+    if (down && (code === 'y' || code === 'Y')) {
+      event.preventDefault?.();
+      callbacks.onPhotoMode?.();
+      return;
+    }
     if (hud.phoneOpen) {
       if (down && (code === 'Escape' || code === 'Esc' || code === 'p' || code === 'P')) {
         hud.togglePhone(false);
@@ -5074,6 +5113,377 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     }
   }
 
+  // ------------------------------------------------------------ cinematics ---
+
+  function scoreForScene() {
+    if (currentSceneId === 'scene-corridor') return 'road';
+    if (currentSceneId === 'scene-apartments' || currentSceneId === 'scene-family-home') return 'home';
+    if (currentSceneId === 'scene-district' || currentSceneId === 'scene-neighborhood') return 'city';
+    return currentMissionId ? 'mission' : 'explore';
+  }
+
+  /** Resolve a relative shot point from the player/car and its heading. */
+  function cinematicWorldPoint(point) {
+    if (!Array.isArray(point) || point.length !== 3) return [0, 0, 0];
+    const base = mode === 'vehicle' ? { x: vanState.x, z: vanState.z, heading: vanState.heading || 0 } : player;
+    const heading = Number(base.heading) || 0;
+    return [
+      base.x + point[0] * Math.cos(heading) + point[2] * Math.sin(heading),
+      point[1],
+      base.z - point[0] * Math.sin(heading) + point[2] * Math.cos(heading),
+    ];
+  }
+
+  function cinematicActor(id) {
+    if (!id) return null;
+    if (id === 'player' || id === 'you') return { id: 'player', mesh: playerMesh, player: true, data: { name: 'You' } };
+    return npcs.find((npc) => npc.data?.id === id || npc.data?.castId === id || npc.data?.name === id) || null;
+  }
+
+  function stageCinematicActor(stage = {}) {
+    if (!stage?.actor) return;
+    if (stage.actor === 'player') {
+      if (!cinematicRestore) cinematicRestore = { x: player.x, z: player.z, heading: player.heading };
+      const x = Number(stage.x ?? player.x);
+      const z = Number(stage.z ?? player.z);
+      const heading = Number(stage.heading ?? player.heading);
+      player = { ...player, x, z, heading, speed: 0 };
+      footYaw = heading;
+      if (footState) footState = { ...footState, x, z };
+      if (playerMesh) {
+        playerMesh.position.set(x, stage.pose === 'lie' ? 0.72 : 0, z);
+        playerMesh.rotation.set(stage.pose === 'lie' ? -Math.PI / 2 : 0, heading, 0);
+        playerMesh.visible = stage.pose !== 'hide';
+      }
+      return;
+    }
+    const actor = cinematicActor(stage.actor);
+    if (!actor?.mesh) return;
+    if (stage.x != null || stage.z != null) {
+      actor.mesh.position.set(Number(stage.x ?? actor.mesh.position.x), Number(stage.y ?? actor.mesh.position.y), Number(stage.z ?? actor.mesh.position.z));
+    }
+    if (stage.heading != null) actor.mesh.rotation.y = Number(stage.heading);
+    if (stage.pose === 'hide') actor.mesh.visible = false;
+  }
+
+  function restoreCinematicActor() {
+    if (!cinematicRestore) return;
+    player = { ...player, x: cinematicRestore.x, z: cinematicRestore.z, heading: cinematicRestore.heading, speed: 0 };
+    footYaw = cinematicRestore.heading;
+    if (footState) footState = { ...footState, x: cinematicRestore.x, z: cinematicRestore.z };
+    if (playerMesh) {
+      playerMesh.position.set(cinematicRestore.x, 0, cinematicRestore.z);
+      playerMesh.rotation.set(0, cinematicRestore.heading, 0);
+      playerMesh.visible = true;
+    }
+    cinematicRestore = null;
+    npcs.forEach((npc) => { if (npc.mesh) npc.mesh.visible = true; });
+  }
+
+  function setCinematicExpression({ actor, value } = {}) {
+    const target = cinematicActor(actor);
+    if (!target?.mesh || !value) return;
+    cinematicExpressions.set(actor, value);
+    setStudioExpression(target.mesh, value);
+  }
+
+  function applyCinematicGesture({ actor, kind, progress = 0 } = {}) {
+    const target = cinematicActor(actor);
+    const rig = target?.mesh?.userData?.rig;
+    if (!rig?.arms?.[0]) return;
+    const t = progress * Math.PI * 2;
+    const left = rig.arms[0];
+    const right = rig.arms[1] || left;
+    if (kind === 'wave') {
+      right.rotation.z = 0.85 + Math.sin(t * 2) * 0.42;
+      right.rotation.x = -0.25 + Math.sin(t * 2) * 0.12;
+      if (rig.headGroup) rig.headGroup.rotation.z = -0.05;
+    } else if (kind === 'point') {
+      right.rotation.z = 0.35;
+      right.rotation.x = -1.05;
+      if (rig.headGroup) rig.headGroup.rotation.y = -0.18;
+    } else if (kind === 'hands') {
+      left.rotation.x = -0.72 + Math.sin(t) * 0.08;
+      right.rotation.x = -0.72 - Math.sin(t) * 0.08;
+      left.rotation.z = -0.32;
+      right.rotation.z = 0.32;
+    } else if (kind === 'nod') {
+      if (rig.headGroup) rig.headGroup.rotation.x = Math.sin(t * 2) * 0.14;
+    } else if (kind === 'stretch') {
+      const lift = 0.9 + Math.sin(t) * 0.55;
+      left.rotation.z = lift;
+      right.rotation.z = -lift;
+      left.rotation.x = -0.3;
+      right.rotation.x = -0.3;
+    } else if (kind === 'hug') {
+      left.rotation.x = -1.25;
+      right.rotation.x = -1.25;
+      left.rotation.z = -0.42;
+      right.rotation.z = 0.42;
+    }
+  }
+
+  function applyCinematicCamera(delta) {
+    if (!cinematicFrame) return;
+    const frame = cinematicFrame;
+    const snap = frame.key !== cinematicShotKey || reducedMotion;
+    cinematicShotKey = frame.key;
+    cinematicPosition.set(frame.pos[0], frame.pos[1], frame.pos[2]);
+    cinematicTarget.set(frame.target[0], frame.target[1], frame.target[2]);
+    if (snap) {
+      cameraPosition.copy(cinematicPosition);
+      cameraTarget.copy(cinematicTarget);
+    } else {
+      cameraPosition.lerp(cinematicPosition, Math.min(1, (delta || 1 / 60) * 6.5));
+      cameraTarget.lerp(cinematicTarget, Math.min(1, (delta || 1 / 60) * 8.5));
+    }
+    applyCameraFov(frame.fov || 46);
+    easeCameraFov(delta, snap);
+    engine.camera.position.copy(cameraPosition);
+    engine.camera.lookAt(cameraTarget);
+    // A driver stays seated and hidden; on foot the player is in the frame.
+    if (playerMesh) playerMesh.visible = mode !== 'vehicle';
+    if (vanMesh?.userData?.cockpitHands) vanMesh.userData.cockpitHands.visible = false;
+    if (frame.shake && !reducedMotion) {
+      const beat = (typeof performance !== 'undefined' ? performance.now() : Date.now()) / 1000;
+      engine.camera.rotation.z += Math.sin(beat * 12.4) * frame.shake * 0.01;
+    }
+  }
+
+  function applyPhotoCamera(delta) {
+    if (!photoPose) return;
+    const targetY = (player.y || 0) + 1.2;
+    const pitch = photoPose.pitch;
+    // Pull the camera in when the requested orbit is behind a wall. Without
+    // this the first frame in a bedroom is the inside of the wall.
+    let distance = photoPose.distance;
+    if (sceneInfo?.root) {
+      const origin = new THREE.Vector3(player.x, targetY, player.z);
+      const direction = new THREE.Vector3(
+        -Math.sin(photoPose.yaw) * Math.cos(pitch),
+        Math.sin(pitch) + 0.08,
+        -Math.cos(photoPose.yaw) * Math.cos(pitch),
+      ).normalize();
+      const ray = new THREE.Raycaster(origin, direction, 0.3, distance);
+      const isPlayerPart = (object) => {
+        for (let node = object; node; node = node.parent) if (node === playerMesh) return true;
+        return false;
+      };
+      const hit = ray.intersectObject(sceneInfo.root, true)
+        .find((entry) => entry.object.visible && !isPlayerPart(entry.object));
+      if (hit) distance = Math.max(0.4, Math.min(distance, hit.distance - 0.25));
+    }
+    const horizontal = Math.cos(pitch) * distance;
+    const desired = new THREE.Vector3(
+      player.x - Math.sin(photoPose.yaw) * horizontal,
+      Math.max(0.3, Math.min(14, targetY + Math.sin(pitch) * distance + 0.6)),
+      player.z - Math.cos(photoPose.yaw) * horizontal,
+    );
+    if (reducedMotion) {
+      cameraPosition.copy(desired);
+    } else {
+      cameraPosition.lerp(desired, Math.min(1, (delta || 1 / 60) * 8));
+    }
+    cameraTarget.set(player.x, targetY, player.z);
+    applyCameraFov(40);
+    easeCameraFov(delta, true);
+    engine.camera.position.copy(cameraPosition);
+    engine.camera.lookAt(cameraTarget);
+    if (playerMesh) playerMesh.visible = mode !== 'vehicle';
+  }
+
+  function ensureCinematicPlayer() {
+    if (cinematicPlayer) return cinematicPlayer;
+    cinematicPlayer = createCinematicPlayer({
+      root: typeof document !== 'undefined' ? document.body : null,
+      hud,
+      audio,
+      reducedMotion,
+      onFrame(entry, local, progress, { reduced }) {
+        // Two authoring shapes are accepted: `{ relative: { pos, target } }`
+        // nested in the camera, and a flat `{ pos, target }` absolute shot.
+        const relativeData = entry.relative || entry.camera?.relative || null;
+        const source = relativeData || entry.camera;
+        if (!source) return;
+        const isRelative = Boolean(relativeData);
+        const interpolate = entry.cameraEnd && !reduced ? progress : 1;
+        const from = isRelative ? cinematicWorldPoint(source.pos) : source.pos;
+        const to = entry.cameraEnd
+          ? (isRelative ? cinematicWorldPoint(entry.cameraEnd.pos) : entry.cameraEnd.pos)
+          : from;
+        const pos = [
+          from[0] + (to[0] - from[0]) * interpolate,
+          from[1] + (to[1] - from[1]) * interpolate,
+          from[2] + (to[2] - from[2]) * interpolate,
+        ];
+        const rawTarget = source.target || source.targetRelative;
+        if (!rawTarget) return;
+        const rawTargetEnd = entry.cameraEnd?.target || rawTarget;
+        const targetFrom = isRelative ? cinematicWorldPoint(rawTarget) : rawTarget;
+        const targetTo = entry.cameraEnd ? (isRelative ? cinematicWorldPoint(rawTargetEnd) : rawTargetEnd) : targetFrom;
+        const target = [
+          targetFrom[0] + (targetTo[0] - targetFrom[0]) * interpolate,
+          targetFrom[1] + (targetTo[1] - targetFrom[1]) * interpolate,
+          targetFrom[2] + (targetTo[2] - targetFrom[2]) * interpolate,
+        ];
+        cinematicFrame = {
+          pos,
+          target,
+          fov: entry.camera?.fov || source.fov || entry.fov || 46,
+          shake: reduced ? 0 : entry.shake || 0,
+          key: `${cinematicPlayer?.current?.id || 'sequence'}:${cinematicPlayer?.shotIndex || 0}`,
+        };
+        cinematicSpeakerName = entry.line?.speaker || null;
+      },
+      onStage: stageCinematicActor,
+      onCue: (cue) => audio.cue?.(cue.kind || 'blip', cue),
+      onGesture: applyCinematicGesture,
+      onExpression: setCinematicExpression,
+      onEnd: () => {
+        cinematicFrame = null;
+        cinematicShotKey = null;
+        cinematicSpeakerName = null;
+        cinematicExpressions = new Map();
+        restoreCinematicActor();
+        if (cinematicTravelRestore) {
+          vanState.x = cinematicTravelRestore.x;
+          vanState.z = cinematicTravelRestore.z;
+          vanState.heading = cinematicTravelRestore.heading;
+          vanState.speed = cinematicTravelRestore.speed;
+          if (vanMesh) {
+            vanMesh.position.set(vanState.x, vanMesh.position.y, vanState.z);
+            vanMesh.rotation.y = vanState.heading;
+          }
+          cinematicTravelRestore = null;
+          cinematicTravelClock = 0;
+        }
+        audio.setScore?.(scoreForScene());
+        const done = cinematicEndCallback;
+        cinematicEndCallback = null;
+        done?.();
+      },
+    });
+    return cinematicPlayer;
+  }
+
+  /** Drive the car under a travel sequence, then put it back where it started. */
+  function advanceCinematicTravel() {
+    if (mode !== 'vehicle' || currentSceneId !== 'scene-corridor') return;
+    const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    const step = cinematicTravelClock ? Math.min(0.6, Math.max(0, (now - cinematicTravelClock) / 1000)) : 0;
+    cinematicTravelClock = now;
+    if (!step) return;
+    vanState.speed = 19;
+    vanState.x += Math.sin(vanState.heading) * vanState.speed * step * 0.15;
+    vanState.z += Math.cos(vanState.heading) * vanState.speed * step;
+    if (vanMesh) {
+      vanMesh.position.set(vanState.x, vanMesh.position.y, vanState.z);
+      vanMesh.rotation.y = vanState.heading;
+    }
+  }
+
+  function playCinematic(input, { onEnd = null } = {}) {
+    if (!input) return { ok: false, reason: 'no-sequence' };
+    const playerPlayer = ensureCinematicPlayer();
+    if (!playerPlayer) return { ok: false, reason: 'no-cinematic-player' };
+    if (photoMode) endPhotoMode();
+    if (mode === 'vehicle' && currentSceneId === 'scene-corridor' && !cinematicTravelRestore) {
+      cinematicTravelRestore = { x: vanState.x, z: vanState.z, heading: vanState.heading, speed: vanState.speed };
+      // Stage the travel beat on the open interstate, not wherever the car was
+      // parked. The cut is restored to the player's real position on the last
+      // frame, so a map entry or a roadside stop keeps its place.
+      vanState.x = 0;
+      vanState.z = 440;
+      vanState.heading = 0;
+      vanState.speed = 19;
+      if (vanMesh) {
+        vanMesh.position.set(vanState.x, vanMesh.position.y, vanState.z);
+        vanMesh.rotation.y = vanState.heading;
+      }
+      cinematicTravelClock = 0;
+    }
+    cinematicEndCallback = onEnd;
+    playerPlayer.setReducedMotion(reducedMotion);
+    // A cinematic is not a pause: the world keeps its session and the HUD stays
+    // mounted, but movement, traffic and interaction stop until the last shot.
+    hud.setPaused?.(false);
+    const sequence = playerPlayer.play(input);
+    return { ok: true, id: sequence?.id || null, duration: playerPlayer.duration };
+  }
+
+  function playCinematicById(id) {
+    if (CINEMATIC_SEQUENCES[id]) return playCinematic(CINEMATIC_SEQUENCES[id]);
+    if (String(id).startsWith('intro-')) {
+      const mission = missionById(String(id).slice('intro-'.length));
+      return playCinematic(missionIntroSequence(mission));
+    }
+    return { ok: false, reason: 'unknown-sequence', id };
+  }
+
+  function skipCinematic() {
+    cinematicPlayer?.skip?.();
+    return { skipped: Boolean(cinematicPlayer?.active) };
+  }
+
+  function seekCinematic(seconds) {
+    return { ok: Boolean(cinematicPlayer?.seek?.(seconds)) };
+  }
+
+  function startPhotoMode() {
+    if (!playerMesh) return { ok: false, reason: 'no-player' };
+    if (cinematicPlayer?.active) cinematicPlayer.skip();
+    photoRestorePose = { yaw: orbitYaw, pitch: orbitPitch, distance: cameraDistance };
+    // Open on a three-quarter front view of the player, not on whatever the
+    // gameplay chase camera was pointing at behind a bedroom wall.
+    photoPose = {
+      yaw: (Number(footYaw) || 0) + Math.PI,
+      pitch: Math.max(0.08, orbitPitch || 0.2),
+      distance: Math.max(2.8, Math.min(4.6, cameraDistance || 4.2)),
+    };
+    photoMode = true;
+    updateCamera(1 / 60, true);
+    return { ok: true, ...photoPose };
+  }
+
+  function setPhotoPose(patch = {}) {
+    if (!photoMode) return photoPose;
+    photoPose = { ...photoPose, ...patch };
+    return photoPose;
+  }
+
+  function endPhotoMode() {
+    photoMode = false;
+    if (photoRestorePose) {
+      orbitYaw = photoRestorePose.yaw;
+      orbitPitch = photoRestorePose.pitch;
+      cameraDistance = photoRestorePose.distance;
+      photoRestorePose = null;
+    }
+    updateCamera(1 / 60, true);
+    return { ok: true };
+  }
+
+  function capturePhoto({ filter = 'none' } = {}) {
+    if (typeof document === 'undefined') return null;
+    try {
+      // Render once immediately before the read: the canvas is not created with
+      // preserveDrawingBuffer, so a stale buffer would capture black.
+      engine.renderer.render(engine.scene, engine.camera);
+      const source = engine.renderer.domElement;
+      const output = document.createElement('canvas');
+      output.width = source.width;
+      output.height = source.height;
+      const context = output.getContext('2d');
+      if (!context) return null;
+      if (filter && filter !== 'none') context.filter = filter;
+      context.drawImage(source, 0, 0, output.width, output.height);
+      return { dataUrl: output.toDataURL('image/png'), width: output.width, height: output.height };
+    } catch (error) {
+      console.warn('[TGG World] photo capture failed', error);
+      return null;
+    }
+  }
+
   // --------------------------------------------------------------- camera ---
 
   function vehicleCameraInfo() {
@@ -5183,6 +5593,14 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   }
 
   function updateCamera(delta, immediate = false) {
+    if (photoMode) {
+      applyPhotoCamera(delta);
+      return;
+    }
+    if (cinematicFrame) {
+      applyCinematicCamera(delta);
+      return;
+    }
     if (collisionOverlay) {
       collisionOverlay.ring.position.set(player.x, (player.y || 0) + 0.04, player.z);
     }
@@ -6356,6 +6774,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     }
     breathing = engineElapsed;
     const blocked = hud.dialogueOpen || hud.paused || hud.phoneOpen || sequencerOpen || studioConsoleOpen || completed || hud.state.completeOpen;
+    const cinematicSpeakerActor = cinematicSpeakerName
+      ? npcs.find((npc) => npc.data?.name === cinematicSpeakerName || npc.data?.id === cinematicSpeakerName) || null
+      : null;
     npcs.forEach((npc, index) => {
       const near = distance(player, npc.mesh.position);
       if (near < 7) {
@@ -6364,10 +6785,24 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         npc.mesh.rotation.y += diff * Math.min(1, delta * 5);
       }
       const time = engineElapsed + index * 1.7;
-      const talking = near < 3.4 && hud.dialogueOpen;
+      const talking = (near < 3.4 && hud.dialogueOpen) || npc === cinematicSpeakerActor;
       animateAvatar(npc.mesh, { speed: 0, time, talking });
       updateStudioFace(npc.mesh, { time, talking });
     });
+    if (cinematicPlayer?.active) {
+      advanceCinematicTravel();
+      cinematicPlayer.update(delta);
+      cinematicExpressions.forEach((value, actor) => {
+        const target = cinematicActor(actor);
+        if (target?.mesh) setStudioExpression(target.mesh, value);
+      });
+      updateCamera(delta);
+      return;
+    }
+    if (photoMode) {
+      updateCamera(delta);
+      return;
+    }
     if (sceneInfo?.rings) {
       const pulse = reducedMotion ? 1 : 1 + Math.sin(engineElapsed * 2.4) * 0.06;
       Object.values(sceneInfo.rings).forEach((ring) => {
@@ -6676,6 +7111,11 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   function destroy() {
     destroyed = true;
     unbind();
+    cinematicPlayer?.destroy?.();
+    cinematicPlayer = null;
+    cinematicFrame = null;
+    photoMode = false;
+    audio.stopScore?.();
     audio.stopEngine();
     audio.stopAmbience();
     weatherFx.dispose();
@@ -6716,6 +7156,31 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     navigateTo,
     tapInteract,
     syncPhone,
+    /** Register the one listener the host uses to score a scene transition. */
+    onSceneChange(listener) {
+      sceneChangeListener = typeof listener === 'function' ? listener : null;
+      return () => { if (sceneChangeListener === listener) sceneChangeListener = null; };
+    },
+    playCinematic,
+    playCinematicById,
+    skipCinematic,
+    seekCinematic,
+    get cinematicActive() {
+      return Boolean(cinematicPlayer?.active);
+    },
+    get cinematicSpeaker() {
+      return cinematicSpeakerName;
+    },
+    startPhotoMode,
+    setPhotoPose,
+    endPhotoMode,
+    capturePhoto,
+    photoCanvas() {
+      return engine.renderer.domElement;
+    },
+    get photoMode() {
+      return photoMode;
+    },
     applyProfile(profileId) {
       const applied = engine.applyProfile?.(profileId);
       const g = engine.graphics;
