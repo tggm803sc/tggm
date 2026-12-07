@@ -279,8 +279,13 @@ async function driveToCharlotte() {
     console.log('ARRIVAL NUDGE', tryIndex, state.z, arrivalPrompt);
   }
   const arrival = await drive();
-  record('i77:arrival', { position: { x: arrival.x, z: arrival.z }, prompt: arrivalPrompt });
-  await interact(/arrive in charlotte|721 east/i, 'arrive');
+  // #312's drive-through handoff can enter the apartments as the car crosses
+  // the gate, without asking for the old E anchor. Accept either the explicit
+  // prompt path or the completed handoff, but still prove the arrival happened.
+  const autoArrived = (await scene()) === 'scene-apartments';
+  record('i77:arrival', { position: { x: arrival.x, z: arrival.z }, prompt: arrivalPrompt, autoArrived });
+  if (autoArrived) record('interact:arrive', { mode: 'drive-through', scene: await scene() });
+  else await interact(/arrive in charlotte|721 east/i, 'arrive');
   await page.waitForTimeout(3500);
   const parked = await pose();
   record('apartments:parked', { scene: parked.scene, position: parked.player, prompt: await prompt() });
