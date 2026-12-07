@@ -49,7 +49,7 @@ export function buildVehicleMesh(id) {
     g.add(buildInterior(id));
     // apply paint to body meshes
     g.traverse((c) => {
-      if (c.isMesh && c.parent?.name?.endsWith('-body')) c.material = paintMaterial(0x336699);
+      if (c.isMesh && c.parent?.name?.endsWith('-body') && c.name !== 'windshield') c.material = paintMaterial(0x336699);
     });
     // wheels
     const wr = p.wheelRadius;
@@ -80,8 +80,6 @@ export function buildVehicleMesh(id) {
     const tl2 = tl1.clone();
     tl2.position.x = p.width * 0.35;
     g.add(tl2);
-    // steering wheel name
-    g.traverse((c) => { if (c.isMesh && c.geometry?.type === 'TorusGeometry') c.name = 'steering'; });
   }
   g.userData.profile = p;
   g.userData.id = id;

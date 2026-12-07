@@ -16,8 +16,7 @@ export function buildBody(id) {
   // windshield (sloped via scaled box)
   const ws = new THREE.Mesh(new THREE.BoxGeometry(p.width * 0.7, 0.05, 0.5), new THREE.MeshStandardMaterial({ color: 0x88ccff, transparent: true, opacity: 0.4 }));
   ws.position.set(0, p.height * 0.6, p.length * 0.2);
-  ws.rotation.x = -0.5;
-  g.add(ws);
+  ws.name = 'windshield';
   // wheel arches
   for (const side of [-1, 1]) {
     for (const z of [p.length * 0.3, -p.length * 0.3]) {
